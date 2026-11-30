@@ -568,6 +568,11 @@ describe('GET /v1/store-context/countries', () => {
 describe('GET /v1/store-context/users', () => {
   const PIN = '73914'; // gitleaks:allow (fake test value)
   const PASSWORD = 'USER-PASSWORD-SENTINEL'; // gitleaks:allow (fake test value)
+  /**
+   * Whether the PIN shows up as a token of its own: the digits alone would match by chance inside
+   * the random hex of an ObjectId or a UUID and make the test flaky.
+   */
+  const hasPin = (text: string): boolean => new RegExp(`(?<![0-9A-Za-z])${PIN}(?![0-9A-Za-z])`).test(text);
   const base = (n: number, role: string, extra: Document = {}): Document =>
     legacyUser(n, { groupId: world.group(0).groupId, role, dealerId: world.group(0).dealerId, pin: PIN, password: PASSWORD, tokens: ['TOKEN-USER-SENTINEL'], userName: `store-user-${String(n)}`, ...extra }); // gitleaks:allow (fake test value)
   const id = (n: number): ObjectId => fixtureId('user', n);
@@ -789,7 +794,7 @@ describe('GET /v1/store-context/users', () => {
       const reply = await psaGet(path);
       assert.equal(reply.status === 200 || reply.status === 404, true, path);
       const text = JSON.stringify(reply.body);
-      assert.ok(!text.includes(PIN) && !text.includes('"pin"') && !text.includes(PASSWORD), path);
+      assert.ok(!hasPin(text) &&!text.includes('"pin"') && !text.includes(PASSWORD), path);
     }
     assert.equal((await psaGet(`/groups/${g()}/users/${hex(id(900))}`)).body.data.pinSet, true);
   });
@@ -812,7 +817,8 @@ describe('GET /v1/store-context/users', () => {
     await world.asStore(store.key, 'GET', '/store-context/users');
     assert.equal(events().length - before, 4, 'a new hour, a new event');
     const text = JSON.stringify([world.office.activity.entries, world.office.logEvents]);
-    for (const secret of [PIN, PASSWORD, 'TOKEN-USER-SENTINEL', store.key]) {
+    assert.ok(!hasPin(text), 'PIN');
+    for (const secret of [PASSWORD, 'TOKEN-USER-SENTINEL', store.key]) {
       assert.ok(!text.includes(secret), secret);
     }
   });
