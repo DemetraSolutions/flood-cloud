@@ -199,7 +199,10 @@ describe('SalePage', () => {
     const { answer, root } = await render();
     await answer(detail({ fiscalReceiptInfo: { date: '2026-11-20T10:31:00.000Z', report: null, number: null, amount: 1 } }));
     const receipt = [...root.querySelectorAll('dl')[0].querySelectorAll('div')].map(flat).find((f) => f.startsWith('SALES.FACT.RECEIPT'))!;
-    expect(receipt).toMatch(/^SALES\.FACT\.RECEIPT 20 nov 2026, 11:31$/);
+    // The time is shown in the browser's zone, so the expectation follows the zone of the runner (UTC in CI).
+    const local = new Date('2026-11-20T10:31:00.000Z');
+    const time = `${String(local.getHours()).padStart(2, '0')}:${String(local.getMinutes()).padStart(2, '0')}`;
+    expect(receipt).toBe(`SALES.FACT.RECEIPT 20 nov 2026, ${time}`);
   });
 
   it('shows the badges, the discount of the whole sale, every payment and the refunds', async () => {
