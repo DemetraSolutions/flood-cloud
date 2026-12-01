@@ -134,6 +134,14 @@ function readServiceIds(raw: unknown, anomalies: UserAnomaly[]): string[] {
   return [...new Set(ids.filter((id): id is ObjectId => id instanceof ObjectId).map((id) => id.toHexString()))];
 }
 
+/** The "PIN only" login switch; a stored value that is not a boolean is reported and read as `false`. */
+function readPinOnlyLogin(raw: unknown, anomalies: UserAnomaly[]): boolean {
+  if (raw !== undefined && raw !== null && typeof raw !== 'boolean') {
+    anomalies.push({ kind: 'invalidType', field: 'pinOnlyLogin' });
+  }
+  return raw === true;
+}
+
 /** The free text of the user; a non-string value is reported and read as none. */
 function readDescription(raw: unknown, anomalies: UserAnomaly[]): string | null {
   if (typeof raw === 'string') {
@@ -228,6 +236,7 @@ export function fromLegacy(document: LegacyUserDocument, options: { readonly sum
     language: nonEmptyString(settings['language']) ?? DEFAULT_LANGUAGE,
     theme: readTheme(settings['theme']),
     hiddenInStats: typeof hiddenInStats === 'boolean' ? hiddenInStats : leftoverHidden === true,
+    pinOnlyLogin: readPinOnlyLogin(raw['pinOnlyLogin'], anomalies),
     description: readDescription(raw['description'], anomalies),
     ...(options.summary === true ? {} : { avatar: shownAvatar }),
     hasAvatar,
@@ -251,7 +260,7 @@ function toObjectId(id: string): ObjectId {
  * Translates domain changes into a legacy update (`doc/Tasks.md` 3.1.3). Only `$set` and `$unset`
  * of fields the backend owns are produced, never a replacement document, and `updateDate` is always
  * set. The legacy field names are `name`, `surname`, `telephone`, `settings.language`,
- * `settings.theme`, `settings.hiddenInStats`, `status` and `trash` (booleans), `userName`; the scope follows D-08
+ * `settings.theme`, `settings.hiddenInStats`, the top-level `pinOnlyLogin`, `status` and `trash` (booleans), `userName`; the scope follows D-08
  * (`companyId` = first company or `null`, `placeId` = first place or `null`, `placesId` = all places);
  * the matrix is written with targeted `permissions.<module>.r|w` and `permissions.status`, the POS with one path per value
  * (`permissions.apps.cash.sub.discount`…) and the shifts with `shiftTime.status|weeksGeneric|daySpecial`, so the keys of those objects that the
@@ -320,6 +329,9 @@ export function toLegacyUpdate(changes: UserChanges, now: Date = new Date()): Le
   }
   if (changes.hiddenInStats !== undefined) {
     set['settings.hiddenInStats'] = changes.hiddenInStats;
+  }
+  if (changes.pinOnlyLogin !== undefined) {
+    set['pinOnlyLogin'] = changes.pinOnlyLogin;
   }
   for (const field of ['description', 'avatar', 'pin'] as const) {
     if (changes[field] !== undefined) {
@@ -395,6 +407,7 @@ export function toLegacyDocument(user: NewUser, now: Date): Record<string, unkno
     email: user.email,
     telephone: user.phone,
     description: user.description,
+    pinOnlyLogin: user.pinOnlyLogin,
     pin: user.pin,
     role: user.role,
     groupId: user.groupId === null ? null : toObjectId(user.groupId),
@@ -445,6 +458,7 @@ export function toResponse(user: User): UserResponse {
     language: user.language,
     theme: user.theme,
     hiddenInStats: user.hiddenInStats,
+    pinOnlyLogin: user.pinOnlyLogin,
     description: user.description,
     ...(user.avatar === undefined ? {} : { avatar: user.avatar }),
     hasAvatar: user.hasAvatar,

@@ -40,6 +40,7 @@ export type PosOptionsModel = Record<PosBooleanOption, boolean> & {
   handheldCategoriesRows: string;
   handheldProductsColumns: string;
   handheldMenuPosition: string;
+  handheldSubcategoriesVisibility: string;
   quickDiscount: string;
   defaultPriceListId: string;
   priceLists: PosPriceList[];
@@ -69,6 +70,8 @@ export interface UserFormModel {
   hiddenInStats: boolean;
   /** PIN to set when creating the user (changed later with its own action); never stored. */
   pin: string;
+  /** Whether the user signs in to the till app with the PIN alone. */
+  pinOnlyLogin: boolean;
   companyIds: string[];
   placeIds: string[];
   serviceIds: string[];
@@ -160,6 +163,7 @@ export function posModelOf(pos: UserPos): PosModel {
   options.handheldCategoriesRows = text(pos.options.handheldCategoriesRows);
   options.handheldProductsColumns = text(pos.options.handheldProductsColumns);
   options.handheldMenuPosition = text(pos.options.handheldMenuPosition);
+  options.handheldSubcategoriesVisibility = text(pos.options.handheldSubcategoriesVisibility);
   options.quickDiscount = text(pos.options.quickDiscount);
   options.defaultPriceListId = text(pos.options.defaultPriceListId);
   options.priceLists = pos.options.priceLists.map((list) => ({ ...list }));
@@ -187,6 +191,7 @@ export function toUserFormModel(user: UserRecord | null, role: string): UserForm
     avatar: user?.avatar ?? '',
     hiddenInStats: user?.hiddenInStats ?? false,
     pin: '',
+    pinOnlyLogin: user?.pinOnlyLogin ?? false,
     companyIds: [...(user?.companyIds ?? [])],
     placeIds: [...(user?.placeIds ?? [])],
     serviceIds: [...(user?.serviceIds ?? [])],

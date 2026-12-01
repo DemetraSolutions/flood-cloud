@@ -86,6 +86,7 @@ export const USERS_OWNED_FIELDS: readonly string[] = Object.freeze([
   'description',
   'avatar',
   'pin',
+  'pinOnlyLogin',
   'servicesId',
   ...LEGACY_MODULES.flatMap((module) => (module === READ_ONLY_MODULE ? [`permissions.${module}.r`] : [`permissions.${module}.r`, `permissions.${module}.w`])),
   'permissions.status',

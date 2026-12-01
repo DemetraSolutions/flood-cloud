@@ -68,7 +68,7 @@ describe('POS catalog', () => {
 
   it('lists the choice preferences and their values', () => {
     expect(POS_CHOICE_NAMES).toEqual(Object.keys(POS_CHOICES));
-    expect(POS_CHOICE_NAMES).toHaveLength(15);
+    expect(POS_CHOICE_NAMES).toHaveLength(16);
     expect(POS_CHOICES.handheldTextZoom).toEqual([
       '85',
       '90',
@@ -82,7 +82,7 @@ describe('POS catalog', () => {
     ]);
     expect(POS_CHOICES.handheldProductsColumns).toEqual(['1', '2', '3', '4']);
     expect(POS_GENERAL_CHOICES).toHaveLength(9);
-    expect(POS_HANDHELD_CHOICES).toHaveLength(5);
+    expect(POS_HANDHELD_CHOICES).toHaveLength(6);
     expect(POS_CHOICE_DEFAULTS.handheldTextZoom).toBe('100');
     // Every choice with a default is a valid value of its list.
     for (const [name, value] of Object.entries(POS_CHOICE_DEFAULTS)) {

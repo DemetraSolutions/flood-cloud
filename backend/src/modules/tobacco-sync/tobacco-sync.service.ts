@@ -1,4 +1,5 @@
 import { ObjectId } from 'mongodb';
+import type { ClientSession } from 'mongodb';
 import type { Databases } from '../../db/databases.ts';
 import { inGroupTransaction, sessionDatabases } from '../../db/session-databases.ts';
 import type { ActivityLog } from '../../shared/activity-log/activity-log.ts';
@@ -10,14 +11,19 @@ import type { ClientContext } from '../../shared/http/client-context.ts';
 import { AppError } from '../../shared/http/errors.ts';
 import type { ErrorDetail } from '../../shared/http/errors.ts';
 import type { GroupAccess } from '../../shared/security/scope/group-access.ts';
+import { createCatalogsRepository } from '../groups/catalogs/catalogs.repository.ts';
+import type { CatalogsRepository } from '../groups/catalogs/catalogs.repository.ts';
 import type { CatalogsService } from '../groups/catalogs/catalogs.service.ts';
 import { newElementId } from '../groups/catalogs/kit.ts';
+import { measureUnits } from '../groups/catalogs/measure-units.ts';
 import { priceLists } from '../groups/catalogs/price-lists.ts';
 import type { PriceList } from '../groups/catalogs/price-lists.ts';
 import { taxes } from '../groups/catalogs/taxes.ts';
 import type { Tax } from '../groups/catalogs/taxes.ts';
 import { actorOfCaller } from '../product-catalog/caller.ts';
 import type { CatalogCaller } from '../product-catalog/caller.ts';
+import { planMeasureUnits } from './tobacco-sync.measure.ts';
+import type { MeasureUnitsPlan } from './tobacco-sync.measure.ts';
 import { planSync } from './tobacco-sync.plan.ts';
 import type { SyncCounts, SyncPlan } from './tobacco-sync.plan.ts';
 import { createTobaccoSyncGroupStore, createTobaccoSyncReads } from './tobacco-sync.repository.ts';
@@ -33,7 +39,7 @@ export const MAX_SYNC_MS = 15_000;
 const SLOW_MESSAGE = 'The synchronization takes too long';
 
 /** Why the synchronization cannot start in a group. */
-export const UNAVAILABLE_REASONS = Object.freeze(['featureDisabled', 'noTobaccoPlace', 'noZeroTaxRate', 'noPriceList', 'emptyList'] as const);
+export const UNAVAILABLE_REASONS = Object.freeze(['featureDisabled', 'noTobaccoPlace', 'noZeroTaxRate', 'noPriceList', 'emptyList', 'measureUnitsFull'] as const);
 
 /** A reason the synchronization cannot start. */
 export type UnavailableReason = (typeof UNAVAILABLE_REASONS)[number];
@@ -78,7 +84,7 @@ export interface TobaccoSyncService {
    * @param dryRun Compute and count, write nothing.
    * @param client Request context, for the activity log.
    * @throws {AppError} `FEATURE_DISABLED` (the group lacks the tobaccos function), `VALIDATION_ERROR` (`warehouse` without the function, a point of sale that does not exist), `CONFLICT` (already running, or
-   *   the group lacks a point of sale with the tobaccos, a tax rate of 0 %, a price list, or the price list is empty), `PAYLOAD_TOO_LARGE` (too big, or too slow).
+   *   the group lacks a point of sale with the tobaccos, a tax rate of 0 %, a price list, the price list is empty, or the measure units `kg` and `pz` that are missing do not fit in the group), `PAYLOAD_TOO_LARGE` (too big, or too slow).
    */
   sync(principal: CatalogCaller, access: GroupAccess, body: SyncBody, dryRun: boolean, client: ClientContext): Promise<SyncOutcome>;
 }
@@ -95,6 +101,8 @@ export interface TobaccoSyncDeps {
   readonly newId?: () => ObjectId;
   /** Limits (tests lower them). */
   readonly limits?: SyncReadLimits & { readonly maxSyncMs?: number };
+  /** The catalogs of `common.groups` the measure units are written with (tests replace it); built over `databases` by default. */
+  readonly groupCatalogs?: CatalogsRepository;
 }
 
 /** The refusal of a synchronization that would disable more than 20 % (`MASS_DISABLE_PERCENT`) of the enabled tobaccos of the group without `confirmMassDisable`: nothing was written. The controller answers `409` with the numbers. */
@@ -148,11 +156,30 @@ export function createTobaccoSyncService(deps: TobaccoSyncDeps): TobaccoSyncServ
   const maxSyncMs = deps.limits?.maxSyncMs ?? MAX_SYNC_MS;
   const newId = deps.newId ?? (() => new ObjectId());
   const reads = createTobaccoSyncReads(databases, deps.limits);
+  const groupCatalogs = deps.groupCatalogs ?? createCatalogsRepository(databases);
   const lock = deps.lock ?? createCatalogLock({ databases, logger: deps.logger });
 
   const groupState = async (principal: CatalogCaller, access: GroupAccess) => {
     const [tobaccoPlaces, taxList, lists] = await Promise.all([reads.tobaccoPlaces(principal, access, MAX_SYNC_PLACES), deps.catalogs.list(taxes, access) as Promise<Tax[]>, deps.catalogs.list(priceLists, access) as Promise<PriceList[]>]);
-    return { tobaccoPlaces, tax: zeroTaxOf(taxList), lists };
+    // The measure units are read apart: the version of the group document goes with them, for the write.
+    const stored = await groupCatalogs.read(access.groupId, measureUnits.paths);
+    if (stored === null) {
+      throw new AppError('NOT_FOUND');
+    }
+    return { tobaccoPlaces, tax: zeroTaxOf(taxList), lists, units: planMeasureUnits(stored.values[measureUnits.path], newElementId), version: stored.updateDate };
+  };
+
+  /** Writes the measure units a plan adds to the group document, checked against the version that was read (a concurrent change is a `409`); `session` joins the write to a transaction. */
+  const writeUnits = async (access: GroupAccess, plan: MeasureUnitsPlan, version: unknown, at: Date, session?: ClientSession): Promise<void> => {
+    // Strictly after the version read, as the catalogs do, so two writes within the same millisecond still differ.
+    const stamp = version instanceof Date && version.getTime() >= at.getTime() ? new Date(version.getTime() + 1) : at;
+    const result = await groupCatalogs.apply(access.groupId, plan.changes, version, stamp, session);
+    if (result === 'notFound') {
+      throw new AppError('NOT_FOUND');
+    }
+    if (result !== 'updated') {
+      throw new AppError('CONFLICT');
+    }
   };
 
   return {
@@ -164,6 +191,7 @@ export function createTobaccoSyncService(deps: TobaccoSyncDeps): TobaccoSyncServ
         ...(state.tax === undefined ? (['noZeroTaxRate'] as const) : []),
         ...(state.lists.length === 0 ? (['noPriceList'] as const) : []),
         ...(list.entries === 0 ? (['emptyList'] as const) : []),
+        ...(state.units.full ? (['measureUnitsFull'] as const) : []),
       ];
       return {
         available: reasons.length === 0,
@@ -235,6 +263,9 @@ export function createTobaccoSyncService(deps: TobaccoSyncDeps): TobaccoSyncServ
           if (state.lists.length === 0) {
             return await conflict('noPriceList', 'The group has no price list');
           }
+          if (state.units.full) {
+            return await conflict('measureUnitsFull', 'The group has no room for the measure units kg and pz');
+          }
           if (params.placeIds.length > 0) {
             const found = await reads.existingPlaces(principal, access, params.placeIds);
             const wrong: ErrorDetail[] = params.placeIds.flatMap((id, index) => (found.get(id.toHexString()) === true ? [] : [{ field: `placeIds.${String(index)}`, issue: found.has(id.toHexString()) ? 'notTobaccoPlace' : 'notFound' }]));
@@ -256,11 +287,16 @@ export function createTobaccoSyncService(deps: TobaccoSyncDeps): TobaccoSyncServ
             // One read after the other: a transaction runs one operation at a time.
             const products = await store.tgmProducts(principal, access, timeLeft());
             const categories = await store.categories(principal, access, timeLeft());
-            return planSync({ principal, list, products, categories, priceListIds, tax, params, now: at, newId, newElementId });
+            return planSync({ principal, list, products, categories, priceListIds, tax, measure: state.units.measure, params, now: at, newId, newElementId });
           };
 
+          // The group document is in the common database: one transaction holds it and the products only when the group is on the common cluster; on another one the units are written first (a retry finds them).
+          const sameCluster = access.clusterId === databases.commonCluster;
           let done: SyncPlan;
           try {
+            if (!dryRun && !sameCluster && state.units.changes.length > 0) {
+              await writeUnits(access, state.units, state.version, at);
+            }
             if (dryRun) {
               // Nothing is written, so no transaction: the plan is the answer.
               done = await planOver(createTobaccoSyncGroupStore(databases, deps.limits));
@@ -270,6 +306,9 @@ export function createTobaccoSyncService(deps: TobaccoSyncDeps): TobaccoSyncServ
                 const plan = await planOver(store);
                 if (plan.counts.massDisable.exceeded && !confirmed) {
                   throw new MassDisableRefusal(plan.counts.products.disabled, plan.counts.massDisable.active);
+                }
+                if (sameCluster && state.units.changes.length > 0) {
+                  await writeUnits(access, state.units, state.version, at, session);
                 }
                 await store.writeCategories(principal, access, plan.categoryOps, tooSlow);
                 await store.writeProducts(principal, access, plan.productOps, tooSlow);
@@ -283,7 +322,19 @@ export function createTobaccoSyncService(deps: TobaccoSyncDeps): TobaccoSyncServ
             throw error;
           }
           if (!dryRun) {
-            // After the commit: the entries of the products and the categories, then the summary. The log never rejects: a failed write goes to its logger.
+            // After the commit: the entries of the units, the products and the categories, then the summary. The log never rejects: a failed write goes to its logger.
+            for (const unit of state.units.created) {
+              await recordDataChange(activityLog, {
+                actor: actorOfCaller(principal),
+                groupId: access.groupId,
+                resource: { type: 'group', id: group },
+                action: `group.${measureUnits.name}.created`,
+                before: undefined,
+                after: { ...unit },
+                requestId: client.requestId,
+                ...(client.ip === null ? {} : { ip: client.ip }),
+              });
+            }
             for (const draft of done.drafts) {
               await recordDataChange(activityLog, {
                 actor: actorOfCaller(principal),
@@ -306,6 +357,7 @@ export function createTobaccoSyncService(deps: TobaccoSyncDeps): TobaccoSyncServ
             unchanged: products.unchanged,
             skipped: products.skipped,
             categoriesInserted: categories.inserted,
+            measureUnitsInserted: done.counts.measureUnits.inserted,
             duplicateCodes: done.counts.duplicateCodes,
             duplicateCategoryNames: categories.duplicateNames,
             massDisableExceeded: done.counts.massDisable.exceeded,

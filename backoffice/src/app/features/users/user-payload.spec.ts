@@ -81,19 +81,20 @@ describe('buildCreateBody', () => {
 
   it('sends the description, avatar, hidden-in-stats flag and PIN only when filled in', () => {
     const empty = buildCreateBody(newModel('SA'), ALL);
-    for (const key of ['description', 'avatar', 'hiddenInStats', 'pin']) {
+    for (const key of ['description', 'avatar', 'hiddenInStats', 'pin', 'pinOnlyLogin']) {
       expect(key in empty).toBe(false);
     }
     expect(
       buildCreateBody(newModel('SA', { description: '   ' }), ALL).description,
     ).toBeUndefined();
     const body = buildCreateBody(
-      newModel('SA', { avatar: 'data:image/png;base64,AAAA', hiddenInStats: true, pin: '1234' }),
+      newModel('SA', { avatar: 'data:image/png;base64,AAAA', hiddenInStats: true, pin: '1234', pinOnlyLogin: true }),
       ALL,
     );
     expect(body.avatar).toBe('data:image/png;base64,AAAA');
     expect(body.hiddenInStats).toBe(true);
     expect(body.pin).toBe('1234');
+    expect(body.pinOnlyLogin).toBe(true);
   });
 
   it('sends the services only when they apply and some are chosen', () => {
@@ -180,6 +181,11 @@ describe('buildPatch', () => {
       description: 'Notes',
       hiddenInStats: true,
     });
+  });
+
+  it('sends the PIN-only login flag when it changes', () => {
+    const { user, model } = editModel({ pinOnlyLogin: true });
+    expect(buildPatch(model, user, ALL)).toEqual({ pinOnlyLogin: true });
   });
 
   it('clears a description that is emptied', () => {

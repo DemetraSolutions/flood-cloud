@@ -298,21 +298,21 @@ describe('the grants and the preferences of the handheld 2.0', () => {
   it('reads the preferences with the legacy defaults when absent or wrong', () => {
     const none = read(cash({ options: { productsColorStyle: undefined, handheldTextZoom: undefined } }));
     assert.deepEqual(
-      [none.pos.options.productsColorStyle, none.pos.options.productsUppercase, none.pos.options.productsBold, none.pos.options.roomsLegend, none.pos.options.handheldTextZoom, none.pos.options.handheldCategoriesLayout, none.pos.options.handheldCategoriesRows, none.pos.options.handheldProductsColumns, none.pos.options.handheldMenuPosition],
-      ['line', false, false, false, 100, 'scroll', 2, 2, 'bottom'],
+      [none.pos.options.productsColorStyle, none.pos.options.productsUppercase, none.pos.options.productsBold, none.pos.options.roomsLegend, none.pos.options.handheldTextZoom, none.pos.options.handheldCategoriesLayout, none.pos.options.handheldCategoriesRows, none.pos.options.handheldProductsColumns, none.pos.options.handheldMenuPosition, none.pos.options.handheldSubcategoriesVisibility],
+      ['line', false, false, false, 100, 'scroll', 2, 2, 'bottom', 'auto'],
     );
-    const set = read(cash({ options: { productsColorStyle: 'fill', productsUppercase: true, productsBold: true, roomsLegend: true, handheldTextZoom: 85, handheldCategoriesLayout: 'list', handheldCategoriesRows: 1, handheldProductsColumns: 4, handheldMenuPosition: 'top' } }));
+    const set = read(cash({ options: { productsColorStyle: 'fill', productsUppercase: true, productsBold: true, roomsLegend: true, handheldTextZoom: 85, handheldCategoriesLayout: 'list', handheldCategoriesRows: 1, handheldProductsColumns: 4, handheldMenuPosition: 'top', handheldSubcategoriesVisibility: 'hidden' } }));
     assert.deepEqual(set.anomalies, []);
     assert.deepEqual(
-      [set.pos.options.productsColorStyle, set.pos.options.productsUppercase, set.pos.options.productsBold, set.pos.options.roomsLegend, set.pos.options.handheldTextZoom, set.pos.options.handheldCategoriesLayout, set.pos.options.handheldCategoriesRows, set.pos.options.handheldProductsColumns, set.pos.options.handheldMenuPosition],
-      ['fill', true, true, true, 85, 'list', 1, 4, 'top'],
+      [set.pos.options.productsColorStyle, set.pos.options.productsUppercase, set.pos.options.productsBold, set.pos.options.roomsLegend, set.pos.options.handheldTextZoom, set.pos.options.handheldCategoriesLayout, set.pos.options.handheldCategoriesRows, set.pos.options.handheldProductsColumns, set.pos.options.handheldMenuPosition, set.pos.options.handheldSubcategoriesVisibility],
+      ['fill', true, true, true, 85, 'list', 1, 4, 'top', 'hidden'],
     );
-    const junk = read(cash({ options: { productsColorStyle: 'x', handheldTextZoom: 87, handheldCategoriesLayout: 'grid', handheldCategoriesRows: 3, handheldProductsColumns: '2', handheldMenuPosition: 'left', roomsLegend: 'yes' } }));
+    const junk = read(cash({ options: { productsColorStyle: 'x', handheldTextZoom: 87, handheldCategoriesLayout: 'grid', handheldCategoriesRows: 3, handheldProductsColumns: '2', handheldMenuPosition: 'left', handheldSubcategoriesVisibility: 'shown', roomsLegend: 'yes' } }));
     assert.deepEqual(
-      [junk.pos.options.productsColorStyle, junk.pos.options.handheldTextZoom, junk.pos.options.handheldCategoriesLayout, junk.pos.options.handheldCategoriesRows, junk.pos.options.handheldProductsColumns, junk.pos.options.handheldMenuPosition, junk.pos.options.roomsLegend],
-      ['line', 100, 'scroll', 2, 2, 'bottom', false],
+      [junk.pos.options.productsColorStyle, junk.pos.options.handheldTextZoom, junk.pos.options.handheldCategoriesLayout, junk.pos.options.handheldCategoriesRows, junk.pos.options.handheldProductsColumns, junk.pos.options.handheldMenuPosition, junk.pos.options.handheldSubcategoriesVisibility, junk.pos.options.roomsLegend],
+      ['line', 100, 'scroll', 2, 2, 'bottom', 'auto', false],
     );
-    assert.equal(junk.anomalies.length, 7);
+    assert.equal(junk.anomalies.length, 8);
   });
 
   it('writes them on their legacy paths, as numbers and texts, and keeps the keys it does not own', () => {
@@ -328,13 +328,13 @@ describe('the grants and the preferences of the handheld 2.0', () => {
     const document = posDocument(defaultPos('E')) as { sub: Record<string, unknown>; options: Record<string, unknown> };
     assert.deepEqual([document.sub['cashEnabled'], document.sub['handheldEnabled'], document.sub['handheldWallet']], [true, true, false]);
     assert.deepEqual(
-      [document.options['productsColorStyle'], document.options['productsUppercase'], document.options['productsBold'], document.options['roomsLegend'], document.options['handheldTextZoom'], document.options['handheldCategoriesLayout'], document.options['handheldCategoriesRows'], document.options['handheldProductsColumns'], document.options['handheldMenuPosition']],
-      ['line', false, false, false, 100, 'scroll', 2, 2, 'bottom'],
+      [document.options['productsColorStyle'], document.options['productsUppercase'], document.options['productsBold'], document.options['roomsLegend'], document.options['handheldTextZoom'], document.options['handheldCategoriesLayout'], document.options['handheldCategoriesRows'], document.options['handheldProductsColumns'], document.options['handheldMenuPosition'], document.options['handheldSubcategoriesVisibility']],
+      ['line', false, false, false, 100, 'scroll', 2, 2, 'bottom', 'auto'],
     );
   });
 
   it('owns the new paths', () => {
-    for (const key of ['sub.cashEnabled', 'sub.handheldEnabled', 'sub.handheldWallet', 'options.productsColorStyle', 'options.productsUppercase', 'options.productsBold', 'options.roomsLegend', 'options.handheldTextZoom', 'options.handheldCategoriesLayout', 'options.handheldCategoriesRows', 'options.handheldProductsColumns', 'options.handheldMenuPosition']) {
+    for (const key of ['sub.cashEnabled', 'sub.handheldEnabled', 'sub.handheldWallet', 'options.productsColorStyle', 'options.productsUppercase', 'options.productsBold', 'options.roomsLegend', 'options.handheldTextZoom', 'options.handheldCategoriesLayout', 'options.handheldCategoriesRows', 'options.handheldProductsColumns', 'options.handheldMenuPosition', 'options.handheldSubcategoriesVisibility']) {
       assert.ok(POS_OWNED_FIELDS.includes(`permissions.apps.cash.${key}`), key);
     }
   });

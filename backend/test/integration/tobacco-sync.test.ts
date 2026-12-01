@@ -341,7 +341,7 @@ describe('insertion', () => {
       entry(4, { category: '   ' }),
     );
     const reply = await run({ noDiscount: true });
-    assert.deepEqual(counts(reply), { dryRun: false, products: { ...ZERO, inserted: 4 }, categories: { inserted: 2, duplicateNames: 0 }, duplicateCodes: 0, massDisable: { active: 0, exceeded: false } });
+    assert.deepEqual(counts(reply), { dryRun: false, products: { ...ZERO, inserted: 4 }, categories: { inserted: 2, duplicateNames: 0 }, measureUnits: { inserted: 1 }, duplicateCodes: 0, massDisable: { active: 0, exceeded: false } });
     const [first, second, third, fourth] = await products();
     const categories = await categoriesByName();
     assert.deepEqual(categories.map((category) => category['name']), [{ it: 'Sigarette' }, { it: 'Trinciati' }]);
@@ -540,7 +540,7 @@ describe('dry run', () => {
     const before = [await products(), await categoriesByName()];
     const mark = world.office.activity.entries.length;
     const reply = await run({}, { query: '?dryRun=true' });
-    assert.deepEqual(counts(reply), { dryRun: true, products: { ...ZERO, inserted: 1, updated: 1, disabled: 1 }, categories: { inserted: 1, duplicateNames: 0 }, duplicateCodes: 0, massDisable: { active: 2, exceeded: true } });
+    assert.deepEqual(counts(reply), { dryRun: true, products: { ...ZERO, inserted: 1, updated: 1, disabled: 1 }, categories: { inserted: 1, duplicateNames: 0 }, measureUnits: { inserted: 1 }, duplicateCodes: 0, massDisable: { active: 2, exceeded: true } });
     assert.deepEqual([await products(), await categoriesByName()], before);
     const entries = world.office.activity.entries.slice(mark);
     assert.deepEqual(entries.map((item) => item.action), ['tobaccos.synced']);
@@ -558,10 +558,10 @@ describe('the log', () => {
     const mark = world.office.activity.entries.length;
     await run({ noDiscount: true, placeIds: [hex(own())], confirmMassDisable: true });
     const entries = world.office.activity.entries.slice(mark);
-    assert.deepEqual(entries.map((item) => item.action).sort(), ['product.created', 'product.updated', 'product.updated', 'productCategory.created', 'productCategory.created', 'tobaccos.synced']);
+    assert.deepEqual(entries.map((item) => item.action).sort(), ['group.measureUnit.created', 'product.created', 'product.updated', 'product.updated', 'productCategory.created', 'productCategory.created', 'tobaccos.synced']);
     const summary = summaries(mark)[0]!;
     assert.deepEqual([summary.outcome, summary.groupId, summary.resource], ['success', gid(), { type: 'tobaccos' }]);
-    assert.deepEqual(summary.metadata, { dryRun: false, warehouse: false, noDiscount: true, confirmMassDisable: true, massDisableExceeded: true, places: 1, inserted: 1, updated: 1, disabled: 1, reactivated: 0, unchanged: 0, skipped: 0, categoriesInserted: 2, duplicateCodes: 0, duplicateCategoryNames: 0, entries: 5, entriesOmitted: 0 });
+    assert.deepEqual(summary.metadata, { dryRun: false, warehouse: false, noDiscount: true, confirmMassDisable: true, massDisableExceeded: true, places: 1, inserted: 1, updated: 1, disabled: 1, reactivated: 0, unchanged: 0, skipped: 0, categoriesInserted: 2, measureUnitsInserted: 1, duplicateCodes: 0, duplicateCategoryNames: 0, entries: 5, entriesOmitted: 0 });
     assert.equal(new Set(entries.map((item) => item.requestId)).size, 1);
     const disabled = entries.find((item) => item.action === 'product.updated' && item.changes?.some((change) => change.field === 'enabled'))!;
     assert.ok(disabled);
@@ -574,7 +574,7 @@ describe('the log', () => {
     assert.equal(counts(reply).products.inserted, MAX_LOGGED_ENTRIES + 20);
     const summary = summaries(mark)[0]!;
     assert.deepEqual([summary.metadata!['entries'], summary.metadata!['entriesOmitted']], [MAX_LOGGED_ENTRIES, 23]);
-    assert.equal(world.office.activity.entries.slice(mark).length, MAX_LOGGED_ENTRIES + 1);
+    assert.equal(world.office.activity.entries.slice(mark).length, MAX_LOGGED_ENTRIES + 2);
   });
 });
 
@@ -725,7 +725,7 @@ describe('what goes wrong', () => {
     assert.equal((await service.sync(principal, access, {}, true, client)).products.inserted, 2);
     assert.equal((await service.sync(principal, access, {}, false, client)).products.inserted, 2);
     assert.equal(audit.entries.filter((item) => item.ip !== undefined).length, 0);
-    assert.equal(audit.entries.length, 5);
+    assert.equal(audit.entries.length, 6);
     await assert.rejects(service.sync(principal, access, { warehouse: false, placeIds: [new ObjectId()] }, false, client), (error: AppError) => error.code === 'VALIDATION_ERROR');
   });
 
@@ -908,5 +908,163 @@ describe('the summary of a synchronization, as the real activity log stores it',
     assert.deepEqual(refused, []);
     assert.equal(stored.length, found.length);
     assert.ok(!JSON.stringify(stored.map((event) => event['metadata'])).includes('REDACTED'));
+  });
+});
+
+describe('measure units and the conversion ratio', () => {
+  const unitsOf = async () => Object.values((await groups().findOne({ _id: gid() }))!['measureUnits'] as Record<string, { id: string; value: string }>);
+  const setUnits = (...values: string[]) => patchGroup({ measureUnits: Object.fromEntries(values.map((value, index) => [`u${String(index)}`, { id: `u${String(index)}`, value }])), updateDate: new Date('2026-01-01T00:00:00Z') });
+  const principal = () => principalOf('SA', { groupId: gid(), userId: sa() });
+  const client = { requestId: 'req-units', ip: null, userAgent: null } as const;
+
+  it('creates the missing unit the way a manual creation does, and gives the products the units and the ratio of the list', async () => {
+    await setUnits('pz');
+    await listing(
+      entry(1),
+      entry(2, { minLotKg: 5, packsPerLot: 40 }),
+      entry(3, { measureConversionRatio: 3 }),
+      entry(4, { measureConversionRatio: 0, unitWeight: 4 }),
+      entry(5, { measureConversionRatio: 2_000_000 }),
+      entry(6, { unitWeight: null, priceKg: null }),
+      entry(7, { unitWeight: 0, priceKg: 50, price: 5 }),
+      entry(8, { measureConversionRatio: 'x', unitWeight: 'y' }),
+    );
+    const mark = world.office.activity.entries.length;
+    const reply = await run();
+    assert.deepEqual(counts(reply).measureUnits, { inserted: 1 });
+    const units = await unitsOf();
+    assert.deepEqual(units.map((unit) => unit.value), ['pz', 'kg']);
+    assert.match(units[1]!.id, /^[A-Za-z0-9_-]{22}$/);
+    const group = (await groups().findOne({ _id: gid() }))!;
+    assert.ok((group['updateDate'] as Date).getTime() > new Date('2026-01-01T00:00:00Z').getTime());
+    assert.deepEqual((await products()).map((product) => [product['measureLoad'], product['measureDownload'], product['measureConversionRatio']]), [
+      ['kg', 'pz', 0.05],
+      ['kg', 'pz', 8],
+      ['kg', 'pz', 3],
+      ['kg', 'pz', 0.25],
+      ['kg', 'pz', 0.05],
+      ['kg', 'pz', 1],
+      ['kg', 'pz', 10],
+      ['kg', 'pz', 7.575758],
+    ]);
+    const created = world.office.activity.entries.slice(mark).filter((item) => item.action === 'group.measureUnit.created');
+    assert.deepEqual(created.map((item) => [item.groupId, item.resource, item.outcome]), [[gid(), { type: 'group', id: hex(gid()) }, 'success']]);
+    assert.equal(summaries(mark)[0]!.metadata!['measureUnitsInserted'], 1);
+    // The next run finds the unit: nothing to add and nothing to write.
+    const version = group['updateDate'];
+    const again = await run();
+    assert.deepEqual([counts(again).measureUnits, counts(again).products.unchanged, (await groups().findOne({ _id: gid() }))!['updateDate']], [{ inserted: 0 }, 8, version]);
+  });
+
+  it('adds both units to a group that has none, and a group with no container at all', async () => {
+    await patchGroup({ measureUnits: {} });
+    await listing(entry(1));
+    assert.deepEqual(counts(await run()).measureUnits, { inserted: 2 });
+    assert.deepEqual((await unitsOf()).map((unit) => unit.value).sort(), ['kg', 'pz']);
+    assert.deepEqual([(await byCode('T0001'))!['measureLoad'], (await byCode('T0001'))!['measureDownload']], ['kg', 'pz']);
+    await groups().updateOne({ _id: gid() }, { $unset: { measureUnits: '' } });
+    assert.deepEqual(counts(await run()).measureUnits, { inserted: 2 });
+    assert.deepEqual((await unitsOf()).map((unit) => unit.value).sort(), ['kg', 'pz']);
+  });
+
+  it('reuses the unit of the group that equals kg or pz ignoring case and blanks, with the value it is stored with', async () => {
+    await setUnits(' KG ', 'Pz', 'm');
+    await listing(entry(1));
+    const before = (await groups().findOne({ _id: gid() }))!;
+    const mark = world.office.activity.entries.length;
+    assert.deepEqual(counts(await run()).measureUnits, { inserted: 0 });
+    assert.deepEqual([(await byCode('T0001'))!['measureLoad'], (await byCode('T0001'))!['measureDownload']], [' KG ', 'Pz']);
+    assert.deepEqual([(await groups().findOne({ _id: gid() }))!['measureUnits'], (await groups().findOne({ _id: gid() }))!['updateDate']], [before['measureUnits'], before['updateDate']]);
+    assert.equal(world.office.activity.entries.slice(mark).some((item) => item.action === 'group.measureUnit.created'), false);
+  });
+
+  it('counts the units in a dry run and writes none', async () => {
+    await setUnits('pz');
+    await listing(entry(1));
+    const before = await groups().findOne({ _id: gid() });
+    const mark = world.office.activity.entries.length;
+    assert.deepEqual(counts(await run({}, { query: '?dryRun=true' })).measureUnits, { inserted: 1 });
+    assert.deepEqual(await groups().findOne({ _id: gid() }), before);
+    assert.deepEqual(world.office.activity.entries.slice(mark).map((item) => item.action), ['tobaccos.synced']);
+  });
+
+  it('sets the units and the ratio on a product only when they differ', async () => {
+    await listing(entry(1), entry(2), entry(3), entry(4));
+    await seed({ code: 'T0001' });
+    await run();
+    const stored = async () => (await products()).map((product) => [product['measureLoad'], product['measureDownload'], product['measureConversionRatio']]);
+    assert.deepEqual(await stored(), [['kg', 'pz', 0.05], ['kg', 'pz', 0.05], ['kg', 'pz', 0.05], ['kg', 'pz', 0.05]]);
+    productCounts(await run(), { unchanged: 4 });
+    await db.products.updateOne({ code: 'T0001' }, { $set: { measureLoad: 'pz' } });
+    await db.products.updateOne({ code: 'T0002' }, { $set: { measureDownload: 'kg' } });
+    await db.products.updateOne({ code: 'T0003' }, { $set: { measureConversionRatio: new Int32(1) } });
+    await db.products.updateOne({ code: 'T0004' }, { $unset: { measureConversionRatio: '' } });
+    productCounts(await run(), { updated: 4 });
+    assert.deepEqual(await stored(), [['kg', 'pz', 0.05], ['kg', 'pz', 0.05], ['kg', 'pz', 0.05], ['kg', 'pz', 0.05]]);
+  });
+
+  it('stores a whole ratio as an integer and the others as decimals', async () => {
+    await listing(entry(1, { unitWeight: 0.5 }), entry(2));
+    await run();
+    const raw = await db.products.find({}, { promoteValues: false, sort: { _id: 1 } }).toArray();
+    assert.deepEqual(raw.map((product) => [(product['measureConversionRatio'] as { _bsontype: string })._bsontype, Number(product['measureConversionRatio'])]), [['Int32', 2], ['Double', 0.05]]);
+  });
+
+  it('refuses when the units that are missing do not fit in the group, in the state too, and writes nothing', async () => {
+    await listing(entry(1));
+    const full = Array.from({ length: 50 }, (_, index) => `x${String(index)}`);
+    await setUnits(...full.slice(0, 49), 'pz');
+    assert.deepEqual((await status()).body.data.reasons, ['measureUnitsFull']);
+    const mark = world.office.activity.entries.length;
+    const reply = await run();
+    assert.deepEqual(refusal(reply), { status: 409, code: 'CONFLICT', details: [{ field: 'group', issue: 'measureUnitsFull' }] });
+    assert.equal(await db.products.countDocuments(), 0);
+    assert.equal((await unitsOf()).length, 50);
+    assert.deepEqual(summaries(mark).map((item) => [item.outcome, item.metadata!['reason']]), [['failure', 'measureUnitsFull']]);
+    // Both missing and 49 others do not fit either; one that fits (50 minus the two wanted) does.
+    await setUnits(...full.slice(0, 49));
+    assert.equal(refusal(await run({}, { query: '?dryRun=true' })).code, 'CONFLICT');
+    await setUnits(...full.slice(0, 48));
+    assert.deepEqual(counts(await run()).measureUnits, { inserted: 2 });
+    // At the limit with both units there already: nothing is missing.
+    await setUnits(...full.slice(0, 48), 'kg', 'pz');
+    assert.equal((await status()).body.data.available, true);
+    assert.deepEqual(counts(await run()).measureUnits, { inserted: 0 });
+  });
+
+  it('writes the units outside the transaction when the group is not on the cluster of the common database', async () => {
+    await setUnits('pz');
+    await listing(entry(1));
+    const principalOfSa = principal();
+    const access = await accessWithFeatures(principalOfSa);
+    const service = serviceWith({ databases: { ...ctx.databases, commonCluster: 'elsewhere' } });
+    assert.deepEqual((await service.sync(principalOfSa, access, {}, true, client)).measureUnits, { inserted: 1 });
+    assert.equal((await unitsOf()).length, 1);
+    assert.deepEqual((await service.sync(principalOfSa, access, {}, false, client)).measureUnits, { inserted: 1 });
+    assert.deepEqual((await unitsOf()).map((unit) => unit.value), ['pz', 'kg']);
+    assert.equal((await byCode('T0001'))!['measureLoad'], 'kg');
+  });
+
+  it('is a conflict when the group changed meanwhile, and the products are not written either way', async () => {
+    await setUnits('pz');
+    await listing(entry(1));
+    const principalOfSa = principal();
+    const access = await accessWithFeatures(principalOfSa);
+    const real = createCatalogsRepository(ctx.databases);
+    for (const [outcome, code] of [['conflict', 'CONFLICT'], ['notFound', 'NOT_FOUND']] as const) {
+      for (const databases of [ctx.databases, { ...ctx.databases, commonCluster: 'elsewhere' }]) {
+        const service = serviceWith({ databases, groupCatalogs: { read: real.read, apply: async () => outcome } });
+        await assert.rejects(service.sync(principalOfSa, access, {}, false, client), (error: AppError) => error.code === code);
+      }
+    }
+    assert.equal(await db.products.countDocuments(), 0);
+  });
+
+  it('is not found when the group disappeared before its units were read', async () => {
+    await listing(entry(1));
+    const principalOfSa = principal();
+    const access = await accessWithFeatures(principalOfSa);
+    const service = serviceWith({ groupCatalogs: { read: async () => null, apply: async () => 'updated' } });
+    await assert.rejects(service.sync(principalOfSa, access, {}, true, client), (error: AppError) => error.code === 'NOT_FOUND');
   });
 });

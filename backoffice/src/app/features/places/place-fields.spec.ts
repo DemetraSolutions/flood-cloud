@@ -197,6 +197,15 @@ describe('numeric selects', () => {
     expect(toBodyValue(def('select', { values: ['a'] }), 'a')).toBe('a');
   });
 
+  it('has the default seats next to the idle time of the tables', () => {
+    const keys = FIELDS.tables.map((definition) => definition.key);
+    expect(keys.indexOf('defaultSeats')).toBe(keys.indexOf('tableIdleMinutes') + 1);
+    expect(FIELDS.tables.find((definition) => definition.key === 'defaultSeats')).toMatchObject({
+      type: 'int',
+      group: 'ROOMS',
+    });
+  });
+
   it('are in the registry: the idle time of the tables and the MultiSafepay card', () => {
     const idleKey = FIELDS.tables.find((definition) => definition.key === 'tableIdleMinutes');
     expect(idleKey).toMatchObject({ type: 'select', numeric: true, values: ['15', '20', '30'] });

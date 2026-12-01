@@ -16,6 +16,7 @@ import {
   POS_MENU_POSITIONS,
   POS_PRODUCTS_COLUMNS,
   POS_SIDES,
+  POS_SUBCATEGORIES_VISIBILITIES,
   POS_TABLE_COLUMNS,
   POS_TEMPLATES,
   POS_TEXT_ZOOMS,
@@ -126,6 +127,7 @@ export function posOptionsSchema(personal = false): Schema<PosOptionsPatch, fals
     handheldCategoriesRows: optional(numberOf(POS_CATEGORIES_ROWS)),
     handheldProductsColumns: optional(numberOf(POS_PRODUCTS_COLUMNS)),
     handheldMenuPosition: optional(enumOf(POS_MENU_POSITIONS)),
+    handheldSubcategoriesVisibility: optional(enumOf(POS_SUBCATEGORIES_VISIBILITIES)),
     quickDiscount: percentage(),
     ...(personal
       ? {}

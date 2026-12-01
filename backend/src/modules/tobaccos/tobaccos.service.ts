@@ -17,12 +17,12 @@ import type { TobaccosQuery } from './tobaccos.schemas.ts';
 import { MAX_BARCODE_PAIRS, MAX_TOBACCOS, parseTobaccoSheet } from './tobaccos.sheet.ts';
 
 /**
- * The limits of the reader for this file, far tighter than the general ones (the list has at most {@link MAX_TOBACCOS} products and 29 columns): a file of the national list is under a megabyte,
+ * The limits of the reader for this file, far tighter than the general ones (the list has at most {@link MAX_TOBACCOS} products and 31 columns): a file of the national list is under a megabyte,
  * and the event loop is blocked while it is read, so nothing that cannot be a price list is read for longer than a fraction of a second.
  */
 export const IMPORT_LIMITS: Partial<XlsxLimits> = Object.freeze({
   maxRows: MAX_TOBACCOS + 5000,
-  maxColumns: 9 + MAX_BARCODE_PAIRS * 2,
+  maxColumns: 11 + MAX_BARCODE_PAIRS * 2,
   maxEntryBytes: 20 * 1024 * 1024,
   maxTotalBytes: 30 * 1024 * 1024,
   maxCellTextTotal: 20 * 1024 * 1024,
@@ -112,7 +112,7 @@ export function createTobaccosService(deps: TobaccosDeps): TobaccosService {
       }
       let documents;
       try {
-        documents = parseTobaccoSheet(rows);
+        documents = parseTobaccoSheet(rows, new Date(started));
       } catch (error) {
         return refuse(error as AppError, 'rows');
       }

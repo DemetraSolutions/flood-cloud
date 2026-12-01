@@ -332,6 +332,19 @@ export class PlaceState {
         );
       });
     }
+    validate(path.tables.f['defaultSeats'], ({ value }) => {
+      const seats = value() as string;
+      if (seats === '') {
+        return undefined;
+      }
+      return !Number.isInteger(Number(seats))
+        ? { kind: 'incorrect' }
+        : Number(seats) < 0
+          ? { kind: 'minimum' }
+          : Number(seats) > 99
+            ? { kind: 'maximum' }
+            : undefined;
+    });
     validate(path.integrations.f['multisafepay.terminalGroupId'], ({ value }) =>
       /^[A-Za-z0-9_-]{0,64}$/.test(value() as string) ? undefined : { kind: 'pattern' },
     );

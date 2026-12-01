@@ -51,6 +51,7 @@ describe('blankPos', () => {
     expect(pos.options.handheldCategoriesRows).toBe('2');
     expect(pos.options.handheldProductsColumns).toBe('2');
     expect(pos.options.handheldMenuPosition).toBe('bottom');
+    expect(pos.options.handheldSubcategoriesVisibility).toBe('auto');
     expect(POS_BOOLEAN_OPTIONS.every((name) => pos.options[name] === false)).toBe(true);
     expect(pos.grants.discountMaxPercentage).toBe('');
     expect(pos.grants.servicePercentage).toBe('');
@@ -117,6 +118,7 @@ describe('posModelOf', () => {
     stored.options.handheldCategoriesRows = 1;
     stored.options.handheldProductsColumns = 4;
     stored.options.handheldMenuPosition = 'top';
+    stored.options.handheldSubcategoriesVisibility = 'hidden';
     const model = posModelOf(stored);
     expect(model.grants.handheldWallet).toBe(true);
     expect(model.grants.cashEnabled).toBe(false);
@@ -129,6 +131,7 @@ describe('posModelOf', () => {
       handheldCategoriesRows: '1',
       handheldProductsColumns: '4',
       handheldMenuPosition: 'top',
+      handheldSubcategoriesVisibility: 'hidden',
     });
   });
 
@@ -169,6 +172,7 @@ describe('toUserFormModel', () => {
     expect(model.avatar).toBe('');
     expect(model.hiddenInStats).toBe(false);
     expect(model.pin).toBe('');
+    expect(model.pinOnlyLogin).toBe(false);
     expect(model.companyIds).toEqual([]);
     expect(model.permissions.canManagePermissions).toBe(false);
     expect(model.pos).toEqual(blankPos());
@@ -183,6 +187,7 @@ describe('toUserFormModel', () => {
       description: 'Notes',
       avatar: 'data:image/png;base64,AAAA',
       hiddenInStats: true,
+      pinOnlyLogin: true,
       language: 'en',
       status: 'disabled',
       shiftTime: {
@@ -201,6 +206,7 @@ describe('toUserFormModel', () => {
     expect(model.description).toBe('Notes');
     expect(model.avatar).toBe('data:image/png;base64,AAAA');
     expect(model.hiddenInStats).toBe(true);
+    expect(model.pinOnlyLogin).toBe(true);
     expect(model.pin).toBe('');
     expect(model.companyIds).toEqual(user.companyIds);
     expect(model.companyIds).not.toBe(user.companyIds);

@@ -198,6 +198,8 @@ export interface PlaceDevice {
   readonly multisafepayAppStatus: boolean;
   /** MultiSafepay QR Code is on for the device. */
   readonly multisafepayQrStatus: boolean;
+  /** Satispay payments are on for the device. */
+  readonly satispayStatus: boolean;
   /** The MultiSafepay terminals of the device (replaced as a whole on a write). */
   readonly multisafepayTerminals: readonly { readonly terminalId: string; readonly name: string }[];
 }

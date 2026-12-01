@@ -287,7 +287,7 @@ Gli utenti che operano sul punto vendita, con il loro **PIN in chiaro**. La pass
         "email": "mario@esempio.it", "phone": null,
         "role": "E", "status": "active", "trashed": false, "trashedAt": null,
         "groupId": "665f…", "companyIds": ["665f…"], "placeIds": ["665f…"],
-        "language": "it", "theme": "system", "hiddenInStats": false, "description": null, "hasAvatar": false,
+        "language": "it", "theme": "system", "hiddenInStats": false, "pinOnlyLogin": false, "description": null, "hasAvatar": false,
         "pin": "1234",
         "serviceIds": [],
         "permissions": { "…": "…" },

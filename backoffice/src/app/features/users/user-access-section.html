@@ -31,6 +31,12 @@
       (blurred)="form.pin().markAsTouched()"
     />
   }
+  <fc-checkbox
+    [formField]="form.pinOnlyLogin"
+    [label]="'USERS.FORM.PIN_ONLY_LOGIN' | t"
+    [hint]="'USERS.FORM.PIN_ONLY_LOGIN_HINT' | t"
+    [error]="state.error(form.pinOnlyLogin)"
+  />
   <div class="grid">
     <fc-select
       [formField]="form.role"

@@ -5,6 +5,7 @@ export const UNAVAILABLE_REASONS = [
   'noZeroTaxRate',
   'noPriceList',
   'emptyList',
+  'measureUnitsFull',
 ] as const;
 
 /** A reason a synchronization cannot start. */
@@ -104,6 +105,8 @@ export interface SyncOutcome {
   readonly dryRun: boolean;
   readonly products: Readonly<Record<SyncProductCount, number>>;
   readonly categories: { readonly inserted: number; readonly duplicateNames: number };
+  /** The measure units (`kg`, `pz`) the synchronization added to the group. */
+  readonly measureUnits?: { readonly inserted: number };
   readonly duplicateCodes: number;
   /** The safeguard against a mass deactivation. */
   readonly massDisable?: MassDisable;

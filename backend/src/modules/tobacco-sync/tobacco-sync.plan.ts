@@ -9,8 +9,10 @@ import { applyChange, categoryLoggable, newCategoryDocument } from '../product-c
 import { createCategoryBody } from '../product-categories/categories.schemas.ts';
 import { MAX_DESCRIPTION_LENGTH, MAX_NAME_LENGTH } from '../product-catalog/texts.ts';
 import { PRODUCT_LIMITS } from '../products/products.schemas.ts';
+import { conversionRatioOf } from '../tobaccos/tobaccos.ratio.ts';
 import { validate } from '../../shared/validation/schema.ts';
 import { blankProduct, productLoggable } from '../products/products.document.ts';
+import { storedNumber } from '../products/products.plan.ts';
 import { productPlacesDocument } from '../products/products.availability.ts';
 import { priceDocument } from '../products/products.pricing.ts';
 import type { SyncParams } from './tobacco-sync.schemas.ts';
@@ -27,6 +29,9 @@ export const MAX_PRICE = 1_000_000_000;
 /** Largest quantity of a barcode (pieces in the pack), as the price list itself allows. */
 export const MAX_BARCODE_QUANTITY = 100_000;
 
+/** Largest conversion ratio (pieces in a kilogram) the synchronization takes from a stored list; a stored ratio above it is worked out again. */
+export const MAX_RATIO = 1_000_000;
+
 /** What no code, barcode, name or category may hold: control characters. */
 const CONTROL = /[\u0000-\u001F\u007F]/;
 
@@ -42,6 +47,8 @@ export interface ListEntry {
   readonly category: string | null;
   /** The price of the pack, the gross price of every price list. */
   readonly price: number;
+  /** Pieces in one kilogram: the one the import stored, or worked out from the lot, the weight and the prices when the list was imported before the ratio was stored. */
+  readonly conversionRatio: number;
   readonly barcodes: ReadonlyArray<{ readonly value: string; readonly qtSale: number | null }>;
 }
 
@@ -90,8 +97,10 @@ export function entryOf(raw: Document): ListEntry | null {
   if (barcodes.size > PRODUCT_LIMITS.barcodes) {
     return null;
   }
+  const stored: unknown = raw['measureConversionRatio'];
+  const conversionRatio = typeof stored === 'number' && Number.isFinite(stored) && stored > 0 && stored <= MAX_RATIO ? stored : conversionRatioOf({ minLotKg: raw['minLotKg'], packsPerLot: raw['packsPerLot'], unitWeight: raw['unitWeight'], priceKg: raw['priceKg'], price });
   const description = typeof raw['description'] === 'string' && raw['description'].length <= MAX_DESCRIPTION_LENGTH && !DESCRIPTION_CONTROL.test(raw['description']) ? raw['description'] : '';
-  return { code, name, description, category, price, barcodes: [...barcodes].map(([value, qtSale]) => ({ value, qtSale })) };
+  return { code, name, description, category, price, conversionRatio, barcodes: [...barcodes].map(([value, qtSale]) => ({ value, qtSale })) };
 }
 
 /** How many entries of the log one synchronization writes in detail: the rest is counted in the summary. */
@@ -110,6 +119,8 @@ export interface LogDraft {
 export interface SyncCounts {
   readonly products: { inserted: number; updated: number; disabled: number; reactivated: number; unchanged: number; skipped: number };
   readonly categories: { inserted: number; duplicateNames: number };
+  /** The measure units the synchronization added to the group (`kg` and `pz`, when it had none that matches). */
+  readonly measureUnits: { inserted: number };
   readonly duplicateCodes: number;
   /** The tobaccos of the group that are enabled before the synchronization and whether disabling the ones that left the list exceeds {@link MASS_DISABLE_PERCENT} of them. */
   readonly massDisable: { readonly active: number; readonly exceeded: boolean };
@@ -117,6 +128,16 @@ export interface SyncCounts {
 
 /** The share of the enabled tobaccos of a group the synchronization may disable without an explicit confirmation, in percent. */
 export const MASS_DISABLE_PERCENT = 20;
+
+/** The measure units the products of a synchronization are given: the texts to store (the values of units of the group, the existing ones as they are written) and how many units had to be added. */
+export interface MeasurePlan {
+  /** The unit the products are loaded in (kilograms). */
+  readonly load: string;
+  /** The unit the products are sold in (pieces). */
+  readonly download: string;
+  /** How many of the two units the group did not have. */
+  readonly inserted: number;
+}
 
 /** What {@link planSync} needs. */
 export interface PlanInput {
@@ -131,6 +152,7 @@ export interface PlanInput {
   readonly priceListIds: readonly string[];
   /** The tax rate of 0 % the prices carry. */
   readonly tax: Tax;
+  readonly measure: MeasurePlan;
   readonly params: SyncParams;
   readonly now: Date;
   readonly newId: () => ObjectId;
@@ -148,7 +170,7 @@ export interface SyncPlan {
 }
 
 /** The fields of a stored product the plan reads. */
-export const PLAN_PRODUCT_FIELDS = Object.freeze(['type', 'code', 'trash', 'status', 'noDiscount', 'availability', 'name', 'shortName', 'description', 'shortDescription', 'categories', 'prices', 'barcode', 'placesAvailability'] as const);
+export const PLAN_PRODUCT_FIELDS = Object.freeze(['type', 'code', 'trash', 'status', 'noDiscount', 'availability', 'name', 'shortName', 'description', 'shortDescription', 'categories', 'prices', 'barcode', 'placesAvailability', 'measureLoad', 'measureDownload', 'measureConversionRatio'] as const);
 
 /** A value reduced to what can be compared: ids as text, numbers as numbers. */
 function plain(value: unknown): unknown {
@@ -175,8 +197,8 @@ const keyOf = (name: string): string => name.trim().toLowerCase();
  * @param input The list, the group, the request.
  */
 export function planSync(input: PlanInput): SyncPlan {
-  const { principal, params, now, tax } = input;
-  const counts: { -readonly [K in keyof SyncCounts]: SyncCounts[K] } = { products: { inserted: 0, updated: 0, disabled: 0, reactivated: 0, unchanged: 0, skipped: 0 }, categories: { inserted: 0, duplicateNames: 0 }, duplicateCodes: 0, massDisable: { active: 0, exceeded: false } };
+  const { principal, params, now, tax, measure } = input;
+  const counts: { -readonly [K in keyof SyncCounts]: SyncCounts[K] } = { products: { inserted: 0, updated: 0, disabled: 0, reactivated: 0, unchanged: 0, skipped: 0 }, categories: { inserted: 0, duplicateNames: 0 }, measureUnits: { inserted: measure.inserted }, duplicateCodes: 0, massDisable: { active: 0, exceeded: false } };
   const categoryOps: AnyBulkWriteOperation<Document>[] = [];
   const productOps: AnyBulkWriteOperation<Document>[] = [];
   const drafts: LogDraft[] = [];
@@ -293,6 +315,9 @@ export function planSync(input: PlanInput): SyncPlan {
         categories: categoryId === null ? [] : [categoryId],
         placesAvailability: desiredPlaces,
         prices: pricesFor(undefined),
+        measureLoad: measure.load,
+        measureDownload: measure.download,
+        measureConversionRatio: storedNumber(entry.conversionRatio),
       };
       productOps.push({ insertOne: { document } });
       counts.products.inserted += 1;
@@ -335,6 +360,15 @@ export function planSync(input: PlanInput): SyncPlan {
       }
       if (!isDeepStrictEqual(plain(stored['placesAvailability']), plain(desiredPlaces))) {
         set['placesAvailability'] = desiredPlaces;
+      }
+      if (stored['measureLoad'] !== measure.load) {
+        set['measureLoad'] = measure.load;
+      }
+      if (stored['measureDownload'] !== measure.download) {
+        set['measureDownload'] = measure.download;
+      }
+      if (stored['measureConversionRatio'] !== entry.conversionRatio) {
+        set['measureConversionRatio'] = storedNumber(entry.conversionRatio);
       }
       const reactivated = stored['type'] === 'tobaccos' && stored['trash'] !== true && stored['status'] !== true;
       if (reactivated) {

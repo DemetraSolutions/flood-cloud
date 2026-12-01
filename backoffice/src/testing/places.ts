@@ -169,6 +169,7 @@ export const DEVICE_1: PlaceDevice = {
   multisafepayAppStatus: false,
   multisafepayQrStatus: false,
   multisafepayTerminals: [],
+  satispayStatus: false,
 };
 
 /** The external display linked to the desk. */

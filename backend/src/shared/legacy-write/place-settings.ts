@@ -172,6 +172,7 @@ const TABLES: SettingField[] = block('tables', 'roomsSettings', [
   ['resetDeskNumber', INT],
   ['resetRoomsNumber', INT],
   ['resetDeliveryNumber', INT],
+  ['defaultSeats', { t: 'int', def: null, min: 0, max: 99 }],
   ['tableIdleMinutes', { t: 'intOf', values: [15, 20, 30], def: 30 }],
   ['variantsPerRow', FLAG_ON],
   ['discountReasons', whole('reasons')],

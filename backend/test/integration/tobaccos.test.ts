@@ -67,8 +67,12 @@ describe('POST /v1/tobaccos/import', () => {
     const reply = await upload(file(product(1), product(2, ['8000000009999', 3]), ['Trinciati', 'T1', 'Trinciato', null, null, 12.5]));
     assert.equal(reply.status, 200);
     assert.deepEqual({ ...reply.body.data, elapsedMs: typeof reply.body.data.elapsedMs }, { inserted: 3, previous: 2, elapsedMs: 'number' });
-    assert.deepEqual((await stored()).map(({ _id, ...rest }) => rest), [
-      { category: 'Sigarette', code: 'C0001', name: 'Prodotto 1', shortName: 'P1', priceKg: 101, price: 5.1, unitWeight: 20, numPieces: 20, description: 'Descrizione 1', barcodes: [{ barcode: '8000000001001', quantity: 10 }] },
+    const documents = await stored();
+    // One date for the whole file, the moment of the import.
+    const dates = new Set(documents.map((document) => (document['insertDate'] as Date).getTime()));
+    assert.ok(dates.size === 1 && Math.abs([...dates][0]! - Date.now()) < 60_000);
+    assert.deepEqual(documents.map(({ _id, insertDate, ...rest }) => rest), [
+      { category: 'Sigarette', code: 'C0001', name: 'Prodotto 1', shortName: 'P1', priceKg: 101, price: 5.1, unitWeight: 20, numPieces: 20, minLotKg: null, packsPerLot: null, description: 'Descrizione 1', barcodes: [{ barcode: '8000000001001', quantity: 10 }], measureLoad: 'kg', measureDownload: 'pz', measureConversionRatio: 0.05 },
       {
         category: 'Sigarette',
         code: 'C0002',
@@ -78,13 +82,18 @@ describe('POST /v1/tobaccos/import', () => {
         price: 5.2,
         unitWeight: 20,
         numPieces: 20,
+        minLotKg: null,
+        packsPerLot: null,
         description: 'Descrizione 2',
         barcodes: [
           { barcode: '8000000001002', quantity: 10 },
           { barcode: '8000000009999', quantity: 3 },
         ],
+        measureLoad: 'kg',
+        measureDownload: 'pz',
+        measureConversionRatio: 0.05,
       },
-      { category: 'Trinciati', code: 'T1', name: 'Trinciato', shortName: '', priceKg: null, price: 12.5, unitWeight: null, numPieces: null, description: '', barcodes: [] },
+      { category: 'Trinciati', code: 'T1', name: 'Trinciato', shortName: '', priceKg: null, price: 12.5, unitWeight: null, numPieces: null, minLotKg: null, packsPerLot: null, description: '', barcodes: [], measureLoad: 'kg', measureDownload: 'pz', measureConversionRatio: 1 },
     ]);
     const entry = office.activity.entries.find((candidate) => candidate.action === 'tobaccos.imported')!;
     assert.deepEqual({ category: entry.category, outcome: entry.outcome, resource: entry.resource, metadata: entry.metadata, actorId: entry.actor.id?.toHexString() }, {
@@ -96,6 +105,21 @@ describe('POST /v1/tobaccos/import', () => {
     });
     assert.equal(entry.changes, undefined);
     assert.doesNotMatch(JSON.stringify(entry), /Prodotto|8000000/);
+  });
+
+  it('reads the file with the lot columns, stores the lot and the ratio it gives, and reports the problems of the new columns', async () => {
+    const lotHeader: TestCell[] = [...HEADER.slice(0, 8), 'Lotto minimo kg', 'Confezioni per lotto', 'Descrizione'];
+    const lotRow = (code: string, minLot: TestCell, packs: TestCell): TestCell[] => ['Sigarette', code, `Prodotto ${code}`, null, 100, 5, 0.05, 20, minLot, packs, 'Descrizione', '8000000001001', 4];
+    const reply = await upload(workbookOf([lotHeader, lotRow('L1', 5, 40), lotRow('L2', 0, 0), lotRow('L3', null, null)]));
+    assert.equal(reply.status, 200);
+    assert.deepEqual((await stored()).map((document) => [document['code'], document['minLotKg'], document['packsPerLot'], document['measureConversionRatio'], document['description'], document['barcodes']]), [
+      ['L1', 5, 40, 8, 'Descrizione', [{ barcode: '8000000001001', quantity: 4 }]],
+      ['L2', 0, 0, 20, 'Descrizione', [{ barcode: '8000000001001', quantity: 4 }]],
+      ['L3', null, null, 20, 'Descrizione', [{ barcode: '8000000001001', quantity: 4 }]],
+    ]);
+    const bad = await upload(workbookOf([lotHeader, lotRow('L4', -1, 1.5)]));
+    assert.deepEqual([bad.status, bad.body.error.details], [422, [{ field: 'rows[2].minLotKg', issue: 'minimum' }, { field: 'rows[2].packsPerLot', issue: 'format' }]]);
+    assert.equal(await tobaccos().countDocuments(), 3);
   });
 
   it('writes a list larger than one batch', async () => {

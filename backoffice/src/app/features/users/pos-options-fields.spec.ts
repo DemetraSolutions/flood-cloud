@@ -114,6 +114,11 @@ describe('PosOptionsFields', () => {
       'bottom',
       'top',
     ]);
+    expect(optionsOf('USERS.POS.CHOICE.HANDHELD_SUBCATEGORIES_VISIBILITY').map(([v]) => v)).toEqual([
+      'auto',
+      'visible',
+      'hidden',
+    ]);
   });
 
   it('edits a preference through its checkbox', async () => {

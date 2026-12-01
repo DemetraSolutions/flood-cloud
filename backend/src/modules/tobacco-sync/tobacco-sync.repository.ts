@@ -108,7 +108,7 @@ export function createTobaccoSyncReads(databases: Databases, limits: SyncReadLim
         databases
           .common()
           .collection('tobaccos')
-          .find({}, { projection: { code: 1, name: 1, category: 1, price: 1, description: 1, 'barcodes.barcode': 1, 'barcodes.quantity': 1 }, sort: { _id: 1 }, limit: maxList + 1, maxTimeMS })
+          .find({}, { projection: { code: 1, name: 1, category: 1, price: 1, description: 1, priceKg: 1, unitWeight: 1, minLotKg: 1, packsPerLot: 1, measureConversionRatio: 1, 'barcodes.barcode': 1, 'barcodes.quantity': 1 }, sort: { _id: 1 }, limit: maxList + 1, maxTimeMS })
           .toArray(),
       );
       return found.length > maxList ? null : found;

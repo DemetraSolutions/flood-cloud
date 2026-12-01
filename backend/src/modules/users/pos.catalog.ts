@@ -135,6 +135,8 @@ export const POS_CATEGORIES_ROWS = [1, 2] as const;
 export const POS_PRODUCTS_COLUMNS = [1, 2, 3, 4] as const;
 /** Position of the order menu on the handheld. */
 export const POS_MENU_POSITIONS = ['bottom', 'top'] as const;
+/** Visibility of the subcategories on the handheld: decided by the app, always shown or hidden. */
+export const POS_SUBCATEGORIES_VISIBILITIES = ['auto', 'visible', 'hidden'] as const;
 /** Zoom levels of the room map on a handheld. */
 export const POS_GRID_ZOOMS = [1, 1.5, 2, 2.5, 3] as const;
 
@@ -205,6 +207,7 @@ export type PosOptions = { readonly [O in PosBooleanOption]: boolean } & {
   readonly handheldCategoriesRows: (typeof POS_CATEGORIES_ROWS)[number];
   readonly handheldProductsColumns: (typeof POS_PRODUCTS_COLUMNS)[number];
   readonly handheldMenuPosition: (typeof POS_MENU_POSITIONS)[number];
+  readonly handheldSubcategoriesVisibility: (typeof POS_SUBCATEGORIES_VISIBILITIES)[number];
   /** Quick discount button, 0 to 100; `null` for none. */
   readonly quickDiscount: number | null;
   /** The price list the POS last started with (the POS writes it); `null` for none. */
@@ -282,6 +285,7 @@ export function defaultOptions(): PosOptions {
     handheldCategoriesRows: 2,
     handheldProductsColumns: 2,
     handheldMenuPosition: 'bottom',
+    handheldSubcategoriesVisibility: 'auto',
     quickDiscount: null,
     defaultPriceListId: null,
     priceLists: [],
@@ -328,7 +332,7 @@ export const POS_OWNED_FIELDS: readonly string[] = Object.freeze([
   `${POS_ROOT}.sub.${SERVICE_PERCENTAGE_KEY}`,
   ...AUTOMATIC_CASH_DEVICES.flatMap((device) => AUTOMATIC_CASH[device].map((key) => `${POS_ROOT}.sub.automaticCash.${device}.${key}`)),
   ...POS_BOOLEAN_OPTIONS.map((option) => `${POS_ROOT}.options.${option}`),
-  ...['favoritesId', 'side', 'sideRooms', 'virtualKeyboard', 'template', 'productsFontSize', 'productsShortNameFontSize', 'roomsTablesColumns', 'roomsTablesColumnsHandheld', 'roomsGridZoomHandheld', 'productsColorStyle', 'handheldTextZoom', 'handheldCategoriesLayout', 'handheldCategoriesRows', 'handheldProductsColumns', 'handheldMenuPosition', 'quickDiscount', 'defaultPriceListId'].map(
+  ...['favoritesId', 'side', 'sideRooms', 'virtualKeyboard', 'template', 'productsFontSize', 'productsShortNameFontSize', 'roomsTablesColumns', 'roomsTablesColumnsHandheld', 'roomsGridZoomHandheld', 'productsColorStyle', 'handheldTextZoom', 'handheldCategoriesLayout', 'handheldCategoriesRows', 'handheldProductsColumns', 'handheldMenuPosition', 'handheldSubcategoriesVisibility', 'quickDiscount', 'defaultPriceListId'].map(
     (option) => `${POS_ROOT}.options.${option}`,
   ),
   POS_PRICE_LISTS_PATH,

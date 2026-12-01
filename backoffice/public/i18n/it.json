@@ -471,6 +471,8 @@
       "PERMISSIONS_FIXED": "PSA e dealer hanno sempre tutti i permessi: non si modificano.",
       "PIN": "PIN",
       "PIN_HINT": "Facoltativo, da 3 a 6 cifre. Non viene mai mostrato.",
+      "PIN_ONLY_LOGIN": "Solo login",
+      "PIN_ONLY_LOGIN_HINT": "Accesso all'app di cassa con il solo PIN",
       "RELOGIN_WARNING": "Cambiare i permessi o i permessi della cassa disconnette l'utente da tutte le sessioni.",
       "SCOPE_NONE": "Questo ruolo non ha un perimetro da scegliere.",
       "SERVICES": "Servizi erogati"
@@ -680,7 +682,8 @@
         "HANDHELD_CATEGORIES_LAYOUT": "Layout categorie",
         "HANDHELD_CATEGORIES_ROWS": "File di categorie",
         "HANDHELD_PRODUCTS_COLUMNS": "Numero colonne prodotti",
-        "HANDHELD_MENU_POSITION": "Posizione presa comanda"
+        "HANDHELD_MENU_POSITION": "Posizione presa comanda",
+        "HANDHELD_SUBCATEGORIES_VISIBILITY": "Gestione sottocategorie"
       },
       "CHOICE_VALUE": {
         "SIDE": {
@@ -725,6 +728,11 @@
         "HANDHELD_MENU_POSITION": {
           "BOTTOM": "Sotto",
           "TOP": "Sopra"
+        },
+        "HANDHELD_SUBCATEGORIES_VISIBILITY": {
+          "AUTO": "A comparsa",
+          "VISIBLE": "Sempre visibili",
+          "HIDDEN": "Non visibili"
         },
         "HANDHELD_PRODUCTS_COLUMNS": {
           "1": "1 Colonna",
@@ -2577,6 +2585,7 @@
         },
         "TIP_VALUES": "Valori mancia",
         "TABLE_IDLE_MINUTES": "Tavolo fermo dopo",
+        "DEFAULT_SEATS": "Coperti di default",
         "VARIANTS_PER_ROW": "Varianti per riga",
         "REASONS_FREE_TEXT": "Motivo scritto a mano"
       },
@@ -3168,7 +3177,9 @@
       "MULTISAFEPAY_TERMINAL_ID": "Terminal ID {number}",
       "MULTISAFEPAY_TERMINAL_NAME": "Nome terminale {number}",
       "MULTISAFEPAY_REMOVE_TERMINAL": "Rimuovi il terminale {number}",
-      "MULTISAFEPAY_ADD_TERMINAL": "Aggiungi un terminale"
+      "MULTISAFEPAY_ADD_TERMINAL": "Aggiungi un terminale",
+      "SATISPAY": "Satispay",
+      "SATISPAY_PAYMENTS": "Pagamenti Satispay"
     },
     "STATIONS": {
       "ADD_STATION": "Aggiungi postazione comanda",
@@ -3484,6 +3495,7 @@
       "noZeroTaxRate": "Il gruppo non ha un'aliquota IVA allo 0%: aggiungila nella scheda del gruppo, alla voce delle aliquote.",
       "noPriceList": "Il gruppo non ha nessun listino prezzi: crea un listino nella scheda del gruppo.",
       "emptyList": "Il listino nazionale dei tabacchi è vuoto: chiedi al PSA di importarlo da Strumenti, Listino Tabacchi.",
+      "measureUnitsFull": "Il gruppo ha già il numero massimo di unità di misura e non c'è posto per kg e pz: elimina un'unità inutilizzata dalla scheda del gruppo.",
       "unknown": "La sincronizzazione non è disponibile per il gruppo."
     },
     "DIALOG": {
@@ -3519,6 +3531,7 @@
         "noZeroTaxRate": "Il gruppo non ha un'aliquota IVA allo 0%: aggiungila nella scheda del gruppo.",
         "noPriceList": "Il gruppo non ha nessun listino prezzi: crea un listino nella scheda del gruppo.",
         "emptyList": "Il listino nazionale dei tabacchi è vuoto: sincronizzare disattiverebbe tutti i tabacchi del gruppo.",
+        "measureUnitsFull": "Il gruppo ha già il numero massimo di unità di misura e non c'è posto per kg e pz: elimina un'unità inutilizzata dalla scheda del gruppo.",
         "massDisable": "La sincronizzazione disattiverebbe più del 20% dei tabacchi attivi: verifica di nuovo e conferma la disattivazione.",
         "busy": "È in corso un'importazione o una sincronizzazione del catalogo su questo gruppo: riprova tra poco.",
         "other": "La sincronizzazione non è possibile in questo momento. Verifica di nuovo."

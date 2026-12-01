@@ -8,6 +8,7 @@ export const CONFLICT_REASONS = [
   'noZeroTaxRate',
   'noPriceList',
   'emptyList',
+  'measureUnitsFull',
   'massDisable',
   'busy',
 ] as const;

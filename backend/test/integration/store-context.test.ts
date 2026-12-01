@@ -57,7 +57,7 @@ async function plant(): Promise<void> {
         unknownPlaceField: 'UNKNOWN-PLACE-FIELD-SENTINEL',
         integrations: { dojo: { status: true, apiKey: DOJO_KEY }, floodPay: { stripe: { privateKey: STRIPE_KEY } } },
         devices: [
-          { id: 'd1', type: 'desk', name: 'Cassa', automaticCashUsername: DEVICE_USER, automaticCashPassword: DEVICE_PASSWORD, info: { appVersion: '1' } },
+          { id: 'd1', type: 'desk', name: 'Cassa', satispayStatus: true, automaticCashUsername: DEVICE_USER, automaticCashPassword: DEVICE_PASSWORD, info: { appVersion: '1' } },
           { id: 'd2', type: 'handheld', name: 'Palmare' },
         ],
       },
@@ -141,6 +141,7 @@ describe('GET /v1/store-context/place', () => {
     assert.equal(place.devices.items[0].automaticCashUsername, DEVICE_USER);
     assert.equal(place.devices.items[0].automaticCashPassword, DEVICE_PASSWORD);
     assert.equal(place.devices.items[1].automaticCashPassword, null);
+    assert.deepEqual([place.devices.items[0].satispayStatus, place.devices.items[1].satispayStatus, place.tables.defaultSeats], [true, false, null]);
     assert.ok(place.dealerSettings !== undefined, 'the dealer settings are part of the configuration of the store');
     const found = compareCredentials((await psaGet(`/groups/${g()}/places/${hex(own())}`)).body.data, place);
     assert.ok(found.includes('.integrations.dojo.apiKey') && found.includes('.devices.items[0].automaticCashPassword'), found.join(', '));
@@ -580,7 +581,7 @@ describe('GET /v1/store-context/users', () => {
   let otherCompany: ObjectId;
   /** The users planted: who is returned and who is not. */
   const planted = (): Document[] => [
-    base(900, 'E', { placeId: own(), placesId: [own()] }),
+    base(900, 'E', { placeId: own(), placesId: [own()], pinOnlyLogin: true }),
     base(901, 'PA', { placeId: other0(), placesId: [other0(), own()] }),
     base(902, 'PA', { placeId: other0(), placesId: [other0()] }),
     base(903, 'E', { placeId: other0(), placesId: [other0()] }),
@@ -625,6 +626,7 @@ describe('GET /v1/store-context/users', () => {
     assert.equal(byId.get(hex(id(900)))!['pin'], PIN);
     assert.equal(byId.get(hex(id(913)))!['pin'], null);
     assert.equal(byId.get(hex(id(914)))!['pin'], null);
+    assert.deepEqual([byId.get(hex(id(900)))!['pinOnlyLogin'], byId.get(hex(id(913)))!['pinOnlyLogin']], [true, false]);
     for (const user of reply.body.data) {
       assert.ok(!('pinSet' in user) && !('password' in user) && !('avatar' in user) && !('dealerId' in user), user.id);
     }

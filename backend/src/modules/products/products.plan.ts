@@ -232,7 +232,7 @@ function currentOf(kind: ScalarKind, stored: Document, path: string): unknown {
 }
 
 /** A number the way the legacy stores it: an integer as `Int32`, a number with decimals as a double. */
-const storedNumber = (value: number): Int32 | number => (Number.isInteger(value) && Math.abs(value) < 2 ** 31 ? new Int32(value) : value);
+export const storedNumber = (value: number): Int32 | number => (Number.isInteger(value) && Math.abs(value) < 2 ** 31 ? new Int32(value) : value);
 
 /** What to write for a requested value of a kind of simple field. */
 const writtenOf = (kind: ScalarKind, requested: unknown): unknown => (kind === 'whole' && requested !== null ? new Int32(requested as number) : kind === 'decimal' && requested !== null ? storedNumber(requested as number) : requested);

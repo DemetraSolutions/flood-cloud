@@ -101,6 +101,7 @@ export function toStoreUser(record: StoreUserRecord): StoreUser {
     language: user.language,
     theme: user.theme,
     hiddenInStats: user.hiddenInStats,
+    pinOnlyLogin: user.pinOnlyLogin,
     description: user.description,
     hasAvatar: user.hasAvatar,
     pin: record.pin,

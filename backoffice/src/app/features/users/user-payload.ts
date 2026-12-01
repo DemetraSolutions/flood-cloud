@@ -282,6 +282,9 @@ export function buildCreateBody(model: UserFormModel, scope: WriteScope): UserCr
   if (model.pin !== '') {
     body.pin = model.pin;
   }
+  if (model.pinOnlyLogin) {
+    body.pinOnlyLogin = true;
+  }
   if (scope.services && model.serviceIds.length > 0) {
     body.serviceIds = model.serviceIds;
   }
@@ -336,6 +339,9 @@ export function buildPatch(
   }
   if (model.hiddenInStats !== user.hiddenInStats) {
     patch.hiddenInStats = model.hiddenInStats;
+  }
+  if (model.pinOnlyLogin !== user.pinOnlyLogin) {
+    patch.pinOnlyLogin = model.pinOnlyLogin;
   }
   const roleChanged = model.role !== user.role;
   if (roleChanged) {

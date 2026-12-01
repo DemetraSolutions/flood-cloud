@@ -61,6 +61,8 @@ export interface UserRecord {
   readonly hasAvatar: boolean;
   /** Whether a PIN is set (the PIN itself is never returned). */
   readonly pinSet: boolean;
+  /** Whether the user signs in to the till app with the PIN alone. */
+  readonly pinOnlyLogin: boolean;
   readonly hiddenInStats: boolean;
   readonly serviceIds: readonly string[];
   readonly pos: UserPos;
@@ -99,6 +101,7 @@ export interface UserWrite {
   description?: string | null;
   avatar?: string | null;
   pin?: string | null;
+  pinOnlyLogin?: boolean;
   hiddenInStats?: boolean;
   serviceIds?: string[];
   pos?: PosPatch;

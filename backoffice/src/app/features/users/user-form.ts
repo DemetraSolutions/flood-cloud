@@ -128,7 +128,7 @@ export class UserForm {
     },
     access: () => {
       const form = this.userForm;
-      return [form.username, form.password, form.pin, form.role, form.status];
+      return [form.username, form.password, form.pin, form.pinOnlyLogin, form.role, form.status];
     },
     scope: () => [this.userForm.companyIds, this.userForm.placeIds, this.userForm.serviceIds],
     permissions: () => [this.userForm.permissions],

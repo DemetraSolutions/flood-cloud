@@ -109,6 +109,7 @@ describe('POST: the complete legacy document of every role', () => {
       assert.deepEqual(document['permissions'], expectedPermissions(role, await groupPriceLists()));
       assert.deepEqual([document['avatar'], document['pin'], document['description'], document['servicesId'], document['name'], document['surname'], document['email'], document['telephone']], [null, null, null, [], null, null, null, null]);
       assert.deepEqual(document['settings'], { language: 'it', theme: 'system', hiddenInStats: false });
+      assert.deepEqual([document['pinOnlyLogin'], reply.body.data.pinOnlyLogin], [false, false]);
       assert.deepEqual(document['shiftTime'], { status: false, weeksGeneric: [], daySpecial: {} });
       assert.deepEqual(reply.body.data.pos.options.priceLists.length, 1);
       assert.deepEqual(reply.body.data.pos.options.priceLists[0].isDefault, true);
@@ -137,6 +138,7 @@ describe('POST: the complete legacy document of every role', () => {
         pin: '4321',
         avatar: dataUrl('png', PNG),
         hiddenInStats: true,
+        pinOnlyLogin: true,
         permissions: { canManagePermissions: true, modules: { documents: { w: false }, stats: { w: true }, logs: { r: false }, settings: { r: true } } },
         pos: {
           enabled: true,
@@ -158,7 +160,7 @@ describe('POST: the complete legacy document of every role', () => {
     const cash = (permissions['apps'] as Document)['cash'] as { sub: Document; options: Document; status: boolean };
     assert.deepEqual([cash.sub['discount'], cash.sub['rider'], cash.sub['preblling'], cash.sub['discountMaxPercentage'], cash.sub['service'], (cash.sub['automaticCash'] as Document)['glory']], [false, true, true, 25, 10, { withdrawal: false, deposit: true, archive: false, archiveAll: false, unlockNote: false, unlockCoin: false, collectVerify: false }]);
     assert.deepEqual([cash.options['darkMode'], cash.options['side'], cash.options['template'], cash.options['productsFontSize'], cash.options['roomsTablesColumns'], cash.options['favoritesId'], cash.options['priceLists'], cash.options['quickDiscount']], [true, 'sx', null, 'l', 6, 'fav-1', {}, 5]);
-    assert.deepEqual([document['description'], document['pin'], document['avatar'], (document['settings'] as Document)['hiddenInStats']], ['Cashier', '4321', dataUrl('png', PNG), true]);
+    assert.deepEqual([document['description'], document['pin'], document['avatar'], (document['settings'] as Document)['hiddenInStats'], document['pinOnlyLogin'], reply.body.data.pinOnlyLogin], ['Cashier', '4321', dataUrl('png', PNG), true, true, true]);
     const shift = document['shiftTime'] as { status: boolean; weeksGeneric: Array<{ start: Date | null; end: Date | null; days: Document }>; daySpecial: Document };
     assert.equal(shift.status, true);
     assert.deepEqual([shift.weeksGeneric[0]!.start, shift.weeksGeneric[1]!.start], [null, new Date('2026-06-01T00:00:00.000Z')]);
@@ -198,6 +200,9 @@ describe('POST: what is refused', () => {
       assert.equal((await post({ pin })).status, 422, String(pin));
     }
     assert.deepEqual(await post({ description: 'x'.repeat(1001) }), invalid(['description', 'maxLength']));
+    for (const pinOnlyLogin of ['yes', 1, null]) {
+      assert.deepEqual(await post({ pinOnlyLogin }), invalid(['pinOnlyLogin', 'type']), String(pinOnlyLogin));
+    }
     assert.deepEqual(await post({ pos: { grants: { discountMaxPercentage: 101 } } }), invalid(['pos.grants.discountMaxPercentage', 'maximum']));
     assert.deepEqual(await post({ pos: { grants: { preblling: true } } }), invalid(['pos.grants.preblling', 'unknown']));
     assert.deepEqual(await post({ pos: { options: { side: 'up', roomsTablesColumns: 7, roomsGridZoomHandheld: 4, productsFontSize: 'L' } } }), invalid(['pos.options.side', 'enum'], ['pos.options.productsFontSize', 'enum'], ['pos.options.roomsTablesColumns', 'enum'], ['pos.options.roomsGridZoomHandheld', 'enum']));
@@ -480,7 +485,7 @@ describe('POS permissions: who may give what', () => {
 
 describe('the cash and handheld switches and the handheld 2.0 preferences', () => {
   const cashOf = (document: Document): { sub: Document; options: Document } => ((document['permissions'] as Document)['apps'] as Document)['cash'] as { sub: Document; options: Document };
-  const NEW_OPTIONS = { productsColorStyle: 'fill', productsUppercase: true, productsBold: true, roomsLegend: true, handheldTextZoom: 125, handheldCategoriesLayout: 'slidein', handheldCategoriesRows: 1, handheldProductsColumns: 4, handheldMenuPosition: 'top' };
+  const NEW_OPTIONS = { productsColorStyle: 'fill', productsUppercase: true, productsBold: true, roomsLegend: true, handheldTextZoom: 125, handheldCategoriesLayout: 'slidein', handheldCategoriesRows: 1, handheldProductsColumns: 4, handheldMenuPosition: 'top', handheldSubcategoriesVisibility: 'visible' };
 
   it('gives a new user the legacy defaults, in the response and in the document', async () => {
     const created = await as.call(g0().sa, 'POST', path(), body({ role: 'PA' }));
@@ -488,8 +493,8 @@ describe('the cash and handheld switches and the handheld 2.0 preferences', () =
     const { grants, options } = created.body.data.pos;
     assert.deepEqual([grants.cashEnabled, grants.handheldEnabled, grants.handheldWallet], [true, true, false]);
     assert.deepEqual(
-      [options.productsColorStyle, options.productsUppercase, options.productsBold, options.roomsLegend, options.handheldTextZoom, options.handheldCategoriesLayout, options.handheldCategoriesRows, options.handheldProductsColumns, options.handheldMenuPosition],
-      ['line', false, false, false, 100, 'scroll', 2, 2, 'bottom'],
+      [options.productsColorStyle, options.productsUppercase, options.productsBold, options.roomsLegend, options.handheldTextZoom, options.handheldCategoriesLayout, options.handheldCategoriesRows, options.handheldProductsColumns, options.handheldMenuPosition, options.handheldSubcategoriesVisibility],
+      ['line', false, false, false, 100, 'scroll', 2, 2, 'bottom', 'auto'],
     );
     const cash = cashOf(await stored(idOf(created)));
     assert.deepEqual([cash.sub['cashEnabled'], cash.sub['handheldEnabled'], cash.sub['handheldWallet']], [true, true, false]);
@@ -518,8 +523,8 @@ describe('the cash and handheld switches and the handheld 2.0 preferences', () =
   it('refuses the values out of their list, field by field', async () => {
     const post = async (options: Document) => failure(await as.call(g0().sa, 'POST', path(), body({ pos: { options } })));
     assert.deepEqual(
-      await post({ productsColorStyle: 'x', handheldTextZoom: 87, handheldCategoriesLayout: 'grid', handheldCategoriesRows: 3, handheldProductsColumns: 5, handheldMenuPosition: 'left' }),
-      invalid(['pos.options.productsColorStyle', 'enum'], ['pos.options.handheldTextZoom', 'enum'], ['pos.options.handheldCategoriesLayout', 'enum'], ['pos.options.handheldCategoriesRows', 'enum'], ['pos.options.handheldProductsColumns', 'enum'], ['pos.options.handheldMenuPosition', 'enum']),
+      await post({ productsColorStyle: 'x', handheldTextZoom: 87, handheldCategoriesLayout: 'grid', handheldCategoriesRows: 3, handheldProductsColumns: 5, handheldMenuPosition: 'left', handheldSubcategoriesVisibility: 'shown' }),
+      invalid(['pos.options.productsColorStyle', 'enum'], ['pos.options.handheldTextZoom', 'enum'], ['pos.options.handheldCategoriesLayout', 'enum'], ['pos.options.handheldCategoriesRows', 'enum'], ['pos.options.handheldProductsColumns', 'enum'], ['pos.options.handheldMenuPosition', 'enum'], ['pos.options.handheldSubcategoriesVisibility', 'enum']),
     );
     assert.deepEqual(await post({ handheldTextZoom: '100', roomsLegend: 'yes' }), invalid(['pos.options.roomsLegend', 'type'], ['pos.options.handheldTextZoom', 'type']));
     assert.deepEqual(failure(await as.call(g0().sa, 'POST', path(), body({ pos: { grants: { cashEnabled: 'yes' } } }))), invalid(['pos.grants.cashEnabled', 'type']));

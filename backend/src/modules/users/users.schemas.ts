@@ -67,6 +67,7 @@ const dataFields = () => ({
   avatar: optional(nullable(avatarSchema())),
   pin: optional(nullable(pinSchema())),
   hiddenInStats: optional(boolean()),
+  pinOnlyLogin: optional(boolean()),
   pos: optional(posSchema()),
   shiftTime: optional(shiftTimeSchema()),
 });

@@ -487,6 +487,7 @@ export const FIELDS: Readonly<Record<SettingsBlockName, readonly FieldDef[]>> = 
       values: ['15', '20', '30'],
       numeric: true,
     },
+    { key: 'defaultSeats', type: 'int', group: 'ROOMS' },
     { key: 'variantsPerRow', type: 'flag', group: 'ROOMS' },
     { key: 'reasonsFreeText', type: 'flag', group: 'REASONS' },
     { key: 'tableGroups.status', type: 'flag', group: 'TABLE_GROUPS' },

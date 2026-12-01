@@ -155,6 +155,7 @@ export function legacyPermissions(overrides: { status?: boolean; modules?: Recor
           handheldCategoriesRows: 2,
           handheldProductsColumns: 2,
           handheldMenuPosition: 'bottom',
+          handheldSubcategoriesVisibility: 'auto',
           quickDiscount: null,
           priceLists: {},
           service: null,

@@ -175,6 +175,35 @@ describe('PATCH /v1/groups/{groupId}/users/{userId}', () => {
     assert.equal((await as.call(g0().sa, 'PATCH', path(id), { theme: 'blue' })).status, 422);
   });
 
+  it('changes the PIN-only login switch like a plain field: it ends no session, is written at the top level, and shows in the activity snapshot', async () => {
+    const id = await freshPa();
+    const token = await loggedIn(id);
+    assert.equal((await as.call(g0().sa, 'GET', path(id))).body.data.pinOnlyLogin, false);
+    const from = mark();
+    const on = await as.call(g0().sa, 'PATCH', path(id), { pinOnlyLogin: true });
+    assert.deepEqual([on.status, on.body.data.pinOnlyLogin], [200, true]);
+    assert.equal((await stored(id))['pinOnlyLogin'], true);
+    assert.deepEqual(events(from), ['user.updated']);
+    assert.deepEqual(office.activity.entries.at(-1)!.changes!.map((change) => change.field), ['pinOnlyLogin']);
+    assert.equal(await works(token), true);
+    // The same value changes nothing; false writes false, not a removal.
+    assert.equal((await as.call(g0().sa, 'PATCH', path(id), { pinOnlyLogin: true })).status, 200);
+    assert.equal(events(from).length, 1);
+    assert.equal((await as.call(g0().sa, 'PATCH', path(id), { pinOnlyLogin: false })).body.data.pinOnlyLogin, false);
+    assert.equal((await stored(id))['pinOnlyLogin'], false);
+    for (const pinOnlyLogin of ['yes', 1, null]) {
+      assert.equal((await as.call(g0().sa, 'PATCH', path(id), { pinOnlyLogin })).status, 422, String(pinOnlyLogin));
+    }
+  });
+
+  it('reads a user that has no pinOnlyLogin, or a junk one, as off', async () => {
+    const missing = await freshPa();
+    const junk = await freshPa({ pinOnlyLogin: 'yes' });
+    for (const id of [missing, junk]) {
+      assert.equal((await as.call(g0().sa, 'GET', path(id))).body.data.pinOnlyLogin, false);
+    }
+  });
+
   it('changes only the right to manage permissions, touching nothing else of the matrix', async () => {
     const id = await freshPa();
     const from = mark();

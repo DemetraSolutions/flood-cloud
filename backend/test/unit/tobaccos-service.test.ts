@@ -44,15 +44,17 @@ describe('the price list service', () => {
     const result = await service.importList(principalOf('PSA'), workbookOf([HEADER, ['S', 'C1', 'Uno']]), { requestId: 'r1', ip: null, userAgent: null });
     assert.deepEqual(result, { inserted: 1, previous: 7, elapsedMs: 50 });
     assert.equal(replaced.length, 1);
+    // The date of the import comes from the clock of the service, at the start of the import.
+    assert.deepEqual((replaced[0]![0] as { insertDate: Date; measureLoad: string }).insertDate, new Date(1050));
     assert.deepEqual([entries[0]!.action, entries[0]!.metadata, 'ip' in entries[0]!], ['tobaccos.imported', { inserted: 1, previous: 7 }, false]);
     await service.importList(principalOf('PSA'), workbookOf([HEADER, ['S', 'C1', 'Uno']]), { requestId: 'r2', ip: '203.0.113.9', userAgent: null });
     assert.equal(entries[1]!.ip, '203.0.113.9');
   });
 
-  it('reads with tight limits (29 columns), and leaves a trace of a refusal with its reason and never a content', async () => {
+  it('reads with tight limits (31 columns), and leaves a trace of a refusal with its reason and never a content', async () => {
     const { service, entries, replaced } = setup();
     const client = { requestId: 'r', ip: '203.0.113.9', userAgent: null };
-    await assert.rejects(() => service.importList(principalOf('PSA'), workbookOf([HEADER, ['S', 'C1', 'Uno', ...Array(27).fill(null), 'x']]), client), { code: 'VALIDATION_ERROR', details: [{ field: 'file', issue: 'incorrect' }] });
+    await assert.rejects(() => service.importList(principalOf('PSA'), workbookOf([HEADER, ['S', 'C1', 'Uno', ...Array(29).fill(null), 'x']]), client), { code: 'VALIDATION_ERROR', details: [{ field: 'file', issue: 'incorrect' }] });
     await assert.rejects(() => service.importList(principalOf('PSA'), workbookOf([HEADER, ['S', 'C1', 'Uno', null, -1]]), { ...client, ip: null }), { code: 'VALIDATION_ERROR' });
     assert.deepEqual(entries.map((entry) => [entry.action, entry.outcome, entry.metadata, 'ip' in entry]), [
       ['tobaccos.imported', 'failure', { reason: 'file' }, true],

@@ -73,6 +73,9 @@ describe('UserAccessSection: creating', () => {
       ),
     ).toEqual(['active', 'disabled']);
     expect(root.querySelector('fc-user-pin')).toBeNull();
+    expect((findControl(fixture, 'USERS.FORM.PIN_ONLY_LOGIN') as HTMLInputElement).checked).toBe(
+      false,
+    );
   });
 
   it('fills the password field with the generated password', async () => {
@@ -191,6 +194,14 @@ describe('UserAccessSection: editing', () => {
     expect((findControl(fixture, 'USERS.FORM.USERNAME') as HTMLInputElement).value).toBe(
       'luca.bianchi',
     );
+  });
+
+  it('lets the PIN-only login flag be changed next to the PIN actions', async () => {
+    const { fixture, state } = await render({ user: storedUser({ pinOnlyLogin: false }) });
+    const box = findControl(fixture, 'USERS.FORM.PIN_ONLY_LOGIN') as HTMLInputElement;
+    box.click();
+    fixture.detectChanges();
+    expect(state.model().pinOnlyLogin).toBe(true);
   });
 
   it('does not check the stored username, but does check a new one', async () => {

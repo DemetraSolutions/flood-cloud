@@ -134,6 +134,7 @@ describe('POST /v1/groups: the customer', () => {
     assert.equal(cash.status, true);
     assert.deepEqual(cash.options.priceLists, { [priceListId!]: { status: true, selected: true } });
     assert.deepEqual(user['settings'], { language: 'it', theme: 'system', hiddenInStats: false });
+    assert.equal(user['pinOnlyLogin'], false);
     assert.deepEqual(user['shiftTime'], { status: false, weeksGeneric: [], daySpecial: {} });
     assert.equal(typeof user['password'], 'string');
     const credentials = (await common().collection('userCredentials').findOne({ _id: userId }))!;

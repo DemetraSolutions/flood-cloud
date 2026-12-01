@@ -295,6 +295,17 @@
             </fieldset>
           </fieldset>
 
+          <fieldset>
+            <legend>{{ 'PLACES.DEVICES.SATISPAY' | t }}</legend>
+            <div class="checks">
+              <fc-checkbox
+                [formField]="f.satispayStatus"
+                [label]="'PLACES.DEVICES.SATISPAY_PAYMENTS' | t"
+                [error]="state.fieldError(f.satispayStatus)"
+              />
+            </div>
+          </fieldset>
+
           @if (shows(device, 'externalDisplay')) {
             <fieldset>
               <legend>{{ 'PLACES.DEVICES.DISPLAY' | t }}</legend>

@@ -291,6 +291,7 @@ export interface DeviceRow {
   multisafepayAppStatus: boolean;
   multisafepayQrStatus: boolean;
   multisafepayTerminals: TerminalRow[];
+  satispayStatus: boolean;
 }
 
 /** A MultiSafepay terminal of a device. */
@@ -440,6 +441,7 @@ export function newDevice(): DeviceRow {
     multisafepayAppStatus: false,
     multisafepayQrStatus: false,
     multisafepayTerminals: [],
+    satispayStatus: false,
   };
 }
 
@@ -545,6 +547,7 @@ function deviceRow(device: PlaceDevice): DeviceRow {
       terminalId: text(object(raw)['terminalId']),
       name: text(object(raw)['name']),
     })),
+    satispayStatus: device.satispayStatus === true,
   };
 }
 
@@ -1073,6 +1076,7 @@ function deviceBody(row: DeviceRow): Record<string, unknown> {
       terminalId: terminal.terminalId.trim(),
       name: terminal.name.trim(),
     })),
+    satispayStatus: row.satispayStatus,
   };
 }
 

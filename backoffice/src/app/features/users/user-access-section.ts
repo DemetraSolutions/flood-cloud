@@ -1,6 +1,7 @@
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormField } from '@angular/forms/signals';
 import { TPipe } from '../../core/i18n/t-pipe';
+import { Checkbox } from '../../shared/ui/checkbox/checkbox';
 import { Select } from '../../shared/ui/select/select';
 import { TextField } from '../../shared/ui/text-field/text-field';
 import { createDebouncer } from '../../shared/util/debouncer';
@@ -18,7 +19,7 @@ export type AvailabilityState = 'idle' | 'checking' | 'available' | 'taken' | 'e
  */
 @Component({
   selector: 'fc-user-access-section',
-  imports: [FormField, PasswordGenerator, Select, TextField, TPipe, UserPin],
+  imports: [Checkbox, FormField, PasswordGenerator, Select, TextField, TPipe, UserPin],
   templateUrl: './user-access-section.html',
   styleUrl: './user-section.css',
 })

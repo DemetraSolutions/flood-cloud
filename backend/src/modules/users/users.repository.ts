@@ -43,6 +43,7 @@ const USER_PROJECTION: Projection = Object.freeze({
   email: 1,
   telephone: 1,
   description: 1,
+  pinOnlyLogin: 1,
   role: 1,
   dealerId: 1,
   groupId: 1,

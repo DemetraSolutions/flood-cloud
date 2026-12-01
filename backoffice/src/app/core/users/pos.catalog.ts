@@ -204,6 +204,7 @@ export const POS_CHOICES = {
   handheldCategoriesRows: ['1', '2'],
   handheldProductsColumns: ['1', '2', '3', '4'],
   handheldMenuPosition: ['bottom', 'top'],
+  handheldSubcategoriesVisibility: ['auto', 'visible', 'hidden'],
 } as const;
 
 /** A choice preference. */
@@ -219,6 +220,7 @@ export const POS_HANDHELD_CHOICES = [
   'handheldCategoriesRows',
   'handheldProductsColumns',
   'handheldMenuPosition',
+  'handheldSubcategoriesVisibility',
 ] as const satisfies readonly PosChoice[];
 
 /** The choices of the general "Scelte" group: all but the product colour and the handheld ones. */
@@ -235,6 +237,7 @@ export const POS_CHOICE_DEFAULTS = {
   handheldCategoriesRows: '2',
   handheldProductsColumns: '2',
   handheldMenuPosition: 'bottom',
+  handheldSubcategoriesVisibility: 'auto',
 } as const;
 
 /** A price list a user can use on the POS. */
@@ -276,6 +279,7 @@ export type PosOptions = Record<PosBooleanOption, boolean> & {
   handheldCategoriesRows: number;
   handheldProductsColumns: number;
   handheldMenuPosition: string;
+  handheldSubcategoriesVisibility: string;
   quickDiscount: number | null;
   defaultPriceListId: string | null;
   priceLists: PosPriceList[];

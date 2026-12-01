@@ -124,6 +124,46 @@ describe('PlaceTables', () => {
       );
     });
 
+    it('shows the default seats empty and sends them as a number', async () => {
+      const view = await open();
+      expect(view.control(f('DEFAULT_SEATS')).value).toBe('');
+      await view.type(f('DEFAULT_SEATS'), '4');
+      await savePut(view, 'settings/tables', block({ defaultSeats: 4 }));
+    });
+
+    it('sends null for stored default seats that are emptied', async () => {
+      const view = await renderPlace({
+        path: 'settings/rooms-settings',
+        place: fakePlace({ tables: { ...storedBlock('tables'), defaultSeats: 6 } }),
+      });
+      expect(view.control(f('DEFAULT_SEATS')).value).toBe('6');
+      await view.type(f('DEFAULT_SEATS'), '');
+      await savePut(view, 'settings/tables', block({ defaultSeats: null }));
+    });
+
+    it('rejects default seats that are negative, above 99 or not whole', async () => {
+      const view = await open();
+      for (const [value, issue] of [
+        ['-1', 'FORM.ISSUE.MINIMUM'],
+        ['100', 'FORM.ISSUE.MAXIMUM'],
+        ['2.5', 'FORM.ISSUE.INCORRECT'],
+        ['0', ''],
+        ['99', ''],
+      ] as const) {
+        await view.type(f('DEFAULT_SEATS'), value);
+        view.control(f('DEFAULT_SEATS')).dispatchEvent(new Event('blur'));
+        await view.view();
+        expect(view.error(f('DEFAULT_SEATS'))).toBe(issue);
+      }
+    });
+
+    it('puts the 422 of the default seats on their control', async () => {
+      const view = await open();
+      await view.type(f('DEFAULT_SEATS'), '5');
+      await failPut(view, 'settings/tables', [{ field: 'tables.defaultSeats', issue: 'maximum' }]);
+      expect(view.error(f('DEFAULT_SEATS'))).toContain('FORM.ISSUE.MAXIMUM');
+    });
+
     it('adds a reason, trims it and removes another', async () => {
       const view = await open();
       await view.click('PLACES.TABLES.ADD_REASON');

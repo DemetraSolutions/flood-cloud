@@ -121,6 +121,65 @@ describe('roomsSettings: the idle time, the variants, the reasons', () => {
   });
 });
 
+describe('roomsSettings.defaultSeats: the default seats of a table', () => {
+  it('reads null when the key is missing, null or junk, and the stored whole number otherwise', async () => {
+    await world.seedPlace(0, 440, 1);
+    assert.equal((await current(P(440))).tables.defaultSeats, null);
+    const places = ctx.databases.group(world.group(0).groupId, 'cluster0').collection('places');
+    for (const [stored_, shown] of [[null, null], ['4', null], [4.5, null], [0, 0], [4, 4], [99, 99]] as const) {
+      await places.updateOne({ _id: P(440) }, { $set: { 'roomsSettings.defaultSeats': stored_ } });
+      assert.equal((await current(P(440))).tables.defaultSeats, shown, String(stored_));
+    }
+  });
+
+  it('writes a whole number from 0 to 99 as an int32, clears it with null, and refuses anything else', async () => {
+    await world.seedPlace(0, 441, 1);
+    const reply = await patch(sa(), P(441), { tables: { defaultSeats: 4 } });
+    assert.equal(reply.status, 200, JSON.stringify(reply.body));
+    const seats = ((await stored(P(441)))['roomsSettings'] as Document)['defaultSeats'];
+    assert.ok(seats instanceof Int32 && seats.value === 4);
+    assert.equal(reply.body.data.tables.defaultSeats, 4);
+    for (const value of [0, 99]) {
+      assert.equal((await patch(sa(), P(441), { tables: { defaultSeats: value } })).body.data.tables.defaultSeats, value);
+    }
+    const cleared = await patch(sa(), P(441), { tables: { defaultSeats: null } });
+    assert.deepEqual([cleared.status, cleared.body.data.tables.defaultSeats, ((await stored(P(441)))['roomsSettings'] as Document)['defaultSeats']], [200, null, null]);
+    const bad = async (value: unknown, ...expected: Array<[string, string]>) => assert.deepEqual(failure(await patch(sa(), P(441), { tables: { defaultSeats: value } })), issues(...expected), String(value));
+    await bad(100, ['tables.defaultSeats', 'maximum']);
+    await bad(-1, ['tables.defaultSeats', 'minimum']);
+    await bad('4', ['tables.defaultSeats', 'type']);
+    await bad(2.5, ['tables.defaultSeats', 'type']);
+  });
+
+  it('gives a new place null and a duplicate the value of its source', async () => {
+    const created = await call(psa(), 'POST', world.placePath(0), newPlace('Posti'));
+    assert.equal(created.status, 201, JSON.stringify(created.body));
+    assert.equal(created.body.data.tables.defaultSeats, null);
+    assert.equal(((await stored(ObjectId.createFromHexString(created.body.data.id)))['roomsSettings'] as Document)['defaultSeats'], null);
+    await world.seedPlace(0, 442, 1);
+    assert.equal((await patch(sa(), P(442), { tables: { defaultSeats: 6 } })).status, 200);
+    const copy = await call(psa(), 'POST', path(P(442), '/duplicate'));
+    assert.equal(copy.status, 201, JSON.stringify(copy.body));
+    assert.equal(copy.body.data.tables.defaultSeats, 6);
+  });
+});
+
+describe('devices: the Satispay switch', () => {
+  it('is off for a device that has none, is written as a boolean and refuses anything else', async () => {
+    await world.seedPlace(0, 443, 1);
+    const read = (await current(P(443))).devices.items;
+    assert.equal(read[0].satispayStatus, false);
+    const reply = await put(psa(), P(443), 'devices', { items: [{ ...read[0], satispayStatus: true }, ...read.slice(1)] });
+    assert.equal(reply.status, 200, JSON.stringify(reply.body));
+    assert.equal((((await stored(P(443)))['devices'] as Document[])[0]!)['satispayStatus'], true);
+    assert.equal(reply.body.data.devices.items[0].satispayStatus, true);
+    assert.equal((await put(psa(), P(443), 'devices', { items: [{ ...reply.body.data.devices.items[0], satispayStatus: false }, ...read.slice(1)] })).status, 200);
+    assert.equal((((await stored(P(443)))['devices'] as Document[])[0]!)['satispayStatus'], false);
+    const bad = await put(psa(), P(443), 'devices', { items: [{ ...read[0], satispayStatus: 'yes' }, ...read.slice(1)] });
+    assert.equal(bad.status, 422, JSON.stringify(bad.body));
+  });
+});
+
 describe('devices: the MultiSafepay data', () => {
   const terminals = [
     { terminalId: 'T-001', name: 'Cassa 1' },

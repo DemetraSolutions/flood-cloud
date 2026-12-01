@@ -804,6 +804,7 @@ describe('the lists of the place', () => {
             ...DEVICE_1,
             multisafepayAppStatus: true,
             multisafepayQrStatus: true,
+            satispayStatus: true,
             multisafepayTerminals: [{ terminalId: 'T1', name: 'Sala' }],
           },
         ],
@@ -811,6 +812,7 @@ describe('the lists of the place', () => {
     });
     const model = toModel(stored);
     expect(model.devices.items[0]).toMatchObject({
+      satispayStatus: true,
       multisafepayAppStatus: true,
       multisafepayQrStatus: true,
       multisafepayTerminals: [{ terminalId: 'T1', name: 'Sala' }],
@@ -818,6 +820,7 @@ describe('the lists of the place', () => {
     model.devices.items[0].multisafepayTerminals.push({ terminalId: ' T2 ', name: ' Bar ' });
     const body = blockBody(model, 'devices', stored) as { items: Record<string, unknown>[] };
     expect(body.items[0]).toMatchObject({
+      satispayStatus: true,
       multisafepayAppStatus: true,
       multisafepayQrStatus: true,
       multisafepayTerminals: [
@@ -826,6 +829,7 @@ describe('the lists of the place', () => {
       ],
     });
     expect(newDevice()).toMatchObject({
+      satispayStatus: false,
       multisafepayAppStatus: false,
       multisafepayQrStatus: false,
       multisafepayTerminals: [],

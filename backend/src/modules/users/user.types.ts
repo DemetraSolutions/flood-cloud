@@ -55,6 +55,8 @@ export interface User {
   readonly theme: UserTheme;
   /** `settings.hiddenInStats`; when that is missing, the leftover `permissions.hiddenInStats`. */
   readonly hiddenInStats: boolean;
+  /** `pinOnlyLogin` ("Solo login"): the POS app lets the user log in with the PIN only; `false` when missing or not a boolean. */
+  readonly pinOnlyLogin: boolean;
   /** Free notes (`description`). */
   readonly description: string | null;
   /** The picture as a data URL; `undefined` when the user was read for a list, which never loads it (see `hasAvatar`). */
@@ -121,6 +123,8 @@ export type LegacyUserDocument = {
   readonly email?: string | null;
   readonly telephone?: string | null;
   readonly description?: string | null;
+  /** Whether the POS app lets the user log in with the PIN only. */
+  readonly pinOnlyLogin?: boolean | null;
   /** HMAC-SHA512 hex hash; never mapped. */
   readonly password?: string | null;
   /** Plain-text PIN; only whether it is set is mapped. */
@@ -188,6 +192,7 @@ export interface UserChanges {
   readonly language?: string;
   readonly theme?: UserTheme;
   readonly hiddenInStats?: boolean;
+  readonly pinOnlyLogin?: boolean;
   readonly description?: string | null;
   /** The picture as a data URL (already validated); `null` removes it. */
   readonly avatar?: string | null;
@@ -225,6 +230,7 @@ export interface NewUser {
   readonly language: string;
   readonly theme: UserTheme;
   readonly hiddenInStats: boolean;
+  readonly pinOnlyLogin: boolean;
   readonly description: string | null;
   readonly avatar: string | null;
   readonly pin: string | null;
@@ -283,6 +289,8 @@ export interface UserResponse {
   readonly language: string;
   readonly theme: UserTheme;
   readonly hiddenInStats: boolean;
+  /** Whether the POS app lets the user log in with the PIN only ("Solo login"). */
+  readonly pinOnlyLogin: boolean;
   readonly description: string | null;
   /** The picture; present on the detail of a user, absent from the lists (use `hasAvatar`). */
   readonly avatar?: string | null;

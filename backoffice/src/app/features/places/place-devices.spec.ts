@@ -84,6 +84,7 @@ const NEW_DEVICE = {
   multisafepayAppStatus: false,
   multisafepayQrStatus: false,
   multisafepayTerminals: [] as { terminalId: string; name: string }[],
+  satispayStatus: false,
 };
 const CA = { role: 'CA' as const, groupId: GROUP };
 
@@ -540,6 +541,19 @@ describe('PlaceDevices', () => {
     const view = await renderPlace({ path: 'devices' });
     await submitTab(view);
     await view.blurAll();
+  });
+
+  describe('Satispay', () => {
+    it('is in the form of every device and is sent when switched on', async () => {
+      const view = await renderPlace({ path: 'devices' });
+      const card = await open(view, 0);
+      expect(card.textContent).toContain(L('SATISPAY'));
+      expect(box(card, L('SATISPAY_PAYMENTS')).checked).toBe(false);
+      await tick(view, card, L('SATISPAY_PAYMENTS'), true);
+      await savePut(view, 'devices', {
+        items: [{ ...stored(DEVICE_1), satispayStatus: true }, stored(DEVICE_2)],
+      });
+    });
   });
 
   describe('MultiSafepay', () => {

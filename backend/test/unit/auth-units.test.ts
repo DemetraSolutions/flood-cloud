@@ -65,6 +65,7 @@ const user = (overrides: Partial<User> = {}): User => ({
   language: 'it',
   theme: 'system',
   hiddenInStats: false,
+  pinOnlyLogin: false,
   description: null,
   hasAvatar: false,
   pinSet: false,

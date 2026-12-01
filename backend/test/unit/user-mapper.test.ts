@@ -67,6 +67,7 @@ describe('fromLegacy: a regular document', () => {
       language: 'it',
       theme: 'system',
       hiddenInStats: false,
+      pinOnlyLogin: false,
       description: 'Fixture user 005',
       avatar: null,
       hasAvatar: false,
@@ -118,6 +119,19 @@ describe('fromLegacy: a regular document', () => {
       const { user, anomalies } = read(doc(1, { settings }));
       assert.equal(user.theme, 'system');
       assert.deepEqual(anomalies, []);
+    }
+  });
+
+  it('reads the top-level pinOnlyLogin, false when missing, and reports a value that is not a boolean', () => {
+    assert.equal(read(doc(1, { pinOnlyLogin: true })).user.pinOnlyLogin, true);
+    for (const pinOnlyLogin of [undefined, null, false]) {
+      const { user, anomalies } = read(doc(1, { pinOnlyLogin }));
+      assert.equal(user.pinOnlyLogin, false);
+      assert.deepEqual(anomalies, []);
+    }
+    for (const pinOnlyLogin of ['yes', 1, {}]) {
+      assert.equal(read(doc(1, { pinOnlyLogin })).user.pinOnlyLogin, false);
+      assert.deepEqual(kinds(doc(1, { pinOnlyLogin })), ['invalidType:pinOnlyLogin']);
     }
   });
 
@@ -350,7 +364,7 @@ describe('toLegacyUpdate', () => {
 
   it('translates the profile fields to the legacy names', () => {
     const update = toLegacyUpdate(
-      { username: 'new-name', firstName: 'Ann', lastName: 'Lee', email: 'ann@example.test', phone: '+39 06', language: 'en', theme: 'light', hiddenInStats: true, status: 'disabled', trashed: true, role: 'PA', groupId: group.toHexString(), dealerId: dealer.toHexString() },
+      { username: 'new-name', firstName: 'Ann', lastName: 'Lee', email: 'ann@example.test', phone: '+39 06', language: 'en', theme: 'light', hiddenInStats: true, pinOnlyLogin: true, status: 'disabled', trashed: true, role: 'PA', groupId: group.toHexString(), dealerId: dealer.toHexString() },
       NOW,
     );
     assert.deepEqual(update, {
@@ -363,6 +377,7 @@ describe('toLegacyUpdate', () => {
         'settings.language': 'en',
         'settings.theme': 'light',
         'settings.hiddenInStats': true,
+        pinOnlyLogin: true,
         status: false,
         trash: true,
         trashDate: NOW,
@@ -430,7 +445,7 @@ describe('toLegacyUpdate', () => {
   it('only produces fields the registry says the backend owns, for every kind of change', () => {
     const everything: UserChanges = {
       username: 'u', firstName: 'a', lastName: 'b', email: 'e@x.it', phone: '1', role: 'SA', groupId: group.toHexString(), dealerId: dealer.toHexString(),
-      companyIds: [company.toHexString()], placeIds: [place.toHexString()], status: 'active', trashed: false, language: 'it', theme: 'dark', hiddenInStats: false,
+      companyIds: [company.toHexString()], placeIds: [place.toHexString()], status: 'active', trashed: false, language: 'it', theme: 'dark', hiddenInStats: false, pinOnlyLogin: true,
       permissions: { status: true, modules: Object.fromEntries(OWNED_PERMISSION_MODULES.map((module) => [module, module === 'logs' ? { r: true } : { r: true, w: true }])) },
       description: 'd', avatar: null, pin: '1234', serviceIds: [fixtureId('user', 9).toHexString()],
       pos: applyPosPatch(emptyPos(), { enabled: true, grants: { discount: true, discountMaxPercentage: 5, servicePercentage: null, automaticCash: { glory: { deposit: true } } }, options: { darkMode: true, side: 'sx', priceLists: [{ priceListId: 'a1', enabled: true, isDefault: true }], defaultPriceListId: 'a1' } }),
@@ -451,7 +466,7 @@ describe('toLegacyUpdate', () => {
     const document = doc(7, { role: 'PA', groupId: group, dealerId: dealer, companyId: company, placeId: place, placesId: [place], email: '', insertDate: new Date('2024-01-01T00:00:00.000Z') });
     const before = read(document).user;
     const changes: UserChanges = {
-      firstName: 'Changed', email: 'new@example.test', phone: null, status: 'disabled', trashed: true, language: 'en', theme: 'light', hiddenInStats: true,
+      firstName: 'Changed', email: 'new@example.test', phone: null, status: 'disabled', trashed: true, language: 'en', theme: 'light', hiddenInStats: true, pinOnlyLogin: true,
       placeIds: [place2.toHexString(), place.toHexString()], companyIds: [],
       permissions: { status: false, modules: { users: { r: true, w: false }, places: { w: true } } },
     };
@@ -469,6 +484,7 @@ describe('toLegacyUpdate', () => {
       language: 'en',
       theme: 'light',
       hiddenInStats: true,
+      pinOnlyLogin: true,
       placeIds: [place2.toHexString(), place.toHexString()],
       companyIds: [],
       permissions: { ...before.permissions, status: false, canManagePermissions: false, modules: { ...before.permissions.modules, users: { r: true, w: false }, places: { r: false, w: true } } },
@@ -490,7 +506,7 @@ describe('toResponse', () => {
     const { user } = read(doc(3, { role: 'PA', groupId: group, dealerId: dealer, placesId: [place] }));
     const response = toResponse(user);
     assert.deepEqual(Object.keys(response).sort(), [
-      'avatar', 'companyIds', 'createdAt', 'dealerId', 'description', 'email', 'firstName', 'groupId', 'hasAvatar', 'hiddenInStats', 'id', 'language', 'lastName', 'permissions', 'phone', 'pinSet', 'placeIds', 'pos', 'role', 'serviceIds',
+      'avatar', 'companyIds', 'createdAt', 'dealerId', 'description', 'email', 'firstName', 'groupId', 'hasAvatar', 'hiddenInStats', 'id', 'language', 'lastName', 'permissions', 'phone', 'pinOnlyLogin', 'pinSet', 'placeIds', 'pos', 'role', 'serviceIds',
       'shiftTime', 'status', 'theme', 'trashed', 'trashedAt', 'updatedAt', 'username',
     ]);
     // Read for a list, the picture is not loaded and not shown.
@@ -537,6 +553,7 @@ describe('toLegacyDocument', () => {
     language: 'it',
     theme: 'dark' as const,
     hiddenInStats: false,
+    pinOnlyLogin: false,
     description: null,
     avatar: null,
     pin: null,
@@ -550,7 +567,7 @@ describe('toLegacyDocument', () => {
   it('builds the complete legacy document of the form, with the types the legacy writes and no key the backend does not own', () => {
     const document = toLegacyDocument({ ...base, description: 'Notes', pin: '1234', serviceIds: [fixtureId('user', 5).toHexString()] }, NOW);
     assert.deepEqual(Object.keys(document).sort(), [
-      '_id', 'avatar', 'companyId', 'dealerId', 'description', 'email', 'groupId', 'insertDate', 'name', 'password', 'permissions', 'pin', 'placeId', 'placesId', 'role', 'servicesId',
+      '_id', 'avatar', 'companyId', 'dealerId', 'description', 'email', 'groupId', 'insertDate', 'name', 'password', 'permissions', 'pin', 'pinOnlyLogin', 'placeId', 'placesId', 'role', 'servicesId',
       'settings', 'shiftTime', 'status', 'surname', 'telephone', 'tokens', 'trash', 'updateDate', 'userName',
     ]);
     assert.deepEqual(

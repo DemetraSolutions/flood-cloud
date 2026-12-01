@@ -149,6 +149,7 @@ export const PLACE_LISTS = Object.freeze({
       posDojoTerminalId: text(64),
       multisafepayAppStatus: FLAG,
       multisafepayQrStatus: FLAG,
+      satispayStatus: FLAG,
       multisafepayTerminals: { t: 'terminals', max: MAX_MULTISAFEPAY_TERMINALS },
       externalDisplayId: REF,
       secondaryCompanyPrinterId: REF,

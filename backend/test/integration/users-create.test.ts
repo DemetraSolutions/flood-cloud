@@ -90,12 +90,13 @@ describe('POST /v1/groups/{groupId}/users: a new user', () => {
       const document = await stored(id);
       assert.deepEqual(fromLegacy(document as LegacyUserDocument).anomalies, []);
       assert.deepEqual(Object.keys(document).sort(), [
-        '_id', 'avatar', 'companyId', 'dealerId', 'description', 'email', 'groupId', 'insertDate', 'name', 'password', 'permissions', 'pin', 'placeId', 'placesId', 'role', 'servicesId', 'settings', 'shiftTime', 'status', 'surname', 'telephone', 'tokens', 'trash', 'updateDate', 'userName',
+        '_id', 'avatar', 'companyId', 'dealerId', 'description', 'email', 'groupId', 'insertDate', 'name', 'password', 'permissions', 'pin', 'pinOnlyLogin', 'placeId', 'placesId', 'role', 'servicesId', 'settings', 'shiftTime', 'status', 'surname', 'telephone', 'tokens', 'trash', 'updateDate', 'userName',
       ]);
       assert.equal(document['status'], true);
       assert.equal(document['trash'], false);
       assert.deepEqual(document['tokens'], []);
       assert.deepEqual(document['settings'], { language: 'it', theme: 'system', hiddenInStats: false });
+      assert.equal(document['pinOnlyLogin'], false);
       assert.ok((document['groupId'] as ObjectId).equals(g0().groupId));
       assert.ok((document['dealerId'] as ObjectId).equals(office.cluster.dealerA));
       assert.ok(document['insertDate'] instanceof Date && document['updateDate'] instanceof Date);

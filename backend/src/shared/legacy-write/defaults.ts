@@ -396,6 +396,7 @@ function placeBlocks(): Document {
       resetDeskNumber: null,
       resetRoomsNumber: null,
       resetDeliveryNumber: null,
+      defaultSeats: null,
       tableIdleMinutes: 30,
       variantsPerRow: true,
       discountReasons: [],
