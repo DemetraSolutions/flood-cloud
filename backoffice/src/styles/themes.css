@@ -21,14 +21,14 @@
  *  - `--color-primary` is the TEXT/link blue (light blue on dark, deep blue on light).
  *
  * Contrast ratios calculated by that test (light / dark):
- *   text on bg 16.3 / 17.0, muted text on surface 7.6 / 6.5, primary text on surface 6.7 / 6.5,
+ *   text on bg 15.9 / 17.0, muted text on surface 7.6 / 6.5, primary text on surface 6.7 / 6.5,
  *   white text on the gradient ends 5.7 and 5.2 (both themes), text on danger button 6.5 / 6.5,
  *   input border on surface 4.3 / 3.5, focus ring on bg 6.1 / 8.8.
  */
 :root {
   color-scheme: light;
 
-  --color-bg: oklch(96.8% 0.007 248);
+  --color-bg: oklch(96% 0.012 262);
   --color-surface: oklch(100% 0 0);
   --color-surface-muted: oklch(94.5% 0.012 255);
   --color-overlay: oklch(20% 0.04 266 / 0.45);
@@ -96,12 +96,12 @@
   --tag-gray-bg: oklch(94% 0.008 255);
   --tag-gray-fg: oklch(32% 0.01 255);
 
-  /* Glass surfaces: translucent white panels over the light page mesh. */
-  --glass-bg: oklch(100% 0 0 / 0.7);
-  --glass-bg-strong: oklch(100% 0 0 / 0.9);
+  /* Glass surfaces: frosted white panels that let the colored page mesh show through. */
+  --glass-bg: oklch(100% 0 0 / 0.38);
+  --glass-bg-strong: oklch(100% 0 0 / 0.82);
   --glass-border: oklch(30% 0.04 260 / 0.14);
   --glass-hover: oklch(30% 0.04 260 / 0.06);
-  --input-bg: oklch(100% 0 0 / 0.75);
+  --input-bg: oklch(100% 0 0 / 0.7);
   --submenu-bg: oklch(30% 0.04 260 / 0.05);
   --nav-active-bg: oklch(62.3% 0.188 260 / 0.18);
   --nav-sub-active-bg: oklch(62.3% 0.188 260 / 0.12);
@@ -110,14 +110,15 @@
   --scrollbar-thumb-hover: oklch(30% 0.04 260 / 0.38);
   --gradient-primary: linear-gradient(135deg, var(--color-brand-start), var(--color-brand-end));
   --gradient-text: linear-gradient(135deg, var(--color-brand-end), var(--color-brand-start));
+  /* Mesh strengths capped so primary, accent and muted text still reach 4.5:1 at the blobs' peak. */
   --page-mesh:
-    radial-gradient(circle at 15% 50%, oklch(62.3% 0.188 260 / 0.14) 0%, transparent 50%),
-    radial-gradient(circle at 85% 30%, oklch(60.6% 0.219 293 / 0.12) 0%, transparent 50%),
-    radial-gradient(circle at 50% 80%, oklch(69.6% 0.149 162 / 0.07) 0%, transparent 50%);
+    radial-gradient(circle at 15% 50%, oklch(62.3% 0.188 260 / 0.26) 0%, transparent 50%),
+    radial-gradient(circle at 85% 30%, oklch(60.6% 0.219 293 / 0.22) 0%, transparent 50%),
+    radial-gradient(circle at 50% 80%, oklch(69.6% 0.149 162 / 0.16) 0%, transparent 50%);
 
-  --shadow-sm: 0 2px 8px oklch(30% 0.05 260 / 0.1);
-  --shadow-md: 0 4px 24px oklch(30% 0.05 260 / 0.14);
-  --shadow-lg: 0 8px 32px oklch(30% 0.05 260 / 0.2);
+  --shadow-sm: 0 2px 8px oklch(40% 0.12 265 / 0.1);
+  --shadow-md: 0 4px 24px oklch(40% 0.12 265 / 0.14);
+  --shadow-lg: 0 8px 32px oklch(40% 0.12 265 / 0.2);
   --shadow-glow: 0 4px 16px var(--color-accent-glow);
   --shadow-glow-hover: 0 0 15px oklch(60.6% 0.219 293 / 0.4);
 }
