@@ -113,7 +113,9 @@ export async function loadPageRequests(): Promise<PageRequest[]> {
   const tgmFilters = tgm['TGM_FILTERS'] as Record<string, unknown>;
   tabs('tgm', tgm['TGM_VIEWS'] as Views, (tab) => [...withFilters(tgmFilters), ...(tab === 'products' ? withFilters({ ...tgmFilters, categories: [ID] }) : [])]);
   const categories = await load('categories/categories-views');
-  tabs('categories', categories['CATEGORIES_VIEWS'] as Views, (tab) => (tab === 'departments' ? withFilters(categories['DEPARTMENTS_FILTERS'] as Record<string, unknown>) : tab === 'products' ? [...plain(), ...withFilters({ categories: [ID] })] : plain()));
+  tabs('categories', categories['CATEGORIES_VIEWS'] as Views, (tab) => (tab === 'abc' || tab === 'margins' || tab === 'growth' ? withFilters(categories['FREE_TEXT_EXCLUDED'] as Record<string, unknown>) : tab === 'departments' ? withFilters(categories['DEPARTMENTS_FILTERS'] as Record<string, unknown>) : tab === 'products' ? [...plain(), ...withFilters({ categories: [ID] })] : plain()));
+  // the ABC analysis has one view per measure it classes by (the tab of CATEGORIES_VIEWS is the default one)
+  tabs('categories.abc', categories['ABC_VIEWS'] as Views, () => withFilters(categories['FREE_TEXT_EXCLUDED'] as Record<string, unknown>));
   const operators = await load('operators/operators-views');
   const sent = operators['SENT_TABS'] as ReadonlySet<string>;
   tabs('operators', operators['OPERATORS_VIEWS'] as Views, (tab) => [...plain(), ...withFilters(sent.has(tab) ? { sentBy: [ID] } : { operators: [ID] })]);

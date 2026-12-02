@@ -6,7 +6,7 @@ import { I18nService } from '../../../core/i18n/i18n.service';
 import { ThemeService } from '../../../core/theme/theme.service';
 import { Chart } from './chart';
 import { CHART_RUNTIME, ChartInstance, ChartRuntime } from './chart-runtime';
-import { ChartKind, ChartSeries } from './chart.types';
+import { ChartGuide, ChartKind, ChartSeries } from './chart.types';
 
 class FakeResizeObserver {
   static instances: FakeResizeObserver[] = [];
@@ -52,6 +52,7 @@ function fakeInstance() {
     [series]="series()"
     [label]="label()"
     [stacked]="stacked()"
+    [guides]="guides()"
     [format]="format()"
     [loading]="loading()"
     [error]="error()"
@@ -66,6 +67,7 @@ class Host {
   readonly series = signal<readonly ChartSeries[]>([{ name: 'Venduto', values: [1.5, null] }]);
   readonly label = signal('Venduto per giorno');
   readonly stacked = signal(false);
+  readonly guides = signal<readonly ChartGuide[]>([]);
   readonly format = signal<(value: number) => string>((value) => `${value} €`);
   readonly loading = signal(false);
   readonly error = signal<string | null>(null);
@@ -342,6 +344,27 @@ describe('Chart', () => {
       expect(rows[0].querySelector('th')?.textContent).toBe('Lun');
       expect([...rows[0].querySelectorAll('td')].map((td) => td.textContent)).toEqual(['1.5 €']);
       expect([...rows[1].querySelectorAll('td')].map((td) => td.textContent)).toEqual(['–']);
+    });
+
+    it('writes the values of a series with its own format', async () => {
+      configure();
+      const { fixture, host, root } = await render();
+      host.series.set([
+        { name: 'Venduto', values: [1.5, 2] },
+        { name: 'Quota', values: [0.25, null], format: (value) => `${value * 100}%` },
+      ]);
+      await settle(fixture);
+      const rows = [...root.querySelectorAll('tbody tr')];
+      expect([...rows[0].querySelectorAll('td')].map((td) => td.textContent)).toEqual(['1.5 €', '25%']);
+      expect([...rows[1].querySelectorAll('td')].map((td) => td.textContent)).toEqual(['2 €', '–']);
+    });
+
+    it('passes the reference lines to the option', async () => {
+      configure();
+      const { fixture, host } = await render();
+      host.guides.set([{ axis: 'y', value: 80, label: '80%' }]);
+      await settle(fixture);
+      expect(lastOption()['series'][0].markLine.data[0]).toMatchObject({ yAxis: 80 });
     });
 
     it('shows a dash for the values a series does not have', async () => {

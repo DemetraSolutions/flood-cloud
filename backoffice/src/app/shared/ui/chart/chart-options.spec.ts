@@ -8,6 +8,8 @@ const theme: ChartTheme = {
   surface: '#ffffff',
   heatHigh: '#0000ff',
   heatLow: '#ccccff',
+  good: '#00aa00',
+  bad: '#aa0000',
   palette: ['#a', '#b', '#c'],
   fontFamily: 'Test Sans',
 };
@@ -221,6 +223,196 @@ describe('buildChartOption', () => {
       expect(option['legend']).toBeUndefined();
       expect(option['visualMap'].max).toBe(0);
       expect(option['series'][0].data).toEqual([]);
+    });
+  });
+
+  describe('a bar chart with a cumulative line (Pareto)', () => {
+    const data = {
+      categories: ['A', 'B'],
+      series: [
+        { name: 'Sold', values: [8, null] },
+        {
+          name: 'Cumulative',
+          values: [80, 100],
+          line: true as const,
+          secondary: true as const,
+          format: (value: number) => `${value}%`,
+        },
+      ],
+    };
+
+    it('draws the series as a line on a second axis from 0 to 100, with its own format', () => {
+      const option = build({ kind: 'bar', data });
+      expect(option['series'][0]).toMatchObject({ type: 'bar' });
+      expect(option['series'][0].yAxisIndex).toBeUndefined();
+      expect(option['series'][1]).toMatchObject({ type: 'line', yAxisIndex: 1, name: 'Cumulative' });
+      expect(option['yAxis']).toHaveLength(2);
+      expect(option['yAxis'][0].axisLabel.formatter(3)).toBe('€3');
+      expect(option['yAxis'][1]).toMatchObject({ min: 0, max: 100, splitLine: { show: false } });
+      expect(option['yAxis'][1].axisLabel.formatter(50)).toBe('50%');
+      expect(option['series'][1].tooltip.valueFormatter(80)).toBe('80%');
+      expect(option['grid'].right).toBe(64);
+      expect(option['legend']).toBeDefined();
+    });
+
+    it('does not stack the line with the bars', () => {
+      expect(build({ kind: 'bar', data, stacked: true })['series'].map((s: any) => s.stack)).toEqual([
+        'total',
+        undefined,
+      ]);
+    });
+  });
+
+  describe('reference lines', () => {
+    const guides = [
+      { axis: 'y' as const, value: 95, label: '95%', series: 1 },
+      { axis: 'x' as const, value: 3, label: 'median' },
+    ];
+
+    it('draw a dashed line at the value of the series they belong to', () => {
+      const data = {
+        categories: ['A'],
+        series: [
+          { name: 'One', values: [1] },
+          { name: 'Two', values: [2] },
+        ],
+      };
+      const option = build({ kind: 'bar', data, guides });
+      expect(option['series'][0].markLine.data).toEqual([{ xAxis: 3, label: expect.anything() }]);
+      expect(option['series'][1].markLine.data).toEqual([{ yAxis: 95, label: expect.anything() }]);
+      expect(option['series'][1].markLine).toMatchObject({ silent: true, symbol: 'none' });
+      expect(option['series'][1].markLine.data[0].label.formatter()).toBe('95%');
+    });
+
+    it('leave a series without any alone', () => {
+      expect(build({ guides: [] })['series'][0].markLine).toBeUndefined();
+    });
+  });
+
+  describe('good and bad series', () => {
+    const data = {
+      categories: ['A', 'B'],
+      series: [
+        { name: 'Up', values: [5, null], tone: 'good' as const },
+        { name: 'Down', values: [null, -3], tone: 'bad' as const },
+      ],
+    };
+
+    it('take the color of a good or a bad change, bars and lines', () => {
+      const bars = build({ kind: 'bar-horizontal', data, stacked: true });
+      expect(bars['series'][0].itemStyle).toEqual({ color: '#00aa00' });
+      expect(bars['series'][1].itemStyle).toEqual({ color: '#aa0000' });
+      expect(bars['series'][0].lineStyle).toBeUndefined();
+      const lines = build({ kind: 'line', data });
+      expect(lines['series'][1].lineStyle).toEqual({ color: '#aa0000' });
+      expect(lines['series'][0].lineStyle).toEqual({ color: '#00aa00' });
+    });
+
+    it('keep the names of the bars at the edge, not on the zero line, where bars can go below zero', () => {
+      const option = build({ kind: 'bar-horizontal', data, stacked: true });
+      expect(option['yAxis'].axisLine.onZero).toBe(false);
+      expect(build({ kind: 'bar' })['xAxis'].axisLine.onZero).toBe(true);
+    });
+  });
+
+  describe('scatter', () => {
+    const data = {
+      categories: ['Coffee', '<b>Tea</b>', 'Gap'],
+      series: [
+        { name: 'Sold', values: [10, 20, null] },
+        {
+          name: 'Marginality',
+          values: [0.5, 0.25, 0.1],
+          format: (value: number) => `${value * 100}%`,
+          labels: ['Margin 5', 'Margin <5>', 'x'],
+        },
+      ],
+    };
+
+    it('plots a point per product that has both values, with the axes named and formatted', () => {
+      const option = build({ kind: 'scatter', data });
+      expect(option['series']).toHaveLength(1);
+      expect(option['series'][0]).toMatchObject({ type: 'scatter' });
+      expect(option['series'][0].data.map((point: any) => [point.name, ...point.value])).toEqual([
+        ['Coffee', 10, 0.5],
+        ['<b>Tea</b>', 20, 0.25],
+      ]);
+      expect(option['xAxis']).toMatchObject({ type: 'value', name: 'Sold', scale: true });
+      expect(option['xAxis'].axisLabel.formatter(4)).toBe('€4');
+      expect(option['yAxis']).toMatchObject({ name: 'Marginality' });
+      expect(option['yAxis'].axisLabel.formatter(0.5)).toBe('50%');
+      expect(option['tooltip'].trigger).toBe('item');
+      expect(option['legend']).toBeUndefined();
+    });
+
+    it('writes a tooltip with the name, both values and the detail, escaped', () => {
+      const { formatter } = build({ kind: 'scatter', data })['tooltip'];
+      expect(formatter({ name: 'Coffee', value: [10, 0.5], dataIndex: 0 })).toBe(
+        '<strong>Coffee</strong><br/>Sold: €10<br/>Marginality: 50%<br/>Margin 5',
+      );
+      expect(formatter({ name: '<b>Tea</b>', value: [20, 0.25], dataIndex: 1 })).toBe(
+        '<strong>&lt;b&gt;Tea&lt;/b&gt;</strong><br/>Sold: €20<br/>Marginality: 25%<br/>Margin &lt;5&gt;',
+      );
+      expect(formatter({ name: `A&"'`, value: [1, 1], dataIndex: 9 })).toContain('A&amp;&quot;&#39;');
+    });
+
+    it('draws the reference lines on the points', () => {
+      const guides = [{ axis: 'x' as const, value: 15, label: 'median' }];
+      expect(build({ kind: 'scatter', data, guides })['series'][0].markLine.data).toHaveLength(1);
+    });
+
+    it('does not break without series', () => {
+      const option = build({ kind: 'scatter', data: { categories: ['A'], series: [] } });
+      expect(option['series'][0].data).toEqual([]);
+      expect(option['xAxis'].name).toBe('');
+      expect(option['series'][0].name).toBe('');
+      expect(option['tooltip'].formatter({ name: 'A', value: [1, 2], dataIndex: 0 })).toBe(
+        '<strong>A</strong><br/>: €1<br/>: €2',
+      );
+    });
+  });
+
+  describe('treemap', () => {
+    const data = {
+      categories: ['Drinks', 'Drinks › Coffee', 'Food'],
+      series: [
+        {
+          name: 'Sold',
+          values: [10, 4, 6],
+          parents: [-1, 0, -1],
+          labels: ['Drinks\n€10', 'Coffee\n€4', 'Food\n€6'],
+        },
+      ],
+    };
+
+    it('nests each category in the one that contains it, sized by its value, with its own text', () => {
+      const option = build({ kind: 'treemap', data });
+      const [series] = option['series'];
+      expect(series).toMatchObject({ type: 'treemap', roam: false, leafDepth: 1 });
+      expect(series.data.map((node: any) => [node.name, node.value])).toEqual([
+        ['Drinks', 10],
+        ['Food', 6],
+      ]);
+      const child = series.data[0].children[0];
+      expect([child.name, child.value]).toEqual(['Drinks › Coffee', 4]);
+      expect(child.label.formatter()).toBe('Coffee\n€4');
+      expect(series.data[1].children).toBeUndefined();
+      expect(option['tooltip'].trigger).toBe('item');
+      expect(option['legend']).toBeUndefined();
+    });
+
+    it('uses the name as the text and puts everything on the first level without labels or parents', () => {
+      const option = build({
+        kind: 'treemap',
+        data: { categories: ['A', 'B'], series: [{ name: 'S', values: [1, 2] }] },
+      });
+      const nodes = option['series'][0].data;
+      expect(nodes.map((node: any) => node.label.formatter())).toEqual(['A', 'B']);
+    });
+
+    it('has no value without series', () => {
+      const option = build({ kind: 'treemap', data: { categories: ['A'], series: [] } });
+      expect(option['series'][0].data[0]).toMatchObject({ name: 'A', value: 0 });
     });
   });
 

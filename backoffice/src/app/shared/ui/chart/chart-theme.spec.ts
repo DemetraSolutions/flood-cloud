@@ -85,6 +85,8 @@ describe('readChartTheme', () => {
     expect(theme.surface).toBe('#ffffff');
     expect(theme.heatHigh).toBe('#2457c5');
     expect(theme.heatLow).toBe('#e3ebfb');
+    expect(theme.good).toBe('#2e7d4f');
+    expect(theme.bad).toBe('#b03a2f');
     expect(theme.palette).toEqual([
       '#2457c5',
       '#b8651b',
@@ -105,6 +107,8 @@ describe('readChartTheme', () => {
       '--color-surface': '#040404',
       '--color-primary': '#050505',
       '--color-primary-soft': '#060606',
+      '--color-success': '#070707',
+      '--color-danger': '#080808',
       '--chart-1': '#111111',
       '--chart-6': '#666666',
       'font-family': ' Custom Font ',
@@ -117,6 +121,8 @@ describe('readChartTheme', () => {
       surface: '#040404',
       heatHigh: '#050505',
       heatLow: '#060606',
+      good: '#070707',
+      bad: '#080808',
       fontFamily: 'Custom Font',
     });
     expect(theme.palette[0]).toBe('#111111');

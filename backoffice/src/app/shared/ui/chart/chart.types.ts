@@ -1,5 +1,5 @@
 /** The kinds of chart {@link Chart} draws. */
-export type ChartKind = 'line' | 'bar' | 'bar-horizontal' | 'heatmap';
+export type ChartKind = 'line' | 'bar' | 'bar-horizontal' | 'heatmap' | 'treemap' | 'scatter';
 
 /** One series of a chart: a name and one value per category (`null` where there is none). */
 export interface ChartSeries {
@@ -9,8 +9,34 @@ export interface ChartSeries {
   readonly values: readonly (number | null)[];
   /** The series is drawn with a dashed line (a line chart): a reference to compare the others with. Its name says what it is, so the style is never the only cue. */
   readonly dashed?: true;
-  /** A text next to each bar of a horizontal bar chart (its share of the total), aligned with the categories. */
+  /**
+   * A text for each category, aligned with the categories: next to each bar of a horizontal bar
+   * chart (its share of the total), in the tooltip of a point of a scatter chart (its details) and
+   * as the text of a rectangle of a treemap.
+   */
   readonly labels?: readonly string[];
+  /** In a bar chart, the series is drawn as a line (the cumulative line of a Pareto chart). */
+  readonly line?: true;
+  /** The series is read on a second value axis, on the right, from 0 to 100 (percentages). */
+  readonly secondary?: true;
+  /** Formats the values of this series (axis, tooltip, data table) instead of the format of the chart. */
+  readonly format?: (value: number) => string;
+  /** Draws the series in the color of a good or a bad change (growth, decline) instead of the palette; the name says it too. */
+  readonly tone?: 'good' | 'bad';
+  /** Treemap: for each category, the index of the category that contains it, -1 for the ones on the first level. */
+  readonly parents?: readonly number[];
+}
+
+/** A reference line across a chart (a threshold, a median): its position on an axis and what it is. */
+export interface ChartGuide {
+  /** The axis the line is perpendicular to: `x` is a vertical line. */
+  readonly axis: 'x' | 'y';
+  /** Where it is, in the units of the series it is attached to. */
+  readonly value: number;
+  /** Text next to the line (already translated). */
+  readonly label: string;
+  /** Index of the series the line belongs to (and so of the axis it is read on), the first by default. */
+  readonly series?: number;
 }
 
 /**
@@ -38,6 +64,10 @@ export interface ChartTheme {
   readonly heatHigh: string;
   /** Color of the smallest values of a heat map. */
   readonly heatLow: string;
+  /** Color of a good change (a growth). */
+  readonly good: string;
+  /** Color of a bad change (a decline). */
+  readonly bad: string;
   /** Series colors, in order. */
   readonly palette: readonly string[];
   /** Font of the interface. */

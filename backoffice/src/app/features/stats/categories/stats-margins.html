@@ -1,0 +1,37 @@
+<fc-chart
+  kind="scatter"
+  height="24rem"
+  [categories]="chart().categories"
+  [series]="chart().series"
+  [guides]="guides()"
+  [label]="caption()"
+  [format]="money"
+  [loading]="loading()"
+/>
+@if (!loading()) {
+  <p class="note">
+    {{ 'STATS.MARGINS.EXCLUDED' | t: { count: excludedCount(), share: excludedShare() } }}
+    @if (truncated()) {
+      {{ 'STATS.MARGINS.TRUNCATED' | t }}
+    }
+  </p>
+}
+<section class="block" aria-labelledby="margins-review">
+  <h3 id="margins-review">{{ 'STATS.MARGINS.REVIEW' | t }}</h3>
+  <p class="note">{{ 'STATS.MARGINS.REVIEW_NOTE' | t }}</p>
+  <fc-stats-table
+    [caption]="'STATS.MARGINS.REVIEW' | t"
+    [headers]="headers()"
+    [rows]="toReview()"
+    [loading]="loading()"
+  />
+</section>
+<section class="block" aria-labelledby="margins-ranking">
+  <h3 id="margins-ranking">{{ 'STATS.MARGINS.RANKING' | t }}</h3>
+  <fc-stats-table
+    [caption]="'STATS.MARGINS.RANKING' | t"
+    [headers]="headers()"
+    [rows]="byMargin()"
+    [loading]="loading()"
+  />
+</section>

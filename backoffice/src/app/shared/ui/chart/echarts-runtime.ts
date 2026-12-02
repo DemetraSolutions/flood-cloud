@@ -1,7 +1,8 @@
-import { BarChart, HeatmapChart, LineChart } from 'echarts/charts';
+import { BarChart, HeatmapChart, LineChart, ScatterChart, TreemapChart } from 'echarts/charts';
 import {
   GridComponent,
   LegendComponent,
+  MarkLineComponent,
   TooltipComponent,
   VisualMapComponent,
 } from 'echarts/components';
@@ -16,8 +17,11 @@ use([
   HeatmapChart,
   LegendComponent,
   LineChart,
+  MarkLineComponent,
+  ScatterChart,
   SVGRenderer,
   TooltipComponent,
+  TreemapChart,
   VisualMapComponent,
 ]);
 

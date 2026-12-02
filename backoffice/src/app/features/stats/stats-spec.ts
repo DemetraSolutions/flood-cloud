@@ -230,6 +230,69 @@ export interface WinsBalanceSection {
   readonly query: string;
 }
 
+/**
+ * The categories of the catalog as a treemap sized by the sold (the same rows as the
+ * {@link CategoryTreeSection}, read as the hierarchy of the catalog): each rectangle has its name,
+ * the sold and its share of the total. Only on the page: the file has the tree.
+ */
+export interface TreemapSection {
+  readonly kind: 'treemap';
+  readonly id: string;
+  readonly title: string;
+  /** The `id` of the query (dimension `category`, measure `lineRevenue`). */
+  readonly query: string;
+  /** Dictionary key of the one-line explanation under the title. */
+  readonly note: string;
+}
+
+/** What an ABC analysis classes the products by. */
+export type AbcMeasure = 'revenue' | 'quantity' | 'margin';
+
+/**
+ * The ABC (Pareto) analysis of the products: classes by the cumulative share of a measure, the
+ * class figures, the Pareto chart and the ranking. Only on the page. It reads the rows by `product`
+ * sorted by the measure (up to 1000), never a comparison.
+ */
+export interface AbcSection {
+  readonly kind: 'abc';
+  readonly id: string;
+  readonly title: string;
+  /** The `id` of the query (dimension `product`, sorted by the measure of the analysis). */
+  readonly query: string;
+  /** What the analysis classes by. */
+  readonly measure: AbcMeasure;
+  /** Dictionary key of the one-line explanation under the title. */
+  readonly note: string;
+}
+
+/**
+ * The margins of the products against what they sold: a scatter of the sold and the marginality
+ * of the products with a full cost, the ranking by margin and the ones to review. Only on the page.
+ */
+export interface MarginsSection {
+  readonly kind: 'margins';
+  readonly id: string;
+  readonly title: string;
+  /** The `id` of the query (dimension `product`, the sold and the margins with their cost bases). */
+  readonly query: string;
+  /** Dictionary key of the one-line explanation under the title. */
+  readonly note: string;
+}
+
+/**
+ * The products that grew and declined the most against the reference period, by the change of
+ * the sold in currency: a diverging bar chart and the two tables. It needs the comparison. Only on the page.
+ */
+export interface GrowthSection {
+  readonly kind: 'growth';
+  readonly id: string;
+  readonly title: string;
+  /** The `id` of the query (dimension `product`, measure `lineRevenue`, up to 1000 rows). */
+  readonly query: string;
+  /** Dictionary key of the one-line explanation under the title. */
+  readonly note: string;
+}
+
 /** A block of a page. */
 export type StatsSection =
   | TableSection
@@ -239,7 +302,11 @@ export type StatsSection =
   | KpiSection
   | CategoryTreeSection
   | CustomerFiguresSection
-  | WinsBalanceSection;
+  | WinsBalanceSection
+  | TreemapSection
+  | AbcSection
+  | MarginsSection
+  | GrowthSection;
 
 /** What a page shows for one request: the questions and the blocks that read their answers. */
 export interface StatsViewSpec {
@@ -248,6 +315,12 @@ export interface StatsViewSpec {
   /** At most 10: they travel in one request. */
   readonly queries: readonly StatsQuery[];
   readonly sections: readonly StatsSection[];
+  /**
+   * How the page uses the comparison of the period with its reference: `never` reads the plain
+   * query whatever the user chose (and the bar does not offer "Confronta con"); `required` needs
+   * the comparison and asks nothing while it is off. Absent: the user's choice decides.
+   */
+  readonly comparison?: 'never' | 'required';
 }
 
 const DIMENSION_KEYS: ReadonlySet<string> = new Set<string>(STATS_DIMENSIONS);
@@ -531,6 +604,12 @@ export function reportOf(
               totals: false,
             },
           ];
+        case 'treemap':
+        case 'abc':
+        case 'margins':
+        case 'growth':
+          // Analyses of the page only: a file cannot say them (the tables of the same data are in it, where there are any).
+          return [];
       }
     }),
   };

@@ -157,7 +157,7 @@ export const MEASURE_OPTIONS: Partial<Record<StatsMeasure, MeasureOptions>> = {
 const NOT_AVAILABLE = '–';
 
 /** Tolerance, in currency units, under which a cost base counts as the whole net (rounding of the cents). */
-const COVERAGE_TOLERANCE = 0.005;
+export const COVERAGE_TOLERANCE = 0.005;
 
 /**
  * Numbers and labels of the statistics in the language of the user and the currency of the group

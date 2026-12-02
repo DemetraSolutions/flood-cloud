@@ -1,0 +1,105 @@
+import { Component, computed, inject, input } from '@angular/core';
+import { I18nService } from '../../../core/i18n/i18n.service';
+import { TPipe } from '../../../core/i18n/t-pipe';
+import { Chart } from '../../../shared/ui/chart/chart';
+import { ChartData, ChartGuide } from '../../../shared/ui/chart/chart.types';
+import { StatsFormat } from '../stats-format';
+import { StatsTable } from '../stats-table';
+import { StatsResult } from '../stats.types';
+import { MarginPoint, marginsOf } from './margins';
+
+/**
+ * The margins of the products: a scatter of what each product with a full average cost sold
+ * (horizontal) and its marginality (vertical), with the medians of both as reference lines to
+ * tell the ones that sell a lot and earn little from the rest; how many products were left out
+ * for a missing or partial cost and how much of the sold they are; the products by margin; and the
+ * ten with the lowest marginality among the best sellers ("da rivedere"). See {@link marginsOf}.
+ */
+@Component({
+  selector: 'fc-stats-margins',
+  imports: [Chart, StatsTable, TPipe],
+  templateUrl: './stats-margins.html',
+  styleUrl: './stats-margins.css',
+})
+export class StatsMargins {
+  private readonly format = inject(StatsFormat);
+  private readonly i18n = inject(I18nService);
+
+  /** Accessible name of the chart (already translated). */
+  readonly caption = input.required<string>();
+  /** The answer (rows by `product`), `null` until there is one. */
+  readonly result = input<StatsResult | null>(null);
+  /** The data is being read. */
+  readonly loading = input(false);
+
+  private readonly model = computed(() => marginsOf(this.result() ?? undefined));
+  protected readonly money = (value: number): string => this.format.money(value);
+  protected readonly excludedCount = computed(() => this.model().excludedCount);
+  protected readonly excludedShare = computed(() => {
+    const share = this.model().excludedShare;
+    return share === null ? '–' : this.format.percent(share);
+  });
+  protected readonly truncated = computed(() => this.model().truncated);
+
+  protected readonly chart = computed<ChartData>(() => {
+    const { points } = this.model();
+    return {
+      categories: points.map((point) => this.format.dimension('product', point.row)),
+      series: [
+        {
+          name: this.i18n.t('STATS.COLUMN.lineRevenue'),
+          values: points.map((point) => point.revenue),
+        },
+        {
+          name: this.i18n.t('STATS.MARGINS.MARGINALITY'),
+          values: points.map((point) => point.marginality),
+          format: this.format.percent,
+          labels: points.map((point) =>
+            this.i18n.t('STATS.MARGINS.MARGIN', { value: this.format.money(point.margin) }),
+          ),
+        },
+      ],
+    };
+  });
+
+  protected readonly guides = computed<ChartGuide[]>(() => {
+    const { medianRevenue, medianMarginality } = this.model();
+    return medianRevenue === null || medianMarginality === null
+      ? []
+      : [
+          {
+            axis: 'x',
+            value: medianRevenue,
+            label: this.i18n.t('STATS.MARGINS.MEDIAN_REVENUE', {
+              value: this.format.money(medianRevenue),
+            }),
+          },
+          {
+            axis: 'y',
+            value: medianMarginality,
+            label: this.i18n.t('STATS.MARGINS.MEDIAN_MARGINALITY', {
+              value: this.format.percent(medianMarginality),
+            }),
+          },
+        ];
+  });
+
+  protected readonly headers = computed(() =>
+    (['productCode', 'product', 'lineRevenue', 'marginAverage'] as const)
+      .map((key) => this.i18n.t(`STATS.COLUMN.${key}`))
+      .concat(this.i18n.t('STATS.MARGINS.MARGINALITY')),
+  );
+
+  private rowsOf(points: readonly MarginPoint[]): string[][] {
+    return points.map((point) => [
+      String(point.row['productCode'] ?? ''),
+      this.format.dimension('product', point.row),
+      this.format.money(point.revenue),
+      this.format.money(point.margin),
+      this.format.percent(point.marginality),
+    ]);
+  }
+
+  protected readonly byMargin = computed(() => this.rowsOf(this.model().byMargin));
+  protected readonly toReview = computed(() => this.rowsOf(this.model().toReview));
+}

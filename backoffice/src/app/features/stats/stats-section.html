@@ -44,6 +44,45 @@
     />
   }
 
+  @if (treemap(); as spec) {
+    <p class="note">{{ spec.note | t }}</p>
+    <fc-stats-category-treemap
+      [caption]="title()"
+      [result]="results()?.[spec.query] ?? null"
+      [loading]="loading()"
+    />
+  }
+
+  @if (abc(); as spec) {
+    <p class="note">{{ spec.note | t }}</p>
+    <fc-stats-abc
+      [caption]="title()"
+      [measure]="spec.measure"
+      [result]="results()?.[spec.query] ?? null"
+      [loading]="loading()"
+    />
+  }
+
+  @if (margins(); as spec) {
+    <p class="note">{{ spec.note | t }}</p>
+    <fc-stats-margins
+      [caption]="title()"
+      [result]="results()?.[spec.query] ?? null"
+      [loading]="loading()"
+    />
+  }
+
+  @if (growth(); as spec) {
+    <p class="note">{{ spec.note | t }}</p>
+    <fc-stats-growth
+      [caption]="title()"
+      [query]="spec.query"
+      [comparison]="comparison()"
+      [comparing]="comparing()"
+      [loading]="loading()"
+    />
+  }
+
   @if (pivot(); as spec) {
     @if (spec.note; as note) {
       <p class="note">{{ note | t }}</p>

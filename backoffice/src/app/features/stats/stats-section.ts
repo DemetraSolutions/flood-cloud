@@ -6,7 +6,11 @@ import { ChartData, ChartSeries } from '../../shared/ui/chart/chart.types';
 import { Select, SelectOption } from '../../shared/ui/select/select';
 import { Skeleton } from '../../shared/ui/skeleton/skeleton';
 import { uniqueId } from '../../shared/ui/unique-id';
+import { StatsAbc } from './categories/stats-abc';
 import { StatsCategoryTree } from './categories/stats-category-tree';
+import { StatsCategoryTreemap } from './categories/stats-category-treemap';
+import { StatsGrowth } from './categories/stats-growth';
+import { StatsMargins } from './categories/stats-margins';
 import { Comparison, CompareRow } from './compare/compare-views';
 import { customerFiguresOf } from './customers/customer-figures';
 import { ChangeTexts, changeOf, glyphOf, StatsComparison, sumRows } from './stats-compare';
@@ -98,7 +102,18 @@ const COMPARABLE_SERIES: ReadonlySet<string> = new Set<string>([...CALENDAR_DIME
  */
 @Component({
   selector: 'fc-stats-section',
-  imports: [Chart, Select, Skeleton, StatsCategoryTree, StatsTable, TPipe],
+  imports: [
+    Chart,
+    Select,
+    Skeleton,
+    StatsAbc,
+    StatsCategoryTree,
+    StatsCategoryTreemap,
+    StatsGrowth,
+    StatsMargins,
+    StatsTable,
+    TPipe,
+  ],
   templateUrl: './stats-section.html',
   styleUrl: './stats-section.css',
 })
@@ -116,6 +131,8 @@ export class StatsSection {
   readonly queries = input<readonly StatsQuery[]>([]);
   /** The data is being read. */
   readonly loading = input(false);
+  /** The page is comparing its period (the user did not turn the comparison off). */
+  readonly comparing = input(true);
   /** Hour (`HH:MM`) a chart by hour starts at (the opening of the first store); rows in order of the server when `null`. */
   readonly startHour = input<string | null>(null);
   /** The key (the id of a category, of an operator…) of the row the user opened. */
@@ -155,6 +172,22 @@ export class StatsSection {
   protected readonly winsBalance = computed(() => {
     const spec = this.spec();
     return spec.kind === 'winsBalance' ? spec : null;
+  });
+  protected readonly treemap = computed(() => {
+    const spec = this.spec();
+    return spec.kind === 'treemap' ? spec : null;
+  });
+  protected readonly abc = computed(() => {
+    const spec = this.spec();
+    return spec.kind === 'abc' ? spec : null;
+  });
+  protected readonly margins = computed(() => {
+    const spec = this.spec();
+    return spec.kind === 'margins' ? spec : null;
+  });
+  protected readonly growth = computed(() => {
+    const spec = this.spec();
+    return spec.kind === 'growth' ? spec : null;
   });
 
   // Table of rows --------------------------------------------------------------------------

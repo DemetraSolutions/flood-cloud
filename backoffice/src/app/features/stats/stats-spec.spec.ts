@@ -533,3 +533,19 @@ describe('reportOf, the text of a value without a label', () => {
     });
   });
 });
+
+describe('reportOf, the analyses that only the page draws', () => {
+  it('leaves out the treemap, the ABC analysis, the margins and the growth: a file cannot say them', () => {
+    const view: StatsViewSpec = {
+      title: 'TITLE',
+      queries: [{ id: 'q', measures: ['lineRevenue'], dimensions: ['product'] }],
+      sections: [
+        { kind: 'treemap', id: 'a', title: 'A', note: 'N', query: 'q' },
+        { kind: 'abc', id: 'b', title: 'B', note: 'N', query: 'q', measure: 'revenue' },
+        { kind: 'margins', id: 'c', title: 'C', note: 'N', query: 'q' },
+        { kind: 'growth', id: 'd', title: 'D', note: 'N', query: 'q' },
+      ],
+    };
+    expect(reportOf(view, texts).sections).toEqual([]);
+  });
+});

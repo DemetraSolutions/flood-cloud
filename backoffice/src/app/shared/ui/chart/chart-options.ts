@@ -1,5 +1,5 @@
 import type { EChartsCoreOption } from 'echarts/core';
-import { ChartData, ChartKind, ChartTheme } from './chart.types';
+import { ChartData, ChartGuide, ChartKind, ChartSeries, ChartTheme } from './chart.types';
 
 /** What {@link buildChartOption} needs besides the data. */
 export interface ChartSpec {
@@ -15,6 +15,8 @@ export interface ChartSpec {
   readonly animate: boolean;
   /** Colors of the current theme. */
   readonly theme: ChartTheme;
+  /** Reference lines across the chart (thresholds, medians). */
+  readonly guides?: readonly ChartGuide[];
 }
 
 /** Largest value of the series (0 when there is none), for the scale of a heat map. */
@@ -47,60 +49,121 @@ function categoryAxis(spec: ChartSpec, inverse: boolean) {
     data: [...spec.data.categories],
     inverse,
     axisLabel: axisText(spec.theme),
-    axisLine: { lineStyle: { color: spec.theme.border } },
+    // Horizontal bars may go below zero (a decline): the names stay at the edge, not on the zero line.
+    axisLine: { onZero: !inverse, lineStyle: { color: spec.theme.border } },
     axisTick: { show: false },
   };
 }
 
-function valueAxis(spec: ChartSpec) {
+/** The text of a value of a series: its own format, or the one of the chart. */
+function formatOf(spec: ChartSpec, series: ChartSeries | undefined): (value: number) => string {
+  return series?.format ?? spec.format;
+}
+
+function valueAxis(spec: ChartSpec, format = spec.format) {
   return {
     type: 'value' as const,
-    axisLabel: { ...axisText(spec.theme), formatter: (value: number) => spec.format(value) },
+    axisLabel: { ...axisText(spec.theme), formatter: (value: number) => format(value) },
     splitLine: { lineStyle: { color: spec.theme.border } },
   };
 }
 
+/** The value axis on the right of a chart with a series on a scale from 0 to 100. */
+function secondaryAxis(spec: ChartSpec, format: (value: number) => string) {
+  return { ...valueAxis(spec, format), min: 0, max: 100, splitLine: { show: false } };
+}
+
+/** The reference lines of a series, as the `markLine` ECharts draws them (none when it has none). */
+function markLines(spec: ChartSpec, index: number) {
+  const mine = (spec.guides ?? []).filter((guide) => (guide.series ?? 0) === index);
+  if (mine.length === 0) {
+    return {};
+  }
+  return {
+    markLine: {
+      silent: true,
+      symbol: 'none',
+      lineStyle: { type: 'dashed' as const, color: spec.theme.textMuted },
+      label: { color: spec.theme.textMuted, fontFamily: spec.theme.fontFamily },
+      data: mine.map((guide) => ({
+        ...(guide.axis === 'x' ? { xAxis: guide.value } : { yAxis: guide.value }),
+        label: { formatter: () => guide.label },
+      })),
+    },
+  };
+}
+
 function cartesianSeries(spec: ChartSpec) {
-  const kind = spec.kind === 'line' ? 'line' : 'bar';
-  return spec.data.series.map((series) => ({
-    type: kind,
-    name: series.name,
-    data: [...series.values],
-    ...(spec.stacked ? { stack: 'total' } : {}),
-    ...(kind === 'line'
-      ? {
-          symbol: 'circle',
-          symbolSize: 6,
-          showSymbol: spec.data.categories.length <= 31,
-          ...(series.dashed === true ? { lineStyle: { type: 'dashed' as const } } : {}),
-        }
-      : { barMaxWidth: 40 }),
-    ...(series.labels === undefined
-      ? {}
-      : {
-          label: {
-            show: true,
-            position: 'right' as const,
-            color: spec.theme.textMuted,
-            fontFamily: spec.theme.fontFamily,
-            formatter: (params: { dataIndex: number }) => series.labels![params.dataIndex] ?? '',
-          },
-        }),
-  }));
+  return spec.data.series.map((series, index) => {
+    const kind = spec.kind === 'line' || series.line === true ? 'line' : 'bar';
+    return {
+      type: kind,
+      name: series.name,
+      data: [...series.values],
+      ...(spec.stacked && series.line !== true ? { stack: 'total' } : {}),
+      ...(series.secondary === true ? { yAxisIndex: 1 } : {}),
+      ...(series.tone === undefined
+        ? {}
+        : {
+            itemStyle: { color: series.tone === 'good' ? spec.theme.good : spec.theme.bad },
+            ...(kind === 'line'
+              ? { lineStyle: { color: series.tone === 'good' ? spec.theme.good : spec.theme.bad } }
+              : {}),
+          }),
+      ...(series.format === undefined
+        ? {}
+        : { tooltip: { valueFormatter: (value: unknown) => tooltipValue(value, series.format!) } }),
+      ...markLines(spec, index),
+      ...(kind === 'line'
+        ? {
+            symbol: 'circle',
+            symbolSize: 6,
+            showSymbol: spec.data.categories.length <= 31,
+            ...(series.dashed === true && spec.kind === 'line'
+              ? { lineStyle: { type: 'dashed' as const } }
+              : {}),
+          }
+        : { barMaxWidth: 40 }),
+      ...(series.labels === undefined
+        ? {}
+        : {
+            label: {
+              show: true,
+              position: 'right' as const,
+              color: spec.theme.textMuted,
+              fontFamily: spec.theme.fontFamily,
+              formatter: (params: { dataIndex: number }) => series.labels![params.dataIndex] ?? '',
+            },
+          }),
+    };
+  });
 }
 
 function cartesian(spec: ChartSpec) {
   const horizontal = spec.kind === 'bar-horizontal';
+  const secondary = spec.data.series.find((series) => series.secondary === true);
   return {
     grid: {
       left: 8,
-      right: spec.data.series.some((series) => series.labels !== undefined) ? 64 : 16,
+      right:
+        secondary !== undefined || spec.data.series.some((series) => series.labels !== undefined)
+          ? 64
+          : 16,
       top: spec.data.series.length > 1 ? 40 : 16,
       bottom: 8,
       containLabel: true,
     },
-    xAxis: horizontal ? valueAxis(spec) : categoryAxis(spec, false),
-    yAxis: horizontal ? categoryAxis(spec, true) : valueAxis(spec),
+    xAxis: horizontal
+      ? valueAxis(spec, formatOf(spec, spec.data.series[0]))
+      : categoryAxis(spec, false),
+    yAxis: horizontal
+      ? categoryAxis(spec, true)
+      : secondary === undefined
+        ? valueAxis(spec, formatOf(spec, spec.data.series[0]))
+        : [
+            valueAxis(spec, formatOf(spec, spec.data.series[0])),
+            secondaryAxis(spec, formatOf(spec, secondary)),
+          ],
     series: cartesianSeries(spec),
   };
 }
@@ -138,6 +201,113 @@ function heatmap(spec: ChartSpec) {
   };
 }
 
+/** Escapes a text that goes in the HTML of a tooltip (names come from the data of the group). */
+function escapeHtml(text: string): string {
+  return text
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
+
+/**
+ * A scatter chart: the first series is the position on the horizontal axis, the second the one on
+ * the vertical axis, the categories name the points and the labels of the second series say more
+ * of each in its tooltip.
+ */
+function scatter(spec: ChartSpec) {
+  const [horizontal, vertical] = spec.data.series;
+  const formatX = formatOf(spec, horizontal);
+  const formatY = formatOf(spec, vertical);
+  const points = spec.data.categories.flatMap((name, index) => {
+    const x = horizontal?.values[index] ?? null;
+    const y = vertical?.values[index] ?? null;
+    return x === null || y === null
+      ? []
+      : [{ name, value: [x, y], detail: vertical?.labels?.[index] }];
+  });
+  const axis = (
+    series: ChartSeries | undefined,
+    format: (value: number) => string,
+    gap: number,
+  ) => ({
+    ...valueAxis(spec, format),
+    name: series?.name ?? '',
+    nameLocation: 'middle' as const,
+    nameGap: gap,
+    nameTextStyle: axisText(spec.theme),
+    scale: true,
+  });
+  return {
+    grid: { left: 8, right: 24, top: 16, bottom: 32, containLabel: true },
+    xAxis: axis(horizontal, formatX, 32),
+    yAxis: axis(vertical, formatY, 56),
+    series: [
+      {
+        type: 'scatter',
+        name: vertical?.name ?? '',
+        data: points,
+        symbolSize: 9,
+        ...markLines(spec, 0),
+      },
+    ],
+    tooltipFormatter: (params: { name: string; value: [number, number]; dataIndex: number }) => {
+      const detail = points[params.dataIndex]?.detail;
+      return [
+        `<strong>${escapeHtml(params.name)}</strong>`,
+        `${escapeHtml(horizontal?.name ?? '')}: ${escapeHtml(formatX(params.value[0]))}`,
+        `${escapeHtml(vertical?.name ?? '')}: ${escapeHtml(formatY(params.value[1]))}`,
+        ...(detail === undefined ? [] : [escapeHtml(detail)]),
+      ].join('<br/>');
+    },
+  };
+}
+
+interface TreemapNode {
+  name: string;
+  value: number;
+  label: { formatter: () => string };
+  children?: TreemapNode[];
+}
+
+/**
+ * A treemap: each category is a rectangle sized by its value, inside the one its `parents` entry
+ * names (-1 for the first level), with the text of its label.
+ */
+function treemap(spec: ChartSpec) {
+  const [series] = spec.data.series;
+  const nodes: TreemapNode[] = spec.data.categories.map((name, index) => ({
+    name,
+    value: series?.values[index] ?? 0,
+    label: { formatter: () => series?.labels?.[index] ?? name },
+  }));
+  const roots: TreemapNode[] = [];
+  nodes.forEach((node, index) => {
+    const parent = series?.parents?.[index] ?? -1;
+    if (parent < 0) {
+      roots.push(node);
+    } else {
+      (nodes[parent]!.children ??= []).push(node);
+    }
+  });
+  return {
+    series: [
+      {
+        type: 'treemap',
+        data: roots,
+        leafDepth: 1,
+        roam: false,
+        width: '100%',
+        height: '100%',
+        breadcrumb: { show: true },
+        label: { color: spec.theme.text, fontFamily: spec.theme.fontFamily },
+        itemStyle: { borderColor: spec.theme.surface, borderWidth: 1, gapWidth: 1 },
+      },
+    ],
+  };
+}
+
 /**
  * The ECharts option for a chart: a pure function of the spec, so the drawing can be checked
  * without a chart library. Colors come from the theme and every text from the data and the format
@@ -147,15 +317,24 @@ function heatmap(spec: ChartSpec) {
  */
 export function buildChartOption(spec: ChartSpec): EChartsCoreOption {
   const { theme } = spec;
-  const byKind = spec.kind === 'heatmap' ? heatmap(spec) : cartesian(spec);
-  const legend = spec.kind !== 'heatmap' && spec.data.series.length > 1;
+  const { tooltipFormatter, ...byKind } = {
+    heatmap,
+    scatter,
+    treemap,
+    line: cartesian,
+    bar: cartesian,
+    'bar-horizontal': cartesian,
+  }[spec.kind](spec) as { tooltipFormatter?: (params: never) => string };
+  const itemTooltip = spec.kind === 'heatmap' || spec.kind === 'scatter' || spec.kind === 'treemap';
+  const legend = !itemTooltip && spec.data.series.length > 1;
   return {
     animation: spec.animate,
     color: [...theme.palette],
     backgroundColor: 'transparent',
     textStyle: { color: theme.text, fontFamily: theme.fontFamily },
     tooltip: {
-      trigger: spec.kind === 'heatmap' ? 'item' : 'axis',
+      trigger: itemTooltip ? 'item' : 'axis',
+      ...(tooltipFormatter === undefined ? {} : { formatter: tooltipFormatter }),
       confine: true,
       backgroundColor: theme.surface,
       borderColor: theme.border,

@@ -20,10 +20,10 @@ import { uniqueId } from '../unique-id';
 import { buildChartOption } from './chart-options';
 import { CHART_RUNTIME, ChartInstance } from './chart-runtime';
 import { readChartTheme } from './chart-theme';
-import { ChartKind, ChartSeries } from './chart.types';
+import { ChartGuide, ChartKind, ChartSeries } from './chart.types';
 
 /**
- * A chart (line, bars, horizontal bars, heat map) over data that is already prepared: it
+ * A chart (line, bars, horizontal bars, heat map, treemap, scatter) over data that is already prepared: it
  * knows nothing of the domain. The drawing is done by ECharts, loaded on demand, in SVG.
  *
  * - **Theme.** Colors are read from the design tokens (`--color-*`, `--chart-1` … `--chart-6`) on
@@ -64,6 +64,8 @@ export class Chart {
   readonly stacked = input(false);
   /** Formats a value for axes, tooltips and the data table. */
   readonly format = input<(value: number) => string>((value) => String(value));
+  /** Reference lines across the drawing (thresholds, medians); they are not in the data table. */
+  readonly guides = input<readonly ChartGuide[]>([]);
   /** Height of the drawing (a CSS length). */
   readonly height = input('20rem');
   /** The data is being read. */
@@ -94,11 +96,14 @@ export class Chart {
   protected readonly tableId = uniqueId('fc-chart-data');
   /** Whether the table of the data is open for everybody (it is always there for screen readers). */
   protected readonly tableOpen = signal(false);
-  /** Rows of the data table: one per category. */
+  /** Rows of the data table: one per category, each value written with the format of its series. */
   protected readonly rows = computed(() =>
     this.categories().map((category, index) => ({
       category,
-      cells: this.series().map((series) => series.values[index] ?? null),
+      cells: this.series().map((series) => {
+        const value = series.values[index] ?? null;
+        return value === null ? '–' : (series.format ?? this.format())(value);
+      }),
     })),
   );
 
@@ -116,6 +121,7 @@ export class Chart {
         data: { categories: this.categories(), series: this.series() },
         stacked: this.stacked(),
         format: this.format(),
+        guides: this.guides(),
         animate: !prefersReducedMotion(),
         theme: readChartTheme(this.host.nativeElement),
       }),

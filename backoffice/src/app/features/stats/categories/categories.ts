@@ -8,21 +8,27 @@ import { flatten, nodeName } from '../../product-categories/category.types';
 import { StatsView } from '../stats-view';
 import { StatsRequestFilters } from '../stats.types';
 import {
+  ABC_CHOICES,
+  abcMeasureOf,
   CATEGORIES_TABS,
-  CATEGORIES_VIEWS,
   categoriesTabOf,
+  categoriesViewOf,
   DEPARTMENTS_FILTERS,
+  FREE_TEXT_EXCLUDED,
 } from './categories-views';
 import { StatsCatalog } from './stats-catalog';
 
 const OBJECT_ID = /^[0-9a-f]{24}$/;
 
 /**
- * The categories and products page (`stats/categories`): the categories as a tree of the catalog
- * with quantity and sold, the products (optionally of one category and its subcategories, chosen
- * in the list; in the URL, `?category=`), the sold by kind (food, beverage, other) and the lines
- * of the products with a free price by department, one tab each (in the URL, `?tab=`), all under
- * the shared filter bar. The name of a category in the tree opens the products of that category.
+ * The categories and products page (`stats/categories`): the categories as a treemap and a tree
+ * of the catalog with quantity and sold, and their margins; the products (optionally of one
+ * category and its subcategories, chosen in the list; in the URL, `?category=`); the ABC (Pareto)
+ * analysis of the products by sold, quantity or margin (`?abc=`); the margins of the products;
+ * the products that grew and declined the most against the reference period; the sold by kind
+ * (food, beverage, other) and the lines of the products with a free price by department, one tab
+ * each (in the URL, `?tab=`), all under the shared filter bar. The name of a category in the tree
+ * opens the products of that category.
  */
 @Component({
   selector: 'fc-stats-categories',
@@ -41,9 +47,15 @@ export class Categories {
   readonly tab = input<string>();
   /** The category the products are limited to (`?category=`), none for all of them. */
   readonly category = input<string>();
+  /** What the ABC analysis classes by (`?abc=`): the sold, the quantity or the margin. */
+  readonly abc = input<string>();
 
   protected readonly active = computed(() => categoriesTabOf(this.tab()));
-  protected readonly view = computed(() => CATEGORIES_VIEWS[this.active()]);
+  protected readonly measure = computed(() => abcMeasureOf(this.abc()));
+  protected readonly view = computed(() => categoriesViewOf(this.active(), this.measure()));
+  protected readonly measures = computed<SelectOption[]>(() =>
+    ABC_CHOICES.map((value) => ({ value, label: this.i18n.t(`STATS.ABC.MEASURE.${value}`) })),
+  );
   protected readonly tabs = computed<TabItem[]>(() =>
     CATEGORIES_TABS.map((id) => ({ id, label: this.i18n.t(`STATS.CATEGORIES.TAB.${id}`) })),
   );
@@ -67,6 +79,10 @@ export class Categories {
     switch (this.active()) {
       case 'products':
         return this.chosen() === '' ? null : { categories: [this.chosen()] };
+      case 'abc':
+      case 'margins':
+      case 'growth':
+        return FREE_TEXT_EXCLUDED;
       case 'departments':
         return DEPARTMENTS_FILTERS;
       default:
@@ -76,6 +92,10 @@ export class Categories {
 
   protected select(tab: string): void {
     this.go({ tab });
+  }
+
+  protected pickMeasure(measure: string): void {
+    this.go({ abc: measure === 'revenue' ? null : measure });
   }
 
   protected pick(category: string): void {

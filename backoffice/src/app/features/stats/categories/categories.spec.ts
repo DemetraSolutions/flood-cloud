@@ -57,6 +57,9 @@ describe('Categories', () => {
     expect([...root.querySelectorAll('[role=tab]')].map((tab) => tab.textContent!.trim())).toEqual([
       'STATS.CATEGORIES.TAB.categories',
       'STATS.CATEGORIES.TAB.products',
+      'STATS.CATEGORIES.TAB.abc',
+      'STATS.CATEGORIES.TAB.margins',
+      'STATS.CATEGORIES.TAB.growth',
       'STATS.CATEGORIES.TAB.kind',
       'STATS.CATEGORIES.TAB.departments',
     ]);
@@ -186,7 +189,7 @@ describe('Categories', () => {
   it('changes tab from the tab list, in the URL', async () => {
     const { answer, root, request, settle } = await openPage(BASE);
     await answer(statsAnswer({}));
-    root.querySelectorAll<HTMLElement>('[role=tab]')[2].click();
+    root.querySelectorAll<HTMLElement>('[role=tab]')[5].click();
     await settle();
     expect(TestBed.inject(Router).url).toBe(`${BASE}?vs=off&tab=kind`);
     request().flush(statsStreamText(statsAnswer({})));
@@ -377,16 +380,25 @@ describe('Categories', () => {
       string,
       { report: { sections: { query: string; columns: { key: string }[] }[] } },
     ];
+    // The treemap is only on the page: the file has the tree and the margins by root category.
     expect(sent.report.sections.map((section) => section.query)).toEqual([
       'topQuantity',
       'topRevenue',
       'tree',
+      'rootMargins',
     ]);
     expect(sent.report.sections[2].columns.map((column) => column.key)).toEqual([
       'category',
       'quantity',
       'averagePrice',
       'lineRevenue',
+    ]);
+    expect(sent.report.sections[3].columns.map((column) => column.key)).toEqual([
+      'rootCategory',
+      'lineRevenue',
+      'lineNet',
+      'marginAverage',
+      'marginAveragePct',
     ]);
   });
 });

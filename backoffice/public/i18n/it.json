@@ -4900,7 +4900,7 @@
       "CENTERS_ERROR": "Impossibile leggere i centri di produzione di questo punto vendita."
     },
     "MEDIA": {
-      "FILES": "File e collegamenti",
+    "FILES": "File e collegamenti",
       "INTERNAL_FILE_NAME": "Nome file interno",
       "EXTERNAL_URL": "URL esterno",
       "EXTERNAL_URL_HINT": "Solo indirizzi https.",
@@ -6382,6 +6382,16 @@
       "CATEGORIES_BY_REVENUE": "Prime 10 categorie per venduto",
       "CATEGORY_TREE": "Categorie",
       "CATEGORY_TREE_NOTE": "Ogni categoria comprende le sue sottocategorie; i totali sommano solo le categorie di primo livello. Il nome di una categoria apre i suoi prodotti.",
+      "CATEGORY_TREEMAP": "Categorie per venduto",
+      "CATEGORY_TREEMAP_NOTE": "La dimensione di ogni rettangolo è il venduto della categoria, sottocategorie comprese; la quota è sul totale delle categorie di primo livello. Un clic entra in una categoria.",
+      "ROOT_MARGINS": "Margini per categoria",
+      "ROOT_MARGINS_NOTE": "Categorie di primo livello. Il margine è calcolato sul costo medio dei prodotti: è «parziale» se il costo non è noto per tutte le vendite.",
+      "ABC": "Analisi ABC",
+      "ABC_NOTE": "I prodotti sono ordinati per misura e classificati sulla quota cumulata del totale: A fino all’80%, B fino al 95%, C il resto. Un prodotto è in A finché la quota cumulata prima di aggiungerlo è sotto l’80%, in B finché è sotto il 95%. Le righe a testo libero (non del catalogo) sono escluse.",
+      "MARGINS": "Venduto e marginalità",
+      "MARGINS_NOTE": "Solo i prodotti con il costo medio noto per tutte le vendite. La marginalità è il margine sul netto delle righe con costo. Le righe a testo libero (non del catalogo) sono escluse.",
+      "GROWTH": "Prodotti in crescita e in calo",
+      "GROWTH_NOTE": "Classifica per differenza in euro del venduto rispetto al periodo di confronto. Le righe a testo libero (non del catalogo) sono escluse.",
       "PRODUCTS_BY_QUANTITY": "Primi 10 prodotti per quantità",
       "PRODUCTS_BY_REVENUE": "Primi 10 prodotti per venduto",
       "PRODUCTS": "Prodotti",
@@ -6664,6 +6674,9 @@
       "TAB": {
         "categories": "Categorie",
         "products": "Prodotti",
+        "abc": "ABC",
+        "margins": "Margini",
+        "growth": "Crescita e calo",
         "kind": "Tipo",
         "departments": "Reparti"
       },
@@ -6672,6 +6685,9 @@
       "REPORT_TITLE": {
         "CATEGORIES": "Vendite per categoria",
         "PRODUCTS": "Vendite per prodotto",
+        "ABC": "Analisi ABC dei prodotti",
+        "MARGINS": "Margini dei prodotti",
+        "GROWTH": "Crescita e calo dei prodotti",
         "KIND": "Vendite per tipo di prodotto",
         "DEPARTMENTS": "Vendite a prezzo libero per reparto"
       }
@@ -6943,6 +6959,57 @@
     },
     "WEEK": {
       "FROM": "Sett. dal {day}"
+    },
+    "ABC": {
+      "MEASURE_LABEL": "Classifica per",
+      "MEASURE": {
+        "revenue": "Venduto",
+        "quantity": "Quantità",
+        "margin": "Margine"
+      },
+      "CLASS": {
+        "A": "Classe A (fino all’80%)",
+        "B": "Classe B (fino al 95%)",
+        "C": "Classe C (il resto)"
+      },
+      "PRODUCTS": "{count} prodotti",
+      "SHARES": "{products} dei prodotti · {measure} del {name}",
+      "SHARE": "Quota",
+      "CUMULATIVE": "Quota cumulata",
+      "CLASS_HEADER": "Classe",
+      "GUIDE": "Soglia {value}",
+      "REST": "Altri {count} prodotti",
+      "REST_CUT": "Altri {count} prodotti elencati e il resto",
+      "REST_ONLY": "Altri prodotti non elencati",
+      "TRUNCATED": "I prodotti sono più di 1000: i primi 1000 sono elencati uno a uno, gli altri sono sommati in una riga di classe C e il loro numero non è contato esattamente.",
+      "EXCLUDED": "{count} prodotti esclusi dall’analisi perché senza costo o con costo parziale ({share} del venduto).",
+      "NEGATIVES": "{count} prodotti con margine negativo sono elencati in fondo, senza classe."
+    },
+    "MARGINS": {
+      "MARGINALITY": "Marginalità",
+      "MARGIN": "Margine: {value}",
+      "MEDIAN_REVENUE": "Mediana del venduto: {value}",
+      "MEDIAN_MARGINALITY": "Mediana della marginalità: {value}",
+      "EXCLUDED": "{count} prodotti esclusi perché senza costo o con costo parziale ({share} del venduto).",
+      "TRUNCATED": "I prodotti sono più di 1000: quelli oltre i primi 1000 non sono contati uno a uno, ma il loro venduto è nella percentuale.",
+      "REVIEW": "Da rivedere",
+      "REVIEW_NOTE": "I 10 prodotti con la marginalità più bassa tra i 50 più venduti (tra quelli con il costo noto).",
+      "RANKING": "Prodotti per margine"
+    },
+    "GROWTH": {
+      "UP": "Crescita",
+      "DOWN": "Calo",
+      "UP_TITLE": "I 10 prodotti in maggiore crescita",
+      "DOWN_TITLE": "I 10 prodotti in maggiore calo",
+      "REFERENCE": "Periodo di confronto",
+      "CURRENT": "Periodo",
+      "DIFFERENCE": "Differenza",
+      "CHANGE": "Variazione",
+      "GONE": "non più venduto",
+      "TRUNCATED": "La classifica considera solo i primi 1000 prodotti di ciascun periodo per venduto: i prodotti oltre non sono confrontati.",
+      "OFF_TITLE": "Serve il confronto con un altro periodo",
+      "OFF_MESSAGE": "Il confronto è disattivato: attivalo per vedere quali prodotti sono cresciuti o calati rispetto al periodo precedente.",
+      "TURN_ON": "Attiva il confronto"
     }
   },
   "CRM": {

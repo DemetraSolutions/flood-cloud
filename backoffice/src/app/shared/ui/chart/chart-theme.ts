@@ -11,6 +11,8 @@ const FALLBACK = {
   surface: '#ffffff',
   heatHigh: '#2457c5',
   heatLow: '#e3ebfb',
+  good: '#2e7d4f',
+  bad: '#b03a2f',
   fontFamily: 'sans-serif',
   palette: ['#2457c5', '#b8651b', '#2e7d4f', '#b03a8f', '#1f7f8a', '#a8452f'],
 } as const;
@@ -45,7 +47,7 @@ export function resolveColor(css: string, doc: Document): string {
 
 /**
  * Reads the colors of the chart from the design tokens in force on an element (so the theme, light
- * or dark, that applies to it): text, borders, surface, the sequential scale of the heat maps and
+ * or dark, that applies to it): text, borders, surface, the sequential scale of the heat maps, the colors of a good and a bad change and
  * the series palette `--chart-1` … `--chart-6`.
  *
  * @param host Element whose computed style carries the tokens.
@@ -64,6 +66,8 @@ export function readChartTheme(host: HTMLElement): ChartTheme {
     surface: token('--color-surface', FALLBACK.surface),
     heatHigh: token('--color-primary', FALLBACK.heatHigh),
     heatLow: token('--color-primary-soft', FALLBACK.heatLow),
+    good: token('--color-success', FALLBACK.good),
+    bad: token('--color-danger', FALLBACK.bad),
     palette: FALLBACK.palette.map((fallback, index) => token(`--chart-${index + 1}`, fallback)),
     fontFamily: style.getPropertyValue('font-family').trim() || FALLBACK.fontFamily,
   };

@@ -1,0 +1,9 @@
+<fc-chart
+  kind="treemap"
+  height="26rem"
+  [categories]="data().categories"
+  [series]="data().series"
+  [label]="caption()"
+  [format]="money"
+  [loading]="loading() || catalogLoading()"
+/>

@@ -20,6 +20,7 @@
         [comparison]="comparison()"
         [queries]="shown().queries"
         [loading]="stats.loading()"
+        [comparing]="comparing()"
         [startHour]="startHour()"
         (open)="open.emit({ section: spec.id, key: $event })"
       />

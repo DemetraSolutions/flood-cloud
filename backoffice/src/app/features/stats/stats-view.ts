@@ -25,7 +25,8 @@ import { ServerPeriod, StatsFilterBody, StatsRequestFilters, StatsResult } from 
  *
  * Unless the user turned it off ("Confronta con"), the request is a comparison of the period with
  * its reference (the previous period, or the previous year): the blocks draw side B as always and
- * show the change against side A beside it. The export is always the plain query. A page with a
+ * show the change against side A beside it (a page can read the plain query only, or need the
+ * comparison: see {@link StatsViewSpec.comparison}). The export is always the plain query. A page with a
  * series by day is read by day, week or month (`grain` in the URL, by day up to 62 days of period).
  */
 @Component({
@@ -66,10 +67,17 @@ export class StatsView {
       ? view
       : viewWithGrain(view, grainOf(this.filters.grain(), periodMaxDays(body)));
   });
+  /** What the period is compared with: the user's choice, unless the page reads the plain query. */
+  private readonly reference = computed(() =>
+    this.view().comparison === 'never' ? null : this.filters.reference(),
+  );
+  /** The page is comparing its period (it needs the comparison, and the user turned it off: nothing is asked). */
+  protected readonly comparing = computed(() => this.reference() !== null);
   protected readonly stats = injectStatsQuery(
-    () => this.shown().queries,
+    () =>
+      this.view().comparison === 'required' && !this.comparing() ? null : this.shown().queries,
     () => this.body(),
-    () => this.filters.reference(),
+    () => this.reference(),
   );
 
   /** The answer as side B alone plus, for a comparison, what each row and total did against side A. */
@@ -99,10 +107,12 @@ export class StatsView {
   private readonly offerGrain = effect(() =>
     this.filters.grainable.set(hasDailySeries(this.view())),
   );
+  // The bar offers what this page can do: compare its period (unless it reads the plain query), and read a series by day by week or month.
+  private readonly offerComparison = effect(() =>
+    this.filters.comparable.set(this.view().comparison !== 'never'),
+  );
 
   constructor() {
-    // The bar offers what this page can do: compare its period, and read a series by day by week or month.
-    this.filters.comparable.set(true);
     inject(DestroyRef).onDestroy(() => {
       this.filters.comparable.set(false);
       this.filters.grainable.set(false);
@@ -112,8 +122,11 @@ export class StatsView {
   /** What the export sends: `null` while there is nothing to export (no valid filters, no answer). */
   protected readonly exportSource = computed(() => {
     const body = this.body();
-    return body === null || this.stats.response() === null
-      ? null
-      : exportSourceOf(body, this.view(), this.texts, this.results());
+    if (body === null || this.stats.response() === null) {
+      return null;
+    }
+    const source = exportSourceOf(body, this.view(), this.texts, this.results());
+    // A page of analyses that only the page can draw has no file.
+    return source.report.sections.length === 0 ? null : source;
   });
 }
