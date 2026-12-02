@@ -6,14 +6,14 @@
     (retry)="reload()"
   />
   <p>
-    <a [routerLink]="listRoute()">{{ 'PRODUCT_CATEGORIES.FORM.BACK' | t }}</a>
+    <a fc-button variant="secondary" [routerLink]="listRoute()">{{ 'PRODUCT_CATEGORIES.FORM.BACK' | t }}</a>
   </p>
 } @else if (loading()) {
   <p role="status">{{ 'COMMON.LOADING' | t }}</p>
 } @else {
   <fc-page-header [heading]="(isNew() ? 'PRODUCT_CATEGORIES.FORM.NEW_TITLE' : 'PRODUCT_CATEGORIES.FORM.EDIT_TITLE') | t">
     <ng-container fcPageActions>
-      <a [routerLink]="listRoute()">{{ 'PRODUCT_CATEGORIES.FORM.BACK' | t }}</a>
+      <a fc-button variant="secondary" [routerLink]="listRoute()">{{ 'PRODUCT_CATEGORIES.FORM.BACK' | t }}</a>
       @if (canWrite()) {
         <button
           fc-button
@@ -66,59 +66,8 @@
       aria-labelledby="category-tab-general"
       [hidden]="section() !== 'general'"
     >
-      <fc-checkbox
-        [formField]="categoryForm.enabled"
-        [label]="'PRODUCT_CATALOG.FIELD.ENABLED' | t"
-        [hint]="'PRODUCT_CATALOG.FIELD.ENABLED_HINT' | t"
-      />
-      @if (features().cash) {
-        <fc-checkbox
-          [formField]="categoryForm.availability.pos"
-          [label]="'PRODUCT_CATEGORIES.FIELD.POS' | t"
-        />
-      }
-      @if (features().customersApp) {
-        <fc-checkbox
-          [formField]="categoryForm.availability.ecommerce"
-          [label]="'PRODUCT_CATEGORIES.FIELD.ECOMMERCE' | t"
-        />
-        <fc-checkbox
-          [formField]="categoryForm.featured"
-          [label]="'PRODUCT_CATEGORIES.FIELD.FEATURED' | t"
-        />
-      }
-      <fc-checkbox
-        [formField]="categoryForm.noDiscount"
-        [label]="'PRODUCT_CATALOG.FIELD.NO_DISCOUNT' | t"
-      />
-      <fc-checkbox
-        [formField]="categoryForm.requiresLegalAge"
-        [label]="'PRODUCT_CATEGORIES.FIELD.LEGAL_AGE' | t"
-      />
-      @if (features().tobaccosGamesMonopoly) {
-        <fc-checkbox
-          [formField]="categoryForm.secondaryFiscalPrinter"
-          [label]="'PRODUCT_CATALOG.FIELD.SECONDARY_PRINTER' | t"
-        />
-      }
-
       <fieldset>
-        <legend>{{ 'PRODUCT_CATEGORIES.INTEGRATIONS.TITLE' | t }}</legend>
-        <fc-checkbox
-          [formField]="categoryForm.integrations.floodOrders"
-          [label]="'PRODUCT_CATEGORIES.INTEGRATIONS.FLOOD_ORDERS' | t"
-        />
-        <fc-checkbox
-          [formField]="categoryForm.integrations.yellgo"
-          [label]="'PRODUCT_CATEGORIES.INTEGRATIONS.YELLGO' | t"
-        />
-        <fc-checkbox
-          [formField]="categoryForm.integrations.leggimenu"
-          [label]="'PRODUCT_CATEGORIES.INTEGRATIONS.LEGGIMENU' | t"
-        />
-      </fieldset>
-
-      <div class="grid">
+        <legend>{{ 'COMMON.MAIN_DATA' | t }}</legend>
         <fc-select
           [formField]="categoryForm.parentId"
           [label]="'PRODUCT_CATEGORIES.FIELD.PARENT' | t"
@@ -144,27 +93,81 @@
           [error]="error(categoryForm.productionValue)"
           (blurred)="categoryForm.productionValue().markAsTouched()"
         />
-      </div>
+        @for (language of languages(); track language) {
+          <fc-text-field
+            [formField]="categoryForm.name[language]"
+            autocomplete="off"
+            [hint]="language === requiredLang() ? ('PRODUCT_CATALOG.FIELD.REQUIRED_LANGUAGE' | t) : null"
+            [label]="languageLabel('NAME', language)"
+            [error]="error(categoryForm.name[language])"
+            (blurred)="categoryForm.name[language]().markAsTouched()"
+          />
+        }
+        @for (language of languages(); track language) {
+          <fc-textarea
+            [formField]="categoryForm.description[language]"
+            [rows]="3"
+            [label]="languageLabel('DESCRIPTION', language)"
+            [error]="error(categoryForm.description[language])"
+            (blurred)="categoryForm.description[language]().markAsTouched()"
+          />
+        }
+      </fieldset>
 
-      @for (language of languages(); track language) {
-        <fc-text-field
-          [formField]="categoryForm.name[language]"
-          autocomplete="off"
-          [hint]="language === requiredLang() ? ('PRODUCT_CATALOG.FIELD.REQUIRED_LANGUAGE' | t) : null"
-          [label]="languageLabel('NAME', language)"
-          [error]="error(categoryForm.name[language])"
-          (blurred)="categoryForm.name[language]().markAsTouched()"
+      <fieldset>
+        <legend>{{ 'PRODUCT_CATEGORIES.STATE' | t }}</legend>
+        <fc-checkbox
+          [formField]="categoryForm.enabled"
+          [label]="'PRODUCT_CATALOG.FIELD.ENABLED' | t"
+          [hint]="'PRODUCT_CATALOG.FIELD.ENABLED_HINT' | t"
         />
-      }
-      @for (language of languages(); track language) {
-        <fc-textarea
-          [formField]="categoryForm.description[language]"
-          [rows]="3"
-          [label]="languageLabel('DESCRIPTION', language)"
-          [error]="error(categoryForm.description[language])"
-          (blurred)="categoryForm.description[language]().markAsTouched()"
+        @if (features().cash) {
+          <fc-checkbox
+            [formField]="categoryForm.availability.pos"
+            [label]="'PRODUCT_CATEGORIES.FIELD.POS' | t"
+          />
+        }
+        @if (features().customersApp) {
+          <fc-checkbox
+            [formField]="categoryForm.availability.ecommerce"
+            [label]="'PRODUCT_CATEGORIES.FIELD.ECOMMERCE' | t"
+          />
+          <fc-checkbox
+            [formField]="categoryForm.featured"
+            [label]="'PRODUCT_CATEGORIES.FIELD.FEATURED' | t"
+          />
+        }
+        <fc-checkbox
+          [formField]="categoryForm.noDiscount"
+          [label]="'PRODUCT_CATALOG.FIELD.NO_DISCOUNT' | t"
         />
-      }
+        <fc-checkbox
+          [formField]="categoryForm.requiresLegalAge"
+          [label]="'PRODUCT_CATEGORIES.FIELD.LEGAL_AGE' | t"
+        />
+        @if (features().tobaccosGamesMonopoly) {
+          <fc-checkbox
+            [formField]="categoryForm.secondaryFiscalPrinter"
+            [label]="'PRODUCT_CATALOG.FIELD.SECONDARY_PRINTER' | t"
+          />
+        }
+      </fieldset>
+
+      <fieldset>
+        <legend>{{ 'PRODUCT_CATEGORIES.INTEGRATIONS.TITLE' | t }}</legend>
+        <fc-checkbox
+          [formField]="categoryForm.integrations.floodOrders"
+          [label]="'PRODUCT_CATEGORIES.INTEGRATIONS.FLOOD_ORDERS' | t"
+        />
+        <fc-checkbox
+          [formField]="categoryForm.integrations.yellgo"
+          [label]="'PRODUCT_CATEGORIES.INTEGRATIONS.YELLGO' | t"
+        />
+        <fc-checkbox
+          [formField]="categoryForm.integrations.leggimenu"
+          [label]="'PRODUCT_CATEGORIES.INTEGRATIONS.LEGGIMENU' | t"
+        />
+      </fieldset>
 
       @if (features().rooms) {
         <fieldset>
@@ -255,6 +258,7 @@
 
     @if (features().productsVariants) {
       <section
+        class="glass-panel"
         id="category-panel-variants"
         role="tabpanel"
         aria-labelledby="category-tab-variants"
@@ -283,6 +287,7 @@
 
     @if (features().ordering) {
       <section
+        class="glass-panel"
         id="category-panel-stations"
         role="tabpanel"
         aria-labelledby="category-tab-stations"
@@ -302,6 +307,7 @@
     }
 
     <section
+      class="glass-panel"
       id="category-panel-availability"
       role="tabpanel"
       aria-labelledby="category-tab-availability"
@@ -330,22 +336,25 @@
         aria-labelledby="category-tab-media"
         [hidden]="section() !== 'media'"
       >
-        <fc-text-field
-          [formField]="categoryForm.internalFileName"
-          autocomplete="off"
-          [label]="'PRODUCT_CATEGORIES.MEDIA.INTERNAL_FILE_NAME' | t"
-          [error]="error(categoryForm.internalFileName)"
-          (blurred)="categoryForm.internalFileName().markAsTouched()"
-        />
-        <fc-text-field
-          [formField]="categoryForm.externalUrl"
-          type="url"
-          autocomplete="off"
-          [label]="'PRODUCT_CATEGORIES.MEDIA.EXTERNAL_URL' | t"
-          [hint]="'PRODUCT_CATEGORIES.MEDIA.EXTERNAL_URL_HINT' | t"
-          [error]="error(categoryForm.externalUrl)"
-          (blurred)="categoryForm.externalUrl().markAsTouched()"
-        />
+        <fieldset>
+          <legend>{{ 'PRODUCT_CATEGORIES.MEDIA.FILES' | t }}</legend>
+          <fc-text-field
+            [formField]="categoryForm.internalFileName"
+            autocomplete="off"
+            [label]="'PRODUCT_CATEGORIES.MEDIA.INTERNAL_FILE_NAME' | t"
+            [error]="error(categoryForm.internalFileName)"
+            (blurred)="categoryForm.internalFileName().markAsTouched()"
+          />
+          <fc-text-field
+            [formField]="categoryForm.externalUrl"
+            type="url"
+            autocomplete="off"
+            [label]="'PRODUCT_CATEGORIES.MEDIA.EXTERNAL_URL' | t"
+            [hint]="'PRODUCT_CATEGORIES.MEDIA.EXTERNAL_URL_HINT' | t"
+            [error]="error(categoryForm.externalUrl)"
+            (blurred)="categoryForm.externalUrl().markAsTouched()"
+          />
+        </fieldset>
         <fc-logo-slot
           [label]="'PRODUCT_CATEGORIES.MEDIA.IMAGE' | t"
           [logo]="model().image"

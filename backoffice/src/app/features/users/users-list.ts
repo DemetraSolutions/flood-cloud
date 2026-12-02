@@ -12,6 +12,7 @@ import { SessionService } from '../../core/session/session.service';
 import { Role } from '../../core/session/session.types';
 import { ActionsMenu } from '../../shared/ui/actions-menu/actions-menu';
 import { Button } from '../../shared/ui/button/button';
+import { LinkButton } from '../../shared/ui/button/link-button';
 import { Checkbox } from '../../shared/ui/checkbox/checkbox';
 import { CursorPaginator } from '../../shared/ui/cursor-paginator/cursor-paginator';
 import { Avatar, initialsOf } from '../../shared/ui/avatar/avatar';
@@ -50,7 +51,7 @@ type QueryChange = Record<string, string | null>;
  */
 @Component({
   selector: 'fc-users-list',
-  imports: [
+  imports: [LinkButton, 
     ActionsMenu,
     Avatar,
     Button,

@@ -1,14 +1,8 @@
 :host {
-  display: block;
-  min-inline-size: 0;
-}
-
-.page-header {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
+  flex-direction: column;
+  gap: var(--page-gap);
+  min-inline-size: 0;
 }
 
 .header-actions {
@@ -18,7 +12,7 @@
 }
 
 .back {
-  margin-block: 0 var(--space-3);
+  margin: 0;
 }
 
 .summary,
@@ -27,13 +21,12 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
-  margin-block: 0 var(--space-3);
+  margin: 0;
   color: var(--color-text-muted);
 }
 
 .download-status {
-  margin-block: 0 var(--space-3);
-  min-block-size: 1.5em;
+  margin: 0;
   color: var(--color-text-muted);
 }
 
@@ -42,14 +35,22 @@
 }
 
 [role='tabpanel'] {
-  margin-block-start: var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-inline-size: 0;
+}
+
+[role='tabpanel'] > p {
+  margin: 0;
 }
 
 .totals {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-5);
-  margin-block: 0 var(--space-3);
+  margin: 0;
+  flex-direction: row;
 }
 
 .totals div {
@@ -68,7 +69,7 @@
 }
 
 .prices {
-  margin-block-end: var(--space-4);
+  margin: 0;
 }
 
 .prices ul {
@@ -78,21 +79,22 @@
 }
 
 .group {
-  margin-block-end: var(--space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
   break-inside: avoid-page;
 }
 
 .group h2 {
-  margin-block-end: var(--space-2);
+  margin: 0;
 }
 
 .scroll {
   max-inline-size: 100%;
-  margin-block-end: var(--space-3);
   overflow-x: auto;
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
+  border-radius: var(--radius-lg);
+  background: var(--glass-bg);
 }
 
 table {
@@ -116,8 +118,8 @@ td {
 }
 
 thead th {
-  background: var(--color-surface-muted);
-  font-weight: var(--font-weight-bold);
+  color: var(--color-text-muted);
+  font-weight: var(--font-weight-medium);
   white-space: nowrap;
 }
 

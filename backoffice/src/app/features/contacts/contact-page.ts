@@ -25,6 +25,7 @@ import { ReferenceStore } from '../../core/reference/reference-store';
 import { SessionService } from '../../core/session/session.service';
 import { failureMessage, fieldErrorMessage, focusFirstError, SERVER_ERROR_KIND, serverFieldErrors } from '../../shared/forms/form-errors';
 import { Button } from '../../shared/ui/button/button';
+import { LinkButton } from '../../shared/ui/button/link-button';
 import { ConfirmDialog } from '../../shared/ui/confirm-dialog/confirm-dialog';
 import { ErrorState } from '../../shared/ui/error-state/error-state';
 import { FormError } from '../../shared/ui/form-error/form-error';
@@ -159,7 +160,7 @@ export function formPath(field: string): string {
  */
 @Component({
   selector: 'fc-contact-page',
-  imports: [
+  imports: [LinkButton, 
     Button,
     ConfirmDialog,
     ContactAccount,

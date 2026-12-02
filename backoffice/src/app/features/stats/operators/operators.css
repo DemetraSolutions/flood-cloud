@@ -1,3 +1,4 @@
+/* The picker keeps its width; the panel spaces it from the report (stats-tabs.css). */
 .picker {
-  margin-block-end: var(--space-3);
+  margin: 0;
 }

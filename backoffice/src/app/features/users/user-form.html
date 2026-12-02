@@ -1,7 +1,7 @@
 <fc-page-header [heading]="(state.isNew() ? 'USERS.FORM.NEW_TITLE' : 'USERS.FORM.EDIT_TITLE') | t">
   @if (showForm()) {
     <ng-container fcPageActions>
-      <a [routerLink]="listRoute()">{{
+      <a fc-button variant="secondary" [routerLink]="listRoute()">{{
         (state.canWrite() ? 'COMMON.CANCEL' : 'USERS.FORM.BACK') | t
       }}</a>
       @if (state.canWrite()) {
@@ -37,65 +37,67 @@
 } @else {
   @let current = state.user();
   @if (current) {
-    <p class="summary">
-      <strong>{{ current.username }}</strong>
-      @if (current.trashed) {
-        <fc-status-badge tone="danger">{{ 'USERS.STATUS.TRASHED' | t }}</fc-status-badge>
-      } @else if (current.status === 'active') {
-        <fc-status-badge tone="success">{{ 'USERS.STATUS.ACTIVE' | t }}</fc-status-badge>
-      } @else {
-        <fc-status-badge tone="warning">{{ 'USERS.STATUS.DISABLED' | t }}</fc-status-badge>
-      }
-    </p>
-    @if (!state.isSelf()) {
-      <div class="actions-bar">
+    <div class="glass-panel bar">
+      <p class="summary">
+        <strong>{{ current.username }}</strong>
         @if (current.trashed) {
-          <button
-            *fcCan="'users:trash'"
-            fc-button
-            variant="secondary"
-            (click)="actions.run('restore', current)"
-          >
-            {{ 'USERS.ACTION.RESTORE' | t }}
-          </button>
-          <button
-            *fcCan="'users:delete'"
-            fc-button
-            variant="danger"
-            (click)="actions.run('delete', current)"
-          >
-            {{ 'USERS.ACTION.DELETE' | t }}
-          </button>
+          <fc-status-badge tone="danger">{{ 'USERS.STATUS.TRASHED' | t }}</fc-status-badge>
+        } @else if (current.status === 'active') {
+          <fc-status-badge tone="success">{{ 'USERS.STATUS.ACTIVE' | t }}</fc-status-badge>
         } @else {
-          <button
-            *fcCan="'users:update'"
-            fc-button
-            variant="secondary"
-            (click)="actions.run('resetPassword', current)"
-          >
-            {{ 'USERS.ACTION.RESET_PASSWORD' | t }}
-          </button>
-          <button
-            *fcCan="'users:update'"
-            fc-button
-            variant="secondary"
-            (click)="actions.run(current.status === 'active' ? 'disable' : 'enable', current)"
-          >
-            {{ (current.status === 'active' ? 'USERS.ACTION.DISABLE' : 'USERS.ACTION.ENABLE') | t }}
-          </button>
-          <button
-            *fcCan="'users:trash'"
-            fc-button
-            variant="secondary"
-            (click)="actions.run('trash', current)"
-          >
-            {{ 'USERS.ACTION.TRASH' | t }}
-          </button>
+          <fc-status-badge tone="warning">{{ 'USERS.STATUS.DISABLED' | t }}</fc-status-badge>
         }
-      </div>
-    } @else {
-      <p class="note">{{ 'USERS.FORM.SELF' | t }}</p>
-    }
+      </p>
+      @if (!state.isSelf()) {
+        <div class="actions-bar">
+          @if (current.trashed) {
+            <button
+              *fcCan="'users:trash'"
+              fc-button
+              variant="secondary"
+              (click)="actions.run('restore', current)"
+            >
+              {{ 'USERS.ACTION.RESTORE' | t }}
+            </button>
+            <button
+              *fcCan="'users:delete'"
+              fc-button
+              variant="danger"
+              (click)="actions.run('delete', current)"
+            >
+              {{ 'USERS.ACTION.DELETE' | t }}
+            </button>
+          } @else {
+            <button
+              *fcCan="'users:update'"
+              fc-button
+              variant="secondary"
+              (click)="actions.run('resetPassword', current)"
+            >
+              {{ 'USERS.ACTION.RESET_PASSWORD' | t }}
+            </button>
+            <button
+              *fcCan="'users:update'"
+              fc-button
+              variant="secondary"
+              (click)="actions.run(current.status === 'active' ? 'disable' : 'enable', current)"
+            >
+              {{ (current.status === 'active' ? 'USERS.ACTION.DISABLE' : 'USERS.ACTION.ENABLE') | t }}
+            </button>
+            <button
+              *fcCan="'users:trash'"
+              fc-button
+              variant="secondary"
+              (click)="actions.run('trash', current)"
+            >
+              {{ 'USERS.ACTION.TRASH' | t }}
+            </button>
+          }
+        </div>
+      } @else {
+        <p class="note">{{ 'USERS.FORM.SELF' | t }}</p>
+      }
+    </div>
   }
 
   @if (state.isNew() || current) {
@@ -107,32 +109,13 @@
         <fc-form-error [message]="message" />
       }
 
-      <div
-        class="tabs"
-        role="tablist"
-        [attr.aria-label]="'USERS.SECTIONS' | t"
-        (keydown)="onTabKey($event)"
-      >
-        @for (id of state.sections(); track id) {
-          <button
-            type="button"
-            role="tab"
-            class="tab"
-            [id]="'user-tab-' + id"
-            [attr.aria-selected]="section() === id"
-            [attr.aria-controls]="'user-panel-' + id"
-            [tabindex]="section() === id ? 0 : -1"
-            (click)="select(id)"
-          >
-            {{ sectionLabel(id) }}
-            @if (errorCounts()[id] > 0) {
-              <fc-status-badge tone="danger">
-                {{ 'USERS.SECTION_ERRORS' | t: { count: errorCounts()[id] } }}
-              </fc-status-badge>
-            }
-          </button>
-        }
-      </div>
+      <fc-tab-list
+        [label]="'USERS.SECTIONS' | t"
+        idPrefix="user"
+        [tabs]="tabs()"
+        [active]="section()"
+        (activeChange)="select($event)"
+      />
 
       <section
         id="user-panel-profile"

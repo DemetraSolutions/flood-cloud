@@ -11,11 +11,18 @@ html {
 
 body {
   margin: 0;
-  background: var(--color-bg);
+  min-block-size: 100vh;
+  /* Page background: soft mesh of radial gradients, fixed behind everything, over the base color. */
+  background-color: var(--color-bg);
+  background-image: var(--page-mesh);
+  background-attachment: fixed;
   color: var(--color-text);
   font-family: var(--font-family);
   font-size: var(--font-size-md);
+  letter-spacing: var(--letter-spacing-body);
   line-height: var(--line-height-base);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 h1,
@@ -24,6 +31,7 @@ h3 {
   margin: 0 0 var(--space-3);
   line-height: var(--line-height-tight);
   font-weight: var(--font-weight-bold);
+  letter-spacing: var(--letter-spacing-heading);
 }
 
 h1 {
@@ -38,9 +46,52 @@ p {
   margin: 0 0 var(--space-3);
 }
 
+/* Page header: title at the start, actions (link-buttons and buttons) aligned to the end, wrapping on narrow screens. */
+.page-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.page-header h1 {
+  margin: 0;
+  margin-inline-end: auto;
+}
+
+/*
+ * List filters are aligned to the top, so a field with a hint below it does not push the others
+ * out of line; checkboxes and buttons sit in the middle of the row, next to the inputs.
+ */
+.filters > fc-checkbox,
+.filters > button {
+  align-self: center;
+}
+
+/*
+ * Row actions of a data table: the template is projected from the page, so the spacing between
+ * the links and buttons of a row lives here and not in the table's encapsulated styles.
+ */
+fc-data-table td.actions > * + * {
+  margin-inline-start: var(--space-3);
+}
+
+/*
+ * Links follow flood-ai's `.glass-link`: primary color, medium weight, underline only on hover
+ * and focus. Links inside running text keep the underline, so they are not told apart by
+ * color alone (WCAG 1.4.1).
+ */
 a {
   color: var(--color-primary);
-  text-underline-offset: 0.15em;
+  font-weight: var(--font-weight-medium);
+  text-decoration: none;
+  text-underline-offset: 0.2em;
+}
+
+a:hover,
+a:focus-visible,
+p a {
+  text-decoration: underline;
 }
 
 button,
@@ -58,6 +109,50 @@ textarea {
 
 [hidden] {
   display: none !important;
+}
+
+/* Gradient text (brand name). Large bold text: 3:1 is enough, the brand hues give more. */
+.text-gradient {
+  background: var(--gradient-text);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+}
+
+/* Dialog hosts render nothing inline: they must not take a slot (and a gap) in the page layout. */
+fc-dialog,
+fc-confirm-dialog {
+  display: contents;
+}
+
+/* Paragraphs in a dialog body are spaced by the body gap, not by their own margin. */
+dialog .body > p {
+  margin: 0;
+}
+
+/* Thin translucent scrollbars (side menu, main area, scrollable panels). */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) transparent;
+}
+
+::-webkit-scrollbar {
+  inline-size: 6px;
+  block-size: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--scrollbar-thumb);
+  border-radius: var(--radius-sm);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--scrollbar-thumb-hover);
 }
 
 /* Text for assistive technology only. */
@@ -88,6 +183,10 @@ textarea {
 
 /* Printing a page of the backoffice: the shell (header, side menu) and the controls stay out. */
 @media print {
+  body {
+    background: none;
+  }
+
   fc-shell > header,
   fc-shell > .skip-link,
   fc-shell > .body > nav,

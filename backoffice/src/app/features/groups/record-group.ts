@@ -21,7 +21,7 @@ import { abbreviateId } from '../activity-log/activity-log.types';
       <a [routerLink]="['/groups', groupId(), 'settings']">{{ name() }}</a>
     </p>
   }`,
-  styles: '.record-group { margin-block: 0 var(--space-3); color: var(--color-text-muted); }',
+  styles: '.record-group { margin: 0; color: var(--color-text-muted); }',
 })
 export class RecordGroup {
   private readonly context = inject(GroupContext);

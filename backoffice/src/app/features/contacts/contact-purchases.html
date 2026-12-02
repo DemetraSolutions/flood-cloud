@@ -25,7 +25,7 @@
   />
 } @else if (!rangeError()) {
   @if (tiles().length > 0) {
-    <ul class="tiles" [attr.aria-label]="'SALES.TILES' | t">
+    <ul class="tiles glass-panel" [attr.aria-label]="'SALES.TILES' | t">
       @for (tile of tiles(); track tile.key) {
         <li>
           <span class="label">{{ tile.label }}</span>

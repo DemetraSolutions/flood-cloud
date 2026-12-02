@@ -1,15 +1,22 @@
 :host {
-  display: block;
+  display: flex;
+  flex-direction: column;
+  gap: var(--page-gap);
   min-inline-size: 0;
   max-inline-size: 48rem;
 }
 
+:host > p {
+  margin: 0;
+}
+
 .meta {
+  margin: 0;
   color: var(--color-text-muted);
 }
 
 form {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-4);
 }

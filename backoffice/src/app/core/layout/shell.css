@@ -25,15 +25,20 @@
   transform: none;
 }
 
+/* Topbar: glass panel with the glass shadow. */
 header {
   flex: none;
   z-index: var(--z-header);
   display: flex;
   align-items: flex-end;
   gap: var(--space-3);
+  min-block-size: 4rem;
   padding: var(--space-2) var(--space-4);
-  border-block-end: 1px solid var(--color-border);
-  background: var(--color-surface);
+  border-block-end: 1px solid var(--glass-border);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--shadow-lg);
 }
 
 .brand {
@@ -41,7 +46,14 @@ header {
   align-self: center;
   font-weight: var(--font-weight-bold);
   font-size: var(--font-size-lg);
+  letter-spacing: var(--letter-spacing-heading);
   user-select: none;
+  /* Gradient text effect (same as .text-gradient). */
+  background: var(--gradient-text);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
 }
 
 .tools {
@@ -65,12 +77,16 @@ header {
   min-block-size: 0;
 }
 
+/* Side menu: glass panel; links muted, hover tint, active = glow background and primary bar. */
 nav {
   flex: none;
   inline-size: var(--sidebar-width);
-  padding: var(--space-3);
-  border-inline-end: 1px solid var(--color-border);
-  background: var(--color-surface);
+  padding: var(--space-3) 0;
+  border-inline-end: 1px solid var(--glass-border);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--shadow-lg);
   overflow-y: auto;
   overscroll-behavior: contain;
 }
@@ -81,34 +97,54 @@ nav ul {
   list-style: none;
 }
 
+nav li {
+  margin-block-end: var(--space-1);
+}
+
 nav ul ul {
-  padding-inline-start: var(--space-4);
+  margin-block-start: var(--space-1);
+  background: var(--submenu-bg);
+  overflow: hidden;
 }
 
 nav a {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-3);
   min-block-size: var(--control-height);
-  padding: 0 var(--space-3);
-  border-radius: var(--radius-md);
-  color: var(--color-text);
+  padding: var(--space-2) var(--space-4);
+  border-inline-start: 3px solid transparent;
+  color: var(--color-text-muted);
+  font-weight: var(--font-weight-medium);
   text-decoration: none;
+  transition:
+    background-color var(--duration-base) var(--easing-standard),
+    color var(--duration-base) var(--easing-standard);
 }
 
 nav a:hover {
-  background: var(--color-surface-muted);
+  background: var(--glass-hover);
+  color: var(--color-text);
 }
 
 nav a.has-active {
   color: var(--color-on-primary-soft);
-  font-weight: var(--font-weight-bold);
 }
 
 nav a.active {
-  background: var(--color-primary-soft);
+  background: var(--nav-active-bg);
+  border-inline-start-color: var(--color-brand);
   color: var(--color-on-primary-soft);
-  font-weight: var(--font-weight-bold);
+}
+
+/* Submenu entries: smaller, lightly indented, softer active tint. */
+nav ul ul a {
+  padding-inline-start: var(--space-5);
+  font-size: var(--font-size-sm);
+}
+
+nav ul ul a.active {
+  background: var(--nav-sub-active-bg);
 }
 
 main {
@@ -153,6 +189,8 @@ main:focus {
     z-index: calc(var(--z-drawer) - 1);
     display: block;
     background: var(--color-overlay);
+    -webkit-backdrop-filter: var(--overlay-blur);
+    backdrop-filter: var(--overlay-blur);
   }
 
   .tools fc-group-selector {
@@ -165,7 +203,9 @@ main:focus {
     inset-inline-start: 0;
     z-index: var(--z-drawer);
     display: none;
-    box-shadow: var(--shadow-lg);
+    background: var(--glass-bg-strong);
+    -webkit-backdrop-filter: var(--glass-blur-strong);
+    backdrop-filter: var(--glass-blur-strong);
   }
 
   nav.open {
@@ -174,6 +214,7 @@ main:focus {
 
   .drawer-close {
     margin-block-end: var(--space-2);
+    margin-inline-start: var(--space-3);
   }
 
   main {

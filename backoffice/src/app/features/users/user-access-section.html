@@ -1,43 +1,44 @@
 <div class="stack">
-  <fc-text-field
-    [formField]="form.username"
-    [label]="'USERS.FORM.USERNAME' | t"
-    autocomplete="off"
-    autocapitalize="none"
-    spellcheck="false"
-    [hint]="usernameHint()"
-    [error]="usernameError()"
-    (blurred)="form.username().markAsTouched()"
-  />
-  @if (state.isNew()) {
+  <fieldset>
+    <legend>{{ 'COMMON.ACCOUNT_DATA' | t }}</legend>
     <fc-text-field
-      [formField]="form.password"
-      type="password"
-      autocomplete="new-password"
-      [label]="'USERS.FORM.PASSWORD' | t"
-      [hint]="'USERS.FORM.PASSWORD_HINT' | t"
-      [error]="state.error(form.password)"
-      (blurred)="form.password().markAsTouched()"
+      [formField]="form.username"
+      [label]="'USERS.FORM.USERNAME' | t"
+      autocomplete="off"
+      autocapitalize="none"
+      spellcheck="false"
+      [hint]="usernameHint()"
+      [error]="usernameError()"
+      (blurred)="form.username().markAsTouched()"
     />
-    <fc-password-generator (generated)="onGenerated($event)" />
-    <fc-text-field
-      [formField]="form.pin"
-      type="password"
-      autocomplete="new-password"
-      inputmode="numeric"
-      [label]="'USERS.FORM.PIN' | t"
-      [hint]="'USERS.FORM.PIN_HINT' | t"
-      [error]="state.error(form.pin)"
-      (blurred)="form.pin().markAsTouched()"
+    @if (state.isNew()) {
+      <fc-text-field
+        [formField]="form.password"
+        type="password"
+        autocomplete="new-password"
+        [label]="'USERS.FORM.PASSWORD' | t"
+        [hint]="'USERS.FORM.PASSWORD_HINT' | t"
+        [error]="state.error(form.password)"
+        (blurred)="form.password().markAsTouched()"
+      />
+      <fc-password-generator (generated)="onGenerated($event)" />
+      <fc-text-field
+        [formField]="form.pin"
+        type="password"
+        autocomplete="new-password"
+        inputmode="numeric"
+        [label]="'USERS.FORM.PIN' | t"
+        [hint]="'USERS.FORM.PIN_HINT' | t"
+        [error]="state.error(form.pin)"
+        (blurred)="form.pin().markAsTouched()"
+      />
+    }
+    <fc-checkbox
+      [formField]="form.pinOnlyLogin"
+      [label]="'USERS.FORM.PIN_ONLY_LOGIN' | t"
+      [hint]="'USERS.FORM.PIN_ONLY_LOGIN_HINT' | t"
+      [error]="state.error(form.pinOnlyLogin)"
     />
-  }
-  <fc-checkbox
-    [formField]="form.pinOnlyLogin"
-    [label]="'USERS.FORM.PIN_ONLY_LOGIN' | t"
-    [hint]="'USERS.FORM.PIN_ONLY_LOGIN_HINT' | t"
-    [error]="state.error(form.pinOnlyLogin)"
-  />
-  <div class="grid">
     <fc-select
       [formField]="form.role"
       [label]="'USERS.FORM.ROLE' | t"
@@ -52,7 +53,7 @@
       [error]="state.error(form.status)"
       (blurred)="form.status().markAsTouched()"
     />
-  </div>
+  </fieldset>
   @if (!state.isNew()) {
     <fieldset>
       <legend>{{ 'USERS.FORM.PIN' | t }}</legend>

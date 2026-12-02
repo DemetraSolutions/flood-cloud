@@ -24,14 +24,14 @@ afterEach(() => {
 });
 
 /** A fake 2D context that "converts" any color to a fixed pixel. */
-function stubCanvas(pixel: number[] | null) {
+function stubCanvas(pixel: number[] | null, alpha = 255) {
   const context =
     pixel === null
       ? null
       : {
           fillStyle: '',
           fillRect: vi.fn(),
-          getImageData: vi.fn(() => ({ data: new Uint8ClampedArray([...pixel, 255]) })),
+          getImageData: vi.fn(() => ({ data: new Uint8ClampedArray([...pixel, alpha]) })),
         };
   const spy = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context as never);
   return { context, spy };
@@ -54,6 +54,11 @@ describe('resolveColor', () => {
     expect(context!.fillStyle).toBe('oklch(0.5 0.1 200)');
     expect(context!.fillRect).toHaveBeenCalledWith(0, 0, 1, 1);
     expect(context!.getImageData).toHaveBeenCalledWith(0, 0, 1, 1);
+  });
+
+  it('keeps the alpha of a translucent color as rgba', () => {
+    stubCanvas([255, 255, 255], 26);
+    expect(resolveColor('oklch(100% 0 0 / 0.1)', document)).toBe('rgba(255, 255, 255, 0.1)');
   });
 
   it('returns the value unchanged when there is no 2D canvas', () => {

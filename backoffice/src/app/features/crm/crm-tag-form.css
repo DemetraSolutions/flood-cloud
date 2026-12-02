@@ -1,7 +1,7 @@
 :host {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: var(--page-gap);
   min-inline-size: 0;
 }
 
@@ -25,6 +25,23 @@ h3 {
   margin: 0;
 }
 
+/* Loading and "back" lines are direct children of the page: the page gap spaces them. */
+:host > p {
+  margin: 0;
+}
+
+/* Buttons (reload, preview) sit in the form column at their natural width. */
+form > button {
+  align-self: flex-start;
+}
+
+/* A titled block of the form (conditions, preview). */
+form > section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
 .color {
   display: flex;
   flex-wrap: wrap;
@@ -46,7 +63,7 @@ h3 {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: var(--space-2);
+  gap: var(--space-3);
 }
 
 .sample {
@@ -58,5 +75,5 @@ h3 {
 .actions {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-2);
+  gap: var(--space-3);
 }

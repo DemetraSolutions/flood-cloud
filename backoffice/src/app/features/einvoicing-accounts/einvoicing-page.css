@@ -1,10 +1,12 @@
 :host {
-  display: block;
+  display: flex;
+  flex-direction: column;
+  gap: var(--page-gap);
   min-inline-size: 0;
 }
 
 .hint {
-  margin-block: 0 var(--space-4);
+  margin: 0;
   color: var(--color-text-muted);
   max-inline-size: 44rem;
 }

@@ -1,28 +1,28 @@
+/* Shared by the group settings pages (general, features, integrations, public API). */
 :host {
-  display: block;
+  display: flex;
+  flex-direction: column;
+  gap: var(--page-gap);
+  min-inline-size: 0;
   max-inline-size: 44rem;
 }
 
-form,
-fieldset {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-}
-
-fieldset {
-  min-inline-size: 0;
+/* Direct paragraphs (read-only note, loading) are spaced by the page gap. */
+p {
   margin: 0;
-  padding: var(--space-3);
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
 }
 
 .note {
-  margin: 0;
   color: var(--color-text-muted);
 }
 
+form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+/* A time slot: from, to and the remove button on one row. */
 .slot {
   display: grid;
   grid-template-columns: 1fr 1fr auto;
@@ -52,6 +52,8 @@ fieldset {
   color: var(--color-on-warning-soft);
 }
 
-.banner p {
-  margin: 0;
+/* Dialogs render in the top layer: their hosts must not take a slot in the page. */
+fc-dialog,
+fc-confirm-dialog {
+  display: contents;
 }

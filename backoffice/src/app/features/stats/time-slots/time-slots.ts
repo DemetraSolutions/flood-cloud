@@ -16,6 +16,7 @@ import { TIME_SLOTS_TABS, TIME_SLOTS_VIEWS, timeSlotsTabOf } from './time-slots-
   selector: 'fc-stats-time-slots',
   imports: [StatsView, TabList, TPipe],
   templateUrl: './time-slots.html',
+  styleUrl: '../stats-tabs.css',
 })
 export class TimeSlots {
   private readonly router = inject(Router);

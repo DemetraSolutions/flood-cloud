@@ -6,14 +6,14 @@
     (retry)="reload()"
   />
   <p>
-    <a [routerLink]="listRoute()">{{ 'CONTACTS.FORM.BACK' | t }}</a>
+    <a fc-button variant="secondary" [routerLink]="listRoute()">{{ 'CONTACTS.FORM.BACK' | t }}</a>
   </p>
 } @else if (loading()) {
   <p role="status">{{ 'COMMON.LOADING' | t }}</p>
 } @else {
   <fc-page-header [heading]="isNew() ? ('CONTACTS.FORM.NEW_TITLE' | t) : name()">
     <ng-container fcPageActions>
-      <a [routerLink]="listRoute()">{{ 'CONTACTS.FORM.BACK' | t }}</a>
+      <a fc-button variant="secondary" [routerLink]="listRoute()">{{ 'CONTACTS.FORM.BACK' | t }}</a>
       @if (canWrite()) {
         <button fc-button type="submit" form="contact-form" [loading]="submitting()" [disabled]="!unsaved()">
           {{ isNew() ? ('CONTACTS.FORM.CREATE' | t) : ('COMMON.SAVE' | t) }}

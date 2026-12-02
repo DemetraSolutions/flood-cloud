@@ -1,3 +1,4 @@
+import { LinkButton } from '../../shared/ui/button/link-button';
 import { httpResource } from '@angular/common/http';
 import { Component, computed, inject, input, linkedSignal, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -31,7 +32,7 @@ const DEFAULT_SORT = 'name';
  */
 @Component({
   selector: 'fc-contact-group-list',
-  imports: [Can, CellTemplate, CursorPaginator, DataTable, ErrorState, RouterLink, TextField, TPipe],
+  imports: [LinkButton, Can, CellTemplate, CursorPaginator, DataTable, ErrorState, RouterLink, TextField, TPipe],
   templateUrl: './contact-group-list.html',
   styleUrl: './contact-group-list.css',
 })

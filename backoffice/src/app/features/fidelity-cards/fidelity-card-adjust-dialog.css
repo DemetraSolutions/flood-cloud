@@ -1,0 +1,27 @@
+/* The dialog host must not take a slot in the page that declares it. */
+:host {
+  display: contents;
+}
+
+p {
+  margin: 0;
+}
+
+form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.note {
+  color: var(--color-text-muted);
+}
+
+ul {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}

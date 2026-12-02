@@ -12,25 +12,48 @@
 .label {
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-medium);
+  color: var(--color-text-muted);
 }
 
 .label.required::after {
   content: ' *';
 }
 
+/* Glass input: translucent fill, subtle border, primary border and glow ring on focus. */
 .control {
   inline-size: 100%;
   min-block-size: var(--control-height);
   padding: 0 var(--space-3);
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-md);
-  background: var(--color-surface);
+  background: var(--input-bg);
   color: var(--color-text);
+  transition:
+    border-color var(--duration-base) var(--easing-standard),
+    box-shadow var(--duration-base) var(--easing-standard);
+}
+
+.control::placeholder {
+  color: var(--color-text-muted);
+}
+
+.control:focus {
+  border-color: var(--color-brand);
+  box-shadow: 0 0 0 2px var(--color-primary-glow);
+}
+
+/* The browser autofill would paint a solid light background over the glass fill. */
+.control:-webkit-autofill,
+.control:-webkit-autofill:hover,
+.control:-webkit-autofill:focus {
+  -webkit-box-shadow: 0 0 0 30px var(--color-surface) inset;
+  -webkit-text-fill-color: var(--color-text);
 }
 
 .control:disabled {
   background: var(--color-surface-muted);
   color: var(--color-text-muted);
+  opacity: 0.6;
   cursor: not-allowed;
 }
 
@@ -54,4 +77,13 @@
   display: flex;
   align-items: flex-start;
   gap: var(--space-1);
+}
+
+/* In a fieldset (avatar field, reference picker) the empty live region stays for screen readers but takes no row. */
+fieldset > .error:empty {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }

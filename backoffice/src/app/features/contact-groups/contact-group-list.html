@@ -1,6 +1,6 @@
 <header class="page-header">
   <h1>{{ 'CONTACT_GROUPS.TITLE' | t }}</h1>
-  <a *fcCan="'contacts:write'" [routerLink]="newRoute()">{{ 'CONTACT_GROUPS.NEW' | t }}</a>
+  <a fc-button variant="primary" *fcCan="'contacts:write'" [routerLink]="newRoute()">{{ 'CONTACT_GROUPS.NEW' | t }}</a>
 </header>
 <p class="hint">{{ 'CONTACT_GROUPS.HINT' | t }}</p>
 

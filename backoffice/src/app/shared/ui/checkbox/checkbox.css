@@ -9,7 +9,7 @@
   inline-size: 1.25rem;
   block-size: 1.25rem;
   margin: 0;
-  accent-color: var(--color-primary);
+  accent-color: var(--color-brand);
   cursor: pointer;
 }
 
@@ -22,5 +22,6 @@
 }
 
 .label {
+  color: var(--color-text);
   cursor: pointer;
 }

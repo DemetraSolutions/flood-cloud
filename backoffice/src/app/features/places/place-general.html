@@ -1,5 +1,6 @@
 <form novalidate (submit)="$event.preventDefault()">
-  <div class="grid">
+  <fieldset>
+    <legend>{{ 'COMMON.MAIN_DATA' | t }}</legend>
     <fc-select
       [formField]="f.companyId"
       [label]="'PLACES.GENERAL.COMPANY' | t"
@@ -138,7 +139,7 @@
       autocomplete="tel"
       (blurred)="f.phone().markAsTouched()"
     />
-  </div>
+  </fieldset>
 
   <fieldset>
     <legend>{{ 'PLACES.GENERAL.PRICE_LISTS' | t }}</legend>

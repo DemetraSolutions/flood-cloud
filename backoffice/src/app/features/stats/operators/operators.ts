@@ -29,7 +29,7 @@ export const MAX_OPERATORS = 100;
   selector: 'fc-stats-operators',
   imports: [OperatorFilter, StatsView, TabList, TPipe],
   templateUrl: './operators.html',
-  styleUrl: './operators.css',
+  styleUrls: ['../stats-tabs.css', './operators.css'],
 })
 export class Operators {
   private readonly router = inject(Router);

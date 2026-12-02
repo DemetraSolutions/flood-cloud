@@ -1,10 +1,12 @@
 :host {
-  display: block;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
   min-inline-size: 0;
 }
 
 h3 {
-  margin-block: var(--space-4) var(--space-2);
+  margin: 0;
 }
 
 .summary {
@@ -65,5 +67,5 @@ pre {
 
 .summary-text {
   overflow-wrap: anywhere;
-  margin-block: var(--space-3) 0;
+  margin: 0;
 }

@@ -1,36 +1,59 @@
 :host {
-  display: block;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-inline-size: 0;
   max-inline-size: 60rem;
 }
 
+/* A dialog has no box of its own: it must not add a gap to the section. */
+:host > fc-dialog,
+:host > fc-confirm-dialog {
+  display: contents;
+}
+
+/* Blocks are spaced by the gap of their container, never by their own margins. */
+p,
+h3 {
+  margin: 0;
+}
+
 form,
-fieldset,
 .rows,
 .row {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
-}
-
-fieldset {
-  min-inline-size: 0;
-  margin: 0;
-  padding: var(--space-3);
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
+  gap: var(--space-4);
 }
 
 .grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
   align-items: start;
-  gap: var(--space-3);
+  gap: var(--space-4);
 }
 
-.row {
-  padding: var(--space-3);
+/* Boxed rows (cards). A `fieldset.row` is a form panel and takes its look from the global form styles. */
+.row:not(fieldset) {
+  padding: var(--space-4);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
+}
+
+/* A device card holds its own panels: they take the lighter, nested look of a block inside a panel. */
+.device > fieldset:not(.bare) {
+  padding: var(--space-4);
+  gap: var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--submenu-bg);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
+}
+
+.device > fieldset:not(.bare) > legend {
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-bold);
 }
 
 .row-actions {
@@ -71,10 +94,21 @@ fieldset {
   overflow-x: auto;
 }
 
-.days {
+/* The day picker is a plain group (`bare`): the checkboxes flow in a row under their legend. */
+fieldset.days {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-2);
+  gap: var(--space-2) var(--space-4);
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+fieldset.days > legend {
+  padding: 0;
+  margin-block-end: var(--space-2);
+  font-weight: var(--font-weight-medium);
 }
 
 .file {
@@ -92,7 +126,7 @@ fieldset {
 dl {
   display: grid;
   grid-template-columns: max-content 1fr;
-  gap: var(--space-1) var(--space-3);
+  gap: var(--space-2) var(--space-4);
   margin: 0;
 }
 
@@ -116,5 +150,5 @@ dd {
 }
 
 .part {
-  margin-block: var(--space-3) var(--space-1);
+  margin: 0;
 }

@@ -26,3 +26,12 @@ label {
   color: var(--color-danger);
   font-size: var(--font-size-sm);
 }
+
+/* An empty live region stays for screen readers but takes no row of the panel. */
+.error:empty {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}

@@ -1,0 +1,4 @@
+/* The dialog body spaces its blocks: paragraphs carry no margin of their own. */
+p {
+  margin: 0;
+}

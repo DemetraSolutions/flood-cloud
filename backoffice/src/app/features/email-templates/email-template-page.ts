@@ -37,6 +37,7 @@ import {
   serverFieldErrors,
 } from '../../shared/forms/form-errors';
 import { Button } from '../../shared/ui/button/button';
+import { LinkButton } from '../../shared/ui/button/link-button';
 import { ConfirmDialog } from '../../shared/ui/confirm-dialog/confirm-dialog';
 import { ErrorState } from '../../shared/ui/error-state/error-state';
 import { FormError } from '../../shared/ui/form-error/form-error';
@@ -95,7 +96,7 @@ export const PLACEHOLDERS = [
  */
 @Component({
   selector: 'fc-email-template-page',
-  imports: [
+  imports: [LinkButton, 
     PageHeader,
     RecordGroup,
     Button,

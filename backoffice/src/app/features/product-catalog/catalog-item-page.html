@@ -6,14 +6,14 @@
     (retry)="reload()"
   />
   <p>
-    <a [routerLink]="listRoute()">{{ text('FORM.BACK') }}</a>
+    <a fc-button variant="secondary" [routerLink]="listRoute()">{{ text('FORM.BACK') }}</a>
   </p>
 } @else if (loading()) {
   <p role="status">{{ 'COMMON.LOADING' | t }}</p>
 } @else {
   <fc-page-header [heading]="text(isNew() ? 'FORM.NEW_TITLE' : 'FORM.EDIT_TITLE')">
     <ng-container fcPageActions>
-      <a [routerLink]="listRoute()">{{ text('FORM.BACK') }}</a>
+      <a fc-button variant="secondary" [routerLink]="listRoute()">{{ text('FORM.BACK') }}</a>
       @if (canWrite()) {
         <button
           fc-button
@@ -58,6 +58,7 @@
     />
 
     <section
+      class="glass-panel"
       id="catalog-panel-general"
       role="tabpanel"
       aria-labelledby="catalog-tab-general"
@@ -122,6 +123,7 @@
     </section>
 
     <section
+      class="glass-panel"
       id="catalog-panel-availability"
       role="tabpanel"
       aria-labelledby="catalog-tab-availability"

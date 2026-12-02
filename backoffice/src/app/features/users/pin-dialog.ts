@@ -30,6 +30,7 @@ export interface PinSubmission {
   selector: 'fc-pin-dialog',
   imports: [Button, Dialog, TextField, TPipe],
   templateUrl: './pin-dialog.html',
+  styleUrl: './pin-dialog.css',
 })
 export class PinDialog {
   /** Title of the dialog (already translated). */

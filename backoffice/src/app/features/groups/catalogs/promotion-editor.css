@@ -1,8 +1,7 @@
 [role='tabpanel'] {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
-  padding-block: var(--space-3);
+  gap: var(--space-4);
 }
 
 [role='tabpanel'][hidden] {
@@ -12,5 +11,5 @@
 .row {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
-  gap: var(--space-3);
+  gap: var(--space-4);
 }

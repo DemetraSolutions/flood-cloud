@@ -1,4 +1,5 @@
-<div class="grid">
+<fieldset>
+  <legend>{{ 'COMMON.MAIN_DATA' | t }}</legend>
   @if (types().length > 1) {
     <fc-select
       [formField]="form().type"
@@ -6,7 +7,75 @@
       [options]="typeOptions()"
     />
   }
-</div>
+  <fc-text-field
+    [formField]="form().code"
+    autocomplete="off"
+    [label]="'PRODUCTS.FIELD.CODE' | t"
+    [error]="error(form().code)"
+    (blurred)="form().code().markAsTouched()"
+  />
+  <fc-select
+    [formField]="form().brandId"
+    [label]="'PRODUCTS.FIELD.BRAND' | t"
+    [placeholder]="'PRODUCTS.FIELD.BRAND_NONE' | t"
+    [options]="brands()"
+  />
+  <fc-text-field
+    [formField]="form().position"
+    inputmode="numeric"
+    autocomplete="off"
+    [label]="'PRODUCT_CATEGORIES.FIELD.POSITION' | t"
+    [error]="error(form().position)"
+    (blurred)="form().position().markAsTouched()"
+  />
+  <fc-text-field
+    [formField]="form().productionValue"
+    inputmode="numeric"
+    autocomplete="off"
+    [label]="'PRODUCT_CATEGORIES.FIELD.PRODUCTION_VALUE' | t"
+    [error]="error(form().productionValue)"
+    (blurred)="form().productionValue().markAsTouched()"
+  />
+  <fc-product-warning-note [groupId]="groupId()" [warning]="codeWarning()" />
+
+  @for (language of languages(); track language) {
+    <fc-text-field
+      [formField]="form().name[language]"
+      autocomplete="off"
+      [hint]="language === requiredLang() ? ('PRODUCT_CATALOG.FIELD.REQUIRED_LANGUAGE' | t) : null"
+      [label]="languageLabel('NAME', language)"
+      [error]="error(form().name[language])"
+      (blurred)="form().name[language]().markAsTouched()"
+    />
+  }
+  @for (language of languages(); track language) {
+    <fc-text-field
+      [formField]="form().shortName[language]"
+      autocomplete="off"
+      [label]="languageLabel('SHORT_NAME', language)"
+      [error]="error(form().shortName[language])"
+      (blurred)="form().shortName[language]().markAsTouched()"
+    />
+  }
+  @for (language of languages(); track language) {
+    <fc-textarea
+      [formField]="form().shortDescription[language]"
+      [rows]="2"
+      [label]="languageLabel('SHORT_DESCRIPTION', language)"
+      [error]="error(form().shortDescription[language])"
+      (blurred)="form().shortDescription[language]().markAsTouched()"
+    />
+  }
+  @for (language of languages(); track language) {
+    <fc-textarea
+      [formField]="form().description[language]"
+      [rows]="3"
+      [label]="languageLabel('DESCRIPTION', language)"
+      [error]="error(form().description[language])"
+      (blurred)="form().description[language]().markAsTouched()"
+    />
+  }
+</fieldset>
 
 <fieldset>
   <legend>{{ 'PRODUCTS.CARD.STATE' | t }}</legend>
@@ -44,77 +113,6 @@
   <fc-checkbox [formField]="form().integrations.yellgo" [label]="'PRODUCT_CATEGORIES.INTEGRATIONS.YELLGO' | t" />
   <fc-checkbox [formField]="form().integrations.leggimenu" [label]="'PRODUCT_CATEGORIES.INTEGRATIONS.LEGGIMENU' | t" />
 </fieldset>
-
-<div class="grid">
-  <fc-text-field
-    [formField]="form().code"
-    autocomplete="off"
-    [label]="'PRODUCTS.FIELD.CODE' | t"
-    [error]="error(form().code)"
-    (blurred)="form().code().markAsTouched()"
-  />
-  <fc-select
-    [formField]="form().brandId"
-    [label]="'PRODUCTS.FIELD.BRAND' | t"
-    [placeholder]="'PRODUCTS.FIELD.BRAND_NONE' | t"
-    [options]="brands()"
-  />
-  <fc-text-field
-    [formField]="form().position"
-    inputmode="numeric"
-    autocomplete="off"
-    [label]="'PRODUCT_CATEGORIES.FIELD.POSITION' | t"
-    [error]="error(form().position)"
-    (blurred)="form().position().markAsTouched()"
-  />
-  <fc-text-field
-    [formField]="form().productionValue"
-    inputmode="numeric"
-    autocomplete="off"
-    [label]="'PRODUCT_CATEGORIES.FIELD.PRODUCTION_VALUE' | t"
-    [error]="error(form().productionValue)"
-    (blurred)="form().productionValue().markAsTouched()"
-  />
-</div>
-<fc-product-warning-note [groupId]="groupId()" [warning]="codeWarning()" />
-
-@for (language of languages(); track language) {
-  <fc-text-field
-    [formField]="form().name[language]"
-    autocomplete="off"
-    [hint]="language === requiredLang() ? ('PRODUCT_CATALOG.FIELD.REQUIRED_LANGUAGE' | t) : null"
-    [label]="languageLabel('NAME', language)"
-    [error]="error(form().name[language])"
-    (blurred)="form().name[language]().markAsTouched()"
-  />
-}
-@for (language of languages(); track language) {
-  <fc-text-field
-    [formField]="form().shortName[language]"
-    autocomplete="off"
-    [label]="languageLabel('SHORT_NAME', language)"
-    [error]="error(form().shortName[language])"
-    (blurred)="form().shortName[language]().markAsTouched()"
-  />
-}
-@for (language of languages(); track language) {
-  <fc-textarea
-    [formField]="form().shortDescription[language]"
-    [rows]="2"
-    [label]="languageLabel('SHORT_DESCRIPTION', language)"
-    [error]="error(form().shortDescription[language])"
-    (blurred)="form().shortDescription[language]().markAsTouched()"
-  />
-}
-@for (language of languages(); track language) {
-  <fc-textarea
-    [formField]="form().description[language]"
-    [rows]="3"
-    [label]="languageLabel('DESCRIPTION', language)"
-    [error]="error(form().description[language])"
-    (blurred)="form().description[language]().markAsTouched()"
-  />
-}
 
 @if (service() && features().services) {
   <fieldset>

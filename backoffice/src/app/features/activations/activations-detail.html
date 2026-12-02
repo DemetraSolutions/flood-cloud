@@ -55,7 +55,7 @@
   <p role="status">{{ 'COMMON.LOADING' | t }}</p>
 } @else if (period() !== null) {
   @let sum = totals();
-  <dl class="totals">
+  <dl class="totals glass-panel">
     <div>
       <dt>{{ 'ACTIVATIONS.DETAIL.TOTAL_PLACES' | t }}</dt>
       <dd>{{ number(sum.places) }}</dd>

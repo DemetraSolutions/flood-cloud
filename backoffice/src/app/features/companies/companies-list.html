@@ -1,7 +1,7 @@
 <header class="page-header">
   <h1>{{ 'COMPANIES.TITLE' | t }}</h1>
   @if (newRoute(); as route) {
-    <a *fcCan="'companies:create'" class="new" [routerLink]="route">{{ 'COMPANIES.NEW' | t }}</a>
+    <a fc-button variant="primary" *fcCan="'companies:create'" class="new" [routerLink]="route">{{ 'COMPANIES.NEW' | t }}</a>
   }
 </header>
 @if (chooseGroupHint()) {

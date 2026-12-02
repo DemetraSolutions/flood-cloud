@@ -1,5 +1,5 @@
 @let r = release();
-<article [attr.aria-labelledby]="headingId()">
+<article class="glass-panel" [attr.aria-labelledby]="headingId()">
   <header>
     <div [id]="headingId()" class="version" role="heading" [attr.aria-level]="level()">
       {{ 'RELEASES.VERSION' | t: { version: r.version } }}

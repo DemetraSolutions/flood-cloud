@@ -10,6 +10,7 @@ import { ConfirmDialog } from '../../shared/ui/confirm-dialog/confirm-dialog';
 import { ErrorState } from '../../shared/ui/error-state/error-state';
 import { FormError } from '../../shared/ui/form-error/form-error';
 import { PageHeader } from '../../shared/ui/page-header/page-header';
+import { TabItem, TabList } from '../../shared/ui/tab-list/tab-list';
 import { ToastService } from '../../shared/ui/toast/toast.service';
 import { apiErrorOf } from '../profile/sessions';
 import { SecurityPolicyApi } from './security-policy-api';
@@ -40,8 +41,18 @@ function isBrowserRequired(error: unknown): boolean {
   );
 }
 
+/** The tabs of the page, one per setting. */
+type Section = 'non-browser' | 'limits' | 'mcp';
+
+/** The tabs, with the dictionary key of their short label. */
+const SECTIONS: readonly { readonly id: Section; readonly title: string }[] = [
+  { id: 'non-browser', title: 'SECURITY_POLICY.SECTION.NON_BROWSER' },
+  { id: 'limits', title: 'SECURITY_POLICY.SECTION.LIMITS' },
+  { id: 'mcp', title: 'SECURITY_POLICY.SECTION.MCP' },
+];
+
 /**
- * Security policy (`/settings/security`, platform administrators): what happens to calls that do
+ * Security policy (`/settings/security`, platform administrators), one tab per setting: what happens to calls that do
  * not come from a browser and to users over the hourly and daily limits, each either only
  * reported in the activity log or refused. The thresholds are shown, read only. Turning on a
  * refusal asks for confirmation; going back to "report only" does not. The save sends only the
@@ -49,7 +60,7 @@ function isBrowserRequired(error: unknown): boolean {
  */
 @Component({
   selector: 'fc-security-policy-page',
-  imports: [Button, ConfirmDialog, ErrorState, FormError, PageHeader, TPipe],
+  imports: [Button, ConfirmDialog, ErrorState, FormError, PageHeader, TabList, TPipe],
   templateUrl: './security-policy-page.html',
   styleUrl: './security-policy-page.css',
 })
@@ -110,6 +121,11 @@ export class SecurityPolicyPage {
 
   protected readonly confirmOpen = signal(false);
   protected readonly saving = signal(false);
+  /** The tab shown. */
+  protected readonly section = signal<Section>('non-browser');
+  protected readonly tabs = computed<TabItem[]>(() =>
+    SECTIONS.map(({ id, title }) => ({ id, label: this.i18n.t(title) })),
+  );
   /** Message of a failure of the save. */
   protected readonly failure = signal<string | null>(null);
   /** The version saved is no longer the current one. */
@@ -136,6 +152,10 @@ export class SecurityPolicyPage {
 
   protected sourceKey(source: PolicySource): string {
     return SOURCE_KEYS[source];
+  }
+
+  protected select(id: string): void {
+    this.section.set(id as Section);
   }
 
   protected reload(): void {

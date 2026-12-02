@@ -1,3 +1,4 @@
+import { LinkButton } from '../../shared/ui/button/link-button';
 import { Location } from '@angular/common';
 import { Component, computed, inject } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -22,7 +23,7 @@ export function requestIdFromState(state: unknown): string | null {
 /** Full-page error: not found (404), forbidden (403), feature disabled (403) or generic, chosen by the route `data.kind`. */
 @Component({
   selector: 'fc-error-page',
-  imports: [RouterLink, TPipe],
+  imports: [LinkButton, RouterLink, TPipe],
   templateUrl: './error-page.html',
 })
 export class ErrorPage {

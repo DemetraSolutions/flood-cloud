@@ -19,7 +19,7 @@
         <p class="note">{{ 'PRODUCT_CATEGORIES.STATIONS.NONE' | t }}</p>
       } @else {
         <div class="kinds">
-          <fieldset [disabled]="disabled()">
+          <fieldset class="bare" [disabled]="disabled()">
             <legend>{{ 'PRODUCT_CATEGORIES.STATIONS.ROOMS' | t: { place: place.name } }}</legend>
             @for (station of state.setup.stations; track station.id) {
               <fc-checkbox
@@ -29,7 +29,7 @@
               />
             }
           </fieldset>
-          <fieldset [disabled]="disabled()">
+          <fieldset class="bare" [disabled]="disabled()">
             <legend>{{ 'PRODUCT_CATEGORIES.STATIONS.COUNTER' | t: { place: place.name } }}</legend>
             @for (station of state.setup.stations; track station.id) {
               <fc-checkbox

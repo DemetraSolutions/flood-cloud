@@ -26,7 +26,7 @@ const OBJECT_ID = /^[0-9a-f]{24}$/;
   imports: [Select, StatsView, TabList, TPipe],
   providers: [StatsCatalog],
   templateUrl: './tgm.html',
-  styleUrl: './tgm.css',
+  styleUrls: ['../stats-tabs.css', './tgm.css'],
 })
 export class Tgm {
   private readonly router = inject(Router);

@@ -24,6 +24,7 @@ import { FormError } from '../../shared/ui/form-error/form-error';
 import { TextField } from '../../shared/ui/text-field/text-field';
 import { ToastService } from '../../shared/ui/toast/toast.service';
 import { ProfileApi } from '../profile/profile-api';
+import { LinkButton } from '../../shared/ui/button/link-button';
 
 /** Minimum length of a new password (the server enforces the same policy). */
 export const PASSWORD_MIN_LENGTH = 12;
@@ -37,7 +38,7 @@ export const PASSWORD_MAX_LENGTH = 128;
  */
 @Component({
   selector: 'fc-change-password',
-  imports: [Button, FormError, FormField, RouterLink, TextField, TPipe],
+  imports: [LinkButton, Button, FormError, FormField, RouterLink, TextField, TPipe],
   templateUrl: './change-password.html',
   styleUrl: './change-password.css',
 })

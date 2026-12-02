@@ -18,7 +18,7 @@ const FALLBACK = {
 /**
  * A CSS color as `rgb(r, g, b)`. The design tokens are in OKLCH, which the chart library cannot
  * parse (it lifts and blends colors itself), so the browser converts: the color is painted on a
- * one-pixel canvas and read back. A value that is already hex or `rgb`/`hsl` is returned as it is,
+ * one-pixel canvas and read back (an alpha below 1 is kept as `rgba`). A value that is already hex or `rgb`/`hsl` is returned as it is,
  * and so is any value when there is no 2D canvas.
  *
  * @param css The color, as `getComputedStyle` reports a custom property.
@@ -35,8 +35,12 @@ export function resolveColor(css: string, doc: Document): string {
   context.fillStyle = '#000000';
   context.fillStyle = css;
   context.fillRect(0, 0, 1, 1);
-  const [red, green, blue] = context.getImageData(0, 0, 1, 1).data;
-  return `rgb(${red}, ${green}, ${blue})`;
+  const [red, green, blue, alpha] = context.getImageData(0, 0, 1, 1).data;
+  if (alpha === 255) {
+    return `rgb(${red}, ${green}, ${blue})`;
+  }
+  // A translucent token (the glass borders) keeps its alpha: dropping it would paint a solid line.
+  return `rgba(${red}, ${green}, ${blue}, ${Math.round((alpha / 255) * 100) / 100})`;
 }
 
 /**

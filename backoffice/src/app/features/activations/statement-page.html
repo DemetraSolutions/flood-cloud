@@ -12,7 +12,7 @@
   </div>
 </header>
 <p class="back no-print">
-  <a routerLink="/activations" [queryParams]="{ month: selected() }">{{
+  <a fc-button variant="secondary" routerLink="/activations" [queryParams]="{ month: selected() }">{{
     'ACTIVATIONS.STATEMENT.BACK' | t
   }}</a>
 </p>
@@ -60,7 +60,7 @@
       <p role="status">{{ 'COMMON.LOADING' | t }}</p>
     } @else {
       @let sum = totals();
-      <dl class="totals">
+      <dl class="totals glass-panel">
         <div>
           <dt>{{ 'ACTIVATIONS.STATEMENT.TOTAL_PLACES' | t }}</dt>
           <dd>{{ number(sum.places) }}</dd>
@@ -78,7 +78,7 @@
       </dl>
 
       @if (prices().length > 0) {
-        <details class="prices">
+        <details class="prices glass-panel">
           <summary>{{ 'ACTIVATIONS.STATEMENT.PRICES' | t }}</summary>
           <ul>
             @for (price of prices(); track price.name) {

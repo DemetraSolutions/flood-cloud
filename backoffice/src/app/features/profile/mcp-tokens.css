@@ -1,28 +1,31 @@
 :host {
-  display: block;
+  display: flex;
+  flex-direction: column;
+  gap: var(--page-gap);
   min-inline-size: 0;
   max-inline-size: 56rem;
 }
 
-section {
-  margin-block-end: var(--space-5);
+:host > p {
+  margin: 0;
 }
 
 .help {
-  padding: var(--space-3);
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
 }
 
-.help h2 {
-  margin-block-start: 0;
+.help h2,
+.help p {
+  margin: 0;
 }
 
 .help dl {
   display: grid;
   grid-template-columns: max-content 1fr;
   gap: var(--space-1) var(--space-3);
-  margin: 0 0 var(--space-3);
+  margin: 0;
 }
 
 .help dd {

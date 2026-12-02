@@ -77,7 +77,7 @@
               }
             }
             @case ('enum') {
-              <fieldset class="values">
+              <fieldset class="values bare">
                 <legend>{{ 'CRM.RULES.VALUES' | t }}</legend>
                 @for (option of enumValues(condition); track option.value) {
                   <fc-checkbox

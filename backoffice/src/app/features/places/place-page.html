@@ -6,7 +6,7 @@
     (retry)="state.reload()"
   />
   <p>
-    <a [routerLink]="backRoute()">{{ 'PLACES.BACK' | t }}</a>
+    <a fc-button variant="secondary" [routerLink]="backRoute()">{{ 'PLACES.BACK' | t }}</a>
   </p>
 } @else {
   @let place = state.place();

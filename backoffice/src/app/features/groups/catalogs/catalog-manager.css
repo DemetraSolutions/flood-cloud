@@ -1,5 +1,7 @@
 :host {
-  display: block;
+  display: flex;
+  flex-direction: column;
+  gap: var(--page-gap);
   min-inline-size: 0;
 }
 
@@ -11,6 +13,17 @@
   gap: var(--space-3);
 }
 
+.head h2 {
+  margin: 0;
+}
+
 .hint {
+  margin: 0;
   color: var(--color-text-muted);
+}
+
+/* Dialogs render in the top layer: their hosts must not take a slot in the page. */
+fc-dialog,
+fc-confirm-dialog {
+  display: contents;
 }

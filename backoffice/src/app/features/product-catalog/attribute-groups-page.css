@@ -1,7 +1,21 @@
 :host {
-  display: block;
+  display: flex;
+  flex-direction: column;
+  gap: var(--page-gap);
   min-inline-size: 0;
   max-inline-size: 60rem;
+}
+
+/* A record group notice that renders nothing must not add a gap. */
+:host > fc-record-group:empty {
+  display: none;
+}
+
+/* Blocks are spaced by the gap of their container, never by their own margins. */
+h1,
+h2,
+p {
+  margin: 0;
 }
 
 .hint,
@@ -9,13 +23,20 @@
   color: var(--color-text-muted);
 }
 
+section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
 .create form,
 .groups {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-4);
 }
 
-.create {
-  margin-block-end: var(--space-4);
+/* Lone buttons keep their natural width instead of stretching across the page. */
+section > button {
+  align-self: flex-start;
 }

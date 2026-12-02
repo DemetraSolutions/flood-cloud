@@ -215,7 +215,9 @@ describe('NewCustomer: form', () => {
     const { root } = await render();
     expect(root.querySelector('h1')?.textContent).toBe('NEW_CUSTOMER.TITLE');
     expect(
-      [...root.querySelectorAll('form > fieldset > legend')].map((l) => l.textContent),
+      [...root.querySelectorAll('form [role=tabpanel] > fieldset > legend')].map(
+        (l) => l.textContent,
+      ),
     ).toEqual([
       'NEW_CUSTOMER.SECTION.CUSTOMER',
       'NEW_CUSTOMER.SECTION.COMPANY_CONTACTS',
@@ -225,6 +227,64 @@ describe('NewCustomer: form', () => {
       'NEW_CUSTOMER.SECTION.ADMIN',
       'NEW_CUSTOMER.SECTION.SERVICES',
     ]);
+  });
+
+  describe('tabs', () => {
+    const tabs = (root: HTMLElement) => [...root.querySelectorAll<HTMLElement>('[role=tab]')];
+    const selected = (root: HTMLElement) =>
+      tabs(root).find((t) => t.getAttribute('aria-selected') === 'true')?.id;
+    const panel = (root: HTMLElement, id: string) =>
+      root.querySelector<HTMLElement>(`#customer-panel-${id}`)!;
+
+    it('groups the boxes in four tabs with a panel wired to each, the submit staying outside', async () => {
+      const { root } = await render();
+      expect(tabs(root).map((t) => t.textContent?.trim())).toEqual([
+        'NEW_CUSTOMER.TAB.CUSTOMER',
+        'NEW_CUSTOMER.TAB.PLACE',
+        'NEW_CUSTOMER.TAB.ADMIN',
+        'NEW_CUSTOMER.TAB.SERVICES',
+      ]);
+      expect(selected(root)).toBe('customer-tab-customer');
+      for (const id of ['customer', 'place', 'admin', 'services']) {
+        expect(panel(root, id).getAttribute('role')).toBe('tabpanel');
+        expect(panel(root, id).getAttribute('aria-labelledby')).toBe(`customer-tab-${id}`);
+        expect(panel(root, id).hidden).toBe(id !== 'customer');
+      }
+      const submit = root.querySelector('button[type=submit]')!;
+      expect(submit.closest('[role=tabpanel]')).toBeNull();
+      expect(submit.closest('form')).not.toBeNull();
+    });
+
+    it('shows the panel of the clicked tab', async () => {
+      const { root, view } = await render();
+      tabs(root)[2].click();
+      await view();
+      expect(selected(root)).toBe('customer-tab-admin');
+      expect(panel(root, 'admin').hidden).toBe(false);
+      expect(panel(root, 'customer').hidden).toBe(true);
+    });
+
+    it('opens the first tab with errors on a failed submit, and focuses its field', async () => {
+      const { root, view, fill, type, submit, control } = await render();
+      tabs(root)[3].click();
+      await view();
+      await submit();
+      expect(selected(root)).toBe('customer-tab-customer');
+      expect(document.activeElement).toBe(control(L.group));
+      expect(tabs(root)[0].querySelector('fc-status-badge')).not.toBeNull();
+      await fill();
+      await type(L.place, '');
+      await submit();
+      await view();
+      expect(selected(root)).toBe('customer-tab-place');
+      expect(document.activeElement).toBe(control(L.place));
+      await type(L.place, 'Insegna Centro');
+      await type(L.first, 'Mario');
+      await type(L.username, '');
+      await submit();
+      await view();
+      expect(selected(root)).toBe('customer-tab-admin');
+    });
   });
 
   it('opens with the legacy defaults: risto, advanced plan, Italy, end of the year', async () => {
@@ -664,6 +724,8 @@ describe('NewCustomer: submission', () => {
     it('starts over only when asked, with an empty form and a new key', async () => {
       const ctx = await render();
       await ctx.fill();
+      ctx.root.querySelector<HTMLButtonElement>('#customer-tab-admin')!.click();
+      await ctx.view();
       const first = await send(ctx);
       const firstKey = first.request.headers.get(IDEMPOTENCY_HEADER);
       first.flush({ data: IDS }, { status: 201, statusText: 'Created' });
@@ -671,6 +733,9 @@ describe('NewCustomer: submission', () => {
       ctx.root.querySelector<HTMLButtonElement>('.summary .actions button')!.click();
       await ctx.view();
       expect(ctx.root.querySelector('.summary')).toBeNull();
+      expect(ctx.root.querySelector('[role=tab][aria-selected=true]')?.id).toBe(
+        'customer-tab-customer',
+      );
       expect((ctx.control(L.group) as HTMLInputElement).value).toBe('');
       expect((ctx.control(L.password) as HTMLInputElement).value).toBe('');
       expect((ctx.control(L.type) as HTMLSelectElement).value).toBe('risto');

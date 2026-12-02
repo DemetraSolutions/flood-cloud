@@ -17,6 +17,7 @@ import { CUSTOMERS_TABS, CUSTOMERS_VIEWS, customersTabOf } from './customers-vie
   selector: 'fc-stats-customers',
   imports: [StatsView, TabList, TPipe],
   templateUrl: './customers.html',
+  styleUrl: '../stats-tabs.css',
 })
 export class Customers {
   private readonly router = inject(Router);

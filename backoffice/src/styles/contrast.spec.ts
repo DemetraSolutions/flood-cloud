@@ -73,6 +73,13 @@ const PAIRS: [string, string, number][] = [
   ['--color-on-danger', '--color-danger', 4.5],
   ['--color-on-danger', '--color-danger-hover', 4.5],
   ['--color-on-danger-soft', '--color-danger-soft', 4.5],
+  // Identity tokens: gradient buttons, strong danger button, accent text, brand graphics.
+  ['--color-on-brand', '--color-brand-start', 4.5],
+  ['--color-on-brand', '--color-brand-end', 4.5],
+  ['--color-on-danger-strong', '--color-danger-strong', 4.5],
+  ['--color-accent-text', '--color-bg', 4.5],
+  ['--color-accent-text', '--color-surface', 4.5],
+  ['--color-brand', '--color-bg', 3],
   ['--color-border-strong', '--color-surface', 3],
   ['--color-border-strong', '--color-bg', 3],
   ['--color-focus', '--color-bg', 3],

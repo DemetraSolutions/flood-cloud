@@ -1,6 +1,16 @@
 import { PageHeader } from '../../shared/ui/page-header/page-header';
 import { httpResource } from '@angular/common/http';
-import { Component, computed, effect, inject, input, linkedSignal, signal } from '@angular/core';
+import {
+  afterNextRender,
+  Component,
+  computed,
+  effect,
+  inject,
+  Injector,
+  input,
+  linkedSignal,
+  signal,
+} from '@angular/core';
 import {
   disabled,
   email,
@@ -31,10 +41,12 @@ import {
   serverFieldErrors,
 } from '../../shared/forms/form-errors';
 import { Button } from '../../shared/ui/button/button';
+import { LinkButton } from '../../shared/ui/button/link-button';
 import { ErrorState } from '../../shared/ui/error-state/error-state';
 import { FormError } from '../../shared/ui/form-error/form-error';
 import { Select } from '../../shared/ui/select/select';
 import { StatusBadge } from '../../shared/ui/status-badge/status-badge';
+import { TabItem, TabList } from '../../shared/ui/tab-list/tab-list';
 import { TextField } from '../../shared/ui/text-field/text-field';
 import { ToastService } from '../../shared/ui/toast/toast.service';
 import { createDebouncer } from '../../shared/util/debouncer';
@@ -58,6 +70,11 @@ import { EInvoicingAccountCard } from '../einvoicing-accounts/einvoicing-account
 import { DealerPriceOverrides } from './dealer-price-overrides';
 import { DealersApi } from './dealers-api';
 
+/** The tabs of the page, in order. */
+type Section = 'summary' | 'company' | 'access' | 'prices' | 'integrations';
+
+const SECTION_ORDER: readonly Section[] = ['summary', 'company', 'access', 'prices', 'integrations'];
+
 const PHONE_PATTERN = /^[0-9 +\-()]*$/;
 const PASSWORD_MIN = 12;
 const PASSWORD_MAX = 128;
@@ -70,7 +87,7 @@ const PASSWORD_MAX = 128;
  */
 @Component({
   selector: 'fc-dealer-form',
-  imports: [
+  imports: [LinkButton, 
     PageHeader,
     Button,
     DealerPriceOverrides,
@@ -82,6 +99,7 @@ const PASSWORD_MAX = 128;
     RouterLink,
     Select,
     StatusBadge,
+    TabList,
     TextField,
     TPipe,
   ],
@@ -95,6 +113,7 @@ export class DealerForm {
   private readonly router = inject(Router);
   private readonly toast = inject(ToastService);
   private readonly debouncer = createDebouncer();
+  private readonly injector = inject(Injector);
   protected readonly i18n = inject(I18nService);
 
   /** Route parameter; absent when creating. */
@@ -210,6 +229,77 @@ export class DealerForm {
     () => this.isNew() || Object.keys(this.patch()).length > 0,
   );
   protected readonly failure = signal<string | null>(null);
+
+  private readonly requested = signal<Section>('summary');
+  /** The tabs that apply: the summary and the extra panels need a loaded dealer, the access an new one. */
+  private readonly sections = computed<Section[]>(() => {
+    const loaded = this.dealer() !== null;
+    const shown: Record<Section, boolean> = {
+      summary: loaded,
+      company: true,
+      access: this.isNew(),
+      prices: loaded && this.canManagePrices(),
+      integrations: loaded && this.canManageEInvoicing(),
+    };
+    return SECTION_ORDER.filter((id) => shown[id]);
+  });
+  /** The tab shown: the requested one while it applies, otherwise the first. */
+  protected readonly section = computed(() => {
+    const sections = this.sections();
+    return sections.includes(this.requested()) ? this.requested() : sections[0];
+  });
+  private readonly sectionFields: Record<'company' | 'access', () => FieldTree<unknown>[]> = {
+    company: () => {
+      const f = this.dealerForm;
+      return [
+        f.businessName,
+        f.vatNumber,
+        f.fiscalCode,
+        f.street,
+        f.postcode,
+        f.city,
+        f.province,
+        f.countryCode,
+        f.pec,
+        f.sdiCode,
+        f.email,
+        f.phone,
+      ];
+    },
+    access: () => {
+      const f = this.dealerForm;
+      return [
+        f.username,
+        f.password,
+        f.userFirstName,
+        f.userLastName,
+        f.userEmail,
+        f.userPhone,
+        f.userLanguage,
+      ];
+    },
+  };
+  /** Errors shown in each form tab (server errors, and client errors once touched). */
+  private readonly errorCounts = computed(() => {
+    const count = (id: 'company' | 'access') =>
+      this.sectionFields[id]().reduce(
+        (sum, field) =>
+          sum +
+          field()
+            .errorSummary()
+            .filter((error) => error.kind === 'server' || error.fieldTree().touched()).length,
+        0,
+      );
+    return { company: count('company'), access: count('access') };
+  });
+  protected readonly tabs = computed<TabItem[]>(() => {
+    const counts = this.errorCounts();
+    return this.sections().map((id) => ({
+      id,
+      label: this.i18n.t(`DEALERS.SECTION.${id.toUpperCase()}`),
+      errors: id === 'company' || id === 'access' ? counts[id] : undefined,
+    }));
+  });
   protected readonly submitting = computed(() => this.dealerForm().submitting());
 
   // Username availability (same behaviour as the user form).
@@ -266,6 +356,10 @@ export class DealerForm {
     this.dealerForm.password().value.set(password);
   }
 
+  protected select(id: string): void {
+    this.requested.set(id as Section);
+  }
+
   protected reload(): void {
     this.resource.reload();
   }
@@ -313,8 +407,16 @@ export class DealerForm {
         }
         return undefined;
       },
-      onInvalid: () => focusFirstError(this.dealerForm),
+      onInvalid: () => this.revealFirstError(),
     });
+  }
+
+  /** Opens the first form tab that has an error and moves the focus to its first invalid field. */
+  private revealFirstError(): void {
+    const counts = this.errorCounts();
+    this.requested.set(counts.company > 0 || counts.access === 0 ? 'company' : 'access');
+    // The panel is hidden until the tab is shown: focus once the page has rendered it.
+    afterNextRender(() => focusFirstError(this.dealerForm), { injector: this.injector });
   }
 
   private async checkUsername(username: string): Promise<void> {

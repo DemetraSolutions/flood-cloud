@@ -1,3 +1,4 @@
+import { LinkButton } from '../../shared/ui/button/link-button';
 import { httpResource } from '@angular/common/http';
 import { Component, computed, inject, input, linkedSignal, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -41,7 +42,7 @@ const OBJECT_ID = /^[0-9a-f]{24}$/;
  */
 @Component({
   selector: 'fc-fidelity-card-list',
-  imports: [
+  imports: [LinkButton, 
     Can,
     CellTemplate,
     CursorPaginator,

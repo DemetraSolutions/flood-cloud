@@ -1,4 +1,5 @@
-<div class="grid">
+<fieldset>
+  <legend>{{ 'PRODUCTS.SECTION.SHIPPING' | t }}</legend>
   <fc-text-field
     [formField]="form().shipping.width"
     inputmode="decimal"
@@ -31,4 +32,4 @@
     [error]="error(form().shipping.weight)"
     (blurred)="form().shipping.weight().markAsTouched()"
   />
-</div>
+</fieldset>

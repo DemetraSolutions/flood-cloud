@@ -1,0 +1,99 @@
+/*
+ * Tab strip, ported from flood-ai (`shared/components/tabs`). One source for both the in-page tabs
+ * (`fc-tab-list`: `.tabs[role=tablist] > .tab`) and the route-based section navs
+ * (`nav.sections > ul > li > a`), so they look identical. The active tab gets a primary underline
+ * that grows from the center; the strip scrolls sideways (no scrollbar) instead of wrapping.
+ */
+.tabs[role='tablist'],
+nav.sections > ul {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0 var(--space-4);
+  overflow-x: auto;
+  overflow-y: hidden;
+  list-style: none;
+  /* The baseline is a shadow, not a border, so the 2px indicator can cover it inside the scroll area. */
+  box-shadow: inset 0 -1px 0 var(--glass-border);
+  scrollbar-width: none;
+}
+
+.tabs[role='tablist']::-webkit-scrollbar,
+nav.sections > ul::-webkit-scrollbar {
+  display: none;
+}
+
+nav.sections > ul > li {
+  display: flex;
+  flex: none;
+}
+
+.tabs > .tab,
+nav.sections a {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border: 0;
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+  background: transparent;
+  color: var(--color-text-muted);
+  font: inherit;
+  font-weight: var(--font-weight-medium);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    color var(--duration-base) var(--easing-standard),
+    background var(--duration-base) var(--easing-standard);
+}
+
+.tabs > .tab:hover,
+nav.sections a:hover {
+  background: var(--glass-hover);
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+/* Active indicator: a primary line that scales in from the center. */
+.tabs > .tab::after,
+nav.sections a::after {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: 0;
+  block-size: 2px;
+  background: var(--color-primary);
+  box-shadow: 0 -2px 10px var(--color-primary-glow);
+  transform: scaleX(0);
+  transform-origin: center;
+  transition: transform var(--duration-base) var(--easing-standard);
+}
+
+.tabs > .tab[aria-selected='true'],
+nav.sections a.active {
+  color: var(--color-primary);
+}
+
+.tabs > .tab[aria-selected='true']::after,
+nav.sections a.active::after {
+  transform: scaleX(1);
+}
+
+/* Keyboard focus always visible, drawn inside the tab so the scroll area does not clip it. */
+.tabs > .tab:focus-visible,
+nav.sections a:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus);
+  outline-offset: calc(-1 * var(--focus-ring-width));
+}
+
+@media (max-width: 48rem) {
+  .tabs > .tab,
+  nav.sections a {
+    padding: var(--space-2) var(--space-3);
+    font-size: var(--font-size-sm);
+  }
+}

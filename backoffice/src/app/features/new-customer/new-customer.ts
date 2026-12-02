@@ -42,6 +42,7 @@ import { Checkbox } from '../../shared/ui/checkbox/checkbox';
 import { FormError } from '../../shared/ui/form-error/form-error';
 import { ConfirmDialog } from '../../shared/ui/confirm-dialog/confirm-dialog';
 import { Select } from '../../shared/ui/select/select';
+import { TabItem, TabList } from '../../shared/ui/tab-list/tab-list';
 import { TextField } from '../../shared/ui/text-field/text-field';
 import { ToastService } from '../../shared/ui/toast/toast.service';
 import { createDebouncer } from '../../shared/util/debouncer';
@@ -75,6 +76,11 @@ import {
   VatFillPlan,
   planVatFill,
 } from './new-customer.types';
+
+/** The tabs of the form, in order; the dictionary has `NEW_CUSTOMER.TAB.<ID>` for each. */
+type Section = 'customer' | 'place' | 'admin' | 'services';
+
+const SECTION_ORDER: readonly Section[] = ['customer', 'place', 'admin', 'services'];
 
 const PHONE_PATTERN = /^[0-9 +\-()]*$/;
 const PASSWORD_MIN = 12;
@@ -127,6 +133,7 @@ function issueOf(kind: string | undefined): { kind: string } | undefined {
     PasswordGenerator,
     RouterLink,
     Select,
+    TabList,
     TextField,
     TPipe,
     VatLookupField,
@@ -155,6 +162,8 @@ export class NewCustomer {
   protected readonly taxes = signal<readonly TaxRate[]>(TAX_PRESETS[DEFAULT_TYPE]);
   protected readonly created = signal<Created | null>(null);
   protected readonly failure = signal<string | null>(null);
+  /** The tab shown. */
+  protected readonly section = signal<Section>('customer');
 
   // --- Lists of the form.
   private readonly dealers = httpResource<ApiPage<DealerRecord>>(() =>
@@ -261,6 +270,72 @@ export class NewCustomer {
 
     required(path.plan);
     required(path.expirationDate);
+  });
+
+  private readonly sectionFields: Record<Section, () => FieldTree<unknown>[]> = {
+    customer: () => {
+      const f = this.customerForm;
+      return [
+        f.groupName,
+        f.dealerId,
+        f.demo,
+        f.companyName,
+        f.vatNumber,
+        f.fiscalCode,
+        f.recipientCode,
+        f.pec,
+        f.street,
+        f.postcode,
+        f.city,
+        f.country,
+        f.province,
+        f.companyPhone,
+        f.companyEmail,
+      ];
+    },
+    place: () => {
+      const f = this.customerForm;
+      return [
+        f.placeName,
+        f.otherAddress,
+        f.placeStreet,
+        f.placePostcode,
+        f.placeCity,
+        f.placeProvince,
+        f.contactName,
+        f.placePhone,
+        f.placeEmail,
+      ];
+    },
+    admin: () => {
+      const f = this.customerForm;
+      return [f.firstName, f.lastName, f.userPhone, f.userEmail, f.username, f.password];
+    },
+    services: () => [this.customerForm.plan, this.customerForm.expirationDate],
+  };
+  /** Errors shown in each tab (server errors, and client errors once touched). */
+  private readonly errorCounts = computed(() =>
+    Object.fromEntries(
+      SECTION_ORDER.map((id) => [
+        id,
+        this.sectionFields[id]().reduce(
+          (count, field) =>
+            count +
+            field()
+              .errorSummary()
+              .filter((error) => error.kind === 'server' || error.fieldTree().touched()).length,
+          0,
+        ),
+      ]),
+    ) as Record<Section, number>,
+  );
+  protected readonly tabs = computed<TabItem[]>(() => {
+    const counts = this.errorCounts();
+    return SECTION_ORDER.map((id) => ({
+      id,
+      label: this.i18n.t(`NEW_CUSTOMER.TAB.${id.toUpperCase()}`),
+      errors: counts[id],
+    }));
   });
 
   // --- VAT lookup (Cerved): an explicit action of the operator.
@@ -451,8 +526,21 @@ export class NewCustomer {
         }
         return undefined;
       },
-      onInvalid: () => focusFirstError(this.customerForm),
+      onInvalid: () => this.revealFirstError(),
     });
+  }
+
+  protected select(id: string): void {
+    this.section.set(id as Section);
+  }
+
+  /** Opens the first tab that has an error and moves the focus to its first invalid field. */
+  private revealFirstError(): void {
+    const counts = this.errorCounts();
+    // The first tab with errors (a failed submit always has one; the last tab is the fallback).
+    this.section.set(SECTION_ORDER.reduce((first, id) => (counts[first] > 0 ? first : id)));
+    // The panel is hidden until the tab is shown: focus once the page has rendered it.
+    afterNextRender(() => focusFirstError(this.customerForm), { injector: this.injector });
   }
 
   /** The user asked for another customer: the form and the key start over. */
@@ -464,6 +552,7 @@ export class NewCustomer {
     this.taxes.set(TAX_PRESETS[DEFAULT_TYPE]);
     this.customerForm().reset();
     this.created.set(null);
+    this.section.set('customer');
   }
 
   protected async copyPassword(password: string): Promise<void> {

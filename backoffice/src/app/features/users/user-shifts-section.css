@@ -1,12 +1,7 @@
-.block {
-  margin-block-end: var(--space-3);
-}
-
 .days {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-3);
-  margin-block: var(--space-3);
+  gap: var(--space-4);
 }
 
 @container (min-width: 40rem) {
@@ -15,7 +10,12 @@
   }
 }
 
+/* Buttons in a panel keep their own width instead of stretching over the whole row. */
+fieldset > button {
+  justify-self: start;
+}
+
 .problem {
-  margin: 0 0 var(--space-2);
+  margin: 0;
   color: var(--color-danger);
 }

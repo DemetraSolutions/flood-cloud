@@ -1,5 +1,5 @@
 <fc-page-header [heading]="'PROFILE.TITLE' | t">
-  @if (session.me()) {
+  @if (session.me() && section() === 'personal') {
     <ng-container fcPageActions>
       <button
         fc-button
@@ -15,8 +15,22 @@
 </fc-page-header>
 
 @if (session.me(); as me) {
-  <section aria-labelledby="account-heading">
-    <h2 id="account-heading">{{ 'PROFILE.ACCOUNT' | t }}</h2>
+  <fc-tab-list
+    [label]="'PROFILE.SECTIONS' | t"
+    idPrefix="profile"
+    [tabs]="tabs()"
+    [active]="section()"
+    (activeChange)="select($event)"
+  />
+
+  <section
+    class="glass-panel"
+    id="profile-panel-account"
+    role="tabpanel"
+    aria-labelledby="profile-tab-account"
+    [hidden]="section() !== 'account'"
+  >
+    <h2>{{ 'COMMON.ACCOUNT_DATA' | t }}</h2>
     <dl>
       <div>
         <dt>{{ 'PROFILE.USERNAME' | t }}</dt>
@@ -37,75 +51,82 @@
         <dd>{{ scopeText(me.scope) }}</dd>
       </div>
     </dl>
-    <p class="links">
-      <a routerLink="/change-password">{{ 'PROFILE.CHANGE_PASSWORD' | t }}</a>
-      <a routerLink="/profile/sessions">{{ 'PROFILE.SESSIONS' | t }}</a>
+    <div class="links">
+      <a fc-button variant="secondary" routerLink="/change-password">{{ 'PROFILE.CHANGE_PASSWORD' | t }}</a>
+      <a fc-button variant="secondary" routerLink="/profile/sessions">{{ 'PROFILE.SESSIONS' | t }}</a>
       @if (session.me()?.role === 'SA') {
-        <a routerLink="/profile/mcp-tokens">{{ 'PROFILE.MCP_TOKENS' | t }}</a>
+        <a fc-button variant="secondary" routerLink="/profile/mcp-tokens">{{ 'PROFILE.MCP_TOKENS' | t }}</a>
       }
-      <a routerLink="/profile/mcp-grants">{{ 'PROFILE.MCP_GRANTS' | t }}</a>
-    </p>
+      <a fc-button variant="secondary" routerLink="/profile/mcp-grants">{{ 'PROFILE.MCP_GRANTS' | t }}</a>
+    </div>
   </section>
 
-  <section aria-labelledby="personal-heading">
-    <h2 id="personal-heading">{{ 'PROFILE.PERSONAL' | t }}</h2>
-    <form id="profile-form" novalidate (submit)="onSubmit($event)">
+  <form id="profile-form" novalidate (submit)="onSubmit($event)">
+    <section
+      id="profile-panel-personal"
+      role="tabpanel"
+      aria-labelledby="profile-tab-personal"
+      [hidden]="section() !== 'personal'"
+    >
       @if (failure(); as message) {
         <fc-form-error [message]="message" />
       }
-      <fc-avatar-field
-        [formField]="profileForm.avatar"
-        [label]="'AVATAR.LABEL' | t"
-        [initials]="initials()"
-        [error]="error(profileForm.avatar)"
-      />
-      <fc-text-field
-        [formField]="profileForm.firstName"
-        [label]="'PROFILE.FIRST_NAME' | t"
-        autocomplete="given-name"
-        [error]="error(profileForm.firstName)"
-        (blurred)="profileForm.firstName().markAsTouched()"
-      />
-      <fc-text-field
-        [formField]="profileForm.lastName"
-        [label]="'PROFILE.LAST_NAME' | t"
-        autocomplete="family-name"
-        [error]="error(profileForm.lastName)"
-        (blurred)="profileForm.lastName().markAsTouched()"
-      />
-      <fc-text-field
-        [formField]="profileForm.email"
-        type="email"
-        [label]="'PROFILE.EMAIL' | t"
-        autocomplete="email"
-        [error]="error(profileForm.email)"
-        (blurred)="profileForm.email().markAsTouched()"
-      />
-      <fc-text-field
-        [formField]="profileForm.phone"
-        type="tel"
-        [label]="'PROFILE.PHONE' | t"
-        autocomplete="tel"
-        [error]="error(profileForm.phone)"
-        (blurred)="profileForm.phone().markAsTouched()"
-      />
-      <fc-select
-        [formField]="profileForm.language"
-        [label]="'PROFILE.LANGUAGE' | t"
-        [options]="languages"
-        [error]="error(profileForm.language)"
-        (blurred)="profileForm.language().markAsTouched()"
-      />
-      <fc-select
-        [formField]="profileForm.theme"
-        [label]="'PROFILE.THEME' | t"
-        [options]="themes"
-        [error]="error(profileForm.theme)"
-        (blurred)="profileForm.theme().markAsTouched()"
-      />
+      <fieldset>
+        <legend>{{ 'COMMON.PERSONAL_DATA' | t }}</legend>
+        <fc-avatar-field
+          [formField]="profileForm.avatar"
+          [label]="'AVATAR.LABEL' | t"
+          [initials]="initials()"
+          [error]="error(profileForm.avatar)"
+        />
+        <fc-text-field
+          [formField]="profileForm.firstName"
+          [label]="'PROFILE.FIRST_NAME' | t"
+          autocomplete="given-name"
+          [error]="error(profileForm.firstName)"
+          (blurred)="profileForm.firstName().markAsTouched()"
+        />
+        <fc-text-field
+          [formField]="profileForm.lastName"
+          [label]="'PROFILE.LAST_NAME' | t"
+          autocomplete="family-name"
+          [error]="error(profileForm.lastName)"
+          (blurred)="profileForm.lastName().markAsTouched()"
+        />
+        <fc-text-field
+          [formField]="profileForm.email"
+          type="email"
+          [label]="'PROFILE.EMAIL' | t"
+          autocomplete="email"
+          [error]="error(profileForm.email)"
+          (blurred)="profileForm.email().markAsTouched()"
+        />
+        <fc-text-field
+          [formField]="profileForm.phone"
+          type="tel"
+          [label]="'PROFILE.PHONE' | t"
+          autocomplete="tel"
+          [error]="error(profileForm.phone)"
+          (blurred)="profileForm.phone().markAsTouched()"
+        />
+        <fc-select
+          [formField]="profileForm.language"
+          [label]="'PROFILE.LANGUAGE' | t"
+          [options]="languages"
+          [error]="error(profileForm.language)"
+          (blurred)="profileForm.language().markAsTouched()"
+        />
+        <fc-select
+          [formField]="profileForm.theme"
+          [label]="'PROFILE.THEME' | t"
+          [options]="themes"
+          [error]="error(profileForm.theme)"
+          (blurred)="profileForm.theme().markAsTouched()"
+        />
+      </fieldset>
       @if (showPos()) {
-        <section aria-labelledby="pos-heading">
-          <h3 id="pos-heading">{{ 'PROFILE.POS_PREFERENCES' | t }}</h3>
+        <section class="pos glass-panel" aria-labelledby="pos-heading">
+          <h2 id="pos-heading">{{ 'PROFILE.POS_PREFERENCES' | t }}</h2>
           <fc-pos-options-fields
             [options]="options"
             [favorites]="favorites()"
@@ -113,11 +134,16 @@
           />
         </section>
       }
-    </form>
-  </section>
+    </section>
+  </form>
 
-  <section aria-labelledby="pin-heading">
-    <h2 id="pin-heading">{{ 'PROFILE.PIN' | t }}</h2>
+  <section
+    class="glass-panel"
+    id="profile-panel-pin"
+    role="tabpanel"
+    aria-labelledby="profile-tab-pin"
+    [hidden]="section() !== 'pin'"
+  >
     <fc-own-pin />
   </section>
 }

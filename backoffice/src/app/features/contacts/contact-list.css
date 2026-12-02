@@ -1,29 +1,28 @@
 :host {
-  display: block;
+  display: flex;
+  flex-direction: column;
+  gap: var(--page-gap);
   min-inline-size: 0;
 }
 
-.page-header {
+/* Tab panel: its blocks stack with the in-form rhythm. */
+[role='tabpanel'] {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-}
-
-.import-export {
-  margin-inline-start: auto;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-inline-size: 0;
 }
 
 .hint {
+  margin: 0;
   color: var(--color-text-muted);
 }
 
 .filters {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
-  align-items: end;
+  align-items: start;
   gap: var(--space-3);
-  margin-block: var(--space-3);
 }
 
 .bulk {
@@ -31,7 +30,6 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3);
-  margin-block-end: var(--space-2);
 }
 
 .report {
@@ -39,14 +37,14 @@
   flex-direction: column;
   align-items: flex-start;
   gap: var(--space-2);
-  margin-block-end: var(--space-3);
   padding: var(--space-3);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
 }
 
 .report h2,
-.report p {
+.report p,
+.report ul {
   margin: 0;
 }
 

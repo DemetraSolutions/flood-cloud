@@ -5,7 +5,7 @@
 } @else if (detail.isLoading() && !consent()) {
   <p role="status">{{ 'COMMON.LOADING' | t }}</p>
 } @else if (consent(); as c) {
-  <section aria-labelledby="consent-app">
+  <section class="glass-panel" aria-labelledby="consent-app">
     <h2 id="consent-app">{{ appTitle() | t: { host: c.redirect.host } }}</h2>
     <p class="unverified">
       {{ 'OAUTH_CONSENT.DECLARED_NAME' | t }} <span>{{ c.clientName }}</span>

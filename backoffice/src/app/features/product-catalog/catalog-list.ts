@@ -10,6 +10,7 @@ import { TPipe } from '../../core/i18n/t-pipe';
 import { ReferenceApi } from '../../core/reference/reference-api';
 import { failureMessage } from '../../shared/forms/form-errors';
 import { Button } from '../../shared/ui/button/button';
+import { LinkButton } from '../../shared/ui/button/link-button';
 import { ConfirmDialog } from '../../shared/ui/confirm-dialog/confirm-dialog';
 import { CursorPaginator } from '../../shared/ui/cursor-paginator/cursor-paginator';
 import { DataTable } from '../../shared/ui/data-table/data-table';
@@ -53,7 +54,7 @@ const DEFAULT_LIMIT = 25;
  */
 @Component({
   selector: 'fc-catalog-list',
-  imports: [
+  imports: [LinkButton, 
     Button,
     Can,
     CellTemplate,

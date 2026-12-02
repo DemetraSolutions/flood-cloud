@@ -40,7 +40,8 @@ describe('UserProfileSection', () => {
     expect((findControl(fixture, 'PROFILE.LANGUAGE') as HTMLSelectElement).value).toBe('it');
     expect(root.querySelector('textarea')?.value).toBe('Note');
     expect(findControl(fixture, 'USERS.FORM.HIDDEN_IN_STATS')).toMatchObject({ checked: true });
-    expect(root.querySelector('legend')?.textContent).toContain('AVATAR.LABEL');
+    expect(root.querySelector('legend')?.textContent).toContain('COMMON.PERSONAL_DATA');
+    expect(root.querySelector('fc-avatar-field legend')?.textContent).toContain('AVATAR.LABEL');
   });
 
   it('writes what the user types into the form model', async () => {
@@ -119,6 +120,6 @@ describe('UserProfileSection', () => {
       profile: { role: 'SA', permissions: ['users:read'] },
     });
     expect(findControl(fixture, 'PROFILE.FIRST_NAME').disabled).toBe(true);
-    expect(root.querySelector('fieldset')?.disabled).toBe(true);
+    expect(root.querySelector<HTMLFieldSetElement>('fc-avatar-field fieldset')?.disabled).toBe(true);
   });
 });

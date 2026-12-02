@@ -39,6 +39,7 @@ import { draftIssues, draftOf, emptyFilter, filterOf, FilterDraft } from './crm-
 import { CrmDefinitions } from './crm-definitions';
 import { CRM_LIMITS, CrmPreview, CrmSegmentDefinition, Versioned } from './crm-definitions.types';
 import { crmFormProblems } from './crm-form-errors';
+import { LinkButton } from '../../shared/ui/button/link-button';
 
 /** The form of a segment as the user fills it. */
 interface SegmentModel {
@@ -61,6 +62,7 @@ function toModel(segment: CrmSegmentDefinition | null): SegmentModel {
 @Component({
   selector: 'fc-crm-segment-form',
   imports: [
+    LinkButton,
     Button,
     ConfirmDialog,
     CrmConditionEditor,

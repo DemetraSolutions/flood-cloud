@@ -21,6 +21,7 @@ import { CrmTagChip } from './crm-tag-chip';
 import { formatBirthday, formatDay, formatMonth } from './crm-format';
 import { CrmState } from './crm-state';
 import { CrmCardAnswer, CrmCustomerCard, CrmHabit } from './crm.types';
+import { LinkButton } from '../../shared/ui/button/link-button';
 
 /** The id of a customer in the URL: 24 lowercase hexadecimal characters. */
 const CUSTOMER_ID = /^[0-9a-f]{24}$/;
@@ -41,6 +42,7 @@ const CUSTOMER_ID = /^[0-9a-f]{24}$/;
 @Component({
   selector: 'fc-crm-card',
   imports: [
+    LinkButton,
     Button,
     Chart,
     CrmState,

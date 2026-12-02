@@ -38,14 +38,14 @@ import { StatsProgress } from '../stats/stats-stream';
     :host {
       display: flex;
       flex-direction: column;
-      gap: var(--space-4);
+      gap: var(--page-gap);
       min-inline-size: 0;
     }
 
     .content {
       display: flex;
       flex-direction: column;
-      gap: var(--space-6);
+      gap: var(--page-gap);
       min-inline-size: 0;
     }
   `,

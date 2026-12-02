@@ -1,9 +1,9 @@
 <header class="page-header">
   <h1>{{ 'FIDELITY_CARDS.TITLE' | t }}</h1>
-  <a *fcCan="'fidelityCards:export'" class="import-export" [routerLink]="importExportRoute()">{{
+  <a fc-button variant="secondary" *fcCan="'fidelityCards:export'" class="import-export" [routerLink]="importExportRoute()">{{
     'CATALOG_XLSX.LINK' | t
   }}</a>
-  <a *fcCan="'fidelity:update'" [routerLink]="newRoute()">{{ 'FIDELITY_CARDS.NEW' | t }}</a>
+  <a fc-button variant="primary" *fcCan="'fidelity:update'" [routerLink]="newRoute()">{{ 'FIDELITY_CARDS.NEW' | t }}</a>
 </header>
 <p class="hint">{{ 'FIDELITY_CARDS.HINT' | t }}</p>
 

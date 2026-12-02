@@ -1,7 +1,9 @@
 <fc-page-header [heading]="(isNew() ? 'DEALERS.FORM.NEW_TITLE' : 'DEALERS.FORM.EDIT_TITLE') | t">
   @if (showForm()) {
     <ng-container fcPageActions>
-      <a routerLink="/dealers">{{ (canWrite() ? 'COMMON.CANCEL' : 'DEALERS.FORM.BACK') | t }}</a>
+      <a fc-button variant="secondary" routerLink="/dealers">{{
+        (canWrite() ? 'COMMON.CANCEL' : 'DEALERS.FORM.BACK') | t
+      }}</a>
       @if (canWrite()) {
         <button
           fc-button
@@ -31,52 +33,73 @@
   <p role="status">{{ 'COMMON.LOADING' | t }}</p>
 } @else {
   @let current = dealer();
-  @if (current) {
-    <section class="summary" aria-labelledby="summary-heading">
-      <h2 id="summary-heading">{{ 'DEALERS.FORM.SUMMARY' | t }}</h2>
-      <dl>
-        <div>
-          <dt>{{ 'DEALERS.FORM.USER' | t }}</dt>
-          <dd>
-            @if (current.user; as user) {
-              <a [routerLink]="['/platform', 'users', user.id]">{{ user.username }}</a>
-              @if (user.status === 'active') {
-                <fc-status-badge tone="success">{{ 'USERS.STATUS.ACTIVE' | t }}</fc-status-badge>
-              } @else {
-                <fc-status-badge tone="warning">{{ 'USERS.STATUS.DISABLED' | t }}</fc-status-badge>
-              }
-            } @else {
-              {{ 'DEALERS.NO_USER' | t }}
-            }
-          </dd>
-        </div>
-        <div>
-          <dt>{{ 'DEALERS.FORM.SOURCE' | t }}</dt>
-          <dd>{{ 'DEALERS.SOURCE.' + current.source | t }}</dd>
-        </div>
-        <div>
-          <dt>{{ 'DEALERS.FORM.CREATED_ON' | t }}</dt>
-          <dd>{{ date(current.createdAt) }}</dd>
-        </div>
-        <div>
-          <dt>{{ 'DEALERS.FORM.UPDATED' | t }}</dt>
-          <dd>{{ date(current.updatedAt) }}</dd>
-        </div>
-      </dl>
-      <p class="note">{{ 'DEALERS.FORM.DELETE_NOTE' | t }}</p>
-    </section>
-  }
-
   @if (isNew() || current) {
     @if (!canWrite()) {
       <p class="note">{{ 'DEALERS.FORM.READ_ONLY' | t }}</p>
     }
+    @if (failure(); as message) {
+      <fc-form-error [message]="message" />
+    }
+
+    <fc-tab-list
+      [label]="'DEALERS.SECTIONS' | t"
+      idPrefix="dealer"
+      [tabs]="tabs()"
+      [active]="section()"
+      (activeChange)="select($event)"
+    />
+
+    @if (current) {
+      <section
+        id="dealer-panel-summary"
+        class="glass-panel summary"
+        role="tabpanel"
+        aria-labelledby="dealer-tab-summary"
+        [hidden]="section() !== 'summary'"
+      >
+        <dl>
+          <div>
+            <dt>{{ 'DEALERS.FORM.USER' | t }}</dt>
+            <dd>
+              @if (current.user; as user) {
+                <a [routerLink]="['/platform', 'users', user.id]">{{ user.username }}</a>
+                @if (user.status === 'active') {
+                  <fc-status-badge tone="success">{{ 'USERS.STATUS.ACTIVE' | t }}</fc-status-badge>
+                } @else {
+                  <fc-status-badge tone="warning">{{
+                    'USERS.STATUS.DISABLED' | t
+                  }}</fc-status-badge>
+                }
+              } @else {
+                {{ 'DEALERS.NO_USER' | t }}
+              }
+            </dd>
+          </div>
+          <div>
+            <dt>{{ 'DEALERS.FORM.SOURCE' | t }}</dt>
+            <dd>{{ 'DEALERS.SOURCE.' + current.source | t }}</dd>
+          </div>
+          <div>
+            <dt>{{ 'DEALERS.FORM.CREATED_ON' | t }}</dt>
+            <dd>{{ date(current.createdAt) }}</dd>
+          </div>
+          <div>
+            <dt>{{ 'DEALERS.FORM.UPDATED' | t }}</dt>
+            <dd>{{ date(current.updatedAt) }}</dd>
+          </div>
+        </dl>
+        <p class="note">{{ 'DEALERS.FORM.DELETE_NOTE' | t }}</p>
+      </section>
+    }
+
     <form id="dealer-form" novalidate (submit)="onSubmit($event)">
-      @if (failure(); as message) {
-        <fc-form-error [message]="message" />
-      }
-      <fieldset>
-        <legend>{{ 'DEALERS.FORM.COMPANY' | t }}</legend>
+      <section
+        class="glass-panel"
+        id="dealer-panel-company"
+        role="tabpanel"
+        aria-labelledby="dealer-tab-company"
+        [hidden]="section() !== 'company'"
+      >
         <fc-text-field
           [formField]="dealerForm.businessName"
           [label]="'DEALERS.FIELD.BUSINESS_NAME' | t"
@@ -159,11 +182,16 @@
           [error]="error(dealerForm.phone)"
           (blurred)="dealerForm.phone().markAsTouched()"
         />
-      </fieldset>
+      </section>
 
       @if (isNew()) {
-        <fieldset>
-          <legend>{{ 'DEALERS.FORM.ACCESS_USER' | t }}</legend>
+        <section
+          class="glass-panel"
+          id="dealer-panel-access"
+          role="tabpanel"
+          aria-labelledby="dealer-tab-access"
+          [hidden]="section() !== 'access'"
+        >
           <fc-text-field
             [formField]="dealerForm.username"
             [label]="'USERS.FORM.USERNAME' | t"
@@ -217,19 +245,30 @@
             [error]="error(dealerForm.userLanguage)"
             (blurred)="dealerForm.userLanguage().markAsTouched()"
           />
-        </fieldset>
+        </section>
       }
     </form>
-  }
 
-  @if (current && canManagePrices()) {
-    <fc-dealer-price-overrides [dealerId]="current.id" />
-  }
+    @if (current && canManagePrices()) {
+      <section
+        id="dealer-panel-prices"
+        role="tabpanel"
+        aria-labelledby="dealer-tab-prices"
+        [hidden]="section() !== 'prices'"
+      >
+        <fc-dealer-price-overrides [dealerId]="current.id" />
+      </section>
+    }
 
-  @if (current && canManageEInvoicing()) {
-    <section class="integrations" aria-labelledby="integrations-heading">
-      <h2 id="integrations-heading">{{ 'DEALERS.INTEGRATIONS' | t }}</h2>
-      <fc-einvoicing-account-card [dealerId]="current.id" [headingLevel]="3" />
-    </section>
+    @if (current && canManageEInvoicing()) {
+      <section
+        id="dealer-panel-integrations"
+        role="tabpanel"
+        aria-labelledby="dealer-tab-integrations"
+        [hidden]="section() !== 'integrations'"
+      >
+        <fc-einvoicing-account-card [dealerId]="current.id" [headingLevel]="2" />
+      </section>
+    }
   }
 }

@@ -67,6 +67,7 @@ export function amountIssue(text: string): 'required' | 'type' | 'incorrect' | '
   selector: 'fc-contact-points-dialog',
   imports: [Button, Dialog, FormError, Select, TextField, TPipe],
   templateUrl: './contact-points-dialog.html',
+  styleUrl: './contact-points-dialog.css',
 })
 export class ContactPointsDialog {
   private readonly api = inject(ContactApi);

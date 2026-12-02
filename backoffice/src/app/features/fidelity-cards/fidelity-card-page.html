@@ -6,7 +6,7 @@
     (retry)="reload()"
   />
   <p>
-    <a [routerLink]="listRoute()">{{ 'FIDELITY_CARDS.FORM.BACK' | t }}</a>
+    <a fc-button variant="secondary" [routerLink]="listRoute()">{{ 'FIDELITY_CARDS.FORM.BACK' | t }}</a>
   </p>
 } @else if (loading()) {
   <p role="status">{{ 'COMMON.LOADING' | t }}</p>
@@ -15,7 +15,7 @@
     [heading]="isNew() ? ('FIDELITY_CARDS.FORM.NEW_TITLE' | t) : (item()?.code ?? '')"
   >
     <ng-container fcPageActions>
-      <a [routerLink]="listRoute()">{{ 'FIDELITY_CARDS.FORM.BACK' | t }}</a>
+      <a fc-button variant="secondary" [routerLink]="listRoute()">{{ 'FIDELITY_CARDS.FORM.BACK' | t }}</a>
       @if (canWrite()) {
         <button
           fc-button
@@ -72,45 +72,48 @@
     [hidden]="section() !== 'general'"
   >
     <form id="fidelity-card-form" novalidate (submit)="onSubmit($event)">
-      <fc-checkbox [formField]="cardForm.enabled" [label]="'FIDELITY_CARDS.FIELD.ENABLED' | t" />
-      <div class="grid">
-        @if (isNew()) {
-          <fc-text-field
-            [formField]="cardForm.code"
-            autocomplete="off"
-            [label]="'FIDELITY_CARDS.FIELD.CODE' | t"
-            [error]="error(cardForm.code)"
-            (blurred)="cardForm.code().markAsTouched()"
+      <fieldset>
+        <legend>{{ 'COMMON.MAIN_DATA' | t }}</legend>
+        <fc-checkbox [formField]="cardForm.enabled" [label]="'FIDELITY_CARDS.FIELD.ENABLED' | t" />
+        <div class="grid">
+          @if (isNew()) {
+            <fc-text-field
+              [formField]="cardForm.code"
+              autocomplete="off"
+              [label]="'FIDELITY_CARDS.FIELD.CODE' | t"
+              [error]="error(cardForm.code)"
+              (blurred)="cardForm.code().markAsTouched()"
+            />
+          } @else {
+            <div>
+              <p class="code">{{ item()?.code }}</p>
+              <p class="hint">{{ 'FIDELITY_CARDS.FIELD.CODE_READ_ONLY' | t }}</p>
+            </div>
+          }
+          <fc-select
+            [formField]="cardForm.cardTypeId"
+            [label]="'FIDELITY_CARDS.FIELD.TYPE' | t"
+            [placeholder]="'FIDELITY_CARDS.FIELD.TYPE_PLACEHOLDER' | t"
+            [options]="typeOptions()"
+            [error]="error(cardForm.cardTypeId)"
+            (valueChange)="onType($event)"
+            (blurred)="cardForm.cardTypeId().markAsTouched()"
           />
-        } @else {
-          <div>
-            <p class="code">{{ item()?.code }}</p>
-            <p class="hint">{{ 'FIDELITY_CARDS.FIELD.CODE_READ_ONLY' | t }}</p>
-          </div>
-        }
-        <fc-select
-          [formField]="cardForm.cardTypeId"
-          [label]="'FIDELITY_CARDS.FIELD.TYPE' | t"
-          [placeholder]="'FIDELITY_CARDS.FIELD.TYPE_PLACEHOLDER' | t"
-          [options]="typeOptions()"
-          [error]="error(cardForm.cardTypeId)"
-          (valueChange)="onType($event)"
-          (blurred)="cardForm.cardTypeId().markAsTouched()"
+        </div>
+        @if (isNew() && askBalance()) {
+        <fc-text-field
+          [formField]="cardForm.initialBalance"
+          inputmode="decimal"
+          autocomplete="off"
+          [label]="'FIDELITY_CARDS.FIELD.INITIAL_BALANCE' | t"
+          [hint]="'FIDELITY_CARDS.FIELD.INITIAL_BALANCE_HINT' | t"
+          [error]="error(cardForm.initialBalance)"
+          (blurred)="cardForm.initialBalance().markAsTouched()"
         />
-      </div>
+        }
+      </fieldset>
 
       @if (isNew()) {
-        @if (askBalance()) {
-          <fc-text-field
-            [formField]="cardForm.initialBalance"
-            inputmode="decimal"
-            autocomplete="off"
-            [label]="'FIDELITY_CARDS.FIELD.INITIAL_BALANCE' | t"
-            [hint]="'FIDELITY_CARDS.FIELD.INITIAL_BALANCE_HINT' | t"
-            [error]="error(cardForm.initialBalance)"
-            (blurred)="cardForm.initialBalance().markAsTouched()"
-          />
-        }
         @if (askPoints()) {
           <fieldset>
             <legend>{{ 'FIDELITY_CARDS.FIELD.INITIAL_POINTS' | t }}</legend>

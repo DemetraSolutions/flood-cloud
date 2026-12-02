@@ -1,6 +1,13 @@
 :host {
-  display: block;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
   min-inline-size: 0;
+}
+
+/* Blocks are spaced by the gap of their container, never by their own margins. */
+p {
+  margin: 0;
 }
 
 ul {
@@ -23,10 +30,14 @@ li {
   grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
   align-items: start;
   gap: var(--space-3);
-  margin-block-start: var(--space-2);
+  margin-block-start: var(--space-3);
 }
 
 .failed {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
   grid-column: 1 / -1;
 }
 
@@ -36,6 +47,5 @@ li {
 }
 
 .problem {
-  margin: var(--space-2) 0;
   color: var(--color-danger);
 }

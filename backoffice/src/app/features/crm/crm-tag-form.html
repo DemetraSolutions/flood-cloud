@@ -6,14 +6,14 @@
     (retry)="reload()"
   />
   <p>
-    <a [routerLink]="listRoute()">{{ 'CRM.TAGS.BACK' | t }}</a>
+    <a fc-button variant="secondary" [routerLink]="listRoute()">{{ 'CRM.TAGS.BACK' | t }}</a>
   </p>
 } @else if (loading()) {
   <p role="status">{{ 'COMMON.LOADING' | t }}</p>
 } @else {
   <div class="head">
     <h2>{{ (isNew() ? 'CRM.TAGS.NEW' : 'CRM.TAGS.EDIT') | t }}</h2>
-    <a [routerLink]="listRoute()">{{ 'CRM.TAGS.BACK' | t }}</a>
+    <a fc-button variant="secondary" [routerLink]="listRoute()">{{ 'CRM.TAGS.BACK' | t }}</a>
   </div>
 
   <form id="crm-tag-form" novalidate (submit)="onSubmit($event)">
@@ -25,56 +25,60 @@
         </button>
       }
     }
-    <fc-text-field
-      [formField]="tagForm.name"
-      autocomplete="off"
-      [label]="'CRM.TAGS.FIELD.NAME' | t"
-      [hint]="'CRM.TAGS.FIELD.NAME_HINT' | t: { max: limits.tagName }"
-      [error]="error(tagForm.name)"
-      (blurred)="tagForm.name().markAsTouched()"
-    />
-    <div class="color">
-      <fc-select
-        [formField]="tagForm.color"
-        [label]="'CRM.TAGS.FIELD.COLOR' | t"
-        [options]="colorOptions()"
-        [error]="error(tagForm.color)"
+    <fieldset>
+      <legend>{{ 'COMMON.MAIN_DATA' | t }}</legend>
+      <fc-text-field
+        [formField]="tagForm.name"
+        autocomplete="off"
+        [label]="'CRM.TAGS.FIELD.NAME' | t"
+        [hint]="'CRM.TAGS.FIELD.NAME_HINT' | t: { max: limits.tagName }"
+        [error]="error(tagForm.name)"
+        (blurred)="tagForm.name().markAsTouched()"
       />
-      <fc-crm-tag-chip [name]="model().name.trim() || ('CRM.TAGS.FIELD.SAMPLE' | t)" [color]="model().color" />
-    </div>
-    <fc-textarea
-      [formField]="tagForm.description"
-      [rows]="2"
-      [label]="'CRM.TAGS.FIELD.DESCRIPTION' | t"
-      [hint]="'CRM.TAGS.FIELD.DESCRIPTION_HINT' | t: { max: limits.description }"
-      [error]="error(tagForm.description)"
-      (blurred)="tagForm.description().markAsTouched()"
-    />
-    <fc-select
-      [formField]="tagForm.kind"
-      [label]="'CRM.TAGS.FIELD.KIND' | t"
-      [hint]="(isNew() ? 'CRM.TAGS.FIELD.KIND_HINT' : 'CRM.TAGS.FIELD.FIXED_HINT') | t"
-      [options]="kindOptions()"
-      [error]="error(tagForm.kind)"
-    />
+      <div class="color">
+        <fc-select
+          [formField]="tagForm.color"
+          [label]="'CRM.TAGS.FIELD.COLOR' | t"
+          [options]="colorOptions()"
+          [error]="error(tagForm.color)"
+        />
+        <fc-crm-tag-chip [name]="model().name.trim() || ('CRM.TAGS.FIELD.SAMPLE' | t)" [color]="model().color" />
+      </div>
+      <fc-textarea
+        [formField]="tagForm.description"
+        [rows]="2"
+        [label]="'CRM.TAGS.FIELD.DESCRIPTION' | t"
+        [hint]="'CRM.TAGS.FIELD.DESCRIPTION_HINT' | t: { max: limits.description }"
+        [error]="error(tagForm.description)"
+        (blurred)="tagForm.description().markAsTouched()"
+      />
+      <fc-select
+        [formField]="tagForm.kind"
+        [label]="'CRM.TAGS.FIELD.KIND' | t"
+        [hint]="(isNew() ? 'CRM.TAGS.FIELD.KIND_HINT' : 'CRM.TAGS.FIELD.FIXED_HINT') | t"
+        [options]="kindOptions()"
+        [error]="error(tagForm.kind)"
+      />
+      @if (automatic()) {
+        <fc-select
+          [formField]="tagForm.mode"
+          [label]="'CRM.TAGS.FIELD.MODE' | t"
+          [hint]="modeHint()"
+          [options]="modeOptions()"
+          [error]="error(tagForm.mode)"
+        />
+        <fc-reference-picker
+          [formField]="tagForm.placeIds"
+          [label]="'CRM.TAGS.FIELD.PLACES' | t"
+          [loader]="placeLoader()"
+          [error]="error(tagForm.placeIds)"
+        />
+        <p class="note">{{ 'CRM.TAGS.FIELD.PLACES_HINT' | t }} {{ placesSummary() }}</p>
+      }
+    </fieldset>
 
     @if (automatic()) {
-      <fc-select
-        [formField]="tagForm.mode"
-        [label]="'CRM.TAGS.FIELD.MODE' | t"
-        [hint]="modeHint()"
-        [options]="modeOptions()"
-        [error]="error(tagForm.mode)"
-      />
-      <fc-reference-picker
-        [formField]="tagForm.placeIds"
-        [label]="'CRM.TAGS.FIELD.PLACES' | t"
-        [loader]="placeLoader()"
-        [error]="error(tagForm.placeIds)"
-      />
-      <p class="note">{{ 'CRM.TAGS.FIELD.PLACES_HINT' | t }} {{ placesSummary() }}</p>
-
-      <section aria-labelledby="crm-tag-conditions">
+      <section class="glass-panel" aria-labelledby="crm-tag-conditions">
         <h3 id="crm-tag-conditions">{{ 'CRM.TAGS.CONDITIONS' | t }}</h3>
         @if (filterDraft(); as draft) {
           <fc-crm-condition-editor
@@ -88,7 +92,7 @@
         }
       </section>
 
-      <section class="preview" aria-labelledby="crm-tag-preview">
+      <section class="preview glass-panel" aria-labelledby="crm-tag-preview">
         <h3 id="crm-tag-preview">{{ 'CRM.TAGS.PREVIEW.TITLE' | t }}</h3>
         <p class="note">{{ 'CRM.TAGS.PREVIEW.NOTE' | t }}</p>
         <button fc-button variant="secondary" type="button" [loading]="previewing()" (click)="onPreview()">

@@ -1,13 +1,13 @@
 :host {
-  display: block;
+  display: flex;
+  flex-direction: column;
+  gap: var(--page-gap);
   min-inline-size: 0;
 }
 
-.page-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
+/* Direct paragraphs (loading, "updated on") are spaced by the page gap. */
+p {
+  margin: 0;
 }
 
 .meta,
@@ -20,18 +20,27 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 28rem), 1fr));
   align-items: start;
-  gap: var(--space-4);
+  gap: var(--page-gap);
 }
 
 .editor {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-4);
   min-inline-size: 0;
+}
+
+/* The reload button sits in the form column at its natural width. */
+.editor > button {
+  align-self: flex-start;
 }
 
 .preview {
   min-inline-size: 0;
+}
+
+.preview h2 {
+  margin: 0;
 }
 
 .placeholders code {
@@ -39,9 +48,7 @@
   font-family: var(--font-mono);
 }
 
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-3);
+/* Dialogs render in the top layer: their hosts must not take a slot in the page. */
+fc-confirm-dialog {
+  display: contents;
 }

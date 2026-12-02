@@ -5,7 +5,6 @@ import {
   Component,
   computed,
   effect,
-  ElementRef,
   inject,
   Injector,
   input,
@@ -21,9 +20,11 @@ import { GroupFeatures } from '../../core/groups/group-features';
 import { TPipe } from '../../core/i18n/t-pipe';
 import { serverFieldErrors } from '../../shared/forms/form-errors';
 import { Button } from '../../shared/ui/button/button';
+import { LinkButton } from '../../shared/ui/button/link-button';
 import { ErrorState } from '../../shared/ui/error-state/error-state';
 import { FormError } from '../../shared/ui/form-error/form-error';
 import { StatusBadge } from '../../shared/ui/status-badge/status-badge';
+import { TabItem, TabList } from '../../shared/ui/tab-list/tab-list';
 import { ToastService } from '../../shared/ui/toast/toast.service';
 import { UserAccessSection } from './user-access-section';
 import { UserAction, UserActions } from './user-actions';
@@ -53,7 +54,7 @@ export type UserSection = 'profile' | 'access' | 'scope' | 'permissions' | 'pos'
  */
 @Component({
   selector: 'fc-user-form',
-  imports: [
+  imports: [LinkButton, 
     PageHeader,
     RecordGroup,
     Button,
@@ -62,6 +63,7 @@ export type UserSection = 'profile' | 'access' | 'scope' | 'permissions' | 'pos'
     FormError,
     RouterLink,
     StatusBadge,
+    TabList,
     TPipe,
     UserAccessSection,
     UserActions,
@@ -83,7 +85,6 @@ export class UserForm {
   private readonly router = inject(Router);
   private readonly toast = inject(ToastService);
   private readonly injector = inject(Injector);
-  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   /** Route parameters; the group is absent in the platform area, the user when creating. */
   readonly groupId = input<string>();
@@ -153,6 +154,15 @@ export class UserForm {
     ),
   );
 
+  /** The tabs of the strip: the sections that apply, with their error counts. */
+  protected readonly tabs = computed<TabItem[]>(() =>
+    (this.state.sections() as UserSection[]).map((id) => ({
+      id,
+      label: this.state.i18n.t(`USERS.SECTION.${id.toUpperCase()}`),
+      errors: this.errorCounts()[id],
+    })),
+  );
+
   constructor() {
     this.state.attach(this.groupId, this.userId);
     // Platform administrators and dealers: the modules of the group of the record decide which
@@ -165,29 +175,8 @@ export class UserForm {
     });
   }
 
-  protected sectionLabel(id: string): string {
-    return this.state.i18n.t(`USERS.SECTION.${id.toUpperCase()}`);
-  }
-
   protected select(id: string): void {
     this.requested.set(id as UserSection);
-  }
-
-  protected onTabKey(event: KeyboardEvent): void {
-    const sections = this.state.sections();
-    const last = sections.length - 1;
-    const at = sections.indexOf(this.section());
-    const target = {
-      ArrowRight: at === last ? 0 : at + 1,
-      ArrowLeft: at === 0 ? last : at - 1,
-      Home: 0,
-      End: last,
-    }[event.key];
-    if (target !== undefined) {
-      event.preventDefault();
-      this.select(sections[target]);
-      this.host.nativeElement.querySelector<HTMLElement>(`#user-tab-${sections[target]}`)?.focus();
-    }
   }
 
   protected onAction(action: UserAction): void {

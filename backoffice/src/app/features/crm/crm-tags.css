@@ -1,8 +1,12 @@
 :host {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: var(--page-gap);
   min-inline-size: 0;
+}
+
+.toolbar:empty {
+  display: none;
 }
 
 .toolbar {
@@ -23,6 +27,12 @@
   color: var(--color-on-primary);
   text-decoration: none;
   font-weight: var(--font-weight-medium);
+}
+
+/* Badges stacked in a cell (and a link before a badge) must not touch. */
+fc-status-badge + fc-status-badge,
+a + fc-status-badge {
+  margin-inline-start: var(--space-2);
 }
 
 .notes {

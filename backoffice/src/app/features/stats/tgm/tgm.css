@@ -1,4 +1,4 @@
 .picker {
   max-inline-size: 22rem;
-  margin-block-end: var(--space-3);
+  margin: 0;
 }

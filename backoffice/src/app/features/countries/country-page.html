@@ -7,12 +7,12 @@
     (retry)="reload()"
   />
   <p>
-    <a [routerLink]="listRoute">{{ 'COUNTRIES.BACK' | t }}</a>
+    <a fc-button variant="secondary" [routerLink]="listRoute">{{ 'COUNTRIES.BACK' | t }}</a>
   </p>
 } @else if (country(); as current) {
   <header class="page-header">
     <h1>{{ current.name }}</h1>
-    <a [routerLink]="listRoute">{{ 'COUNTRIES.BACK' | t }}</a>
+    <a fc-button variant="secondary" [routerLink]="listRoute">{{ 'COUNTRIES.BACK' | t }}</a>
   </header>
 
   @if (notice(); as shown) {
@@ -26,23 +26,25 @@
     </section>
   }
 
-  <dl class="summary">
-    <div>
-      <dt>{{ 'COUNTRIES.FIELD.CODE' | t }}</dt>
-      <dd>{{ current.code }}</dd>
+  <div class="glass-panel">
+    <dl class="summary">
+      <div>
+        <dt>{{ 'COUNTRIES.FIELD.CODE' | t }}</dt>
+        <dd>{{ current.code }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'COUNTRIES.FIELD.NAME' | t }}</dt>
+        <dd>{{ current.name }}</dd>
+      </div>
+    </dl>
+    <div class="actions">
+      <button fc-button variant="secondary" (click)="open({ kind: 'rename' })">
+        {{ 'COUNTRIES.RENAME' | t }}
+      </button>
+      <button fc-button variant="danger" (click)="askDelete({ kind: 'country' })">
+        {{ 'COUNTRIES.DELETE' | t }}
+      </button>
     </div>
-    <div>
-      <dt>{{ 'COUNTRIES.FIELD.NAME' | t }}</dt>
-      <dd>{{ current.name }}</dd>
-    </div>
-  </dl>
-  <div class="actions">
-    <button fc-button variant="secondary" (click)="open({ kind: 'rename' })">
-      {{ 'COUNTRIES.RENAME' | t }}
-    </button>
-    <button fc-button variant="danger" (click)="askDelete({ kind: 'country' })">
-      {{ 'COUNTRIES.DELETE' | t }}
-    </button>
   </div>
 
   <header class="section-header">

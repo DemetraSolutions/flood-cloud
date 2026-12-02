@@ -5,7 +5,12 @@
   </button>
 </header>
 <p class="hint">{{ 'ERROR_DOCUMENTS.HINT' | t }}</p>
-<p class="download-status" role="status" [class.failed]="downloadError() !== null">
+<p
+  class="download-status"
+  role="status"
+  [class.visually-hidden]="downloadStatus() === ''"
+  [class.failed]="downloadError() !== null"
+>
   {{ downloadStatus() }}
 </p>
 

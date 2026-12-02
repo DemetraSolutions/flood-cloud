@@ -53,6 +53,7 @@ import {
 import { crmFormProblems } from './crm-form-errors';
 import { placesText } from './crm-places-text';
 import { CrmTagChip } from './crm-tag-chip';
+import { LinkButton } from '../../shared/ui/button/link-button';
 
 /** The form of a tag as the user fills it. */
 interface TagModel {
@@ -100,6 +101,7 @@ function toModel(tag: CrmTag | null): TagModel {
 @Component({
   selector: 'fc-crm-tag-form',
   imports: [
+    LinkButton,
     Button,
     ConfirmDialog,
     CrmConditionEditor,

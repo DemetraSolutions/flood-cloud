@@ -2,9 +2,11 @@ dialog {
   inline-size: min(32rem, calc(100vw - 2 * var(--space-4)));
   max-block-size: calc(100vh - 2 * var(--space-4));
   padding: 0;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  background: var(--color-surface);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-xl);
+  background: var(--glass-bg-strong);
+  -webkit-backdrop-filter: var(--glass-blur-strong);
+  backdrop-filter: var(--glass-blur-strong);
   color: var(--color-text);
   box-shadow: var(--shadow-lg);
 }
@@ -15,6 +17,8 @@ dialog.wide {
 
 dialog::backdrop {
   background: var(--color-overlay);
+  -webkit-backdrop-filter: var(--overlay-blur);
+  backdrop-filter: var(--overlay-blur);
 }
 
 .panel {
@@ -22,6 +26,14 @@ dialog::backdrop {
   flex-direction: column;
   gap: var(--space-4);
   padding: var(--space-5);
+}
+
+/* Projected content: blocks (text, forms, fields) are spaced here, never by their own margins. */
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-inline-size: 0;
 }
 
 header {

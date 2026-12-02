@@ -22,6 +22,7 @@ import { ReferenceStore } from '../../core/reference/reference-store';
 import { SessionService } from '../../core/session/session.service';
 import { fieldErrorMessage, focusFirstError, serverFieldErrors } from '../../shared/forms/form-errors';
 import { Button } from '../../shared/ui/button/button';
+import { LinkButton } from '../../shared/ui/button/link-button';
 import { ConfirmDialog } from '../../shared/ui/confirm-dialog/confirm-dialog';
 import { ErrorState } from '../../shared/ui/error-state/error-state';
 import { FormError } from '../../shared/ui/form-error/form-error';
@@ -58,7 +59,7 @@ import { CONTACT_GROUP_LIMITS, ContactGroup, contactGroupRoute } from './contact
  */
 @Component({
   selector: 'fc-contact-group-page',
-  imports: [
+  imports: [LinkButton, 
     Button,
     ConfirmDialog,
     ContactReferenceBlock,

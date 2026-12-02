@@ -3,7 +3,7 @@
 <p class="hint">{{ 'PRODUCT_CATALOG.ATTRIBUTES.HINT' | t }}</p>
 
 @if (writable()) {
-  <section class="create" aria-labelledby="create-heading">
+  <section class="create glass-panel" aria-labelledby="create-heading">
     <h2 id="create-heading">{{ 'PRODUCT_CATALOG.ATTRIBUTES.NEW' | t }}</h2>
     <form novalidate (submit)="onCreate($event)">
       @if (failure(); as message) {
@@ -30,7 +30,7 @@
   <p class="note" role="note">{{ 'PRODUCT_CATALOG.ATTRIBUTES.READ_ONLY' | t }}</p>
 }
 
-<section aria-labelledby="list-heading">
+<section class="glass-panel" aria-labelledby="list-heading">
   <h2 id="list-heading">{{ 'PRODUCT_CATALOG.ATTRIBUTES.LIST' | t }}</h2>
   @if (first.error()) {
     <fc-error-state

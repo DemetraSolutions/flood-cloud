@@ -383,7 +383,7 @@ describe('FidelityCardPage: the adjustment', () => {
     await view.view();
 
     expect(view.text()).toMatch(/FIDELITY_CARDS\.BALANCES\.CREDIT \{"amount":"15,00\s€"\}/);
-    expect(view.el().querySelector('fieldset')?.textContent).toContain('"points":"125"');
+    expect(view.el().querySelectorAll('fieldset')[1]?.textContent).toContain('"points":"125"');
     expect((view.control(L.type) as HTMLSelectElement).value).toBe('ct2');
     expect(view.save()!.disabled).toBe(false);
     backend()

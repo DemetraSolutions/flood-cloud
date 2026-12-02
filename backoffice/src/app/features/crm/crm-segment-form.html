@@ -6,14 +6,14 @@
     (retry)="reload()"
   />
   <p>
-    <a [routerLink]="listRoute()">{{ 'CRM.SEGMENTS.BACK' | t }}</a>
+    <a fc-button variant="secondary" [routerLink]="listRoute()">{{ 'CRM.SEGMENTS.BACK' | t }}</a>
   </p>
 } @else if (loading()) {
   <p role="status">{{ 'COMMON.LOADING' | t }}</p>
 } @else {
   <div class="head">
     <h2>{{ (isNew() ? 'CRM.SEGMENTS.NEW' : 'CRM.SEGMENTS.EDIT') | t }}</h2>
-    <a [routerLink]="listRoute()">{{ 'CRM.SEGMENTS.BACK' | t }}</a>
+    <a fc-button variant="secondary" [routerLink]="listRoute()">{{ 'CRM.SEGMENTS.BACK' | t }}</a>
   </div>
 
   <form id="crm-segment-form" novalidate (submit)="onSubmit($event)">
@@ -25,24 +25,27 @@
         </button>
       }
     }
-    <fc-text-field
-      [formField]="segmentForm.name"
-      autocomplete="off"
-      [label]="'CRM.SEGMENTS.FIELD.NAME' | t"
-      [hint]="'CRM.SEGMENTS.FIELD.NAME_HINT' | t: { max: limits.segmentName }"
-      [error]="error(segmentForm.name)"
-      (blurred)="segmentForm.name().markAsTouched()"
-    />
-    <fc-textarea
-      [formField]="segmentForm.description"
-      [rows]="2"
-      [label]="'CRM.SEGMENTS.FIELD.DESCRIPTION' | t"
-      [hint]="'CRM.SEGMENTS.FIELD.DESCRIPTION_HINT' | t: { max: limits.description }"
-      [error]="error(segmentForm.description)"
-      (blurred)="segmentForm.description().markAsTouched()"
-    />
+    <fieldset>
+      <legend>{{ 'COMMON.MAIN_DATA' | t }}</legend>
+      <fc-text-field
+        [formField]="segmentForm.name"
+        autocomplete="off"
+        [label]="'CRM.SEGMENTS.FIELD.NAME' | t"
+        [hint]="'CRM.SEGMENTS.FIELD.NAME_HINT' | t: { max: limits.segmentName }"
+        [error]="error(segmentForm.name)"
+        (blurred)="segmentForm.name().markAsTouched()"
+      />
+      <fc-textarea
+        [formField]="segmentForm.description"
+        [rows]="2"
+        [label]="'CRM.SEGMENTS.FIELD.DESCRIPTION' | t"
+        [hint]="'CRM.SEGMENTS.FIELD.DESCRIPTION_HINT' | t: { max: limits.description }"
+        [error]="error(segmentForm.description)"
+        (blurred)="segmentForm.description().markAsTouched()"
+      />
+    </fieldset>
 
-    <section aria-labelledby="crm-segment-conditions">
+    <section class="glass-panel" aria-labelledby="crm-segment-conditions">
       <h3 id="crm-segment-conditions">{{ 'CRM.SEGMENTS.CONDITIONS' | t }}</h3>
       @if (filterDraft(); as draft) {
         <fc-crm-condition-editor
@@ -57,7 +60,7 @@
       }
     </section>
 
-    <section class="preview" aria-labelledby="crm-segment-preview">
+    <section class="preview glass-panel" aria-labelledby="crm-segment-preview">
       <h3 id="crm-segment-preview">{{ 'CRM.SEGMENTS.PREVIEW.TITLE' | t }}</h3>
       <p class="note">{{ 'CRM.SEGMENTS.PREVIEW.NOTE' | t }}</p>
       <button fc-button variant="secondary" type="button" [loading]="previewing()" (click)="onPreview()">

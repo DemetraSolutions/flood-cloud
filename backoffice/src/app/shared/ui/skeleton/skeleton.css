@@ -8,7 +8,7 @@
   display: block;
   block-size: 1rem;
   border-radius: var(--radius-sm);
-  background: var(--color-surface-muted);
+  background: var(--glass-hover);
   animation: pulse var(--duration-slow) ease-in-out infinite;
 }
 

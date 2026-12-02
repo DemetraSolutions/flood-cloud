@@ -1,17 +1,23 @@
 :host {
-  display: block;
+  display: flex;
+  flex-direction: column;
+  gap: var(--page-gap);
   min-inline-size: 0;
 }
 
-.page-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-3);
+/* A dialog has no box of its own: it must not add a gap to the page. */
+:host > fc-confirm-dialog {
+  display: contents;
 }
 
-.page-header h1 {
-  margin-inline-end: auto;
+/* A record group notice that renders nothing must not add a gap. */
+:host > fc-record-group:empty {
+  display: none;
+}
+
+/* Blocks are spaced by the host gap, never by their own margins. */
+p {
+  margin: 0;
 }
 
 .note {
@@ -22,36 +28,6 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
-  margin-block: var(--space-2);
-}
-
-.sections ul {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
-  margin: var(--space-3) 0;
-  padding: 0;
-  border-block-end: 1px solid var(--color-border);
-  list-style: none;
-}
-
-.sections a {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
-  border-block-end: 3px solid transparent;
-  color: var(--color-text);
-  text-decoration: none;
-}
-
-.sections a:hover {
-  background: var(--color-surface-muted);
-}
-
-.sections a.active {
-  border-block-end-color: var(--color-primary);
-  font-weight: var(--font-weight-medium);
 }
 
 .file-input {

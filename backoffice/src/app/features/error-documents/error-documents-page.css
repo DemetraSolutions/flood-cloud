@@ -1,23 +1,18 @@
 :host {
-  display: block;
+  display: flex;
+  flex-direction: column;
+  gap: var(--page-gap);
   min-inline-size: 0;
 }
 
-.page-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-}
-
 .hint {
-  margin-block: 0 var(--space-3);
+  margin: 0;
   color: var(--color-text-muted);
 }
 
+/* Empty it is taken out of the flow (still a live region), so the page gap does not double. */
 .download-status {
-  margin-block: 0 var(--space-3);
-  min-block-size: 1.5em;
+  margin: 0;
   color: var(--color-text-muted);
 }
 
@@ -28,18 +23,18 @@
 .filters {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
-  align-items: end;
+  align-items: start;
   gap: var(--space-3);
-  margin-block-end: var(--space-3);
 }
 
 .detail-button {
   color: var(--color-danger);
 }
 
+/* Dialog content: the code, then the description. */
 .error-code {
-  margin-block: 0 var(--space-2);
-  font-weight: 600;
+  margin: 0;
+  font-weight: var(--font-weight-bold);
 }
 
 /* The description comes from the provider: shown as text, keeping its line breaks. */

@@ -6,7 +6,7 @@
     (retry)="reload()"
   />
   <p>
-    <a [routerLink]="listRoute()">{{ 'EMAIL_TEMPLATES.FORM.BACK' | t }}</a>
+    <a fc-button variant="secondary" [routerLink]="listRoute()">{{ 'EMAIL_TEMPLATES.FORM.BACK' | t }}</a>
   </p>
 } @else if (loading()) {
   <p role="status">{{ 'COMMON.LOADING' | t }}</p>
@@ -15,7 +15,7 @@
     [heading]="(isNew() ? 'EMAIL_TEMPLATES.FORM.NEW_TITLE' : 'EMAIL_TEMPLATES.FORM.EDIT_TITLE') | t"
   >
     <ng-container fcPageActions>
-      <a [routerLink]="listRoute()">{{ 'EMAIL_TEMPLATES.FORM.BACK' | t }}</a>
+      <a fc-button variant="secondary" [routerLink]="listRoute()">{{ 'EMAIL_TEMPLATES.FORM.BACK' | t }}</a>
       @if (canWrite()) {
         <button
           fc-button
@@ -47,50 +47,53 @@
           </button>
         }
       }
-      @if (isNew() && canWrite() && modelOptions().length > 0) {
-        <fc-select
-          [label]="'EMAIL_TEMPLATES.FORM.MODEL' | t"
-          [hint]="'EMAIL_TEMPLATES.FORM.MODEL_HINT' | t"
-          [placeholder]="'EMAIL_TEMPLATES.FORM.MODEL_NONE' | t"
-          [options]="modelOptions()"
-          [disabled]="modelBusy()"
-          [value]="modelChoice()"
-          (valueChange)="onModel($event)"
-        />
-      }
-      <fc-text-field
-        [formField]="templateForm.name"
-        autocomplete="off"
-        [label]="'EMAIL_TEMPLATES.FIELD.NAME' | t"
-        [error]="error(templateForm.name)"
-        (blurred)="templateForm.name().markAsTouched()"
-      />
-      <fc-textarea
-        [formField]="templateForm.text"
-        [rows]="8"
-        [label]="'EMAIL_TEMPLATES.FIELD.TEXT' | t"
-        [hint]="'EMAIL_TEMPLATES.FIELD.TEXT_HINT' | t"
-        [error]="error(templateForm.text)"
-        (blurred)="templateForm.text().markAsTouched()"
-      />
-      <fc-textarea
-        [formField]="templateForm.html"
-        code
-        [rows]="22"
-        [label]="'EMAIL_TEMPLATES.FIELD.HTML' | t"
-        [hint]="'EMAIL_TEMPLATES.FIELD.HTML_HINT' | t"
-        [error]="error(templateForm.html)"
-        (blurred)="templateForm.html().markAsTouched()"
-      />
-      <p class="placeholders">
-        {{ 'EMAIL_TEMPLATES.FIELD.PLACEHOLDERS' | t }}
-        @for (placeholder of placeholders; track placeholder) {
-          <code>{{ placeholder }}</code>
+      <fieldset>
+        <legend>{{ 'COMMON.MAIN_DATA' | t }}</legend>
+        @if (isNew() && canWrite() && modelOptions().length > 0) {
+          <fc-select
+            [label]="'EMAIL_TEMPLATES.FORM.MODEL' | t"
+            [hint]="'EMAIL_TEMPLATES.FORM.MODEL_HINT' | t"
+            [placeholder]="'EMAIL_TEMPLATES.FORM.MODEL_NONE' | t"
+            [options]="modelOptions()"
+            [disabled]="modelBusy()"
+            [value]="modelChoice()"
+            (valueChange)="onModel($event)"
+          />
         }
-      </p>
+        <fc-text-field
+          [formField]="templateForm.name"
+          autocomplete="off"
+          [label]="'EMAIL_TEMPLATES.FIELD.NAME' | t"
+          [error]="error(templateForm.name)"
+          (blurred)="templateForm.name().markAsTouched()"
+        />
+        <fc-textarea
+          [formField]="templateForm.text"
+          [rows]="8"
+          [label]="'EMAIL_TEMPLATES.FIELD.TEXT' | t"
+          [hint]="'EMAIL_TEMPLATES.FIELD.TEXT_HINT' | t"
+          [error]="error(templateForm.text)"
+          (blurred)="templateForm.text().markAsTouched()"
+        />
+        <fc-textarea
+          [formField]="templateForm.html"
+          code
+          [rows]="22"
+          [label]="'EMAIL_TEMPLATES.FIELD.HTML' | t"
+          [hint]="'EMAIL_TEMPLATES.FIELD.HTML_HINT' | t"
+          [error]="error(templateForm.html)"
+          (blurred)="templateForm.html().markAsTouched()"
+        />
+        <p class="placeholders">
+          {{ 'EMAIL_TEMPLATES.FIELD.PLACEHOLDERS' | t }}
+          @for (placeholder of placeholders; track placeholder) {
+            <code>{{ placeholder }}</code>
+          }
+        </p>
+      </fieldset>
     </form>
 
-    <section class="preview" aria-labelledby="preview-heading">
+    <section class="preview glass-panel" aria-labelledby="preview-heading">
       <h2 id="preview-heading">{{ 'EMAIL_TEMPLATES.PREVIEW.TITLE' | t }}</h2>
       <p class="hint">{{ 'EMAIL_TEMPLATES.PREVIEW.HINT' | t }}</p>
       <fc-email-preview [html]="model().html" [label]="previewLabel()" />

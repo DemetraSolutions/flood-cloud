@@ -7,13 +7,27 @@
 .stack {
   display: flex;
   flex-direction: column;
+  gap: var(--space-4);
+}
+
+/* A titled block of a section (h3 and its content). */
+section {
+  display: flex;
+  flex-direction: column;
   gap: var(--space-3);
+  min-inline-size: 0;
+}
+
+/* Blocks are spaced by the gap of their container, never by their own margins. */
+h3,
+p {
+  margin: 0;
 }
 
 .grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-3);
+  gap: var(--space-4);
 }
 
 @container (min-width: 34rem) {
@@ -26,24 +40,6 @@
   .grid.wide {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-}
-
-fieldset {
-  min-inline-size: 0;
-  margin: 0;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
-  padding: var(--space-3);
-}
-
-legend {
-  padding-inline: var(--space-1);
-  font-weight: var(--font-weight-medium);
-}
-
-fieldset > .stack,
-fieldset > .grid {
-  margin-block-start: var(--space-1);
 }
 
 .note {

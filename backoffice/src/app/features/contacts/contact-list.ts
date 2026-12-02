@@ -10,6 +10,7 @@ import { ReferenceStore } from '../../core/reference/reference-store';
 import { SessionService } from '../../core/session/session.service';
 import { failureMessage } from '../../shared/forms/form-errors';
 import { Button } from '../../shared/ui/button/button';
+import { LinkButton } from '../../shared/ui/button/link-button';
 import { Checkbox } from '../../shared/ui/checkbox/checkbox';
 import { ConfirmDialog } from '../../shared/ui/confirm-dialog/confirm-dialog';
 import { CursorPaginator } from '../../shared/ui/cursor-paginator/cursor-paginator';
@@ -61,7 +62,7 @@ export interface TrashReport {
  */
 @Component({
   selector: 'fc-contact-list',
-  imports: [
+  imports: [LinkButton, 
     Button,
     Can,
     CellTemplate,

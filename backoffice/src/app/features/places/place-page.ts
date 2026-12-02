@@ -25,6 +25,7 @@ import { StatusBadge } from '../../shared/ui/status-badge/status-badge';
 import { ToastService } from '../../shared/ui/toast/toast.service';
 import { PlaceState } from './place-state';
 import { exportSettings, importSettings, MAX_IMPORT_BYTES } from './settings-transfer';
+import { LinkButton } from '../../shared/ui/button/link-button';
 
 /**
  * Page of a place (`groups/:groupId/places/:placeId`) and of a new one
@@ -37,6 +38,7 @@ import { exportSettings, importSettings, MAX_IMPORT_BYTES } from './settings-tra
 @Component({
   selector: 'fc-place-page',
   imports: [
+    LinkButton,
     PageHeader,
     RecordGroup,
     ActionsMenu,

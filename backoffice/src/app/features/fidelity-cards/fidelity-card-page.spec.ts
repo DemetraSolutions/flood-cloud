@@ -138,7 +138,7 @@ describe('FidelityCardPage: loading', () => {
 describe('FidelityCardPage: balances', () => {
   it('shows the credit of a prepaid card and the points of each collection', async () => {
     const view = await renderCard(EDIT);
-    const balances = view.el().querySelectorAll('fieldset')[0];
+    const balances = view.el().querySelectorAll('fieldset')[1];
     expect(balances.querySelector('legend')?.textContent).toBe('FIDELITY_CARDS.BALANCES.TITLE');
     expect(balances.textContent).toContain('FIDELITY_CARDS.BALANCES.CREDIT {"amount":"12,50');
     const rows = [...balances.querySelectorAll('li')].map((li) => li.textContent?.trim());
@@ -148,7 +148,7 @@ describe('FidelityCardPage: balances', () => {
 
   it('marks only the collections that are not active', async () => {
     const view = await renderCard(EDIT);
-    const rows = [...view.el().querySelectorAll('fieldset')[0].querySelectorAll('li')];
+    const rows = [...view.el().querySelectorAll('fieldset')[1].querySelectorAll('li')];
     expect(rows[0].textContent).not.toContain('FIDELITY_CARDS.BALANCES.INACTIVE');
     expect(rows[1].textContent).toContain('FIDELITY_CARDS.BALANCES.INACTIVE');
   });
@@ -159,7 +159,7 @@ describe('FidelityCardPage: balances', () => {
         card: { points: [{ collectionId: 'pcX', name: null, points: 3, active: false }] },
       },
     });
-    expect(view.el().querySelector('fieldset')?.textContent).toContain(
+    expect(view.el().querySelectorAll('fieldset')[1]?.textContent).toContain(
       'FIDELITY_CARDS.COLLECTION_GONE',
     );
   });
@@ -181,7 +181,7 @@ describe('FidelityCardPage: balances', () => {
         },
       },
     });
-    const balances = view.el().querySelector('fieldset')!;
+    const balances = view.el().querySelectorAll('fieldset')[1];
     expect(balances.textContent).not.toContain('FIDELITY_CARDS.BALANCES.CREDIT');
     expect(balances.textContent).toContain('FIDELITY_CARDS.BALANCES.NO_POINTS');
   });
@@ -190,7 +190,7 @@ describe('FidelityCardPage: balances', () => {
     const view = await renderCard(EDIT, {
       reads: { card: { balance: null, points: [] } },
     });
-    expect(view.el().querySelector('fieldset')?.textContent).toContain(
+    expect(view.el().querySelectorAll('fieldset')[1]?.textContent).toContain(
       'FIDELITY_CARDS.BALANCES.CREDIT {"amount":""}',
     );
   });
@@ -212,7 +212,7 @@ describe('FidelityCardPage: balances', () => {
         },
       },
     });
-    expect(view.el().querySelector('fieldset')?.textContent).toContain(
+    expect(view.el().querySelectorAll('fieldset')[1]?.textContent).toContain(
       'FIDELITY_CARDS.BALANCES.NONE',
     );
     expect(view.button('FIDELITY_CARDS.BALANCES.ADJUST')).toBeUndefined();
@@ -312,7 +312,7 @@ describe('FidelityCardPage: balances', () => {
 describe('FidelityCardPage: customers of a card', () => {
   it('lists the customers with a link to their record', async () => {
     const view = await renderCard(EDIT);
-    const customers = view.el().querySelectorAll('fieldset')[1];
+    const customers = view.el().querySelectorAll('fieldset')[2];
     expect(customers.querySelector('legend')?.textContent).toBe('FIDELITY_CARDS.CUSTOMERS.TITLE');
     expect(customers.textContent).toContain('FIDELITY_CARDS.CUSTOMERS.EXPLANATION');
     const link = customers.querySelector('a')!;
@@ -323,7 +323,7 @@ describe('FidelityCardPage: customers of a card', () => {
 
   it('shows the customers as text, without a link, to a user without contacts:read', async () => {
     const view = await renderCard(EDIT, { permissions: NO_CONTACTS });
-    const customers = view.el().querySelectorAll('fieldset')[1];
+    const customers = view.el().querySelectorAll('fieldset')[2];
     expect(customers.querySelector('a')).toBeNull();
     expect(customers.querySelector('li')?.textContent?.trim()).toBe('Anna Bianchi');
   });
@@ -332,21 +332,21 @@ describe('FidelityCardPage: customers of a card', () => {
     const view = await renderCard(EDIT, {
       reads: { card: { contacts: [{ id: CONTACT_B, displayName: null }] } },
     });
-    expect(view.el().querySelectorAll('fieldset')[1].querySelector('a')?.textContent).toBe(
+    expect(view.el().querySelectorAll('fieldset')[2].querySelector('a')?.textContent).toBe(
       'FIDELITY_CARDS.CUSTOMER_UNNAMED',
     );
   });
 
   it('says how many more customers have the card than the ones listed', async () => {
     const view = await renderCard(EDIT, { reads: { card: { contactsCount: 25 } } });
-    expect(view.el().querySelectorAll('fieldset')[1].textContent).toContain(
+    expect(view.el().querySelectorAll('fieldset')[2].textContent).toContain(
       'FIDELITY_CARDS.CUSTOMERS.MORE {"count":24}',
     );
   });
 
   it('says that nobody has the card', async () => {
     const view = await renderCard(EDIT, { reads: { card: { contacts: [], contactsCount: 0 } } });
-    const customers = view.el().querySelectorAll('fieldset')[1];
+    const customers = view.el().querySelectorAll('fieldset')[2];
     expect(customers.querySelector('a')).toBeNull();
     expect(customers.textContent).toContain('FIDELITY_CARDS.CUSTOMERS.NONE');
     expect(customers.textContent).not.toContain('FIDELITY_CARDS.CUSTOMERS.MORE');

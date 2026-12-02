@@ -5,6 +5,7 @@ import { I18nService } from '../../core/i18n/i18n.service';
 import { Country } from '../../core/reference/countries';
 import { TPipe } from '../../core/i18n/t-pipe';
 import { Button } from '../../shared/ui/button/button';
+import { LinkButton } from '../../shared/ui/button/link-button';
 import { ConfirmDialog } from '../../shared/ui/confirm-dialog/confirm-dialog';
 import { DataTable } from '../../shared/ui/data-table/data-table';
 import { TableColumn } from '../../shared/ui/data-table/data-table.types';
@@ -34,7 +35,7 @@ type Deletion = { kind: 'country' } | { kind: 'area'; area: CountryArea };
  */
 @Component({
   selector: 'fc-country-page',
-  imports: [
+  imports: [LinkButton, 
     Button,
     ConfirmDialog,
     CountryEditor,

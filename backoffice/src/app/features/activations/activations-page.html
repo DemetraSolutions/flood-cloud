@@ -35,42 +35,44 @@
     id="activations-panel-invoices"
     aria-labelledby="activations-tab-invoices"
   >
-    <div class="month no-print">
-      <fc-text-field
-        type="month"
-        [label]="'ACTIVATIONS.MONTH' | t"
-        [hint]="'ACTIVATIONS.MONTH_HINT' | t"
-        [value]="selected()"
-        (valueChange)="onMonth($event)"
-      />
-    </div>
-    <p class="explanation" role="status">{{ explanation() }}</p>
+    <div class="glass-panel">
+      <div class="month no-print">
+        <fc-text-field
+          type="month"
+          [label]="'ACTIVATIONS.MONTH' | t"
+          [hint]="'ACTIVATIONS.MONTH_HINT' | t"
+          [value]="selected()"
+          (valueChange)="onMonth($event)"
+        />
+      </div>
+      <p class="explanation" role="status">{{ explanation() }}</p>
 
-    @if (canManage() && renewalBase(); as base) {
-      <section class="actions no-print" [attr.aria-label]="'ACTIVATIONS.ACTIONS' | t">
-        @if (base.frozen) {
-          <button fc-button variant="secondary" (click)="ask('unfreeze')">
-            {{ actionTexts.unfreeze.label | t: { year: base.year } }}
-          </button>
-        } @else {
-          <button fc-button variant="secondary" (click)="ask('freeze')">
-            {{ actionTexts.freeze.label | t: { year: base.year } }}
-          </button>
-        }
-        @if (monthClosed()) {
-          <button fc-button variant="secondary" (click)="ask('reopen')">
-            {{ actionTexts.reopen.label | t }}
-          </button>
-        } @else {
-          <button fc-button [disabled]="!baseFrozen()" (click)="ask('close')">
-            {{ actionTexts.close.label | t }}
-          </button>
-        }
-        @if (!monthClosed() && !baseFrozen()) {
-          <p class="note">{{ 'ACTIVATIONS.BASE_NOT_FROZEN' | t: { year: base.year } }}</p>
-        }
-      </section>
-    }
+      @if (canManage() && renewalBase(); as base) {
+        <section class="actions no-print" [attr.aria-label]="'ACTIVATIONS.ACTIONS' | t">
+          @if (base.frozen) {
+            <button fc-button variant="secondary" (click)="ask('unfreeze')">
+              {{ actionTexts.unfreeze.label | t: { year: base.year } }}
+            </button>
+          } @else {
+            <button fc-button variant="secondary" (click)="ask('freeze')">
+              {{ actionTexts.freeze.label | t: { year: base.year } }}
+            </button>
+          }
+          @if (monthClosed()) {
+            <button fc-button variant="secondary" (click)="ask('reopen')">
+              {{ actionTexts.reopen.label | t }}
+            </button>
+          } @else {
+            <button fc-button [disabled]="!baseFrozen()" (click)="ask('close')">
+              {{ actionTexts.close.label | t }}
+            </button>
+          }
+          @if (!monthClosed() && !baseFrozen()) {
+            <p class="note">{{ 'ACTIVATIONS.BASE_NOT_FROZEN' | t: { year: base.year } }}</p>
+          }
+        </section>
+      }
+    </div>
 
     @if (notice(); as message) {
       <section class="notice" role="alert">

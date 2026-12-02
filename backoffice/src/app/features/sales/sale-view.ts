@@ -1,5 +1,14 @@
 import { DOCUMENT } from '@angular/common';
-import { Component, computed, inject, input, output } from '@angular/core';
+import {
+  afterNextRender,
+  Component,
+  computed,
+  inject,
+  Injector,
+  input,
+  output,
+  signal,
+} from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { GroupFeatures } from '../../core/groups/group-features';
 import { formatNumber } from '../../core/i18n/format';
@@ -13,6 +22,7 @@ import { TableColumn } from '../../shared/ui/data-table/data-table.types';
 import { CellTemplate } from '../../shared/ui/data-table/table-templates';
 import { PageHeader } from '../../shared/ui/page-header/page-header';
 import { BadgeTone, StatusBadge } from '../../shared/ui/status-badge/status-badge';
+import { TabItem, TabList } from '../../shared/ui/tab-list/tab-list';
 import { abbreviateId } from '../activity-log/activity-log.types';
 import { contactRoute } from '../contacts/contact.types';
 import { RecordGroup } from '../groups/record-group';
@@ -41,6 +51,11 @@ interface ReviewBadge {
   readonly text: string;
 }
 
+/** The tabs of the page, in order; the dictionary has `SALES.TAB.<ID>` for each. */
+type Section = 'details' | 'products' | 'totals' | 'refunds' | 'review';
+
+const SECTION_ORDER: readonly Section[] = ['details', 'products', 'totals', 'refunds', 'review'];
+
 /** A line of the sale with the key the table tracks it by (lines have no identity of their own). */
 type Keyed<T> = T & { readonly key: string };
 
@@ -54,7 +69,8 @@ type Keyed<T> = T & { readonly key: string };
  * ({@link SaleReview}: check, anomalies, invoice, operations), with a badge in the header for each
  * of them that needs a look (anomalies, differences of the check, an invoice not sent) that leads
  * to its section, the quantity returned of each line and the value returned, and the actions in
- * the header ({@link SaleActions}), which read the sale again through `reload`. While the sale is
+ * the header ({@link SaleActions}), which read the sale again through `reload`. The content is
+ * split in tabs: details, products, totals and payments, refunds (only when there are) and checks. While the sale is
  * read again the page is marked busy.
  */
 @Component({
@@ -69,6 +85,7 @@ type Keyed<T> = T & { readonly key: string };
     SaleActions,
     SaleReview,
     StatusBadge,
+    TabList,
     TPipe,
   ],
   templateUrl: './sale-view.html',
@@ -80,6 +97,7 @@ export class SaleView {
   private readonly session = inject(SessionService);
   private readonly features = inject(GroupFeatures);
   private readonly document = inject(DOCUMENT);
+  private readonly injector = inject(Injector);
 
   readonly groupId = input.required<string>();
   readonly sale = input.required<SaleDetail>();
@@ -175,6 +193,19 @@ export class SaleView {
     return rows;
   }
 
+  private readonly requested = signal<Section>('details');
+  /** The tabs: the refunds only when the sale has them. */
+  private readonly sections = computed(() =>
+    SECTION_ORDER.filter((id) => id !== 'refunds' || this.refunds().length > 0),
+  );
+  /** The tab shown: the requested one while it applies, otherwise the first. */
+  protected readonly section = computed(() =>
+    this.sections().includes(this.requested()) ? this.requested() : this.sections()[0],
+  );
+  protected readonly tabs = computed<TabItem[]>(() =>
+    this.sections().map((id) => ({ id, label: this.i18n.t(`SALES.TAB.${id.toUpperCase()}`) })),
+  );
+
   protected readonly lines = computed<Keyed<SaleProduct>[]>(() =>
     this.sale().products.map((product, index) => ({ ...product, key: String(index) })),
   );
@@ -229,10 +260,18 @@ export class SaleView {
     return receiptNumberText(this.t, value);
   }
 
-  /** Takes the focus to the section a badge of the header leads to (the browser scrolls to it). */
+  protected select(id: string): void {
+    this.requested.set(id as Section);
+  }
+
+  /**
+   * Opens the tab of the checks and takes the focus to the section a badge of the header leads
+   * to (the browser scrolls to it once the tab is shown).
+   */
   protected jump(event: Event, id: string): void {
     event.preventDefault();
-    this.document.getElementById(id)!.focus();
+    this.requested.set('review');
+    afterNextRender(() => this.document.getElementById(id)!.focus(), { injector: this.injector });
   }
 
   private readonly t = (key: string, params?: Readonly<Record<string, string | number>>): string =>

@@ -63,6 +63,51 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
+describe('SecurityPolicyPage: tabs', () => {
+  const tabs = (root: HTMLElement) => [...root.querySelectorAll<HTMLElement>('[role=tab]')];
+  const selected = (root: HTMLElement) =>
+    tabs(root).find((t) => t.getAttribute('aria-selected') === 'true')?.id;
+  const panel = (root: HTMLElement, id: string) =>
+    root.querySelector<HTMLElement>(`#policy-panel-${id}`)!;
+
+  it('has a tab per setting with its panel, the notices staying above them', async () => {
+    const { root, load } = await render();
+    await load({ ...POLICY, sources: { ...POLICY.sources, nonBrowserRequests: 'forced' } });
+    expect(tabs(root).map((t) => t.textContent?.trim())).toEqual([
+      'SECURITY_POLICY.SECTION.NON_BROWSER',
+      'SECURITY_POLICY.SECTION.LIMITS',
+      'SECURITY_POLICY.SECTION.MCP',
+    ]);
+    expect(selected(root)).toBe('policy-tab-non-browser');
+    for (const id of ['non-browser', 'limits', 'mcp']) {
+      expect(panel(root, id).getAttribute('role')).toBe('tabpanel');
+      expect(panel(root, id).getAttribute('aria-labelledby')).toBe(`policy-tab-${id}`);
+      expect(panel(root, id).hidden).toBe(id !== 'non-browser');
+      expect(panel(root, id).closest('form')).not.toBeNull();
+    }
+    const notice = root.querySelector('.notice')!;
+    expect(
+      notice.compareDocumentPosition(tabs(root)[0]) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it('shows the panel of the clicked tab and keeps the choices of the other ones', async () => {
+    const { root, load, view, choose } = await render();
+    await load();
+    await choose('nonBrowserRequests', 'block');
+    tabs(root)[2].click();
+    await view();
+    expect(selected(root)).toBe('policy-tab-mcp');
+    expect(panel(root, 'mcp').hidden).toBe(false);
+    expect(panel(root, 'non-browser').hidden).toBe(true);
+    tabs(root)[0].click();
+    await view();
+    expect(
+      root.querySelector<HTMLInputElement>('input[name=nonBrowserRequests][value=block]')!.checked,
+    ).toBe(true);
+  });
+});
+
 describe('SecurityPolicyPage: reading', () => {
   it('shows two legends, the choices, the sources and the thresholds read only', async () => {
     const { root, view, load, radio } = await render();
@@ -84,7 +129,7 @@ describe('SecurityPolicyPage: reading', () => {
       'SECURITY_POLICY.MCP.TITLE',
     ]);
     expect(radio('mcpTokens', 'disabled').checked).toBe(true);
-    expect(root.querySelector('fieldset:last-of-type')?.getAttribute('aria-describedby')).toBe(
+    expect(root.querySelector('#policy-panel-mcp fieldset')?.getAttribute('aria-describedby')).toBe(
       'mcp-help',
     );
     expect(radio('nonBrowserRequests', 'report').checked).toBe(true);

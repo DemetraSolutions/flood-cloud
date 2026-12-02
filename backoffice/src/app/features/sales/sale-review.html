@@ -8,7 +8,7 @@
 </ng-template>
 
 @if (check(); as serverCheck) {
-  <section aria-labelledby="sale-check">
+  <section class="glass-panel" aria-labelledby="sale-check">
     <h2 id="sale-check" tabindex="-1">{{ 'SALES.SECTION.CHECK' | t }}</h2>
     <p class="note">{{ 'SALES.CHECK.INTRO' | t }}</p>
     <p class="row">
@@ -53,7 +53,7 @@
   </section>
 }
 
-<section aria-labelledby="sale-anomalies">
+<section class="glass-panel" aria-labelledby="sale-anomalies">
   <h2 id="sale-anomalies" tabindex="-1">{{ 'SALES.SECTION.ANOMALIES' | t }}</h2>
   <p class="note">{{ 'SALES.ANOMALIES.INTRO' | t }}</p>
   @if (anomalies().length > 0) {
@@ -70,7 +70,7 @@
 </section>
 
 @if (invoice(); as invoiceDetail) {
-  <section aria-labelledby="sale-invoice">
+  <section class="glass-panel" aria-labelledby="sale-invoice">
     <h2 id="sale-invoice" tabindex="-1">{{ 'SALES.SECTION.INVOICE' | t }}</h2>
     <p class="row">
       @if (invoiceNumber() !== '') {
@@ -98,7 +98,7 @@
 }
 
 @if (operations().length > 0) {
-  <section aria-labelledby="sale-operations">
+  <section class="glass-panel" aria-labelledby="sale-operations">
     <h2 id="sale-operations">{{ 'SALES.SECTION.OPERATIONS' | t }}</h2>
     <fc-data-table
       [caption]="'SALES.OPERATIONS.TABLE' | t"

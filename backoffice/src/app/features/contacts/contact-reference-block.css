@@ -13,7 +13,8 @@
 }
 
 .block h2,
-.block p {
+.block p,
+.block ul {
   margin: 0;
 }
 

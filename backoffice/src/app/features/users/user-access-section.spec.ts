@@ -189,7 +189,8 @@ describe('UserAccessSection: editing', () => {
     const { fixture, root } = await render({ user });
     expect(() => findControl(fixture, 'USERS.FORM.PASSWORD')).toThrow();
     expect(root.querySelector('fc-password-generator')).toBeNull();
-    expect(root.querySelector('fieldset legend')?.textContent).toContain('USERS.FORM.PIN');
+    expect(root.querySelector('fieldset legend')?.textContent).toContain('COMMON.ACCOUNT_DATA');
+    expect([...root.querySelectorAll('legend')].at(-1)?.textContent).toContain('USERS.FORM.PIN');
     expect(root.querySelector('fc-user-pin')).not.toBeNull();
     expect((findControl(fixture, 'USERS.FORM.USERNAME') as HTMLInputElement).value).toBe(
       'luca.bianchi',

@@ -519,7 +519,7 @@ describe('UserForm: error badges', () => {
     control('USERS.FORM.USERNAME').dispatchEvent(new Event('blur'));
     await view();
     expect(tab('access').querySelector('fc-status-badge')?.textContent).toContain(
-      'USERS.SECTION_ERRORS {"count":1}',
+      'TAB_LIST.ERRORS {"count":1}',
     );
     expect(tab('profile').querySelector('fc-status-badge')).toBeNull();
   });
@@ -528,7 +528,7 @@ describe('UserForm: error badges', () => {
     const { tab, submit } = await render(NEW);
     await submit();
     expect(tab('access').querySelector('fc-status-badge')?.textContent).toContain(
-      'USERS.SECTION_ERRORS {"count":2}',
+      'TAB_LIST.ERRORS {"count":2}',
     );
     expect(tab('scope').querySelector('fc-status-badge')).toBeNull();
   });
@@ -547,7 +547,7 @@ describe('UserForm: error badges', () => {
       });
     await view();
     expect(tab('profile').querySelector('fc-status-badge')?.textContent).toContain(
-      'USERS.SECTION_ERRORS {"count":1}',
+      'TAB_LIST.ERRORS {"count":1}',
     );
   });
 });

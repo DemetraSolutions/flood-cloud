@@ -10,9 +10,9 @@
   position: relative;
   max-inline-size: 100%;
   overflow-x: auto;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-xl);
+  background: var(--glass-bg);
 }
 
 table {
@@ -24,14 +24,16 @@ table {
 th,
 td {
   padding: var(--space-2) var(--space-3);
-  border-block-end: 1px solid var(--color-border);
+  border-block-end: 1px solid var(--glass-border);
   text-align: start;
   vertical-align: middle;
+  font-variant-numeric: tabular-nums;
 }
 
+/* Header: muted, small, no fill (flood-ai data-table). */
 thead th {
-  background: var(--color-surface-muted);
-  font-weight: var(--font-weight-bold);
+  color: var(--color-text-muted);
+  font-weight: var(--font-weight-medium);
   white-space: nowrap;
 }
 
@@ -40,7 +42,7 @@ tbody tr:last-child > * {
 }
 
 tbody tr:hover {
-  background: var(--color-surface-muted);
+  background: var(--glass-hover);
 }
 
 tbody th {
@@ -71,7 +73,7 @@ tbody th {
 }
 
 .sort:hover {
-  background: var(--color-border);
+  background: var(--glass-hover);
 }
 
 [data-align='end'] .sort {

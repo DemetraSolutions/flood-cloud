@@ -153,7 +153,7 @@ describe('buildProfilePatch', () => {
 
 async function render(
   overrides: Parameters<typeof fakeProfile>[0] = {},
-  { waitForRequests = true } = {},
+  { waitForRequests = true, tab = 'personal' as string | null } = {},
 ) {
   sessionStorage.clear();
   const encode = vi.fn<(file: File) => Promise<string>>();
@@ -178,6 +178,16 @@ async function render(
     await settle();
   }
   const root = fixture.nativeElement as HTMLElement;
+  if (tab !== null) {
+    // Save is offered on the personal data tab, the one with the form.
+    root.querySelector<HTMLButtonElement>(`#profile-tab-${tab}`)?.click();
+    if (waitForRequests) {
+      await fixture.whenStable();
+    } else {
+      fixture.detectChanges();
+      await settle();
+    }
+  }
   const save = () => root.querySelector<HTMLButtonElement>('button[type=submit]')!;
   const alert = () => root.querySelector<HTMLElement>('fc-form-error');
   const rows = () =>
@@ -200,6 +210,54 @@ describe('ProfilePage', () => {
     backend().verify();
     vi.restoreAllMocks();
     document.body.replaceChildren();
+  });
+
+  describe('tabs', () => {
+    const tabs = (root: HTMLElement) => [...root.querySelectorAll<HTMLElement>('[role=tab]')];
+    const selected = (root: HTMLElement) =>
+      tabs(root).find((t) => t.getAttribute('aria-selected') === 'true')?.id;
+    const panel = (root: HTMLElement, id: string) =>
+      root.querySelector<HTMLElement>(`#profile-panel-${id}`)!;
+
+    it('opens on the account, with a panel wired to each tab', async () => {
+      const { root } = await render({}, { tab: null });
+      expect(tabs(root).map((t) => t.id)).toEqual([
+        'profile-tab-account',
+        'profile-tab-personal',
+        'profile-tab-pin',
+      ]);
+      expect(selected(root)).toBe('profile-tab-account');
+      for (const id of ['account', 'personal', 'pin']) {
+        expect(panel(root, id).getAttribute('role')).toBe('tabpanel');
+        expect(panel(root, id).getAttribute('aria-labelledby')).toBe(`profile-tab-${id}`);
+        expect(panel(root, id).hidden).toBe(id !== 'account');
+      }
+    });
+
+    it('offers Save in the header only on the personal data tab, which holds the form', async () => {
+      const { root, fixture } = await render({}, { tab: null });
+      const saveButton = () => root.querySelector('button[form=profile-form]');
+      expect(saveButton()).toBeNull();
+      root.querySelector<HTMLButtonElement>('#profile-tab-personal')!.click();
+      await fixture.whenStable();
+      expect(saveButton()?.getAttribute('form')).toBe('profile-form');
+      expect(panel(root, 'personal').closest('form')?.id).toBe('profile-form');
+      root.querySelector<HTMLButtonElement>('#profile-tab-pin')!.click();
+      await fixture.whenStable();
+      expect(panel(root, 'pin').hidden).toBe(false);
+      expect(panel(root, 'pin').closest('form')).toBeNull();
+      expect(saveButton()).toBeNull();
+    });
+
+    it('keeps the unsaved changes while another tab is shown', async () => {
+      const { root, fixture, value } = await render();
+      await typeInto(fixture, FIRST, 'Luigi');
+      root.querySelector<HTMLButtonElement>('#profile-tab-account')!.click();
+      await fixture.whenStable();
+      root.querySelector<HTMLButtonElement>('#profile-tab-personal')!.click();
+      await fixture.whenStable();
+      expect(value(FIRST)).toBe('Luigi');
+    });
   });
 
   it('shows the read-only account data', async () => {
@@ -380,7 +438,7 @@ describe('ProfilePage', () => {
   describe('avatar', () => {
     it('shows the initials of the user and no image', async () => {
       const { root } = await render();
-      expect(root.querySelector('legend')?.textContent).toBe('AVATAR.LABEL');
+      expect(root.querySelector('fc-avatar-field legend')?.textContent).toBe('AVATAR.LABEL');
       expect(root.querySelector('fc-avatar')?.textContent?.trim()).toBe('MR');
       expect(root.querySelector('fc-avatar img')).toBeNull();
     });

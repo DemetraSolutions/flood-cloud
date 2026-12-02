@@ -28,6 +28,7 @@ function capitalized(text: string): string {
   selector: 'fc-stats-dashboard',
   imports: [StatsView, TabList, TPipe],
   templateUrl: './dashboard.html',
+  styleUrl: '../stats-tabs.css',
 })
 export class Dashboard {
   private readonly router = inject(Router);

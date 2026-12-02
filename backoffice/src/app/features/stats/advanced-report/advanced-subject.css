@@ -4,8 +4,8 @@
 
 details {
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
+  border-radius: var(--radius-lg);
+  background: var(--glass-bg);
 }
 
 summary {

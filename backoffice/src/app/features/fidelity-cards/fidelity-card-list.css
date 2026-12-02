@@ -1,27 +1,18 @@
 :host {
-  display: block;
+  display: flex;
+  flex-direction: column;
+  gap: var(--page-gap);
   min-inline-size: 0;
 }
 
-.page-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-}
-
-.import-export {
-  margin-inline-start: auto;
-}
-
 .hint {
+  margin: 0;
   color: var(--color-text-muted);
 }
 
 .filters {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
-  align-items: end;
+  align-items: start;
   gap: var(--space-3);
-  margin-block-end: var(--space-3);
 }

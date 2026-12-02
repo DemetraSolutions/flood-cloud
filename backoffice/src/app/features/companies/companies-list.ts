@@ -10,6 +10,7 @@ import { Countries } from '../../core/reference/countries';
 import { SessionService } from '../../core/session/session.service';
 import { ActionsMenu } from '../../shared/ui/actions-menu/actions-menu';
 import { Button } from '../../shared/ui/button/button';
+import { LinkButton } from '../../shared/ui/button/link-button';
 import { Checkbox } from '../../shared/ui/checkbox/checkbox';
 import { CursorPaginator } from '../../shared/ui/cursor-paginator/cursor-paginator';
 import { DataTable } from '../../shared/ui/data-table/data-table';
@@ -47,7 +48,7 @@ type QueryChange = Record<string, string | null>;
  */
 @Component({
   selector: 'fc-companies-list',
-  imports: [
+  imports: [LinkButton, 
     ActionsMenu,
     Button,
     Can,

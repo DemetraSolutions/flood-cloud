@@ -97,6 +97,7 @@ describe('ProductGeneral', () => {
   it('shows every card when the group has every feature', async () => {
     const { legends } = await render();
     expect(legends()).toEqual([
+      'COMMON.MAIN_DATA',
       'PRODUCTS.CARD.STATE',
       'PRODUCT_CATEGORIES.INTEGRATIONS.TITLE',
       'PRODUCTS.CARD.SERVICE',
@@ -113,7 +114,12 @@ describe('ProductGeneral', () => {
     const { host, legends, labels, view } = await render();
     host.features.set(features(false));
     await view();
-    expect(legends()).toEqual(['PRODUCTS.CARD.STATE', 'PRODUCT_CATEGORIES.INTEGRATIONS.TITLE', 'PRODUCTS.CARD.PERIOD']);
+    expect(legends()).toEqual([
+      'COMMON.MAIN_DATA',
+      'PRODUCTS.CARD.STATE',
+      'PRODUCT_CATEGORIES.INTEGRATIONS.TITLE',
+      'PRODUCTS.CARD.PERIOD',
+    ]);
     for (const label of [
       'PRODUCTS.FIELD.FAVORITE_HANDHELD',
       'PRODUCT_CATEGORIES.FIELD.POS',

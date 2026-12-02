@@ -8,8 +8,8 @@
   max-inline-size: 100%;
   overflow-x: auto;
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
+  border-radius: var(--radius-lg);
+  background: var(--glass-bg);
 }
 
 table {
@@ -28,8 +28,8 @@ td {
 }
 
 thead th {
-  background: var(--color-surface-muted);
-  font-weight: var(--font-weight-bold);
+  color: var(--color-text-muted);
+  font-weight: var(--font-weight-medium);
   white-space: nowrap;
 }
 
@@ -43,6 +43,10 @@ tbody tr:last-child > * {
 
 [data-align='end'] {
   text-align: end;
+}
+
+.delta > [aria-hidden='true'] {
+  margin-inline-end: var(--space-1);
 }
 
 .delta {

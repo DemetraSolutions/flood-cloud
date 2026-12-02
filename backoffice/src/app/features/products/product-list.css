@@ -1,35 +1,31 @@
 :host {
-  display: block;
+  display: flex;
+  flex-direction: column;
+  gap: var(--page-gap);
   min-inline-size: 0;
 }
 
-.import-export {
-  margin-inline-start: auto;
-}
-
-.page-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
+/* A dialog has no box of its own: it must not add a gap to the page. */
+:host > fc-confirm-dialog {
+  display: contents;
 }
 
 .new {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-3);
+  gap: var(--space-2);
 }
 
 .hint {
+  margin: 0;
   color: var(--color-text-muted);
 }
 
 .filters {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
-  align-items: end;
+  align-items: start;
   gap: var(--space-3);
-  margin-block-end: var(--space-3);
 }
 
 .bulk {
@@ -37,21 +33,25 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3);
-  margin-block-end: var(--space-2);
+}
+
+/* The bulk bar renders nothing while no row can be selected: it must not add a gap. */
+.bulk:empty {
+  display: none;
 }
 
 .report {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: var(--space-2);
-  margin-block-end: var(--space-3);
-  padding: var(--space-3);
+  gap: var(--space-3);
+  padding: var(--space-4);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
 }
 
 .report h2,
+.report ul,
 .report p {
   margin: 0;
 }

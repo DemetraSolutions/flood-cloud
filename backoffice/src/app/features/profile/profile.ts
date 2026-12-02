@@ -31,8 +31,10 @@ import {
 } from '../../shared/forms/form-errors';
 import { initialsOf } from '../../shared/ui/avatar/avatar';
 import { Button } from '../../shared/ui/button/button';
+import { LinkButton } from '../../shared/ui/button/link-button';
 import { FormError } from '../../shared/ui/form-error/form-error';
 import { Select } from '../../shared/ui/select/select';
+import { TabItem, TabList } from '../../shared/ui/tab-list/tab-list';
 import { TextField } from '../../shared/ui/text-field/text-field';
 import { ToastService } from '../../shared/ui/toast/toast.service';
 import { PosOptionsFields, FavoritesChoice } from '../users/pos-options-fields';
@@ -56,6 +58,11 @@ export interface ProfileModel {
   /** The user's own point-of-sale preferences. */
   pos: { options: PosOptionsModel };
 }
+
+/** The tabs of the page, in order; the dictionary has `PROFILE.SECTION.<ID>` for each. */
+type Section = 'account' | 'personal' | 'pin';
+
+const SECTION_ORDER: readonly Section[] = ['account', 'personal', 'pin'];
 
 const TEXT_FIELDS = ['firstName', 'lastName', 'email', 'phone'] as const;
 const PHONE_PATTERN = /^[0-9 +\-()]*$/;
@@ -128,8 +135,8 @@ export function buildProfilePatch(model: ProfileModel, profile: Profile | null):
 }
 
 /**
- * Profile page: read-only account data (username, role, perimeter) and a form for the personal
- * data. Only the changed fields are sent; server `422` errors land on the fields.
+ * Profile page in three tabs: the read-only account data (username, role, perimeter), a form for
+ * the personal data (with the cash preferences) and the own PIN, which saves on its own. Only the changed fields are sent; server `422` errors land on the fields.
  */
 @Component({
   selector: 'fc-profile',
@@ -137,12 +144,14 @@ export function buildProfilePatch(model: ProfileModel, profile: Profile | null):
     PageHeader,
     AvatarField,
     Button,
+    LinkButton,
     FormError,
     FormField,
     OwnPin,
     PosOptionsFields,
     RouterLink,
     Select,
+    TabList,
     TextField,
     TPipe,
   ],
@@ -168,6 +177,14 @@ export class ProfilePage {
   protected readonly patch = computed(() => buildProfilePatch(this.model(), this.session.me()));
   protected readonly hasChanges = computed(() => Object.keys(this.patch()).length > 0);
   protected readonly failure = signal<string | null>(null);
+  /** The tab shown. The header offers Save only on the personal data tab, the one with the form. */
+  protected readonly section = signal<Section>('account');
+  protected readonly tabs = computed<TabItem[]>(() =>
+    SECTION_ORDER.map((id) => ({
+      id,
+      label: this.i18n.t(`PROFILE.SECTION.${id.toUpperCase()}`),
+    })),
+  );
   protected readonly submitting = computed(() => this.profileForm().submitting());
   protected readonly languages = SUPPORTED_LANGUAGES.map((language) => ({
     value: language,
@@ -197,6 +214,10 @@ export class ProfilePage {
   protected readonly favorites = computed<readonly FavoritesChoice[] | null>(() =>
     this.favoritesResource.hasValue() ? this.favoritesResource.value().data : null,
   );
+
+  protected select(id: string): void {
+    this.section.set(id as Section);
+  }
 
   /** Display name of a role. */
   protected roleLabel(role: Role): string {

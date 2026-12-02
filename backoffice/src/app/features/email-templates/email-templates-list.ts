@@ -10,6 +10,7 @@ import { DEFAULT_LANGUAGE } from '../../core/i18n/language';
 import { TPipe } from '../../core/i18n/t-pipe';
 import { ReferenceStore } from '../../core/reference/reference-store';
 import { Button } from '../../shared/ui/button/button';
+import { LinkButton } from '../../shared/ui/button/link-button';
 import { ConfirmDialog } from '../../shared/ui/confirm-dialog/confirm-dialog';
 import { CursorPaginator } from '../../shared/ui/cursor-paginator/cursor-paginator';
 import { DataTable } from '../../shared/ui/data-table/data-table';
@@ -43,7 +44,7 @@ interface Blocked {
  */
 @Component({
   selector: 'fc-email-templates-list',
-  imports: [
+  imports: [LinkButton, 
     Button,
     Can,
     CellTemplate,

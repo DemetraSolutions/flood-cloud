@@ -9,10 +9,12 @@
   z-index: var(--z-drawer);
   max-block-size: 18rem;
   overflow-y: auto;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-md, 0 4px 12px rgb(0 0 0 / 0.15));
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-lg);
+  background: var(--glass-bg-strong);
+  -webkit-backdrop-filter: var(--glass-blur-strong);
+  backdrop-filter: var(--glass-blur-strong);
+  box-shadow: var(--shadow-lg);
 }
 
 ul {
@@ -27,8 +29,8 @@ li {
 }
 
 li.active {
-  background: var(--color-primary);
-  color: var(--color-on-primary);
+  background: var(--nav-active-bg);
+  color: var(--color-on-primary-soft);
 }
 
 li[aria-selected='true'] {
@@ -50,4 +52,8 @@ li[aria-selected='true'] {
 .row .control {
   flex: 1;
   min-inline-size: 0;
+}
+
+.note button {
+  margin-inline-start: var(--space-2);
 }

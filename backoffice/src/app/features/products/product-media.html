@@ -44,20 +44,23 @@
       (picked)="addToGallery($event)"
     />
   </fieldset>
-  <fc-text-field
-    [formField]="form().internalFileName"
-    autocomplete="off"
-    [label]="'PRODUCT_CATEGORIES.MEDIA.INTERNAL_FILE_NAME' | t"
-    [error]="error(form().internalFileName)"
-    (blurred)="form().internalFileName().markAsTouched()"
-  />
-  <fc-text-field
-    [formField]="form().externalUrl"
-    type="url"
-    autocomplete="off"
-    [label]="'PRODUCT_CATEGORIES.MEDIA.EXTERNAL_URL' | t"
-    [hint]="'PRODUCT_CATEGORIES.MEDIA.EXTERNAL_URL_HINT' | t"
-    [error]="error(form().externalUrl)"
-    (blurred)="form().externalUrl().markAsTouched()"
-  />
+  <fieldset>
+    <legend>{{ 'PRODUCTS.MEDIA.FILES' | t }}</legend>
+    <fc-text-field
+      [formField]="form().internalFileName"
+      autocomplete="off"
+      [label]="'PRODUCT_CATEGORIES.MEDIA.INTERNAL_FILE_NAME' | t"
+      [error]="error(form().internalFileName)"
+      (blurred)="form().internalFileName().markAsTouched()"
+    />
+    <fc-text-field
+      [formField]="form().externalUrl"
+      type="url"
+      autocomplete="off"
+      [label]="'PRODUCT_CATEGORIES.MEDIA.EXTERNAL_URL' | t"
+      [hint]="'PRODUCT_CATEGORIES.MEDIA.EXTERNAL_URL_HINT' | t"
+      [error]="error(form().externalUrl)"
+      (blurred)="form().externalUrl().markAsTouched()"
+    />
+  </fieldset>
 }

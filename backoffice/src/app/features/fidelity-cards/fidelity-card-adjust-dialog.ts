@@ -76,6 +76,7 @@ export function entryIssue(
   selector: 'fc-fidelity-card-adjust-dialog',
   imports: [Button, Dialog, FormError, Select, TextField, TPipe],
   templateUrl: './fidelity-card-adjust-dialog.html',
+  styleUrl: './fidelity-card-adjust-dialog.css',
 })
 export class FidelityCardAdjustDialog {
   private readonly api = inject(FidelityCardApi);

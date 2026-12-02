@@ -12,48 +12,79 @@
   line-height: 1;
   text-decoration: none;
   cursor: pointer;
-  transition: background-color var(--duration-fast) var(--easing-standard);
+  transition:
+    transform var(--duration-lift) var(--easing-standard),
+    background var(--duration-lift) var(--easing-standard),
+    border-color var(--duration-lift) var(--easing-standard),
+    box-shadow var(--duration-lift) var(--easing-standard);
 }
 
+/* Primary: brand gradient with glow, white text (4.5:1 on both ends of the gradient). */
 :host([data-variant='primary']) {
-  background: var(--color-primary);
-  color: var(--color-on-primary);
+  border-color: transparent;
+  background: var(--gradient-primary);
+  box-shadow: var(--shadow-glow);
+  color: var(--color-on-brand);
 }
 
 :host([data-variant='primary']:hover:not(:disabled)) {
-  background: var(--color-primary-hover);
+  box-shadow: var(--shadow-glow-hover);
 }
 
+/* Secondary: glass button. */
 :host([data-variant='secondary']) {
-  background: var(--color-surface);
-  color: var(--color-text);
+  background: linear-gradient(135deg, var(--glass-hover), var(--glass-bg));
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
   border-color: var(--color-border-strong);
+  box-shadow: var(--shadow-sm);
+  color: var(--color-text);
 }
 
 :host([data-variant='secondary']:hover:not(:disabled)) {
-  background: var(--color-surface-muted);
+  background: var(--glass-hover);
+  border-color: var(--color-text-muted);
 }
 
+/* Danger: strong red with white text (flood-ai destructive). */
 :host([data-variant='danger']) {
-  background: var(--color-danger);
-  color: var(--color-on-danger);
+  border-color: var(--color-danger);
+  background: var(--color-danger-strong);
+  box-shadow: var(--shadow-sm);
+  color: var(--color-on-danger-strong);
 }
 
 :host([data-variant='danger']:hover:not(:disabled)) {
-  background: var(--color-danger-hover);
+  border-color: var(--color-danger-hover);
+  box-shadow: var(--shadow-md);
 }
 
+/* Ghost: link-like. */
 :host([data-variant='ghost']) {
   background: transparent;
   color: var(--color-primary);
 }
 
 :host([data-variant='ghost']:hover:not(:disabled)) {
-  background: var(--color-primary-soft);
+  background: var(--glass-hover);
+  color: var(--color-primary-hover);
+}
+
+:host(:hover:not(:disabled):not([data-variant='ghost'])) {
+  transform: var(--lift);
+}
+
+:host(:hover),
+:host(:focus-visible) {
+  text-decoration: none;
+}
+
+:host(:active:not(:disabled)) {
+  transform: translateY(1px);
 }
 
 :host(:disabled) {
-  opacity: 0.6;
+  opacity: 0.5;
   cursor: not-allowed;
 }
 

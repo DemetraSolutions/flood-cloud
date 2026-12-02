@@ -16,6 +16,7 @@ import { SALES_TABS, SALES_VIEWS, salesTabOf } from './sales-views';
   selector: 'fc-stats-sales',
   imports: [StatsView, TabList, TPipe],
   templateUrl: './sales.html',
+  styleUrl: '../stats-tabs.css',
 })
 export class Sales {
   private readonly router = inject(Router);

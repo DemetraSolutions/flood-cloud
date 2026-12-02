@@ -15,6 +15,7 @@ import { PAYMENTS_TABS, PAYMENTS_VIEWS, paymentsTabOf } from './payments-views';
   selector: 'fc-stats-payments',
   imports: [StatsView, TabList, TPipe],
   templateUrl: './payments.html',
+  styleUrl: '../stats-tabs.css',
 })
 export class Payments {
   private readonly router = inject(Router);

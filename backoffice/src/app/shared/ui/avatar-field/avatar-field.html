@@ -1,4 +1,4 @@
-<fieldset [disabled]="disabled()" [attr.aria-describedby]="message() ? errorId : null">
+<fieldset class="bare" [disabled]="disabled()" [attr.aria-describedby]="message() ? errorId : null">
   <legend class="label">{{ label() }}</legend>
   <div class="row">
     <fc-avatar class="preview" [src]="value() || null" [initials]="initials()" />

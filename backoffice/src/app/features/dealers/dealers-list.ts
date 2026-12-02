@@ -1,3 +1,4 @@
+import { LinkButton } from '../../shared/ui/button/link-button';
 import { httpResource } from '@angular/common/http';
 import { Component, computed, inject, input, linkedSignal, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -26,7 +27,7 @@ const DEFAULT_LIMIT = 25;
  */
 @Component({
   selector: 'fc-dealers-list',
-  imports: [
+  imports: [LinkButton, 
     CellTemplate,
     CursorPaginator,
     DataTable,

@@ -29,7 +29,7 @@ const OBJECT_ID = /^[0-9a-f]{24}$/;
   imports: [Select, StatsView, TabList, TPipe],
   providers: [StatsCatalog],
   templateUrl: './categories.html',
-  styleUrl: './categories.css',
+  styleUrls: ['../stats-tabs.css', './categories.css'],
 })
 export class Categories {
   private readonly router = inject(Router);

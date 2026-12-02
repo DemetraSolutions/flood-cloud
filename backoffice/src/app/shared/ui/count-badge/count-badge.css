@@ -8,8 +8,8 @@
   min-inline-size: 1.5rem;
   padding: 0 var(--space-2);
   border-radius: var(--radius-pill);
-  background: var(--color-danger);
-  color: var(--color-on-danger);
+  background: var(--color-danger-strong);
+  color: var(--color-on-danger-strong);
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-bold);
   line-height: 1.5rem;

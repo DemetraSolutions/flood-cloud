@@ -1,3 +1,19 @@
 :host {
   display: contents;
 }
+
+/* Dialog content: the dialog body spaces the blocks, forms space their own fields. */
+form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+p,
+ul {
+  margin: 0;
+}
+
+ul {
+  padding-inline-start: var(--space-4);
+}

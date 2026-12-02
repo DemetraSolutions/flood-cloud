@@ -1,7 +1,18 @@
 :host {
-  display: block;
+  display: flex;
+  flex-direction: column;
+  gap: var(--page-gap);
   min-inline-size: 0;
   max-inline-size: 56rem;
+}
+
+/* Direct paragraphs (loading, notes, "updated on") are spaced by the page gap. */
+p {
+  margin: 0;
+}
+
+:host > button {
+  align-self: flex-start;
 }
 
 .meta,
@@ -14,30 +25,14 @@ form,
 section[role='tabpanel']:not([hidden]) {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-4);
 }
 
 .grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
   align-items: start;
-  gap: var(--space-3);
-}
-
-fieldset {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  min-inline-size: 0;
-  margin: 0;
-  padding: var(--space-3);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-}
-
-legend {
-  padding-inline: var(--space-1);
-  font-weight: 600;
+  gap: var(--space-4);
 }
 
 ul {
@@ -49,12 +44,23 @@ ul {
   list-style: none;
 }
 
+li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
 .code {
-  margin: 0;
-  font-weight: 600;
+  font-weight: var(--font-weight-bold);
 }
 
 .problem {
-  margin: 0;
   color: var(--color-danger);
+}
+
+/* Dialogs render in the top layer: their hosts must not take a slot in the page. */
+fc-confirm-dialog,
+fc-fidelity-card-adjust-dialog {
+  display: contents;
 }

@@ -16,7 +16,7 @@
   min-block-size: var(--target-min);
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-md);
-  background: var(--color-surface);
+  background: var(--input-bg);
   color: var(--color-text);
   font: inherit;
   font-size: var(--font-size-sm);

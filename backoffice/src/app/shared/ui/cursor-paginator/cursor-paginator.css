@@ -8,7 +8,6 @@ nav {
   align-items: flex-end;
   justify-content: space-between;
   gap: var(--space-3);
-  padding-block: var(--space-3);
 }
 
 .limit {

@@ -1,7 +1,7 @@
 <header class="page-header">
   <h1>{{ 'CONTACTS.TITLE' | t }}</h1>
-  <a *fcCan="'contacts:export'" class="import-export" [routerLink]="importExportRoute()">{{ 'CATALOG_XLSX.LINK' | t }}</a>
-  <a *fcCan="'contacts:write'" [routerLink]="newRoute()" [queryParams]="{ kind: kindValue() }">{{ 'CONTACTS.NEW' | t }}</a>
+  <a fc-button variant="secondary" *fcCan="'contacts:export'" class="import-export" [routerLink]="importExportRoute()">{{ 'CATALOG_XLSX.LINK' | t }}</a>
+  <a fc-button variant="primary" *fcCan="'contacts:write'" [routerLink]="newRoute()" [queryParams]="{ kind: kindValue() }">{{ 'CONTACTS.NEW' | t }}</a>
 </header>
 <p class="hint">{{ 'CONTACTS.HINT' | t }}</p>
 

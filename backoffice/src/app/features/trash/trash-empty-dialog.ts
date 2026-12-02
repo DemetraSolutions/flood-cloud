@@ -36,6 +36,7 @@ interface Progress {
   selector: 'fc-trash-empty-dialog',
   imports: [Button, Checkbox, Dialog, TPipe],
   templateUrl: './trash-empty-dialog.html',
+  styleUrl: './trash-empty-dialog.css',
 })
 export class TrashEmptyDialog {
   private readonly api = inject(TrashApi);

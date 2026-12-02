@@ -105,6 +105,73 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
+describe('SalePage: tabs', () => {
+  const tabs = (root: HTMLElement) => [...root.querySelectorAll<HTMLElement>('[role=tab]')];
+  const selected = (root: HTMLElement) =>
+    tabs(root).find((t) => t.getAttribute('aria-selected') === 'true')?.id;
+  const panel = (root: HTMLElement, id: string) =>
+    root.querySelector<HTMLElement>(`#sale-panel-${id}`)!;
+
+  it('opens on the details, with a panel wired to each tab and no refunds tab without refunds', async () => {
+    const { root, answer } = await render();
+    await answer(detail({ refunds: [] }));
+    expect(tabs(root).map((t) => t.id)).toEqual([
+      'sale-tab-details',
+      'sale-tab-products',
+      'sale-tab-totals',
+      'sale-tab-review',
+    ]);
+    expect(selected(root)).toBe('sale-tab-details');
+    for (const id of ['details', 'products', 'totals', 'review']) {
+      expect(panel(root, id).getAttribute('role')).toBe('tabpanel');
+      expect(panel(root, id).getAttribute('aria-labelledby')).toBe(`sale-tab-${id}`);
+      expect(panel(root, id).hidden).toBe(id !== 'details');
+    }
+    expect(root.querySelector('#sale-panel-refunds')).toBeNull();
+  });
+
+  it('shows the panel of the clicked tab, with the refunds tab only when the sale has refunds', async () => {
+    const { root, answer, view } = await render();
+    await answer(
+      detail({
+        refunds: [
+          { report: 1, number: 2, date: '2026-11-21T09:00:00.000Z', amount: 4, canceled: false },
+        ],
+      }),
+    );
+    expect(tabs(root).map((t) => t.id)).toContain('sale-tab-refunds');
+    tabs(root)[3].click();
+    await view();
+    expect(selected(root)).toBe('sale-tab-refunds');
+    expect(panel(root, 'refunds').hidden).toBe(false);
+    expect(panel(root, 'details').hidden).toBe(true);
+  });
+
+  it('falls back to the first tab when the refunds tab disappears', async () => {
+    const { root, answer, view, harness } = await render();
+    await answer(
+      detail({
+        refunds: [
+          { report: 1, number: 2, date: '2026-11-21T09:00:00.000Z', amount: 4, canceled: false },
+        ],
+      }),
+    );
+    tabs(root)[3].click();
+    await view();
+    expect(selected(root)).toBe('sale-tab-refunds');
+    // The sale is read again, and it has no refund any more.
+    (harness.routeDebugElement!.componentInstance as { reload(): void }).reload();
+    await view();
+    backend()
+      .expectOne(URL)
+      .flush({ data: detail({ refunds: [] }) });
+    await view();
+    expect(tabs(root).map((t) => t.id)).not.toContain('sale-tab-refunds');
+    expect(selected(root)).toBe('sale-tab-details');
+    expect(panel(root, 'details').hidden).toBe(false);
+  });
+});
+
 describe('SalePage', () => {
   it('shows the loading state, then the sale with its header, facts, products, totals and payments', async () => {
     const { root, answer, text } = await render();
@@ -264,9 +331,9 @@ describe('SalePage', () => {
     for (const payment of ['CASH', 'ELECTRONIC', 'CHEQUE', 'TICKETS', 'FIDELITYCREDIT', 'UNPAID']) {
       expect(text()).toContain(`SALES.PAYMENT.${payment}`);
     }
-    const refunds = [
-      ...root.querySelectorAll('section[aria-labelledby="sale-refunds"] tbody tr'),
-    ].map((row) => [...row.querySelectorAll('th, td')].map((cell) => cell.textContent?.trim()));
+    const refunds = [...root.querySelectorAll('#sale-panel-refunds tbody tr')].map((row) =>
+      [...row.querySelectorAll('th, td')].map((cell) => cell.textContent?.trim()),
+    );
     expect(refunds[0][0]).toBe('1-2');
     expect(refunds[0][1]).not.toBe('');
     expect(refunds[0][2]).toMatch(/^4,00\s*€$/);
@@ -578,7 +645,7 @@ describe('SalePage', () => {
     });
 
     it('shows one badge for one anomaly and a count for more, and takes the focus to the section', async () => {
-      const { answer, root } = await render();
+      const { answer, root, view } = await render();
       await answer(detail({ anomalies: [anomaly('cycle')] }));
       const [link] = badgeLinks(root);
       expect(link.textContent?.trim()).toBe('SALES.BADGE.ANOMALIES_ONE');
@@ -586,6 +653,8 @@ describe('SalePage', () => {
       const click = new MouseEvent('click', { bubbles: true, cancelable: true });
       link.dispatchEvent(click);
       expect(click.defaultPrevented).toBe(true);
+      await view();
+      expect(root.querySelector('#sale-panel-review')?.hasAttribute('hidden')).toBe(false);
       expect(document.activeElement).toBe(root.querySelector('h2#sale-anomalies'));
     });
 
@@ -600,7 +669,7 @@ describe('SalePage', () => {
     });
 
     it('shows a badge for the differences of the check, and takes the focus to the check', async () => {
-      const { answer, root } = await render();
+      const { answer, root, view } = await render();
       await answer(
         detail({
           serverCheck: {
@@ -615,6 +684,7 @@ describe('SalePage', () => {
       const [link] = badgeLinks(root);
       expect(link.textContent?.trim()).toBe('SALES.BADGE.CHECK_DIFFERENCES');
       link.click();
+      await view();
       expect(document.activeElement).toBe(root.querySelector('h2#sale-check'));
     });
 
@@ -635,11 +705,12 @@ describe('SalePage', () => {
     });
 
     it('shows a badge for an invoice that was not sent, and takes the focus to the invoice', async () => {
-      const { answer, root } = await render();
+      const { answer, root, view } = await render();
       await answer(detail({ invoice: invoice({ notQueued: true }) }));
       const [link] = badgeLinks(root);
       expect(link.textContent?.trim()).toBe('SALES.BADGE.NOT_SENT');
       link.click();
+      await view();
       expect(document.activeElement).toBe(root.querySelector('h2#sale-invoice'));
     });
 

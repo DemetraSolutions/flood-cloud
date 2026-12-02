@@ -17,7 +17,7 @@
     (add)="addCustomer($event)"
     (remove)="removeCustomer($event)"
   />
-  <fieldset class="switches">
+  <fieldset class="switches bare">
     <legend>{{ 'STATS.ADVANCED.SWITCHES' | t }}</legend>
     @for (name of switches; track name) {
       <fc-checkbox

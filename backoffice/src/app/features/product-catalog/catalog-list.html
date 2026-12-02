@@ -1,6 +1,6 @@
 <header class="page-header">
   <h1>{{ text('TITLE') }}</h1>
-  <a *fcCan="'products:update'" class="new" [routerLink]="newRoute()">{{ text('NEW') }}</a>
+  <a fc-button variant="primary" *fcCan="'products:update'" class="new" [routerLink]="newRoute()">{{ text('NEW') }}</a>
 </header>
 <p class="hint">{{ text('HINT') }}</p>
 

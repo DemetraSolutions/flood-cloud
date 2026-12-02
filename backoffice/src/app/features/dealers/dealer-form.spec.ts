@@ -114,12 +114,12 @@ const L = {
 describe('DealerForm: creation', () => {
   const NEW = '/dealers/new';
 
-  it('has a company section and an access user section', async () => {
+  it('has a company tab and an access user tab', async () => {
     const { root, control } = await render(NEW);
     expect(root.querySelector('h1')?.textContent).toBe('DEALERS.FORM.NEW_TITLE');
-    expect([...root.querySelectorAll('legend')].map((l) => l.textContent)).toEqual([
-      'DEALERS.FORM.COMPANY',
-      'DEALERS.FORM.ACCESS_USER',
+    expect([...root.querySelectorAll('[role=tab]')].map((t) => t.textContent?.trim())).toEqual([
+      'DEALERS.SECTION.COMPANY',
+      'DEALERS.SECTION.ACCESS',
     ]);
     expect((control(L.country) as HTMLInputElement).value).toBe('IT');
     expect(root.querySelector('fc-password-generator')).not.toBeNull();
@@ -390,7 +390,6 @@ describe('DealerForm: detail', () => {
     expect(root.querySelector('h1')?.textContent).toBe('DEALERS.FORM.EDIT_TITLE');
     expect((control(L.name) as HTMLInputElement).value).toBe('Dealer Nord Srl');
     expect((control(L.province) as HTMLInputElement).value).toBe('MI');
-    expect(root.querySelector('fieldset + fieldset')).toBeNull();
     const summary = root.querySelector('.summary')!;
     expect(summary.querySelector('a')?.getAttribute('href')).toBe(`/platform/users/${ID}`);
     expect(summary.textContent).toContain('USERS.STATUS.ACTIVE');
@@ -491,6 +490,80 @@ describe('DealerForm: detail', () => {
   });
 });
 
+describe('DealerForm: tabs', () => {
+  const tabs = (root: HTMLElement) => [...root.querySelectorAll<HTMLElement>('[role=tab]')];
+  const selected = (root: HTMLElement) =>
+    tabs(root).find((t) => t.getAttribute('aria-selected') === 'true')?.id;
+  const panel = (root: HTMLElement, id: string) =>
+    root.querySelector<HTMLElement>(`#dealer-panel-${id}`);
+
+  it('shows the summary first on a saved dealer, with the panels wired to the tabs', async () => {
+    const { root, loadDealer } = await render(`/dealers/${ID}`, {
+      permissions: [...ALL, 'activations:manage', 'eInvoicingAccounts:manage'],
+    });
+    await loadDealer();
+    backend().match(() => true);
+    expect(tabs(root).map((t) => t.id)).toEqual([
+      'dealer-tab-summary',
+      'dealer-tab-company',
+      'dealer-tab-prices',
+      'dealer-tab-integrations',
+    ]);
+    expect(selected(root)).toBe('dealer-tab-summary');
+    for (const id of ['summary', 'company', 'prices', 'integrations']) {
+      expect(panel(root, id)?.getAttribute('role')).toBe('tabpanel');
+      expect(panel(root, id)?.getAttribute('aria-labelledby')).toBe(`dealer-tab-${id}`);
+      expect(tabs(root).find((t) => t.id === `dealer-tab-${id}`)?.getAttribute('aria-controls')).toBe(
+        `dealer-panel-${id}`,
+      );
+      expect(panel(root, id)?.hidden).toBe(id !== 'summary');
+    }
+    expect(panel(root, 'access')).toBeNull();
+  });
+
+  it('shows the panel of the clicked tab; the integrations stay outside the form', async () => {
+    const { root, loadDealer, view } = await render(`/dealers/${ID}`, {
+      permissions: [...ALL, 'eInvoicingAccounts:manage'],
+    });
+    await loadDealer();
+    backend().match(() => true);
+    tabs(root)[1].click();
+    await view();
+    expect(selected(root)).toBe('dealer-tab-company');
+    expect(panel(root, 'company')?.hidden).toBe(false);
+    expect(panel(root, 'summary')?.hidden).toBe(true);
+    expect(panel(root, 'company')?.closest('form')).not.toBeNull();
+    expect(panel(root, 'integrations')?.closest('form')).toBeNull();
+  });
+
+  it('has the company and access tabs only when creating', async () => {
+    const { root } = await render('/dealers/new');
+    expect(tabs(root).map((t) => t.id)).toEqual(['dealer-tab-company', 'dealer-tab-access']);
+    expect(selected(root)).toBe('dealer-tab-company');
+    expect(panel(root, 'summary')).toBeNull();
+    expect(panel(root, 'access')?.hidden).toBe(true);
+  });
+
+  it('opens the first tab with errors on a failed submit, and focuses its first field', async () => {
+    const { root, view, type, submit, control } = await render('/dealers/new');
+    await submit();
+    expect(selected(root)).toBe('dealer-tab-company');
+    expect(tabs(root)[0].querySelector('fc-status-badge')).not.toBeNull();
+    expect(document.activeElement).toBe(control(L.name));
+    await type(L.name, 'Dealer Srl');
+    await type(L.vat, '01234567890');
+    await type(L.street, 'Via Roma 1');
+    await type(L.postcode, '20100');
+    await type(L.city, 'Milano');
+    await type(L.province, 'MI');
+    await submit();
+    await view();
+    expect(selected(root)).toBe('dealer-tab-access');
+    expect(panel(root, 'access')?.hidden).toBe(false);
+    expect(document.activeElement).toBe(control(L.username));
+  });
+});
+
 describe('DealerForm: custom prices', () => {
   it('shows the section to who manages the activations, and only then', async () => {
     const { loadDealer, root, view } = await render(`/dealers/${ID}`, {
@@ -520,13 +593,15 @@ describe('DealerForm: e-invoicing account', () => {
       permissions: [...ALL, 'eInvoicingAccounts:manage'],
     });
     await loadDealer();
-    expect(root.querySelector('#integrations-heading')?.textContent).toContain(
-      'DEALERS.INTEGRATIONS',
+    expect(root.querySelector('#dealer-tab-integrations')?.textContent).toContain(
+      'DEALERS.SECTION.INTEGRATIONS',
     );
-    expect(root.querySelector('fc-einvoicing-account-card')).not.toBeNull();
+    expect(
+      root.querySelector('#dealer-panel-integrations fc-einvoicing-account-card'),
+    ).not.toBeNull();
     expect(
       root.querySelector('fc-einvoicing-account-card [role=heading]')?.getAttribute('aria-level'),
-    ).toBe('3');
+    ).toBe('2');
     backend()
       .expectOne(`${URL}/${ID}/integrations/aruba`)
       .flush({ data: { hub: `aruba__${ID}`, configured: false } }, { headers: { ETag: '"v1"' } });
@@ -537,6 +612,6 @@ describe('DealerForm: e-invoicing account', () => {
     const { loadDealer, root } = await render(`/dealers/${ID}`);
     await loadDealer();
     expect(root.querySelector('fc-einvoicing-account-card')).toBeNull();
-    expect(root.querySelector('#integrations-heading')).toBeNull();
+    expect(root.querySelector('#dealer-tab-integrations')).toBeNull();
   });
 });

@@ -9,8 +9,8 @@
   max-inline-size: 100%;
   overflow-x: auto;
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
+  border-radius: var(--radius-lg);
+  background: var(--glass-bg);
 }
 
 table {
@@ -29,8 +29,8 @@ td {
 }
 
 thead th {
-  background: var(--color-surface-muted);
-  font-weight: var(--font-weight-bold);
+  color: var(--color-text-muted);
+  font-weight: var(--font-weight-medium);
   white-space: nowrap;
 }
 
@@ -62,4 +62,46 @@ tfoot > tr > * {
   text-align: start;
   text-decoration: underline;
   cursor: pointer;
+}
+
+.change > [aria-hidden='true'] {
+  margin-inline-end: var(--space-1);
+}
+
+.change {
+  font-weight: var(--font-weight-medium);
+  white-space: nowrap;
+}
+
+.change[data-tone='good'] {
+  background: var(--color-success-soft);
+  color: var(--color-on-success-soft);
+}
+
+.change[data-tone='bad'] {
+  background: var(--color-danger-soft);
+  color: var(--color-on-danger-soft);
+}
+
+.share {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  white-space: nowrap;
+}
+
+.bar {
+  display: inline-block;
+  inline-size: 4rem;
+  block-size: 0.5rem;
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-muted);
+}
+
+.fill {
+  display: block;
+  block-size: 100%;
+  background: var(--color-primary);
 }

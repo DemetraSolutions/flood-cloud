@@ -18,6 +18,7 @@ import { StatsFormat } from '../stats/stats-format';
   imports: [Dashboard, LatestRelease, TPipe],
   providers: [{ provide: StatsFilters, useClass: HomeStatsFilters }, StatsFormat],
   templateUrl: './home.html',
+  styleUrl: './home.css',
 })
 export class Home {
   private readonly session = inject(SessionService);

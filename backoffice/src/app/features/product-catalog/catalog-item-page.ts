@@ -41,6 +41,7 @@ import {
   serverFieldErrors,
 } from '../../shared/forms/form-errors';
 import { Button } from '../../shared/ui/button/button';
+import { LinkButton } from '../../shared/ui/button/link-button';
 import { Checkbox } from '../../shared/ui/checkbox/checkbox';
 import { ConfirmDialog } from '../../shared/ui/confirm-dialog/confirm-dialog';
 import { ErrorState } from '../../shared/ui/error-state/error-state';
@@ -92,7 +93,7 @@ type Section = 'general' | 'availability' | 'media';
  */
 @Component({
   selector: 'fc-catalog-item-page',
-  imports: [
+  imports: [LinkButton, 
     Button,
     Checkbox,
     ConfirmDialog,

@@ -5,7 +5,7 @@
 
 <p class="status" role="status">{{ statusMessage() }}</p>
 
-<section class="card" aria-labelledby="template-heading">
+<section class="card glass-panel" aria-labelledby="template-heading">
   <h2 id="template-heading">{{ 'CATALOG_XLSX.TEMPLATE.TITLE' | t }}</h2>
   <p>{{ (spec().prefix + '.TEMPLATE.TEXT') | t }}</p>
   @if (spec().placesNote) {
@@ -18,10 +18,10 @@
   </div>
 </section>
 
-<section class="card" aria-labelledby="export-heading">
+<section class="card glass-panel" aria-labelledby="export-heading">
   <h2 id="export-heading">{{ 'CATALOG_XLSX.EXPORT.TITLE' | t }}</h2>
   <p>{{ (spec().prefix + '.EXPORT.TEXT') | t }}</p>
-  <fieldset class="choice" aria-describedby="references-help">
+  <fieldset class="bare choice" aria-describedby="references-help">
     <legend>{{ (spec().prefix + '.EXPORT.REFERENCES') | t }}</legend>
     <label>
       <input type="radio" name="references" value="ids" [checked]="references() === 'ids'" (change)="setReferences('ids')" />
@@ -54,7 +54,7 @@
   (change)="onFile($event)"
 />
 
-<section *fcCan="spec().importPermission" class="card" aria-labelledby="import-heading">
+<section *fcCan="spec().importPermission" class="card glass-panel" aria-labelledby="import-heading">
   <h2 id="import-heading">{{ 'CATALOG_XLSX.IMPORT.TITLE' | t }}</h2>
   <p>{{ (spec().prefix + '.IMPORT.TEXT') | t: { megabytes: maxMegabytes } }}</p>
   <p class="note">{{ (spec().prefix + '.IMPORT.NOTE') | t }}</p>

@@ -6,14 +6,14 @@
     (retry)="reload()"
   />
   <p>
-    <a [routerLink]="listRoute()">{{ 'PRODUCTS.FORM.BACK' | t }}</a>
+    <a fc-button variant="secondary" [routerLink]="listRoute()">{{ 'PRODUCTS.FORM.BACK' | t }}</a>
   </p>
 } @else if (loading()) {
   <p role="status">{{ 'COMMON.LOADING' | t }}</p>
 } @else {
   <fc-page-header [heading]="(isNew() ? ('PRODUCTS.FAMILY.' + familySettings().text + '.NEW_TITLE') : ('PRODUCTS.FAMILY.' + familySettings().text + '.EDIT_TITLE')) | t">
     <ng-container fcPageActions>
-      <a [routerLink]="listRoute()">{{ 'PRODUCTS.FORM.BACK' | t }}</a>
+      <a fc-button variant="secondary" [routerLink]="listRoute()">{{ 'PRODUCTS.FORM.BACK' | t }}</a>
       @if (canWrite()) {
         <button fc-button type="submit" form="product-form" [loading]="submitting()" [disabled]="!unsaved()">
           {{ isNew() ? ('PRODUCTS.FORM.CREATE' | t) : ('COMMON.SAVE' | t) }}
@@ -104,33 +104,39 @@
       />
       @if (quick()) {
         @if (!service()) {
-          <h2>{{ 'PRODUCTS.SECTION.BARCODES' | t }}</h2>
-          <fc-product-barcodes
-            [formField]="productForm.core.barcodes"
-            [groupId]="groupId()"
-            [warehouse]="features().warehouse"
-            [ratio]="model().core.conversionRatio === '' ? null : +model().core.conversionRatio"
-            [warnings]="warnings()"
-            [error]="error(productForm.core.barcodes)"
-          />
+          <div class="glass-panel">
+            <h2>{{ 'PRODUCTS.SECTION.BARCODES' | t }}</h2>
+            <fc-product-barcodes
+              [formField]="productForm.core.barcodes"
+              [groupId]="groupId()"
+              [warehouse]="features().warehouse"
+              [ratio]="model().core.conversionRatio === '' ? null : +model().core.conversionRatio"
+              [warnings]="warnings()"
+              [error]="error(productForm.core.barcodes)"
+            />
+          </div>
         }
-        <h2>{{ 'PRODUCTS.SECTION.PRICES' | t }}</h2>
-        <fc-product-price-rules
-          [formField]="productForm.core.prices"
-          [priceLists]="priceListOptions()"
-          [currencies]="currencies()"
-          [taxes]="taxes()"
-          [error]="error(productForm.core.prices)"
-        />
+        <div class="glass-panel">
+          <h2>{{ 'PRODUCTS.SECTION.PRICES' | t }}</h2>
+          <fc-product-price-rules
+            [formField]="productForm.core.prices"
+            [priceLists]="priceListOptions()"
+            [currencies]="currencies()"
+            [taxes]="taxes()"
+            [error]="error(productForm.core.prices)"
+          />
+        </div>
         @if (features().media) {
-          <h2>{{ 'PRODUCTS.SECTION.MEDIA' | t }}</h2>
-          <fc-product-media [form]="productForm.core" [groupId]="groupId()" [canUpload]="!restricted()" [imageOnly]="true" />
+          <div class="glass-panel">
+            <h2>{{ 'PRODUCTS.SECTION.MEDIA' | t }}</h2>
+            <fc-product-media [form]="productForm.core" [groupId]="groupId()" [canUpload]="!restricted()" [imageOnly]="true" />
+          </div>
         }
       }
     </section>
 
     @if (shown().barcodes) {
-      <section id="product-panel-barcodes" role="tabpanel" aria-labelledby="product-tab-barcodes" [hidden]="activeSection() !== 'barcodes'">
+      <section class="glass-panel" id="product-panel-barcodes" role="tabpanel" aria-labelledby="product-tab-barcodes" [hidden]="activeSection() !== 'barcodes'">
         <fc-product-barcodes
           [formField]="productForm.core.barcodes"
           [groupId]="groupId()"
@@ -143,7 +149,7 @@
     }
 
     @if (shown().prices) {
-      <section id="product-panel-prices" role="tabpanel" aria-labelledby="product-tab-prices" [hidden]="activeSection() !== 'prices'">
+      <section class="glass-panel" id="product-panel-prices" role="tabpanel" aria-labelledby="product-tab-prices" [hidden]="activeSection() !== 'prices'">
         @if (features().scales) {
           <p class="note">{{ 'PRODUCTS.PRICES.SCALES_NOTE' | t }}</p>
         }
@@ -169,7 +175,7 @@
       />
     </section>
 
-    <section id="product-panel-availability" role="tabpanel" aria-labelledby="product-tab-availability" [hidden]="activeSection() !== 'availability'">
+    <section class="glass-panel" id="product-panel-availability" role="tabpanel" aria-labelledby="product-tab-availability" [hidden]="activeSection() !== 'availability'">
       @if (placesLocked()) {
         <p class="note" role="note">{{ 'PRODUCTS.AVAILABILITY.LOCKED' | t }}</p>
       } @else if (restricted()) {
@@ -190,7 +196,7 @@
     </section>
 
     @if (shown().variants) {
-      <section id="product-panel-variants" role="tabpanel" aria-labelledby="product-tab-variants" [hidden]="activeSection() !== 'variants'">
+      <section class="glass-panel" id="product-panel-variants" role="tabpanel" aria-labelledby="product-tab-variants" [hidden]="activeSection() !== 'variants'">
         <fc-product-variants
           [form]="productForm.core"
           [groupId]="groupId()"
@@ -201,7 +207,7 @@
     }
 
     @if (shown().stations) {
-      <section id="product-panel-stations" role="tabpanel" aria-labelledby="product-tab-stations" [hidden]="activeSection() !== 'stations'">
+      <section class="glass-panel" id="product-panel-stations" role="tabpanel" aria-labelledby="product-tab-stations" [hidden]="activeSection() !== 'stations'">
         <p class="note">{{ 'PRODUCTS.STATIONS.HINT' | t }}</p>
         @if (placesFailed()) {
           <p class="note" role="alert">{{ 'PRODUCT_CATEGORIES.PLACES_FAILED' | t }}</p>
@@ -216,7 +222,7 @@
     }
 
     @if (shown().stock) {
-      <section id="product-panel-stock" role="tabpanel" aria-labelledby="product-tab-stock" [hidden]="activeSection() !== 'stock'">
+      <section class="glass-panel" id="product-panel-stock" role="tabpanel" aria-labelledby="product-tab-stock" [hidden]="activeSection() !== 'stock'">
         <p class="note">{{ 'PRODUCTS.STOCK.HINT' | t }}</p>
         <fc-product-stock
           [formField]="productForm.local.stock"
@@ -244,39 +250,47 @@
 
     @if (shown().composition) {
       <section id="product-panel-composition" role="tabpanel" aria-labelledby="product-tab-composition" [hidden]="activeSection() !== 'composition'">
-        <h2>{{ 'PRODUCTS.COMPOSITION.COMPONENTS' | t }}</h2>
-        <fc-product-components
-          [formField]="productForm.core.components"
-          [groupId]="groupId()"
-          [error]="error(productForm.core.components)"
-        />
-        @if (!isModifier()) {
-          <h2>{{ 'PRODUCTS.COMPOSITION.MENU' | t }}</h2>
-          <fc-product-menu
-            [formField]="productForm.core.menu"
+        <div class="glass-panel">
+          <h2>{{ 'PRODUCTS.COMPOSITION.COMPONENTS' | t }}</h2>
+          <fc-product-components
+            [formField]="productForm.core.components"
             [groupId]="groupId()"
-            kind="menu"
-            [entries]="treeEntries()"
-            [rooms]="features().rooms"
-            [error]="error(productForm.core.menu)"
+            [error]="error(productForm.core.components)"
           />
-          @if (features().productsVariants) {
-            <h2>{{ 'PRODUCTS.COMPOSITION.CHOICES' | t }}</h2>
+        </div>
+        @if (!isModifier()) {
+          <div class="glass-panel">
+            <h2>{{ 'PRODUCTS.COMPOSITION.MENU' | t }}</h2>
             <fc-product-menu
-              [formField]="productForm.core.modifierChoices"
+              [formField]="productForm.core.menu"
               [groupId]="groupId()"
-              kind="choices"
+              kind="menu"
               [entries]="treeEntries()"
-              [error]="error(productForm.core.modifierChoices)"
+              [rooms]="features().rooms"
+              [error]="error(productForm.core.menu)"
             />
+          </div>
+          @if (features().productsVariants) {
+            <div class="glass-panel">
+              <h2>{{ 'PRODUCTS.COMPOSITION.CHOICES' | t }}</h2>
+              <fc-product-menu
+                [formField]="productForm.core.modifierChoices"
+                [groupId]="groupId()"
+                kind="choices"
+                [entries]="treeEntries()"
+                [error]="error(productForm.core.modifierChoices)"
+              />
+            </div>
           }
-          <h2>{{ 'PRODUCTS.COMPOSITION.MODULAR' | t }}</h2>
-          <fc-select
-            [formField]="productForm.core.modularPriceRule"
-            [label]="'PRODUCTS.COMPOSITION.MODULAR_RULE' | t"
-            [placeholder]="'PRODUCTS.COMPOSITION.MODULAR_NONE' | t"
-            [options]="modularOptions()"
-          />
+          <div class="glass-panel">
+            <h2>{{ 'PRODUCTS.COMPOSITION.MODULAR' | t }}</h2>
+            <fc-select
+              [formField]="productForm.core.modularPriceRule"
+              [label]="'PRODUCTS.COMPOSITION.MODULAR_RULE' | t"
+              [placeholder]="'PRODUCTS.COMPOSITION.MODULAR_NONE' | t"
+              [options]="modularOptions()"
+            />
+          </div>
         }
       </section>
     }
@@ -288,7 +302,7 @@
     }
 
     @if (shown().margin) {
-      <section id="product-panel-margin" role="tabpanel" aria-labelledby="product-tab-margin" [hidden]="activeSection() !== 'margin'">
+      <section class="glass-panel" id="product-panel-margin" role="tabpanel" aria-labelledby="product-tab-margin" [hidden]="activeSection() !== 'margin'">
         <fc-product-margin
           [form]="productForm.core"
           [prices]="model().core.prices"
@@ -299,7 +313,7 @@
     }
 
     @if (shown().suppliers) {
-      <section id="product-panel-suppliers" role="tabpanel" aria-labelledby="product-tab-suppliers" [hidden]="activeSection() !== 'suppliers'">
+      <section class="glass-panel" id="product-panel-suppliers" role="tabpanel" aria-labelledby="product-tab-suppliers" [hidden]="activeSection() !== 'suppliers'">
         <fc-product-suppliers
           [groupId]="groupId()"
           [formField]="productForm.core.suppliers"

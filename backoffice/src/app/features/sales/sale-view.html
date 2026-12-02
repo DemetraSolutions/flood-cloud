@@ -9,7 +9,9 @@
     </a>
   }
   <ng-container fcPageActions>
-    <button fc-button variant="secondary" type="button" (click)="back.emit()">{{ 'SALES.BACK' | t }}</button>
+    <button fc-button variant="secondary" type="button" (click)="back.emit()">
+      {{ 'SALES.BACK' | t }}
+    </button>
     <fc-sale-actions
       [groupId]="groupId()"
       [sale]="current"
@@ -22,7 +24,21 @@
 </fc-page-header>
 <fc-record-group [groupId]="groupId()" />
 
-<section [attr.aria-label]="'SALES.SECTION.DETAILS' | t">
+<fc-tab-list
+  [label]="'SALES.TABS' | t"
+  idPrefix="sale"
+  [tabs]="tabs()"
+  [active]="section()"
+  (activeChange)="select($event)"
+/>
+
+<section
+  class="glass-panel"
+  id="sale-panel-details"
+  role="tabpanel"
+  aria-labelledby="sale-tab-details"
+  [hidden]="section() !== 'details'"
+>
   <dl class="facts">
     <div>
       <dt>{{ 'SALES.FACT.TYPE' | t }}</dt>
@@ -90,12 +106,18 @@
     }
   </dl>
   @if (current.note !== null) {
-    <p class="note"><strong>{{ 'SALES.FACT.NOTE' | t }}</strong> {{ current.note }}</p>
+    <p class="note">
+      <strong>{{ 'SALES.FACT.NOTE' | t }}</strong> {{ current.note }}
+    </p>
   }
 </section>
 
-<section aria-labelledby="sale-products">
-  <h2 id="sale-products">{{ 'SALES.SECTION.PRODUCTS' | t }}</h2>
+<section
+  id="sale-panel-products"
+  role="tabpanel"
+  aria-labelledby="sale-tab-products"
+  [hidden]="section() !== 'products'"
+>
   <fc-data-table
     [caption]="'SALES.PRODUCT.TABLE' | t"
     [columns]="productColumns()"
@@ -116,28 +138,24 @@
   </fc-data-table>
   @if (truncated()) {
     <p class="note" role="note">
-      {{ 'SALES.PRODUCT.TRUNCATED' | t: { shown: current.products.length, count: current.productsCount } }}
+      {{
+        'SALES.PRODUCT.TRUNCATED'
+          | t: { shown: current.products.length, count: current.productsCount }
+      }}
     </p>
   }
 </section>
 
-<section class="sums" aria-labelledby="sale-totals">
-  <h2 id="sale-totals">{{ 'SALES.SECTION.TOTALS' | t }}</h2>
-  <dl class="facts">
-    @for (row of totals(); track row.key) {
-      <div>
-        <dt>{{ row.label }}</dt>
-        <dd>{{ row.value }}</dd>
-      </div>
-    }
-  </dl>
-</section>
-
-@if (paid().length > 0) {
-  <section class="sums" aria-labelledby="sale-payments">
-    <h2 id="sale-payments">{{ 'SALES.SECTION.PAYMENTS' | t }}</h2>
+<section
+  id="sale-panel-totals"
+  role="tabpanel"
+  aria-labelledby="sale-tab-totals"
+  [hidden]="section() !== 'totals'"
+>
+  <section class="sums glass-panel" aria-labelledby="sale-totals">
+    <h2 id="sale-totals">{{ 'SALES.SECTION.TOTALS' | t }}</h2>
     <dl class="facts">
-      @for (row of paid(); track row.key) {
+      @for (row of totals(); track row.key) {
         <div>
           <dt>{{ row.label }}</dt>
           <dd>{{ row.value }}</dd>
@@ -145,11 +163,29 @@
       }
     </dl>
   </section>
-}
+
+  @if (paid().length > 0) {
+    <section class="sums glass-panel" aria-labelledby="sale-payments">
+      <h2 id="sale-payments">{{ 'SALES.SECTION.PAYMENTS' | t }}</h2>
+      <dl class="facts">
+        @for (row of paid(); track row.key) {
+          <div>
+            <dt>{{ row.label }}</dt>
+            <dd>{{ row.value }}</dd>
+          </div>
+        }
+      </dl>
+    </section>
+  }
+</section>
 
 @if (refunds().length > 0) {
-  <section aria-labelledby="sale-refunds">
-    <h2 id="sale-refunds">{{ 'SALES.SECTION.REFUNDS' | t }}</h2>
+  <section
+    id="sale-panel-refunds"
+    role="tabpanel"
+    aria-labelledby="sale-tab-refunds"
+    [hidden]="section() !== 'refunds'"
+  >
     <fc-data-table
       [caption]="'SALES.REFUND.TABLE' | t"
       [columns]="refundColumns()"
@@ -159,4 +195,11 @@
   </section>
 }
 
-<fc-sale-review [sale]="current" [currency]="currency()" />
+<section
+  id="sale-panel-review"
+  role="tabpanel"
+  aria-labelledby="sale-tab-review"
+  [hidden]="section() !== 'review'"
+>
+  <fc-sale-review [sale]="current" [currency]="currency()" />
+</section>

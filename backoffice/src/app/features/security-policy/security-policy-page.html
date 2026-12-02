@@ -41,114 +41,144 @@
       <fc-form-error [message]="message" />
     }
 
-    <fieldset aria-describedby="non-browser-help">
-      <legend>{{ 'SECURITY_POLICY.NON_BROWSER.TITLE' | t }}</legend>
-      <div id="non-browser-help" class="help">
-        <p>{{ 'SECURITY_POLICY.NON_BROWSER.HELP' | t }}</p>
-        <ul>
-          <li>{{ 'SECURITY_POLICY.NON_BROWSER.SCOPE' | t }}</li>
-          <li>{{ 'SECURITY_POLICY.NON_BROWSER.PSA' | t }}</li>
-          <li>{{ 'SECURITY_POLICY.NON_BROWSER.ALWAYS' | t }}</li>
-          <li>{{ 'SECURITY_POLICY.NON_BROWSER.LIMITS' | t }}</li>
-        </ul>
-      </div>
-      <label class="option">
-        <input
-          type="radio"
-          name="nonBrowserRequests"
-          value="report"
-          [checked]="nonBrowser() === 'report'"
-          (change)="nonBrowser.set('report')"
-        />
-        {{ 'SECURITY_POLICY.MODE.REPORT' | t }}
-      </label>
-      <label class="option">
-        <input
-          type="radio"
-          name="nonBrowserRequests"
-          value="block"
-          [checked]="nonBrowser() === 'block'"
-          (change)="nonBrowser.set('block')"
-        />
-        {{ 'SECURITY_POLICY.MODE.BLOCK' | t }}
-      </label>
-      <p class="source">
-        {{ sourceKey(current.sources.nonBrowserRequests) | t }}
-      </p>
-    </fieldset>
+    <fc-tab-list
+      [label]="'SECURITY_POLICY.SECTIONS' | t"
+      idPrefix="policy"
+      [tabs]="tabs()"
+      [active]="section()"
+      (activeChange)="select($event)"
+    />
 
-    <fieldset aria-describedby="sustained-help">
-      <legend>{{ 'SECURITY_POLICY.LIMITS.TITLE' | t }}</legend>
-      <div id="sustained-help" class="help">
-        <p>{{ 'SECURITY_POLICY.LIMITS.HELP' | t }}</p>
-        <p>{{ 'SECURITY_POLICY.LIMITS.EXEMPT' | t }}</p>
-      </div>
-      <dl class="thresholds">
-        <dt>{{ 'SECURITY_POLICY.LIMITS.PER_MINUTE' | t }}</dt>
-        <dd>{{ number(current.limits.perMinute) }}</dd>
-        <dt>{{ 'SECURITY_POLICY.LIMITS.PER_HOUR' | t }}</dt>
-        <dd>{{ number(current.limits.perHour) }}</dd>
-        <dt>{{ 'SECURITY_POLICY.LIMITS.PER_DAY' | t }}</dt>
-        <dd>{{ number(current.limits.perDay) }}</dd>
-      </dl>
-      <p class="note">{{ 'SECURITY_POLICY.LIMITS.READ_ONLY' | t }}</p>
-      <label class="option">
-        <input
-          type="radio"
-          name="sustainedLimits"
-          value="report"
-          [checked]="sustained() === 'report'"
-          (change)="sustained.set('report')"
-        />
-        {{ 'SECURITY_POLICY.MODE.REPORT' | t }}
-      </label>
-      <label class="option">
-        <input
-          type="radio"
-          name="sustainedLimits"
-          value="enforce"
-          [checked]="sustained() === 'enforce'"
-          (change)="sustained.set('enforce')"
-        />
-        {{ 'SECURITY_POLICY.MODE.BLOCK' | t }}
-      </label>
-      <p class="source">
-        {{ sourceKey(current.sources.sustainedLimits) | t }}
-      </p>
-    </fieldset>
-    <fieldset aria-describedby="mcp-help">
-      <legend>{{ 'SECURITY_POLICY.MCP.TITLE' | t }}</legend>
-      <div id="mcp-help" class="help">
-        <p>{{ 'SECURITY_POLICY.MCP.HELP' | t }}</p>
-        <ul>
-          <li>{{ 'SECURITY_POLICY.MCP.SCOPE' | t }}</li>
-          <li>{{ 'SECURITY_POLICY.MCP.DISABLED_NOTE' | t }}</li>
-        </ul>
-      </div>
-      <label class="option">
-        <input
-          type="radio"
-          name="mcpTokens"
-          value="disabled"
-          [checked]="mcp() === 'disabled'"
-          (change)="mcp.set('disabled')"
-        />
-        {{ 'SECURITY_POLICY.MCP.DISABLED' | t }}
-      </label>
-      <label class="option">
-        <input
-          type="radio"
-          name="mcpTokens"
-          value="enabled"
-          [checked]="mcp() === 'enabled'"
-          (change)="mcp.set('enabled')"
-        />
-        {{ 'SECURITY_POLICY.MCP.ENABLED' | t }}
-      </label>
-      <p class="source">
-        {{ sourceKey(current.sources.mcpTokens) | t }}
-      </p>
-    </fieldset>
+    <section
+      id="policy-panel-non-browser"
+      role="tabpanel"
+      aria-labelledby="policy-tab-non-browser"
+      [hidden]="section() !== 'non-browser'"
+    >
+      <fieldset aria-describedby="non-browser-help">
+        <legend>{{ 'SECURITY_POLICY.NON_BROWSER.TITLE' | t }}</legend>
+        <div id="non-browser-help" class="help">
+          <p>{{ 'SECURITY_POLICY.NON_BROWSER.HELP' | t }}</p>
+          <ul>
+            <li>{{ 'SECURITY_POLICY.NON_BROWSER.SCOPE' | t }}</li>
+            <li>{{ 'SECURITY_POLICY.NON_BROWSER.PSA' | t }}</li>
+            <li>{{ 'SECURITY_POLICY.NON_BROWSER.ALWAYS' | t }}</li>
+            <li>{{ 'SECURITY_POLICY.NON_BROWSER.LIMITS' | t }}</li>
+          </ul>
+        </div>
+        <label class="option">
+          <input
+            type="radio"
+            name="nonBrowserRequests"
+            value="report"
+            [checked]="nonBrowser() === 'report'"
+            (change)="nonBrowser.set('report')"
+          />
+          {{ 'SECURITY_POLICY.MODE.REPORT' | t }}
+        </label>
+        <label class="option">
+          <input
+            type="radio"
+            name="nonBrowserRequests"
+            value="block"
+            [checked]="nonBrowser() === 'block'"
+            (change)="nonBrowser.set('block')"
+          />
+          {{ 'SECURITY_POLICY.MODE.BLOCK' | t }}
+        </label>
+        <p class="source">
+          {{ sourceKey(current.sources.nonBrowserRequests) | t }}
+        </p>
+      </fieldset>
+    </section>
+
+    <section
+      id="policy-panel-limits"
+      role="tabpanel"
+      aria-labelledby="policy-tab-limits"
+      [hidden]="section() !== 'limits'"
+    >
+      <fieldset aria-describedby="sustained-help">
+        <legend>{{ 'SECURITY_POLICY.LIMITS.TITLE' | t }}</legend>
+        <div id="sustained-help" class="help">
+          <p>{{ 'SECURITY_POLICY.LIMITS.HELP' | t }}</p>
+          <p>{{ 'SECURITY_POLICY.LIMITS.EXEMPT' | t }}</p>
+        </div>
+        <dl class="thresholds">
+          <dt>{{ 'SECURITY_POLICY.LIMITS.PER_MINUTE' | t }}</dt>
+          <dd>{{ number(current.limits.perMinute) }}</dd>
+          <dt>{{ 'SECURITY_POLICY.LIMITS.PER_HOUR' | t }}</dt>
+          <dd>{{ number(current.limits.perHour) }}</dd>
+          <dt>{{ 'SECURITY_POLICY.LIMITS.PER_DAY' | t }}</dt>
+          <dd>{{ number(current.limits.perDay) }}</dd>
+        </dl>
+        <p class="note">{{ 'SECURITY_POLICY.LIMITS.READ_ONLY' | t }}</p>
+        <label class="option">
+          <input
+            type="radio"
+            name="sustainedLimits"
+            value="report"
+            [checked]="sustained() === 'report'"
+            (change)="sustained.set('report')"
+          />
+          {{ 'SECURITY_POLICY.MODE.REPORT' | t }}
+        </label>
+        <label class="option">
+          <input
+            type="radio"
+            name="sustainedLimits"
+            value="enforce"
+            [checked]="sustained() === 'enforce'"
+            (change)="sustained.set('enforce')"
+          />
+          {{ 'SECURITY_POLICY.MODE.BLOCK' | t }}
+        </label>
+        <p class="source">
+          {{ sourceKey(current.sources.sustainedLimits) | t }}
+        </p>
+      </fieldset>
+    </section>
+
+    <section
+      id="policy-panel-mcp"
+      role="tabpanel"
+      aria-labelledby="policy-tab-mcp"
+      [hidden]="section() !== 'mcp'"
+    >
+      <fieldset aria-describedby="mcp-help">
+        <legend>{{ 'SECURITY_POLICY.MCP.TITLE' | t }}</legend>
+        <div id="mcp-help" class="help">
+          <p>{{ 'SECURITY_POLICY.MCP.HELP' | t }}</p>
+          <ul>
+            <li>{{ 'SECURITY_POLICY.MCP.SCOPE' | t }}</li>
+            <li>{{ 'SECURITY_POLICY.MCP.DISABLED_NOTE' | t }}</li>
+          </ul>
+        </div>
+        <label class="option">
+          <input
+            type="radio"
+            name="mcpTokens"
+            value="disabled"
+            [checked]="mcp() === 'disabled'"
+            (change)="mcp.set('disabled')"
+          />
+          {{ 'SECURITY_POLICY.MCP.DISABLED' | t }}
+        </label>
+        <label class="option">
+          <input
+            type="radio"
+            name="mcpTokens"
+            value="enabled"
+            [checked]="mcp() === 'enabled'"
+            (change)="mcp.set('enabled')"
+          />
+          {{ 'SECURITY_POLICY.MCP.ENABLED' | t }}
+        </label>
+        <p class="source">
+          {{ sourceKey(current.sources.mcpTokens) | t }}
+        </p>
+      </fieldset>
+    </section>
   </form>
 } @else if (loading()) {
   <p role="status">{{ 'COMMON.LOADING' | t }}</p>

@@ -1,27 +1,30 @@
 :host {
-  display: block;
-  min-inline-size: 0;
-}
-
-.page-header {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
+  flex-direction: column;
+  gap: var(--page-gap);
+  min-inline-size: 0;
 }
 
 .hint,
 .note {
-  margin-block: 0 var(--space-3);
+  margin: 0;
   color: var(--color-text-muted);
+}
+
+/* Tab panel: its blocks stack with the in-form rhythm. */
+[role='tabpanel'] {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-inline-size: 0;
 }
 
 .month {
   max-inline-size: 16rem;
-  margin-block-end: var(--space-3);
 }
 
 .explanation {
+  margin: 0;
   font-weight: var(--font-weight-medium);
 }
 
@@ -30,7 +33,6 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3);
-  margin-block-end: var(--space-4);
 }
 
 .actions .note {
@@ -38,7 +40,6 @@
 }
 
 .notice {
-  margin-block-end: var(--space-3);
   padding: var(--space-3);
   border: 1px solid var(--color-danger);
   border-radius: var(--radius-md);
@@ -52,8 +53,8 @@
   max-inline-size: 100%;
   overflow-x: auto;
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
+  border-radius: var(--radius-lg);
+  background: var(--glass-bg);
 }
 
 table {
@@ -76,11 +77,15 @@ td {
   vertical-align: middle;
 }
 
-thead th,
 tfoot th,
 tfoot td {
-  background: var(--color-surface-muted);
+  background: var(--glass-hover);
   font-weight: var(--font-weight-bold);
+}
+
+thead th {
+  color: var(--color-text-muted);
+  font-weight: var(--font-weight-medium);
 }
 
 thead th {
@@ -121,4 +126,8 @@ tbody tr:hover {
     border: 0;
     overflow: visible;
   }
+}
+
+[role='tabpanel'] > p {
+  margin: 0;
 }

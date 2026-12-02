@@ -14,7 +14,11 @@
 }
 
 .vat button {
-  margin-block-start: 1.75rem;
+  margin-block-start: var(--space-5);
+}
+
+.lookup-notice:not(:empty) {
+  margin-block-start: var(--space-2);
 }
 
 .lookup-notice p {

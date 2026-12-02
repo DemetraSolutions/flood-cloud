@@ -24,6 +24,7 @@ import { CardMovement, MOVEMENT_TYPES } from './fidelity-card.types';
   selector: 'fc-fidelity-card-movements',
   imports: [CursorPaginator, DataTable, ErrorState, TPipe],
   templateUrl: './fidelity-card-movements.html',
+  styleUrl: './fidelity-card-movements.css',
 })
 export class FidelityCardMovements {
   private readonly api = inject(FidelityCardApi);

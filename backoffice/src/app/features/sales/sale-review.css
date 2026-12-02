@@ -1,13 +1,19 @@
 :host {
-  display: block;
+  display: flex;
+  flex-direction: column;
+  gap: var(--page-gap);
+  min-inline-size: 0;
 }
 
 section {
-  margin-block-start: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-inline-size: 0;
 }
 
 h2 {
-  margin-block: 0 var(--space-2);
+  margin: 0;
   font-size: var(--font-size-lg);
 }
 
@@ -16,14 +22,15 @@ h2 {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
-  margin-block-end: var(--space-2);
+  margin: 0;
 }
 
 .note {
-  margin: var(--space-2) 0 0;
+  margin: 0;
   color: var(--color-text-muted);
 }
 
 .emphasis {
+  margin: 0;
   font-weight: 600;
 }

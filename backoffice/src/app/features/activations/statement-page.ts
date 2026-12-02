@@ -34,6 +34,7 @@ import {
   WARNING_FLAGS,
   yearOf,
 } from './activations.types';
+import { LinkButton } from '../../shared/ui/button/link-button';
 
 /** Page sizes offered by the paginator. */
 export const STATEMENT_PAGE_SIZES = [10, 25, 50, 100] as const;
@@ -65,6 +66,7 @@ type QueryChange = Record<string, string | null>;
 @Component({
   selector: 'fc-statement-page',
   imports: [
+    LinkButton,
     Button,
     CursorPaginator,
     EmptyState,

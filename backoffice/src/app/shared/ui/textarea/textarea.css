@@ -1,5 +1,6 @@
 textarea {
   padding-block: var(--space-2);
+  line-height: var(--line-height-base);
   font: inherit;
   resize: vertical;
 }

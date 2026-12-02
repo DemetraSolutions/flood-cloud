@@ -13,6 +13,7 @@ import { TPipe } from '../../core/i18n/t-pipe';
 import { ReferenceApi } from '../../core/reference/reference-api';
 import { ReferenceStore } from '../../core/reference/reference-store';
 import { Button } from '../../shared/ui/button/button';
+import { LinkButton } from '../../shared/ui/button/link-button';
 import { Checkbox } from '../../shared/ui/checkbox/checkbox';
 import { ConfirmDialog } from '../../shared/ui/confirm-dialog/confirm-dialog';
 import { CursorPaginator } from '../../shared/ui/cursor-paginator/cursor-paginator';
@@ -62,7 +63,7 @@ export interface TrashReport {
  */
 @Component({
   selector: 'fc-product-list',
-  imports: [
+  imports: [LinkButton, 
     Button,
     Can,
     CellTemplate,

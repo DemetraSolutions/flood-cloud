@@ -1,0 +1,111 @@
+/*
+ * Form sections, ported from flood-ai (`styles/forms.css` + `.glass-panel`): every `fieldset` is a
+ * glass panel; its `legend` is the section title (`.section-title`); plain fields flow in a
+ * responsive grid (`.form-grid`) and everything else (notes, tables, editors, lists, button rows,
+ * textareas, nested blocks) spans the full row, so nothing is squeezed into a narrow cell.
+ * A fieldset that is only a semantic group, without a visual panel, takes the `bare` class.
+ */
+fieldset:not(.bare),
+.glass-panel {
+  min-inline-size: 0;
+  margin: 0;
+  padding: var(--space-6);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-xl);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--shadow-md);
+}
+
+/* Form panel: the fields flow in a responsive grid. */
+fieldset:not(.bare) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17.5rem), 1fr));
+  align-items: start;
+  gap: var(--space-5) var(--space-6);
+}
+
+/*
+ * Content panel (`.glass-panel`): same glass look as a form panel, for everything that is not a
+ * group of fields (read-only summaries, definition lists, link and button rows, notes). Its
+ * children stack in a column; an optional first `h2`/`h3` is the section title.
+ */
+.glass-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.glass-panel > :is(h2, h3):first-child {
+  margin: 0;
+  color: var(--color-text);
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-medium);
+  letter-spacing: var(--letter-spacing-heading);
+  line-height: var(--line-height-tight);
+}
+
+.glass-panel > :is(p, dl, ul, ol) {
+  margin: 0;
+}
+
+/* Only these controls take a single grid cell; every other child spans the whole row. */
+fieldset:not(.bare) > :not(legend, fc-text-field, fc-select, fc-checkbox) {
+  grid-column: 1 / -1;
+  min-inline-size: 0;
+}
+
+/* A lone button in a panel keeps its natural width instead of stretching over the row. */
+fieldset:not(.bare) > :is(button, a[class*='button']) {
+  justify-self: start;
+}
+
+/* Section title. Floated so it leaves the border notch and sits in the panel as a heading. */
+fieldset:not(.bare) > legend {
+  float: inline-start;
+  grid-column: 1 / -1;
+  inline-size: 100%;
+  margin: 0;
+  padding: 0;
+  color: var(--color-text);
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-medium);
+  letter-spacing: var(--letter-spacing-heading);
+  line-height: var(--line-height-tight);
+}
+
+/* Blocks inside a panel (per-row groups, sub-sections) and fieldsets in dialogs: lighter, no blur or shadow. */
+fieldset:not(.bare) fieldset:not(.bare),
+dialog fieldset:not(.bare) {
+  padding: var(--space-4);
+  gap: var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--submenu-bg);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
+}
+
+fieldset:not(.bare) fieldset:not(.bare) > legend,
+dialog fieldset:not(.bare) > legend {
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-bold);
+}
+
+@media (max-width: 48rem) {
+  fieldset:not(.bare),
+  .glass-panel {
+    padding: var(--space-4);
+    gap: var(--space-4);
+  }
+}
+
+@media print {
+  fieldset:not(.bare),
+  .glass-panel {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow: none;
+  }
+}

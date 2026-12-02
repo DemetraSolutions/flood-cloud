@@ -1,13 +1,5 @@
-fieldset {
-  min-inline-size: 0;
-  margin: 0;
-  padding: var(--space-3);
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
-}
-
 .count {
-  margin: var(--space-2) 0;
+  margin: 0;
   color: var(--color-text-muted);
   font-size: var(--font-size-sm);
 }
@@ -32,4 +24,9 @@ label {
 
 .none {
   color: var(--color-text-muted);
+}
+
+/* The live region stays in the DOM, but empty it must not add a row (and a gap) to the panel. */
+.error:empty {
+  position: absolute;
 }

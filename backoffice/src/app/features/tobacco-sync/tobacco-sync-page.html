@@ -12,7 +12,7 @@
   />
 } @else if (state.value(); as body) {
   @let status = body.data;
-  <section class="card" aria-labelledby="sync-status-heading">
+  <section class="card glass-panel" aria-labelledby="sync-status-heading">
     <h2 id="sync-status-heading">{{ 'TOBACCO_SYNC.STATUS.TITLE' | t }}</h2>
     <dl class="facts">
       <div>
@@ -60,7 +60,7 @@
   </section>
 
   @if (done(); as outcome) {
-    <section class="card" aria-labelledby="sync-done-heading">
+    <section class="card glass-panel" aria-labelledby="sync-done-heading">
       <h2 id="sync-done-heading" data-outcome tabindex="-1">{{ 'TOBACCO_SYNC.DONE_TITLE' | t }}</h2>
       <p>
         {{ 'TOBACCO_SYNC.ACTIVITY' | t }}

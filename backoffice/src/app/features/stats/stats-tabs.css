@@ -1,0 +1,18 @@
+/*
+ * Shared by the statistics pages made of a tab strip and a tab panel (customers, dashboard,
+ * payments, sales, time slots, operators, categories, TGM): the strip never touches the panel,
+ * and the panel spaces its own blocks (a picker, then the report).
+ */
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-inline-size: 0;
+}
+
+[role='tabpanel'] {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-inline-size: 0;
+}

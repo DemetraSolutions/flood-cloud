@@ -7,6 +7,7 @@
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-medium);
   line-height: 1.5rem;
+  border: 1px solid var(--glass-border);
   background: var(--color-surface-muted);
   color: var(--color-text);
 }

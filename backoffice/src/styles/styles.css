@@ -1,4 +1,7 @@
 /* Global stylesheet entry point: design tokens, themes and base element styles. */
+@import './fonts.css';
 @import './tokens.css';
 @import './themes.css';
 @import './base.css';
+@import './tabs.css';
+@import './forms.css';

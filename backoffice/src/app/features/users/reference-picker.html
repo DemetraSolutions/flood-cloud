@@ -1,4 +1,4 @@
-<fieldset [disabled]="disabled()" [attr.aria-describedby]="error() ? errorId : null">
+<fieldset class="bare" [disabled]="disabled()" [attr.aria-describedby]="error() ? errorId : null">
   <legend class="label">{{ label() }}</legend>
   <fc-text-field
     [label]="'REFERENCE_PICKER.SEARCH' | t"

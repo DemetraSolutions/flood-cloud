@@ -11,7 +11,10 @@
     "ACTIONS": "Azioni",
     "SAVE": "Salva",
     "YES": "Sì",
-    "NO": "No"
+    "NO": "No",
+    "MAIN_DATA": "Dati principali",
+    "PERSONAL_DATA": "Anagrafica",
+    "ACCOUNT_DATA": "Dati dell'account"
   },
   "PAGINATION": {
     "LABEL": "Paginazione",
@@ -235,7 +238,13 @@
     "MCP_GRANTS": "App collegate",
     "SAVED": "Profilo aggiornato.",
     "POS_PREFERENCES": "Preferenze della cassa",
-    "PIN": "PIN"
+    "PIN": "PIN",
+    "SECTIONS": "Sezioni del profilo",
+    "SECTION": {
+      "ACCOUNT": "Account",
+      "PERSONAL": "Dati personali",
+      "PIN": "PIN"
+    }
   },
   "SESSIONS": {
     "TITLE": "Sessioni attive",
@@ -1295,6 +1304,14 @@
       "RESTORE": "Ripristina predefinito",
       "RESTORE_LABEL": "Ripristina il prezzo predefinito: {name}",
       "SAVED": "Prezzi personalizzati salvati."
+    },
+    "SECTIONS": "Sezioni della scheda rivenditore",
+    "SECTION": {
+      "SUMMARY": "Riepilogo",
+      "COMPANY": "Ragione sociale",
+      "ACCESS": "Accesso",
+      "PRICES": "Prezzi personalizzati",
+      "INTEGRATIONS": "Integrazioni"
     }
   },
   "FEATURE": {
@@ -4258,6 +4275,13 @@
     "ERROR": {
       "DEALER_NOT_FOUND": "Il dealer scelto non esiste o non è più attivo.",
       "RATE_LIMITED_WAIT": "Troppe creazioni: riprova tra {seconds} secondi."
+    },
+    "SECTIONS": "Sezioni del nuovo cliente",
+    "TAB": {
+      "CUSTOMER": "Cliente",
+      "PLACE": "Punto vendita",
+      "ADMIN": "Amministratore",
+      "SERVICES": "Servizi"
     }
   },
   "TRASH": {
@@ -4434,6 +4458,12 @@
       "NON_BROWSER": "Gli utenti che usano un programma diverso da un browser riceveranno un errore e le loro chiamate non verranno eseguite.",
       "LIMITS": "Gli utenti che superano il limite orario o giornaliero riceveranno un errore «troppe richieste» fino alla fine della finestra.",
       "LOGGED": "La modifica compare tra le segnalazioni di sicurezza del registro attività."
+    },
+    "SECTIONS": "Sezioni delle impostazioni di sicurezza",
+    "SECTION": {
+      "NON_BROWSER": "Chiamate non da browser",
+      "LIMITS": "Limiti di utilizzo",
+      "MCP": "Accesso MCP"
     }
   },
   "PRICE_LIST": {
@@ -4775,6 +4805,7 @@
     "CYCLIC": "Ciclo",
     "CYCLIC_WARNING": "Alcune categorie fanno parte di un ciclo di genitori del vecchio sistema e sono lette come radici. Non è un errore: per sistemarle scegli un altro genitore (o nessuno) nella loro scheda.",
     "CYCLIC_NOTE": "Questa categoria fa parte di un ciclo di genitori del vecchio sistema ed è letta come radice. Salvandola con un altro genitore (o nessuno) il ciclo si risolve.",
+    "STATE": "Stato e disponibilità",
     "READ_ONLY_SHARED": "Questa categoria vale anche per punti vendita fuori dal tuo perimetro (o per tutti): puoi solo consultarla.",
     "EDIT": "Modifica",
     "EDIT_LABEL": "Modifica la categoria {name}",
@@ -4868,6 +4899,7 @@
       "CENTERS_ERROR": "Impossibile leggere i centri di produzione di questo punto vendita."
     },
     "MEDIA": {
+      "FILES": "File e collegamenti",
       "INTERNAL_FILE_NAME": "Nome file interno",
       "EXTERNAL_URL": "URL esterno",
       "EXTERNAL_URL_HINT": "Solo indirizzi https.",
@@ -5259,6 +5291,7 @@
       "GALLERY_HINT": "Fino a {max} immagini della libreria.",
       "GALLERY_IMAGE": "Immagine {number} della galleria",
       "GALLERY_ADD": "Aggiungi alla galleria",
+    "FILES": "File e collegamenti",
       "GALLERY_EMPTY": "La galleria è vuota."
     },
     "MARGIN": {
@@ -5416,6 +5449,7 @@
     "TRASHED_NOTE": "Il contatto è nel cestino: si può ripristinare o eliminare definitivamente, non modificare.",
     "READ_ONLY_NOTE": "Non hai il permesso di modificare i contatti: la pagina è in sola lettura.",
     "SECTIONS": "Sezioni del contatto",
+    "CONTACT_DETAILS": "Recapiti",
     "SECTION": {
       "GENERAL": "Generale",
       "PERSON": "Dati personali",
@@ -6180,6 +6214,14 @@
       "NUMBER": "n. {number}",
       "DATE": "del {date}",
       "NONE": "senza numero"
+    },
+    "TABS": "Sezioni della vendita",
+    "TAB": {
+      "DETAILS": "Dettagli",
+      "PRODUCTS": "Prodotti",
+      "TOTALS": "Totali e pagamenti",
+      "REFUNDS": "Resi",
+      "REVIEW": "Controlli e fattura"
     }
   },
   "UM": {
