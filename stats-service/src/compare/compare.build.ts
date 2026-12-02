@@ -12,6 +12,9 @@ const SUFFIXES = ['(A)', '(B)', 'Δ', '%'] as const;
 /** The text of an empty percent (A is 0). */
 const DASH = '–';
 
+/** The columns that show the date of the position of a row on each side: the day, the Monday of the week (a month stays `YYYY-MM`, the date formatter leaves what is not a day as it is). */
+const POSITION_DATES: readonly string[] = ['dayA', 'dayB', 'weekA', 'weekB', 'monthA', 'monthB'];
+
 const EMPTY: ReportCell = { text: '', value: null, kind: 'text' };
 
 /** The four cells of a measure: A, B, `b - a` and the percent change (`–` when A is 0). */
@@ -25,10 +28,10 @@ function measureCells(formatting: Formatting, measure: string, comparison: Compa
 function textCell(formatting: Formatting, column: CompareColumnSpec, row: CompareRow): ReportCell {
   const text = (value: string): ReportCell => ({ text: value, value: null, kind: 'text' });
   const { key } = column;
-  if (key === 'day') {
-    return text(row.others ? formatting.dictionary.others : String(row['dayIndex']));
+  if (key === 'day' || key === 'week' || key === 'month') {
+    return text(row.others ? formatting.dictionary.others : String(row[`${key}Index`]));
   }
-  if (key === 'dayA' || key === 'dayB') {
+  if (POSITION_DATES.includes(key)) {
     const day = row[key];
     return text(typeof day === 'string' ? formatting.date(day) : '');
   }

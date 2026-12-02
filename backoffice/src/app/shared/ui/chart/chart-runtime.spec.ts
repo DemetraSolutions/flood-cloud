@@ -13,7 +13,7 @@ function makeHost(): HTMLElement {
   return host;
 }
 
-const kinds: ChartKind[] = ['line', 'bar', 'bar-horizontal', 'pie', 'heatmap'];
+const kinds: ChartKind[] = ['line', 'bar', 'bar-horizontal', 'heatmap'];
 
 describe('CHART_RUNTIME (ECharts)', () => {
   it('loads the real runtime by default and draws every kind of chart in SVG', async () => {

@@ -23,6 +23,8 @@ import { Dialog } from '../../shared/ui/dialog/dialog';
 import { FormError } from '../../shared/ui/form-error/form-error';
 import { StatusBadge } from '../../shared/ui/status-badge/status-badge';
 import { TextField } from '../../shared/ui/text-field/text-field';
+import { ActionBar } from '../../shared/ui/action-bar/action-bar';
+import { ActionOutcome } from '../../shared/ui/action-bar/action-outcome';
 import { ToastService } from '../../shared/ui/toast/toast.service';
 import {
   groupFailureMessage,
@@ -50,6 +52,7 @@ import { GroupsApi } from './groups-api';
 @Component({
   selector: 'fc-group-integrations',
   imports: [
+    ActionBar,
     Button,
     Checkbox,
     ConfirmDialog,
@@ -65,6 +68,7 @@ import { GroupsApi } from './groups-api';
 })
 export class GroupIntegrations {
   private readonly api = inject(GroupsApi);
+  protected readonly outcome = inject(ActionOutcome);
   private readonly toast = inject(ToastService);
   protected readonly state = inject(GroupSettingsState);
   protected readonly i18n = inject(I18nService);
@@ -136,13 +140,14 @@ export class GroupIntegrations {
       action: async () => {
         this.failure.set(null);
         this.conflict.set(false);
+        this.outcome.clear();
         try {
           this.state.apply(await this.api.update(this.state.groupId() as string, this.patch()));
         } catch (error) {
           return this.reject(error);
         }
         this.integrationsForm().reset();
-        this.toast.success(this.i18n.t('GROUP_SETTINGS.SAVED'));
+        this.outcome.success(this.i18n.t('GROUP_SETTINGS.SAVED'));
         return undefined;
       },
     });

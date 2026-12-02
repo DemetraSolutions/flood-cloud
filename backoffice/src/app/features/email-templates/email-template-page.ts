@@ -44,7 +44,8 @@ import { FormError } from '../../shared/ui/form-error/form-error';
 import { Select } from '../../shared/ui/select/select';
 import { TextField } from '../../shared/ui/text-field/text-field';
 import { Textarea } from '../../shared/ui/textarea/textarea';
-import { ToastService } from '../../shared/ui/toast/toast.service';
+import { ActionBar } from '../../shared/ui/action-bar/action-bar';
+import { ActionOutcome } from '../../shared/ui/action-bar/action-outcome';
 import { IdempotencyKey } from '../../shared/util/idempotency';
 import { hasFieldDetails, isStale } from '../companies/company-errors';
 import { apiErrorOf } from '../profile/sessions';
@@ -96,7 +97,7 @@ export const PLACEHOLDERS = [
  */
 @Component({
   selector: 'fc-email-template-page',
-  imports: [LinkButton, 
+  imports: [ActionBar, LinkButton, 
     PageHeader,
     RecordGroup,
     Button,
@@ -120,7 +121,7 @@ export class EmailTemplatePage {
   private readonly session = inject(SessionService);
   private readonly features = inject(GroupFeatures);
   private readonly router = inject(Router);
-  private readonly toast = inject(ToastService);
+  protected readonly outcome = inject(ActionOutcome);
   private readonly key = new IdempotencyKey();
   protected readonly i18n = inject(I18nService);
 
@@ -298,6 +299,7 @@ export class EmailTemplatePage {
       action: async () => {
         this.failure.set(null);
         this.stale.set(false);
+        this.outcome.clear();
         const wasNew = this.isNew();
         let result: VersionedTemplate;
         try {
@@ -314,8 +316,9 @@ export class EmailTemplatePage {
         }
         this.key.reset();
         this.saved.set(result);
-        this.toast.success(
+        this.outcome.success(
           this.i18n.t(wasNew ? 'EMAIL_TEMPLATES.FORM.CREATED' : 'EMAIL_TEMPLATES.FORM.SAVED'),
+          wasNew,
         );
         if (wasNew) {
           await this.router.navigate(templateRoute(this.groupId(), result.template.id));

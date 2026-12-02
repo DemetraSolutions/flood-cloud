@@ -168,7 +168,7 @@ describe('statistics route', () => {
   it('shows the section to who holds stats:read', async () => {
     configure(['stats:read']);
     const harness = await RouterTestingHarness.create();
-    await harness.navigateByUrl(`/groups/${GROUP}/stats`);
+    await harness.navigateByUrl(`/groups/${GROUP}/stats?vs=off`);
     harness.fixture.detectChanges();
     await new Promise((resolve) => setTimeout(resolve, 0));
     harness.fixture.detectChanges();

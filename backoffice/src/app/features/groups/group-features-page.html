@@ -2,7 +2,7 @@
   @if (!state.canManage()) {
     <p class="note">{{ 'GROUP_SETTINGS.FEATURES.READ_ONLY' | t }}</p>
   }
-  <form novalidate (submit)="onSubmit($event)">
+  <form novalidate (submit)="onSubmit($event)" (input)="outcome.clear()" (change)="outcome.clear()">
     @if (failure(); as message) {
       <fc-form-error [message]="message" />
       @if (conflict()) {
@@ -26,11 +26,11 @@
       }
     </fieldset>
     @if (state.canManage()) {
-      <div class="actions">
+      <fc-action-bar [message]="outcome.message()" [messageKind]="outcome.kind()">
         <button fc-button type="submit" [loading]="submitting()" [disabled]="!hasChanges()">
           {{ 'COMMON.SAVE' | t }}
         </button>
-      </div>
+      </fc-action-bar>
     }
   </form>
 }

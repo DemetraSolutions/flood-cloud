@@ -8,6 +8,7 @@ import { errorOf, findControl } from '../../../testing/forms';
 import { signIn } from '../../../testing/session';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { Role } from '../../core/session/session.types';
+import { ActionOutcome } from '../../shared/ui/action-bar/action-outcome';
 import { ToastService } from '../../shared/ui/toast/toast.service';
 import { UsersApi } from '../users/users-api';
 import { IntegrationsApi } from '../integrations';
@@ -236,6 +237,15 @@ describe('NewCustomer: form', () => {
     const panel = (root: HTMLElement, id: string) =>
       root.querySelector<HTMLElement>(`#customer-panel-${id}`)!;
 
+    it('clears the outcome message when the form is edited', async () => {
+      const { root } = await render();
+      for (const type of ['input', 'change']) {
+        TestBed.inject(ActionOutcome).success('again');
+        root.querySelector('form')!.dispatchEvent(new Event(type, { bubbles: true }));
+        expect(TestBed.inject(ActionOutcome).message()).toBeFalsy();
+      }
+    });
+
     it('groups the boxes in four tabs with a panel wired to each, the submit staying outside', async () => {
       const { root } = await render();
       expect(tabs(root).map((t) => t.textContent?.trim())).toEqual([
@@ -252,7 +262,7 @@ describe('NewCustomer: form', () => {
       }
       const submit = root.querySelector('button[type=submit]')!;
       expect(submit.closest('[role=tabpanel]')).toBeNull();
-      expect(submit.closest('form')).not.toBeNull();
+      expect(submit.closest('fc-action-bar')).not.toBeNull();
     });
 
     it('shows the panel of the clicked tab', async () => {
@@ -685,7 +695,9 @@ describe('NewCustomer: submission', () => {
       await created(ctx);
       const { root } = ctx;
       expect(root.querySelector('form')).toBeNull();
-      expect(ctx.toasts()).toEqual(['NEW_CUSTOMER.CREATED']);
+      expect(ctx.toasts()).toEqual([]);
+      expect(TestBed.inject(ActionOutcome).message()).toBe('NEW_CUSTOMER.CREATED');
+      expect(root.querySelector('fc-action-bar')!.textContent).toContain('NEW_CUSTOMER.CREATED');
       expect([...root.querySelectorAll('.summary a')].map((a) => a.getAttribute('href'))).toEqual([
         '/groups/g1/settings',
         '/groups/g1/companies/c1',

@@ -362,6 +362,7 @@ describe('CrmTagForm: a new tag', () => {
     await submit();
     const sent = backend().expectOne(crmUrl('tags'));
     expect(content().querySelector('button[type=submit]')!.getAttribute('aria-busy')).not.toBe(null);
+    expect(content().querySelector('fc-action-bar button[type=submit]')).not.toBeNull();
     sent.flush(...fail('INTERNAL_ERROR', 500));
     await tick();
   });
@@ -389,7 +390,7 @@ describe('CrmTagForm: before the catalog is read', () => {
       },
     });
     const { content, view, harness } = await open();
-    expect(content().querySelector('[role=status]')!.textContent).toContain('COMMON.LOADING');
+    expect(content().querySelector('p[role=status]')!.textContent).toContain('COMMON.LOADING');
     const form = harness.routeDebugElement!.query(By.directive(CrmTagForm)).componentInstance as {
       filterDraft(): unknown;
     };
@@ -486,9 +487,9 @@ describe('CrmTagForm: preview of a rule', () => {
 describe('CrmTagForm: an existing tag', () => {
   it('shows the loading state until the tag is read', async () => {
     const { content, answerTag } = await open({ tag: 'skip', id: CRM_TAG });
-    expect(content().querySelector('[role=status]')!.textContent).toContain('COMMON.LOADING');
+    expect(content().querySelector('p[role=status]')!.textContent).toContain('COMMON.LOADING');
     await answerTag(crmTag());
-    expect(content().querySelector('[role=status]')).toBeNull();
+    expect(content().querySelector('p[role=status]')).toBeNull();
   });
 
   it('shows the tag, with the kind and the mode that cannot be changed', async () => {

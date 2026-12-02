@@ -1,3 +1,5 @@
+import { TestBed } from '@angular/core/testing';
+import { ActionOutcome } from '../../shared/ui/action-bar/action-outcome';
 import { backend } from '../../../testing/api';
 import {
   ADJUSTMENTS,
@@ -44,7 +46,9 @@ describe('FidelityCardPage: saving', () => {
       { headers: { ETag: '"v2"' } },
     );
     await view.view();
-    expect(view.toasts()).toEqual(['success: FIDELITY_CARDS.FORM.SAVED']);
+    expect(view.toasts()).toEqual([]);
+    expect(TestBed.inject(ActionOutcome).message()).toBe('FIDELITY_CARDS.FORM.SAVED');
+    expect(view.save()!.closest('fc-action-bar')?.textContent).toContain('FIDELITY_CARDS.FORM.SAVED');
     expect(view.save()!.disabled).toBe(true);
     expect((view.control(L.type) as HTMLSelectElement).value).toBe('ct2');
   });

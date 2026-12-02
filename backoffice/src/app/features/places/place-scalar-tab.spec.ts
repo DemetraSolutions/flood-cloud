@@ -7,6 +7,8 @@ import {
   renderPlace,
   TEMPLATE_1,
 } from '../../../testing/places';
+import { TestBed } from '@angular/core/testing';
+import { ActionOutcome } from '../../shared/ui/action-bar/action-outcome';
 import {
   cleanUp,
   failPut,
@@ -54,7 +56,8 @@ describe('PlaceScalarTab appointments', () => {
     block = withValue(block, 'email.templateId', TEMPLATE_1);
     block = withValue(block, 'email.from', 'noreply@esempio.it');
     await savePut(view, 'settings/appointments', block);
-    expect(view.toasts()).toEqual(['PLACES.SAVED']);
+    expect(view.toasts()).toEqual([]);
+    expect(TestBed.inject(ActionOutcome).message()).toBe('PLACES.SAVED');
   });
 
   it.each(['PSA', 'D'] as const)('lets a %s change the reserved key', async (role) => {

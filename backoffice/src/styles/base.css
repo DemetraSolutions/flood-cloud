@@ -195,3 +195,36 @@ dialog .body > p {
     display: none !important;
   }
 }
+
+/*
+ * Anchoring of the action bar (`fc-action-bar`), ported from flood-ai's layout.css.
+ *
+ * The bar sits at the bottom of the visible area even on a short page, and sticks to the bottom
+ * while a long page scrolls. It pushes itself down with `margin-top: auto`, but an automatic
+ * margin eats the free space only if the container is a column taller than its content. These
+ * rules make such a column of the whole chain of containers that leads to the bar, from the
+ * scrolling `main` of the shell down to the form (or section) that holds it, without any page
+ * having to add a class: `:has()` recognizes the containers that host a bar.
+ *
+ * `flex: 1 0 auto` (not `1 1 auto`): a container grows to fill the free space but never shrinks
+ * below its content, so on a long page the fields are not squeezed and the page scrolls instead.
+ * `height: auto` is mandatory: a container with a fixed height would close its box at the height
+ * of the screen while the content overflows, and the bar would end up above the last block.
+ * Where a page hides the bar the container goes back to the height of its content.
+ */
+main:has(fc-action-bar) {
+  display: flex;
+  flex-direction: column;
+}
+
+main :has(fc-action-bar) {
+  display: flex;
+  flex-direction: column;
+  flex: 1 0 auto;
+  block-size: auto;
+}
+
+/* The bar is spaced from the blocks above it like the blocks of the page are among them. */
+:has(> fc-action-bar) {
+  row-gap: var(--page-gap);
+}

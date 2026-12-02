@@ -1,4 +1,4 @@
-import { countDays } from '../semantic/accounting-day.ts';
+import { addDays, countDays } from '../semantic/accounting-day.ts';
 import { OTHERS } from '../semantic/compile.ts';
 import type { CompiledQuery } from '../semantic/compile.ts';
 import { ZERO, compare, divide, fromValue, roundHalfAwayFromZero, subtract, toNumber } from '../semantic/decimal.ts';
@@ -20,6 +20,8 @@ export interface Comparison {
  *
  * With the `day` dimension the row has NO `day` field: it is aligned by day number, so it carries `dayIndex` (1 is the first accounting day of each period),
  * `dayA` and `dayB` (the date of that number in each period, `null` where the period has no such day or the side has no row).
+ * The `week` and `month` dimensions work the same way with `weekIndex`, `weekA`, `weekB` (the Monday of the week; 1 is the week of the first day of the period) and
+ * `monthIndex`, `monthA`, `monthB` (`YYYY-MM`; 1 is the month of the first day of the period).
  */
 export interface CompareRow {
   readonly [field: string]: unknown;
@@ -33,7 +35,7 @@ export interface CompareRow {
 
 /** The comparison of one query. */
 export interface CompareResult {
-  /** The union of the keys of A and B: the rows of A in their order, then those only B has; by day number when the query has the `day` dimension; `__others__` last. */
+  /** The union of the keys of A and B: the rows of A in their order, then those only B has; by day, week or month number when the query has that dimension; `__others__` last. */
   readonly rows: readonly CompareRow[];
   /** Every measure over all the groups of each side (the rows beyond the limits included). */
   readonly totals: Readonly<Record<string, Comparison>>;
@@ -58,12 +60,38 @@ export function compareValues(a: number, b: number): Comparison {
 }
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const MONTH = /^\d{4}-\d{2}$/;
+
+/** The dimensions that cut the period in runs of days, weeks or months: they align the two sides by position. */
+const POSITIONAL = ['day', 'week', 'month'] as const;
+type Positional = (typeof POSITIONAL)[number];
 
 type Row = Readonly<Record<string, unknown>>;
 
-/** The day number of a row of one side (1 = the first day of its period); anything that is not a day (`__others__`, `null`) stays as it is. */
-function dayNumber(value: unknown, meta: QueryMeta): unknown {
-  return typeof value === 'string' && DAY.test(value) ? countDays(meta.period.from, value) : value;
+/** Whether a value of a positional dimension is a real one (a day, a Monday or a month) and not `__others__` or `null`. */
+const isPeriodKey = (kind: Positional, value: unknown): value is string => typeof value === 'string' && (kind === 'month' ? MONTH : DAY).test(value);
+
+/** The Monday of the ISO week of a day. */
+function mondayOf(day: string): string {
+  const weekday = new Date(`${day}T00:00:00Z`).getUTCDay();
+  return addDays(day, 1 - (weekday === 0 ? 7 : weekday));
+}
+
+/** The number of months from the month of `from` to a month `YYYY-MM`, plus one. */
+function monthsFrom(from: string, month: string): number {
+  return (Number(month.slice(0, 4)) - Number(from.slice(0, 4))) * 12 + Number(month.slice(5, 7)) - Number(from.slice(5, 7)) + 1;
+}
+
+/**
+ * The position of a row of one side on a positional dimension (1 = the day, the week or the month of the first day of its period); anything that is not a
+ * day, a week or a month (`__others__`, `null`) stays as it is.
+ */
+function periodNumber(kind: Positional, value: unknown, meta: QueryMeta): unknown {
+  if (!isPeriodKey(kind, value)) {
+    return value;
+  }
+  const first = meta.period.from;
+  return kind === 'day' ? countDays(first, value) : kind === 'week' ? Math.round((countDays(mondayOf(first), value) - 1) / 7) + 1 : monthsFrom(first, value);
 }
 
 /** The number of a measure in a row (0 where the side has no row). */
@@ -85,17 +113,19 @@ interface Pair {
  * @param query The query both sides answered.
  * @param a Result of side A.
  * @param b Result of side B.
- * @param metaA Meta of side A (its first day is day 1 of the `day` dimension).
+ * @param metaA Meta of side A (its first day is day 1 of the `day` dimension, its first week and month number 1 of `week` and `month`).
  * @param metaB Meta of side B.
  * @returns The rows over the union of the keys and the totals.
  */
 export function compareResults(query: CompiledQuery, a: QueryResult, b: QueryResult, metaA: QueryMeta, metaB: QueryMeta): CompareResult {
   const dimensions = query.dimensions;
-  const dayAt = dimensions.indexOf('day');
+  // at most one of the three is in a query (the schema refuses more)
+  const positional = POSITIONAL.find((kind) => dimensions.includes(kind));
+  const dayAt = positional === undefined ? -1 : dimensions.indexOf(positional);
   const pairs = new Map<string, Pair>();
   const add = (side: 'a' | 'b', rows: readonly Row[], meta: QueryMeta): void => {
     for (const row of rows) {
-      const key = dimensions.map((dimension, position) => (position === dayAt ? dayNumber(row[dimension], meta) : (row[dimension] ?? null)));
+      const key = dimensions.map((dimension, position) => (position === dayAt ? periodNumber(positional as Positional, row[dimension], meta) : (row[dimension] ?? null)));
       const id = JSON.stringify(key);
       const pair = pairs.get(id) ?? { key };
       pair[side] = row;
@@ -117,15 +147,17 @@ export function compareResults(query: CompiledQuery, a: QueryResult, b: QueryRes
     const fields: Record<string, unknown> = {};
     for (const source of [pair.b, pair.a]) {
       for (const [name, value] of Object.entries(source ?? {})) {
-        if (!query.measures.includes(name as never) && name !== 'day') {
+        if (!query.measures.includes(name as never) && name !== positional) {
           fields[name] = value;
         }
       }
     }
     if (dayAt !== -1) {
-      fields['dayIndex'] = pair.key[dayAt];
-      fields['dayA'] = pair.a === undefined || !DAY.test(String(pair.a['day'])) ? null : pair.a['day'];
-      fields['dayB'] = pair.b === undefined || !DAY.test(String(pair.b['day'])) ? null : pair.b['day'];
+      const kind = positional as Positional;
+      const sideOf = (row: Row | undefined): unknown => (row === undefined || !isPeriodKey(kind, row[kind]) ? null : row[kind]);
+      fields[`${kind}Index`] = pair.key[dayAt];
+      fields[`${kind}A`] = sideOf(pair.a);
+      fields[`${kind}B`] = sideOf(pair.b);
     }
     const values = Object.fromEntries(query.measures.map((measure) => [measure, compareValues(measureOf(pair.a, measure), measureOf(pair.b, measure))]));
     return { ...fields, values, presence: pair.a === undefined ? 'b' : pair.b === undefined ? 'a' : 'both', others: isOthers(pair) };

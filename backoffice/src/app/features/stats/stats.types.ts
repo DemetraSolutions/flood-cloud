@@ -68,6 +68,8 @@ export type StatsMeasure = (typeof STATS_MEASURES)[number];
 /** Dimensions of the catalog. */
 export const STATS_DIMENSIONS = [
   'day',
+  'week',
+  'month',
   'hour',
   'weekday',
   'timeSlot',
@@ -104,6 +106,12 @@ export type StatsDimension = (typeof STATS_DIMENSIONS)[number];
 
 /** Value of the dimension of the row that sums up what did not fit in `limit` rows. */
 export const OTHERS = '__others__';
+
+/** The dimensions that break the answer down by time and that a comparison aligns by position (the server answers `<dimension>Index`, `<dimension>A` and `<dimension>B`). */
+export const CALENDAR_DIMENSIONS = ['day', 'week', 'month'] as const;
+
+/** A calendar dimension: days, ISO weeks (the Monday) or months. */
+export type CalendarDimension = (typeof CALENDAR_DIMENSIONS)[number];
 
 /** One question of a request: measures broken down by up to two dimensions. */
 export interface StatsQuery {

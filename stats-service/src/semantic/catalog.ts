@@ -324,11 +324,22 @@ export const COPIED_TEXT_CHARS = 200;
 /** The first {@link COPIED_TEXT_CHARS} characters of a text, `null` staying `null` (`$substrCP` would make it an empty text). */
 const cutText = (expression: Expr): Expr => ({ $let: { vars: { v: expression }, in: { $cond: [{ $eq: ['$$v', null] }, null, { $substrCP: ['$$v', 0, COPIED_TEXT_CHARS] }] } } });
 
+/** Expression of the Monday (`YYYY-MM-DD`) of the ISO week of the accounting day `$_day`, from its ISO weekday `$_wd`. */
+const WEEK_START: Expr = {
+  $dateToString: { format: '%Y-%m-%d', date: { $dateSubtract: { startDate: { $dateFromString: { dateString: '$_day', format: '%Y-%m-%d' } }, unit: 'day', amount: { $subtract: ['$_wd', 1] } } } },
+};
+
+/** Expression of the month (`YYYY-MM`) of the accounting day `$_day`. */
+const MONTH_OF_DAY: Expr = { $substrCP: ['$_day', 0, 7] };
+
 const field = (name: string, expression: Expr): ((context: DimensionContext) => Readonly<Record<string, Expr>>) => () => ({ [name]: expression });
 
 /** The closed catalog of dimensions (step ST1, section 9-duodecies.2-ter). */
 export const DIMENSIONS = Object.freeze({
   day: { level: 'sale', temporal: true, document: true, win: true, log: true, fields: field('day', '$_day') },
+  // The Monday of the ISO week and the month of the accounting day of the place (the same day as `day`, so a week or a month is cut where the place's day is cut).
+  week: { level: 'sale', temporal: true, document: true, win: true, log: true, fields: field('week', WEEK_START) },
+  month: { level: 'sale', temporal: true, document: true, win: true, log: true, fields: field('month', MONTH_OF_DAY) },
   hour: { level: 'sale', temporal: true, document: true, win: true, fields: field('hour', '$_lh') },
   weekday: { level: 'sale', temporal: true, document: true, win: true, log: true, fields: field('weekday', '$_wd') },
   timeSlot: { level: 'sale', temporal: true, fields: (context) => ({ timeSlot: timeSlotOf(context.timeSlots) }) },

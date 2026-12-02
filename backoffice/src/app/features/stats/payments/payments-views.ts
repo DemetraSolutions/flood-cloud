@@ -53,7 +53,7 @@ const METHODS: StatsViewSpec = {
       title: 'STATS.SECTION.METHODS',
       query: 'methods',
       columns: ['paymentChannel', 'paymentAmount'],
-      chart: { kind: 'pie', measure: 'paymentAmount' },
+      chart: { kind: 'bar-horizontal', measure: 'paymentAmount', sorted: true },
       table: false,
     },
     {
@@ -62,7 +62,7 @@ const METHODS: StatsViewSpec = {
       title: 'STATS.SECTION.CHANNELS',
       query: 'channels',
       columns: ['paymentType', 'salesCount', 'revenue'],
-      chart: { kind: 'pie', measure: 'revenue' },
+      chart: { kind: 'bar-horizontal', measure: 'revenue', sorted: true },
       table: false,
     },
     {
@@ -78,7 +78,7 @@ const METHODS: StatsViewSpec = {
       title: 'STATS.SECTION.SPECIFIC',
       query: 'specific',
       columns: ['specificPayment', 'salesCount', 'specificPaymentAmount'],
-      chart: { kind: 'pie', measure: 'specificPaymentAmount' },
+      chart: { kind: 'bar-horizontal', measure: 'specificPaymentAmount', sorted: true },
       table: false,
     },
     {
@@ -120,7 +120,7 @@ const INVOICES: StatsViewSpec = {
       note: 'STATS.SECTION.INVOICES_NOTE',
       query: 'methods',
       columns: ['invoicePaymentMethod', ...INVOICE_FIGURES],
-      chart: { kind: 'pie', measure: 'invoicePaymentAmount' },
+      chart: { kind: 'bar-horizontal', measure: 'invoicePaymentAmount', sorted: true },
     },
     {
       kind: 'table',
@@ -170,7 +170,7 @@ const TERMINALS: StatsViewSpec = {
       title: 'STATS.SECTION.TERMINALS',
       query: 'terminals',
       columns: ['posTerminal', 'salesCount', 'electronic'],
-      chart: { kind: 'pie', measure: 'electronic' },
+      chart: { kind: 'bar-horizontal', measure: 'electronic', sorted: true },
       table: false,
     },
     {

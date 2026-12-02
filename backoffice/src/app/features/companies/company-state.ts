@@ -35,7 +35,7 @@ import {
   focusFirstError,
   serverFieldErrors,
 } from '../../shared/forms/form-errors';
-import { ToastService } from '../../shared/ui/toast/toast.service';
+import { ActionOutcome } from '../../shared/ui/action-bar/action-outcome';
 import { IdempotencyKey } from '../../shared/util/idempotency';
 import { PriceList } from '../groups/catalogs/catalog.types';
 import { apiErrorOf } from '../profile/sessions';
@@ -88,7 +88,7 @@ export class CompanyState {
   private readonly store = inject(ReferenceStore);
   private readonly countries = inject(Countries);
   private readonly router = inject(Router);
-  private readonly toast = inject(ToastService);
+  private readonly outcome = inject(ActionOutcome);
   private readonly injector = inject(Injector);
   readonly i18n = inject(I18nService);
 
@@ -354,6 +354,7 @@ export class CompanyState {
   private async send(): Promise<TreeValidationResult> {
     this.failure.set(null);
     this.stale.set(false);
+    this.outcome.clear();
     const created = this.isNew();
     const sections: ReadonlySet<CompanySection> = created
       ? new Set(COMPANY_SECTIONS.map((section) => section.id))
@@ -369,7 +370,7 @@ export class CompanyState {
     for (const id of sections) {
       (this.form[id] as FieldTree<unknown>)().reset();
     }
-    this.toast.success(this.i18n.t(created ? 'COMPANIES.CREATED' : 'COMPANIES.SAVED'));
+    this.outcome.success(this.i18n.t(created ? 'COMPANIES.CREATED' : 'COMPANIES.SAVED'), created);
     if (created) {
       await this.router.navigate(companyRoute(result.company.groupId, result.company.id));
     }

@@ -1,4 +1,5 @@
 import { PERIODS } from '../semantic/accounting-day.ts';
+import { REFERENCES } from '../semantic/reference-period.ts';
 import { DIMENSION_NAMES, MEASURE_NAMES } from '../semantic/catalog.ts';
 import { MAX_LIMIT } from '../semantic/compile.ts';
 import { MAX_PLACES } from '../semantic/scope.ts';
@@ -86,9 +87,12 @@ export function buildBodySchemas(): BodySchemas {
   const queries = queriesSchema();
   const perimeter = { ...perimeterProperties(), filters: filtersSchema() };
   const side: JsonSchema = { type: 'object', additionalProperties: false, properties: perimeter, description: 'A perimeter: period (or from/to), hours, places and filters.' };
+  // side A may refer to the period of side B instead of having its own
+  const reference: JsonSchema = { type: 'string', enum: [...REFERENCES], description: 'Side A only, instead of `period`, `from` and `to`: the period right before B (`previous`) or the same one a year earlier (`previousYear`), resolved per place.' };
+  const sideA: JsonSchema = { ...side, properties: { ...perimeter, reference } };
   return {
     query: { type: 'object', additionalProperties: false, required: ['queries'], properties: { ...perimeter, queries } },
-    compare: { type: 'object', additionalProperties: false, required: ['a', 'b', 'queries'], properties: { a: side, b: side, queries } },
+    compare: { type: 'object', additionalProperties: false, required: ['a', 'b', 'queries'], properties: { a: sideA, b: side, queries } },
     advancedReport: {
       type: 'object',
       additionalProperties: false,

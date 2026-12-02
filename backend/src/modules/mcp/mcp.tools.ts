@@ -304,7 +304,7 @@ export function createMcpTools(deps: McpToolsDeps): McpTools {
         {
           name: 'compare_stats',
           title: 'Compare two perimeters',
-          description: `Reads the same queries on two perimeters (a and b: period, hours, places, filters) and returns, for every measure, the value on a, on b, the difference and the percent. ${DATA_WARNING}`,
+          description: `Reads the same queries on two perimeters (a and b: period, hours, places, filters) and returns, for every measure, the value on a, on b, the difference and the percent. Side a is the base of the percent and may take "reference" (previous, previousYear) instead of a period: the server derives it from b, place by place, and reads the day in progress only up to the same moment. ${DATA_WARNING}`,
           inputSchema: schemaOf(catalog, STATS_TOOLS.compare_stats.schema) ?? FALLBACK_INPUT,
           outputSchema: ANSWER_OUTPUT,
           annotations: { ...READ_ONLY, title: 'Compare two perimeters' },

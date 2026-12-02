@@ -2,8 +2,10 @@ import { ObjectId } from 'mongodb';
 import type { Document } from 'mongodb';
 import type { ReadOnlyDb } from '../db/clusters.ts';
 import { HttpError } from '../http/errors.ts';
-import { accountingInterval, currentAccountingDay, formatClock, resolveDayStart, resolvePeriod, resolveTimeZone } from './accounting-day.ts';
+import { accountingInterval, currentAccountingDay, formatClock, localToUtc, resolveDayStart, resolvePeriod, resolveTimeZone } from './accounting-day.ts';
 import type { AccountingRange, DayStartSource, Interval, PeriodName } from './accounting-day.ts';
+import { cutOfDay, referenceDays } from './reference-period.ts';
+import type { ReferenceName } from './reference-period.ts';
 import { cleanLabel, pickName } from './reference.ts';
 
 /** Most places a request may cover (the same limit as the token scope). */
@@ -57,6 +59,8 @@ export interface PlaceCalendar {
   readonly days: { readonly from: string; readonly to: string };
   /** The instants of the request in this place, `null` when the times leave nothing. */
   readonly interval: Interval | null;
+  /** Side A of a comparison by reference, while the last day of side B is the day in progress: the instant the last day of A is read up to (already applied to `interval`). */
+  readonly cut?: Date;
   /** The payment types currently configured in the place, `{ id, name }` (a type without a text id or a name is left out). */
   readonly paymentTypes: ReadonlyArray<{ readonly id: string; readonly name: string }>;
 }
@@ -268,17 +272,47 @@ export interface RequestedDays {
   readonly toTime?: string | undefined;
 }
 
+/** Side A of a comparison by reference: what it refers to and the days of side B it derives its own from. */
+export interface ReferenceRequest {
+  readonly name: ReferenceName;
+  /** The days side B reads (explicit or relative: they are resolved in each place, as B does). */
+  readonly base: RequestedDays;
+}
+
+/**
+ * The days side B counts for a reference in a place: its days up to the accounting day the place is in at `nowMs` (the days still to come have nothing to compare to), or all of them
+ * when B begins after that day. B itself is read whole.
+ *
+ * @param base The request of side B.
+ * @param dayStart Start of the accounting day of the place, minutes since midnight.
+ * @param timeZone Time zone of the place.
+ * @param nowMs Current time in milliseconds.
+ * @returns The effective days of B and whether its last effective day is the day in progress.
+ */
+function effectiveBase(base: RequestedDays, dayStart: number, timeZone: string, nowMs: number): { days: { from: string; to: string }; inProgress: boolean } {
+  const days = resolveDays(base, dayStart, timeZone, nowMs);
+  const current = currentAccountingDay(nowMs, dayStart, timeZone);
+  if (days.from > current) {
+    return { days, inProgress: false };
+  }
+  return { days: { from: days.from, to: days.to < current ? days.to : current }, inProgress: days.to >= current };
+}
+
 /**
  * The accounting days of a request in a place: the days given, or the relative period around the accounting day the place is in at `nowMs`
- * (its time zone and its start of the day).
+ * (its time zone and its start of the day). With a `reference` the days are derived from the days side B has reached in the same place (B up to the day in progress) and the request's own days are ignored.
  *
  * @param request The days of the request.
  * @param dayStart Start of the accounting day of the place, minutes since midnight.
  * @param timeZone Time zone of the place.
  * @param nowMs Current time in milliseconds.
+ * @param reference Side A of a comparison by reference: what it refers to and the request of side B.
  * @returns The first and the last day, both included.
  */
-export function resolveDays(request: RequestedDays, dayStart: number, timeZone: string, nowMs: number): { from: string; to: string } {
+export function resolveDays(request: RequestedDays, dayStart: number, timeZone: string, nowMs: number, reference?: ReferenceRequest): { from: string; to: string } {
+  if (reference !== undefined) {
+    return referenceDays(reference.name, reference.base.period, effectiveBase(reference.base, dayStart, timeZone, nowMs).days);
+  }
   return request.period === undefined ? { from: request.from as string, to: request.to as string } : resolvePeriod(request.period, currentAccountingDay(nowMs, dayStart, timeZone));
 }
 
@@ -286,17 +320,33 @@ export function resolveDays(request: RequestedDays, dayStart: number, timeZone: 
  * Builds the calendar of every place for a request: the start of its accounting day (its own operating time, else the one of the group, else midnight),
  * its time zone, the accounting days of a relative period resolved for it and the instants to read.
  *
+ * With a `reference` (side A of a comparison) the days of each place derive from those side B has reached in that place (up to the accounting day in progress), and when B's range reaches that day
+ * the last day of A is read only for as long as B's has lasted (the `cut`, applied to the interval together with `fromTime` and `toTime`).
+ *
  * @param places The places of the perimeter.
  * @param settings The settings of the group.
  * @param request The accounting days asked for (days or a relative period) and the times that narrow them.
  * @param nowMs Current time in milliseconds.
+ * @param reference Side A of a comparison by reference.
  * @returns One calendar per place, in the same order.
  */
-export function buildCalendars(places: readonly PlaceRecord[], settings: GroupStatsSettings, request: RequestedDays, nowMs: number): PlaceCalendar[] {
+export function buildCalendars(places: readonly PlaceRecord[], settings: GroupStatsSettings, request: RequestedDays, nowMs: number, reference?: ReferenceRequest): PlaceCalendar[] {
   return places.map((place) => {
     const dayStart = resolveDayStart(place.operatingTime, settings.openingTime);
-    const days = resolveDays(request, dayStart.minutes, place.timezone, nowMs);
+    const days = resolveDays(request, dayStart.minutes, place.timezone, nowMs, reference);
     const range: AccountingRange = { ...days, fromTime: request.fromTime, toTime: request.toTime };
+    let interval = accountingInterval(range, dayStart.minutes, place.timezone);
+    let cut: Date | undefined;
+    if (reference !== undefined) {
+      const base = effectiveBase(reference.base, dayStart.minutes, place.timezone, nowMs);
+      if (base.inProgress) {
+        cut = new Date(cutOfDay(localToUtc(base.days.to, dayStart.minutes, place.timezone).getTime(), localToUtc(days.to, dayStart.minutes, place.timezone).getTime(), nowMs));
+        if (interval !== null) {
+          const end = new Date(Math.min(interval.end.getTime(), cut.getTime()));
+          interval = end.getTime() > interval.start.getTime() ? { start: interval.start, end } : null;
+        }
+      }
+    }
     return {
       id: place.id,
       name: place.name,
@@ -306,7 +356,8 @@ export function buildCalendars(places: readonly PlaceRecord[], settings: GroupSt
       dayStartMinutes: dayStart.minutes,
       dayStartSource: dayStart.source,
       days,
-      interval: accountingInterval(range, dayStart.minutes, place.timezone),
+      interval,
+      ...(cut === undefined ? {} : { cut }),
       paymentTypes: place.paymentTypes,
     };
   });

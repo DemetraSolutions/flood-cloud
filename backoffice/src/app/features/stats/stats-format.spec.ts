@@ -34,6 +34,7 @@ class Leaf {}
 })
 class Host {
   readonly format = inject(StatsFormat);
+  readonly filters = inject(StatsFilters);
 }
 
 async function open(
@@ -60,7 +61,7 @@ async function open(
     TestBed.tick();
   };
   await settle();
-  return { format: host.format, settle };
+  return { format: host.format, filters: host.filters, settle };
 }
 
 describe('formatting functions', () => {
@@ -284,6 +285,29 @@ describe('StatsFormat', () => {
       expect(format.dimension('specificPayment', { specificPayment: OTHERS })).toBe(
         '[STATS.OTHERS]',
       );
+      backend().expectOne(`${API}${URL}`).flush({ data: [] });
+    });
+
+    it('writes a week by its first day, the first of the period when that comes after its Monday', async () => {
+      const { format, filters } = await open();
+      vi.spyOn(TestBed.inject(I18nService), 't').mockImplementation((key, params) =>
+        params === undefined ? key : `${key} ${String(params['day'])}`,
+      );
+      expect(format.dimension('week', { week: '2026-11-23' })).toBe('STATS.WEEK.FROM 23/11');
+      filters.showResolved({ from: '2026-11-25', to: '2026-12-06' });
+      expect(format.dimension('week', { week: '2026-11-23' })).toBe('STATS.WEEK.FROM 25/11');
+      expect(format.dimension('week', { week: '2026-11-30' })).toBe('STATS.WEEK.FROM 30/11');
+      filters.showResolved({ from: '2026-11-01', to: '2026-12-06' });
+      expect(format.dimension('week', { week: '2026-11-23' })).toBe('STATS.WEEK.FROM 23/11');
+      backend().expectOne(`${API}${URL}`).flush({ data: [] });
+    });
+
+    it('writes a month with a capital, and the days and times a comparison names', async () => {
+      const { format } = await open();
+      expect(format.dimension('month', { month: '2026-11' })).toBe('Nov 2026');
+      expect(format.dayMonth('2026-11-24')).toBe('24/11');
+      expect(format.weekdayDay('2026-11-24')).toBe('mar 24/11');
+      expect(format.time('2026-11-24T14:02:00.000Z', 'Europe/Rome')).toBe('15:02');
       backend().expectOne(`${API}${URL}`).flush({ data: [] });
     });
 

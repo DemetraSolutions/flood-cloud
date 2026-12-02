@@ -22,7 +22,8 @@ import { Checkbox } from '../../../shared/ui/checkbox/checkbox';
 import { FormError } from '../../../shared/ui/form-error/form-error';
 import { Icon } from '../../../shared/ui/icon/icon';
 import { TextField } from '../../../shared/ui/text-field/text-field';
-import { ToastService } from '../../../shared/ui/toast/toast.service';
+import { ActionBar } from '../../../shared/ui/action-bar/action-bar';
+import { ActionOutcome } from '../../../shared/ui/action-bar/action-outcome';
 import { numberIssue } from '../catalogs/catalog-fields';
 import {
   groupFailureMessage,
@@ -54,13 +55,13 @@ const NUMBERS: readonly { name: NumberName; max: number }[] = [
  */
 @Component({
   selector: 'fc-public-api-settings',
-  imports: [Button, Checkbox, FormError, FormField, Icon, TextField, TPipe],
+  imports: [ActionBar, Button, Checkbox, FormError, FormField, Icon, TextField, TPipe],
   templateUrl: './public-api-settings.html',
   styleUrl: '../group-form.css',
 })
 export class PublicApiSettingsBlock {
   private readonly api = inject(GroupsApi);
-  private readonly toast = inject(ToastService);
+  protected readonly outcome = inject(ActionOutcome);
   protected readonly state = inject(GroupSettingsState);
   protected readonly i18n = inject(I18nService);
 
@@ -125,13 +126,14 @@ export class PublicApiSettingsBlock {
       action: async () => {
         this.failure.set(null);
         this.conflict.set(false);
+        this.outcome.clear();
         try {
           this.state.apply(await this.api.update(this.state.groupId() as string, this.patch()));
         } catch (error) {
           return this.reject(error);
         }
         this.settingsForm().reset();
-        this.toast.success(this.i18n.t('GROUP_SETTINGS.SAVED'));
+        this.outcome.success(this.i18n.t('GROUP_SETTINGS.SAVED'));
         return undefined;
       },
       onInvalid: () => focusFirstError(this.settingsForm),

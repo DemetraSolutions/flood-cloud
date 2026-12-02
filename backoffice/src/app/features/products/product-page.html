@@ -14,11 +14,6 @@
   <fc-page-header [heading]="(isNew() ? ('PRODUCTS.FAMILY.' + familySettings().text + '.NEW_TITLE') : ('PRODUCTS.FAMILY.' + familySettings().text + '.EDIT_TITLE')) | t">
     <ng-container fcPageActions>
       <a fc-button variant="secondary" [routerLink]="listRoute()">{{ 'PRODUCTS.FORM.BACK' | t }}</a>
-      @if (canWrite()) {
-        <button fc-button type="submit" form="product-form" [loading]="submitting()" [disabled]="!unsaved()">
-          {{ isNew() ? ('PRODUCTS.FORM.CREATE' | t) : ('COMMON.SAVE' | t) }}
-        </button>
-      }
       @if (canRestoreOrDelete()) {
         <button fc-button variant="secondary" type="button" [disabled]="busy()" (click)="restore()">
           {{ 'PRODUCTS.RESTORE.ACTION' | t }}
@@ -68,7 +63,7 @@
     </button>
   </div>
 
-  <form id="product-form" novalidate (submit)="onSubmit($event)">
+  <form id="product-form" novalidate (submit)="onSubmit($event)" (input)="outcome.clear()" (change)="outcome.clear()">
     @if (failure(); as message) {
       <fc-form-error [message]="message" />
       @if (stale()) {
@@ -329,6 +324,14 @@
       </section>
     }
   </form>
+
+  @if (canWrite()) {
+    <fc-action-bar [message]="outcome.message()" [messageKind]="outcome.kind()">
+      <button fc-button type="submit" form="product-form" [loading]="submitting()" [disabled]="!unsaved()">
+        {{ isNew() ? ('PRODUCTS.FORM.CREATE' | t) : ('COMMON.SAVE' | t) }}
+      </button>
+    </fc-action-bar>
+  }
 }
 
 <fc-confirm-dialog

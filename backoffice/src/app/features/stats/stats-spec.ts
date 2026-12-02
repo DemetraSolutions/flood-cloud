@@ -36,8 +36,13 @@ export type ColumnKey = StatsDimension | StatsMeasure | RowField | DerivedKey | 
 
 /** The chart that goes with a table: one measure over the first dimension of the table. */
 export interface SectionChart {
-  readonly kind: 'bar' | 'bar-horizontal' | 'line' | 'pie';
+  readonly kind: 'bar' | 'bar-horizontal' | 'line';
   readonly measure: StatsMeasure;
+  /**
+   * The bars are sorted by value, the largest first (the "others" row last), and each one has its
+   * share of the total next to it: how a breakdown into parts is drawn (`bar-horizontal` only).
+   */
+  readonly sorted?: true;
 }
 
 /** Measures read from the rows of another query that share the value of a dimension (documents by store). */
@@ -64,6 +69,12 @@ export interface TableSection {
   /** Columns in order: the dimensions first, then the measures (each has a text `STATS.COLUMN.<key>`). */
   readonly columns: readonly ColumnKey[];
   readonly chart?: SectionChart;
+  /**
+   * The measure the table shows the share of the total and the change against the reference of
+   * (two columns after it): the measure of the chart by default, else the one the query sorts by,
+   * else the first measure column.
+   */
+  readonly mainMeasure?: StatsMeasure;
   /** `false` to show only the chart (the table is still in the report and in the data table of the chart). */
   readonly table?: boolean;
   readonly join?: SectionJoin;

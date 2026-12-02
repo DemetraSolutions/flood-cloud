@@ -7,6 +7,8 @@ import { apiErrorMessageKey } from '../../core/api/api-error';
 import { GroupFeatures } from '../../core/groups/group-features';
 import { TPipe } from '../../core/i18n/t-pipe';
 import { Button } from '../../shared/ui/button/button';
+import { ActionBar } from '../../shared/ui/action-bar/action-bar';
+import { ActionOutcome } from '../../shared/ui/action-bar/action-outcome';
 import { ConfirmDialog } from '../../shared/ui/confirm-dialog/confirm-dialog';
 import { ErrorState } from '../../shared/ui/error-state/error-state';
 import { FormError } from '../../shared/ui/form-error/form-error';
@@ -22,7 +24,9 @@ import { CompanyState } from './company-state';
  */
 @Component({
   selector: 'fc-company-page',
+  host: { '(input)': 'outcome.clear()', '(change)': 'outcome.clear()' },
   imports: [
+    ActionBar,
     PageHeader,
     RecordGroup,
     Button,
@@ -40,6 +44,7 @@ import { CompanyState } from './company-state';
   styleUrl: './company-page.css',
 })
 export class CompanyPage {
+  protected readonly outcome = inject(ActionOutcome);
   protected readonly state = inject(CompanyState);
   private readonly features = inject(GroupFeatures);
   private readonly groups = inject(GroupContext);

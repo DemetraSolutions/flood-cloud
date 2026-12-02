@@ -83,7 +83,7 @@ describe('Operators', () => {
     await answer(statsAnswer({}));
     root.querySelectorAll<HTMLElement>('[role=tab]')[4].click();
     await settle();
-    expect(TestBed.inject(Router).url).toBe(`${BASE}?tab=tips`);
+    expect(TestBed.inject(Router).url).toBe(`${BASE}?vs=off&tab=tips`);
     request().flush(statsStreamText(statsAnswer({})));
   });
 
@@ -142,6 +142,7 @@ describe('Operators', () => {
         'Rossi Mario',
         'Bar Roma',
         '3',
+        '60%',
         '10,00 €',
         '20,00 €',
         '0,00 €',
@@ -155,6 +156,7 @@ describe('Operators', () => {
         'STATS.OPERATOR.NONE',
         'Bar Roma',
         '1',
+        '20%',
         '0,00 €',
         '0,00 €',
         '0,00 €',
@@ -168,6 +170,7 @@ describe('Operators', () => {
         'STATS.OPERATOR.HIDDEN',
         'Bar Roma',
         '1',
+        '20%',
         '4,00 €',
         '0,00 €',
         '0,00 €',
@@ -189,14 +192,14 @@ describe('Operators', () => {
     ];
     boxes()[0].click();
     await settle();
-    expect(TestBed.inject(Router).url).toBe(`${BASE}?operators=${U1}`);
+    expect(TestBed.inject(Router).url).toBe(`${BASE}?vs=off&operators=${U1}`);
     let sent = request();
     expect(bodyOf(sent).filters).toEqual({ operators: [U1] });
     sent.flush(statsStreamText(statsAnswer({})));
     await settle();
     root.querySelector<HTMLButtonElement>('fc-stats-operator-filter .panel button')!.click();
     await settle();
-    expect(TestBed.inject(Router).url).toBe(BASE);
+    expect(TestBed.inject(Router).url).toBe(`${BASE}?vs=off`);
     sent = request();
     expect(bodyOf(sent)).not.toHaveProperty('filters');
     sent.flush(statsStreamText(statsAnswer({})));
@@ -249,15 +252,15 @@ describe('Operators', () => {
     );
     const table = section('STATS.SECTION.SENT_PLACE');
     expect(cells(table)).toEqual([
-      ['Rossi Mario', 'Bar Roma', '4', '20,00 €', '18,00 €', '1,80 €'],
-      ['STATS.OPERATOR.HIDDEN', 'Bar Roma', '1', '2,00 €', '2,00 €', '0,00 €'],
+      ['Rossi Mario', 'Bar Roma', '4', '80%', '20,00 €', '18,00 €', '1,80 €'],
+      ['STATS.OPERATOR.HIDDEN', 'Bar Roma', '1', '20%', '2,00 €', '2,00 €', '0,00 €'],
     ]);
     expect(cells(table, 'tfoot')).toEqual([
-      ['STATS.TOTAL', '', '5', '22,00 €', '20,00 €', '1,80 €'],
+      ['STATS.TOTAL', '', '5', '100%', '22,00 €', '20,00 €', '1,80 €'],
     ]);
     table.querySelector<HTMLButtonElement>('tbody .link')!.click();
     await settle();
-    expect(TestBed.inject(Router).url).toBe(`${BASE}?tab=sentProducts&operators=${U1}`);
+    expect(TestBed.inject(Router).url).toBe(`${BASE}?tab=sentProducts&vs=off&operators=${U1}`);
     const sent = request();
     expect(bodyOf(sent).filters).toEqual({ sentBy: [U1] });
     expect(bodyOf(sent).queries.map((query) => query.id)).toEqual(['sentProducts']);
@@ -288,10 +291,10 @@ describe('Operators', () => {
     );
     const table = products.section('STATS.SECTION.SENT_PRODUCTS');
     expect(cells(table)).toEqual([
-      ['Rossi Mario', 'Caffè', '4', '20,00 €', '20,00 €', '2,00 €', '10%'],
+      ['Rossi Mario', 'Caffè', '4', '100%', '20,00 €', '20,00 €', '2,00 €', '10%'],
     ]);
     expect(cells(table, 'tfoot')).toEqual([
-      ['STATS.TOTAL', '', '4', '20,00 €', '20,00 €', '2,00 €', '10%'],
+      ['STATS.TOTAL', '', '4', '100%', '20,00 €', '20,00 €', '2,00 €', '10%'],
     ]);
   });
 
@@ -319,7 +322,7 @@ describe('Operators', () => {
     const table = page.section('STATS.SECTION.SENT_CATEGORIES');
     expect(table.querySelector('.note')!.textContent).toBe('STATS.SECTION.SENT_CATEGORIES_NOTE');
     expect(cells(table)).toEqual([
-      ['Rossi Mario', 'Bibite', '2', '8,00 €', '0,00 €', '0,00 €', '–'],
+      ['Rossi Mario', 'Bibite', '2', '–', '8,00 €', '0,00 €', '0,00 €', '–'],
     ]);
   });
 
@@ -352,10 +355,10 @@ describe('Operators', () => {
     );
     const table = section('STATS.SECTION.TIPS');
     expect(cells(table)).toEqual([
-      ['Rossi Mario', 'Bar Roma', '3', '3,00 €', '9,00 €'],
-      ['STATS.OPERATOR.HIDDEN', 'Bar Roma', '0', '–', '0,00 €'],
+      ['Rossi Mario', 'Bar Roma', '3', '100%', '3,00 €', '9,00 €'],
+      ['STATS.OPERATOR.HIDDEN', 'Bar Roma', '0', '0%', '–', '0,00 €'],
     ]);
-    expect(cells(table, 'tfoot')).toEqual([['STATS.TOTAL', '', '3', '3,00 €', '9,00 €']]);
+    expect(cells(table, 'tfoot')).toEqual([['STATS.TOTAL', '', '3', '100%', '3,00 €', '9,00 €']]);
   });
 
   it('says so when the operators cannot be read, and reads them again on request', async () => {

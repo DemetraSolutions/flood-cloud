@@ -11,7 +11,8 @@ import { ErrorState } from '../../shared/ui/error-state/error-state';
 import { FormError } from '../../shared/ui/form-error/form-error';
 import { PageHeader } from '../../shared/ui/page-header/page-header';
 import { TabItem, TabList } from '../../shared/ui/tab-list/tab-list';
-import { ToastService } from '../../shared/ui/toast/toast.service';
+import { ActionBar } from '../../shared/ui/action-bar/action-bar';
+import { ActionOutcome } from '../../shared/ui/action-bar/action-outcome';
 import { apiErrorOf } from '../profile/sessions';
 import { SecurityPolicyApi } from './security-policy-api';
 import {
@@ -60,13 +61,13 @@ const SECTIONS: readonly { readonly id: Section; readonly title: string }[] = [
  */
 @Component({
   selector: 'fc-security-policy-page',
-  imports: [Button, ConfirmDialog, ErrorState, FormError, PageHeader, TabList, TPipe],
+  imports: [ActionBar, Button, ConfirmDialog, ErrorState, FormError, PageHeader, TabList, TPipe],
   templateUrl: './security-policy-page.html',
   styleUrl: './security-policy-page.css',
 })
 export class SecurityPolicyPage {
   private readonly api = inject(SecurityPolicyApi);
-  private readonly toast = inject(ToastService);
+  protected readonly outcome = inject(ActionOutcome);
   protected readonly i18n = inject(I18nService);
 
   private readonly loaded = resource({ loader: () => this.api.read() });
@@ -183,11 +184,12 @@ export class SecurityPolicyPage {
   private async save(): Promise<void> {
     this.saving.set(true);
     this.failure.set(null);
+    this.outcome.clear();
     this.stale.set(false);
     try {
       const result = await this.api.write(this.change(), (this.saved() as VersionedPolicy).etag);
       this.saved.set(result);
-      this.toast.success(this.i18n.t('SECURITY_POLICY.SAVED'));
+      this.outcome.success(this.i18n.t('SECURITY_POLICY.SAVED'));
     } catch (error) {
       if (error instanceof ApiError && error.status === 412) {
         this.stale.set(true);

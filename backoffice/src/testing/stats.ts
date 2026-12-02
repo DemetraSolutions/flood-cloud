@@ -7,6 +7,8 @@ import { routes } from '../app/app.routes';
 import { I18nService } from '../app/core/i18n/i18n.service';
 import { ReferenceStore } from '../app/core/reference/reference-store';
 import { CHART_RUNTIME } from '../app/shared/ui/chart/chart-runtime';
+import { Comparison, CompareResult, CompareRow } from '../app/features/stats/compare/compare-views';
+import { StatsCompareMeta, StatsCompareResponse } from '../app/features/stats/stats-compare';
 import { StatsMeta, StatsResponse, StatsResult, StatsRow } from '../app/features/stats/stats.types';
 import { API, backend, provideApiTesting } from './api';
 import { signIn } from './session';
@@ -15,6 +17,8 @@ import { signIn } from './session';
 export const STATS_GROUP = '665f1c2e9b1d4a0012ab34a1';
 /** Full URL of the streamed query of the statistics of {@link STATS_GROUP}. */
 export const STATS_QUERY_URL = `${API}/v1/groups/${STATS_GROUP}/stats/query/stream`;
+/** Full URL of the streamed comparison of the statistics of {@link STATS_GROUP}. */
+export const STATS_COMPARE_URL = `${API}/v1/groups/${STATS_GROUP}/stats/compare/stream`;
 /** Full URL of the currencies of the group, read by the formats of the section. */
 export const STATS_CURRENCIES_URL = `${API}/v1/groups/${STATS_GROUP}/lookup/currencies`;
 
@@ -63,8 +67,72 @@ export function statsAnswer(
 }
 
 /** The NDJSON a stream route answers with a result: one progress line, then the `result` line. */
-export function statsStreamText(data: StatsResponse): string {
+export function statsStreamText(data: StatsResponse | StatsCompareResponse): string {
   return `${JSON.stringify({ type: 'progress', done: 0, total: 1 })}\n${JSON.stringify({ type: 'result', data })}\n`;
+}
+
+/** A value on both sides as the server answers it (`pct` is `(b - a) / a * 100` rounded to 2 decimals, `null` when `a` is 0). */
+export function comparison(a: number, b: number): Comparison {
+  return {
+    a,
+    b,
+    diff: b - a,
+    pct: a === 0 ? null : Math.round(((b - a) / a) * 10_000) / 100,
+  };
+}
+
+/** A value of a comparison as `[a, b]`, or whole. */
+type Pair = readonly [number, number] | Comparison;
+
+function whole(value: Pair): Comparison {
+  return 'a' in value ? value : comparison(value[0], value[1]);
+}
+
+/**
+ * A row of a comparison: the fields of its dimensions and the measures as `[a, b]` pairs (or the
+ * whole {@link Comparison}).
+ */
+export function compareRow(
+  fields: Readonly<Record<string, string | number | boolean | null>>,
+  values: Readonly<Record<string, Pair>>,
+  presence: CompareRow['presence'] = 'both',
+  others = false,
+): CompareRow {
+  return {
+    ...fields,
+    values: Object.fromEntries(Object.entries(values).map(([key, value]) => [key, whole(value)])),
+    presence,
+    others,
+  };
+}
+
+/** The answer to one query of a comparison. */
+export function compareResult(
+  rows: readonly CompareRow[],
+  totals: Readonly<Record<string, Pair>> = {},
+  truncated: { a: boolean; b: boolean } = { a: false, b: false },
+): CompareResult {
+  return {
+    rows,
+    totals: Object.fromEntries(Object.entries(totals).map(([key, value]) => [key, whole(value)])),
+    truncated,
+  };
+}
+
+/** An answer of the server to a comparison (A is 1 to 30 October, B 1 to 30 November by default). */
+export function compareAnswer(
+  results: Readonly<Record<string, CompareResult>>,
+  meta: { a?: Partial<StatsCompareMeta>; b?: Partial<StatsCompareMeta> } = {},
+): StatsCompareResponse {
+  const side = (period: StatsMeta['period'], extra: Partial<StatsCompareMeta> | undefined) =>
+    statsAnswer({}, { period, ...extra }).meta;
+  return {
+    meta: {
+      a: { ...side({ from: '2026-10-01', to: '2026-10-30' }, meta.a), reference: 'previous' },
+      b: side({ from: '2026-11-01', to: '2026-11-30' }, meta.b),
+    },
+    results,
+  };
 }
 
 /** Doubles of the chart library and of the observer of sizes, which jsdom lacks: call it before creating a chart. */
@@ -95,6 +163,7 @@ export function fakeChartRuntime() {
 /**
  * Opens the statistics of the group at `url` (the real routes: the shell with the filter bar and
  * the page), the stores being one, Bar Roma, and answers the currencies of the group with euros.
+ * The comparison is off (`vs=off`) unless the URL says otherwise: the pages read their plain query.
  */
 export async function openStats(
   url: string,
@@ -123,7 +192,9 @@ export async function openStats(
   );
   signIn({ role: options.role ?? 'SA', permissions: ['stats:read'] });
   const harness = await RouterTestingHarness.create();
-  await harness.navigateByUrl(url);
+  await harness.navigateByUrl(
+    /[?&]vs=/.test(url) ? url : `${url}${url.includes('?') ? '&' : '?'}vs=off`,
+  );
   const root = harness.fixture.nativeElement as HTMLElement;
   const settle = async () => {
     TestBed.tick();
@@ -137,6 +208,11 @@ export async function openStats(
     .forEach((request) => request.flush({ data: [{ code: 'EUR' }] }));
   await settle();
   return { harness, root, settle, charts };
+}
+
+/** The statistics comparisons not answered yet. */
+export function pendingComparisons(): TestRequest[] {
+  return backend().match(STATS_COMPARE_URL);
 }
 
 /** The statistics queries not answered yet. */

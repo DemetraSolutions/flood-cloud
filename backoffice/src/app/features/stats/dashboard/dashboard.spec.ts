@@ -165,14 +165,15 @@ describe('Dashboard', () => {
       'STATS.COLUMN.place',
       'STATS.COLUMN.documentType',
       'STATS.COLUMN.salesCount',
+      'STATS.COLUMN.mainShare',
       'STATS.COLUMN.revenue',
     ]);
     expect(rows('STATS.SECTION.PLACE_TYPE', 'tbody tr')).toEqual([
-      ['Bar Roma', 'STATS.CODE.documentType.receipt', '90', '1000,00 €'],
-      ['Bar Roma', 'STATS.CODE.documentType.invoice', '10', '234,50 €'],
+      ['Bar Roma', 'STATS.CODE.documentType.receipt', '90', '90%', '1000,00 €'],
+      ['Bar Roma', 'STATS.CODE.documentType.invoice', '10', '10%', '234,50 €'],
     ]);
     expect(rows('STATS.SECTION.PLACE_TYPE', 'tfoot tr')).toEqual([
-      ['STATS.TOTAL', '', '100', '1234,50 €'],
+      ['STATS.TOTAL', '', '100', '100%', '1234,50 €'],
     ]);
   });
 
@@ -189,7 +190,7 @@ describe('Dashboard', () => {
       .querySelectorAll<HTMLButtonElement>('[role=tab]')[0]
       .dispatchEvent(new MouseEvent('click', { bubbles: true }));
     await settle();
-    expect(TestBed.inject(Router).url).toBe(`${BASE}?tab=today`);
+    expect(TestBed.inject(Router).url).toBe(`${BASE}?vs=off&tab=today`);
     expect(request().request.body).toEqual({
       period: 'today',
       queries: DASHBOARD_VIEWS.today.queries,
@@ -233,7 +234,7 @@ describe('Dashboard', () => {
     expect(root.querySelector('form select')).toBeNull();
     expect(root.querySelector('form input[type="time"]')).toBeNull();
     expect(root.querySelector('form details.places')).not.toBeNull();
-    await harness.navigateByUrl(`${BASE}/sales`);
+    await harness.navigateByUrl(`${BASE}/sales?vs=off`);
     await settle();
     expect(root.querySelector('form select')).not.toBeNull();
     backend().expectOne(STATS_QUERY_URL).flush(statsStreamText(ANSWER));

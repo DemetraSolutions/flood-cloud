@@ -162,6 +162,77 @@ describe('StatsFilterBar', () => {
     expect(root.querySelector('details.places')).not.toBeNull();
   });
 
+  describe('the comparison and the granularity', () => {
+    async function pick(
+      fixture: { whenStable(): Promise<unknown>; detectChanges(): void },
+      label: string,
+      value: string,
+    ) {
+      const select = findControl(fixture as never, label) as HTMLSelectElement;
+      select.value = value;
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+      await fixture.whenStable();
+      fixture.detectChanges();
+    }
+
+    it('offers what to compare with only to the pages that compare, the previous period being the choice', async () => {
+      const { root, fixture, filters } = await render();
+      expect(root.textContent).not.toContain('STATS.FILTER.COMPARE');
+      filters.comparable.set(true);
+      fixture.detectChanges();
+      const select = findControl(fixture, 'STATS.FILTER.COMPARE') as HTMLSelectElement;
+      expect([...select.options].map((o) => [o.value, o.textContent!.trim()])).toEqual([
+        ['previous', 'STATS.FILTER.COMPARE_PREVIOUS'],
+        ['year', 'STATS.FILTER.COMPARE_YEAR'],
+        ['off', 'STATS.FILTER.COMPARE_OFF'],
+      ]);
+      expect(select.value).toBe('previous');
+    });
+
+    it('writes the choice to the URL and clears it for the previous period', async () => {
+      const { fixture, filters, query } = await render();
+      filters.comparable.set(true);
+      fixture.detectChanges();
+      await pick(fixture, 'STATS.FILTER.COMPARE', 'year');
+      expect(query()).toEqual({ vs: 'year' });
+      expect(filters.reference()).toBe('previousYear');
+      await pick(fixture, 'STATS.FILTER.COMPARE', 'off');
+      expect(query()).toEqual({ vs: 'off' });
+      expect(filters.reference()).toBeNull();
+      await pick(fixture, 'STATS.FILTER.COMPARE', 'previous');
+      expect(query()).toEqual({});
+      expect(filters.reference()).toBe('previous');
+    });
+
+    it('does not offer it where the page fixes its own period', async () => {
+      const { root, fixture, filters } = await render();
+      filters.comparable.set(true);
+      filters.scope.set('places');
+      fixture.detectChanges();
+      expect(root.textContent).not.toContain('STATS.FILTER.COMPARE');
+    });
+
+    it('offers the granularity of a series by time, automatic first, and writes it to the URL', async () => {
+      const { root, fixture, filters, query } = await render();
+      expect(root.textContent).not.toContain('STATS.FILTER.GRAIN');
+      filters.grainable.set(true);
+      fixture.detectChanges();
+      const select = findControl(fixture, 'STATS.FILTER.GRAIN') as HTMLSelectElement;
+      expect([...select.options].map((o) => [o.value, o.textContent!.trim()])).toEqual([
+        ['', 'STATS.FILTER.GRAIN_AUTO'],
+        ['day', 'STATS.FILTER.GRAIN_DAY'],
+        ['week', 'STATS.FILTER.GRAIN_WEEK'],
+        ['month', 'STATS.FILTER.GRAIN_MONTH'],
+      ]);
+      await pick(fixture, 'STATS.FILTER.GRAIN', 'week');
+      expect(query()).toEqual({ grain: 'week' });
+      expect(filters.grain()).toBe('week');
+      await pick(fixture, 'STATS.FILTER.GRAIN', '');
+      expect(query()).toEqual({});
+      expect(filters.grain()).toBeNull();
+    });
+  });
+
   it('shows the period and the stores, but not the hours, for a page that has no hours (the CRM)', async () => {
     const { root, fixture, filters, text } = await render(`${BASE}?fromTime=25:00`);
     expect(root.querySelector('input[type="time"]')).not.toBeNull();

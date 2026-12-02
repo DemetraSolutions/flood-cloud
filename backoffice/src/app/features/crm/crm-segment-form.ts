@@ -29,6 +29,7 @@ import { ErrorState } from '../../shared/ui/error-state/error-state';
 import { FormError } from '../../shared/ui/form-error/form-error';
 import { Textarea } from '../../shared/ui/textarea/textarea';
 import { TextField } from '../../shared/ui/text-field/text-field';
+import { ActionBar } from '../../shared/ui/action-bar/action-bar';
 import { ToastService } from '../../shared/ui/toast/toast.service';
 import { IdempotencyKey } from '../../shared/util/idempotency';
 import { isStale } from '../companies/company-errors';
@@ -62,6 +63,7 @@ function toModel(segment: CrmSegmentDefinition | null): SegmentModel {
 @Component({
   selector: 'fc-crm-segment-form',
   imports: [
+    ActionBar,
     LinkButton,
     Button,
     ConfirmDialog,

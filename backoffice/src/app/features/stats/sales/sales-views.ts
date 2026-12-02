@@ -144,7 +144,7 @@ const PAYMENTS: StatsViewSpec = {
       title: 'STATS.SECTION.METHODS',
       query: 'methods',
       columns: ['paymentChannel', 'paymentAmount'],
-      chart: { kind: 'pie', measure: 'paymentAmount' },
+      chart: { kind: 'bar-horizontal', measure: 'paymentAmount', sorted: true },
     },
     {
       kind: 'table',
@@ -152,7 +152,7 @@ const PAYMENTS: StatsViewSpec = {
       title: 'STATS.SECTION.CHANNELS',
       query: 'channels',
       columns: ['paymentType', 'salesCount', 'revenue'],
-      chart: { kind: 'pie', measure: 'revenue' },
+      chart: { kind: 'bar-horizontal', measure: 'revenue', sorted: true },
     },
     {
       kind: 'table',

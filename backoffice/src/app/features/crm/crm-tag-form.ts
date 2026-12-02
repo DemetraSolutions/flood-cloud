@@ -32,6 +32,7 @@ import { FormError } from '../../shared/ui/form-error/form-error';
 import { Select, SelectOption } from '../../shared/ui/select/select';
 import { Textarea } from '../../shared/ui/textarea/textarea';
 import { TextField } from '../../shared/ui/text-field/text-field';
+import { ActionBar } from '../../shared/ui/action-bar/action-bar';
 import { ToastService } from '../../shared/ui/toast/toast.service';
 import { IdempotencyKey } from '../../shared/util/idempotency';
 import { isStale } from '../companies/company-errors';
@@ -101,6 +102,7 @@ function toModel(tag: CrmTag | null): TagModel {
 @Component({
   selector: 'fc-crm-tag-form',
   imports: [
+    ActionBar,
     LinkButton,
     Button,
     ConfirmDialog,

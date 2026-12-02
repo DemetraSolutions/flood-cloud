@@ -26,6 +26,8 @@ import { ReferenceStore } from '../../core/reference/reference-store';
 import { SessionService } from '../../core/session/session.service';
 import { readStorage, writeStorage } from '../../core/storage';
 import { failureMessage, fieldErrorMessage, focusFirstError, SERVER_ERROR_KIND, serverFieldErrors } from '../../shared/forms/form-errors';
+import { ActionBar } from '../../shared/ui/action-bar/action-bar';
+import { ActionOutcome } from '../../shared/ui/action-bar/action-outcome';
 import { Button } from '../../shared/ui/button/button';
 import { LinkButton } from '../../shared/ui/button/link-button';
 import { ConfirmDialog } from '../../shared/ui/confirm-dialog/confirm-dialog';
@@ -255,7 +257,7 @@ function viewKey(userId: string | undefined): string {
  */
 @Component({
   selector: 'fc-product-page',
-  imports: [LinkButton, 
+  imports: [ActionBar, LinkButton, 
     Button,
     CategoryCheckList,
     CategoryStations,
@@ -297,6 +299,7 @@ export class ProductPage {
   private readonly groupFeatures = inject(GroupFeatures);
   private readonly router = inject(Router);
   private readonly toast = inject(ToastService);
+  protected readonly outcome = inject(ActionOutcome);
   private readonly injector = inject(Injector);
   private readonly key = new IdempotencyKey();
   protected readonly i18n = inject(I18nService);
@@ -741,6 +744,7 @@ export class ProductPage {
       action: async () => {
         this.failure.set(null);
         this.stale.set(false);
+        this.outcome.clear();
         const wasNew = this.isNew();
         let result: Versioned<Product>;
         try {
@@ -754,7 +758,7 @@ export class ProductPage {
         this.saved.set(result);
         // The compact lists of products (and the categories' counts) show the change.
         this.store.invalidate(this.groupId(), 'products');
-        this.toast.success(this.i18n.t(wasNew ? 'PRODUCTS.FORM.CREATED' : 'PRODUCTS.FORM.SAVED'));
+        this.outcome.success(this.i18n.t(wasNew ? 'PRODUCTS.FORM.CREATED' : 'PRODUCTS.FORM.SAVED'), wasNew);
         if (wasNew) {
           await this.router.navigate(productRoute(this.groupId(), result.item.family, result.item.id));
         }

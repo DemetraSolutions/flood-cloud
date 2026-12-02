@@ -18,16 +18,6 @@
         <fc-status-badge tone="warning">{{ 'COMPANIES.STATUS.DISABLED' | t }}</fc-status-badge>
       }
       <ng-container fcPageActions>
-        @if (state.canWrite()) {
-          <button
-            fc-button
-            [loading]="state.saving()"
-            [disabled]="!state.isNew() && !state.anyDirty()"
-            (click)="state.save()"
-          >
-            {{ (state.isNew() ? 'COMPANIES.CREATE' : 'COMMON.SAVE') | t }}
-          </button>
-        }
       </ng-container>
     </fc-page-header>
     <fc-record-group [groupId]="groupId()" />
@@ -77,6 +67,19 @@
     }
 
     <router-outlet />
+
+    @if (state.canWrite()) {
+      <fc-action-bar [message]="outcome.message()" [messageKind]="outcome.kind()">
+        <button
+          fc-button
+          [loading]="state.saving()"
+          [disabled]="!state.isNew() && !state.anyDirty()"
+          (click)="state.save()"
+        >
+          {{ (state.isNew() ? 'COMPANIES.CREATE' : 'COMMON.SAVE') | t }}
+        </button>
+      </fc-action-bar>
+    }
   } @else {
     <p role="status">{{ 'COMMON.LOADING' | t }}</p>
   }

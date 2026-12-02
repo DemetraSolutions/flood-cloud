@@ -24,7 +24,8 @@ import { Checkbox } from '../../shared/ui/checkbox/checkbox';
 import { FormError } from '../../shared/ui/form-error/form-error';
 import { Select } from '../../shared/ui/select/select';
 import { TextField } from '../../shared/ui/text-field/text-field';
-import { ToastService } from '../../shared/ui/toast/toast.service';
+import { ActionBar } from '../../shared/ui/action-bar/action-bar';
+import { ActionOutcome } from '../../shared/ui/action-bar/action-outcome';
 import { GroupSettingsState } from './group-settings-state';
 import {
   groupFailureMessage,
@@ -55,13 +56,13 @@ import { LanguagePicker } from './language-picker';
  */
 @Component({
   selector: 'fc-group-general',
-  imports: [Button, Checkbox, FormError, FormField, LanguagePicker, Select, TextField, TPipe],
+  imports: [ActionBar, Button, Checkbox, FormError, FormField, LanguagePicker, Select, TextField, TPipe],
   templateUrl: './group-general.html',
   styleUrl: './group-form.css',
 })
 export class GroupGeneral {
   private readonly api = inject(GroupsApi);
-  private readonly toast = inject(ToastService);
+  protected readonly outcome = inject(ActionOutcome);
   protected readonly state = inject(GroupSettingsState);
   protected readonly i18n = inject(I18nService);
 
@@ -137,6 +138,7 @@ export class GroupGeneral {
     await submit(this.generalForm, {
       action: async () => {
         this.failure.set(null);
+        this.outcome.clear();
         this.conflict.set(false);
         try {
           this.state.apply(await this.api.update(this.state.groupId() as string, this.patch()));
@@ -144,7 +146,7 @@ export class GroupGeneral {
           return this.reject(error);
         }
         this.generalForm().reset();
-        this.toast.success(this.i18n.t('GROUP_SETTINGS.SAVED'));
+        this.outcome.success(this.i18n.t('GROUP_SETTINGS.SAVED'));
         return undefined;
       },
       onInvalid: () => focusFirstError(this.generalForm),

@@ -187,6 +187,64 @@ describe('StatsFilters', () => {
     });
   });
 
+  describe('the comparison and the granularity', () => {
+    it('compares with the previous period unless the URL says otherwise', async () => {
+      const { filters } = await open(BASE);
+      expect(filters.comparison()).toBe('previous');
+      expect(filters.reference()).toBe('previous');
+      expect(filters.grain()).toBeNull();
+      expect(filters.comparable()).toBe(false);
+      expect(filters.grainable()).toBe(false);
+    });
+
+    it.each([
+      ['year', 'year', 'previousYear'],
+      ['off', 'off', null],
+      ['previous', 'previous', 'previous'],
+      ['nonsense', 'previous', 'previous'],
+    ] as const)('reads vs=%s as %s', async (vs, choice, reference) => {
+      const { filters } = await open(`${BASE}?vs=${vs}`);
+      expect(filters.comparison()).toBe(choice);
+      expect(filters.reference()).toBe(reference);
+    });
+
+    it.each(['day', 'week', 'month'] as const)('reads grain=%s', async (grain) => {
+      expect((await open(`${BASE}?grain=${grain}`)).filters.grain()).toBe(grain);
+    });
+
+    it('ignores a granularity it does not know', async () => {
+      expect((await open(`${BASE}?grain=year`)).filters.grain()).toBeNull();
+    });
+
+    it('carries both parameters to the other pages', async () => {
+      const { filters } = await open(`${BASE}?vs=year&grain=week&tab=daily`);
+      expect(filters.carried()).toEqual({ vs: 'year', grain: 'week' });
+    });
+
+    it('writes the choice of the comparison, and nothing for the default one', async () => {
+      const { filters, query, settle } = await open(`${BASE}?period=today`);
+      filters.setComparison('year');
+      await settle();
+      expect(query()).toEqual({ period: 'today', vs: 'year' });
+      filters.setComparison('off');
+      await settle();
+      expect(query()).toEqual({ period: 'today', vs: 'off' });
+      filters.setComparison('previous');
+      await settle();
+      expect(query()).toEqual({ period: 'today' });
+    });
+
+    it('writes the granularity, and nothing for the automatic one', async () => {
+      const { filters, query, settle } = await open(BASE);
+      filters.setGrain('month');
+      await settle();
+      expect(query()).toEqual({ grain: 'month' });
+      filters.setGrain(null);
+      await settle();
+      expect(query()).toEqual({});
+    });
+  });
+
   describe('a page that fixes its own period', () => {
     it('sends that period with the stores and ignores the dates and hours of the URL', async () => {
       const { filters } = await open(`${BASE}?period=custom&from=bad&fromTime=99:99&places=${P1}`);

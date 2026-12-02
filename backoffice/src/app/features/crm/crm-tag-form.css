@@ -71,9 +71,3 @@ form > section {
   padding-inline-start: var(--space-5);
   columns: 2 14rem;
 }
-
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-3);
-}

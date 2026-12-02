@@ -1,4 +1,6 @@
 import { renderPlace } from '../../../testing/places';
+import { TestBed } from '@angular/core/testing';
+import { ActionOutcome } from '../../shared/ui/action-bar/action-outcome';
 import {
   cleanUp,
   failPut,
@@ -60,7 +62,8 @@ describe('PlacePayments', () => {
       ...block,
       paymentTypes: [{ ...STORED, name: 'Cassa', electronic: true, electronicInvoiceMode: 'MP05' }],
     });
-    expect(view.toasts()).toEqual(['PLACES.SAVED']);
+    expect(view.toasts()).toEqual([]);
+    expect(TestBed.inject(ActionOutcome).message()).toBe('PLACES.SAVED');
   });
 
   it('sends a new type without an id and an existing one with its id', async () => {

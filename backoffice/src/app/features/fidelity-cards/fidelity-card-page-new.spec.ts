@@ -1,3 +1,5 @@
+import { TestBed } from '@angular/core/testing';
+import { ActionOutcome } from '../../shared/ui/action-bar/action-outcome';
 import { By } from '@angular/platform-browser';
 import { backend } from '../../../testing/api';
 import {
@@ -390,7 +392,8 @@ describe('FidelityCardPage: a new card', () => {
           { status: 201, statusText: 'Created', headers: { ETag: '"v1"' } },
         );
       await view.view();
-      expect(view.toasts()).toEqual(['success: FIDELITY_CARDS.FORM.CREATED']);
+      expect(view.toasts()).toEqual([]);
+      expect(TestBed.inject(ActionOutcome).message()).toBe('FIDELITY_CARDS.FORM.CREATED');
       expect(view.router.url).toBe(`/groups/${GROUP}/fidelity/cards/${NEW_ID}`);
       await view.answer({ edit: true, card: { code: 'NEW-1' } });
       expect(view.heading()).toBe('NEW-1');

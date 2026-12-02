@@ -153,6 +153,11 @@ afterEach(() => {
 });
 
 describe('CrmSegmentForm: a new segment', () => {
+  it('puts the submit button in the action bar of the page', async () => {
+    const { content } = await open();
+    expect(content().querySelector('fc-action-bar button[type=submit]')).not.toBeNull();
+  });
+
   it('starts empty with one condition, no delete, and offers the measures only a segment may use', async () => {
     const { title, control, button, content, measures, router } = await open();
     expect(title()).toBe('CRM.SEGMENTS.NEW');
@@ -374,7 +379,7 @@ describe('CrmSegmentForm: before the catalog is read', () => {
       },
     });
     const { content, view, harness } = await open();
-    expect(content().querySelector('[role=status]')!.textContent).toContain('COMMON.LOADING');
+    expect(content().querySelector('p[role=status]')!.textContent).toContain('COMMON.LOADING');
     const form = harness.routeDebugElement!.query(By.directive(CrmSegmentForm))
       .componentInstance as { filterDraft(): unknown };
     expect(form.filterDraft()).toBeNull();
@@ -465,9 +470,9 @@ describe('CrmSegmentForm: preview of a filter', () => {
 describe('CrmSegmentForm: an existing segment', () => {
   it('shows the loading state until the segment is read', async () => {
     const { content, answerSegment } = await open({ segment: 'skip', id: CRM_SEGMENT });
-    expect(content().querySelector('[role=status]')!.textContent).toContain('COMMON.LOADING');
+    expect(content().querySelector('p[role=status]')!.textContent).toContain('COMMON.LOADING');
     await answerSegment(crmSegment());
-    expect(content().querySelector('[role=status]')).toBeNull();
+    expect(content().querySelector('p[role=status]')).toBeNull();
   });
 
   it('shows the segment with its filter', async () => {

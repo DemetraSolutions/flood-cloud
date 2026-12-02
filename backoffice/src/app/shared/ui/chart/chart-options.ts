@@ -68,8 +68,24 @@ function cartesianSeries(spec: ChartSpec) {
     data: [...series.values],
     ...(spec.stacked ? { stack: 'total' } : {}),
     ...(kind === 'line'
-      ? { symbol: 'circle', symbolSize: 6, showSymbol: spec.data.categories.length <= 31 }
+      ? {
+          symbol: 'circle',
+          symbolSize: 6,
+          showSymbol: spec.data.categories.length <= 31,
+          ...(series.dashed === true ? { lineStyle: { type: 'dashed' as const } } : {}),
+        }
       : { barMaxWidth: 40 }),
+    ...(series.labels === undefined
+      ? {}
+      : {
+          label: {
+            show: true,
+            position: 'right' as const,
+            color: spec.theme.textMuted,
+            fontFamily: spec.theme.fontFamily,
+            formatter: (params: { dataIndex: number }) => series.labels![params.dataIndex] ?? '',
+          },
+        }),
   }));
 }
 
@@ -78,7 +94,7 @@ function cartesian(spec: ChartSpec) {
   return {
     grid: {
       left: 8,
-      right: 16,
+      right: spec.data.series.some((series) => series.labels !== undefined) ? 64 : 16,
       top: spec.data.series.length > 1 ? 40 : 16,
       bottom: 8,
       containLabel: true,
@@ -86,22 +102,6 @@ function cartesian(spec: ChartSpec) {
     xAxis: horizontal ? valueAxis(spec) : categoryAxis(spec, false),
     yAxis: horizontal ? categoryAxis(spec, true) : valueAxis(spec),
     series: cartesianSeries(spec),
-  };
-}
-
-function pie(spec: ChartSpec) {
-  const values = spec.data.series[0]?.values ?? [];
-  return {
-    series: [
-      {
-        type: 'pie',
-        radius: ['45%', '70%'],
-        avoidLabelOverlap: true,
-        itemStyle: { borderColor: spec.theme.surface, borderWidth: 2 },
-        label: { color: spec.theme.text, fontFamily: spec.theme.fontFamily },
-        data: spec.data.categories.map((name, index) => ({ name, value: values[index] ?? 0 })),
-      },
-    ],
   };
 }
 
@@ -147,16 +147,15 @@ function heatmap(spec: ChartSpec) {
  */
 export function buildChartOption(spec: ChartSpec): EChartsCoreOption {
   const { theme } = spec;
-  const byKind =
-    spec.kind === 'pie' ? pie(spec) : spec.kind === 'heatmap' ? heatmap(spec) : cartesian(spec);
-  const legend = spec.kind === 'pie' || (spec.kind !== 'heatmap' && spec.data.series.length > 1);
+  const byKind = spec.kind === 'heatmap' ? heatmap(spec) : cartesian(spec);
+  const legend = spec.kind !== 'heatmap' && spec.data.series.length > 1;
   return {
     animation: spec.animate,
     color: [...theme.palette],
     backgroundColor: 'transparent',
     textStyle: { color: theme.text, fontFamily: theme.fontFamily },
     tooltip: {
-      trigger: spec.kind === 'pie' || spec.kind === 'heatmap' ? 'item' : 'axis',
+      trigger: spec.kind === 'heatmap' ? 'item' : 'axis',
       confine: true,
       backgroundColor: theme.surface,
       borderColor: theme.border,

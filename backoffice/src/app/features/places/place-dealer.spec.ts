@@ -1,4 +1,6 @@
 import { backend } from '../../../testing/api';
+import { TestBed } from '@angular/core/testing';
+import { ActionOutcome } from '../../shared/ui/action-bar/action-outcome';
 import { PLACE_PERMISSIONS, PLACE_URL, fakePlace, renderPlace } from '../../../testing/places';
 import {
   cleanUp,
@@ -60,7 +62,8 @@ describe('PlaceDealer', () => {
         'https://connector.example',
       ),
     );
-    expect(view.toasts()).toEqual(['PLACES.SAVED']);
+    expect(view.toasts()).toEqual([]);
+    expect(TestBed.inject(ActionOutcome).message()).toBe('PLACES.SAVED');
   });
 
   it('lets a platform administrator change the Sentry switch', async () => {

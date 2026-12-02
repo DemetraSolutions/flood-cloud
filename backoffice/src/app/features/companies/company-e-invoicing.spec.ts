@@ -1,4 +1,6 @@
 import { backend, errorBody, settle } from '../../../testing/api';
+import { TestBed } from '@angular/core/testing';
+import { ActionOutcome } from '../../shared/ui/action-bar/action-outcome';
 import { COMPANY_URL, ETAG, GROUP, fakeCompany, renderCompany } from '../../../testing/companies';
 
 const HUB = 'COMPANIES.E_INVOICING.HUB';
@@ -122,7 +124,8 @@ describe('CompanyEInvoicing', () => {
       { headers: { ETag: '"v2"' } },
     );
     await settle();
-    expect(toasts()).toEqual(['COMPANIES.SAVED']);
+    expect(toasts()).toEqual([]);
+    expect(TestBed.inject(ActionOutcome).message()).toBe('COMPANIES.SAVED');
     expect(control(PEC).value).toBe('nuova@pec.it');
     expect(button(SAVE)?.disabled).toBe(true);
   });

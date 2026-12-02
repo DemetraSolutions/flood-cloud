@@ -53,3 +53,28 @@ dd {
 .picker {
   max-inline-size: 16rem;
 }
+
+.change {
+  align-self: flex-start;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-lg);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  white-space: nowrap;
+}
+
+.change[data-tone='good'] {
+  background: var(--color-success-soft);
+  color: var(--color-on-success-soft);
+}
+
+.change[data-tone='bad'] {
+  background: var(--color-danger-soft);
+  color: var(--color-on-danger-soft);
+}
+
+.reference {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-regular);
+}

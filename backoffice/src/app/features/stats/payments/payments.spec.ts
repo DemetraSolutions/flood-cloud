@@ -165,8 +165,8 @@ describe('Payments', () => {
       await answer(ANSWER);
       expect(section('STATS.SECTION.CHANNELS').querySelector('fc-chart')).not.toBeNull();
       expect(cells(section('STATS.SECTION.PLACE_CHANNEL'))).toEqual([
-        ['Bar Roma', 'STATS.PAYMENT_TYPE.NONE', '2', '8,00 €'],
-        ['Bar Roma', 'STATS.PAYMENT_TYPE.DELETED', '1', '4,00 €'],
+        ['Bar Roma', 'STATS.PAYMENT_TYPE.NONE', '2', '66,7%', '8,00 €'],
+        ['Bar Roma', 'STATS.PAYMENT_TYPE.DELETED', '1', '33,3%', '4,00 €'],
       ]);
     });
 
@@ -176,10 +176,10 @@ describe('Payments', () => {
       expect(section('STATS.SECTION.SPECIFIC').querySelector('fc-chart')).not.toBeNull();
       const table = section('STATS.SECTION.PLACE_SPECIFIC');
       expect(cells(table)).toEqual([
-        ['Bar Roma', 'Mancia (STATS.CODE.paymentChannel.cash)', '1', '2,00 €'],
-        ['Bar Roma', 'Welfare (welfare)', '1', '1,00 €'],
+        ['Bar Roma', 'Mancia (STATS.CODE.paymentChannel.cash)', '1', '50%', '2,00 €'],
+        ['Bar Roma', 'Welfare (welfare)', '1', '50%', '1,00 €'],
       ]);
-      expect(cells(table, 'tfoot')).toEqual([['STATS.TOTAL', '', '2', '3,00 €']]);
+      expect(cells(table, 'tfoot')).toEqual([['STATS.TOTAL', '', '2', '100%', '3,00 €']]);
     });
 
     it('exports the pivot as a table of its query, with the names of the methods and of the documents', async () => {
@@ -296,23 +296,29 @@ describe('Payments', () => {
       expect(methods.querySelector('.note')!.textContent).toBe('STATS.SECTION.INVOICES_NOTE');
       expect(methods.querySelector('fc-chart')).not.toBeNull();
       expect(cells(methods)).toEqual([
-        ['STATS.CODE.invoicePaymentMethod.MP05', '4', '120,00 €'],
-        ['STATS.INVOICE_METHOD.NONE', '1', '30,00 €'],
+        ['STATS.CODE.invoicePaymentMethod.MP05', '4', '120,00 €', '80%'],
+        ['STATS.INVOICE_METHOD.NONE', '1', '30,00 €', '20%'],
       ]);
-      expect(cells(methods, 'tfoot')).toEqual([['STATS.TOTAL', '5', '150,00 €']]);
+      expect(cells(methods, 'tfoot')).toEqual([['STATS.TOTAL', '5', '150,00 €', '100%']]);
       expect(cells(section('STATS.SECTION.INVOICE_TYPES'))).toEqual([
-        ['STATS.CODE.invoiceType.TD01', '4', '4', '120,00 €'],
-        ['STATS.CODE.invoiceType.TD24', '1', '1', '30,00 €'],
-        ['TD16', '1', '0', '0,00 €'],
+        ['STATS.CODE.invoiceType.TD01', '4', '66,7%', '4', '120,00 €'],
+        ['STATS.CODE.invoiceType.TD24', '1', '16,7%', '1', '30,00 €'],
+        ['TD16', '1', '16,7%', '0', '0,00 €'],
       ]);
       expect(cells(section('STATS.SECTION.PLACE_INVOICE_TYPE'))).toEqual([
-        ['Bar Roma', 'STATS.CODE.invoiceType.TD01', '4', '120,00 €'],
+        ['Bar Roma', 'STATS.CODE.invoiceType.TD01', '4', '100%', '120,00 €'],
       ]);
       expect(cells(section('STATS.SECTION.PLACE_INVOICE_METHOD'))).toEqual([
-        ['Bar Roma', 'STATS.CODE.invoicePaymentMethod.MP08', '2', '60,00 €'],
+        ['Bar Roma', 'STATS.CODE.invoicePaymentMethod.MP08', '2', '100%', '60,00 €'],
       ]);
       expect(cells(section('STATS.SECTION.TYPE_INVOICE_METHOD'))).toEqual([
-        ['STATS.CODE.invoiceType.TD01', 'STATS.CODE.invoicePaymentMethod.MP05', '4', '120,00 €'],
+        [
+          'STATS.CODE.invoiceType.TD01',
+          'STATS.CODE.invoicePaymentMethod.MP05',
+          '4',
+          '100%',
+          '120,00 €',
+        ],
       ]);
     });
   });
@@ -362,11 +368,11 @@ describe('Payments', () => {
       expect(pie.querySelector('fc-chart')).not.toBeNull();
       const table = section('STATS.SECTION.PLACE_TERMINAL');
       expect(cells(table)).toEqual([
-        ['Bar Roma', 'Dojo banco', '3', '30,00 €'],
-        ['Bar Roma', 'STATS.POS_TERMINAL.UNNAMED {"id":"t2"}', '1', '5,00 €'],
-        ['Bar Roma', 'STATS.POS_TERMINAL.NONE', '50', '500,00 €'],
+        ['Bar Roma', 'Dojo banco', '3', '5,6%', '30,00 €'],
+        ['Bar Roma', 'STATS.POS_TERMINAL.UNNAMED {"id":"t2"}', '1', '1,9%', '5,00 €'],
+        ['Bar Roma', 'STATS.POS_TERMINAL.NONE', '50', '92,6%', '500,00 €'],
       ]);
-      expect(cells(table, 'tfoot')).toEqual([['STATS.TOTAL', '', '54', plain('535,00 €')]]);
+      expect(cells(table, 'tfoot')).toEqual([['STATS.TOTAL', '', '54', '100%', plain('535,00 €')]]);
     });
   });
 

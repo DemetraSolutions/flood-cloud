@@ -35,15 +35,19 @@
           <tr>
             @for (cell of row; track $index) {
               @if ($first) {
+                @let name = cellOf(cell).text;
                 @if (keyOf(rowIndex); as key) {
                   <th scope="row">
-                    <button type="button" class="link" (click)="open.emit(key)">{{ cell }}</button>
+                    <button type="button" class="link" (click)="open.emit(key)">{{ name }}</button>
                   </th>
                 } @else {
-                  <th scope="row">{{ cell }}</th>
+                  <th scope="row">{{ name }}</th>
                 }
               } @else {
-                <td data-align="end">{{ cell }}</td>
+                <ng-container
+                  [ngTemplateOutlet]="figure"
+                  [ngTemplateOutletContext]="{ $implicit: cellOf(cell) }"
+                />
               }
             }
           </tr>
@@ -54,9 +58,12 @@
           <tr>
             @for (cell of line; track $index) {
               @if ($first) {
-                <th scope="row">{{ cell }}</th>
+                <th scope="row">{{ cellOf(cell).text }}</th>
               } @else {
-                <td data-align="end">{{ cell }}</td>
+                <ng-container
+                  [ngTemplateOutlet]="figure"
+                  [ngTemplateOutletContext]="{ $implicit: cellOf(cell) }"
+                />
               }
             }
           </tr>
@@ -65,3 +72,25 @@
     }
   </table>
 </div>
+
+<ng-template #figure let-item>
+  @if (item.bar !== undefined) {
+    <td data-align="end">
+      <span class="share">
+        <span class="bar" aria-hidden="true">
+          <span class="fill" [style.inline-size.%]="barWidth(item.bar)"></span>
+        </span>
+        <span>{{ item.text }}</span>
+      </span>
+    </td>
+  } @else if (item.change) {
+    <td data-align="end" class="change" [attr.data-tone]="item.change.tone">
+      @if (item.change.glyph) {
+        <span aria-hidden="true">{{ item.change.glyph }}</span>
+      }
+      {{ item.text }}
+    </td>
+  } @else {
+    <td data-align="end">{{ item.text }}</td>
+  }
+</ng-template>

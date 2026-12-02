@@ -179,6 +179,7 @@ describe('Sales', () => {
         'STATS.COLUMN.salesCount',
         'STATS.COLUMN.averageTicket',
         'STATS.COLUMN.revenue',
+        'STATS.COLUMN.mainShare',
         'STATS.COLUMN.refundCount',
         'STATS.COLUMN.refundAmount',
         'STATS.COLUMN.canceledCount',
@@ -187,11 +188,35 @@ describe('Sales', () => {
         'STATS.COLUMN.creditNotesAmount',
       ]);
       expect(cells(block)).toEqual([
-        ['Bar Roma', '10', '5,00 €', '50,00 €', '1', '2,00 €', '0', '0,00 €', '2', '8,00 €'],
-        ['Bar Milano', '0', '0,00 €', '0,00 €', '0', '0,00 €', '0', '0,00 €', '1', '3,00 €'],
+        [
+          'Bar Roma',
+          '10',
+          '5,00 €',
+          '50,00 €',
+          '100%',
+          '1',
+          '2,00 €',
+          '0',
+          '0,00 €',
+          '2',
+          '8,00 €',
+        ],
+        ['Bar Milano', '0', '0,00 €', '0,00 €', '0%', '0', '0,00 €', '0', '0,00 €', '1', '3,00 €'],
       ]);
       expect(cells(block, 'tfoot')).toEqual([
-        ['STATS.TOTAL', '10', '5,00 €', '50,00 €', '1', '2,00 €', '0', '0,00 €', '3', '11,00 €'],
+        [
+          'STATS.TOTAL',
+          '10',
+          '5,00 €',
+          '50,00 €',
+          '100%',
+          '1',
+          '2,00 €',
+          '0',
+          '0,00 €',
+          '3',
+          '11,00 €',
+        ],
       ]);
       expect(
         [...block.querySelectorAll('fc-chart tbody tr')].map((row) => plain(row.textContent!)),
@@ -257,7 +282,7 @@ describe('Sales', () => {
       );
       const block = section('STATS.SECTION.BY_DAY');
       expect(cells(block)).toEqual([
-        ['17 nov 2026', '4', '10,00 €', '40,00 €', '0', '0,00 €', '1', '9,00 €'],
+        ['17 nov 2026', '4', '10,00 €', '40,00 €', '100%', '0', '0,00 €', '1', '9,00 €'],
       ]);
       expect(cells(block, 'tfoot')[0].slice(0, 4)).toEqual([
         'STATS.TOTAL',
@@ -308,8 +333,8 @@ describe('Sales', () => {
       const { answer, section } = await open(`${BASE}?tab=types`);
       await answer(ANSWER);
       expect(cells(section('STATS.SECTION.BY_TYPE'))).toEqual([
-        ['STATS.CODE.documentType.receipt', '8', '5,00 €', '40,00 €'],
-        ['STATS.CODE.documentType.invoice', '2', '5,00 €', '10,00 €'],
+        ['STATS.CODE.documentType.receipt', '8', '5,00 €', '40,00 €', '80%'],
+        ['STATS.CODE.documentType.invoice', '2', '5,00 €', '10,00 €', '20%'],
       ]);
       const excluded = section('STATS.SECTION.EXCLUDED');
       expect(excluded.querySelector('.note')!.textContent).toBe('STATS.SECTION.EXCLUDED_NOTE');
@@ -321,7 +346,7 @@ describe('Sales', () => {
       ]);
       expect(cells(excluded, 'tfoot')).toEqual([]);
       expect(cells(section('STATS.SECTION.PLACE_TYPE'))).toEqual([
-        ['Bar Roma', 'STATS.CODE.documentType.receipt', '8', '40,00 €'],
+        ['Bar Roma', 'STATS.CODE.documentType.receipt', '8', '100%', '40,00 €'],
       ]);
     });
 
@@ -401,19 +426,19 @@ describe('Sales', () => {
       );
       const methods = section('STATS.SECTION.METHODS');
       expect(cells(methods)).toEqual([
-        ['STATS.CODE.paymentChannel.cash', '30,00 €'],
-        ['STATS.CODE.paymentChannel.fidelityCredit', '5,00 €'],
+        ['STATS.CODE.paymentChannel.cash', '30,00 €', '85,7%'],
+        ['STATS.CODE.paymentChannel.fidelityCredit', '5,00 €', '14,3%'],
       ]);
-      expect(cells(methods, 'tfoot')).toEqual([['STATS.TOTAL', '35,00 €']]);
+      expect(cells(methods, 'tfoot')).toEqual([['STATS.TOTAL', '35,00 €', '100%']]);
       expect(methods.querySelector('fc-chart')).not.toBeNull();
       const channels = section('STATS.SECTION.CHANNELS');
       expect(cells(channels)).toEqual([
-        ['Satispay', '5', '20,00 €'],
-        ['STATS.PAYMENT_TYPE.DELETED', '2', '10,00 €'],
-        ['STATS.PAYMENT_TYPE.NONE', '1', '5,00 €'],
+        ['Satispay', '5', '20,00 €', '57,1%'],
+        ['STATS.PAYMENT_TYPE.DELETED', '2', '10,00 €', '28,6%'],
+        ['STATS.PAYMENT_TYPE.NONE', '1', '5,00 €', '14,3%'],
       ]);
       expect(cells(section('STATS.SECTION.PLACE_CHANNEL'))).toEqual([
-        ['Bar Roma', 'Satispay', '5', '20,00 €'],
+        ['Bar Roma', 'Satispay', '5', '100%', '20,00 €'],
       ]);
     });
   });
@@ -461,9 +486,9 @@ describe('Sales', () => {
       ]);
       expect(cells(forms, 'tfoot')).toEqual([['STATS.TOTAL', '12,00 €']]);
       const byPlace = section('STATS.SECTION.DISCOUNTS_BY_PLACE');
-      expect(cells(byPlace)).toEqual([['Bar Roma', '6', '2,00 €', '12,00 €', '3,00 €']]);
+      expect(cells(byPlace)).toEqual([['Bar Roma', '6', '2,00 €', '12,00 €', '100%', '3,00 €']]);
       expect(cells(byPlace, 'tfoot')).toEqual([
-        ['STATS.TOTAL', '6', '2,00 €', '12,00 €', '3,00 €'],
+        ['STATS.TOTAL', '6', '2,00 €', '12,00 €', '100%', '3,00 €'],
       ]);
     });
   });

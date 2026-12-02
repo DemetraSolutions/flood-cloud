@@ -16,17 +16,6 @@
   >
     <ng-container fcPageActions>
       <a fc-button variant="secondary" [routerLink]="listRoute()">{{ 'FIDELITY_CARDS.FORM.BACK' | t }}</a>
-      @if (canWrite()) {
-        <button
-          fc-button
-          type="submit"
-          form="fidelity-card-form"
-          [loading]="submitting()"
-          [disabled]="!unsaved()"
-        >
-          {{ isNew() ? ('FIDELITY_CARDS.FORM.CREATE' | t) : ('COMMON.SAVE' | t) }}
-        </button>
-      }
       @if (canWrite() && !isNew()) {
         <button
           fc-button
@@ -71,7 +60,7 @@
     aria-labelledby="fidelity-card-tab-general"
     [hidden]="section() !== 'general'"
   >
-    <form id="fidelity-card-form" novalidate (submit)="onSubmit($event)">
+    <form id="fidelity-card-form" novalidate (submit)="onSubmit($event)" (input)="outcome.clear()" (change)="outcome.clear()">
       <fieldset>
         <legend>{{ 'COMMON.MAIN_DATA' | t }}</legend>
         <fc-checkbox [formField]="cardForm.enabled" [label]="'FIDELITY_CARDS.FIELD.ENABLED' | t" />
@@ -254,6 +243,14 @@
       (adjusted)="onAdjusted($event)"
       (uncertain)="onUncertain()"
     />
+  }
+
+  @if (canWrite()) {
+    <fc-action-bar [message]="outcome.message()" [messageKind]="outcome.kind()">
+      <button fc-button type="submit" form="fidelity-card-form" [loading]="submitting()" [disabled]="!unsaved()">
+        {{ isNew() ? ('FIDELITY_CARDS.FORM.CREATE' | t) : ('COMMON.SAVE' | t) }}
+      </button>
+    </fc-action-bar>
   }
 }
 

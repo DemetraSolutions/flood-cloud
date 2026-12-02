@@ -6,6 +6,8 @@ import {
   fakePlace,
   renderPlace,
 } from '../../../testing/places';
+import { TestBed } from '@angular/core/testing';
+import { ActionOutcome } from '../../shared/ui/action-bar/action-outcome';
 import {
   clickIn,
   cleanUp,
@@ -119,7 +121,8 @@ describe('PlaceSelfOrdering', () => {
         },
       },
     });
-    expect(view.toasts()).toEqual(['PLACES.SAVED']);
+    expect(view.toasts()).toEqual([]);
+    expect(TestBed.inject(ActionOutcome).message()).toBe('PLACES.SAVED');
   });
 
   it('empties a number to null', async () => {

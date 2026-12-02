@@ -102,13 +102,18 @@ describe('StatsSection, a table', () => {
     expect(heading.textContent).toBe('PLACES');
     expect(root.querySelector('section')!.getAttribute('aria-labelledby')).toBe(heading.id);
     expect([...root.querySelectorAll('fc-stats-table thead th')].map((h) => h.textContent)).toEqual(
-      ['STATS.COLUMN.place', 'STATS.COLUMN.salesCount', 'STATS.COLUMN.revenue'],
+      [
+        'STATS.COLUMN.place',
+        'STATS.COLUMN.salesCount',
+        'STATS.COLUMN.revenue',
+        'STATS.COLUMN.mainShare',
+      ],
     );
     expect(tableRows()).toEqual([
-      ['place=p1', 'salesCount:3', 'revenue:30'],
-      ['place=p2', 'salesCount:1', 'revenue:0'],
+      ['place=p1', 'salesCount:3', 'revenue:30', '100%'],
+      ['place=p2', 'salesCount:1', 'revenue:0', '0%'],
     ]);
-    expect(footer()).toEqual(['STATS.TOTAL', 'salesCount:4', 'revenue:30']);
+    expect(footer()).toEqual(['STATS.TOTAL', 'salesCount:4', 'revenue:30', '100%']);
   });
 
   it('draws the chart of the measure over the first dimension', () => {
@@ -132,7 +137,7 @@ describe('StatsSection, a table', () => {
         places: statsResult([{ place: 'p1', documentType: 'invoice', revenue: 5 }], { revenue: 5 }),
       },
     );
-    expect(footer()).toEqual(['STATS.TOTAL', '', 'revenue:5']);
+    expect(footer()).toEqual(['STATS.TOTAL', '', 'revenue:5', '100%']);
   });
 
   it('hides the table when only the chart is wanted, and has no chart when none is asked', () => {
@@ -220,10 +225,10 @@ describe('StatsSection, a table with columns from another query', () => {
       notes: statsResult([{ place: 'p1', creditNotesAmount: 5 }], { creditNotesAmount: 5 }),
     });
     expect(tableRows()).toEqual([
-      ['place=p1', 'revenue:30', 'creditNotesAmount:5'],
-      ['place=p2', 'revenue:10', 'creditNotesAmount:0'],
+      ['place=p1', 'revenue:30', '75%', 'creditNotesAmount:5'],
+      ['place=p2', 'revenue:10', '25%', 'creditNotesAmount:0'],
     ]);
-    expect(footer()).toEqual(['STATS.TOTAL', 'revenue:40', 'creditNotesAmount:5']);
+    expect(footer()).toEqual(['STATS.TOTAL', 'revenue:40', '100%', 'creditNotesAmount:5']);
   });
 
   it('adds the stores that only have rows in the other answer, and works without the first rows', () => {
@@ -238,10 +243,10 @@ describe('StatsSection, a table with columns from another query', () => {
       ),
     });
     expect(tableRows()).toEqual([
-      ['place=p1', 'revenue:30', 'creditNotesAmount:1'],
-      ['place=p9', 'revenue:0', 'creditNotesAmount:8'],
+      ['place=p1', 'revenue:30', '100%', 'creditNotesAmount:1'],
+      ['place=p9', 'revenue:0', '0%', 'creditNotesAmount:8'],
     ]);
-    expect(footer()).toEqual(['STATS.TOTAL', 'revenue:30', 'creditNotesAmount:9']);
+    expect(footer()).toEqual(['STATS.TOTAL', 'revenue:30', '100%', 'creditNotesAmount:9']);
   });
 
   it('joins rows without a value of the dimension to each other', () => {
@@ -249,7 +254,7 @@ describe('StatsSection, a table with columns from another query', () => {
       places: statsResult([{ revenue: 3 }], { revenue: 3 }),
       notes: statsResult([{ creditNotesAmount: 2 }], { creditNotesAmount: 2 }),
     });
-    expect(tableRows()).toEqual([['place=', 'revenue:3', 'creditNotesAmount:2']]);
+    expect(tableRows()).toEqual([['place=', 'revenue:3', '100%', 'creditNotesAmount:2']]);
   });
 
   it('is empty while the answers are missing', () => {
@@ -380,9 +385,9 @@ describe('StatsSection, more on tables', () => {
       ),
     });
     expect(tableRows()).toEqual([
-      ['timeSlot=00:00-06:00', 'revenue:2'],
-      ['timeSlot=06:00-12:00', 'revenue:3'],
-      ['timeSlot=', 'revenue:1'],
+      ['timeSlot=00:00-06:00', 'revenue:2', '33%'],
+      ['timeSlot=06:00-12:00', 'revenue:3', '50%'],
+      ['timeSlot=', 'revenue:1', '17%'],
     ]);
   });
 
@@ -402,10 +407,10 @@ describe('StatsSection, more on tables', () => {
     filled.fixture.detectChanges();
     const rows = filled.tableRows();
     expect(rows).toHaveLength(24);
-    expect(rows[0]).toEqual(['hour=5', 'revenue:10']);
-    expect(rows[1]).toEqual(['hour=6', 'revenue:0']);
-    expect(rows[19]).toEqual(['hour=0', 'revenue:7']);
-    expect(filled.footer()).toEqual(['STATS.TOTAL', 'revenue:17']);
+    expect(rows[0]).toEqual(['hour=5', 'revenue:10', '59%']);
+    expect(rows[1]).toEqual(['hour=6', 'revenue:0', '0%']);
+    expect(rows[19]).toEqual(['hour=0', 'revenue:7', '41%']);
+    expect(filled.footer()).toEqual(['STATS.TOTAL', 'revenue:17', '100%']);
     TestBed.resetTestingModule();
     expect(render(spec, results).tableRows()).toHaveLength(2);
   });
@@ -596,13 +601,14 @@ describe('StatsSection, products and operators', () => {
       ),
     });
     expect(tableRows()).toEqual([
-      ['001', 'product=a', 'quantity:2', 'averagePrice~10/2', 'lineRevenue:10'],
-      ['', 'product=b', 'quantity:1', 'averagePrice~3/1', 'lineRevenue:3'],
+      ['001', 'product=a', 'quantity:2', '67%', 'averagePrice~10/2', 'lineRevenue:10'],
+      ['', 'product=b', 'quantity:1', '33%', 'averagePrice~3/1', 'lineRevenue:3'],
     ]);
     expect(footer()).toEqual([
       'STATS.TOTAL',
       '',
       'quantity:3',
+      '100%',
       'averagePrice~13/3',
       'lineRevenue:13',
     ]);
@@ -666,14 +672,21 @@ describe('StatsSection, products and operators', () => {
         'quantity:3',
         'averagePrice~8/3',
         'lineRevenue:8',
+        '50%',
       ]);
-      expect(tableRows()[5].slice(2)).toEqual(['quantity:5', 'averagePrice~1/5', 'lineRevenue:1']);
+      expect(tableRows()[5].slice(2)).toEqual([
+        'quantity:5',
+        'averagePrice~1/5',
+        'lineRevenue:1',
+        '6%',
+      ]);
       expect(footer()).toEqual([
         'STATS.TOTAL',
         '',
         'quantity:13',
         'averagePrice~16/13',
         'lineRevenue:16',
+        '100%',
       ]);
       expect(chartRows()).toHaveLength(7);
     });

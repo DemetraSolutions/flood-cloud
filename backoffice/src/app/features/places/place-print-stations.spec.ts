@@ -1,4 +1,6 @@
 import { backend } from '../../../testing/api';
+import { TestBed } from '@angular/core/testing';
+import { ActionOutcome } from '../../shared/ui/action-bar/action-outcome';
 import {
   CATEGORY_1,
   CENTER,
@@ -123,7 +125,8 @@ describe('PlacePrintStations', () => {
       ],
       productionCenters: [{ ...STORED_CENTER, name: 'Forno 2', capacity: 12 }],
     });
-    expect(view.toasts()).toEqual(['PLACES.SAVED']);
+    expect(view.toasts()).toEqual([]);
+    expect(TestBed.inject(ActionOutcome).message()).toBe('PLACES.SAVED');
   });
 
   it('toggles the summary of the categories and of the other stations on and off', async () => {

@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { SessionService } from '../../core/session/session.service';
+import { ActionOutcome } from '../../shared/ui/action-bar/action-outcome';
 import { backend, settle } from '../../../testing/api';
 import {
   BASE,
@@ -50,6 +51,16 @@ describe('ProductPage: a new product', () => {
     expect(view.model().core.type).toBe(type);
     expect(optionsOf(view, L.type).filter((value) => value !== '')).toEqual(types);
     expect(view.el().querySelector('a[href]')?.getAttribute('href')).toBe(`/groups/${GROUP}/${segment}`);
+  });
+
+  it('clears the outcome of a save when the form is edited again', async () => {
+    const view = await renderProduct(`/groups/${GROUP}/products/new`);
+    const outcome = TestBed.inject(ActionOutcome);
+    for (const type of ['input', 'change']) {
+      outcome.success('Salvato');
+      view.el().querySelector('form')?.dispatchEvent(new Event(type, { bubbles: true }));
+      expect(outcome.message()).toBeNull();
+    }
   });
 
   it('offers only the types of the family the group has the feature for', async () => {
@@ -195,7 +206,8 @@ describe('ProductPage: a new product', () => {
     expect(req.request.body).not.toHaveProperty('isModifier');
     req.flush({ data: { ...PRODUCT, family: 'services', type: 'service' } }, { status: 201, statusText: 'Created', headers: { ETag: '"v1"' } });
     await view.view();
-    expect(view.toasts()).toEqual(['success: PRODUCTS.FORM.CREATED']);
+    expect(view.toasts()).toEqual([]);
+    expect(TestBed.inject(ActionOutcome).message()).toBe('PRODUCTS.FORM.CREATED');
     expect(view.referenceStore.invalidate).toHaveBeenCalledWith(GROUP, 'products');
     expect(view.router.url).toBe(`/groups/${GROUP}/services/${ID}`);
     await view.answer({ edit: true, item: { family: 'services', type: 'service' } });
@@ -322,7 +334,8 @@ describe('ProductPage: a product that exists', () => {
     expect(req.request.body).toEqual({ code: 'C2' });
     req.flush({ data: { ...PRODUCT, code: 'C2' } }, { headers: { ETag: '"v2"' } });
     await view.view();
-    expect(view.toasts()).toEqual(['success: PRODUCTS.FORM.SAVED']);
+    expect(view.toasts()).toEqual([]);
+    expect(TestBed.inject(ActionOutcome).message()).toBe('PRODUCTS.FORM.SAVED');
     expect(view.referenceStore.invalidate).toHaveBeenCalledWith(GROUP, 'products');
     expect(view.router.url).toBe(EDIT);
     expect(view.save()!.disabled).toBe(true);
@@ -637,7 +650,8 @@ describe('ProductPage: what the user may change', () => {
     expect((req.request.body as { stock: unknown }).stock).toEqual({ [P1]: { sg1: { min: 2, max: 10, location: 'A1' } } });
     req.flush({ data: { ...PRODUCT, editable: false, placeEditable: true, code: 'C1' } }, { headers: { ETag: '"v2"' } });
     await view.view();
-    expect(view.toasts()).toEqual(['success: PRODUCTS.FORM.SAVED']);
+    expect(view.toasts()).toEqual([]);
+    expect(TestBed.inject(ActionOutcome).message()).toBe('PRODUCTS.FORM.SAVED');
   });
 
   it('locks the availability of a product for every store to whoever manages only their stores', async () => {

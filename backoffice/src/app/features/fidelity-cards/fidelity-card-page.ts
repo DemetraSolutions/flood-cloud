@@ -46,6 +46,8 @@ import { Select, SelectOption } from '../../shared/ui/select/select';
 import { StatusBadge } from '../../shared/ui/status-badge/status-badge';
 import { TabItem, TabList } from '../../shared/ui/tab-list/tab-list';
 import { TextField } from '../../shared/ui/text-field/text-field';
+import { ActionBar } from '../../shared/ui/action-bar/action-bar';
+import { ActionOutcome } from '../../shared/ui/action-bar/action-outcome';
 import { ToastService } from '../../shared/ui/toast/toast.service';
 import { IdempotencyKey } from '../../shared/util/idempotency';
 import { isStale, resolveField } from '../companies/company-errors';
@@ -96,7 +98,7 @@ export type CardSection = (typeof CARD_SECTIONS)[number];
  */
 @Component({
   selector: 'fc-fidelity-card-page',
-  imports: [LinkButton, 
+  imports: [ActionBar, LinkButton, 
     Button,
     Checkbox,
     ConfirmDialog,
@@ -124,6 +126,7 @@ export class FidelityCardPage {
   private readonly session = inject(SessionService);
   private readonly router = inject(Router);
   private readonly toast = inject(ToastService);
+  protected readonly outcome = inject(ActionOutcome);
   private readonly injector = inject(Injector);
   private readonly key = new IdempotencyKey();
   protected readonly i18n = inject(I18nService);
@@ -431,6 +434,7 @@ export class FidelityCardPage {
       action: async () => {
         this.failure.set(null);
         this.stale.set(false);
+        this.outcome.clear();
         const wasNew = this.isNew();
         let result: Versioned<FidelityCard>;
         try {
@@ -447,8 +451,9 @@ export class FidelityCardPage {
         }
         this.key.reset();
         this.saved.set(result);
-        this.toast.success(
+        this.outcome.success(
           this.i18n.t(wasNew ? 'FIDELITY_CARDS.FORM.CREATED' : 'FIDELITY_CARDS.FORM.SAVED'),
+          wasNew,
         );
         if (wasNew) {
           await this.router.navigate(fidelityCardRoute(this.groupId(), result.item.id));

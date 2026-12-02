@@ -114,7 +114,7 @@
       </section>
     }
 
-    <div class="actions">
+    <fc-action-bar>
       <button fc-button type="submit" [loading]="submitting()">
         {{ (isNew() ? 'CRM.TAGS.CREATE' : 'COMMON.SAVE') | t }}
       </button>
@@ -123,7 +123,7 @@
           {{ 'CRM.TAGS.DELETE.ACTION' | t }}
         </button>
       }
-    </div>
+    </fc-action-bar>
   </form>
 }
 

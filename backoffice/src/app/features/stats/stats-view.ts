@@ -1,11 +1,14 @@
-import { Component, computed, effect, inject, input, output } from '@angular/core';
+import { Component, computed, DestroyRef, effect, inject, input, output } from '@angular/core';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { TPipe } from '../../core/i18n/t-pipe';
 import { ErrorState } from '../../shared/ui/error-state/error-state';
+import { comparedAnswer, isCompareResponse } from './stats-compare';
 import { StatsExport } from './stats-export';
 import { StatsFilters } from './stats-filters';
-import { StatsProgressBar } from './stats-progress-bar';
 import { StatsFormat } from './stats-format';
+import { hasDailySeries, viewWithGrain } from './stats-grain';
+import { grainOf, periodMaxDays } from './stats-period';
+import { StatsProgressBar } from './stats-progress-bar';
 import { injectStatsQuery } from './stats-query';
 import { StatsSection } from './stats-section';
 import { exportSourceOf, ReportTexts, StatsViewSpec } from './stats-spec';
@@ -19,6 +22,11 @@ import { ServerPeriod, StatsFilterBody, StatsRequestFilters, StatsResult } from 
  * blocco n di m") with "Annulla"; a cancelled extraction or a failure replaces them with the message
  * and a retry. A page can add `counting` filters to the request and hear which row of which block
  * the user opens. It must run below the shell of the statistics.
+ *
+ * Unless the user turned it off ("Confronta con"), the request is a comparison of the period with
+ * its reference (the previous period, or the previous year): the blocks draw side B as always and
+ * show the change against side A beside it. The export is always the plain query. A page with a
+ * series by day is read by day, week or month (`grain` in the URL, by day up to 62 days of period).
  */
 @Component({
   selector: 'fc-stats-view',
@@ -50,12 +58,32 @@ export class StatsView {
     const counting = this.counting();
     return base === null || counting === null ? base : { ...base, filters: counting };
   });
+  /** The page as it is read: its series by day at the granularity in use. */
+  protected readonly shown = computed(() => {
+    const body = this.body();
+    const view = this.view();
+    return body === null
+      ? view
+      : viewWithGrain(view, grainOf(this.filters.grain(), periodMaxDays(body)));
+  });
   protected readonly stats = injectStatsQuery(
-    () => this.view().queries,
+    () => this.shown().queries,
     () => this.body(),
+    () => this.filters.reference(),
   );
 
-  protected readonly results = computed(() => this.stats.response()?.results ?? null);
+  /** The answer as side B alone plus, for a comparison, what each row and total did against side A. */
+  private readonly answer = computed(() => {
+    const response = this.stats.response();
+    if (response === null) {
+      return null;
+    }
+    return isCompareResponse(response)
+      ? comparedAnswer(response, this.shown().queries)
+      : { meta: response.meta, results: response.results, comparison: null };
+  });
+  protected readonly results = computed(() => this.answer()?.results ?? null);
+  protected readonly comparison = computed(() => this.answer()?.comparison ?? null);
   private readonly announce = effect(() => {
     const results = this.results();
     if (results !== null) {
@@ -63,13 +91,24 @@ export class StatsView {
     }
   });
   /** Opening hour of the first store: where a chart by hour starts. */
-  protected readonly startHour = computed(
-    () => this.stats.response()?.meta.places[0]?.dayStart ?? null,
-  );
+  protected readonly startHour = computed(() => this.answer()?.meta.places[0]?.dayStart ?? null);
   private readonly texts: ReportTexts = {
     t: (key) => this.i18n.t(key),
     code: (dimension, value) => this.format.code(dimension, value),
   };
+  private readonly offerGrain = effect(() =>
+    this.filters.grainable.set(hasDailySeries(this.view())),
+  );
+
+  constructor() {
+    // The bar offers what this page can do: compare its period, and read a series by day by week or month.
+    this.filters.comparable.set(true);
+    inject(DestroyRef).onDestroy(() => {
+      this.filters.comparable.set(false);
+      this.filters.grainable.set(false);
+    });
+  }
+
   /** What the export sends: `null` while there is nothing to export (no valid filters, no answer). */
   protected readonly exportSource = computed(() => {
     const body = this.body();

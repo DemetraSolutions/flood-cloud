@@ -17,7 +17,8 @@ import type { LineReference } from './normalize.ts';
 import { MAX_EMBEDDED_IDS, cleanLabel, loadBundleCosts, loadCategories, loadCompanyNames, loadProductLabels, loadUsers } from './reference.ts';
 import type { BundleCosts, CategoryReference, UserReference } from './reference.ts';
 import { buildCalendars, loadGroupSettings, loadPlaces, resolveDays } from './scope.ts';
-import type { GroupStatsSettings, PlaceRecord } from './scope.ts';
+import type { GroupStatsSettings, PlaceRecord, ReferenceRequest } from './scope.ts';
+import type { ReferenceName } from './reference-period.ts';
 import { INITIAL_SLICE_DAYS, nextSliceDays, periodDays, sliceCalendars } from './slices.ts';
 import type { ActiveCalendar, DayRange } from './slices.ts';
 
@@ -71,6 +72,10 @@ export interface QueryMeta {
   readonly places: ReadonlyArray<{ readonly id: string; /** Name of the place, `null` when it has none. */ readonly name: string | null; readonly timezone: string; readonly dayStart: string; readonly dayStartSource: DayStartSource }>;
   /** The accounting days the request covers, resolved for the first place (for a relative period each place may be on a different day): the days given when there are any. */
   readonly period: { readonly from: string; readonly to: string };
+  /** Side A of a comparison by reference: what its period refers to (`previous`, `previousYear`). */
+  readonly reference?: ReferenceName;
+  /** Side A of a comparison by reference while the last day of side B is still in progress in the first place: the instant (ISO) the last day of A is read up to. */
+  readonly cut?: string;
   /** The earliest start and the latest end of the instants read, `null` when nothing is read. */
   readonly range: { readonly start: string; readonly end: string } | null;
   /** Modality UM. */
@@ -92,6 +97,11 @@ export interface ExecuteInput {
   /** The validated context of the token: group, cluster, scope of places, modality UM, language. */
   readonly context: StatsRequestContext;
   readonly request: QueryRequest;
+  /**
+   * Side A of a comparison by reference: what the days of `request` refer to and the request of side B they derive from (then the request has no `from`, `to` or `period`).
+   * Only the comparison sets it.
+   */
+  readonly reference?: ReferenceRequest;
   /** `maxTimeMS` of every read. */
   readonly maxTimeMs: number;
   /** Aborts the reads when the client leaves. */
@@ -245,7 +255,7 @@ export async function prepareQuery(input: ExecuteInput): Promise<PreparedQuery> 
   const settings = await cached(input.cache, 'settings', () => loadGroupSettings(databases.common(), context.groupId, options));
   const known = await cached(input.cache, 'places', () => loadPlaces(groupDb, context.places, request.places, context.lang, options));
   const places = request.places === undefined ? known : known.filter((place) => (request.places as readonly string[]).includes(place.id));
-  const calendars = buildCalendars(places, settings, request, input.now());
+  const calendars = buildCalendars(places, settings, request, input.now(), input.reference);
   const scopePlaces: ScopePlace[] = calendars.map(({ id, name, companyId }) => ({ id, name, companyId }));
   const active = calendars.filter((calendar): calendar is ActiveCalendar => calendar.interval !== null);
   const starts = active.map((calendar) => calendar.interval.start.getTime());
@@ -255,7 +265,7 @@ export async function prepareQuery(input: ExecuteInput): Promise<PreparedQuery> 
   // the names of the categories asked for (the catalog of the group); the users are named when the answer is known (see `finalize`)
   const filterCategories =
     requested?.categories === undefined ? undefined : await cached(input.cache, 'categories', () => loadCategories(groupDb, context.lang, options)).then((catalog) => (requested.categories as readonly string[]).map((id) => catalog.names.get(id) ?? id));
-  const days = calendars[0]?.days ?? resolveDays(request, resolveDayStart(undefined, settings.openingTime).minutes, DEFAULT_TIME_ZONE, input.now());
+  const days = calendars[0]?.days ?? resolveDays(request, resolveDayStart(undefined, settings.openingTime).minutes, DEFAULT_TIME_ZONE, input.now(), input.reference);
   const meta: QueryMeta = {
     source: 'raw',
     timezone: calendars[0]?.timezone ?? DEFAULT_TIME_ZONE,
@@ -263,6 +273,8 @@ export async function prepareQuery(input: ExecuteInput): Promise<PreparedQuery> 
     period: { from: days.from, to: days.to },
     range: active.length === 0 ? null : { start: new Date(Math.min(...starts)).toISOString(), end: new Date(Math.max(...ends)).toISOString() },
     um: context.um,
+    ...(input.reference === undefined ? {} : { reference: input.reference.name }),
+    ...(calendars[0]?.cut === undefined ? {} : { cut: calendars[0].cut.toISOString() }),
   };
   if (active.length === 0) {
     return {

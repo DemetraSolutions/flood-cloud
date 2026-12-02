@@ -48,7 +48,8 @@ import { Select } from '../../shared/ui/select/select';
 import { StatusBadge } from '../../shared/ui/status-badge/status-badge';
 import { TabItem, TabList } from '../../shared/ui/tab-list/tab-list';
 import { TextField } from '../../shared/ui/text-field/text-field';
-import { ToastService } from '../../shared/ui/toast/toast.service';
+import { ActionBar } from '../../shared/ui/action-bar/action-bar';
+import { ActionOutcome } from '../../shared/ui/action-bar/action-outcome';
 import { createDebouncer } from '../../shared/util/debouncer';
 import { apiErrorOf } from '../profile/sessions';
 import { PasswordGenerator } from '../users/password-generator';
@@ -87,7 +88,7 @@ const PASSWORD_MAX = 128;
  */
 @Component({
   selector: 'fc-dealer-form',
-  imports: [LinkButton, 
+  imports: [ActionBar, LinkButton, 
     PageHeader,
     Button,
     DealerPriceOverrides,
@@ -111,7 +112,7 @@ export class DealerForm {
   private readonly usersApi = inject(UsersApi);
   private readonly session = inject(SessionService);
   private readonly router = inject(Router);
-  private readonly toast = inject(ToastService);
+  protected readonly outcome = inject(ActionOutcome);
   private readonly debouncer = createDebouncer();
   private readonly injector = inject(Injector);
   protected readonly i18n = inject(I18nService);
@@ -369,6 +370,7 @@ export class DealerForm {
     await submit(this.dealerForm, {
       action: async () => {
         this.failure.set(null);
+        this.outcome.clear();
         const model = this.model();
         const wasNew = this.isNew();
         let created: DealerRecord | null = null;
@@ -401,7 +403,10 @@ export class DealerForm {
           return this.reject(error);
         }
         this.dealerForm().reset();
-        this.toast.success(this.i18n.t(wasNew ? 'DEALERS.FORM.CREATED' : 'DEALERS.FORM.SAVED'));
+        this.outcome.success(
+          this.i18n.t(wasNew ? 'DEALERS.FORM.CREATED' : 'DEALERS.FORM.SAVED'),
+          wasNew,
+        );
         if (created !== null) {
           await this.router.navigate(['/dealers', created.id]);
         }

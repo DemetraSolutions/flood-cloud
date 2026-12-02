@@ -42,6 +42,22 @@
         />
       }
     }
+    @if (filters.comparable() && (filters.scope() === 'full' || filters.scope() === 'period')) {
+      <fc-select
+        [label]="'STATS.FILTER.COMPARE' | t"
+        [options]="comparisonOptions()"
+        [value]="filters.comparison()"
+        (valueChange)="onComparison($event)"
+      />
+    }
+    @if (filters.grainable()) {
+      <fc-select
+        [label]="'STATS.FILTER.GRAIN' | t"
+        [options]="grainOptions()"
+        [value]="filters.grain() ?? ''"
+        (valueChange)="onGrain($event)"
+      />
+    }
     <details class="places">
       <summary>
         <span class="caption">{{ 'STATS.FILTER.PLACES' | t }}</span>

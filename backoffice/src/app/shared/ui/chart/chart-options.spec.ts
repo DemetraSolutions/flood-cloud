@@ -129,32 +129,50 @@ describe('buildChartOption', () => {
     });
   });
 
-  describe('pie', () => {
-    it('makes a ring from the categories and the first series, with 0 for the missing values', () => {
-      const option = build({
-        kind: 'pie',
-        data: { categories: ['A', 'B', 'C'], series: [{ name: 'S', values: [3, null] }] },
+  describe('a dashed reference series', () => {
+    const data = {
+      categories: ['Mon', 'Tue'],
+      series: [
+        { name: 'Now', values: [1, 2] },
+        { name: 'Reference', values: [2, null], dashed: true as const },
+      ],
+    };
+
+    it('draws only that line dashed, with a legend that names it', () => {
+      const option = build({ kind: 'line', data });
+      expect(option['series'][0].lineStyle).toBeUndefined();
+      expect(option['series'][1]).toMatchObject({
+        name: 'Reference',
+        data: [2, null],
+        lineStyle: { type: 'dashed' },
       });
-      expect(option['series']).toHaveLength(1);
-      expect(option['series'][0]).toMatchObject({
-        type: 'pie',
-        radius: ['45%', '70%'],
-        itemStyle: { borderColor: '#ffffff' },
-        label: { color: '#111111' },
-      });
-      expect(option['series'][0].data).toEqual([
-        { name: 'A', value: 3 },
-        { name: 'B', value: 0 },
-        { name: 'C', value: 0 },
-      ]);
-      expect(option['tooltip'].trigger).toBe('item');
       expect(option['legend']).toBeDefined();
-      expect(option['xAxis']).toBeUndefined();
     });
 
-    it('copes with no series at all', () => {
-      const option = build({ kind: 'pie', data: { categories: ['A'], series: [] } });
-      expect(option['series'][0].data).toEqual([{ name: 'A', value: 0 }]);
+    it('ignores the style on bars', () => {
+      expect(build({ kind: 'bar', data })['series'][1].lineStyle).toBeUndefined();
+    });
+  });
+
+  describe('labels next to the bars', () => {
+    const data = {
+      categories: ['A', 'B'],
+      series: [{ name: 'Sold', values: [3, 1], labels: ['75%', '25%'] }],
+    };
+
+    it('shows the text of each bar at its end and leaves room for it', () => {
+      const option = build({ kind: 'bar-horizontal', data });
+      const { label } = option['series'][0];
+      expect(label).toMatchObject({ show: true, position: 'right', color: '#555555' });
+      expect(label.formatter({ dataIndex: 1 })).toBe('25%');
+      expect(label.formatter({ dataIndex: 5 })).toBe('');
+      expect(option['grid'].right).toBe(64);
+    });
+
+    it('shows no label and keeps the margin without them', () => {
+      const option = build({ kind: 'bar-horizontal' });
+      expect(option['series'][0].label).toBeUndefined();
+      expect(option['grid'].right).toBe(16);
     });
   });
 

@@ -1,4 +1,4 @@
-import { SERVER_PERIODS, ServerPeriod } from './stats.types';
+import { SERVER_PERIODS, ServerPeriod, StatsFilterBody } from './stats.types';
 
 /** The periods the filter offers: the relative ones (resolved by the server) and a custom one. */
 export const PERIOD_PRESETS = [...SERVER_PERIODS, 'custom'] as const;
@@ -54,4 +54,48 @@ export function isTime(value: string): boolean {
  */
 export function daysIn(range: DayRange): number {
   return Math.round((dayStart(range.to)! - dayStart(range.from)!) / DAY_MS) + 1;
+}
+
+/** The granularity of a series by time: a point per day, per ISO week or per month. */
+export const GRAINS = ['day', 'week', 'month'] as const;
+
+/** A granularity of a series by time. */
+export type Grain = (typeof GRAINS)[number];
+
+/** Longest period, in days, that an automatic granularity still breaks down by day. */
+export const MAX_DAILY_DAYS = 62;
+
+/** Most days each relative period can span (the server resolves it per store). */
+const PERIOD_MAX_DAYS: Readonly<Record<ServerPeriod, number>> = {
+  today: 1,
+  yesterday: 1,
+  thisWeek: 7,
+  lastWeek: 7,
+  thisMonth: 31,
+  previousMonth: 31,
+  thisYear: 366,
+};
+
+/**
+ * How many days a request spans, at most: the days of a custom range, the longest the period can
+ * be for a relative one (the server resolves it, so the exact length is not known up front).
+ *
+ * @param body The filters of the request: a `period`, or `from` and `to` real days.
+ */
+export function periodMaxDays(body: StatsFilterBody): number {
+  if (body.period !== undefined) {
+    return PERIOD_MAX_DAYS[body.period];
+  }
+  return daysIn({ from: body.from!, to: body.to! });
+}
+
+/**
+ * The granularity of a series by time: the one the user chose, or by day up to
+ * {@link MAX_DAILY_DAYS} days and by week above.
+ *
+ * @param choice The choice of the user, `null` for the automatic one.
+ * @param days How many days the period spans, at most.
+ */
+export function grainOf(choice: Grain | null, days: number): Grain {
+  return choice ?? (days <= MAX_DAILY_DAYS ? 'day' : 'week');
 }

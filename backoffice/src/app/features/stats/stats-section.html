@@ -116,6 +116,15 @@
           <div class="figure">
             <dt>{{ figure.label }}</dt>
             <dd>{{ figure.value }}</dd>
+            @if (figure.change; as change) {
+              <dd class="change" [attr.data-tone]="change.tone">
+                @if (change.glyph) {
+                  <span aria-hidden="true">{{ change.glyph }}</span>
+                }
+                {{ change.text }}
+              </dd>
+              <dd class="reference">{{ figure.reference }}</dd>
+            }
           </div>
         }
       </dl>

@@ -6260,7 +6260,16 @@
       "PLACES_CHOSEN": "{count} selezionati",
       "PLACES_ERROR": "Impossibile caricare i punti vendita.",
       "RESOLVED": "Dal {from} al {to}",
-      "RESOLVED_DAY": "Il {day}"
+      "RESOLVED_DAY": "Il {day}",
+      "COMPARE": "Confronta con",
+      "COMPARE_PREVIOUS": "Periodo precedente",
+      "COMPARE_YEAR": "Anno precedente",
+      "COMPARE_OFF": "Nessuno",
+      "GRAIN": "Granularità",
+      "GRAIN_AUTO": "Automatica",
+      "GRAIN_DAY": "Giorno",
+      "GRAIN_WEEK": "Settimana",
+      "GRAIN_MONTH": "Mese"
     },
     "PERIOD": {
       "TODAY": "Oggi",
@@ -6568,7 +6577,11 @@
       "winProduct": "Gioco",
       "winsCount": "Vincite (n)",
       "winsAmount": "Importo vincite",
-      "balance": "Saldo"
+      "balance": "Saldo",
+      "week": "Settimana",
+      "month": "Mese",
+      "mainShare": "% sul totale",
+      "mainChange": "Δ %"
     },
     "PAYMENTS": {
       "TITLE": "Pagamenti",
@@ -6918,6 +6931,17 @@
         "places": "Per punto vendita",
         "operators": "Per operatore"
       }
+    },
+    "COMPARISON": {
+      "NEW": "nuovo",
+      "UNKNOWN": "n.d.",
+      "SERIES": "Periodo di confronto",
+      "REFERENCE": "vs {value} · {period}",
+      "RANGE": "dal {from} al {to}",
+      "UNTIL": "{days} fino alle {time}"
+    },
+    "WEEK": {
+      "FROM": "Sett. dal {day}"
     }
   },
   "CRM": {

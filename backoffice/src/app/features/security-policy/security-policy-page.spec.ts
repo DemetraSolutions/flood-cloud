@@ -5,6 +5,7 @@ import { signIn } from '../../../testing/session';
 import { AppConfig } from '../../core/config/app-config';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { emulateNativeDialog } from '../../../testing/dialog';
+import { ActionOutcome } from '../../shared/ui/action-bar/action-outcome';
 import { SecurityPolicyPage } from './security-policy-page';
 import { POLICY } from '../../../testing/security-policy';
 import { SecurityPolicy } from './security-policy.types';
@@ -198,6 +199,17 @@ describe('SecurityPolicyPage: forced by the server', () => {
 });
 
 describe('SecurityPolicyPage: saving', () => {
+  it('clears the outcome of the last save when the form is edited again', async () => {
+    const { root, load } = await render();
+    await load();
+    const outcome = TestBed.inject(ActionOutcome);
+    for (const type of ['input', 'change']) {
+      outcome.success('x');
+      root.querySelector('form')!.dispatchEvent(new Event(type, { bubbles: true }));
+      expect(outcome.message()).toBeNull();
+    }
+  });
+
   it('keeps Save disabled until something changes, and does nothing on submit', async () => {
     const { root, load, save, choose } = await render();
     await load();
@@ -259,6 +271,9 @@ describe('SecurityPolicyPage: saving', () => {
     expect(radio('nonBrowserRequests', 'block').checked).toBe(true);
     expect(root.querySelectorAll('.source')[0].textContent).toContain('SOURCE.DATABASE');
     expect(root.querySelector<HTMLButtonElement>('button[type=submit]')!.disabled).toBe(true);
+    expect(TestBed.inject(ActionOutcome).message()).toBe('SECURITY_POLICY.SAVED');
+    expect(root.querySelector('fc-action-bar [role=status]')?.textContent).toContain('SECURITY_POLICY.SAVED');
+    expect(root.querySelector('fc-action-bar button[type=submit]')).not.toBeNull();
   });
 
   it('goes back to report only without asking', async () => {

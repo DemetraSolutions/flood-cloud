@@ -37,6 +37,7 @@ import {
   focusFirstError,
   serverFieldErrors,
 } from '../../shared/forms/form-errors';
+import { ActionOutcome } from '../../shared/ui/action-bar/action-outcome';
 import { ToastService } from '../../shared/ui/toast/toast.service';
 import { IdempotencyKey } from '../../shared/util/idempotency';
 import { CompanyRecord } from '../companies/company.types';
@@ -120,6 +121,7 @@ export class PlaceState {
   private readonly countries = inject(Countries);
   private readonly router = inject(Router);
   private readonly toast = inject(ToastService);
+  private readonly outcome = inject(ActionOutcome);
   private readonly injector = inject(Injector);
   readonly i18n = inject(I18nService);
 
@@ -801,6 +803,7 @@ export class PlaceState {
   private async send(): Promise<TreeValidationResult> {
     this.failure.set(null);
     this.stale.set(false);
+    this.outcome.clear();
     const created = this.isNew();
     const sections: ReadonlySet<PlaceSection> = created
       ? new Set<PlaceSection>(['general', 'license'])
@@ -822,7 +825,7 @@ export class PlaceState {
     for (const id of written) {
       (this.form[id] as FieldTree<unknown>)().reset();
     }
-    this.toast.success(this.i18n.t(created ? 'PLACES.CREATED' : 'PLACES.SAVED'));
+    this.outcome.success(this.i18n.t(created ? 'PLACES.CREATED' : 'PLACES.SAVED'), created);
     if (created) {
       this.createKey.reset();
       await this.router.navigate(placeRoute(result.place.groupId, result.place.id));

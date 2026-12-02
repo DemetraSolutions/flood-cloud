@@ -36,7 +36,8 @@ import { FormError } from '../../shared/ui/form-error/form-error';
 import { Select } from '../../shared/ui/select/select';
 import { TabItem, TabList } from '../../shared/ui/tab-list/tab-list';
 import { TextField } from '../../shared/ui/text-field/text-field';
-import { ToastService } from '../../shared/ui/toast/toast.service';
+import { ActionBar } from '../../shared/ui/action-bar/action-bar';
+import { ActionOutcome } from '../../shared/ui/action-bar/action-outcome';
 import { PosOptionsFields, FavoritesChoice } from '../users/pos-options-fields';
 import { percentIssue } from '../users/percent';
 import { blankPos, PosOptionsModel, posModelOf } from '../users/user-model';
@@ -141,6 +142,7 @@ export function buildProfilePatch(model: ProfileModel, profile: Profile | null):
 @Component({
   selector: 'fc-profile',
   imports: [
+    ActionBar,
     PageHeader,
     AvatarField,
     Button,
@@ -161,7 +163,7 @@ export function buildProfilePatch(model: ProfileModel, profile: Profile | null):
 export class ProfilePage {
   protected readonly session = inject(SessionService);
   private readonly api = inject(ProfileApi);
-  private readonly toast = inject(ToastService);
+  protected readonly outcome = inject(ActionOutcome);
   protected readonly i18n = inject(I18nService);
 
   protected readonly model = linkedSignal(() => toProfileModel(this.session.me()));
@@ -254,13 +256,14 @@ export class ProfilePage {
     await submit(this.profileForm, {
       action: async () => {
         this.failure.set(null);
+        this.outcome.clear();
         try {
           this.session.setProfile(await this.api.update(this.patch()));
         } catch (error) {
           return this.reject(error);
         }
         this.profileForm().reset();
-        this.toast.success(this.i18n.t('PROFILE.SAVED'));
+        this.outcome.success(this.i18n.t('PROFILE.SAVED'));
         return undefined;
       },
       onInvalid: () => focusFirstError(this.profileForm),

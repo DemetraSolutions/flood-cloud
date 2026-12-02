@@ -1,0 +1,103 @@
+/*
+ * Position of the action bar (the containers that lead to it are stretched by the
+ * `:has(fc-action-bar)` rules of styles/base.css):
+ *  - short page: the bar sits at the bottom of the visible area (`margin-top: auto` eats the free
+ *    space of the column that hosts it);
+ *  - long page: the bar sticks to the bottom while scrolling and rests under the last field at
+ *    the end of the page, so nothing is hidden behind it.
+ * `bottom: 0` is enough: the distance from the edge is the padding of the scrolling area, so the
+ * resting and the stuck positions coincide and there is no jump.
+ */
+:host {
+  position: sticky;
+  inset-block-end: 0;
+  z-index: var(--z-header);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-4);
+  margin-block-start: auto;
+  padding: var(--space-3) var(--space-6);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-xl);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--shadow-md);
+}
+
+/* Message area: takes the free space and pushes the buttons to the end; it can wrap when narrow. */
+.action-bar-message {
+  flex: 1 1 12rem;
+  min-inline-size: 0;
+}
+
+.action-bar-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-pill);
+  background: var(--glass-hover);
+  color: var(--color-text);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+}
+
+.action-bar-status[data-kind='success'] {
+  border-color: var(--color-success);
+  background: var(--color-success-soft);
+  color: var(--color-on-success-soft);
+}
+
+.action-bar-status[data-kind='error'] {
+  border-color: var(--color-danger);
+  background: var(--color-danger-soft);
+  color: var(--color-on-danger-soft);
+}
+
+.action-bar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-4);
+}
+
+@media (max-width: 48rem) {
+  :host {
+    padding: var(--space-3) var(--space-4);
+  }
+}
+
+/* Under 40rem message above and buttons below at full width (stretch comes from the container). */
+@media (max-width: 40rem) {
+  :host {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-3);
+  }
+
+  .action-bar-message {
+    flex: 0 0 auto;
+  }
+
+  .action-bar-actions {
+    flex-direction: column;
+    align-items: stretch;
+    inline-size: 100%;
+  }
+
+  .action-bar-status {
+    display: flex;
+  }
+}
+
+@media print {
+  :host {
+    display: none;
+  }
+}

@@ -52,7 +52,7 @@
   </section>
 } @else {
   @let f = customerForm;
-  <form novalidate (submit)="onSubmit($event)">
+  <form id="customer-form" novalidate (submit)="onSubmit($event)" (input)="outcome.clear()" (change)="outcome.clear()">
     @if (failure(); as message) {
       <fc-form-error [message]="message" />
     }
@@ -405,13 +405,16 @@
       </fieldset>
     </section>
 
-    <div class="actions">
-      <button fc-button type="submit" [loading]="submitting()">
-        {{ 'NEW_CUSTOMER.CREATE' | t }}
-      </button>
-    </div>
   </form>
 }
+
+<fc-action-bar [message]="outcome.message()" [messageKind]="outcome.kind()">
+  @if (!created()) {
+    <button fc-button type="submit" form="customer-form" [loading]="submitting()">
+      {{ 'NEW_CUSTOMER.CREATE' | t }}
+    </button>
+  }
+</fc-action-bar>
 
 <fc-confirm-dialog
   [heading]="'NEW_CUSTOMER.LOOKUP.CONFIRM_TITLE' | t"

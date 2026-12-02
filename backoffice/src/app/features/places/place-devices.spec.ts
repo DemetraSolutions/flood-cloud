@@ -1,4 +1,6 @@
 import { backend, errorBody } from '../../../testing/api';
+import { TestBed } from '@angular/core/testing';
+import { ActionOutcome } from '../../shared/ui/action-bar/action-outcome';
 import {
   DEVICE_1,
   DEVICE_2,
@@ -199,7 +201,8 @@ describe('PlaceDevices', () => {
         stored(DEVICE_2),
       ],
     });
-    expect(view.toasts()).toEqual(['PLACES.SAVED']);
+    expect(view.toasts()).toEqual([]);
+    expect(TestBed.inject(ActionOutcome).message()).toBe('PLACES.SAVED');
   });
 
   it('sends a credential only when typed, null when removed, nothing when cancelled', async () => {

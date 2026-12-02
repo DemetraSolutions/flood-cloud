@@ -16,17 +16,6 @@
   >
     <ng-container fcPageActions>
       <a fc-button variant="secondary" [routerLink]="listRoute()">{{ 'EMAIL_TEMPLATES.FORM.BACK' | t }}</a>
-      @if (canWrite()) {
-        <button
-          fc-button
-          type="submit"
-          form="email-template-form"
-          [loading]="submitting()"
-          [disabled]="!hasChanges()"
-        >
-          {{ (isNew() ? 'EMAIL_TEMPLATES.FORM.CREATE' : 'COMMON.SAVE') | t }}
-        </button>
-      }
     </ng-container>
   </fc-page-header>
   <fc-record-group [groupId]="groupId()" />
@@ -38,7 +27,7 @@
   }
 
   <div class="layout">
-    <form id="email-template-form" novalidate (submit)="onSubmit($event)" class="editor">
+    <form id="email-template-form" novalidate (submit)="onSubmit($event)" (input)="outcome.clear()" (change)="outcome.clear()" class="editor">
       @if (failure(); as message) {
         <fc-form-error [message]="message" />
         @if (stale()) {
@@ -99,6 +88,20 @@
       <fc-email-preview [html]="model().html" [label]="previewLabel()" />
     </section>
   </div>
+
+  @if (canWrite()) {
+    <fc-action-bar [message]="outcome.message()" [messageKind]="outcome.kind()">
+      <button
+        fc-button
+        type="submit"
+        form="email-template-form"
+        [loading]="submitting()"
+        [disabled]="!hasChanges()"
+      >
+        {{ (isNew() ? 'EMAIL_TEMPLATES.FORM.CREATE' : 'COMMON.SAVE') | t }}
+      </button>
+    </fc-action-bar>
+  }
 }
 
 <fc-confirm-dialog

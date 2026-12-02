@@ -29,6 +29,8 @@ import { FormError } from '../../shared/ui/form-error/form-error';
 import { PageHeader } from '../../shared/ui/page-header/page-header';
 import { Select, SelectOption } from '../../shared/ui/select/select';
 import { TextField } from '../../shared/ui/text-field/text-field';
+import { ActionBar } from '../../shared/ui/action-bar/action-bar';
+import { ActionOutcome } from '../../shared/ui/action-bar/action-outcome';
 import { ToastService } from '../../shared/ui/toast/toast.service';
 import { IdempotencyKey } from '../../shared/util/idempotency';
 import { isStale, resolveField } from '../companies/company-errors';
@@ -59,7 +61,7 @@ import { CONTACT_GROUP_LIMITS, ContactGroup, contactGroupRoute } from './contact
  */
 @Component({
   selector: 'fc-contact-group-page',
-  imports: [LinkButton, 
+  imports: [ActionBar, LinkButton, 
     Button,
     ConfirmDialog,
     ContactReferenceBlock,
@@ -82,6 +84,7 @@ export class ContactGroupPage {
   private readonly session = inject(SessionService);
   private readonly router = inject(Router);
   private readonly toast = inject(ToastService);
+  protected readonly outcome = inject(ActionOutcome);
   private readonly injector = inject(Injector);
   private readonly key = new IdempotencyKey();
   protected readonly i18n = inject(I18nService);
@@ -223,6 +226,7 @@ export class ContactGroupPage {
       action: async () => {
         this.failure.set(null);
         this.stale.set(false);
+        this.outcome.clear();
         const wasNew = this.isNew();
         let result: Versioned<ContactGroup>;
         try {
@@ -235,7 +239,7 @@ export class ContactGroupPage {
         this.key.reset();
         this.saved.set(result);
         this.store.invalidate(this.groupId(), 'contact-groups');
-        this.toast.success(this.i18n.t(wasNew ? 'CONTACT_GROUPS.FORM.CREATED' : 'CONTACT_GROUPS.FORM.SAVED'));
+        this.outcome.success(this.i18n.t(wasNew ? 'CONTACT_GROUPS.FORM.CREATED' : 'CONTACT_GROUPS.FORM.SAVED'), wasNew);
         if (wasNew) {
           await this.router.navigate(contactGroupRoute(this.groupId(), result.item.id));
         }

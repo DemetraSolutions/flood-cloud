@@ -8,6 +8,7 @@ import type { QueryRequest } from '../semantic/query.schema.ts';
 
 /**
  * The validated body of `POST /internal/v1/compare`: two perimeters (each with its own period, places, hours and filters) and the queries both are read with.
+ * Side A may carry `reference` (`previous` or `previousYear`) instead of its period: the server derives it, for each place, from the days of side B.
  * Each side is a full {@link QueryRequest} (the shared `queries` included), so the executor and its limits apply to each side exactly as to a plain query.
  */
 export interface CompareRequest {
@@ -21,7 +22,7 @@ export interface CompareRequest {
 
 /** One column of a section of the comparison export. */
 export interface CompareColumnSpec {
-  /** A dimension of the query (`day` is the day number), `dayA` / `dayB` (the dates, when the query has `day`), a field copied from the lines (`productCode`, `productName`) or a measure. */
+  /** A dimension of the query (`day`, `week` and `month` are the position number), `dayA` / `dayB`, `weekA` / `weekB`, `monthA` / `monthB` (the dates, when the query has the dimension), a field copied from the lines (`productCode`, `productName`) or a measure. */
   readonly key: string;
   readonly label: string;
   /** Text to show for the raw values of a dimension. */
@@ -91,7 +92,8 @@ function readSides(body: Readonly<Record<string, unknown>>, allowed: readonly st
       report({ field: at(`${side}.queries`), issue: 'unknown' });
     }
     try {
-      parsed[side] = parseQueryRequest({ ...raw, queries: body['queries'] });
+      // only side A may refer to the period of B (on B `reference` is an unknown property)
+      parsed[side] = parseQueryRequest({ ...raw, queries: body['queries'] }, { reference: side === 'a' });
     } catch (error) {
       // the generic schema only ever refuses with `422` and the problems by field
       for (const detail of (error as HttpError).details as readonly ErrorDetail[]) {
@@ -173,8 +175,8 @@ function readColumn(value: unknown, path: string, query: CompiledQuery | undefin
   if (query !== undefined && key !== '') {
     const dimensions = query.dimensions as readonly string[];
     const known =
-      key === 'dayA' || key === 'dayB'
-        ? dimensions.includes('day')
+      key === 'dayA' || key === 'dayB' || key === 'weekA' || key === 'weekB' || key === 'monthA' || key === 'monthB'
+        ? dimensions.includes(key.slice(0, -1))
         : Object.hasOwn(FIELD_COLUMNS, key)
           ? dimensions.includes(FIELD_COLUMNS[key] as string)
           : dimensions.includes(key) || (query.measures as readonly string[]).includes(key);
@@ -235,11 +237,11 @@ const DEFAULT_TITLE = 'Comparison';
 const DEFAULT_MEASURES_PER_SECTION = 4;
 
 /**
- * The default sections of a query: its dimensions (the day as number and both dates) and measures, labelled by name, with the totals. A query with more
+ * The default sections of a query: its dimensions (the day, week and month as number and both dates) and measures, labelled by name, with the totals. A query with more
  * measures than fit in {@link MAX_COLUMNS} columns (each measure is four) is split into several sections with the same rows and the measures in chunks.
  */
 function defaultSections(query: CompiledQuery): CompareSectionSpec[] {
-  const dimensions = query.dimensions.flatMap((name) => (name === 'day' ? ['day', 'dayA', 'dayB'] : [name]));
+  const dimensions = query.dimensions.flatMap((name) => (name === 'day' || name === 'week' || name === 'month' ? [name, `${name}A`, `${name}B`] : [name]));
   const sections: CompareSectionSpec[] = [];
   for (let start = 0; start < query.measures.length; start += DEFAULT_MEASURES_PER_SECTION) {
     const part = Math.floor(start / DEFAULT_MEASURES_PER_SECTION) + 1;

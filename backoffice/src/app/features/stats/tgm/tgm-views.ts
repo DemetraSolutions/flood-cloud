@@ -91,7 +91,7 @@ const PRODUCTS: StatsViewSpec = {
       title: 'STATS.SECTION.PRODUCTS_BY_QUANTITY',
       query: 'topQuantity',
       columns: ['product', 'quantity'],
-      chart: { kind: 'pie', measure: 'quantity' },
+      chart: { kind: 'bar-horizontal', measure: 'quantity', sorted: true },
       table: false,
     },
     {

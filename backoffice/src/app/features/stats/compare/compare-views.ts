@@ -181,6 +181,9 @@ export function dayChart(
 /** The trend of a number: up, down, or none. */
 export type Trend = 'up' | 'down' | 'flat';
 
+/** The mark of each trend: a glyph next to the sign, so the direction never depends on colour. */
+export const TREND_GLYPHS: Readonly<Record<Trend, string>> = { up: '▲', down: '▼', flat: '●' };
+
 /** Trend of the sign of a difference. */
 export function trendOf(value: number | null): Trend {
   return value === null || value === 0 ? 'flat' : value > 0 ? 'up' : 'down';
@@ -316,7 +319,14 @@ export interface CompareFormat {
 /** Measures for which a rise is for the worse. */
 export const WORSE_WHEN_HIGHER: ReadonlySet<StatsMeasure> = new Set(['refundAmount', 'discount']);
 
-function delta(
+/**
+ * A number of a difference as text with its sign, the trend and whether the change is for the better.
+ *
+ * @param value The difference, `null` for none.
+ * @param text Writes its magnitude.
+ * @param worse Whether a rise is for the worse.
+ */
+export function delta(
   value: number | null,
   text: (magnitude: number) => string,
   worse: boolean,
@@ -361,6 +371,9 @@ export function compareLine(
 /** Amounts are in euros with cents: summed as whole cents, so no float error builds up. */
 const CENTS = 100;
 
+/** The percentage is rounded to 2 decimals. */
+const PERCENT_SCALE = 100;
+
 /** `numerator / denominator` rounded half away from zero, on whole numbers. */
 function roundedQuotient(numerator: bigint, denominator: bigint): bigint {
   const sign = numerator < 0n !== denominator < 0n ? -1n : 1n;
@@ -371,18 +384,24 @@ function roundedQuotient(numerator: bigint, denominator: bigint): bigint {
   return sign * ((2n * n + d) / (2n * d));
 }
 
-/** The comparison of the sums of some comparisons: A and B added in cents, `B − A` and the percentage recomputed from them. */
-export function sumComparisons(parts: readonly Comparison[]): Comparison {
-  const cents = (pick: (part: Comparison) => number) =>
-    parts.reduce((sum, part) => sum + BigInt(Math.round(pick(part) * CENTS)), 0n);
-  const [a, b] = [cents((part) => part.a), cents((part) => part.b)];
+/**
+ * The comparison of the sums of some comparisons: A and B added in whole units of `1 / scale` (so
+ * no float error builds up), `B − A` and the percentage recomputed from them.
+ *
+ * @param parts The comparisons to add.
+ * @param scale How many parts a unit is split into: 100 for amounts (cents), 1000 for quantities.
+ */
+export function sumComparisons(parts: readonly Comparison[], scale = CENTS): Comparison {
+  const units = (pick: (part: Comparison) => number) =>
+    parts.reduce((sum, part) => sum + BigInt(Math.round(pick(part) * scale)), 0n);
+  const [a, b] = [units((part) => part.a), units((part) => part.b)];
   const diff = b - a;
   return {
-    a: Number(a) / CENTS,
-    b: Number(b) / CENTS,
-    diff: Number(diff) / CENTS,
-    // (b - a) / a * 100, rounded to 2 decimals: the quotient of whole cents scaled by 10,000
-    pct: a === 0n ? null : Number(roundedQuotient(diff * 10_000n, a)) / CENTS,
+    a: Number(a) / scale,
+    b: Number(b) / scale,
+    diff: Number(diff) / scale,
+    // (b - a) / a * 100, rounded to 2 decimals: the quotient of whole units scaled by 10,000
+    pct: a === 0n ? null : Number(roundedQuotient(diff * 10_000n, a)) / PERCENT_SCALE,
   };
 }
 

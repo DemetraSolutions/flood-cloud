@@ -64,9 +64,9 @@ describe('Channels', () => {
     expect(chart.querySelector('fc-stats-table')).toBeNull();
     const table = section('STATS.SECTION.PLACE_ORDER_CHANNEL');
     expect(cells(table)).toEqual([
-      ['Bar Roma', 'STATS.CODE.orderChannel.counter', '6', '10,00 €', '60,00 €'],
-      ['Bar Roma', 'STATS.CODE.orderChannel.eatHere', '1', '10,00 €', '10,00 €'],
+      ['Bar Roma', 'STATS.CODE.orderChannel.counter', '6', '85,7%', '10,00 €', '60,00 €'],
+      ['Bar Roma', 'STATS.CODE.orderChannel.eatHere', '1', '14,3%', '10,00 €', '10,00 €'],
     ]);
-    expect(cells(table, 'tfoot')).toEqual([['STATS.TOTAL', '', '7', '10,00 €', '70,00 €']]);
+    expect(cells(table, 'tfoot')).toEqual([['STATS.TOTAL', '', '7', '100%', '10,00 €', '70,00 €']]);
   });
 });

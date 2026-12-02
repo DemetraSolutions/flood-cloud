@@ -1,4 +1,6 @@
 import { backend, errorBody, settle } from '../../../testing/api';
+import { TestBed } from '@angular/core/testing';
+import { ActionOutcome } from '../../shared/ui/action-bar/action-outcome';
 import { COMPANY_URL, ETAG, fakeCompany, renderCompany } from '../../../testing/companies';
 
 const n = (key: string, number: number) => `COMPANIES.BANKS.${key} {"number":${number}}`;
@@ -95,7 +97,8 @@ describe('CompanyBanks', () => {
     ]);
     req.flush({ data: fakeCompany() }, { headers: { ETag: '"v2"' } });
     await view();
-    expect(toasts()).toEqual(['COMPANIES.SAVED']);
+    expect(toasts()).toEqual([]);
+    expect(TestBed.inject(ActionOutcome).message()).toBe('COMPANIES.SAVED');
     expect(buttons().filter((b) => b.textContent?.trim() === 'COMPANIES.REMOVE')).toHaveLength(1);
     await click('COMPANIES.REMOVE');
     expect(buttons().filter((b) => b.textContent?.trim() === 'COMPANIES.REMOVE')).toHaveLength(0);

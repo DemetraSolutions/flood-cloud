@@ -1,19 +1,8 @@
 <fc-page-header [heading]="(isNew() ? 'DEALERS.FORM.NEW_TITLE' : 'DEALERS.FORM.EDIT_TITLE') | t">
   @if (showForm()) {
     <ng-container fcPageActions>
-      <a fc-button variant="secondary" routerLink="/dealers">{{
-        (canWrite() ? 'COMMON.CANCEL' : 'DEALERS.FORM.BACK') | t
-      }}</a>
-      @if (canWrite()) {
-        <button
-          fc-button
-          type="submit"
-          form="dealer-form"
-          [loading]="submitting()"
-          [disabled]="!hasChanges()"
-        >
-          {{ (isNew() ? 'DEALERS.FORM.CREATE' : 'COMMON.SAVE') | t }}
-        </button>
+      @if (!canWrite()) {
+        <a fc-button variant="secondary" routerLink="/dealers">{{ 'DEALERS.FORM.BACK' | t }}</a>
       }
     </ng-container>
   }
@@ -92,7 +81,7 @@
       </section>
     }
 
-    <form id="dealer-form" novalidate (submit)="onSubmit($event)">
+    <form id="dealer-form" novalidate (submit)="onSubmit($event)" (input)="outcome.clear()" (change)="outcome.clear()">
       <section
         class="glass-panel"
         id="dealer-panel-company"
@@ -269,6 +258,21 @@
       >
         <fc-einvoicing-account-card [dealerId]="current.id" [headingLevel]="2" />
       </section>
+    }
+
+    @if (canWrite()) {
+      <fc-action-bar [message]="outcome.message()" [messageKind]="outcome.kind()">
+        <a fc-button variant="secondary" routerLink="/dealers">{{ 'COMMON.CANCEL' | t }}</a>
+        <button
+          fc-button
+          type="submit"
+          form="dealer-form"
+          [loading]="submitting()"
+          [disabled]="!hasChanges()"
+        >
+          {{ (isNew() ? 'DEALERS.FORM.CREATE' : 'COMMON.SAVE') | t }}
+        </button>
+      </fc-action-bar>
     }
   }
 }

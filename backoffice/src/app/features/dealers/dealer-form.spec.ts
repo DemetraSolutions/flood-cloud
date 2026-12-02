@@ -9,7 +9,7 @@ import { signIn } from '../../../testing/session';
 import { AppConfig } from '../../core/config/app-config';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { Profile } from '../../core/session/session.types';
-import { ToastService } from '../../shared/ui/toast/toast.service';
+import { ActionOutcome } from '../../shared/ui/action-bar/action-outcome';
 import { UsersApi } from '../users/users-api';
 import { DealerRecord } from './dealer.types';
 import { DealerForm } from './dealer-form';
@@ -71,11 +71,8 @@ async function render(url: string, profile: Partial<Profile> = {}, extra: Provid
     root.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
     await view();
   };
-  const save = () => root.querySelector<HTMLButtonElement>('button[type=submit]');
-  const toasts = () =>
-    TestBed.inject(ToastService)
-      .toasts()
-      .map((t) => t.message);
+  const save = () => root.querySelector<HTMLButtonElement>('fc-action-bar button[type=submit]');
+  const toasts = () => TestBed.inject(ActionOutcome).message();
   return {
     root,
     view,
@@ -278,7 +275,7 @@ describe('DealerForm: creation', () => {
       request.flush({ data: fakeDealer() }, { status: 201, statusText: 'Created' });
       await ctx.view();
       await settle();
-      expect(ctx.toasts()).toEqual(['DEALERS.FORM.CREATED']);
+      expect(ctx.toasts()).toBe('DEALERS.FORM.CREATED');
       expect(ctx.router.url).toBe(`/dealers/${ID}`);
       backend().match(`${URL}/${ID}`);
     });
@@ -383,6 +380,18 @@ describe('DealerForm: creation', () => {
 describe('DealerForm: detail', () => {
   const EDIT = `/dealers/${ID}`;
 
+  it('clears the outcome of the last save when the form is edited again', async () => {
+    const { root, loadDealer } = await render(EDIT);
+    await loadDealer();
+    const outcome = TestBed.inject(ActionOutcome);
+    for (const type of ['input', 'change']) {
+      outcome.success('x');
+      root.querySelector('form')!.dispatchEvent(new Event(type, { bubbles: true }));
+      expect(outcome.message()).toBeNull();
+    }
+    expect(root.querySelector('fc-action-bar a')?.textContent).toContain('COMMON.CANCEL');
+  });
+
   it('shows a loading state, then the data and a summary of the linked user', async () => {
     const { root, loadDealer, control } = await render(EDIT);
     expect(root.textContent).toContain('COMMON.LOADING');
@@ -438,7 +447,8 @@ describe('DealerForm: detail', () => {
       }),
     });
     await view();
-    expect(toasts()).toEqual(['DEALERS.FORM.SAVED']);
+    expect(toasts()).toBe('DEALERS.FORM.SAVED');
+    expect(root.querySelector('fc-action-bar [role=status]')?.textContent).toContain('DEALERS.FORM.SAVED');
     expect(save()!.disabled).toBe(true);
     expect(root.querySelector('fc-form-error')).toBeNull();
   });

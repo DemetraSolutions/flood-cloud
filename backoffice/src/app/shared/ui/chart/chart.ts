@@ -23,7 +23,7 @@ import { readChartTheme } from './chart-theme';
 import { ChartKind, ChartSeries } from './chart.types';
 
 /**
- * A chart (line, bars, horizontal bars, ring, heat map) over data that is already prepared: it
+ * A chart (line, bars, horizontal bars, heat map) over data that is already prepared: it
  * knows nothing of the domain. The drawing is done by ECharts, loaded on demand, in SVG.
  *
  * - **Theme.** Colors are read from the design tokens (`--color-*`, `--chart-1` … `--chart-6`) on

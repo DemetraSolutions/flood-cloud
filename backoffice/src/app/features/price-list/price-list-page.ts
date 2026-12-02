@@ -18,7 +18,8 @@ import { Button } from '../../shared/ui/button/button';
 import { ErrorState } from '../../shared/ui/error-state/error-state';
 import { FormError } from '../../shared/ui/form-error/form-error';
 import { TextField } from '../../shared/ui/text-field/text-field';
-import { ToastService } from '../../shared/ui/toast/toast.service';
+import { ActionBar } from '../../shared/ui/action-bar/action-bar';
+import { ActionOutcome } from '../../shared/ui/action-bar/action-outcome';
 import { apiErrorOf } from '../profile/sessions';
 import { PriceListApi } from './price-list-api';
 import { priceWriteOutcome } from './price-write-error';
@@ -51,13 +52,13 @@ function toModel(list: PriceList | undefined): PriceFormModel {
  */
 @Component({
   selector: 'fc-price-list-page',
-  imports: [Button, ErrorState, FormError, FormField, PageHeader, TextField, TPipe],
+  imports: [ActionBar, Button, ErrorState, FormError, FormField, PageHeader, TextField, TPipe],
   templateUrl: './price-list-page.html',
   styleUrl: './price-list-page.css',
 })
 export class PriceListPage {
   private readonly api = inject(PriceListApi);
-  private readonly toast = inject(ToastService);
+  protected readonly outcome = inject(ActionOutcome);
   protected readonly i18n = inject(I18nService);
 
   private readonly loaded = resource({ loader: () => this.api.read() });
@@ -157,6 +158,7 @@ export class PriceListPage {
       action: async () => {
         this.failure.set(null);
         this.stale.set(false);
+        this.outcome.clear();
         const model = this.model();
         const body: PriceList = {
           plans: pricesToCents(model.plans.map((row: PlanRow) => [row.key.trim(), row.price])),
@@ -169,7 +171,7 @@ export class PriceListPage {
           return this.reject(error);
         }
         this.saved.set(result);
-        this.toast.success(this.i18n.t('PRICE_LIST.SAVED'));
+        this.outcome.success(this.i18n.t('PRICE_LIST.SAVED'));
         return undefined;
       },
       onInvalid: () => focusFirstError(this.priceForm),

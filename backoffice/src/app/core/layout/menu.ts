@@ -54,7 +54,16 @@ export interface MenuItem {
 }
 
 /** Shared filter parameters of the statistics pages: they follow the user from one page to another. */
-const STATS_FILTERS = ['period', 'from', 'to', 'fromTime', 'toTime', 'places'] as const;
+const STATS_FILTERS = [
+  'period',
+  'from',
+  'to',
+  'fromTime',
+  'toTime',
+  'places',
+  'vs',
+  'grain',
+] as const;
 
 /** Menu configuration. Entries for each area are added by the steps that create their pages. */
 export const MENU: readonly MenuItem[] = [

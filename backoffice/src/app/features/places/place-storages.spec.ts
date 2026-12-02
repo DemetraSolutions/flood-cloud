@@ -1,4 +1,6 @@
 import { renderPlace, STORAGE } from '../../../testing/places';
+import { TestBed } from '@angular/core/testing';
+import { ActionOutcome } from '../../shared/ui/action-bar/action-outcome';
 import {
   cleanUp,
   failSave,
@@ -89,7 +91,8 @@ describe('PlaceStorages', () => {
     };
     expect(sent.items[0]).toHaveProperty('id', STORAGE.id);
     expect(sent.items[1]).not.toHaveProperty('id');
-    expect(view.toasts()).toEqual(['PLACES.SAVED']);
+    expect(view.toasts()).toEqual([]);
+    expect(TestBed.inject(ActionOutcome).message()).toBe('PLACES.SAVED');
   });
 
   it('moves the cash flag to the ticked storage and clears the other', async () => {

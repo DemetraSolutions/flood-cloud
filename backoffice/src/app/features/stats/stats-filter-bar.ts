@@ -9,8 +9,8 @@ import { Checkbox } from '../../shared/ui/checkbox/checkbox';
 import { Select, SelectOption } from '../../shared/ui/select/select';
 import { TextField } from '../../shared/ui/text-field/text-field';
 import { loadAll } from '../places/lookup-loader';
-import { StatsFilters } from './stats-filters';
-import { PERIOD_PRESETS, PeriodPreset } from './stats-period';
+import { COMPARISON_CHOICES, ComparisonChoice, StatsFilters } from './stats-filters';
+import { Grain, GRAINS, PERIOD_PRESETS, PeriodPreset } from './stats-period';
 
 /**
  * The filter bar shared by every page of the statistics: period (with the presets and a custom
@@ -18,6 +18,8 @@ import { PERIOD_PRESETS, PeriodPreset } from './stats-period';
  * means all of them). Every control writes to the URL through {@link StatsFilters}; what is not
  * valid is said in plain words under the bar. For a relative period the bar says which days the
  * server resolved it to; a page that fixes its own period (the dashboard) shows only the stores.
+ * A page that compares its period also gets "Confronta con" (the previous period, the previous
+ * year, nothing), and one with a series by day the granularity (day, week, month).
  */
 @Component({
   selector: 'fc-stats-filter-bar',
@@ -36,6 +38,22 @@ export class StatsFilterBar {
       label: this.i18n.t(`STATS.PERIOD.${value.toUpperCase()}`),
     })),
   );
+
+  protected readonly comparisonOptions = computed<SelectOption[]>(() =>
+    COMPARISON_CHOICES.map(({ id }) => ({
+      value: id,
+      label: this.i18n.t(`STATS.FILTER.COMPARE_${id.toUpperCase()}`),
+    })),
+  );
+
+  /** The granularities, the automatic one first (it is the empty value). */
+  protected readonly grainOptions = computed<SelectOption[]>(() => [
+    { value: '', label: this.i18n.t('STATS.FILTER.GRAIN_AUTO') },
+    ...GRAINS.map((value) => ({
+      value,
+      label: this.i18n.t(`STATS.FILTER.GRAIN_${value.toUpperCase()}`),
+    })),
+  ]);
 
   /** The days of a relative period, as the server resolved them (empty until it answers, and for a custom one). */
   protected readonly resolvedText = computed(() => {
@@ -70,6 +88,14 @@ export class StatsFilterBar {
 
   protected onPreset(value: string): void {
     this.filters.setPreset(value as PeriodPreset);
+  }
+
+  protected onComparison(value: string): void {
+    this.filters.setComparison(value as ComparisonChoice);
+  }
+
+  protected onGrain(value: string): void {
+    this.filters.setGrain(value === '' ? null : (value as Grain));
   }
 
   protected togglePlace(id: string, checked: boolean): void {

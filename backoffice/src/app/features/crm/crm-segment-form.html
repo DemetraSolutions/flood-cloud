@@ -81,7 +81,7 @@
       }
     </section>
 
-    <div class="actions">
+    <fc-action-bar>
       <button fc-button type="submit" [loading]="submitting()">
         {{ (isNew() ? 'CRM.SEGMENTS.CREATE' : 'COMMON.SAVE') | t }}
       </button>
@@ -90,7 +90,7 @@
           {{ 'CRM.SEGMENTS.DELETE.ACTION' | t }}
         </button>
       }
-    </div>
+    </fc-action-bar>
   </form>
 }
 

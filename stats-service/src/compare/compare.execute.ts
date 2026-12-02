@@ -46,7 +46,8 @@ export interface PreparedCompare {
  */
 export async function prepareCompare(input: CompareInput): Promise<PreparedCompare> {
   const { request, ...shared } = input;
-  const a: PreparedQuery = await prepareQuery({ ...shared, request: request.a });
+  // side A by reference derives its days, in each place, from the days of side B
+  const a: PreparedQuery = await prepareQuery({ ...shared, request: request.a, ...(request.a.reference === undefined ? {} : { reference: { name: request.a.reference, base: request.b } }) });
   const b: PreparedQuery = await prepareQuery({ ...shared, request: request.b });
   const meta: CompareMeta = { a: a.meta, b: b.meta };
   return {

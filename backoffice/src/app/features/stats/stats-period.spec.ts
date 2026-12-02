@@ -1,4 +1,12 @@
-import { daysIn, isDay, isTime, PERIOD_PRESETS } from './stats-period';
+import {
+  daysIn,
+  grainOf,
+  isDay,
+  isTime,
+  MAX_DAILY_DAYS,
+  PERIOD_PRESETS,
+  periodMaxDays,
+} from './stats-period';
 
 describe('isDay', () => {
   it('accepts real calendar days', () => {
@@ -68,5 +76,36 @@ describe('PERIOD_PRESETS', () => {
       'thisYear',
       'custom',
     ]);
+  });
+});
+
+describe('periodMaxDays', () => {
+  it.each([
+    ['today', 1],
+    ['yesterday', 1],
+    ['thisWeek', 7],
+    ['lastWeek', 7],
+    ['thisMonth', 31],
+    ['previousMonth', 31],
+    ['thisYear', 366],
+  ] as const)('is the longest %s can be', (period, days) => {
+    expect(periodMaxDays({ period })).toBe(days);
+  });
+
+  it('is the number of days of a custom range', () => {
+    expect(periodMaxDays({ from: '2026-11-01', to: '2026-11-10' })).toBe(10);
+  });
+});
+
+describe('grainOf', () => {
+  it('is the choice of the user when there is one', () => {
+    expect(grainOf('month', 1)).toBe('month');
+    expect(grainOf('day', 366)).toBe('day');
+  });
+
+  it('is by day up to the limit and by week above it when the user chose nothing', () => {
+    expect(grainOf(null, MAX_DAILY_DAYS)).toBe('day');
+    expect(grainOf(null, MAX_DAILY_DAYS + 1)).toBe('week');
+    expect(MAX_DAILY_DAYS).toBe(62);
   });
 });

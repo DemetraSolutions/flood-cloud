@@ -1,4 +1,6 @@
 import { API, backend } from '../../../testing/api';
+import { TestBed } from '@angular/core/testing';
+import { ActionOutcome } from '../../shared/ui/action-bar/action-outcome';
 import { fakeImage } from '../../../testing/companies';
 import { emulateNativeDialog } from '../../../testing/dialog';
 import { COMPANY, GROUP, fakePlace, renderPlace } from '../../../testing/places';
@@ -102,7 +104,8 @@ describe('PlaceMedia', () => {
     block = withValue(block, 'externalUrlLogo', 'https://esempio.it/logo.png');
     const body = (await save(view, block)) as { logoLight: unknown };
     expect(body.logoLight).toEqual(fakePlace().media['logoLight']);
-    expect(view.toasts()).toEqual(['PLACES.SAVED']);
+    expect(view.toasts()).toEqual([]);
+    expect(TestBed.inject(ActionOutcome).message()).toBe('PLACES.SAVED');
   });
 
   it('chooses an image from the library and sends its id', async () => {

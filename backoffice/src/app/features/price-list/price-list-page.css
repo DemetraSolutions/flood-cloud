@@ -35,12 +35,6 @@ form {
   gap: var(--space-4);
 }
 
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-3);
-}
-
 .notice {
   display: flex;
   flex-direction: column;

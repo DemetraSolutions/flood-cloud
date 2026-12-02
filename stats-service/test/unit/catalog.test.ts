@@ -106,6 +106,10 @@ test('dimensions: levels, labels, expansion, values and fields come from the cat
   const by = (name: string) => dimensions.find((dimension) => dimension.name === name);
   assert.deepEqual(by('day')?.allowedLevels, ['sale', 'line', 'document', 'win', 'log']);
   assert.equal(by('day')?.temporal, true);
+  for (const name of ['week', 'month']) {
+    assert.deepEqual(by(name)?.allowedLevels, ['sale', 'line', 'document', 'win', 'log'], name);
+    assert.deepEqual([by(name)?.temporal, by(name)?.fields], [true, [name]], name);
+  }
   assert.deepEqual(by('timeSlot')?.allowedLevels, ['sale', 'line']);
   assert.equal(by('timeSlot')?.labelled, false);
   assert.equal(by('place')?.labelled, true);
@@ -205,6 +209,7 @@ test('every rule code is an issue the query validation can produce', () => {
     ...issuesOf({ queries: [{ id: 'q', measures: ['revenue'], dimensions: ['winProduct'] }] }),
     ...issuesOf({ queries: [{ id: 'q', measures: ['revenue'], dimensions: ['invoiceType'] }] }),
     ...issuesOf({ queries: [{ id: 'q', measures: ['logPriceChanges'], dimensions: ['product'] }] }),
+    ...issuesOf({ queries: [{ id: 'q', measures: ['revenue'], dimensions: ['day', 'week'] }] }),
     ...issuesOf({ queries: [{ id: 'q', measures: ['revenue'] }], from: '2020-01-01', to: '2026-01-01', period: undefined }),
   ]);
   for (const code of Object.keys(RULE_TEXTS)) {
@@ -221,6 +226,11 @@ test('the JSON Schemas carry the enums of the catalog and the limits of the vali
   assert.equal(queryItems['limit']?.maximum, MAX_LIMIT);
   assert.deepEqual(schemas.query['required'], ['queries']);
   assert.deepEqual(schemas.compare['required'], ['a', 'b', 'queries']);
+  // only side A may refer to the period of B
+  const sides = (schemas.compare['properties'] as Record<string, { properties: Record<string, { enum?: string[] }> }>);
+  assert.deepEqual(sides['a']?.properties['reference']?.enum, ['previous', 'previousYear']);
+  assert.ok(!('reference' in (sides['b']?.properties ?? {})));
+  assert.deepEqual(Object.keys(sides['a']?.properties ?? {}), [...Object.keys(sides['b']?.properties ?? {}), 'reference']);
   assert.equal(schemas.advancedReport['additionalProperties'], false);
   assert.deepEqual(Object.keys(schemas.advancedReport['properties'] as object), ['from', 'to', 'period', 'fromTime', 'toTime', 'places', 'filters', 'days', 'categories', 'products', 'logs']);
   assert.deepEqual(Object.keys(schemas.query['properties'] as object), ['from', 'to', 'period', 'fromTime', 'toTime', 'places', 'filters', 'queries']);

@@ -1,4 +1,6 @@
 import { backend, errorBody, settle } from '../../../testing/api';
+import { TestBed } from '@angular/core/testing';
+import { ActionOutcome } from '../../shared/ui/action-bar/action-outcome';
 import { COMPANY_URL, ETAG, GROUP, fakeCompany, renderCompany } from '../../../testing/companies';
 
 const POSITION = 'COMPANIES.NUMBERING.POSITION';
@@ -91,7 +93,8 @@ describe('CompanyNumbering', () => {
     });
     req.flush({ data: fakeCompany() }, { headers: { ETag: '"v2"' } });
     await settle();
-    expect(toasts()).toEqual(['COMPANIES.SAVED']);
+    expect(toasts()).toEqual([]);
+    expect(TestBed.inject(ActionOutcome).message()).toBe('COMPANIES.SAVED');
   });
 
   it('asks for a name for every series and a whole number', async () => {

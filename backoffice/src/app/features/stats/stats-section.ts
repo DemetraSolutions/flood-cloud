@@ -2,20 +2,24 @@ import { Component, computed, inject, input, linkedSignal, output } from '@angul
 import { I18nService } from '../../core/i18n/i18n.service';
 import { TPipe } from '../../core/i18n/t-pipe';
 import { Chart } from '../../shared/ui/chart/chart';
-import { ChartData } from '../../shared/ui/chart/chart.types';
+import { ChartData, ChartSeries } from '../../shared/ui/chart/chart.types';
 import { Select, SelectOption } from '../../shared/ui/select/select';
 import { Skeleton } from '../../shared/ui/skeleton/skeleton';
 import { uniqueId } from '../../shared/ui/unique-id';
 import { StatsCategoryTree } from './categories/stats-category-tree';
+import { Comparison, CompareRow } from './compare/compare-views';
 import { customerFiguresOf } from './customers/customer-figures';
+import { ChangeTexts, changeOf, glyphOf, StatsComparison, sumRows } from './stats-compare';
 import {
   HIDDEN_OPERATORS,
   MEASURE_OPTIONS,
+  NON_ADDITIVE_MEASURES,
   StatsFormat,
   UNALLOCATED_PRODUCT,
   UNREGISTERED_CUSTOMER,
 } from './stats-format';
 import {
+  ColumnKey,
   isDerivedKey,
   isDimensionKey,
   isFieldKey,
@@ -25,9 +29,17 @@ import {
   SummarySection,
   TableSection,
 } from './stats-spec';
-import { StatsTable } from './stats-table';
+import { StatsTable, TableCell } from './stats-table';
 import { balanceOf } from './tgm/wins-balance';
-import { OTHERS, StatsDimension, StatsMeasure, StatsResult, StatsRow } from './stats.types';
+import {
+  CALENDAR_DIMENSIONS,
+  OTHERS,
+  StatsDimension,
+  StatsMeasure,
+  StatsQuery,
+  StatsResult,
+  StatsRow,
+} from './stats.types';
 
 /** Hours in a day, the points of a chart by hour. */
 const HOURS = 24;
@@ -46,11 +58,35 @@ function totalOf(result: StatsResult | undefined, key: string): number {
   return result?.totals[key] ?? 0;
 }
 
-/** A line of a table of the page: the row, and the row of the other query that goes with it. */
+/** A column of the table on the page: one of the spec, or one of the two that follow its main measure. */
+type PageColumn = ColumnKey | 'mainShare' | 'mainChange';
+
+/** A line of a table of the page: the row, the row of the other query that goes with it, and what the comparison says of it. */
 interface Line {
   readonly row: StatsRow;
   readonly joined: StatsRow | undefined;
+  /** The row of the comparison (side A and B) this line is, when the page compares and the line has one. */
+  readonly compare?: CompareRow;
 }
+
+/** The change a big number shows: its text, the mark before it and whether it is for the better. */
+interface Change {
+  readonly text: string;
+  readonly glyph: string;
+  readonly tone: 'good' | 'bad' | 'none';
+}
+
+/** A big number: its label and value, and with a comparison the change against the reference and what the reference is. */
+interface Figure {
+  readonly id: string;
+  readonly label: string;
+  readonly value: string;
+  readonly change?: Change;
+  readonly reference?: string;
+}
+
+/** The dimensions a series by time can be compared over by position: the days, weeks and months, and the hours of the day. */
+const COMPARABLE_SERIES: ReadonlySet<string> = new Set<string>([...CALENDAR_DIMENSIONS, 'hour']);
 
 /**
  * One block of a page of the statistics, written as data ({@link StatsSectionSpec}) and drawn from
@@ -74,6 +110,10 @@ export class StatsSection {
   readonly spec = input.required<StatsSectionSpec>();
   /** The answers of the request by the `id` of the query, `null` until there are some. */
   readonly results = input<Readonly<Record<string, StatsResult>> | null>(null);
+  /** What the comparison says of each row and total of the answers (side B is in `results`), `null` without one. */
+  readonly comparison = input<StatsComparison | null>(null);
+  /** The questions of the page, to know how each one is sorted. */
+  readonly queries = input<readonly StatsQuery[]>([]);
   /** The data is being read. */
   readonly loading = input(false);
   /** Hour (`HH:MM`) a chart by hour starts at (the opening of the first store); rows in order of the server when `null`. */
@@ -122,15 +162,20 @@ export class StatsSection {
   private readonly lines = computed<Line[]>(() => {
     const spec = this.table()!;
     const rows = this.results()?.[spec.query]?.rows ?? [];
+    const compared = this.comparison()?.queries[spec.query]?.rows;
     const join = spec.join;
     let lines: Line[];
     if (join === undefined) {
-      lines = rows.map((row) => ({ row, joined: undefined }));
+      lines = rows.map((row, index) => ({ row, joined: undefined, compare: compared?.[index] }));
     } else {
       const joinedRows = this.results()?.[join.query]?.rows ?? [];
       const key = (row: StatsRow) => String(row[join.dimension] ?? '');
       const byKey = new Map(joinedRows.map((row) => [key(row), row]));
-      const main = rows.map((row) => ({ row, joined: byKey.get(key(row)) }));
+      const main = rows.map((row, index) => ({
+        row,
+        joined: byKey.get(key(row)),
+        compare: compared?.[index],
+      }));
       const known = new Set(rows.map(key));
       const only = joinedRows
         .filter((row) => !known.has(key(row)))
@@ -179,7 +224,10 @@ export class StatsSection {
     const others = spec.columns.filter(
       (key): key is StatsDimension => isDimensionKey(key) && key !== dimension,
     );
-    const summed = new Map<string, Record<string, string | number | boolean | null>>();
+    const summed = new Map<
+      string,
+      { sum: Record<string, string | number | boolean | null>; compares: CompareRow[] }
+    >();
     const kept: Line[] = [];
     for (const line of lines) {
       if (line.row[`${dimension}Hidden`] !== true) {
@@ -187,24 +235,44 @@ export class StatsSection {
         continue;
       }
       const key = JSON.stringify(others.map((other) => line.row[other] ?? null));
-      const sum = summed.get(key) ?? {
-        ...Object.fromEntries(
-          others.flatMap((other) => [
-            [other, line.row[other] ?? null],
-            [`${other}Label`, line.row[`${other}Label`] ?? null],
-          ]),
-        ),
-        [dimension]: HIDDEN_OPERATORS,
+      const entry = summed.get(key) ?? {
+        sum: {
+          ...Object.fromEntries(
+            others.flatMap((other) => [
+              [other, line.row[other] ?? null],
+              [`${other}Label`, line.row[`${other}Label`] ?? null],
+            ]),
+          ),
+          [dimension]: HIDDEN_OPERATORS,
+        },
+        compares: [],
       };
       // Every number of the row is summed, also the measures that only feed a computed column.
       for (const [name, value] of Object.entries(line.row)) {
         if (typeof value === 'number' && !others.some((other) => other === name)) {
-          sum[name] = numberOf(sum, name) + value;
+          entry.sum[name] = numberOf(entry.sum, name) + value;
         }
       }
-      summed.set(key, sum);
+      if (line.compare !== undefined) {
+        entry.compares.push(line.compare);
+      }
+      summed.set(key, entry);
     }
-    return [...kept, ...[...summed.values()].map((row) => ({ row, joined: undefined }))];
+    return [
+      ...kept,
+      ...[...summed.values()].map(({ sum, compares }): Line => ({
+        row: sum,
+        joined: undefined,
+        // The change of the hidden operators is the one of their sum (A and B added, not the changes).
+        compare:
+          compares.length === 0
+            ? undefined
+            : {
+                ...sumRows(compares, Object.keys(compares[0]!.values) as StatsMeasure[]),
+                others: false,
+              },
+      })),
+    ];
   }
 
   /** A part of the sold as a percentage of the whole, a dash when there is no sold to compare it with. */
@@ -216,14 +284,109 @@ export class StatsSection {
     return numberOf(spec.join?.measures.includes(key) ? line.joined : line.row, key);
   }
 
+  /** Texts of what a change says that is not a number. */
+  private readonly changeTexts = computed<ChangeTexts>(() => ({
+    percent: this.format.percent,
+    added: this.i18n.t('STATS.COMPARISON.NEW'),
+    unknown: this.i18n.t('STATS.COMPARISON.UNKNOWN'),
+  }));
+
+  /** The comparison of the query of the table, `undefined` when the page does not compare. */
+  private readonly compared = computed(() => this.comparison()?.queries[this.table()!.query]);
+
+  /**
+   * The measure the table shows the share of the total and the change of: the one the block says,
+   * else the measure of its chart, else the one its query sorts by, else its first measure column
+   * (the first of those that is a measure column of the query). `null` for a table with none.
+   */
+  protected readonly mainMeasure = computed<StatsMeasure | null>(() => {
+    const spec = this.table()!;
+    const joined = new Set<ColumnKey>(spec.join?.measures ?? []);
+    const measures = spec.columns.filter(
+      (key): key is StatsMeasure =>
+        !isDimensionKey(key) &&
+        !isFieldKey(key) &&
+        !isDerivedKey(key) &&
+        !isShareKey(key) &&
+        !joined.has(key),
+    );
+    const sorted = this.queries().find((query) => query.id === spec.query)?.sort?.measure;
+    const wanted = [spec.mainMeasure, spec.chart?.measure, sorted, measures[0]];
+    return wanted.find((key) => key !== undefined && measures.includes(key)) ?? null;
+  });
+
+  /**
+   * The columns of the page: the ones of the block, and after its main measure the share of the
+   * total (unless the measure is not a sum, or the block already has the share of the sold) and,
+   * comparing, the change.
+   */
+  private readonly pageColumns = computed<PageColumn[]>(() => {
+    const spec = this.table()!;
+    const main = this.mainMeasure();
+    const shared = spec.columns.includes('revenueShare') && main === 'revenue';
+    return spec.columns.flatMap((key): PageColumn[] =>
+      key === main
+        ? [
+            key,
+            ...(shared || NON_ADDITIVE_MEASURES.has(main) ? [] : (['mainShare'] as const)),
+            ...(this.compared() === undefined ? [] : (['mainChange'] as const)),
+          ]
+        : [key],
+    );
+  });
+
   protected readonly headers = computed(() =>
-    this.table()!.columns.map((key) => this.i18n.t(`STATS.COLUMN.${key}`)),
+    this.pageColumns().map((key) => this.i18n.t(`STATS.COLUMN.${key}`)),
   );
+
+  /** A change as the cell of a table. */
+  private changeCell(change: Change): TableCell {
+    return { text: change.text, change: { glyph: change.glyph, tone: change.tone } };
+  }
+
+  /** The share of a part of a whole as the cell of a table: the percentage and a bar, a dash when there is no whole. */
+  private shareCell(part: number, whole: number): TableCell {
+    return whole === 0
+      ? { text: this.share(part, whole) }
+      : { text: this.share(part, whole), bar: part / whole };
+  }
+
+  /** What a line did against its reference, on the main measure. */
+  private lineChange(line: Line, main: StatsMeasure): Change {
+    return this.change(
+      line.compare?.values[main],
+      line.compare?.presence,
+      this.compared()!.truncated.a,
+      main,
+    );
+  }
+
+  /** A change as its text, mark and tone (see {@link changeOf}). */
+  private change(
+    comparison: Comparison | undefined,
+    presence: CompareRow['presence'] | undefined,
+    truncatedA: boolean,
+    measure: StatsMeasure,
+  ): Change {
+    const cell = changeOf(comparison, presence, truncatedA, measure, this.changeTexts());
+    return { text: cell.text, glyph: glyphOf(cell), tone: cell.tone };
+  }
 
   protected readonly rows = computed(() => {
     const spec = this.table()!;
+    const main = this.mainMeasure()!;
+    const columns = this.pageColumns();
     return this.lines().map((line) =>
-      spec.columns.map((key) => {
+      columns.map((key): string | TableCell => {
+        if (key === 'mainShare') {
+          return this.shareCell(
+            numberOf(line.row, main),
+            totalOf(this.results()?.[spec.query], main),
+          );
+        }
+        if (key === 'mainChange') {
+          return this.changeCell(this.lineChange(line, main));
+        }
         if (isDimensionKey(key)) {
           return this.format.dimension(key, line.row);
         }
@@ -272,7 +435,17 @@ export class StatsSection {
   protected readonly totals = computed(() => {
     const spec = this.table()!;
     const results = this.results();
-    return spec.columns.map((key, index) => {
+    const main = this.mainMeasure()!;
+    return this.pageColumns().map((key, index): string | TableCell => {
+      if (key === 'mainShare') {
+        return this.share(
+          totalOf(results?.[spec.query], main),
+          totalOf(results?.[spec.query], main),
+        );
+      }
+      if (key === 'mainChange') {
+        return this.changeCell(this.change(this.compared()!.totals[main], 'both', false, main));
+      }
       if (isDimensionKey(key) || isFieldKey(key)) {
         return index === 0 ? this.i18n.t('STATS.TOTAL') : '';
       }
@@ -293,6 +466,59 @@ export class StatsSection {
 
   // Chart ----------------------------------------------------------------------------------
 
+  /** The lines the chart draws: the table's, or for a breakdown by parts sorted by value (the "others" row last). */
+  private readonly chartLines = computed<Line[]>(() => {
+    const spec = this.table()!;
+    const lines = this.lines();
+    if (spec.chart?.sorted !== true) {
+      return lines;
+    }
+    const dimension = spec.columns.find(isDimensionKey) as StatsDimension;
+    const measure = spec.chart.measure;
+    const [others, parts] = [
+      lines.filter((line) => line.row[dimension] === OTHERS),
+      lines.filter((line) => line.row[dimension] !== OTHERS),
+    ];
+    return [
+      ...parts.sort((x, y) => this.measureOf(spec, y, measure) - this.measureOf(spec, x, measure)),
+      ...others,
+    ];
+  });
+
+  /**
+   * The dashed series with the values of the reference period, aligned with the points of the
+   * chart by position: the same day, week or month number, or the same hour. `null` when the page
+   * does not compare or the chart is not a series by time.
+   */
+  private referenceSeries(spec: TableSection, lines: readonly Line[]): ChartSeries | null {
+    const compared = this.compared();
+    const dimension = spec.columns.find(isDimensionKey) as StatsDimension;
+    if (
+      compared === undefined ||
+      spec.chart!.kind !== 'line' ||
+      !COMPARABLE_SERIES.has(dimension)
+    ) {
+      return null;
+    }
+    const measure = spec.chart!.measure;
+    const hours = dimension === 'hour';
+    const referenceOf = new Map(
+      compared.all.map((row) => [
+        Number(row[hours ? 'hour' : `${dimension}Index`]),
+        row[`${dimension}A`] === null ? null : row.values[measure]!.a,
+      ]),
+    );
+    return {
+      name: this.i18n.t('STATS.COMPARISON.SERIES'),
+      dashed: true,
+      values: lines.map((line) =>
+        hours
+          ? (referenceOf.get(Number(line.row['hour'])) ?? null)
+          : (referenceOf.get(Number(line.compare?.[`${dimension}Index`])) ?? null),
+      ),
+    };
+  }
+
   protected readonly chart = computed<ChartData | null>(() => {
     const spec = this.table()!;
     const chart = spec.chart;
@@ -300,14 +526,24 @@ export class StatsSection {
       return null;
     }
     const dimension = spec.columns.find(isDimensionKey) as StatsDimension;
-    const lines = this.lines();
+    const lines = this.chartLines();
+    const total = totalOf(this.results()?.[spec.query], chart.measure);
+    const reference = this.referenceSeries(spec, lines);
     return {
       categories: lines.map((line) => this.format.dimension(dimension, line.row)),
       series: [
         {
           name: this.i18n.t(`STATS.COLUMN.${chart.measure}`),
           values: lines.map((line) => this.measureOf(spec, line, chart.measure)),
+          ...(chart.sorted === true
+            ? {
+                labels: lines.map((line) =>
+                  this.share(this.measureOf(spec, line, chart.measure), total),
+                ),
+              }
+            : {}),
         },
+        ...(reference === null ? [] : [reference]),
       ],
     };
   });
@@ -458,21 +694,55 @@ export class StatsSection {
 
   // Big numbers ----------------------------------------------------------------------------
 
-  protected readonly figures = computed(() => {
+  /** What the reference of a comparison is, for the line under a big number: the days of side A and, when the day in progress was cut, until when. */
+  private readonly referencePeriod = computed(() => {
+    const meta = this.comparison()!.a;
+    const { from, to } = meta.period;
+    const days =
+      from === to
+        ? this.format.weekdayDay(from)
+        : this.i18n.t('STATS.COMPARISON.RANGE', {
+            from: this.format.dayMonth(from),
+            to: this.format.dayMonth(to),
+          });
+    return meta.cut === undefined
+      ? days
+      : this.i18n.t('STATS.COMPARISON.UNTIL', {
+          days,
+          time: this.format.time(meta.cut, meta.timezone),
+        });
+  });
+
+  protected readonly figures = computed<Figure[]>(() => {
     const spec = this.kpi();
     if (spec === null) {
       return this.customerCards();
     }
     const result = this.results()?.[spec.query];
-    return spec.measures.map((measure) => ({
-      id: measure,
-      label: this.i18n.t(`STATS.COLUMN.${measure}`),
-      value: this.format.measure(measure, totalOf(result, measure)),
-    }));
+    const compared = this.comparison()?.queries[spec.query];
+    return spec.measures.map((measure) => {
+      const comparison = compared?.totals[measure];
+      const change = this.change(comparison, 'both', false, measure);
+      return {
+        id: measure,
+        label: this.i18n.t(`STATS.COLUMN.${measure}`),
+        value: this.format.measure(measure, totalOf(result, measure)),
+        // Nothing to say (both sides are 0) shows no badge.
+        ...(comparison === undefined || change.text === '–'
+          ? {}
+          : {
+              change,
+              reference: this.i18n.t('STATS.COMPARISON.REFERENCE', {
+                value: this.format.measure(measure, comparison.a),
+                period: this.referencePeriod(),
+              }),
+            }),
+      };
+    });
   });
 
   /** The numbers of the customers: a dash for the ones the rows cannot tell. */
-  private readonly customerCards = computed(() => {
+  private readonly customerCards = computed<Figure[]>(() => {
     const spec = this.customerFigures()!;
     const results = this.results();
     const figures = customerFiguresOf(results?.[spec.query], results?.[spec.distinct]);

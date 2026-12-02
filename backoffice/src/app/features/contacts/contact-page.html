@@ -14,11 +14,6 @@
   <fc-page-header [heading]="isNew() ? ('CONTACTS.FORM.NEW_TITLE' | t) : name()">
     <ng-container fcPageActions>
       <a fc-button variant="secondary" [routerLink]="listRoute()">{{ 'CONTACTS.FORM.BACK' | t }}</a>
-      @if (canWrite()) {
-        <button fc-button type="submit" form="contact-form" [loading]="submitting()" [disabled]="!unsaved()">
-          {{ isNew() ? ('CONTACTS.FORM.CREATE' | t) : ('COMMON.SAVE' | t) }}
-        </button>
-      }
       @if (canTrash()) {
         <button
           fc-button
@@ -63,7 +58,7 @@
     />
   }
 
-  <form id="contact-form" novalidate (submit)="onSubmit($event)">
+  <form id="contact-form" novalidate (submit)="onSubmit($event)" (input)="outcome.clear()" (change)="outcome.clear()">
     @if (failure(); as message) {
       <fc-form-error [message]="message" />
       @if (stale()) {
@@ -142,6 +137,14 @@
         <fc-contact-purchases [groupId]="groupId()" [contactId]="purchasesOf" [currency]="currency()" />
       }
     </section>
+  }
+
+  @if (canWrite()) {
+    <fc-action-bar [message]="outcome.message()" [messageKind]="outcome.kind()">
+      <button fc-button type="submit" form="contact-form" [loading]="submitting()" [disabled]="!unsaved()">
+        {{ isNew() ? ('CONTACTS.FORM.CREATE' | t) : ('COMMON.SAVE' | t) }}
+      </button>
+    </fc-action-bar>
   }
 }
 

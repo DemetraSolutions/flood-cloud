@@ -13,7 +13,7 @@ import { GroupContext } from '../../core/groups/group-context';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { Profile } from '../../core/session/session.types';
 import { AvatarEncoder } from '../../shared/util/avatar-encoder';
-import { ToastService } from '../../shared/ui/toast/toast.service';
+import { ActionOutcome } from '../../shared/ui/action-bar/action-outcome';
 import { UserForm } from './user-form';
 import { UsersApi } from './users-api';
 import { UserRecord } from './user.types';
@@ -110,7 +110,7 @@ async function render(url: string, options: Options = {}) {
   };
   const control = (label: string) => findControl(scope, label);
   const error = (label: string) => errorOf(scope, label);
-  const save = () => root.querySelector<HTMLButtonElement>('.page-actions button[type=submit]');
+  const save = () => root.querySelector<HTMLButtonElement>('fc-action-bar button[type=submit]');
   const check = async (label: string, checked: boolean) => {
     const box = control(label) as HTMLInputElement;
     box.checked = checked;
@@ -127,10 +127,7 @@ async function render(url: string, options: Options = {}) {
     );
     await view();
   };
-  const toasts = () =>
-    TestBed.inject(ToastService)
-      .toasts()
-      .map((t) => t.message);
+  const toasts = () => TestBed.inject(ActionOutcome).message();
   return {
     harness,
     root,
@@ -238,7 +235,7 @@ describe('UserForm: states', () => {
     const { root } = await render('/platform/users/new', {
       profile: { role: 'PSA', groupId: null, groupFeatures: null },
     });
-    expect(root.querySelector('.page-actions a')?.getAttribute('href')).toBe('/users');
+    expect(root.querySelector('fc-action-bar a')?.getAttribute('href')).toBe('/users');
   });
 });
 
@@ -581,7 +578,7 @@ describe('UserForm: creation', () => {
     );
     await view();
     await settle();
-    expect(toasts()).toEqual(['USERS.FORM.CREATED']);
+    expect(toasts()).toBe('USERS.FORM.CREATED');
     expect(router.url).toBe(`/groups/${GROUP}/users/665f1c2e9b1d4a0012ab3499`);
     expect(TestBed.inject(GroupContext).groupId()).toBeNull();
     backend().expectOne(`${LIST}/665f1c2e9b1d4a0012ab3499`).flush({ data: TARGET });
@@ -715,14 +712,26 @@ describe('UserForm: creation', () => {
   it('keeps the submit label for a creation and offers cancel', async () => {
     const { save, root } = await render(NEW);
     expect(save()!.textContent?.trim()).toBe('USERS.FORM.CREATE');
-    expect(root.querySelector('.page-actions a')?.textContent).toBe('COMMON.CANCEL');
+    expect(root.querySelector('fc-action-bar a')?.textContent).toContain('COMMON.CANCEL');
+    expect(root.querySelector('.page-actions a')).toBeNull();
     expect(save()!.disabled).toBe(false);
   });
 });
 
 describe('UserForm: editing', () => {
+  it('clears the outcome of the last save when the form is edited again', async () => {
+    const { loadUser, form } = await render(EDIT);
+    await loadUser();
+    const outcome = TestBed.inject(ActionOutcome);
+    for (const type of ['input', 'change']) {
+      outcome.success('x');
+      form().dispatchEvent(new Event(type, { bubbles: true }));
+      expect(outcome.message()).toBeNull();
+    }
+  });
+
   it('keeps the save button disabled until something changes, then sends only the change', async () => {
-    const { loadUser, save, type, submit, toasts, view } = await render(EDIT);
+    const { loadUser, save, type, submit, toasts, view, root } = await render(EDIT);
     await loadUser();
     expect(save()!.textContent?.trim()).toBe('COMMON.SAVE');
     expect(save()!.disabled).toBe(true);
@@ -735,7 +744,8 @@ describe('UserForm: editing', () => {
     expect(request.request.body).toEqual({ lastName: 'Neri' });
     request.flush({ data: { ...TARGET, lastName: 'Neri' } });
     await view();
-    expect(toasts()).toEqual(['USERS.FORM.SAVED']);
+    expect(toasts()).toBe('USERS.FORM.SAVED');
+    expect(root.querySelector('fc-action-bar [role=status]')?.textContent).toContain('USERS.FORM.SAVED');
     expect(save()!.disabled).toBe(true);
     expect((await Promise.resolve(TestBed.inject(Router))).url).toBe(EDIT);
   });

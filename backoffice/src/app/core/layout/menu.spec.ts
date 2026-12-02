@@ -145,6 +145,16 @@ describe('visibleMenu', () => {
     expect(GROUP_TARGETS.has('stats/tgm')).toBe(true);
   });
 
+  it('carries the comparison and the granularity with the filters from one statistics page to another', () => {
+    const stats = MENU.find((item) => item.id === 'stats')!;
+    expect(stats.carriesQuery).toEqual(expect.arrayContaining(['period', 'places', 'vs', 'grain']));
+    for (const child of stats.children!.filter((item) => item.id.startsWith('stats-'))) {
+      expect(child.carriesQuery ?? stats.carriesQuery).toEqual(
+        expect.arrayContaining(['vs', 'grain']),
+      );
+    }
+  });
+
   it('shows the tobaccos, games and monopoly statistics only with that module', () => {
     const childrenOf = (hasFeature: boolean) =>
       visibleMenu(MENU, allowAll, () => hasFeature, undefined, true)

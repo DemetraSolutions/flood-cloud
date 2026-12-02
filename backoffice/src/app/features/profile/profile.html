@@ -1,18 +1,4 @@
-<fc-page-header [heading]="'PROFILE.TITLE' | t">
-  @if (session.me() && section() === 'personal') {
-    <ng-container fcPageActions>
-      <button
-        fc-button
-        type="submit"
-        form="profile-form"
-        [loading]="submitting()"
-        [disabled]="!hasChanges()"
-      >
-        {{ 'COMMON.SAVE' | t }}
-      </button>
-    </ng-container>
-  }
-</fc-page-header>
+<fc-page-header [heading]="'PROFILE.TITLE' | t" />
 
 @if (session.me(); as me) {
   <fc-tab-list
@@ -61,7 +47,7 @@
     </div>
   </section>
 
-  <form id="profile-form" novalidate (submit)="onSubmit($event)">
+  <form id="profile-form" novalidate (submit)="onSubmit($event)" (input)="outcome.clear()" (change)="outcome.clear()">
     <section
       id="profile-panel-personal"
       role="tabpanel"
@@ -146,4 +132,18 @@
   >
     <fc-own-pin />
   </section>
+
+  @if (section() === 'personal') {
+    <fc-action-bar [message]="outcome.message()" [messageKind]="outcome.kind()">
+      <button
+        fc-button
+        type="submit"
+        form="profile-form"
+        [loading]="submitting()"
+        [disabled]="!hasChanges()"
+      >
+        {{ 'COMMON.SAVE' | t }}
+      </button>
+    </fc-action-bar>
+  }
 }

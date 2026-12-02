@@ -8,6 +8,8 @@ import {
   submitTab,
   withValue,
 } from '../../../testing/places-tabs';
+import { TestBed } from '@angular/core/testing';
+import { ActionOutcome } from '../../shared/ui/action-bar/action-outcome';
 import { fakePlace, GROUP, renderPlace } from '../../../testing/places';
 
 const label = (key: string) => `PLACES.F.CASH_SETTINGS.${key}`;
@@ -38,7 +40,8 @@ describe('PlaceCash', () => {
       ),
       workshiftNames: ['Pranzo', 'Notte'],
     });
-    expect(view.toasts()).toEqual(['PLACES.SAVED']);
+    expect(view.toasts()).toEqual([]);
+    expect(TestBed.inject(ActionOutcome).message()).toBe('PLACES.SAVED');
   });
 
   it('adds and removes shift names, dropping the empty ones from the body', async () => {

@@ -1,4 +1,6 @@
 import { fakePlace, renderPlace } from '../../../testing/places';
+import { TestBed } from '@angular/core/testing';
+import { ActionOutcome } from '../../shared/ui/action-bar/action-outcome';
 import {
   cleanUp,
   failPut,
@@ -44,7 +46,8 @@ describe('PlaceOther', () => {
       'settings/cash',
       withValue(storedBlock('cashSettings'), 'receiptsCancellation', 'sync'),
     );
-    expect(view.toasts()).toEqual(['PLACES.SAVED']);
+    expect(view.toasts()).toEqual([]);
+    expect(TestBed.inject(ActionOutcome).message()).toBe('PLACES.SAVED');
   });
 
   it('puts the 422 on the control', async () => {

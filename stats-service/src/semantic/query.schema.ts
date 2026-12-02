@@ -7,6 +7,8 @@ import { DIMENSION_NAMES, MEASURE_NAMES, dimensionOf, measureOf } from './catalo
 import type { DimensionName, MeasureName } from './catalog.ts';
 import { MAX_LIMIT } from './compile.ts';
 import type { CompiledQuery } from './compile.ts';
+import { REFERENCES } from './reference-period.ts';
+import type { ReferenceName } from './reference-period.ts';
 import { MAX_PLACES } from './scope.ts';
 
 /** Longest period in accounting days. */
@@ -55,6 +57,11 @@ export interface QueryRequest {
   readonly to?: string | undefined;
   /** A relative period, resolved by the server for each place with its time zone and its start of the day; absent when `from` and `to` are given. */
   readonly period?: PeriodName | undefined;
+  /**
+   * Side A of a comparison only: the period is the one right before side B (`previous`) or the same one a year earlier (`previousYear`), resolved by the server for each place from the
+   * days B reads there. It replaces `from`, `to` and `period`, which are all absent then.
+   */
+  readonly reference?: ReferenceName | undefined;
   readonly fromTime?: string | undefined;
   readonly toTime?: string | undefined;
   /** Places asked for (a subset of the scope of the token), when given. */
@@ -67,10 +74,13 @@ export interface QueryRequest {
 /** Accepted ids of the queries of a request. */
 export const QUERY_ID = /^[A-Za-z0-9_-]{1,40}$/;
 const REQUEST_KEYS = ['from', 'to', 'period', 'fromTime', 'toTime', 'places', 'filters', 'queries'];
+const REFERENCE_REQUEST_KEYS = [...REQUEST_KEYS, 'reference'];
 const FILTER_KEYS = ['categories', 'operators', 'customers', 'sentBy', 'freeProduct', 'tgm'];
 const QUERY_KEYS = ['id', 'measures', 'dimensions', 'limit', 'sort'];
 const SORT_KEYS = ['measure', 'direction'];
 /** Dimensions that read the category path of the line as a list: they cannot share a query with the one that expands it. */
+/** The dimensions that cut the period into days, weeks or months: a query has at most one of them. */
+const PERIOD_DIMENSIONS: readonly DimensionName[] = ['day', 'week', 'month'];
 const CATEGORY_PATH_DIMENSIONS: readonly DimensionName[] = ['rootCategory', 'productKind', 'tgmKind'];
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -172,6 +182,9 @@ function checkFilters(filters: RequestFilters, queries: readonly CompiledQuery[]
 
 /** Validates the rules between the measures and the dimensions of one query. */
 function checkCombination(measures: readonly MeasureName[], dimensions: readonly DimensionName[], path: string, issues: ErrorDetail[]): void {
+  if (dimensions.filter((dimension) => PERIOD_DIMENSIONS.includes(dimension)).length > 1) {
+    issues.push({ field: `${path}.dimensions`, issue: 'conflict' });
+  }
   const levels = new Set(measures.map((measure) => measureOf(measure).level));
   if (levels.size > 1) {
     issues.push({ field: `${path}.measures`, issue: 'mixedLevels' });
@@ -289,18 +302,33 @@ function readQuery(value: unknown, position: number, ids: Set<string>, issues: E
  *
  * The period is either `from` and `to` or a relative `period` (`today`, `yesterday`, `thisWeek`, `lastWeek`, `thisMonth`, `previousMonth`, `thisYear`), never both (`period` `conflict`).
  *
+ * Side A of a comparison may carry `reference` (`previous` or `previousYear`, see {@link QueryRequest.reference}) instead of the period (`options.reference`): with `from`, `to` or `period` too
+ * it is `reference` `conflict`, an unknown value is `reference` `unknown`. Everywhere else `reference` is an unknown property.
+ *
  * @param body The parsed JSON body.
+ * @param options `reference`: whether the request may have a `reference` (side A of a comparison).
  * @returns The validated request.
  * @throws {HttpError} `422 VALIDATION_ERROR` with `details` (`field`, `issue`) for every problem.
  */
-export function parseQueryRequest(body: Readonly<Record<string, unknown>>): QueryRequest {
+export function parseQueryRequest(body: Readonly<Record<string, unknown>>, options: { readonly reference?: boolean } = {}): QueryRequest {
   const issues: ErrorDetail[] = [];
-  unknownKeys(body, REQUEST_KEYS, '', issues);
+  unknownKeys(body, options.reference === true ? REFERENCE_REQUEST_KEYS : REQUEST_KEYS, '', issues);
 
-  const { from, to, period } = body;
+  const { from, to, period, reference } = body;
   const hasDays = from !== undefined || to !== undefined;
+  // a reference replaces the days: nothing of the period is read or checked then
+  const byReference = options.reference === true && reference !== undefined;
   let relative: PeriodName | undefined;
-  if (period !== undefined) {
+  let referenced: ReferenceName | undefined;
+  if (byReference) {
+    if (hasDays || period !== undefined) {
+      issues.push({ field: 'reference', issue: 'conflict' });
+    } else if (typeof reference !== 'string' || !(REFERENCES as readonly string[]).includes(reference)) {
+      issues.push({ field: 'reference', issue: 'unknown' });
+    } else {
+      referenced = reference as ReferenceName;
+    }
+  } else if (period !== undefined) {
     if (hasDays) {
       issues.push({ field: 'period', issue: 'conflict' });
     } else if (typeof period !== 'string' || !(PERIODS as readonly string[]).includes(period)) {
@@ -311,7 +339,7 @@ export function parseQueryRequest(body: Readonly<Record<string, unknown>>): Quer
   }
   const validFrom = isCalendarDay(from);
   const validTo = isCalendarDay(to);
-  if (period === undefined || hasDays) {
+  if (!byReference && (period === undefined || hasDays)) {
     if (!validFrom) {
       issues.push({ field: 'from', issue: 'format' });
     }
@@ -319,7 +347,7 @@ export function parseQueryRequest(body: Readonly<Record<string, unknown>>): Quer
       issues.push({ field: 'to', issue: 'format' });
     }
   }
-  const explicit = validFrom && validTo;
+  const explicit = !byReference && validFrom && validTo;
   const days = relative === undefined ? (explicit ? countDays(from, to) : 0) : PERIOD_MAX_DAYS[relative];
   if (explicit && days < 1) {
     issues.push({ field: 'to', issue: 'beforeFrom' });
@@ -376,5 +404,6 @@ export function parseQueryRequest(body: Readonly<Record<string, unknown>>): Quer
     throw new HttpError(422, 'VALIDATION_ERROR', 'The request is not valid', issues);
   }
   const given = filters !== undefined && Object.values(filters).some((value) => value !== undefined);
-  return { from: relative === undefined ? (from as string) : undefined, to: relative === undefined ? (to as string) : undefined, period: relative, fromTime: body['fromTime'] as string | undefined, toTime: body['toTime'] as string | undefined, places, filters: given ? filters : undefined, queries };
+  const explicitDays = relative === undefined && referenced === undefined;
+  return { from: explicitDays ? (from as string) : undefined, to: explicitDays ? (to as string) : undefined, period: relative, ...(referenced === undefined ? {} : { reference: referenced }), fromTime: body['fromTime'] as string | undefined, toTime: body['toTime'] as string | undefined, places, filters: given ? filters : undefined, queries };
 }

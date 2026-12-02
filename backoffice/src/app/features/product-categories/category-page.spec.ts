@@ -1,4 +1,6 @@
 import { TestBed } from '@angular/core/testing';
+import { ToastService } from '../../shared/ui/toast/toast.service';
+import { ActionOutcome } from '../../shared/ui/action-bar/action-outcome';
 import { AppConfig } from '../../core/config/app-config';
 import { I18nService } from '../../core/i18n/i18n.service';
 import {
@@ -49,6 +51,12 @@ describe('CategoryPage: a new category', () => {
     expect(visible()).toEqual(['category-panel-general']);
     expect(['general', 'variants', 'stations', 'availability', 'media'].map((id) => !!tab(id))).toEqual([true, true, true, true, true]);
     expect(el().textContent).not.toContain('PRODUCT_CATEGORIES.CYCLIC_NOTE');
+  });
+
+  it('shows the toasts of the other actions', async () => {
+    const { toasts } = await renderCategory(NEW);
+    TestBed.inject(ToastService).info('Fatto');
+    expect(toasts()).toEqual(['info: Fatto']);
   });
 
   it('shows the loading state until the languages arrive', async () => {
@@ -155,7 +163,8 @@ describe('CategoryPage: a new category', () => {
     });
     req.flush({ data: CATEGORY }, { status: 201, statusText: 'Created', headers: { ETag: '"v1"' } });
     await view();
-    expect(toasts()).toEqual(['success: PRODUCT_CATEGORIES.FORM.CREATED']);
+    expect(toasts()).toEqual([]);
+    expect(TestBed.inject(ActionOutcome).message()).toBe('PRODUCT_CATEGORIES.FORM.CREATED');
     expect(referenceStore.invalidate).toHaveBeenCalledWith(GROUP, 'product-categories');
     expect(router.url).toBe(EDIT);
     await answer({ edit: true });
@@ -606,7 +615,11 @@ describe('CategoryPage: an existing category', () => {
     req.flush({ data: { ...CATEGORY, name: { it: 'Moka' } } }, { headers: { ETag: '"v2"' } });
     await view();
     drain();
-    expect(toasts()).toEqual(['success: PRODUCT_CATEGORIES.FORM.SAVED']);
+    expect(toasts()).toEqual([]);
+    expect(TestBed.inject(ActionOutcome).message()).toBe('PRODUCT_CATEGORIES.FORM.SAVED');
+    const bar = save()!.closest('fc-action-bar');
+    expect(bar).not.toBeNull();
+    expect(bar!.textContent).toContain('PRODUCT_CATEGORIES.FORM.SAVED');
     expect(save()!.disabled).toBe(true);
     expect(router.url).toBe(EDIT);
     await type(L.position, '9');

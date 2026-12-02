@@ -18,7 +18,8 @@ import {
 import { Button } from '../../shared/ui/button/button';
 import { Checkbox } from '../../shared/ui/checkbox/checkbox';
 import { FormError } from '../../shared/ui/form-error/form-error';
-import { ToastService } from '../../shared/ui/toast/toast.service';
+import { ActionBar } from '../../shared/ui/action-bar/action-bar';
+import { ActionOutcome } from '../../shared/ui/action-bar/action-outcome';
 import {
   groupFailureMessage,
   hasFieldDetails,
@@ -37,13 +38,13 @@ import { GroupsApi } from './groups-api';
  */
 @Component({
   selector: 'fc-group-features-page',
-  imports: [Button, Checkbox, FormError, FormField, TPipe],
+  imports: [ActionBar, Button, Checkbox, FormError, FormField, TPipe],
   templateUrl: './group-features-page.html',
   styleUrl: './group-form.css',
 })
 export class GroupFeaturesPage {
   private readonly api = inject(GroupsApi);
-  private readonly toast = inject(ToastService);
+  protected readonly outcome = inject(ActionOutcome);
   protected readonly state = inject(GroupSettingsState);
   protected readonly i18n = inject(I18nService);
 
@@ -87,6 +88,7 @@ export class GroupFeaturesPage {
     await submit(this.featuresForm, {
       action: async () => {
         this.failure.set(null);
+        this.outcome.clear();
         this.conflict.set(false);
         try {
           this.state.apply(await this.api.update(this.state.groupId() as string, this.patch()));
@@ -94,7 +96,7 @@ export class GroupFeaturesPage {
           return this.reject(error);
         }
         this.featuresForm().reset();
-        this.toast.success(this.i18n.t('GROUP_SETTINGS.SAVED'));
+        this.outcome.success(this.i18n.t('GROUP_SETTINGS.SAVED'));
         return undefined;
       },
     });

@@ -10,7 +10,7 @@ import { signIn } from '../../../testing/session';
 import { AppConfig } from '../../core/config/app-config';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { Profile } from '../../core/session/session.types';
-import { ToastService } from '../../shared/ui/toast/toast.service';
+import { ActionOutcome } from '../../shared/ui/action-bar/action-outcome';
 import { EmailTemplatePage, PLACEHOLDERS } from './email-template-page';
 import { leaveEmailTemplate } from './email-template-leave';
 import { EmailTemplateRecord, TEMPLATE_LIMITS } from './email-template.types';
@@ -72,8 +72,8 @@ async function render(url: string, profile: Partial<Profile> = {}, extra: Provid
     root.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
     await view();
   };
-  const save = () => root.querySelector<HTMLButtonElement>('button[type=submit]');
-  const toasts = () => TestBed.inject(ToastService).toasts().map((t) => `${t.kind}: ${t.message}`);
+  const save = () => root.querySelector<HTMLButtonElement>('fc-action-bar button[type=submit]');
+  const toasts = () => TestBed.inject(ActionOutcome).message();
   const frame = () => root.querySelector<HTMLIFrameElement>('fc-email-preview iframe')!;
   /** What the preview frame was sent: the frame loads, then every message posted to it. */
   const preview = async () => {
@@ -174,6 +174,16 @@ describe('EmailTemplatePage: a new template', () => {
     expect(error(L.text)).toBe('FORM.ISSUE.PATTERN');
   });
 
+  it('clears the outcome of the last save when the form is edited again', async () => {
+    const { root } = await render(NEW);
+    const outcome = TestBed.inject(ActionOutcome);
+    for (const type of ['input', 'change']) {
+      outcome.success('x');
+      root.querySelector('form')!.dispatchEvent(new Event(type, { bubbles: true }));
+      expect(outcome.message()).toBeNull();
+    }
+  });
+
   it('creates the template with an Idempotency-Key, shows the toast and goes to its page', async () => {
     const { type, submit, toasts, router, view } = await render(NEW);
     await type(L.name, '  Nuovo  ');
@@ -185,7 +195,7 @@ describe('EmailTemplatePage: a new template', () => {
     expect(req.request.body).toEqual({ name: 'Nuovo', text: '', html: '<p>ciao</p>' });
     req.flush({ data: { ...RECORD, id: ID, name: 'Nuovo' } }, { status: 201, statusText: 'Created', headers: { ETag: '"v1"' } });
     await view();
-    expect(toasts()).toEqual(['success: EMAIL_TEMPLATES.FORM.CREATED']);
+    expect(toasts()).toBe('EMAIL_TEMPLATES.FORM.CREATED');
     expect(router.url).toBe(`/groups/${GROUP}/email-templates/${ID}`);
     backend().expectOne(`${BASE}/${ID}`).flush({ data: { ...RECORD, name: 'Nuovo' } });
     await view();
@@ -339,7 +349,7 @@ describe('EmailTemplatePage: an existing template', () => {
   });
 
   it('saves only what changed with the version in If-Match, and uses the new version for the next save', async () => {
-    const { load, type, submit, save, view, toasts, router } = await render(EDIT);
+    const { load, type, submit, save, view, toasts, router, root } = await render(EDIT);
     await load();
     expect(save()!.disabled).toBe(true);
     await type(L.html, '<p>nuovo</p>');
@@ -351,7 +361,8 @@ describe('EmailTemplatePage: an existing template', () => {
     expect(req.request.body).toEqual({ html: '<p>nuovo</p>' });
     req.flush({ data: { ...RECORD, html: '<p>nuovo</p>' } }, { headers: { ETag: '"v2"' } });
     await view();
-    expect(toasts()).toEqual(['success: EMAIL_TEMPLATES.FORM.SAVED']);
+    expect(toasts()).toBe('EMAIL_TEMPLATES.FORM.SAVED');
+    expect(root.querySelector('fc-action-bar [role=status]')?.textContent).toContain('EMAIL_TEMPLATES.FORM.SAVED');
     expect(save()!.disabled).toBe(true);
     expect(router.url).toBe(EDIT);
     await type(L.name, 'Rinominato');

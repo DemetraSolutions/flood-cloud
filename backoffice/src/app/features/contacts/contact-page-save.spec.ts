@@ -1,3 +1,5 @@
+import { TestBed } from '@angular/core/testing';
+import { ActionOutcome } from '../../shared/ui/action-bar/action-outcome';
 import { backend, errorBody, settle } from '../../../testing/api';
 import {
   BASE,
@@ -95,7 +97,9 @@ describe('ContactPage: creating a contact', () => {
     req.flush({ data: CONTACT }, CREATED);
     await opened(view);
 
-    expect(view.toasts()).toEqual(['success: CONTACTS.FORM.CREATED']);
+    expect(view.toasts()).toEqual([]);
+    expect(TestBed.inject(ActionOutcome).message()).toBe('CONTACTS.FORM.CREATED');
+    expect(view.save()!.closest('fc-action-bar')?.textContent).toContain('CONTACTS.FORM.CREATED');
     expect(view.referenceStore.invalidate).toHaveBeenCalledWith(GROUP, 'customers');
     expect(view.referenceStore.invalidate).toHaveBeenCalledWith(GROUP, 'suppliers');
     expect(view.router.url).toBe(`/groups/${GROUP}/contacts/${ID}`);
@@ -240,7 +244,9 @@ describe('ContactPage: changing a contact', () => {
     req.flush({ data: { ...CONTACT, code: 'K2' } }, { headers: { ETag: '"v2"' } });
     await view.view();
 
-    expect(view.toasts()).toEqual(['success: CONTACTS.FORM.SAVED']);
+    expect(view.toasts()).toEqual([]);
+    expect(TestBed.inject(ActionOutcome).message()).toBe('CONTACTS.FORM.SAVED');
+    expect(view.save()!.closest('fc-action-bar')?.textContent).toContain('CONTACTS.FORM.SAVED');
     expect(view.referenceStore.invalidate).toHaveBeenCalledWith(GROUP, 'customers');
     expect(view.referenceStore.invalidate).toHaveBeenCalledWith(GROUP, 'suppliers');
     expect(view.router.url).toBe(EDIT);
@@ -358,7 +364,9 @@ describe('ContactPage: changing a contact', () => {
     expect(
       view.el().querySelector('fc-contact-warning-note p[role=status]')?.textContent,
     ).toContain('CONTACTS.WARNING.DUPLICATE');
-    expect(view.toasts()).toEqual(['success: CONTACTS.FORM.SAVED']);
+    expect(view.toasts()).toEqual([]);
+    expect(TestBed.inject(ActionOutcome).message()).toBe('CONTACTS.FORM.SAVED');
+    expect(view.save()!.closest('fc-action-bar')?.textContent).toContain('CONTACTS.FORM.SAVED');
   });
 
   it('sends the version as absent when the server answered without one', async () => {

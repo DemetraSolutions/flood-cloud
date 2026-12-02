@@ -10,6 +10,7 @@ import { AppConfig } from '../../core/config/app-config';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { ReferenceStore } from '../../core/reference/reference-store';
 import { Profile } from '../../core/session/session.types';
+import { ActionOutcome } from '../../shared/ui/action-bar/action-outcome';
 import { ToastService } from '../../shared/ui/toast/toast.service';
 import { leaveContactGroup } from './contact-group-leave';
 import { ContactGroupPage } from './contact-group-page';
@@ -196,6 +197,16 @@ afterEach(() => {
 });
 
 describe('ContactGroupPage: a new group of contacts', () => {
+  it('clears the outcome of a save when the form is edited again', async () => {
+    const { el } = await render(NEW);
+    const outcome = TestBed.inject(ActionOutcome);
+    for (const type of ['input', 'change']) {
+      outcome.success('Salvato');
+      el().querySelector('form')?.dispatchEvent(new Event(type, { bubbles: true }));
+      expect(outcome.message()).toBeNull();
+    }
+  });
+
   it('starts empty, asks the name, and has no delete nor count', async () => {
     const { el, control, save, submit, error, select } = await render(NEW);
     expect(el().querySelector('h1')?.textContent).toContain('CONTACT_GROUPS.FORM.NEW_TITLE');
@@ -242,7 +253,8 @@ describe('ContactGroupPage: a new group of contacts', () => {
       { status: 201, statusText: 'Created', headers: { ETag: '"v1"' } },
     );
     await view();
-    expect(toasts()).toEqual(['success: CONTACT_GROUPS.FORM.CREATED']);
+    expect(toasts()).toEqual([]);
+    expect(TestBed.inject(ActionOutcome).message()).toBe('CONTACT_GROUPS.FORM.CREATED');
     expect(invalidate).toHaveBeenCalledWith(GROUP, 'contact-groups');
     expect(router.url).toBe(EDIT);
     await answer({ edit: true });
@@ -532,7 +544,9 @@ describe('ContactGroupPage: an existing group of contacts', () => {
     expect(req.request.body).toEqual({ name: 'VIP' });
     req.flush({ data: { ...GROUP_OF_CONTACTS, name: 'VIP' } }, { headers: { ETag: '"v2"' } });
     await view();
-    expect(toasts()).toEqual(['success: CONTACT_GROUPS.FORM.SAVED']);
+    expect(toasts()).toEqual([]);
+    expect(TestBed.inject(ActionOutcome).message()).toBe('CONTACT_GROUPS.FORM.SAVED');
+    expect(save()!.closest('fc-action-bar')?.textContent).toContain('CONTACT_GROUPS.FORM.SAVED');
     expect(invalidate).toHaveBeenCalledWith(GROUP, 'contact-groups');
     expect(save()!.disabled).toBe(true);
     expect(router.url).toBe(EDIT);
@@ -610,16 +624,13 @@ describe('ContactGroupPage: an existing group of contacts', () => {
 });
 
 describe('ContactGroupPage: toolbar and confirmations', () => {
-  it('orders the toolbar as back, save, delete and keeps the count out of the form', async () => {
-    const { el } = await render(EDIT);
+  it('orders the toolbar as back and delete, the save being in the action bar, and keeps the count out of the form', async () => {
+    const { el, save } = await render(EDIT);
     const actions = [...el().querySelectorAll('fc-page-header a, fc-page-header button')].map((e) =>
       e.textContent?.trim(),
     );
-    expect(actions).toEqual([
-      'CONTACT_GROUPS.FORM.BACK',
-      'COMMON.SAVE',
-      'CONTACT_GROUPS.DELETE.ACTION',
-    ]);
+    expect(actions).toEqual(['CONTACT_GROUPS.FORM.BACK', 'CONTACT_GROUPS.DELETE.ACTION']);
+    expect(save()!.closest('fc-action-bar')).not.toBeNull();
     expect(el().querySelector('form')?.textContent).not.toContain('CONTACTS_COUNT');
   });
 

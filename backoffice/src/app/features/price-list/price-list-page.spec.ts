@@ -5,7 +5,7 @@ import { errorOf, findControl, submitForm, typeInto } from '../../../testing/for
 import { signIn } from '../../../testing/session';
 import { AppConfig } from '../../core/config/app-config';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { ToastService } from '../../shared/ui/toast/toast.service';
+import { ActionOutcome } from '../../shared/ui/action-bar/action-outcome';
 import { PriceListPage } from './price-list-page';
 import { PriceList } from './price-list.types';
 
@@ -124,8 +124,19 @@ describe('PriceListPage: reading', () => {
 });
 
 describe('PriceListPage: saving', () => {
+  it('clears the outcome of the last save when the form is edited again', async () => {
+    const { load, root } = await render();
+    await load();
+    const outcome = TestBed.inject(ActionOutcome);
+    for (const type of ['input', 'change']) {
+      outcome.success('x');
+      root.querySelector('form')!.dispatchEvent(new Event(type, { bubbles: true }));
+      expect(outcome.message()).toBeNull();
+    }
+  });
+
   it('sends the prices in cents with the version and keeps the new version', async () => {
-    const { load, type, save, view } = await render();
+    const { load, type, save, view, root } = await render();
     await load();
     await type(PRICE(2), '21,5');
     await type('PRICE_SERVICE.BIZERBA', '3');
@@ -138,11 +149,9 @@ describe('PriceListPage: saving', () => {
     });
     request.flush({ data: LIST }, { headers: { ETag: '"v2"' } });
     await view();
-    expect(
-      TestBed.inject(ToastService)
-        .toasts()
-        .map((t) => `${t.kind}: ${t.message}`),
-    ).toEqual(['success: PRICE_LIST.SAVED']);
+    expect(TestBed.inject(ActionOutcome).message()).toBe('PRICE_LIST.SAVED');
+    expect(root.querySelector('fc-action-bar [role=status]')?.textContent).toContain('PRICE_LIST.SAVED');
+    expect(root.querySelector('fc-action-bar button[type=submit]')).not.toBeNull();
     await save();
     const next = backend().expectOne({ method: 'PUT', url: URL_ });
     expect(next.request.headers.get('If-Match')).toBe('"v2"');

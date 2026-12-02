@@ -138,7 +138,7 @@ describe('Categories', () => {
     );
     section('STATS.SECTION.CATEGORY_TREE').querySelector<HTMLButtonElement>('tbody .link')!.click();
     await settle();
-    expect(TestBed.inject(Router).url).toBe(`${BASE}?tab=products&category=${C1}`);
+    expect(TestBed.inject(Router).url).toBe(`${BASE}?vs=off&tab=products&category=${C1}`);
     const sent = request();
     expect(bodyOf(sent).filters).toEqual({ categories: [C1] });
     expect(bodyOf(sent).queries.map((query) => query.id)).toEqual([
@@ -179,7 +179,7 @@ describe('Categories', () => {
     await settle();
     sent = request();
     expect(bodyOf(sent)).not.toHaveProperty('filters');
-    expect(TestBed.inject(Router).url).toBe(`${BASE}?tab=products`);
+    expect(TestBed.inject(Router).url).toBe(`${BASE}?tab=products&vs=off`);
     sent.flush(statsStreamText(statsAnswer({})));
   });
 
@@ -188,7 +188,7 @@ describe('Categories', () => {
     await answer(statsAnswer({}));
     root.querySelectorAll<HTMLElement>('[role=tab]')[2].click();
     await settle();
-    expect(TestBed.inject(Router).url).toBe(`${BASE}?tab=kind`);
+    expect(TestBed.inject(Router).url).toBe(`${BASE}?vs=off&tab=kind`);
     request().flush(statsStreamText(statsAnswer({})));
   });
 
@@ -250,6 +250,7 @@ describe('Categories', () => {
       'STATS.COLUMN.quantity',
       'STATS.COLUMN.averagePrice',
       'STATS.COLUMN.lineRevenue',
+      'STATS.COLUMN.mainShare',
       'STATS.COLUMN.lineNet',
       'STATS.COLUMN.marginAverage',
       'STATS.COLUMN.marginAveragePct',
@@ -263,13 +264,14 @@ describe('Categories', () => {
         '4',
         '2,00 €',
         '8,00 €',
+        '80%',
         '7,00 €',
         '3,50 €',
         '50%',
         '1,00 € (STATS.PARTIAL)',
         '28,6%',
       ],
-      ['002', 'Tè', '1', '2,00 €', '2,00 €', '2,00 €', '–', '–', '–', '–'],
+      ['002', 'Tè', '1', '2,00 €', '2,00 €', '20%', '2,00 €', '–', '–', '–', '–'],
     ]);
     expect(cells(table, 'tfoot')).toEqual([
       [
@@ -278,6 +280,7 @@ describe('Categories', () => {
         '5',
         '2,00 €',
         '10,00 €',
+        '100%',
         '9,00 €',
         '3,50 € (STATS.PARTIAL)',
         '50%',
@@ -303,10 +306,10 @@ describe('Categories', () => {
     const table = section('STATS.SECTION.BY_KIND');
     expect(table.querySelector('fc-chart')).not.toBeNull();
     expect(cells(table)).toEqual([
-      ['STATS.CODE.productKind.food', '3', '5,00 €', '15,00 €'],
-      ['STATS.CODE.productKind.other', '1', '1,00 €', '1,00 €'],
+      ['STATS.CODE.productKind.food', '3', '5,00 €', '15,00 €', '93,8%'],
+      ['STATS.CODE.productKind.other', '1', '1,00 €', '1,00 €', '6,3%'],
     ]);
-    expect(cells(table, 'tfoot')).toEqual([['STATS.TOTAL', '4', '4,00 €', '16,00 €']]);
+    expect(cells(table, 'tfoot')).toEqual([['STATS.TOTAL', '4', '4,00 €', '16,00 €', '100%']]);
   });
 
   it('asks the departments for the lines of the products with a free price only', async () => {
@@ -320,7 +323,7 @@ describe('Categories', () => {
       }),
     );
     expect(cells(section('STATS.SECTION.BY_DEPARTMENT'))).toEqual([
-      ['STATS.DEPARTMENT.NONE', '2', '9,00 €'],
+      ['STATS.DEPARTMENT.NONE', '2', '9,00 €', '100%'],
     ]);
   });
 

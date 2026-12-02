@@ -197,6 +197,7 @@ describe('Compare', () => {
     await page.harness.navigateByUrl(`/groups/${STATS_GROUP}/stats/sales`);
     expect(filters.scope()).toBe('full');
     backend().match(`${API}/v1/groups/${STATS_GROUP}/stats/query/stream`);
+    backend().match(`${API}/v1/groups/${STATS_GROUP}/stats/compare/stream`);
   });
 
   it('shows two panels, A and B, each with its period, stores and operators', async () => {

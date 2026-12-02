@@ -25,7 +25,8 @@ import { ErrorState } from '../../shared/ui/error-state/error-state';
 import { FormError } from '../../shared/ui/form-error/form-error';
 import { StatusBadge } from '../../shared/ui/status-badge/status-badge';
 import { TabItem, TabList } from '../../shared/ui/tab-list/tab-list';
-import { ToastService } from '../../shared/ui/toast/toast.service';
+import { ActionBar } from '../../shared/ui/action-bar/action-bar';
+import { ActionOutcome } from '../../shared/ui/action-bar/action-outcome';
 import { UserAccessSection } from './user-access-section';
 import { UserAction, UserActions } from './user-actions';
 import { UserFormState } from './user-form-state';
@@ -54,7 +55,7 @@ export type UserSection = 'profile' | 'access' | 'scope' | 'permissions' | 'pos'
  */
 @Component({
   selector: 'fc-user-form',
-  imports: [LinkButton, 
+  imports: [ActionBar, LinkButton, 
     PageHeader,
     RecordGroup,
     Button,
@@ -83,7 +84,7 @@ export class UserForm {
   private readonly features = inject(GroupFeatures);
   private readonly groups = inject(GroupContext);
   private readonly router = inject(Router);
-  private readonly toast = inject(ToastService);
+  protected readonly outcome = inject(ActionOutcome);
   private readonly injector = inject(Injector);
 
   /** Route parameters; the group is absent in the platform area, the user when creating. */
@@ -192,6 +193,7 @@ export class UserForm {
     await submit(this.userForm, {
       action: async () => {
         this.failure.set(null);
+        this.outcome.clear();
         const wasNew = this.state.isNew();
         let saved;
         try {
@@ -209,7 +211,10 @@ export class UserForm {
           return this.reject(error);
         }
         this.userForm().reset();
-        this.toast.success(this.state.i18n.t(wasNew ? 'USERS.FORM.CREATED' : 'USERS.FORM.SAVED'));
+        this.outcome.success(
+          this.state.i18n.t(wasNew ? 'USERS.FORM.CREATED' : 'USERS.FORM.SAVED'),
+          wasNew,
+        );
         if (wasNew) {
           // The record opens with the values the server applied (defaults of the role).
           await this.router.navigate(userRoute(saved));

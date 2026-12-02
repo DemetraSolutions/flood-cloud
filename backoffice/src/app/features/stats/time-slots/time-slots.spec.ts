@@ -49,10 +49,10 @@ describe('TimeSlots', () => {
     expect(block.querySelector('fc-chart')).not.toBeNull();
     const rows = cells(block);
     expect(rows).toHaveLength(24);
-    expect(rows[0]).toEqual(['05:00', '2', '5,00 €', '10,00 €']);
-    expect(rows[1]).toEqual(['06:00', '0', '0,00 €', '0,00 €']);
-    expect(rows[19]).toEqual(['00:00', '1', '7,00 €', '7,00 €']);
-    expect(cells(block, 'tfoot')).toEqual([['STATS.TOTAL', '3', '5,67 €', '17,00 €']]);
+    expect(rows[0]).toEqual(['05:00', '2', '5,00 €', '10,00 €', '58,8%']);
+    expect(rows[1]).toEqual(['06:00', '0', '0,00 €', '0,00 €', '0%']);
+    expect(rows[19]).toEqual(['00:00', '1', '7,00 €', '7,00 €', '41,2%']);
+    expect(cells(block, 'tfoot')).toEqual([['STATS.TOTAL', '3', '5,67 €', '17,00 €', '100%']]);
   });
 
   it('draws the sold by time slot, the sales outside every slot last', async () => {
@@ -72,9 +72,9 @@ describe('TimeSlots', () => {
     const block = section('STATS.SECTION.BY_SLOT');
     expect(block.querySelector('fc-chart')).not.toBeNull();
     expect(cells(block)).toEqual([
-      ['06:00-12:00', '4', '5,00 €', '20,00 €'],
-      ['12:00-18:00', '2', '5,00 €', '10,00 €'],
-      ['STATS.TIME_SLOT.OUTSIDE', '1', '3,00 €', '3,00 €'],
+      ['06:00-12:00', '4', '5,00 €', '20,00 €', '60,6%'],
+      ['12:00-18:00', '2', '5,00 €', '10,00 €', '30,3%'],
+      ['STATS.TIME_SLOT.OUTSIDE', '1', '3,00 €', '3,00 €', '9,1%'],
     ]);
   });
 

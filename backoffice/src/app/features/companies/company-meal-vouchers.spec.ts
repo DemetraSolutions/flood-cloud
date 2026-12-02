@@ -1,4 +1,6 @@
 import { backend, errorBody, settle } from '../../../testing/api';
+import { TestBed } from '@angular/core/testing';
+import { ActionOutcome } from '../../shared/ui/action-bar/action-outcome';
 import { COMPANY_URL, ETAG, fakeCompany, renderCompany } from '../../../testing/companies';
 
 const name = (n: number) => `COMPANIES.VOUCHERS.NAME {"number":${n}}`;
@@ -64,7 +66,8 @@ describe('CompanyMealVouchers', () => {
     ]);
     req.flush({ data: fakeCompany() }, { headers: { ETag: '"v2"' } });
     await settle();
-    expect(toasts()).toEqual(['COMPANIES.SAVED']);
+    expect(toasts()).toEqual([]);
+    expect(TestBed.inject(ActionOutcome).message()).toBe('COMPANIES.SAVED');
   });
 
   it('removes a cut and an issuer', async () => {

@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { ActionOutcome } from '../../shared/ui/action-bar/action-outcome';
 import { backend, errorBody, provideApiTesting, settle } from '../../../testing/api';
 import { emulateNativeDialog } from '../../../testing/dialog';
 import { fakeSettingsState, renderGroupSection } from '../../../testing/group-settings';
@@ -55,7 +56,7 @@ async function render(profile: Partial<Profile> = {}) {
       .querySelectorAll('fieldset li')
       [INTEGRATION_PROVIDERS.indexOf(name as never)].querySelector('fc-status-badge')!
       .textContent!.trim();
-  const save = () => view.root.querySelector<HTMLButtonElement>('.actions button[type=submit]');
+  const save = () => view.root.querySelector<HTMLButtonElement>('fc-action-bar button[type=submit]');
   return {
     ...view,
     save,
@@ -157,7 +158,15 @@ describe('GroupIntegrations', () => {
         }),
       });
       await view();
-      expect(toasts()).toEqual(['GROUP_SETTINGS.SAVED']);
+      expect(toasts()).toEqual([]);
+      expect(TestBed.inject(ActionOutcome).message()).toBe('GROUP_SETTINGS.SAVED');
+      expect(document.querySelector('fc-action-bar')?.textContent).toContain('GROUP_SETTINGS.SAVED');
+      expect(save()?.closest('fc-action-bar')).not.toBeNull();
+      for (const type of ['input', 'change']) {
+        TestBed.inject(ActionOutcome).success('again');
+        document.querySelector('form')!.dispatchEvent(new Event(type, { bubbles: true }));
+        expect(TestBed.inject(ActionOutcome).message()).toBeFalsy();
+      }
       expect(refresh).toHaveBeenCalledTimes(1);
       expect(save()?.disabled).toBe(true);
     });

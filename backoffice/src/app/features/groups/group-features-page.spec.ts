@@ -1,3 +1,4 @@
+import { ActionOutcome } from '../../shared/ui/action-bar/action-outcome';
 import { TestBed } from '@angular/core/testing';
 import { backend, errorBody, provideApiTesting } from '../../../testing/api';
 import { I18nService } from '../../core/i18n/i18n.service';
@@ -60,7 +61,15 @@ describe('GroupFeaturesPage', () => {
         }),
       });
       await view();
-      expect(toasts()).toEqual(['GROUP_SETTINGS.SAVED']);
+      expect(toasts()).toEqual([]);
+      expect(TestBed.inject(ActionOutcome).message()).toBe('GROUP_SETTINGS.SAVED');
+      expect(document.querySelector('fc-action-bar')?.textContent).toContain('GROUP_SETTINGS.SAVED');
+      expect(save()?.closest('fc-action-bar')).not.toBeNull();
+      for (const type of ['input', 'change']) {
+        TestBed.inject(ActionOutcome).success('again');
+        document.querySelector('form')!.dispatchEvent(new Event(type, { bubbles: true }));
+        expect(TestBed.inject(ActionOutcome).message()).toBeFalsy();
+      }
       expect(refresh).toHaveBeenCalledTimes(1);
       expect(box(CASH).checked).toBe(false);
       expect(save()?.disabled).toBe(true);

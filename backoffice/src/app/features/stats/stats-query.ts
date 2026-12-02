@@ -6,7 +6,13 @@ import { ApiError, apiErrorMessageKey } from '../../core/api/api-error';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { UmMode } from '../../core/um/um-mode';
 import { apiErrorOf } from '../profile/sessions';
-import { StatsFilters } from './stats-filters';
+import {
+  compareRequestOf,
+  isCompareResponse,
+  liftedQueries,
+  StatsCompareResponse,
+} from './stats-compare';
+import { StatsFilters, StatsReference } from './stats-filters';
 import { DayRange } from './stats-period';
 import { StatsProgress, statsStream } from './stats-stream';
 import { StatsFilterBody, StatsQuery, StatsResponse } from './stats.types';
@@ -42,30 +48,38 @@ export function statsErrorKey(error: ApiError): string {
 /**
  * Reads statistics for the page that calls it: one streamed request (`POST …/stats/query/stream`,
  * NDJSON read while it arrives, see {@link statsStream}) with the filters of the section and the
- * queries the page asks for. It must run in an injection context below the shell of the
- * statistics, which provides {@link StatsFilters}. See {@link injectStatsRequest} for what the
- * request does while it runs.
+ * queries the page asks for. With a `reference` it is one comparison instead
+ * (`POST …/stats/compare/stream`, see {@link compareRequestOf}): the same queries over the period
+ * and over its reference, the ones with a `limit` read whole (see {@link liftedQueries}). It must
+ * run in an injection context below the shell of the statistics, which provides
+ * {@link StatsFilters}. See {@link injectStatsRequest} for what the request does while it runs.
  *
  * @param queries The questions, `null` while the page is not ready to ask them. Keep it a
  *   `computed`: a new array is a new request.
  * @param filterBody The filters to send, `null` while they are not valid; the filters of the
  *   section by default (a page that fixes its own period gives its own).
+ * @param reference What to compare the period with, `null` (the default) for a plain query.
  */
 export function injectStatsQuery(
   queries: () => readonly StatsQuery[] | null,
   filterBody?: () => StatsFilterBody | null,
+  reference: () => StatsReference | null = () => null,
 ) {
   const filters = inject(StatsFilters);
-  return injectStatsRequest<StatsResponse>(
-    'stats/query/stream',
+  return injectStatsRequest<StatsResponse | StatsCompareResponse>(
+    () => (reference() === null ? 'stats/query/stream' : 'stats/compare/stream'),
     () => {
       const body = (filterBody ?? filters.body)();
       const asked = queries();
-      return body === null || asked === null || asked.length === 0
-        ? null
-        : { ...body, queries: asked };
+      const compared = reference();
+      if (body === null || asked === null || asked.length === 0) {
+        return null;
+      }
+      return compared === null
+        ? { ...body, queries: asked }
+        : compareRequestOf(body, compared, liftedQueries(asked));
     },
-    (answer) => answer.meta.period,
+    (answer) => (isCompareResponse(answer) ? answer.meta.b.period : answer.meta.period),
   );
 }
 
@@ -86,12 +100,12 @@ export function injectStatsQuery(
  * - With `period`, the days the server resolved for the period are published to the filter bar,
  *   and cleared while a new answer is awaited.
  *
- * @param path Path of the stream route, relative to the group (`stats/query/stream`).
+ * @param path Path of the stream route, relative to the group (`stats/query/stream`), or what gives it.
  * @param body The body to send, `null` while there is nothing to ask. Keep it a `computed`.
  * @param period The days an answer resolved, for the filter bar; omitted for a page that has its own filters.
  */
 export function injectStatsRequest<T>(
-  path: string,
+  path: string | (() => string),
   body: () => object | null,
   period?: (answer: T) => DayRange,
 ) {
@@ -108,7 +122,8 @@ export function injectStatsRequest<T>(
     if (asked === null || groupId === null) {
       return undefined;
     }
-    return { groupId, url: `/v1/groups/${encodeURIComponent(groupId)}/${path}`, body: asked };
+    const route = typeof path === 'string' ? path : path();
+    return { groupId, url: `/v1/groups/${encodeURIComponent(groupId)}/${route}`, body: asked };
   });
   // Cancelled by the user: until the request changes (or `reload`) nothing is sent.
   const cancelled = linkedSignal<unknown, boolean>({ source: request, computation: () => false });

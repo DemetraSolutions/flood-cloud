@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { ActionOutcome } from '../../shared/ui/action-bar/action-outcome';
 import { backend } from '../../../testing/api';
 import { GROUP, PLACE_URL, fakePlace } from '../../../testing/places';
 import {
@@ -297,7 +298,8 @@ describe('PlaceHours', () => {
         fakePlace({ openingHours: { ...busyPlace().openingHours, timezone: 'UTC' } }),
       );
       await view();
-      expect(toasts()).toEqual(['PLACES.SAVED']);
+      expect(toasts()).toEqual([]);
+    expect(TestBed.inject(ActionOutcome).message()).toBe('PLACES.SAVED');
       expect(button(SAVE)?.disabled).toBe(true);
     });
 

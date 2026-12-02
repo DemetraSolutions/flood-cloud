@@ -1,4 +1,6 @@
 import { fakePlace, GROUP, renderPlace } from '../../../testing/places';
+import { TestBed } from '@angular/core/testing';
+import { ActionOutcome } from '../../shared/ui/action-bar/action-outcome';
 import {
   cleanUp,
   failSave,
@@ -141,7 +143,8 @@ describe('PlaceIntegrations', () => {
       integrations: Record<string, unknown>;
     };
     expect(JSON.stringify(sent)).not.toContain('Set');
-    expect(view.toasts()).toEqual(['PLACES.SAVED']);
+    expect(view.toasts()).toEqual([]);
+    expect(TestBed.inject(ActionOutcome).message()).toBe('PLACES.SAVED');
   });
 
   it('sets a credential that was not set', async () => {

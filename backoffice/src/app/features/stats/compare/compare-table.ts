@@ -2,10 +2,7 @@ import { Component, input } from '@angular/core';
 import { TPipe } from '../../../core/i18n/t-pipe';
 import { EmptyState } from '../../../shared/ui/empty-state/empty-state';
 import { Skeleton } from '../../../shared/ui/skeleton/skeleton';
-import { CompareLine, DeltaCell, Trend } from './compare-views';
-
-/** The mark of each trend: a glyph next to the sign, so the direction never depends on colour. */
-const GLYPHS: Readonly<Record<Trend, string>> = { up: '▲', down: '▼', flat: '●' };
+import { CompareLine, DeltaCell, TREND_GLYPHS } from './compare-views';
 
 /**
  * A table of the comparison: the name of each row, then A, B, the difference `B − A` and the
@@ -31,6 +28,6 @@ export class CompareTable {
   readonly loading = input(false);
 
   protected glyph(cell: DeltaCell): string {
-    return GLYPHS[cell.trend];
+    return TREND_GLYPHS[cell.trend];
   }
 }

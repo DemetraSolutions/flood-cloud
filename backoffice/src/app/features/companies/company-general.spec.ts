@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { ActionOutcome } from '../../shared/ui/action-bar/action-outcome';
 import { Router } from '@angular/router';
 import { API, backend, errorBody, settle } from '../../../testing/api';
 import {
@@ -163,7 +164,8 @@ describe('CompanyGeneral', () => {
       expect(req.request.body).toEqual({ name: 'Nuova Srl' });
       req.flush({ data: fakeCompany({ name: 'Nuova Srl' }) }, { headers: { ETag: '"v2"' } });
       await settle();
-      expect(toasts()).toEqual(['COMPANIES.SAVED']);
+      expect(toasts()).toEqual([]);
+    expect(TestBed.inject(ActionOutcome).message()).toBe('COMPANIES.SAVED');
       expect(control(NAME).value).toBe('Nuova Srl');
       expect(button(SAVE)?.disabled).toBe(true);
       // The next save presents the new version.
@@ -324,7 +326,8 @@ describe('CompanyGeneral', () => {
       );
       await settle();
       await settle();
-      expect(toasts()).toEqual(['COMPANIES.CREATED']);
+      expect(toasts()).toEqual([]);
+    expect(TestBed.inject(ActionOutcome).message()).toBe('COMPANIES.CREATED');
       expect(TestBed.inject(Router).url).toBe(`/groups/${GROUP}/companies/${COMPANY}`);
       backend()
         .expectOne(COMPANY_URL)

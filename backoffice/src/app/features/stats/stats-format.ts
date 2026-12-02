@@ -61,6 +61,19 @@ export const COUNT_MEASURES: ReadonlySet<StatsMeasure> = new Set<StatsMeasure>([
   'winsCount',
 ]);
 
+/**
+ * Measures that are not sums (averages and distinct counts): their total is not the sum of the
+ * rows, so a row has no share of it.
+ */
+export const NON_ADDITIVE_MEASURES: ReadonlySet<StatsMeasure> = new Set<StatsMeasure>([
+  'averageTicket',
+  'averagePerCover',
+  'averageCost',
+  'simpleCost',
+  'averageDiscount',
+  'customersCount',
+]);
+
 /** Dimensions whose values are codes of the server, with the values it can answer (each has a text in the dictionary). */
 export const CODED_DIMENSIONS = {
   documentType: ['receipt', 'invoice', 'charge', 'quote', 'other'],
@@ -252,6 +265,60 @@ export class StatsFormat {
       : value;
   }
 
+  /** First day of a week of a series by week: its Monday, or the first day of the period when that is later. */
+  private weekStart(monday: string): string {
+    const from = this.filters.resolved()?.from;
+    return from !== undefined && from > monday ? from : monday;
+  }
+
+  /**
+   * A day `YYYY-MM-DD` as day and month ("24/11").
+   *
+   * @param day The day.
+   */
+  dayMonth(day: string): string {
+    return formatDate(`${day}T00:00:00Z`, this.language(), {
+      day: '2-digit',
+      month: '2-digit',
+      timeZone: 'UTC',
+    });
+  }
+
+  /** A month `YYYY-MM` as its short name and year ("Nov 2026"). */
+  private month(value: string): string {
+    const text = formatDate(`${value}-01T00:00:00Z`, this.language(), {
+      month: 'short',
+      year: 'numeric',
+      timeZone: 'UTC',
+    });
+    return text.charAt(0).toUpperCase() + text.slice(1);
+  }
+
+  /**
+   * A day `YYYY-MM-DD` as weekday, day and month ("mar 24/11"), for the period a comparison
+   * refers to.
+   *
+   * @param day The day.
+   */
+  weekdayDay(day: string): string {
+    return formatDate(`${day}T00:00:00Z`, this.language(), {
+      weekday: 'short',
+      day: '2-digit',
+      month: '2-digit',
+      timeZone: 'UTC',
+    });
+  }
+
+  /**
+   * The time of day of an instant in a time zone ("15:02").
+   *
+   * @param instant ISO instant.
+   * @param timeZone IANA time zone of the store.
+   */
+  time(instant: string, timeZone: string): string {
+    return formatDate(instant, this.language(), { hour: '2-digit', minute: '2-digit', timeZone });
+  }
+
   /** The text of the type of a specific payment: cash and electronic are translated, any other type shows as it is. */
   private specificType(type: string): string {
     return type === 'cash' || type === 'electronic'
@@ -350,6 +417,12 @@ export class StatsFormat {
           : (name ?? this.i18n.t('STATS.PAYMENT_TYPE.DELETED'));
       case 'hour':
         return `${String(value).padStart(2, '0')}:00`;
+      case 'week':
+        return this.i18n.t('STATS.WEEK.FROM', {
+          day: this.dayMonth(this.weekStart(String(value))),
+        });
+      case 'month':
+        return this.month(String(value));
       case 'day':
         return formatDate(`${String(value)}T00:00:00Z`, this.language(), {
           dateStyle: 'medium',

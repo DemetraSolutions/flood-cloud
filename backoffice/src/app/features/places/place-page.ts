@@ -18,6 +18,8 @@ import { I18nService } from '../../core/i18n/i18n.service';
 import { TPipe } from '../../core/i18n/t-pipe';
 import { ActionsMenu } from '../../shared/ui/actions-menu/actions-menu';
 import { Button } from '../../shared/ui/button/button';
+import { ActionBar } from '../../shared/ui/action-bar/action-bar';
+import { ActionOutcome } from '../../shared/ui/action-bar/action-outcome';
 import { ConfirmDialog } from '../../shared/ui/confirm-dialog/confirm-dialog';
 import { ErrorState } from '../../shared/ui/error-state/error-state';
 import { FormError } from '../../shared/ui/form-error/form-error';
@@ -37,7 +39,9 @@ import { LinkButton } from '../../shared/ui/button/link-button';
  */
 @Component({
   selector: 'fc-place-page',
+  host: { '(input)': 'outcome.clear()', '(change)': 'outcome.clear()' },
   imports: [
+    ActionBar,
     LinkButton,
     PageHeader,
     RecordGroup,
@@ -57,6 +61,7 @@ import { LinkButton } from '../../shared/ui/button/link-button';
   styleUrl: './place-page.css',
 })
 export class PlacePage {
+  protected readonly outcome = inject(ActionOutcome);
   protected readonly state = inject(PlaceState);
   private readonly features = inject(GroupFeatures);
   private readonly groups = inject(GroupContext);

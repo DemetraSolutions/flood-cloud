@@ -1,4 +1,6 @@
 import { signal } from '@angular/core';
+import { ToastService } from '../../shared/ui/toast/toast.service';
+import { ActionOutcome } from '../../shared/ui/action-bar/action-outcome';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { backend, errorBody, settle } from '../../../testing/api';
@@ -74,6 +76,22 @@ describe('CompanyPage', () => {
       expect(button(SAVE)?.disabled).toBe(true);
       await type(NAME, 'Altro');
       expect(button(SAVE)?.disabled).toBe(false);
+    });
+
+    it('clears the outcome of a save when the form is edited again', async () => {
+      const { root } = await render();
+      const outcome = TestBed.inject(ActionOutcome);
+      for (const type of ['input', 'change']) {
+        outcome.success('Salvato');
+        root.querySelector('form')?.dispatchEvent(new Event(type, { bubbles: true }));
+        expect(outcome.message()).toBeNull();
+      }
+    });
+
+    it('shows the toasts of the other actions', async () => {
+      const { toasts } = await render();
+      TestBed.inject(ToastService).info('Fatto');
+      expect(toasts()).toEqual(['Fatto']);
     });
 
     it('tells a company in the trash or disabled', async () => {
@@ -266,7 +284,9 @@ describe('CompanyPage', () => {
         { headers: { ETag: '"v2"' } },
       );
       await view();
-      expect(toasts()).toEqual(['COMPANIES.SAVED']);
+      expect(toasts()).toEqual([]);
+      expect(TestBed.inject(ActionOutcome).message()).toBe('COMPANIES.SAVED');
+      expect(document.querySelector('fc-action-bar [role=status]')?.textContent).toContain('COMPANIES.SAVED');
       expect(text()).not.toContain('COMPANIES.UNSAVED');
       expect(control('COMPANIES.BANKS.NAME {"number":1}').value).toBe('Altra banca');
       expect(tabs()).toHaveLength(7);

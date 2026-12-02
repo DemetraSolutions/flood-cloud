@@ -1,4 +1,6 @@
 import { API, backend, errorBody, settle } from '../../../testing/api';
+import { TestBed } from '@angular/core/testing';
+import { ActionOutcome } from '../../shared/ui/action-bar/action-outcome';
 import {
   COMPANY_URL,
   ETAG,
@@ -138,7 +140,8 @@ describe('CompanyMedia', () => {
       .expectOne(STORED_URL)
       .flush({ data: fakeImage({ id: STORED_ID }) });
     await view();
-    expect(toasts()).toEqual(['COMPANIES.SAVED']);
+    expect(toasts()).toEqual([]);
+    expect(TestBed.inject(ActionOutcome).message()).toBe('COMPANIES.SAVED');
     expect(control(FILE).value).toBe('');
   });
 

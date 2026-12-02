@@ -127,13 +127,25 @@ describe('Tgm', () => {
         '10',
         '10,00 €',
         '100,00 €',
+        '83,3%',
         '80,00 €',
         '10,00 €',
         '12,5%',
         '10,00 €',
         '12,5%',
       ],
-      ['STATS.CODE.productType.games', '2', '10,00 €', '20,00 €', '20,00 €', '–', '–', '–', '–'],
+      [
+        'STATS.CODE.productType.games',
+        '2',
+        '10,00 €',
+        '20,00 €',
+        '16,7%',
+        '20,00 €',
+        '–',
+        '–',
+        '–',
+        '–',
+      ],
     ]);
     const tree = section('STATS.SECTION.CATEGORY_TREE');
     expect(
@@ -152,7 +164,7 @@ describe('Tgm', () => {
     );
     section('STATS.SECTION.CATEGORY_TREE').querySelector<HTMLButtonElement>('tbody .link')!.click();
     await settle();
-    expect(TestBed.inject(Router).url).toBe(`${BASE}?tab=products&category=${C1}`);
+    expect(TestBed.inject(Router).url).toBe(`${BASE}?vs=off&tab=products&category=${C1}`);
     const sent = request();
     expect(bodyOf(sent)).toMatchObject({ filters: { tgm: true, categories: [C1] } });
     sent.flush(statsStreamText(statsAnswer({})));
@@ -183,7 +195,7 @@ describe('Tgm', () => {
       select.value = C2;
       select.dispatchEvent(new Event('change', { bubbles: true }));
       await settle();
-      expect(TestBed.inject(Router).url).toBe(`${BASE}?tab=products&category=${C2}`);
+      expect(TestBed.inject(Router).url).toBe(`${BASE}?tab=products&vs=off&category=${C2}`);
       const next = request();
       expect(bodyOf(next)).toMatchObject({ filters: { tgm: true, categories: [C2] } });
       // The answer limited to one category does not shrink the list.
@@ -195,7 +207,7 @@ describe('Tgm', () => {
       select.value = '';
       select.dispatchEvent(new Event('change', { bubbles: true }));
       await settle();
-      expect(TestBed.inject(Router).url).toBe(`${BASE}?tab=products`);
+      expect(TestBed.inject(Router).url).toBe(`${BASE}?tab=products&vs=off`);
       request().flush(statsStreamText(statsAnswer({})));
     });
 

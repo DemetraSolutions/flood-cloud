@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { ActionOutcome } from '../../shared/ui/action-bar/action-outcome';
 import { backend } from '../../../testing/api';
 import { CATEGORY_1, CATEGORY_2, LIST_2, fakePlace, renderPlace } from '../../../testing/places';
 import {
@@ -72,7 +73,8 @@ describe('PlaceKiosk', () => {
     block = withValue(block, 'titleText', { it: 'Benvenuti', en: 'Welcome' });
     block = withValue(block, 'eatHereText', { it: 'Qui' });
     await savePut(view, 'settings/kiosk', block);
-    expect(view.toasts()).toEqual(['PLACES.SAVED']);
+    expect(view.toasts()).toEqual([]);
+    expect(TestBed.inject(ActionOutcome).message()).toBe('PLACES.SAVED');
   });
 
   it('adds and removes categories', async () => {

@@ -1,5 +1,6 @@
 import { Provider } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ActionOutcome } from '../../shared/ui/action-bar/action-outcome';
 import { By } from '@angular/platform-browser';
 import { provideRouter, Router, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
@@ -240,6 +241,16 @@ afterEach(() => {
 });
 
 describe('CatalogItemPage: a new department', () => {
+  it('clears the outcome of a save when the form is edited again', async () => {
+    const { root } = await render('departments', NEW('departments'));
+    const outcome = TestBed.inject(ActionOutcome);
+    for (const type of ['input', 'change']) {
+      outcome.success('Salvato');
+      root.querySelector('form')?.dispatchEvent(new Event(type, { bubbles: true }));
+      expect(outcome.message()).toBeNull();
+    }
+  });
+
   it('opens a tab when the user chooses it', async () => {
     const { tab, visible, view } = await render('departments', NEW('departments'));
     tab('availability').click();
@@ -267,9 +278,9 @@ describe('CatalogItemPage: a new department', () => {
   it('shows the loading state until the languages arrive', async () => {
     const { el, answer } = await render('departments', NEW('departments'), {}, null);
     await settle();
-    expect(el().querySelector('[role=status]')?.textContent).toContain('COMMON.LOADING');
+    expect(el().querySelector('p[role=status]')?.textContent).toContain('COMMON.LOADING');
     await answer();
-    expect(el().querySelector('[role=status]')).toBeNull();
+    expect(el().querySelector('p[role=status]')).toBeNull();
   });
 
   it('creates it with an Idempotency-Key, shows the toast and goes to its page', async () => {
@@ -301,7 +312,8 @@ describe('CatalogItemPage: a new department', () => {
     });
     req.flush({ data: { ...DEPT, name: { it: 'Alimentari' } } }, { status: 201, statusText: 'Created', headers: { ETag: '"v1"' } });
     await view();
-    expect(toasts()).toEqual(['success: PRODUCT_CATALOG.DEPARTMENTS.FORM.CREATED']);
+    expect(toasts()).toEqual([]);
+    expect(TestBed.inject(ActionOutcome).message()).toBe('PRODUCT_CATALOG.DEPARTMENTS.FORM.CREATED');
     expect(router.url).toBe(EDIT('departments'));
     await answer({ edit: true });
   });
@@ -589,7 +601,8 @@ describe('CatalogItemPage: a new brand', () => {
     expect(req.request.body).toEqual({ name: { it: 'Acme' }, enabled: true, placeIds: [] });
     req.flush({ data: BRAND }, { status: 201, statusText: 'Created', headers: { ETag: '"v1"' } });
     await view();
-    expect(toasts()).toEqual(['success: PRODUCT_CATALOG.BRANDS.FORM.CREATED']);
+    expect(toasts()).toEqual([]);
+    expect(TestBed.inject(ActionOutcome).message()).toBe('PRODUCT_CATALOG.BRANDS.FORM.CREATED');
     expect(router.url).toBe(EDIT('brands'));
     await answer({ edit: true });
   });
@@ -722,7 +735,9 @@ describe('CatalogItemPage: an existing entry', () => {
     expect(req.request.body).toEqual({ name: { it: 'Bevande' } });
     req.flush({ data: { ...DEPT, name: { it: 'Bevande' } } }, { headers: { ETag: '"v2"' } });
     await view();
-    expect(toasts()).toEqual(['success: PRODUCT_CATALOG.DEPARTMENTS.FORM.SAVED']);
+    expect(toasts()).toEqual([]);
+    expect(TestBed.inject(ActionOutcome).message()).toBe('PRODUCT_CATALOG.DEPARTMENTS.FORM.SAVED');
+    expect(save()!.closest('fc-action-bar')?.textContent).toContain('PRODUCT_CATALOG.DEPARTMENTS.FORM.SAVED');
     expect(save()!.disabled).toBe(true);
     expect(router.url).toBe(EDIT('departments'));
     await type(L.code, '9');

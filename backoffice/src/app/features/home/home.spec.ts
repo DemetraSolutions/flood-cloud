@@ -3,7 +3,11 @@ import { provideRouter, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { backend, provideApiTesting } from '../../../testing/api';
 import {
+  compareAnswer,
+  compareResult,
   fakeChartRuntime,
+  statsStreamText,
+  STATS_COMPARE_URL,
   STATS_CURRENCIES_URL,
   STATS_QUERY_URL,
 } from '../../../testing/stats';
@@ -83,6 +87,7 @@ describe('Home', () => {
 
     afterEach(() => {
       backend().match(STATS_QUERY_URL);
+      backend().match(STATS_COMPARE_URL);
       sessionStorage.clear();
     });
 
@@ -93,8 +98,65 @@ describe('Home', () => {
       expect(root.querySelector('[role=tab][aria-selected=true]')!.id).toBe(
         'stats-dashboard-tab-today',
       );
-      const sent = backend().expectOne(STATS_QUERY_URL).request;
-      expect(sent.body).toEqual({ period: 'today', queries: DASHBOARD_VIEWS.today.queries });
+      // The period is compared with the previous one (side A is resolved by the server).
+      const sent = backend().expectOne(STATS_COMPARE_URL).request;
+      expect(sent.body).toEqual({
+        a: { reference: 'previous' },
+        b: { period: 'today' },
+        queries: DASHBOARD_VIEWS.today.queries,
+      });
+      backend().expectNone(STATS_QUERY_URL);
+    });
+
+    it('has no "Confronta con" selector: the comparison is on, with the previous period', async () => {
+      const root = await open('/', 'SA', ['stats:read']);
+      expect(root.querySelector('fc-stats-filter-bar')).toBeNull();
+      expect(backend().expectOne(STATS_COMPARE_URL).request.body).toMatchObject({
+        a: { reference: 'previous' },
+      });
+    });
+
+    it('shows the big numbers of today with their change against the previous period', async () => {
+      const root = await open('/', 'SA', ['stats:read']);
+      const measures = DASHBOARD_VIEWS.today.queries.find((query) => query.id === 'kpi')!.measures;
+      backend()
+        .expectOne(STATS_COMPARE_URL)
+        .flush(
+          statsStreamText(
+            compareAnswer(
+              {
+                kpi: compareResult(
+                  [],
+                  Object.fromEntries(measures.map((measure) => [measure, [100, 150]] as const)),
+                ),
+              },
+              {
+                a: {
+                  period: { from: '2026-11-30', to: '2026-11-30' },
+                  cut: '2026-11-30T14:02:00Z',
+                },
+              },
+            ),
+          ),
+        );
+      TestBed.tick();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      TestBed.tick();
+      const change = root.querySelector('fc-stats-section dd.change')!;
+      expect(change.textContent!.replace(/\s+/g, ' ').trim()).toBe('▲ +50%');
+      expect(change.getAttribute('data-tone')).toBe('good');
+      expect(root.querySelector('fc-stats-section dd.reference')!.textContent).toBe(
+        'STATS.COMPARISON.REFERENCE',
+      );
+    });
+
+    it('can still be turned off from the URL, and then asks the plain query', async () => {
+      await open('/?vs=off', 'SA', ['stats:read']);
+      expect(backend().expectOne(STATS_QUERY_URL).request.body).toEqual({
+        period: 'today',
+        queries: DASHBOARD_VIEWS.today.queries,
+      });
+      backend().expectNone(STATS_COMPARE_URL);
     });
 
     it('opens the tab named by the URL', async () => {
@@ -102,8 +164,9 @@ describe('Home', () => {
       expect(root.querySelector('[role=tab][aria-selected=true]')!.id).toBe(
         'stats-dashboard-tab-thisYear',
       );
-      expect(backend().expectOne(STATS_QUERY_URL).request.body).toMatchObject({
-        period: 'thisYear',
+      expect(backend().expectOne(STATS_COMPARE_URL).request.body).toMatchObject({
+        a: { reference: 'previous' },
+        b: { period: 'thisYear' },
       });
     });
 

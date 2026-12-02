@@ -51,7 +51,8 @@ import { Select } from '../../shared/ui/select/select';
 import { TabItem, TabList } from '../../shared/ui/tab-list/tab-list';
 import { TextField } from '../../shared/ui/text-field/text-field';
 import { Textarea } from '../../shared/ui/textarea/textarea';
-import { ToastService } from '../../shared/ui/toast/toast.service';
+import { ActionBar } from '../../shared/ui/action-bar/action-bar';
+import { ActionOutcome } from '../../shared/ui/action-bar/action-outcome';
 import { IdempotencyKey } from '../../shared/util/idempotency';
 import { LogoModel } from '../companies/company-model';
 import { LogoSlot } from '../companies/logo-slot';
@@ -93,7 +94,7 @@ type Section = 'general' | 'availability' | 'media';
  */
 @Component({
   selector: 'fc-catalog-item-page',
-  imports: [LinkButton, 
+  imports: [ActionBar, LinkButton, 
     Button,
     Checkbox,
     ConfirmDialog,
@@ -120,7 +121,7 @@ export class CatalogItemPage {
   private readonly session = inject(SessionService);
   private readonly features = inject(GroupFeatures);
   private readonly router = inject(Router);
-  private readonly toast = inject(ToastService);
+  protected readonly outcome = inject(ActionOutcome);
   private readonly injector = inject(Injector);
   private readonly key = new IdempotencyKey();
   protected readonly i18n = inject(I18nService);
@@ -392,6 +393,7 @@ export class CatalogItemPage {
       action: async () => {
         this.failure.set(null);
         this.stale.set(false);
+        this.outcome.clear();
         const wasNew = this.isNew();
         const segment = this.settings().segment;
         let result: Versioned<CatalogEntry>;
@@ -415,7 +417,7 @@ export class CatalogItemPage {
         }
         this.key.reset();
         this.saved.set(result);
-        this.toast.success(this.text(wasNew ? 'FORM.CREATED' : 'FORM.SAVED'));
+        this.outcome.success(this.text(wasNew ? 'FORM.CREATED' : 'FORM.SAVED'), wasNew);
         if (wasNew) {
           await this.router.navigate(catalogRoute(this.groupId(), this.kind(), result.item.id));
         }

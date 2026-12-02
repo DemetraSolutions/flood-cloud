@@ -14,17 +14,6 @@
   <fc-page-header [heading]="text(isNew() ? 'FORM.NEW_TITLE' : 'FORM.EDIT_TITLE')">
     <ng-container fcPageActions>
       <a fc-button variant="secondary" [routerLink]="listRoute()">{{ text('FORM.BACK') }}</a>
-      @if (canWrite()) {
-        <button
-          fc-button
-          type="submit"
-          form="catalog-item-form"
-          [loading]="submitting()"
-          [disabled]="!unsaved()"
-        >
-          {{ isNew() ? text('FORM.CREATE') : ('COMMON.SAVE' | t) }}
-        </button>
-      }
     </ng-container>
   </fc-page-header>
   <fc-record-group [groupId]="groupId()" />
@@ -39,7 +28,7 @@
     <p class="note" role="note">{{ 'PRODUCT_CATALOG.READ_ONLY_SHARED' | t }}</p>
   }
 
-  <form id="catalog-item-form" novalidate (submit)="onSubmit($event)">
+  <form id="catalog-item-form" novalidate (submit)="onSubmit($event)" (input)="outcome.clear()" (change)="outcome.clear()">
     @if (failure(); as message) {
       <fc-form-error [message]="message" />
       @if (stale()) {
@@ -165,6 +154,14 @@
       </section>
     }
   </form>
+
+  @if (canWrite()) {
+    <fc-action-bar [message]="outcome.message()" [messageKind]="outcome.kind()">
+      <button fc-button type="submit" form="catalog-item-form" [loading]="submitting()" [disabled]="!unsaved()">
+        {{ isNew() ? text('FORM.CREATE') : ('COMMON.SAVE' | t) }}
+      </button>
+    </fc-action-bar>
+  }
 }
 
 <fc-confirm-dialog

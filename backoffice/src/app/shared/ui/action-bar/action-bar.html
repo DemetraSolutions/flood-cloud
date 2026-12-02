@@ -1,0 +1,13 @@
+<!-- The live region always exists, even empty, so that the outcome is announced when it arrives. -->
+<div class="action-bar-message" role="status" aria-live="polite">
+  @if (hasMessage()) {
+    <p class="action-bar-status" [attr.data-kind]="messageKind()">
+      <fc-icon [name]="icon()" />
+      <span>{{ message() }}</span>
+    </p>
+  }
+  <ng-content select="[actionBarStatus]" />
+</div>
+<div class="action-bar-actions">
+  <ng-content />
+</div>

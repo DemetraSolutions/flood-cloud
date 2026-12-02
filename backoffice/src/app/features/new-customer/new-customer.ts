@@ -44,6 +44,8 @@ import { ConfirmDialog } from '../../shared/ui/confirm-dialog/confirm-dialog';
 import { Select } from '../../shared/ui/select/select';
 import { TabItem, TabList } from '../../shared/ui/tab-list/tab-list';
 import { TextField } from '../../shared/ui/text-field/text-field';
+import { ActionBar } from '../../shared/ui/action-bar/action-bar';
+import { ActionOutcome } from '../../shared/ui/action-bar/action-outcome';
 import { ToastService } from '../../shared/ui/toast/toast.service';
 import { createDebouncer } from '../../shared/util/debouncer';
 import { IdempotencyKey } from '../../shared/util/idempotency';
@@ -125,6 +127,7 @@ function issueOf(kind: string | undefined): { kind: string } | undefined {
 @Component({
   selector: 'fc-new-customer',
   imports: [
+    ActionBar,
     Button,
     Checkbox,
     ConfirmDialog,
@@ -147,6 +150,7 @@ export class NewCustomer {
   private readonly session = inject(SessionService);
   private readonly countries = inject(Countries);
   private readonly toast = inject(ToastService);
+  protected readonly outcome = inject(ActionOutcome);
   private readonly debouncer = createDebouncer();
   private readonly injector = inject(Injector);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -510,13 +514,14 @@ export class NewCustomer {
     await submit(this.customerForm, {
       action: async () => {
         this.failure.set(null);
+        this.outcome.clear();
         const model = this.model();
         const body = buildBody(model, this.taxes(), this.role());
         try {
           const ids = await this.api.create(body, this.key.forBody(body));
           this.key.reset();
           this.created.set({ ids, username: body.user.username, password: model.password });
-          this.toast.success(this.i18n.t('NEW_CUSTOMER.CREATED'));
+          this.outcome.success(this.i18n.t('NEW_CUSTOMER.CREATED'));
           afterNextRender(
             () => this.host.nativeElement.querySelector<HTMLElement>('#summary-heading')!.focus(),
             { injector: this.injector },

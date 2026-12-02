@@ -1,4 +1,5 @@
 import { signal } from '@angular/core';
+import { ActionOutcome } from '../../shared/ui/action-bar/action-outcome';
 import { TestBed } from '@angular/core/testing';
 import { API, backend, errorBody, settle } from '../../../testing/api';
 import {
@@ -484,7 +485,9 @@ describe('PlacePage', () => {
       expect(request.request.body).toEqual({ name: 'Altro' });
       flushPlace(request, fakePlace({ name: 'Altro' }), '"v2"');
       await view.view();
-      expect(view.toasts()).toEqual(['PLACES.SAVED']);
+      expect(view.toasts()).toEqual([]);
+      expect(TestBed.inject(ActionOutcome).message()).toBe('PLACES.SAVED');
+      expect(document.querySelector('fc-action-bar [role=status]')?.textContent).toContain('PLACES.SAVED');
       expect(view.button(SAVE)?.disabled).toBe(true);
       expect(view.text()).not.toContain(UNSAVED);
       expect(view.control(NAME).value).toBe('Altro');
@@ -834,7 +837,8 @@ describe('PlacePage', () => {
       });
       flushPlace(req, fakePlace({ name: 'Nuovo Bar' }), ETAG);
       await afterAnswer(view);
-      expect(view.toasts()).toEqual(['PLACES.CREATED']);
+      expect(view.toasts()).toEqual([]);
+      expect(TestBed.inject(ActionOutcome).message()).toBe('PLACES.CREATED');
       expect(view.router.url).toBe(PLACE_PATH);
       flushPlace(backend().expectOne(PLACE_URL), fakePlace({ name: 'Nuovo Bar' }), ETAG);
       await view.view();

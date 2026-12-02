@@ -1,4 +1,4 @@
-import { BarChart, HeatmapChart, LineChart, PieChart } from 'echarts/charts';
+import { BarChart, HeatmapChart, LineChart } from 'echarts/charts';
 import {
   GridComponent,
   LegendComponent,
@@ -16,7 +16,6 @@ use([
   HeatmapChart,
   LegendComponent,
   LineChart,
-  PieChart,
   SVGRenderer,
   TooltipComponent,
   VisualMapComponent,

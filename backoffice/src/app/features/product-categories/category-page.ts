@@ -51,7 +51,8 @@ import { Select, SelectOption } from '../../shared/ui/select/select';
 import { TabItem, TabList } from '../../shared/ui/tab-list/tab-list';
 import { TextField } from '../../shared/ui/text-field/text-field';
 import { Textarea } from '../../shared/ui/textarea/textarea';
-import { ToastService } from '../../shared/ui/toast/toast.service';
+import { ActionBar } from '../../shared/ui/action-bar/action-bar';
+import { ActionOutcome } from '../../shared/ui/action-bar/action-outcome';
 import { IdempotencyKey } from '../../shared/util/idempotency';
 import { isStale, resolveField } from '../companies/company-errors';
 import { withCurrent } from '../companies/company-options';
@@ -168,7 +169,7 @@ function fileNameIssue(value: string): 'maxLength' | 'pattern' | undefined {
  */
 @Component({
   selector: 'fc-category-page',
-  imports: [LinkButton, 
+  imports: [ActionBar, LinkButton, 
     Button,
     CategoryAvailability,
     CategoryCheckList,
@@ -200,7 +201,7 @@ export class CategoryPage {
   private readonly session = inject(SessionService);
   private readonly groupFeatures = inject(GroupFeatures);
   private readonly router = inject(Router);
-  private readonly toast = inject(ToastService);
+  protected readonly outcome = inject(ActionOutcome);
   private readonly injector = inject(Injector);
   private readonly key = new IdempotencyKey();
   protected readonly i18n = inject(I18nService);
@@ -512,6 +513,7 @@ export class CategoryPage {
       action: async () => {
         this.failure.set(null);
         this.stale.set(false);
+        this.outcome.clear();
         const wasNew = this.isNew();
         let result: Versioned<Category>;
         try {
@@ -537,7 +539,7 @@ export class CategoryPage {
         // The compact lists of categories (and the tree) show the change.
         this.store.invalidate(this.groupId(), 'product-categories');
         this.tree.reload();
-        this.toast.success(this.i18n.t(wasNew ? 'PRODUCT_CATEGORIES.FORM.CREATED' : 'PRODUCT_CATEGORIES.FORM.SAVED'));
+        this.outcome.success(this.i18n.t(wasNew ? 'PRODUCT_CATEGORIES.FORM.CREATED' : 'PRODUCT_CATEGORIES.FORM.SAVED'), wasNew);
         if (wasNew) {
           await this.router.navigate(categoryRoute(this.groupId(), result.item.id));
         }

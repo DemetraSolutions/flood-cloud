@@ -6,7 +6,7 @@ import { fakeProfile, signIn } from '../../../testing/session';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { SessionService } from '../../core/session/session.service';
 import { ScopeSummary } from '../../core/session/session.types';
-import { ToastService } from '../../shared/ui/toast/toast.service';
+import { ActionOutcome } from '../../shared/ui/action-bar/action-outcome';
 import { posKey, POS_BOOLEAN_OPTIONS } from '../../core/users/pos.catalog';
 import { AvatarEncoder } from '../../shared/util/avatar-encoder';
 import { blankPos, posModelOf } from '../users/user-model';
@@ -188,7 +188,7 @@ async function render(
       await settle();
     }
   }
-  const save = () => root.querySelector<HTMLButtonElement>('button[type=submit]')!;
+  const save = () => root.querySelector<HTMLButtonElement>('fc-action-bar button[type=submit]')!;
   const alert = () => root.querySelector<HTMLElement>('fc-form-error');
   const rows = () =>
     Object.fromEntries(
@@ -258,6 +258,16 @@ describe('ProfilePage', () => {
       await fixture.whenStable();
       expect(value(FIRST)).toBe('Luigi');
     });
+  });
+
+  it('clears the outcome of the last save when the form is edited again', async () => {
+    const { fixture } = await render();
+    const outcome = TestBed.inject(ActionOutcome);
+    for (const type of ['input', 'change']) {
+      outcome.success('x');
+      fixture.nativeElement.querySelector('form').dispatchEvent(new Event(type, { bubbles: true }));
+      expect(outcome.message()).toBeNull();
+    }
   });
 
   it('shows the read-only account data', async () => {
@@ -395,10 +405,10 @@ describe('ProfilePage', () => {
       expect(value(FIRST)).toBe('Luigi');
       expect(value(PHONE)).toBe('');
       expect(save().disabled).toBe(true);
-      expect(TestBed.inject(ToastService).toasts()[0]).toMatchObject({
-        kind: 'success',
-        message: 'PROFILE.SAVED',
-      });
+      expect(TestBed.inject(ActionOutcome).message()).toBe('PROFILE.SAVED');
+      expect(TestBed.inject(ActionOutcome).kind()).toBe('success');
+      expect(fixture.nativeElement.querySelector('fc-action-bar [role=status]')?.textContent).toContain('PROFILE.SAVED');
+      expect(fixture.nativeElement.querySelector('fc-action-bar button[type=submit]')).not.toBeNull();
     });
   });
 

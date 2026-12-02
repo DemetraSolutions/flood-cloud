@@ -31,6 +31,16 @@ afterEach(() => {
 });
 
 describe('ContactPage: loading', () => {
+  it('clears the outcome of a save when the form is edited again', async () => {
+    const view = await renderContact(EDIT);
+    const outcome = TestBed.inject(ActionOutcome);
+    for (const type of ['input', 'change']) {
+      outcome.success('Salvato');
+      view.el().querySelector('form')?.dispatchEvent(new Event(type, { bubbles: true }));
+      expect(outcome.message()).toBeNull();
+    }
+  });
+
   it('shows the loading state until the contact is read', async () => {
     const view = await renderContact(EDIT, { reads: null });
     await settle();
@@ -285,12 +295,13 @@ describe('ContactPage: read only', () => {
     expect(view.el().querySelector('#contact-trash-hint')).toBeNull();
   });
 
-  it('orders the actions of the toolbar: back, save, trash', async () => {
+  it('orders the actions of the toolbar: back, trash, and the save in the action bar', async () => {
     const view = await renderContact(EDIT);
     const actions = [...view.el().querySelectorAll('fc-page-header a, fc-page-header button')].map(
       (e) => e.textContent?.trim(),
     );
-    expect(actions).toEqual(['CONTACTS.FORM.BACK', 'COMMON.SAVE', 'CONTACTS.TRASH.ACTION']);
+    expect(actions).toEqual(['CONTACTS.FORM.BACK', 'CONTACTS.TRASH.ACTION']);
+    expect(view.save()!.closest('fc-action-bar')).not.toBeNull();
   });
 
   it('orders the actions of the toolbar of a contact in the trash: back, restore, delete', async () => {

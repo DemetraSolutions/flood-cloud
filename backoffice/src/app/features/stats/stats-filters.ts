@@ -6,6 +6,8 @@ import {
   DayRange,
   DEFAULT_PRESET,
   daysIn,
+  Grain,
+  GRAINS,
   isDay,
   isTime,
   MAX_PERIOD_DAYS,
@@ -15,9 +17,22 @@ import {
 import { ServerPeriod, StatsFilterBody } from './stats.types';
 
 const OBJECT_ID = /^[0-9a-f]{24}$/;
-const CARRIED = ['period', 'from', 'to', 'fromTime', 'toTime', 'places'] as const;
+const CARRIED = ['period', 'from', 'to', 'fromTime', 'toTime', 'places', 'vs', 'grain'] as const;
 /** Most stores one request can name. */
 export const MAX_PLACES = 1000;
+
+/** What a page of the statistics compares its period with: the previous period of the same length or the same days of the previous year (`null` for nothing). */
+export type StatsReference = 'previous' | 'previousYear';
+
+/** The choices of "Confronta con", with the value of the `vs` parameter that stands for each (`null`: no parameter). */
+export const COMPARISON_CHOICES = [
+  { id: 'previous', param: null, reference: 'previous' },
+  { id: 'year', param: 'year', reference: 'previousYear' },
+  { id: 'off', param: 'off', reference: null },
+] as const;
+
+/** A choice of "Confronta con". */
+export type ComparisonChoice = (typeof COMPARISON_CHOICES)[number]['id'];
 
 /** Why the filters cannot be sent: the period is incomplete, back to front, too long, or a time is not an hour. */
 export type StatsFilterIssue = 'incomplete' | 'order' | 'tooLong' | 'time';
@@ -29,7 +44,9 @@ type Change = Readonly<Record<string, string | null>>;
  * The filters every page of the statistics shares, kept in the query parameters of the URL so they
  * survive a reload and travel with a shared link: `period` (a preset, or `custom` with `from` and
  * `to`), `fromTime` and `toTime` (`HH:MM`, optional) and `places` (ids separated by commas, none
- * meaning the whole perimeter of the user). The service of the section is provided by the shell of
+ * meaning the whole perimeter of the user); `vs` (what the period is compared with: absent for the
+ * previous period, `year` for the previous year, `off` for nothing) and `grain` (`day`, `week` or
+ * `month` for a series by time, absent for the automatic one). The service of the section is provided by the shell of
  * the statistics, so it lives as long as the section and reads the group from its route.
  *
  * A relative period is never turned into days here: the request carries the preset and the server
@@ -60,6 +77,11 @@ export class StatsFilters {
    * the hours (the CRM), only the stores (the dashboard) or nothing (a page with filters of its own).
    */
   readonly scope = signal<'full' | 'period' | 'places' | 'none'>('full');
+
+  /** Whether the page in view compares its period (it sets it): the bar then offers "Confronta con". */
+  readonly comparable = signal(false);
+  /** Whether the page in view has a series by day (it sets it): the bar then offers the granularity. */
+  readonly grainable = signal(false);
 
   private readonly resolvedDays = signal<DayRange | null>(null);
   /** The days the server resolved for the period of the last answer, `null` while there are none. */
@@ -94,6 +116,22 @@ export class StatsFilters {
     const ids = (this.query().get('places') ?? '').split(',').filter((id) => OBJECT_ID.test(id));
     return [...new Set(ids)].slice(0, MAX_PLACES);
   });
+
+  /** What "Confronta con" is set to (the previous period when the URL says nothing or something unknown). */
+  readonly comparison = computed<ComparisonChoice>(() => {
+    const param = this.query().get('vs');
+    return COMPARISON_CHOICES.find((choice) => choice.param === param)?.id ?? 'previous';
+  });
+
+  /** The reference the period is compared with, `null` when the comparison is off. */
+  readonly reference = computed<StatsReference | null>(
+    () => COMPARISON_CHOICES.find((choice) => choice.id === this.comparison())!.reference,
+  );
+
+  /** The granularity the user chose for a series by time, `null` for the automatic one. */
+  readonly grain = computed<Grain | null>(
+    () => GRAINS.find((grain) => grain === this.query().get('grain')) ?? null,
+  );
 
   /** The parameters of the filters that follow the user from one page of the section to another (not the tab). */
   readonly carried = computed<Record<string, string>>(() => {
@@ -214,6 +252,24 @@ export class StatsFilters {
    */
   setPlaces(ids: readonly string[]): void {
     this.navigate({ places: ids.length === 0 ? null : ids.join(',') });
+  }
+
+  /**
+   * Chooses what the period is compared with.
+   *
+   * @param choice The choice; the previous period is the default and leaves the URL clean.
+   */
+  setComparison(choice: ComparisonChoice): void {
+    this.navigate({ vs: COMPARISON_CHOICES.find((one) => one.id === choice)!.param });
+  }
+
+  /**
+   * Chooses the granularity of a series by time.
+   *
+   * @param grain The granularity, `null` for the automatic one.
+   */
+  setGrain(grain: Grain | null): void {
+    this.navigate({ grain });
   }
 
   /** The two days the period fields show: the custom ones (maybe empty) or those of the relative period. */
