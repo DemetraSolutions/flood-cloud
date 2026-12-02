@@ -30,6 +30,10 @@ async function render(menu?: readonly MenuItem[], profile: Partial<Profile> | nu
           component: Shell,
           children: [
             {
+              path: 'groups/:groupId/stats/sales',
+              loadComponent: () => import('../../features/home/home').then((m) => m.Home),
+            },
+            {
               path: 'page',
               loadComponent: () => import('../../features/home/home').then((m) => m.Home),
             },
@@ -188,6 +192,58 @@ describe('Shell', () => {
       '/a',
       '/w',
     ]);
+  });
+
+  describe('carried query', () => {
+    const GROUP = '665f1c2e9b1d4a0012ab34a1';
+    const menu: MenuItem[] = [
+      {
+        id: 'stats',
+        labelKey: 'STATS',
+        icon: 'chart',
+        route: '/groups',
+        groupPath: 'stats',
+        carriesQuery: ['period', 'places'],
+        children: [
+          {
+            id: 'sales',
+            labelKey: 'SALES',
+            icon: 'chart',
+            route: '/groups',
+            groupPath: 'stats/sales',
+            carriesQuery: ['period', 'places'],
+          },
+        ],
+      },
+      { id: 'users', labelKey: 'USERS', icon: 'users', route: '/groups', groupPath: 'users' },
+    ];
+    const hrefs = (root: HTMLElement) =>
+      [...root.querySelectorAll('nav a')].map((a) => a.getAttribute('href'));
+
+    it('keeps the shared filters, not the other parameters, inside the section', async () => {
+      const { root, harness } = await render(menu, { role: 'SA', permissions: [] });
+      await harness.navigateByUrl(
+        `/groups/${GROUP}/stats/sales?period=today&tab=x&places=a&from=1`,
+      );
+      harness.detectChanges();
+      const base = `/groups/${GROUP}`;
+      expect(hrefs(root)).toEqual([
+        `${base}/stats?period=today&places=a`,
+        `${base}/stats/sales?period=today&places=a`,
+        `${base}/users`,
+      ]);
+    });
+
+    it('carries nothing outside the section or when there is no filter', async () => {
+      const { root, harness } = await render(menu, { role: 'SA', permissions: [] });
+      expect(hrefs(root)[0]).toBe(`/groups/${GROUP}/stats`);
+      await harness.navigateByUrl(`/groups/${GROUP}/stats/sales?tab=x`);
+      harness.detectChanges();
+      expect(hrefs(root)[1]).toBe(`/groups/${GROUP}/stats/sales`);
+      await harness.navigateByUrl('/page?period=today');
+      harness.detectChanges();
+      expect(hrefs(root)[0]).toBe(`/groups/${GROUP}/stats`);
+    });
   });
 
   describe('working group', () => {

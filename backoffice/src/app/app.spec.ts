@@ -94,17 +94,17 @@ describe('routes', () => {
     expect(location()).toBe('/login');
   });
 
-  it('makes the dashboard the home of a group administrator who reads the statistics', async () => {
+  it('keeps a group administrator who reads the statistics on the home page, which shows the dashboard', async () => {
     setup();
     sessionStorage.clear();
     signIn({ role: 'SA', permissions: ['stats:read'] });
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const harness = await RouterTestingHarness.create();
     await harness.navigateByUrl('/');
-    expect(location()).toBe('/groups/665f1c2e9b1d4a0012ab34a1/stats');
+    expect(location()).toBe('/');
   });
 
-  it('keeps the home page for a PSA, who sees the dashboard inside the group chosen', async () => {
+  it('keeps the home page for a PSA', async () => {
     setup();
     sessionStorage.clear();
     signIn({ role: 'PSA', groupId: null, group: null, permissions: ['stats:read'] });

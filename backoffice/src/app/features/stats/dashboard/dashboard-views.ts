@@ -120,10 +120,14 @@ export const DASHBOARD_VIEWS: Readonly<Record<DashboardTab, StatsViewSpec>> = {
 };
 
 /**
- * The tab a text of the URL names, the current month when it names none.
+ * The tab a text of the URL names, the fallback (the current month by default) when it names none.
  *
  * @param value The `tab` query parameter.
+ * @param fallback The tab to use when the value names none.
  */
-export function dashboardTabOf(value: string | undefined): DashboardTab {
-  return DASHBOARD_TABS.find((tab) => tab === value) ?? 'thisMonth';
+export function dashboardTabOf(
+  value: string | undefined,
+  fallback: DashboardTab = 'thisMonth',
+): DashboardTab {
+  return DASHBOARD_TABS.find((tab) => tab === value) ?? fallback;
 }

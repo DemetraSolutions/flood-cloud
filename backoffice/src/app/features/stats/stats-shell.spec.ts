@@ -85,54 +85,11 @@ describe('StatsShell', () => {
     ).toBe('today');
   });
 
-  it('links the pages of the section, the filters travelling with them but not the tab', async () => {
-    const { root } = await render(Probe, `/groups/${GROUP}/stats?period=today&tab=daily`);
-    const nav = root.querySelector('nav')!;
-    expect(nav.getAttribute('aria-label')).toBe('STATS.PAGES');
-    const [
-      dashboard,
-      sales,
-      payments,
-      devices,
-      channels,
-      timeSlots,
-      categories,
-      operators,
-      ...more
-    ] = Array.from(nav.querySelectorAll('a'));
-    expect(dashboard.textContent!.trim()).toBe('STATS.DASHBOARD.TITLE');
-    expect(dashboard.getAttribute('href')).toBe(`/groups/${GROUP}/stats?period=today`);
-    expect(dashboard.getAttribute('aria-current')).toBe('page');
-    expect(sales.textContent!.trim()).toBe('STATS.SALES.TITLE');
-    expect(sales.getAttribute('href')).toBe(`/groups/${GROUP}/stats/sales?period=today`);
-    expect(sales.getAttribute('aria-current')).toBeNull();
-    const rest = [
-      [payments, 'PAYMENTS', 'payments'],
-      [devices, 'DEVICES', 'devices'],
-      [channels, 'CHANNELS', 'channels'],
-      [timeSlots, 'TIME_SLOTS', 'time-slots'],
-      [categories, 'CATEGORIES', 'categories'],
-      [operators, 'OPERATORS', 'operators'],
-      [more[0], 'CUSTOMERS', 'customers'],
-      [more[1], 'ADVANCED', 'advanced-report'],
-      [more[2], 'COMPARE', 'compare'],
-    ] as const;
-    for (const [link, key, path] of rest) {
-      expect(link.textContent!.trim()).toBe(`STATS.${key}.TITLE`);
-      expect(link.getAttribute('href')).toBe(`/groups/${GROUP}/stats/${path}?period=today`);
-    }
-    expect(more).toHaveLength(3);
-    backend().expectOne(`${API}/v1/groups/${GROUP}/lookup/currencies`).flush({ data: [] });
-  });
-
-  it('links the tobaccos, games and monopoly page only for the groups with that module', async () => {
+  it('has no links between the pages: they are in the side menu', async () => {
     const { root } = await render(Probe, `/groups/${GROUP}/stats?period=today`, {
       tobaccosGamesMonopoly: true,
     });
-    const links = Array.from(root.querySelectorAll('nav a'));
-    expect(links).toHaveLength(12);
-    expect(links[11].textContent!.trim()).toBe('STATS.TGM.TITLE');
-    expect(links[11].getAttribute('href')).toBe(`/groups/${GROUP}/stats/tgm?period=today`);
+    expect(root.querySelector('nav')).toBeNull();
     backend().expectOne(`${API}/v1/groups/${GROUP}/lookup/currencies`).flush({ data: [] });
   });
 });

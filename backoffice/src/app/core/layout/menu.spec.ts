@@ -110,21 +110,62 @@ describe('visibleMenu', () => {
     expect(GROUP_TARGETS.has('crm')).toBe(true);
   });
 
-  it('shows the statistics only with stats:read and a working group', () => {
-    const stats = MENU.find((i) => i.id === 'stats');
+  it('shows the statistics only with stats:read and a working group, with a child per page', () => {
+    const stats = MENU.find((i) => i.id === 'stats')!;
     expect(stats).toMatchObject({
       labelKey: 'MENU.STATS',
       route: '/groups',
       groupPath: 'stats',
-      permission: 'stats:read',
       requiresGroup: true,
     });
+    expect(stats.children!.map((c) => [c.labelKey, c.groupPath])).toEqual([
+      ['STATS.DASHBOARD.TITLE', 'stats'],
+      ['STATS.SALES.TITLE', 'stats/sales'],
+      ['STATS.PAYMENTS.TITLE', 'stats/payments'],
+      ['STATS.DEVICES.TITLE', 'stats/devices'],
+      ['STATS.CHANNELS.TITLE', 'stats/channels'],
+      ['STATS.TIME_SLOTS.TITLE', 'stats/time-slots'],
+      ['STATS.CATEGORIES.TITLE', 'stats/categories'],
+      ['STATS.OPERATORS.TITLE', 'stats/operators'],
+      ['STATS.CUSTOMERS.TITLE', 'stats/customers'],
+      ['STATS.ADVANCED.TITLE', 'stats/advanced-report'],
+      ['STATS.COMPARE.TITLE', 'stats/compare'],
+      ['STATS.TGM.TITLE', 'stats/tgm'],
+    ]);
+    expect(stats.children!.every((c) => c.permission === 'stats:read')).toBe(true);
+    expect(stats.children!.filter((c) => c.feature !== undefined).map((c) => c.id)).toEqual([
+      'stats-tgm',
+    ]);
     const idsFor = (can: (p: string) => boolean, hasGroup: boolean) =>
       ids(visibleMenu(MENU, can, allowAll, undefined, hasGroup));
     expect(idsFor((p) => p === 'stats:read', true)).toContain('stats');
     expect(idsFor((p) => p !== 'stats:read', true)).not.toContain('stats');
     expect(idsFor(allowAll, false)).not.toContain('stats');
     expect(GROUP_TARGETS.has('stats')).toBe(true);
+    expect(GROUP_TARGETS.has('stats/tgm')).toBe(true);
+  });
+
+  it('shows the tobaccos, games and monopoly statistics only with that module', () => {
+    const childrenOf = (hasFeature: boolean) =>
+      visibleMenu(MENU, allowAll, () => hasFeature, undefined, true)
+        .find((i) => i.id === 'stats')!
+        .children!.map((c) => c.id);
+    expect(childrenOf(true)).toContain('stats-tgm');
+    expect(childrenOf(false)).not.toContain('stats-tgm');
+    expect(childrenOf(false)).toHaveLength(11);
+  });
+
+  it('marks the dashboard only on its own page and each statistics page on its own', () => {
+    const stats = visibleMenu(MENU, allowAll, allowAll, undefined, true).filter(
+      (i) => i.id === 'stats',
+    );
+    const link = (item: MenuItem) => `/groups/g1/${item.groupPath}`;
+    expect([...activeMenuIds(stats, link, '/groups/g1/stats?tab=today')]).toEqual([
+      'stats-dashboard',
+    ]);
+    expect([...activeMenuIds(stats, link, '/groups/g1/stats/sales?period=today')]).toEqual([
+      'stats-sales',
+    ]);
   });
 
   it('puts the contacts after the catalog, with the contacts and their groups, open with contacts:read', () => {

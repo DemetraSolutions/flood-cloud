@@ -140,8 +140,11 @@ function queryStages(query: CompiledQuery, context: DimensionContext, filters?: 
   if (level === 'document') {
     // the documents of the request are read once for every query: a query keeps only the types of its own measures (never a row of another type)
     stages.push({ $match: { type: { $in: [...new Set(query.measures.map((measure) => measureOf(measure).documentType as DocumentType))] } } });
-    if (expansions.has('invoicePayment') || query.measures.some((measure) => measureOf(measure).perEntry === true)) {
+    if (expansions.has('invoicePayment')) {
       stages.push({ $unwind: '$_pe' });
+    } else if (query.measures.some((measure) => measureOf(measure).perEntry === true)) {
+      // the entries only feed the per-entry measures: the index lets `invoiceCount` count each invoice once, and a document with no entry is kept (it counts, it sums 0)
+      stages.push({ $unwind: { path: '$_pe', includeArrayIndex: '_pi', preserveNullAndEmptyArrays: true } });
     }
   }
   if (lineLevel) {

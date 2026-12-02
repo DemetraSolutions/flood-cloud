@@ -936,6 +936,29 @@ test('invoices counted once each: by type, place, company, day, weekday and hour
   assert.deepEqual(pick(await one({ measures: methodMeasures, dimensions: ['day', 'invoicePaymentMethod'], limit: 1 }, may20), 'day', 'invoicePaymentMethod', 'invoicePaymentAmount')[0], { day: '2026-05-20', invoicePaymentMethod: null, invoicePaymentAmount: 50 });
 });
 
+test('invoiceCount next to the per-entry measures: each invoice once, whatever its entries (2, 1 or the synthetic one)', async () => {
+  const all = ['invoiceCount', 'invoicePaymentAmount', 'invoicePaymentCount'];
+  assert.deepEqual((await one({ measures: all }, may20)).rows, [{ invoiceCount: 7, invoicePaymentAmount: 186.5, invoicePaymentCount: 10 }]);
+  assert.deepEqual(pick(await one({ measures: all, dimensions: ['invoiceType'] }, may20), 'invoiceType', ...all), [
+    { invoiceType: 'TD01', invoiceCount: 5, invoicePaymentAmount: 162, invoicePaymentCount: 7 },
+    { invoiceType: null, invoiceCount: 1, invoicePaymentAmount: 9, invoicePaymentCount: 1 },
+    { invoiceType: 'TD02', invoiceCount: 1, invoicePaymentAmount: 15.5, invoicePaymentCount: 2 },
+  ]);
+  assert.deepEqual(pick(await one({ measures: all, dimensions: ['place'], sort: { measure: 'invoiceCount', direction: 'desc' } }, may20), 'place', ...all), [
+    { place: IDS.place1, invoiceCount: 6, invoicePaymentAmount: 174.5, invoicePaymentCount: 9 },
+    { place: IDS.place2, invoiceCount: 1, invoicePaymentAmount: 12, invoicePaymentCount: 1 },
+  ]);
+  const both = await one({ measures: all, dimensions: ['place', 'invoiceType'] }, may20);
+  const rows = both.rows;
+  // every row adds up to the totals, and the counts match the per-type and per-place results above
+  assert.equal(rows.reduce((sum, row) => sum + (row['invoiceCount'] as number), 0), 7);
+  assert.equal(rows.reduce((sum, row) => sum + (row['invoicePaymentAmount'] as number), 0), 186.5);
+  assert.equal(rows.reduce((sum, row) => sum + (row['invoicePaymentCount'] as number), 0), 10);
+  assert.deepEqual(both.totals, { invoiceCount: 7, invoicePaymentAmount: 186.5, invoicePaymentCount: 10 });
+  const place2 = pick(both, 'place', 'invoiceCount', 'invoicePaymentAmount', 'invoicePaymentCount').filter((row) => (row as { place: unknown }).place === IDS.place2);
+  assert.deepEqual(place2, [{ place: IDS.place2, invoiceCount: 1, invoicePaymentAmount: 12, invoicePaymentCount: 1 }]);
+});
+
 test('a request with credit notes and invoices: a query never gets a row of a document type it did not ask for', async () => {
   const response = await run(stats.databases, {
     ...may20,

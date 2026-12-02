@@ -6,7 +6,6 @@ import {
   authenticated,
   feature,
   groupLanding,
-  homeLanding,
   passwordChangeAllowed,
   permission,
   role,
@@ -961,7 +960,6 @@ export const routes: Routes = [
           {
             path: '',
             pathMatch: 'full',
-            canMatch: [homeLanding],
             title: 'HOME.TITLE',
             loadComponent: () => import('./features/home/home').then((m) => m.Home),
           },

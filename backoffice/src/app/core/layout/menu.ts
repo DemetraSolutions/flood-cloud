@@ -42,11 +42,19 @@ export interface MenuItem {
   readonly feature?: string;
   /** Whether the entry links to its first visible child (a group whose children are open to different roles): `route` is then only the fallback. */
   readonly linksToFirstChild?: true;
+  /**
+   * Query parameters the link keeps from the current URL while the user is inside the same
+   * section (the pages under `/groups/<id>/<first segment of groupPath>`), e.g. the shared filters.
+   */
+  readonly carriesQuery?: readonly string[];
   /** Counter shown next to the label: `securityAlerts` is the number of new security alerts of the activity log. */
   readonly badge?: 'securityAlerts';
   /** Sub-entries; a group without any visible child is hidden. */
   readonly children?: readonly MenuItem[];
 }
+
+/** Shared filter parameters of the statistics pages: they follow the user from one page to another. */
+const STATS_FILTERS = ['period', 'from', 'to', 'fromTime', 'toTime', 'places'] as const;
 
 /** Menu configuration. Entries for each area are added by the steps that create their pages. */
 export const MENU: readonly MenuItem[] = [
@@ -274,7 +282,118 @@ export const MENU: readonly MenuItem[] = [
     icon: 'chart',
     route: '/groups',
     groupPath: 'stats',
-    permission: 'stats:read',
+    carriesQuery: STATS_FILTERS,
+    children: [
+      {
+        id: 'stats-dashboard',
+        labelKey: 'STATS.DASHBOARD.TITLE',
+        icon: 'chart',
+        route: '/groups',
+        groupPath: 'stats',
+        permission: 'stats:read',
+        carriesQuery: STATS_FILTERS,
+      },
+      {
+        id: 'stats-sales',
+        labelKey: 'STATS.SALES.TITLE',
+        icon: 'chart',
+        route: '/groups',
+        groupPath: 'stats/sales',
+        permission: 'stats:read',
+        carriesQuery: STATS_FILTERS,
+      },
+      {
+        id: 'stats-payments',
+        labelKey: 'STATS.PAYMENTS.TITLE',
+        icon: 'chart',
+        route: '/groups',
+        groupPath: 'stats/payments',
+        permission: 'stats:read',
+        carriesQuery: STATS_FILTERS,
+      },
+      {
+        id: 'stats-devices',
+        labelKey: 'STATS.DEVICES.TITLE',
+        icon: 'chart',
+        route: '/groups',
+        groupPath: 'stats/devices',
+        permission: 'stats:read',
+        carriesQuery: STATS_FILTERS,
+      },
+      {
+        id: 'stats-channels',
+        labelKey: 'STATS.CHANNELS.TITLE',
+        icon: 'chart',
+        route: '/groups',
+        groupPath: 'stats/channels',
+        permission: 'stats:read',
+        carriesQuery: STATS_FILTERS,
+      },
+      {
+        id: 'stats-time-slots',
+        labelKey: 'STATS.TIME_SLOTS.TITLE',
+        icon: 'chart',
+        route: '/groups',
+        groupPath: 'stats/time-slots',
+        permission: 'stats:read',
+        carriesQuery: STATS_FILTERS,
+      },
+      {
+        id: 'stats-categories',
+        labelKey: 'STATS.CATEGORIES.TITLE',
+        icon: 'chart',
+        route: '/groups',
+        groupPath: 'stats/categories',
+        permission: 'stats:read',
+        carriesQuery: STATS_FILTERS,
+      },
+      {
+        id: 'stats-operators',
+        labelKey: 'STATS.OPERATORS.TITLE',
+        icon: 'chart',
+        route: '/groups',
+        groupPath: 'stats/operators',
+        permission: 'stats:read',
+        carriesQuery: STATS_FILTERS,
+      },
+      {
+        id: 'stats-customers',
+        labelKey: 'STATS.CUSTOMERS.TITLE',
+        icon: 'chart',
+        route: '/groups',
+        groupPath: 'stats/customers',
+        permission: 'stats:read',
+        carriesQuery: STATS_FILTERS,
+      },
+      {
+        id: 'stats-advanced',
+        labelKey: 'STATS.ADVANCED.TITLE',
+        icon: 'chart',
+        route: '/groups',
+        groupPath: 'stats/advanced-report',
+        permission: 'stats:read',
+        carriesQuery: STATS_FILTERS,
+      },
+      {
+        id: 'stats-compare',
+        labelKey: 'STATS.COMPARE.TITLE',
+        icon: 'chart',
+        route: '/groups',
+        groupPath: 'stats/compare',
+        permission: 'stats:read',
+        carriesQuery: STATS_FILTERS,
+      },
+      {
+        id: 'stats-tgm',
+        labelKey: 'STATS.TGM.TITLE',
+        icon: 'chart',
+        route: '/groups',
+        groupPath: 'stats/tgm',
+        permission: 'stats:read',
+        carriesQuery: STATS_FILTERS,
+        feature: 'tobaccosGamesMonopoly',
+      },
+    ],
   },
   {
     id: 'crm',

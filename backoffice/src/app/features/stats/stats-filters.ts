@@ -1,4 +1,4 @@
-import { computed, inject, Injectable, signal } from '@angular/core';
+import { computed, inject, Injectable, Signal, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { map } from 'rxjs';
@@ -43,13 +43,17 @@ type Change = Readonly<Record<string, string | null>>;
 @Injectable()
 export class StatsFilters {
   private readonly router = inject(Router);
-  private readonly route = inject(ActivatedRoute);
+  protected readonly route = inject(ActivatedRoute);
   private readonly query = toSignal(this.route.queryParamMap, { requireSync: true });
 
+  /** The group in the URL, `null` outside the group pages. */
+  protected readonly routeGroupId = toSignal(
+    this.route.paramMap.pipe(map((params) => params.get('groupId'))),
+    { requireSync: true },
+  );
+
   /** Group the statistics are about (the one in the URL). */
-  readonly groupId = toSignal(this.route.paramMap.pipe(map((params) => params.get('groupId'))), {
-    requireSync: true,
-  });
+  readonly groupId: Signal<string | null> = this.routeGroupId;
 
   /**
    * What the pages in view can show of the filters: everything, the period and the stores without

@@ -117,21 +117,6 @@ export function feature(required: FeatureName): CanMatchFn {
 }
 
 /**
- * The home page (`/`): group administrators (SA, CA and PA) who can read the statistics land on the
- * dashboard of their group; everybody else (and PSA and dealers, who see it inside the group they
- * choose) gets the home page.
- */
-export const homeLanding: CanMatchFn = (): boolean | UrlTree => {
-  const session = inject(SessionService);
-  const role = session.me()?.role;
-  const groupId = inject(GroupContext).groupId();
-  const administers = role === 'SA' || role === 'CA' || role === 'PA';
-  return administers && groupId !== null && session.can('stats:read')
-    ? inject(Router).createUrlTree(['/groups', groupId, 'stats'])
-    : true;
-};
-
-/**
  * Entry of the group area (`/groups`): with a working group it redirects to its users; a PSA
  * or dealer who has not chosen one yet stays on the page that asks to choose.
  */

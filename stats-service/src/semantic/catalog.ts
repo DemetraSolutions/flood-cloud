@@ -35,6 +35,11 @@ export interface MeasureDefinition {
   readonly documentType?: DocumentType;
   /** Document level: it sums over the payment entries of an invoice, so the query expands each invoice into its entries (`invoicePaymentMethod` does too). */
   readonly perEntry?: true;
+  /**
+   * Document level: it counts each document once, so it is exact next to the per-entry measures (the query unwinds each invoice with the index of its entry and the measure counts only the first one),
+   * but never across an expanding dimension (`invoicePaymentMethod`): the count of invoices per payment method is ambiguous.
+   */
+  readonly oncePerDocument?: true;
 }
 
 /** The types of document the layer reads. */
@@ -115,9 +120,11 @@ export const ACCUMULATORS: Readonly<Record<string, Expr>> = Object.freeze({
   deferredInvoicesAmount: { $cond: ['$_deferred', { $abs: '$_total' }, 0] },
   deferredInvoicesCount: { $cond: ['$_deferred', 1, 0] },
   // Invoices: one document is one invoice; one payment entry is one `DettaglioPagamento` (an invoice without any gives ONE entry, `null`, worth the total).
-  invoiceCount: { $cond: [{ $eq: ['$type', 'invoice'] }, 1, 0] },
-  invoicePaymentAmount: { $cond: [{ $eq: ['$type', 'invoice'] }, '$_pe.a', 0] },
-  invoicePaymentCount: { $cond: [{ $eq: ['$type', 'invoice'] }, '$_pe.n', 0] },
+  // `_pi` is the index of the entry when the query unwinds the entries without a payment-method dimension: `$lte 0` holds for the first entry, for a document with no entry (`null`)
+  // and when there is no unwind at all (missing), so each invoice is counted exactly once whether or not the query expands it. A missing entry contributes 0.
+  invoiceCount: { $cond: [{ $and: [{ $eq: ['$type', 'invoice'] }, { $lte: ['$_pi', 0] }] }, 1, 0] },
+  invoicePaymentAmount: { $cond: [{ $eq: ['$type', 'invoice'] }, { $ifNull: ['$_pe.a', 0] }, 0] },
+  invoicePaymentCount: { $cond: [{ $eq: ['$type', 'invoice'] }, { $ifNull: ['$_pe.n', 0] }, 0] },
   // Lines (already narrowed to the lines that count).
   lineGross: '$_lines.gross',
   quantity: '$_lines.qty',
@@ -206,8 +213,8 @@ export const MEASURES = Object.freeze({
   creditNotesCount: documentMeasure('creditNotesCount', 'credit-note'),
   deferredInvoicesAmount: documentMeasure('deferredInvoicesAmount', 'invoice'),
   deferredInvoicesCount: documentMeasure('deferredInvoicesCount', 'invoice'),
-  // `invoiceCount` counts each invoice once, so it is not safe on `invoicePaymentMethod` (an invoice with several payments would be counted per payment).
-  invoiceCount: documentMeasure('invoiceCount', 'invoice'),
+  // `invoiceCount` counts each invoice once (the first of its entries), so it is not safe on `invoicePaymentMethod` (a count per payment method is ambiguous), but it is exact next to the per-entry measures.
+  invoiceCount: { ...documentMeasure('invoiceCount', 'invoice'), oncePerDocument: true },
   invoicePaymentAmount: { ...documentMeasure('invoicePaymentAmount', 'invoice'), expansionSafe: true, perEntry: true },
   invoicePaymentCount: { ...documentMeasure('invoicePaymentCount', 'invoice'), expansionSafe: true, perEntry: true },
   lineGross: line('lineGross'),

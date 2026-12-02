@@ -7,7 +7,7 @@ import { TPipe } from '../../../core/i18n/t-pipe';
 import { TabItem, TabList } from '../../../shared/ui/tab-list/tab-list';
 import { StatsFilters } from '../stats-filters';
 import { StatsView } from '../stats-view';
-import { DASHBOARD_TABS, DASHBOARD_VIEWS, dashboardTabOf } from './dashboard-views';
+import { DASHBOARD_TABS, DASHBOARD_VIEWS, DashboardTab, dashboardTabOf } from './dashboard-views';
 
 const PANEL = 'stats-dashboard-panel';
 
@@ -17,11 +17,12 @@ function capitalized(text: string): string {
 }
 
 /**
- * The dashboard (`stats`, the first page of the statistics and the home of group administrators):
+ * The dashboard (`stats`, the first page of the statistics, also shown on the home page):
  * a tab per period (today, yesterday, this week, the current and the previous month, the year),
  * each one read with one request whose period the server resolves per store. The tab is in the
  * URL (`?tab=`); the filter bar only keeps the stores (the period is the tab's). While the
- * page is open the bar hides the dates and hours.
+ * page is open the bar hides the dates and hours. It needs {@link StatsFilters} and
+ * {@link StatsFormat}: the statistics shell or the home page provide them.
  */
 @Component({
   selector: 'fc-stats-dashboard',
@@ -33,10 +34,12 @@ export class Dashboard {
   private readonly route = inject(ActivatedRoute);
   private readonly i18n = inject(I18nService);
 
-  /** The tab of the URL (the current month when it is missing or wrong). */
+  /** The tab of the URL (the default tab when it is missing or wrong). */
   readonly tab = input<string>();
+  /** The tab shown when the URL names none: the current month on the statistics page, today on the home. */
+  readonly defaultTab = input<DashboardTab>('thisMonth');
 
-  protected readonly active = computed(() => dashboardTabOf(this.tab()));
+  protected readonly active = computed(() => dashboardTabOf(this.tab(), this.defaultTab()));
   protected readonly view = computed(() => DASHBOARD_VIEWS[this.active()]);
   protected readonly panelId = PANEL;
   protected readonly tabs = computed<TabItem[]>(() => {

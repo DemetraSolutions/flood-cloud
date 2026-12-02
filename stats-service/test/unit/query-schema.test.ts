@@ -212,9 +212,13 @@ test('invoices: the type and the payment method, each document counted once, nev
   // an invoice with several payments would be counted once per payment, by the dimension or by the measures
   const unsafe = [{ field: 'queries.0.measures', issue: 'notSummableByDimension' }];
   assert.deepEqual(refused(query({ measures: ['invoiceCount'], dimensions: ['invoicePaymentMethod'] })), unsafe);
-  assert.deepEqual(refused(query({ measures: ['invoiceCount', 'invoicePaymentAmount'] })), unsafe);
   assert.deepEqual(refused(query({ measures: ['deferredInvoicesCount', 'invoicePaymentCount'] })), unsafe);
-  assert.deepEqual(refused(query({ measures: ['invoiceCount', 'invoicePaymentAmount'], dimensions: ['invoiceType'] })), unsafe);
+  assert.deepEqual(refused(query({ measures: ['invoiceCount', 'invoicePaymentAmount'], dimensions: ['invoicePaymentMethod'] })), unsafe);
+  assert.deepEqual(refused(query({ measures: ['invoiceCount', 'invoicePaymentAmount'], dimensions: ['invoiceType', 'invoicePaymentMethod'] })), unsafe);
+  // the count of each invoice once stays exact next to the per-entry measures when only the measures expand it
+  for (const dimensions of [[], ['invoiceType'], ['place', 'invoiceType'], ['day']]) {
+    assert.doesNotThrow(() => parseQueryRequest(query({ measures: ['invoiceCount', 'invoicePaymentAmount', 'invoicePaymentCount'], dimensions })), dimensions.join());
+  }
   // the dimensions of the invoices mean nothing for the other documents, nor for the sales
   assert.deepEqual(refused(query({ measures: ['creditNotesAmount'], dimensions: ['invoiceType'] })), [{ field: 'queries.0.dimensions', issue: 'wrongDocumentType' }]);
   assert.doesNotThrow(() => parseQueryRequest(query({ measures: ['deferredInvoicesAmount'], dimensions: ['invoiceType'] })));

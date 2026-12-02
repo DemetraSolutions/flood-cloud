@@ -123,12 +123,32 @@ export class Shell {
    * Query of an entry's link: without a working group a group page points to the chooser and
    * carries the page it stands for, so that the choice leads there.
    */
-  protected queryOf(item: MenuItem): { to: string } | null {
+  protected queryOf(item: MenuItem): Record<string, string> | null {
+    const carried = this.carriedQuery(item);
+    if (carried !== null) {
+      return carried;
+    }
     return item.groupPath !== undefined &&
       this.link(item) === item.route &&
       item.route === '/groups'
       ? { to: item.groupPath }
       : null;
+  }
+
+  /** The parameters of the current URL an entry keeps while the user is in its section (`null` otherwise). */
+  private carriedQuery(item: MenuItem): Record<string, string> | null {
+    const groupId = this.groups.groupId();
+    if (item.carriesQuery === undefined || item.groupPath === undefined || groupId === null) {
+      return null;
+    }
+    const section = `/groups/${groupId}/${item.groupPath.split('/')[0]}`;
+    const tree = this.router.parseUrl(this.url());
+    const path = this.url().split(/[?#]/)[0]!;
+    if (path !== section && !path.startsWith(`${section}/`)) {
+      return null;
+    }
+    const kept = item.carriesQuery.filter((name) => typeof tree.queryParams[name] === 'string');
+    return kept.length === 0 ? null : Object.fromEntries(kept.map((n) => [n, tree.queryParams[n]]));
   }
 
   /** Entries shown as the current page: the most specific match only (see `activeMenuIds`). */

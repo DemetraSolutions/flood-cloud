@@ -139,6 +139,12 @@ test('branches: the population of the sales, the expansions and the order', () =
   assert.deepEqual(stagesOf(query({ measures: ['lineRevenue'] })).slice(0, 3), [{ $match: { _normal: true } }, { $unwind: '$_lines' }, { $match: { '_lines.excl': false } }]);
   assert.ok(stagesOf(query({ measures: ['paymentAmount'], dimensions: ['paymentChannel'] })).some((stage) => '$unwind' in stage && stage['$unwind'] === '$_pc'));
   assert.ok(stagesOf(query({ measures: ['specificPaymentAmount'], dimensions: ['specificPayment'] })).some((stage) => '$unwind' in stage && stage['$unwind'] === '$_sp'));
+  // invoices: the method dimension unwinds the entries plainly (an invoice is one row per method), the per-entry measures alone keep the index so `invoiceCount` counts each invoice once
+  const unwinds = (q: CompiledQuery): unknown[] => stagesOf(q).filter((stage) => '$unwind' in stage).map((stage) => stage['$unwind']);
+  assert.deepEqual(unwinds(query({ measures: ['invoicePaymentAmount'], dimensions: ['invoicePaymentMethod'] })), ['$_pe']);
+  const indexed = { path: '$_pe', includeArrayIndex: '_pi', preserveNullAndEmptyArrays: true };
+  assert.deepEqual(unwinds(query({ measures: ['invoiceCount', 'invoicePaymentAmount'], dimensions: ['invoiceType'] })), [indexed]);
+  assert.deepEqual(unwinds(query({ measures: ['invoiceCount'], dimensions: ['invoiceType'] })), []);
   const category = stagesOf(query({ measures: ['lineRevenue'], dimensions: ['category'] }));
   assert.ok(category.some((stage) => '$unwind' in stage && typeof stage['$unwind'] === 'object' && stage['$unwind'].includeArrayIndex === '_cl'));
   // the order, the limit and the others row are not in the pipeline any more

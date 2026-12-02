@@ -186,9 +186,11 @@ function checkCombination(measures: readonly MeasureName[], dimensions: readonly
     if (dimensions.some((dimension) => dimensionOf(dimension).documentType !== undefined && measures.some((measure) => measureOf(measure).documentType !== dimensionOf(dimension).documentType))) {
       issues.push({ field: `${path}.dimensions`, issue: 'wrongDocumentType' });
     }
-    // an invoice becomes one row per payment entry (by the dimension or by the measures): a measure that counts documents would count it once per entry
-    const expanded = dimensions.some((dimension) => dimensionOf(dimension).level === 'document' && dimensionOf(dimension).expansion !== undefined) || measures.some((measure) => measureOf(measure).perEntry === true);
-    if (expanded && measures.some((measure) => measureOf(measure).expansionSafe !== true)) {
+    // an invoice becomes one row per payment entry (by the dimension or by the measures): a measure that counts documents would count it once per entry.
+    // When only the measures expand it, the measures that count each document once (`oncePerDocument`) stay exact; across the dimension they do not.
+    const expandedByDimension = dimensions.some((dimension) => dimensionOf(dimension).level === 'document' && dimensionOf(dimension).expansion !== undefined);
+    const expandedByMeasures = measures.some((measure) => measureOf(measure).perEntry === true);
+    if ((expandedByDimension || expandedByMeasures) && measures.some((measure) => measureOf(measure).expansionSafe !== true && !(!expandedByDimension && measureOf(measure).oncePerDocument === true))) {
       issues.push({ field: `${path}.measures`, issue: 'notSummableByDimension' });
     }
     return;

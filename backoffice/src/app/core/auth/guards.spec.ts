@@ -10,7 +10,6 @@ import {
   companiesLanding,
   feature,
   groupLanding,
-  homeLanding,
   passwordChangeAllowed,
   permission,
   placesLanding,
@@ -152,41 +151,6 @@ describe('groupLanding', () => {
     TestBed.inject(GroupContext).choose({ id: '665f1c2e9b1d4a0012ab34a2', name: 'Alfa' });
     expect(serialized(run(groupLanding))).toBe('/groups/665f1c2e9b1d4a0012ab34a2/users');
     sessionStorage.clear();
-  });
-});
-
-describe('homeLanding', () => {
-  const GROUP = '665f1c2e9b1d4a0012ab34a1';
-
-  it.each(['SA', 'CA', 'PA'] as const)(
-    'sends %s with the statistics permission to the dashboard of the group',
-    (role) => {
-      signIn({ role, permissions: ['stats:read'] });
-      expect(serialized(run(homeLanding))).toBe(`/groups/${GROUP}/stats`);
-    },
-  );
-
-  it('keeps the home page for a group administrator without the statistics permission', () => {
-    signIn({ role: 'SA', permissions: ['profile:read'] });
-    expect(run(homeLanding)).toBe(true);
-  });
-
-  it('keeps the home page for the other roles, even with the permission', () => {
-    sessionStorage.clear();
-    signIn({ role: 'PSA', permissions: ['stats:read'] });
-    expect(run(homeLanding)).toBe(true);
-    TestBed.inject(GroupContext).choose({ id: GROUP, name: 'Alfa' });
-    expect(run(homeLanding)).toBe(true);
-    sessionStorage.clear();
-  });
-
-  it('keeps the home page for a group administrator who has no group', () => {
-    signIn({ role: 'SA', groupId: null, permissions: ['stats:read'] });
-    expect(run(homeLanding)).toBe(true);
-  });
-
-  it('keeps the home page for an anonymous visitor', () => {
-    expect(run(homeLanding)).toBe(true);
   });
 });
 

@@ -9,6 +9,8 @@ describe('dashboardTabOf', () => {
     expect(dashboardTabOf('thisYear')).toBe('thisYear');
     expect(dashboardTabOf('weird')).toBe('thisMonth');
     expect(dashboardTabOf(undefined)).toBe('thisMonth');
+    expect(dashboardTabOf('weird', 'today')).toBe('today');
+    expect(dashboardTabOf('thisYear', 'today')).toBe('thisYear');
   });
 });
 
