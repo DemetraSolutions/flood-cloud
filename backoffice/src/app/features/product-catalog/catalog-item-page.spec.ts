@@ -242,11 +242,11 @@ afterEach(() => {
 
 describe('CatalogItemPage: a new department', () => {
   it('clears the outcome of a save when the form is edited again', async () => {
-    const { root } = await render('departments', NEW('departments'));
+    const { el } = await render('departments', NEW('departments'));
     const outcome = TestBed.inject(ActionOutcome);
     for (const type of ['input', 'change']) {
       outcome.success('Salvato');
-      root.querySelector('form')?.dispatchEvent(new Event(type, { bubbles: true }));
+      el().querySelector('form')?.dispatchEvent(new Event(type, { bubbles: true }));
       expect(outcome.message()).toBeNull();
     }
   });

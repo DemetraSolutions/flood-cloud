@@ -517,9 +517,6 @@ describe('visibleMenu', () => {
       'email-templates',
     ]);
     expect(tools('CA', 'places:read')).toBeDefined();
-    // The parent opens the first page the user can open.
-    expect(tools('SA', 'places:read')?.route).toBe('/tools/diagnostics');
-    expect(tools('PSA', 'groups:create')?.route).toBe('/tools/new-customer');
     expect(ids([...(tools('PSA', 'places:read')?.children ?? [])])).toEqual([
       'diagnostics',
       'email-templates',
@@ -625,15 +622,13 @@ describe('visibleMenu', () => {
     });
   });
 
-  it('shows "Impostazioni" right after "Strumenti", with "Listino" and "Gestione stati" for platform administrators only, linking to the first visible one', () => {
+  it('shows "Impostazioni" right after "Strumenti", with "Listino" and "Gestione stati" for platform administrators only', () => {
     const settings = (role: Role | undefined, permission: string) =>
       visibleMenu(MENU, (p) => p === permission, allowAll, role).find((i) => i.id === 'settings');
     expect(settings('PSA', 'activations:manage')?.children?.map((i) => i.id)).toEqual([
       'price-list',
     ]);
-    expect(settings('PSA', 'activations:manage')?.route).toBe('/settings/price-list');
     expect(settings('PSA', 'countries:manage')?.children?.map((i) => i.id)).toEqual(['countries']);
-    expect(settings('PSA', 'countries:manage')?.route).toBe('/settings/countries');
     expect(settings('PSA', 'places:read')).toBeUndefined();
     for (const role of ['D', 'SA', 'CA', 'PA', 'E', undefined] as const) {
       expect(settings(role, 'countries:manage')).toBeUndefined();
@@ -698,9 +693,88 @@ describe('visibleMenu', () => {
     expect(labelOf('D')).toMatchObject({ groups: 'MENU.GROUPS' });
     expect(labelOf('PSA')).not.toHaveProperty('group-settings');
     expect(labelOf('D')).not.toHaveProperty('group-settings');
-    expect(labelOf('SA')).toMatchObject({ 'account-group': 'MENU.ACCOUNT_GROUP' });
+    expect(labelOf('SA')).toMatchObject({ account: 'MENU.ACCOUNT' });
     expect(labelOf('SA')).not.toHaveProperty('groups');
-    expect(labelOf('CA')).not.toHaveProperty('account-group');
+    expect(labelOf('CA')).toMatchObject({ account: 'MENU.ACCOUNT' });
+  });
+
+  describe('Account group of the administrators of a single group', () => {
+    const entriesOf = (role: Role) => {
+      const menu = visibleMenu(MENU, allowAll, allowAll, role);
+      return {
+        top: ids(menu),
+        account: menu.find((i) => i.id === 'account')?.children?.map((c) => [c.id, c.labelKey]),
+      };
+    };
+
+    it('gathers Gruppo, Aziende and Punti vendita under Account for the SA', () => {
+      const { top, account } = entriesOf('SA');
+      expect(account).toEqual([
+        ['account-group', 'MENU.ACCOUNT_GROUP'],
+        ['account-companies', 'MENU.COMPANIES'],
+        ['account-places', 'MENU.PLACES'],
+      ]);
+      expect(top).not.toContain('companies');
+      expect(top).not.toContain('places');
+      expect(top).not.toContain('groups');
+    });
+
+    it.each(['CA', 'PA'] as const)(
+      'gathers Aziende and Punti vendita under Account for %s',
+      (role) => {
+        const { top, account } = entriesOf(role);
+        expect(account).toEqual([
+          ['account-companies', 'MENU.COMPANIES'],
+          ['account-places', 'MENU.PLACES'],
+        ]);
+        expect(top).not.toContain('companies');
+        expect(top).not.toContain('places');
+      },
+    );
+
+    it.each(['PSA', 'D'] as const)(
+      'leaves Gruppi, Aziende and Punti vendita on top for %s',
+      (role) => {
+        const { top } = entriesOf(role);
+        expect(top).toEqual(expect.arrayContaining(['groups', 'companies', 'places']));
+        expect(top).not.toContain('account');
+      },
+    );
+
+    it('keeps the permission of each child and hides Account when none is held', () => {
+      const only = (permission: string) =>
+        visibleMenu(MENU, (p) => p === permission, allowAll, 'CA')
+          .find((i) => i.id === 'account')
+          ?.children?.map((c) => c.id);
+      expect(only('companies:read')).toEqual(['account-companies']);
+      expect(only('places:read')).toEqual(['account-places']);
+      expect(only('groups:read')).toBeUndefined();
+      expect(
+        visibleMenu(MENU, (p) => p === 'groups:read', allowAll, 'SA')
+          .find((i) => i.id === 'account')
+          ?.children?.map((c) => c.id),
+      ).toEqual(['account-group']);
+    });
+
+    it('makes the pages of the children the active ones and the group the active parent', () => {
+      const GROUP = '665f1c2e9b1d4a0012ab34a2';
+      const menu = visibleMenu(MENU, allowAll, allowAll, 'CA');
+      const linkOf = (item: MenuItem) =>
+        item.groupPath === undefined ? item.route : `/groups/${GROUP}/${item.groupPath}`;
+      const active = activeMenuIds(menu, linkOf, `/groups/${GROUP}/places`);
+      expect([...active]).toEqual(['account-places']);
+      expect([...activeParentIds(menu, active)]).toEqual(['account']);
+    });
+  });
+
+  it('gives every child entry its own icon, different from its group and from its siblings', () => {
+    const groups = MENU.filter((item) => item.children !== undefined);
+    expect(groups.length).toBeGreaterThan(5);
+    for (const group of groups) {
+      const icons = group.children!.map((child) => child.icon);
+      expect(icons, group.id).not.toContain(group.icon);
+      expect(new Set(icons).size, group.id).toBe(icons.length);
+    }
   });
 
   describe('entries that need a working group', () => {

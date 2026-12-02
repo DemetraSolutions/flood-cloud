@@ -5,7 +5,9 @@ import {
   ElementRef,
   inject,
   Injector,
+  linkedSignal,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -158,6 +160,33 @@ export class Shell {
 
   /** Entries with children that contain the current page. */
   protected readonly activeParents = computed(() => activeParentIds(this.menu(), this.activeIds()));
+
+  /**
+   * Groups the user opened or closed by hand (`true` = open), for the session. Navigating resets the
+   * choice of the groups that contain the new page, so they open by themselves.
+   */
+  private readonly groupChoices = linkedSignal<string, ReadonlyMap<string, boolean>>({
+    source: this.url,
+    computation: (_url, previous) => {
+      const kept = new Map(previous?.value);
+      for (const id of untracked(this.activeParents)) {
+        kept.delete(id);
+      }
+      return kept;
+    },
+  });
+
+  /** Whether a group is shown open: the user's choice, else open when it contains the current page. */
+  protected isOpen(id: string): boolean {
+    return this.groupChoices().get(id) ?? this.activeParents().has(id);
+  }
+
+  /** Opens or closes a group. The click stops here: choosing a group does not close the mobile drawer. */
+  protected toggleGroup(id: string, event: Event): void {
+    event.stopPropagation();
+    const open = !this.isOpen(id);
+    this.groupChoices.update((choices) => new Map(choices).set(id, open));
+  }
 
   /** Whether the drawer is open (only meaningful on small screens). */
   protected readonly menuOpen = signal(false);

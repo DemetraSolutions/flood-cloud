@@ -107,7 +107,8 @@ nav ul ul {
   overflow: hidden;
 }
 
-nav a {
+nav a,
+nav .menu-link {
   display: flex;
   align-items: center;
   gap: var(--space-3);
@@ -122,12 +123,42 @@ nav a {
     color var(--duration-base) var(--easing-standard);
 }
 
-nav a:hover {
+nav fc-icon {
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+}
+
+nav .expand-icon,
+nav ul ul fc-icon {
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+}
+
+nav .expand-icon {
+  margin-inline-start: auto;
+  transition: transform var(--duration-base);
+}
+
+nav .menu-link {
+  inline-size: 100%;
+  border-block: none;
+  border-inline-end: none;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+
+nav .expand-icon.expanded {
+  transform: rotate(180deg);
+}
+
+nav a:hover,
+nav .menu-link:hover {
   background: var(--glass-hover);
   color: var(--color-text);
 }
 
-nav a.has-active {
+nav .has-active {
   color: var(--color-on-primary-soft);
 }
 
@@ -137,9 +168,8 @@ nav a.active {
   color: var(--color-on-primary-soft);
 }
 
-/* Submenu entries: smaller, lightly indented, softer active tint. */
 nav ul ul a {
-  padding-inline-start: var(--space-5);
+  padding-inline-start: var(--space-6);
   font-size: var(--font-size-sm);
 }
 

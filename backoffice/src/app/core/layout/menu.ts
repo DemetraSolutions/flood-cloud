@@ -18,6 +18,8 @@ export interface MenuItem {
   readonly anyPermission?: readonly string[];
   /** Roles that see the entry (any role when omitted). */
   readonly roles?: readonly Role[];
+  /** Roles that do not see the entry (e.g. because they find it under another group of the menu). */
+  readonly exceptRoles?: readonly Role[];
   /**
    * Page of the working group (`/groups/{id}/<groupPath>`); `route` is the fallback while a
    * PSA or dealer has not chosen a group.
@@ -40,8 +42,6 @@ export interface MenuItem {
   readonly alsoActiveFor?: readonly string[];
   /** Feature (company/store module) that must be enabled to see the entry. */
   readonly feature?: string;
-  /** Whether the entry links to its first visible child (a group whose children are open to different roles): `route` is then only the fallback. */
-  readonly linksToFirstChild?: true;
   /**
    * Query parameters the link keeps from the current URL while the user is inside the same
    * section (the pages under `/groups/<id>/<first segment of groupPath>`), e.g. the shared filters.
@@ -49,7 +49,10 @@ export interface MenuItem {
   readonly carriesQuery?: readonly string[];
   /** Counter shown next to the label: `securityAlerts` is the number of new security alerts of the activity log. */
   readonly badge?: 'securityAlerts';
-  /** Sub-entries; a group without any visible child is hidden. */
+  /**
+   * Sub-entries; a group without any visible child is hidden. An entry with children is only a
+   * collapsible group of the menu: it has no page of its own (its `route` is never linked).
+   */
   readonly children?: readonly MenuItem[];
 }
 
@@ -102,13 +105,43 @@ export const MENU: readonly MenuItem[] = [
     roles: ['PSA', 'D'],
   },
   {
-    id: 'account-group',
-    labelKey: 'MENU.ACCOUNT_GROUP',
-    icon: 'settings',
+    // The administrators of a single group (SA, CA, PA) find their group, companies and places together.
+    id: 'account',
+    labelKey: 'MENU.ACCOUNT',
+    icon: 'briefcase',
     route: '/groups',
-    groupPath: 'settings',
-    permission: 'groups:read',
-    roles: ['SA'],
+    roles: ['SA', 'CA', 'PA'],
+    children: [
+      {
+        id: 'account-group',
+        labelKey: 'MENU.ACCOUNT_GROUP',
+        icon: 'settings',
+        route: '/groups',
+        groupPath: 'settings',
+        permission: 'groups:read',
+        roles: ['SA'],
+      },
+      {
+        id: 'account-companies',
+        labelKey: 'MENU.COMPANIES',
+        icon: 'building',
+        route: '/groups',
+        groupPath: 'companies',
+        allRoute: '/companies',
+        alsoActiveFor: ['/companies'],
+        permission: 'companies:read',
+      },
+      {
+        id: 'account-places',
+        labelKey: 'MENU.PLACES',
+        icon: 'store',
+        route: '/groups',
+        groupPath: 'places',
+        allRoute: '/places',
+        alsoActiveFor: ['/places'],
+        permission: 'places:read',
+      },
+    ],
   },
   {
     id: 'companies',
@@ -119,6 +152,7 @@ export const MENU: readonly MenuItem[] = [
     allRoute: '/companies',
     alsoActiveFor: ['/companies'],
     permission: 'companies:read',
+    exceptRoles: ['SA', 'CA', 'PA'],
   },
   {
     id: 'places',
@@ -129,12 +163,13 @@ export const MENU: readonly MenuItem[] = [
     allRoute: '/places',
     alsoActiveFor: ['/places'],
     permission: 'places:read',
+    exceptRoles: ['SA', 'CA', 'PA'],
   },
   {
     id: 'fidelity',
     requiresGroup: true,
     labelKey: 'MENU.FIDELITY',
-    icon: 'card',
+    icon: 'heart',
     route: '/groups',
     groupPath: 'fidelity/cards',
     children: [
@@ -149,7 +184,7 @@ export const MENU: readonly MenuItem[] = [
       {
         id: 'card-types',
         labelKey: 'MENU.CARD_TYPES',
-        icon: 'card',
+        icon: 'id-card',
         route: '/groups',
         groupPath: 'fidelity/card-types',
         permission: 'fidelity:read',
@@ -191,7 +226,7 @@ export const MENU: readonly MenuItem[] = [
       {
         id: 'products-list',
         labelKey: 'MENU.PRODUCTS_LIST',
-        icon: 'tag',
+        icon: 'package',
         route: '/groups',
         groupPath: 'products',
         permission: 'products:read',
@@ -199,7 +234,7 @@ export const MENU: readonly MenuItem[] = [
       {
         id: 'services-list',
         labelKey: 'MENU.SERVICES_LIST',
-        icon: 'tag',
+        icon: 'wrench',
         route: '/groups',
         groupPath: 'services',
         permission: 'products:read',
@@ -208,7 +243,7 @@ export const MENU: readonly MenuItem[] = [
       {
         id: 'modifiers-list',
         labelKey: 'MENU.MODIFIERS_LIST',
-        icon: 'tag',
+        icon: 'layers',
         route: '/groups',
         groupPath: 'product-modifiers',
         permission: 'products:read',
@@ -217,7 +252,7 @@ export const MENU: readonly MenuItem[] = [
       {
         id: 'tobacco-products-list',
         labelKey: 'MENU.TOBACCO_PRODUCTS_LIST',
-        icon: 'tag',
+        icon: 'cigarette',
         route: '/groups',
         groupPath: 'tobacco-products',
         permission: 'products:read',
@@ -226,7 +261,7 @@ export const MENU: readonly MenuItem[] = [
       {
         id: 'product-categories',
         labelKey: 'MENU.PRODUCT_CATEGORIES',
-        icon: 'tag',
+        icon: 'folder',
         route: '/groups',
         groupPath: 'product-categories',
         permission: 'products:read',
@@ -234,7 +269,7 @@ export const MENU: readonly MenuItem[] = [
       {
         id: 'product-departments',
         labelKey: 'MENU.PRODUCT_DEPARTMENTS',
-        icon: 'tag',
+        icon: 'grid',
         route: '/groups',
         groupPath: 'product-departments',
         permission: 'products:read',
@@ -243,7 +278,7 @@ export const MENU: readonly MenuItem[] = [
       {
         id: 'product-brands',
         labelKey: 'MENU.PRODUCT_BRANDS',
-        icon: 'tag',
+        icon: 'award',
         route: '/groups',
         groupPath: 'product-brands',
         permission: 'products:read',
@@ -251,7 +286,7 @@ export const MENU: readonly MenuItem[] = [
       {
         id: 'product-attribute-groups',
         labelKey: 'MENU.PRODUCT_ATTRIBUTES',
-        icon: 'tag',
+        icon: 'list',
         route: '/groups',
         groupPath: 'product-attribute-groups',
         permission: 'products:read',
@@ -262,7 +297,7 @@ export const MENU: readonly MenuItem[] = [
     id: 'contacts',
     requiresGroup: true,
     labelKey: 'MENU.CONTACTS',
-    icon: 'user',
+    icon: 'contacts',
     route: '/groups',
     groupPath: 'contacts',
     children: [
@@ -296,7 +331,7 @@ export const MENU: readonly MenuItem[] = [
       {
         id: 'stats-dashboard',
         labelKey: 'STATS.DASHBOARD.TITLE',
-        icon: 'chart',
+        icon: 'gauge',
         route: '/groups',
         groupPath: 'stats',
         permission: 'stats:read',
@@ -305,7 +340,7 @@ export const MENU: readonly MenuItem[] = [
       {
         id: 'stats-sales',
         labelKey: 'STATS.SALES.TITLE',
-        icon: 'chart',
+        icon: 'cart',
         route: '/groups',
         groupPath: 'stats/sales',
         permission: 'stats:read',
@@ -314,7 +349,7 @@ export const MENU: readonly MenuItem[] = [
       {
         id: 'stats-payments',
         labelKey: 'STATS.PAYMENTS.TITLE',
-        icon: 'chart',
+        icon: 'wallet',
         route: '/groups',
         groupPath: 'stats/payments',
         permission: 'stats:read',
@@ -323,7 +358,7 @@ export const MENU: readonly MenuItem[] = [
       {
         id: 'stats-devices',
         labelKey: 'STATS.DEVICES.TITLE',
-        icon: 'chart',
+        icon: 'monitor',
         route: '/groups',
         groupPath: 'stats/devices',
         permission: 'stats:read',
@@ -332,7 +367,7 @@ export const MENU: readonly MenuItem[] = [
       {
         id: 'stats-channels',
         labelKey: 'STATS.CHANNELS.TITLE',
-        icon: 'chart',
+        icon: 'share',
         route: '/groups',
         groupPath: 'stats/channels',
         permission: 'stats:read',
@@ -341,7 +376,7 @@ export const MENU: readonly MenuItem[] = [
       {
         id: 'stats-time-slots',
         labelKey: 'STATS.TIME_SLOTS.TITLE',
-        icon: 'chart',
+        icon: 'clock',
         route: '/groups',
         groupPath: 'stats/time-slots',
         permission: 'stats:read',
@@ -350,7 +385,7 @@ export const MENU: readonly MenuItem[] = [
       {
         id: 'stats-categories',
         labelKey: 'STATS.CATEGORIES.TITLE',
-        icon: 'chart',
+        icon: 'pie',
         route: '/groups',
         groupPath: 'stats/categories',
         permission: 'stats:read',
@@ -359,7 +394,7 @@ export const MENU: readonly MenuItem[] = [
       {
         id: 'stats-operators',
         labelKey: 'STATS.OPERATORS.TITLE',
-        icon: 'chart',
+        icon: 'user-check',
         route: '/groups',
         groupPath: 'stats/operators',
         permission: 'stats:read',
@@ -368,7 +403,7 @@ export const MENU: readonly MenuItem[] = [
       {
         id: 'stats-customers',
         labelKey: 'STATS.CUSTOMERS.TITLE',
-        icon: 'chart',
+        icon: 'users',
         route: '/groups',
         groupPath: 'stats/customers',
         permission: 'stats:read',
@@ -377,7 +412,7 @@ export const MENU: readonly MenuItem[] = [
       {
         id: 'stats-advanced',
         labelKey: 'STATS.ADVANCED.TITLE',
-        icon: 'chart',
+        icon: 'table',
         route: '/groups',
         groupPath: 'stats/advanced-report',
         permission: 'stats:read',
@@ -386,7 +421,7 @@ export const MENU: readonly MenuItem[] = [
       {
         id: 'stats-compare',
         labelKey: 'STATS.COMPARE.TITLE',
-        icon: 'chart',
+        icon: 'columns',
         route: '/groups',
         groupPath: 'stats/compare',
         permission: 'stats:read',
@@ -395,7 +430,7 @@ export const MENU: readonly MenuItem[] = [
       {
         id: 'stats-tgm',
         labelKey: 'STATS.TGM.TITLE',
-        icon: 'chart',
+        icon: 'dice',
         route: '/groups',
         groupPath: 'stats/tgm',
         permission: 'stats:read',
@@ -436,7 +471,6 @@ export const MENU: readonly MenuItem[] = [
     // Not 'settings': that icon belongs to the "Impostazioni" entry shown to the same role.
     icon: 'more',
     route: '/tools/new-customer',
-    linksToFirstChild: true,
     children: [
       {
         id: 'new-customer',
@@ -449,7 +483,7 @@ export const MENU: readonly MenuItem[] = [
       {
         id: 'diagnostics',
         labelKey: 'MENU.DIAGNOSTICS',
-        icon: 'log',
+        icon: 'pulse',
         route: '/tools/diagnostics',
         permission: 'places:read',
       },
@@ -464,7 +498,7 @@ export const MENU: readonly MenuItem[] = [
       {
         id: 'tobaccos',
         labelKey: 'MENU.TOBACCOS',
-        icon: 'tag',
+        icon: 'cigarette',
         route: '/tools/tobaccos',
         permission: 'tobaccos:read',
         roles: ['PSA'],
@@ -472,7 +506,7 @@ export const MENU: readonly MenuItem[] = [
       {
         id: 'e-invoicing',
         labelKey: 'MENU.E_INVOICING',
-        icon: 'log',
+        icon: 'receipt',
         route: '/tools/e-invoicing',
         permission: 'eInvoicingAccounts:manage',
         roles: ['PSA'],
@@ -480,7 +514,7 @@ export const MENU: readonly MenuItem[] = [
       {
         id: 'catalog-import-export',
         labelKey: 'MENU.CATALOG_IMPORT_EXPORT',
-        icon: 'tag',
+        icon: 'package',
         route: '/groups',
         groupPath: 'tools/catalog-import-export',
         permission: 'products:read',
@@ -489,7 +523,7 @@ export const MENU: readonly MenuItem[] = [
       {
         id: 'contacts-import-export',
         labelKey: 'MENU.CONTACTS_IMPORT_EXPORT',
-        icon: 'tag',
+        icon: 'contacts',
         route: '/groups',
         groupPath: 'tools/contacts-import-export',
         permission: 'contacts:export',
@@ -498,7 +532,7 @@ export const MENU: readonly MenuItem[] = [
       {
         id: 'cards-import-export',
         labelKey: 'MENU.CARDS_IMPORT_EXPORT',
-        icon: 'tag',
+        icon: 'id-card',
         route: '/groups',
         groupPath: 'tools/fidelity-cards-import-export',
         permission: 'fidelityCards:export',
@@ -507,7 +541,7 @@ export const MENU: readonly MenuItem[] = [
       {
         id: 'tobacco-sync',
         labelKey: 'MENU.TOBACCO_SYNC',
-        icon: 'tag',
+        icon: 'refresh',
         route: '/groups',
         groupPath: 'tools/tobacco-sync',
         permission: 'tobaccos:sync',
@@ -530,7 +564,6 @@ export const MENU: readonly MenuItem[] = [
     labelKey: 'MENU.SETTINGS',
     icon: 'settings',
     route: '/settings/price-list',
-    linksToFirstChild: true,
     children: [
       {
         id: 'price-list',
@@ -543,7 +576,7 @@ export const MENU: readonly MenuItem[] = [
       {
         id: 'countries',
         labelKey: 'MENU.COUNTRIES',
-        icon: 'settings',
+        icon: 'globe',
         route: '/settings/countries',
         permission: 'countries:manage',
         roles: ['PSA'],
@@ -551,7 +584,7 @@ export const MENU: readonly MenuItem[] = [
       {
         id: 'security',
         labelKey: 'MENU.SECURITY',
-        icon: 'settings',
+        icon: 'shield',
         route: '/settings/security',
         permission: 'securityPolicy:manage',
         roles: ['PSA'],
@@ -615,6 +648,7 @@ export function visibleMenu(
       (item.permission === undefined || can(item.permission)) &&
       (item.anyPermission === undefined || item.anyPermission.some(can)) &&
       (item.roles === undefined || (role !== undefined && item.roles.includes(role))) &&
+      (item.exceptRoles === undefined || role === undefined || !item.exceptRoles.includes(role)) &&
       (item.feature === undefined || hasFeature(item.feature)) &&
       (item.requiresGroup === undefined || hasGroup);
     if (!allowed) {
@@ -626,11 +660,7 @@ export function visibleMenu(
     }
     const children = visibleMenu(item.children, can, hasFeature, role, hasGroup);
     if (children.length > 0) {
-      result.push({
-        ...item,
-        children,
-        ...(item.linksToFirstChild === true ? { route: children[0]!.route } : {}),
-      });
+      result.push({ ...item, children });
     }
   }
   return result;

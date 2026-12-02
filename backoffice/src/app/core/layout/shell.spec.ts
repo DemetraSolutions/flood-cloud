@@ -148,14 +148,19 @@ describe('Shell', () => {
       },
     ]);
     const links = root.querySelectorAll<HTMLAnchorElement>('nav a');
-    expect([...links].map((l) => l.getAttribute('href'))).toEqual(['/g', '/page']);
-    expect(links[1].getAttribute('aria-current')).toBe('page');
-    expect(links[1].classList.contains('active')).toBe(true);
+    const group = root.querySelector<HTMLButtonElement>('nav button.menu-link')!;
+    // The group is a button, not a link; the group of the current page is open.
+    expect([...links].map((l) => l.getAttribute('href'))).toEqual(['/page']);
+    expect(links[0].getAttribute('aria-current')).toBe('page');
+    expect(links[0].classList.contains('active')).toBe(true);
     // The parent is never the current page: it only shows that a child is.
-    expect(links[0].classList.contains('active')).toBe(false);
-    expect(links[0].hasAttribute('aria-current')).toBe(false);
-    expect(links[0].classList.contains('has-active')).toBe(true);
-    expect(links[1].classList.contains('has-active')).toBe(false);
+    expect(group.classList.contains('active')).toBe(false);
+    expect(group.hasAttribute('aria-current')).toBe(false);
+    expect(group.classList.contains('has-active')).toBe(true);
+    expect(group.getAttribute('aria-expanded')).toBe('true');
+    expect(group.getAttribute('aria-controls')).toBe('submenu-g');
+    expect(root.querySelector('#submenu-g a')).toBe(links[0]);
+    expect(group.querySelector('.expand-icon')?.classList.contains('expanded')).toBe(true);
   });
 
   it('marks the parent the same way when the current page is not its first child', async () => {
@@ -172,10 +177,11 @@ describe('Shell', () => {
       },
     ]);
     const links = root.querySelectorAll<HTMLAnchorElement>('nav a');
-    expect(links[0].classList.contains('has-active')).toBe(true);
+    const group = root.querySelector('nav button.menu-link')!;
+    expect(group.classList.contains('has-active')).toBe(true);
+    expect(group.classList.contains('active')).toBe(false);
     expect(links[0].classList.contains('active')).toBe(false);
-    expect(links[1].classList.contains('active')).toBe(false);
-    expect(links[2].classList.contains('active')).toBe(true);
+    expect(links[1].classList.contains('active')).toBe(true);
     expect(root.querySelectorAll('nav [aria-current]').length).toBe(1);
   });
 
@@ -227,22 +233,22 @@ describe('Shell', () => {
       );
       harness.detectChanges();
       const base = `/groups/${GROUP}`;
-      expect(hrefs(root)).toEqual([
-        `${base}/stats?period=today&places=a`,
-        `${base}/stats/sales?period=today&places=a`,
-        `${base}/users`,
-      ]);
+      expect(hrefs(root)).toEqual([`${base}/stats/sales?period=today&places=a`, `${base}/users`]);
     });
 
     it('carries nothing outside the section or when there is no filter', async () => {
       const { root, harness } = await render(menu, { role: 'SA', permissions: [] });
-      expect(hrefs(root)[0]).toBe(`/groups/${GROUP}/stats`);
+      // Outside the section the group is closed; opened by hand, its link carries nothing.
+      expect(hrefs(root)).toEqual([`/groups/${GROUP}/users`]);
+      root.querySelector<HTMLButtonElement>('nav button.menu-link')!.click();
+      harness.detectChanges();
+      expect(hrefs(root)[0]).toBe(`/groups/${GROUP}/stats/sales`);
       await harness.navigateByUrl(`/groups/${GROUP}/stats/sales?tab=x`);
       harness.detectChanges();
-      expect(hrefs(root)[1]).toBe(`/groups/${GROUP}/stats/sales`);
+      expect(hrefs(root)[0]).toBe(`/groups/${GROUP}/stats/sales`);
       await harness.navigateByUrl('/page?period=today');
       harness.detectChanges();
-      expect(hrefs(root)[0]).toBe(`/groups/${GROUP}/stats`);
+      expect(hrefs(root)).toEqual([`/groups/${GROUP}/users`]);
     });
   });
 
@@ -354,7 +360,7 @@ describe('Shell', () => {
     });
 
     it('links children of a group entry as well', async () => {
-      const { root } = await render(
+      const { root, harness } = await render(
         [
           {
             id: 'g',
@@ -368,7 +374,125 @@ describe('Shell', () => {
         ],
         { role: 'SA' },
       );
-      expect(hrefs(root)).toEqual(['/g', '/groups/665f1c2e9b1d4a0012ab34a1/users']);
+      expect(hrefs(root)).toEqual([]);
+      root.querySelector<HTMLButtonElement>('nav button.menu-link')!.click();
+      harness.detectChanges();
+      expect(hrefs(root)).toEqual(['/groups/665f1c2e9b1d4a0012ab34a1/users']);
+    });
+  });
+
+  describe('expandable groups', () => {
+    const GROUP = '665f1c2e9b1d4a0012ab34a1';
+    const menu: MenuItem[] = [
+      {
+        id: 'stats',
+        labelKey: 'STATS',
+        icon: 'chart',
+        route: '/groups',
+        children: [
+          {
+            id: 'sales',
+            labelKey: 'SALES',
+            icon: 'cart',
+            route: '/groups',
+            groupPath: 'stats/sales',
+          },
+        ],
+      },
+      {
+        id: 'other',
+        labelKey: 'OTHER',
+        icon: 'folder',
+        route: '/groups',
+        children: [{ id: 'page', labelKey: 'PAGE', icon: 'list', route: '/page' }],
+      },
+    ];
+    const buttons = (root: HTMLElement) => [
+      ...root.querySelectorAll<HTMLButtonElement>('nav button.menu-link'),
+    ];
+    const hrefs = (root: HTMLElement) =>
+      [...root.querySelectorAll('nav a')].map((a) => a.getAttribute('href'));
+
+    it('opens by itself only the group that contains the current page', async () => {
+      const { root } = await render(menu, { role: 'SA', groupId: GROUP });
+      const [stats, other] = buttons(root);
+      expect(stats.getAttribute('aria-expanded')).toBe('false');
+      expect(stats.hasAttribute('aria-controls')).toBe(false);
+      expect(other.getAttribute('aria-expanded')).toBe('true');
+      expect(hrefs(root)).toEqual(['/page']);
+      // Collapsed groups have no children in the page, and their chevron is not turned.
+      expect(root.querySelector('#submenu-stats')).toBeNull();
+      expect(stats.querySelector('.expand-icon')?.classList.contains('expanded')).toBe(false);
+    });
+
+    it('is a real button of type button with the icon of the entry and a chevron', async () => {
+      const { root } = await render(menu, { role: 'SA', groupId: GROUP });
+      const stats = buttons(root)[0];
+      expect(stats.type).toBe('button');
+      expect(stats.textContent).toContain('[STATS]');
+      expect(stats.querySelectorAll('svg').length).toBe(2);
+    });
+
+    it('opens and closes on click and remembers the choice while the user stays on the page', async () => {
+      const { root, harness } = await render(menu, { role: 'SA', groupId: GROUP });
+      buttons(root)[0].click();
+      harness.detectChanges();
+      expect(buttons(root)[0].getAttribute('aria-expanded')).toBe('true');
+      expect(buttons(root)[0].getAttribute('aria-controls')).toBe('submenu-stats');
+      expect(hrefs(root)).toEqual([`/groups/${GROUP}/stats/sales`, '/page']);
+      // The group of the current page can be closed by hand too, and stays closed.
+      buttons(root)[1].click();
+      harness.detectChanges();
+      expect(buttons(root)[1].getAttribute('aria-expanded')).toBe('false');
+      expect(hrefs(root)).toEqual([`/groups/${GROUP}/stats/sales`]);
+      // A closed group still shows that it contains the current page.
+      expect(buttons(root)[1].classList.contains('has-active')).toBe(true);
+      expect(buttons(root)[0].classList.contains('has-active')).toBe(false);
+      buttons(root)[0].click();
+      harness.detectChanges();
+      expect(buttons(root)[0].getAttribute('aria-expanded')).toBe('false');
+    });
+
+    it('opens the group of the page the user navigates to, even if they had closed it', async () => {
+      const { root, harness } = await render(menu, { role: 'SA', groupId: GROUP });
+      buttons(root)[1].click();
+      harness.detectChanges();
+      expect(buttons(root)[1].getAttribute('aria-expanded')).toBe('false');
+      await harness.navigateByUrl(`/groups/${GROUP}/stats/sales`);
+      harness.detectChanges();
+      expect(buttons(root)[0].getAttribute('aria-expanded')).toBe('true');
+      expect(buttons(root)[0].classList.contains('has-active')).toBe(true);
+      // The group the user left stays as they chose (closed).
+      expect(buttons(root)[1].getAttribute('aria-expanded')).toBe('false');
+      await harness.navigateByUrl('/page');
+      harness.detectChanges();
+      expect(buttons(root)[1].getAttribute('aria-expanded')).toBe('true');
+      // The group opened by the previous navigation closes again: it no longer holds the page.
+      expect(buttons(root)[0].getAttribute('aria-expanded')).toBe('false');
+    });
+
+    it('does not close the mobile drawer when a group is toggled, but does when a page is chosen', async () => {
+      const { root, harness } = await render(menu, { role: 'SA', groupId: GROUP });
+      const toggle = root.querySelector<HTMLButtonElement>('.menu-toggle')!;
+      toggle.click();
+      harness.detectChanges();
+      expect(toggle.getAttribute('aria-expanded')).toBe('true');
+      buttons(root)[0].click();
+      harness.detectChanges();
+      expect(toggle.getAttribute('aria-expanded')).toBe('true');
+      expect(root.querySelector('nav')!.classList.contains('open')).toBe(true);
+      root.querySelector<HTMLAnchorElement>('nav a')!.click();
+      harness.detectChanges();
+      expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    });
+
+    it('gives the child entries their own icon, different from the group', async () => {
+      const { root } = await render(menu, { role: 'SA', groupId: GROUP });
+      const paths = (el: Element) =>
+        [...el.querySelectorAll('path')].map((p) => p.getAttribute('d'));
+      const [groupIcon] = paths(buttons(root)[1]);
+      const [childIcon] = paths(root.querySelector('nav a')!);
+      expect(childIcon).not.toBe(groupIcon);
     });
   });
 

@@ -59,6 +59,15 @@ p {
   margin-inline-end: auto;
 }
 
+/* A row of buttons inside a panel: they wrap and never touch each other. */
+.actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0;
+}
+
 /*
  * List filters are aligned to the top, so a field with a hint below it does not push the others
  * out of line; checkboxes and buttons sit in the middle of the row, next to the inputs.

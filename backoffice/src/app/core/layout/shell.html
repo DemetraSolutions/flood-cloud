@@ -52,35 +52,53 @@
       <ul>
         @for (item of menu(); track item.id) {
           <li>
-            <a
-              [routerLink]="link(item)"
-              [queryParams]="queryOf(item)"
-              [class.active]="activeIds().has(item.id)"
-              [class.has-active]="activeParents().has(item.id)"
-              [attr.aria-current]="activeIds().has(item.id) ? 'page' : null"
-            >
-              <fc-icon [name]="item.icon" />
-              {{ item.labelKey | t }}
-              @if (item.badge === 'securityAlerts' && alertBadge(); as badge) {
-                <fc-count-badge [text]="badge.text" [label]="badge.label" />
+            @if (item.children; as children) {
+              <button
+                type="button"
+                class="menu-link"
+                [class.has-active]="activeParents().has(item.id)"
+                [attr.aria-expanded]="isOpen(item.id)"
+                [attr.aria-controls]="isOpen(item.id) ? 'submenu-' + item.id : null"
+                (click)="toggleGroup(item.id, $event)"
+              >
+                <fc-icon [name]="item.icon" />
+                {{ item.labelKey | t }}
+                <fc-icon
+                  name="chevron-down"
+                  class="expand-icon"
+                  [class.expanded]="isOpen(item.id)"
+                />
+              </button>
+              @if (isOpen(item.id)) {
+                <ul [id]="'submenu-' + item.id">
+                  @for (child of children; track child.id) {
+                    <li>
+                      <a
+                        [routerLink]="link(child)"
+                        [queryParams]="queryOf(child)"
+                        [class.active]="activeIds().has(child.id)"
+                        [attr.aria-current]="activeIds().has(child.id) ? 'page' : null"
+                      >
+                        <fc-icon [name]="child.icon" />
+                        {{ child.labelKey | t }}
+                      </a>
+                    </li>
+                  }
+                </ul>
               }
-            </a>
-            @if (item.children) {
-              <ul>
-                @for (child of item.children; track child.id) {
-                  <li>
-                    <a
-                      [routerLink]="link(child)"
-                      [queryParams]="queryOf(child)"
-                      [class.active]="activeIds().has(child.id)"
-                      [attr.aria-current]="activeIds().has(child.id) ? 'page' : null"
-                    >
-                      <fc-icon [name]="child.icon" />
-                      {{ child.labelKey | t }}
-                    </a>
-                  </li>
+            } @else {
+              <a
+                [routerLink]="link(item)"
+                [queryParams]="queryOf(item)"
+                [class.active]="activeIds().has(item.id)"
+                [attr.aria-current]="activeIds().has(item.id) ? 'page' : null"
+              >
+                <fc-icon [name]="item.icon" />
+                {{ item.labelKey | t }}
+                @if (item.badge === 'securityAlerts' && alertBadge(); as badge) {
+                  <fc-count-badge [text]="badge.text" [label]="badge.label" />
                 }
-              </ul>
+              </a>
             }
           </li>
         }

@@ -1,5 +1,6 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { ActionOutcome } from '../../shared/ui/action-bar/action-outcome';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { backend, errorBody, settle } from '../../../testing/api';
 import {
