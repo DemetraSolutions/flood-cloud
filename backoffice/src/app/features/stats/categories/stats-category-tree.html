@@ -1,0 +1,79 @@
+<div class="scroll" role="region" tabindex="0" [attr.aria-label]="caption()">
+  <table [attr.aria-busy]="busy() ? 'true' : null">
+    <caption class="visually-hidden">
+      {{
+        caption()
+      }}
+    </caption>
+    <thead>
+      <tr>
+        @for (header of headers(); track $index) {
+          <th scope="col" [attr.data-align]="$first ? 'start' : 'end'">{{ header }}</th>
+        }
+      </tr>
+    </thead>
+    @if (busy()) {
+      <tbody>
+        <tr>
+          <td [attr.colspan]="headers().length"><fc-skeleton [lines]="4" /></td>
+        </tr>
+      </tbody>
+    } @else if (lines().length === 0) {
+      <tbody>
+        <tr>
+          <td [attr.colspan]="headers().length">
+            <fc-empty-state
+              [title]="'TABLE.EMPTY.TITLE' | t"
+              [message]="'TABLE.EMPTY.MESSAGE' | t"
+            />
+          </td>
+        </tr>
+      </tbody>
+    } @else {
+      <tbody>
+        @for (line of lines(); track line.key) {
+          <tr>
+            <th scope="row">
+              <span class="name" [style.padding-inline-start.rem]="line.level * 1.25">
+                @if (line.branch) {
+                  <button
+                    type="button"
+                    class="toggle"
+                    [attr.aria-expanded]="line.expanded"
+                    [attr.aria-label]="
+                      (line.expanded ? 'STATS.TREE.COLLAPSE' : 'STATS.TREE.EXPAND')
+                        | t: { name: line.name }
+                    "
+                    (click)="toggle(line.id!)"
+                  >
+                    <span aria-hidden="true">{{ line.expanded ? '▾' : '▸' }}</span>
+                  </button>
+                } @else {
+                  <span class="toggle" aria-hidden="true"></span>
+                }
+                @if (line.openable) {
+                  <button type="button" class="link" (click)="open.emit(line.id!)">
+                    {{ line.name }}
+                  </button>
+                } @else {
+                  {{ line.name }}
+                }
+              </span>
+            </th>
+            @for (cell of line.cells; track $index) {
+              <td data-align="end">{{ cell }}</td>
+            }
+          </tr>
+        }
+      </tbody>
+      <tfoot>
+        <tr>
+          <th scope="row">{{ 'STATS.TOTAL' | t }}</th>
+          @for (cell of totals(); track $index) {
+            <td data-align="end">{{ cell }}</td>
+          }
+        </tr>
+      </tfoot>
+    }
+  </table>
+</div>

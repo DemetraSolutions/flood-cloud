@@ -1,0 +1,85 @@
+@if (filters.scope() !== 'none') {
+  <form
+    class="bar"
+    novalidate
+    (submit)="$event.preventDefault()"
+    [attr.aria-label]="'STATS.FILTER.LABEL' | t"
+  >
+    @if (filters.scope() === 'full' || filters.scope() === 'period') {
+      <fc-select
+        class="period"
+        [label]="'STATS.FILTER.PERIOD' | t"
+        [options]="periodOptions()"
+        [value]="filters.preset()"
+        (valueChange)="onPreset($event)"
+      />
+      @if (filters.preset() === 'custom') {
+        <fc-text-field
+          type="date"
+          [label]="'STATS.FILTER.FROM' | t"
+          [value]="filters.customFrom()"
+          (valueChange)="filters.setDay('from', $event)"
+        />
+        <fc-text-field
+          type="date"
+          [label]="'STATS.FILTER.TO' | t"
+          [value]="filters.customTo()"
+          (valueChange)="filters.setDay('to', $event)"
+        />
+      }
+      @if (filters.scope() === 'full') {
+        <fc-text-field
+          type="time"
+          [label]="'STATS.FILTER.FROM_TIME' | t"
+          [value]="filters.fromTime()"
+          (valueChange)="filters.setTime('from', $event)"
+        />
+        <fc-text-field
+          type="time"
+          [label]="'STATS.FILTER.TO_TIME' | t"
+          [value]="filters.toTime()"
+          (valueChange)="filters.setTime('to', $event)"
+        />
+      }
+    }
+    <details class="places">
+      <summary>
+        <span class="caption">{{ 'STATS.FILTER.PLACES' | t }}</span>
+        <span class="summary-text">{{ placesSummary() }}</span>
+      </summary>
+      <div class="places-panel">
+        @if (places.error() !== undefined) {
+          <p role="alert">{{ 'STATS.FILTER.PLACES_ERROR' | t }}</p>
+          <button fc-button variant="secondary" (click)="places.reload()">
+            {{ 'COMMON.RETRY' | t }}
+          </button>
+        } @else if (places.isLoading()) {
+          <p role="status">{{ 'COMMON.LOADING' | t }}</p>
+        } @else {
+          @if (chosen().size > 0) {
+            <button fc-button variant="ghost" (click)="filters.setPlaces([])">
+              {{ 'STATS.FILTER.ALL_PLACES' | t }}
+            </button>
+          }
+          <ul>
+            @for (place of placeItems(); track place.id) {
+              <li>
+                <fc-checkbox
+                  [label]="place.name"
+                  [checked]="chosen().has(place.id)"
+                  (checkedChange)="togglePlace(place.id, $event)"
+                />
+              </li>
+            }
+          </ul>
+        }
+      </div>
+    </details>
+  </form>
+  @if (resolvedText(); as days) {
+    <p class="resolved">{{ days }}</p>
+  }
+  @if (filters.issue(); as issue) {
+    <p class="issue" role="alert">{{ 'STATS.ISSUE.' + issue.toUpperCase() | t }}</p>
+  }
+}

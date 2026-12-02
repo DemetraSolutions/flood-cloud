@@ -1,0 +1,88 @@
+<div class="toolbar no-print">
+  <fc-stats-export [request]="exportSource()" route="advanced-report/export" />
+</div>
+<div class="controls no-print">
+  <fc-stats-operator-filter
+    [operators]="operatorItems()"
+    [chosen]="chosenOperators()"
+    [state]="usersState()"
+    (chosenChange)="pickOperators($event)"
+    (retry)="users.reload()"
+  />
+  <fc-stats-customer-filter
+    [chosen]="chosenCustomers()"
+    [names]="customerNames()"
+    [search]="searchCustomers"
+    [canAdd]="canAddCustomer()"
+    (add)="addCustomer($event)"
+    (remove)="removeCustomer($event)"
+  />
+  <fieldset class="switches">
+    <legend>{{ 'STATS.ADVANCED.SWITCHES' | t }}</legend>
+    @for (name of switches; track name) {
+      <fc-checkbox
+        [label]="'STATS.ADVANCED.SWITCH.' + name | t"
+        [checked]="checked(name) && (name !== 'logs' || !logsBlocked())"
+        [disabled]="name === 'logs' && logsBlocked()"
+        [hint]="name === 'logs' && logsBlocked() ? ('STATS.ADVANCED.LOGS_BLOCKED' | t) : null"
+        (checkedChange)="toggle(name, $event)"
+      />
+    }
+  </fieldset>
+</div>
+@if (daysInExport()) {
+  <p class="notice" role="status">
+    {{ 'STATS.ADVANCED.DAYS_IN_EXPORT' | t: { days: maxDays } }}
+  </p>
+}
+@if (stats.errorMessage(); as message) {
+  <fc-error-state
+    [title]="'ERRORS.GENERIC.TITLE' | t"
+    [message]="message"
+    [requestId]="stats.requestId()"
+    (retry)="stats.reload()"
+  />
+} @else {
+  @if (stats.loading()) {
+    <fc-stats-progress-bar [progress]="stats.progress()" (cancel)="stats.cancel()" />
+  }
+  @if (answer(); as data) {
+    <div class="subjects" [attr.aria-busy]="stats.loading() ? 'true' : null">
+      @if (data.logs.beyondRetention) {
+        <p class="notice" role="status">
+          {{ 'STATS.ADVANCED.LOGS_NOTICE' | t: { days: data.logs.retentionDays } }}
+        </p>
+      }
+      @if (data.omitted.length > 0) {
+        <p class="notice" role="status">{{ 'STATS.ADVANCED.OMITTED_NOTICE' | t }}</p>
+      }
+      <fc-stats-advanced-subject
+        [title]="'STATS.ADVANCED.GRAND' | t"
+        [items]="data.blocks.grand.items"
+        [opened]="true"
+      />
+      @if (data.blocks.companies.length > 0) {
+        <h3>{{ 'STATS.ADVANCED.COMPANIES' | t }}</h3>
+        @for (company of data.blocks.companies; track $index) {
+          <fc-stats-advanced-subject
+            [title]="company.label ?? unknown()"
+            [items]="company.block.items"
+          />
+        }
+      }
+      @if (data.blocks.places.length > 0) {
+        <h3>{{ 'STATS.ADVANCED.PLACES' | t }}</h3>
+        @for (place of data.blocks.places; track place.id) {
+          <fc-stats-advanced-subject [title]="place.name ?? unknown()" [items]="itemsOf(place)">
+            @if (daysByPlace().get(place.id); as days) {
+              <h4>{{ 'STATS.ADVANCED.DAYS' | t }}</h4>
+              @for (day of days; track day.title) {
+                <fc-stats-advanced-subject [title]="day.title" [items]="day.items" />
+              }
+            }
+          </fc-stats-advanced-subject>
+        }
+      }
+    </div>
+  }
+}

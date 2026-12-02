@@ -37,6 +37,7 @@ const CONTACT: Contact = {
   contactGroupId: 'cg1',
   priceListId: 'pl1',
   notes: 'Note',
+  profilingOptOut: true,
   person: {
     firstName: 'Anna',
     lastName: 'Verdi',
@@ -99,6 +100,7 @@ describe('toModel', () => {
       customer: true,
       supplier: false,
       notes: '',
+      profilingOptOut: false,
       cards: [],
       services: [],
       account: { email: '', phone: '' },
@@ -138,6 +140,7 @@ describe('toModel', () => {
     expect(model.customer).toBe(true);
     expect(model.supplier).toBe(false);
     expect(model.code).toBe('C-1');
+    expect(model.profilingOptOut).toBe(true);
     expect(model.contactGroupId).toBe('cg1');
     expect(model.person.discountPercent).toBe('5');
     expect(model.person.address.areaCode).toBe('MI');
@@ -261,12 +264,14 @@ describe('patchBody', () => {
     expect(
       edit((model) => {
         model.notes = 'Altro';
+        model.profilingOptOut = false;
         model.person.address.city = 'Roma';
         model.eInvoicing.splitPayment = false;
         model.account.email = '';
       }),
     ).toEqual({
       notes: 'Altro',
+      profilingOptOut: false,
       person: { address: { city: 'Roma' } },
       eInvoicing: { splitPayment: false },
       account: { email: null },

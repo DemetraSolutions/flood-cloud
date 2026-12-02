@@ -4,6 +4,7 @@ import { ACTION_CATALOG, ACTIVITY_ALERT_ACTIONS } from '../../shared/activity-lo
 import { AppError } from '../../shared/http/errors.ts';
 import { listParamsOf } from '../../shared/http/list.ts';
 import type { AuthPrincipal } from '../../shared/security/scope/principal.ts';
+import { isUmActive } from '../../shared/security/um-elevation.ts';
 import { ACTIVITY_LOG_LIST } from './activity-log.list.ts';
 import { outranksViewer, toActivityEntry } from './activity-log.mapper.ts';
 import type { ActivityEntryView } from './activity-log.mapper.ts';
@@ -41,14 +42,16 @@ export interface ActivityLogService {
    * Lists the entries the caller may read, newest first. The scope is always applied: a PSA reads
    * everything, a dealer the entries of his groups, a group administrator those of his group, a company or
    * place administrator his own actions; the `error` category is the PSA's alone. A `groupId` filter outside
-   * the caller's perimeter yields an empty page.
+   * the caller's perimeter yields an empty page. The entries of the sales that are not fiscal (`metadata.nonFiscal`) are shown only while the session of the request has the UM elevation (decision of 2026-11-30): without it they
+   * are left out, as if they were not there.
    *
    * @param principal The authenticated caller.
    * @param query Validated query.
+   * @param umUntil End of the UM elevation of the session of the request (`res.locals.statsUmUntil`), `null` without one.
    * @throws {AppError} `FORBIDDEN` when a caller who is not a PSA asks for the `error` category or for an action of it;
    * `VALIDATION_ERROR` when `to` precedes `from` or the period exceeds {@link MAX_PERIOD_DAYS} days.
    */
-  list(principal: AuthPrincipal, query: ActivityLogQuery): Promise<ActivityLogPage>;
+  list(principal: AuthPrincipal, query: ActivityLogQuery, umUntil: Date | null): Promise<ActivityLogPage>;
   /**
    * Counts the alert entries (`ACTIVITY_ALERT_ACTIONS`) since an instant, inside the perimeter the caller already reads in the list
    * (a PSA all, a dealer his groups, a group administrator his group, anybody else his own actions).
@@ -94,7 +97,7 @@ export function createActivityLogService(repository: ActivityLogRepository, now:
       return { count: Math.min(total, ALERTS_COUNT_CAP), capped: total > ALERTS_COUNT_CAP };
     },
 
-    list: async (principal, query) => {
+    list: async (principal, query, umUntil) => {
       const errorAction = query.action !== undefined && ACTION_CATALOG.get(query.action)?.categories.includes('error') === true;
       if ((query.category === 'error' || errorAction) && principal.scope.kind !== 'platform') {
         throw new AppError('FORBIDDEN');
@@ -120,6 +123,9 @@ export function createActivityLogService(repository: ActivityLogRepository, now:
       }
       if (query.requestId !== undefined) {
         conditions.push({ requestId: query.requestId });
+      }
+      if (!isUmActive(umUntil, now())) {
+        conditions.push({ 'metadata.nonFiscal': { $ne: true } });
       }
       const { items, page } = await repository.list(principal, { $and: conditions }, listParamsOf(query, ACTIVITY_LOG_LIST));
       const actorIds = new Map<string, ObjectId>();

@@ -2,6 +2,9 @@ import type { Document, ObjectId } from 'mongodb';
 import type { Databases } from '../../db/databases.ts';
 import type { GroupDatabasePurger } from '../../db/group-database-purger.ts';
 import { createApiKeysRepository } from '../../modules/api-keys/api-keys.repository.ts';
+import { createMcpCredentialsRevoker } from '../../modules/mcp-oauth/mcp-credentials.ts';
+import { createOAuthGrantsRepository } from '../../modules/mcp-oauth/oauth-grants.repository.ts';
+import { createMcpTokensRepository } from '../../modules/mcp-tokens/mcp-tokens.repository.ts';
 import { createSessionsRepository } from '../../modules/sessions/sessions.repository.ts';
 import { createCredentialsRepository } from '../../modules/users/credentials.repository.ts';
 import { buildActivityDocument } from '../../shared/activity-log/activity-log.ts';
@@ -18,7 +21,7 @@ export const USER_BATCH = 100;
 export const EVENT_RETENTION_DAYS = 365;
 
 /**
- * The steps of the purge of one group, in order: the users (with their sessions and credentials) and the dependent data of the common database first, so nobody can
+ * The steps of the purge of one group, in order: the users (with their sessions, MCP tokens and credentials) and the dependent data of the common database first, so nobody can
  * work on a group whose data is going away, then the copies of its companies and places, then the group database, and last the group document. `start` is the moment before
  * the group document is read again. The hook is called when a step has finished; the tests use it to inject failures and concurrent changes, the real run passes none.
  */
@@ -64,9 +67,9 @@ export type GroupOutcome =
   | { readonly status: 'failed'; readonly errorName: string };
 
 /**
- * Deletes, in batches and inside one transaction each, the users of a group that have a group role, with their sessions, credentials and idempotency keys.
- * It uses the very deletions of the permanent delete of a single user (`sessions.deleteAllOfUser`, `credentials.delete`, and the user document), and never a `PSA` or a `D`.
- * The sessions and credentials of a batch are deleted only for the users the same transaction finds with the filter, and the user documents are deleted last
+ * Deletes, in batches and inside one transaction each, the users of a group that have a group role, with their sessions, MCP tokens and OAuth grants, credentials and idempotency keys.
+ * It uses the very deletions of the permanent delete of a single user (`sessions.deleteAllOfUser`, `mcpCredentials.deleteAllOfUser` (personal tokens and OAuth grants), `credentials.delete`, and the user document), and never a `PSA` or a `D`.
+ * The sessions, MCP tokens and credentials of a batch are deleted only for the users the same transaction finds with the filter, and the user documents are deleted last
  * with the same filter again, so a user is never left without its dependants nor deleted without them.
  *
  * @returns How many users and idempotency keys were deleted.
@@ -75,6 +78,7 @@ async function deleteGroupUsers(databases: Databases, groupId: ObjectId): Promis
   const users = databases.common().collection('users');
   const idempotency = databases.common().collection('idempotencyKeys');
   const sessions = createSessionsRepository(databases);
+  const mcpCredentials = createMcpCredentialsRevoker(createMcpTokensRepository(databases), createOAuthGrantsRepository(databases));
   const credentials = createCredentialsRepository(databases);
   const filter = groupUsersFilter(groupId);
   let deleted = { users: 0, idempotencyKeys: 0 };
@@ -85,6 +89,7 @@ async function deleteGroupUsers(databases: Databases, groupId: ObjectId): Promis
       const ids = found.map((document) => document._id as ObjectId);
       for (const id of ids) {
         await sessions.deleteAllOfUser(id, session);
+        await mcpCredentials.deleteAllOfUser(id, session);
         await credentials.delete(id, session);
       }
       const keys = await idempotency.deleteMany({ principal: { $in: ids.map((id) => id.toHexString()) } }, { session });

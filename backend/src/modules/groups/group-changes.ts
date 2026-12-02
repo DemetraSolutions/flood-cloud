@@ -56,6 +56,7 @@ export function changesOf(before: Group, patch: PatchGroupBody): GroupChanges {
     ...(stats?.compressProductsCategories !== undefined && stats.compressProductsCategories !== before.statsSettings.compressProductsCategories
       ? { compressProductsCategories: stats.compressProductsCategories }
       : {}),
+    ...(stats?.crmProfilingMonths !== undefined && stats.crmProfilingMonths !== before.statsSettings.crmProfilingMonths ? { crmProfilingMonths: stats.crmProfilingMonths } : {}),
     ...(stats?.timeSlots !== undefined && !isDeepStrictEqual(stats.timeSlots, before.statsSettings.timeSlots) ? { timeSlots: stats.timeSlots } : {}),
   };
   const publicApi = (Object.entries(patch.publicApi ?? {}) as Array<[keyof PublicApiSettings, boolean | number]>).filter(([name, value]) => before.publicApi[name] !== value);

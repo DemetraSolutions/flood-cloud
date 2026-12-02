@@ -1,0 +1,177 @@
+import { TestRequest } from '@angular/common/http/testing';
+import { Provider } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter, Route, withComponentInputBinding } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { routes } from '../app/app.routes';
+import { I18nService } from '../app/core/i18n/i18n.service';
+import { ReferenceStore } from '../app/core/reference/reference-store';
+import { CHART_RUNTIME } from '../app/shared/ui/chart/chart-runtime';
+import { StatsMeta, StatsResponse, StatsResult, StatsRow } from '../app/features/stats/stats.types';
+import { API, backend, provideApiTesting } from './api';
+import { signIn } from './session';
+
+/** Group of the statistics tests. */
+export const STATS_GROUP = '665f1c2e9b1d4a0012ab34a1';
+/** Full URL of the streamed query of the statistics of {@link STATS_GROUP}. */
+export const STATS_QUERY_URL = `${API}/v1/groups/${STATS_GROUP}/stats/query/stream`;
+/** Full URL of the currencies of the group, read by the formats of the section. */
+export const STATS_CURRENCIES_URL = `${API}/v1/groups/${STATS_GROUP}/lookup/currencies`;
+
+function statsRoute(): Route {
+  const find = (list: readonly Route[]): Route | undefined => {
+    for (const item of list) {
+      if (item.path === 'groups/:groupId/stats') {
+        return item;
+      }
+      const found = find(item.children ?? []);
+      if (found !== undefined) {
+        return found;
+      }
+    }
+    return undefined;
+  };
+  return find(routes) as Route;
+}
+
+/** An answer to one query. */
+export function statsResult(
+  rows: readonly StatsRow[],
+  totals: Readonly<Record<string, number | null>> = {},
+  truncated = false,
+): StatsResult {
+  return { rows, totals, truncated };
+}
+
+/** An answer of the server with the given results (`meta.period` is 1 to 30 November by default). */
+export function statsAnswer(
+  results: Readonly<Record<string, StatsResult>>,
+  meta: Partial<StatsMeta> = {},
+): StatsResponse {
+  return {
+    meta: {
+      source: 'raw',
+      timezone: 'Europe/Rome',
+      um: false,
+      places: [{ id: 'p1', timezone: 'Europe/Rome', dayStart: '05:00', dayStartSource: 'place' }],
+      range: null,
+      period: { from: '2026-11-01', to: '2026-11-30' },
+      ...meta,
+    },
+    results,
+  };
+}
+
+/** The NDJSON a stream route answers with a result: one progress line, then the `result` line. */
+export function statsStreamText(data: StatsResponse): string {
+  return `${JSON.stringify({ type: 'progress', done: 0, total: 1 })}\n${JSON.stringify({ type: 'result', data })}\n`;
+}
+
+/** Doubles of the chart library and of the observer of sizes, which jsdom lacks: call it before creating a chart. */
+export function fakeChartRuntime() {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe = vi.fn();
+      disconnect = vi.fn();
+    },
+  );
+  const options: unknown[] = [];
+  return {
+    options,
+    provider: {
+      provide: CHART_RUNTIME,
+      useValue: async () => ({
+        create: () => ({
+          setOption: (option: unknown) => options.push(option),
+          resize: vi.fn(),
+          dispose: vi.fn(),
+        }),
+      }),
+    },
+  };
+}
+
+/**
+ * Opens the statistics of the group at `url` (the real routes: the shell with the filter bar and
+ * the page), the stores being one, Bar Roma, and answers the currencies of the group with euros.
+ */
+export async function openStats(
+  url: string,
+  options: { role?: 'SA' | 'PSA'; providers?: Provider[] } = {},
+) {
+  const charts = fakeChartRuntime();
+  TestBed.configureTestingModule({
+    providers: [
+      ...provideApiTesting(),
+      charts.provider,
+      ...(options.providers ?? []),
+      {
+        provide: ReferenceStore,
+        useValue: {
+          page: async () => ({
+            data: [{ id: '665f1c2e9b1d4a0012ab3421', name: 'Bar Roma' }],
+            page: { limit: 100, next: null },
+          }),
+        },
+      },
+      provideRouter([statsRoute()], withComponentInputBinding()),
+    ],
+  });
+  vi.spyOn(TestBed.inject(I18nService), 't').mockImplementation((key, params) =>
+    params === undefined ? key : `${key} ${JSON.stringify(params)}`,
+  );
+  signIn({ role: options.role ?? 'SA', permissions: ['stats:read'] });
+  const harness = await RouterTestingHarness.create();
+  await harness.navigateByUrl(url);
+  const root = harness.fixture.nativeElement as HTMLElement;
+  const settle = async () => {
+    TestBed.tick();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    TestBed.tick();
+    harness.fixture.detectChanges();
+  };
+  await settle();
+  backend()
+    .match(STATS_CURRENCIES_URL)
+    .forEach((request) => request.flush({ data: [{ code: 'EUR' }] }));
+  await settle();
+  return { harness, root, settle, charts };
+}
+
+/** The statistics queries not answered yet. */
+export function pendingQueries(): TestRequest[] {
+  return backend().match(STATS_QUERY_URL);
+}
+
+/** Intl separates the amount and the symbol with a non-breaking space: compare with a plain one. */
+export const plainText = (text: string) => text.replace(/[\u00a0\u202f]/g, ' ');
+
+/**
+ * Opens a page of the statistics and gives what its tests need: the pending request, a way to
+ * answer it and to find the block with a title.
+ */
+export async function openStatsPage(url: string, providers: Provider[] = []) {
+  const page = await openStats(url, { providers });
+  return {
+    ...page,
+    /** The request of the page. */
+    request: () => backend().expectOne(STATS_QUERY_URL),
+    async answer(body: StatsResponse) {
+      backend().expectOne(STATS_QUERY_URL).flush(statsStreamText(body));
+      await page.settle();
+    },
+    /** The block (`fc-stats-section`) with this title. */
+    section: (title: string) =>
+      [...page.root.querySelectorAll('fc-stats-section')].find(
+        (node) => node.querySelector('h2')!.textContent === title,
+      )!,
+  };
+}
+
+/** The cells of the rows (or of the totals line) of the table of a block. */
+export function tableCells(block: Element, part: 'tbody' | 'tfoot' = 'tbody') {
+  return [...block.querySelectorAll(`fc-stats-table ${part} tr`)].map((row) =>
+    [...row.children].map((cell) => plainText(cell.textContent!.trim())),
+  );
+}

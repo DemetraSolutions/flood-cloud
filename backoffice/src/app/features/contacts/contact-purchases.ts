@@ -10,7 +10,7 @@ import { DEFAULT_LANGUAGE } from '../../core/i18n/language';
 import { TPipe } from '../../core/i18n/t-pipe';
 import { ReferenceApi } from '../../core/reference/reference-api';
 import { ReferenceStore } from '../../core/reference/reference-store';
-import { NonFiscalMode } from '../../core/sales/non-fiscal-mode';
+import { UmMode } from '../../core/um/um-mode';
 import { CursorPaginator } from '../../shared/ui/cursor-paginator/cursor-paginator';
 import { DataTable } from '../../shared/ui/data-table/data-table';
 import { TableColumn } from '../../shared/ui/data-table/data-table.types';
@@ -46,13 +46,23 @@ import {
  */
 @Component({
   selector: 'fc-contact-purchases',
-  imports: [CellTemplate, CursorPaginator, DataTable, ErrorState, RouterLink, Select, StatusBadge, TextField, TPipe],
+  imports: [
+    CellTemplate,
+    CursorPaginator,
+    DataTable,
+    ErrorState,
+    RouterLink,
+    Select,
+    StatusBadge,
+    TextField,
+    TPipe,
+  ],
   templateUrl: './contact-purchases.html',
   styleUrl: './contact-purchases.css',
 })
 export class ContactPurchases {
   private readonly i18n = inject(I18nService);
-  private readonly mode = inject(NonFiscalMode);
+  private readonly mode = inject(UmMode);
   private readonly features = inject(GroupFeatures);
   private readonly reference = inject(ReferenceApi);
   private readonly store = inject(ReferenceStore);
@@ -66,7 +76,9 @@ export class ContactPurchases {
   protected readonly from = signal('');
   protected readonly to = signal('');
   protected readonly placeId = signal('');
-  protected readonly rangeError = computed(() => this.from() !== '' && this.to() !== '' && this.from() > this.to());
+  protected readonly rangeError = computed(
+    () => this.from() !== '' && this.to() !== '' && this.from() > this.to(),
+  );
   private readonly filter = computed<SaleFilter>(() => ({
     contactId: this.contactId(),
     placeId: this.placeId(),
@@ -74,23 +86,36 @@ export class ContactPurchases {
     to: this.to(),
   }));
   /** What the reads send, `null` while the period is not valid. */
-  private readonly params = computed(() => (this.rangeError() ? null : saleParams(this.filter(), this.mode.nonFiscalVisible())));
+  private readonly params = computed(() =>
+    this.rangeError() ? null : saleParams(this.filter(), this.mode.active()),
+  );
 
   private readonly places = resource({
     params: () => this.groupId(),
     loader: ({ params }) => loadAll(this.store, params, 'places'),
   });
   protected readonly placeOptions = computed<SelectOption[]>(() =>
-    (this.places.hasValue() ? this.places.value() : []).map((place) => ({ value: place.id, label: place.name })),
+    (this.places.hasValue() ? this.places.value() : []).map((place) => ({
+      value: place.id,
+      label: place.name,
+    })),
   );
 
   // The pages: back to the first one when the filters or the UM mode change.
   protected readonly limit = signal(25);
   private readonly scope = computed(() => `${this.groupId()}|${JSON.stringify(this.params())}`);
-  protected readonly cursor = linkedSignal<string, string | null>({ source: this.scope, computation: () => null });
-  protected readonly cursorStack = linkedSignal<string, readonly (string | null)[]>({ source: this.scope, computation: () => [] });
+  protected readonly cursor = linkedSignal<string, string | null>({
+    source: this.scope,
+    computation: () => null,
+  });
+  protected readonly cursorStack = linkedSignal<string, readonly (string | null)[]>({
+    source: this.scope,
+    computation: () => [],
+  });
 
-  private readonly baseUrl = computed(() => `/v1/groups/${encodeURIComponent(this.groupId())}/sales`);
+  private readonly baseUrl = computed(
+    () => `/v1/groups/${encodeURIComponent(this.groupId())}/sales`,
+  );
   protected readonly summary = httpResource<ApiData<SaleSummary>>(() => {
     const params = this.params();
     return params === null ? undefined : { url: `${this.baseUrl()}/summary`, params };
@@ -106,20 +131,33 @@ export class ContactPurchases {
       params: { ...params, limit: this.limit(), ...(cursor === null ? {} : { cursor }) },
     };
   });
-  protected readonly rows = computed(() => (this.entries.hasValue() ? this.entries.value().data : []));
-  protected readonly nextCursor = computed(() => (this.entries.hasValue() ? this.entries.value().page.next : null));
-  protected readonly totals = computed(() => (this.summary.hasValue() ? this.summary.value().data : null));
+  protected readonly rows = computed(() =>
+    this.entries.hasValue() ? this.entries.value().data : [],
+  );
+  protected readonly nextCursor = computed(() =>
+    this.entries.hasValue() ? this.entries.value().page.next : null,
+  );
+  protected readonly totals = computed(() =>
+    this.summary.hasValue() ? this.summary.value().data : null,
+  );
 
   // The names of the companies and stores of the rows.
   private readonly namesRead = resource({
-    params: () => (this.rows().length === 0 ? undefined : { groupId: this.groupId(), rows: this.rows() }),
+    params: () =>
+      this.rows().length === 0 ? undefined : { groupId: this.groupId(), rows: this.rows() },
     loader: ({ params }) => loadSaleNames(this.reference, params.groupId, params.rows),
   });
-  private readonly names = computed(() => (this.namesRead.hasValue() ? this.namesRead.value() : null));
+  private readonly names = computed(() =>
+    this.namesRead.hasValue() ? this.namesRead.value() : null,
+  );
 
   // The failure of either read.
-  protected readonly failed = computed(() => this.entries.error() !== undefined || this.summary.error() !== undefined);
-  protected readonly loadError = computed(() => apiErrorOf(this.entries.error() ?? this.summary.error()));
+  protected readonly failed = computed(
+    () => this.entries.error() !== undefined || this.summary.error() !== undefined,
+  );
+  protected readonly loadError = computed(() =>
+    apiErrorOf(this.entries.error() ?? this.summary.error()),
+  );
   protected readonly errorMessage = computed(() => {
     const error = this.loadError();
     if (error?.code === 'SERVICE_UNAVAILABLE') {
@@ -138,7 +176,11 @@ export class ContactPurchases {
     if (totals === null) {
       return [];
     }
-    const tile = (key: string, value: string) => ({ key, label: this.i18n.t(`SALES.TILE.${key}`), value });
+    const tile = (key: string, value: string) => ({
+      key,
+      label: this.i18n.t(`SALES.TILE.${key}`),
+      value,
+    });
     return [
       tile('SOLD', this.money(totals.total)),
       tile('COUNT', formatNumber(totals.count, this.language())),
@@ -154,14 +196,46 @@ export class ContactPurchases {
     return [
       { key: 'number', header: col('NUMBER') },
       { key: 'date', header: col('DATE'), cell: (row) => date(row, { dateStyle: 'medium' }) },
-      { key: 'time', header: col('TIME'), hideNarrow: true, cell: (row) => date(row, { timeStyle: 'short' }) },
+      {
+        key: 'time',
+        header: col('TIME'),
+        hideNarrow: true,
+        cell: (row) => date(row, { timeStyle: 'short' }),
+      },
       { key: 'total', header: col('TOTAL'), align: 'end', cell: (row) => this.money(row.total) },
-      { key: 'company', header: col('COMPANY'), hideNarrow: true, cell: (row) => this.nameOf('companies', row.companyId) },
-      { key: 'place', header: col('PLACE'), hideNarrow: true, cell: (row) => this.nameOf('places', row.placeId) },
-      { key: 'cashDesk', header: col('CASH_DESK'), hideNarrow: true, cell: (row) => row.cashDesk ?? '' },
-      { key: 'operator', header: col('OPERATOR'), hideNarrow: true, cell: (row) => row.operator?.name ?? '' },
+      {
+        key: 'company',
+        header: col('COMPANY'),
+        hideNarrow: true,
+        cell: (row) => this.nameOf('companies', row.companyId),
+      },
+      {
+        key: 'place',
+        header: col('PLACE'),
+        hideNarrow: true,
+        cell: (row) => this.nameOf('places', row.placeId),
+      },
+      {
+        key: 'cashDesk',
+        header: col('CASH_DESK'),
+        hideNarrow: true,
+        cell: (row) => row.cashDesk ?? '',
+      },
+      {
+        key: 'operator',
+        header: col('OPERATOR'),
+        hideNarrow: true,
+        cell: (row) => row.operator?.name ?? '',
+      },
       ...(this.hasRooms()
-        ? [{ key: 'table', header: col('TABLE'), hideNarrow: true, cell: (row: SaleRow) => row.table ?? '' }]
+        ? [
+            {
+              key: 'table',
+              header: col('TABLE'),
+              hideNarrow: true,
+              cell: (row: SaleRow) => row.table ?? '',
+            },
+          ]
         : []),
     ];
   });

@@ -5,6 +5,7 @@ import type { Databases } from '../../db/databases.ts';
 import { AppError } from '../../shared/http/errors.ts';
 import { LIST_MAX_TIME_MS, escapeRegExp, listPipeline, pageOf } from '../../shared/http/list.ts';
 import type { ListPage, ListParams } from '../../shared/http/list.ts';
+import type { Logger } from '../../shared/logging/logger.ts';
 import { bounded } from '../../shared/security/scope/bounded.ts';
 import { groupDatabaseFor } from '../../shared/security/scope/group-access.ts';
 import type { GroupAccess } from '../../shared/security/scope/group-access.ts';
@@ -15,6 +16,12 @@ import { CONTACTS_LIST } from './contacts.schemas.ts';
 
 /** Most contacts, products or documents a refused deletion names for each kind of reference. */
 export const MAX_REPORTED_REFERENCES = 20;
+
+/** What {@link ContactsRepository.referencedBy} gives for references that exist but must not be named (the sales that are not fiscal): the refusal lists the kind alone. */
+export const UNNAMED_REFERENCE = '';
+
+/** How many times the removal of the CRM tags of a contact is tried before it is given up. */
+export const FORGET_ATTEMPTS = 3;
 
 /** Most holders of a card the list of the cards names (the rest is counted). */
 export const MAX_CARD_HOLDERS = 20;
@@ -201,7 +208,8 @@ export interface ContactsRepository {
   /** The cards of a contact that is not in the trash (`{ fidelities }`), or `null`. */
   cardsOf(principal: ScopeHolder, access: GroupAccess, id: ObjectId): Promise<Document | null>;
   /**
-   * The documents of the legacy that name a contact, of one kind: the ids of at most {@link MAX_REPORTED_REFERENCES} of them (trashed ones included), looked for as an `ObjectId` and as the text of its hexadecimal form.
+   * The documents of the legacy that name a contact, of one kind: the ids of at most {@link MAX_REPORTED_REFERENCES} of them (trashed ones included), looked for as an `ObjectId` and as the text of its hexadecimal form. For the sales only
+   * the fiscal ones are named; when only sales that are not fiscal name the contact the answer is `[UNNAMED_REFERENCE]`.
    *
    * @param maxTimeMS The time the read may take (the rest of the budget of the deletion, at most {@link REFERENCE_MAX_TIME_MS}).
    * @throws {AppError} `SERVICE_UNAVAILABLE` when the read exceeds its time limit.
@@ -239,11 +247,29 @@ function takenAccount(error: unknown): unknown {
  * against the owned fields, and nothing else of the document is touched.
  *
  * @param databases Database accessor.
+ * @param logger Where the failure to remove the CRM tags of a contact is reported after {@link FORGET_ATTEMPTS} attempts; without it that failure is thrown.
  */
-export function createContactsRepository(databases: Databases): ContactsRepository {
+export function createContactsRepository(databases: Databases, logger?: Pick<Logger, 'error'>): ContactsRepository {
   const group = (principal: ScopeHolder, access: GroupAccess) => groupDatabaseFor(principal, access, databases);
   const contacts = (principal: ScopeHolder, access: GroupAccess) => group(principal, access).collection('contacts');
   const either = (id: ObjectId): { $in: Array<ObjectId | string> } => ({ $in: [id, id.toHexString()] });
+  /**
+   * Deletes every tag the CRM stored for a customer (`crm_customer_tags`, manual and earned): on the opposition to profiling and on the definitive deletion of the contact. The deletion is tried again a few times ({@link FORGET_ATTEMPTS}); when it still fails the failure is logged with the
+   * name of the error only (the statistics service never outputs a row of an ineligible customer, so the rows stay invisible), and a repository built without a logger lets the failure go on instead.
+   */
+  const forgetTags = async (principal: ScopeHolder, access: GroupAccess, id: ObjectId, attempt: number = 1): Promise<void> => {
+    try {
+      await group(principal, access).collection('crm_customer_tags').deleteMany({ customerId: id });
+    } catch (error) {
+      if (attempt < FORGET_ATTEMPTS) {
+        return forgetTags(principal, access, id, attempt + 1);
+      }
+      if (logger === undefined) {
+        throw error;
+      }
+      logger.error('the CRM tags of a contact could not be removed: they stay invisible', { errorName: error instanceof Error ? error.name : typeof error, attempts: attempt });
+    }
+  };
   const idsOf = (documents: readonly Document[]): ObjectId[] => documents.map((document) => document['_id'] as ObjectId);
   const hexOf = (documents: readonly Document[]): string[] => idsOf(documents).map((id) => id.toHexString());
   const read = <T>(work: () => Promise<T>): Promise<T> => bounded(work);
@@ -301,11 +327,17 @@ export function createContactsRepository(databases: Databases): ContactsReposito
         ...(touchesCards ? [{ $or: [{ fidelities: { $exists: false } }, { fidelities: { $type: 'array' } }] }] : []),
       ];
       const guard: Filter<Document> = { _id: id, trash: { $ne: true }, ...sameAs('updateDate', readDate), ...(conditions.length === 0 ? {} : { $and: conditions }) };
+      let outcome: 'updated' | 'conflict';
       try {
-        return (await contacts(principal, access).updateOne(guard, stages)).matchedCount === 1 ? 'updated' : 'conflict';
+        outcome = (await contacts(principal, access).updateOne(guard, stages)).matchedCount === 1 ? 'updated' : 'conflict';
       } catch (error) {
         throw takenAccount(error);
       }
+      // A contact that opposes profiling loses every tag the CRM stored for it, the earned ones too (never restored if the opposition is lifted).
+      if (outcome === 'updated' && change.set['profilingOptOut'] === true) {
+        await forgetTags(principal, access, id);
+      }
+      return outcome;
     },
 
     setTrash: async (principal, access, id, to, now, state) => {
@@ -313,7 +345,14 @@ export function createContactsRepository(databases: Databases): ContactsReposito
       return (await contacts(principal, access).updateOne({ _id: id, ...sameAs('updateDate', state.updateDate), ...sameAs('trash', state.trash) }, update)).matchedCount === 1;
     },
 
-    removeTrashed: async (principal, access, id, state) => (await contacts(principal, access).deleteOne({ _id: id, trash: true, ...sameAs('updateDate', state.updateDate) })).deletedCount === 1,
+    removeTrashed: async (principal, access, id, state) => {
+      const removed = (await contacts(principal, access).deleteOne({ _id: id, trash: true, ...sameAs('updateDate', state.updateDate) })).deletedCount === 1;
+      if (removed) {
+        // The contact is gone for good, and so is everything the CRM stored for it.
+        await forgetTags(principal, access, id);
+      }
+      return removed;
+    },
 
     trashedIds: async (principal, access, limit, after) =>
       idsOf(await read(() => contacts(principal, access).find({ trash: true, ...(after === null ? {} : { _id: { $gt: after } }) }, { projection: { _id: 1 }, sort: { _id: 1 }, limit, maxTimeMS: LIST_MAX_TIME_MS }).toArray())),
@@ -474,8 +513,17 @@ export function createContactsRepository(databases: Databases): ContactsReposito
           return hexOf(await read(() => db.collection('table_reservation').find({ customerId: target }, found).toArray()));
         case 'documents':
           return hexOf(await read(() => db.collection('documents').find({ 'counterpart._id': target }, found).toArray()));
-        case 'sales':
-          return hexOf(await read(() => db.collection('sales').find({ $or: [{ 'customer._id': target }, { 'appointment.customerId': target }] }, found).toArray()));
+        case 'sales': {
+          // Only the fiscal sales are named: the id of a sale that is not fiscal (and the instant inside it) is never shown, whatever the elevation of the caller (decision of 2026-11-30). When only those name the contact, the
+          // deletion is still refused, with the kind alone ({@link UNNAMED_REFERENCE}).
+          const names = { $or: [{ 'customer._id': target }, { 'appointment.customerId': target }] };
+          const fiscal = hexOf(await read(() => db.collection('sales').find({ $and: [names, { sType: { $in: [false, null] } }] }, found).toArray()));
+          if (fiscal.length > 0) {
+            return fiscal;
+          }
+          const hidden = await read(() => db.collection('sales').find({ $and: [names, { sType: { $nin: [false, null] } }] }, { ...found, limit: 1 }).toArray());
+          return hidden.length === 0 ? [] : [UNNAMED_REFERENCE];
+        }
       }
     },
   };

@@ -26,7 +26,7 @@ import type { StockAnomaly, StockLine } from '../stock/stock.resolve.ts';
 import type { StockRow } from '../stock/stock.repository.ts';
 import type { StockService, StockTarget } from '../stock/stock.service.ts';
 import { serverCheckOf } from './sales.check.ts';
-import { salesPerimeter } from './sales.filters.ts';
+import { isNonFiscalSale, salesPerimeter } from './sales.filters.ts';
 import type { LineIssue } from './sales.lines.ts';
 import { productIdsOf, stockEntriesOf } from './sales.lines.ts';
 import {
@@ -326,6 +326,12 @@ export function createSalesWriteService(deps: SalesWriteDeps): SalesWriteService
       const cloud = sale['floodCloud'] as Document;
       return { ...sale, floodCloud: { ...cloud, anomalies: [...listOf(cloud['anomalies']), ...found].slice(-MAX_KEPT) } };
     };
+    // An invoice is always fiscal (rule of 2026-11-30): the backoffice is refused (`422`); the till is right, so its sale is kept as sent, with no number, no document and no queue, and an anomaly.
+    if (isNonFiscalSale(sale)) {
+      refuse(ctx, [{ field: 'nonFiscal', issue: 'invoiceMustBeFiscal' }]);
+      found.push(invoiceAnomaly(at, 'nonFiscalInvoice'));
+      return { sale: withFound(), invoice: null };
+    }
     const company = await tx.invoices.findCompany(ctx.caller, ctx.access, ctx.companyId);
     if (company === null) {
       found.push(invoiceAnomaly(at, 'invoiceCompanyMissing'));
@@ -431,7 +437,8 @@ export function createSalesWriteService(deps: SalesWriteDeps): SalesWriteService
     }
     const reference = recordOf(recordOf(sale['floodCloud'])['invoice']);
     const again = reference['documentId'] !== undefined && reference['queuedAt'] === undefined && document['sendStatus'] === 'notQueued' && document['counterpart'] != null && typeof recordOf(document['fattura_elettronica'])['progressivo_invio'] === 'number';
-    return { view: invoiceViewOf(document, numberOrNull(reference['year'])), queue: again ? { document, dealerId: await tx.invoices.findDealerId(ctx.access) } : null };
+    // A document of a sale that is not fiscal (a sale saved before the rule of 2026-11-30) is shown, never queued.
+    return { view: invoiceViewOf(document, numberOrNull(reference['year'])), queue: again && !isNonFiscalSale(sale) ? { document, dealerId: await tx.invoices.findDealerId(ctx.access) } : null };
   };
 
   /**
@@ -627,7 +634,8 @@ export function createSalesWriteService(deps: SalesWriteDeps): SalesWriteService
         after: undefined,
         requestId: ctx.request.requestId,
         ...(ctx.request.ip === null ? {} : { ip: ctx.request.ip }),
-        metadata: { timestampId: textOrNull(sale['timestampId']), ...metadata, ...(isStoreCaller(ctx.caller) && userId !== null ? { operatorId: userId.toHexString() } : {}) },
+        // A sale that is not fiscal is marked, so the activity log shows it only to a session with the UM elevation (decision of 2026-11-30).
+        metadata: { timestampId: textOrNull(sale['timestampId']), ...metadata, ...(isNonFiscalSale(sale) ? { nonFiscal: true } : {}), ...(isStoreCaller(ctx.caller) && userId !== null ? { operatorId: userId.toHexString() } : {}) },
       });
     } catch (error) {
       logger.error('recording the activity of a sale failed', { error });
@@ -727,7 +735,8 @@ export function createSalesWriteService(deps: SalesWriteDeps): SalesWriteService
 
   return {
     create: async (ctx, body) => {
-      const isInvoice = body.receiptType === 'invoice';
+      // An invoice that is not fiscal makes no number, document or queue record: it asks nothing of the numbering and does not count for the limits of the invoices.
+      const isInvoice = body.receiptType === 'invoice' && body.nonFiscal !== true;
       await prepare(ctx, isInvoice);
       if (isInvoice && ctx.store !== null) {
         await deps.invoiceGuard.admit(ctx.store);

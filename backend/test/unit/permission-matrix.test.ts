@@ -73,6 +73,7 @@ describe('defaultMatrix', () => {
     settings: ['-', 'rw', '-', '-', '-'],
     stats: ['-', 'r', 'r', 'r', '-'],
     logs: ['r', 'r', 'r', 'r', '-'],
+    crm: ['-', 'rw', '-', '-', '-'],
   };
   const COLUMNS = ['PSA', 'SA', 'CA', 'PA', 'E'] as const;
 

@@ -36,6 +36,11 @@ export interface Session {
    * `null` for a document stored without it (created before D-33): such a session is revoked at its first use. Never exposed in any API response.
    */
   readonly jkt: string | null;
+  /**
+   * End of the UM elevation of the statistics (step ST4: the modality that includes the sales of type `sType`), `null` for a session without one. It lives and dies with the session (a logout, a revocation or the end of the family
+   * ends it) and survives the rotation of its tokens; a new login is a new session and has none.
+   */
+  readonly statsUmUntil: Date | null;
 }
 
 /** Input of {@link SessionsRepository.create}. */
@@ -87,6 +92,11 @@ export interface SessionsRepository {
    * @returns The session whose current access token it is, or `null`.
    */
   findByAccessHash(hash: string): Promise<Session | null>;
+  /**
+   * @param id Id of a session.
+   * @returns The session, revoked or not, or `null` when there is none (a long request asks again whether its session is still good).
+   */
+  findById(id: ObjectId): Promise<Session | null>;
   /**
    * @param hash SHA-256 of a refresh token.
    * @returns The session it belongs to, told apart as current or already rotated (and, for a rotated one, whether it is the latest); `null` if unknown.
@@ -167,6 +177,24 @@ export interface SessionsRepository {
    * @param now Current time.
    */
   touch(id: ObjectId, now: Date): Promise<void>;
+  /**
+   * Sets or ends the UM elevation of a session of a user (only a session that is his and is not revoked).
+   *
+   * @param userId Owner.
+   * @param id Session id.
+   * @param until End of the elevation, or `null` to end it.
+   * @returns `false` when the session does not exist, is not the user's or is revoked.
+   */
+  setStatsUm(userId: ObjectId, id: ObjectId, until: Date | null): Promise<boolean>;
+  /**
+   * Ends the UM elevation of every session of a user (`statsUmUntil` set to `null` where it was set), whatever the state of the session. Used when the PIN of the user changes: an elevation
+   * granted with the old PIN must not outlive it.
+   *
+   * @param userId Owner.
+   * @param session Transaction session, when the caller runs one.
+   * @returns The number of sessions whose elevation was ended.
+   */
+  endAllStatsUm(userId: ObjectId, session?: ClientSession): Promise<number>;
 }
 
 interface SessionDocument {
@@ -187,6 +215,8 @@ interface SessionDocument {
   revokeReason: string | null;
   /** Absent in a document stored before D-33. */
   jkt?: string | null;
+  /** Absent in a document stored before step ST4, and in a session that never had an elevation. */
+  statsUmUntil?: Date | null;
   expiresAt: Date;
 }
 
@@ -206,6 +236,7 @@ const toSession = (document: SessionDocument): Session => ({
   revokedAt: document.revokedAt,
   revokeReason: document.revokeReason,
   jkt: document.jkt ?? null,
+  statsUmUntil: document.statsUmUntil ?? null,
 });
 
 /**
@@ -243,6 +274,11 @@ export function createSessionsRepository(databases: Databases): SessionsReposito
 
     findByAccessHash: async (hash) => {
       const document = await sessions().findOne({ accessTokenHash: hash }, { projection: { previousRefreshHashes: 0 } });
+      return document === null ? null : toSession(document);
+    },
+
+    findById: async (id) => {
+      const document = await sessions().findOne({ _id: id }, { projection: { previousRefreshHashes: 0 } });
       return document === null ? null : toSession(document);
     },
 
@@ -313,6 +349,16 @@ export function createSessionsRepository(databases: Databases): SessionsReposito
         .find({ userId, ...active, familyExpiresAt: { $gt: now }, refreshExpiresAt: { $gt: now } }, { projection: { previousRefreshHashes: 0 }, sort: { lastUsedAt: -1 }, limit: MAX_LISTED_SESSIONS })
         .toArray();
       return documents.map(toSession);
+    },
+
+    setStatsUm: async (userId, id, until) => {
+      const result = await sessions().updateOne({ _id: id, userId, ...active }, { $set: { statsUmUntil: until } });
+      return result.matchedCount === 1;
+    },
+
+    endAllStatsUm: async (userId, session) => {
+      const result = await sessions().updateMany({ userId, statsUmUntil: { $ne: null } }, { $set: { statsUmUntil: null } }, session === undefined ? {} : { session });
+      return result.modifiedCount;
     },
 
     touch: async (id, now) => {

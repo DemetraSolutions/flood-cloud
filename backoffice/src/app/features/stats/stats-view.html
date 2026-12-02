@@ -1,0 +1,26 @@
+<div class="toolbar no-print">
+  <fc-stats-export [request]="exportSource()" />
+</div>
+@if (stats.errorMessage(); as message) {
+  <fc-error-state
+    [title]="'ERRORS.GENERIC.TITLE' | t"
+    [message]="message"
+    [requestId]="stats.requestId()"
+    (retry)="stats.reload()"
+  />
+} @else {
+  @if (stats.loading()) {
+    <fc-stats-progress-bar [progress]="stats.progress()" (cancel)="stats.cancel()" />
+  }
+  <div class="sections" [attr.aria-busy]="stats.loading() ? 'true' : null">
+    @for (spec of view().sections; track spec.id) {
+      <fc-stats-section
+        [spec]="spec"
+        [results]="results()"
+        [loading]="stats.loading()"
+        [startHour]="startHour()"
+        (open)="open.emit({ section: spec.id, key: $event })"
+      />
+    }
+  </div>
+}

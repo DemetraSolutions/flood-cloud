@@ -42,4 +42,8 @@ export const TRASHED_SERVICE = trashedProduct(PRODUCT_ID_2, {
   type: 'service',
   trashedAt: null,
 });
-export const TRASHED_NAMELESS = trashedProduct(PRODUCT_ID_3, { name: null, code: 'C-003', family: 'tgm' });
+export const TRASHED_NAMELESS = trashedProduct(PRODUCT_ID_3, {
+  name: null,
+  code: 'C-003',
+  family: 'tgm',
+});

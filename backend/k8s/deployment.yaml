@@ -82,7 +82,9 @@ spec:
               memory: 256Mi
             limits:
               cpu: "1"
-              memory: 512Mi
+              # 1Gi: an export of the statistics (at most 2 per process, STATS_MAX_EXPORTS_PER_PROCESS) holds a file of up to 24 MB as base64
+              # line, as bytes and as the body being sent, besides 12 streams (STATS_MAX_STREAMS_PER_PROCESS) of ordinary size.
+              memory: 1Gi
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

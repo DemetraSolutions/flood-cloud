@@ -40,6 +40,13 @@ export interface StatsTimeSlot {
   readonly to: string;
 }
 
+/** Fewest months of the profiling window of the CRM (`StatsSettings.crmProfilingMonths`). */
+export const CRM_PROFILING_MONTHS_MIN = 1;
+/** Most months of the profiling window of the CRM. */
+export const CRM_PROFILING_MONTHS_MAX = 36;
+/** Months of the profiling window of a group that has not chosen one. */
+export const CRM_PROFILING_MONTHS_DEFAULT = 12;
+
 /** The settings of the statistics of a group. */
 export interface StatsSettings {
   /** Opening time of the business day, `HH:mm`, or `null` when not set. */
@@ -47,6 +54,11 @@ export interface StatsSettings {
   /** Whether the statistics group products into their categories. */
   readonly compressProductsCategories: boolean;
   readonly timeSlots: readonly StatsTimeSlot[];
+  /**
+   * Months of the profiling window of the CRM (1 to 36, {@link CRM_PROFILING_MONTHS_DEFAULT} when the group has not chosen one): the per-person outputs of the CRM (segments, habits, favourite products, margin per customer, the facts of the directory) use only the sales of the window that ends
+   * at the end of the period asked for. Stored in `settings.stats.crmProfilingMonths`, a key the legacy does not know.
+   */
+  readonly crmProfilingMonths: number;
 }
 
 /**
@@ -173,6 +185,7 @@ export interface GroupChanges {
     readonly openingTime?: string | null;
     readonly compressProductsCategories?: boolean;
     readonly timeSlots?: readonly StatsTimeSlot[];
+    readonly crmProfilingMonths?: number;
   };
   readonly demo?: boolean;
   /** The public API settings that change; the PSA alone may send them. */

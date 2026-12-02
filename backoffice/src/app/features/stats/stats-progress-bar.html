@@ -1,0 +1,16 @@
+@if (block(); as block) {
+  <progress
+    [attr.value]="block.done"
+    [attr.max]="block.total"
+    [attr.aria-label]="'STATS.PROGRESS.LABEL' | t"
+  ></progress>
+  <span class="text">{{
+    'STATS.PROGRESS.BLOCK' | t: { current: block.current, total: block.total }
+  }}</span>
+} @else {
+  <progress [attr.aria-label]="'STATS.PROGRESS.LABEL' | t"></progress>
+  <span class="text">{{ 'STATS.PROGRESS.STARTING' | t }}</span>
+}
+<button fc-button variant="secondary" (click)="cancel.emit()">
+  {{ 'STATS.PROGRESS.CANCEL' | t }}
+</button>

@@ -1,9 +1,31 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { NON_BROWSER_POLICIES, SECURITY_POLICY_RETRY_MS, SECURITY_POLICY_TTL_MS, createSecurityPolicyProvider, SUSTAINED_POLICIES, securityPolicyOf, storedSecurityPolicyOf } from '../../src/shared/security/security-policy.ts';
+import { MCP_TOKENS_POLICIES, NON_BROWSER_POLICIES, SECURITY_POLICY_RETRY_MS, SECURITY_POLICY_TTL_MS, createSecurityPolicyProvider, SUSTAINED_POLICIES, securityPolicyOf, storedSecurityPolicyOf } from '../../src/shared/security/security-policy.ts';
 import { memoryLogger } from '../helpers/app.ts';
 
-const view = (nonBrowserRequests: string, sustainedLimits: string, a: string, b: string) => ({ nonBrowserRequests, sustainedLimits, sources: { nonBrowserRequests: a, sustainedLimits: b } });
+const view = (nonBrowserRequests: string, sustainedLimits: string, a: string, b: string) => ({ nonBrowserRequests, sustainedLimits, mcpTokens: 'disabled', sources: { nonBrowserRequests: a, sustainedLimits: b, mcpTokens: 'default' } });
+
+describe('the policy of the MCP tokens', () => {
+  it('is disabled until a PSA enables it, whatever is damaged or unknown, and keeps its source', () => {
+    assert.deepEqual([...MCP_TOKENS_POLICIES], ['enabled', 'disabled']);
+    assert.deepEqual(storedSecurityPolicyOf({ mcpTokens: 'enabled' }), { mcpTokens: 'enabled' });
+    for (const damaged of [{ mcpTokens: 'ENABLED' }, { mcpTokens: true }, { mcpTokens: 1 }, { mcpTokens: null }, { mcpTokens: 'maybe' }]) {
+      assert.deepEqual(storedSecurityPolicyOf(damaged), {}, JSON.stringify(damaged));
+      assert.equal(securityPolicyOf(damaged, 'report').mcpTokens, 'disabled');
+    }
+    const defaulted = securityPolicyOf(null, 'report');
+    assert.deepEqual([defaulted.mcpTokens, defaulted.sources.mcpTokens], ['disabled', 'default']);
+    const enabled = securityPolicyOf({ mcpTokens: 'enabled' }, 'report');
+    assert.deepEqual([enabled.mcpTokens, enabled.sources.mcpTokens], ['enabled', 'database']);
+    assert.deepEqual([securityPolicyOf({ mcpTokens: 'disabled' }, 'report').mcpTokens, securityPolicyOf({ mcpTokens: 'disabled' }, 'report').sources.mcpTokens], ['disabled', 'database']);
+  });
+
+  it('is not touched by the emergency exit that forces the other two to report: it is opt-in, not a block', () => {
+    const forced = securityPolicyOf({ mcpTokens: 'enabled', nonBrowserRequests: 'block' }, 'enforce', true);
+    assert.deepEqual([forced.nonBrowserRequests, forced.mcpTokens, forced.sources], ['report', 'enabled', { nonBrowserRequests: 'forced', sustainedLimits: 'forced', mcpTokens: 'database' }]);
+    assert.equal(securityPolicyOf(null, 'enforce', true).mcpTokens, 'disabled');
+  });
+});
 
 describe('storedSecurityPolicyOf and securityPolicyOf', () => {
   it('keeps the well formed fields of a stored value and ignores everything else', () => {
@@ -90,7 +112,7 @@ describe('the security policy in memory', () => {
     const odd = setup(() => Promise.reject('plain string'));
     assert.equal((await odd.provider.get()).nonBrowserRequests, 'report');
     const forced = createSecurityPolicyProvider({ read: () => Promise.reject(new Error('down')), sustainedDefault: 'enforce', forceReport: true, logger: memoryLogger().logger, now: () => 1 });
-    assert.deepEqual((await forced.get()).sources, { nonBrowserRequests: 'forced', sustainedLimits: 'forced' }, 'forced, even before the first read');
+    assert.deepEqual((await forced.get()).sources, { nonBrowserRequests: 'forced', sustainedLimits: 'forced', mcpTokens: 'default' }, 'forced, even before the first read');
     const forcedRead = createSecurityPolicyProvider({ read: () => Promise.resolve({ nonBrowserRequests: 'block', sustainedLimits: 'enforce' }), sustainedDefault: 'enforce', forceReport: true, logger: memoryLogger().logger, now: () => 1 });
     assert.deepEqual([(await forcedRead.get()).nonBrowserRequests, (await forcedRead.get()).sustainedLimits], ['report', 'report']);
     assert.equal(odd.logs.events[0]?.['errorName'], 'unknown');

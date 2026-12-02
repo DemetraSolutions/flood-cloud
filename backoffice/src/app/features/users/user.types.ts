@@ -19,6 +19,7 @@ export const PERMISSION_MODULES = [
   'fidelity',
   'settings',
   'stats',
+  'crm',
   'logs',
 ] as const;
 
@@ -225,25 +226,36 @@ const MODULE_PERMISSIONS: Partial<Record<PermissionModule, { r: string; w: reado
   places: { r: 'places:read', w: ['places:create', 'places:update', 'places:trash'] },
   products: { r: 'products:read', w: ['products:update'] },
   fidelity: { r: 'fidelity:read', w: ['fidelity:update'] },
+  // The write flag grants the manual tags (`crm:tag`) and, to a group administrator, the definitions.
+  crm: { r: 'crm:read', w: ['crm:tag'] },
   logs: { r: 'activityLog:read', w: [] },
 };
 
 /**
- * Whether the actor may grant a flag of a module (an aid: the server enforces "only what you
- * hold"). The PSA and D hold everything; for modules the client cannot check, the answer is yes.
+ * Whether the actor may turn a flag of a module on (an aid: the server enforces "only what you
+ * hold"). The PSA and D hold every flag except the ones of the CRM, a module outside their
+ * ceiling: they may give `crm.r` and `crm.w`, and only while creating a group administrator (SA,
+ * whose role default has both). For the other modules the client cannot check, the answer is
+ * yes. The actor's stored matrix is not exposed by `/v1/me`, so `crm.w` is approximated by the
+ * `crm:tag` permission the actor holds (the definitions stay with the group administrator).
  *
  * @param actor Role of the actor.
  * @param can Whether the actor holds a permission.
  * @param module Module of the flag.
  * @param flag `r` or `w`.
+ * @param creatingSa Whether the user being edited is a new group administrator.
  */
 export function canGrantFlag(
   actor: Role,
   can: (permission: string) => boolean,
   module: PermissionModule,
   flag: 'r' | 'w',
+  creatingSa = false,
 ): boolean {
   const known = MODULE_PERMISSIONS[module];
+  if ((actor === 'PSA' || actor === 'D') && module === 'crm') {
+    return creatingSa;
+  }
   if (actor === 'PSA' || actor === 'D' || known === undefined) {
     return true;
   }

@@ -172,6 +172,8 @@ export async function run(
   });
   const rateLimiter = createRateLimiter(databases);
   const backoffice = createBackofficeModules({ config, databases, activityLog, logger, rateLimiter, mediaStorage });
+  // The description of the semantic layer is read in the background: nobody waits for it and a failure is only logged.
+  void backoffice.warmUp();
   const publicApi = createPublicApiModules({ config, databases, activityLog, logger, rateLimiter, catalog: backoffice.catalog, crm: backoffice.crm });
   const app = createApp({
     config,
@@ -181,6 +183,8 @@ export async function run(
     routes: { v1: backoffice.routes, public: publicApi.routes },
     authenticate: { v1: backoffice.authenticate, store: backoffice.authenticateStore, public: publicApi.authenticate },
     groupAccess: { groups: backoffice.groups },
+    mcp: backoffice.mcp,
+    ...(backoffice.oauth === undefined ? {} : { oauth: backoffice.oauth }),
     securityPolicy: backoffice.securityPolicy,
     ...(backoffice.nonBrowserGuard === undefined ? {} : { nonBrowserGuard: backoffice.nonBrowserGuard }),
     readiness: { isShuttingDown: () => shuttingDown, checks: [createPingCheck(databases)] },

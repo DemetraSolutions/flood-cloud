@@ -61,6 +61,10 @@ describe('ContactGeneral', () => {
     expect((findControl(fixture, 'CONTACTS.GENERAL.SUPPLIER') as HTMLInputElement).checked).toBe(
       false,
     );
+    expect(
+      (findControl(fixture, 'CONTACTS.GENERAL.PROFILING_OPT_OUT') as HTMLInputElement).checked,
+    ).toBe(false);
+    expect(root.textContent).toContain('CONTACTS.GENERAL.PROFILING_OPT_OUT_HINT');
     expect(findControl(fixture, 'CONTACTS.GENERAL.CODE').value).toBe('C-1');
     expect(findControl(fixture, 'CONTACTS.GENERAL.NOTES').value).toBe('Note');
     const group = findControl(fixture, 'CONTACTS.GENERAL.GROUP') as HTMLSelectElement;
@@ -75,8 +79,10 @@ describe('ContactGeneral', () => {
     await typeInto(fixture, 'CONTACTS.GENERAL.PRICE_LIST', 'pl1');
     await typeInto(fixture, 'CONTACTS.GENERAL.NOTES', 'Altro');
     findControl(fixture, 'CONTACTS.GENERAL.SUPPLIER').click();
+    findControl(fixture, 'CONTACTS.GENERAL.PROFILING_OPT_OUT').click();
     await fixture.whenStable();
     expect(host.model()).toMatchObject({
+      profilingOptOut: true,
       contactGroupId: 'cg1',
       priceListId: 'pl1',
       notes: 'Altro',

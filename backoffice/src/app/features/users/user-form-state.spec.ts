@@ -321,6 +321,28 @@ describe('UserFormState: permission matrix', () => {
     expect(state.canGiveModule('stats', 'w')).toBe(true);
   });
 
+  it('lets the PSA give crm.r and crm.w only while creating a group administrator', async () => {
+    const creating = setup({ profile: adminProfile({ role: 'PSA' }) });
+    update(creating.state, (model) => {
+      model.role = 'CA';
+    });
+    expect(creating.state.canGiveModule('crm', 'r')).toBe(false);
+    update(creating.state, (model) => {
+      model.role = 'SA';
+    });
+    expect(creating.state.canGiveModule('crm', 'r')).toBe(true);
+    expect(creating.state.canGiveModule('crm', 'w')).toBe(true);
+  });
+
+  it('never lets the PSA add crm.r to an existing group administrator', async () => {
+    const existing = setup({
+      user: storedUser({ role: 'SA' }),
+      profile: adminProfile({ role: 'PSA' }),
+    });
+    await existing.load();
+    expect(existing.state.canGiveModule('crm', 'r')).toBe(false);
+  });
+
   it('always allows a flag the user already has', async () => {
     const { state, load } = setup({
       user: storedUser({

@@ -17,6 +17,16 @@
   }
   <span class="brand" (click)="onBrandClick()">{{ 'APP.NAME' | t }}</span>
   <div class="tools">
+    @if (um.active()) {
+      <span
+        class="um-indicator"
+        role="img"
+        [attr.aria-label]="'UM.INDICATOR' | t"
+        [attr.title]="'UM.INDICATOR' | t"
+      >
+        <fc-icon name="shield" />
+      </span>
+    }
     @if (showNav() && groups.canChoose()) {
       <fc-group-selector />
     }
@@ -83,5 +93,7 @@
     <router-outlet />
   </main>
 </div>
+
+<fc-um-dialogs />
 
 <div class="visually-hidden" role="status">{{ announcer.message() }}</div>

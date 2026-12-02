@@ -45,7 +45,9 @@ describe('Textarea', () => {
     expect(area.classList.contains('code')).toBe(false);
     const code = TestBed.createComponent(CodeHost);
     await code.whenStable();
-    expect((code.nativeElement as HTMLElement).querySelector('textarea')?.classList.contains('code')).toBe(true);
+    expect(
+      (code.nativeElement as HTMLElement).querySelector('textarea')?.classList.contains('code'),
+    ).toBe(true);
     fixture.destroy();
   });
 

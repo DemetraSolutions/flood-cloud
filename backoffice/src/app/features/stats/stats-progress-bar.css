@@ -1,0 +1,28 @@
+:host {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-inline-size: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+progress {
+  flex: 1 1 auto;
+  min-inline-size: 6rem;
+  accent-color: var(--color-primary);
+}
+
+.text {
+  flex: 0 0 auto;
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+@media print {
+  :host {
+    display: none;
+  }
+}

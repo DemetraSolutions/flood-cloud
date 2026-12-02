@@ -1,9 +1,8 @@
 import type { Db, ObjectId } from 'mongodb';
 import type { Databases } from '../../db/databases.ts';
 import type { Logger } from '../../shared/logging/logger.ts';
-import { groupDatabaseFor } from '../../shared/security/scope/group-access.ts';
-import type { GroupAccess } from '../../shared/security/scope/group-access.ts';
-import type { AuthPrincipal } from '../../shared/security/scope/principal.ts';
+import { GROUP_INDEX_RETRY_MS, createGroupIndexGuard } from '../../shared/security/scope/group-index-guard.ts';
+import type { GroupIndexGuard } from '../../shared/security/scope/group-index-guard.ts';
 
 /**
  * The index the purchases of a customer are read with: the customer, then the date, newest first. The legacy has no index on `customer._id`, and the legacy creates its own indexes on the sales only at every sale, so this one is the first the new backend creates
@@ -40,39 +39,18 @@ export async function createSalesCustomerIndex(db: Db, groupId: ObjectId, logger
 }
 
 /** Makes sure a group has the index of the purchases of a customer, the first time this process reads them. */
-export interface SalesIndexGuard {
-  /**
-   * Starts the creation of the index if this process has not checked the group yet (once per group and process; a real failure is logged and tried again only after {@link SALES_INDEX_RETRY_MS}). The caller does not wait for it: the promise never rejects, so it can be
-   * ignored, and tests wait for it.
-   */
-  ensure(principal: AuthPrincipal, access: GroupAccess): Promise<void>;
-}
+export type SalesIndexGuard = GroupIndexGuard;
 
 /** The shortest time before a failed creation of the index is tried again (a failure is not repeated on every read). */
-export const SALES_INDEX_RETRY_MS = 10 * 60 * 1000;
+export const SALES_INDEX_RETRY_MS = GROUP_INDEX_RETRY_MS;
 
 /**
- * Builds the guard of the index.
+ * Builds the guard of the index: once per group and process, a real failure is logged and tried again only after {@link SALES_INDEX_RETRY_MS}. The caller does not wait for it: the promise never rejects, so it can be ignored, and tests wait for it.
  *
  * @param databases Database accessor.
  * @param logger Where the outcome is reported.
  * @param now Clock in epoch milliseconds (tests move it).
  */
 export function createSalesIndexGuard(databases: Databases, logger: Logger, now: () => number = Date.now): SalesIndexGuard {
-  const checked = new Map<string, { readonly done: Promise<void>; retryAt: number | null }>();
-  return {
-    ensure: (principal, access) => {
-      const key = access.groupId.toHexString();
-      const known = checked.get(key);
-      if (known !== undefined && (known.retryAt === null || now() < known.retryAt)) {
-        return known.done;
-      }
-      const entry: { done: Promise<void>; retryAt: number | null } = { done: Promise.resolve(), retryAt: null };
-      entry.done = createSalesCustomerIndex(groupDatabaseFor(principal, access, databases), access.groupId, logger).then((created) => {
-        entry.retryAt = created ? null : now() + SALES_INDEX_RETRY_MS;
-      });
-      checked.set(key, entry);
-      return entry.done;
-    },
-  };
+  return createGroupIndexGuard(databases, (db, groupId) => createSalesCustomerIndex(db, groupId, logger), SALES_INDEX_RETRY_MS, now);
 }

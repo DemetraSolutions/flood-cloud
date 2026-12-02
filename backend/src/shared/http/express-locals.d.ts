@@ -1,6 +1,7 @@
 import type { GroupAccess } from '../security/scope/group-access.ts';
 import type { ValidatedInput } from '../validation/middleware.ts';
 import type { ObjectId } from 'mongodb';
+import type { McpPrincipal } from '../../modules/mcp/mcp.types.ts';
 import type { ApiKeyPrincipal, AuthPrincipal, StorePrincipal } from '../security/scope/principal.ts';
 import type { StoreOperator } from '../../modules/product-catalog/caller.ts';
 
@@ -21,8 +22,12 @@ declare global {
       storeOperator?: StoreOperator;
       /** Verified API key principal, set by the API key authentication of `/public/v1`; never set together with `auth` or `store`. */
       apiKey?: ApiKeyPrincipal;
+      /** Verified MCP token of the request, set by the authentication of `/mcp` (together with `auth`, the principal rebuilt from the user of the token); never set on `/v1` or `/public/v1`. */
+      mcp?: McpPrincipal;
       /** Id of the session whose access token authenticated the request, set by the user authentication. */
       sessionId?: ObjectId;
+      /** End of the UM elevation of the statistics of the session, set by the user authentication only while it is in the future (step ST4). */
+      statsUmUntil?: Date;
       /** Set by the Bearer middleware when the user must change a provisional password before doing anything else. */
       passwordChangeRequired?: true;
       /** What the non-browser signal made of this request: the reason it does not look like a browser's, or `null` when it does. Absent when the signal did not look at it (off, or not a user route). */

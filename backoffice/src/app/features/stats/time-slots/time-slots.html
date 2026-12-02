@@ -1,0 +1,17 @@
+<div class="no-print">
+  <fc-tab-list
+    idPrefix="stats-time-slots"
+    [label]="'STATS.TIME_SLOTS.TABS' | t"
+    [tabs]="tabs()"
+    [active]="active()"
+    (activeChange)="select($event)"
+  />
+</div>
+<div
+  role="tabpanel"
+  tabindex="0"
+  id="stats-time-slots-panel"
+  [attr.aria-labelledby]="'stats-time-slots-tab-' + active()"
+>
+  <fc-stats-view [view]="view()" />
+</div>

@@ -2,6 +2,14 @@ import type { Document, ObjectId } from 'mongodb';
 import { HUB } from '../companies/hubs.ts';
 import type { NumberReservation } from '../document-numbering/numbering.service.ts';
 import { amountOf, listOf, recordOf, textOrNull } from './sales.document.ts';
+import { isNonFiscalSale } from './sales.filters.ts';
+
+/** The refusal of the common points that make or send a document: a sale that is not fiscal never has an invoice (rule of 2026-11-30). A programming error, since the entry points of the writes stop it first. */
+function assertFiscal(sale: Document): void {
+  if (isNonFiscalSale(sale)) {
+    throw new Error('a sale that is not fiscal has no invoice document');
+  }
+}
 
 /** The hub a company sends its invoices through: its `fattura_elettronica.hub` when it has the form of a hub (`aruba` or `aruba__<dealer>`); `null` when it has none (or one of another form). Only with a hub the invoice can go to the send queue and consume a `progressivo_invio`. */
 export function hubOf(company: Document): string | null {
@@ -58,6 +66,7 @@ export interface InvoiceInput {
  */
 export function buildInvoiceDocument(input: InvoiceInput): Document {
   const { sale } = input;
+  assertFiscal(sale);
   return {
     _id: input.documentId,
     userId: sale['userId'] ?? null,
@@ -103,6 +112,7 @@ export function buildInvoiceDocument(input: InvoiceInput): Document {
  * @param dealerId The dealer of the group; `null` when the group has none.
  */
 export function queueRecordOf(document: Document, sale: Document, dealerId: ObjectId | null): Document {
+  assertFiscal(sale);
   return { _id: document['_id'], dealerId, ...document, sendStatus: null, sale: { _id: sale['_id'], fullMeal: sale['fullMeal'] ?? null } };
 }
 

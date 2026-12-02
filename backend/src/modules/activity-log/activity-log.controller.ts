@@ -21,7 +21,7 @@ export function createActivityLogController(service: ActivityLogService): Activi
       sendData(res, await service.alertsCount(res.locals.auth!, inputOf<ActivityAlertsCountQuery>(res, 'query')));
     },
     list: async (_req, res) => {
-      const { items, page } = await service.list(res.locals.auth!, inputOf<ActivityLogQuery>(res, 'query'));
+      const { items, page } = await service.list(res.locals.auth!, inputOf<ActivityLogQuery>(res, 'query'), res.locals.statsUmUntil ?? null);
       sendPage(res, items, page);
     },
   };

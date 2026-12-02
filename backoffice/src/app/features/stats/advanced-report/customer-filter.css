@@ -1,0 +1,31 @@
+:host {
+  display: block;
+  min-inline-size: 16rem;
+  max-inline-size: 26rem;
+}
+
+.field {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.full {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+.chosen {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}

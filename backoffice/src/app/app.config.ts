@@ -13,6 +13,7 @@ import { serverClockInterceptor } from './core/session/server-clock.interceptor'
 import { GlobalErrorHandler } from './core/errors/global-error-handler';
 import { PageTitleStrategy } from './core/layout/page-title.strategy';
 import { initializeApp } from './core/startup/app-initializer';
+import { streamTextInterceptor } from './core/api/stream-text.interceptor';
 import { routes } from './app.routes';
 
 export const appConfig: ApplicationConfig = {
@@ -27,6 +28,8 @@ export const appConfig: ApplicationConfig = {
         authInterceptor,
         apiErrorInterceptor,
         serverClockInterceptor,
+        // Last: it answers the streamed statistics requests itself, after all the others have run.
+        streamTextInterceptor,
       ]),
     ),
     provideRouter(routes, withComponentInputBinding()),

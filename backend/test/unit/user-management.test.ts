@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import type { ObjectId } from 'mongodb';
 import { effectivePermissions } from '../../src/shared/security/rbac/effective-permissions.ts';
-import { defaultMatrix, flagsOf, normalizeMatrix } from '../../src/shared/security/rbac/permission-matrix.ts';
+import { DATA_ONLY_FLAGS, defaultMatrix, flagsOf, normalizeMatrix } from '../../src/shared/security/rbac/permission-matrix.ts';
 import type { PermissionMatrix } from '../../src/shared/security/rbac/permission-matrix.ts';
 import type { Permission, Role } from '../../src/shared/security/rbac/permissions.ts';
 import { ROLES } from '../../src/shared/security/rbac/permissions.ts';
@@ -285,25 +285,40 @@ describe('checkUserChange: permissions and matrix', () => {
   });
 
   it('requires the actor to hold every flag that turns on: non-core modules use his raw flag', () => {
-    const stats = defaultView('PA', { stats: { r: true, w: true } });
-    // The default SA holds stats read only (the legacy form never gives the write flag).
-    assert.deepEqual(checkUserChange(sa, null, stats), ['permissionNotHeld']);
-    const holder = principalOf('SA', { groupId: g1, matrix: normalizeMatrix({ ...legacyOf('SA'), stats: { r: true, w: true } }) });
-    assert.deepEqual(checkUserChange(holder, null, stats), []);
+    const settings = defaultView('PA', { settings: { r: true, w: true } });
+    // The default CA holds no settings flag (the legacy form gives them to the SA alone).
+    assert.deepEqual(checkUserChange(actors.CA, null, settings), ['permissionNotHeld']);
+    const holder = principalOf('CA', { groupId: g1, companyIds: [c1], placeIds: [p1], matrix: normalizeMatrix({ ...legacyOf('CA'), settings: { r: true, w: true } }) });
+    assert.deepEqual(checkUserChange(holder, null, settings), []);
     // The raw flag is read and write apart.
     const readOnly = principalOf('SA', { groupId: g1, matrix: normalizeMatrix({ ...legacyOf('SA'), settings: { r: true, w: false } }) });
     assert.deepEqual(checkUserChange(readOnly, null, defaultView('PA', { settings: { r: true, w: true } })), ['permissionNotHeld']);
     assert.deepEqual(checkUserChange(readOnly, null, defaultView('PA', { settings: { r: true, w: false } })), []);
     // Keeping a flag the actor lacks is fine: only flags that turn on count.
-    const before = defaultView('PA', { stats: { r: true, w: true } });
-    assert.deepEqual(checkUserChange(sa, before, { ...before }), []);
+    const before = defaultView('PA', { settings: { r: true, w: true } });
+    assert.deepEqual(checkUserChange(actors.CA, before, { ...before }), []);
+  });
+
+  it('the stats module is a core one: its read flag needs stats:read, and its write flag grants nothing, so only whoever holds the raw flag hands it out', () => {
+    const noStats = actorWithout('SA', ['stats:read']);
+    assert.deepEqual(checkUserChange(noStats, null, defaultView('PA', { stats: { r: true, w: false } })), ['permissionNotHeld']);
+    assert.deepEqual(checkUserChange(actors.SA, null, defaultView('PA', { stats: { r: true, w: false } })), []);
+    // The default SA holds stats read only: the write flag is not his to hand out; the PSA and the dealers hold every flag; a holder of the raw flag hands it out.
+    assert.deepEqual(checkUserChange(actors.SA, null, defaultView('PA', { stats: { r: true, w: true } })), ['permissionNotHeld']);
+    assert.deepEqual(checkUserChange(actors.D, null, defaultView('PA', { stats: { r: true, w: true } })), []);
+    const holder = principalOf('SA', { groupId: g1, matrix: normalizeMatrix({ ...legacyOf('SA'), stats: { r: true, w: true } }) });
+    assert.deepEqual(checkUserChange(holder, null, defaultView('PA', { stats: { r: true, w: true } })), []);
+    // The flag is the only one of its kind: another module without a permission to follow it (the groups of a place administrator) is not handed out by its raw flag.
+    const raw = principalOf('PA', { groupId: g1, placeIds: [p1], matrix: normalizeMatrix({ ...legacyOf('PA'), groups: { r: true, w: true } }) });
+    assert.deepEqual(checkUserChange(raw, null, defaultView('E', { groups: { r: true, w: false } })), ['permissionNotHeld']);
+    assert.deepEqual([...DATA_ONLY_FLAGS], ['stats.w']);
   });
 
   it('changing the stored matrix, non-core modules and status included, needs canManagePermissions', () => {
     const noManage = { ...sa, canManagePermissions: false };
-    const before = defaultView('PA', { stats: { r: true, w: true } });
+    const before = defaultView('PA', { settings: { r: true, w: true } });
     // Effective permissions do not change at all, but the stored matrix does.
-    const changed = defaultView('PA', { stats: { r: false, w: true } }, { userId: before.userId });
+    const changed = defaultView('PA', { settings: { r: false, w: true } }, { userId: before.userId });
     assert.deepEqual(checkUserChange(noManage, before, changed), ['cannotManagePermissions']);
     assert.deepEqual(checkUserChange(sa, before, changed), []);
     const dropped = defaultView('PA', {}, { userId: before.userId });
@@ -311,7 +326,7 @@ describe('checkUserChange: permissions and matrix', () => {
     // An unchanged matrix needs nothing.
     assert.deepEqual(checkUserChange(noManage, before, { ...before }), []);
     // A core flag turned off is a change too.
-    const narrower = defaultView('PA', { places: { r: true, w: false }, stats: { r: true, w: true } }, { userId: before.userId });
+    const narrower = defaultView('PA', { places: { r: true, w: false }, settings: { r: true, w: true } }, { userId: before.userId });
     assert.deepEqual(checkUserChange(noManage, before, narrower), ['cannotManagePermissions']);
   });
 
@@ -333,7 +348,8 @@ describe('checkUserChange: permissions and matrix', () => {
     assert.deepEqual(checkUserChange(noManage, null, defaultView('PA')), []);
     assert.deepEqual(checkUserChange(noManage, null, defaultView('E')), []);
     assert.deepEqual(checkUserChange(noManage, null, defaultView('PA', { places: { r: true, w: false } })), ['cannotManagePermissions']);
-    assert.deepEqual(checkUserChange(noManage, null, defaultView('PA', { stats: { r: true, w: true } })).sort(), ['cannotManagePermissions', 'permissionNotHeld']);
+    const noManageCa = { ...actors.CA, canManagePermissions: false };
+    assert.deepEqual(checkUserChange(noManageCa, null, defaultView('PA', { settings: { r: true, w: true } })).sort(), ['cannotManagePermissions', 'permissionNotHeld']);
     // The actor lacks places write: the default is limited, and the limited matrix is what is allowed.
     const noPlacesWrite = { ...actorWithout('SA', ['places:create', 'places:update', 'places:trash']), canManagePermissions: false };
     assert.deepEqual(checkUserChange(noPlacesWrite, null, defaultView('PA', { places: { r: true, w: false } })), []);

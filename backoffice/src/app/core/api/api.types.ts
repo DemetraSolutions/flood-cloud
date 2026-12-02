@@ -28,6 +28,12 @@ export const API_ERROR_CODES = [
   'INTERNAL_ERROR',
   'SERVICE_UNAVAILABLE',
   'PROVIDER_ERROR',
+  'UM_PIN_INVALID',
+  'UM_REQUIRED',
+  'BUSY',
+  'STATS_TOO_HEAVY',
+  'STATS_UNAVAILABLE',
+  'STATS_TIMEOUT',
 ] as const;
 
 /** Union of the error codes returned by the backend. */

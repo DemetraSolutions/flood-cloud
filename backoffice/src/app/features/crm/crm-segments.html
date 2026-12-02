@@ -1,0 +1,57 @@
+<div class="toolbar no-print">
+  <button
+    *fcCan="'crm:manage'"
+    fc-button
+    variant="secondary"
+    type="button"
+    [loading]="adding()"
+    (click)="addLibrary()"
+  >
+    {{ 'CRM.SEGMENTS.LIBRARY' | t }}
+  </button>
+  <a *fcCan="'crm:manage'" class="primary-link" [routerLink]="newRoute()">
+    {{ 'CRM.SEGMENTS.NEW' | t }}
+  </a>
+</div>
+
+<p class="note">{{ 'CRM.SEGMENTS.INTRO' | t }}</p>
+
+@if (failure(); as message) {
+  <fc-error-state
+    [title]="'ERRORS.GENERIC.TITLE' | t"
+    [message]="message"
+    [requestId]="requestId()"
+    (retry)="definitions.reload()"
+  />
+} @else {
+  <fc-data-table
+    [caption]="'CRM.SEGMENTS.TITLE' | t"
+    [columns]="columns()"
+    [rows]="rows()"
+    [rowKey]="rowKey"
+    rowHeader="name"
+    [loading]="definitions.loading() && rows().length === 0"
+    [emptyTitle]="'CRM.SEGMENTS.EMPTY' | t"
+    [emptyMessage]="'CRM.SEGMENTS.EMPTY_MESSAGE' | t"
+  >
+    <ng-template fcCell="name" let-row>
+      @if (definitions.canManage()) {
+        <a [routerLink]="editRoute(row)">{{ row.name }}</a>
+      } @else {
+        {{ row.name }}
+      }
+    </ng-template>
+    <ng-template fcCell="state" let-row>
+      @if (row.unavailable) {
+        <fc-status-badge tone="warning">{{ 'CRM.SEGMENTS.UNAVAILABLE' | t }}</fc-status-badge>
+      } @else {
+        <a [routerLink]="customersRoute()" [queryParams]="{ segmentId: row.id }" queryParamsHandling="merge">
+          {{ 'CRM.SEGMENTS.OPEN' | t }}
+        </a>
+      }
+      @for (reason of staleOf(row); track reason) {
+        <fc-status-badge tone="danger">{{ reason }}</fc-status-badge>
+      }
+    </ng-template>
+  </fc-data-table>
+}

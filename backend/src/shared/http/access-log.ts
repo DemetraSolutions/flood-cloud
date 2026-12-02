@@ -5,7 +5,11 @@ import type { Logger } from '../logging/logger.ts';
  * Paths whose last segment is business data (the VAT number of a company looked up on Cerved): the log keeps the route, never the value, whatever the outcome
  * of the request (a rejected one included). Anything after the prefix is hidden, so a malformed path leaks nothing either.
  */
-const MASKED_PATHS: ReadonlyArray<readonly [RegExp, string]> = [[/^(\/v1\/vat-lookups\/).*$/is, '$1:vatNumber']];
+const MASKED_PATHS: ReadonlyArray<readonly [RegExp, string]> = [
+  [/^(\/v1\/vat-lookups\/).*$/is, '$1:vatNumber'],
+  // The id of an authorization request of the MCP OAuth server is a bearer of the consent of the user until it is used: never in a log.
+  [/^(\/v1\/oauth\/consent\/).*$/is, '$1:request'],
+];
 
 /** What is logged for a request-target that cannot be parsed: nothing of it, since it could hide a masked path. */
 const UNPARSEABLE_PATH = '/:unparseable';

@@ -59,13 +59,15 @@ after(async () => {
   await ctx.cleanup();
 });
 
-/** The permissions and POS data a new user of a role gets in the legacy form (A3 of the analysis), written out by hand. */
+/**
+ * The permissions and POS data a new user of a role gets in the legacy form (A3 of the analysis), written out by hand. The `crm` module (step ST13b) is `-` for every role here: the creator in these tests is a group administrator whose matrix has no `crm` module, and a new user gets only the flags his creator holds.
+ */
 const A3: Record<string, Record<string, string>> = {
-  SA: { groups: 'rw', users: 'rw', companies: 'rw', places: 'rw', documents: 'rw', products: 'rw', calendar: 'rw', warehouse: 'rw', contacts: 'rw', fidelity: 'rw', settings: 'rw', stats: 'r', logs: 'r' },
-  CA: { groups: '-', users: 'rw', companies: 'rw', places: 'rw', documents: 'rw', products: 'rw', calendar: 'rw', warehouse: 'rw', contacts: 'rw', fidelity: '-', settings: '-', stats: 'r', logs: 'r' },
-  PA: { groups: '-', users: 'rw', companies: '-', places: 'rw', documents: 'rw', products: 'rw', calendar: 'rw', warehouse: 'rw', contacts: 'rw', fidelity: '-', settings: '-', stats: 'r', logs: 'r' },
-  E: { groups: '-', users: '-', companies: '-', places: 'r', documents: '-', products: 'r', calendar: '-', warehouse: '-', contacts: 'rw', fidelity: '-', settings: '-', stats: '-', logs: '-' },
-  PSA: { groups: 'rw', users: 'rw', companies: 'rw', places: 'rw', documents: '-', products: '-', calendar: '-', warehouse: '-', contacts: '-', fidelity: '-', settings: '-', stats: '-', logs: 'r' },
+  SA: { groups: 'rw', users: 'rw', companies: 'rw', places: 'rw', documents: 'rw', products: 'rw', calendar: 'rw', warehouse: 'rw', contacts: 'rw', fidelity: 'rw', settings: 'rw', stats: 'r', logs: 'r', crm: '-' },
+  CA: { groups: '-', users: 'rw', companies: 'rw', places: 'rw', documents: 'rw', products: 'rw', calendar: 'rw', warehouse: 'rw', contacts: 'rw', fidelity: '-', settings: '-', stats: 'r', logs: 'r', crm: '-' },
+  PA: { groups: '-', users: 'rw', companies: '-', places: 'rw', documents: 'rw', products: 'rw', calendar: 'rw', warehouse: 'rw', contacts: 'rw', fidelity: '-', settings: '-', stats: 'r', logs: 'r', crm: '-' },
+  E: { groups: '-', users: '-', companies: '-', places: 'r', documents: '-', products: 'r', calendar: '-', warehouse: '-', contacts: 'rw', fidelity: '-', settings: '-', stats: '-', logs: '-', crm: '-' },
+  PSA: { groups: 'rw', users: 'rw', companies: 'rw', places: 'rw', documents: '-', products: '-', calendar: '-', warehouse: '-', contacts: '-', fidelity: '-', settings: '-', stats: '-', logs: 'r', crm: '-' },
 };
 A3['D'] = A3['PSA']!;
 

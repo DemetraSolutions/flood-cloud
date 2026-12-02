@@ -1,13 +1,14 @@
 name: backend
 
 # When it runs (development happens on `development`, where no CI runs):
-#   - pull request to main touching backend/ or this file: tests only;
+#   - pull request to main touching backend/, this file or the verifier of the internal token of the statistics service
+#     (the backend tests sign tokens and check them with that very code): tests only;
 #   - push to main touching backend/ or this file: tests, then build, push and deploy to GKE;
 #   - by hand (workflow_dispatch): tests; the deploy only when started on main.
 on:
   pull_request:
     branches: [main]
-    paths: ["backend/**", ".github/workflows/backend.yml"]
+    paths: ["backend/**", "stats-service/src/auth/**", ".github/workflows/backend.yml"]
   push:
     branches: [main]
     paths: ["backend/**", ".github/workflows/backend.yml"]
@@ -152,7 +153,7 @@ jobs:
       - name: Sync the Secret from Secret Manager
         env:
           REQUIRED_SECRETS: MONGODB_URI LEGACY_PASSWORD_PEPPER VERSION_HMAC_KEY
-          OPTIONAL_SECRETS: MONGODB_ANALYTICS_URI CERVED_API_KEY GOOGLE_MAPS_API_KEY SATISPAY_PUBLIC_KEY
+          OPTIONAL_SECRETS: MONGODB_ANALYTICS_URI CERVED_API_KEY GOOGLE_MAPS_API_KEY SATISPAY_PUBLIC_KEY STATS_TOKEN_PRIVATE_KEY
         run: |
           set -euo pipefail
           prefix="flood-cloud-backend-"

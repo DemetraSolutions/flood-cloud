@@ -1,0 +1,67 @@
+:host {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0 var(--space-2);
+  min-block-size: var(--target-min);
+  border: 1px solid var(--tag-gray-fg);
+  border-radius: var(--radius-pill);
+  background: var(--tag-gray-bg);
+  color: var(--tag-gray-fg);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  white-space: nowrap;
+}
+
+.origin {
+  font-weight: var(--font-weight-regular);
+  font-size: var(--font-size-xs);
+}
+
+:host([data-color='blue']) {
+  border-color: var(--tag-blue-fg);
+  background: var(--tag-blue-bg);
+  color: var(--tag-blue-fg);
+}
+
+:host([data-color='green']) {
+  border-color: var(--tag-green-fg);
+  background: var(--tag-green-bg);
+  color: var(--tag-green-fg);
+}
+
+:host([data-color='amber']) {
+  border-color: var(--tag-amber-fg);
+  background: var(--tag-amber-bg);
+  color: var(--tag-amber-fg);
+}
+
+:host([data-color='red']) {
+  border-color: var(--tag-red-fg);
+  background: var(--tag-red-bg);
+  color: var(--tag-red-fg);
+}
+
+:host([data-color='purple']) {
+  border-color: var(--tag-purple-fg);
+  background: var(--tag-purple-bg);
+  color: var(--tag-purple-fg);
+}
+
+:host([data-color='teal']) {
+  border-color: var(--tag-teal-fg);
+  background: var(--tag-teal-bg);
+  color: var(--tag-teal-fg);
+}
+
+:host([data-color='pink']) {
+  border-color: var(--tag-pink-fg);
+  background: var(--tag-pink-bg);
+  color: var(--tag-pink-fg);
+}
+
+:host([data-color='gray']) {
+  border-color: var(--tag-gray-fg);
+  background: var(--tag-gray-bg);
+  color: var(--tag-gray-fg);
+}

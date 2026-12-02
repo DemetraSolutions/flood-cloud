@@ -1,4 +1,4 @@
-import { createPublicKey } from 'node:crypto';
+import { createPrivateKey, createPublicKey } from 'node:crypto';
 import type { KeyObject } from 'node:crypto';
 import { isIP } from 'node:net';
 import { PUBLIC_API_MAX_DAILY_QUOTA, PUBLIC_API_MAX_RATE_LIMIT_PER_MINUTE, PUBLIC_API_MIN_LIMIT } from './shared/security/public-api-limits.ts';
@@ -37,6 +37,18 @@ export type MediaConfig =
       readonly auth: { readonly mode: 'metadata' } | { readonly mode: 'service-account-file'; readonly file: string };
     };
 
+/** Configuration of the OAuth 2.1 authorization server of the MCP surface (step ST13). */
+export interface McpOAuthConfig {
+  /** Origin of the backoffice (`BACKOFFICE_PUBLIC_URL`, no trailing slash, one of `CORS_ALLOWED_ORIGINS`): the consent page is `<it>/oauth/consent#request=<id>` (the id only in the fragment), and the only page the authorization endpoint ever sends a browser to. */
+  readonly backofficeUrl: string;
+  /** The exact HTTPS redirect URIs a client may register (`MCP_OAUTH_REDIRECT_URIS`): compared as whole strings, never normalized. */
+  readonly redirectUris: readonly string[];
+  /** Whether a loopback redirect URI (RFC 8252 section 7.3: `http://127.0.0.1`, `http://[::1]` or `http://localhost` with any port) may be registered (`MCP_OAUTH_LOOPBACK`), for the programs that run on the computer of the user (Claude Desktop, Claude Code). */
+  readonly loopback: boolean;
+  /** The only paths a loopback redirect URI may have (`MCP_OAUTH_LOOPBACK_PATHS`). */
+  readonly loopbackPaths: readonly string[];
+}
+
 /** A single configuration problem: only the variable name and a reason, never the value. */
 export interface ConfigIssue {
   readonly variable: string;
@@ -71,6 +83,15 @@ export interface Config {
   readonly trustProxy: number;
   /** Exact origins allowed by CORS on `/v1` (`CORS_ALLOWED_ORIGINS`). */
   readonly corsAllowedOrigins: readonly string[];
+  /**
+   * Exact origins whose requests the MCP server (`/mcp`) accepts (`MCP_ALLOWED_ORIGINS`, same format as `CORS_ALLOWED_ORIGINS`): a request that carries an `Origin` header outside this list is refused with `403`
+   * (protection against DNS rebinding and against a web page calling the server with the token of a user). Empty by default: every request with an `Origin` is refused, a client that is not a browser sends none. No CORS header is ever sent on `/mcp`.
+   */
+  readonly mcpAllowedOrigins: readonly string[];
+  /**
+   * The OAuth 2.1 authorization server of the MCP surface (`BACKOFFICE_PUBLIC_URL` and the `MCP_OAUTH_*` variables), or `null` when `BACKOFFICE_PUBLIC_URL` is not set: then `/oauth` and the discovery documents answer `404` and `/mcp` takes the personal tokens only.
+   */
+  readonly mcpOAuth: McpOAuthConfig | null;
   /** Lifetime of an access token in seconds (`ACCESS_TOKEN_TTL_SECONDS`). */
   readonly accessTokenTtlSeconds: number;
   /** Idle lifetime of a refresh token in seconds (`REFRESH_IDLE_TTL_SECONDS`). */
@@ -228,6 +249,20 @@ export interface Config {
   readonly activityLogRetentionDays: number;
   /** Days the `error` activity log entries are kept (`ACTIVITY_LOG_ERROR_RETENTION_DAYS`). */
   readonly activityLogErrorRetentionDays: number;
+  /** Base URL of the statistics service (`STATS_SERVICE_URL`, an `http` or `https` URL without credentials, path, query or fragment: the service is internal to the cluster); `null` when not configured: the statistics routes then answer `503 STATS_UNAVAILABLE`. */
+  readonly statsServiceUrl: string | null;
+  /** The Ed25519 private key that signs the internal token of the statistics service (`STATS_TOKEN_PRIVATE_KEY`), a secret holding the canonical PKCS#8 PEM; `null` when not configured (it is set exactly when {@link Config.statsTokenKeyId} is, and required with {@link Config.statsServiceUrl}). */
+  readonly statsTokenPrivateKey: Secret | null;
+  /** Id of that key, as the service knows its public half (`STATS_TOKEN_KEY_ID`, `^[a-z0-9-]{1,32}$`); `null` when not configured. */
+  readonly statsTokenKeyId: string | null;
+  /** Time a call to the statistics service may take, in milliseconds (`STATS_REQUEST_TIMEOUT_MS`): longer than the 900000 ms (15 minutes) the service gives a whole request (it must stay above it, so the service answers its own `TIMEOUT` first) and no longer than the 960 s of the load balancer (`backendpolicy.yaml`) (a streamed query or export, or a chunked one); the stream routes of the backend are not cut by `REQUEST_TIMEOUT_MS`, which bounds only the reading of the request. */
+  readonly statsRequestTimeoutMs: number;
+  /** Statistics queries per minute allowed to a user (`RATE_LIMIT_STATS_PER_USER`). */
+  readonly rateLimitStatsPerUser: number;
+  /** Statistics exports per minute allowed to a user (`RATE_LIMIT_STATS_EXPORT_PER_USER`), on top of {@link Config.rateLimitStatsPerUser}. */
+  readonly rateLimitStatsExportPerUser: number;
+  /** Minutes the UM elevation of a session lasts (`STATS_UM_TTL_MINUTES`). */
+  readonly statsUmTtlMinutes: number;
 }
 
 /**
@@ -628,6 +663,62 @@ function readApiPublicBaseUrl(env: Env, issues: ConfigIssue[]): string | undefin
   return undefined;
 }
 
+/** Redirect URIs of Claude that may be registered when `MCP_OAUTH_REDIRECT_URIS` is not set. */
+const DEFAULT_MCP_OAUTH_REDIRECT_URIS = Object.freeze(['https://claude.ai/api/mcp/auth_callback', 'https://claude.com/api/mcp/auth_callback']);
+
+/** Loopback paths accepted when `MCP_OAUTH_LOOPBACK_PATHS` is not set. */
+const DEFAULT_MCP_OAUTH_LOOPBACK_PATHS = Object.freeze(['/callback']);
+
+/** Spaces and control characters: none may be part of a redirect URI. */
+const HIDDEN_URI_CHARACTERS = /[\u0000-\u0020\u007F-\u009F]/;
+
+/** Longest redirect URI or loopback path the configuration may carry. */
+const MAX_MCP_OAUTH_URI_LENGTH = 2048;
+
+/**
+ * Reads the configuration of the OAuth server of the MCP surface. Nothing is read without `BACKOFFICE_PUBLIC_URL`; with it, the URL must be an origin (https, or http on the loopback like `CORS_ALLOWED_ORIGINS`) listed in `CORS_ALLOWED_ORIGINS`
+ * (the consent page calls `/v1`), `MCP_OAUTH_REDIRECT_URIS` a comma-separated list of exact https URIs without credentials, fragment or control characters (already in the form a URL parser gives back),
+ * `MCP_OAUTH_LOOPBACK` `on` (the default) or `off`, and `MCP_OAUTH_LOOPBACK_PATHS` a comma-separated list of absolute paths without query, fragment, dot segments or control characters.
+ *
+ * @returns The configuration, `null` when OAuth is not configured, or `undefined` after recording an issue.
+ */
+function readMcpOAuth(env: Env, issues: ConfigIssue[], corsAllowedOrigins: readonly string[]): McpOAuthConfig | null | undefined {
+  const raw = optionalVariable(env, 'BACKOFFICE_PUBLIC_URL');
+  if (raw === undefined) {
+    return null;
+  }
+  const before = issues.length;
+  if (checkOrigin(raw) !== undefined) {
+    issues.push({ variable: 'BACKOFFICE_PUBLIC_URL', reason: 'must be an origin (https, or http for localhost and 127.0.0.1) without path' });
+  } else if (!corsAllowedOrigins.includes(raw)) {
+    issues.push({ variable: 'BACKOFFICE_PUBLIC_URL', reason: 'must also be listed in CORS_ALLOWED_ORIGINS (the consent page calls /v1)' });
+  }
+  const list = (variable: string, fallback: readonly string[]): string[] => {
+    const text = optionalVariable(env, variable);
+    return text === undefined ? [...fallback] : text.split(',').map((entry) => entry.trim());
+  };
+  const redirectUris = list('MCP_OAUTH_REDIRECT_URIS', DEFAULT_MCP_OAUTH_REDIRECT_URIS);
+  for (const entry of redirectUris) {
+    const url = entry.length > MAX_MCP_OAUTH_URI_LENGTH || HIDDEN_URI_CHARACTERS.test(entry) || !URL.canParse(entry) ? null : new URL(entry);
+    if (url === null || url.protocol !== 'https:' || url.username !== '' || url.password !== '' || url.hash !== '' || entry.includes('#') || url.href !== entry) {
+      issues.push({ variable: 'MCP_OAUTH_REDIRECT_URIS', reason: 'every entry must be an exact https URI without credentials or fragment, written as a URL parser gives it back' });
+      break;
+    }
+  }
+  const loopbackRaw = optionalVariable(env, 'MCP_OAUTH_LOOPBACK') ?? 'on';
+  if (loopbackRaw !== 'on' && loopbackRaw !== 'off') {
+    issues.push({ variable: 'MCP_OAUTH_LOOPBACK', reason: 'must be on or off' });
+  }
+  const loopbackPaths = list('MCP_OAUTH_LOOPBACK_PATHS', DEFAULT_MCP_OAUTH_LOOPBACK_PATHS);
+  for (const entry of loopbackPaths) {
+    if (!/^\/[A-Za-z0-9._~\-/]*$/.test(entry) || entry.length > MAX_MCP_OAUTH_URI_LENGTH || entry.split('/').some((segment) => segment === '.' || segment === '..')) {
+      issues.push({ variable: 'MCP_OAUTH_LOOPBACK_PATHS', reason: 'every entry must be an absolute path of letters, digits, dots, dashes, underscores, tildes and slashes, without dot segments' });
+      break;
+    }
+  }
+  return issues.length > before ? undefined : Object.freeze({ backofficeUrl: raw, redirectUris: Object.freeze(redirectUris), loopback: loopbackRaw === 'on', loopbackPaths: Object.freeze(loopbackPaths) });
+}
+
 /** Shape of a Google Cloud Storage bucket name (3 to 63 characters, lower case letters, digits, dashes, underscores and dots, starting and ending with a letter or a digit). */
 const BUCKET_NAME = /^[a-z0-9][a-z0-9._-]{1,61}[a-z0-9]$/;
 
@@ -664,6 +755,65 @@ function readMedia(env: Env, issues: ConfigIssue[]): MediaConfig | undefined {
     return undefined;
   }
   return Object.freeze({ kind: 'gcs' as const, bucket, auth: Object.freeze(authMode === 'metadata' ? { mode: 'metadata' as const } : { mode: 'service-account-file' as const, file: file as string }) });
+}
+
+/** The shape of the id of the token key of the statistics service. */
+const STATS_KEY_ID = /^[a-z0-9-]{1,32}$/;
+
+/** What {@link readStatsService} found: the three values together, or none of them. */
+interface StatsServiceSettings {
+  readonly url: string | null;
+  readonly privateKey: Secret | null;
+  readonly keyId: string | null;
+}
+
+/**
+ * Reads the settings of the statistics service: `STATS_SERVICE_URL` (an `http` or `https` URL that is only an origin: the service is internal, so plain `http` is accepted), `STATS_TOKEN_PRIVATE_KEY` (a PEM PKCS#8 Ed25519 private key; a `\n` typed
+ * in a one-line value counts as a line break) and `STATS_TOKEN_KEY_ID`. The key and its id go together (one without the other is an issue), and the URL needs both. All three unset is the statistics being off. The key is never echoed, and a
+ * public or another kind of key is refused.
+ *
+ * @returns The settings (all `null` when unset), or `undefined` after recording an issue.
+ */
+function readStatsService(env: Env, issues: ConfigIssue[]): StatsServiceSettings | undefined {
+  const before = issues.length;
+  const rawUrl = optionalVariable(env, 'STATS_SERVICE_URL');
+  const rawKey = optionalVariable(env, 'STATS_TOKEN_PRIVATE_KEY');
+  const keyId = optionalVariable(env, 'STATS_TOKEN_KEY_ID');
+  let url: string | null = null;
+  if (rawUrl !== undefined) {
+    const parsed = URL.canParse(rawUrl) ? new URL(rawUrl) : null;
+    if (parsed !== null && (parsed.protocol === 'http:' || parsed.protocol === 'https:') && parsed.username === '' && parsed.password === '' && parsed.search === '' && parsed.hash === '' && parsed.pathname === '/') {
+      url = parsed.origin;
+    } else {
+      issues.push({ variable: 'STATS_SERVICE_URL', reason: 'must be an http or https URL with only a host (and port): no credentials, path, query or fragment' });
+    }
+  }
+  let privateKey: Secret | null = null;
+  if (rawKey !== undefined) {
+    let key: KeyObject | null;
+    try {
+      // `createPrivateKey` refuses a public key; the message of the parser may echo a part of the value, so it is never reported.
+      key = createPrivateKey(rawKey.trim().replaceAll('\\n', '\n'));
+    } catch {
+      key = null;
+    }
+    if (key?.asymmetricKeyType === 'ed25519') {
+      privateKey = new Secret(key.export({ type: 'pkcs8', format: 'pem' }).toString());
+    } else {
+      issues.push({ variable: 'STATS_TOKEN_PRIVATE_KEY', reason: 'must be a PEM (PKCS#8) Ed25519 private key' });
+    }
+  }
+  if (keyId !== undefined && !STATS_KEY_ID.test(keyId)) {
+    issues.push({ variable: 'STATS_TOKEN_KEY_ID', reason: 'must be 1 to 32 lower case letters, digits or dashes' });
+  } else if (rawKey !== undefined && keyId === undefined) {
+    issues.push({ variable: 'STATS_TOKEN_KEY_ID', reason: 'is required when STATS_TOKEN_PRIVATE_KEY is set' });
+  } else if (rawKey === undefined && keyId !== undefined) {
+    issues.push({ variable: 'STATS_TOKEN_PRIVATE_KEY', reason: 'is required when STATS_TOKEN_KEY_ID is set' });
+  }
+  if (rawUrl !== undefined && rawKey === undefined) {
+    issues.push({ variable: 'STATS_TOKEN_PRIVATE_KEY', reason: 'is required when STATS_SERVICE_URL is set' });
+  }
+  return issues.length > before ? undefined : { url, privateKey, keyId: keyId ?? null };
 }
 
 /** The settings needed to open the databases; tools that only read data load just these. */
@@ -890,6 +1040,18 @@ export function loadConfig(env: Env): Config {
     }
   }
 
+  const mcpOriginsRaw = env['MCP_ALLOWED_ORIGINS'] ?? '';
+  const mcpAllowedOrigins = mcpOriginsRaw.trim() === '' ? [] : mcpOriginsRaw.split(',').map((entry) => entry.trim());
+  for (const entry of mcpAllowedOrigins) {
+    const reason = checkOrigin(entry);
+    if (reason !== undefined) {
+      issues.push({ variable: 'MCP_ALLOWED_ORIGINS', reason });
+      break;
+    }
+  }
+
+  const mcpOAuth = readMcpOAuth(env, issues, corsAllowedOrigins);
+
   const accessTokenTtlSeconds = readInteger(env, issues, 'ACCESS_TOKEN_TTL_SECONDS', 900, 1, Number.MAX_SAFE_INTEGER);
   const refreshIdleTtlSeconds = readInteger(env, issues, 'REFRESH_IDLE_TTL_SECONDS', 604800, 1, Number.MAX_SAFE_INTEGER);
   const sessionMaxTtlSeconds = readInteger(env, issues, 'SESSION_MAX_TTL_SECONDS', 2592000, 1, Number.MAX_SAFE_INTEGER);
@@ -976,6 +1138,11 @@ export function loadConfig(env: Env): Config {
   const media = readMedia(env, issues);
   const activityLogRetentionDays = readInteger(env, issues, 'ACTIVITY_LOG_RETENTION_DAYS', 365, 1, 3650);
   const activityLogErrorRetentionDays = readInteger(env, issues, 'ACTIVITY_LOG_ERROR_RETENTION_DAYS', 90, 1, 3650);
+  const statsService = readStatsService(env, issues);
+  const statsRequestTimeoutMs = readInteger(env, issues, 'STATS_REQUEST_TIMEOUT_MS', 960_000, 1000, 960_000);
+  const rateLimitStatsPerUser = readInteger(env, issues, 'RATE_LIMIT_STATS_PER_USER', 30, 1, 100000);
+  const rateLimitStatsExportPerUser = readInteger(env, issues, 'RATE_LIMIT_STATS_EXPORT_PER_USER', 6, 1, 100000);
+  const statsUmTtlMinutes = readInteger(env, issues, 'STATS_UM_TTL_MINUTES', 240, 5, 1440);
 
   const pepperRaw = env['LEGACY_PASSWORD_PEPPER'];
   let legacyPasswordPepper: Secret | undefined;
@@ -1013,6 +1180,7 @@ export function loadConfig(env: Env): Config {
 
   if (
     issues.length > 0 ||
+    mcpOAuth === undefined ||
     database === undefined ||
     port === undefined ||
     trustProxy === undefined ||
@@ -1088,7 +1256,12 @@ export function loadConfig(env: Env): Config {
     groupFilesHost === undefined ||
     media === undefined ||
     activityLogRetentionDays === undefined ||
-    activityLogErrorRetentionDays === undefined
+    activityLogErrorRetentionDays === undefined ||
+    statsService === undefined ||
+    statsRequestTimeoutMs === undefined ||
+    rateLimitStatsPerUser === undefined ||
+    rateLimitStatsExportPerUser === undefined ||
+    statsUmTtlMinutes === undefined
   ) {
     throw new ConfigError(issues);
   }
@@ -1099,6 +1272,8 @@ export function loadConfig(env: Env): Config {
     host,
     trustProxy,
     corsAllowedOrigins: Object.freeze(corsAllowedOrigins),
+    mcpAllowedOrigins: Object.freeze(mcpAllowedOrigins),
+    mcpOAuth,
     accessTokenTtlSeconds,
     refreshIdleTtlSeconds,
     sessionMaxTtlSeconds,
@@ -1173,5 +1348,12 @@ export function loadConfig(env: Env): Config {
     media,
     activityLogRetentionDays,
     activityLogErrorRetentionDays,
+    statsServiceUrl: statsService.url,
+    statsTokenPrivateKey: statsService.privateKey,
+    statsTokenKeyId: statsService.keyId,
+    statsRequestTimeoutMs,
+    rateLimitStatsPerUser,
+    rateLimitStatsExportPerUser,
+    statsUmTtlMinutes,
   });
 }

@@ -154,6 +154,7 @@ describe('contacts: creation and reading', () => {
       customer: true,
       supplier: true,
       notes: 'Cliente storico\ncon due righe',
+      profilingOptOut: true,
       person: {
         firstName: '  Mario ',
         lastName: 'Rossi',
@@ -186,6 +187,7 @@ describe('contacts: creation and reading', () => {
     assert.ok(tag(first));
     const data = first.body.data;
     assert.deepEqual([data.code, data.customer, data.supplier, data.notes, data.contactGroupId, data.priceListId], ['K-100', true, true, 'Cliente storico\ncon due righe', null, null]);
+    assert.equal(data.profilingOptOut, true);
     assert.deepEqual(data.person, {
       firstName: 'Mario',
       lastName: 'Rossi',
@@ -206,7 +208,7 @@ describe('contacts: creation and reading', () => {
     const document = (await stored(data.id))!;
     assert.deepEqual(Object.keys(document).sort(), [
       '_id', 'account', 'address', 'associatedCompanyId', 'birthDate', 'cGroupId', 'city', 'code', 'companyAddress', 'companyCity', 'companyCode', 'companyCode2', 'companyCountryAreaCode', 'companyCountryCode', 'companyDiscount', 'companyEmail', 'companyFax', 'companyLists', 'companyName',
-      'companyPostcode', 'companyTelephone', 'contactCode', 'countryAreaCode', 'countryCode', 'customer', 'discount', 'email', 'fattura_elettronica', 'fidelities', 'insertDate', 'listId', 'name', 'note', 'postcode', 'services', 'supplier', 'surname', 'telephone', 'trash', 'updateDate',
+      'companyPostcode', 'companyTelephone', 'contactCode', 'countryAreaCode', 'countryCode', 'customer', 'discount', 'email', 'fattura_elettronica', 'fidelities', 'insertDate', 'listId', 'name', 'note', 'postcode', 'profilingOptOut', 'services', 'supplier', 'surname', 'telephone', 'trash', 'updateDate',
     ]);
     assert.deepEqual(plain(document['fattura_elettronica']), { formato_trasmissione: 'FPA12', identificativo: 'PEC', codice_destinatario: 'ABC1234', pec: 'rossi@pec.test', condizioni_pagamento: 'TP02', modalita_pagamento: 'MP05', regime_fiscale: 'RF04', riferimento_amministrazione: 'REF-1', split_payment: true, richiedi_dati_ordine_acquisto: true });
     assert.deepEqual(plain(document['account']), { email: 'mario@account.test', telephone: '+39 333 0000000' });
@@ -219,7 +221,7 @@ describe('contacts: creation and reading', () => {
     const entry = log('contact.created', mark)[0]!;
     assert.equal(entry.resource?.id, data.id);
     const names = entry.changes!.map((change) => change.field);
-    for (const field of ['code', 'person.firstName', 'person.emails', 'company.vatNumber', 'eInvoicing.pec', 'account.email', 'fidelityCards']) {
+    for (const field of ['code', 'person.firstName', 'person.emails', 'company.vatNumber', 'eInvoicing.pec', 'account.email', 'fidelityCards', 'profilingOptOut']) {
       assert.ok(names.includes(field), field);
     }
     assert.ok(entry.changes!.every((change) => change.redacted === true && !('before' in change) && !('after' in change)));
@@ -437,6 +439,46 @@ describe('contacts: validation and references', () => {
     // The answers of the writes that are not a creation or a modification carry no warnings.
     assert.ok(!('warnings' in (await call(sa(), 'POST', `${one(created.body.data.id)}/trash`, undefined, { 'if-match': tag(created) })).body.data));
     assert.deepEqual((await create({ code: 'unica' })).body.data.warnings, []);
+  });
+});
+
+describe('contacts: the opposition to profiling', () => {
+  it('is off for a contact stored by the legacy (no key), is set and cleared by a modification with contacts:write, and is stored as a plain boolean next to the legacy keys', async () => {
+    await reset();
+    const id = await seed({});
+    assert.equal((await detail(id)).body.data.profilingOptOut, false);
+    assert.ok(!('profilingOptOut' in (await stored(id))!));
+    const mark = world.office.activity.entries.length;
+    okay(await patch(hex(id), { profilingOptOut: true }));
+    assert.equal((await stored(id))!['profilingOptOut'], true);
+    assert.equal((await detail(id)).body.data.profilingOptOut, true);
+    assert.deepEqual(log('contact.updated', mark)[0]!.changes!.map((change) => [change.field, change.redacted]), [['profilingOptOut', true]], 'the name of the field only, never the value');
+    okay(await patch(hex(id), { profilingOptOut: false }));
+    assert.equal((await stored(id))!['profilingOptOut'], false);
+    assert.equal((await detail(id)).body.data.profilingOptOut, false);
+  });
+
+  it('stores an explicit false for a contact without the key, then writes nothing for the same value again, accepts nothing but a boolean, and is a field of a new contact that defaults to off', async () => {
+    await reset();
+    const id = await seed({});
+    okay(await patch(hex(id), { profilingOptOut: false }));
+    assert.equal((await stored(id))!['profilingOptOut'], false);
+    const before = (await stored(id))!;
+    okay(await patch(hex(id), { profilingOptOut: false }));
+    assert.deepEqual(await stored(id), before, 'the same as before, the date included');
+    for (const value of ['true', 1, null, {}]) {
+      assert.equal(failure(await patch(hex(id), { profilingOptOut: value })).status, 422, JSON.stringify(value));
+    }
+    const created = await create({ person: { firstName: 'Nuova' } });
+    assert.equal(created.body.data.profilingOptOut, false);
+    assert.equal((await stored(created.body.data.id))!['profilingOptOut'], false);
+  });
+
+  it('is not in the rows of the list, which keep nothing personal beyond what they need', async () => {
+    await reset();
+    await seed({ profilingOptOut: true });
+    const list = await call(sa(), 'GET', base());
+    assert.ok(!JSON.stringify(list.body).includes('profilingOptOut'));
   });
 });
 
@@ -754,6 +796,14 @@ describe('contacts: trash, restore and deletion', () => {
       reference.push(...inserted);
       assert.deepEqual(await deleteIt(), referenced(...inserted.map((value) => `${name}.${value}`)), name);
     }
+    // A sale that is not fiscal still blocks the deletion, but its id (and the instant inside it) is never named: with a fiscal sale only the fiscal one is listed, alone the kind is.
+    await Promise.all(['products', 'warehouse', 'calendar', 'table_reservation', 'documents', 'sales'].map((name) => db(name).deleteMany({})));
+    const quote = (await db('sales').insertOne({ customer: { _id: target }, sType: true })).insertedId;
+    assert.deepEqual(await deleteIt(), referenced('sales'));
+    const receipt = (await db('sales').insertOne({ customer: { _id: hexTarget }, sType: false })).insertedId;
+    assert.deepEqual(await deleteIt(), referenced(`sales.${hex(receipt)}`));
+    assert.ok(quote);
+    await db('sales').deleteMany({});
     // The last supplier of a product counts too, and so does a contact that works for the company (trashed ones included).
     await db('products').deleteMany({});
     const last = (await db('products').insertOne(legacyFullProduct({ lastAveragePrice: { lastSupplierId: target } }))).insertedId;

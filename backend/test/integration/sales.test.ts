@@ -1,17 +1,23 @@
-import { after, before, describe, it } from 'node:test';
+import { after, afterEach, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { ObjectId } from 'mongodb';
 import type { Document } from 'mongodb';
-import { addUser } from '../helpers/backoffice.ts';
+import { addUser, userName } from '../helpers/backoffice.ts';
 import { fixtureId, legacyPermissions, LEGACY_MODULE_NAMES } from '../helpers/legacy-fixtures.ts';
 import { openTestDatabases } from '../helpers/mongo.ts';
 import type { TestDatabases } from '../helpers/mongo.ts';
+import { createUmControl, UM_EXPIRED } from '../helpers/um.ts';
+import type { UmControl } from '../helpers/um.ts';
 import { startStoreWorld } from '../helpers/store-keys.ts';
 import type { StoreWorld } from '../helpers/store-keys.ts';
 
 let ctx: TestDatabases;
 let world: StoreWorld;
-const call = (...args: Parameters<StoreWorld['as']['call']>) => world.as.call(...args);
+let um: UmControl;
+const call = async (...args: Parameters<StoreWorld['as']['call']>) => {
+  await um.apply(args[0]);
+  return world.as.call(...args);
+};
 const failure = (reply: Awaited<ReturnType<typeof call>>) => world.as.failure(reply);
 const hex = (id: ObjectId) => id.toHexString();
 const g = (index = 0) => world.group(index);
@@ -101,6 +107,7 @@ const salesOfGroup = (): Document[] => [
 before(async () => {
   ctx = await openTestDatabases();
   world = await startStoreWorld(ctx);
+  um = createUmControl(ctx, (actor) => world.as.tokenOf(actor));
   await db().collection('sales').insertMany(salesOfGroup().map((document) => Object.fromEntries(Object.entries(document).filter(([, value]) => value !== undefined))));
   // The same customer in another group of the same dealer: never mixed in.
   await db(1).collection('sales').insertOne(sale(20, { finalTotalCheckout: 999, date: day('10T10:00:00.000'), companyId: fixtureId('company', 3), placeId: fixtureId('place', 3) }));
@@ -579,5 +586,77 @@ describe('sales: the index of the purchases of a customer', () => {
     assert.equal(reply.body.data.count, 1);
     const index = await waitFor(2);
     assert.deepEqual([index?.key, index?.unique], [{ 'customer._id': 1, date: -1 }, undefined]);
+  });
+});
+
+describe('sales: the sales that are not fiscal need the UM elevation of the session', () => {
+  afterEach(() => um.reset());
+  const quote = hex(sid(4));
+  const fiscal = hex(sid(1));
+  const refused = { status: 403, code: 'UM_REQUIRED', details: undefined };
+  const reads = () => [`${base()}${forA}&nonFiscal=include`, `${base()}/summary${forA}&nonFiscal=include`] as const;
+  const sessions = () => ctx.databases.common().collection('sessions');
+
+  it('refuses the list and the summary that ask for them without an elevation, with an expired one, and still answers the ones that do not ask', async () => {
+    for (const until of [null, UM_EXPIRED]) {
+      um.set(g().sa, until);
+      for (const path of reads()) {
+        assert.deepEqual(failure(await call(g().sa, 'GET', path)), refused, `${until} ${path}`);
+      }
+      okay(await call(g().sa, 'GET', `${base()}${forA}`));
+      okay(await call(g().sa, 'GET', `${base()}${forA}&nonFiscal=exclude`));
+      okay(await call(g().sa, 'GET', `${base()}/summary${forA}`));
+    }
+    um.reset();
+    for (const path of reads()) {
+      okay(await call(g().sa, 'GET', path));
+    }
+  });
+
+  it('answers 404 to the detail of a sale that is not fiscal without an active elevation, whatever the signal, and still reads a fiscal sale', async () => {
+    for (const until of [null, UM_EXPIRED]) {
+      um.set(g().sa, until);
+      for (const query of ['', '?nonFiscal=exclude', '?nonFiscal=include']) {
+        assert.equal(failure(await call(g().sa, 'GET', `${base()}/${quote}${query}`)).status, 404, `${until} ${query}`);
+      }
+      okay(await call(g().sa, 'GET', `${base()}/${fiscal}?nonFiscal=include`));
+    }
+    um.reset();
+    assert.equal((await call(g().sa, 'GET', `${base()}/${quote}?nonFiscal=include`)).body.data.nonFiscal, true);
+  });
+
+  it('does not take the elevation of another session of the same user, nor give his own to it', async () => {
+    const actor = g().sa;
+    await world.as.tokenOf(actor);
+    const second = await world.office.tokens(userName(actor));
+    const secondId = new ObjectId(second.sessionId);
+    const forever = new Date('2100-01-01T00:00:00.000Z');
+    const grant = async (first: Date | null, other: Date | null) => {
+      await sessions().updateMany({ userId: actor, _id: { $ne: secondId } }, { $set: { statsUmUntil: first } });
+      await sessions().updateOne({ _id: secondId }, { $set: { statsUmUntil: other } });
+    };
+    const asSecond = async (path: string) => {
+      const reply = await world.office.call('GET', path, second.accessToken);
+      return { status: reply.status, code: JSON.parse(await reply.text()).error?.code as string | undefined };
+    };
+    const detail = `${base()}/${quote}?nonFiscal=include`;
+    // The second session has the elevation and the first has none: each one is judged alone.
+    await grant(null, forever);
+    assert.deepEqual(await asSecond(reads()[0]), { status: 200, code: undefined });
+    assert.equal((await asSecond(detail)).status, 200);
+    assert.deepEqual(failure(await world.as.call(actor, 'GET', reads()[0])), refused);
+    assert.equal(failure(await world.as.call(actor, 'GET', detail)).status, 404);
+    // And the other way round.
+    await grant(forever, null);
+    okay(await world.as.call(actor, 'GET', reads()[0]));
+    assert.deepEqual(await asSecond(reads()[0]), { status: 403, code: 'UM_REQUIRED' });
+    assert.equal((await asSecond(detail)).status, 404);
+  });
+
+  it('applies to every role that reads the sales, and the answer never carries more than the code', async () => {
+    const ca = g().ca;
+    um.set(ca, null);
+    const reply = await call(ca, 'GET', reads()[0]);
+    assert.deepEqual(reply.body, { error: { code: 'UM_REQUIRED', message: 'UM modality required' } });
   });
 });

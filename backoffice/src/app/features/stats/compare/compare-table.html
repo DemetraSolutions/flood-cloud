@@ -1,0 +1,48 @@
+<div class="scroll" role="region" tabindex="0" [attr.aria-label]="caption()">
+  <table [attr.aria-busy]="loading() ? 'true' : null">
+    <caption class="visually-hidden">
+      {{
+        caption()
+      }}
+    </caption>
+    <thead>
+      <tr>
+        <th scope="col">{{ heading() }}</th>
+        <th scope="col" data-align="end">{{ 'STATS.COMPARE.A' | t }}</th>
+        <th scope="col" data-align="end">{{ 'STATS.COMPARE.B' | t }}</th>
+        <th scope="col" data-align="end">{{ 'STATS.COMPARE.DIFF' | t }}</th>
+        <th scope="col" data-align="end">{{ 'STATS.COMPARE.PCT' | t }}</th>
+      </tr>
+    </thead>
+    <tbody>
+      @if (loading()) {
+        <tr>
+          <td colspan="5"><fc-skeleton [lines]="4" /></td>
+        </tr>
+      } @else if (lines().length === 0) {
+        <tr>
+          <td colspan="5">
+            <fc-empty-state
+              [title]="'TABLE.EMPTY.TITLE' | t"
+              [message]="'TABLE.EMPTY.MESSAGE' | t"
+            />
+          </td>
+        </tr>
+      } @else {
+        @for (line of lines(); track $index) {
+          <tr>
+            <th scope="row">{{ line.label }}</th>
+            <td data-align="end">{{ line.a }}</td>
+            <td data-align="end">{{ line.b }}</td>
+            <td data-align="end" class="delta" [attr.data-tone]="line.diff.tone">
+              <span aria-hidden="true">{{ glyph(line.diff) }}</span> {{ line.diff.text }}
+            </td>
+            <td data-align="end" class="delta" [attr.data-tone]="line.pct.tone">
+              <span aria-hidden="true">{{ glyph(line.pct) }}</span> {{ line.pct.text }}
+            </td>
+          </tr>
+        }
+      }
+    </tbody>
+  </table>
+</div>

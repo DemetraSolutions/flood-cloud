@@ -134,3 +134,12 @@ describe('the document of the invoice', () => {
     assert.equal(invoiceViewOf({ _id: new ObjectId(), company: null }, 2024).prefixSuffixPosition, null);
   });
 });
+
+describe('a sale that is not fiscal has no invoice', () => {
+  it('is refused by the builder of the document and by the record of the queue, the common points of the invoices', () => {
+    const quote = input({}, { sType: true });
+    assert.throws(() => buildInvoiceDocument(quote), /not fiscal/);
+    assert.throws(() => queueRecordOf({ _id: new ObjectId() }, quote.sale, null), /not fiscal/);
+    assert.equal(buildInvoiceDocument(input({}, { sType: false })).type, 'invoice');
+  });
+});

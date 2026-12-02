@@ -31,7 +31,10 @@ const css = readFileSync(`${process.cwd()}/src/styles/themes.css`, 'utf8');
 
 function tokens(block: string): Record<string, string> {
   return Object.fromEntries(
-    [...block.matchAll(/(--color-[\w-]+):\s*(oklch\([^;]+\));/g)].map((m) => [m[1], m[2]]),
+    [...block.matchAll(/(--(?:color|chart)-[\w-]+):\s*(oklch\([^;]+\));/g)].map((m) => [
+      m[1],
+      m[2],
+    ]),
   );
 }
 
@@ -74,6 +77,11 @@ const PAIRS: [string, string, number][] = [
   ['--color-border-strong', '--color-bg', 3],
   ['--color-focus', '--color-bg', 3],
   ['--color-focus', '--color-surface', 3],
+  // Series colors of the charts are graphics: 3:1 against the surface and the page background.
+  ...[1, 2, 3, 4, 5, 6].flatMap((n): [string, string, number][] => [
+    [`--chart-${n}`, '--color-surface', 3],
+    [`--chart-${n}`, '--color-bg', 3],
+  ]),
 ];
 
 describe('theme tokens', () => {

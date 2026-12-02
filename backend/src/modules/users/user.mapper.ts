@@ -1,6 +1,6 @@
 import { ObjectId } from 'mongodb';
 import { effectivePermissionsOf, hasWholeCeiling } from '../../shared/security/rbac/effective-permissions.ts';
-import { LEGACY_MODULES, READ_ONLY_MODULE, flagsOf, normalizeMatrix } from '../../shared/security/rbac/permission-matrix.ts';
+import { LEGACY_MODULES, OPTIONAL_MODULES, READ_ONLY_MODULE, WHOLE_CEILING_EXCLUDED_MODULES, flagsOf, normalizeMatrix } from '../../shared/security/rbac/permission-matrix.ts';
 import type { ModuleFlags } from '../../shared/security/rbac/permission-matrix.ts';
 import { isRole } from '../../shared/security/rbac/permissions.ts';
 import { legacyScopeIds } from '../../shared/security/scope/legacy-scope.ts';
@@ -112,12 +112,14 @@ function readPermissions(raw: unknown, role: UserRole, anomalies: UserAnomaly[])
   for (const name of OWNED_PERMISSION_MODULES) {
     const entry = stored[name];
     for (const flag of name === READ_ONLY_MODULE ? (['r'] as const) : (['r', 'w'] as const)) {
-      if (!isRecord(entry) || typeof entry[flag] !== 'boolean') {
+      // A module introduced after the legacy documents were written is absent in a user stored before: no permission, not an anomaly of the document.
+      if ((!isRecord(entry) || typeof entry[flag] !== 'boolean') && !(OPTIONAL_MODULES.includes(name) && entry === undefined)) {
         anomalies.push({ kind: 'invalidPermission', field: `permissions.${name}.${flag}` });
       }
     }
     // `logs` has no write flag in the legacy: whatever a document holds there, the domain has none.
-    modules[name] = whole ? { r: true, w: name !== READ_ONLY_MODULE } : name === READ_ONLY_MODULE ? { r: flagsOf(matrix, name).r, w: false } : { ...flagsOf(matrix, name) };
+    // The modules outside the ceiling of the PSA and of the dealers (the CRM) are off for them even though they hold the whole ceiling.
+    modules[name] = whole ? (WHOLE_CEILING_EXCLUDED_MODULES.includes(name) ? { r: false, w: false } : { r: true, w: name !== READ_ONLY_MODULE }) : name === READ_ONLY_MODULE ? { r: flagsOf(matrix, name).r, w: false } : { ...flagsOf(matrix, name) };
   }
   return { status: whole || matrix.status, modules, canManagePermissions: isRole(role) && effectivePermissionsOf(role, matrix).canManagePermissions };
 }

@@ -55,6 +55,8 @@ describe('create and find', () => {
     assert.deepEqual(await repository.findByRefreshHash(input.refreshTokenHash), { kind: 'current', session: created });
     assert.equal(await repository.findByAccessHash(hash()), null);
     assert.equal(await repository.findByRefreshHash(hash()), null);
+    assert.deepEqual(await repository.findById(created.id), created);
+    assert.equal(await repository.findById(new ObjectId()), null);
     assert.equal('previousRefreshHashes' in (await repository.findByAccessHash(input.accessTokenHash))!, false);
   });
 
@@ -190,6 +192,56 @@ describe('touch', () => {
     assert.equal((await repository.findByAccessHash(created.accessTokenHash))?.lastUsedAt.getTime(), at(60_000).getTime());
     await repository.touch(created.id, at(90_000));
     assert.equal((await repository.findByAccessHash(created.accessTokenHash))?.lastUsedAt.getTime(), at(60_000).getTime());
+  });
+});
+
+describe('setStatsUm', () => {
+  it('sets and ends the UM elevation of a session of its owner, keeps it through a rotation and never on another session, another user or a revoked session', async () => {
+    const created = await repository.create(newSession());
+    assert.equal(created.statsUmUntil, null, 'a new session has none');
+    assert.equal((await repository.findByAccessHash(created.accessTokenHash))?.statsUmUntil, null);
+    const until = at(4 * 3_600_000);
+    assert.equal(await repository.setStatsUm(created.userId, created.id, until), true);
+    assert.deepEqual((await repository.findByAccessHash(created.accessTokenHash))?.statsUmUntil, until);
+    const rotated = await repository.rotate(created.id, created.refreshTokenHash, { accessTokenHash: hash(), accessExpiresAt: at(900_000), refreshTokenHash: hash(), refreshExpiresAt: at(86_400_000), now: at(1000) });
+    assert.deepEqual(rotated?.statsUmUntil, until, 'the rotation of the tokens keeps it');
+    // Another session of the same user, and another user's session, are untouched and unreachable.
+    const sibling = await repository.create(newSession({ userId: created.userId }));
+    assert.equal(await repository.setStatsUm(new ObjectId(), sibling.id, until), false);
+    assert.equal(await repository.setStatsUm(created.userId, new ObjectId(), until), false);
+    assert.equal((await repository.findByAccessHash(sibling.accessTokenHash))?.statsUmUntil, null);
+    // Ending it, again and again.
+    assert.equal(await repository.setStatsUm(created.userId, created.id, null), true);
+    assert.equal(await repository.setStatsUm(created.userId, created.id, null), true);
+    assert.equal((await repository.findByRefreshHash(rotated!.refreshTokenHash))?.session.statsUmUntil, null);
+    // A revoked session takes none.
+    assert.equal(await repository.revoke(sibling.id, 'test', at(2000)), true);
+    assert.equal(await repository.setStatsUm(sibling.userId, sibling.id, until), false);
+  });
+});
+
+describe('endAllStatsUm', () => {
+  it('ends the elevation of every session of the user, revoked or not, with or without a transaction, and no other', async () => {
+    const until = at(4 * 3_600_000);
+    const [first, second] = [await repository.create(newSession()), await repository.create(newSession())];
+    const revoked = await repository.create(newSession({ userId: first.userId }));
+    const outsider = await repository.create(newSession());
+    const bare = await repository.create(newSession({ userId: first.userId }));
+    for (const session of [first, outsider]) {
+      assert.equal(await repository.setStatsUm(session.userId, session.id, until), true);
+    }
+    assert.equal(await repository.setStatsUm(revoked.userId, revoked.id, until), true);
+    assert.equal(await repository.revoke(revoked.id, 'test', at(1000)), true);
+    assert.equal(await repository.endAllStatsUm(first.userId), 2, 'the active one and the revoked one; the session with none is not counted');
+    assert.equal(await repository.endAllStatsUm(first.userId), 0, 'again: nothing left');
+    assert.deepEqual((await repository.findByAccessHash(outsider.accessTokenHash))?.statsUmUntil, until);
+    assert.equal((await repository.findByAccessHash(first.accessTokenHash))?.statsUmUntil, null);
+    assert.equal((await repository.findByAccessHash(bare.accessTokenHash))?.statsUmUntil, null);
+    assert.equal((await repository.findByAccessHash(second.accessTokenHash))?.statsUmUntil, null);
+    // Inside a transaction.
+    assert.equal(await repository.setStatsUm(outsider.userId, outsider.id, until), true);
+    assert.equal(await ctx.databases.transaction((session) => repository.endAllStatsUm(outsider.userId, session)), 1);
+    assert.equal((await repository.findByAccessHash(outsider.accessTokenHash))?.statsUmUntil, null);
   });
 });
 

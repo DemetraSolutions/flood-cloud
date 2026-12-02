@@ -1,0 +1,27 @@
+<div class="no-print">
+  <fc-tab-list
+    idPrefix="stats-categories"
+    [label]="'STATS.CATEGORIES.TABS' | t"
+    [tabs]="tabs()"
+    [active]="active()"
+    (activeChange)="select($event)"
+  />
+</div>
+<div
+  role="tabpanel"
+  tabindex="0"
+  id="stats-categories-panel"
+  [attr.aria-labelledby]="'stats-categories-tab-' + active()"
+>
+  @if (active() === 'products') {
+    <div class="picker no-print">
+      <fc-select
+        [label]="'STATS.CATEGORIES.FILTER' | t"
+        [options]="options()"
+        [value]="chosen()"
+        (valueChange)="pick($event)"
+      />
+    </div>
+  }
+  <fc-stats-view [view]="view()" [counting]="counting()" (open)="opened($event)" />
+</div>

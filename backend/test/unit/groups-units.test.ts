@@ -51,7 +51,7 @@ describe('reading a legacy group', () => {
         languages: 'it;EN; it;',
         cash: true,
         email: true,
-        stats: { openingTime: '06:30', compressProductsCategories: true, timeSlots: [{ start: 0, end: 5 }, { start: 22, end: 23 }] },
+        stats: { openingTime: '06:30', compressProductsCategories: true, timeSlots: [{ start: 0, end: 5 }, { start: 22, end: 23 }], crmProfilingMonths: 24 },
         integrations: { yellgo: { status: true, apiKey: 'secret-key' }, qodeup: { status: false }, mystery: { status: true, apiKey: 'other' } },
       },
     });
@@ -59,7 +59,8 @@ describe('reading a legacy group', () => {
     assert.equal(group.id, fixtureId('group', 1).toHexString());
     assert.deepEqual([group.name, group.description, group.dealerId, group.status, group.trashed, group.demo, group.dataCluster], ['group-001', 'Fixture group 001', fixtureId('user', 1).toHexString(), 'active', false, true, 'cluster1']);
     assert.deepEqual(group.languages, ['it', 'en']);
-    assert.deepEqual(group.statsSettings, { openingTime: '06:30', compressProductsCategories: true, timeSlots: [{ from: '00:00', to: '06:00' }, { from: '22:00', to: '24:00' }] });
+    assert.deepEqual(group.statsSettings, { openingTime: '06:30', compressProductsCategories: true, timeSlots: [{ from: '00:00', to: '06:00' }, { from: '22:00', to: '24:00' }], crmProfilingMonths: 24 });
+    assert.equal(toResponse(group, false).statsSettings.crmProfilingMonths, 24);
     assert.equal(group.features.cash && group.features.email && !group.features.rooms, true);
     assert.deepEqual([group.integrations.yellgo, group.integrations.qodeup, group.integrations.easyappear], [{ enabled: true, apiKeySet: false }, { enabled: false, apiKeySet: false }, { enabled: false, apiKeySet: false }]);
     assert.deepEqual(group.createdAt, new Date('2024-01-15T10:00:00.000Z'));
@@ -88,13 +89,13 @@ describe('reading a legacy group', () => {
         languages: true,
         cash: 'yes',
         email: { host: 'h', password: 'p' },
-        stats: { openingTime: '25:00', compressProductsCategories: 'x', timeSlots: [{ start: 1, end: 2 }, { start: 'a', end: 1 }, { start: 24, end: 1 }, { start: 1, end: 1.5 }, 7, null] },
+        stats: { openingTime: '25:00', compressProductsCategories: 'x', timeSlots: [{ start: 1, end: 2 }, { start: 'a', end: 1 }, { start: 24, end: 1 }, { start: 1, end: 1.5 }, 7, null], crmProfilingMonths: 'x' },
         integrations: { yellgo: 'on', cooperto: { status: 'on' } },
       },
     } as LegacyGroupDocument);
     assert.deepEqual([group.name, group.description, group.dealerId, group.status, group.trashed, group.demo, group.dataCluster, group.createdAt, group.updatedAt], ['', null, null, 'suspended', false, false, null, null, null]);
     assert.deepEqual([group.features.cash, group.features.email, group.languages], [false, false, []]);
-    assert.deepEqual(group.statsSettings, { openingTime: null, compressProductsCategories: false, timeSlots: [{ from: '01:00', to: '03:00' }] });
+    assert.deepEqual(group.statsSettings, { openingTime: null, compressProductsCategories: false, timeSlots: [{ from: '01:00', to: '03:00' }], crmProfilingMonths: 12 });
     assert.deepEqual([group.integrations.yellgo.enabled, group.integrations.cooperto.enabled], [false, false]);
     assert.deepEqual(
       anomalies.map((a) => `${a.kind}:${a.field}`).sort(),
@@ -116,10 +117,28 @@ describe('reading a legacy group', () => {
         'invalidType:settings.integrations.yellgo',
         'invalidType:settings.languages',
         'invalidType:settings.stats.compressProductsCategories',
+        'invalidValue:settings.stats.crmProfilingMonths',
         'invalidType:status',
         'invalidType:trash',
       ].sort(),
     );
+  });
+
+  it('reads the profiling window of the CRM: a whole number from 1 to 36, 12 when it is not set, and 12 with a report for anything else', () => {
+    const monthsOf = (crmProfilingMonths: unknown) => read({ settings: { stats: { crmProfilingMonths } } });
+    for (const months of [1, 12, 36]) {
+      assert.equal(monthsOf(months).group.statsSettings.crmProfilingMonths, months);
+      assert.deepEqual(monthsOf(months).anomalies, []);
+    }
+    for (const unset of [undefined, null]) {
+      assert.equal(monthsOf(unset).group.statsSettings.crmProfilingMonths, 12);
+      assert.deepEqual(monthsOf(unset).anomalies, []);
+    }
+    assert.equal(read({}).group.statsSettings.crmProfilingMonths, 12);
+    for (const bad of [0, 37, -1, 1.5, '12', true, {}, [], Number.NaN]) {
+      assert.equal(monthsOf(bad).group.statsSettings.crmProfilingMonths, 12, String(bad));
+      assert.deepEqual(monthsOf(bad).anomalies.map((a) => `${a.kind}:${a.field}`), ['invalidValue:settings.stats.crmProfilingMonths'], String(bad));
+    }
   });
 
   it('tolerates containers that are not objects, bad languages and a stats value of the wrong type', () => {
@@ -153,7 +172,7 @@ describe('writing a group', () => {
       features: Object.fromEntries(FEATURES.map((f) => [f, true])),
       integrations: Object.fromEntries(PROVIDERS.map((p) => [p, { enabled: true, apiKey: 'k'.repeat(16) }])),
       languages: ['it', 'en'],
-      statsSettings: { openingTime: '06:00', compressProductsCategories: true, timeSlots: [{ from: '00:00', to: '24:00' }] },
+      statsSettings: { openingTime: '06:00', compressProductsCategories: true, timeSlots: [{ from: '00:00', to: '24:00' }], crmProfilingMonths: 18 },
       publicApi: { enabled: true, defaultRateLimitPerMinute: 120, defaultDailyQuota: 5000, groupRateLimitPerMinute: 600, groupDailyQuota: 50000 },
     };
     const { $set } = toLegacyUpdate(everything, NOW);
@@ -164,6 +183,7 @@ describe('writing a group', () => {
     assert.equal(Object.keys($set).length, GROUPS_OWNED_FIELDS.length - GROUPS_OWNED_CATALOGS.length);
     assert.equal(Object.keys($set).some((field) => GROUPS_OWNED_CATALOGS.some((root) => field === root || field.startsWith(`${root}.`))), false);
     assert.equal($set['settings.integrations.yellgo.apiKey'], 'k'.repeat(16));
+    assert.equal($set['settings.stats.crmProfilingMonths'], 18);
     assert.deepEqual([$set['settings.languages'], $set['settings.stats.timeSlots'], $set['status'], $set['trash'], $set['updateDate']], ['it;en', [{ start: 0, end: 23 }], false, true, NOW]);
     for (const field of ['apiKey', 'databaseHost', 'filesHost', 'type', 'plan', 'expirationDate', 'places']) {
       assert.ok(!GROUPS_OWNED_FIELDS.includes(field));
@@ -182,6 +202,14 @@ describe('writing a group', () => {
     });
     for (const key of ['short', 'has space in it, long enough', 'x'.repeat(257)]) {
       assert.throws(() => toLegacyUpdate({ integrations: { yellgo: { apiKey: key } } }, NOW), /printable ASCII/);
+    }
+  });
+
+  it('writes the profiling window of the CRM as a whole number of months from 1 to 36 and refuses anything else', () => {
+    assert.deepEqual(toLegacyUpdate({ statsSettings: { crmProfilingMonths: 1 } }, NOW).$set, { 'settings.stats.crmProfilingMonths': 1, updateDate: NOW });
+    assert.deepEqual(toLegacyUpdate({ statsSettings: { crmProfilingMonths: 36 } }, NOW).$set, { 'settings.stats.crmProfilingMonths': 36, updateDate: NOW });
+    for (const months of [0, 37, 1.5, Number.NaN]) {
+      assert.throws(() => toLegacyUpdate({ statsSettings: { crmProfilingMonths: months } }, NOW), /profiling window/);
     }
   });
 
@@ -220,7 +248,7 @@ describe('the modification body', () => {
       name: 'Acme',
       description: null,
       languages: ['it', 'en'],
-      statsSettings: { openingTime: '06:00', compressProductsCategories: false, timeSlots: [{ from: '00:00', to: '01:00' }] },
+      statsSettings: { openingTime: '06:00', compressProductsCategories: false, timeSlots: [{ from: '00:00', to: '24:00' }], crmProfilingMonths: 24 },
       features: { cash: true },
       integrations: { yellgo: { enabled: true } },
       demo: false,
@@ -230,8 +258,24 @@ describe('the modification body', () => {
     assert.deepEqual(problems({ languages: ['IT'] }), ['languages.0:enum']);
     assert.deepEqual(problems({ languages: Array.from({ length: 11 }, () => 'it') }), ['languages:tooMany']);
     assert.deepEqual(problems({ statsSettings: { openingTime: '24:00' } }), ['statsSettings.openingTime:pattern']);
+    for (const months of [0, 37, -3]) {
+      assert.deepEqual(problems({ statsSettings: { crmProfilingMonths: months } }), months > 0 ? ['statsSettings.crmProfilingMonths:maximum'] : ['statsSettings.crmProfilingMonths:minimum'], String(months));
+    }
+    assert.deepEqual(problems({ statsSettings: { crmProfilingMonths: 1.5 } }), ['statsSettings.crmProfilingMonths:type']);
+    assert.deepEqual(problems({ statsSettings: { crmProfilingMonths: '12' } }), ['statsSettings.crmProfilingMonths:type']);
+    assert.deepEqual(problems({ statsSettings: { crmProfilingMonths: 1 } }), []);
+    assert.deepEqual(problems({ statsSettings: { crmProfilingMonths: 36 } }), []);
     assert.deepEqual(problems({ statsSettings: { timeSlots: [{ from: '00:30', to: '25:00' }] } }), ['statsSettings.timeSlots.0.from:pattern', 'statsSettings.timeSlots.0.to:pattern']);
     assert.deepEqual(problems({ statsSettings: { timeSlots: Array.from({ length: 49 }, () => ({ from: '00:00', to: '01:00' })) } }), ['statsSettings.timeSlots:tooMany']);
+    const slot = (from: string, to: string) => ({ from, to });
+    assert.deepEqual(problems({ statsSettings: { timeSlots: [slot('00:00', '12:00'), slot('12:00', '24:00')] } }), []);
+    assert.deepEqual(problems({ statsSettings: { timeSlots: [slot('22:00', '06:00'), slot('06:00', '22:00')] } }), []);
+    assert.deepEqual(problems({ statsSettings: { timeSlots: [slot('06:00', '06:00')] } }), []);
+    assert.deepEqual(problems({ statsSettings: { timeSlots: [] } }), []);
+    assert.deepEqual(problems({ statsSettings: { timeSlots: [slot('00:00', '13:00'), slot('12:00', '24:00')] } }), ['statsSettings.timeSlots.1:overlap']);
+    assert.deepEqual(problems({ statsSettings: { timeSlots: [slot('22:00', '02:00'), slot('00:00', '24:00')] } }), ['statsSettings.timeSlots.1:overlap']);
+    assert.deepEqual(problems({ statsSettings: { timeSlots: [slot('06:00', '12:00'), slot('18:00', '24:00')] } }), ['statsSettings.timeSlots:gap']);
+    assert.deepEqual(problems({ statsSettings: { timeSlots: [slot('00:00', '23:00')] } }), ['statsSettings.timeSlots:gap']);
     assert.deepEqual(problems({ features: { teleport: true } }), ['features.teleport:unknown']);
     assert.deepEqual(problems({ features: { cash: 'yes' } }), ['features.cash:type']);
     assert.deepEqual(problems({ integrations: { yellgo: { enabled: true, apiKey: 'k' } } }), ['integrations.yellgo.apiKey:minLength']);
@@ -281,12 +325,12 @@ describe('integrations in the reading and in the changes', () => {
 });
 
 describe('what a request changes and who may send it', () => {
-  const { group } = read({ settings: { cash: true, languages: 'it;en', stats: { openingTime: '06:00', timeSlots: [{ start: 0, end: 0 }] }, integrations: { yellgo: { status: true } } } });
+  const { group } = read({ settings: { cash: true, languages: 'it;en', stats: { openingTime: '06:00', timeSlots: [{ start: 0, end: 23 }] }, integrations: { yellgo: { status: true } } } });
   const patch = (value: unknown) => validate(patchGroupBody, value, '(body)');
 
   it('reports only real differences', () => {
     assert.deepEqual(
-      changesOf(group, patch({ name: 'group-001', description: 'Fixture group 001', languages: ['it', 'en'], statsSettings: { openingTime: '06:00', compressProductsCategories: false, timeSlots: [{ from: '00:00', to: '01:00' }] }, features: { cash: true, rooms: false }, integrations: { yellgo: { enabled: true } }, demo: false })),
+      changesOf(group, patch({ name: 'group-001', description: 'Fixture group 001', languages: ['it', 'en'], statsSettings: { openingTime: '06:00', compressProductsCategories: false, timeSlots: [{ from: '00:00', to: '24:00' }] }, features: { cash: true, rooms: false }, integrations: { yellgo: { enabled: true } }, demo: false })),
       {},
     );
     assert.deepEqual(
@@ -301,6 +345,11 @@ describe('what a request changes and who may send it', () => {
         demo: true,
       },
     );
+  });
+
+  it('reports the profiling window of the CRM only when it changes', () => {
+    assert.deepEqual(changesOf(group, patch({ statsSettings: { crmProfilingMonths: 12 } })), {});
+    assert.deepEqual(changesOf(group, patch({ statsSettings: { crmProfilingMonths: 6 } })), { statsSettings: { crmProfilingMonths: 6 } });
   });
 
   it('allows each role its fields (D-13) and nothing to a role that is not listed', () => {

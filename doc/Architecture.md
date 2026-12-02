@@ -81,22 +81,29 @@ Il nuovo backend lavora sugli stessi cluster e database del legacy, che resta at
 |---|---|---|---|---|
 | Backoffice | `/v1` | Bearer `fc_at_…` + refresh; Bearer `fc_sk_…` (chiave di negozio) sulle sole route che la ammettono | allowlist origini del backoffice | ruoli PSA, D, SA, CA, PA; il server di punto vendita è un principal a parte con scope sul solo punto vendita |
 | Pubblica | `/public/v1` | `X-Api-Key: fc_pk_…` | chiuso | scope sul gruppo; rate limit e quote |
+| MCP | `/mcp` | Bearer `fc_mcp_…` (token personale) o `fc_moa_…` (access token OAuth), solo ruolo SA | chiuso, `Origin` in allowlist | server MCP nativo delle statistiche (passi ST11–ST12, D-36): sola lettura, senza stato, nessuna modalità UM; catena di middleware propria |
+| MCP, autorizzazione | `/oauth/*` e i tre documenti esatti `/.well-known/oauth-protected-resource`, `…/oauth-protected-resource/mcp`, `…/oauth-authorization-server` | nessuna (registrazione, autorizzazione, token, revoca: client pubblici) | chiuso (nessun CORS, nemmeno `OPTIONS`) | server di autorizzazione OAuth 2.1 della superficie `/mcp` (passo ST13, D-36); attivo solo se è configurato `BACKOFFICE_PUBLIC_URL`; catena propria, errori nel formato RFC 6749 |
 
 Nessuna superficie `/store/v1` per il server di punto vendita: è un'app separata, fuori scope (D-22), che usa le API `/v1` (D-23) con la chiave di negozio (D-24): un secondo tipo di credenziale della stessa superficie, smistato dal prefisso del Bearer, con opt-in route per route (`store: true`) e rate limit proprio (`doc/Security-Model.md` §5, §8.3).
+
+**Superficie `/mcp` (terza superficie pubblica, passi ST11–ST12, D-36; autorizzata dal punto 18 di `doc/Tasks.md` §9-duodecies).** Un solo endpoint `POST /mcp` (Streamable HTTP senza stato, JSON-RPC 2.0, implementazione nativa senza SDK) montato **fuori da `/v1`**, con una catena di middleware propria (metodo, `Origin`, tipo e dimensione, token, limite per token, corpo): **nessun CORS**, nessuna prova DPoP, nessuna chiave di negozio né API key. L'unica credenziale è il token personale `fc_mcp_…` di un utente SA, creato dal backoffice (`/v1/me/mcp-tokens`) e valido solo se l'interruttore `mcpTokens` della politica di sicurezza (solo PSA, spento per impostazione predefinita) è acceso; i diritti dell'utente si rileggono a ogni richiesta. Gli strumenti riusano `StatsService` del backend (perimetro, limiti, posti "in corso", verifica finale) e quindi il servizio interno `stats-service`, sempre con `um: false`. Rete: un `PathPrefix /mcp` in più nell'HTTPRoute. Sicurezza in `doc/Security-Model.md` §11-ter, contratto in `doc/API.md` ("Server MCP delle statistiche"), funzionamento in `doc/Technical-Guide.md` §14.11. OAuth 2.1 per i client che non accettano un header è il passo ST13 (capoverso seguente).
+
+**Server di autorizzazione OAuth 2.1 della superficie `/mcp` (passo ST13, D-36).** Il backend è insieme la risorsa protetta (`/mcp`) e il server di autorizzazione: l'*issuer* è `API_PUBLIC_BASE_URL`, carattere per carattere. Si monta **solo se `BACKOFFICE_PUBLIC_URL` è configurata** (altrimenti `/oauth` e i documenti di scoperta rispondono `404` e `/mcp` accetta i soli token personali). Superficie: i metadati della risorsa (RFC 9728) e del server (RFC 8414) ai tre percorsi `/.well-known/…` esatti, e `/oauth/register` (registrazione dinamica, RFC 7591), `/oauth/authorize`, `/oauth/token`, `/oauth/revoke`; la pagina di consenso è del **backoffice** (`/oauth/consent`) e chiama due route utente di `/v1` (`/v1/oauth/consent/{request}`), mentre i collegamenti si vedono e si revocano dal profilo (`/v1/me/mcp-oauth-grants`). Catena propria, **fuori da `/v1`**: nessun CORS (nemmeno `OPTIONS`), nessun cookie, nessuna prova DPoP, nessuna chiave di negozio, risposte `no-store`, errori nel formato RFC 6749 (eccezione dichiarata in `doc/API-Guidelines.md` §5). Client ammessi: **solo Claude** (indirizzi di ritorno in allowlist, `doc/Security-Model.md` §11-ter.7). Un solo interruttore, «Accesso MCP» (`mcpTokens` della politica di sicurezza, solo PSA, spento di default), governa token personali e collegamenti OAuth. Rete: nell'HTTPRoute un `PathPrefix /oauth` e tre `Exact` per i documenti, **nient'altro** di `/.well-known`. Sicurezza in `doc/Security-Model.md` §11-ter.7, contratto in `doc/API.md` ("Server di autorizzazione OAuth 2.1 dell'MCP"), dati in `doc/Data-Model.md` (`mcpOAuthClients`, `mcpOAuthRequests`, `mcpOAuthGrants`), funzionamento in `doc/Technical-Guide.md` §14.12.
 
 Lo stesso dominio (es. prodotti) può essere esposto su più superfici con permessi e campi diversi: il service è unico, cambiano route, autenticazione e mapper di risposta. Le regole REST sono in `doc/API-Guidelines.md`; il riferimento degli endpoint in `doc/API.md`.
 
 ## 5. Repository e struttura del codice
 ### 5.1 Monorepo
-Decisione dell'utente del 2026-11-01: un unico repository con due componenti a rilascio indipendente.
+Decisione dell'utente del 2026-11-01: un unico repository con componenti a rilascio indipendente.
 ```
 flood-cloud/
   backend/                 # API Node.js + Express (questa sezione, §5.2)
   backoffice/              # SPA Angular del backoffice (§5.3)
   einvoicing-worker/       # microservizio di invio delle fatture elettroniche (§5.4, D-34)
+  stats-service/           # microservizio interno delle statistiche (§5.5, D-35)
   doc/                     # documentazione di progetto, comune
   .agents/ .claude/        # kit AI
-  .github/workflows/       # backend.yml, backoffice.yml e einvoicing-worker.yml, ciascuno filtrato sulla propria cartella
+  .github/workflows/       # una pipeline per componente, ciascuna filtrata sulla propria cartella
 ```
 Ogni componente ha `package.json`, lockfile, `Dockerfile` e manifest propri e viene deployato su GKE come **Deployment e Service separati**, con repliche e autoscaling indipendenti. Una modifica a una sola cartella fa partire solo la pipeline di quel componente.
 
@@ -149,6 +156,14 @@ Decisione dell'utente del 2026-11-27 (D-34, `doc/Tasks.md` §9-undecies). Proces
 - **Adattatori per provider** (`providers/<provider>/`): autenticazione, invio, stato, traduzione di stati ed errori, limiti propri; scelti dal prefisso di `company.fattura_elettronica.hub`. Limiti per IP condivisi tra gli account dello stesso provider, limiti per account configurabili.
 - **Account come dati:** letti dal database common (`dealers.integrations.<provider>` e impostazioni di piattaforma), credenziali cifrate con una chiave fornita da un Secret.
 - Non importa codice da `backend/`: i due componenti condividono solo la forma dei dati nel database.
+
+### 5.5 Microservizio delle statistiche
+Decisione dell'utente del 2026-11-30 (D-35, D-36, `doc/Tasks.md` §9-duodecies). Processo Node 24 + TypeScript (stesse regole del backend) che calcola le statistiche delle vendite sui **nodi analytics** di ogni cluster, in sola lettura.
+- **Interno:** Service `ClusterIP` e NetworkPolicy che accetta solo i pod del backend; nessun ingresso pubblico. Il backend è l'unico ingresso (`/v1/groups/{groupId}/stats/*` e `/mcp`): autentica, applica RBAC, scope e rate limit, poi inoltra con un **token interno** firmato Ed25519, di durata ≤ 60 s, legato a metodo, percorso e hash del corpo, che porta gruppo, cluster, attore, punti vendita visibili (`'all'` per l'intero gruppo) e modalità UM. Il servizio ha solo la chiave pubblica: non può emettere token.
+- **Accesso ai dati:** una connessione per cluster verso il nodo analytics con un utente Atlas in sola lettura (`readPreference: secondary`, tag del nodo nella stringa di connessione); il codice espone solo handle di lettura (`find`, `aggregate`, `countDocuments`, `distinct`), con `maxTimeMS` su ogni query.
+- **Protezione del nodo:** limite di richieste concorrenti per istanza (`503 BUSY`), timeout per richiesta (`504`), corpo limitato.
+- **Calcoli sul server** tramite uno strato semantico (misure, dimensioni, filtri) condiviso da pagine, export e strumenti MCP; il backoffice compone tabelle e grafici (Apache ECharts).
+- Non importa codice da `backend/`.
 
 ## 6. Configurazione
 Tutta da variabili d'ambiente, lette e validate in `backend/src/config.ts` all'avvio; qualunque valore mancante o non valido blocca l'avvio con un messaggio chiaro. In locale da `.env` (caricato con `process.loadEnvFile`, nativo di Node) non versionato; in produzione da secret manager. `.env.example` elenca i nomi senza valori.

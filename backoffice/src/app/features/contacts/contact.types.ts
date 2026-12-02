@@ -160,6 +160,8 @@ export interface Contact {
   readonly contactGroupId: string | null;
   readonly priceListId: string | null;
   readonly notes: string | null;
+  /** The customer is left out of the CRM analyses (segments, profile, habits). */
+  readonly profilingOptOut: boolean;
   readonly person: ContactPerson;
   readonly company: ContactCompany;
   readonly eInvoicing: ContactEInvoicing;

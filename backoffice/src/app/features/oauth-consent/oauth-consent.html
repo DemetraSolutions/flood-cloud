@@ -1,0 +1,68 @@
+<h1>{{ 'OAUTH_CONSENT.TITLE' | t }}</h1>
+
+@if (blocking(); as block) {
+  <fc-empty-state [title]="block.title" [message]="block.message" />
+} @else if (detail.isLoading() && !consent()) {
+  <p role="status">{{ 'COMMON.LOADING' | t }}</p>
+} @else if (consent(); as c) {
+  <section aria-labelledby="consent-app">
+    <h2 id="consent-app">{{ appTitle() | t: { host: c.redirect.host } }}</h2>
+    <p class="unverified">
+      {{ 'OAUTH_CONSENT.DECLARED_NAME' | t }} <span>{{ c.clientName }}</span>
+    </p>
+    <dl>
+      <dt>{{ 'OAUTH_CONSENT.REDIRECT_HOST' | t }}</dt>
+      <dd>
+        <code>{{ c.redirect.host }}</code>
+      </dd>
+      <dt>{{ 'OAUTH_CONSENT.STARTED_AT' | t }}</dt>
+      <dd>{{ startedText() }}</dd>
+      <dt>{{ 'OAUTH_CONSENT.EXPIRES_IN' | t }}</dt>
+      <dd>
+        @if (expired()) {
+          {{ 'OAUTH_CONSENT.EXPIRED' | t }}
+        } @else {
+          {{ countdown() }}
+        }
+      </dd>
+      <dt>{{ 'OAUTH_CONSENT.DURATION' | t }}</dt>
+      <dd>{{ 'OAUTH_CONSENT.DURATION_VALUE' | t: { days: c.grantDays } }}</dd>
+    </dl>
+    <p>{{ 'OAUTH_CONSENT.SCOPE' | t }}</p>
+    <div class="warning" role="note">
+      <p>
+        <strong>{{ 'OAUTH_CONSENT.WARNING' | t }}</strong>
+      </p>
+    </div>
+
+    <form novalidate (submit)="approve($event)">
+      @if (failure(); as message) {
+        <fc-form-error [message]="message" />
+      }
+      <fc-text-field
+        type="password"
+        [label]="'OAUTH_CONSENT.PASSWORD' | t"
+        [hint]="'OAUTH_CONSENT.PASSWORD_HINT' | t"
+        autocomplete="current-password"
+        [required]="true"
+        [disabled]="busy() || expired() || done()"
+        [error]="passwordError()"
+        [value]="password()"
+        (valueChange)="password.set($event)"
+      />
+      <div class="actions">
+        <button
+          fc-button
+          type="submit"
+          [loading]="busy() && deciding() === 'approve'"
+          [disabled]="blocked()"
+        >
+          {{ 'OAUTH_CONSENT.APPROVE' | t }}
+        </button>
+        <button fc-button type="button" variant="secondary" [disabled]="blocked()" (click)="deny()">
+          {{ 'OAUTH_CONSENT.DENY' | t }}
+        </button>
+      </div>
+    </form>
+  </section>
+}

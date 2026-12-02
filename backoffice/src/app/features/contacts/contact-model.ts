@@ -76,6 +76,8 @@ export interface ContactModel {
   contactGroupId: string;
   priceListId: string;
   notes: string;
+  /** Left out of the CRM analyses. */
+  profilingOptOut: boolean;
   person: PersonModel;
   company: CompanyModel;
   eInvoicing: EInvoicingModel;
@@ -119,6 +121,7 @@ export function toModel(item: Contact | null, kind: ContactKind = 'customers'): 
     contactGroupId: item?.contactGroupId ?? '',
     priceListId: item?.priceListId ?? '',
     notes: item?.notes ?? '',
+    profilingOptOut: item?.profilingOptOut ?? false,
     person: {
       firstName: person?.firstName ?? '',
       lastName: person?.lastName ?? '',
@@ -187,6 +190,7 @@ function payload(model: ContactModel, ctx: BodyContext): Record<string, unknown>
     contactGroupId: textOrNull(model.contactGroupId),
     priceListId: textOrNull(model.priceListId),
     notes: textOrNull(model.notes),
+    profilingOptOut: model.profilingOptOut,
     person: {
       firstName: person.firstName.trim(),
       lastName: person.lastName.trim(),

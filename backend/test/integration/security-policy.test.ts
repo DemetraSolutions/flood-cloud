@@ -56,11 +56,11 @@ beforeEach(async () => {
 describe('GET and PUT /v1/settings/security-policy', () => {
   it('is report while nothing was saved, with an ETag, and a damaged stored value is report too', async () => {
     const reply = await call(psa(), 'GET', URL);
-    assert.deepEqual([reply.status, reply.body], [200, { data: { nonBrowserRequests: 'report', sustainedLimits: 'report', sources: { nonBrowserRequests: 'default', sustainedLimits: 'default' }, limits: { perMinute: 100000, perHour: 1000000, perDay: 10000000 } } }]);
+    assert.deepEqual([reply.status, reply.body], [200, { data: { nonBrowserRequests: 'report', sustainedLimits: 'report', mcpTokens: 'disabled', sources: { nonBrowserRequests: 'default', sustainedLimits: 'default', mcpTokens: 'default' }, limits: { perMinute: 100000, perHour: 1000000, perDay: 10000000 } } }]);
     assert.match(reply.headers.get('etag') ?? '', /^"[A-Za-z0-9_-]{43}"$/);
     await settings().insertOne({ key: 'SECURITY_POLICY', value: { nonBrowserRequests: 'maybe', sustainedLimits: 'block' } });
     const damaged = (await call(psa(), 'GET', URL)).body.data;
-    assert.deepEqual([damaged.nonBrowserRequests, damaged.sustainedLimits, damaged.sources], ['report', 'report', { nonBrowserRequests: 'default', sustainedLimits: 'default' }]);
+    assert.deepEqual([damaged.nonBrowserRequests, damaged.sustainedLimits, damaged.sources], ['report', 'report', { nonBrowserRequests: 'default', sustainedLimits: 'default', mcpTokens: 'default' }]);
   });
 
   it('is the PSA alone: D, SA, CA, PA and a store key are refused (403), an anonymous caller is 401, on both routes', async () => {
@@ -87,7 +87,7 @@ describe('GET and PUT /v1/settings/security-policy', () => {
       assert.equal(failure(await put(body)).status, 422, JSON.stringify(body));
     }
     const done = await put({ nonBrowserRequests: 'block' });
-    assert.deepEqual([done.status, done.body.data.nonBrowserRequests, done.body.data.sustainedLimits, done.body.data.sources], [200, 'block', 'report', { nonBrowserRequests: 'database', sustainedLimits: 'default' }]);
+    assert.deepEqual([done.status, done.body.data.nonBrowserRequests, done.body.data.sustainedLimits, done.body.data.sources], [200, 'block', 'report', { nonBrowserRequests: 'database', sustainedLimits: 'default', mcpTokens: 'default' }]);
     assert.notEqual(done.headers.get('etag'), tag);
     const stored = (await settings().findOne({ key: 'SECURITY_POLICY' }))!;
     assert.deepEqual([stored['value'], stored['updatedBy']], [{ nonBrowserRequests: 'block' }, psa()]);
@@ -112,7 +112,7 @@ describe('GET and PUT /v1/settings/security-policy', () => {
     assert.equal(events('settings.securityPolicyUpdated').length, 1, 'an unchanged policy writes nothing');
     // Saving the other field: its own entry, and the first field is left as it is.
     const second = await call(psa(), 'PUT', URL, { sustainedLimits: 'enforce' }, { ...FROM_BROWSER, 'if-match': await etagOf() });
-    assert.deepEqual([second.status, second.body.data.nonBrowserRequests, second.body.data.sustainedLimits, second.body.data.sources], [200, 'block', 'enforce', { nonBrowserRequests: 'database', sustainedLimits: 'database' }]);
+    assert.deepEqual([second.status, second.body.data.nonBrowserRequests, second.body.data.sustainedLimits, second.body.data.sources], [200, 'block', 'enforce', { nonBrowserRequests: 'database', sustainedLimits: 'database', mcpTokens: 'default' }]);
     assert.deepEqual(events('settings.securityPolicyUpdated')[1]!.changes, [{ field: 'sustainedLimits', before: 'report', after: 'enforce' }]);
     assert.deepEqual((await settings().findOne({ key: 'SECURITY_POLICY' }))!['value'], { nonBrowserRequests: 'block', sustainedLimits: 'enforce' });
     // Saving the value the default already has pins it to the database (the environment no longer decides it): no change to show, but the source changes.
@@ -280,7 +280,7 @@ describe('the exits and the guard of the block', () => {
     try {
       await db.databases.common().collection('settings').insertOne({ key: 'SECURITY_POLICY', value: { nonBrowserRequests: 'block', sustainedLimits: 'enforce' } });
       const got = (await w.as.call(w.office.cluster.psa, 'GET', URL)).body.data;
-      assert.deepEqual([got.nonBrowserRequests, got.sustainedLimits, got.sources], ['report', 'report', { nonBrowserRequests: 'forced', sustainedLimits: 'forced' }]);
+      assert.deepEqual([got.nonBrowserRequests, got.sustainedLimits, got.sources], ['report', 'report', { nonBrowserRequests: 'forced', sustainedLimits: 'forced', mcpTokens: 'default' }]);
       const tokens = await w.office.tokens(userName(w.group(0).sa));
       assert.equal((await w.office.call('GET', '/me', tokens.accessToken)).status, 200, 'the block saved in the database is not applied');
       assert.equal((await w.office.login(userName(w.group(0).sa))).status, 200);

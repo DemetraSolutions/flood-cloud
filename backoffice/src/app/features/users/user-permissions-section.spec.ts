@@ -43,7 +43,7 @@ afterEach(() => {
 });
 
 describe('UserPermissionsSection: editing', () => {
-  it('shows the 13 modules, with logs read only, when the actor can change the matrix', async () => {
+  it('shows the 14 modules, with logs read only, when the actor can change the matrix', async () => {
     const { modules, boxesOf, notes, box, view, state } = await render({
       user: storedUser({
         permissions: {
@@ -54,7 +54,7 @@ describe('UserPermissionsSection: editing', () => {
     });
     expect(notes()).toEqual(['USERS.FORM.RELOGIN_WARNING']);
     expect(modules()).toHaveLength(PERMISSION_MODULES.length);
-    expect(modules()).toHaveLength(13);
+    expect(modules()).toHaveLength(14);
     const legends = modules().map((module) => module.querySelector('legend')?.textContent);
     expect(legends).toEqual(
       PERMISSION_MODULES.map((module) => `USERS.MODULE.${module.toUpperCase()}`),
@@ -91,6 +91,27 @@ describe('UserPermissionsSection: editing', () => {
     expect(root.textContent).toContain('USERS.FORM.NOT_GRANTABLE');
   });
 
+  it('explains what the write flag of the CRM grants', async () => {
+    const { modules, boxesOf } = await render({
+      user: storedUser(),
+      profile: adminProfile({ role: 'CA', permissions: ['users:update', 'crm:read', 'crm:tag'] }),
+    });
+    const crm = modules()[PERMISSION_MODULES.indexOf('crm')];
+    expect(boxesOf(crm)).toHaveLength(2);
+    const hints = [...crm.querySelectorAll('.hint')].map((hint) => hint.textContent?.trim());
+    expect(hints).toEqual(['USERS.FORM.CRM_WRITE_HINT']);
+  });
+
+  it('hints that the actor cannot give the flags of the CRM when it does not hold crm:read', async () => {
+    const { modules } = await render({
+      user: storedUser(),
+      profile: adminProfile({ role: 'CA', permissions: ['users:update'] }),
+    });
+    const crm = modules()[PERMISSION_MODULES.indexOf('crm')];
+    const hints = [...crm.querySelectorAll('.hint')].map((hint) => hint.textContent?.trim());
+    expect(hints).toEqual(['USERS.FORM.NOT_GRANTABLE', 'USERS.FORM.NOT_GRANTABLE']);
+  });
+
   it('shows the matrix in read only mode, without hints, when the actor cannot manage permissions', async () => {
     const { notes, modules, boxesOf, root } = await render({
       user: storedUser(),
@@ -101,9 +122,11 @@ describe('UserPermissionsSection: editing', () => {
       }),
     });
     expect(notes()).toEqual(['USERS.FORM.PERMISSIONS_READONLY']);
-    expect(modules()).toHaveLength(13);
+    expect(modules()).toHaveLength(14);
     expect(boxesOf(modules()[0]).every((input) => input.disabled)).toBe(true);
-    expect(root.querySelector('.hint')).toBeNull();
+    expect([...root.querySelectorAll('.hint')].map((hint) => hint.textContent?.trim())).toEqual([
+      'USERS.FORM.CRM_WRITE_HINT',
+    ]);
   });
 
   it('shows the matrix of a PSA or D as it is, with a note and nothing to edit', async () => {
@@ -111,7 +134,7 @@ describe('UserPermissionsSection: editing', () => {
       user: storedUser({ role: 'D' }),
     });
     expect(notes()).toEqual(['USERS.FORM.PERMISSIONS_FIXED']);
-    expect(modules()).toHaveLength(13);
+    expect(modules()).toHaveLength(14);
     expect(boxesOf(modules()[0]).every((input) => input.disabled)).toBe(true);
     expect(box('USERS.FORM.CAN_MANAGE').disabled).toBe(true);
   });

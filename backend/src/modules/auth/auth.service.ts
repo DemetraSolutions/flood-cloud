@@ -18,6 +18,8 @@ import type { UsersRepository } from '../users/users.repository.ts';
 import type { User } from '../users/user.types.ts';
 import { auditSessionsRevoked } from '../sessions/session-audit.ts';
 import type { SessionsRepository } from '../sessions/sessions.repository.ts';
+import { auditMcpTokensRevoked } from '../mcp-tokens/mcp-tokens.audit.ts';
+import type { McpTokensRepository } from '../mcp-tokens/mcp-tokens.repository.ts';
 import type { RefreshLookup, Session } from '../sessions/sessions.repository.ts';
 import { checkAccount } from './account-state.ts';
 
@@ -109,6 +111,8 @@ export interface AuthServiceDeps {
   readonly users: UsersRepository;
   readonly credentials: CredentialsRepository;
   readonly sessions: SessionsRepository;
+  /** The MCP tokens of the user: `logoutAll` revokes them with his sessions. */
+  readonly mcpTokens: Pick<McpTokensRepository, 'revokeAllOfUser'>;
   readonly groups: GroupsRepository;
   readonly activityLog: ActivityLog;
   /** Records the refused proofs (`auth.dpopRejected`, capped per user except `keyMismatch`). */
@@ -139,7 +143,7 @@ const inBounds = (value: string): boolean => value.length >= 1 && value.length <
  * @param deps Repositories, configuration, activity log and clock.
  */
 export function createAuthService(deps: AuthServiceDeps): AuthService {
-  const { config, users, credentials, sessions, groups, activityLog, dpopAudit } = deps;
+  const { config, users, credentials, sessions, mcpTokens, groups, activityLog, dpopAudit } = deps;
   const date = (): Date => new Date(deps.now());
 
   /** Token pair for a family ending at `familyExpiresAt`; no expiry goes beyond the family. */
@@ -378,8 +382,13 @@ export function createAuthService(deps: AuthServiceDeps): AuthService {
     },
 
     logoutAll: async (userId, actor, groupId, client) => {
-      const count = await sessions.revokeAllOfUser(userId, 'logoutAll', date());
+      const now = date();
+      const count = await sessions.revokeAllOfUser(userId, 'logoutAll', now);
+      const revokedTokens = await mcpTokens.revokeAllOfUser(userId, 'logoutAll', now);
       await users.clearLegacyTokens(userId);
+      if (revokedTokens > 0) {
+        await auditMcpTokensRevoked(activityLog, { actor, groupId, resource: { type: 'user', id: userId }, reason: 'logoutAll', count: revokedTokens, client });
+      }
       if (count > 0) {
         await auditSessionsRevoked(activityLog, { actor, groupId, reason: 'logoutAll', client });
       }

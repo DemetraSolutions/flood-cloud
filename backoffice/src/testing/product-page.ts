@@ -37,7 +37,13 @@ export const PROD2 = '665f1c2e9b1d4a0012ab3702';
 export const SUPPLIER = '665f1c2e9b1d4a0012ab3851';
 export const USER = '665f1c2e9b1d4a0012ab34ce';
 
-export const FULL = ['products:read', 'products:update', 'places:update', 'groups:read', 'profile:read'];
+export const FULL = [
+  'products:read',
+  'products:update',
+  'places:update',
+  'groups:read',
+  'profile:read',
+];
 export const READ_ONLY = ['products:read', 'places:update', 'groups:read', 'profile:read'];
 export const NO_GROUPS = ['products:read', 'products:update', 'places:update', 'profile:read'];
 
@@ -68,7 +74,9 @@ export const ALL_FEATURES = {
   scales: true,
   advancedProducts: true,
 };
-export const NO_FEATURES = Object.fromEntries(Object.keys(ALL_FEATURES).map((name) => [name, false]));
+export const NO_FEATURES = Object.fromEntries(
+  Object.keys(ALL_FEATURES).map((name) => [name, false]),
+);
 
 /** The categories of the group: `Bevande` and, below it, `Caffè`. */
 export const TREE = [
@@ -78,11 +86,16 @@ export const TREE = [
     parentId: null,
     position: 1,
     enabled: true,
-    children: [{ id: CAT2, name: 'Caffè', parentId: CAT, position: 1, enabled: true, children: [] }],
+    children: [
+      { id: CAT2, name: 'Caffè', parentId: CAT, position: 1, enabled: true, children: [] },
+    ],
   },
 ];
 
-export const BRANDS = { data: [{ id: BRAND, name: { it: 'Illy' } }], page: { limit: 100, next: null } };
+export const BRANDS = {
+  data: [{ id: BRAND, name: { it: 'Illy' } }],
+  page: { limit: 100, next: null },
+};
 export const ATTRIBUTE_GROUPS = {
   data: [
     {
@@ -146,7 +159,13 @@ export const PRODUCT: Product = {
   unloadUnit: 'pz',
   conversionRatio: 1,
   colors: { text: '#ffffff', background: '#112233' },
-  dining: { halfPortion: false, feePercentage: null, hiddenOnHandheld: false, affiliatedMenu: false, reversePrint: false },
+  dining: {
+    halfPortion: false,
+    feePercentage: null,
+    hiddenOnHandheld: false,
+    affiliatedMenu: false,
+    reversePrint: false,
+  },
   barcodes: [{ value: '8001', loadQuantity: 1, saleQuantity: 1 }],
   prices: [
     {
@@ -167,7 +186,15 @@ export const PRODUCT: Product = {
       maxSaleQuantity: null,
     },
   ],
-  places: [{ placeId: P1, favorite: false, favoriteHandheld: false, position: 2, productionCenterId: null }],
+  places: [
+    {
+      placeId: P1,
+      favorite: false,
+      favoriteHandheld: false,
+      position: 2,
+      productionCenterId: null,
+    },
+  ],
   printStations: {},
   counterPrintStations: {},
   stock: { [P1]: { sg1: { quantity: 5, min: 1, max: 10, location: 'A1' } } },
@@ -243,7 +270,8 @@ export interface Reads {
   edit?: boolean;
 }
 
-export const fail = (code: string, status = 500) => [errorBody(code), { status, statusText: 'x' }] as const;
+export const fail = (code: string, status = 500) =>
+  [errorBody(code), { status, statusText: 'x' }] as const;
 
 export interface Options {
   profile?: Partial<Profile>;
@@ -265,12 +293,20 @@ export async function renderProduct(url: string, options: Options = {}) {
         if (options.placesFail) {
           throw new Error('stores down');
         }
-        return { data: Object.entries(NAMES).map(([id, name]) => ({ id, name })), page: { limit: 100, next: null } };
+        return {
+          data: Object.entries(NAMES).map(([id, name]) => ({ id, name })),
+          page: { limit: 100, next: null },
+        };
       }
       if (options.namesFail) {
         throw new Error('names down');
       }
-      const source = kind === 'products' ? PRODUCT_NAMES : kind === 'suppliers' ? { [SUPPLIER]: 'Rossi srl' } : CATEGORY_NAMES;
+      const source =
+        kind === 'products'
+          ? PRODUCT_NAMES
+          : kind === 'suppliers'
+            ? { [SUPPLIER]: 'Rossi srl' }
+            : CATEGORY_NAMES;
       const ids = query.ids ?? Object.keys(source);
       return {
         data: ids.filter((id) => id in source).map((id) => ({ id, name: source[id] })),
@@ -313,10 +349,10 @@ export async function renderProduct(url: string, options: Options = {}) {
       ...(options.extra ?? []),
       provideRouter(
         [
-          ...(Object.values(FAMILIES).flatMap((family) => [
+          ...Object.values(FAMILIES).flatMap((family) => [
             page(`groups/:groupId/${family.segment}/new`, family.family),
             page(`groups/:groupId/${family.segment}/:productId`, family.family),
-          ])),
+          ]),
           // A family the page does not know, and a route without one.
           page('groups/:groupId/odd/new', 'odd'),
           page('groups/:groupId/plain/new'),
@@ -355,7 +391,11 @@ export async function renderProduct(url: string, options: Options = {}) {
       value === 'fail' ? request.flush(...fail('INTERNAL_ERROR')) : request.flush(value as object);
     switch (path) {
       case LANGS:
-        return answer(o.languages === 'fail' ? 'fail' : { data: (o.languages ?? ['it', 'en']).map((code) => ({ code })) });
+        return answer(
+          o.languages === 'fail'
+            ? 'fail'
+            : { data: (o.languages ?? ['it', 'en']).map((code) => ({ code })) },
+        );
       case TREE_URL:
         return answer(o.tree === 'fail' ? 'fail' : { data: o.tree ?? TREE });
       case BRANDS_URL:
@@ -372,7 +412,9 @@ export async function renderProduct(url: string, options: Options = {}) {
         return answer(o.units === 'fail' ? 'fail' : { data: o.units ?? UNITS });
       case `${API}/v1/groups/${GROUP}`:
         // The features of the group a platform administrator or a dealer works on.
-        return answer({ data: { name: 'Gruppo', features: { ...ALL_FEATURES, ...options.features } } });
+        return answer({
+          data: { name: 'Gruppo', features: { ...ALL_FEATURES, ...options.features } },
+        });
       case ITEM:
         return o.item === 'fail'
           ? request.flush(errorBody(o.itemStatus === 404 ? 'NOT_FOUND' : 'INTERNAL_ERROR'), {
@@ -380,7 +422,10 @@ export async function renderProduct(url: string, options: Options = {}) {
               statusText: 'x',
               headers: o.requestId === undefined ? {} : { 'X-Request-Id': o.requestId },
             })
-          : request.flush({ data: { ...PRODUCT, ...(o.item as object) } }, { headers: { ETag: o.etag ?? '"v1"' } });
+          : request.flush(
+              { data: { ...PRODUCT, ...(o.item as object) } },
+              { headers: { ETag: o.etag ?? '"v1"' } },
+            );
     }
   };
   /** Answers the reads the page makes when it opens. */
@@ -407,7 +452,11 @@ export async function renderProduct(url: string, options: Options = {}) {
   }
   const el = () => harness.routeNativeElement as HTMLElement;
   const component = () => harness.routeDebugElement!.componentInstance as ProductPage;
-  const internals = () => component() as unknown as { model: WritableSignal<ProductModel>; viewMode: WritableSignal<string> };
+  const internals = () =>
+    component() as unknown as {
+      model: WritableSignal<ProductModel>;
+      viewMode: WritableSignal<string>;
+    };
   /** Changes the fields of the core of the form model, as the controls would. */
   const setCore = async (patch: Partial<ProductModel['core']>) => {
     internals().model.update((m) => ({ ...m, core: { ...m.core, ...patch } }));
@@ -432,25 +481,40 @@ export async function renderProduct(url: string, options: Options = {}) {
     await view();
   };
   const submit = async () => {
-    el().querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    el()
+      .querySelector('form')!
+      .dispatchEvent(new Event('submit', { cancelable: true }));
     await view();
   };
   const save = () => el().querySelector<HTMLButtonElement>('button[type=submit]');
   const tab = (id: string) => el().querySelector<HTMLButtonElement>(`#product-tab-${id}`);
-  const tabs = () => [...el().querySelectorAll('[role=tab]')].map((t) => t.id.replace('product-tab-', ''));
+  const tabs = () =>
+    [...el().querySelectorAll('[role=tab]')].map((t) => t.id.replace('product-tab-', ''));
   const openTab = async (id: string) => {
     tab(id)!.click();
     await view();
   };
-  const visible = () => [...el().querySelectorAll<HTMLElement>('[role=tabpanel]')].filter((p) => !p.hidden).map((p) => p.id.replace('product-panel-', ''));
-  const toasts = () => TestBed.inject(ToastService).toasts().map((t) => `${t.kind}: ${t.message}`);
+  const visible = () =>
+    [...el().querySelectorAll<HTMLElement>('[role=tabpanel]')]
+      .filter((p) => !p.hidden)
+      .map((p) => p.id.replace('product-panel-', ''));
+  const toasts = () =>
+    TestBed.inject(ToastService)
+      .toasts()
+      .map((t) => `${t.kind}: ${t.message}`);
   const formError = () => el().querySelector('fc-form-error')?.textContent?.trim() ?? null;
   const button = (text: string) =>
-    [...el().querySelectorAll<HTMLButtonElement>('button:not(dialog button)')].find((b) => b.textContent?.trim() === text);
+    [...el().querySelectorAll<HTMLButtonElement>('button:not(dialog button)')].find(
+      (b) => b.textContent?.trim() === text,
+    );
   const dialogButton = (text: string) =>
-    [...el().querySelectorAll<HTMLButtonElement>('dialog[open] button')].find((b) => b.textContent?.trim() === text)!;
+    [...el().querySelectorAll<HTMLButtonElement>('dialog[open] button')].find(
+      (b) => b.textContent?.trim() === text,
+    )!;
   const reload = () =>
-    [...el().querySelectorAll<HTMLButtonElement>('form button')].find((b) => b.textContent?.trim() === 'PRODUCT_CATALOG.FORM.RELOAD');
+    [...el().querySelectorAll<HTMLButtonElement>('form button')].find(
+      (b) => b.textContent?.trim() === 'PRODUCT_CATALOG.FORM.RELOAD',
+    );
   const viewButton = (name: 'QUICK' | 'FULL') => button(`PRODUCTS.VIEW.${name}`)!;
   const switchView = async (name: 'QUICK' | 'FULL') => {
     viewButton(name).click();
@@ -459,8 +523,34 @@ export async function renderProduct(url: string, options: Options = {}) {
   const heading = () => (el().querySelector('h1') as HTMLElement).textContent!.trim();
   const labels = () => [...el().querySelectorAll('label')].map((l) => l.textContent?.trim());
   return {
-    harness, el, component, view, answer, type, blur, submit, save, tab, tabs, openTab, visible, toasts, formError,
-    button, dialogButton, reload, viewButton, switchView, heading, labels, setCore, setLocal, model, form, referenceStore, placesApi,
+    harness,
+    el,
+    component,
+    view,
+    answer,
+    type,
+    blur,
+    submit,
+    save,
+    tab,
+    tabs,
+    openTab,
+    visible,
+    toasts,
+    formError,
+    button,
+    dialogButton,
+    reload,
+    viewButton,
+    switchView,
+    heading,
+    labels,
+    setCore,
+    setLocal,
+    model,
+    form,
+    referenceStore,
+    placesApi,
     router: TestBed.inject(Router),
     error: (label: string) => errorOf(scope, label),
     control: (label: string) => findControl(scope, label),

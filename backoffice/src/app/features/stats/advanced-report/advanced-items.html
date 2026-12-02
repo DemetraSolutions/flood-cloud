@@ -1,0 +1,9 @@
+@for (item of shown(); track item.id) {
+  <section class="item">
+    <h4>{{ item.title }}</h4>
+    @if (item.note; as note) {
+      <p class="note">{{ note | t }}</p>
+    }
+    <fc-stats-table [caption]="item.title" [headers]="item.headers" [rows]="item.rows" />
+  </section>
+}

@@ -4,6 +4,7 @@ import type { Logger } from '../../shared/logging/logger.ts';
 import { createCardCodeIndex } from '../fidelity-cards/fidelity-cards.indexes.ts';
 import { createSalesCustomerIndex } from '../sales/sales.indexes.ts';
 import { createSalesKeyIndex } from '../sales/sales.key-index.ts';
+import { createStatsIndexes } from '../stats/stats.indexes.ts';
 import { createStockOriginIndex } from '../stock/stock.indexes.ts';
 import { createNumberingIndexes } from '../document-numbering/numbering.indexes.ts';
 import { groupCreationDatabase } from '../../shared/security/scope/group-access.ts';
@@ -70,6 +71,14 @@ export interface OnboardingRepository {
    * @param access The creation access.
    */
   createSalesKeyIndex(principal: AuthPrincipal, access: GroupAccess): Promise<void>;
+  /**
+   * Creates, after the transaction has committed, the indexes of the statistics (`sales { placeId, date }` and `documents { type, placeId, date }`, step ST4), so the first statistics request of the group finds them. A failure is logged and
+   * never stops the creation of the customer (the first statistics request creates them again).
+   *
+   * @param principal The authenticated caller the creation access was issued to.
+   * @param access The creation access.
+   */
+  createStatsIndexes(principal: AuthPrincipal, access: GroupAccess): Promise<void>;
 }
 
 /**
@@ -109,6 +118,10 @@ export function createOnboardingRepository(databases: Databases, logger: Logger)
 
     createSalesKeyIndex: async (principal, access) => {
       await createSalesKeyIndex(groupCreationDatabase(principal, access, databases), access.groupId, logger);
+    },
+
+    createStatsIndexes: async (principal, access) => {
+      await createStatsIndexes(groupCreationDatabase(principal, access, databases), access.groupId, logger);
     },
   };
 }

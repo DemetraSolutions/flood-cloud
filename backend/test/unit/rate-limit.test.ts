@@ -13,17 +13,21 @@ import { testConfig } from '../helpers/app.ts';
 const rules = createRateLimitRules(testConfig());
 
 describe('createRateLimitRules', () => {
-  it('builds the thirty-two rules from the thresholds', () => {
+  it('builds the forty-nine rules from the thresholds', () => {
     assert.deepEqual(
       Object.values(rules).map(({ bucket, limit }) => [bucket, limit]),
       [['login:username', 5], ['login:ip', 15], ['auth-fail:ip', 300], ['auth-fail:public:ip', 300], ['refresh:ip', 30], ['usernameCheck:user', 15], ['user-credentials:user', 20], ['password-change:user', 5], ['client-errors:user', 30], ['media-upload:user', 30], ['media-upload-day:user', 300], ['media-upload-day:group', 2000], ['diagnostics-export:user', 5],
-      ['error-documents-export:user', 5], ['tobaccos-import:user', 5], ['cerved-lookup:user', 10], ['cerved-lookup-day:user', 200], ['api:user', 300], ['api-hour:user', 2000], ['api-day:user', 10000], ['api:store', 600], ['store-catalog-write:store', 120], ['store-sales-write:store', 600], ['public-catalog-write:key', 60], ['storeActivation:ip', 10], ['storeKeyAdmin:user', 20], ['apiKeyAdmin:user', 20], ['countriesAdmin:user', 30], ['trashAdmin:user', 30], ['contact-delete:user', 60], ['activationsAdmin:user', 30], ['activations-export:user', 5]],
+      ['error-documents-export:user', 5], ['tobaccos-import:user', 5], ['cerved-lookup:user', 10], ['cerved-lookup-day:user', 200], ['api:user', 300], ['api-hour:user', 2000], ['api-day:user', 10000], ['api:store', 600], ['store-catalog-write:store', 120], ['store-sales-write:store', 600], ['public-catalog-write:key', 60], ['storeActivation:ip', 10], ['storeKeyAdmin:user', 20], ['apiKeyAdmin:user', 20], ['countriesAdmin:user', 30], ['trashAdmin:user', 30], ['contact-delete:user', 60], ['activationsAdmin:user', 30], ['activations-export:user', 5], ['stats:user', 30], ['stats-export:user', 6], ['crm:user', 20], ['crm-export:user', 6], ['crm-write:user', 30], ['stats-um:user', 5], ['stats-um-fail-day:user', 10], ['auth-fail:mcp:ip', 300], ['mcp:token', 60], ['mcp-token-create:user', 10], ['mcp-token-password:user', 5], ['oauth-register:ip', 300], ['oauth-register-day:all', 5000], ['oauth-authorize:ip', 60], ['oauth-token:client', 120], ['oauth-revoke:client', 120], ['auth-fail:oauth:ip', 300], ['oauth-consent:user', 20]],
     );
     const custom = createRateLimitRules(testConfig({ RATE_LIMIT_LOGIN_PER_USERNAME: '7', RATE_LIMIT_API_PER_USER: '9', RATE_LIMIT_MEDIA_UPLOAD_PER_USER: '4', RATE_LIMIT_MEDIA_UPLOAD_PER_USER_DAILY: '8', RATE_LIMIT_MEDIA_UPLOAD_PER_GROUP_DAILY: '9' }));
     assert.deepEqual([custom.loginPerUsername.limit, custom.apiPerUser.limit, custom.mediaUploadPerUser.limit], [7, 9, 4]);
     const sustained = createRateLimitRules(testConfig({ RATE_LIMIT_API_PER_USER: '10', RATE_LIMIT_API_PER_USER_HOUR: '11', RATE_LIMIT_API_PER_USER_DAY: '22' }));
     assert.deepEqual([sustained.apiPerUserHour.limit, sustained.apiPerUserDay.limit, sustained.apiPerUserHour.windowSeconds, sustained.apiPerUserDay.windowSeconds], [11, 22, 3600, 86400]);
     assert.deepEqual([custom.mediaUploadPerUserDaily.limit, custom.mediaUploadPerGroupDaily.limit, custom.mediaUploadPerUserDaily.windowSeconds, custom.mediaUploadPerGroupDaily.windowSeconds], [8, 9, 86400, 86400]);
+    const crmCaller = { locals: { auth: { userId: { toHexString: () => 'u1' } } } } as never;
+    assert.deepEqual([rules.crmPerUser.bucket, rules.crmPerUser.limit, rules.crmPerUser.key({} as never, crmCaller), rules.crmPerUser.key({} as never, { locals: {} } as never)], ['crm:user', 20, 'u1', null]);
+    assert.deepEqual([rules.crmExportPerUser.bucket, rules.crmExportPerUser.limit, rules.crmExportPerUser.key({} as never, crmCaller), rules.crmExportPerUser.key({} as never, { locals: {} } as never)], ['crm-export:user', 6, 'u1', null]);
+    assert.deepEqual([rules.crmWritePerUser.bucket, rules.crmWritePerUser.limit, rules.crmWritePerUser.key({} as never, crmCaller), rules.crmWritePerUser.key({} as never, { locals: {} } as never)], ['crm-write:user', 30, 'u1', null]);
     assert.equal(rules.storeCatalogWritePerStore.key({} as never, { locals: { store: { keyId: { toHexString: () => 'k1' } } } } as never), 'k1');
     assert.equal(rules.storeCatalogWritePerStore.key({} as never, { locals: {} } as never), null);
     assert.equal(rules.storeSalesWritePerStore.key({} as never, { locals: { store: { keyId: { toHexString: () => 'k2' } } } } as never), 'k2');
@@ -44,6 +48,12 @@ describe('createRateLimitRules', () => {
     const billing = createRateLimitRules(testConfig({ RATE_LIMIT_ACTIVATIONS_ADMIN_PER_USER: '9', RATE_LIMIT_ACTIVATIONS_EXPORT_PER_USER: '3' }));
     assert.deepEqual([billing.activationsAdminPerUser.limit, billing.activationsExportPerUser.limit], [9, 3]);
     const caller = { locals: { auth: { userId: new ObjectId('0123456789abcdef01234567') } } } as never;
+    // The statistics: a counter per user for the queries, and one of its own for the attempts at the PIN, with the threshold of the login.
+    const stats = createRateLimitRules(testConfig({ RATE_LIMIT_STATS_PER_USER: '12', RATE_LIMIT_STATS_EXPORT_PER_USER: '4', RATE_LIMIT_LOGIN_PER_USERNAME: '3' }));
+    assert.deepEqual([stats.statsExportPerUser.bucket, stats.statsExportPerUser.limit, stats.statsExportPerUser.key({} as never, caller), stats.statsExportPerUser.key({} as never, { locals: {} } as never)], ['stats-export:user', 4, '0123456789abcdef01234567', null]);
+    assert.deepEqual([stats.statsPerUser.limit, stats.statsUmPerUser.limit, stats.statsPerUser.needsBody, stats.statsUmPerUser.needsBody], [12, 3, undefined, undefined]);
+    assert.deepEqual([stats.statsUmFailuresPerUserDaily.limit, stats.statsUmFailuresPerUserDaily.windowSeconds, stats.statsUmFailuresPerUserDaily.key({} as never, caller), stats.statsUmFailuresPerUserDaily.key({} as never, { locals: {} } as never)], [10, 86400, '0123456789abcdef01234567', null]);
+    assert.deepEqual([stats.statsPerUser.key({} as never, caller), stats.statsUmPerUser.key({} as never, caller), stats.statsPerUser.key({} as never, { locals: {} } as never), stats.statsUmPerUser.key({} as never, { locals: {} } as never)], ['0123456789abcdef01234567', '0123456789abcdef01234567', null, null]);
     assert.deepEqual([billing.activationsAdminPerUser.key({} as never, caller), billing.activationsExportPerUser.key({} as never, caller), billing.activationsAdminPerUser.key({} as never, { locals: {} } as never)], ['0123456789abcdef01234567', '0123456789abcdef01234567', null]);
   });
 

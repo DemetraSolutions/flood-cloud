@@ -215,6 +215,33 @@ describe('the contacts of the store: writing', () => {
     assert.equal((await send('PATCH', `${CONTACTS}/${hex(id)}`, { password: 'x' }, { 'if-match': tagOf(unlinked) })).status, 422);
   });
 
+  it('lets the store record the opposition to profiling (false to true) and never lift it: false is a 422 forbidden on the creation and on the modification, whatever the contact has, and nothing is written', async () => {
+    const created = await post(CONTACTS, { person: { firstName: 'Oppone' }, profilingOptOut: true });
+    assert.equal(created.status, 201, JSON.stringify(created.body));
+    assert.equal(created.body.data.profilingOptOut, true);
+    const id = created.body.data.id as string;
+    assert.equal((await contacts().findOne({ _id: ObjectId.createFromHexString(id) }))!['profilingOptOut'], true);
+    const forbidden = { status: 422, details: [{ field: 'profilingOptOut', issue: 'forbidden' }] };
+    const denied = async (reply: { status: number; body: any }) => ({ status: reply.status, details: reply.body.error.details });
+    // true to false, on a contact that is opposed: refused, and the contact keeps the opposition.
+    const current = await get(`${CONTACTS}/${id}`);
+    assert.deepEqual(await denied(await send('PATCH', `${CONTACTS}/${id}`, { profilingOptOut: false }, { 'if-match': tagOf(current) })), forbidden);
+    assert.deepEqual(await denied(await send('PATCH', `${CONTACTS}/${id}`, { profilingOptOut: false, notes: 'x' }, { 'if-match': tagOf(current) })), forbidden);
+    assert.equal((await contacts().findOne({ _id: ObjectId.createFromHexString(id) }))!['profilingOptOut'], true);
+    // On a creation, and on a contact that is not opposed: the store sends true or nothing.
+    assert.deepEqual(await denied(await post(CONTACTS, { person: { firstName: 'Nuovo' }, profilingOptOut: false })), forbidden);
+    const plain = await seedContact();
+    const fresh = await get(`${CONTACTS}/${hex(plain)}`);
+    assert.deepEqual(await denied(await send('PATCH', `${CONTACTS}/${hex(plain)}`, { profilingOptOut: false }, { 'if-match': tagOf(fresh) })), forbidden);
+    const set = await send('PATCH', `${CONTACTS}/${hex(plain)}`, { profilingOptOut: true }, { 'if-match': tagOf(fresh) });
+    assert.equal(set.status, 200, JSON.stringify(set.body));
+    assert.equal(set.body.data.profilingOptOut, true);
+    // A user of the backoffice with contacts:write may lift it.
+    const lifted = await world.as.call(world.group(0).sa, 'PATCH', `/groups/${hex(gid())}/contacts/${hex(plain)}`, { profilingOptOut: false }, { 'if-match': tagOf(set) });
+    assert.equal(lifted.status, 200, JSON.stringify(lifted.body));
+    assert.equal(lifted.body.data.profilingOptOut, false);
+  });
+
   it('moves a contact to the trash and has no way to restore one, to delete one for good or to trash many', async () => {
     const id = await seedContact();
     const current = await get(`${CONTACTS}/${hex(id)}`);

@@ -14,6 +14,7 @@ import { ToastService } from '../../shared/ui/toast/toast.service';
 import { apiErrorOf } from '../profile/sessions';
 import { SecurityPolicyApi } from './security-policy-api';
 import {
+  McpTokensMode,
   NonBrowserMode,
   PolicySource,
   SecurityPolicyChange,
@@ -85,6 +86,8 @@ export class SecurityPolicyPage {
     () => this.policy()?.sustainedLimits,
   );
 
+  protected readonly mcp = linkedSignal<McpTokensMode | undefined>(() => this.policy()?.mcpTokens);
+
   /** What changed against the saved values: only these fields are sent. */
   protected readonly change = computed<SecurityPolicyChange>(() => {
     const policy = this.policy();
@@ -95,6 +98,7 @@ export class SecurityPolicyPage {
       ...(policy !== null && this.sustained() !== policy.sustainedLimits
         ? { sustainedLimits: this.sustained() }
         : {}),
+      ...(policy !== null && this.mcp() !== policy.mcpTokens ? { mcpTokens: this.mcp() } : {}),
     };
   });
   protected readonly dirty = computed(() => Object.keys(this.change()).length > 0);

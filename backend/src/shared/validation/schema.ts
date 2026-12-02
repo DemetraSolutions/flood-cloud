@@ -21,6 +21,9 @@ export const VALIDATION_ISSUES = Object.freeze([
   'reused',
   'immutable',
   'notAllowed',
+  'invoiceMustBeFiscal',
+  'overlap',
+  'gap',
 ] as const);
 
 /** A reason a field was rejected. */

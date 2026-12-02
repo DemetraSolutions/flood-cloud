@@ -1,7 +1,17 @@
-import { afterRenderEffect, Component, computed, ElementRef, inject, input, output, signal, WritableSignal } from '@angular/core';
+import {
+  afterRenderEffect,
+  Component,
+  computed,
+  ElementRef,
+  inject,
+  input,
+  output,
+  signal,
+  WritableSignal,
+} from '@angular/core';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { TPipe } from '../../core/i18n/t-pipe';
-import { NonFiscalMode } from '../../core/sales/non-fiscal-mode';
+import { UmMode } from '../../core/um/um-mode';
 import { SessionService } from '../../core/session/session.service';
 import { Button } from '../../shared/ui/button/button';
 import { ToastService } from '../../shared/ui/toast/toast.service';
@@ -44,7 +54,7 @@ const NOTE_KEYS: Readonly<Record<Reason, string>> = {
 })
 export class SaleActions {
   private readonly session = inject(SessionService);
-  private readonly mode = inject(NonFiscalMode);
+  private readonly mode = inject(UmMode);
   private readonly toast = inject(ToastService);
   private readonly i18n = inject(I18nService);
   private readonly id = uniqueId('fc-sale-actions');
@@ -72,7 +82,7 @@ export class SaleActions {
 
   protected readonly canWrite = computed(() => this.session.can('sales:write'));
   protected readonly canDelete = computed(
-    () => this.session.can('sales:delete') && this.sale().nonFiscal && this.mode.nonFiscalVisible(),
+    () => this.session.can('sales:delete') && this.sale().nonFiscal && this.mode.active(),
   );
   /** Why each action is not available, `null` when it is. */
   protected readonly reasons = computed<Readonly<Record<SaleActionKind, Reason | null>>>(() => {
@@ -91,7 +101,9 @@ export class SaleActions {
       return [];
     }
     const { amend, refund, cancel } = this.reasons();
-    return [...new Set([amend, refund, cancel])].filter((reason): reason is Reason => reason !== null);
+    return [...new Set([amend, refund, cancel])].filter(
+      (reason): reason is Reason => reason !== null,
+    );
   });
   /** Undoing the sale may give credit back and the user cannot write the loyalty cards. */
   protected readonly fidelityNote = computed(

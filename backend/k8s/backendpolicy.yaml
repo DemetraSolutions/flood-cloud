@@ -1,0 +1,20 @@
+# Response timeout of the GKE load balancer behind flood-gateway towards the backend.
+# The default (30 s) would cut the statistics queries and streams, which may last up to the
+# backend's STATS_REQUEST_TIMEOUT_MS (960 s, the 15 minutes of a whole extraction plus a margin):
+# the timeout must stay above it.
+apiVersion: networking.gke.io/v1
+kind: GCPBackendPolicy
+metadata:
+  name: flood-cloud-backend
+  namespace: flood-v2
+  labels:
+    app.kubernetes.io/name: flood-cloud-backend
+    app.kubernetes.io/part-of: flood-cloud
+    app.kubernetes.io/component: api
+spec:
+  default:
+    timeoutSec: 960
+  targetRef:
+    group: ""
+    kind: Service
+    name: flood-cloud-backend

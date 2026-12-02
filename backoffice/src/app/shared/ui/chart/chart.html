@@ -1,0 +1,63 @@
+@if (error(); as message) {
+  <fc-error-state
+    [title]="'ERRORS.GENERIC.TITLE' | t"
+    [message]="message"
+    [requestId]="requestId()"
+    [retryable]="retryable()"
+    (retry)="retry.emit()"
+  />
+} @else if (loading()) {
+  <fc-skeleton [lines]="6" />
+} @else if (empty()) {
+  <fc-empty-state [title]="'CHART.EMPTY_TITLE' | t" [message]="'CHART.EMPTY_MESSAGE' | t" />
+}
+
+<div
+  #canvas
+  class="canvas"
+  role="img"
+  [attr.aria-label]="label()"
+  [hidden]="!ready()"
+  [style.block-size]="height()"
+></div>
+
+@if (ready()) {
+  <div class="data">
+    <button
+      type="button"
+      class="toggle"
+      [attr.aria-expanded]="tableOpen()"
+      [attr.aria-controls]="tableId"
+      (click)="toggleTable()"
+    >
+      {{ (tableOpen() ? 'CHART.HIDE_TABLE' : 'CHART.SHOW_TABLE') | t }}
+    </button>
+    <div [id]="tableId" [class.visually-hidden]="!tableOpen()">
+      <table>
+        <caption>
+          {{
+            label()
+          }}
+        </caption>
+        <thead>
+          <tr>
+            <th scope="col">{{ 'CHART.CATEGORY' | t }}</th>
+            @for (item of series(); track $index) {
+              <th scope="col">{{ item.name }}</th>
+            }
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of rows(); track $index) {
+            <tr>
+              <th scope="row">{{ row.category }}</th>
+              @for (cell of row.cells; track $index) {
+                <td>{{ cell === null ? '–' : format()(cell) }}</td>
+              }
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </div>
+}

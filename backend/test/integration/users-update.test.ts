@@ -1,3 +1,4 @@
+import { createMcpTokensRepository } from '../../src/modules/mcp-tokens/mcp-tokens.repository.ts';
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
@@ -311,6 +312,27 @@ describe('PATCH /v1/groups/{groupId}/users/{userId}', () => {
     assert.equal(await works(token), false);
   });
 
+  it('changes the crm module of a user with targeted writes, only for whoever holds the flag, and lets the SA hold crm.r without the flag that grants nothing', async () => {
+    const holder = await fresh({ permissions: { ...FULL, crm: { r: true, w: false } } });
+    const absent = await fresh();
+    const id = await freshPa();
+    const from = mark();
+    // A group administrator without the module cannot hand it out; the one with it can, and the write touches only the flag.
+    assert.deepEqual(failure(await as.call(absent, 'PATCH', path(id), { permissions: { modules: { crm: { r: true } } } })), denied);
+    const reply = await as.call(holder, 'PATCH', path(id), { permissions: { modules: { crm: { r: true } } } });
+    assert.equal(reply.status, 200, JSON.stringify(reply.body));
+    assert.deepEqual(reply.body.data.permissions.modules.crm, { r: true, w: false });
+    const permissions = (await stored(id))['permissions'] as Document;
+    assert.deepEqual([permissions['crm'], permissions['users'], permissions['stats']], [{ r: true }, { r: true, w: true }, EXTRA]);
+    assert.deepEqual(events(from).filter((event) => event.startsWith('user.')), ['user.updated', 'user.permissionsChanged']);
+    // The flag that grants nothing is handed out only by whoever holds it himself.
+    assert.deepEqual(failure(await as.call(holder, 'PATCH', path(id), { permissions: { modules: { crm: { w: true } } } })), denied);
+    // Taking it away is a change like any other, and a flag the matrix does not know is a 422.
+    assert.equal((await as.call(holder, 'PATCH', path(id), { permissions: { modules: { crm: { r: false } } } })).status, 200);
+    assert.deepEqual(((await stored(id))['permissions'] as Document)['crm'], { r: false });
+    assert.equal(failure(await as.call(holder, 'PATCH', path(id), { permissions: { modules: { crm: { x: true } } } })).status, 422);
+  });
+
   it('refuses to change himself, whatever the field', async () => {
     const id = await fresh();
     for (const patch of [{ firstName: 'Me' }, { role: 'CA', companyIds: [hex(company(1))] }, { status: 'disabled' }, { permissions: { canManagePermissions: false } }]) {
@@ -396,7 +418,7 @@ describe('PATCH /v1/groups/{groupId}/users/{userId}', () => {
         config: { legacyPasswordPepper: new Secret(TEST_PEPPER), legacyPasswordCoexistence: true },
         users: { ...usersRepository, ...overrides },
         credentials: createCredentialsRepository(ctx.databases),
-        sessions: createSessionsRepository(ctx.databases),
+        sessions: createSessionsRepository(ctx.databases), mcpTokens: createMcpTokensRepository(ctx.databases),
         directory: createGroupDirectoryRepository(ctx.databases),
         ...groupReaders(ctx.databases),
       dealers: createDealersRepository(ctx.databases),
@@ -765,7 +787,7 @@ describe('permanent deletion: dealers with groups, and the race with a restore',
       config: { legacyPasswordPepper: new Secret(TEST_PEPPER), legacyPasswordCoexistence: true },
       users: { ...usersRepository, deleteTrashed: () => Promise.resolve(false) },
       credentials: createCredentialsRepository(ctx.databases),
-      sessions: createSessionsRepository(ctx.databases),
+      sessions: createSessionsRepository(ctx.databases), mcpTokens: createMcpTokensRepository(ctx.databases),
       directory: createGroupDirectoryRepository(ctx.databases),
         ...groupReaders(ctx.databases),
       dealers: createDealersRepository(ctx.databases),
@@ -786,7 +808,7 @@ describe('permanent deletion: dealers with groups, and the race with a restore',
       config: { legacyPasswordPepper: new Secret(TEST_PEPPER), legacyPasswordCoexistence: true },
       users: { ...usersRepository, updateOwned: () => Promise.resolve(false) },
       credentials: createCredentialsRepository(ctx.databases),
-      sessions: createSessionsRepository(ctx.databases),
+      sessions: createSessionsRepository(ctx.databases), mcpTokens: createMcpTokensRepository(ctx.databases),
       directory: createGroupDirectoryRepository(ctx.databases),
         ...groupReaders(ctx.databases),
       dealers: createDealersRepository(ctx.databases),

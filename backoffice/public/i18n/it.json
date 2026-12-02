@@ -82,7 +82,9 @@
     "CONTACTS": "Contatti",
     "CONTACTS_LIST": "Contatti",
     "CONTACT_GROUPS": "Gruppi contatti",
-    "FIDELITY_CARDS": "Carte"
+    "FIDELITY_CARDS": "Carte",
+    "STATS": "Statistiche",
+    "CRM": "CRM"
   },
   "THEME": {
     "SYSTEM": "Automatico (segue il sistema)",
@@ -144,7 +146,13 @@
       "FEATURE_DISABLED": "Questa funzione non è attiva per il gruppo.",
       "BROWSER_REQUIRED": "Questa operazione è consentita solo da un browser: le chiamate fatte da altri programmi con le credenziali di un utente sono bloccate. Accedi dal backoffice.",
       "RATE_LIMITED_WAIT": "Troppe richieste: riprova tra {wait}.",
-      "PROVIDER_ERROR": "Il servizio esterno non è raggiungibile in questo momento. Riprova più tardi."
+      "PROVIDER_ERROR": "Il servizio esterno non è raggiungibile in questo momento. Riprova più tardi.",
+      "UM_PIN_INVALID": "PIN non corretto.",
+      "UM_REQUIRED": "La modalità avanzata non è attiva o è scaduta.",
+      "BUSY": "Il servizio è occupato: riprova tra qualche istante.",
+      "STATS_TOO_HEAVY": "Il periodo scelto è troppo ampio: riduci il periodo.",
+      "STATS_UNAVAILABLE": "Le statistiche non sono al momento disponibili.",
+      "STATS_TIMEOUT": "Il calcolo ha richiesto troppo tempo."
     },
     "WAIT": {
       "SECOND": "{count} secondo",
@@ -223,6 +231,8 @@
     "THEME": "Tema",
     "CHANGE_PASSWORD": "Cambia password",
     "SESSIONS": "Sessioni attive",
+    "MCP_TOKENS": "Token MCP",
+    "MCP_GRANTS": "App collegate",
     "SAVED": "Profilo aggiornato.",
     "POS_PREFERENCES": "Preferenze della cassa",
     "PIN": "PIN"
@@ -247,6 +257,116 @@
     "EMPTY": "Nessuna sessione attiva",
     "EMPTY_MESSAGE": "Non ci sono sessioni da mostrare.",
     "BACK": "Torna al profilo"
+  },
+  "MCP_GRANTS": {
+    "TITLE": "App collegate",
+    "INTRO": "Le app (come Claude) che hai autorizzato a leggere le statistiche del tuo gruppo. Revoca quelle che non riconosci o non usi più: smettono di funzionare subito.",
+    "LIST": "App collegate",
+    "APP": "App",
+    "HOST": "Si collega da",
+    "CREATED": "Autorizzata il",
+    "LAST_USED": "Ultimo utilizzo",
+    "EXPIRES": "Scade il",
+    "NEVER": "Mai",
+    "DECLARED": "Nome dichiarato dall'app (non verificato):",
+    "REVOKE": "Revoca",
+    "REVOKE_LABEL": "Revoca l'app {name}",
+    "REVOKED": "App revocata.",
+    "CONFIRM_TITLE": "Revoca app collegata",
+    "CONFIRM_MESSAGE": "{name} non potrà più leggere i tuoi dati e dovrà essere autorizzata di nuovo. Vuoi revocarla?",
+    "LOAD_ERROR": "Impossibile caricare le app collegate",
+    "EMPTY": "Nessuna app collegata",
+    "EMPTY_MESSAGE": "Non hai autorizzato nessuna app.",
+    "BACK": "Torna al profilo"
+  },
+  "OAUTH_CONSENT": {
+    "TITLE": "Autorizza un'app",
+    "APP_WEB": "Claude ({host})",
+    "APP_LOCAL": "Un programma su questo computer (es. Claude Code)",
+    "DECLARED_NAME": "Nome dichiarato dall'app (non verificato):",
+    "REDIRECT_HOST": "Tornerà a",
+    "STARTED_AT": "Richiesta avviata",
+    "EXPIRES_IN": "La richiesta scade tra",
+    "EXPIRED": "Richiesta scaduta: riavvia il collegamento dall'app.",
+    "DURATION": "Durata dell'autorizzazione",
+    "DURATION_VALUE": "{days} giorni, poi va rinnovata. Puoi revocarla in qualsiasi momento da Profilo, App collegate.",
+    "SCOPE": "L'app potrà leggere le statistiche del tuo gruppo: gli stessi dati delle pagine delle statistiche, nomi inclusi, mai le vendite non fiscali. Non potrà modificare nulla.",
+    "WARNING": "Approva solo se hai appena avviato tu il collegamento da Claude. Se non sei stato tu, nega.",
+    "PASSWORD": "Password",
+    "PASSWORD_HINT": "Serve la tua password attuale per approvare. Per negare non serve.",
+    "PASSWORD_REQUIRED": "Inserisci la tua password per approvare.",
+    "APPROVE": "Approva",
+    "DENY": "Nega",
+    "ERRORS": {
+      "NOT_FOUND_TITLE": "Richiesta non valida o scaduta",
+      "NOT_FOUND": "Questa richiesta di autorizzazione non esiste più, è scaduta o è già stata decisa. Riavvia il collegamento dall'app.",
+      "FORBIDDEN_TITLE": "Operazione non consentita",
+      "FORBIDDEN": "Solo gli amministratori di gruppo (SA) con accesso alle statistiche possono autorizzare un'app.",
+      "FEATURE_DISABLED_TITLE": "Accesso MCP non attivo",
+      "FEATURE_DISABLED": "L'amministratore della piattaforma non ha abilitato l'accesso MCP: non è possibile autorizzare app.",
+      "PASSWORD_CHANGE_REQUIRED_TITLE": "Cambio password richiesto",
+      "PASSWORD_CHANGE_REQUIRED": "Devi cambiare la password provvisoria prima di autorizzare un'app.",
+      "LOAD_TITLE": "Impossibile caricare la richiesta",
+      "PASSWORD_REFUSED": "Password errata oppure operazione non consentita al tuo utente.",
+      "TOO_MANY_APPS": "Hai già il massimo di 10 app collegate: revocane una da Profilo, App collegate, poi riprova.",
+      "UNSAFE_REDIRECT": "Il server ha indicato un indirizzo di ritorno non sicuro: l'operazione è stata interrotta."
+    }
+  },
+  "MCP_TOKENS": {
+    "TITLE": "Token MCP",
+    "INTRO": "Chiavi personali per collegare ai tuoi dati un assistente di intelligenza artificiale esterno al browser. Un token ha gli stessi diritti del tuo utente e smette di funzionare se il tuo utente cambia ruolo o perimetro, cambia password o viene disattivato.",
+    "CREATE_ACTION": "Crea token",
+    "LIST": "Token MCP",
+    "NAME": "Nome",
+    "PREFIX": "Inizio del token",
+    "CREATED": "Creato",
+    "EXPIRES": "Scade",
+    "LAST_USED": "Ultimo utilizzo",
+    "NEVER": "Mai usato",
+    "STATE": "Stato",
+    "STATE_ACTIVE": "Attivo",
+    "STATE_EXPIRED": "Scaduto",
+    "STATE_REVOKED": "Revocato",
+    "REVOKE": "Revoca",
+    "REVOKE_LABEL": "Revoca il token {name}",
+    "REVOKED": "Token revocato.",
+    "CONFIRM_TITLE": "Revoca token",
+    "CONFIRM_MESSAGE": "Il token «{name}» smetterà subito di funzionare e i client che lo usano non potranno più accedere. Vuoi revocarlo?",
+    "LOAD_ERROR": "Impossibile caricare i token",
+    "EMPTY": "Nessun token",
+    "EMPTY_MESSAGE": "Non hai ancora creato token MCP.",
+    "DISABLED_TITLE": "I token MCP non sono attivi",
+    "DISABLED_MESSAGE": "L'amministratore della piattaforma non ha abilitato i token MCP: non è possibile crearne di nuovi. Puoi comunque revocare quelli esistenti.",
+    "BACK": "Torna al profilo",
+    "HELP": {
+      "TITLE": "Come collegare un client MCP",
+      "ENDPOINT": "Indirizzo del server MCP",
+      "EXAMPLE_INTRO": "Nella configurazione del client indica l'indirizzo e invia il token nell'intestazione Authorization. Sostituisci <TOKEN> con il token creato qui:",
+      "RULES": "Il token si mostra una sola volta alla creazione: conservalo in un luogo sicuro e non condividerlo. Il client può solo leggere le statistiche che il tuo utente può già vedere."
+    },
+    "CREATE": {
+      "TITLE": "Crea token MCP",
+      "INTRO": "Scegli un nome che ricordi il client che lo userà e per quanto tempo deve valere.",
+      "NAME": "Nome",
+      "NAME_HINT": "Massimo 60 caratteri, per esempio il nome del client.",
+      "EXPIRY": "Validità",
+      "DAYS": "{days} giorni",
+      "PASSWORD": "Password attuale",
+      "PASSWORD_HINT": "Per sicurezza la password va inserita di nuovo.",
+      "PASSWORD_REFUSED": "Password non corretta oppure operazione non consentita.",
+      "ACTION": "Crea token"
+    },
+    "SECRET": {
+      "TITLE": "Token creato",
+      "INTRO": "Questo è il token «{name}».",
+      "WARNING": "Copialo ora: per sicurezza non verrà mostrato di nuovo. Se lo perdi, revocalo e creane un altro.",
+      "LABEL": "Token",
+      "COPY": "Copia",
+      "COPIED": "Token copiato negli appunti.",
+      "COPY_FAILED": "Non è stato possibile copiarlo: selezionalo e copialo a mano.",
+      "SAVED_CHECK": "Ho copiato e conservato il token",
+      "CLOSE_HINT": "Potrai chiudere questa finestra solo dopo averlo copiato o confermato."
+    }
   },
   "FORM": {
     "ISSUE": {
@@ -280,7 +400,19 @@
       "IN_USE": "Elemento in uso: non si può eliminare.",
       "SEMICOLON": "Non può contenere il punto e virgola (;).",
       "PIPE": "Il codice non può contenere il carattere |.",
-      "NAME_OR_COMPANY": "Indica il nome o la ragione sociale (basta uno dei due)."
+      "NAME_OR_COMPANY": "Indica il nome o la ragione sociale (basta uno dei due).",
+      "OVERLAP": "La fascia si sovrappone a un’altra.",
+      "GAP": "Le fasce devono coprire tutte le 24 ore.",
+      "UNAVAILABLE": "Richiede dati che non puoi leggere (contatti o margine).",
+      "NOT_MANUAL": "Solo i tag manuali si assegnano a mano.",
+      "TOO_MANY_AUTOMATIC": "Troppi tag automatici (massimo 50).",
+      "TOO_MANY_SCOPES": "Troppi insiemi diversi di punti vendita nelle regole (massimo 4).",
+      "TOO_MANY_PRODUCTS": "Troppi prodotti diversi nelle regole (massimo 10).",
+      "DUPLICATE": "Valore ripetuto.",
+      "RANGE": "Valore fuori dall'intervallo ammesso.",
+      "PRECISION": "Troppi decimali per questa misura.",
+      "BEFORE_VALUE": "Il valore finale deve essere almeno quello iniziale.",
+      "SIZE": "Troppo lungo."
     }
   },
   "GROUP_SELECTOR": {
@@ -431,7 +563,8 @@
       "CONTACTS": "Contatti",
       "FIDELITY": "Fidelity",
       "SETTINGS": "Impostazioni",
-      "STATS": "Statistiche"
+      "STATS": "Statistiche",
+      "CRM": "CRM"
     },
     "FORM": {
       "NEW_TITLE": "Nuovo utente",
@@ -468,6 +601,7 @@
       "HIDDEN_IN_STATS": "Nascondi dalle statistiche",
       "HIDDEN_IN_STATS_HINT": "L'utente non compare nelle statistiche.",
       "NOT_GRANTABLE": "Non puoi concedere questo permesso: non lo hai.",
+      "CRM_WRITE_HINT": "Gestione di tag e segmenti (solo amministratore del gruppo) e dei tag manuali sui clienti.",
       "PERMISSIONS_FIXED": "PSA e dealer hanno sempre tutti i permessi: non si modificano.",
       "PIN": "PIN",
       "PIN_HINT": "Facoltativo, da 3 a 6 cifre. Non viene mai mostrato.",
@@ -1360,8 +1494,10 @@
       "OPENING_TIME_HINT": "Inizio della giornata per le statistiche.",
       "COMPRESS": "Comprimi le categorie dei prodotti",
       "COMPRESS_HINT": "Nelle statistiche le categorie dei prodotti sono mostrate in forma compatta.",
+      "CRM_MONTHS": "Finestra di profilazione CRM (mesi)",
+      "CRM_MONTHS_HINT": "Le analisi del CRM per singola persona (segmenti RFM, abitudini, prodotti preferiti, margine per cliente, cifre dell’anagrafica) usano solo le vendite degli ultimi N mesi prima della fine del periodo. Predefinito 12, valori ammessi da 1 a 36. I conteggi aggregati possono usare tutto lo storico.",
       "SLOTS": "Fasce orarie",
-      "SLOTS_HINT": "Ore intere: ogni fascia termina dopo l’inizio (fino alle 24:00).",
+      "SLOTS_HINT": "Ore intere, senza sovrapposizioni e a coprire tutta la giornata; una fascia può attraversare la mezzanotte. Se non ne indichi nessuna, valgono 4 fasce di 6 ore (00-06, 06-12, 12-18, 18-24).",
       "SLOT_FROM": "Fascia {number}: dalle",
       "SLOT_TO": "Fascia {number}: alle",
       "REMOVE": "Rimuovi",
@@ -4275,6 +4411,14 @@
       "ALWAYS": "Il logout e il cambio della password restano sempre possibili.",
       "LIMITS": "È un controllo che scoraggia chi improvvisa, non una barriera assoluta: un programma può imitare un browser."
     },
+    "MCP": {
+      "TITLE": "Accesso MCP (token personali e collegamenti OAuth)",
+      "HELP": "Permette agli utenti SA di collegare assistenti di intelligenza artificiale esterni al browser alle statistiche del loro gruppo, con token personali o autorizzando un'app (Claude) con OAuth. Con l'accesso attivo queste chiamate non vengono bloccate nemmeno se il blocco delle chiamate non da browser è attivo.",
+      "SCOPE": "Abilitando, gli utenti SA possono creare token e autorizzare app di Claude fuori dal browser: ogni token o collegamento vale come l'utente che lo ha creato e si può revocare in qualsiasi momento.",
+      "DISABLED_NOTE": "Disabilitando, non si possono creare nuovi token né autorizzare nuove app e quelli esistenti smettono di funzionare, ma non vengono revocati.",
+      "ENABLED": "Abilitati",
+      "DISABLED": "Disabilitati"
+    },
     "LIMITS": {
       "TITLE": "Limiti orario e giornaliero per utente",
       "HELP": "Quando un utente supera il limite orario o giornaliero di richieste, il superamento viene segnalato nel registro attività oppure le richieste successive vengono rifiutate fino alla fine della finestra.",
@@ -5312,7 +5456,9 @@
       "PRICE_LIST": "Listino",
       "PRICE_LIST_HINT": "Alla cassa vale più del listino del gruppo contatti.",
       "CODE": "Codice",
-      "NOTES": "Note"
+      "NOTES": "Note",
+      "PROFILING_OPT_OUT": "Opposto alla profilazione",
+      "PROFILING_OPT_OUT_HINT": "Se attivo, il cliente è escluso dalle analisi del CRM (segmenti, profilo, abitudini). I suoi acquisti restano visibili nelle vendite."
     },
     "PERSON": {
       "FIRST_NAME": "Nome",
@@ -6034,6 +6180,1186 @@
       "NUMBER": "n. {number}",
       "DATE": "del {date}",
       "NONE": "senza numero"
+    }
+  },
+  "UM": {
+    "INDICATOR": "Modalità avanzata attiva",
+    "PIN": {
+      "TITLE": "Verifica PIN",
+      "SUBMIT": "Conferma",
+      "INVALID": "PIN non corretto.",
+      "LOCKED": "Troppi tentativi: riprova dopo le {time}."
+    },
+    "OFF": {
+      "TITLE": "Modalità avanzata",
+      "MESSAGE": "Disattivare la modalità avanzata?",
+      "CONFIRM": "Disattiva"
+    }
+  },
+  "CHART": {
+    "EMPTY_TITLE": "Nessun dato",
+    "EMPTY_MESSAGE": "Non ci sono dati da mostrare per i filtri scelti.",
+    "SHOW_TABLE": "Mostra la tabella dei dati",
+    "HIDE_TABLE": "Nascondi la tabella dei dati",
+    "CATEGORY": "Voce"
+  },
+  "STATS": {
+    "TITLE": "Statistiche",
+    "OTHERS": "Altri",
+    "FILTER": {
+      "LABEL": "Filtri delle statistiche",
+      "PERIOD": "Periodo",
+      "FROM": "Dal",
+      "TO": "Al",
+      "FROM_TIME": "Dalle ore",
+      "TO_TIME": "Alle ore",
+      "PLACES": "Punti vendita",
+      "ALL_PLACES": "Tutti i punti vendita",
+      "PLACES_CHOSEN": "{count} selezionati",
+      "PLACES_ERROR": "Impossibile caricare i punti vendita.",
+      "RESOLVED": "Dal {from} al {to}",
+      "RESOLVED_DAY": "Il {day}"
+    },
+    "PERIOD": {
+      "TODAY": "Oggi",
+      "YESTERDAY": "Ieri",
+      "THISWEEK": "Questa settimana",
+      "LASTWEEK": "Settimana scorsa",
+      "THISMONTH": "Questo mese",
+      "PREVIOUSMONTH": "Mese precedente",
+      "THISYEAR": "Quest’anno",
+      "CUSTOM": "Personalizzato"
+    },
+    "ISSUE": {
+      "INCOMPLETE": "Indica il primo e l’ultimo giorno del periodo.",
+      "ORDER": "Il primo giorno deve venire prima dell’ultimo.",
+      "TOOLONG": "Il periodo può durare al massimo 366 giorni.",
+      "TIME": "Le ore devono essere nel formato ore e minuti."
+    },
+    "ERROR": {
+      "VALIDATION": "Il periodo o i filtri non sono validi: controllali e riprova.",
+      "TOO_HEAVY": "Il periodo scelto è troppo ampio per essere calcolato: riduci il periodo.",
+      "BUSY": "Il servizio è occupato: riprova tra qualche istante.",
+      "TIMEOUT": "Il calcolo ha richiesto troppo tempo: riduci il periodo o riprova.",
+      "UNAVAILABLE": "Le statistiche non sono al momento disponibili. Riprova più tardi.",
+      "BAD_ANSWER": "Il servizio delle statistiche ha dato una risposta inattesa. Riprova più tardi."
+    },
+    "PROGRESS": {
+      "LABEL": "Avanzamento dell'elaborazione",
+      "BLOCK": "Elaborazione: blocco {current} di {total}",
+      "STARTING": "Elaborazione in corso…",
+      "CANCEL": "Annulla",
+      "CANCELLED": "Elaborazione annullata. Riprova quando vuoi."
+    },
+    "EXPORT": {
+      "LABEL": "Esporta",
+      "MENU": "Formati di esportazione",
+      "CSV": "CSV",
+      "XLSX": "Excel (XLSX)",
+      "PDF": "PDF",
+      "PRINT": "Stampa"
+    },
+    "PAGES": "Pagine delle statistiche",
+    "TOTAL": "Totale",
+    "DASHBOARD": {
+      "TITLE": "Dashboard",
+      "TABS": "Periodo della dashboard",
+      "WEEK": "Settimana",
+      "YEAR": "Anno {year}",
+      "REPORT_TITLE": "Dashboard"
+    },
+    "SALES": {
+      "TITLE": "Vendite",
+      "TABS": "Viste delle vendite",
+      "TAB": {
+        "places": "Punti vendita",
+        "daily": "Giornaliero",
+        "types": "Tipo documento",
+        "payments": "Tipi di pagamento",
+        "discounts": "Sconti"
+      },
+      "REPORT_TITLE": {
+        "PLACES": "Vendite per punto vendita",
+        "DAILY": "Vendite giornaliere",
+        "TYPES": "Vendite per tipo documento",
+        "PAYMENTS": "Vendite per tipo di pagamento",
+        "DISCOUNTS": "Sconti e maggiorazioni"
+      }
+    },
+    "SECTION": {
+      "SALES": "Vendite",
+      "COVERS": "Coperti",
+      "REVENUE_BY_TYPE": "Venduto per tipo documento",
+      "REVENUE_BY_HOUR": "Venduto per ora",
+      "REVENUE_BY_PLACE": "Venduto per punto vendita",
+      "PLACE_TYPE": "Punto vendita e tipo documento",
+      "BY_PLACE": "Punti vendita",
+      "CREDIT_NOTES_BY_PLACE": "Note di credito per punto vendita",
+      "BY_DAY": "Venduto per giorno",
+      "BY_TYPE": "Tipo documento",
+      "EXCLUDED": "Non inclusi nel venduto",
+      "EXCLUDED_NOTE": "Note di credito, fatture differite TD24, resi e vendite annullate si mostrano a parte: non si sommano né si sottraggono al venduto.",
+      "EXCLUDED_DOCUMENTS": "Non inclusi nel venduto: documenti",
+      "EXCLUDED_SALES": "Non inclusi nel venduto: resi e annullate",
+      "METHODS": "Metodi di pagamento",
+      "CHANNELS": "Canali di pagamento",
+      "PLACE_CHANNEL": "Punto vendita e canale di pagamento",
+      "DISCOUNT_FIGURES": "Sconti e maggiorazioni",
+      "DISCOUNT_FORMS": "Forme di sconto",
+      "DISCOUNTS_BY_PLACE": "Sconti per punto vendita",
+      "METHOD_TYPE": "Metodi di pagamento per tipo documento",
+      "METHODS_NOTE": "I metodi sono gli importi incassati al momento della vendita, al lordo dei resi.",
+      "SPECIFIC": "Pagamenti specifici",
+      "PLACE_SPECIFIC": "Punto vendita e pagamento specifico",
+      "INVOICE_METHODS": "Fatture per modalità di pagamento",
+      "INVOICES_NOTE": "Si leggono solo le fatture: le note di credito non sono incluse. Le fatture senza dati di pagamento figurano come \"Non indicata\" con il totale del documento.",
+      "INVOICE_TYPES": "Fatture per tipo",
+      "PLACE_INVOICE_TYPE": "Punto vendita e tipo di fattura",
+      "PLACE_INVOICE_METHOD": "Punto vendita e modalità di pagamento",
+      "TYPE_INVOICE_METHOD": "Tipo di fattura e modalità di pagamento",
+      "TERMINALS": "Terminali POS",
+      "PLACE_TERMINAL": "Punto vendita e terminale POS",
+      "REVENUE_BY_DEVICE": "Venduto per dispositivo",
+      "PLACE_DEVICE": "Punto vendita e dispositivo",
+      "DEVICES_NOTE": "I metodi di pagamento sono gli importi incassati al lordo dei resi; il venduto è al netto. Il dispositivo ha il nome che aveva al momento della vendita.",
+      "REVENUE_BY_CHANNEL": "Venduto per canale",
+      "PLACE_ORDER_CHANNEL": "Punto vendita e canale",
+      "BY_HOUR": "Vendite per ora",
+      "BY_SLOT": "Vendite per fascia oraria",
+      "HEATMAP": "Giorno della settimana e ora",
+      "CATEGORIES_BY_QUANTITY": "Prime 10 categorie per quantità",
+      "CATEGORIES_BY_REVENUE": "Prime 10 categorie per venduto",
+      "CATEGORY_TREE": "Categorie",
+      "CATEGORY_TREE_NOTE": "Ogni categoria comprende le sue sottocategorie; i totali sommano solo le categorie di primo livello. Il nome di una categoria apre i suoi prodotti.",
+      "PRODUCTS_BY_QUANTITY": "Primi 10 prodotti per quantità",
+      "PRODUCTS_BY_REVENUE": "Primi 10 prodotti per venduto",
+      "PRODUCTS": "Prodotti",
+      "PRODUCTS_NOTE": "Margini e marginalità sono sul netto d'IVA; \"–\" se nessuna riga ha il costo, \"parziale\" se il costo manca su una parte delle righe.",
+      "BY_KIND": "Venduto per tipo di prodotto",
+      "KIND_NOTE": "Il tipo è quello della categoria più profonda del prodotto che ne ha uno; gli altri prodotti sono \"Altro\".",
+      "BY_DEPARTMENT": "Venduto per reparto",
+      "DEPARTMENTS_NOTE": "Solo le righe dei prodotti a prezzo libero.",
+      "REVENUE_BY_OPERATOR": "Venduto per operatore",
+      "OPERATOR_PLACE": "Operatore e punto vendita",
+      "OPERATORS_NOTE": "I metodi di pagamento sono gli importi incassati al lordo dei resi; il venduto è al netto. Gli operatori nascosti dalle statistiche sono sommati in una riga.",
+      "SENT_PLACE": "Prodotti inviati per operatore e punto vendita",
+      "SENT_PRODUCTS": "Prodotti inviati per operatore e prodotto",
+      "SENT_CATEGORIES": "Prodotti inviati per operatore e categoria",
+      "SENT_NOTE": "Si contano le righe inviate da ciascun operatore; la commissione è sul netto d'IVA. Il nome di un operatore apre i prodotti che ha inviato.",
+      "SENT_CATEGORIES_NOTE": "Ogni categoria comprende le sue sottocategorie: i totali contano una volta ogni riga.",
+      "TIPS": "Mance per operatore e punto vendita",
+      "CUSTOMER_FIGURES": "Clienti",
+      "CUSTOMERS_TOP": "Primi 10 clienti per venduto",
+      "CUSTOMERS": "Venduto per cliente",
+      "CUSTOMER_PLACE": "Cliente e punto vendita",
+      "CUSTOMERS_NOTE": "Il nome del cliente è quello copiato nella vendita. \"Senza cliente\" sono le vendite senza un cliente; \"Cliente senza anagrafica\" quelle con un cliente creato in cassa e non registrato. I metodi di pagamento sono gli importi incassati, al lordo dei resi; il venduto è al netto. La percentuale è sul venduto di tutte le vendite.",
+      "TGM_TYPES": "Vendite per tipo di prodotto",
+      "TGM_NOTE": "Sono contate le righe dei prodotti di tabacchi, giochi e monopolio e quelle delle loro categorie, con sconti, resi e conti divisi calcolati come nelle altre pagine: i numeri possono quindi differire da quelli del vecchio sistema. Un punto vendita TGM secondario compare con il proprio nome, come nei dati. Solo marginalità, nessun aggio.",
+      "WINS_BALANCE": "Giochi, vincite e saldo",
+      "WINS_NOTE": "Il saldo è il venduto dei giochi meno le vincite pagate. Le vincite sono datate quando sono pagate; \"Vincita senza gioco\" sono quelle senza un gioco indicato. Un punto vendita TGM secondario compare con il proprio nome, come nei dati.",
+      "WINS_CUT": "Le righe dei prodotti sono troppe per essere mostrate tutte: alcuni giochi possono mancare dall'elenco, ma i totali sono completi.",
+      "WINS_BY_GAME": "Vincite per gioco",
+      "SOLD_BY_TYPE": "Venduto per tipo di prodotto"
+    },
+    "SUMMARY": {
+      "ITEM": "Voce",
+      "COUNT": "Numero",
+      "AMOUNT": "Importo",
+      "CREDIT_NOTES": "Note di credito",
+      "DEFERRED_INVOICES": "Fatture differite TD24",
+      "REFUNDS": "Resi",
+      "CANCELED": "Vendite annullate"
+    },
+    "CODE": {
+      "documentType": {
+        "receipt": "Scontrino",
+        "invoice": "Fattura",
+        "charge": "Addebito",
+        "quote": "Preventivo",
+        "other": "Altro"
+      },
+      "paymentChannel": {
+        "cash": "Contanti",
+        "electronic": "Elettronico",
+        "cheque": "Assegno",
+        "tickets": "Buoni",
+        "unpaid": "Non riscosso",
+        "fidelityCredit": "Credito fidelity"
+      },
+      "orderChannel": {
+        "counter": "Banco",
+        "table": "Tavolo",
+        "reservation": "Prenotazione",
+        "delivery": "Consegna a domicilio",
+        "pickup": "Ritiro",
+        "eatHere": "Consumo sul posto",
+        "deliveryOther": "Altra consegna"
+      },
+      "weekday": {
+        "1": "Lunedì",
+        "2": "Martedì",
+        "3": "Mercoledì",
+        "4": "Giovedì",
+        "5": "Venerdì",
+        "6": "Sabato",
+        "7": "Domenica"
+      },
+      "invoiceType": {
+        "TD01": "TD01 - Fattura",
+        "TD24": "TD24 - Fattura differita"
+      },
+      "invoicePaymentMethod": {
+        "MP01": "MP01 - Contanti",
+        "MP02": "MP02 - Assegno",
+        "MP03": "MP03 - Assegno circolare",
+        "MP04": "MP04 - Contanti presso Tesoreria",
+        "MP05": "MP05 - Bonifico",
+        "MP06": "MP06 - Vaglia cambiario",
+        "MP07": "MP07 - Bollettino bancario",
+        "MP08": "MP08 - Carta di pagamento",
+        "MP09": "MP09 - RID",
+        "MP10": "MP10 - RID utenze",
+        "MP11": "MP11 - RID veloce",
+        "MP12": "MP12 - RIBA",
+        "MP13": "MP13 - MAV",
+        "MP14": "MP14 - Quietanza erario",
+        "MP15": "MP15 - Giroconto su conti di contabilità speciale",
+        "MP16": "MP16 - Domiciliazione bancaria",
+        "MP17": "MP17 - Domiciliazione postale",
+        "MP18": "MP18 - Bollettino di c/c postale",
+        "MP19": "MP19 - SEPA Direct Debit",
+        "MP20": "MP20 - SEPA Direct Debit CORE",
+        "MP21": "MP21 - SEPA Direct Debit B2B",
+        "MP22": "MP22 - Trattenuta su somme già riscosse",
+        "MP23": "MP23 - PagoPA"
+      },
+      "productKind": {
+        "food": "Food",
+        "beverage": "Beverage",
+        "other": "Altro"
+      },
+      "productType": {
+        "tobaccos": "Tabacchi",
+        "games": "Giochi",
+        "monopoly": "Monopolio",
+        "product": "Altri prodotti",
+        "service": "Servizi",
+        "exempt": "Esenti"
+      }
+    },
+    "PAYMENT_TYPE": {
+      "NONE": "Nessun canale",
+      "DELETED": "Canale eliminato"
+    },
+    "COLUMN": {
+      "place": "Punto vendita",
+      "day": "Giorno",
+      "hour": "Ora",
+      "documentType": "Tipo documento",
+      "paymentChannel": "Metodo di pagamento",
+      "paymentType": "Canale di pagamento",
+      "revenue": "Venduto",
+      "salesCount": "Vendite",
+      "averageTicket": "Scontrino medio",
+      "refundCount": "N. resi",
+      "refundAmount": "Importo resi",
+      "canceledCount": "N. annullate",
+      "canceledAmount": "Importo annullate",
+      "creditNotesCount": "N. note di credito",
+      "creditNotesAmount": "Importo note di credito",
+      "deferredInvoicesCount": "N. fatture differite TD24",
+      "deferredInvoicesAmount": "Importo fatture differite TD24",
+      "paymentAmount": "Incassato",
+      "discountedSales": "Vendite scontate",
+      "averageDiscount": "Sconto medio",
+      "discount": "Sconti",
+      "surcharge": "Maggiorazioni",
+      "surchargeCount": "N. maggiorazioni",
+      "receiptDiscount": "Sconto sul totale",
+      "lineDiscount": "Sconto di riga",
+      "discountLines": "Righe sconto",
+      "revenueWithCovers": "Venduto con coperto",
+      "covers": "Coperti",
+      "averagePerCover": "Media a coperto",
+      "orderChannel": "Canale",
+      "device": "Dispositivo",
+      "posTerminal": "Terminale POS",
+      "timeSlot": "Fascia oraria",
+      "weekday": "Giorno",
+      "specificPayment": "Pagamento specifico",
+      "specificPaymentAmount": "Incassato",
+      "invoicePaymentMethod": "Modalità di pagamento",
+      "invoiceType": "Tipo fattura",
+      "invoicePaymentCount": "Pagamenti",
+      "invoicePaymentAmount": "Importo",
+      "invoiceCount": "Documenti",
+      "cash": "Contanti",
+      "electronic": "Elettronico",
+      "cheque": "Assegno",
+      "tickets": "Buoni",
+      "fidelityCredit": "Credito fidelity",
+      "unpaid": "Non riscosso",
+      "product": "Prodotto",
+      "productCode": "Codice",
+      "category": "Categoria",
+      "rootCategory": "Categoria",
+      "department": "Reparto",
+      "productKind": "Tipo",
+      "operator": "Operatore",
+      "sentBy": "Operatore",
+      "quantity": "Quantità",
+      "lineRevenue": "Venduto",
+      "lineNet": "Netto",
+      "commission": "Commissione",
+      "tips": "Importo",
+      "tipsCount": "Mance",
+      "averagePrice": "Media",
+      "averageTip": "Media",
+      "commissionRate": "% effettiva",
+      "marginAveragePct": "Marginalità (costo medio)",
+      "marginSimplePct": "Marginalità semplice",
+      "marginAverage": "Margine (costo medio)",
+      "marginSimple": "Margine semplice",
+      "customer": "Cliente",
+      "customersCount": "Clienti distinti",
+      "revenueShare": "% sul venduto",
+      "productType": "Tipo",
+      "winProduct": "Gioco",
+      "winsCount": "Vincite (n)",
+      "winsAmount": "Importo vincite",
+      "balance": "Saldo"
+    },
+    "PAYMENTS": {
+      "TITLE": "Pagamenti",
+      "TABS": "Viste dei pagamenti",
+      "TAB": {
+        "methods": "Metodi di pagamento",
+        "invoices": "Fatture",
+        "terminals": "Terminali POS"
+      },
+      "REPORT_TITLE": {
+        "METHODS": "Pagamenti per metodo",
+        "INVOICES": "Pagamenti delle fatture elettroniche",
+        "TERMINALS": "Pagamenti per terminale POS"
+      }
+    },
+    "DEVICES": {
+      "TITLE": "Dispositivi",
+      "REPORT_TITLE": "Vendite per dispositivo"
+    },
+    "CHANNELS": {
+      "TITLE": "Canali",
+      "REPORT_TITLE": "Vendite per canale"
+    },
+    "TIME_SLOTS": {
+      "TITLE": "Fasce orarie",
+      "TABS": "Viste delle fasce orarie",
+      "TAB": {
+        "hours": "Ore",
+        "slots": "Fasce",
+        "heatmap": "Mappa di calore"
+      },
+      "REPORT_TITLE": {
+        "HOURS": "Vendite per ora",
+        "SLOTS": "Vendite per fascia oraria",
+        "HEATMAP": "Vendite per giorno e ora"
+      }
+    },
+    "HEATMAP": {
+      "MEASURE": "Misura della mappa"
+    },
+    "INVOICE_METHOD": {
+      "NONE": "Non indicata"
+    },
+    "TIME_SLOT": {
+      "OUTSIDE": "Fuori fascia"
+    },
+    "DEVICE": {
+      "NONE": "Nessun dispositivo",
+      "UNNAMED": "Dispositivo senza nome"
+    },
+    "POS_TERMINAL": {
+      "NONE": "Senza terminale",
+      "UNNAMED": "Terminale {id}",
+      "UNNAMED_FILE": "Terminale senza nome"
+    },
+    "PARTIAL": "parziale",
+    "CATEGORY": {
+      "NONE": "Senza categoria",
+      "DELETED": "Categoria eliminata"
+    },
+    "DEPARTMENT": {
+      "NONE": "Senza reparto",
+      "UNNAMED": "Reparto senza nome"
+    },
+    "OPERATOR": {
+      "NONE": "Senza operatore",
+      "DELETED": "Utente eliminato",
+      "HIDDEN": "Operatori nascosti",
+      "HIDDEN_ONE": "Operatore nascosto"
+    },
+    "TREE": {
+      "NAME": "Nome",
+      "EXPAND": "Espandi {name}",
+      "COLLAPSE": "Comprimi {name}"
+    },
+    "CATEGORIES": {
+      "TITLE": "Categorie e prodotti",
+      "TABS": "Viste delle categorie e dei prodotti",
+      "TAB": {
+        "categories": "Categorie",
+        "products": "Prodotti",
+        "kind": "Tipo",
+        "departments": "Reparti"
+      },
+      "FILTER": "Categoria",
+      "ALL": "Tutte le categorie",
+      "REPORT_TITLE": {
+        "CATEGORIES": "Vendite per categoria",
+        "PRODUCTS": "Vendite per prodotto",
+        "KIND": "Vendite per tipo di prodotto",
+        "DEPARTMENTS": "Vendite a prezzo libero per reparto"
+      }
+    },
+    "OPERATORS": {
+      "TITLE": "Operatori",
+      "TABS": "Viste degli operatori",
+      "TAB": {
+        "takings": "Incasso",
+        "sent": "Inviati",
+        "sentProducts": "Prodotti inviati",
+        "sentCategories": "Categorie inviate",
+        "tips": "Mance"
+      },
+      "FILTER": "Operatori",
+      "ALL": "Tutti gli operatori",
+      "CHOSEN": "{count} selezionati",
+      "ERROR": "Impossibile caricare gli operatori.",
+      "REPORT_TITLE": {
+        "TAKINGS": "Incasso per operatore",
+        "SENT": "Prodotti inviati per operatore e punto vendita",
+        "SENT_PRODUCTS": "Prodotti inviati per operatore e prodotto",
+        "SENT_CATEGORIES": "Prodotti inviati per operatore e categoria",
+        "TIPS": "Mance per operatore"
+      }
+    },
+    "PRODUCT": {
+      "UNALLOCATED": "Importo non attribuito a prodotti",
+      "UNALLOCATED_NOTE": "La riga \"Importo non attribuito a prodotti\" è il venduto che non si può distribuire sui prodotti (per esempio conti divisi la cui madre non si trova): ha quantità 0 ma fa parte dei totali.",
+      "UNNAMED": "Prodotto senza nome"
+    },
+    "CUSTOMERS": {
+      "TITLE": "Clienti",
+      "TABS": "Viste dei clienti",
+      "TAB": {
+        "customers": "Clienti",
+        "places": "Clienti e punti vendita"
+      },
+      "FIGURE": {
+        "REVENUE": "Venduto con cliente",
+        "AVERAGE_TICKET": "Scontrino medio con cliente"
+      },
+      "REPORT_TITLE": {
+        "CUSTOMERS": "Venduto per cliente",
+        "PLACES": "Venduto per cliente e punto vendita"
+      }
+    },
+    "TGM": {
+      "TITLE": "Tabacchi, giochi e monopolio",
+      "TABS": "Viste di tabacchi, giochi e monopolio",
+      "TAB": {
+        "categories": "Categorie",
+        "products": "Prodotti",
+        "wins": "Giochi e vincite"
+      },
+      "FILTER": "Categoria",
+      "ALL": "Tutte le categorie",
+      "REPORT_TITLE": {
+        "CATEGORIES": "Tabacchi, giochi e monopolio per categoria",
+        "PRODUCTS": "Tabacchi, giochi e monopolio per prodotto",
+        "WINS": "Giochi, vincite e saldo"
+      }
+    },
+    "CUSTOMER": {
+      "NONE": "Senza cliente",
+      "UNREGISTERED": "Cliente senza anagrafica",
+      "UNNAMED": "Cliente senza nome"
+    },
+    "PRODUCT_TYPE": {
+      "OTHER": "Altri prodotti"
+    },
+    "WIN_PRODUCT": {
+      "NONE": "Vincita senza gioco",
+      "DELETED": "Gioco non più in catalogo"
+    },
+    "PLACE": {
+      "UNNAMED": "Punto vendita eliminato"
+    },
+    "COMPANY": {
+      "UNNAMED": "Azienda senza nome"
+    },
+    "ADVANCED": {
+      "TITLE": "Report avanzato",
+      "GRAND": "Totale",
+      "COMPANIES": "Per azienda",
+      "PLACES": "Per punto vendita",
+      "DAYS": "Per giorno",
+      "UNKNOWN": "(sconosciuto)",
+      "NONE": "Non indicato",
+      "ROOM_NONE": "Senza sala",
+      "ROOM_DELETED": "Sala eliminata",
+      "ITEM_COLUMN": "Voce",
+      "VALUE_COLUMN": "Valore",
+      "SWITCHES": "Cosa includere",
+      "SWITCH": {
+        "days": "Dettaglio per giorno",
+        "categories": "Categorie",
+        "products": "Prodotti",
+        "logs": "Log delle sale"
+      },
+      "LOGS_BLOCKED": "I log non si filtrano per cliente.",
+      "LOGS_NOTICE": "I log delle sale coprono circa gli ultimi {days} giorni: il periodo scelto può essere coperto solo in parte.",
+      "DAYS_IN_EXPORT": "Il dettaglio per giorno è mostrato solo per periodi fino a {days} giorni: per questo periodo è disponibile nell'esportazione.",
+      "OMITTED_NOTICE": "Note di credito e fatture differite non si filtrano per operatore o cliente e non sono incluse.",
+      "NOTE": {
+        "channels": "Ogni vendita ha un solo canale: le righe sommano al totale.",
+        "settlement": "Incassato = Venduto − Non riscosso. Resi e annullate sono a parte, non sommati né sottratti."
+      },
+      "CUSTOMERS": "Clienti",
+      "CUSTOMERS_PLACEHOLDER": "Cerca un cliente (almeno 3 caratteri)",
+      "CUSTOMERS_CLEAR": "Svuota la ricerca",
+      "CUSTOMERS_CHOSEN": "Clienti selezionati",
+      "CUSTOMERS_FULL": "Hai selezionato il massimo di 50 clienti.",
+      "CUSTOMER_UNKNOWN": "Cliente selezionato",
+      "CUSTOMER_REMOVE": "Rimuovi",
+      "ITEM": {
+        "sales": "Venduto",
+        "settlement": "Venduto, non riscosso e incassato",
+        "covers": "Coperti",
+        "tips": "Mance e servizio",
+        "discounts": "Sconti e maggiorazioni",
+        "refunds": "Resi",
+        "canceled": "Annullate",
+        "taxTotals": "Imponibile e imposta delle vendite",
+        "taxReconciliation": "Differenza con i totali di vendita",
+        "documentTypes": "Tipi di documento",
+        "paymentMethods": "Metodi di pagamento",
+        "paymentTypes": "Canali di pagamento",
+        "channels": "Canali",
+        "rooms": "Sale",
+        "operatorsTakings": "Operatori per incasso",
+        "operatorsSent": "Operatori per invio",
+        "operatorsTable": "Operatori per tavolo",
+        "operatorsDelivery": "Operatori per consegna",
+        "devices": "Dispositivi",
+        "tgm": "Tabacchi, giochi e monopolio",
+        "productKinds": "Cibo e bevande",
+        "vat": "Imponibile e IVA per aliquota",
+        "creditNotes": "Note di credito",
+        "deferredInvoices": "Fatture differite (TD24)",
+        "logs": "Log delle sale",
+        "categories": "Categorie",
+        "products": "Prodotti"
+      },
+      "MEASURE": {
+        "revenue": "Venduto",
+        "salesCount": "Scontrini",
+        "averageTicket": "Scontrino medio",
+        "covers": "Coperti",
+        "averagePerCover": "Media a coperto",
+        "tips": "Mance",
+        "tipsCount": "Numero mance",
+        "serviceCharge": "Servizio",
+        "receiptDiscount": "Sconto sullo scontrino",
+        "lineDiscount": "Sconto sulle righe",
+        "discountLines": "Righe di sconto",
+        "discount": "Sconti totali",
+        "discountedSales": "Vendite scontate",
+        "averageDiscount": "Sconto medio",
+        "surcharge": "Maggiorazioni",
+        "surchargeCount": "Numero maggiorazioni",
+        "unpaid": "Non riscosso",
+        "collected": "Incassato",
+        "refundAmount": "Resi",
+        "refundCount": "Numero resi",
+        "canceledAmount": "Annullate",
+        "canceledCount": "Numero annullate",
+        "taxable": "Imponibile",
+        "tax": "Imposta",
+        "cash": "Contanti",
+        "electronic": "Elettronico",
+        "cheque": "Assegni",
+        "tickets": "Buoni",
+        "fidelityCredit": "Credito fidelity",
+        "paymentAmount": "Importo",
+        "quantity": "Quantità",
+        "lineRevenue": "Venduto",
+        "lineNet": "Imponibile",
+        "lineTax": "IVA",
+        "commission": "Commissioni",
+        "taxableDifference": "Differenza imponibile",
+        "taxDifference": "Differenza imposta",
+        "creditNotesAmount": "Importo note di credito",
+        "creditNotesCount": "Numero note di credito",
+        "deferredInvoicesAmount": "Importo fatture differite",
+        "deferredInvoicesCount": "Numero fatture differite",
+        "logQuantityChanges": "Modifiche di quantità",
+        "logPriceChanges": "Modifiche di prezzo",
+        "logDeletedProductsSentCount": "Prodotti inviati cancellati",
+        "logDeletedProductsSentAmount": "Valore dei prodotti inviati cancellati",
+        "logDeletedProductsUnsentCount": "Prodotti non inviati cancellati",
+        "logDeletedProductsUnsentAmount": "Valore dei prodotti non inviati cancellati",
+        "logDeletedTablesSentCount": "Tavoli inviati cancellati",
+        "logDeletedTablesSentAmount": "Valore dei tavoli inviati cancellati",
+        "logDeletedTablesUnsentCount": "Tavoli non inviati cancellati",
+        "logDeletedTablesUnsentAmount": "Valore dei tavoli non inviati cancellati",
+        "logDeletedTablesPrebillingAmount": "Valore dei tavoli cancellati al preconto",
+        "logDiscountOnTotal": "Sconti sul totale",
+        "logDeliveryDeletedCount": "Consegne cancellate",
+        "logDeliveryDeletedAmount": "Valore delle consegne cancellate",
+        "logDeliveryDeletedProductsCount": "Prodotti di consegne cancellati",
+        "logDeliveryDeletedProductsAmount": "Valore dei prodotti di consegne cancellati"
+      },
+      "ROW": {
+        "documentTypes": "Tipo documento",
+        "paymentMethods": "Metodo di pagamento",
+        "paymentTypes": "Canale di pagamento",
+        "channels": "Canale",
+        "rooms": "Sala",
+        "operatorsTakings": "Operatore",
+        "operatorsSent": "Operatore",
+        "operatorsTable": "Operatore",
+        "operatorsDelivery": "Operatore",
+        "devices": "Dispositivo",
+        "tgm": "Tipo",
+        "productKinds": "Tipo",
+        "vat": "Aliquota",
+        "categories": "Categoria",
+        "products": "Prodotto"
+      },
+      "TGM": {
+        "tobacco": "Tabacchi",
+        "games": "Giochi",
+        "monopoly": "Monopolio"
+      }
+    },
+    "COMPARE": {
+      "TITLE": "Confronto",
+      "SIDE_A": "Perimetro A",
+      "SIDE_B": "Perimetro B",
+      "A": "A",
+      "B": "B",
+      "DIFF": "Differenza (B − A)",
+      "PCT": "Variazione %",
+      "MEASURE": "Voce",
+      "COMPANY": "Azienda",
+      "NO_COMPANY": "Senza azienda",
+      "TOTAL": "Totale",
+      "PERIODS": "A: {a}. B: {b}.",
+      "RANGE": "dal {from} al {to}",
+      "SERIES_A": "Periodo A",
+      "SERIES_B": "Periodo B",
+      "DAY_NUMBER": "N. giorno",
+      "DAY_A": "Data A",
+      "DAY_B": "Data B",
+      "DAYS_NOTE": "I giorni dei due periodi sono allineati per numero: il giorno 1 è il primo di ciascun periodo.",
+      "TOP_A": "I primi 10 di A, con B accanto",
+      "ONLY_B": "Nei primi 10 di B ma non in quelli di A",
+      "UNNAMED_PRODUCT": "Prodotto eliminato",
+      "UNNAMED_DEPARTMENT": "Reparto eliminato",
+      "SECTION": {
+        "total": "Totali",
+        "byDay": "Venduto per giorno",
+        "products": "Prodotti",
+        "categories": "Categorie",
+        "departments": "Reparti",
+        "companies": "Per azienda",
+        "places": "Per punto vendita",
+        "operators": "Per operatore"
+      }
+    }
+  },
+  "CRM": {
+    "TITLE": "CRM",
+    "PAGES": "Pagine del CRM",
+    "STATUS": {
+      "new": "Nuovo",
+      "returning": "Ricorrente",
+      "dormant": "Dormiente"
+    },
+    "SEGMENT": {
+      "champions": "Campioni",
+      "loyal": "Fedeli",
+      "potentialLoyalist": "Potenzialmente fedeli",
+      "newCustomers": "Nuovi clienti",
+      "promising": "Promettenti",
+      "needAttention": "Da attenzionare",
+      "aboutToSleep": "In calo",
+      "atRisk": "A rischio",
+      "cantLoseThem": "Da non perdere",
+      "hibernating": "In letargo",
+      "lost": "Persi"
+    },
+    "SEGMENT_MEANING": {
+      "champions": "Hanno comprato di recente, vengono spesso e spendono molto: i migliori clienti.",
+      "loyal": "Vengono con regolarità e hanno comprato di recente: clienti affezionati.",
+      "potentialLoyalist": "Recenti, con qualche visita: possono diventare clienti fedeli.",
+      "newCustomers": "Hanno comprato molto di recente ma una volta sola o poco più.",
+      "promising": "Acquisti recenti ma pochi: da incoraggiare a tornare.",
+      "needAttention": "Recenza e frequenza nella media: rischiano di allontanarsi se trascurati.",
+      "aboutToSleep": "Non vengono da un po' e vengono poco: stanno per andare in letargo.",
+      "atRisk": "Venivano spesso ma non si vedono da tempo: da riconquistare.",
+      "cantLoseThem": "Erano tra i più assidui e da molto non tornano: il rischio di perderli è alto.",
+      "hibernating": "Poche visite, l'ultima molto tempo fa.",
+      "lost": "L'ultima visita è lontanissima e le visite sono state pochissime."
+    },
+    "RFM": {
+      "METHOD": {
+        "quintiles": "quintili",
+        "terciles": "terzili"
+      },
+      "DIMENSION": {
+        "recency": "recenza",
+        "frequency": "frequenza",
+        "monetary": "valore speso"
+      }
+    },
+    "DEFINITION": {
+      "VISIT_TERM": "Visita",
+      "VISIT": "Una giornata contabile distinta in un punto vendita: più scontrini dello stesso cliente nello stesso giorno e nello stesso punto vendita contano come una sola visita.",
+      "WINDOW_TERM": "Finestra di profilazione",
+      "WINDOW": "Gli indicatori sulla singola persona (segmenti RFM, abitudini, prodotti preferiti, margine, valori dell'elenco clienti) usano solo le vendite degli ultimi mesi impostati nel gruppo, fino alla fine del periodo scelto. I conteggi aggregati (nuovi, ricorrenti, dormienti, frequenza, concentrazione) usano tutta la storia delle vendite con cliente.",
+      "STATUS_TERM": "Nuovi, ricorrenti, dormienti",
+      "STATUS": "Nuovo: la prima vendita del cliente cade nel periodo. Ricorrente: ha già comprato prima del periodo e compra anche nel periodo. Dormiente: ha comprato prima del periodo e non nel periodo (si conta alla data di fine periodo).",
+      "COHORT_TERM": "Coorti",
+      "COHORT": "Le coorti raggruppano i clienti per mese della prima vendita; la tabella mostra quanti sono tornati entro 1, 3, 6 e 12 mesi dopo. Le coorti troppo recenti sono segnate come incomplete; sotto i 20 clienti si vede solo il numero, non la percentuale.",
+      "RFM_TERM": "Segmenti RFM",
+      "RFM": "I clienti con almeno una visita nella finestra sono valutati da 1 a 5 per recenza (giorni dall'ultima visita), frequenza (visite) e valore (incassato); dalla combinazione di recenza e frequenza nasce uno degli 11 segmenti. Con meno di 25 clienti si usano i terzili."
+    },
+    "OVERVIEW": {
+      "TITLE": "Panoramica",
+      "HORIZONS": "Dati e orizzonti",
+      "HORIZON_WINDOW": "Indicatori per persona: vendite degli ultimi {months} mesi, dal {from} al {to} (finestra di profilazione del gruppo).",
+      "HORIZON_HISTORY": "Conteggi aggregati: tutta la storia delle vendite con cliente, disponibile dal {since}.",
+      "HORIZON_HISTORY_NONE": "Conteggi aggregati: tutta la storia delle vendite con cliente; non ce ne sono ancora.",
+      "DEFINITIONS": "Come leggere i numeri",
+      "CUSTOMERS": "Clienti del periodo",
+      "CUSTOMERS_NOTE": "Cliente è chi ha un'anagrafica indicata nella vendita; sono esclusi i clienti nel cestino, eliminati o opposti alla profilazione.",
+      "FIGURE": {
+        "active": "Clienti attivi",
+        "new": "Nuovi",
+        "returning": "Ricorrenti",
+        "dormant": "Dormienti"
+      },
+      "DORMANT_AS_OF": "Al {day}",
+      "BIRTHDAYS": "Compleanni nei prossimi {days} giorni: {count}.",
+      "BIRTHDAYS_LINK": "Vedi l'elenco",
+      "FREQUENCY": "Frequenza delle visite",
+      "FREQUENCY_NOTE": "Quante visite hanno fatto i clienti attivi nel periodo (una visita è un giorno contabile distinto per punto vendita).",
+      "BUCKET": {
+        "1": "1 visita",
+        "2-3": "2-3 visite",
+        "4-9": "4-9 visite",
+        "10+": "10 o più visite"
+      },
+      "COLUMN": {
+        "BUCKET": "Visite nel periodo",
+        "CUSTOMERS": "Clienti",
+        "REVENUE": "Incassato",
+        "SHARE": "Quota dei clienti",
+        "MONTH": "Mese",
+        "SALES": "Vendite",
+        "IDENTIFIED_SALES": "Con cliente",
+        "SALES_SHARE": "Quota vendite",
+        "REVENUE_SHARE": "Quota incasso",
+        "COPIES": "Copie senza anagrafica",
+        "COHORT": "Coorte (mese della prima vendita)",
+        "SEGMENT": "Segmento"
+      },
+      "CONCENTRATION": "Concentrazione dell'incasso",
+      "CONCENTRATION_NOTE": "Quanta parte dell'incasso dei clienti identificati nel periodo arriva dai clienti che spendono di più.",
+      "CONCENTRATION_FIGURE": {
+        "CUSTOMERS": "Clienti attivi",
+        "REVENUE": "Incasso dei clienti",
+        "TOP10": "Quota dei primi 10",
+        "TOP10_PERCENT": "Quota del primo 10%"
+      },
+      "TOP_NOTE": "{customers} clienti, {revenue}",
+      "IDENTIFICATION": "Vendite con cliente identificato",
+      "IDENTIFICATION_NOTE": "Quota delle vendite (e dell'incasso) del mese con un cliente in anagrafica sul totale delle vendite. Le copie senza anagrafica sono vendite con un nome ma senza collegamento al cliente: non entrano nel CRM.",
+      "COHORTS": "Coorti di ritorno",
+      "COHORTS_NOTE": "Per ogni mese della prima vendita: quota dei clienti tornati dopo 1, 3, 6 e 12 mesi (tra parentesi il numero). \"incompleta\" indica che non è ancora passato il tempo per vedere il ritorno; sotto i 20 clienti la quota non è mostrata.",
+      "COHORTS_EMPTY": "Nessuna coorte nella finestra di profilazione.",
+      "COHORT_AFTER": "Dopo {months} mesi",
+      "INCOMPLETE": "incompleta",
+      "RFM": "Segmenti RFM",
+      "RFM_NOTE": "{count} clienti con almeno una visita nella finestra, valutati con i {method}.",
+      "RFM_BLUNT": "Questi aspetti non distinguono i clienti (quasi tutti hanno lo stesso valore) e valgono un punteggio neutro: {dimensions}.",
+      "SEGMENTS_MEANING": "Che cosa significa ogni segmento",
+      "LOYALTY": "Fedeltà",
+      "LOYALTY_NOTE": "Movimenti reali delle carte fedeltà del gruppo nel periodo e saldi attuali.",
+      "LOYALTY_PERIMETER": "Sono mostrati solo i movimenti legati alle vendite dei tuoi punti vendita; i saldi dell'intero gruppo non sono disponibili.",
+      "LOYALTY_FIGURE": {
+        "pointsEarned": "Punti accumulati",
+        "pointsUsed": "Punti usati",
+        "creditLoaded": "Credito caricato",
+        "creditUsed": "Credito usato",
+        "activeCards": "Carte attive (ultimi 90 giorni)",
+        "prepaidInCirculation": "Prepagato in circolazione",
+        "pointsHeld": "Punti in possesso dei clienti",
+        "cardHolders": "Titolari di carta"
+      }
+    },
+    "CUSTOMERS": {
+      "TITLE": "Clienti",
+      "ALL": "Tutti",
+      "SEARCH": "Cerca per nome",
+      "SEARCH_HINT": "Da 2 a 50 caratteri; trova i nomi che iniziano con il testo. Il testo non è salvato nell'indirizzo della pagina.",
+      "SEARCH_TOO_SHORT": "Scrivi almeno 2 caratteri.",
+      "SEARCH_TOO_LONG": "Al massimo 50 caratteri.",
+      "FILTER": {
+        "STATUS": "Stato",
+        "SEGMENT": "Segmento",
+        "CARD": "Carta fedeltà",
+        "NUMBERS": "Filtri numerici",
+        "minVisits": "Visite da",
+        "maxVisits": "Visite fino a",
+        "minRevenue": "Incasso da",
+        "maxRevenue": "Incasso fino a",
+        "minDaysSinceLastVisit": "Giorni dall'ultima visita da",
+        "maxDaysSinceLastVisit": "Giorni dall'ultima visita fino a",
+        "TAGS": "Tag",
+        "TAG_MATCH": "Come combinare i tag",
+        "SAVED_SEGMENT": "Segmento salvato"
+      },
+      "CARD_YES": "Con carta",
+      "CARD_NO": "Senza carta",
+      "TOTALS": "Totali dei clienti filtrati",
+      "TOTAL": {
+        "customers": "Clienti",
+        "visits": "Visite",
+        "sales": "Vendite",
+        "revenue": "Incassato"
+      },
+      "EMPTY": "Nessun cliente",
+      "EMPTY_MESSAGE": "Nessun cliente corrisponde a periodo, punti vendita e filtri scelti.",
+      "UNNAMED": "Cliente senza nome",
+      "WINDOW_NOTE": "Numeri per cliente sulle vendite degli ultimi {months} mesi, dal {from} al {to} (finestra di profilazione del gruppo).",
+      "RFM_NOTE": "Segmenti calcolati su {count} clienti con i {method}.",
+      "HAS_EMAIL": "e-mail",
+      "HAS_PHONE": "telefono",
+      "NO_CONTACT": "nessun recapito",
+      "COLUMN": {
+        "NAME": "Cliente",
+        "STATUS": "Stato",
+        "SEGMENT": "Segmento",
+        "VISITS": "Visite",
+        "REVENUE": "Incassato",
+        "AVERAGE_TICKET": "Scontrino medio",
+        "LAST_VISIT": "Ultima visita",
+        "DAYS_SINCE": "Giorni dall'ultima visita",
+        "MARGIN": "Margine",
+        "CONTACT": "Recapiti presenti",
+        "POINTS": "Punti",
+        "CARDS": "Carte",
+        "SELECT": "Seleziona",
+        "TAGS": "Tag"
+      },
+      "SELECT_ALL": "Seleziona tutti i clienti della pagina",
+      "SELECT_ROW": "Seleziona {name}",
+      "EARNED_TRUNCATED": "Alcuni tag conquistati non sono ancora stati salvati: una prossima lettura completerà il lavoro.",
+      "TAG_MATCH": {
+        "all": "Con tutti i tag scelti",
+        "any": "Con almeno uno dei tag scelti"
+      }
+    },
+    "CARD": {
+      "TITLE": "Scheda cliente",
+      "BACK": "Torna ai clienti",
+      "PURCHASES": "Acquisti del cliente",
+      "PURCHASES_NOTE": "L'elenco degli acquisti è nella scheda del contatto (scheda Acquisti).",
+      "FIGURE": {
+        "visits": "Visite",
+        "visitsInPeriod": "Visite nel periodo",
+        "sales": "Vendite",
+        "revenue": "Incassato",
+        "revenueInPeriod": "Incassato nel periodo",
+        "averageTicket": "Scontrino medio",
+        "averagePerVisit": "Medio per visita",
+        "firstVisit": "Prima visita",
+        "lastVisit": "Ultima visita",
+        "daysSinceLastVisit": "Giorni dall'ultima visita",
+        "margin": "Margine"
+      },
+      "COVERAGE": "Costo noto per il {share} dell'incasso",
+      "COVERAGE_NONE": "Costo non disponibile",
+      "HABITS": "Abitudini",
+      "HABITS_NOTE": "Il valore più frequente tra le visite della finestra e la quota di visite che copre.",
+      "HABIT": {
+        "weekday": "Giorno della settimana",
+        "timeSlot": "Fascia oraria",
+        "orderChannel": "Canale dell'ordine",
+        "paymentChannel": "Pagamento"
+      },
+      "COLUMN": {
+        "HABIT": "Abitudine",
+        "VALUE": "Più frequente",
+        "SHARE": "Quota delle visite",
+        "VISITS": "Visite",
+        "PRODUCT": "Prodotto",
+        "CODE": "Codice",
+        "QUANTITY": "Quantità",
+        "MONTH": "Mese",
+        "REVENUE": "Incassato"
+      },
+      "PRODUCTS": "Prodotti preferiti",
+      "PRODUCTS_NOTE": "I 5 prodotti più acquistati per quantità nella finestra.",
+      "PRODUCT_UNNAMED": "Prodotto senza nome",
+      "MONTHS": "Visite per mese",
+      "CONTACT": "Contatto",
+      "CONTACT_NOTE": "Il compleanno è senza anno; di e-mail e telefono si sa solo se ci sono, mai il valore.",
+      "CONTACT_FACT": {
+        "birthday": "Compleanno",
+        "hasEmail": "E-mail presente",
+        "hasPhone": "Telefono presente",
+        "points": "Punti fedeltà",
+        "cards": "Carte"
+      },
+      "TAGS": "Tag",
+      "TAGS_NOTE": "Etichette del cliente. Quelle manuali le assegni tu; quelle automatiche si calcolano da una regola e non si cambiano qui.",
+      "TAGS_MANUAL": "Tag manuali",
+      "TAGS_AUTOMATIC": "Tag automatici",
+      "TAGS_NONE": "Nessun tag",
+      "TAGS_ORIGIN_NOTE": "Dinamico: calcolato a questa lettura, può cambiare. Conquistato: ottenuto una volta e conservato.",
+      "TAG_ADD": "Aggiungi un tag",
+      "TAG_ADD_PLACEHOLDER": "Scegli un tag manuale",
+      "TAG_ADD_ACTION": "Aggiungi",
+      "TAG_REMOVE": "Togli il tag {name}",
+      "TAG_REMOVE_SHORT": "Togli"
+    },
+    "BIRTHDAYS": {
+      "TITLE": "Compleanni",
+      "DAYS": "Periodo",
+      "NEXT_DAYS": "Prossimi {days} giorni",
+      "NOTE": "Clienti con almeno una vendita nei punti vendita scelti; giorno e mese, mai l'anno. Con più di 500 compleanni la richiesta è rifiutata: riduci i giorni o i punti vendita.",
+      "TODAY_IS": "Oggi è {day}.",
+      "TODAY": "Oggi",
+      "IN_DAYS": "Tra {days} giorni",
+      "EMPTY": "Nessun compleanno nel periodo.",
+      "COLUMN": {
+        "NAME": "Cliente",
+        "DATE": "Compleanno",
+        "IN": "Quando"
+      }
+    },
+    "TAGS": {
+      "TITLE": "Tag",
+      "NEW": "Nuovo tag",
+      "EDIT": "Modifica tag",
+      "BACK": "Torna ai tag",
+      "CREATE": "Crea tag",
+      "LIBRARY": "Aggiungi tag suggeriti",
+      "LIBRARY_DONE": "Tag suggeriti aggiunti: {added}. Già presenti o fuori dai limiti: {skipped}.",
+      "INTRO": "Un tag è un'etichetta sul cliente. Quelli manuali li assegni tu; quelli automatici si calcolano da una regola e valgono per tutto il gruppo.",
+      "DEFINITION": {
+        "manual": "Etichetta che si assegna a mano a un cliente e si toglie a mano.",
+        "dynamic": "Automatico dinamico: si calcola a ogni lettura dai dati di oggi e non viene mai salvato. Se il cliente smette di soddisfare la regola, il tag scompare.",
+        "earned": "Automatico conquistato: viene salvato la prima volta che la regola è vera per il cliente e resta per sempre, anche se poi la regola non è più vera."
+      },
+      "KIND": {
+        "manual": "Manuale",
+        "automatic": "Automatico"
+      },
+      "MODE": {
+        "dynamic": "Automatico dinamico",
+        "earned": "Automatico conquistato"
+      },
+      "ORIGIN": {
+        "manual": "manuale",
+        "dynamic": "dinamico",
+        "earned": "conquistato"
+      },
+      "COLUMN": {
+        "NAME": "Tag",
+        "KIND": "Tipo",
+        "PLACES": "Punti vendita della regola",
+        "STATE": "Stato"
+      },
+      "PLACES_ALL": "Tutti i punti vendita",
+      "PLACES_OTHERS": "altri {count} punti vendita",
+      "UNAVAILABLE": "Non disponibile",
+      "EMPTY": "Nessun tag",
+      "EMPTY_MESSAGE": "Crea un tag o aggiungi quelli suggeriti per iniziare.",
+      "COLOR": {
+        "blue": "Blu",
+        "green": "Verde",
+        "amber": "Ambra",
+        "red": "Rosso",
+        "purple": "Viola",
+        "teal": "Verde acqua",
+        "pink": "Rosa",
+        "gray": "Grigio"
+      },
+      "FIELD": {
+        "NAME": "Nome",
+        "NAME_HINT": "Al massimo {max} caratteri; il nome non può ripetersi.",
+        "COLOR": "Colore",
+        "SAMPLE": "Esempio",
+        "DESCRIPTION": "Descrizione",
+        "DESCRIPTION_HINT": "Facoltativa, al massimo {max} caratteri. Non scrivere dati sanitari.",
+        "KIND": "Tipo",
+        "KIND_HINT": "Il tipo non si può cambiare dopo la creazione.",
+        "FIXED_HINT": "Fissato alla creazione: non si può cambiare.",
+        "MODE": "Modalità",
+        "PLACES": "Punti vendita della regola",
+        "PLACES_HINT": "Nessuna scelta: tutti i punti vendita del gruppo. Il risultato è lo stesso per chiunque legga il tag. Scelta attuale:"
+      },
+      "CONDITIONS": "Condizioni della regola",
+      "PREVIEW": {
+        "TITLE": "Anteprima",
+        "NOTE": "Conta i clienti che la regola taggherebbe oggi, con un campione di 20. Non scrive nulla.",
+        "RUN": "Anteprima",
+        "COUNT": "Clienti corrispondenti oggi: {count}",
+        "SAMPLE": "Campione di clienti"
+      },
+      "DELETE": {
+        "ACTION": "Elimina tag",
+        "TITLE": "Eliminare il tag?",
+        "CONFIRM": "Il tag «{name}» sarà tolto a tutti i clienti. Non si può annullare. I segmenti che lo usano resteranno da rivedere."
+      },
+      "CREATED": "Tag creato.",
+      "SAVED": "Tag salvato.",
+      "DELETED": "Tag eliminato.",
+      "STALE": "Il tag è stato modificato da qualcun altro dopo che l'hai aperto. Ricarica per vedere la versione attuale.",
+      "RELOAD": "Ricarica",
+      "LOAD_ERROR": "Impossibile leggere il tag",
+      "INVALID": "Il tag non è valido: controlla i campi e le condizioni segnalate.",
+      "CONDITIONS_INVALID": "Completa o correggi le condizioni segnalate."
+    },
+    "SEGMENTS": {
+      "TITLE": "Segmenti",
+      "NEW": "Nuovo segmento",
+      "EDIT": "Modifica segmento",
+      "BACK": "Torna ai segmenti",
+      "CREATE": "Crea segmento",
+      "LIBRARY": "Aggiungi segmenti suggeriti",
+      "LIBRARY_DONE": "Segmenti suggeriti aggiunti: {added}. Già presenti o fuori dai limiti: {skipped}.",
+      "INTRO": "Un segmento è un filtro salvato sui clienti: non viene mai scritto sul cliente. «Apri clienti» mostra l'elenco con il segmento applicato.",
+      "COLUMN": {
+        "NAME": "Segmento",
+        "DESCRIPTION": "Descrizione",
+        "STATE": "Stato"
+      },
+      "UNAVAILABLE": "Non disponibile",
+      "OPEN": "Apri clienti",
+      "EMPTY": "Nessun segmento",
+      "EMPTY_MESSAGE": "Crea un segmento o aggiungi quelli suggeriti per iniziare.",
+      "FIELD": {
+        "NAME": "Nome",
+        "NAME_HINT": "Al massimo {max} caratteri; il nome non può ripetersi.",
+        "DESCRIPTION": "Descrizione",
+        "DESCRIPTION_HINT": "Facoltativa, al massimo {max} caratteri."
+      },
+      "CONDITIONS": "Condizioni del segmento",
+      "PREVIEW": {
+        "TITLE": "Anteprima",
+        "NOTE": "Conta i clienti che il filtro trova oggi, con un campione di 20. Non scrive nulla.",
+        "RUN": "Anteprima",
+        "COUNT": "Clienti corrispondenti oggi: {count}",
+        "SAMPLE": "Campione di clienti"
+      },
+      "DELETE": {
+        "ACTION": "Elimina segmento",
+        "TITLE": "Eliminare il segmento?",
+        "CONFIRM": "Il segmento «{name}» sarà eliminato. Non si può annullare."
+      },
+      "CREATED": "Segmento creato.",
+      "SAVED": "Segmento salvato.",
+      "DELETED": "Segmento eliminato.",
+      "STALE": "Il segmento è stato modificato da qualcun altro dopo che l'hai aperto. Ricarica per vedere la versione attuale.",
+      "RELOAD": "Ricarica",
+      "LOAD_ERROR": "Impossibile leggere il segmento",
+      "INVALID": "Il segmento non è valido: controlla i campi e le condizioni segnalate.",
+      "CONDITIONS_INVALID": "Completa o correggi le condizioni segnalate."
+    },
+    "RULES": {
+      "TOP_MATCH": "I gruppi si combinano",
+      "GROUP": "Gruppo {number}",
+      "GROUP_MATCH": "Le condizioni del gruppo",
+      "CONDITION": "Condizione {number} del gruppo {group}",
+      "MATCH": {
+        "ALL": "devono essere tutte vere",
+        "ANY": "basta che una sia vera"
+      },
+      "MEASURE_LABEL": "Misura",
+      "WINDOW_LABEL": "Periodo",
+      "OPERATOR_LABEL": "Confronto",
+      "VALUE": "Valore",
+      "VALUE_TO": "Fino a",
+      "VALUES": "Valori",
+      "ANSWER": "Risposta",
+      "PRODUCT": "Prodotto",
+      "PRODUCT_CLEAR": "Togli il prodotto",
+      "TAG": "Tag",
+      "TAG_PLACEHOLDER": "Scegli un tag",
+      "ADD_CONDITION": "Aggiungi condizione",
+      "ADD_GROUP": "Aggiungi gruppo",
+      "REMOVE_CONDITION": "Togli la condizione",
+      "LIMITS": "Al massimo {conditions} condizioni in tutto e {groups} gruppi; un solo livello di gruppi.",
+      "MEASURE": {
+        "visits": "Visite",
+        "sales": "Vendite",
+        "revenue": "Incassato",
+        "averageTicket": "Scontrino medio",
+        "daysSinceLastVisit": "Giorni dall'ultima visita",
+        "daysSinceFirstVisit": "Giorni dalla prima visita",
+        "status": "Stato del cliente",
+        "rfmSegment": "Segmento RFM",
+        "productQuantity": "Quantità acquistata di un prodotto",
+        "margin": "Margine",
+        "tag": "Tag del cliente",
+        "hasCard": "Ha la carta fedeltà",
+        "hasEmail": "Ha l'e-mail",
+        "hasPhone": "Ha il telefono",
+        "points": "Punti fedeltà",
+        "birthMonth": "Mese del compleanno"
+      },
+      "OPERATOR": {
+        "gte": "almeno",
+        "lte": "al massimo",
+        "eq": "esattamente",
+        "between": "tra",
+        "in": "è uno di",
+        "is": "è",
+        "has": "ha il tag",
+        "hasNot": "non ha il tag"
+      },
+      "WINDOW": {
+        "30d": "Ultimi 30 giorni",
+        "90d": "Ultimi 90 giorni",
+        "window": "Tutta la finestra di profilazione"
+      }
+    },
+    "STALE": {
+      "place": "Punto vendita non più valido",
+      "product": "Prodotto non più valido",
+      "tag": "Tag non più valido",
+      "window": "Periodo più lungo della finestra di profilazione",
+      "KIND": {
+        "tag": "Il tag",
+        "segment": "Il segmento"
+      },
+      "NOTE": "{kind} «{name}» non si può valutare ora: {reason}. Rivedi la definizione."
+    },
+    "BULK": {
+      "TITLE": "Tag manuali per {count} clienti selezionati",
+      "ADD": "Aggiungi questi tag",
+      "REMOVE": "Togli questi tag",
+      "APPLY": "Applica",
+      "NO_TAGS": "Non ci sono tag manuali: creane uno nella pagina Tag.",
+      "TOO_MANY": "Si possono modificare al massimo {max} clienti per volta.",
+      "OVERLAP": "Un tag non può essere aggiunto e tolto insieme.",
+      "RESULT": "Clienti modificati: {applied}. Non trovati: {notFound}. Lasciati invariati perché supererebbero 50 tag manuali: {skipped}."
     }
   }
 }

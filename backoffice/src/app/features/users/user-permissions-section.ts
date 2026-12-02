@@ -29,10 +29,12 @@ export class UserPermissionsSection {
     return this.matrix.modules[module][flag];
   }
 
-  /** Hint of a flag the signed-in user cannot give. */
+  /** Hint of a flag: the signed-in user cannot give it, or it is the write flag of the CRM, which needs an explanation. */
   protected hint(module: PermissionModule, flag: 'r' | 'w'): string | null {
-    return this.state.matrixEditable() && !this.state.canGiveModule(module, flag)
-      ? this.state.i18n.t('USERS.FORM.NOT_GRANTABLE')
-      : null;
+    if (this.state.matrixEditable() && !this.state.canGiveModule(module, flag)) {
+      return this.state.i18n.t('USERS.FORM.NOT_GRANTABLE');
+    }
+    // The write flag of the CRM: tags and segments (group administrator only) and manual tags.
+    return module === 'crm' && flag === 'w' ? this.state.i18n.t('USERS.FORM.CRM_WRITE_HINT') : null;
   }
 }

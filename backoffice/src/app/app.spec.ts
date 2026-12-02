@@ -94,6 +94,26 @@ describe('routes', () => {
     expect(location()).toBe('/login');
   });
 
+  it('makes the dashboard the home of a group administrator who reads the statistics', async () => {
+    setup();
+    sessionStorage.clear();
+    signIn({ role: 'SA', permissions: ['stats:read'] });
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/');
+    expect(location()).toBe('/groups/665f1c2e9b1d4a0012ab34a1/stats');
+  });
+
+  it('keeps the home page for a PSA, who sees the dashboard inside the group chosen', async () => {
+    setup();
+    sessionStorage.clear();
+    signIn({ role: 'PSA', groupId: null, group: null, permissions: ['stats:read'] });
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/');
+    expect(location()).toBe('/');
+  });
+
   it('keeps a signed-in user away from the login page', async () => {
     setup();
     signIn();
@@ -114,6 +134,57 @@ describe('routes', () => {
     expect((harness.routeNativeElement as HTMLElement).querySelector('h1')?.textContent).toBe(
       '⟦AUTH.CHANGE_PASSWORD.TITLE⟧',
     );
+  });
+
+  it('lazy-loads the MCP tokens page for an SA', async () => {
+    setup();
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    signIn({ role: 'SA' });
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/profile/mcp-tokens');
+    expect(title(harness.routeNativeElement as HTMLElement)).toContain('MCP_TOKENS.TITLE');
+  });
+
+  it('lazy-loads the connected apps page for every role', async () => {
+    setup();
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    signIn({ role: 'CA' });
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/profile/mcp-grants');
+    expect(title(harness.routeNativeElement as HTMLElement)).toContain('MCP_GRANTS.TITLE');
+  });
+
+  describe('the OAuth consent page', () => {
+    const FRAGMENT = `request=fc_mrq_${'A'.repeat(43)}`;
+
+    it('opens for a signed-in user and takes the id out of the address bar', async () => {
+      setup();
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      signIn({ role: 'SA' });
+      const harness = await RouterTestingHarness.create();
+      await harness.navigateByUrl(`/oauth/consent#${FRAGMENT}`);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      harness.detectChanges();
+      expect(title(harness.routeNativeElement as HTMLElement)).toContain('OAUTH_CONSENT.TITLE');
+      expect(TestBed.inject(Router).url).toBe('/oauth/consent');
+    });
+
+    it('sends an anonymous visitor to the login with no id in the URL', async () => {
+      setup();
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const harness = await RouterTestingHarness.create();
+      await harness.navigateByUrl(`/oauth/consent#${FRAGMENT}`);
+      expect(TestBed.inject(Router).url).toBe('/login?returnUrl=%2Foauth%2Fconsent');
+    });
+  });
+
+  it('refuses the MCP tokens page to every role but SA', async () => {
+    setup();
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    signIn({ role: 'CA' });
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/profile/mcp-tokens');
+    expect(TestBed.inject(Router).url).toBe('/forbidden');
   });
 
   it('protects the route, not only the menu entry, with the permission', async () => {

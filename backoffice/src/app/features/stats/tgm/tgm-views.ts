@@ -1,0 +1,172 @@
+import { StatsViewSpec } from '../stats-spec';
+import { StatsRequestFilters } from '../stats.types';
+
+/** The tabs of the tobaccos, games and monopoly page, in order. */
+export const TGM_TABS = ['categories', 'products', 'wins'] as const;
+
+/** A tab of the tobaccos, games and monopoly page. */
+export type TgmTab = (typeof TGM_TABS)[number];
+
+/** The lines the page reads: the ones of the tobaccos, games and monopoly. */
+export const TGM_FILTERS: StatsRequestFilters = { tgm: true };
+
+const FIGURES = ['quantity', 'lineRevenue'] as const;
+
+/** Margins need the cost of the products: see the note of the products of the categories page. */
+const MARGINS = [
+  'lineNet',
+  'marginAverage',
+  'lineNetWithAverageCost',
+  'marginSimple',
+  'lineNetWithSimpleCost',
+] as const;
+
+const CATEGORIES: StatsViewSpec = {
+  title: 'STATS.TGM.REPORT_TITLE.CATEGORIES',
+  queries: [
+    { id: 'types', measures: [...FIGURES, ...MARGINS], dimensions: ['productType'] },
+    { id: 'tree', measures: [...FIGURES], dimensions: ['category'] },
+  ],
+  sections: [
+    {
+      kind: 'table',
+      id: 'types',
+      title: 'STATS.SECTION.TGM_TYPES',
+      note: 'STATS.SECTION.TGM_NOTE',
+      query: 'types',
+      columns: [
+        'productType',
+        'quantity',
+        'averagePrice',
+        'lineRevenue',
+        'lineNet',
+        'marginAverage',
+        'marginAveragePct',
+        'marginSimple',
+        'marginSimplePct',
+      ],
+      chart: { kind: 'bar', measure: 'lineRevenue' },
+    },
+    {
+      kind: 'categoryTree',
+      id: 'tree',
+      title: 'STATS.SECTION.CATEGORY_TREE',
+      note: 'STATS.SECTION.CATEGORY_TREE_NOTE',
+      query: 'tree',
+      onlyUsed: true,
+    },
+  ],
+};
+
+const PRODUCTS: StatsViewSpec = {
+  title: 'STATS.TGM.REPORT_TITLE.PRODUCTS',
+  queries: [
+    {
+      id: 'topQuantity',
+      measures: ['quantity'],
+      dimensions: ['product'],
+      limit: 10,
+      sort: { measure: 'quantity', direction: 'desc' },
+    },
+    {
+      id: 'topRevenue',
+      measures: ['lineRevenue'],
+      dimensions: ['product'],
+      limit: 10,
+      sort: { measure: 'lineRevenue', direction: 'desc' },
+    },
+    // Not drawn: the categories that have sales, for the list of categories to choose from.
+    { id: 'used', measures: ['quantity'], dimensions: ['category'] },
+    {
+      id: 'products',
+      measures: [...FIGURES, ...MARGINS],
+      dimensions: ['product'],
+      sort: { measure: 'lineRevenue', direction: 'desc' },
+    },
+  ],
+  sections: [
+    {
+      kind: 'table',
+      id: 'topQuantity',
+      title: 'STATS.SECTION.PRODUCTS_BY_QUANTITY',
+      query: 'topQuantity',
+      columns: ['product', 'quantity'],
+      chart: { kind: 'pie', measure: 'quantity' },
+      table: false,
+    },
+    {
+      kind: 'table',
+      id: 'topRevenue',
+      title: 'STATS.SECTION.PRODUCTS_BY_REVENUE',
+      query: 'topRevenue',
+      columns: ['product', 'lineRevenue'],
+      chart: { kind: 'bar', measure: 'lineRevenue' },
+      table: false,
+    },
+    {
+      kind: 'table',
+      id: 'products',
+      title: 'STATS.SECTION.PRODUCTS',
+      note: 'STATS.SECTION.PRODUCTS_NOTE',
+      query: 'products',
+      columns: [
+        'productCode',
+        'product',
+        'quantity',
+        'averagePrice',
+        'lineRevenue',
+        'lineNet',
+        'marginAverage',
+        'marginAveragePct',
+        'marginSimple',
+        'marginSimplePct',
+      ],
+    },
+  ],
+};
+
+const WINS: StatsViewSpec = {
+  title: 'STATS.TGM.REPORT_TITLE.WINS',
+  queries: [
+    { id: 'soldTypes', measures: ['lineRevenue'], dimensions: ['productType'] },
+    {
+      id: 'sold',
+      measures: ['lineRevenue'],
+      dimensions: ['productType', 'product'],
+      sort: { measure: 'lineRevenue', direction: 'desc' },
+    },
+    {
+      id: 'wins',
+      measures: ['winsCount', 'winsAmount'],
+      dimensions: ['winProduct'],
+      sort: { measure: 'winsAmount', direction: 'desc' },
+    },
+  ],
+  sections: [
+    {
+      kind: 'winsBalance',
+      id: 'balance',
+      title: 'STATS.SECTION.WINS_BALANCE',
+      note: 'STATS.SECTION.WINS_NOTE',
+      sold: 'sold',
+      soldTypes: 'soldTypes',
+      query: 'wins',
+    },
+  ],
+};
+
+/** What each tab of the tobaccos, games and monopoly page asks and shows (one request per tab). */
+export const TGM_VIEWS: Readonly<Record<TgmTab, StatsViewSpec>> = {
+  categories: CATEGORIES,
+  products: PRODUCTS,
+  wins: WINS,
+};
+
+/**
+ * The tab a text of the URL names, the categories when it names none.
+ *
+ * @param value The `tab` query parameter.
+ */
+export function tgmTabOf(value: string | undefined): TgmTab {
+  return TGM_TABS.find((tab) => tab === value) ?? 'categories';
+}

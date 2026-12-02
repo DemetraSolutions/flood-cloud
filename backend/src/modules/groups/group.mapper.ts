@@ -13,7 +13,7 @@ import { DETAIL_CATALOG_PATHS } from './catalogs/registry.ts';
 import { PUBLIC_API_MAX_DAILY_QUOTA, PUBLIC_API_MAX_RATE_LIMIT_PER_MINUTE, PUBLIC_API_MIN_LIMIT } from '../../shared/security/public-api-limits.ts';
 import type { PublicApiLimits } from '../../shared/security/public-api-limits.ts';
 import { isLanguageCode } from './languages.ts';
-import { PROVIDERS } from './group.types.ts';
+import { CRM_PROFILING_MONTHS_DEFAULT, CRM_PROFILING_MONTHS_MAX, CRM_PROFILING_MONTHS_MIN, PROVIDERS } from './group.types.ts';
 import type {
   Group,
   IntegrationState,
@@ -142,6 +142,18 @@ function readTimeSlot(raw: unknown): StatsTimeSlot | null {
   return { from: hour(start), to: hour(end + 1) };
 }
 
+/** The months of the profiling window of the CRM: a whole number from 1 to 36, the default when it is absent; any other value is the default and is reported. */
+function readProfilingMonths(raw: unknown, anomalies: GroupAnomaly[]): number {
+  if (raw === undefined || raw === null) {
+    return CRM_PROFILING_MONTHS_DEFAULT;
+  }
+  if (typeof raw !== 'number' || !Number.isInteger(raw) || raw < CRM_PROFILING_MONTHS_MIN || raw > CRM_PROFILING_MONTHS_MAX) {
+    anomalies.push({ kind: 'invalidValue', field: 'settings.stats.crmProfilingMonths' });
+    return CRM_PROFILING_MONTHS_DEFAULT;
+  }
+  return raw;
+}
+
 function readStats(raw: unknown, anomalies: GroupAnomaly[]): StatsSettings {
   const stats = readContainer(raw, 'settings.stats', anomalies);
   const openingTime = stats['openingTime'];
@@ -165,6 +177,7 @@ function readStats(raw: unknown, anomalies: GroupAnomaly[]): StatsSettings {
     openingTime: typeof openingTime === 'string' && TIME_OF_DAY.test(openingTime) ? openingTime : null,
     compressProductsCategories: readFlag(stats['compressProductsCategories'], 'settings.stats.compressProductsCategories', anomalies),
     timeSlots,
+    crmProfilingMonths: readProfilingMonths(stats['crmProfilingMonths'], anomalies),
   };
 }
 
@@ -367,6 +380,12 @@ export function toLegacyUpdate(changes: GroupChanges, now: Date): LegacyGroupUpd
   if (stats?.compressProductsCategories !== undefined) {
     set['settings.stats.compressProductsCategories'] = stats.compressProductsCategories;
   }
+  if (stats?.crmProfilingMonths !== undefined) {
+    if (!Number.isInteger(stats.crmProfilingMonths) || stats.crmProfilingMonths < CRM_PROFILING_MONTHS_MIN || stats.crmProfilingMonths > CRM_PROFILING_MONTHS_MAX) {
+      throw new Error('Refusing to write a profiling window that is not from 1 to 36 months');
+    }
+    set['settings.stats.crmProfilingMonths'] = stats.crmProfilingMonths;
+  }
   if (stats?.timeSlots !== undefined) {
     set['settings.stats.timeSlots'] = stats.timeSlots.map((slot) => {
       if (!SLOT_START.test(slot.from) || !SLOT_END.test(slot.to)) {
@@ -404,6 +423,7 @@ export function toResponse(group: Group, includeCluster: boolean, includePublicA
       openingTime: group.statsSettings.openingTime,
       compressProductsCategories: group.statsSettings.compressProductsCategories,
       timeSlots: group.statsSettings.timeSlots.map((slot) => ({ from: slot.from, to: slot.to })),
+      crmProfilingMonths: group.statsSettings.crmProfilingMonths,
     },
     integrations: Object.fromEntries(PROVIDERS.map((provider) => [provider, { enabled: group.integrations[provider].enabled, apiKeySet: group.integrations[provider].apiKeySet }])) as IntegrationFlags,
     priceLists: [...group.catalogs.priceLists],

@@ -56,7 +56,7 @@ describe('effectivePermissions (D-06)', () => {
   });
 
   it('grants nothing but the own sessions for a missing, malformed or non-boolean matrix', () => {
-    const bad: unknown[] = [undefined, null, 'x', 5, true, [], [{ r: true }], {}, { groups: null }, { groups: 'rw' }, { groups: [true] }, { groups: { r: 'true', w: 1 } }, { groups: { r: 1 } }, { stats: { r: true, w: true } }, { apps: { cash: { status: true } } }];
+    const bad: unknown[] = [undefined, null, 'x', 5, true, [], [{ r: true }], {}, { groups: null }, { groups: 'rw' }, { groups: [true] }, { groups: { r: 'true', w: 1 } }, { groups: { r: 1 } }, { settings: { r: true, w: true } }, { apps: { cash: { status: true } } }];
     for (const value of bad) {
       const result = effectivePermissions('SA', value);
       assert.deepEqual(sorted(result.permissions), SESSIONS, JSON.stringify(value));
@@ -65,8 +65,19 @@ describe('effectivePermissions (D-06)', () => {
   });
 
   it('keeps the modules as data it does not turn into permissions', () => {
-    const result = effectivePermissions('SA', { stats: { r: true, w: true }, calendar: { r: true, w: true }, documents: { w: true } });
+    const result = effectivePermissions('SA', { settings: { r: true, w: true }, calendar: { r: true, w: true }, documents: { w: true } });
     assert.deepEqual(sorted(result.permissions), [...SESSIONS, 'sales:delete', 'sales:write'].sort());
+  });
+
+  it('turns the read flag of the stats module into the read of the statistics, within the ceiling of the role, and its write flag into nothing', () => {
+    for (const role of ['SA', 'CA', 'PA'] as const) {
+      assert.deepEqual(sorted(effectivePermissions(role, { stats: { r: true } }).permissions), ['stats:read', ...SESSIONS].sort(), role);
+      assert.deepEqual(sorted(effectivePermissions(role, { stats: { r: false, w: true } }).permissions), [...SESSIONS].sort(), role);
+    }
+    assert.equal(effectivePermissions('E', { stats: { r: true, w: true } }).permissions.has('stats:read'), false);
+    for (const role of ['PSA', 'D'] as const) {
+      assert.equal(effectivePermissions(role, {}).permissions.has('stats:read'), true, role);
+    }
   });
 
   it('turns the read flag of the documents module into the read of the sales, within the ceiling of the role', () => {

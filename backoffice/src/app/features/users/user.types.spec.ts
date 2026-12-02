@@ -48,8 +48,8 @@ describe('assignableRoles', () => {
 });
 
 describe('matrices', () => {
-  it('has the 13 modules, logs last', () => {
-    expect(PERMISSION_MODULES).toHaveLength(13);
+  it('has the 14 modules, logs last', () => {
+    expect(PERMISSION_MODULES).toHaveLength(14);
     expect(PERMISSION_MODULES.at(-1)).toBe('logs');
     expect(Object.keys(emptyMatrix().modules)).toEqual([...PERMISSION_MODULES]);
   });
@@ -115,9 +115,26 @@ describe('canGrantFlag', () => {
     }
   });
 
+  it('limits the PSA and D on the CRM to crm.r and crm.w of a new SA', () => {
+    for (const actor of ['PSA', 'D'] as const) {
+      expect(canGrantFlag(actor, none, 'crm', 'r', true)).toBe(true);
+      expect(canGrantFlag(actor, none, 'crm', 'w', true)).toBe(true);
+      expect(canGrantFlag(actor, none, 'crm', 'r')).toBe(false);
+      expect(canGrantFlag(actor, none, 'crm', 'w')).toBe(false);
+    }
+  });
+
   it('leaves the modules without permissions to the server', () => {
     expect(canGrantFlag('CA', none, 'calendar', 'r')).toBe(true);
     expect(canGrantFlag('PA', none, 'stats', 'w')).toBe(true);
+  });
+
+  it('lets whoever holds crm:read give crm.r and whoever holds crm:tag give crm.w', () => {
+    expect(canGrantFlag('SA', holds('crm:read'), 'crm', 'r')).toBe(true);
+    expect(canGrantFlag('SA', holds('crm:read'), 'crm', 'w')).toBe(false);
+    expect(canGrantFlag('CA', holds('crm:read', 'crm:tag'), 'crm', 'w')).toBe(true);
+    expect(canGrantFlag('SA', none, 'crm', 'r')).toBe(false);
+    expect(canGrantFlag('SA', none, 'crm', 'w')).toBe(false);
   });
 
   it('needs the read permission for the read flag', () => {

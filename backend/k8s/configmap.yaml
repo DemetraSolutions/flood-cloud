@@ -43,6 +43,20 @@ data:
   TRUST_PROXY: "2"
   # Optional. Exact origins allowed by CORS on /v1 (https only on a deployed server).
   CORS_ALLOWED_ORIGINS: "https://portal.floodsoftware.cloud"
+  # Optional. Exact origins the MCP server (/mcp) accepts in the Origin header; empty refuses every request that carries one
+  # (clients that are not browsers send none). No CORS header is ever sent on /mcp.
+  MCP_ALLOWED_ORIGINS: ""
+  # Optional. OAuth 2.1 for the MCP server (Claude Desktop, claude.ai, Claude Code): the origin of the backoffice, whose consent page (/oauth/consent) the
+  # authorization endpoint sends the browser to; it must also be in CORS_ALLOWED_ORIGINS. Empty: no OAuth (/oauth and the discovery documents answer 404).
+  # The switch "Accesso MCP" of the security policy (default off) still governs whether anybody can connect an app.
+  BACKOFFICE_PUBLIC_URL: "https://portal.floodsoftware.cloud"
+  # Optional. Exact https redirect URIs a client may register (comma-separated). Default: the callbacks of claude.ai and claude.com.
+  MCP_OAUTH_REDIRECT_URIS: ""
+  # Optional. on | off: loopback redirect URIs (http://127.0.0.1, http://[::1], http://localhost, any port) for the programs on the computer of the user. Default: on.
+  # Explicit on purpose: Claude Desktop and Claude Code connect through a loopback redirect URI (RFC 8252); "off" turns that off and only claude.ai works.
+  MCP_OAUTH_LOOPBACK: "on"
+  # Optional. The paths a loopback redirect URI may have (comma-separated). Default: /callback.
+  MCP_OAUTH_LOOPBACK_PATHS: ""
   # Required. Public base URL of the API as the browser reaches it: must equal API_BASE_URL of the
   # backoffice (backoffice/k8s/configmap.yaml). It is the base of the htu claim of the DPoP proofs (D-33).
   API_PUBLIC_BASE_URL: "https://api-core.floodsoftware.cloud"
@@ -195,3 +209,19 @@ data:
   GEOCODING_BASE_URL: "https://maps.googleapis.com"
   # Optional. Geocoding calls per day (24 hours) for the whole platform (1-1000000). Empty: default 2000
   GEOCODING_DAILY_LIMIT: ""
+
+  # The statistics service (stats-service): the backend proxies the statistics to it with a short-lived token it signs.
+  # Without STATS_SERVICE_URL the statistics answer 503 STATS_UNAVAILABLE and the deploy never depends on them. It is on
+  # only with all three: the URL, the id of the signing key and the PRIVATE key STATS_TOKEN_PRIVATE_KEY, which is a
+  # Secret (Secret Manager, optional: see OPTIONAL_SECRETS of the pipeline backend.yml) and never goes here. The public
+  # half and the same id are set in the ConfigMap and Secret of the stats-service. TO BE SET together, once the key pair exists:
+  # STATS_SERVICE_URL: "http://flood-cloud-stats-service.flood-v2.svc.cluster.local"
+  # STATS_TOKEN_KEY_ID: "stats-1"
+  # Optional. Time a call to the service may take, in milliseconds (1000-960000; above the 900000 of the stats-service, not above the 960 s of the load balancer). Empty: default 960000
+  STATS_REQUEST_TIMEOUT_MS: ""
+  # Optional. Statistics queries per minute per user (1-100000). Empty: default 30
+  RATE_LIMIT_STATS_PER_USER: ""
+  # Optional. Statistics exports per minute per user, besides the limit of the queries (1-100000). Empty: default 6
+  RATE_LIMIT_STATS_EXPORT_PER_USER: ""
+  # Optional. Minutes the UM elevation of a session lasts (5-1440). Empty: default 240
+  STATS_UM_TTL_MINUTES: ""

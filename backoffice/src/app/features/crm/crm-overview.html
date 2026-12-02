@@ -1,0 +1,224 @@
+<div class="toolbar no-print">
+  <fc-stats-export
+    *fcCan="'crm:export'"
+    [route]="'crm/overview/export'"
+    [request]="exportSource()"
+  />
+</div>
+<fc-crm-state
+  [errorMessage]="stats.errorMessage()"
+  [requestId]="stats.requestId()"
+  [loading]="loading()"
+  [progress]="stats.progress()"
+  (retry)="stats.reload()"
+  (cancel)="stats.cancel()"
+>
+  @if (answer(); as data) {
+    <section class="section" aria-labelledby="crm-horizons">
+      <h2 id="crm-horizons">{{ 'CRM.OVERVIEW.HORIZONS' | t }}</h2>
+      <div class="horizons">
+        <p class="note">{{ horizons().window }}</p>
+        <p class="note">{{ horizons().history }}</p>
+      </div>
+      <details>
+        <summary>{{ 'CRM.OVERVIEW.DEFINITIONS' | t }}</summary>
+        <dl>
+          <dt>{{ 'CRM.DEFINITION.VISIT_TERM' | t }}</dt>
+          <dd>{{ 'CRM.DEFINITION.VISIT' | t }}</dd>
+          <dt>{{ 'CRM.DEFINITION.WINDOW_TERM' | t }}</dt>
+          <dd>{{ 'CRM.DEFINITION.WINDOW' | t }}</dd>
+          <dt>{{ 'CRM.DEFINITION.STATUS_TERM' | t }}</dt>
+          <dd>{{ 'CRM.DEFINITION.STATUS' | t }}</dd>
+          <dt>{{ 'CRM.DEFINITION.COHORT_TERM' | t }}</dt>
+          <dd>{{ 'CRM.DEFINITION.COHORT' | t }}</dd>
+          <dt>{{ 'CRM.DEFINITION.RFM_TERM' | t }}</dt>
+          <dd>{{ 'CRM.DEFINITION.RFM' | t }}</dd>
+        </dl>
+      </details>
+    </section>
+
+    <section class="section" aria-labelledby="crm-customers">
+      <h2 id="crm-customers">{{ 'CRM.OVERVIEW.CUSTOMERS' | t }}</h2>
+      <p class="note">{{ 'CRM.OVERVIEW.CUSTOMERS_NOTE' | t }}</p>
+      <dl class="figures">
+        @for (figure of figures(); track figure.id) {
+          <div class="figure">
+            <dt>{{ 'CRM.OVERVIEW.FIGURE.' + figure.id | t }}</dt>
+            <dd>{{ figure.value }}</dd>
+            @if (figure.note; as note) {
+              <dd class="small">{{ note }}</dd>
+            }
+          </div>
+        }
+      </dl>
+      @if (data.birthdays; as birthdays) {
+        <p class="note">
+          {{ 'CRM.OVERVIEW.BIRTHDAYS' | t: { count: birthdays.count, days: birthdays.days } }}
+          <a [routerLink]="['/groups', filters.groupId(), 'crm', 'birthdays']">{{
+            'CRM.OVERVIEW.BIRTHDAYS_LINK' | t
+          }}</a>
+        </p>
+      }
+    </section>
+
+    <section class="section" aria-labelledby="crm-frequency">
+      <h2 id="crm-frequency">{{ 'CRM.OVERVIEW.FREQUENCY' | t }}</h2>
+      <p class="note">{{ 'CRM.OVERVIEW.FREQUENCY_NOTE' | t }}</p>
+      <fc-chart
+        kind="bar"
+        [categories]="frequencyChart().categories"
+        [series]="frequencyChart().series"
+        [label]="'CRM.OVERVIEW.FREQUENCY' | t"
+        [format]="quantityChart"
+        [loading]="loading()"
+      />
+      <fc-stats-table
+        [caption]="'CRM.OVERVIEW.FREQUENCY' | t"
+        [headers]="frequencyHeaders()"
+        [rows]="frequencyRows()"
+        [loading]="loading()"
+      />
+    </section>
+
+    <section class="section" aria-labelledby="crm-concentration">
+      <h2 id="crm-concentration">{{ 'CRM.OVERVIEW.CONCENTRATION' | t }}</h2>
+      <p class="note">{{ 'CRM.OVERVIEW.CONCENTRATION_NOTE' | t }}</p>
+      <dl class="figures">
+        @for (figure of concentration(); track figure.id) {
+          <div class="figure">
+            <dt>{{ 'CRM.OVERVIEW.CONCENTRATION_FIGURE.' + figure.label | t }}</dt>
+            <dd>{{ figure.value }}</dd>
+            @if (figure.note; as note) {
+              <dd class="small">{{ note }}</dd>
+            }
+          </div>
+        }
+      </dl>
+    </section>
+
+    <section class="section" aria-labelledby="crm-identification">
+      <h2 id="crm-identification">{{ 'CRM.OVERVIEW.IDENTIFICATION' | t }}</h2>
+      <p class="note">{{ 'CRM.OVERVIEW.IDENTIFICATION_NOTE' | t }}</p>
+      <fc-chart
+        kind="line"
+        [categories]="identificationChart().categories"
+        [series]="identificationChart().series"
+        [label]="'CRM.OVERVIEW.IDENTIFICATION' | t"
+        [format]="percentChart"
+        [loading]="loading()"
+      />
+      <fc-stats-table
+        [caption]="'CRM.OVERVIEW.IDENTIFICATION' | t"
+        [headers]="identificationHeaders()"
+        [rows]="identificationRows()"
+        [totals]="identificationTotals()"
+        [loading]="loading()"
+      />
+    </section>
+
+    <section class="section" aria-labelledby="crm-cohorts">
+      <h2 id="crm-cohorts">{{ 'CRM.OVERVIEW.COHORTS' | t }}</h2>
+      <p class="note">{{ 'CRM.OVERVIEW.COHORTS_NOTE' | t }}</p>
+      @if (cohortRows().length === 0) {
+        <p class="note">{{ 'CRM.OVERVIEW.COHORTS_EMPTY' | t }}</p>
+      } @else {
+        <div
+          class="scroll"
+          role="region"
+          tabindex="0"
+          [attr.aria-label]="'CRM.OVERVIEW.COHORTS' | t"
+        >
+          <table>
+            <caption class="visually-hidden">
+              {{
+                'CRM.OVERVIEW.COHORTS' | t
+              }}
+            </caption>
+            <thead>
+              <tr>
+                @for (header of cohortHeaders(); track $index) {
+                  <th scope="col">{{ header }}</th>
+                }
+              </tr>
+            </thead>
+            <tbody>
+              @for (cohort of cohortRows(); track cohort.month) {
+                <tr>
+                  <th scope="row">{{ cohort.month }}</th>
+                  <td>{{ cohort.customers }}</td>
+                  @for (one of cohort.returns; track one.months) {
+                    <td class="heat" [style.--heat]="one.heat">
+                      {{ one.text }}
+                      @if (one.incomplete) {
+                        <span class="mark">{{ 'CRM.OVERVIEW.INCOMPLETE' | t }}</span>
+                      }
+                    </td>
+                  }
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </section>
+
+    <section class="section" aria-labelledby="crm-rfm">
+      <h2 id="crm-rfm">{{ 'CRM.OVERVIEW.RFM' | t }}</h2>
+      <p class="note">
+        {{
+          'CRM.OVERVIEW.RFM_NOTE'
+            | t: { count: data.rfm.customers, method: 'CRM.RFM.METHOD.' + data.rfm.method | t }
+        }}
+      </p>
+      @if (blunt().length > 0) {
+        <p class="note" role="note">
+          {{ 'CRM.OVERVIEW.RFM_BLUNT' | t: { dimensions: blunt().join(', ') } }}
+        </p>
+      }
+      <fc-chart
+        kind="bar-horizontal"
+        [categories]="rfmChart().categories"
+        [series]="rfmChart().series"
+        [label]="'CRM.OVERVIEW.RFM' | t"
+        [format]="quantityChart"
+        [loading]="loading()"
+      />
+      <fc-stats-table
+        [caption]="'CRM.OVERVIEW.RFM' | t"
+        [headers]="rfmHeaders()"
+        [rows]="rfmRows()"
+        [loading]="loading()"
+      />
+      <details>
+        <summary>{{ 'CRM.OVERVIEW.SEGMENTS_MEANING' | t }}</summary>
+        <dl>
+          @for (segment of segments; track segment) {
+            <dt>{{ 'CRM.SEGMENT.' + segment | t }}</dt>
+            <dd>{{ 'CRM.SEGMENT_MEANING.' + segment | t }}</dd>
+          }
+        </dl>
+      </details>
+    </section>
+
+    @if (loyalty(); as card) {
+      <section class="section" aria-labelledby="crm-loyalty">
+        <h2 id="crm-loyalty">{{ 'CRM.OVERVIEW.LOYALTY' | t }}</h2>
+        <p class="note">
+          {{
+            (card.perimeter ? 'CRM.OVERVIEW.LOYALTY_PERIMETER' : 'CRM.OVERVIEW.LOYALTY_NOTE') | t
+          }}
+        </p>
+        <dl class="figures">
+          @for (figure of card.figures; track figure.id) {
+            <div class="figure">
+              <dt>{{ 'CRM.OVERVIEW.LOYALTY_FIGURE.' + figure.id | t }}</dt>
+              <dd>{{ figure.value }}</dd>
+            </div>
+          }
+        </dl>
+      </section>
+    }
+  } @else {
+    <fc-skeleton [lines]="6" />
+  }
+</fc-crm-state>

@@ -5,10 +5,7 @@ import { provideRouter, Router, withComponentInputBinding } from '@angular/route
 import { RouterTestingHarness } from '@angular/router/testing';
 import { CategoryPage } from '../app/features/product-categories/category-page';
 import { leaveCategory } from '../app/features/product-categories/category-leave';
-import {
-  Category,
-  CategoryNode,
-} from '../app/features/product-categories/category.types';
+import { Category, CategoryNode } from '../app/features/product-categories/category.types';
 import { I18nService } from '../app/core/i18n/i18n.service';
 import { DEFAULT_LANGUAGE } from '../app/core/i18n/language';
 import { ReferenceApi } from '../app/core/reference/reference-api';
@@ -38,7 +35,13 @@ export const PROD1 = '665f1c2e9b1d4a0012ab3701';
 export const PROD2 = '665f1c2e9b1d4a0012ab3702';
 export const IMAGE = '665f1c2e9b1d4a0012ab3601';
 
-export const FULL = ['products:read', 'products:update', 'places:update', 'groups:read', 'profile:read'];
+export const FULL = [
+  'products:read',
+  'products:update',
+  'places:update',
+  'groups:read',
+  'profile:read',
+];
 export const READ_ONLY = ['products:read', 'places:update', 'groups:read', 'profile:read'];
 
 export const BASE = `${API}/v1/groups/${GROUP}/product-categories`;
@@ -62,7 +65,9 @@ export const TREE: CategoryNode[] = [
         parentId: ROOT,
         position: 1,
         enabled: true,
-        children: [{ id: CHILD, name: 'Espresso', parentId: ID, position: 1, enabled: true, children: [] }],
+        children: [
+          { id: CHILD, name: 'Espresso', parentId: ID, position: 1, enabled: true, children: [] },
+        ],
       },
       { id: OTHER, name: null, parentId: ROOT, position: 2, enabled: true, children: [] },
     ],
@@ -164,7 +169,8 @@ export interface Reads {
   edit?: boolean;
 }
 
-export const fail = (code: string, status = 500) => [errorBody(code), { status, statusText: 'x' }] as const;
+export const fail = (code: string, status = 500) =>
+  [errorBody(code), { status, statusText: 'x' }] as const;
 
 export interface Options {
   profile?: Partial<Profile>;
@@ -238,8 +244,16 @@ export async function renderCategory(url: string, options: Options = {}) {
       ...(options.extra ?? []),
       provideRouter(
         [
-          { path: 'groups/:groupId/product-categories/new', component: CategoryPage, canDeactivate: [leaveCategory] },
-          { path: 'groups/:groupId/product-categories/:categoryId', component: CategoryPage, canDeactivate: [leaveCategory] },
+          {
+            path: 'groups/:groupId/product-categories/new',
+            component: CategoryPage,
+            canDeactivate: [leaveCategory],
+          },
+          {
+            path: 'groups/:groupId/product-categories/:categoryId',
+            component: CategoryPage,
+            canDeactivate: [leaveCategory],
+          },
           { path: '**', children: [] },
         ],
         withComponentInputBinding(),
@@ -314,7 +328,9 @@ export async function renderCategory(url: string, options: Options = {}) {
     await view();
   };
   const submit = async () => {
-    el().querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    el()
+      .querySelector('form')!
+      .dispatchEvent(new Event('submit', { cancelable: true }));
     await view();
   };
   const save = () => el().querySelector<HTMLButtonElement>('button[type=submit]');
@@ -324,18 +340,29 @@ export async function renderCategory(url: string, options: Options = {}) {
     await view();
   };
   const visible = () =>
-    [...el().querySelectorAll<HTMLElement>('[role=tabpanel]')].filter((p) => !p.hidden).map((p) => p.id);
-  const toasts = () => TestBed.inject(ToastService).toasts().map((t) => `${t.kind}: ${t.message}`);
+    [...el().querySelectorAll<HTMLElement>('[role=tabpanel]')]
+      .filter((p) => !p.hidden)
+      .map((p) => p.id);
+  const toasts = () =>
+    TestBed.inject(ToastService)
+      .toasts()
+      .map((t) => `${t.kind}: ${t.message}`);
   const formError = () => el().querySelector('fc-form-error')?.textContent?.trim() ?? null;
   const dialogButton = (text: string) =>
-    [...el().querySelectorAll<HTMLButtonElement>('dialog[open] button')].find((b) => b.textContent?.trim() === text)!;
+    [...el().querySelectorAll<HTMLButtonElement>('dialog[open] button')].find(
+      (b) => b.textContent?.trim() === text,
+    )!;
   const reload = () =>
     [...el().querySelectorAll<HTMLButtonElement>('form button')].find(
       (b) => b.textContent?.trim() === 'PRODUCT_CATALOG.FORM.RELOAD',
     );
-  const slots = () => harness.routeDebugElement!.queryAll(By.directive(LogoSlot)).map((s) => s.componentInstance as LogoSlot);
+  const slots = () =>
+    harness
+      .routeDebugElement!.queryAll(By.directive(LogoSlot))
+      .map((s) => s.componentInstance as LogoSlot);
   /** The text of the options of a select. */
-  const optionsOf = (label: string) => [...(findControl(scope, label) as HTMLSelectElement).options].map((o) => o.textContent?.trim());
+  const optionsOf = (label: string) =>
+    [...(findControl(scope, label) as HTMLSelectElement).options].map((o) => o.textContent?.trim());
   /** Opens the section of a store in the stations tab, as the browser does when the user clicks it. */
   const openStore = async (name: string) => {
     const details = [...el().querySelectorAll('fc-category-stations details')].find((d) =>
@@ -353,8 +380,30 @@ export async function renderCategory(url: string, options: Options = {}) {
     }
   };
   return {
-    harness, el, page, view, answer, type, check, blur, submit, save, tab, openTab, visible, toasts, formError,
-    dialogButton, reload, slots, optionsOf, openStore, drain, referenceApi, referenceStore, placesApi,
+    harness,
+    el,
+    page,
+    view,
+    answer,
+    type,
+    check,
+    blur,
+    submit,
+    save,
+    tab,
+    openTab,
+    visible,
+    toasts,
+    formError,
+    dialogButton,
+    reload,
+    slots,
+    optionsOf,
+    openStore,
+    drain,
+    referenceApi,
+    referenceStore,
+    placesApi,
     router: TestBed.inject(Router),
     error: (label: string) => errorOf(scope, label),
     control: (label: string) => findControl(scope, label),

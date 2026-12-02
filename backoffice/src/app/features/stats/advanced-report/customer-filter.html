@@ -1,0 +1,27 @@
+<div class="field">
+  @if (canAdd()) {
+    <fc-search-combobox
+      [label]="'STATS.ADVANCED.CUSTOMERS' | t"
+      [search]="search()"
+      [minChars]="3"
+      [placeholder]="'STATS.ADVANCED.CUSTOMERS_PLACEHOLDER' | t"
+      [clearLabel]="'STATS.ADVANCED.CUSTOMERS_CLEAR' | t"
+      (choice)="$event && add.emit($event)"
+    />
+  } @else {
+    <p class="full" role="status">{{ 'STATS.ADVANCED.CUSTOMERS_FULL' | t }}</p>
+  }
+  @if (chosen().length > 0) {
+    <ul class="chosen" [attr.aria-label]="'STATS.ADVANCED.CUSTOMERS_CHOSEN' | t">
+      @for (id of chosen(); track id) {
+        <li>
+          <span>{{ names()[id] ?? ('STATS.ADVANCED.CUSTOMER_UNKNOWN' | t) }}</span>
+          <button fc-button variant="ghost" (click)="remove.emit(id)">
+            {{ 'STATS.ADVANCED.CUSTOMER_REMOVE' | t }}
+            <span class="visually-hidden">{{ names()[id] ?? '' }}</span>
+          </button>
+        </li>
+      }
+    </ul>
+  }
+</div>

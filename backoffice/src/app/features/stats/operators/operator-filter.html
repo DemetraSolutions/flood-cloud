@@ -1,0 +1,43 @@
+<details>
+  <summary>
+    <span class="caption">{{ 'STATS.OPERATORS.FILTER' | t }}</span>
+    <span class="summary-text">
+      {{
+        chosen().length === 0
+          ? ('STATS.OPERATORS.ALL' | t)
+          : ('STATS.OPERATORS.CHOSEN' | t: { count: chosen().length })
+      }}
+    </span>
+  </summary>
+  <div class="panel">
+    @switch (state()) {
+      @case ('error') {
+        <p role="alert">{{ 'STATS.OPERATORS.ERROR' | t }}</p>
+        <button fc-button variant="secondary" (click)="retry.emit()">
+          {{ 'COMMON.RETRY' | t }}
+        </button>
+      }
+      @case ('loading') {
+        <p role="status">{{ 'COMMON.LOADING' | t }}</p>
+      }
+      @default {
+        @if (chosen().length > 0) {
+          <button fc-button variant="ghost" (click)="chosenChange.emit([])">
+            {{ 'STATS.OPERATORS.ALL' | t }}
+          </button>
+        }
+        <ul>
+          @for (operator of operators(); track operator.id) {
+            <li>
+              <fc-checkbox
+                [label]="operator.label"
+                [checked]="set().has(operator.id)"
+                (checkedChange)="toggle(operator.id, $event)"
+              />
+            </li>
+          }
+        </ul>
+      }
+    }
+  </div>
+</details>

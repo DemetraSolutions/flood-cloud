@@ -76,7 +76,7 @@ describe('the hourly and daily limits as a setting', () => {
     assert.deepEqual((await reporting.four(reporting.world.group(0).ca)).statuses, [200, 200, 200, 429], 'the write counts for the next request, no waiting');
     // The other field was never saved: it stays at its default.
     const got = (await reporting.world.as.call(reporting.world.office.cluster.psa, 'GET', URL)).body.data;
-    assert.deepEqual(got.sources, { nonBrowserRequests: 'default', sustainedLimits: 'database' });
+    assert.deepEqual(got.sources, { nonBrowserRequests: 'default', sustainedLimits: 'database', mcpTokens: 'default' });
   });
 
   it('is seen by another instance when its copy expires (30 seconds), not before', async () => {

@@ -377,7 +377,7 @@ export class ContactPage {
     const address = (a: typeof f.person.address) => [a.street, a.postcode, a.city, a.countryCode, a.areaCode];
     const total = (fields: ReadonlyFieldTree<unknown>[]) => fields.reduce((sum, field) => sum + shown(field), 0);
     return {
-      general: total([f.code, f.contactGroupId, f.priceListId, f.notes]),
+      general: total([f.code, f.contactGroupId, f.priceListId, f.notes, f.profilingOptOut]),
       person: total([
         f.person.firstName,
         f.person.lastName,

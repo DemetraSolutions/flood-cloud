@@ -1,0 +1,104 @@
+@if (loadFailure(); as problem) {
+  <fc-error-state
+    [title]="'CRM.SEGMENTS.LOAD_ERROR' | t"
+    [message]="problem.message"
+    [requestId]="problem.requestId"
+    (retry)="reload()"
+  />
+  <p>
+    <a [routerLink]="listRoute()">{{ 'CRM.SEGMENTS.BACK' | t }}</a>
+  </p>
+} @else if (loading()) {
+  <p role="status">{{ 'COMMON.LOADING' | t }}</p>
+} @else {
+  <div class="head">
+    <h2>{{ (isNew() ? 'CRM.SEGMENTS.NEW' : 'CRM.SEGMENTS.EDIT') | t }}</h2>
+    <a [routerLink]="listRoute()">{{ 'CRM.SEGMENTS.BACK' | t }}</a>
+  </div>
+
+  <form id="crm-segment-form" novalidate (submit)="onSubmit($event)">
+    @if (failure(); as message) {
+      <fc-form-error [message]="message" />
+      @if (stale()) {
+        <button fc-button variant="secondary" type="button" (click)="reload()">
+          {{ 'CRM.SEGMENTS.RELOAD' | t }}
+        </button>
+      }
+    }
+    <fc-text-field
+      [formField]="segmentForm.name"
+      autocomplete="off"
+      [label]="'CRM.SEGMENTS.FIELD.NAME' | t"
+      [hint]="'CRM.SEGMENTS.FIELD.NAME_HINT' | t: { max: limits.segmentName }"
+      [error]="error(segmentForm.name)"
+      (blurred)="segmentForm.name().markAsTouched()"
+    />
+    <fc-textarea
+      [formField]="segmentForm.description"
+      [rows]="2"
+      [label]="'CRM.SEGMENTS.FIELD.DESCRIPTION' | t"
+      [hint]="'CRM.SEGMENTS.FIELD.DESCRIPTION_HINT' | t: { max: limits.description }"
+      [error]="error(segmentForm.description)"
+      (blurred)="segmentForm.description().markAsTouched()"
+    />
+
+    <section aria-labelledby="crm-segment-conditions">
+      <h3 id="crm-segment-conditions">{{ 'CRM.SEGMENTS.CONDITIONS' | t }}</h3>
+      @if (filterDraft(); as draft) {
+        <fc-crm-condition-editor
+          [draft]="draft"
+          (draftChange)="filterDraft.set($event)"
+          [catalog]="definitions.catalog()!"
+          mode="segment"
+          [groupId]="groupId()"
+          [tags]="definitions.tags()"
+          [issues]="conditionIssues()"
+        />
+      }
+    </section>
+
+    <section class="preview" aria-labelledby="crm-segment-preview">
+      <h3 id="crm-segment-preview">{{ 'CRM.SEGMENTS.PREVIEW.TITLE' | t }}</h3>
+      <p class="note">{{ 'CRM.SEGMENTS.PREVIEW.NOTE' | t }}</p>
+      <button fc-button variant="secondary" type="button" [loading]="previewing()" (click)="onPreview()">
+        {{ 'CRM.SEGMENTS.PREVIEW.RUN' | t }}
+      </button>
+      @if (previewFailure(); as message) {
+        <fc-form-error [message]="message" />
+      }
+      @if (preview(); as result) {
+        <p role="status">{{ 'CRM.SEGMENTS.PREVIEW.COUNT' | t: { count: result.count } }}</p>
+        @if (result.sample.length > 0) {
+          <ul class="sample" [attr.aria-label]="'CRM.SEGMENTS.PREVIEW.SAMPLE' | t">
+            @for (customer of result.sample; track customer.id) {
+              <li>{{ customer.name ?? ('CRM.CUSTOMERS.UNNAMED' | t) }}</li>
+            }
+          </ul>
+        }
+      }
+    </section>
+
+    <div class="actions">
+      <button fc-button type="submit" [loading]="submitting()">
+        {{ (isNew() ? 'CRM.SEGMENTS.CREATE' : 'COMMON.SAVE') | t }}
+      </button>
+      @if (!isNew()) {
+        <button fc-button variant="danger" type="button" [disabled]="busy()" (click)="deleteOpen.set(true)">
+          {{ 'CRM.SEGMENTS.DELETE.ACTION' | t }}
+        </button>
+      }
+    </div>
+  </form>
+}
+
+<fc-confirm-dialog
+  [heading]="'CRM.SEGMENTS.DELETE.TITLE' | t"
+  [message]="'CRM.SEGMENTS.DELETE.CONFIRM' | t: { name: segment()?.name ?? '' }"
+  [confirmLabel]="'CRM.SEGMENTS.DELETE.ACTION' | t"
+  [danger]="true"
+  [alert]="true"
+  [busy]="busy()"
+  [open]="deleteOpen()"
+  (openChange)="deleteOpen.set($event)"
+  (confirmed)="remove()"
+/>

@@ -12,6 +12,15 @@ export const SUSTAINED_POLICIES = Object.freeze(['report', 'enforce'] as const);
 /** A value of {@link SUSTAINED_POLICIES}. */
 export type SustainedPolicy = (typeof SUSTAINED_POLICIES)[number];
 
+/**
+ * Whether the personal tokens of the MCP server of the statistics (`fc_mcp_`) can be created and used. They are a deliberate exception to `nonBrowserRequests: block` (an AI client is not a browser), so they are off until a PSA turns them on:
+ * `disabled` (default): creation is refused with `403` and every use of a token answers `401`, the tokens already issued are kept (they work again when the switch is turned on); `enabled`: allowed, for a group administrator only.
+ */
+export const MCP_TOKENS_POLICIES = Object.freeze(['enabled', 'disabled'] as const);
+
+/** A value of {@link MCP_TOKENS_POLICIES}. */
+export type McpTokensPolicy = (typeof MCP_TOKENS_POLICIES)[number];
+
 /** Where the effective value of a field comes from: saved in the database by the PSA, or the default of the server (`report`, or `RATE_LIMIT_API_SUSTAINED_MODE` for the limits). */
 export type PolicySource = 'database' | 'default' | 'forced';
 
@@ -19,6 +28,7 @@ export type PolicySource = 'database' | 'default' | 'forced';
 export interface StoredSecurityPolicy {
   readonly nonBrowserRequests?: NonBrowserPolicy;
   readonly sustainedLimits?: SustainedPolicy;
+  readonly mcpTokens?: McpTokensPolicy;
 }
 
 /** The security policy of the platform in force: every field resolved, with where it comes from. */
@@ -27,8 +37,10 @@ export interface SecurityPolicy {
   readonly nonBrowserRequests: NonBrowserPolicy;
   /** `report`: over the hourly or daily limit the request goes on and an event is recorded; `enforce`: it is refused with `429 RATE_LIMITED` (never for a PSA or a D). */
   readonly sustainedLimits: SustainedPolicy;
+  /** `disabled` (default): the MCP tokens cannot be created and do not authenticate; `enabled`: a group administrator may create and use them. Never affected by the emergency exit `SECURITY_POLICY_FORCE_REPORT` (it is opt-in, not a block). */
+  readonly mcpTokens: McpTokensPolicy;
   /** For each field, whether the value was saved in the database or is the default of the server. */
-  readonly sources: Readonly<{ nonBrowserRequests: PolicySource; sustainedLimits: PolicySource }>;
+  readonly sources: Readonly<{ nonBrowserRequests: PolicySource; sustainedLimits: PolicySource; mcpTokens: PolicySource }>;
 }
 
 /**
@@ -45,15 +57,17 @@ export function storedSecurityPolicyOf(stored: unknown): StoredSecurityPolicy {
   const record = stored as Record<string, unknown>;
   const nonBrowser = record['nonBrowserRequests'];
   const sustained = record['sustainedLimits'];
+  const mcp = record['mcpTokens'];
   return {
     ...((NON_BROWSER_POLICIES as readonly unknown[]).includes(nonBrowser) ? { nonBrowserRequests: nonBrowser as NonBrowserPolicy } : {}),
     ...((SUSTAINED_POLICIES as readonly unknown[]).includes(sustained) ? { sustainedLimits: sustained as SustainedPolicy } : {}),
+    ...((MCP_TOKENS_POLICIES as readonly unknown[]).includes(mcp) ? { mcpTokens: mcp as McpTokensPolicy } : {}),
   };
 }
 
 /**
- * The policy a stored value means: what was saved prevails, the rest is the default (`report` for the non-browser requests, the given one, from `RATE_LIMIT_API_SUSTAINED_MODE`, for the limits). When `forceReport` is
- * on (`SECURITY_POLICY_FORCE_REPORT`) both fields are `report` with the source `forced`, whatever was saved.
+ * The policy a stored value means: what was saved prevails, the rest is the default (`report` for the non-browser requests, the given one, from `RATE_LIMIT_API_SUSTAINED_MODE`, for the limits, `disabled` for the MCP tokens). When `forceReport` is
+ * on (`SECURITY_POLICY_FORCE_REPORT`) the first two fields are `report` with the source `forced`, whatever was saved; the MCP switch is not touched (it is opt-in, not a block).
  *
  * @param stored The `value` of the document as the database holds it.
  * @param sustainedDefault The default of the hourly and daily limits.
@@ -61,14 +75,17 @@ export function storedSecurityPolicyOf(stored: unknown): StoredSecurityPolicy {
  * @returns The policy, frozen.
  */
 export function securityPolicyOf(stored: unknown, sustainedDefault: SustainedPolicy, forceReport = false): SecurityPolicy {
-  if (forceReport) {
-    return Object.freeze({ nonBrowserRequests: 'report' as const, sustainedLimits: 'report' as const, sources: Object.freeze({ nonBrowserRequests: 'forced' as const, sustainedLimits: 'forced' as const }) });
-  }
   const saved = storedSecurityPolicyOf(stored);
+  const mcpTokens = saved.mcpTokens ?? 'disabled';
+  const mcpSource = saved.mcpTokens === undefined ? ('default' as const) : ('database' as const);
+  if (forceReport) {
+    return Object.freeze({ nonBrowserRequests: 'report' as const, sustainedLimits: 'report' as const, mcpTokens, sources: Object.freeze({ nonBrowserRequests: 'forced' as const, sustainedLimits: 'forced' as const, mcpTokens: mcpSource }) });
+  }
   return Object.freeze({
     nonBrowserRequests: saved.nonBrowserRequests ?? 'report',
     sustainedLimits: saved.sustainedLimits ?? sustainedDefault,
-    sources: Object.freeze({ nonBrowserRequests: saved.nonBrowserRequests === undefined ? ('default' as const) : ('database' as const), sustainedLimits: saved.sustainedLimits === undefined ? ('default' as const) : ('database' as const) }),
+    mcpTokens,
+    sources: Object.freeze({ nonBrowserRequests: saved.nonBrowserRequests === undefined ? ('default' as const) : ('database' as const), sustainedLimits: saved.sustainedLimits === undefined ? ('default' as const) : ('database' as const), mcpTokens: mcpSource }),
   });
 }
 

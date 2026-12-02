@@ -2,9 +2,10 @@ import { createHash, randomBytes } from 'node:crypto';
 
 /**
  * Prefixes of the secrets issued by the server.
- * `fc_at_` backoffice access token, `fc_rt_` backoffice refresh token, `fc_pk_` public API key, `fc_sk_` store key of a point-of-sale server.
+ * `fc_at_` backoffice access token, `fc_rt_` backoffice refresh token, `fc_pk_` public API key, `fc_sk_` store key of a point-of-sale server, `fc_mcp_` personal token of the MCP server of the statistics,
+ * `fc_moa_` OAuth access token, `fc_mor_` OAuth refresh token `fc_mac_` OAuth authorization code and `fc_mrq_` identifier of a pending OAuth authorization request (a bearer of the consent until it is used) of the MCP server.
  */
-export const SECRET_PREFIXES = ['fc_at_', 'fc_rt_', 'fc_pk_', 'fc_sk_'] as const;
+export const SECRET_PREFIXES = ['fc_at_', 'fc_rt_', 'fc_pk_', 'fc_sk_', 'fc_mcp_', 'fc_moa_', 'fc_mor_', 'fc_mac_', 'fc_mrq_'] as const;
 
 /** One of the allowed {@link SECRET_PREFIXES}. */
 export type SecretPrefix = (typeof SECRET_PREFIXES)[number];

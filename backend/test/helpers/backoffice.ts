@@ -163,6 +163,8 @@ export async function startBackoffice(ctx: TestDatabases, options: BackofficeOpt
       routes: { v1: [...modules.routes, ...(options.extraRoutes ?? [])], public: publicApi.routes },
       authenticate: { v1: modules.authenticate, store: modules.authenticateStore, public: publicApi.authenticate },
       groupAccess: { groups: modules.groups },
+      mcp: modules.mcp,
+      ...(modules.oauth === undefined ? {} : { oauth: modules.oauth }),
       securityPolicy: modules.securityPolicy,
       ...(modules.nonBrowserGuard === undefined ? {} : { nonBrowserGuard: modules.nonBrowserGuard }),
     },

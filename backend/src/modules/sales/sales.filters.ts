@@ -6,6 +6,16 @@ import type { SalesFilters } from './sales.schemas.ts';
 /** The filters of a read: those of the table of the backoffice, which never asks for a parent bill of a split table, or the ones of the public API, which can. */
 export type ConditionFilters = Omit<SalesFilters, 'receiptType'> & { readonly receiptType?: SalesFilters['receiptType'] | 'partitioned' };
 
+/**
+ * Whether a stored sale is not fiscal (`sType`): in doubt it is, so only an explicit `false`, `null` or a missing flag makes a fiscal sale. The same rule as the condition of {@link salesConditions}, for a document already read.
+ *
+ * @param sale A stored sale.
+ * @returns `true` for a sale that is not fiscal.
+ */
+export function isNonFiscalSale(sale: Document): boolean {
+  return !(sale['sType'] === false || sale['sType'] === null || sale['sType'] === undefined);
+}
+
 /** A filter that matches no sale. */
 const NOTHING: Filter<Document> = { _id: { $in: [] } };
 

@@ -1,12 +1,14 @@
-import { after, before, beforeEach, describe, it } from 'node:test';
+import { after, afterEach, before, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { ObjectId } from 'mongodb';
 import type { Document } from 'mongodb';
-import { addUser } from '../helpers/backoffice.ts';
+import { addUser, userName } from '../helpers/backoffice.ts';
 import { fixtureId, legacyPermissions, LEGACY_MODULE_NAMES } from '../helpers/legacy-fixtures.ts';
 import { openTestDatabases } from '../helpers/mongo.ts';
 import type { TestDatabases } from '../helpers/mongo.ts';
+import { createUmControl, UM_EXPIRED, UM_FOREVER } from '../helpers/um.ts';
+import type { UmControl } from '../helpers/um.ts';
 import { startStoreWorld } from '../helpers/store-keys.ts';
 import type { StoreWorld } from '../helpers/store-keys.ts';
 import { SALES_WAREHOUSE_RULES, saleBody, saleLine } from '../helpers/store-sales.ts';
@@ -17,7 +19,11 @@ let world: StoreWorld;
 const hex = (id: ObjectId) => id.toHexString();
 const g = (index = 0) => world.group(index);
 const own = () => g().ownPlaceId;
-const call = (...args: Parameters<StoreWorld['as']['call']>) => world.as.call(...args);
+let um: UmControl;
+const call = async (...args: Parameters<StoreWorld['as']['call']>) => {
+  await um.apply(args[0]);
+  return world.as.call(...args);
+};
 const base = (index = 0) => `/groups/${hex(g(index).groupId)}/sales`;
 const db = (index = 0) => ctx.databases.group(g(index).groupId, 'cluster0');
 const salesOf = (index = 0) => db(index).collection('sales');
@@ -64,6 +70,7 @@ const error = (reply: Awaited<ReturnType<typeof call>>) => [reply.status, reply.
 before(async () => {
   ctx = await openTestDatabases();
   world = await startStoreWorld(ctx, { env: { STORE_CREDIT_ALERT_PER_OPERATION: '50' } });
+  um = createUmControl(ctx, (actor) => world.as.tokenOf(actor));
   cashStorage = new ObjectId();
   const common = ctx.databases.common();
   await common.collection('groups').updateOne({ _id: g().groupId }, { $set: { 'settings.warehouse': true, warehouseRules: SALES_WAREHOUSE_RULES } });
@@ -140,7 +147,7 @@ describe('the creation of a sale from the backoffice', () => {
     const [movement] = await db().collection('warehouse').find({ saleId: sale['_id'] }).toArray();
     assert.deepEqual([movement!['userId'], movement!['storeKeyId']], [g().sa, undefined]);
     const entry = world.office.activity.entries.slice(mark).find((candidate) => candidate.action === 'sale.created')!;
-    assert.deepEqual([entry.actor.kind, entry.actor.id, entry.resource!.id, entry.metadata!['operatorId']], ['user', g().sa, made.body.data.id, undefined]);
+    assert.deepEqual([entry.actor.kind, entry.actor.id, entry.resource!.id, entry.metadata!['operatorId'], entry.metadata!['nonFiscal']], ['user', g().sa, made.body.data.id, undefined, undefined]);
     // The same key and the same body: the same answer, nothing written again.
     const replay = await create(g().sa, payload, key);
     assert.deepEqual([replay.status, replay.body, replay.headers.get('etag'), replay.headers.get('location')], [201, made.body, tagOf(made), made.headers.get('location')]);
@@ -435,7 +442,7 @@ describe('the perimeter of the writes on an existing sale', () => {
     const removed = await call(g().sa, 'DELETE', `${target}?nonFiscal=include`, undefined, match(amended));
     assert.deepEqual([removed.status, removed.body, await salesOf().countDocuments(), await stockOf(pizza)], [204, undefined, 0, 10]);
     const entry = world.office.activity.entries.slice(mark).find((candidate) => candidate.action === 'sale.deleted')!;
-    assert.deepEqual([entry.actor.kind, entry.actor.id, entry.resource!.id], ['user', g().sa, quote.body.data.id]);
+    assert.deepEqual([entry.actor.kind, entry.actor.id, entry.resource!.id, entry.metadata!['nonFiscal']], ['user', g().sa, quote.body.data.id, true], 'the entry of a sale that is not fiscal is marked');
     assert.equal((await call(g().sa, 'DELETE', `${target}?nonFiscal=include`, undefined, { 'if-match': LATER_TAG })).status, 404);
     // The key of the deleted quote is blocked for good: it answers 409, with no effect.
     const again = await create(g().sa, body([saleLine(pizza)], { timestampId: quote.body.data.timestampId, nonFiscal: true, fiscalReceiptInfo: null }));
@@ -463,5 +470,93 @@ describe('the reads of the backoffice after the writes', () => {
     assert.deepEqual(list.body.data.map((row: Document) => row['id']), [made.body.data.id]);
     assert.equal((await call(g().sa, 'GET', `${base()}/${made.body.data.id}`)).body.data.version, made.body.data.version);
     assert.ok(LEGACY_MODULE_NAMES.includes('documents'));
+  });
+});
+
+describe('the writes on the sales that are not fiscal need the UM elevation of the session', () => {
+  afterEach(() => um.reset());
+  const refused = [403, 'UM_REQUIRED', undefined] as const;
+
+  it('refuses the creation of a sale that is not fiscal without an active elevation, and writes it with one', async () => {
+    for (const until of [null, UM_EXPIRED]) {
+      um.set(g().sa, until);
+      assert.deepEqual(error(await create(g().sa, body([saleLine(null)], { nonFiscal: true, fiscalReceiptInfo: null }))), refused, `${until}`);
+      assert.equal(await salesOf().countDocuments(), 0);
+      // A fiscal sale, or one that says it is not non fiscal, is written as ever.
+      assert.equal((await create(g().sa, body([saleLine(null)]))).status, 201);
+      assert.equal((await create(g().sa, body([saleLine(null)], { nonFiscal: false }))).status, 201);
+      await salesOf().deleteMany({});
+    }
+    um.reset();
+    assert.equal((await create(g().sa, body([saleLine(null)], { nonFiscal: true, fiscalReceiptInfo: null }))).status, 201);
+    assert.equal(await salesOf().countDocuments(), 1);
+  });
+
+  it('refuses an invoice that is not fiscal with 422 whatever the elevation, before the elevation is even asked, and writes nothing', async () => {
+    const buyer = new ObjectId();
+    await db().collection('contacts').insertOne({ _id: buyer, companyName: 'Buyer', fattura_elettronica: { formato_trasmissione: 'FPR12' }, trash: false });
+    for (const until of [null, UM_EXPIRED, UM_FOREVER]) {
+      um.set(g().sa, until);
+      const reply = await create(g().sa, body([saleLine(null)], { receiptType: 'invoice', nonFiscal: true, fiscalReceiptInfo: null, customer: { contactId: hex(buyer) } }));
+      assert.deepEqual(error(reply), [422, 'VALIDATION_ERROR', [{ field: 'nonFiscal', issue: 'invoiceMustBeFiscal' }]], `${until}`);
+    }
+    assert.deepEqual([await salesOf().countDocuments(), await db().collection('documents').countDocuments(), await db().collection('document_counters').countDocuments()], [0, 0, 0]);
+    // A receipt that is not fiscal and an invoice that says it is fiscal are not touched by the rule.
+    um.reset();
+    assert.equal((await create(g().sa, body([saleLine(null)], { receiptType: 'receipt', nonFiscal: true, fiscalReceiptInfo: null }))).status, 201);
+  });
+
+  it('refuses every write that carries nonFiscal=include without an active elevation, and changes nothing', async () => {
+    const quote = await create(g().sa, body([saleLine(null)], { nonFiscal: true, fiscalReceiptInfo: null }));
+    const fiscal = await create(g().sa, body([saleLine(null)]));
+    assert.deepEqual([quote.status, fiscal.status], [201, 201]);
+    const before = await salesOf().find().sort({ _id: 1 }).toArray();
+    for (const until of [null, UM_EXPIRED]) {
+      um.set(g().sa, until);
+      for (const [sale, reply] of [[quote, quote], [fiscal, fiscal]] as const) {
+        const target = `${base()}/${sale.body.data.id}?nonFiscal=include`;
+        const stale = match(reply);
+        const attempts = [
+          call(g().sa, 'PATCH', target, { lotteryCode: 'Z' }, stale),
+          call(g().sa, 'POST', target.replace('?', '/refunds?'), {}, stale),
+          call(g().sa, 'POST', target.replace('?', '/cancellation?'), {}, stale),
+          call(g().sa, 'DELETE', target, undefined, stale),
+        ];
+        for (const reply of await Promise.all(attempts)) {
+          assert.deepEqual(error(reply), refused, `${until}`);
+        }
+      }
+      // Without the signal nothing changes: the quote is still `404` and the fiscal sale is reached.
+      assert.equal((await call(g().sa, 'PATCH', `${base()}/${quote.body.data.id}`, { lotteryCode: 'Z' }, match(quote))).status, 404);
+    }
+    assert.deepEqual(await salesOf().find().sort({ _id: 1 }).toArray(), before);
+    um.reset();
+    assert.equal((await call(g().sa, 'PATCH', `${base()}/${quote.body.data.id}?nonFiscal=include`, { lotteryCode: 'Z' }, match(quote))).status, 200);
+  });
+
+  it('answers the key of a sale that is not fiscal as the key of a deleted quote without an active elevation, and touches nothing', async () => {
+    const quote = await create(g().sa, body([saleLine(null)], { nonFiscal: true, fiscalReceiptInfo: null }));
+    assert.equal(quote.status, 201);
+    const timestampId = quote.body.data.timestampId as string;
+    const before = await savedSale(quote.body.data.id);
+    for (const until of [null, UM_EXPIRED]) {
+      um.set(g().sa, until);
+      // A fiscal body with the key of the quote: the same answer as the key of a deleted quote, never the quote itself, and no anomaly of a duplicate written into it.
+      assert.deepEqual(error(await create(g().sa, body([saleLine(null), saleLine(null)], { timestampId }))), [409, 'CONFLICT', [{ field: 'timestampId', issue: 'deleted' }]], `${until}`);
+      assert.deepEqual(error(await create(g().sa, body([saleLine(null)], { timestampId, nonFiscal: true, fiscalReceiptInfo: null }))), refused, `${until}`);
+    }
+    assert.deepEqual([await salesOf().countDocuments(), await savedSale(quote.body.data.id)], [1, before]);
+    um.reset();
+    const again = await create(g().sa, body([saleLine(null)], { timestampId, nonFiscal: true, fiscalReceiptInfo: null }));
+    assert.deepEqual([again.status, again.body.data.id, again.body.data.nonFiscal], [200, quote.body.data.id, true]);
+  });
+
+  it('does not take the elevation of another session of the same user', async () => {
+    const quote = await create(g().sa, body([saleLine(null)], { nonFiscal: true, fiscalReceiptInfo: null }));
+    const second = await world.office.tokens(userName(g().sa));
+    // The first session has the elevation (every call of the helper gives it), the second has none: the deletion is refused to it.
+    const reply = await world.office.call('DELETE', `${base()}/${quote.body.data.id}?nonFiscal=include`, second.accessToken, undefined, match(quote));
+    assert.deepEqual([reply.status, JSON.parse(await reply.text()).error.code], [403, 'UM_REQUIRED']);
+    assert.equal(await salesOf().countDocuments(), 1);
   });
 });

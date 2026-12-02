@@ -48,7 +48,7 @@ export interface SettingsService {
    * @throws {AppError} `PRECONDITION_FAILED` when the list is no longer the one that was read.
    */
   replacePriceList(principal: AuthPrincipal, expected: string, body: PriceListBody, client: ClientContext): Promise<PriceListResult>;
-  /** The security policy in force (what the PSA saved, else the default of the server: `report`, and `RATE_LIMIT_API_SUSTAINED_MODE` for the limits; a damaged field is its default) with where each field comes from, the thresholds and the version. Always read from the database, never from the copy in memory. */
+  /** The security policy in force (what the PSA saved, else the default of the server: `report`, `RATE_LIMIT_API_SUSTAINED_MODE` for the limits and `disabled` for the MCP tokens; a damaged field is its default) with where each field comes from, the thresholds and the version. Always read from the database, never from the copy in memory. */
   getSecurityPolicy(): Promise<SecurityPolicyResult>;
   /**
    * Replaces the security policy, records `settings.securityPolicyUpdated` and updates the copy in memory of this instance at once.
@@ -127,7 +127,7 @@ export function createSettingsService(deps: SettingsServiceDeps): SettingsServic
       if (body.nonBrowserRequests === 'block' && nonBrowser !== null) {
         throw new AppError('CONFLICT', { message: 'The block can only be turned on from a request that looks like a browser\'s, with the check on', details: [{ field: 'nonBrowserRequests', issue: 'browserRequired' }] });
       }
-      const merged: StoredSecurityPolicy = { ...saved, ...(body.nonBrowserRequests === undefined ? {} : { nonBrowserRequests: body.nonBrowserRequests }), ...(body.sustainedLimits === undefined ? {} : { sustainedLimits: body.sustainedLimits }) };
+      const merged: StoredSecurityPolicy = { ...saved, ...(body.nonBrowserRequests === undefined ? {} : { nonBrowserRequests: body.nonBrowserRequests }), ...(body.sustainedLimits === undefined ? {} : { sustainedLimits: body.sustainedLimits }), ...(body.mcpTokens === undefined ? {} : { mcpTokens: body.mcpTokens }) };
       if (canonicalJson(merged) === canonicalJson(saved)) {
         return policyResultOf(before);
       }
@@ -143,7 +143,7 @@ export function createSettingsService(deps: SettingsServiceDeps): SettingsServic
         actor: actorOf(principal),
         resource: { type: 'securityPolicy', id: 'SECURITY_POLICY' },
         // The values in force before and after (a value saved equal to the default changes nothing in practice, and the entry then has no field change).
-        changes: computeChanges({ nonBrowserRequests: before.nonBrowserRequests, sustainedLimits: before.sustainedLimits }, { nonBrowserRequests: next.nonBrowserRequests, sustainedLimits: next.sustainedLimits }),
+        changes: computeChanges({ nonBrowserRequests: before.nonBrowserRequests, sustainedLimits: before.sustainedLimits, mcpTokens: before.mcpTokens }, { nonBrowserRequests: next.nonBrowserRequests, sustainedLimits: next.sustainedLimits, mcpTokens: next.mcpTokens }),
         requestId: client.requestId,
         ...(client.ip === null ? {} : { ip: client.ip }),
       });

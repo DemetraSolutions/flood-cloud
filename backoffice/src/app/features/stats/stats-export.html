@@ -1,0 +1,28 @@
+<button
+  #trigger
+  fc-button
+  variant="secondary"
+  aria-haspopup="true"
+  [attr.aria-controls]="panelId"
+  [attr.aria-expanded]="open()"
+  [loading]="busy()"
+  [disabled]="unavailable()"
+  (click)="toggle()"
+>
+  {{ 'STATS.EXPORT.LABEL' | t }}
+</button>
+@if (open()) {
+  <ul class="entries" [id]="panelId" [attr.aria-label]="'STATS.EXPORT.MENU' | t">
+    @for (item of formats; track item.format) {
+      <li>
+        <button type="button" (click)="export(item.format)">{{ item.label | t }}</button>
+      </li>
+    }
+    <li>
+      <button type="button" (click)="printPage()">{{ 'STATS.EXPORT.PRINT' | t }}</button>
+    </li>
+  </ul>
+}
+@if (busy()) {
+  <fc-stats-progress-bar class="running" [progress]="progress()" (cancel)="cancel()" />
+}

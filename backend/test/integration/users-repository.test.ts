@@ -22,6 +22,20 @@ before(async () => {
 });
 after(() => ctx.cleanup());
 
+describe('findPin', () => {
+  it('reads the stored PIN of a user and nothing else, and null for a user with none, an empty or a non-text one, or no user', async () => {
+    const pins = new Map<number, unknown>([[9701, '246810'], [9702, null], [9703, ''], [9704, 1234], [9705, undefined]]);
+    for (const [n, pin] of pins) {
+      await users().insertOne(legacyUser(n, { pin }));
+    }
+    assert.equal(await repository.findPin(id(9701)), '246810');
+    for (const n of [9702, 9703, 9704, 9705]) {
+      assert.equal(await repository.findPin(id(n)), null, String(n));
+    }
+    assert.equal(await repository.findPin(new ObjectId()), null);
+  });
+});
+
 describe('findById', () => {
   it('reads a user in the domain model', async () => {
     const found = await repository.findById(id(5));

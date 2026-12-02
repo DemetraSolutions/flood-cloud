@@ -53,6 +53,7 @@ describe('ContactPage: creating a contact', () => {
       contactGroupId: null,
       priceListId: null,
       notes: null,
+      profilingOptOut: false,
       person: {
         firstName: 'Anna',
         lastName: 'Neri',

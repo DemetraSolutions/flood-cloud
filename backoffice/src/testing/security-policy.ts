@@ -8,6 +8,7 @@ import { SecurityPolicy } from '../app/features/security-policy/security-policy.
 export const POLICY: SecurityPolicy = {
   nonBrowserRequests: 'report',
   sustainedLimits: 'report',
-  sources: { nonBrowserRequests: 'default', sustainedLimits: 'default' },
+  mcpTokens: 'disabled',
+  sources: { nonBrowserRequests: 'default', sustainedLimits: 'default', mcpTokens: 'default' },
   limits: { perMinute: 300, perHour: 2000, perDay: 10000 },
 };

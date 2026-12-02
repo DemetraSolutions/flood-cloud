@@ -56,7 +56,12 @@ export function aSaleDetail(over: Partial<SaleDetail> = {}): SaleDetail {
       }),
     ],
     productsCount: 2,
-    totals: { total: 30, taxable: 24.59, tax: 5.41, discount: { adjustment: null, percentage: 0, value: 0 } },
+    totals: {
+      total: 30,
+      taxable: 24.59,
+      tax: 5.41,
+      discount: { adjustment: null, percentage: 0, value: 0 },
+    },
     payments: { cash: 30, electronic: 0, cheque: 0, tickets: 0, fidelityCredit: 0, unpaid: 0 },
     fiscalReceiptInfo: { date: '2026-11-20T10:31:00.000Z', report: 12, number: 345, amount: 30 },
     fidelityCardCode: 'CARD1',

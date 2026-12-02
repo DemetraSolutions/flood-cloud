@@ -1,3 +1,4 @@
+import { createMcpTokensRepository } from '../../src/modules/mcp-tokens/mcp-tokens.repository.ts';
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
@@ -17,7 +18,7 @@ import { Secret } from '../../src/shared/security/secret.ts';
 import { TEST_PEPPER, addUser as addBackofficeUser, startBackoffice } from '../helpers/backoffice.ts';
 import type { Backoffice } from '../helpers/backoffice.ts';
 import { memoryActivityLog } from '../helpers/activity.ts';
-import { LEGACY_MODULE_NAMES, fixtureId, legacyUser } from '../helpers/legacy-fixtures.ts';
+import { MATRIX_MODULE_NAMES, fixtureId, legacyUser } from '../helpers/legacy-fixtures.ts';
 import { openTestDatabases } from '../helpers/mongo.ts';
 import type { TestDatabases } from '../helpers/mongo.ts';
 import { principalOf } from '../helpers/principal.ts';
@@ -48,7 +49,7 @@ const failure = (reply: Awaited<ReturnType<typeof as.call>>) => as.failure(reply
 const invalid = (...details: Array<[string, string]>) => ({ status: 422, code: 'VALIDATION_ERROR', details: details.map(([field, issue]) => ({ field, issue })) });
 /** The modules of a response with every flag off except the given ones (`logs` has the read flag only). */
 const modulesOf = (on: Record<string, { r: boolean; w: boolean }>) =>
-  Object.fromEntries(LEGACY_MODULE_NAMES.map((module) => [module, on[module] ?? (module === 'logs' ? { r: false } : { r: false, w: false })]));
+  Object.fromEntries(MATRIX_MODULE_NAMES.map((module) => [module, on[module] ?? (module === 'logs' ? { r: false } : { r: false, w: false })]));
 const denied = { status: 403, code: 'FORBIDDEN', details: undefined };
 
 before(async () => {
@@ -105,7 +106,7 @@ describe('POST /v1/groups/{groupId}/users: a new user', () => {
       const expectedCompany = (scope['companyIds'] as string[])[0];
       assert.equal(document['companyId'] === null ? undefined : hex(document['companyId'] as ObjectId), expectedCompany);
       assert.deepEqual((document['placesId'] as ObjectId[]).map(hex), scope['placeIds']);
-      assert.deepEqual(Object.keys(document['permissions'] as Document).sort(), [...LEGACY_MODULE_NAMES, 'apps', 'status'].sort());
+      assert.deepEqual(Object.keys(document['permissions'] as Document).sort(), [...MATRIX_MODULE_NAMES, 'apps', 'status'].sort());
       assert.deepEqual([document['pin'], document['avatar'], document['description'], document['servicesId']], [null, null, null, []]);
 
       const creds = (await credentials().findOne({ _id: id }))!;
@@ -372,6 +373,45 @@ describe('POST /v1/groups/{groupId}/users: who may create whom', () => {
   });
 });
 
+describe('the crm module of the matrix of a new user', () => {
+  it('is handed out only by whoever holds it, and is written in the document as any other module (the 14th)', async () => {
+    const holder = await actor({ permissions: { ...FULL, crm: { r: true, w: false } } });
+    const absent = await actor({ permissions: { ...FULL } });
+    const request = (matrix: Document) => body({ role: 'CA', placeIds: undefined, companyIds: [hex(company(1))], permissions: { canManagePermissions: false, modules: matrix } });
+    const granted = await as.call(holder, 'POST', path(), request({ crm: { r: true } }));
+    assert.equal(granted.status, 201, JSON.stringify(granted.body));
+    assert.deepEqual(granted.body.data.permissions.modules['crm'], { r: true, w: false });
+    assert.deepEqual(((await stored(idOf(granted)))['permissions'] as Document)['crm'], { r: true, w: false });
+    assert.deepEqual(failure(await as.call(absent, 'POST', path(), request({ crm: { r: true } }))), denied);
+    // The flag that grants nothing is handed out only by whoever holds the flag itself.
+    assert.deepEqual(failure(await as.call(holder, 'POST', path(), request({ crm: { r: true, w: true } }))), denied);
+    assert.equal((await as.call(await actor({ permissions: { ...FULL, crm: { r: true, w: true } } }), 'POST', path(), request({ crm: { r: true, w: true } }))).status, 201);
+    // A matrix with no word about the module leaves it off, whatever the creator holds.
+    const silent = await as.call(holder, 'POST', path(), request({ users: { r: true } }));
+    assert.equal(silent.status, 201);
+    assert.deepEqual(silent.body.data.permissions.modules['crm'], { r: false, w: false });
+    // The module name is checked like the others: an unknown flag is refused.
+    assert.equal((await as.call(holder, 'POST', path(), request({ crm: { x: true } }))).status, 422);
+  });
+
+  it('gives the group administrator the module by default, which the PSA and a dealer may create (they hold none of the permissions of it, but set the users up)', async () => {
+    for (const creator of [office.cluster.psa, office.cluster.dealerA]) {
+      const created = await as.call(creator, 'POST', path(), body({ role: 'SA', placeIds: undefined }));
+      assert.equal(created.status, 201, JSON.stringify(created.body));
+      assert.deepEqual(created.body.data.permissions.modules['crm'], { r: true, w: true });
+      assert.deepEqual(((await stored(idOf(created)))['permissions'] as Document)['crm'], { r: true, w: true });
+    }
+    // They cannot give it to anybody else: not to a company or a place administrator, even when they ask for it.
+    for (const creator of [office.cluster.psa, office.cluster.dealerA]) {
+      const asked = await as.call(creator, 'POST', path(), body({ role: 'CA', placeIds: undefined, companyIds: [hex(company(1))], permissions: { modules: { crm: { r: true } } } }));
+      assert.deepEqual(failure(asked), denied);
+    }
+    // The other roles start without it.
+    const ca = await as.call(office.cluster.psa, 'POST', path(), body({ role: 'CA', placeIds: undefined, companyIds: [hex(company(1))] }));
+    assert.deepEqual(ca.body.data.permissions.modules['crm'], { r: false, w: false });
+  });
+});
+
 describe('platform users on /v1/users', () => {
   const psa = () => office.cluster.psa;
 
@@ -395,7 +435,7 @@ describe('platform users on /v1/users', () => {
 
 describe('creating a user is all or nothing', () => {
   const build = (overrides: Partial<Parameters<typeof createUsersService>[0]> = {}) => {
-    const repositories = { users: createUsersRepository(ctx.databases), credentials: createCredentialsRepository(ctx.databases), sessions: createSessionsRepository(ctx.databases) };
+    const repositories = { users: createUsersRepository(ctx.databases), credentials: createCredentialsRepository(ctx.databases), sessions: createSessionsRepository(ctx.databases), mcpTokens: createMcpTokensRepository(ctx.databases) };
     const activityLog = memoryActivityLog();
     return {
       activityLog,

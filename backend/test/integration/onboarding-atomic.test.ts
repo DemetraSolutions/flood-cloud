@@ -1,3 +1,4 @@
+import { createMcpTokensRepository } from '../../src/modules/mcp-tokens/mcp-tokens.repository.ts';
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { MongoServerError, ObjectId } from 'mongodb';
@@ -56,6 +57,7 @@ function serviceFailingAt(step: Step | null, extra: { readonly placeOutcome?: 'n
     users: createUsersRepository(databases),
     credentials: createCredentialsRepository(databases),
     sessions: createSessionsRepository(databases),
+    mcpTokens: createMcpTokensRepository(databases),
     directory: createGroupDirectoryRepository(databases),
     ...groupReaders(databases),
     dealers: createDealersRepository(databases),
@@ -80,6 +82,7 @@ function serviceFailingAt(step: Step | null, extra: { readonly placeOutcome?: 'n
       createStockIndex: (principal, access) => repository.createStockIndex(principal, access),
       createNumberingIndexes: (principal, access) => repository.createNumberingIndexes(principal, access),
       createSalesKeyIndex: (principal, access) => repository.createSalesKeyIndex(principal, access),
+      createStatsIndexes: (principal, access) => repository.createStatsIndexes(principal, access),
     },
     users: { prepareGroupAdmin: async (principal, input) => {
       const prepared = await usersService.prepareGroupAdmin(principal, input);
@@ -178,6 +181,7 @@ describe('the administrator of the new group', () => {
       users: { ...createUsersRepository(databases), ...users },
       credentials: createCredentialsRepository(databases),
       sessions: createSessionsRepository(databases),
+    mcpTokens: createMcpTokensRepository(databases),
       directory: createGroupDirectoryRepository(databases),
       ...groupReaders(databases),
       dealers: createDealersRepository(databases),

@@ -18,7 +18,10 @@ const P1 = '665f1c2e9b1d4a0012ab34d1';
 const P2 = '665f1c2e9b1d4a0012ab34d2';
 const ALL = ['products:read', 'products:update', 'profile:read'];
 
-const SEGMENT: Record<CatalogKind, string> = { departments: 'product-departments', brands: 'product-brands' };
+const SEGMENT: Record<CatalogKind, string> = {
+  departments: 'product-departments',
+  brands: 'product-brands',
+};
 const TEXT: Record<CatalogKind, string> = { departments: 'DEPARTMENTS', brands: 'BRANDS' };
 
 const base = {
@@ -50,7 +53,10 @@ const FOOD: Department = {
 };
 const BRAND = { ...base, id: '665f1c2e9b1d4a0012ab34c3', name: { it: 'Acme' }, enabled: true };
 
-const page = (data: CatalogEntry[], next: string | null = null) => ({ data, page: { limit: 25, next } });
+const page = (data: CatalogEntry[], next: string | null = null) => ({
+  data,
+  page: { limit: 25, next },
+});
 
 async function render(
   kind: CatalogKind,
@@ -101,12 +107,19 @@ async function render(
   const params = (req: ReturnType<typeof request>) =>
     Object.fromEntries(req.request.params.keys().map((k) => [k, req.request.params.get(k)]));
   const cells = (row: number) =>
-    [...root.querySelectorAll('tbody tr')[row]!.querySelectorAll('th, td')].map((c) => c.textContent?.trim());
+    [...root.querySelectorAll('tbody tr')[row]!.querySelectorAll('th, td')].map((c) =>
+      c.textContent?.trim(),
+    );
   const headers = () => [...root.querySelectorAll('thead th')].map((c) => c.textContent?.trim());
   const search = () => new URL(TestBed.inject(Router).url, 'http://x').searchParams;
   const dialogButton = (text: string) =>
-    [...root.querySelectorAll<HTMLButtonElement>('dialog[open] button')].find((b) => b.textContent?.trim() === text)!;
-  const toasts = () => TestBed.inject(ToastService).toasts().map((t) => `${t.kind}: ${t.message}`);
+    [...root.querySelectorAll<HTMLButtonElement>('dialog[open] button')].find(
+      (b) => b.textContent?.trim() === text,
+    )!;
+  const toasts = () =>
+    TestBed.inject(ToastService)
+      .toasts()
+      .map((t) => `${t.kind}: ${t.message}`);
   return { root, view, request, flush, params, cells, headers, search, dialogButton, toasts, list };
 }
 
@@ -133,7 +146,12 @@ describe('CatalogList', () => {
         'PRODUCT_CATALOG.COLUMN.TAX',
         'PRODUCT_CATALOG.COLUMN.STATE',
       ]);
-      expect(cells(0).slice(0, 4)).toEqual(['12', 'Bibite', '22% - Rep.3 | Ordinaria', 'PRODUCT_CATALOG.STATE.ENABLED']);
+      expect(cells(0).slice(0, 4)).toEqual([
+        '12',
+        'Bibite',
+        '22% - Rep.3 | Ordinaria',
+        'PRODUCT_CATALOG.STATE.ENABLED',
+      ]);
       expect(cells(1).slice(0, 4)).toEqual(['', 'Food', '', 'PRODUCT_CATALOG.STATE.DISABLED']);
       expect([...root.querySelectorAll('tbody a')].map((a) => a.getAttribute('href'))).toEqual([
         `/groups/${GROUP}/product-departments/${DRINKS.id}`,
@@ -146,11 +164,20 @@ describe('CatalogList', () => {
         'departments',
         '?q=%20bib%20&sort=-code&limit=50&cursor=abc&enabled=false',
       );
-      expect(params(request())).toEqual({ limit: '50', sort: '-code', q: 'bib', enabled: 'false', cursor: 'abc' });
+      expect(params(request())).toEqual({
+        limit: '50',
+        sort: '-code',
+        q: 'bib',
+        enabled: 'false',
+        cursor: 'abc',
+      });
     });
 
     it('ignores invalid sort, size and state, and an empty search', async () => {
-      const { request, params } = await render('departments', '?sort=price&limit=7&enabled=x&q=%20');
+      const { request, params } = await render(
+        'departments',
+        '?sort=price&limit=7&enabled=x&q=%20',
+      );
       expect(params(request())).toEqual({ limit: '25', sort: 'name' });
     });
 
@@ -186,7 +213,10 @@ describe('CatalogList', () => {
       req.flush(page([BRAND]));
       await view();
       expect(root.querySelector('h1')?.textContent).toBe('PRODUCT_CATALOG.BRANDS.TITLE');
-      expect(headers().slice(0, 2)).toEqual(['PRODUCT_CATALOG.COLUMN.NAME', 'PRODUCT_CATALOG.COLUMN.STATE']);
+      expect(headers().slice(0, 2)).toEqual([
+        'PRODUCT_CATALOG.COLUMN.NAME',
+        'PRODUCT_CATALOG.COLUMN.STATE',
+      ]);
       expect(cells(0).slice(0, 2)).toEqual(['Acme', 'PRODUCT_CATALOG.STATE.ENABLED']);
       expect(root.querySelector('tbody a')?.getAttribute('href')).toBe(
         `/groups/${GROUP}/product-brands/${BRAND.id}`,
@@ -214,7 +244,8 @@ describe('CatalogList', () => {
 
   describe.each(['departments', 'brands'] as const)('%s page', (kind) => {
     const text = TEXT[kind];
-    const ENTRY: CatalogEntry = kind === 'departments' ? { ...DRINKS, id: BRAND.id, name: { it: 'Acme' } } : BRAND;
+    const ENTRY: CatalogEntry =
+      kind === 'departments' ? { ...DRINKS, id: BRAND.id, name: { it: 'Acme' } } : BRAND;
 
     it('offers "new" and "delete" only with products:update', async () => {
       const allowed = await render(kind);
@@ -248,11 +279,15 @@ describe('CatalogList', () => {
       await flush([]);
       const empty = root.querySelector('fc-empty-state')!;
       expect(empty.textContent).toContain(`PRODUCT_CATALOG.${text}.EMPTY`);
-      expect(empty.querySelector('a')?.getAttribute('href')).toBe(`/groups/${GROUP}/${SEGMENT[kind]}/new`);
+      expect(empty.querySelector('a')?.getAttribute('href')).toBe(
+        `/groups/${GROUP}/${SEGMENT[kind]}/new`,
+      );
     });
 
     it('does not offer to create without products:update', async () => {
-      const { flush, root } = await render(kind, '', { permissions: ['products:read', 'profile:read'] });
+      const { flush, root } = await render(kind, '', {
+        permissions: ['products:read', 'profile:read'],
+      });
       await flush([]);
       expect(root.querySelector('fc-empty-state a')).toBeNull();
     });
@@ -300,7 +335,9 @@ describe('CatalogList', () => {
     it('changes the page size and walks the pages back and forth', async () => {
       const { flush, root, view, search } = await render(kind);
       await flush([ENTRY], 'c1');
-      const [previous, next] = [...root.querySelectorAll<HTMLButtonElement>('fc-cursor-paginator .buttons button')];
+      const [previous, next] = [
+        ...root.querySelectorAll<HTMLButtonElement>('fc-cursor-paginator .buttons button'),
+      ];
       expect(previous!.disabled).toBe(true);
       next!.click();
       await view();
@@ -375,15 +412,21 @@ describe('CatalogList', () => {
         await view.view();
         const dialog = view.root.querySelector('dialog')!;
         expect(dialog.textContent).toContain(`PRODUCT_CATALOG.${text}.DELETE.TITLE`);
-        expect(dialog.textContent).toContain(`PRODUCT_CATALOG.${text}.DELETE.CONFIRM {"name":"Acme"}`);
-        expect(view.dialogButton('PRODUCT_CATALOG.DELETE.ACTION').getAttribute('data-variant')).toBe('danger');
+        expect(dialog.textContent).toContain(
+          `PRODUCT_CATALOG.${text}.DELETE.CONFIRM {"name":"Acme"}`,
+        );
+        expect(
+          view.dialogButton('PRODUCT_CATALOG.DELETE.ACTION').getAttribute('data-variant'),
+        ).toBe('danger');
         view.dialogButton('PRODUCT_CATALOG.DELETE.ACTION').click();
         await view.view();
         const req = backend().expectOne(`${view.list}${item}`);
         expect(req.request.method).toBe('DELETE');
         req.flush(null, { status: 204, statusText: 'No Content' });
         await view.view();
-        expect(view.toasts()).toEqual([`success: PRODUCT_CATALOG.${text}.DELETE.DONE {"name":"Acme"}`]);
+        expect(view.toasts()).toEqual([
+          `success: PRODUCT_CATALOG.${text}.DELETE.DONE {"name":"Acme"}`,
+        ]);
         expect(dialog.hasAttribute('open')).toBe(false);
         await view.flush([]);
       });
@@ -399,7 +442,10 @@ describe('CatalogList', () => {
       });
 
       it('lists the products that use the entry when the server refuses with 409, by name when known', async () => {
-        const lookup = vi.fn().mockResolvedValue({ data: [{ id: P1, name: 'Acqua' }], page: { limit: 100, next: null } });
+        const lookup = vi.fn().mockResolvedValue({
+          data: [{ id: P1, name: 'Acqua' }],
+          page: { limit: 100, next: null },
+        });
         const view = await askFor([{ provide: ReferenceStore, useValue: { page: lookup } }]);
         backend()
           .expectOne(`${view.list}${item}`)
@@ -417,8 +463,13 @@ describe('CatalogList', () => {
         expect(blocked.querySelector('h2')?.textContent).toContain(
           `PRODUCT_CATALOG.${text}.DELETE.BLOCKED_TITLE {"name":"Acme"}`,
         );
-        expect(blocked.querySelector('p')?.textContent).toBe(`PRODUCT_CATALOG.${text}.DELETE.BLOCKED_MESSAGE`);
-        expect([...blocked.querySelectorAll('li')].map((li) => li.textContent)).toEqual(['Acqua', P2]);
+        expect(blocked.querySelector('p')?.textContent).toBe(
+          `PRODUCT_CATALOG.${text}.DELETE.BLOCKED_MESSAGE`,
+        );
+        expect([...blocked.querySelectorAll('li')].map((li) => li.textContent)).toEqual([
+          'Acqua',
+          P2,
+        ]);
         expect(view.root.querySelector('dialog')?.hasAttribute('open')).toBe(false);
         expect(view.toasts()).toEqual([]);
         blocked.querySelector('button')!.click();
@@ -445,7 +496,10 @@ describe('CatalogList', () => {
       it('falls back to the ids when the names cannot be read, and says so in the log', async () => {
         const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
         const view = await askFor([
-          { provide: ReferenceStore, useValue: { page: vi.fn().mockRejectedValue(new Error('down')) } },
+          {
+            provide: ReferenceStore,
+            useValue: { page: vi.fn().mockRejectedValue(new Error('down')) },
+          },
         ]);
         backend()
           .expectOne(`${view.list}${item}`)
@@ -454,7 +508,9 @@ describe('CatalogList', () => {
             statusText: 'x',
           });
         await view.view();
-        expect([...view.root.querySelectorAll('.blocked li')].map((li) => li.textContent)).toEqual([P1]);
+        expect([...view.root.querySelectorAll('.blocked li')].map((li) => li.textContent)).toEqual([
+          P1,
+        ]);
         expect(warn).toHaveBeenCalled();
       });
 
@@ -464,10 +520,12 @@ describe('CatalogList', () => {
         ['NOT_FOUND', 'ERRORS.API.NOT_FOUND'],
       ])('shows a %s refusal in a toast and reads the list again', async (code, message) => {
         const view = await askFor();
-        backend().expectOne(`${view.list}${item}`).flush(errorBody(code), {
-          status: code === 'FORBIDDEN' ? 403 : code === 'CONFLICT' ? 409 : 404,
-          statusText: 'x',
-        });
+        backend()
+          .expectOne(`${view.list}${item}`)
+          .flush(errorBody(code), {
+            status: code === 'FORBIDDEN' ? 403 : code === 'CONFLICT' ? 409 : 404,
+            statusText: 'x',
+          });
         await view.view();
         expect(view.toasts()).toEqual([`error: ${message}`]);
         expect(view.root.querySelector('.blocked')).toBeNull();

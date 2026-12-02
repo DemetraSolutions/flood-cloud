@@ -31,6 +31,7 @@ function build(users: Partial<UsersRepository>, groupFind: GroupSummaryRepositor
     users: unexpected,
     credentials: { find: () => Promise.resolve(null), recordFailure: () => Promise.reject(new Error('unexpected')), recordSuccess: () => Promise.reject(new Error('unexpected')), upsertPassword: () => Promise.reject(new Error('unexpected')), isPasswordChangeRequired: () => Promise.resolve(false), clearLock: () => Promise.reject(new Error('unexpected')), delete: () => Promise.reject(new Error('unexpected')) },
     sessions: {} as MeServiceDeps['sessions'],
+    mcpTokens: { revokeAllOfUser: () => Promise.resolve(0) },
     groups: { find: groupFind },
     groupOptions: { read: () => Promise.resolve(null) },
     dealers: { findSummary: () => Promise.resolve(null) },
@@ -90,6 +91,7 @@ describe('MeService: password change without a client address', () => {
       } as unknown as UsersRepository,
       credentials: { find: () => Promise.resolve(null), upsertPassword: () => Promise.resolve(void writes.push('credentials')) } as unknown as MeServiceDeps['credentials'],
       sessions: { revokeAllOfUser: () => Promise.resolve(0) } as unknown as MeServiceDeps['sessions'],
+      mcpTokens: { revokeAllOfUser: () => Promise.resolve(0) },
       groups: { find: () => Promise.resolve(null) },
       groupOptions: { read: () => Promise.resolve(null) },
       dealers: { findSummary: () => Promise.resolve(null) },
@@ -135,6 +137,7 @@ describe('MeService: a new password equal to the current one after NFC', () => {
         users: { findLoginRecordById: () => Promise.resolve({ ...mapped(), legacyPasswordHash: legacyPasswordHash(current!, pepper) }) } as unknown as UsersRepository,
         credentials: { find: () => Promise.resolve(null) } as unknown as MeServiceDeps['credentials'],
         sessions: {} as MeServiceDeps['sessions'],
+        mcpTokens: { revokeAllOfUser: () => Promise.resolve(0) },
         groups: { find: () => Promise.resolve(null) },
         groupOptions: { read: () => Promise.resolve(null) },
         dealers: { findSummary: () => Promise.resolve(null) },
@@ -151,6 +154,7 @@ describe('MeService: the PIN of a user without a group and without a client addr
     const pepper = new Secret('unit-test-pepper');
     const activityLog = memoryActivityLog();
     const writes: Array<Record<string, unknown>> = [];
+    const ended: ObjectId[] = [];
     const service = createMeService({
       config: { legacyPasswordPepper: pepper, legacyPasswordCoexistence: true },
       users: {
@@ -158,7 +162,8 @@ describe('MeService: the PIN of a user without a group and without a client addr
         updateOwned: (_id: unknown, update: { $set: Record<string, unknown> }) => Promise.resolve(writes.push(update.$set) === 1),
       } as unknown as UsersRepository,
       credentials: { find: () => Promise.resolve(null) } as unknown as MeServiceDeps['credentials'],
-      sessions: {} as MeServiceDeps['sessions'],
+      sessions: { endAllStatsUm: (userId: ObjectId) => Promise.resolve(ended.push(userId) && 0) } as unknown as MeServiceDeps['sessions'],
+      mcpTokens: { revokeAllOfUser: () => Promise.resolve(0) },
       groups: { find: () => Promise.resolve(null) },
       groupOptions: { read: () => Promise.resolve(null) },
       dealers: { findSummary: () => Promise.resolve(null) },
@@ -167,11 +172,13 @@ describe('MeService: the PIN of a user without a group and without a client addr
     });
     await service.changePin(principalOf('PSA'), { currentPassword: 'the current passphrase', pin: '4321' }, { requestId: 'req-12345678', ip: null, userAgent: null });
     assert.equal(writes[0]!['pin'], '4321');
+    assert.equal(ended.length, 1, 'the UM elevations end after the write');
     const entry = activityLog.entries[0]!;
     assert.deepEqual([entry.action, 'ip' in entry, 'groupId' in entry], ['user.updated', false, false]);
     assert.ok(!JSON.stringify(entry).includes('4321'));
     // The user disappeared between the password check and the write: nothing is recorded as done.
     await assert.rejects(service.changePin(principalOf('PSA'), { currentPassword: 'the current passphrase', pin: '9876' }, { requestId: 'req-12345679', ip: null, userAgent: null }), { code: 'NOT_FOUND' });
     assert.equal(activityLog.entries.length, 1);
+    assert.equal(ended.length, 1, 'a write that did not happen ends nothing');
   });
 });

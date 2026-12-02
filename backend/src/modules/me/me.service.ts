@@ -18,6 +18,8 @@ import type { LoginRecord, User } from '../users/user.types.ts';
 import type { UsersRepository } from '../users/users.repository.ts';
 import { auditSessionsRevoked } from '../sessions/session-audit.ts';
 import type { Session, SessionsRepository } from '../sessions/sessions.repository.ts';
+import { auditMcpTokensRevoked } from '../mcp-tokens/mcp-tokens.audit.ts';
+import type { McpTokensRepository } from '../mcp-tokens/mcp-tokens.repository.ts';
 import type { ChangePasswordBody, ChangePinBody, PatchMeBody } from './me.schemas.ts';
 import type { GroupSummaryRepository } from './group-summary.repository.ts';
 import { toProfile } from './profile.ts';
@@ -40,19 +42,21 @@ export interface MeService {
    * Reads the profile.
    *
    * @param principal The authenticated user.
+   * @param statsUmUntil End of the UM elevation of the statistics of the session of the request (`res.locals.statsUmUntil`), `null` or absent when it is off.
    * @throws {AppError} `NOT_FOUND` if the user disappeared since the authentication.
    */
-  getProfile(principal: AuthPrincipal): Promise<Profile>;
+  getProfile(principal: AuthPrincipal, statsUmUntil?: Date | null): Promise<Profile>;
   /**
    * Updates the personal fields (JSON Merge Patch) and records `user.updated` with the field changes.
    *
    * @param principal The authenticated user.
    * @param changes Validated, non-empty changes.
    * @param client Request context.
+   * @param statsUmUntil End of the UM elevation of the session of the request, `null` or absent when it is off.
    * @returns The updated profile.
    * @throws {AppError} `VALIDATION_ERROR` for an empty patch; `NOT_FOUND` if the user disappeared.
    */
-  updateProfile(principal: AuthPrincipal, changes: PatchMeBody, client: ClientContext): Promise<Profile>;
+  updateProfile(principal: AuthPrincipal, changes: PatchMeBody, client: ClientContext, statsUmUntil?: Date | null): Promise<Profile>;
   /**
    * Changes the password: checks the current one (no progressive lock, but a dedicated rate limit on
    * the route; a wrong one is logged as `auth.passwordCheckFailed`), applies the policy, writes the legacy hash while the legacy coexists (removes it otherwise), then the scrypt
@@ -68,7 +72,8 @@ export interface MeService {
   /**
    * Sets or removes the PIN of the user. The current password confirms who asks, with the same check as the password change (a wrong one is logged
    * as `auth.passwordCheckFailed`, on a route with the same dedicated rate limit). The PIN is not a session credential, so no session is ended; it is
-   * written as the POS needs it and never returned or logged: the activity log records only whether it is set.
+   * written as the POS needs it and never returned or logged: the activity log records only whether it is set. Setting or removing the PIN also ends the UM elevation of the statistics
+   * on every session of the user (the current one included), recorded by the same `user.updated` event.
    *
    * @param principal The authenticated user.
    * @param input Current password and the new PIN (`null` removes it).
@@ -100,6 +105,8 @@ export interface MeServiceDeps {
   readonly users: UsersRepository;
   readonly credentials: CredentialsRepository;
   readonly sessions: SessionsRepository;
+  /** The MCP tokens of the user: all of them are revoked when he changes his password. */
+  readonly mcpTokens: Pick<McpTokensRepository, 'revokeAllOfUser'>;
   readonly groups: GroupSummaryRepository;
   /** The favorites lists of the group, to verify the POS preferences. */
   readonly groupOptions: GroupOptionsReader;
@@ -138,10 +145,10 @@ const toSessionView = (session: Session, currentSessionId: ObjectId): SessionVie
  * @param deps Repositories, configuration, activity log and clock.
  */
 export function createMeService(deps: MeServiceDeps): MeService {
-  const { config, users, credentials, sessions, groups, groupOptions, dealers, activityLog } = deps;
+  const { config, users, credentials, sessions, mcpTokens, groups, groupOptions, dealers, activityLog } = deps;
   const date = (): Date => new Date(deps.now());
 
-  const load = async (principal: AuthPrincipal): Promise<Profile> => {
+  const load = async (principal: AuthPrincipal, statsUmUntil: Date | null = null): Promise<Profile> => {
     const mapped = await users.findById(principal.userId);
     if (mapped === null) {
       throw new AppError('NOT_FOUND');
@@ -149,7 +156,7 @@ export function createMeService(deps: MeServiceDeps): MeService {
     const groupId = principal.scope.kind === 'group' || principal.scope.kind === 'companies' || principal.scope.kind === 'places' ? principal.scope.groupId : null;
     const stored = await credentials.find(principal.userId);
     const dealer = principal.role === 'D' ? await dealers.findSummary(principal.userId) : null;
-    return toProfile(mapped.user, principal, groupId === null ? null : await groups.find(groupId), dealer, stored?.mustChangePassword === true);
+    return toProfile(mapped.user, principal, groupId === null ? null : await groups.find(groupId), dealer, stored?.mustChangePassword === true, statsUmUntil);
   };
 
   /** Checks the current password of the authenticated user, logging a wrong one; returns his login record. */
@@ -182,9 +189,9 @@ export function createMeService(deps: MeServiceDeps): MeService {
   };
 
   return {
-    getProfile: load,
+    getProfile: (principal, statsUmUntil) => load(principal, statsUmUntil ?? null),
 
-    updateProfile: async (principal, changes, client) => {
+    updateProfile: async (principal, changes, client, statsUmUntil) => {
       if (Object.keys(changes).length === 0) {
         throw new AppError('VALIDATION_ERROR', { details: [{ field: '(body)', issue: 'required' }] });
       }
@@ -200,7 +207,7 @@ export function createMeService(deps: MeServiceDeps): MeService {
       if (!(await users.updateOwned(principal.userId, toLegacyUpdate(changes, date())))) {
         throw new AppError('NOT_FOUND');
       }
-      const profile = await load(principal);
+      const profile = await load(principal, statsUmUntil ?? null);
       await recordDataChange(activityLog, {
         actor: actorOf(principal),
         ...(principal.groupId === null ? {} : { groupId: principal.groupId }),
@@ -233,6 +240,8 @@ export function createMeService(deps: MeServiceDeps): MeService {
       await users.updateOwned(principal.userId, toLegacyUpdate({ password: change.legacyHash }, now));
       await credentials.upsertPassword(principal.userId, { passwordHash: change.passwordHash, legacyHashFingerprint: change.legacyHashFingerprint, passwordChanged: true, mustChangePassword: false, now });
       const revoked = await sessions.revokeAllOfUser(principal.userId, 'passwordChanged', now, sessionId);
+      // Every MCP token goes with the old password, the current session has none: a token is a credential of its own that the new password must not leave alive.
+      const revokedTokens = await mcpTokens.revokeAllOfUser(principal.userId, 'passwordChanged', now);
       await users.clearLegacyTokens(principal.userId);
       const groupId = principal.groupId === null ? {} : { groupId: principal.groupId };
       await recordDataChange(activityLog, {
@@ -248,6 +257,9 @@ export function createMeService(deps: MeServiceDeps): MeService {
       if (revoked > 0) {
         await auditSessionsRevoked(activityLog, { actor: actorOf(principal), groupId: principal.groupId, reason: 'passwordChanged', client });
       }
+      if (revokedTokens > 0) {
+        await auditMcpTokensRevoked(activityLog, { actor: actorOf(principal), groupId: principal.groupId, resource: { type: 'user', id: principal.userId }, reason: 'passwordChanged', count: revokedTokens, client });
+      }
     },
 
     changePin: async (principal, { currentPassword, pin }, client) => {
@@ -255,6 +267,8 @@ export function createMeService(deps: MeServiceDeps): MeService {
       if (!(await users.updateOwned(principal.userId, toLegacyUpdate({ pin }, date())))) {
         throw new AppError('NOT_FOUND');
       }
+      // The UM elevations were granted with the old PIN: they end with it, on every session of the user (the audit is the `user.updated` below).
+      await sessions.endAllStatsUm(principal.userId);
       await recordDataChange(activityLog, {
         actor: actorOf(principal),
         ...(principal.groupId === null ? {} : { groupId: principal.groupId }),

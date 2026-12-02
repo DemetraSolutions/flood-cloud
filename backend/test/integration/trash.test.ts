@@ -1,3 +1,4 @@
+import { createMcpTokensRepository } from '../../src/modules/mcp-tokens/mcp-tokens.repository.ts';
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { ObjectId } from 'mongodb';
@@ -611,7 +612,7 @@ describe('a concurrent restore during a bulk delete', () => {
         },
       },
       credentials: createCredentialsRepository(ctx.databases),
-      sessions: createSessionsRepository(ctx.databases),
+      sessions: createSessionsRepository(ctx.databases), mcpTokens: createMcpTokensRepository(ctx.databases),
       directory: createGroupDirectoryRepository(ctx.databases),
       ...groupReaders(ctx.databases),
       dealers: createDealersRepository(ctx.databases),

@@ -1,0 +1,32 @@
+<div class="no-print">
+  <fc-tab-list
+    idPrefix="stats-tgm"
+    [label]="'STATS.TGM.TABS' | t"
+    [tabs]="tabs()"
+    [active]="active()"
+    (activeChange)="select($event)"
+  />
+</div>
+<div
+  role="tabpanel"
+  tabindex="0"
+  id="stats-tgm-panel"
+  [attr.aria-labelledby]="'stats-tgm-tab-' + active()"
+>
+  @if (active() === 'products') {
+    <div class="picker no-print">
+      <fc-select
+        [label]="'STATS.TGM.FILTER' | t"
+        [options]="options()"
+        [value]="chosen()"
+        (valueChange)="pick($event)"
+      />
+    </div>
+  }
+  <fc-stats-view
+    [view]="view()"
+    [counting]="counting()"
+    (open)="opened($event)"
+    (answered)="answered($event)"
+  />
+</div>

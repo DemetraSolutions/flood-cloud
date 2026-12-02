@@ -12,6 +12,7 @@ import { Group, TimeSlot } from './group.types';
 const GROUP = fakeGroup();
 const NAME = 'GROUP_SETTINGS.GENERAL.NAME';
 const DESCRIPTION = 'GROUP_SETTINGS.GENERAL.DESCRIPTION';
+const CRM = 'GROUP_SETTINGS.GENERAL.CRM_MONTHS';
 const OPENING = 'GROUP_SETTINGS.GENERAL.OPENING_TIME';
 const COMPRESS = 'GROUP_SETTINGS.GENERAL.COMPRESS';
 const DEMO = 'GROUP_SETTINGS.GENERAL.DEMO';
@@ -101,7 +102,7 @@ describe('GroupGeneral', () => {
       const { control, box, root } = await render({
         group: fakeGroup({
           description: null,
-          statsSettings: { openingTime: null, compressProductsCategories: true, timeSlots: [] },
+          statsSettings: { openingTime: null, compressProductsCategories: true, timeSlots: [], crmProfilingMonths: 12 },
         }),
       });
       expect(control(DESCRIPTION).value).toBe('');
@@ -123,7 +124,7 @@ describe('GroupGeneral', () => {
 
     it('accepts the focus leaving every other field', async () => {
       const { control, languageBox, view, save } = await render();
-      for (const label of [DESCRIPTION, OPENING, COMPRESS, DEMO, FROM(1), TO(1)]) {
+      for (const label of [DESCRIPTION, OPENING, CRM, COMPRESS, DEMO, FROM(1), TO(1)]) {
         control(label).dispatchEvent(new Event('blur'));
       }
       languageBox('it').dispatchEvent(new Event('blur'));
@@ -169,8 +170,8 @@ describe('GroupGeneral', () => {
       button('GROUP_SETTINGS.GENERAL.ADD_SLOT')!.click();
       await view();
       expect(root.querySelectorAll('.slot')).toHaveLength(2);
-      expect(control(FROM(2)).value).toBe('09:00');
-      expect(control(TO(2)).value).toBe('10:00');
+      expect(control(FROM(2)).value).toBe('13:00');
+      expect(control(TO(2)).value).toBe('14:00');
       await submit();
       const request = patch();
       expect(request.request.body).toEqual({
@@ -182,13 +183,29 @@ describe('GroupGeneral', () => {
           compressProductsCategories: true,
           timeSlots: [
             { from: '06:00', to: '13:00' },
-            { from: '09:00', to: '10:00' },
+            { from: '13:00', to: '14:00' },
           ],
         },
         demo: true,
       });
       request.flush({ data: fakeGroup() });
       await view();
+    });
+
+    it('proposes a new slot where the last one ends, from midnight after 24:00, or at 09:00 without slots', async () => {
+      const { type, view, control, button, root } = await render();
+      await type(TO(1), '24:00');
+      button('GROUP_SETTINGS.GENERAL.ADD_SLOT')!.click();
+      await view();
+      expect(control(FROM(2)).value).toBe('00:00');
+      expect(control(TO(2)).value).toBe('01:00');
+      button('GROUP_SETTINGS.GENERAL.REMOVE')!.click();
+      button('GROUP_SETTINGS.GENERAL.REMOVE')!.click();
+      await view();
+      expect(root.querySelectorAll('.slot')).toHaveLength(0);
+      button('GROUP_SETTINGS.GENERAL.ADD_SLOT')!.click();
+      await view();
+      expect(control(FROM(1)).value).toBe('09:00');
     });
 
     it('removes a slot', async () => {
@@ -232,11 +249,17 @@ describe('GroupGeneral', () => {
       expect(error(DESCRIPTION)).toBe('FORM.ISSUE.MAX_LENGTH');
     });
 
-    it('refuses a slot that ends before it starts', async () => {
-      const { type, submit, error } = await render();
-      await type(TO(1), '06:00');
+    it('accepts a slot across midnight, as the server decides', async () => {
+      const { type, submit, patch, view, root } = await render();
+      await type(TO(1), '02:00');
       await submit();
-      expect(error(TO(1))).toBe('FORM.ISSUE.INCORRECT');
+      const request = patch();
+      expect(request.request.body).toEqual({
+        statsSettings: { timeSlots: [{ from: '06:00', to: '02:00' }] },
+      });
+      expect(root.querySelector('.slot + .note[role=alert]')).toBeNull();
+      request.flush({ data: fakeGroup() });
+      await view();
     });
 
     it('refuses too many languages', async () => {
@@ -256,6 +279,7 @@ describe('GroupGeneral', () => {
             openingTime: null,
             compressProductsCategories: false,
             timeSlots: slots(48),
+            crmProfilingMonths: 12,
           },
         }),
       });
@@ -278,11 +302,38 @@ describe('GroupGeneral', () => {
             openingTime: null,
             compressProductsCategories: false,
             timeSlots: slots(49),
+            crmProfilingMonths: 12,
           },
         }),
       });
       await submit();
       expect(root.querySelector('.note[role=alert]')?.textContent).toContain('FORM.ISSUE.TOO_MANY');
+    });
+  });
+
+  describe('CRM profiling window', () => {
+    it('shows the stored value and sends a changed one', async () => {
+      const { control, type, submit, patch, view } = await render();
+      expect(control(CRM).value).toBe('12');
+      await type(CRM, '24');
+      await submit();
+      const request = patch();
+      expect(request.request.body).toEqual({ statsSettings: { crmProfilingMonths: 24 } });
+      request.flush({ data: fakeGroup() });
+      await view();
+    });
+
+    it.each([
+      ['', 'REQUIRED'],
+      ['abc', 'TYPE'],
+      ['1.5', 'TYPE'],
+      ['0', 'MINIMUM'],
+      ['37', 'MAXIMUM'],
+    ])('refuses "%s"', async (value, issue) => {
+      const { type, submit, error } = await render();
+      await type(CRM, value);
+      await submit();
+      expect(error(CRM)).toBe(`FORM.ISSUE.${issue}`);
     });
   });
 
@@ -307,7 +358,9 @@ describe('GroupGeneral', () => {
         { field: 'statsSettings.openingTime', issue: 'pattern' },
         { field: 'statsSettings.timeSlots.0.to', issue: 'incorrect' },
         { field: 'description', issue: 'maxLength' },
+        { field: 'statsSettings.crmProfilingMonths', issue: 'maximum' },
       ]);
+      expect(error(CRM)).toBe('FORM.ISSUE.MAXIMUM');
       expect(error(NAME)).toBe('FORM.ISSUE.TAKEN');
       expect(error('GROUP_SETTINGS.GENERAL.OPENING_TIME')).toBe('FORM.ISSUE.PATTERN');
       expect(error(DESCRIPTION)).toBe('FORM.ISSUE.MAX_LENGTH');
@@ -319,14 +372,21 @@ describe('GroupGeneral', () => {
     it('shows languages and slots errors on their groups', async () => {
       const { root } = await rejected(422, 'VALIDATION_ERROR', [
         { field: 'languages.2', issue: 'enum' },
-        { field: 'statsSettings.timeSlots.1.to', issue: 'incorrect' },
+        { field: 'statsSettings.timeSlots', issue: 'gap' },
       ]);
       expect(root.querySelector('fc-language-picker fieldset > .error')?.textContent).toContain(
         'FORM.ISSUE.ENUM',
       );
-      expect(root.querySelector('.note[role=alert]')?.textContent).toContain(
-        'FORM.ISSUE.INCORRECT',
-      );
+      expect(root.querySelector('.note[role=alert]')?.textContent).toContain('FORM.ISSUE.GAP');
+    });
+
+    it('puts an issue of one slot next to its row', async () => {
+      const { root } = await rejected(422, 'VALIDATION_ERROR', [
+        { field: 'statsSettings.timeSlots.0', issue: 'overlap' },
+      ]);
+      const row = root.querySelector('.slot')!;
+      expect(row.nextElementSibling?.textContent).toContain('FORM.ISSUE.OVERLAP');
+      expect(root.querySelectorAll('.slot + .note[role=alert]')).toHaveLength(1);
     });
 
     it('puts a 422 detail on the compress and demo fields', async () => {

@@ -1,0 +1,9 @@
+<details [open]="opened()" (toggle)="onToggle($event)">
+  <summary>{{ title() }}</summary>
+  @if (drawn()) {
+    <div class="body">
+      <fc-stats-advanced-items [items]="items()" />
+      <ng-content />
+    </div>
+  }
+</details>

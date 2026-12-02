@@ -11,6 +11,8 @@ import { settleItem } from '../../shared/trash/trash.ts';
 import type { TrashItemOutcome } from '../../shared/trash/trash.ts';
 import { auditSessionsRevoked } from '../sessions/session-audit.ts';
 import type { SessionsRepository } from '../sessions/sessions.repository.ts';
+import { auditMcpTokensRevoked } from '../mcp-tokens/mcp-tokens.audit.ts';
+import type { McpTokensRepository } from '../mcp-tokens/mcp-tokens.repository.ts';
 import type { UsersRepository } from '../users/users.repository.ts';
 import { changesOf, forbiddenFields } from './group-changes.ts';
 import { changeSnapshot, toLegacyUpdate, toResponse } from './group.mapper.ts';
@@ -83,6 +85,8 @@ export interface GroupsServiceDeps {
   readonly groups: ManagedGroupsRepository;
   readonly users: Pick<UsersRepository, 'findIdsOfGroup' | 'clearLegacyTokensOfMany'>;
   readonly sessions: Pick<SessionsRepository, 'revokeAllOfUsers'>;
+  /** The MCP tokens of the users of the group are revoked with their sessions, in the same batches. */
+  readonly mcpTokens: Pick<McpTokensRepository, 'revokeAllOfUsers'>;
   readonly activityLog: ActivityLog;
   readonly logger: Logger;
   /** Runs the work in a transaction on the common cluster, where users and sessions live. */
@@ -94,6 +98,12 @@ export interface GroupsServiceDeps {
 /** Who sees, in the detail of a group, the settings of its public API: the PSA and the dealers (the group administrator does not manage the keys). */
 const seesPublicApi = (principal: AuthPrincipal): boolean => principal.role === 'PSA' || principal.role === 'D';
 
+/** What ending the sessions of a group revoked: sessions and MCP tokens. */
+interface Revoked {
+  sessions: number;
+  mcpTokens: number;
+}
+
 type StateAction = 'group.suspended' | 'group.reactivated' | 'group.trashed' | 'group.restored';
 
 /**
@@ -102,7 +112,7 @@ type StateAction = 'group.suspended' | 'group.reactivated' | 'group.trashed' | '
  * @param deps Repositories, activity log, logger, transaction runner and clock.
  */
 export function createGroupsService(deps: GroupsServiceDeps): GroupsService {
-  const { groups, users, sessions, activityLog, logger, transaction } = deps;
+  const { groups, users, sessions, mcpTokens, activityLog, logger, transaction } = deps;
   const date = (): Date => new Date(deps.now());
 
   const load = async (id: ObjectId): Promise<Group> => {
@@ -129,24 +139,27 @@ export function createGroupsService(deps: GroupsServiceDeps): GroupsService {
   const respond = async (principal: AuthPrincipal, id: ObjectId): Promise<GroupResponse> => toResponse(await load(id), principal.role === 'PSA', seesPublicApi(principal));
 
   /**
-   * Ends the sessions of every user of the group and, when asked, empties their legacy tokens (D-11), a batch per transaction;
-   * the number of sessions revoked.
+   * Ends the sessions of every user of the group and revokes their MCP tokens and, when asked, empties their legacy tokens (D-11), a batch per transaction;
+   * the number of sessions and of MCP tokens revoked.
    */
-  const endSessions = async (groupId: ObjectId, reason: string, now: Date, clearTokens: boolean): Promise<number> => {
-    let revoked = 0;
+  const endSessions = async (groupId: ObjectId, reason: string, now: Date, clearTokens: boolean): Promise<Revoked> => {
+    const revoked = { sessions: 0, mcpTokens: 0 };
     let after: ObjectId | null = null;
     for (;;) {
       const ids: ObjectId[] = await users.findIdsOfGroup(groupId, after, REVOCATION_BATCH_SIZE);
       if (ids.length === 0) {
         return revoked;
       }
-      revoked += await transaction(async (session) => {
+      const batch = await transaction(async (session) => {
         const count = await sessions.revokeAllOfUsers(ids, reason, now, session);
+        const revokedTokens = await mcpTokens.revokeAllOfUsers(ids, reason, now, session);
         if (clearTokens) {
           await users.clearLegacyTokensOfMany(ids, session);
         }
-        return count;
+        return { sessions: count, mcpTokens: revokedTokens };
       });
+      revoked.sessions += batch.sessions;
+      revoked.mcpTokens += batch.mcpTokens;
       after = ids[ids.length - 1]!;
     }
   };
@@ -204,17 +217,22 @@ export function createGroupsService(deps: GroupsServiceDeps): GroupsService {
       throw new AppError('CONFLICT');
     }
     const now = date();
-    let revoked = await endSessions(access.groupId, change.revocation, now, change.revokes);
+    const revoked = await endSessions(access.groupId, change.revocation, now, change.revokes);
     await write(access.groupId, change.changes, now);
     if (change.revokes) {
-      revoked += await endSessions(access.groupId, change.revocation, now, true);
+      const again = await endSessions(access.groupId, change.revocation, now, true);
+      revoked.sessions += again.sessions;
+      revoked.mcpTokens += again.mcpTokens;
     }
     await securityEvent(principal, access, client, change.action);
     if (change.data !== undefined) {
       await dataEvent(principal, access, client, change.data.action, change.data.trashed);
     }
-    if (revoked > 0) {
+    if (revoked.sessions > 0) {
       await auditSessionsRevoked(activityLog, { actor: actorOf(principal), groupId: access.groupId, reason: change.revocation, client });
+    }
+    if (revoked.mcpTokens > 0) {
+      await auditMcpTokensRevoked(activityLog, { actor: actorOf(principal), groupId: access.groupId, resource: { type: 'group', id: access.groupId }, reason: change.revocation, count: revoked.mcpTokens, client });
     }
   };
 

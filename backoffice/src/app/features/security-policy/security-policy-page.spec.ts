@@ -71,14 +71,30 @@ describe('SecurityPolicyPage: reading', () => {
     await load({
       ...POLICY,
       sustainedLimits: 'enforce',
-      sources: { nonBrowserRequests: 'default', sustainedLimits: 'database' },
+      sources: {
+        nonBrowserRequests: 'default',
+        sustainedLimits: 'database',
+        mcpTokens: 'database',
+      },
     });
     const legends = [...root.querySelectorAll('fieldset > legend')].map((l) => l.textContent);
-    expect(legends).toEqual(['SECURITY_POLICY.NON_BROWSER.TITLE', 'SECURITY_POLICY.LIMITS.TITLE']);
+    expect(legends).toEqual([
+      'SECURITY_POLICY.NON_BROWSER.TITLE',
+      'SECURITY_POLICY.LIMITS.TITLE',
+      'SECURITY_POLICY.MCP.TITLE',
+    ]);
+    expect(radio('mcpTokens', 'disabled').checked).toBe(true);
+    expect(root.querySelector('fieldset:last-of-type')?.getAttribute('aria-describedby')).toBe(
+      'mcp-help',
+    );
     expect(radio('nonBrowserRequests', 'report').checked).toBe(true);
     expect(radio('sustainedLimits', 'enforce').checked).toBe(true);
     const sources = [...root.querySelectorAll('.source')].map((p) => p.textContent?.trim());
-    expect(sources).toEqual(['SECURITY_POLICY.SOURCE.DEFAULT', 'SECURITY_POLICY.SOURCE.DATABASE']);
+    expect(sources).toEqual([
+      'SECURITY_POLICY.SOURCE.DEFAULT',
+      'SECURITY_POLICY.SOURCE.DATABASE',
+      'SECURITY_POLICY.SOURCE.DATABASE',
+    ]);
     expect([...root.querySelectorAll('.thresholds dd')].map((d) => d.textContent)).toEqual([
       expect.stringMatching(/300/),
       expect.stringMatching(/2\D?000/),
@@ -114,7 +130,7 @@ describe('SecurityPolicyPage: forced by the server', () => {
     const { root, load } = await render();
     await load({
       ...POLICY,
-      sources: { nonBrowserRequests: 'default', sustainedLimits: 'forced' },
+      sources: { nonBrowserRequests: 'default', sustainedLimits: 'forced', mcpTokens: 'default' },
     });
     expect(root.querySelector('.forced')?.textContent).toContain('SECURITY_POLICY.FORCED_NOTICE');
     expect(root.querySelectorAll('.source')[1].textContent).toContain('SOURCE.FORCED');
@@ -125,7 +141,7 @@ describe('SecurityPolicyPage: forced by the server', () => {
     const forced = await render();
     await forced.load({
       ...POLICY,
-      sources: { nonBrowserRequests: 'forced', sustainedLimits: 'database' },
+      sources: { nonBrowserRequests: 'forced', sustainedLimits: 'database', mcpTokens: 'default' },
     });
     expect(forced.root.querySelector('.forced')).not.toBeNull();
     document.body.replaceChildren();
@@ -184,7 +200,11 @@ describe('SecurityPolicyPage: saving', () => {
           ...POLICY,
           nonBrowserRequests: 'block',
           sustainedLimits: 'enforce',
-          sources: { nonBrowserRequests: 'database', sustainedLimits: 'database' },
+          sources: {
+            nonBrowserRequests: 'database',
+            sustainedLimits: 'database',
+            mcpTokens: 'default',
+          },
         },
       },
       { headers: { ETag: '"v2"' } },
@@ -206,6 +226,31 @@ describe('SecurityPolicyPage: saving', () => {
     expect(put.request.body).toEqual({ nonBrowserRequests: 'report' });
     put.flush({ data: POLICY }, { headers: { ETag: '"v2"' } });
     await view();
+  });
+
+  it('turns MCP tokens on and off without asking, sending only that field', async () => {
+    const { load, save, choose, view, dialog, radio, root } = await render();
+    await load();
+    await choose('mcpTokens', 'enabled');
+    await save();
+    expect(dialog()).toBeNull();
+    const put = backend().expectOne({ method: 'PUT', url: URL_ });
+    expect(put.request.body).toEqual({ mcpTokens: 'enabled' });
+    put.flush(
+      {
+        data: {
+          ...POLICY,
+          mcpTokens: 'enabled',
+          sources: { ...POLICY.sources, mcpTokens: 'database' },
+        },
+      },
+      { headers: { ETag: '"v2"' } },
+    );
+    await view();
+    expect(radio('mcpTokens', 'enabled').checked).toBe(true);
+    expect(root.querySelectorAll('.source')[2].textContent).toContain('SOURCE.DATABASE');
+    await choose('mcpTokens', 'disabled');
+    expect(root.querySelector<HTMLButtonElement>('button[type=submit]')!.disabled).toBe(false);
   });
 
   async function failSave(

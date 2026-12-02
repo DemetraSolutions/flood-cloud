@@ -2,6 +2,7 @@ import { defineRoute } from '../../shared/http/routes.ts';
 import type { RouteDefinition } from '../../shared/http/routes.ts';
 import { validateParams, validateQuery } from '../../shared/validation/middleware.ts';
 import type { SalesController } from './sales.controller.ts';
+import { guardNonFiscalQuery } from './sales.um-guard.ts';
 import { saleParams, saleQuery, salesQuery, salesSummaryQuery } from './sales.schemas.ts';
 
 /** The URL segment of the sales under `/groups/{groupId}`. */
@@ -14,12 +15,12 @@ export const SALES_SEGMENT = 'sales';
  * @param controller Handlers.
  * @returns The route definitions to mount on `/v1`.
  */
-export function createSalesRoutes(controller: SalesController): RouteDefinition[] {
+export function createSalesRoutes(controller: SalesController, now: () => number): RouteDefinition[] {
   const all = `/groups/:groupId/${SALES_SEGMENT}`;
   const auth = { kind: 'user' as const, permission: 'sales:read' as const, group: true };
   return [
-    defineRoute({ method: 'GET', path: all, auth, middleware: [validateQuery(salesQuery)], handler: controller.list }),
-    defineRoute({ method: 'GET', path: `${all}/summary`, auth, middleware: [validateQuery(salesSummaryQuery)], handler: controller.summary }),
-    defineRoute({ method: 'GET', path: `${all}/:saleId`, auth, middleware: [validateParams(saleParams), validateQuery(saleQuery)], handler: controller.get }),
+    defineRoute({ method: 'GET', path: all, auth, middleware: [validateQuery(salesQuery), guardNonFiscalQuery(now, 'refuse')], handler: controller.list }),
+    defineRoute({ method: 'GET', path: `${all}/summary`, auth, middleware: [validateQuery(salesSummaryQuery), guardNonFiscalQuery(now, 'refuse')], handler: controller.summary }),
+    defineRoute({ method: 'GET', path: `${all}/:saleId`, auth, middleware: [validateParams(saleParams), validateQuery(saleQuery), guardNonFiscalQuery(now, 'ignore')], handler: controller.get }),
   ];
 }

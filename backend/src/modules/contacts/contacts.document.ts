@@ -106,6 +106,8 @@ export interface ContactData {
   readonly contactGroupId: string | null;
   readonly priceListId: string | null;
   readonly notes: string | null;
+  /** Whether the contact opposes profiling (the CRM leaves it out of every list and count per person). Stored as `profilingOptOut`, a key the legacy does not know and never reads. */
+  readonly profilingOptOut: boolean;
   readonly person: PersonData;
   readonly company: CompanyData;
   readonly eInvoicing: EInvoicingData;
@@ -227,6 +229,7 @@ export const CONTACT_FIELDS: readonly FieldSpec[] = Object.freeze([
   referenceField('contactGroupId', 'cGroupId'),
   nullField('priceListId', 'listId'),
   nullField('notes', 'note'),
+  flag('profilingOptOut', 'profilingOptOut'),
   textField('person.firstName', 'name'),
   textField('person.lastName', 'surname'),
   textField('person.taxCode', 'code'),

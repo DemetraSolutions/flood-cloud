@@ -468,10 +468,10 @@ describe('authInterceptor DPoP proofs', () => {
 });
 
 describe('interceptor order', () => {
-  it('is registered base URL, auth, error, clock (order is relied upon)', () => {
+  it('is registered base URL, auth, error, clock, stream (order is relied upon)', () => {
     const source = readFileSync(`${process.cwd()}/src/app/app.config.ts`, 'utf8');
     expect(source).toMatch(
-      /withInterceptors\(\[\s*apiBaseUrlInterceptor,\s*authInterceptor,\s*apiErrorInterceptor,\s*serverClockInterceptor,?\s*\]\)/,
+      /withInterceptors\(\[\s*apiBaseUrlInterceptor,\s*authInterceptor,\s*apiErrorInterceptor,\s*serverClockInterceptor,\s*(\/\/[^\n]*\s*)?streamTextInterceptor,?\s*\]\)/,
     );
   });
 });

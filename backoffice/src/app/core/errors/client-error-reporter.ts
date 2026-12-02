@@ -35,9 +35,14 @@ const MAX_LINE_LENGTH = 300;
 const MAX_QUOTED_LENGTH = 20;
 const QUOTED = new RegExp(`(["'\`])(?:(?!\\1)[^\\n]){${MAX_QUOTED_LENGTH + 1},}?\\1`, 'g');
 
+// The id of a pending OAuth consent request (query parameter or path segment) is a one-time secret.
+const OAUTH_REQUEST = /(fc_mrq_|[?&#;]request=|\/oauth\/consent\/)[A-Za-z0-9_-]{16,}/g;
+
 /** Replaces long quoted fragments (JSON.parse, URL or Angular messages echo user input) with an ellipsis. */
 function scrub(text: string): string {
-  return text.replace(QUOTED, (_match, quote: string) => `${quote}…${quote}`);
+  return text
+    .replace(QUOTED, (_match, quote: string) => `${quote}…${quote}`)
+    .replace(OAUTH_REQUEST, '$1…');
 }
 
 /** Text of a value that is not an error; empty when it cannot be converted (null prototype, throwing `toString`). */

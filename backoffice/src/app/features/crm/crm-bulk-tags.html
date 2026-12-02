@@ -1,0 +1,44 @@
+<section class="panel" [attr.aria-label]="'CRM.BULK.TITLE' | t">
+  <h3>{{ 'CRM.BULK.TITLE' | t: { count: customerIds().length } }}</h3>
+  @if (tags().length === 0) {
+    <p class="note">{{ 'CRM.BULK.NO_TAGS' | t }}</p>
+  } @else {
+    <div class="lists">
+      <fieldset>
+        <legend>{{ 'CRM.BULK.ADD' | t }}</legend>
+        @for (tag of tags(); track tag.id) {
+          <fc-checkbox
+            [label]="tag.name"
+            [checked]="add().includes(tag.id)"
+            (checkedChange)="toggle('add', tag.id, $event)"
+          />
+        }
+      </fieldset>
+      <fieldset>
+        <legend>{{ 'CRM.BULK.REMOVE' | t }}</legend>
+        @for (tag of tags(); track tag.id) {
+          <fc-checkbox
+            [label]="tag.name"
+            [checked]="remove().includes(tag.id)"
+            (checkedChange)="toggle('remove', tag.id, $event)"
+          />
+        }
+      </fieldset>
+    </div>
+    @if (tooMany()) {
+      <p class="problem" role="alert">{{ 'CRM.BULK.TOO_MANY' | t: { max: 500 } }}</p>
+    }
+    @if (overlap()) {
+      <p class="problem" role="alert">{{ 'CRM.BULK.OVERLAP' | t }}</p>
+    }
+    @if (failure(); as message) {
+      <fc-form-error [message]="message" />
+    }
+    <button fc-button type="button" [disabled]="!ready()" [loading]="busy()" (click)="apply()">
+      {{ 'CRM.BULK.APPLY' | t }}
+    </button>
+    @if (counts(); as text) {
+      <p role="status">{{ text }}</p>
+    }
+  }
+</section>

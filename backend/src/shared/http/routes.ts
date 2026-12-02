@@ -161,11 +161,11 @@ export interface RouteDefinition {
   readonly multipart?: RequestHandler;
   /**
    * `false` for a route whose response carries credentials (access or refresh tokens): the response
-   * is never compressed, which would expose the secrets to BREACH-style attacks (D-12).
+   * is never compressed, which would expose the secrets to BREACH-style attacks (D-12); and for a route that streams its answer line by line (the statistics streams), which compression would hold back in its buffer.
    */
   readonly compress?: false;
   /**
-   * `true` on a route the hourly and daily limits of `/v1` count but never refuse, even in `enforce`: the revocation of one's own sessions and the change of one's own credentials, which a
+   * `true` on a route the hourly and daily limits of `/v1` count but never refuse, even in `enforce`: the revocation of one's own sessions and MCP tokens and the change of one's own credentials, which a
    * user who went over the limit (or whose stolen token did) must always be able to perform. Only the routes of {@link SUSTAINED_EXEMPT_ROUTES} may declare it (the check is on the exact
    * method and path, never on a pattern), and only as `user` routes.
    */
@@ -175,9 +175,9 @@ export interface RouteDefinition {
 
 /**
  * The closed set of routes (`<METHOD> <path declared on /v1>`) that may declare `sustainedExempt`: logout, logout of every session, change of the own password and of the own PIN,
- * and revocation of one of the own sessions. Adding a route here is a security decision (`doc/Security-Model.md` section 7).
+ * and revocation of one of the own sessions, of one of the own MCP tokens or of one of the own connected MCP apps (OAuth grants). Adding a route here is a security decision (`doc/Security-Model.md` section 7).
  */
-export const SUSTAINED_EXEMPT_ROUTES: ReadonlySet<string> = Object.freeze(new Set(['POST /auth/logout', 'POST /auth/logout-all', 'PUT /me/password', 'PUT /me/pin', 'DELETE /me/sessions/:sessionId']));
+export const SUSTAINED_EXEMPT_ROUTES: ReadonlySet<string> = Object.freeze(new Set(['POST /auth/logout', 'POST /auth/logout-all', 'PUT /me/password', 'PUT /me/pin', 'DELETE /me/sessions/:sessionId', 'DELETE /me/mcp-tokens/:tokenId', 'DELETE /me/mcp-oauth-grants/:grantId']));
 
 /** Body limit applied when a route does not override it. */
 export const DEFAULT_BODY_LIMIT = '100kb';

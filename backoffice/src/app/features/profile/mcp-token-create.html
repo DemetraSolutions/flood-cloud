@@ -1,0 +1,57 @@
+<fc-dialog
+  [heading]="'MCP_TOKENS.CREATE.TITLE' | t"
+  [open]="open()"
+  [locked]="tokenForm().submitting()"
+  (openChange)="open.set($event)"
+>
+  @if (open()) {
+    <form id="mcp-token-form" novalidate (submit)="onSubmit($event)">
+      <p>{{ 'MCP_TOKENS.CREATE.INTRO' | t }}</p>
+      @if (failure(); as message) {
+        <fc-form-error [message]="message" />
+      }
+      <fc-text-field
+        [formField]="tokenForm.name"
+        [label]="'MCP_TOKENS.CREATE.NAME' | t"
+        [hint]="'MCP_TOKENS.CREATE.NAME_HINT' | t"
+        autocomplete="off"
+        [error]="error(tokenForm.name)"
+        (blurred)="tokenForm.name().markAsTouched()"
+      />
+      <fc-select
+        [formField]="tokenForm.expiresInDays"
+        [label]="'MCP_TOKENS.CREATE.EXPIRY' | t"
+        [options]="expiryOptions()"
+        [error]="error(tokenForm.expiresInDays)"
+        (blurred)="tokenForm.expiresInDays().markAsTouched()"
+      />
+      <fc-text-field
+        [formField]="tokenForm.password"
+        type="password"
+        [label]="'MCP_TOKENS.CREATE.PASSWORD' | t"
+        [hint]="'MCP_TOKENS.CREATE.PASSWORD_HINT' | t"
+        autocomplete="current-password"
+        [error]="error(tokenForm.password)"
+        (blurred)="tokenForm.password().markAsTouched()"
+      />
+    </form>
+  }
+  <button
+    fcDialogActions
+    fc-button
+    variant="secondary"
+    [disabled]="tokenForm().submitting()"
+    (click)="open.set(false)"
+  >
+    {{ 'COMMON.CANCEL' | t }}
+  </button>
+  <button
+    fcDialogActions
+    fc-button
+    type="submit"
+    form="mcp-token-form"
+    [loading]="tokenForm().submitting()"
+  >
+    {{ 'MCP_TOKENS.CREATE.ACTION' | t }}
+  </button>
+</fc-dialog>

@@ -47,6 +47,19 @@ import {
 import { SERVICE_LABEL_KEYS } from '../../features/price-list/price-list.types';
 import { ADDRESS_FIELDS } from '../../features/integrations';
 import { RECEIPT_TYPES, SALE_BADGE_KEYS } from '../../features/sales/sale.types';
+import { TAG_COLORS } from '../../features/crm/crm-definitions.types';
+import { CRM_STATUSES, RFM_SEGMENTS } from '../../features/crm/crm.types';
+import { crmCatalog } from '../../../testing/crm';
+import { CODED_DIMENSIONS, DERIVED_COLUMNS } from '../../features/stats/stats-format';
+import {
+  ADVANCED_ITEMS,
+  ADVANCED_MEASURES,
+  ROW_ITEMS,
+  SWITCHES,
+  TGM_KINDS,
+} from '../../features/stats/advanced-report/advanced-report-views';
+import { COMPARE_QUERIES } from '../../features/stats/compare/compare-views';
+import { PERIOD_PRESETS } from '../../features/stats/stats-period';
 import { flattenDictionary } from './dictionary';
 import { SUPPORTED_LANGUAGES } from './language';
 
@@ -167,12 +180,225 @@ describe('dictionaries', () => {
         (payment) => `SALES.PAYMENT.${payment}`,
       ),
       ...['SOLD', 'COUNT', 'AVERAGE', 'REFUNDED'].map((tile) => `SALES.TILE.${tile}`),
-      ...['NUMBER', 'DATE', 'TIME', 'TOTAL', 'COMPANY', 'PLACE', 'CASH_DESK', 'OPERATOR', 'TABLE'].map(
-        (column) => `SALES.COLUMN.${column}`,
+      ...[
+        'NUMBER',
+        'DATE',
+        'TIME',
+        'TOTAL',
+        'COMPANY',
+        'PLACE',
+        'CASH_DESK',
+        'OPERATOR',
+        'TABLE',
+      ].map((column) => `SALES.COLUMN.${column}`),
+      ...['CODE', 'NAME', 'QUANTITY', 'UNIT_PRICE', 'DISCOUNT'].map(
+        (column) => `SALES.PRODUCT.${column}`,
       ),
-      ...['CODE', 'NAME', 'QUANTITY', 'UNIT_PRICE', 'DISCOUNT'].map((column) => `SALES.PRODUCT.${column}`),
       ...['NUMBER', 'DATE', 'AMOUNT'].map((column) => `SALES.REFUND.${column}`),
       'CONTACTS.SECTION.PURCHASES',
+    ];
+    expect(expected.filter((key) => !keys.has(key))).toEqual([]);
+  });
+
+  it('defines the texts of the statistics, whose keys are built at run time', () => {
+    const keys = dictionary('it');
+    const expected = [
+      ...PERIOD_PRESETS.map((preset) => `STATS.PERIOD.${preset.toUpperCase()}`),
+      ...['INCOMPLETE', 'ORDER', 'TOOLONG', 'TIME'].map((issue) => `STATS.ISSUE.${issue}`),
+      ...Object.entries(CODED_DIMENSIONS).flatMap(([dimension, values]) =>
+        values.map((value) => `STATS.CODE.${dimension}.${value}`),
+      ),
+      // The columns of the pages built so far (the other keys of the catalog get a text with their page).
+      ...[
+        'orderChannel',
+        'device',
+        'posTerminal',
+        'timeSlot',
+        'weekday',
+        'specificPayment',
+        'specificPaymentAmount',
+        'invoicePaymentMethod',
+        'invoiceType',
+        'invoicePaymentCount',
+        'invoicePaymentAmount',
+        'invoiceCount',
+        'cash',
+        'electronic',
+        'cheque',
+        'tickets',
+        'fidelityCredit',
+        'unpaid',
+        'product',
+        'productCode',
+        'category',
+        'rootCategory',
+        'department',
+        'productKind',
+        'operator',
+        'sentBy',
+        'quantity',
+        'lineRevenue',
+        'lineNet',
+        'commission',
+        'marginAverage',
+        'marginSimple',
+        'tips',
+        'tipsCount',
+        'customer',
+        'customersCount',
+        'revenueShare',
+        'productType',
+        'winProduct',
+        'winsCount',
+        'winsAmount',
+        'balance',
+        ...Object.keys(DERIVED_COLUMNS),
+      ].map((key) => `STATS.COLUMN.${key}`),
+      ...['categories', 'products', 'kind', 'departments'].map(
+        (tab) => `STATS.CATEGORIES.TAB.${tab}`,
+      ),
+      ...['takings', 'sent', 'sentProducts', 'sentCategories', 'tips'].map(
+        (tab) => `STATS.OPERATORS.TAB.${tab}`,
+      ),
+      ...['customers', 'places'].map((tab) => `STATS.CUSTOMERS.TAB.${tab}`),
+      ...['categories', 'products', 'wins'].map((tab) => `STATS.TGM.TAB.${tab}`),
+      ...ADVANCED_ITEMS.map((item) => `STATS.ADVANCED.ITEM.${item}`),
+      ...ADVANCED_MEASURES.map((measure) => `STATS.ADVANCED.MEASURE.${measure}`),
+      ...[...ROW_ITEMS].map((item) => `STATS.ADVANCED.ROW.${item}`),
+      ...SWITCHES.map((name) => `STATS.ADVANCED.SWITCH.${name}`),
+      ...TGM_KINDS.map((kind) => `STATS.ADVANCED.TGM.${kind}`),
+      ...['channels', 'settlement'].map((item) => `STATS.ADVANCED.NOTE.${item}`),
+      ...['A', 'B'].map((side) => `STATS.COMPARE.SIDE_${side}`),
+      ...COMPARE_QUERIES.map((query) => `STATS.COMPARE.SECTION.${query.id}`),
+    ];
+    expect(expected.filter((key) => !keys.has(key))).toEqual([]);
+  });
+
+  it('defines the texts of the CRM, whose keys are built at run time', () => {
+    const keys = dictionary('it');
+    const expected = [
+      ...CRM_STATUSES.map((status) => `CRM.STATUS.${status}`),
+      ...RFM_SEGMENTS.flatMap((segment) => [
+        `CRM.SEGMENT.${segment}`,
+        `CRM.SEGMENT_MEANING.${segment}`,
+      ]),
+      ...['quintiles', 'terciles'].map((method) => `CRM.RFM.METHOD.${method}`),
+      ...['recency', 'frequency', 'monetary'].map((name) => `CRM.RFM.DIMENSION.${name}`),
+      ...['1', '2-3', '4-9', '10+'].map((bucket) => `CRM.OVERVIEW.BUCKET.${bucket}`),
+      ...[
+        'BUCKET',
+        'CUSTOMERS',
+        'REVENUE',
+        'SHARE',
+        'MONTH',
+        'SALES',
+        'IDENTIFIED_SALES',
+        'SALES_SHARE',
+        'REVENUE_SHARE',
+        'COPIES',
+        'COHORT',
+        'SEGMENT',
+      ].map((column) => `CRM.OVERVIEW.COLUMN.${column}`),
+      ...['active', 'new', 'returning', 'dormant'].map((figure) => `CRM.OVERVIEW.FIGURE.${figure}`),
+      ...['CUSTOMERS', 'REVENUE', 'TOP10', 'TOP10_PERCENT'].map(
+        (figure) => `CRM.OVERVIEW.CONCENTRATION_FIGURE.${figure}`,
+      ),
+      ...[
+        'pointsEarned',
+        'pointsUsed',
+        'creditLoaded',
+        'creditUsed',
+        'activeCards',
+        'prepaidInCirculation',
+        'pointsHeld',
+        'cardHolders',
+      ].map((figure) => `CRM.OVERVIEW.LOYALTY_FIGURE.${figure}`),
+      'CRM.OVERVIEW.LOYALTY_NOTE',
+      'CRM.OVERVIEW.LOYALTY_PERIMETER',
+      ...[
+        'minVisits',
+        'maxVisits',
+        'minRevenue',
+        'maxRevenue',
+        'minDaysSinceLastVisit',
+        'maxDaysSinceLastVisit',
+      ].map((filter) => `CRM.CUSTOMERS.FILTER.${filter}`),
+      ...[
+        'NAME',
+        'STATUS',
+        'SEGMENT',
+        'VISITS',
+        'REVENUE',
+        'AVERAGE_TICKET',
+        'LAST_VISIT',
+        'DAYS_SINCE',
+        'MARGIN',
+        'CONTACT',
+        'POINTS',
+        'CARDS',
+      ].map((column) => `CRM.CUSTOMERS.COLUMN.${column}`),
+      ...['customers', 'visits', 'sales', 'revenue'].map((total) => `CRM.CUSTOMERS.TOTAL.${total}`),
+      ...[
+        'visits',
+        'visitsInPeriod',
+        'sales',
+        'revenue',
+        'revenueInPeriod',
+        'averageTicket',
+        'averagePerVisit',
+        'firstVisit',
+        'lastVisit',
+        'daysSinceLastVisit',
+        'margin',
+      ].map((figure) => `CRM.CARD.FIGURE.${figure}`),
+      ...['weekday', 'timeSlot', 'orderChannel', 'paymentChannel'].map(
+        (habit) => `CRM.CARD.HABIT.${habit}`,
+      ),
+      ...[
+        'HABIT',
+        'VALUE',
+        'SHARE',
+        'VISITS',
+        'PRODUCT',
+        'CODE',
+        'QUANTITY',
+        'MONTH',
+        'REVENUE',
+      ].map((column) => `CRM.CARD.COLUMN.${column}`),
+      ...['birthday', 'hasEmail', 'hasPhone', 'points', 'cards'].map(
+        (fact) => `CRM.CARD.CONTACT_FACT.${fact}`,
+      ),
+      ...['NAME', 'DATE', 'IN'].map((column) => `CRM.BIRTHDAYS.COLUMN.${column}`),
+      'COMMON.YES',
+      'COMMON.NO',
+      'STATS.PARTIAL',
+      'STATS.TOTAL',
+    ];
+    expect(expected.filter((key) => !keys.has(key))).toEqual([]);
+  });
+
+  it('defines the texts of the CRM tags, rules and segments, whose keys are built at run time', () => {
+    const keys = dictionary('it');
+    const expected = [
+      ...crmCatalog().measures.map((measure) => `CRM.RULES.MEASURE.${measure.id}`),
+      ...['gte', 'lte', 'eq', 'between', 'in', 'is', 'has', 'hasNot'].map(
+        (operator) => `CRM.RULES.OPERATOR.${operator}`,
+      ),
+      ...['30d', '90d', 'window'].map((window) => `CRM.RULES.WINDOW.${window}`),
+      ...TAG_COLORS.map((color) => `CRM.TAGS.COLOR.${color}`),
+      ...['manual', 'automatic'].map((kind) => `CRM.TAGS.KIND.${kind}`),
+      ...['dynamic', 'earned'].map((mode) => `CRM.TAGS.MODE.${mode}`),
+      ...['manual', 'dynamic', 'earned'].flatMap((origin) => [
+        `CRM.TAGS.ORIGIN.${origin}`,
+        `CRM.TAGS.DEFINITION.${origin}`,
+      ]),
+      ...['place', 'product', 'tag', 'window'].map((reason) => `CRM.STALE.${reason}`),
+      ...['tag', 'segment'].map((kind) => `CRM.STALE.KIND.${kind}`),
+      ...['NAME', 'KIND', 'PLACES', 'STATE'].map((column) => `CRM.TAGS.COLUMN.${column}`),
+      ...['NAME', 'DESCRIPTION', 'STATE'].map((column) => `CRM.SEGMENTS.COLUMN.${column}`),
+      ...['all', 'any'].map((match) => `CRM.CUSTOMERS.TAG_MATCH.${match}`),
+      ...['TAGS', 'TAG_MATCH', 'SAVED_SEGMENT'].map((filter) => `CRM.CUSTOMERS.FILTER.${filter}`),
+      ...['SELECT', 'TAGS'].map((column) => `CRM.CUSTOMERS.COLUMN.${column}`),
     ];
     expect(expected.filter((key) => !keys.has(key))).toEqual([]);
   });

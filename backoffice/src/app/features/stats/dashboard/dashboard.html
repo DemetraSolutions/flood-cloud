@@ -1,0 +1,17 @@
+<div class="no-print">
+  <fc-tab-list
+    idPrefix="stats-dashboard"
+    [label]="'STATS.DASHBOARD.TABS' | t"
+    [tabs]="tabs()"
+    [active]="active()"
+    (activeChange)="select($event)"
+  />
+</div>
+<div
+  role="tabpanel"
+  tabindex="0"
+  [id]="panelId"
+  [attr.aria-labelledby]="'stats-dashboard-tab-' + active()"
+>
+  <fc-stats-view [view]="view()" [period]="active()" />
+</div>

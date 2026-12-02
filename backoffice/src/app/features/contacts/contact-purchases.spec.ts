@@ -9,7 +9,7 @@ import { AppConfig } from '../../core/config/app-config';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { ReferenceApi } from '../../core/reference/reference-api';
 import { ReferenceStore } from '../../core/reference/reference-store';
-import { NonFiscalMode } from '../../core/sales/non-fiscal-mode';
+import { activateUm, deactivateUm } from '../../../testing/um';
 import { SaleRow, SaleSummary } from '../sales/sale.types';
 import { ContactPurchases } from './contact-purchases';
 
@@ -49,7 +49,11 @@ const SUMMARY_BODY = (over: Partial<SaleSummary> = {}) => ({
 
 @Component({
   imports: [ContactPurchases],
-  template: `<fc-contact-purchases [groupId]="group" [contactId]="contact" [currency]="currency()" />`,
+  template: `<fc-contact-purchases
+    [groupId]="group"
+    [contactId]="contact"
+    [currency]="currency()"
+  />`,
 })
 class Host {
   readonly group = GROUP;
@@ -67,7 +71,9 @@ interface Options {
 
 async function render(options: Options = {}) {
   const reference = {
-    companyNames: vi.fn(async () => (options.namesFail ? Promise.reject(new Error('403')) : { [COMPANY]: 'Acme srl' })),
+    companyNames: vi.fn(async () =>
+      options.namesFail ? Promise.reject(new Error('403')) : { [COMPANY]: 'Acme srl' },
+    ),
     placeNames: vi.fn(async () => ({ [PLACE]: 'Bar Roma' })),
   };
   const store = {
@@ -105,7 +111,10 @@ async function render(options: Options = {}) {
   };
   await view();
   /** The reads of a URL that are still wanted (a read replaced by a newer one was cancelled). */
-  const live = (url: string) => backend().match((r) => r.url === url).filter((r) => !r.cancelled);
+  const live = (url: string) =>
+    backend()
+      .match((r) => r.url === url)
+      .filter((r) => !r.cancelled);
   const only = (url: string) => {
     const requests = live(url);
     expect(requests).toHaveLength(1);
@@ -114,9 +123,15 @@ async function render(options: Options = {}) {
   const list = () => only(SALES);
   const summary = () => only(SUMMARY);
   const params = (request: TestRequest) =>
-    Object.fromEntries(request.request.params.keys().map((key) => [key, request.request.params.get(key)]));
+    Object.fromEntries(
+      request.request.params.keys().map((key) => [key, request.request.params.get(key)]),
+    );
   /** Answers the two reads the tab makes; returns the parameters they carried. */
-  const answer = async (rows: SaleRow[], next: string | null = null, totals: Partial<SaleSummary> = {}) => {
+  const answer = async (
+    rows: SaleRow[],
+    next: string | null = null,
+    totals: Partial<SaleSummary> = {},
+  ) => {
     const [l, s] = [list(), summary()];
     const sent = { list: params(l), summary: params(s) };
     l.flush(page(rows, next));
@@ -142,7 +157,21 @@ async function render(options: Options = {}) {
     await view();
   };
   const dates = () => [...root.querySelectorAll<HTMLInputElement>('input[type="date"]')];
-  return { fixture, root, view, list, summary, live, answer, answerPage, cells, type, dates, reference, store };
+  return {
+    fixture,
+    root,
+    view,
+    list,
+    summary,
+    live,
+    answer,
+    answerPage,
+    cells,
+    type,
+    dates,
+    reference,
+    store,
+  };
 }
 
 afterEach(() => {
@@ -165,7 +194,9 @@ describe('ContactPurchases', () => {
     const { answer, root, fixture, view } = await render();
     await answer([sale('s1')]);
     const tiles = () =>
-      [...root.querySelectorAll('.tiles li')].map((li) => li.textContent?.replace(/\s+/g, ' ').trim());
+      [...root.querySelectorAll('.tiles li')].map((li) =>
+        li.textContent?.replace(/\s+/g, ' ').trim(),
+      );
     expect(tiles()).toHaveLength(3);
     expect(tiles()[0]).toMatch(/^SALES\.TILE\.SOLD1234,50\s*€$/);
     expect(tiles()[1]).toBe('SALES.TILE.COUNT3');
@@ -178,7 +209,9 @@ describe('ContactPurchases', () => {
   it('adds the refunds tile when something was refunded', async () => {
     const { answer, root } = await render();
     await answer([sale('s1')], null, { refunded: 10 });
-    const tiles = [...root.querySelectorAll('.tiles li')].map((li) => li.textContent?.replace(/\s+/g, ' ').trim());
+    const tiles = [...root.querySelectorAll('.tiles li')].map((li) =>
+      li.textContent?.replace(/\s+/g, ' ').trim(),
+    );
     expect(tiles).toHaveLength(4);
     expect(tiles[3]).toMatch(/^SALES\.TILE\.REFUNDED10,00\s*€$/);
   });
@@ -218,7 +251,9 @@ describe('ContactPurchases', () => {
     expect(first[2]).not.toBe('');
     expect(first[3]).toMatch(/^12,50\s*€$/);
     expect(first.slice(4)).toEqual(['Acme srl', 'Bar Roma', 'Cassa 1', 'Mario Verdi']);
-    expect(root.querySelector<HTMLAnchorElement>('tbody tr a')!.getAttribute('href')).toBe(`/groups/${GROUP}/sales/s1`);
+    expect(root.querySelector<HTMLAnchorElement>('tbody tr a')!.getAttribute('href')).toBe(
+      `/groups/${GROUP}/sales/s1`,
+    );
     const second = cells(1);
     expect(second[0]).toContain('SALES.NO_NUMBER');
     for (const badge of ['INVOICE', 'NON_FISCAL', 'UNPAID', 'INVOICED']) {
@@ -252,7 +287,12 @@ describe('ContactPurchases', () => {
   });
 
   it('offers the stores of the group in the filter', async () => {
-    const { root, answer } = await render({ places: [{ id: PLACE, name: 'Bar Roma' }, { id: 'p2', name: 'Bar Milano' }] });
+    const { root, answer } = await render({
+      places: [
+        { id: PLACE, name: 'Bar Roma' },
+        { id: 'p2', name: 'Bar Milano' },
+      ],
+    });
     await answer([]);
     expect([...root.querySelectorAll('select option')].map((o) => o.textContent?.trim())).toEqual(
       expect.arrayContaining(['SALES.FILTER.ALL_PLACES', 'Bar Roma', 'Bar Milano']),
@@ -276,7 +316,12 @@ describe('ContactPurchases', () => {
     expect(sent.list['placeId']).toBe(PLACE);
     expect(sent.list['from']).toBe(new Date(2026, 10, 1).toISOString());
     expect(sent.list['to']).toBe(new Date(2026, 11, 1).toISOString());
-    expect(sent.summary).toEqual({ contactId: CONTACT, placeId: PLACE, from: sent.list['from'], to: sent.list['to'] });
+    expect(sent.summary).toEqual({
+      contactId: CONTACT,
+      placeId: PLACE,
+      from: sent.list['from'],
+      to: sent.list['to'],
+    });
     expect(root.querySelector('fc-empty-state')?.textContent).toContain('SALES.EMPTY');
   });
 
@@ -298,17 +343,14 @@ describe('ContactPurchases', () => {
     root.querySelectorAll<HTMLButtonElement>('fc-cursor-paginator .buttons button')[1]!.click();
     await view();
     await answerPage([sale('s2')]);
-    const mode = TestBed.inject(NonFiscalMode);
-    for (let click = 0; click < 7; click++) {
-      mode.brandClick(click);
-    }
+    activateUm();
     await view();
     const on = await answer([sale('p1', { nonFiscal: true })]);
     expect(on.list['nonFiscal']).toBe('include');
     expect(on.list['cursor']).toBeUndefined();
     expect(on.summary['nonFiscal']).toBe('include');
     expect(root.textContent).toContain('SALES.BADGE.NON_FISCAL');
-    mode.brandClick(1_000);
+    deactivateUm();
     await view();
     const off = await answer([]);
     expect(off.list['nonFiscal']).toBeUndefined();
@@ -318,7 +360,9 @@ describe('ContactPurchases', () => {
   it('walks the pages back and forth and changes the page size', async () => {
     const { answer, answerPage, view, root } = await render();
     await answer([sale('s1')], 'c1');
-    const buttons = () => [...root.querySelectorAll<HTMLButtonElement>('fc-cursor-paginator .buttons button')];
+    const buttons = () => [
+      ...root.querySelectorAll<HTMLButtonElement>('fc-cursor-paginator .buttons button'),
+    ];
     expect(buttons()[0].disabled).toBe(true);
     buttons()[1].click();
     await view();
@@ -337,7 +381,11 @@ describe('ContactPurchases', () => {
 
   it('says the read is too slow when the server gives up (503) and retries both reads', async () => {
     const { list, summary, view, root, answer } = await render();
-    list().flush(errorBody('SERVICE_UNAVAILABLE'), { status: 503, statusText: 'x', headers: { 'X-Request-Id': 'req-1' } });
+    list().flush(errorBody('SERVICE_UNAVAILABLE'), {
+      status: 503,
+      statusText: 'x',
+      headers: { 'X-Request-Id': 'req-1' },
+    });
     summary().flush(SUMMARY_BODY());
     await view();
     const state = root.querySelector('fc-error-state')!;
@@ -356,7 +404,9 @@ describe('ContactPurchases', () => {
     list().flush(page([sale('s1')]));
     summary().flush(errorBody('INTERNAL_ERROR'), { status: 500, statusText: 'x' });
     await view();
-    expect(root.querySelector('fc-error-state')?.textContent).toContain('ERRORS.API.INTERNAL_ERROR');
+    expect(root.querySelector('fc-error-state')?.textContent).toContain(
+      'ERRORS.API.INTERNAL_ERROR',
+    );
   });
 
   it('shows the generic message for a failure that is not an API error', async () => {

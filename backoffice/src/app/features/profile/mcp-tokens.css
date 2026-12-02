@@ -1,0 +1,51 @@
+:host {
+  display: block;
+  min-inline-size: 0;
+  max-inline-size: 56rem;
+}
+
+section {
+  margin-block-end: var(--space-5);
+}
+
+.help {
+  padding: var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+}
+
+.help h2 {
+  margin-block-start: 0;
+}
+
+.help dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--space-1) var(--space-3);
+  margin: 0 0 var(--space-3);
+}
+
+.help dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.example {
+  margin: 0;
+  padding: var(--space-3);
+  overflow-x: auto;
+  border-radius: var(--radius-md);
+  background: var(--color-surface-muted);
+}
+
+.notice {
+  padding: var(--space-3);
+  border: 1px solid var(--color-warning);
+  border-radius: var(--radius-md);
+  background: var(--color-warning-soft);
+  color: var(--color-on-warning-soft);
+}
+
+.notice p {
+  margin: 0;
+}

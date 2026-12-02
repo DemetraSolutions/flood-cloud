@@ -1,6 +1,5 @@
 import { Component, computed, inject, linkedSignal, signal } from '@angular/core';
 import {
-  applyEach,
   disabled,
   form,
   FormField,
@@ -35,6 +34,7 @@ import {
 } from './group-errors';
 import {
   buildGeneralPatch,
+  CRM_PROFILING_MONTHS,
   generalFieldOf,
   MAX_LANGUAGES,
   MAX_TIME_SLOTS,
@@ -43,6 +43,7 @@ import {
   SLOT_STARTS,
   toGeneralModel,
 } from './group.types';
+import { numberIssue } from './catalogs/catalog-fields';
 import { GroupsApi } from './groups-api';
 import { LanguagePicker } from './language-picker';
 
@@ -77,10 +78,9 @@ export class GroupGeneral {
     validate(path.timeSlots, ({ value }) =>
       value().length > MAX_TIME_SLOTS ? { kind: 'tooMany' } : undefined,
     );
-    applyEach(path.timeSlots, (slot) => {
-      validate(slot.to, ({ value, valueOf }) =>
-        value() <= valueOf(slot.from) ? { kind: 'incorrect' } : undefined,
-      );
+    validate(path.crmProfilingMonths, ({ value }) => {
+      const issue = numberIssue(value(), { ...CRM_PROFILING_MONTHS, integer: true });
+      return issue === undefined ? undefined : { kind: issue };
     });
     disabled(path, () => !this.state.canUpdate());
     disabled(path.demo, () => !this.state.canDemo());
@@ -104,10 +104,15 @@ export class GroupGeneral {
   }
 
   protected addSlot(): void {
-    this.draft.update((model) => ({
-      ...model,
-      timeSlots: [...model.timeSlots, { from: '09:00', to: '10:00' }],
-    }));
+    this.draft.update((model) => {
+      // The new slot starts where the last one ends (24:00 is 00:00) and lasts an hour.
+      const last = model.timeSlots.at(-1);
+      const hour = last === undefined ? 9 : Number(last.to.slice(0, 2)) % 24;
+      return {
+        ...model,
+        timeSlots: [...model.timeSlots, { from: SLOT_STARTS[hour], to: SLOT_ENDS[hour] }],
+      };
+    });
   }
 
   protected removeSlot(index: number): void {
@@ -156,7 +161,12 @@ export class GroupGeneral {
         openingTime: f.openingTime,
         compressProductsCategories: f.compressProductsCategories,
         timeSlots: f.timeSlots,
+        crmProfilingMonths: f.crmProfilingMonths,
         demo: f.demo,
+        // An issue of one slot (overlap, a wrong hour) goes to its row.
+        ...Object.fromEntries(
+          this.draft().timeSlots.map((_, index) => [`timeSlots.${index}`, f.timeSlots[index]]),
+        ),
       };
       const mapped = serverFieldErrors(this.i18n, renameFields(error, generalFieldOf), fields);
       if (mapped.unmatched) {

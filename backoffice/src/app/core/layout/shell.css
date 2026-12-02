@@ -180,3 +180,10 @@ main:focus {
     padding: var(--space-4);
   }
 }
+
+.um-indicator {
+  display: inline-flex;
+  align-items: center;
+  align-self: center;
+  color: var(--color-text-muted);
+}

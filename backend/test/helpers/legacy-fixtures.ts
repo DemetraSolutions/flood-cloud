@@ -113,6 +113,9 @@ export const LEGACY_BOOLEAN_OPTIONS: readonly string[] = [
 /** The thirteen modules of the legacy matrix; `logs` has only the read flag. */
 export const LEGACY_MODULE_NAMES: readonly string[] = ['groups', 'users', 'companies', 'places', 'documents', 'products', 'calendar', 'warehouse', 'contacts', 'fidelity', 'settings', 'stats', 'logs'];
 
+/** The modules of the matrix of this backend: the thirteen of the legacy and the `crm` module (step ST13b), which the legacy documents do not have until the migration tool gives it to the group administrators. */
+export const MATRIX_MODULE_NAMES: readonly string[] = [...LEGACY_MODULE_NAMES, 'crm'];
+
 /**
  * A complete legacy `permissions` object as the legacy form writes it: every module (all flags off unless `modules` says otherwise), every POS grant and
  * option, plus two keys the backend does not manage (`sub.productsStatus`, `options.service`) and the leftover `hiddenInStats`, to check that they survive.

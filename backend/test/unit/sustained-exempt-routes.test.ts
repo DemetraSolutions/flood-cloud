@@ -1,3 +1,5 @@
+import { createMcpTokensRoutes } from '../../src/modules/mcp-tokens/mcp-tokens.routes.ts';
+import { createOAuthGrantsRoutes } from '../../src/modules/mcp-oauth/oauth-grants.routes.ts';
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import express from 'express';
@@ -15,13 +17,13 @@ const dependencies = { authenticate: handler, rateLimit: memoryRateLimitMount(),
 const mount = (routes: RouteDefinition[]) => mountRoutes(express.Router(), routes, dependencies);
 
 describe('the routes the hourly and daily limits never refuse', () => {
-  it('are a closed set: logout, logout of all sessions, own password, own PIN, revocation of an own session', () => {
-    assert.deepEqual([...SUSTAINED_EXEMPT_ROUTES].sort(), ['DELETE /me/sessions/:sessionId', 'POST /auth/logout', 'POST /auth/logout-all', 'PUT /me/password', 'PUT /me/pin']);
+  it('are a closed set: logout, logout of all sessions, own password, own PIN, revocation of an own session, of an own MCP token or of an own connected app', () => {
+    assert.deepEqual([...SUSTAINED_EXEMPT_ROUTES].sort(), ['DELETE /me/mcp-oauth-grants/:grantId', 'DELETE /me/mcp-tokens/:tokenId', 'DELETE /me/sessions/:sessionId', 'POST /auth/logout', 'POST /auth/logout-all', 'PUT /me/password', 'PUT /me/pin']);
     assert.ok(Object.isFrozen(SUSTAINED_EXEMPT_ROUTES) || SUSTAINED_EXEMPT_ROUTES instanceof Set);
   });
 
   it('are exactly the routes of the code that declare the flag, and no other', () => {
-    const declared = [...createAuthRoutes({} as never, rules), ...createMeRoutes({} as never, rules)].filter((route) => route.sustainedExempt === true).map((route) => `${route.method} ${route.path}`);
+    const declared = [...createAuthRoutes({} as never, rules), ...createMeRoutes({} as never, rules), ...createMcpTokensRoutes({} as never, rules), ...createOAuthGrantsRoutes({} as never)].filter((route) => route.sustainedExempt === true).map((route) => `${route.method} ${route.path}`);
     assert.deepEqual(declared.sort(), [...SUSTAINED_EXEMPT_ROUTES].sort());
   });
 

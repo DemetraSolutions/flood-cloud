@@ -16,10 +16,10 @@ regexes = ['''@(?:host|h|localhost|127\.0\.0\.1|[^/?#\s@]*\.(?:example(?:\.[a-z]
 
 [[rules]]
 id = "flood-cloud-issued-secret"
-description = "Secret issued by Flood Cloud (access, refresh, store key or public API token)"
-regex = '''\bfc_(?:at|rt|pk|sk)_[A-Za-z0-9_-]{43}(?:[^A-Za-z0-9_-]|$)'''
-keywords = ["fc_at_", "fc_rt_", "fc_pk_", "fc_sk_"]
+description = "Secret issued by Flood Cloud (access, refresh, store key, MCP token, MCP OAuth access, refresh or code, or public API token)"
+regex = '''\bfc_(?:at|rt|pk|sk|mcp|moa|mor|mac|mrq)_[A-Za-z0-9_-]{43}(?:[^A-Za-z0-9_-]|$)'''
+keywords = ["fc_at_", "fc_rt_", "fc_pk_", "fc_sk_", "fc_mcp_", "fc_moa_", "fc_mor_", "fc_mac_", "fc_mrq_"]
 # Documentation placeholders made only of "x".
 [[rules.allowlists]]
 regexTarget = "match"
-regexes = ['''fc_(?:at|rt|pk|sk)_x{43}''']
+regexes = ['''fc_(?:at|rt|pk|sk|mcp|moa|mor|mac|mrq)_x{43}''']

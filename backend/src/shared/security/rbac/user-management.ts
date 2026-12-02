@@ -2,7 +2,7 @@ import { hasWholeCeiling, isAlwaysGranted } from './effective-permissions.ts';
 import type { ReadOnlySet } from '../frozen.ts';
 import type { ObjectId } from 'mongodb';
 import type { AuthPrincipal, UserScopeView } from '../scope/principal.ts';
-import { CORE_MODULES, EMPTY_MATRIX, defaultMatrix, flagsOf, matricesEqual } from './permission-matrix.ts';
+import { CORE_MODULES, DATA_ONLY_FLAGS, EMPTY_MATRIX, WHOLE_CEILING_EXCLUDED_MODULES, defaultMatrix, flagsOf, matricesEqual } from './permission-matrix.ts';
 import type { PermissionMatrix } from './permission-matrix.ts';
 import type { Permission } from './permissions.ts';
 import { ceilingOf, hasPermission, manageableRoles } from './policy.ts';
@@ -22,6 +22,33 @@ export interface UserChangeView extends UserScopeView {
 export type UserChangeViolation = 'selfChange' | 'roleNotManageable' | 'outOfScope' | 'permissionNotHeld' | 'cannotManagePermissions';
 
 const sameId = (a: ObjectId, b: ObjectId): boolean => a.equals(b);
+
+/** The permissions of the modules the PSA and the dealers never exercise (see {@link WHOLE_CEILING_EXCLUDED_MODULES}), though they administer the users that do: the CRM. */
+const EXCLUDED_PERMISSIONS: ReadonlySet<Permission> = new Set(WHOLE_CEILING_EXCLUDED_MODULES.flatMap((name) => [...CORE_MODULES[name]!.read, ...CORE_MODULES[name]!.write]));
+
+/**
+ * Whether an actor may lock out (disable, trash, delete, reset the password of) a user who holds a permission: he holds it ({@link hasPermission}), or he is a PSA or a dealer (the whole ceiling, D-10) and the permission belongs to a module outside their ceiling.
+ * Without the second case nobody could disable, trash or delete a group administrator that has the CRM: the platform administrators set up the users, they do not read the customers.
+ */
+function mayRemove(actor: AuthPrincipal, permission: Permission): boolean {
+  return hasPermission(actor, permission) || (hasWholeCeiling(actor.role) && EXCLUDED_PERMISSIONS.has(permission));
+}
+
+/**
+ * Whether an actor may give a permission to a user. He holds it ({@link hasPermission}); or he is a PSA or a dealer and the permission belongs to a module outside their ceiling (the CRM), and then only with the creation of a group administrator (`creatingSa`: the role default, which includes
+ * `crm.r` and `crm.w`). They may never give the CRM to a company or place administrator, nor add it to a user that exists.
+ */
+function mayGrant(actor: AuthPrincipal, permission: Permission, creatingSa: boolean): boolean {
+  return hasPermission(actor, permission) || (creatingSa && hasWholeCeiling(actor.role) && EXCLUDED_PERMISSIONS.has(permission));
+}
+
+/** Whether a flag of the matrix may be turned on by an actor: the flags he holds, and for the PSA and the dealers (who hold no flag of the CRM) only `crm.r` and `crm.w` of a group administrator being created. */
+function mayTurnOn(actor: AuthPrincipal, module: string, flag: 'r' | 'w', creatingSa: boolean): boolean {
+  if (hasWholeCeiling(actor.role) && WHOLE_CEILING_EXCLUDED_MODULES.includes(module)) {
+    return creatingSa;
+  }
+  return actorHolds(actor, module, flag);
+}
 
 const isSubset = (ids: readonly ObjectId[], allowed: readonly ObjectId[]): boolean =>
   ids.length > 0 && ids.every((id) => allowed.some((candidate) => sameId(id, candidate)));
@@ -84,7 +111,7 @@ export function canManageUser(actor: AuthPrincipal, target: UserScopeView): bool
  * @returns `true` when the actor holds at least what the target holds.
  */
 export function holdsEverythingOf(actor: AuthPrincipal, target: UserChangeView): boolean {
-  const permissionsHeld = [...target.permissions].every((permission) => isAlwaysGranted(permission) || hasPermission(actor, permission));
+  const permissionsHeld = [...target.permissions].every((permission) => isAlwaysGranted(permission) || mayRemove(actor, permission));
   return permissionsHeld && (!target.matrix.status || actor.canManagePermissions);
 }
 
@@ -105,6 +132,10 @@ function actorHolds(actor: AuthPrincipal, module: string, flag: 'r' | 'w'): bool
   // The `logs` module has no write permission at all: `needed` is empty and nobody hands the flag out.
   // Only what the actor's role can have counts: the `dealers:*` permissions ride on `groups` but belong to the PSA alone.
   const needed = (flag === 'r' ? core.read : core.write).filter((permission) => ceilingOf(actor.role).has(permission));
+  if (DATA_ONLY_FLAGS.has(`${module}.${flag}`)) {
+    // A flag of a core module that no permission follows (`stats.w`) is handed out by whoever holds it himself, like a flag of a module kept as data.
+    return flagsOf(actor.matrix, module)[flag];
+  }
   return needed.length > 0 && needed.every((permission) => hasPermission(actor, permission));
 }
 
@@ -125,7 +156,7 @@ export function inheritedMatrix(actor: AuthPrincipal, role: UserScopeView['role'
   const modules: Record<string, { r: boolean; w: boolean }> = Object.create(null) as Record<string, { r: boolean; w: boolean }>;
   for (const name of moduleNames(base)) {
     const flags = flagsOf(base, name);
-    modules[name] = { r: flags.r && actorHolds(actor, name, 'r'), w: flags.w && actorHolds(actor, name, 'w') };
+    modules[name] = { r: flags.r && mayTurnOn(actor, name, 'r', role === 'SA'), w: flags.w && mayTurnOn(actor, name, 'w', role === 'SA') };
   }
   return { status: false, modules };
 }
@@ -167,14 +198,15 @@ export function checkUserChange(actor: AuthPrincipal, before: UserChangeView | n
 
   const previous = before?.permissions;
   const granted = [...after.permissions].filter((permission) => !isAlwaysGranted(permission) && previous?.has(permission) !== true);
-  if (granted.some((permission) => !hasPermission(actor, permission))) {
+  const creatingSa = before === null && after.role === 'SA';
+  if (granted.some((permission) => !mayGrant(actor, permission, creatingSa))) {
     violations.add('permissionNotHeld');
   }
 
   const beforeMatrix = before?.matrix ?? EMPTY_MATRIX;
   for (const name of moduleNames(beforeMatrix, after.matrix)) {
     for (const flag of ['r', 'w'] as const) {
-      if (flagsOf(after.matrix, name)[flag] && !flagsOf(beforeMatrix, name)[flag] && !actorHolds(actor, name, flag)) {
+      if (flagsOf(after.matrix, name)[flag] && !flagsOf(beforeMatrix, name)[flag] && !mayTurnOn(actor, name, flag, creatingSa)) {
         violations.add('permissionNotHeld');
       }
     }

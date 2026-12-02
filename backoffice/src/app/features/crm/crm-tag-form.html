@@ -1,0 +1,136 @@
+@if (loadFailure(); as problem) {
+  <fc-error-state
+    [title]="'CRM.TAGS.LOAD_ERROR' | t"
+    [message]="problem.message"
+    [requestId]="problem.requestId"
+    (retry)="reload()"
+  />
+  <p>
+    <a [routerLink]="listRoute()">{{ 'CRM.TAGS.BACK' | t }}</a>
+  </p>
+} @else if (loading()) {
+  <p role="status">{{ 'COMMON.LOADING' | t }}</p>
+} @else {
+  <div class="head">
+    <h2>{{ (isNew() ? 'CRM.TAGS.NEW' : 'CRM.TAGS.EDIT') | t }}</h2>
+    <a [routerLink]="listRoute()">{{ 'CRM.TAGS.BACK' | t }}</a>
+  </div>
+
+  <form id="crm-tag-form" novalidate (submit)="onSubmit($event)">
+    @if (failure(); as message) {
+      <fc-form-error [message]="message" />
+      @if (stale()) {
+        <button fc-button variant="secondary" type="button" (click)="reload()">
+          {{ 'CRM.TAGS.RELOAD' | t }}
+        </button>
+      }
+    }
+    <fc-text-field
+      [formField]="tagForm.name"
+      autocomplete="off"
+      [label]="'CRM.TAGS.FIELD.NAME' | t"
+      [hint]="'CRM.TAGS.FIELD.NAME_HINT' | t: { max: limits.tagName }"
+      [error]="error(tagForm.name)"
+      (blurred)="tagForm.name().markAsTouched()"
+    />
+    <div class="color">
+      <fc-select
+        [formField]="tagForm.color"
+        [label]="'CRM.TAGS.FIELD.COLOR' | t"
+        [options]="colorOptions()"
+        [error]="error(tagForm.color)"
+      />
+      <fc-crm-tag-chip [name]="model().name.trim() || ('CRM.TAGS.FIELD.SAMPLE' | t)" [color]="model().color" />
+    </div>
+    <fc-textarea
+      [formField]="tagForm.description"
+      [rows]="2"
+      [label]="'CRM.TAGS.FIELD.DESCRIPTION' | t"
+      [hint]="'CRM.TAGS.FIELD.DESCRIPTION_HINT' | t: { max: limits.description }"
+      [error]="error(tagForm.description)"
+      (blurred)="tagForm.description().markAsTouched()"
+    />
+    <fc-select
+      [formField]="tagForm.kind"
+      [label]="'CRM.TAGS.FIELD.KIND' | t"
+      [hint]="(isNew() ? 'CRM.TAGS.FIELD.KIND_HINT' : 'CRM.TAGS.FIELD.FIXED_HINT') | t"
+      [options]="kindOptions()"
+      [error]="error(tagForm.kind)"
+    />
+
+    @if (automatic()) {
+      <fc-select
+        [formField]="tagForm.mode"
+        [label]="'CRM.TAGS.FIELD.MODE' | t"
+        [hint]="modeHint()"
+        [options]="modeOptions()"
+        [error]="error(tagForm.mode)"
+      />
+      <fc-reference-picker
+        [formField]="tagForm.placeIds"
+        [label]="'CRM.TAGS.FIELD.PLACES' | t"
+        [loader]="placeLoader()"
+        [error]="error(tagForm.placeIds)"
+      />
+      <p class="note">{{ 'CRM.TAGS.FIELD.PLACES_HINT' | t }} {{ placesSummary() }}</p>
+
+      <section aria-labelledby="crm-tag-conditions">
+        <h3 id="crm-tag-conditions">{{ 'CRM.TAGS.CONDITIONS' | t }}</h3>
+        @if (filterDraft(); as draft) {
+          <fc-crm-condition-editor
+            [draft]="draft"
+            (draftChange)="filterDraft.set($event)"
+            [catalog]="definitions.catalog()!"
+            mode="rule"
+            [groupId]="groupId()"
+            [issues]="conditionIssues()"
+          />
+        }
+      </section>
+
+      <section class="preview" aria-labelledby="crm-tag-preview">
+        <h3 id="crm-tag-preview">{{ 'CRM.TAGS.PREVIEW.TITLE' | t }}</h3>
+        <p class="note">{{ 'CRM.TAGS.PREVIEW.NOTE' | t }}</p>
+        <button fc-button variant="secondary" type="button" [loading]="previewing()" (click)="onPreview()">
+          {{ 'CRM.TAGS.PREVIEW.RUN' | t }}
+        </button>
+        @if (previewFailure(); as message) {
+          <fc-form-error [message]="message" />
+        }
+        @if (preview(); as result) {
+          <p role="status">{{ 'CRM.TAGS.PREVIEW.COUNT' | t: { count: result.count } }}</p>
+          @if (result.sample.length > 0) {
+            <ul class="sample" [attr.aria-label]="'CRM.TAGS.PREVIEW.SAMPLE' | t">
+              @for (customer of result.sample; track customer.id) {
+                <li>{{ customer.name ?? ('CRM.CUSTOMERS.UNNAMED' | t) }}</li>
+              }
+            </ul>
+          }
+        }
+      </section>
+    }
+
+    <div class="actions">
+      <button fc-button type="submit" [loading]="submitting()">
+        {{ (isNew() ? 'CRM.TAGS.CREATE' : 'COMMON.SAVE') | t }}
+      </button>
+      @if (!isNew()) {
+        <button fc-button variant="danger" type="button" [disabled]="busy()" (click)="deleteOpen.set(true)">
+          {{ 'CRM.TAGS.DELETE.ACTION' | t }}
+        </button>
+      }
+    </div>
+  </form>
+}
+
+<fc-confirm-dialog
+  [heading]="'CRM.TAGS.DELETE.TITLE' | t"
+  [message]="'CRM.TAGS.DELETE.CONFIRM' | t: { name: tag()?.name ?? '' }"
+  [confirmLabel]="'CRM.TAGS.DELETE.ACTION' | t"
+  [danger]="true"
+  [alert]="true"
+  [busy]="busy()"
+  [open]="deleteOpen()"
+  (openChange)="deleteOpen.set($event)"
+  (confirmed)="remove()"
+/>

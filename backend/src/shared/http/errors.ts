@@ -13,8 +13,14 @@ export const ERROR_STATUS = {
   STORE_DISABLED: 403,
   OPERATOR_NOT_ALLOWED: 403,
   BROWSER_REQUIRED: 403,
+  /** The PIN of the UM modality of the statistics is wrong, or the user has none (the same answer for both). */
+  UM_PIN_INVALID: 403,
+  /** The request asks for the sales that are not fiscal (`sType`) and the session has no active UM elevation (never granted, expired, or granted to another session). */
+  UM_REQUIRED: 403,
   NOT_FOUND: 404,
   METHOD_NOT_ALLOWED: 405,
+  /** The `Accept` header of a request to the MCP server takes none of the types it answers with. */
+  NOT_ACCEPTABLE: 406,
   CONFLICT: 409,
   PRECONDITION_FAILED: 412,
   PAYLOAD_TOO_LARGE: 413,
@@ -26,6 +32,14 @@ export const ERROR_STATUS = {
   /** An external provider failed (unreachable, timed out, rate limited us or answered in an unexpected form); the response says nothing of why. */
   PROVIDER_ERROR: 502,
   SERVICE_UNAVAILABLE: 503,
+  /** The statistics service is not configured, or the data of the group are not reachable by it right now. */
+  STATS_UNAVAILABLE: 503,
+  /** The query is too heavy for the statistics service: ask for a shorter period or fewer places. */
+  STATS_TOO_HEAVY: 503,
+  /** The statistics service is busy: retry shortly. */
+  BUSY: 503,
+  /** The statistics service did not answer in time. */
+  STATS_TIMEOUT: 504,
 } as const;
 
 /** A machine-readable error code exposed in the `error.code` field. */
@@ -46,8 +60,11 @@ export const DEFAULT_MESSAGES: Readonly<Record<ErrorCode, string>> = {
   STORE_DISABLED: 'Store not operational',
   OPERATOR_NOT_ALLOWED: 'Operator not allowed',
   BROWSER_REQUIRED: 'A browser is required',
+  UM_PIN_INVALID: 'PIN not valid',
+  UM_REQUIRED: 'UM modality required',
   NOT_FOUND: 'Not found',
   METHOD_NOT_ALLOWED: 'Method not allowed',
+  NOT_ACCEPTABLE: 'Not acceptable',
   CONFLICT: 'Conflict',
   PRECONDITION_FAILED: 'Precondition failed',
   PAYLOAD_TOO_LARGE: 'Payload too large',
@@ -58,6 +75,10 @@ export const DEFAULT_MESSAGES: Readonly<Record<ErrorCode, string>> = {
   INTERNAL_ERROR: 'Internal server error',
   PROVIDER_ERROR: 'The provider could not complete the request',
   SERVICE_UNAVAILABLE: 'Service unavailable',
+  STATS_UNAVAILABLE: 'The statistics are not available',
+  STATS_TOO_HEAVY: 'The request is too heavy: reduce the period or the number of places',
+  BUSY: 'The service is busy, retry shortly',
+  STATS_TIMEOUT: 'The statistics took too long',
 };
 
 /** Per-field validation detail of a `VALIDATION_ERROR`. */

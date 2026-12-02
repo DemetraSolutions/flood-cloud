@@ -377,6 +377,26 @@ describe('loadConfig', () => {
     }
   });
 
+  describe('MCP_ALLOWED_ORIGINS', () => {
+    it('is empty by default and when blank (every request with an Origin is refused)', () => {
+      assert.deepEqual(loadConfig(validEnv()).mcpAllowedOrigins, []);
+      assert.deepEqual(loadConfig(validEnv({ MCP_ALLOWED_ORIGINS: '  ' })).mcpAllowedOrigins, []);
+    });
+
+    it('takes a list of exact origins with the rules of CORS_ALLOWED_ORIGINS, apart from it', () => {
+      const config = loadConfig(validEnv({ MCP_ALLOWED_ORIGINS: 'https://a.example.com, http://localhost:4200', CORS_ALLOWED_ORIGINS: 'https://b.example.com' }));
+      assert.deepEqual([...config.mcpAllowedOrigins], ['https://a.example.com', 'http://localhost:4200']);
+      assert.deepEqual([...config.corsAllowedOrigins], ['https://b.example.com']);
+      assert.ok(Object.isFrozen(config.mcpAllowedOrigins));
+    });
+
+    it('rejects entries that are not plain origins, naming the variable', () => {
+      for (const value of ['not a url', 'https://a.example.com/', 'https://a.example.com/path', '*', 'http://a.example.com']) {
+        assert.ok(reasonFor(validEnv({ MCP_ALLOWED_ORIGINS: value }), 'MCP_ALLOWED_ORIGINS'), value);
+      }
+    });
+  });
+
   describe('CORS_ALLOWED_ORIGINS', () => {
     it('accepts an empty or blank list', () => {
       assert.deepEqual(loadConfig(validEnv({ CORS_ALLOWED_ORIGINS: '  ' })).corsAllowedOrigins, []);

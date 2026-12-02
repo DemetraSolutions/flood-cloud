@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { join, relative } from 'node:path';
-import { API_PREFIXES, HEALTH_PREFIX } from '../../src/shared/http/surfaces.ts';
+import { API_PREFIXES, HEALTH_PREFIX, OAUTH_DISCOVERY_PATHS } from '../../src/shared/http/surfaces.ts';
 
 // The public exposure on GKE (backend/k8s/httproute.yaml) and the surfaces mounted by createApp
 // must stay aligned: a prefix mounted but not routed is unreachable, a prefix routed but not
@@ -49,14 +49,20 @@ describe('public exposure of the HTTP surfaces', () => {
     const matches = routeMatches(await readFile(HTTP_ROUTE, 'utf8'));
     assert.ok(matches.length > 0, 'no path match found in httproute.yaml');
     for (const match of matches) {
-      assert.equal(match.type, 'PathPrefix', `httproute.yaml: only PathPrefix matches are expected (${match.value})`);
+      assert.ok(match.type === 'PathPrefix' || match.type === 'Exact', `httproute.yaml: only PathPrefix and Exact matches are expected (${match.value})`);
       assert.ok(match.value !== '/', `httproute.yaml must not expose "/": it would expose ${HEALTH_PREFIX} too`);
       assert.ok(!match.value.startsWith(HEALTH_PREFIX), `httproute.yaml must not expose ${HEALTH_PREFIX}`);
     }
     assert.deepEqual(
-      matches.map((match) => match.value).sort(),
+      matches.filter((match) => match.type === 'PathPrefix').map((match) => match.value).sort(),
       Object.values(API_PREFIXES).sort(),
       `the prefixes of httproute.yaml differ from API_PREFIXES: ${FIX}`,
+    );
+    // Of /.well-known only the three discovery documents of the OAuth server are exposed, each as an exact path.
+    assert.deepEqual(
+      matches.filter((match) => match.type === 'Exact').map((match) => match.value).sort(),
+      [...OAUTH_DISCOVERY_PATHS].sort(),
+      `the exact paths of httproute.yaml differ from OAUTH_DISCOVERY_PATHS: ${FIX}`,
     );
   });
 

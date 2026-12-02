@@ -182,6 +182,7 @@ describe('ContactPage: errors of the server on a save', () => {
     ['services.0.duration', 'services'],
     ['account.phone', 'account'],
     ['notes', 'general'],
+    ['profilingOptOut', 'general'],
   ])('opens the tab of the field %s', async (field, section) => {
     const view = await edited();
     await view.openTab('account');

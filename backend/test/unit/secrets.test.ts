@@ -2,6 +2,19 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { SECRET_PREFIXES, generateSecret, hashSecret, parseSecret } from '../../src/shared/security/secrets.ts';
 
+describe('the token of the MCP server', () => {
+  it('has its own prefix, fc_mcp_ and 43 characters of body, which no other prefix accepts', () => {
+    const token = generateSecret('fc_mcp_');
+    assert.match(token, /^fc_mcp_[A-Za-z0-9_-]{43}$/);
+    assert.equal(parseSecret(token, 'fc_mcp_'), token);
+    for (const other of ['fc_at_', 'fc_rt_', 'fc_pk_', 'fc_sk_'] as const) {
+      assert.equal(parseSecret(token, other), null);
+      assert.equal(parseSecret(generateSecret(other), 'fc_mcp_'), null);
+    }
+    assert.ok(SECRET_PREFIXES.includes('fc_mcp_'));
+  });
+});
+
 describe('secrets', () => {
   it('generates prefix + 43 base64url characters for every prefix', () => {
     for (const prefix of SECRET_PREFIXES) {

@@ -61,7 +61,7 @@ describe('database access cannot be bypassed outside src/db', () => {
         assert.ok(mayCreateDatabases(file), `${path} must not call createDatabases`);
       }
     }
-    assert.deepEqual(callers.sort(), ['server.ts', 'tools/migrate-dealers/main.ts', 'tools/profile-legacy/main.ts', 'tools/purge-trashed-groups/main.ts', 'tools/sync-copies/main.ts']);
+    assert.deepEqual(callers.sort(), ['server.ts', 'tools/ensure-stats-indexes/main.ts', 'tools/migrate-crm-permission/main.ts', 'tools/migrate-dealers/main.ts', 'tools/profile-legacy/main.ts', 'tools/purge-trashed-groups/main.ts', 'tools/sync-copies/main.ts']);
   });
 
   it('creates the cluster clients only from the server and from tool entry points', async () => {
@@ -77,7 +77,7 @@ describe('database access cannot be bypassed outside src/db', () => {
         assert.ok(mayCreateDatabases(file), `${path} must not create database clients`);
       }
     }
-    assert.deepEqual(callers.sort(), ['server.ts', 'tools/migrate-dealers/main.ts', 'tools/profile-legacy/main.ts', 'tools/purge-trashed-groups/main.ts', 'tools/sync-copies/main.ts']);
+    assert.deepEqual(callers.sort(), ['server.ts', 'tools/ensure-stats-indexes/main.ts', 'tools/migrate-crm-permission/main.ts', 'tools/migrate-dealers/main.ts', 'tools/profile-legacy/main.ts', 'tools/purge-trashed-groups/main.ts', 'tools/sync-copies/main.ts']);
   });
 
   it('keeps the analytics handles unused outside src/db until a report needs them', async () => {
@@ -102,7 +102,7 @@ describe('database access cannot be bypassed outside src/db', () => {
     assert.ok(own.includes('issueGroupAccess(') && !own.includes('export function issueGroupAccess') && !own.includes('export function resolveGroupAccess'));
   });
 
-  it('imports groupAccessFor only in the port of the places integrations, and the check detects an import elsewhere', async () => {
+  it('imports groupAccessFor only in the port of the places integrations, in the check of the statistics before an answer goes out and in the tools of the MCP server (all redo the perimeter for a principal the server rebuilt from the stored user), and the check detects an import elsewhere', async () => {
     const importers: string[] = [];
     for (const file of await filesUnder(SRC)) {
       const path = relative(SRC, file).split('\\').join('/');
@@ -110,10 +110,34 @@ describe('database access cannot be bypassed outside src/db', () => {
         importers.push(path);
       }
     }
-    assert.deepEqual(importers, ['modules/places/place-integrations.port.ts']);
+    assert.deepEqual(importers, ['modules/mcp/mcp.tools.ts', 'modules/places/place-integrations.port.ts', 'modules/stats/stats-revalidation.ts']);
     assert.ok(reaches("import { groupAccessFor } from '../../shared/security/scope/group-access.ts';", 'group-access', 'groupAccessFor'));
     assert.ok(reaches("export * from './group-access.ts';", 'group-access', 'groupAccessFor'));
     assert.ok(!reaches("import { requireGroupAccess } from './group-access.ts';", 'group-access', 'groupAccessFor'));
+  });
+
+  it('builds the paths of the CRM on the statistics service only inside modules/crm, and nothing outside it imports the module but the composition root: the MCP server, the statistics and the public API know nothing of it', async () => {
+    const holders: string[] = [];
+    const importers: string[] = [];
+    for (const file of await filesUnder(SRC)) {
+      const path = relative(SRC, file).split('\\').join('/');
+      const text = await readFile(file, 'utf8');
+      if (/internal\/v1\/crm/i.test(text)) {
+        holders.push(path);
+      }
+      if (!path.startsWith('modules/crm/') && /from\s*['"][^'"]*\/crm\/[^'"]*['"]|import\(\s*['"][^'"]*\/crm\//.test(text)) {
+        importers.push(path);
+      }
+      if (path.startsWith('modules/mcp')) {
+        assert.ok(!/crm/i.test(text), `${path} must know nothing of the CRM`);
+      }
+    }
+    assert.deepEqual(holders, ['modules/crm/crm.resources.ts']);
+    assert.deepEqual(importers, ['composition.ts']);
+    // The client of the service takes a path it is given and builds none of the CRM's; the statistics module only passes on the paths of the call.
+    for (const path of ['modules/stats/stats-client.ts', 'modules/stats/stats.service.ts', 'modules/stats/stats-token.ts']) {
+      assert.ok(!/internal\/v1\/crm/.test(await readFile(join(SRC, path), 'utf8')), path);
+    }
   });
 
   it('uses the bulk group access only on the routes of the trash', async () => {
@@ -293,10 +317,12 @@ describe('database access cannot be bypassed outside src/db', () => {
       // The stock service (step VS1) is the fifth, by decision of the user of 2026-11-27 (doc/Tasks.md §9-decies): the movement of the warehouse and the change of the stock of the products are all-or-nothing, and a sale joins its transaction.
       // The loyalty service (step VS2) is the sixth, by the same decision: the points, the credit and their movements of a sale are all-or-nothing, and a sale joins its transaction.
       // The numbering service (step VS3) is the seventh, by the same decision: the counter of a number moves in the transaction of the document it numbers (alone, when nobody holds one open), so a number is never consumed by a document that is not written.
+      // The CRM repository (step ST13c) is the ninth: the manual tagging of up to 100 customers in a transaction that also counts their tags set by hand, so the cap of 50 is checked with the write; and the writes of the definitions (tags, segments),
+      // which check a cap and insert in one transaction that first touches a lock document, so two writers cannot both pass the same cap: for these it binds a repository of its own to the session (`serialized`).
       // The sales service (step VS4a) is the eighth, by decision of the user of 2026-11-27 (doc/Tasks.md §9-decies.2-bis): the sale, the movements of the warehouse and the effects on the loyalty cards are all-or-nothing, and it hands the transaction to the stock and loyalty services (`nested`).
       const allowed = ['modules/catalog-xlsx/catalog-xlsx.service.ts', 'modules/document-numbering/numbering.service.ts', 'modules/fidelity-cards/fidelity-cards.service.ts', 'modules/loyalty/loyalty.service.ts', 'modules/records-xlsx/records-xlsx.service.ts', 'modules/sales/sales.write.service.ts', 'modules/stock/stock.service.ts', 'modules/tobacco-sync/tobacco-sync.service.ts'];
-      assert.deepEqual(await importersOf('sessionDatabases', SESSION), allowed);
-      assert.deepEqual(await importersOf('inGroupTransaction', SESSION), allowed);
+      assert.deepEqual(await importersOf('sessionDatabases', SESSION), [...allowed, 'modules/crm/crm.repository.ts'].sort());
+      assert.deepEqual(await importersOf('inGroupTransaction', SESSION), [...allowed, 'modules/crm/crm.repository.ts'].sort());
     });
 
     it('imports the cross-group list of the copies only in the scope layer, which builds the groups from the verified scope and never from the client', async () => {
@@ -407,7 +433,7 @@ describe('database access cannot be bypassed outside src/db', () => {
           openers.push(posix(file));
         }
       }
-      assert.deepEqual(openers.sort(), ['modules/catalog-xlsx/catalog-xlsx.repository.ts', 'modules/contacts/contacts.repository.ts', 'modules/group-lookup/lookup.repository.ts', 'modules/group-services/services.repository.ts', 'modules/product-catalog/product-references.ts', 'modules/products/products.repository.ts', 'modules/products/products.tax.ts', 'modules/sales/sales.write.repository.ts', 'modules/stock/stock.repository.ts', 'modules/tobacco-sync/tobacco-sync.repository.ts']);
+      assert.deepEqual(openers.sort(), ['modules/catalog-xlsx/catalog-xlsx.repository.ts', 'modules/contacts/contacts.repository.ts', 'modules/crm/crm.repository.ts', 'modules/group-lookup/lookup.repository.ts', 'modules/group-services/services.repository.ts', 'modules/product-catalog/product-references.ts', 'modules/products/products.repository.ts', 'modules/products/products.tax.ts', 'modules/sales/sales.write.repository.ts', 'modules/stock/stock.repository.ts', 'modules/tobacco-sync/tobacco-sync.repository.ts']);
     });
 
     it('lets the contacts repository read the products (the services and the supplier price lists it checks) and never write them', async () => {

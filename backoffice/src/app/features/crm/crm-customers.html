@@ -1,0 +1,175 @@
+<div class="toolbar no-print">
+  <fc-stats-export
+    *fcCan="'crm:export'"
+    [route]="'crm/customers/export'"
+    [request]="exportSource()"
+  />
+</div>
+
+<form class="filters no-print" role="search" novalidate (submit)="$event.preventDefault()">
+  <fc-text-field
+    type="search"
+    autocomplete="off"
+    [label]="'CRM.CUSTOMERS.SEARCH' | t"
+    [hint]="'CRM.CUSTOMERS.SEARCH_HINT' | t"
+    [error]="searchError() ? (searchError()! | t) : null"
+    [value]="searchText()"
+    (valueChange)="onSearch($event)"
+  />
+  <fc-select
+    [label]="'CRM.CUSTOMERS.FILTER.STATUS' | t"
+    [options]="statusOptions()"
+    [value]="statusValue()"
+    (valueChange)="onStatus($event)"
+  />
+  <fc-select
+    [label]="'CRM.CUSTOMERS.FILTER.SEGMENT' | t"
+    [options]="segmentOptions()"
+    [value]="segmentValue()"
+    (valueChange)="onSegment($event)"
+  />
+  @if (savedSegmentOptions().length > 1) {
+    <fc-select
+      [label]="'CRM.CUSTOMERS.FILTER.SAVED_SEGMENT' | t"
+      [options]="savedSegmentOptions()"
+      [value]="savedSegment()"
+      (valueChange)="onSavedSegment($event)"
+    />
+  }
+  @if (contactData()) {
+    <fc-select
+      [label]="'CRM.CUSTOMERS.FILTER.CARD' | t"
+      [options]="cardOptions()"
+      [value]="hasCardValue()"
+      (valueChange)="onCard($event)"
+    />
+  }
+  @if (tagOptions().length > 0) {
+    <fieldset class="tag-filter">
+      <legend>{{ 'CRM.CUSTOMERS.FILTER.TAGS' | t }}</legend>
+      <fc-select
+        [label]="'CRM.CUSTOMERS.FILTER.TAG_MATCH' | t"
+        [options]="tagMatchOptions()"
+        [value]="tagMatchValue()"
+        (valueChange)="onTagMatch($event)"
+      />
+      <div class="tag-boxes">
+        @for (tag of tagOptions(); track tag.id) {
+          <fc-checkbox
+            [label]="tag.name"
+            [checked]="isTagChosen(tag.id)"
+            (checkedChange)="onTag(tag.id, $event)"
+          />
+        }
+      </div>
+    </fieldset>
+  }
+  <fieldset>
+    <legend class="visually-hidden">{{ 'CRM.CUSTOMERS.FILTER.NUMBERS' | t }}</legend>
+    @for (item of numeric; track item.key) {
+      <fc-text-field
+        type="text"
+        autocomplete="off"
+        [label]="'CRM.CUSTOMERS.FILTER.' + item.key | t"
+        [value]="numericDraft()[item.key]"
+        (valueChange)="onNumber(item.key, $event)"
+      />
+    }
+  </fieldset>
+</form>
+
+<fc-crm-state
+  [errorMessage]="stats.errorMessage()"
+  [requestId]="stats.requestId()"
+  [loading]="stats.loading()"
+  [progress]="stats.progress()"
+  (retry)="stats.reload()"
+  (cancel)="stats.cancel()"
+>
+  @if (note(); as text) {
+    <div class="notes">
+      <p class="note">{{ text.window }}</p>
+      <p class="note">{{ text.rfm }}</p>
+      @if (text.blunt; as blunt) {
+        <p class="note" role="note">{{ blunt }}</p>
+      }
+    </div>
+  }
+  @for (note of staleNotes(); track note) {
+    <p class="note" role="note">{{ note }}</p>
+  }
+  @if (answer()?.earnedTruncated) {
+    <p class="note" role="note">{{ 'CRM.CUSTOMERS.EARNED_TRUNCATED' | t }}</p>
+  }
+  @if (definitions.canTag() && rows().length > 0) {
+    <div class="bulk no-print">
+      <fc-checkbox
+        [label]="'CRM.CUSTOMERS.SELECT_ALL' | t"
+        [checked]="allSelected()"
+        (checkedChange)="toggleAll($event)"
+      />
+      @if (selectedIds().length > 0) {
+        <fc-crm-bulk-tags [customerIds]="selectedIds()" (tagged)="onTagged()" />
+      }
+    </div>
+  }
+  @if (totals().length > 0) {
+    <dl class="totals" [attr.aria-label]="'CRM.CUSTOMERS.TOTALS' | t">
+      @for (total of totals(); track total.id) {
+        <div class="total">
+          <dt>{{ 'CRM.CUSTOMERS.TOTAL.' + total.id | t }}</dt>
+          <dd>{{ total.value }}</dd>
+        </div>
+      }
+    </dl>
+  }
+  <fc-data-table
+    [caption]="'CRM.CUSTOMERS.TITLE' | t"
+    [columns]="columns()"
+    [rows]="rows()"
+    [rowKey]="rowKey"
+    rowHeader="name"
+    [loading]="stats.loading() && answer() === null"
+    [sort]="tableSort()"
+    [emptyTitle]="'CRM.CUSTOMERS.EMPTY' | t"
+    [emptyMessage]="'CRM.CUSTOMERS.EMPTY_MESSAGE' | t"
+    (sortChange)="onSort($event)"
+  >
+    <ng-template fcCell="select" let-row>
+      <input
+        type="checkbox"
+        [checked]="isSelected(row)"
+        [attr.aria-label]="selectLabel(row)"
+        (change)="toggleRow(row, $any($event.target).checked)"
+      />
+    </ng-template>
+    <ng-template fcCell="tags" let-row>
+      <span class="chips">
+        @for (tag of tagsOf(row); track tag.id) {
+          <fc-crm-tag-chip [name]="tag.name" [color]="tag.color" />
+        }
+      </span>
+    </ng-template>
+    <ng-template fcCell="name" let-row>
+      <a [routerLink]="cardRoute(row)" [queryParams]="filters.carried()">{{ nameOf(row) }}</a>
+    </ng-template>
+    <ng-template fcCell="status" let-row>
+      <fc-status-badge
+        [tone]="row.status === 'dormant' ? 'warning' : row.status === 'new' ? 'info' : 'success'"
+      >
+        {{ 'CRM.STATUS.' + row.status | t }}
+      </fc-status-badge>
+    </ng-template>
+    <ng-template fcCell="segment" let-row>{{ 'CRM.SEGMENT.' + row.segment | t }}</ng-template>
+  </fc-data-table>
+  <fc-cursor-paginator
+    [limit]="pageSize()"
+    [limits]="[25, 50, 100, 200]"
+    [nextCursor]="answer()?.page?.nextCursor ?? null"
+    [hasPrevious]="cursorStack().length > 0"
+    [loading]="stats.loading()"
+    (previousPage)="onPrevious()"
+    (nextPage)="onNext($event)"
+    (limitChange)="onLimit($event)"
+  />
+</fc-crm-state>

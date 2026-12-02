@@ -48,11 +48,11 @@ export const publicContactParams = object({ contactId: objectId() });
 export const publicContactGroupParams = object({ contactGroupId: objectId() });
 
 /**
- * The fields of a contact a public body never has: the price list, the notes, the e-invoicing data, the services, the account of the customer and the price lists of a supplier. They are not in the public representation either,
+ * The fields of a contact a public body never has: the price list, the notes, the opposition to profiling (a key must never be able to lift the opposition of a person), the e-invoicing data, the services, the account of the customer and the price lists of a supplier. They are not in the public representation either,
  * and a write of the key never changes them. Anything not listed here is the same as the backoffice.
  */
 function publicContactShape() {
-  const { priceListId: _priceList, notes: _notes, eInvoicing: _eInvoicing, account: _account, services: _services, company: _company, ...rest } = contactShape();
+  const { priceListId: _priceList, notes: _notes, profilingOptOut: _profilingOptOut, eInvoicing: _eInvoicing, account: _account, services: _services, company: _company, ...rest } = contactShape();
   const { supplierPriceLists: _supplierPriceLists, ...company } = companyShape();
   return { ...rest, company: optional(object(company)) };
 }

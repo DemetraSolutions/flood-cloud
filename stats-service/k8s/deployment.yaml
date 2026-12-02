@@ -1,0 +1,103 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: flood-cloud-stats-service
+  namespace: flood-v2
+  labels:
+    app.kubernetes.io/name: flood-cloud-stats-service
+    app.kubernetes.io/part-of: flood-cloud
+    app.kubernetes.io/component: stats-service
+spec:
+  # Two replicas: the service is stateless and read-only, so it scales horizontally and a pod
+  # restart or a node drain does not interrupt the statistics.
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: flood-cloud-stats-service
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: flood-cloud-stats-service
+        app.kubernetes.io/part-of: flood-cloud
+        app.kubernetes.io/component: stats-service
+      annotations:
+        # SHA-256 of the Secret values, written by the pipeline: a value changed in Secret Manager
+        # changes the pod template, so the next deploy restarts the pods (env is read at start only).
+        flood-cloud/secrets-checksum: TODO_SECRETS_CHECKSUM
+        # SHA-256 of k8s/configmap.yaml, computed by the pipeline: a changed ConfigMap restarts the pods.
+        flood-cloud/config-checksum: TODO_CONFIG_CHECKSUM
+    spec:
+      # Own service account (see serviceaccount.yaml): no Google Cloud access, no API token.
+      serviceAccountName: flood-cloud-stats-service
+      automountServiceAccountToken: false
+      # On SIGTERM the service stops accepting connections and waits for the requests in progress for
+      # at most 20 s (SHUTDOWN_GRACE_MS), then closes the MongoDB connections: 30 s covers it.
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: stats-service
+          # TODO_TAG is replaced by the pipeline with the tag of the built image (commit SHA).
+          image: europe-west8-docker.pkg.dev/flood-software/floodsoftware/flood-cloud-stats-service:TODO_TAG
+          ports:
+            - name: http
+              containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: flood-cloud-stats-service-config
+            - secretRef:
+                name: flood-cloud-stats-service-secrets
+          startupProbe:
+            httpGet:
+              path: /health/live
+              port: http
+            periodSeconds: 5
+            failureThreshold: 24
+          livenessProbe:
+            httpGet:
+              path: /health/live
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 10
+            failureThreshold: 6
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3
+          # Memory: an export is written by a worker thread limited to 192 MB of old generation, and two
+          # exports at most run at the same time (MAX_CONCURRENT_EXPORTS), so 2 x 192 MB of workers plus
+          # the main thread (queries, buffers, MongoDB pools) and the native memory of the runtime fit in 1 Gi.
+          # A statistics request holds at most one slice of raw groups (a MongoDB answer of up to 16 MB) plus the merged
+          # groups (at most 200 000 keys over all its queries), for at most REQUEST_TIMEOUT_MS (15 minutes by default).
+          resources:
+            requests:
+              cpu: 200m
+              memory: 512Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}

@@ -1,0 +1,55 @@
+<fc-page-header [heading]="'CRM.TITLE' | t" />
+<nav class="pages no-print" [attr.aria-label]="'CRM.PAGES' | t">
+  <a
+    [routerLink]="['/groups', filters.groupId(), 'crm']"
+    [queryParams]="filters.carried()"
+    routerLinkActive="current"
+    [routerLinkActiveOptions]="{
+      paths: 'exact',
+      queryParams: 'ignored',
+      matrixParams: 'ignored',
+      fragment: 'ignored',
+    }"
+    ariaCurrentWhenActive="page"
+  >
+    {{ 'CRM.OVERVIEW.TITLE' | t }}
+  </a>
+  <a
+    [routerLink]="['/groups', filters.groupId(), 'crm', 'customers']"
+    [queryParams]="filters.carried()"
+    routerLinkActive="current"
+    ariaCurrentWhenActive="page"
+  >
+    {{ 'CRM.CUSTOMERS.TITLE' | t }}
+  </a>
+  <a
+    [routerLink]="['/groups', filters.groupId(), 'crm', 'tags']"
+    [queryParams]="filters.carried()"
+    routerLinkActive="current"
+    ariaCurrentWhenActive="page"
+  >
+    {{ 'CRM.TAGS.TITLE' | t }}
+  </a>
+  <a
+    [routerLink]="['/groups', filters.groupId(), 'crm', 'segments']"
+    [queryParams]="filters.carried()"
+    routerLinkActive="current"
+    ariaCurrentWhenActive="page"
+  >
+    {{ 'CRM.SEGMENTS.TITLE' | t }}
+  </a>
+  @if (birthdays()) {
+    <a
+      [routerLink]="['/groups', filters.groupId(), 'crm', 'birthdays']"
+      [queryParams]="filters.carried()"
+      routerLinkActive="current"
+      ariaCurrentWhenActive="page"
+    >
+      {{ 'CRM.BIRTHDAYS.TITLE' | t }}
+    </a>
+  }
+</nav>
+<fc-stats-filter-bar />
+<section class="content" [attr.aria-label]="'CRM.TITLE' | t">
+  <router-outlet />
+</section>

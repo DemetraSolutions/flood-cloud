@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { createPrivateKey, randomBytes } from 'node:crypto';
 import type { RequestHandler } from 'express';
 import type { Config } from './config.ts';
 import { createIntegrations } from './integrations/index.ts';
@@ -170,6 +170,46 @@ import { createStoreSalesRoutes } from './modules/store-sales/store-sales.routes
 import { createSalesRepository } from './modules/sales/sales.repository.ts';
 import { createSalesRoutes } from './modules/sales/sales.routes.ts';
 import { createSalesService } from './modules/sales/sales.service.ts';
+import { createStatsClient } from './modules/stats/stats-client.ts';
+import { createStatsTokenSigner } from './modules/stats/stats-token.ts';
+import { createStatsUmController } from './modules/stats/stats-um.controller.ts';
+import { createStatsUmService } from './modules/stats/stats-um.service.ts';
+import { createCrmAssignmentsService } from './modules/crm/crm.assignments.service.ts';
+import { createCrmController } from './modules/crm/crm.controller.ts';
+import { createCrmDefinitionsController } from './modules/crm/crm.definitions.controller.ts';
+import { createCrmDefinitionsRoutes } from './modules/crm/crm.definitions.routes.ts';
+import { createCrmDefinitionsService } from './modules/crm/crm.definitions.service.ts';
+import { createEarnedWriter } from './modules/crm/crm.earned.ts';
+import { createCrmIndexGuard } from './modules/crm/crm.indexes.ts';
+import { createCrmRepository } from './modules/crm/crm.repository.ts';
+import { createCrmTagging } from './modules/crm/crm.tagging.ts';
+import { createCrmRoutes } from './modules/crm/crm.routes.ts';
+import { createCrmService } from './modules/crm/crm.service.ts';
+import { createStatsController } from './modules/stats/stats.controller.ts';
+import { createStatsIndexGuard } from './modules/stats/stats.indexes.ts';
+import { createStatsRoutes } from './modules/stats/stats.routes.ts';
+import { createStatsService } from './modules/stats/stats.service.ts';
+import { createStatsRevalidate } from './modules/stats/stats-revalidation.ts';
+import { createMcpTokensRepository } from './modules/mcp-tokens/mcp-tokens.repository.ts';
+import { createMcpTokensService } from './modules/mcp-tokens/mcp-tokens.service.ts';
+import { createMcpTokensController } from './modules/mcp-tokens/mcp-tokens.controller.ts';
+import { createMcpTokensRoutes } from './modules/mcp-tokens/mcp-tokens.routes.ts';
+import { createMcpCredentialsRevoker } from './modules/mcp-oauth/mcp-credentials.ts';
+import { createOAuthClientsRepository } from './modules/mcp-oauth/oauth-clients.repository.ts';
+import { createOAuthGrantsController } from './modules/mcp-oauth/oauth-grants.controller.ts';
+import { createOAuthGrantsRepository } from './modules/mcp-oauth/oauth-grants.repository.ts';
+import { createOAuthGrantsRoutes } from './modules/mcp-oauth/oauth-grants.routes.ts';
+import { createOAuthGrantsService } from './modules/mcp-oauth/oauth-grants.service.ts';
+import { createOAuthRequestsRepository } from './modules/mcp-oauth/oauth-requests.repository.ts';
+import { createMcpOAuth } from './modules/mcp-oauth/oauth.module.ts';
+import type { OAuthModule } from './modules/mcp-oauth/oauth.router.ts';
+import { createAuthenticateMcp } from './modules/mcp/mcp.authenticate.ts';
+import { createMcpHandler } from './modules/mcp/mcp.handler.ts';
+import { mcpLanguageOf } from './modules/mcp/mcp.language.ts';
+import { createMcpPlacesReader } from './modules/mcp/mcp.places.ts';
+import { createMcpTools } from './modules/mcp/mcp.tools.ts';
+import type { McpModule } from './modules/mcp/mcp.router.ts';
+import { createRateLimitAudit } from './shared/activity-log/rate-limit-audit.ts';
 import { createContactsController } from './modules/contacts/contacts.controller.ts';
 import { createContactsRepository } from './modules/contacts/contacts.repository.ts';
 import { createContactsRoutes } from './modules/contacts/contacts.routes.ts';
@@ -268,6 +308,12 @@ export interface BackofficeModules {
   readonly nonBrowserGuard: NonBrowserGuard | undefined;
   /** The security policy in memory, shared by the guard, the limits and the settings service of this instance. */
   readonly securityPolicy: SecurityPolicyProvider;
+  /** Reads the description of the semantic layer of the statistics into memory (non-blocking for the caller, which does not wait for it: a failure is only logged); a no-op without a statistics service. The server calls it once at start. */
+  readonly warmUp: () => Promise<void>;
+  /** The MCP server of the statistics (`/mcp`): authentication by personal token and the JSON-RPC handler; `app.ts` builds its router. */
+  readonly mcp: McpModule;
+  /** The OAuth 2.1 server of the MCP surface (`/oauth` and the discovery documents): its endpoints, for `app.ts` to build their routers; absent (`undefined`) when `BACKOFFICE_PUBLIC_URL` is not configured. */
+  readonly oauth: OAuthModule | undefined;
   /** The services of the product catalog (already wrapped by the rule of the single place), which the public API uses as it is. */
   readonly catalog: CatalogServices;
   /** The services of the contacts, their groups and the advanced loyalty cards, which the public API uses as they are. */
@@ -321,6 +367,10 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
   const users = createUsersRepository(databases);
   const credentials = createCredentialsRepository(databases);
   const sessions = createSessionsRepository(databases);
+  // The personal tokens and the OAuth grants of the MCP surface: everything that ends the sessions of a user takes `mcpCredentials` (the one revoker of both), never one of the repositories (`test/unit/mcp-credentials-call-sites.test.ts` checks it).
+  const mcpTokensRepository = createMcpTokensRepository(databases);
+  const oauthGrants = createOAuthGrantsRepository(databases);
+  const mcpCredentials = createMcpCredentialsRevoker(mcpTokensRepository, oauthGrants);
   const groups = createGroupsRepository(databases);
   const dealers = createDealersRepository(databases);
   const rules = createRateLimitRules(config);
@@ -343,7 +393,7 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
   const securityPolicy = createSecurityPolicyProvider({ read: () => settingsRepository.readSecurityPolicy(), sustainedDefault: config.rateLimitApiSustainedMode, forceReport: config.securityPolicyForceReport === 'on', logger, now });
   const nonBrowserGuard = config.requestOriginSignal === 'on' ? createNonBrowserGuard({ activityLog, rateLimiter, logger, allowedOrigins: config.corsAllowedOrigins, policy: securityPolicy }) : undefined;
   const auth = createAuthController(
-    createAuthService({ config, users, credentials, sessions, groups, activityLog, dpopAudit, now }),
+    createAuthService({ config, users, credentials, sessions, mcpTokens: mcpCredentials, groups, activityLog, dpopAudit, now }),
     { apiPublicBaseUrl: config.apiPublicBaseUrl, now },
     nonBrowserGuard,
   );
@@ -351,13 +401,14 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
   const groupOptions = createGroupOptionsReader(catalogsRepository);
   const services = createServicesRepository(databases);
   const me = createMeController(
-    createMeService({ config, users, credentials, sessions, groups: createGroupSummaryRepository(databases), groupOptions, dealers, activityLog, now }),
+    createMeService({ config, users, credentials, sessions, mcpTokens: mcpCredentials, groups: createGroupSummaryRepository(databases), groupOptions, dealers, activityLog, now }),
   );
   const usersService = createUsersService({
     config,
     users,
     credentials,
     sessions,
+    mcpTokens: mcpCredentials,
     directory: createGroupDirectoryRepository(databases),
     dealers,
     services,
@@ -379,7 +430,7 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
     }),
   );
   const managedGroups = createManagedGroupsRepository(databases, publicApiLimitsOf(config));
-  const groupsService = createGroupsService({ groups: managedGroups, users, sessions, activityLog, logger, transaction: (work) => databases.transaction(work), now });
+  const groupsService = createGroupsService({ groups: managedGroups, users, sessions, mcpTokens: mcpCredentials, activityLog, logger, transaction: (work) => databases.transaction(work), now });
   const groupsController = createGroupsController(groupsService);
   const groupServices = createGroupServicesController(createGroupServicesService({ services, users }));
   const referencesRepository = createReferencesRepository(databases);
@@ -505,7 +556,7 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
     now,
   }), placeCounter, logger);
   // The contacts of the group and their groups (step K1): shared by every place, so they take no rule of the single place.
-  const contactsRepository = createContactsRepository(databases);
+  const contactsRepository = createContactsRepository(databases, logger);
   const contactsService = createContactsService({ repository: contactsRepository, catalogs: catalogsService, findCountry: (code) => companiesRepository.findCountry(code), activityLog, rateLimiter, deleteRule: rules.contactDeletePerUser, versionKey, now });
   const cardIndexes = createCardIndexGuard(databases, logger);
   const cardsService = createCardsService({ repository: cardsRepository, contacts: contactsRepository, catalogs: catalogsService, activityLog, databases, indexes: cardIndexes, versionKey, now });
@@ -554,7 +605,7 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
   });
   const storeSales = createStoreSalesController(salesWrite);
   // The writes of the sales from the backoffice (step VS4b): the same service, with the user as the operator and the perimeter of his role.
-  const salesAdmin = createSalesAdminController(createSalesAdminService({ writer: salesWrite, repository: createSalesRepository(databases), directory: createGroupDirectoryRepository(databases) }));
+  const salesAdmin = createSalesAdminController(createSalesAdminService({ writer: salesWrite, repository: createSalesRepository(databases), directory: createGroupDirectoryRepository(databases) }), now);
   const productAttributeGroups = createEntityController(attributeGroupsService);
   const countries = createCountriesController(createCountriesService({ repository: createCountriesRepository(databases, logger), activityLog, versionKey, now }));
   const tobaccos = createTobaccosController(createTobaccosService({ repository: createTobaccosRepository(databases), activityLog, now }));
@@ -569,8 +620,45 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
   // The synchronization of the national tobacco price list into the products of a group (step C7).
   const tobaccoSync = createTobaccoSyncController(createTobaccoSyncService({ databases, catalogs: catalogsService, activityLog, logger, now }));
   const clientErrors = createClientErrorsController(createClientErrorsService({ activityLog, logger, now }));
+  // The statistics service is reached only when it is configured (the URL, the signing key and its id come together: see `loadConfig`); without it the statistics routes answer `503`.
+  const statsClient =
+    config.statsServiceUrl === null
+      ? null
+      : createStatsClient({
+          baseUrl: config.statsServiceUrl,
+          timeoutMs: config.statsRequestTimeoutMs,
+          signer: createStatsTokenSigner({ privateKey: createPrivateKey(config.statsTokenPrivateKey!.reveal()), keyId: config.statsTokenKeyId!, now }),
+          logger,
+        });
+  const scopeDeps = { ...createDealerGroupsRepository(databases), ...createCompanyPlacesRepository(databases) };
+  // The same service answers the sessions of `/v1` and the tokens of `/mcp`: the perimeter, the limits and the slots are one.
+  const crmRepository = createCrmRepository(databases);
+  const crmIndexes = createCrmIndexGuard(databases, logger);
+  const statsService = createStatsService({ client: statsClient, users, indexes: createStatsIndexGuard(databases, logger), revalidate: createStatsRevalidate({ sessions, mcpTokens: mcpTokensRepository, oauthGrants, policy: securityPolicy, users, credentials, groups, managedGroups, scope: scopeDeps, now }), now });
+  const mcpTokensController = createMcpTokensController(createMcpTokensService({ config, tokens: mcpTokensRepository, sessions, users, credentials, policy: securityPolicy, activityLog, now }));
+  // The OAuth 2.1 server of the MCP surface (step ST13): only when `BACKOFFICE_PUBLIC_URL` is configured; otherwise `/oauth` and the discovery documents answer 404 and `/mcp` takes the personal tokens alone.
+  const oauthClients = createOAuthClientsRepository(databases);
+  const mcpOAuth =
+    config.mcpOAuth === null
+      ? null
+      : createMcpOAuth({ config: { ...config, mcpOAuth: config.mcpOAuth }, clients: oauthClients, requests: createOAuthRequestsRepository(databases), grants: oauthGrants, sessions, revoker: mcpCredentials, users, credentials, groups, scope: scopeDeps, policy: securityPolicy, activityLog, rateLimiter, rules, logger, now });
+  const oauthGrantsController = createOAuthGrantsController(createOAuthGrantsService({ grants: oauthGrants, activityLog, now }));
+  const mcp: McpModule = {
+    authenticate: createAuthenticateMcp({ tokens: mcpTokensRepository, revoker: mcpCredentials, users, credentials, groups, scope: scopeDeps, policy: securityPolicy, activityLog, rateLimiter, logger, now, ...(mcpOAuth === null ? {} : { oauth: mcpOAuth.authenticate }) }),
+    handle: createMcpHandler({
+      tools: createMcpTools({ stats: statsService, places: createMcpPlacesReader(databases), groups, logger }),
+      logger,
+      rateLimiter,
+      statsRule: rules.statsPerUser,
+      onExceeded: createRateLimitAudit(activityLog),
+      languageOf: async (userId) => mcpLanguageOf((await users.findById(userId))?.user.language),
+      timeoutMs: config.statsRequestTimeoutMs,
+      now,
+      ...(mcpOAuth === null ? {} : { challenge: mcpOAuth.challenge }),
+    }),
+  };
   return {
-    routes: [...createAuthRoutes(auth, rules), ...createMeRoutes(me, rules), ...createUsersRoutes(usersController, rules), ...createDealersRoutes(dealersController, rules), ...createReferenceRoutes(reference), ...createCompaniesRoutes(companies, idempotency), ...createPlacesRoutes(places, idempotency), ...createStoreKeysRoutes(storeKeys, rules), ...createStoreContextRoutes(storeContext), ...createApiKeysRoutes(apiKeys, rules), ...createMediaRoutes(media, rules, () => mediaService.available), ...createGroupsRoutes(groupsController), ...createOnboardingRoutes(onboarding, idempotency, rules),
+    routes: [...createAuthRoutes(auth, rules), ...createMcpTokensRoutes(mcpTokensController, rules), ...createOAuthGrantsRoutes(oauthGrantsController), ...(mcpOAuth === null ? [] : mcpOAuth.routes), ...createMeRoutes(me, rules), ...createUsersRoutes(usersController, rules), ...createDealersRoutes(dealersController, rules), ...createReferenceRoutes(reference), ...createCompaniesRoutes(companies, idempotency), ...createPlacesRoutes(places, idempotency), ...createStoreKeysRoutes(storeKeys, rules), ...createStoreContextRoutes(storeContext), ...createApiKeysRoutes(apiKeys, rules), ...createMediaRoutes(media, rules, () => mediaService.available), ...createGroupsRoutes(groupsController), ...createOnboardingRoutes(onboarding, idempotency, rules),
       ...createCatalogRoutes(catalogsService, CATALOGS),
       ...createGroupServicesRoutes(groupServices),
       ...createLookupRoutes(lookup),
@@ -585,8 +673,26 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
       ...createContactsRoutes(createContactsController(contactsService), idempotency),
       ...createCardsRoutes(createCardsController(cardsService), idempotency),
       // The sales of the group, read only (step V1): the legacy point of sale writes them.
-      ...createSalesRoutes(createSalesController(createSalesService({ repository: createSalesRepository(databases), users, indexes: createSalesIndexGuard(databases, logger) }))),
-      ...createSalesAdminRoutes(salesAdmin, idempotency),
+      ...createSalesRoutes(createSalesController(createSalesService({ repository: createSalesRepository(databases), users, indexes: createSalesIndexGuard(databases, logger) })), now),
+      ...createSalesAdminRoutes(salesAdmin, idempotency, now),
+      // The statistics (step ST4): the proxy to the statistics service and the UM elevation of the session.
+      ...createStatsRoutes(
+        createStatsController(statsService, logger),
+        createStatsUmController(createStatsUmService({ users, sessions, activityLog, rateLimiter, failureRule: rules.statsUmFailuresPerUserDaily, ttlMinutes: config.statsUmTtlMinutes, now })),
+        rules,
+      ),
+      // The CRM (step ST13b): the customers of a group, computed on demand by the statistics service through the same guard, slots and caps as the statistics.
+      ...createCrmRoutes(createCrmController(createCrmService({ stats: statsService, groups: managedGroups, tagging: createCrmTagging(crmRepository), earned: createEarnedWriter({ repository: crmRepository, indexes: crmIndexes, logger, now }), activityLog, logger }), logger), rules),
+      // The tags, the saved segments and the manual tagging of the CRM (step ST13c).
+      ...createCrmDefinitionsRoutes(
+        createCrmDefinitionsController(
+          createCrmDefinitionsService({ repository: crmRepository, indexes: crmIndexes, stats: statsService, groups: managedGroups, activityLog, logger, versionKey, now }),
+          createCrmAssignmentsService({ repository: crmRepository, indexes: crmIndexes, stats: statsService, groups: managedGroups, activityLog, logger, now }),
+          logger,
+        ),
+        rules,
+        idempotency,
+      ),
       ...createContactGroupsRoutes(createContactGroupsController(contactGroupsService), idempotency),
       ...createProductAttributeGroupsRoutes(productAttributeGroups, idempotency),
       ...createStoreCatalogRoutes(storeCatalog, idempotency, requireOperator, rules.storeCatalogWritePerStore),
@@ -610,6 +716,13 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
     groups,
     nonBrowserGuard,
     securityPolicy,
+    warmUp: async () => {
+      if (statsClient !== null) {
+        await statsService.warmCatalog().catch((error: unknown) => logger.warn('the semantic layer of the statistics could not be read at start', { errorName: String((error as { name?: unknown }).name) }));
+      }
+    },
+    mcp,
+    oauth: mcpOAuth === null ? undefined : mcpOAuth.oauth,
     catalog: { products: productsService, categories: categoriesService, brands: brandsService, attributeGroups: attributeGroupsService, departments: departmentsService },
     crm: { contacts: contactsService, contactGroups: contactGroupsService, cards: cardsService },
   };

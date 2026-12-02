@@ -1,3 +1,4 @@
+import { consentEntry } from './features/oauth-consent/consent-entry';
 import { CanMatchFn, Routes } from '@angular/router';
 import {
   anonymousOnly,
@@ -5,6 +6,7 @@ import {
   authenticated,
   feature,
   groupLanding,
+  homeLanding,
   passwordChangeAllowed,
   permission,
   role,
@@ -520,6 +522,169 @@ const saleRoutes: Routes = [
 ];
 
 /**
+ * The CRM of a group (`doc/Tasks.md` step ST13b): a shell with the shared filters (period and
+ * stores) and an outlet for the pages: the overview (the first one), the directory of the
+ * customers with the card of one customer, the tags and the saved segments (their forms need
+ * `crm:manage`), and the upcoming birthdays. It needs `crm:read`; the birthdays also need
+ * `contacts:read` (the server answers `403` otherwise). The server checks the
+ * group and the perimeter of the user.
+ */
+const crmRoutes: Routes = [
+  {
+    path: 'groups/:groupId/crm',
+    canMatch: [permission('crm:read')],
+    loadComponent: () => import('./features/crm/crm-shell').then((m) => m.CrmShell),
+    children: [
+      {
+        path: '',
+        pathMatch: 'full',
+        title: 'CRM.OVERVIEW.TITLE',
+        loadComponent: () => import('./features/crm/crm-overview').then((m) => m.CrmOverview),
+      },
+      {
+        path: 'customers',
+        pathMatch: 'full',
+        title: 'CRM.CUSTOMERS.TITLE',
+        loadComponent: () => import('./features/crm/crm-customers').then((m) => m.CrmCustomers),
+      },
+      {
+        path: 'customers/:customerId',
+        title: 'CRM.CARD.TITLE',
+        loadComponent: () => import('./features/crm/crm-card').then((m) => m.CrmCard),
+      },
+      {
+        path: 'tags',
+        pathMatch: 'full',
+        title: 'CRM.TAGS.TITLE',
+        loadComponent: () => import('./features/crm/crm-tags').then((m) => m.CrmTags),
+      },
+      {
+        path: 'tags/new',
+        canMatch: [permission('crm:manage')],
+        title: 'CRM.TAGS.NEW',
+        loadComponent: () => import('./features/crm/crm-tag-form').then((m) => m.CrmTagForm),
+      },
+      {
+        path: 'tags/:tagId',
+        canMatch: [permission('crm:manage')],
+        title: 'CRM.TAGS.EDIT',
+        loadComponent: () => import('./features/crm/crm-tag-form').then((m) => m.CrmTagForm),
+      },
+      {
+        path: 'segments',
+        pathMatch: 'full',
+        title: 'CRM.SEGMENTS.TITLE',
+        loadComponent: () => import('./features/crm/crm-segments').then((m) => m.CrmSegments),
+      },
+      {
+        path: 'segments/new',
+        canMatch: [permission('crm:manage')],
+        title: 'CRM.SEGMENTS.NEW',
+        loadComponent: () =>
+          import('./features/crm/crm-segment-form').then((m) => m.CrmSegmentForm),
+      },
+      {
+        path: 'segments/:segmentId',
+        canMatch: [permission('crm:manage')],
+        title: 'CRM.SEGMENTS.EDIT',
+        loadComponent: () =>
+          import('./features/crm/crm-segment-form').then((m) => m.CrmSegmentForm),
+      },
+      {
+        path: 'birthdays',
+        canMatch: [permission('contacts:read')],
+        title: 'CRM.BIRTHDAYS.TITLE',
+        loadComponent: () => import('./features/crm/crm-birthdays').then((m) => m.CrmBirthdays),
+      },
+    ],
+  },
+];
+
+/**
+ * The statistics of a group (`doc/Tasks.md` steps ST5a and ST6): a shell with the shared filters
+ * and an outlet for the pages: the dashboard (the first one, and the home of group administrators),
+ * the sales, the payments, the devices, the channels, the time slots, the categories and products, the operators, the customers, the advanced report, the comparison of two perimeters and (with the tobaccos, games and monopoly module) that module's page. It needs `stats:read`; the server checks the group and the perimeter of the user.
+ */
+const statsRoutes: Routes = [
+  {
+    path: 'groups/:groupId/stats',
+    canMatch: [permission('stats:read')],
+    loadComponent: () => import('./features/stats/stats-shell').then((m) => m.StatsShell),
+    children: [
+      {
+        path: '',
+        pathMatch: 'full',
+        title: 'STATS.DASHBOARD.TITLE',
+        loadComponent: () =>
+          import('./features/stats/dashboard/dashboard').then((m) => m.Dashboard),
+      },
+      {
+        path: 'sales',
+        title: 'STATS.SALES.TITLE',
+        loadComponent: () => import('./features/stats/sales/sales').then((m) => m.Sales),
+      },
+      {
+        path: 'payments',
+        title: 'STATS.PAYMENTS.TITLE',
+        loadComponent: () => import('./features/stats/payments/payments').then((m) => m.Payments),
+      },
+      {
+        path: 'devices',
+        title: 'STATS.DEVICES.TITLE',
+        loadComponent: () => import('./features/stats/devices/devices').then((m) => m.Devices),
+      },
+      {
+        path: 'channels',
+        title: 'STATS.CHANNELS.TITLE',
+        loadComponent: () => import('./features/stats/channels/channels').then((m) => m.Channels),
+      },
+      {
+        path: 'time-slots',
+        title: 'STATS.TIME_SLOTS.TITLE',
+        loadComponent: () =>
+          import('./features/stats/time-slots/time-slots').then((m) => m.TimeSlots),
+      },
+      {
+        path: 'categories',
+        title: 'STATS.CATEGORIES.TITLE',
+        loadComponent: () =>
+          import('./features/stats/categories/categories').then((m) => m.Categories),
+      },
+      {
+        path: 'operators',
+        title: 'STATS.OPERATORS.TITLE',
+        loadComponent: () =>
+          import('./features/stats/operators/operators').then((m) => m.Operators),
+      },
+      {
+        path: 'customers',
+        title: 'STATS.CUSTOMERS.TITLE',
+        loadComponent: () =>
+          import('./features/stats/customers/customers').then((m) => m.Customers),
+      },
+      {
+        path: 'advanced-report',
+        title: 'STATS.ADVANCED.TITLE',
+        loadComponent: () =>
+          import('./features/stats/advanced-report/advanced-report').then((m) => m.AdvancedReport),
+      },
+      {
+        path: 'compare',
+        title: 'STATS.COMPARE.TITLE',
+        loadComponent: () => import('./features/stats/compare/compare').then((m) => m.Compare),
+      },
+      {
+        // Only for the groups with the module: the others land on "feature disabled".
+        path: 'tgm',
+        canMatch: [feature('tobaccosGamesMonopoly')],
+        title: 'STATS.TGM.TITLE',
+        loadComponent: () => import('./features/stats/tgm/tgm').then((m) => m.Tgm),
+      },
+    ],
+  },
+];
+
+/**
  * Trash of a group (`groups/:groupId/trash`): one page with a tab per kind of item. It needs the
  * read permission of at least one of companies, places and users; the page shows only the tabs the
  * user may read, and the server checks the group against the perimeter of the user.
@@ -540,7 +705,13 @@ const trashRoutes: Routes = [
   {
     path: 'groups/:groupId/trash',
     canMatch: [
-      anyPermission('companies:read', 'places:read', 'users:read', 'products:read', 'contacts:read'),
+      anyPermission(
+        'companies:read',
+        'places:read',
+        'users:read',
+        'products:read',
+        'contacts:read',
+      ),
     ],
     title: 'TRASH.TITLE',
     loadComponent: () => import('./features/trash/trash-page').then((m) => m.TrashPage),
@@ -768,6 +939,11 @@ export const routes: Routes = [
     loadComponent: () => import('./features/auth/login').then((m) => m.Login),
   },
   {
+    path: 'oauth/consent',
+    canMatch: [consentEntry],
+    children: [],
+  },
+  {
     path: '',
     component: Shell,
     canMatch: [authenticated],
@@ -785,8 +961,15 @@ export const routes: Routes = [
           {
             path: '',
             pathMatch: 'full',
+            canMatch: [homeLanding],
             title: 'HOME.TITLE',
             loadComponent: () => import('./features/home/home').then((m) => m.Home),
+          },
+          {
+            path: 'oauth/consent',
+            title: 'OAUTH_CONSENT.TITLE',
+            loadComponent: () =>
+              import('./features/oauth-consent/oauth-consent').then((m) => m.OAuthConsent),
           },
           {
             path: 'profile',
@@ -803,6 +986,19 @@ export const routes: Routes = [
                 path: 'sessions',
                 title: 'SESSIONS.TITLE',
                 loadComponent: () => import('./features/profile/sessions').then((m) => m.Sessions),
+              },
+              {
+                path: 'mcp-tokens',
+                canMatch: [role('SA')],
+                title: 'MCP_TOKENS.TITLE',
+                loadComponent: () =>
+                  import('./features/profile/mcp-tokens').then((m) => m.McpTokens),
+              },
+              {
+                path: 'mcp-grants',
+                title: 'MCP_GRANTS.TITLE',
+                loadComponent: () =>
+                  import('./features/profile/mcp-grants').then((m) => m.McpGrants),
               },
             ],
           },
@@ -826,6 +1022,8 @@ export const routes: Routes = [
           ...productRoutes,
           ...contactRoutes,
           ...saleRoutes,
+          ...statsRoutes,
+          ...crmRoutes,
           ...companyRoutes,
           ...placeRoutes,
           ...trashRoutes,

@@ -44,6 +44,7 @@ export function fakeGroup(overrides: Partial<Group> = {}): Group {
       openingTime: '06:00',
       compressProductsCategories: false,
       timeSlots: [{ from: '06:00', to: '12:00' }],
+      crmProfilingMonths: 12,
     },
     integrations: fakeIntegrations(),
     createdAt: '2026-11-04T09:00:00.000Z',

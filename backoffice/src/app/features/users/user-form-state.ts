@@ -263,7 +263,13 @@ export class UserFormState {
   canGiveModule(module: PermissionModule, flag: 'r' | 'w'): boolean {
     return (
       this.baseline().permissions.modules[module][flag] ||
-      canGrantFlag(this.actorRole(), (permission) => this.session.can(permission), module, flag)
+      canGrantFlag(
+        this.actorRole(),
+        (permission) => this.session.can(permission),
+        module,
+        flag,
+        this.isNew() && this.role() === 'SA',
+      )
     );
   }
 

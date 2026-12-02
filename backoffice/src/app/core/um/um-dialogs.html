@@ -1,0 +1,48 @@
+<fc-dialog
+  [heading]="'UM.PIN.TITLE' | t"
+  [locked]="submitting()"
+  [open]="um.pinOpen()"
+  (openChange)="um.pinOpen.set($event)"
+  (closed)="reset()"
+>
+  @if (um.pinOpen()) {
+    <form id="um-pin-form" novalidate (submit)="onSubmit($event)">
+      @if (failure(); as message) {
+        <fc-form-error [message]="message" />
+      }
+      <fc-text-field
+        [formField]="pinForm.pin"
+        type="password"
+        inputmode="numeric"
+        autocomplete="off"
+        [ignorePasswordManagers]="true"
+        [label]="'PIN.LABEL' | t"
+        [hint]="'PIN.HINT' | t"
+        [error]="pinError()"
+        (blurred)="pinForm.pin().markAsTouched()"
+      />
+    </form>
+  }
+  <button
+    fcDialogActions
+    fc-button
+    variant="secondary"
+    [disabled]="submitting()"
+    (click)="um.pinOpen.set(false)"
+  >
+    {{ 'COMMON.CANCEL' | t }}
+  </button>
+  <button fcDialogActions fc-button type="submit" form="um-pin-form" [loading]="submitting()">
+    {{ 'UM.PIN.SUBMIT' | t }}
+  </button>
+</fc-dialog>
+
+<fc-confirm-dialog
+  [heading]="'UM.OFF.TITLE' | t"
+  [message]="'UM.OFF.MESSAGE' | t"
+  [confirmLabel]="'UM.OFF.CONFIRM' | t"
+  [busy]="turningOff()"
+  [open]="um.offOpen()"
+  (openChange)="um.offOpen.set($event)"
+  (confirmed)="turnOff()"
+/>

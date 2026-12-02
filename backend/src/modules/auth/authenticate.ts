@@ -14,6 +14,7 @@ import type { ComputeScopeDeps } from '../../shared/security/scope/scope.ts';
 import type { CredentialsRepository } from '../users/credentials.repository.ts';
 import type { UsersRepository } from '../users/users.repository.ts';
 import { auditSessionsRevoked } from '../sessions/session-audit.ts';
+import { isUmActive } from '../../shared/security/um-elevation.ts';
 import { LAST_USED_RESOLUTION_MS } from '../sessions/sessions.repository.ts';
 import type { Session, SessionsRepository } from '../sessions/sessions.repository.ts';
 import { checkAccount } from './account-state.ts';
@@ -135,6 +136,9 @@ export function createAuthenticate(deps: AuthenticateDeps): RequestHandler {
     }
     res.locals.auth = principal;
     res.locals.sessionId = session.id;
+    if (isUmActive(session.statsUmUntil, now.getTime())) {
+      res.locals.statsUmUntil = session.statsUmUntil;
+    }
     if (await credentials.isPasswordChangeRequired(session.userId)) {
       res.locals.passwordChangeRequired = true;
     }

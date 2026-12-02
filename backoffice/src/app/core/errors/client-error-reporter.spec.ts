@@ -250,3 +250,20 @@ describe('ClientErrorReporter', () => {
     expect(warn).toHaveBeenCalledWith('Error report not built', 'unexpected');
   });
 });
+
+describe('ClientErrorReporter and OAuth consent requests', () => {
+  it('never sends the id of a consent request, from a URL in the message or the stack', () => {
+    const reporter = setup();
+    const id = 'fc_mrq_AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-aBcDe';
+    const error = new Error(
+      `navigation failed: /oauth/consent?foo=1&request=${id}&x=2 and /v1/oauth/consent/${id} and /oauth/consent#request=${id} bare ${id}`,
+    );
+    error.stack = `Error: x\n    at https://app.test/oauth/consent?request=${id}:1:1`;
+    reporter.report(error);
+    const body = sentBody();
+    expect(JSON.stringify(body)).not.toContain(id);
+    expect(body['message']).toContain('request=…');
+    expect(body['message']).toContain('/oauth/consent/…');
+    expect(body['message']).toContain('request=…');
+  });
+});

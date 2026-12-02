@@ -1,0 +1,46 @@
+<fc-page-header [heading]="'MCP_GRANTS.TITLE' | t" />
+<p>{{ 'MCP_GRANTS.INTRO' | t }}</p>
+
+@if (grants.error()) {
+  <fc-error-state
+    [title]="'MCP_GRANTS.LOAD_ERROR' | t"
+    [message]="errorMessage()"
+    [requestId]="requestId()"
+    (retry)="grants.reload()"
+  />
+} @else {
+  <fc-data-table
+    [caption]="'MCP_GRANTS.LIST' | t"
+    [columns]="columns()"
+    [rows]="rows()"
+    [rowKey]="rowKey"
+    [loading]="grants.isLoading()"
+    [emptyTitle]="'MCP_GRANTS.EMPTY' | t"
+    [emptyMessage]="'MCP_GRANTS.EMPTY_MESSAGE' | t"
+  >
+    <ng-template fcCell="app" let-row>
+      <div>{{ appTitle(row) }}</div>
+      <div class="declared">{{ 'MCP_GRANTS.DECLARED' | t }} {{ row.clientName }}</div>
+    </ng-template>
+    <ng-template fcRowActions let-row>
+      <button fc-button variant="secondary" [attr.aria-label]="revokeLabel(row)" (click)="ask(row)">
+        {{ 'MCP_GRANTS.REVOKE' | t }}
+      </button>
+    </ng-template>
+  </fc-data-table>
+}
+
+<p>
+  <a routerLink="/profile">{{ 'MCP_GRANTS.BACK' | t }}</a>
+</p>
+
+<fc-confirm-dialog
+  [heading]="'MCP_GRANTS.CONFIRM_TITLE' | t"
+  [message]="'MCP_GRANTS.CONFIRM_MESSAGE' | t: { name: targetName() }"
+  [confirmLabel]="'MCP_GRANTS.REVOKE' | t"
+  [danger]="true"
+  [busy]="busy()"
+  [open]="confirmOpen()"
+  (openChange)="confirmOpen.set($event)"
+  (confirmed)="revoke()"
+/>

@@ -22,6 +22,10 @@ import type { SustainedMode } from './shared/security/rate-limit/sustained.ts';
 import type { NonBrowserGuard } from './shared/security/non-browser-signal.ts';
 import type { RateLimiter } from './shared/security/rate-limit/rate-limiter.ts';
 import type { GroupsRepository } from './shared/security/scope/groups.repository.ts';
+import { createOAuthRouters } from './modules/mcp-oauth/oauth.router.ts';
+import type { OAuthModule } from './modules/mcp-oauth/oauth.router.ts';
+import { createMcpRouter } from './modules/mcp/mcp.router.ts';
+import type { McpModule } from './modules/mcp/mcp.router.ts';
 import { mountRoutes } from './shared/http/routes.ts';
 import type { RouteDefinition } from './shared/http/routes.ts';
 import { securityHeaders } from './shared/http/security-headers.ts';
@@ -57,6 +61,10 @@ export interface AppDeps {
     /** Public API keys (`X-Api-Key`) on `/public/v1`. A surface that declares `apiKey` routes without one cannot start (deny by default). */
     readonly public?: RequestHandler;
   };
+  /** The MCP server of the statistics (`/mcp`): its authentication and its handler; the router, with its own chain, is built here. Absent: `/mcp` is not mounted. */
+  readonly mcp?: McpModule;
+  /** The OAuth 2.1 server of the MCP surface (`/oauth` and the discovery documents): its endpoints; the routers, with their own chain, are built here. Absent: none of them is mounted (`404`). */
+  readonly oauth?: OAuthModule;
   /** Group lookup for the `/v1` routes declaring `group: true`; PSA and D accesses are audited by the app itself. */
   readonly groupAccess?: { readonly groups: Pick<GroupsRepository, 'findAccess' | 'resolveCluster'> };
   /** The security policy in memory (the setting of the PSA): the mode of the hourly and daily limits comes from it. Absent: `RATE_LIMIT_API_SUSTAINED_MODE`, or `report` when `SECURITY_POLICY_FORCE_REPORT` is on (the emergency exit holds in every composition). */
@@ -138,6 +146,18 @@ export function createApp(deps: AppDeps): Express {
     rateLimit: rateLimitMount,
   });
   app.use(API_PREFIXES.public, publicApi);
+
+  if (deps.mcp !== undefined) {
+    // Outside `/v1`, with a chain of its own: no CORS, only POST, the origin allowlist of the MCP server, the personal tokens and their limits.
+    app.use(API_PREFIXES.mcp, createMcpRouter({ module: deps.mcp, allowedOrigins: config.mcpAllowedOrigins, rateLimit: rateLimitMount, rules }));
+  }
+
+  if (deps.oauth !== undefined) {
+    // Outside `/v1`, with a chain of its own: no CORS, no cookie, no DPoP, every answer `no-store`; the errors of `/oauth` are in the format of RFC 6749.
+    const oauth = createOAuthRouters({ module: deps.oauth, rateLimit: rateLimitMount, rules });
+    app.use(oauth.discovery);
+    app.use(API_PREFIXES.oauth, oauth.endpoints);
+  }
 
   app.use(() => {
     throw new AppError('NOT_FOUND');

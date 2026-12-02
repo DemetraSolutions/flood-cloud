@@ -1,0 +1,42 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.content {
+  min-inline-size: 0;
+}
+
+/* Printing the statistics: the filters stay on screen (the report shows the period itself). */
+@media print {
+  fc-stats-filter-bar {
+    display: none;
+  }
+}
+
+.pages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.pages a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--target-min);
+  padding-inline: var(--space-3);
+  border-radius: var(--radius-md);
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.pages a:hover {
+  background: var(--color-surface-muted);
+}
+
+.pages a.current {
+  background: var(--color-primary-soft);
+  color: var(--color-on-primary-soft);
+  font-weight: var(--font-weight-bold);
+}

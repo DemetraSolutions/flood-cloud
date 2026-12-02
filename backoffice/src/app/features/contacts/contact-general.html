@@ -38,6 +38,14 @@
   </div>
 </div>
 
+<fc-checkbox
+  [formField]="form().profilingOptOut"
+  [label]="'CONTACTS.GENERAL.PROFILING_OPT_OUT' | t"
+  [hint]="'CONTACTS.GENERAL.PROFILING_OPT_OUT_HINT' | t"
+  [error]="error(form().profilingOptOut)"
+  (blurred)="form().profilingOptOut().markAsTouched()"
+/>
+
 <fc-textarea
   [formField]="form().notes"
   [rows]="4"

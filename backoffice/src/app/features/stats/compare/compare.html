@@ -1,0 +1,86 @@
+<div class="toolbar no-print">
+  <fc-stats-export [request]="exportSource()" route="compare/export" />
+</div>
+<div class="sides no-print">
+  <fc-stats-compare-side
+    side="a"
+    [operators]="operatorItems()"
+    [operatorsState]="usersState()"
+    (retry)="users.reload()"
+  />
+  <fc-stats-compare-side
+    side="b"
+    [operators]="operatorItems()"
+    [operatorsState]="usersState()"
+    (retry)="users.reload()"
+  />
+</div>
+@if (read.errorMessage(); as message) {
+  <fc-error-state
+    [title]="'ERRORS.GENERIC.TITLE' | t"
+    [message]="message"
+    [requestId]="read.requestId()"
+    (retry)="read.reload()"
+  />
+} @else {
+  @if (read.loading()) {
+    <fc-stats-progress-bar [progress]="read.progress()" (cancel)="read.cancel()" />
+  }
+  <div class="sections" [attr.aria-busy]="read.loading() ? 'true' : null">
+    @if (periods(); as text) {
+      <p class="periods">{{ text }}</p>
+    }
+    <section>
+      <h2>{{ 'STATS.COMPARE.SECTION.total' | t }}</h2>
+      <fc-stats-compare-table
+        [caption]="'STATS.COMPARE.SECTION.total' | t"
+        [heading]="'STATS.COMPARE.MEASURE' | t"
+        [lines]="total()"
+        [loading]="read.loading() && total().length === 0"
+      />
+    </section>
+    <section>
+      <h2>{{ 'STATS.COMPARE.SECTION.byDay' | t }}</h2>
+      <p class="note">{{ 'STATS.COMPARE.DAYS_NOTE' | t }}</p>
+      <fc-chart
+        kind="line"
+        [categories]="chart().categories"
+        [series]="chart().series"
+        [label]="'STATS.COMPARE.SECTION.byDay' | t"
+        [format]="formatMoney"
+        [loading]="read.loading() && chart().categories.length === 0"
+      />
+    </section>
+    @for (ranking of rankings(); track ranking.id) {
+      <section>
+        <h2>{{ ranking.title }}</h2>
+        <h3>{{ 'STATS.COMPARE.TOP_A' | t }}</h3>
+        <fc-stats-compare-table
+          [caption]="ranking.title + ' - ' + ('STATS.COMPARE.TOP_A' | t)"
+          [heading]="ranking.heading"
+          [lines]="ranking.top"
+          [loading]="read.loading() && ranking.top.length === 0"
+        />
+        @if (ranking.onlyB.length > 0) {
+          <h3>{{ 'STATS.COMPARE.ONLY_B' | t }}</h3>
+          <fc-stats-compare-table
+            [caption]="ranking.title + ' - ' + ('STATS.COMPARE.ONLY_B' | t)"
+            [heading]="ranking.heading"
+            [lines]="ranking.onlyB"
+          />
+        }
+      </section>
+    }
+    @for (block of breakdowns(); track block.id) {
+      <section>
+        <h2>{{ block.title }}</h2>
+        <fc-stats-compare-table
+          [caption]="block.title"
+          [heading]="block.heading"
+          [lines]="block.lines"
+          [loading]="read.loading() && block.lines.length === 0"
+        />
+      </section>
+    }
+  </div>
+}

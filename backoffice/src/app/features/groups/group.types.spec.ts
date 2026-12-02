@@ -27,6 +27,7 @@ describe('group types', () => {
         openingTime: '06:00',
         compressProductsCategories: false,
         timeSlots: [{ from: '06:00', to: '12:00' }],
+        crmProfilingMonths: '12',
         demo: true,
       });
       model.languages.push('fr');
@@ -43,18 +44,20 @@ describe('group types', () => {
         openingTime: '',
         compressProductsCategories: false,
         timeSlots: [],
+        crmProfilingMonths: '12',
         demo: false,
       };
       expect(toGeneralModel(null)).toEqual(empty);
       const group = fakeGroup({
         description: null,
-        statsSettings: { openingTime: null, compressProductsCategories: true, timeSlots: [] },
+        statsSettings: { openingTime: null, compressProductsCategories: true, timeSlots: [], crmProfilingMonths: 6 },
       });
       expect(toGeneralModel(group)).toEqual({
         ...empty,
         name: 'Gruppo Esempio',
         languages: ['it', 'en'],
         compressProductsCategories: true,
+        crmProfilingMonths: '6',
       });
     });
   });
@@ -75,6 +78,7 @@ describe('group types', () => {
         openingTime: '',
         compressProductsCategories: true,
         timeSlots: [{ from: '06:00', to: '13:00' }],
+        crmProfilingMonths: '18',
         demo: true,
       };
       expect(buildGeneralPatch(model, group, true)).toEqual({
@@ -85,6 +89,7 @@ describe('group types', () => {
           openingTime: null,
           compressProductsCategories: true,
           timeSlots: [{ from: '06:00', to: '13:00' }],
+          crmProfilingMonths: 18,
         },
         demo: true,
       });
@@ -122,7 +127,10 @@ describe('group types', () => {
       ['name', 'name'],
       ['statsSettings.openingTime', 'openingTime'],
       ['languages.2', 'languages'],
-      ['statsSettings.timeSlots.1.to', 'timeSlots'],
+      ['statsSettings.timeSlots', 'timeSlots'],
+      ['statsSettings.timeSlots.1', 'timeSlots.1'],
+      ['statsSettings.timeSlots.12.to', 'timeSlots.12'],
+      ['statsSettings.timeSlotsX.1', 'timeSlotsX'],
     ])('maps %s to %s', (field, expected) => {
       expect(generalFieldOf(field)).toBe(expected);
     });

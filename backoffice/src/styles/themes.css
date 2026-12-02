@@ -47,6 +47,32 @@
 
   --color-focus: oklch(50% 0.19 260);
 
+  /* Series colors of the charts: at least 3:1 against the surface (WCAG 1.4.11). */
+  --chart-1: oklch(50% 0.19 260);
+  --chart-2: oklch(56% 0.15 55);
+  --chart-3: oklch(52% 0.13 150);
+  --chart-4: oklch(52% 0.18 330);
+  --chart-5: oklch(54% 0.11 205);
+  --chart-6: oklch(52% 0.17 25);
+
+  /* Palette of the CRM tags: a tag stores a key, never a color code. */
+  --tag-blue-bg: oklch(94% 0.05 260);
+  --tag-blue-fg: oklch(32% 0.1 260);
+  --tag-green-bg: oklch(94% 0.05 150);
+  --tag-green-fg: oklch(32% 0.1 150);
+  --tag-amber-bg: oklch(94% 0.06 80);
+  --tag-amber-fg: oklch(32% 0.1 80);
+  --tag-red-bg: oklch(94% 0.05 27);
+  --tag-red-fg: oklch(32% 0.1 27);
+  --tag-purple-bg: oklch(94% 0.05 310);
+  --tag-purple-fg: oklch(32% 0.1 310);
+  --tag-teal-bg: oklch(94% 0.04 195);
+  --tag-teal-fg: oklch(32% 0.1 195);
+  --tag-pink-bg: oklch(94% 0.05 350);
+  --tag-pink-fg: oklch(32% 0.1 350);
+  --tag-gray-bg: oklch(94% 0.008 255);
+  --tag-gray-fg: oklch(32% 0.01 255);
+
   --shadow-sm: 0 1px 2px oklch(20% 0.02 255 / 0.12);
   --shadow-md: 0 4px 12px oklch(20% 0.02 255 / 0.16);
   --shadow-lg: 0 12px 32px oklch(20% 0.02 255 / 0.22);
@@ -89,6 +115,30 @@
 
     --color-focus: oklch(78% 0.13 260);
 
+    --chart-1: oklch(72% 0.14 260);
+    --chart-2: oklch(76% 0.14 60);
+    --chart-3: oklch(76% 0.14 150);
+    --chart-4: oklch(74% 0.14 330);
+    --chart-5: oklch(76% 0.11 205);
+    --chart-6: oklch(72% 0.15 25);
+
+    --tag-blue-bg: oklch(30% 0.05 260);
+    --tag-blue-fg: oklch(90% 0.07 260);
+    --tag-green-bg: oklch(30% 0.05 150);
+    --tag-green-fg: oklch(90% 0.07 150);
+    --tag-amber-bg: oklch(30% 0.06 80);
+    --tag-amber-fg: oklch(90% 0.07 80);
+    --tag-red-bg: oklch(30% 0.05 27);
+    --tag-red-fg: oklch(90% 0.07 27);
+    --tag-purple-bg: oklch(30% 0.05 310);
+    --tag-purple-fg: oklch(90% 0.07 310);
+    --tag-teal-bg: oklch(30% 0.04 195);
+    --tag-teal-fg: oklch(90% 0.07 195);
+    --tag-pink-bg: oklch(30% 0.05 350);
+    --tag-pink-fg: oklch(90% 0.07 350);
+    --tag-gray-bg: oklch(30% 0.008 255);
+    --tag-gray-fg: oklch(90% 0.01 255);
+
     --shadow-sm: 0 1px 2px oklch(0% 0 0 / 0.4);
     --shadow-md: 0 4px 12px oklch(0% 0 0 / 0.45);
     --shadow-lg: 0 12px 32px oklch(0% 0 0 / 0.55);
@@ -130,6 +180,30 @@
   --color-on-danger-soft: oklch(86% 0.08 25);
 
   --color-focus: oklch(78% 0.13 260);
+
+  --chart-1: oklch(72% 0.14 260);
+  --chart-2: oklch(76% 0.14 60);
+  --chart-3: oklch(76% 0.14 150);
+  --chart-4: oklch(74% 0.14 330);
+  --chart-5: oklch(76% 0.11 205);
+  --chart-6: oklch(72% 0.15 25);
+
+  --tag-blue-bg: oklch(30% 0.05 260);
+  --tag-blue-fg: oklch(90% 0.07 260);
+  --tag-green-bg: oklch(30% 0.05 150);
+  --tag-green-fg: oklch(90% 0.07 150);
+  --tag-amber-bg: oklch(30% 0.06 80);
+  --tag-amber-fg: oklch(90% 0.07 80);
+  --tag-red-bg: oklch(30% 0.05 27);
+  --tag-red-fg: oklch(90% 0.07 27);
+  --tag-purple-bg: oklch(30% 0.05 310);
+  --tag-purple-fg: oklch(90% 0.07 310);
+  --tag-teal-bg: oklch(30% 0.04 195);
+  --tag-teal-fg: oklch(90% 0.07 195);
+  --tag-pink-bg: oklch(30% 0.05 350);
+  --tag-pink-fg: oklch(90% 0.07 350);
+  --tag-gray-bg: oklch(30% 0.008 255);
+  --tag-gray-fg: oklch(90% 0.01 255);
 
   --shadow-sm: 0 1px 2px oklch(0% 0 0 / 0.4);
   --shadow-md: 0 4px 12px oklch(0% 0 0 / 0.45);

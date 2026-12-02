@@ -60,7 +60,7 @@ describe('GET /v1/groups/{groupId}', () => {
     assert.deepEqual([data.id, data.name, data.dealerId, data.status, data.trashed, data.demo, data.dataCluster], [hex(g(0).groupId), 'group-001', hex(g(0).dealerId), 'active', false, false, null]);
     assert.deepEqual([data.features.cash, data.features.warehouse, data.features.rooms], [true, true, false]);
     assert.deepEqual(data.languages, ['it', 'en']);
-    assert.deepEqual(data.statsSettings, { openingTime: '06:30', compressProductsCategories: true, timeSlots: [{ from: '00:00', to: '06:00' }] });
+    assert.deepEqual(data.statsSettings, { openingTime: '06:30', compressProductsCategories: true, timeSlots: [{ from: '00:00', to: '06:00' }], crmProfilingMonths: 12 }, 'a group that has not chosen a profiling window shows the default');
     assert.deepEqual([data.integrations.yellgo, data.integrations.satispay], [{ enabled: true, apiKeySet: true }, undefined]);
     assert.deepEqual(data.publicApi, { enabled: false, defaultRateLimitPerMinute: 60, defaultDailyQuota: 10000, groupRateLimitPerMinute: 120, groupDailyQuota: 20000 });
     const text = JSON.stringify(reply.body);
@@ -159,7 +159,7 @@ describe('PATCH /v1/groups/{groupId}', () => {
     name: 'Renamed',
     description: 'A description',
     languages: ['it', 'fr'],
-    statsSettings: { openingTime: '05:00', compressProductsCategories: true, timeSlots: [{ from: '06:00', to: '12:00' }, { from: '18:00', to: '24:00' }] },
+    statsSettings: { openingTime: '05:00', compressProductsCategories: true, timeSlots: [{ from: '06:00', to: '12:00' }, { from: '12:00', to: '24:00' }, { from: '00:00', to: '06:00' }], crmProfilingMonths: 24 },
     features: { rooms: true, cash: false },
     integrations: { cooperto: { enabled: true }, yellgo: { enabled: false } },
     ...extra,
@@ -172,10 +172,11 @@ describe('PATCH /v1/groups/{groupId}', () => {
     assert.equal(reply.status, 200, JSON.stringify(reply.body));
     const data = reply.body.data;
     assert.deepEqual([data.name, data.description, data.languages, data.demo, data.features.rooms, data.features.cash, data.features.warehouse, data.integrations.cooperto.enabled], ['Renamed', 'A description', ['it', 'fr'], true, true, false, true, true]);
-    assert.deepEqual(data.statsSettings.timeSlots, [{ from: '06:00', to: '12:00' }, { from: '18:00', to: '24:00' }]);
+    assert.deepEqual(data.statsSettings.timeSlots, [{ from: '06:00', to: '12:00' }, { from: '12:00', to: '24:00' }, { from: '00:00', to: '06:00' }]);
     const after = await stored(1);
     assert.deepEqual([after['name'], after['demo'], after['settings'].languages, after['settings'].rooms, after['settings'].cash], ['Renamed', true, 'it;fr', true, false]);
-    assert.deepEqual(after['settings'].stats, { daily: true, openingTime: '05:00', compressProductsCategories: true, timeSlots: [{ start: 6, end: 11 }, { start: 18, end: 23 }] });
+    assert.deepEqual(after['settings'].stats, { daily: true, openingTime: '05:00', compressProductsCategories: true, timeSlots: [{ start: 6, end: 11 }, { start: 12, end: 23 }, { start: 0, end: 5 }], crmProfilingMonths: 24 });
+    assert.equal(data.statsSettings.crmProfilingMonths, 24);
     assert.deepEqual(after['settings'].integrations.cooperto, { status: true });
     // Untouched: keys and everything of the legacy or of later domains.
     assert.deepEqual(after['settings'].integrations.satispay, before['settings'].integrations.satispay);
@@ -212,11 +213,29 @@ describe('PATCH /v1/groups/{groupId}', () => {
     assert.deepEqual(failure(await as.call(g(0).sa, 'PATCH', path(0), all({ demo: true }))), refused(['features', 'integrations', 'demo']));
     const ok = await as.call(g(0).sa, 'PATCH', path(0), { name: 'By the SA', description: null, languages: ['de'], statsSettings: { openingTime: null, timeSlots: [] } });
     assert.equal(ok.status, 200);
-    assert.deepEqual([ok.body.data.name, ok.body.data.description, ok.body.data.languages, ok.body.data.statsSettings], ['By the SA', null, ['de'], { openingTime: null, compressProductsCategories: true, timeSlots: [] }]);
+    assert.deepEqual([ok.body.data.name, ok.body.data.description, ok.body.data.languages, ok.body.data.statsSettings], ['By the SA', null, ['de'], { openingTime: null, compressProductsCategories: true, timeSlots: [], crmProfilingMonths: 24 }]);
     assert.equal((await stored(0))['settings'].languages, 'de');
     assert.equal('dataCluster' in ok.body.data, false);
     assert.equal((await as.call(office.cluster.psa, 'PATCH', path(0), { name: 'group-001', languages: [] })).body.data.dataCluster, null);
     assert.equal((await stored(0))['settings'].languages, null);
+  });
+
+  it('lets the group administrator choose the profiling window of the CRM from 1 to 36 months, refuses anything else with 422, and records the change like any other setting', async () => {
+    const mark = office.activity.entries.length;
+    for (const months of [1, 36]) {
+      const reply = await as.call(g(0).sa, 'PATCH', path(0), { statsSettings: { crmProfilingMonths: months } });
+      assert.equal(reply.status, 200, JSON.stringify(reply.body));
+      assert.equal(reply.body.data.statsSettings.crmProfilingMonths, months);
+      assert.equal((await stored(0))['settings'].stats.crmProfilingMonths, months);
+    }
+    for (const months of [0, 37, 1.5, '12', null]) {
+      const reply = await as.call(g(0).sa, 'PATCH', path(0), { statsSettings: { crmProfilingMonths: months } });
+      assert.equal(reply.status, 422, String(months));
+      assert.ok((reply.body.error.details as Array<{ field: string }>).every((detail) => detail.field === 'statsSettings.crmProfilingMonths'));
+    }
+    assert.equal((await stored(0))['settings'].stats.crmProfilingMonths, 36, 'a refused value changes nothing');
+    assert.ok(office.activity.entries.slice(mark).some((entry) => entry.action === 'group.updated' && JSON.stringify(entry.changes).includes('crmProfilingMonths')));
+    assert.equal((await as.call(g(0).ca, 'PATCH', path(0), { statsSettings: { crmProfilingMonths: 6 } })).status, 403);
   });
 
   it('never lets state, trash or secrets through the body', async () => {
@@ -232,6 +251,8 @@ describe('PATCH /v1/groups/{groupId}', () => {
     const invalid = async (body: unknown) => failure(await as.call(office.cluster.psa, 'PATCH', path(0), body));
     assert.deepEqual(await invalid({}), { status: 422, code: 'VALIDATION_ERROR', details: [{ field: '(body)', issue: 'required' }] });
     assert.deepEqual((await invalid({ languages: ['it', 'it', 'xx'] })).details, [{ field: 'languages.1', issue: 'incorrect' }, { field: 'languages.2', issue: 'enum' }]);
+    assert.deepEqual((await invalid({ statsSettings: { timeSlots: [{ from: '00:00', to: '13:00' }, { from: '12:00', to: '24:00' }] } })).details, [{ field: 'statsSettings.timeSlots.1', issue: 'overlap' }]);
+    assert.deepEqual((await invalid({ statsSettings: { timeSlots: [{ from: '06:00', to: '12:00' }] } })).details, [{ field: 'statsSettings.timeSlots', issue: 'gap' }]);
     assert.deepEqual((await invalid({ statsSettings: { openingTime: '9:00', timeSlots: [{ from: '10:15', to: '11:00' }] } })).details, [{ field: 'statsSettings.openingTime', issue: 'pattern' }, { field: 'statsSettings.timeSlots.0.from', issue: 'pattern' }]);
     assert.deepEqual((await invalid({ features: { teleport: true } })).details, [{ field: 'features.teleport', issue: 'unknown' }]);
     assert.deepEqual((await invalid({ name: 7 })).details, [{ field: 'name', issue: 'type' }]);
@@ -459,6 +480,7 @@ describe('the groups service on its own', () => {
       groups: { findById: () => Promise.resolve(null), updateOwned: () => Promise.resolve('notFound') },
       users: { findIdsOfGroup: () => Promise.resolve([]), clearLegacyTokensOfMany: () => Promise.resolve(0) },
       sessions: { revokeAllOfUsers: () => Promise.resolve(0) },
+      mcpTokens: { revokeAllOfUsers: () => Promise.resolve(0) },
       activityLog: memoryActivityLog(),
       logger,
       transaction: (work) => work(undefined as never),
@@ -475,6 +497,7 @@ describe('the groups service on its own', () => {
       groups: { findById: present.findById, updateOwned: () => Promise.resolve('notFound') },
       users: { findIdsOfGroup: () => Promise.resolve([]), clearLegacyTokensOfMany: () => Promise.resolve(0) },
       sessions: { revokeAllOfUsers: () => Promise.resolve(0) },
+      mcpTokens: { revokeAllOfUsers: () => Promise.resolve(0) },
       activityLog: memoryActivityLog(),
       logger,
       transaction: (work) => work(undefined as never),
@@ -493,6 +516,7 @@ describe('the groups service on its own', () => {
       groups: repository,
       users: { findIdsOfGroup: () => Promise.resolve([]), clearLegacyTokensOfMany: () => Promise.resolve(0) },
       sessions: { revokeAllOfUsers: () => Promise.resolve(0) },
+      mcpTokens: { revokeAllOfUsers: () => Promise.resolve(0) },
       activityLog: memoryActivityLog(),
       logger,
       transaction: (work) => work(undefined as never),
@@ -519,6 +543,7 @@ describe('the groups service on its own', () => {
       groups: createManagedGroupsRepository(ctx.databases),
       users: { findIdsOfGroup: () => Promise.resolve([]), clearLegacyTokensOfMany: () => Promise.resolve(0) },
       sessions: { revokeAllOfUsers: () => Promise.resolve(0) },
+      mcpTokens: { revokeAllOfUsers: () => Promise.resolve(0) },
       activityLog: log,
       logger: memoryLogger().logger,
       transaction: (work) => work(undefined as never),
@@ -552,6 +577,7 @@ describe('the groups service on its own', () => {
           return Promise.resolve(1);
         },
       },
+      mcpTokens: { revokeAllOfUsers: () => Promise.resolve(0) },
       sessions: {
         revokeAllOfUsers: (_ids, reason) => {
           if (failNext) {

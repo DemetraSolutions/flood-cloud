@@ -145,6 +145,20 @@ describe('the invoice of a sale in the service', () => {
     assert.deepEqual((sale['floodCloud'].anomalies as Document[]).map((anomaly) => anomaly['code']).sort(), ['prefixSuffixMissing', 'timezoneInvalid']);
   });
 
+  it('refuses a user an invoice that is not fiscal even when the body was not stopped at the door, and keeps the sale of a till with the anomaly', async () => {
+    const w = await world();
+    await assert.rejects(
+      () => w.service.create(w.context, w.body({ nonFiscal: true, fiscalReceiptInfo: null })),
+      (error: { code: string; details: Document[] }) => error.code === 'VALIDATION_ERROR' && JSON.stringify(error.details) === JSON.stringify([{ field: 'nonFiscal', issue: 'invoiceMustBeFiscal' }]),
+    );
+    assert.deepEqual([await w.db.collection('sales').countDocuments(), await w.db.collection('documents').countDocuments(), await w.db.collection('document_counters').countDocuments()], [0, 0, 0]);
+    const kept = await w.service.create(w.storeContext, w.body({ nonFiscal: true, fiscalReceiptInfo: null, timestampId: 'T-nf' }));
+    assert.deepEqual([kept.created, (kept.result as SaleCreated).invoice], [true, null]);
+    const sale = (await w.db.collection('sales').findOne({ timestampId: 'T-nf' }))!;
+    assert.deepEqual([sale['sType'], sale['receiptType'], (sale['floodCloud'].anomalies as Document[]).map((anomaly) => anomaly['code'])], [true, 'invoice', ['nonFiscalInvoice']]);
+    assert.deepEqual([await w.db.collection('documents').countDocuments(), await w.db.collection('document_counters').countDocuments(), await w.queued()], [0, 0, 0]);
+  });
+
   it('numbers nothing for an invoice with no customer: the sale is saved with the anomaly and has no invoice; the backoffice is refused (422)', async () => {
     const w = await world();
     await assert.rejects(() => w.service.create(w.context, w.body({ customer: undefined })), (error: { details: Document[] }) => JSON.stringify(error.details) === JSON.stringify([{ field: 'customer', issue: 'incorrect' }]));

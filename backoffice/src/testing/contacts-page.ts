@@ -55,6 +55,7 @@ export const L = {
   priceList: 'CONTACTS.GENERAL.PRICE_LIST',
   code: 'CONTACTS.GENERAL.CODE',
   notes: 'CONTACTS.GENERAL.NOTES',
+  profilingOptOut: 'CONTACTS.GENERAL.PROFILING_OPT_OUT',
   firstName: 'CONTACTS.PERSON.FIRST_NAME',
   lastName: 'CONTACTS.PERSON.LAST_NAME',
   personTaxCode: 'CONTACTS.PERSON.TAX_CODE',
@@ -79,6 +80,7 @@ export const CONTACT: Contact = {
   contactGroupId: CONTACT_GROUP,
   priceListId: PRICE_LIST,
   notes: 'Cliente di prova',
+  profilingOptOut: false,
   person: {
     firstName: 'Luca',
     lastName: 'Verdi',

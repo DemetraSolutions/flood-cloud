@@ -116,6 +116,39 @@
         {{ sourceKey(current.sources.sustainedLimits) | t }}
       </p>
     </fieldset>
+    <fieldset aria-describedby="mcp-help">
+      <legend>{{ 'SECURITY_POLICY.MCP.TITLE' | t }}</legend>
+      <div id="mcp-help" class="help">
+        <p>{{ 'SECURITY_POLICY.MCP.HELP' | t }}</p>
+        <ul>
+          <li>{{ 'SECURITY_POLICY.MCP.SCOPE' | t }}</li>
+          <li>{{ 'SECURITY_POLICY.MCP.DISABLED_NOTE' | t }}</li>
+        </ul>
+      </div>
+      <label class="option">
+        <input
+          type="radio"
+          name="mcpTokens"
+          value="disabled"
+          [checked]="mcp() === 'disabled'"
+          (change)="mcp.set('disabled')"
+        />
+        {{ 'SECURITY_POLICY.MCP.DISABLED' | t }}
+      </label>
+      <label class="option">
+        <input
+          type="radio"
+          name="mcpTokens"
+          value="enabled"
+          [checked]="mcp() === 'enabled'"
+          (change)="mcp.set('enabled')"
+        />
+        {{ 'SECURITY_POLICY.MCP.ENABLED' | t }}
+      </label>
+      <p class="source">
+        {{ sourceKey(current.sources.mcpTokens) | t }}
+      </p>
+    </fieldset>
   </form>
 } @else if (loading()) {
   <p role="status">{{ 'COMMON.LOADING' | t }}</p>

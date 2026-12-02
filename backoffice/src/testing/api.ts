@@ -76,6 +76,12 @@ const STATUS: Record<string, number> = {
   INTERNAL_ERROR: 500,
   PROVIDER_ERROR: 502,
   SERVICE_UNAVAILABLE: 503,
+  BUSY: 503,
+  STATS_TOO_HEAVY: 503,
+  STATS_UNAVAILABLE: 503,
+  STATS_TIMEOUT: 504,
+  UM_PIN_INVALID: 403,
+  UM_REQUIRED: 403,
 };
 
 /** Fails an expected request with the standard error envelope. */
@@ -86,6 +92,20 @@ export function failRequest(
   options: { details?: { field: string; issue: string }[]; headers?: Record<string, string> } = {},
 ) {
   backend.expectOne(`${API}${url}`).flush(errorBody(code, options.details), {
+    status: STATUS[code],
+    statusText: code,
+    headers: options.headers,
+  });
+}
+
+/** Fails an expected request that asked for text (the statistics streams) with the standard error envelope. */
+export function failStream(
+  backend: HttpTestingController,
+  url: string,
+  code: string,
+  options: { details?: { field: string; issue: string }[]; headers?: Record<string, string> } = {},
+) {
+  backend.expectOne(`${API}${url}`).flush(JSON.stringify(errorBody(code, options.details)), {
     status: STATUS[code],
     statusText: code,
     headers: options.headers,

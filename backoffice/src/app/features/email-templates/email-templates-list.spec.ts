@@ -15,24 +15,47 @@ import { EmailTemplateSummary } from './email-template.types';
 
 const GROUP = '665f1c2e9b1d4a0012ab34a1';
 const LIST = `${API}/v1/groups/${GROUP}/email-templates`;
-const ONE: EmailTemplateSummary = { id: '665f1c2e9b1d4a0012ab34c1', name: 'Conferma', updatedAt: '2026-11-10T09:30:00.000Z' };
-const TWO: EmailTemplateSummary = { id: '665f1c2e9b1d4a0012ab34c2', name: 'Senza data', updatedAt: null };
+const ONE: EmailTemplateSummary = {
+  id: '665f1c2e9b1d4a0012ab34c1',
+  name: 'Conferma',
+  updatedAt: '2026-11-10T09:30:00.000Z',
+};
+const TWO: EmailTemplateSummary = {
+  id: '665f1c2e9b1d4a0012ab34c2',
+  name: 'Senza data',
+  updatedAt: null,
+};
 const PLACE_A = '665f1c2e9b1d4a0012ab34d1';
 const PLACE_B = '665f1c2e9b1d4a0012ab34d2';
 const ALL = ['places:read', 'places:update', 'profile:read'];
 
-const page = (data: EmailTemplateSummary[], next: string | null = null) => ({ data, page: { limit: 25, next } });
+const page = (data: EmailTemplateSummary[], next: string | null = null) => ({
+  data,
+  page: { limit: 25, next },
+});
 
-async function render(url = `/groups/${GROUP}/email-templates`, profile: Partial<Profile> = {}, extra: Provider[] = []) {
+async function render(
+  url = `/groups/${GROUP}/email-templates`,
+  profile: Partial<Profile> = {},
+  extra: Provider[] = [],
+) {
   emulateNativeDialog();
   TestBed.configureTestingModule({
     providers: [
       ...provideApiTesting(),
       ...extra,
-      provideRouter([{ path: 'groups/:groupId/email-templates', component: EmailTemplatesList }, { path: '**', children: [] }], withComponentInputBinding()),
+      provideRouter(
+        [
+          { path: 'groups/:groupId/email-templates', component: EmailTemplatesList },
+          { path: '**', children: [] },
+        ],
+        withComponentInputBinding(),
+      ),
     ],
   });
-  vi.spyOn(TestBed.inject(I18nService), 't').mockImplementation((key, params) => (params === undefined ? key : `${key} ${JSON.stringify(params)}`));
+  vi.spyOn(TestBed.inject(I18nService), 't').mockImplementation((key, params) =>
+    params === undefined ? key : `${key} ${JSON.stringify(params)}`,
+  );
   signIn({ role: 'SA', permissions: ALL, ...profile });
   const harness = await RouterTestingHarness.create();
   await harness.navigateByUrl(url);
@@ -51,10 +74,19 @@ async function render(url = `/groups/${GROUP}/email-templates`, profile: Partial
     await view();
     return req;
   };
-  const cells = (row: number) => [...root.querySelectorAll('tbody tr')[row]!.querySelectorAll('th, td')].map((c) => c.textContent?.trim());
+  const cells = (row: number) =>
+    [...root.querySelectorAll('tbody tr')[row]!.querySelectorAll('th, td')].map((c) =>
+      c.textContent?.trim(),
+    );
   const search = () => new URL(TestBed.inject(Router).url, 'http://x').searchParams;
-  const dialogButton = (text: string) => [...root.querySelectorAll<HTMLButtonElement>('dialog[open] button')].find((b) => b.textContent?.trim() === text)!;
-  const toasts = () => TestBed.inject(ToastService).toasts().map((t) => `${t.kind}: ${t.message}`);
+  const dialogButton = (text: string) =>
+    [...root.querySelectorAll<HTMLButtonElement>('dialog[open] button')].find(
+      (b) => b.textContent?.trim() === text,
+    )!;
+  const toasts = () =>
+    TestBed.inject(ToastService)
+      .toasts()
+      .map((t) => `${t.kind}: ${t.message}`);
   return { root, view, request, flush, cells, search, dialogButton, toasts };
 }
 
@@ -79,13 +111,18 @@ describe('EmailTemplatesList', () => {
     expect(cells(0)[1]).toMatch(/2026|10/);
     expect(cells(1)).toEqual(['Senza data', '', 'EMAIL_TEMPLATES.DELETE.ACTION']);
     const links = [...root.querySelectorAll('tbody a')].map((a) => a.getAttribute('href'));
-    expect(links).toEqual([`/groups/${GROUP}/email-templates/${ONE.id}`, `/groups/${GROUP}/email-templates/${TWO.id}`]);
+    expect(links).toEqual([
+      `/groups/${GROUP}/email-templates/${ONE.id}`,
+      `/groups/${GROUP}/email-templates/${TWO.id}`,
+    ]);
   });
 
   it('offers "new" and "delete" only with places:update', async () => {
     const allowed = await render();
     await allowed.flush([ONE]);
-    expect(allowed.root.querySelector('a.new')?.getAttribute('href')).toBe(`/groups/${GROUP}/email-templates/new`);
+    expect(allowed.root.querySelector('a.new')?.getAttribute('href')).toBe(
+      `/groups/${GROUP}/email-templates/new`,
+    );
     expect(allowed.root.querySelector('tbody button')).not.toBeNull();
     document.body.replaceChildren();
     TestBed.resetTestingModule();
@@ -100,13 +137,22 @@ describe('EmailTemplatesList', () => {
     const { flush, root } = await render();
     await flush([]);
     expect(root.querySelector('fc-empty-state')?.textContent).toContain('EMAIL_TEMPLATES.EMPTY');
-    expect(root.querySelector('fc-empty-state a')?.getAttribute('href')).toBe(`/groups/${GROUP}/email-templates/new`);
+    expect(root.querySelector('fc-empty-state a')?.getAttribute('href')).toBe(
+      `/groups/${GROUP}/email-templates/new`,
+    );
   });
 
   it('reads the search, sort, size and cursor from the URL and ignores invalid values', async () => {
-    const { request } = await render(`/groups/${GROUP}/email-templates?q=%20conf%20&sort=-updatedAt&limit=50&cursor=abc`);
+    const { request } = await render(
+      `/groups/${GROUP}/email-templates?q=%20conf%20&sort=-updatedAt&limit=50&cursor=abc`,
+    );
     const { params } = request().request;
-    expect(Object.fromEntries(params.keys().map((k) => [k, params.get(k)]))).toEqual({ limit: '50', sort: '-updatedAt', q: 'conf', cursor: 'abc' });
+    expect(Object.fromEntries(params.keys().map((k) => [k, params.get(k)]))).toEqual({
+      limit: '50',
+      sort: '-updatedAt',
+      q: 'conf',
+      cursor: 'abc',
+    });
     document.body.replaceChildren();
     TestBed.resetTestingModule();
     const bad = await render(`/groups/${GROUP}/email-templates?sort=x&limit=7`);
@@ -148,7 +194,9 @@ describe('EmailTemplatesList', () => {
     await view();
     expect(search().get('sort')).toBe('updatedAt');
     await flush([ONE], 'c1');
-    const [previous, next] = [...root.querySelectorAll<HTMLButtonElement>('fc-cursor-paginator .buttons button')];
+    const [previous, next] = [
+      ...root.querySelectorAll<HTMLButtonElement>('fc-cursor-paginator .buttons button'),
+    ];
     expect(previous!.disabled).toBe(true);
     next!.click();
     await view();
@@ -168,7 +216,11 @@ describe('EmailTemplatesList', () => {
 
   it('shows the error state with the request id and retries', async () => {
     const { request, view, root } = await render();
-    request().flush(errorBody('INTERNAL_ERROR'), { status: 500, statusText: 'x', headers: { 'X-Request-Id': 'req-3' } });
+    request().flush(errorBody('INTERNAL_ERROR'), {
+      status: 500,
+      statusText: 'x',
+      headers: { 'X-Request-Id': 'req-3' },
+    });
     await view();
     const state = root.querySelector('fc-error-state')!;
     expect(state.textContent).toContain('ERRORS.API.INTERNAL_ERROR');
@@ -181,7 +233,9 @@ describe('EmailTemplatesList', () => {
   });
 
   it('reports an unexpected failure generically', async () => {
-    const { root, view } = await render(undefined, {}, [{ provide: AppConfig, useValue: { apiBaseUrl: signal(null) } }]);
+    const { root, view } = await render(undefined, {}, [
+      { provide: AppConfig, useValue: { apiBaseUrl: signal(null) } },
+    ]);
     await view();
     expect(root.querySelector('fc-error-state')?.textContent).toContain('ERRORS.GENERIC.MESSAGE');
   });
@@ -197,8 +251,12 @@ describe('EmailTemplatesList', () => {
 
     it('asks for confirmation naming the template, deletes it and reads the list again', async () => {
       const { root, dialogButton, view, request, toasts } = await askFor();
-      expect(root.querySelector('dialog')?.textContent).toContain('EMAIL_TEMPLATES.DELETE.CONFIRM {"name":"Conferma"}');
-      expect(dialogButton('EMAIL_TEMPLATES.DELETE.ACTION').getAttribute('data-variant')).toBe('danger');
+      expect(root.querySelector('dialog')?.textContent).toContain(
+        'EMAIL_TEMPLATES.DELETE.CONFIRM {"name":"Conferma"}',
+      );
+      expect(dialogButton('EMAIL_TEMPLATES.DELETE.ACTION').getAttribute('data-variant')).toBe(
+        'danger',
+      );
       dialogButton('EMAIL_TEMPLATES.DELETE.ACTION').click();
       await view();
       const req = backend().expectOne(`${LIST}/${ONE.id}`);
@@ -219,24 +277,36 @@ describe('EmailTemplatesList', () => {
     });
 
     it('lists the places that use the template when the server refuses with 409, by name when known', async () => {
-      const page = vi.fn().mockResolvedValue({ data: [{ id: PLACE_A, name: 'Bar Roma' }], page: { limit: 100, next: null } });
-      TestBed.configureTestingModule({ providers: [{ provide: ReferenceStore, useValue: { page } }] });
+      const page = vi.fn().mockResolvedValue({
+        data: [{ id: PLACE_A, name: 'Bar Roma' }],
+        page: { limit: 100, next: null },
+      });
+      TestBed.configureTestingModule({
+        providers: [{ provide: ReferenceStore, useValue: { page } }],
+      });
       const { root, dialogButton, view } = await askFor();
       dialogButton('EMAIL_TEMPLATES.DELETE.ACTION').click();
       await view();
-      backend().expectOne(`${LIST}/${ONE.id}`).flush(
-        errorBody('CONFLICT', [
-          { field: `places.${PLACE_A}`, issue: 'referenced' },
-          { field: `places.${PLACE_B}`, issue: 'referenced' },
-        ]),
-        { status: 409, statusText: 'x' },
-      );
+      backend()
+        .expectOne(`${LIST}/${ONE.id}`)
+        .flush(
+          errorBody('CONFLICT', [
+            { field: `places.${PLACE_A}`, issue: 'referenced' },
+            { field: `places.${PLACE_B}`, issue: 'referenced' },
+          ]),
+          { status: 409, statusText: 'x' },
+        );
       await view();
       expect(page).toHaveBeenCalledWith(GROUP, 'places', { ids: [PLACE_A, PLACE_B] });
       const blocked = root.querySelector('.blocked')!;
       expect(blocked.getAttribute('role')).toBe('alert');
-      expect(blocked.querySelector('h2')?.textContent).toContain('EMAIL_TEMPLATES.DELETE.BLOCKED_TITLE {"name":"Conferma"}');
-      expect([...blocked.querySelectorAll('li')].map((li) => li.textContent)).toEqual(['Bar Roma', PLACE_B]);
+      expect(blocked.querySelector('h2')?.textContent).toContain(
+        'EMAIL_TEMPLATES.DELETE.BLOCKED_TITLE {"name":"Conferma"}',
+      );
+      expect([...blocked.querySelectorAll('li')].map((li) => li.textContent)).toEqual([
+        'Bar Roma',
+        PLACE_B,
+      ]);
       expect(root.querySelector('dialog')?.hasAttribute('open')).toBe(false);
       // The next attempt clears the notice; closing it too.
       blocked.querySelector('button')!.click();
@@ -246,13 +316,27 @@ describe('EmailTemplatesList', () => {
 
     it('falls back to the ids when the names cannot be read, and says so in the log', async () => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-      TestBed.configureTestingModule({ providers: [{ provide: ReferenceStore, useValue: { page: vi.fn().mockRejectedValue(new Error('down')) } }] });
+      TestBed.configureTestingModule({
+        providers: [
+          {
+            provide: ReferenceStore,
+            useValue: { page: vi.fn().mockRejectedValue(new Error('down')) },
+          },
+        ],
+      });
       const { root, dialogButton, view } = await askFor();
       dialogButton('EMAIL_TEMPLATES.DELETE.ACTION').click();
       await view();
-      backend().expectOne(`${LIST}/${ONE.id}`).flush(errorBody('CONFLICT', [{ field: `places.${PLACE_A}`, issue: 'referenced' }]), { status: 409, statusText: 'x' });
+      backend()
+        .expectOne(`${LIST}/${ONE.id}`)
+        .flush(errorBody('CONFLICT', [{ field: `places.${PLACE_A}`, issue: 'referenced' }]), {
+          status: 409,
+          statusText: 'x',
+        });
       await view();
-      expect([...root.querySelectorAll('.blocked li')].map((li) => li.textContent)).toEqual([PLACE_A]);
+      expect([...root.querySelectorAll('.blocked li')].map((li) => li.textContent)).toEqual([
+        PLACE_A,
+      ]);
       expect(warn).toHaveBeenCalled();
     });
 
@@ -260,7 +344,9 @@ describe('EmailTemplatesList', () => {
       const { root, dialogButton, view, toasts } = await askFor(1);
       dialogButton('EMAIL_TEMPLATES.DELETE.ACTION').click();
       await view();
-      backend().expectOne(`${LIST}/${TWO.id}`).flush(errorBody('NOT_FOUND'), { status: 404, statusText: 'x' });
+      backend()
+        .expectOne(`${LIST}/${TWO.id}`)
+        .flush(errorBody('NOT_FOUND'), { status: 404, statusText: 'x' });
       await view();
       expect(toasts()).toEqual(['error: ERRORS.API.NOT_FOUND']);
       expect(root.querySelector('.blocked')).toBeNull();

@@ -44,8 +44,19 @@ export const CORE_MODULES: Readonly<Record<string, CoreModule>> = Object.freeze(
   contacts: { read: [P.CONTACTS_READ, P.CONTACTS_EXPORT], write: [P.CONTACTS_WRITE, P.CONTACTS_IMPORT] },
   // The sales of the group are documents of the legacy matrix (step V1, decision of the user): `documents.r` grants `sales:read`, `documents.w` grants `sales:write` (create, amend, refund and cancel, step VS4b) and `sales:delete` (the deletion of a sale that is not fiscal, inside the ceiling of PSA, D and SA only).
   documents: { read: [P.SALES_READ], write: [P.SALES_WRITE, P.SALES_DELETE] },
+  // The statistics of a group (step ST4, decision of the user): `stats.r` grants `stats:read` (the queries of the statistics service and the UM elevation); `stats.w` grants nothing (the legacy page deleted sales, which is not carried over).
+  stats: { read: [P.STATS_READ], write: [] },
   logs: { read: [P.ACTIVITY_LOG_READ], write: [] },
+  // The CRM of a group (step ST13b, decision of the user): `crm.r` grants `crm:read` (the directory of the customers, the card, the overview, the birthdays) and `crm:export` (the export of the personal lists, inside the ceiling of the SA only); `crm.w` grants `crm:manage` (the definitions of tags, rules and segments, with their previews and libraries: inside the ceiling of the SA only) and `crm:tag` (the manual tags on the customers: inside the ceiling of the SA, CA and PA), step ST13c.
+  // A module that is not in the matrix of a user gives nothing: there is no implicit default for a user stored before the module existed (the migration tool `migrate:crm` gives `crm.r` to the existing SA users).
+  crm: { read: [P.CRM_READ, P.CRM_EXPORT], write: [P.CRM_MANAGE, P.CRM_TAG] },
 });
+
+/**
+ * The flags (`<module>.<flag>`) of a core module that no permission follows: the matrix stores them and shows them, and an actor hands one out only if he holds it himself (the rule of the modules kept as data).
+ * Today `stats.w` only, which grants nothing (the legacy page deleted sales, which is not carried over).
+ */
+export const DATA_ONLY_FLAGS: ReadonlySet<string> = Object.freeze(new Set(['stats.w']));
 
 /** Reads a plain data property: getters are never executed, inherited properties never seen. */
 function dataField(value: unknown, key: string): unknown {
@@ -124,7 +135,7 @@ const NONE: ModuleFlags = { r: false, w: false };
 
 /**
  * Every module of the legacy matrix, in the order of the legacy form: the core ones (see {@link CORE_MODULES}) produce permissions, the others
- * (`calendar`, `warehouse`, `settings`, `stats`) are data of the matrix that this backend stores and shows but that no
+ * (`calendar`, `warehouse`, `settings`) are data of the matrix that this backend stores and shows but that no
  * permission of the catalog follows yet. `logs` has only the read flag in the legacy documents.
  */
 export const LEGACY_MODULES: readonly string[] = Object.freeze([
@@ -141,7 +152,17 @@ export const LEGACY_MODULES: readonly string[] = Object.freeze([
   'settings',
   'stats',
   'logs',
+  'crm',
 ]);
+
+/**
+ * The modules of the matrix that did not exist in the legacy documents: a user stored before they were introduced has no such key, which is the normal state (it means no permission), not an anomaly of the document. The legacy form
+ * does not know them and may write the matrix without them (see the migration tool of the CRM).
+ */
+export const OPTIONAL_MODULES: readonly string[] = Object.freeze(['crm']);
+
+/** The modules the PSA and the dealers never hold, though they hold the whole ceiling of their role (D-10): their ceiling does not contain the permissions of the module, so every flag of it is off for them, whatever the matrix stores. */
+export const WHOLE_CEILING_EXCLUDED_MODULES: readonly string[] = Object.freeze(['crm']);
 
 /** The one module of the legacy matrix without a write flag. */
 export const READ_ONLY_MODULE = 'logs';
@@ -161,6 +182,8 @@ const MODULE_DEFAULTS: Readonly<Record<string, readonly [ModuleFlags, ModuleFlag
   settings: [NONE, RW, NONE, NONE, NONE],
   stats: [NONE, R, R, R, NONE],
   logs: [R, R, R, R, NONE],
+  // The CRM: the group administrator has it by default (read and write, step ST13c); the PSA and the dealers never (not in their ceiling), the company and place administrators only when it is granted to them.
+  crm: [NONE, RW, NONE, NONE, NONE],
 });
 
 /**
@@ -180,6 +203,7 @@ const MODULE_DEFAULTS: Readonly<Record<string, readonly [ModuleFlags, ModuleFlag
  * | fidelity, settings | - | rw | - | - | - |
  * | stats | - | r | r | r | - |
  * | logs | r | r | r | r | - |
+ * | crm | - | rw | - | - | - |
  *
  * @param role Role of the user; an invalid role gets nothing.
  */

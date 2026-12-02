@@ -3,6 +3,7 @@ import type { Document } from 'mongodb';
 import { dateOf } from '../groups/catalogs/kit.ts';
 import { clearText, displayNameOf } from '../contacts/contacts.document.ts';
 import { versionOf } from './sales.document.ts';
+import { isNonFiscalSale } from './sales.filters.ts';
 
 /** Most product lines the detail of a sale shows. */
 export const SALE_MAX_LINES = 500;
@@ -339,7 +340,7 @@ export function saleRow(document: Document, operators: ReadonlyMap<string, strin
     id: (document['_id'] as ObjectId).toHexString(),
     date: dateOf(document['date']),
     receiptType: receiptType === undefined ? null : (receiptType as SaleRow['receiptType']),
-    nonFiscal: !(document['sType'] === false || document['sType'] === null || document['sType'] === undefined),
+    nonFiscal: isNonFiscalSale(document),
     number: fiscalNumberOf(document['fiscalReceiptInfo']),
     fiscalState: fiscalState === 'canceled' || fiscalState === 'refunded' ? fiscalState : null,
     refunds: refundsOf(document['refund']).map((refund) => fiscalNumberOf(refund['fiscalReceiptInfo']) ?? { report: null, number: null }),

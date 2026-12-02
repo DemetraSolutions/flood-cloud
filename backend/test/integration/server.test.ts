@@ -102,6 +102,23 @@ describe('run', () => {
     }
   });
 
+  it('mounts the OAuth server of the MCP surface when BACKOFFICE_PUBLIC_URL is configured, and only then', async () => {
+    const on = await started({ BACKOFFICE_PUBLIC_URL: 'https://backoffice.example.test', CORS_ALLOWED_ORIGINS: 'https://backoffice.example.test' });
+    try {
+      const document = await fetch(`http://127.0.0.1:${on.port}/.well-known/oauth-authorization-server`);
+      assert.equal(document.status, 200);
+      assert.equal(((await document.json()) as { issuer: string }).issuer, 'https://api.example.test/api');
+    } finally {
+      await closed(on.running);
+    }
+    const off = await started();
+    try {
+      assert.equal((await fetch(`http://127.0.0.1:${off.port}/.well-known/oauth-authorization-server`)).status, 404);
+    } finally {
+      await closed(off.running);
+    }
+  });
+
   it('keeps headersTimeout below a short request timeout', async () => {
     const { running } = await started({ REQUEST_TIMEOUT_MS: '1000' });
     try {

@@ -1,0 +1,61 @@
+<div class="toolbar no-print">
+  <fc-stats-export
+    *fcCan="'crm:export'"
+    [route]="'crm/birthdays/export'"
+    [request]="exportSource()"
+  />
+</div>
+<form class="filters no-print" novalidate (submit)="$event.preventDefault()">
+  <fc-select
+    [label]="'CRM.BIRTHDAYS.DAYS' | t"
+    [options]="daysOptions()"
+    [value]="'' + daysValue()"
+    (valueChange)="onDays($event)"
+  />
+</form>
+<fc-crm-state
+  [errorMessage]="stats.errorMessage()"
+  [requestId]="stats.requestId()"
+  [loading]="stats.loading()"
+  [progress]="stats.progress()"
+  (retry)="stats.reload()"
+  (cancel)="stats.cancel()"
+>
+  <p class="note">{{ 'CRM.BIRTHDAYS.NOTE' | t }}</p>
+  @if (answer()) {
+    <p class="note">{{ 'CRM.BIRTHDAYS.TODAY_IS' | t: { day: today() } }}</p>
+    <div class="scroll" role="region" tabindex="0" [attr.aria-label]="'CRM.BIRTHDAYS.TITLE' | t">
+      <table>
+        <caption class="visually-hidden">
+          {{
+            'CRM.BIRTHDAYS.TITLE' | t
+          }}
+        </caption>
+        <thead>
+          <tr>
+            <th scope="col">{{ 'CRM.BIRTHDAYS.COLUMN.NAME' | t }}</th>
+            <th scope="col">{{ 'CRM.BIRTHDAYS.COLUMN.DATE' | t }}</th>
+            <th scope="col">{{ 'CRM.BIRTHDAYS.COLUMN.IN' | t }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of rows(); track row.id) {
+            <tr>
+              <th scope="row">
+                <a [routerLink]="cardRoute(row)" [queryParams]="filters.carried()">{{
+                  nameOf(row)
+                }}</a>
+              </th>
+              <td>{{ whenOf(row) }}</td>
+              <td>{{ inOf(row) }}</td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="3">{{ 'CRM.BIRTHDAYS.EMPTY' | t }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</fc-crm-state>

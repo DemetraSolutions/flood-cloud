@@ -1,0 +1,74 @@
+<div class="toolbar no-print">
+  <button
+    *fcCan="'crm:manage'"
+    fc-button
+    variant="secondary"
+    type="button"
+    [loading]="adding()"
+    (click)="addLibrary()"
+  >
+    {{ 'CRM.TAGS.LIBRARY' | t }}
+  </button>
+  <a *fcCan="'crm:manage'" class="primary-link" [routerLink]="newRoute()">
+    {{ 'CRM.TAGS.NEW' | t }}
+  </a>
+</div>
+
+<div class="notes">
+  <p class="note">{{ 'CRM.TAGS.INTRO' | t }}</p>
+  <dl class="definitions">
+    <div>
+      <dt>{{ 'CRM.TAGS.KIND.manual' | t }}</dt>
+      <dd>{{ 'CRM.TAGS.DEFINITION.manual' | t }}</dd>
+    </div>
+    <div>
+      <dt>{{ 'CRM.TAGS.MODE.dynamic' | t }}</dt>
+      <dd>{{ 'CRM.TAGS.DEFINITION.dynamic' | t }}</dd>
+    </div>
+    <div>
+      <dt>{{ 'CRM.TAGS.MODE.earned' | t }}</dt>
+      <dd>{{ 'CRM.TAGS.DEFINITION.earned' | t }}</dd>
+    </div>
+  </dl>
+</div>
+
+@if (failure(); as message) {
+  <fc-error-state
+    [title]="'ERRORS.GENERIC.TITLE' | t"
+    [message]="message"
+    [requestId]="requestId()"
+    (retry)="definitions.reload()"
+  />
+} @else {
+  <fc-data-table
+    [caption]="'CRM.TAGS.TITLE' | t"
+    [columns]="columns()"
+    [rows]="rows()"
+    [rowKey]="rowKey"
+    rowHeader="name"
+    [loading]="definitions.loading() && rows().length === 0"
+    [emptyTitle]="'CRM.TAGS.EMPTY' | t"
+    [emptyMessage]="'CRM.TAGS.EMPTY_MESSAGE' | t"
+  >
+    <ng-template fcCell="name" let-row>
+      @if (definitions.canManage()) {
+        <a [routerLink]="editRoute(row)">
+          <fc-crm-tag-chip [name]="row.name" [color]="row.color" />
+        </a>
+      } @else {
+        <fc-crm-tag-chip [name]="row.name" [color]="row.color" />
+      }
+      @if (row.description) {
+        <span class="description">{{ row.description }}</span>
+      }
+    </ng-template>
+    <ng-template fcCell="state" let-row>
+      @if (row.unavailable) {
+        <fc-status-badge tone="warning">{{ 'CRM.TAGS.UNAVAILABLE' | t }}</fc-status-badge>
+      }
+      @for (reason of staleOf(row); track reason) {
+        <fc-status-badge tone="danger">{{ reason }}</fc-status-badge>
+      }
+    </ng-template>
+  </fc-data-table>
+}

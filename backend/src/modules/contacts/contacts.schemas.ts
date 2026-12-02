@@ -126,6 +126,7 @@ export function contactShape() {
     contactGroupId: optional(nullable(hexId())),
     priceListId: optional(nullable(string({ min: 1, max: 64, pattern: SAFE_ID }))),
     notes: optional(emptyAsNull(nullable(string({ max: 2000, trim: true, pattern: TEXT })))),
+    profilingOptOut: optional(boolean()),
     person: optional(
       object({
         firstName: optional(line(100)),

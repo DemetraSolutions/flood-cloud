@@ -18,7 +18,7 @@ spec:
   hostnames:
     - api-core.floodsoftware.cloud
   rules:
-    # Only the two API surfaces are public. /health/* stays internal: the kubelet probes the pod
+    # Only the API surfaces are public (/v1, /public/v1, the MCP server of the statistics, /mcp, and its OAuth server, /oauth with its discovery documents). /health/* stays internal: the kubelet probes the pod
     # and the load balancer probes the endpoints directly (healthcheckpolicy.yaml), neither goes
     # through this route; /health/ready pings MongoDB and must not be callable from the internet.
     - matches:
@@ -28,6 +28,22 @@ spec:
         - path:
             type: PathPrefix
             value: /public/v1
+        - path:
+            type: PathPrefix
+            value: /mcp
+        # The OAuth 2.1 server of the MCP surface: the endpoints (/oauth) and the three exact discovery documents, and nothing else of /.well-known.
+        - path:
+            type: PathPrefix
+            value: /oauth
+        - path:
+            type: Exact
+            value: /.well-known/oauth-protected-resource
+        - path:
+            type: Exact
+            value: /.well-known/oauth-protected-resource/mcp
+        - path:
+            type: Exact
+            value: /.well-known/oauth-authorization-server
       backendRefs:
         - name: flood-cloud-backend
           port: 80

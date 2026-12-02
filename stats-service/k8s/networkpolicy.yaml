@@ -1,0 +1,31 @@
+# Only the backend pods may reach the stats service (D-35): everything else in the cluster is denied.
+# Selecting the stats service pods with an Ingress policy makes every other ingress default-deny.
+# Egress is not restricted here (MongoDB Atlas is reached over the internet).
+#
+# Probes: the kubelet probes /health/live and /health/ready from the node. GKE always allows
+# traffic from the node to its own pods, with Dataplane V2 as well, so no extra rule is needed.
+# If a probe ever fails with this policy applied on Dataplane V2, check the connection logging
+# first, and only then add an ipBlock for the node range (the pod and node CIDRs of the cluster).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: flood-cloud-stats-service
+  namespace: flood-v2
+  labels:
+    app.kubernetes.io/name: flood-cloud-stats-service
+    app.kubernetes.io/part-of: flood-cloud
+    app.kubernetes.io/component: stats-service
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: flood-cloud-stats-service
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: flood-cloud-backend
+      ports:
+        - protocol: TCP
+          port: 8080

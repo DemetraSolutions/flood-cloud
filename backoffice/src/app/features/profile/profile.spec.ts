@@ -230,10 +230,21 @@ describe('ProfilePage', () => {
     expect(rows()['PROFILE.SCOPE_LABEL']).toBe(text);
   });
 
-  it('links to the change-password and sessions pages', async () => {
+  it('links to the change-password, sessions and connected apps pages', async () => {
     const { root } = await render();
     const hrefs = [...root.querySelectorAll('a')].map((a) => a.getAttribute('href'));
-    expect(hrefs).toEqual(['/change-password', '/profile/sessions']);
+    expect(hrefs).toEqual(['/change-password', '/profile/sessions', '/profile/mcp-grants']);
+  });
+
+  it('links to the MCP tokens page only for an SA', async () => {
+    const { root } = await render({ role: 'SA' });
+    const hrefs = [...root.querySelectorAll('a')].map((a) => a.getAttribute('href'));
+    expect(hrefs).toEqual([
+      '/change-password',
+      '/profile/sessions',
+      '/profile/mcp-tokens',
+      '/profile/mcp-grants',
+    ]);
   });
 
   it('renders nothing but the title without a profile', async () => {

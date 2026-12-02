@@ -393,10 +393,66 @@ describe('the deferred invoice that gathers unpaid sales', () => {
   });
 });
 
+describe('an invoice that is not fiscal', () => {
+  it('is kept by the till as it was sent, with the anomaly, and makes no number, no document, no queue record and no progressive', async () => {
+    const item = await product();
+    const buyer = await customer();
+    const body = invoiceBody([saleLine(item)], { customer: { contactId: hex(buyer) }, nonFiscal: true, fiscalReceiptInfo: null });
+    const created = await post(body);
+    assert.equal(created.status, 201, JSON.stringify(created.body));
+    assert.equal(created.body.data.invoice, null);
+    const sale = await saleOf(created.body.data.id);
+    assert.deepEqual([sale['sType'], sale['receiptType'], anomalyCodes(sale), sale['floodCloud'].invoice], [true, 'invoice', ['sale:nonFiscalInvoice'], undefined]);
+    assert.deepEqual([await documentsOf().countDocuments(), await db().collection('document_counters').countDocuments(), await queue().countDocuments()], [0, 0, 0]);
+    // The anomaly is told as the others in the sale it reads back.
+    const read = await send('GET', `/store-context/sales/${created.body.data.id}`);
+    assert.equal(read.status, 200);
+    assert.deepEqual([read.body.data.nonFiscal, read.body.data.receiptType], [true, 'invoice']);
+    // The same sale again changes nothing and still makes no document.
+    const again = await post(body);
+    assert.deepEqual([again.status, again.body.data.invoice, await documentsOf().countDocuments(), await queue().countDocuments()], [200, null, 0, 0]);
+    // It does not count for the limit of the invoices of the key: the next fiscal invoice is the first one.
+    assert.equal((await post(invoiceBody([saleLine(item)], { customer: { contactId: hex(buyer) } }))).body.data.invoice.number, 1);
+  });
+
+  it('is never queued again, even if a document of the sale exists from before the rule', async () => {
+    const item = await product();
+    const buyer = await customer();
+    const body = invoiceBody([saleLine(item)], { customer: { contactId: hex(buyer) } });
+    const first = await post(body);
+    const id = new ObjectId(first.body.data.invoice.documentId);
+    await queue().deleteMany({});
+    await documentsOf().updateOne({ _id: id }, { $set: { sendStatus: 'notQueued' } });
+    await salesOf().updateOne({ 'floodCloud.invoice.documentId': id }, { $set: { sType: true }, $unset: { 'floodCloud.invoice.queuedAt': '' } });
+    const again = await post({ ...body, nonFiscal: true, fiscalReceiptInfo: null });
+    assert.deepEqual([again.status, again.body.data.invoice.sendStatus, await queue().countDocuments()], [200, 'notQueued', 0]);
+  });
+
+  it('is refused to the backoffice with 422 and nothing is numbered', async () => {
+    const item = await product();
+    const buyer = await customer();
+    const refused = await backoffice(world.group(0).sa, { ...invoiceBody([saleLine(item)], { customer: { contactId: hex(buyer) }, nonFiscal: true, fiscalReceiptInfo: null }), companyId: hex(companyId), placeId: hex(own()) });
+    assert.deepEqual([refused.status, refused.body.error.details], [422, [{ field: 'nonFiscal', issue: 'invoiceMustBeFiscal' }]]);
+    assert.deepEqual([await salesOf().countDocuments(), await documentsOf().countDocuments(), await db().collection('document_counters').countDocuments()], [0, 0, 0]);
+  });
+
+  it('is never gathered by a deferred invoice', async () => {
+    const item = await product();
+    const buyer = await customer();
+    const quote = await post(saleBody([saleLine(item)], { timestampId: 'Q-nf', nonFiscal: true, fiscalReceiptInfo: null, customer: { contactId: hex(buyer) } }));
+    await salesOf().updateOne({ _id: new ObjectId(quote.body.data.id) }, { $set: { unpaid: 10 } });
+    const deferred = await post(invoiceBody([saleLine(item)], { customer: { contactId: hex(buyer) }, unpaidSaleIds: [quote.body.data.id], invoice: { type: 'TD24' } }));
+    assert.equal(deferred.status, 201, JSON.stringify(deferred.body));
+    const sale = await saleOf(quote.body.data.id);
+    assert.deepEqual([sale['status'], anomalyCodes(await saleOf(deferred.body.data.id))], [undefined, ['sale:unpaidSaleInvalid']]);
+  });
+});
+
 describe('the sale that has an invoice', () => {
   it('is never deleted, even as a quote', async () => {
     const created = await post(invoiceBody([saleLine(null)], { nonFiscal: true, fiscalReceiptInfo: null }));
     assert.equal(created.status, 201);
+    assert.equal(created.body.data.invoice, null);
     const refused = await send('DELETE', `/store-context/sales/${created.body.data.id}`);
     assert.deepEqual([refused.status, refused.body.error.details], [409, [{ field: 'receiptType', issue: 'invoice' }]]);
     assert.equal(await salesOf().countDocuments(), 1);

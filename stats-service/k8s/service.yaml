@@ -1,0 +1,19 @@
+# Internal only (D-35): ClusterIP, no Ingress, no HTTPRoute, no HealthCheckPolicy. The backend
+# reaches it at http://flood-cloud-stats-service.flood-v2.svc.cluster.local (port 80).
+apiVersion: v1
+kind: Service
+metadata:
+  name: flood-cloud-stats-service
+  namespace: flood-v2
+  labels:
+    app.kubernetes.io/name: flood-cloud-stats-service
+    app.kubernetes.io/part-of: flood-cloud
+    app.kubernetes.io/component: stats-service
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: flood-cloud-stats-service
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

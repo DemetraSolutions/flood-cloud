@@ -1,0 +1,71 @@
+<fieldset class="side">
+  <legend>{{ 'STATS.COMPARE.SIDE_' + side().toUpperCase() | t }}</legend>
+  <div class="row">
+    <fc-select
+      class="period"
+      [label]="'STATS.FILTER.PERIOD' | t"
+      [options]="periodOptions()"
+      [value]="current().preset"
+      (valueChange)="onPreset($event)"
+    />
+    @if (current().preset === 'custom') {
+      <fc-text-field
+        type="date"
+        [label]="'STATS.FILTER.FROM' | t"
+        [value]="current().from"
+        (valueChange)="onDay('from', $event)"
+      />
+      <fc-text-field
+        type="date"
+        [label]="'STATS.FILTER.TO' | t"
+        [value]="current().to"
+        (valueChange)="onDay('to', $event)"
+      />
+    }
+  </div>
+  @if (current().issue; as issue) {
+    <p class="issue" role="alert">{{ 'STATS.ISSUE.' + issue.toUpperCase() | t }}</p>
+  }
+  <div class="row">
+    <details class="places">
+      <summary>
+        <span class="caption">{{ 'STATS.FILTER.PLACES' | t }}</span>
+        <span class="summary-text">{{ placesSummary() }}</span>
+      </summary>
+      <div class="places-panel">
+        @if (places.error() !== undefined) {
+          <p role="alert">{{ 'STATS.FILTER.PLACES_ERROR' | t }}</p>
+          <button fc-button variant="secondary" (click)="places.reload()">
+            {{ 'COMMON.RETRY' | t }}
+          </button>
+        } @else if (places.isLoading()) {
+          <p role="status">{{ 'COMMON.LOADING' | t }}</p>
+        } @else {
+          @if (chosenPlaces().size > 0) {
+            <button fc-button variant="ghost" (click)="clearPlaces()">
+              {{ 'STATS.FILTER.ALL_PLACES' | t }}
+            </button>
+          }
+          <ul>
+            @for (place of placeItems(); track place.id) {
+              <li>
+                <fc-checkbox
+                  [label]="place.name"
+                  [checked]="chosenPlaces().has(place.id)"
+                  (checkedChange)="togglePlace(place.id, $event)"
+                />
+              </li>
+            }
+          </ul>
+        }
+      </div>
+    </details>
+    <fc-stats-operator-filter
+      [operators]="operators()"
+      [chosen]="current().operatorIds"
+      [state]="operatorsState()"
+      (chosenChange)="pickOperators($event)"
+      (retry)="retry.emit()"
+    />
+  </div>
+</fieldset>

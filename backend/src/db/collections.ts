@@ -10,6 +10,8 @@ import { ACTIVITY_EVENTS_INDEXES } from './activity-events-schema.ts';
 import { BILLING_CLOSURES_INDEXES } from './billing-closures-schema.ts';
 import { DEALERS_INDEXES } from './dealers-schema.ts';
 import { SETTINGS_INDEXES } from './settings-schema.ts';
+import { MCP_OAUTH_CLIENTS_INDEXES, MCP_OAUTH_GRANTS_INDEXES, MCP_OAUTH_REQUESTS_INDEXES } from './mcp-oauth-schema.ts';
+import { MCP_TOKENS_INDEXES } from './mcp-tokens-schema.ts';
 import { SESSIONS_INDEXES } from './sessions-schema.ts';
 import { STORE_ACTIVATION_CODES_INDEXES, STORE_KEYS_INDEXES } from './store-keys-schema.ts';
 import { COMPANIES_MIRROR_INDEXES, PLACES_MIRROR_INDEXES, SYNC_ISSUES_INDEXES } from './mirror-schema.ts';
@@ -148,6 +150,7 @@ export const GROUPS_OWNED_FIELDS: readonly string[] = Object.freeze([
   'settings.stats.openingTime',
   'settings.stats.compressProductsCategories',
   'settings.stats.timeSlots',
+  'settings.stats.crmProfilingMonths',
   ...PROVIDERS.flatMap((provider) => [`settings.integrations.${provider}.status`, `settings.integrations.${provider}.apiKey`]),
   ...GROUPS_OWNED_CATALOGS,
   ...GROUPS_PUBLIC_API_FIELDS,
@@ -468,6 +471,7 @@ export const CONTACTS_OWNED_FIELDS: readonly string[] = Object.freeze([
   'cGroupId',
   'listId',
   'note',
+  'profilingOptOut',
   'name',
   'surname',
   'code',
@@ -696,6 +700,12 @@ export const COLLECTIONS = {
     // The server of a point of sale (D-24): the pending activation code of a place and its store keys, hashes only. Ours alone: the legacy knows nothing of them.
     storeActivationCodes: { ownership: 'new', indexes: STORE_ACTIVATION_CODES_INDEXES },
     storeKeys: { ownership: 'new', indexes: STORE_KEYS_INDEXES },
+    // The personal tokens of the MCP server of the statistics (`fc_mcp_`), hashes only, at most 10 live ones per user (a unique partial index on the slot). Ours alone: the legacy knows nothing of them.
+    mcpTokens: { ownership: 'new', indexes: MCP_TOKENS_INDEXES },
+    // OAuth 2.1 for the MCP server (step ST13): the clients Claude registers, the authorization requests waiting for the consent and the grants (codes and tokens as hashes, at most 10 live per user). Ours alone.
+    mcpOAuthClients: { ownership: 'new', indexes: MCP_OAUTH_CLIENTS_INDEXES },
+    mcpOAuthRequests: { ownership: 'new', indexes: MCP_OAUTH_REQUESTS_INDEXES },
+    mcpOAuthGrants: { ownership: 'new', indexes: MCP_OAUTH_GRANTS_INDEXES },
     // The public API keys of the groups (step 9A), hashes only, and the daily usage counters of each key and route. Ours alone: the legacy knows nothing of them.
     apiKeys: { ownership: 'new', indexes: API_KEYS_INDEXES },
     apiUsage: { ownership: 'new', indexes: API_USAGE_INDEXES },
@@ -738,6 +748,10 @@ export const COLLECTIONS = {
     sales: { ownership: 'legacy-write', ownedFields: SALES_OWNED_FIELDS },
     // The invoices of the sales (step VS5): the sales module inserts whole documents in the legacy shape (`DOCUMENTS_OWNED_FIELDS`) and sets `sendStatus` afterwards; the numbering service reads them for the highest number. No index is declared here (the numbering creates its two supporting ones at run time).
     documents: { ownership: 'legacy-write', ownedFields: DOCUMENTS_OWNED_FIELDS },
+    // The winnings of the games of the tobacconist (tobacco games and monopoly): owned and written by the legacy, only read by the statistics service. This backend never reads or writes it: it only creates, at run time, the non-unique index `{ placeId, date }` the statistics read it with (`modules/stats/stats.indexes.ts`, same exception as the sales and documents indexes).
+    pos_gameswin: { ownership: 'legacy-read' },
+    // The logs of the rooms (deleted products and tables, price and quantity changes): owned and written by the legacy, only read by the statistics service (advanced report). This backend never reads or writes it: it only creates, at run time, the non-unique index `{ placeId, date }` the report reads it with (`modules/stats/stats.indexes.ts`, same exception as `pos_gameswin`).
+    logs_rooms: { ownership: 'legacy-read' },
     calendar: { ownership: 'legacy-read' },
     table_reservation: { ownership: 'legacy-read' },
     // The warehouse movements (step VS1): written only by the repository of the stock service, which inserts whole documents in the legacy shape (never changes or deletes one: a reversal is a new movement), read by the contacts repository to refuse the deletion of a contact. The unique index of the origins is created at run time (`modules/stock/stock.indexes.ts`), never declared here.
@@ -746,6 +760,12 @@ export const COLLECTIONS = {
     document_counters: { ownership: 'new' },
     // The tombstones of the sales deleted by the sales module (step VS4a): `{ key, saleId, deletedAt }`, one per `floodCloud.key` (`<placeId>|<timestampId>`), so a deleted quote is never made again by the till's offline queue. A collection of this backend; its unique index on `key` is created at run time with the one of the sales (`modules/sales/sales.key-index.ts`).
     sales_tombstones: { ownership: 'new' },
+    // The CRM (step ST13c): the tags of the group, their assignments to customers (manual by hand, earned by the first read that finds an `earned` rule true) and the saved segments. Ours alone: written only by the CRM module; the statistics service only reads the assignments. Their unique indexes are created at run time (`modules/crm/crm.indexes.ts`), never declared here.
+    crm_tags: { ownership: 'new' },
+    crm_customer_tags: { ownership: 'new' },
+    crm_segments: { ownership: 'new' },
+    // The lock documents of the CRM (`{ _id, n }`): one per kind of definition (`tags`, `segments`, to check the caps without a race) and one per customer tagged by hand (to hold the cap of 50 manual tags without a race). A transaction touches the one it needs, so two of them on the same one conflict and the second runs again. Written only by the CRM repository; no index beyond `_id`.
+    crm_locks: { ownership: 'new' },
   },
   // The legacy send queue (`<prefix><env>_queue`, step 9-ter/3): read by the error documents repository through `Databases.queue()` (reads only) and, from step VS5, written by the sales module through `Databases.queueInbox()`, which only inserts the record of an invoice (once, with
   // the `_id` of its document). The consumer is the e-invoicing worker (and, until it replaces it, the legacy `CronEngine`). No index: this backend never creates anything in that database.

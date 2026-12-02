@@ -8,7 +8,8 @@ import { fakeFeatureFlags } from '../../../testing/groups';
 import { signIn } from '../../../testing/session';
 import { GroupContext } from '../groups/group-context';
 import { I18nService } from '../i18n/i18n.service';
-import { NonFiscalMode } from '../sales/non-fiscal-mode';
+import { UmMode } from '../um/um-mode';
+import { activateUm } from '../../../testing/um';
 import { SessionService } from '../session/session.service';
 import { Profile } from '../session/session.types';
 import { PageAnnouncer } from './page-announcer';
@@ -72,15 +73,26 @@ describe('Shell', () => {
   });
 
   it('sends the clicks on the name of the application to the UM mode', async () => {
-    const { root } = await render();
-    const mode = TestBed.inject(NonFiscalMode);
+    const { root } = await render(undefined, { permissions: ['stats:read'] });
+    const mode = TestBed.inject(UmMode);
     const brand = root.querySelector<HTMLElement>('header .brand')!;
     for (let click = 0; click < 7; click++) {
       brand.click();
     }
-    expect(mode.nonFiscalVisible()).toBe(true);
-    brand.click();
-    expect(mode.nonFiscalVisible()).toBe(false);
+    expect(mode.pinOpen()).toBe(true);
+    expect(mode.offOpen()).toBe(false);
+  });
+
+  it('shows a discreet indicator, with a neutral name, only while the UM mode is on', async () => {
+    const { root, harness } = await render(undefined, { permissions: ['stats:read'] });
+    expect(root.querySelector('.um-indicator')).toBeNull();
+    activateUm();
+    harness.detectChanges();
+    const indicator = root.querySelector('.um-indicator')!;
+    expect(indicator.getAttribute('role')).toBe('img');
+    expect(indicator.getAttribute('aria-label')).toBe('[UM.INDICATOR]');
+    root.querySelector<HTMLElement>('header .brand')!.click();
+    expect(TestBed.inject(UmMode).offOpen()).toBe(true);
   });
 
   it('lists the visible menu entries with the current page marked', async () => {

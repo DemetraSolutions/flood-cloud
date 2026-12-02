@@ -12,7 +12,7 @@ import { AppConfig } from '../../core/config/app-config';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { ReferenceApi } from '../../core/reference/reference-api';
 import { ToastService } from '../../shared/ui/toast/toast.service';
-import { NonFiscalMode } from '../../core/sales/non-fiscal-mode';
+import { activateUm, deactivateUm } from '../../../testing/um';
 import { SalePage } from './sale-page';
 import { SaleAnomaly, SaleDetail, SaleInvoice } from './sale.types';
 
@@ -52,14 +52,19 @@ async function render(options: Options = {}) {
   emulateNativeDialog();
   const reference = {
     companyNames: vi.fn(async () => ({ [COMPANY]: 'Acme srl' })),
-    placeNames: vi.fn(async () => (options.namesFail ? Promise.reject(new Error('403')) : { [PLACE]: 'Bar Roma' })),
+    placeNames: vi.fn(async () =>
+      options.namesFail ? Promise.reject(new Error('403')) : { [PLACE]: 'Bar Roma' },
+    ),
   };
   TestBed.configureTestingModule({
     providers: [
       ...provideApiTesting(),
       ...(options.noApi ? [{ provide: AppConfig, useValue: { apiBaseUrl: signal(null) } }] : []),
       { provide: ReferenceApi, useValue: reference },
-      provideRouter([{ path: 'groups/:groupId/sales/:saleId', component: SalePage }], withComponentInputBinding()),
+      provideRouter(
+        [{ path: 'groups/:groupId/sales/:saleId', component: SalePage }],
+        withComponentInputBinding(),
+      ),
     ],
   });
   vi.spyOn(TestBed.inject(I18nService), 't').mockImplementation((key, params) =>
@@ -84,7 +89,9 @@ async function render(options: Options = {}) {
   await view();
   const answer = async (sale: SaleDetail = detail(), currency = 'EUR') => {
     backend().expectOne(URL).flush({ data: sale });
-    backend().expectOne(CURRENCIES).flush({ data: [{ code: currency }] });
+    backend()
+      .expectOne(CURRENCIES)
+      .flush({ data: [{ code: currency }] });
     await view();
   };
   const text = () => flat(root);
@@ -93,7 +100,7 @@ async function render(options: Options = {}) {
 
 afterEach(() => {
   backend().verify();
-  TestBed.inject(NonFiscalMode).reset();
+  deactivateUm();
   vi.restoreAllMocks();
   document.body.replaceChildren();
 });
@@ -115,12 +122,16 @@ describe('SalePage', () => {
       'SALES.FACT.OPERATOR Mario Verdi',
     ]);
     expect(text()).not.toContain('SALES.FACT.TABLE');
-    expect(root.querySelector<HTMLAnchorElement>('dl a')!.getAttribute('href')).toBe(`/groups/${GROUP}/contacts/${CONTACT}`);
+    expect(root.querySelector<HTMLAnchorElement>('dl a')!.getAttribute('href')).toBe(
+      `/groups/${GROUP}/contacts/${CONTACT}`,
+    );
     expect(text()).toContain('SALES.FACT.CARD CARD1');
     expect(text()).toMatch(/SALES\.FACT\.RECEIPT 12-345, 20 nov 2026/);
     expect(text()).toContain('SALES.FACT.NOTE Senza cipolla');
     const rows = [...root.querySelectorAll('tbody tr')].map((row) =>
-      [...row.querySelectorAll('th, td')].map((cell) => cell.textContent?.replace(/\s+/g, ' ').trim()),
+      [...row.querySelectorAll('th, td')].map((cell) =>
+        cell.textContent?.replace(/\s+/g, ' ').trim(),
+      ),
     );
     expect(rows[0]).toEqual(['C1', 'Caffè', '2', '1,20 €', '', '']);
     expect(rows[1][0]).toBe('');
@@ -191,14 +202,28 @@ describe('SalePage', () => {
   it('shows the receipt of the sale without its date when it has none, and without numbers when it has none', async () => {
     const { answer, root } = await render();
     await answer(detail({ fiscalReceiptInfo: { date: null, report: null, number: 9, amount: 1 } }));
-    const receipt = () => [...root.querySelectorAll('dl')[0].querySelectorAll('div')].map(flat).find((f) => f.startsWith('SALES.FACT.RECEIPT'));
+    const receipt = () =>
+      [...root.querySelectorAll('dl')[0].querySelectorAll('div')]
+        .map(flat)
+        .find((f) => f.startsWith('SALES.FACT.RECEIPT'));
     expect(receipt()).toBe('SALES.FACT.RECEIPT 9');
   });
 
   it('shows the date of a receipt that has no numbers', async () => {
     const { answer, root } = await render();
-    await answer(detail({ fiscalReceiptInfo: { date: '2026-11-20T10:31:00.000Z', report: null, number: null, amount: 1 } }));
-    const receipt = [...root.querySelectorAll('dl')[0].querySelectorAll('div')].map(flat).find((f) => f.startsWith('SALES.FACT.RECEIPT'))!;
+    await answer(
+      detail({
+        fiscalReceiptInfo: {
+          date: '2026-11-20T10:31:00.000Z',
+          report: null,
+          number: null,
+          amount: 1,
+        },
+      }),
+    );
+    const receipt = [...root.querySelectorAll('dl')[0].querySelectorAll('div')]
+      .map(flat)
+      .find((f) => f.startsWith('SALES.FACT.RECEIPT'))!;
     // The time is shown in the browser's zone, so the expectation follows the zone of the runner (UTC in CI).
     const local = new Date('2026-11-20T10:31:00.000Z');
     const time = `${String(local.getHours()).padStart(2, '0')}:${String(local.getMinutes()).padStart(2, '0')}`;
@@ -218,7 +243,12 @@ describe('SalePage', () => {
           { report: 1, number: 2, date: '2026-11-21T09:00:00.000Z', amount: 4, canceled: true },
           { report: null, number: null, date: null, amount: 0, canceled: false },
         ],
-        totals: { total: 30, taxable: 24.59, tax: 5.41, discount: { adjustment: 'discount', percentage: 10, value: 3 } },
+        totals: {
+          total: 30,
+          taxable: 24.59,
+          tax: 5.41,
+          discount: { adjustment: 'discount', percentage: 10, value: 3 },
+        },
         payments: { cash: 1, electronic: 2, cheque: 3, tickets: 4, fidelityCredit: 5, unpaid: 6 },
       }),
     );
@@ -234,9 +264,9 @@ describe('SalePage', () => {
     for (const payment of ['CASH', 'ELECTRONIC', 'CHEQUE', 'TICKETS', 'FIDELITYCREDIT', 'UNPAID']) {
       expect(text()).toContain(`SALES.PAYMENT.${payment}`);
     }
-    const refunds = [...root.querySelectorAll('section[aria-labelledby="sale-refunds"] tbody tr')].map((row) =>
-      [...row.querySelectorAll('th, td')].map((cell) => cell.textContent?.trim()),
-    );
+    const refunds = [
+      ...root.querySelectorAll('section[aria-labelledby="sale-refunds"] tbody tr'),
+    ].map((row) => [...row.querySelectorAll('th, td')].map((cell) => cell.textContent?.trim()));
     expect(refunds[0][0]).toBe('1-2');
     expect(refunds[0][1]).not.toBe('');
     expect(refunds[0][2]).toMatch(/^4,00\s*€$/);
@@ -251,7 +281,12 @@ describe('SalePage', () => {
     await answer(
       detail({
         productsCount: 600,
-        totals: { total: 30, taxable: 24.59, tax: 5.41, discount: { adjustment: 'surcharge', percentage: 0, value: 2 } },
+        totals: {
+          total: 30,
+          taxable: 24.59,
+          tax: 5.41,
+          discount: { adjustment: 'surcharge', percentage: 0, value: 2 },
+        },
       }),
       'USD',
     );
@@ -281,17 +316,14 @@ describe('SalePage', () => {
     backend().expectOne(CURRENCIES).flush({ data: [] });
     await view();
     expect(root.querySelector('fc-error-state')).not.toBeNull();
-    const mode = TestBed.inject(NonFiscalMode);
-    for (let click = 0; click < 7; click++) {
-      mode.brandClick(click);
-    }
+    activateUm();
     await view();
     const request = backend().expectOne((r) => r.url === URL);
     expect(request.request.params.get('nonFiscal')).toBe('include');
     request.flush({ data: detail({ nonFiscal: true }) });
     await view();
     expect(text()).toContain('SALES.BADGE.NON_FISCAL');
-    mode.brandClick(1_000);
+    deactivateUm();
     await view();
     const off = backend().expectOne((r) => r.url === URL);
     expect(off.request.params.has('nonFiscal')).toBe(false);
@@ -309,7 +341,13 @@ describe('SalePage', () => {
 
   it('shows the error with the request id, retries, and goes back', async () => {
     const { root, view } = await render();
-    backend().expectOne(URL).flush(errorBody('NOT_FOUND'), { status: 404, statusText: 'x', headers: { 'X-Request-Id': 'req-4' } });
+    backend()
+      .expectOne(URL)
+      .flush(errorBody('NOT_FOUND'), {
+        status: 404,
+        statusText: 'x',
+        headers: { 'X-Request-Id': 'req-4' },
+      });
     backend().expectOne(CURRENCIES).flush({ data: [] });
     await view();
     const state = root.querySelector('fc-error-state')!;
@@ -344,12 +382,17 @@ describe('SalePage', () => {
     const { answer, root, text } = await render();
     await answer(
       detail({
-        products: [aSaleProduct({ quantity: 3, returned: 1.5 }), aSaleProduct({ index: 1, quantity: 1, returned: 0 })],
+        products: [
+          aSaleProduct({ quantity: 3, returned: 1.5 }),
+          aSaleProduct({ index: 1, quantity: 1, returned: 0 }),
+        ],
         returnedValue: 4,
       }),
     );
     const rows = [...root.querySelectorAll('tbody tr')].map((row) =>
-      [...row.querySelectorAll('th, td')].map((cell) => cell.textContent?.replace(/\s+/g, ' ').trim()),
+      [...row.querySelectorAll('th, td')].map((cell) =>
+        cell.textContent?.replace(/\s+/g, ' ').trim(),
+      ),
     );
     expect(rows[0][4]).toBe('1,5');
     expect(rows[1][4]).toBe('');
@@ -366,7 +409,13 @@ describe('SalePage', () => {
     const { answer, root } = await render();
     await answer(
       detail({
-        serverCheck: { checkedAt: null, status: 'ok', totals: [], lines: [], linesTruncated: false },
+        serverCheck: {
+          checkedAt: null,
+          status: 'ok',
+          totals: [],
+          lines: [],
+          linesTruncated: false,
+        },
         invoice: {
           documentId: 'd1',
           number: 3,
@@ -384,7 +433,9 @@ describe('SalePage', () => {
 
   describe('actions', () => {
     const buttonOf = (root: HTMLElement, text: string) =>
-      [...root.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === text)!;
+      [...root.querySelectorAll<HTMLButtonElement>('button')].find(
+        (b) => b.textContent?.trim() === text,
+      )!;
 
     it('shows no action without the permissions', async () => {
       const { answer, root } = await render();
@@ -403,8 +454,14 @@ describe('SalePage', () => {
       expect(request.request.headers.get('If-Match')).toBe('"v1"');
       request.flush({ data: {} });
       await view();
-      expect(TestBed.inject(ToastService).toasts().map((t) => t.message)).toEqual(['SALES.ACTION.DONE_CANCEL']);
-      backend().expectOne(URL).flush({ data: detail({ canceled: true, version: 'v2', fidelityCardUsed: false }) });
+      expect(
+        TestBed.inject(ToastService)
+          .toasts()
+          .map((t) => t.message),
+      ).toEqual(['SALES.ACTION.DONE_CANCEL']);
+      backend()
+        .expectOne(URL)
+        .flush({ data: detail({ canceled: true, version: 'v2', fidelityCardUsed: false }) });
       await view();
       expect(buttonOf(root, 'SALES.ACTION.AMEND').getAttribute('aria-disabled')).toBe('true');
       expect(root.textContent).toContain('SALES.ACTION.CANCELED_NOTE');
@@ -435,10 +492,7 @@ describe('SalePage', () => {
       const { answer, root, view } = page;
       await answer(detail({ nonFiscal: true, fidelityCardUsed: false, ...sale }));
       expect(buttonOf(root, 'SALES.ACTION.DELETE')).toBeUndefined();
-      const mode = TestBed.inject(NonFiscalMode);
-      for (let click = 0; click < 7; click++) {
-        mode.brandClick(click);
-      }
+      activateUm();
       await view();
       backend()
         .expectOne((r) => r.url === URL)
@@ -453,12 +507,21 @@ describe('SalePage', () => {
       expect(request.request.params.get('nonFiscal')).toBe('include');
       request.flush(null, { status: 204, statusText: 'No Content' });
       await view();
-      expect(TestBed.inject(ToastService).toasts().map((t) => t.message)).toEqual(['SALES.ACTION.DONE_DELETE']);
+      expect(
+        TestBed.inject(ToastService)
+          .toasts()
+          .map((t) => t.message),
+      ).toEqual(['SALES.ACTION.DONE_DELETE']);
       return navigate;
     }
 
     it('deletes a quote while the UM mode is on, tells the user and goes to the purchases of its customer', async () => {
-      const navigate = await deleteQuote(['sales:read', 'sales:delete', 'contacts:read', 'groups:read']);
+      const navigate = await deleteQuote([
+        'sales:read',
+        'sales:delete',
+        'contacts:read',
+        'groups:read',
+      ]);
       expect(navigate).toHaveBeenCalledExactlyOnceWith(['/groups', GROUP, 'contacts', CONTACT]);
     });
 
@@ -468,7 +531,10 @@ describe('SalePage', () => {
     });
 
     it('goes to the settings of the group after the deletion of a quote without a customer', async () => {
-      const navigate = await deleteQuote(['sales:read', 'sales:delete', 'contacts:read', 'groups:read'], { customer: null });
+      const navigate = await deleteQuote(
+        ['sales:read', 'sales:delete', 'contacts:read', 'groups:read'],
+        { customer: null },
+      );
       expect(navigate).toHaveBeenCalledExactlyOnceWith(['/groups', GROUP, 'settings']);
     });
 
@@ -479,12 +545,29 @@ describe('SalePage', () => {
   });
 
   describe('header badges that lead to the sections', () => {
-    const badgeLinks = (root: HTMLElement) => [...root.querySelectorAll<HTMLAnchorElement>('a.badge-link')];
+    const badgeLinks = (root: HTMLElement) => [
+      ...root.querySelectorAll<HTMLAnchorElement>('a.badge-link'),
+    ];
     const anomaly = (code: string): SaleAnomaly => ({
-      at: null, operation: null, source: null, code, productId: null, collectionId: null, type: null, ids: [], fields: [],
+      at: null,
+      operation: null,
+      source: null,
+      code,
+      productId: null,
+      collectionId: null,
+      type: null,
+      ids: [],
+      fields: [],
     });
     const invoice = (over: Partial<SaleInvoice> = {}): SaleInvoice => ({
-      documentId: 'd1', number: 1, prefixSuffix: null, year: null, sendStatus: 'sent', notQueued: false, documentFound: true, ...over,
+      documentId: 'd1',
+      number: 1,
+      prefixSuffix: null,
+      year: null,
+      sendStatus: 'sent',
+      notQueued: false,
+      documentFound: true,
+      ...over,
     });
 
     it('shows none for a sale that needs no look, and the sections of the anomalies stay with the line of none', async () => {
@@ -508,14 +591,26 @@ describe('SalePage', () => {
 
     it('counts the anomalies when there are several', async () => {
       const { answer, root } = await render();
-      await answer(detail({ anomalies: [anomaly('cycle'), anomaly('tooDeep'), anomaly('priceMissing')] }));
-      expect(badgeLinks(root).map((l) => l.textContent?.trim())).toEqual(['SALES.BADGE.ANOMALIES {"count":3}']);
+      await answer(
+        detail({ anomalies: [anomaly('cycle'), anomaly('tooDeep'), anomaly('priceMissing')] }),
+      );
+      expect(badgeLinks(root).map((l) => l.textContent?.trim())).toEqual([
+        'SALES.BADGE.ANOMALIES {"count":3}',
+      ]);
     });
 
     it('shows a badge for the differences of the check, and takes the focus to the check', async () => {
       const { answer, root } = await render();
       await answer(
-        detail({ serverCheck: { checkedAt: null, status: 'differences', totals: [], lines: [], linesTruncated: false } }),
+        detail({
+          serverCheck: {
+            checkedAt: null,
+            status: 'differences',
+            totals: [],
+            lines: [],
+            linesTruncated: false,
+          },
+        }),
       );
       const [link] = badgeLinks(root);
       expect(link.textContent?.trim()).toBe('SALES.BADGE.CHECK_DIFFERENCES');
@@ -525,7 +620,17 @@ describe('SalePage', () => {
 
     it('shows no badge for a check without differences or without a state', async () => {
       const { answer, root } = await render();
-      await answer(detail({ serverCheck: { checkedAt: null, status: null, totals: [], lines: [], linesTruncated: false } }));
+      await answer(
+        detail({
+          serverCheck: {
+            checkedAt: null,
+            status: null,
+            totals: [],
+            lines: [],
+            linesTruncated: false,
+          },
+        }),
+      );
       expect(badgeLinks(root)).toEqual([]);
     });
 
@@ -549,21 +654,28 @@ describe('SalePage', () => {
       await answer(
         detail({
           anomalies: [anomaly('cycle')],
-          serverCheck: { checkedAt: null, status: 'differences', totals: [], lines: [], linesTruncated: false },
+          serverCheck: {
+            checkedAt: null,
+            status: 'differences',
+            totals: [],
+            lines: [],
+            linesTruncated: false,
+          },
           invoice: invoice({ sendStatus: 'notQueued' }),
         }),
       );
-      expect(badgeLinks(root).map((l) => l.getAttribute('href'))).toEqual(['#sale-anomalies', '#sale-check', '#sale-invoice']);
+      expect(badgeLinks(root).map((l) => l.getAttribute('href'))).toEqual([
+        '#sale-anomalies',
+        '#sale-check',
+        '#sale-invoice',
+      ]);
     });
   });
 
   describe('the sale read again', () => {
     const reread = async (page: Awaited<ReturnType<typeof render>>) => {
       // The UM mode changes the request: the page reads the sale again while the sale stays on it.
-      const mode = TestBed.inject(NonFiscalMode);
-      for (let click = 0; click < 7; click++) {
-        mode.brandClick(click);
-      }
+      activateUm();
       await page.view();
       return backend().expectOne((r) => r.url === URL);
     };
@@ -594,10 +706,14 @@ describe('SalePage', () => {
       const warning = page.root.querySelector('.warning')!;
       expect(warning.getAttribute('role')).toBe('alert');
       expect(flat(warning)).toContain('SALES.REREAD_FAILED');
-      const retry = [...warning.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'COMMON.RETRY')!;
+      const retry = [...warning.querySelectorAll('button')].find(
+        (b) => b.textContent?.trim() === 'COMMON.RETRY',
+      )!;
       retry.click();
       await page.view();
-      backend().expectOne((r) => r.url === URL).flush({ data: detail({ note: 'Nuova' }) });
+      backend()
+        .expectOne((r) => r.url === URL)
+        .flush({ data: detail({ note: 'Nuova' }) });
       await page.view();
       expect(page.root.querySelector('.warning')).toBeNull();
       expect(page.text()).toContain('SALES.FACT.NOTE Nuova');
@@ -617,5 +733,25 @@ describe('SalePage', () => {
       expect(page.root.querySelector('fc-error-state')).not.toBeNull();
       expect(page.root.querySelector('fc-sale-view')).toBeNull();
     });
+  });
+});
+
+describe('SalePage when the server no longer honours the UM mode', () => {
+  it('turns the mode off and reads the sale again without the non fiscal ones', async () => {
+    const { view, root } = await render();
+    backend().expectOne(URL).flush({ data: detail() });
+    backend().expectOne(CURRENCIES).flush({ data: [] });
+    await view();
+    activateUm();
+    await view();
+    const asked = backend().expectOne((r) => r.url === URL);
+    expect(asked.request.params.get('nonFiscal')).toBe('include');
+    asked.flush(errorBody('UM_REQUIRED'), { status: 403, statusText: 'Forbidden' });
+    await view();
+    const again = backend().expectOne((r) => r.url === URL);
+    expect(again.request.params.has('nonFiscal')).toBe(false);
+    again.flush({ data: detail() });
+    await view();
+    expect(root.textContent).not.toContain('ERRORS.API.UM_REQUIRED');
   });
 });

@@ -23,12 +23,14 @@ export type NonFiscalMode = 'exclude' | 'include';
  */
 export interface SalesAdminService {
   /**
-   * Creates a sale (idempotent on the `timestampId`, which the server makes up when the body has none): the answer is the original sale, with `created: false`, when the key was already used.
+   * Creates a sale (idempotent on the `timestampId`, which the server makes up when the body has none): the answer is the original sale, with `created: false`, when the key was already used. Without the UM elevation (`nonFiscal` not
+   * `include`) the key of a sale that is not fiscal answers as the key of a deleted quote, before anything is written: the original is never shown nor touched.
    *
+   * @param nonFiscal `include` when the session of the request has the UM elevation.
    * @throws {AppError} `VALIDATION_ERROR` (`placeId`/`incorrect`) when the point of sale does not exist in the group, is in the trash, is outside the perimeter of the user or is not of the company named: the same answer in every case; `CONFLICT`
-   * (`timestampId`/`deleted`) when the key is the one of a quote that was deleted; `SERVICE_UNAVAILABLE` when the unique index of the key could not be created.
+   * (`timestampId`/`deleted`) when the key is the one of a quote that was deleted, or, without the UM elevation, of a sale that is not fiscal; `SERVICE_UNAVAILABLE` when the unique index of the key could not be created.
    */
-  create(principal: AuthPrincipal, access: GroupAccess, body: AdminCreateSaleBody, client: ClientContext): Promise<{ readonly created: boolean; readonly result: SaleCreated }>;
+  create(principal: AuthPrincipal, access: GroupAccess, body: AdminCreateSaleBody, client: ClientContext, nonFiscal: NonFiscalMode): Promise<{ readonly created: boolean; readonly result: SaleCreated }>;
   /** @throws {AppError} `NOT_FOUND`, `PRECONDITION_FAILED`, `CONFLICT` (`fiscalState`/`canceled`, `status`/`invoiced`). */
   amend(principal: AuthPrincipal, access: GroupAccess, id: ObjectId, body: PatchSaleBody, expected: string, nonFiscal: NonFiscalMode, client: ClientContext): Promise<StoreSaleView>;
   /** @throws {AppError} `NOT_FOUND`, `PRECONDITION_FAILED`, `VALIDATION_ERROR`, `CONFLICT` (`fiscalState`/`canceled`, `products`/`refundExceeds`, `refund`/`refundsLimit`). */
@@ -42,6 +44,9 @@ export interface SalesAdminService {
    */
   remove(principal: AuthPrincipal, access: GroupAccess, id: ObjectId, expected: string, nonFiscal: NonFiscalMode, client: ClientContext): Promise<void>;
 }
+
+/** The answer to a key that cannot be used again: the one of a quote that was deleted, or, without the UM elevation, of a sale that is not fiscal (the two are not told apart). */
+const deletedKey = (): AppError => new AppError('CONFLICT', { details: [{ field: 'timestampId', issue: 'deleted' }] });
 
 /** Collaborators of {@link createSalesAdminService}. */
 export interface SalesAdminDeps {
@@ -76,17 +81,24 @@ export function createSalesAdminService(deps: SalesAdminDeps): SalesAdminService
   };
 
   return {
-    create: async (principal, access, body, client) => {
+    create: async (principal, access, body, client, nonFiscal) => {
       const { companyId, placeId, timestampId, ...rest } = body;
       const [place] = await directory.findPlaces(principal, access, [placeId]);
       // The same answer whether the point of sale does not exist, is of another group, is outside the perimeter or belongs to another company: no way to tell them apart.
       if (place === undefined || place.companyId === null || !place.companyId.equals(companyId)) {
         throw new AppError('VALIDATION_ERROR', { details: [{ field: 'placeId', issue: 'incorrect' }] });
       }
+      // Without the UM elevation the key of a sale that is not fiscal is answered as the key of a deleted quote, and nothing is written (not even the anomaly of a duplicate that differs): the sale stays invisible.
+      if (timestampId !== undefined && nonFiscal !== 'include') {
+        const key = { $or: [{ 'floodCloud.key': `${placeId.toHexString()}|${timestampId}` }, { timestampId, placeId: { $in: [placeId, placeId.toHexString()] } }] };
+        if ((await repository.findOne(principal, access, { $and: [salesPerimeter(principal.scope), key, { sType: { $nin: [false, null] } }] })) !== null) {
+          throw deletedKey();
+        }
+      }
       const sale: CreateSaleBody = { ...rest, timestampId: timestampId ?? `bo-${newId().toHexString()}` };
       const { created, result } = await writer.create(contextOf(principal, access, companyId, placeId, client), sale);
       if ('status' in result) {
-        throw new AppError('CONFLICT', { details: [{ field: 'timestampId', issue: 'deleted' }] });
+        throw deletedKey();
       }
       return { created, result };
     },

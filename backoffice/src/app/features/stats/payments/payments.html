@@ -1,0 +1,17 @@
+<div class="no-print">
+  <fc-tab-list
+    idPrefix="stats-payments"
+    [label]="'STATS.PAYMENTS.TABS' | t"
+    [tabs]="tabs()"
+    [active]="active()"
+    (activeChange)="select($event)"
+  />
+</div>
+<div
+  role="tabpanel"
+  tabindex="0"
+  id="stats-payments-panel"
+  [attr.aria-labelledby]="'stats-payments-tab-' + active()"
+>
+  <fc-stats-view [view]="view()" />
+</div>

@@ -1,0 +1,56 @@
+# Non-secret configuration. Optional variables not listed here use their defaults:
+# see stats-service/.env.example for the full list. MONGODB_STATS_URI (or MONGODB_STATS_URI_<ID>) is
+# a secret (Secret Manager): a read-only Atlas user on the analytics node.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: flood-cloud-stats-service-config
+  namespace: flood-v2
+  labels:
+    app.kubernetes.io/name: flood-cloud-stats-service
+    app.kubernetes.io/part-of: flood-cloud
+    app.kubernetes.io/component: stats-service
+data:
+  # Required. Execution environment: development | production. Part of every database
+  # name: must equal the APP_ENV of the backend, or the service reads other databases.
+  APP_ENV: "production"
+  # Optional. Prefix of every database name (^[A-Za-z0-9_-]{0,27}$): must equal the backend's
+  # DB_NAME_PREFIX. Default: empty
+  DB_NAME_PREFIX: ""
+  # Optional. Multi-cluster mode: comma-separated cluster ids, the same as the backend's MONGODB_CLUSTERS.
+  # Empty: single-cluster mode. Multi-cluster needs MONGODB_STATS_URI_<ID> secrets INSTEAD of
+  # MONGODB_STATS_URI: the secret list of the pipeline (stats-service.yml) must change with it.
+  MONGODB_CLUSTERS: ""
+  # Optional, multi-cluster only. Same values as the backend (empty: defaults).
+  MONGODB_COMMON_CLUSTER: ""
+  MONGODB_DEFAULT_GROUP_CLUSTER: ""
+  # Optional. Read preference of every client: secondary | secondaryPreferred. Default: secondary
+  STATS_READ_PREFERENCE: "secondary"
+  # Optional. Maximum size of each connection pool (1-500), per pod. Default: 20
+  MONGODB_MAX_POOL_SIZE: ""
+  # Optional. Server selection and connect timeout in milliseconds (1000-60000). Default: 5000
+  MONGODB_SERVER_SELECTION_TIMEOUT_MS: ""
+  # Optional. Port of the HTTP server (1-65535). Default: 8080. Must match containerPort in
+  # deployment.yaml and the port of networkpolicy.yaml.
+  PORT: "8080"
+  # Optional. debug | info | warn | error. Default: info
+  LOG_LEVEL: ""
+  # Required. PUBLIC key (PEM, SPKI, Ed25519) that verifies the internal token signed by the backend, and its
+  # id (^[a-z0-9-]{1,32}$). Not a secret: the private key lives only in the backend's Secret Manager.
+  # TO BE SET with the public half of the backend's signing key: the service refuses to start while empty.
+  STATS_TOKEN_PUBLIC_KEY: ""
+  STATS_TOKEN_KEY_ID: ""
+  # Optional, for key rotation: the next public key and its id (both or none).
+  STATS_TOKEN_PUBLIC_KEY_NEXT: ""
+  STATS_TOKEN_KEY_ID_NEXT: ""
+  # Optional. Largest accepted request body in bytes (1024-1048576). Default: 65536
+  REQUEST_BODY_LIMIT_BYTES: ""
+  # Optional. maxTimeMS of every database read in milliseconds (1000-300000). Default: 60000. A statistics request reads the period
+  # in slices of days and each slice has this limit: a slice that passes it is halved (down to one day), so a long period always ends.
+  QUERY_MAX_TIME_MS: ""
+  # Optional. Requests handled at the same time, beyond them 503 BUSY (1-256). Default: 8
+  MAX_CONCURRENT_REQUESTS: ""
+  # Optional. Longest time of a whole request (query, export, stream) before 504 TIMEOUT in milliseconds (1000-1800000), greater than
+  # QUERY_MAX_TIME_MS. Default: 900000 (15 minutes). The backend and the Gateway wait for it plus a margin (STATS_REQUEST_TIMEOUT_MS = 960000).
+  REQUEST_TIMEOUT_MS: ""
+  # ALLOW_ENV_FILE_IN_PRODUCTION is intentionally absent: local machines only, never on a deployed server.

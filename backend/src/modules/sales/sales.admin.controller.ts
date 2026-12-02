@@ -5,6 +5,7 @@ import { entityTag } from '../../shared/http/if-match.ts';
 import { inputOf } from '../../shared/validation/middleware.ts';
 import type { SaleParams, SaleQuery } from './sales.schemas.ts';
 import type { SalesAdminService } from './sales.admin.service.ts';
+import { umModeOf } from './sales.um-guard.ts';
 import type { AdminCreateSaleBody, CancelSaleBody, PatchSaleBody, RefundSaleBody } from './sales.write.schemas.ts';
 
 /** HTTP handlers of the writes of the sales from the backoffice. */
@@ -29,11 +30,12 @@ const locationOf = (req: Request, suffix: string): string => `${req.baseUrl}${re
  * its version (the `If-Match` of the next write). The user and the group access come from the locals set by the authentication, never from the request.
  *
  * @param service The service of the writes of the sales from the backoffice.
+ * @param now Clock in epoch milliseconds: whether the UM elevation of the session is still active.
  */
-export function createSalesAdminController(service: SalesAdminService): SalesAdminController {
+export function createSalesAdminController(service: SalesAdminService, now: () => number): SalesAdminController {
   return {
     create: async (req, res) => {
-      const { created, result } = await service.create(principalOf(res), accessOf(res), inputOf<AdminCreateSaleBody>(res, 'body'), clientContextOf(req, res));
+      const { created, result } = await service.create(principalOf(res), accessOf(res), inputOf<AdminCreateSaleBody>(res, 'body'), clientContextOf(req, res), umModeOf(res, now));
       res.setHeader('Location', locationOf(req, `/${result.id}`));
       res.setHeader('ETag', entityTag(result.version));
       sendData(res, result, created ? 201 : 200);

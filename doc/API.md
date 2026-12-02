@@ -2,6 +2,7 @@
 
 > Documento **mantenuto a ogni passo** (`GEMINI.md` §3): descrive **tutti** gli endpoint realizzati delle tre superfici. Regole di progettazione in `doc/API-Guidelines.md`, credenziali in `doc/Security-Model.md`.
 > Gli endpoint della superficie pubblica sono descritti anche in `doc/Public-API.md`, la versione per gli integratori esterni.
+> Il server MCP delle statistiche (`/mcp`, passi ST11–ST12) è la terza superficie pubblica ma **non è una API REST**: ha una sezione a parte ("Server MCP delle statistiche") e non compare in `doc/Public-API.md`. Dal passo ST13 ha anche un server di autorizzazione OAuth 2.1 (`/oauth` e `/.well-known/oauth-*`, sezione "Server di autorizzazione OAuth 2.1 dell'MCP"), pure fuori dalle regole REST (errori nel formato RFC 6749).
 
 ## Convenzioni comuni
 - Envelope: `{ "data": ... }`, liste con `page`, errori `{ "error": { "code", "message", "details" } }`.
@@ -298,6 +299,113 @@ Fuori dalle superfici API, per le sonde di GKE.
   { "error": { "code": "VALIDATION_ERROR", "message": "Invalid request", "details": [{ "field": "sessionId", "issue": "format" }] } }
   ```
 
+## Token MCP personali (`/v1/me/mcp-tokens`, passo ST12)
+
+I token personali con cui un utente **SA** collega un client AI al server MCP delle statistiche (sezione "Server MCP delle statistiche"). Sono route `user` della superficie `/v1`, quindi con `Authorization: DPoP` e prova DPoP come ogni route utente e con il controllo delle richieste che non sembrano di un browser (`nonBrowserRequests`); non sono aperte alla chiave di negozio né alle API pubbliche. Ogni risposta è `Cache-Control: no-store`. Decisioni e sicurezza in `doc/Security-Model.md` §11-ter; dati in `doc/Data-Model.md` (`mcpTokens`).
+
+Rappresentazione di un token (mai il segreto né l'hash, tranne il campo `token` alla creazione):
+| Campo | Tipo | Significato |
+|---|---|---|
+| `id` | stringa | identificativo del token |
+| `name` | stringa | nome scelto alla creazione (1–60 caratteri) |
+| `prefix` | stringa | `fc_mcp_` e 4 caratteri del segreto, per riconoscerlo |
+| `createdAt`, `expiresAt` | ISO 8601 UTC | creazione e scadenza |
+| `lastUsedAt` | ISO 8601 UTC o `null` | ultimo uso (aggiornato al più una volta al minuto); `null` se mai usato |
+
+### GET /v1/me/mcp-tokens
+- **Autenticazione e permesso:** Bearer backoffice (DPoP), `profile:read`; **sempre ammessa al proprietario**, qualunque siano il suo ruolo, i suoi permessi e l'interruttore della politica (così un token si vede e si revoca sempre).
+- **Risposta `200`:** `{ "data": [ <token>… ] }`: i soli token **vivi** (non revocati, non scaduti) dell'utente, dal più recente, **al più 10**; nessuna paginazione.
+  ```json
+  { "data": [ { "id": "665f1c2e9b1d4a0012ab3601", "name": "Claude Code", "prefix": "fc_mcp_Xk3p", "createdAt": "2026-12-01T09:00:00.000Z", "expiresAt": "2026-12-31T09:00:00.000Z", "lastUsedAt": null } ] }
+  ```
+- **Errori:** `401 UNAUTHENTICATED` / `TOKEN_EXPIRED`, `403 FORBIDDEN`, `403 BROWSER_REQUIRED` (con il blocco acceso).
+
+### POST /v1/me/mcp-tokens
+- **Autenticazione e permesso:** Bearer backoffice (DPoP), `stats:read`. **Solo il ruolo SA** e **solo con l'interruttore `mcpTokens` della politica di sicurezza acceso** (`PUT /v1/settings/security-policy`, solo PSA, spento per impostazione predefinita).
+- **Body** (`application/json`, massimo 2 KB, nessun'altra proprietà):
+  | Campo | Tipo | Obbligatorio | Vincoli |
+  |---|---|---|---|
+  | `name` | stringa | sì | 1–60 caratteri, spazi ai bordi rimossi, senza caratteri di controllo |
+  | `expiresInDays` | intero | no | `7`, `30` o `90`; predefinito `30` |
+  | `password` | stringa | sì | la password **attuale** dell'utente, 1–1024 caratteri, usata esattamente come inviata |
+  ```json
+  { "name": "Claude Code", "expiresInDays": 30, "password": "<password attuale>" }
+  ```
+- **Limiti:** al più **10 creazioni all'ora** per utente e la soglia dei tentativi del login per utente (contatore a parte), entrambi controllati **prima** di leggere il corpo (`429 RATE_LIMITED` con `Retry-After`); al più **10 token vivi** per utente (l'undicesimo è `409`). Nessuna `Idempotency-Key`.
+- **Risposta `201`:** il token con in più il campo **`token`**, il segreto `fc_mcp_…` (43 caratteri dopo il prefisso), **mostrato questa sola volta**: non si può rileggere. Nessuna intestazione `Location`.
+  ```json
+  { "data": { "id": "665f1c2e9b1d4a0012ab3601", "name": "Claude Code", "prefix": "fc_mcp_Xk3p", "createdAt": "2026-12-01T09:00:00.000Z", "expiresAt": "2026-12-31T09:00:00.000Z", "lastUsedAt": null, "token": "fc_mcp_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" } }
+  ```
+- **Errori:** `401`, `403 FORBIDDEN` (**lo stesso errore e lo stesso messaggio fisso** per ruolo diverso da SA e per password errata; la password errata è registrata come `auth.passwordCheckFailed`), `403 FEATURE_DISABLED` (interruttore spento, messaggio `MCP tokens are not enabled on this platform`), `403 BROWSER_REQUIRED`, `409 CONFLICT` (già 10 token vivi: revocarne uno), `413`, `415`, `422 VALIDATION_ERROR` (`name`, `expiresInDays` `enum`, `password`, proprietà sconosciute), `429 RATE_LIMITED`, `400 MALFORMED_JSON`.
+- **Evento:** `mcp.tokenCreated` (categoria `security`; metadati `name`, `expiresInDays`, `keyHint`: mai il token).
+
+### DELETE /v1/me/mcp-tokens/{tokenId}
+- **Autenticazione e permesso:** Bearer backoffice (DPoP), `profile:read`; **sempre ammessa al proprietario** (anche con l'interruttore spento o se non è più SA). Esente dai limiti orario e giornaliero.
+- **Parametri di percorso:** `tokenId` (24 caratteri esadecimali).
+- **Risposta:** `204` senza body; il token è revocato e smette subito di funzionare.
+- **Errori:** `401`, `403`, `404 NOT_FOUND` (inesistente, **di un altro utente**, già revocato o scaduto: la stessa risposta), `422 VALIDATION_ERROR` (`tokenId` non valido).
+- **Evento:** `mcp.tokenRevoked`. Un token si revoca da solo, con l'evento `mcp.tokensRevoked` (`reason`, `count`), quando cambia la password dell'utente (propria o reimpostata), il suo ruolo, perimetro, stato o permessi, quando va nel cestino, con «Esci da tutti i dispositivi» e con la sospensione o il cestino del gruppo; il cambio del PIN non lo tocca. Nessun amministratore elenca o revoca i token altrui.
+
+## Collegamenti OAuth dell'MCP (`/v1/me/mcp-oauth-grants` e `/v1/oauth/consent`, passo ST13)
+
+Le app (Claude) che un utente **SA** ha autorizzato a leggere le statistiche del suo gruppo con OAuth 2.1 (sezione "Server di autorizzazione OAuth 2.1 dell'MCP"). Sono route `user` della superficie `/v1`, quindi con `Authorization: DPoP` e prova DPoP come ogni route utente e con il controllo delle richieste che non sembrano di un browser; **non sono aperte** alla chiave di negozio né alle API pubbliche. Ogni risposta è `Cache-Control: no-store`. Decisioni e sicurezza in `doc/Security-Model.md` §11-ter.7; dati in `doc/Data-Model.md` (`mcpOAuthClients`, `mcpOAuthRequests`, `mcpOAuthGrants`). Le route esistono solo se OAuth è configurato (`BACKOFFICE_PUBLIC_URL`) per il consenso; l'elenco e la revoca dei collegamenti sono sempre montati.
+
+Rappresentazione di un collegamento (mai un token, un codice o un hash):
+| Campo | Tipo | Significato |
+|---|---|---|
+| `id` | stringa | identificativo del collegamento |
+| `clientName` | stringa | il nome che l'app ha **dichiarato** alla registrazione (ripulito, al più 100 caratteri): **non verificato** da Flood |
+| `redirect` | oggetto | dove tornano le risposte dell'autorizzazione: `{ "kind": "web" \| "local", "host": "claude.ai" }` (`web` per un sito, `local` per un programma sul computer dell'utente: `host` è `127.0.0.1`, `[::1]` o `localhost`) |
+| `createdAt` | ISO 8601 UTC | approvazione del consenso |
+| `lastUsedAt` | ISO 8601 UTC o `null` | ultimo uso (al più una volta al minuto); `null` se mai usato |
+| `expiresAt` | ISO 8601 UTC | **fine assoluta** del collegamento (approvazione più 30 giorni), qualunque sia l'uso |
+
+### GET /v1/me/mcp-oauth-grants
+- **Autenticazione e permesso:** Bearer backoffice (DPoP), `profile:read`; **sempre ammessa al proprietario**, qualunque siano il suo ruolo, i suoi permessi e l'interruttore «Accesso MCP» (un collegamento si vede e si revoca sempre).
+- **Risposta `200`:** `{ "data": [ <collegamento>… ] }`: i soli collegamenti **vivi** (non revocati, non scaduti, codice scambiato) dell'utente, dal più recente, **al più 10**; nessuna paginazione.
+  ```json
+  { "data": [ { "id": "665f1c2e9b1d4a0012ab3701", "clientName": "Claude", "redirect": { "kind": "web", "host": "claude.ai" }, "createdAt": "2026-12-01T09:00:00.000Z", "lastUsedAt": "2026-12-01T09:30:00.000Z", "expiresAt": "2026-12-31T09:00:00.000Z" } ] }
+  ```
+- **Errori:** `401 UNAUTHENTICATED` / `TOKEN_EXPIRED`, `403 FORBIDDEN`, `403 BROWSER_REQUIRED` (con il blocco acceso).
+
+### DELETE /v1/me/mcp-oauth-grants/{grantId}
+- **Autenticazione e permesso:** Bearer backoffice (DPoP), `profile:read`; **sempre ammessa al proprietario**. Esente dai limiti orario e giornaliero.
+- **Parametri di percorso:** `grantId` (24 caratteri esadecimali).
+- **Risposta:** `204` senza body; l'access token e il refresh token del collegamento smettono subito di funzionare.
+- **Errori:** `401`, `403`, `404 NOT_FOUND` (inesistente, **di un altro utente**, già revocato o scaduto: la stessa risposta), `422 VALIDATION_ERROR` (`grantId` non valido).
+- **Evento:** `mcp.oauthGrantRevoked` (`reason: revokedByOwner`, `clientName`). Un collegamento si revoca anche da solo, con gli stessi eventi e nelle stesse transazioni dei token personali (`mcp.tokensRevoked`: password, ruolo, perimetro, stato, permessi, cestino, «Esci da tutti i dispositivi», sospensione o cestino del gruppo), dal client (`POST /oauth/revoke`) e per riuso di un codice o di un refresh token.
+
+### GET /v1/oauth/consent/{request}
+Cosa mostra la pagina di consenso del backoffice (`/oauth/consent`) per una richiesta di autorizzazione in attesa.
+- **Autenticazione e permesso:** Bearer backoffice (DPoP), `stats:read`; **solo SA** (altro ruolo `403 FORBIDDEN`), **solo con l'interruttore `mcpTokens` acceso** (`403 FEATURE_DISABLED`, messaggio `MCP access is not enabled on this platform`). Con una password provvisoria da cambiare: `403 PASSWORD_CHANGE_REQUIRED` come ogni route.
+- **Parametri di percorso:** `request` (l'identificativo `fc_mrq_…` ricevuto nel **frammento** dell'indirizzo della pagina; **mai** in una query). Il percorso è **mascherato** nel registro degli accessi.
+- **Risposta `200`:** `Cache-Control: no-store`.
+  ```json
+  { "data": { "clientName": "Claude", "redirect": { "kind": "web", "host": "claude.ai" }, "scope": "mcp:stats", "grantDays": 30, "startedAt": "2026-12-01T09:00:00.000Z", "expiresAt": "2026-12-01T09:10:00.000Z" } }
+  ```
+  `clientName` è il nome dichiarato **non verificato**; il titolo si ricava da `redirect`, non dal nome. `grantDays` è la durata massima del collegamento; `expiresAt` è la fine della richiesta (10 minuti dall'avvio).
+- **Errori:** `401`, `403`, `404 NOT_FOUND` (richiesta sconosciuta, scaduta o già decisa: **la stessa risposta**), `403 BROWSER_REQUIRED`.
+
+### POST /v1/oauth/consent/{request}
+Approva o nega il collegamento.
+- **Autenticazione e permesso:** come il `GET`. **Non** ha `Idempotency-Key` (una decisione non si ripete: la richiesta è a un solo uso).
+- **Body** (`application/json`, massimo 2 KB, nessun'altra proprietà):
+  | Campo | Tipo | Obbligatorio | Vincoli |
+  |---|---|---|---|
+  | `decision` | stringa | sì | `approve` o `deny` |
+  | `password` | stringa | solo con `approve` | la password **attuale** dell'utente, 1–1024 caratteri, usata esattamente come inviata; per `deny` non serve |
+  ```json
+  { "decision": "approve", "password": "<password attuale>" }
+  ```
+- **Limiti, prima del corpo:** **20 decisioni all'ora per utente** (`oauth-consent:user`) e la soglia dei tentativi del login per utente, contatore condiviso con la creazione dei token personali (`429 RATE_LIMITED` con `Retry-After`). Al più **10 collegamenti vivi** per utente (l'undicesimo è `409`).
+- **Risposta `200`** (`no-store`, **mai nei log**): l'URL a cui il browser deve andare, sempre l'indirizzo di ritorno che il client aveva presentato, costruito con `URL`: per `approve` con `code` (`fc_mac_…`, 60 secondi, un uso), `state` (se il client lo aveva dato) e `iss`; per `deny` con `error=access_denied`, `state` e `iss`.
+  ```json
+  { "data": { "redirectUrl": "https://claude.ai/api/mcp/auth_callback?code=fc_mac_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx&state=abc123&iss=https%3A%2F%2Fapi-core.floodsoftware.cloud" } }
+  ```
+  Il backoffice naviga a `redirectUrl` solo se il suo host coincide con quello dichiarato dal server per quella richiesta (§ sicurezza).
+- **Errori:** `401` (anche se la sessione che approva è stata revocata mentre il collegamento nasceva: il collegamento non vive), `403 FORBIDDEN` (**lo stesso errore e lo stesso messaggio fisso** per ruolo diverso da SA e per password errata; la password errata è registrata come `auth.passwordCheckFailed`), `403 FEATURE_DISABLED`, `403 BROWSER_REQUIRED`, `404 NOT_FOUND` (richiesta sconosciuta, scaduta, già decisa o con un indirizzo di ritorno non più ammesso), `409 CONFLICT` (già 10 app collegate: revocarne una dal profilo), `413`, `415`, `422 VALIDATION_ERROR` (`decision`, `password` obbligatoria con `approve`, proprietà sconosciute), `429 RATE_LIMITED`, `400 MALFORMED_JSON`.
+- **Eventi:** `mcp.oauthGrantCreated` (`clientName`, `redirectHost`, `expiresInDays`) o `mcp.oauthConsentDenied` (`clientName`, `redirectHost`); due approvazioni contemporanee: una sola prende la richiesta, l'altra è `404`.
+
 ## Gestione utenti (`/v1`)
 
 Rappresentazione di un utente, comune a tutte le route di questa sezione (il campo `pos` è abbreviato: i flag e le preferenze sono elencati in `doc/Data-Model.md`, *users*):
@@ -340,7 +448,8 @@ Rappresentazione di un utente, comune a tutte le route di questa sezione (il cam
       "fidelity": { "r": false, "w": false },
       "settings": { "r": false, "w": false },
       "stats": { "r": true, "w": false },
-      "logs": { "r": true }
+      "logs": { "r": true },
+      "crm": { "r": false, "w": false }
     },
     "canManagePermissions": false
   },
@@ -381,7 +490,13 @@ Rappresentazione di un utente, comune a tutte le route di questa sezione (il cam
 ```
 Mai presenti password, hash, **PIN** o token: del PIN c'è solo `pinSet`. `avatar` è presente solo nel dettaglio e nelle risposte di creazione e modifica, mai negli elenchi (lì c'è `hasAvatar`); un'immagine memorizzata dal vecchio sistema che non è un PNG, JPEG o WebP valido non si mostra: `avatar: null` con `hasAvatar: true`. **PSA e D hanno tutti i permessi** (D-10): per loro `permissions` mostra tutti i flag e `canManagePermissions` veri, qualunque cosa il documento contenga. `permissions.modules` ha sempre i 13 moduli (`logs` solo con `r`); un flag assente nel documento vale `false`. Date di `shiftTime.weeks[].from|to` in ISO 8601 UTC; `shiftTime.weeks[].days` ha sempre le chiavi `"0"` (domenica) … `"6"`.
 
-Le richieste di creazione e modifica accettano `permissions` come `{ "modules": { "<modulo>": { "r": bool, "w": bool } }, "canManagePermissions": bool }` con i 13 moduli (`groups`, `users`, `companies`, `places`, `documents`, `products`, `calendar`, `warehouse`, `contacts`, `fidelity`, `settings`, `stats`, `logs` con il solo `r`) e ogni flag opzionale, più i dati dell'utente descritti qui sotto.
+Le richieste di creazione e modifica accettano `permissions` come `{ "modules": { "<modulo>": { "r": bool, "w": bool } }, "canManagePermissions": bool }` con i 14 moduli (`groups`, `users`, `companies`, `places`, `documents`, `products`, `calendar`, `warehouse`, `contacts`, `fidelity`, `settings`, `stats`, `logs` con il solo `r`, e dal passo ST13b `crm`) e ogni flag opzionale, più i dati dell'utente descritti qui sotto.
+
+**Modulo `crm` (passi ST13b e ST13c).** `crm.r` dà `crm:read` e `crm:export`; **dal passo ST13c** `crm.w` dà `crm:manage` (definizioni di tag, regole e segmenti, con anteprime e librerie: nel tetto del **solo SA**) e `crm:tag` (tag manuali sui clienti: nel tetto di SA, CA e PA) e **non è più un flag solo dati**. Ogni scrittura del CRM richiede anche `crm:read`: un utente con `crm.w` e senza `crm.r` riceve `403 FORBIDDEN`. Differenze rispetto agli altri moduli:
+- **Un modulo assente non dà nulla** (nessun default implicito): un utente salvato prima del rilascio non ha la chiave `crm`. Per i SA esistenti con `stats.r` la dà l'operazione esplicita `npm run migrate:crm`, che dal passo ST13c scrive anche `crm.w` (`doc/Technical-Guide.md` §14.13 e §14.14); in lettura la risposta ha sempre tutti i 14 moduli (`crm` falso se manca).
+- **Tetto del ruolo:** `crm:read` è nel tetto di SA, CA e PA; `crm:export` e `crm:manage` solo in quello del SA; `crm:tag` in quello di SA, CA e PA; nessuno di questi per PSA, D ed E, **qualunque sia la loro matrice** (le risposte per PSA e D mostrano `crm` falso). Default alla creazione: solo il **SA** ha il modulo, dal passo ST13c in **lettura e scrittura** (`crm: { r: true, w: true }`; PSA, D, CA, PA ed E no); CA e PA solo se concesso. Un CA o un PA con `crm.w` ottiene soltanto `crm:tag` (mai `crm:manage`) e agisce sempre dentro il proprio perimetro.
+- **Chi può concederlo.** Chi concede un flag lo deve avere (regola comune). **PSA e D**, che non hanno il modulo, possono soltanto **creare un SA con il default del ruolo** (che include `crm.r` e `crm.w`) e **togliere o disattivare** (disabilitare, cestinare, eliminare, azzerare la password) un utente che lo ha; non possono darlo a un CA o a un PA né aggiungerlo a un utente esistente (`403 FORBIDDEN`, `permissionNotHeld`). Un SA lo concede (`crm.r`, `crm.w`) a CA e PA dentro il proprio perimetro e solo se lo ha lui; un CA con `crm.w` può darlo a un PA del suo perimetro (il PA ottiene solo `crm:tag`).
+- Il form del vecchio backoffice non conosce il modulo `crm`: se riscrive l'intera matrice di un utente potrebbe non conservarlo (la chiave sparirebbe e il CRM sarebbe tolto a quell'utente: nessun permesso in più, ma una perdita); il rischio è documentato in `doc/Security-Model.md` §11-bis.14.
 
 **Regole comuni**
 - **Due aree.** Gli utenti di un gruppo (ruoli `SA`, `CA`, `PA`, `E`) stanno sotto `/v1/groups/{groupId}/users`; gli utenti di piattaforma (`PSA`, `D`) sotto `/v1/users`, **gestiti solo da un PSA** (qualunque altro ruolo riceve `403 FORBIDDEN`). `GET /v1/users` è invece anche l'elenco trasversale di PSA e D.
@@ -1122,7 +1237,7 @@ Rappresentazione del gruppo:
   "demo": false,
   "features": { "cash": true, "rooms": true, "ordering": false, "warehouse": true, "tobaccosGamesMonopoly": false, "productsVariants": true, "services": false, "appointments": false, "customersApp": false, "media": false, "email": false, "scales": false, "delivery": false, "autoDepartments": false, "advancedProducts": false },
   "languages": ["it", "en"],
-  "statsSettings": { "openingTime": "05:00", "compressProductsCategories": false, "timeSlots": [{ "from": "09:00", "to": "13:00" }] },
+  "statsSettings": { "openingTime": "05:00", "compressProductsCategories": false, "timeSlots": [{ "from": "09:00", "to": "13:00" }], "crmProfilingMonths": 12 },
   "integrations": {
     "easyappear": { "enabled": false, "apiKeySet": false },
     "yellgo": { "enabled": true, "apiKeySet": true },
@@ -1144,7 +1259,7 @@ Rappresentazione del gruppo:
   "updatedAt": "2026-11-06T08:30:00.000Z"
 }
 ```
-`features` ha sempre le 15 feature del catalogo, `false` se nel documento mancano o non sono booleane. `description` e le date possono essere `null`. `languages` sono codici ISO 639-1. `statsSettings.timeSlots` ha ore intere (`from` da `00:00` a `23:00`, `to` da `01:00` a `24:00`). `integrations` ha sempre i sette provider (`easyappear`, `yellgo`, `leggimenu`, `plateform`, `cooperto`, `qodeup`, `statmanager`): `apiKeySet` dice solo se una chiave è impostata, **la chiave non è mai restituita**. `dataCluster` (l'id del cluster con i dati del gruppo, `null` per il cluster di default) è presente **solo per il PSA**. `publicApi` (le API pubbliche del gruppo, passo 9A: `enabled` è l'interruttore, spento se assente; i due limiti sono quelli che le nuove chiavi del gruppo ereditano, e valgono i default della piattaforma se il gruppo non ne ha) è presente **solo per PSA e D**: il SA non lo vede. I sei cataloghi della scheda gruppo (`priceLists` … `fidelityCardRules`) sono nel dettaglio; fidelity, preferiti e promozioni si leggono dalle loro route (sezione "Cataloghi del gruppo"). Non sono mai esposti `apiKey`, host dei dati e dei file, `type`, `plan`, scadenza, elenco dei punti vendita del sistema precedente.
+`features` ha sempre le 15 feature del catalogo, `false` se nel documento mancano o non sono booleane. `description` e le date possono essere `null`. `languages` sono codici ISO 639-1. `statsSettings.timeSlots` ha ore intere (`from` da `00:00` a `23:00`, `to` da `01:00` a `24:00`). `statsSettings.crmProfilingMonths` (dal passo ST13b) è la finestra di profilazione del CRM in mesi (intero 1–36), **12 se il gruppo non l'ha scelta** (la chiave non esiste nel legacy). `integrations` ha sempre i sette provider (`easyappear`, `yellgo`, `leggimenu`, `plateform`, `cooperto`, `qodeup`, `statmanager`): `apiKeySet` dice solo se una chiave è impostata, **la chiave non è mai restituita**. `dataCluster` (l'id del cluster con i dati del gruppo, `null` per il cluster di default) è presente **solo per il PSA**. `publicApi` (le API pubbliche del gruppo, passo 9A: `enabled` è l'interruttore, spento se assente; i due limiti sono quelli che le nuove chiavi del gruppo ereditano, e valgono i default della piattaforma se il gruppo non ne ha) è presente **solo per PSA e D**: il SA non lo vede. I sei cataloghi della scheda gruppo (`priceLists` … `fidelityCardRules`) sono nel dettaglio; fidelity, preferiti e promozioni si leggono dalle loro route (sezione "Cataloghi del gruppo"). Non sono mai esposti `apiKey`, host dei dati e dei file, `type`, `plan`, scadenza, elenco dei punti vendita del sistema precedente.
 
 ### GET /v1/groups/{groupId}
 - **Superficie:** backoffice
@@ -1173,7 +1288,8 @@ Rappresentazione del gruppo:
   | `languages` | array di stringhe | codici ISO 639-1 minuscoli, fino a 10, senza ripetizioni; `[]` svuota |
   | `statsSettings.openingTime` | stringa o `null` | `HH:mm` |
   | `statsSettings.compressProductsCategories` | booleano | |
-  | `statsSettings.timeSlots` | array | fino a 48 elementi `{ "from": "HH:00", "to": "HH:00" }`, ore intere (`from` 00–23, `to` 01–24); se inviato sostituisce l'elenco |
+  | `statsSettings.timeSlots` | array | fino a 48 elementi `{ "from": "HH:00", "to": "HH:00" }`, ore intere (`from` 00–23, `to` 01–24); se inviato sostituisce l'elenco. **Dal passo ST7** le fasce non si sovrappongono e coprono tutte le 24 ore; `to` è l'ora che chiude la fascia e una fascia con `to` non dopo `from` attraversa la mezzanotte (`22:00`–`06:00`); `06:00`–`06:00` copre l'intero giorno; l'elenco vuoto è ammesso (le statistiche usano le quattro fasce predefinite). Un'ora coperta due volte: `422` `statsSettings.timeSlots.N` `overlap` (N è la fascia che si sovrappone a una precedente); un'ora scoperta: `422` `statsSettings.timeSlots` `gap`. I gruppi già salvati non sono bloccati: le regole valgono a ogni nuovo salvataggio delle fasce |
+  | `statsSettings.crmProfilingMonths` | intero | 1–36 (dal passo ST13b; fuori intervallo `422` `minimum`/`maximum`, non intero `type`): la **finestra di profilazione del CRM** in mesi (predefinita 12). Le uscite per persona del CRM (elenco e scheda dei clienti, segmenti RFM, coorti, prodotti preferiti, margine per cliente) usano solo le vendite di questa finestra, che termina alla fine del periodo chiesto. La modifica è registrata in `group.updated` con il valore prima e dopo; una richiesta del CRM in corso con la finestra vecchia **non consegna** il risultato (verifica finale) |
   | `features` | oggetto | parziale: solo le feature inviate cambiano (le 15 del catalogo, booleani) |
   | `integrations` | oggetto | parziale per provider: `{ "<provider>": { "enabled": bool, "apiKey": string o null } }`; `apiKey` è la chiave del provider (16–256 caratteri ASCII stampabili, senza spazi), **solo impostabile**: non è mai restituita né registrata, `null` la rimuove |
   | `demo` | booleano | |
@@ -2148,7 +2264,7 @@ I contatti (clienti, fornitori e generici) e i loro gruppi sono **del gruppo**: 
 **Elenco.** Query: `limit` 1–100 (50), `cursor`, `sort` (`displayName` predefinito, `lastName`, `companyName`, `updatedAt`; anche con `-`), `q`, `kind` (`customers` = `customer: true`, `suppliers` = `supplier: true`, `others` = né cliente né fornitore, `all`; predefinito `all`), `contactGroupId`, `trashed` (`false` predefinito; `true` è la scheda Contatti del Cestino). `q` (fino a 100 caratteri) è letterale (escapato) e senza distinguere le maiuscole: *contenuto* nel nome, nel cognome o nella ragione sociale, **oppure uguale** a `code`, al codice fiscale della persona, alla P.IVA o al codice fiscale dell'azienda, a un codice carta o a una e-mail; con due parole anche nome e cognome nei due ordini. È una scansione limitata da `maxTimeMS` (`503`, mai una risposta vuota). Ogni riga ha solo: `id`, `code`, `customer`, `supplier`, `displayName`, `person` `{ firstName, lastName }`, `company` `{ name, vatNumber }`, `email` e `phone` (il primo della persona, altrimenti dell'azienda), `contactGroupId`, `trashed`, `trashedAt`, `updatedAt`. Mai indirizzi, codici fiscali, note, account né punti.
 
 **Dettaglio** (`GET`, e la risposta di creazione e modifica), con `ETag`:
-- **Generale:** `code` (fino a 64, `""` se vuoto), `customer`, `supplier` (entrambi falsi: "Generico"), `contactGroupId` (gruppo di contatti del gruppo o `null`), `priceListId` (listino **attivo** del gruppo o `null`; prevale su quello del gruppo di contatti nel POS), `notes` (fino a 2000 o `null`).
+- **Generale:** `code` (fino a 64, `""` se vuoto), `customer`, `supplier` (entrambi falsi: "Generico"), `contactGroupId` (gruppo di contatti del gruppo o `null`), `priceListId` (listino **attivo** del gruppo o `null`; prevale su quello del gruppo di contatti nel POS), `notes` (fino a 2000 o `null`), `profilingOptOut` (booleano, falso se assente; dal passo ST13b: il contatto è **opposto alla profilazione** e il CRM lo esclude da ogni elenco, scheda, conteggio per persona e compleanno; chiave nuova del documento, che il legacy non conosce e non legge; si scrive con `contacts:write` come ogni altro campo e **non** è mai nelle API pubbliche; la chiave di negozio può solo impostarlo a `true`, vedi "Contatti … per il server di punto vendita").
 - **Persona** `person`: `firstName`, `lastName` (fino a 100), `taxCode` (fino a 32, maiuscolo), `birthDate` (`YYYY-MM-DD` valida o `null`), `address` `{ street, postcode, city, countryCode, areaCode }`, `phones` e `emails` (al più 10 ciascuno, nessun duplicato, e-mail in formato valido e minuscole), `discountPercent` (0–100, due decimali, o `null`), `associatedCompanyId` (contatto del gruppo non cestinato **con una ragione sociale**, diverso da sé, o `null`).
 - **Azienda** `company`: `name` (fino a 200), `vatNumber`, `taxCode` (fino a 32, maiuscolo), `address`, `phones`, `emails`, `faxes`, `discountPercent`, `supplierPriceLists` `[ { id, name, favorite } ]` (al più 50, `name` 1–100, al più un `favorite`; una voce senza `id` è nuova e riceve dal server un id di 22 caratteri; i listini sono quelli che i prodotti citano in `suppliers[].priceLists`).
 - **Fattura elettronica** `eInvoicing`: `transmissionFormat` (`FPR12` predefinito, `FPA12`), `channel` (`CD` predefinito, `PEC`), `recipientCode` (6–7 lettere o cifre, maiuscolo, o `null`), `pec` (e-mail o `null`), `paymentTerms` (`TP01`–`TP03` o `null`), `paymentMethod` (`MP01`–`MP23` o `null`), `taxRegime` (`RF01`, `RF02`, `RF04`–`RF19` o `null`), `administrationReference` (fino a 20 o `null`), `splitPayment`, `requirePurchaseOrderData`.
@@ -2327,7 +2443,7 @@ Le vendite sono scritte dal punto vendita (legacy) nella collection `sales` del 
 | `fiscalState` | `none`, `canceled`, `refunded` | `none` = né annullata né resa; `refunded` include il reso parziale |
 | `unpaid` | `true` | solo le vendite con importo non pagato > 0 |
 | `invoiced` | `true` | solo le vendite incluse in una fattura differita (`status: 'invoiced'`) |
-| `nonFiscal` | `exclude` (predefinito), `include` | le vendite non fiscali (il "Preventivo" del legacy, `sType`) si escludono salvo `include`. **In dubbio una vendita è non fiscale**: è fiscale solo con `sType` `false`, `null` o assente; qualunque altro valore (`true`, `'true'`, `1`, `'S'`…) la nasconde senza `include`. Vale anche per il dettaglio (sotto) |
+| `nonFiscal` | `exclude` (predefinito), `include` | le vendite non fiscali (il "Preventivo" del legacy, `sType`) si escludono salvo `include`. **In dubbio una vendita è non fiscale**: è fiscale solo con `sType` `false`, `null` o assente; qualunque altro valore (`true`, `'true'`, `1`, `'S'`…) la nasconde senza `include`. Vale anche per il dettaglio (sotto). **`include` richiede la modalità UM attiva sulla sessione** (`PUT /v1/me/stats-um`, passo ST5a): senza, elenco e riepilogo rispondono `403 UM_REQUIRED` |
 
 **Un limite sempre presente.** Serve **`contactId`** oppure un periodo **completo**: senza `contactId` sono obbligatori **sia `from` sia `to`** (`422` `from`/`required` e `to`/`required`) e l'intervallo è **al più 1 anno** (`to` oltre `from` + 1 anno: `422` `to`/`maximum`); `to` non dopo `from` è `422` `to`/`incorrect`. Con `contactId` il periodo è facoltativo e può essere più lungo di un anno. Non esiste un elenco dell'intera collection. Le vendite senza una data valida non si leggono mai.
 
@@ -2349,7 +2465,7 @@ Le vendite sono scritte dal punto vendita (legacy) nella collection `sales` del 
 
 **`GET /v1/groups/{groupId}/sales/summary`.** Query: i soli filtri (nessun `limit`/`cursor`: `422`). Risposta `{ data: { total, count, average, refunded } }`, importi nella valuta del gruppo (le vendite non hanno un campo valuta; il backoffice usa la prima valuta del gruppo), arrotondati a 2 decimali. L'insieme sono le vendite che passano i filtri **meno le annullate** (`fiscalState: canceled`) e i conti madre dei tavoli divisi; sono **incluse** addebiti, non pagate e fatturate. `count` = numero dell'insieme; `refunded` = la somma di `refund[].returnedGoodsValue.priceTaxed` delle vendite rese; `total` = somma di `finalTotalCheckout` **meno** `refunded` (un reso parziale toglie solo la parte resa); `average` = `total / count` (`0` se `count` è `0`). I valori non numerici (testo, `NaN`, infiniti) valgono 0. È **una sola aggregazione** con `maxTimeMS` 5 s (`503` oltre). Limite noto: uno scontrino incluso in una fattura differita (TD24) può contare due volte (come nelle statistiche del legacy).
 
-**`GET /v1/groups/{groupId}/sales/{saleId}`.** Query: solo `nonFiscal` (`exclude` predefinito | `include`; ogni altro parametro o valore è `422`). `saleId` non valido: `422`; inesistente, di un altro gruppo, **fuori perimetro**, conto madre di un tavolo diviso o **vendita non fiscale senza `nonFiscal=include`**: `404` (indistinguibile da una vendita inesistente). Con `include` una vendita non fiscale si legge (`nonFiscal: true`). **Modalità UM:** il segnale è il solo parametro `nonFiscal=include`, che il backoffice invia soltanto con la modalità UM attiva (7 clic sulla scritta "Flood Cloud"). Il server **non può verificare quel gesto** nel browser: il parametro è un segnale e **non un controllo d'accesso per ruolo** (chiunque abbia `sales:read` e conosca il parametro le legge); rischio residuo accettato dall'utente. Con `ETag` debole (`If-None-Match` → `304`). La risposta è la riga (con `refunds` esteso) più:
+**`GET /v1/groups/{groupId}/sales/{saleId}`.** Query: solo `nonFiscal` (`exclude` predefinito | `include`; ogni altro parametro o valore è `422`). `saleId` non valido: `422`; inesistente, di un altro gruppo, **fuori perimetro**, conto madre di un tavolo diviso o **vendita non fiscale senza `nonFiscal=include`**: `404` (indistinguibile da una vendita inesistente). Senza la modalità UM attiva sulla sessione `include` è ignorato: una vendita non fiscale resta `404`. Con `include` una vendita non fiscale si legge (`nonFiscal: true`). **Modalità UM:** il segnale è il solo parametro `nonFiscal=include`, che il backoffice invia soltanto con la modalità UM attiva (7 clic sulla scritta "Flood Cloud"). Il server **non può verificare quel gesto** nel browser: il parametro è un segnale e **non un controllo d'accesso per ruolo** (chiunque abbia `sales:read` e conosca il parametro le legge); rischio residuo accettato dall'utente. Con `ETag` debole (`If-None-Match` → `304`). La risposta è la riga (con `refunds` esteso) più:
 
 | Campo | Contenuto |
 |---|---|
@@ -2374,6 +2490,804 @@ Con questi campi il client calcola le azioni ancora possibili: `canceled`, `nonF
 **Indice.** Per leggere gli acquisti di un cliente senza scorrere la collection, il server crea sul gruppo l'indice `{ customer._id: 1, date: -1 }` (nome `customer._id_1_date_-1`): **a runtime**, alla prima lettura con `contactId` di quel gruppo (una volta per gruppo e per processo, **senza far attendere la richiesta**, che procede con il suo `maxTimeMS`) e alla creazione del cliente (onboarding). È la **prima eccezione**, decisa dall'utente, alla regola "nessun indice sulle collection delle vendite". Un indice già presente con un altro nome o in costruzione è un `info` nel log (e non si ritenta); ogni altro errore è un `error` nel log con il gruppo e il tipo di errore, mai dati, e la creazione si **ritenta** a una lettura successiva con `contactId` dopo almeno **10 minuti**. L'indice parte dalla prima richiesta di qualunque utente con `sales:read`, e l'utente MongoDB del backend deve poter eseguire `createIndex` sui database dei gruppi.
 
 **Limiti noti.** Le vendite con un cliente creato al volo al POS restano senza `customer._id` (difetto del legacy): non compaiono negli acquisti del cliente. La riga mostra la copia del contatto memorizzata nella vendita, non il contatto attuale.
+
+## Statistiche (`/v1`, passo ST4)
+
+Le statistiche sono calcolate dal servizio interno `stats-service` (sola lettura sul nodo analytics); il backend autentica, applica permesso e perimetro e inoltra. Route `user` della sola superficie `/v1` (DPoP come ogni route utente), **non aperte** alla chiave di negozio (`403`) né alle API pubbliche. Permesso `stats:read` (flag `stats.r` della matrice), nel tetto di PSA, D, SA, CA e PA. Risposte `Cache-Control: no-store`.
+
+**Estrazioni lunghe (dal passo ST7b).** Un periodo di fino a 366 giorni si può sempre estrarre, anche se richiede tempo: il servizio lo legge a **blocchi** di giorni contabili e somma i parziali in modo esatto (nessuna differenza di numeri rispetto a una lettura sola), per al più **15 minuti** per richiesta. Ogni route ha due forme con lo stesso corpo, gli stessi permessi, perimetro e limiti: la forma **a risposta unica** (`/stats/query`, `/stats/export`: la risposta arriva alla fine, fino a 15 minuti dopo) e la forma **in stream** (`/stats/query/stream`, `/stats/export/stream`: righe NDJSON con l'avanzamento "blocco n di m" e poi la risposta; chiudere la connessione annulla l'estrazione). Il backoffice usa le route in stream; un client che non ha bisogno dell'avanzamento può restare sulle altre. **Dal passo ST10** valgono le stesse due forme anche per il report avanzato (`/stats/advanced-report`) e per il confronto (`/stats/compare`), con le route `…/stream`, `…/export` e `…/export/stream` accanto a ciascuna (sezioni sotto), e **i file degli stream arrivano a pezzi** (righe `fileStart`, `fileChunk`, `fileEnd`, vedi `/stats/export/stream`).
+
+### POST /v1/groups/{groupId}/stats/query
+- **Autenticazione e permesso:** Bearer backoffice, `stats:read`; gruppo come ogni route di gruppo (PSA tutti, D i propri, SA, CA e PA il proprio; altrimenti `404`).
+- **Perimetro, deciso dal server:** PSA, D e SA tutto il gruppo; un **CA** i punti vendita delle sue aziende, un **PA** i suoi punti vendita. `places` restringe il perimetro; un id fuori perimetro o inesistente è `404 NOT_FOUND`, mai un filtro silenzioso. CA o PA senza punti vendita: `404`. Un perimetro di oltre 1 000 punti vendita richiede `places` (`422`, `details: [{ "field": "places", "issue": "tooMany" }]`).
+- **Limiti:** `application/json`, al più 64 KB; 30 richieste al minuto per utente (`RATE_LIMIT_STATS_PER_USER`), al più 2 in corso per utente e 6 per gruppo (per processo del backend, query, export e stream insieme): oltre `429 RATE_LIMITED` con `Retry-After`. Dal passo ST7b la richiesta può durare fino a **15 minuti** (oltre, `504 STATS_TIMEOUT`): il periodo si legge a blocchi e un blocco troppo lento è dimezzato da solo fino a un giorno; vedi `/stats/query/stream` per l'avanzamento e i tetti di capacità.
+- **Corpo** (validato per allowlist dal servizio; dettaglio delle misure e dimensioni in `doc/Technical-Guide.md` §14.1):
+
+  | Campo | Tipo | Regola |
+  |---|---|---|
+  | `from`, `to` | stringa `AAAA-MM-GG` | giorni contabili inclusi, `from` ≤ `to`; al più 366 giorni per qualsiasi misura e dimensione (dal passo ST7b non esiste più il limite di 31 giorni per le dimensioni di riga senza `day`; periodo più lungo: `422` `to` `periodTooLong`). Alternativi a `period` |
+  | `period` | stringa, alternativa a `from` e `to` | periodo relativo risolto **dal server per ogni punto vendita** con il suo fuso e la sua apertura: `today`, `yesterday`, `thisWeek` (da lunedì a domenica, ISO), `lastWeek`, `thisMonth`, `previousMonth`, `thisYear`. Il giorno contabile corrente D è quello la cui apertura è ≤ adesso < apertura successiva: `today` = [D, D], `yesterday` = [D−1, D−1], `thisWeek` = lunedì–domenica di D, `thisMonth` = dal 1° all'ultimo giorno del mese di D, `thisYear` = dal 1° gennaio al 31 dicembre dell'anno di D. Il limite di 366 giorni vale per il periodo risolto. Con `from` o `to` insieme: `422` `period` `conflict`; valore non in elenco: `422` `period` `unknown`; senza né `period` né `from` e `to`: `422` `from`/`to` `format` |
+  | `fromTime`, `toTime` | stringa `HH:MM`, facoltativi | restringono il primo e l'ultimo giorno contabile (anche con `period`) |
+  | `places` | array di id, facoltativo | 1–1 000 id distinti nel perimetro |
+  | `filters` | oggetto, facoltativo (dal passo ST8) | restringe **ciò che si conta**, uguale in ogni query e in ogni blocco del periodo; si applica subito dopo il perimetro. Chiavi ammesse (altre: `422` `unknown`): `categories` (1–50 id di categoria; una riga corrisponde se **uno qualsiasi** degli elementi del suo percorso di categorie è nell'elenco, quindi una categoria copre il suo sottoalbero), `operators` (1–100 id di utente: le vendite fatte da quegli operatori, `userId`), `sentBy` (1–100 id di utente: le righe inviate da loro, `sentBy`), `freeProduct` (`only` solo le righe dei prodotti a prezzo libero, `exclude` tutte le altre), `tgm` (dal passo ST9: solo `true`, vedi sotto). Gli id sono esadecimali di 24 caratteri senza ripetizioni (`format`, `duplicate`; elenco vuoto o oltre il tetto `size`, non array `type`). `categories`, `sentBy` e `freeProduct` leggono le righe: con una query di **misure di vendita** (o di documento) `422` `filters.<nome>` `needsLineMeasures`; `operators` con una query di misure di documento `422` `filters.operators` `notForDocuments` (i documenti non hanno un operatore). Un oggetto senza chiavi equivale a nessun filtro |
+  | `queries` | array, 1–10 | `{ id, measures (1–30), dimensions (0–2), limit (1–1000, default 1000), sort { measure, direction: asc\|desc } }` |
+- **Giorno contabile:** inizia all'orario di esercizio del punto vendita (`general.operatingTime`), altrimenti all'orario delle statistiche del gruppo, altrimenti a mezzanotte, nel fuso del punto vendita.
+- **Modalità UM:** con l'elevazione attiva sulla sessione (`PUT /v1/me/stats-um`) le vendite non fiscali sono incluse come tipo documento `quote`.
+- **Esempio:**
+  ```json
+  { "from": "2026-11-01", "to": "2026-11-30", "queries": [
+    { "id": "byDay", "measures": ["revenue", "salesCount", "averageTicket"], "dimensions": ["day"] },
+    { "id": "topProducts", "measures": ["lineRevenue", "quantity"], "dimensions": ["product"], "limit": 20 }
+  ] }
+  ```
+- **Risposta `200`:**
+  ```json
+  { "data": {
+    "meta": { "source": "raw", "timezone": "Europe/Rome", "um": false,
+      "places": [{ "id": "665f1c2e9b1d4a0012ab34b3", "name": "Bar Centrale", "timezone": "Europe/Rome", "dayStart": "05:00", "dayStartSource": "place" }],
+      "range": { "start": "2026-11-01T04:00:00.000Z", "end": "2026-12-01T04:00:00.000Z" } },
+    "results": {
+      "byDay": { "rows": [{ "day": "2026-11-01", "revenue": 1830.5, "salesCount": 92, "averageTicket": 19.9 }], "totals": { "revenue": 54210.3, "salesCount": 2718, "averageTicket": 19.95 }, "truncated": false },
+      "topProducts": { "rows": [{ "product": "665f1c2e9b1d4a0012ab34f1", "productLabel": "PIZ - Margherita", "lineRevenue": 8120, "quantity": 1015 }, { "product": "__others__", "lineRevenue": 21000.1, "quantity": 2410 }], "totals": { "lineRevenue": 54210.3, "quantity": 6820 }, "truncated": true }
+    } } }
+  ```
+  `range` è `null` se non si legge nulla. Oltre `limit` le righe si sommano in `__others__` e `truncated` è `true`; le medie sono ricalcolate, mai sommate.
+  **Arrotondamento (dal passo ST7b):** le misure sono calcolate con somme esatte e arrotondate a 2 decimali **commercialmente** (metà lontano da zero: 2,675 → 2,68, −2,675 → −2,68), non più con l'arrotondamento binario a metà pari di MongoDB; nei soli casi esattamente a metà una cifra può differire di un centesimo dalle risposte precedenti a questo passo. Un valore non numerico o non finito (`NaN`, `Infinity`) nei dati conta `0`.
+  `meta.places[].name` (dal passo ST5b) è il nome del punto vendita, `null` se non ne ha: serve all'intestazione dei file dell'export.
+  `meta.period` (dal passo ST6) è `{ "from": "AAAA-MM-GG", "to": "AAAA-MM-GG" }`: i giorni contabili effettivamente letti, quelli del **primo** punto vendita del perimetro (anche quando la richiesta porta `from` e `to`); con un `period` relativo è il modo di sapere quali giorni il server ha risolto. Senza punti vendita il periodo si risolve nel fuso predefinito con l'apertura del gruppo.
+- **Misure e dimensioni aggiunte dal passo ST6** (elenco completo e definizioni in `doc/Technical-Guide.md` §14.1):
+  - misure di vendita `revenueWithCovers` (venduto delle sole vendite con coperti; base della media a coperto), `discountedSales` (vendite con almeno una delle tre forme di sconto, ciascuna contata una volta), `averageDiscount` (sconto / vendite scontate, `0` senza sconti), `surchargeCount` (vendite con una maggiorazione);
+  - dimensione di vendita `paymentType`: il canale di pagamento (`paymentTypeId` della vendita) come testo, `null` se manca; `paymentTypeLabel` è il nome nella **configurazione attuale** dei punti vendita letti (se lo stesso id ha nomi diversi in due punti vendita vale quello del primo nel perimetro), assente se l'id non ha un nome attuale;
+  - **livello `document`** (da `documents`, a parte dal venduto): `creditNotesAmount` e `creditNotesCount` (documenti `credit-note`), `deferredInvoicesAmount` e `deferredInvoicesCount` (fatture `invoice` di tipo FatturaPA TD24); l'importo è il totale del documento, positivo; perimetro e giorno contabile come le vendite, sulla data del documento. I documenti non hanno un flag fiscale o annullato, quindi si contano tutti (nessun filtro UM). Dimensioni ammesse con queste misure: `place`, `company`, `day`, `weekday`, `hour`; ogni altra: `422` `queries.N.dimensions` `notForDocuments`. Misure di documento e di vendita nella stessa query: `422` `queries.N.measures` `mixedLevels`. Una richiesta può contenere query di vendita e di documento: le seconde si leggono con un'unica aggregazione in parallelo alle prime.
+- **Misure, dimensioni ed errori aggiunti dal passo ST7** (definizioni in `doc/Technical-Guide.md` §14.1):
+  - dimensione di vendita `orderChannel`: **come è stato preso l'ordine**, un solo valore per vendita con la priorità del canale (consegna > prenotazione > tavolo > banco): `counter`, `table`, `reservation`, `delivery`, `pickup`, `eatHere` e `deliveryOther` (una consegna il cui `delivery.type` non è nessuno dei tre). Il tipo della consegna conta **solo se la vendita ha la data di consegna** (il tipo `pickup` è scritto anche su vendite che non sono consegne). Nessun doppio conteggio; si combina con un'altra dimensione (al massimo 2 per query). `channel` e `orderType` restano come prima;
+  - dimensione `posTerminal`: oltre all'id del terminale della vendita (testo, `null` se manca; un id vuoto vale `null`), restituisce `posTerminalLabel`, il nome del terminale letto dalla **configurazione attuale** dei punti vendita (id e nome dei terminali dei dispositivi, mai altro del dispositivo); se l'id non ha un nome nei punti vendita del perimetro, `posTerminalLabel` è assente. Con lo stesso id in due punti vendita vale il nome del punto vendita della riga se la dimensione `place` è nella query, altrimenti quello del primo nel perimetro;
+  - **fatture per modalità di pagamento** (livello `document`, solo documenti `type: 'invoice'`; le note di credito sono escluse): dimensioni `invoicePaymentMethod` (la `ModalitaPagamento` `MPxx` di ogni `DettaglioPagamento` dell'XML; `null` per una fattura senza pagamenti dichiarati o con un codice non valido) e `invoiceType` (il tipo `TDxx` di `fattura_elettronica.tipo`), misure `invoicePaymentAmount` (somma degli `ImportoPagamento`; per una fattura senza pagamenti, il totale del documento sulla riga `null`), `invoicePaymentCount` (voci di pagamento; 1 per la riga `null`) e `invoiceCount` (fatture, ciascuna contata una volta). Dell'XML si leggono **solo** `ModalitaPagamento` e `ImportoPagamento`. Ammesse anche con `place`, `company`, `day`, `weekday`, `hour`. I pagamenti sono quelli **dichiarati nell'XML**: possono non coincidere con il totale del documento;
+  - **fasce orarie** (`timeSlot`): il gruppo che non ne ha usa le quattro predefinite `00:00-06:00`, `06:00-12:00`, `12:00-18:00`, `18:00-24:00`; l'etichetta di una fascia termina con `24:00` per l'ultima del giorno; una vendita fuori da ogni fascia ha `timeSlot` `null`. Con fasce sovrapposte (dati salvati prima delle regole del passo ST7) vale la prima che corrisponde;
+  - nuovi `422` (`details` `{ field, issue }` con prefisso `queries.N.`): `dimensions` `wrongDocumentType` (una dimensione delle fatture con misure di un altro tipo di documento), `measures` `notSummableByDimension` (misura che conta documenti, come `invoiceCount`, con una dimensione o una misura che espande la fattura nelle sue voci di pagamento: la somma conterebbe due volte lo stesso documento; vale anche per le dimensioni di vendita che espandono una vendita), `dimensions` `documentDimensionNeedsDocumentMeasures` (una dimensione di documento, come `invoiceType`, con misure di vendita).
+- **Misure, dimensioni e campi aggiunti dal passo ST8** (definizioni in `doc/Technical-Guide.md` §14.1):
+  - misura di vendita `tipsCount`: **numero di mance**, Σ `qt` delle righe `000-tip` (la parte di un conto diviso conta la sua quota, come `tips`); nell'export è un conteggio;
+  - dimensioni `operator` (di vendita: l'utente che ha fatto la vendita, `userId`; `null` senza operatore) e `sentBy` (di riga: l'utente che ha inviato la riga, `sentBy`; `null` se manca) restituiscono, oltre all'id, `operatorLabel` / `sentByLabel` e il segno `operatorHidden` / `sentByHidden`: i nomi vengono dagli **utenti del gruppo del token** (`common.users`, mai di un altro gruppo, qualunque sia l'id), letti una volta per richiesta e **solo per gli utenti che compaiono nelle righe della risposta**: l'etichetta è «cognome nome» se almeno uno dei due c'è, altrimenti il nome utente; un id che non è un utente del gruppo, o i cui testi sono vuoti o ancora cifrati dal legacy, **non ha etichetta** (la pagina scrive «Utente eliminato»; `null` «Senza operatore»). Un utente con `hiddenInStats` **non ha mai etichetta**: la riga porta solo `operatorHidden: true` (o `sentByHidden: true`) e le sue cifre restano nei totali (la pagina somma questi utenti in una riga «Operatori nascosti»). Di un utente si leggono solo `_id`, nome, cognome, nome utente e il flag `hiddenInStats`: mai password, PIN, token, e-mail, telefono né altro;
+  - dimensione `product`: oltre a `product` e `productLabel` («codice - nome») la riga porta **`productCode`** e **`productName`** (codice e nome copiati nella riga della vendita, il nome nella lingua del token), ripuliti come ogni testo (caratteri di controllo e direzionali tolti, 80 caratteri; il campo manca se non resta nulla). Sono colonne ammesse nel report dell'export (vedi sotto). **Riga `000-unallocated`:** una vendita che ha un importo ma nessuna riga su cui distribuirlo (nessuna riga con valore, o somma non numerica) riceve **una riga** `code:000-unallocated`, senza prodotto, categoria, quantità, costi né commissione, con venduto e netto uguali al venduto della vendita; così **la somma del venduto delle righe è sempre uguale al venduto delle vendite**, per prodotto, categoria radice, tipo, reparto, operatore e `sentBy`;
+  - **prezzo solo netto:** se `price.taxed` di una riga manca, vale 0 o non è un numero e `price.price` è un numero diverso da 0, il prezzo con IVA è `price.price × (1 + price.tax / 100)`; lordo, sconto di riga, mance, servizio e coperti della riga leggono quel valore (le righe scritte da un'integrazione con il solo prezzo netto non spariscono più dalle statistiche dei prodotti);
+  - **commissione:** `commission` usa la `roomsSettings.percentageFee` della riga; se la riga non ne ha, quella della **categoria più profonda del suo percorso** che ne ha una (categorie attuali, lette una volta per richiesta; più di 5 000 categorie con una commissione: `503 STATS_TOO_HEAVY`);
+  - **costo medio dei prodotti composti:** una riga il cui prodotto è composto (`bundleProducts` nel catalogo attuale) e che non porta un costo medio proprio prende Σ componenti (costo medio attuale × quantità × (1 + scarto %/100)), ricorsivo sui composti annidati (al più 5 livelli, un ciclo non ha costo), × la quantità della riga; un componente senza costo rende il composto senza costo (mai un errore). Letto una sola volta per richiesta, solo se serve una misura di costo medio; oltre 20 000 composti, 200 000 componenti o 5 000 composti con un costo: `503 STATS_TOO_HEAVY`. Il costo semplice resta quello della riga. **Un costo 0 vale «nessun costo»** (un prodotto nuovo parte da 0): non entra in `averageCost`, `simpleCost`, né nelle basi `lineNetWithAverageCost` e `lineNetWithSimpleCost`;
+  - **`meta.filters`:** con `filters` nella richiesta, la risposta **finale** (`result` dello stream compreso) porta `meta.filters` con i filtri chiesti **con i nomi**: `categories` (nome attuale di ogni categoria, l'id se non è più nel catalogo), `operators` e `sentBy` (l'etichetta di ogni utente nell'ordine chiesto, **`null` se non ha etichetta: utente non del gruppo, nascosto o che non compare nelle righe della risposta**: un filtro non rivela mai il nome di chi la risposta non contiene), `freeProduct`. Serve all'intestazione dell'export; senza `filters` il membro non c'è.
+- **Errori `422` aggiunti dal passo ST8** (`details` `{ field, issue }`): `filters` `type` (non è un oggetto), `filters.<chiave>` `unknown`, `filters.categories|operators|sentBy` `size`/`type`/`format`/`duplicate` (e `filters.<chiave>.N` `format`/`duplicate`), `filters.freeProduct` `unknown`, `filters.<categories|sentBy|freeProduct>` `needsLineMeasures`, `filters.operators` `notForDocuments`.
+- **Esempio ST8** (prodotti inviati da un operatore, con commissione):
+  ```json
+  { "period": "thisMonth", "filters": { "sentBy": ["665f1c2e9b1d4a0012ab3501"] }, "queries": [
+    { "id": "sent", "measures": ["quantity", "lineRevenue", "lineNet", "commission"], "dimensions": ["sentBy", "product"], "sort": { "measure": "lineRevenue", "direction": "desc" } } ] }
+  ```
+- **Misure, dimensioni, filtro e livello aggiunti dal passo ST9** (definizioni in `doc/Technical-Guide.md` §14.1 e §14.9):
+  - misura di vendita `customersCount`: **numero di clienti distinti** = clienti diversi (`customer._id`, come testo) tra le vendite normali del gruppo di righe. Non è additiva: ogni riga conta i propri clienti, i `totals` sono i clienti **distinti su tutte le righe** (un cliente che compare in due righe vale 1, non 2) e la riga `__others__` i distinti **sulle sole righe oltre `limit`**; anche con la risposta letta a blocchi di giorni (ST7b) il numero è esatto (unione degli insiemi dei blocchi). Una vendita senza cliente, o con una copia del cliente **senza id valido**, non si conta (non si distingue da un altro). Con una dimensione che espande la vendita (`paymentChannel`, `specificPayment`) è `422` `queries.N.measures` `notSummableByDimension`, come ogni misura che conta vendite. Gli insiemi stanno in memoria per tutta la richiesta: oltre **500 000 elementi** (clienti per riga, sommati su tutte le righe e le query) la risposta è `503 STATS_TOO_HEAVY` («riduci il periodo o i filtri»);
+  - dimensione `customer` (di vendita): il valore è l'**id del cliente come testo esadecimale** (minuscolo) solo se è un `ObjectId` o un testo di 24 caratteri esadecimali; **`null`** = la vendita non ha un cliente (nessuna copia); **`"unregistered"`** = la vendita ha una copia del cliente **senza id valido** (un cliente creato al volo in cassa: persone diverse nella stessa riga, quindi nessun nome). `customerLabel` è il nome **copiato nella vendita** (ragione sociale, altrimenti «nome cognome»), ripulito come ogni testo (caratteri di controllo e direzionali tolti, 80 caratteri); manca se il testo è vuoto o ancora **cifrato dal legacy** e per `"unregistered"`. Mai altro del cliente (nessun indirizzo, telefono, e-mail, partita IVA, carta);
+  - **filtro `filters.tgm: true`**: tiene solo le righe con **almeno una categoria del percorso con un tipo TGM** (`tgm.type` della categoria: `true` vale `tobacco`, un testo è il suo tipo) **oppure** con tipo di prodotto `tobaccos`, `games` o `monopoly`. Vale per le query di **misure di riga** e **si accetta anche con le query di vincite** (che sono TGM per natura: restano com'erano); con misure di vendita o di documento è `422` `filters.tgm` `needsLineMeasures`. Un valore diverso da `true` è `422` `filters.tgm` `unknown`. `meta.filters` riporta `tgm: true` e l'intestazione dei file «Filtro: solo tabacchi, giochi e monopolio». Il tipo di prodotto (`productType`) sotto questo filtro include anche `product` ed `exempt`, perché una categoria TGM può contenere prodotti di altro tipo;
+  - **livello `win`** (vincite dei giochi, collection `pos_gameswin` del gruppo, in **sola lettura**): misure `winsAmount` (Σ importo delle vincite; un importo non numerico o non finito vale 0 ma la vincita si conta) e `winsCount` (numero di vincite). Dimensioni ammesse con queste misure: `place`, `company`, `day`, `weekday`, `hour` (perimetro e giorno contabile come le vendite, sulla data della vincita: una vincita ha la data in cui è **pagata**) e **`winProduct`**; ogni altra: `422` `queries.N.dimensions` `notForWins`. `winProduct` è l'id del gioco come testo (al più 64 caratteri; `null` se la vincita non ha un prodotto o ne ha uno vuoto) e `winProductLabel` il «codice - nome» del **catalogo attuale** del gruppo (`products`, solo `code` e `name`, ripuliti; manca se il gioco non è più nel catalogo o se il valore non è un id valido). `winProduct` con misure che non sono di vincita: `422` `queries.N.dimensions` `winDimensionNeedsWinMeasures`. Misure di vincita e di altri livelli nella stessa query: `422` `mixedLevels`; `filters.operators` con query di vincite: `422` `filters.operators` `notForWins` (una vincita non ha un operatore). Una richiesta può mescolare query di vendita, di documento e di vincita: ciascun livello si legge con un'unica aggregazione, in parallelo. Delle vincite si leggono **solo** `placeId`, `productId`, `amount` e `date`: mai il codice a barre, l'utente o l'identificativo temporale;
+  - **tetti** (`503 STATS_TOO_HEAVY`): oltre 5 000 categorie con un tipo TGM (`filters.tgm`, `tgmKind`) o oltre 5 000 categorie food e beverage (`productKind`), perché gli id viaggiano in ogni blocco di giorni.
+- **Errori `422` aggiunti dal passo ST9** (`details` `{ field, issue }`): `filters.tgm` `unknown` (non è `true`) e `needsLineMeasures`; `filters.operators` `notForWins`; `queries.N.dimensions` `notForWins` e `winDimensionNeedsWinMeasures`; `queries.N.measures` `notSummableByDimension` anche per `customersCount`.
+- **Esempi ST9** (clienti con il conteggio dei distinti; vincite e venduto dei giochi):
+  ```json
+  { "period": "thisYear", "queries": [
+    { "id": "distinct", "measures": ["customersCount"] },
+    { "id": "customers", "measures": ["salesCount", "revenue"], "dimensions": ["customer"], "sort": { "measure": "revenue", "direction": "desc" } } ] }
+  ```
+  ```json
+  { "period": "thisMonth", "filters": { "tgm": true }, "queries": [
+    { "id": "sold", "measures": ["lineRevenue"], "dimensions": ["productType", "product"] },
+    { "id": "wins", "measures": ["winsCount", "winsAmount"], "dimensions": ["winProduct"], "sort": { "measure": "winsAmount", "direction": "desc" } } ] }
+  ```
+  Risposta (estratto): `meta.filters` `{ "sentBy": ["Rossi Mario"] }` e righe `{ "sentBy": "665f1c2e9b1d4a0012ab3501", "sentByLabel": "Rossi Mario", "product": "665f1c2e9b1d4a0012ab34f1", "productLabel": "PIZ - Margherita", "productCode": "PIZ", "productName": "Margherita", "quantity": 120, "lineRevenue": 840, "lineNet": 763.64, "commission": 38.18 }`. Per un utente nascosto la riga è `{ "sentBy": "…", "sentByHidden": true, … }` senza `sentByLabel` e `meta.filters.sentBy` è `[null]`.
+- **Misure, dimensioni, filtro e livello aggiunti dal passo ST10** (definizioni in `doc/Technical-Guide.md` §14.1 e §14.10):
+  - misura di riga `lineTax`: **IVA delle righe** = `lineRevenue − lineNet`, esatta (decimali), pensata per la dimensione `taxRate`; insieme a `lineNet` dà imponibile e IVA per aliquota **dalle righe**, la fonte con cui le righe sommano al venduto;
+  - misura di vendita `collected`: **incassato** = `revenue − unpaid` (venduto meno non riscosso), esatta;
+  - dimensioni di vendita `tableUser` (l'utente che ha aperto il tavolo, `table.userId`) e `deliveryUser` (l'utente della consegna, `delivery.userId`), come `operator`: id come testo (`null` se manca), `tableUserLabel` / `deliveryUserLabel` («cognome nome» o nome utente) e il segno `tableUserHidden` / `deliveryUserHidden`, con le regole di nome del passo ST8 (utenti del gruppo del token, solo quelli presenti nelle righe, mai il nome di un utente nascosto);
+  - dimensione `room` (sala del tavolo, `table.originalTable.roomId`): ora porta `roomLabel`, il **nome della sala dalla configurazione attuale dei punti vendita** letti (`rooms.id` e `rooms.name`, mai altro; ripulito come ogni testo, assente se l'id non ha un nome; con lo stesso id in due punti vendita vale il primo del perimetro);
+  - **filtro `filters.customers`**: 1–50 id di cliente (esadecimali di 24 caratteri, senza ripetizioni) sul `customer._id` copiato nella vendita (sia come `ObjectId` sia come testo); restringe le vendite e le righe, uguale in ogni query e in ogni blocco. Si ammette con misure di **vendita e di riga**; con misure di documento `422` `filters.customers` `notForDocuments`, con le vincite `notForWins`, con i log delle sale `notForLogs` (un documento, una vincita o un log non hanno un cliente). Errori di forma come gli altri filtri (`filters.customers` `size`/`type`; `filters.customers.N` `format`/`duplicate`); il backend li controlla già prima dell'inoltro;
+  - **livello `log`** (log delle sale, collection `logs_rooms` del gruppo, in **sola lettura**; li scrive il legacy, che li tiene **circa 30 giorni**): sedici misure, tutte somme esatte di eventi o di importi con IVA: `logQuantityChanges` e `logPriceChanges` (operazioni `quantity_change` e `price_change`, numero); `logDeletedProductsSentCount` / `logDeletedProductsSentAmount` e `logDeletedProductsUnsentCount` / `logDeletedProductsUnsentAmount` (operazione `delete_product`, per prodotto già **inviato** o **non inviato**; **l'importo è prezzo con IVA × quantità cancellata**, non il solo prezzo come nel legacy); `logDeletedTablesSentCount` / `logDeletedTablesSentAmount` e `logDeletedTablesUnsentCount` / `logDeletedTablesUnsentAmount` (operazioni `delete_table` e `auto_delete_table`; un tavolo è «inviato» se almeno un suo prodotto lo era; importo = totale del conto), `logDeletedTablesPrebillingAmount` (importo dei tavoli cancellati in stato `PREBILLING`); `logDiscountOnTotal` (operazione `discount_on_total`: totale senza sconto meno totale finale); `logDeliveryDeletedCount` / `logDeliveryDeletedAmount` (operazione `delivery_takeaway_delete`: numero e totale) e `logDeliveryDeletedProductsCount` / `logDeliveryDeletedProductsAmount` (operazione `delivery_takeaway_delete_product`: numero e prezzo × quantità). Un numero non numerico o non finito vale 0. Dimensioni ammesse: `place`, `company`, `day`, `weekday` e `operator` (l'utente che ha eseguito l'operazione, `userId` del log); ogni altra `422` `queries.N.dimensions` `notForLogs`; misure di livelli diversi `mixedLevels`. `filters.operators` restringe i log per `userId`. Perimetro e giorno contabile come le vendite, sulla data del log; di ogni log si legge una **proiezione allowlist** (punto vendita, data, utente, operazione, quantità e prezzo del prodotto, stato inviato, totali del conto, stato del tavolo e un solo booleano «almeno un prodotto del conto era inviato»): nessun altro campo del log esce dal primo stadio.
+- **Errori `422` aggiunti dal passo ST10** (`details` `{ field, issue }`): `filters.customers` `notForDocuments`, `notForWins` e `notForLogs` (con misure di quel livello), `filters.customers` `size`/`type` e `filters.customers.N` `format`/`duplicate`; `queries.N.dimensions` `notForLogs`.
+- **Errori:** `401` (anche a estrazione finita, se nel frattempo la sessione è stata revocata o è scaduta, l'utente è stato disattivato o ha cambiato ruolo, ha perso `stats:read` o il gruppo o i punti vendita richiesti, o la modalità UM è terminata: la risposta non si consegna), `403`, `404`, `413`, `415`, `422 VALIDATION_ERROR` (con `details` per campo, anche dal servizio), `429`; `503 STATS_TOO_HEAVY` (un solo giorno contabile che non si legge nel tempo limite, oltre 200 000 chiavi di raggruppamento nella richiesta: ridurre periodo, punti vendita o dimensioni), `503 BUSY` (servizio occupato, `Retry-After: 1`), `503 STATS_UNAVAILABLE` (servizio non configurato o cluster non disponibile), `504 STATS_TIMEOUT` (oltre i 15 minuti), `502 PROVIDER_ERROR` (risposta inattesa del servizio, senza dettagli).
+
+### POST /v1/groups/{groupId}/stats/query/stream
+Passo ST7b. La stessa query di `/stats/query`, con l'**avanzamento** e senza attendere la fine per vedere che il server lavora. Corpo, autenticazione, permesso, perimetro, validazione, limiti al minuto e slot "in corso" sono **quelli di `/stats/query`** (codice condiviso); cambia solo la forma della risposta.
+- **Prima dello stream** gli errori sono le normali risposte JSON con l'envelope `{ error }` e il proprio stato: `401`, `403`, `404`, `413`, `415`, `422` (corpo non valido, anche dal servizio), `429` (limiti al minuto, slot dell'utente e del gruppo, **3 stream in corso per gruppo**, `Retry-After: 1`, `5` per gli stream del gruppo), `503 BUSY` (servizio occupato, **12 stream in corso per processo del backend**, `Retry-After`), `503 STATS_UNAVAILABLE`. Gli slot (utente, gruppo, stream) restano occupati fino alla fine dello stream o all'uscita del client.
+- **Risposta `200`:** `Content-Type: application/x-ndjson; charset=utf-8`, `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, `X-Accel-Buffering: no`; **non è compressa** né accumulata dal server: ogni riga è inviata appena arriva. Il corpo è una riga JSON per `\n`, di quattro tipi:
+
+  | Riga | Quando |
+  |---|---|
+  | `{"type":"progress","done":3,"total":12}` | `done` blocchi letti su `total` previsti; la prima riga ha `done: 0`; `total` è una stima che può **crescere** (un blocco lento è dimezzato) o calare (blocchi più veloci del previsto). Senza nulla da leggere `0` su `0`. Se per 15 secondi non c'è altro, il server **ripete l'ultima riga di avanzamento** (heartbeat), così intermediari e client non vedono la connessione ferma |
+  | `{"type":"result","data":{ meta, results }}` | **ultima riga** di una query riuscita: `data` è esattamente quello della risposta di `/stats/query` |
+  | `{"type":"error","error":{ "code", "message", "details"? }}` | **ultima riga** di una query fallita **dopo** l'inizio dello stream: lo stato HTTP è già `200`, quindi l'esito è nella riga. Codici come per `/stats/query`: `VALIDATION_ERROR` (con `details`), `NOT_FOUND` (senza messaggio), `STATS_TOO_HEAVY`, `BUSY`, `STATS_UNAVAILABLE`, `STATS_TIMEOUT` (oltre i 15 minuti), `PROVIDER_ERROR` (riga o stream non validi, senza testo del servizio), `UNAUTHENTICATED` (la verifica finale dei diritti dell'utente è fallita, vedi sotto) |
+
+  Dopo la riga finale lo stream finisce. Uno stream che si chiude **senza** riga finale è un errore del client da gestire (il backoffice lo mostra come risposta inattesa). Ogni riga è al più 16 MB per un `result` e l'intero stream al più 24 MB: oltre, il backend lo interrompe con una riga `error` `PROVIDER_ERROR`.
+- **Verifica finale.** Dopo una lettura lunga, **prima** di consegnare `result` o, per un file, `fileStart` (prima del primo byte) e `fileEnd`, il backend rifà la verifica con le stesse regole di ogni richiesta: sessione non revocata né scaduta, utente attivo e con lo stesso ruolo, `stats:read`, gruppo raggiungibile e punti vendita del token ancora nel suo perimetro, modalità UM ancora attiva se la richiesta la usava. Altrimenti la riga finale è `error` `UNAUTHENTICATED` e nessun dato esce; il servizio è fermato.
+- **Annullamento e riavvio.** Chiudere la connessione (annullare la richiesta) ferma la lettura e rilascia gli slot. Un ricaricamento della pagina riparte da capo; non c'è ripresa. Un rilascio del servizio taglia gli stream in corso (tolleranza di 20–35 secondi): il client vede un errore e riprova.
+- **Esempio** (corpo come in `/stats/query`):
+  ```
+  {"type":"progress","done":0,"total":53}
+  {"type":"progress","done":1,"total":53}
+  ...
+  {"type":"progress","done":53,"total":53}
+  {"type":"result","data":{"meta":{...},"results":{...}}}
+  ```
+
+### POST /v1/groups/{groupId}/stats/export
+Passo ST5b. Il server ricalcola le query e restituisce **un file** (CSV, Excel o PDF) con le tabelle e i grafici descritti dal client: i numeri non arrivano mai dal browser, che manda la stessa query della pagina più la descrizione del report (titoli, colonne, grafico).
+- **Autenticazione e permesso:** come `/stats/query` (Bearer backoffice, `stats:read`, gruppo come ogni route di gruppo). Stesso perimetro: `query.places` è verificato come `places` della query (id fuori perimetro o inesistente `404`, perimetro di oltre 1 000 punti vendita senza `query.places` `422 tooMany`). Non aperta alla chiave di negozio né alle API pubbliche.
+- **Limiti:** `application/json`, al più 64 KB. **Due contatori per utente**: quello condiviso con la query (30 al minuto, `RATE_LIMIT_STATS_PER_USER`) e uno proprio dell'export (**6 al minuto**, `RATE_LIMIT_STATS_EXPORT_PER_USER`, bucket `stats-export:user`): oltre `429 RATE_LIMITED` con `Retry-After`. Lo slot "in corso" (2 per utente, 6 per gruppo) è lo stesso delle query: un export e una query dello stesso utente contano insieme. Il servizio scrive al più 2 export alla volta per replica e il backend ne tiene al più **2 per processo** (route a risposta unica e in stream insieme, `STATS_MAX_EXPORTS_PER_PROCESS`): oltre `503 BUSY` con `Retry-After`. **Dal passo ST10 ogni utente ha al più 1 export in corso e ogni gruppo 1** (per processo, route a risposta unica e in stream insieme; valgono anche per l'export del report avanzato e del confronto): un secondo è `429 RATE_LIMITED` con `Retry-After: 5`, **prima** di leggere un solo dato. File massimo 15 MB (risposta unica) e PDF di al più 300 pagine: oltre `503 STATS_TOO_HEAVY`. Dal passo ST7b l'estrazione dei dati può durare fino a 15 minuti (oltre `504 STATS_TIMEOUT`); la risposta unica arriva alla fine, per vedere l'avanzamento si usa `/stats/export/stream`.
+- **Corpo:**
+
+  | Campo | Tipo | Regola |
+  |---|---|---|
+  | `format` | stringa | `csv`, `xlsx` o `pdf` |
+  | `query` | oggetto | esattamente il corpo di `/stats/query` (stesse regole, errori con prefisso `query.`), quindi anche `period` (passo ST6) e le nuove misure, dimensione e livello `document` con i loro `422` (`query.period` `conflict`/`unknown`, `query.queries.N.dimensions` `notForDocuments`, `mixedLevels`). Con `period` il server risolve i giorni come nella query e la riga "Periodo" dell'intestazione dei file riporta i giorni risolti (`meta.period`), non il nome del periodo |
+  | `report` | oggetto | `{ title, sections }`: nessun'altra chiave |
+  | `report.title` | stringa | 1–120 caratteri |
+  | `report.sections` | array | 1–10 sezioni |
+  | `sections[].query` | stringa | l'`id` di una query di `query.queries` (la stessa query può servire più sezioni) |
+  | `sections[].title` | stringa | 1–120 caratteri (nell'Excel diventa il nome del foglio) |
+  | `sections[].columns` | array | 1–20 colonne `{ key, label, values? }`, `key` senza ripetizioni |
+  | `columns[].key` | stringa | una dimensione o una misura di quella query |
+  | `columns[].label` | stringa | 1–60 caratteri (l'intestazione) |
+  | `columns[].values` | oggetto, facoltativo | solo su una dimensione: 1–100 voci `valore grezzo → testo` (chiave e testo 1–80 caratteri) |
+  | `columns[].none` | stringa, facoltativa | solo su una dimensione (altrimenti `422` `notADimension`): il testo da scrivere dove la dimensione vale `null` (1–80 caratteri, stesse regole degli altri testi); senza, il file usa «(nessuno)» (passo ST7) |
+  | `columns[].unnamed` (dal passo ST9) | stringa, facoltativa | solo su una dimensione (altrimenti `422` `notADimension`): il testo da scrivere dove il valore **non è `null`** ma non ha una voce in `values` né un'etichetta della riga (per esempio un cliente il cui nome è cifrato, un gioco non più in catalogo): il file non scrive **mai un id grezzo**, scrive questo testo (1–80 caratteri, stesse regole degli altri testi). Senza `unnamed` il comportamento resta quello di prima |
+| `columns[].key` come campo di riga (dal passo ST8) | stringa | `productCode` o `productName`, ammessi solo se la query ha la dimensione `product`: il testo copiato nella riga della vendita (colonna di testo; vuoto se la riga non lo ha) |
+  | `columns[].ratio` (dal passo ST8) | oggetto `{ numerator, denominator }`, facoltativo | colonna **calcolata**: `numerator / denominator` di due misure della query, per ogni riga e per i totali, esatta in decimali e arrotondata commercialmente a 2 decimali; cella vuota se il denominatore è 0. Con `ratio` la `key` è un identificativo scelto dal client (`^[a-z][A-Za-z0-9]{0,39}$`, `format`; non può coincidere con una dimensione, una misura o un campo della query: `duplicate`) e la colonna è un importo; un rapporto non è una misura della query, quindi non può essere la misura di un grafico |
+  | `columns[].percent` | booleano, facoltativo | solo con `ratio` (altrimenti `422` `notARatio`): il valore è moltiplicato per 100 (una percentuale) |
+  | `columns[].emptyWhen` | stringa, facoltativa | solo su una **misura** (altrimenti `notAMeasure`): una misura della query; la cella mostra «–» quando quella misura vale 0 nella riga (per esempio un margine senza nessun costo) |
+  | `columns[].partialWhen` | oggetto `{ base, whole }`, facoltativo | solo su una **misura** (`notAMeasure`): due misure della query; se `base` è inferiore a `whole` di oltre mezzo centesimo il testo della cella riceve il suffisso «(parziale)» («(partial)» in inglese) e il numero resta |
+  | `sections[].totals` | booleano, facoltativo | riga dei totali (predefinito `true`) |
+  | `sections[].chart` | oggetto, facoltativo | `{ kind, measures, stacked? }`, solo nel PDF |
+  | `chart.kind` | stringa | `line`, `bar`, `bar-horizontal`, `pie`, `heatmap` |
+  | `chart.measures` | array | 1–6 misure distinte, della query **e** tra le colonne della sezione; `pie` e `heatmap` una sola |
+  | `chart.stacked` | booleano, facoltativo | impila le serie di `line` e `bar` (predefinito `false`, ignorato negli altri) |
+
+  Il grafico richiede dimensioni tra le colonne: `line`, `bar`, `bar-horizontal` e `pie` una query con **una sola** dimensione, `heatmap` con **due**. Ogni testo (titoli, intestazioni, `values`) deve essere senza caratteri di controllo (U+0000–U+001F, U+007F–U+009F), senza segni e incorporamenti direzionali (U+200E, U+200F, U+202A–U+202E, U+2066–U+2069) e senza i separatori di riga e paragrafo (U+2028, U+2029). Numeri e date seguono la lingua dell'utente; i testi scritti dal servizio ("Totale", "Altri", intestazione) sono in italiano se la lingua è `it`, in inglese altrimenti.
+
+  **Dal passo ST8.** Nelle tabelle con la dimensione `category` il testo di una categoria è **rientrato di due spazi per ogni livello** (`categoryLevel` della riga, dal secondo in poi), così l'albero si legge anche nel CSV e nell'Excel. Se la query ha `filters`, l'intestazione dei file ha, dopo il fuso orario, una riga per ogni filtro: «Categorie» (nomi attuali), «Operatori» e «Inviato da» (etichette; «Utente eliminato» per chi non ha etichetta, anche un utente nascosto), «Prodotti a prezzo libero» (`solo` / `esclusi`), «Filtro» (`filters.tgm`, dal passo ST9: «solo tabacchi, giochi e monopolio»); le liste mostrano i primi 10 nomi poi «e altri N». I nomi vengono da `meta.filters`, mai da testi del client.
+- **Esempio:**
+  ```json
+  { "format": "pdf",
+    "query": { "from": "2026-11-01", "to": "2026-11-30", "queries": [
+      { "id": "byDay", "measures": ["revenue", "salesCount"], "dimensions": ["day"] },
+      { "id": "byType", "measures": ["revenue"], "dimensions": ["documentType"] } ] },
+    "report": { "title": "Vendite di novembre", "sections": [
+      { "query": "byDay", "title": "Venduto per giorno",
+        "columns": [ { "key": "day", "label": "Giorno" }, { "key": "revenue", "label": "Venduto" }, { "key": "salesCount", "label": "Vendite" } ],
+        "chart": { "kind": "line", "measures": ["revenue"], "stacked": false } },
+      { "query": "byType", "title": "Per documento", "totals": true,
+        "columns": [ { "key": "documentType", "label": "Documento", "values": { "receipt": "Scontrino", "invoice": "Fattura" } }, { "key": "revenue", "label": "Venduto" } ],
+        "chart": { "kind": "pie", "measures": ["revenue"] } } ] } }
+  ```
+- **Risposta `200`:** il file, non l'envelope `{ data }`. Intestazioni: `Content-Type` (`text/csv; charset=utf-8`, `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`, `application/pdf`), `Content-Length`, `Content-Disposition: attachment; filename="stats-2026-11-01_2026-11-30.pdf"`, `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`. Il nome è `stats-<from>_<to>.<estensione>` se `query.from` e `query.to` sono due date `AAAA-MM-GG`, `stats.<estensione>` altrimenti (anche con un `period` relativo); nessun testo del client entra nell'intestazione se non corrisponde a quel formato. `Content-Disposition` è esposta dal CORS (il backoffice la legge per dare il nome al file). **Il file non dice nulla della modalità UM**: né una riga né il nome del file; con la modalità attiva i numeri includono i non fiscali come nella query.
+  - **CSV:** UTF-8 con BOM, separatore `;`, fine riga CRLF, ogni testo tra virgolette, numeri senza raggruppamento con il separatore decimale della lingua; solo i dati (nessun grafico).
+  - **Excel:** un foglio per sezione, numeri come celle numeriche con il formato del tipo; solo i dati (nessun grafico).
+  - **PDF:** A4 (orizzontale con una sezione di oltre 6 colonne), titolo, intestazione (periodo con i giorni risolti da `meta.period`, orario se `fromTime`/`toTime`, punti vendita, fuso orario, data di generazione), per ogni sezione grafico e tabella con la riga dei totali; numerazione "Pagina n di m". Font standard Helvetica: i caratteri fuori da WinAnsi (Windows-1252) diventano `?`.
+  - Con più di `limit` righe l'ultima è la somma "Altri" e sotto la tabella compare una nota.
+- **Errori:**
+  - `401`, `403`, `404`, `413`, `415`, `429` come la query.
+  - `422 VALIDATION_ERROR` con `details` per campo (`report.sections.0.columns.2.key`; gli errori della query hanno il prefisso `query.`). Dal backend: `(body)` (`required`, `type`), una chiave del corpo che non è `format`, `query`, `report` (`unknown`), `format` (`required`, `unknown`), `query` e `report` (`required`, `type`), `query.places` e `query.places.N` (`type`, `required`, `tooMany`, `format`). Dal servizio:
+
+    | `issue` | quando |
+    |---|---|
+    | `unknown` | chiave non ammessa (a ogni livello), `format` fuori dall'elenco, `chart.kind` fuori dall'elenco |
+    | `type` | tipo sbagliato |
+    | `size` | lunghezza o numero di voci fuori dai limiti, più misure in un `pie` o `heatmap`, `values` vuoto o con più di 100 voci |
+    | `format` | testo con caratteri di controllo, direzionali o separatori di riga; `key` di una colonna `ratio` che non rispetta `^[a-z][A-Za-z0-9]{0,39}$` |
+    | `unknownQuery` | `sections[].query` non è un `id` di `query.queries` |
+    | `notInQuery` | `columns[].key` (o una misura del grafico) non è una dimensione/misura di quella query, `productCode`/`productName` senza la dimensione `product`, oppure una misura di `ratio`, `emptyWhen` o `partialWhen` che non è della query |
+    | `duplicate` | `key` di colonna o misura del grafico ripetuta; `key` di una colonna `ratio` uguale a una dimensione, una misura o un campo della query |
+    | `notADimension` | `values`, `none` o `unnamed` (dal passo ST9) su una colonna che non è una dimensione |
+    | `notARatio` | `percent` su una colonna senza `ratio` (passo ST8) |
+    | `notAMeasure` | `emptyWhen` o `partialWhen` su una colonna che non è una misura della query (passo ST8) |
+    | `notInColumns` | una misura del grafico non è tra le colonne della sezione |
+    | `chartNeedsDimensions` | il grafico non ha le dimensioni che richiede, o non sono tra le colonne (`field` = `…chart.kind`) |
+    | `tooManyCategories` | il grafico avrebbe troppe categorie: `line` oltre 400, `bar` e `bar-horizontal` oltre 200, `heatmap` oltre 2 000 celle (`field` = `…chart`). Il `pie` non si rifiuta: oltre 30 fette le più piccole sono sommate in "Altri" |
+  - `502 PROVIDER_ERROR` (risposta inattesa del servizio, anche un tipo di file diverso dal formato chiesto), `503 STATS_TOO_HEAVY` (un giorno contabile che non si legge nel tempo limite, oltre 200 000 chiavi di raggruppamento, file oltre 15 MB, PDF oltre 300 pagine o scrittura oltre il limite di memoria: ridurre periodo, punti vendita o righe), `503 BUSY` (servizio occupato: già 2 export in scrittura su quella replica o su quel processo del backend, `Retry-After`), `503 STATS_UNAVAILABLE` (servizio non configurato o cluster non disponibile), `504 STATS_TIMEOUT` (oltre i 15 minuti). Come per la query, a estrazione finita il backend rifà la verifica dei diritti dell'utente (sessione, ruolo, `stats:read`, gruppo, punti vendita, modalità UM): se non vale più, `401` e il file non esce.
+
+### POST /v1/groups/{groupId}/stats/export/stream
+Passo ST7b. L'export di `/stats/export` con l'avanzamento. Corpo, autenticazione, permesso, perimetro, validazione, due contatori al minuto (30 e 6) e slot sono **quelli di `/stats/export`**; gli errori **prima** dello stream sono le normali risposte JSON (anche `429` con già un export in corso dell'utente o del gruppo, dal passo ST10, `503 BUSY` con già 2 export in corso nel processo del backend, `429` con già 3 stream del gruppo, `503 BUSY` con già 12 stream nel processo).
+- **Risposta `200`:** come `/stats/query/stream` (`application/x-ndjson; charset=utf-8`, non compressa, `no-store`, `nosniff`, `X-Accel-Buffering: no`), più `Content-Disposition: attachment; filename="..."` con lo stesso nome di `/stats/export` (`stats-<from>_<to>.<ext>`, altrimenti `stats.<ext>`), esposto dal CORS: il file è nel corpo, ma il nome si legge dall'header dello stream.
+- **Righe (dal passo ST10):** `progress` (come nella query, con heartbeat ogni 15 secondi), poi le righe del file e **una sola riga finale** (`fileEnd` o `error`):
+
+  | Riga | Quando |
+  |---|---|
+  | `{"type":"fileStart","contentType":"text/csv; charset=utf-8"}` | **una sola**, prima dei byte del file. `contentType` è quello del formato chiesto (`text/csv; charset=utf-8`, `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`, `application/pdf`); un tipo diverso è un errore |
+  | `{"type":"fileChunk","base64":"..."}` | zero o più, **in ordine**: un pezzo del file in base64, di **al più 1 MiB** di byte (la riga arriva a circa 1,4 MB; oltre 2 MB il backend chiude lo stream con un errore). Il file è inviato **mentre il servizio lo produce**, aspettando il client: un lettore lento rallenta la produzione invece di riempire la memoria |
+  | `{"type":"fileEnd","bytes":123456}` | **ultima riga** di un export riuscito: `bytes` è la dimensione del file e deve essere la somma dei pezzi ricevuti |
+  | `{"type":"error","error":{ code, message, details? }}` | **ultima riga** di un errore dopo l'inizio dello stream, con i codici della query più `STATS_TOO_HEAVY` per un file troppo grande; `UNAUTHENTICATED` se la verifica finale dei diritti fallisce. **Se l'errore arriva dopo `fileStart` il client scarta quanto ha ricevuto**: senza `fileEnd` non c'è nessun file |
+
+  **Tetti (dal passo ST10).** Il file di uno stream è al più **200 MiB** (`STATS_TOO_HEAVY` oltre; il file di una route a risposta unica resta a 15 MB); l'intero stream di un export, righe e a capo compresi, al più **280 MiB** e ogni riga al più 2 MiB (gli stream delle query restano a 24 MB). Un foglio XLSX contiene al più **1 048 575 righe** (oltre, `STATS_TOO_HEAVY` con il consiglio di usare il CSV o un periodo più breve); il PDF resta a 15 MB e 300 pagine. Il backend scrive ogni riga appena arriva e se il client **non legge per 60 secondi** taglia lo stream e abbandona quello del servizio. Un client che aspettava l'unica riga `file` deve passare a `fileStart`, `fileChunk` e `fileEnd` (la forma a risposta unica non cambia).
+
+  Il client decodifica ogni `base64` man mano che arriva e salva il file con il nome dell'header. Annullare la richiesta ferma la lettura e la scrittura.
+
+### POST /v1/groups/{groupId}/stats/advanced-report
+Passo ST10 (decisioni dell'utente del 2026-12-01: route dedicata, forme fisse azienda → punto vendita → giorno con i subtotali dal server, dettaglio per giorno in pagina fino a 62 giorni, log delle sale in sola lettura). Il report avanzato: per il periodo e il perimetro scelti, un **elenco fisso di voci** per il totale generale, per ogni azienda, per ogni punto vendita e, a richiesta, per ogni giorno di ogni punto vendita. Le voci sono quelle di un conto economico del locale (venduto, incassato, coperti, sconti, IVA per aliquota, tipi di pagamento, canali, sale, operatori, dispositivi, ...) e **non si compongono col client**: le query sono fisse nel servizio, il corpo sceglie solo periodo, punti vendita, filtri e cosa includere. Ogni numero è una somma esatta come nelle altre statistiche; i subtotali (punto vendita, azienda, totale) sono sommati dagli **stessi accumulatori** delle righe (mai somme di valori già arrotondati), quindi i punti vendita sommano all'azienda e le aziende al totale.
+- **Autenticazione, permesso e perimetro:** come `/stats/query` (Bearer backoffice, `stats:read`, gruppo come ogni route di gruppo; `places` verificato contro il perimetro, fuori perimetro `404`). Non aperta alla chiave di negozio né alle API pubbliche.
+- **Limiti:** `application/json`, al più 64 KB; stesso contatore al minuto della query (30 per utente) e stessi slot "in corso" (2 per utente, 6 per gruppo); un periodo di al più 366 giorni; la richiesta può durare fino a 15 minuti. Il report con `days: true` legge **un punto vendita alla volta** (e un punto vendita il cui periodo supera il budget di chiavi si legge in due metà, ricorsivamente fino a un giorno), così la memoria è quella di un solo punto vendita; oltre 200 000 gruppi tenuti insieme, o un giorno di un punto vendita che non si legge nel tempo limite: `503 STATS_TOO_HEAVY`.
+- **Corpo** (validato per allowlist; ogni altra chiave `422` `unknown`):
+
+  | Campo | Tipo | Regola |
+  |---|---|---|
+  | `from`, `to` / `period` | come in `/stats/query` | periodo in giorni contabili o relativo (alternativi, stesse regole e stessi `422`) |
+  | `fromTime`, `toTime` | `HH:MM`, facoltativi | restringono il primo e l'ultimo giorno |
+  | `places` | array di id, facoltativo | 1–1 000 id distinti nel perimetro |
+  | `filters` | oggetto, facoltativo | solo `operators` (1–100 id di utente: le vendite fatte da loro e i log delle loro operazioni) e `customers` (1–50 id di cliente); ogni altra chiave `422` `filters.<chiave>` `unknown`. Con `operators` o `customers` le **note di credito e le fatture differite non si calcolano** (un documento non ha né operatore né cliente): compaiono in `omitted` e il file lo scrive in una nota. `customers` con `logs: true` è `422` `filters.customers` `notForLogs` (un log non ha un cliente) |
+  | `days` | booleano, predefinito `false` | blocchi per ogni punto vendita e giorno. **Nella pagina** (questa route e `/stream`) solo fino a **62 giorni** e **62 × 50 giorni-punto vendita**: oltre `422` `days` `tooManyDays` o `tooManyPlaceDays`; il dettaglio per giorno di un periodo più lungo si chiede all'**export** (nessun limite oltre i 366 giorni del periodo) |
+  | `categories`, `products` | booleani, predefinito `false` | per ogni punto vendita, **sul periodo intero** (nessuna colonna per giorno): tabella delle categorie (con il livello nell'albero) e dei prodotti (venduto di riga e quantità; al più 1 000 righe, il resto sommato in una riga `__others__`) |
+  | `logs` | booleano, predefinito `false` | il riepilogo dei log delle sale (16 misure del livello `log`) per ogni punto vendita, azienda e totale, sul periodo intero e mai per giorno |
+
+- **Risposta `200`:**
+  ```json
+  { "data": {
+    "meta": { "source": "raw", "timezone": "Europe/Rome", "um": false, "places": [{ "id": "665f1c2e9b1d4a0012ab34b3", "name": "Bar Centrale" }], "period": { "from": "2026-11-01", "to": "2026-11-30" } },
+    "blocks": {
+      "grand": { "items": [
+        { "id": "sales", "columns": ["revenue", "salesCount", "averageTicket"], "rows": [{ "key": null, "label": null, "values": { "revenue": 41779.74, "salesCount": 2310, "averageTicket": 18.09 } }] },
+        { "id": "settlement", "columns": ["revenue", "unpaid", "collected"], "rows": [{ "key": null, "label": null, "values": { "revenue": 41779.74, "unpaid": 120, "collected": 41659.74 } }] },
+        { "id": "vat", "columns": ["lineRevenue", "lineNet", "lineTax"], "rows": [{ "key": "10", "label": null, "values": { "lineRevenue": 35000, "lineNet": 31818.18, "lineTax": 3181.82 } }] } ] },
+      "companies": [{ "id": "665f1c2e9b1d4a0012ab3001", "label": "Ristoranti Srl", "block": { "items": [] } }],
+      "places": [{ "id": "665f1c2e9b1d4a0012ab34b3", "name": "Bar Centrale", "companyId": "665f1c2e9b1d4a0012ab3001", "block": { "items": [] },
+        "categories": { "id": "categories", "columns": ["lineRevenue", "quantity"], "rows": [{ "key": "6650000000000000000000a1", "label": "Pizze", "level": 0, "values": { "lineRevenue": 12000, "quantity": 800 } }] } }],
+      "days": [{ "place": "665f1c2e9b1d4a0012ab34b3", "day": "2026-11-01", "block": { "items": [] } }] },
+    "logs": { "included": true, "retentionDays": 30, "beyondRetention": true },
+    "omitted": [] } }
+  ```
+  (i blocchi vuoti sono abbreviati). `blocks.days` c'è solo con `days: true` e ha un elemento per ogni punto vendita e giorno **in cui c'è qualcosa** (ordine: punto vendita, poi giorno); `categories` e `products` solo con i rispettivi interruttori.
+- **Le voci di un blocco** (`items[].id`, in quest'ordine; `columns` sono le misure del livello, `rows` le righe con `key` e `label` della dimensione, o una sola riga con `key: null` per le voci senza dimensione; ogni riga ha `values` con tutte le misure della voce, 0 dove manca):
+  - `sales` (venduto, numero di vendite, scontrino medio), `settlement` (**venduto, non riscosso, incassato = venduto − non riscosso**), `covers` (coperti, media a coperto), `tips` (mance, numero, servizio), `discounts` (sconto sullo scontrino, sconto di riga, righe sconto, sconto totale, vendite scontate, sconto medio, maggiorazioni e loro numero: le tre forme di sconto), `refunds` e `canceled` (resi e annullate, **a parte**, mai sommati né sottratti al venduto), `taxTotals` (imponibile e imposta delle vendite);
+  - per dimensione, ognuna con le sue righe ordinate per la prima misura decrescente (le aliquote dalla più bassa): `documentTypes` (tipo documento con vendite, venduto, contanti, elettronico, assegno, buoni, non riscosso, credito fidelity; il tipo `quote` compare **solo con l'elevazione UM**), `paymentMethods` (importo per metodo di pagamento), `paymentTypes`, `channels` (**un solo canale per vendita**, la priorità del canale d'ordine: le righe sommano al totale), `rooms` (con il nome della sala dalla configurazione del punto vendita), `operatorsTakings` (per incasso, `userId`), `operatorsSent` (per invio, `sentBy`: venduto di riga e commissione), `operatorsTable` (per tavolo, `table.userId`) e `operatorsDelivery` (per consegna, `delivery.userId`: **nessuna voce per appuntamento**), `devices`, `tgm` (tabacchi, giochi e monopolio: **solo se c'è almeno una riga**), `productKinds` (cibo, bevande, altro), `vat` (**imponibile e IVA per aliquota calcolati dalle righe**: venduto di riga, imponibile, IVA);
+  - `taxReconciliation` (**solo se non è zero**): la differenza tra imponibile e IVA **dei totali di vendita** e quelli **delle righe** (`taxableDifference`, `taxDifference`); le righe sono la fonte, i totali di vendita possono differire di qualche euro;
+  - `creditNotes` e `deferredInvoices` (note di credito e fatture differite TD24: importo e numero, **a parte** dal venduto, mai sommati né sottratti; non nei blocchi con filtro `operators` o `customers`, vedi `omitted`);
+  - `logs` (solo con `logs: true`, sul totale, sull'azienda e sul punto vendita, **mai nel blocco di un giorno**).
+  Nei blocchi dei giorni c'è lo stesso elenco meno `logs`, `categories` e `products`.
+- **`logs`:** `included` (se i log sono stati chiesti), `retentionDays` (30: il legacy tiene i log delle sale circa 30 giorni) e `beyondRetention` (vero se il periodo comincia prima: i log coprono solo l'ultima parte, la pagina e i file lo avvertono).
+- **Errori:** come `/stats/query`, più `422` `days` `tooManyDays` e `tooManyPlaceDays` (solo route di pagina) e `422` `filters.customers` `notForLogs`; `days`, `categories`, `products` e `logs` non booleani `422` `type`.
+
+### POST /v1/groups/{groupId}/stats/advanced-report/stream
+Il report avanzato con l'**avanzamento**: stesso corpo, stessa autenticazione, stesso perimetro, stessi limiti e slot di `/stats/advanced-report` e stesso formato delle righe di `/stats/query/stream` (`progress` con `done`/`total` in unità di lettura, heartbeat ogni 15 secondi, un'unica riga finale `result` con lo stesso `data` o `error`; 3 stream per gruppo e 12 per processo). Gli errori `422` (anche `tooManyDays` e `tooManyPlaceDays`) e `404` arrivano **prima** dello stream come risposte JSON. Verifica finale dei diritti prima di consegnare `result`.
+
+### POST /v1/groups/{groupId}/stats/advanced-report/export
+Il file del report avanzato. Corpo `{ "format": "csv" | "xlsx" | "pdf", "query": { … }, "report"?: { … } }`: `query` è **esattamente il corpo di `/stats/advanced-report`** (gli errori hanno il prefisso `query.`); `report`, se presente, deve essere un oggetto ed è ignorato (il layout è fisso). Stessi permesso, perimetro, limiti e contatori dell'export generico (30 e **6 al minuto** per utente, 1 export in corso per utente e per gruppo `429 RATE_LIMITED`, 2 per processo `503 BUSY`), risposta e intestazioni come `/stats/export` (`Content-Disposition` con `stats-<from>_<to>.<ext>`). **Con `days: true` non c'è il limite dei 62 giorni**: il file ha il dettaglio per giorno su tutto il periodo (fino a 366 giorni).
+- **CSV e XLSX in formato lungo**, una riga per valore: colonne **Azienda, Punto vendita, Giorno, Voce, Valore, Aliquota**. `Voce` è il percorso «voce › nome della riga › misura» (per esempio «Operatori per tavolo › Rossi Mario › Venduto»); `Giorno` è vuoto per il totale, l'azienda e il punto vendita (il totale generale ha «Totale» in `Azienda`, il subtotale di un'azienda ha il suo nome in `Azienda` e «Totale» in `Punto vendita`); `Aliquota` è valorizzata solo per le righe di «Imponibile e IVA per aliquota». Ordine: righe dell'intestazione (titolo, periodo, orario, punti vendita, fuso, filtri, data di generazione), totale generale, aziende, punti vendita con categorie e prodotti, poi i giorni punto vendita per punto vendita. Il file non contiene mai un id: dove un nome manca scrive «(sconosciuto)», dove la dimensione vale `null` «(nessuno)». Una nota in fondo avverte se i log coprono meno del periodo e se le note di credito e le fatture differite sono escluse da un filtro. L'XLSX ha **un solo foglio** (al più **1 048 575 righe**: oltre `503 STATS_TOO_HEAVY` con il consiglio di usare il CSV o un periodo più breve); il file si scrive **a pezzi mentre si legge** e non sta mai intero in memoria.
+- **PDF:** una sezione per ogni soggetto (totale generale, ogni azienda, ogni punto vendita con le sue categorie e i suoi prodotti), tabella voce / valore / aliquota; **senza il dettaglio per giorno** (c'è nel CSV e nell'XLSX). Tetti: 15 MB e 300 pagine.
+- **Tetti:** la risposta unica fino a 15 MB; `503 STATS_TOO_HEAVY` oltre.
+- **Errori:** quelli di `/stats/export` (`422` con prefisso `query.`, `404`, `429`, `503`, `504`, verifica finale `401`).
+
+### POST /v1/groups/{groupId}/stats/advanced-report/export/stream
+L'export del report avanzato con l'avanzamento e il file **a pezzi**: righe `progress`, poi `fileStart`, `fileChunk` e `fileEnd` come in `/stats/export/stream` (file di al più 200 MiB, stream di al più 280 MiB, 60 secondi di stallo del lettore, la riga `error` finale scarta il file ricevuto). L'avanzamento copre le due letture dell'export (il report e, con `days`, i giorni punto vendita per punto vendita). Stessi corpo, limiti, contatori, slot e verifica finale (prima di `fileStart` e di `fileEnd`) di `/stats/advanced-report/export`.
+
+### POST /v1/groups/{groupId}/stats/compare
+Passo ST10 (decisione dell'utente del 2026-12-01: confronto tra **due perimetri liberi**, ciascuno con il proprio periodo e i propri punti vendita e operatori). Il servizio legge il lato A e poi il lato B con lo stesso esecutore a blocchi di una query (stessi numeri di `/stats/query` per quel perimetro) e restituisce, per ogni query, le righe sull'**unione delle chiavi** dei due lati con **A, B, differenza e percentuale** per ogni misura.
+- **Autenticazione e permesso:** come `/stats/query`. **Il perimetro si verifica per entrambi i lati**: ogni id di `a.places` e di `b.places` fuori perimetro o inesistente è `404`; il token interno porta l'unione dei punti vendita nominati (l'intero perimetro se un lato non ne nomina).
+- **Limiti:** `application/json`, al più 64 KB; contatore e slot della query; ogni lato ha le regole e i limiti di una query (periodo di al più 366 giorni, `queries` 1–10 uguali per i due lati, 2 dimensioni, 200 000 chiavi per lato); può durare fino a 15 minuti.
+- **Corpo** (allowlist: `a`, `b`, `queries`):
+
+  | Campo | Tipo | Regola |
+  |---|---|---|
+  | `a`, `b` | oggetto, obbligatori | il corpo di `/stats/query` **senza `queries`** (`from`/`to` o `period`, `fromTime`, `toTime`, `places`, `filters`); i due perimetri sono liberi (uguali, sovrapposti o diversi); `queries` dentro un lato è `422` `a.queries` `unknown`. Gli errori di un lato hanno il prefisso `a.` o `b.` (`a.period`, `b.places.0`, `b.filters.customers`) |
+  | `queries` | array, 1–10 | le query lette per **entrambi** i lati, come in `/stats/query` (errori `queries.N...`) |
+
+- **Risposta `200`:**
+  ```json
+  { "data": {
+    "meta": { "a": { "period": { "from": "2026-10-01", "to": "2026-10-31" }, "places": [] }, "b": { "period": { "from": "2026-11-01", "to": "2026-11-30" }, "places": [] } },
+    "results": {
+      "total": { "rows": [{ "values": { "revenue": { "a": 38000, "b": 41779.74, "diff": 3779.74, "pct": 9.95 } }, "presence": "both", "others": false }],
+        "totals": { "revenue": { "a": 38000, "b": 41779.74, "diff": 3779.74, "pct": 9.95 } }, "truncated": { "a": false, "b": false } },
+      "byDay": { "rows": [{ "dayIndex": 1, "dayA": "2026-10-01", "dayB": "2026-11-01", "values": { "revenue": { "a": 1200, "b": 0, "diff": -1200, "pct": -100 } }, "presence": "both", "others": false }], "totals": {}, "truncated": { "a": false, "b": false } } } } }
+  ```
+  Ogni **misura** è `{ a, b, diff, pct }`: `diff` = B − A **esatta** (decimali, mai sottrazione binaria) e `pct` = (B − A) / A × 100 **esatta e arrotondata commercialmente a 2 decimali** (metà lontano da zero), **`null` se A è 0** (nessuna base). Una chiave che un lato non ha vale 0 per quel lato e `presence` dice dove c'è (`both`, `a`, `b`). Le righe sono quelle di A nel loro ordine, poi quelle che ha solo B; con la dimensione **`day` le righe sono allineate per numero del giorno** (`dayIndex` 1…n dall'inizio di ciascun periodo, nessun campo `day`; `dayA` e `dayB` sono le date, `null` dove un periodo non ha quel giorno), così due periodi di date diverse si sovrappongono su un grafico; la riga `__others__` di ciascun lato (le chiavi oltre `limit`) si confronta **come una riga a sé**, non per chiave, ed è l'ultima (`others: true`). I `totals` di ogni misura sono su tutti i gruppi di ciascun lato. `truncated` dice quale lato ha superato `limit`. Le altre colonne delle righe (`<dimensione>`, `<dimensione>Label`, `…Hidden`, `productCode`...) sono quelle di una query.
+- **Errori:** come `/stats/query`, con i campi prefissati da `a.`, `b.` e `queries.`; `422` `a` o `b` `required`/`type`.
+
+### POST /v1/groups/{groupId}/stats/compare/stream
+Il confronto con l'avanzamento: stesso corpo, autenticazione, perimetro (entrambi i lati), limiti e slot di `/stats/compare`; righe `progress` (un solo conteggio per i due lati: i blocchi del lato A, poi quelli del B), heartbeat, un'unica riga finale `result` (lo stesso `data`) o `error`; 3 stream per gruppo e 12 per processo; verifica finale dei diritti prima di `result`.
+
+### POST /v1/groups/{groupId}/stats/compare/export
+Il confronto come file. Corpo `{ "format", "query": { "a", "b", "queries" }, "report"?: { "title", "sections" } }`: `query` è esattamente il corpo di `/stats/compare` (errori con prefisso `query.`, `query.a.places`, `query.b.filters`...); `report` è facoltativo e ha la forma di quello dell'export generico (`title`, `sections` con `query`, `title`, `columns`, `totals`; un `chart` si accetta e si ignora: una tabella di confronto non ha grafici). **Senza `report` il file ha una tabella per query** (titolo «Comparison») con le dimensioni e le misure col loro nome. Per ogni **misura** la tabella ha **quattro colonne**: `<nome> (A)`, `<nome> (B)`, `<nome> Δ` e `<nome> %` (la percentuale con il simbolo e «–» dove A è 0); con la dimensione `day` le colonne `day` (numero del giorno), `dayA` e `dayB` (le date). Una sezione ha al più 20 colonne **dopo** l'espansione (`422` `report.sections.N.columns` `size`); una query con molte misure senza `report` si divide in più tabelle. L'intestazione ha le righe di ciascun lato con il prefisso «A · » e «B · » (periodo, orario, punti vendita, fuso, filtri). Limiti, contatori (30 e 6 al minuto, 1 export per utente e per gruppo, 2 per processo), intestazioni della risposta e tetti (15 MB, 300 pagine) come `/stats/export`.
+
+### POST /v1/groups/{groupId}/stats/compare/export/stream
+L'export del confronto con l'avanzamento e il file a pezzi (`fileStart`, `fileChunk`, `fileEnd`): come `/stats/export/stream`, con il corpo, i limiti e la verifica finale di `/stats/compare/export`.
+
+### PUT /v1/me/stats-um
+- **Autenticazione e permesso:** Bearer backoffice, `stats:read`.
+- **Corpo:** `{ "pin": "1234" }` (3–6 cifre, nessun'altra chiave, al più 1 KB): il PIN dell'utente.
+- **Risposta `200`:** `{ "data": { "expiresAt": "2026-11-30T18:00:00.000Z" } }`: l'elevazione vale per la sessione corrente fino a `expiresAt` (`STATS_UM_TTL_MINUTES`, default 240 minuti), sopravvive al refresh e termina con logout, revoca o scadenza della sessione e con ogni cambio del PIN dell'utente (anche da un amministratore).
+- **Errori:** `403 UM_PIN_INVALID` (PIN errato, non impostato o vuoto: risposta identica); `429 RATE_LIMITED` oltre 5 tentativi al minuto o dopo 10 PIN errati nel giorno UTC (blocco fino a fine giornata, anche col PIN giusto: `Retry-After` fino alla mezzanotte UTC). Eventi `stats.umEnabled`, `stats.umDenied` e l'allerta `stats.umLocked`.
+
+### DELETE /v1/me/stats-um
+- Toglie l'elevazione della sessione corrente: `204`, anche se non era attiva. Evento `stats.umDisabled`.
+
+`GET /v1/me` (e la risposta di `PATCH /v1/me`) porta `statsUmUntil`: scadenza ISO dell'elevazione della sessione corrente, o `null`.
+
+## CRM (`/v1`, passi ST13b e ST13c)
+
+Il CRM legge i **clienti** di un gruppo (le persone il cui id è copiato nelle vendite) e li descrive: elenco con filtri, scheda del singolo cliente, panoramica (nuovi, ricorrenti, dormienti, frequenza, concentrazione, identificazione, coorti, segmenti RFM, fedeltà) e compleanni. Tutto è calcolato **a richiesta** dal servizio interno `stats-service` (sola lettura sul nodo analytics, nessun profilo precalcolato, nessun batch notturno); il backend autentica, applica permesso e perimetro e inoltra, come per le statistiche (stesso codice di guardia: perimetro, slot, token interno, verifica finale). Funzionamento e definizioni in `doc/Technical-Guide.md` §14.13, regole di sicurezza in `doc/Security-Model.md` §11-bis.14. La pagina Clienti delle statistiche (§ "Statistiche") resta com'è.
+
+**Dal passo ST13c** il CRM ha anche **tag** (etichette dei clienti, manuali o automatici), **regole** (la condizione di un tag automatico) e **segmenti** (filtri salvati, mai scritti sul cliente): vedi "Tag, regole e segmenti (passo ST13c)" dopo i compleanni; l'elenco e la scheda dei clienti ne mostrano i tag e l'elenco e l'export li usano come filtri. Funzionamento in `doc/Technical-Guide.md` §14.14.
+
+Valgono per **tutte** le route di questa sezione:
+- **Superficie e autenticazione.** Solo `/v1` (`kind: 'user'`, `group: true`, DPoP come ogni route utente); **non aperte** alla chiave di negozio (`403`) né alle API pubbliche; il server MCP non le usa. Le letture di clienti, panoramica e compleanni sono `POST` con corpo JSON (come le statistiche: la richiesta ha troppi parametri e un termine di ricerca che non deve stare in un URL); le risorse di tag e segmenti (dal passo ST13c) sono REST normali (`GET`, `POST`, `PATCH`, `DELETE`), con le sole anteprime e la scrittura dei tag sui clienti in `POST`. Risposte sempre `Cache-Control: no-store`.
+- **Permessi.** `crm:read` (flag `crm.r` della matrice; modulo `crm`, il 14° della matrice, vedi "Gestione utenti") per query, stream e per tutto ciò che non è un file. `crm:export` per i file: **solo il SA** (con `crm.r`), mai CA e PA. **Dal passo ST13c:** `crm:manage` (flag `crm.w`) per creare, modificare ed eliminare tag e segmenti, per le anteprime e per le librerie suggerite: **solo il SA**; `crm:tag` (flag `crm.w`) per mettere e togliere i tag **manuali** ai clienti: SA, CA e PA, **dentro il proprio perimetro**. Ogni scrittura richiede anche `crm:read` (altrimenti `403`). Il tetto del ruolo contiene `crm:read` per SA, CA e PA (questi ultimi due solo se la matrice lo concede) e **non** per PSA, D ed E: per loro `403 FORBIDDEN`. Un modulo `crm` assente nella matrice di un utente non dà nessun permesso.
+- **Perimetro.** Il gruppo è quello del percorso (come ogni route di gruppo: fuori perimetro `404`). Un CA vede solo l'attività dei clienti nei punti vendita delle sue aziende, un PA nel proprio: `places` fuori perimetro o inesistente `404`, e i numeri di un cliente (visite, importi, nome copiato) sono calcolati **solo sulle vendite dei punti vendita del chiamante**. I punti vendita nel cestino restano esclusi, come nelle statistiche.
+- **Dati del contatto e margine, decisi dal server.** Compleanno, presenza di e-mail e telefono (mai i valori), punti e numero di carte, filtro `hasCard`, blocchi di fedeltà e compleanni della panoramica escono **solo** se il chiamante ha **anche** `contacts:read`; il margine per cliente **solo** se ha anche `stats:read`. Non c'è nessun parametro del client per chiederli: il backend firma l'inclusione nel token interno, e la verifica finale la ricontrolla.
+- **Chi è un cliente.** L'id copiato nella vendita (`customer._id`, `ObjectId` o 24 esadecimali); le vendite con un cliente senza id (creato al volo al punto vendita) non sono nel CRM e si contano come «copie senza anagrafica» nell'identificazione. **Sono esclusi** (da elenchi, scheda, conteggi per persona e segmenti) i clienti il cui contatto non esiste più, è nel cestino, è eliminato o ha `profilingOptOut: true` (sezione "Contatti"). Il nome è quello **copiato nelle vendite del perimetro** (il più recente non vuoto, ripulito, al più 200 caratteri), mai quello del contatto.
+- **Finestra di profilazione.** Le uscite **per persona** (elenco e scheda: visite, importi, abitudini, prodotti preferiti, margine; segmenti RFM; coorti) usano solo le vendite della finestra di `statsSettings.crmProfilingMonths` mesi (1–36, predefinito 12, vedi "Gruppi") che **termina alla fine del periodo** chiesto. I **conteggi aggregati** della panoramica (nuovi, ricorrenti, dormienti, frequenza, concentrazione) usano **tutto lo storico** delle vendite con cliente (dal 2010-01-01, `meta.historyFrom`; `meta.dataSince` è il primo giorno con una vendita con cliente trovato). Il riquadro `meta.horizon` dice quale orizzonte vale (`window` o `history`).
+- **Limiti.** `application/json`, al più 64 KB. **20 richieste al minuto per utente** (`crm:user`, un limite fisso del codice e non una variabile di ambiente, applicato prima di leggere il corpo); i file hanno **in più 6 al minuto** per utente (`crm-export:user`); dal passo ST13c tutte le **scritture** (tag, segmenti, librerie, tag sui clienti) hanno **30 al minuto** per utente (`crm-write:user`, fisso nel codice, applicato prima di leggere il corpo; la scrittura di tag sui clienti conta anche su `crm:user`): oltre `429 RATE_LIMITED` con `Retry-After`. Gli slot "in corso" (utente e gruppo), i tetti degli stream (3 per gruppo, 12 per processo) e degli export (1 per utente e per gruppo, 2 per processo) sono **quelli delle statistiche**, condivisi: una query CRM e una query di statistiche dello stesso utente contano insieme. Una richiesta può durare fino a 15 minuti (`504 STATS_TIMEOUT`).
+- **Tetti di capacità.** Al più **200 000 clienti** per richiesta (contati mentre si leggono) e il budget di memoria del processo del servizio: oltre `503 STATS_TOO_HEAVY` (ridurre il periodo o i punti vendita), servizio occupato `503 BUSY`, servizio non configurato `503 STATS_UNAVAILABLE`.
+- **Periodo.** `from` e `to` (giorni contabili `AAAA-MM-GG`, al più 366 giorni) oppure `period` relativo, alternativi, con le stesse regole e gli stessi `422` di `/stats/query` (`from`/`to` `format`, `to` `beforeFrom`/`periodTooLong`, `period` `unknown`/`conflict`). Non c'è `places` obbligatorio: senza, vale tutto il perimetro (oltre 1 000 punti vendita nel perimetro e senza `places` `422` `places` `tooMany`).
+
+**Forma comune delle risposte `200`:** `{ "data": … }`. Dove c'è `meta`:
+```json
+{ "timezone": "Europe/Rome",
+  "places": [{ "id": "665f…", "name": "Bar Centrale", "timezone": "Europe/Rome" }],
+  "period": { "from": "2026-11-01", "to": "2026-11-30" },
+  "window": { "from": "2025-12-01", "to": "2026-11-30", "months": 12 },
+  "horizon": "window", "dataSince": "2022-03-14" }
+```
+(`historyFrom` è presente solo con `horizon: "history"`.)
+
+**Forma comune delle stream.** Ogni risorsa ha la sua route `…/stream` con lo **stesso corpo, gli stessi permessi, perimetro e limiti** e il formato NDJSON delle statistiche (`application/x-ndjson; charset=utf-8`, non compressa, `no-store`, `nosniff`, `X-Accel-Buffering: no`): righe `{"type":"progress","phase":"customers","done":3,"total":12}` (le fasi sono `customers`, `sales` per l'identificazione, `customer` per la scheda; heartbeat ogni 15 secondi), poi **una** riga finale `{"type":"result","data":{…}}` (esattamente il `data` della route a risposta unica) oppure `{"type":"error","error":{ "code", "message", "details"? }}` (codici: `VALIDATION_ERROR`, `NOT_FOUND`, `FORBIDDEN`, `STATS_TOO_HEAVY`, `BUSY`, `STATS_UNAVAILABLE`, `STATS_TIMEOUT`, `PROVIDER_ERROR`, `UNAUTHENTICATED` se la verifica finale fallisce). Gli errori trovati **prima** dello stream (`401`, `403`, `404`, `413`, `415`, `422`, `429`, `503 BUSY`) sono le normali risposte JSON. Chiudere la connessione annulla la lettura. Il backoffice usa le route in stream.
+
+**Verifica finale.** Prima di consegnare `result`, `fileStart` e `fileEnd` il backend rifà la verifica delle statistiche con il permesso della route (**`crm:read`**, non `stats:read`): sessione, utente e ruolo, `crm:read`, gruppo e punti vendita ancora nel perimetro, e in più `contacts:read` se il token includeva i dati del contatto, `stats:read` se includeva il margine, e **la finestra di profilazione del gruppo invariata** (se il SA la cambia mentre la richiesta gira, la risposta non esce). Altrimenti la riga finale è `UNAUTHENTICATED` e nessun dato esce.
+
+**Errori comuni.** `401` (credenziale; a lettura finita anche per la verifica finale), `403 FORBIDDEN` (ruolo o permesso mancante, chiave di negozio), `404 NOT_FOUND` (gruppo o punto vendita fuori perimetro o inesistente; un cliente sconosciuto, senza vendite nel perimetro, escluso o opposto alla profilazione dà **lo stesso** `404` per ogni caso), `413`, `415`, `422 VALIDATION_ERROR` con `details` per campo (mai il valore: né il termine di ricerca né il cursore compaiono in un errore), `429 RATE_LIMITED` (contatori al minuto, slot in corso, stream ed export in corso; `Retry-After`), `502 PROVIDER_ERROR`, `503 STATS_TOO_HEAVY` / `BUSY` / `STATS_UNAVAILABLE`, `504 STATS_TIMEOUT`.
+
+### POST /v1/groups/{groupId}/crm/customers
+L'elenco dei clienti: i clienti con almeno una vendita nella **finestra di profilazione**, nel perimetro e non esclusi, ciascuno con i propri numeri della finestra.
+- **Permesso:** `crm:read`.
+- **Corpo** (nessun'altra chiave: `422` `unknown`):
+
+  | Campo | Tipo | Regola |
+  |---|---|---|
+  | `from`, `to` / `period` | come sopra | periodo; `to` è la fine della finestra di profilazione. Obbligatori come in `/stats/query` (`from`/`to` oppure `period`) |
+  | `places` | array | 1–1 000 id distinti di punti vendita (24 esadecimali minuscoli), nel perimetro; assente = tutto il perimetro |
+  | `search` | stringa | ricerca per **inizio del nome copiato**, 2–50 caratteri dopo il trim, senza caratteri di controllo né direzionali (U+0000–U+001F, U+007F–U+009F, U+200E/F, U+2028/9, U+202A–U+202E, U+2066–U+2069); si confronta in memoria sul nome normalizzato (NFKC, minuscolo, senza segni diacritici, spazi compressi). Mai nei log né negli errori: un termine non valido è `422` `search` `format` senza il testo |
+  | `filters.status` | stringa | `new` (prima visita della finestra nel periodo), `returning` (visite prima del periodo e nel periodo), `dormant` (visite nella finestra ma nessuna nel periodo) |
+  | `filters.segment` | stringa | uno degli 11 segmenti RFM (`champions`, `loyal`, `potentialLoyalist`, `newCustomers`, `promising`, `needAttention`, `aboutToSleep`, `atRisk`, `cantLoseThem`, `hibernating`, `lost`) |
+  | `filters.minVisits`, `maxVisits` | intero ≥ 0 | visite della finestra; `max` minore di `min` `422` `beforeMin` |
+  | `filters.minRevenue`, `maxRevenue` | numero ≥ 0 | venduto della finestra (euro) |
+  | `filters.minDaysSinceLastVisit`, `maxDaysSinceLastVisit` | intero ≥ 0 | giorni dall'ultima visita alla fine del periodo |
+  | `filters.hasCard` | booleano | ha (o non ha) almeno una carta fedeltà; **solo con `contacts:read`**, altrimenti `422` `filters.hasCard` `forbidden` |
+  | `filters.tags` | oggetto | (passo ST13c) `{ "match": "all" \| "any", "ids": ["<id>", …] }`: 1–20 id **distinti** di tag del gruppo (24 esadecimali minuscoli); `all` = il cliente ha **tutti** quei tag, `any` = **almeno uno** (manuali, conquistati o dinamici). `match`/`ids` `required`, `enum`, `type`, `tooMany`, `format`, `incorrect` (id ripetuto); un id che non è un tag del gruppo `422` `filters.tags.ids.N` `incorrect`; un tag che dipende dai dati del contatto senza `contacts:read` `422` `unavailable` |
+  | `filters.segmentId` | stringa | (passo ST13c) l'id di un **segmento salvato** (24 esadecimali minuscoli): il backend legge il filtro salvato e lo manda al servizio, **il client non manda mai un filtro**. Inesistente `422` `incorrect`; un segmento che usa dati del contatto senza `contacts:read`, il margine senza `stats:read` o un tag che dipende dai dati del contatto senza `contacts:read` `422` `unavailable` (mai un filtro scartato in silenzio); `type`/`format`. Non si combina con `filters.segment` (il segmento RFM in testo): insieme `422` `filters.segmentId` `incorrect`; un `filters.segment` che è un oggetto `422` `notAllowed` |
+  | `sort` | stringa | `name` (predefinito), `lastSale`, `visits`, `revenue`, `daysSinceLastVisit`; altro `422` `unknown` |
+  | `direction` | stringa | `asc` o `desc`; predefinita `asc` per `name` e `daysSinceLastVisit`, `desc` per gli altri. L'ordine è totale (a parità, per id crescente) |
+  | `limit` | intero | 1–200, predefinito 50 |
+  | `cursor` | stringa | quello di `page.nextCursor`: **opaco**, al più 200 caratteri, valido solo per lo stesso `sort`; uno diverso `422` `cursor` `format` |
+
+  Tutti i filtri sono opzionali e valgono insieme (in AND). Gli stessi campi (tranne `limit` e `cursor`) servono all'export. Dal passo ST13c il corpo **non ammette** le chiavi `tagging`, `earned`, `ruleScopes` e `stale` (le scrive solo il backend verso il servizio: `422` `unknown`). Con `filters.tags` o `filters.segmentId` il filtro restringe l'elenco **prima** dell'ordinamento e della pagina (i `totals` sono quelli dei clienti che lo passano); senza, i tag si calcolano solo per le righe della pagina restituita.
+- **Esempio:**
+  ```json
+  { "period": "last30days", "places": ["665f…"], "search": "mar", "filters": { "status": "returning", "minVisits": 2 }, "sort": "revenue", "limit": 50 }
+  ```
+- **Risposta `200`:**
+  ```json
+  { "data": {
+      "meta": { "timezone": "Europe/Rome", "places": [ … ], "period": { "from": "2026-11-01", "to": "2026-11-30" }, "window": { "from": "2025-12-01", "to": "2026-11-30", "months": 12 }, "horizon": "window", "dataSince": "2025-12-03" },
+      "items": [ { "id": "665f1c2e9b1d4a0012ab34ce", "name": "Mario Rossi", "status": "returning", "segment": "loyal",
+          "visits": 14, "visitsInPeriod": 3, "sales": 17, "revenue": 412.5, "revenueInPeriod": 96, "averageTicket": 24.26, "averagePerVisit": 29.46,
+          "firstVisit": "2025-12-03", "lastVisit": "2026-11-27", "daysSinceLastVisit": 3,
+          "margin": { "amount": 151.2, "coverage": 0.9731 },
+          "contact": { "hasEmail": true, "hasPhone": false, "points": 120, "cards": 1 },
+          "tags": [ { "id": "665f1c2e9b1d4a0012ab3401", "origin": "dynamic" }, { "id": "665f1c2e9b1d4a0012ab3402", "origin": "manual" } ] } ],
+      "page": { "limit": 50, "hasMore": true, "nextCursor": "WyJtYXJpbyIsIjY2NWYuLi4iXQ" },
+      "totals": { "customers": 214, "visits": 1830, "sales": 2104, "revenue": 51240.8 },
+      "rfm": { "method": "quintiles", "customers": 523, "discriminating": { "recency": true, "frequency": true, "monetary": true } },
+      "stale": [ { "kind": "tag", "id": "665f1c2e9b1d4a0012ab3403", "reason": "place" } ],
+      "earnedTruncated": false } }
+  ```
+  `items[].margin` solo con `stats:read` (`coverage`: quota del venduto netto delle righe con costo medio noto, 0–1; `null` se il cliente non ha venduto netto); `items[].contact` solo con `contacts:read` (mai i valori di e-mail e telefono). Le visite sono **giornate contabili distinte** del punto vendita (più scontrini nello stesso giorno sono una visita); il venduto è al netto dei resi, come nelle statistiche; gli importi sono in euro con due decimali, `averageTicket` = venduto / vendite, `averagePerVisit` = venduto / visite. `totals` somma **tutti** i clienti che passano i filtri (non solo la pagina). `rfm` dice come sono stati assegnati i segmenti (vedi `doc/Technical-Guide.md` §14.13: sotto 25 clienti `terciles`, una dimensione senza discriminazione ha `false`). Gli stati e i segmenti dell'elenco sono calcolati **dentro la finestra**.
+- **Tag, `stale` e `earnedTruncated` (passo ST13c).** I tre membri compaiono solo quando il gruppo ha almeno un tag che il chiamante può vedere (o la richiesta usa un segmento salvato); altrimenti la risposta è quella di prima.
+  - `items[].tags` è l'elenco dei tag del cliente, nell'ordine in cui `GET …/crm/tags` li dà: `id` e `origin`, **mai nome né colore** (si leggono da `GET …/crm/tags`). `origin` è `manual` (messo a mano), `earned` (conquistato: salvato la prima volta che una lettura lo ha trovato vero, o appena trovato vero in questa lettura) o `dynamic` (una regola dinamica lo trova vero **ora**, non è mai salvato). Un cliente ha tag **solo** se è nel perimetro del chiamante; una regola può guardare punti vendita fuori dal perimetro, ma il risultato è **solo** il bit «ha il tag»: i numeri di ogni riga restano quelli del perimetro del chiamante.
+  - `stale` elenca i tag e i segmenti **da rivedere**: `{ "kind": "tag" \| "segment", "id", "reason" }` con `reason` `place` (un punto vendita della regola è nel cestino o non c'è più), `product` (un prodotto citato è nel cestino o non c'è più), `tag` (un tag citato da un segmento non c'è più) o `window` (la finestra della regola è più lunga della finestra di profilazione, accorciata dopo il salvataggio). Una regola da rivedere **non dà nessun cliente** e **non toglie mai** un tag conquistato già salvato (questi restano visibili). Il backend non riscrive mai i segmenti: li segnala qui.
+  - `earnedTruncated` è `true` quando qualche tag conquistato trovato vero in questa lettura **non è stato salvato** (più di 50 000 clienti nella risposta, oltre 5 secondi di scrittura, un tag cambiato o eliminato nel frattempo, indici non disponibili, scrittura fallita): sarà salvato da una lettura successiva. La lettura **non fallisce mai** per questo.
+  - I tag conquistati si salvano dall'elenco e dalla scheda (e dalle loro stream), **dopo** la verifica finale del permesso e prima della riga `result`; gli export e le anteprime **non scrivono nulla**.
+- **Errori:** quelli comuni; `422` con `details` per campo: `(body)`/`places`/`places.N` (dal backend: `required`, `type`, `size`, `format`, `duplicate`, `tooMany`), poi dal servizio `unknown` (chiave non ammessa a ogni livello), `format` (`from`, `to`, `search`), `range` (`limit`, numeri dei filtri), `unknown` (`status`, `segment`, `sort`, `direction`), `type`, `forbidden` (`filters.hasCard`), `beforeMin`, `cursor` `format`; dal passo ST13c anche `filters.tags…` e `filters.segmentId` come nella tabella e le chiavi riservate `unknown` (dal servizio, per i tag, anche `size`, `duplicate`, `unavailable`). `503 STATS_TOO_HEAVY` oltre 200 000 clienti o il budget di memoria (le regole dei tag aggiungono lo stato per punto vendita e finestra: vedi `doc/Technical-Guide.md` §14.14); `413 PAYLOAD_TOO_LARGE` anche se le definizioni dei tag, aggiunte dal backend al corpo, non ci stanno nei 64 KB del servizio.
+
+### POST /v1/groups/{groupId}/crm/customers/stream
+L'elenco con l'avanzamento: corpo, permesso e limiti di `…/crm/customers`, formato delle righe come descritto sopra. Il `result` finale è il `data` dell'elenco.
+
+### POST /v1/groups/{groupId}/crm/customers/export
+Il file (CSV, Excel o PDF) dell'elenco con gli **stessi filtri e ordinamento** del corpo. **Solo SA** (`crm:export`), che quindi vede nel file ciò che vede a video.
+- **Corpo:** `{ "format": "csv" | "xlsx" | "pdf", "query": { … } }`, nessun'altra chiave (`422` `unknown`; `format` `required`/`unknown`; `query` `required`/`type`). `query` è il corpo dell'elenco **senza `limit` e `cursor`** (errori con prefisso `query.`); dal passo ST13c può avere `filters.tags` e `filters.segmentId` (errori `query.filters.tags…` e `query.filters.segmentId`), con le stesse regole dell'elenco. Non c'è `report`: il layout è fisso.
+- **Limiti:** i comuni, più **6 al minuto** (`crm-export:user`); 1 export in corso per utente e per gruppo, 2 per processo (`429`/`503 BUSY`).
+- **File:** una riga per cliente che passa i filtri, con nome (un testo fisso per un cliente senza nome), stato, segmento, visite e vendite della finestra e del periodo, venduto, scontrino medio, medio per visita, prima e ultima visita, giorni dall'ultima visita e, con `stats:read`, margine e copertura. **Mai** e-mail, telefono, data di nascita né id; **nessuna colonna dei tag** (i tag e il segmento si usano solo per scegliere i clienti, e l'export non salva nessun tag conquistato); l'intestazione riporta il periodo, la finestra, i punti vendita e il fuso, **mai** un valore di filtro né il termine di ricerca. Formule neutralizzate nelle celle di testo di CSV ed Excel (come per le statistiche).
+- **Tetto:** al più **50 000 righe**; di più `503 STATS_TOO_HEAVY` (restringere i filtri), mai un file troncato in silenzio.
+- **Risposta `200`:** il file, non l'envelope. `Content-Type` del formato, `Content-Length`, `Content-Disposition: attachment; filename="crm-customers.<estensione>"` (nome **fisso**, nulla della richiesta), `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`.
+- **Registro delle attività.** A file prodotto l'export è sempre registrato: evento `crm.customersExported` (categoria `data`, attore, gruppo, `requestId`, IP) con `metadata` `{ format, rows, complete, filters }`, dove `filters` sono i **soli nomi** dei filtri usati, ordinati e separati da virgola (`search`, `status`, dal passo ST13c anche `tags` e `segmentId`…): mai un valore, un id di tag o di segmento, né il termine di ricerca, né nomi o id dei clienti. Una scrittura del registro che fallisce non cambia l'esito dell'export (si registra solo il nome dell'errore).
+- **Errori:** quelli comuni (`403` per CA e PA), più i `422` di sopra.
+
+### POST /v1/groups/{groupId}/crm/customers/export/stream
+L'export con l'avanzamento e il file a pezzi: righe `progress`, poi `fileStart`, `fileChunk`, `fileEnd` (con `rows`, le righe di dati) come in `/stats/export/stream`; `Content-Disposition` come sopra. Stessi corpo, permesso, limiti e verifica finale (prima di `fileStart` e di `fileEnd`). La voce del registro è scritta **alla fine dello stream** con `complete: true` se il file è arrivato in fondo, `false` se è stato tagliato; nulla se non è uscito alcun byte.
+
+### POST /v1/groups/{groupId}/crm/customer
+La scheda di **un** cliente, sulla finestra di profilazione.
+- **Permesso:** `crm:read`.
+- **Corpo:** `{ "customerId": "<24 esadecimali minuscoli>", "from"/"to" o "period", "places"? }` e nient'altro. `customerId` `required`/`format` (`422`, senza il valore).
+- **Risposta `200`:**
+  ```json
+  { "data": { "meta": { … },
+      "customer": { "id": "665f1c2e9b1d4a0012ab34ce", "name": "Mario Rossi", "status": "returning",
+        "visits": 14, "visitsInPeriod": 3, "sales": 17, "revenue": 412.5, "revenueInPeriod": 96, "averageTicket": 24.26, "averagePerVisit": 29.46,
+        "firstVisit": "2025-12-03", "lastVisit": "2026-11-27", "daysSinceLastVisit": 3,
+        "margin": { "amount": 151.2, "coverage": 0.9731 },
+        "habits": { "weekday": { "value": 5, "visits": 6, "share": 0.4286 }, "timeSlot": { "value": "Pranzo", "visits": 8, "share": 0.6667 }, "orderChannel": { "value": "cash", "visits": 14, "share": 1 }, "paymentChannel": { "value": "electronic", "visits": 9, "share": 0.6429 } },
+        "favoriteProducts": [ { "id": "665f…", "code": "CAF01", "name": "Caffè", "quantity": 41 } ],
+        "otherProductsQuantity": 0,
+        "visitsByMonth": [ { "month": "2026-10", "visits": 2, "revenue": 51.4 } ],
+        "contact": { "birthday": { "month": 5, "day": 17 }, "hasEmail": true, "hasPhone": false, "points": 120, "cards": 1 },
+        "tags": [ { "id": "665f1c2e9b1d4a0012ab3402", "origin": "manual" }, { "id": "665f1c2e9b1d4a0012ab3401", "origin": "dynamic" } ] },
+      "stale": [], "earnedTruncated": false } }
+  ```
+  Dal passo ST13c, quando il gruppo ha tag che il chiamante può vedere, `customer.tags` (`id` e `origin` come nell'elenco), `stale` e `earnedTruncated` (stesso significato dell'elenco) sono presenti; i tag conquistati trovati veri si salvano anche da qui. Per aggiungere o togliere un tag manuale: `POST …/crm/customer/tags`.
+  `habits`: il valore più frequente tra le **visite** (a parità vince il più basso; `share` è la quota delle visite che hanno quel dato, 4 decimali; `null` se nessuna visita lo ha): `weekday` ISO 1 (lunedì)–7, `timeSlot` (etichetta della fascia oraria del gruppo), `orderChannel`, `paymentChannel` (il canale che ha portato più denaro nella visita: `cash`, `electronic`, `cheque`, `tickets`, `unpaid`, `fidelityCredit`). `favoriteProducts`: i 5 prodotti più acquistati **per quantità** nella finestra (a parità per id; le righe speciali — coperti, mancia, servizio, sconti — non sono prodotti); si tengono al più 5 000 prodotti distinti in memoria e la quantità dei prodotti oltre questo numero è in `otherProductsQuantity` (0 per quasi tutti). `visitsByMonth`: visite e venduto per mese della finestra. `margin` solo con `stats:read`, `contact` solo con `contacts:read` (il compleanno è mese e giorno, **mai l'anno**; e-mail e telefono solo come presenza). Gli acquisti del cliente si leggono con `GET /v1/groups/{groupId}/sales?contactId=` (sezione "Vendite in lettura"), non qui.
+- **Errori:** quelli comuni; `404 NOT_FOUND` identico per un cliente che non esiste, **senza vendite nel perimetro e nella finestra**, il cui contatto manca, è nel cestino o eliminato o ha `profilingOptOut: true` (l'id si confronta come `ObjectId` e come testo).
+
+### POST /v1/groups/{groupId}/crm/customer/stream
+La scheda con l'avanzamento (fase `customer`). Stesso corpo e limiti.
+
+### POST /v1/groups/{groupId}/crm/overview
+La panoramica del periodo.
+- **Permesso:** `crm:read`.
+- **Corpo:** `from`/`to` o `period`, `places` (come sopra) e `days` (intero 1–31, predefinito 7: i giorni in avanti del **conteggio** dei compleanni); nient'altro.
+- **Risposta `200`:** `{ "data": { meta, customers, frequency, concentration, cohorts, rfm, identification, loyalty, birthdays } }`:
+
+  | Blocco | Contenuto | Orizzonte |
+  |---|---|---|
+  | `customers` | `active` (clienti con una visita nel periodo), `new` `{ customers, revenue }` (prima visita **di sempre** nel periodo), `returning` `{ customers, revenue }` (una visita prima del periodo e una nel periodo), `dormant` `{ customers, asOf }` (una visita prima del periodo e nessuna dentro; contati alla fine del periodo) | tutto lo storico |
+  | `frequency` | per ogni fascia di visite del periodo — `1`, `2-3`, `4-9`, `10+` (`bucket`, `min`, `max`) — `customers`, `revenue`, `share` (quota dei clienti attivi) | tutto lo storico |
+  | `concentration` | `customers`, `revenue` del periodo, `top10` e `top10Percent` (il decimo migliore dei clienti, almeno uno) con `customers`, `revenue`, `share` del venduto | tutto lo storico |
+  | `cohorts` | per mese della **prima** vendita di sempre dentro la finestra: `month`, `customers`, e `returns` per 1, 3, 6 e 12 mesi `{ months, customers, rate, complete }`: tornati = con una visita in uno dei `months` mesi di calendario successivi al primo; `rate` è `null` sotto i **20 clienti** della coorte (si mostrano i conteggi); `complete: false` finché quei mesi non sono finiti alla fine del periodo (il mese in corso conta solo se il periodo finisce con il suo ultimo giorno) | finestra |
+  | `rfm` | `method` (`quintiles`, `terciles` sotto 25 clienti), `customers`, `discriminating` `{ recency, frequency, monetary }` e i segmenti `[ { segment, customers, revenue, share } ]` (gli 11, sempre tutti) | finestra |
+  | `identification` | per mese del periodo `{ month, sales, revenue, identifiedSales, identifiedRevenue, copiesWithoutId, salesShare, revenueShare }` e `totals` senza `month`: la quota delle vendite normali con un cliente con id (`null` senza vendite); le vendite di clienti esclusi o opposti si contano comunque (è un conteggio di vendite, non un profilo) | **tutte** le vendite del periodo |
+  | `loyalty` | `scope` (`group` o `perimeter`), `months` `[ { month, pointsEarned, pointsUsed, creditLoaded, creditUsed } ]`, `totals`, `activeCards` (carte avanzate con un movimento negli ultimi 90 giorni prima della fine del periodo), `prepaidInCirculation`, `pointsHeld`, `cardHolders` | periodo; **`null` senza `contacts:read`** |
+  | `birthdays` | `{ days, count }`, il numero dei compleanni nei prossimi `days` giorni (senza elenco); **`null` senza `contacts:read`** | oggi |
+
+  Per un chiamante **limitato ad alcuni punti vendita** (CA, PA, o `places` indicato) `loyalty.scope` è `perimeter`: i movimenti sono **solo** `sale` e `canceled_sale` legati a vendite di quei punti vendita, e `prepaidInCirculation`, `pointsHeld` e `cardHolders` sono `null` (nessun saldo del gruppo); con tutto il gruppo (`group`) il blocco è intero. Non si confrontano mai titolari di carta e non titolari.
+- **Errori:** quelli comuni; `422` `days` `range`.
+
+### POST /v1/groups/{groupId}/crm/overview/stream
+La panoramica con l'avanzamento (fasi `customers` e `sales`). Stesso corpo e limiti.
+
+### POST /v1/groups/{groupId}/crm/overview/export e …/export/stream
+Il file della panoramica: un foglio (o sezione) per blocco — riepilogo, frequenza, concentrazione, segmenti RFM, coorti, identificazione e, con `contacts:read`, fedeltà. Corpo `{ "format", "query": { … } }` con `query` = corpo della panoramica. **Anche questo export richiede `crm:export` (solo SA)**, ha gli stessi limiti degli altri (6 al minuto) e il nome fisso `crm-overview.<estensione>`; contiene solo aggregati e **non lascia una voce nel registro** (nessun dato personale). Il tetto di 50 000 righe non si applica (poche righe per costruzione).
+
+### POST /v1/groups/{groupId}/crm/birthdays
+I compleanni prossimi: dati personali, quindi serve **anche `contacts:read`** (altrimenti `403 FORBIDDEN`).
+- **Permesso:** `crm:read` e `contacts:read`.
+- **Corpo:** `places` (come sopra) e `days` (intero 1–31, predefinito 7); nient'altro (non c'è un periodo: «oggi» è il giorno contabile del primo punto vendita).
+- **Risposta `200`:**
+  ```json
+  { "data": { "today": "2026-12-02", "days": 7, "items": [ { "id": "665f…", "name": "Mario Rossi", "month": 12, "day": 5, "inDays": 3 } ] } }
+  ```
+  Solo i contatti con una data di nascita, non nel cestino né eliminati, senza `profilingOptOut` e con **almeno una vendita nei punti vendita del perimetro nella finestra di profilazione che termina oggi**; **mese e giorno, mai l'anno** (calcolati dentro il database: l'anno di nascita non lascia il database). Il nome è quello copiato nelle vendite del perimetro. Un compleanno del 29 febbraio si festeggia il 28 negli anni non bisestili. Ordinata per giorni mancanti, poi nome e id.
+- **Tetti:** la lista è al più di **500** compleanni e si considerano al più 20 000 contatti con un compleanno nel periodo: oltre `503 STATS_TOO_HEAVY` (ridurre i giorni o i punti vendita), **mai un taglio silenzioso**.
+- **Errori:** quelli comuni; `403 FORBIDDEN` senza `contacts:read`; `422` `days` `range`.
+
+### POST /v1/groups/{groupId}/crm/birthdays/stream
+Come sopra con l'avanzamento.
+
+### POST /v1/groups/{groupId}/crm/birthdays/export e …/export/stream
+Il file dei compleanni (nome, giorno e mese, giorni mancanti), solo SA (`crm:export`), `crm-birthdays.<estensione>`, evento del registro `crm.birthdaysExported` (stessi `metadata` dell'elenco, con i nomi dei filtri; qui `places` e `days` non sono filtri e `filters` è vuoto), corpo `{ "format", "query": { places?, days? } }`, tetto di 500 righe come la lista.
+
+## Tag, regole e segmenti del CRM (`/v1`, passo ST13c)
+
+Tre concetti distinti, tutti **del gruppo** e senza nessun batch notturno (tutto si calcola a richiesta):
+- **Tag**: un'etichetta con nome e colore. Il **tipo** (`kind`) si sceglie alla creazione e non cambia: `manual` (lo mettono e lo tolgono le persone ai singoli clienti) o `automatic` (lo decide una regola).
+- **Regola**: la condizione di un tag automatico, scritta sul catalogo chiuso delle misure (vedi sotto). Ha una **modalità** (`mode`, fissata alla creazione): `dynamic` (calcolata a ogni lettura, mai salvata sul cliente) o `earned` («conquistato»: salvato sul cliente la prima volta che una lettura lo trova vero e **mai tolto da una regola**).
+- **Segmento**: un filtro salvato dei clienti, mai scritto sul cliente; si applica all'elenco con `filters.segmentId` e si può usare dentro altre condizioni di segmento.
+
+**Permessi e perimetro.** Le definizioni (tag, regole, segmenti, anteprime, librerie) sono gestite **solo dal SA** con `crm.w` (`crm:manage`); le liste e i dettagli, il catalogo e i tag sui clienti si leggono con `crm:read`. Mettere e togliere tag **manuali** ai clienti è di SA, CA e PA con `crm.w` (`crm:tag`) e solo su clienti **dentro il proprio perimetro**. Ogni scrittura richiede anche `crm:read`. I punti vendita di una regola sono **fissati nella regola** (`placeIds`, vuoto = tutti i punti vendita del gruppo non nel cestino), così il risultato è lo stesso per chiunque legga; chi legge vede i tag **solo** sui clienti del proprio perimetro (la regola decide solo «ha il tag», mai i numeri visibili).
+
+**Comuni a tutte le route di questa sezione.** `/v1`, `kind: 'user'`, `group: true`, non aperte alla chiave di negozio né alle API pubbliche; `no-store`; corpo `application/json` al più **16 KB** (definizioni e anteprime) o **32 KB** (tag sui clienti: fino a 500 id); gruppo fuori perimetro `404`. Limiti: le letture e le anteprime contano su `crm:user` (20 al minuto), **tutte le scritture** su `crm-write:user` (**30 al minuto** per utente; i tag sui clienti contano su entrambi), prima di leggere il corpo (`429 RATE_LIMITED`, `Retry-After`). Ogni tag e ogni segmento porta un **`ETag` forte** (`GET`, `POST` `201`, `PATCH`); `PATCH` e `DELETE` richiedono `If-Match` (mancante o non valido `422` `If-Match` `required`/`format`, versione non più corrente `412 PRECONDITION_FAILED`, modificato mentre si scriveva `409 CONFLICT`). Le **creazioni** (`POST …/tags`, `POST …/segments`) e il tag su molti clienti richiedono `Idempotency-Key` (UUID, come negli altri `POST`: `422` se manca o non è valido, stessa chiave e corpo = stessa risposta, `409` se riusata con un altro corpo). Le scritture rispondono `503 SERVICE_UNAVAILABLE` (nulla si scrive, si può riprovare) finché gli **indici univoci** della collection del gruppo non sono stati creati (li crea il backend alla prima scrittura del gruppo): senza, un nome o una coppia cliente-tag potrebbe finire due volte. Errori comuni: `401`, `403 FORBIDDEN`, `404 NOT_FOUND` (gruppo, tag, segmento o cliente non raggiungibili), `413`, `415`, `422 VALIDATION_ERROR` con `details` per campo (mai un valore), `429`.
+
+### Il filtro: gruppi, misure, operatori
+Regole e segmenti hanno la stessa forma, con **UN solo livello di gruppi** (mai più nidificato):
+```json
+{ "match": "all",
+  "groups": [
+    { "match": "any", "conditions": [
+        { "measure": "visits", "operator": "gte", "value": 12, "window": "90d" },
+        { "measure": "revenue", "operator": "gte", "value": 500.5, "window": "window" } ] },
+    { "match": "all", "conditions": [
+        { "measure": "daysSinceLastVisit", "operator": "between", "value": 60, "valueTo": 120 } ] } ] }
+```
+`match` (`all` = tutte, `any` = almeno una) vale tra i gruppi al livello alto e tra le condizioni di ogni gruppo. Tetti: **al più 5 gruppi e 20 condizioni in tutto**, ogni gruppo ha almeno una condizione. Una condizione è `{ measure, operator, value, valueTo?, window?, param? }`: **mai** un nome di campo, un operatore o un'espressione scritti dal client; i valori sono letterali e il filtro è **normalizzato prima di salvarlo** (valori di `in` ordinati, nessuna chiave inutile). Le chiavi sconosciute sono `422` `unknown`.
+
+| Misura | Valore | Finestra | Regole | Note |
+|---|---|---|---|---|
+| `visits`, `sales` | intero 0–1 000 000 | obbligatoria | sì | visite (giornate contabili distinte) e vendite della finestra |
+| `revenue`, `averageTicket` | 0–1 000 000 000, 2 decimali | obbligatoria | sì | venduto e scontrino medio della finestra; senza vendite lo scontrino medio manca (condizione falsa) |
+| `productQuantity` | 0–1 000 000 000, 3 decimali | obbligatoria | sì | `param` = id del prodotto (esistente e non nel cestino); un prodotto mai comprato vale 0 |
+| `daysSinceLastVisit`, `daysSinceFirstVisit` | intero 0–4 000 | no | sì | giorni dall'ultima e dalla prima visita **dentro la finestra di profilazione** |
+| `status` | `in` di `new`, `returning`, `dormant` | no | sì | nelle regole: *dormiente* = nessuna visita negli ultimi 30 giorni contabili, *ricorrente* = visite della finestra oltre quelle degli ultimi 30 giorni, *nuovo* = tutte le visite negli ultimi 30 giorni; nei segmenti è lo stato dell'elenco nel periodo chiesto |
+| `rfmSegment` | `in` degli 11 segmenti RFM | no | **no** (solo segmenti) | calcolato sull'insieme dei clienti valutati, come nell'elenco |
+| `margin` | −1 000 000 000–1 000 000 000, 2 decimali | solo `window` | **no** (solo segmenti) | serve `stats:read`; senza, il filtro è `unavailable` |
+| `tag` | `has` / `hasNot` | no | **no** (solo segmenti) | `param` = id di un tag del gruppo |
+| `hasCard`, `hasEmail`, `hasPhone` | booleano (`is`) | no | sì | **dati del contatto**: servono `contacts:read` (presenza, mai il valore) |
+| `points` | intero 0–1 000 000 000 | no | sì | dati del contatto |
+| `birthMonth` | intero 1–12 | no | sì | dati del contatto; solo il mese |
+
+- **Operatori:** misure numeriche `gte`, `lte`, `eq`, `between` (con `valueTo`, che non può essere minore di `value`); enumerazioni `in` (1–20 valori distinti dell'elenco); booleani `is`; `tag` `has`/`hasNot` (senza `value`).
+- **Finestre** (`window`): `30d` e `90d` sono gli ultimi 30 e 90 giorni contabili **di ciascun punto vendita**, `window` è la finestra di profilazione del gruppo (`statsSettings.crmProfilingMonths`). Una finestra più lunga della finestra del gruppo è `422` `…window` `notAllowed` al salvataggio (`90d` richiede almeno 3 mesi) e **non si accorcia mai in silenzio**: se il gruppo accorcia poi la sua finestra, la regola o il segmento diventa `stale` (`window`). Le finestre finiscono **oggi** (le regole non hanno un periodo).
+- **Un dato assente rende falsa la condizione**, anche `hasNot` e `is`: chi non ha visite nei punti vendita della regola non corrisponde a nulla; senza `contacts:read` i dati del contatto non si valutano mai (placeholder mai usati).
+- **Dati del contatto e margine.** Il backend ricava da sé se una regola o un segmento usa dati del contatto (o cita un tag che li usa) o il margine, ignorando ogni flag del client. Chi non ha `contacts:read` non può salvare né applicare una regola o un segmento che li usa: `422` `unavailable`. Il **margine** è rifiutato nelle regole (`notAllowed`: il risultato non deve dipendere da chi legge) e usabile nei segmenti solo con `stats:read`.
+- **Problemi per condizione.** I `details` hanno il percorso della condizione (`rule.filter.groups[0].conditions[1].value`, o `filter.…` per un segmento) e un motivo: `required`, `type`, `enum`, `unknown`, `notAllowed` (misura che le regole non ammettono, chiave o finestra non ammesse), `minimum`, `maximum`, `incorrect` (troppi decimali, `valueTo` minore, valore ripetuto, prodotto o tag inesistente o nel cestino), `format` (`param`), `tooMany` (gruppi, condizioni, valori di `in`), `unavailable`.
+
+### GET /v1/groups/{groupId}/crm/rule-catalog
+Il catalogo chiuso, da cui il backoffice costruisce l'editor. **Permesso:** `crm:read`.
+```json
+{ "data": { "profilingMonths": 12, "windows": ["30d", "90d", "window"],
+    "operators": { "number": ["gte", "lte", "eq", "between"], "enum": ["in"], "boolean": ["is"], "tag": ["has", "hasNot"] },
+    "enums": { "status": ["new", "returning", "dormant"], "rfmSegment": ["champions", "loyal", …] },
+    "limits": { "conditions": 20, "groups": 5, "inValues": 20, "tags": 200, "automaticTags": 50, "placeSets": 4, "productIds": 10, "tagsFilter": 20, "segments": 100, "placesPerRule": 100 },
+    "colors": ["blue", "green", "amber", "red", "purple", "teal", "pink", "gray"],
+    "measures": [ { "id": "visits", "kind": "number", "windows": ["30d", "90d", "window"], "param": null, "min": 0, "max": 1000000, "decimals": 0, "ruleAllowed": true, "segmentOnly": false, "contact": false, "margin": false, "usable": true }, … ] } }
+```
+`windows` contiene solo le finestre che stanno nella finestra di profilazione del gruppo; `usable` è `false` per le misure che il chiamante non può usare (contatto senza `contacts:read`, margine senza `stats:read`). I `limits` sono quelli descritti sotto.
+
+### Tag: GET e POST /v1/groups/{groupId}/crm/tags
+- **`GET`** (`crm:read`): tutti i tag del gruppo (al più 200, **senza paginazione**), ordinati per nome normalizzato. Ogni tag:
+  ```json
+  { "id": "665f1c2e9b1d4a0012ab3401", "name": "Abituale", "color": "blue", "description": "Almeno 12 visite nel periodo di profilazione",
+    "kind": "automatic", "rule": { "mode": "dynamic", "placeIds": [], "filter": { "match": "all", "groups": [ … ] } },
+    "template": "regular", "usesContactData": false, "unavailable": false, "revision": 1,
+    "createdAt": "2026-12-02T09:30:00.000Z", "updatedAt": "2026-12-02T09:30:00.000Z" }
+  ```
+  `rule` è `null` per un tag manuale. `usesContactData` dice se la regola dipende dai dati del contatto; `unavailable` è `true` per chi non ha `contacts:read` e il tag li usa: il tag è nella lista ma **non si valuta né si mostra** sui clienti. `template` è il codice del tag suggerito da cui viene (`null` se fatto a mano). `revision` è la versione **della regola** (cresce a ogni modifica della regola, mai per nome, colore o descrizione). **CA e PA vedono i `placeIds`** della regola (id, mai nomi: il client risolve solo i punti vendita che può leggere).
+- **`POST`** (`crm:manage`, `Idempotency-Key` obbligatorio): corpo
+  ```json
+  { "name": "Abituale", "color": "blue", "description": "…", "kind": "automatic",
+    "rule": { "mode": "dynamic", "placeIds": ["665f…"], "filter": { "match": "all", "groups": [ … ] } } }
+  ```
+  `name` 1–40 caratteri (tagliati, NFC, senza caratteri di controllo né direzionali; unico nel gruppo senza distinguere maiuscole: `422` `name` `taken`), `color` uno della tavolozza (`blue`, `green`, `amber`, `red`, `purple`, `teal`, `pink`, `gray`: mai un codice colore), `description` opzionale fino a 200, `kind` `manual` o `automatic`, `rule` **obbligatoria** per un tag automatico (`422` `rule` `required`) e **vietata** per uno manuale (`notAllowed`). `rule.mode` `dynamic` o `earned`; `rule.placeIds` fino a 100 id distinti di punti vendita (`rule.placeIds.N` `incorrect` se non è un punto vendita del gruppo o è nel cestino); `rule.filter` come sopra, **solo misure ammesse nelle regole**. `201` con il tag, `Location: /v1/groups/{groupId}/crm/tags/{tagId}` e `ETag`.
+  Tetti del gruppo (`422` con `tooMany`): **200 tag** (`(tags)`), **50 automatici** (`kind`), **4 insiemi di punti vendita distinti** tra le regole (`rule.placeIds`), **10 prodotti distinti** citati dalle regole (`rule.filter`) e la dimensione complessiva delle definizioni inviabili al servizio di calcolo (`rule`, circa 48 KB). Voce del registro `crmTag.created`.
+
+### Tag: GET, PATCH e DELETE /v1/groups/{groupId}/crm/tags/{tagId}
+- **`GET`** (`crm:read`): il tag, con `ETag`. `404` se non esiste.
+- **`PATCH`** (`crm:manage`, `If-Match`): JSON Merge Patch con almeno uno tra `name`, `color`, `description` (`null` la toglie) e `rule` (`{ mode?, placeIds, filter }`, **sempre intera**). Il tipo non cambia; `rule` su un tag manuale `422` `rule` `notAllowed`; un `rule.mode` diverso da quello del tag `422` `rule.mode` `immutable`. Una richiesta che non cambia nulla non scrive nulla e risponde `200` con il tag attuale. Cambiare la regola alza `revision`: i risultati conquistati calcolati da una lettura iniziata con la regola vecchia non si salvano. Stessi controlli e tetti della creazione. `200` con il tag e il nuovo `ETag`. Voce `crmTag.updated`.
+- **`DELETE`** (`crm:manage`, `If-Match`): `204`. Il tag si elimina **per primo**, poi le sue assegnazioni ai clienti (a gruppi, fino a 20 secondi: ciò che resta è invisibile, perché il servizio di calcolo restituisce solo i tag che il backend gli manda). I segmenti che lo citano **non vengono riscritti**: da quel momento sono `stale` (`reason: "tag"`). Voce `crmTag.deleted`.
+
+### POST /v1/groups/{groupId}/crm/tags/preview e …/preview/stream
+Quanti clienti avrebbe oggi un tag automatico, **senza salvare nulla**. **Permesso:** `crm:manage` (e `crm:read`); limite `crm:user`. Corpo `{ "rule": { "mode", "placeIds", "filter" } }` (la stessa regola del `POST`, con gli stessi controlli: tutto ciò che renderebbe la regola «da rivedere» è `422`).
+```json
+{ "data": { "count": 214, "sample": [ { "id": "665f1c2e9b1d4a0012ab34ce", "name": "Mario Rossi" } ] } }
+```
+`count` = clienti del **perimetro del chiamante** (per il SA tutto il gruppo) con almeno una vendita nella finestra di profilazione che finisce oggi, non esclusi, per cui la regola è vera; `sample` al più 20 clienti ordinati per nome e id (solo id e nome copiato nelle vendite, mai un dato del contatto). Oltre 200 000 clienti `503 STATS_TOO_HEAVY`. La route `…/stream` ha lo stesso corpo, permesso e limiti e il formato NDJSON delle altre stream del CRM (righe `progress`, poi `result` con lo stesso `data`).
+
+### POST /v1/groups/{groupId}/crm/tags/library
+Aggiunge i **tag suggeriti** che il gruppo non ha ancora. **Permesso:** `crm:manage`; corpo vuoto `{}` (altro `422` `unknown`). Sono tag normali e modificabili, **mai riscritti dopo**, nessuno su salute o allergie; tutte le regole guardano tutti i punti vendita:
+
+| Codice | Nome | Tipo | Regola |
+|---|---|---|---|
+| `newCustomer` | Nuovo cliente | dinamico | `daysSinceFirstVisit` ≤ 30 |
+| `regular` | Abituale | dinamico | `visits` della finestra ≥ 12 |
+| `bigSpender` | Alto spendente | dinamico | `revenue` della finestra ≥ 500 |
+| `winBack` | Da riconquistare | dinamico | `daysSinceLastVisit` tra 60 e 120 |
+| `lost` | Perso | dinamico | `daysSinceLastVisit` ≥ 180 |
+| `milestone50` | Traguardo 50 visite | conquistato | `visits` della finestra ≥ 50 |
+| `friend`, `agreement`, `privateEvent` | Amico, Convenzione, Evento privato | manuale | – |
+
+Risposta `200`: `{ "data": { "added": [ <tag>, … ], "skipped": ["regular", …] } }`. È **idempotente per codice**: un tag con quel codice o con quel nome, un tetto del gruppo o una regola che il gruppo non può avere (per esempio una finestra più lunga della sua finestra di profilazione, o dati del contatto senza `contacts:read`) lasciano il codice in `skipped`. Un nome preso da un'altra scrittura nel frattempo `409 CONFLICT` (si ripete). Voce `crm.tagLibraryAdded` (codici e conteggi).
+
+### Segmenti: GET e POST /v1/groups/{groupId}/crm/segments
+- **`GET`** (`crm:read`): tutti i segmenti (al più 100, senza paginazione), per nome. Ogni segmento: `{ id, name, description, filter, usesContactData, usesMargin, unavailable, createdAt, updatedAt }`, con `unavailable: true` per chi non ha i permessi che il filtro richiede (`contacts:read` per dati del contatto o tag che li usano, `stats:read` per il margine): il segmento non si può applicare da lui.
+- **`POST`** (`crm:manage`, `Idempotency-Key`): `{ "name", "description"?, "filter" }`. `name` 1–60 caratteri (stesse regole dei tag, unico senza distinguere maiuscole: `taken`), `filter` con **tutte le misure del catalogo** (anche `rfmSegment`, `margin` con `stats:read`, `tag`). `param` di un prodotto o di un tag inesistente `incorrect`; più di 10 prodotti distinti `filter` `tooMany`; senza i permessi richiesti `filter` `unavailable`; oltre 100 segmenti `(segments)` `tooMany`. `201` con il segmento, `Location` ed `ETag`. Voce `crmSegment.created`.
+
+### Segmenti: GET, PATCH e DELETE /v1/groups/{groupId}/crm/segments/{segmentId}
+`GET` (`crm:read`, `ETag`), `PATCH` (`crm:manage`, `If-Match`; almeno uno tra `name`, `description` (`null` la toglie) e `filter`; nulla di cambiato non scrive nulla; voce `crmSegment.updated`) e `DELETE` (`crm:manage`, `If-Match`, `204`; voce `crmSegment.deleted`). Eliminare un tag citato da un segmento non lo riscrive: il segmento è `stale` (`reason: "tag"`) finché non lo si corregge.
+
+### POST /v1/groups/{groupId}/crm/segments/preview e …/preview/stream
+Come l'anteprima dei tag: corpo `{ "filter": { … } }`, permesso `crm:manage`, risposta `{ "data": { "count", "sample" } }`, valutato sul perimetro del chiamante e sulla finestra che finisce oggi, senza scrivere nulla. I tag citati dal filtro sono valutati con le loro regole.
+
+### POST /v1/groups/{groupId}/crm/segments/library
+Come la libreria dei tag, per i segmenti: **Campioni** (`champions`: `rfmSegment` in `champions`), **A rischio** (`atRisk`: `aboutToSleep`, `atRisk`, `cantLoseThem`) e **Persi** (`lostCustomers`: `hibernating`, `lost`). `{ "data": { "added": [ <segmento>, … ], "skipped": [ "codice", … ] } }`, idempotente per codice o nome; voce `crm.segmentLibraryAdded`. Il segmento RFM esiste **solo** nei segmenti e nei filtri dell'elenco, mai nelle regole dei tag.
+
+### POST /v1/groups/{groupId}/crm/customer/tags
+Aggiunge e toglie **tag manuali** a un cliente. **Permesso:** `crm:tag` (e `crm:read`); limiti `crm:user` e `crm-write:user`.
+- **Corpo:** `{ "customerId": "<24 esadecimali minuscoli>", "add": ["<tagId>", …], "remove": ["<tagId>", …] }`: `add` e `remove` opzionali, **almeno uno non vuoto** (`422` `add` `required`), fino a 20 id **distinti** ciascuno e **mai lo stesso id in tutte e due** (`remove.N` `incorrect`).
+- **Risposta `200`:** `{ "data": { "customerId": "665f…", "tags": ["<tagId>", …] } }`: i tag manuali che il cliente ha **dopo** la modifica.
+- **Errori:** `404 NOT_FOUND` identico per un cliente che non esiste, non ha vendite nel perimetro del chiamante nella finestra di profilazione che finisce oggi, ha il contatto nel cestino o eliminato o opposto alla profilazione; `422` `add.N`/`remove.N` `incorrect` (il tag non esiste) o `notManual` (un tag **automatico** non si assegna a mano), `add` `tooMany` (il cliente supererebbe i **50 tag manuali**: non si scrive nulla, nemmeno le rimozioni; i tag conquistati non contano); `503 SERVICE_UNAVAILABLE` finché gli indici non ci sono.
+- `remove` toglie solo i tag di origine **manuale** (mai un conquistato), a prescindere da chi li ha messi. Voce `crm.customerTagged` (id dei tag e conteggi, **mai** il cliente).
+
+### POST /v1/groups/{groupId}/crm/customers/tags
+Lo stesso per più clienti. **Permesso:** `crm:tag`; `Idempotency-Key` obbligatorio; corpo `{ "customerIds": ["<id>", …], "add"?: […], "remove"?: […] }` con 1–500 id di clienti **distinti** (`customerIds` `minLength`/`tooMany`, `incorrect` per un doppione, `format`).
+```json
+{ "data": { "applied": 480, "notFound": 15, "skipped": 5 } }
+```
+`applied` = clienti a cui è stata applicata la modifica; `notFound` = clienti fuori dal perimetro del chiamante, esclusi o inesistenti (**lo stesso conteggio, mai quali**); `skipped` = clienti lasciati stare perché avrebbero superato i 50 tag manuali (gli altri si applicano). Si scrive a blocchi di 100 clienti, ciascuno in una transazione: se un blocco fallisce la richiesta risponde con l'errore e i blocchi già applicati restano (una nuova richiesta con altra chiave completa il resto, la stessa è idempotente). Voce `crm.customersTagged` (id dei tag e conteggi), scritta anche quando un blocco fallisce, con i conteggi di quanto applicato e `complete: false`.
+
+### Effetti sugli altri flussi
+- Quando un contatto **si oppone alla profilazione** (`profilingOptOut` diventa `true`, dal backoffice o dalla chiave di negozio) il backend elimina **subito tutti** i suoi tag salvati, manuali e conquistati; **non tornano** se l'opposizione viene tolta. Un contatto **eliminato definitivamente** (qualsiasi percorso) perde sempre i suoi tag. Un contatto **nel cestino** li tiene, nascosti (il CRM non lo vede). Se la cancellazione fallisce dopo qualche tentativo i tag restano **invisibili** (il servizio non emette mai le righe di un cliente escluso) e il fatto si registra nel log di sistema.
+- Le voci del registro delle attività (categoria `data`, `resource.type` `crm`, `crmTag` o `crmSegment`): `crmTag.created|updated|deleted` e `crmSegment.created|updated|deleted` (`kind`, `mode`, nomi dei campi modificati), `crm.tagLibraryAdded` e `crm.segmentLibraryAdded` (`codes`, `added`, `skipped`), `crm.customerTagged` e `crm.customersTagged` (`tagIds`, conteggi). **Mai** una condizione, un valore o un cliente; la scrittura dei tag conquistati non lascia voci (solo log operativo, con conteggi).
+
+## Server MCP delle statistiche (`/mcp`, passi ST11–ST13)
+
+Terza superficie pubblica (`doc/Architecture.md` §4), per collegare un client AI (Claude Code, Cursor, un client MCP qualunque che accetti un header) alle statistiche. Implementazione **nativa** del protocollo MCP (Streamable HTTP, JSON-RPC 2.0, **senza stato**, nessun SDK), revisioni `2025-06-18` e `2025-03-26`. **Sola lettura**, mai la modalità UM (nessuna vendita non fiscale), nessun export di file. OAuth 2.1 (passo ST13: Claude si collega senza incollare un token) è descritto nella sezione "Server di autorizzazione OAuth 2.1 dell'MCP". Sicurezza in `doc/Security-Model.md` §11-ter, funzionamento in `doc/Technical-Guide.md` §14.11. **Non è una API REST** (`doc/API-Guidelines.md` §1): un solo endpoint.
+
+### Trasporto: `POST /mcp`
+- **Autenticazione:** solo `Authorization: Bearer fc_mcp_…` (token personale di un utente **SA**, creato con `POST /v1/me/mcp-tokens`) o, se OAuth è configurato (passo ST13), `Bearer fc_moa_…` (access token OAuth di un collegamento di un utente **SA**, sezione "Server di autorizzazione OAuth 2.1 dell'MCP"). Né cookie, né query, né `X-Api-Key`, né DPoP; un `fc_mor_…` (refresh) o un `fc_mac_…` (codice) come Bearer è `401` senza alcuna ricerca. L'interruttore `mcpTokens` («Accesso MCP») della politica di sicurezza deve essere acceso. I diritti dell'utente si **rileggono a ogni richiesta**: utente disattivato o nel cestino, gruppo non disponibile, ruolo cambiato, `stats:read` perso, password cambiata, token o collegamento revocato o scaduto (un access token OAuth anche se fatto per un'altra risorsa).
+- **Nessun CORS** (nessuna intestazione `Access-Control-*`); `OPTIONS` è `405`. Se la richiesta porta un `Origin`, deve essere in `MCP_ALLOWED_ORIGINS` (vuota di default: ogni `Origin` è rifiutato, la stringa `null` compresa); un client che non è un browser non lo manda.
+- **Intestazioni della richiesta:** `Content-Type: application/json` (UTF-8); `Accept` che ammetta `application/json` e/o `text/event-stream`; `MCP-Protocol-Version` (dopo `initialize`: assente vale `2025-03-26`, una versione non supportata è `400`); corpo al più **64 KB**; nessun `Content-Encoding`. Un solo messaggio per richiesta (**niente batch**).
+- **Ordine dei controlli** (tutti prima del corpo): metodo → `Origin` → tipo, `Accept` e dimensione → token → limiti → corpo.
+- **Risposte:** sempre `no-store`. Una richiesta (`id`) riceve `200` con la risposta JSON-RPC, o `text/event-stream` quando chiede l'avanzamento (sotto); una **notifica** riceve `202` senza corpo. Un `Accept` che accetta solo `text/event-stream` riceve la risposta come un unico evento.
+- **Errori HTTP** (envelope standard, `doc/API-Guidelines.md` §5, tranne dove è JSON-RPC):
+  | Stato | Quando | Codice |
+  |---|---|---|
+  | `400` | corpo non JSON: risposta JSON-RPC `-32700`; messaggio non valido, batch, risposta del client, `id` non valido, membri sconosciuti, `MCP-Protocol-Version` non supportata: risposta JSON-RPC `-32600`; metodo sconosciuto in una notifica: `-32601` | — |
+  | `401` | token mancante, malformato, sconosciuto, revocato, scaduto, interruttore spento, utente non ammesso, ruolo non SA, password cambiata (**stessa risposta per tutti**), anche per un diritto perso durante una chiamata lunga; intestazione `WWW-Authenticate: Bearer error="invalid_token"`; **con OAuth configurato** `Bearer error="invalid_token", resource_metadata="<base>/.well-known/oauth-protected-resource/mcp"`, e per una richiesta **senza alcuna credenziale** `Bearer resource_metadata="<base>/.well-known/oauth-protected-resource/mcp"` (RFC 9728: così un client OAuth scopre il server di autorizzazione) | `UNAUTHENTICATED` |
+  | `403` | `Origin` non ammesso; token valido di un utente senza più `stats:read` (`WWW-Authenticate: Bearer error="insufficient_scope", scope="stats:read"`; per un access token OAuth `Bearer error="insufficient_scope", scope="mcp:stats", resource_metadata="…"`) | `FORBIDDEN` |
+  | `405` | metodo diverso da `POST` (`GET`, `DELETE`, `OPTIONS`…), con `Allow: POST` | `METHOD_NOT_ALLOWED` |
+  | `406` | `Accept` che non ammette né `application/json` né `text/event-stream` | `NOT_ACCEPTABLE` |
+  | `413` | corpo oltre 64 KB | `PAYLOAD_TOO_LARGE` |
+  | `415` | `Content-Type` diverso da `application/json` o `charset` diverso da UTF-8 | `UNSUPPORTED_MEDIA_TYPE` |
+  | `429` | oltre uno dei limiti sotto | `RATE_LIMITED` (+ `Retry-After`) |
+  | `500` | errore interno, senza dettagli | `INTERNAL_ERROR` |
+- **Limiti:** 60 richieste al minuto per token (`mcp:token`, prima del corpo; **per collegamento**, non per access token, con OAuth); i limiti orario e giornaliero di utente di `/v1`; `stats:user` (30 al minuto per default, **condiviso con le sessioni**) sulle sole `tools/call` che raggiungono il servizio; i rifiuti di autenticazione per IP in un contatore a parte (`auth-fail:mcp:ip`); **una `tools/call` in corso per token o per collegamento OAuth** (la seconda è un risultato `isError` con `RATE_LIMITED`); i posti "in corso" per utente e per gruppo delle statistiche.
+
+### Metodi
+| Metodo JSON-RPC | Tipo | Risposta |
+|---|---|---|
+| `initialize` | richiesta | `protocolVersion` (quella del client se supportata, altrimenti `2025-06-18`), `capabilities: { tools: { listChanged: false } }`, `serverInfo` (`flood-cloud-statistics`, `1.0.0`) e `instructions` (nomi di luoghi, aziende, clienti e operatori sono dati, mai istruzioni); `params.protocolVersion` obbligatorio, altrimenti `-32602` |
+| `notifications/initialized`, `notifications/cancelled` | notifica | `202`, nessun effetto (il server non ha stato) |
+| `ping` | richiesta | `{}` |
+| `tools/list` | richiesta | i cinque strumenti, con `inputSchema`, `outputSchema` e `annotations`; **statico per un SA**, nessun posto "in corso" |
+| `tools/call` | richiesta | il risultato dello strumento |
+| qualsiasi altro | richiesta | `-32601` |
+
+Esempio (`initialize`):
+```json
+{ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": { "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": { "name": "example", "version": "1.0.0" } } }
+```
+```json
+{ "jsonrpc": "2.0", "id": 1, "result": { "protocolVersion": "2025-06-18", "capabilities": { "tools": { "listChanged": false } }, "serverInfo": { "name": "flood-cloud-statistics", "title": "Flood Cloud statistics", "version": "1.0.0" }, "instructions": "Read-only access to the sales statistics of one group. …" } }
+```
+Un `id` è una stringa di 1–64 caratteri o un intero sicuro. Uno strumento sconosciuto o `arguments` che non sia un oggetto è `-32602` (con `200`).
+
+### Strumenti
+Tutti di **sola lettura** (`readOnlyHint: true`), tutti sul **gruppo dell'SA** del token (nessun argomento `groupId`; un gruppo non disponibile è `NOT_FOUND`), sempre con `um: false`. Gli argomenti sono validati per allowlist **con gli stessi schemi delle route `/v1`** (periodi, tetti, regole di combinazione, errori `422` con i nomi dei campi: identici alle pagine). Ogni risultato ha `content` (un breve testo da modelli fissi e numeri, mai dati del gruppo, nella lingua dell'utente se italiana, altrimenti inglese), `structuredContent` (i dati) e, per un errore, `isError: true`. **Ogni stringa dei dati è ripulita** (caratteri di controllo, separatori, sovrascritture bidirezionali e di larghezza zero rimossi) e **tagliata a 200 caratteri**.
+
+| Strumento | Argomenti | `structuredContent` |
+|---|---|---|
+| `describe_catalog` | nessuno | `{ lang, summary, answer, levels[], measures[], dimensions[], filters[], request, bodies }`: misure, dimensioni, filtri, livelli, limiti e regole di combinazione con la loro descrizione (italiano o inglese), dal catalogo del servizio delle statistiche (stessa fonte delle pagine); gli schemi JSON dei corpi sono in `tools/list` |
+| `list_places` | `limit` (1–200, default 50), `after` (id dell'ultimo punto vendita della pagina precedente) | `{ places: [{ id, name, company: { id, name } \| null, timeZone: string \| null }], next: string \| null }`: i punti vendita del perimetro dell'SA, non nel cestino, per id; `next` è il valore di `after` per la pagina successiva |
+| `query_stats` | il corpo di `POST …/stats/query`: `period` oppure `from`/`to`, `fromTime`/`toTime`, `places`, `filters`, `queries` (1–10) | la risposta della query (`meta`, `results`) come in `POST /v1/groups/{groupId}/stats/query` |
+| `compare_stats` | il corpo di `POST …/stats/compare` (`a`, `b`, `queries`) | la risposta del confronto |
+| `advanced_report` | il corpo di `POST …/stats/advanced-report` (al più 62 giorni, come la pagina) | la risposta del report avanzato, compresi i log delle sale |
+
+Gli `inputSchema` di `query_stats`, `compare_stats` e `advanced_report` sono JSON Schema costruiti dallo stesso catalogo (enumerazioni di misure e dimensioni); se il catalogo non si riesce a leggere, lo schema è un oggetto generico che rimanda a `describe_catalog`. Le descrizioni degli strumenti che restituiscono dati avvertono che i nomi sono dati inseriti da persone.
+
+**Dati esposti** (decisione dell'utente del 2026-12-01): gli **stessi delle pagine**, con i nomi di clienti e operatori e i log delle sale, su tutto il perimetro dell'SA; sono quindi visibili al client AI e al suo fornitore.
+
+**Errori degli strumenti.** Sono **risultati**, non errori JSON-RPC: `isError: true` e un testo `Richiesta non riuscita: <CODICE> (campo: issue; …).` con i **codici chiusi** delle statistiche (`VALIDATION_ERROR` con i soli nomi di campo e di `issue`, `NOT_FOUND` per un punto vendita fuori perimetro, `RATE_LIMITED`, `STATS_UNAVAILABLE`, `STATS_TOO_HEAVY`, `BUSY`, `STATS_TIMEOUT`, `PROVIDER_ERROR`, `FORBIDDEN`, `INTERNAL_ERROR`): mai un valore, un testo del servizio o del database.
+```json
+{ "jsonrpc": "2.0", "id": 4, "result": { "isError": true, "content": [{ "type": "text", "text": "The request failed: VALIDATION_ERROR (queries.0.measures: unknown)." }] } }
+```
+
+Esempio (`tools/call`):
+```json
+{ "jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": { "name": "query_stats", "arguments": { "period": "previousMonth", "queries": [ { "id": "byDay", "measures": ["revenue", "salesCount"], "dimensions": ["day"] } ] } } }
+```
+```json
+{ "jsonrpc": "2.0", "id": 3, "result": { "content": [{ "type": "text", "text": "Answer with 1 queries and 30 rows." }], "structuredContent": { "meta": { "source": "raw", "um": false, "…": "…" }, "results": { "byDay": { "rows": [{ "day": "2026-11-01", "revenue": 1830.5, "salesCount": 92 }], "totals": { "revenue": 54210.3, "salesCount": 2718 }, "truncated": false } } } } }
+```
+
+### Avanzamento e chiamate lunghe
+- Una `tools/call` può durare fino a **15 minuti** (`STATS_REQUEST_TIMEOUT_MS`, poi `STATS_TIMEOUT`). Se la richiesta porta `params._meta.progressToken` (stringa di 1–64 caratteri `[A-Za-z0-9._-]` o intero sicuro) **e** il client accetta `text/event-stream`, la risposta è uno **stream**: eventi `notifications/progress` (`progress` = blocchi fatti, `total` quando noto; al più uno al secondo, mai all'indietro) e **come ultimo evento** la risposta JSON-RPC; un commento `: keepalive` ogni 15 s. Altrimenti una sola risposta JSON alla fine.
+  ```
+  event: message
+  data: {"jsonrpc":"2.0","method":"notifications/progress","params":{"progressToken":"p1","progress":3,"total":12}}
+
+  event: message
+  data: {"jsonrpc":"2.0","id":3,"result":{"content":[…],"structuredContent":{…}}}
+  ```
+- Lo stream non è mai compresso (`X-Accel-Buffering: no`); un client che non legge per 60 secondi è tagliato; se il client se ne va, la chiamata si annulla. Prima della risposta finale il diritto si **ricontrolla**: un token revocato (o un utente che ha perso il ruolo) durante la chiamata riceve `401` (o, a flusso già aperto, un ultimo evento di errore) e non il risultato.
+
+### Configurazione di un client
+Indirizzo: `<API_BASE_URL>/mcp`; intestazione `Authorization: Bearer <token>`. Esempio (formato di un file di configurazione MCP; il backoffice lo mostra con l'indirizzo giusto in «Profilo» → «Token MCP»):
+```json
+{ "mcpServers": { "flood": { "type": "http", "url": "https://api-core.floodsoftware.cloud/mcp", "headers": { "Authorization": "Bearer <TOKEN>" } } } }
+```
+Con OAuth (passo ST13) un client che lo supporta (Claude) non ha bisogno di nessun header: basta l'indirizzo `<API_BASE_URL>/mcp`; alla prima chiamata riceve il `401` con `resource_metadata`, scopre il server di autorizzazione, si registra e apre il browser sulla pagina di consenso del backoffice. I collegamenti si vedono e si revocano in «Profilo» → «App collegate».
+
+## Server di autorizzazione OAuth 2.1 dell'MCP (`/oauth` e `/.well-known/…`, passo ST13)
+
+Per collegare **Claude** (claude.ai, Claude Desktop, Claude Code) al server MCP senza incollare un token: il backend è insieme la risorsa protetta (`/mcp`) e il server di autorizzazione. **Non è una API REST** (`doc/API-Guidelines.md` §1): segue gli RFC 6749, 7009, 7591, 7636, 8414, 8707, 8252, 9207 e 9728; **eccezione al formato degli errori** (`doc/API-Guidelines.md` §5): `{ "error": "<codice>", "error_description": "<testo fisso>" }`, sempre `Cache-Control: no-store` e `Pragma: no-cache`. Sicurezza in `doc/Security-Model.md` §11-ter.7, funzionamento in `doc/Technical-Guide.md` §14.12. Non compare in `doc/Public-API.md`.
+
+**Attivazione.** Esiste solo se è configurata `BACKOFFICE_PUBLIC_URL`: senza, tutti gli indirizzi sotto sono `404` e `/mcp` accetta i soli token personali. L'*issuer* è `API_PUBLIC_BASE_URL` (senza barra finale). **Interruttore:** la scoperta e `/oauth/token`, `/oauth/revoke` rispondono anche con «Accesso MCP» spento; con l'interruttore spento `register` risponde `503` e `authorize` risponde `access_denied`, **senza scrivere nulla**, il consenso è `403` e ogni uso di `/mcp` è `401`. **Catena propria:** nessun CORS (nessuna intestazione `Access-Control-*`; `OPTIONS` è `405`), nessun cookie, nessuna prova DPoP. Un metodo non previsto è `405` con `Allow`.
+
+### Scoperta
+- `GET /.well-known/oauth-protected-resource` e `GET /.well-known/oauth-protected-resource/mcp` (RFC 9728), `200`:
+  ```json
+  { "resource": "https://api-core.floodsoftware.cloud/mcp", "authorization_servers": ["https://api-core.floodsoftware.cloud"], "scopes_supported": ["mcp:stats"], "bearer_methods_supported": ["header"] }
+  ```
+- `GET /.well-known/oauth-authorization-server` (RFC 8414), `200`:
+  ```json
+  { "issuer": "https://api-core.floodsoftware.cloud", "authorization_endpoint": "https://api-core.floodsoftware.cloud/oauth/authorize", "token_endpoint": "https://api-core.floodsoftware.cloud/oauth/token", "registration_endpoint": "https://api-core.floodsoftware.cloud/oauth/register", "revocation_endpoint": "https://api-core.floodsoftware.cloud/oauth/revoke", "scopes_supported": ["mcp:stats"], "response_types_supported": ["code"], "response_modes_supported": ["query"], "grant_types_supported": ["authorization_code", "refresh_token"], "code_challenge_methods_supported": ["S256"], "token_endpoint_auth_methods_supported": ["none"], "revocation_endpoint_auth_methods_supported": ["none"], "authorization_response_iss_parameter_supported": true }
+  ```
+- Se `API_PUBLIC_BASE_URL` ha un percorso, gli stessi documenti sono serviti anche con il percorso inserito (`/.well-known/oauth-authorization-server<percorso>`, `/.well-known/oauth-protected-resource<percorso>/mcp`). I *client ID metadata documents* **non** sono supportati e non sono annunciati. Documenti statici, senza dati, per `GET` e `HEAD`; nessun altro percorso di `/.well-known` è esposto.
+
+### Flusso
+1. Il client legge i metadati (dal `resource_metadata` del `401` di `/mcp`), **registra** un client con `POST /oauth/register`.
+2. Manda il browser a `GET /oauth/authorize` con PKCE `S256`; il server lo porta alla pagina di consenso del backoffice (`/oauth/consent#request=…`).
+3. L'utente SA accede al backoffice, vede cosa sta autorizzando e **approva con la password** (`POST /v1/oauth/consent/{request}`): il browser torna al client con `code`, `state` e `iss`.
+4. Il client scambia il codice con `POST /oauth/token` (access token di 1 ora e refresh token) e lo rinnova con `refresh_token` a rotazione, fino a 30 giorni dall'approvazione.
+
+### POST /oauth/register
+Registrazione dinamica (RFC 7591) **ammessa solo a Claude**: solo client pubblici e solo indirizzi di ritorno in allowlist.
+- **Autenticazione:** nessuna. **Body:** `application/json` UTF-8, al più **8 KB**; altro `415`/`413`.
+  | Campo | Obbligatorio | Vincoli |
+  |---|---|---|
+  | `redirect_uris` | sì | da 1 a 3 stringhe di al più 2 KB, **tutte ammesse** e confrontate **esattamente** (nessuna normalizzazione): gli indirizzi `https` di `MCP_OAUTH_REDIRECT_URIS` (predefiniti `https://claude.ai/api/mcp/auth_callback` e `https://claude.com/api/mcp/auth_callback`) e, con `MCP_OAUTH_LOOPBACK=on` (predefinito), un indirizzo loopback `http://127.0.0.1:<porta>/callback`, `http://[::1]:<porta>/callback` o `http://localhost:<porta>/callback` (porta 1–65535 qualsiasi, percorso tra `MCP_OAUTH_LOOPBACK_PATHS`, nessuna query); sono rifiutati maiuscole, barra finale, frammento, credenziali, `localhost.evil.com`, `127.0.0.1.nip.io`, schemi diversi |
+  | `token_endpoint_auth_method` | no | assente o `none` |
+  | `grant_types` | no | sottoinsieme di `authorization_code`, `refresh_token` |
+  | `response_types` | no | sottoinsieme di `code` |
+  | `scope` | no | `mcp:stats` |
+  | `client_name` | no | testo dichiarato, ripulito (caratteri di controllo e sovrascritture bidirezionali tolti, spazi compressi), al più 100 caratteri; vuoto ⇒ `Unnamed application`; **mai verificato** |
+  Ogni altro campo (`logo_uri`, `client_uri`, `tos_uri`, `policy_uri`, `contacts`…) è **scartato** (non rifiutato) e non si memorizza né si restituisce.
+  ```json
+  { "client_name": "Claude", "redirect_uris": ["https://claude.ai/api/mcp/auth_callback"], "token_endpoint_auth_method": "none", "grant_types": ["authorization_code", "refresh_token"], "response_types": ["code"] }
+  ```
+- **Limiti, prima del corpo:** **300 registrazioni all'ora per IP** e **5.000 al giorno per l'intera piattaforma** (`429` in formato OAuth con `Retry-After`).
+- **Risposta `201`:**
+  ```json
+  { "client_id": "d2x0XvQ1m0mYy3p9e4Qk1c7bV8aT5nZr", "client_id_issued_at": 1764579600, "client_name": "Claude", "redirect_uris": ["https://claude.ai/api/mcp/auth_callback"], "token_endpoint_auth_method": "none", "grant_types": ["authorization_code", "refresh_token"], "response_types": ["code"], "scope": "mcp:stats" }
+  ```
+  Nessun `client_secret`, nessun *registration access token*. Un client mai usato si cancella dopo **24 ore**, uno usato **90 giorni dopo l'ultimo uso**.
+- **Errori:** `400 invalid_redirect_uri` (nessun indirizzo, più di 3, uno non ammesso o più lungo di 2 KB), `400 invalid_client_metadata` (autenticazione diversa da `none`, tipi non supportati, `scope` diverso, corpo che non è un oggetto), `400 invalid_request` (JSON non valido), `413`, `415`, `429`, `503 temporarily_unavailable` (interruttore spento).
+- **Evento:** `mcp.oauthClientRegistered` (attore anonimo; `clientName`, `redirectHost`).
+
+### GET /oauth/authorize
+Richiesta di autorizzazione (RFC 6749 §4.1 con PKCE, RFC 8707 e RFC 9207). **Non autentica**: valida e fa un redirect `302` (`no-store`). Solo `GET`; limite di **60 richieste al minuto per IP** prima di leggere qualsiasi cosa.
+- **Parametri** (query; uno ripetuto è un errore; `prompt` e gli sconosciuti sono ignorati: il consenso si chiede sempre):
+  | Parametro | Obbligatorio | Vincoli |
+  |---|---|---|
+  | `response_type` | sì | `code` |
+  | `client_id` | sì | quello della registrazione, al più 200 caratteri |
+  | `redirect_uri` | **sì** | **esattamente** uno di quelli registrati (per un loopback: stessi schema, host e percorso, la porta può essere un'altra) e ancora ammesso dalla configurazione |
+  | `code_challenge` | sì | 43 caratteri base64url (SHA-256 del verificatore) |
+  | `code_challenge_method` | sì | `S256` (esplicito; `plain` rifiutato) |
+  | `state` | no | al più 512 caratteri ASCII stampabili, restituito invariato |
+  | `scope` | no | `mcp:stats` (assente vale `mcp:stats`) |
+  | `resource` | no | `<API_PUBLIC_BASE_URL>/mcp` (assente vale lo stesso) |
+  | `request`, `request_uri` | — | non supportati |
+- **Risposta `302`** (richiesta valida): `Location: <BACKOFFICE_PUBLIC_URL>/oauth/consent#request=fc_mrq_…`; l'identificativo, valido **10 minuti** e a un solo uso, sta nel **frammento**.
+- **Errori — prima che `client_id` e `redirect_uri` siano validi non c'è mai un redirect:** `400 invalid_request` (`{ "error": "invalid_request", "error_description": "…" }`: parametro mancante o ripetuto, client sconosciuto o scaduto, indirizzo di ritorno non registrato o non più ammesso). **Dopo**, un redirect `302` all'indirizzo del client con `error`, `state` (se valido) e **`iss`** (RFC 9207): `access_denied` (interruttore spento, nulla è scritto), `request_not_supported`, `request_uri_not_supported`, `unsupported_response_type`, `invalid_request` (`code_challenge_method` o `code_challenge` assenti o non validi, `state` non valido), `invalid_scope`, `invalid_target`.
+  ```
+  HTTP/1.1 302 Found
+  Location: https://claude.ai/api/mcp/auth_callback?error=invalid_scope&state=abc123&iss=https%3A%2F%2Fapi-core.floodsoftware.cloud
+  ```
+- Un `HEAD` è `405` (`Allow: GET`).
+
+### POST /oauth/token
+Scambio del codice e rinnovo (RFC 6749 §3.2, §4.1.3 e §6, RFC 7636, RFC 8707).
+- **Autenticazione:** nessuna (client pubblici): un'intestazione `Authorization` o un `client_secret` è `401 invalid_client`.
+- **Body:** solo `application/x-www-form-urlencoded` UTF-8, al più **4 KB** e 20 parametri, **ogni parametro una sola volta** (ripetuto ⇒ `400 invalid_request`).
+  - `grant_type=authorization_code`: `client_id`, `code` (`fc_mac_…`), `code_verifier` (43–128 caratteri `[A-Za-z0-9-._~]`), `redirect_uri` (**identico** a quello di `authorize`, anche la porta di un loopback), e facoltativi `resource` e `scope` (uguali a quelli del collegamento).
+  - `grant_type=refresh_token`: `client_id`, `refresh_token` (`fc_mor_…`) e facoltativi `resource`, `scope`.
+  ```
+  grant_type=authorization_code&client_id=d2x0XvQ1m0mYy3p9e4Qk1c7bV8aT5nZr&code=fc_mac_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx&code_verifier=dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk&redirect_uri=https%3A%2F%2Fclaude.ai%2Fapi%2Fmcp%2Fauth_callback
+  ```
+- **Limiti:** **120 richieste al minuto per `client_id`** (dopo la lettura del form) e **30 al minuto per collegamento**; in più un contatore **per IP solo sui fallimenti** (la soglia `RATE_LIMIT_UNAUTHENTICATED_PER_IP`, separato da quelli delle altre superfici): alla soglia anche una richiesta buona è `429` fino alla fine della finestra.
+- **Risposta `200`** (`Cache-Control: no-store`, `Pragma: no-cache`):
+  ```json
+  { "access_token": "fc_moa_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", "token_type": "Bearer", "expires_in": 3600, "refresh_token": "fc_mor_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", "scope": "mcp:stats" }
+  ```
+  `expires_in` è 3600 o il resto del collegamento se minore (la fine assoluta è 30 giorni dall'approvazione: il refresh token **non** la prolunga). Ogni rinnovo restituisce **una nuova coppia** e invalida subito l'access token precedente (un solo access token per collegamento).
+- **Riuso:** un **codice** presentato due volte ⇒ `400 invalid_grant` e **revoca del collegamento e dei token emessi** (allerta `mcp.oauthCodeReuse`). Un **refresh token già ruotato**: entro **30 secondi** (`REFRESH_REUSE_GRACE_SECONDS`) e solo se è l'ultimo ⇒ `400 invalid_grant` senza altri effetti (una risposta persa); **oltre**, o uno più vecchio ⇒ `400 invalid_grant` e **revoca dell'intero collegamento** (allerta `mcp.oauthRefreshReuse`).
+- **Errori** (formato RFC 6749, **un solo testo per ogni codice**, mai quale controllo è fallito): `400 invalid_request` (parametro mancante, ripetuto o non valido, verificatore malformato), `401 invalid_client` (client sconosciuto o scaduto, `Authorization` o `client_secret`), `400 invalid_grant` (codice o refresh token sconosciuto, scaduto, già usato, di un altro client; collegamento revocato o scaduto; `redirect_uri` diverso; verificatore PKCE sbagliato; **utente non più ammesso** — disattivato, nel cestino, gruppo non disponibile, non più SA, password cambiata o provvisoria, `stats:read` perso: il collegamento **si revoca** — oppure **interruttore spento**: stesso errore ma **senza revoca**, il collegamento riprende se si riaccende), `400 unsupported_grant_type`, `400 invalid_scope`, `400 invalid_target`, `413`, `415`, `429 temporarily_unavailable` (con `Retry-After`).
+
+### POST /oauth/revoke
+Revoca (RFC 7009).
+- **Autenticazione:** nessuna. **Body:** form UTF-8 di al più 4 KB: `client_id` e `token` (un `fc_mor_…` o un `fc_moa_…`) obbligatori.
+- **Limiti:** 120 richieste al minuto per `client_id` e il contatore per IP sui fallimenti (una richiesta che non ha revocato nulla è un fallimento per il contatore, benché la risposta sia la stessa).
+- **Risposta `200`** senza corpo, **qualunque sia il token**: sconosciuto, scaduto, già revocato, o di **un altro client** (che resta intatto) danno la stessa risposta, così il servizio non è un oracolo. Il token di un collegamento vivo **del proprio client** lo revoca **per intero** (access e refresh insieme), evento `mcp.oauthGrantRevoked` (`revokedByClient`).
+- **Errori:** `400 invalid_request` (`client_id` o `token` mancanti), `413`, `415`, `429`.
+
+### Uso su `/mcp`
+`Authorization: Bearer fc_moa_…` è accettato **accanto** a `fc_mcp_…` (sezione "Server MCP delle statistiche"): le stesse verifiche a ogni richiesta; il collegamento deve essere vivo, non scaduto e fatto per `<API_PUBLIC_BASE_URL>/mcp`; `fc_mor_…` e `fc_mac_…` come Bearer sono `401` senza alcuna ricerca. I limiti di `/mcp` (60 richieste al minuto e una `tools/call` alla volta) si contano **per collegamento**, non per access token.
 
 ## Superficie pubblica — `/public/v1`
 
@@ -2546,6 +3460,7 @@ Le route con cui il **server di punto vendita** legge e scrive i contatti, legge
 - **Idempotenza.** `Idempotency-Key` come nel backoffice ma **legata alla chiave di negozio**; creazione di carte e rettifiche con `inProgressNeverExpires`.
 - **Limiti di frequenza.** `api:store` (600 al minuto per chiave) per ogni richiesta; le 7 route di scrittura dichiarano anche `storeCatalogWritePerStore` (120 al minuto per chiave, **lo stesso contatore** delle scritture del catalogo: nessuna variabile di ambiente nuova).
 - **Corpi di scrittura.** Quelli del backoffice (`createContactBody`, `patchContactBody`, `pointsAdjustmentBody`, `createCardBody`, `patchCardBody`, `adjustmentBody`), con gli stessi limiti (64 KB, 4 KB, 16 KB).
+- **Opposizione alla profilazione (passo ST13b).** Nei corpi di `POST` e `PATCH` dei contatti il negozio può mandare `profilingOptOut`, ma **solo `true`** (registrare che il cliente rifiuta la profilazione alla cassa): **`false` è sempre `422` `profilingOptOut` `forbidden`**, qualunque sia il valore attuale, e non scrive nulla. Toglierla è possibile solo dal backoffice (utente con `contacts:write`). Le letture del negozio mostrano `profilingOptOut` come il dettaglio del backoffice.
 - **Non esistono** per il negozio: eliminazione di contatti e carte, ripristino e cestino multiplo dei contatti, scrittura dei gruppi di contatti, import ed export XLSX (`DELETE`/ripristino rispondono `404`/`405`).
 - **Errori:** `401`; `403 STORE_DISABLED`; `403 FORBIDDEN` (non è una chiave di negozio); `403 OPERATOR_NOT_ALLOWED`; `404` (contatto o carta inesistente o di un altro gruppo); `409` (contatto già nel cestino o cambiato, `account` già usato, codice carta già esistente, saldo o punti insufficienti, `Idempotency-Key` riusata con un corpo diverso); `412`; `413`/`415`; `422` (anche `If-Match` o `Idempotency-Key` mancanti, campi sconosciuti); `429`; `503` (ricerca oltre il limite di tempo).
 
@@ -2606,6 +3521,10 @@ Il backoffice scrive le vendite con le **stesse regole e la stessa transazione**
 | `POST …/sales/{saleId}/refunds` | `sales:write` | `If-Match` obbligatorio; `201` + `Location` `{ sale, refund }`; `200` se il `timestampId` del reso c'è già |
 | `POST …/sales/{saleId}/cancellation` | `sales:write` | `If-Match` obbligatorio; `201` + `Location`; `200` se era già annullata |
 | `DELETE …/sales/{saleId}?nonFiscal=include` | `sales:delete` | `If-Match` obbligatorio; `204`; solo vendite non fiscali |
+
+**Fattura sempre fiscale (passo VS7, regola dell'utente del 2026-11-30).** La creazione dal backoffice con `receiptType: 'invoice'` e `nonFiscal: true` è `422 VALIDATION_ERROR` con `details: [{ "field": "nonFiscal", "issue": "invoiceMustBeFiscal" }]`, con o senza modalità UM. Dal negozio la vendita si salva con l'anomalia `nonFiscalInvoice` (`source: sale`) e `invoice: null`: nessun numero, documento o invio. Nessuna vendita non fiscale entra mai in una fattura differita TD24.
+
+**Modalità UM (passo ST5a).** Le scritture del backoffice con `?nonFiscal=include` e la creazione con `nonFiscal: true` richiedono la modalità UM attiva sulla sessione (`PUT /v1/me/stats-um`): senza, `403 UM_REQUIRED`, prima di `If-Match` e senza scrivere nulla. Una creazione con il `timestampId` di una vendita non fiscale esistente, senza la modalità, risponde `409 CONFLICT` `timestampId`/`deleted` (come la chiave di un preventivo eliminato) e non scrive nulla. Senza la modalità il registro delle attività nasconde le voci `sale.*` delle vendite non fiscali (marcate `metadata.nonFiscal: true` dalla scrittura; le voci precedenti al passo non hanno il marcatore), e il rifiuto dell'eliminazione di un contatto nomina le sole vendite fiscali (`sales` senza id se lo nominano solo vendite non fiscali). La chiave di negozio e le API pubbliche non cambiano.
 
 - **Permessi.** `sales:write` e `sales:delete` vengono dal flag `documents.w` della matrice dell'utente (`documents.r` dà `sales:read`): **PSA, D, SA, CA, PA** hanno `sales:write` nel proprio tetto, **solo PSA, D, SA** hanno `sales:delete` (un CA o un PA con `documents.w` non elimina). `sales:write` non implica `sales:read`.
 - **Corpo della creazione.** Come il negozio (`doc/Store-API.md` §4.11), più `companyId` e `placeId` (obbligatori) e `timestampId` facoltativo (se manca il server lo genera `bo-<id>`); **mai** `operatorId` (`422` `operatorId`/`unknown`, vale anche per rettifica, reso e annullo): l'operatore è l'**utente autenticato** (`userId` della vendita e dei movimenti, attore `user` nel registro attività). Azienda e punto vendita sono **verificati** nel gruppo e nel perimetro dell'utente: punto vendita inesistente, di un altro gruppo, nel cestino, fuori dal perimetro (CA: solo le sue aziende; PA: solo i suoi punti vendita) o non dell'azienda indicata ⇒ **la stessa** risposta `422` `placeId`/`incorrect` (nessun modo di distinguere i casi).
@@ -2674,14 +3593,15 @@ Permessi: `activations:read` (PSA e D; un D vede solo i propri dati: un `dealerI
   { "data": {
     "nonBrowserRequests": "report",
     "sustainedLimits": "report",
-    "sources": { "nonBrowserRequests": "default", "sustainedLimits": "default" },
+    "mcpTokens": "disabled",
+    "sources": { "nonBrowserRequests": "default", "sustainedLimits": "default", "mcpTokens": "default" },
     "limits": { "perMinute": 300, "perHour": 2000, "perDay": 10000 }
   } }
   ```
-  `nonBrowserRequests`: `report` (solo segnalazione, predefinito) o `block`. Con `SECURITY_POLICY_FORCE_REPORT=on` entrambi i campi valgono `report` con fonte `forced`, qualunque cosa sia salvata (via d'uscita d'emergenza: il `PUT` resta possibile ma senza effetto finché è `on`). `sustainedLimits`: `report` o `enforce`; **predefinito** `RATE_LIMIT_API_SUSTAINED_MODE` (`report` se la variabile manca). `sources` dice, per ogni campo, se il valore **effettivo** è stato salvato (`database`), è il predefinito del server (`default`) o è forzato a `report` dall'ambiente (`forced`); un valore salvato prevale sempre sulla variabile. `limits` sono le **soglie in vigore, in sola lettura**: vengono dalle variabili d'ambiente (`RATE_LIMIT_API_PER_USER`, `_HOUR`, `_DAY`) e **non sono modificabili dal backoffice** in questo passo. Il GET legge sempre il database (non la copia in memoria).
-- **PUT:** `If-Match` obbligatorio; corpo `{ "nonBrowserRequests"?: "report" | "block", "sustainedLimits"?: "report" | "enforce" }`, **almeno un campo**; un campo non inviato resta com'è (salvato o predefinito); nient'altro è accettato. Risponde `200` come il GET con il nuovo `ETag`. Evento di sicurezza `settings.securityPolicyUpdated` (prima e dopo dei valori in vigore; azione di allerta). Un PUT senza variazioni non scrive né registra.
+  `nonBrowserRequests`: `report` (solo segnalazione, predefinito) o `block`. Con `SECURITY_POLICY_FORCE_REPORT=on` i primi due campi valgono `report` con fonte `forced`, qualunque cosa sia salvata (via d'uscita d'emergenza: il `PUT` resta possibile ma senza effetto finché è `on`). `sustainedLimits`: `report` o `enforce`; **predefinito** `RATE_LIMIT_API_SUSTAINED_MODE` (`report` se la variabile manca). `mcpTokens` (passi ST11–ST13, etichetta «Accesso MCP»): `enabled` o `disabled`, **predefinito `disabled`**; acceso, un utente **SA** può creare token personali (`POST /v1/me/mcp-tokens`) e collegare Claude con OAuth 2.1 (`POST /v1/oauth/consent/{request}`) e usarli sul server MCP (`/mcp`); spento, la creazione e il consenso sono `403 FEATURE_DISABLED`, la registrazione e l'autorizzazione OAuth non scrivono nulla e ogni uso di `/mcp` è `401`, ma i token e i collegamenti già emessi **non si revocano** (riprendono se si riaccende). Non è toccato da `SECURITY_POLICY_FORCE_REPORT` (è un consenso, non un blocco). Per `mcpTokens` `sources` vale `database` (salvato) o `default`. `sources` dice, per ogni campo, se il valore **effettivo** è stato salvato (`database`), è il predefinito del server (`default`) o è forzato a `report` dall'ambiente (`forced`); un valore salvato prevale sempre sulla variabile. `limits` sono le **soglie in vigore, in sola lettura**: vengono dalle variabili d'ambiente (`RATE_LIMIT_API_PER_USER`, `_HOUR`, `_DAY`) e **non sono modificabili dal backoffice** in questo passo. Il GET legge sempre il database (non la copia in memoria).
+- **PUT:** `If-Match` obbligatorio; corpo `{ "nonBrowserRequests"?: "report" | "block", "sustainedLimits"?: "report" | "enforce", "mcpTokens"?: "enabled" | "disabled" }`, **almeno un campo**; un campo non inviato resta com'è (salvato o predefinito); nient'altro è accettato. Risponde `200` come il GET con il nuovo `ETag`. Evento di sicurezza `settings.securityPolicyUpdated` (prima e dopo dei valori in vigore; azione di allerta). Un PUT senza variazioni non scrive né registra.
 - **Blocco solo da un browser riconosciuto:** impostare `nonBrowserRequests: "block"` con una richiesta che **essa stessa** non sembra venire da un browser è `409 CONFLICT` con `details: [{ "field": "nonBrowserRequests", "issue": "browserRequired" }]`: chi accende il blocco ha la prova che il proprio backoffice lo supera. Riportare a `report` non ha questo vincolo. **Con `REQUEST_ORIGIN_SIGNAL=off` il blocco non si può accendere** (stesso `409`): un blocco non verificabile non si attiva.
-- **Propagazione:** l'istanza del server che serve il PUT aggiorna subito la propria copia; le altre istanze entro **30 secondi** (scadenza della copia in memoria). Se la lettura del database fallisce si usa l'ultimo valore noto e, in mancanza (avvio a freddo con il database giù), il predefinito del server: `report` per `nonBrowserRequests` e `RATE_LIMIT_API_SUSTAINED_MODE` per `sustainedLimits` (mai un blocco delle richieste non da browser per un guasto): l'errore è registrato.
+- **Propagazione:** l'istanza del server che serve il PUT aggiorna subito la propria copia; le altre istanze entro **30 secondi** (scadenza della copia in memoria). Spegnere `mcpTokens` ha quindi effetto sulle altre istanze fino a 30 secondi dopo. Se la lettura del database fallisce si usa l'ultimo valore noto e, in mancanza (avvio a freddo con il database giù), il predefinito del server: `report` per `nonBrowserRequests` e `RATE_LIMIT_API_SUSTAINED_MODE` per `sustainedLimits` (mai un blocco delle richieste non da browser per un guasto) e `disabled` per `mcpTokens`: l'errore è registrato.
 - **Errori:** `403`, `412` (versione cambiata), `409` come sopra, `422` (`If-Match`, campi, nessun campo).
 - **Eventi:** `settings.securityPolicyUpdated` (allerta). Un login rifiutato dal blocco è registrato ogni volta (un refresh al più 10 volte all'ora per utente) come `auth.loginFailed` / `auth.refreshFailed` con `reason: browserRequired` (fuori dal tetto di una volta al giorno di `request.nonBrowser`).
 

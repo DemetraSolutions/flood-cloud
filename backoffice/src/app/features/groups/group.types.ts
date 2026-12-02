@@ -35,6 +35,8 @@ export interface StatsSettings {
   readonly openingTime: string | null;
   readonly compressProductsCategories: boolean;
   readonly timeSlots: readonly TimeSlot[];
+  /** Months of sales (before the end of the period) that per-person CRM outputs use; 1 to 36. */
+  readonly crmProfilingMonths: number;
 }
 
 /** A group as returned by `GET /v1/groups/{groupId}` (the six catalogs are read from their routes). */
@@ -89,6 +91,7 @@ export interface GroupPatch {
     openingTime?: string | null;
     compressProductsCategories?: boolean;
     timeSlots?: TimeSlot[];
+    crmProfilingMonths?: number;
   };
   features?: Partial<Record<FeatureName, boolean>>;
   integrations?: Partial<
@@ -107,6 +110,8 @@ export interface GeneralModel {
   openingTime: string;
   compressProductsCategories: boolean;
   timeSlots: TimeSlot[];
+  /** Months of the CRM profiling window, as text (`''` while empty). */
+  crmProfilingMonths: string;
   demo: boolean;
 }
 
@@ -117,6 +122,9 @@ export const MAX_TIME_SLOTS = 48;
 /** Length limits of the key of an integration (printable ASCII, no spaces). */
 export const API_KEY_MIN = 16;
 export const API_KEY_MAX = 256;
+
+/** Range of the CRM profiling window, in months. */
+export const CRM_PROFILING_MONTHS = { min: 1, max: 36 } as const;
 
 /** `HH:mm`. */
 export const OPENING_TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -144,6 +152,7 @@ export function toGeneralModel(group: Group | null): GeneralModel {
     openingTime: group?.statsSettings.openingTime ?? '',
     compressProductsCategories: group?.statsSettings.compressProductsCategories ?? false,
     timeSlots: (group?.statsSettings.timeSlots ?? []).map((slot) => ({ ...slot })),
+    crmProfilingMonths: String(group?.statsSettings.crmProfilingMonths ?? 12),
     demo: group?.demo ?? false,
   };
 }
@@ -187,6 +196,9 @@ export function buildGeneralPatch(model: GeneralModel, group: Group, canDemo: bo
   if (!sameSlots(model.timeSlots, group.statsSettings.timeSlots)) {
     stats.timeSlots = model.timeSlots.map((slot) => ({ from: slot.from, to: slot.to }));
   }
+  if (Number(model.crmProfilingMonths) !== group.statsSettings.crmProfilingMonths) {
+    stats.crmProfilingMonths = Number(model.crmProfilingMonths);
+  }
   if (Object.keys(stats).length > 0) {
     patch.statsSettings = stats;
   }
@@ -199,9 +211,11 @@ export function buildGeneralPatch(model: GeneralModel, group: Group, canDemo: bo
 /**
  * Form field a backend `details[].field` of the general part belongs to
  * (`statsSettings.openingTime` becomes `openingTime`, `languages.2` becomes `languages`,
- * `statsSettings.timeSlots.1.to` becomes `timeSlots`).
+ * `statsSettings.timeSlots` stays `timeSlots`, the list; `statsSettings.timeSlots.1` and
+ * `statsSettings.timeSlots.1.to` become `timeSlots.1`, the row of that slot).
  */
 export function generalFieldOf(field: string): string {
   const name = field.replace(/^statsSettings\./, '');
-  return name.split('.')[0];
+  const slot = /^timeSlots\.(\d+)(\.|$)/.exec(name);
+  return slot === null ? name.split('.')[0] : `timeSlots.${slot[1]}`;
 }

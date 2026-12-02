@@ -24,7 +24,7 @@ function sendPriceList(res: Response, result: PriceListResult): void {
 function sendSecurityPolicy(res: Response, result: SecurityPolicyResult): void {
   res.setHeader('ETag', entityTag(result.version));
   const { policy, limits } = result;
-  sendData(res, { nonBrowserRequests: policy.nonBrowserRequests, sustainedLimits: policy.sustainedLimits, sources: policy.sources, limits });
+  sendData(res, { nonBrowserRequests: policy.nonBrowserRequests, sustainedLimits: policy.sustainedLimits, mcpTokens: policy.mcpTokens, sources: policy.sources, limits });
 }
 
 /**

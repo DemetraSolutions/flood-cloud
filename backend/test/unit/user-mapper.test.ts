@@ -78,7 +78,8 @@ describe('fromLegacy: a regular document', () => {
     });
     assert.equal(permissions.status, true);
     assert.equal(permissions.canManagePermissions, true);
-    assert.deepEqual(Object.keys(permissions.modules).sort(), [...LEGACY_MODULE_NAMES].sort());
+    assert.deepEqual(Object.keys(permissions.modules).sort(), [...LEGACY_MODULE_NAMES, 'crm'].sort(), 'the legacy documents have no crm module: it is shown as off, and is no anomaly');
+    assert.deepEqual(permissions.modules['crm'], { r: false, w: false });
     assert.deepEqual(permissions.modules['stats'], { r: true, w: false });
     assert.equal(pos.enabled, true);
     assert.deepEqual(shiftTime, { enabled: false, weeks: [], specialDays: [] });
@@ -99,10 +100,22 @@ describe('fromLegacy: a regular document', () => {
   it('shows the effective permissions of a PSA or a dealer, all granted (D-10), not the stored matrix, which is still checked', () => {
     for (const role of ['PSA', 'D']) {
       const { user, anomalies } = read(doc(1, { role, permissions: { status: false, users: { r: true, w: false }, logs: { r: false } } }));
-      assert.deepEqual(user.permissions.modules, Object.fromEntries(OWNED_PERMISSION_MODULES.map((name) => [name, { r: true, w: name !== 'logs' }])), role);
+      assert.deepEqual(user.permissions.modules, Object.fromEntries(OWNED_PERMISSION_MODULES.map((name) => [name, name === 'crm' ? { r: false, w: false } : { r: true, w: name !== 'logs' }])), role);
+      assert.ok(!anomalies.some((anomaly) => (anomaly.field ?? '').startsWith('permissions.crm')), `${role}: an absent crm module is no anomaly`);
       assert.deepEqual([user.permissions.status, user.permissions.canManagePermissions], [true, true], role);
       assert.ok(anomalies.some((anomaly) => anomaly.field === 'permissions.fidelity.r'), role);
     }
+  });
+
+  it('reads a crm module that is there as any other, and reports one that is malformed, while one that is absent is the normal state of a user stored before the module', () => {
+    const present = read(doc(1, { role: 'SA', permissions: { status: false, crm: { r: true, w: false } } }));
+    assert.deepEqual(present.user.permissions.modules['crm'], { r: true, w: false });
+    assert.ok(!present.anomalies.some((anomaly) => (anomaly.field ?? '').startsWith('permissions.crm')));
+    const malformed = read(doc(1, { role: 'SA', permissions: { status: false, crm: { r: 'yes' } } }));
+    assert.deepEqual(malformed.user.permissions.modules['crm'], { r: false, w: false });
+    assert.deepEqual(malformed.anomalies.filter((anomaly) => (anomaly.field ?? '').startsWith('permissions.crm')).map((anomaly) => anomaly.field), ['permissions.crm.r', 'permissions.crm.w']);
+    const notAnObject = read(doc(1, { role: 'SA', permissions: { status: false, crm: true } }));
+    assert.equal(notAnObject.anomalies.filter((anomaly) => (anomaly.field ?? '').startsWith('permissions.crm')).length, 2);
   });
 
   it('is not able to manage permissions when the role is E or invalid, whatever the matrix says', () => {
@@ -588,7 +601,8 @@ describe('toLegacyDocument', () => {
       NOW,
     ]);
     const permissions = document['permissions'] as Document;
-    assert.deepEqual(Object.keys(permissions).sort(), [...LEGACY_MODULE_NAMES, 'apps', 'status'].sort());
+    assert.deepEqual(Object.keys(permissions).sort(), [...LEGACY_MODULE_NAMES, 'crm', 'apps', 'status'].sort());
+    assert.deepEqual(permissions['crm'], { r: false, w: false });
     assert.deepEqual([permissions['status'], permissions['users'], permissions['logs'], permissions['stats']], [true, { r: true, w: true }, { r: true }, { r: false, w: false }]);
     const owned = new Set(COLLECTIONS.common.users.ownedFields);
     const leaves = (value: Document, prefix = ''): string[] =>

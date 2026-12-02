@@ -24,10 +24,10 @@ export interface MeController {
 export function createMeController(service: MeService): MeController {
   return {
     get: async (_req, res) => {
-      sendData(res, await service.getProfile(res.locals.auth!));
+      sendData(res, await service.getProfile(res.locals.auth!, res.locals.statsUmUntil ?? null));
     },
     patch: async (req, res) => {
-      sendData(res, await service.updateProfile(res.locals.auth!, inputOf<PatchMeBody>(res, 'body'), clientContextOf(req, res)));
+      sendData(res, await service.updateProfile(res.locals.auth!, inputOf<PatchMeBody>(res, 'body'), clientContextOf(req, res), res.locals.statsUmUntil ?? null));
     },
     changePassword: async (req, res) => {
       await service.changePassword(res.locals.auth!, res.locals.sessionId!, inputOf<ChangePasswordBody>(res, 'body'), clientContextOf(req, res));

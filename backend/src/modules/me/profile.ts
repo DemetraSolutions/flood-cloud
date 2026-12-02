@@ -33,6 +33,8 @@ export type Profile = Omit<UserResponse, 'permissions'> & {
   readonly dealer: DealerSummary | null;
   /** Whether the password was set by an administrator and must be replaced before anything else. */
   readonly passwordChangeRequired: boolean;
+  /** End of the UM elevation of the statistics of the session of the request (ISO 8601), `null` when it is off or over. */
+  readonly statsUmUntil: string | null;
 };
 
 /**
@@ -65,8 +67,9 @@ export function summarizeScope({ scope }: AuthPrincipal): ScopeSummary {
  * @param group The user's group with its features, or `null`.
  * @param dealer Summary of the dealer for a `D` user, or `null`.
  * @param passwordChangeRequired Whether a provisional password is still to be replaced.
+ * @param statsUmUntil End of the UM elevation of the session of the request, `null` when it is off.
  */
-export function toProfile(user: User, principal: AuthPrincipal, group: GroupContext | null, dealer: DealerSummary | null, passwordChangeRequired: boolean): Profile {
+export function toProfile(user: User, principal: AuthPrincipal, group: GroupContext | null, dealer: DealerSummary | null, passwordChangeRequired: boolean, statsUmUntil: Date | null): Profile {
   return {
     ...toResponse(user),
     permissions: [...ALL_PERMISSIONS].filter((permission) => hasPermission(principal, permission)).sort(),
@@ -76,5 +79,6 @@ export function toProfile(user: User, principal: AuthPrincipal, group: GroupCont
     groupFeatures: group === null ? null : { ...group.features },
     dealer,
     passwordChangeRequired,
+    statsUmUntil: statsUmUntil === null ? null : statsUmUntil.toISOString(),
   };
 }

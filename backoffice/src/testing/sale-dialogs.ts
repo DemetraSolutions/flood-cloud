@@ -13,7 +13,12 @@ export interface SaleFailureCase {
   readonly reread: boolean;
 }
 
-function fail(code: string, status: number, details?: { field: string; issue: string }[], headers?: Record<string, string>) {
+function fail(
+  code: string,
+  status: number,
+  details?: { field: string; issue: string }[],
+  headers?: Record<string, string>,
+) {
   return (request: TestRequest) =>
     request.flush(errorBody(code, details), { status, statusText: code, headers });
 }

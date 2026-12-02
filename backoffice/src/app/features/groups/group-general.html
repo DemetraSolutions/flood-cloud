@@ -60,6 +60,15 @@
         [error]="error(generalForm.compressProductsCategories)"
         (blurred)="generalForm.compressProductsCategories().markAsTouched()"
       />
+      <fc-text-field
+        [formField]="generalForm.crmProfilingMonths"
+        inputmode="numeric"
+        autocomplete="off"
+        [label]="'GROUP_SETTINGS.GENERAL.CRM_MONTHS' | t"
+        [hint]="'GROUP_SETTINGS.GENERAL.CRM_MONTHS_HINT' | t"
+        [error]="error(generalForm.crmProfilingMonths)"
+        (blurred)="generalForm.crmProfilingMonths().markAsTouched()"
+      />
       <fieldset>
         <legend>{{ 'GROUP_SETTINGS.GENERAL.SLOTS' | t }}</legend>
         <p class="note">{{ 'GROUP_SETTINGS.GENERAL.SLOTS_HINT' | t }}</p>
@@ -94,6 +103,10 @@
               </button>
             }
           </div>
+          @let rowError = error(slot);
+          @if (rowError) {
+            <p class="note" role="alert">{{ rowError }}</p>
+          }
         }
         @if (state.canUpdate()) {
           <div>

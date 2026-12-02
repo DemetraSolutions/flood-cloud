@@ -1,0 +1,167 @@
+<div class="editor">
+  @if (draft().groups.length > 1) {
+    <fc-select
+      [label]="'CRM.RULES.TOP_MATCH' | t"
+      [options]="matchOptions()"
+      [value]="draft().match"
+      [disabled]="disabled()"
+      (valueChange)="onTopMatch($event)"
+    />
+  }
+  @for (group of draft().groups; track $index; let g = $index) {
+    <fieldset class="group">
+      <legend>{{ 'CRM.RULES.GROUP' | t: { number: g + 1 } }}</legend>
+      <fc-select
+        [label]="'CRM.RULES.GROUP_MATCH' | t"
+        [options]="matchOptions()"
+        [value]="group.match"
+        [disabled]="disabled()"
+        (valueChange)="onGroupMatch(g, $event)"
+      />
+      @if (groupIssue(g); as problem) {
+        <p class="problem" role="alert">{{ problem }}</p>
+      }
+      @for (condition of group.conditions; track $index; let c = $index) {
+        <fieldset class="condition">
+          <legend class="visually-hidden">
+            {{ 'CRM.RULES.CONDITION' | t: { group: g + 1, number: c + 1 } }}
+          </legend>
+          <fc-select
+            [label]="'CRM.RULES.MEASURE_LABEL' | t"
+            [options]="measureOptions(condition)"
+            [value]="condition.measure"
+            [disabled]="disabled()"
+            [error]="issue(g, c, 'measure')"
+            (valueChange)="onMeasure(g, c, $event)"
+          />
+          @let windows = windowOptions(condition);
+          @if (windows.length > 0) {
+            <fc-select
+              [label]="'CRM.RULES.WINDOW_LABEL' | t"
+              [options]="windows"
+              [value]="condition.window"
+              [disabled]="disabled()"
+              [error]="issue(g, c, 'window')"
+              (valueChange)="patch(g, c, { window: $event })"
+            />
+          }
+          <fc-select
+            [label]="'CRM.RULES.OPERATOR_LABEL' | t"
+            [options]="operatorOptions(condition)"
+            [value]="condition.operator"
+            [disabled]="disabled()"
+            [error]="issue(g, c, 'operator')"
+            (valueChange)="patch(g, c, { operator: $event })"
+          />
+          @switch (measure(condition).kind) {
+            @case ('number') {
+              <fc-text-field
+                inputmode="decimal"
+                autocomplete="off"
+                [label]="'CRM.RULES.VALUE' | t"
+                [value]="condition.value"
+                [disabled]="disabled()"
+                [error]="issue(g, c, 'value')"
+                (valueChange)="patch(g, c, { value: $event })"
+              />
+              @if (condition.operator === 'between') {
+                <fc-text-field
+                  inputmode="decimal"
+                  autocomplete="off"
+                  [label]="'CRM.RULES.VALUE_TO' | t"
+                  [value]="condition.valueTo"
+                  [disabled]="disabled()"
+                  [error]="issue(g, c, 'valueTo')"
+                  (valueChange)="patch(g, c, { valueTo: $event })"
+                />
+              }
+            }
+            @case ('enum') {
+              <fieldset class="values">
+                <legend>{{ 'CRM.RULES.VALUES' | t }}</legend>
+                @for (option of enumValues(condition); track option.value) {
+                  <fc-checkbox
+                    [label]="option.label"
+                    [checked]="condition.values.includes(option.value)"
+                    [disabled]="disabled()"
+                    (checkedChange)="toggleValue(g, c, option.value, $event)"
+                  />
+                }
+                @if (issue(g, c, 'value'); as problem) {
+                  <p class="problem" role="alert">{{ problem }}</p>
+                }
+              </fieldset>
+            }
+            @case ('boolean') {
+              <fc-select
+                [label]="'CRM.RULES.ANSWER' | t"
+                [options]="flagOptions()"
+                [value]="condition.flag"
+                [disabled]="disabled()"
+                (valueChange)="patch(g, c, { flag: $event === 'no' ? 'no' : 'yes' })"
+              />
+            }
+          }
+          @switch (measure(condition).param) {
+            @case ('productId') {
+              <fc-search-combobox
+                [label]="'CRM.RULES.PRODUCT' | t"
+                [clearLabel]="'CRM.RULES.PRODUCT_CLEAR' | t"
+                [value]="condition.param"
+                [valueLabel]="productLabel(condition)"
+                [search]="searchProducts"
+                [minChars]="0"
+                [error]="issue(g, c, 'param')"
+                (choice)="onProduct(g, c, $event)"
+              />
+            }
+            @case ('tagId') {
+              <fc-select
+                [label]="'CRM.RULES.TAG' | t"
+                [placeholder]="'CRM.RULES.TAG_PLACEHOLDER' | t"
+                [options]="tagOptions()"
+                [value]="condition.param"
+                [disabled]="disabled()"
+                [error]="issue(g, c, 'param')"
+                (valueChange)="patch(g, c, { param: $event })"
+              />
+            }
+          }
+          @if (!disabled() && (draft().groups.length > 1 || group.conditions.length > 1)) {
+            <button
+              fc-icon-button
+              icon="close"
+              [label]="'CRM.RULES.REMOVE_CONDITION' | t"
+              (click)="removeCondition(g, c)"
+            ></button>
+          }
+        </fieldset>
+      }
+      @if (!disabled()) {
+        <button
+          fc-button
+          variant="secondary"
+          type="button"
+          [disabled]="!canAddCondition()"
+          (click)="addCondition(g)"
+        >
+          {{ 'CRM.RULES.ADD_CONDITION' | t }}
+        </button>
+      }
+    </fieldset>
+  }
+  @if (!disabled()) {
+    <button
+      fc-button
+      variant="secondary"
+      type="button"
+      [disabled]="!canAddGroup()"
+      (click)="addGroup()"
+    >
+      {{ 'CRM.RULES.ADD_GROUP' | t }}
+    </button>
+  }
+  <p class="note">
+    {{ 'CRM.RULES.LIMITS' | t: { conditions: maxConditions(), groups: maxGroups() } }}
+  </p>
+</div>

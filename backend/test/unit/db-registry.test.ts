@@ -22,13 +22,13 @@ async function sourceFiles(dir: string = SRC): Promise<string[]> {
 
 describe('collection registry', () => {
   it('registers the shared legacy collections (users writable on owned fields only) and the new ones with their indexes', () => {
-    assert.deepEqual(Object.keys(COLLECTIONS.common).sort(), ['activityEvents', 'apiKeys', 'apiUsage', 'billingClosures', 'companies', 'countries', 'dealers', 'groups', 'idempotencyKeys', 'places', 'rateLimits', 'reserve_with_google', 'sessions', 'settings', 'storeActivationCodes', 'storeKeys', 'syncIssues', 'tobaccos', 'userCredentials', 'users']);
-    assert.deepEqual(Object.keys(COLLECTIONS.group).sort(), ['calendar', 'companies', 'contacts', 'contacts_groups', 'document_counters', 'documents', 'email_templates', 'fidelity_cards', 'fidelity_cards_movements', 'files', 'places', 'products', 'products_attributes', 'products_brands', 'products_categories', 'products_departments', 'sales', 'sales_tombstones', 'table_reservation', 'warehouse']);
+    assert.deepEqual(Object.keys(COLLECTIONS.common).sort(), ['activityEvents', 'apiKeys', 'apiUsage', 'billingClosures', 'companies', 'countries', 'dealers', 'groups', 'idempotencyKeys', 'mcpOAuthClients', 'mcpOAuthGrants', 'mcpOAuthRequests', 'mcpTokens', 'places', 'rateLimits', 'reserve_with_google', 'sessions', 'settings', 'storeActivationCodes', 'storeKeys', 'syncIssues', 'tobaccos', 'userCredentials', 'users']);
+    assert.deepEqual(Object.keys(COLLECTIONS.group).sort(), ['calendar', 'companies', 'contacts', 'contacts_groups', 'crm_customer_tags', 'crm_locks', 'crm_segments', 'crm_tags', 'document_counters', 'documents', 'email_templates', 'fidelity_cards', 'fidelity_cards_movements', 'files', 'logs_rooms', 'places', 'pos_gameswin', 'products', 'products_attributes', 'products_brands', 'products_categories', 'products_departments', 'sales', 'sales_tombstones', 'table_reservation', 'warehouse']);
     for (const [name, spec] of [...Object.entries(COLLECTIONS.common), ...Object.entries(COLLECTIONS.group)]) {
       const isMirror = ['companies', 'places'].includes(name) && COLLECTIONS.common[name as 'companies' | 'places'] === spec;
       const expected = isMirror
         ? 'mirror'
-        : ['activityEvents', 'apiKeys', 'apiUsage', 'billingClosures', 'dealers', 'document_counters', 'idempotencyKeys', 'rateLimits', 'sales_tombstones', 'sessions', 'settings', 'storeActivationCodes', 'storeKeys', 'syncIssues', 'userCredentials'].includes(name)
+        : ['activityEvents', 'apiKeys', 'apiUsage', 'billingClosures', 'crm_customer_tags', 'crm_locks', 'crm_segments', 'crm_tags', 'dealers', 'document_counters', 'idempotencyKeys', 'mcpOAuthClients', 'mcpOAuthGrants', 'mcpOAuthRequests', 'mcpTokens', 'rateLimits', 'sales_tombstones', 'sessions', 'settings', 'storeActivationCodes', 'storeKeys', 'syncIssues', 'userCredentials'].includes(name)
           ? 'new'
           : name === 'users' || name === 'groups' || name === 'reserve_with_google' || name === 'tobaccos' || name === 'countries' || (['companies', 'contacts', 'contacts_groups', 'email_templates', 'fidelity_cards', 'fidelity_cards_movements', 'files', 'places', 'products', 'products_attributes', 'products_brands', 'products_categories', 'products_departments', 'sales', 'warehouse', 'documents'].includes(name) && !isMirror)
             ? 'legacy-write'
@@ -143,7 +143,7 @@ describe('collection registry', () => {
     ]);
     assert.deepEqual(COLLECTIONS.common.storeActivationCodes.indexes.map((index) => [index.name, 'unique' in index, 'expireAfterSeconds' in index ? index.expireAfterSeconds : null]), [['codeHash_1', true, null], ['placeId_1', true, null], ['expiresAt_1', false, 0]]);
     assert.doesNotThrow(() => validateRegistry());
-    assert.deepEqual([...registeredCollectionNames()].sort(), ['activityEvents', 'apiKeys', 'apiUsage', 'billingClosures', 'calendar', 'companies', 'contacts', 'contacts_groups', 'countries', 'dealers', 'document_counters', 'documents', 'email_templates', 'fidelity_cards', 'fidelity_cards_movements', 'files', 'groups', 'idempotencyKeys', 'places', 'products', 'products_attributes', 'products_brands', 'products_categories', 'products_departments', 'rateLimits', 'reserve_with_google', 'sales', 'sales_tombstones', 'sessions', 'settings', 'storeActivationCodes', 'storeKeys', 'syncIssues', 'table_reservation', 'tobaccos', 'userCredentials', 'users', 'warehouse']);
+    assert.deepEqual([...registeredCollectionNames()].sort(), ['activityEvents', 'apiKeys', 'apiUsage', 'billingClosures', 'calendar', 'companies', 'contacts', 'contacts_groups', 'countries', 'crm_customer_tags', 'crm_locks', 'crm_segments', 'crm_tags', 'dealers', 'document_counters', 'documents', 'email_templates', 'fidelity_cards', 'fidelity_cards_movements', 'files', 'groups', 'idempotencyKeys', 'logs_rooms', 'mcpOAuthClients', 'mcpOAuthGrants', 'mcpOAuthRequests', 'mcpTokens', 'places', 'pos_gameswin', 'products', 'products_attributes', 'products_brands', 'products_categories', 'products_departments', 'rateLimits', 'reserve_with_google', 'sales', 'sales_tombstones', 'sessions', 'settings', 'storeActivationCodes', 'storeKeys', 'syncIssues', 'table_reservation', 'tobaccos', 'userCredentials', 'users', 'warehouse']);
   });
 
   it('registers the documents of the legacy send queue as written only with the fields this backend owns, with no index, and refuses anything else there', () => {
@@ -302,6 +302,9 @@ describe('collection registry', () => {
           } else if (file.endsWith('modules/document-numbering/numbering.repository.ts') || file.endsWith('modules/document-numbering/numbering.indexes.ts')) {
             // The numbering (step VS3) finds the documents of a company in the group database and creates the two supporting indexes there (checked in the test of the numbering below).
             assert.ok(uses.length > 0, `${file}: "${name}" is read from the group database`);
+          } else if (file.endsWith('modules/stats/stats.indexes.ts')) {
+            // The statistics (step ST4) create one index on the documents of the group database (checked in the test of the statistics below).
+            assert.equal(uses.length, 1, file);
           } else {
             assert.equal(uses.length, 0, `${file}: "${name}" is not read here`);
           }
@@ -344,6 +347,9 @@ describe('collection registry', () => {
         } else if (name === 'sales' && (file.endsWith('modules/sales/sales.repository.ts') || file.endsWith('modules/sales/sales.indexes.ts'))) {
           // The sales (step V1): the repository only reads them, the index guard only creates the index of the purchases of a customer (the one exception decided by the user).
           assert.equal(any.length, 1, file);
+        } else if (name === 'sales' && file.endsWith('modules/stats/stats.indexes.ts')) {
+          // The statistics (step ST4) and the CRM (step ST13b): the guard creates two indexes of the sales, `{ placeId, date }` and the partial `{ customer._id, date }`, with nothing else (checked below).
+          assert.equal(any.length, 2, file);
         } else if (name === 'sales' && file.endsWith('modules/public-sales/public-sales.repository.ts')) {
           // The sales of the public API (step VS4b): one accessor, only `find` and `findOne`.
           assert.equal(any.length, 1, file);
@@ -357,6 +363,9 @@ describe('collection registry', () => {
         } else if (name === 'documents' && (file.endsWith('modules/document-numbering/numbering.repository.ts') || file.endsWith('modules/document-numbering/numbering.indexes.ts'))) {
           // The numbering of the fiscal documents (step VS3): the repository only finds the highest number and progressive of a year (checked below), the index guard creates the two supporting indexes.
           assert.ok(any.length > 0, file);
+        } else if (name === 'documents' && file.endsWith('modules/stats/stats.indexes.ts')) {
+          // The statistics (step ST4): the guard creates the one index of the documents the statistics read (a single `createIndex`, checked below).
+          assert.equal(any.length, 1, file);
         } else if (name === 'documents' && file.endsWith('modules/sales/sales.repository.ts')) {
           // The detail of a sale (step VS6): a single read of the document of its invoice.
           assert.equal(any.length, 1, file);
@@ -369,6 +378,13 @@ describe('collection registry', () => {
         }
       }
     }
+  });
+
+  it('creates nothing but its five indexes in the group database for the statistics: no write, no drop, no other collection', async () => {
+    const code = (text: string): string => text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+    const indexes = code(await readFile(join(SRC, 'modules', 'stats', 'stats.indexes.ts'), 'utf8'));
+    assert.deepEqual([...indexes.matchAll(/\.(createIndex(?:es)?|dropIndex(?:es)?|insert\w*|update\w*|delete\w*|replace\w*|bulkWrite|drop|rename\w*|aggregate|find\w*)\(/g)].map((match) => match[1]), ['createIndex']);
+    assert.deepEqual([...indexes.matchAll(/\.collection\('(\w+)'\)/g)].map((match) => match[1]), ['sales', 'sales', 'documents', 'pos_gameswin', 'logs_rooms']);
   });
 
   it('only reads the sales: no write, no other index than the purchases of a customer, no other module opens them', async () => {

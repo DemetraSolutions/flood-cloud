@@ -34,6 +34,18 @@ export const FIELD_ISSUES = [
   'semicolon',
   'pipe',
   'nameOrCompany',
+  'overlap',
+  'gap',
+  'unavailable',
+  'notManual',
+  'tooManyAutomatic',
+  'tooManyScopes',
+  'tooManyProducts',
+  'duplicate',
+  'range',
+  'precision',
+  'beforeValue',
+  'size',
 ] as const;
 
 /** Name of a known field issue. */

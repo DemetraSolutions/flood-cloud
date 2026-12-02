@@ -61,9 +61,10 @@ describe('logger', () => {
       d: 'mongodb://u:p@h/db',
       e: ['mongodb+srv://h'],
       f: 'key=fc_sk_abc',
+      g: 'Bearer fc_mcp_abc',
       safe: 'plain text',
     });
-    assert.deepEqual(plain(value), { a: '[REDACTED]', b: '[REDACTED]', c: '[REDACTED]', d: '[REDACTED]', e: ['[REDACTED]'], f: '[REDACTED]', safe: 'plain text' });
+    assert.deepEqual(plain(value), { a: '[REDACTED]', b: '[REDACTED]', c: '[REDACTED]', d: '[REDACTED]', e: ['[REDACTED]'], f: '[REDACTED]', g: '[REDACTED]', safe: 'plain text' });
   });
 
   it('redacts an activation code by the name of its field (the code has no prefix, so no value gives it away), at any depth', () => {

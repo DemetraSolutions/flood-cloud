@@ -1,0 +1,124 @@
+<section class="section" [attr.aria-labelledby]="headingId">
+  <h2 [id]="headingId">{{ title() }}</h2>
+
+  @if (table(); as spec) {
+    @if (spec.note; as note) {
+      <p class="note">{{ note | t }}</p>
+    }
+    @if (chart(); as data) {
+      <fc-chart
+        [kind]="spec.chart!.kind"
+        [categories]="data.categories"
+        [series]="data.series"
+        [label]="title()"
+        [format]="formatChart()"
+        [loading]="loading()"
+      />
+    }
+    @if (spec.table !== false) {
+      <fc-stats-table
+        [caption]="title()"
+        [headers]="headers()"
+        [rows]="rows()"
+        [totals]="totals()"
+        [loading]="loading()"
+        [openKeys]="openKeys()"
+        (open)="open.emit($event)"
+      />
+      @if (unallocated()) {
+        <p class="note">{{ 'STATS.PRODUCT.UNALLOCATED_NOTE' | t }}</p>
+      }
+    }
+  }
+
+  @if (categoryTree(); as spec) {
+    @if (spec.note; as note) {
+      <p class="note">{{ note | t }}</p>
+    }
+    <fc-stats-category-tree
+      [caption]="title()"
+      [result]="results()?.[spec.query] ?? null"
+      [loading]="loading()"
+      [onlyUsed]="spec.onlyUsed === true"
+      (open)="open.emit($event)"
+    />
+  }
+
+  @if (pivot(); as spec) {
+    @if (spec.note; as note) {
+      <p class="note">{{ note | t }}</p>
+    }
+    <fc-stats-table
+      [caption]="title()"
+      [headers]="pivotHeaders()"
+      [rows]="pivotRows()"
+      [totals]="pivotTotals()"
+      [loading]="loading()"
+    />
+  }
+
+  @if (heatmap()) {
+    @if (heatOptions().length > 1) {
+      <div class="picker no-print">
+        <fc-select
+          [label]="'STATS.HEATMAP.MEASURE' | t"
+          [options]="heatOptions()"
+          [value]="heatMeasure()"
+          (valueChange)="heatMeasure.set($event)"
+        />
+      </div>
+    }
+    <fc-chart
+      kind="heatmap"
+      [categories]="heat().categories"
+      [series]="heat().series"
+      [label]="title()"
+      [format]="formatHeat()"
+      [loading]="loading()"
+    />
+  }
+
+  @if (summary(); as spec) {
+    @if (spec.note; as note) {
+      <p class="note">{{ note | t }}</p>
+    }
+    <fc-stats-table
+      [caption]="title()"
+      [headers]="summaryHeaders()"
+      [rows]="summaryRows()"
+      [totals]="summaryTotals()"
+      [loading]="loading()"
+    />
+  }
+
+  @if (winsBalance(); as spec) {
+    @if (spec.note; as note) {
+      <p class="note">{{ note | t }}</p>
+    }
+    <fc-stats-table
+      [caption]="title()"
+      [headers]="balanceHeaders()"
+      [rows]="balanceRows()"
+      [totals]="balanceTotals()"
+      [loading]="loading()"
+    />
+    @if (balanceCut()) {
+      <p class="note">{{ 'STATS.SECTION.WINS_CUT' | t }}</p>
+    }
+  }
+
+  @if (kpi() || customerFigures()) {
+    @if (loading()) {
+      <fc-skeleton [lines]="2" />
+    } @else {
+      <dl class="figures">
+        @for (figure of figures(); track figure.id) {
+          <div class="figure">
+            <dt>{{ figure.label }}</dt>
+            <dd>{{ figure.value }}</dd>
+          </div>
+        }
+      </dl>
+    }
+  }
+</section>

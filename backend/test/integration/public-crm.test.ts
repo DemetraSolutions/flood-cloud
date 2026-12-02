@@ -58,7 +58,7 @@ const seedCard = async (overrides: Document = {}): Promise<ObjectId> => {
 };
 /** Every key of a value, at any depth. */
 const keysOf = (value: unknown): string[] => (Array.isArray(value) ? value.flatMap(keysOf) : typeof value === 'object' && value !== null ? Object.entries(value).flatMap(([key, inner]) => [key, ...keysOf(inner)]) : []);
-const PRIVATE_CONTACT_KEYS = ['priceListId', 'eInvoicing', 'notes', 'note', 'supplierPriceLists', 'services', 'account', 'warnings', 'trashedAt', 'password', 'tokens', 'listId', 'fattura_elettronica', 'legacyExtra'];
+const PRIVATE_CONTACT_KEYS = ['profilingOptOut', 'priceListId', 'eInvoicing', 'notes', 'note', 'supplierPriceLists', 'services', 'account', 'warnings', 'trashedAt', 'password', 'tokens', 'listId', 'fattura_elettronica', 'legacyExtra'];
 
 before(async () => {
   ctx = await openTestDatabases();
@@ -346,6 +346,8 @@ describe('the contacts of the public API: writing', () => {
     const hidden: Document[] = [
       { priceListId: 'x' },
       { notes: 'x' },
+      { profilingOptOut: false },
+      { profilingOptOut: true },
       { eInvoicing: { pec: 'a@pec.test' } },
       { account: { email: 'a@example.test' } },
       { services: [] },

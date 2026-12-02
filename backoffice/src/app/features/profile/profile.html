@@ -40,6 +40,10 @@
     <p class="links">
       <a routerLink="/change-password">{{ 'PROFILE.CHANGE_PASSWORD' | t }}</a>
       <a routerLink="/profile/sessions">{{ 'PROFILE.SESSIONS' | t }}</a>
+      @if (session.me()?.role === 'SA') {
+        <a routerLink="/profile/mcp-tokens">{{ 'PROFILE.MCP_TOKENS' | t }}</a>
+      }
+      <a routerLink="/profile/mcp-grants">{{ 'PROFILE.MCP_GRANTS' | t }}</a>
     </p>
   </section>
 

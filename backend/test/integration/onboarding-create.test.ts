@@ -180,10 +180,12 @@ describe('POST /v1/groups: the customer', () => {
       assert.deepEqual([department['groupId'], department['status'], department['trash'], department['placesAvailability'], department['medias'], department['description']], [groupId, true, false, [], { images: {} }, { it: '' }]);
       assert.ok(department['insertDate'] instanceof Date && department['updateDate'] instanceof Date);
     }
-    assert.deepEqual((await groupDb(groupId).listCollections().toArray()).map((collection) => collection.name).sort(), ['companies', 'document_counters', 'documents', 'fidelity_cards', 'places', 'products_departments', 'sales', 'sales_tombstones', 'warehouse']);
-    // The sales collection has the index of the purchases of a customer, and nothing else but `_id`.
+    assert.deepEqual((await groupDb(groupId).listCollections().toArray()).map((collection) => collection.name).sort(), ['companies', 'document_counters', 'documents', 'fidelity_cards', 'logs_rooms', 'places', 'pos_gameswin', 'products_departments', 'sales', 'sales_tombstones', 'warehouse']);
+    // The sales collection has the index of the purchases of a customer, the ones of the key and of the statistics (the partial one of the CRM included), and nothing else but `_id`.
     const salesIndexes = await groupDb(groupId).collection('sales').indexes();
-    assert.deepEqual(salesIndexes.map((index) => [index.name, index.key]), [['_id_', { _id: 1 }], ['customer._id_1_date_-1', { 'customer._id': 1, date: -1 }], ['floodCloud.key_1', { 'floodCloud.key': 1 }], ['timestampId_1', { timestampId: 1 }]]);
+    assert.deepEqual(salesIndexes.map((index) => [index.name, index.key]), [['_id_', { _id: 1 }], ['customer._id_1_date_-1', { 'customer._id': 1, date: -1 }], ['floodCloud.key_1', { 'floodCloud.key': 1 }], ['timestampId_1', { timestampId: 1 }], ['placeId_1_date_1', { placeId: 1, date: 1 }], ['customer._id_1_date_1', { 'customer._id': 1, date: 1 }]]);
+    // The one of the CRM is partial: only the sales whose copy of the customer has an id are in it.
+    assert.deepEqual(salesIndexes.find((index) => index.name === 'customer._id_1_date_1')!.partialFilterExpression, { 'customer._id': { $exists: true } });
     // The key of the sales is unique and partial (step VS4a): only the sales this backend writes have one.
     const keyIndex = salesIndexes.find((index) => index.name === 'floodCloud.key_1')!;
     assert.deepEqual([keyIndex.unique, keyIndex.partialFilterExpression], [true, { 'floodCloud.key': { $type: 'string' } }]);
@@ -198,7 +200,12 @@ describe('POST /v1/groups: the customer', () => {
     // And the indexes of the numbering of the fiscal documents (step VS3): the unique one of the counters, and the two supporting ones of the documents.
     const counterIndex = (await groupDb(groupId).collection('document_counters').indexes()).find((index) => index.name === 'companyId_1_series_1_prefixSuffix_1_year_1')!;
     assert.deepEqual([counterIndex.key, counterIndex.unique], [{ companyId: 1, series: 1, prefixSuffix: 1, year: 1 }, true]);
-    assert.deepEqual((await groupDb(groupId).collection('documents').indexes()).map((index) => index.name).sort(), ['_id_', 'companyId_1_date_-1', 'companyId_1_type_1_prefixSuffix_1_date_-1']);
+    assert.deepEqual((await groupDb(groupId).collection('documents').indexes()).map((index) => index.name).sort(), ['_id_', 'companyId_1_date_-1', 'companyId_1_type_1_prefixSuffix_1_date_-1', 'type_1_placeId_1_date_1']);
+    // And the indexes of the statistics (step ST4), explicitly named: the sales by place and date, the documents by type, place and date.
+    assert.deepEqual((await groupDb(groupId).collection('sales').indexes()).find((index) => index.name === 'placeId_1_date_1')?.key, { placeId: 1, date: 1 });
+    assert.deepEqual((await groupDb(groupId).collection('documents').indexes()).find((index) => index.name === 'type_1_placeId_1_date_1')?.key, { type: 1, placeId: 1, date: 1 });
+    assert.deepEqual((await groupDb(groupId).collection('logs_rooms').indexes()).find((index) => index.name === 'placeId_1_date_1')?.key, { placeId: 1, date: 1 });
+    assert.deepEqual((await groupDb(groupId).collection('pos_gameswin').indexes()).find((index) => index.name === 'placeId_1_date_1')?.key, { placeId: 1, date: 1 });
 
     // The activity log: one entry per entity, no secret.
     const entries = world.office.activity.entries.slice(mark);

@@ -61,7 +61,7 @@ describe('GET /v1/me', () => {
       pin: sentinels[0],
       tokens: [{ token: sentinels[1] }],
       avatar: 'data:image/png;base64,iVBORw0KGgo=',
-      permissions: { status: true, groups: { r: true, w: true }, users: { r: true, w: true }, companies: { r: true, w: true }, places: { r: true, w: true }, fidelity: { r: true, w: true }, products: { r: true, w: true }, contacts: { r: true, w: true }, documents: { r: true, w: true }, logs: { r: true, w: true }, apps: { cash: { status: true, note: sentinels[3], sub: { productsStatus: sentinels[2] }, options: { service: sentinels[2] } } } },
+      permissions: { status: true, crm: { r: true, w: true }, groups: { r: true, w: true }, users: { r: true, w: true }, companies: { r: true, w: true }, places: { r: true, w: true }, fidelity: { r: true, w: true }, products: { r: true, w: true }, contacts: { r: true, w: true }, documents: { r: true, w: true }, stats: { r: true, w: false }, logs: { r: true, w: true }, apps: { cash: { status: true, note: sentinels[3], sub: { productsStatus: sentinels[2] }, options: { service: sentinels[2] } } } },
     });
     await ctx.databases.common().collection('groups').updateOne({ _id: group.groupId }, { $set: { apiKey: sentinels[4], 'settings.email.password': sentinels[5] } });
     const own = await office.tokens(name);
@@ -72,7 +72,7 @@ describe('GET /v1/me', () => {
     }
     const profile = await profileOf(response);
     assert.deepEqual(Object.keys(profile).sort(), [
-      'avatar', 'canManagePermissions', 'companyIds', 'createdAt', 'dealer', 'dealerId', 'description', 'email', 'firstName', 'group', 'groupFeatures', 'groupId', 'hasAvatar', 'hiddenInStats', 'id', 'language', 'lastName', 'passwordChangeRequired', 'permissions', 'phone', 'pinOnlyLogin', 'pinSet', 'placeIds', 'pos', 'role', 'scope', 'serviceIds', 'shiftTime', 'status', 'theme', 'trashed', 'trashedAt', 'updatedAt', 'username',
+      'avatar', 'canManagePermissions', 'companyIds', 'createdAt', 'dealer', 'dealerId', 'description', 'email', 'firstName', 'group', 'groupFeatures', 'groupId', 'hasAvatar', 'hiddenInStats', 'id', 'language', 'lastName', 'passwordChangeRequired', 'permissions', 'phone', 'pinOnlyLogin', 'pinSet', 'placeIds', 'pos', 'role', 'scope', 'serviceIds', 'shiftTime', 'statsUmUntil', 'status', 'theme', 'trashed', 'trashedAt', 'updatedAt', 'username',
     ]);
     assert.equal(profile['id'], id.toHexString());
     assert.equal(profile['username'], name);
@@ -82,6 +82,17 @@ describe('GET /v1/me', () => {
     assert.deepEqual(profile.scope, { kind: 'group', groupId: group.groupId.toHexString() });
     assert.deepEqual(profile.group, { id: group.groupId.toHexString(), name: 'group-001' });
     assert.equal(profile['dealer'], null);
+  });
+
+  it('lists crm:read and crm:export for a group administrator whose matrix has crm.r, crm:read and crm:tag for a company administrator with crm.r and crm.w, and neither when the module is absent', async () => {
+    const asUser = async (overrides: Record<string, unknown>) => profileOf(await office.call('GET', '/me', (await office.tokens((await addUser(overrides)).name)).accessToken));
+    const sa = await asUser({ permissions: { status: false, crm: { r: true, w: false } } });
+    assert.deepEqual(sa.permissions.filter((permission: string) => permission.startsWith('crm:')), ['crm:export', 'crm:read']);
+    const ca = await asUser({ role: 'CA', permissions: { status: false, crm: { r: true, w: true } } });
+    // `crm.w` of a company administrator gives the manual tags only: the definitions are the group administrator's.
+    assert.deepEqual(ca.permissions.filter((permission: string) => permission.startsWith('crm:')), ['crm:read', 'crm:tag']);
+    const none = await asUser({ permissions: { status: false, users: { r: true, w: false } } });
+    assert.deepEqual(none.permissions.filter((permission: string) => permission.startsWith('crm:')), []);
   });
 
   it('narrows the permissions to the ones the user holds', async () => {
@@ -95,7 +106,8 @@ describe('GET /v1/me', () => {
     const [first, second] = office.cluster.groups as [(typeof office.cluster.groups)[number], (typeof office.cluster.groups)[number]];
     const as = async (id: ObjectId) => profileOf(await office.call('GET', '/me', (await office.tokens(userName(id))).accessToken));
     const psa = await as(office.cluster.psa);
-    assert.deepEqual([psa.scope, psa.group, psa.permissions.length], [{ kind: 'platform' }, null, ALL_PERMISSIONS.size]);
+    assert.deepEqual([psa.scope, psa.group, psa.permissions.length], [{ kind: 'platform' }, null, ALL_PERMISSIONS.size - 4], 'the PSA holds everything but the four permissions of the CRM');
+    assert.deepEqual(psa.permissions.filter((permission: string) => permission.startsWith('crm:')), []);
     const dealer = await as(office.cluster.dealerA);
     assert.deepEqual(dealer.scope, { kind: 'dealer', groups: 2, groupIds: [first.groupId.toHexString(), second.groupId.toHexString()].sort() });
     assert.equal(dealer.group, null);

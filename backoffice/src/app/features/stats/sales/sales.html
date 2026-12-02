@@ -1,0 +1,17 @@
+<div class="no-print">
+  <fc-tab-list
+    idPrefix="stats-sales"
+    [label]="'STATS.SALES.TABS' | t"
+    [tabs]="tabs()"
+    [active]="active()"
+    (activeChange)="select($event)"
+  />
+</div>
+<div
+  role="tabpanel"
+  tabindex="0"
+  id="stats-sales-panel"
+  [attr.aria-labelledby]="'stats-sales-tab-' + active()"
+>
+  <fc-stats-view [view]="view()" />
+</div>

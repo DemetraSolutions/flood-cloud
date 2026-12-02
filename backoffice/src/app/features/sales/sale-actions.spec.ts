@@ -5,7 +5,7 @@ import { requestTo } from '../../../testing/sale-dialogs';
 import { aSaleDetail, aSaleProduct, SALE_ID } from '../../../testing/sales';
 import { signIn } from '../../../testing/session';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { NonFiscalMode } from '../../core/sales/non-fiscal-mode';
+import { activateUm, deactivateUm } from '../../../testing/um';
 import { ToastService } from '../../shared/ui/toast/toast.service';
 import { ContactApi } from '../contacts/contact-api';
 import { SaleActions } from './sale-actions';
@@ -34,11 +34,8 @@ async function render({ permissions = ['sales:write'], sale = {}, mode = false }
     params === undefined ? key : `${key} ${JSON.stringify(params)}`,
   );
   signIn({ role: 'SA', permissions });
-  const nonFiscalMode = TestBed.inject(NonFiscalMode);
   if (mode) {
-    for (let click = 0; click < 7; click++) {
-      nonFiscalMode.brandClick(click);
-    }
+    activateUm();
   }
   const fixture = TestBed.createComponent(SaleActions);
   fixture.componentRef.setInput('groupId', 'g1');
@@ -96,7 +93,7 @@ async function render({ permissions = ['sales:write'], sale = {}, mode = false }
 
 afterEach(() => {
   backend().verify();
-  TestBed.inject(NonFiscalMode).reset();
+  deactivateUm();
   vi.restoreAllMocks();
   document.body.replaceChildren();
 });

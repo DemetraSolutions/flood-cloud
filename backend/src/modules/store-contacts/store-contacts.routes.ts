@@ -9,7 +9,7 @@ import { validateBody, validateParams, validateQuery } from '../../shared/valida
 import { CONTACT_BODY_LIMIT, POINTS_BODY_LIMIT, cardCode, cardParams, contactParams, createContactBody, patchContactBody, pointsAdjustmentBody } from '../contacts/contacts.schemas.ts';
 import { CARD_BODY_LIMIT, adjustmentBody, cardIdParams, createCardBody, movementsQuery, patchCardBody } from '../fidelity-cards/fidelity-cards.schemas.ts';
 import type { StoreContactsController } from './store-contacts.controller.ts';
-import { storeCardsQuery, storeContactGroupsQuery, storeContactsQuery } from './store-contacts.schemas.ts';
+import { refuseLiftingOptOut, storeCardsQuery, storeContactGroupsQuery, storeContactsQuery } from './store-contacts.schemas.ts';
 
 /** The path of the contacts of a store, under `/v1`. */
 export const STORE_CONTACTS_PATH = '/store-context/contacts';
@@ -46,9 +46,9 @@ export function createStoreContactsRoutes(controller: StoreContactsController, i
   const money = { inProgressNeverExpires: true as const };
   return [
     defineRoute({ method: 'GET', path: STORE_CONTACTS_PATH, auth: read, middleware: [validateQuery(storeContactsQuery)], handler: controller.listContacts }),
-    defineRoute({ method: 'POST', path: STORE_CONTACTS_PATH, auth: write, rateLimit: [writeLimit], bodyLimit: CONTACT_BODY_LIMIT, middleware: [validateBody(createContactBody)], handler: idempotent(idempotency, controller.createContact) }),
+    defineRoute({ method: 'POST', path: STORE_CONTACTS_PATH, auth: write, rateLimit: [writeLimit], bodyLimit: CONTACT_BODY_LIMIT, middleware: [validateBody(createContactBody), refuseLiftingOptOut], handler: idempotent(idempotency, controller.createContact) }),
     defineRoute({ method: 'GET', path: contact, auth: contactOne(read), middleware: [validateParams(contactParams)], handler: controller.getContact }),
-    defineRoute({ method: 'PATCH', path: contact, auth: contactOne(write), rateLimit: [writeLimit], bodyLimit: CONTACT_BODY_LIMIT, middleware: [validateParams(contactParams), requireIfMatch, validateBody(patchContactBody)], handler: controller.updateContact }),
+    defineRoute({ method: 'PATCH', path: contact, auth: contactOne(write), rateLimit: [writeLimit], bodyLimit: CONTACT_BODY_LIMIT, middleware: [validateParams(contactParams), requireIfMatch, validateBody(patchContactBody), refuseLiftingOptOut], handler: controller.updateContact }),
     defineRoute({ method: 'POST', path: `${contact}/trash`, auth: contactOne(write), rateLimit: [writeLimit], middleware: [validateParams(contactParams), requireIfMatch], handler: controller.trashContact }),
     defineRoute({
       method: 'POST',

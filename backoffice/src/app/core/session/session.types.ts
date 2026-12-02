@@ -51,6 +51,8 @@ export interface Profile {
   /** Whether the user may change the permission matrix of other users. */
   readonly canManagePermissions: boolean;
   readonly passwordChangeRequired: boolean;
+  /** End of the elevated ("UM") mode of the current session, ISO date-time, `null` when it is off. */
+  readonly statsUmUntil: string | null;
   readonly scope: ScopeSummary;
   readonly group: { readonly id: string; readonly name: string } | null;
   /**

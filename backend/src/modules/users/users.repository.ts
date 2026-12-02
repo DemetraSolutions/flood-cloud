@@ -150,6 +150,14 @@ export interface UsersRepository {
    */
   findById(id: ObjectId): Promise<MappedUser | null>;
   /**
+   * Reads the PIN of a user as it is stored (in clear, for the legacy point of sale, which compares it itself), for the one check that needs it: the UM elevation of the statistics, which asks the user for it. It is never returned by an API,
+   * logged or put in an event.
+   *
+   * @param id Id of the user.
+   * @returns The PIN, or `null` when the user does not exist or has none (missing, empty or not a text).
+   */
+  findPin(id: ObjectId): Promise<string | null>;
+  /**
    * Reads a user with the minimum a request needs to be authenticated (see {@link AuthRecord}).
    *
    * @param id Id of the user.
@@ -236,6 +244,13 @@ export interface UsersRepository {
    * @returns The login record (the hash never leaves the verification flow), or `null`.
    */
   findLoginRecordById(id: ObjectId): Promise<LoginRecord | null>;
+  /**
+   * Reads the legacy password hash of a user and nothing else (for the fingerprint of the credential an MCP token was issued under: the legacy changes passwords too, while it coexists, D-11).
+   *
+   * @param id Id of the user.
+   * @returns The legacy hash, or `null` when the user has none or does not exist. It never leaves the comparison that asks for it.
+   */
+  findLegacyPasswordHash(id: ObjectId): Promise<string | null>;
   /**
    * Finds the user a login attempt refers to. First an exact match on `userName`; if there is none,
    * a case-insensitive search with an anchored, escaped pattern whose candidates are filtered in
@@ -357,6 +372,11 @@ export function createUsersRepository(databases: Databases): UsersRepository {
       return document === null ? null : fromLegacy(document as LegacyUserDocument);
     },
 
+    findPin: async (id) => {
+      const document = await users().findOne({ _id: id }, { projection: { pin: 1 } });
+      return typeof document?.['pin'] === 'string' && document['pin'] !== '' ? document['pin'] : null;
+    },
+
     findAuthRecord: async (id) => {
       const document = await users().findOne({ _id: id }, { projection: AUTH_PROJECTION });
       return document === null ? null : toAuthRecord(document);
@@ -417,6 +437,11 @@ export function createUsersRepository(databases: Databases): UsersRepository {
     deleteTrashed: async (id, session) => {
       const result = await users().deleteOne({ _id: id, trash: true }, session === undefined ? {} : { session });
       return result.deletedCount === 1;
+    },
+
+    findLegacyPasswordHash: async (id) => {
+      const document = await users().findOne({ _id: id }, { projection: { password: 1 } });
+      return typeof document?.['password'] === 'string' ? document['password'] : null;
     },
 
     findLoginRecordById: async (id) => {

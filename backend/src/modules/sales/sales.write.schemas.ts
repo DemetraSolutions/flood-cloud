@@ -192,9 +192,13 @@ export const createSaleBody = withSaleRules(object({ timestampId, operatorId, ..
 
 /**
  * The body of the creation of a sale from the backoffice (step VS4b): the same, with the company and the point of sale the sale belongs to (the server verifies them in the group and in the perimeter of the user), no operator (it is the
- * user who writes) and a `timestampId` the server makes up when it is missing. The parent bill of a split table (`partitioned`) is the till's alone: here it is `422`.
+ * user who writes) and a `timestampId` the server makes up when it is missing. The parent bill of a split table (`partitioned`) is the till's alone: here it is `422`, and so is an invoice that is not fiscal (`nonFiscal: true` with `receiptType: 'invoice'`: `nonFiscal` / `invoiceMustBeFiscal`, whatever the UM elevation of the session).
  */
-export const adminCreateSaleBody = withSaleRules(object({ timestampId: optional(timestampId), companyId: objectId(), placeId: objectId(), ...saleFields, receiptType: enumOf(['receipt', 'invoice', 'charge'] as const) }));
+export const adminCreateSaleBody = refine(
+  withSaleRules(object({ timestampId: optional(timestampId), companyId: objectId(), placeId: objectId(), ...saleFields, receiptType: enumOf(['receipt', 'invoice', 'charge'] as const) })),
+  (body) => (body.receiptType === 'invoice' && body.nonFiscal === true ? ['nonFiscal'] : []),
+  'invoiceMustBeFiscal',
+);
 
 /** The validated body of the creation of a sale from the backoffice. */
 export type AdminCreateSaleBody = Infer<typeof adminCreateSaleBody>;

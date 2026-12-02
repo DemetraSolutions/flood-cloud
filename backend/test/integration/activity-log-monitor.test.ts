@@ -398,6 +398,34 @@ describe('GET /v1/activity-log query validation', () => {
   });
 });
 
+describe('GET /v1/activity-log and the sales that are not fiscal', () => {
+  it('shows the entries of a sale that is not fiscal only to a session with an active UM elevation', async () => {
+    const g0 = group(0);
+    const fiscal = new ObjectId();
+    const quote = new ObjectId();
+    const entry = (_id: ObjectId, metadata: Document): Document => ({ _id, at: new Date(T0 + 3_600_000), category: 'data', action: 'sale.created', outcome: 'success', actor: { kind: 'user', id: g0.sa, role: 'SA' }, groupId: g0.groupId, resource: { type: 'sale', id: hex(_id) }, metadata, expiresAt: new Date(Date.now() + 365 * DAY) });
+    await ctx.databases.common().collection('activityEvents').insertMany([entry(fiscal, { total: 10 }), entry(quote, { total: 99, nonFiscal: true })]);
+    const sales = async (actor: ObjectId): Promise<string[]> => {
+      const reply = await get(actor, '?action=sale.created&limit=200');
+      assert.equal(reply.status, 200);
+      return reply.body.data.map((item: { resource: { id: string } }) => item.resource.id).sort();
+    };
+    const elevate = async (actor: ObjectId, until: Date | null): Promise<void> => {
+      await as.tokenOf(actor);
+      await ctx.databases.common().collection('sessions').updateMany({ userId: actor }, { $set: { statsUmUntil: until } });
+    };
+    for (const actor of [office.cluster.psa, g0.sa]) {
+      await elevate(actor, null);
+      assert.deepEqual(await sales(actor), [hex(fiscal)], 'without the elevation the sale that is not fiscal is not there');
+      await elevate(actor, new Date(office.clock.now() - 1));
+      assert.deepEqual(await sales(actor), [hex(fiscal)], 'an elevation that has ended is no elevation');
+      await elevate(actor, new Date('2100-01-01T00:00:00.000Z'));
+      assert.deepEqual(await sales(actor), [hex(fiscal), hex(quote)].sort());
+      await elevate(actor, null);
+    }
+  });
+});
+
 describe('GET /v1/activity-log credentials', () => {
   it('refuses revoked tokens, public API keys and, last, expired tokens', async () => {
     const revoked = await office.tokens(userName(group(0).sa));

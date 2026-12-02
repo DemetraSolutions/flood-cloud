@@ -1,4 +1,5 @@
-import { NonFiscalMode } from '../sales/non-fiscal-mode';
+import { UmMode } from '../um/um-mode';
+import { activateUm } from '../../../testing/um';
 import { HttpClient } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
@@ -402,16 +403,23 @@ describe('SessionService', () => {
 
     it('turns the UM mode off, so the next session starts without it', async () => {
       const { session } = await signedIn();
-      const mode = TestBed.inject(NonFiscalMode);
-      for (let click = 0; click < 7; click++) {
-        mode.brandClick(click);
-      }
-      expect(mode.nonFiscalVisible()).toBe(true);
+      const mode = TestBed.inject(UmMode);
+      activateUm();
+      expect(mode.active()).toBe(true);
       const done = session.logout();
-      backend().expectOne(`${API}/v1/auth/logout`).flush(null, { status: 204, statusText: 'No Content' });
+      backend()
+        .expectOne(`${API}/v1/auth/logout`)
+        .flush(null, { status: 204, statusText: 'No Content' });
       await done;
-      expect(mode.nonFiscalVisible()).toBe(false);
-      expect(sessionStorage.getItem('fc.nonFiscalVisible')).toBeNull();
+      expect(mode.active()).toBe(false);
+    });
+
+    it('keeps the end of the elevation in the profile, and ignores it when nobody is signed in', async () => {
+      const { session } = await signedIn();
+      session.setStatsUmUntil('2030-01-01T00:00:00.000Z');
+      expect(session.me()?.statsUmUntil).toBe('2030-01-01T00:00:00.000Z');
+      session.setStatsUmUntil(null);
+      expect(session.me()?.statsUmUntil).toBeNull();
     });
 
     it('clears the local state even when the server fails, logging only the code', async () => {

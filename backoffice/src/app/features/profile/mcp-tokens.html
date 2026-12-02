@@ -1,0 +1,86 @@
+<fc-page-header [heading]="'MCP_TOKENS.TITLE' | t">
+  @if (!disabled()) {
+    <ng-container fcPageActions>
+      <button fc-button (click)="createOpen.set(true)">{{ 'MCP_TOKENS.CREATE_ACTION' | t }}</button>
+    </ng-container>
+  }
+</fc-page-header>
+<p>{{ 'MCP_TOKENS.INTRO' | t }}</p>
+
+@if (disabled()) {
+  <fc-empty-state
+    [title]="'MCP_TOKENS.DISABLED_TITLE' | t"
+    [message]="'MCP_TOKENS.DISABLED_MESSAGE' | t"
+  />
+}
+
+<section class="help" aria-labelledby="mcp-help-heading">
+  <h2 id="mcp-help-heading">{{ 'MCP_TOKENS.HELP.TITLE' | t }}</h2>
+  <dl>
+    <dt>{{ 'MCP_TOKENS.HELP.ENDPOINT' | t }}</dt>
+    <dd>
+      <code>{{ endpoint() }}</code>
+    </dd>
+  </dl>
+  <p>{{ 'MCP_TOKENS.HELP.EXAMPLE_INTRO' | t }}</p>
+  <pre class="example" tabindex="0"><code>{{ configExample() }}</code></pre>
+  <p>{{ 'MCP_TOKENS.HELP.RULES' | t }}</p>
+</section>
+
+@if (tokens.error()) {
+  <fc-error-state
+    [title]="'MCP_TOKENS.LOAD_ERROR' | t"
+    [message]="errorMessage()"
+    [requestId]="requestId()"
+    (retry)="tokens.reload()"
+  />
+} @else {
+  <fc-data-table
+    [caption]="'MCP_TOKENS.LIST' | t"
+    [columns]="columns()"
+    [rows]="rows()"
+    [rowKey]="rowKey"
+    [loading]="tokens.isLoading()"
+    [emptyTitle]="'MCP_TOKENS.EMPTY' | t"
+    [emptyMessage]="'MCP_TOKENS.EMPTY_MESSAGE' | t"
+  >
+    <ng-template fcCell="state" let-row>
+      <fc-status-badge [tone]="stateTone(row)">{{ stateLabel(row) }}</fc-status-badge>
+    </ng-template>
+    <ng-template fcRowActions let-row>
+      @if (isActive(row)) {
+        <button
+          fc-button
+          variant="secondary"
+          [attr.aria-label]="revokeLabel(row)"
+          (click)="ask(row)"
+        >
+          {{ 'MCP_TOKENS.REVOKE' | t }}
+        </button>
+      }
+    </ng-template>
+  </fc-data-table>
+}
+
+<p>
+  <a routerLink="/profile">{{ 'MCP_TOKENS.BACK' | t }}</a>
+</p>
+
+<fc-mcp-token-create
+  [open]="createOpen()"
+  (openChange)="createOpen.set($event)"
+  (created)="onCreated($event, secret)"
+  (disabled)="onDisabled()"
+/>
+<fc-mcp-token-secret #secret />
+
+<fc-confirm-dialog
+  [heading]="'MCP_TOKENS.CONFIRM_TITLE' | t"
+  [message]="'MCP_TOKENS.CONFIRM_MESSAGE' | t: { name: targetName() }"
+  [confirmLabel]="'MCP_TOKENS.REVOKE' | t"
+  [danger]="true"
+  [busy]="busy()"
+  [open]="confirmOpen()"
+  (openChange)="confirmOpen.set($event)"
+  (confirmed)="revoke()"
+/>

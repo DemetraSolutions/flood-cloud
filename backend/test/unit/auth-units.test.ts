@@ -94,6 +94,7 @@ const session = (overrides: Partial<Session> = {}): Session => ({
   revokedAt: null,
   revokeReason: null,
   jkt: KEY.jkt,
+  statsUmUntil: null,
   ...overrides,
 });
 
@@ -155,6 +156,7 @@ describe('AuthService: paths a race or a missing address can reach', () => {
       users: fakeUsers({}),
       credentials: fakeCredentials({}),
       sessions: fakeSessions({}),
+      mcpTokens: { revokeAllOfUser: () => Promise.resolve(0) },
       groups: available,
       activityLog,
       dpopAudit: dpop.audit,
@@ -327,6 +329,16 @@ describe('AuthService: paths a race or a missing address can reach', () => {
       ['session.revoked', undefined, false],
       ['session.revoked', GROUP_ID.toHexString(), false],
     ]);
+  });
+
+  it('revokes the MCP tokens of the user with his sessions on logout of all, and says how many', async () => {
+    const { service, activityLog } = build({
+      sessions: fakeSessions({ revokeAllOfUser: () => Promise.resolve(0) }),
+      users: fakeUsers({ clearLegacyTokens: () => Promise.resolve(true) }),
+      mcpTokens: { revokeAllOfUser: () => Promise.resolve(3) },
+    });
+    await service.logoutAll(USER_ID, { kind: 'user', id: USER_ID }, GROUP_ID, CLIENT);
+    assert.deepEqual(activityLog.entries.map((entry) => [entry.action, entry.resource, entry.metadata]), [['mcp.tokensRevoked', { type: 'user', id: USER_ID.toHexString() }, { reason: 'logoutAll', count: 3 }]]);
   });
 });
 

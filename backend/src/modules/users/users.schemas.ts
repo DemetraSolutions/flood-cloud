@@ -51,6 +51,7 @@ const modulesSchema = () =>
     settings: optional(moduleFlags()),
     stats: optional(moduleFlags()),
     logs: optional(object({ r: optional(boolean()) })),
+    crm: optional(moduleFlags()),
   });
 
 /** The permission matrix of a user in a request: core module flags and the right to manage other matrices. */

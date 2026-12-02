@@ -85,11 +85,46 @@ describe('visibleMenu', () => {
       'fidelity',
       'products',
       'contacts',
+      'stats',
+      'crm',
       'promotions',
       'tools',
       'trash',
       'activity-log',
     ]);
+  });
+
+  it('shows the CRM only with crm:read and a working group', () => {
+    expect(MENU.find((i) => i.id === 'crm')).toMatchObject({
+      labelKey: 'MENU.CRM',
+      route: '/groups',
+      groupPath: 'crm',
+      permission: 'crm:read',
+      requiresGroup: true,
+    });
+    const idsFor = (can: (p: string) => boolean, hasGroup: boolean) =>
+      ids(visibleMenu(MENU, can, allowAll, undefined, hasGroup));
+    expect(idsFor((p) => p === 'crm:read', true)).toContain('crm');
+    expect(idsFor((p) => p !== 'crm:read', true)).not.toContain('crm');
+    expect(idsFor(allowAll, false)).not.toContain('crm');
+    expect(GROUP_TARGETS.has('crm')).toBe(true);
+  });
+
+  it('shows the statistics only with stats:read and a working group', () => {
+    const stats = MENU.find((i) => i.id === 'stats');
+    expect(stats).toMatchObject({
+      labelKey: 'MENU.STATS',
+      route: '/groups',
+      groupPath: 'stats',
+      permission: 'stats:read',
+      requiresGroup: true,
+    });
+    const idsFor = (can: (p: string) => boolean, hasGroup: boolean) =>
+      ids(visibleMenu(MENU, can, allowAll, undefined, hasGroup));
+    expect(idsFor((p) => p === 'stats:read', true)).toContain('stats');
+    expect(idsFor((p) => p !== 'stats:read', true)).not.toContain('stats');
+    expect(idsFor(allowAll, false)).not.toContain('stats');
+    expect(GROUP_TARGETS.has('stats')).toBe(true);
   });
 
   it('puts the contacts after the catalog, with the contacts and their groups, open with contacts:read', () => {
@@ -618,11 +653,11 @@ describe('visibleMenu', () => {
   });
 
   describe('entries that need a working group', () => {
-    const GROUP_ONLY = ['fidelity', 'products', 'contacts', 'promotions'];
+    const GROUP_ONLY = ['fidelity', 'products', 'contacts', 'stats', 'crm', 'promotions'];
     const idsFor = (role: Role, hasGroup: boolean) =>
       ids(visibleMenu(MENU, allowAll, allowAll, role, hasGroup));
 
-    it('flags exactly Fidelity, Catalogo, Contatti and Promozioni', () => {
+    it('flags exactly Fidelity, Catalogo, Contatti, Statistiche and Promozioni', () => {
       expect(MENU.filter((i) => i.requiresGroup).map((i) => i.id)).toEqual(GROUP_ONLY);
     });
 

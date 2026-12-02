@@ -1,3 +1,6 @@
+import type { RequestHandler } from 'express';
+import { AppError } from '../../shared/http/errors.ts';
+import { inputOf } from '../../shared/validation/middleware.ts';
 import { listQueryShape } from '../../shared/http/list.ts';
 import { enumOf, integerString, object, optional, string } from '../../shared/validation/schema.ts';
 import type { Infer } from '../../shared/validation/schema.ts';
@@ -65,3 +68,16 @@ export const storeCardsQuery = object({
 
 /** The validated query of the advanced cards of a store. */
 export type StoreCardsQuery = Infer<typeof storeCardsQuery>;
+
+/**
+ * Middleware of the writes of a contact by a store key (after the body is validated): the opposition to profiling can be set by the store (`profilingOptOut: true`) and never lifted (`false`), whatever the contact has now: a store may record that a customer
+ * refuses profiling at the till, but only the backoffice (a user with `contacts:write`) gives it back. A `false` is a `422` naming the field with the issue `forbidden`, and nothing is written.
+ *
+ * @throws {AppError} `VALIDATION_ERROR` with `profilingOptOut` `forbidden`.
+ */
+export const refuseLiftingOptOut: RequestHandler = (_req, res, next) => {
+  if (inputOf<{ readonly profilingOptOut?: boolean }>(res, 'body').profilingOptOut === false) {
+    throw new AppError('VALIDATION_ERROR', { details: [{ field: 'profilingOptOut', issue: 'forbidden' }] });
+  }
+  next();
+};

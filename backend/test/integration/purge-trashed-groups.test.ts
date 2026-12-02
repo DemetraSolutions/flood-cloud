@@ -83,6 +83,8 @@ async function seedGroup(n: number, options: SeedOptions = {}): Promise<void> {
   for (const user of users) {
     await common().collection('userCredentials').insertOne({ _id: user._id, passwordHash: 'h', failedLogins: 0 });
     await common().collection('sessions').insertOne({ userId: user._id, accessTokenHash: `a${String(user._id)}`, revokedAt: null });
+    await common().collection('mcpTokens').insertOne({ userId: user._id, hash: `m${String(user._id)}`, revokedAt: null });
+    await common().collection('mcpOAuthGrants').insertOne({ userId: user._id, codeHash: `g${String(user._id)}`, revokedAt: null });
     await common().collection('idempotencyKeys').insertOne({ principal: (user._id as ObjectId).toHexString(), route: 'POST /v1/x', key: 'k', state: 'done' });
   }
   const keys = [{ _id: new ObjectId(), groupId: G(n), name: 'k1', hash: `h1-${n}` }, { _id: new ObjectId(), groupId: G(n), name: 'k2', hash: `h2-${n}` }];
@@ -105,6 +107,8 @@ const dependants = async (n: number): Promise<number> => {
   return (
     (await common().collection('userCredentials').countDocuments({ _id: { $in: ids } })) +
     (await common().collection('sessions').countDocuments({ userId: { $in: ids } })) +
+    (await common().collection('mcpTokens').countDocuments({ userId: { $in: ids } })) +
+    (await common().collection('mcpOAuthGrants').countDocuments({ userId: { $in: ids } })) +
     (await common().collection('idempotencyKeys').countDocuments({ principal: { $in: hexes } }))
   );
 };
@@ -128,7 +132,7 @@ async function remaining(n: number): Promise<Record<string, number>> {
   };
 }
 
-const FULL = { group: 1, users: 2, kept: 2, companies: 2, places: 2, apiKeys: 2, apiUsage: 3, storeKeys: 1, codes: 1, rwg: 1, dependants: 6, database: 1 };
+const FULL = { group: 1, users: 2, kept: 2, companies: 2, places: 2, apiKeys: 2, apiUsage: 3, storeKeys: 1, codes: 1, rwg: 1, dependants: 10, database: 1 };
 const PURGED = { group: 0, users: 0, kept: 2, companies: 0, places: 0, apiKeys: 0, apiUsage: 0, storeKeys: 0, codes: 0, rwg: 0, dependants: 0, database: 0 };
 
 /** Every document of every database of the test prefix, to prove a run wrote nothing. */
@@ -249,7 +253,7 @@ describe('purge-trashed-groups: selection', () => {
       if (key.endsWith('.groups') || key.endsWith('.activityEvents')) {
         continue;
       }
-      if (/\.(users|companies|places|apiKeys|apiUsage|storeKeys|storeActivationCodes|reserve_with_google|sessions|userCredentials|idempotencyKeys)$/.test(key)) {
+      if (/\.(users|companies|places|apiKeys|apiUsage|storeKeys|storeActivationCodes|reserve_with_google|sessions|mcpTokens|mcpOAuthGrants|userCredentials|idempotencyKeys)$/.test(key)) {
         continue;
       }
       assert.deepEqual(after[key], before[key], key);
@@ -327,13 +331,15 @@ describe('purge-trashed-groups --apply: what is deleted and what is not', () => 
         assert.equal(await common().collection('users').countDocuments({ _id: userId(n, k), groupId: G(n) }), 1);
         assert.equal(await common().collection('userCredentials').countDocuments({ _id: userId(n, k) }), 1);
         assert.equal(await common().collection('sessions').countDocuments({ userId: userId(n, k) }), 1);
+        assert.equal(await common().collection('mcpTokens').countDocuments({ userId: userId(n, k) }), 1);
+        assert.equal(await common().collection('mcpOAuthGrants').countDocuments({ userId: userId(n, k) }), 1);
         assert.equal(await common().collection('idempotencyKeys').countDocuments({ principal: userId(n, k).toHexString() }), 1);
       }
     }
 
     // Everything else is byte for byte what it was: the other group, the kept collections, the stranger databases, the queue.
     const after = await snapshot();
-    const untouched = ['groups', 'users', 'companies', 'places', 'apiKeys', 'apiUsage', 'storeKeys', 'storeActivationCodes', 'reserve_with_google', 'sessions', 'userCredentials', 'idempotencyKeys', 'activityEvents'];
+    const untouched = ['groups', 'users', 'companies', 'places', 'apiKeys', 'apiUsage', 'storeKeys', 'storeActivationCodes', 'reserve_with_google', 'sessions', 'mcpTokens', 'mcpOAuthGrants', 'userCredentials', 'idempotencyKeys', 'activityEvents'];
     for (const key of Object.keys(before)) {
       const collection = key.slice(key.lastIndexOf('.') + 1);
       if (key.startsWith(`${ctx.prefix}development_common.`) && untouched.includes(collection)) {
@@ -441,6 +447,8 @@ describe('purge-trashed-groups --apply: what is deleted and what is not', () => 
     await common().collection('users').insertMany(users);
     await common().collection('userCredentials').insertMany(users.map((user) => ({ _id: user._id as ObjectId })));
     await common().collection('sessions').insertMany(users.map((user) => ({ userId: user._id as ObjectId })));
+    await common().collection('mcpTokens').insertMany(users.map((user) => ({ userId: user._id as ObjectId, hash: `m${String(user._id)}` })));
+    await common().collection('mcpOAuthGrants').insertMany(users.map((user) => ({ userId: user._id as ObjectId, codeHash: `g${String(user._id)}` })));
     const keys = Array.from({ length: 103 }, () => ({ _id: new ObjectId(), groupId: G(1) }));
     await common().collection('apiKeys').insertMany(keys);
     await common().collection('apiUsage').insertMany(keys.map((key) => ({ keyId: key._id, groupId: G(1), day: '2026-11-03', route: 'GET /b' })));
@@ -451,6 +459,8 @@ describe('purge-trashed-groups --apply: what is deleted and what is not', () => 
     assert.match(result.info[1]!, new RegExp(`users=${total + 2} .* apiKeys=105 apiUsage=106 `));
     assert.deepEqual(await remaining(1), PURGED);
     assert.equal(await common().collection('sessions').countDocuments({ userId: { $in: users.map((user) => user._id as ObjectId) } }), 0);
+    assert.equal(await common().collection('mcpTokens').countDocuments({ userId: { $in: users.map((user) => user._id as ObjectId) } }), 0);
+    assert.equal(await common().collection('mcpOAuthGrants').countDocuments({ userId: { $in: users.map((user) => user._id as ObjectId) } }), 0);
     assert.equal(await common().collection('userCredentials').countDocuments({ _id: { $in: users.map((user) => user._id as ObjectId) } }), 0);
   });
 });

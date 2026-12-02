@@ -25,6 +25,8 @@ import { settleItem } from '../../shared/trash/trash.ts';
 import type { TrashItemOutcome } from '../../shared/trash/trash.ts';
 import { auditSessionsRevoked } from '../sessions/session-audit.ts';
 import type { SessionsRepository } from '../sessions/sessions.repository.ts';
+import { auditMcpTokensRevoked } from '../mcp-tokens/mcp-tokens.audit.ts';
+import type { McpTokensRepository } from '../mcp-tokens/mcp-tokens.repository.ts';
 import type { ServicesRepository } from '../group-services/services.repository.ts';
 import type { CredentialsRepository } from './credentials.repository.ts';
 import type { GroupDirectoryRepository } from './group-directory.repository.ts';
@@ -157,6 +159,7 @@ export interface UsersService {
   prepareGroupAdmin(principal: AuthPrincipal, input: GroupAdminInput): Promise<GroupAdminStep>;
   /**
    * Modifies a user (JSON Merge Patch). A change of role, scope, status or permissions (the POS app switch and grants included, not the POS options) ends his sessions and empties his legacy tokens (D-11).
+   * Setting or removing his PIN ends the UM elevation of the statistics on all his sessions (the sessions stay valid); the `user.updated` event records it with `pinChange`.
    *
    * @throws {AppError} `NOT_FOUND`, `FORBIDDEN` (himself, rank, permissions), `VALIDATION_ERROR`, `CONFLICT` (username taken).
    */
@@ -220,6 +223,8 @@ export interface UsersServiceDeps {
   readonly users: UsersRepository;
   readonly credentials: CredentialsRepository;
   readonly sessions: SessionsRepository;
+  /** The MCP tokens of a user are revoked in the same transaction as his sessions, and deleted with the user. */
+  readonly mcpTokens: Pick<McpTokensRepository, 'revokeAllOfUser' | 'deleteAllOfUser'>;
   readonly directory: GroupDirectoryRepository;
   /** The dealer registry: a user `D` is created and deleted together with his document. */
   readonly dealers: Pick<DealersRepository, 'insert' | 'deleteById'>;
@@ -244,6 +249,15 @@ interface ScopeFields {
 }
 
 const GROUP_ROLE_FILTER = [...GROUP_ROLES, null];
+
+/** What ending the sessions of a user revoked: his sessions and his MCP tokens. */
+interface Revoked {
+  readonly sessions: number;
+  readonly mcpTokens: number;
+}
+
+/** No session and no token was revoked (a change that revokes nothing). */
+const NOTHING_REVOKED: Revoked = Object.freeze({ sessions: 0, mcpTokens: 0 });
 
 const sameIds = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((id, index) => id === b[index]);
 
@@ -313,7 +327,7 @@ function validationError(details: ReadonlyArray<{ field: string; issue: string }
  * @param deps Repositories, directory, transaction runner, activity log and clock.
  */
 export function createUsersService(deps: UsersServiceDeps): UsersService {
-  const { config, users, credentials, sessions, directory, dealers, services, groupOptions, activityLog, transaction } = deps;
+  const { config, users, credentials, sessions, mcpTokens, directory, dealers, services, groupOptions, activityLog, transaction } = deps;
   const date = (): Date => new Date(deps.now());
 
   const groupIdOf = (area: UserArea): ObjectId | null => (area.kind === 'group' ? area.access.groupId : null);
@@ -389,16 +403,20 @@ export function createUsersService(deps: UsersServiceDeps): UsersService {
     return { items: found.map((mapped) => toResponse(mapped.user)), page };
   };
 
-  /** Ends the sessions of a user and the legacy ones (D-11); the number of sessions revoked. */
-  const endSessions = async (userId: ObjectId, reason: string, now: Date, session: ClientSession): Promise<number> => {
+  /** Ends the sessions of a user and the legacy ones (D-11), and revokes his MCP tokens in the same transaction; how many sessions and tokens were revoked. */
+  const endSessions = async (userId: ObjectId, reason: string, now: Date, session: ClientSession): Promise<Revoked> => {
     const revoked = await sessions.revokeAllOfUser(userId, reason, now, undefined, session);
+    const revokedTokens = await mcpTokens.revokeAllOfUser(userId, reason, now, session);
     await users.clearLegacyTokens(userId, session);
-    return revoked;
+    return { sessions: revoked, mcpTokens: revokedTokens };
   };
 
-  const reportRevoked = async (principal: AuthPrincipal, area: UserArea, client: ClientContext, reason: string, revoked: number): Promise<void> => {
-    if (revoked > 0) {
+  const reportRevoked = async (principal: AuthPrincipal, area: UserArea, client: ClientContext, userId: ObjectId, reason: string, revoked: Revoked): Promise<void> => {
+    if (revoked.sessions > 0) {
       await auditSessionsRevoked(activityLog, { actor: actorOf(principal), groupId: groupIdOf(area), reason, client });
+    }
+    if (revoked.mcpTokens > 0) {
+      await auditMcpTokensRevoked(activityLog, { actor: actorOf(principal), groupId: groupIdOf(area), resource: { type: 'user', id: userId }, reason, count: revoked.mcpTokens, client });
     }
   };
 
@@ -784,7 +802,11 @@ export function createUsersService(deps: UsersServiceDeps): UsersService {
         if (!(await users.updateOwned(userId, toLegacyUpdate(changes, now), session))) {
           return null;
         }
-        return revocation === null ? 0 : endSessions(userId, revocation, now, session);
+        if (patch.pin !== undefined) {
+          // The UM elevations of the statistics were granted with the old PIN: they end with it, on every session of the user (also when the sessions stay valid).
+          await sessions.endAllStatsUm(userId, session);
+        }
+        return revocation === null ? NOTHING_REVOKED : endSessions(userId, revocation, now, session);
       });
       const updated = revoked === null ? null : await users.findById(userId);
       if (revoked === null || updated === null) {
@@ -811,7 +833,7 @@ export function createUsersService(deps: UsersServiceDeps): UsersService {
       if (permissionsChanged) {
         await securityEvent(principal, area, client, 'user.permissionsChanged', userId);
       }
-      await reportRevoked(principal, area, client, revocation ?? '', revoked);
+      await reportRevoked(principal, area, client, userId, revocation ?? '', revoked);
       return toResponse(updated.user);
     },
 
@@ -839,7 +861,7 @@ export function createUsersService(deps: UsersServiceDeps): UsersService {
         before: { password: 'previous' },
         after: { password: 'reset' },
       });
-      await reportRevoked(principal, area, client, 'passwordReset', revoked);
+      await reportRevoked(principal, area, client, userId, 'passwordReset', revoked);
     },
 
     trash: async (principal, area, userId, client) => {
@@ -859,7 +881,7 @@ export function createUsersService(deps: UsersServiceDeps): UsersService {
         before: { trashed: false },
         after: { trashed: true },
       });
-      await reportRevoked(principal, area, client, 'userTrashed', revoked);
+      await reportRevoked(principal, area, client, userId, 'userTrashed', revoked);
       return toResponse({ ...target.user, trashed: true, trashedAt: now, updatedAt: now });
     },
 
@@ -899,6 +921,7 @@ export function createUsersService(deps: UsersServiceDeps): UsersService {
         }
         await credentials.delete(userId, session);
         await sessions.deleteAllOfUser(userId, session);
+        await mcpTokens.deleteAllOfUser(userId, session);
         // The dealer's registry document has the same id; a `D` user created before the registry may have none.
         return target.user.role === 'D' ? await dealers.deleteById(userId, session) : null;
       });

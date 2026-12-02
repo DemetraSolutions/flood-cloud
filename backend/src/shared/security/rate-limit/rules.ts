@@ -70,7 +70,61 @@ export interface RateLimitRules {
   readonly activationsAdminPerUser: RateLimitRule;
   /** CSV exports of the statements of the activations per authenticated user: each reads the lines of a dealer for a month. */
   readonly activationsExportPerUser: RateLimitRule;
+  /** Queries of the statistics per authenticated user per minute: each can run an aggregation of up to a minute on the analytics node. Runs before the body is read. */
+  readonly statsPerUser: RateLimitRule;
+  /** Exports of the statistics per authenticated user per minute, on top of {@link RateLimitRules.statsPerUser}: each renders a file (up to a PDF with charts) on the statistics service. Runs before the body is read. */
+  readonly statsExportPerUser: RateLimitRule;
+  /** Requests to the CRM per authenticated user per minute ({@link CRM_REQUESTS_PER_MINUTE}), a counter of its own (`crm:user`): runs before the body is read. */
+  readonly crmPerUser: RateLimitRule;
+  /** Exports of the personal lists of the CRM per authenticated user per minute ({@link CRM_EXPORTS_PER_MINUTE}, `crm-export:user`), on top of {@link RateLimitRules.crmPerUser}. Runs before the body is read. */
+  readonly crmExportPerUser: RateLimitRule;
+  /** Writes of the CRM (tags, segments, manual tagging) per authenticated user per minute ({@link CRM_WRITES_PER_MINUTE}, `crm-write:user`), on top of {@link RateLimitRules.crmPerUser} for the bulk tagging. Runs before the body is read. */
+  readonly crmWritePerUser: RateLimitRule;
+  /** Attempts to turn on the UM modality of the statistics per authenticated user (the same threshold as the login per username and as the change of the PIN, a counter of its own). */
+  readonly statsUmPerUser: RateLimitRule;
+  /**
+   * Wrong PINs of the UM modality per user per day (UTC), counted by the UM service only for the refusals: at {@link STATS_UM_FAILURES_PER_DAY} the elevation is locked for the rest of the day, before the PIN is even compared. The per-minute
+   * rule {@link RateLimitRules.statsUmPerUser} alone would let a 3-digit PIN be guessed in hours.
+   */
+  readonly statsUmFailuresPerUserDaily: RateLimitRule;
+  /** Failed authentications per client IP on `/mcp`, apart from the ones of `/v1` (a client of the MCP server is not an office behind a NAT, and what it guesses there must never lock one out of `/v1`, nor the other way round). */
+  readonly mcpUnauthenticatedPerIp: RateLimitRule;
+  /** Every request to `/mcp` per MCP token per minute ({@link MCP_REQUESTS_PER_MINUTE}): applied by the router of the MCP server right after the authentication and before the body is read. */
+  readonly mcpPerToken: RateLimitRule;
+  /** Creations of MCP tokens per authenticated user per hour ({@link MCP_TOKEN_CREATIONS_PER_HOUR}): each one runs a scrypt (the password is asked again). Runs before the body is read. */
+  readonly mcpTokenCreatePerUser: RateLimitRule;
+  /** Attempts to create an MCP token per authenticated user (the same threshold as the login per username): the password is asked again, so a stolen access token cannot be used to guess it. A counter of its own. Runs before the body is read. */
+  readonly mcpTokenPasswordPerUser: RateLimitRule;
+  /** Dynamic registrations of OAuth clients per client IP per hour ({@link OAUTH_REGISTRATIONS_PER_IP_PER_HOUR}): wide, because the registrations of claude.ai come from the shared egress addresses of Anthropic. Runs before the body is read. */
+  readonly oauthRegisterPerIp: RateLimitRule;
+  /** Dynamic registrations of OAuth clients of the whole platform per day ({@link OAUTH_REGISTRATIONS_PER_DAY}): the cap on what anonymous registrations can store. Runs before the body is read. */
+  readonly oauthRegisterGlobalDaily: RateLimitRule;
+  /** Authorization requests of the OAuth server per client IP per minute: each stores a pending request. Runs before anything is read. */
+  readonly oauthAuthorizePerIp: RateLimitRule;
+  /** Token requests (code and refresh) per `client_id` per minute ({@link OAUTH_TOKEN_REQUESTS_PER_CLIENT}). Reads the body, so it runs after the parser. */
+  readonly oauthTokenPerClient: RateLimitRule;
+  /** Revocation requests per `client_id` per minute (the same threshold as the token requests). Reads the body, so it runs after the parser. */
+  readonly oauthRevokePerClient: RateLimitRule;
+  /** Failed requests of the token and revocation endpoints per client IP (the same threshold as the failed authentications of `/mcp`, a counter of its own): successful requests never count. */
+  readonly oauthFailurePerIp: RateLimitRule;
+  /** Decisions on the consent of an OAuth connection per authenticated user per hour ({@link OAUTH_CONSENTS_PER_HOUR}). Runs before the body is read. */
+  readonly oauthConsentPerUser: RateLimitRule;
 }
+
+/** Dynamic client registrations per IP address per hour (`oauthRegisterPerIp`): a fixed protection, not a setting. */
+export const OAUTH_REGISTRATIONS_PER_IP_PER_HOUR = 300;
+
+/** Dynamic client registrations of the whole platform per day (`oauthRegisterGlobalDaily`): a fixed protection, not a setting. */
+export const OAUTH_REGISTRATIONS_PER_DAY = 5000;
+
+/** Token requests per OAuth client per minute (`oauthTokenPerClient`): a fixed protection, not a setting. */
+export const OAUTH_TOKEN_REQUESTS_PER_CLIENT = 120;
+
+/** Authorization requests per IP address per minute (`oauthAuthorizePerIp`): a fixed protection, not a setting. */
+export const OAUTH_AUTHORIZATIONS_PER_IP = 60;
+
+/** Decisions on the consent of an OAuth connection a user may make per hour (`oauthConsentPerUser`): a fixed protection, not a setting. */
+export const OAUTH_CONSENTS_PER_HOUR = 20;
 
 /** Length of an hourly window. */
 const HOUR_SECONDS = 3600;
@@ -78,11 +132,35 @@ const HOUR_SECONDS = 3600;
 /** Most contacts a user may delete for good per hour (`contactDeletePerUser`): a fixed protection of the database, not a setting. */
 export const CONTACT_DELETE_PER_HOUR = 60;
 
+/** Wrong PINs of the UM modality a user may make in a day (`statsUmFailuresPerUserDaily`): a fixed protection of the PIN, which is also the PIN of the point of sale, not a setting. */
+export const STATS_UM_FAILURES_PER_DAY = 10;
+
+/** Requests per minute one MCP token may make (`mcpPerToken`): a fixed protection of the statistics, not a setting. */
+export const MCP_REQUESTS_PER_MINUTE = 60;
+
+/** Requests per minute a user may make to the CRM (`crmPerUser`): a fixed protection of the statistics service, which computes everything on demand, not a setting. */
+export const CRM_REQUESTS_PER_MINUTE = 20;
+
+/** Exports of the personal lists of the CRM per minute a user may ask for (`crmExportPerUser`), on top of {@link CRM_REQUESTS_PER_MINUTE}: a fixed protection of the personal data, not a setting. */
+export const CRM_EXPORTS_PER_MINUTE = 6;
+
+/** Writes of the CRM per minute a user may make (`crmWritePerUser`): tags, segments, libraries and manual tagging (step ST13c), a fixed protection, not a setting. */
+export const CRM_WRITES_PER_MINUTE = 30;
+
+/** MCP tokens a user may create per hour (`mcpTokenCreatePerUser`): a fixed protection, not a setting. */
+export const MCP_TOKEN_CREATIONS_PER_HOUR = 10;
+
 /** Length of a daily quota window. */
 const DAY_SECONDS = 86_400;
 
 /** A request without a resolvable address shares one bucket, so it is limited rather than skipped. */
 const ip = (req: Request): string => clientIpKey(req.ip ?? 'unknown');
+
+/** The `client_id` of a form body that carries one as a single string (an absent, repeated or oversized one is not a subject: the endpoint refuses it itself). */
+const bodyClientId = (req: Request): string | null => {
+  const value = (req.body as Record<string, unknown> | undefined)?.['client_id'];
+  return typeof value === 'string' && value !== '' && value.length <= 200 ? value : null;
+};
 
 /**
  * Builds the rules from the configuration. The client IP is `req.ip`, which honors the configured
@@ -142,5 +220,23 @@ export function createRateLimitRules(config: Config): RateLimitRules {
     contactDeletePerUser: Object.freeze({ bucket: 'contact-delete:user', limit: CONTACT_DELETE_PER_HOUR, windowSeconds: HOUR_SECONDS, key: perUser }),
     activationsAdminPerUser: Object.freeze({ bucket: 'activationsAdmin:user', limit: config.rateLimitActivationsAdminPerUser, key: perUser }),
     activationsExportPerUser: Object.freeze({ bucket: 'activations-export:user', limit: config.rateLimitActivationsExportPerUser, key: perUser }),
+    statsPerUser: Object.freeze({ bucket: 'stats:user', limit: config.rateLimitStatsPerUser, key: perUser }),
+    statsExportPerUser: Object.freeze({ bucket: 'stats-export:user', limit: config.rateLimitStatsExportPerUser, key: perUser }),
+    crmPerUser: Object.freeze({ bucket: 'crm:user', limit: CRM_REQUESTS_PER_MINUTE, key: perUser }),
+    crmExportPerUser: Object.freeze({ bucket: 'crm-export:user', limit: CRM_EXPORTS_PER_MINUTE, key: perUser }),
+    crmWritePerUser: Object.freeze({ bucket: 'crm-write:user', limit: CRM_WRITES_PER_MINUTE, key: perUser }),
+    statsUmPerUser: Object.freeze({ bucket: 'stats-um:user', limit: config.rateLimitLoginPerUsername, key: perUser }),
+    statsUmFailuresPerUserDaily: Object.freeze({ bucket: 'stats-um-fail-day:user', limit: STATS_UM_FAILURES_PER_DAY, windowSeconds: DAY_SECONDS, key: perUser }),
+    mcpUnauthenticatedPerIp: Object.freeze({ bucket: 'auth-fail:mcp:ip', limit: config.rateLimitUnauthenticatedPerIp, key: ip }),
+    mcpPerToken: Object.freeze({ bucket: 'mcp:token', limit: MCP_REQUESTS_PER_MINUTE, key: (_req: Request, res: Response) => res.locals.mcp?.tokenId.toHexString() ?? null }),
+    mcpTokenCreatePerUser: Object.freeze({ bucket: 'mcp-token-create:user', limit: MCP_TOKEN_CREATIONS_PER_HOUR, windowSeconds: HOUR_SECONDS, key: perUser }),
+    mcpTokenPasswordPerUser: Object.freeze({ bucket: 'mcp-token-password:user', limit: config.rateLimitLoginPerUsername, key: perUser }),
+    oauthRegisterPerIp: Object.freeze({ bucket: 'oauth-register:ip', limit: OAUTH_REGISTRATIONS_PER_IP_PER_HOUR, windowSeconds: HOUR_SECONDS, key: ip }),
+    oauthRegisterGlobalDaily: Object.freeze({ bucket: 'oauth-register-day:all', limit: OAUTH_REGISTRATIONS_PER_DAY, windowSeconds: DAY_SECONDS, key: () => 'all' }),
+    oauthAuthorizePerIp: Object.freeze({ bucket: 'oauth-authorize:ip', limit: OAUTH_AUTHORIZATIONS_PER_IP, key: ip }),
+    oauthTokenPerClient: Object.freeze({ bucket: 'oauth-token:client', limit: OAUTH_TOKEN_REQUESTS_PER_CLIENT, needsBody: true, key: bodyClientId }),
+    oauthRevokePerClient: Object.freeze({ bucket: 'oauth-revoke:client', limit: OAUTH_TOKEN_REQUESTS_PER_CLIENT, needsBody: true, key: bodyClientId }),
+    oauthFailurePerIp: Object.freeze({ bucket: 'auth-fail:oauth:ip', limit: config.rateLimitUnauthenticatedPerIp, key: ip }),
+    oauthConsentPerUser: Object.freeze({ bucket: 'oauth-consent:user', limit: OAUTH_CONSENTS_PER_HOUR, windowSeconds: HOUR_SECONDS, key: perUser }),
   });
 }
