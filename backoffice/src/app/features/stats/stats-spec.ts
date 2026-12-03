@@ -293,6 +293,28 @@ export interface GrowthSection {
   readonly note: string;
 }
 
+/**
+ * The operators worth a look: each operator in each store with the ratios of refunds, cancelled
+ * sales, deletions after the sending and discounts against the ones of the store, and the average
+ * ticket against the store's. Only on the page. It reads four queries (the sales and the log, by
+ * operator and store and by store), never a comparison.
+ */
+export interface AttentionSection {
+  readonly kind: 'attention';
+  readonly id: string;
+  readonly title: string;
+  /** The `id` of the query of the sales by `operator` and `place`. */
+  readonly sales: string;
+  /** The `id` of the query of the same measures by `place`. */
+  readonly salesByPlace: string;
+  /** The `id` of the query of the log by `operator` and `place`. */
+  readonly log: string;
+  /** The `id` of the query of the same measures of the log by `place`. */
+  readonly logByPlace: string;
+  /** Dictionary key of the explanation under the title. */
+  readonly note: string;
+}
+
 /** A block of a page. */
 export type StatsSection =
   | TableSection
@@ -306,7 +328,8 @@ export type StatsSection =
   | TreemapSection
   | AbcSection
   | MarginsSection
-  | GrowthSection;
+  | GrowthSection
+  | AttentionSection;
 
 /** What a page shows for one request: the questions and the blocks that read their answers. */
 export interface StatsViewSpec {
@@ -608,6 +631,7 @@ export function reportOf(
         case 'abc':
         case 'margins':
         case 'growth':
+        case 'attention':
           // Analyses of the page only: a file cannot say them (the tables of the same data are in it, where there are any).
           return [];
       }

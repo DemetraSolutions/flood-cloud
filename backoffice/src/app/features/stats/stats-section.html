@@ -83,6 +83,18 @@
     />
   }
 
+  @if (attention(); as spec) {
+    <p class="note">{{ spec.note | t }}</p>
+    <fc-stats-attention
+      [caption]="title()"
+      [sales]="results()?.[spec.sales] ?? null"
+      [salesByPlace]="results()?.[spec.salesByPlace] ?? null"
+      [log]="results()?.[spec.log] ?? null"
+      [logByPlace]="results()?.[spec.logByPlace] ?? null"
+      [loading]="loading()"
+    />
+  }
+
   @if (pivot(); as spec) {
     @if (spec.note; as note) {
       <p class="note">{{ note | t }}</p>

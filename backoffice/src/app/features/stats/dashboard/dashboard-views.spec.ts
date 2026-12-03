@@ -22,7 +22,9 @@ describe('DASHBOARD_VIEWS', () => {
       const ids = view.queries.map((query) => query.id);
       expect(new Set(ids).size).toBe(ids.length);
       for (const section of view.sections) {
-        expect(ids).toContain(section.kind === 'summary' ? section.rows[0].query : section.query);
+        expect(ids).toContain(
+          section.kind === 'summary' ? section.rows[0].query : (section as { query: string }).query,
+        );
       }
     }
   });

@@ -4,7 +4,7 @@
  * and the response.
  */
 
-/** Measures of the catalog (sale-level and line-level; the server rejects combinations that mix them). */
+/** Measures of the catalog (sale-level, line-level and operation-log-level; the server rejects combinations that mix them). */
 export const STATS_MEASURES = [
   'revenue',
   'salesCount',
@@ -60,6 +60,11 @@ export const STATS_MEASURES = [
   'customersCount',
   'winsAmount',
   'winsCount',
+  'logDeletedProductsSentCount',
+  'logDeletedProductsSentAmount',
+  'logDeletedTablesSentCount',
+  'logDeletedTablesSentAmount',
+  'logDeletedTablesPrebillingAmount',
 ] as const;
 
 /** A measure of the catalog. */

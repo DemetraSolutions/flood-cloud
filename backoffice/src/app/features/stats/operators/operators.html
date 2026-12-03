@@ -13,14 +13,16 @@
   id="stats-operators-panel"
   [attr.aria-labelledby]="'stats-operators-tab-' + active()"
 >
-  <div class="picker no-print">
-    <fc-stats-operator-filter
-      [operators]="items()"
-      [chosen]="chosen()"
-      [state]="state()"
-      (chosenChange)="pick($event)"
-      (retry)="users.reload()"
-    />
-  </div>
+  @if (active() !== 'attention') {
+    <div class="picker no-print">
+      <fc-stats-operator-filter
+        [operators]="items()"
+        [chosen]="chosen()"
+        [state]="state()"
+        (chosenChange)="pick($event)"
+        (retry)="users.reload()"
+      />
+    </div>
+  }
   <fc-stats-view [view]="view()" [counting]="counting()" (open)="opened($event)" />
 </div>

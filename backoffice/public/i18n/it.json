@@ -6402,6 +6402,8 @@
       "DEPARTMENTS_NOTE": "Solo le righe dei prodotti a prezzo libero.",
       "REVENUE_BY_OPERATOR": "Venduto per operatore",
       "OPERATOR_PLACE": "Operatore e punto vendita",
+      "ATTENTION": "Operatori da guardare",
+      "ATTENTION_NOTE": "Per ogni operatore e punto vendita si confrontano alcuni rapporti con gli stessi rapporti dell'intero punto vendita: storni, vendite annullate, prodotti e tavoli cancellati dopo l'invio, tavoli cancellati dopo il preconto (sul venduto dell'operatore) e sconti (sul venduto al lordo degli sconti); lo scontrino medio si confronta con quello del punto vendita. Un indicatore è segnalato quando il rapporto dell'operatore è più del doppio di quello del punto vendita (lo scontrino medio quando è meno della metà o più del doppio), solo con almeno 20 vendite nel periodo: gli operatori con meno vendite sono elencati in grigio e non sono mai segnalati. Gli operatori nascosti dalle statistiche sono sommati in una riga. Una segnalazione è un invito a guardare, non una prova di scorrettezza.",
       "OPERATORS_NOTE": "I metodi di pagamento sono gli importi incassati al lordo dei resi; il venduto è al netto. Gli operatori nascosti dalle statistiche sono sommati in una riga.",
       "SENT_PLACE": "Prodotti inviati per operatore e punto vendita",
       "SENT_PRODUCTS": "Prodotti inviati per operatore e prodotto",
@@ -6700,7 +6702,8 @@
         "sent": "Inviati",
         "sentProducts": "Prodotti inviati",
         "sentCategories": "Categorie inviate",
-        "tips": "Mance"
+        "tips": "Mance",
+        "attention": "Attenzione"
       },
       "FILTER": "Operatori",
       "ALL": "Tutti gli operatori",
@@ -6711,7 +6714,8 @@
         "SENT": "Prodotti inviati per operatore e punto vendita",
         "SENT_PRODUCTS": "Prodotti inviati per operatore e prodotto",
         "SENT_CATEGORIES": "Prodotti inviati per operatore e categoria",
-        "TIPS": "Mance per operatore"
+        "TIPS": "Mance per operatore",
+        "ATTENTION": "Operatori da guardare"
       }
     },
     "PRODUCT": {
@@ -6959,6 +6963,27 @@
     },
     "WEEK": {
       "FROM": "Sett. dal {day}"
+    },
+    "ATTENTION": {
+      "SIGNAL": {
+        "refunds": "Storni",
+        "canceled": "Annullate",
+        "productsSent": "Prodotti cancellati dopo l'invio",
+        "tablesSent": "Tavoli cancellati dopo l'invio",
+        "tablesPrebilling": "Tavoli cancellati dopo il preconto",
+        "discount": "Sconti"
+      },
+      "AVERAGE": "media {value}",
+      "AMOUNT": "{value} (senza venduto)",
+      "FLAG": "Da guardare",
+      "LOW_SALES": "poche vendite (meno di {count})",
+      "NO_SALES": "senza vendite nel periodo",
+      "ANALYSED": "Operatori analizzati",
+      "ANALYSED_DETAIL": "con almeno {count} vendite in un punto vendita",
+      "FLAGGED": "Operatori da guardare",
+      "FLAGGED_DETAIL": "con almeno un indicatore segnalato",
+      "NO_SALES_NOTE": "{count} righe sono di operatori che nel periodo hanno cancellazioni ma nessuna vendita in quel punto vendita: si vedono gli importi, senza percentuale, e non sono segnalate.",
+      "TRUNCATED": "Alcune risposte superano le 1000 righe: le righe oltre le prime 1000 non sono elencate (le medie dei punti vendita le comprendono, se la loro risposta è completa)."
     },
     "ABC": {
       "MEASURE_LABEL": "Classifica per",

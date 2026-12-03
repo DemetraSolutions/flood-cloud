@@ -535,7 +535,7 @@ describe('reportOf, the text of a value without a label', () => {
 });
 
 describe('reportOf, the analyses that only the page draws', () => {
-  it('leaves out the treemap, the ABC analysis, the margins and the growth: a file cannot say them', () => {
+  it('leaves out the treemap, the ABC analysis, the margins, the growth and the attention: a file cannot say them', () => {
     const view: StatsViewSpec = {
       title: 'TITLE',
       queries: [{ id: 'q', measures: ['lineRevenue'], dimensions: ['product'] }],
@@ -544,6 +544,16 @@ describe('reportOf, the analyses that only the page draws', () => {
         { kind: 'abc', id: 'b', title: 'B', note: 'N', query: 'q', measure: 'revenue' },
         { kind: 'margins', id: 'c', title: 'C', note: 'N', query: 'q' },
         { kind: 'growth', id: 'd', title: 'D', note: 'N', query: 'q' },
+        {
+          kind: 'attention',
+          id: 'e',
+          title: 'E',
+          note: 'N',
+          sales: 'q',
+          salesByPlace: 'q',
+          log: 'q',
+          logByPlace: 'q',
+        },
       ],
     };
     expect(reportOf(view, texts).sections).toEqual([]);

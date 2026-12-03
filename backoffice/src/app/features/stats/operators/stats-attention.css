@@ -1,0 +1,128 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-inline-size: 0;
+}
+
+.note {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.figure {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--glass-bg);
+}
+
+dt {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+dd {
+  margin: 0;
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-bold);
+  font-variant-numeric: tabular-nums;
+}
+
+dd.detail {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-regular);
+}
+
+.scroll {
+  position: relative;
+  max-inline-size: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--glass-bg);
+}
+
+table {
+  inline-size: 100%;
+  border-collapse: collapse;
+  font-size: var(--font-size-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+th,
+td {
+  padding: var(--space-2) var(--space-3);
+  border-block-end: 1px solid var(--color-border);
+  text-align: start;
+  vertical-align: top;
+}
+
+thead th {
+  color: var(--color-text-muted);
+  font-weight: var(--font-weight-medium);
+}
+
+tbody th {
+  font-weight: var(--font-weight-medium);
+}
+
+tbody tr:last-child > * {
+  border-block-end: 0;
+}
+
+[data-align='end'] {
+  text-align: end;
+}
+
+/* Few sales: greyed with the muted text colour (never with opacity, which would lower the contrast of the words). */
+tr.low > * {
+  color: var(--color-text-muted);
+  background: var(--color-surface-muted);
+}
+
+.caveat,
+.reference {
+  display: block;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-regular);
+}
+
+.value {
+  display: block;
+  font-weight: var(--font-weight-medium);
+}
+
+td[data-flagged='true'] {
+  background: var(--color-warning-soft);
+}
+
+td[data-flagged='true'] .value,
+td[data-flagged='true'] .reference,
+.flag {
+  color: var(--color-on-warning-soft);
+}
+
+.flag {
+  display: block;
+  font-weight: var(--font-weight-bold);
+  white-space: nowrap;
+}
+
+/* A flag before the words (decorative: the words carry the meaning). */
+.flag::before {
+  content: '⚑ ' / '';
+}

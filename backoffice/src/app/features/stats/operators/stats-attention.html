@@ -1,0 +1,81 @@
+@if (loading()) {
+  <fc-skeleton [lines]="3" />
+} @else if (empty()) {
+  <fc-empty-state [title]="'TABLE.EMPTY.TITLE' | t" [message]="'TABLE.EMPTY.MESSAGE' | t" />
+} @else {
+  <dl class="figures">
+    <div class="figure">
+      <dt>{{ 'STATS.ATTENTION.ANALYSED' | t }}</dt>
+      <dd>{{ analysed() }}</dd>
+      <dd class="detail">{{ 'STATS.ATTENTION.ANALYSED_DETAIL' | t: { count: minSales } }}</dd>
+    </div>
+    <div class="figure">
+      <dt>{{ 'STATS.ATTENTION.FLAGGED' | t }}</dt>
+      <dd>{{ flagged() }}</dd>
+      <dd class="detail">{{ 'STATS.ATTENTION.FLAGGED_DETAIL' | t }}</dd>
+    </div>
+  </dl>
+  @if (truncated()) {
+    <p class="note">{{ 'STATS.ATTENTION.TRUNCATED' | t }}</p>
+  }
+  @if (noSales() > 0) {
+    <p class="note">{{ 'STATS.ATTENTION.NO_SALES_NOTE' | t: { count: noSales() } }}</p>
+  }
+  <div class="scroll" role="region" tabindex="0" [attr.aria-label]="caption()">
+    <table>
+      <caption class="visually-hidden">
+        {{
+          caption()
+        }}
+      </caption>
+      <thead>
+        <tr>
+          <th scope="col">{{ 'STATS.COLUMN.operator' | t }}</th>
+          <th scope="col">{{ 'STATS.COLUMN.place' | t }}</th>
+          <th scope="col" data-align="end">{{ 'STATS.COLUMN.salesCount' | t }}</th>
+          <th scope="col" data-align="end">{{ 'STATS.COLUMN.revenue' | t }}</th>
+          @for (header of headers(); track $index) {
+            <th scope="col" data-align="end">{{ header }}</th>
+          }
+        </tr>
+      </thead>
+      <tbody>
+        @for (row of rows(); track row.key) {
+          <tr [class.low]="row.low">
+            <th scope="row">
+              {{ row.operator }}
+              @if (row.caveat) {
+                <span class="caveat">{{ row.caveat }}</span>
+              }
+            </th>
+            <td>{{ row.place }}</td>
+            <td data-align="end">{{ row.sales }}</td>
+            <td data-align="end">{{ row.revenue }}</td>
+            @for (cell of row.signals; track $index) {
+              <ng-container
+                [ngTemplateOutlet]="figure"
+                [ngTemplateOutletContext]="{ $implicit: cell }"
+              />
+            }
+            <ng-container
+              [ngTemplateOutlet]="figure"
+              [ngTemplateOutletContext]="{ $implicit: row.ticket }"
+            />
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+}
+
+<ng-template #figure let-cell>
+  <td data-align="end" [attr.data-flagged]="cell.flagged ? 'true' : null">
+    <span class="value">{{ cell.value }}</span>
+    @if (cell.reference) {
+      <span class="reference">{{ cell.reference }}</span>
+    }
+    @if (cell.flagged) {
+      <span class="flag">{{ 'STATS.ATTENTION.FLAG' | t }}</span>
+    }
+  </td>
+</ng-template>

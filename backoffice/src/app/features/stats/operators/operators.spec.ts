@@ -65,6 +65,7 @@ describe('Operators', () => {
       'STATS.OPERATORS.TAB.sentProducts',
       'STATS.OPERATORS.TAB.sentCategories',
       'STATS.OPERATORS.TAB.tips',
+      'STATS.OPERATORS.TAB.attention',
     ]);
     expect(root.querySelector('[role=tab][aria-selected=true]')!.textContent!.trim()).toBe(
       'STATS.OPERATORS.TAB.takings',

@@ -7,6 +7,7 @@ export const OPERATORS_TABS = [
   'sentProducts',
   'sentCategories',
   'tips',
+  'attention',
 ] as const;
 
 /** A tab of the operators page. */
@@ -112,6 +113,52 @@ const TIPS: StatsViewSpec = {
   ],
 };
 
+/** The measures of the sales the "Attenzione" tab compares: what an operator made in a store and what the whole store made. */
+const ATTENTION_SALES = [
+  'salesCount',
+  'revenue',
+  'averageTicket',
+  'refundAmount',
+  'canceledAmount',
+  'discount',
+] as const;
+
+/** The measures of the operations log the "Attenzione" tab compares. */
+const ATTENTION_LOG = [
+  'logDeletedProductsSentCount',
+  'logDeletedProductsSentAmount',
+  'logDeletedTablesSentCount',
+  'logDeletedTablesSentAmount',
+  'logDeletedTablesPrebillingAmount',
+] as const;
+
+/**
+ * The operators worth a look. The sales and the operations log cannot be mixed in a query, so each
+ * is read twice: by operator and store, and by store alone (the averages of the stores).
+ */
+const ATTENTION: StatsViewSpec = {
+  title: 'STATS.OPERATORS.REPORT_TITLE.ATTENTION',
+  comparison: 'never',
+  queries: [
+    { id: 'sales', measures: [...ATTENTION_SALES], dimensions: ['operator', 'place'], limit: 1000 },
+    { id: 'salesByPlace', measures: [...ATTENTION_SALES], dimensions: ['place'], limit: 1000 },
+    { id: 'log', measures: [...ATTENTION_LOG], dimensions: ['operator', 'place'], limit: 1000 },
+    { id: 'logByPlace', measures: [...ATTENTION_LOG], dimensions: ['place'], limit: 1000 },
+  ],
+  sections: [
+    {
+      kind: 'attention',
+      id: 'attention',
+      title: 'STATS.SECTION.ATTENTION',
+      note: 'STATS.SECTION.ATTENTION_NOTE',
+      sales: 'sales',
+      salesByPlace: 'salesByPlace',
+      log: 'log',
+      logByPlace: 'logByPlace',
+    },
+  ],
+};
+
 /** What each tab of the operators page asks and shows (one request per tab). */
 export const OPERATORS_VIEWS: Readonly<Record<OperatorsTab, StatsViewSpec>> = {
   takings: TAKINGS,
@@ -119,6 +166,7 @@ export const OPERATORS_VIEWS: Readonly<Record<OperatorsTab, StatsViewSpec>> = {
   sentProducts: SENT_PRODUCTS,
   sentCategories: SENT_CATEGORIES,
   tips: TIPS,
+  attention: ATTENTION,
 };
 
 /** The tabs whose lines are filtered by who sent them (the others by who made the sale). */

@@ -13,6 +13,7 @@ import { StatsGrowth } from './categories/stats-growth';
 import { StatsMargins } from './categories/stats-margins';
 import { Comparison, CompareRow } from './compare/compare-views';
 import { customerFiguresOf } from './customers/customer-figures';
+import { StatsAttention } from './operators/stats-attention';
 import { ChangeTexts, changeOf, glyphOf, StatsComparison, sumRows } from './stats-compare';
 import {
   HIDDEN_OPERATORS,
@@ -107,6 +108,7 @@ const COMPARABLE_SERIES: ReadonlySet<string> = new Set<string>([...CALENDAR_DIME
     Select,
     Skeleton,
     StatsAbc,
+    StatsAttention,
     StatsCategoryTree,
     StatsCategoryTreemap,
     StatsGrowth,
@@ -188,6 +190,10 @@ export class StatsSection {
   protected readonly growth = computed(() => {
     const spec = this.spec();
     return spec.kind === 'growth' ? spec : null;
+  });
+  protected readonly attention = computed(() => {
+    const spec = this.spec();
+    return spec.kind === 'attention' ? spec : null;
   });
 
   // Table of rows --------------------------------------------------------------------------

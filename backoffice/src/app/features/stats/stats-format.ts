@@ -59,6 +59,8 @@ export const COUNT_MEASURES: ReadonlySet<StatsMeasure> = new Set<StatsMeasure>([
   'invoiceCount',
   'customersCount',
   'winsCount',
+  'logDeletedProductsSentCount',
+  'logDeletedTablesSentCount',
 ]);
 
 /**

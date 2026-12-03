@@ -17,7 +17,8 @@ export const MAX_OPERATORS = 100;
 
 /**
  * The operators page (`stats/operators`): the takings by operator and store, the products sent
- * by each operator (by store, by product and by category, with the commission) and the tips, one
+ * by each operator (by store, by product and by category, with the commission), the tips and the
+ * operators worth a look (the "Attenzione" tab, which always reads every operator), one
  * tab each (in the URL, `?tab=`), all under the shared filter bar and a choice of operators (in
  * the URL, `?operators=`, ids separated by commas, none meaning all of them). The takings and the
  * tips are of the operator who made the sale, the sent products of the one who sent them. The
@@ -68,10 +69,13 @@ export class Operators {
     return [...new Set(ids)].slice(0, MAX_OPERATORS);
   });
 
-  /** What is counted: the lines sent by the operators chosen, or the sales they made. */
+  /**
+   * What is counted: the lines sent by the operators chosen, or the sales they made. Not on the
+   * attention tab, which compares each operator with the whole store: it reads every operator.
+   */
   protected readonly counting = computed<StatsRequestFilters | null>(() => {
     const ids = this.chosen();
-    if (ids.length === 0) {
+    if (ids.length === 0 || this.active() === 'attention') {
       return null;
     }
     return SENT_TABS.has(this.active()) ? { sentBy: ids } : { operators: ids };
