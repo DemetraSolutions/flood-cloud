@@ -4,7 +4,9 @@ import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { CRM_ROUTE_PREFIX, ReplayCacheFullError, TokenRejectedError } from '../auth/internal-token.ts';
 import type { StatsRequestContext, TokenVerifier } from '../auth/internal-token.ts';
+import { CATALOG_PATH } from '../catalog/catalog.route.ts';
 import { ClusterUnavailableError } from '../db/clusters.ts';
+import { GUIDES_PATH } from '../guides/paths.ts';
 import type { Logger } from '../logger.ts';
 import { readBody } from './body.ts';
 import { HttpError } from './errors.ts';
@@ -17,6 +19,12 @@ export const MAX_HEADER_BYTES = 65_536;
 
 /** Longest silence of a stream: a progress line is written at least this often. */
 export const HEARTBEAT_MS = 15_000;
+
+/** The group of the system context (all zeros) that the backend uses for its warm-up of the static texts: it belongs to no group and no data. */
+export const SYSTEM_GROUP_ID = '0'.repeat(24);
+
+/** The only routes the system context may call: the ones that answer static texts and read no data of any group. */
+const SYSTEM_ROUTES: readonly string[] = [CATALOG_PATH, GUIDES_PATH];
 
 /** Time the readiness answer is cached, in milliseconds. */
 export const READY_CACHE_MS = 5_000;
@@ -181,6 +189,10 @@ export function createStatsServer(options: StatsServerOptions): StatsServer {
       // A token is for one family of routes: a statistics token never opens a CRM route and the other way round.
       if (verified.family !== (path.startsWith(CRM_ROUTE_PREFIX) ? 'crm' : 'stats')) {
         throw new TokenRejectedError('token family does not match the route');
+      }
+      // Defense in depth: the system context (group of all zeros) is for the static routes only, anywhere else it is refused like an invalid token.
+      if (verified.groupId === SYSTEM_GROUP_ID && !SYSTEM_ROUTES.includes(path)) {
+        throw new TokenRejectedError('system context outside the static routes');
       }
       context = verified;
       let body: unknown;

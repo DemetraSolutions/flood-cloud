@@ -24,6 +24,16 @@ export const FAKE_CATALOG = {
   schemas: { query: { type: 'object', title: 'query body' }, compare: { type: 'object', title: 'compare body' }, advancedReport: { type: 'object', title: 'report body' } },
 };
 
+/** The guides the fake statistics service answers: the glossary and one guide of a page. */
+export const FAKE_GUIDES = {
+  lang: 'en',
+  guides: [
+    { id: 'glossary.revenue', title: 'Revenue', text: '**What it is**\nWhat was sold, tax included.', related: ['glossary.period'] },
+    { id: 'glossary.period', title: 'Period', text: 'The days a statistic reads.', related: [] },
+    { id: 'dashboard.sales', title: 'Sales', text: 'The three big figures.', related: ['glossary.revenue'] },
+  ],
+};
+
 /** A valid body of a query. */
 export const QUERY = { from: '2026-11-01', to: '2026-11-30', queries: [{ id: 'sales', measures: ['revenue'], dimensions: ['day'] }] };
 
@@ -70,7 +80,7 @@ export async function startMcpWorld(env: Record<string, string | undefined> = {}
   let clock: () => number = Date.now;
   const fake = await startFakeStats({ now: () => clock() });
   let override: Parameters<FakeStats['reply']>[0] = {};
-  fake.reply((request) => (request.target === '/internal/v1/catalog' ? { json: { data: FAKE_CATALOG } } : typeof override === 'function' ? override(request) : override));
+  fake.reply((request) => (request.target === '/internal/v1/catalog' ? { json: { data: FAKE_CATALOG } } : request.target === '/internal/v1/guides' ? { json: { data: FAKE_GUIDES } } : typeof override === 'function' ? override(request) : override));
   let world: StoreWorld;
   try {
     world = await startStoreWorld(ctx, {

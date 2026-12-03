@@ -29,6 +29,14 @@ describe('DASHBOARD_VIEWS', () => {
     }
   });
 
+  it('names the guide of each block of the home, one per block', () => {
+    for (const view of Object.values(DASHBOARD_VIEWS)) {
+      for (const section of view.sections) {
+        expect(section.guide).toBe(`dashboard.${section.id}`);
+      }
+    }
+  });
+
   it('shows the covers in every tab, next to the sales', () => {
     for (const view of Object.values(DASHBOARD_VIEWS)) {
       const kpis = view.sections.filter((section) => section.kind === 'kpi');

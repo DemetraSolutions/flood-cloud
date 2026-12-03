@@ -1,0 +1,97 @@
+/*
+ * Styles of the anchored info panel (a port of flood-ai's `info-tooltip`). The glass, border and
+ * shadow come from the global `.glass-panel`; the round icon-only button from `fc-icon-button`.
+ * Only the geometry of the panel lives here.
+ */
+
+/* The trigger stays in the flow of the line that hosts it. */
+:host {
+  display: inline-flex;
+}
+
+/*
+ * `fixed` because the computed coordinates are the window's; the node is moved under <body> to
+ * guarantee that the window really is the frame of reference.
+ */
+.info-tooltip-panel {
+  position: fixed;
+  z-index: var(--z-popover);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  /* Glass alone would let the text underneath show through: a stronger own background keeps the layers apart. */
+  background: var(--glass-bg-strong);
+  overflow: hidden;
+  animation: info-tooltip-appear 0.18s ease-out;
+}
+
+/* The focus enters here at opening: the outline must make it evident. */
+.info-tooltip-panel:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus);
+  outline-offset: var(--focus-ring-offset);
+}
+
+.info-tooltip-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex: none;
+}
+
+.info-tooltip-title {
+  margin: 0;
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-bold);
+  overflow-wrap: anywhere;
+}
+
+.info-tooltip-close {
+  flex: none;
+}
+
+/* The scroll is INTERNAL: a long content must not scroll the page and carry the trigger away. */
+.info-tooltip-body {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  min-height: 0;
+  padding-inline-end: var(--space-1);
+  font-size: var(--font-size-sm);
+  line-height: 1.55;
+}
+
+/* Phone width: a full-width sheet anchored to the bottom. The placement is decided by the computation, not by a media query. */
+.info-tooltip-sheet {
+  border-radius: var(--radius-xl);
+  animation: info-tooltip-slide-up 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+@keyframes info-tooltip-appear {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes info-tooltip-slide-up {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .info-tooltip-panel,
+  .info-tooltip-sheet {
+    animation: none;
+  }
+}

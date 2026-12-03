@@ -4,6 +4,7 @@ import { fakeChartRuntime, statsResult } from '../../../testing/stats';
 import { StatsCatalog } from './categories/stats-catalog';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { StatsFormat } from './stats-format';
+import { StatsGuides } from './stats-guides';
 import { StatsSection } from './stats-section';
 import { StatsSection as Spec } from './stats-spec';
 import { OTHERS, StatsResult, StatsRow } from './stats.types';
@@ -43,7 +44,18 @@ const FORMAT = {
 function render(spec: Spec, results: Record<string, StatsResult> | null = null) {
   const charts = fakeChartRuntime();
   TestBed.configureTestingModule({
-    providers: [charts.provider, { provide: StatsFormat, useValue: FORMAT }],
+    providers: [
+      charts.provider,
+      { provide: StatsFormat, useValue: FORMAT },
+      {
+        provide: StatsGuides,
+        useValue: {
+          load: () => undefined,
+          guide: (id: string) =>
+            id === 'x.guide' ? { id, title: 'Guida', text: 'Testo', related: [] } : undefined,
+        },
+      },
+    ],
   });
   vi.spyOn(TestBed.inject(I18nService), 't').mockImplementation((key, params) =>
     params === undefined ? key : `${key} ${JSON.stringify(params)}`,
@@ -1137,5 +1149,33 @@ describe('StatsSection, the calendar of the days', () => {
     host.loading.set(true);
     fixture.detectChanges();
     expect(root.querySelector('fc-chart fc-skeleton')).not.toBeNull();
+  });
+});
+
+describe('StatsSection, the guide of a block', () => {
+  const spec: Spec = {
+    kind: 'kpi',
+    id: 'x',
+    title: 'TITLE',
+    query: 'q',
+    measures: [],
+    guide: 'x.guide',
+  };
+
+  it('puts the info button next to the title', () => {
+    const { root } = render(spec);
+    const heading = root.querySelector('.heading')!;
+    expect(heading.querySelector('h2')?.textContent).toBe('TITLE');
+    expect(heading.querySelector('fc-stats-guide button')).not.toBeNull();
+  });
+
+  it('draws no guide for a block without one', () => {
+    expect(render({ ...spec, guide: undefined }).root.querySelector('fc-stats-guide')).toBeNull();
+  });
+
+  it('draws no button for a block whose guide is not there', () => {
+    expect(
+      render({ ...spec, guide: 'other' }).root.querySelector('fc-stats-guide button'),
+    ).toBeNull();
   });
 });

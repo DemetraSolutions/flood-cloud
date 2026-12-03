@@ -6,8 +6,9 @@ import { groupAccessFor } from '../../shared/security/scope/group-access.ts';
 import type { GroupAccess } from '../../shared/security/scope/group-access.ts';
 import type { GroupsRepository } from '../../shared/security/scope/groups.repository.ts';
 import type { AuthPrincipal } from '../../shared/security/scope/principal.ts';
-import { objectId, object, integer, optional, validate } from '../../shared/validation/schema.ts';
+import { array, objectId, object, integer, optional, string, validate } from '../../shared/validation/schema.ts';
 import type { StatsQueryContext, StatsService } from '../stats/stats.service.ts';
+import { STATS_GLOSSARY_FAMILY, STATS_GUIDE_ID_MAX_LENGTH, STATS_GUIDE_ID_PATTERN } from '../stats/stats-client.ts';
 import type { StatsStreamLine } from '../stats/stats-client.ts';
 import { bodyIssues } from '../stats/stats.schemas.ts';
 import type { StatsBodyShape, StatsQueryBody } from '../stats/stats.schemas.ts';
@@ -18,7 +19,7 @@ import type { SseSession } from './mcp.sse.ts';
 import type { McpLanguage, McpPrincipal } from './mcp.types.ts';
 
 /** The names of the tools of the server, in the order `tools/list` shows them. */
-export const MCP_TOOL_NAMES = Object.freeze(['describe_catalog', 'list_places', 'query_stats', 'compare_stats', 'advanced_report'] as const);
+export const MCP_TOOL_NAMES = Object.freeze(['describe_catalog', 'explain_stat', 'list_places', 'query_stats', 'compare_stats', 'advanced_report'] as const);
 
 /** The name of a tool. */
 export type McpToolName = (typeof MCP_TOOL_NAMES)[number];
@@ -71,7 +72,7 @@ export interface McpToolCall {
 
 /** Collaborators of {@link createMcpTools}. */
 export interface McpToolsDeps {
-  readonly stats: Pick<StatsService, 'query' | 'queryStream' | 'catalog' | 'cachedCatalog' | 'catalogFor'>;
+  readonly stats: Pick<StatsService, 'query' | 'queryStream' | 'catalog' | 'cachedCatalog' | 'catalogFor' | 'cachedGuides' | 'guidesFor'>;
   readonly places: McpPlacesReader;
   readonly groups: Pick<GroupsRepository, 'findAccess' | 'resolveCluster'>;
   readonly logger: Logger;
@@ -101,6 +102,7 @@ export interface McpTools {
 const TEXTS = {
   failed: { it: 'Richiesta non riuscita', en: 'The request failed' },
   catalog: { it: 'Catalogo delle statistiche', en: 'Statistics catalog' },
+  explained: { it: (found: number, unknown: number) => `Guide trovate: ${String(found)}, non trovate: ${String(unknown)}.`, en: (found: number, unknown: number) => `Guides found: ${String(found)}, not found: ${String(unknown)}.` },
   catalogCounts: { it: (measures: number, dimensions: number) => `${String(measures)} misure, ${String(dimensions)} dimensioni.`, en: (measures: number, dimensions: number) => `${String(measures)} measures, ${String(dimensions)} dimensions.` },
   places: { it: (count: number, more: boolean) => `${String(count)} punti vendita${more ? ' (ce ne sono altri: usa after)' : ''}.`, en: (count: number, more: boolean) => `${String(count)} places${more ? ' (there are more: use after)' : ''}.` },
   answer: { it: (queries: number, rows: number) => `Risposta con ${String(queries)} query e ${String(rows)} righe.`, en: (queries: number, rows: number) => `Answer with ${String(queries)} queries and ${String(rows)} rows.` },
@@ -136,6 +138,26 @@ function countsOf(data: Readonly<Record<string, unknown>>): { queries: number; r
 }
 
 const NO_ARGUMENTS = object({});
+
+/** The most guides one call of `explain_stat` may ask for. */
+const MAX_EXPLAINED = 20;
+const EXPLAIN_ARGUMENTS = object({ ids: array(string({ min: 1, max: STATS_GUIDE_ID_MAX_LENGTH, pattern: STATS_GUIDE_ID_PATTERN }), { min: 1, max: MAX_EXPLAINED, unique: true }) });
+
+/** One guide of the statistics, as the statistics service answers it. */
+interface Guide {
+  readonly id: string;
+  readonly title: string;
+  readonly text: string;
+  readonly related: readonly string[];
+}
+
+/** The guides of an answer of the statistics service, `null` when the answer is not of the form `{ guides: [{ id, title, text, related }] }`. */
+function guidesOf(data: unknown): readonly Guide[] | null {
+  const list = isRecord(data) ? data['guides'] : undefined;
+  const valid = (one: unknown): one is Guide =>
+    isRecord(one) && typeof one['id'] === 'string' && typeof one['title'] === 'string' && typeof one['text'] === 'string' && Array.isArray(one['related']) && one['related'].every((id) => typeof id === 'string');
+  return Array.isArray(list) && list.every(valid) ? list : null;
+}
 const PLACES_ARGUMENTS = object({ limit: optional(integer({ min: 1, max: MCP_MAX_PLACES_PER_PAGE })), after: optional(objectId()) });
 
 /** The input schema of a tool that takes nothing. */
@@ -184,6 +206,15 @@ export function createMcpTools(deps: McpToolsDeps): McpTools {
     return access;
   };
   const contextOf = (call: McpToolCall, resource?: 'compare' | 'advanced-report'): StatsQueryContext => ({ signal: call.signal, credential: call.mcp.via === 'oauth' ? { kind: 'mcpOAuth', grantId: call.mcp.tokenId } : { kind: 'mcp', id: call.mcp.tokenId }, umUntil: null, ...(resource === undefined ? {} : { resource }) });
+  /** Every guide of the statistics in the language of the caller: from memory, else read once from the statistics service (outside the slots of the queries), as the layer is read for `tools/list`. */
+  const guidesFor = async (call: McpToolCall, access: GroupAccess): Promise<readonly Guide[]> => {
+    const data = stats.cachedGuides(call.language) ?? (await stats.guidesFor(call.principal, access));
+    const guides = guidesOf(data);
+    if (guides === null) {
+      throw new AppError('PROVIDER_ERROR');
+    }
+    return guides;
+  };
   /** Turns the errors a tool knows into a result; the loss of the rights is not a result of the tool, and anything unexpected is not either. */
   const protect = async (call: McpToolCall, work: () => Promise<McpToolResult>): Promise<McpToolResult> => {
     try {
@@ -273,10 +304,39 @@ export function createMcpTools(deps: McpToolsDeps): McpTools {
         {
           name: 'describe_catalog',
           title: 'Describe the statistics catalog',
-          description: `Describes the semantic layer of the statistics: levels, measures, dimensions, filters, limits and combination rules, with their meaning. Call it first to know what can be asked to query_stats, compare_stats and advanced_report. ${DATA_WARNING}`,
+          description: `Describes the semantic layer of the statistics: levels, measures, dimensions, filters, limits and combination rules, with their meaning. Call it first to know what can be asked to query_stats, compare_stats and advanced_report. It also returns guides: the index of every guide (id and title, one per table or chart of the backoffice, plus the glossary) and the full text of the glossary (accounting day, period, reference period, revenue, discounts, covers, split bills, margins…). Call explain_stat with the id of a guide for the full explanation of a statistic: what it shows, how it is computed and how to read it. ${DATA_WARNING}`,
           inputSchema: EMPTY_INPUT,
-          outputSchema: { type: 'object', properties: { lang: { type: 'string' }, summary: { type: 'string' }, levels: { type: 'array' }, measures: { type: 'array' }, dimensions: { type: 'array' }, filters: { type: 'array' }, request: { type: 'object' } }, additionalProperties: true },
+          outputSchema: {
+            type: 'object',
+            properties: {
+              lang: { type: 'string' },
+              summary: { type: 'string' },
+              levels: { type: 'array' },
+              measures: { type: 'array' },
+              dimensions: { type: 'array' },
+              filters: { type: 'array' },
+              request: { type: 'object' },
+              guides: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, title: { type: 'string' } }, required: ['id', 'title'] } },
+              glossary: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, title: { type: 'string' }, text: { type: 'string' } }, required: ['id', 'title', 'text'] } },
+            },
+            additionalProperties: true,
+          },
           annotations: { ...READ_ONLY, title: 'Describe the statistics catalog' },
+        },
+        {
+          name: 'explain_stat',
+          title: 'Explain a statistic',
+          description: `Explains how a statistic of the backoffice is computed and how to read it: what its table or chart shows, the exact formulas, the period it covers and what not to infer from it. Pass the ids of the guides (1 to ${String(MAX_EXPLAINED)}, from the guides index of describe_catalog, e.g. "glossary.revenue" or "dashboard.byHour"); an id that does not exist is returned in unknown. Each guide also lists the ids of the guides worth reading next. ${DATA_WARNING}`,
+          inputSchema: { type: 'object', properties: { ids: { type: 'array', items: { type: 'string', pattern: STATS_GUIDE_ID_PATTERN.source, maxLength: STATS_GUIDE_ID_MAX_LENGTH }, minItems: 1, maxItems: MAX_EXPLAINED, uniqueItems: true, description: 'Ids of the guides to read.' } }, required: ['ids'], additionalProperties: false },
+          outputSchema: {
+            type: 'object',
+            properties: {
+              guides: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, title: { type: 'string' }, text: { type: 'string' }, related: { type: 'array', items: { type: 'string' } } }, required: ['id', 'title', 'text', 'related'] } },
+              unknown: { type: 'array', items: { type: 'string' } },
+            },
+            required: ['guides', 'unknown'],
+          },
+          annotations: { ...READ_ONLY, title: 'Explain a statistic' },
         },
         {
           name: 'list_places',
@@ -336,7 +396,19 @@ export function createMcpTools(deps: McpToolsDeps): McpTools {
             const { schemas: _schemas, ...description } = catalog;
             const measures = Array.isArray(description['measures']) ? description['measures'].length : 0;
             const dimensions = Array.isArray(description['dimensions']) ? description['dimensions'].length : 0;
-            return success(`${TEXTS.catalog[language]}: ${TEXTS.catalogCounts[language](measures, dimensions)}`, description);
+            // The index of every guide and the full texts of the glossary: the concepts every explanation relies on.
+            const all = await guidesFor(call, access);
+            const glossary = all.filter((guide) => guide.id.startsWith(`${STATS_GLOSSARY_FAMILY}.`)).map(({ id, title, text }) => ({ id, title, text }));
+            return success(`${TEXTS.catalog[language]}: ${TEXTS.catalogCounts[language](measures, dimensions)}`, { ...description, guides: all.map(({ id, title }) => ({ id, title })), glossary });
+          }
+          case 'explain_stat': {
+            const { ids } = validate(EXPLAIN_ARGUMENTS, args ?? {}, '(arguments)');
+            const access = await accessOf(call.principal);
+            await call.limitStats();
+            const byId = new Map((await guidesFor(call, access)).map((guide) => [guide.id, guide]));
+            const found = ids.flatMap((id) => byId.get(id) ?? []);
+            const unknown = ids.filter((id) => !byId.has(id));
+            return success(TEXTS.explained[language](found.length, unknown.length), { guides: found, unknown });
           }
           case 'list_places': {
             const input = validate(PLACES_ARGUMENTS, args ?? {}, '(arguments)') as { limit?: number; after?: ObjectId };

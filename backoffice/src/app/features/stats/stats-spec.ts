@@ -70,6 +70,8 @@ export interface TableSection {
   readonly id: string;
   /** Dictionary key of the title. */
   readonly title: string;
+  /** Id of the guide the info button next to the title opens; none when absent. */
+  readonly guide?: string;
   /** The `id` of the query that feeds it. */
   readonly query: string;
   /** Columns in order: the dimensions first, then the measures (each has a text `STATS.COLUMN.<key>`). */
@@ -110,6 +112,8 @@ export interface CategoryTreeSection {
   readonly kind: 'categoryTree';
   readonly id: string;
   readonly title: string;
+  /** Id of the guide the info button next to the title opens; none when absent. */
+  readonly guide?: string;
   /** The `id` of the query (dimension `category`, measures `quantity` and `lineRevenue`). */
   readonly query: string;
   /** Dictionary key of the one-line explanation under the title, when there is one. */
@@ -128,6 +132,8 @@ export interface PivotSection {
   readonly kind: 'pivot';
   readonly id: string;
   readonly title: string;
+  /** Id of the guide the info button next to the title opens; none when absent. */
+  readonly guide?: string;
   /** The `id` of the query that feeds it (dimensions: the row one, then the column one). */
   readonly query: string;
   readonly rows: StatsDimension;
@@ -148,6 +154,8 @@ export interface HeatmapSection {
   readonly kind: 'heatmap';
   readonly id: string;
   readonly title: string;
+  /** Id of the guide the info button next to the title opens; none when absent. */
+  readonly guide?: string;
   /** The `id` of the query (dimensions `weekday` and `hour`, one or more measures). */
   readonly query: string;
   readonly measures: readonly StatsMeasure[];
@@ -180,6 +188,8 @@ export interface SummarySection {
   readonly kind: 'summary';
   readonly id: string;
   readonly title: string;
+  /** Id of the guide the info button next to the title opens; none when absent. */
+  readonly guide?: string;
   /** Dictionary key of the one-line explanation under the title, when there is one. */
   readonly note?: string;
   /** Whether the table has the column of the counts. */
@@ -194,6 +204,8 @@ export interface KpiSection {
   readonly kind: 'kpi';
   readonly id: string;
   readonly title: string;
+  /** Id of the guide the info button next to the title opens; none when absent. */
+  readonly guide?: string;
   readonly query: string;
   readonly measures: readonly StatsMeasure[];
   /** Computed figures after the measures, from the totals of the query (the discount rate). Only on the page. */
@@ -211,6 +223,8 @@ export interface CustomerFiguresSection {
   readonly kind: 'customerFigures';
   readonly id: string;
   readonly title: string;
+  /** Id of the guide the info button next to the title opens; none when absent. */
+  readonly guide?: string;
   /** The `id` of the query by `customer` (measures `salesCount` and `revenue`). */
   readonly query: string;
   /** The `id` of the query without dimensions that has `customersCount`. */
@@ -228,6 +242,8 @@ export interface WinsBalanceSection {
   readonly kind: 'winsBalance';
   readonly id: string;
   readonly title: string;
+  /** Id of the guide the info button next to the title opens; none when absent. */
+  readonly guide?: string;
   /** Dictionary key of the one-line explanation under the title, when there is one. */
   readonly note?: string;
   /** The `id` of the query by `productType` and `product` (measure `lineRevenue`). */
@@ -247,6 +263,8 @@ export interface TreemapSection {
   readonly kind: 'treemap';
   readonly id: string;
   readonly title: string;
+  /** Id of the guide the info button next to the title opens; none when absent. */
+  readonly guide?: string;
   /** The `id` of the query (dimension `category`, measure `lineRevenue`). */
   readonly query: string;
   /** Dictionary key of the one-line explanation under the title. */
@@ -265,6 +283,8 @@ export interface AbcSection {
   readonly kind: 'abc';
   readonly id: string;
   readonly title: string;
+  /** Id of the guide the info button next to the title opens; none when absent. */
+  readonly guide?: string;
   /** The `id` of the query (dimension `product`, sorted by the measure of the analysis). */
   readonly query: string;
   /** What the analysis classes by. */
@@ -281,6 +301,8 @@ export interface MarginsSection {
   readonly kind: 'margins';
   readonly id: string;
   readonly title: string;
+  /** Id of the guide the info button next to the title opens; none when absent. */
+  readonly guide?: string;
   /** The `id` of the query (dimension `product`, the sold and the margins with their cost bases). */
   readonly query: string;
   /** Dictionary key of the one-line explanation under the title. */
@@ -295,6 +317,8 @@ export interface GrowthSection {
   readonly kind: 'growth';
   readonly id: string;
   readonly title: string;
+  /** Id of the guide the info button next to the title opens; none when absent. */
+  readonly guide?: string;
   /** The `id` of the query (dimension `product`, measure `lineRevenue`, up to 1000 rows). */
   readonly query: string;
   /** Dictionary key of the one-line explanation under the title. */
@@ -311,6 +335,8 @@ export interface AttentionSection {
   readonly kind: 'attention';
   readonly id: string;
   readonly title: string;
+  /** Id of the guide the info button next to the title opens; none when absent. */
+  readonly guide?: string;
   /** The `id` of the query of the sales by `operator` and `place`. */
   readonly sales: string;
   /** The `id` of the query of the same measures by `place`. */
@@ -332,6 +358,8 @@ export interface ShareSeriesSection {
   readonly kind: 'shareSeries';
   readonly id: string;
   readonly title: string;
+  /** Id of the guide the info button next to the title opens; none when absent. */
+  readonly guide?: string;
   /** The `id` of the query (dimensions: the time one, then `dimension`). */
   readonly query: string;
   /** The calendar dimension of the query: `day`, which the granularity of the page turns into `week` or `month`. */
@@ -352,6 +380,8 @@ export interface DayCalendarSection {
   readonly kind: 'dayCalendar';
   readonly id: string;
   readonly title: string;
+  /** Id of the guide the info button next to the title opens; none when absent. */
+  readonly guide?: string;
   /** The `id` of the query (dimension `day`). */
   readonly query: string;
   readonly measure: StatsMeasure;

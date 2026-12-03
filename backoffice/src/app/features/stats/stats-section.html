@@ -1,5 +1,10 @@
 <section class="section" [attr.aria-labelledby]="headingId">
-  <h2 [id]="headingId">{{ title() }}</h2>
+  <div class="heading">
+    <h2 [id]="headingId">{{ title() }}</h2>
+    @if (spec().guide; as guide) {
+      <fc-stats-guide [guide]="guide" />
+    }
+  </div>
 
   @if (table(); as spec) {
     @if (spec.note; as note) {

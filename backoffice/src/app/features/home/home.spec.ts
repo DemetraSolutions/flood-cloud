@@ -6,6 +6,7 @@ import {
   compareAnswer,
   compareResult,
   fakeChartRuntime,
+  answerGuides,
   statsStreamText,
   STATS_COMPARE_URL,
   STATS_CURRENCIES_URL,
@@ -81,6 +82,7 @@ describe('Home', () => {
       backend()
         .match(STATS_CURRENCIES_URL)
         .forEach((request) => request.flush({ data: [{ code: 'EUR' }] }));
+      answerGuides();
       await settle();
       return harness.fixture.nativeElement as HTMLElement;
     }

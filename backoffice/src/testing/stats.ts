@@ -8,6 +8,7 @@ import { I18nService } from '../app/core/i18n/i18n.service';
 import { ReferenceStore } from '../app/core/reference/reference-store';
 import { CHART_RUNTIME } from '../app/shared/ui/chart/chart-runtime';
 import { Comparison, CompareResult, CompareRow } from '../app/features/stats/compare/compare-views';
+import { Guide } from '../app/features/stats/stats-guides';
 import { StatsCompareMeta, StatsCompareResponse } from '../app/features/stats/stats-compare';
 import { StatsMeta, StatsResponse, StatsResult, StatsRow } from '../app/features/stats/stats.types';
 import { API, backend, provideApiTesting } from './api';
@@ -21,6 +22,9 @@ export const STATS_QUERY_URL = `${API}/v1/groups/${STATS_GROUP}/stats/query/stre
 export const STATS_COMPARE_URL = `${API}/v1/groups/${STATS_GROUP}/stats/compare/stream`;
 /** Full URL of the currencies of the group, read by the formats of the section. */
 export const STATS_CURRENCIES_URL = `${API}/v1/groups/${STATS_GROUP}/lookup/currencies`;
+
+/** Full URL of the guides of the statistics of {@link STATS_GROUP}. */
+export const STATS_GUIDES_URL = `${API}/v1/groups/${STATS_GROUP}/stats/guides`;
 
 function statsRoute(): Route {
   const find = (list: readonly Route[]): Route | undefined => {
@@ -162,12 +166,18 @@ export function fakeChartRuntime() {
 
 /**
  * Opens the statistics of the group at `url` (the real routes: the shell with the filter bar and
- * the page), the stores being one, Bar Roma, and answers the currencies of the group with euros.
+ * the page), the stores being one, Bar Roma, and answers the currencies of the group with euros and the
+ * guides with `options.guides` (none by default).
  * The comparison is off (`vs=off`) unless the URL says otherwise: the pages read their plain query.
  */
 export async function openStats(
   url: string,
-  options: { role?: 'SA' | 'PSA'; providers?: Provider[] } = {},
+  options: {
+    role?: 'SA' | 'PSA';
+    providers?: Provider[];
+    /** What the guides request answers (no guides by default). */
+    guides?: readonly Guide[];
+  } = {},
 ) {
   const charts = fakeChartRuntime();
   TestBed.configureTestingModule({
@@ -206,8 +216,16 @@ export async function openStats(
   backend()
     .match(STATS_CURRENCIES_URL)
     .forEach((request) => request.flush({ data: [{ code: 'EUR' }] }));
+  answerGuides(options.guides);
   await settle();
   return { harness, root, settle, charts };
+}
+
+/** Answers the pending requests of the guides of the statistics with these guides (none by default). */
+export function answerGuides(guides: readonly Guide[] = []): void {
+  backend()
+    .match(STATS_GUIDES_URL)
+    .forEach((request) => request.flush({ data: { lang: 'it', guides } }));
 }
 
 /** The statistics comparisons not answered yet. */

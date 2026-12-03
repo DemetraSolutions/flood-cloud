@@ -345,3 +345,13 @@ test('an HttpError can carry response headers', async () => {
   assert.equal(result.headers.get('retry-after'), '1');
   assert.equal(error(result).code, 'BUSY');
 });
+
+test('the system context (group of all zeros) is accepted only on the catalog and guides routes, elsewhere it is refused like an invalid token', async () => {
+  const h = await open();
+  const system = { ctx: { groupId: '0'.repeat(24), actor: { kind: 'user', id: '0'.repeat(24), role: 'SA' }, places: 'all' } };
+  const refused = await call(h, '/internal/v1/echo', { token: system });
+  assert.equal(refused.status, 401);
+  assert.equal(error(refused).code, 'UNAUTHORIZED');
+  assert.equal(refused.headers.get('www-authenticate'), 'Bearer');
+  assert.equal((await call(h, '/internal/v1/echo')).status, 200);
+});

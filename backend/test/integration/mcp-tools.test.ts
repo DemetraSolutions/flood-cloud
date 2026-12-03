@@ -1,7 +1,7 @@
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { ObjectId } from 'mongodb';
-import { FAKE_CATALOG, QUERY, eventsOf, rpc, startMcpWorld, toolCall } from '../helpers/mcp.ts';
+import { FAKE_CATALOG, FAKE_GUIDES, QUERY, eventsOf, rpc, startMcpWorld, toolCall } from '../helpers/mcp.ts';
 import type { McpWorld } from '../helpers/mcp.ts';
 import { TEST_PASSWORD } from '../helpers/backoffice.ts';
 
@@ -26,7 +26,7 @@ async function session(index = 0, overrides = {}): Promise<{ id: ObjectId; token
 
 const call = async (token: string, name: string, args?: unknown, meta?: unknown) => w.mcp(token, toolCall(name, args, meta));
 const lastContext = () => w.fake.seen.at(-1)!.context!;
-const queryRequests = () => w.fake.seen.filter((request) => request.target !== '/internal/v1/catalog');
+const queryRequests = () => w.fake.seen.filter((request) => request.target !== '/internal/v1/catalog' && request.target !== '/internal/v1/guides');
 
 describe('initialize, ping and tools/list', () => {
   it('speaks the protocol: the revision of the client, the capabilities, the tools with the schemas of the layer', async () => {
@@ -43,7 +43,7 @@ describe('initialize, ping and tools/list', () => {
       const freshToken = (await fresh.create(user.id)).body.data.token as string;
       const [one, two] = await Promise.all([fresh.mcp(freshToken, rpc('tools/list')), fresh.mcp(freshToken, rpc('tools/list'))]);
       for (const reply of [one, two]) {
-        assert.equal(reply.body.result.tools[2].inputSchema.title, 'query body');
+        assert.equal(reply.body.result.tools[3].inputSchema.title, 'query body');
       }
       const reads = fresh.fake.seen.filter((request) => request.target === '/internal/v1/catalog');
       assert.equal(reads.length >= 1 && reads.length <= 2, true);
@@ -61,8 +61,8 @@ describe('initialize, ping and tools/list', () => {
       const user = await broken.newUser();
       const brokenToken = (await broken.create(user.id)).body.data.token as string;
       const plain = await broken.mcp(brokenToken, rpc('tools/list'));
-      assert.equal(plain.body.result.tools.length, 5);
-      assert.match(plain.body.result.tools[2].inputSchema.description, /describe_catalog/);
+      assert.equal(plain.body.result.tools.length, 6);
+      assert.match(plain.body.result.tools[3].inputSchema.description, /describe_catalog/);
     } finally {
       await broken.close();
     }
@@ -74,7 +74,7 @@ describe('initialize, ping and tools/list', () => {
     const list = await w.mcp(token, rpc('tools/list'), { 'mcp-protocol-version': '2025-06-18' });
     assert.deepEqual(w.fake.seen, [], 'from the copy in memory, no call to the service');
     const tools = list.body.result.tools as Array<{ name: string; inputSchema: { title?: string }; outputSchema: object; annotations: { readOnlyHint: boolean } }>;
-    assert.deepEqual(tools.map((tool) => tool.name), ['describe_catalog', 'list_places', 'query_stats', 'compare_stats', 'advanced_report']);
+    assert.deepEqual(tools.map((tool) => tool.name), ['describe_catalog', 'explain_stat', 'list_places', 'query_stats', 'compare_stats', 'advanced_report']);
     assert.deepEqual(tools.filter((tool) => tool.name.endsWith('stats') || tool.name === 'advanced_report').map((tool) => tool.inputSchema.title), ['query body', 'compare body', 'report body']);
     assert.equal(tools.every((tool) => tool.annotations.readOnlyHint === true && typeof tool.outputSchema === 'object'), true);
     assert.equal(tools.some((tool) => /groupId/.test(JSON.stringify(tool))), false, 'no tool takes a group');
@@ -99,6 +99,54 @@ describe('describe_catalog', () => {
     assert.equal(other.body.result.content[0].text, 'Statistics catalog: 2 measures, 1 dimensions.');
     assert.equal(catalogCalls() >= afterFirst, true);
     assert.equal((await call(italian.token, 'describe_catalog', { x: 1 })).body.result.isError, true);
+  });
+});
+
+describe('describe_catalog and explain_stat: the guides', () => {
+  it('describe_catalog returns the index of the guides and the full glossary, read from the service once per language and kept in memory', async () => {
+    const english = await session(0, { settings: { language: 'en', hiddenInStats: false } });
+    const guideReads = () => w.fake.seen.filter((request) => request.target === '/internal/v1/guides');
+    const first = await call(english.token, 'describe_catalog');
+    assert.equal(first.status, 200);
+    assert.deepEqual(first.body.result.structuredContent.guides, FAKE_GUIDES.guides.map(({ id, title }) => ({ id, title })));
+    assert.deepEqual(first.body.result.structuredContent.glossary, FAKE_GUIDES.guides.filter((guide) => guide.id.startsWith('glossary.')).map(({ id, title, text }) => ({ id, title, text })));
+    const read = guideReads().at(-1)!;
+    assert.deepEqual([read.rejected, read.context!.actor.role, read.context!.groupId, read.context!.um, read.context!.lang, read.rawBody], [null, 'SA', hex(w.world.group(0).groupId), false, 'en', '{}']);
+    const afterFirst = guideReads().length;
+    await call(english.token, 'describe_catalog');
+    await call(english.token, 'explain_stat', { ids: ['glossary.revenue'] });
+    assert.equal(guideReads().length, afterFirst, 'then from memory');
+  });
+
+  it('explain_stat answers the guides asked for and the unknown ids, signed for the user, counted in the limit of the statistics', async () => {
+    const { token } = await session();
+    const reply = await call(token, 'explain_stat', { ids: ['dashboard.sales', 'dashboard.nothing', 'glossary.revenue'] });
+    assert.equal(reply.status, 200, reply.text);
+    assert.equal(reply.body.result.isError, undefined);
+    assert.deepEqual(reply.body.result.structuredContent, { guides: [FAKE_GUIDES.guides[2], FAKE_GUIDES.guides[0]], unknown: ['dashboard.nothing'] });
+    assert.equal(reply.body.result.content[0].text, 'Guide trovate: 2, non trovate: 1.');
+    for (const args of [undefined, {}, { ids: [] }, { ids: ['Bad Id'] }, { ids: ['glossary.revenue', 'glossary.revenue'] }, { ids: ['glossary.revenue'], groupId: hex(w.world.group(1).groupId) }]) {
+      const refused = await call(token, 'explain_stat', args);
+      assert.equal(refused.body.result.isError, true, JSON.stringify(args));
+      assert.match(refused.body.result.content[0].text, /VALIDATION_ERROR/);
+    }
+  });
+
+  it('turns the failure of the service into a result with the closed code, and keeps nothing of it', async () => {
+    const broken = await startMcpWorld();
+    try {
+      const user = await broken.newUser();
+      const token = (await broken.create(user.id)).body.data.token as string;
+      broken.fake.reply((request) => (request.target === '/internal/v1/guides' ? { status: 500, json: { error: { code: 'SECRET', message: 'internal text' } } } : { json: { data: FAKE_CATALOG } }));
+      const failed = await broken.mcp(token, toolCall('explain_stat', { ids: ['glossary.revenue'] }));
+      assert.equal(failed.body.result.isError, true);
+      assert.match(failed.body.result.content[0].text, /PROVIDER_ERROR/);
+      assert.equal(failed.text.includes('internal text'), false);
+      broken.fake.reply((request) => (request.target === '/internal/v1/guides' ? { json: { data: FAKE_GUIDES } } : { json: { data: FAKE_CATALOG } }));
+      assert.equal((await broken.mcp(token, toolCall('explain_stat', { ids: ['glossary.revenue'] }))).body.result.isError, undefined);
+    } finally {
+      await broken.close();
+    }
   });
 });
 
@@ -528,10 +576,11 @@ describe('without a statistics service', () => {
       const user = await bare.newUser();
       const token = (await bare.create(user.id)).body.data.token as string;
       const list = await bare.mcp(token, rpc('tools/list'));
-      assert.equal(list.body.result.tools.length, 5);
-      assert.match(list.body.result.tools[2].inputSchema.description, /describe_catalog/);
+      assert.equal(list.body.result.tools.length, 6);
+      assert.match(list.body.result.tools[3].inputSchema.description, /describe_catalog/);
       const reply = await bare.mcp(token, toolCall('query_stats', QUERY));
       assert.match(reply.body.result.content[0].text, /STATS_UNAVAILABLE/);
+      assert.match((await bare.mcp(token, toolCall('explain_stat', { ids: ['glossary.revenue'] }))).body.result.content[0].text, /STATS_UNAVAILABLE/);
       assert.equal((await bare.mcp(token, toolCall('list_places'))).body.result.isError, undefined);
     } finally {
       await bare.close();

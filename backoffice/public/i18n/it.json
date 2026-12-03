@@ -6249,6 +6249,10 @@
   "STATS": {
     "TITLE": "Statistiche",
     "OTHERS": "Altri",
+    "GUIDE": {
+      "READ": "Come leggere: {title}",
+      "RELATED": "Voci collegate"
+    },
     "FILTER": {
       "LABEL": "Filtri delle statistiche",
       "PERIOD": "Periodo",

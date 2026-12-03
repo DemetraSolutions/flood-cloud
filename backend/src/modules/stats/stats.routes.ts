@@ -19,6 +19,7 @@ const UM_BODY_LIMIT = '1kb';
  *
  * - `POST /groups/:groupId/stats/query` with `stats:read` (the `stats` module of the legacy matrix), rate limited per user before the body is read.
  * - `POST /groups/:groupId/stats/export`: the same query plus the description of a report, answered with a file (CSV, XLSX or PDF). Same permission, body limit, perimeter and in-flight caps; two rate limit counters, the one of the query and `stats-export:user` of its own.
+ * - `GET /groups/:groupId/stats/guides`: the guides that explain every statistic (glossary and one per table or chart) in the language of the user, from the statistics service (kept in memory); same permission and rate limit as the query, no body, `Cache-Control: no-store` with a weak `ETag` of the body (`304` on a matching `If-None-Match`).
  * - `PUT` and `DELETE /me/stats-um`, also with `stats:read`: the first asks for the PIN and has a counter of its own, the second ends the elevation.
  *
  * @param controller Handlers of the query.
@@ -40,6 +41,7 @@ export function createStatsRoutes(controller: StatsController, um: StatsUmContro
     ];
   };
   return [
+    defineRoute({ method: 'GET', path: `/groups/:groupId/${STATS_SEGMENT}/guides`, auth: { kind: 'user', permission: 'stats:read', group: true }, rateLimit: [rules.statsPerUser], handler: controller.guides }),
     ...resourceRoutes('advanced-report', controller.advancedReport, 'single'),
     ...resourceRoutes('compare', controller.compare, 'compare'),
     defineRoute({

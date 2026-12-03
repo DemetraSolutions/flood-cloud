@@ -118,6 +118,16 @@ describe('Dashboard', () => {
     expect(root.querySelector('[role=tabpanel]')!.getAttribute('aria-labelledby')).toBe(tab.id);
   });
 
+  it('puts the info button of its guide next to the title of a block, when the server has it', async () => {
+    const { root, answer, section } = await open(BASE, {
+      guides: [{ id: 'dashboard.sales', title: 'Venduto', text: 'Che cosa è.', related: [] }],
+    });
+    await answer();
+    expect(section('STATS.SECTION.SALES').querySelector('fc-stats-guide button')).not.toBeNull();
+    expect(section('STATS.SECTION.COVERS').querySelector('fc-stats-guide button')).toBeNull();
+    expect(root.querySelectorAll('fc-stats-guide button')).toHaveLength(1);
+  });
+
   it('has a tab per period, the months and the year named', async () => {
     const { texts, request } = await open();
     expect(texts('[role=tab]')).toEqual([

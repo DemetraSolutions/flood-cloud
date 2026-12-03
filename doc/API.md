@@ -2821,6 +2821,17 @@ Valgono per **tutte** le route di questa sezione:
 - **Periodo.** `from` e `to` (giorni contabili `AAAA-MM-GG`, al più 366 giorni) oppure `period` relativo, alternativi, con le stesse regole e gli stessi `422` di `/stats/query` (`from`/`to` `format`, `to` `beforeFrom`/`periodTooLong`, `period` `unknown`/`conflict`). Non c'è `places` obbligatorio: senza, vale tutto il perimetro (oltre 1 000 punti vendita nel perimetro e senza `places` `422` `places` `tooMany`).
 
 **Forma comune delle risposte `200`:** `{ "data": … }`. Dove c'è `meta`:
+### GET /v1/groups/{groupId}/stats/guides
+Passo ST20. Le **guide delle statistiche** nella lingua dell’utente (italiano, altrimenti inglese): il glossario e una guida per ogni tabella o grafico, con che cosa mostra, come si calcola e come si legge. Testi statici del servizio delle statistiche, uguali per tutti i gruppi.
+- **Autenticazione e permesso:** Bearer backoffice, `stats:read`, gruppo come ogni route di gruppo (fuori perimetro `404`). Non aperta alla chiave di negozio né alle API pubbliche.
+- **Limiti:** nessun corpo; contatore condiviso con la query (30 al minuto per utente, `RATE_LIMIT_STATS_PER_USER`): oltre `429 RATE_LIMITED` con `Retry-After`.
+- **Risposta `200`:** `Cache-Control: no-store` con un `ETag` debole; con `If-None-Match` uguale la risposta è `304` senza corpo.
+  ```json
+  { "data": { "lang": "it", "guides": [ { "id": "dashboard.sales", "title": "Vendite", "text": "Le tre cifre grandi…\n**Che cosa vedi**\n- **Venduto**: …", "related": ["glossary.revenue", "glossary.averageTicket"] } ] } }
+  ```
+  `id` ha la forma `famiglia.nome` (`glossary.*` per il glossario, `<pagina>.<sezione>` per le altre); `text` usa una marcatura a righe: `\n` separa le righe, `- ` apre una voce di elenco, una riga tutta tra `**…**` è un titolo, `**…**` dentro una riga è grassetto. `related` elenca gli id delle guide da leggere dopo (esistono sempre).
+- **Errori:** `401`, `403` (permesso), `404` (gruppo fuori perimetro), `429`, `503 STATS_UNAVAILABLE` e `502 PROVIDER_ERROR` se il servizio delle statistiche non risponde o risponde male (senza testo del servizio).
+
 ```json
 { "timezone": "Europe/Rome",
   "places": [{ "id": "665f…", "name": "Bar Centrale", "timezone": "Europe/Rome" }],
@@ -3153,7 +3164,8 @@ Tutti di **sola lettura** (`readOnlyHint: true`), tutti sul **gruppo dell'SA** d
 
 | Strumento | Argomenti | `structuredContent` |
 |---|---|---|
-| `describe_catalog` | nessuno | `{ lang, summary, answer, levels[], measures[], dimensions[], filters[], request, bodies }`: misure, dimensioni, filtri, livelli, limiti e regole di combinazione con la loro descrizione (italiano o inglese), dal catalogo del servizio delle statistiche (stessa fonte delle pagine); gli schemi JSON dei corpi sono in `tools/list` |
+| `describe_catalog` | nessuno | `{ lang, summary, answer, levels[], measures[], dimensions[], filters[], request, bodies }`: misure, dimensioni, filtri, livelli, limiti e regole di combinazione con la loro descrizione (italiano o inglese), dal catalogo del servizio delle statistiche (stessa fonte delle pagine); gli schemi JSON dei corpi sono in `tools/list`; dal passo ST20 anche `guides` (indice delle guide: `[{ id, title }]`) e `glossary` (testo intero delle voci del glossario: `[{ id, title, text }]`) |
+| `explain_stat` | `ids` (1–20 id unici di guide, dall’indice di `describe_catalog`) | `{ guides: [{ id, title, text, related }], unknown: string[] }`: le guide chieste nella lingua dell’utente, come in `GET …/stats/guides`; gli id che non esistono tornano in `unknown` (passo ST20) |
 | `list_places` | `limit` (1–200, default 50), `after` (id dell'ultimo punto vendita della pagina precedente) | `{ places: [{ id, name, company: { id, name } \| null, timeZone: string \| null }], next: string \| null }`: i punti vendita del perimetro dell'SA, non nel cestino, per id; `next` è il valore di `after` per la pagina successiva |
 | `query_stats` | il corpo di `POST …/stats/query`: `period` oppure `from`/`to`, `fromTime`/`toTime`, `places`, `filters`, `queries` (1–10) | la risposta della query (`meta`, `results`) come in `POST /v1/groups/{groupId}/stats/query` |
 | `compare_stats` | il corpo di `POST …/stats/compare` (`a`, `b`, `queries`; `a` può avere `reference` al posto del periodo, dal passo ST15) | la risposta del confronto |

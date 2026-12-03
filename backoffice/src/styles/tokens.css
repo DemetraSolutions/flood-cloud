@@ -57,6 +57,7 @@
   /* Stacking. */
   --z-header: 10;
   --z-drawer: 20;
+  --z-popover: 30;
   --z-toast: 40;
 
   /* Motion. */

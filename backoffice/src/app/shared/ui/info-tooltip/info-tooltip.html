@@ -1,0 +1,48 @@
+<!-- The trigger is a real button: Enter and Space work with no code and it is in the tab order. -->
+<button
+  fc-icon-button
+  class="info-tooltip-trigger"
+  [icon]="icon()"
+  [label]="triggerLabel()"
+  [attr.aria-expanded]="isOpen()"
+  [attr.aria-haspopup]="panelRole() === 'dialog' ? 'dialog' : null"
+  [attr.aria-controls]="isOpen() ? panelId : null"
+  (click)="toggle()"
+></button>
+
+@if (isOpen()) {
+  <!--
+    The node is moved under <body> right after being drawn (see the class documentation); it
+    stays a view of this component, so the projected content and the ARIA links stay valid.
+    `tabindex="-1"` keeps it out of the tab order: it only lets the focus enter at opening.
+  -->
+  <div
+    class="glass-panel info-tooltip-panel"
+    [class]="'info-tooltip-' + placement()"
+    [id]="panelId"
+    [attr.role]="panelRole()"
+    [attr.aria-labelledby]="titleId"
+    tabindex="-1"
+    [style.top.px]="position()?.top"
+    [style.left.px]="position()?.left"
+    [style.width.px]="position()?.width"
+    [style.max-width.px]="position()?.maxWidth"
+    [style.max-height.px]="position()?.maxHeight"
+  >
+    <header class="info-tooltip-header">
+      <h4 class="info-tooltip-title" [id]="titleId">{{ panelTitle() }}</h4>
+      <button
+        fc-icon-button
+        class="info-tooltip-close"
+        icon="close"
+        [label]="'COMMON.CLOSE' | t"
+        (click)="close()"
+      ></button>
+    </header>
+
+    <!-- The content scrolls HERE, not in the page: the panel stays anchored to its trigger. -->
+    <div class="info-tooltip-body">
+      <ng-content />
+    </div>
+  </div>
+}

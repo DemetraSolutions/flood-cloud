@@ -1,0 +1,19 @@
+<!--
+  The spans of a line are written with no whitespace between them: a line break in the template
+  would become a space in the text (e.g. "Scontrino :" instead of "Scontrino:").
+-->
+@for (block of blocks(); track $index) {
+  @if (block.kind === 'heading') {
+    <h5>{{ block.text }}</h5>
+  } @else if (block.kind === 'paragraph') {
+    <!-- prettier-ignore -->
+    <p>@for (span of block.spans; track $index) {@if (span.strong) {<strong>{{ span.text }}</strong>} @else {<span>{{ span.text }}</span>}}</p>
+  } @else {
+    <ul>
+      @for (item of block.items; track $index) {
+        <!-- prettier-ignore -->
+        <li>@for (span of item; track $index) {@if (span.strong) {<strong>{{ span.text }}</strong>} @else {<span>{{ span.text }}</span>}}</li>
+      }
+    </ul>
+  }
+}

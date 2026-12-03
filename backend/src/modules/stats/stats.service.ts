@@ -5,7 +5,7 @@ import type { GroupAccess } from '../../shared/security/scope/group-access.ts';
 import type { AuthPrincipal } from '../../shared/security/scope/principal.ts';
 import type { UserScope } from '../../shared/security/scope/scope.ts';
 import type { UsersRepository } from '../users/users.repository.ts';
-import type { StatsClient, StatsFile, StatsResource, StatsStreamLine } from './stats-client.ts';
+import type { StatsCatalogInput, StatsClient, StatsFile, StatsResource, StatsStreamLine } from './stats-client.ts';
 import { STATS_ROLES, STATS_TOKEN_MAX_PLACES } from './stats-token.ts';
 import type { CrmTokenPart, StatsRole, StatsTokenContext } from './stats-token.ts';
 import type { StatsIndexGuard } from './stats.indexes.ts';
@@ -211,7 +211,26 @@ export interface StatsService {
   catalogFor(principal: AuthPrincipal, access: GroupAccess): Promise<unknown>;
 
   /**
-   * Reads the description of the layer in both languages and keeps it, for the start of the process (nobody is asking yet): signed with a context of the system (no group, no user: the all-zero ids), same limits as {@link StatsService.catalogFor}.
+   * The guides of the statistics (`POST /internal/v1/guides` of the statistics service: the glossary and the guide of each table and chart, `{ lang, guides }`), as they are in memory, without asking anybody anything and without taking a slot: only the ones of the language
+   * (the texts of a guide are not of any use in the other one), `undefined` when they were not read or are older than {@link STATS_CATALOG_TTL_MS}.
+   *
+   * @param language The language of the caller (`it`, anything else is `en`).
+   */
+  cachedGuides(language: string): unknown;
+
+  /**
+   * The guides for a user, from memory or, when they are not there, from the statistics service, under the same rules as {@link StatsService.catalogFor}: no slots, no limits of the statistics, no perimeter check beyond "something in it", the language of the user, a time limit of
+   * {@link STATS_CATALOG_TIMEOUT_MS}, at most one read in flight per process and language, a failure never kept, {@link STATS_CATALOG_TTL_MS} in memory. The guides are static texts of the service and hold no data of any group.
+   *
+   * @param principal The authenticated caller (a role of the statistics).
+   * @param access Verified access to his group.
+   * @returns The `data` of the answer: `{ lang, guides }`.
+   * @throws {AppError} As {@link StatsService.catalogFor}.
+   */
+  guidesFor(principal: AuthPrincipal, access: GroupAccess): Promise<unknown>;
+
+  /**
+   * Reads the description of the layer and the guides in both languages and keeps them, for the start of the process (nobody is asking yet): signed with a context of the system (no group, no user: the all-zero ids), same limits as {@link StatsService.catalogFor}.
    *
    * @throws {AppError} As {@link StatsService.catalogFor}; the caller logs it and goes on.
    */
@@ -424,33 +443,72 @@ export function createStatsService(deps: StatsDeps): StatsService {
     }
     return value;
   };
-  /** The descriptions of the semantic layer by language (`it` or `en`), with the time they were read. */
-  const catalogs = new Map<string, { readonly at: number; readonly data: unknown }>();
+  /** The key a language is kept under: `it` or `en`. */
+  const languageKey = (language: string): 'it' | 'en' => (language === 'it' ? 'it' : 'en');
+  /**
+   * A read of the statistics service that gives the same answer to everybody (the description of the layer, the guides), kept in memory per language for {@link STATS_CATALOG_TTL_MS}: nothing in it depends on a group, so one answer serves all. `read` asks the
+   * service; a failure is never kept; at most one read is in flight per language in the process, the other callers wait for it.
+   */
+  const sharedRead = (read: (stats: StatsClient, input: StatsCatalogInput) => Promise<unknown>) => {
+    const kept = new Map<string, { readonly at: number; readonly data: unknown }>();
+    const reading = new Map<string, Promise<unknown>>();
+    const fresh = (key: string): unknown => {
+      const entry = kept.get(key);
+      return entry !== undefined && deps.now() - entry.at < STATS_CATALOG_TTL_MS ? entry.data : undefined;
+    };
+    return {
+      /** What is in memory for a key and is not old, `undefined` otherwise. */
+      fresh,
+      /** Keeps an answer under a key. */
+      keep: (key: string, data: unknown): void => void kept.set(key, { at: deps.now(), data }),
+      /** Reads with the token of a context (no slot, no limit), from memory when it is there. */
+      fetch: (token: StatsTokenContext): Promise<unknown> => {
+        if (client === null) {
+          return Promise.reject(new AppError('STATS_UNAVAILABLE'));
+        }
+        const key = languageKey(token.lang);
+        const known = fresh(key);
+        if (known !== undefined) {
+          return Promise.resolve(known);
+        }
+        let pending = reading.get(key);
+        if (pending === undefined) {
+          pending = read(client, { context: token, signal: AbortSignal.timeout(deps.catalogTimeoutMs ?? STATS_CATALOG_TIMEOUT_MS) })
+            .then((data) => {
+              kept.set(key, { at: deps.now(), data });
+              return data;
+            })
+            .finally(() => void reading.delete(key));
+          reading.set(key, pending);
+        }
+        return pending;
+      },
+    };
+  };
+  /** The descriptions of the semantic layer by language, and the guides. */
+  const catalogs = sharedRead((stats, input) => stats.catalog(input));
+  const guides = sharedRead((stats, input) => stats.guides(input));
   const NO_PLACES: StatsPlacesAsked = { named: [], open: true, fields: [] };
-  /** The reads of the description in progress, by language: one per language in the process, the others wait for it. */
-  const loading = new Map<string, Promise<unknown>>();
-  /** Reads the description with the token of a context (no slot, no limit), at most one at a time per language, and keeps it. */
-  const fetchCatalog = (token: StatsTokenContext): Promise<unknown> => {
-    if (client === null) {
-      return Promise.reject(new AppError('STATS_UNAVAILABLE'));
+  /** The token of a read that is not a query (the description of the layer, the guides): signed for the group, the cluster, the actor and the language of the user, with his whole perimeter and never UM. */
+  const tokenOfUser = async (principal: AuthPrincipal, access: GroupAccess): Promise<StatsTokenContext> => {
+    if (!isStatsRole(principal.role)) {
+      throw new AppError('FORBIDDEN');
     }
-    const key = token.lang === 'it' ? 'it' : 'en';
-    const kept = catalogs.get(key);
-    if (kept !== undefined && deps.now() - kept.at < STATS_CATALOG_TTL_MS) {
-      return Promise.resolve(kept.data);
+    const perimeter = perimeterOf(principal.scope);
+    const places = perimeter === 'all' ? perimeter : perimeter.slice(0, STATS_TOKEN_MAX_PLACES);
+    if (places !== 'all' && places.length === 0) {
+      throw new AppError('NOT_FOUND');
     }
-    let reading = loading.get(key);
-    if (reading === undefined) {
-      reading = client
-        .catalog({ context: token, signal: AbortSignal.timeout(deps.catalogTimeoutMs ?? STATS_CATALOG_TIMEOUT_MS) })
-        .then((data) => {
-          catalogs.set(key, { at: deps.now(), data });
-          return data;
-        })
-        .finally(() => void loading.delete(key));
-      loading.set(key, reading);
-    }
-    return reading;
+    const language = (await users.findById(principal.userId))?.user.language.toLowerCase().split(/[-_]/, 1)[0] ?? '';
+    return {
+      groupId: access.groupId.toHexString(),
+      cluster: access.clusterId,
+      actor: { kind: 'user', id: principal.userId.toHexString(), role: principal.role },
+      places,
+      um: false,
+      lang: /^[a-z]{2}$/.test(language) ? language : STATS_DEFAULT_LANGUAGE,
+      family: 'stats',
+    };
   };
   /** The `resource` member of a call of the client: nothing for the generic query. */
   const resourceOf = (context: StatsQueryContext, exporting: boolean): { resource?: StatsResource; path?: string } => ({
@@ -483,46 +541,23 @@ export function createStatsService(deps: StatsDeps): StatsService {
       guarded(principal, access, wanted(context, body.query), context, EXPORT_STREAM, async ({ client: stats, token, signal, recheck }) =>
         relay(checked(await stats.exportStream({ context: token, body, signal, format: body.format, ...resourceOf(context, true) }), recheck)),
       ),
-    catalogFor: async (principal, access) => {
-      if (!isStatsRole(principal.role)) {
-        throw new AppError('FORBIDDEN');
-      }
-      const perimeter = perimeterOf(principal.scope);
-      const places = perimeter === 'all' ? perimeter : perimeter.slice(0, STATS_TOKEN_MAX_PLACES);
-      if (places !== 'all' && places.length === 0) {
-        throw new AppError('NOT_FOUND');
-      }
-      const language = (await users.findById(principal.userId))?.user.language.toLowerCase().split(/[-_]/, 1)[0] ?? '';
-      return fetchCatalog({
-        groupId: access.groupId.toHexString(),
-        cluster: access.clusterId,
-        actor: { kind: 'user', id: principal.userId.toHexString(), role: principal.role },
-        places,
-        um: false,
-        lang: /^[a-z]{2}$/.test(language) ? language : STATS_DEFAULT_LANGUAGE,
-        family: 'stats',
-      });
-    },
+    catalogFor: async (principal, access) => catalogs.fetch(await tokenOfUser(principal, access)),
+    guidesFor: async (principal, access) => guides.fetch(await tokenOfUser(principal, access)),
     warmCatalog: async () => {
       const system = { groupId: SYSTEM_ID, cluster: null, actor: { kind: 'user' as const, id: SYSTEM_ID, role: 'SA' as const }, places: 'all' as const, um: false, family: 'stats' as const };
-      await Promise.all([fetchCatalog({ ...system, lang: 'it' }), fetchCatalog({ ...system, lang: 'en' })]);
+      await Promise.all([catalogs, guides].flatMap((shared) => [shared.fetch({ ...system, lang: 'it' }), shared.fetch({ ...system, lang: 'en' })]));
     },
-    cachedCatalog: (language) => {
-      const fresh = (key: string): unknown => {
-        const kept = catalogs.get(key);
-        return kept !== undefined && deps.now() - kept.at < STATS_CATALOG_TTL_MS ? kept.data : undefined;
-      };
-      return fresh(language === 'it' ? 'it' : 'en') ?? fresh(language === 'it' ? 'en' : 'it');
-    },
+    cachedCatalog: (language) => catalogs.fresh(languageKey(language)) ?? catalogs.fresh(languageKey(language) === 'it' ? 'en' : 'it'),
+    cachedGuides: (language) => guides.fresh(languageKey(language)),
     catalog: (principal, access, context) =>
       guarded(principal, access, NO_PLACES, context, QUERY, async ({ client: stats, token, signal }) => {
-        const key = token.lang === 'it' ? 'it' : 'en';
-        const kept = catalogs.get(key);
-        if (kept !== undefined && deps.now() - kept.at < STATS_CATALOG_TTL_MS) {
-          return kept.data;
+        const key = languageKey(token.lang);
+        const known = catalogs.fresh(key);
+        if (known !== undefined) {
+          return known;
         }
         const data = await stats.catalog({ context: token, signal });
-        catalogs.set(key, { at: deps.now(), data });
+        catalogs.keep(key, data);
         return data;
       }),
   };

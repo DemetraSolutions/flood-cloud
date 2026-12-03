@@ -37,6 +37,7 @@ import {
   SummarySection,
   TableSection,
 } from './stats-spec';
+import { StatsGuide } from './stats-guide';
 import { DayRange } from './stats-period';
 import { StatsTable, TableCell } from './stats-table';
 import { balanceOf } from './tgm/wins-balance';
@@ -117,6 +118,7 @@ const COMPARABLE_SERIES: ReadonlySet<string> = new Set<string>([...CALENDAR_DIME
     StatsCategoryTree,
     StatsCategoryTreemap,
     StatsGrowth,
+    StatsGuide,
     StatsMargins,
     StatsShareSeries,
     StatsTable,

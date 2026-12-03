@@ -43,6 +43,7 @@ function build(overrides: { months?: number | null; revalidate?: StatsRevalidate
     exportStream: async (input: StatsExportInput) => (calls.push({ ...input, exporting: true }), lines()),
     queryPlain: async (input) => (calls.push({ ...input, exporting: false }), { eligible: [] }),
     catalog: async () => ({}),
+    guides: async () => ({}),
   };
   const stats = createStatsService({
     client: fake,

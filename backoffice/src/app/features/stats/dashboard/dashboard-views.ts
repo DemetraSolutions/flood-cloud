@@ -45,6 +45,7 @@ const SECTIONS_BEFORE_HOURS: readonly StatsSection[] = [
   {
     kind: 'kpi',
     id: 'sales',
+    guide: 'dashboard.sales',
     title: 'STATS.SECTION.SALES',
     query: 'kpi',
     measures: ['revenue', 'salesCount', 'averageTicket'],
@@ -52,6 +53,7 @@ const SECTIONS_BEFORE_HOURS: readonly StatsSection[] = [
   {
     kind: 'kpi',
     id: 'covers',
+    guide: 'dashboard.covers',
     title: 'STATS.SECTION.COVERS',
     query: 'kpi',
     measures: ['revenueWithCovers', 'covers', 'averagePerCover'],
@@ -59,6 +61,7 @@ const SECTIONS_BEFORE_HOURS: readonly StatsSection[] = [
   {
     kind: 'table',
     id: 'byType',
+    guide: 'dashboard.byType',
     title: 'STATS.SECTION.REVENUE_BY_TYPE',
     query: 'byType',
     columns: ['documentType', 'revenue'],
@@ -70,6 +73,7 @@ const SECTIONS_BEFORE_HOURS: readonly StatsSection[] = [
 const HOURS_SECTION: StatsSection = {
   kind: 'table',
   id: 'byHour',
+  guide: 'dashboard.byHour',
   title: 'STATS.SECTION.REVENUE_BY_HOUR',
   query: 'byHour',
   columns: ['hour', 'revenue'],
@@ -81,6 +85,7 @@ const SECTIONS_AFTER_HOURS: readonly StatsSection[] = [
   {
     kind: 'table',
     id: 'byPlace',
+    guide: 'dashboard.byPlace',
     title: 'STATS.SECTION.REVENUE_BY_PLACE',
     query: 'byPlace',
     columns: ['place', 'revenue'],
@@ -90,6 +95,7 @@ const SECTIONS_AFTER_HOURS: readonly StatsSection[] = [
   {
     kind: 'table',
     id: 'placeType',
+    guide: 'dashboard.placeType',
     title: 'STATS.SECTION.PLACE_TYPE',
     query: 'placeType',
     columns: ['place', 'documentType', 'salesCount', 'revenue'],

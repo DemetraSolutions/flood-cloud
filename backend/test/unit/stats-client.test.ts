@@ -2,7 +2,7 @@ import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { createPrivateKey } from 'node:crypto';
 import { AppError } from '../../src/shared/http/errors.ts';
-import { createStatsClient, STATS_EXPORT_CONTENT_TYPES, STATS_EXPORT_STREAM_PATH, STATS_MAX_RESPONSE_BYTES, STATS_QUERY_STREAM_PATH, STATS_STREAM_MAX_BYTES, STATS_EXPORT_STREAM_MAX_BYTES, STATS_FILE_CHUNK_MAX_LINE, STATS_ASSEMBLED_FILE_MAX_BYTES, statsStreamPath } from '../../src/modules/stats/stats-client.ts';
+import { createStatsClient, STATS_EXPORT_CONTENT_TYPES, STATS_EXPORT_STREAM_PATH, STATS_MAX_RESPONSE_BYTES, STATS_QUERY_STREAM_PATH, STATS_STREAM_MAX_BYTES, STATS_EXPORT_STREAM_MAX_BYTES, STATS_FILE_CHUNK_MAX_LINE, STATS_ASSEMBLED_FILE_MAX_BYTES, STATS_GUIDES_PATH, statsStreamPath } from '../../src/modules/stats/stats-client.ts';
 import type { StatsClient, StatsExportFormat, StatsStreamLine } from '../../src/modules/stats/stats-client.ts';
 import { createStatsTokenSigner } from '../../src/modules/stats/stats-token.ts';
 import type { StatsTokenContext } from '../../src/modules/stats/stats-token.ts';
@@ -729,6 +729,28 @@ describe('the description of the semantic layer', () => {
     const { client } = clientOf({ timeoutMs: 50 });
     fake.reply({ hang: true });
     assert.equal((await failure(client.catalog({ context, signal: new AbortController().signal }))).code, 'STATS_TIMEOUT');
+    fake.reply({});
+  });
+});
+
+describe('the guides of the statistics', () => {
+  it('sends an empty body to the guides path with a token the real verifier accepts, and returns the data as it is', async () => {
+    fake.seen.length = 0;
+    fake.reply({ json: { data: { lang: 'it', guides: [{ id: 'glossary.revenue' }] } } });
+    const { client } = clientOf();
+    assert.deepEqual(await client.guides({ context, signal: new AbortController().signal }), { lang: 'it', guides: [{ id: 'glossary.revenue' }] });
+    const request = fake.seen[0]!;
+    assert.equal(request.rejected, null);
+    assert.deepEqual([request.method, request.target, request.headers['accept'], request.rawBody], ['POST', STATS_GUIDES_PATH, 'application/json', '{}']);
+    assert.deepEqual(request.context, { ...context, crm: null });
+  });
+
+  it('turns a refusal into the closed set of errors and an answer without data into a bare 502', async () => {
+    const { client } = clientOf();
+    fake.reply({ status: 503, json: { error: { code: 'BUSY', message: 'later' } } });
+    assert.equal((await failure(client.guides({ context, signal: new AbortController().signal }))).code, 'BUSY');
+    fake.reply({ json: { nothing: true } });
+    assert.equal((await failure(client.guides({ context, signal: new AbortController().signal }))).code, 'PROVIDER_ERROR');
     fake.reply({});
   });
 });

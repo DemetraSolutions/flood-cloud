@@ -3,6 +3,7 @@ import type { StatsStreamLine } from './stats-client.ts';
 import { STATS_NDJSON_CONTENT_TYPE } from './stats-client.ts';
 import type { Logger } from '../../shared/logging/logger.ts';
 import { sendData } from '../../shared/http/envelope.ts';
+import { sendRevalidated } from '../../shared/http/etag.ts';
 import { inputOf } from '../../shared/validation/middleware.ts';
 import type { StatsExportFormat, StatsResource } from './stats-client.ts';
 import type { StatsExportBody, StatsQueryBody } from './stats.schemas.ts';
@@ -24,6 +25,8 @@ export interface StatsController extends StatsHandlers {
   advancedReport: StatsHandlers;
   /** The comparison of two perimeters (`.../stats/compare`). */
   compare: StatsHandlers;
+  /** The guides of the statistics in the language of the user (`GET .../stats/guides`). */
+  guides: RequestHandler;
 }
 
 /** A calendar date as the statistics service takes it: only what looks like one goes into a file name. */
@@ -161,5 +164,12 @@ export function createStatsController(service: StatsService, logger: Logger, sta
       },
     };
   };
-  return { ...handlersOf('query'), advancedReport: handlersOf('advanced-report'), compare: handlersOf('compare') };
+  return {
+    ...handlersOf('query'),
+    advancedReport: handlersOf('advanced-report'),
+    compare: handlersOf('compare'),
+    guides: async (req, res) => {
+      sendRevalidated(req, res, await service.guidesFor(res.locals.auth!, res.locals.groupAccess!));
+    },
+  };
 }

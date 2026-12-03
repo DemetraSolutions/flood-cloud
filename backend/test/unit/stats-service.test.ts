@@ -45,6 +45,7 @@ const client: StatsClient = {
     return lines();
   },
   catalog: async () => answer,
+  guides: async () => ({ lang: 'it', guides: [] }),
 };
 const lines = (): AsyncIterable<StatsStreamLine> =>
   (async function* () {
@@ -293,7 +294,7 @@ describe('the statistics service: the export', () => {
   it('counts an export and a query of the same user, and of the same group, together', async () => {
     const pending: Array<(value: unknown) => void> = [];
     const hold = <T>(): Promise<T> => new Promise<T>((resolve) => void pending.push(resolve as (value: unknown) => void));
-    const slow: StatsClient = { queryPlain: () => hold(), query: () => hold(), exportFile: () => hold(), queryStream: () => hold(), exportStream: () => hold(), catalog: () => hold() };
+    const slow: StatsClient = { queryPlain: () => hold(), query: () => hold(), exportFile: () => hold(), queryStream: () => hold(), exportStream: () => hold(), catalog: () => hold(), guides: () => hold() };
     const service = build({ client: slow });
     const tick = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
     const sa = principalOf('SA', { groupId: G });
@@ -798,5 +799,95 @@ describe('the description of the layer read outside a query', () => {
     ]);
     assert.deepEqual([service.cachedCatalog('it'), service.cachedCatalog('en')], [{ lang: 'it' }, { lang: 'en' }]);
     await assert.rejects(make({ client: null }).service.warmCatalog(), (error) => error instanceof AppError && error.code === 'STATS_UNAVAILABLE');
+  });
+});
+
+describe('the guides of the statistics', () => {
+  const make = (planned: { guides?: StatsClient['guides']; catalog?: StatsClient['catalog']; client?: StatsClient | null; now?: () => number; language?: string | null } = {}) => {
+    const asked: StatsTokenContext[] = [];
+    const catalogs: StatsTokenContext[] = [];
+    const service = createStatsService({
+      client:
+        planned.client === undefined
+          ? { ...client, catalog: planned.catalog ?? (async (input) => (catalogs.push(input.context), { lang: input.context.lang })), guides: planned.guides ?? (async (input) => (asked.push(input.context), { lang: input.context.lang, guides: [] })) }
+          : planned.client,
+      users: { findById: async () => (planned.language === null ? null : ({ user: { language: planned.language ?? 'it-IT' } } as never)) },
+      indexes: { ensure: async () => undefined },
+      revalidate: async () => true,
+      now: planned.now ?? (() => NOW),
+    });
+    return { service, asked, catalogs };
+  };
+
+  it('are signed for the group, the cluster, the actor and the language of the user, with the whole perimeter and no UM, and kept per language', async () => {
+    const { service, asked } = make();
+    const sa = principalOf('SA', { groupId: G });
+    const access = (await accessFor(sa, G, 'cluster7'))!;
+    assert.equal(service.cachedGuides('it'), undefined);
+    assert.deepEqual(await service.guidesFor(sa, access), { lang: 'it', guides: [] });
+    assert.deepEqual(asked[0], { groupId: hex(G), cluster: 'cluster7', actor: { kind: 'user', id: hex(sa.userId), role: 'SA' }, places: 'all', um: false, lang: 'it', family: 'stats' });
+    assert.deepEqual(await service.guidesFor(sa, access), { lang: 'it', guides: [] });
+    assert.equal(asked.length, 1, 'from memory the second time');
+    // only the language asked: a guide in the other language is no use, and English is any language but Italian
+    assert.deepEqual([service.cachedGuides('it'), service.cachedGuides('en'), service.cachedGuides('de')], [{ lang: 'it', guides: [] }, undefined, undefined]);
+  });
+
+  it('are read once per language at a time, again after the time to live, and nothing of a failure is kept', async () => {
+    let now = NOW;
+    let calls = 0;
+    let release: () => void = () => undefined;
+    let failing = true;
+    const { service } = make({
+      now: () => now,
+      guides: async (input) => {
+        calls += 1;
+        await new Promise<void>((resolve) => void (release = resolve));
+        if (failing) {
+          throw new AppError('PROVIDER_ERROR');
+        }
+        return { lang: input.context.lang, guides: [calls] };
+      },
+    });
+    const sa = principalOf('SA', { groupId: G });
+    const access = (await accessFor(sa, G))!;
+    const readers = [service.guidesFor(sa, access), service.guidesFor(sa, access)];
+    const settled = Promise.allSettled(readers);
+    await new Promise((resolve) => setImmediate(resolve));
+    release();
+    assert.deepEqual((await settled).map((one) => one.status), ['rejected', 'rejected']);
+    assert.equal(calls, 1, 'the second caller waited for the read in flight');
+    failing = false;
+    const again = service.guidesFor(sa, access);
+    await new Promise((resolve) => setImmediate(resolve));
+    release();
+    assert.deepEqual(await again, { lang: 'it', guides: [2] });
+    assert.deepEqual(await service.guidesFor(sa, access), { lang: 'it', guides: [2] });
+    assert.equal(calls, 2);
+    now += STATS_CATALOG_TTL_MS + 1;
+    assert.equal(service.cachedGuides('it'), undefined);
+  });
+
+  it('take no slot, and the same checks as the description of the layer apply', async () => {
+    const { service } = make();
+    const sa = principalOf('SA', { groupId: G });
+    const access = (await accessFor(sa, G))!;
+    assert.equal((await fail(make({ client: null }).service.guidesFor(sa, access))).code, 'STATS_UNAVAILABLE');
+    assert.equal((await fail(service.guidesFor(principalOf('E' as Role, { groupId: G }), access))).code, 'FORBIDDEN');
+    const empty = principalOf('CA', { groupId: G, companyIds: [fixtureId('company', 1)], placeIds: [] });
+    assert.equal((await fail(service.guidesFor(empty, (await accessFor(empty, G))!))).code, 'NOT_FOUND');
+    const unreadable = make({ language: null });
+    assert.deepEqual(await unreadable.service.guidesFor(sa, access), { lang: 'it', guides: [] });
+  });
+
+  it('are warmed together with the description of the layer, for both languages, and kept apart from it', async () => {
+    const { service, asked, catalogs } = make();
+    await service.warmCatalog();
+    assert.deepEqual(asked.map((token) => token.lang).sort(), ['en', 'it']);
+    assert.deepEqual(catalogs.map((token) => token.lang).sort(), ['en', 'it']);
+    assert.deepEqual([service.cachedGuides('it'), service.cachedGuides('en')], [{ lang: 'it', guides: [] }, { lang: 'en', guides: [] }]);
+    const sa = principalOf('SA', { groupId: G });
+    const access = (await accessFor(sa, G))!;
+    await service.guidesFor(sa, access);
+    assert.equal(asked.length, 2, 'a user is answered from what was warmed');
   });
 });

@@ -718,7 +718,7 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
     securityPolicy,
     warmUp: async () => {
       if (statsClient !== null) {
-        await statsService.warmCatalog().catch((error: unknown) => logger.warn('the semantic layer of the statistics could not be read at start', { errorName: String((error as { name?: unknown }).name) }));
+        await statsService.warmCatalog().catch((error: unknown) => logger.warn('the semantic layer and the guides of the statistics could not be read at start', { errorName: String((error as { name?: unknown }).name) }));
       }
     },
     mcp,

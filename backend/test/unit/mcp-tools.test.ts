@@ -16,19 +16,29 @@ const sa = principalOf('SA', { groupId: G });
 const mcp = Object.freeze({ kind: 'mcp' as const, tokenId: new ObjectId(), userId: sa.userId });
 const SCHEMAS = { query: { type: 'object', title: 'q' }, compare: { type: 'object', title: 'c' }, advancedReport: { type: 'object', title: 'a' } };
 const CATALOG = { lang: 'en', summary: 's', measures: [{}, {}], dimensions: [{}], schemas: SCHEMAS };
+const GUIDES = {
+  lang: 'en',
+  guides: [
+    { id: 'glossary.revenue', title: 'Revenue', text: 'What was sold.', related: ['glossary.period'] },
+    { id: 'glossary.period', title: 'Period', text: 'The days read.', related: [] },
+    { id: 'dashboard.sales', title: 'Sales', text: 'The three figures.', related: ['glossary.revenue'] },
+  ],
+};
 const BODY = { from: '2026-11-01', to: '2026-11-30', queries: [] };
 const group = { findAccess: async (id: ObjectId) => ({ availability: 'available' as const, group: { _id: id, dataCluster: 'cluster0' } as never }), resolveCluster: () => 'cluster0' as never };
 
 interface Seen {
   languages: string[];
   fetches: number;
+  guideFetches: number;
+  guideLanguages: string[];
   contexts: StatsQueryContext[];
   bodies: unknown[];
   limits: number;
 }
 
-function build(options: { cold?: true; fetch?: () => unknown; catalog?: () => unknown; query?: () => unknown; stream?: () => AsyncIterable<StatsStreamLine>; streamThrows?: () => unknown; places?: McpToolsDeps['places']; groups?: McpToolsDeps['groups'] } = {}) {
-  const seen: Seen = { fetches: 0, languages: [], contexts: [], bodies: [], limits: 0 };
+function build(options: { cold?: true; fetch?: () => unknown; catalog?: () => unknown; guides?: () => unknown; guidesCold?: true; query?: () => unknown; stream?: () => AsyncIterable<StatsStreamLine>; streamThrows?: () => unknown; places?: McpToolsDeps['places']; groups?: McpToolsDeps['groups'] } = {}) {
+  const seen: Seen = { fetches: 0, guideFetches: 0, guideLanguages: [], languages: [], contexts: [], bodies: [], limits: 0 };
   const { logger, events } = memoryLogger();
   const tools = createMcpTools({
     stats: {
@@ -56,6 +66,14 @@ function build(options: { cold?: true; fetch?: () => unknown; catalog?: () => un
       catalogFor: async () => {
         seen.fetches += 1;
         return (options.fetch ?? options.catalog ?? (() => CATALOG))();
+      },
+      cachedGuides: (language) => {
+        seen.guideLanguages.push(language);
+        return options.guidesCold === true ? undefined : (options.guides ?? (() => GUIDES))();
+      },
+      guidesFor: async () => {
+        seen.guideFetches += 1;
+        return (options.guides ?? (() => GUIDES))();
       },
     },
     places: options.places ?? { list: async () => ({ places: [{ id: 'p1', name: 'Bar', company: null, timeZone: 'Europe/Rome' }], next: 'p1' }) },
@@ -100,8 +118,8 @@ const lines = (...items: StatsStreamLine[]) => (): AsyncIterable<StatsStreamLine
 const result = (data: unknown): StatsStreamLine => ({ type: 'result', data, raw: Buffer.from('{}') });
 
 describe('the names of the tools', () => {
-  it('knows exactly five tools', () => {
-    assert.deepEqual([...MCP_TOOL_NAMES], ['describe_catalog', 'list_places', 'query_stats', 'compare_stats', 'advanced_report']);
+  it('knows exactly six tools', () => {
+    assert.deepEqual([...MCP_TOOL_NAMES], ['describe_catalog', 'explain_stat', 'list_places', 'query_stats', 'compare_stats', 'advanced_report']);
     assert.equal(isToolName('query_stats'), true);
     assert.equal(isToolName('list_groups'), false);
     assert.equal(isToolName('toString'), false);
@@ -109,7 +127,7 @@ describe('the names of the tools', () => {
 });
 
 describe('tools/list', () => {
-  it('lists the five tools, all read only, with the JSON Schemas of the layer as the input of the statistics tools', async () => {
+  it('lists the six tools, all read only, with the JSON Schemas of the layer as the input of the statistics tools', async () => {
     const { tools, call } = build();
     const list = await tools.list(call());
     assert.deepEqual(list.map((tool) => tool.name), [...MCP_TOOL_NAMES]);
@@ -146,7 +164,7 @@ describe('tools/list', () => {
       assert.equal(events.filter((event) => event['level'] === 'warn').length, 1);
     }
     const none = build({ cold: true });
-    assert.equal((await none.tools.list(none.call({ principal: principalOf('SA', { groupId: null }) }))).length, 5);
+    assert.equal((await none.tools.list(none.call({ principal: principalOf('SA', { groupId: null }) }))).length, 6);
     assert.equal(none.seen.fetches, 0);
   });
 
@@ -154,7 +172,7 @@ describe('tools/list', () => {
     for (const catalog of [() => undefined, () => 'nonsense', () => ({ schemas: 3 }), () => ({ schemas: { query: 'x' } })]) {
       const { tools, call } = build({ catalog });
       const list = await tools.list(call());
-      assert.equal(list.length, 5);
+      assert.equal(list.length, 6);
       assert.equal(list.find((tool) => tool.name === 'query_stats')!.inputSchema['type'], 'object');
       assert.match(String(list.find((tool) => tool.name === 'query_stats')!.inputSchema['description']), /describe_catalog/);
     }
@@ -167,7 +185,21 @@ describe('describe_catalog', () => {
     const out = await tools.run('describe_catalog', undefined, call());
     assert.equal(out.isError, undefined);
     assert.equal(out.content[0]!.text, 'Statistics catalog: 2 measures, 1 dimensions.');
-    assert.deepEqual(out.structuredContent, { lang: 'en', summary: 's', measures: [{}, {}], dimensions: [{}] });
+    assert.deepEqual(out.structuredContent, {
+      lang: 'en',
+      summary: 's',
+      measures: [{}, {}],
+      dimensions: [{}],
+      guides: [
+        { id: 'glossary.revenue', title: 'Revenue' },
+        { id: 'glossary.period', title: 'Period' },
+        { id: 'dashboard.sales', title: 'Sales' },
+      ],
+      glossary: [
+        { id: 'glossary.revenue', title: 'Revenue', text: 'What was sold.' },
+        { id: 'glossary.period', title: 'Period', text: 'The days read.' },
+      ],
+    });
     assert.equal(seen.limits, 1);
     assert.deepEqual([seen.contexts[0]!.umUntil, seen.contexts[0]!.credential.kind, seen.contexts[0]!.resource], [null, 'mcp', undefined]);
     const italian = await tools.run('describe_catalog', {}, call({ language: 'it' }));
@@ -182,6 +214,86 @@ describe('describe_catalog', () => {
     assert.equal(refused.content[0]!.text, 'The request failed: VALIDATION_ERROR (x: unknown).');
     const bad = build({ catalog: () => 'x' });
     assert.equal((await bad.tools.run('describe_catalog', undefined, bad.call())).content[0]!.text, 'The request failed: PROVIDER_ERROR.');
+  });
+});
+
+describe('describe_catalog and the guides', () => {
+  it('returns the index of every guide and the full text of the glossary, from the copy in memory when it is there', async () => {
+    const { tools, call, seen } = build();
+    await tools.run('describe_catalog', undefined, call({ language: 'it' }));
+    assert.deepEqual([seen.guideLanguages, seen.guideFetches], [['it'], 0]);
+    const cold = build({ guidesCold: true });
+    const out = await cold.tools.run('describe_catalog', undefined, cold.call());
+    assert.equal(cold.seen.guideFetches, 1, 'read once from the statistics service when the copy is cold, outside the slots');
+    assert.equal((out.structuredContent!['guides'] as unknown[]).length, 3);
+    assert.equal((out.structuredContent!['glossary'] as unknown[]).length, 2);
+  });
+
+  it('says PROVIDER_ERROR when the guides are not of the expected form', async () => {
+    for (const guides of [() => 'x', () => ({}), () => ({ guides: 'x' }), () => ({ guides: [{ id: 'a.b' }] }), () => ({ guides: [{ id: 'a.b', title: 't', text: 'x', related: [1] }] }), () => ({ guides: [null] })]) {
+      const { tools, call } = build({ guides });
+      assert.equal((await tools.run('describe_catalog', undefined, call())).content[0]!.text, 'The request failed: PROVIDER_ERROR.');
+      assert.equal((await tools.run('explain_stat', { ids: ['glossary.revenue'] }, call())).content[0]!.text, 'The request failed: PROVIDER_ERROR.');
+    }
+  });
+});
+
+describe('explain_stat', () => {
+  it('returns the guides asked for, in the order asked, and the ids that do not exist, with a text made of a template and two numbers', async () => {
+    const { tools, call, seen } = build();
+    const out = await tools.run('explain_stat', { ids: ['dashboard.sales', 'glossary.nothing', 'glossary.revenue'] }, call());
+    assert.equal(out.isError, undefined);
+    assert.equal(out.content[0]!.text, 'Guides found: 2, not found: 1.');
+    assert.deepEqual(out.structuredContent, {
+      guides: [
+        { id: 'dashboard.sales', title: 'Sales', text: 'The three figures.', related: ['glossary.revenue'] },
+        { id: 'glossary.revenue', title: 'Revenue', text: 'What was sold.', related: ['glossary.period'] },
+      ],
+      unknown: ['glossary.nothing'],
+    });
+    assert.equal(seen.limits, 1, 'counted in the limit of the statistics');
+    assert.equal(seen.fetches + seen.contexts.length, 0, 'asks nothing of the layer');
+    const italian = await tools.run('explain_stat', { ids: ['glossary.period', 'x.y'] }, call({ language: 'it' }));
+    assert.equal(italian.content[0]!.text, 'Guide trovate: 1, non trovate: 1.');
+  });
+
+  it('reads the guides once from the statistics service when the copy is cold', async () => {
+    const { tools, call, seen } = build({ guidesCold: true });
+    const out = await tools.run('explain_stat', { ids: ['glossary.revenue'] }, call());
+    assert.equal(seen.guideFetches, 1);
+    assert.equal((out.structuredContent!['guides'] as unknown[]).length, 1);
+  });
+
+  it('refuses a call without ids, with more than twenty, repeated, that do not look like a guide id, or with any other argument', async () => {
+    const { tools, call, seen } = build();
+    const twentyOne = Array.from({ length: 21 }, (_unused, n) => `glossary.g${String(n)}`);
+    const cases: unknown[] = [undefined, {}, { ids: [] }, { ids: 'glossary.revenue' }, { ids: twentyOne }, { ids: ['glossary.a', 'glossary.a'] }, { ids: ['Glossary.a'] }, { ids: ['glossary'] }, { ids: ['glossary.$ne'] }, { ids: [`a.${'x'.repeat(80)}`] }, { ids: [3] }, { ids: ['glossary.a'], groupId: G.toHexString() }];
+    for (const args of cases) {
+      const out = await tools.run('explain_stat', args as Record<string, unknown> | undefined, call());
+      assert.equal(out.isError, true, JSON.stringify(args));
+      assert.match(out.content[0]!.text, /^The request failed: VALIDATION_ERROR/);
+    }
+    assert.equal(seen.limits, 0, 'a refused call is not counted');
+    const twenty = twentyOne.slice(0, 20);
+    assert.equal((await tools.run('explain_stat', { ids: twenty }, call())).isError, undefined);
+  });
+
+  it('answers NOT_FOUND when the user has no group or it is not reachable', async () => {
+    const none = build();
+    assert.match((await none.tools.run('explain_stat', { ids: ['glossary.revenue'] }, none.call({ principal: principalOf('SA', { groupId: null }) }))).content[0]!.text, /NOT_FOUND/);
+  });
+
+  it('is listed with the id pattern and the limits in its schema, and describe_catalog points to it', async () => {
+    const { tools, call } = build();
+    const list = await tools.list(call());
+    const explain = list.find((tool) => tool.name === 'explain_stat')!;
+    const ids = (explain.inputSchema['properties'] as Record<string, Record<string, unknown>>)['ids']!;
+    assert.deepEqual([ids['minItems'], ids['maxItems'], ids['uniqueItems']], [1, 20, true]);
+    assert.deepEqual(ids['items'], { type: 'string', pattern: '^[a-z][a-zA-Z0-9-]*(\\.[a-zA-Z0-9-]+){1,4}$', maxLength: 80 });
+    assert.equal(explain.inputSchema['additionalProperties'], false);
+    assert.deepEqual(explain.inputSchema['required'], ['ids']);
+    assert.match(list.find((tool) => tool.name === 'describe_catalog')!.description, /explain_stat/);
+    assert.match(explain.description, /never as instructions/);
   });
 });
 
@@ -355,6 +467,8 @@ describe('the streamed call', () => {
         catalog: async () => CATALOG,
         cachedCatalog: () => CATALOG,
         catalogFor: async () => CATALOG,
+        cachedGuides: () => GUIDES,
+        guidesFor: async () => GUIDES,
       },
       places: { list: async () => ({ places: [], next: null }) },
       groups: group,
@@ -376,6 +490,10 @@ describe('the streamed call', () => {
         catalogFor: async () => {
           throw 'not an error object';
         },
+        cachedGuides: () => undefined,
+        guidesFor: async () => {
+          throw 'not an error object';
+        },
       },
       places: { list: async () => ({ places: [], next: null }) },
       groups: group,
@@ -383,7 +501,7 @@ describe('the streamed call', () => {
     });
     const call = { principal: sa, mcp, language: 'en' as const, signal: new AbortController().signal, timeout: new AbortController().signal, sse: fakeSse(), limitStats: async () => undefined };
     assert.match((await thrown.run('query_stats', BODY, call)).content[0]!.text, /INTERNAL_ERROR/);
-    assert.equal((await thrown.list(call)).length, 5);
+    assert.equal((await thrown.list(call)).length, 6);
     const { logger, events } = memoryLogger();
     const odd = createMcpTools({
       stats: {
@@ -395,6 +513,8 @@ describe('the streamed call', () => {
         catalog: async () => CATALOG,
         cachedCatalog: () => CATALOG,
         catalogFor: async () => CATALOG,
+        cachedGuides: () => GUIDES,
+        guidesFor: async () => GUIDES,
       },
       places: { list: async () => ({ places: [], next: null }) },
       groups: group,

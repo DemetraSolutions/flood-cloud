@@ -237,3 +237,8 @@ test('the JSON Schemas carry the enums of the catalog and the limits of the vali
   // the whole answer is plain JSON
   assert.deepEqual(JSON.parse(JSON.stringify(schemas)), schemas);
 });
+
+test('the system context (group of all zeros) is accepted on the catalog route', async () => {
+  const answer = await ask({ groupId: '0'.repeat(24), actor: { kind: 'user', id: '0'.repeat(24), role: 'SA' }, places: 'all' });
+  assert.equal(answer.status, 200);
+});
