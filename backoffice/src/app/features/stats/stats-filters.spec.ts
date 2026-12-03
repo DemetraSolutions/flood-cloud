@@ -169,6 +169,19 @@ describe('StatsFilters', () => {
       expect(filters.body()?.places).toEqual([P2, P1]);
     });
 
+    it('keeps the same body and stores while the perimeter is the same, whatever else the URL says', async () => {
+      const { filters, go } = await open(`${BASE}?places=${P1},${P2}&period=today`);
+      const [body, places] = [filters.body(), filters.placeIds()];
+      await go(`${BASE}?places=${P1},${P2}&period=today&heat=revenue`);
+      expect(filters.body()).toBe(body);
+      expect(filters.placeIds()).toBe(places);
+      await go(`${BASE}?places=${P1}&period=today&heat=revenue`);
+      expect(filters.placeIds()).toEqual([P1]);
+      expect(filters.body()).not.toBe(body);
+      await go(`${BASE}?places=${P1}&period=yesterday&heat=revenue`);
+      expect(filters.body()?.period).toBe('yesterday');
+    });
+
     it('keeps at most the allowed number of stores', async () => {
       const ids = Array.from({ length: MAX_PLACES + 5 }, (_, i) =>
         i.toString(16).padStart(24, '0'),

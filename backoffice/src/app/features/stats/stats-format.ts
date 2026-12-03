@@ -115,10 +115,15 @@ export const UNREGISTERED_CUSTOMER = 'unregistered';
 /** The row that sums up the operators hidden from the statistics (see `TableSection.hidden`). */
 export const HIDDEN_OPERATORS = '__hidden__';
 
-/** A column computed from the measures of its row: `of` over `per` (a ratio the server does not answer). */
+/**
+ * A column computed from the measures of its row: `of` over `per` (a ratio the server does not
+ * answer), or over `per` plus `plus` (the discount rate is the discount over what was sold before
+ * it: the sold plus the discount). A ratio of a sum is only on the page: the file cannot say it.
+ */
 export interface DerivedColumn {
   readonly of: StatsMeasure;
   readonly per: StatsMeasure;
+  readonly plus?: StatsMeasure;
   readonly kind: 'money' | 'percent';
 }
 
@@ -129,6 +134,8 @@ export const DERIVED_COLUMNS = {
   commissionRate: { of: 'commission', per: 'lineNet', kind: 'percent' },
   marginAveragePct: { of: 'marginAverage', per: 'lineNetWithAverageCost', kind: 'percent' },
   marginSimplePct: { of: 'marginSimple', per: 'lineNetWithSimpleCost', kind: 'percent' },
+  averageElectronic: { of: 'electronic', per: 'salesCount', kind: 'money' },
+  discountRate: { of: 'discount', per: 'revenue', plus: 'discount', kind: 'percent' },
 } as const satisfies Record<string, DerivedColumn>;
 
 /** A computed column of {@link DERIVED_COLUMNS}. */
@@ -216,14 +223,14 @@ export class StatsFormat {
 
   /**
    * The text of a computed column for a row (or the totals): the ratio of its measures, a dash
-   * when there is nothing to divide by.
+   * when there is nothing to divide by (no sales, no sold and no discount).
    *
    * @param key The computed column.
    * @param read Reads a measure of the row (0 when it has none).
    */
   derived(key: DerivedKey, read: (measure: StatsMeasure) => number): string {
     const column: DerivedColumn = DERIVED_COLUMNS[key];
-    const base = read(column.per);
+    const base = read(column.per) + (column.plus === undefined ? 0 : read(column.plus));
     if (base === 0) {
       return NOT_AVAILABLE;
     }

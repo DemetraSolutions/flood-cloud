@@ -64,6 +64,7 @@ describe('Tgm', () => {
       'STATS.TGM.TAB.categories',
       'STATS.TGM.TAB.products',
       'STATS.TGM.TAB.wins',
+      'STATS.TGM.TAB.trend',
     ]);
     expect(root.querySelector('[role=tab][aria-selected=true]')!.textContent!.trim()).toBe(
       'STATS.TGM.TAB.categories',
@@ -342,6 +343,146 @@ describe('Tgm', () => {
         ['wins', 'winProduct', 'winsCount', 'winsAmount'],
         ['soldTypes', 'productType', 'lineRevenue'],
       ]);
+    });
+  });
+
+  describe('the trend over time', () => {
+    const kinds = statsResult([
+      { day: '2026-11-01', tgmKind: 'tobacco', lineRevenue: 50 },
+      { day: '2026-11-01', tgmKind: 'games', lineRevenue: 20 },
+      { day: '2026-11-02', tgmKind: 'games', lineRevenue: 30 },
+    ]);
+    const games = statsResult([
+      { day: '2026-11-01', productType: 'games', lineRevenue: 20.1 },
+      { day: '2026-11-01', productType: 'tobaccos', lineRevenue: 50 },
+      { day: '2026-11-02', productType: 'games', lineRevenue: 30 },
+    ]);
+    const wins = statsResult([
+      { day: '2026-11-01', winsAmount: 5.05 },
+      { day: '2026-11-02', winsAmount: 40 },
+    ]);
+    const ANSWER = statsAnswer({ kinds, games, wins });
+
+    const body = (request: { request: { body: unknown } }) =>
+      request.request.body as { queries: { id: string; dimensions: string[] }[] };
+    const table = (chart: Element) =>
+      [...chart.querySelectorAll('tbody tr')].map((row) =>
+        [...row.children].map((cell) => plain(cell.textContent!.trim())),
+      );
+    const heads = (chart: Element) =>
+      [...chart.querySelectorAll('thead th')].map((cell) => cell.textContent!.trim());
+
+    it('asks the sold by kind, by product type and the winnings by day, the lines of the TGM only', async () => {
+      const { request } = await openPage(`${BASE}?tab=trend`);
+      const sent = request();
+      expect(bodyOf(sent)).toMatchObject({
+        queries: TGM_VIEWS.trend.queries,
+        filters: TGM_FILTERS,
+      });
+      expect(body(sent).queries.map((query) => query.dimensions)).toEqual([
+        ['day', 'tgmKind'],
+        ['day', 'productType'],
+        ['day'],
+      ]);
+      sent.flush(statsStreamText(statsAnswer({})));
+    });
+
+    it('draws nothing of its own until the answer arrives', async () => {
+      const { root, request } = await openPage(`${BASE}?tab=trend`);
+      expect(root.querySelector('fc-stats-trend')).toBeNull();
+      request().flush(statsStreamText(statsAnswer({})));
+    });
+
+    it('draws the totals, the sold by kind and the sold, winnings and balance of the games by day', async () => {
+      const { answer, root } = await openPage(`${BASE}?tab=trend`);
+      await answer(ANSWER);
+      const trend = root.querySelector('fc-stats-trend')!;
+      expect(trend.querySelector('h2')!.textContent).toBe('STATS.TGM.TREND.TITLE');
+      expect(
+        [...trend.querySelectorAll('.figure')].map((figure) => plain(figure.textContent!.trim())),
+      ).toEqual([
+        'STATS.TGM.TREND.TOTAL.games50,10 €',
+        'STATS.TGM.TREND.TOTAL.wins45,05 €',
+        'STATS.TGM.TREND.TOTAL.balance5,05 €',
+      ]);
+      const [byKind, games] = [...trend.querySelectorAll('fc-chart')];
+      expect(heads(byKind)).toEqual([
+        'CHART.CATEGORY',
+        'STATS.TGM.TREND.KIND.tobacco',
+        'STATS.TGM.TREND.KIND.games',
+      ]);
+      expect(table(byKind).map((row) => row.slice(1))).toEqual([
+        ['50,00 €', '20,00 €'],
+        ['0,00 €', '30,00 €'],
+      ]);
+      expect(heads(games)).toEqual([
+        'CHART.CATEGORY',
+        'STATS.TGM.TREND.SOLD',
+        'STATS.TGM.TREND.WINS',
+        'STATS.TGM.TREND.BALANCE',
+      ]);
+      expect(table(games).map((row) => row.slice(1))).toEqual([
+        ['20,10 €', '5,05 €', '15,05 €'],
+        ['30,00 €', '40,00 €', plain('-10,00 €')],
+      ]);
+      expect(trend.querySelectorAll('.note')).toHaveLength(1);
+    });
+
+    it('has a balance that adds up to the one of the page of the wins', async () => {
+      const { answer, section } = await openPage(`${BASE}?tab=wins`);
+      await answer(
+        statsAnswer({
+          soldTypes: statsResult([{ productType: 'games', lineRevenue: 50.1 }]),
+          sold: statsResult([
+            { productType: 'games', product: 'g1', productName: 'Lotto', lineRevenue: 50.1 },
+          ]),
+          wins: statsResult([{ winProduct: 'g1', winProductLabel: 'Lotto', winsAmount: 45.05 }], {
+            winsAmount: 45.05,
+          }),
+        }),
+      );
+      expect(cells(section('STATS.SECTION.WINS_BALANCE'), 'tfoot')[0][4]).toBe('5,05 €');
+    });
+
+    it('reads the weeks the bar chooses and says when the rows were cut', async () => {
+      const { request, root, settle } = await openPage(`${BASE}?tab=trend&grain=week`);
+      const sent = request();
+      expect(body(sent).queries.map((query) => query.dimensions)).toEqual([
+        ['week', 'tgmKind'],
+        ['week', 'productType'],
+        ['week'],
+      ]);
+      sent.flush(
+        statsStreamText(
+          statsAnswer({
+            kinds: statsResult([{ week: '2026-11-02', tgmKind: null, lineRevenue: 4 }], {}, true),
+            games: statsResult([]),
+            wins: statsResult([{ week: '2026-11-02', winsAmount: 1 }]),
+          }),
+        ),
+      );
+      await settle();
+      const trend = root.querySelector('fc-stats-trend')!;
+      expect(trend.querySelector('.note + .note')!.textContent).toBe('STATS.TGM.TREND.TRUNCATED');
+      expect(heads(trend.querySelector('fc-chart')!)[1]).toBe('STATS.TGM.TREND.KIND.OTHER');
+    });
+
+    it('shows the name of a kind the group declares as it is', async () => {
+      const { answer, root } = await openPage(`${BASE}?tab=trend`);
+      await answer(
+        statsAnswer({
+          kinds: statsResult([{ day: '2026-11-01', tgmKind: 'lotto', lineRevenue: 1 }]),
+          games: statsResult([]),
+          wins: statsResult([]),
+        }),
+      );
+      expect(heads(root.querySelector('fc-stats-trend fc-chart')!)[1]).toBe('lotto');
+    });
+
+    it('is not on the other tabs', async () => {
+      const { answer, root } = await openPage(`${BASE}?tab=wins`);
+      await answer(ANSWER);
+      expect(root.querySelector('fc-stats-trend')).toBeNull();
     });
   });
 

@@ -554,8 +554,53 @@ describe('reportOf, the analyses that only the page draws', () => {
           log: 'q',
           logByPlace: 'q',
         },
+        {
+          kind: 'shareSeries',
+          id: 'f',
+          title: 'F',
+          note: 'N',
+          query: 'q',
+          time: 'day',
+          dimension: 'paymentChannel',
+          measure: 'paymentAmount',
+        },
+        { kind: 'dayCalendar', id: 'g', title: 'G', note: 'N', query: 'q', measure: 'revenue' },
       ],
     };
     expect(reportOf(view, texts).sections).toEqual([]);
+  });
+
+  it('writes the average of a terminal as a ratio, and leaves out the rate of a discount, which is a ratio of a sum', () => {
+    const view: StatsViewSpec = {
+      title: 'TITLE',
+      queries: [{ id: 'q', measures: ['electronic', 'salesCount', 'discount', 'revenue'] }],
+      sections: [
+        {
+          kind: 'table',
+          id: 'a',
+          title: 'A',
+          query: 'q',
+          columns: [
+            'electronic',
+            'salesCount',
+            'averageElectronic',
+            'discount',
+            'revenue',
+            'discountRate',
+          ],
+        },
+      ],
+    };
+    const [section] = reportOf(view, texts).sections;
+    expect(section!.columns.map((column) => column.key)).toEqual([
+      'electronic',
+      'salesCount',
+      'averageElectronic',
+      'discount',
+      'revenue',
+    ]);
+    expect(section!.columns[2]).toMatchObject({
+      ratio: { numerator: 'electronic', denominator: 'salesCount' },
+    });
   });
 });

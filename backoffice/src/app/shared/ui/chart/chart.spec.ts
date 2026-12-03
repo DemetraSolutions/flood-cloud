@@ -355,8 +355,28 @@ describe('Chart', () => {
       ]);
       await settle(fixture);
       const rows = [...root.querySelectorAll('tbody tr')];
-      expect([...rows[0].querySelectorAll('td')].map((td) => td.textContent)).toEqual(['1.5 €', '25%']);
+      expect([...rows[0].querySelectorAll('td')].map((td) => td.textContent)).toEqual([
+        '1.5 €',
+        '25%',
+      ]);
       expect([...rows[1].querySelectorAll('td')].map((td) => td.textContent)).toEqual(['2 €', '–']);
+    });
+
+    it('writes a share with the amount it stands for in a chart of shares', async () => {
+      configure();
+      const { fixture, host, root } = await render();
+      host.kind.set('area-100');
+      host.series.set([
+        { name: 'Contanti', values: [0.25, null], labels: ['10 €', '0 €'] },
+        { name: 'Carte', values: [0.75, null] },
+      ]);
+      await settle(fixture);
+      const rows = [...root.querySelectorAll('tbody tr')];
+      expect([...rows[0].querySelectorAll('td')].map((td) => td.textContent)).toEqual([
+        '0.25 € (10 €)',
+        '0.75 €',
+      ]);
+      expect([...rows[1].querySelectorAll('td')].map((td) => td.textContent)).toEqual(['–', '–']);
     });
 
     it('passes the reference lines to the option', async () => {

@@ -10,6 +10,7 @@ export const CHANNELS_VIEW: StatsViewSpec = {
   queries: [
     { id: 'channels', measures: ['revenue'], dimensions: ['orderChannel'] },
     { id: 'placeChannel', measures: [...FIGURES], dimensions: ['place', 'orderChannel'] },
+    { id: 'channelTime', measures: ['revenue'], dimensions: ['day', 'orderChannel'] },
   ],
   sections: [
     {
@@ -27,6 +28,16 @@ export const CHANNELS_VIEW: StatsViewSpec = {
       title: 'STATS.SECTION.PLACE_ORDER_CHANNEL',
       query: 'placeChannel',
       columns: ['place', 'orderChannel', ...FIGURES],
+    },
+    {
+      kind: 'shareSeries',
+      id: 'channelTime',
+      title: 'STATS.SECTION.CHANNEL_MIX_TIME',
+      note: 'STATS.SECTION.SHARE_TIME_NOTE',
+      query: 'channelTime',
+      time: 'day',
+      dimension: 'orderChannel',
+      measure: 'revenue',
     },
   ],
 };

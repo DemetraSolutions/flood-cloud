@@ -1,3 +1,4 @@
+import { TestBed } from '@angular/core/testing';
 import { EMPTY } from 'rxjs';
 import {
   openStatsPage as open,
@@ -368,11 +369,132 @@ describe('Payments', () => {
       expect(pie.querySelector('fc-chart')).not.toBeNull();
       const table = section('STATS.SECTION.PLACE_TERMINAL');
       expect(cells(table)).toEqual([
-        ['Bar Roma', 'Dojo banco', '3', '5,6%', '30,00 €'],
-        ['Bar Roma', 'STATS.POS_TERMINAL.UNNAMED {"id":"t2"}', '1', '1,9%', '5,00 €'],
-        ['Bar Roma', 'STATS.POS_TERMINAL.NONE', '50', '92,6%', '500,00 €'],
+        ['Bar Roma', 'Dojo banco', '3', '5,6%', '30,00 €', '10,00 €'],
+        ['Bar Roma', 'STATS.POS_TERMINAL.UNNAMED {"id":"t2"}', '1', '1,9%', '5,00 €', '5,00 €'],
+        ['Bar Roma', 'STATS.POS_TERMINAL.NONE', '50', '92,6%', '500,00 €', '10,00 €'],
       ]);
-      expect(cells(table, 'tfoot')).toEqual([['STATS.TOTAL', '', '54', '100%', plain('535,00 €')]]);
+      expect(cells(table, 'tfoot')).toEqual([
+        ['STATS.TOTAL', '', '54', '100%', plain('535,00 €'), plain('9,91 €')],
+      ]);
+    });
+
+    it('shows a dash as the average of a terminal with no sales', async () => {
+      const { answer, section } = await open(`${BASE}?tab=terminals`);
+      await answer(
+        statsAnswer({
+          terminals: statsResult(
+            [{ posTerminal: 't1', posTerminalLabel: 'Dojo banco', salesCount: 0, electronic: 12 }],
+            { salesCount: 0, electronic: 12 },
+          ),
+          placeTerminal: statsResult(
+            [
+              {
+                place: P1,
+                placeLabel: 'Bar Roma',
+                posTerminal: 't1',
+                posTerminalLabel: 'Dojo banco',
+                salesCount: 0,
+                electronic: 12,
+              },
+            ],
+            { salesCount: 0, electronic: 12 },
+          ),
+        }),
+      );
+      const table = section('STATS.SECTION.PLACE_TERMINAL');
+      expect(cells(table)[0]!.at(-1)).toBe('–');
+      expect(cells(table, 'tfoot')[0]!.at(-1)).toBe('–');
+    });
+  });
+
+  describe('the share over time', () => {
+    const rows = (block: Element) =>
+      [...block.querySelectorAll('fc-chart tbody tr')].map((row) =>
+        [...row.children].map((cell) => plain(cell.textContent!.trim())),
+      );
+
+    it('asks for the methods and the channels by day, week or month, as the granularity says', async () => {
+      const day = await open(BASE);
+      const queries = (day.request().request.body as { queries: { id: string }[] }).queries;
+      expect(queries.find((query) => query.id === 'methodTime')).toEqual({
+        id: 'methodTime',
+        measures: ['paymentAmount'],
+        dimensions: ['day', 'paymentChannel'],
+      });
+      expect(queries.find((query) => query.id === 'typeTime')).toEqual({
+        id: 'typeTime',
+        measures: ['revenue'],
+        dimensions: ['day', 'paymentType'],
+      });
+      TestBed.resetTestingModule();
+      const month = await open(`${BASE}?grain=month`);
+      const monthly = (
+        month.request().request.body as { queries: { id: string; dimensions: string[] }[] }
+      ).queries;
+      expect(monthly.find((query) => query.id === 'methodTime')!.dimensions).toEqual([
+        'month',
+        'paymentChannel',
+      ]);
+      expect(monthly.find((query) => query.id === 'typeTime')!.dimensions).toEqual([
+        'month',
+        'paymentType',
+      ]);
+    });
+
+    it('draws each period as 100%, with the amounts, and no area for a period with nothing', async () => {
+      const { answer, section, root } = await open(BASE);
+      await answer(
+        statsAnswer({
+          methodTime: statsResult([
+            { day: '2026-11-01', paymentChannel: 'cash', paymentAmount: 10 },
+            { day: '2026-11-01', paymentChannel: 'electronic', paymentAmount: 30 },
+            { day: '2026-11-02', paymentChannel: 'cash', paymentAmount: 0 },
+            { day: '2026-11-03', paymentChannel: 'cash', paymentAmount: 15 },
+          ]),
+          typeTime: statsResult([
+            { day: '2026-11-01', paymentType: 'c1', paymentTypeLabel: 'Satispay', revenue: 5 },
+            { day: '2026-11-01', paymentType: null, revenue: 15 },
+          ]),
+        }),
+      );
+      const methods = section('STATS.SECTION.METHOD_SHARE_TIME');
+      expect(methods.querySelector('.note')!.textContent).toBe('STATS.SECTION.SHARE_TIME_NOTE');
+      expect(
+        [...methods.querySelectorAll('fc-chart thead th')].map((cell) => cell.textContent!.trim()),
+      ).toEqual([
+        'CHART.CATEGORY',
+        'STATS.CODE.paymentChannel.electronic',
+        'STATS.CODE.paymentChannel.cash',
+      ]);
+      expect(rows(methods)).toEqual([
+        ['1 nov 2026', '75% (30,00 €)', '25% (10,00 €)'],
+        ['2 nov 2026', '–', '–'],
+        ['3 nov 2026', '0% (0,00 €)', '100% (15,00 €)'],
+      ]);
+      const channels = section('STATS.SECTION.CHANNEL_SHARE_TIME');
+      expect(rows(channels)).toEqual([['1 nov 2026', '75% (15,00 €)', '25% (5,00 €)']]);
+      expect(
+        [...channels.querySelectorAll('fc-chart thead th')].map((cell) => cell.textContent!.trim()),
+      ).toEqual(['CHART.CATEGORY', 'STATS.PAYMENT_TYPE.NONE', 'Satispay']);
+      expect(root.querySelector('fc-stats-export')).not.toBeNull();
+    });
+
+    it('is not in the file of the methods: its queries are read, but no section of it is', async () => {
+      const download = vi.fn(() => EMPTY);
+      const { answer, root, settle } = await open(BASE, [
+        { provide: StatsExportApi, useValue: { download } },
+      ]);
+      await answer(statsAnswer({}));
+      root.querySelector<HTMLButtonElement>('fc-stats-export button')!.click();
+      await settle();
+      root.querySelectorAll<HTMLButtonElement>('fc-stats-export .entries button')[2]!.click();
+      await settle();
+      const [, sent] = download.mock.calls[0] as unknown as [
+        string,
+        { report: { sections: { query: string }[] } },
+      ];
+      expect(sent.report.sections.map((section) => section.query)).not.toContain('methodTime');
+      expect(sent.report.sections.map((section) => section.query)).not.toContain('typeTime');
     });
   });
 

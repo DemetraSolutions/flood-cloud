@@ -18,6 +18,11 @@ import { ServerPeriod, StatsFilterBody } from './stats.types';
 
 const OBJECT_ID = /^[0-9a-f]{24}$/;
 const CARRIED = ['period', 'from', 'to', 'fromTime', 'toTime', 'places', 'vs', 'grain'] as const;
+/** Whether two values are the same once written as JSON (the filters are plain data). */
+function sameJson(a: unknown, b: unknown): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
 /** Most stores one request can name. */
 export const MAX_PLACES = 1000;
 
@@ -112,10 +117,14 @@ export class StatsFilters {
   readonly toTime = computed(() => this.query().get('toTime') ?? '');
 
   /** The stores chosen: distinct valid ids, in the order of the URL (empty for the whole perimeter). */
-  readonly placeIds = computed<readonly string[]>(() => {
-    const ids = (this.query().get('places') ?? '').split(',').filter((id) => OBJECT_ID.test(id));
-    return [...new Set(ids)].slice(0, MAX_PLACES);
-  });
+  readonly placeIds = computed<readonly string[]>(
+    () => {
+      const ids = (this.query().get('places') ?? '').split(',').filter((id) => OBJECT_ID.test(id));
+      return [...new Set(ids)].slice(0, MAX_PLACES);
+    },
+    // The same stores are the same perimeter: a change of another parameter must not look like a new one.
+    { equal: sameJson },
+  );
 
   /** What "Confronta con" is set to (the previous period when the URL says nothing or something unknown). */
   readonly comparison = computed<ComparisonChoice>(() => {
@@ -168,18 +177,24 @@ export class StatsFilters {
   });
 
   /** The filters as the body of a request, `null` while they are not valid. */
-  readonly body = computed<StatsFilterBody | null>(() => {
-    if (this.issue() !== null) {
-      return null;
-    }
-    const preset = this.preset();
-    return {
-      ...(preset === 'custom' ? this.customRange()! : { period: preset }),
-      ...(this.scope() === 'period' || this.fromTime() === '' ? {} : { fromTime: this.fromTime() }),
-      ...(this.scope() === 'period' || this.toTime() === '' ? {} : { toTime: this.toTime() }),
-      ...this.placesBody(),
-    };
-  });
+  readonly body = computed<StatsFilterBody | null>(
+    () => {
+      if (this.issue() !== null) {
+        return null;
+      }
+      const preset = this.preset();
+      return {
+        ...(preset === 'custom' ? this.customRange()! : { period: preset }),
+        ...(this.scope() === 'period' || this.fromTime() === ''
+          ? {}
+          : { fromTime: this.fromTime() }),
+        ...(this.scope() === 'period' || this.toTime() === '' ? {} : { toTime: this.toTime() }),
+        ...this.placesBody(),
+      };
+    },
+    // The same filters are the same request: a change of another parameter (`heat`, `abc`…) sends nothing.
+    { equal: sameJson },
+  );
 
   /**
    * The filters of a page that fixes its own period (the dashboard): that period and the stores

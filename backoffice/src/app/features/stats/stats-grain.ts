@@ -1,4 +1,4 @@
-import { Grain } from './stats-period';
+import { DayRange, daysIn, Grain } from './stats-period';
 import { StatsSection, StatsViewSpec } from './stats-spec';
 import { StatsQuery } from './stats.types';
 
@@ -19,9 +19,30 @@ function queryWith(query: StatsQuery, grain: Exclude<Grain, 'day'>): StatsQuery 
 }
 
 function sectionWith(section: StatsSection, grain: Exclude<Grain, 'day'>): StatsSection {
+  if (section.kind === 'shareSeries') {
+    return { ...section, time: grain };
+  }
   return section.kind === 'table' && section.columns.includes('day')
     ? { ...section, columns: section.columns.map((key) => (key === 'day' ? grain : key)) }
     : section;
+}
+
+/** Fewest days a period needs for the calendar of its days (four weeks) to be worth drawing. */
+export const MIN_CALENDAR_DAYS = 28;
+
+/**
+ * The blocks to show for the period the answer says it read: the calendar of the days only for a
+ * period of at least {@link MIN_CALENDAR_DAYS} days (and not before the period is known).
+ *
+ * @param sections The blocks of the page.
+ * @param period First and last day of the period of the answer, `null` until there is one.
+ */
+export function sectionsFor(
+  sections: readonly StatsSection[],
+  period: DayRange | null,
+): readonly StatsSection[] {
+  const fits = period !== null && daysIn(period) >= MIN_CALENDAR_DAYS;
+  return fits ? sections : sections.filter((section) => section.kind !== 'dayCalendar');
 }
 
 /**
@@ -39,6 +60,9 @@ export function viewWithGrain(view: StatsViewSpec, grain: Grain): StatsViewSpec 
   return {
     ...view,
     queries: view.queries.map((query) => queryWith(query, grain)),
-    sections: view.sections.map((section) => sectionWith(section, grain)),
+    // The calendar of the days has no week or month: it is left out.
+    sections: view.sections
+      .filter((section) => section.kind !== 'dayCalendar')
+      .map((section) => sectionWith(section, grain)),
   };
 }

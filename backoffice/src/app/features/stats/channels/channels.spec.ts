@@ -1,3 +1,4 @@
+import { TestBed } from '@angular/core/testing';
 import { backend } from '../../../../testing/api';
 import {
   openStatsPage as open,
@@ -68,5 +69,46 @@ describe('Channels', () => {
       ['Bar Roma', 'STATS.CODE.orderChannel.eatHere', '1', '14,3%', '10,00 €', '10,00 €'],
     ]);
     expect(cells(table, 'tfoot')).toEqual([['STATS.TOTAL', '', '7', '100%', '10,00 €', '70,00 €']]);
+  });
+
+  it('draws the mix of the channels over time as shares of 100%, by day, week or month', async () => {
+    const { section, request, settle } = await open(BASE);
+    const sent = request();
+    const queries = (sent.request.body as { queries: { id: string }[] }).queries;
+    expect(queries.find((query) => query.id === 'channelTime')).toEqual({
+      id: 'channelTime',
+      measures: ['revenue'],
+      dimensions: ['day', 'orderChannel'],
+    });
+    sent.flush(
+      statsStreamText(
+        statsAnswer({
+          channelTime: statsResult([
+            { day: '2026-11-01', orderChannel: 'counter', revenue: 30 },
+            { day: '2026-11-01', orderChannel: 'delivery', revenue: 10 },
+            { day: '2026-11-02', orderChannel: 'counter', revenue: 0 },
+          ]),
+        }),
+      ),
+    );
+    await settle();
+    const block = section('STATS.SECTION.CHANNEL_MIX_TIME');
+    expect(
+      [...block.querySelectorAll('fc-chart tbody tr')].map((row) =>
+        [...row.children].map((cell) => cell.textContent!.trim().replace(/[\u00a0\u202f]/g, ' ')),
+      ),
+    ).toEqual([
+      ['1 nov 2026', '75% (30,00 €)', '25% (10,00 €)'],
+      ['2 nov 2026', '–', '–'],
+    ]);
+    TestBed.resetTestingModule();
+    const week = await open(`${BASE}?grain=week`);
+    const weekly = (
+      week.request().request.body as { queries: { id: string; dimensions: string[] }[] }
+    ).queries;
+    expect(weekly.find((query) => query.id === 'channelTime')!.dimensions).toEqual([
+      'week',
+      'orderChannel',
+    ]);
   });
 });

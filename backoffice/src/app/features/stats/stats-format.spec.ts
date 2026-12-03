@@ -447,6 +447,25 @@ describe('StatsFormat, categories, products and operators', () => {
       backend().expectOne(`${API}${URL}`).flush({ data: [] });
     });
 
+    it('divides what a terminal took by its sales, with a dash for none', async () => {
+      const { format } = await open();
+      expect(
+        plain(format.derived('averageElectronic', reading({ electronic: 30, salesCount: 4 }))),
+      ).toBe('7,50 €');
+      expect(format.derived('averageElectronic', reading({ electronic: 30 }))).toBe('–');
+      backend().expectOne(`${API}${URL}`).flush({ data: [] });
+    });
+
+    it('divides a discount by what was sold before it (the sold plus the discount)', async () => {
+      const { format } = await open();
+      expect(plain(format.derived('discountRate', reading({ discount: 10, revenue: 90 })))).toBe(
+        '10%',
+      );
+      expect(plain(format.derived('discountRate', reading({ discount: 5 })))).toBe('100%');
+      expect(format.derived('discountRate', reading({}))).toBe('–');
+      backend().expectOne(`${API}${URL}`).flush({ data: [] });
+    });
+
     it('writes the effective commission as a percentage', async () => {
       const { format } = await open();
       expect(plain(format.derived('commissionRate', reading({ commission: 5, lineNet: 50 })))).toBe(

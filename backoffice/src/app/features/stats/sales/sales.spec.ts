@@ -1,3 +1,4 @@
+import { TestBed } from '@angular/core/testing';
 import { EMPTY } from 'rxjs';
 import { HttpEventType } from '@angular/common/http';
 import { backend } from '../../../../testing/api';
@@ -116,6 +117,19 @@ describe('Sales', () => {
     request().flush(statsStreamText(statsAnswer({})));
     await settle();
     expect(root.querySelector('fc-error-state')).toBeNull();
+  });
+
+  it('sends no new request when a parameter that is not a filter changes, and one when the period or the stores do', async () => {
+    const { harness, answer, settle } = await open(`${BASE}?places=${P1}&vs=off`);
+    await answer(statsAnswer({}));
+    await harness.navigateByUrl(`${BASE}?places=${P1}&vs=off&heat=revenue`);
+    await settle();
+    backend().expectNone(STATS_QUERY_URL);
+    await harness.navigateByUrl(`${BASE}?places=${P1},${P2}&vs=off&heat=revenue`);
+    await settle();
+    expect(backend().expectOne(STATS_QUERY_URL).request.body).toMatchObject({
+      places: [P1, P2],
+    });
   });
 
   it('sends the days of a custom period as they are', async () => {
@@ -292,6 +306,96 @@ describe('Sales', () => {
       ]);
       expect(block.querySelector('fc-chart')).not.toBeNull();
     });
+
+    const DAYS = [
+      { day: '2026-11-01', revenue: 7 },
+      { day: '2026-11-07', revenue: 14 },
+      { day: '2026-11-09', revenue: 7 },
+    ];
+    const daily = (period: { from: string; to: string }) =>
+      statsAnswer({ daily: statsResult(DAYS, { revenue: 28 }) }, { period });
+
+    it('draws the 7-day moving average next to the sold by day: none in the first 6 days, a day with no row counts as 0', async () => {
+      const { answer, section } = await open(`${BASE}?tab=daily`);
+      await answer(daily({ from: '2026-11-01', to: '2026-11-30' }));
+      const rows = [...section('STATS.SECTION.BY_DAY').querySelectorAll('fc-chart tbody tr')].map(
+        (row) => [...row.children].map((cell) => plain(cell.textContent!.trim())),
+      );
+      expect(rows).toEqual([
+        ['1 nov 2026', '7,00 €', '–'],
+        ['7 nov 2026', '14,00 €', '3,00 €'],
+        ['9 nov 2026', '7,00 €', '3,00 €'],
+      ]);
+      expect(
+        [...section('STATS.SECTION.BY_DAY').querySelectorAll('fc-chart thead th')].map((cell) =>
+          cell.textContent!.trim(),
+        ),
+      ).toEqual([
+        'CHART.CATEGORY',
+        'STATS.COLUMN.revenue',
+        'STATS.SERIES.MOVING_AVERAGE {"days":7}',
+      ]);
+    });
+
+    it('draws the calendar of the days for a period of 28 days, not for one of 27', async () => {
+      const { answer, section } = await open(`${BASE}?tab=daily`);
+      await answer(daily({ from: '2026-11-01', to: '2026-11-28' }));
+      const block = section('STATS.SECTION.DAY_CALENDAR');
+      expect(block.querySelector('.note')!.textContent).toBe('STATS.SECTION.DAY_CALENDAR_NOTE');
+      const rows = [...block.querySelectorAll('fc-chart tbody tr')].map((row) =>
+        [...row.children].map((cell) => plain(cell.textContent!.trim())),
+      );
+      // Five weeks of 26 Oct, 2, 9, 16 and 23 Nov; Sunday 1 Nov is the first day of the period.
+      expect(rows).toHaveLength(5);
+      expect(rows[0]).toEqual([
+        // The first week starts at the first day of the period.
+        'STATS.WEEK.FROM {"day":"01/11"}',
+        '–',
+        '–',
+        '–',
+        '–',
+        '–',
+        '–',
+        '7,00 €',
+      ]);
+      expect(rows[1]!.slice(1)).toEqual([
+        '0,00 €',
+        '0,00 €',
+        '0,00 €',
+        '0,00 €',
+        '0,00 €',
+        '14,00 €',
+        '0,00 €',
+      ]);
+      expect(rows[2]![1]).toBe('7,00 €');
+      TestBed.resetTestingModule();
+      const short = await open(`${BASE}?tab=daily`);
+      await short.answer(daily({ from: '2026-11-01', to: '2026-11-27' }));
+      expect(short.section('STATS.SECTION.BY_DAY')).toBeDefined();
+      expect(short.section('STATS.SECTION.DAY_CALENDAR')).toBeUndefined();
+    });
+
+    it('has no calendar and no moving average by week or month, and no calendar before the answer', async () => {
+      const page = await open(`${BASE}?tab=daily&grain=week`);
+      expect(page.section('STATS.SECTION.DAY_CALENDAR')).toBeUndefined();
+      const sent = page.request();
+      expect(
+        (sent.request.body as { queries: { dimensions: string[] }[] }).queries[0]!.dimensions,
+      ).toEqual(['week']);
+      sent.flush(
+        statsStreamText(
+          statsAnswer(
+            { daily: statsResult([{ week: '2026-10-26', revenue: 7 }], { revenue: 7 }) },
+            { period: { from: '2026-11-01', to: '2026-11-30' } },
+          ),
+        ),
+      );
+      await page.settle();
+      expect(page.section('STATS.SECTION.DAY_CALENDAR')).toBeUndefined();
+      expect(
+        page.section('STATS.SECTION.BY_DAY').querySelectorAll('fc-chart thead th'),
+      ).toHaveLength(2);
+    });
   });
 
   describe('the document types', () => {
@@ -444,11 +548,86 @@ describe('Sales', () => {
   });
 
   describe('the discounts', () => {
+    it('lists the discounts by operator, the largest first, with the rate and the hidden operators in one row', async () => {
+      const { settle, section, request } = await open(`${BASE}?tab=discounts`);
+      const sent = request();
+      expect(
+        (sent.request.body as { queries: unknown[] }).queries.find(
+          (query) => (query as { id: string }).id === 'byOperator',
+        ),
+      ).toEqual({
+        id: 'byOperator',
+        measures: ['discount', 'discountedSales', 'revenue'],
+        dimensions: ['operator', 'place'],
+        sort: { measure: 'discount', direction: 'desc' },
+      });
+      sent.flush(
+        statsStreamText(
+          statsAnswer({
+            discounts: statsResult([], {}),
+            byPlace: statsResult([], {}),
+            byOperator: statsResult(
+              [
+                {
+                  operator: 'u1',
+                  operatorLabel: 'Anna',
+                  place: P1,
+                  placeLabel: 'Bar Roma',
+                  discount: 20,
+                  discountedSales: 4,
+                  revenue: 80,
+                },
+                {
+                  operator: 'u2',
+                  operatorHidden: true,
+                  place: P1,
+                  placeLabel: 'Bar Roma',
+                  discount: 3,
+                  discountedSales: 1,
+                  revenue: 7,
+                },
+                {
+                  operator: 'u3',
+                  operatorHidden: true,
+                  place: P1,
+                  placeLabel: 'Bar Roma',
+                  discount: 2,
+                  discountedSales: 1,
+                  revenue: 3,
+                },
+                {
+                  operator: 'u4',
+                  operatorLabel: 'Bruno',
+                  place: P1,
+                  placeLabel: 'Bar Roma',
+                  discount: 0,
+                  discountedSales: 0,
+                  revenue: 0,
+                },
+              ],
+              { discount: 25, discountedSales: 6, revenue: 90 },
+            ),
+          }),
+        ),
+      );
+      await settle();
+      const block = section('STATS.SECTION.DISCOUNTS_BY_OPERATOR');
+      expect(cells(block)).toEqual([
+        ['Anna', 'Bar Roma', '4', '20,00 €', '80%', '80,00 €', '20%'],
+        ['Bruno', 'Bar Roma', '0', '0,00 €', '0%', '0,00 €', '–'],
+        // As in the page of the operators, the hidden ones are summed in one row after the others.
+        ['STATS.OPERATOR.HIDDEN', 'Bar Roma', '2', '5,00 €', '20%', '10,00 €', '33,3%'],
+      ]);
+      expect(cells(block, 'tfoot')).toEqual([
+        ['STATS.TOTAL', '', '6', '25,00 €', '100%', '90,00 €', '21,7%'],
+      ]);
+    });
     it('shows the figures, the three forms with their total and the stores', async () => {
       const { answer, section } = await open(`${BASE}?tab=discounts`);
       await answer(
         statsAnswer({
           discounts: statsResult([], {
+            revenue: 88,
             discountedSales: 6,
             averageDiscount: 2,
             discount: 12,
@@ -467,9 +646,10 @@ describe('Sales', () => {
                 averageDiscount: 2,
                 discount: 12,
                 surcharge: 3,
+                revenue: 88,
               },
             ],
-            { discountedSales: 6, averageDiscount: 2, discount: 12, surcharge: 3 },
+            { discountedSales: 6, averageDiscount: 2, discount: 12, surcharge: 3, revenue: 88 },
           ),
         }),
       );
@@ -477,7 +657,7 @@ describe('Sales', () => {
         [...section('STATS.SECTION.DISCOUNT_FIGURES').querySelectorAll('dd')].map((dd) =>
           plain(dd.textContent!),
         ),
-      ).toEqual(['6', '2,00 €', '12,00 €', '3,00 €', '2']);
+      ).toEqual(['6', '2,00 €', '12,00 €', '3,00 €', '2', '12%']);
       const forms = section('STATS.SECTION.DISCOUNT_FORMS');
       expect(cells(forms)).toEqual([
         ['STATS.COLUMN.receiptDiscount', '5,00 €'],
@@ -486,9 +666,11 @@ describe('Sales', () => {
       ]);
       expect(cells(forms, 'tfoot')).toEqual([['STATS.TOTAL', '12,00 €']]);
       const byPlace = section('STATS.SECTION.DISCOUNTS_BY_PLACE');
-      expect(cells(byPlace)).toEqual([['Bar Roma', '6', '2,00 €', '12,00 €', '100%', '3,00 €']]);
+      expect(cells(byPlace)).toEqual([
+        ['Bar Roma', '6', '2,00 €', '12,00 €', '100%', '3,00 €', '88,00 €', '12%'],
+      ]);
       expect(cells(byPlace, 'tfoot')).toEqual([
-        ['STATS.TOTAL', '6', '2,00 €', '12,00 €', '100%', '3,00 €'],
+        ['STATS.TOTAL', '6', '2,00 €', '12,00 €', '100%', '3,00 €', '88,00 €', '12%'],
       ]);
     });
   });

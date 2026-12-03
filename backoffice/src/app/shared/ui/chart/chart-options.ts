@@ -94,13 +94,15 @@ function markLines(spec: ChartSpec, index: number) {
 }
 
 function cartesianSeries(spec: ChartSpec) {
+  const area = spec.kind === 'area-100';
   return spec.data.series.map((series, index) => {
-    const kind = spec.kind === 'line' || series.line === true ? 'line' : 'bar';
+    const kind = spec.kind === 'line' || area || series.line === true ? 'line' : 'bar';
     return {
       type: kind,
       name: series.name,
       data: [...series.values],
-      ...(spec.stacked && series.line !== true ? { stack: 'total' } : {}),
+      ...((spec.stacked || area) && series.line !== true ? { stack: 'total' } : {}),
+      ...(area ? { areaStyle: {}, emphasis: { focus: 'series' as const } } : {}),
       ...(series.secondary === true ? { yAxisIndex: 1 } : {}),
       ...(series.tone === undefined
         ? {}
@@ -139,14 +141,44 @@ function cartesianSeries(spec: ChartSpec) {
   });
 }
 
+/** The tooltip of an `area-100` chart: each series with its share and the amount it stands for. */
+function areaTooltip(spec: ChartSpec) {
+  return (
+    params: {
+      seriesIndex: number;
+      dataIndex: number;
+      value: unknown;
+      marker: string;
+      axisValueLabel: string;
+    }[],
+  ) => {
+    const lines = params.flatMap((param) => {
+      const series = spec.data.series[param.seriesIndex];
+      return typeof param.value !== 'number' || series === undefined
+        ? []
+        : [
+            `${param.marker} ${escapeHtml(series.name)}: ${escapeHtml(spec.format(param.value))}` +
+              (series.labels?.[param.dataIndex] === undefined
+                ? ''
+                : ` (${escapeHtml(series.labels[param.dataIndex]!)})`),
+          ];
+    });
+    return [`<strong>${escapeHtml(params[0]?.axisValueLabel ?? '')}</strong>`, ...lines].join(
+      '<br/>',
+    );
+  };
+}
+
 function cartesian(spec: ChartSpec) {
   const horizontal = spec.kind === 'bar-horizontal';
+  const area = spec.kind === 'area-100';
   const secondary = spec.data.series.find((series) => series.secondary === true);
   return {
     grid: {
       left: 8,
       right:
-        secondary !== undefined || spec.data.series.some((series) => series.labels !== undefined)
+        secondary !== undefined ||
+        (!area && spec.data.series.some((series) => series.labels !== undefined))
           ? 64
           : 16,
       top: spec.data.series.length > 1 ? 40 : 16,
@@ -158,13 +190,16 @@ function cartesian(spec: ChartSpec) {
       : categoryAxis(spec, false),
     yAxis: horizontal
       ? categoryAxis(spec, true)
-      : secondary === undefined
-        ? valueAxis(spec, formatOf(spec, spec.data.series[0]))
-        : [
-            valueAxis(spec, formatOf(spec, spec.data.series[0])),
-            secondaryAxis(spec, formatOf(spec, secondary)),
-          ],
+      : area
+        ? { ...valueAxis(spec), min: 0, max: 1 }
+        : secondary === undefined
+          ? valueAxis(spec, formatOf(spec, spec.data.series[0]))
+          : [
+              valueAxis(spec, formatOf(spec, spec.data.series[0])),
+              secondaryAxis(spec, formatOf(spec, secondary)),
+            ],
     series: cartesianSeries(spec),
+    ...(area ? { tooltipFormatter: areaTooltip(spec) } : {}),
   };
 }
 
@@ -198,6 +233,16 @@ function heatmap(spec: ChartSpec) {
         itemStyle: { borderColor: spec.theme.surface, borderWidth: 1 },
       },
     ],
+    tooltipFormatter: (params: { value: [number, number, number] }) => {
+      const [column, row, value] = params.value;
+      const series = spec.data.series[row];
+      const text = series?.labels?.[column];
+      const title =
+        text === undefined || text === ''
+          ? `${series?.name ?? ''} ${spec.data.categories[column] ?? ''}`.trim()
+          : text;
+      return `<strong>${escapeHtml(title)}</strong><br/>${escapeHtml(spec.format(value))}`;
+    },
   };
 }
 
@@ -322,6 +367,7 @@ export function buildChartOption(spec: ChartSpec): EChartsCoreOption {
     scatter,
     treemap,
     line: cartesian,
+    'area-100': cartesian,
     bar: cartesian,
     'bar-horizontal': cartesian,
   }[spec.kind](spec) as { tooltipFormatter?: (params: never) => string };

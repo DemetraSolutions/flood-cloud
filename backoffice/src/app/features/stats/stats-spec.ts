@@ -9,6 +9,7 @@ import {
   UNREGISTERED_CUSTOMER,
 } from './stats-format';
 import {
+  CalendarDimension,
   STATS_DIMENSIONS,
   StatsDimension,
   StatsExportSource,
@@ -43,6 +44,11 @@ export interface SectionChart {
    * share of the total next to it: how a breakdown into parts is drawn (`bar-horizontal` only).
    */
   readonly sorted?: true;
+  /**
+   * A `line` over days also draws the trailing moving average of the measure over this many
+   * calendar days (see `trailingAverage`): only by day, a series by week or month has none.
+   */
+  readonly movingAverage?: number;
 }
 
 /** Measures read from the rows of another query that share the value of a dimension (documents by store). */
@@ -190,6 +196,8 @@ export interface KpiSection {
   readonly title: string;
   readonly query: string;
   readonly measures: readonly StatsMeasure[];
+  /** Computed figures after the measures, from the totals of the query (the discount rate). Only on the page. */
+  readonly derived?: readonly DerivedKey[];
 }
 
 /**
@@ -315,6 +323,42 @@ export interface AttentionSection {
   readonly note: string;
 }
 
+/**
+ * The mix of a measure by a dimension over time as a 100% stacked area: each day, week or month
+ * adds up to 100% (a period with nothing has a gap). Only on the page; it never draws the
+ * comparison. The table of the same data is not in the file.
+ */
+export interface ShareSeriesSection {
+  readonly kind: 'shareSeries';
+  readonly id: string;
+  readonly title: string;
+  /** The `id` of the query (dimensions: the time one, then `dimension`). */
+  readonly query: string;
+  /** The calendar dimension of the query: `day`, which the granularity of the page turns into `week` or `month`. */
+  readonly time: CalendarDimension;
+  /** The dimension the mix is made of. */
+  readonly dimension: StatsDimension;
+  readonly measure: StatsMeasure;
+  /** Dictionary key of the one-line explanation under the title. */
+  readonly note: string;
+}
+
+/**
+ * The days of the period as a calendar (weeks by weekday), coloured by a measure. It is read by
+ * day: the page drops it at another granularity, and when the period has fewer than
+ * `MIN_CALENDAR_DAYS` days. Only on the page.
+ */
+export interface DayCalendarSection {
+  readonly kind: 'dayCalendar';
+  readonly id: string;
+  readonly title: string;
+  /** The `id` of the query (dimension `day`). */
+  readonly query: string;
+  readonly measure: StatsMeasure;
+  /** Dictionary key of the one-line explanation under the title. */
+  readonly note: string;
+}
+
 /** A block of a page. */
 export type StatsSection =
   | TableSection
@@ -329,7 +373,9 @@ export type StatsSection =
   | AbcSection
   | MarginsSection
   | GrowthSection
-  | AttentionSection;
+  | AttentionSection
+  | ShareSeriesSection
+  | DayCalendarSection;
 
 /** What a page shows for one request: the questions and the blocks that read their answers. */
 export interface StatsViewSpec {
@@ -392,6 +438,11 @@ const NONE_TEXTS: Partial<Record<StatsDimension, string>> = {
   winProduct: 'STATS.WIN_PRODUCT.NONE',
   productType: 'STATS.PRODUCT_TYPE.OTHER',
 };
+
+/** Whether a computed column is a ratio of a sum, which the file cannot say (it has `of` over `per` only). */
+function isRatioOfSum(key: ColumnKey): boolean {
+  return isDerivedKey(key) && (DERIVED_COLUMNS[key] as DerivedColumn).plus !== undefined;
+}
 
 /** The column of the file for a column of the page: ratios and fields included. */
 function pageColumn(key: Exclude<ColumnKey, ShareKey>, texts: ReportTexts): StatsReportColumn {
@@ -513,7 +564,10 @@ function tableToReport(
     query: section.query,
     title: texts.t(section.title),
     columns: section.columns
-      .filter((key): key is Exclude<ColumnKey, ShareKey> => !isShareKey(key) && !joined.has(key))
+      .filter(
+        (key): key is Exclude<ColumnKey, ShareKey> =>
+          !isShareKey(key) && !joined.has(key) && !isRatioOfSum(key),
+      )
       .map((key) => withHidden(pageColumn(key, texts), section, hidden, texts)),
     ...(section.chart === undefined
       ? {}
@@ -632,6 +686,8 @@ export function reportOf(
         case 'margins':
         case 'growth':
         case 'attention':
+        case 'shareSeries':
+        case 'dayCalendar':
           // Analyses of the page only: a file cannot say them (the tables of the same data are in it, where there are any).
           return [];
       }

@@ -49,7 +49,15 @@ const DAILY: StatsViewSpec = {
       title: 'STATS.SECTION.BY_DAY',
       query: 'daily',
       columns: ['day', ...TICKET, ...REFUNDS],
-      chart: { kind: 'line', measure: 'revenue' },
+      chart: { kind: 'line', measure: 'revenue', movingAverage: 7 },
+    },
+    {
+      kind: 'dayCalendar',
+      id: 'calendar',
+      title: 'STATS.SECTION.DAY_CALENDAR',
+      note: 'STATS.SECTION.DAY_CALENDAR_NOTE',
+      query: 'daily',
+      measure: 'revenue',
     },
   ],
 };
@@ -170,6 +178,7 @@ const DISCOUNTS: StatsViewSpec = {
     {
       id: 'discounts',
       measures: [
+        'revenue',
         'discountedSales',
         'averageDiscount',
         'discount',
@@ -182,8 +191,14 @@ const DISCOUNTS: StatsViewSpec = {
     },
     {
       id: 'byPlace',
-      measures: ['discountedSales', 'averageDiscount', 'discount', 'surcharge'],
+      measures: ['revenue', 'discountedSales', 'averageDiscount', 'discount', 'surcharge'],
       dimensions: ['place'],
+    },
+    {
+      id: 'byOperator',
+      measures: ['discount', 'discountedSales', 'revenue'],
+      dimensions: ['operator', 'place'],
+      sort: { measure: 'discount', direction: 'desc' },
     },
   ],
   sections: [
@@ -193,6 +208,7 @@ const DISCOUNTS: StatsViewSpec = {
       title: 'STATS.SECTION.DISCOUNT_FIGURES',
       query: 'discounts',
       measures: ['discountedSales', 'averageDiscount', 'discount', 'surcharge', 'surchargeCount'],
+      derived: ['discountRate'],
     },
     {
       kind: 'summary',
@@ -218,8 +234,24 @@ const DISCOUNTS: StatsViewSpec = {
       id: 'byPlace',
       title: 'STATS.SECTION.DISCOUNTS_BY_PLACE',
       query: 'byPlace',
-      columns: ['place', 'discountedSales', 'averageDiscount', 'discount', 'surcharge'],
+      columns: [
+        'place',
+        'discountedSales',
+        'averageDiscount',
+        'discount',
+        'surcharge',
+        'revenue',
+        'discountRate',
+      ],
       chart: { kind: 'bar-horizontal', measure: 'discount' },
+    },
+    {
+      kind: 'table',
+      id: 'byOperator',
+      title: 'STATS.SECTION.DISCOUNTS_BY_OPERATOR',
+      query: 'byOperator',
+      columns: ['operator', 'place', 'discountedSales', 'discount', 'revenue', 'discountRate'],
+      hidden: 'operator',
     },
   ],
 };

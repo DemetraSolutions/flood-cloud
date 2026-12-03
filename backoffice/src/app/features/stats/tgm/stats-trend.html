@@ -1,0 +1,32 @@
+<section class="block" aria-labelledby="stats-tgm-trend">
+  <h2 id="stats-tgm-trend">{{ 'STATS.TGM.TREND.TITLE' | t }}</h2>
+  <p class="note">{{ 'STATS.TGM.TREND.NOTE' | t }}</p>
+  @if (truncated()) {
+    <p class="note">{{ 'STATS.TGM.TREND.TRUNCATED' | t }}</p>
+  }
+  <dl class="figures">
+    @for (figure of figures(); track figure.id) {
+      <div class="figure">
+        <dt>{{ figure.label }}</dt>
+        <dd>{{ figure.value }}</dd>
+      </div>
+    }
+  </dl>
+  <h3>{{ 'STATS.TGM.TREND.BY_KIND' | t }}</h3>
+  <fc-chart
+    kind="bar"
+    [stacked]="true"
+    [categories]="kinds().categories"
+    [series]="kinds().series"
+    [label]="'STATS.TGM.TREND.BY_KIND' | t"
+    [format]="formatMoney()"
+  />
+  <h3>{{ 'STATS.TGM.TREND.GAMES' | t }}</h3>
+  <fc-chart
+    kind="line"
+    [categories]="games().categories"
+    [series]="games().series"
+    [label]="'STATS.TGM.TREND.GAMES' | t"
+    [format]="formatMoney()"
+  />
+</section>

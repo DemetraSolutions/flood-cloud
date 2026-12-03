@@ -6359,6 +6359,13 @@
       "DISCOUNT_FORMS": "Forme di sconto",
       "DISCOUNTS_BY_PLACE": "Sconti per punto vendita",
       "METHOD_TYPE": "Metodi di pagamento per tipo documento",
+      "METHOD_SHARE_TIME": "Quota dei metodi di pagamento nel tempo",
+      "CHANNEL_SHARE_TIME": "Quota dei canali di pagamento nel tempo",
+      "CHANNEL_MIX_TIME": "Mix dei canali d'ordine nel tempo",
+      "SHARE_TIME_NOTE": "Ogni giorno, settimana o mese vale 100%: le aree mostrano la quota di ciascuna voce. Un periodo senza importi non ha area.",
+      "DISCOUNTS_BY_OPERATOR": "Sconti per operatore",
+      "DAY_CALENDAR": "Calendario del venduto",
+      "DAY_CALENDAR_NOTE": "Un riquadro per giorno, una colonna per settimana: più il colore è intenso, più il giorno ha venduto. I giorni senza vendite valgono 0.",
       "METHODS_NOTE": "I metodi sono gli importi incassati al momento della vendita, al lordo dei resi.",
       "SPECIFIC": "Pagamenti specifici",
       "PLACE_SPECIFIC": "Punto vendita e pagamento specifico",
@@ -6594,7 +6601,9 @@
       "week": "Settimana",
       "month": "Mese",
       "mainShare": "% sul totale",
-      "mainChange": "Δ %"
+      "mainChange": "Δ %",
+      "averageElectronic": "Importo medio",
+      "discountRate": "Tasso di sconto"
     },
     "PAYMENTS": {
       "TITLE": "Pagamenti",
@@ -6630,6 +6639,13 @@
         "HOURS": "Vendite per ora",
         "SLOTS": "Vendite per fascia oraria",
         "HEATMAP": "Vendite per giorno e ora"
+      },
+      "BY_PLACE": {
+        "TITLE": "Per punto vendita",
+        "NOTE": "Venduto per ora di ogni punto vendita, tutti sulla stessa scala: la barra più alta vale {max}.",
+        "TRUNCATED": "Le righe per punto vendita e ora sono state tagliate: a qualche punto vendita possono mancare delle ore.",
+        "MORE": "Altri {count} punti vendita non mostrati: sono mostrati i 12 che hanno venduto di più.",
+        "LABEL": "{name}: venduto per ora, il picco è alle {hour} con {revenue}"
       }
     },
     "HEATMAP": {
@@ -6745,14 +6761,37 @@
       "TAB": {
         "categories": "Categorie",
         "products": "Prodotti",
-        "wins": "Giochi e vincite"
+        "wins": "Giochi e vincite",
+        "trend": "Andamento"
       },
       "FILTER": "Categoria",
       "ALL": "Tutte le categorie",
       "REPORT_TITLE": {
         "CATEGORIES": "Tabacchi, giochi e monopolio per categoria",
         "PRODUCTS": "Tabacchi, giochi e monopolio per prodotto",
-        "WINS": "Giochi, vincite e saldo"
+        "WINS": "Giochi, vincite e saldo",
+        "TREND": "Tabacchi, giochi e monopolio nel tempo"
+      },
+      "TREND": {
+        "TITLE": "Andamento nel tempo",
+        "NOTE": "La granularità (giorno, settimana, mese) si sceglie nella barra dei filtri. Il saldo è il venduto dei prodotti di tipo gioco meno le vincite pagate, come nella scheda «Giochi e vincite»; il venduto per tipologia segue invece la categoria dei prodotti.",
+        "TRUNCATED": "Le righe sono state tagliate al limite: il periodo può essere incompleto.",
+        "BY_KIND": "Venduto per tipologia",
+        "GAMES": "Venduto, vincite e saldo dei giochi",
+        "SOLD": "Venduto giochi",
+        "WINS": "Vincite",
+        "BALANCE": "Saldo",
+        "TOTAL": {
+          "games": "Venduto giochi",
+          "wins": "Vincite pagate",
+          "balance": "Saldo del periodo"
+        },
+        "KIND": {
+          "tobacco": "Tabacchi",
+          "games": "Giochi",
+          "monopoly": "Monopoli",
+          "OTHER": "Altro"
+        }
       }
     },
     "CUSTOMER": {
@@ -6984,6 +7023,10 @@
       "FLAGGED_DETAIL": "con almeno un indicatore segnalato",
       "NO_SALES_NOTE": "{count} righe sono di operatori che nel periodo hanno cancellazioni ma nessuna vendita in quel punto vendita: si vedono gli importi, senza percentuale, e non sono segnalate.",
       "TRUNCATED": "Alcune risposte superano le 1000 righe: le righe oltre le prime 1000 non sono elencate (le medie dei punti vendita le comprendono, se la loro risposta è completa)."
+    },
+    "SERIES": {
+      "MOVING_AVERAGE": "Media mobile a {days} giorni",
+      "CUT": "Le righe oltre il limite della richiesta non sono nel grafico: le quote sono calcolate sul resto."
     },
     "ABC": {
       "MEASURE_LABEL": "Classifica per",

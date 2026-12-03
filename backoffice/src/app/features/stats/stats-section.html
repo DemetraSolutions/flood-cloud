@@ -95,6 +95,29 @@
     />
   }
 
+  @if (shareSeries(); as spec) {
+    <p class="note">{{ spec.note | t }}</p>
+    <fc-stats-share-series
+      [caption]="title()"
+      [result]="results()?.[spec.query] ?? null"
+      [time]="spec.time"
+      [dimension]="spec.dimension"
+      [measure]="spec.measure"
+      [loading]="loading()"
+    />
+  }
+
+  @if (dayCalendar(); as spec) {
+    <p class="note">{{ spec.note | t }}</p>
+    <fc-stats-calendar
+      [caption]="title()"
+      [result]="results()?.[spec.query] ?? null"
+      [measure]="spec.measure"
+      [range]="days()"
+      [loading]="loading()"
+    />
+  }
+
   @if (pivot(); as spec) {
     @if (spec.note; as note) {
       <p class="note">{{ note | t }}</p>

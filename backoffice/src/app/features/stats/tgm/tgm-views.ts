@@ -2,7 +2,7 @@ import { StatsViewSpec } from '../stats-spec';
 import { StatsRequestFilters } from '../stats.types';
 
 /** The tabs of the tobaccos, games and monopoly page, in order. */
-export const TGM_TABS = ['categories', 'products', 'wins'] as const;
+export const TGM_TABS = ['categories', 'products', 'wins', 'trend'] as const;
 
 /** A tab of the tobaccos, games and monopoly page. */
 export type TgmTab = (typeof TGM_TABS)[number];
@@ -155,11 +155,27 @@ const WINS: StatsViewSpec = {
   ],
 };
 
+/**
+ * The trend over time: the sold by kind, the sold by product type (the games are the ones of the
+ * balance) and the winnings, all by `day` (the shared bar offers day, week and month). The page
+ * draws it, so the view has no block (and no file).
+ */
+const TREND: StatsViewSpec = {
+  title: 'STATS.TGM.REPORT_TITLE.TREND',
+  queries: [
+    { id: 'kinds', measures: ['lineRevenue'], dimensions: ['day', 'tgmKind'] },
+    { id: 'games', measures: ['lineRevenue'], dimensions: ['day', 'productType'] },
+    { id: 'wins', measures: ['winsAmount'], dimensions: ['day'] },
+  ],
+  sections: [],
+};
+
 /** What each tab of the tobaccos, games and monopoly page asks and shows (one request per tab). */
 export const TGM_VIEWS: Readonly<Record<TgmTab, StatsViewSpec>> = {
   categories: CATEGORIES,
   products: PRODUCTS,
   wins: WINS,
+  trend: TREND,
 };
 
 /**

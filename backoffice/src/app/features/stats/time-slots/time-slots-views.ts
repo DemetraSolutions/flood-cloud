@@ -1,4 +1,5 @@
 import { StatsViewSpec } from '../stats-spec';
+import { StatsMeasure } from '../stats.types';
 
 /** The tabs of the time slots page, in order. */
 export const TIME_SLOTS_TABS = ['hours', 'slots', 'heatmap'] as const;
@@ -6,11 +7,30 @@ export const TIME_SLOTS_TABS = ['hours', 'slots', 'heatmap'] as const;
 /** A tab of the time slots page. */
 export type TimeSlotsTab = (typeof TIME_SLOTS_TABS)[number];
 
+/** The measures the heat map of weekday by hour can draw, in the order of the list; the first is the default. */
+export const HEAT_MEASURES = [
+  'revenue',
+  'salesCount',
+  'averageTicket',
+  'covers',
+  'averagePerCover',
+] as const satisfies readonly StatsMeasure[];
+
 const FIGURES = ['salesCount', 'averageTicket', 'revenue'] as const;
 
 const HOURS: StatsViewSpec = {
   title: 'STATS.TIME_SLOTS.REPORT_TITLE.HOURS',
-  queries: [{ id: 'hours', measures: [...FIGURES], dimensions: ['hour'] }],
+  queries: [
+    { id: 'hours', measures: [...FIGURES], dimensions: ['hour'] },
+    // Not drawn by a block: the stores by what they sold, and each one hour by hour (the charts of the page).
+    {
+      id: 'byPlace',
+      measures: ['revenue'],
+      dimensions: ['place'],
+      sort: { measure: 'revenue', direction: 'desc' },
+    },
+    { id: 'placeHours', measures: ['revenue', 'salesCount'], dimensions: ['place', 'hour'] },
+  ],
   sections: [
     {
       kind: 'table',
@@ -38,16 +58,21 @@ const SLOTS: StatsViewSpec = {
   ],
 };
 
+/**
+ * The heat map asks every measure it can draw in one request, so changing the measure (in the URL)
+ * needs no new one. The page draws the map; the block here only carries its table in the file.
+ */
 const HEATMAP: StatsViewSpec = {
   title: 'STATS.TIME_SLOTS.REPORT_TITLE.HEATMAP',
-  queries: [{ id: 'heat', measures: ['revenue', 'salesCount'], dimensions: ['weekday', 'hour'] }],
+  queries: [{ id: 'heat', measures: [...HEAT_MEASURES], dimensions: ['weekday', 'hour'] }],
   sections: [
     {
-      kind: 'heatmap',
+      kind: 'table',
       id: 'heat',
       title: 'STATS.SECTION.HEATMAP',
       query: 'heat',
-      measures: ['revenue', 'salesCount'],
+      columns: ['weekday', 'hour', ...HEAT_MEASURES],
+      table: false,
     },
   ],
 };

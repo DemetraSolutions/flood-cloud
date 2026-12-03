@@ -1,4 +1,4 @@
-import { hasDailySeries, viewWithGrain } from './stats-grain';
+import { hasDailySeries, sectionsFor, viewWithGrain } from './stats-grain';
 import { StatsViewSpec } from './stats-spec';
 
 const DAILY: StatsViewSpec = {
@@ -20,6 +20,17 @@ const DAILY: StatsViewSpec = {
     },
     { kind: 'table', id: 'places', title: 'P', query: 'byPlace', columns: ['place', 'revenue'] },
     { kind: 'kpi', id: 'k', title: 'K', query: 'total', measures: ['revenue'] },
+    {
+      kind: 'shareSeries',
+      id: 'mix',
+      title: 'M',
+      note: 'N',
+      query: 'daily',
+      time: 'day',
+      dimension: 'paymentChannel',
+      measure: 'paymentAmount',
+    },
+    { kind: 'dayCalendar', id: 'cal', title: 'C', note: 'N', query: 'daily', measure: 'revenue' },
   ],
 };
 
@@ -56,6 +67,33 @@ describe('viewWithGrain', () => {
       expect(view.sections[0]).toMatchObject({ columns: [grain, 'revenue'] });
       expect(view.sections[1]).toBe(DAILY.sections[1]);
       expect(view.sections[2]).toBe(DAILY.sections[2]);
+      // The mix over time follows the granularity; the calendar of the days has no week or month.
+      expect(view.sections[3]).toMatchObject({ kind: 'shareSeries', time: grain });
+      expect(view.sections).toHaveLength(4);
     },
   );
+
+  it('keeps the calendar of the days by day', () => {
+    expect(viewWithGrain(DAILY, 'day').sections.map((section) => section.kind)).toContain(
+      'dayCalendar',
+    );
+  });
+});
+
+describe('sectionsFor', () => {
+  const kinds = (period: { from: string; to: string } | null) =>
+    sectionsFor(DAILY.sections, period).map((section) => section.kind);
+
+  it('draws the calendar of the days only for a period of at least 28 days', () => {
+    expect(kinds({ from: '2026-11-01', to: '2026-11-27' })).not.toContain('dayCalendar');
+    expect(kinds({ from: '2026-11-01', to: '2026-11-28' })).toContain('dayCalendar');
+    expect(kinds({ from: '2026-11-01', to: '2026-11-30' })).toContain('dayCalendar');
+  });
+
+  it('leaves it out until the period is known, and keeps the other blocks either way', () => {
+    expect(kinds(null)).toEqual(['table', 'table', 'kpi', 'shareSeries']);
+    expect(sectionsFor(DAILY.sections, { from: '2026-11-01', to: '2026-11-28' })).toBe(
+      DAILY.sections,
+    );
+  });
 });

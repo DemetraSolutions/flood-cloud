@@ -29,4 +29,7 @@
     (open)="opened($event)"
     (answered)="answered($event)"
   />
+  @if (trend(); as results) {
+    <fc-stats-trend [results]="results" />
+  }
 </div>

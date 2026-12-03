@@ -1,13 +1,19 @@
+import { TestBed } from '@angular/core/testing';
+import { Router } from '@angular/router';
+import { EMPTY } from 'rxjs';
 import { backend } from '../../../../testing/api';
 import {
   openStatsPage as open,
+  plainText as plain,
   STATS_GROUP,
+  STATS_QUERY_URL,
   statsAnswer,
   statsResult,
   tableCells as cells,
   statsStreamText,
 } from '../../../../testing/stats';
-import { TIME_SLOTS_VIEWS } from './time-slots-views';
+import { StatsExportApi } from '../stats-export-api';
+import { HEAT_MEASURES, TIME_SLOTS_VIEWS } from './time-slots-views';
 
 const BASE = `/groups/${STATS_GROUP}/stats/time-slots`;
 
@@ -78,36 +84,277 @@ describe('TimeSlots', () => {
     ]);
   });
 
-  it('draws the heat map of weekday by hour, with the choice of the measure', async () => {
-    const { answer, section, charts } = await open(`${BASE}?tab=heatmap`);
-    await answer(
-      statsAnswer({
-        heat: statsResult([{ weekday: 1, hour: 5, revenue: 10, salesCount: 2 }], {}),
-      }),
-    );
-    const block = section('STATS.SECTION.HEATMAP');
-    expect(block.querySelector('fc-chart')).not.toBeNull();
-    const select = block.querySelector<HTMLSelectElement>('fc-select select')!;
-    expect([...select.options].map((option) => option.textContent!.trim())).toEqual([
-      'STATS.COLUMN.revenue',
-      'STATS.COLUMN.salesCount',
+  describe('the heat map', () => {
+    const HEAT = statsResult([
+      {
+        weekday: 1,
+        hour: 10,
+        revenue: 100,
+        salesCount: 4,
+        averageTicket: 25,
+        covers: 8,
+        averagePerCover: 12.5,
+      },
+      {
+        weekday: 2,
+        hour: 12,
+        revenue: 0,
+        salesCount: 0,
+        averageTicket: 0,
+        covers: 0,
+        averagePerCover: 0,
+      },
     ]);
-    expect(
-      [...block.querySelectorAll('fc-chart thead th')].map((cell) => cell.textContent!.trim()),
-    ).toEqual([
-      'CHART.CATEGORY',
-      'STATS.CODE.weekday.1',
-      'STATS.CODE.weekday.2',
-      'STATS.CODE.weekday.3',
-      'STATS.CODE.weekday.4',
-      'STATS.CODE.weekday.5',
-      'STATS.CODE.weekday.6',
-      'STATS.CODE.weekday.7',
-    ]);
-    expect(
-      [...block.querySelectorAll('fc-chart tbody tr')][0].children[0].textContent!.trim(),
-    ).toBe('05:00');
-    expect(charts.options.length).toBeGreaterThan(0);
+
+    const grid = (root: HTMLElement) =>
+      [...root.querySelectorAll('fc-stats-heat fc-chart tbody tr')].map((row) =>
+        [...row.children].map((cell) => plain(cell.textContent!.trim())),
+      );
+
+    async function opened(url = `${BASE}?tab=heatmap`) {
+      const page = await open(url);
+      await page.answer(statsAnswer({ heat: HEAT }));
+      return page;
+    }
+
+    it('asks every measure once and draws the sold by default, empty where there is no data', async () => {
+      const { root } = await opened();
+      expect(root.querySelector('fc-stats-section h2')!.textContent).toBe('STATS.SECTION.HEATMAP');
+      const select = root.querySelector<HTMLSelectElement>('fc-stats-heat fc-select select')!;
+      expect([...select.options].map((option) => option.textContent!.trim())).toEqual(
+        HEAT_MEASURES.map((measure) => `STATS.COLUMN.${measure}`),
+      );
+      expect(select.value).toBe('revenue');
+      expect(
+        [...root.querySelectorAll('fc-stats-heat fc-chart thead th')].map((cell) =>
+          cell.textContent!.trim(),
+        ),
+      ).toEqual([
+        'CHART.CATEGORY',
+        ...[1, 2, 3, 4, 5, 6, 7].map((day) => `STATS.CODE.weekday.${day}`),
+      ]);
+      expect(grid(root)).toEqual([
+        ['10:00', '100,00 €', '–', '–', '–', '–', '–', '–'],
+        ['11:00', '–', '–', '–', '–', '–', '–', '–'],
+        ['12:00', '–', '0,00 €', '–', '–', '–', '–', '–'],
+      ]);
+    });
+
+    it('draws the measure of the URL with no new request, a ratio over nothing empty', async () => {
+      const { root, request } = await opened(`${BASE}?tab=heatmap&heat=averageTicket`);
+      expect(root.querySelector<HTMLSelectElement>('fc-stats-heat select')!.value).toBe(
+        'averageTicket',
+      );
+      expect(grid(root)[0].slice(0, 3)).toEqual(['10:00', '25,00 €', '–']);
+      expect(grid(root)[2].slice(0, 3)).toEqual(['12:00', '–', '–']);
+      expect(() => request()).toThrow();
+    });
+
+    it('draws counts as numbers and the average per cover as an amount', async () => {
+      const covers = await opened(`${BASE}?tab=heatmap&heat=covers`);
+      expect(grid(covers.root)[0][1]).toBe('8');
+      expect(grid(covers.root)[2][2]).toBe('0');
+      expect(grid(covers.root)[1][1]).toBe('–');
+    });
+
+    it('puts the measure chosen in the URL (nothing for the sold) and redraws from the answer it has', async () => {
+      const { root, settle } = await opened();
+      const router = TestBed.inject(Router);
+      const pick = async (value: string) => {
+        const select = root.querySelector<HTMLSelectElement>('fc-stats-heat select')!;
+        select.value = value;
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+        await settle();
+      };
+      await pick('averagePerCover');
+      expect(router.url).toContain('heat=averagePerCover');
+      expect(grid(root)[0].slice(0, 2)).toEqual(['10:00', '12,50 €']);
+      // The filters did not change: no new request goes out.
+      backend().expectNone(STATS_QUERY_URL);
+      await pick('revenue');
+      expect(router.url).not.toContain('heat=');
+      expect(grid(root)[0].slice(0, 2)).toEqual(['10:00', '100,00 €']);
+      backend().expectNone(STATS_QUERY_URL);
+    });
+
+    it('opens on the sold for a measure that does not exist', async () => {
+      const { root } = await opened(`${BASE}?tab=heatmap&heat=nope`);
+      expect(root.querySelector<HTMLSelectElement>('fc-stats-heat select')!.value).toBe('revenue');
+    });
+
+    it('draws nothing of its own while the answer is not there', async () => {
+      const { root, request } = await open(`${BASE}?tab=heatmap`);
+      expect(root.querySelector('fc-stats-heat')).toBeNull();
+      request().flush(statsStreamText(statsAnswer({})));
+    });
+
+    it('carries the table of every measure in the file', async () => {
+      const download = vi.fn(() => EMPTY);
+      const page = await open(`${BASE}?tab=heatmap`, [
+        { provide: StatsExportApi, useValue: { download } },
+      ]);
+      await page.answer(statsAnswer({ heat: HEAT }));
+      page.root.querySelector<HTMLButtonElement>('fc-stats-export button')!.click();
+      await page.settle();
+      page.root.querySelectorAll<HTMLButtonElement>('fc-stats-export .entries button')[1].click();
+      await page.settle();
+      const [, sent] = download.mock.calls[0] as unknown as [
+        string,
+        { report: { sections: { columns: { key: string }[] }[] } },
+      ];
+      expect(sent.report.sections[0].columns.map((column) => column.key)).toEqual([
+        'weekday',
+        'hour',
+        ...HEAT_MEASURES,
+      ]);
+    });
+  });
+
+  describe('the hours by store', () => {
+    const place = (id: string, revenue: number) => ({
+      place: id,
+      placeLabel: `Bar ${id}`,
+      revenue,
+    });
+    const hour = (id: string, at: number, revenue: number) => ({
+      place: id,
+      hour: at,
+      revenue,
+      salesCount: 2,
+    });
+    const HOURS = statsResult([{ hour: 9, salesCount: 1, averageTicket: 1, revenue: 1 }]);
+
+    const figures = (root: HTMLElement) => [
+      ...root.querySelectorAll('fc-stats-place-hours figure'),
+    ];
+
+    it('draws a chart per store, the ones that sold the most first, on the same scale', async () => {
+      const { answer, root } = await open(BASE);
+      await answer(
+        statsAnswer({
+          hours: HOURS,
+          byPlace: statsResult([place('a', 30), place('b', 300)]),
+          placeHours: statsResult([
+            hour('a', 9, 10),
+            hour('a', 10, 20),
+            hour('b', 10, 80),
+            hour('b', 9, 40),
+          ]),
+        }),
+      );
+      expect(root.querySelector('fc-stats-place-hours h2')!.textContent).toBe(
+        'STATS.TIME_SLOTS.BY_PLACE.TITLE',
+      );
+      expect(root.querySelector('fc-stats-place-hours .note')!.textContent).toContain(
+        'STATS.TIME_SLOTS.BY_PLACE.NOTE',
+      );
+      const [first, second] = figures(root);
+      expect(first.querySelector('strong')!.textContent).toBe('Bar b');
+      expect(first.querySelector('figcaption span')!.textContent).toContain('300,00');
+      expect(first.querySelector('svg')!.getAttribute('aria-label')).toContain(
+        'STATS.TIME_SLOTS.BY_PLACE.LABEL',
+      );
+      const heights = (figure: Element) =>
+        [...figure.querySelectorAll('rect')].map((rect) => Number(rect.getAttribute('height')));
+      // The largest hour of any store (80) fills the chart; the others are in proportion to it.
+      expect(heights(first)).toEqual([40, 80]);
+      expect(heights(second)).toEqual([10, 20]);
+      expect(second.querySelector('rect title')!.textContent).toContain('09:00');
+      expect(first.querySelector('.span')!.textContent).toBe('09:00 – 10:00');
+      expect(
+        [...first.querySelectorAll('tbody tr')].map((row) =>
+          [...row.children].map((cell) => plain(cell.textContent!.trim())),
+        ),
+      ).toEqual([
+        ['09:00', '40,00 €', '2'],
+        ['10:00', '80,00 €', '2'],
+      ]);
+      expect(root.querySelector('fc-stats-place-hours .note + .grid')).not.toBeNull();
+    });
+
+    it('draws the 12 stores that sold the most and says how many are left out', async () => {
+      const { answer, root } = await open(BASE);
+      const ids = Array.from({ length: 14 }, (_, index) => `p${index}`);
+      await answer(
+        statsAnswer({
+          hours: HOURS,
+          byPlace: statsResult(ids.map((id, index) => place(id, index + 1))),
+          placeHours: statsResult(
+            ids.map((id) => hour(id, 9, 5)),
+            {},
+            true,
+          ),
+        }),
+      );
+      expect(figures(root)).toHaveLength(12);
+      const notes = [...root.querySelectorAll('fc-stats-place-hours .note')].map(
+        (note) => note.textContent,
+      );
+      expect(notes[1]).toBe('STATS.TIME_SLOTS.BY_PLACE.TRUNCATED');
+      expect(notes.at(-1)).toBe('STATS.TIME_SLOTS.BY_PLACE.MORE {"count":2}');
+    });
+
+    it('has no note about stores left out when all are drawn', async () => {
+      const { answer, root } = await open(BASE);
+      await answer(
+        statsAnswer({
+          hours: HOURS,
+          byPlace: statsResult([place('a', 3), place('b', 2)]),
+          placeHours: statsResult([hour('a', 9, 3), hour('b', 9, 2)]),
+        }),
+      );
+      expect(root.querySelectorAll('fc-stats-place-hours .note')).toHaveLength(1);
+    });
+
+    it('has the peak of a store at its earliest hour, and the bars of no height where nothing sold', async () => {
+      const { answer, root } = await open(BASE);
+      await answer(
+        statsAnswer({
+          hours: HOURS,
+          byPlace: statsResult([place('a', 6), place('b', 0)]),
+          placeHours: statsResult([hour('a', 9, 5), hour('a', 10, 1), hour('b', 9, 0)]),
+        }),
+      );
+      const [first, second] = figures(root);
+      expect(first.querySelector('svg')!.getAttribute('aria-label')).toContain('"hour":"09:00"');
+      const quiet = root.querySelectorAll('fc-stats-place-hours rect');
+      expect([...quiet].map((rect) => rect.getAttribute('height'))).toEqual(['80', '16', '0', '0']);
+      expect(second.querySelectorAll('rect')).toHaveLength(2);
+    });
+
+    it('draws bars of no height, not a division by zero, when no store sold anything', async () => {
+      const { answer, root } = await open(BASE);
+      await answer(
+        statsAnswer({
+          hours: HOURS,
+          byPlace: statsResult([place('a', 0), place('b', 0)]),
+          placeHours: statsResult([hour('a', 9, 0), hour('b', 9, 0)]),
+        }),
+      );
+      expect(
+        [...root.querySelectorAll('fc-stats-place-hours rect')].map((rect) =>
+          rect.getAttribute('height'),
+        ),
+      ).toEqual(['0', '0']);
+    });
+
+    it('is hidden with one store only', async () => {
+      const { answer, root } = await open(BASE);
+      await answer(
+        statsAnswer({
+          hours: HOURS,
+          byPlace: statsResult([place('a', 3)]),
+          placeHours: statsResult([hour('a', 9, 3)]),
+        }),
+      );
+      expect(root.querySelector('fc-stats-place-hours section')).toBeNull();
+    });
+
+    it('is not on the other tabs', async () => {
+      const { answer, root } = await open(`${BASE}?tab=slots`);
+      await answer(statsAnswer({}));
+      expect(root.querySelector('fc-stats-place-hours')).toBeNull();
+    });
   });
 
   it('opens on the hours for a tab that does not exist', async () => {

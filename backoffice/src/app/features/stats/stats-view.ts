@@ -6,7 +6,7 @@ import { comparedAnswer, isCompareResponse } from './stats-compare';
 import { StatsExport } from './stats-export';
 import { StatsFilters } from './stats-filters';
 import { StatsFormat } from './stats-format';
-import { hasDailySeries, viewWithGrain } from './stats-grain';
+import { hasDailySeries, sectionsFor, viewWithGrain } from './stats-grain';
 import { grainOf, periodMaxDays } from './stats-period';
 import { StatsProgressBar } from './stats-progress-bar';
 import { injectStatsQuery } from './stats-query';
@@ -91,6 +91,10 @@ export class StatsView {
       : { meta: response.meta, results: response.results, comparison: null };
   });
   protected readonly results = computed(() => this.answer()?.results ?? null);
+  /** The days the answer says it read (the first store's accounting days), `null` until there is an answer. */
+  protected readonly days = computed(() => this.answer()?.meta.period ?? null);
+  /** The blocks to draw for this answer: the ones the period allows. */
+  protected readonly sections = computed(() => sectionsFor(this.shown().sections, this.days()));
   protected readonly comparison = computed(() => this.answer()?.comparison ?? null);
   private readonly announce = effect(() => {
     const results = this.results();

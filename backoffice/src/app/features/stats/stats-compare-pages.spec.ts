@@ -185,15 +185,15 @@ describe('the pages of the statistics that compare', () => {
         ],
       ]);
       expect(tableCells(block, 'tfoot')[0]!.slice(4, 6)).toEqual(['100%', '▲ +12,1%']);
-      // The reference is a second, dashed series by the number of the day, with a gap where A has no such day.
+      // The 7-day average (none in the first days of the period) and the reference, a dashed series by the number of the day, with a gap where A has no such day.
       expect(
         [...block.querySelectorAll('fc-chart tbody tr')].map((row) =>
           [...row.children].map((cell) => plainText(cell.textContent!.trim())),
         ),
       ).toEqual([
-        ['1 nov 2026', '5,00 €', '10,00 €'],
-        ['2 nov 2026', '25,00 €', '20,00 €'],
-        ['3 nov 2026', '7,00 €', '–'],
+        ['1 nov 2026', '5,00 €', '–', '10,00 €'],
+        ['2 nov 2026', '25,00 €', '–', '20,00 €'],
+        ['3 nov 2026', '7,00 €', '–', '–'],
       ]);
       expect(block.querySelector('fc-chart')).not.toBeNull();
     });

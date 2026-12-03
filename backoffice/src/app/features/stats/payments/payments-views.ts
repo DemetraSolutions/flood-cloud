@@ -33,6 +33,12 @@ const METHODS: StatsViewSpec = {
       measures: ['specificPaymentAmount', 'salesCount'],
       dimensions: ['place', 'specificPayment'],
     },
+    {
+      id: 'methodTime',
+      measures: ['paymentAmount'],
+      dimensions: ['day', 'paymentChannel'],
+    },
+    { id: 'typeTime', measures: ['revenue'], dimensions: ['day', 'paymentType'] },
   ],
   sections: [
     {
@@ -87,6 +93,26 @@ const METHODS: StatsViewSpec = {
       title: 'STATS.SECTION.PLACE_SPECIFIC',
       query: 'placeSpecific',
       columns: ['place', 'specificPayment', 'salesCount', 'specificPaymentAmount'],
+    },
+    {
+      kind: 'shareSeries',
+      id: 'methodTime',
+      title: 'STATS.SECTION.METHOD_SHARE_TIME',
+      note: 'STATS.SECTION.SHARE_TIME_NOTE',
+      query: 'methodTime',
+      time: 'day',
+      dimension: 'paymentChannel',
+      measure: 'paymentAmount',
+    },
+    {
+      kind: 'shareSeries',
+      id: 'typeTime',
+      title: 'STATS.SECTION.CHANNEL_SHARE_TIME',
+      note: 'STATS.SECTION.SHARE_TIME_NOTE',
+      query: 'typeTime',
+      time: 'day',
+      dimension: 'paymentType',
+      measure: 'revenue',
     },
   ],
 };
@@ -169,7 +195,7 @@ const TERMINALS: StatsViewSpec = {
       id: 'terminals',
       title: 'STATS.SECTION.TERMINALS',
       query: 'terminals',
-      columns: ['posTerminal', 'salesCount', 'electronic'],
+      columns: ['posTerminal', 'salesCount', 'electronic', 'averageElectronic'],
       chart: { kind: 'bar-horizontal', measure: 'electronic', sorted: true },
       table: false,
     },
@@ -178,7 +204,7 @@ const TERMINALS: StatsViewSpec = {
       id: 'placeTerminal',
       title: 'STATS.SECTION.PLACE_TERMINAL',
       query: 'placeTerminal',
-      columns: ['place', 'posTerminal', 'salesCount', 'electronic'],
+      columns: ['place', 'posTerminal', 'salesCount', 'electronic', 'averageElectronic'],
     },
   ],
 };

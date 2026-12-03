@@ -1,5 +1,10 @@
 import { reportOf } from '../stats-spec';
-import { TIME_SLOTS_TABS, TIME_SLOTS_VIEWS, timeSlotsTabOf } from './time-slots-views';
+import {
+  HEAT_MEASURES,
+  TIME_SLOTS_TABS,
+  TIME_SLOTS_VIEWS,
+  timeSlotsTabOf,
+} from './time-slots-views';
 
 const texts = { t: (key: string) => key, code: (_: string, value: string) => value };
 
@@ -20,9 +25,25 @@ describe('TIME_SLOTS_VIEWS', () => {
     }
   });
 
-  it('asks the heat map as weekday by hour, and draws the first measure of it in the file', () => {
-    const [section] = reportOf(TIME_SLOTS_VIEWS.heatmap, texts).sections;
+  it('asks the heat map as weekday by hour with every measure it can draw, in one request', () => {
+    expect(TIME_SLOTS_VIEWS.heatmap.queries).toHaveLength(1);
     expect(TIME_SLOTS_VIEWS.heatmap.queries[0].dimensions).toEqual(['weekday', 'hour']);
-    expect(section.chart).toEqual({ kind: 'heatmap', measures: ['revenue'] });
+    expect(TIME_SLOTS_VIEWS.heatmap.queries[0].measures).toEqual([...HEAT_MEASURES]);
+  });
+
+  it('carries the table of the heat map in the file, which the page draws', () => {
+    const [section] = reportOf(TIME_SLOTS_VIEWS.heatmap, texts).sections;
+    expect(section.columns.map((column) => column.key)).toEqual([
+      'weekday',
+      'hour',
+      ...HEAT_MEASURES,
+    ]);
+    expect(section.chart).toBeUndefined();
+  });
+
+  it('asks the stores and each one by hour on the hours, for the charts of the page', () => {
+    const ids = TIME_SLOTS_VIEWS.hours.queries.map((query) => query.id);
+    expect(ids).toEqual(['hours', 'byPlace', 'placeHours']);
+    expect(TIME_SLOTS_VIEWS.hours.queries[2].dimensions).toEqual(['place', 'hour']);
   });
 });

@@ -23,7 +23,7 @@ import { readChartTheme } from './chart-theme';
 import { ChartGuide, ChartKind, ChartSeries } from './chart.types';
 
 /**
- * A chart (line, bars, horizontal bars, heat map, treemap, scatter) over data that is already prepared: it
+ * A chart (line, bars, horizontal bars, stacked shares, heat map, treemap, scatter) over data that is already prepared: it
  * knows nothing of the domain. The drawing is done by ECharts, loaded on demand, in SVG.
  *
  * - **Theme.** Colors are read from the design tokens (`--color-*`, `--chart-1` … `--chart-6`) on
@@ -102,7 +102,13 @@ export class Chart {
       category,
       cells: this.series().map((series) => {
         const value = series.values[index] ?? null;
-        return value === null ? '–' : (series.format ?? this.format())(value);
+        if (value === null) {
+          return '–';
+        }
+        const text = (series.format ?? this.format())(value);
+        // A share is read with the amount it stands for.
+        const amount = this.kind() === 'area-100' ? series.labels?.[index] : undefined;
+        return amount === undefined ? text : `${text} (${amount})`;
       }),
     })),
   );

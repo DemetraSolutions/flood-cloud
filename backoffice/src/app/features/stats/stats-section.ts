@@ -14,6 +14,9 @@ import { StatsMargins } from './categories/stats-margins';
 import { Comparison, CompareRow } from './compare/compare-views';
 import { customerFiguresOf } from './customers/customer-figures';
 import { StatsAttention } from './operators/stats-attention';
+import { StatsCalendar } from './series/stats-calendar';
+import { StatsShareSeries } from './series/stats-share-series';
+import { trailingAverage } from './series/series-model';
 import { ChangeTexts, changeOf, glyphOf, StatsComparison, sumRows } from './stats-compare';
 import {
   HIDDEN_OPERATORS,
@@ -34,6 +37,7 @@ import {
   SummarySection,
   TableSection,
 } from './stats-spec';
+import { DayRange } from './stats-period';
 import { StatsTable, TableCell } from './stats-table';
 import { balanceOf } from './tgm/wins-balance';
 import {
@@ -109,10 +113,12 @@ const COMPARABLE_SERIES: ReadonlySet<string> = new Set<string>([...CALENDAR_DIME
     Skeleton,
     StatsAbc,
     StatsAttention,
+    StatsCalendar,
     StatsCategoryTree,
     StatsCategoryTreemap,
     StatsGrowth,
     StatsMargins,
+    StatsShareSeries,
     StatsTable,
     TPipe,
   ],
@@ -137,6 +143,8 @@ export class StatsSection {
   readonly comparing = input(true);
   /** Hour (`HH:MM`) a chart by hour starts at (the opening of the first store); rows in order of the server when `null`. */
   readonly startHour = input<string | null>(null);
+  /** First and last day of the period the answers read, `null` until there is an answer (the calendar and the moving average need it). */
+  readonly days = input<DayRange | null>(null);
   /** The key (the id of a category, of an operator…) of the row the user opened. */
   readonly open = output<string>();
 
@@ -194,6 +202,14 @@ export class StatsSection {
   protected readonly attention = computed(() => {
     const spec = this.spec();
     return spec.kind === 'attention' ? spec : null;
+  });
+  protected readonly shareSeries = computed(() => {
+    const spec = this.spec();
+    return spec.kind === 'shareSeries' ? spec : null;
+  });
+  protected readonly dayCalendar = computed(() => {
+    const spec = this.spec();
+    return spec.kind === 'dayCalendar' ? spec : null;
   });
 
   // Table of rows --------------------------------------------------------------------------
@@ -558,6 +574,31 @@ export class StatsSection {
     };
   }
 
+  /**
+   * The trailing moving average of the measure of a chart by day, aligned with its points: `null`
+   * when the block does not ask for one or the chart is not by day (week and month have none).
+   */
+  private averageSeries(
+    spec: TableSection,
+    dimension: StatsDimension,
+    lines: readonly Line[],
+  ): ChartSeries | null {
+    const window = spec.chart!.movingAverage;
+    if (window === undefined || dimension !== 'day' || spec.chart!.kind !== 'line') {
+      return null;
+    }
+    const measure = spec.chart!.measure;
+    return {
+      name: this.i18n.t('STATS.SERIES.MOVING_AVERAGE', { days: window }),
+      values: trailingAverage(
+        lines.map((line) => String(line.row['day'])),
+        lines.map((line) => numberOf(line.row, measure)),
+        this.days()?.from ?? null,
+        window,
+      ),
+    };
+  }
+
   protected readonly chart = computed<ChartData | null>(() => {
     const spec = this.table()!;
     const chart = spec.chart;
@@ -568,6 +609,7 @@ export class StatsSection {
     const lines = this.chartLines();
     const total = totalOf(this.results()?.[spec.query], chart.measure);
     const reference = this.referenceSeries(spec, lines);
+    const average = this.averageSeries(spec, dimension, lines);
     return {
       categories: lines.map((line) => this.format.dimension(dimension, line.row)),
       series: [
@@ -582,6 +624,7 @@ export class StatsSection {
               }
             : {}),
         },
+        ...(average === null ? [] : [average]),
         ...(reference === null ? [] : [reference]),
       ],
     };
@@ -759,7 +802,12 @@ export class StatsSection {
     }
     const result = this.results()?.[spec.query];
     const compared = this.comparison()?.queries[spec.query];
-    return spec.measures.map((measure) => {
+    const derived = (spec.derived ?? []).map((key): Figure => ({
+      id: key,
+      label: this.i18n.t(`STATS.COLUMN.${key}`),
+      value: this.format.derived(key, (measure) => totalOf(result, measure)),
+    }));
+    const measures = spec.measures.map((measure): Figure => {
       const comparison = compared?.totals[measure];
       const change = this.change(comparison, 'both', false, measure);
       return {
@@ -778,6 +826,7 @@ export class StatsSection {
             }),
       };
     });
+    return [...measures, ...derived];
   });
 
   /** The numbers of the customers: a dash for the ones the rows cannot tell. */

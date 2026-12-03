@@ -1,0 +1,15 @@
+<div class="picker no-print">
+  <fc-select
+    [label]="'STATS.HEATMAP.MEASURE' | t"
+    [options]="options()"
+    [value]="measure()"
+    (valueChange)="pick($event)"
+  />
+</div>
+<fc-chart
+  kind="heatmap"
+  [categories]="data().categories"
+  [series]="data().series"
+  [label]="caption()"
+  [format]="formatValue()"
+/>

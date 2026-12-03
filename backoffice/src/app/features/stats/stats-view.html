@@ -13,7 +13,7 @@
     <fc-stats-progress-bar [progress]="stats.progress()" (cancel)="stats.cancel()" />
   }
   <div class="sections" [attr.aria-busy]="stats.loading() ? 'true' : null">
-    @for (spec of shown().sections; track spec.id) {
+    @for (spec of sections(); track spec.id) {
       <fc-stats-section
         [spec]="spec"
         [results]="results()"
@@ -22,6 +22,7 @@
         [loading]="stats.loading()"
         [comparing]="comparing()"
         [startHour]="startHour()"
+        [days]="days()"
         (open)="open.emit({ section: spec.id, key: $event })"
       />
     }

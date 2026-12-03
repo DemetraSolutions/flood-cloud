@@ -1,5 +1,10 @@
-/** The kinds of chart {@link Chart} draws. */
-export type ChartKind = 'line' | 'bar' | 'bar-horizontal' | 'heatmap' | 'treemap' | 'scatter';
+/**
+ * The kinds of chart {@link Chart} draws. `area-100` is a stacked area whose series are shares
+ * (fractions, 1 being 100%) that add up to 1 in each category: a gap (`null`) in every series is
+ * a category with nothing to share.
+ */
+export type ChartKind =
+  'line' | 'bar' | 'bar-horizontal' | 'area-100' | 'heatmap' | 'treemap' | 'scatter';
 
 /** One series of a chart: a name and one value per category (`null` where there is none). */
 export interface ChartSeries {
@@ -12,7 +17,9 @@ export interface ChartSeries {
   /**
    * A text for each category, aligned with the categories: next to each bar of a horizontal bar
    * chart (its share of the total), in the tooltip of a point of a scatter chart (its details) and
-   * as the text of a rectangle of a treemap.
+   * as the text of a rectangle of a treemap. In an `area-100` chart it is the amount each share
+   * stands for (tooltip and data table); in a heat map it is the text of the tooltip of each
+   * column of the series (an empty text falls back to the names of the row and the column).
    */
   readonly labels?: readonly string[];
   /** In a bar chart, the series is drawn as a line (the cumulative line of a Pareto chart). */

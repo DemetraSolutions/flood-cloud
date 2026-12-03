@@ -226,6 +226,89 @@ describe('buildChartOption', () => {
     });
   });
 
+  describe('heatmap tooltip', () => {
+    const data = {
+      categories: ['Sett. 1', 'Sett. 2'],
+      series: [
+        { name: 'lun', values: [5, null], labels: ['lun 1 nov', ''] },
+        { name: 'mar', values: [null, 7] },
+      ],
+    };
+    const tooltip = (cell: [number, number, number]) =>
+      (build({ kind: 'heatmap', data })['tooltip'].formatter as (p: unknown) => string)({
+        value: cell,
+      });
+
+    it('says the text of the cell when the series has one, else its row and column', () => {
+      expect(tooltip([0, 0, 5])).toBe('<strong>lun 1 nov</strong><br/>€5');
+      expect(tooltip([1, 1, 7])).toBe('<strong>mar Sett. 2</strong><br/>€7');
+    });
+
+    it('falls back to the row and column names for an empty text, and to the value alone without any', () => {
+      expect(tooltip([1, 0, 1])).toBe('<strong>lun Sett. 2</strong><br/>€1');
+      expect(tooltip([5, 9, 2])).toBe('<strong></strong><br/>€2');
+    });
+  });
+
+  describe('area-100 (shares that add up to 100%)', () => {
+    const data = {
+      categories: ['1 nov', '2 nov', '3 nov'],
+      series: [
+        { name: 'Contanti', values: [0.25, null, 1], labels: ['10 €', '0 €', '5 €<b>'] },
+        { name: 'Carte', values: [0.75, null, 0], labels: ['30 €', '0 €', '0 €'] },
+        { name: 'Buoni', values: [0, null, 0] },
+      ],
+    };
+    const percent = (value: number) => `${value * 100}%`;
+    const option = () => build({ kind: 'area-100', data, format: percent });
+
+    it('stacks filled areas on a value axis from 0 to 100%', () => {
+      const built = option();
+      expect(built['series'].map((one: Record<string, unknown>) => one['type'])).toEqual([
+        'line',
+        'line',
+        'line',
+      ]);
+      expect(built['series'][0]).toMatchObject({
+        stack: 'total',
+        areaStyle: {},
+        data: [0.25, null, 1],
+      });
+      expect(built['yAxis']).toMatchObject({ type: 'value', min: 0, max: 1 });
+      expect(built['yAxis'].axisLabel.formatter(0.5)).toBe('50%');
+      expect(built['grid'].right).toBe(16);
+      expect(built['legend']).toMatchObject({ type: 'scroll' });
+    });
+
+    it('writes each share with its amount, escaped, and skips the series with no value', () => {
+      const formatter = option()['tooltip'].formatter as (params: unknown) => string;
+      const param = (seriesIndex: number, dataIndex: number, value: unknown) => ({
+        seriesIndex,
+        dataIndex,
+        value,
+        marker: '<i></i>',
+        axisValueLabel: '3 nov',
+      });
+      expect(
+        formatter([
+          param(0, 2, 1),
+          param(1, 2, 0),
+          param(2, 2, 0),
+          param(0, 1, null),
+          param(9, 0, 1),
+        ]),
+      ).toBe(
+        [
+          '<strong>3 nov</strong>',
+          '<i></i> Contanti: 100% (5 €&lt;b&gt;)',
+          '<i></i> Carte: 0% (0 €)',
+          '<i></i> Buoni: 0%',
+        ].join('<br/>'),
+      );
+      expect(formatter([])).toBe('<strong></strong>');
+    });
+  });
+
   describe('a bar chart with a cumulative line (Pareto)', () => {
     const data = {
       categories: ['A', 'B'],
@@ -245,7 +328,11 @@ describe('buildChartOption', () => {
       const option = build({ kind: 'bar', data });
       expect(option['series'][0]).toMatchObject({ type: 'bar' });
       expect(option['series'][0].yAxisIndex).toBeUndefined();
-      expect(option['series'][1]).toMatchObject({ type: 'line', yAxisIndex: 1, name: 'Cumulative' });
+      expect(option['series'][1]).toMatchObject({
+        type: 'line',
+        yAxisIndex: 1,
+        name: 'Cumulative',
+      });
       expect(option['yAxis']).toHaveLength(2);
       expect(option['yAxis'][0].axisLabel.formatter(3)).toBe('€3');
       expect(option['yAxis'][1]).toMatchObject({ min: 0, max: 100, splitLine: { show: false } });
@@ -256,10 +343,9 @@ describe('buildChartOption', () => {
     });
 
     it('does not stack the line with the bars', () => {
-      expect(build({ kind: 'bar', data, stacked: true })['series'].map((s: any) => s.stack)).toEqual([
-        'total',
-        undefined,
-      ]);
+      expect(
+        build({ kind: 'bar', data, stacked: true })['series'].map((s: any) => s.stack),
+      ).toEqual(['total', undefined]);
     });
   });
 
@@ -353,7 +439,9 @@ describe('buildChartOption', () => {
       expect(formatter({ name: '<b>Tea</b>', value: [20, 0.25], dataIndex: 1 })).toBe(
         '<strong>&lt;b&gt;Tea&lt;/b&gt;</strong><br/>Sold: €20<br/>Marginality: 25%<br/>Margin &lt;5&gt;',
       );
-      expect(formatter({ name: `A&"'`, value: [1, 1], dataIndex: 9 })).toContain('A&amp;&quot;&#39;');
+      expect(formatter({ name: `A&"'`, value: [1, 1], dataIndex: 9 })).toContain(
+        'A&amp;&quot;&#39;',
+      );
     });
 
     it('draws the reference lines on the points', () => {

@@ -1,0 +1,11 @@
+<fc-chart
+  kind="area-100"
+  [categories]="chart().categories"
+  [series]="chart().series"
+  [label]="caption()"
+  [format]="percent"
+  [loading]="loading()"
+/>
+@if (cut()) {
+  <p class="note">{{ 'STATS.SERIES.CUT' | t }}</p>
+}

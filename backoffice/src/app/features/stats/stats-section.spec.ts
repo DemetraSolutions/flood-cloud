@@ -15,6 +15,7 @@ import { OTHERS, StatsResult, StatsRow } from './stats.types';
     [results]="results()"
     [loading]="loading()"
     [startHour]="startHour()"
+    [days]="days()"
     (open)="opened.push($event)"
   />`,
 })
@@ -23,6 +24,7 @@ class Host {
   readonly results = signal<Readonly<Record<string, StatsResult>> | null>(null);
   readonly loading = signal(false);
   readonly startHour = signal<string | null>(null);
+  readonly days = signal<{ from: string; to: string } | null>(null);
   readonly opened: string[] = [];
 }
 
@@ -954,5 +956,186 @@ describe('StatsSection, the balance of the games', () => {
   it('is empty without winnings and without games', () => {
     const { root } = render(BALANCE, null);
     expect(root.querySelector('fc-empty-state')).not.toBeNull();
+  });
+});
+
+describe('StatsSection, a moving average on a series by day', () => {
+  const DAILY: Spec = {
+    kind: 'table',
+    id: 'daily',
+    title: 'DAILY',
+    query: 'daily',
+    columns: ['day', 'revenue'],
+    chart: { kind: 'line', measure: 'revenue', movingAverage: 7 },
+    table: false,
+  };
+  const RESULTS = {
+    daily: statsResult([
+      { day: '2026-11-01', revenue: 7 },
+      { day: '2026-11-06', revenue: 7 },
+      { day: '2026-11-07', revenue: 14 },
+      { day: '2026-11-09', revenue: 7 },
+    ]),
+  };
+
+  it('adds the trailing average of 7 calendar days after the first 6 days of the period, a missing day counting as 0', () => {
+    const { host, fixture, chartRows, root } = render(DAILY, RESULTS);
+    host.days.set({ from: '2026-11-01', to: '2026-11-09' });
+    fixture.detectChanges();
+    expect(
+      [...root.querySelectorAll('fc-chart thead th')].map((h) => h.textContent!.trim()),
+    ).toEqual(['CHART.CATEGORY', 'STATS.COLUMN.revenue', 'STATS.SERIES.MOVING_AVERAGE {"days":7}']);
+    expect(chartRows()).toEqual([
+      ['day=2026-11-01', 'revenue:7', '–'],
+      ['day=2026-11-06', 'revenue:7', '–'],
+      ['day=2026-11-07', 'revenue:14', 'revenue:4'],
+      ['day=2026-11-09', 'revenue:7', 'revenue:4'],
+    ]);
+  });
+
+  it('starts at the first row while the period is not known', () => {
+    const { chartRows } = render(DAILY, RESULTS);
+    expect(chartRows().map((row) => row[2])).toEqual(['–', '–', 'revenue:4', 'revenue:4']);
+  });
+
+  it('has none by week or month, nor on a chart that is not a line', () => {
+    const week = render(
+      { ...DAILY, columns: ['week', 'revenue'] },
+      { daily: statsResult([{ week: '2026-11-02', revenue: 7 }]) },
+    );
+    expect(week.chartRows()).toEqual([['week=2026-11-02', 'revenue:7']]);
+    TestBed.resetTestingModule();
+    const bars = render(
+      { ...DAILY, chart: { kind: 'bar', measure: 'revenue', movingAverage: 7 } },
+      RESULTS,
+    );
+    expect(bars.chartRows()[0]).toHaveLength(2);
+  });
+});
+
+describe('StatsSection, big numbers with a computed figure', () => {
+  it('adds the figures computed from the totals after the measures', () => {
+    const derived = vi.spyOn(FORMAT, 'derived');
+    const { root } = render(
+      {
+        kind: 'kpi',
+        id: 'kpi',
+        title: 'KPI',
+        query: 'kpi',
+        measures: ['discount'],
+        derived: ['discountRate'],
+      },
+      { kpi: statsResult([], { discount: 10, revenue: 90 }) },
+    );
+    expect([...root.querySelectorAll('dt')].map((dt) => dt.textContent)).toEqual([
+      'STATS.COLUMN.discount',
+      'STATS.COLUMN.discountRate',
+    ]);
+    expect([...root.querySelectorAll('dd')].map((dd) => dd.textContent)).toEqual([
+      'discount:10',
+      'discountRate~0/0',
+    ]);
+    const read = derived.mock.calls[0]![1];
+    expect([read('discount'), read('revenue'), read('quantity')]).toEqual([10, 90, 0]);
+    derived.mockRestore();
+  });
+});
+
+describe('StatsSection, the mix over time', () => {
+  const MIX: Spec = {
+    kind: 'shareSeries',
+    id: 'mix',
+    title: 'MIX',
+    note: 'NOTE',
+    query: 'mix',
+    time: 'day',
+    dimension: 'paymentChannel',
+    measure: 'paymentAmount',
+  };
+  const RESULTS = {
+    mix: statsResult([
+      { day: '2026-11-01', paymentChannel: 'cash', paymentAmount: 10 },
+      { day: '2026-11-01', paymentChannel: 'electronic', paymentAmount: 30 },
+      { day: '2026-11-02', paymentChannel: 'cash', paymentAmount: 0 },
+    ]),
+  };
+
+  it('draws the shares of each period with their amounts, and a gap where there is nothing to share', () => {
+    const { root, chartRows } = render(MIX, RESULTS);
+    expect(root.querySelector('.note')!.textContent).toBe('NOTE');
+    expect(
+      [...root.querySelectorAll('fc-chart thead th')].map((h) => h.textContent!.trim()),
+    ).toEqual(['CHART.CATEGORY', 'paymentChannel=electronic', 'paymentChannel=cash']);
+    expect(chartRows()).toEqual([
+      ['day=2026-11-01', '75% (paymentAmount:30)', '25% (paymentAmount:10)'],
+      ['day=2026-11-02', '–', '–'],
+    ]);
+    expect(root.textContent).not.toContain('STATS.SERIES.CUT');
+  });
+
+  it('says when rows beyond the limit are not in it, and shows the empty state without rows', () => {
+    const cut = render(MIX, { mix: { ...RESULTS.mix, truncated: true } });
+    expect(cut.root.textContent).toContain('STATS.SERIES.CUT');
+    TestBed.resetTestingModule();
+    expect(render(MIX).root.querySelector('fc-chart fc-empty-state')).not.toBeNull();
+  });
+
+  it('shows the loading state of the chart', () => {
+    const { host, fixture, root } = render(MIX, RESULTS);
+    host.loading.set(true);
+    fixture.detectChanges();
+    expect(root.querySelector('fc-chart fc-skeleton')).not.toBeNull();
+  });
+});
+
+describe('StatsSection, the calendar of the days', () => {
+  const CALENDAR: Spec = {
+    kind: 'dayCalendar',
+    id: 'cal',
+    title: 'CAL',
+    note: 'NOTE',
+    query: 'daily',
+    measure: 'revenue',
+  };
+  const RESULTS = {
+    daily: statsResult([
+      { day: '2026-11-02', revenue: 20 },
+      { day: '2026-11-05', revenue: 5 },
+    ]),
+  };
+
+  it('draws the weeks by weekday, a day with no row as 0 and the days outside the period as empty', () => {
+    const { host, fixture, root, chartRows } = render(CALENDAR, RESULTS);
+    host.days.set({ from: '2026-11-02', to: '2026-11-09' });
+    fixture.detectChanges();
+    expect(root.querySelector('.note')!.textContent).toBe('NOTE');
+    expect(
+      [...root.querySelectorAll('fc-chart thead th')].map((h) => h.textContent!.trim()),
+    ).toEqual(['CHART.CATEGORY', ...[1, 2, 3, 4, 5, 6, 7].map((day) => `weekday=${day}`)]);
+    expect(chartRows()).toEqual([
+      [
+        'week=2026-11-02',
+        'revenue:20',
+        'revenue:0',
+        'revenue:0',
+        'revenue:5',
+        'revenue:0',
+        'revenue:0',
+        'revenue:0',
+      ],
+      ['week=2026-11-09', 'revenue:0', '–', '–', '–', '–', '–', '–'],
+    ]);
+  });
+
+  it('is empty until the period and the rows are known', () => {
+    const { root } = render(CALENDAR, RESULTS);
+    expect(root.querySelector('fc-chart fc-empty-state')).not.toBeNull();
+  });
+
+  it('shows the loading state of the chart', () => {
+    const { host, fixture, root } = render(CALENDAR, RESULTS);
+    host.loading.set(true);
+    fixture.detectChanges();
+    expect(root.querySelector('fc-chart fc-skeleton')).not.toBeNull();
   });
 });

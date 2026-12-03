@@ -1,0 +1,69 @@
+:host {
+  display: block;
+  min-inline-size: 0;
+}
+
+.block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-inline-size: 0;
+}
+
+h2 {
+  margin: 0;
+}
+
+.note {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+/* One column on a phone: a chart never gets narrower than 16rem. */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+  gap: var(--space-3);
+}
+
+.place {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--glass-bg);
+  min-inline-size: 0;
+}
+
+figcaption {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: var(--font-size-sm);
+}
+
+figcaption span {
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-muted);
+}
+
+.bars {
+  inline-size: 100%;
+  block-size: 5rem;
+  border-block-end: 1px solid var(--color-border);
+}
+
+.bars rect {
+  fill: var(--chart-1);
+}
+
+.span {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  text-align: end;
+}
