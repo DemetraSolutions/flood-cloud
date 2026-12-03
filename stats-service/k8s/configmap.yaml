@@ -38,8 +38,8 @@ data:
   # Required. PUBLIC key (PEM, SPKI, Ed25519) that verifies the internal token signed by the backend, and its
   # id (^[a-z0-9-]{1,32}$). Not a secret: the private key lives only in the backend's Secret Manager.
   # TO BE SET with the public half of the backend's signing key: the service refuses to start while empty.
-  STATS_TOKEN_PUBLIC_KEY: ""
-  STATS_TOKEN_KEY_ID: ""
+  STATS_TOKEN_PUBLIC_KEY: "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEABEtUs5/OnA8DGiAoyTUJ+1gG+cbEwdQDNhJcbiuNT/s=\n-----END PUBLIC KEY-----"
+  STATS_TOKEN_KEY_ID: "stats-service-1"
   # Optional, for key rotation: the next public key and its id (both or none).
   STATS_TOKEN_PUBLIC_KEY_NEXT: ""
   STATS_TOKEN_KEY_ID_NEXT: ""
