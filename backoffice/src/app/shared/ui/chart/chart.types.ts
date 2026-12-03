@@ -1,10 +1,12 @@
 /**
  * The kinds of chart {@link Chart} draws. `area-100` is a stacked area whose series are shares
  * (fractions, 1 being 100%) that add up to 1 in each category: a gap (`null`) in every series is
- * a category with nothing to share.
+ * a category with nothing to share. A `waterfall` has one series: the first value is the starting
+ * total, the last the ending total and the ones between are signed changes, so that each change
+ * floats from the running total to the new one.
  */
 export type ChartKind =
-  'line' | 'bar' | 'bar-horizontal' | 'area-100' | 'heatmap' | 'treemap' | 'scatter';
+  'line' | 'bar' | 'bar-horizontal' | 'area-100' | 'heatmap' | 'treemap' | 'scatter' | 'waterfall';
 
 /** One series of a chart: a name and one value per category (`null` where there is none). */
 export interface ChartSeries {

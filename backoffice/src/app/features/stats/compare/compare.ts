@@ -4,6 +4,7 @@ import { formatDate } from '../../../core/i18n/format';
 import { I18nService } from '../../../core/i18n/i18n.service';
 import { DEFAULT_LANGUAGE } from '../../../core/i18n/language';
 import { TPipe } from '../../../core/i18n/t-pipe';
+import { ChartSeries } from '../../../shared/ui/chart/chart.types';
 import { Chart } from '../../../shared/ui/chart/chart';
 import { ErrorState } from '../../../shared/ui/error-state/error-state';
 import { loadOperators } from '../operators/operators-users';
@@ -35,6 +36,15 @@ import {
   WORSE_WHEN_HIGHER,
   TOTAL_MEASURES,
 } from './compare-views';
+import { contributionWaterfall, ticketWaterfall, WaterfallData } from './waterfall';
+
+/** A waterfall chart of the page: what it shows and the data to draw. */
+interface WaterfallView {
+  /** What it shows, in a sentence (its heading and the name of the drawing). */
+  readonly label: string;
+  readonly categories: readonly string[];
+  readonly series: readonly ChartSeries[];
+}
 
 /** A table of the page: its title, the heading of its first column and its lines. */
 interface Block {
@@ -42,6 +52,8 @@ interface Block {
   readonly title: string;
   readonly heading: string;
   readonly lines: readonly CompareLine[];
+  /** The waterfall above the table, from the total of A to the total of B by row; `null` for the tables that have none. */
+  readonly waterfall: WaterfallView | null;
 }
 
 /** A ranking of the page: its ten best of A and the ten best of B that are not among them. */
@@ -51,6 +63,8 @@ interface RankingBlock {
   readonly heading: string;
   readonly top: readonly CompareLine[];
   readonly onlyB: readonly CompareLine[];
+  /** The waterfall above the tables; `null` for the rankings that have none. */
+  readonly waterfall: WaterfallView | null;
 }
 
 /**
@@ -62,6 +76,12 @@ interface RankingBlock {
  * store and operator. Every figure has A, B, the difference `B − A` and the change in percent
  * (empty when A is 0), the direction written with a sign and a glyph and not by colour alone. The
  * export has the same tables.
+ *
+ * Three waterfall charts go from the sold of A to the sold of B, each step with its signed amount
+ * (written, not only coloured): under the totals, in two effects (the number of sales and the
+ * average ticket, split symmetrically); above the stores and the categories, by contribution (the
+ * ten that changed the most and a step for all the others). They use only the answers the page
+ * already reads and are not in the export.
  */
 @Component({
   selector: 'fc-stats-compare',
@@ -196,6 +216,51 @@ export class Compare {
   );
   protected readonly formatMoney = this.money.value;
 
+  /**
+   * A waterfall to draw: the data of the model with its texts; while the answer is being read, an
+   * empty one (the chart shows its loading state); `null` when there is nothing to show.
+   */
+  private waterfallView(data: WaterfallData | null, label: string): WaterfallView | null {
+    if (data === null) {
+      return this.read.loading() ? { label, categories: [], series: [] } : null;
+    }
+    return {
+      label,
+      categories: data.categories,
+      series: [{ name: this.i18n.t('STATS.COMPARE.WATERFALL.SERIES'), values: data.values }],
+    };
+  }
+
+  /** The names of the first and last step of a waterfall by contribution. */
+  private contribution(
+    result: CompareResult | undefined,
+    dimension: StatsDimension,
+    measure: StatsMeasure,
+    label: string,
+  ): WaterfallView | null {
+    return this.waterfallView(
+      contributionWaterfall(result, measure, (row) => this.label(dimension, row), {
+        a: this.i18n.t('STATS.COMPARE.WATERFALL.START'),
+        b: this.i18n.t('STATS.COMPARE.WATERFALL.END'),
+        others: this.i18n.t('STATS.OTHERS'),
+      }),
+      label,
+    );
+  }
+
+  /** From the sold of A to the sold of B in the effect of the number of sales and the one of the average ticket. */
+  protected readonly ticketSteps = computed(() =>
+    this.waterfallView(
+      ticketWaterfall(this.results()['total']?.totals, {
+        a: this.i18n.t('STATS.COMPARE.WATERFALL.START'),
+        volume: this.i18n.t('STATS.COMPARE.WATERFALL.VOLUME'),
+        ticket: this.i18n.t('STATS.COMPARE.WATERFALL.TICKET'),
+        b: this.i18n.t('STATS.COMPARE.WATERFALL.END'),
+      }),
+      this.i18n.t('STATS.COMPARE.WATERFALL.TICKET_TITLE'),
+    ),
+  );
+
   /** The ten best of A, with B beside, and the ten best of B that A does not have, for each ranking. */
   protected readonly rankings = computed<readonly RankingBlock[]>(() =>
     RANKINGS.map((spec) => {
@@ -210,6 +275,15 @@ export class Compare {
         heading: this.i18n.t(`STATS.COLUMN.${spec.dimension}`),
         top: this.lines(ranked.top, spec.dimension, 'lineRevenue'),
         onlyB: this.lines(ranked.onlyB, spec.dimension, 'lineRevenue'),
+        waterfall:
+          spec.id === 'categories'
+            ? this.contribution(
+                result,
+                spec.dimension,
+                'lineRevenue',
+                this.i18n.t('STATS.COMPARE.WATERFALL.CATEGORIES_TITLE'),
+              )
+            : null,
       };
     }),
   );
@@ -241,6 +315,15 @@ export class Compare {
                   this.money,
                 ),
               ],
+        waterfall:
+          spec.id === 'places'
+            ? this.contribution(
+                result,
+                spec.dimension,
+                'revenue',
+                this.i18n.t('STATS.COMPARE.WATERFALL.PLACES_TITLE'),
+              )
+            : null,
       };
     }),
   );

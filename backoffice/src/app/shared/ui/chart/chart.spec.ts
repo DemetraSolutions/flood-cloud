@@ -387,6 +387,17 @@ describe('Chart', () => {
       expect(lastOption()['series'][0].markLine.data[0]).toMatchObject({ yAxis: 80 });
     });
 
+    it('writes the changes of a waterfall with their sign and the two totals without', async () => {
+      configure();
+      const { fixture, host, root } = await render();
+      host.kind.set('waterfall');
+      host.categories.set(['Da', 'Su', 'Giù', 'A']);
+      host.series.set([{ name: 'Venduto', values: [10, 5, -3, 12] }]);
+      await settle(fixture);
+      const cells = [...root.querySelectorAll('tbody td')].map((td) => td.textContent);
+      expect(cells).toEqual(['10 €', '+5 €', '−3 €', '12 €']);
+    });
+
     it('shows a dash for the values a series does not have', async () => {
       configure();
       const { fixture, host, root } = await render();

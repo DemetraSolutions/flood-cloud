@@ -1,4 +1,4 @@
-import { buildChartOption, ChartSpec } from './chart-options';
+import { buildChartOption, ChartSpec, signedText } from './chart-options';
 import { ChartTheme } from './chart.types';
 
 const theme: ChartTheme = {
@@ -501,6 +501,141 @@ describe('buildChartOption', () => {
     it('has no value without series', () => {
       const option = build({ kind: 'treemap', data: { categories: ['A'], series: [] } });
       expect(option['series'][0].data[0]).toMatchObject({ name: 'A', value: 0 });
+    });
+  });
+
+  describe('waterfall', () => {
+    const money = (value: number) => `${value} €`;
+    const wf = (values: (number | null)[], categories?: string[]) =>
+      build({
+        kind: 'waterfall',
+        format: money,
+        data: {
+          categories: categories ?? values.map((_, index) => `C${index}`),
+          series: [{ name: 'Venduto', values }],
+        },
+      });
+    const data = (option: Record<string, any>, index: number): number[] =>
+      option['series'][index].data.map((item: any) =>
+        typeof item === 'number' ? item : item.value,
+      );
+
+    it('draws the totals from zero and each change between the running totals', () => {
+      const option = wf([100, 30, -50, 80]);
+      expect(option['tooltip'].trigger).toBe('axis');
+      expect(option['legend']).toBeUndefined();
+      // bases (positive side), rises, bases (negative side), falls
+      expect(data(option, 0)).toEqual([0, 100, 80, 0]);
+      expect(data(option, 1)).toEqual([100, 30, 50, 80]);
+      expect(data(option, 2)).toEqual([0, 0, 0, 0]);
+      expect(data(option, 3)).toEqual([0, 0, 0, 0]);
+      expect(
+        option['series'].slice(0, 4).every((series: any) => series.stack === 'waterfall'),
+      ).toBe(true);
+    });
+
+    it('hides the helper series and keeps the visible one named', () => {
+      const option = wf([10, 5, 15]);
+      expect(option['series'][0]).toMatchObject({
+        silent: true,
+        itemStyle: { color: 'transparent' },
+      });
+      expect(option['series'][2]).toMatchObject({
+        silent: true,
+        itemStyle: { color: 'transparent' },
+      });
+      expect(option['series'][1].name).toBe('Venduto');
+      expect(option['series'][1].silent).toBe(false);
+    });
+
+    it('colors totals with the palette, rises good, falls bad and no change muted', () => {
+      const option = wf([100, 10, -20, 0, 90]);
+      const colors = option['series'][1].data.map((item: any) => item.itemStyle.color);
+      expect(colors).toEqual(['#a', '#00aa00', '#aa0000', '#555555', '#a']);
+    });
+
+    it('splits a bar that crosses zero in a positive and a negative piece', () => {
+      // 20 -> -30 (change -50): low -30, high 20
+      const option = wf([20, -50, -30]);
+      expect(data(option, 0)).toEqual([0, 0, 0]);
+      expect(data(option, 1)).toEqual([20, 20, 0]);
+      expect(data(option, 2)).toEqual([0, 0, 0]);
+      expect(data(option, 3)).toEqual([0, -30, -30]);
+    });
+
+    it('draws a range below zero with a negative base', () => {
+      // -10 -> -40 -> end -40
+      const option = wf([-10, -30, -40]);
+      expect(data(option, 0)).toEqual([0, 0, 0]);
+      expect(data(option, 1)).toEqual([0, 0, 0]);
+      expect(data(option, 2)).toEqual([0, -10, 0]);
+      expect(data(option, 3)).toEqual([-10, -30, -40]);
+    });
+
+    it('writes the signed change above each bar and the totals without sign', () => {
+      const option = wf([100, 30, -50, 0, 80]);
+      const label = option['series'][4].label.formatter;
+      expect([0, 1, 2, 3, 4].map((dataIndex) => label({ dataIndex }))).toEqual([
+        '100 €',
+        '+30 €',
+        '−50 €',
+        '0 €',
+        '80 €',
+      ]);
+      expect(label({ dataIndex: 99 })).toBe('');
+      expect(option['series'][4].data).toEqual([100, 130, 130, 80, 80]);
+    });
+
+    it('writes category and signed value in the tooltip, escaped', () => {
+      const option = wf([100, -50, 50], ['Start', 'A <b>', 'End']);
+      const tip = (dataIndex: number) => option['tooltip'].formatter([{ dataIndex }]);
+      expect(tip(0)).toBe('<strong>Start</strong><br/>100 €');
+      expect(tip(1)).toBe('<strong>A &lt;b&gt;</strong><br/>−50 €');
+      expect(tip(2)).toBe('<strong>End</strong><br/>50 €');
+      expect(option['tooltip'].formatter([])).toBe('<strong>Start</strong><br/>100 €');
+    });
+
+    it('treats a missing value as zero and sums without float noise', () => {
+      const option = wf([0.1, 0.2, null, 0.3]);
+      expect(data(option, 1)).toEqual([0.1, 0.2, 0, 0.3]);
+      expect(option['series'][4].data[2]).toBe(0.3);
+    });
+
+    it('slants every name and truncates long ones', () => {
+      expect(wf([1, 1, 1, 1])['xAxis'].axisLabel).toMatchObject({
+        rotate: 30,
+        interval: 0,
+        overflow: 'truncate',
+      });
+    });
+
+    it('labels the bars from points with no size, so ECharts draws the labels', () => {
+      expect(wf([1, 1, 1, 1])['series'][4]).toMatchObject({
+        symbol: 'circle',
+        symbolSize: 0,
+        labelLayout: { hideOverlap: true },
+      });
+    });
+
+    it('uses the format of the series and survives having no series', () => {
+      const option = build({
+        kind: 'waterfall',
+        data: {
+          categories: ['A', 'B'],
+          series: [{ name: 'S', values: [1, 2], format: (value) => `${value}!` }],
+        },
+      });
+      expect(option['series'][4].label.formatter({ dataIndex: 1 })).toBe('2!');
+      const empty = build({ kind: 'waterfall', data: { categories: [], series: [] } });
+      expect(empty['series'][1]).toMatchObject({ name: '', data: [] });
+      expect(empty['tooltip'].formatter([])).toBe('<strong></strong><br/>');
+    });
+  });
+
+  describe('signedText', () => {
+    it('signs a rise, a fall with the real minus sign, and not zero', () => {
+      const text = (value: number) => signedText(value, (v) => `${v} €`);
+      expect([text(3), text(-3), text(0)]).toEqual(['+3 €', '−3 €', '0 €']);
     });
   });
 

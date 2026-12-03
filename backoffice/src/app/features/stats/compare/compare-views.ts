@@ -374,8 +374,8 @@ const CENTS = 100;
 /** The percentage is rounded to 2 decimals. */
 const PERCENT_SCALE = 100;
 
-/** `numerator / denominator` rounded half away from zero, on whole numbers. */
-function roundedQuotient(numerator: bigint, denominator: bigint): bigint {
+/** `numerator / denominator` rounded half away from zero, on whole numbers (the denominator is not 0). */
+export function roundedQuotient(numerator: bigint, denominator: bigint): bigint {
   const sign = numerator < 0n !== denominator < 0n ? -1n : 1n;
   const [n, d] = [
     numerator < 0n ? -numerator : numerator,

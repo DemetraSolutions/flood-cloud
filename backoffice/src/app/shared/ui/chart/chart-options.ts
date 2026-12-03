@@ -39,6 +39,120 @@ function tooltipValue(value: unknown, format: (value: number) => string): string
   return typeof number === 'number' ? format(number) : String(number);
 }
 
+/**
+ * A value with its sign, so that a change never depends on colour alone: "+" for a rise, the real
+ * minus sign for a fall, nothing for zero.
+ *
+ * @param value The value.
+ * @param format Writes the magnitude.
+ */
+export function signedText(value: number, format: (value: number) => string): string {
+  return value > 0 ? `+${format(value)}` : value < 0 ? `−${format(-value)}` : format(0);
+}
+
+/** A bar of a waterfall: the range it covers, the value it stands for and whether it is a total. */
+interface WaterfallStep {
+  readonly low: number;
+  readonly high: number;
+  readonly value: number;
+  readonly total: boolean;
+}
+
+/** Rounds away the float noise of adding amounts. */
+function tidy(value: number): number {
+  return Math.round(value * 1e6) / 1e6;
+}
+
+/** The bars of a waterfall: the totals from 0, each change from the running total to the new one. */
+function waterfallSteps(values: readonly (number | null)[]): WaterfallStep[] {
+  let running = 0;
+  return values.map((raw, index) => {
+    const value = raw ?? 0;
+    const total = index === 0 || index === values.length - 1;
+    const from = total ? 0 : running;
+    const to = total ? value : tidy(running + value);
+    running = to;
+    return { low: Math.min(from, to), high: Math.max(from, to), value, total };
+  });
+}
+
+/**
+ * A waterfall: stacked bars with invisible helpers. A bar that crosses zero is drawn in two pieces
+ * (ECharts stacks the positive and the negative parts apart), so each piece has its own helper.
+ * The text above each bar (and in the tooltip) is the signed change, the totals have none.
+ */
+function waterfall(spec: ChartSpec) {
+  const [source] = spec.data.series;
+  const steps = waterfallSteps(source?.values ?? []);
+  const format = formatOf(spec, source);
+  const text = (step: WaterfallStep | undefined) =>
+    step === undefined ? '' : step.total ? format(step.value) : signedText(step.value, format);
+  const color = (step: WaterfallStep) =>
+    step.total
+      ? spec.theme.palette[0]
+      : step.value > 0
+        ? spec.theme.good
+        : step.value < 0
+          ? spec.theme.bad
+          : spec.theme.textMuted;
+  const piece = (pick: (step: WaterfallStep) => number, visible: boolean) => ({
+    type: 'bar',
+    stack: 'waterfall',
+    barMaxWidth: 40,
+    silent: !visible,
+    data: steps.map((step) =>
+      visible ? { value: tidy(pick(step)), itemStyle: { color: color(step) } } : tidy(pick(step)),
+    ),
+    ...(visible ? {} : { itemStyle: { color: 'transparent' } }),
+  });
+  const rise = (step: WaterfallStep) => Math.max(step.high, 0) - Math.max(step.low, 0);
+  const fall = (step: WaterfallStep) => Math.min(step.low, 0) - Math.min(step.high, 0);
+  return {
+    grid: { left: 8, right: 16, top: 32, bottom: 8, containLabel: true },
+    xAxis: {
+      ...categoryAxis(spec, false),
+      axisLabel: {
+        ...axisText(spec.theme),
+        interval: 0,
+        // The names of the steps are long (a category, an effect): slanted, they never overlap.
+        rotate: 30,
+        width: 110,
+        overflow: 'truncate' as const,
+      },
+    },
+    yAxis: valueAxis(spec, format),
+    series: [
+      piece((step) => Math.max(step.low, 0), false),
+      { ...piece(rise, true), name: source?.name ?? '' },
+      piece((step) => Math.min(step.high, 0), false),
+      piece(fall, true),
+      {
+        type: 'line',
+        silent: true,
+        // A point with no size, not `symbol: 'none'`: ECharts draws no label for a missing symbol.
+        symbol: 'circle',
+        symbolSize: 0,
+        lineStyle: { opacity: 0 },
+        data: steps.map((step) => step.high),
+        // On a narrow chart the labels of many steps would overlap: the ones that do are hidden
+        // (the tooltip and the data table still have every value).
+        labelLayout: { hideOverlap: true },
+        label: {
+          show: true,
+          position: 'top' as const,
+          color: spec.theme.textMuted,
+          fontFamily: spec.theme.fontFamily,
+          formatter: (params: { dataIndex: number }) => text(steps[params.dataIndex]),
+        },
+      },
+    ],
+    tooltipFormatter: (params: { dataIndex: number }[]) => {
+      const index = params[0]?.dataIndex ?? 0;
+      return `<strong>${escapeHtml(spec.data.categories[index] ?? '')}</strong><br/>${escapeHtml(text(steps[index]))}`;
+    },
+  };
+}
+
 function axisText(theme: ChartTheme) {
   return { color: theme.textMuted, fontFamily: theme.fontFamily };
 }
@@ -366,6 +480,7 @@ export function buildChartOption(spec: ChartSpec): EChartsCoreOption {
     heatmap,
     scatter,
     treemap,
+    waterfall,
     line: cartesian,
     'area-100': cartesian,
     bar: cartesian,

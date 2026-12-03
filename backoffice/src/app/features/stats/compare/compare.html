@@ -39,6 +39,20 @@
         [loading]="read.loading() && total().length === 0"
       />
     </section>
+    @if (ticketSteps(); as waterfall) {
+      <section>
+        <h2>{{ waterfall.label }}</h2>
+        <p class="note">{{ 'STATS.COMPARE.WATERFALL.TICKET_NOTE' | t }}</p>
+        <fc-chart
+          kind="waterfall"
+          [categories]="waterfall.categories"
+          [series]="waterfall.series"
+          [label]="waterfall.label"
+          [format]="formatMoney"
+          [loading]="waterfall.categories.length === 0"
+        />
+      </section>
+    }
     <section>
       <h2>{{ 'STATS.COMPARE.SECTION.byDay' | t }}</h2>
       <p class="note">{{ 'STATS.COMPARE.DAYS_NOTE' | t }}</p>
@@ -54,6 +68,17 @@
     @for (ranking of rankings(); track ranking.id) {
       <section>
         <h2>{{ ranking.title }}</h2>
+        @if (ranking.waterfall; as waterfall) {
+          <h3>{{ waterfall.label }}</h3>
+          <fc-chart
+            kind="waterfall"
+            [categories]="waterfall.categories"
+            [series]="waterfall.series"
+            [label]="waterfall.label"
+            [format]="formatMoney"
+            [loading]="waterfall.categories.length === 0"
+          />
+        }
         <h3>{{ 'STATS.COMPARE.TOP_A' | t }}</h3>
         <fc-stats-compare-table
           [caption]="ranking.title + ' - ' + ('STATS.COMPARE.TOP_A' | t)"
@@ -74,6 +99,17 @@
     @for (block of breakdowns(); track block.id) {
       <section>
         <h2>{{ block.title }}</h2>
+        @if (block.waterfall; as waterfall) {
+          <h3>{{ waterfall.label }}</h3>
+          <fc-chart
+            kind="waterfall"
+            [categories]="waterfall.categories"
+            [series]="waterfall.series"
+            [label]="waterfall.label"
+            [format]="formatMoney"
+            [loading]="waterfall.categories.length === 0"
+          />
+        }
         <fc-stats-compare-table
           [caption]="block.title"
           [heading]="block.heading"

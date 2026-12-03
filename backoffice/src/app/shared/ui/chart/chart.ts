@@ -17,13 +17,13 @@ import { EmptyState } from '../empty-state/empty-state';
 import { ErrorState } from '../error-state/error-state';
 import { Skeleton } from '../skeleton/skeleton';
 import { uniqueId } from '../unique-id';
-import { buildChartOption } from './chart-options';
+import { buildChartOption, signedText } from './chart-options';
 import { CHART_RUNTIME, ChartInstance } from './chart-runtime';
 import { readChartTheme } from './chart-theme';
 import { ChartGuide, ChartKind, ChartSeries } from './chart.types';
 
 /**
- * A chart (line, bars, horizontal bars, stacked shares, heat map, treemap, scatter) over data that is already prepared: it
+ * A chart (line, bars, horizontal bars, stacked shares, heat map, treemap, scatter, waterfall) over data that is already prepared: it
  * knows nothing of the domain. The drawing is done by ECharts, loaded on demand, in SVG.
  *
  * - **Theme.** Colors are read from the design tokens (`--color-*`, `--chart-1` … `--chart-6`) on
@@ -105,7 +105,11 @@ export class Chart {
         if (value === null) {
           return '–';
         }
-        const text = (series.format ?? this.format())(value);
+        const format = series.format ?? this.format();
+        // The changes of a waterfall carry their sign; its two totals (first and last) do not.
+        const change =
+          this.kind() === 'waterfall' && index > 0 && index < this.categories().length - 1;
+        const text = change ? signedText(value, format) : format(value);
         // A share is read with the amount it stands for.
         const amount = this.kind() === 'area-100' ? series.labels?.[index] : undefined;
         return amount === undefined ? text : `${text} (${amount})`;

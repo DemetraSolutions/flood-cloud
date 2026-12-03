@@ -6981,6 +6981,17 @@
       "ONLY_B": "Nei primi 10 di B ma non in quelli di A",
       "UNNAMED_PRODUCT": "Prodotto eliminato",
       "UNNAMED_DEPARTMENT": "Reparto eliminato",
+      "WATERFALL": {
+        "SERIES": "Venduto e variazioni",
+        "START": "Venduto A",
+        "END": "Venduto B",
+        "VOLUME": "Effetto numero di scontrini",
+        "TICKET": "Effetto scontrino medio",
+        "TICKET_TITLE": "Dal venduto di A al venduto di B",
+        "TICKET_NOTE": "La differenza si divide in due effetti: quanto viene dal numero diverso di scontrini e quanto dallo scontrino medio diverso. La ripartizione è simmetrica: i due effetti sommati danno esattamente la differenza.",
+        "PLACES_TITLE": "Dal venduto di A al venduto di B per punto vendita",
+        "CATEGORIES_TITLE": "Dal venduto di A al venduto di B per categoria"
+      },
       "SECTION": {
         "total": "Totali",
         "byDay": "Venduto per giorno",

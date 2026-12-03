@@ -154,7 +154,7 @@ async function openPage(url = BASE, users: object[] | 'fail' = [user(U1)]) {
         (node) => node.querySelector('h2')!.textContent!.trim() === title,
       )!,
     cells: (node: Element) =>
-      [...node.querySelectorAll('tbody tr')].map((tr) =>
+      [...node.querySelectorAll('fc-stats-compare-table tbody tr')].map((tr) =>
         [...tr.children].map((cell) =>
           cell.textContent!.replace(/[  ]/g, ' ').replace(/\s+/g, ' ').trim(),
         ),
@@ -410,6 +410,90 @@ describe('Compare', () => {
     expect(
       page.cells(page.section('STATS.COMPARE.SECTION.operators')).map((line) => line[0]),
     ).toEqual(['Rossi', 'STATS.OPERATOR.HIDDEN', 'STATS.OTHERS', 'STATS.COMPARE.TOTAL']);
+  });
+
+  describe('waterfalls', () => {
+    const charts = (page: { section: (title: string) => Element }, title: string) =>
+      [...page.section(title).querySelectorAll('fc-chart')].map(
+        (node) =>
+          (node as unknown as { __ngContext__: unknown }) && node.getAttribute('ng-reflect-kind'),
+      );
+
+    it('shows under the totals the way from the sold of A to the sold of B in two effects', async () => {
+      const page = await openPage();
+      await page.answer();
+      const view = page.instance()['ticketSteps']();
+      expect(view.label).toBe('STATS.COMPARE.WATERFALL.TICKET_TITLE');
+      expect(view.categories).toEqual([
+        'STATS.COMPARE.WATERFALL.START',
+        'STATS.COMPARE.WATERFALL.VOLUME',
+        'STATS.COMPARE.WATERFALL.TICKET',
+        'STATS.COMPARE.WATERFALL.END',
+      ]);
+      const [start, volume, ticket, end] = view.series[0].values as number[];
+      expect([start, end]).toEqual([100, 150]);
+      expect(Math.round((start! + volume! + ticket!) * 100)).toBe(end! * 100);
+      const section = page.section('STATS.COMPARE.WATERFALL.TICKET_TITLE');
+      expect(section.querySelector('fc-chart')).not.toBeNull();
+      expect(section.querySelector('.note')!.textContent).toContain(
+        'STATS.COMPARE.WATERFALL.TICKET_NOTE',
+      );
+    });
+
+    it('shows by store and by category the rows that changed, with a step for the rest', async () => {
+      const page = await openPage();
+      await page.answer();
+      const places = page.section('STATS.COMPARE.SECTION.places');
+      expect(places.querySelector('fc-chart')).not.toBeNull();
+      expect(places.querySelector('h3')!.textContent).toContain(
+        'STATS.COMPARE.WATERFALL.PLACES_TITLE',
+      );
+      const byPlace = page
+        .instance()
+        ['breakdowns']()
+        .find((block: any) => block.id === 'places');
+      expect(byPlace.waterfall.categories).toEqual([
+        'STATS.COMPARE.WATERFALL.START',
+        'Bar Roma',
+        'STATS.COMPARE.WATERFALL.END',
+      ]);
+      expect(byPlace.waterfall.series[0].values).toEqual([101, -20, 81]);
+      const byCategory = page
+        .instance()
+        ['rankings']()
+        .find((block: any) => block.id === 'categories');
+      expect(byCategory.waterfall.categories).toEqual([
+        'STATS.COMPARE.WATERFALL.START',
+        'Vini',
+        'STATS.OTHERS',
+        'STATS.COMPARE.WATERFALL.END',
+      ]);
+      expect(
+        page.section('STATS.COMPARE.SECTION.categories').querySelector('fc-chart'),
+      ).not.toBeNull();
+    });
+
+    it('has no waterfall in the other tables', async () => {
+      const page = await openPage();
+      await page.answer();
+      for (const id of ['products', 'departments']) {
+        expect(page.section(`STATS.COMPARE.SECTION.${id}`).querySelector('fc-chart')).toBeNull();
+      }
+      for (const id of ['companies', 'operators']) {
+        expect(page.section(`STATS.COMPARE.SECTION.${id}`).querySelector('fc-chart')).toBeNull();
+      }
+    });
+
+    it('shows them empty and loading while the answer is read, and none when there is nothing', async () => {
+      const page = await openPage();
+      const loading = page.instance()['ticketSteps']();
+      expect(loading.categories).toEqual([]);
+      expect(page.instance()['breakdowns']()[1].waterfall.categories).toEqual([]);
+      await page.answer({ ...answerOf(), results: {} });
+      expect(page.instance()['ticketSteps']()).toBeNull();
+      expect(page.instance()['breakdowns']()[1].waterfall).toBeNull();
+      expect(page.root.querySelector('fc-chart[kind="waterfall"]')).toBeNull();
+    });
   });
 
   it('shows empty tables for the queries the answer does not have', async () => {
