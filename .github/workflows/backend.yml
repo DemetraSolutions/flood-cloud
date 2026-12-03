@@ -8,7 +8,7 @@ name: backend
 on:
   pull_request:
     branches: [main]
-    paths: ["backend/**", "stats-service/src/auth/**", ".github/workflows/backend.yml"]
+    paths: ["backend/**", "stats-service/src/auth/**", "stats-service/src/crm/paths.ts", "stats-service/src/crm/catalog.ts", ".github/workflows/backend.yml"]
   push:
     branches: [main]
     paths: ["backend/**", ".github/workflows/backend.yml"]

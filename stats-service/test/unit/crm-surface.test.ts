@@ -17,7 +17,7 @@ test('only the CRM module builds CRM paths; the token and the server only check 
   const mentions = (pattern: RegExp): string[] => files.filter((file) => pattern.test(file.text)).map((file) => file.path).sort();
   // the paths of the CRM
   assert.ok(mentions(/\/crm\//).every((path) => ['auth/internal-token.ts', 'crm/route.ts', 'crm/schema.ts', 'http/server.ts', 'routes.ts'].includes(path)));
-  assert.ok(mentions(/CRM_ROUTE_PREFIX/).every((path) => ['auth/internal-token.ts', 'crm/route.ts', 'http/server.ts'].includes(path)));
+  assert.ok(mentions(/CRM_ROUTE_PREFIX/).every((path) => ['auth/internal-token.ts', 'crm/paths.ts', 'crm/route.ts', 'http/server.ts'].includes(path)));
   // nothing outside the CRM imports from it but the composition of the routes
   const importers = mentions(/from '(\.\.?\/)+crm\//).filter((path) => !path.startsWith('crm/'));
   assert.deepEqual(importers, ['routes.ts']);

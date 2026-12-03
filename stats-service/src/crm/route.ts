@@ -29,31 +29,10 @@ import type { CrmFormat } from './schema.ts';
 import { resolveScope } from './scan.ts';
 import { readCustomers, readOverview } from './service.ts';
 import type { CrmEnvironment } from './service.ts';
-import { CRM_ROUTE_PREFIX } from '../auth/internal-token.ts';
 import { DEFAULT_TIME_ZONE } from '../semantic/accounting-day.ts';
+import { CRM_PATHS } from './paths.ts';
 
-/** The paths of the CRM routes. */
-export const CRM_PATHS = Object.freeze({
-  customers: `${CRM_ROUTE_PREFIX}customers`,
-  customersStream: `${CRM_ROUTE_PREFIX}customers/stream`,
-  customersExport: `${CRM_ROUTE_PREFIX}customers/export`,
-  customersExportStream: `${CRM_ROUTE_PREFIX}customers/export/stream`,
-  customer: `${CRM_ROUTE_PREFIX}customer`,
-  customerStream: `${CRM_ROUTE_PREFIX}customer/stream`,
-  overview: `${CRM_ROUTE_PREFIX}overview`,
-  overviewStream: `${CRM_ROUTE_PREFIX}overview/stream`,
-  overviewExport: `${CRM_ROUTE_PREFIX}overview/export`,
-  overviewExportStream: `${CRM_ROUTE_PREFIX}overview/export/stream`,
-  birthdays: `${CRM_ROUTE_PREFIX}birthdays`,
-  birthdaysStream: `${CRM_ROUTE_PREFIX}birthdays/stream`,
-  birthdaysExport: `${CRM_ROUTE_PREFIX}birthdays/export`,
-  birthdaysExportStream: `${CRM_ROUTE_PREFIX}birthdays/export/stream`,
-  eligibility: `${CRM_ROUTE_PREFIX}eligibility`,
-  tagsPreview: `${CRM_ROUTE_PREFIX}tags/preview`,
-  tagsPreviewStream: `${CRM_ROUTE_PREFIX}tags/preview/stream`,
-  segmentsPreview: `${CRM_ROUTE_PREFIX}segments/preview`,
-  segmentsPreviewStream: `${CRM_ROUTE_PREFIX}segments/preview/stream`,
-});
+export { CRM_PATHS } from './paths.ts';
 
 /** Where the refusals of a directory, card or export read name their fields. */
 const READ_TAGS: TagRunOptions = { preview: null, segmentPath: 'filters.segment', tagFilterPath: 'filters.tags' };

@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { CRM_PATHS } from '../../../stats-service/src/crm/route.ts';
+import { CRM_PATHS } from '../../../stats-service/src/crm/paths.ts';
 import { CRM_CALLS, CRM_RESOURCES, crmCallPathsOf, crmPathsOf } from '../../src/modules/crm/crm.resources.ts';
 import type { CrmExportResource } from '../../src/modules/crm/crm.resources.ts';
 
