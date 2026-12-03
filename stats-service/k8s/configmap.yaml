@@ -1,6 +1,6 @@
 # Non-secret configuration. Optional variables not listed here use their defaults:
 # see stats-service/.env.example for the full list. MONGODB_STATS_URI (or MONGODB_STATS_URI_<ID>) is
-# a secret (Secret Manager): a read-only Atlas user on the analytics node.
+# a secret (Secret Manager): the analytics node string, the same value as the backend's MONGODB_ANALYTICS_URI.
 apiVersion: v1
 kind: ConfigMap
 metadata:

@@ -2233,7 +2233,7 @@ Quarto componente del monorepo (D-35, `doc/Architecture.md` §5.5): calcolerà l
 | Variabile | Obbligatoria | Regola | Predefinito |
 |---|---|---|---|
 | `APP_ENV`, `DB_NAME_PREFIX` | `APP_ENV` sì | come il backend | – |
-| `MONGODB_STATS_URI` / `MONGODB_STATS_URI_<ID>` | sì, segrete | **una sola** connessione per cluster, verso il nodo analytics con un utente in sola lettura; opzioni del nodo (`readPreferenceTags=nodeType:ANALYTICS`) nella stringa; TLS obbligatorio in produzione | – |
+| `MONGODB_STATS_URI` / `MONGODB_STATS_URI_<ID>` | sì, segrete | **una sola** connessione per cluster, verso il nodo analytics: in produzione lo stesso valore di `MONGODB_ANALYTICS_URI` del backend (D-35 aggiornata il 2026-12-03); opzioni del nodo (`readPreferenceTags=nodeType:ANALYTICS`) nella stringa; TLS obbligatorio in produzione | – |
 | `MONGODB_CLUSTERS`, `MONGODB_COMMON_CLUSTER`, `MONGODB_DEFAULT_GROUP_CLUSTER` | no | stesse regole del backend | cluster singolo `cluster0` |
 | `STATS_READ_PREFERENCE` | no | `secondary` \| `secondaryPreferred` | `secondary` |
 | `MONGODB_MAX_POOL_SIZE`, `MONGODB_SERVER_SELECTION_TIMEOUT_MS` | no | come il backend | 20, 5 000 |
@@ -2270,7 +2270,7 @@ Ogni rifiuto è lo stesso `401 UNAUTHORIZED` con messaggio fisso; il motivo va s
 - Pipeline filtrata su `stats-service/**`: typecheck, test con MongoDB di servizio, audit, secret scanning, build, push e deploy su `main`.
 
 **Prerequisiti manuali prima del primo deploy:**
-1. Utente Atlas in sola lettura (`read` sul common e sui database dei gruppi) e stringa verso il nodo analytics in Secret Manager.
+1. Stringa verso il nodo analytics in Secret Manager come `MONGODB_STATS_URI`: lo stesso valore di `MONGODB_ANALYTICS_URI` del backend (D-35 aggiornata il 2026-12-03; la sola lettura è garantita dal codice, non dall'utente Atlas). Guida completa: `doc/Cloud-Setup.md`.
 2. Coppia di chiavi Ed25519: la pubblica e il suo id nel ConfigMap (senza, il servizio non parte), la privata nel backend (ST4).
 3. Verifica che il cluster applichi le NetworkPolicy: dopo il deploy il servizio deve rispondere dal backend ed essere rifiutato da un altro pod.
 

@@ -39,9 +39,10 @@ export interface Config {
   /** Prefix of every database name (`DB_NAME_PREFIX`). */
   readonly dbNamePrefix: string;
   /**
-   * The read-only connection string of every cluster, by id. Single-cluster mode (`MONGODB_CLUSTERS` unset) has just
+   * The connection string of every cluster, by id (the service only reads through it). Single-cluster mode (`MONGODB_CLUSTERS` unset) has just
    * `cluster0`, from `MONGODB_STATS_URI`; otherwise one entry per listed id, from `MONGODB_STATS_URI_<ID>`.
-   * Each one points at the analytics node with a read-only user (node options live in the string).
+   * Each one points at the analytics node (node options live in the string): in production the same value as the
+   * backend's `MONGODB_ANALYTICS_URI`.
    */
   readonly clusters: ReadonlyMap<ClusterId, Secret>;
   /** Cluster of the common database (`MONGODB_COMMON_CLUSTER`). */
