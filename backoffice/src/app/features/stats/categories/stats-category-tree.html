@@ -61,7 +61,10 @@
               </span>
             </th>
             @for (cell of line.cells; track $index) {
-              <td data-align="end">{{ cell }}</td>
+              <ng-container
+                [ngTemplateOutlet]="number"
+                [ngTemplateOutletContext]="{ $implicit: cell }"
+              />
             }
           </tr>
         }
@@ -70,10 +73,26 @@
         <tr>
           <th scope="row">{{ 'STATS.TOTAL' | t }}</th>
           @for (cell of totals(); track $index) {
-            <td data-align="end">{{ cell }}</td>
+            <ng-container
+              [ngTemplateOutlet]="number"
+              [ngTemplateOutletContext]="{ $implicit: cell }"
+            />
           }
         </tr>
       </tfoot>
     }
   </table>
 </div>
+
+<ng-template #number let-cell>
+  @if (cell.delta; as delta) {
+    <td data-align="end">
+      <span class="with-delta">
+        <span>{{ cell.text }}</span>
+        <span class="delta" fc-stats-delta [change]="delta"></span>
+      </span>
+    </td>
+  } @else {
+    <td data-align="end">{{ cell.text }}</td>
+  }
+</ng-template>

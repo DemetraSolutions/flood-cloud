@@ -1,4 +1,4 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse, HttpStatusCode } from '@angular/common/http';
 import { computed, effect, inject, Service, signal, untracked } from '@angular/core';
 import { ApiData } from '../../core/api/api.types';
 import { GroupContext } from '../../core/groups/group-context';
@@ -33,7 +33,9 @@ export interface GuideSet {
  *
  * - They are dropped on sign-out (the session becomes anonymous) and when the language changes
  *   (the texts are written in the language of the user); the next {@link load} reads them again.
- * - A failed read is not remembered: {@link load} (called when a guide is drawn) may retry.
+ * - A failed read is not remembered: {@link load} (called when a guide is drawn) may retry. A
+ *   `403` is the exception: the user may not read the statistics in that group (a CRM user without
+ *   `stats:read`), so that group is not asked again until a reset or a move to another group.
  * - While the guides load, or if they cannot be read, there are simply none: no error is shown
  *   and the info buttons are not drawn.
  */
@@ -48,6 +50,8 @@ export class StatsGuides {
   private readonly byId = signal<ReadonlyMap<string, Guide> | null>(null);
   private language: Language | null | undefined = undefined;
   private inFlight = false;
+  /** The group that answered `403`: asking it again would only be refused. */
+  private forbiddenIn: string | null = null;
   /** Bumped by every reset: an answer that started before it is dropped when it arrives. */
   private generation = 0;
 
@@ -79,7 +83,12 @@ export class StatsGuides {
     const groupId = this.context.groupId();
     this.byId();
     untracked(() => {
-      if (groupId === null || this.inFlight || this.byId() !== null) {
+      if (
+        groupId === null ||
+        groupId === this.forbiddenIn ||
+        this.inFlight ||
+        this.byId() !== null
+      ) {
         return;
       }
       this.inFlight = true;
@@ -93,10 +102,13 @@ export class StatsGuides {
               this.byId.set(new Map(response.data.guides.map((guide) => [guide.id, guide])));
             }
           },
-          // Deliberate: a failure is not cached and the guides are optional, the next load retries.
-          error: () => {
+          // Deliberate: the guides are optional, so a failure is not shown and only a refusal is remembered.
+          error: (error: HttpErrorResponse) => {
             if (generation === this.generation) {
               this.inFlight = false;
+              if (error.status === HttpStatusCode.Forbidden) {
+                this.forbiddenIn = groupId;
+              }
             }
           },
         });
@@ -115,6 +127,7 @@ export class StatsGuides {
   }
 
   private reset(): void {
+    this.forbiddenIn = null;
     if (this.byId() === null && !this.inFlight) {
       return;
     }

@@ -25,6 +25,7 @@ const PLACES: StatsViewSpec = {
     {
       kind: 'table',
       id: 'places',
+      guide: 'sales.places',
       title: 'STATS.SECTION.BY_PLACE',
       query: 'places',
       columns: ['place', ...TICKET, ...REFUNDS, ...CREDIT_NOTES],
@@ -46,6 +47,7 @@ const DAILY: StatsViewSpec = {
     {
       kind: 'table',
       id: 'daily',
+      guide: 'sales.daily',
       title: 'STATS.SECTION.BY_DAY',
       query: 'daily',
       columns: ['day', ...TICKET, ...REFUNDS],
@@ -54,6 +56,7 @@ const DAILY: StatsViewSpec = {
     {
       kind: 'dayCalendar',
       id: 'calendar',
+      guide: 'sales.calendar',
       title: 'STATS.SECTION.DAY_CALENDAR',
       note: 'STATS.SECTION.DAY_CALENDAR_NOTE',
       query: 'daily',
@@ -74,6 +77,7 @@ const TYPES: StatsViewSpec = {
     {
       kind: 'table',
       id: 'types',
+      guide: 'sales.types',
       title: 'STATS.SECTION.BY_TYPE',
       query: 'types',
       columns: ['documentType', ...TICKET],
@@ -82,6 +86,7 @@ const TYPES: StatsViewSpec = {
     {
       kind: 'summary',
       id: 'excluded',
+      guide: 'sales.excluded',
       title: 'STATS.SECTION.EXCLUDED',
       note: 'STATS.SECTION.EXCLUDED_NOTE',
       counts: true,
@@ -127,6 +132,7 @@ const TYPES: StatsViewSpec = {
     {
       kind: 'table',
       id: 'placeType',
+      guide: 'sales.placeType',
       title: 'STATS.SECTION.PLACE_TYPE',
       query: 'placeType',
       columns: ['place', 'documentType', 'salesCount', 'revenue'],
@@ -149,14 +155,17 @@ const PAYMENTS: StatsViewSpec = {
     {
       kind: 'table',
       id: 'methods',
+      guide: 'payments.methods',
       title: 'STATS.SECTION.METHODS',
       query: 'methods',
       columns: ['paymentChannel', 'paymentAmount'],
       chart: { kind: 'bar-horizontal', measure: 'paymentAmount', sorted: true },
+      rowNote: { value: 'unpaid', note: 'STATS.SECTION.UNPAID_NOTE' },
     },
     {
       kind: 'table',
       id: 'channels',
+      guide: 'payments.channels',
       title: 'STATS.SECTION.CHANNELS',
       query: 'channels',
       columns: ['paymentType', 'salesCount', 'revenue'],
@@ -165,6 +174,7 @@ const PAYMENTS: StatsViewSpec = {
     {
       kind: 'table',
       id: 'placeChannel',
+      guide: 'payments.placeChannel',
       title: 'STATS.SECTION.PLACE_CHANNEL',
       query: 'placeChannel',
       columns: ['place', 'paymentType', 'salesCount', 'revenue'],
@@ -205,6 +215,8 @@ const DISCOUNTS: StatsViewSpec = {
     {
       kind: 'kpi',
       id: 'figures',
+      span: 'half',
+      guide: 'sales.discountFigures',
       title: 'STATS.SECTION.DISCOUNT_FIGURES',
       query: 'discounts',
       measures: ['discountedSales', 'averageDiscount', 'discount', 'surcharge', 'surchargeCount'],
@@ -213,6 +225,8 @@ const DISCOUNTS: StatsViewSpec = {
     {
       kind: 'summary',
       id: 'forms',
+      span: 'half',
+      guide: 'sales.discountForms',
       title: 'STATS.SECTION.DISCOUNT_FORMS',
       counts: false,
       rows: [
@@ -232,6 +246,7 @@ const DISCOUNTS: StatsViewSpec = {
     {
       kind: 'table',
       id: 'byPlace',
+      guide: 'sales.discountsByPlace',
       title: 'STATS.SECTION.DISCOUNTS_BY_PLACE',
       query: 'byPlace',
       columns: [
@@ -248,6 +263,7 @@ const DISCOUNTS: StatsViewSpec = {
     {
       kind: 'table',
       id: 'byOperator',
+      guide: 'sales.discountsByOperator',
       title: 'STATS.SECTION.DISCOUNTS_BY_OPERATOR',
       query: 'byOperator',
       columns: ['operator', 'place', 'discountedSales', 'discount', 'revenue', 'discountRate'],

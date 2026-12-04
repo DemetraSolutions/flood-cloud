@@ -14,7 +14,6 @@ import {
 } from './compare-views';
 import { cmp } from '../../../../testing/compare';
 
-
 const row = (key: string, a: number, b: number, extra: Partial<CompareRow> = {}): CompareRow => ({
   product: key,
   values: { lineRevenue: cmp(a, b) },

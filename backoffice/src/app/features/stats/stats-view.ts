@@ -1,37 +1,71 @@
-import { Component, computed, DestroyRef, effect, inject, input, output } from '@angular/core';
+import {
+  Component,
+  computed,
+  DestroyRef,
+  effect,
+  inject,
+  input,
+  output,
+  signal,
+} from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { TPipe } from '../../core/i18n/t-pipe';
-import { ErrorState } from '../../shared/ui/error-state/error-state';
+import { ToastService } from '../../shared/ui/toast/toast.service';
+import { apiErrorOf } from '../profile/sessions';
 import { comparedAnswer, isCompareResponse } from './stats-compare';
 import { StatsExport } from './stats-export';
+import { StatsExportApi } from './stats-export-api';
+import { fileNameOf } from './stats-export-csv';
 import { StatsFilters } from './stats-filters';
 import { StatsFormat } from './stats-format';
-import { hasDailySeries, sectionsFor, viewWithGrain } from './stats-grain';
+import { sectionsFor, viewWithGrain } from './stats-grain';
 import { grainOf, periodMaxDays } from './stats-period';
-import { StatsProgressBar } from './stats-progress-bar';
-import { injectStatsQuery } from './stats-query';
+import { injectStatsQuery, statsErrorKey } from './stats-query';
+import { STATS_REQUEST, StatsRequestState } from './stats-request';
 import { StatsSection } from './stats-section';
-import { exportSourceOf, ReportTexts, StatsViewSpec } from './stats-spec';
-import { ServerPeriod, StatsFilterBody, StatsRequestFilters, StatsResult } from './stats.types';
+import { exportSourceOf, ReportTexts, sectionExportSourceOf, StatsViewSpec } from './stats-spec';
+import {
+  ServerPeriod,
+  StatsExportSource,
+  StatsFilterBody,
+  StatsRequestFilters,
+  StatsResult,
+} from './stats.types';
+
+/** The state of the request of the {@link StatsView} that provides it, for the cards projected in it. */
+function requestOfView(): StatsRequestState {
+  return inject(StatsView).request;
+}
 
 /**
  * What a page of the statistics shows for one request: it sends the queries of the {@link StatsViewSpec}
  * with the filters of the section (or, with a `period`, with that period and the stores only), draws
- * each block from the answer and offers the export of exactly those blocks (and "Stampa"). While the
- * answer is awaited the blocks show their loading state under a progress bar ("Elaborazione:
- * blocco n di m") with "Annulla"; a cancelled extraction or a failure replaces them with the message
- * and a retry. A page can add `counting` filters to the request and hear which row of which block
- * the user opens. It must run below the shell of the statistics.
+ * each block from the answer in the cards of a grid (a block takes the row or, with `span: 'half'`,
+ * half of it; an analysis with more charts and tables has a card for each, see `StatsSection`) and
+ * offers the export of exactly those blocks (and "Stampa") in the bar above them; each card also
+ * has "Esporta CSV" of its own data only (the file of the server, named after the block and the
+ * period, or a CSV the card makes). Cards the page draws itself can be projected in the grid,
+ * after the blocks: `<fc-widget-card span="full">` (or `half`) as content of the view; a component
+ * projected there reads the state of the request ({@link STATS_REQUEST}: the extraction, a failure,
+ * the subtitle and the comparison) to show it as the cards of the blocks do. Every card
+ * has the period read under its title (with the hours and the reference), and the store by name
+ * when the page reads one. The page reads one
+ * extraction: while it runs every card shows it (the blocks of the server, the time elapsed,
+ * "Annulla"), and a cancelled extraction or a failure is shown in every card with "Riprova" (both
+ * act on the whole page). A page can add `counting` filters to the request and hear which row of
+ * which block the user opens. It must run below the shell of the statistics.
  *
  * Unless the user turned it off ("Confronta con"), the request is a comparison of the period with
  * its reference (the previous period, or the previous year): the blocks draw side B as always and
  * show the change against side A beside it (a page can read the plain query only, or need the
  * comparison: see {@link StatsViewSpec.comparison}). The export is always the plain query. A page with a
- * series by day is read by day, week or month (`grain` in the URL, by day up to 62 days of period).
+ * series by day is read by day, week or month (`grain` in the URL, by day up to 62 days of period):
+ * the card of each series by day offers the choice.
  */
 @Component({
   selector: 'fc-stats-view',
-  imports: [ErrorState, StatsExport, StatsProgressBar, StatsSection, TPipe],
+  imports: [StatsExport, StatsSection],
+  providers: [{ provide: STATS_REQUEST, useFactory: requestOfView }],
   templateUrl: './stats-view.html',
   styleUrl: './stats-view.css',
 })
@@ -39,6 +73,9 @@ export class StatsView {
   private readonly filters = inject(StatsFilters);
   private readonly format = inject(StatsFormat);
   private readonly i18n = inject(I18nService);
+  private readonly exportApi = inject(StatsExportApi);
+  private readonly toast = inject(ToastService);
+  private readonly destroyRef = inject(DestroyRef);
 
   /** The questions and the blocks. Keep it a constant per view: a new object is a new request. */
   readonly view = input.required<StatsViewSpec>();
@@ -52,6 +89,11 @@ export class StatsView {
 
   /** The answers of the page each time a new one arrives (for a page that reads more than the blocks show). */
   readonly answered = output<Readonly<Record<string, StatsResult>>>();
+
+  /** The measure the page keeps (in the URL) for the blocks that offer a choice (the heat map), `null` for their first one. */
+  readonly choice = input<string | null>(null);
+  /** The user chose the measure of a block in its card (the heat map, what the ABC analysis classes by). */
+  readonly choiceChange = output<{ readonly section: string; readonly value: string }>();
 
   private readonly body = computed<StatsFilterBody | null>(() => {
     const period = this.period();
@@ -102,25 +144,21 @@ export class StatsView {
       this.answered.emit(results);
     }
   });
+  /** Time zone of the days of the answer, `null` until there is one. */
+  protected readonly timezone = computed(() => this.answer()?.meta.timezone ?? null);
   /** Opening hour of the first store: where a chart by hour starts. */
   protected readonly startHour = computed(() => this.answer()?.meta.places[0]?.dayStart ?? null);
   private readonly texts: ReportTexts = {
     t: (key) => this.i18n.t(key),
     code: (dimension, value) => this.format.code(dimension, value),
   };
-  private readonly offerGrain = effect(() =>
-    this.filters.grainable.set(hasDailySeries(this.view())),
-  );
-  // The bar offers what this page can do: compare its period (unless it reads the plain query), and read a series by day by week or month.
+  // The bar offers what this page can do: compare its period (unless it reads the plain query).
   private readonly offerComparison = effect(() =>
     this.filters.comparable.set(this.view().comparison !== 'never'),
   );
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => {
-      this.filters.comparable.set(false);
-      this.filters.grainable.set(false);
-    });
+    this.destroyRef.onDestroy(() => this.filters.comparable.set(false));
   }
 
   /** What the export sends: `null` while there is nothing to export (no valid filters, no answer). */
@@ -133,4 +171,129 @@ export class StatsView {
     // A page of analyses that only the page can draw has no file.
     return source.report.sections.length === 0 ? null : source;
   });
+
+  /** The failure of the extraction for the cards, `null` without one (a cancel is not a failure: the cards say it themselves). */
+  protected readonly failure = computed(() =>
+    this.stats.cancelled() ? null : this.stats.errorMessage(),
+  );
+
+  /** How many stores the page reads, `null` for all of them. */
+  protected readonly places = computed(() => this.body()?.places?.length ?? null);
+
+  /** The name of the one store the page reads: the answer names it (or a row of it does); `null` otherwise. */
+  protected readonly placeName = computed(() => {
+    const id = this.body()?.places?.[0];
+    const answer = this.answer();
+    if (this.places() !== 1 || answer === null) {
+      return null;
+    }
+    const named = answer.meta.places.find((place) => place.id === id)?.name;
+    if (typeof named === 'string' && named !== '') {
+      return named;
+    }
+    const row = Object.values(answer.results)
+      .flatMap((result) => result.rows)
+      .find((one) => one['place'] === id && typeof one['placeLabel'] === 'string');
+    return (row?.['placeLabel'] as string | undefined) ?? null;
+  });
+
+  /** The line under the title of every card: the days read, the hours asked and, comparing, the reference. */
+  protected readonly subtitle = computed(() => {
+    const days = this.days();
+    if (days === null) {
+      return null;
+    }
+    const body = this.body();
+    const parts = [this.format.range(days)];
+    if (body?.fromTime !== undefined || body?.toTime !== undefined) {
+      parts.push(
+        this.i18n.t('STATS.CARD.HOURS', { from: body.fromTime ?? '…', to: body.toTime ?? '…' }),
+      );
+    }
+    const reference = this.comparison()?.a.period;
+    if (reference !== undefined) {
+      parts.push(this.i18n.t('STATS.CARD.REFERENCE', { period: this.format.range(reference) }));
+    }
+    return parts.join(' · ');
+  });
+
+  /** The state of the request for the cards the page projects (see {@link STATS_REQUEST}). */
+  readonly request: StatsRequestState = {
+    loading: this.stats.loading,
+    progress: this.stats.progress,
+    cancelled: this.stats.cancelled,
+    error: this.failure,
+    requestId: this.stats.requestId,
+    subtitle: this.subtitle,
+    comparison: this.comparison,
+    cancel: () => this.stats.cancel(),
+    retry: () => this.stats.reload(),
+  };
+
+  /** The blocks that are a series by day in the page as written: their card offers the granularity. */
+  protected readonly grainable = computed(
+    () =>
+      new Set(
+        this.view()
+          .sections.filter((section) =>
+            section.kind === 'shareSeries'
+              ? section.time === 'day'
+              : section.kind === 'table' && section.columns.includes('day'),
+          )
+          .map((section) => section.id),
+      ),
+  );
+
+  /** What the "Esporta CSV" of each block sends, by the `id` of the block; a block a file cannot say has none. */
+  protected readonly sectionExports = computed(() => {
+    const body = this.body();
+    const exports = new Map<string, StatsExportSource>();
+    if (body === null || this.stats.response() === null) {
+      return exports;
+    }
+    const view = this.view();
+    for (const section of view.sections) {
+      const source = sectionExportSourceOf(body, view, section.id, this.texts, this.results());
+      if (source !== null) {
+        exports.set(section.id, source);
+      }
+    }
+    return exports;
+  });
+
+  /** The `id` of the block whose CSV is being made, `null` when none is. */
+  protected readonly exporting = signal<string | null>(null);
+
+  /**
+   * Makes the CSV of one block (one at a time) and saves it; a failure is shown as a toast, in the
+   * words of {@link statsErrorKey}.
+   *
+   * @param id The `id` of the block.
+   */
+  protected exportSection(id: string): void {
+    if (this.exporting() !== null) {
+      return;
+    }
+    // A block offers its CSV only with an answer, which was read for the group in use.
+    const source = this.sectionExports().get(id)!;
+    this.exporting.set(id);
+    this.exportApi
+      .download(
+        this.filters.groupId()!,
+        { ...source, format: 'csv' },
+        'export',
+        fileNameOf(source.report.title, 'csv', this.days()),
+      )
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        error: (error: unknown) => {
+          const failure = apiErrorOf(error);
+          this.toast.error(
+            this.i18n.t(failure === null ? 'ERRORS.GENERIC.MESSAGE' : statsErrorKey(failure)),
+          );
+          this.exporting.set(null);
+        },
+        complete: () => this.exporting.set(null),
+      });
+  }
 }

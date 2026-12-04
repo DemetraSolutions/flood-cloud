@@ -1,0 +1,25 @@
+:host {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-1);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-lg);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+:host([data-tone='good']) {
+  background: var(--color-success-soft);
+  color: var(--color-on-success-soft);
+}
+
+:host([data-tone='bad']) {
+  background: var(--color-danger-soft);
+  color: var(--color-on-danger-soft);
+}
+
+:host([data-tone='none']) {
+  color: var(--color-text-muted);
+}

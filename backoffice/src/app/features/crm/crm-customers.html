@@ -88,7 +88,10 @@
 >
   @if (note(); as text) {
     <div class="notes">
-      <p class="note">{{ text.window }}</p>
+      <div class="heading">
+        <p class="note">{{ text.window }}</p>
+        <fc-stats-guide guide="crm.customerList" />
+      </div>
       <p class="note">{{ text.rfm }}</p>
       @if (text.blunt; as blunt) {
         <p class="note" role="note">{{ blunt }}</p>

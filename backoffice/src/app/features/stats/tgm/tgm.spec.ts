@@ -1,11 +1,19 @@
 import { EMPTY } from 'rxjs';
+import { By } from '@angular/platform-browser';
 import { Router } from '@angular/router';
 import { TestBed } from '@angular/core/testing';
-import { API, backend, failRequest } from '../../../../testing/api';
+import { API, backend, failRequest, failStream } from '../../../../testing/api';
 import {
+  answerGuides,
+  cardControl,
+  compareAnswer,
+  compareResult,
+  compareRow,
   openStatsPage as open,
   plainText as plain,
+  STATS_COMPARE_URL,
   STATS_GROUP,
+  STATS_QUERY_URL,
   statsAnswer,
   statsResult,
   tableCells as cells,
@@ -13,6 +21,8 @@ import {
 } from '../../../../testing/stats';
 import { GroupFeatures } from '../../../core/groups/group-features';
 import { StatsExportApi } from '../stats-export-api';
+import { StatsFilters } from '../stats-filters';
+import { Tgm } from './tgm';
 import { TGM_FILTERS, TGM_VIEWS } from './tgm-views';
 
 const BASE = `/groups/${STATS_GROUP}/stats/tgm`;
@@ -35,8 +45,13 @@ const node = (id: string, name: string, children: unknown[] = []) => ({
 });
 const TREE = [node(C1, 'Tabacchi', [node(C2, 'Sigarette')]), node('c9', 'Bar')];
 
-async function openPage(url: string, options: { tree?: 'fail' } = {}, extra: object[] = []) {
-  const page = await open(url, [FEATURES, ...extra] as never);
+async function openPage(
+  url: string,
+  options: { tree?: 'fail' } = {},
+  extra: object[] = [],
+  guides: Parameters<typeof answerGuides>[0] = [],
+) {
+  const page = await open(url, [FEATURES, ...extra] as never, guides);
   if (options.tree === 'fail') {
     failRequest(backend(), `/v1/groups/${STATS_GROUP}/product-categories/tree`, 'FORBIDDEN');
   } else {
@@ -54,6 +69,8 @@ const bodyOf = (request: { request: { body: unknown } }) =>
 
 describe('Tgm', () => {
   afterEach(() => {
+    // The info buttons of the guides ask for them once they are drawn (the trend only after its answer).
+    answerGuides();
     backend().verify();
     vi.unstubAllGlobals();
   });
@@ -387,17 +404,102 @@ describe('Tgm', () => {
       sent.flush(statsStreamText(statsAnswer({})));
     });
 
-    it('draws nothing of its own until the answer arrives', async () => {
+    it('has its three cards showing the extraction of the page until the answer arrives', async () => {
       const { root, request } = await openPage(`${BASE}?tab=trend`);
-      expect(root.querySelector('fc-stats-trend')).toBeNull();
+      const cards = [...root.querySelectorAll('fc-stats-trend fc-widget-card')];
+      expect(cards.map((card) => card.querySelector('h2')!.textContent)).toEqual([
+        'STATS.TGM.TREND.FIGURES',
+        'STATS.TGM.TREND.BY_KIND',
+        'STATS.TGM.TREND.GAMES',
+      ]);
+      expect(cards.every((card) => card.querySelector('fc-stats-extraction-status') !== null)).toBe(
+        true,
+      );
+      expect(root.querySelector('fc-stats-trend fc-chart')).toBeNull();
+      expect(root.querySelector('fc-stats-trend .actions button')).toBeNull();
       request().flush(statsStreamText(statsAnswer({})));
+    });
+
+    it('stops the extraction from any of its cards, reads again, and shows a failure with "Riprova"', async () => {
+      const { root, request, settle } = await openPage(`${BASE}?tab=trend`);
+      const cards = () => [...root.querySelectorAll('fc-stats-trend fc-widget-card')];
+      const first = request();
+      cards()[0]!.querySelector<HTMLButtonElement>('fc-stats-extraction-status button')!.click();
+      await settle();
+      expect(first.cancelled).toBe(true);
+      cards()[2]!.querySelector<HTMLButtonElement>('.cancelled button')!.click();
+      await settle();
+      failStream(backend(), STATS_QUERY_URL.slice(API.length), 'VALIDATION_ERROR', {
+        headers: { 'X-Request-Id': 'req-tgm' },
+      });
+      await settle();
+      expect(cards().map((card) => card.querySelector('.error-text')?.textContent)).toEqual([
+        'STATS.ERROR.VALIDATION',
+        'STATS.ERROR.VALIDATION',
+        'STATS.ERROR.VALIDATION',
+      ]);
+      expect(cards()[1]!.querySelector('.request-id')!.textContent).toContain('req-tgm');
+      // "Riprova" of every card reads again (a second ask while it runs changes nothing).
+      for (const card of cards()) {
+        card.querySelector<HTMLButtonElement>('.state button')?.click();
+        await settle();
+      }
+      request().flush(statsStreamText(statsAnswer({})));
+      await settle();
+      expect(root.querySelector('fc-stats-trend .error-text')).toBeNull();
+    });
+
+    it('has the change of each total against the reference, none where both are 0', async () => {
+      const { root, settle } = await openPage(`${BASE}?tab=trend&vs=`);
+      const days = { dayIndex: 1, dayA: '2026-10-01', dayB: '2026-11-01' };
+      backend()
+        .expectOne(STATS_COMPARE_URL)
+        .flush(
+          statsStreamText(
+            compareAnswer({
+              kinds: compareResult([
+                compareRow({ ...days, tgmKind: 'games' }, { lineRevenue: [40, 50] }),
+              ]),
+              games: compareResult([
+                compareRow({ ...days, productType: 'games' }, { lineRevenue: [40, 50] }),
+              ]),
+              wins: compareResult([compareRow(days, { winsAmount: [0, 0] })]),
+            }),
+          ),
+        );
+      await settle();
+      const reference = `STATS.COMPARISON.REFERENCE ${JSON.stringify({
+        value: '40,00 €',
+        period: `STATS.COMPARISON.RANGE ${JSON.stringify({ from: '01/10', to: '30/10' })}`,
+      })}`;
+      expect(
+        [...root.querySelectorAll('fc-stats-trend .figure')].map((figure) =>
+          [...figure.querySelectorAll('dd')].map((dd) => plain(dd.textContent!.trim())),
+        ),
+      ).toEqual([
+        ['50,00 €', '▲ +25%', reference],
+        // Both sides are 0: nothing to say.
+        ['0,00 €'],
+        ['50,00 €', '▲ +25%', reference],
+      ]);
     });
 
     it('draws the totals, the sold by kind and the sold, winnings and balance of the games by day', async () => {
       const { answer, root } = await openPage(`${BASE}?tab=trend`);
       await answer(ANSWER);
       const trend = root.querySelector('fc-stats-trend')!;
-      expect(trend.querySelector('h2')!.textContent).toBe('STATS.TGM.TREND.TITLE');
+      const cards = [...trend.querySelectorAll('fc-widget-card')];
+      expect(cards.map((card) => card.getAttribute('data-span'))).toEqual(['full', 'full', 'full']);
+      expect(cards.map((card) => card.querySelector('h2')!.textContent)).toEqual([
+        'STATS.TGM.TREND.FIGURES',
+        'STATS.TGM.TREND.BY_KIND',
+        'STATS.TGM.TREND.GAMES',
+      ]);
+      expect(cards.map((card) => card.querySelector('.subtitle')!.textContent)).toEqual([
+        'STATS.COMPARISON.RANGE {"from":"01/11","to":"30/11"}',
+        'STATS.COMPARISON.RANGE {"from":"01/11","to":"30/11"}',
+        'STATS.COMPARISON.RANGE {"from":"01/11","to":"30/11"}',
+      ]);
       expect(
         [...trend.querySelectorAll('.figure')].map((figure) => plain(figure.textContent!.trim())),
       ).toEqual([
@@ -477,6 +579,118 @@ describe('Tgm', () => {
         }),
       );
       expect(heads(root.querySelector('fc-stats-trend fc-chart')!)[1]).toBe('lotto');
+    });
+
+    it('puts the info button of its guide next to the title, when the server has it', async () => {
+      const { answer, root } = await openPage(
+        `${BASE}?tab=trend`,
+        {},
+        [],
+        [{ id: 'tgm.trend', title: 'Andamento', text: 'Che cosa è.', related: [] }],
+      );
+      await answer(ANSWER);
+      expect(
+        root.querySelectorAll('fc-stats-trend fc-widget-card fc-stats-guide button'),
+      ).toHaveLength(3);
+    });
+
+    it('has no CSV nor the granularity on the two charts of a period with no data', async () => {
+      const { answer, root } = await openPage(`${BASE}?tab=trend`);
+      await answer(
+        statsAnswer({ kinds: statsResult([]), games: statsResult([]), wins: statsResult([]) }),
+      );
+      const [figures, kinds, games] = [...root.querySelectorAll('fc-stats-trend fc-widget-card')];
+      expect(kinds.querySelector('fc-empty-state')).not.toBeNull();
+      expect(games.querySelector('fc-empty-state')).not.toBeNull();
+      expect(kinds.querySelector('.actions button')).toBeNull();
+      expect(figures.querySelector('.actions button')).not.toBeNull();
+    });
+
+    it('reads the granularity the card chooses', async () => {
+      const { answer, root, settle } = await openPage(`${BASE}?tab=trend`);
+      await answer(ANSWER);
+      expect(
+        [...cardControl(root, 'STATS.FILTER.GRAIN')!.options].map((option) => option.value),
+      ).toEqual(['', 'day', 'week', 'month']);
+      expect(root.querySelectorAll('fc-stats-trend label.stats-control')).toHaveLength(2);
+      const select = cardControl(root, 'STATS.FILTER.GRAIN')!;
+      select.value = 'month';
+      select.dispatchEvent(new Event('change'));
+      await settle();
+      const sent = backend().expectOne(STATS_QUERY_URL);
+      expect(body(sent).queries.map((query) => query.dimensions)).toEqual([
+        ['month', 'tgmKind'],
+        ['month', 'productType'],
+        ['month'],
+      ]);
+      expect(cardControl(root, 'STATS.FILTER.GRAIN')!.value).toBe('month');
+      sent.flush(statsStreamText(ANSWER));
+      select.value = '';
+      select.dispatchEvent(new Event('change'));
+      await settle();
+      backend().expectOne(STATS_QUERY_URL).flush(statsStreamText(ANSWER));
+      await settle();
+      expect(cardControl(root, 'STATS.FILTER.GRAIN')!.value).toBe('');
+      const games = root.querySelectorAll<HTMLSelectElement>('fc-stats-trend label select')[1];
+      games.value = 'week';
+      games.dispatchEvent(new Event('change'));
+      await settle();
+      const week = backend().expectOne(STATS_QUERY_URL);
+      expect(body(week).queries[2].dimensions).toEqual(['week']);
+      week.flush(statsStreamText(ANSWER));
+    });
+
+    describe('Esporta CSV', () => {
+      const save = async (index: number, period = true) => {
+        const saveText = vi.fn();
+        const page = await openPage(`${BASE}?tab=trend`, {}, [
+          { provide: StatsExportApi, useValue: { saveText } },
+        ]);
+        await page.answer(ANSWER);
+        if (!period) {
+          page.harness.fixture.debugElement
+            .query(By.directive(Tgm))
+            .injector.get(StatsFilters)
+            .showResolved(null);
+          await page.settle();
+        }
+        const cards = page.root.querySelectorAll('fc-stats-trend fc-widget-card');
+        cards[index].querySelector<HTMLButtonElement>('.actions button:last-of-type')!.click();
+        const [text, , name] = saveText.mock.calls[0] as [string, string, string];
+        return { lines: text.split('\r\n'), name };
+      };
+
+      it('has the three totals in the card of the figures', async () => {
+        const { lines, name } = await save(0);
+        expect(name).toBe('stats-tgm-trend-figures-2026-11-01_2026-11-30.csv');
+        expect(lines.slice(4)).toEqual([
+          '"STATS.TGM.TREND.ITEM";"STATS.TGM.TREND.AMOUNT"',
+          '"STATS.TGM.TREND.TOTAL.games";50,10',
+          '"STATS.TGM.TREND.TOTAL.wins";45,05',
+          '"STATS.TGM.TREND.TOTAL.balance";5,05',
+          '',
+        ]);
+      });
+
+      it('has a row per period and a column per kind in the card of the kinds', async () => {
+        const { lines } = await save(1);
+        expect(lines.slice(4)).toEqual([
+          '"STATS.TGM.TREND.PERIOD";"STATS.TGM.TREND.KIND.tobacco";"STATS.TGM.TREND.KIND.games"',
+          '"1 nov 2026";50,00;20,00',
+          '"2 nov 2026";0,00;30,00',
+          '',
+        ]);
+      });
+
+      it('has the sold, the winnings and the balance in the card of the games, without a period when the page has none', async () => {
+        const { lines, name } = await save(2, false);
+        expect(name).toBe('stats-tgm-trend-games.csv');
+        expect(lines).not.toContain('"STATS.CARD.CSV_PERIOD"');
+        expect(lines.slice(2, 4)).toEqual([
+          '"STATS.TGM.TREND.GAMES"',
+          '"STATS.TGM.TREND.PERIOD";"STATS.TGM.TREND.SOLD";"STATS.TGM.TREND.WINS";"STATS.TGM.TREND.BALANCE"',
+        ]);
+      });
     });
 
     it('is not on the other tabs', async () => {

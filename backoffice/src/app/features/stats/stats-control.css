@@ -1,0 +1,33 @@
+/*
+ * A control of a card of the statistics (the measure of a heat map, the granularity of a series):
+ * the label and the select on one row, never wider than the card. Shared by the components that
+ * draw cards, each loading it with its own styles (it stays in the chunk of the statistics).
+ */
+.stats-control {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.stats-control select {
+  inline-size: auto;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  min-block-size: 2rem;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--input-bg);
+  color: var(--color-text);
+  font: inherit;
+}
+
+.stats-control select:focus-visible {
+  border-color: var(--color-brand);
+  outline: var(--focus-ring-width) solid var(--color-focus);
+  outline-offset: var(--focus-ring-offset);
+}

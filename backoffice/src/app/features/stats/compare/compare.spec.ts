@@ -2,9 +2,11 @@ import { By } from '@angular/platform-browser';
 import { Router } from '@angular/router';
 import { TestBed } from '@angular/core/testing';
 import { API, backend } from '../../../../testing/api';
-import { openStats, STATS_GROUP } from '../../../../testing/stats';
+import { openStats, STATS_GROUP, STATS_GUIDES_URL } from '../../../../testing/stats';
+import { StatsExportApi } from '../stats-export-api';
 import { StatsFilters } from '../stats-filters';
 import { Compare } from './compare';
+import { Guide } from '../stats-guides';
 import { cmp } from '../../../../testing/compare';
 import { CompareAnswer, CompareResult, CompareRow, TOTAL_MEASURES } from './compare-views';
 
@@ -117,8 +119,12 @@ const user = (id: string) => ({
   hiddenInStats: false,
 });
 
-async function openPage(url = BASE, users: object[] | 'fail' = [user(U1)]) {
-  const page = await openStats(url);
+async function openPage(
+  url = BASE,
+  users: object[] | 'fail' = [user(U1)],
+  guides: readonly Guide[] = [],
+) {
+  const page = await openStats(url, { guides });
   const pending = backend().expectOne((request) => request.url === USERS_URL);
   if (users === 'fail') {
     pending.flush(
@@ -150,7 +156,7 @@ async function openPage(url = BASE, users: object[] | 'fail' = [user(U1)]) {
     },
     side: (index: 0 | 1) => page.root.querySelectorAll('fc-stats-compare-side')[index]!,
     section: (title: string) =>
-      [...page.root.querySelectorAll('.sections section')].find(
+      [...page.root.querySelectorAll('.sections fc-widget-card')].find(
         (node) => node.querySelector('h2')!.textContent!.trim() === title,
       )!,
     cells: (node: Element) =>
@@ -198,6 +204,8 @@ describe('Compare', () => {
     expect(filters.scope()).toBe('full');
     backend().match(`${API}/v1/groups/${STATS_GROUP}/stats/query/stream`);
     backend().match(`${API}/v1/groups/${STATS_GROUP}/stats/compare/stream`);
+    // the blocks of the sales page ask for their guides
+    backend().match(STATS_GUIDES_URL);
   });
 
   it('shows two panels, A and B, each with its period, stores and operators', async () => {
@@ -215,9 +223,14 @@ describe('Compare', () => {
   it('writes both periods of the answer, as a range or as a single day', async () => {
     const page = await openPage();
     await page.answer();
-    expect(page.root.querySelector('.periods')!.textContent).toContain('STATS.COMPARE.PERIODS');
-    expect(page.root.querySelector('.periods')!.textContent).toContain('STATS.COMPARE.RANGE');
-    expect(page.root.querySelector('.periods')!.textContent).toContain('5 nov 2026');
+    const subtitles = [...page.root.querySelectorAll('.sections .subtitle')].map(
+      (node) => node.textContent!,
+    );
+    // every card says them
+    expect(subtitles).toHaveLength(page.root.querySelectorAll('.sections fc-widget-card').length);
+    expect(subtitles[0]).toContain('STATS.COMPARE.PERIODS');
+    expect(subtitles[0]).toContain('STATS.COMPARE.RANGE');
+    expect(subtitles[0]).toContain('5 nov 2026');
   });
 
   it('changes the period of one side from its select, in the URL, and asks again', async () => {
@@ -496,11 +509,52 @@ describe('Compare', () => {
     });
   });
 
+  it('puts the info button of its guide next to the title of every block, when the server has it', async () => {
+    const ids = [
+      'compare.total',
+      'compare.ticketWaterfall',
+      'compare.byDay',
+      'compare.rankings',
+      'compare.breakdowns',
+      'compare.contribution',
+    ];
+    const page = await openPage(
+      BASE,
+      [user(U1)],
+      ids.map((id) => ({ id, title: id, text: 'Che cosa è.', related: [] })),
+    );
+    await page.answer();
+    const guideOf = (heading: Element) =>
+      heading.querySelector('fc-stats-guide button') === null
+        ? null
+        : heading.querySelector('fc-stats-guide')!.getAttribute('guide');
+    // the guide of a card is in its corner, the one of a waterfall by contribution above its chart
+    const headings = (title: string) =>
+      [...page.section(title).querySelectorAll('.info, .data > .heading')].map(guideOf);
+    expect(headings('STATS.COMPARE.SECTION.total')).toEqual(['compare.total']);
+    expect(headings('STATS.COMPARE.WATERFALL.TICKET_TITLE')).toEqual(['compare.ticketWaterfall']);
+    expect(headings('STATS.COMPARE.SECTION.byDay')).toEqual(['compare.byDay']);
+    for (const id of ['products', 'departments']) {
+      expect(headings(`STATS.COMPARE.SECTION.${id}`)).toEqual(['compare.rankings']);
+    }
+    expect(headings('STATS.COMPARE.SECTION.categories')).toEqual([
+      'compare.rankings',
+      'compare.contribution',
+    ]);
+    for (const id of ['companies', 'operators']) {
+      expect(headings(`STATS.COMPARE.SECTION.${id}`)).toEqual(['compare.breakdowns']);
+    }
+    expect(headings('STATS.COMPARE.SECTION.places')).toEqual([
+      'compare.breakdowns',
+      'compare.contribution',
+    ]);
+  });
+
   it('shows empty tables for the queries the answer does not have', async () => {
     const page = await openPage();
     await page.answer({ ...answerOf(), results: {} });
     expect(page.root.querySelectorAll('fc-empty-state').length).toBeGreaterThan(0);
-    expect(page.root.querySelector('.periods')!.textContent).toContain('STATS.COMPARE.PERIODS');
+    expect(page.root.querySelector('.subtitle')!.textContent).toContain('STATS.COMPARE.PERIODS');
   });
 
   it('exports the comparison through its own route, with the body and the tables of the page', async () => {
@@ -522,14 +576,18 @@ describe('Compare', () => {
   it('shows a failure of the comparison with a retry, and the cancel of a running one', async () => {
     const page = await openPage();
     const first = page.request();
-    expect(page.root.querySelector('fc-stats-progress-bar')).not.toBeNull();
-    page.root.querySelector<HTMLElement>('fc-stats-progress-bar button')!.click();
+    // every card shows the wait, one of them announces it
+    const waits = page.root.querySelectorAll('fc-stats-extraction-status');
+    expect(waits).toHaveLength(page.root.querySelectorAll('fc-widget-card').length);
+    expect(page.root.querySelectorAll('fc-stats-extraction-status [role=status]').length).toBe(1);
+    expect(page.root.querySelector('.data')!.hasAttribute('hidden')).toBe(true);
+    page.root.querySelector<HTMLElement>('fc-stats-extraction-status button')!.click();
     await page.settle();
     expect(first.cancelled).toBe(true);
-    expect(page.root.querySelector('fc-error-state')!.textContent).toContain(
+    expect(page.root.querySelector('fc-stats-extraction-status')!.textContent).toContain(
       'STATS.PROGRESS.CANCELLED',
     );
-    page.root.querySelector<HTMLElement>('fc-error-state button')!.click();
+    page.root.querySelector<HTMLElement>('fc-stats-extraction-status button')!.click();
     await page.settle();
     page
       .request()
@@ -538,11 +596,156 @@ describe('Compare', () => {
         { status: 422, statusText: 'Unprocessable' },
       );
     await page.settle();
-    expect(page.root.querySelector('fc-error-state')!.textContent).toContain(
-      'STATS.ERROR.VALIDATION',
-    );
-    page.root.querySelector<HTMLElement>('fc-error-state button')!.click();
+    const cards = page.root.querySelectorAll('.sections fc-widget-card');
+    expect(cards.length).toBeGreaterThan(1);
+    for (const card of cards) {
+      expect(card.textContent).toContain('STATS.ERROR.VALIDATION');
+    }
+    // "Riprova" of every card reads again (a second ask while it runs changes nothing)
+    for (const card of page.harness.fixture.debugElement.queryAll(By.css('fc-widget-card'))) {
+      card.triggerEventHandler('retry');
+    }
     await page.settle();
     await page.answer();
+    expect(page.root.querySelector('.sections fc-widget-card .state')).toBeNull();
+  });
+
+  it('lays every card out on a row of its own, so that no table scrolls', async () => {
+    const page = await openPage();
+    await page.answer();
+    const spans = [...page.root.querySelectorAll('.sections fc-widget-card')].map(
+      (card) =>
+        `${card.querySelector('h2')!.textContent!.trim()}:${card.getAttribute('data-span')}`,
+    );
+    expect(spans).toEqual([
+      'STATS.COMPARE.SECTION.total:full',
+      'STATS.COMPARE.WATERFALL.TICKET_TITLE:full',
+      'STATS.COMPARE.SECTION.byDay:full',
+      'STATS.COMPARE.SECTION.products:full',
+      'STATS.COMPARE.SECTION.categories:full',
+      'STATS.COMPARE.SECTION.departments:full',
+      'STATS.COMPARE.SECTION.companies:full',
+      'STATS.COMPARE.SECTION.places:full',
+      'STATS.COMPARE.SECTION.operators:full',
+    ]);
+  });
+
+  it('saves the CSV of every card: both periods, then what the card shows', async () => {
+    const page = await openPage();
+    const saveText = vi
+      .spyOn(TestBed.inject(StatsExportApi), 'saveText')
+      .mockImplementation(() => undefined);
+    expect(page.root.querySelector('.sections fc-widget-card .actions > button')).toBeNull();
+    const data = answerOf();
+    await page.answer({
+      ...data,
+      results: {
+        ...data.results,
+        byDay: result(
+          [
+            ...data.results['byDay']!.rows,
+            rowOf({ dayIndex: 3, dayA: null, dayB: '2026-11-07' }, 0, 5, 'revenue'),
+            rowOf({ dayIndex: null, dayA: null, dayB: null }, 1, 1, 'revenue'),
+          ],
+          'revenue',
+        ),
+      },
+    });
+    const cards = [...page.root.querySelectorAll('.sections fc-widget-card')];
+    for (const card of cards) {
+      card.querySelector<HTMLButtonElement>('.actions > button')!.click();
+    }
+    const files = saveText.mock.calls.map(([text, type, name]) => ({
+      type,
+      name,
+      lines: text.split('\r\n'),
+    }));
+    expect(files.map((file) => file.type)).toEqual(cards.map(() => 'text/csv;charset=utf-8'));
+    expect(files.map((file) => file.name)).toEqual(
+      [
+        'section-total',
+        'waterfall-ticket-title',
+        'section-byday',
+        'section-products',
+        'section-categories',
+        'section-departments',
+        'section-companies',
+        'section-places',
+        'section-operators',
+      ].map((name) => `stats-compare-${name}-2026-11-05_2026-11-05.csv`),
+    );
+    const periods = [
+      '"STATS.COMPARE.SIDE_A";"STATS.COMPARISON.RANGE {""from"":""01/10"",""to"":""31/10""}"',
+      '"STATS.COMPARE.SIDE_B";"gio 05/11"',
+    ];
+    for (const file of files) {
+      expect(file.lines.slice(1, 3)).toEqual(periods);
+    }
+    const [total, ticket, byDay, products, categories, , companies, places] = files.map((file) =>
+      file.lines.slice(4),
+    );
+    // Counts as counts, amounts and the change in percent with 2 decimals.
+    expect(total!.slice(2, 4)).toEqual([
+      '"STATS.COLUMN.revenue";100,00;150,00;50,00;50,00',
+      '"STATS.COLUMN.salesCount";101;150;49;48,51',
+    ]);
+    expect(ticket!.slice(2, 6)).toEqual([
+      '"STATS.COMPARE.WATERFALL.START";100,00',
+      '"STATS.COMPARE.WATERFALL.VOLUME";48,76',
+      '"STATS.COMPARE.WATERFALL.TICKET";1,24',
+      '"STATS.COMPARE.WATERFALL.END";150,00',
+    ]);
+    // The days by number, with no amount where a side has no such day; no row without a number.
+    expect(byDay!.slice(2)).toEqual([
+      '"1";"2026-10-01";"2026-11-05";10,00;20,00',
+      '"2";"2026-10-02";"";10,00;',
+      '"3";"";"2026-11-07";;5,00',
+      '',
+    ]);
+    // A ranking: the best of A, then apart the best of B that A does not have.
+    expect(products).toEqual([
+      '"STATS.COMPARE.TOP_A"',
+      '"STATS.COLUMN.product";"STATS.COMPARE.A";"STATS.COMPARE.B";"STATS.COMPARE.DIFF";"STATS.COMPARE.PCT"',
+      '"Caffè";100,00;80,00;-20,00;-20,00',
+      '"Tè";50,00;60,00;10,00;20,00',
+      '',
+      '"STATS.COMPARE.ONLY_B"',
+      '"STATS.COLUMN.product";"STATS.COMPARE.A";"STATS.COMPARE.B";"STATS.COMPARE.DIFF";"STATS.COMPARE.PCT"',
+      '"Birra";0,00;90,00;90,00;',
+      '',
+    ]);
+    // With a waterfall it comes first.
+    expect(categories![0]).toBe('"STATS.COMPARE.WATERFALL.CATEGORIES_TITLE"');
+    expect(categories!.at(-2)).toBe('"Vini";10,00;5,00;-5,00;-50,00');
+    expect(companies!.at(-2)).toBe('"STATS.COMPARE.TOTAL";100,00;81,00;-19,00;-19,00');
+    expect(places![0]).toBe('"STATS.COMPARE.WATERFALL.PLACES_TITLE"');
+    expect(places!.at(-2)).toBe('"STATS.COMPARE.TOTAL";101,00;81,00;-20,00;-19,80');
+  });
+
+  it('gives the whole row to the totals when there is no waterfall beside them', async () => {
+    const page = await openPage();
+    await page.answer({ ...answerOf(), results: {} });
+    expect(page.section('STATS.COMPARE.SECTION.total').getAttribute('data-span')).toBe('full');
+  });
+
+  it('says under a ranking or a table that the server cut its rows on a side', async () => {
+    const page = await openPage();
+    const data = answerOf();
+    await page.answer({
+      ...data,
+      results: {
+        ...data.results,
+        products: { ...data.results['products']!, truncated: { a: false, b: true } },
+        places: { ...data.results['places']!, truncated: { a: true, b: false } },
+      },
+    });
+    const note = (title: string) =>
+      [...page.section(title).querySelectorAll('.note')].map((node) => node.textContent);
+    expect(note('STATS.COMPARE.SECTION.products')).toEqual([
+      'STATS.COMPARE.TRUNCATED {"limit":1000}',
+    ]);
+    expect(note('STATS.COMPARE.SECTION.places')).toEqual(['STATS.COMPARE.TRUNCATED {"limit":200}']);
+    expect(note('STATS.COMPARE.SECTION.companies')).toEqual([]);
+    expect(note('STATS.COMPARE.SECTION.categories')).toEqual([]);
   });
 });

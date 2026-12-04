@@ -1,64 +1,87 @@
-@if (shown()) {
-  <section class="block" [attr.aria-labelledby]="headingId">
-    <h2 [id]="headingId">{{ 'STATS.TIME_SLOTS.BY_PLACE.TITLE' | t }}</h2>
-    <p class="note">{{ 'STATS.TIME_SLOTS.BY_PLACE.NOTE' | t: { max: max() } }}</p>
-    @if (truncated()) {
-      <p class="note">{{ 'STATS.TIME_SLOTS.BY_PLACE.TRUNCATED' | t }}</p>
-    }
-    <div class="grid">
-      @for (place of figures(); track place.key) {
-        <figure class="place">
-          <figcaption>
-            <strong>{{ place.name }}</strong>
-            <span>{{ place.total }}</span>
-          </figcaption>
-          <svg
-            class="bars"
-            role="img"
-            [attr.viewBox]="viewBox"
-            preserveAspectRatio="none"
-            [attr.aria-label]="place.label"
-          >
-            @for (bar of place.bars; track bar.hour) {
-              <rect
-                [attr.x]="bar.x"
-                [attr.y]="bar.y"
-                [attr.width]="bar.width"
-                [attr.height]="bar.height"
+@if (state(); as cardState) {
+  <fc-widget-card
+    span="full"
+    [headingLevel]="2"
+    [title]="'STATS.TIME_SLOTS.BY_PLACE.TITLE' | t"
+    [subtitle]="subtitle()"
+    [state]="cardState"
+    [errorMessage]="request.error()"
+    [requestId]="request.requestId()"
+    [exportable]="cardState === 'ready' && !waiting()"
+    (export)="exportCsv()"
+    (retry)="request.retry()"
+  >
+    <fc-stats-guide cardInfo guide="timeSlots.byPlace" />
+    @if (waiting()) {
+      <fc-stats-extraction-status
+        [progress]="request.progress()"
+        [cancelled]="request.cancelled()"
+        [announce]="false"
+        (cancel)="request.cancel()"
+        (retry)="request.retry()"
+      />
+    } @else if (drawn()) {
+      <div class="block">
+        <p class="note">{{ 'STATS.TIME_SLOTS.BY_PLACE.NOTE' | t: { max: max() } }}</p>
+        @if (truncated()) {
+          <p class="note">{{ 'STATS.TIME_SLOTS.BY_PLACE.TRUNCATED' | t }}</p>
+        }
+        <div class="grid">
+          @for (place of figures(); track place.key) {
+            <figure class="place">
+              <figcaption>
+                <strong>{{ place.name }}</strong>
+                <span>{{ place.total }}</span>
+              </figcaption>
+              <svg
+                class="bars"
+                role="img"
+                [attr.viewBox]="viewBox"
+                preserveAspectRatio="none"
+                [attr.aria-label]="place.label"
               >
-                <title>{{ bar.title }}</title>
-              </rect>
-            }
-          </svg>
-          <p class="span">{{ span() }}</p>
-          <table class="visually-hidden">
-            <caption>
-              {{
-                place.name
-              }}
-            </caption>
-            <thead>
-              <tr>
-                @for (header of headers(); track $index) {
-                  <th scope="col">{{ header }}</th>
+                @for (bar of place.bars; track bar.hour) {
+                  <rect
+                    [attr.x]="bar.x"
+                    [attr.y]="bar.y"
+                    [attr.width]="bar.width"
+                    [attr.height]="bar.height"
+                  >
+                    <title>{{ bar.title }}</title>
+                  </rect>
                 }
-              </tr>
-            </thead>
-            <tbody>
-              @for (line of place.lines; track $index) {
-                <tr>
-                  <th scope="row">{{ line.hour }}</th>
-                  <td>{{ line.revenue }}</td>
-                  <td>{{ line.sales }}</td>
-                </tr>
-              }
-            </tbody>
-          </table>
-        </figure>
-      }
-    </div>
-    @if (more() > 0) {
-      <p class="note">{{ 'STATS.TIME_SLOTS.BY_PLACE.MORE' | t: { count: more() } }}</p>
+              </svg>
+              <p class="span">{{ span() }}</p>
+              <table class="visually-hidden">
+                <caption>
+                  {{
+                    place.name
+                  }}
+                </caption>
+                <thead>
+                  <tr>
+                    @for (header of headers(); track $index) {
+                      <th scope="col">{{ header }}</th>
+                    }
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (line of place.lines; track $index) {
+                    <tr>
+                      <th scope="row">{{ line.hour }}</th>
+                      <td>{{ line.revenue }}</td>
+                      <td>{{ line.sales }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </figure>
+          }
+        </div>
+        @if (more() > 0) {
+          <p class="note">{{ 'STATS.TIME_SLOTS.BY_PLACE.MORE' | t: { count: more() } }}</p>
+        }
+      </div>
     }
-  </section>
+  </fc-widget-card>
 }

@@ -3,7 +3,6 @@ import { I18nService } from '../../../core/i18n/i18n.service';
 import { TPipe } from '../../../core/i18n/t-pipe';
 import { Chart } from '../../../shared/ui/chart/chart';
 import { ChartData, ChartGuide } from '../../../shared/ui/chart/chart.types';
-import { Skeleton } from '../../../shared/ui/skeleton/skeleton';
 import { StatsFormat } from '../stats-format';
 import { AbcMeasure } from '../stats-spec';
 import { StatsTable } from '../stats-table';
@@ -14,6 +13,9 @@ import { ABC_A_LIMIT, ABC_B_LIMIT, ABC_CLASSES, AbcClass, abcOf } from './abc';
 /** Products the Pareto chart draws one by one: the rest is one point that closes the cumulative line. */
 export const ABC_CHART_PRODUCTS = 40;
 
+/** The card of the analysis a {@link StatsAbc} draws: the figures of the classes, the Pareto chart or the ranking. */
+export type AbcPart = 'figures' | 'pareto' | 'ranking';
+
 /** A big number of the page: a class with its products and its share of the measure. */
 interface ClassFigure {
   readonly id: AbcClass;
@@ -23,15 +25,15 @@ interface ClassFigure {
 }
 
 /**
- * The ABC (Pareto) analysis of the products (see {@link abcOf} for the rule of the classes): the
- * figures of each class, the Pareto chart (the bars of the measure of the best products and the
- * line of the cumulative share, with the thresholds of the classes) and the ranking of the
- * products with their share, cumulative share and class. It says when the ranking is cut and, for
- * the margin, which products were left out.
+ * One card of the ABC (Pareto) analysis of the products (see {@link abcOf} for the rule of the
+ * classes), by `part`: the figures of each class, with what the analysis left out (a cut ranking,
+ * the products without a cost for the margin, the negative margins); the Pareto chart (the bars of
+ * the measure of the best products and the line of the cumulative share, with the thresholds of
+ * the classes); or the ranking of the products with their share, cumulative share and class.
  */
 @Component({
   selector: 'fc-stats-abc',
-  imports: [Chart, Skeleton, StatsTable, TPipe],
+  imports: [Chart, StatsTable, TPipe],
   templateUrl: './stats-abc.html',
   styleUrl: './stats-abc.css',
 })
@@ -43,10 +45,10 @@ export class StatsAbc {
   readonly caption = input.required<string>();
   /** What the analysis classes by. */
   readonly measure = input.required<AbcMeasure>();
+  /** The card to draw. */
+  readonly part = input.required<AbcPart>();
   /** The answer (rows by `product`), `null` until there is one. */
   readonly result = input<StatsResult | null>(null);
-  /** The data is being read. */
-  readonly loading = input(false);
 
   private readonly model = computed(() => abcOf(this.result() ?? undefined, this.measure()));
   // The figures and the notes below are only read when there is something to class (see the template).

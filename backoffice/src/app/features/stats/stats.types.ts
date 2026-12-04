@@ -189,6 +189,8 @@ export interface StatsRequest extends StatsFilterBody {
 /** How the day of a store starts. */
 export interface StatsPlaceMeta {
   readonly id: string;
+  /** Name of the store, `null` (or absent) when it has none. */
+  readonly name?: string | null;
   /** Time zone of the store. */
   readonly timezone: string;
   /** Start of its accounting day, `HH:MM`. */

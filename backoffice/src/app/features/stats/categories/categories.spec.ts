@@ -11,7 +11,12 @@ import {
   statsStreamText,
 } from '../../../../testing/stats';
 import { StatsExportApi } from '../stats-export-api';
-import { CATEGORIES_VIEWS, categoriesTabOf, DEPARTMENTS_FILTERS } from './categories-views';
+import {
+  ABC_VIEWS,
+  CATEGORIES_VIEWS,
+  categoriesTabOf,
+  DEPARTMENTS_FILTERS,
+} from './categories-views';
 
 const BASE = `/groups/${STATS_GROUP}/stats/categories`;
 const TREE_URL = `${API}/v1/groups/${STATS_GROUP}/product-categories/tree`;
@@ -400,6 +405,39 @@ describe('Categories', () => {
       'marginAverage',
       'marginAveragePct',
     ]);
+  });
+});
+
+describe('CATEGORIES_VIEWS', () => {
+  it('names the guide of every block, one per block', () => {
+    const expected: Record<string, Record<string, string>> = {
+      categories: {
+        topQuantity: 'categories.categoriesByQuantity',
+        topRevenue: 'categories.categoriesByRevenue',
+        treemap: 'categories.treemap',
+        tree: 'categories.tree',
+        rootMargins: 'categories.rootMargins',
+      },
+      products: {
+        topQuantity: 'categories.productsByQuantity',
+        topRevenue: 'categories.productsByRevenue',
+        products: 'categories.products',
+      },
+      abc: { abc: 'categories.abc' },
+      margins: { margins: 'categories.margins' },
+      growth: { growth: 'categories.growth' },
+      kind: { kind: 'categories.kind' },
+      departments: { departments: 'categories.departments' },
+    };
+    for (const [tab, view] of Object.entries(CATEGORIES_VIEWS)) {
+      expect(
+        Object.fromEntries(view.sections.map((section) => [section.id, section.guide])),
+      ).toEqual(expected[tab]);
+    }
+    // The ABC analysis has one view per measure it classes by: the same guide for each.
+    for (const view of Object.values(ABC_VIEWS)) {
+      expect(view.sections.map((section) => section.guide)).toEqual(['categories.abc']);
+    }
   });
 });
 

@@ -22,16 +22,18 @@
 ></div>
 
 @if (ready()) {
-  <div class="data">
-    <button
-      type="button"
-      class="toggle"
-      [attr.aria-expanded]="tableOpen()"
-      [attr.aria-controls]="tableId"
-      (click)="toggleTable()"
-    >
-      {{ (tableOpen() ? 'CHART.HIDE_TABLE' : 'CHART.SHOW_TABLE') | t }}
-    </button>
+  <div class="data" [class.hidden-data]="!dataToggle()">
+    @if (dataToggle()) {
+      <button
+        type="button"
+        class="toggle"
+        [attr.aria-expanded]="tableOpen()"
+        [attr.aria-controls]="tableId"
+        (click)="toggleTable()"
+      >
+        {{ (tableOpen() ? 'CHART.HIDE_TABLE' : 'CHART.SHOW_TABLE') | t }}
+      </button>
+    }
     <div [id]="tableId" [class.visually-hidden]="!tableOpen()">
       <table>
         <caption>

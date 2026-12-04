@@ -18,10 +18,13 @@ import {
   crmUrl,
   openCrm,
   squash,
+  crmGuide,
+  guideButton,
 } from '../../../testing/crm';
 import { findControl } from '../../../testing/forms';
-import { statsStreamText } from '../../../testing/stats';
+import { answerGuides, statsStreamText } from '../../../testing/stats';
 import { StatsExportApi } from '../stats/stats-export-api';
+import { Guide } from '../stats/stats-guides';
 import { CrmSegmentDefinition, CrmTag } from './crm-definitions.types';
 import { CrmCustomersAnswer } from './crm.types';
 
@@ -37,12 +40,14 @@ async function open(
     answer?: CrmCustomersAnswer | null;
     permissions?: string[];
     definitions?: { tags?: CrmTag[]; segments?: CrmSegmentDefinition[] };
+    guides?: Guide[];
   } = {},
 ) {
   const download = vi.fn(() => EMPTY);
   const page = await openCrm(url, {
     permissions: options.permissions ?? ['crm:read', 'contacts:read'],
     definitions: options.definitions,
+    guides: options.guides,
     providers: [{ provide: StatsExportApi, useValue: { download } }],
   });
   if (options.answer !== null) {
@@ -90,9 +95,7 @@ const checkbox = (fixture: ComponentFixture<unknown>, label: string) =>
   findControl(fixture, label) as HTMLInputElement;
 
 /** Answers the definitions the CRM reads again when the group in the URL changes. */
-function flushOtherDefinitions(
-  lists: { tags?: CrmTag[]; segments?: CrmSegmentDefinition[] } = {},
-) {
+function flushOtherDefinitions(lists: { tags?: CrmTag[]; segments?: CrmSegmentDefinition[] } = {}) {
   const answers: Record<string, unknown> = {
     'rule-catalog': crmCatalog(),
     tags: lists.tags ?? [],
@@ -114,8 +117,16 @@ const pageWith = (cursor: string | null, id: string = SECOND, name = 'Anna Bianc
 describe('CrmCustomers', () => {
   afterEach(() => {
     vi.useRealTimers();
+    answerGuides();
     backend().verify();
     vi.unstubAllGlobals();
+  });
+
+  it('puts the info button of its guide next to the note of the window, when the server has it', async () => {
+    const { root } = await open(BASE, { guides: [crmGuide('crm.customerList')] });
+    expect(guideButton(root.querySelector('.notes .heading')!)).toBe(
+      'STATS.GUIDE.READ {"title":"crm.customerList"}',
+    );
   });
 
   describe('request', () => {
@@ -877,7 +888,9 @@ describe('CrmCustomers', () => {
 
     it('does not offer the tags the user may not use', async () => {
       const { fixture } = await open(BASE, { definitions: { tags: tags() } });
-      const labels = [...(fixture.nativeElement as HTMLElement).querySelectorAll('.tag-boxes label')];
+      const labels = [
+        ...(fixture.nativeElement as HTMLElement).querySelectorAll('.tag-boxes label'),
+      ];
       expect(labels.map((label) => squash(label))).toEqual(['Amico', 'Abituale']);
     });
 
@@ -898,9 +911,9 @@ describe('CrmCustomers', () => {
         definitions: { tags: many },
       });
       const sent = request(STREAM);
-      expect(
-        (filtersOf(sent) as { tags: { ids: string[] } }).tags.ids,
-      ).toEqual(many.slice(0, 20).map((tag) => tag.id));
+      expect((filtersOf(sent) as { tags: { ids: string[] } }).tags.ids).toEqual(
+        many.slice(0, 20).map((tag) => tag.id),
+      );
       sent.flush('');
     });
 
@@ -922,7 +935,12 @@ describe('CrmCustomers', () => {
     });
 
     it('writes the tags ticked to the URL and asks again, one at a time', async () => {
-      const { fixture, settle, query: url, next } = await open(BASE, {
+      const {
+        fixture,
+        settle,
+        query: url,
+        next,
+      } = await open(BASE, {
         definitions: { tags: tags() },
       });
       const tick = async (label: string, checked: boolean) => {
@@ -947,7 +965,12 @@ describe('CrmCustomers', () => {
     });
 
     it('writes how the tags combine to the URL, and removes it for "all"', async () => {
-      const { type, settle, query: url, next } = await open(`${BASE}?tags=${CRM_TAG}`, {
+      const {
+        type,
+        settle,
+        query: url,
+        next,
+      } = await open(`${BASE}?tags=${CRM_TAG}`, {
         definitions: { tags: tags() },
       });
       type('CRM.CUSTOMERS.FILTER.TAG_MATCH', 'any');
@@ -1006,7 +1029,12 @@ describe('CrmCustomers', () => {
     });
 
     it('writes the saved segment to the URL and removes it for "all"', async () => {
-      const { type, settle, query: url, next } = await open(BASE, {
+      const {
+        type,
+        settle,
+        query: url,
+        next,
+      } = await open(BASE, {
         definitions: { segments: [crmSegment()] },
       });
       type('CRM.CUSTOMERS.FILTER.SAVED_SEGMENT', CRM_SEGMENT);
@@ -1082,21 +1110,15 @@ describe('CrmCustomers', () => {
     it('selects rows one by one, showing the tagging panel for the customers ticked', async () => {
       const { root, settle } = await openTagging();
       expect(root.querySelector('fc-crm-bulk-tags')).toBeNull();
-      expect(
-        root.querySelector('fc-data-table thead th')!.textContent,
-      ).toContain('CRM.CUSTOMERS.COLUMN.SELECT');
+      expect(root.querySelector('fc-data-table thead th')!.textContent).toContain(
+        'CRM.CUSTOMERS.COLUMN.SELECT',
+      );
       await tickRow(settle, 'Mario Rossi', true);
-      expect(squash(root.querySelector('fc-crm-bulk-tags h3'))).toBe(
-        'CRM.BULK.TITLE {"count":1}',
-      );
+      expect(squash(root.querySelector('fc-crm-bulk-tags h3'))).toBe('CRM.BULK.TITLE {"count":1}');
       await tickRow(settle, 'Anna Bianchi', true);
-      expect(squash(root.querySelector('fc-crm-bulk-tags h3'))).toBe(
-        'CRM.BULK.TITLE {"count":2}',
-      );
+      expect(squash(root.querySelector('fc-crm-bulk-tags h3'))).toBe('CRM.BULK.TITLE {"count":2}');
       await tickRow(settle, 'Mario Rossi', false);
-      expect(squash(root.querySelector('fc-crm-bulk-tags h3'))).toBe(
-        'CRM.BULK.TITLE {"count":1}',
-      );
+      expect(squash(root.querySelector('fc-crm-bulk-tags h3'))).toBe('CRM.BULK.TITLE {"count":1}');
       await tickRow(settle, 'Anna Bianchi', false);
       expect(root.querySelector('fc-crm-bulk-tags')).toBeNull();
     });
@@ -1107,9 +1129,7 @@ describe('CrmCustomers', () => {
       all().checked = true;
       all().dispatchEvent(new Event('change'));
       await settle();
-      expect(squash(root.querySelector('fc-crm-bulk-tags h3'))).toBe(
-        'CRM.BULK.TITLE {"count":2}',
-      );
+      expect(squash(root.querySelector('fc-crm-bulk-tags h3'))).toBe('CRM.BULK.TITLE {"count":2}');
       expect(
         [...root.querySelectorAll<HTMLInputElement>('fc-data-table tbody input')].map(
           (box) => box.checked,
@@ -1146,9 +1166,9 @@ describe('CrmCustomers', () => {
     it('reads the customers again once the tagging is applied', async () => {
       const { root, settle, request, next } = await openTagging();
       await tickRow(settle, 'Mario Rossi', true);
-      const label = [...root.querySelectorAll('fc-crm-bulk-tags fieldset')[0].querySelectorAll('label')].find(
-        (one) => squash(one) === 'Amico',
-      )!;
+      const label = [
+        ...root.querySelectorAll('fc-crm-bulk-tags fieldset')[0].querySelectorAll('label'),
+      ].find((one) => squash(one) === 'Amico')!;
       const add = root.querySelector<HTMLInputElement>(`#${label.htmlFor}`)!;
       add.checked = true;
       add.dispatchEvent(new Event('change'));
@@ -1164,9 +1184,7 @@ describe('CrmCustomers', () => {
       });
       post.flush({ data: { applied: 1, notFound: 0, skipped: 0 } });
       await settle();
-      await next(
-        crmCustomers([crmRow({ tags: [{ id: CRM_TAG, origin: 'manual' }] }), rows[1]]),
-      );
+      await next(crmCustomers([crmRow({ tags: [{ id: CRM_TAG, origin: 'manual' }] }), rows[1]]));
       expect(root.querySelector('fc-data-table tbody fc-crm-tag-chip')!.textContent).toContain(
         'Amico',
       );
@@ -1205,16 +1223,16 @@ describe('CrmCustomers', () => {
       const { root } = await open(BASE, {
         answer: crmCustomers([crmRow()], { earnedTruncated: true }),
       });
-      expect(
-        [...root.querySelectorAll('p[role=note]')].map((p) => squash(p)),
-      ).toContain('CRM.CUSTOMERS.EARNED_TRUNCATED');
+      expect([...root.querySelectorAll('p[role=note]')].map((p) => squash(p))).toContain(
+        'CRM.CUSTOMERS.EARNED_TRUNCATED',
+      );
     });
 
     it('says nothing when nothing is stale or truncated', async () => {
       const { root } = await open();
-      expect(
-        [...root.querySelectorAll('p[role=note]')].map((p) => squash(p)),
-      ).not.toContain('CRM.CUSTOMERS.EARNED_TRUNCATED');
+      expect([...root.querySelectorAll('p[role=note]')].map((p) => squash(p))).not.toContain(
+        'CRM.CUSTOMERS.EARNED_TRUNCATED',
+      );
       expect(root.textContent).not.toContain('CRM.STALE');
     });
   });

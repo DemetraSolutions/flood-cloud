@@ -6,6 +6,7 @@ import {
   isFieldKey,
   isShareKey,
   reportOf,
+  sectionExportSourceOf,
   UNNAMED_TEXTS,
   ReportTexts,
   StatsViewSpec,
@@ -359,7 +360,7 @@ describe('reportOf, pivots and heat maps', () => {
     expect(section.chart).toBeUndefined();
   });
 
-  it('writes a heat map as the table of weekday, hour and its measures, with the heat map of the first', () => {
+  it('writes a heat map as the table of weekday, hour and its measures, with no chart', () => {
     const section = report.sections[6];
     expect(section.columns.map((column) => column.key)).toEqual([
       'weekday',
@@ -368,7 +369,7 @@ describe('reportOf, pivots and heat maps', () => {
       'salesCount',
     ]);
     expect(section.columns[0].values).toMatchObject({ '1': 'weekday:1', '7': 'weekday:7' });
-    expect(section.chart).toEqual({ kind: 'heatmap', measures: ['revenue'] });
+    expect(section.chart).toBeUndefined();
   });
 });
 
@@ -414,6 +415,39 @@ describe('exportSourceOf', () => {
     const source = exportSourceOf({ period: 'today', places: ['p1'] }, VIEW, texts);
     expect(source.query).toEqual({ period: 'today', places: ['p1'], queries: VIEW.queries });
     expect(source.report).toEqual(reportOf(VIEW, texts));
+  });
+});
+
+describe('sectionExportSourceOf', () => {
+  const body = { period: 'today' as const, places: ['p1'] };
+
+  it('sends only the queries and the sections of one block, its joined query included, titled as the block', () => {
+    const source = sectionExportSourceOf(body, VIEW, 'places', texts)!;
+    expect(source.query).toEqual({
+      period: 'today',
+      places: ['p1'],
+      queries: [VIEW.queries[0], VIEW.queries[1]],
+    });
+    expect(source.report).toEqual({
+      title: 'T(PLACES)',
+      sections: reportOf(VIEW, texts).sections.slice(0, 2),
+    });
+    expect(sectionExportSourceOf(body, VIEW, 'summary', texts)!.query).toEqual({
+      ...body,
+      queries: [VIEW.queries[3]],
+    });
+  });
+
+  it('has nothing for a block a file cannot say, or that is not in the page', () => {
+    const view: StatsViewSpec = {
+      ...VIEW,
+      sections: [
+        ...VIEW.sections,
+        { kind: 'treemap', id: 'treemap', title: 'TREEMAP', note: 'NOTE', query: 'types' },
+      ],
+    };
+    expect(sectionExportSourceOf(body, view, 'treemap', texts)).toBeNull();
+    expect(sectionExportSourceOf(body, view, 'missing', texts)).toBeNull();
   });
 });
 

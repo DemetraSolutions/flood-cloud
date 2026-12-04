@@ -83,6 +83,19 @@ tfoot > tr > * {
   color: var(--color-on-danger-soft);
 }
 
+/* A value with its change against the reference under it. */
+.with-delta {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-1);
+  white-space: nowrap;
+}
+
+.delta {
+  font-size: var(--font-size-xs);
+}
+
 .share {
   display: inline-flex;
   align-items: center;

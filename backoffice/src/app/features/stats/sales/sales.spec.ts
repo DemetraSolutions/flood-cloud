@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { EMPTY } from 'rxjs';
+import { EMPTY, Subject, throwError } from 'rxjs';
 import { HttpEventType } from '@angular/common/http';
 import { backend } from '../../../../testing/api';
 import {
@@ -10,7 +10,10 @@ import {
   statsResult,
   statsStreamText,
 } from '../../../../testing/stats';
+import { ApiError } from '../../../core/api/api-error';
+import { ToastService } from '../../../shared/ui/toast/toast.service';
 import { StatsExportApi } from '../stats-export-api';
+import { StatsProgress } from '../stats-stream';
 import { SALES_VIEWS } from './sales-views';
 
 const BASE = `/groups/${STATS_GROUP}/stats/sales`;
@@ -95,28 +98,34 @@ describe('Sales', () => {
     );
   });
 
-  it('shows the progress of the server while it works, and cancels the extraction on "Annulla"', async () => {
+  it('shows the progress of the server in every card while it works, and cancels the extraction on "Annulla"', async () => {
     const { request, settle, root } = await open(BASE);
     const sent = request();
-    expect(root.querySelector('fc-stats-progress-bar')?.textContent).toContain(
-      'STATS.PROGRESS.STARTING',
-    );
+    const statuses = () => [
+      ...root.querySelectorAll('fc-stats-section fc-stats-extraction-status'),
+    ];
+    expect(statuses()).toHaveLength(root.querySelectorAll('fc-stats-section').length);
+    expect(root.querySelector('.sections')!.getAttribute('aria-busy')).toBe('true');
+    expect(statuses()[0]!.querySelector('progress')!.hasAttribute('value')).toBe(false);
     const line = `${JSON.stringify({ type: 'progress', done: 2, total: 5 })}\n`;
     sent.event({ type: HttpEventType.DownloadProgress, loaded: line.length, partialText: line });
     await settle();
-    expect(root.querySelector('fc-stats-progress-bar .text')?.textContent).toBe(
-      'STATS.PROGRESS.BLOCK {"current":3,"total":5}',
+    expect(statuses().map((status) => status.querySelector('.blocks')!.textContent)).toEqual(
+      statuses().map(() => 'STATS.PROGRESS.BLOCK {"current":3,"total":5}'),
     );
-    root.querySelector<HTMLButtonElement>('fc-stats-progress-bar button')!.click();
+    statuses()[0]!.querySelector<HTMLButtonElement>('button')!.click();
     await settle();
     expect(sent.cancelled).toBe(true);
-    expect(root.querySelector('fc-stats-progress-bar')).toBeNull();
-    expect(root.querySelector('fc-error-state')?.textContent).toContain('STATS.PROGRESS.CANCELLED');
-    root.querySelector<HTMLButtonElement>('fc-error-state button')!.click();
+    expect(root.querySelector('fc-stats-section progress')).toBeNull();
+    expect(root.querySelector('.sections')!.hasAttribute('aria-busy')).toBe(false);
+    const cancelled = statuses().at(-1)!.querySelector('.cancelled')!;
+    expect(cancelled.textContent).toContain('STATS.PROGRESS.CANCELLED');
+    cancelled.querySelector<HTMLButtonElement>('button')!.click();
     await settle();
     request().flush(statsStreamText(statsAnswer({})));
     await settle();
-    expect(root.querySelector('fc-error-state')).toBeNull();
+    expect(root.querySelector('fc-stats-extraction-status')).toBeNull();
+    expect(root.querySelector('fc-stats-section .state')).toBeNull();
   });
 
   it('sends no new request when a parameter that is not a filter changes, and one when the period or the stores do', async () => {
@@ -490,6 +499,63 @@ describe('Sales', () => {
         other: 'STATS.CODE.documentType.other',
       });
       expect(sent.report.sections[1].totals).toBe(false);
+    });
+
+    it('exports the CSV of one block only, one block at a time, and says when it fails', async () => {
+      const server = new Subject<StatsProgress>();
+      const download = vi.fn(() => server.asObservable());
+      const { answer, root, settle, section } = await open(`${BASE}?tab=types`, {
+        providers: [{ provide: StatsExportApi, useValue: { download } }],
+      });
+      const exportOf = (title: string) =>
+        section(title).querySelector<HTMLButtonElement>('.actions button');
+      expect(exportOf('STATS.SECTION.BY_TYPE')).toBeNull();
+      await answer(ANSWER);
+      exportOf('STATS.SECTION.EXCLUDED')!.click();
+      await settle();
+      expect(download).toHaveBeenCalledTimes(1);
+      const [groupId, sent] = download.mock.calls[0] as unknown as [
+        string,
+        {
+          format: string;
+          query: { period: string; queries: { id: string }[] };
+          report: { sections: { query: string }[] };
+        },
+      ];
+      expect(groupId).toBe(STATS_GROUP);
+      expect(sent.format).toBe('csv');
+      expect(sent.query.period).toBe('thisMonth');
+      expect(sent.query.queries.map((query) => query.id)).toEqual([
+        'excludedSales',
+        'excludedDocuments',
+      ]);
+      expect(sent.report.sections.map((one) => one.query)).toEqual([
+        'excludedDocuments',
+        'excludedSales',
+      ]);
+      expect(exportOf('STATS.SECTION.EXCLUDED')!.getAttribute('aria-busy')).toBe('true');
+      // One at a time: another block waits for the first file.
+      exportOf('STATS.SECTION.BY_TYPE')!.click();
+      await settle();
+      expect(download).toHaveBeenCalledTimes(1);
+      server.complete();
+      await settle();
+      expect(exportOf('STATS.SECTION.EXCLUDED')!.hasAttribute('aria-busy')).toBe(false);
+
+      download.mockReturnValueOnce(
+        throwError(() => new ApiError({ status: 503, code: 'STATS_TOO_HEAVY', message: 'x' })),
+      );
+      exportOf('STATS.SECTION.BY_TYPE')!.click();
+      await settle();
+      download.mockReturnValueOnce(throwError(() => new Error('x')));
+      exportOf('STATS.SECTION.BY_TYPE')!.click();
+      await settle();
+      expect(
+        TestBed.inject(ToastService)
+          .toasts()
+          .map((one) => one.message),
+      ).toEqual(['STATS.ERROR.TOO_HEAVY', 'ERRORS.GENERIC.MESSAGE']);
+      expect(exportOf('STATS.SECTION.BY_TYPE')!.disabled).toBe(false);
     });
   });
 

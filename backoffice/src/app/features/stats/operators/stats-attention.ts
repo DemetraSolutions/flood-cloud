@@ -3,7 +3,6 @@ import { Component, computed, inject, input } from '@angular/core';
 import { I18nService } from '../../../core/i18n/i18n.service';
 import { TPipe } from '../../../core/i18n/t-pipe';
 import { EmptyState } from '../../../shared/ui/empty-state/empty-state';
-import { Skeleton } from '../../../shared/ui/skeleton/skeleton';
 import { StatsFormat } from '../stats-format';
 import { StatsResult } from '../stats.types';
 import {
@@ -14,6 +13,9 @@ import {
   attentionOf,
   SignalCell,
 } from './attention';
+
+/** The card of the attention a {@link StatsAttention} draws: the two big numbers or the table. */
+export type AttentionPart = 'figures' | 'table';
 
 /** A figure of a row: the text, what it is compared with, and whether it is flagged. */
 interface FigureView {
@@ -39,15 +41,15 @@ interface RowView {
 }
 
 /**
- * The operators worth a look (see {@link attentionOf} for the rules): two big numbers (the operators
- * that could be flagged and the ones that are) and a table with a row per operator and store, the
- * ones with most flags first. Each ratio shows the operator's value with the store's under it, and
+ * One card of the operators worth a look (see {@link attentionOf} for the rules), by `part`: two big
+ * numbers (the operators that could be flagged and the ones that are), or a table with a row per
+ * operator and store, the ones with most flags first. Each ratio shows the operator's value with the store's under it, and
  * a flagged one says so in words ("Da guardare"), not only with a colour. A row with too few sales
  * is greyed and says so. It also says when an answer was cut and when a row has no sales.
  */
 @Component({
   selector: 'fc-stats-attention',
-  imports: [EmptyState, NgTemplateOutlet, Skeleton, TPipe],
+  imports: [EmptyState, NgTemplateOutlet, TPipe],
   templateUrl: './stats-attention.html',
   styleUrl: './stats-attention.css',
 })
@@ -57,6 +59,8 @@ export class StatsAttention {
 
   /** Accessible name of the table (already translated). */
   readonly caption = input.required<string>();
+  /** The card to draw. */
+  readonly part = input.required<AttentionPart>();
   /** The sales by operator and store, `null` until there are some. */
   readonly sales = input<StatsResult | null>(null);
   /** The sales by store. */
@@ -65,8 +69,6 @@ export class StatsAttention {
   readonly log = input<StatsResult | null>(null);
   /** The operations log by store. */
   readonly logByPlace = input<StatsResult | null>(null);
-  /** The data is being read. */
-  readonly loading = input(false);
 
   private readonly model = computed(() =>
     attentionOf({

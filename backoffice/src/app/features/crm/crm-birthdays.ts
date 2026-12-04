@@ -11,6 +11,7 @@ import { injectStatsRequest } from '../stats/stats-query';
 import { formatBirthday, formatDay } from './crm-format';
 import { CrmState } from './crm-state';
 import { CrmBirthday, CrmBirthdaysAnswer } from './crm.types';
+import { StatsGuide } from '../stats/stats-guide';
 
 /** The days ahead the page offers (the server accepts 1 to 31). */
 export const BIRTHDAY_DAYS = [7, 14, 21, 31] as const;
@@ -26,7 +27,7 @@ const DEFAULT_DAYS = 7;
  */
 @Component({
   selector: 'fc-crm-birthdays',
-  imports: [Can, CrmState, RouterLink, Select, StatsExport, TPipe],
+  imports: [Can, CrmState, RouterLink, Select, StatsExport, StatsGuide, TPipe],
   templateUrl: './crm-birthdays.html',
   styleUrl: './crm-customers.css',
 })

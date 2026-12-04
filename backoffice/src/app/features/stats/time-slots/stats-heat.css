@@ -1,11 +1,4 @@
 :host {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
+  display: block;
   min-inline-size: 0;
-}
-
-.picker {
-  max-inline-size: 22rem;
-  margin: 0;
 }

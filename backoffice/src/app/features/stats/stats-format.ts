@@ -5,6 +5,7 @@ import { formatDate, formatNumber } from '../../core/i18n/format';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { DEFAULT_LANGUAGE, Language } from '../../core/i18n/language';
 import { StatsFilters } from './stats-filters';
+import { DayRange } from './stats-period';
 import { OTHERS, StatsDimension, StatsMeasure, StatsRow } from './stats.types';
 
 /** Currency used until the one of the group is known. */
@@ -198,6 +199,10 @@ export class StatsFormat {
   readonly quantity = (value: number): string => formatStatsQuantity(value, this.language());
   /** A ratio as a percentage. */
   readonly percent = (ratio: number): string => formatStatsPercent(ratio, this.language());
+  /** The decimal separator of the language of the user (the one a CSV of the page writes numbers with). */
+  readonly decimalSeparator = computed(() =>
+    formatNumber(1.5, this.language(), { minimumFractionDigits: 1 }).replace(/\d/g, ''),
+  );
 
   /**
    * The text of a dimension value for a row: the "others" row is translated, the others are shown
@@ -291,6 +296,21 @@ export class StatsFormat {
       month: '2-digit',
       timeZone: 'UTC',
     });
+  }
+
+  /**
+   * A period of days: one day as weekday, day and month ("mar 24/11"), more days as "dal 01/11 al
+   * 30/11".
+   *
+   * @param range First and last day.
+   */
+  range(range: DayRange): string {
+    return range.from === range.to
+      ? this.weekdayDay(range.from)
+      : this.i18n.t('STATS.COMPARISON.RANGE', {
+          from: this.dayMonth(range.from),
+          to: this.dayMonth(range.to),
+        });
   }
 
   /** A month `YYYY-MM` as its short name and year ("Nov 2026"). */

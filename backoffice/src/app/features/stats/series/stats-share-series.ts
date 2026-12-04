@@ -31,8 +31,6 @@ export class StatsShareSeries {
   readonly dimension = input.required<StatsDimension>();
   /** The measure the shares are of. */
   readonly measure = input.required<StatsMeasure>();
-  /** The data is being read. */
-  readonly loading = input(false);
 
   private readonly model = computed(() =>
     shareModel(this.result(), this.time(), this.dimension(), this.measure()),

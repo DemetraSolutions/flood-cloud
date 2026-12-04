@@ -1,32 +1,121 @@
-<section class="block" aria-labelledby="stats-tgm-trend">
-  <h2 id="stats-tgm-trend">{{ 'STATS.TGM.TREND.TITLE' | t }}</h2>
-  <p class="note">{{ 'STATS.TGM.TREND.NOTE' | t }}</p>
-  @if (truncated()) {
-    <p class="note">{{ 'STATS.TGM.TREND.TRUNCATED' | t }}</p>
+<fc-widget-card
+  span="full"
+  [headingLevel]="2"
+  [title]="'STATS.TGM.TREND.FIGURES' | t"
+  [subtitle]="subtitle()"
+  [state]="state()"
+  [skeletonLines]="2"
+  [errorMessage]="request.error()"
+  [requestId]="request.requestId()"
+  [exportable]="exportable()"
+  (export)="exportFigures()"
+  (retry)="request.retry()"
+>
+  <fc-stats-guide cardInfo guide="tgm.trend" />
+  @if (waiting()) {
+    <ng-container [ngTemplateOutlet]="wait" />
+  } @else {
+    <div class="content">
+      <p class="note">{{ 'STATS.TGM.TREND.NOTE' | t }}</p>
+      @if (truncated()) {
+        <p class="note">{{ 'STATS.TGM.TREND.TRUNCATED' | t }}</p>
+      }
+      <dl class="figures">
+        @for (figure of figures(); track figure.id) {
+          <div class="figure">
+            <dt>{{ figure.label }}</dt>
+            <dd class="value">{{ figure.value }}</dd>
+            @if (figure.change; as change) {
+              <dd class="change" fc-stats-delta [change]="change"></dd>
+              <dd class="reference">{{ figure.reference }}</dd>
+            }
+          </div>
+        }
+      </dl>
+    </div>
   }
-  <dl class="figures">
-    @for (figure of figures(); track figure.id) {
-      <div class="figure">
-        <dt>{{ figure.label }}</dt>
-        <dd>{{ figure.value }}</dd>
-      </div>
-    }
-  </dl>
-  <h3>{{ 'STATS.TGM.TREND.BY_KIND' | t }}</h3>
-  <fc-chart
-    kind="bar"
-    [stacked]="true"
-    [categories]="kinds().categories"
-    [series]="kinds().series"
-    [label]="'STATS.TGM.TREND.BY_KIND' | t"
-    [format]="formatMoney()"
+</fc-widget-card>
+
+<fc-widget-card
+  span="full"
+  [headingLevel]="2"
+  [title]="'STATS.TGM.TREND.BY_KIND' | t"
+  [subtitle]="subtitle()"
+  [state]="chartState()"
+  [errorMessage]="request.error()"
+  [requestId]="request.requestId()"
+  [exportable]="exportable() && chartState() === 'ready'"
+  (export)="exportKinds()"
+  (retry)="request.retry()"
+>
+  <fc-stats-guide cardInfo guide="tgm.trend" />
+  <label cardActions class="stats-control no-print">
+    <span>{{ 'STATS.FILTER.GRAIN' | t }}</span>
+    <select (change)="pickGrain($event)">
+      @for (option of grainOptions(); track option.value) {
+        <option [value]="option.value" [selected]="option.value === grain()">
+          {{ option.label }}
+        </option>
+      }
+    </select>
+  </label>
+  @if (waiting()) {
+    <ng-container [ngTemplateOutlet]="wait" />
+  } @else {
+    <fc-chart
+      kind="bar"
+      [stacked]="true"
+      [categories]="kinds().categories"
+      [series]="kinds().series"
+      [label]="'STATS.TGM.TREND.BY_KIND' | t"
+      [format]="formatMoney()"
+    />
+  }
+</fc-widget-card>
+
+<fc-widget-card
+  span="full"
+  [headingLevel]="2"
+  [title]="'STATS.TGM.TREND.GAMES' | t"
+  [subtitle]="subtitle()"
+  [state]="chartState()"
+  [errorMessage]="request.error()"
+  [requestId]="request.requestId()"
+  [exportable]="exportable() && chartState() === 'ready'"
+  (export)="exportGames()"
+  (retry)="request.retry()"
+>
+  <fc-stats-guide cardInfo guide="tgm.trend" />
+  <label cardActions class="stats-control no-print">
+    <span>{{ 'STATS.FILTER.GRAIN' | t }}</span>
+    <select (change)="pickGrain($event)">
+      @for (option of grainOptions(); track option.value) {
+        <option [value]="option.value" [selected]="option.value === grain()">
+          {{ option.label }}
+        </option>
+      }
+    </select>
+  </label>
+  @if (waiting()) {
+    <ng-container [ngTemplateOutlet]="wait" />
+  } @else {
+    <fc-chart
+      kind="line"
+      [categories]="games().categories"
+      [series]="games().series"
+      [label]="'STATS.TGM.TREND.GAMES' | t"
+      [format]="formatMoney()"
+    />
+  }
+</fc-widget-card>
+
+<!-- The extraction of the page, in place of the data of a card (the first card of the page announces it). -->
+<ng-template #wait>
+  <fc-stats-extraction-status
+    [progress]="request.progress()"
+    [cancelled]="request.cancelled()"
+    [announce]="false"
+    (cancel)="request.cancel()"
+    (retry)="request.retry()"
   />
-  <h3>{{ 'STATS.TGM.TREND.GAMES' | t }}</h3>
-  <fc-chart
-    kind="line"
-    [categories]="games().categories"
-    [series]="games().series"
-    [label]="'STATS.TGM.TREND.GAMES' | t"
-    [format]="formatMoney()"
-  />
-</section>
+</ng-template>

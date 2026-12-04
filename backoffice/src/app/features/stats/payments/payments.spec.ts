@@ -202,19 +202,19 @@ describe('Payments', () => {
         },
       ];
       expect(sent.report.sections.map((section) => section.query)).toEqual([
-        'methodType',
         'methods',
         'channels',
+        'methodType',
         'placeChannel',
         'specific',
         'placeSpecific',
       ]);
-      expect(sent.report.sections[0].columns.map((column) => column.key)).toEqual([
+      expect(sent.report.sections[2].columns.map((column) => column.key)).toEqual([
         'paymentChannel',
         'documentType',
         'paymentAmount',
       ]);
-      expect(sent.report.sections[0].columns[1].values).toHaveProperty(
+      expect(sent.report.sections[2].columns[1].values).toHaveProperty(
         'invoice',
         'STATS.CODE.documentType.invoice',
       );

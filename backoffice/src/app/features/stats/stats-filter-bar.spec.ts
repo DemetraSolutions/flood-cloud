@@ -212,24 +212,9 @@ describe('StatsFilterBar', () => {
       expect(root.textContent).not.toContain('STATS.FILTER.COMPARE');
     });
 
-    it('offers the granularity of a series by time, automatic first, and writes it to the URL', async () => {
-      const { root, fixture, filters, query } = await render();
+    it('leaves the granularity to the cards of the series by time', async () => {
+      const { root } = await render();
       expect(root.textContent).not.toContain('STATS.FILTER.GRAIN');
-      filters.grainable.set(true);
-      fixture.detectChanges();
-      const select = findControl(fixture, 'STATS.FILTER.GRAIN') as HTMLSelectElement;
-      expect([...select.options].map((o) => [o.value, o.textContent!.trim()])).toEqual([
-        ['', 'STATS.FILTER.GRAIN_AUTO'],
-        ['day', 'STATS.FILTER.GRAIN_DAY'],
-        ['week', 'STATS.FILTER.GRAIN_WEEK'],
-        ['month', 'STATS.FILTER.GRAIN_MONTH'],
-      ]);
-      await pick(fixture, 'STATS.FILTER.GRAIN', 'week');
-      expect(query()).toEqual({ grain: 'week' });
-      expect(filters.grain()).toBe('week');
-      await pick(fixture, 'STATS.FILTER.GRAIN', '');
-      expect(query()).toEqual({});
-      expect(filters.grain()).toBeNull();
     });
   });
 

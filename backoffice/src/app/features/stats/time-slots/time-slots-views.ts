@@ -35,6 +35,7 @@ const HOURS: StatsViewSpec = {
     {
       kind: 'table',
       id: 'hours',
+      guide: 'timeSlots.hours',
       title: 'STATS.SECTION.BY_HOUR',
       query: 'hours',
       columns: ['hour', ...FIGURES],
@@ -50,6 +51,7 @@ const SLOTS: StatsViewSpec = {
     {
       kind: 'table',
       id: 'slots',
+      guide: 'timeSlots.slots',
       title: 'STATS.SECTION.BY_SLOT',
       query: 'slots',
       columns: ['timeSlot', ...FIGURES],
@@ -59,20 +61,20 @@ const SLOTS: StatsViewSpec = {
 };
 
 /**
- * The heat map asks every measure it can draw in one request, so changing the measure (in the URL)
- * needs no new one. The page draws the map; the block here only carries its table in the file.
+ * The heat map asks every measure it can draw in one request, so changing the measure (in the URL,
+ * from the actions of its card) needs no new one. The file carries the table of every measure.
  */
 const HEATMAP: StatsViewSpec = {
   title: 'STATS.TIME_SLOTS.REPORT_TITLE.HEATMAP',
   queries: [{ id: 'heat', measures: [...HEAT_MEASURES], dimensions: ['weekday', 'hour'] }],
   sections: [
     {
-      kind: 'table',
+      kind: 'heatmap',
       id: 'heat',
+      guide: 'timeSlots.heatmap',
       title: 'STATS.SECTION.HEATMAP',
       query: 'heat',
-      columns: ['weekday', 'hour', ...HEAT_MEASURES],
-      table: false,
+      measures: HEAT_MEASURES,
     },
   ],
 };

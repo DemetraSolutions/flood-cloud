@@ -17,6 +17,25 @@ describe('timeSlotsTabOf', () => {
 });
 
 describe('TIME_SLOTS_VIEWS', () => {
+  it('names the guide of every block, one per block', () => {
+    const expected: Record<string, Record<string, string>> = {
+      hours: {
+        hours: 'timeSlots.hours',
+      },
+      slots: {
+        slots: 'timeSlots.slots',
+      },
+      heatmap: {
+        heat: 'timeSlots.heatmap',
+      },
+    };
+    for (const [tab, view] of Object.entries(TIME_SLOTS_VIEWS)) {
+      expect(
+        Object.fromEntries(view.sections.map((section) => [section.id, section.guide])),
+      ).toEqual(expected[tab]);
+    }
+  });
+
   it('has a view per tab, each one a request of queries of at most 2 dimensions', () => {
     expect(Object.keys(TIME_SLOTS_VIEWS)).toEqual([...TIME_SLOTS_TABS]);
     for (const view of Object.values(TIME_SLOTS_VIEWS)) {

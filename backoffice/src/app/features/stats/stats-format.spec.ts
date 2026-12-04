@@ -307,6 +307,11 @@ describe('StatsFormat', () => {
       expect(format.dimension('month', { month: '2026-11' })).toBe('Nov 2026');
       expect(format.dayMonth('2026-11-24')).toBe('24/11');
       expect(format.weekdayDay('2026-11-24')).toBe('mar 24/11');
+      expect(format.range({ from: '2026-11-24', to: '2026-11-24' })).toBe('mar 24/11');
+      expect(format.range({ from: '2026-11-01', to: '2026-11-24' })).toBe(
+        '[STATS.COMPARISON.RANGE]',
+      );
+      expect(format.decimalSeparator()).toBe(',');
       expect(format.time('2026-11-24T14:02:00.000Z', 'Europe/Rome')).toBe('15:02');
       backend().expectOne(`${API}${URL}`).flush({ data: [] });
     });

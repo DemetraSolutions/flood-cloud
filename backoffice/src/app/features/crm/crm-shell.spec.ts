@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { Title } from '@angular/platform-browser';
 import { backend } from '../../../testing/api';
+import { answerGuides } from '../../../testing/stats';
 import { crmOverview, CRM_GROUP, CRM_PLACE, openCrm, squash } from '../../../testing/crm';
 import { StatsFilters } from '../stats/stats-filters';
 
@@ -15,6 +16,7 @@ async function open(url: string, permissions?: string[]) {
 
 describe('CrmShell', () => {
   afterEach(() => {
+    answerGuides();
     backend().verify();
     vi.unstubAllGlobals();
   });

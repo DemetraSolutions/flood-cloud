@@ -56,12 +56,32 @@ describe('DASHBOARD_VIEWS', () => {
     expect(sections('today')).toEqual([
       'sales',
       'covers',
-      'byType',
       'byHour',
+      'byType',
       'byPlace',
       'placeType',
     ]);
     expect(sections('thisYear')).toEqual(['sales', 'covers', 'byType', 'byPlace', 'placeType']);
+  });
+
+  it('sets the figures side by side, the series, the breakdowns and the details by row', () => {
+    const spans = (tab: (typeof DASHBOARD_TABS)[number]) =>
+      DASHBOARD_VIEWS[tab].sections.map((section) => `${section.id}:${section.span ?? 'full'}`);
+    expect(spans('today')).toEqual([
+      'sales:half',
+      'covers:half',
+      'byHour:full',
+      'byType:full',
+      'byPlace:full',
+      'placeType:full',
+    ]);
+    expect(spans('thisYear')).toEqual([
+      'sales:half',
+      'covers:half',
+      'byType:full',
+      'byPlace:full',
+      'placeType:full',
+    ]);
   });
 
   it('describes every chart and table in the report', () => {
@@ -69,8 +89,8 @@ describe('DASHBOARD_VIEWS', () => {
     expect(report.sections.map((section) => section.chart?.kind)).toEqual([
       undefined,
       undefined,
-      'bar-horizontal',
       'line',
+      'bar-horizontal',
       'bar-horizontal',
       undefined,
     ]);

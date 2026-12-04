@@ -1,0 +1,91 @@
+import type { Guide } from './guide.ts';
+import { markup } from './guide.ts';
+
+/**
+ * The guides of the Devices page of the backoffice (family `devices`, one per block of `DEVICES_VIEW` in `backoffice/src/app/features/stats/devices/devices.ts`). The shared rules of the tables are in
+ * `glossary.tables`, the payment methods in `glossary.paymentMethods`.
+ */
+export const DEVICES_GUIDES: readonly Guide[] = [
+  {
+    id: 'devices.revenue',
+    title: { it: 'Venduto per dispositivo', en: 'Revenue by device' },
+    text: {
+      it: markup(
+        'Il grafico a barre mostra quanto è stato venduto da ogni dispositivo che ha registrato le vendite.',
+        '**Che cosa vedi**',
+        'Una barra per dispositivo con il **Venduto**, dal più alto al più basso.',
+        '**Come si calcola**',
+        '- ogni vendita normale conta nel dispositivo scritto sulla vendita;',
+        '- il nome è quello che il dispositivo aveva al momento della vendita, così un dispositivo eliminato resta visibile;',
+        '- le vendite che non portano un dispositivo sono in «Nessun dispositivo».',
+        '**Come si legge**',
+        'Ogni vendita è in un solo dispositivo, quindi le barre si sommano al venduto del periodo. Mostra quali dispositivi lavorano di più.',
+        '**Da tenere presente**',
+        '- un dispositivo è riconosciuto dal suo identificativo: se è stato rinominato nel periodo compare una volta sola, con uno dei suoi nomi;',
+        '- un dispositivo senza nome mostra il suo identificativo;',
+        '- il grafico non mostra il confronto né le percentuali.',
+      ),
+      en: markup(
+        'The bar chart shows how much was sold by every device that recorded the sales.',
+        '**What you see**',
+        'One bar per device with the **Revenue**, from the highest to the lowest.',
+        '**How it is computed**',
+        '- every normal sale counts in the device written on the sale;',
+        '- the name is the one the device had at the time of the sale, so a deleted device stays visible;',
+        '- sales that carry no device are in «No device».',
+        '**How to read it**',
+        'Every sale is in one device only, so the bars add up to the revenue of the period. It shows which devices work the most.',
+        '**Keep in mind**',
+        '- a device is recognised by its identifier: when it was renamed during the period it appears once, with one of its names;',
+        '- a device without a name shows its identifier;',
+        '- the chart shows neither the comparison nor the percentages.',
+      ),
+    },
+    related: ['glossary.revenue', 'glossary.tables', 'devices.placeDevice'],
+  },
+  {
+    id: 'devices.placeDevice',
+    title: { it: 'Punto vendita e dispositivo', en: 'Place and device' },
+    text: {
+      it: markup(
+        'La tabella incrocia i punti vendita con i dispositivi: quante vendite ha fatto ognuno, come sono state pagate, i resi e il venduto.',
+        '**Che cosa vedi**',
+        'Una riga per ogni coppia di punto vendita e dispositivo con vendite:',
+        '- **Vendite** (con **% sul totale** e, se confronti, **Δ %**);',
+        '- gli importi per metodo di pagamento: **Contanti**, **Elettronico**, **Assegno**, **Buoni**, **Credito fidelity** e **Non riscosso**;',
+        '- **Importo resi** e **Venduto**.',
+        '**Come si calcola**',
+        '- tutto sulle vendite normali del punto vendita registrate da quel dispositivo;',
+        '- i metodi di pagamento sono gli importi che la cassa ha registrato al momento della vendita, al lordo dei resi;',
+        '- l’importo resi è il valore dei resi fatti sulle vendite del periodo; il venduto è già al netto dei resi;',
+        '- la % sul totale e la Δ % sono sul **numero di vendite**.',
+        '**Come si legge**',
+        'Le righe sono in ordine di numero di vendite, dal più alto. Mostra come lavora ogni dispositivo: quante vendite fa e con quali metodi sono pagate.',
+        '**Da tenere presente**',
+        '- la somma dei metodi può superare il venduto, perché i metodi sono al lordo dei resi;',
+        '- il «Non riscosso» è nella tabella anche se non è stato incassato;',
+        '- il dispositivo ha il nome che aveva al momento della vendita.',
+      ),
+      en: markup(
+        'The table crosses the places with the devices: how many sales each one made, how they were paid, the refunds and the revenue.',
+        '**What you see**',
+        'One row for every pair of place and device with sales:',
+        '- **Sales** (with **% of total** and, when comparing, **Δ %**);',
+        '- the amounts by payment method: **Cash**, **Electronic**, **Cheque**, **Vouchers**, **Fidelity credit** and **Unpaid**;',
+        '- **Refunds amount** and **Revenue**.',
+        '**How it is computed**',
+        '- everything on the normal sales of the place recorded by that device;',
+        '- the payment methods are the amounts the till recorded at the time of the sale, before refunds;',
+        '- the refunds amount is the value of the refunds made on the sales of the period; the revenue is already net of refunds;',
+        '- the % of total and the Δ % are on the **number of sales**.',
+        '**How to read it**',
+        'The rows are ordered by number of sales, highest first. It shows how every device works: how many sales it makes and with which methods they are paid.',
+        '**Keep in mind**',
+        '- the sum of the methods can exceed the revenue, because the methods are before refunds;',
+        '- «Unpaid» is in the table even though it was not collected;',
+        '- the device has the name it had at the time of the sale.',
+      ),
+    },
+    related: ['glossary.paymentMethods', 'glossary.refundsAndCancellations', 'glossary.tables', 'devices.revenue'],
+  },
+];

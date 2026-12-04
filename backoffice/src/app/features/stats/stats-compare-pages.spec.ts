@@ -4,6 +4,7 @@ import { Router } from '@angular/router';
 import { findControl } from '../../../testing/forms';
 import { API, backend } from '../../../testing/api';
 import {
+  cardControl,
   compareAnswer,
   compareResult,
   compareRow,
@@ -46,7 +47,9 @@ async function open(url: string, providers: Parameters<typeof openStats>[1] = {}
       )!,
     url: () => TestBed.inject(Router).url,
     async pick(label: string, value: string) {
-      const select = findControl(page.harness.fixture, label) as HTMLSelectElement;
+      const select =
+        cardControl(page.root, label) ??
+        (findControl(page.harness.fixture, label) as HTMLSelectElement);
       select.value = value;
       select.dispatchEvent(new Event('change', { bubbles: true }));
       await page.settle();
@@ -134,6 +137,22 @@ describe('the pages of the statistics that compare', () => {
   });
 
   describe('a table, a series by day', () => {
+    /** The cells of a day: count and amount with their change, the main amount with its share and change. */
+    const cells = (count: string, amount: string, change: string, share: string) => {
+      const glyph = change.startsWith(' ') ? change.trim() : change;
+      return [
+        `${count}${change}`,
+        `${amount}${change}`,
+        amount,
+        share,
+        glyph,
+        `${count}${change}`,
+        `${amount}${change}`,
+        `${count}${change}`,
+        `${amount}${change}`,
+      ];
+    };
+
     it('draws the days of B with the change beside, and the days of A as a dashed series', async () => {
       const page = await open(`${SALES}?tab=daily&vs=`);
       page.compare().flush(
@@ -157,32 +176,11 @@ describe('the pages of the statistics that compare', () => {
       await page.settle();
       const block = page.section('STATS.SECTION.BY_DAY');
       // The days of B in order of the calendar; the day only A has is left out, the day A did not have is new.
+      // The other measures carry their change under the value.
       expect(tableCells(block)).toEqual([
-        ['1 nov 2026', '5', '5,00 €', '5,00 €', '13,5%', '▼ −50%', '5', '5,00 €', '5', '5,00 €'],
-        [
-          '2 nov 2026',
-          '25',
-          '25,00 €',
-          '25,00 €',
-          '67,6%',
-          '▲ +25%',
-          '25',
-          '25,00 €',
-          '25',
-          '25,00 €',
-        ],
-        [
-          '3 nov 2026',
-          '7',
-          '7,00 €',
-          '7,00 €',
-          '18,9%',
-          'STATS.COMPARISON.NEW',
-          '7',
-          '7,00 €',
-          '7',
-          '7,00 €',
-        ],
+        ['1 nov 2026', ...cells('5', '5,00 €', '▼ −50%', '13,5%')],
+        ['2 nov 2026', ...cells('25', '25,00 €', '▲ +25%', '67,6%')],
+        ['3 nov 2026', ...cells('7', '7,00 €', ' STATS.COMPARISON.NEW', '18,9%')],
       ]);
       expect(tableCells(block, 'tfoot')[0]!.slice(4, 6)).toEqual(['100%', '▲ +12,1%']);
       // The 7-day average (none in the first days of the period) and the reference, a dashed series by the number of the day, with a gap where A has no such day.
@@ -219,9 +217,13 @@ describe('the pages of the statistics that compare', () => {
       expect(dailyQueries(day.plain().request.body)).toEqual([['day']]);
     });
 
-    it('offers it on the pages with a series by day only, and asks again when it changes', async () => {
+    it('offers it in the cards of the series by day only, and asks again when it changes', async () => {
       const page = await open(`${SALES}?tab=daily&vs=off`);
-      const select = findControl(page.harness.fixture, 'STATS.FILTER.GRAIN') as HTMLSelectElement;
+      const select = cardControl(page.root, 'STATS.FILTER.GRAIN')!;
+      expect(select.closest('fc-widget-card')!.querySelector('h2')!.textContent).toBe(
+        'STATS.SECTION.BY_DAY',
+      );
+      expect(page.root.querySelectorAll('label.stats-control')).toHaveLength(1);
       expect([...select.options].map((option) => option.value)).toEqual([
         '',
         'day',
@@ -338,6 +340,54 @@ describe('the pages of the statistics that compare', () => {
       expect(chart).toHaveLength(10);
       expect(chart[0]!.textContent).toContain('Cat 0');
       expect(chart[9]!.textContent).toContain('Cat 9');
+    });
+  });
+
+  describe('the context of the cards', () => {
+    const P1 = '665f1c2e9b1d4a0012ab3601';
+    const place = (id: string, name: string | null) => ({
+      id,
+      name,
+      timezone: 'Europe/Rome',
+      dayStart: '05:00',
+      dayStartSource: 'place',
+    });
+    const card = (root: HTMLElement) => root.querySelector('fc-widget-card')!;
+
+    it('names the one store read, says the period and the hours under each title', async () => {
+      const page = await open(`${SALES}?tab=places&vs=off&places=${P1}&fromTime=10:00`);
+      page.plain().flush(statsStreamText(statsAnswer({}, { places: [place(P1, 'Bar Uno')] })));
+      await page.settle();
+      expect(card(page.root).querySelector('.places')!.textContent!.trim()).toBe('Bar Uno');
+      const subtitle = card(page.root).querySelector('.subtitle')!.textContent!;
+      expect(subtitle).toContain('STATS.COMPARISON.RANGE');
+      expect(subtitle).toContain('STATS.CARD.HOURS {"from":"10:00","to":"…"}');
+    });
+
+    it('names the store from its rows when the answer has no name, else counts it', async () => {
+      const page = await open(`${SALES}?tab=places&vs=off&places=${P1}&toTime=15:00`);
+      page
+        .plain()
+        .flush(
+          statsStreamText(
+            statsAnswer(
+              { places: statsResult([{ place: P1, placeLabel: 'Bar Riga', revenue: 1 }]) },
+              { places: [place(P1, null)] },
+            ),
+          ),
+        );
+      await page.settle();
+      expect(card(page.root).querySelector('.places')!.textContent!.trim()).toBe('Bar Riga');
+      expect(card(page.root).querySelector('.subtitle')!.textContent).toContain(
+        'STATS.CARD.HOURS {"from":"…","to":"15:00"}',
+      );
+      TestBed.resetTestingModule();
+      const other = await open(`${SALES}?tab=places&vs=off&places=${P1}`);
+      other.plain().flush(statsStreamText(statsAnswer({}, { places: [place(P1, '')] })));
+      await other.settle();
+      expect(card(other.root).querySelector('.places')!.textContent!.trim()).toBe(
+        'STATS.CARD.ONE_PLACE',
+      );
     });
   });
 });

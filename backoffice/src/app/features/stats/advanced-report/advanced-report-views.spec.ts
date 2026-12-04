@@ -1,6 +1,10 @@
 import {
   ADVANCED_COUNT_MEASURES,
+  ADVANCED_ITEMS,
   ADVANCED_MEASURES,
+  ITEM_GUIDES,
+  itemGuide,
+  itemSpans,
   itemTable,
   itemTitle,
   measureName,
@@ -63,6 +67,17 @@ describe('measures and items', () => {
     expect(measureName('future', texts)).toBe('future');
     expect(itemTitle('sales', texts)).toBe('STATS.ADVANCED.ITEM.sales');
     expect(itemTitle('future', texts)).toBe('future');
+  });
+
+  it('names the guide of every item it knows, and none for the others', () => {
+    expect(Object.keys(ITEM_GUIDES).sort()).toEqual([...ADVANCED_ITEMS].sort());
+    for (const id of ADVANCED_ITEMS) {
+      expect(itemGuide(id)).toMatch(/^advancedReport\.[a-zA-Z]+$/);
+    }
+    expect(itemGuide('refunds')).toBe('advancedReport.refunds');
+    expect(itemGuide('canceled')).toBe('advancedReport.refunds');
+    expect(itemGuide('operatorsDelivery')).toBe('advancedReport.operators');
+    expect(itemGuide('future')).toBeNull();
   });
 });
 
@@ -177,5 +192,23 @@ describe('itemTable', () => {
       ['documentType:receipt:', '€10', '#0'],
       ['documentType:invoice:', '€0', '#0'],
     ]);
+  });
+});
+
+describe('itemSpans', () => {
+  it('pairs the small items and gives the row to the ones by a dimension', () => {
+    const items = ['sales', 'tips', 'channels', 'discounts', 'refunds', 'vat'].map((id) =>
+      item(id, []),
+    );
+    expect(itemSpans(items)).toEqual(['half', 'half', 'full', 'half', 'half', 'full']);
+  });
+
+  it('gives the row to a small item without a small neighbour', () => {
+    expect(itemSpans([item('sales', []), item('channels', []), item('tips', [])])).toEqual([
+      'full',
+      'full',
+      'full',
+    ]);
+    expect(itemSpans([])).toEqual([]);
   });
 });

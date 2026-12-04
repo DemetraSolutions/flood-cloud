@@ -10,8 +10,19 @@
   justify-content: flex-end;
 }
 
+/*
+ * The grid of the cards: one column, two from 900px. The cards of the blocks (and the ones the page
+ * projects) are its cells: a card with `span="full"` takes the row (see `WidgetCard`).
+ */
 .sections {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-6);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: stretch;
+  gap: var(--space-5);
+}
+
+@media (min-width: 900px) {
+  .sections {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }

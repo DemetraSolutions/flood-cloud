@@ -23,7 +23,14 @@ import {
 } from '../app/features/crm/crm.types';
 import { API, backend, provideApiTesting } from './api';
 import { signIn } from './session';
-import { fakeChartRuntime, STATS_CURRENCIES_URL, STATS_GROUP, statsStreamText } from './stats';
+import { Guide } from '../app/features/stats/stats-guides';
+import {
+  answerGuides,
+  fakeChartRuntime,
+  STATS_CURRENCIES_URL,
+  STATS_GROUP,
+  statsStreamText,
+} from './stats';
 
 /** Group of the CRM tests. */
 export const CRM_GROUP = STATS_GROUP;
@@ -67,8 +74,10 @@ export function crmMeta(overrides: Partial<CrmMeta> = {}): CrmMeta {
 
 /**
  * Opens the CRM of the group at `url` (the real routes: the shell with the filter bar and the
- * page), the stores being one, Bar Roma, and answers the currencies of the group with euros.
- * The text service answers the key (and the parameters as JSON), so the tests read keys.
+ * page), the stores being one, Bar Roma, and answers the currencies of the group with euros
+ * and the guides of the statistics (the info buttons of the blocks ask for them) with `guides`,
+ * none by default. The text service answers the key (and the parameters as JSON), so the tests
+ * read keys.
  */
 export async function openCrm(
   url: string,
@@ -77,6 +86,8 @@ export async function openCrm(
     providers?: Provider[];
     /** What the definitions of the group (catalog, tags, segments) answer; empty lists by default. */
     definitions?: { catalog?: RuleCatalog; tags?: CrmTag[]; segments?: CrmSegmentDefinition[] };
+    /** What the guides of the statistics answer; none by default. */
+    guides?: readonly Guide[];
   } = {},
 ) {
   const charts = fakeChartRuntime();
@@ -118,7 +129,10 @@ export async function openCrm(
       .forEach((request) => request.flush({ data: [{ code: 'EUR' }] }));
     await settle();
   };
-  /** Answers the reads of the catalog, the tags and the segments, when the page asked for them. */
+  /**
+   * Answers the reads of the catalog, the tags and the segments, and the read of the guides of the
+   * statistics, when the page asked for them.
+   */
   const flushDefinitions = async () => {
     const wanted = options.definitions ?? {};
     const answers: [string, unknown][] = [
@@ -131,6 +145,7 @@ export async function openCrm(
         .match(crmUrl(path))
         .forEach((request) => request.flush({ data }));
     }
+    answerGuides(options.guides);
     await settle();
   };
   await harness.navigateByUrl(url);
@@ -159,6 +174,18 @@ export async function openCrm(
     query: () => TestBed.inject(Router).parseUrl(TestBed.inject(Router).url).queryParams,
   };
 }
+
+/** A guide of the statistics whose title is its id, so a test reads which guide a button opens. */
+export const crmGuide = (id: string): Guide => ({
+  id,
+  title: id,
+  text: 'Che cosa è.',
+  related: [],
+});
+
+/** The accessible name of the info button of the guide inside an element (`undefined` when none). */
+export const guideButton = (scope: Element) =>
+  scope.querySelector('fc-stats-guide button')?.getAttribute('aria-label') ?? undefined;
 
 /** The text of an element, with the runs of spaces (and non-breaking ones) collapsed. */
 export const squash = (node: Element | null) => node!.textContent!.replace(/[\s  ]+/g, ' ').trim();

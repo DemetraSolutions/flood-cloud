@@ -1,7 +1,19 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { createTokenVerifier } from '../../src/auth/internal-token.ts';
+import { ADVANCED_REPORT_GUIDES } from '../../src/guides/advanced-report.ts';
+import { CATEGORIES_GUIDES } from '../../src/guides/categories.ts';
+import { CHANNELS_GUIDES } from '../../src/guides/channels.ts';
+import { COMPARE_GUIDES } from '../../src/guides/compare.ts';
+import { CRM_GUIDES } from '../../src/guides/crm.ts';
+import { CUSTOMERS_GUIDES } from '../../src/guides/customers.ts';
+import { DEVICES_GUIDES } from '../../src/guides/devices.ts';
+import { OPERATORS_GUIDES } from '../../src/guides/operators.ts';
+import { TGM_GUIDES } from '../../src/guides/tgm.ts';
 import { DASHBOARD_GUIDES } from '../../src/guides/dashboard.ts';
+import { PAYMENTS_GUIDES } from '../../src/guides/payments.ts';
+import { SALES_GUIDES } from '../../src/guides/sales.ts';
+import { TIME_SLOTS_GUIDES } from '../../src/guides/time-slots.ts';
 import { checkedGuides, guideIssues, guideLang, localizedGuides, markup, markupIssues } from '../../src/guides/guide.ts';
 import type { Guide } from '../../src/guides/guide.ts';
 import { GLOSSARY_GUIDES } from '../../src/guides/glossary.ts';
@@ -21,16 +33,61 @@ import { HAS_BACKOFFICE_APP, backofficeGuideReferences, guideIdsIn } from '../he
 
 const guide = (id: string, overrides: Partial<Guide> = {}): Guide => ({ id, title: { it: 'Titolo', en: 'Title' }, text: { it: 'Testo', en: 'Text' }, related: [], ...overrides });
 
+/** The guides of every page, by family: each one keeps the ids of its family. */
+const FAMILIES: Readonly<Record<string, readonly Guide[]>> = {
+  dashboard: DASHBOARD_GUIDES,
+  sales: SALES_GUIDES,
+  payments: PAYMENTS_GUIDES,
+  timeSlots: TIME_SLOTS_GUIDES,
+  advancedReport: ADVANCED_REPORT_GUIDES,
+  categories: CATEGORIES_GUIDES,
+  channels: CHANNELS_GUIDES,
+  compare: COMPARE_GUIDES,
+  crm: CRM_GUIDES,
+  customers: CUSTOMERS_GUIDES,
+  devices: DEVICES_GUIDES,
+  operators: OPERATORS_GUIDES,
+  tgm: TGM_GUIDES,
+};
+
+test('every guide of a page is in its own family', () => {
+  for (const [family, guides] of Object.entries(FAMILIES)) {
+    assert.ok(guides.length > 0, family);
+    assert.ok(guides.every((one) => one.id.startsWith(`${family}.`)), family);
+  }
+});
+
 test('the registry is valid: unique well-formed ids, both languages, related guides that exist', () => {
   assert.deepEqual(guideIssues(GUIDES), []);
-  assert.equal(GUIDES.length, GLOSSARY_GUIDES.length + DASHBOARD_GUIDES.length);
+  assert.equal(GUIDES.length, Object.values(FAMILIES).reduce((sum, guides) => sum + guides.length, GLOSSARY_GUIDES.length));
   assert.equal(new Set(GUIDES.map((one) => one.id)).size, GUIDES.length);
   assert.ok(Object.isFrozen(GUIDES));
 });
 
-test('the registry has the glossary and the guides of the dashboard', () => {
-  assert.equal(GLOSSARY_GUIDES.length, 13);
-  assert.equal(GUIDES.length, 19);
+test('the registry has the glossary and the guides of every statistics page', () => {
+  assert.equal(GLOSSARY_GUIDES.length, 15);
+  assert.equal(GUIDES.length, 134);
+  assert.deepEqual(
+    SALES_GUIDES.map((one) => one.id),
+    [
+      'sales.places',
+      'sales.daily',
+      'sales.calendar',
+      'sales.types',
+      'sales.excluded',
+      'sales.placeType',
+      'sales.discountFigures',
+      'sales.discountForms',
+      'sales.discountsByPlace',
+      'sales.discountsByOperator',
+    ],
+  );
+  assert.equal(PAYMENTS_GUIDES.length, 15);
+  assert.ok(PAYMENTS_GUIDES.every((one) => one.id.startsWith('payments.')));
+  assert.deepEqual(
+    TIME_SLOTS_GUIDES.map((one) => one.id),
+    ['timeSlots.hours', 'timeSlots.byPlace', 'timeSlots.slots', 'timeSlots.heatmap'],
+  );
   assert.ok(GUIDES.every((one) => !one.related.includes('glossary.umMode')));
   assert.ok(GLOSSARY_GUIDES.every((one) => one.id.startsWith(`${GLOSSARY_FAMILY}.`)));
   assert.deepEqual(
@@ -39,7 +96,7 @@ test('the registry has the glossary and the guides of the dashboard', () => {
   );
   for (const one of GUIDES) {
     // a guide explains: every guide of a page has the four sections of the information panels, in both languages
-    if (one.id.startsWith('dashboard.')) {
+    if (!one.id.startsWith(`${GLOSSARY_FAMILY}.`)) {
       for (const heading of ['**Che cosa vedi**', '**Come si calcola**', '**Come si legge**', '**Da tenere presente**']) {
         assert.ok(one.text.it.includes(heading), `${one.id} lacks ${heading}`);
       }

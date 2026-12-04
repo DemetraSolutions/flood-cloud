@@ -245,8 +245,12 @@ export const plainText = (text: string) => text.replace(/[\u00a0\u202f]/g, ' ');
  * Opens a page of the statistics and gives what its tests need: the pending request, a way to
  * answer it and to find the block with a title.
  */
-export async function openStatsPage(url: string, providers: Provider[] = []) {
-  const page = await openStats(url, { providers });
+export async function openStatsPage(
+  url: string,
+  providers: Provider[] = [],
+  guides: readonly Guide[] = [],
+) {
+  const page = await openStats(url, { providers, guides });
   return {
     ...page,
     /** The request of the page. */
@@ -268,4 +272,18 @@ export function tableCells(block: Element, part: 'tbody' | 'tfoot' = 'tbody') {
   return [...block.querySelectorAll(`fc-stats-table ${part} tr`)].map((row) =>
     [...row.children].map((cell) => plainText(cell.textContent!.trim())),
   );
+}
+
+/**
+ * The select of a control in the actions of a card (`label.stats-control`, the label in its first
+ * `span`), `null` when no card has it.
+ *
+ * @param root Where to look.
+ * @param label The text of the label.
+ */
+export function cardControl(root: Element, label: string): HTMLSelectElement | null {
+  const control = [...root.querySelectorAll('label.stats-control')].find(
+    (one) => one.querySelector('span')!.textContent!.trim() === label,
+  );
+  return control?.querySelector('select') ?? null;
 }

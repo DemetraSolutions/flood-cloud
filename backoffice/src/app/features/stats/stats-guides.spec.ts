@@ -99,6 +99,35 @@ describe('StatsGuides', () => {
     expect(guides.guide(SALES.id)).toEqual(SALES);
   });
 
+  it('does not ask again a group that refused them, until another group or a reset', () => {
+    const { guides, http, load, group, language } = setup();
+    const refuse = () =>
+      http
+        .expectOne(url(GROUP))
+        .flush({ error: { code: 'FORBIDDEN', message: 'x' } }, { status: 403, statusText: 'F' });
+    load();
+    refuse();
+    load();
+    http.expectNone(url(GROUP));
+    expect(guides.guide(SALES.id)).toBeUndefined();
+
+    group.set(OTHER);
+    load();
+    http.expectOne(url(OTHER)).flush(OK);
+    expect(guides.guide(SALES.id)).toEqual(SALES);
+
+    group.set(GROUP);
+    language.set('en');
+    TestBed.tick();
+    load();
+    refuse();
+    language.set('it');
+    TestBed.tick();
+    load();
+    http.expectOne(url(GROUP)).flush(OK);
+    expect(guides.guide(SALES.id)).toEqual(SALES);
+  });
+
   it('drops them on sign-out and reads them again for the next session', () => {
     const { guides, http, load, status } = setup();
     load();
@@ -124,7 +153,9 @@ describe('StatsGuides', () => {
     expect(guides.guide(SALES.id)).toBeUndefined();
 
     load();
-    http.expectOne(url(GROUP)).flush({ data: { lang: 'en', guides: [{ ...SALES, title: 'Sold' }] } });
+    http
+      .expectOne(url(GROUP))
+      .flush({ data: { lang: 'en', guides: [{ ...SALES, title: 'Sold' }] } });
     expect(guides.guide(SALES.id)?.title).toBe('Sold');
   });
 

@@ -1,33 +1,50 @@
 :host {
-  display: block;
-  min-inline-size: 0;
+  display: contents;
 }
 
-.section {
+/* What the data of the card is: the stores, the notes and a partial period. */
+.context {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin-block-end: var(--space-4);
+}
+
+.places {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-pill);
+  background: var(--glass-hover);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+}
+
+.note,
+.partial {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.content {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
   min-inline-size: 0;
 }
 
-.heading {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-inline-size: 0;
+/* The chart, with room before the table that follows it. */
+.chart {
+  margin-block-end: var(--space-4);
 }
 
-h2 {
-  margin: 0;
-  font-size: var(--font-size-lg);
-}
-
-.note {
-  margin: 0;
-  color: var(--color-text-muted);
-  font-size: var(--font-size-sm);
-}
-
+/* Figures: the name above, the value large, the change against the reference below. */
 .figures {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
@@ -40,9 +57,9 @@ h2 {
   flex-direction: column;
   gap: var(--space-1);
   padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--glass-border);
   border-radius: var(--radius-lg);
-  background: var(--glass-bg);
+  background: var(--glass-hover);
 }
 
 dt {
@@ -52,36 +69,19 @@ dt {
 
 dd {
   margin: 0;
+}
+
+.value {
   font-size: var(--font-size-xl);
   font-weight: var(--font-weight-bold);
   font-variant-numeric: tabular-nums;
 }
 
-.picker {
-  max-inline-size: 16rem;
-}
-
 .change {
   align-self: flex-start;
-  padding: 0 var(--space-2);
-  border-radius: var(--radius-lg);
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-medium);
-  white-space: nowrap;
-}
-
-.change[data-tone='good'] {
-  background: var(--color-success-soft);
-  color: var(--color-on-success-soft);
-}
-
-.change[data-tone='bad'] {
-  background: var(--color-danger-soft);
-  color: var(--color-on-danger-soft);
 }
 
 .reference {
   color: var(--color-text-muted);
   font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-regular);
 }

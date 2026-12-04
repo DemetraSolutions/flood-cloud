@@ -86,6 +86,7 @@ export class StatsExportApi {
    * @param groupId Group the statistics are about.
    * @param request Format, query and report.
    * @param route The export route (the generic one by default).
+   * @param name The name to save the file with (see `fileNameOf`), instead of the one of the server.
    * @returns The progress of the server; it completes once the file is saved.
    * @throws ApiError (through the observable) When the server refuses before or inside the stream
    *   (so `UM_REQUIRED` and the codes of the statistics arrive as usual), or the file cannot be read.
@@ -94,6 +95,7 @@ export class StatsExportApi {
     groupId: string,
     request: ExportBody,
     route: ExportRoute = 'export',
+    name?: string,
   ): Observable<StatsProgress> {
     return statsStream(
       this.http,
@@ -106,10 +108,21 @@ export class StatsExportApi {
         if (step.type === 'progress') {
           return of({ done: step.done, total: step.total });
         }
-        this.save(step.blob, exportFileName(step.disposition, request.format));
+        this.save(step.blob, name ?? exportFileName(step.disposition, request.format));
         return EMPTY;
       }),
     );
+  }
+
+  /**
+   * Saves a file made on the page (a CSV of a block the server cannot export).
+   *
+   * @param text The content.
+   * @param type Its media type.
+   * @param name The name of the file.
+   */
+  saveText(text: string, type: string, name: string): void {
+    this.save(new Blob([text], { type }), name);
   }
 
   /** Saves a blob through a temporary link, then releases the object URL. */

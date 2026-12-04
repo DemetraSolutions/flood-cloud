@@ -2,7 +2,8 @@
   <summary>{{ title() }}</summary>
   @if (drawn()) {
     <div class="body">
-      <fc-stats-advanced-items [items]="items()" />
+      <ng-content select="[notice]" />
+      <fc-stats-advanced-items [items]="items()" [subject]="title()" [period]="period()" />
       <ng-content />
     </div>
   }

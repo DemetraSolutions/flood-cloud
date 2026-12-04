@@ -1,8 +1,10 @@
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { Router } from '@angular/router';
 import { EMPTY } from 'rxjs';
-import { backend } from '../../../../testing/api';
+import { API, backend, failStream } from '../../../../testing/api';
 import {
+  cardControl,
   openStatsPage as open,
   plainText as plain,
   STATS_GROUP,
@@ -13,6 +15,8 @@ import {
   statsStreamText,
 } from '../../../../testing/stats';
 import { StatsExportApi } from '../stats-export-api';
+import { StatsFilters } from '../stats-filters';
+import { TimeSlots } from './time-slots';
 import { HEAT_MEASURES, TIME_SLOTS_VIEWS } from './time-slots-views';
 
 const BASE = `/groups/${STATS_GROUP}/stats/time-slots`;
@@ -120,7 +124,7 @@ describe('TimeSlots', () => {
     it('asks every measure once and draws the sold by default, empty where there is no data', async () => {
       const { root } = await opened();
       expect(root.querySelector('fc-stats-section h2')!.textContent).toBe('STATS.SECTION.HEATMAP');
-      const select = root.querySelector<HTMLSelectElement>('fc-stats-heat fc-select select')!;
+      const select = cardControl(root, 'STATS.HEATMAP.MEASURE')!;
       expect([...select.options].map((option) => option.textContent!.trim())).toEqual(
         HEAT_MEASURES.map((measure) => `STATS.COLUMN.${measure}`),
       );
@@ -142,9 +146,7 @@ describe('TimeSlots', () => {
 
     it('draws the measure of the URL with no new request, a ratio over nothing empty', async () => {
       const { root, request } = await opened(`${BASE}?tab=heatmap&heat=averageTicket`);
-      expect(root.querySelector<HTMLSelectElement>('fc-stats-heat select')!.value).toBe(
-        'averageTicket',
-      );
+      expect(cardControl(root, 'STATS.HEATMAP.MEASURE')!.value).toBe('averageTicket');
       expect(grid(root)[0].slice(0, 3)).toEqual(['10:00', '25,00 €', '–']);
       expect(grid(root)[2].slice(0, 3)).toEqual(['12:00', '–', '–']);
       expect(() => request()).toThrow();
@@ -161,7 +163,7 @@ describe('TimeSlots', () => {
       const { root, settle } = await opened();
       const router = TestBed.inject(Router);
       const pick = async (value: string) => {
-        const select = root.querySelector<HTMLSelectElement>('fc-stats-heat select')!;
+        const select = cardControl(root, 'STATS.HEATMAP.MEASURE')!;
         select.value = value;
         select.dispatchEvent(new Event('change', { bubbles: true }));
         await settle();
@@ -179,12 +181,13 @@ describe('TimeSlots', () => {
 
     it('opens on the sold for a measure that does not exist', async () => {
       const { root } = await opened(`${BASE}?tab=heatmap&heat=nope`);
-      expect(root.querySelector<HTMLSelectElement>('fc-stats-heat select')!.value).toBe('revenue');
+      expect(cardControl(root, 'STATS.HEATMAP.MEASURE')!.value).toBe('revenue');
     });
 
-    it('draws nothing of its own while the answer is not there', async () => {
+    it('draws nothing while the answer is not there', async () => {
       const { root, request } = await open(`${BASE}?tab=heatmap`);
-      expect(root.querySelector('fc-stats-heat')).toBeNull();
+      expect(root.querySelectorAll('fc-widget-card')).toHaveLength(1);
+      expect(grid(root)).toEqual([]);
       request().flush(statsStreamText(statsAnswer({})));
     });
 
@@ -227,6 +230,99 @@ describe('TimeSlots', () => {
     const figures = (root: HTMLElement) => [
       ...root.querySelectorAll('fc-stats-place-hours figure'),
     ];
+
+    it('follows the request of the page: the extraction with its cancel, a failure with "Riprova"', async () => {
+      const { request, root, settle } = await open(BASE);
+      const card = () => root.querySelector('fc-stats-place-hours fc-widget-card');
+      const first = request();
+      expect(card()!.querySelector('.actions > button')).toBeNull();
+      card()!.querySelector<HTMLButtonElement>('fc-stats-extraction-status button')!.click();
+      await settle();
+      expect(first.cancelled).toBe(true);
+      card()!.querySelector<HTMLButtonElement>('.cancelled button')!.click();
+      await settle();
+      failStream(backend(), STATS_QUERY_URL.slice(API.length), 'VALIDATION_ERROR');
+      await settle();
+      expect(card()!.querySelector('.error-text')!.textContent).toBe('STATS.ERROR.VALIDATION');
+      card()!.querySelector<HTMLButtonElement>('.state button')!.click();
+      await settle();
+      request().flush(statsStreamText(statsAnswer({ hours: HOURS })));
+      await settle();
+      // With fewer than two stores there is no card.
+      expect(card()).toBeNull();
+    });
+
+    it('puts the info button of its guide next to the title, when the server has it', async () => {
+      const { answer, root } = await open(
+        BASE,
+        [],
+        [{ id: 'timeSlots.byPlace', title: 'Per punto vendita', text: 'Che cosa è.', related: [] }],
+      );
+      await answer(
+        statsAnswer({
+          hours: HOURS,
+          byPlace: statsResult([place('a', 30), place('b', 300)]),
+          placeHours: statsResult([hour('a', 9, 10), hour('b', 10, 80)]),
+        }),
+      );
+      expect(
+        root.querySelector('fc-stats-place-hours fc-widget-card fc-stats-guide button'),
+      ).not.toBeNull();
+    });
+
+    it('is a full card with the period under its title and the CSV of the stores and hours', async () => {
+      const saveText = vi.fn();
+      const { answer, root, settle } = await open(BASE, [
+        { provide: StatsExportApi, useValue: { saveText } },
+      ]);
+      await answer(
+        statsAnswer({
+          hours: HOURS,
+          byPlace: statsResult([place('a', 30), place('b', 300)]),
+          placeHours: statsResult([hour('a', 9, 10), hour('b', 10, 80)]),
+        }),
+      );
+      const card = root.querySelector('fc-stats-place-hours fc-widget-card')!;
+      expect(card.getAttribute('data-span')).toBe('full');
+      expect(card.querySelector('.subtitle')!.textContent).toContain('STATS.COMPARISON.RANGE');
+      card.querySelector<HTMLButtonElement>('.actions button')!.click();
+      await settle();
+      const [text, type, name] = saveText.mock.calls[0] as [string, string, string];
+      expect(type).toBe('text/csv;charset=utf-8');
+      expect(name).toBe('stats-time-slots-by-place-title-2026-11-01_2026-11-30.csv');
+      const lines = text.split('\r\n');
+      expect(lines).toContain(
+        '"STATS.COLUMN.place";"STATS.COLUMN.hour";"STATS.COLUMN.revenue";"STATS.COLUMN.salesCount"',
+      );
+      expect(lines).toContain('"Bar b";"10:00";80,00;2');
+    });
+
+    it('has the subtitle of the page under its title, and no period in its file while the filters have none', async () => {
+      const saveText = vi.fn();
+      const { answer, harness, root, settle } = await open(BASE, [
+        { provide: StatsExportApi, useValue: { saveText } },
+      ]);
+      await answer(
+        statsAnswer({
+          hours: HOURS,
+          byPlace: statsResult([place('a', 30), place('b', 300)]),
+          placeHours: statsResult([hour('a', 9, 10), hour('b', 10, 80)]),
+        }),
+      );
+      harness.fixture.debugElement
+        .query(By.directive(TimeSlots))
+        .injector.get(StatsFilters)
+        .showResolved(null);
+      await settle();
+      const card = root.querySelector('fc-stats-place-hours fc-widget-card')!;
+      expect(card.querySelector('.subtitle')!.textContent).toBe(
+        root.querySelector('fc-stats-section .subtitle')!.textContent,
+      );
+      card.querySelector<HTMLButtonElement>('.actions button')!.click();
+      const [text, , name] = saveText.mock.calls[0] as [string, string, string];
+      expect(name).toBe('stats-time-slots-by-place-title.csv');
+      expect(text).not.toContain('STATS.CARD.CSV_PERIOD');
+    });
 
     it('draws a chart per store, the ones that sold the most first, on the same scale', async () => {
       const { answer, root } = await open(BASE);
@@ -347,7 +443,7 @@ describe('TimeSlots', () => {
           placeHours: statsResult([hour('a', 9, 3)]),
         }),
       );
-      expect(root.querySelector('fc-stats-place-hours section')).toBeNull();
+      expect(root.querySelector('fc-stats-place-hours fc-widget-card')).toBeNull();
     });
 
     it('is not on the other tabs', async () => {

@@ -17,6 +17,8 @@ export interface ChartSpec {
   readonly theme: ChartTheme;
   /** Reference lines across the chart (thresholds, medians). */
   readonly guides?: readonly ChartGuide[];
+  /** The heading of the tooltip of each category of a line or bar chart; the category when absent. */
+  readonly titles?: readonly string[];
 }
 
 /** Largest value of the series (0 when there is none), for the scale of a heat map. */
@@ -174,10 +176,15 @@ function formatOf(spec: ChartSpec, series: ChartSeries | undefined): (value: num
   return series?.format ?? spec.format;
 }
 
+/** The axis of the values; on a narrow chart the labels that would overlap are left out. */
 function valueAxis(spec: ChartSpec, format = spec.format) {
   return {
     type: 'value' as const,
-    axisLabel: { ...axisText(spec.theme), formatter: (value: number) => format(value) },
+    axisLabel: {
+      ...axisText(spec.theme),
+      formatter: (value: number) => format(value),
+      hideOverlap: true,
+    },
     splitLine: { lineStyle: { color: spec.theme.border } },
   };
 }
@@ -283,6 +290,40 @@ function areaTooltip(spec: ChartSpec) {
   };
 }
 
+/**
+ * The tooltip of a line or bar chart with a heading of its own for each category (the day with
+ * its weekday) or notes after the values (the day of the reference): the heading, then each series
+ * with its value and its note.
+ */
+function axisTooltip(spec: ChartSpec) {
+  return (
+    params: {
+      seriesIndex: number;
+      dataIndex: number;
+      value: unknown;
+      marker: string;
+      axisValueLabel: string;
+    }[],
+  ) => {
+    const first = params[0];
+    const title =
+      first === undefined ? '' : (spec.titles?.[first.dataIndex] ?? first.axisValueLabel);
+    const lines = params.flatMap((param) => {
+      const series = spec.data.series[param.seriesIndex];
+      if (typeof param.value !== 'number' || series === undefined) {
+        return [];
+      }
+      const note = series.notes?.[param.dataIndex] ?? null;
+      const value = formatOf(spec, series)(param.value);
+      return [
+        `${param.marker} ${escapeHtml(series.name)}: ${escapeHtml(value)}` +
+          (note === null ? '' : ` (${escapeHtml(note)})`),
+      ];
+    });
+    return [`<strong>${escapeHtml(title)}</strong>`, ...lines].join('<br/>');
+  };
+}
+
 function cartesian(spec: ChartSpec) {
   const horizontal = spec.kind === 'bar-horizontal';
   const area = spec.kind === 'area-100';
@@ -313,7 +354,11 @@ function cartesian(spec: ChartSpec) {
               secondaryAxis(spec, formatOf(spec, secondary)),
             ],
     series: cartesianSeries(spec),
-    ...(area ? { tooltipFormatter: areaTooltip(spec) } : {}),
+    ...(area
+      ? { tooltipFormatter: areaTooltip(spec) }
+      : spec.titles !== undefined || spec.data.series.some((series) => series.notes !== undefined)
+        ? { tooltipFormatter: axisTooltip(spec) }
+        : {}),
   };
 }
 

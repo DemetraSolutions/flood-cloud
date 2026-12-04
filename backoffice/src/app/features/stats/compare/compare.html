@@ -15,33 +15,41 @@
     (retry)="users.reload()"
   />
 </div>
-@if (read.errorMessage(); as message) {
-  <fc-error-state
-    [title]="'ERRORS.GENERIC.TITLE' | t"
-    [message]="message"
+<div class="sections" [attr.aria-busy]="read.loading() ? 'true' : null">
+  <fc-widget-card
+    [title]="'STATS.COMPARE.SECTION.total' | t"
+    [subtitle]="periods() || null"
+    span="full"
+    [headingLevel]="2"
+    [state]="state()"
+    [errorMessage]="failure()"
     [requestId]="read.requestId()"
+    [exportable]="exportable()"
+    (export)="exportCard('total')"
     (retry)="read.reload()"
-  />
-} @else {
-  @if (read.loading()) {
-    <fc-stats-progress-bar [progress]="read.progress()" (cancel)="read.cancel()" />
-  }
-  <div class="sections" [attr.aria-busy]="read.loading() ? 'true' : null">
-    @if (periods(); as text) {
-      <p class="periods">{{ text }}</p>
-    }
-    <section>
-      <h2>{{ 'STATS.COMPARE.SECTION.total' | t }}</h2>
+  >
+    <fc-stats-guide cardInfo guide="compare.total" />
+    <ng-container [ngTemplateOutlet]="wait" [ngTemplateOutletContext]="{ first: true }" />
+    <div class="data" [hidden]="waiting()">
       <fc-stats-compare-table
         [caption]="'STATS.COMPARE.SECTION.total' | t"
         [heading]="'STATS.COMPARE.MEASURE' | t"
         [lines]="total()"
-        [loading]="read.loading() && total().length === 0"
       />
-    </section>
-    @if (ticketSteps(); as waterfall) {
-      <section>
-        <h2>{{ waterfall.label }}</h2>
+    </div>
+  </fc-widget-card>
+  @if (ticketSteps(); as waterfall) {
+    <fc-widget-card
+      [title]="waterfall.label"
+      [subtitle]="periods() || null"
+      span="full"
+      [headingLevel]="2"
+      [exportable]="exportable()"
+      (export)="exportCard('ticket')"
+    >
+      <fc-stats-guide cardInfo guide="compare.ticketWaterfall" />
+      <ng-container [ngTemplateOutlet]="wait" [ngTemplateOutletContext]="{ first: false }" />
+      <div class="data" [hidden]="waiting()">
         <p class="note">{{ 'STATS.COMPARE.WATERFALL.TICKET_NOTE' | t }}</p>
         <fc-chart
           kind="waterfall"
@@ -51,10 +59,24 @@
           [format]="formatMoney"
           [loading]="waterfall.categories.length === 0"
         />
-      </section>
-    }
-    <section>
-      <h2>{{ 'STATS.COMPARE.SECTION.byDay' | t }}</h2>
+      </div>
+    </fc-widget-card>
+  }
+  <fc-widget-card
+    [title]="'STATS.COMPARE.SECTION.byDay' | t"
+    [subtitle]="periods() || null"
+    span="full"
+    [headingLevel]="2"
+    [state]="state()"
+    [errorMessage]="failure()"
+    [requestId]="read.requestId()"
+    [exportable]="exportable()"
+    (export)="exportCard('byDay')"
+    (retry)="read.reload()"
+  >
+    <fc-stats-guide cardInfo guide="compare.byDay" />
+    <ng-container [ngTemplateOutlet]="wait" [ngTemplateOutletContext]="{ first: false }" />
+    <div class="data" [hidden]="waiting()">
       <p class="note">{{ 'STATS.COMPARE.DAYS_NOTE' | t }}</p>
       <fc-chart
         kind="line"
@@ -64,12 +86,29 @@
         [format]="formatMoney"
         [loading]="read.loading() && chart().categories.length === 0"
       />
-    </section>
-    @for (ranking of rankings(); track ranking.id) {
-      <section>
-        <h2>{{ ranking.title }}</h2>
+    </div>
+  </fc-widget-card>
+  @for (ranking of rankings(); track ranking.id) {
+    <fc-widget-card
+      [title]="ranking.title"
+      [subtitle]="periods() || null"
+      span="full"
+      [headingLevel]="2"
+      [state]="state()"
+      [errorMessage]="failure()"
+      [requestId]="read.requestId()"
+      [exportable]="exportable()"
+      (export)="exportCard('ranking:' + ranking.id)"
+      (retry)="read.reload()"
+    >
+      <fc-stats-guide cardInfo guide="compare.rankings" />
+      <ng-container [ngTemplateOutlet]="wait" [ngTemplateOutletContext]="{ first: false }" />
+      <div class="data" [hidden]="waiting()">
         @if (ranking.waterfall; as waterfall) {
-          <h3>{{ waterfall.label }}</h3>
+          <div class="heading">
+            <h3>{{ waterfall.label }}</h3>
+            <fc-stats-guide guide="compare.contribution" />
+          </div>
           <fc-chart
             kind="waterfall"
             [categories]="waterfall.categories"
@@ -84,7 +123,6 @@
           [caption]="ranking.title + ' - ' + ('STATS.COMPARE.TOP_A' | t)"
           [heading]="ranking.heading"
           [lines]="ranking.top"
-          [loading]="read.loading() && ranking.top.length === 0"
         />
         @if (ranking.onlyB.length > 0) {
           <h3>{{ 'STATS.COMPARE.ONLY_B' | t }}</h3>
@@ -94,13 +132,33 @@
             [lines]="ranking.onlyB"
           />
         }
-      </section>
-    }
-    @for (block of breakdowns(); track block.id) {
-      <section>
-        <h2>{{ block.title }}</h2>
+        @if (ranking.truncated; as limit) {
+          <p class="note">{{ 'STATS.COMPARE.TRUNCATED' | t: { limit } }}</p>
+        }
+      </div>
+    </fc-widget-card>
+  }
+  @for (block of breakdowns(); track block.id) {
+    <fc-widget-card
+      [title]="block.title"
+      [subtitle]="periods() || null"
+      span="full"
+      [headingLevel]="2"
+      [state]="state()"
+      [errorMessage]="failure()"
+      [requestId]="read.requestId()"
+      [exportable]="exportable()"
+      (export)="exportCard('breakdown:' + block.id)"
+      (retry)="read.reload()"
+    >
+      <fc-stats-guide cardInfo guide="compare.breakdowns" />
+      <ng-container [ngTemplateOutlet]="wait" [ngTemplateOutletContext]="{ first: false }" />
+      <div class="data" [hidden]="waiting()">
         @if (block.waterfall; as waterfall) {
-          <h3>{{ waterfall.label }}</h3>
+          <div class="heading">
+            <h3>{{ waterfall.label }}</h3>
+            <fc-stats-guide guide="compare.contribution" />
+          </div>
           <fc-chart
             kind="waterfall"
             [categories]="waterfall.categories"
@@ -114,9 +172,24 @@
           [caption]="block.title"
           [heading]="block.heading"
           [lines]="block.lines"
-          [loading]="read.loading() && block.lines.length === 0"
         />
-      </section>
-    }
-  </div>
-}
+        @if (block.truncated; as limit) {
+          <p class="note">{{ 'STATS.COMPARE.TRUNCATED' | t: { limit } }}</p>
+        }
+      </div>
+    </fc-widget-card>
+  }
+</div>
+
+<!-- The wait of the extraction, in the body of a card in place of its data (one card announces it). -->
+<ng-template #wait let-first="first">
+  @if (waiting()) {
+    <fc-stats-extraction-status
+      [progress]="read.progress()"
+      [cancelled]="read.cancelled()"
+      [announce]="first"
+      (cancel)="read.cancel()"
+      (retry)="read.reload()"
+    />
+  }
+</ng-template>

@@ -1,0 +1,43 @@
+@if (cancelled()) {
+  <div class="cancelled" [attr.role]="announce() ? 'status' : null">
+    <p>{{ 'STATS.PROGRESS.CANCELLED' | t }}</p>
+    <button fc-button variant="secondary" class="compact" (click)="retry.emit()">
+      {{ 'COMMON.RETRY' | t }}
+    </button>
+  </div>
+} @else {
+  <div class="wait">
+    <p class="line">
+      <span [attr.role]="announce() ? 'status' : null">{{ 'STATS.EXTRACTION.WAITING' | t }}</span>
+      <span class="time">
+        <span class="clock" aria-hidden="true">{{ clock() }}</span>
+        <span class="visually-hidden">{{ 'STATS.EXTRACTION.ELAPSED' | t: { time: clock() } }}</span>
+      </span>
+    </p>
+    @if (block(); as block) {
+      <progress
+        [attr.value]="block.done"
+        [attr.max]="block.total"
+        [attr.aria-label]="'STATS.PROGRESS.LABEL' | t"
+      ></progress>
+      <span class="blocks">{{
+        'STATS.PROGRESS.BLOCK' | t: { current: block.current, total: block.total }
+      }}</span>
+    } @else {
+      <progress [attr.aria-label]="'STATS.PROGRESS.LABEL' | t"></progress>
+    }
+    @if (longWait()) {
+      <p class="hint" [attr.role]="announce() ? 'status' : null">
+        {{ 'STATS.EXTRACTION.LONG_WAIT' | t }}
+      </p>
+    }
+    <div class="skeleton" aria-hidden="true">
+      <span></span>
+      <span></span>
+      <span></span>
+    </div>
+    <button fc-button variant="secondary" class="compact no-print" (click)="cancel.emit()">
+      {{ 'STATS.PROGRESS.CANCEL' | t }}
+    </button>
+  </div>
+}

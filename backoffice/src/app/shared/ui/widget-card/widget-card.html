@@ -1,0 +1,67 @@
+<section class="card" [attr.aria-labelledby]="headingId">
+  <header class="header">
+    <div class="top">
+      <div class="heading">
+        @if (headingLevel() === 2) {
+          <h2 class="title" [id]="headingId">{{ title() }}</h2>
+        } @else {
+          <h3 class="title" [id]="headingId">{{ title() }}</h3>
+        }
+        @if (subtitle(); as text) {
+          <p class="subtitle">{{ text }}</p>
+        }
+      </div>
+      <div class="info"><ng-content select="[cardInfo]" /></div>
+    </div>
+    <div class="actions no-print">
+      <ng-content select="[cardActions]" />
+      @if (exportable()) {
+        <button
+          fc-button
+          variant="secondary"
+          class="compact"
+          [loading]="exporting()"
+          (click)="export.emit()"
+        >
+          <fc-icon name="release" />
+          {{ 'SHARED.WIDGET_CARD.EXPORT_CSV' | t }}
+        </button>
+      }
+    </div>
+  </header>
+
+  <div class="body">
+    @switch (state()) {
+      @case ('loading') {
+        <fc-skeleton class="skeleton" [lines]="skeletonLines()" />
+      }
+      @case ('empty') {
+        <div class="state" role="status">
+          <fc-icon class="state-icon" name="info" />
+          <fc-empty-state
+            [title]="emptyTitle() ?? ('SHARED.WIDGET_CARD.EMPTY' | t)"
+            [message]="emptyMessage()"
+          >
+            <ng-content select="[cardEmptyActions]" />
+          </fc-empty-state>
+        </div>
+      }
+      @case ('error') {
+        <div class="state" role="status">
+          <fc-icon class="state-icon warning" name="alert" />
+          <p class="error-text">{{ errorMessage() ?? ('ERRORS.GENERIC.MESSAGE' | t) }}</p>
+          @if (requestId(); as id) {
+            <p class="request-id">{{ 'ERRORS.REQUEST_ID' | t: { requestId: id } }}</p>
+          }
+          <button fc-button variant="secondary" class="compact" (click)="retry.emit()">
+            <fc-icon name="refresh" />
+            {{ 'COMMON.RETRY' | t }}
+          </button>
+        </div>
+      }
+      @default {
+        <ng-content />
+      }
+    }
+  </div>
+</section>

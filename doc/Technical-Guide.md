@@ -42,6 +42,8 @@ Passo **ST17** (§14.17): **operatori da guardare** nel backoffice (pagina «Ope
 Passo **ST18** (§14.18): **andamenti nel tempo** nel backoffice: quote nel tempo (area 100%) per canali, metodi e tipi di pagamento; media mobile a 7 giorni e calendario dei giorni nell'andamento giornaliero delle vendite; tasso di sconto e sconti per operatore; scontrino medio elettronico per terminale; mappa di calore con cinque misure a scelta; ore per punto vendita sulla stessa scala; scheda «Andamento» di tabacchi, giochi e monopoli con il saldo dei giochi nel tempo; solo backoffice, nessuna modifica di API, servizio o database; realizzato e confermato dall'utente il 2026-12-03.
 Passo **ST19** (§14.19): **grafici a cascata nel Confronto** nel backoffice: dal venduto di A al venduto di B per effetto del numero di scontrini e dello scontrino medio (ripartizione simmetrica), per punto vendita e per categoria; solo backoffice, nessuna modifica di API, servizio o database; realizzato e confermato dall'utente il 2026-12-03.
 Passo **ST20** (§14.20): **guide delle statistiche**: registro unico delle guide (glossario e una guida per tabella o grafico, italiano e inglese) nel servizio delle statistiche, `GET /v1/groups/{groupId}/stats/guides`, pulsante «i» con il pannello informativo nelle pagine statistiche e nella Home, strumento MCP `explain_stat` e indice delle guide in `describe_catalog`; realizzato e confermato dall’utente il 2026-12-03.
+Passo **ST21a** (§14.21): **guide di Vendite, Pagamenti e Fasce orarie**: 29 guide di pagina e due voci di glossario nuove («Come si leggono le tabelle», «Metodi, canali e pagamenti specifici»), collegate a ogni tabella e grafico delle tre pagine; realizzato e confermato dall’utente il 2026-12-04.
+Passo **ST21b** (§14.22): **guide delle altre pagine delle statistiche e del CRM**: 84 guide di pagina per Categorie, Canali, Dispositivi, Operatori, Clienti, TGM, Confronto, Report avanzato e CRM; un test di guardia richiede una guida su ogni blocco delle pagine a viste; realizzato e confermato dall’utente il 2026-12-04.
 
 ## 2. Requisiti e avvio
 - **Node.js** `>=24.20.0 <25` (TypeScript eseguito direttamente con il type stripping nativo, nessuna compilazione).
@@ -3005,3 +3007,76 @@ Ogni tabella e ogni grafico delle statistiche ha una **guida**: che cosa mostra,
 - `stats-spec.ts`: proprietà `guide?` in ogni tipo di sezione; `stats-section` mostra il pulsante accanto al titolo; `dashboard-views.ts` assegna le 6 guide della Home. Testi `STATS.GUIDE.READ` e `STATS.GUIDE.RELATED`.
 
 **Test.** stats-service: `guides.test.ts` (registro valido, controlli di ogni errore, route, lingue, copertura dei riferimenti del backoffice). Backend: `guides-contract.test.ts`, aggiornamenti di `stats-service.test.ts`, `stats-client.test.ts`, `mcp-tools.test.ts` (unità e integrazione), `mcp-warmup.test.ts`, `mcp-oauth-mcp.test.ts`, `stats.test.ts`. Backoffice: spec di tooltip, contenuto, marcatura, servizio e componente delle guide, Home. Copertura al 100% in tutti e tre i componenti.
+
+### 14.21 Guide di Vendite, Pagamenti e Fasce orarie (passo ST21a)
+Prima parte del passo ST21 (guide di tutte le statistiche esistenti, piano in `doc/Tasks.md`). Nessuna route, nessun contratto e nessuna dipendenza nuovi: le guide si aggiungono al registro di §14.20 e arrivano al backoffice e all’MCP dalle stesse route.
+
+**Registro (`stats-service/src/guides/`).**
+- `glossary.ts`: due voci nuove, per un totale di 15. `glossary.tables` spiega le regole comuni delle tabelle: misura principale, «% sul totale», «Δ %» con «nuovo», «n.d.» e «–», riga Totale, ordine delle righe, grafici ed esportazione. `glossary.paymentMethods` distingue metodi di pagamento (importi per metodo, al lordo dei resi), canali di pagamento (`paymentTypeId`, «Nessun canale», «Canale eliminato») e pagamenti specifici.
+- `sales.ts`: 10 guide della pagina Vendite: `sales.places`, `daily`, `calendar`, `types`, `excluded`, `placeType`, `discountFigures`, `discountForms`, `discountsByPlace`, `discountsByOperator`.
+- `payments.ts`: 15 guide della pagina Pagamenti: `payments.methodType`, `methods`, `channels`, `placeChannel`, `specific`, `placeSpecific`, `methodShare`, `channelShare`, `invoiceMethods`, `invoiceTypes`, `placeInvoiceType`, `placeInvoiceMethod`, `typeInvoiceMethod`, `terminals`, `placeTerminal`. La scheda «Tipi di pagamento» di Vendite usa le stesse guide dei metodi, dei canali e della tabella punto vendita × canale.
+- `time-slots.ts`: 4 guide della pagina Fasce orarie: `timeSlots.hours`, `byPlace` (i grafici per punto vendita di `stats-place-hours`), `slots`, `heatmap`.
+- `guides.ts`: registro di 50 guide.
+
+Ogni guida di pagina ha le quattro parti «Che cosa vedi», «Come si calcola», «Come si legge» e «Da tenere presente» nelle due lingue, e rimanda ad almeno una voce del glossario. I testi descrivono ciò che le pagine fanno davvero, verificato sul codice: lo strato semantico per le misure e il backoffice per colonne, ordinamenti, confronto, granularità, media mobile, calendario, quote nel tempo, mappa di calore e grafici per punto vendita. Esempi: la misura su cui stanno «% sul totale» e «Δ %» di ogni tabella, il calendario che compare solo per giorno e da 28 giorni in su, la scala unica dei 12 punti vendita. Nessuna guida cita la modalità UM.
+
+**Backoffice.**
+- `sales-views.ts`, `payments-views.ts` e `time-slots-views.ts` assegnano una guida a ogni sezione (31 sezioni).
+- `stats-place-hours` mostra il pulsante della sua guida accanto al titolo «Per punto vendita».
+- `openStatsPage` (`src/testing/stats.ts`) accetta le guide con cui rispondere.
+
+**Test.**
+- stats-service: `guides.test.ts` controlla le famiglie, il numero delle guide e le quattro parti, ora richieste in ogni guida di pagina; l’esistenza delle guide citate dal backoffice era già controllata.
+- Backoffice: le spec delle tre viste verificano la guida di ogni sezione; `time-slots.spec.ts` verifica il pulsante dei grafici per punto vendita; `compare.spec.ts` risponde alla richiesta delle guide quando il test passa alla pagina Vendite.
+- Copertura al 100%.
+
+### 14.22 Guide delle altre pagine e del CRM (passo ST21b)
+Seconda e ultima parte del passo ST21. Nessuna route, nessun contratto e nessuna dipendenza nuovi: le guide si aggiungono al registro di §14.20 con le stesse regole di §14.21 (quattro parti nelle due lingue, almeno una voce del glossario tra le correlate, nessun riferimento alla modalità UM, nessun dato personale).
+
+**Registro (`stats-service/src/guides/`), 134 guide in tutto.**
+- `categories.ts` (17): classifiche, treemap e albero delle categorie, margini per categoria e per prodotto, analisi ABC, margini (dispersione, «Da rivedere», «Prodotti per margine»), crescita (grafico e le due tabelle), Food/Beverage, reparti.
+- `channels.ts` (3) e `devices.ts` (2): canali dell’ordine con la loro priorità, quote dei canali nel tempo, dispositivi con il nome copiato sulla vendita.
+- `operators.ts` (7): venduto e incassi per operatore, prodotti inviati (per operatore, prodotto e categoria, con l’aggio), mance, scheda «Attenzione» con le sue regole di segnalazione.
+- `customers.ts` (4): indicatori, classifica e tabelle per cliente, con le righe speciali «Senza cliente», «Cliente senza anagrafica» e «Altri».
+- `tgm.ts` (7): tipi, categorie, classifiche e prodotti TGM, bilancio giochi e vincite, andamento.
+- `compare.ts` (6): Totali, cascata da A a B (effetto numero di scontrini ed effetto scontrino medio), venduto per giorno, classifiche, ripartizioni e cascate per contributo; le guide dei blocchi ripetuti sono condivise.
+- `advanced-report.ts` (21): struttura del report e una guida per ogni voce (alcune condivise da voci gemelle).
+- `crm.ts` (17): finestra di profilazione e visite, clienti, frequenza, concentrazione, identificazione, coorti, RFM, fidelity, elenco clienti, scheda cliente, condizioni delle regole, anteprime, compleanni. I testi spiegano solo il metodo, senza nomi né esempi di clienti.
+- `glossary.ts`: la voce delle vendite annullate non dice più che non si possono mostrare con le misure delle vendite normali (la scheda «Attenzione» lo fa).
+
+**Backoffice.**
+- Le viste di Categorie (anche le tre ABC), Canali, Dispositivi, Operatori, Clienti e TGM assegnano una guida a ogni sezione; i blocchi propri (sottotabelle di margini e crescita, andamento TGM, Confronto, voci e blocchi del Report avanzato, pagine del CRM) mostrano `<fc-stats-guide>` accanto al titolo.
+- Report avanzato: `ITEM_GUIDES` in `advanced-report-views.ts` associa ogni voce alla sua guida; `itemGuide` non dà guida a una voce che la pagina non conosce.
+- `StatsGuides` ricorda un `403` per il gruppo che lo ha dato: un utente con il CRM ma senza `stats:read` non vede i pulsanti e non ripete la richiesta a ogni pagina; cambio di gruppo, cambio di lingua o uscita la consentono di nuovo.
+
+**Test.**
+- stats-service: `guides.test.ts` controlla che ogni famiglia abbia guide con il suo prefisso e il totale di 134.
+- Backoffice: `stats-guides-coverage.spec.ts` è il test di guardia: ogni sezione di ogni vista delle pagine delle statistiche deve avere una guida (una pagina o una scheda nuova si aggiunge al suo elenco); le spec delle pagine con blocchi propri verificano i loro pulsanti; `stats-guides.spec.ts` copre il `403` ricordato.
+- Copertura al 100%.
+
+### 14.23 Pagine statistiche a card (restyling del 2026-12-04)
+Restyling del solo backoffice, deciso e confermato dall'utente il 2026-12-04: le pagine statistiche (e la Home) seguono le card delle statistiche di flood-ai. Nessuna modifica ad API, query o `stats-service`.
+
+- **Card condivisa** `fc-widget-card` (`shared/ui/widget-card/`), senza logica di statistiche:
+  - intestazione su due righe: titolo e sottotitolo, poi lo slot `[cardInfo]` sempre nell'angolo in alto a destra; sotto, le azioni (`[cardActions]` e «Esporta CSV»);
+  - stati `loading` (scheletro), `empty`, `error` (con «Riprova») e `ready`;
+  - larghezza `span` `full` o `half` nella griglia a due colonne da 900 px.
+- **Cornice statistica.** `fc-stats-section` disegna una card per ogni grafico o tabella, e più card per i componenti con più blocchi (ABC, Margini, Crescita, Attenzione). Nella card mette:
+  - la guida nell'angolo;
+  - il sottotitolo con periodo e confronto;
+  - il badge dei punti vendita e le note;
+  - lo stato di estrazione condiviso della pagina (`fc-stats-extraction-status`, un solo annuncio per pagina; Annulla e Riprova agiscono su tutta la pagina);
+  - i controlli propri (`.stats-control`): granularità, misura ABC, misura della mappa di calore.
+- **Card proprie delle pagine.** Andamento TGM e ore per punto vendita leggono lo stato della richiesta da `STATS_REQUEST` (`stats-request.ts`), fornito da `fc-stats-view`.
+- **Esportazione.** «Esporta CSV» di ogni card esporta solo la sua sezione:
+  - per le sezioni del file di pagina, tramite l'export del servizio con il report ridotto alla sezione;
+  - per le altre (ABC, Margini, Crescita, Attenzione, quote nel tempo, calendario, Confronto, Report avanzato), in locale con `stats-export-csv.ts`, nello stesso formato del servizio.
+  Il menu di pagina (CSV, XLSX, PDF, Stampa) resta. L'ordine delle card è l'ordine delle sezioni e vale anche nel file esportato.
+- **Dettagli ricavati dai dati già ricevuti:**
+  - Δ su tutte le misure, nelle tabelle pivot, nell'albero delle categorie, nel saldo vincite e nelle cifre di Clienti e Andamento TGM;
+  - scontrini e scontrino medio per punto vendita e per canale (`SectionJoin.sum`, somma esatta, scontrino sui totali);
+  - nota «Non riscosso»;
+  - nota «pochi giorni» della mappa di calore, contata sui giorni trascorsi;
+  - tooltip delle serie per giorno con il giorno della settimana e la data di confronto.
+- **Test.** Coverage Vitest al 100%; `stats-guides-coverage.spec.ts` resta la guardia delle guide.
+

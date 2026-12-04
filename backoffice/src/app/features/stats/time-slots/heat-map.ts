@@ -1,4 +1,4 @@
-import { OTHERS, StatsResult, StatsRow } from '../stats.types';
+import { OTHERS, StatsMeasure, StatsResult, StatsRow } from '../stats.types';
 import { HEAT_MEASURES } from './time-slots-views';
 
 /** A measure of the heat map. */
@@ -11,7 +11,7 @@ export const HEAT_WEEKDAYS = [1, 2, 3, 4, 5, 6, 7] as const;
 const HOURS = 24;
 
 /** The measure a ratio is the average over: a cell with none of it has no ratio (it is empty, not 0). */
-const DENOMINATORS: Partial<Record<HeatMeasure, HeatMeasure>> = {
+const DENOMINATORS: Partial<Record<StatsMeasure, StatsMeasure>> = {
   averageTicket: 'salesCount',
   averagePerCover: 'covers',
 };
@@ -72,10 +72,10 @@ function numberOf(row: StatsRow, key: string): number | null {
  * row is empty, and so is the one of a ratio (the average ticket, the average per cover) whose
  * sales or covers are none: an average over nothing is not 0.
  *
- * @param result Answer of the query by `weekday` and `hour` (it has every measure of {@link HEAT_MEASURES}).
+ * @param result Answer of the query by `weekday` and `hour` (it has the measure, and the sales or the covers an average is over).
  * @param measure The measure to draw.
  */
-export function heatOf(result: StatsResult, measure: HeatMeasure): Heat {
+export function heatOf(result: StatsResult, measure: StatsMeasure): Heat {
   const rows = result.rows.filter((row) => row['hour'] != null && row['hour'] !== OTHERS);
   const byCell = new Map(
     rows.map((row) => [`${Number(row['weekday'])}-${Number(row['hour'])}`, row]),

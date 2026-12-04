@@ -1,7 +1,11 @@
 <div class="links no-print">
-  <a fc-button variant="secondary" [routerLink]="backRoute()" [queryParams]="filters.carried()">{{ 'CRM.CARD.BACK' | t }}</a>
+  <a fc-button variant="secondary" [routerLink]="backRoute()" [queryParams]="filters.carried()">{{
+    'CRM.CARD.BACK' | t
+  }}</a>
   @if (purchases()) {
-    <a fc-button variant="secondary" [routerLink]="contactRoute()">{{ 'CRM.CARD.PURCHASES' | t }}</a>
+    <a fc-button variant="secondary" [routerLink]="contactRoute()">{{
+      'CRM.CARD.PURCHASES' | t
+    }}</a>
   }
 </div>
 <fc-crm-state
@@ -23,6 +27,7 @@
         >
           {{ 'CRM.STATUS.' + card.status | t }}
         </fc-status-badge>
+        <fc-stats-guide guide="crm.card" />
       </div>
       <p class="note">{{ window() }}</p>
       <p class="note">{{ 'CRM.CARD.PURCHASES_NOTE' | t }}</p>
@@ -105,7 +110,10 @@
     </section>
 
     <section class="section glass-panel" aria-labelledby="crm-card-habits">
-      <h2 id="crm-card-habits">{{ 'CRM.CARD.HABITS' | t }}</h2>
+      <div class="heading">
+        <h2 id="crm-card-habits">{{ 'CRM.CARD.HABITS' | t }}</h2>
+        <fc-stats-guide guide="crm.habits" />
+      </div>
       <p class="note">{{ 'CRM.CARD.HABITS_NOTE' | t }}</p>
       <fc-stats-table
         [caption]="'CRM.CARD.HABITS' | t"
@@ -115,7 +123,10 @@
     </section>
 
     <section class="section glass-panel" aria-labelledby="crm-card-products">
-      <h2 id="crm-card-products">{{ 'CRM.CARD.PRODUCTS' | t }}</h2>
+      <div class="heading">
+        <h2 id="crm-card-products">{{ 'CRM.CARD.PRODUCTS' | t }}</h2>
+        <fc-stats-guide guide="crm.favoriteProducts" />
+      </div>
       <p class="note">{{ 'CRM.CARD.PRODUCTS_NOTE' | t }}</p>
       <fc-stats-table
         [caption]="'CRM.CARD.PRODUCTS' | t"
@@ -125,7 +136,10 @@
     </section>
 
     <section class="section glass-panel" aria-labelledby="crm-card-months">
-      <h2 id="crm-card-months">{{ 'CRM.CARD.MONTHS' | t }}</h2>
+      <div class="heading">
+        <h2 id="crm-card-months">{{ 'CRM.CARD.MONTHS' | t }}</h2>
+        <fc-stats-guide guide="crm.visitsByMonth" />
+      </div>
       <fc-chart
         kind="bar"
         [categories]="monthsChart().categories"
@@ -142,7 +156,10 @@
 
     @if (contact(); as facts) {
       <section class="section glass-panel" aria-labelledby="crm-card-contact">
-        <h2 id="crm-card-contact">{{ 'CRM.CARD.CONTACT' | t }}</h2>
+        <div class="heading">
+          <h2 id="crm-card-contact">{{ 'CRM.CARD.CONTACT' | t }}</h2>
+          <fc-stats-guide guide="crm.cardContact" />
+        </div>
         <p class="note">{{ 'CRM.CARD.CONTACT_NOTE' | t }}</p>
         <dl class="figures">
           @for (fact of facts; track fact.id) {

@@ -2,6 +2,7 @@ import { computed, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { backend, errorBody, settle as tick } from '../../../testing/api';
+import { answerGuides } from '../../../testing/stats';
 import {
   CRM_AUTO_TAG,
   CRM_GROUP,
@@ -13,10 +14,13 @@ import {
   crmUrl,
   openCrm,
   squash,
+  crmGuide,
+  guideButton,
 } from '../../../testing/crm';
 import { emulateNativeDialog } from '../../../testing/dialog';
 import { errorOf, findControl } from '../../../testing/forms';
 import { ToastService } from '../../shared/ui/toast/toast.service';
+import { Guide } from '../stats/stats-guides';
 import { CrmDefinitions } from './crm-definitions';
 import { CrmShell } from './crm-shell';
 import { CrmTagForm } from './crm-tag-form';
@@ -44,6 +48,7 @@ async function open(
     tag?: CrmTag | 'skip';
     etag?: string | null;
     id?: string;
+    guides?: Guide[];
     permissions?: string[];
     tags?: CrmTag[];
   } = {},
@@ -54,6 +59,7 @@ async function open(
   const page = await openCrm(editing ? `${LIST}/${id}` : NEW, {
     permissions: options.permissions ?? ['crm:read', 'crm:manage'],
     definitions: { tags: options.tags ?? [] },
+    guides: options.guides,
   });
   const content = () => page.root.querySelector('section.content') as HTMLElement;
   const scope = {
@@ -89,7 +95,9 @@ async function open(
     await view();
   };
   const submit = async () => {
-    content().querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    content()
+      .querySelector('form')!
+      .dispatchEvent(new Event('submit', { cancelable: true }));
     await view();
   };
   const toasts = () =>
@@ -149,6 +157,7 @@ async function open(
 }
 
 afterEach(() => {
+  answerGuides();
   backend().verify();
   vi.restoreAllMocks();
   document.body.replaceChildren();
@@ -217,7 +226,10 @@ describe('CrmTagForm: a new tag', () => {
       description: 'Un amico',
       kind: 'manual',
     });
-    sent.flush({ data: crmTag() }, { status: 201, statusText: 'Created', headers: { ETag: '"v1"' } });
+    sent.flush(
+      { data: crmTag() },
+      { status: 201, statusText: 'Created', headers: { ETag: '"v1"' } },
+    );
     await settleOnList();
     expect(toasts()).toEqual(['success: CRM.TAGS.CREATED']);
     expect(router.url).toBe(LIST);
@@ -313,7 +325,9 @@ describe('CrmTagForm: a new tag', () => {
     await view();
     expect(error(L.name)).toBe('FORM.ISSUE.MAXIMUM');
     expect(error(L.value)).toBe('FORM.ISSUE.MAXIMUM');
-    expect(content().querySelector('fc-reference-picker')!.textContent).toContain('FORM.ISSUE.INVALID');
+    expect(content().querySelector('fc-reference-picker')!.textContent).toContain(
+      'FORM.ISSUE.INVALID',
+    );
     expect(formError()).toBeNull();
   });
 
@@ -335,7 +349,9 @@ describe('CrmTagForm: a new tag', () => {
     expect(formError()).toBe('CRM.TAGS.INVALID');
     await type(L.value, '13');
     await submit();
-    backend().expectOne(crmUrl('tags')).flush(...fail('VALIDATION_ERROR', 422));
+    backend()
+      .expectOne(crmUrl('tags'))
+      .flush(...fail('VALIDATION_ERROR', 422));
     await view();
     expect(formError()).toBe('CRM.TAGS.INVALID');
   });
@@ -344,12 +360,16 @@ describe('CrmTagForm: a new tag', () => {
     const { type, submit, view, formError, button, content } = await open();
     await type(L.name, 'Amico');
     await submit();
-    backend().expectOne(crmUrl('tags')).flush(...fail('CONFLICT', 409));
+    backend()
+      .expectOne(crmUrl('tags'))
+      .flush(...fail('CONFLICT', 409));
     await view();
     expect(formError()).toBe('ERRORS.API.CONFLICT');
     expect(button('CRM.TAGS.RELOAD')).toBeDefined();
     await submit();
-    backend().expectOne(crmUrl('tags')).flush(...fail('FORBIDDEN', 403));
+    backend()
+      .expectOne(crmUrl('tags'))
+      .flush(...fail('FORBIDDEN', 403));
     await view();
     expect(formError()).toBe('ERRORS.API.FORBIDDEN');
     expect(button('CRM.TAGS.RELOAD')).toBeUndefined();
@@ -361,7 +381,9 @@ describe('CrmTagForm: a new tag', () => {
     await type(L.name, 'Amico');
     await submit();
     const sent = backend().expectOne(crmUrl('tags'));
-    expect(content().querySelector('button[type=submit]')!.getAttribute('aria-busy')).not.toBe(null);
+    expect(content().querySelector('button[type=submit]')!.getAttribute('aria-busy')).not.toBe(
+      null,
+    );
     expect(content().querySelector('fc-action-bar button[type=submit]')).not.toBeNull();
     sent.flush(...fail('INTERNAL_ERROR', 500));
     await tick();
@@ -423,6 +445,22 @@ describe('CrmTagForm: preview of a rule', () => {
     return page;
   }
 
+  it('puts the info buttons of the guides next to the titles of the conditions and of the preview', async () => {
+    const guides = [crmGuide('crm.conditions'), crmGuide('crm.preview')];
+    const { content, type, view } = await open({ guides });
+    await type(L.kind, 'automatic');
+    answerGuides(guides);
+    await view();
+    const heading = (id: string) =>
+      content().querySelector(`section[aria-labelledby="${id}"] .heading`)!;
+    expect(guideButton(heading('crm-tag-conditions'))).toBe(
+      'STATS.GUIDE.READ {"title":"crm.conditions"}',
+    );
+    expect(guideButton(heading('crm-tag-preview'))).toBe(
+      'STATS.GUIDE.READ {"title":"crm.preview"}',
+    );
+  });
+
   it('says how many customers the rule finds today, with a sample, and writes nothing', async () => {
     const { button, click, content, view, tickPlace } = await automatic();
     await tickPlace('Bar Roma');
@@ -445,15 +483,18 @@ describe('CrmTagForm: preview of a rule', () => {
     expect(content().querySelector('.preview [role=status]')!.textContent).toContain(
       'CRM.TAGS.PREVIEW.COUNT {"count":42}',
     );
-    expect(
-      [...content().querySelectorAll('.preview li')].map((li) => squash(li)),
-    ).toEqual(['Mario Rossi', 'CRM.CUSTOMERS.UNNAMED']);
+    expect([...content().querySelectorAll('.preview li')].map((li) => squash(li))).toEqual([
+      'Mario Rossi',
+      'CRM.CUSTOMERS.UNNAMED',
+    ]);
   });
 
   it('drops the preview when the rule changes, so it never describes another rule', async () => {
     const { button, click, content, view, type } = await automatic();
     await click(button('CRM.TAGS.PREVIEW.RUN'));
-    backend().expectOne(crmUrl('tags/preview')).flush({ data: { count: 0, sample: [] } });
+    backend()
+      .expectOne(crmUrl('tags/preview'))
+      .flush({ data: { count: 0, sample: [] } });
     await view();
     expect(content().querySelector('.preview [role=status]')).not.toBeNull();
     expect(content().querySelector('.preview li')).toBeNull();
@@ -464,14 +505,18 @@ describe('CrmTagForm: preview of a rule', () => {
   it('shows the failure of a preview and clears it on the next', async () => {
     const { button, click, content, view } = await automatic();
     await click(button('CRM.TAGS.PREVIEW.RUN'));
-    backend().expectOne(crmUrl('tags/preview')).flush(...fail('INTERNAL_ERROR', 500));
+    backend()
+      .expectOne(crmUrl('tags/preview'))
+      .flush(...fail('INTERNAL_ERROR', 500));
     await view();
     expect(content().querySelector('.preview fc-form-error')!.textContent).toContain(
       'ERRORS.API.INTERNAL_ERROR',
     );
     await click(button('CRM.TAGS.PREVIEW.RUN'));
     expect(content().querySelector('.preview fc-form-error')).toBeNull();
-    backend().expectOne(crmUrl('tags/preview')).flush({ data: { count: 1, sample: [] } });
+    backend()
+      .expectOne(crmUrl('tags/preview'))
+      .flush({ data: { count: 1, sample: [] } });
     await view();
   });
 
@@ -499,7 +544,9 @@ describe('CrmTagForm: an existing tag', () => {
     expect(title()).toBe('CRM.TAGS.EDIT');
     expect((control(L.name) as HTMLInputElement).value).toBe('Abituale');
     expect((control(L.color) as HTMLSelectElement).value).toBe('blue');
-    expect((control(L.description) as unknown as HTMLTextAreaElement).value).toBe('Chi viene spesso');
+    expect((control(L.description) as unknown as HTMLTextAreaElement).value).toBe(
+      'Chi viene spesso',
+    );
     expect((control(L.kind) as HTMLSelectElement).value).toBe('automatic');
     expect((control(L.kind) as HTMLSelectElement).disabled).toBe(true);
     expect((control(L.mode) as HTMLSelectElement).disabled).toBe(true);
@@ -568,7 +615,9 @@ describe('CrmTagForm: an existing tag', () => {
       await open({ tag: crmTag(), etag: '"v1"' });
     await type(L.name, 'Amica');
     await submit();
-    backend().expectOne(crmUrl(`tags/${CRM_TAG}`)).flush(...fail('PRECONDITION_FAILED', 412));
+    backend()
+      .expectOne(crmUrl(`tags/${CRM_TAG}`))
+      .flush(...fail('PRECONDITION_FAILED', 412));
     await view();
     expect(formError()).toBe('CRM.TAGS.STALE');
     await click(button('CRM.TAGS.RELOAD'));
@@ -636,10 +685,14 @@ describe('CrmTagForm: an existing tag', () => {
     });
 
     it('says the tag was changed after it was read on a 412', async () => {
-      const { button, click, dialogButton, view, formError, content } = await open({ tag: crmTag() });
+      const { button, click, dialogButton, view, formError, content } = await open({
+        tag: crmTag(),
+      });
       await click(button('CRM.TAGS.DELETE.ACTION'));
       await click(dialogButton('CRM.TAGS.DELETE.ACTION'));
-      backend().expectOne(crmUrl(`tags/${CRM_TAG}`)).flush(...fail('PRECONDITION_FAILED', 412));
+      backend()
+        .expectOne(crmUrl(`tags/${CRM_TAG}`))
+        .flush(...fail('PRECONDITION_FAILED', 412));
       await view();
       expect(formError()).toBe('CRM.TAGS.STALE');
       expect(button('CRM.TAGS.RELOAD')).toBeDefined();
@@ -650,7 +703,9 @@ describe('CrmTagForm: an existing tag', () => {
       const { button, click, dialogButton, view, formError } = await open({ tag: crmTag() });
       await click(button('CRM.TAGS.DELETE.ACTION'));
       await click(dialogButton('CRM.TAGS.DELETE.ACTION'));
-      backend().expectOne(crmUrl(`tags/${CRM_TAG}`)).flush(...fail('INTERNAL_ERROR', 500));
+      backend()
+        .expectOne(crmUrl(`tags/${CRM_TAG}`))
+        .flush(...fail('INTERNAL_ERROR', 500));
       await view();
       expect(formError()).toBe('ERRORS.API.INTERNAL_ERROR');
       expect(button('CRM.TAGS.RELOAD')).toBeUndefined();
@@ -687,7 +742,9 @@ describe('CrmTagForm: when the tag cannot be read', () => {
 
   it('shows the generic message for a failure that is not an API error, without a request id', async () => {
     const { content, view } = await open({ tag: 'skip', id: CRM_TAG });
-    backend().expectOne(crmUrl(`tags/${CRM_TAG}`)).flush(null);
+    backend()
+      .expectOne(crmUrl(`tags/${CRM_TAG}`))
+      .flush(null);
     await view();
     const state = content().querySelector('fc-error-state')!;
     expect(state.textContent).toContain('ERRORS.GENERIC.MESSAGE');
@@ -698,7 +755,9 @@ describe('CrmTagForm: when the tag cannot be read', () => {
     const { content, view, click, button, harness, flushDefinitions } = await open();
     harness.routeDebugElement!.injector.get(CrmDefinitions).reload();
     await view();
-    backend().expectOne(crmUrl('rule-catalog')).flush(...fail('INTERNAL_ERROR', 500));
+    backend()
+      .expectOne(crmUrl('rule-catalog'))
+      .flush(...fail('INTERNAL_ERROR', 500));
     backend().expectOne(crmUrl('tags')).flush({ data: [] });
     backend().expectOne(crmUrl('segments')).flush({ data: [] });
     await view();

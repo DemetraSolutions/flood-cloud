@@ -1,4 +1,13 @@
-import { Component, computed, effect, inject, input, linkedSignal, signal, untracked } from '@angular/core';
+import {
+  Component,
+  computed,
+  effect,
+  inject,
+  input,
+  linkedSignal,
+  signal,
+  untracked,
+} from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Can } from '../../core/auth/can';
 import { I18nService } from '../../core/i18n/i18n.service';
@@ -33,6 +42,7 @@ import {
   RFM_SEGMENTS,
   RfmSegment,
 } from './crm.types';
+import { StatsGuide } from '../stats/stats-guide';
 
 const PAGE_SIZES = [25, 50, 100, 200];
 const DEFAULT_LIMIT = 50;
@@ -88,6 +98,7 @@ function numberOf(text: string | undefined, whole: boolean): number | undefined 
     RouterLink,
     Select,
     StatsExport,
+    StatsGuide,
     StatusBadge,
     TextField,
     TPipe,
@@ -169,7 +180,8 @@ export class CrmCustomers {
   );
   protected readonly savedSegmentOptions = computed<SelectOption[]>(() => [
     { value: '', label: this.i18n.t('CRM.CUSTOMERS.ALL') },
-    ...this.definitions.segments()
+    ...this.definitions
+      .segments()
       .filter((one) => !one.unavailable)
       .map((one) => ({ value: one.id, label: one.name })),
   ]);

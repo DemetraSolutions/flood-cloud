@@ -14,37 +14,48 @@ export const CHANNELS_VIEW: StatsViewSpec = {
   ],
   sections: [
     {
-      kind: 'table',
-      id: 'channels',
-      title: 'STATS.SECTION.REVENUE_BY_CHANNEL',
-      query: 'channels',
-      columns: ['orderChannel', 'revenue'],
-      chart: { kind: 'bar-horizontal', measure: 'revenue' },
-      table: false,
-    },
-    {
-      kind: 'table',
-      id: 'placeChannel',
-      title: 'STATS.SECTION.PLACE_ORDER_CHANNEL',
-      query: 'placeChannel',
-      columns: ['place', 'orderChannel', ...FIGURES],
-    },
-    {
       kind: 'shareSeries',
       id: 'channelTime',
       title: 'STATS.SECTION.CHANNEL_MIX_TIME',
+      guide: 'channels.mix',
       note: 'STATS.SECTION.SHARE_TIME_NOTE',
       query: 'channelTime',
       time: 'day',
       dimension: 'orderChannel',
       measure: 'revenue',
     },
+    {
+      kind: 'table',
+      id: 'channels',
+      title: 'STATS.SECTION.REVENUE_BY_CHANNEL',
+      guide: 'channels.revenue',
+      query: 'channels',
+      columns: ['orderChannel', 'salesCount', 'averageTicket', 'revenue'],
+      chart: { kind: 'bar-horizontal', measure: 'revenue' },
+      // The sales and the average ticket of each channel: the rows by store and channel, summed by channel.
+      join: {
+        query: 'placeChannel',
+        dimension: 'orderChannel',
+        measures: ['salesCount', 'averageTicket'],
+        title: 'STATS.SECTION.PLACE_ORDER_CHANNEL',
+        sum: true,
+      },
+    },
+    {
+      kind: 'table',
+      id: 'placeChannel',
+      title: 'STATS.SECTION.PLACE_ORDER_CHANNEL',
+      guide: 'channels.placeChannel',
+      query: 'placeChannel',
+      columns: ['place', 'orderChannel', ...FIGURES],
+    },
   ],
 };
 
 /**
  * The channels page (`stats/channels`): the sold by how the order came in (counter, table,
- * reservation, delivery, pickup, eat in) and, by store and channel, the sales, the average ticket
+ * reservation, delivery, pickup, eat in) with the sales and the average ticket of each (the rows by
+ * store and channel summed by channel) and, by store and channel, the sales, the average ticket
  * and the sold, under the shared filter bar. Each sale counts in exactly one channel.
  */
 @Component({

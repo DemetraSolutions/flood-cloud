@@ -10,10 +10,13 @@ import {
   crmUrl,
   openCrm,
   squash,
+  crmGuide,
+  guideButton,
 } from '../../../testing/crm';
 import { findControl } from '../../../testing/forms';
-import { statsStreamText } from '../../../testing/stats';
+import { answerGuides, statsStreamText } from '../../../testing/stats';
 import { StatsExportApi } from '../stats/stats-export-api';
+import { Guide } from '../stats/stats-guides';
 import { StatsFilters } from '../stats/stats-filters';
 import { CrmBirthdays } from './crm-birthdays';
 import { CrmShell } from './crm-shell';
@@ -25,11 +28,12 @@ const OTHER_GROUP = '665f1c2e9b1d4a0012ab34a2';
 
 async function open(
   url = BASE,
-  options: { answer?: CrmBirthdaysAnswer | null; permissions?: string[] } = {},
+  options: { answer?: CrmBirthdaysAnswer | null; permissions?: string[]; guides?: Guide[] } = {},
 ) {
   const download = vi.fn(() => EMPTY);
   const page = await openCrm(url, {
     permissions: options.permissions ?? ['crm:read', 'contacts:read'],
+    guides: options.guides,
     providers: [{ provide: StatsExportApi, useValue: { download } }],
   });
   if (options.answer !== null) {
@@ -46,8 +50,16 @@ async function open(
 
 describe('CrmBirthdays', () => {
   afterEach(() => {
+    answerGuides();
     backend().verify();
     vi.unstubAllGlobals();
+  });
+
+  it('puts the info button of its guide next to the note of the list, when the server has it', async () => {
+    const { root } = await open(BASE, { guides: [crmGuide('crm.birthdays')] });
+    expect(guideButton(root.querySelector('.heading')!)).toBe(
+      'STATS.GUIDE.READ {"title":"crm.birthdays"}',
+    );
   });
 
   describe('request', () => {

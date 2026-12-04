@@ -2,6 +2,7 @@ import { computed, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { backend, errorBody, settle as tick } from '../../../testing/api';
+import { answerGuides } from '../../../testing/stats';
 import {
   CRM_GROUP,
   CRM_SEGMENT,
@@ -12,10 +13,13 @@ import {
   crmUrl,
   openCrm,
   squash,
+  crmGuide,
+  guideButton,
 } from '../../../testing/crm';
 import { emulateNativeDialog } from '../../../testing/dialog';
 import { errorOf, findControl } from '../../../testing/forms';
 import { ToastService } from '../../shared/ui/toast/toast.service';
+import { Guide } from '../stats/stats-guides';
 import { CrmDefinitions } from './crm-definitions';
 import { CrmSegmentDefinition } from './crm-definitions.types';
 import { CrmSegmentForm } from './crm-segment-form';
@@ -41,16 +45,17 @@ async function open(
     segment?: CrmSegmentDefinition | 'skip';
     etag?: string | null;
     id?: string;
+    guides?: Guide[];
   } = {},
 ) {
   emulateNativeDialog();
   const editing = options.segment !== undefined;
   const id =
-    options.id ??
-    (editing && options.segment !== 'skip' ? options.segment!.id : CRM_SEGMENT);
+    options.id ?? (editing && options.segment !== 'skip' ? options.segment!.id : CRM_SEGMENT);
   const page = await openCrm(editing ? `${LIST}/${id}` : NEW, {
     permissions: ['crm:read', 'crm:manage'],
     definitions: { tags: [crmTag()] },
+    guides: options.guides,
   });
   const content = () => page.root.querySelector('section.content') as HTMLElement;
   const scope = {
@@ -85,7 +90,9 @@ async function open(
     await view();
   };
   const submit = async () => {
-    content().querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    content()
+      .querySelector('form')!
+      .dispatchEvent(new Event('submit', { cancelable: true }));
     await view();
   };
   const toasts = () =>
@@ -147,6 +154,7 @@ async function open(
 }
 
 afterEach(() => {
+  answerGuides();
   backend().verify();
   vi.restoreAllMocks();
   document.body.replaceChildren();
@@ -210,7 +218,10 @@ describe('CrmSegmentForm: a new segment', () => {
       description: 'Chi viene spesso',
       filter: VISITS_5,
     });
-    sent.flush({ data: crmSegment() }, { status: 201, statusText: 'Created', headers: { ETag: '"v1"' } });
+    sent.flush(
+      { data: crmSegment() },
+      { status: 201, statusText: 'Created', headers: { ETag: '"v1"' } },
+    );
     await settleOnList();
     expect(toasts()).toEqual(['success: CRM.SEGMENTS.CREATED']);
     expect(router.url).toBe(LIST);
@@ -335,7 +346,9 @@ describe('CrmSegmentForm: a new segment', () => {
     expect(formError()).toBe('CRM.SEGMENTS.INVALID');
     await type(L.value, '6');
     await submit();
-    backend().expectOne(crmUrl('segments')).flush(...fail('VALIDATION_ERROR', 422));
+    backend()
+      .expectOne(crmUrl('segments'))
+      .flush(...fail('VALIDATION_ERROR', 422));
     await view();
     expect(formError()).toBe('CRM.SEGMENTS.INVALID');
   });
@@ -345,12 +358,16 @@ describe('CrmSegmentForm: a new segment', () => {
     await type(L.name, 'Habitues');
     await type(L.value, '5');
     await submit();
-    backend().expectOne(crmUrl('segments')).flush(...fail('CONFLICT', 409));
+    backend()
+      .expectOne(crmUrl('segments'))
+      .flush(...fail('CONFLICT', 409));
     await view();
     expect(formError()).toBe('ERRORS.API.CONFLICT');
     expect(button('CRM.SEGMENTS.RELOAD')).toBeDefined();
     await submit();
-    backend().expectOne(crmUrl('segments')).flush(...fail('FORBIDDEN', 403));
+    backend()
+      .expectOne(crmUrl('segments'))
+      .flush(...fail('FORBIDDEN', 403));
     await view();
     expect(formError()).toBe('ERRORS.API.FORBIDDEN');
     expect(button('CRM.SEGMENTS.RELOAD')).toBeUndefined();
@@ -408,6 +425,21 @@ describe('CrmSegmentForm: preview of a filter', () => {
     return page;
   }
 
+  it('puts the info buttons of the guides next to the titles of the conditions and of the preview', async () => {
+    const guides = [crmGuide('crm.conditions'), crmGuide('crm.preview')];
+    const { content, view } = await open({ guides });
+    answerGuides(guides);
+    await view();
+    const heading = (id: string) =>
+      content().querySelector(`section[aria-labelledby="${id}"] .heading`)!;
+    expect(guideButton(heading('crm-segment-conditions'))).toBe(
+      'STATS.GUIDE.READ {"title":"crm.conditions"}',
+    );
+    expect(guideButton(heading('crm-segment-preview'))).toBe(
+      'STATS.GUIDE.READ {"title":"crm.preview"}',
+    );
+  });
+
   it('says how many customers the filter finds today, with a sample, and writes nothing', async () => {
     const { button, click, content, view } = await filled();
     await click(button('CRM.SEGMENTS.PREVIEW.RUN'));
@@ -436,7 +468,9 @@ describe('CrmSegmentForm: preview of a filter', () => {
   it('drops the preview when the filter changes', async () => {
     const { button, click, content, view, type } = await filled();
     await click(button('CRM.SEGMENTS.PREVIEW.RUN'));
-    backend().expectOne(crmUrl('segments/preview')).flush({ data: { count: 0, sample: [] } });
+    backend()
+      .expectOne(crmUrl('segments/preview'))
+      .flush({ data: { count: 0, sample: [] } });
     await view();
     expect(content().querySelector('.preview [role=status]')).not.toBeNull();
     expect(content().querySelector('.preview li')).toBeNull();
@@ -447,14 +481,18 @@ describe('CrmSegmentForm: preview of a filter', () => {
   it('shows the failure of a preview and clears it on the next', async () => {
     const { button, click, content, view } = await filled();
     await click(button('CRM.SEGMENTS.PREVIEW.RUN'));
-    backend().expectOne(crmUrl('segments/preview')).flush(...fail('INTERNAL_ERROR', 500));
+    backend()
+      .expectOne(crmUrl('segments/preview'))
+      .flush(...fail('INTERNAL_ERROR', 500));
     await view();
     expect(content().querySelector('.preview fc-form-error')!.textContent).toContain(
       'ERRORS.API.INTERNAL_ERROR',
     );
     await click(button('CRM.SEGMENTS.PREVIEW.RUN'));
     expect(content().querySelector('.preview fc-form-error')).toBeNull();
-    backend().expectOne(crmUrl('segments/preview')).flush({ data: { count: 1, sample: [] } });
+    backend()
+      .expectOne(crmUrl('segments/preview'))
+      .flush({ data: { count: 1, sample: [] } });
     await view();
   });
 
@@ -483,8 +521,9 @@ describe('CrmSegmentForm: an existing segment', () => {
       'I clienti migliori',
     );
     expect(
-      (content().querySelector('fc-checkbox input:checked') as HTMLInputElement).closest('fc-checkbox')!
-        .textContent,
+      (content().querySelector('fc-checkbox input:checked') as HTMLInputElement).closest(
+        'fc-checkbox',
+      )!.textContent,
     ).toContain('CRM.SEGMENT.champions');
     expect(button('COMMON.SAVE')).toBeDefined();
     expect(button('CRM.SEGMENTS.DELETE.ACTION')).toBeDefined();
@@ -536,11 +575,22 @@ describe('CrmSegmentForm: an existing segment', () => {
   });
 
   it('asks to read again after a 412, and reads the segment and the definitions again', async () => {
-    const { type, submit, view, formError, button, click, answerSegment, flushDefinitions, control } =
-      await open({ segment: crmSegment(), etag: '"v1"' });
+    const {
+      type,
+      submit,
+      view,
+      formError,
+      button,
+      click,
+      answerSegment,
+      flushDefinitions,
+      control,
+    } = await open({ segment: crmSegment(), etag: '"v1"' });
     await type(L.name, 'Mio');
     await submit();
-    backend().expectOne(crmUrl(`segments/${CRM_SEGMENT}`)).flush(...fail('PRECONDITION_FAILED', 412));
+    backend()
+      .expectOne(crmUrl(`segments/${CRM_SEGMENT}`))
+      .flush(...fail('PRECONDITION_FAILED', 412));
     await view();
     expect(formError()).toBe('CRM.SEGMENTS.STALE');
     await click(button('CRM.SEGMENTS.RELOAD'));
@@ -643,7 +693,9 @@ describe('CrmSegmentForm: when the segment cannot be read', () => {
 
   it('shows the generic message for a failure that is not an API error, without a request id', async () => {
     const { content, view } = await open({ segment: 'skip', id: CRM_SEGMENT });
-    backend().expectOne(crmUrl(`segments/${CRM_SEGMENT}`)).flush(null);
+    backend()
+      .expectOne(crmUrl(`segments/${CRM_SEGMENT}`))
+      .flush(null);
     await view();
     const state = content().querySelector('fc-error-state')!;
     expect(state.textContent).toContain('ERRORS.GENERIC.MESSAGE');
@@ -654,7 +706,9 @@ describe('CrmSegmentForm: when the segment cannot be read', () => {
     const { content, view, click, button, harness, flushDefinitions } = await open();
     harness.routeDebugElement!.injector.get(CrmDefinitions).reload();
     await view();
-    backend().expectOne(crmUrl('rule-catalog')).flush(...fail('INTERNAL_ERROR', 500));
+    backend()
+      .expectOne(crmUrl('rule-catalog'))
+      .flush(...fail('INTERNAL_ERROR', 500));
     backend().expectOne(crmUrl('tags')).flush({ data: [] });
     backend().expectOne(crmUrl('segments')).flush({ data: [] });
     await view();

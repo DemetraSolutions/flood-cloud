@@ -10,6 +10,8 @@ import {
   statsResult,
 } from '../../../testing/stats';
 import { StatsComparison, comparedAnswer } from './stats-compare';
+import { StatsExportApi } from './stats-export-api';
+import { StatsFilters } from './stats-filters';
 import { StatsFormat } from './stats-format';
 import { StatsSection } from './stats-section';
 import { StatsSection as Spec } from './stats-spec';
@@ -45,6 +47,10 @@ const FORMAT = {
   weekdayDay: (day: string) => `wd(${day})`,
   dayMonth: (day: string) => `dm(${day})`,
   time: (instant: string, timezone: string) => `t(${instant},${timezone})`,
+  range: ({ from, to }: { from: string; to: string }) =>
+    from === to
+      ? `wd(${from})`
+      : `STATS.COMPARISON.RANGE ${JSON.stringify({ from: `dm(${from})`, to: `dm(${to})` })}`,
 };
 
 interface Setup {
@@ -60,7 +66,12 @@ function render({ spec, queries, compare, meta, startHour }: Setup) {
   TestBed.resetTestingModule();
   const charts = fakeChartRuntime();
   TestBed.configureTestingModule({
-    providers: [charts.provider, { provide: StatsFormat, useValue: FORMAT }],
+    providers: [
+      charts.provider,
+      { provide: StatsFormat, useValue: FORMAT },
+      { provide: StatsFilters, useValue: { grain: () => null } },
+      { provide: StatsExportApi, useValue: {} },
+    ],
   });
   vi.spyOn(TestBed.inject(I18nService), 't').mockImplementation((key, params) =>
     params === undefined ? key : `${key} ${JSON.stringify(params)}`,
@@ -140,10 +151,16 @@ describe('StatsSection, a table with a comparison', () => {
       'STATS.COLUMN.revenue',
     ]);
     expect(rows()).toEqual([
-      ['place=p1', 'salesCount:3', '75%', '▲ +50%', 'revenue:30'],
-      ['place=p2', 'salesCount:1', '25%', '▼ −75%', 'revenue:10'],
+      ['place=p1', 'salesCount:3', '75%', '▲ +50%', 'revenue:30▲ +50%'],
+      ['place=p2', 'salesCount:1', '25%', '▼ −75%', 'revenue:10▼ −75%'],
     ]);
-    expect(footer()).toEqual(['STATS.TOTAL', 'salesCount:4', '100%', '▼ −33.3%', 'revenue:40']);
+    expect(footer()).toEqual([
+      'STATS.TOTAL',
+      'salesCount:4',
+      '100%',
+      '▼ −33.3%',
+      'revenue:40▼ −33.3%',
+    ]);
     expect(root.querySelectorAll('.bar .fill').length).toBe(2);
   });
 
@@ -413,7 +430,12 @@ describe('StatsSection, big numbers with a comparison', () => {
   it('shows the plain numbers when the page does not compare', () => {
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
-      providers: [fakeChartRuntime().provider, { provide: StatsFormat, useValue: FORMAT }],
+      providers: [
+        fakeChartRuntime().provider,
+        { provide: StatsFormat, useValue: FORMAT },
+        { provide: StatsFilters, useValue: { grain: () => null } },
+        { provide: StatsExportApi, useValue: {} },
+      ],
     });
     const fixture = TestBed.createComponent(Host);
     fixture.componentInstance.spec.set(KPI);
@@ -522,7 +544,7 @@ describe('StatsSection, charts with a comparison', () => {
     expect(rows[3]).toEqual(['hour=1', 'revenue:0', '–']);
   });
 
-  it('has no reference series for a bar chart, nor for a line over something that is not time', async () => {
+  it('has no reference series for bars by time, nor for a line over something that is not time', async () => {
     const bars = render({
       ...SERIES('day'),
       spec: {
@@ -553,6 +575,59 @@ describe('StatsSection, charts with a comparison', () => {
     expect(lastOption(places).series).toHaveLength(1);
   });
 
+  it('draws the bars of the reference beside the bars of parts, from the comparison of each row', () => {
+    const page = render({
+      spec: {
+        kind: 'table',
+        id: 's',
+        title: 'S',
+        query: 's',
+        columns: ['place', 'revenue'],
+        chart: { kind: 'bar-horizontal', measure: 'revenue' },
+      },
+      queries: [{ id: 's', measures: ['revenue'], dimensions: ['place'] }],
+      compare: {
+        s: compareResult(
+          [
+            compareRow({ place: 'p1' }, { revenue: [4, 10] }),
+            compareRow({ place: 'p2' }, { revenue: [0, 3] }, 'b'),
+          ],
+          { revenue: [4, 13] },
+        ),
+      },
+    });
+    expect(page.chartRows()).toEqual([
+      ['place=p1', 'revenue:10', 'revenue:4'],
+      ['place=p2', 'revenue:3', 'revenue:0'],
+    ]);
+    // A store that only has rows in the joined answer has nothing to compare with.
+    const joined = render({
+      spec: {
+        kind: 'table',
+        id: 's',
+        title: 'S',
+        query: 's',
+        columns: ['place', 'revenue', 'creditNotesCount'],
+        chart: { kind: 'bar-horizontal', measure: 'revenue' },
+        join: { query: 'n', dimension: 'place', measures: ['creditNotesCount'], title: 'N' },
+      },
+      queries: [
+        { id: 's', measures: ['revenue'], dimensions: ['place'] },
+        { id: 'n', measures: ['creditNotesCount'], dimensions: ['place'] },
+      ],
+      compare: {
+        s: compareResult([compareRow({ place: 'p1' }, { revenue: [4, 10] })], { revenue: [4, 10] }),
+        n: compareResult([compareRow({ place: 'p9' }, { creditNotesCount: [0, 1] })], {
+          creditNotesCount: [0, 1],
+        }),
+      },
+    });
+    expect(joined.chartRows()).toEqual([
+      ['place=p1', 'revenue:10', 'revenue:4'],
+      ['place=p9', 'revenue:0', '–'],
+    ]);
+  });
+
   it('draws a breakdown as bars sorted by value, "others" last, with the share beside each bar', async () => {
     const page = render({
       spec: {
@@ -576,9 +651,9 @@ describe('StatsSection, charts with a comparison', () => {
       },
     });
     expect(page.chartRows()).toEqual([
-      ['place=p2', 'revenue:30'],
-      ['place=p1', 'revenue:10'],
-      ['place=__others__', 'revenue:50'],
+      ['place=p2', 'revenue:30', 'revenue:1'],
+      ['place=p1', 'revenue:10', 'revenue:1'],
+      ['place=__others__', 'revenue:50', 'revenue:1'],
     ]);
     await page.settle();
     const option = page.charts.options.at(-1) as {
@@ -593,5 +668,234 @@ describe('StatsSection, charts with a comparison', () => {
       '',
     ]);
     expect(option.grid.right).toBe(64);
+  });
+});
+
+describe('StatsSection, the changes of the blocks the page computes', () => {
+  describe('a pivot', () => {
+    const PIVOT: Spec = {
+      kind: 'pivot',
+      id: 'pivot',
+      title: 'PIVOT',
+      query: 'q',
+      rows: 'paymentChannel',
+      columns: 'documentType',
+      measure: 'paymentAmount',
+      rowValues: ['cash', 'card'],
+      columnValues: ['receipt', 'invoice'],
+    };
+    const QUERY: StatsQuery = {
+      id: 'q',
+      measures: ['paymentAmount'],
+      dimensions: ['paymentChannel', 'documentType'],
+    };
+
+    it('has the change of each sum under it, from every row of the reference, a dash where none', () => {
+      const { headers, rows, footer } = render({
+        spec: PIVOT,
+        queries: [QUERY],
+        compare: {
+          q: compareResult(
+            [
+              compareRow(
+                { paymentChannel: 'cash', documentType: 'receipt' },
+                { paymentAmount: [10, 15] },
+              ),
+              compareRow(
+                { paymentChannel: 'card', documentType: 'receipt' },
+                { paymentAmount: [4, 0] },
+                'a',
+              ),
+              compareRow(
+                { paymentChannel: 'card', documentType: null },
+                { paymentAmount: [0, 2] },
+                'b',
+              ),
+              compareRow(
+                { paymentChannel: null, documentType: 'quote' },
+                { paymentAmount: [1, 0] },
+                'a',
+              ),
+            ],
+            { paymentAmount: [14, 17] },
+          ),
+        },
+      });
+      expect(headers()).toEqual([
+        'STATS.COLUMN.paymentChannel',
+        'documentType=receipt',
+        'documentType=invoice',
+        'documentType=',
+        'STATS.TOTAL',
+      ]);
+      // Cash rose; card/receipt only A had; card with no type only B has; nothing was invoiced;
+      // the quote with no method only A had counts in the total of A.
+      expect(rows()).toEqual([
+        [
+          'paymentChannel=cash',
+          'paymentAmount:15▲ +50%',
+          'paymentAmount:0 –',
+          'paymentAmount:0 –',
+          'paymentAmount:15▲ +50%',
+        ],
+        [
+          'paymentChannel=card',
+          'paymentAmount:0▼ −100%',
+          'paymentAmount:0 –',
+          'paymentAmount:2 STATS.COMPARISON.NEW',
+          'paymentAmount:2▼ −50%',
+        ],
+      ]);
+      expect(footer()).toEqual([
+        'STATS.TOTAL',
+        'paymentAmount:15▲ +7.1%',
+        'paymentAmount:0 –',
+        'paymentAmount:2 STATS.COMPARISON.NEW',
+        'paymentAmount:17▲ +13.3%',
+      ]);
+    });
+  });
+
+  describe('the balance of the games', () => {
+    const BALANCE: Spec = {
+      kind: 'winsBalance',
+      id: 'balance',
+      title: 'BALANCE',
+      sold: 'sold',
+      soldTypes: 'soldTypes',
+      query: 'wins',
+    };
+    const QUERIES: StatsQuery[] = [
+      { id: 'sold', measures: ['lineRevenue'], dimensions: ['productType', 'product'] },
+      { id: 'soldTypes', measures: ['lineRevenue'], dimensions: ['productType'] },
+      { id: 'wins', measures: ['winsCount', 'winsAmount'], dimensions: ['winProduct'] },
+    ];
+    const SOLD_TYPES = compareResult([
+      compareRow({ productType: 'games' }, { lineRevenue: [400, 500] }),
+    ]);
+
+    it('has the change of every number of a game and of the totals, "nuovo" for a game A had not', () => {
+      const { rows, footer } = render({
+        spec: BALANCE,
+        queries: QUERIES,
+        compare: {
+          sold: compareResult([
+            compareRow({ productType: 'games', product: 'g1' }, { lineRevenue: [200, 300] }),
+            compareRow({ productType: 'games', product: 'g2' }, { lineRevenue: [0, 200] }, 'b'),
+          ]),
+          soldTypes: SOLD_TYPES,
+          wins: compareResult(
+            [compareRow({ winProduct: 'g1' }, { winsCount: [1, 2], winsAmount: [20, 40] })],
+            { winsCount: [1, 2], winsAmount: [20, 40] },
+          ),
+        },
+      });
+      expect(rows()).toEqual([
+        ['product=g1', '€300▲ +50%', '#2▲ +100%', '€40▲ +100%', '€260▲ +44.4%'],
+        [
+          'product=g2',
+          '€200 STATS.COMPARISON.NEW',
+          '#0 STATS.COMPARISON.NEW',
+          '€0 STATS.COMPARISON.NEW',
+          '€200 STATS.COMPARISON.NEW',
+        ],
+      ]);
+      expect(footer()).toEqual([
+        'STATS.TOTAL',
+        '€500▲ +25%',
+        '#2▲ +100%',
+        '€40▲ +100%',
+        '€460▲ +21.1%',
+      ]);
+    });
+
+    it('has plain numbers when one of the answers of the reference is missing', () => {
+      const { rows } = render({
+        spec: BALANCE,
+        queries: QUERIES,
+        compare: {
+          sold: compareResult(
+            [compareRow({ productType: 'games', product: 'g1' }, { lineRevenue: [200, 300] })],
+            {},
+            { a: true, b: false },
+          ),
+          soldTypes: SOLD_TYPES,
+        },
+      });
+      expect(rows()).toEqual([['product=g1', '€300', '#0', '€0', '€300']]);
+    });
+  });
+
+  describe('the figures of the customers', () => {
+    const FIGURES: Spec = {
+      kind: 'customerFigures',
+      id: 'figures',
+      title: 'FIGURES',
+      query: 'customers',
+      distinct: 'distinct',
+    };
+    const QUERIES: StatsQuery[] = [
+      { id: 'customers', measures: ['salesCount', 'revenue'], dimensions: ['customer'] },
+      { id: 'distinct', measures: ['customersCount'] },
+    ];
+    const figures = (root: HTMLElement) =>
+      [...root.querySelectorAll('.figure')].map((figure) =>
+        [...figure.querySelectorAll('dd')].map((dd) => dd.textContent!.replace(/\s+/g, ' ').trim()),
+      );
+
+    it('has the change of each figure against the same figure of the reference', () => {
+      const { root } = render({
+        spec: FIGURES,
+        queries: QUERIES,
+        compare: {
+          customers: compareResult(
+            [
+              compareRow({ customer: 'c1' }, { salesCount: [4, 6], revenue: [100, 120] }),
+              compareRow({ customer: 'c2' }, { salesCount: [0, 0], revenue: [0, 0] }),
+            ],
+            { salesCount: [4, 6], revenue: [100, 120] },
+          ),
+          distinct: compareResult([], { customersCount: [2, 2] }),
+        },
+      });
+      const reference = (value: string) =>
+        `STATS.COMPARISON.REFERENCE ${JSON.stringify({
+          value,
+          period: `STATS.COMPARISON.RANGE ${JSON.stringify({ from: 'dm(2026-10-01)', to: 'dm(2026-10-30)' })}`,
+        })}`;
+      // The ticket is the sold over the sales of each side: 100 / 4 against 120 / 6.
+      expect(figures(root)).toEqual([
+        ['#2', '0%', reference('#2')],
+        ['€120', '▲ +20%', reference('€100')],
+        ['€20', '▼ −20%', reference('€25')],
+      ]);
+    });
+
+    it('has no change for what the rows of a side cannot tell, nor without the answer of the reference', () => {
+      const cut = render({
+        spec: FIGURES,
+        queries: QUERIES,
+        compare: {
+          customers: compareResult(
+            [compareRow({ customer: 'c1' }, { salesCount: [4, 6], revenue: [100, 120] })],
+            { salesCount: [4, 6], revenue: [100, 120] },
+            { a: true, b: false },
+          ),
+          distinct: compareResult([], { customersCount: [0, 0] }),
+        },
+      });
+      expect(figures(cut.root)).toEqual([['#0'], ['€120'], ['€20']]);
+      const without = render({
+        spec: FIGURES,
+        queries: QUERIES,
+        compare: {
+          customers: compareResult(
+            [compareRow({ customer: 'c1' }, { salesCount: [4, 6], revenue: [100, 120] })],
+            { salesCount: [4, 6], revenue: [100, 120] },
+          ),
+        },
+      });
+      expect(figures(without.root)).toEqual([['#0'], ['€120'], ['€20']]);
+    });
   });
 });

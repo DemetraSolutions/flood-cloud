@@ -12,6 +12,39 @@ describe('salesTabOf', () => {
 });
 
 describe('SALES_VIEWS', () => {
+  it('names the guide of every block, one per block', () => {
+    const expected: Record<string, Record<string, string>> = {
+      places: {
+        places: 'sales.places',
+      },
+      daily: {
+        daily: 'sales.daily',
+        calendar: 'sales.calendar',
+      },
+      types: {
+        types: 'sales.types',
+        excluded: 'sales.excluded',
+        placeType: 'sales.placeType',
+      },
+      payments: {
+        methods: 'payments.methods',
+        channels: 'payments.channels',
+        placeChannel: 'payments.placeChannel',
+      },
+      discounts: {
+        figures: 'sales.discountFigures',
+        forms: 'sales.discountForms',
+        byPlace: 'sales.discountsByPlace',
+        byOperator: 'sales.discountsByOperator',
+      },
+    };
+    for (const [tab, view] of Object.entries(SALES_VIEWS)) {
+      expect(
+        Object.fromEntries(view.sections.map((section) => [section.id, section.guide])),
+      ).toEqual(expected[tab]);
+    }
+  });
+
   it('has a view per tab, each one a single request of at most 10 queries', () => {
     expect(Object.keys(SALES_VIEWS)).toEqual([...SALES_TABS]);
     for (const view of Object.values(SALES_VIEWS)) {

@@ -10,6 +10,7 @@ import { Skeleton } from '../../shared/ui/skeleton/skeleton';
 import { StatsExport } from '../stats/stats-export';
 import { StatsFilters } from '../stats/stats-filters';
 import { StatsFormat } from '../stats/stats-format';
+import { StatsGuide } from '../stats/stats-guide';
 import { injectStatsRequest } from '../stats/stats-query';
 import { StatsTable } from '../stats/stats-table';
 import { formatDay, formatMonth } from './crm-format';
@@ -31,7 +32,7 @@ const FIGURES = ['active', 'new', 'returning', 'dormant'] as const;
  */
 @Component({
   selector: 'fc-crm-overview',
-  imports: [Can, Chart, CrmState, RouterLink, Skeleton, StatsExport, StatsTable, TPipe],
+  imports: [Can, Chart, CrmState, RouterLink, Skeleton, StatsExport, StatsGuide, StatsTable, TPipe],
   templateUrl: './crm-overview.html',
   styleUrl: './crm-overview.css',
 })

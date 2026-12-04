@@ -8,12 +8,16 @@ import { StatsTable } from '../stats-table';
 import { StatsResult } from '../stats.types';
 import { MarginPoint, marginsOf } from './margins';
 
+/** The card of the margins a {@link StatsMargins} draws: the scatter, the products to review or the ranking. */
+export type MarginsPart = 'scatter' | 'review' | 'ranking';
+
 /**
- * The margins of the products: a scatter of what each product with a full average cost sold
- * (horizontal) and its marginality (vertical), with the medians of both as reference lines to
- * tell the ones that sell a lot and earn little from the rest; how many products were left out
- * for a missing or partial cost and how much of the sold they are; the products by margin; and the
- * ten with the lowest marginality among the best sellers ("da rivedere"). See {@link marginsOf}.
+ * One card of the margins of the products (see {@link marginsOf}), by `part`: a scatter of what
+ * each product with a full average cost sold (horizontal) and its marginality (vertical), with the
+ * medians of both as reference lines to tell the ones that sell a lot and earn little from the
+ * rest, and how many products were left out for a missing or partial cost and how much of the sold
+ * they are; the ten with the lowest marginality among the best sellers ("da rivedere"); or the
+ * products by margin.
  */
 @Component({
   selector: 'fc-stats-margins',
@@ -25,12 +29,12 @@ export class StatsMargins {
   private readonly format = inject(StatsFormat);
   private readonly i18n = inject(I18nService);
 
-  /** Accessible name of the chart (already translated). */
+  /** Accessible name of the chart or the table (already translated). */
   readonly caption = input.required<string>();
+  /** The card to draw. */
+  readonly part = input.required<MarginsPart>();
   /** The answer (rows by `product`), `null` until there is one. */
   readonly result = input<StatsResult | null>(null);
-  /** The data is being read. */
-  readonly loading = input(false);
 
   private readonly model = computed(() => marginsOf(this.result() ?? undefined));
   protected readonly money = (value: number): string => this.format.money(value);

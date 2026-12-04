@@ -1,37 +1,22 @@
-@if (!comparing()) {
-  <fc-empty-state [title]="'STATS.GROWTH.OFF_TITLE' | t" [message]="'STATS.GROWTH.OFF_MESSAGE' | t">
-    <button fc-button type="button" (click)="turnOn()">{{ 'STATS.GROWTH.TURN_ON' | t }}</button>
-  </fc-empty-state>
-} @else {
-  @if (truncated()) {
-    <p class="note">{{ 'STATS.GROWTH.TRUNCATED' | t }}</p>
+@switch (part()) {
+  @case ('chart') {
+    @if (truncated()) {
+      <p class="note">{{ 'STATS.GROWTH.TRUNCATED' | t }}</p>
+    }
+    <fc-chart
+      kind="bar-horizontal"
+      height="26rem"
+      [stacked]="true"
+      [categories]="chart().categories"
+      [series]="chart().series"
+      [label]="caption()"
+      [format]="money"
+    />
   }
-  <fc-chart
-    kind="bar-horizontal"
-    height="26rem"
-    [stacked]="true"
-    [categories]="chart().categories"
-    [series]="chart().series"
-    [label]="caption()"
-    [format]="money"
-    [loading]="loading()"
-  />
-  <section class="block" aria-labelledby="growth-up">
-    <h3 id="growth-up">{{ 'STATS.GROWTH.UP_TITLE' | t }}</h3>
-    <fc-stats-table
-      [caption]="'STATS.GROWTH.UP_TITLE' | t"
-      [headers]="headers()"
-      [rows]="growthRows()"
-      [loading]="loading()"
-    />
-  </section>
-  <section class="block" aria-labelledby="growth-down">
-    <h3 id="growth-down">{{ 'STATS.GROWTH.DOWN_TITLE' | t }}</h3>
-    <fc-stats-table
-      [caption]="'STATS.GROWTH.DOWN_TITLE' | t"
-      [headers]="headers()"
-      [rows]="declineRows()"
-      [loading]="loading()"
-    />
-  </section>
+  @case ('up') {
+    <fc-stats-table [caption]="caption()" [headers]="headers()" [rows]="growthRows()" />
+  }
+  @default {
+    <fc-stats-table [caption]="caption()" [headers]="headers()" [rows]="declineRows()" />
+  }
 }

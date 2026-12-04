@@ -1,4 +1,5 @@
 import { HttpClient } from '@angular/common/http';
+import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, DestroyRef, inject, resource } from '@angular/core';
 import { formatDate } from '../../../core/i18n/format';
 import { I18nService } from '../../../core/i18n/i18n.service';
@@ -6,18 +7,22 @@ import { DEFAULT_LANGUAGE } from '../../../core/i18n/language';
 import { TPipe } from '../../../core/i18n/t-pipe';
 import { ChartSeries } from '../../../shared/ui/chart/chart.types';
 import { Chart } from '../../../shared/ui/chart/chart';
-import { ErrorState } from '../../../shared/ui/error-state/error-state';
+import { WidgetCard, WidgetCardState } from '../../../shared/ui/widget-card/widget-card';
 import { loadOperators } from '../operators/operators-users';
 import { StatsExport } from '../stats-export';
+import { StatsExportApi } from '../stats-export-api';
+import { CsvCell, csvKindOf, csvOf, CsvTable, fileNameOf } from '../stats-export-csv';
 import { StatsFilters } from '../stats-filters';
 import { StatsFormat } from '../stats-format';
-import { StatsProgressBar } from '../stats-progress-bar';
+import { StatsExtractionStatus } from '../stats-extraction-status';
+import { StatsGuide } from '../stats-guide';
 import { injectStatsRequest } from '../stats-query';
 import { StatsDimension, StatsMeasure } from '../stats.types';
 import { CompareFilters } from './compare-filters';
 import { CompareSide } from './compare-side';
 import { CompareTable } from './compare-table';
 import {
+  BREAKDOWN_LIMIT,
   BREAKDOWN_TABLES,
   CompareAnswer,
   CompareBody,
@@ -25,12 +30,14 @@ import {
   CompareLine,
   CompareResult,
   CompareRow,
+  Comparison,
   COMPARE_QUERIES,
   compareLine,
   compareReport,
   dayChart,
   mergeHidden,
   rankingOf,
+  RANK_LIMIT,
   RANKINGS,
   statsRowOf,
   WORSE_WHEN_HIGHER,
@@ -52,8 +59,12 @@ interface Block {
   readonly title: string;
   readonly heading: string;
   readonly lines: readonly CompareLine[];
+  /** The rows of the comparison the lines are made of (the total last), for the CSV of the card. */
+  readonly rows: readonly CsvLine[];
   /** The waterfall above the table, from the total of A to the total of B by row; `null` for the tables that have none. */
   readonly waterfall: WaterfallView | null;
+  /** The most rows the table has when the server cut it on a side, `null` when it did not. */
+  readonly truncated: number | null;
 }
 
 /** A ranking of the page: its ten best of A and the ten best of B that are not among them. */
@@ -63,8 +74,20 @@ interface RankingBlock {
   readonly heading: string;
   readonly top: readonly CompareLine[];
   readonly onlyB: readonly CompareLine[];
+  /** The numbers of the two tables, for the CSV of the card. */
+  readonly topRows: readonly CsvLine[];
+  readonly onlyBRows: readonly CsvLine[];
   /** The waterfall above the tables; `null` for the rankings that have none. */
   readonly waterfall: WaterfallView | null;
+  /** The most rows read for each side when the server cut the ranking on one of them, `null` when it did not. */
+  readonly truncated: number | null;
+}
+
+/** A line of a table of the comparison as the CSV of its card writes it: its name and the numbers of the two sides. */
+interface CsvLine {
+  readonly label: string;
+  readonly measure: StatsMeasure;
+  readonly comparison: Comparison;
 }
 
 /**
@@ -82,10 +105,33 @@ interface RankingBlock {
  * average ticket, split symmetrically); above the stores and the categories, by contribution (the
  * ten that changed the most and a step for all the others). They use only the answers the page
  * already reads and are not in the export.
+ *
+ * Every block is a card of a grid (`fc-widget-card`, with the two periods as the subtitle of each),
+ * each one the whole row (a table of five columns would scroll in half of it): the totals, the
+ * waterfall of the ticket, the sold by day, the three rankings, the companies, the stores and the
+ * operators. While the answer is read each card
+ * shows the wait (`fc-stats-extraction-status`: the blocks of the server, "Annulla"), a failure is
+ * shown in every card with "Riprova"; a table the server cut says so under it.
+ *
+ * Every block has the info button of its guide in the corner of its card (family `compare`: the three
+ * rankings share one guide, the three breakdowns another, the two waterfalls by contribution a
+ * third) and, once the answer is there, "Esporta CSV" with what the card shows (made on the page:
+ * A, B, the difference and the change of each line, the steps of its waterfall, the days of both
+ * periods), named after the card and the period of B. The export of the page stays as it is.
  */
 @Component({
   selector: 'fc-stats-compare',
-  imports: [Chart, CompareSide, CompareTable, ErrorState, StatsExport, StatsProgressBar, TPipe],
+  imports: [
+    Chart,
+    CompareSide,
+    CompareTable,
+    NgTemplateOutlet,
+    StatsExport,
+    StatsExtractionStatus,
+    StatsGuide,
+    TPipe,
+    WidgetCard,
+  ],
   providers: [CompareFilters],
   templateUrl: './compare.html',
   styleUrl: './compare.css',
@@ -96,6 +142,7 @@ export class Compare {
   private readonly stats = inject(StatsFilters);
   private readonly format = inject(StatsFormat);
   private readonly compareFilters = inject(CompareFilters);
+  private readonly exportApi = inject(StatsExportApi);
 
   /** The users of the group that can be chosen, read once per group. */
   protected readonly users = resource({
@@ -120,6 +167,15 @@ export class Compare {
     this.body(),
   );
   private readonly answer = this.read.response;
+  /** The extraction runs, or the user cancelled it: the cards show its state in place of their data. */
+  protected readonly waiting = computed(() => this.read.loading() || this.read.cancelled());
+  /** The failure of the extraction for the cards, `null` without one (a cancel is not a failure: the cards say it themselves). */
+  protected readonly failure = computed(() =>
+    this.read.cancelled() ? null : this.read.errorMessage(),
+  );
+  protected readonly state = computed<WidgetCardState>(() =>
+    this.failure() === null ? 'ready' : 'error',
+  );
   private readonly results = computed<Readonly<Record<string, CompareResult | undefined>>>(
     () => this.answer()?.results ?? {},
   );
@@ -189,6 +245,19 @@ export class Compare {
     );
   }
 
+  /** The rows of a table as the CSV writes them. */
+  private csvLines(
+    rows: readonly CompareRow[],
+    dimension: StatsDimension,
+    measure: StatsMeasure,
+  ): CsvLine[] {
+    return rows.map((row) => ({
+      label: this.label(dimension, row),
+      measure,
+      comparison: row.values[measure]!,
+    }));
+  }
+
   /** The totals of the comparison, a line per measure. */
   protected readonly total = computed<readonly CompareLine[]>(() => {
     const totals = this.results()['total']?.totals;
@@ -229,6 +298,11 @@ export class Compare {
       categories: data.categories,
       series: [{ name: this.i18n.t('STATS.COMPARE.WATERFALL.SERIES'), values: data.values }],
     };
+  }
+
+  /** `limit` when the server cut the rows of a result on either side, `null` otherwise. */
+  private cut(result: CompareResult | undefined, limit: number): number | null {
+    return result?.truncated.a === true || result?.truncated.b === true ? limit : null;
   }
 
   /** The names of the first and last step of a waterfall by contribution. */
@@ -275,6 +349,8 @@ export class Compare {
         heading: this.i18n.t(`STATS.COLUMN.${spec.dimension}`),
         top: this.lines(ranked.top, spec.dimension, 'lineRevenue'),
         onlyB: this.lines(ranked.onlyB, spec.dimension, 'lineRevenue'),
+        topRows: this.csvLines(ranked.top, spec.dimension, 'lineRevenue'),
+        onlyBRows: this.csvLines(ranked.onlyB, spec.dimension, 'lineRevenue'),
         waterfall:
           spec.id === 'categories'
             ? this.contribution(
@@ -284,6 +360,7 @@ export class Compare {
                 this.i18n.t('STATS.COMPARE.WATERFALL.CATEGORIES_TITLE'),
               )
             : null,
+        truncated: this.cut(result, RANK_LIMIT),
       };
     }),
   );
@@ -292,6 +369,12 @@ export class Compare {
   protected readonly breakdowns = computed<readonly Block[]>(() =>
     BREAKDOWN_TABLES.map((spec) => {
       const result = this.results()[spec.id];
+      const rows =
+        result === undefined
+          ? []
+          : spec.dimension === 'operator'
+            ? mergeHidden(result.rows, 'operator')
+            : result.rows;
       return {
         id: spec.id,
         title: this.i18n.t(`STATS.COMPARE.SECTION.${spec.id}`),
@@ -302,19 +385,25 @@ export class Compare {
           result === undefined
             ? []
             : [
-                ...this.lines(
-                  spec.dimension === 'operator'
-                    ? mergeHidden(result.rows, 'operator')
-                    : result.rows,
-                  spec.dimension,
-                  'revenue',
-                ),
+                ...this.lines(rows, spec.dimension, 'revenue'),
                 compareLine(
                   this.i18n.t('STATS.COMPARE.TOTAL'),
                   result.totals['revenue']!,
                   this.money,
                 ),
               ],
+        rows:
+          result === undefined
+            ? []
+            : [
+                ...this.csvLines(rows, spec.dimension, 'revenue'),
+                {
+                  label: this.i18n.t('STATS.COMPARE.TOTAL'),
+                  measure: 'revenue',
+                  comparison: result.totals['revenue']!,
+                },
+              ],
+        truncated: this.cut(result, BREAKDOWN_LIMIT),
         waterfall:
           spec.id === 'places'
             ? this.contribution(
@@ -327,6 +416,149 @@ export class Compare {
       };
     }),
   );
+
+  /** A card offers its CSV once the answer is there (not while it is read again). */
+  protected readonly exportable = computed(
+    () => this.answer() !== null && !this.waiting() && this.failure() === null,
+  );
+
+  /** "Esporta CSV" of a card: what it shows, made here and saved (named after the card and the period of B). */
+  protected exportCard(id: string): void {
+    const meta = this.answer()!.meta;
+    const { title, tables } = this.cardTables(id);
+    const header = (['a', 'b'] as const).map((side) => ({
+      label: this.i18n.t(`STATS.COMPARE.SIDE_${side.toUpperCase()}`),
+      value: this.format.range(meta[side].period),
+    }));
+    const text = csvOf({ title, header, tables }, this.format.decimalSeparator());
+    this.exportApi.saveText(
+      text,
+      'text/csv;charset=utf-8',
+      fileNameOf(title, 'csv', meta.b.period),
+    );
+  }
+
+  /**
+   * The title of a card and the tables of its CSV.
+   *
+   * @param id `total`, `ticket`, `byDay`, `ranking:<id>` or `breakdown:<id>`.
+   */
+  private cardTables(id: string): { title: string; tables: CsvTable[] } {
+    const t = (key: string) => this.i18n.t(key);
+    if (id === 'total') {
+      const totals = this.results()['total']!.totals;
+      const title = t('STATS.COMPARE.SECTION.total');
+      return {
+        title,
+        tables: [
+          this.compareTable(
+            title,
+            t('STATS.COMPARE.MEASURE'),
+            TOTAL_MEASURES.map((measure) => ({
+              label: t(`STATS.COLUMN.${measure}`),
+              measure,
+              comparison: totals[measure]!,
+            })),
+          ),
+        ],
+      };
+    }
+    if (id === 'ticket') {
+      const waterfall = this.ticketSteps()!;
+      return { title: waterfall.label, tables: [this.waterfallTable(waterfall)] };
+    }
+    if (id === 'byDay') {
+      const title = t('STATS.COMPARE.SECTION.byDay');
+      const rows = this.results()['byDay']!.rows.filter(
+        (row) => typeof row['dayIndex'] === 'number',
+      );
+      const day = (value: unknown) => (typeof value === 'string' ? value : '');
+      return {
+        title,
+        tables: [
+          {
+            title,
+            columns: [
+              t('STATS.COMPARE.DAY_NUMBER'),
+              t('STATS.COMPARE.DAY_A'),
+              t('STATS.COMPARE.DAY_B'),
+              t('STATS.COMPARE.A'),
+              t('STATS.COMPARE.B'),
+            ],
+            rows: rows.map((row) => [
+              String(row['dayIndex']),
+              day(row['dayA']),
+              day(row['dayB']),
+              { kind: 'amount', value: row['dayA'] === null ? null : row.values['revenue']!.a },
+              { kind: 'amount', value: row['dayB'] === null ? null : row.values['revenue']!.b },
+            ]),
+          },
+        ],
+      };
+    }
+    if (id.startsWith('ranking:')) {
+      const block = this.rankings().find((one) => `ranking:${one.id}` === id)!;
+      return {
+        title: block.title,
+        tables: [
+          ...(block.waterfall === null ? [] : [this.waterfallTable(block.waterfall)]),
+          this.compareTable(t('STATS.COMPARE.TOP_A'), block.heading, block.topRows),
+          ...(block.onlyBRows.length === 0
+            ? []
+            : [this.compareTable(t('STATS.COMPARE.ONLY_B'), block.heading, block.onlyBRows)]),
+        ],
+      };
+    }
+    const block = this.breakdowns().find((one) => `breakdown:${one.id}` === id)!;
+    return {
+      title: block.title,
+      tables: [
+        ...(block.waterfall === null ? [] : [this.waterfallTable(block.waterfall)]),
+        this.compareTable(block.title, block.heading, block.rows),
+      ],
+    };
+  }
+
+  /** A table of A, B, the difference and the change in percent (with 2 decimals, empty when A is 0). */
+  private compareTable(title: string, heading: string, lines: readonly CsvLine[]): CsvTable {
+    const t = (key: string) => this.i18n.t(key);
+    return {
+      title,
+      columns: [
+        heading,
+        t('STATS.COMPARE.A'),
+        t('STATS.COMPARE.B'),
+        t('STATS.COMPARE.DIFF'),
+        t('STATS.COMPARE.PCT'),
+      ],
+      rows: lines.map(({ label, measure, comparison }): CsvCell[] => {
+        const kind = csvKindOf(measure);
+        return [
+          label,
+          { kind, value: comparison.a },
+          { kind, value: comparison.b },
+          { kind, value: comparison.diff },
+          { kind: 'amount', value: comparison.pct },
+        ];
+      }),
+    };
+  }
+
+  /** The steps of a waterfall: the start, the signed changes and the end. */
+  private waterfallTable(waterfall: WaterfallView): CsvTable {
+    const values = waterfall.series[0]!.values;
+    return {
+      title: waterfall.label,
+      columns: [
+        this.i18n.t('STATS.COMPARE.MEASURE'),
+        this.i18n.t('STATS.COMPARE.WATERFALL.SERIES'),
+      ],
+      rows: waterfall.categories.map((category, index) => [
+        category,
+        { kind: 'amount', value: values[index]! },
+      ]),
+    };
+  }
 
   constructor() {
     this.stats.scope.set('none');

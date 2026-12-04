@@ -3,8 +3,12 @@ import { Component, input, output } from '@angular/core';
 import { TPipe } from '../../core/i18n/t-pipe';
 import { EmptyState } from '../../shared/ui/empty-state/empty-state';
 import { Skeleton } from '../../shared/ui/skeleton/skeleton';
+import { StatsChange, StatsDelta } from './stats-delta';
 
-/** A cell with more than its text: a bar that shows the share it stands for, or a change with its direction. */
+/**
+ * A cell with more than its text: a bar that shows the share it stands for, a change with its
+ * direction, or a value with its change against the reference under it.
+ */
 export interface TableCell {
   /** The text of the cell. */
   readonly text: string;
@@ -12,18 +16,21 @@ export interface TableCell {
   readonly bar?: number;
   /** A change: the mark before the text (an arrow, empty for none) and whether it is for the better or the worse. */
   readonly change?: { readonly glyph: string; readonly tone: 'good' | 'bad' | 'none' };
+  /** The change of the value against the reference, written under it (comparing, on a measure other than the main one). */
+  readonly delta?: StatsChange;
 }
 
 /**
  * A table of the statistics whose cells are already text: the first column names the row, the
  * others are numbers (aligned to the end), and the last line can be the totals. It shows a
  * skeleton while the data is read and an empty state when there are no rows. It scrolls
- * sideways inside its own box when it does not fit. A row with a key shows its name as a button
+ * sideways inside its own box when it does not fit. A value can carry its change against the
+ * reference under it, so a compared table keeps one column per measure. A row with a key shows its name as a button
  * that emits the key (what it opens is up to the page).
  */
 @Component({
   selector: 'fc-stats-table',
-  imports: [EmptyState, NgTemplateOutlet, Skeleton, TPipe],
+  imports: [EmptyState, NgTemplateOutlet, Skeleton, StatsDelta, TPipe],
   templateUrl: './stats-table.html',
   styleUrl: './stats-table.css',
 })

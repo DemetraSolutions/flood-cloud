@@ -11,6 +11,11 @@
   margin-block-start: var(--space-2);
 }
 
+/* Only the table for screen readers: no room taken under the drawing. */
+.data.hidden-data {
+  margin-block-start: 0;
+}
+
 .toggle {
   padding: var(--space-1) var(--space-2);
   min-block-size: var(--target-min);

@@ -13,6 +13,18 @@ import { CHANNELS_VIEW } from './channels';
 const BASE = `/groups/${STATS_GROUP}/stats/channels`;
 const P1 = '665f1c2e9b1d4a0012ab3421';
 
+describe('CHANNELS_VIEW', () => {
+  it('names the guide of every block, one per block', () => {
+    expect(
+      Object.fromEntries(CHANNELS_VIEW.sections.map((section) => [section.id, section.guide])),
+    ).toEqual({
+      channels: 'channels.revenue',
+      placeChannel: 'channels.placeChannel',
+      channelTime: 'channels.mix',
+    });
+  });
+});
+
 describe('Channels', () => {
   afterEach(() => {
     backend().verify();
@@ -26,7 +38,7 @@ describe('Channels', () => {
     sent.flush(statsStreamText(statsAnswer({})));
   });
 
-  it('draws the sold by channel of the order and the stores by channel, with totals', async () => {
+  it('draws the sold by channel of the order with sales and ticket summed from the stores, and the stores by channel, with totals', async () => {
     const { answer, section } = await open(BASE);
     await answer(
       statsAnswer({
@@ -62,7 +74,13 @@ describe('Channels', () => {
     );
     const chart = section('STATS.SECTION.REVENUE_BY_CHANNEL');
     expect(chart.querySelector('fc-chart')).not.toBeNull();
-    expect(chart.querySelector('fc-stats-table')).toBeNull();
+    // Sales and average ticket by channel, summed from the stores (a channel no store has is
+    // zero, a channel only the stores have is left out): the ticket is over the totals.
+    expect(cells(chart)).toEqual([
+      ['STATS.CODE.orderChannel.counter', '6', '10,00 €', '60,00 €', '85,7%'],
+      ['STATS.CODE.orderChannel.deliveryOther', '0', '0,00 €', '10,00 €', '14,3%'],
+    ]);
+    expect(cells(chart, 'tfoot')).toEqual([['STATS.TOTAL', '7', '10,00 €', '70,00 €', '100%']]);
     const table = section('STATS.SECTION.PLACE_ORDER_CHANNEL');
     expect(cells(table)).toEqual([
       ['Bar Roma', 'STATS.CODE.orderChannel.counter', '6', '85,7%', '10,00 €', '60,00 €'],

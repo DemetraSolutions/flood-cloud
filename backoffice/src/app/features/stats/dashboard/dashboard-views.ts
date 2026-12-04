@@ -49,6 +49,7 @@ const SECTIONS_BEFORE_HOURS: readonly StatsSection[] = [
     title: 'STATS.SECTION.SALES',
     query: 'kpi',
     measures: ['revenue', 'salesCount', 'averageTicket'],
+    span: 'half',
   },
   {
     kind: 'kpi',
@@ -57,16 +58,7 @@ const SECTIONS_BEFORE_HOURS: readonly StatsSection[] = [
     title: 'STATS.SECTION.COVERS',
     query: 'kpi',
     measures: ['revenueWithCovers', 'covers', 'averagePerCover'],
-  },
-  {
-    kind: 'table',
-    id: 'byType',
-    guide: 'dashboard.byType',
-    title: 'STATS.SECTION.REVENUE_BY_TYPE',
-    query: 'byType',
-    columns: ['documentType', 'revenue'],
-    chart: { kind: 'bar-horizontal', measure: 'revenue' },
-    table: false,
+    span: 'half',
   },
 ];
 
@@ -78,19 +70,34 @@ const HOURS_SECTION: StatsSection = {
   query: 'byHour',
   columns: ['hour', 'revenue'],
   chart: { kind: 'line', measure: 'revenue' },
-  table: false,
 };
 
 const SECTIONS_AFTER_HOURS: readonly StatsSection[] = [
+  {
+    kind: 'table',
+    id: 'byType',
+    guide: 'dashboard.byType',
+    title: 'STATS.SECTION.REVENUE_BY_TYPE',
+    query: 'byType',
+    columns: ['documentType', 'revenue'],
+    chart: { kind: 'bar-horizontal', measure: 'revenue', sorted: true },
+  },
   {
     kind: 'table',
     id: 'byPlace',
     guide: 'dashboard.byPlace',
     title: 'STATS.SECTION.REVENUE_BY_PLACE',
     query: 'byPlace',
-    columns: ['place', 'revenue'],
-    chart: { kind: 'bar-horizontal', measure: 'revenue' },
-    table: false,
+    columns: ['place', 'salesCount', 'averageTicket', 'revenue'],
+    chart: { kind: 'bar-horizontal', measure: 'revenue', sorted: true },
+    // The sales and the average ticket of each store: the documents by store and type, summed by store.
+    join: {
+      query: 'placeType',
+      dimension: 'place',
+      measures: ['salesCount', 'averageTicket'],
+      title: 'STATS.SECTION.PLACE_TYPE',
+      sum: true,
+    },
   },
   {
     kind: 'table',

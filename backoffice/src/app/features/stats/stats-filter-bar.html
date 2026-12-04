@@ -50,14 +50,6 @@
         (valueChange)="onComparison($event)"
       />
     }
-    @if (filters.grainable()) {
-      <fc-select
-        [label]="'STATS.FILTER.GRAIN' | t"
-        [options]="grainOptions()"
-        [value]="filters.grain() ?? ''"
-        (valueChange)="onGrain($event)"
-      />
-    }
     <details class="places">
       <summary>
         <span class="caption">{{ 'STATS.FILTER.PLACES' | t }}</span>

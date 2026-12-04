@@ -110,12 +110,12 @@ describe('Operators: the Attenzione tab', () => {
     sent.flush(statsStreamText(statsAnswer({})));
   });
 
-  it('shows the loading state while the answer is read', async () => {
+  it('shows the extraction while the answer is read', async () => {
     const { request, root, settle } = await openPage(`${BASE}?tab=attention`);
-    expect(root.querySelector('fc-stats-attention fc-skeleton')).not.toBeNull();
+    expect(root.querySelector('fc-stats-extraction-status')).not.toBeNull();
     request().flush(statsStreamText(statsAnswer({})));
     await settle();
-    expect(root.querySelector('fc-stats-attention fc-skeleton')).toBeNull();
+    expect(root.querySelector('fc-stats-extraction-status')).toBeNull();
   });
 
   it('says there is nothing when the answers have no rows', async () => {

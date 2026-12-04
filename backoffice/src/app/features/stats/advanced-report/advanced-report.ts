@@ -4,7 +4,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { I18nService } from '../../../core/i18n/i18n.service';
 import { TPipe } from '../../../core/i18n/t-pipe';
 import { Checkbox } from '../../../shared/ui/checkbox/checkbox';
-import { ErrorState } from '../../../shared/ui/error-state/error-state';
+import { WidgetCard } from '../../../shared/ui/widget-card/widget-card';
 import { SearchOption } from '../../../shared/ui/search-combobox/search-combobox';
 import { ContactApi } from '../../contacts/contact-api';
 import { OperatorFilter } from '../operators/operator-filter';
@@ -13,7 +13,8 @@ import { MAX_OPERATORS } from '../operators/operators';
 import { StatsExport } from '../stats-export';
 import { StatsFilters } from '../stats-filters';
 import { StatsFormat } from '../stats-format';
-import { StatsProgressBar } from '../stats-progress-bar';
+import { StatsExtractionStatus } from '../stats-extraction-status';
+import { StatsGuide } from '../stats-guide';
 import { injectStatsRequest } from '../stats-query';
 import { StatsRequestFilters } from '../stats.types';
 import { AdvancedSubject } from './advanced-subject';
@@ -48,6 +49,12 @@ function idsOf(value: string | undefined, max: number): readonly string[] {
  * the logs of the rooms (which cover about the last 30 days). The operators and the customers the
  * report is limited to, and the switches, are in the URL. Every figure comes from the server;
  * the export has the same figures in a long format (CSV, Excel) or a section per place (PDF).
+ * Each subject (the grand total, a company, a place, a day) is a disclosure whose items are cards
+ * of a grid (see `AdvancedItems`: the title, the subject and the days, the info button of its own
+ * guide, the table and "Esporta CSV" of that table); the warnings about the whole report are in
+ * the grand total. While the extraction runs, or after a cancel or a failure, a card says so
+ * ("Annulla", "Riprova") in place of the subjects. The headings of the companies, the places and
+ * the days carry the info button of the guide of how the report is built.
  */
 @Component({
   selector: 'fc-stats-advanced-report',
@@ -55,11 +62,12 @@ function idsOf(value: string | undefined, max: number): readonly string[] {
     AdvancedSubject,
     Checkbox,
     CustomerFilter,
-    ErrorState,
     OperatorFilter,
     StatsExport,
-    StatsProgressBar,
+    StatsExtractionStatus,
+    StatsGuide,
     TPipe,
+    WidgetCard,
   ],
   templateUrl: './advanced-report.html',
   styleUrl: './advanced-report.css',
@@ -155,6 +163,12 @@ export class AdvancedReport {
     (answer) => answer.meta.period,
   );
   protected readonly answer = this.stats.response;
+  /** The extraction runs, or the user cancelled it: a card says so and the report waits. */
+  protected readonly waiting = computed(() => this.stats.loading() || this.stats.cancelled());
+  /** The failure of the extraction, `null` without one (a cancel is not a failure: the card says it itself). */
+  protected readonly failure = computed(() =>
+    this.stats.cancelled() ? null : this.stats.errorMessage(),
+  );
   /** What the export sends: the same body, with the day detail whatever the length of the period. */
   protected readonly exportSource = computed(() => {
     const body = this.base();

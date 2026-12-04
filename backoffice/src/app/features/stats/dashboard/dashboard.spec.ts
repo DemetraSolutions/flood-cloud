@@ -166,7 +166,11 @@ describe('Dashboard', () => {
     expect(rows('STATS.SECTION.REVENUE_BY_PLACE', 'fc-chart tbody tr')).toEqual([
       ['Bar Roma', '1234,50 €'],
     ]);
-    expect(section('STATS.SECTION.REVENUE_BY_TYPE').querySelector('fc-stats-table')).toBeNull();
+    // The table sits under the chart, in the same card, with the share of each row.
+    expect(rows('STATS.SECTION.REVENUE_BY_TYPE', 'fc-stats-table tbody tr')).toEqual([
+      ['STATS.CODE.documentType.receipt', '1000,00 €', '81%'],
+      ['STATS.CODE.documentType.invoice', '234,50 €', '19%'],
+    ]);
     expect(
       [...section('STATS.SECTION.PLACE_TYPE').querySelectorAll('thead th')].map(
         (cell) => cell.textContent,
@@ -266,23 +270,27 @@ describe('Dashboard', () => {
     );
     forget();
     await settle();
-    const error = root.querySelector('fc-error-state')!;
-    expect(error.textContent).toContain('STATS.ERROR.TOO_HEAVY');
-    expect(root.querySelector('fc-stats-section')).toBeNull();
-    error.querySelector('button')!.click();
+    // Every card says it, and each one tries the whole page again.
+    const errors = [...root.querySelectorAll('fc-stats-section .state')];
+    expect(errors).toHaveLength(root.querySelectorAll('fc-stats-section').length);
+    expect(errors[0]!.textContent).toContain('STATS.ERROR.TOO_HEAVY');
+    expect(root.querySelector('fc-stats-section .data')).toBeNull();
+    errors[0]!.querySelector('button')!.click();
     await settle();
     request().flush(statsStreamText(ANSWER));
     forget();
     await settle();
-    expect(root.querySelector('fc-error-state')).toBeNull();
-    expect(root.querySelector('fc-stats-section')).not.toBeNull();
+    expect(root.querySelector('fc-stats-section .state')).toBeNull();
+    expect(root.querySelector('fc-stats-section .data')).not.toBeNull();
   });
 
   it('reports a failure of the service with the generic words', async () => {
     const { root, settle } = await open();
     failStream(backend(), `/v1/groups/${STATS_GROUP}/stats/query/stream`, 'STATS_UNAVAILABLE');
     await settle();
-    expect(root.querySelector('fc-error-state')!.textContent).toContain('STATS.ERROR.UNAVAILABLE');
+    expect(root.querySelector('fc-stats-section .state')!.textContent).toContain(
+      'STATS.ERROR.UNAVAILABLE',
+    );
   });
 
   it('exports what it shows: the same request and a report of its charts and tables', async () => {

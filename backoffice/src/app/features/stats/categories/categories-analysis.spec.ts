@@ -1,8 +1,8 @@
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { API, backend, failRequest } from '../../../../testing/api';
-import { findControl } from '../../../../testing/forms';
 import {
+  cardControl,
   compareAnswer,
   compareResult,
   compareRow,
@@ -17,6 +17,7 @@ import {
   tableCells,
 } from '../../../../testing/stats';
 import { StatsExportApi } from '../stats-export-api';
+import { Guide } from '../stats-guides';
 import { ABC_VIEWS, categoriesViewOf } from './categories-views';
 
 const BASE = `/groups/${STATS_GROUP}/stats/categories`;
@@ -37,9 +38,16 @@ const TREE = [node(C1, 'Bibite', [node(C2, 'Caffè')]), node(C3, 'Dolci', [node(
 /** Opens the page and answers what it reads besides the statistics: the catalog and the group. */
 async function open(
   url: string,
-  options: { tree?: 'fail'; providers?: Parameters<typeof openStats>[1] } = {},
+  options: {
+    tree?: 'fail';
+    providers?: Parameters<typeof openStats>[1];
+    guides?: readonly Guide[];
+  } = {},
 ) {
-  const page = await openStats(url, options.providers ?? {});
+  const page = await openStats(url, {
+    ...options.providers,
+    ...(options.guides === undefined ? {} : { guides: options.guides }),
+  });
   if (options.tree === 'fail') {
     failRequest(backend(), `/v1/groups/${STATS_GROUP}/product-categories/tree`, 'FORBIDDEN');
   } else {
@@ -64,7 +72,7 @@ async function open(
         (node) => node.querySelector('h2')!.textContent === title,
       )!,
     async pick(label: string, value: string) {
-      const select = findControl(page.harness.fixture, label) as HTMLSelectElement;
+      const select = cardControl(page.root, label)!;
       select.value = value;
       select.dispatchEvent(new Event('change', { bubbles: true }));
       await page.settle();
@@ -74,6 +82,13 @@ async function open(
 }
 
 type Page = Awaited<ReturnType<typeof open>>;
+
+/** A card of the page, by its title. */
+function cardOf(root: HTMLElement, title: string): HTMLElement {
+  return [...root.querySelectorAll<HTMLElement>('fc-widget-card')].find(
+    (card) => card.querySelector('h2')!.textContent === title,
+  )!;
+}
 
 /** The texts of the cells of the rows of a table. */
 const rowsOf = (table: Element, part: 'tbody' | 'tfoot' = 'tbody') =>
@@ -362,10 +377,7 @@ describe('Categories: ABC tab', () => {
     const page = await open(`${BASE}?tab=abc`);
     page.plain().flush(statsStreamText(statsAnswer({})));
     await page.settle();
-    const select = findControl(
-      page.harness.fixture,
-      'STATS.ABC.MEASURE_LABEL',
-    ) as HTMLSelectElement;
+    const select = cardControl(page.root, 'STATS.ABC.MEASURE_LABEL')!;
     expect([...select.options].map((option) => [option.value, option.textContent!.trim()])).toEqual(
       [
         ['revenue', 'STATS.ABC.MEASURE.revenue'],
@@ -538,6 +550,19 @@ describe('Categories: margins tab', () => {
     );
   });
 
+  it('puts the info button of its guide next to the title of each table, when the server has it', async () => {
+    const page = await open(`${BASE}?tab=margins`, {
+      guides: [
+        { id: 'categories.marginsReview', title: 'Da rivedere', text: 'Che cosa è.', related: [] },
+        { id: 'categories.marginsRanking', title: 'Per margine', text: 'Che cosa è.', related: [] },
+      ],
+    });
+    await page.answer(ANSWER);
+    for (const title of ['STATS.MARGINS.REVIEW', 'STATS.MARGINS.RANKING']) {
+      expect(cardOf(page.root, title).querySelector('.info fc-stats-guide button')).not.toBeNull();
+    }
+  });
+
   it('plots the products with a full cost by what they sold and their marginality, with the medians as reference lines', async () => {
     const page = await open(`${BASE}?tab=margins`);
     await page.answer(ANSWER);
@@ -600,8 +625,9 @@ describe('Categories: margins tab', () => {
     await page.answer(ANSWER);
     const [review, ranking] = [...page.root.querySelectorAll('fc-stats-margins fc-stats-table')];
     expect(
-      [...page.root.querySelectorAll('fc-stats-margins h3')].map((heading) => heading.textContent),
-    ).toEqual(['STATS.MARGINS.REVIEW', 'STATS.MARGINS.RANKING']);
+      [...page.root.querySelectorAll('fc-widget-card h2')].map((heading) => heading.textContent),
+    ).toEqual(['STATS.SECTION.MARGINS', 'STATS.MARGINS.REVIEW', 'STATS.MARGINS.RANKING']);
+    expect(cardOf(page.root, 'STATS.MARGINS.REVIEW').getAttribute('data-span')).toBe('half');
     expect([...review!.querySelectorAll('thead th')].map((cell) => cell.textContent)).toEqual([
       'STATS.COLUMN.productCode',
       'STATS.COLUMN.product',
@@ -666,10 +692,11 @@ describe('Categories: growth tab', () => {
     const page = await open(`${BASE}?tab=growth`);
     backend().expectNone(STATS_QUERY_URL);
     backend().expectNone(STATS_COMPARE_URL);
-    const empty = page.root.querySelector('fc-stats-growth fc-empty-state')!;
+    const empty = page.root.querySelector('fc-widget-card fc-empty-state')!;
     expect(empty.textContent).toContain('STATS.GROWTH.OFF_TITLE');
     expect(empty.textContent).toContain('STATS.GROWTH.OFF_MESSAGE');
-    expect(page.root.querySelector('fc-stats-growth fc-chart')).toBeNull();
+    expect(page.root.querySelectorAll('fc-widget-card')).toHaveLength(1);
+    expect(page.root.querySelector('fc-stats-growth')).toBeNull();
     // The bar still offers it.
     expect(page.root.textContent).toContain('STATS.FILTER.COMPARE');
     empty.querySelector<HTMLButtonElement>('button')!.click();
@@ -683,6 +710,20 @@ describe('Categories: growth tab', () => {
     sent.flush(answer([]));
     await page.settle();
     expect(page.root.textContent).not.toContain('STATS.GROWTH.OFF_TITLE');
+  });
+
+  it('puts the info button of its guide next to the title of each table, when the server has it', async () => {
+    const page = await open(`${BASE}?tab=growth&vs=`, {
+      guides: [
+        { id: 'categories.growthUp', title: 'In crescita', text: 'Che cosa è.', related: [] },
+        { id: 'categories.growthDown', title: 'In calo', text: 'Che cosa è.', related: [] },
+      ],
+    });
+    page.compare().flush(answer([pair('up', 10, 50), pair('down', 50, 10)]));
+    await page.settle();
+    for (const title of ['STATS.GROWTH.UP_TITLE', 'STATS.GROWTH.DOWN_TITLE']) {
+      expect(cardOf(page.root, title).querySelector('.info fc-stats-guide button')).not.toBeNull();
+    }
   });
 
   it('compares with the previous year when the URL says so', async () => {

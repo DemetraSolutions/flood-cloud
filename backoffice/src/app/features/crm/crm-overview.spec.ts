@@ -1,6 +1,12 @@
 import { HttpEventType } from '@angular/common/http';
 import { EMPTY } from 'rxjs';
-import { API, backend, failStream } from '../../../testing/api';
+import { API, backend, failStream, errorBody } from '../../../testing/api';
+import {
+  answerGuides,
+  STATS_CURRENCIES_URL,
+  STATS_GUIDES_URL,
+  statsStreamText,
+} from '../../../testing/stats';
 import {
   CRM_GROUP,
   CRM_PLACE,
@@ -10,8 +16,11 @@ import {
   crmUrl,
   openCrm,
   squash,
+  crmGuide,
+  guideButton,
 } from '../../../testing/crm';
 import { StatsExportApi } from '../stats/stats-export-api';
+import { Guide } from '../stats/stats-guides';
 import { CrmOverviewAnswer } from './crm.types';
 
 const BASE = `/groups/${CRM_GROUP}/crm`;
@@ -20,11 +29,17 @@ const OTHER_GROUP = '665f1c2e9b1d4a0012ab34a2';
 
 async function open(
   url = BASE,
-  options: { answer?: CrmOverviewAnswer; permissions?: string[]; export?: boolean } = {},
+  options: {
+    answer?: CrmOverviewAnswer;
+    permissions?: string[];
+    export?: boolean;
+    guides?: Guide[];
+  } = {},
 ) {
   const download = vi.fn(() => EMPTY);
   const page = await openCrm(url, {
     permissions: options.permissions,
+    guides: options.guides,
     providers: options.export ? [{ provide: StatsExportApi, useValue: { download } }] : [],
   });
   if (options.answer !== undefined) {
@@ -44,6 +59,7 @@ async function open(
 
 describe('CrmOverview', () => {
   afterEach(() => {
+    answerGuides();
     backend().verify();
     vi.unstubAllGlobals();
   });
@@ -333,6 +349,48 @@ describe('CrmOverview', () => {
     const { root } = await open(BASE, { answer: crmOverview() });
     expect(squash(root.querySelector('.resolved'))).toContain('STATS.FILTER.RESOLVED');
     expect(squash(root.querySelector('.resolved'))).toContain('1 nov 2026');
+  });
+
+  describe('guides', () => {
+    /** The guide of every block, by the id of its title. */
+    const GUIDES = {
+      'crm-horizons': 'crm.window',
+      'crm-customers': 'crm.customers',
+      'crm-frequency': 'crm.frequency',
+      'crm-concentration': 'crm.concentration',
+      'crm-identification': 'crm.identification',
+      'crm-cohorts': 'crm.cohorts',
+      'crm-rfm': 'crm.rfm',
+      'crm-loyalty': 'crm.loyalty',
+    };
+
+    it('puts the info button of its guide next to the title of every block, when the server has it', async () => {
+      const { block } = await open(BASE, {
+        answer: crmOverview(),
+        guides: Object.values(GUIDES).map(crmGuide),
+      });
+      for (const [title, id] of Object.entries(GUIDES)) {
+        expect(guideButton(block(title).querySelector('.heading')!)).toBe(
+          `STATS.GUIDE.READ {"title":"${id}"}`,
+        );
+      }
+    });
+
+    it('draws no info button and shows no error when the guides cannot be read', async () => {
+      const { request, root, settle } = await open();
+      request(OVERVIEW).flush(statsStreamText(crmOverview() as never));
+      await settle();
+      backend()
+        .match(STATS_CURRENCIES_URL)
+        .forEach((sent) => sent.flush({ data: [{ code: 'EUR' }] }));
+      backend()
+        .expectOne(STATS_GUIDES_URL)
+        .flush(errorBody('FORBIDDEN'), { status: 403, statusText: 'Forbidden' });
+      await settle();
+      expect(root.querySelectorAll('section.section')).toHaveLength(8);
+      expect(root.querySelector('fc-stats-guide button')).toBeNull();
+      expect(root.querySelector('fc-error-state')).toBeNull();
+    });
   });
 
   describe('export', () => {

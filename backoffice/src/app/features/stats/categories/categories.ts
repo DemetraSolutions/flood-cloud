@@ -8,7 +8,6 @@ import { flatten, nodeName } from '../../product-categories/category.types';
 import { StatsView } from '../stats-view';
 import { StatsRequestFilters } from '../stats.types';
 import {
-  ABC_CHOICES,
   abcMeasureOf,
   CATEGORIES_TABS,
   categoriesTabOf,
@@ -53,9 +52,6 @@ export class Categories {
   protected readonly active = computed(() => categoriesTabOf(this.tab()));
   protected readonly measure = computed(() => abcMeasureOf(this.abc()));
   protected readonly view = computed(() => categoriesViewOf(this.active(), this.measure()));
-  protected readonly measures = computed<SelectOption[]>(() =>
-    ABC_CHOICES.map((value) => ({ value, label: this.i18n.t(`STATS.ABC.MEASURE.${value}`) })),
-  );
   protected readonly tabs = computed<TabItem[]>(() =>
     CATEGORIES_TABS.map((id) => ({ id, label: this.i18n.t(`STATS.CATEGORIES.TAB.${id}`) })),
   );
@@ -94,7 +90,9 @@ export class Categories {
     this.go({ tab });
   }
 
-  protected pickMeasure(measure: string): void {
+  /** The user chose what the ABC analysis classes by, in the actions of its card. */
+  protected pickMeasure(value: string): void {
+    const measure = abcMeasureOf(value);
     this.go({ abc: measure === 'revenue' ? null : measure });
   }
 

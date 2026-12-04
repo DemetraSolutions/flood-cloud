@@ -396,4 +396,20 @@ describe('the views of the operators', () => {
     expect(operatorsTabOf(undefined)).toBe('takings');
     expect([...SENT_TABS]).toEqual(['sent', 'sentProducts', 'sentCategories']);
   });
+
+  it('names the guide of every block, one per block', () => {
+    const expected: Record<string, Record<string, string>> = {
+      takings: { operators: 'operators.revenue', placeOperator: 'operators.placeOperator' },
+      sent: { sent: 'operators.sent' },
+      sentProducts: { sentProducts: 'operators.sentProducts' },
+      sentCategories: { sentCategories: 'operators.sentCategories' },
+      tips: { tips: 'operators.tips' },
+      attention: { attention: 'operators.attention' },
+    };
+    for (const [tab, view] of Object.entries(OPERATORS_VIEWS)) {
+      expect(
+        Object.fromEntries(view.sections.map((section) => [section.id, section.guide])),
+      ).toEqual(expected[tab]);
+    }
+  });
 });

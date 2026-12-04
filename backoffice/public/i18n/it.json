@@ -19,6 +19,12 @@
     "COPIED": "Copiato",
     "COPY_FAILED": "Copia non riuscita"
   },
+  "SHARED": {
+    "WIDGET_CARD": {
+      "EXPORT_CSV": "Esporta CSV",
+      "EMPTY": "Nessun dato da mostrare"
+    }
+  },
   "PAGINATION": {
     "LABEL": "Paginazione",
     "PER_PAGE": "Righe per pagina",
@@ -240,6 +246,7 @@
     "SESSIONS": "Sessioni attive",
     "MCP_TOKENS": "Token MCP",
     "MCP_GRANTS": "App collegate",
+    "MCP_GUIDE": "Collega un assistente AI",
     "SAVED": "Profilo aggiornato.",
     "POS_PREFERENCES": "Preferenze della cassa",
     "PIN": "PIN",
@@ -248,8 +255,7 @@
       "ACCOUNT": "Account",
       "PERSONAL": "Dati personali",
       "PIN": "PIN"
-    },
-    "MCP_GUIDE": "Collega un assistente AI"
+    }
   },
   "SESSIONS": {
     "TITLE": "Sessioni attive",
@@ -4990,7 +4996,7 @@
       "CENTERS_ERROR": "Impossibile leggere i centri di produzione di questo punto vendita."
     },
     "MEDIA": {
-    "FILES": "File e collegamenti",
+      "FILES": "File e collegamenti",
       "INTERNAL_FILE_NAME": "Nome file interno",
       "EXTERNAL_URL": "URL esterno",
       "EXTERNAL_URL_HINT": "Solo indirizzi https.",
@@ -5382,7 +5388,7 @@
       "GALLERY_HINT": "Fino a {max} immagini della libreria.",
       "GALLERY_IMAGE": "Immagine {number} della galleria",
       "GALLERY_ADD": "Aggiungi alla galleria",
-    "FILES": "File e collegamenti",
+      "FILES": "File e collegamenti",
       "GALLERY_EMPTY": "La galleria è vuota."
     },
     "MARGIN": {
@@ -6397,6 +6403,22 @@
       "CANCEL": "Annulla",
       "CANCELLED": "Elaborazione annullata. Riprova quando vuoi."
     },
+    "EXTRACTION": {
+      "WAITING": "Calcolo in corso",
+      "ELAPSED": "Tempo trascorso: {time}",
+      "LONG_WAIT": "Periodo ampio: il calcolo può richiedere fino a qualche minuto."
+    },
+    "CARD": {
+      "ALL_PLACES": "Tutti i punti vendita",
+      "ONE_PLACE": "1 punto vendita",
+      "PLACES": "{count} punti vendita",
+      "NOT_AVAILABLE": "Non disponibile",
+      "PARTIAL": "Periodo parziale: il giorno in corso è letto fino alle {time}.",
+      "TRUNCATED": "Le righe oltre il limite della risposta sono sommate in «Altri».",
+      "HOURS": "ore {from}–{to}",
+      "REFERENCE": "confronto {period}",
+      "CSV_PERIOD": "Periodo"
+    },
     "EXPORT": {
       "LABEL": "Esporta",
       "MENU": "Formati di esportazione",
@@ -6523,7 +6545,8 @@
       "WINS_NOTE": "Il saldo è il venduto dei giochi meno le vincite pagate. Le vincite sono datate quando sono pagate; \"Vincita senza gioco\" sono quelle senza un gioco indicato. Un punto vendita TGM secondario compare con il proprio nome, come nei dati.",
       "WINS_CUT": "Le righe dei prodotti sono troppe per essere mostrate tutte: alcuni giochi possono mancare dall'elenco, ma i totali sono completi.",
       "WINS_BY_GAME": "Vincite per gioco",
-      "SOLD_BY_TYPE": "Venduto per tipo di prodotto"
+      "SOLD_BY_TYPE": "Venduto per tipo di prodotto",
+      "UNPAID_NOTE": "Il non riscosso è la parte del venduto non ancora pagata (a credito o sospesa): è registrato tra i pagamenti ma non è un incasso."
     },
     "SUMMARY": {
       "ITEM": "Voce",
@@ -6743,7 +6766,8 @@
       }
     },
     "HEATMAP": {
-      "MEASURE": "Misura della mappa"
+      "MEASURE": "Misura della mappa",
+      "FEW_DAYS": "Il periodo ha {days} giorni: ogni giorno della settimana è letto una volta o poche volte, i valori della mappa sono poco rappresentativi."
     },
     "INVOICE_METHOD": {
       "NONE": "Non indicata"
@@ -6867,8 +6891,11 @@
         "TREND": "Tabacchi, giochi e monopolio nel tempo"
       },
       "TREND": {
-        "TITLE": "Andamento nel tempo",
-        "NOTE": "La granularità (giorno, settimana, mese) si sceglie nella barra dei filtri. Il saldo è il venduto dei prodotti di tipo gioco meno le vincite pagate, come nella scheda «Giochi e vincite»; il venduto per tipologia segue invece la categoria dei prodotti.",
+        "FIGURES": "Totali del periodo",
+        "ITEM": "Voce",
+        "AMOUNT": "Importo",
+        "PERIOD": "Periodo",
+        "NOTE": "La granularità (giorno, settimana, mese) si sceglie nelle schede dei grafici. Il saldo è il venduto dei prodotti di tipo gioco meno le vincite pagate, come nella scheda «Giochi e vincite»; il venduto per tipologia segue invece la categoria dei prodotti.",
         "TRUNCATED": "Le righe sono state tagliate al limite: il periodo può essere incompleto.",
         "BY_KIND": "Venduto per tipologia",
         "GAMES": "Venduto, vincite e saldo dei giochi",
@@ -6913,6 +6940,7 @@
       "PLACES": "Per punto vendita",
       "DAYS": "Per giorno",
       "UNKNOWN": "(sconosciuto)",
+      "SUBJECT": "Riferito a",
       "NONE": "Non indicato",
       "ROOM_NONE": "Senza sala",
       "ROOM_DELETED": "Sala eliminata",
@@ -7073,6 +7101,7 @@
       "DAYS_NOTE": "I giorni dei due periodi sono allineati per numero: il giorno 1 è il primo di ciascun periodo.",
       "TOP_A": "I primi 10 di A, con B accanto",
       "ONLY_B": "Nei primi 10 di B ma non in quelli di A",
+      "TRUNCATED": "Il server ha letto al massimo {limit} righe per periodo: le ultime potrebbero mancare.",
       "UNNAMED_PRODUCT": "Prodotto eliminato",
       "UNNAMED_DEPARTMENT": "Reparto eliminato",
       "WATERFALL": {
@@ -7127,7 +7156,12 @@
       "FLAGGED": "Operatori da guardare",
       "FLAGGED_DETAIL": "con almeno un indicatore segnalato",
       "NO_SALES_NOTE": "{count} righe sono di operatori che nel periodo hanno cancellazioni ma nessuna vendita in quel punto vendita: si vedono gli importi, senza percentuale, e non sono segnalate.",
-      "TRUNCATED": "Alcune risposte superano le 1000 righe: le righe oltre le prime 1000 non sono elencate (le medie dei punti vendita le comprendono, se la loro risposta è completa)."
+      "TRUNCATED": "Alcune risposte superano le 1000 righe: le righe oltre le prime 1000 non sono elencate (le medie dei punti vendita le comprendono, se la loro risposta è completa).",
+      "TABLE_TITLE": "Operatori per punto vendita",
+      "CSV": {
+        "PLACE": "{name} del punto vendita",
+        "FLAGS": "Indicatori da guardare"
+      }
     },
     "SERIES": {
       "MOVING_AVERAGE": "Media mobile a {days} giorni",
@@ -7156,7 +7190,14 @@
       "REST_ONLY": "Altri prodotti non elencati",
       "TRUNCATED": "I prodotti sono più di 1000: i primi 1000 sono elencati uno a uno, gli altri sono sommati in una riga di classe C e il loro numero non è contato esattamente.",
       "EXCLUDED": "{count} prodotti esclusi dall’analisi perché senza costo o con costo parziale ({share} del venduto).",
-      "NEGATIVES": "{count} prodotti con margine negativo sono elencati in fondo, senza classe."
+      "NEGATIVES": "{count} prodotti con margine negativo sono elencati in fondo, senza classe.",
+      "PARETO_TITLE": "Curva di Pareto",
+      "RANKING_TITLE": "Classifica ABC dei prodotti",
+      "CSV": {
+        "PRODUCTS": "Prodotti",
+        "PRODUCTS_SHARE": "Quota dei prodotti (%)",
+        "MEASURE_SHARE": "Quota del {name} (%)"
+      }
     },
     "MARGINS": {
       "MARGINALITY": "Marginalità",
@@ -7182,7 +7223,8 @@
       "TRUNCATED": "La classifica considera solo i primi 1000 prodotti di ciascun periodo per venduto: i prodotti oltre non sono confrontati.",
       "OFF_TITLE": "Serve il confronto con un altro periodo",
       "OFF_MESSAGE": "Il confronto è disattivato: attivalo per vedere quali prodotti sono cresciuti o calati rispetto al periodo precedente.",
-      "TURN_ON": "Attiva il confronto"
+      "TURN_ON": "Attiva il confronto",
+      "CSV_CHANGE": "Variazione (%)"
     }
   },
   "CRM": {

@@ -22,7 +22,6 @@ import { calendarModel } from './series-model';
     [series]="chart().series"
     [label]="caption()"
     [format]="formatValue()"
-    [loading]="loading()"
   />`,
 })
 export class StatsCalendar {
@@ -36,8 +35,6 @@ export class StatsCalendar {
   readonly measure = input.required<StatsMeasure>();
   /** First and last day of the period, `null` until the answer says them. */
   readonly range = input<DayRange | null>(null);
-  /** The data is being read. */
-  readonly loading = input(false);
 
   protected readonly formatValue = computed(() => {
     const measure = this.measure();

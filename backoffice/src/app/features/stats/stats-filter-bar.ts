@@ -10,7 +10,7 @@ import { Select, SelectOption } from '../../shared/ui/select/select';
 import { TextField } from '../../shared/ui/text-field/text-field';
 import { loadAll } from '../places/lookup-loader';
 import { COMPARISON_CHOICES, ComparisonChoice, StatsFilters } from './stats-filters';
-import { Grain, GRAINS, PERIOD_PRESETS, PeriodPreset } from './stats-period';
+import { PERIOD_PRESETS, PeriodPreset } from './stats-period';
 
 /**
  * The filter bar shared by every page of the statistics: period (with the presets and a custom
@@ -45,15 +45,6 @@ export class StatsFilterBar {
       label: this.i18n.t(`STATS.FILTER.COMPARE_${id.toUpperCase()}`),
     })),
   );
-
-  /** The granularities, the automatic one first (it is the empty value). */
-  protected readonly grainOptions = computed<SelectOption[]>(() => [
-    { value: '', label: this.i18n.t('STATS.FILTER.GRAIN_AUTO') },
-    ...GRAINS.map((value) => ({
-      value,
-      label: this.i18n.t(`STATS.FILTER.GRAIN_${value.toUpperCase()}`),
-    })),
-  ]);
 
   /** The days of a relative period, as the server resolved them (empty until it answers, and for a custom one). */
   protected readonly resolvedText = computed(() => {
@@ -92,10 +83,6 @@ export class StatsFilterBar {
 
   protected onComparison(value: string): void {
     this.filters.setComparison(value as ComparisonChoice);
-  }
-
-  protected onGrain(value: string): void {
-    this.filters.setGrain(value === '' ? null : (value as Grain));
   }
 
   protected togglePlace(id: string, checked: boolean): void {

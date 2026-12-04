@@ -5,8 +5,7 @@ import { TPipe } from '../../../core/i18n/t-pipe';
 import { TabItem, TabList } from '../../../shared/ui/tab-list/tab-list';
 import { StatsView } from '../stats-view';
 import { StatsResult } from '../stats.types';
-import { HeatMeasure, heatMeasureOf } from './heat-map';
-import { StatsHeat } from './stats-heat';
+import { heatMeasureOf } from './heat-map';
 import { StatsPlaceHours } from './stats-place-hours';
 import { TIME_SLOTS_TABS, TIME_SLOTS_VIEWS, timeSlotsTabOf } from './time-slots-views';
 
@@ -20,7 +19,7 @@ import { TIME_SLOTS_TABS, TIME_SLOTS_VIEWS, timeSlotsTabOf } from './time-slots-
  */
 @Component({
   selector: 'fc-stats-time-slots',
-  imports: [StatsHeat, StatsPlaceHours, StatsView, TabList, TPipe],
+  imports: [StatsPlaceHours, StatsView, TabList, TPipe],
   templateUrl: './time-slots.html',
   styleUrl: '../stats-tabs.css',
 })
@@ -43,7 +42,6 @@ export class TimeSlots {
     this.view();
     return null;
   });
-  protected readonly heatAnswer = computed(() => this.answers()?.['heat'] ?? null);
   protected readonly tabs = computed<TabItem[]>(() =>
     TIME_SLOTS_TABS.map((id) => ({ id, label: this.i18n.t(`STATS.TIME_SLOTS.TAB.${id}`) })),
   );
@@ -52,7 +50,9 @@ export class TimeSlots {
     this.go({ tab });
   }
 
-  protected pickMeasure(measure: HeatMeasure): void {
+  /** The user chose the measure of the heat map in its card. */
+  protected pickMeasure(value: string): void {
+    const measure = heatMeasureOf(value);
     this.go({ heat: measure === 'revenue' ? null : measure });
   }
 

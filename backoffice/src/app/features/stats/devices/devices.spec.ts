@@ -12,6 +12,17 @@ import { DEVICES_VIEW } from './devices';
 const BASE = `/groups/${STATS_GROUP}/stats/devices`;
 const P1 = '665f1c2e9b1d4a0012ab3421';
 
+describe('DEVICES_VIEW', () => {
+  it('names the guide of every block, one per block', () => {
+    expect(
+      Object.fromEntries(DEVICES_VIEW.sections.map((section) => [section.id, section.guide])),
+    ).toEqual({
+      devices: 'devices.revenue',
+      placeDevice: 'devices.placeDevice',
+    });
+  });
+});
+
 describe('Devices', () => {
   afterEach(() => {
     backend().verify();
