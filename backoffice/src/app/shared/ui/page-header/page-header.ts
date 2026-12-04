@@ -1,4 +1,5 @@
 import { Component, input } from '@angular/core';
+import { QuickHelpButton } from '../quick-help/quick-help';
 
 /**
  * Header of a page: the title, the badges that follow it (projected by default) and, at the end
@@ -15,12 +16,22 @@ import { Component, input } from '@angular/core';
  *   </ng-container>
  * </fc-page-header>
  * ```
+ *
+ * With `helpId` the "?" button of {@link QuickHelpButton} follows the title.
  */
 @Component({
   selector: 'fc-page-header',
+  imports: [QuickHelpButton],
   template: `
     <header class="page-header">
-      <h1>{{ heading() }}</h1>
+      @if (helpId(); as id) {
+        <div class="title">
+          <h1>{{ heading() }}</h1>
+          <fc-quick-help [entryId]="id" />
+        </div>
+      } @else {
+        <h1>{{ heading() }}</h1>
+      }
       <ng-content />
       <div class="page-actions"><ng-content select="[fcPageActions]" /></div>
     </header>
@@ -37,8 +48,16 @@ import { Component, input } from '@angular/core';
       gap: var(--space-2) var(--space-3);
     }
 
-    h1 {
+    /* With a help button the title and the button stay together at the start of the line. */
+    .title {
+      display: flex;
+      align-items: center;
+      gap: var(--space-2);
       margin-inline-end: auto;
+    }
+
+    .title h1 {
+      margin-inline-end: 0;
     }
 
     .page-actions {
@@ -58,4 +77,6 @@ import { Component, input } from '@angular/core';
 export class PageHeader {
   /** Title of the page (already translated). */
   readonly heading = input.required<string>();
+  /** Id of the search entry whose quick help ("?") is shown next to the title; none by default. */
+  readonly helpId = input<string>();
 }

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import type { Request, RequestHandler, Response } from 'express';
 import { AppError } from '../../src/shared/http/errors.ts';
 import { inputOf } from '../../src/shared/validation/middleware.ts';
-import { statsPlacesOf, statsUmBody, validateStatsBody, validateStatsExportBody } from '../../src/modules/stats/stats.schemas.ts';
+import { bodyIssues, statsPlacesOf, statsShapeOf, statsUmBody, validateStatsBody, validateStatsExportBody } from '../../src/modules/stats/stats.schemas.ts';
 import { validate } from '../../src/shared/validation/schema.ts';
 
 const ID = (n: number): string => n.toString(16).padStart(24, '0');
@@ -207,5 +207,81 @@ describe('statsPlacesOf', () => {
     assert.deepEqual(statsPlacesOf('compare', { a: { places: [ID(1)] }, b: {} }), { named: [ID(1)], open: true, fields: ['a.places', 'b.places'] });
     assert.deepEqual(statsPlacesOf('compare', { a: {}, b: { places: [ID(1)] } }), { named: [ID(1)], open: true, fields: ['a.places', 'b.places'] });
     assert.deepEqual(statsPlacesOf('compare', { a: {}, b: {} }), { named: [], open: true, fields: ['a.places', 'b.places'] });
+  });
+});
+
+describe('the shape of a named view', () => {
+  const view = (body: unknown): unknown => bodyIssues(body as object, 'view', '');
+  const SIDE = { from: '2026-11-01', to: '2026-11-30' };
+
+  it('lets through a view of one period and one of two sides, with the params as plain values', () => {
+    assert.deepEqual(view({ view: 'abc', params: { measure: 'revenue' }, period: 'thisMonth', places: [ID(1)] }), []);
+    assert.deepEqual(view({ view: 'margins' }), []);
+    assert.deepEqual(view({ view: 'compareWaterfalls', tables: true, a: { ...SIDE, places: [ID(1)], filters: { operators: [ID(9)] } }, b: SIDE }), []);
+    assert.deepEqual(view({ view: 'growth', reference: 'previous', tables: false }), []);
+  });
+
+  it('is the structure of the two perimeters: both sides or none, and no places at the top level beside them', () => {
+    assert.deepEqual(view({ a: SIDE }), [{ field: 'b', issue: 'required' }]);
+    assert.deepEqual(view({ b: SIDE }), [{ field: 'a', issue: 'required' }]);
+    assert.deepEqual(view({ a: 5, b: [] }), [{ field: 'a', issue: 'type' }, { field: 'b', issue: 'type' }]);
+    assert.deepEqual(view({ a: SIDE, b: SIDE, places: [ID(1)] }), [{ field: 'places', issue: 'forbidden' }]);
+    assert.deepEqual(view({ a: SIDE, b: SIDE, places: 'x' }), [{ field: 'places', issue: 'forbidden' }]);
+    assert.deepEqual(view({ a: { places: ['x'] }, b: { places: [] } }), [{ field: 'a.places.0', issue: 'format' }, { field: 'b.places', issue: 'required' }]);
+    assert.deepEqual(view({ places: [ID(1), ID(1)] }), [{ field: 'places.1', issue: 'format' }]);
+    assert.deepEqual(bodyIssues({ a: { places: 5 }, b: {} }, 'view', 'query.'), [{ field: 'query.a.places', issue: 'type' }]);
+  });
+
+  it('refuses the customers of a filter and any queries, at the top level and in each side, and never checks the ids it refuses', () => {
+    assert.deepEqual(view({ filters: { customers: [ID(1)] } }), [{ field: 'filters.customers', issue: 'forbidden' }]);
+    assert.deepEqual(view({ filters: { customers: 'x' } }), [{ field: 'filters.customers', issue: 'forbidden' }]);
+    assert.deepEqual(view({ queries: [] }), [{ field: 'queries', issue: 'forbidden' }]);
+    assert.deepEqual(view({ filters: 5, queries: 5 }), [{ field: 'queries', issue: 'forbidden' }]);
+    assert.deepEqual(view({ a: { filters: { customers: [] }, queries: [] }, b: { filters: { customers: [] }, queries: [{ id: 'x' }] } }), [
+      { field: 'a.queries', issue: 'forbidden' },
+      { field: 'a.filters.customers', issue: 'forbidden' },
+      { field: 'b.queries', issue: 'forbidden' },
+      { field: 'b.filters.customers', issue: 'forbidden' },
+    ]);
+  });
+
+  it('refuses params that are not an object of plain values: no key with a dollar, no object or list as a value', () => {
+    assert.deepEqual(view({ params: 'x' }), [{ field: 'params', issue: 'type' }]);
+    assert.deepEqual(view({ params: [] }), [{ field: 'params', issue: 'type' }]);
+    assert.deepEqual(view({ params: { $where: 'x', measure: { $ne: 'margin' }, other: ['a'], fine: null, n: 1, s: 'x', b: true } }), [
+      { field: 'params.$where', issue: 'forbidden' },
+      { field: 'params.measure', issue: 'type' },
+      { field: 'params.other', issue: 'type' },
+    ]);
+    assert.deepEqual(view({ params: { ['k'.repeat(100) + '$']: 1, ['$' + 'k'.repeat(100)]: 1 } }), [{ field: `params.${'$' + 'k'.repeat(63)}`, issue: 'forbidden' }]);
+  });
+
+  it('has tables a boolean when it is there', () => {
+    assert.deepEqual(view({ tables: 'yes' }), [{ field: 'tables', issue: 'type' }]);
+    assert.deepEqual(view({ tables: null }), [{ field: 'tables', issue: 'type' }]);
+  });
+
+  it('is read for its places as one query, or as the two sides when both are there', () => {
+    assert.deepEqual(statsPlacesOf('view', { places: [ID(1)] }), { named: [ID(1)], open: false, fields: ['places'] });
+    assert.deepEqual(statsPlacesOf('view', {}), { named: [], open: true, fields: ['places'] });
+    assert.deepEqual(statsPlacesOf('view', { a: { places: [ID(1), ID(2)] }, b: { places: [ID(2), ID(3)] } }), { named: [ID(1), ID(2), ID(3)], open: false, fields: ['a.places', 'b.places'] });
+    assert.deepEqual(statsPlacesOf('view', { a: { places: [ID(1)] }, b: {} }), { named: [ID(1)], open: true, fields: ['a.places', 'b.places'] });
+    assert.deepEqual(statsPlacesOf('view', { a: {}, b: { places: [ID(1)] } }), { named: [ID(1)], open: true, fields: ['a.places', 'b.places'] });
+  });
+
+  it('gives a shape to every resource of the service', () => {
+    assert.deepEqual(['query', 'advanced-report', 'compare', 'views'].map((resource) => statsShapeOf(resource as never)), ['single', 'single', 'compare', 'view']);
+    assert.equal(statsShapeOf(undefined), 'single');
+  });
+
+  it('is the middleware of the routes of the views: the body it stores, or the problems of the shape', () => {
+    const body = { view: 'abc', period: 'today', places: [ID(1)] };
+    const ok = { locals: {} } as unknown as Response;
+    validateStatsBody('view')({ body } as Request, ok, () => undefined);
+    assert.deepEqual(inputOf(ok, 'body'), body);
+    assert.throws(
+      () => validateStatsBody('view')({ body: { view: 'abc', filters: { customers: [ID(1)] } } } as Request, { locals: {} } as unknown as Response, () => undefined),
+      (error: AppError) => error.code === 'VALIDATION_ERROR' && JSON.stringify(error.details) === JSON.stringify([{ field: 'filters.customers', issue: 'forbidden' }]),
+    );
   });
 });

@@ -8,6 +8,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --ignore-scripts
 COPY . .
+# `npm run build` first builds the user manual (manual/*.md -> public/manual/*.json), then the app.
 RUN npm run build \
  && rm -rf server/test
 

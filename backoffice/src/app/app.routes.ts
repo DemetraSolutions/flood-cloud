@@ -521,6 +521,28 @@ const saleRoutes: Routes = [
 ];
 
 /**
+ * The open checks of the tables of a group (`doc/Tasks.md` step TV4), read only: the list and the
+ * detail of one check. They need `tableStates:read` and the group's `rooms` feature (the server
+ * checks the group, the perimeter of the user and the feature as well).
+ */
+const tableStateRoutes: Routes = [
+  {
+    path: 'groups/:groupId/table-states',
+    canMatch: [permission('tableStates:read'), feature('rooms')],
+    title: 'TABLE_STATES.TITLE',
+    loadComponent: () =>
+      import('./features/table-states/table-states-list').then((m) => m.TableStatesList),
+  },
+  {
+    path: 'groups/:groupId/table-states/:tableStateId',
+    canMatch: [permission('tableStates:read'), feature('rooms')],
+    title: 'TABLE_STATES.DETAIL.TITLE',
+    loadComponent: () =>
+      import('./features/table-states/table-state-detail').then((m) => m.TableStateDetailPage),
+  },
+];
+
+/**
  * The CRM of a group (`doc/Tasks.md` step ST13b): a shell with the shared filters (period and
  * stores) and an outlet for the pages: the overview (the first one), the directory of the
  * customers with the card of one customer, the tags and the saved segments (their forms need
@@ -685,7 +707,8 @@ const statsRoutes: Routes = [
 
 /**
  * Trash of a group (`groups/:groupId/trash`): one page with a tab per kind of item. It needs the
- * read permission of at least one of companies, places and users; the page shows only the tabs the
+ * read permission of at least one of companies, places, users, products and contacts (the
+ * cross-group `/trash`: companies, places, users or `groups:trash`); the page shows only the tabs the
  * user may read, and the server checks the group against the perimeter of the user.
  */
 const trashRoutes: Routes = [
@@ -694,7 +717,7 @@ const trashRoutes: Routes = [
     path: 'trash',
     canMatch: [
       role('PSA', 'D'),
-      anyPermission('companies:read', 'places:read', 'users:read', 'products:read'),
+      anyPermission('companies:read', 'places:read', 'users:read', 'groups:trash'),
       trashLanding,
     ],
     title: 'TRASH.TITLE',
@@ -1028,6 +1051,7 @@ export const routes: Routes = [
           ...saleRoutes,
           ...statsRoutes,
           ...crmRoutes,
+          ...tableStateRoutes,
           ...companyRoutes,
           ...placeRoutes,
           ...trashRoutes,
@@ -1156,6 +1180,17 @@ export const routes: Routes = [
             title: 'ACTIVITY.TITLE',
             loadComponent: () =>
               import('./features/activity-log/activity-log').then((m) => m.ActivityLogPage),
+          },
+          {
+            // The user manual: for every signed-in user; what it shows follows the permissions.
+            path: 'manual',
+            title: 'MANUAL.TITLE',
+            loadComponent: () => import('./features/manual/manual-page').then((m) => m.ManualPage),
+          },
+          {
+            path: 'manual/:chapterId',
+            title: 'MANUAL.TITLE',
+            loadComponent: () => import('./features/manual/manual-page').then((m) => m.ManualPage),
           },
           {
             path: 'forbidden',

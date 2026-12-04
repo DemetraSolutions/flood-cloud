@@ -8,6 +8,8 @@ export type XlsxToolKey = (typeof XLSX_TOOL_KEYS)[number];
 
 /** What differs from one XLSX tool to another; the page, the API and the texts common to all of them are shared. */
 export interface XlsxTool {
+  /** Id of the search entry of the page, which is also the id of its quick help. */
+  readonly helpId: string;
   /** Dictionary prefix of the texts of the tool (title, hint, rules, limits…); the texts common to all the tools stay under `CATALOG_XLSX`. */
   readonly prefix: string;
   /** Last segment of the route of the page (`/groups/:groupId/tools/<route>`). */
@@ -35,6 +37,7 @@ export interface XlsxTool {
 /** The tools, by key. */
 export const XLSX_TOOLS: Readonly<Record<XlsxToolKey, XlsxTool>> = {
   catalog: {
+    helpId: 'catalog-import-export',
     prefix: 'CATALOG_XLSX',
     route: 'catalog-import-export',
     exportPath: 'catalog-export',
@@ -48,6 +51,7 @@ export const XLSX_TOOLS: Readonly<Record<XlsxToolKey, XlsxTool>> = {
     invalidates: ['product-categories', 'products'],
   },
   contacts: {
+    helpId: 'contacts-import-export',
     prefix: 'CONTACTS_XLSX',
     route: 'contacts-import-export',
     exportPath: 'contacts-export',
@@ -70,6 +74,7 @@ export const XLSX_TOOLS: Readonly<Record<XlsxToolKey, XlsxTool>> = {
     invalidates: ['customers', 'suppliers'],
   },
   cards: {
+    helpId: 'cards-import-export',
     prefix: 'CARDS_XLSX',
     route: 'fidelity-cards-import-export',
     exportPath: 'fidelity-cards-export',

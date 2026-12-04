@@ -12,6 +12,7 @@ import type { GroupAccess } from '../../src/shared/security/scope/group-access.t
 import { readNumberingSetup } from '../../src/shared/security/scope/group-mirror.ts';
 import { createNumberingIndexGuard, createNumberingIndexes, DOCUMENTS_DATE_INDEX, DOCUMENTS_NUMBER_INDEX, NUMBERING_COUNTERS_INDEX } from '../../src/modules/document-numbering/numbering.indexes.ts';
 import { createNumberingRepository } from '../../src/modules/document-numbering/numbering.repository.ts';
+import { NUMBERING_SERIES } from '../../src/modules/document-numbering/numbering.resolve.ts';
 import { createNumberingService } from '../../src/modules/document-numbering/numbering.service.ts';
 import type { NumberingService, ReserveNumberInput } from '../../src/modules/document-numbering/numbering.service.ts';
 
@@ -149,12 +150,64 @@ describe('the numbering of the fiscal documents on a real database', () => {
     assert.equal((await none.reserve()).number, 1);
   });
 
+  it('previews the next number without consuming it, aligned with the counter, the documents and the base, and with the sectional the caller chose', async () => {
+    const w = await world({ company: { invoicesPS: 'suffix', invoicesPSValues: [{ name: 'A', cash: false }, { name: 'B', cash: false }], settings: { global: { lastInvoiceNumber: 41 } } } });
+    const preview = (extra: Partial<ReserveNumberInput> = {}) => w.service.previewNumber(w.principal, w.access, w.input(extra));
+    // No counter and no document: the base of the last invoice issued outside Flood.
+    assert.deepEqual(await preview(), { number: 42, prefixSuffix: '', prefixSuffixPosition: 'suffix', year: 2026, anomalies: [] });
+    assert.deepEqual(await w.counters(), []);
+    // Asking again gives the same number: nothing was consumed.
+    assert.equal((await preview()).number, 42);
+    assert.equal((await w.reserve()).number, 42);
+    assert.equal((await preview()).number, 43);
+    // A document of the legacy above the counter wins.
+    await w.documents([{ number: 60 }]);
+    assert.equal((await preview()).number, 61);
+    // The sectional the caller chose has its own counter; one the company does not have goes around with the anomaly.
+    assert.deepEqual(await preview({ prefixSuffix: 'A' }), { number: 1, prefixSuffix: 'A', prefixSuffixPosition: 'suffix', year: 2026, anomalies: [] });
+    assert.equal((await preview({ prefixSuffix: 'GONE' })).anomalies[0]?.code, 'prefixSuffixMissing');
+    await assert.rejects(preview({ series: 'nope' as never }), RangeError);
+    await assert.rejects(w.service.previewNumber(w.principal, w.access, w.input({ placeId: new ObjectId() })), /not of the group/);
+  });
+
   it('gives different and consecutive numbers to twenty concurrent reservations, each in its own transaction', async () => {
     const w = await world({ company: { settings: { global: { lastInvoiceNumber: 10 } } } });
     const numbers = (await Promise.all(Array.from({ length: 20 }, () => w.reserve()))).map((result) => result.number);
     assert.deepEqual([...numbers].sort((a, b) => a - b), Array.from({ length: 20 }, (_, index) => 11 + index));
     assert.equal((await w.counters()).length, 1);
     assert.equal((await w.counters())[0]!['last'], 30);
+  });
+
+  it('numbers every non fiscal series on its own from 1, aligned with the legacy of the same type, sectional and year, and ignoring the last invoice number', async () => {
+    const w = await world({ company: { invoicesPS: 'suffix', invoicesPSValues: [{ name: 'A', cash: false }], settings: { global: { lastInvoiceNumber: 40 } } } });
+    const other = NUMBERING_SERIES.filter((series) => series !== 'invoice' && series !== 'credit-note');
+    assert.deepEqual([...other], ['delivery', 'estimate', 'proforma', 'customer-order', 'order']);
+    for (const series of other) {
+      assert.deepEqual([(await w.reserve({ series })).number, (await w.reserve({ series })).number], [1, 2], series);
+    }
+    // A document of the same company, sectional and year in another series is numbered on its own.
+    assert.equal((await w.reserve()).number, 41);
+    // The legacy highest number of the same type, sectional and year is the floor; other types, sectionals and years are not.
+    await w.documents([{ type: 'delivery', number: 17 }, { type: 'delivery', number: 90, prefixSuffix: 'A' }, { type: 'delivery', number: 91, date: D2025 }, { type: 'estimate', number: 5 }]);
+    assert.equal((await w.reserve({ series: 'delivery' })).number, 18);
+    assert.equal((await w.reserve({ series: 'proforma' })).number, 3);
+    await ctx.databases.common().collection('places').updateOne({ _id: w.placeId }, { $set: { invoicePS: 'A' } });
+    const sectional = await w.reserve({ series: 'delivery' });
+    assert.deepEqual([sectional.number, sectional.prefixSuffix, sectional.prefixSuffixPosition], [91, 'A', 'suffix']);
+    // The 2025 delivery note of the legacy has no sectional: with the sectional A the year starts from 1.
+    assert.equal((await w.reserve({ series: 'delivery', date: D2025 })).number, 1);
+    assert.equal((await w.reserve({ series: 'order', date: D2025 })).number, 1);
+    const counter = await w.counters({ series: 'delivery', prefixSuffix: '', year: 2026 });
+    assert.equal(counter[0]!['last'], 18);
+    // Never a send progressive.
+    assert.deepEqual(await w.counters({ series: '_sendProgressive' }), []);
+  });
+
+  it('gives different and consecutive numbers to concurrent reservations of a non fiscal series', async () => {
+    const w = await world();
+    const numbers = (await Promise.all(Array.from({ length: 20 }, () => w.reserve({ series: 'customer-order' })))).map((result) => result.number);
+    assert.deepEqual([...numbers].sort((a, b) => a - b), Array.from({ length: 20 }, (_, index) => 1 + index));
+    assert.equal((await w.counters({ series: 'customer-order' }))[0]!['last'], 20);
   });
 
   it('serializes the concurrent reservations with a document of the legacy written in the middle', async () => {
@@ -292,6 +345,29 @@ describe('the numbering of the fiscal documents on a real database', () => {
     const repository = createNumberingRepository(ctx.databases);
     assert.equal(await repository.maxNumber(w.principal, w.access, { companyId: w.companyId, type: 'invoice', prefixSuffix: 'Z', start: D2025, end: D2026 }), null);
     assert.equal(await repository.maxSendProgressive(w.principal, w.access, { companyId: w.companyId, start: D2025, end: D2026 }), null);
+  });
+
+  it('says what day and fiscal year a document date is for the point of sale, and claims a number of a series only when it is free (step DOC3b)', async () => {
+    const w = await world();
+    const late = new Date('2026-12-31T23:30:00Z');
+    assert.deepEqual(await w.service.dateOf(w.principal, w.access, { companyId: w.companyId, placeId: w.placeId, date: late }), { day: '2027-01-01', year: 2027, timeZone: 'Europe/Rome' });
+    await assert.rejects(w.service.dateOf(w.principal, w.access, { companyId: w.companyId, placeId: w.placeId, date: new Date(NaN) }));
+    await w.documents([{ type: 'delivery', number: 3 }, { type: 'delivery', number: 4, prefixSuffix: 'B' }, { type: 'delivery', number: 5, date: D2025 }]);
+    const claim = (extra: Document) => w.service.claimNumber(w.principal, w.access, { companyId: w.companyId, placeId: w.placeId, series: 'delivery', date: D2026, prefixSuffix: '', number: 3, ...extra });
+    // Taken: nothing is written.
+    assert.equal(await claim({}), false);
+    assert.deepEqual(await w.counters(), []);
+    const taken = await w.db.collection('documents').findOne({ number: 3 });
+    assert.equal(await claim({ excludeId: taken!['_id'] }), true);
+    assert.deepEqual([await claim({ number: 4 }), await claim({ number: 4, prefixSuffix: 'B' }), await claim({ number: 5 }), await claim({ number: 5, date: D2025 })], [true, false, true, false]);
+    // A free number writes the counter of its series without moving it: created at 0, and a counter that has given numbers keeps its last one.
+    assert.deepEqual((await w.counters({ series: 'delivery' })).map((counter) => [counter['prefixSuffix'], counter['year'], counter['last']]), [['', 2026, 0]]);
+    assert.equal((await w.reserve({ series: 'delivery' })).number, 4);
+    assert.equal(await claim({ number: 9 }), true);
+    assert.deepEqual((await w.counters({ series: 'delivery' })).map((counter) => counter['last']), [4]);
+    for (const number of [0, 1.5, Number.NaN, -3]) {
+      await assert.rejects(claim({ number }), RangeError);
+    }
   });
 });
 

@@ -48,3 +48,36 @@ export function cleanData(value: unknown, depth = 0): unknown {
   }
   return null;
 }
+
+/** Whether a value is a JSON object. */
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** A copy of an object without its `um` member, or the value itself when it is not an object. */
+const withoutUm = (value: unknown): unknown => {
+  if (!isObject(value)) {
+    return value;
+  }
+  const { um: _um, ...rest } = value;
+  return rest;
+};
+
+/**
+ * The answer of the statistics without what it says about the modality of the token: the `um` of `meta`, and of `meta.a` and `meta.b` for a comparison. A tool never tells the model whether the modality is on (the token of a tool never has it: `um` is always false), so the
+ * answer does not mention it either. Nothing else is changed.
+ *
+ * @param data The `data` of an answer of the statistics service.
+ * @returns A copy of the answer without the modality in its `meta`; the answer itself when it has no `meta`.
+ */
+export function withoutModality(data: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>> {
+  const meta = data['meta'];
+  if (!isObject(meta)) {
+    return data;
+  }
+  const cleaned = withoutUm(meta) as Record<string, unknown>;
+  for (const side of ['a', 'b']) {
+    if (Object.hasOwn(cleaned, side)) {
+      cleaned[side] = withoutUm(cleaned[side]);
+    }
+  }
+  return { ...data, meta: cleaned };
+}

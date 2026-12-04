@@ -323,9 +323,9 @@ describe('CatalogXlsxPage', () => {
       expect(root.querySelector('dialog')?.textContent).toContain(
         'CATALOG_XLSX.IMPORT.CONFIRM {"name":"big.xlsx","inserted":"4","updated":"2","removed":"1"}',
       );
-      expect(
-        dialogButton('CATALOG_XLSX.IMPORT.CONFIRM_ACTION').getAttribute('data-variant'),
-      ).toBe('danger');
+      expect(dialogButton('CATALOG_XLSX.IMPORT.CONFIRM_ACTION').getAttribute('data-variant')).toBe(
+        'danger',
+      );
       // Nothing is sent before the confirmation; a network failure keeps the check, so the next try sends the same key.
       backend().expectNone((r) => r.url === IMPORT);
       dialogButton('CATALOG_XLSX.IMPORT.CONFIRM_ACTION').click();
@@ -376,9 +376,12 @@ describe('CatalogXlsxPage', () => {
       await view();
       importRequest(false).flush({ data: { ...OUTCOME, dryRun: false } });
       await view();
-      expect(root.querySelector('#done-heading')?.parentElement?.querySelector('a')?.getAttribute('href')).toBe(
-        '/activity-log',
-      );
+      expect(
+        root
+          .querySelector('#done-heading')
+          ?.parentElement?.querySelector('a')
+          ?.getAttribute('href'),
+      ).toBe('/activity-log');
     });
 
     it('uses a new key for each check', async () => {

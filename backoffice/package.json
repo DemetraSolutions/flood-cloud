@@ -4,12 +4,15 @@
   "scripts": {
     "ng": "ng",
     "start": "ng serve",
-    "build": "ng build",
+    "build": "npm run build:manual && ng build",
     "watch": "ng build --watch --configuration development",
-    "test": "ng test --no-watch --coverage",
+    "test": "npm run build:manual && ng test --no-watch --coverage",
     "start:server": "node server/main.ts",
     "test:server": "node --test --experimental-test-coverage --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 --test-coverage-include=server/** --test-coverage-exclude=server/test/** \"server/test/**/*.test.ts\"",
-    "typecheck:server": "tsc -p tsconfig.server.json"
+    "typecheck:server": "tsc -p tsconfig.server.json",
+    "build:manual": "node scripts/manual/build-manual.ts",
+    "test:manual": "node --test --experimental-test-coverage --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 --test-coverage-include=scripts/manual/** --test-coverage-exclude=scripts/manual/test/** \"scripts/manual/test/**/*.test.ts\"",
+    "typecheck:manual": "tsc -p tsconfig.manual.json"
   },
   "private": true,
   "packageManager": "npm@11.19.0",

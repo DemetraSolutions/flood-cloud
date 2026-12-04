@@ -20,7 +20,7 @@ import { FencedError } from '../limits/limiters.ts';
 import type { Job } from '../runner.ts';
 import type { Account, InvoiceRef, ProviderAdapter, UploadOutcome } from '../providers/types.ts';
 import { romeDate } from '../time.ts';
-import type { ValidationIssue } from '../validation/issue.ts';
+import type { ValidationIssue } from '../../../fatturapa/src/index.ts';
 import type { EngineContext, RoundState } from './context.ts';
 import { describeError, rotate } from './context.ts';
 import { settleHistory } from './history-sync.ts';

@@ -1,0 +1,23 @@
+import { ABC_VIEW } from './abc.ts';
+import { GROWTH_VIEW } from './growth.ts';
+import { MARGINS_VIEW } from './margins.ts';
+import type { ViewDefinition } from './registry-types.ts';
+import { WATERFALLS_VIEW } from './waterfall.ts';
+
+/**
+ * The registry of the named views: the derived figures the pages of the backoffice computed from the answers, now computed here once for the backoffice and the
+ * MCP. A view fixes its queries and its filters; the client gives only the perimeter, the parameters of the view and, for a view of two free sides, the
+ * operators of each side. A new view is one more entry: the executor and the routes do not change.
+ */
+export const VIEWS: readonly ViewDefinition[] = [ABC_VIEW, MARGINS_VIEW, GROWTH_VIEW, WATERFALLS_VIEW];
+
+/**
+ * The view of an id.
+ *
+ * @param id The id a request names.
+ * @param registry The views (the registry by default).
+ * @returns The view, `undefined` for an unknown id.
+ */
+export function viewOf(id: unknown, registry: readonly ViewDefinition[] = VIEWS): ViewDefinition | undefined {
+  return registry.find((view) => view.id === id);
+}

@@ -1,3 +1,4 @@
+import { provideRouter } from '@angular/router';
 import { Type, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { GroupSettingsState } from '../app/features/groups/group-settings-state';
@@ -33,6 +34,7 @@ export async function renderCatalogPage<C>(
   TestBed.configureTestingModule({
     providers: [
       ...provideApiTesting(),
+      provideRouter([]),
       {
         provide: GroupSettingsState,
         useValue: { groupId: signal(CATALOG_GROUP), canUpdate: signal(canUpdate) },

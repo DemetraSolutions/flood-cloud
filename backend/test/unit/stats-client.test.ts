@@ -615,6 +615,7 @@ describe('the resources of the statistics service', () => {
     assert.equal(statsStreamPath('advanced-report', true), '/internal/v1/advanced-report/export/stream');
     assert.equal(statsStreamPath('compare', false), '/internal/v1/compare/stream');
     assert.equal(statsStreamPath('compare', true), '/internal/v1/compare/export/stream');
+    assert.equal(statsStreamPath('views', false), '/internal/v1/views/stream');
   });
 
   it('calls the path of the resource with a token signed for it, in the four calls of the client', async () => {
@@ -634,6 +635,19 @@ describe('the resources of the statistics service', () => {
       assert.deepEqual(fake.seen.map((request) => request.target), [`${base}/stream`, `${base}/stream`, `${base}/export/stream`, `${base}/export/stream`]);
       assert.deepEqual(fake.seen.map((request) => request.rejected), [null, null, null, null], 'the real verifier accepted a token signed for each path');
     }
+    fake.reply({});
+  });
+});
+
+describe('the named views of the service', () => {
+  it('calls the stream of the views with a token signed for that path, for a query and for its stream, and has no export', async () => {
+    const { client } = clientOf();
+    fake.seen.length = 0;
+    fake.reply({ stream: { lines: [{ type: 'result', data: { view: 'abc' } }] } });
+    assert.deepEqual(await client.query({ context, body: { view: 'abc' }, signal: new AbortController().signal, resource: 'views' }), { view: 'abc' });
+    fake.reply({ stream: { lines: [{ type: 'result', data: 1 }] } });
+    assert.equal((await collect(await client.queryStream({ context, body: { view: 'abc' }, signal: new AbortController().signal, resource: 'views' })))[0]!.type, 'result');
+    assert.deepEqual(fake.seen.map((request) => [request.target, request.rejected]), [['/internal/v1/views/stream', null], ['/internal/v1/views/stream', null]]);
     fake.reply({});
   });
 });

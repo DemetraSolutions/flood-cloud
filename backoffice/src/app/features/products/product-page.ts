@@ -12,7 +12,16 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { disabled, form, FormField, ReadonlyFieldTree, submit, TreeValidationResult, validate, validateTree } from '@angular/forms/signals';
+import {
+  disabled,
+  form,
+  FormField,
+  ReadonlyFieldTree,
+  submit,
+  TreeValidationResult,
+  validate,
+  validateTree,
+} from '@angular/forms/signals';
 import { Router, RouterLink } from '@angular/router';
 import { ApiData, ApiPage } from '../../core/api/api.types';
 import { ApiError, apiErrorMessageKey } from '../../core/api/api-error';
@@ -25,7 +34,13 @@ import { ReferenceApi } from '../../core/reference/reference-api';
 import { ReferenceStore } from '../../core/reference/reference-store';
 import { SessionService } from '../../core/session/session.service';
 import { readStorage, writeStorage } from '../../core/storage';
-import { failureMessage, fieldErrorMessage, focusFirstError, SERVER_ERROR_KIND, serverFieldErrors } from '../../shared/forms/form-errors';
+import {
+  failureMessage,
+  fieldErrorMessage,
+  focusFirstError,
+  SERVER_ERROR_KIND,
+  serverFieldErrors,
+} from '../../shared/forms/form-errors';
 import { ActionBar } from '../../shared/ui/action-bar/action-bar';
 import { ActionOutcome } from '../../shared/ui/action-bar/action-outcome';
 import { Button } from '../../shared/ui/button/button';
@@ -111,29 +126,13 @@ import {
   ProductFamily,
   productRoute,
   PRODUCT_LIMITS,
+  PRODUCT_SECTIONS,
+  PRODUCT_TAB_RULES,
+  ProductSection,
   ProductType,
 } from './product.types';
 
-/** The tabs of the page, in the order of the legacy form. */
-export const PRODUCT_SECTIONS = [
-  'general',
-  'barcodes',
-  'prices',
-  'categories',
-  'availability',
-  'variants',
-  'stations',
-  'stock',
-  'attributes',
-  'composition',
-  'media',
-  'margin',
-  'suppliers',
-  'shipping',
-] as const;
-
-/** A tab of the page. */
-export type ProductSection = (typeof PRODUCT_SECTIONS)[number];
+export { PRODUCT_SECTIONS, type ProductSection };
 
 /** The views of the page: the quick one has the tabs of the legacy "basic" form. */
 export type ProductView = 'quick' | 'full';
@@ -257,7 +256,9 @@ function viewKey(userId: string | undefined): string {
  */
 @Component({
   selector: 'fc-product-page',
-  imports: [ActionBar, LinkButton, 
+  imports: [
+    ActionBar,
+    LinkButton,
     Button,
     CategoryCheckList,
     CategoryStations,
@@ -349,10 +350,16 @@ export class ProductPage {
   protected readonly familySettings = computed<FamilySettings>(() => {
     const own = this.item()?.family;
     const routed = this.family() as ProductFamily | undefined;
-    return FAMILIES[own ?? (routed !== undefined && Object.hasOwn(FAMILIES, routed) ? routed : 'products')];
+    return FAMILIES[
+      own ?? (routed !== undefined && Object.hasOwn(FAMILIES, routed) ? routed : 'products')
+    ];
   });
-  protected readonly isModifier = computed(() => this.item()?.isModifier ?? this.familySettings().modifier);
-  protected readonly listRoute = computed(() => productRoute(this.groupId(), this.familySettings().family));
+  protected readonly isModifier = computed(
+    () => this.item()?.isModifier ?? this.familySettings().modifier,
+  );
+  protected readonly listRoute = computed(() =>
+    productRoute(this.groupId(), this.familySettings().family),
+  );
 
   // What the user may do.
   private readonly canUpdate = computed(() => this.session.can('products:update'));
@@ -365,21 +372,31 @@ export class ProductPage {
   /** The user may change only the data of their own stores. */
   protected readonly localEdit = computed(() => {
     const item = this.item();
-    return this.canUpdate() && !this.trashed() && item !== null && !item.editable && item.placeEditable;
+    return (
+      this.canUpdate() && !this.trashed() && item !== null && !item.editable && item.placeEditable
+    );
   });
   protected readonly canWrite = computed(() => this.fullEdit() || this.localEdit());
   /** A product for every store: whoever manages only their own stores cannot limit it, so its availability is not theirs to change. */
-  protected readonly placesLocked = computed(() => this.localEdit() && this.item()!.places.length === 0);
+  protected readonly placesLocked = computed(
+    () => this.localEdit() && this.item()!.places.length === 0,
+  );
   /** The user holds the write permission but the server says the product is not theirs to change as a whole. */
-  protected readonly sharedNote = computed(() => this.canUpdate() && !this.trashed() && !this.isNew() && !this.fullEdit());
-  protected readonly canRestoreOrDelete = computed(() => this.canUpdate() && this.trashed() && this.item()?.editable === true);
+  protected readonly sharedNote = computed(
+    () => this.canUpdate() && !this.trashed() && !this.isNew() && !this.fullEdit(),
+  );
+  protected readonly canRestoreOrDelete = computed(
+    () => this.canUpdate() && this.trashed() && this.item()?.editable === true,
+  );
 
   // Languages: the ones of the group (`it` when the read fails: the server then decides) and the ones the product has.
   private readonly languagesResource = httpResource<ApiData<{ code: string }[]>>(
     () => `/v1/groups/${encodeURIComponent(this.groupId())}/lookup/languages`,
   );
   protected readonly groupLanguages = computed(() => {
-    const codes = this.languagesResource.hasValue() ? this.languagesResource.value().data.map((language) => language.code) : [];
+    const codes = this.languagesResource.hasValue()
+      ? this.languagesResource.value().data.map((language) => language.code)
+      : [];
     return codes.length > 0 ? codes : [FALLBACK_LANGUAGE];
   });
   protected readonly languages = computed(() => {
@@ -387,37 +404,55 @@ export class ProductPage {
     return [
       ...new Set([
         ...this.groupLanguages(),
-        ...[item?.name, item?.shortName, item?.description, item?.shortDescription, item?.modifier?.description].flatMap((texts) => Object.keys(texts ?? {})),
+        ...[
+          item?.name,
+          item?.shortName,
+          item?.description,
+          item?.shortDescription,
+          item?.modifier?.description,
+        ].flatMap((texts) => Object.keys(texts ?? {})),
       ]),
     ];
   });
-  protected readonly requiredLang = computed(() => requiredLanguage(this.groupLanguages(), this.i18n.language() ?? DEFAULT_LANGUAGE));
+  protected readonly requiredLang = computed(() =>
+    requiredLanguage(this.groupLanguages(), this.i18n.language() ?? DEFAULT_LANGUAGE),
+  );
 
   // The references the form chooses from.
   private readonly tree = httpResource<ApiData<CategoryNode[]>>(
     () => `${this.catalog.baseUrl(this.groupId(), CATEGORIES_SEGMENT)}/tree`,
   );
-  protected readonly treeEntries = computed(() => (this.tree.hasValue() ? flatten(this.tree.value().data) : []));
+  protected readonly treeEntries = computed(() =>
+    this.tree.hasValue() ? flatten(this.tree.value().data) : [],
+  );
   protected readonly treeFailed = computed(() => this.tree.error() !== undefined);
   protected readonly places = resource({
     params: () => this.groupId(),
     loader: ({ params }) => loadAll(this.store, params, 'places'),
   });
-  protected readonly placeList = computed(() => (this.places.hasValue() ? this.places.value() : []));
+  protected readonly placeList = computed(() =>
+    this.places.hasValue() ? this.places.value() : [],
+  );
   protected readonly placesFailed = computed(() => this.places.error() !== undefined);
-  private readonly brandsResource = httpResource<ApiPage<{ id: string; name: LocalizedText }>>(() => ({
-    url: this.catalog.baseUrl(this.groupId(), 'product-brands'),
-    params: { limit: 100, sort: 'name' },
-  }));
+  private readonly brandsResource = httpResource<ApiPage<{ id: string; name: LocalizedText }>>(
+    () => ({
+      url: this.catalog.baseUrl(this.groupId(), 'product-brands'),
+      params: { limit: 100, sort: 'name' },
+    }),
+  );
   private readonly attributesResource = httpResource<ApiPage<AttributeGroup>>(() => ({
     url: this.catalog.baseUrl(this.groupId(), ATTRIBUTE_GROUPS_SEGMENT),
     params: { limit: 100, sort: 'name' },
   }));
-  protected readonly attributeGroups = computed(() => (this.attributesResource.hasValue() ? this.attributesResource.value().data : []));
-  protected readonly attributesTruncated = computed(() => this.attributesResource.hasValue() && this.attributesResource.value().page.next !== null);
-  private readonly priceListsResource = httpResource<ApiData<{ id: string; name: string; enabled: boolean }[]>>(
-    () => `/v1/groups/${encodeURIComponent(this.groupId())}/lookup/price-lists`,
+  protected readonly attributeGroups = computed(() =>
+    this.attributesResource.hasValue() ? this.attributesResource.value().data : [],
   );
+  protected readonly attributesTruncated = computed(
+    () => this.attributesResource.hasValue() && this.attributesResource.value().page.next !== null,
+  );
+  private readonly priceListsResource = httpResource<
+    ApiData<{ id: string; name: string; enabled: boolean }[]>
+  >(() => `/v1/groups/${encodeURIComponent(this.groupId())}/lookup/price-lists`);
   private readonly taxesResource = httpResource<ApiData<GroupTax[]>>(
     () => `/v1/groups/${encodeURIComponent(this.groupId())}/lookup/taxes`,
   );
@@ -428,9 +463,13 @@ export class ProductPage {
   private readonly unitsResource = httpResource<ApiData<{ value: string }[]>>(
     () => `/v1/groups/${encodeURIComponent(this.groupId())}/lookup/measure-units`,
   );
-  protected readonly taxes = computed(() => (this.taxesResource.hasValue() ? this.taxesResource.value().data : []));
+  protected readonly taxes = computed(() =>
+    this.taxesResource.hasValue() ? this.taxesResource.value().data : [],
+  );
   protected readonly currencies = computed(() => {
-    const codes = this.currenciesResource.hasValue() ? this.currenciesResource.value().data.map((currency) => currency.code) : [];
+    const codes = this.currenciesResource.hasValue()
+      ? this.currenciesResource.value().data.map((currency) => currency.code)
+      : [];
     return codes.length > 0 ? codes : ['EUR'];
   });
   protected readonly priceListOptions = computed<SelectOption[]>(() =>
@@ -449,9 +488,15 @@ export class ProductPage {
     ),
   );
   protected readonly unitOptions = computed<SelectOption[]>(() => {
-    const listed = (this.unitsResource.hasValue() ? this.unitsResource.value().data : []).map((unit) => ({ value: unit.value, label: unit.value }));
+    const listed = (this.unitsResource.hasValue() ? this.unitsResource.value().data : []).map(
+      (unit) => ({ value: unit.value, label: unit.value }),
+    );
     const { loadUnit, unloadUnit } = this.model().core;
-    return withCurrent(withCurrent(listed, loadUnit, (value) => value), unloadUnit, (value) => value);
+    return withCurrent(
+      withCurrent(listed, loadUnit, (value) => value),
+      unloadUnit,
+      (value) => value,
+    );
   });
   /** A new product waits for what it starts with: the price lists, the tax rates and the currencies, and, for a company or store administrator, the stores. */
   private readonly loadingDefaults = computed(
@@ -462,25 +507,41 @@ export class ProductPage {
         this.currenciesResource.isLoading() ||
         (this.restricted() && this.places.isLoading())),
   );
-  protected readonly loading = computed(() => this.loadingItem() || this.languagesResource.isLoading() || this.loadingDefaults());
+  protected readonly loading = computed(
+    () => this.loadingItem() || this.languagesResource.isLoading() || this.loadingDefaults(),
+  );
 
   /** What a new product starts with: a price rule for each price list and, for a restricted user, their own stores. */
   private readonly defaults = computed<ModelDefaults>(() => {
     const tax = this.taxes()[0];
     const currency = this.currencies()[0];
-    const lists = (this.priceListsResource.hasValue() ? this.priceListsResource.value().data : []).filter((list) => list.enabled);
+    const lists = (
+      this.priceListsResource.hasValue() ? this.priceListsResource.value().data : []
+    ).filter((list) => list.enabled);
     return {
       type: this.familySettings().defaultType,
-      prices: tax === undefined ? [] : lists.map((list) => newPriceRow(list.id, currency, tax.id, tax.rate)),
+      prices:
+        tax === undefined
+          ? []
+          : lists.map((list) => newPriceRow(list.id, currency, tax.id, tax.rate)),
       places: this.restricted()
-        ? this.placeList().map((place) => ({ placeId: place.id, favorite: false, favoriteHandheld: false, position: '', productionCenterId: '' }))
+        ? this.placeList().map((place) => ({
+            placeId: place.id,
+            favorite: false,
+            favoriteHandheld: false,
+            position: '',
+            productionCenterId: '',
+          }))
         : [],
     };
   });
 
   protected readonly model = linkedSignal<ProductModel>(() => this.initial());
   private readonly base = computed(() => this.initial());
-  protected readonly context = computed<BodyContext>(() => ({ features: this.features(), modifier: this.isModifier() }));
+  protected readonly context = computed<BodyContext>(() => ({
+    features: this.features(),
+    modifier: this.isModifier(),
+  }));
   protected readonly productForm = form(this.model, (path) => {
     const amount = { min: 0, max: PRODUCT_LIMITS.number, optional: true } as const;
     const number = (text: string, rule: Parameters<typeof numberIssue>[1]) => {
@@ -490,13 +551,27 @@ export class ProductPage {
     const kind = (issue: string | undefined) => (issue === undefined ? undefined : { kind: issue });
     validate(path.core.code, ({ value }) => kind(codeIssue(value())));
     validate(path.core.plu, ({ value }) => kind(pluIssue(value())));
-    validate(path.core.position, ({ value }) => number(value(), { min: 0, max: PRODUCT_LIMITS.position, integer: true, optional: true }));
-    validate(path.core.productionValue, ({ value }) => number(value(), { min: 0, max: PRODUCT_LIMITS.position, integer: true, optional: true }));
-    validate(path.core.maxConcurrent, ({ value }) => number(value(), { min: 0, max: PRODUCT_LIMITS.maxConcurrent, integer: true, optional: true }));
-    validate(path.core.conversionRatio, ({ value }) => number(value(), { min: 0.000001, max: PRODUCT_LIMITS.number, optional: true }));
-    validate(path.core.dining.feePercentage, ({ value }) => number(value(), { min: 0, max: PRODUCT_LIMITS.percentage, optional: true }));
-    validate(path.core.modifier.pricePercentagePlus, ({ value }) => number(value(), { min: 0, max: PRODUCT_LIMITS.modifierPlus, optional: true }));
-    validate(path.core.modifier.pricePercentageMinus, ({ value }) => number(value(), { min: 0, max: PRODUCT_LIMITS.percentage, optional: true }));
+    validate(path.core.position, ({ value }) =>
+      number(value(), { min: 0, max: PRODUCT_LIMITS.position, integer: true, optional: true }),
+    );
+    validate(path.core.productionValue, ({ value }) =>
+      number(value(), { min: 0, max: PRODUCT_LIMITS.position, integer: true, optional: true }),
+    );
+    validate(path.core.maxConcurrent, ({ value }) =>
+      number(value(), { min: 0, max: PRODUCT_LIMITS.maxConcurrent, integer: true, optional: true }),
+    );
+    validate(path.core.conversionRatio, ({ value }) =>
+      number(value(), { min: 0.000001, max: PRODUCT_LIMITS.number, optional: true }),
+    );
+    validate(path.core.dining.feePercentage, ({ value }) =>
+      number(value(), { min: 0, max: PRODUCT_LIMITS.percentage, optional: true }),
+    );
+    validate(path.core.modifier.pricePercentagePlus, ({ value }) =>
+      number(value(), { min: 0, max: PRODUCT_LIMITS.modifierPlus, optional: true }),
+    );
+    validate(path.core.modifier.pricePercentageMinus, ({ value }) =>
+      number(value(), { min: 0, max: PRODUCT_LIMITS.percentage, optional: true }),
+    );
     validate(path.core.simpleCost, ({ value }) => number(value(), amount));
     for (const side of ['width', 'height', 'depth', 'weight'] as const) {
       validate(path.core.shipping[side], ({ value }) => number(value(), amount));
@@ -504,29 +579,44 @@ export class ProductPage {
     validate(path.core.validFrom, ({ value }) => kind(dateIssue(value())));
     validate(path.core.validTo, ({ valueOf }) => {
       const core = valueOf(path.core);
-      return kind(dateIssue(core.validTo) ?? (datesReversed(core.validFrom, core.validTo) ? 'incorrect' : undefined));
+      return kind(
+        dateIssue(core.validTo) ??
+          (datesReversed(core.validFrom, core.validTo) ? 'incorrect' : undefined),
+      );
     });
     validate(path.core.internalFileName, ({ value }) => kind(fileNameIssue(value())));
     validate(path.core.externalUrl, ({ value }) => kind(urlIssue(value())));
     validate(path.core.barcodes, ({ value }) => {
       const values = value().map((row) => row.value.trim());
       const repeated = values.some((text, index) => text !== '' && values.indexOf(text) !== index);
-      return anyIssue(value(), barcodeIssues) || repeated || value().length > PRODUCT_LIMITS.barcodes ? { kind: 'incorrect' } : undefined;
+      return anyIssue(value(), barcodeIssues) ||
+        repeated ||
+        value().length > PRODUCT_LIMITS.barcodes
+        ? { kind: 'incorrect' }
+        : undefined;
     });
     validate(path.core.prices, ({ value }) =>
-      anyIssue(value(), priceIssues) || value().length > PRODUCT_LIMITS.prices ? { kind: 'incorrect' } : undefined,
+      anyIssue(value(), priceIssues) || value().length > PRODUCT_LIMITS.prices
+        ? { kind: 'incorrect' }
+        : undefined,
     );
     validate(path.core.components, ({ value }) => {
       const ids = value().map((row) => row.productId);
       const repeated = ids.some((id, index) => ids.indexOf(id) !== index);
       return anyIssue(value(), componentIssues) || repeated ? { kind: 'incorrect' } : undefined;
     });
-    validate(path.core.menu, ({ value }) => (anyIssue(value(), menuIssues) ? { kind: 'incorrect' } : undefined));
-    validate(path.core.modifierChoices, ({ value }) => (anyIssue(value(), choiceIssues) ? { kind: 'incorrect' } : undefined));
+    validate(path.core.menu, ({ value }) =>
+      anyIssue(value(), menuIssues) ? { kind: 'incorrect' } : undefined,
+    );
+    validate(path.core.modifierChoices, ({ value }) =>
+      anyIssue(value(), choiceIssues) ? { kind: 'incorrect' } : undefined,
+    );
     validate(path.core.suppliers, ({ value }) => {
       const ids = value().map((row) => row.contactId.trim());
       const repeated = ids.some((id, index) => ids.indexOf(id) !== index);
-      const wrong = anyIssue(value(), supplierIssues) || value().some((row) => anyIssue(row.priceLists, supplierListIssues));
+      const wrong =
+        anyIssue(value(), supplierIssues) ||
+        value().some((row) => anyIssue(row.priceLists, supplierListIssues));
       return wrong || repeated ? { kind: 'incorrect' } : undefined;
     });
     validate(path.local.places, ({ value }) => {
@@ -535,12 +625,19 @@ export class ProductPage {
       }
       return anyIssue(value(), placeIssues) ? { kind: 'type' } : undefined;
     });
-    validate(path.local.stock, ({ value }) => (anyIssue(value(), stockIssues) ? { kind: 'incorrect' } : undefined));
+    validate(path.local.stock, ({ value }) =>
+      anyIssue(value(), stockIssues) ? { kind: 'incorrect' } : undefined,
+    );
     validateTree(path, ({ value, fieldTree }) => {
       const current = this.item();
       const required = this.requiredLang();
       const core = value().core;
-      const problems = textIssues(core.name, core.description, required, current === null || (current.name[required] ?? '') !== '').map((problem) => ({
+      const problems = textIssues(
+        core.name,
+        core.description,
+        required,
+        current === null || (current.name[required] ?? '') !== '',
+      ).map((problem) => ({
         kind: problem.issue,
         fieldTree: fieldTree.core[problem.part][problem.language],
       }));
@@ -566,7 +663,9 @@ export class ProductPage {
   );
   /** Whether the form differs from the saved product, or, for a new one, from the empty form. */
   protected readonly unsaved = computed(() =>
-    this.item() === null ? modelChanged(this.model(), this.base()) : Object.keys(this.body()).length > 0,
+    this.item() === null
+      ? modelChanged(this.model(), this.base())
+      : Object.keys(this.body()).length > 0,
   );
   protected readonly failure = signal<string | null>(null);
   /** The version read is no longer the current one (`412` or a concurrent change): the page offers to read again. */
@@ -574,7 +673,9 @@ export class ProductPage {
   protected readonly submitting = computed(() => this.productForm().submitting());
 
   // The view and the tabs.
-  private readonly preferred = computed<ProductView>(() => (readStorage(viewKey(this.session.me()?.id)) === 'quick' ? 'quick' : 'full'));
+  private readonly preferred = computed<ProductView>(() =>
+    readStorage(viewKey(this.session.me()?.id)) === 'quick' ? 'quick' : 'full',
+  );
   protected readonly viewMode = linkedSignal<ProductView>(() => {
     const requested = this.view();
     return requested === 'quick' || requested === 'full' ? requested : this.preferred();
@@ -587,9 +688,15 @@ export class ProductPage {
   protected readonly types = computed<ProductType[]>(() => {
     const features = this.features();
     const family = this.familySettings();
-    const allowed = family.types.filter((type) => (type === 'service' ? features.services : type === 'product' || type === 'exempt' || features.tobaccosGamesMonopoly));
+    const allowed = family.types.filter((type) =>
+      type === 'service'
+        ? features.services
+        : type === 'product' || type === 'exempt' || features.tobaccosGamesMonopoly,
+    );
     const current = this.item()?.type;
-    return current === undefined || current === null || allowed.includes(current) ? allowed : [...allowed, current];
+    return current === undefined || current === null || allowed.includes(current)
+      ? allowed
+      : [...allowed, current];
   });
   protected readonly shown = computed<Readonly<Record<ProductSection, boolean>>>(() => {
     const features = this.features();
@@ -602,29 +709,40 @@ export class ProductPage {
       prices: !quick,
       categories: true,
       availability: true,
-      variants: features.productsVariants && !modifier,
-      stations: features.ordering && !modifier && !service,
-      stock: !quick && features.warehouse && !service,
+      variants: features[PRODUCT_TAB_RULES.variants.feature] && !modifier,
+      stations: features[PRODUCT_TAB_RULES.stations.feature] && !modifier && !service,
+      stock: !quick && features[PRODUCT_TAB_RULES.stock.feature] && !service,
       attributes: !quick,
       composition: !quick,
-      media: !quick && features.media,
+      media: !quick && features[PRODUCT_TAB_RULES.media.feature],
       margin: !quick,
       suppliers: !quick && !service,
       shipping: !quick && !service,
     };
   });
   protected readonly errorCounts = computed<Record<ProductSection, number>>(() => {
-    const shown = (field: ReadonlyFieldTree<unknown>): number => (fieldErrorMessage(this.i18n, field()) === null ? 0 : 1);
+    const shown = (field: ReadonlyFieldTree<unknown>): number =>
+      fieldErrorMessage(this.i18n, field()) === null ? 0 : 1;
     const c = this.productForm.core;
     const l = this.productForm.local;
     const everyLanguage = (field: 'name' | 'shortName' | 'description' | 'shortDescription') =>
       this.languages().reduce((sum, language) => sum + shown(c[field][language]), 0);
     return {
       general:
-        [c.code, c.plu, c.position, c.productionValue, c.maxConcurrent, c.validFrom, c.validTo, c.conversionRatio, c.dining.feePercentage, c.modifier.pricePercentagePlus, c.modifier.pricePercentageMinus, c.type].reduce(
-          (sum, field) => sum + shown(field),
-          0,
-        ) +
+        [
+          c.code,
+          c.plu,
+          c.position,
+          c.productionValue,
+          c.maxConcurrent,
+          c.validFrom,
+          c.validTo,
+          c.conversionRatio,
+          c.dining.feePercentage,
+          c.modifier.pricePercentagePlus,
+          c.modifier.pricePercentageMinus,
+          c.type,
+        ].reduce((sum, field) => sum + shown(field), 0) +
         everyLanguage('name') +
         everyLanguage('shortName') +
         everyLanguage('description') +
@@ -633,15 +751,24 @@ export class ProductPage {
       prices: shown(c.prices),
       categories: shown(c.categoryIds),
       availability: shown(l.places),
-      variants: shown(c.requiredModifierIds) + shown(c.modifierIds) + shown(c.excludedModifierIds) + shown(c.modifierCategoryIds),
+      variants:
+        shown(c.requiredModifierIds) +
+        shown(c.modifierIds) +
+        shown(c.excludedModifierIds) +
+        shown(c.modifierCategoryIds),
       stations: shown(l.stations),
       stock: shown(l.stock),
       attributes: shown(c.attributeIds),
-      composition: shown(c.components) + shown(c.menu) + shown(c.modifierChoices) + shown(c.modularPriceRule),
+      composition:
+        shown(c.components) + shown(c.menu) + shown(c.modifierChoices) + shown(c.modularPriceRule),
       media: shown(c.image) + shown(c.gallery) + shown(c.internalFileName) + shown(c.externalUrl),
       margin: shown(c.simpleCost),
       suppliers: shown(c.suppliers),
-      shipping: shown(c.shipping.width) + shown(c.shipping.height) + shown(c.shipping.depth) + shown(c.shipping.weight),
+      shipping:
+        shown(c.shipping.width) +
+        shown(c.shipping.height) +
+        shown(c.shipping.depth) +
+        shown(c.shipping.weight),
     };
   });
   protected readonly tabs = computed<TabItem[]>(() => {
@@ -655,9 +782,14 @@ export class ProductPage {
   });
   /** The tab to show: the chosen one, or the first one when the view or the type hides it. */
   protected readonly modularOptions = computed<SelectOption[]>(() =>
-    MODULAR_PRICE_RULES.map((rule) => ({ value: rule, label: this.i18n.t(`PRODUCTS.COMPOSITION.RULE_${rule.toUpperCase()}`) })),
+    MODULAR_PRICE_RULES.map((rule) => ({
+      value: rule,
+      label: this.i18n.t(`PRODUCTS.COMPOSITION.RULE_${rule.toUpperCase()}`),
+    })),
   );
-  protected readonly activeSection = computed<ProductSection>(() => (this.shown()[this.section()] ? this.section() : 'general'));
+  protected readonly activeSection = computed<ProductSection>(() =>
+    this.shown()[this.section()] ? this.section() : 'general',
+  );
   /** The ids of the modifiers chosen in the three lists of the variants tab. */
   protected readonly chosenModifiers = computed(() => {
     const core = this.model().core;
@@ -719,7 +851,12 @@ export class ProductPage {
   }
 
   protected date(value: string | null): string {
-    return value === null ? '' : formatDate(value, this.i18n.language() ?? DEFAULT_LANGUAGE, { dateStyle: 'medium', timeStyle: 'short' });
+    return value === null
+      ? ''
+      : formatDate(value, this.i18n.language() ?? DEFAULT_LANGUAGE, {
+          dateStyle: 'medium',
+          timeStyle: 'short',
+        });
   }
 
   protected reload(): void {
@@ -750,7 +887,12 @@ export class ProductPage {
         try {
           result = wasNew
             ? await this.api.create(this.groupId(), this.body(), this.key.forBody(this.body()))
-            : await this.api.update(this.groupId(), this.productId() as string, this.body(), (this.saved() as Versioned<Product>).etag);
+            : await this.api.update(
+                this.groupId(),
+                this.productId() as string,
+                this.body(),
+                (this.saved() as Versioned<Product>).etag,
+              );
         } catch (error) {
           return this.reject(error);
         }
@@ -758,9 +900,14 @@ export class ProductPage {
         this.saved.set(result);
         // The compact lists of products (and the categories' counts) show the change.
         this.store.invalidate(this.groupId(), 'products');
-        this.outcome.success(this.i18n.t(wasNew ? 'PRODUCTS.FORM.CREATED' : 'PRODUCTS.FORM.SAVED'), wasNew);
+        this.outcome.success(
+          this.i18n.t(wasNew ? 'PRODUCTS.FORM.CREATED' : 'PRODUCTS.FORM.SAVED'),
+          wasNew,
+        );
         if (wasNew) {
-          await this.router.navigate(productRoute(this.groupId(), result.item.family, result.item.id));
+          await this.router.navigate(
+            productRoute(this.groupId(), result.item.family, result.item.id),
+          );
         }
         return undefined;
       },
@@ -773,7 +920,11 @@ export class ProductPage {
     this.busy.set(true);
     this.failure.set(null);
     try {
-      const result = await this.api.restore(this.groupId(), this.productId() as string, (this.saved() as Versioned<Product>).etag);
+      const result = await this.api.restore(
+        this.groupId(),
+        this.productId() as string,
+        (this.saved() as Versioned<Product>).etag,
+      );
       this.saved.set(result);
       this.store.invalidate(this.groupId(), 'products');
       this.toast.success(this.i18n.t('PRODUCTS.RESTORE.DONE'));
@@ -794,7 +945,10 @@ export class ProductPage {
       await this.api.remove(this.groupId(), item.id, (this.saved() as Versioned<Product>).etag);
     } catch (error) {
       if (isReferenced(error)) {
-        this.blocked.set({ product: name, groups: await productReferenceGroups(this.reference, this.groupId(), error) });
+        this.blocked.set({
+          product: name,
+          groups: await productReferenceGroups(this.reference, this.groupId(), error),
+        });
       } else {
         this.settleFailure(error);
       }
@@ -879,19 +1033,29 @@ export class ProductPage {
     for (const { field } of error.details) {
       const found = resolveField(this.productForm, formPath(field, this.requiredLang()));
       // A field the form does not have resolves to its group: that is no place for the message.
-      if (found !== undefined && found !== this.productForm.core && found !== this.productForm.local) {
+      if (
+        found !== undefined &&
+        found !== this.productForm.core &&
+        found !== this.productForm.local
+      ) {
         fields[field] = found;
       }
     }
     const mapped = serverFieldErrors(this.i18n, error, fields);
     const matched = error.details.filter((detail) => Object.hasOwn(fields, detail.field));
-    const first = PRODUCT_SECTIONS.find((id) => matched.some((detail) => sectionOf(detail.field) === id));
+    const first = PRODUCT_SECTIONS.find((id) =>
+      matched.some((detail) => sectionOf(detail.field) === id),
+    );
     if (first !== undefined) {
       this.openSection(first);
     }
     if (mapped.unmatched) {
       this.failure.set(
-        this.i18n.t(error.details.some((detail) => detail.issue === 'tooMany') ? 'PRODUCTS.ERROR.TOO_MANY' : 'ERRORS.API.VALIDATION_ERROR'),
+        this.i18n.t(
+          error.details.some((detail) => detail.issue === 'tooMany')
+            ? 'PRODUCTS.ERROR.TOO_MANY'
+            : 'ERRORS.API.VALIDATION_ERROR',
+        ),
       );
     }
     return mapped.errors;

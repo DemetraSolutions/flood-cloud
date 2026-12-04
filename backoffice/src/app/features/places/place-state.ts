@@ -1,3 +1,4 @@
+import { TabRule, tabFeatureAvailable } from '../../core/groups/tab-rule';
 import { httpResource } from '@angular/common/http';
 import {
   afterNextRender,
@@ -61,6 +62,7 @@ import {
 } from './place-model';
 import {
   PLACE_TABS,
+  PLACE_TAB_RULES,
   PlaceTabId,
   SETTINGS_ENTRIES,
   SettingsEntry,
@@ -245,20 +247,15 @@ export class PlaceState {
     const secondary = this.secondary();
     const privileged = this.privileged();
     return PLACE_TABS.filter((tab) => {
-      switch (tab.id) {
-        case 'general':
-          return true;
-        case 'devices':
-          return !secondary && (privileged || this.features.enabledFor(this.groupId(), 'cash'));
-        case 'printStations':
-          return !secondary && (privileged || this.features.enabledFor(this.groupId(), 'ordering'));
-        case 'rooms':
-          return !secondary && (privileged || this.features.enabledFor(this.groupId(), 'rooms'));
-        case 'media':
-          return !secondary && (privileged || this.features.enabledFor(this.groupId(), 'media'));
-        default:
-          return !secondary;
-      }
+      return (
+        tab.id === 'general' ||
+        (!secondary &&
+          tabFeatureAvailable(
+            (PLACE_TAB_RULES as Partial<Record<string, TabRule>>)[tab.id],
+            privileged,
+            (name) => this.features.enabledFor(this.groupId(), name),
+          ))
+      );
     });
   });
 
@@ -740,7 +737,10 @@ export class PlaceState {
       return;
     }
     const current = this.saved() as VersionedPlace;
-    this.saved.set({ place: withIntegrationValue(current.place, 'tsh.categories', categories), etag });
+    this.saved.set({
+      place: withIntegrationValue(current.place, 'tsh.categories', categories),
+      etag,
+    });
     this.model.update((model) => ({
       ...model,
       integrations: { ...model.integrations, tshCategories: categories.map((c) => ({ ...c })) },

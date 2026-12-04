@@ -10,6 +10,7 @@ import { CHART_RUNTIME } from '../app/shared/ui/chart/chart-runtime';
 import { Comparison, CompareResult, CompareRow } from '../app/features/stats/compare/compare-views';
 import { Guide } from '../app/features/stats/stats-guides';
 import { StatsCompareMeta, StatsCompareResponse } from '../app/features/stats/stats-compare';
+import { StatsViewResponse } from '../app/features/stats/stats-views';
 import { StatsMeta, StatsResponse, StatsResult, StatsRow } from '../app/features/stats/stats.types';
 import { API, backend, provideApiTesting } from './api';
 import { signIn } from './session';
@@ -20,6 +21,8 @@ export const STATS_GROUP = '665f1c2e9b1d4a0012ab34a1';
 export const STATS_QUERY_URL = `${API}/v1/groups/${STATS_GROUP}/stats/query/stream`;
 /** Full URL of the streamed comparison of the statistics of {@link STATS_GROUP}. */
 export const STATS_COMPARE_URL = `${API}/v1/groups/${STATS_GROUP}/stats/compare/stream`;
+/** Full URL of the streamed views of the statistics of {@link STATS_GROUP}. */
+export const STATS_VIEW_URL = `${API}/v1/groups/${STATS_GROUP}/stats/views/stream`;
 /** Full URL of the currencies of the group, read by the formats of the section. */
 export const STATS_CURRENCIES_URL = `${API}/v1/groups/${STATS_GROUP}/lookup/currencies`;
 
@@ -71,7 +74,9 @@ export function statsAnswer(
 }
 
 /** The NDJSON a stream route answers with a result: one progress line, then the `result` line. */
-export function statsStreamText(data: StatsResponse | StatsCompareResponse): string {
+export function statsStreamText(
+  data: StatsResponse | StatsCompareResponse | StatsViewResponse,
+): string {
   return `${JSON.stringify({ type: 'progress', done: 0, total: 1 })}\n${JSON.stringify({ type: 'result', data })}\n`;
 }
 
@@ -222,6 +227,42 @@ export async function openStats(
 }
 
 /** Answers the pending requests of the guides of the statistics with these guides (none by default). */
+/**
+ * The answer of the server to a view of one period (`meta.period` is 1 to 30 November).
+ *
+ * @param view The name of the view.
+ * @param result What the view derived, `null` for nothing to show.
+ * @param params The parameters the server normalized.
+ */
+export function viewAnswer<R>(
+  view: string,
+  result: R | null,
+  params: Readonly<Record<string, string>> = {},
+): StatsViewResponse<R> {
+  return { view, params, meta: statsAnswer({}).meta, result };
+}
+
+/**
+ * The answer of the server to a view of two sides (A is 1 to 30 October, B 1 to 30 November).
+ *
+ * @param view The name of the view.
+ * @param result What the view derived, `null` for nothing to show.
+ * @param tables The raw results of the queries, when they were asked for.
+ */
+export function viewCompareAnswer<R>(
+  view: string,
+  result: R | null,
+  tables?: Readonly<Record<string, CompareResult>>,
+): StatsViewResponse<R> {
+  return {
+    view,
+    params: {},
+    meta: compareAnswer({}).meta,
+    result,
+    tables,
+  };
+}
+
 export function answerGuides(guides: readonly Guide[] = []): void {
   backend()
     .match(STATS_GUIDES_URL)
@@ -231,6 +272,11 @@ export function answerGuides(guides: readonly Guide[] = []): void {
 /** The statistics comparisons not answered yet. */
 export function pendingComparisons(): TestRequest[] {
   return backend().match(STATS_COMPARE_URL);
+}
+
+/** The statistics views not answered yet. */
+export function pendingViews(): TestRequest[] {
+  return backend().match(STATS_VIEW_URL);
 }
 
 /** The statistics queries not answered yet. */

@@ -13,7 +13,6 @@ import {
   categoriesTabOf,
   categoriesViewOf,
   DEPARTMENTS_FILTERS,
-  FREE_TEXT_EXCLUDED,
 } from './categories-views';
 import { StatsCatalog } from './stats-catalog';
 
@@ -70,15 +69,15 @@ export class Categories {
     })),
   ]);
 
-  /** What is counted: the chosen category (and below it) on the products, the free-price lines on the departments. */
+  /**
+   * What is counted: the chosen category (and below it) on the products, the free-price lines on
+   * the departments. The analyses (ABC, margins, growth) are views of the server, which leaves the
+   * lines of free text out itself.
+   */
   protected readonly counting = computed<StatsRequestFilters | null>(() => {
     switch (this.active()) {
       case 'products':
         return this.chosen() === '' ? null : { categories: [this.chosen()] };
-      case 'abc':
-      case 'margins':
-      case 'growth':
-        return FREE_TEXT_EXCLUDED;
       case 'departments':
         return DEPARTMENTS_FILTERS;
       default:

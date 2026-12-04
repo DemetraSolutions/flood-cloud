@@ -5,6 +5,7 @@ import { TPipe } from '../../core/i18n/t-pipe';
 import { Button } from '../../shared/ui/button/button';
 import { TextField } from '../../shared/ui/text-field/text-field';
 import { CompanyState } from './company-state';
+import { QuickHelpButton } from '../../shared/ui/quick-help/quick-help';
 
 /** Most issuers a company can have, and most cuts each issuer can have. */
 export const MAX_ISSUERS = 50;
@@ -16,7 +17,7 @@ export const MAX_CUTS = 50;
  */
 @Component({
   selector: 'fc-company-meal-vouchers',
-  imports: [Button, FormField, TextField, TPipe],
+  imports: [QuickHelpButton, Button, FormField, TextField, TPipe],
   templateUrl: './company-meal-vouchers.html',
   styleUrl: './company-section.css',
 })

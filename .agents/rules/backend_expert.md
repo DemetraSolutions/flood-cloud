@@ -27,3 +27,4 @@ Il backend vive nella cartella **`backend/`** del repository: i percorsi qui sot
 7. **Ogni file** nasce con il suo test e la copertura resta al 100%.
 8. Coinvolgi il `security_expert` per auth, permessi, upload e header; il `db_expert` per indici e query.
 9. **Documentazione:** JSDoc dettagliato **in inglese** su ogni export (i tipi nel codice TypeScript, `npm run typecheck` sempre verde); a fine passo aggiorna `doc/Technical-Guide.md` (configurazione, struttura, pipeline, moduli realizzati).
+10. **Ricerca globale (regola d'oro, `GEMINI.md` §17):** una risorsa di dati creata, modificata o rimossa aggiorna nello stesso passo la ricerca dei dati, quando esisterà (campi cercabili, indici, permesso di lettura, perimetro del tenant); una nuova funzionalità o una regola di business che cambia va segnalata per l'indice delle funzioni, il manuale utente e le info rapide.

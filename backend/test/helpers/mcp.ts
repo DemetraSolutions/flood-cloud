@@ -21,7 +21,7 @@ export const FAKE_CATALOG = {
   levels: [],
   filters: [],
   request: {},
-  schemas: { query: { type: 'object', title: 'query body' }, compare: { type: 'object', title: 'compare body' }, advancedReport: { type: 'object', title: 'report body' } },
+  schemas: { query: { type: 'object', title: 'query body' }, compare: { type: 'object', title: 'compare body' }, advancedReport: { type: 'object', title: 'report body' }, view: { oneOf: [{ type: 'object', title: 'view body' }] } },
 };
 
 /** The guides the fake statistics service answers: the glossary and one guide of a page. */

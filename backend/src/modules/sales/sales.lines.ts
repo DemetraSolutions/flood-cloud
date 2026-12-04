@@ -96,6 +96,8 @@ export interface CatalogProduct {
   readonly categories: unknown;
   readonly departmentId: unknown;
   readonly trash: boolean;
+  /** A generic product: the description of a line may be changed at the sale (the one of the client is kept for it, never for any other product). */
+  readonly generic: boolean;
   /** `availability.warehouse`: whether the product is kept in stock. */
   readonly warehouse: boolean;
   readonly bundleProducts: readonly { readonly _id: ObjectId; readonly quantity: unknown; readonly waste: unknown }[];
@@ -215,7 +217,7 @@ function entryOf(raw: unknown, rules: Readonly<Record<string, FieldRule>>, catal
 /**
  * Reduces the product object a till sent in a line to what the sale saves: the allowlist of {@link LINE_FIELDS} from the client, and from the catalog in the database the identity (`_id`, `code`, `name`, `type`, `categories`,
  * `departmentId`), what the warehouse of the legacy reads on a return or a cancellation it makes (`availability.warehouse`, `bundleProducts`) and the costs at the date of the sale. A product the catalog does not have keeps the
- * identity the client gave (the sale is never lost) and is reported as `productMissing`. A line with no id, or marked `freeProduct`, is a free product: its name, code and department come from the client.
+ * identity the client gave (the sale is never lost) and is reported as `productMissing`. The one field of the identity a client may change is the name of a **generic** product of the catalog (decided by the catalog, never by the client). A line with no id, or marked `freeProduct`, is a free product: its name, code and department come from the client.
  *
  * @param raw The product object of the line, as validated (unknown fields included).
  * @param catalog The products of the catalog the body names, by hexadecimal id.
@@ -236,7 +238,9 @@ export function reduceLine(raw: LooseObject, catalog: ReadonlyMap<string, Catalo
     if (found.trash) {
       issues.push('productTrashed');
     }
-    Object.assign(line, identityOf(found), {
+    // Only a generic product lets the line carry the description the client chose (a name by language); every other product keeps the one of the catalog.
+    const renamed = found.generic ? reduceBy({ name: { type: 'localized' } }, raw) : {};
+    Object.assign(line, identityOf(found), renamed, {
       freeProduct: false,
       categories: Array.isArray(found.categories) ? found.categories : [],
       ...(found.departmentId === undefined || found.departmentId === null ? {} : { departmentId: found.departmentId }),

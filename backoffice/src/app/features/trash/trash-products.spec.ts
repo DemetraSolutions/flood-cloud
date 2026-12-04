@@ -25,7 +25,7 @@ const PSA = { permissions: WITH_PRODUCTS };
 afterEach(finishTrash);
 
 describe('TrashTab: products', () => {
-  it('is a tab of the group trash, after the users and before the groups', async () => {
+  it('is a tab of the group trash, the last one of the group trash (which has no groups tab)', async () => {
     const { flush, root } = await renderTrash(URL, PSA);
     await flush('products', [TRASHED_PRODUCT]);
     expect([...root.querySelectorAll('[role=tab]')].map((tab) => tab.textContent?.trim())).toEqual([
@@ -33,7 +33,6 @@ describe('TrashTab: products', () => {
       'TRASH.KIND.PLACES',
       'TRASH.KIND.USERS',
       'TRASH.KIND.PRODUCTS',
-      'TRASH.KIND.GROUPS',
     ]);
     expect(root.querySelector('[role=tab][aria-selected=true]')?.id).toBe('trash-tab-products');
   });

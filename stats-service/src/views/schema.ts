@@ -1,0 +1,171 @@
+import type { CompareRequest } from '../compare/compare.schema.ts';
+import { HttpError } from '../http/errors.ts';
+import type { ErrorDetail } from '../http/errors.ts';
+import { parseQueryRequest } from '../semantic/query.schema.ts';
+import type { QueryRequest, RequestFilters } from '../semantic/query.schema.ts';
+import { REFERENCES } from '../semantic/reference-period.ts';
+import { VIEWS, viewOf } from './registry.ts';
+import type { ComparedView, OnePeriodView, ViewDefinition, ViewParams, ViewQuery } from './registry-types.ts';
+
+/** The validated body of a view of one period. */
+export interface OnePeriodViewRequest {
+  readonly sides: 'one';
+  readonly view: OnePeriodView;
+  readonly params: ViewParams;
+  readonly tables: false;
+  readonly request: QueryRequest;
+}
+
+/** The validated body of a view of two sides. */
+export interface ComparedViewRequest {
+  readonly sides: 'reference' | 'two';
+  readonly view: ComparedView;
+  readonly params: ViewParams;
+  /** Whether the raw results of the queries are asked for beside the view. */
+  readonly tables: boolean;
+  readonly request: CompareRequest;
+}
+
+/** The validated body of `POST /internal/v1/views`. */
+export type ViewRequest = OnePeriodViewRequest | ComparedViewRequest;
+
+/** The keys of a perimeter: period, hours, places. */
+const PERIMETER_KEYS = ['from', 'to', 'period', 'fromTime', 'toTime', 'places'] as const;
+/** The keys of a side of a view of two free sides: the perimeter and its filters. */
+const SIDE_KEYS = [...PERIMETER_KEYS, 'filters'];
+/** What side A of a view by reference keeps of the perimeter of B: everything but the days. */
+const REFERENCE_KEYS = ['fromTime', 'toTime', 'places'];
+
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** The keys of an object that are in a list (an explicit copy). */
+function pick(object: Readonly<Record<string, unknown>>, keys: readonly string[]): Record<string, unknown> {
+  return Object.fromEntries(keys.filter((key) => Object.hasOwn(object, key)).map((key) => [key, object[key]]));
+}
+
+/** Reports a problem once. */
+function reporter(issues: ErrorDetail[]): (detail: ErrorDetail) => void {
+  return (detail) => {
+    if (!issues.some((issue) => issue.field === detail.field && issue.issue === detail.issue)) {
+      issues.push(detail);
+    }
+  };
+}
+
+/**
+ * Validates one perimeter with the generic query schema and the queries of the view. A problem of the queries, or of the filters the server fixed, is a defect
+ * of the registry, never of the request: it is thrown as a plain error (`500`), so no internal name ever reaches the client as a `422`.
+ */
+function readSide(view: ViewDefinition, raw: Readonly<Record<string, unknown>>, queries: readonly ViewQuery[], prefix: string, reference: boolean, report: (detail: ErrorDetail) => void): QueryRequest | null {
+  const fixed: RequestFilters | undefined = view.filters.fixed;
+  try {
+    return parseQueryRequest({ ...raw, ...(fixed === undefined ? {} : { filters: fixed }), queries }, { reference });
+  } catch (error) {
+    // the generic schema only ever refuses with `422` and the problems by field
+    for (const detail of (error as HttpError).details as readonly ErrorDetail[]) {
+      if (detail.field.startsWith('queries') || (fixed !== undefined && detail.field.startsWith('filters'))) {
+        throw new Error(`The view ${view.id} reads an invalid query or filter (${detail.field}: ${detail.issue})`);
+      }
+      report({ field: `${prefix}${detail.field}`, issue: detail.issue });
+    }
+    return null;
+  }
+}
+
+/** Validates the two free sides of a view: each its perimeter, the filters the view allows on it, and `reference` on side A only. */
+function readSides(view: ComparedView, body: Readonly<Record<string, unknown>>, queries: readonly ViewQuery[], report: (detail: ErrorDetail) => void): CompareRequest | null {
+  const parsed: { a?: QueryRequest | null; b?: QueryRequest | null } = {};
+  for (const side of ['a', 'b'] as const) {
+    const raw = body[side];
+    if (!isObject(raw)) {
+      report({ field: side, issue: raw === undefined ? 'required' : 'type' });
+      continue;
+    }
+    const keys = side === 'a' ? [...SIDE_KEYS, 'reference'] : SIDE_KEYS;
+    for (const key of Object.keys(raw)) {
+      if (!keys.includes(key)) {
+        report({ field: `${side}.${key.slice(0, 64)}`, issue: 'unknown' });
+      }
+    }
+    const perimeter = pick(raw, keys);
+    const filters = raw['filters'];
+    if (isObject(filters)) {
+      for (const key of Object.keys(filters)) {
+        if (!(view.filters.allowed as readonly string[]).includes(key)) {
+          report({ field: `${side}.filters.${key.slice(0, 64)}`, issue: 'unknown' });
+        }
+      }
+      perimeter['filters'] = pick(filters, view.filters.allowed);
+    }
+    parsed[side] = readSide(view, perimeter, queries, `${side}.`, side === 'a', report);
+  }
+  const { a, b } = parsed;
+  return a === undefined || a === null || b === undefined || b === null ? null : { a, b, queries: a.queries };
+}
+
+/** Validates a view by reference: the perimeter is side B, side A is the same perimeter without its days and with the `reference` asked for. */
+function readReference(view: ComparedView, body: Readonly<Record<string, unknown>>, queries: readonly ViewQuery[], report: (detail: ErrorDetail) => void): CompareRequest | null {
+  const reference = body['reference'];
+  const known = typeof reference === 'string' && (REFERENCES as readonly string[]).includes(reference);
+  if (!known) {
+    report({ field: 'reference', issue: reference === undefined ? 'required' : 'unknown' });
+  }
+  const b = readSide(view, pick(body, PERIMETER_KEYS), queries, '', false, report);
+  // the problems of the hours and the places of A are the ones of B, reported once
+  const a = known ? readSide(view, { reference, ...pick(body, REFERENCE_KEYS) }, queries, '', true, report) : null;
+  return a === null || b === null ? null : { a, b, queries: b.queries };
+}
+
+/**
+ * Validates the body of a view by allowlist. `view` is read first (an unknown one is the only problem reported); then the keys the kind of the view admits:
+ *
+ * - one period (`abc`, `margins`): `{ view, params?, from?, to?, period?, fromTime?, toTime?, places? }`;
+ * - by reference (`growth`): the same and `reference` (`previous` or `previousYear`), required;
+ * - two free sides (`compareWaterfalls`): `{ view, params?, a, b, tables? }`, each side a perimeter with `filters.operators` only, `reference` on side A only.
+ *
+ * The client never gives queries, dimensions, measures or filters other than the operators of a side: `queries`, `filters` and any other key are `unknown`.
+ * `places` beside `a` or `b` (or on a view of two sides) is `forbidden`. `tables` is accepted only by a view that offers it.
+ *
+ * @param body The parsed JSON body.
+ * @param registry The views (the registry by default).
+ * @returns The validated request.
+ * @throws {HttpError} `422 VALIDATION_ERROR` with one entry per field (names only, never a value).
+ * @throws {Error} When a query or a fixed filter of the view is invalid (a defect of the registry: `500`).
+ */
+export function parseViewRequest(body: Readonly<Record<string, unknown>>, registry: readonly ViewDefinition[] = VIEWS): ViewRequest {
+  const view = viewOf(body['view'], registry);
+  if (view === undefined) {
+    throw new HttpError(422, 'VALIDATION_ERROR', 'The request is not valid', [{ field: 'view', issue: body['view'] === undefined ? 'required' : 'unknown' }]);
+  }
+  const issues: ErrorDetail[] = [];
+  const report = reporter(issues);
+  const sided = Object.hasOwn(body, 'a') || Object.hasOwn(body, 'b');
+  const allowed: readonly string[] = ['view', 'params', ...(view.tables ? ['tables'] : []), ...(view.sides === 'two' ? ['a', 'b'] : PERIMETER_KEYS), ...(view.sides === 'reference' ? ['reference'] : [])];
+  for (const key of Object.keys(body)) {
+    if (key === 'places' && (sided || view.sides === 'two')) {
+      report({ field: 'places', issue: 'forbidden' });
+    } else if (!allowed.includes(key)) {
+      report({ field: key.slice(0, 64), issue: 'unknown' });
+    }
+  }
+  const params = view.params.parse(body['params'], issues);
+  const rawTables = body['tables'];
+  if (view.tables && rawTables !== undefined && typeof rawTables !== 'boolean') {
+    report({ field: 'tables', issue: 'type' });
+  }
+  const tables = view.tables && rawTables === true;
+  const queries = view.queries(params, tables);
+  const invalid = (): HttpError => new HttpError(422, 'VALIDATION_ERROR', 'The request is not valid', issues);
+  if (view.sides === 'one') {
+    const request = readSide(view, pick(body, PERIMETER_KEYS), queries, '', false, report);
+    if (issues.length > 0 || request === null) {
+      throw invalid();
+    }
+    return { sides: view.sides, view, params, tables: false, request };
+  }
+  const request = view.sides === 'two' ? readSides(view, body, queries, report) : readReference(view, body, queries, report);
+  if (issues.length > 0 || request === null) {
+    throw invalid();
+  }
+  return { sides: view.sides, view, params, tables, request };
+}

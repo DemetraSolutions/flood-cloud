@@ -7,6 +7,7 @@ import { Checkbox } from '../../shared/ui/checkbox/checkbox';
 import { Select } from '../../shared/ui/select/select';
 import { TextField } from '../../shared/ui/text-field/text-field';
 import { CompanyState } from './company-state';
+import { QuickHelpButton } from '../../shared/ui/quick-help/quick-help';
 
 /** Most series an invoice numbering can have. */
 export const MAX_NUMBERING_VALUES = 50;
@@ -18,7 +19,7 @@ export const MAX_NUMBERING_VALUES = 50;
  */
 @Component({
   selector: 'fc-company-numbering',
-  imports: [Button, Checkbox, FormField, Select, TextField, TPipe],
+  imports: [QuickHelpButton, Button, Checkbox, FormField, Select, TextField, TPipe],
   templateUrl: './company-numbering.html',
   styleUrl: './company-section.css',
 })

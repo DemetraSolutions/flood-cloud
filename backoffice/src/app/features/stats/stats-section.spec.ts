@@ -10,6 +10,7 @@ import { StatsGuides } from './stats-guides';
 import { StatsSection } from './stats-section';
 import { StatsComparison } from './stats-compare';
 import { StatsSection as Spec } from './stats-spec';
+import { AbcResult, GrowthResult, MarginsResult } from './stats-views';
 import { OTHERS, StatsResult, StatsRow } from './stats.types';
 
 @Component({
@@ -31,6 +32,7 @@ import { OTHERS, StatsResult, StatsRow } from './stats.types';
     [comparing]="comparing()"
     [placeName]="placeName()"
     [subtitle]="subtitle()"
+    [model]="model()"
     [announce]="announce()"
     [grainable]="grainable()"
     [choice]="choice()"
@@ -44,6 +46,7 @@ import { OTHERS, StatsResult, StatsRow } from './stats.types';
 class Host {
   readonly spec = signal<Spec>({ kind: 'kpi', id: 'x', title: 'TITLE', query: 'q', measures: [] });
   readonly results = signal<Readonly<Record<string, StatsResult>> | null>(null);
+  readonly model = signal<unknown>(null);
   readonly loading = signal(false);
   readonly startHour = signal<string | null>(null);
   readonly days = signal<{ from: string; to: string } | null>(null);
@@ -95,6 +98,7 @@ function render(
   spec: Spec,
   results: Record<string, StatsResult> | null = null,
   providers: Provider[] = [],
+  model: unknown = null,
 ) {
   const charts = fakeChartRuntime();
   const filters = fakeFilters();
@@ -127,6 +131,7 @@ function render(
   const fixture = TestBed.createComponent(Host);
   fixture.componentInstance.spec.set(spec);
   fixture.componentInstance.results.set(results);
+  fixture.componentInstance.model.set(model);
   fixture.detectChanges();
   const root = fixture.nativeElement as HTMLElement;
   return {
@@ -1595,14 +1600,34 @@ describe('StatsSection, the cards of the analyses', () => {
       title: 'ABC',
       guide: 'x.guide',
       note: 'ABC_NOTE',
-      query: 'abc',
       measure: 'revenue',
     };
-    const page = render(ABC, {
-      abc: statsResult([product('a', { lineRevenue: 80 }), product('b', { lineRevenue: 20 })], {
-        lineRevenue: 100,
-      }),
+    const figures = (count: number, countShare: number, valueShare: number) => ({
+      count,
+      countShare,
+      valueShare,
     });
+    const abc: AbcResult = {
+      measure: 'revenue',
+      valueMeasure: 'lineRevenue',
+      limits: { a: 80, b: 95 },
+      lines: [
+        {
+          key: product('a', {}),
+          value: 80,
+          share: 0.8,
+          cumulative: 0.8,
+          class: 'A',
+          others: false,
+        },
+        { key: product('b', {}), value: 20, share: 0.2, cumulative: 1, class: 'B', others: false },
+      ],
+      classes: { A: figures(1, 0.5, 0.8), B: figures(1, 0.5, 0.2), C: figures(0, 0, 0) },
+      truncated: false,
+      negatives: 0,
+      excluded: null,
+    };
+    const page = render(ABC, {}, [], abc);
     const { root, host, fixture } = page;
     expect(cards(root)).toEqual([
       ['ABC', 'full', 'guide'],
@@ -1661,7 +1686,6 @@ describe('StatsSection, the cards of the analyses', () => {
       id: 'abc',
       title: 'ABC',
       note: 'N',
-      query: 'abc',
       measure: 'revenue',
     };
     expect(render(ABC).root.querySelector('header .actions button')).toBeNull();
@@ -1677,21 +1701,21 @@ describe('StatsSection, the cards of the analyses', () => {
   });
 
   it('draws the margins in three cards, the two tables side by side with their own guides', () => {
+    const margins: MarginsResult = {
+      points: [{ key: product('a', {}), revenue: 100, margin: 50, marginality: 0.5 }],
+      medianRevenue: 100,
+      medianMarginality: 0.5,
+      byMargin: [0],
+      toReview: [0],
+      excludedCount: 0,
+      excludedShare: null,
+      truncated: false,
+    };
     const page = render(
-      { kind: 'margins', id: 'margins', title: 'MARGINS', note: 'N', query: 'm' },
-      {
-        m: statsResult(
-          [
-            product('a', {
-              lineRevenue: 100,
-              lineNet: 100,
-              marginAverage: 50,
-              lineNetWithAverageCost: 100,
-            }),
-          ],
-          { lineRevenue: 100 },
-        ),
-      },
+      { kind: 'margins', id: 'margins', title: 'MARGINS', note: 'N' },
+      {},
+      [],
+      margins,
     );
     expect(cards(page.root)).toEqual([
       ['MARGINS', 'full', null],
@@ -1710,7 +1734,7 @@ describe('StatsSection, the cards of the analyses', () => {
   });
 
   describe('the growth', () => {
-    const GROWTH: Spec = { kind: 'growth', id: 'growth', title: 'GROWTH', note: 'N', query: 'g' };
+    const GROWTH: Spec = { kind: 'growth', id: 'growth', title: 'GROWTH', note: 'N' };
     const row = (code: string, a: number, b: number, presence: 'both' | 'a' | 'b' = 'both') => ({
       product: code,
       productCode: `#${code}`,
@@ -1718,23 +1742,14 @@ describe('StatsSection, the cards of the analyses', () => {
       presence,
       others: false,
     });
-    const COMPARED: StatsComparison = {
-      a: { timezone: 'Europe/Rome' } as StatsComparison['a'],
-      b: { timezone: 'Europe/Rome' } as StatsComparison['b'],
-      queries: {
-        g: {
-          rows: [],
-          all: [row('up', 10, 30), row('down', 40, 10)],
-          totals: {},
-          truncated: { a: false, b: false },
-        },
-      },
+    const RANKED: GrowthResult = {
+      growth: [row('up', 10, 30)],
+      decline: [row('down', 40, 10)],
+      truncated: { a: false, b: false },
     };
 
     it('draws the chart and the two tables, each on a row of its own (five columns scroll at half width), with their guides', () => {
-      const page = render(GROWTH, { g: statsResult([]) });
-      page.host.comparison.set(COMPARED);
-      page.fixture.detectChanges();
+      const page = render(GROWTH, {}, [], RANKED);
       expect(cards(page.root)).toEqual([
         ['GROWTH', 'full', null],
         ['STATS.GROWTH.UP_TITLE', 'full', 'guide'],
@@ -1753,7 +1768,7 @@ describe('StatsSection, the cards of the analyses', () => {
     });
 
     it('is one empty card while the comparison is off, inviting to turn it on', () => {
-      const { root, host, fixture, filters } = render(GROWTH, { g: statsResult([]) });
+      const { root, host, fixture, filters } = render(GROWTH, {}, [], RANKED);
       host.comparing.set(false);
       fixture.detectChanges();
       expect(cards(root)).toEqual([['GROWTH', 'full', null]]);

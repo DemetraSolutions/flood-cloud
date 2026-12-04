@@ -1,0 +1,103 @@
+---
+id: statistiche-vendite-pagamenti
+title: Dashboard, vendite e pagamenti
+order: 46
+parent: statistiche
+entries: [stats-dashboard, stats-dashboard-today, stats-dashboard-yesterday, stats-sales, stats-sales-places, stats-sales-daily, stats-sales-types, stats-sales-payments, stats-sales-discounts, stats-payments, stats-payments-methods, stats-payments-invoices, stats-payments-terminals]
+---
+
+In questo capitolo trovi le pagine che rispondono a «quanto ho venduto e come mi hanno pagato». Filtri, periodo, confronto ed esportazione sono spiegati nel capitolo [Statistiche](manual:statistiche).
+
+## La Dashboard
+<!-- entries: stats-dashboard -->
+
+La **Dashboard** è il quadro rapido: in una sola pagina vedi come sta andando un periodo. In alto scegli il periodo con le schede: **Oggi**, **Ieri**, **Settimana**, il mese in corso, il mese precedente e l'**Anno** in corso. Se non scegli nulla si apre sul mese in corso.
+
+Qui il periodo si sceglie con le schede, quindi nella barra dei filtri resta solo la scelta dei **Punti vendita**. Il confronto è sempre con il periodo precedente: oggi e ieri con lo stesso giorno della settimana prima, la settimana con la settimana prima, il mese con lo stesso tratto del mese prima, l'anno con le stesse date dell'anno prima.
+
+### Le cifre grandi
+<!-- entries: stats-dashboard -->
+
+Sono due gruppi di tre cifre, ciascuna con la variazione in percentuale e, in piccolo, il valore del periodo di riferimento:
+
+- **Vendite**: il **Venduto**, il numero di **Vendite** (scontrini, fatture e addebiti) e lo **Scontrino medio**;
+- **Coperti**: il **Venduto con coperto**, i **Coperti** e la **Media a coperto**, solo dove i coperti sono registrati. Il banco e l'asporto di solito non hanno coperti, quindi il venduto con coperto è minore del venduto totale.
+
+### I grafici e le tabelle
+<!-- entries: stats-dashboard -->
+
+- **Venduto per tipo documento**: quanto è venduto con scontrino, fattura o addebito;
+- **Venduto per ora**: una linea con il venduto di ogni ora. Compare solo nelle schede **Oggi**, **Ieri** e **Settimana**: per periodi più lunghi le ore si mescolerebbero e direbbero poco;
+- **Venduto per punto vendita**: quanto pesa ciascun punto vendita sul totale;
+- **Punto vendita e tipo documento**: per ogni coppia, quante vendite e quanto venduto. La percentuale e la variazione di questa tabella sono sul **numero di vendite**, non sul venduto.
+
+> [!TIP]
+> Nella scheda **Oggi** il giorno è ancora in corso: le ore a venire valgono zero e il confronto è fatto fino allo stesso orario del giorno di riferimento, per essere alla pari. Un calo a fine giornata può solo voler dire che la giornata non è finita.
+
+## Le Vendite
+<!-- entries: stats-sales -->
+
+La pagina **Vendite** ha cinque schede. Ogni scheda ha il pulsante **i** (**Come leggere**) con la guida di ogni tabella o grafico.
+
+### Punti vendita
+<!-- entries: stats-sales-places -->
+
+Mette a confronto i punti vendita: **Vendite**, **Scontrino medio**, **Venduto** (con la sua **% sul totale** e, se confronti, la **Δ %**), i resi e le vendite annullate, con il numero e l'importo. Sotto trovi le **Note di credito per punto vendita**.
+
+### Giornaliero
+<!-- entries: stats-sales-daily -->
+
+Il **Venduto per giorno**: un grafico a linea con la media mobile a 7 giorni e, se confronti, la linea del periodo di confronto, più la tabella giorno per giorno. Con la **Granularità** puoi raggruppare per settimana o per mese.
+
+Per periodi di almeno quattro settimane compare anche il **Calendario del venduto**: un riquadro per giorno, una colonna per settimana. Più il colore è intenso, più il giorno ha venduto; i giorni senza vendite valgono zero.
+
+### Tipo documento
+<!-- entries: stats-sales-types -->
+
+Divide le vendite per il documento con cui sono state chiuse (**Scontrino**, **Fattura**, **Addebito**, **Altro**). Sotto, la tabella **Non inclusi nel venduto** raccoglie le voci che non fanno parte del venduto: le note di credito, le fatture differite TD24, i resi e le vendite annullate, con numero e importo. Non vanno sommate al venduto. In fondo, **Punto vendita e tipo documento**.
+
+### Tipi di pagamento
+<!-- entries: stats-sales-payments -->
+
+Mostra come sono stati pagati gli incassi: i **Metodi di pagamento** (contanti, elettronico, assegno, buoni, credito fidelity, non riscosso), i **Canali di pagamento** e la tabella **Punto vendita e canale di pagamento**. Una vendita pagata con due metodi conta in entrambi.
+
+### Sconti
+<!-- entries: stats-sales-discounts -->
+
+Quanto hai scontato e chi lo fa:
+
+- **Sconti e maggiorazioni**: le cifre del periodo (vendite scontate, sconto medio, sconti totali, maggiorazioni);
+- **Forme di sconto**: lo stesso totale diviso in sconto sul totale dello scontrino, sconto di riga e righe sconto;
+- **Sconti per punto vendita**, con il tasso di sconto;
+- **Sconti per operatore**: operatore per operatore e punto vendita per punto vendita.
+
+> [!NOTE]
+> Il **tasso di sconto** misura quanto si sconta rispetto al venduto: per valutare chi sconta di più confronta i tassi, non gli importi, perché un punto vendita grande sconta più di uno piccolo anche con lo stesso comportamento.
+
+## I Pagamenti
+<!-- entries: stats-payments -->
+
+La pagina **Pagamenti** ha tre schede.
+
+### Metodi di pagamento
+<!-- entries: stats-payments-methods -->
+
+Come ti hanno pagato:
+
+- **Metodi di pagamento** e **Canali di pagamento**: quanto è stato incassato con ciascuno;
+- **Metodi di pagamento per tipo documento**: i metodi nelle righe e i tipi di documento nelle colonne;
+- la **Quota dei metodi di pagamento nel tempo** e la **Quota dei canali di pagamento nel tempo**: grafici in cui ogni giorno (settimana, mese) vale 100% e le aree mostrano il peso di ciascuna voce;
+- **Punto vendita e canale di pagamento**;
+- **Pagamenti specifici** e **Punto vendita e pagamento specifico**: i pagamenti con un nome registrato sulle vendite, come un circuito di buoni o un'app di pagamento.
+
+I metodi di pagamento sono gli importi incassati al momento della vendita, **al lordo dei resi**; il venduto è invece al netto.
+
+### Fatture
+<!-- entries: stats-payments-invoices -->
+
+Come sono pagate le **fatture elettroniche**, secondo le modalità scritte nella fattura: **Fatture per modalità di pagamento**, **Fatture per tipo** e le tabelle che incrociano punto vendita, tipo di fattura e modalità. Si leggono le fatture emesse nel periodo per la data della fattura; le note di credito non sono incluse. Le fatture senza dati di pagamento figurano come «Non indicata» con il totale del documento.
+
+### Terminali POS
+<!-- entries: stats-payments-terminals -->
+
+Quanto è stato incassato in elettronico su ogni terminale POS e, nella tabella **Punto vendita e terminale POS**, vendite, importo elettronico e importo medio per coppia.

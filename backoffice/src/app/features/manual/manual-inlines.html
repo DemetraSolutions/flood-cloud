@@ -1,0 +1,35 @@
+@for (inline of inlines(); track $index) {
+  @let kind = inline.type;
+  @switch (kind) {
+    @case ('text') {
+      <ng-container>{{ inline.text }}</ng-container>
+    }
+    @case ('strong') {
+      <strong><fc-manual-inlines [inlines]="inline.children" /></strong>
+    }
+    @case ('em') {
+      <em><fc-manual-inlines [inlines]="inline.children" /></em>
+    }
+    @case ('code') {
+      <code>{{ inline.text }}</code>
+    }
+    @case ('break') {
+      <br />
+    }
+    @case ('link') {
+      @let href = hrefs().get(inline.target);
+      @if (href) {
+        <a
+          [routerLink]="href.link"
+          [queryParams]="href.queryParams"
+          [fragment]="href.fragment"
+          (click)="followed(href)"
+          ><fc-manual-inlines [inlines]="inline.children"
+        /></a>
+      } @else {
+        <fc-manual-inlines [inlines]="inline.children" />
+      }
+    }
+    @default never;
+  }
+}

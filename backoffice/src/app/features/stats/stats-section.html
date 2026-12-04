@@ -111,49 +111,22 @@
             />
           }
           @case ('margins-scatter') {
-            <fc-stats-margins
-              part="scatter"
-              [caption]="part.title"
-              [result]="resultOf(margins().query)"
-            />
+            <fc-stats-margins part="scatter" [caption]="part.title" [result]="marginsModel()" />
           }
           @case ('margins-review') {
-            <fc-stats-margins
-              part="review"
-              [caption]="part.title"
-              [result]="resultOf(margins().query)"
-            />
+            <fc-stats-margins part="review" [caption]="part.title" [result]="marginsModel()" />
           }
           @case ('margins-ranking') {
-            <fc-stats-margins
-              part="ranking"
-              [caption]="part.title"
-              [result]="resultOf(margins().query)"
-            />
+            <fc-stats-margins part="ranking" [caption]="part.title" [result]="marginsModel()" />
           }
           @case ('growth-chart') {
-            <fc-stats-growth
-              part="chart"
-              [caption]="part.title"
-              [query]="growth().query"
-              [comparison]="comparison()"
-            />
+            <fc-stats-growth part="chart" [caption]="part.title" [result]="growthModel()" />
           }
           @case ('growth-up') {
-            <fc-stats-growth
-              part="up"
-              [caption]="part.title"
-              [query]="growth().query"
-              [comparison]="comparison()"
-            />
+            <fc-stats-growth part="up" [caption]="part.title" [result]="growthModel()" />
           }
           @case ('growth-down') {
-            <fc-stats-growth
-              part="down"
-              [caption]="part.title"
-              [query]="growth().query"
-              [comparison]="comparison()"
-            />
+            <fc-stats-growth part="down" [caption]="part.title" [result]="growthModel()" />
           }
           @case ('attention-figures') {
             <ng-container
@@ -178,7 +151,7 @@
     [part]="name"
     [caption]="part.title"
     [measure]="abc().measure"
-    [result]="resultOf(abc().query)"
+    [result]="abcModel()"
   />
 </ng-template>
 

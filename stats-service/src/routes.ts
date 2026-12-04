@@ -11,9 +11,10 @@ import { ExportSlots } from './export/slots.ts';
 import type { Route } from './http/router.ts';
 import { ProcessBudget } from './semantic/merge.ts';
 import { createQueryRoutes } from './semantic/query.route.ts';
+import { createViewRoutes } from './views/route.ts';
 
 /**
- * The business routes of the service: the statistics query of the semantic layer (step ST3) and the export of a report (step ST5b), each with its stream twin with progress (step ST7b), the description of the layer for clients that compose queries (step ST11), the guides that explain each statistic (step ST20) and the CRM (step ST13b, family `crm` of the token).
+ * The business routes of the service: the statistics query of the semantic layer (step ST3) and the export of a report (step ST5b), each with its stream twin with progress (step ST7b), the description of the layer for clients that compose queries (step ST11), the guides that explain each statistic (step ST20), the named views derived on the server (step ST22a) and the CRM (step ST13b, family `crm` of the token).
  *
  * @param databases Read-only database accessors.
  * @param config Validated configuration.
@@ -30,6 +31,7 @@ export function createRoutes(databases: StatsDatabases, config: Pick<Config, 'qu
     ...createCatalogRoutes(),
     ...createGuidesRoutes(),
     ...createQueryRoutes(databases, config, now, pool),
+    ...createViewRoutes(databases, config, now, pool),
     ...createExportRoutes(databases, { config, now, pool, slots, render }),
     ...createAdvancedRoutes(databases, { config, now, pool, slots, render }),
     ...createCompareRoutes(databases, { config, now, pool, slots, render }),

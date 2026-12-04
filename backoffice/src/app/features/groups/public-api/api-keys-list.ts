@@ -33,6 +33,7 @@ import { ApiKeyEditor } from './api-key-editor';
 import { ApiKeySecret } from './api-key-secret';
 import { ApiKeyUsagePanel } from './api-key-usage';
 import { ApiKeysApi, CreatedApiKey } from './api-keys-api';
+import { QuickHelpButton } from '../../../shared/ui/quick-help/quick-help';
 
 const STATUS_TONES: Record<ApiKeyStatus, BadgeTone> = {
   active: 'success',
@@ -56,6 +57,7 @@ interface KeyRow {
 @Component({
   selector: 'fc-api-keys-list',
   imports: [
+    QuickHelpButton,
     ActionsMenu,
     ApiKeyEditor,
     ApiKeySecret,

@@ -18,6 +18,7 @@ import { PromotionEditor } from './promotion-editor';
   imports: [CatalogManager, PromotionEditor],
   providers: [PlacePerimeter],
   template: `<fc-catalog-manager
+    helpId="promotions"
     kind="PROMOTIONS"
     segment="promotions"
     [groupId]="groupId()"

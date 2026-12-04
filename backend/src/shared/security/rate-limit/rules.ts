@@ -32,6 +32,10 @@ export interface RateLimitRules {
   readonly diagnosticsExportPerUser: RateLimitRule;
   /** CSV exports of the electronic documents in error per authenticated user: each reads every document of the perimeter. */
   readonly errorDocumentsExportPerUser: RateLimitRule;
+  /** CSV and ZIP exports of the documents of a group per authenticated user: each reads up to a whole perimeter. */
+  readonly documentsExportPerUser: RateLimitRule;
+  /** Calculation previews of a document per authenticated user: the form asks for one at every change, and each reads the catalog lines it names. */
+  readonly documentsPreviewPerUser: RateLimitRule;
   /** Imports of the tobacco price list per authenticated user per hour: each parses a workbook of up to 10 MB and replaces the whole collection. */
   readonly tobaccosImportPerUser: RateLimitRule;
   /** Company lookups on Cerved per authenticated user: each is two paid calls to the provider. */
@@ -54,6 +58,8 @@ export interface RateLimitRules {
   readonly storeCatalogWritePerStore: RateLimitRule;
   /** Writes of the sales per store key per minute, declared by the write routes of `/store-context/sales`: a budget of its own, apart from the catalog and the contacts, because a till back online sends the sales of days. */
   readonly storeSalesWritePerStore: RateLimitRule;
+  /** Writes of the state of the tables per store key per minute, declared by the write routes of `/store-context/table-states`: a budget of its own, checked before the operator and the body. */
+  readonly storeTableStatesWritePerStore: RateLimitRule;
   /** Writes per public API key per minute, declared by the write routes of `/public/v1` (the catalog, the contacts and the advanced loyalty cards share this one budget). */
   readonly publicCatalogWritePerKey: RateLimitRule;
   /** Creations and cancellations of activation codes and revocations of store keys per authenticated user. */
@@ -66,6 +72,8 @@ export interface RateLimitRules {
   readonly trashAdminPerUser: RateLimitRule;
   /** Definitive deletions of contacts per authenticated user per hour, counted by the service for every contact (alone or in a bulk call): each one searches the collections of the legacy that have no index. */
   readonly contactDeletePerUser: RateLimitRule;
+  /** Cleanings of the open bills of a place per authenticated user per hour ({@link TABLE_STATES_CLEAR_PER_HOUR}): each one deletes the bills a point of sale keeps as its backup. Runs before the work. */
+  readonly tableStatesClearPerUser: RateLimitRule;
   /** Writes of the price list, of the price overrides of a dealer, of the renewal bases and of the month closures per authenticated user per minute (the PSA only). */
   readonly activationsAdminPerUser: RateLimitRule;
   /** CSV exports of the statements of the activations per authenticated user: each reads the lines of a dealer for a month. */
@@ -147,6 +155,9 @@ export const CRM_EXPORTS_PER_MINUTE = 6;
 /** Writes of the CRM per minute a user may make (`crmWritePerUser`): tags, segments, libraries and manual tagging (step ST13c), a fixed protection, not a setting. */
 export const CRM_WRITES_PER_MINUTE = 30;
 
+/** Cleanings of the open bills of a place a user may make per hour (`tableStatesClearPerUser`): a fixed protection of the backup of the point of sale, not a setting. */
+export const TABLE_STATES_CLEAR_PER_HOUR = 10;
+
 /** MCP tokens a user may create per hour (`mcpTokenCreatePerUser`): a fixed protection, not a setting. */
 export const MCP_TOKEN_CREATIONS_PER_HOUR = 10;
 
@@ -202,6 +213,8 @@ export function createRateLimitRules(config: Config): RateLimitRules {
     }),
     diagnosticsExportPerUser: Object.freeze({ bucket: 'diagnostics-export:user', limit: config.rateLimitDiagnosticsExportPerUser, key: perUser }),
     errorDocumentsExportPerUser: Object.freeze({ bucket: 'error-documents-export:user', limit: config.rateLimitErrorDocumentsExportPerUser, key: perUser }),
+    documentsExportPerUser: Object.freeze({ bucket: 'documents-export:user', limit: config.rateLimitDocumentsExportPerUser, key: perUser }),
+    documentsPreviewPerUser: Object.freeze({ bucket: 'documents-preview:user', limit: config.rateLimitDocumentsPreviewPerUser, key: perUser }),
     tobaccosImportPerUser: Object.freeze({ bucket: 'tobaccos-import:user', limit: config.rateLimitTobaccosImportPerUser, windowSeconds: HOUR_SECONDS, key: perUser }),
     cervedLookupPerUser: Object.freeze({ bucket: 'cerved-lookup:user', limit: config.rateLimitCervedLookupPerUser, key: perUser }),
     cervedLookupPerUserDaily: Object.freeze({ bucket: 'cerved-lookup-day:user', limit: config.rateLimitCervedLookupPerUserDaily, windowSeconds: DAY_SECONDS, key: perUser }),
@@ -211,6 +224,7 @@ export function createRateLimitRules(config: Config): RateLimitRules {
     apiPerStore: Object.freeze({ bucket: 'api:store', limit: config.rateLimitApiPerStore, key: (_req: Request, res: Response) => res.locals.store?.keyId.toHexString() ?? null }),
     storeCatalogWritePerStore: Object.freeze({ bucket: 'store-catalog-write:store', limit: config.rateLimitStoreCatalogWritePerStore, key: (_req: Request, res: Response) => res.locals.store?.keyId.toHexString() ?? null }),
     storeSalesWritePerStore: Object.freeze({ bucket: 'store-sales-write:store', limit: config.rateLimitStoreSalesWritePerStore, key: (_req: Request, res: Response) => res.locals.store?.keyId.toHexString() ?? null }),
+    storeTableStatesWritePerStore: Object.freeze({ bucket: 'store-table-states-write:store', limit: config.rateLimitStoreTableStatesWritePerStore, key: (_req: Request, res: Response) => res.locals.store?.keyId.toHexString() ?? null }),
     publicCatalogWritePerKey: Object.freeze({ bucket: 'public-catalog-write:key', limit: config.rateLimitPublicCatalogWritePerKey, key: (_req: Request, res: Response) => res.locals.apiKey?.keyId.toHexString() ?? null }),
     storeActivationPerIp: Object.freeze({ bucket: 'storeActivation:ip', limit: config.rateLimitStoreActivationPerIp, key: ip }),
     storeKeyAdminPerUser: Object.freeze({ bucket: 'storeKeyAdmin:user', limit: config.rateLimitStoreKeyAdminPerUser, key: perUser }),
@@ -218,6 +232,7 @@ export function createRateLimitRules(config: Config): RateLimitRules {
     countriesAdminPerUser: Object.freeze({ bucket: 'countriesAdmin:user', limit: config.rateLimitCountriesAdminPerUser, key: perUser }),
     trashAdminPerUser: Object.freeze({ bucket: 'trashAdmin:user', limit: config.rateLimitTrashAdminPerUser, key: perUser }),
     contactDeletePerUser: Object.freeze({ bucket: 'contact-delete:user', limit: CONTACT_DELETE_PER_HOUR, windowSeconds: HOUR_SECONDS, key: perUser }),
+    tableStatesClearPerUser: Object.freeze({ bucket: 'table-states-clear:user', limit: TABLE_STATES_CLEAR_PER_HOUR, windowSeconds: HOUR_SECONDS, key: perUser }),
     activationsAdminPerUser: Object.freeze({ bucket: 'activationsAdmin:user', limit: config.rateLimitActivationsAdminPerUser, key: perUser }),
     activationsExportPerUser: Object.freeze({ bucket: 'activations-export:user', limit: config.rateLimitActivationsExportPerUser, key: perUser }),
     statsPerUser: Object.freeze({ bucket: 'stats:user', limit: config.rateLimitStatsPerUser, key: perUser }),

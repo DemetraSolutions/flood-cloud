@@ -1,0 +1,12 @@
+<button
+  type="button"
+  class="search-trigger"
+  aria-haspopup="dialog"
+  [attr.aria-label]="'SEARCH.BOX.OPEN' | t"
+  [attr.aria-keyshortcuts]="search.keyShortcuts"
+  (click)="search.open()"
+>
+  <fc-icon name="search" />
+  <span class="search-text">{{ 'SEARCH.BOX.PLACEHOLDER' | t }}</span>
+  <kbd class="search-hint" aria-hidden="true">{{ search.hint }}</kbd>
+</button>

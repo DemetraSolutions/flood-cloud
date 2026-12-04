@@ -1,4 +1,6 @@
-import { array, boolean, enumOf, integer, integerString, isForbiddenKey, isoDate, nullable, number, object, objectId, optional, refine, string } from '../../shared/validation/schema.ts';
+import { looseObject } from '../../shared/validation/loose-json.ts';
+import type { LooseObject as LooseJsonObject } from '../../shared/validation/loose-json.ts';
+import { array, boolean, enumOf, integer, integerString, isoDate, nullable, number, object, objectId, optional, refine, string } from '../../shared/validation/schema.ts';
 import type { Infer, Schema } from '../../shared/validation/schema.ts';
 
 /** Largest body a sale of the point of sale may have (`413` above it). */
@@ -22,60 +24,14 @@ export const PRODUCT_OBJECT_LIMITS = Object.freeze({
   list: 200,
 });
 
-/** A JSON object whose members are anything JSON. It is never stored or passed to the database as it is: the lines reduce it to an allowlist (`sales.lines.ts`). */
-export type LooseObject = Readonly<Record<string, unknown>>;
-
-/** Walks an untrusted JSON value, counting what it contains; returns `false` (after reporting) at the first limit it breaks. */
-function walk(value: unknown, depth: number, count: { nodes: number }): 'depth' | 'tooMany' | 'type' | 'forbiddenKey' | 'format' | null {
-  count.nodes += 1;
-  if (count.nodes > PRODUCT_OBJECT_LIMITS.nodes) {
-    return 'tooMany';
-  }
-  if (value === null || typeof value === 'boolean') {
-    return null;
-  }
-  if (typeof value === 'number') {
-    return Number.isFinite(value) ? null : 'type';
-  }
-  if (typeof value === 'string') {
-    return !value.isWellFormed() ? 'format' : value.length > PRODUCT_OBJECT_LIMITS.text ? 'tooMany' : null;
-  }
-  if (typeof value !== 'object') {
-    return 'type';
-  }
-  if (depth > PRODUCT_OBJECT_LIMITS.depth) {
-    return 'depth';
-  }
-  const children = Array.isArray(value) ? value : Object.entries(value);
-  if (children.length > PRODUCT_OBJECT_LIMITS.list && Array.isArray(value)) {
-    return 'tooMany';
-  }
-  for (const child of children) {
-    if (!Array.isArray(value) && isForbiddenKey((child as [string, unknown])[0])) {
-      return 'forbiddenKey';
-    }
-    const problem = walk(Array.isArray(value) ? child : (child as [string, unknown])[1], depth + 1, count);
-    if (problem !== null) {
-      return problem;
-    }
-  }
-  return null;
-}
+/** A JSON object whose members are anything JSON (see `looseObject`): it is never stored or passed to the database as it is, the lines reduce it to an allowlist (`sales.lines.ts`). */
+export type LooseObject = LooseJsonObject;
 
 /**
  * The product object of a line, of a modifier or of a selection of a menu: the one place that accepts fields it does not know (the clients send the whole product, as they always did). It is bounded: JSON types only, at most
  * {@link PRODUCT_OBJECT_LIMITS} deep, with that many values and texts, and never a key that starts with `$` or has a `.`. Nothing of it reaches the database but what `reduceLine` keeps by its allowlist.
  */
-export const looseProduct: Schema<LooseObject, false> = Object.freeze({
-  optional: false as const,
-  parse: ((value, path, context) => {
-    if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-      return context.report(path, 'type');
-    }
-    const problem = walk(value, 1, { nodes: 0 });
-    return problem === null ? (value as LooseObject) : context.report(path, problem === 'depth' ? 'tooDeep' : problem);
-  }) as Schema<LooseObject, false>['parse'],
-});
+export const looseProduct: Schema<LooseObject, false> = looseObject(PRODUCT_OBJECT_LIMITS);
 
 /** An amount that cannot be negative (the credit of a card used to pay): a negative one would add credit to a card instead of taking it. */
 const nonNegativeMoney = number({ min: 0, max: 1_000_000_000 });

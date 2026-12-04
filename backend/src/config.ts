@@ -154,6 +154,8 @@ export interface Config {
   readonly rateLimitStoreCatalogWritePerStore: number;
   /** Writes of the sales (creation, amendment, refund, cancellation and deletion) allowed to a store key per minute (`RATE_LIMIT_STORE_SALES_WRITE_PER_STORE`): a till back online may send the sales of days. */
   readonly rateLimitStoreSalesWritePerStore: number;
+  /** Writes of the state of the tables (the bill of a table, its deletion) allowed to a store key per minute (`RATE_LIMIT_STORE_TABLE_STATES_WRITE_PER_STORE`): a till sends the bill again after every operation on a table. */
+  readonly rateLimitStoreTableStatesWritePerStore: number;
   /** Creations of invoices (sales of type `invoice`) allowed to a store key per minute (`RATE_LIMIT_STORE_INVOICES_PER_STORE`): every invoice takes a number and may go to the send queue. */
   readonly rateLimitStoreInvoicesPerStore: number;
   /** Invoices a store key may create in a UTC day before an alert is raised (`STORE_INVOICE_ALERT_PER_DAY`). Nothing is refused. */
@@ -190,6 +192,10 @@ export interface Config {
   readonly rateLimitDiagnosticsExportPerUser: number;
   /** CSV exports of the electronic documents in error per minute allowed to a user (`RATE_LIMIT_ERROR_DOCUMENTS_EXPORT_PER_USER`). */
   readonly rateLimitErrorDocumentsExportPerUser: number;
+  /** CSV and ZIP exports of the documents of a group per minute allowed to a user (`RATE_LIMIT_DOCUMENTS_EXPORT_PER_USER`). */
+  readonly rateLimitDocumentsExportPerUser: number;
+  /** Calculation previews of a document per minute allowed to a user (`RATE_LIMIT_DOCUMENTS_PREVIEW_PER_USER`): the form asks for one at every change. */
+  readonly rateLimitDocumentsPreviewPerUser: number;
   /** Imports of the tobacco price list per hour allowed to a user (`RATE_LIMIT_TOBACCOS_IMPORT_PER_USER`). */
   readonly rateLimitTobaccosImportPerUser: number;
   /** Company lookups on Cerved per minute allowed to a user (`RATE_LIMIT_CERVED_LOOKUP_PER_USER`): each is two paid calls to the provider. */
@@ -1095,6 +1101,7 @@ export function loadConfig(env: Env): Config {
   const rateLimitStoreKeyAdminPerUser = readInteger(env, issues, 'RATE_LIMIT_STORE_KEY_ADMIN_PER_USER', 20, 1, 100000);
   const rateLimitStoreCatalogWritePerStore = readInteger(env, issues, 'RATE_LIMIT_STORE_CATALOG_WRITE_PER_STORE', 120, 1, 1_000_000);
   const rateLimitStoreSalesWritePerStore = readInteger(env, issues, 'RATE_LIMIT_STORE_SALES_WRITE_PER_STORE', 600, 1, 1_000_000);
+  const rateLimitStoreTableStatesWritePerStore = readInteger(env, issues, 'RATE_LIMIT_STORE_TABLE_STATES_WRITE_PER_STORE', 300, 1, 1_000_000);
   const rateLimitStoreInvoicesPerStore = readInteger(env, issues, 'RATE_LIMIT_STORE_INVOICES_PER_STORE', 60, 1, 1_000_000);
   const storeInvoiceAlertPerDay = readInteger(env, issues, 'STORE_INVOICE_ALERT_PER_DAY', 500, 1, 1_000_000);
   const storeCreditAlertPerOperation = readInteger(env, issues, 'STORE_CREDIT_ALERT_PER_OPERATION', 500, 1, 1_000_000_000);
@@ -1113,6 +1120,8 @@ export function loadConfig(env: Env): Config {
   const publicApiUsageFlushSeconds = readInteger(env, issues, 'PUBLIC_API_USAGE_FLUSH_SECONDS', 30, 1, 3600);
   const rateLimitDiagnosticsExportPerUser = readInteger(env, issues, 'RATE_LIMIT_DIAGNOSTICS_EXPORT_PER_USER', 5, 1, 100000);
   const rateLimitErrorDocumentsExportPerUser = readInteger(env, issues, 'RATE_LIMIT_ERROR_DOCUMENTS_EXPORT_PER_USER', 5, 1, 100000);
+  const rateLimitDocumentsExportPerUser = readInteger(env, issues, 'RATE_LIMIT_DOCUMENTS_EXPORT_PER_USER', 5, 1, 100000);
+  const rateLimitDocumentsPreviewPerUser = readInteger(env, issues, 'RATE_LIMIT_DOCUMENTS_PREVIEW_PER_USER', 60, 1, 100000);
   const rateLimitTobaccosImportPerUser = readInteger(env, issues, 'RATE_LIMIT_TOBACCOS_IMPORT_PER_USER', 5, 1, 100000);
   const rateLimitCervedLookupPerUser = readInteger(env, issues, 'RATE_LIMIT_CERVED_LOOKUP_PER_USER', 10, 1, 100000);
   const rateLimitCervedLookupPerUserDaily = readInteger(env, issues, 'RATE_LIMIT_CERVED_LOOKUP_PER_USER_DAILY', 200, 1, 1_000_000);
@@ -1215,6 +1224,7 @@ export function loadConfig(env: Env): Config {
     rateLimitStoreKeyAdminPerUser === undefined ||
     rateLimitStoreCatalogWritePerStore === undefined ||
     rateLimitStoreSalesWritePerStore === undefined ||
+    rateLimitStoreTableStatesWritePerStore === undefined ||
     rateLimitStoreInvoicesPerStore === undefined ||
     storeInvoiceAlertPerDay === undefined ||
     storeCreditAlertPerOperation === undefined ||
@@ -1233,6 +1243,8 @@ export function loadConfig(env: Env): Config {
     publicApiUsageFlushSeconds === undefined ||
     rateLimitDiagnosticsExportPerUser === undefined ||
     rateLimitErrorDocumentsExportPerUser === undefined ||
+    rateLimitDocumentsExportPerUser === undefined ||
+    rateLimitDocumentsPreviewPerUser === undefined ||
     rateLimitTobaccosImportPerUser === undefined ||
     rateLimitCervedLookupPerUser === undefined ||
     rateLimitCervedLookupPerUserDaily === undefined ||
@@ -1305,6 +1317,7 @@ export function loadConfig(env: Env): Config {
     rateLimitStoreKeyAdminPerUser,
     rateLimitStoreCatalogWritePerStore,
     rateLimitStoreSalesWritePerStore,
+    rateLimitStoreTableStatesWritePerStore,
     rateLimitStoreInvoicesPerStore,
     storeInvoiceAlertPerDay,
     storeCreditAlertPerOperation,
@@ -1323,6 +1336,8 @@ export function loadConfig(env: Env): Config {
     publicApiUsageFlushSeconds,
     rateLimitDiagnosticsExportPerUser,
     rateLimitErrorDocumentsExportPerUser,
+    rateLimitDocumentsExportPerUser,
+    rateLimitDocumentsPreviewPerUser,
     rateLimitTobaccosImportPerUser,
     rateLimitCervedLookupPerUser,
     rateLimitCervedLookupPerUserDaily,

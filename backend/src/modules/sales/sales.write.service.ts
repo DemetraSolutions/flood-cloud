@@ -16,7 +16,6 @@ import type { StoreContextService } from '../store-context/store-context.service
 import { createCardsRepository } from '../fidelity-cards/fidelity-cards.repository.ts';
 import { createContactsRepository } from '../contacts/contacts.repository.ts';
 import type { NumberingService } from '../document-numbering/numbering.service.ts';
-import { fiscalYearOf } from '../document-numbering/numbering.resolve.ts';
 import { scaleForState } from '../loyalty/loyalty.compute.ts';
 import type { LoyaltyAnomaly, LoyaltyEffects, LoyaltyState } from '../loyalty/loyalty.compute.ts';
 import type { LoyaltyService } from '../loyalty/loyalty.service.ts';
@@ -31,7 +30,6 @@ import type { LineIssue } from './sales.lines.ts';
 import { productIdsOf, stockEntriesOf } from './sales.lines.ts';
 import {
   FLOOD_CLOUD_VERSION,
-  FUTURE_TOLERANCE_MS,
   MAX_KEPT,
   bodyHashOf,
   buildSale,
@@ -59,9 +57,9 @@ import {
   versionOf,
 } from './sales.document.ts';
 import type { SaleActor, SaleAnomaly } from './sales.document.ts';
-import { buildInvoiceDocument, hubOf, invoiceTypeOf, invoiceViewOf, isHubAllowed, queueRecordOf } from './sales.invoice.ts';
+import { buildInvoiceDocument, hubOf, invoiceTypeOf, invoiceViewOf, invoiceWindowOf, isHubAllowed, queueRecordOf } from './sales.invoice.ts';
 import type { InvoiceGuard } from './sales.invoice.guard.ts';
-import { reduceInvoiceXml } from './sales.invoice.xml.ts';
+import { reduceInvoiceXml, withDeliveryNotes } from './sales.invoice.xml.ts';
 import type { SaleInvoiceView } from './sales.invoice.ts';
 import { createInvoiceRepository } from './sales.invoice.repository.ts';
 import type { InvoiceRepository } from './sales.invoice.repository.ts';
@@ -121,6 +119,59 @@ export interface SaleDeletedNotice {
   readonly timestampId: string;
 }
 
+/**
+ * What the invoice made by hand in the backoffice (step DOC4a) asks of the creation of its sale, besides the body: the sale is the same one the till makes, and the totals, the warehouse and the document are the ones of the engine of the documents.
+ */
+export interface SaleExtras {
+  /** The totals were calculated by the server (`floodCloud.totalsBy`): the check of the sale then follows the rounding of the electronic invoice (`serverCheck`). */
+  readonly totalsBy?: 'server';
+  /** The invoice is paid with split payment (`floodCloud.splitPayment`): the payments of the sale are the total less the tax, and the check of the sale judges them against that amount. */
+  readonly splitPayment?: true;
+  /** The sectional the number of the invoice is given in (one of the company); the one of the point of sale, else the one of the cash desks, when absent. */
+  readonly prefixSuffix?: string;
+  /** The warehouse the sale moves and the rule of the movements (`null` for the ones of the cash desks), kept in `floodCloud.warehouse` so every later operation of the sale moves the same one. */
+  readonly warehouse?: { readonly storageId: ObjectId | null; readonly ruleId: string | null };
+  /**
+   * Called with the document of the invoice as it will be saved, inside the transaction and before it is inserted: it may throw to refuse (the transaction is then undone, nothing is made, no number is consumed). `queued` is `true` when the document is meant for the send
+   * queue.
+   */
+  readonly beforeInvoice?: (document: Document, queued: boolean) => void;
+  /**
+   * The invoice gathers sources that were already moved by their own documents (delivery notes that unloaded the warehouse, receipts that sold their goods): the sale moves nothing, now or in any later operation (`floodCloud.noWarehouse`).
+   */
+  readonly noWarehouse?: true;
+  /** The invoice is a deferred one made from delivery notes (`TD24`): its type is allowed without unpaid sales to gather. */
+  readonly deferred?: true;
+  /** The unpaid sales the invoice gathers may have no customer (they then go to the customer of the invoice); the ones that have one must have the one of the invoice. The till never asks for it. */
+  readonly gatherCustomerless?: true;
+  /** The delivery notes a deferred invoice is made from, as `DatiGenerali.DatiDDT` entries: written by the server into the `XML` of the document (the till's `xml` never carries them). */
+  readonly deliveryNotes?: readonly Document[];
+  /** What the invoice gathers besides unpaid sales, kept in the `metadata` of its document (`deliveryIds`, `fromDocumentId`). */
+  readonly gathered?: { readonly deliveryIds?: readonly string[]; readonly fromDocumentId?: string };
+  /**
+   * Called inside the transaction of the invoice, after its document is inserted and before it is committed, over the databases joined to it: the place to mark what the invoice gathered. It may throw to refuse (the transaction is undone: no sale, no document, no number).
+   * The transaction may be repeated by the driver after a conflict, so it must read the state it works on every time it is called.
+   */
+  readonly afterInvoice?: (tx: { readonly databases: Databases; readonly documentId: ObjectId; readonly at: Date }) => Promise<void>;
+}
+
+/** What a revision of the invoice of a sale brings (`doc/Tasks.md` step DOC4c): the body the engine of the documents made, and the two moves on the document, done inside the transaction of the sale. */
+export interface InvoiceRevision {
+  /** The new body of the sale, in the shape of its creation (the `timestampId` is ignored: the sale keeps its own). Its date, payments, note and, when `lines` is on, its lines and totals replace the ones of the sale. */
+  readonly body: CreateSaleBody;
+  /** `true` replaces the lines, the totals and the discount of the sale with the ones of `body`; `false` (an invoice that gathers delivery notes or sales) keeps them and changes the rest only. */
+  readonly lines: boolean;
+  /** Split payment of the invoice, as for the creation (the warehouse the sale already moves with is kept as it is). */
+  readonly extras: Pick<SaleExtras, 'splitPayment'>;
+  /**
+   * Called inside the transaction, with the sale as it will be saved: writes the document of the invoice (guarded by what the caller read, so a stale one is `412`) and returns the number it has now (`null` for a number of the legacy that is kept as it is: the reference of the sale is then left alone). It may throw to refuse (the transaction is undone, the sale and its warehouse
+   * and cards with it). The transaction may be repeated by the driver, so it must read the state it works on every time it is called.
+   */
+  readonly writeDocument: (tx: { readonly databases: Databases; readonly sale: Document; readonly at: Date }) => Promise<{ readonly number: number | null; readonly prefixSuffix: string; readonly year: number }>;
+  /** Called inside the transaction as its **last** step, once the sale is written: takes the record of the document out of the send queue. It may throw to refuse (`409`: the worker holds it). */
+  readonly release: () => Promise<void>;
+}
+
 /** The business rules of the sales the points of sale (and, later, the backoffice) write. Nothing here is refused for a business rule: the till is right, the server records what differs. */
 export interface SalesWriteService {
   /**
@@ -130,9 +181,10 @@ export interface SalesWriteService {
    *
    * A key whose sale was deleted (the tombstone of the deletion) is never made again: the answer is `{ created: false, result: { status: 'deleted', saleId, timestampId } }`, with no effect at all.
    *
+   * @param extras What the invoice of the backoffice asks for (step DOC4a): the engine's totals, the sectional, the warehouse and the check of the document before it is saved.
    * @throws {AppError} `SERVICE_UNAVAILABLE` when the unique index of the key of the sales could not be created (no sale is saved without it).
    */
-  create(ctx: SalesWriteContext, body: CreateSaleBody): Promise<{ readonly created: boolean; readonly result: SaleCreated | SaleDeletedNotice }>;
+  create(ctx: SalesWriteContext, body: CreateSaleBody, extras?: SaleExtras): Promise<{ readonly created: boolean; readonly result: SaleCreated | SaleDeletedNotice }>;
   /**
    * Amends a sale: the payments (merged), the customer, the loyalty card, the fiscal receipt, the lottery code and the operator. The lines and totals never change. A change of customer, card or credit reconciles the loyalty; the same patch again writes nothing.
    *
@@ -140,6 +192,14 @@ export interface SalesWriteService {
    * @throws {AppError} `NOT_FOUND` (not a sale of this point of sale), `PRECONDITION_FAILED` when `expected` is not the version of the sale.
    */
   amend(ctx: SalesWriteContext, id: ObjectId, body: PatchSaleBody, expected: string | null): Promise<StoreSaleView>;
+  /**
+   * Revises the invoice of a sale (step DOC4c): the lines and totals (unless `revision.lines` is off), the payments, the note and the date are replaced, the check of the sale (`serverCheck`) is made again and the warehouse and the loyalty cards are brought to the new state **as the same
+   * sale** (`stock.reconcileOrigin`, `reconcileSaleLoyalty`: only the difference with what the sale already did is written, never a second unload), all in one transaction together with the document of the invoice (`revision.writeDocument`) and, last, the release of its record in the send queue.
+   *
+   * @param id The sale (the `saleId` of the document).
+   * @throws {AppError} `NOT_FOUND` (not a sale of this point of sale), `CONFLICT` (`fiscalState` `canceled` or `refunded`, `receiptType` `invoice` missing, `payments` `refillNotCovered`), `FORBIDDEN` (a change of the credit of an advanced card without the right to change the cards), and whatever the document hooks throw.
+   */
+  reviseInvoice(ctx: SalesWriteContext, id: ObjectId, revision: InvoiceRevision): Promise<StoreSaleView>;
   /**
    * Adds a refund (whole or partial, repeatable): the same `timestampId` returns the refund already registered. The warehouse loads back the quantities returned and the loyalty takes away the points in proportion.
    *
@@ -218,8 +278,14 @@ export interface SalesWriteDeps {
 /** Most elements `refund[]` of a sale may have: a bound of the size of the document, not a rule of the business (a cancellation is one of them). */
 export const MAX_REFUNDS = 200;
 
-const OPERATIONS = ['create', 'amend', 'refund', 'cancel', 'delete'] as const;
+const OPERATIONS = ['create', 'amend', 'revise', 'refund', 'cancel', 'delete'] as const;
 type Operation = (typeof OPERATIONS)[number];
+
+/** The fields of a sale a revision of its invoice always replaces: the payments, the date and the note. */
+const REVISED_HEADER_FIELDS: readonly string[] = ['cashAmount', 'electronicAmount', 'ticketsAmount', 'tickets', 'chequeAmount', 'paymentDiscountAmount', 'unpaid', 'paymentTypeId', 'specificPayments', 'posTerminalId', 'date', 'savedCheckoutsNote'];
+
+/** The fields of a sale a revision of its invoice replaces only when it replaces the lines: the lines, the discount on the whole and the totals. */
+const REVISED_LINE_FIELDS: readonly string[] = ['products', 'adjustmentType', 'discountType', 'discountPercentage', 'discountValue', 'finalTotalTaxableWithoutDiscount', 'finalTotalTaxWithoutDiscount', 'finalTotalTaxable', 'finalTotalTax', 'finalTotalCheckout', 'finalTotalCheckoutWithoutDiscount'];
 
 const isObject = (raw: unknown): raw is Document => typeof raw === 'object' && raw !== null && !Array.isArray(raw) && !(raw instanceof ObjectId) && !(raw instanceof Date);
 
@@ -318,7 +384,7 @@ export function createSalesWriteService(deps: SalesWriteDeps): SalesWriteService
    * and the document with the copies of the company and of the customer read from the database and the `XML` of the till checked by domain. The sale keeps the reference in `floodCloud.invoice` and the anomalies. `degraded` is the last attempt of a till after a lost race on the unpaid sales:
    * it gathers none and says so.
    */
-  const makeInvoice = async (tx: Tx, ctx: SalesWriteContext, body: CreateSaleBody, sale: Document, at: Date, degraded: boolean): Promise<{ readonly sale: Document; readonly invoice: InvoiceOutcome | null }> => {
+  const makeInvoice = async (tx: Tx, ctx: SalesWriteContext, body: CreateSaleBody, sale: Document, at: Date, degraded: boolean, extras: SaleExtras): Promise<{ readonly sale: Document; readonly invoice: InvoiceOutcome | null }> => {
     const found: SaleAnomaly[] = [];
     const problems: ErrorDetail[] = [];
     const store = isStoreCaller(ctx.caller);
@@ -345,16 +411,15 @@ export function createSalesWriteService(deps: SalesWriteDeps): SalesWriteService
       return { sale: withFound(), invoice: null };
     }
     // The date of an invoice is in a window: not before the 1st of January of the previous year (time zone of the point of sale), not after tomorrow. Outside it nothing is numbered.
-    const fiscal = fiscalYearOf(at, await tx.invoices.findTimeZone(ctx.caller, ctx.access, ctx.companyId, ctx.placeId));
-    const windowStart = fiscalYearOf(new Date(fiscal.start.getTime() - 1), fiscal.timeZone).start;
-    if (body.date.getTime() < windowStart.getTime() || body.date.getTime() > at.getTime() + FUTURE_TOLERANCE_MS) {
+    const window = invoiceWindowOf(at, await tx.invoices.findTimeZone(ctx.caller, ctx.access, ctx.companyId, ctx.placeId));
+    if (body.date.getTime() < window.from.getTime() || body.date.getTime() > window.to.getTime()) {
       refuse(ctx, [{ field: 'date', issue: 'outOfRange' }]);
       found.push(invoiceAnomaly(at, 'invoiceDateOutOfRange'));
       return { sale: withFound(), invoice: null };
     }
     const requested = [...new Map((body.unpaidSaleIds ?? []).map((id) => [id.toHexString(), id])).values()];
     const type = invoiceTypeOf(body.invoice?.type, requested.length > 0);
-    if (type === 'TD24' && requested.length === 0) {
+    if (type === 'TD24' && requested.length === 0 && extras.deferred !== true) {
       problems.push({ field: 'invoice.type', issue: 'incorrect' });
       found.push(invoiceAnomaly(at, 'invoiceTypeWithoutUnpaid'));
     }
@@ -381,7 +446,7 @@ export function createSalesWriteService(deps: SalesWriteDeps): SalesWriteService
       found.push(invoiceAnomaly(at, 'unpaidSaleRace', { ids: requested.map((id) => id.toHexString()) }));
     } else if (requested.length > 0) {
       const scope: Document = store ? { placeId: { $in: [ctx.placeId, ctx.placeId.toHexString()] } } : salesPerimeter((ctx.caller as AuthPrincipal).scope);
-      const criteria = { companyId: ctx.companyId, customerId: contactId!, scope };
+      const criteria = { companyId: ctx.companyId, customerId: contactId!, scope, ...(extras.gatherCustomerless === true ? { customerless: true as const } : {}) };
       const valid = await tx.repo.findGatherable(ctx.caller, ctx.access, requested, criteria);
       const validHex = new Set(valid.map((id) => id.toHexString()));
       const invalid = requested.filter((id) => !validHex.has(id.toHexString()));
@@ -397,7 +462,7 @@ export function createSalesWriteService(deps: SalesWriteDeps): SalesWriteService
       }
       gathered.push(...valid.map((id) => id.toHexString()));
     }
-    const reservation = await tx.numbering.reserveNumber(ctx.caller, ctx.access, { companyId: ctx.companyId, placeId: ctx.placeId, series: 'invoice', date: body.date });
+    const reservation = await tx.numbering.reserveNumber(ctx.caller, ctx.access, { companyId: ctx.companyId, placeId: ctx.placeId, series: 'invoice', date: body.date, ...(extras.prefixSuffix === undefined ? {} : { prefixSuffix: extras.prefixSuffix }) });
     found.push(...reservation.anomalies.map((anomaly) => invoiceAnomaly(at, anomaly.code)));
     // The progressive of the sending only for an invoice that goes to the queue (the others consume none).
     const progressive = send ? await tx.numbering.reserveSendProgressive(ctx.caller, ctx.access, { companyId: ctx.companyId, placeId: ctx.placeId, date: body.date }) : null;
@@ -410,14 +475,17 @@ export function createSalesWriteService(deps: SalesWriteDeps): SalesWriteService
       type,
       company,
       counterpart,
-      storageId: await tx.invoices.findCashStorage(ctx.caller, ctx.access, ctx.placeId),
-      xml: reduced.xml,
+      storageId: extras.warehouse?.storageId ?? (await tx.invoices.findCashStorage(ctx.caller, ctx.access, ctx.placeId)),
+      xml: withDeliveryNotes(reduced.xml, extras.deliveryNotes),
       unpaidIds: gathered,
+      ...(extras.gathered === undefined ? {} : { gathered: extras.gathered }),
       sendStatus: hub === null ? null : 'notQueued',
       groupId: send ? ctx.access.groupId : null,
       now: at,
     });
+    extras.beforeInvoice?.(document, send);
     await tx.invoices.insert(ctx.caller, ctx.access, document);
+    await extras.afterInvoice?.({ databases: tx.databases, documentId, at });
     const marked = withFound();
     const cloud = marked['floodCloud'] as Document;
     return {
@@ -492,8 +560,16 @@ export function createSalesWriteService(deps: SalesWriteDeps): SalesWriteService
     if (sale['fiscalState'] === 'canceled') {
       return null;
     }
+    // An invoice that gathers what already moved the warehouse (step DOC4b) moves nothing.
+    if (recordOf(sale['floodCloud'])['noWarehouse'] === true) {
+      return null;
+    }
     const { unload, load } = stockEntriesOf(listOf(sale['products']), returnedByLine(sale));
-    return { companyId: ctx.companyId, placeId: ctx.placeId, date, unload: unload as StockLine[], load: load as StockLine[] };
+    // The warehouse an invoice of the backoffice chose (step DOC4a): the same one for every operation of the sale.
+    const chosen = recordOf(recordOf(sale['floodCloud'])['warehouse']);
+    const storageId = objectIdOrNull(chosen['storageId']);
+    const ruleId = textOrNull(chosen['ruleId']);
+    return { companyId: ctx.companyId, placeId: ctx.placeId, date, unload: unload as StockLine[], load: load as StockLine[], ...(storageId === null ? {} : { storageId }), ...(ruleId === null ? {} : { ruleId }) };
   };
 
   /**
@@ -691,7 +767,7 @@ export function createSalesWriteService(deps: SalesWriteDeps): SalesWriteService
   };
 
   /** One attempt of the creation: finds the sale of the key or makes it, all in one transaction. */
-  const createOnce = async (ctx: SalesWriteContext, body: CreateSaleBody, degraded: boolean): Promise<{ readonly created: boolean; readonly sale: Document | null; readonly deleted: ObjectId | null; readonly fidelity: SaleFidelity | null; readonly userId: ObjectId | null; readonly applied: LoyaltyEffects | null; readonly invoice: InvoiceOutcome | null }> =>
+  const createOnce = async (ctx: SalesWriteContext, body: CreateSaleBody, degraded: boolean, extras: SaleExtras): Promise<{ readonly created: boolean; readonly sale: Document | null; readonly deleted: ObjectId | null; readonly fidelity: SaleFidelity | null; readonly userId: ObjectId | null; readonly applied: LoyaltyEffects | null; readonly invoice: InvoiceOutcome | null }> =>
     run(ctx, async (tx) => {
       const at = nowDate();
       const hash = bodyHashOf(body);
@@ -716,8 +792,26 @@ export function createSalesWriteService(deps: SalesWriteDeps): SalesWriteService
       const operator = await operatorOf(ctx, body.operatorId);
       const id = newId();
       const built = buildSale({ body, id, companyId: ctx.companyId, placeId: ctx.placeId, userId: operator.userId, now: at, catalog, contact, customerNamed: body.customer !== undefined && body.customer !== null, createdBy: actorOf(ctx), operatorAnomalies: operator.anomalies });
-      const check = serverCheckOf(built.sale, built.lineIssues, at);
-      const sale: Document = { ...built.sale, floodCloud: { v: FLOOD_CLOUD_VERSION, key: saleKeyOf(ctx.placeId, body.timestampId), createdBy: actorOf(ctx), bodyHash: hash, serverCheck: check, anomalies: [], loyalty: { applied: null, full: null, cardCode: null }, operations: [], legacy: null, cancellation: null } };
+      const check = serverCheckOf(built.sale, built.lineIssues, at, { engine: extras.totalsBy === 'server', splitPayment: extras.splitPayment === true });
+      const sale: Document = {
+        ...built.sale,
+        floodCloud: {
+          v: FLOOD_CLOUD_VERSION,
+          key: saleKeyOf(ctx.placeId, body.timestampId),
+          createdBy: actorOf(ctx),
+          bodyHash: hash,
+          serverCheck: check,
+          anomalies: [],
+          loyalty: { applied: null, full: null, cardCode: null },
+          operations: [],
+          legacy: null,
+          cancellation: null,
+          ...(extras.totalsBy === undefined ? {} : { totalsBy: extras.totalsBy }),
+          ...(extras.splitPayment === undefined ? {} : { splitPayment: true }),
+          ...(extras.noWarehouse === undefined ? {} : { noWarehouse: true }),
+          ...(extras.warehouse === undefined ? {} : { warehouse: { storageId: extras.warehouse.storageId, ruleId: extras.warehouse.ruleId } }),
+        },
+      };
       // The backoffice is refused a refill the payment does not cover (the till keeps the anomaly: it is right).
       refuseIf(ctx, built.anomalies.some((anomaly) => anomaly.code === 'refillNotCovered'), 'payments', 'refillNotCovered');
       const settled = await settle(tx, ctx, sale, { operation: 'create', at, date: body.date, userId: operator.userId, recompute: true, extra: built.anomalies, reference: null });
@@ -727,14 +821,14 @@ export function createSalesWriteService(deps: SalesWriteDeps): SalesWriteService
       let saved: Document = { ...sale, floodCloud: settled.cloud };
       let invoice: InvoiceOutcome | null = null;
       if (body.receiptType === 'invoice') {
-        ({ sale: saved, invoice } = await makeInvoice(tx, ctx, body, saved, at, degraded));
+        ({ sale: saved, invoice } = await makeInvoice(tx, ctx, body, saved, at, degraded, extras));
       }
       await tx.repo.insert(ctx.caller, ctx.access, saved);
       return { created: true, sale: saved, deleted: null, fidelity: await fidelityOf(tx, ctx, saved, settled.applied), userId: operator.userId, applied: settled.applied, invoice };
     });
 
   return {
-    create: async (ctx, body) => {
+    create: async (ctx, body, extras = {}) => {
       // An invoice that is not fiscal makes no number, document or queue record: it asks nothing of the numbering and does not count for the limits of the invoices.
       const isInvoice = body.receiptType === 'invoice' && body.nonFiscal !== true;
       await prepare(ctx, isInvoice);
@@ -745,7 +839,7 @@ export function createSalesWriteService(deps: SalesWriteDeps): SalesWriteService
       let degraded = false;
       for (let attempt = 1; ; attempt += 1) {
         try {
-          outcome = await createOnce(ctx, body, degraded);
+          outcome = await createOnce(ctx, body, degraded, extras);
           break;
         } catch (error) {
           // Two requests with the same key at the same moment: the one that lost starts again and finds what the winner made. Two deferred invoices that gather the same unpaid sales: the one that lost starts again (up to three
@@ -837,7 +931,7 @@ export function createSalesWriteService(deps: SalesWriteDeps): SalesWriteService
           assertCreditRight(ctx);
         }
         const issues = lineIssuesOf(recordOf(sale['floodCloud'])['serverCheck'], listOf(next['products']).length);
-        const saved = await write(tx, ctx, sale, { ...set, updateDate: at, floodCloud: { ...settled.cloud, serverCheck: serverCheckOf(next, issues, at) } });
+        const saved = await write(tx, ctx, sale, { ...set, updateDate: at, floodCloud: { ...settled.cloud, serverCheck: serverCheckOf(next, issues, at, { engine: recordOf(sale['floodCloud'])['totalsBy'] === 'server', splitPayment: recordOf(sale['floodCloud'])['splitPayment'] === true }) } });
         // The card the sale had before: a different one now gets the refills of the sale as credit.
         const before = (recordOf(recordOf(sale['floodCloud'])['loyalty'])['applied'] ?? null) as LoyaltyEffects | null;
         const cardChanged = settled.applied !== null && settled.applied.advanced !== null && (before === null || before.advanced === null || !before.advanced.cardId.equals(settled.applied.advanced.cardId));
@@ -847,6 +941,57 @@ export function createSalesWriteService(deps: SalesWriteDeps): SalesWriteService
         await record(ctx, 'sale.amended', outcome.sale, outcome.userId, { fields: outcome.fields.join(','), anomalies: anomalyCount(outcome.sale) });
         await alertCredit(ctx, outcome.sale, outcome.userId, outcome.alert);
       }
+      return storeSaleView(outcome.sale);
+    },
+
+    reviseInvoice: async (ctx, id, revision) => {
+      await prepare(ctx, true);
+      const outcome = await run(ctx, async (tx) => {
+        const at = nowDate();
+        const found = await load(tx, ctx, id, null);
+        if (found['receiptType'] !== 'invoice' || isNonFiscalSale(found)) {
+          throw new AppError('CONFLICT', { details: [{ field: 'receiptType', issue: 'notInvoice' }] });
+        }
+        if (found['fiscalState'] === 'canceled' || found['fiscalState'] === 'refunded') {
+          throw new AppError('CONFLICT', { details: [{ field: 'fiscalState', issue: found['fiscalState'] }] });
+        }
+        const sale = await adopted(tx, ctx, found, at);
+        const body = revision.body;
+        const catalog = new Map((revision.lines ? await tx.repo.findCatalog(ctx.caller, ctx.access, productIdsOf(body.products)) : []).map((product) => [product._id.toHexString(), product]));
+        const customer = recordOf(sale['customer']);
+        const built = buildSale({ body, id, companyId: ctx.companyId, placeId: ctx.placeId, userId: objectIdOrNull(sale['userId']), now: at, catalog, contact: Object.keys(customer).length === 0 ? null : { copy: customer, trashed: false }, customerNamed: true, createdBy: actorOf(ctx), operatorAnomalies: [] });
+        refuseIf(ctx, built.anomalies.some((anomaly) => anomaly.code === 'refillNotCovered'), 'payments', 'refillNotCovered');
+        const keys = [...REVISED_HEADER_FIELDS, ...(revision.lines ? REVISED_LINE_FIELDS : [])];
+        const set: Document = { ...Object.fromEntries(keys.map((key) => [key, built.sale[key]])), updateDate: at };
+        const next = { ...sale, ...set };
+        const extra = built.anomalies.map((anomaly): SaleAnomaly => ({ ...anomaly, operation: 'revise' }));
+        const settled = await settle(tx, ctx, next, { operation: 'revise', at, date: body.date, userId: objectIdOrNull(sale['userId']), recompute: true, extra, reference: null });
+        // A user who moves the credit of an advanced card (a refill, the credit used) needs also the right to change the cards.
+        if (creditMoved(sale, settled.applied)) {
+          assertCreditRight(ctx);
+        }
+        const before = recordOf(sale['floodCloud']);
+        const engine = revision.lines || before['totalsBy'] === 'server';
+        const splitPayment = revision.extras.splitPayment === true;
+        const issues = revision.lines ? built.lineIssues : lineIssuesOf(before['serverCheck'], listOf(next['products']).length);
+        const { splitPayment: _split, ...cloud } = settled.cloud;
+        const marked: Document = {
+          ...cloud,
+          serverCheck: serverCheckOf(next, issues, at, { engine, splitPayment }),
+          ...(engine ? { totalsBy: 'server' } : {}),
+          ...(splitPayment ? { splitPayment: true } : {}),
+        };
+        // The document is written with the sale as it will be saved; the number it has now is the one the sale keeps a reference to.
+        const written = await revision.writeDocument({ databases: tx.databases, sale: { ...next, floodCloud: marked }, at });
+        if (written.number !== null) {
+          marked['invoice'] = { ...recordOf(marked['invoice']), number: written.number, prefixSuffix: written.prefixSuffix, year: written.year };
+        }
+        const saved = await write(tx, ctx, sale, { ...set, floodCloud: marked });
+        // The last step: the record of the send queue is taken out (the one write that is not in this transaction).
+        await revision.release();
+        return { sale: saved, userId: objectIdOrNull(sale['userId']), fields: Object.keys(set).filter((key) => key !== 'updateDate' && !same(sale[key], set[key])) };
+      });
+      await record(ctx, 'sale.amended', outcome.sale, outcome.userId, { fields: outcome.fields.join(','), anomalies: anomalyCount(outcome.sale) });
       return storeSaleView(outcome.sale);
     },
 

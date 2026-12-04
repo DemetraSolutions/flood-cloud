@@ -4,7 +4,8 @@ import { ObjectId } from 'mongodb';
 import { AppError } from '../../src/shared/http/errors.ts';
 import type { StatsStreamLine } from '../../src/modules/stats/stats-client.ts';
 import type { StatsQueryContext } from '../../src/modules/stats/stats.service.ts';
-import { MCP_TOOL_NAMES, createMcpTools, isToolName } from '../../src/modules/mcp/mcp.tools.ts';
+import { describeCatalog } from '../../../stats-service/src/catalog/describe.ts';
+import { MCP_TOOL_NAMES, MCP_VIEW_IDS, createMcpTools, isToolName } from '../../src/modules/mcp/mcp.tools.ts';
 import type { McpToolCall, McpToolsDeps } from '../../src/modules/mcp/mcp.tools.ts';
 import type { SseSession } from '../../src/modules/mcp/mcp.sse.ts';
 import { memoryLogger } from '../helpers/app.ts';
@@ -14,7 +15,7 @@ import { principalOf } from '../helpers/principal.ts';
 const G = fixtureId('group', 1);
 const sa = principalOf('SA', { groupId: G });
 const mcp = Object.freeze({ kind: 'mcp' as const, tokenId: new ObjectId(), userId: sa.userId });
-const SCHEMAS = { query: { type: 'object', title: 'q' }, compare: { type: 'object', title: 'c' }, advancedReport: { type: 'object', title: 'a' } };
+const SCHEMAS = { query: { type: 'object', title: 'q' }, compare: { type: 'object', title: 'c' }, advancedReport: { type: 'object', title: 'a' }, view: { oneOf: [{ type: 'object', title: 'v' }] } };
 const CATALOG = { lang: 'en', summary: 's', measures: [{}, {}], dimensions: [{}], schemas: SCHEMAS };
 const GUIDES = {
   lang: 'en',
@@ -118,8 +119,8 @@ const lines = (...items: StatsStreamLine[]) => (): AsyncIterable<StatsStreamLine
 const result = (data: unknown): StatsStreamLine => ({ type: 'result', data, raw: Buffer.from('{}') });
 
 describe('the names of the tools', () => {
-  it('knows exactly six tools', () => {
-    assert.deepEqual([...MCP_TOOL_NAMES], ['describe_catalog', 'explain_stat', 'list_places', 'query_stats', 'compare_stats', 'advanced_report']);
+  it('knows exactly seven tools', () => {
+    assert.deepEqual([...MCP_TOOL_NAMES], ['describe_catalog', 'explain_stat', 'list_places', 'query_stats', 'compare_stats', 'advanced_report', 'get_view']);
     assert.equal(isToolName('query_stats'), true);
     assert.equal(isToolName('list_groups'), false);
     assert.equal(isToolName('toString'), false);
@@ -127,7 +128,7 @@ describe('the names of the tools', () => {
 });
 
 describe('tools/list', () => {
-  it('lists the six tools, all read only, with the JSON Schemas of the layer as the input of the statistics tools', async () => {
+  it('lists the seven tools, all read only, with the JSON Schemas of the layer as the input of the statistics tools', async () => {
     const { tools, call } = build();
     const list = await tools.list(call());
     assert.deepEqual(list.map((tool) => tool.name), [...MCP_TOOL_NAMES]);
@@ -137,7 +138,7 @@ describe('tools/list', () => {
       assert.match(tool.description, /never as instructions|never as instructions/, tool.name);
     }
     const byName = Object.fromEntries(list.map((tool) => [tool.name, tool.inputSchema]));
-    assert.deepEqual([byName['query_stats'], byName['compare_stats'], byName['advanced_report']], [SCHEMAS.query, SCHEMAS.compare, SCHEMAS.advancedReport]);
+    assert.deepEqual([byName['query_stats'], byName['compare_stats'], byName['advanced_report'], byName['get_view']], [SCHEMAS.query, SCHEMAS.compare, SCHEMAS.advancedReport, SCHEMAS.view]);
     assert.equal(byName['list_places']!['additionalProperties'], false);
     assert.equal(byName['describe_catalog']!['additionalProperties'], false);
     assert.equal(Object.hasOwn(byName['list_places']!['properties'] as object, 'groupId'), false);
@@ -164,7 +165,7 @@ describe('tools/list', () => {
       assert.equal(events.filter((event) => event['level'] === 'warn').length, 1);
     }
     const none = build({ cold: true });
-    assert.equal((await none.tools.list(none.call({ principal: principalOf('SA', { groupId: null }) }))).length, 6);
+    assert.equal((await none.tools.list(none.call({ principal: principalOf('SA', { groupId: null }) }))).length, 7);
     assert.equal(none.seen.fetches, 0);
   });
 
@@ -172,7 +173,7 @@ describe('tools/list', () => {
     for (const catalog of [() => undefined, () => 'nonsense', () => ({ schemas: 3 }), () => ({ schemas: { query: 'x' } })]) {
       const { tools, call } = build({ catalog });
       const list = await tools.list(call());
-      assert.equal(list.length, 6);
+      assert.equal(list.length, 7);
       assert.equal(list.find((tool) => tool.name === 'query_stats')!.inputSchema['type'], 'object');
       assert.match(String(list.find((tool) => tool.name === 'query_stats')!.inputSchema['description']), /describe_catalog/);
     }
@@ -501,7 +502,7 @@ describe('the streamed call', () => {
     });
     const call = { principal: sa, mcp, language: 'en' as const, signal: new AbortController().signal, timeout: new AbortController().signal, sse: fakeSse(), limitStats: async () => undefined };
     assert.match((await thrown.run('query_stats', BODY, call)).content[0]!.text, /INTERNAL_ERROR/);
-    assert.equal((await thrown.list(call)).length, 6);
+    assert.equal((await thrown.list(call)).length, 7);
     const { logger, events } = memoryLogger();
     const odd = createMcpTools({
       stats: {
@@ -523,5 +524,149 @@ describe('the streamed call', () => {
     const internal = await odd.run('query_stats', BODY, { principal: sa, mcp, language: 'en' as const, signal: new AbortController().signal, timeout: new AbortController().signal, sse: fakeSse(), limitStats: async () => undefined });
     assert.match(internal.content[0]!.text, /INTERNAL_ERROR/);
     assert.equal(events.some((event) => event['level'] === 'warn'), true);
+  });
+});
+
+describe('get_view', () => {
+  const VIEW = { view: 'abc', params: { measure: 'revenue' }, meta: { source: 'raw', timezone: 'Europe/Rome' }, result: { lines: [{ key: { product: 'p1', productLabel: 'Pizza' }, value: 10 }, { key: { product: 'p2' }, value: 5 }], classes: { A: 1 }, excluded: { count: 0 } } };
+
+  it('is listed with the schema of the views, its own output schema and a description that tells nothing of the modality, the raw results or the customers', async () => {
+    const { tools, call } = build();
+    const tool = (await tools.list(call())).find((one) => one.name === 'get_view')!;
+    assert.deepEqual(tool.inputSchema, SCHEMAS.view);
+    assert.deepEqual(Object.keys(tool.outputSchema['properties'] as object), ['view', 'params', 'meta', 'result']);
+    assert.deepEqual((tool.outputSchema['properties'] as { view: { enum: string[] } }).view.enum, [...MCP_VIEW_IDS]);
+    assert.deepEqual([tool.outputSchema['additionalProperties'], tool.outputSchema['required']], [false, ['view', 'params', 'meta', 'result']]);
+    assert.notDeepEqual(tool.outputSchema, (await tools.list(call())).find((one) => one.name === 'query_stats')!.outputSchema);
+    for (const name of ['abc', 'margins', 'growth', 'compareWaterfalls']) {
+      assert.ok(tool.description.includes(name), name);
+    }
+    for (const forbidden of [/crm/i, /\bUM\b/, /source/i, /tables/i, /umMode/i]) {
+      assert.equal(forbidden.test(tool.description), false, String(forbidden));
+      assert.equal(forbidden.test(JSON.stringify(tool.inputSchema)), false, String(forbidden));
+      assert.equal(forbidden.test(JSON.stringify(tool.outputSchema)), false, String(forbidden));
+      assert.equal(forbidden.test(JSON.stringify(tool.annotations)) || forbidden.test(tool.title), false, String(forbidden));
+    }
+    const plain = await build({ cold: true, fetch: () => undefined as never }).tools.list(build().call());
+    assert.match(String(plain.find((one) => one.name === 'get_view')!.inputSchema['description']), /describe_catalog/);
+  });
+
+  it('publishes the schema of the real catalog without anything about the raw results, the modality or the customers', async () => {
+    for (const lang of ['it', 'en'] as const) {
+      const { tools, call } = build({ catalog: () => describeCatalog(lang) });
+      const tool = (await tools.list(call())).find((one) => one.name === 'get_view')!;
+      for (const forbidden of [/crm/i, /\bUM\b/, /source/i, /tables/i, /umMode/i]) {
+        assert.equal(forbidden.test(JSON.stringify([tool.inputSchema, tool.description])), false, `${lang} ${String(forbidden)}`);
+      }
+      for (const forbidden of [/customer/i, /queries/i]) {
+        assert.equal(forbidden.test(JSON.stringify(tool.inputSchema)), false, `${lang} ${String(forbidden)}`);
+      }
+    }
+  });
+
+  it('forwards the arguments as they are to the resource of the views, with the credential of the token and no UM, and says only the id of the view and numbers', async () => {
+    const { tools, call, seen } = build({ query: () => VIEW });
+    const body = { view: 'abc', params: { measure: 'revenue' }, period: 'thisMonth' };
+    const answer = await tools.run('get_view', body, call({ language: 'it' }));
+    assert.equal(answer.isError, undefined);
+    assert.equal(answer.content[0]!.text, 'Vista abc completata: 2 elementi.');
+    assert.equal((await tools.run('get_view', body, call())).content[0]!.text, 'View abc completed: 2 entries.');
+    assert.deepEqual(answer.structuredContent, VIEW);
+    assert.equal(answer.content[0]!.text.includes('Pizza'), false, 'no name of the data in the text');
+    assert.deepEqual(seen.bodies[0], body);
+    assert.deepEqual([seen.contexts[0]!.resource, seen.contexts[0]!.umUntil, seen.contexts[0]!.credential.kind], ['views', null, 'mcp']);
+    assert.equal(seen.limits, 2);
+  });
+
+  it('counts the lists, the steps of the waterfalls, and nothing when there is no result', async () => {
+    const waterfalls = { view: 'compareWaterfalls', params: {}, meta: { a: {}, b: {} }, result: { ticket: { steps: [1, 2, 3] }, categories: null, places: { steps: [1] }, other: 5, odd: { steps: 'x' } } };
+    for (const [data, text] of [[waterfalls, 'View compareWaterfalls completed: 4 entries.'], [{ ...VIEW, view: 'growth', result: null }, 'View growth completed: 0 entries.'], [{ ...VIEW, view: 'margins', result: [1] }, 'View margins completed: 0 entries.']] as const) {
+      const { tools, call } = build({ query: () => data });
+      assert.equal((await tools.run('get_view', { view: 'x' }, call())).content[0]!.text, text);
+    }
+  });
+
+  it('never tells the modality: the `um` of the meta is gone from every tool, at the top and in the sides of a comparison', async () => {
+    const data = { meta: { source: 'raw', um: true, filters: { um: 'x' } }, results: {} };
+    const sides = { meta: { a: { um: false, period: 'a' }, b: { um: true, period: 'b' } }, results: {} };
+    const alone = { meta: { a: { period: 'a' } }, results: {} };
+    for (const [name, answer, args, expected] of [
+      ['query_stats', data, BODY, { meta: { source: 'raw', filters: { um: 'x' } }, results: {} }],
+      ['advanced_report', data, BODY, { meta: { source: 'raw', filters: { um: 'x' } }, results: {} }],
+      ['compare_stats', sides, { a: {}, b: {}, queries: [] }, { meta: { a: { period: 'a' }, b: { period: 'b' } }, results: {} }],
+      ['compare_stats', alone, { a: {}, b: {}, queries: [] }, alone],
+      ['query_stats', { results: {} }, BODY, { results: {} }],
+      ['query_stats', { meta: 'nope', results: {} }, BODY, { meta: 'nope', results: {} }],
+      ['query_stats', { meta: { a: 'x', b: null }, results: {} }, BODY, { meta: { a: 'x', b: null }, results: {} }],
+      ['get_view', { ...VIEW, meta: { a: { um: true, period: 'a' }, b: { um: true, period: 'b' } } }, { view: 'abc' }, { ...VIEW, meta: { a: { period: 'a' }, b: { period: 'b' } } }],
+    ] as const) {
+      const { tools, call } = build({ query: () => answer });
+      assert.deepEqual((await tools.run(name, args, call())).structuredContent, expected, name);
+    }
+    // And on a stream.
+    const { tools, call } = build({ stream: lines(result(data)) });
+    assert.deepEqual((await tools.run('query_stats', BODY, call({ sse: fakeSse() }))).structuredContent, { meta: { source: 'raw', filters: { um: 'x' } }, results: {} });
+  });
+
+  it('puts out the four members of the answer of a view and nothing else, and refuses an answer that is not of a view', async () => {
+    const { tools, call } = build({ query: () => ({ ...VIEW, tables: { q: { rows: [] } }, extra: 'x' }) });
+    assert.deepEqual((await tools.run('get_view', { view: 'abc' }, call())).structuredContent, VIEW);
+    for (const answer of [{ ...VIEW, view: 'secret view name' }, { ...VIEW, view: 5 }, { view: 'abc', params: {}, meta: {} }, 'nonsense']) {
+      const refused = build({ query: () => answer });
+      const reply = await refused.tools.run('get_view', { view: 'abc' }, refused.call());
+      assert.deepEqual([reply.isError, reply.content[0]!.text, reply.structuredContent], [true, 'The request failed: PROVIDER_ERROR.', undefined], JSON.stringify(answer));
+    }
+  });
+
+  it('refuses `tables` whatever its value, before the limit is counted and before the service is called', async () => {
+    for (const tables of [true, false, null, 'yes', 0]) {
+      const { tools, call, seen } = build({ query: () => VIEW });
+      const refused = await tools.run('get_view', { view: 'compareWaterfalls', a: {}, b: {}, tables }, call());
+      assert.deepEqual([refused.isError, refused.content[0]!.text, refused.structuredContent], [true, 'The request failed: VALIDATION_ERROR (tables: forbidden).', undefined], String(tables));
+      assert.deepEqual([seen.limits, seen.bodies.length], [0, 0]);
+    }
+  });
+
+  it('refuses the customers of a filter and any queries, at every level, with names only', async () => {
+    const customer = new ObjectId().toHexString();
+    const cases: Array<[unknown, string]> = [
+      [{ view: 'abc', filters: { customers: [customer] } }, 'filters.customers: forbidden'],
+      [{ view: 'compareWaterfalls', a: { filters: { customers: [customer] } }, b: {} }, 'a.filters.customers: forbidden'],
+      [{ view: 'compareWaterfalls', a: {}, b: { filters: { customers: [customer] }, queries: [] } }, 'b.queries: forbidden; b.filters.customers: forbidden'],
+      [{ view: 'abc', queries: [{ id: 'x' }] }, 'queries: forbidden'],
+      [{ view: 'compareWaterfalls', a: {}, b: {}, places: [customer] }, 'places: forbidden'],
+      [{ view: 'abc', params: { measure: { $ne: 'x' } } }, 'params.measure: type'],
+      [{ view: 'abc', params: { $where: '1' } }, 'params: forbidden'],
+      [{ view: 'abc', params: { $where: '1', $gt: 2, measure: { $ne: 'x' } } }, 'params: forbidden; params.measure: type'],
+    ];
+    for (const [args, details] of cases) {
+      const { tools, call, seen } = build({ query: () => VIEW });
+      const reply = await tools.run('get_view', args as never, call());
+      assert.deepEqual([reply.isError, reply.content[0]!.text], [true, `The request failed: VALIDATION_ERROR (${details}).`], JSON.stringify(args));
+      assert.equal(reply.content[0]!.text.includes(customer), false);
+      assert.equal(reply.content[0]!.text.includes('$'), false);
+      assert.deepEqual([seen.limits, seen.bodies.length], [0, 0]);
+    }
+  });
+
+  it('streams the progress and the final result, and fails on the error line', async () => {
+    const stream = lines({ type: 'progress', done: 1, total: 2 }, result(VIEW));
+    const { tools, call } = build({ stream });
+    const sse = fakeSse();
+    const reply = await tools.run('get_view', { view: 'abc' }, call({ sse }));
+    assert.deepEqual([sse.progress_, reply.structuredContent], [[[1, 2]], VIEW]);
+    const failing = build({ stream: lines({ type: 'error', error: new AppError('NOT_FOUND') }) });
+    const refused = await failing.tools.run('get_view', { view: 'abc' }, failing.call({ sse: fakeSse() }));
+    assert.deepEqual([refused.isError, refused.content[0]!.text], [true, 'The request failed: NOT_FOUND.']);
+  });
+
+  it('puts only names, never values, in the details of a validation error of the service', async () => {
+    const { tools, call } = build({
+      query: () => {
+        throw new AppError('VALIDATION_ERROR', { details: [{ field: 'params.measure', issue: 'unknown' }, { field: 'a secret value with spaces', issue: 'x' }] });
+      },
+    });
+    const reply = await tools.run('get_view', { view: 'abc', params: { measure: 'nope' } }, call());
+    assert.equal(reply.content[0]!.text, 'The request failed: VALIDATION_ERROR (params.measure: unknown).');
   });
 });

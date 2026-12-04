@@ -4,17 +4,25 @@ import { TPipe } from '../../../core/i18n/t-pipe';
 import { Chart } from '../../../shared/ui/chart/chart';
 import { ChartData } from '../../../shared/ui/chart/chart.types';
 import { CompareRow, statsRowOf } from '../compare/compare-views';
-import { ChangeTexts, changeOf, glyphOf, StatsComparison } from '../stats-compare';
+import { ChangeTexts, changeOf, glyphOf } from '../stats-compare';
 import { StatsFormat } from '../stats-format';
 import { StatsTable, TableCell } from '../stats-table';
-import { diffOf, growthOf } from './growth';
+import { GrowthResult } from '../stats-views';
+
+/** The ranking of an answer with no products: what the card draws before there is a result. */
+const NO_GROWTH: GrowthResult = { growth: [], decline: [], truncated: { a: false, b: false } };
+
+/** The change of the sold of a row, in currency (the exact difference `B − A` of the comparison; the view always reads `lineRevenue`). */
+function diffOf(row: CompareRow): number {
+  return row.values['lineRevenue']!.diff;
+}
 
 /** The card of the growth a {@link StatsGrowth} draws: the chart, the products that grew or the ones that declined. */
 export type GrowthPart = 'chart' | 'up' | 'down';
 
 /**
  * One card of the products that grew and declined the most against the reference period, by the
- * change of the sold in currency (see {@link growthOf}), by `part`: a diverging bar chart (green
+ * change of the sold in currency (the result of the view `growth` of the server), by `part`: a diverging bar chart (green
  * up, red down; the numbers are also in its data table), or the table of one side with the
  * reference value, the current one, the difference and the percentage the server computed
  * ("nuovo" for what the reference did not sell, "non più venduto" for what sold only then). It
@@ -34,13 +42,15 @@ export class StatsGrowth {
   readonly caption = input.required<string>();
   /** The card to draw. */
   readonly part = input.required<GrowthPart>();
-  /** The `id` of the query by product the ranking is read from. */
-  readonly query = input.required<string>();
-  /** What the comparison says of each row, `null` until there is one. */
-  readonly comparison = input<StatsComparison | null>(null);
+  /** The result of the view, `null` until there is one. */
+  readonly result = input<GrowthResult | null>(null);
 
-  private readonly model = computed(() => growthOf(this.comparison()?.queries[this.query()]));
-  protected readonly truncated = computed(() => this.model().truncated);
+  private readonly model = computed(() => this.result() ?? NO_GROWTH);
+  /** A side had more products than the ranking reads (either of the two). */
+  protected readonly truncated = computed(() => {
+    const { a, b } = this.model().truncated;
+    return a || b;
+  });
   protected readonly money = (value: number): string => this.format.money(value);
 
   private readonly changeTexts = computed<ChangeTexts>(() => ({
@@ -85,7 +95,7 @@ export class StatsGrowth {
     const cell = changeOf(
       row.values['lineRevenue'],
       row.presence,
-      this.comparison()?.queries[this.query()]?.truncated.a === true,
+      this.model().truncated.a,
       'lineRevenue',
       this.changeTexts(),
     );

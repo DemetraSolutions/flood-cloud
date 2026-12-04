@@ -4,6 +4,7 @@ import { DIMENSION_NAMES, MEASURE_NAMES } from '../semantic/catalog.ts';
 import { MAX_LIMIT } from '../semantic/compile.ts';
 import { MAX_PLACES } from '../semantic/scope.ts';
 import { MAX_DIMENSIONS, MAX_FILTER_CATEGORIES, MAX_FILTER_CUSTOMERS, MAX_FILTER_USERS, MAX_MEASURES, MAX_QUERIES, QUERY_ID } from '../semantic/query.schema.ts';
+import { VIEWS } from '../views/registry.ts';
 
 /** A JSON Schema fragment (plain data, ready to be serialized). */
 export type JsonSchema = Readonly<Record<string, unknown>>;
@@ -16,6 +17,8 @@ export interface BodySchemas {
   readonly compare: JsonSchema;
   /** Body of `POST /internal/v1/advanced-report`. */
   readonly advancedReport: JsonSchema;
+  /** Body of `POST /internal/v1/views`: one schema per view (`oneOf`), from the registry of the views. */
+  readonly view: JsonSchema;
 }
 
 const OBJECT_ID = '^[0-9a-f]{24}$';
@@ -77,7 +80,34 @@ function queriesSchema(): JsonSchema {
 }
 
 /**
- * The JSON Schemas of the three request bodies (query, comparison, advanced report), built from the catalog so the enums of measures and dimensions never drift.
+ * The body of a named view: one schema per view of the registry. A view of one period (or by reference) takes a perimeter without filters (the view fixes them);
+ * a view of two sides takes `a` and `b`, each a perimeter with the filters the view allows. The option of the raw results of the backoffice page is not published.
+ *
+ * @param reference The schema of `reference`.
+ * @returns The schema of the body.
+ */
+function viewSchema(reference: JsonSchema): JsonSchema {
+  const perimeter = perimeterProperties();
+  return {
+    oneOf: VIEWS.map((view): JsonSchema => {
+      const base = { view: { type: 'string', const: view.id, description: view.title.en }, params: view.params.jsonSchema };
+      if (view.sides === 'two') {
+        const filters: JsonSchema = { type: 'object', additionalProperties: false, properties: Object.fromEntries(view.filters.allowed.map((name) => [name, idList(MAX_FILTER_USERS, 'Operator user ids.')])) };
+        const side: JsonSchema = { type: 'object', additionalProperties: false, properties: { ...perimeter, filters }, description: 'A perimeter: period (or from/to), hours, places and operators.' };
+        return { type: 'object', additionalProperties: false, required: ['view', 'a', 'b'], properties: { ...base, a: { ...side, properties: { ...perimeter, filters, reference } }, b: side } };
+      }
+      return {
+        type: 'object',
+        additionalProperties: false,
+        required: view.sides === 'reference' ? ['view', 'reference'] : ['view'],
+        properties: { ...base, ...perimeter, ...(view.sides === 'reference' ? { reference: { ...reference, description: 'The reference period the period is compared with: the period right before (`previous`) or the same one a year earlier (`previousYear`), resolved per place.' } } : {}) },
+      };
+    }),
+  };
+}
+
+/**
+ * The JSON Schemas of the request bodies (query, comparison, advanced report, named view), built from the catalog so the enums of measures and dimensions never drift.
  * They describe the shape only (names, types, limits); the combination rules between measures, dimensions and filters are in the description of the catalog.
  * The backend mirrors them in its MCP tool schemas.
  *
@@ -105,5 +135,6 @@ export function buildBodySchemas(): BodySchemas {
         logs: { type: 'boolean', default: false, description: 'Summary of the room logs of every place.' },
       },
     },
+    view: viewSchema(reference),
   };
 }

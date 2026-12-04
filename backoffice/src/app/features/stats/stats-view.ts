@@ -24,6 +24,7 @@ import { injectStatsQuery, statsErrorKey } from './stats-query';
 import { STATS_REQUEST, StatsRequestState } from './stats-request';
 import { StatsSection } from './stats-section';
 import { exportSourceOf, ReportTexts, sectionExportSourceOf, StatsViewSpec } from './stats-spec';
+import { isViewResponse, viewAnswerOf } from './stats-views';
 import {
   ServerPeriod,
   StatsExportSource,
@@ -57,8 +58,10 @@ function requestOfView(): StatsRequestState {
  *
  * Unless the user turned it off ("Confronta con"), the request is a comparison of the period with
  * its reference (the previous period, or the previous year): the blocks draw side B as always and
- * show the change against side A beside it (a page can read the plain query only, or need the
- * comparison: see {@link StatsViewSpec.comparison}). The export is always the plain query. A page with a
+ * show the change against side A beside it (a page can read the plain query only: see
+ * {@link StatsViewSpec.comparison}). A page that is a view of the server ({@link StatsViewSpec.server}:
+ * the ABC analysis, the margins, the growth) sends the view instead of the queries and its blocks
+ * draw what the server derived. The export is always the plain query. A page with a
  * series by day is read by day, week or month (`grain` in the URL, by day up to 62 days of period):
  * the card of each series by day offers the choice.
  */
@@ -116,23 +119,31 @@ export class StatsView {
   /** The page is comparing its period (it needs the comparison, and the user turned it off: nothing is asked). */
   protected readonly comparing = computed(() => this.reference() !== null);
   protected readonly stats = injectStatsQuery(
-    () =>
-      this.view().comparison === 'required' && !this.comparing() ? null : this.shown().queries,
+    () => this.shown().queries,
     () => this.body(),
     () => this.reference(),
+    () => this.view().server ?? null,
   );
 
-  /** The answer as side B alone plus, for a comparison, what each row and total did against side A. */
+  /**
+   * The answer as side B alone plus, for a comparison, what each row and total did against side A;
+   * for a view of the server, also what the view derived (`model`).
+   */
   private readonly answer = computed(() => {
     const response = this.stats.response();
     if (response === null) {
       return null;
     }
+    if (isViewResponse(response)) {
+      return { ...viewAnswerOf(response), results: {} };
+    }
     return isCompareResponse(response)
-      ? comparedAnswer(response, this.shown().queries)
-      : { meta: response.meta, results: response.results, comparison: null };
+      ? { ...comparedAnswer(response, this.shown().queries), model: null }
+      : { meta: response.meta, results: response.results, comparison: null, model: null };
   });
   protected readonly results = computed(() => this.answer()?.results ?? null);
+  /** What the view of the server derived (the block of an analysis draws it), `null` without one. */
+  protected readonly model = computed(() => this.answer()?.model ?? null);
   /** The days the answer says it read (the first store's accounting days), `null` until there is an answer. */
   protected readonly days = computed(() => this.answer()?.meta.period ?? null);
   /** The blocks to draw for this answer: the ones the period allows. */

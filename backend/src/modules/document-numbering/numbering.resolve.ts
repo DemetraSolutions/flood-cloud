@@ -1,5 +1,11 @@
-/** The series of fiscal documents that are numbered one after the other: each has its own numbers within a company, a sectional and a year. */
-export type NumberingSeries = 'invoice' | 'credit-note';
+/**
+ * Every series of documents that are numbered one after the other: each has its own numbers within a company, a sectional and a year. The name of a series is the `type` of the documents in the `documents` collection, so the counter is aligned with the highest number the legacy
+ * wrote for that type. The first two are the fiscal documents; the others (delivery note, estimate, pro forma, customer order, supplier order) follow the same rules but have no send progressive and no base number.
+ */
+export const NUMBERING_SERIES = ['invoice', 'credit-note', 'delivery', 'estimate', 'proforma', 'customer-order', 'order'] as const;
+
+/** One series of the numbering (see {@link NUMBERING_SERIES}). */
+export type NumberingSeries = (typeof NUMBERING_SERIES)[number];
 
 /** Where the legacy prints the name of the sectional in the document number: before it, after it, or not at all. */
 export type PrefixSuffixPosition = 'prefix' | 'suffix' | null;
@@ -166,4 +172,24 @@ export function fiscalYearOf(date: Date, timeZone: unknown): FiscalYear {
     throw new RangeError(`The date of a document must be in the years ${String(MIN_FISCAL_YEAR)} to ${String(MAX_FISCAL_YEAR)}`);
   }
   return { year, start: new Date(yearStart(formatter, year)), end: new Date(yearStart(formatter, year + 1)), timeZone: zone, anomalies: found === null ? [{ code: 'timezoneInvalid' }] : [] };
+}
+
+/**
+ * The calendar day an instant has in a time zone, as `YYYY-MM-DD`: what a date range written for a point of sale (the validity of a price) is compared on. A missing or invalid time zone is replaced by {@link DEFAULT_TIME_ZONE}.
+ *
+ * @param instant The instant.
+ * @param timeZone The time zone of the point of sale, as stored.
+ * @returns The day, for example `2026-12-31`.
+ * @throws {RangeError} When `instant` is not a valid date.
+ * @example
+ * localDay(new Date('2026-12-31T23:30:00Z'), 'Europe/Rome'); // '2027-01-01'
+ */
+export function localDay(instant: Date, timeZone: unknown): string {
+  if (!(instant instanceof Date) || Number.isNaN(instant.getTime())) {
+    throw new RangeError('A day needs a valid date');
+  }
+  const formatter = new Intl.DateTimeFormat('en-CA', { timeZone: yearFormatter(timeZone) === null ? DEFAULT_TIME_ZONE : (timeZone as string), year: 'numeric', month: '2-digit', day: '2-digit' });
+  const parts = formatter.formatToParts(instant);
+  const part = (type: string): string => parts.find((candidate) => candidate.type === type)!.value;
+  return `${part('year')}-${part('month')}-${part('day')}`;
 }

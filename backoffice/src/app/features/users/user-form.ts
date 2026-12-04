@@ -36,15 +36,14 @@ import { UserProfileSection } from './user-profile-section';
 import { UserScopeSection } from './user-scope-section';
 import { UserShiftsSection } from './user-shifts-section';
 import { buildCreateBody } from './user-payload';
-import { userRoute } from './user.types';
+import { userRoute, UserSection } from './user.types';
 import { UsersApi } from './users-api';
 import { fieldAt, normalizeField, userFailureMessage } from './users-errors';
 import { focusFirstError } from '../../shared/forms/form-errors';
 
 export { USERNAME_PATTERN } from './user-form-state';
 
-/** Sections of the form, in order; the dictionary has `USERS.SECTION.<ID>` for each. */
-export type UserSection = 'profile' | 'access' | 'scope' | 'permissions' | 'pos' | 'shifts';
+export type { UserSection };
 
 /**
  * Create and edit page of a user (`.../users/new`, `.../users/:userId`), for the users of a
@@ -55,7 +54,9 @@ export type UserSection = 'profile' | 'access' | 'scope' | 'permissions' | 'pos'
  */
 @Component({
   selector: 'fc-user-form',
-  imports: [ActionBar, LinkButton, 
+  imports: [
+    ActionBar,
+    LinkButton,
     PageHeader,
     RecordGroup,
     Button,

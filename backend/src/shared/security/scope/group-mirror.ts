@@ -595,6 +595,32 @@ export async function readPlaceCashStorages(principal: ScopeHolder, access: Grou
 }
 
 /**
+ * Reads the places of a group that the state of the tables shows or cleans (step TV2): of each place its `_id`, `name`, `companyId` (so the caller can tell whether it is inside the perimeter of the user) and the `id` and `name` of its rooms, and nothing else (never the tables, the settings or
+ * the integrations). The places are looked up in the copies of the group, trashed ones included, so a place of another group is simply not found. It is the only read of the copies that looks inside `rooms`.
+ *
+ * @param principal The authenticated caller.
+ * @param access A verified group access.
+ * @param databases Database accessor.
+ * @param placeIds The places, at most a page of the state of the tables (the read is limited to their number).
+ * @returns The places that exist in the group.
+ * @throws {Error} If the access was not issued by `requireGroupAccess` for the principal, or the list is empty or has anything but `ObjectId`s.
+ * @throws {AppError} `SERVICE_UNAVAILABLE` when the read exceeds its time limit.
+ */
+export async function readPlaceRooms(principal: ScopeHolder, access: GroupAccess, databases: Databases, placeIds: readonly ObjectId[]): Promise<Document[]> {
+  assertVerifiedGroupAccess(principal, access);
+  if (placeIds.length === 0 || !placeIds.every((id) => id instanceof ObjectId)) {
+    throw new Error('A read of the rooms of some places needs their ids');
+  }
+  return bounded(() =>
+    databases
+      .common()
+      .collection('places')
+      .find({ $and: [groupCondition(access.groupId), { _id: { $in: [...placeIds] } }] }, { projection: { _id: 1, name: 1, companyId: 1, 'rooms.id': 1, 'rooms.name': 1 }, limit: placeIds.length, maxTimeMS: LIST_MAX_TIME_MS })
+      .toArray(),
+  );
+}
+
+/**
  * Reads what the numbering of the fiscal documents (step VS3) needs of a company and of one of its points of sale, and nothing else: of the company the sectionals (`invoicesPS`, `invoicesPSValues`) and the last invoice number issued outside Flood
  * (`settings.global.lastInvoiceNumber`), of the place the sectional it chose (`invoicePS`), its company and its time zone. Both are looked up in the copies of the group, so a company or a place of another group is simply not found. It is the only read of the
  * copies that looks at those fields.
@@ -670,10 +696,11 @@ const INVOICE_COMPANY_PROJECTION: Readonly<Record<string, 1>> = Object.freeze({
  * @param access A verified group access.
  * @param databases Database accessor.
  * @param companyId The company.
+ * @param options `excludeTrash`: a company in the trash is not found (a new document is never written for it; an invoice already written still reads its company).
  * @returns The company as stored, reduced to the projection; `null` when the group has no such company.
  * @throws {Error} If the access was not issued by `requireGroupAccess` for the principal, or the id is not an `ObjectId`.
  */
-export async function readInvoiceCompany(principal: ScopeHolder, access: GroupAccess, databases: Databases, companyId: ObjectId): Promise<Document | null> {
+export async function readInvoiceCompany(principal: ScopeHolder, access: GroupAccess, databases: Databases, companyId: ObjectId, options: { readonly excludeTrash?: boolean } = {}): Promise<Document | null> {
   assertVerifiedGroupAccess(principal, access);
   if (!(companyId instanceof ObjectId)) {
     throw new Error('A read of the company of an invoice needs its id');
@@ -681,7 +708,7 @@ export async function readInvoiceCompany(principal: ScopeHolder, access: GroupAc
   return databases
     .common()
     .collection('companies')
-    .findOne({ $and: [groupCondition(access.groupId), { _id: companyId }] }, { projection: { ...INVOICE_COMPANY_PROJECTION }, maxTimeMS: LIST_MAX_TIME_MS });
+    .findOne({ $and: [groupCondition(access.groupId), { _id: companyId }, ...(options.excludeTrash === true ? [{ trash: { $ne: true } }] : [])] }, { projection: { ...INVOICE_COMPANY_PROJECTION }, maxTimeMS: LIST_MAX_TIME_MS });
 }
 
 /**

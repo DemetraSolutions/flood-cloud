@@ -1,17 +1,18 @@
 name: backend
 
 # When it runs (development happens on `development`, where no CI runs):
-#   - pull request to main touching backend/, this file or the verifier of the internal token of the statistics service
+#   - pull request to main touching backend/, the shared FatturaPA package (fatturapa/, which the backend imports for the XML of
+#     the electronic invoices of the documents), this file or the verifier of the internal token of the statistics service
 #     (the backend tests sign tokens and check them with that very code): tests only;
-#   - push to main touching backend/ or this file: tests, then build, push and deploy to GKE;
+#   - push to main touching backend/, fatturapa/ or this file: tests, then build, push and deploy to GKE;
 #   - by hand (workflow_dispatch): tests; the deploy only when started on main.
 on:
   pull_request:
     branches: [main]
-    paths: ["backend/**", "stats-service/src/auth/**", "stats-service/src/crm/paths.ts", "stats-service/src/crm/catalog.ts", ".github/workflows/backend.yml"]
+    paths: ["backend/**", "fatturapa/**", "stats-service/src/auth/**", "stats-service/src/crm/paths.ts", "stats-service/src/crm/catalog.ts", ".github/workflows/backend.yml"]
   push:
     branches: [main]
-    paths: ["backend/**", ".github/workflows/backend.yml"]
+    paths: ["backend/**", "fatturapa/**", ".github/workflows/backend.yml"]
   workflow_dispatch:
 
 permissions:
@@ -59,6 +60,8 @@ jobs:
         if: failure()
         run: docker compose -f compose.yaml logs --no-color --tail=100 mongo
 
+      # fatturapa/ has its own tests (fatturapa.yml): its node_modules is not installed here, and the typecheck
+      # of the backend does not need it (the shared sources are plain TypeScript with no dependency).
       - name: Typecheck
         run: npm run typecheck
 
@@ -130,8 +133,10 @@ jobs:
       - name: Configure Docker for Artifact Registry
         run: gcloud auth configure-docker europe-west8-docker.pkg.dev --quiet
 
+      # Build context is the repository root: the image also carries the shared fatturapa/src (allowlist in
+      # backend/Dockerfile.dockerignore).
       - name: Build image
-        run: docker build --pull -t "${IMAGE}" -f backend/Dockerfile backend
+        run: docker build --pull -t "${IMAGE}" -f backend/Dockerfile .
 
       - name: Push image
         run: docker push "${IMAGE}"

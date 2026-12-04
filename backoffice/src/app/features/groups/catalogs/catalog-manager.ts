@@ -26,6 +26,7 @@ import { apiErrorOf } from '../../profile/sessions';
 import { CatalogSegment } from './catalog.types';
 import { catalogFailureMessage } from './catalog-errors';
 import { CatalogsApi } from './catalogs-api';
+import { QuickHelpButton } from '../../../shared/ui/quick-help/quick-help';
 
 /** Catalogs of the group record; each has its texts under `CATALOG.<KIND>` in the dictionary. */
 export type CatalogKind =
@@ -70,6 +71,7 @@ export interface EditorContext<T> {
 @Component({
   selector: 'fc-catalog-manager',
   imports: [
+    QuickHelpButton,
     ActionsMenu,
     Button,
     ConfirmDialog,
@@ -108,6 +110,8 @@ export class CatalogManager<T> {
   readonly allowDelete = input(true);
   /** How an element is modified: `PUT` replaces it (loyalty-card rules). */
   readonly updateMethod = input<'PATCH' | 'PUT'>('PATCH');
+  /** Id of the search entry whose quick help ("?") is shown next to the title; none by default. */
+  readonly helpId = input<string>();
   /** Most elements the catalog may hold, to stop offering "new" when reached. */
   readonly limit = input<number | null>(null);
   /** Elements that cannot be modified or deleted (the standard ones). */

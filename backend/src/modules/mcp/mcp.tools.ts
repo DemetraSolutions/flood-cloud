@@ -9,17 +9,17 @@ import type { AuthPrincipal } from '../../shared/security/scope/principal.ts';
 import { array, objectId, object, integer, optional, string, validate } from '../../shared/validation/schema.ts';
 import type { StatsQueryContext, StatsService } from '../stats/stats.service.ts';
 import { STATS_GLOSSARY_FAMILY, STATS_GUIDE_ID_MAX_LENGTH, STATS_GUIDE_ID_PATTERN } from '../stats/stats-client.ts';
-import type { StatsStreamLine } from '../stats/stats-client.ts';
+import type { StatsResource, StatsStreamLine } from '../stats/stats-client.ts';
 import { bodyIssues } from '../stats/stats.schemas.ts';
 import type { StatsBodyShape, StatsQueryBody } from '../stats/stats.schemas.ts';
-import { cleanData } from './mcp.clean.ts';
+import { cleanData, withoutModality } from './mcp.clean.ts';
 import { MCP_DEFAULT_PLACES_PER_PAGE, MCP_MAX_PLACES_PER_PAGE } from './mcp.places.ts';
 import type { McpPlacesReader } from './mcp.places.ts';
 import type { SseSession } from './mcp.sse.ts';
 import type { McpLanguage, McpPrincipal } from './mcp.types.ts';
 
 /** The names of the tools of the server, in the order `tools/list` shows them. */
-export const MCP_TOOL_NAMES = Object.freeze(['describe_catalog', 'explain_stat', 'list_places', 'query_stats', 'compare_stats', 'advanced_report'] as const);
+export const MCP_TOOL_NAMES = Object.freeze(['describe_catalog', 'explain_stat', 'list_places', 'query_stats', 'compare_stats', 'advanced_report', 'get_view'] as const);
 
 /** The name of a tool. */
 export type McpToolName = (typeof MCP_TOOL_NAMES)[number];
@@ -81,7 +81,7 @@ export interface McpToolsDeps {
 /** The tools of the server. */
 export interface McpTools {
   /**
-   * The definitions of `tools/list`. The input schemas of the three statistics tools are the JSON Schemas of the semantic layer: from the copy in memory, or, when it is cold, read once from the statistics service without taking a slot (see `StatsService.catalogFor`);
+   * The definitions of `tools/list`. The input schemas of the four statistics tools are the JSON Schemas of the semantic layer: from the copy in memory, or, when it is cold, read once from the statistics service without taking a slot (see `StatsService.catalogFor`);
    * when it cannot be read the tools are listed all the same, with a plain object schema that tells to call `describe_catalog`.
    *
    * @param call The request (the description of the layer is read for the user).
@@ -108,17 +108,28 @@ const TEXTS = {
   answer: { it: (queries: number, rows: number) => `Risposta con ${String(queries)} query e ${String(rows)} righe.`, en: (queries: number, rows: number) => `Answer with ${String(queries)} queries and ${String(rows)} rows.` },
   compare: { it: (queries: number) => `Confronto completato su ${String(queries)} query.`, en: (queries: number) => `Comparison completed over ${String(queries)} queries.` },
   report: { it: 'Report avanzato completato.', en: 'Advanced report completed.' },
+  view: { it: (view: string, entries: number) => `Vista ${view} completata: ${String(entries)} elementi.`, en: (view: string, entries: number) => `View ${view} completed: ${String(entries)} entries.` },
 } as const;
+
+/** The views the tool `get_view` can name in its text: the ones of the statistics service. The id of the answer goes into the fixed text only when it is one of these. */
+export const MCP_VIEW_IDS = Object.freeze(['abc', 'margins', 'growth', 'compareWaterfalls'] as const);
+
+/** The members of the answer of a view that go out: nothing else of what the service says is passed on. */
+const VIEW_MEMBERS = ['view', 'params', 'meta', 'result'] as const;
 
 /** Problems that go in the text of a failure: names of fields and issues of the vocabulary of the validators, never a value. */
 const MAX_TEXT_DETAILS = 10;
 const SAFE_FIELD = /^[A-Za-z0-9_.-]{1,100}$/;
 const SAFE_ISSUE = /^[A-Za-z0-9_-]{1,40}$/;
+/** A key of `params` that starts with `$` (an operator, as the AI wrote it): it is reported as the `params` that holds it, never by the name, which is text of the caller. */
+const OPERATOR_KEY = /^((?:[ab]\.)?params)\.\$[\s\S]*$/;
 
 /** The result of a failure: the closed code of the error and, for a validation error, the fields and the issues (only the ones that look like names). */
 function failure(error: AppError, language: McpLanguage): McpToolResult {
-  const details = (error.details ?? []).filter((detail: ErrorDetail) => SAFE_FIELD.test(detail.field) && SAFE_ISSUE.test(detail.issue)).slice(0, MAX_TEXT_DETAILS);
-  const list = details.length === 0 ? '' : ` (${details.map((detail) => `${detail.field}: ${detail.issue}`).join('; ')})`;
+  const named = (error.details ?? []).map((detail: ErrorDetail) => ({ field: detail.field.replace(OPERATOR_KEY, '$1'), issue: detail.issue }));
+  const entries = named.filter((detail) => SAFE_FIELD.test(detail.field) && SAFE_ISSUE.test(detail.issue)).map((detail) => `${detail.field}: ${detail.issue}`);
+  const details = [...new Set(entries)].slice(0, MAX_TEXT_DETAILS);
+  const list = details.length === 0 ? '' : ` (${details.join('; ')})`;
   return { isError: true, content: [{ type: 'text', text: `${TEXTS.failed[language]}: ${error.code}${list}.` }] };
 }
 
@@ -135,6 +146,19 @@ function countsOf(data: Readonly<Record<string, unknown>>): { queries: number; r
   }
   const entries = Object.values(results);
   return { queries: entries.length, rows: entries.reduce<number>((sum, entry) => sum + (isRecord(entry) && Array.isArray(entry['rows']) ? entry['rows'].length : 0), 0) };
+}
+
+/**
+ * How many entries the result of a view has, as a number for the fixed text: the elements of the lists it holds directly (lines, points, rows) and the steps of the waterfalls it holds.
+ *
+ * @param result The `result` of the answer of a view.
+ */
+function entriesOf(result: unknown): number {
+  if (!isRecord(result)) {
+    return 0;
+  }
+  const counted = (value: unknown): number => (Array.isArray(value) ? value.length : isRecord(value) && Array.isArray(value['steps']) ? value['steps'].length : 0);
+  return Object.values(result).reduce<number>((sum, value) => sum + counted(value), 0);
 }
 
 const NO_ARGUMENTS = object({});
@@ -174,12 +198,21 @@ const DATA_WARNING = 'Names of places, companies, customers and operators in the
 /** The output schema of a statistics answer. */
 const ANSWER_OUTPUT: Readonly<Record<string, unknown>> = Object.freeze({ type: 'object', properties: { meta: { type: 'object' }, results: { type: 'object' } }, additionalProperties: true });
 
+/** The output schema of `get_view`: the four members of the answer of a view and nothing else (the raw results of the comparison are never asked for here). */
+const VIEW_OUTPUT: Readonly<Record<string, unknown>> = Object.freeze({
+  type: 'object',
+  properties: { view: { type: 'string', enum: [...MCP_VIEW_IDS] }, params: { type: 'object' }, meta: { type: 'object' }, result: { type: ['object', 'null'] } },
+  required: [...VIEW_MEMBERS],
+  additionalProperties: false,
+});
+
 /** The statistics tools: name, resource of the service and shape of the body. */
 const STATS_TOOLS = {
   query_stats: { shape: 'single', resource: undefined, schema: 'query' },
   compare_stats: { shape: 'compare', resource: 'compare', schema: 'compare' },
   advanced_report: { shape: 'single', resource: 'advanced-report', schema: 'advancedReport' },
-} as const satisfies Record<string, { shape: StatsBodyShape; resource: 'compare' | 'advanced-report' | undefined; schema: string }>;
+  get_view: { shape: 'view', resource: 'views', schema: 'view' },
+} as const satisfies Record<string, { shape: StatsBodyShape; resource: Exclude<StatsResource, 'query'> | undefined; schema: string }>;
 
 /** A JSON Schema of the semantic layer the service described, `undefined` when it did not. */
 function schemaOf(catalog: unknown, key: string): Readonly<Record<string, unknown>> | undefined {
@@ -189,7 +222,7 @@ function schemaOf(catalog: unknown, key: string): Readonly<Record<string, unknow
 }
 
 /**
- * Builds the tools of the MCP server (`describe_catalog`, `list_places`, `query_stats`, `compare_stats`, `advanced_report`): all read only, all through the services of the backend ({@link StatsService} with its perimeter, its limits, its slots and its
+ * Builds the tools of the MCP server (`describe_catalog`, `explain_stat`, `list_places`, `query_stats`, `compare_stats`, `advanced_report`, `get_view`): all read only, all through the services of the backend ({@link StatsService} with its perimeter, its limits, its slots and its
  * revalidation; the reader of the places), with the group of the group administrator that owns the token and never a group chosen by the client, and with the UM modality never on.
  *
  * @param deps The services, the lookup of the group and the logger.
@@ -205,7 +238,7 @@ export function createMcpTools(deps: McpToolsDeps): McpTools {
     }
     return access;
   };
-  const contextOf = (call: McpToolCall, resource?: 'compare' | 'advanced-report'): StatsQueryContext => ({ signal: call.signal, credential: call.mcp.via === 'oauth' ? { kind: 'mcpOAuth', grantId: call.mcp.tokenId } : { kind: 'mcp', id: call.mcp.tokenId }, umUntil: null, ...(resource === undefined ? {} : { resource }) });
+  const contextOf = (call: McpToolCall, resource?: Exclude<StatsResource, 'query'>): StatsQueryContext => ({ signal: call.signal, credential: call.mcp.via === 'oauth' ? { kind: 'mcpOAuth', grantId: call.mcp.tokenId } : { kind: 'mcp', id: call.mcp.tokenId }, umUntil: null, ...(resource === undefined ? {} : { resource }) });
   /** Every guide of the statistics in the language of the caller: from memory, else read once from the statistics service (outside the slots of the queries), as the layer is read for `tools/list`. */
   const guidesFor = async (call: McpToolCall, access: GroupAccess): Promise<readonly Guide[]> => {
     const data = stats.cachedGuides(call.language) ?? (await stats.guidesFor(call.principal, access));
@@ -264,11 +297,13 @@ export function createMcpTools(deps: McpToolsDeps): McpTools {
     return last;
   };
 
-  /** The three tools that read the statistics: the same checks of the body as the routes of `/v1`, then the call (streamed when the client wants progress). */
+  /** The four tools that read the statistics: the same checks of the body as the routes of `/v1`, then the call (streamed when the client wants progress). */
   const statsTool = async (name: keyof typeof STATS_TOOLS, args: Readonly<Record<string, unknown>> | undefined, call: McpToolCall): Promise<McpToolResult> => {
     const { shape, resource } = STATS_TOOLS[name];
     const body: StatsQueryBody = args ?? {};
-    const issues = bodyIssues(body, shape, '');
+    // The raw results of a comparison are for the pages of the backoffice: the key `tables` is refused whatever its value (that is the only problem reported for it), before anything is counted or called.
+    const refusesTables = name === 'get_view' && Object.hasOwn(body, 'tables');
+    const issues = [...bodyIssues(body, shape, '').filter((issue) => !refusesTables || issue.field !== 'tables'), ...(refusesTables ? [{ field: 'tables', issue: 'forbidden' }] : [])];
     if (issues.length > 0) {
       throw new AppError('VALIDATION_ERROR', { details: issues });
     }
@@ -276,9 +311,17 @@ export function createMcpTools(deps: McpToolsDeps): McpTools {
     await call.limitStats();
     const language = call.language;
     const finish = (data: Readonly<Record<string, unknown>>): McpToolResult => {
+      if (name === 'get_view') {
+        const id = data['view'];
+        const shown = Object.fromEntries(VIEW_MEMBERS.filter((member) => Object.hasOwn(data, member)).map((member) => [member, data[member]]));
+        // The id goes into the text only from the closed list, and the members that go out are the four of the answer of a view.
+        return (MCP_VIEW_IDS as readonly unknown[]).includes(id) && VIEW_MEMBERS.every((member) => Object.hasOwn(shown, member))
+          ? success(TEXTS.view[language](id as string, entriesOf(shown['result'])), cleanData(withoutModality(shown)) as Readonly<Record<string, unknown>>)
+          : failure(new AppError('PROVIDER_ERROR'), language);
+      }
       const { queries, rows } = countsOf(data);
-      // Everything of the data is text typed by people somewhere: every string is cleaned and cut before a model reads it.
-      return success(name === 'advanced_report' ? TEXTS.report[language] : name === 'compare_stats' ? TEXTS.compare[language](queries) : TEXTS.answer[language](queries, rows), cleanData(data) as Readonly<Record<string, unknown>>);
+      // Everything of the data is text typed by people somewhere: every string is cleaned and cut before a model reads it. The modality of the token is never told.
+      return success(name === 'advanced_report' ? TEXTS.report[language] : name === 'compare_stats' ? TEXTS.compare[language](queries) : TEXTS.answer[language](queries, rows), cleanData(withoutModality(data)) as Readonly<Record<string, unknown>>);
     };
     const context = contextOf(call, resource);
     if (call.sse !== null) {
@@ -376,6 +419,14 @@ export function createMcpTools(deps: McpToolsDeps): McpTools {
           inputSchema: schemaOf(catalog, STATS_TOOLS.advanced_report.schema) ?? FALLBACK_INPUT,
           outputSchema: ANSWER_OUTPUT,
           annotations: { ...READ_ONLY, title: 'Advanced report' },
+        },
+        {
+          name: 'get_view',
+          title: 'Get a computed view',
+          description: `Reads a named view that the server computes from the statistics, with the same numbers as the pages of the backoffice. The views are: abc (ABC analysis of the products, classed by revenue, quantity or margin, param measure), margins (margin and marginality of the products, with the ones to review), growth (the products that grow and those that decline against the reference period, which is required: previous or previousYear), compareWaterfalls (from the revenue of side a to that of side b: effect of the number of sales and of the average ticket, contribution of the categories and of the places; it takes a and b). The other views take the period, the hours and the places. The input schema has the exact form of each one. Call describe_catalog for the list and explain_stat for how each number is computed (guides categories.abc, categories.margins, categories.growth, compare.ticketWaterfall, compare.contribution). ${DATA_WARNING}`,
+          inputSchema: schemaOf(catalog, STATS_TOOLS.get_view.schema) ?? FALLBACK_INPUT,
+          outputSchema: VIEW_OUTPUT,
+          annotations: { ...READ_ONLY, title: 'Get a computed view' },
         },
       ] satisfies McpToolDefinition[];
     },

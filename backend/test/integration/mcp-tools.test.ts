@@ -61,7 +61,7 @@ describe('initialize, ping and tools/list', () => {
       const user = await broken.newUser();
       const brokenToken = (await broken.create(user.id)).body.data.token as string;
       const plain = await broken.mcp(brokenToken, rpc('tools/list'));
-      assert.equal(plain.body.result.tools.length, 6);
+      assert.equal(plain.body.result.tools.length, 7);
       assert.match(plain.body.result.tools[3].inputSchema.description, /describe_catalog/);
     } finally {
       await broken.close();
@@ -74,7 +74,7 @@ describe('initialize, ping and tools/list', () => {
     const list = await w.mcp(token, rpc('tools/list'), { 'mcp-protocol-version': '2025-06-18' });
     assert.deepEqual(w.fake.seen, [], 'from the copy in memory, no call to the service');
     const tools = list.body.result.tools as Array<{ name: string; inputSchema: { title?: string }; outputSchema: object; annotations: { readOnlyHint: boolean } }>;
-    assert.deepEqual(tools.map((tool) => tool.name), ['describe_catalog', 'explain_stat', 'list_places', 'query_stats', 'compare_stats', 'advanced_report']);
+    assert.deepEqual(tools.map((tool) => tool.name), ['describe_catalog', 'explain_stat', 'list_places', 'query_stats', 'compare_stats', 'advanced_report', 'get_view']);
     assert.deepEqual(tools.filter((tool) => tool.name.endsWith('stats') || tool.name === 'advanced_report').map((tool) => tool.inputSchema.title), ['query body', 'compare body', 'report body']);
     assert.equal(tools.every((tool) => tool.annotations.readOnlyHint === true && typeof tool.outputSchema === 'object'), true);
     assert.equal(tools.some((tool) => /groupId/.test(JSON.stringify(tool))), false, 'no tool takes a group');
@@ -302,6 +302,137 @@ describe('query_stats, compare_stats and advanced_report', () => {
       assert.equal(answer.body.result.content[0].text, 'Answer with 1 queries and 1 rows.'.replace('Answer with 1 queries and 1 rows.', 'Risposta con 1 query e 1 righe.'));
       assert.equal(JSON.stringify(answer.body.result.content).includes(SECRET_NAME), false);
       assert.equal(JSON.stringify(answer.body.result.structuredContent).includes(SECRET_NAME), true);
+    } finally {
+      w.setStats({});
+    }
+  });
+});
+
+describe('get_view', () => {
+  const VIEW_BODY = { view: 'abc', params: { measure: 'margin' }, from: '2026-11-01', to: '2026-11-30' };
+  const TWO = { view: 'compareWaterfalls', a: { from: '2026-11-01', to: '2026-11-30' }, b: { from: '2026-10-01', to: '2026-10-31' } };
+  const ANSWER = { view: 'abc', params: { measure: 'margin' }, meta: { source: 'raw', um: true }, result: { lines: [{ key: { product: 'p1' }, value: 1 }] } };
+
+  it('asks the views of the service for the group of the user with the modality off, and says the id of the view and a number only', async () => {
+    const { id, token } = await session();
+    w.fake.seen.length = 0;
+    w.setStats({ json: { data: ANSWER } });
+    try {
+      const answer = await call(token, 'get_view', VIEW_BODY);
+      assert.equal(answer.body.result.isError, undefined, answer.text);
+      assert.equal(answer.body.result.content[0].text, 'Vista abc completata: 1 elementi.');
+      assert.deepEqual(answer.body.result.structuredContent, { ...ANSWER, meta: { source: 'raw' } }, 'the modality of the token is never told');
+      assert.deepEqual(queryRequests().map((request) => [request.method, request.target, request.rejected, request.rawBody]), [['POST', '/internal/v1/views/stream', null, JSON.stringify(VIEW_BODY)]]);
+      assert.deepEqual(lastContext(), { groupId: hex(w.world.group(0).groupId), cluster: 'cluster0', actor: { kind: 'user', id: hex(id), role: 'SA' }, places: 'all', um: false, lang: 'it', family: 'stats', crm: null });
+      // The same for the other tools: no `um` in the meta of any answer.
+      w.setStats({ json: { data: { meta: { source: 'raw', um: true }, results: {} } } });
+      for (const [name, args] of [['query_stats', QUERY], ['advanced_report', QUERY], ['compare_stats', { a: { from: '2026-11-01', to: '2026-11-07' }, b: { from: '2026-11-08', to: '2026-11-14' }, queries: [] }]] as const) {
+        assert.deepEqual((await call(token, name, args)).body.result.structuredContent.meta, { source: 'raw' }, name);
+      }
+    } finally {
+      w.setStats({});
+    }
+  });
+
+  it('refuses `tables`, the customers and the queries before the service is called, and does not count them in the limit of the statistics', async () => {
+    const strict = await startMcpWorld({ RATE_LIMIT_STATS_PER_USER: '2', RATE_LIMIT_LOGIN_PER_USERNAME: '1000', RATE_LIMIT_LOGIN_PER_IP: '1000' });
+    try {
+      const token = (await strict.create((await strict.newUser()).id)).body.data.token as string;
+      strict.fake.seen.length = 0;
+      const customer = hex(new ObjectId());
+      const refused: Array<[unknown, string]> = [
+        [{ ...TWO, tables: true }, 'tables: forbidden'],
+        [{ ...TWO, tables: false }, 'tables: forbidden'],
+        [{ ...VIEW_BODY, filters: { customers: [customer] } }, 'filters.customers: forbidden'],
+        [{ ...TWO, b: { ...TWO.b, filters: { customers: [customer] } } }, 'b.filters.customers: forbidden'],
+        [{ ...VIEW_BODY, queries: [] }, 'queries: forbidden'],
+        [{ ...TWO, places: [customer] }, 'places: forbidden'],
+      ];
+      for (const [args, details] of refused) {
+        const reply = await strict.mcp(token, toolCall('get_view', args));
+        assert.equal(reply.body.result.isError, true, JSON.stringify(args));
+        assert.equal(reply.body.result.content[0].text, `Richiesta non riuscita: VALIDATION_ERROR (${details}).`);
+        assert.equal(reply.text.includes(customer), false);
+      }
+      assert.deepEqual(strict.fake.seen.filter((request) => request.target.includes('views')), []);
+      // Six refusals counted nothing: two real calls still pass, the third is limited.
+      strict.setStats({ json: { data: ANSWER } });
+      assert.equal((await strict.mcp(token, toolCall('get_view', VIEW_BODY))).body.result.isError, undefined);
+      assert.equal((await strict.mcp(token, toolCall('get_view', VIEW_BODY))).body.result.isError, undefined);
+      assert.match((await strict.mcp(token, toolCall('get_view', VIEW_BODY))).body.result.content[0].text, /RATE_LIMITED/);
+    } finally {
+      await strict.close();
+    }
+  });
+
+  it('is NOT_FOUND when the service does not know a place of side b, and passes the problems of the params as names', async () => {
+    const { token } = await session();
+    try {
+      w.setStats({ status: 404, json: { error: { code: 'PLACE_NOT_FOUND', message: 'x' } } });
+      const outside = await call(token, 'get_view', { ...TWO, b: { ...TWO.b, places: [hex(new ObjectId())] } });
+      assert.equal(outside.body.result.isError, true);
+      assert.match(outside.body.result.content[0].text, /: NOT_FOUND\.$/);
+      w.setStats({ status: 422, json: { error: { code: 'VALIDATION_ERROR', message: 'bad', details: [{ field: 'params.measure', issue: 'unknown' }] } } });
+      assert.equal((await call(token, 'get_view', { ...VIEW_BODY, params: { measure: 'secret-value' } })).body.result.content[0].text, 'Richiesta non riuscita: VALIDATION_ERROR (params.measure: unknown).');
+      w.setStats({ status: 500, json: { error: { code: 'INTERNAL_ERROR', message: 'SECRET stack' } } });
+      const failed = await call(token, 'get_view', VIEW_BODY);
+      assert.match(failed.body.result.content[0].text, /: PROVIDER_ERROR\.$/);
+      assert.equal(failed.text.includes('SECRET'), false);
+    } finally {
+      w.setStats({});
+    }
+  });
+
+  it('streams the progress and then the result, and ends with UNAUTHENTICATED when the token is revoked in the middle', async () => {
+    const { id, token, tokenId } = await session();
+    w.setStats({ stream: { lines: [{ type: 'progress', done: 0, total: 3 }, { type: 'progress', done: 1, total: 3 }, { type: 'result', data: ANSWER }], lineDelayMs: 5 } });
+    try {
+      const reply = await call(token, 'get_view', VIEW_BODY, { progressToken: 'v-1' });
+      assert.match(reply.headers.get('content-type') ?? '', /^text\/event-stream/);
+      const events = eventsOf(reply.text);
+      assert.deepEqual(events.find((event) => event['method'] === 'notifications/progress')!['params'], { progressToken: 'v-1', progress: 1, total: 3 });
+      assert.equal(events.at(-1)!['result'].structuredContent.view, 'abc');
+      assert.equal(JSON.stringify(events).includes('"um"'), false);
+    } finally {
+      w.setStats({});
+    }
+    w.fake.seen.length = 0;
+    let release: () => void = () => undefined;
+    w.setStats({ stream: { lines: [{ type: 'progress', done: 1, total: 2 }, { type: 'result', data: { ...ANSWER, result: { rows: 'ROWS' } } }], gate: new Promise<void>((resolve) => void (release = resolve)) } });
+    try {
+      const pending = w.mcp(token, toolCall('get_view', VIEW_BODY, { progressToken: 'p' }));
+      for (let tries = 0; tries < 100 && queryRequests().length === 0; tries += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+      assert.equal((await w.as(id, 'DELETE', `/me/mcp-tokens/${hex(tokenId)}`)).status, 204);
+      release();
+      const events = eventsOf((await pending).text);
+      assert.equal(events.at(-1)!['result'].isError, true);
+      assert.match(events.at(-1)!['result'].content[0].text, /UNAUTHENTICATED/);
+      assert.equal(JSON.stringify(events).includes('ROWS'), false, 'the data is never sent');
+    } finally {
+      w.setStats({});
+    }
+  });
+
+  it('answers 401 when the token was revoked while a plain call was running, and lets one call at a time run per token', async () => {
+    const { id, token, tokenId } = await session();
+    w.fake.seen.length = 0;
+    let release: () => void = () => undefined;
+    w.setStats({ stream: { lines: [{ type: 'progress', done: 1, total: 2 }, { type: 'result', data: ANSWER }], gate: new Promise<void>((resolve) => void (release = resolve)) } });
+    try {
+      const first = w.mcp(token, toolCall('get_view', VIEW_BODY));
+      for (let tries = 0; tries < 100 && queryRequests().length === 0; tries += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+      const second = await call(token, 'get_view', VIEW_BODY);
+      assert.equal(second.body.result.isError, true);
+      assert.match(second.body.result.content[0].text, /RATE_LIMITED/);
+      assert.equal((await w.as(id, 'DELETE', `/me/mcp-tokens/${hex(tokenId)}`)).status, 204);
+      release();
+      const reply = await first;
+      assert.equal(reply.status, 401);
+      assert.equal(reply.text.includes('lines'), false);
     } finally {
       w.setStats({});
     }
@@ -576,7 +707,7 @@ describe('without a statistics service', () => {
       const user = await bare.newUser();
       const token = (await bare.create(user.id)).body.data.token as string;
       const list = await bare.mcp(token, rpc('tools/list'));
-      assert.equal(list.body.result.tools.length, 6);
+      assert.equal(list.body.result.tools.length, 7);
       assert.match(list.body.result.tools[3].inputSchema.description, /describe_catalog/);
       const reply = await bare.mcp(token, toolCall('query_stats', QUERY));
       assert.match(reply.body.result.content[0].text, /STATS_UNAVAILABLE/);

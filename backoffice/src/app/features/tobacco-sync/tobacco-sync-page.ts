@@ -24,6 +24,7 @@ import { apiErrorOf } from '../profile/sessions';
 import { TobaccoSyncCounts } from './tobacco-sync-counts';
 import { TobaccoSyncDialog } from './tobacco-sync-dialog';
 import { countOf, reasonKey, SyncOutcome, SyncStatus } from './tobacco-sync.types';
+import { PageHeader } from '../../shared/ui/page-header/page-header';
 
 /**
  * Tools › Sincronizza tabacchi (`/groups/:groupId/tools/tobacco-sync`): the state of the synchronization of the national price list into the tobaccos of the group (the list, the last synchronization, and, when it cannot start, why and what to do),
@@ -31,7 +32,16 @@ import { countOf, reasonKey, SyncOutcome, SyncStatus } from './tobacco-sync.type
  */
 @Component({
   selector: 'fc-tobacco-sync-page',
-  imports: [Button, Can, ErrorState, RouterLink, TobaccoSyncCounts, TobaccoSyncDialog, TPipe],
+  imports: [
+    PageHeader,
+    Button,
+    Can,
+    ErrorState,
+    RouterLink,
+    TobaccoSyncCounts,
+    TobaccoSyncDialog,
+    TPipe,
+  ],
   templateUrl: './tobacco-sync-page.html',
   styleUrl: './tobacco-sync-page.css',
 })

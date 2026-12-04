@@ -5,11 +5,11 @@ import type { GroupAccess } from '../../shared/security/scope/group-access.ts';
 import type { AuthPrincipal } from '../../shared/security/scope/principal.ts';
 import type { UserScope } from '../../shared/security/scope/scope.ts';
 import type { UsersRepository } from '../users/users.repository.ts';
-import type { StatsCatalogInput, StatsClient, StatsFile, StatsResource, StatsStreamLine } from './stats-client.ts';
+import type { StatsCatalogInput, StatsClient, StatsExportResource, StatsFile, StatsResource, StatsStreamLine } from './stats-client.ts';
 import { STATS_ROLES, STATS_TOKEN_MAX_PLACES } from './stats-token.ts';
 import type { CrmTokenPart, StatsRole, StatsTokenContext } from './stats-token.ts';
 import type { StatsIndexGuard } from './stats.indexes.ts';
-import { statsPlacesOf } from './stats.schemas.ts';
+import { statsPlacesOf, statsShapeOf } from './stats.schemas.ts';
 import type { StatsExportBody, StatsPlacesAsked, StatsQueryBody } from './stats.schemas.ts';
 
 /** Language of the names in the answer when the user's own is not a two-letter code. */
@@ -91,8 +91,8 @@ export interface StatsQueryContext {
   /** End of the UM elevation of the session, `null` without one: the modality is on only while it is in the future. */
   readonly umUntil: Date | null;
   /**
-   * The resource of the statistics service the body is for (`query` when absent): the generic query, the advanced report or the comparison of two perimeters. Everything else (perimeter, slots, token, revalidation) is the same; only the path called and the places checked
-   * differ (for a comparison, the places of both sides).
+   * The resource of the statistics service the body is for (`query` when absent): the generic query, the advanced report, the comparison of two perimeters or a named view. Everything else (perimeter, slots, token, revalidation) is the same; only the path called and the places checked
+   * differ (for a comparison, or a view of two sides, the places of both sides).
    */
   readonly resource?: StatsResource;
   /** Present for a call of the CRM, absent for every call of the statistics; see {@link StatsCrmCall}. */
@@ -103,6 +103,9 @@ export interface StatsQueryContext {
    */
   readonly finalize?: (data: unknown) => Promise<unknown>;
 }
+
+/** The context of an export: the same as {@link StatsQueryContext}, but a named view has no export, so `views` is excluded at compile time. */
+export type StatsExportContext = Omit<StatsQueryContext, 'resource'> & { readonly resource?: StatsExportResource };
 
 /**
  * What takes the lines of a stream: it is called once, with the open stream, after every check has passed and the statistics service has accepted the call, and the in-flight slots stay taken until it returns
@@ -139,7 +142,7 @@ export interface StatsService {
    * @returns The file, with its content type.
    * @throws {AppError} The same errors as {@link StatsService.query}.
    */
-  export(principal: AuthPrincipal, access: GroupAccess, body: StatsExportBody, context: StatsQueryContext): Promise<StatsFile>;
+  export(principal: AuthPrincipal, access: GroupAccess, body: StatsExportBody, context: StatsExportContext): Promise<StatsFile>;
 
   /**
    * The streamed twin of {@link StatsService.query}: the same checks, perimeter, token, and in-flight slots (shared code), but the answer is a stream of lines handed to `relay`. Whatever is refused before the stream opens throws as in the query
@@ -164,7 +167,7 @@ export interface StatsService {
    * @param relay What carries the lines to the client.
    * @throws {AppError} The errors of {@link StatsService.export} before the stream opens.
    */
-  exportStream(principal: AuthPrincipal, access: GroupAccess, body: StatsExportBody, context: StatsQueryContext, relay: StatsStreamRelay): Promise<void>;
+  exportStream(principal: AuthPrincipal, access: GroupAccess, body: StatsExportBody, context: StatsExportContext, relay: StatsStreamRelay): Promise<void>;
 
   /**
    * A plain JSON call (no stream) of the CRM to a route of the service that has none: the checks, slots, token and revalidation of {@link StatsService.query}, with `path` as the route the token is signed for.
@@ -511,36 +514,49 @@ export function createStatsService(deps: StatsDeps): StatsService {
     };
   };
   /** The `resource` member of a call of the client: nothing for the generic query. */
-  const resourceOf = (context: StatsQueryContext, exporting: boolean): { resource?: StatsResource; path?: string } => ({
+  const resourceOf = (context: StatsQueryContext): { resource?: StatsResource; path?: string } => ({
     ...(context.resource === undefined ? {} : { resource: context.resource }),
-    ...(context.crm === undefined ? {} : { path: exporting ? context.crm.paths.exportStream : context.crm.paths.stream }),
+    ...(context.crm === undefined ? {} : { path: context.crm.paths.stream }),
   });
+  /** The `resource` member of an export: a named view has none (asking for it is a defect of the caller, never a request: the routes do not exist). */
+  const exportResourceOf = (context: StatsExportContext): { resource?: StatsExportResource; path?: string } => {
+    // The type already excludes `views`; the check stays for a caller that got round it, and runs before a slot is taken or a token signed.
+    const resource = context.resource as StatsResource | undefined;
+    if (resource === 'views') {
+      throw new Error('A named view cannot be exported');
+    }
+    return { ...(resource === undefined ? {} : { resource }), ...(context.crm === undefined ? {} : { path: context.crm.paths.exportStream }) };
+  };
   const QUERY = { streamed: false, export: false } as const;
   const EXPORT = { streamed: false, export: true } as const;
   const QUERY_STREAM = { streamed: true, export: false } as const;
   const EXPORT_STREAM = { streamed: true, export: true } as const;
-  /** The places a body asks for, whichever the resource: for a comparison those of both sides. */
-  const wanted = (context: StatsQueryContext, query: StatsQueryBody): StatsPlacesAsked => statsPlacesOf(context.resource === 'compare' ? 'compare' : 'single', query);
+  /** The places a body asks for, whichever the resource: for a comparison, or a view of two sides, those of both sides. */
+  const wanted = (context: StatsQueryContext, query: StatsQueryBody): StatsPlacesAsked => statsPlacesOf(statsShapeOf(context.resource), query);
   return {
     query: (principal, access, body, context) =>
       guarded(principal, access, wanted(context, body), context, QUERY, async ({ client: stats, token, signal, recheck }) => {
-        const data = await confirmed(stats.query({ context: token, body, signal, ...resourceOf(context, false) }), recheck);
+        const data = await confirmed(stats.query({ context: token, body, signal, ...resourceOf(context) }), recheck);
         return context.finalize === undefined ? data : context.finalize(data);
       }),
     plain: (principal, access, body, context, path) =>
       guarded(principal, access, wanted(context, body), context, QUERY, ({ client: stats, token, signal, recheck }) => confirmed(stats.queryPlain({ context: token, body, signal, path }), recheck)),
-    export: (principal, access, body, context) =>
-      guarded(principal, access, wanted(context, body.query), context, EXPORT, ({ client: stats, token, signal, recheck }) =>
-        confirmed(stats.exportFile({ context: token, body, signal, format: body.format, ...resourceOf(context, true) }), recheck),
-      ),
+    export: async (principal, access, body, context) => {
+      const target = exportResourceOf(context);
+      return guarded(principal, access, wanted(context, body.query), context, EXPORT, ({ client: stats, token, signal, recheck }) =>
+        confirmed(stats.exportFile({ context: token, body, signal, format: body.format, ...target }), recheck),
+      );
+    },
     queryStream: (principal, access, body, context, relay) =>
       guarded(principal, access, wanted(context, body), context, QUERY_STREAM, async ({ client: stats, token, signal, recheck }) =>
-        relay(checked(await stats.queryStream({ context: token, body, signal, ...resourceOf(context, false) }), recheck, context.finalize)),
+        relay(checked(await stats.queryStream({ context: token, body, signal, ...resourceOf(context) }), recheck, context.finalize)),
       ),
-    exportStream: (principal, access, body, context, relay) =>
-      guarded(principal, access, wanted(context, body.query), context, EXPORT_STREAM, async ({ client: stats, token, signal, recheck }) =>
-        relay(checked(await stats.exportStream({ context: token, body, signal, format: body.format, ...resourceOf(context, true) }), recheck)),
-      ),
+    exportStream: async (principal, access, body, context, relay) => {
+      const target = exportResourceOf(context);
+      return guarded(principal, access, wanted(context, body.query), context, EXPORT_STREAM, async ({ client: stats, token, signal, recheck }) =>
+        relay(checked(await stats.exportStream({ context: token, body, signal, format: body.format, ...target }), recheck)),
+      );
+    },
     catalogFor: async (principal, access) => catalogs.fetch(await tokenOfUser(principal, access)),
     guidesFor: async (principal, access) => guides.fetch(await tokenOfUser(principal, access)),
     warmCatalog: async () => {

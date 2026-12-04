@@ -1,0 +1,135 @@
+<fc-page-header [heading]="'TABLE_STATES.TITLE' | t" helpId="table-states">
+  <ng-container fcPageActions>
+    <button
+      fc-button
+      variant="secondary"
+      type="button"
+      [loading]="refreshing()"
+      (click)="refresh()"
+    >
+      {{ 'TABLE_STATES.REFRESH' | t }}
+    </button>
+    <fc-table-states-clear
+      *fcCan="'tableStates:clear'"
+      [groupId]="groupId()"
+      [places]="clearOptions()"
+      [preselected]="placeValue()"
+      (cleared)="refresh()"
+    />
+  </ng-container>
+</fc-page-header>
+<p class="hint">{{ 'TABLE_STATES.HINT' | t }}</p>
+
+<form class="filters" role="search" novalidate (submit)="$event.preventDefault()">
+  @if (showCompanyFilter()) {
+    <fc-select
+      [label]="'TABLE_STATES.FILTER.COMPANY' | t"
+      [placeholder]="'TABLE_STATES.FILTER.ALL_COMPANIES' | t"
+      [options]="companyOptions()"
+      [value]="companyValue()"
+      (valueChange)="onCompany($event)"
+    />
+  }
+  <fc-select
+    [label]="'TABLE_STATES.FILTER.PLACE' | t"
+    [placeholder]="'TABLE_STATES.FILTER.ALL_PLACES' | t"
+    [options]="placeOptions()"
+    [value]="placeValue()"
+    (valueChange)="onPlace($event)"
+  />
+  <fc-select
+    [label]="'TABLE_STATES.FILTER.ROOM' | t"
+    [placeholder]="'TABLE_STATES.FILTER.ALL_ROOMS' | t"
+    [hint]="placeValue() === '' ? ('TABLE_STATES.FILTER.ROOM_HINT' | t) : null"
+    [options]="roomOptions()"
+    [value]="roomValue()"
+    [disabled]="placeValue() === ''"
+    (valueChange)="onFilter({ roomId: $event || null })"
+  />
+  <fc-select
+    [label]="'TABLE_STATES.FILTER.STATUS' | t"
+    [placeholder]="'TABLE_STATES.FILTER.ALL_STATUSES' | t"
+    [options]="statusOptions()"
+    [value]="statusValue()"
+    (valueChange)="onFilter({ status: $event || null })"
+  />
+</form>
+
+<section
+  class="summary"
+  [attr.aria-busy]="summary.isLoading()"
+  [attr.aria-label]="'TABLE_STATES.SUMMARY.TITLE' | t"
+>
+  @if (summaryError()) {
+    <p class="summary-error" role="alert">{{ summaryMessage() }}</p>
+  } @else if (totals() !== null) {
+    <dl>
+      <div>
+        <dt>{{ 'TABLE_STATES.SUMMARY.COVERS' | t }}</dt>
+        <dd>{{ coversText() }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'TABLE_STATES.SUMMARY.TOTAL' | t }}</dt>
+        <dd>{{ totalText() }}</dd>
+      </div>
+    </dl>
+  } @else {
+    <p class="summary-loading">{{ 'COMMON.LOADING' | t }}</p>
+  }
+</section>
+
+@if (entries.error()) {
+  <fc-error-state
+    [title]="'TABLE_STATES.LOAD_ERROR' | t"
+    [message]="errorMessage()"
+    [requestId]="loadError()?.requestId ?? null"
+    (retry)="refresh()"
+  />
+} @else {
+  <fc-data-table
+    [caption]="'TABLE_STATES.TITLE' | t"
+    [columns]="columns()"
+    [rows]="rows()"
+    [rowKey]="rowKey"
+    [rowHeader]="'tableName'"
+    [loading]="entries.isLoading()"
+    [sort]="tableSort()"
+    [emptyTitle]="'TABLE_STATES.EMPTY' | t"
+    [emptyMessage]="'TABLE_STATES.EMPTY_MESSAGE' | t"
+    (sortChange)="onSort($event)"
+  >
+    <ng-template fcCell="tableName" let-row>
+      <a [routerLink]="detailRoute(row)" [attr.aria-label]="openLabel(row)">{{
+        tableLabel(row)
+      }}</a>
+    </ng-template>
+    <ng-template fcCell="status" let-row>
+      <fc-status-badge [tone]="tone(row)">{{ statusLabel(row) }}</fc-status-badge>
+    </ng-template>
+    <ng-template fcCell="updatedAt" let-row>
+      <span class="updated">
+        <span>{{ updatedText(row) }}</span>
+        @let stuck = stale(row);
+        @if (stuck !== null) {
+          <fc-status-badge tone="warning">
+            @if (stuck < 0) {
+              {{ 'TABLE_STATES.STALE.UNKNOWN' | t }}
+            } @else {
+              {{ 'TABLE_STATES.STALE.DAYS' | t: { days: stuck } }}
+            }
+          </fc-status-badge>
+        }
+      </span>
+    </ng-template>
+  </fc-data-table>
+
+  <fc-cursor-paginator
+    [limit]="pageSize()"
+    [nextCursor]="nextCursor()"
+    [hasPrevious]="cursorStack().length > 0"
+    [loading]="entries.isLoading()"
+    (previousPage)="onPrevious()"
+    (nextPage)="onNext($event)"
+    (limitChange)="onLimit($event)"
+  />
+}

@@ -60,6 +60,7 @@ import {
 } from '../../features/stats/advanced-report/advanced-report-views';
 import { COMPARE_QUERIES } from '../../features/stats/compare/compare-views';
 import { PERIOD_PRESETS } from '../../features/stats/stats-period';
+import { CALLOUT_KEYS } from '../../features/manual/manual-blocks';
 import { flattenDictionary } from './dictionary';
 import { SUPPORTED_LANGUAGES } from './language';
 
@@ -168,6 +169,12 @@ describe('dictionaries', () => {
       expected.push(`CATALOG.REFERENCED.${key}`);
     }
     expect(expected.filter((key) => !keys.has(key))).toEqual([]);
+  });
+
+  it('defines the texts of the manual callouts, whose keys come from a static map', () => {
+    const keys = dictionary('it');
+    expect(Object.keys(CALLOUT_KEYS).sort()).toEqual(['note', 'tip', 'warning']);
+    expect(Object.values(CALLOUT_KEYS).filter((key) => !keys.has(key))).toEqual([]);
   });
 
   it('defines the texts of the sales, whose keys are built at run time: badges, kinds and payments', () => {

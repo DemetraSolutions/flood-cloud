@@ -53,6 +53,7 @@
     "PROFILE": "Profilo",
     "USERS": "Utenti",
     "ACTIVITY_LOG": "Registro attività",
+    "MANUAL": "Manuale",
     "DEALERS": "Dealer",
     "GROUPS": "Gruppi",
     "ACCOUNT": "Account",
@@ -97,7 +98,8 @@
     "CONTACT_GROUPS": "Gruppi contatti",
     "FIDELITY_CARDS": "Carte",
     "STATS": "Statistiche",
-    "CRM": "CRM"
+    "CRM": "CRM",
+    "TABLE_STATES": "Stato tavoli"
   },
   "THEME": {
     "SYSTEM": "Automatico (segue il sistema)",
@@ -310,7 +312,7 @@
     "EXPIRED": "Richiesta scaduta: riavvia il collegamento dall'app.",
     "DURATION": "Durata dell'autorizzazione",
     "DURATION_VALUE": "{days} giorni, poi va rinnovata. Puoi revocarla in qualsiasi momento da Profilo, App collegate.",
-    "SCOPE": "L'app potrà leggere le statistiche del tuo gruppo: gli stessi dati delle pagine delle statistiche, nomi inclusi, mai le vendite non fiscali. Non potrà modificare nulla.",
+    "SCOPE": "L'app potrà leggere le statistiche del tuo gruppo: gli stessi dati delle pagine delle statistiche, nomi inclusi. Non potrà modificare nulla.",
     "WARNING": "Approva solo se hai appena avviato tu il collegamento da Claude. Se non sei stato tu, nega.",
     "PASSWORD": "Password",
     "PASSWORD_HINT": "Serve la tua password attuale per approvare. Per negare non serve.",
@@ -3723,6 +3725,124 @@
       "CREDIT_NOTE": "Nota di credito"
     }
   },
+  "TABLE_STATES": {
+    "TITLE": "Stato tavoli",
+    "HINT": "I conti aperti dei tavoli, come i punti vendita li hanno inviati all'ultimo salvataggio. L'elenco non si aggiorna da solo: usa «Aggiorna».",
+    "REFRESH": "Aggiorna",
+    "LOAD_ERROR": "Impossibile caricare lo stato dei tavoli",
+    "TOO_SLOW": "Il server non ha risposto in tempo. Riprova tra poco o restringi i filtri.",
+    "EMPTY": "Nessun conto aperto",
+    "EMPTY_MESSAGE": "Con questi filtri non ci sono conti aperti. I punti vendita li inviano quando salvano un tavolo.",
+    "NO_NAME": "Tavolo senza nome",
+    "OPEN_LABEL": "Apri il conto del tavolo {table}, sala {room}, punto vendita {place}",
+    "COVERS_OF": "{covers} / {seats}",
+    "FILTER": {
+      "COMPANY": "Azienda",
+      "ALL_COMPANIES": "Tutte le aziende",
+      "PLACE": "Punto vendita",
+      "ALL_PLACES": "Tutti i punti vendita",
+      "ROOM": "Sala",
+      "ALL_ROOMS": "Tutte le sale",
+      "ROOM_HINT": "Scegli un punto vendita per filtrare per sala.",
+      "STATUS": "Stato",
+      "ALL_STATUSES": "Tutti gli stati"
+    },
+    "SUMMARY": {
+      "TITLE": "Riepilogo dei conti filtrati",
+      "COVERS": "Coperti totali",
+      "TOTAL": "Importo totale"
+    },
+    "COLUMN": {
+      "PLACE": "Punto vendita",
+      "ROOM": "Sala",
+      "TABLE": "Tavolo",
+      "COVERS": "Coperti / posti",
+      "STATUS": "Stato",
+      "TOTAL": "Totale",
+      "OPENED": "Aperto da",
+      "UPDATED": "Ultimo aggiornamento"
+    },
+    "STATUS": {
+      "FREE": "Libero",
+      "BUSY": "Occupato",
+      "PREBUSY": "Impegnato",
+      "RESERVED": "Prenotato",
+      "PREBILLING_REQUEST": "Richiesta preconto",
+      "PREBILLING": "Preconto",
+      "WAITING": "Attesa",
+      "WAITING_PAYMENT": "Attesa pagamento",
+      "ENDMEAL": "Fine pasto",
+      "LOCKED_PRODUCTS": "Prodotti bloccati",
+      "PAID": "Pagato",
+      "UNKNOWN": "Stato sconosciuto"
+    },
+    "DURATION": {
+      "NOW": "meno di un minuto",
+      "MINUTES": "{minutes} min",
+      "HOURS": "{hours} h {minutes} min",
+      "DAYS": "{days} g {hours} h"
+    },
+    "STALE": {
+      "DAYS": "Fermo da {days} giorni",
+      "UNKNOWN": "Aggiornamento sconosciuto"
+    },
+    "DETAIL": {
+      "TITLE": "Conto del tavolo",
+      "BACK": "Torna all'elenco",
+      "GONE_TITLE": "Il tavolo non è più disponibile",
+      "GONE": "Il tavolo non è più disponibile: i punti vendita lo hanno aggiornato o chiuso. Torna all'elenco per vedere i conti aperti aggiornati.",
+      "LOAD_ERROR": "Impossibile caricare il conto",
+      "SUMMARY": "Dati del conto",
+      "OPERATOR": "Operatore",
+      "OPERATOR_NONE": "Non indicato",
+      "OPERATOR_NOT_FOUND": "Operatore non trovato",
+      "CUSTOMER": "Cliente",
+      "OPENED_AT": "Aperto alle",
+      "ZONE_PLACE": "Orario nel fuso del punto vendita ({zone})",
+      "ZONE_BROWSER": "Orario nel fuso del tuo browser",
+      "CONSUMED": "Consumato",
+      "SERVICE": "Servizio",
+      "NOTE": "Nota",
+      "LINES": "Righe del conto",
+      "LINES_TRUNCATED": "Mostrate {shown} righe su {total}: le altre non si vedono qui.",
+      "NO_LINES": "Nessuna riga",
+      "NO_LINES_MESSAGE": "Il conto non ha righe da mostrare."
+    },
+    "LINE": {
+      "NAME": "Prodotto",
+      "QUANTITY": "Quantità",
+      "PRICE": "Prezzo",
+      "EXIT": "Uscita",
+      "SEND_STATE": "Invio",
+      "VARIANTS": "Varianti"
+    },
+    "SEND": {
+      "sent": "Inviato",
+      "notSent": "Da inviare",
+      "locked": "Bloccato"
+    },
+    "VARIANT": {
+      "plus": "Aggiunte",
+      "minus": "Senza",
+      "info": "Note"
+    },
+    "CLEAR": {
+      "ACTION": "Pulisci stato tavoli",
+      "TITLE": "Pulire i conti aperti di un punto vendita?",
+      "INTRO": "Scegli il punto vendita di cui eliminare tutti i conti aperti.",
+      "PLACE": "Punto vendita",
+      "CHOOSE_PLACE": "Scegli il punto vendita",
+      "EFFECT_DELETE": "Tutti i conti aperti di quel punto vendita vengono eliminati.",
+      "EFFECT_REFILL": "I conti si ripopolano da soli: il punto vendita li invia di nuovo a ogni salvataggio di un tavolo, ma solo per i tavoli che salva dopo la pulizia.",
+      "EFFECT_BACKUP": "Si perde anche la copia da cui la cassa ripristina i tavoli: un conto che il punto vendita non salva più non si potrà ripristinare.",
+      "EFFECT_FINAL": "L'operazione non si può annullare ed è registrata nel registro attività.",
+      "QUESTION": "Eliminare tutti i conti aperti di «{place}»?",
+      "CONFIRM": "Elimina i conti",
+      "DONE": "Conti aperti di «{place}» eliminati.",
+      "NOT_FOUND": "Il punto vendita non esiste più o non rientra nei tuoi punti vendita.",
+      "INTERRUPTED": "La pulizia non è stata completata in tempo: alcuni conti potrebbero essere già stati eliminati. Aggiorna l'elenco e riprova."
+    }
+  },
   "TOBACCO_SYNC": {
     "TITLE": "Sincronizza tabacchi",
     "HINT": "Porta il listino nazionale dei tabacchi nei prodotti del gruppo: crea i tabacchi nuovi, aggiorna quelli esistenti e disattiva quelli usciti dal listino.",
@@ -4115,6 +4235,7 @@
       "COMPANIES": "{count} aziende",
       "PLACE": "{count} punto vendita",
       "PLACES": "{count} punti vendita",
+      "NOT_AVAILABLE": "Non disponibile",
       "COUNTRY": "Il paese non si può eliminare finché è usato da aziende o punti vendita: {users}.",
       "AREA": "La provincia non si può eliminare finché è usata da aziende o punti vendita: {users}."
     },
@@ -4214,6 +4335,157 @@
     "NOTES": "Note",
     "DOWNLOAD": "Scarica la versione {version}",
     "NEW_TAB": "(si apre in una nuova scheda)"
+  },
+  "MANUAL": {
+    "TITLE": "Manuale",
+    "INDEX": "Capitoli del manuale",
+    "INDEX_TOGGLE": "Indice del manuale",
+    "TOC": "In questa pagina",
+    "PAGER": "Capitolo precedente e successivo",
+    "PREVIOUS": "Precedente",
+    "NEXT": "Successivo",
+    "SECTION_LINK": "Link alla sezione «{title}»",
+    "TABLE": "Tabella",
+    "CALLOUT": {
+      "NOTE": "Nota",
+      "TIP": "Suggerimento",
+      "WARNING": "Attenzione"
+    },
+    "NOT_FOUND": {
+      "TITLE": "Capitolo non trovato",
+      "MESSAGE": "Il capitolo richiesto non esiste.",
+      "BACK": "Torna al manuale"
+    }
+  },
+  "HELP": {
+    "TRIGGER": "Aiuto: {title}",
+    "MANUAL_LINK": "Approfondisci nel manuale",
+    "COMPANY_TAB_E_INVOICING": {
+      "TITLE": "Fatturazione elettronica",
+      "P1": "Qui indichi come l'azienda invia le fatture elettroniche: l'**hub** che le trasmette (Aruba o quello del dealer), il codice del trasmittente, i dati del destinatario (PEC, codice destinatario, EORI), il regime fiscale e, se servono, l'albo professionale e i dati del registro delle imprese (REA).",
+      "P2": "Serve a chi emette fatture dall'azienda: alcuni dati di questa scheda entrano nel file elettronico della fattura. Compila solo i blocchi che riguardano la tua attività.",
+      "P3": "Alcuni campi, come l'hub e il trasmittente, possono essere in sola lettura per il tuo profilo.",
+      "P4": "Attenzione: le modifiche si salvano con il pulsante di salvataggio della scheda dell'azienda, insieme a tutte le altre schede."
+    },
+    "COMPANY_TAB_INVOICE_NUMBERING": {
+      "TITLE": "Numerazione delle fatture",
+      "P1": "Decide come si numerano le fatture dell'azienda: la **serie** (una sigla che si mette prima o dopo il numero) e l'**ultimo numero fattura**, da cui riparte la numerazione.",
+      "P2": "Puoi definire più serie. Quando emetti un documento si usa la serie del punto vendita, se ne ha una; altrimenti quella segnata come predefinita per la cassa. Una sola serie può essere quella della cassa.",
+      "P3": "L'ultimo numero serve per proseguire la numerazione che avevi già: conta solo nel primo anno in cui l'azienda numera, e solo finché quell'anno non ha documenti. Dopo la prima fattura la numerazione prosegue da sola e ogni anno riparte da 1.",
+      "P4": "Qui trovi anche due opzioni: mostrare gli sconti come righe separate nella fattura e, per chi può modificarla, la ricerca Cerved nell'anagrafica dei contatti."
+    },
+    "COMPANY_TAB_MEAL_VOUCHER_ISSUERS": {
+      "TITLE": "Buoni pasto",
+      "P1": "Elenca gli emittenti di buoni pasto che l'azienda accetta e, per ciascuno, i **tagli**: gli importi dei buoni.",
+      "P2": "Aggiungi un emittente con **Aggiungi un emittente** e, dentro l'emittente, un taglio per ogni importo. Un taglio lasciato vuoto indica un importo libero.",
+      "P3": "Le modifiche si salvano con il pulsante di salvataggio della scheda dell'azienda, insieme alle altre schede."
+    },
+    "GROUP_SETTINGS_PUBLIC_API": {
+      "TITLE": "Chiavi API pubbliche",
+      "P1": "Le chiavi API permettono a un sistema esterno (un gestionale, un sito) di leggere o modificare i dati del gruppo attraverso le API pubbliche. Crea **una chiave per ogni integrazione**, con i suoi permessi, le restrizioni a aziende e punti vendita, la scadenza e i limiti di richieste.",
+      "P2": "Il **segreto** della chiave si vede una sola volta, alla creazione: copialo subito e incollalo nella configurazione dell'integrazione. Se lo perdi, crea una chiave nuova e revoca la vecchia.",
+      "P3": "Revocare una chiave ferma subito le integrazioni che la usano e non si può annullare. Le restrizioni sono facoltative: senza una scelta la chiave vede tutto il gruppo.",
+      "P4": "Le impostazioni delle API pubbliche del gruppo hanno la precedenza: se le API pubbliche sono spente nessuna chiave funziona, e il tetto di richieste vale per tutte le chiavi sommate."
+    },
+    "USER_TAB_PERMISSIONS": {
+      "TITLE": "Permessi dell'utente",
+      "P1": "La matrice dei permessi stabilisce, per ogni area del backoffice, se l'utente può **leggere** e se può **scrivere** (creare, modificare, eliminare). Un'ulteriore casella decide se può gestire i permessi degli altri utenti.",
+      "P2": "Alla creazione di un utente si applicano i permessi predefiniti del suo ruolo; si possono modificare dopo il salvataggio.",
+      "P3": "La matrice si modifica solo se il tuo profilo gestisce i permessi, e mai oltre i permessi che hai tu stesso.",
+      "P4": "Attenzione: cambiare i permessi disconnette l'utente da tutte le sessioni, che dovrà accedere di nuovo."
+    },
+    "USER_TAB_POS": {
+      "TITLE": "Permessi delle app di vendita",
+      "P1": "Riguarda le app di vendita (cassa e palmare): quali sono abilitate per l'utente, che cosa può fare in ciascuna (sconti, annulli, gestione dei tavoli, chiusure…), le preferenze dell'interfaccia e i listini che può usare.",
+      "P2": "La scheda compare quando il gruppo ha il modulo cassa attivo. Alla creazione si applicano i valori predefiniti del ruolo; si possono modificare dopo il salvataggio.",
+      "P3": "I permessi delle app li modifica chi gestisce i permessi, e solo tra quelli che possiede; le preferenze dell'interfaccia le modifica chi può modificare l'utente.",
+      "P4": "Attenzione: cambiare i permessi delle app disconnette l'utente da tutte le sessioni."
+    },
+    "GROUP_SETTINGS_WAREHOUSE_RULES": {
+      "TITLE": "Regole di magazzino",
+      "P1": "Le regole di magazzino sono le causali dei movimenti: dicono se un movimento è un **carico** o uno **scarico**, che effetto ha sulla quantità e sul valore delle giacenze e a quale controparte si riferisce (fornitori, clienti o interno).",
+      "P2": "Due regole hanno un ruolo speciale per la cassa: quella dei resi (carico) e quella delle vendite (scarico). Nel gruppo ce ne può essere una sola per ciascuno dei due ruoli.",
+      "P3": "Le regole standard non si modificano né si eliminano; quelle che crei tu sì."
+    },
+    "GROUP_SETTINGS_FIDELITY_CARD_RULES": {
+      "TITLE": "Regole fedeltà",
+      "P1": "C'è una regola per ogni valuta del gruppo e dice quanto vale un punto in denaro e quale sconto in percentuale (da 0 a 100) danno le carte fedeltà.",
+      "P2": "Le regole compaiono quando il gruppo ha almeno una valuta. Lascia vuoto un campo se non vuoi impostarlo.",
+      "P3": "Le regole non si creano né si eliminano a mano: una regola nasce con la sua valuta e sparisce quando la valuta viene eliminata."
+    },
+    "GROUP_SETTINGS_PRICE_LISTS": {
+      "TITLE": "Listini",
+      "P1": "I listini permettono di avere prezzi diversi per lo stesso prodotto. Ogni listino ha un nome e può essere attivo o no.",
+      "P2": "Il listino **standard** è uno solo: se ne marchi un altro come standard, il precedente smette di esserlo. Il primo listino creato è sempre lo standard.",
+      "P3": "I listini del gruppo si possono usare nei tipi di carta fedeltà e si scelgono, per ogni utente, tra quelli utilizzabili dalle app di vendita."
+    },
+    "POINTS_COLLECTIONS": {
+      "TITLE": "Raccolte punti",
+      "P1": "Una raccolta punti stabilisce come i clienti guadagnano punti con le carte fedeltà: quanto denaro serve per un punto (**importo per punto**), un importo minimo e il periodo in cui la raccolta vale (inizio e fine).",
+      "P2": "Puoi anche fissare una data di **scadenza** dei punti raccolti e collegare un **catalogo premi**, cioè i premi che i punti permettono di ottenere.",
+      "P3": "Una raccolta può essere attiva o no. La data di scadenza dei punti è letta nel fuso orario del tuo browser.",
+      "P4": "Le operazioni sulle raccolte punti sono spiegate nel manuale."
+    },
+    "TABLE_STATES": {
+      "TITLE": "Stato tavoli",
+      "P1": "Qui vedi i **conti aperti** dei tavoli, come i punti vendita li hanno inviati all'ultimo salvataggio di un tavolo: stato, coperti, totale e da quanto tempo è aperto.",
+      "P2": "La pagina **non si aggiorna da sola**: usa **Aggiorna** per leggere di nuovo. Aprendo un conto vedi nota, operatore, cliente e righe con le loro varianti. Se un punto vendita lo ha chiuso o aggiornato nel frattempo, il conto non è più disponibile e si torna all'elenco.",
+      "P3": "Un conto che il punto vendita non salva da più di due giorni è segnalato come **fermo**: può essere rimasto aperto per errore. Nessun conto si cancella da solo.",
+      "P4": "I conti si aggiornano solo quando il punto vendita salva di nuovo un tavolo. Le operazioni sullo stato dei tavoli e i loro effetti sono spiegati nel manuale."
+    },
+    "PROMOTIONS": {
+      "TITLE": "Promozioni",
+      "P1": "Una promozione è uno sconto con un nome, un **codice** che il cliente può usare, un periodo di validità e, a scelta, i punti vendita in cui vale: senza una scelta vale in tutto il gruppo.",
+      "P2": "Le **condizioni** decidono quando scatta: importo minimo del carrello, quali prodotti o categorie e in che quantità, a quali clienti o gruppi di contatti è riservata e quante volte si può usare. Puoi escludere dal calcolo coperto, servizio, mancia e consegna.",
+      "P3": "L'**azione** è lo sconto: sul totale, sui prodotti o sulle categorie, in percentuale o in importo, oppure la spedizione gratuita.",
+      "P4": "Le promozioni che valgono per punti vendita fuori dal tuo perimetro, o per tutto il gruppo, si vedono ma non si possono modificare né eliminare."
+    },
+    "CATALOG_IMPORT_EXPORT": {
+      "TITLE": "Import ed export del catalogo",
+      "P1": "Serve a lavorare sul catalogo in blocco con un file Excel (.xlsx) a tre fogli: Prodotti, Varianti e Categorie. Puoi scaricare il **modello** o **esportare** il catalogo che puoi gestire.",
+      "P2": "Ogni voce del file ha il suo ID, che la collega al catalogo: il file esportato è una buona base di lavoro. Le regole complete del file sono nel manuale.",
+      "P3": "Se il tuo profilo può, la pagina permette anche di importare il file compilato: prima lo verifica senza scrivere nulla, poi lo importa tutto o niente.",
+      "P4": "Attenzione: il file non rappresenta tutto, e ciò che non rappresenta resta com'è (altre lingue oltre l'italiano, prezzi con fasce e periodi, barcode oltre il primo, tabacchi). I limiti sono 1.000 righe per foglio e un numero di verifiche e importazioni all'ora."
+    },
+    "CONTACTS_IMPORT_EXPORT": {
+      "TITLE": "Import ed export dei contatti",
+      "P1": "Serve a lavorare sui contatti in blocco con un file Excel (.xlsx) con il foglio Contatti. Puoi scaricare il **modello** o **esportare** i contatti del gruppo. Sono dati personali: usa il file solo per il lavoro da fare.",
+      "P2": "Ogni contatto del file ha il suo ID, che lo collega all'anagrafica: il file esportato è una buona base di lavoro. Le regole complete del file sono nel manuale.",
+      "P3": "Se il tuo profilo può, la pagina permette anche di importare il file compilato: prima lo verifica senza scrivere nulla, poi lo importa tutto o niente.",
+      "P4": "Attenzione: nella colonna FIDELITY ci sono solo i codici delle carte, mai i punti. Il file non contiene il gruppo di contatti, le note e gli account."
+    },
+    "CARDS_IMPORT_EXPORT": {
+      "TITLE": "Import ed export delle carte fedeltà",
+      "P1": "Serve a lavorare in blocco sulle carte fedeltà avanzate con un file Excel (.xlsx) con il foglio Carte. Puoi scaricare il **modello** o **esportare** le carte del gruppo con saldo, punti e stato.",
+      "P2": "Il **codice** è la chiave di ogni carta. Nella colonna dello stato una X significa attiva e una cella vuota disattivata. Le regole complete del file sono nel manuale.",
+      "P3": "Se il tuo profilo può, la pagina permette anche di importare il file compilato: prima lo verifica senza scrivere nulla, poi lo importa tutto o niente.",
+      "P4": "Attenzione: dal file non si cambiano saldo e punti di una carta esistente, non si eliminano carte e non si collegano carte ai contatti."
+    },
+    "TOBACCO_SYNC": {
+      "TITLE": "Sincronizzazione dei tabacchi",
+      "P1": "Porta il listino nazionale dei tabacchi nei prodotti del gruppo: crea i tabacchi nuovi, aggiorna quelli esistenti e disattiva quelli usciti dal listino. La pagina mostra quante voci ha il listino, quando è stato importato e quando il gruppo è stato sincronizzato l'ultima volta.",
+      "P2": "Premendo **Sincronizza** scegli se movimentare il magazzino e in quali punti vendita i tabacchi sono disponibili (senza una scelta, in tutti). Con **Verifica** vedi cosa succederebbe, senza scrivere nulla.",
+      "P3": "Attenzione: la disponibilità dei tabacchi toccati viene sovrascritta, e quelli che sono nel listino vengono riattivati anche se li avevi spenti a mano. Il nome breve e la descrizione breve di tutti i tabacchi vengono azzerati.",
+      "P4": "L'operazione è tutto o niente e viene registrata nel registro attività. Se la sincronizzazione disattiverebbe più del 20% dei tabacchi attivi ti viene chiesta una conferma in più."
+    },
+    "TRASH": {
+      "TITLE": "Cestino",
+      "P1": "Raccoglie gli elementi eliminati, divisi per tipo: vedi solo i tipi che il tuo profilo può consultare. Restano qui finché qualcuno non decide: non c'è nessuna eliminazione automatica.",
+      "P2": "Un elemento nel cestino si può ripristinare o eliminare per sempre, secondo ciò che il tuo profilo permette. L'eliminazione definitiva è irreversibile e chiede una conferma.",
+      "P3": "Un elemento ancora usato da altri elementi resta nel cestino: l'esito dell'operazione ne spiega il motivo."
+    },
+    "PLACE_TAB_DEVICES": {
+      "TITLE": "Dispositivi del punto vendita",
+      "P1": "Elenca i dispositivi del punto vendita: postazioni cassa, palmari, postazioni di sala e banco comanda, self ordering, display esterni, kiosk, liste d'attesa e stampanti tabacchi. Per ognuno imposti nome, tipo e, dove serve, stampante fiscale, cassa automatica e terminali di pagamento.",
+      "P2": "È sempre necessario configurare **un solo dispositivo come server**: è il dispositivo principale del punto vendita.",
+      "P3": "Puoi aprire un dispositivo per modificarlo, copiarlo per crearne uno simile o eliminarlo. Le modifiche si salvano con il pulsante di salvataggio della scheda del punto vendita."
+    },
+    "PLACE_TAB_STORAGES": {
+      "TITLE": "Depositi del punto vendita",
+      "P1": "I depositi sono i luoghi in cui il punto vendita tiene le merci: le giacenze dei prodotti si gestiscono per deposito.",
+      "P2": "Servono regole precise: almeno un deposito, **esattamente uno usato per la cassa** e **al più uno per l'e-commerce**.",
+      "P3": "Aggiungi o rimuovi i depositi dall'elenco; le modifiche si salvano con il pulsante di salvataggio della scheda del punto vendita."
+    }
   },
   "INTEGRATIONS": {
     "STALE": "Il punto vendita è stato modificato nel frattempo: ricarica i dati e riprova.",
@@ -7708,6 +7980,54 @@
       "TOO_MANY": "Si possono modificare al massimo {max} clienti per volta.",
       "OVERLAP": "Un tag non può essere aggiunto e tolto insieme.",
       "RESULT": "Clienti modificati: {applied}. Non trovati: {notFound}. Lasciati invariati perché supererebbero 50 tag manuali: {skipped}."
+    }
+  },
+  "SEARCH": {
+    "BOX": {
+      "OPEN": "Cerca",
+      "PLACEHOLDER": "Cerca…",
+      "TITLE": "Cerca nel backoffice",
+      "INPUT_LABEL": "Cerca una pagina o un’azione",
+      "INPUT_PLACEHOLDER": "Cerca una pagina o un’azione…",
+      "LIST": "Risultati della ricerca",
+      "SECTION": {
+        "FUNCTIONS": "Funzioni",
+        "MANUAL": "Manuale"
+      },
+      "HELP": "Scrivi dove vuoi andare o cosa vuoi fare.",
+      "EXAMPLES": "Per esempio: «nuovo prodotto», «statistiche vendite», «come creo un cliente».",
+      "NO_RESULTS": "Nessun risultato per «{query}»",
+      "RESULTS_NONE": "Nessun risultato",
+      "RESULTS_ONE": "1 risultato",
+      "RESULTS_OTHER": "{count} risultati"
+    },
+    "NEW_CUSTOMER": "Nuovo gruppo (procedura guidata)",
+    "CREATE": {
+      "PLATFORM_USER": "Nuovo utente della piattaforma"
+    },
+    "ACTION": {
+      "USERS_DELETE": "Eliminare definitivamente un utente",
+      "PLACES_TRASH": "Mettere nel cestino o eliminare un punto vendita",
+      "CATALOG_IMPORT": "Importare il catalogo",
+      "CONTACTS_IMPORT": "Importare i contatti",
+      "CARDS_IMPORT": "Importare le carte fedeltà"
+    },
+    "PARENT": {
+      "GROUP_SETTINGS": "Impostazioni del gruppo"
+    },
+    "HINT": {
+      "NEW_BUTTON": "Apri la pagina e usa il pulsante «Nuovo»",
+      "IN_PRODUCT": "Si trova nella scheda di un prodotto",
+      "IN_CATEGORY": "Si trova nella scheda di una categoria",
+      "IN_CONTACT": "Si trova nella scheda di un contatto",
+      "IN_USER": "Si trova nella scheda di un utente",
+      "IN_COMPANY": "Si trova nella scheda di un’azienda",
+      "IN_PLACE": "Si trova nella scheda di un punto vendita",
+      "IN_PLACE_SETTINGS": "Si trova nelle impostazioni di un punto vendita",
+      "TABLE_STATES_CLEAR": "Apri l'elenco e usa il pulsante «Pulisci stato tavoli»",
+      "USERS_DELETE": "Si trova nel menu «Azioni» di un utente nel cestino",
+      "PLACES_TRASH": "Si trova nel menu «Azioni» di un punto vendita",
+      "IMPORT_PART": "Si trova nella parte «Importa» della pagina"
     }
   }
 }

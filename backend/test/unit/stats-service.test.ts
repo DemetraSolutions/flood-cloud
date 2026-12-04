@@ -4,7 +4,7 @@ import { AppError } from '../../src/shared/http/errors.ts';
 import type { StatsClient, StatsExportInput, StatsPlainInput, StatsQueryInput, StatsStreamLine } from '../../src/modules/stats/stats-client.ts';
 import { createStatsService, STATS_DEFAULT_LANGUAGE, STATS_MAX_EXPORTS_PER_GROUP, STATS_MAX_EXPORTS_PER_PROCESS, STATS_MAX_EXPORTS_PER_USER, STATS_MAX_IN_FLIGHT_PER_GROUP, STATS_MAX_IN_FLIGHT_PER_USER, STATS_MAX_STREAMS_PER_GROUP, STATS_MAX_STREAMS_PER_PROCESS, STATS_CATALOG_TTL_MS } from '../../src/modules/stats/stats.service.ts';
 import type { StatsExportBody } from '../../src/modules/stats/stats.schemas.ts';
-import type { StatsQueryContext, StatsRevalidate } from '../../src/modules/stats/stats.service.ts';
+import type { StatsExportContext, StatsQueryContext, StatsRevalidate } from '../../src/modules/stats/stats.service.ts';
 import type { StatsTokenContext } from '../../src/modules/stats/stats-token.ts';
 import type { Role } from '../../src/shared/security/rbac/permissions.ts';
 import type { AuthPrincipal } from '../../src/shared/security/scope/principal.ts';
@@ -61,7 +61,11 @@ const build = (overrides: { client?: StatsClient | null; language?: string | nul
     now: () => NOW,
   });
 const SESSION = fixtureId('user', 900);
-const context = (overrides: Partial<StatsQueryContext> = {}): StatsQueryContext => ({ signal: new AbortController().signal, credential: { kind: 'session', id: SESSION }, umUntil: null, ...overrides });
+function context(overrides?: Partial<StatsExportContext>): StatsExportContext;
+function context(overrides: Partial<StatsQueryContext>): StatsQueryContext;
+function context(overrides: Partial<StatsQueryContext> = {}): StatsQueryContext {
+  return { signal: new AbortController().signal, credential: { kind: 'session', id: SESSION }, umUntil: null, ...overrides };
+}
 const fail = async (work: Promise<unknown>): Promise<AppError> => {
   try {
     await work;
@@ -889,5 +893,109 @@ describe('the guides of the statistics', () => {
     const access = (await accessFor(sa, G))!;
     await service.guidesFor(sa, access);
     assert.equal(asked.length, 2, 'a user is answered from what was warmed');
+  });
+});
+
+describe('the statistics service: the named views', () => {
+  const views = context({ resource: 'views' });
+  const sides = (a: Record<string, unknown>, b: Record<string, unknown>) => ({ view: 'compareWaterfalls', a, b });
+
+  it('calls the resource of the views, with the body as it is, for the query and for its stream', async () => {
+    const sa = principalOf('SA', { groupId: G });
+    const access = (await accessFor(sa, G))!;
+    calls.length = 0;
+    const body = { view: 'abc', params: { measure: 'margin' }, period: 'thisMonth' };
+    assert.equal(await build().query(sa, access, body, views), answer);
+    await build().queryStream(sa, access, body, views, async () => undefined);
+    assert.deepEqual(calls.map((call) => [call.resource, call.body]), [['views', body], ['views', body]]);
+  });
+
+  it('reads the places of a view of one period at the top level, and of a view of two sides in both, against the perimeter, with `open` set by the side that names none', async () => {
+    const ca = principalOf('CA', { groupId: G, companyIds: [fixtureId('company', 1)], placeIds: [p1, p2] });
+    const access = (await accessFor(ca, G))!;
+    calls.length = 0;
+    await build().query(ca, access, { view: 'abc', places: [hex(p2)] }, views);
+    await build().query(ca, access, sides({ places: [hex(p1)] }, { places: [hex(p2)] }), views);
+    await build().query(ca, access, sides({ places: [hex(p1)] }, {}), views);
+    await build().query(ca, access, { view: 'abc' }, views);
+    assert.deepEqual(
+      calls.map((call) => call.context.places),
+      [[hex(p2)], [hex(p1), hex(p2)], [hex(p1), hex(p2)], [hex(p1), hex(p2)]],
+    );
+    const fewer = principalOf('CA', { groupId: G, companyIds: [fixtureId('company', 1)], placeIds: [p1, p2, p3] });
+    calls.length = 0;
+    await build().query(fewer, (await accessFor(fewer, G))!, sides({ places: [hex(p1)] }, { places: [hex(p1)] }), views);
+    assert.deepEqual(calls[0]!.context.places, [hex(p1)]);
+    for (const body of [{ view: 'abc', places: [hex(fixtureId('place', 9))] }, sides({ places: [hex(p1)] }, { places: [hex(fixtureId('place', 9))] }), sides({ places: [hex(fixtureId('place', 9))] }, {}), sides({}, { places: [hex(fixtureId('place', 9))] })]) {
+      assert.equal((await fail(build().query(ca, access, body, views))).code, 'NOT_FOUND');
+    }
+    assert.equal(calls.length, 1, 'nothing outside the perimeter reached the service');
+  });
+
+  it('reports on a.places and b.places when a side is open on a perimeter of more than 1000 places, and on places for one period', async () => {
+    const ids = Array.from({ length: 1002 }, (_unused, n) => fixtureId('place', n + 1));
+    const ca = principalOf('CA', { groupId: G, companyIds: [fixtureId('company', 1)], placeIds: ids });
+    const access = (await accessFor(ca, G))!;
+    const two = await fail(build().query(ca, access, sides({ places: [hex(p1)] }, {}), views));
+    assert.deepEqual([two.code, two.status, two.details], ['VALIDATION_ERROR', 422, [{ field: 'a.places', issue: 'tooMany' }, { field: 'b.places', issue: 'tooMany' }]]);
+    const one = await fail(build().query(ca, access, { view: 'abc' }, views));
+    assert.deepEqual(one.details, [{ field: 'places', issue: 'tooMany' }]);
+  });
+
+  it('counts with the queries of the user and of his group, and gives the slot back whatever happens', async () => {
+    const pending: Array<(value: unknown) => void> = [];
+    const slow: StatsClient = { ...client, query: () => new Promise((resolve) => void pending.push(resolve)) };
+    const service = build({ client: slow });
+    const sa = principalOf('SA', { groupId: G });
+    const access = (await accessFor(sa, G))!;
+    const running = Array.from({ length: STATS_MAX_IN_FLIGHT_PER_USER }, () => service.query(sa, access, { view: 'abc' }, views));
+    await new Promise((resolve) => setImmediate(resolve));
+    const refused = await fail(service.query(sa, access, { view: 'abc' }, views));
+    assert.deepEqual([refused.code, refused.status, refused.headers['Retry-After']], ['RATE_LIMITED', 429, '1']);
+    // A query of the same user counts together with the views.
+    assert.equal((await fail(service.query(sa, access, {}, context()))).code, 'RATE_LIMITED');
+    pending.forEach((resolve) => resolve(answer));
+    await Promise.all(running);
+    const group = Array.from({ length: STATS_MAX_IN_FLIGHT_PER_GROUP }, (_unused, n) => {
+      const user = principalOf('SA', { groupId: G, userId: fixtureId('user', 700 + n) });
+      return accessFor(user, G).then((own) => service.query(user, own!, { view: 'abc' }, views));
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const late = principalOf('SA', { groupId: G, userId: fixtureId('user', 799) });
+    const blocked = await fail(service.query(late, (await accessFor(late, G))!, { view: 'abc' }, views));
+    assert.deepEqual([blocked.code, blocked.status], ['RATE_LIMITED', 429]);
+    pending.forEach((resolve) => resolve(answer));
+    await Promise.all(group);
+  });
+
+  it('has no export: asking one of a view is a defect of the caller, never a call of the service', async () => {
+    const sa = principalOf('SA', { groupId: G });
+    const access = (await accessFor(sa, G))!;
+    exports.length = 0;
+    await assert.rejects(build().export(sa, access, exportBody(), views as StatsExportContext), /cannot be exported/);
+    await assert.rejects(build().exportStream(sa, access, exportBody(), views as StatsExportContext, async () => undefined), /cannot be exported/);
+    assert.equal(exports.length, 0);
+  });
+
+  it('refuses the export of a view before taking any slot or issuing any token: it answers even when every slot of the user is taken, and takes none', async () => {
+    const pending: Array<(value: unknown) => void> = [];
+    const slow: StatsClient = { ...client, query: () => new Promise((resolve) => void pending.push(resolve)) };
+    const service = build({ client: slow });
+    const sa = principalOf('SA', { groupId: G });
+    const access = (await accessFor(sa, G))!;
+    const running = Array.from({ length: STATS_MAX_IN_FLIGHT_PER_USER }, () => service.query(sa, access, { view: 'abc' }, views));
+    await new Promise((resolve) => setImmediate(resolve));
+    ensured.length = 0;
+    // With the slots all taken a guard placed after them would answer RATE_LIMITED, not the defect of the caller.
+    await assert.rejects(service.export(sa, access, exportBody(), views as StatsExportContext), /cannot be exported/);
+    await assert.rejects(service.exportStream(sa, access, exportBody(), views as StatsExportContext, async () => undefined), /cannot be exported/);
+    assert.equal(ensured.length, 0);
+    pending.forEach((resolve) => resolve(answer));
+    await Promise.all(running);
+    // Nothing was taken by the refusals: the user can fill his slots again.
+    const again = Array.from({ length: STATS_MAX_IN_FLIGHT_PER_USER }, () => service.query(sa, access, { view: 'abc' }, views));
+    await new Promise((resolve) => setImmediate(resolve));
+    pending.forEach((resolve) => resolve(answer));
+    await Promise.all(again);
   });
 });

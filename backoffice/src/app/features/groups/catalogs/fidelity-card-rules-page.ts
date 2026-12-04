@@ -14,6 +14,7 @@ import { FidelityRuleEditor } from './fidelity-rule-editor';
   selector: 'fc-fidelity-card-rules-page',
   imports: [CatalogManager, FidelityRuleEditor],
   template: `<fc-catalog-manager
+    helpId="group-settings-fidelity-card-rules"
     kind="FIDELITY_CARD_RULES"
     segment="fidelity-card-rules"
     [groupId]="state.groupId()!"

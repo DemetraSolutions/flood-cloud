@@ -6,9 +6,7 @@ import { ChartData, ChartGuide } from '../../../shared/ui/chart/chart.types';
 import { StatsFormat } from '../stats-format';
 import { AbcMeasure } from '../stats-spec';
 import { StatsTable } from '../stats-table';
-import { StatsResult } from '../stats.types';
-import { ABC_MEASURES } from './categories-views';
-import { ABC_A_LIMIT, ABC_B_LIMIT, ABC_CLASSES, AbcClass, abcOf } from './abc';
+import { ABC_CLASSES, AbcClass, AbcResult } from '../stats-views';
 
 /** Products the Pareto chart draws one by one: the rest is one point that closes the cumulative line. */
 export const ABC_CHART_PRODUCTS = 40;
@@ -25,8 +23,8 @@ interface ClassFigure {
 }
 
 /**
- * One card of the ABC (Pareto) analysis of the products (see {@link abcOf} for the rule of the
- * classes), by `part`: the figures of each class, with what the analysis left out (a cut ranking,
+ * One card of the ABC (Pareto) analysis of the products (the result of the view `abc` of the
+ * server, which holds the rule of the classes), by `part`: the figures of each class, with what the analysis left out (a cut ranking,
  * the products without a cost for the margin, the negative margins); the Pareto chart (the bars of
  * the measure of the best products and the line of the cumulative share, with the thresholds of
  * the classes); or the ranking of the products with their share, cumulative share and class.
@@ -47,10 +45,10 @@ export class StatsAbc {
   readonly measure = input.required<AbcMeasure>();
   /** The card to draw. */
   readonly part = input.required<AbcPart>();
-  /** The answer (rows by `product`), `null` until there is one. */
-  readonly result = input<StatsResult | null>(null);
+  /** The result of the view, `null` until there is one or when there is nothing to class. */
+  readonly result = input<AbcResult | null>(null);
 
-  private readonly model = computed(() => abcOf(this.result() ?? undefined, this.measure()));
+  private readonly model = this.result;
   // The figures and the notes below are only read when there is something to class (see the template).
   protected readonly empty = computed(() => this.model() === null);
   protected readonly truncated = computed(() => this.model()!.truncated);
@@ -65,8 +63,9 @@ export class StatsAbc {
   );
 
   private readonly formatValue = computed(() => {
-    const key = ABC_MEASURES[this.measure()];
-    return (value: number) => this.format.measure(key, value);
+    // Only called for the values of the lines, which exist only with a result.
+    const key = this.model()?.valueMeasure;
+    return (value: number) => this.format.measure(key!, value);
   });
   protected readonly formatChart = computed(() => this.formatValue());
 
@@ -93,11 +92,11 @@ export class StatsAbc {
     if (model === null) {
       return { categories: [], series: [] };
     }
-    const ranked = model.lines.filter((line) => line.abcClass !== null);
+    const ranked = model.lines.filter((line) => line.class !== null);
     const shown = ranked.filter((line) => !line.others).slice(0, ABC_CHART_PRODUCTS);
     const rest = ranked.length - shown.length;
     const points = shown.map((line) => ({
-      name: this.format.dimension('product', line.row),
+      name: this.format.dimension('product', line.key),
       bar: line.value as number | null,
       cumulative: line.cumulative! * 100,
     }));
@@ -132,14 +131,18 @@ export class StatsAbc {
     };
   });
 
-  protected readonly guides = computed<ChartGuide[]>(() =>
-    [ABC_A_LIMIT, ABC_B_LIMIT].map((value) => ({
-      axis: 'y',
-      value,
-      series: 1,
-      label: this.i18n.t('STATS.ABC.GUIDE', { value: this.format.percent(value / 100) }),
-    })),
-  );
+  /** The thresholds of the classes, as lines of the cumulative share. */
+  protected readonly guides = computed<ChartGuide[]>(() => {
+    const limits = this.model()?.limits;
+    return limits === undefined
+      ? []
+      : [limits.a, limits.b].map((value) => ({
+          axis: 'y',
+          value,
+          series: 1,
+          label: this.i18n.t('STATS.ABC.GUIDE', { value: this.format.percent(value / 100) }),
+        }));
+  });
 
   protected readonly headers = computed(() => [
     this.i18n.t('STATS.COLUMN.productCode'),
@@ -154,12 +157,12 @@ export class StatsAbc {
     const format = this.formatValue();
     const ratio = (value: number | null) => (value === null ? '–' : this.format.percent(value));
     return (this.model()?.lines ?? []).map((line) => [
-      line.others ? '' : String(line.row['productCode'] ?? ''),
-      this.format.dimension('product', line.row),
+      line.others ? '' : String(line.key['productCode'] ?? ''),
+      this.format.dimension('product', line.key),
       format(line.value),
       ratio(line.share),
       ratio(line.cumulative),
-      line.abcClass ?? '—',
+      line.class ?? '—',
     ]);
   });
 }

@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { join, relative } from 'node:path';
-import { COLLECTIONS, CONTACTS_OWNED_FIELDS, DOCUMENTS_OWNED_FIELDS, GROUPS_INSERT_ONLY_FIELDS, QUEUE_DOCUMENTS_OWNED_FIELDS, PRODUCTS_CATEGORIES_OWNED_FIELDS, PRODUCTS_CATEGORIES_OWNED_TREES, GROUPS_OWNED_FIELDS, SALES_OWNED_FIELDS, USERS_OWNED_FIELDS, WAREHOUSE_OWNED_FIELDS, registeredCollectionNames, validateRegistry } from '../../src/db/collections.ts';
+import { COLLECTIONS, CONTACTS_OWNED_FIELDS, DOCUMENTS_OWNED_FIELDS, GROUPS_INSERT_ONLY_FIELDS, QUEUE_DOCUMENTS_OWNED_FIELDS, PRODUCTS_CATEGORIES_OWNED_FIELDS, PRODUCTS_CATEGORIES_OWNED_TREES, GROUPS_OWNED_FIELDS, ROOMS_OWNED_FIELDS, SALES_OWNED_FIELDS, USERS_OWNED_FIELDS, WAREHOUSE_OWNED_FIELDS, registeredCollectionNames, validateRegistry } from '../../src/db/collections.ts';
+import { CHECKOUT_KEYS } from '../../src/modules/store-table-states/store-table-states.allowlists.ts';
 import { SESSIONS_INDEXES } from '../../src/db/sessions-schema.ts';
 import { DEALERS_INDEXES } from '../../src/db/dealers-schema.ts';
 import type { CollectionRegistry } from '../../src/db/collections.ts';
@@ -23,14 +24,14 @@ async function sourceFiles(dir: string = SRC): Promise<string[]> {
 describe('collection registry', () => {
   it('registers the shared legacy collections (users writable on owned fields only) and the new ones with their indexes', () => {
     assert.deepEqual(Object.keys(COLLECTIONS.common).sort(), ['activityEvents', 'apiKeys', 'apiUsage', 'billingClosures', 'companies', 'countries', 'dealers', 'groups', 'idempotencyKeys', 'mcpOAuthClients', 'mcpOAuthGrants', 'mcpOAuthRequests', 'mcpTokens', 'places', 'rateLimits', 'reserve_with_google', 'sessions', 'settings', 'storeActivationCodes', 'storeKeys', 'syncIssues', 'tobaccos', 'userCredentials', 'users']);
-    assert.deepEqual(Object.keys(COLLECTIONS.group).sort(), ['calendar', 'companies', 'contacts', 'contacts_groups', 'crm_customer_tags', 'crm_locks', 'crm_segments', 'crm_tags', 'document_counters', 'documents', 'email_templates', 'fidelity_cards', 'fidelity_cards_movements', 'files', 'logs_rooms', 'places', 'pos_gameswin', 'products', 'products_attributes', 'products_brands', 'products_categories', 'products_departments', 'sales', 'sales_tombstones', 'table_reservation', 'warehouse']);
+    assert.deepEqual(Object.keys(COLLECTIONS.group).sort(), ['calendar', 'companies', 'contacts', 'contacts_groups', 'crm_customer_tags', 'crm_locks', 'crm_segments', 'crm_tags', 'document_counters', 'documents', 'email_templates', 'fidelity_cards', 'fidelity_cards_movements', 'files', 'logs_rooms', 'places', 'pos_gameswin', 'products', 'products_attributes', 'products_brands', 'products_categories', 'products_departments', 'rooms', 'sales', 'sales_tombstones', 'table_reservation', 'warehouse']);
     for (const [name, spec] of [...Object.entries(COLLECTIONS.common), ...Object.entries(COLLECTIONS.group)]) {
       const isMirror = ['companies', 'places'].includes(name) && COLLECTIONS.common[name as 'companies' | 'places'] === spec;
       const expected = isMirror
         ? 'mirror'
         : ['activityEvents', 'apiKeys', 'apiUsage', 'billingClosures', 'crm_customer_tags', 'crm_locks', 'crm_segments', 'crm_tags', 'dealers', 'document_counters', 'idempotencyKeys', 'mcpOAuthClients', 'mcpOAuthGrants', 'mcpOAuthRequests', 'mcpTokens', 'rateLimits', 'sales_tombstones', 'sessions', 'settings', 'storeActivationCodes', 'storeKeys', 'syncIssues', 'userCredentials'].includes(name)
           ? 'new'
-          : name === 'users' || name === 'groups' || name === 'reserve_with_google' || name === 'tobaccos' || name === 'countries' || (['companies', 'contacts', 'contacts_groups', 'email_templates', 'fidelity_cards', 'fidelity_cards_movements', 'files', 'places', 'products', 'products_attributes', 'products_brands', 'products_categories', 'products_departments', 'sales', 'warehouse', 'documents'].includes(name) && !isMirror)
+          : name === 'users' || name === 'groups' || name === 'reserve_with_google' || name === 'tobaccos' || name === 'countries' || (['companies', 'contacts', 'contacts_groups', 'email_templates', 'fidelity_cards', 'fidelity_cards_movements', 'files', 'places', 'products', 'products_attributes', 'products_brands', 'products_categories', 'products_departments', 'rooms', 'sales', 'warehouse', 'documents'].includes(name) && !isMirror)
             ? 'legacy-write'
             : 'legacy-read';
       assert.equal(spec.ownership, expected, name);
@@ -71,6 +72,18 @@ describe('collection registry', () => {
     assert.deepEqual([...COLLECTIONS.group.fidelity_cards.ownedFields].sort(), ['balance', 'cardTypeId', 'code', 'insertDate', 'pointsCollections', 'status', 'updateDate']);
     assert.deepEqual([...COLLECTIONS.group.fidelity_cards_movements.ownedFields].sort(), ['apiKeyId', 'balance', 'cardCode', 'cardId', 'date', 'points', 'pointsCollectionId', 'saleId', 'storeKeyId', 'type', 'userId']);
     // The sales (step VS4a): written in the shape of the legacy, on the owned fields, with the container of this backend; `status` (only to mark a sale gathered by a deferred invoice, step VS5) is owned, the unique key index is never declared here.
+    // The state of the tables (step TV2): legacy-write with the fields this backend sets, and no declared index.
+    assert.equal(COLLECTIONS.group.rooms.ownership, 'legacy-write');
+    assert.equal(COLLECTIONS.group.rooms.ownedFields, ROOMS_OWNED_FIELDS);
+    assert.equal('indexes' in COLLECTIONS.group.rooms, false);
+    // The state of the tables (step TV3): a whole bill reduced to the allowlist (no `device`, no catalog data), the ids of the place and the company and the container of this backend.
+    assert.deepEqual([...ROOMS_OWNED_FIELDS].sort(), [...CHECKOUT_KEYS, 'companyId', 'floodCloud', 'placeId'].sort());
+    for (const field of ['table', 'products', 'customer', 'finalTotalCheckout', 'savedTimestamp', 'payments', 'companyId', 'placeId', 'floodCloud']) {
+      assert.ok(ROOMS_OWNED_FIELDS.includes(field), field);
+    }
+    for (const field of ['device', 'tableFromParent', 'localSavedTimestamp', '_id', 'groupId']) {
+      assert.equal(ROOMS_OWNED_FIELDS.includes(field), false, field);
+    }
     assert.equal(COLLECTIONS.group.sales.ownership, 'legacy-write');
     assert.equal(COLLECTIONS.group.sales.ownedFields, SALES_OWNED_FIELDS);
     for (const field of ['userId', 'timestampId', 'customer', 'products', 'refund', 'fiscalState', 'sType', 'fiscalReceiptInfo', 'finalTotalCheckout', 'floodCloud', 'updateDate']) {
@@ -143,7 +156,7 @@ describe('collection registry', () => {
     ]);
     assert.deepEqual(COLLECTIONS.common.storeActivationCodes.indexes.map((index) => [index.name, 'unique' in index, 'expireAfterSeconds' in index ? index.expireAfterSeconds : null]), [['codeHash_1', true, null], ['placeId_1', true, null], ['expiresAt_1', false, 0]]);
     assert.doesNotThrow(() => validateRegistry());
-    assert.deepEqual([...registeredCollectionNames()].sort(), ['activityEvents', 'apiKeys', 'apiUsage', 'billingClosures', 'calendar', 'companies', 'contacts', 'contacts_groups', 'countries', 'crm_customer_tags', 'crm_locks', 'crm_segments', 'crm_tags', 'dealers', 'document_counters', 'documents', 'email_templates', 'fidelity_cards', 'fidelity_cards_movements', 'files', 'groups', 'idempotencyKeys', 'logs_rooms', 'mcpOAuthClients', 'mcpOAuthGrants', 'mcpOAuthRequests', 'mcpTokens', 'places', 'pos_gameswin', 'products', 'products_attributes', 'products_brands', 'products_categories', 'products_departments', 'rateLimits', 'reserve_with_google', 'sales', 'sales_tombstones', 'sessions', 'settings', 'storeActivationCodes', 'storeKeys', 'syncIssues', 'table_reservation', 'tobaccos', 'userCredentials', 'users', 'warehouse']);
+    assert.deepEqual([...registeredCollectionNames()].sort(), ['activityEvents', 'apiKeys', 'apiUsage', 'billingClosures', 'calendar', 'companies', 'contacts', 'contacts_groups', 'countries', 'crm_customer_tags', 'crm_locks', 'crm_segments', 'crm_tags', 'dealers', 'document_counters', 'documents', 'email_templates', 'fidelity_cards', 'fidelity_cards_movements', 'files', 'groups', 'idempotencyKeys', 'logs_rooms', 'mcpOAuthClients', 'mcpOAuthGrants', 'mcpOAuthRequests', 'mcpTokens', 'places', 'pos_gameswin', 'products', 'products_attributes', 'products_brands', 'products_categories', 'products_departments', 'rateLimits', 'reserve_with_google', 'rooms', 'sales', 'sales_tombstones', 'sessions', 'settings', 'storeActivationCodes', 'storeKeys', 'syncIssues', 'table_reservation', 'tobaccos', 'userCredentials', 'users', 'warehouse']);
   });
 
   it('registers the documents of the legacy send queue as written only with the fields this backend owns, with no index, and refuses anything else there', () => {
@@ -281,7 +294,7 @@ describe('collection registry', () => {
       for (const name of queueNames) {
         const uses = [...text.matchAll(new RegExp(`(.{0,60})\\.collection(?:<[^>]*>)?\\(\\s*['"\`]${name}['"\`]`, 'g'))];
         const viaQueue = uses.filter((use) => use[1]!.includes('.queue()'));
-        if (file.endsWith('modules/error-documents/error-documents.repository.ts')) {
+        if (file.endsWith('modules/error-documents/error-documents.repository.ts') || file.endsWith('modules/documents/documents.queue.ts')) {
           assert.ok(uses.length > 0 && viaQueue.length === uses.length, `${file}: "${name}" must be read through queue()`);
         } else {
           assert.equal(viaQueue.length, 0, `${file}: "${name}" of the queue is read only by the queue repository`);
@@ -296,14 +309,20 @@ describe('collection registry', () => {
             // The invoices of the sales (step VS5) are inserted in the group database (and only their `sendStatus` is moved there).
             assert.ok(uses.length > 0 && uses.every((use) => /groupDatabaseFor\(caller, access, databases\)$/.test(use[1]!)), `${file}: "${name}" is written in the group database`);
           } else if (file.endsWith('db/databases.ts')) {
-            // The one way into the queue (step VS5): the inbox that inserts a record, built here and nowhere else.
-            assert.equal(uses.length, 1);
-            assert.ok(uses[0]![1]!.includes('queueDatabaseName(context)'));
+            // The one way into the queue (step VS5): the inbox that inserts a record and (step DOC4c) takes one out, built here and nowhere else.
+            assert.equal(uses.length, 2);
+            assert.ok(uses.every((use) => use[1]!.includes('queueDatabaseName(context)')));
           } else if (file.endsWith('modules/document-numbering/numbering.repository.ts') || file.endsWith('modules/document-numbering/numbering.indexes.ts')) {
             // The numbering (step VS3) finds the documents of a company in the group database and creates the two supporting indexes there (checked in the test of the numbering below).
             assert.ok(uses.length > 0, `${file}: "${name}" is read from the group database`);
           } else if (file.endsWith('modules/stats/stats.indexes.ts')) {
             // The statistics (step ST4) create one index on the documents of the group database (checked in the test of the statistics below).
+            assert.equal(uses.length, 1, file);
+          } else if (file.endsWith('modules/documents/documents.write.repository.ts')) {
+            // The writes of the documents written by hand (step DOC3b): one accessor of the group database, in the transaction of the write service.
+            assert.equal(uses.length, 1, file);
+          } else if (file.endsWith('modules/documents/documents.repository.ts') || file.endsWith('modules/documents/documents.indexes.ts')) {
+            // The documents of the group (step DOC1): the repository opens the collection of the group database once, the guard creates its two indexes there (checked in the test of the documents below).
             assert.equal(uses.length, 1, file);
           } else {
             assert.equal(uses.length, 0, `${file}: "${name}" is not read here`);
@@ -350,6 +369,13 @@ describe('collection registry', () => {
         } else if (name === 'sales' && file.endsWith('modules/stats/stats.indexes.ts')) {
           // The statistics (step ST4) and the CRM (step ST13b): the guard creates two indexes of the sales, `{ placeId, date }` and the partial `{ customer._id, date }`, with nothing else (checked below).
           assert.equal(any.length, 2, file);
+        } else if (name === 'sales' && file.endsWith('modules/documents/documents.repository.ts')) {
+          // The documents (steps DOC1 and DOC4b): one read of `sType` (and `fullMeal`, which the send queue reads) of a sale by id, so the detail of a document does not name a sale that is not fiscal outside the UM mode, and one bounded `find` of the sales an invoice gathers, with a projection and a limit, and (step DOC4c) one read by id of the lines an invoice that gathers keeps and of the warehouse its sale moves.
+          assert.equal(any.length, 3, file);
+          assert.equal(found.length, 1, file);
+          assert.ok(/\.collection\('sales'\)\.findOne\(\{ _id: id \}, \{ projection: \{ sType: 1, fullMeal: 1, products: 1, adjustmentType: 1, discountPercentage: 1, discountValue: 1, 'floodCloud\.warehouse': 1 \}/.test(text), `${file}: reads the lines, the discount and the warehouse of an invoice by id`);
+          assert.ok(/\.collection\('sales'\)\.find\(filter, \{ projection: \{ \.\.\.SALE_SOURCE_PROJECTION \}, limit, maxTimeMS/.test(text), `${file}: the sales of an invoice are read with a projection and a limit`);
+          assert.ok(/\.collection\('sales'\)\.findOne\(\{ _id: id \}, \{ projection: \{ sType: 1, fullMeal: 1 \}/.test(text), `${file}: reads only sType and fullMeal by id`);
         } else if (name === 'sales' && file.endsWith('modules/public-sales/public-sales.repository.ts')) {
           // The sales of the public API (step VS4b): one accessor, only `find` and `findOne`.
           assert.equal(any.length, 1, file);
@@ -362,6 +388,9 @@ describe('collection registry', () => {
           assert.ok(any.length > 0, file);
         } else if (name === 'documents' && (file.endsWith('modules/document-numbering/numbering.repository.ts') || file.endsWith('modules/document-numbering/numbering.indexes.ts'))) {
           // The numbering of the fiscal documents (step VS3): the repository only finds the highest number and progressive of a year (checked below), the index guard creates the two supporting indexes.
+          assert.ok(any.length > 0, file);
+        } else if (name === 'documents' && (file.endsWith('modules/documents/documents.repository.ts') || file.endsWith('modules/documents/documents.write.repository.ts') || file.endsWith('modules/documents/documents.indexes.ts') || file.endsWith('modules/documents/documents.queue.ts'))) {
+          // The documents of the group (step DOC1): one accessor in the repository, the two indexes of the guard, the reads of the send queue (checked in the test of the documents below).
           assert.ok(any.length > 0, file);
         } else if (name === 'documents' && file.endsWith('modules/stats/stats.indexes.ts')) {
           // The statistics (step ST4): the guard creates the one index of the documents the statistics read (a single `createIndex`, checked below).
@@ -378,6 +407,17 @@ describe('collection registry', () => {
         }
       }
     }
+  });
+
+  it('only reads the documents of a group (step DOC1): no write in the repository and the queue, and the guard creates its two indexes and nothing else', async () => {
+    const code = (text: string): string => text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+    for (const file of ['documents.repository.ts', 'documents.queue.ts']) {
+      const text = code(await readFile(join(SRC, 'modules', 'documents', file), 'utf8')).replace(/\bupdateDate\b/g, '');
+      assert.ok(!/\b(insert|update|replace|delete|bulkWrite|createIndex|createIndexes|dropIndex|drop|rename|findOneAnd|createCollection|\$out|\$merge)/i.test(text), `${file} only reads`);
+    }
+    const indexes = code(await readFile(join(SRC, 'modules', 'documents', 'documents.indexes.ts'), 'utf8'));
+    assert.deepEqual([...indexes.matchAll(/\.(createIndex(?:es)?|dropIndex(?:es)?|insert\w*|update\w*|delete\w*|replace\w*|bulkWrite|drop|rename\w*|aggregate|find\w*)\(/g)].map((match) => match[1]), ['createIndex']);
+    assert.deepEqual([...indexes.matchAll(/\.collection\('(\w+)'\)/g)].map((match) => match[1]), ['documents']);
   });
 
   it('creates nothing but its five indexes in the group database for the statistics: no write, no drop, no other collection', async () => {
@@ -419,14 +459,14 @@ describe('collection registry', () => {
     assert.deepEqual(writers, ['db/databases.ts', 'modules/sales/sales.invoice.repository.ts']);
   });
 
-  it('only reads the documents from the numbering, and writes only the counters of its own collection, with one atomic update', async () => {
+  it('only reads the documents from the numbering, and writes only the counters of its own collection: the atomic update that moves one, and the claim that writes one without moving it', async () => {
     const code = (text: string): string => text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
     const repository = code(await readFile(join(SRC, 'modules', 'document-numbering', 'numbering.repository.ts'), 'utf8'));
     const documents = [...repository.matchAll(/\.collection\(\s*'documents'\s*\)\s*\.(\w+)\(/g)].map((match) => match[1]);
-    assert.deepEqual(documents, ['find', 'find', 'find'], 'the documents are only found');
-    assert.deepEqual([...repository.matchAll(/\.(insert\w*|update\w*|replace\w*|delete\w*|bulkWrite|findOneAnd\w+|createIndex\w*|drop\w*)\(/g)].map((match) => match[1]), ['findOneAndUpdate'], 'the only write is the atomic update of a counter');
+    assert.deepEqual(documents, ['find', 'find', 'find', 'find'], 'the documents are only found');
+    assert.deepEqual([...repository.matchAll(/\.(insert\w*|update\w*|replace\w*|delete\w*|bulkWrite|findOneAnd\w+|createIndex\w*|drop\w*)\(/g)].map((match) => match[1]), ['findOneAndUpdate', 'updateOne'], 'the only writes are the atomic update of a counter and its claim');
     const counters = [...repository.matchAll(/\.collection\(\s*'document_counters'\s*\)/g)];
-    assert.equal(counters.length, 2, 'the counters are found once and moved once');
+    assert.equal(counters.length, 4, 'the counters are found once (to read the last number), found again (to preview the next one), moved once and claimed once');
     // Only the numbering module reaches the counters, and the indexes of the documents are created only by its guard.
     const reach = [];
     for (const file of await sourceFiles()) {

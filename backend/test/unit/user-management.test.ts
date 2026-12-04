@@ -246,14 +246,30 @@ describe('checkUserChange: permissions and matrix', () => {
     assert.deepEqual(checkUserChange(sa, null, defaultView('PA', { logs: { r: true, w: true } })), ['permissionNotHeld']);
   });
 
+  it('requires the actor to hold the table states permissions: places.r follows tableStates:read, places.w follows tableStates:clear (step TV2)', () => {
+    const view = (flags: { r: boolean; w: boolean }) => defaultView('PA', { places: flags });
+    assert.deepEqual(checkUserChange(actors.SA, null, view({ r: true, w: true })), []);
+    // Without tableStates:clear the actor does not hand out places.w, though he holds every other write permission of the module.
+    assert.deepEqual(checkUserChange(actorWithout('SA', ['tableStates:clear']), null, view({ r: true, w: true })), ['permissionNotHeld']);
+    assert.deepEqual(checkUserChange(actorWithout('SA', ['tableStates:clear']), null, view({ r: true, w: false })), []);
+    assert.deepEqual(checkUserChange(actorWithout('CA', ['tableStates:clear']), null, view({ r: true, w: true })), ['permissionNotHeld']);
+    assert.deepEqual(checkUserChange(actorWithout('PA', ['tableStates:clear']), null, defaultView('PA', { places: { r: true, w: true } })), ['permissionNotHeld']);
+    // Nor does he hand out places.r without tableStates:read.
+    assert.deepEqual(checkUserChange(actorWithout('SA', ['tableStates:read']), null, view({ r: true, w: false })), ['permissionNotHeld']);
+  });
+
   it('requires the actor to hold the documents flags: the read one through sales:read, the write one through sales:write and sales:delete (his own matrix)', () => {
     const view = (flags: { r: boolean; w: boolean }) => defaultView('PA', { documents: flags });
     // The default matrix of an SA has documents r/w: he hands out both.
     assert.deepEqual(checkUserChange(actors.SA, null, view({ r: true, w: true })), []);
     // Without sales:read he cannot hand out the read; without his own write flag, not the write.
     assert.deepEqual(checkUserChange(actorWithout('SA', ['sales:read']), null, view({ r: true, w: false })), ['permissionNotHeld']);
-    // His permissions follow his matrix: with the write flag off he holds neither `sales:write` nor `sales:delete`.
-    const readOnly = { ...actorWithout('SA', ['sales:write', 'sales:delete']), matrix: normalizeMatrix(legacyOf('SA', { documents: { r: true, w: false } })) };
+    // The read flag also grants `documents:read` (step DOC1): the actor needs it too.
+    assert.deepEqual(checkUserChange(actorWithout('SA', ['documents:read']), null, view({ r: true, w: false })), ['permissionNotHeld']);
+    // The write flag also grants `documents:write` (step DOC3): the actor needs it too.
+    assert.deepEqual(checkUserChange(actorWithout('SA', ['documents:write']), null, view({ r: false, w: true })), ['permissionNotHeld']);
+    // His permissions follow his matrix: with the write flag off he holds neither `sales:write` nor `sales:delete` nor `documents:write`.
+    const readOnly = { ...actorWithout('SA', ['sales:write', 'sales:delete', 'documents:write']), matrix: normalizeMatrix(legacyOf('SA', { documents: { r: true, w: false } })) };
     assert.deepEqual(checkUserChange(readOnly, null, view({ r: true, w: false })), []);
     assert.deepEqual(checkUserChange(readOnly, null, view({ r: true, w: true })), ['permissionNotHeld']);
     // The inherited matrix follows the same rule.

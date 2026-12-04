@@ -19,8 +19,8 @@ export function isNonFiscalSale(sale: Document): boolean {
 /** A filter that matches no sale. */
 const NOTHING: Filter<Document> = { _id: { $in: [] } };
 
-/** An id as the legacy stores it: an `ObjectId`, and as text in the old documents. */
-const either = (id: ObjectId): Filter<Document> => ({ $in: [id, id.toHexString()] });
+/** An id as the legacy stores it: an `ObjectId`, and as text in the old documents. Also used by the documents module (step DOC1). */
+export const either = (id: ObjectId): Filter<Document> => ({ $in: [id, id.toHexString()] });
 
 /**
  * The part of the group the caller may read, decided by the server from the authentication (never from the request): the whole group for a group administrator, a dealer and the platform administrator, only the sales

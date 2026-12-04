@@ -1,8 +1,9 @@
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { TestBed } from '@angular/core/testing';
+import { DeferBlockBehavior, DeferBlockState, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
+import { emulateNativeDialog } from '../../../testing/dialog';
 import { fakeSecurityAlerts } from '../../../testing/alerts';
 import { fakeFeatureFlags } from '../../../testing/groups';
 import { signIn } from '../../../testing/session';
@@ -14,12 +15,21 @@ import { SessionService } from '../session/session.service';
 import { Profile } from '../session/session.types';
 import { PageAnnouncer } from './page-announcer';
 import { MENU_ITEMS, MenuItem } from './menu';
+import { SEARCH_APPLE_PLATFORM, SearchLauncher } from '../search/search-launcher';
 import { Shell } from './shell';
 
-async function render(menu?: readonly MenuItem[], profile: Partial<Profile> | null = {}) {
+async function render(
+  menu?: readonly MenuItem[],
+  profile: Partial<Profile> | null = {},
+  apple = false,
+) {
   const alerts = fakeSecurityAlerts();
   TestBed.configureTestingModule({
+    // The search panel is lazy: tests load it on purpose.
+    deferBlockBehavior: DeferBlockBehavior.Manual,
+    imports: [Shell],
     providers: [
+      { provide: SEARCH_APPLE_PLATFORM, useValue: apple },
       alerts.provider,
       provideHttpClient(),
       provideHttpClientTesting(),
@@ -42,6 +52,8 @@ async function render(menu?: readonly MenuItem[], profile: Partial<Profile> | nu
       ]),
     ],
   });
+  // Resolves the metadata of the components behind the `@defer` of the shell.
+  await TestBed.compileComponents();
   vi.spyOn(TestBed.inject(I18nService), 't').mockImplementation((key) => `[${key}]`);
   if (profile !== null) {
     signIn(profile);
@@ -102,24 +114,27 @@ describe('Shell', () => {
   it('lists the visible menu entries with the current page marked', async () => {
     const { root } = await render();
     const links = root.querySelectorAll<HTMLAnchorElement>('nav a');
-    expect(links.length).toBe(2);
+    // Home, the profile and the manual (which every signed-in user has).
+    expect(links.length).toBe(3);
     expect(links[0].textContent).toContain('[MENU.HOME]');
     expect(links[0].getAttribute('href')).toBe('/');
     expect(links[0].hasAttribute('aria-current')).toBe(false);
     expect(links[1].textContent).toContain('[MENU.PROFILE]');
+    expect(links[2].textContent).toContain('[MENU.MANUAL]');
+    expect(links[2].getAttribute('href')).toBe('/manual');
   });
 
   it('hides the entries whose permission the user lacks', async () => {
     const { root } = await render(undefined, { permissions: [] });
     const links = root.querySelectorAll<HTMLAnchorElement>('nav a');
-    expect([...links].map((l) => l.getAttribute('href'))).toEqual(['/']);
+    expect([...links].map((l) => l.getAttribute('href'))).toEqual(['/', '/manual']);
   });
 
   it('follows the permissions of the session when they change', async () => {
     const { harness, root } = await render(undefined, { permissions: [] });
     signIn({ permissions: ['profile:read'] });
     harness.detectChanges();
-    expect(root.querySelectorAll('nav a').length).toBe(2);
+    expect(root.querySelectorAll('nav a').length).toBe(3);
   });
 
   it('offers no side menu while a temporary password must be changed', async () => {
@@ -644,6 +659,96 @@ describe('Shell', () => {
       alerts.capped.set(true);
       harness.detectChanges();
       expect(root.querySelector('fc-count-badge .count')?.textContent).toBe('99+');
+    });
+  });
+
+  describe('global search', () => {
+    beforeAll(() => emulateNativeDialog());
+
+    const ctrlK = (init: KeyboardEventInit = {}) =>
+      new KeyboardEvent('keydown', {
+        key: 'k',
+        ctrlKey: true,
+        bubbles: true,
+        cancelable: true,
+        ...init,
+      });
+
+    it('offers a trigger before the group selector only to a fully signed-in user', async () => {
+      const { root } = await render();
+      const trigger = root.querySelector<HTMLButtonElement>('header .tools .search-trigger')!;
+      expect(trigger.getAttribute('aria-label')).toBe('[SEARCH.BOX.OPEN]');
+      expect(trigger.getAttribute('aria-haspopup')).toBe('dialog');
+      expect(trigger.getAttribute('aria-keyshortcuts')).toBe('Control+K');
+      expect(trigger.querySelector('.search-text')?.textContent).toBe('[SEARCH.BOX.PLACEHOLDER]');
+      expect(trigger.querySelector('.search-hint')?.textContent).toBe('Ctrl K');
+      expect(trigger.querySelector('.search-hint')?.getAttribute('aria-hidden')).toBe('true');
+      TestBed.resetTestingModule();
+      const pending = await render(undefined, { passwordChangeRequired: true });
+      expect(pending.root.querySelector('.search-trigger')).toBeNull();
+      TestBed.resetTestingModule();
+      const signedOut = await render(undefined, null);
+      expect(signedOut.root.querySelector('.search-trigger')).toBeNull();
+    });
+
+    it('shows the Cmd hint on Apple platforms', async () => {
+      const { root } = await render(undefined, {}, true);
+      const trigger = root.querySelector('.search-trigger')!;
+      expect(trigger.querySelector('.search-hint')?.textContent).toBe('⌘ K');
+      expect(trigger.getAttribute('aria-keyshortcuts')).toBe('Meta+K');
+    });
+
+    it('opens the search from the trigger', async () => {
+      const { root } = await render();
+      root.querySelector<HTMLButtonElement>('.search-trigger')!.click();
+      expect(TestBed.inject(SearchLauncher).isOpen()).toBe(true);
+    });
+
+    it('opens the search with Ctrl+K from anywhere, form fields included', async () => {
+      const { root } = await render();
+      const field = document.createElement('input');
+      document.body.appendChild(field);
+      field.focus();
+      const event = ctrlK();
+      field.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(true);
+      expect(TestBed.inject(SearchLauncher).isOpen()).toBe(true);
+      expect(root.querySelector('.search-trigger')).not.toBeNull();
+      field.remove();
+    });
+
+    it('leaves other keys alone and ignores the shortcut without a full session', async () => {
+      await render();
+      const other = ctrlK({ key: 'j' });
+      document.dispatchEvent(other);
+      expect(other.defaultPrevented).toBe(false);
+      expect(TestBed.inject(SearchLauncher).isOpen()).toBe(false);
+      TestBed.resetTestingModule();
+      await render(undefined, { passwordChangeRequired: true });
+      const ignored = ctrlK();
+      document.dispatchEvent(ignored);
+      expect(ignored.defaultPrevented).toBe(false);
+      expect(TestBed.inject(SearchLauncher).isOpen()).toBe(false);
+    });
+
+    it('loads the panel lazily: nothing before the block loads, the panel after', async () => {
+      const { harness, root } = await render();
+      expect(root.querySelector('fc-global-search')).toBeNull();
+      const [block] = await harness.fixture.getDeferBlocks();
+      await block.render(DeferBlockState.Complete);
+      harness.detectChanges();
+      expect(root.querySelector('fc-global-search')).not.toBeNull();
+    });
+
+    it('opens the panel requested before it loaded once it is there', async () => {
+      const { harness, root } = await render();
+      document.dispatchEvent(ctrlK());
+      const [block] = await harness.fixture.getDeferBlocks();
+      await block.render(DeferBlockState.Complete);
+      harness.detectChanges();
+      TestBed.tick();
+      harness.detectChanges();
+      expect(root.querySelector('fc-global-search dialog')).not.toBeNull();
     });
   });
 });

@@ -11,6 +11,7 @@ import { PriceListEditor } from './price-list-editor';
   selector: 'fc-price-lists-page',
   imports: [CatalogManager, PriceListEditor],
   template: `<fc-catalog-manager
+    helpId="group-settings-price-lists"
     kind="PRICE_LISTS"
     segment="price-lists"
     [groupId]="state.groupId()!"

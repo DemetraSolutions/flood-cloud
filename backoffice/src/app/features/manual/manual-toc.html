@@ -1,0 +1,10 @@
+<nav [attr.aria-label]="'MANUAL.TOC' | t">
+  <p class="title" aria-hidden="true">{{ 'MANUAL.TOC' | t }}</p>
+  <ul>
+    @for (section of sections(); track section.id) {
+      <li [class.sub]="section.level === 3">
+        <a [routerLink]="[]" [fragment]="section.id" (click)="manual.jump()">{{ section.title }}</a>
+      </li>
+    }
+  </ul>
+</nav>

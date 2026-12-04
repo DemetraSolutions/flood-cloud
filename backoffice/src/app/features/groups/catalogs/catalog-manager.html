@@ -1,5 +1,10 @@
 <header class="head">
-  <h2>{{ text('TITLE') }}</h2>
+  <div class="title">
+    <h2>{{ text('TITLE') }}</h2>
+    @if (helpId(); as id) {
+      <fc-quick-help [entryId]="id" />
+    }
+  </div>
   @if (canCreate()) {
     <button fc-button [disabled]="atLimit()" (click)="create()">{{ text('NEW') }}</button>
   }

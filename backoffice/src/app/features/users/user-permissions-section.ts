@@ -4,6 +4,7 @@ import { TPipe } from '../../core/i18n/t-pipe';
 import { Checkbox } from '../../shared/ui/checkbox/checkbox';
 import { UserFormState } from './user-form-state';
 import { PermissionModule, PERMISSION_MODULES } from './user.types';
+import { QuickHelpButton } from '../../shared/ui/quick-help/quick-help';
 
 /**
  * Permission matrix: read and write per module (`logs` read only) and "manages permissions". Only
@@ -12,7 +13,7 @@ import { PermissionModule, PERMISSION_MODULES } from './user.types';
  */
 @Component({
   selector: 'fc-user-permissions-section',
-  imports: [Checkbox, FormField, TPipe],
+  imports: [QuickHelpButton, Checkbox, FormField, TPipe],
   templateUrl: './user-permissions-section.html',
   styleUrl: './user-section.css',
 })

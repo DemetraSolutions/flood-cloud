@@ -1,3 +1,4 @@
+import { provideRouter } from '@angular/router';
 import { signal, Type } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { API, backend, provideApiTesting, settle } from './api';
@@ -49,7 +50,7 @@ export function adminProfile(overrides: Partial<Profile> = {}): Partial<Profile>
 
 /** Configures the TestBed (real interceptors over the testing backend) and signs the actor in. */
 export function configureForState(options: StateOptions = {}): void {
-  TestBed.configureTestingModule({ providers: [provideApiTesting()] });
+  TestBed.configureTestingModule({ providers: [provideApiTesting(), provideRouter([])] });
   vi.spyOn(TestBed.inject(I18nService), 't').mockImplementation((key) => key);
   signIn(options.profile ?? adminProfile());
 }

@@ -8,10 +8,11 @@ import { StatsFilters } from '../stats-filters';
 import { Compare } from './compare';
 import { Guide } from '../stats-guides';
 import { cmp } from '../../../../testing/compare';
-import { CompareAnswer, CompareResult, CompareRow, TOTAL_MEASURES } from './compare-views';
+import { StatsViewResponse, StatsViewSidesMeta, WaterfallsResult } from '../stats-views';
+import { CompareResult, CompareRow, TOTAL_MEASURES } from './compare-views';
 
 const BASE = `/groups/${STATS_GROUP}/stats/compare`;
-const URL_COMPARE = `${API}/v1/groups/${STATS_GROUP}/stats/compare/stream`;
+const URL_COMPARE = `${API}/v1/groups/${STATS_GROUP}/stats/views/stream`;
 const USERS_URL = `${API}/v1/groups/${STATS_GROUP}/users`;
 const P1 = '665f1c2e9b1d4a0012ab3421';
 const U1 = '665f1c2e9b1d4a0012ab3601';
@@ -35,13 +36,44 @@ const result = (rows: CompareRow[], measure: string, totalA = 0, totalB = 0): Co
   truncated: { a: false, b: false },
 });
 
-function answerOf(): CompareAnswer {
+/** What the server derived from the tables of `answerOf` (the waterfalls of the page, with their steps in euros). */
+const WATERFALLS: WaterfallsResult = {
+  // 101 sales at 100 and 150 sales at 150: 48,76 of the difference is the number of sales, 1,24 the average ticket
+  ticket: {
+    steps: [
+      { kind: 'start', value: 100 },
+      { kind: 'volume', value: 48.76 },
+      { kind: 'ticket', value: 1.24 },
+      { kind: 'end', value: 150 },
+    ],
+  },
+  categories: {
+    steps: [
+      { kind: 'start', value: 0 },
+      { kind: 'row', value: -5, key: { category: 'c1', categoryLabel: 'Vini' } },
+      { kind: 'others', value: 5 },
+      { kind: 'end', value: 0 },
+    ],
+  },
+  places: {
+    steps: [
+      { kind: 'start', value: 101 },
+      { kind: 'row', value: -20, key: { place: P1, placeLabel: 'Bar Roma' } },
+      { kind: 'end', value: 81 },
+    ],
+  },
+};
+
+function answerOf(): StatsViewResponse<WaterfallsResult> {
   return {
+    view: 'compareWaterfalls',
+    params: {},
     meta: {
       a: { period: { from: '2026-10-01', to: '2026-10-31' } },
       b: { period: { from: '2026-11-05', to: '2026-11-05' } },
-    },
-    results: {
+    } as unknown as StatsViewSidesMeta,
+    result: WATERFALLS,
+    tables: {
       total: {
         rows: [],
         totals: Object.fromEntries(
@@ -108,7 +140,14 @@ function answerOf(): CompareAnswer {
   };
 }
 
-const stream = (data: CompareAnswer) =>
+/** The answer of a server that has nothing to say: no tables and no waterfall. */
+const emptyAnswer = (): StatsViewResponse<WaterfallsResult> => ({
+  ...answerOf(),
+  result: { ticket: null, categories: null, places: null },
+  tables: {},
+});
+
+const stream = (data: StatsViewResponse<WaterfallsResult>) =>
   `${JSON.stringify({ type: 'progress', done: 1, total: 2 })}\n${JSON.stringify({ type: 'result', data })}\n`;
 
 const user = (id: string) => ({
@@ -150,7 +189,10 @@ async function openPage(
     instance,
     change,
     request: () => backend().expectOne(URL_COMPARE),
-    async answer(data: CompareAnswer = answerOf(), request = backend().expectOne(URL_COMPARE)) {
+    async answer(
+      data: StatsViewResponse<WaterfallsResult> = answerOf(),
+      request = backend().expectOne(URL_COMPARE),
+    ) {
       request.flush(stream(data));
       await page.settle();
     },
@@ -173,22 +215,16 @@ describe('Compare', () => {
     backend().verify();
   });
 
-  it('asks for the previous month against the current one, with the questions of the page', async () => {
+  it('asks for the previous month against the current one, in one request to the view of the waterfalls', async () => {
     const page = await openPage();
     const request = page.request();
-    const body = request.request.body as { a: unknown; b: unknown; queries: { id: string }[] };
-    expect(body.a).toEqual({ period: 'previousMonth' });
-    expect(body.b).toEqual({ period: 'thisMonth' });
-    expect(body.queries.map((query) => query.id)).toEqual([
-      'total',
-      'byDay',
-      'products',
-      'categories',
-      'departments',
-      'companies',
-      'places',
-      'operators',
-    ]);
+    // One request to the view of the waterfalls, with the raw tables of the page: the server fixes the queries.
+    expect(request.request.body).toEqual({
+      view: 'compareWaterfalls',
+      a: { period: 'previousMonth' },
+      b: { period: 'thisMonth' },
+      tables: true,
+    });
     request.flush(stream(answerOf()));
   });
 
@@ -502,7 +538,7 @@ describe('Compare', () => {
       const loading = page.instance()['ticketSteps']();
       expect(loading.categories).toEqual([]);
       expect(page.instance()['breakdowns']()[1].waterfall.categories).toEqual([]);
-      await page.answer({ ...answerOf(), results: {} });
+      await page.answer(emptyAnswer());
       expect(page.instance()['ticketSteps']()).toBeNull();
       expect(page.instance()['breakdowns']()[1].waterfall).toBeNull();
       expect(page.root.querySelector('fc-chart[kind="waterfall"]')).toBeNull();
@@ -552,7 +588,7 @@ describe('Compare', () => {
 
   it('shows empty tables for the queries the answer does not have', async () => {
     const page = await openPage();
-    await page.answer({ ...answerOf(), results: {} });
+    await page.answer(emptyAnswer());
     expect(page.root.querySelectorAll('fc-empty-state').length).toBeGreaterThan(0);
     expect(page.root.querySelector('.subtitle')!.textContent).toContain('STATS.COMPARE.PERIODS');
   });
@@ -639,11 +675,11 @@ describe('Compare', () => {
     const data = answerOf();
     await page.answer({
       ...data,
-      results: {
-        ...data.results,
+      tables: {
+        ...data.tables,
         byDay: result(
           [
-            ...data.results['byDay']!.rows,
+            ...data.tables!['byDay']!.rows,
             rowOf({ dayIndex: 3, dayA: null, dayB: '2026-11-07' }, 0, 5, 'revenue'),
             rowOf({ dayIndex: null, dayA: null, dayB: null }, 1, 1, 'revenue'),
           ],
@@ -724,7 +760,7 @@ describe('Compare', () => {
 
   it('gives the whole row to the totals when there is no waterfall beside them', async () => {
     const page = await openPage();
-    await page.answer({ ...answerOf(), results: {} });
+    await page.answer(emptyAnswer());
     expect(page.section('STATS.COMPARE.SECTION.total').getAttribute('data-span')).toBe('full');
   });
 
@@ -733,10 +769,10 @@ describe('Compare', () => {
     const data = answerOf();
     await page.answer({
       ...data,
-      results: {
-        ...data.results,
-        products: { ...data.results['products']!, truncated: { a: false, b: true } },
-        places: { ...data.results['places']!, truncated: { a: true, b: false } },
+      tables: {
+        ...data.tables,
+        products: { ...data.tables!['products']!, truncated: { a: false, b: true } },
+        places: { ...data.tables!['places']!, truncated: { a: true, b: false } },
       },
     });
     const note = (title: string) =>

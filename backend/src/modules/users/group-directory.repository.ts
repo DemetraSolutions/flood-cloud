@@ -5,7 +5,8 @@ import { bounded } from '../../shared/security/scope/bounded.ts';
 import { groupMirror } from '../../shared/security/scope/group-mirror.ts';
 import { companiesScopeFilter, placesScopeFilter, withScope } from '../../shared/security/scope/scope-filters.ts';
 import type { GroupAccess } from '../../shared/security/scope/group-access.ts';
-import type { AuthPrincipal } from '../../shared/security/scope/principal.ts';
+import type { ScopeHolder } from '../../shared/security/scope/principal.ts';
+import type { UserScope } from '../../shared/security/scope/scope.ts';
 
 /** A place of a group, as far as the placement of a user is concerned. */
 export interface PlaceRef {
@@ -46,7 +47,7 @@ export interface GroupDirectoryRepository {
    * @param ids Candidate company ids (at most a few dozen: the request schema bounds them).
    * @returns The ids found.
    */
-  findCompanies(principal: AuthPrincipal, access: GroupAccess, ids: readonly ObjectId[]): Promise<ObjectId[]>;
+  findCompanies(principal: ScopeHolder & { readonly scope: UserScope }, access: GroupAccess, ids: readonly ObjectId[]): Promise<ObjectId[]>;
   /**
    * Which of the given places exist in the group, are not in the trash and are inside the caller's perimeter.
    *
@@ -55,7 +56,7 @@ export interface GroupDirectoryRepository {
    * @param ids Candidate place ids.
    * @returns The places found, with their company.
    */
-  findPlaces(principal: AuthPrincipal, access: GroupAccess, ids: readonly ObjectId[]): Promise<PlaceRef[]>;
+  findPlaces(principal: ScopeHolder, access: GroupAccess, ids: readonly ObjectId[]): Promise<PlaceRef[]>;
 }
 
 /**

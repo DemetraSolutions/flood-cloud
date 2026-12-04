@@ -298,8 +298,8 @@ export type AbcMeasure = 'revenue' | 'quantity' | 'margin';
 
 /**
  * The ABC (Pareto) analysis of the products: classes by the cumulative share of a measure, the
- * class figures, the Pareto chart and the ranking. Only on the page. It reads the rows by `product`
- * sorted by the measure (up to 1000), never a comparison.
+ * class figures, the Pareto chart and the ranking. Only on the page. It draws the result of the view
+ * `abc` of the server (see {@link StatsViewSpec.server}), never a comparison.
  */
 export interface AbcSection extends SectionLayout {
   readonly kind: 'abc';
@@ -307,8 +307,6 @@ export interface AbcSection extends SectionLayout {
   readonly title: string;
   /** Id of the guide the info button next to the title opens; none when absent. */
   readonly guide?: string;
-  /** The `id` of the query (dimension `product`, sorted by the measure of the analysis). */
-  readonly query: string;
   /** What the analysis classes by. */
   readonly measure: AbcMeasure;
   /** Dictionary key of the one-line explanation under the title. */
@@ -318,6 +316,7 @@ export interface AbcSection extends SectionLayout {
 /**
  * The margins of the products against what they sold: a scatter of the sold and the marginality
  * of the products with a full cost, the ranking by margin and the ones to review. Only on the page.
+ * It draws the result of the view `margins` of the server.
  */
 export interface MarginsSection extends SectionLayout {
   readonly kind: 'margins';
@@ -325,15 +324,14 @@ export interface MarginsSection extends SectionLayout {
   readonly title: string;
   /** Id of the guide the info button next to the title opens; none when absent. */
   readonly guide?: string;
-  /** The `id` of the query (dimension `product`, the sold and the margins with their cost bases). */
-  readonly query: string;
   /** Dictionary key of the one-line explanation under the title. */
   readonly note: string;
 }
 
 /**
  * The products that grew and declined the most against the reference period, by the change of
- * the sold in currency: a diverging bar chart and the two tables. It needs the comparison. Only on the page.
+ * the sold in currency: a diverging bar chart and the two tables. It needs the comparison. Only on
+ * the page. It draws the result of the view `growth` of the server.
  */
 export interface GrowthSection extends SectionLayout {
   readonly kind: 'growth';
@@ -341,8 +339,6 @@ export interface GrowthSection extends SectionLayout {
   readonly title: string;
   /** Id of the guide the info button next to the title opens; none when absent. */
   readonly guide?: string;
-  /** The `id` of the query (dimension `product`, measure `lineRevenue`, up to 1000 rows). */
-  readonly query: string;
   /** Dictionary key of the one-line explanation under the title. */
   readonly note: string;
 }
@@ -433,15 +429,29 @@ export type StatsSection =
 export interface StatsViewSpec {
   /** Dictionary key of the title of the report (and of the file). */
   readonly title: string;
-  /** At most 10: they travel in one request. */
+  /** At most 10: they travel in one request. Empty for a page the server computes ({@link server}). */
   readonly queries: readonly StatsQuery[];
   readonly sections: readonly StatsSection[];
   /**
    * How the page uses the comparison of the period with its reference: `never` reads the plain
-   * query whatever the user chose (and the bar does not offer "Confronta con"); `required` needs
-   * the comparison and asks nothing while it is off. Absent: the user's choice decides.
+   * query whatever the user chose (and the bar does not offer "Confronta con"). Absent: the
+   * user's choice decides (a view against the reference, like the growth, asks nothing while the
+   * comparison is off: see {@link ServerViewSpec}).
    */
-  readonly comparison?: 'never' | 'required';
+  readonly comparison?: 'never';
+  /**
+   * The page is a view the server computes (`POST …/stats/views/stream`): it sends the view and
+   * its parameters with the filters of the page instead of `queries`, and its blocks draw the
+   * `result` of the answer.
+   */
+  readonly server?: ServerViewSpec;
+}
+
+/** A view of the server a page asks for: its name and its parameters (names from closed lists). */
+export interface ServerViewSpec {
+  /** The view; `growth` is read against the reference period, so it is asked only while the comparison is on. */
+  readonly view: 'abc' | 'margins' | 'growth';
+  readonly params?: Readonly<Record<string, string>>;
 }
 
 const DIMENSION_KEYS: ReadonlySet<string> = new Set<string>(STATS_DIMENSIONS);

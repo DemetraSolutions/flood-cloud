@@ -54,8 +54,6 @@ import {
   AbcSection,
   AttentionSection,
   ColumnKey,
-  GrowthSection,
-  MarginsSection,
   isDerivedKey,
   isDimensionKey,
   isFieldKey,
@@ -72,6 +70,7 @@ import { DayRange, elapsedDays, GRAINS } from './stats-period';
 import { StatsProgress } from './stats-stream';
 import { StatsTable, TableCell } from './stats-table';
 import { StatsValue } from './stats-value';
+import { AbcResult, GrowthResult, MarginsResult } from './stats-views';
 import { Balance, BalanceLine, balanceOf } from './tgm/wins-balance';
 import { StatsHeat } from './time-slots/stats-heat';
 import {
@@ -250,6 +249,8 @@ export class StatsSection {
   readonly spec = input.required<StatsSectionSpec>();
   /** The answers of the request by the `id` of the query, `null` until there are some. */
   readonly results = input<Readonly<Record<string, StatsResult>> | null>(null);
+  /** What the view of the server derived, for the blocks that draw one (ABC, margins, growth); `null` while there is none or when it has nothing to show. */
+  readonly model = input<unknown>(null);
   /** What the comparison says of each row and total of the answers (side B is in `results`), `null` without one. */
   readonly comparison = input<StatsComparison | null>(null);
   /** The questions of the page, to know how each one is sorted. */
@@ -471,21 +472,20 @@ export class StatsSection {
       case 'abc-figures':
       case 'abc-pareto':
       case 'abc-ranking': {
-        const abc = this.abc();
         const name = part.body.slice('abc-'.length) as 'figures' | 'pareto' | 'ranking';
-        return abcTableOf(name, part.title, abc.measure, this.resultOf(abc.query), texts);
+        return abcTableOf(name, part.title, this.abc().measure, this.abcModel(), texts);
       }
       case 'margins-scatter':
       case 'margins-review':
       case 'margins-ranking': {
         const name = part.body.slice('margins-'.length) as 'scatter' | 'review' | 'ranking';
-        return marginsTableOf(name, part.title, this.resultOf(this.margins().query), texts);
+        return marginsTableOf(name, part.title, this.marginsModel(), texts);
       }
       case 'growth-chart':
       case 'growth-up':
       case 'growth-down': {
         const name = part.body.slice('growth-'.length) as 'chart' | 'up' | 'down';
-        return growthTableOf(name, part.title, this.growth(), this.comparison(), texts);
+        return growthTableOf(name, part.title, this.growthModel(), texts);
       }
       case 'attention-figures':
       case 'attention-table': {
@@ -592,8 +592,9 @@ export class StatsSection {
   });
   // The analyses with more cards are only read by their own cards (see `parts`).
   protected readonly abc = computed(() => this.spec() as AbcSection);
-  protected readonly margins = computed(() => this.spec() as MarginsSection);
-  protected readonly growth = computed(() => this.spec() as GrowthSection);
+  protected readonly abcModel = computed(() => this.model() as AbcResult | null);
+  protected readonly marginsModel = computed(() => this.model() as MarginsResult | null);
+  protected readonly growthModel = computed(() => this.model() as GrowthResult | null);
   protected readonly attention = computed(() => this.spec() as AttentionSection);
   protected readonly shareSeries = computed(() => {
     const spec = this.spec();

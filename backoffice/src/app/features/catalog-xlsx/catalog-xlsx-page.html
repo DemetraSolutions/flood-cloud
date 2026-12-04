@@ -1,18 +1,22 @@
-<header class="page-header">
-  <h1>{{ (spec().prefix + '.TITLE') | t }}</h1>
-</header>
-<p class="hint">{{ (spec().prefix + '.HINT') | t }}</p>
+<fc-page-header [heading]="spec().prefix + '.TITLE' | t" [helpId]="spec().helpId" />
+<p class="hint">{{ spec().prefix + '.HINT' | t }}</p>
 
 <p class="status" role="status">{{ statusMessage() }}</p>
 
 <section class="card glass-panel" aria-labelledby="template-heading">
   <h2 id="template-heading">{{ 'CATALOG_XLSX.TEMPLATE.TITLE' | t }}</h2>
-  <p>{{ (spec().prefix + '.TEMPLATE.TEXT') | t }}</p>
+  <p>{{ spec().prefix + '.TEMPLATE.TEXT' | t }}</p>
   @if (spec().placesNote) {
-    <p class="note">{{ (spec().prefix + '.TEMPLATE.PLACES_NOTE') | t }}</p>
+    <p class="note">{{ spec().prefix + '.TEMPLATE.PLACES_NOTE' | t }}</p>
   }
   <div class="actions">
-    <button fc-button variant="secondary" [loading]="downloading() === 'template'" [disabled]="busy()" (click)="downloadTemplate()">
+    <button
+      fc-button
+      variant="secondary"
+      [loading]="downloading() === 'template'"
+      [disabled]="busy()"
+      (click)="downloadTemplate()"
+    >
       {{ 'CATALOG_XLSX.TEMPLATE.ACTION' | t }}
     </button>
   </div>
@@ -20,25 +24,46 @@
 
 <section class="card glass-panel" aria-labelledby="export-heading">
   <h2 id="export-heading">{{ 'CATALOG_XLSX.EXPORT.TITLE' | t }}</h2>
-  <p>{{ (spec().prefix + '.EXPORT.TEXT') | t }}</p>
+  <p>{{ spec().prefix + '.EXPORT.TEXT' | t }}</p>
   <fieldset class="bare choice" aria-describedby="references-help">
-    <legend>{{ (spec().prefix + '.EXPORT.REFERENCES') | t }}</legend>
+    <legend>{{ spec().prefix + '.EXPORT.REFERENCES' | t }}</legend>
     <label>
-      <input type="radio" name="references" value="ids" [checked]="references() === 'ids'" (change)="setReferences('ids')" />
+      <input
+        type="radio"
+        name="references"
+        value="ids"
+        [checked]="references() === 'ids'"
+        (change)="setReferences('ids')"
+      />
       {{ 'CATALOG_XLSX.EXPORT.IDS' | t }}
     </label>
     <label>
-      <input type="radio" name="references" value="names" [checked]="references() === 'names'" (change)="setReferences('names')" />
+      <input
+        type="radio"
+        name="references"
+        value="names"
+        [checked]="references() === 'names'"
+        (change)="setReferences('names')"
+      />
       {{ 'CATALOG_XLSX.EXPORT.NAMES' | t }}
     </label>
   </fieldset>
   <p id="references-help" class="note">
-    {{ references() === 'ids' ? ((spec().prefix + '.EXPORT.IDS_HELP') | t) : ((spec().prefix + '.EXPORT.NAMES_HELP') | t) }}
+    {{
+      references() === 'ids'
+        ? (spec().prefix + '.EXPORT.IDS_HELP' | t)
+        : (spec().prefix + '.EXPORT.NAMES_HELP' | t)
+    }}
   </p>
   <p class="note">{{ 'CATALOG_XLSX.EXPORT.GENERAL_HELP' | t }}</p>
   <div class="actions">
-    <button fc-button [loading]="downloading() === 'export'" [disabled]="busy()" (click)="downloadExport()">
-      {{ (spec().prefix + '.EXPORT.ACTION') | t }}
+    <button
+      fc-button
+      [loading]="downloading() === 'export'"
+      [disabled]="busy()"
+      (click)="downloadExport()"
+    >
+      {{ spec().prefix + '.EXPORT.ACTION' | t }}
     </button>
   </div>
   @if (downloadError(); as message) {
@@ -56,8 +81,8 @@
 
 <section *fcCan="spec().importPermission" class="card glass-panel" aria-labelledby="import-heading">
   <h2 id="import-heading">{{ 'CATALOG_XLSX.IMPORT.TITLE' | t }}</h2>
-  <p>{{ (spec().prefix + '.IMPORT.TEXT') | t: { megabytes: maxMegabytes } }}</p>
-  <p class="note">{{ (spec().prefix + '.IMPORT.NOTE') | t }}</p>
+  <p>{{ spec().prefix + '.IMPORT.TEXT' | t: { megabytes: maxMegabytes } }}</p>
+  <p class="note">{{ spec().prefix + '.IMPORT.NOTE' | t }}</p>
   <div class="actions">
     <button fc-button variant="secondary" [disabled]="busy()" (click)="fileInput.click()">
       {{ 'CATALOG_XLSX.IMPORT.CHOOSE' | t }}
@@ -75,7 +100,9 @@
 
   @if (failure(); as refused) {
     <section class="outcome problem" role="alert" aria-labelledby="failure-heading">
-      <h3 id="failure-heading" data-outcome tabindex="-1">{{ 'CATALOG_XLSX.IMPORT.ERROR.TITLE' | t }}</h3>
+      <h3 id="failure-heading" data-outcome tabindex="-1">
+        {{ 'CATALOG_XLSX.IMPORT.ERROR.TITLE' | t }}
+      </h3>
       <p>{{ refused.message }}</p>
       @if (refused.rows.length > 0) {
         <fc-import-problems
@@ -90,8 +117,15 @@
 
   @if (verified(); as outcome) {
     <section class="outcome" aria-labelledby="verified-heading">
-      <h3 id="verified-heading" data-outcome tabindex="-1">{{ 'CATALOG_XLSX.IMPORT.VERIFIED_TITLE' | t }}</h3>
-      <p>{{ (hasChanges() ? 'CATALOG_XLSX.IMPORT.VERIFIED_TEXT' : 'CATALOG_XLSX.IMPORT.NO_CHANGES') | t }}</p>
+      <h3 id="verified-heading" data-outcome tabindex="-1">
+        {{ 'CATALOG_XLSX.IMPORT.VERIFIED_TITLE' | t }}
+      </h3>
+      <p>
+        {{
+          (hasChanges() ? 'CATALOG_XLSX.IMPORT.VERIFIED_TEXT' : 'CATALOG_XLSX.IMPORT.NO_CHANGES')
+            | t
+        }}
+      </p>
       <fc-data-table
         [caption]="'CATALOG_XLSX.COUNTS.CAPTION_VERIFIED' | t"
         [columns]="countColumns()"
@@ -101,7 +135,13 @@
       />
       @if (hasChanges()) {
         <div class="actions">
-          <button fc-button variant="danger" [loading]="working() === 'import'" [disabled]="busy()" (click)="confirmOpen.set(true)">
+          <button
+            fc-button
+            variant="danger"
+            [loading]="working() === 'import'"
+            [disabled]="busy()"
+            (click)="confirmOpen.set(true)"
+          >
             {{ 'CATALOG_XLSX.IMPORT.ACTION' | t }}
           </button>
         </div>
@@ -114,7 +154,9 @@
       <h3 id="done-heading" data-outcome tabindex="-1">{{ 'CATALOG_XLSX.IMPORT.DONE' | t }}</h3>
       <p>
         {{ 'CATALOG_XLSX.IMPORT.ACTIVITY' | t }}
-        <a *fcCan="'activityLog:read'" routerLink="/activity-log">{{ 'CATALOG_XLSX.IMPORT.ACTIVITY_LINK' | t }}</a>
+        <a *fcCan="'activityLog:read'" routerLink="/activity-log">{{
+          'CATALOG_XLSX.IMPORT.ACTIVITY_LINK' | t
+        }}</a>
       </p>
       <fc-data-table
         [caption]="'CATALOG_XLSX.COUNTS.CAPTION_DONE' | t"
@@ -131,7 +173,7 @@
   <summary>{{ 'CATALOG_XLSX.RULES.TITLE' | t }}</summary>
   <ul>
     @for (rule of spec().rules; track rule) {
-      <li>{{ (spec().prefix + '.RULES.' + rule) | t }}</li>
+      <li>{{ spec().prefix + '.RULES.' + rule | t }}</li>
     }
   </ul>
 </details>

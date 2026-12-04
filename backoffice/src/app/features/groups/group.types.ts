@@ -219,3 +219,23 @@ export function generalFieldOf(field: string): string {
   const slot = /^timeSlots\.(\d+)(\.|$)/.exec(name);
   return slot === null ? name.split('.')[0] : `timeSlots.${slot[1]}`;
 }
+
+/** Sections of the record, in display order: `path` is relative to the record. */
+export const GROUP_SECTIONS = [
+  { path: '', key: 'GENERAL', exact: true },
+  { path: 'features', key: 'FEATURES', exact: false },
+  { path: 'integrations', key: 'INTEGRATIONS', exact: false },
+  { path: 'public-api', key: 'PUBLIC_API', exact: false, permission: 'apiKeys:read' },
+  { path: 'price-lists', key: 'PRICE_LISTS', exact: false },
+  { path: 'taxes', key: 'TAXES', exact: false },
+  { path: 'currencies', key: 'CURRENCIES', exact: false },
+  { path: 'measure-units', key: 'MEASURE_UNITS', exact: false },
+  { path: 'warehouse-rules', key: 'WAREHOUSE_RULES', exact: false },
+  { path: 'fidelity-card-rules', key: 'FIDELITY_CARD_RULES', exact: false },
+] as const satisfies readonly {
+  path: string;
+  key: string;
+  exact: boolean;
+  /** Permission needed to see the section; sections without one are for everyone with `groups:read`. */
+  permission?: string;
+}[];

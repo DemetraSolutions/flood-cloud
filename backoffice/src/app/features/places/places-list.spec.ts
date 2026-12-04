@@ -632,6 +632,29 @@ describe('PlacesList', () => {
       expect(createOnly.buttonsOf(1)).toEqual([]);
     });
 
+    it.each(['SA', 'CA', 'PA'] as const)(
+      'offers no duplicate to %s, whom the backend refuses',
+      async (role) => {
+        const own = await render(undefined, {
+          role,
+          permissions: ['places:read', 'places:create'],
+        });
+        await own.countries();
+        await own.flush([ONE]);
+        expect(own.rows()[0].querySelector('fc-actions-menu')).toBeNull();
+      },
+    );
+
+    it('offers duplicate to dealers', async () => {
+      const dealer = await render(undefined, {
+        role: 'D',
+        permissions: ['places:read', 'places:create'],
+      });
+      await dealer.countries();
+      await dealer.flush([ONE]);
+      expect(dealer.buttonsOf(0)).toEqual(['PLACES.ACTION.DUPLICATE']);
+    });
+
     it('offers no menu to a user who cannot create, trash or delete', async () => {
       const { countries, flush, rows } = await render(undefined, { permissions: ['places:read'] });
       await countries();

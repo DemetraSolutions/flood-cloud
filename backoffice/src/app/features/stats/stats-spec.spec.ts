@@ -575,9 +575,9 @@ describe('reportOf, the analyses that only the page draws', () => {
       queries: [{ id: 'q', measures: ['lineRevenue'], dimensions: ['product'] }],
       sections: [
         { kind: 'treemap', id: 'a', title: 'A', note: 'N', query: 'q' },
-        { kind: 'abc', id: 'b', title: 'B', note: 'N', query: 'q', measure: 'revenue' },
-        { kind: 'margins', id: 'c', title: 'C', note: 'N', query: 'q' },
-        { kind: 'growth', id: 'd', title: 'D', note: 'N', query: 'q' },
+        { kind: 'abc', id: 'b', title: 'B', note: 'N', measure: 'revenue' },
+        { kind: 'margins', id: 'c', title: 'C', note: 'N' },
+        { kind: 'growth', id: 'd', title: 'D', note: 'N' },
         {
           kind: 'attention',
           id: 'e',

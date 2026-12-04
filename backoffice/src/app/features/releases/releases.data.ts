@@ -107,7 +107,6 @@ export const RELEASES: readonly Release[] = [
       'Flag per stampare una copia ricevuta ad ogni scontrino fiscale',
       "Flag per l'inserimento del peso in Kg per i prodotti a peso",
       'Limite quantità 999 per prodotti a peso',
-      'Ristampa preventivo da dettaglio vendita',
       'Stampa preconto da banco',
       'Ristampa prodotti esenti con ristampa scontrino da dettaglio vendita',
       'Flag utente specifico visualizzazione prezzi su tavoli in sala',

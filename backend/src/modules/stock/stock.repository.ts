@@ -73,11 +73,15 @@ export interface StockRepository {
    */
   currentState(principal: ScopeHolder, access: GroupAccess, origin: StockOrigin): Promise<StockRow[]>;
   /**
-   * What the legacy moved for a sale (movements with its `saleId` and no `origin`), by storage and product, signed by the sign of the rule of each movement: the state an adopted sale already has (step VS4a).
+   * What the legacy moved for a sale or a document (movements with its `saleId`, or its `documentId`, and no `origin`), by storage and product, signed by the sign of the rule of each movement: the state an adopted sale (step VS4a) or a delivery note of the
+   * legacy (step DOC3b) already has.
    *
-   * @throws {Error} When the sale has more rows than the repository allows (a bug, not a business case).
+   * @param of The sale or the document.
+   * @throws {Error} When the sale or the document has more rows than the repository allows (a bug, not a business case).
    */
-  legacyState(principal: ScopeHolder, access: GroupAccess, saleId: ObjectId): Promise<StockRow[]>;
+  legacyState(principal: ScopeHolder, access: GroupAccess, of: { readonly saleId: ObjectId } | { readonly documentId: ObjectId }): Promise<StockRow[]>;
+  /** Whether the warehouse holds at least one movement of a document (any with its `documentId`, whatever wrote it). */
+  hasDocumentMovements(principal: ScopeHolder, access: GroupAccess, documentId: ObjectId): Promise<boolean>;
   /** How many movements an origin has. */
   countMovements(principal: ScopeHolder, access: GroupAccess, origin: StockOrigin): Promise<number>;
   /** Adds a signed quantity to the stock of a product in a storage of a place (`$inc` of `quantity.__<place>.__<storage>.value`, nothing else of the product); `false` when the product is not there. */
@@ -178,13 +182,13 @@ export function createStockRepository(databases: Databases, options: { readonly 
       return rows.map((row) => ({ placeId: row['_id'].placeId as ObjectId, storageId: row['_id'].storageId as ObjectId, productId: row['_id'].productId as ObjectId, companyId: row['companyId'] as ObjectId, value: row['value'] as number }));
     },
 
-    legacyState: async (principal, access, saleId) => {
+    legacyState: async (principal, access, of) => {
       const rows = await bounded(() =>
         groupDatabaseFor(principal, access, databases)
           .collection('warehouse')
           .aggregate(
             [
-              { $match: { saleId, origin: { $exists: false } } },
+              { $match: { ...('saleId' in of ? { saleId: of.saleId } : { documentId: of.documentId }), origin: { $exists: false } } },
               { $unwind: '$records' },
               { $group: { _id: { placeId: '$placeId', storageId: '$storageId', productId: '$records.product._id' }, companyId: { $first: '$companyId' }, value: { $sum: { $switch: { branches: [{ case: { $eq: ['$rule.quantity', '+'] }, then: '$records.quantity' }, { case: { $eq: ['$rule.quantity', '-'] }, then: { $multiply: ['$records.quantity', -1] } }], default: 0 } } } } },
               { $limit: maxStateRows + 1 },
@@ -194,7 +198,7 @@ export function createStockRepository(databases: Databases, options: { readonly 
           .toArray(),
       );
       if (rows.length > maxStateRows) {
-        throw new Error('A sale has more legacy movements than the stock reads');
+        throw new Error('A sale or a document has more legacy movements than the stock reads');
       }
       return rows.flatMap((row) => {
         const value = row['value'] as number;
@@ -204,6 +208,9 @@ export function createStockRepository(databases: Databases, options: { readonly 
           : [{ placeId: ids.placeId, storageId: ids.storageId, productId: ids.productId, companyId: row['companyId'], value }];
       });
     },
+
+    hasDocumentMovements: async (principal, access, documentId) =>
+      (await bounded(() => groupDatabaseFor(principal, access, databases).collection('warehouse').findOne({ documentId }, { projection: { _id: 1 }, maxTimeMS: LIST_MAX_TIME_MS }))) !== null,
 
     countMovements: (principal, access, origin) =>
       bounded(() => groupDatabaseFor(principal, access, databases).collection('warehouse').countDocuments({ 'origin.kind': origin.kind, 'origin.id': origin.id }, { maxTimeMS: LIST_MAX_TIME_MS })),

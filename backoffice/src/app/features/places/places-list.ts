@@ -53,7 +53,8 @@ type QueryChange = Record<string, string | null>;
  */
 @Component({
   selector: 'fc-places-list',
-  imports: [LinkButton, 
+  imports: [
+    LinkButton,
     ActionsMenu,
     Button,
     Can,
@@ -280,13 +281,18 @@ export class PlacesList {
     const role = this.session.me()?.role;
     return !this.isAll() && this.session.can('places:update') && (role === 'PSA' || role === 'D');
   });
+  /** Whether the user may duplicate a place: platform administrators and dealers only, as the backend allows. */
+  protected readonly canDuplicate = computed(() => {
+    const role = this.session.me()?.role;
+    return this.session.can('places:create') && (role === 'PSA' || role === 'D');
+  });
   /** Whether the user may do anything to a row (otherwise the actions menu is not offered). */
   protected readonly canAct = computed(
     () =>
       !this.isAll() &&
       (this.session.can('places:trash') ||
         this.session.can('places:delete') ||
-        this.session.can('places:create')),
+        this.canDuplicate()),
   );
 
   constructor() {

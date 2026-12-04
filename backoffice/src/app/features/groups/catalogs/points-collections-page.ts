@@ -12,6 +12,7 @@ import { PointsCollectionEditor } from './points-collection-editor';
   selector: 'fc-points-collections-page',
   imports: [CatalogManager, PointsCollectionEditor],
   template: `<fc-catalog-manager
+    helpId="points-collections"
     kind="POINTS_COLLECTIONS"
     segment="fidelity/points-collections"
     [groupId]="groupId()"

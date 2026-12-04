@@ -1,5 +1,4 @@
 import { compareRow } from '../../../testing/stats';
-import { StatsComparison } from './stats-compare';
 import {
   abcTableOf,
   attentionTableOf,
@@ -10,7 +9,8 @@ import {
   shareSeriesTableOf,
 } from './stats-export-tables';
 import { StatsFormat } from './stats-format';
-import { DayCalendarSection, GrowthSection, ShareSeriesSection } from './stats-spec';
+import { DayCalendarSection, ShareSeriesSection } from './stats-spec';
+import { AbcResult, GrowthResult, MarginsResult } from './stats-views';
 import { OTHERS, StatsResult, StatsRow } from './stats.types';
 
 /** Keys as they are (with their parameters) and a dimension as its label, else its value. */
@@ -28,30 +28,39 @@ const result = (rows: StatsRow[], totals: Record<string, number | null> = {}): S
   truncated: false,
 });
 
-const product = (code: string, figures: Record<string, number | null>): StatsRow => ({
+const key = (code: string): StatsRow => ({
   product: code,
   productCode: code,
   productLabel: `Product ${code}`,
-  ...figures,
 });
 
-/** A product with a full cost: its margin and the bases. */
-const costed = (code: string, margin: number, net: number): StatsRow =>
-  product(code, {
-    lineRevenue: net,
-    lineNet: net,
-    marginAverage: margin,
-    lineNetWithAverageCost: net,
-  });
+const figures = (count: number, countShare: number, valueShare: number) => ({
+  count,
+  countShare,
+  valueShare,
+});
 
 describe('abcTableOf', () => {
-  const ranked = result(
-    [
-      product('a', { lineRevenue: 90 }),
-      { product: OTHERS, productLabel: 'Altri', lineRevenue: 10 },
+  const ranked: AbcResult = {
+    measure: 'revenue',
+    valueMeasure: 'lineRevenue',
+    limits: { a: 80, b: 95 },
+    lines: [
+      { key: key('a'), value: 90, share: 0.9, cumulative: 0.9, class: 'A', others: false },
+      {
+        key: { product: OTHERS, productLabel: 'Altri' },
+        value: 10,
+        share: 0.1,
+        cumulative: 1,
+        class: 'C',
+        others: true,
+      },
     ],
-    { lineRevenue: 100 },
-  );
+    classes: { A: figures(1, 1, 0.9), B: figures(0, 0, 0), C: figures(0, 0, 0.1) },
+    truncated: true,
+    negatives: 0,
+    excluded: null,
+  };
 
   it('has the figures of each class', () => {
     const table = abcTableOf('figures', 'Classi', 'revenue', ranked, TEXTS);
@@ -90,7 +99,17 @@ describe('abcTableOf', () => {
   });
 
   it('leaves the products with a negative margin out of the Pareto, with no class in the ranking', () => {
-    const answer = result([costed('a', 10, 20), costed('loss', -5, 10)], { lineRevenue: 30 });
+    const answer: AbcResult = {
+      ...ranked,
+      measure: 'margin',
+      valueMeasure: 'marginAverage',
+      lines: [
+        { key: key('a'), value: 10, share: 1, cumulative: 1, class: 'A', others: false },
+        { key: key('loss'), value: -5, share: null, cumulative: null, class: null, others: false },
+      ],
+      truncated: false,
+      negatives: 1,
+    };
     expect(abcTableOf('pareto', 'P', 'margin', answer, TEXTS).rows).toHaveLength(1);
     expect(abcTableOf('ranking', 'R', 'margin', answer, TEXTS).rows[1]).toEqual([
       'loss',
@@ -102,18 +121,29 @@ describe('abcTableOf', () => {
     ]);
   });
 
-  it('has no rows with no answer', () => {
+  it('has no rows with nothing to class', () => {
     expect(abcTableOf('figures', 'Classi', 'revenue', null, TEXTS).rows).toEqual([]);
   });
 });
 
 describe('marginsTableOf', () => {
+  const nameless: StatsRow = { product: 'b', productLabel: 'Product b' };
+  const margins: MarginsResult = {
+    points: [
+      { key: key('a'), revenue: 100, margin: 30, marginality: 0.3 },
+      { key: nameless, revenue: 100, margin: 2, marginality: 0.02 },
+    ],
+    medianRevenue: 100,
+    medianMarginality: 0.16,
+    byMargin: [0, 1],
+    toReview: [1],
+    excludedCount: 0,
+    excludedShare: null,
+    truncated: false,
+  };
+
   it('has a row per product of the card, with the code empty when the row has none', () => {
-    const answer = result([
-      costed('a', 30, 100),
-      { ...costed('b', 2, 100), productCode: undefined } as unknown as StatsRow,
-    ]);
-    const table = marginsTableOf('scatter', 'Margini', answer, TEXTS);
+    const table = marginsTableOf('scatter', 'Margini', margins, TEXTS);
     expect(table.columns).toEqual([
       'STATS.COLUMN.productCode',
       'STATS.COLUMN.product',
@@ -129,35 +159,32 @@ describe('marginsTableOf', () => {
       { kind: 'amount', value: 30 },
     ]);
     expect(table.rows.some((row) => row[0] === '')).toBe(true);
-    expect(marginsTableOf('ranking', 'R', answer, TEXTS).rows).toHaveLength(2);
+    expect(marginsTableOf('ranking', 'R', margins, TEXTS).rows).toHaveLength(2);
+    expect(marginsTableOf('review', 'D', margins, TEXTS).rows.map((row) => row[1])).toEqual([
+      'Product b',
+    ]);
     expect(marginsTableOf('review', 'D', null, TEXTS).rows).toEqual([]);
   });
 });
 
 describe('growthTableOf', () => {
-  const section: GrowthSection = {
-    kind: 'growth',
-    id: 'growth',
-    title: 'STATS.GROWTH.TITLE',
-    query: 'growth',
-    note: 'STATS.GROWTH.NOTE',
-  };
   const row = (code: string, a: number, b: number) =>
     compareRow({ product: code, productLabel: `Product ${code}` }, { lineRevenue: [a, b] });
-  const rows = [row('up', 10, 30), row('down', 40, 20)];
-  const comparison = {
-    queries: { growth: { rows, all: rows, totals: {}, truncated: { a: false, b: false } } },
-  } as unknown as StatsComparison;
+  const growth: GrowthResult = {
+    growth: [row('up', 10, 30)],
+    decline: [row('down', 40, 20)],
+    truncated: { a: false, b: false },
+  };
 
   it('has the difference of each product of the chart, the growth first', () => {
-    expect(growthTableOf('chart', 'Crescita', section, comparison, TEXTS).rows).toEqual([
+    expect(growthTableOf('chart', 'Crescita', growth, TEXTS).rows).toEqual([
       ['Product up', { kind: 'amount', value: 20 }],
       ['Product down', { kind: 'amount', value: -20 }],
     ]);
   });
 
   it('has both values, the difference and the change of the products that grew or declined', () => {
-    const up = growthTableOf('up', 'Crescono', section, comparison, TEXTS);
+    const up = growthTableOf('up', 'Crescono', growth, TEXTS);
     expect(up.columns).toHaveLength(5);
     expect(up.rows).toHaveLength(1);
     expect(up.rows[0]!.slice(0, 4)).toEqual([
@@ -166,13 +193,11 @@ describe('growthTableOf', () => {
       { kind: 'amount', value: 30 },
       { kind: 'amount', value: 20 },
     ]);
-    expect(growthTableOf('down', 'Calano', section, comparison, TEXTS).rows[0]![0]).toBe(
-      'Product down',
-    );
+    expect(growthTableOf('down', 'Calano', growth, TEXTS).rows[0]![0]).toBe('Product down');
   });
 
-  it('has no rows without a comparison', () => {
-    expect(growthTableOf('up', 'Crescono', section, null, TEXTS).rows).toEqual([]);
+  it('has no rows without a result', () => {
+    expect(growthTableOf('up', 'Crescono', null, TEXTS).rows).toEqual([]);
   });
 });
 

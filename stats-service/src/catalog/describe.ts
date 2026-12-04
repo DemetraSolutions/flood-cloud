@@ -6,8 +6,9 @@ import type { DimensionContext, DimensionDefinition, DimensionName, Level, Measu
 import { MAX_LIMIT, OTHERS } from '../semantic/compile.ts';
 import { MAX_PLACES } from '../semantic/scope.ts';
 import { MAX_DIMENSIONS, MAX_FILTER_CATEGORIES, MAX_FILTER_CUSTOMERS, MAX_FILTER_USERS, MAX_MEASURES, MAX_PERIOD_DAYS, MAX_QUERIES, QUERY_ID } from '../semantic/query.schema.ts';
+import { VIEWS } from '../views/registry.ts';
 import { buildBodySchemas } from './json-schemas.ts';
-import type { BodySchemas } from './json-schemas.ts';
+import type { BodySchemas, JsonSchema } from './json-schemas.ts';
 import { DIMENSION_TEXTS, FILTER_TEXTS, GENERAL_TEXTS, LEVEL_TEXTS, MEASURE_TEXTS, RULE_TEXTS } from './texts.ts';
 import type { MeasureKind } from './texts.ts';
 
@@ -72,6 +73,19 @@ export interface FilterDescription {
   readonly description: string;
 }
 
+/** One named view (`POST /internal/v1/views`): what it computes, its sides, its parameters and the guides that explain it. */
+export interface ViewDescription {
+  readonly id: string;
+  readonly title: string;
+  readonly description: string;
+  /** `one`: one period; `reference`: the period against its reference (`reference`); `two`: two free sides `a` and `b`. */
+  readonly sides: 'one' | 'reference' | 'two';
+  /** JSON Schema of `params`. */
+  readonly params: JsonSchema;
+  /** Ids of the guides (`GET /internal/v1/guides`) that explain it. */
+  readonly guides: readonly string[];
+}
+
 /** The whole answer of `POST /internal/v1/catalog`. */
 export interface CatalogDescription {
   readonly lang: DescriptionLang;
@@ -93,6 +107,8 @@ export interface CatalogDescription {
   };
   /** The three request bodies in short (their JSON Schemas are in `schemas`). */
   readonly bodies: { readonly query: string; readonly compare: string; readonly advancedReport: string };
+  /** The named views computed by the server (their body is `schemas.view`). */
+  readonly views: readonly ViewDescription[];
   /** JSON Schemas of the bodies (enums of measures and dimensions from this same catalog). */
   readonly schemas: BodySchemas;
 }
@@ -223,6 +239,7 @@ export function describeCatalog(lang: string): CatalogDescription {
       rules: Object.entries(RULE_TEXTS).map(([code, text]) => ({ code, description: text[language] })),
     },
     bodies: { query: GENERAL_TEXTS.query[language], compare: GENERAL_TEXTS.compare[language], advancedReport: GENERAL_TEXTS.advancedReport[language] },
+    views: VIEWS.map((view) => ({ id: view.id, title: view.title[language], description: view.description[language], sides: view.sides, params: view.params.jsonSchema, guides: view.guides })),
     schemas: buildBodySchemas(),
   };
 }

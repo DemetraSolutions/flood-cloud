@@ -1,7 +1,9 @@
 <header class="page-header">
   <h1>{{ 'PLACES.TITLE' | t }}</h1>
   @if (newRoute(); as route) {
-    <a fc-button variant="primary" *fcCan="'places:create'" class="new" [routerLink]="route">{{ 'PLACES.NEW' | t }}</a>
+    <a fc-button variant="primary" *fcCan="'places:create'" class="new" [routerLink]="route">{{
+      'PLACES.NEW' | t
+    }}</a>
   }
 </header>
 @if (chooseGroupHint()) {
@@ -143,15 +145,16 @@
               {{ 'PLACES.ACTION.DELETE' | t }}
             </button>
           } @else {
-            <button
-              *fcCan="'places:create'"
-              fc-button
-              variant="ghost"
-              [attr.aria-label]="rowLabel('PLACES.ACTION.DUPLICATE_LABEL', row)"
-              (click)="actions.run('duplicate', row)"
-            >
-              {{ 'PLACES.ACTION.DUPLICATE' | t }}
-            </button>
+            @if (canDuplicate()) {
+              <button
+                fc-button
+                variant="ghost"
+                [attr.aria-label]="rowLabel('PLACES.ACTION.DUPLICATE_LABEL', row)"
+                (click)="actions.run('duplicate', row)"
+              >
+                {{ 'PLACES.ACTION.DUPLICATE' | t }}
+              </button>
+            }
             <button
               *fcCan="'places:trash'"
               fc-button

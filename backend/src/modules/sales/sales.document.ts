@@ -20,7 +20,7 @@ export const FUTURE_TOLERANCE_MS = 24 * 3_600_000;
 /** An anomaly of a sale: what was found wrong and gone around, never a reason to refuse. */
 export interface SaleAnomaly {
   readonly at: Date;
-  readonly operation: 'create' | 'amend' | 'refund' | 'cancel' | 'delete';
+  readonly operation: 'create' | 'amend' | 'revise' | 'refund' | 'cancel' | 'delete';
   readonly source: 'sale' | 'stock' | 'loyalty';
   readonly code: string;
   readonly productId?: string;

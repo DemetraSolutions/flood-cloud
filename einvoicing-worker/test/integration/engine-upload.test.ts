@@ -3,7 +3,7 @@ import { ObjectId } from 'mongodb';
 import type { Document } from 'mongodb';
 import { after, before, beforeEach, describe, it } from 'node:test';
 import type { UploadOutcome } from '../../src/providers/types.ts';
-import { baseRecord } from '../fixtures/records.ts';
+import { baseRecord } from '../../../fatturapa/test/fixtures/records.ts';
 import { createClock, createFakeAdapter, createRig, groupStatusOf, queueRecordOf, SELLER_A, SELLER_B, sellerFields, vatWithCheck, seedDealerAccount, seedPlatformAccount, seedRecord, T0 } from '../helpers/world.ts';
 import type { Rig, RigOptions, World } from '../helpers/world.ts';
 import { createWorld } from '../helpers/world.ts';

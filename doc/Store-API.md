@@ -2,7 +2,7 @@
 
 Documento per chi sviluppa il **server di punto vendita**: descrive solo le chiamate che il server di negozio può fare al cloud con la propria **chiave di negozio**. Si aggiorna a ogni passo che apre una nuova chiamata al negozio (registro in fondo).
 
-- **Stato:** attivazione, contesto, configurazione completa di gruppo, azienda e punto vendita, paesi e province, utenti del punto vendita, catalogo del punto vendita (lettura di prodotti, categorie, reparti, marche e gruppi di attributi; scrittura di prodotti, categorie e marche), contatti, gruppi di contatti e carte fedeltà avanzate (§4.10: lettura e scrittura, senza eliminazioni), vendite (§4.11: creazione idempotente, rettifica, resi, annullo, eliminazione dei preventivi e letture del proprio punto vendita).
+- **Stato:** attivazione, contesto, configurazione completa di gruppo, azienda e punto vendita, paesi e province, utenti del punto vendita, catalogo del punto vendita (lettura di prodotti, categorie, reparti, marche e gruppi di attributi; scrittura di prodotti, categorie e marche), contatti, gruppi di contatti e carte fedeltà avanzate (§4.10: lettura e scrittura, senza eliminazioni), vendite (§4.11: creazione idempotente, rettifica, resi, annullo, eliminazione dei preventivi e letture del proprio punto vendita), stato dei tavoli (§4.12: salvataggio, ripristino e cancellazione del conto aperto di un tavolo).
 - **Non è qui:** le API del backoffice (`doc/API.md`) e le API pubbliche per gli integratori (`doc/Public-API.md`).
 
 ## 1. Convenzioni
@@ -609,7 +609,7 @@ Il corpo è per **elenco chiuso di proprietà**: una proprietà sconosciuta è `
 
 - dalla cassa: `qt` (quantità già moltiplicata per la quantità di vendita del barcode; **negativa per un reso nello stesso scontrino**), `price` (`price` imponibile unitario, `taxed` lordo unitario, `discount` in percentuale, `tax` aliquota, `listId`, `currency`, `taxData` con `id`, `value`, `natura`, `description`, `department`), `discountPercentage`, `timestampId` (della riga), `menuParentId`, `variantParentId`, `sent`, `sentBy`, `barcodeRead` (il barcode letto, usato per lo scarico), `halfPortion`, `generic`, `group`, `exit`, `scaleType`, `availability.scales`, `variant.status`, `modularBundle.priceRule`;
 - `selectedVariants.plus|minus|info[]` ridotti a `_id`, `qt`, `price` (`price`, `taxed`, `tax`) e `modularBundleSelected.products[]` ridotti a `_id` e `qt` (la quantità **già scalata** dalla cassa);
-- **dal catalogo del cloud, mai dalla cassa**: `_id`, `code`, `name`, `type`, `categories`, `departmentId`, `availability.warehouse`, `bundleProducts` e i costi (`simpleCost`, `lastAveragePrice.total.averagePrice`, `roomsSettings.percentageFee`). Una riga **senza `_id`**, o con `freeProduct: true`, è un prodotto libero: `name`, `code` e `departmentId` si prendono dalla cassa. Un `_id` che il catalogo non ha si salva con quello che dice la cassa e dà l'anomalia `productMissing`.
+- **dal catalogo del cloud, mai dalla cassa**: `_id`, `code`, `name`, `type`, `categories`, `departmentId`, `availability.warehouse`, `bundleProducts` e i costi (`simpleCost`, `lastAveragePrice.total.averagePrice`, `roomsSettings.percentageFee`). **Unica eccezione:** se il prodotto del catalogo è **generico** (`generic: true`), la riga tiene il `name` (testo per lingua) inviato dalla cassa, perché la cassa lo vende con una descrizione scelta alla vendita; per ogni altro prodotto il `name` inviato è ignorato (decide il catalogo, mai la cassa). Una riga **senza `_id`**, o con `freeProduct: true`, è un prodotto libero: `name`, `code` e `departmentId` si prendono dalla cassa. Un `_id` che il catalogo non ha si salva con quello che dice la cassa e dà l'anomalia `productMissing`.
 - **Numeri entro limiti.** `|qt| ≤ 1.000.000` (righe, modificatori e selezioni dei menu) e `|price.*| ≤ 1.000.000.000`: un valore fuori limite **si scarta** (non si rifiuta la vendita) e il ricalcolo registra `quantityMissing` o `priceMissing` sulla riga. Un magazzino non va mai a `Infinity`: una quantità che, convertita nell'unità di giacenza, non è finita non muove quel prodotto (anomalia `invalidQuantity`).
 - **Ricariche della carta prepagata.** Una riga conta come ricarica (`000-r-multi…`, `000-r-mono…`) **solo** se è un prodotto del catalogo il cui `code` ha quel prefisso: un prodotto libero o un id sconosciuto con quel codice non dà credito e registra `refillNotInCatalog`. Una ricarica maggiore dei pagamenti diversi dal credito (contanti, elettronico, assegni, buoni) registra `refillNotCovered`. Il credito aggiunto da una vendita del negozio passa dalle **stesse soglie di allerta** delle carte dei contatti (`store.creditAlert`, per operazione e per giorno: §4.10), anche quando una rettifica porta la vendita su un'altra carta avanzata; nessun rifiuto, e un errore dell'allerta non rende mai una vendita già salvata un errore.
 
@@ -672,7 +672,7 @@ Nella risposta (e in ogni ripetizione della stessa vendita) `invoice` dice dove 
 ```
 "invoice": { "documentId": "665f…", "number": 42, "prefixSuffix": "FE", "prefixSuffixPosition": "prefix", "year": 2026, "sendStatus": "queued" }
 ```
-`number` e `prefixSuffix` si stampano insieme secondo `prefixSuffixPosition` (`prefix`: `FE42`; `suffix`: `42FE`; `null`: solo il numero). `sendStatus` è `queued` (nella coda di invio), `notQueued` (l'azienda invia tramite hub ma il documento **non** è in coda: la coda non ha risposto, o l'hub non è del dealer del gruppo; il backoffice lo segnala come «non in coda» e, se la coda non aveva risposto, **la stessa vendita rimandata dalla cassa lo rimette in coda**, senza duplicarlo), un altro stato dell'invio elettronico o `null` (nessun hub). Un errore della coda **non** fa fallire la vendita: resta `201`. La **stessa vendita rimandata** non crea mai un secondo documento né un nuovo numero: risponde `200` con lo stesso `invoice`. `invoice` è `null` anche quando non si è potuta fare la fattura (senza cliente, data fuori finestra, azienda non trovata). Una vendita `invoice` non si elimina mai (`409`, `receiptType` / `invoice`: anche se era un preventivo), si annulla; la nota di credito arriva con il modulo dei documenti.
+`number` e `prefixSuffix` si stampano insieme secondo `prefixSuffixPosition` (`prefix`: `FE42`; `suffix`: `42FE`; `null`: solo il numero). `sendStatus` è `queued` (nella coda di invio), `notQueued` (l'azienda invia tramite hub ma il documento **non** è in coda: la coda non ha risposto, o l'hub non è del dealer del gruppo; il backoffice lo segnala come «non in coda» e, se la coda non aveva risposto, **la stessa vendita rimandata dalla cassa lo rimette in coda**, senza duplicarlo), un altro stato dell'invio elettronico o `null` (nessun hub). Un errore della coda **non** fa fallire la vendita: resta `201`. La **stessa vendita rimandata** non crea mai un secondo documento né un nuovo numero: risponde `200` con lo stesso `invoice`. `invoice` è `null` anche quando non si è potuta fare la fattura (senza cliente, data fuori finestra, azienda non trovata). Una vendita `invoice` non si elimina mai (`409`, `receiptType` / `invoice`: anche se era un preventivo), si annulla; la nota di credito è al §4.13.
 
 **Cosa fa il cloud nella stessa transazione.** Salva la vendita nella forma che il sistema precedente legge; scarica il magazzino (solo se il gruppo lo usa, dal deposito di cassa del punto vendita; quantità nell'unità di giacenza; giacenze negative consentite; i modificatori `plus` e le selezioni dei menu scaricano come prodotti; una riga con quantità negativa carica); applica la fidelity (credito usato e punti della carta, sul totale al netto del credito e delle ricariche). Tutto o niente.
 
@@ -733,6 +733,193 @@ Solo per una vendita **non fiscale** — `sType` esattamente `true`, **senza num
 
 Un reso, un annullo, una rettifica o un'eliminazione di una vendita **scritta dal vecchio sistema** funzionano: alla prima operazione il cloud la **adotta** ricostruendo lo stato già applicato (magazzino dai suoi movimenti, fidelity dai dati salvati) e registra l'anomalia `legacyStateApproximated`. Per la fidelity di una vendita adottata il cloud usa le **formule del vecchio sistema** sui dati salvati: carta semplice `floor(totale lordo / regola)`; carta avanzata, credito usato e righe di ricarica come memorizzate, punti `floor(totale lordo / conversione)` per ogni raccolta del tipo di carta (alle condizioni di data e minimo della raccolta). Se la carta avanzata **non esisteva ancora** alla data della vendita (o non ha data di creazione) non si assume nessun effetto e si registra `legacyCardAfterSale`: non si restituisce mai credito che il vecchio sistema non aveva addebitato. Un punto vendita deve passare al nuovo sistema **tutto insieme**: non si fanno resi con il vecchio sistema su vendite create con questo.
 
+### 4.12 Stato dei tavoli — `/v1/store-context/table-states`
+
+Il server di negozio salva nel cloud il **conto aperto di ogni tavolo** (il cloud è anche il **backup** da cui il POS ripristina i tavoli del server locale) e lo cancella quando il tavolo si chiude o viene eliminato. Tre chiamate, tutte con la **chiave di negozio**. L'azienda e il punto vendita sono **sempre quelli della chiave** (nessun parametro o campo del corpo li sceglie): il negozio legge, scrive e cancella **solo i conti del proprio punto vendita**. Non serve alcuna funzione del gruppo (la funzione `rooms` si controlla solo nel backoffice) e non c'è `X-Operator-Id`: la sincronizzazione è automatica e l'operatore (`userId` del conto) è dichiarato dal POS, mai usato per autorizzare. Le scritture non producono eventi nel registro attività.
+
+| Chiamata | Corpo o query | Risposta |
+|---|---|---|
+| `PUT /v1/store-context/table-states/{tableId}` | la busta `{ savedAt, checkout }` (sotto) | `200`, `data` `{ "status": "saved" }` o `{ "status": "stale" }` |
+| `GET /v1/store-context/table-states?limit=…&cursor=…` | `limit` 1–**20** (default 20), `cursor` (dalla pagina precedente) | `200`, `data` lista di `{ tableId, savedAt, checkout }`, `page` `{ limit, next }` |
+| `DELETE /v1/store-context/table-states/{tableId}` | — | `204` anche se il tavolo non c'è |
+| altri metodi | — | `405` con `Allow` |
+
+Nessuna delle tre usa `Idempotency-Key`, `If-Match` o `ETag`; il `PUT` non risponde `Location`. Ogni parametro di query non elencato è `422`.
+
+#### Regole operative (da rispettare)
+
+1. **Un solo scrittore per punto vendita.** Chi usa queste chiamate **non chiama più** il `sync-status` del vecchio sistema (`POST …/ms/rooms/sync-status`): quello cancella e ricrea **tutti** i conti del punto vendita con un'altra chiave. Una miscela transitoria è tollerata e il `PUT` di un tavolo elimina gli eventuali conti del vecchio sistema dello stesso tavolo, ma non va cercata.
+2. **Le chiamate dello stesso punto vendita vanno serializzate e in ordine.** Il cloud **non conserva lapidi**: un `PUT` vecchio che arriva dopo il `DELETE` dello stesso tavolo **fa ricomparire il tavolo** (e il ripristino lo riporterebbe in cassa). Il server di negozio tiene **una coda** per punto vendita, manda una chiamata alla volta, aspetta la risposta e, su `429`, `5xx` o errore di rete, **rimanda la stessa chiamata prima di tutte le successive**. Mai `PUT` e `DELETE` dello stesso tavolo in parallelo. L'ordine dei `PUT` dello stesso tavolo è difeso anche da `savedAt` (sotto), ma non quello tra `PUT` e `DELETE`.
+3. **`PUT` dopo ogni operazione sul tavolo, `DELETE` alla chiusura** (conto pagato, tavolo eliminato o unito a un altro): un conto chiuso non cancellato resta nel backup e al ripristino **riapre un tavolo già pagato**.
+4. **Ripristino: leggere TUTTE le pagine prima di svuotare i tavoli locali.** Si segue `page.next` fino a `null` e solo dopo si sostituiscono i tavoli del server locale. Se una pagina fallisce, i tavoli locali non si toccano.
+5. **Il conto è ricostruibile, non completo.** Vedi sotto: al ripristino il POS **ricostruisce dal proprio catalogo** la parte delle righe che il cloud non conserva.
+
+#### Identificativo del tavolo (`tableId`)
+
+È l'id del tavolo della configurazione del punto vendita (`table.originalTable.id`): lettere minuscole e cifre, da 1 a 40 caratteri (in produzione 25–32), più, per un **sottotavolo**, il numero dopo un trattino (`<idTavolo>-<n>`, `n` di 1–3 cifre). Espressione: `^[a-z0-9]{1,40}(-[0-9]{1,3})?$`, al più 44 caratteri. Un valore diverso è `422` (`tableId`), controllato **prima** di leggere il corpo. Deve essere **uguale** al `table.originalTable.id` del conto, altrimenti `422` (`checkout.table.originalTable.id` / `incorrect`).
+
+#### Scrittura — `PUT …/table-states/{tableId}`
+
+Corpo `application/json` (`415` altrimenti), **al più 8 MB** (`413` oltre: è sopra il conto più grande visto in produzione, 5,1 MB con tutto il `device`). Un conto di un tavolo **sostituisce** quello salvato.
+
+| Campo | Regola |
+|---|---|
+| `savedAt` | intero ≥ 1: l'**istante in cui il POS ha salvato il conto**, in millisecondi dall'epoca, **secondo l'orologio del POS**. Definisce l'ordine delle scritture **di quel tavolo**: deve crescere a ogni salvataggio (monotono per tavolo). Più di **5 minuti** oltre l'ora del cloud è `422` (`savedAt` / `maximum`). Non è `savedTimestamp` del conto (che il cloud non usa per l'ordine). |
+| `checkout` | il conto aperto (oggetto). Sotto, cosa si conserva. |
+
+Una proprietà della busta diversa da queste è `422`. Nel `checkout` sono **riservate** le chiavi `_id`, `companyId`, `placeId`, `groupId` e `floodCloud`: se il conto ne porta una è `422` (`checkout.<chiave>` / `notAllowed`), mai ignorata in silenzio. Il conto deve avere `table.originalTable.id` valido (`checkout.table` / `required` o `type`, `checkout.table.originalTable.id` / `required` o `pattern`), `products` e `returnedGoods` (se ci sono) in lista e `customer` (se c'è) oggetto o `null` (`type`).
+
+**Esito.** Il cloud salva il conto solo se `savedAt` è **maggiore** di quello già salvato per il tavolo: risposta `200` `{ "data": { "status": "saved" } }`. Se quello salvato è uguale o più recente la risposta è `200` `{ "data": { "status": "stale" } }`, **non scrive nulla** (nemmeno l'eliminazione dei conti del vecchio sistema) e **non è un errore**: la coda va avanti, il conto più nuovo c'è già. Rimandare lo stesso `PUT` è quindi sicuro. In una sola transazione il cloud elimina i conti del vecchio sistema dello stesso tavolo e scrive il proprio (il documento si sostituisce, non si fonde).
+
+**Cosa si conserva e cosa si scarta senza errore.** Il cloud conserva solo ciò che **non si può ricavare dal catalogo** e serve a ricostruire il conto (più ciò che mostra la pagina "Stato tavoli" del backoffice). Tutto il resto si **scarta in silenzio**, senza errore e senza dirlo nella risposta: conviene non mandarlo (risparmia banda). Il conto che si legge è sempre il risultato della stessa riduzione.
+
+- **Primo livello del conto.** Si conservano, con il valore come arriva (anche `null`, anche un blocco vuoto, `table` intero), solo queste chiavi: `prehandled`, `userId`, `checkoutSessionStartedAt`, `customer`, `customerType`, `lotteryId`, `products`, `refund`, `returnedGoods`, `returnedGoodsValue`, `paymentTypeId`, `specificPayments`, `receiptType`, `giftNumber`, `cashAmount`, `electronicAmount`, `tickets`, `ticketsAmount`, `chequeAmount`, `paymentDiscountAmount`, `changeAmount`, `unpaid`, `adjustmentType`, `discountType`, `discountValue`, `discountPercentage`, `discountFinalAmount`, `updateSaleSuccess`, `upsertedSaleId`, `fidelityCard`, `timestampId`, `date`, `dateYear`, `finalTotalTaxableWithoutDiscount`, `finalTotalTaxWithoutDiscount`, `finalTotalCheckoutWithoutDiscount`, `finalTotalTaxable`, `finalTotalTax`, `finalTotalCheckout`, `fiscalReceiptInfo`, `fiscalState`, `sType`, `rw`, `saveDate`, `savedCheckoutsNote`, `orderId`, `table`, `caller`, `delivery`, `reservation`, `selfOrdering`, `appointment`, `deviceOrderingIds`, `scalesSaleNumbers`, `printOrder`, `orderPrinted`, `divisionNumber`, `fullMeal`, `orderingSequentialNumber`, `separation`, `groupsSeparation`, `partition`, `noPrint`, `posTerminalId`, `protocol17`, `satispay`, `tapToPay`, `eReceipt`, `payments`, `metadata`, `XML`, `hotel`, `transactions`, `savedTimestamp`. Si scartano **`device`** (l'intera configurazione del POS, credenziali dei provider comprese: **non viene mai salvata né restituita**), `tableFromParent`, `localSavedTimestamp` e ogni chiave sconosciuta.
+- **Blocchi conservati interi, con tre eccezioni.** Si scartano `metadata.document` (una vendita intera), `transactions[].cardPan` e `payments[].metadata.mac` (il MAC del terminale di pagamento): il POS li scrive ma non li rilegge mai da un conto aperto. Il resto di `metadata`, `transactions[]` e `payments[]` resta. Il `price` delle righe resta intero (il POS ne legge parti, per esempio `taxData`, per la stampa fiscale).
+- **Righe** (`products[]` e `returnedGoods[]`, e con la stessa regola `selectedVariants.plus|minus|info[]` e `modularBundleSelected.products[]`). Si conserva solo lo **stato** della riga: identità e testi mostrati `_id`, `code`, `name`, `shortName`, `type`, `departmentId`; il prezzo applicato `price`; lo stato `qt`, `returnedQt`, `timestampId`, `group`, `exit`, `sent` (**`null` resta `null`**: è una riga bloccata, diversa da `sent` assente), `sentBy`, `sentDate`, `sentProdCenter`, `halfPortion`, `menuParentId`, `variantParentId`, `separationTimestampId`, `noDiscount`, `generic`, `freeProduct`, `toCheck`, `productToCheck`, `localQuantity`, `scaleType`; la composizione scelta `selectedVariants` e `modularBundleSelected`. **Si scartano** tutti i campi del catalogo (`prices`, `availability`, `variant`, `roomsSettings`, `modularBundle`, `categories`, `printStations`, `printStationsNoRooms`, `variants*`, `selectable*`, `bundleProducts`, `lastAveragePrice`, `measure*`, descrizioni, foto, giacenze, fornitori, barcode e il resto dell'anagrafica).
+- **Contenitori delle righe.** Di `selectedVariants` si conservano solo le liste `plus`, `minus` e `info`; di `modularBundleSelected` solo `products`; ogni altro membro si scarta. Le righe di quelle liste si riducono come le altre, per **3 livelli** in tutto (la riga di `products`, le righe delle sue varianti o del suo menu, le varianti dei prodotti di un menu): le righe del terzo livello perdono i contenitori.
+- **Cliente** (`customer`, oggetto o `null`). Si conservano solo i campi che il POS legge: `_id`, `contactCode`, `code`, `name`, `surname`, `address`, `postcode`, `city`, `countryAreaCode`, `countryCode`, `telephone`, `email`, `companyName`, `companyCode`, `companyCode2`, `companyAddress`, `companyPostcode`, `companyCity`, `companyCountryAreaCode`, `companyCountryCode`, `companyTelephone`, `companyEmail`, `listId`, `cGroupId`, `cGroup` (solo `_id`, `name`, `priceListId`, `discountPercentage`), `discount`, `companyDiscount`, `fidelities` (di ogni carta solo `code` e `points`), `note`, `fattura_elettronica` (solo `formato_trasmissione`, `identificativo`, `codice_destinatario`, `condizioni_pagamento`, `modalita_pagamento`, `pec`, `regime_fiscale`, `riferimento_amministrazione`, `split_payment`, `richiedi_dati_ordine_acquisto`). Il resto dell'anagrafica (account, token, servizi, azienda associata, **data di nascita**, flag) si scarta.
+
+**Conto ricostruibile.** Per questo il conto che si legge **non è il conto completo del POS**: le righe non portano ciò che viene dal catalogo. Al ripristino il POS **deve ricostruire dal proprio catalogo** la parte scartata di ogni riga (listini, disponibilità, varianti e impostazioni di sala, categorie, centri di stampa, composizione dei menu, misure, costi…), rileggendolo con l'`_id` della riga (e delle sue varianti e del suo menu), e riallineare così la riga al catalogo. Se il prodotto **non esiste più** nel catalogo (eliminato dopo l'apertura del tavolo) la riga non si ricostruisce: il POS la tratta con i dati conservati (nome, codice, prezzo). **Solo le versioni del POS che ricostruiscono le righe** devono ripristinare un conto scritto da queste chiamate: un POS di versione precedente, o un conto chiuso con il vecchio sistema, lavora con righe incomplete (per esempio lo scarico di magazzino del vecchio sistema perde i componenti e il costo). L'invio a Qodeup dopo un ripristino va verificato sulle nuove versioni.
+
+**Limiti di sicurezza sul conto.** Si applicano al conto **intero ricevuto**, `device` e campi scartati compresi: al più **15 livelli** di annidamento (16 con la busta) e **400.000 valori**; solo tipi JSON, numeri finiti, Unicode ben formato nei testi **e nelle chiavi**, nessuna chiave che inizi con `$`, contenga `.` o il carattere NUL, o si chiami `__proto__`, `constructor` o `prototype`. Su ciò che si **conserva** valgono in più testi di al più **1.000 caratteri** e liste di al più **2.000 elementi** (il conto più grande visto in produzione ha 1.334 righe; il testo più lungo, 71 caratteri). Un problema è `422` al percorso del campo (`checkout`, `checkout.products`…) con `issue` `tooDeep`, `tooMany`, `type`, `forbiddenKey` o `format`, **mai** con il valore ricevuto.
+
+Esempio (conto ridotto all'essenziale):
+
+```
+PUT /v1/store-context/table-states/k3v9x2q8m1b7n4c6d5f0g2h8j
+Authorization: Bearer fc_sk_…
+Content-Type: application/json
+
+{
+  "savedAt": 1796380000000,
+  "checkout": {
+    "savedTimestamp": 1796380000000,
+    "userId": "665f0c2e8d1a4b0012345678",
+    "table": {
+      "status": "BUSY",
+      "startDate": "2026-12-04T19:02:11.000Z",
+      "note": "Allergia ai crostacei",
+      "originalTable": { "id": "k3v9x2q8m1b7n4c6d5f0g2h8j", "roomId": "r7t1y5u9i3o8p2a6s4d0f9g1h", "name": "T12", "seats": 4 }
+    },
+    "products": [
+      {
+        "_id": "665f0c2e8d1a4b00aabbccdd", "code": "1001", "name": { "it": "Spaghetti alla carbonara" },
+        "price": { "taxed": 12.5 }, "qt": 2, "exit": 1, "sent": true,
+        "prices": [ { "listId": "…", "taxed": 12.5 } ],
+        "selectedVariants": { "plus": [ { "_id": "665f0c2e8d1a4b00aabbccee", "name": { "it": "Pecorino extra" }, "qt": 1, "price": { "taxed": 1 } } ], "minus": [], "info": [] }
+      }
+    ],
+    "customer": null,
+    "payments": [],
+    "transactions": [],
+    "metadata": {},
+    "finalTotalCheckout": 26,
+    "device": { "…": "scartato" }
+  }
+}
+```
+```
+200 OK
+{ "data": { "status": "saved" } }
+```
+Il campo `prices` della riga e `device` non vengono salvati. Con lo stesso `savedAt` (o più vecchio) di un conto già salvato:
+```
+200 OK
+{ "data": { "status": "stale" } }
+```
+
+**Tetto di tavoli.** Un punto vendita ha **al più 200 conti**. Con 200 conti già presenti, il `PUT` di un tavolo che non ha ancora il suo conto è `409 CONFLICT` con `details: [{ "field": "tableId", "issue": "tableStatesLimit" }]` (non si salva nulla; un tavolo che ha già il conto si aggiorna sempre). Il tetto è morbido: due tavoli nuovi scritti nello stesso istante possono superarlo di poco. In produzione il massimo oggi è 129 conti per punto vendita; se il tetto scatta è quasi sempre per conti dimenticati: si cancellano con `DELETE` (o dal backoffice, "Stato tavoli").
+
+**Chiave del tavolo occupata.** Se la chiave interna del tavolo risulta già usata da un conto che **non è di questo punto vendita**, il `PUT` è `409 CONFLICT` con `details: [{ "field": "tableId", "issue": "tableStateConflict" }]`: quel conto estraneo **non viene toccato** e riprovare non serve. Si segnala con l'`X-Request-Id`; un `DELETE` dello stesso tavolo libera la chiave.
+
+#### Ripristino — `GET …/table-states`
+
+Restituisce **tutti** i conti del proprio punto vendita (anche quelli scritti dal vecchio sistema), a pagine di al più 20 (`limit`, default 20), in un ordine stabile ma non significativo (non per tavolo né per data). Si continua con `cursor=<page.next>` finché `page.next` è `null`. Un `cursor` che non è un valore di `page.next` (formato non valido) è `422`. Una pagina può avere **meno** di `limit` elementi anche se `next` non è `null` (un documento che non si può restituire, per esempio con un id di tavolo non valido, si salta): si decide solo da `next`. La risposta ha `Cache-Control: no-store` (contiene clienti e pagamenti).
+
+Ogni elemento è `{ tableId, savedAt, checkout }`, **senza** `_id`, `companyId`, `placeId` e `floodCloud`:
+
+- `savedAt` è quello scritto da queste chiamate; per un conto del vecchio sistema è il suo `savedTimestamp`, altrimenti l'istante di creazione del documento.
+- `checkout` è il conto ridotto come sopra (un conto del vecchio sistema, con tutto il catalogo nelle righe, arriva leggero come uno nuovo; `device` e `metadata.document` non lasciano mai il database). **`savedTimestamp` è sempre dentro il `checkout`**, come numero in millisecondi: il server di negozio lo deve conservare perché senza di esso rifiuta i salvataggi successivi del tavolo.
+- **Andata e ritorno garantito:** un conto letto si può riscrivere con `PUT` (`savedAt` e `checkout` come letti) senza errori.
+- Il vecchio sistema può aver lasciato **più conti dello stesso tavolo** (in produzione 43 tavoli ne hanno più di uno): il ripristino li restituisce tutti, e il POS tiene quello con `savedAt` maggiore; il primo `PUT` del tavolo li elimina.
+
+```
+GET /v1/store-context/table-states?limit=20
+Authorization: Bearer fc_sk_…
+```
+```
+200 OK
+Cache-Control: no-store
+
+{
+  "data": [
+    {
+      "tableId": "k3v9x2q8m1b7n4c6d5f0g2h8j",
+      "savedAt": 1796380000000,
+      "checkout": {
+        "savedTimestamp": 1796380000000,
+        "userId": "665f0c2e8d1a4b0012345678",
+        "table": { "status": "BUSY", "originalTable": { "id": "k3v9x2q8m1b7n4c6d5f0g2h8j", "roomId": "r7t1y5u9i3o8p2a6s4d0f9g1h", "name": "T12", "seats": 4 } },
+        "products": [ { "_id": "665f0c2e8d1a4b00aabbccdd", "code": "1001", "name": { "it": "Spaghetti alla carbonara" }, "price": { "taxed": 12.5 }, "qt": 2, "exit": 1, "sent": true } ],
+        "customer": null,
+        "payments": [],
+        "finalTotalCheckout": 26
+      }
+    }
+  ],
+  "page": { "limit": 20, "next": "665f0c2e8d1a4b0099887766" }
+}
+```
+
+#### Cancellazione — `DELETE …/table-states/{tableId}`
+
+Elimina **tutti** i conti di quel tavolo del proprio punto vendita (quelli scritti da queste chiamate e quelli del vecchio sistema) e il conto che porta la chiave del tavolo di questo punto vendita anche se appartiene a un altro. `204` senza corpo, **anche se il tavolo non ha conti**: ripetere la chiamata è sicuro. Non tocca mai i conti di altri tavoli o punti vendita.
+
+```
+DELETE /v1/store-context/table-states/k3v9x2q8m1b7n4c6d5f0g2h8j
+Authorization: Bearer fc_sk_…
+```
+```
+204 No Content
+```
+
+#### Limiti e risposte specifiche
+
+- **Limite proprio sulle scritture: 300 al minuto per chiave** (`PUT` e `DELETE` insieme, `RATE_LIMIT_STORE_TABLE_STATES_WRITE_PER_STORE`), separato da quelli del catalogo, dei contatti e delle vendite e controllato **prima** di leggere il corpo. Le letture contano solo nel limite generale di 600 richieste al minuto. Su `429` si aspettano i secondi di `Retry-After` e si **rimanda la stessa chiamata** (è sicura) prima di ogni altra (regola 2).
+- `413` corpo oltre 8 MB; `415` non JSON; `422` parametro o corpo non validi (`details` nomina i campi, mai il valore); `409` tetto di 200 tavoli o chiave occupata (sopra); `503` l'indice che garantisce un solo conto per tavolo non è disponibile o la lettura è andata oltre il tempo massimo: **nessun conto viene salvato**, si riprova con attesa crescente.
+- `401` e `403 STORE_DISABLED` come ogni chiamata del negozio (§5); un utente del backoffice che le chiama ha `403 FORBIDDEN`.
+- Il cloud non conserva traccia di una scrittura se non il conto: nessun evento, nessuna lapide (regola 2).
+
+### 4.13 Note di credito — `/v1/store-context/credit-notes` e `/v1/store-context/invoices`
+
+Il server di negozio fa la **nota di credito di una fattura del proprio punto vendita**, totale o parziale (il reso di una fattura), e legge quella fattura per scegliere le righe. Due chiamate, con la **chiave di negozio**. Azienda e punto vendita sono **sempre quelli della chiave** (nessun campo del corpo li sceglie), cliente, righe, prezzi, sconti e aliquote sono **quelli salvati nella fattura**: il negozio non li manda. **Non è aperta nessun'altra cosa dei documenti**: né altri tipi di documento, né la nota di credito libera (senza fattura), né una fattura di un altro punto vendita o di un altro gruppo (sempre `404`).
+
+| Chiamata | Corpo o query | Risposta |
+|---|---|---|
+| `GET /v1/store-context/invoices/{documentId}` | — | `200`, la fattura con le righe e quanto le sue note di credito hanno già ripreso (sotto) |
+| `POST /v1/store-context/credit-notes` | il corpo sotto, più l'intestazione `X-Operator-Id` | `201` la prima volta, `200` se il `timestampId` era già stato fatto |
+| altri metodi | — | `405` con `Allow` |
+
+**Trovare la fattura di una vendita.** Il dettaglio della vendita (`GET /v1/store-context/sales/{saleId}`, §4.11) ha `invoice.documentId`: è l'`{documentId}` da leggere qui. Una vendita senza fattura ha `invoice: null`.
+
+**`GET .../invoices/{documentId}`.** Risposta `data`: `{ id, displayNumber, date, total, lines, creditNotes }`. `displayNumber` è il numero come stampato (con il sezionale dove l'azienda lo mette); `lines` ha una voce per **ogni riga che la fattura ha venduto** (quantità diversa da zero; una riga fatturata con quantità negativa ha `invoiced`, `credited` e `remaining` negativi): `{ index, name, invoiced, credited, remaining, net, discount, taxRate }`, dove `index` è la posizione della riga nella fattura (è quello che `creditLines` nomina), `name` il nome salvato (un testo per lingua), `invoiced` la quantità fatturata, `credited` quanto hanno già ripreso le note di credito della fattura, `remaining` la differenza, `net` il prezzo unitario senza imposta, `discount` lo sconto di riga in percentuale e `taxRate` l'aliquota; `creditNotes` le note già fatte, la più recente per prima (al più 100): `{ id, displayNumber, date, total }`. Una nota di credito del legacy conta come totale. Una fattura le cui righe non si possono copiare ha `lines: []` (la nota di credito di quella fattura è `422`). `404`: id sconosciuto, di un altro gruppo, di un altro punto vendita, o un documento che non è una fattura; `422`: id non valido.
+
+**`POST .../credit-notes`.** Intestazione `X-Operator-Id` (id dell'utente alla cassa), con le stesse regole di §4.9 ma sul permesso **`documents`** (`documents.w` nella matrice dell'operatore): `403 OPERATOR_NOT_ALLOWED` senza operatore valido (la stessa risposta per ogni motivo; il motivo va nel registro). Corpo, per allowlist (ogni altro campo è `422`, nessun operatore MongoDB):
+
+| Campo | Obbligatorio | Significato |
+|---|---|---|
+| `timestampId` | sì | testo di 1–64 caratteri (`A-Za-z0-9._:-`): la chiave della richiesta. La stessa richiesta rimandata **non crea mai una seconda nota**, anche dopo giorni (la cassa può essere stata offline): risponde `200` con la stessa nota. Lo **stesso `timestampId` con un corpo diverso** (anche un solo campo; la data che la cassa non manda e il server riempie non conta) non è una ripetizione: `409 timestampId reused`, e non si crea nulla. Un `timestampId` è del punto vendita: due punti vendita non si incontrano. |
+| `fromDocumentId` | sì | l'id della fattura del proprio punto vendita |
+| `creditLines` | no | `[ { index, qt } ]`: le righe da riprendere (`index` come sopra, `qt` con il segno della quantità fatturata, da 0 escluso alla quantità fatturata in valore assoluto: per una riga fatturata con quantità negativa `invoiced ≤ qt < 0`). Assente: nota **totale**, ogni riga venduta per intero (anche le negative) e **uguale alla fattura al centesimo**: righe e totali sono copiati come la fattura li ha salvati; una nota parziale ha gli importi ricalcolati dai prezzi salvati, e uno sconto sul documento salvato solo come importo è ripartito in proporzione all'imponibile ripreso. `422 creditLines.N.qt exceedsInvoiced` oltre la quantità **fatturata** o di segno opposto (le note già fatte **non** si sottraggono: una seconda nota è ammessa, l'avviso spetta alla cassa che legge `credited` e `remaining`); `422 creditLines.N.index incorrect` per una riga che non c'è o ripetuta. `422 total incorrect`: una nota ha il totale sopra zero (una parziale che riprende solo righe negative è rifiutata; le negative sono ammesse dentro una nota con totale positivo). |
+| `date` | no | la data della nota (ISO); assente: il giorno del server. Fuori dalla finestra delle date delle fatture (come per la fattura del backoffice): `422 date outOfRange`. |
+| `notes` | no | la nota; assente: `Riferimento fattura N del gg-mm-aaaa`. |
+| `prefixSuffix` | no | uno dei sezionali dell'azienda (altrimenti `422 prefixSuffix incorrect`); assente: quello del punto vendita. |
+| `loadStock` | no | `false` non riporta la merce in magazzino (default `true`). Con il gruppo senza il modulo magazzino si ignora. |
+
+Risposta `data`: `{ id, displayNumber, date, total, sendStatus }` (`sendStatus`: `null` senza hub, `queued` o `notQueued` con hub). La nota è `TD04`, nella serie `credit-note` (propria), con il suo progressivo di invio e in coda come la fattura se l'azienda ha un hub. Se la fattura elettronica ha errori **e** l'azienda invia con un hub, la risposta è `422` (un dettaglio per campo e codice della regola) e **non** si crea nulla né si consuma un numero: la cassa mostra l'errore; senza hub la nota si emette comunque. **Non è una vendita**: non crea né tocca nessuna vendita, la fattura riceve `toDocumentId` e la merce torna in magazzino (con il modulo). Registro delle attività: `document.created` (attore: il negozio, con l'operatore nei metadati).
+
+Limiti: il corpo è al più 64 KB; le scritture condividono il limite di quelle delle vendite (§4.11); in più valgono i 600 richieste al minuto per chiave di §5.
+
 ## 5. Stati ed errori di ogni chiamata autenticata
 
 | Stato | `code` | Quando | Cosa fa il server di negozio |
@@ -740,16 +927,16 @@ Un reso, un annullo, una rettifica o un'eliminazione di una vendita **scritta da
 | `401` | `UNAUTHENTICATED` | Chiave assente, malformata, sconosciuta o **revocata**. Succede anche se il punto vendita è stato messo nel cestino o eliminato, o se è stata fatta una nuova attivazione. | La chiave è persa: chiede una nuova attivazione. |
 | `403` | `STORE_DISABLED` | La chiave è valida ma il punto vendita non è operativo: gruppo sospeso o nel cestino, punto vendita disattivato, licenza scaduta, azienda nel cestino. | **Tiene la chiave**, avvisa l'operatore e riprova più tardi: riprende da solo dopo riattivazione, ripristino o rinnovo. |
 | `403` | `FORBIDDEN` | La chiamata non è aperta al server di negozio; oppure, nel catalogo, un campo di una voce condivisa con altri punti vendita (`details` nomina il campo). | Errore di integrazione, o per i campi condivisi: si possono cambiare solo i dati del proprio punto vendita. |
-| `403` | `OPERATOR_NOT_ALLOWED` | Scrittura del catalogo o di contatti e carte senza un operatore valido (§4.9, §4.10): la stessa risposta per ogni motivo. | Mostra "operatore non autorizzato"; non riprova. |
+| `403` | `OPERATOR_NOT_ALLOWED` | Scrittura del catalogo, di contatti e carte o di una nota di credito senza un operatore valido (§4.9, §4.10, §4.13): la stessa risposta per ogni motivo. | Mostra "operatore non autorizzato"; non riprova. |
 | `403` | `FEATURE_DISABLED` | Reparti di un gruppo senza la funzione `cash`. | Non scarica i reparti. |
 | `404` | `NOT_FOUND` | Risorsa inesistente o non del proprio punto vendita (vendite: una vendita di un altro punto vendita o gruppo; nel catalogo: un prodotto, una categoria di un altro punto vendita o di un altro gruppo; contatti e carte: di un altro gruppo). | Toglie la voce dalla propria copia; una voce che non esiste non si scrive. |
-| `409` | `CONFLICT` | Vendite (§4.11): l'eliminazione di una vendita fiscale (o con numero di scontrino), già in una fattura riepilogativa o che è essa stessa una fattura (`receiptType` / `invoice`); resi o annullo oltre i 200 elementi di `refund[]` (`refundsLimit`). Catalogo: la voce è nel cestino o è cambiata mentre si scriveva, la categoria è usata o c'è un ciclo, `Idempotency-Key` riusata con un corpo diverso. Contatti e carte (§4.10): contatto già nel cestino o cambiato mentre si scriveva, `account.email` o `account.phone` già usati, codice carta già esistente, saldo o punti che andrebbero sotto zero, rettifica dei punti di una carta avanzata dal contatto. | Rilegge la voce e riprova se ha senso. |
+| `409` | `CONFLICT` | Vendite (§4.11): l'eliminazione di una vendita fiscale (o con numero di scontrino), già in una fattura riepilogativa o che è essa stessa una fattura (`receiptType` / `invoice`); resi o annullo oltre i 200 elementi di `refund[]` (`refundsLimit`). Catalogo: la voce è nel cestino o è cambiata mentre si scriveva, la categoria è usata o c'è un ciclo, `Idempotency-Key` riusata con un corpo diverso. Stato dei tavoli (§4.12): oltre 200 conti nel punto vendita per un tavolo nuovo (`tableStatesLimit`), chiave del tavolo occupata da un conto di un altro punto vendita (`tableStateConflict`). Contatti e carte (§4.10): contatto già nel cestino o cambiato mentre si scriveva, `account.email` o `account.phone` già usati, codice carta già esistente, saldo o punti che andrebbero sotto zero, rettifica dei punti di una carta avanzata dal contatto. | Rilegge la voce e riprova se ha senso. |
 | `412` | `PRECONDITION_FAILED` | Catalogo, contatti, carte, vendite: la voce non è più alla versione dell'`If-Match`. | Rilegge la voce (nuovo `ETag`) e riapplica la modifica. |
-| `413` / `415` | `PAYLOAD_TOO_LARGE` / `UNSUPPORTED_MEDIA_TYPE` | Corpo oltre il limite (§4.9) o non JSON. | Errore di integrazione. |
-| `429` | `RATE_LIMITED` | Anche: oltre 120 scritture al minuto per chiave (catalogo, contatti e carte insieme); oltre **600 scritture di vendite al minuto** per chiave (§4.11, limite a parte). | Aspetta `Retry-After` e rimanda la stessa richiesta (le vendite sono idempotenti). |
-| `422` | `VALIDATION_ERROR` | Parametro, identificativo o corpo non validi (vendite: chiavi `$`/`.` o troppo profonde nell'oggetto prodotto, più di 500 tra righe, modificatori e selezioni, proprietà sconosciute, posizione di un reso che non è una riga; anche `simpleCost`, `suppliers`, `image`, `gallery` nei prodotti, `image`, `icon` nelle categorie e `image` nelle marche); `details` nomina i campi. Mancano `If-Match` o `Idempotency-Key`. | Errore di integrazione, o dato da correggere. |
+| `413` / `415` | `PAYLOAD_TOO_LARGE` / `UNSUPPORTED_MEDIA_TYPE` | Corpo oltre il limite (§4.9; 8 MB per il conto di un tavolo, §4.12) o non JSON. | Errore di integrazione. |
+| `429` | `RATE_LIMITED` | Anche: oltre 120 scritture al minuto per chiave (catalogo, contatti e carte insieme); oltre **600 scritture di vendite al minuto** per chiave (§4.11, limite a parte); oltre **300 scritture dei tavoli al minuto** per chiave (§4.12, limite a parte). | Aspetta `Retry-After` e rimanda la stessa richiesta (le vendite e i conti dei tavoli sono idempotenti; per i tavoli prima di ogni altra chiamata, §4.12). |
+| `422` | `VALIDATION_ERROR` | Parametro, identificativo o corpo non validi (vendite: chiavi `$`/`.` o troppo profonde nell'oggetto prodotto, più di 500 tra righe, modificatori e selezioni, proprietà sconosciute, posizione di un reso che non è una riga; conti dei tavoli: `tableId` non valido, conto di un altro tavolo, chiavi riservate, `savedAt` oltre 5 minuti nel futuro, limiti strutturali; anche `simpleCost`, `suppliers`, `image`, `gallery` nei prodotti, `image`, `icon` nelle categorie e `image` nelle marche); `details` nomina i campi. Mancano `If-Match` o `Idempotency-Key`. | Errore di integrazione, o dato da correggere. |
 | `429` | `RATE_LIMITED` | Oltre **600 richieste al minuto** per chiave. Contano tutte le richieste, anche quelle rifiutate. | Aspetta i secondi di `Retry-After`. |
-| `503` | `SERVICE_UNAVAILABLE` | Vendite: l'indice univoco della chiave non è disponibile: **nessuna vendita viene salvata** senza. | Riprova con attesa crescente. |
+| `503` | `SERVICE_UNAVAILABLE` | Vendite e conti dei tavoli: l'indice univoco della chiave non è disponibile: **nessuna vendita e nessun conto viene salvato** senza. | Riprova con attesa crescente. |
 | `5xx` | — | Errore del cloud. | Riprova con attesa crescente; segnala `X-Request-Id`. |
 
 Un punto vendita ripristinato dal cestino **non riottiene** la vecchia chiave: serve una nuova attivazione.
@@ -788,3 +975,7 @@ Queste operazioni **non** sono e non saranno aperte alla chiave di negozio: risp
 | 2026-11-27 | Vendite (§4.11), correzioni: credito usato non negativo; `receiptType: partitioned` (madre di un tavolo diviso, senza fidelity); limiti dei numeri delle righe; ricariche solo da prodotti del catalogo, storno del credito di una ricarica con il reso, allerte `store.creditAlert`; eliminazione solo con `sType` `true` e senza numero di scontrino; la lapide di un preventivo eliminato (`200` `status: deleted`); operatore solo tra gli utenti di `GET /store-context/users`; al più 200 elementi in `refund[]`; formule del vecchio sistema nell'adozione. |
 | 2026-12-02 | Contatti (§4.10), passo ST13b: nuovo campo `profilingOptOut` (opposizione alla profilazione del CRM); il negozio può solo impostarlo a `true`, `false` è `422` (`forbidden`), toglierlo spetta al backoffice. |
 | 2026-12-02 | Contatti (§4.10), passo ST13c: l'opposizione alla profilazione impostata a `true` cancella anche i tag del CRM del contatto (nessuna route nuova per il negozio). |
+| 2026-12-04 | Stato dei tavoli (§4.12), passo TV3: `PUT`, `GET` e `DELETE` di `/v1/store-context/table-states`: conto aperto di un tavolo in busta `{ savedAt, checkout }` con riduzione ai soli dati non ricavabili dal catalogo (conto ricostruibile: il POS ricostruisce le righe dal catalogo), `status` `saved`/`stale`, ripristino a pagine di 20 con `savedTimestamp` nel conto, tetto di 200 tavoli, limite proprio di 300 scritture al minuto, un solo scrittore per punto vendita (niente più `sync-status`), chiamate serializzate e in ordine (nessuna lapide). |
+| 2026-12-04 | Note di credito (§4.13): `POST /v1/store-context/credit-notes` (la nota, totale o parziale, di una fattura del proprio punto vendita; idempotente sul `timestampId`; operatore con il permesso `documents`) e `GET /v1/store-context/invoices/{documentId}` (righe della fattura e quanto già ripreso). Nessun altro documento è aperto al negozio. |
+| 2026-12-04 | Note di credito (§4.13): lo stesso `timestampId` con un corpo diverso è `409 timestampId reused`; una nota con totale non sopra zero è `422 total incorrect`. |
+| 2026-12-04 | Note di credito (§4.13): la nota totale è uguale alla fattura al centesimo (righe e totali copiati come salvati); una fattura con sconto sul documento solo come importo si accetta (copiato in totale, in proporzione in parziale); una riga fatturata con quantità negativa si riprende con `qt` negativo (`invoiced ≤ qt < 0`). |

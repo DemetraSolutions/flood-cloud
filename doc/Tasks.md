@@ -1257,6 +1257,365 @@ Riscrittura di tutte le pagine delle statistiche del legacy con i calcoli sul se
 - [ ] **ST30** Prodotti venduti insieme (basket analysis, calcolo nuovo nel servizio statistiche, sui dati grezzi).
   *Regole comuni a ST24–ST30 (decisione dell'utente del 2026-12-03): tutto su modelli attuali e dati grezzi, nessuna archiviazione di dati (esclusi obiettivi, avvisi salvati, riepiloghi precalcolati, campagne); ogni statistica nuova nasce con vista sul server, guida e copertura MCP.*
 
+## 9-terdecies. Documenti: elenchi, documenti fatti a mano, cassa e corrispettivi (passo DOC)
+
+Richiesta dell'utente del 2026-12-03: riscrivere **l'intera sezione Documenti** del legacy, cioè tutte le voci del suo sottomenu (fatture, note di credito, DDT, preventivi, ordini cliente, ordini fornitore, scontrini, addebiti, chiusure, turni, turni di lavoro, ticket, corrispettivi e fatture), il sistema per fare i documenti a mano e lo strumento delle fatture differite del menu Strumenti. Il form del legacy va **nettamente migliorato**: oggi è confuso e i controlli sono sparsi nel codice. Nessuna funzionalità e nessun collegamento tra documenti devono andare persi. Analisi del 2026-12-03 del `legacy_analyst` (sola lettura) su `ms-documents-service`, `ms-sales-service`, `ms-warehouse-service`, `ms-pos-service`, le pagine `views/documents/` e `views/tools/summary-invoices/` del backoffice e il POS, riassunta qui sotto.
+
+### 9-terdecies.1 Cosa fa il legacy (riferimento funzionale, non da copiare)
+- **Tipi in `documents`:**
+  - `invoice`: TD01, TD02, TD03, TD06, TD24, TD25, TD26; dal form nasce come vendita `invoice`;
+  - `credit-note`: TD04, carica il magazzino;
+  - `delivery`: il DDT, scarica il magazzino e diventa `status: 'invoiced'` quando è fatturato;
+  - `estimate`: il preventivo;
+  - `customer-order`: l'ordine cliente, con `status` numerico da 1 a 12;
+  - `order`: l'ordine a fornitore, con unità di carico, export XLSX "AAMS;Quantità" per Logista che imposta `downloaded` e movimento di carico manuale che imposta `movementCreated`.
+  - Non esistono proforma, fatture passive, PDF generato dal server ed e-mail del documento.
+- **Numerazione:** `max+1` per tipo, sezionale e anno, non atomica. `progressivo_invio` incoerente tra vendite e documenti.
+- **Collegamenti:**
+  - preventivo → fattura: non marcato, quindi fatturabile più volte;
+  - DDT → fattura TD24 con `noWarehouse`;
+  - più DDT → fattura riepilogativa: scarica il magazzino una seconda volta;
+  - scontrini o addebiti non riscossi → fattura riepilogativa con una riga libera "Riferimento scontrino" per vendita e aliquota e `AltriDatiGestionali` `SCONTRINO`;
+  - fattura → nota di credito con `fromDocumentId` e `toDocumentId`, avviso se ne esiste già una;
+  - ordine fornitore → movimento di magazzino.
+- **Form unico:**
+  - listino con fasce di quantità, date e `maxQtSell`;
+  - ricerca del prodotto per nome, codice, barcode con jolly, codice fornitore;
+  - prezzo netto e ivato collegati, sconto di riga, sconto o maggiorazione sul totale;
+  - causale, deposito e sezionale; split payment automatico;
+  - pagamenti a rate con la banca predefinita dell'azienda; dati di trasporto e ordine d'acquisto (CUP/CIG); note;
+  - anteprima, stampa dopo il salvataggio, numero modificabile, "Salva e invia" dopo uno scarto.
+- **Difetti del form:**
+  - stesse regole ripetute in modo diverso in tre punti e calcolo di riga in quattro;
+  - sconto sul totale che non riduce imponibile e IVA;
+  - `ScontoMaggiorazione.Tipo` mai scritto;
+  - riepilogo IVA per sola aliquota;
+  - causale obbligatoria anche senza magazzino;
+  - sezioni pagamento, trasporto e ordine mostrate per tutti i tipi.
+- **Altre voci del menu:**
+  - Scontrini e Addebiti: vendite `receipt` e `charge` con filtri per operatore, pagamento, numero di chiusura, camera e tavolo; badge; CSV con le righe; reset del "fatturato"; eliminazione fisica con `stats.w`;
+  - Chiusure (`pos_clousures`);
+  - Turni (`pos_shift`), con tagli, entrate e uscite;
+  - Turni di lavoro (`pos_workshift`), che rimandano alle statistiche;
+  - Ticket: vendite con buoni pasto, riepilogo per fornitore e taglio;
+  - Corrispettivi e fatture: mese per punto vendita e giorno, dalle chiusure e dai documenti, colonne per aliquota e natura, XLSX con un foglio per punto vendita.
+- **Strumento Fatture riepilogative:** tre schede, raggruppate per azienda e cliente: scontrini non riscossi, DDT, addebiti.
+- **Falle:**
+  - query, pipeline e update di MongoDB scritti dal client, con perimetro e permessi solo nel browser;
+  - stampa pubblica di documenti e vendite senza autenticazione;
+  - `findInQueue` che legge la coda di tutti i gruppi;
+  - `ms/pos/:type` che sceglie la collection;
+  - eliminazione fisica di fatture inviate e di vendite fiscali;
+  - eliminazione con `places.w`;
+  - letture senza limite.
+
+### 9-terdecies.2 Decisioni dell'utente del 2026-12-03
+1. **Tipi.**
+   - Si riscrivono fattura, nota di credito, DDT, preventivo, ordine cliente e ordine fornitore. Gli ordini sono **fatti a mano**: niente e-commerce, nessun contatto creato dall'ordine.
+   - Si aggiungono due tipi nuovi:
+     - **proforma**, con serie propria e conversione in fattura;
+     - **fatture passive**, caricate a mano con l'upload del file XML FatturaPA (`.xml` e `.xml.p7m`).
+   - Ogni riga di una fattura passiva si abbina a un prodotto: il sistema propone l'abbinamento per codice fornitore o barcode e l'utente lo conferma. Il carico a magazzino è facoltativo.
+2. **Validatore XML subito.** Ogni documento fiscale, di qualsiasi tipo, mostra già nel backoffice le anomalie di formato FatturaPA, prima dell'emissione e sul documento salvato. La costruzione dell'XML e il validatore diventano un **pacchetto condiviso** del monorepo, usato sia dal backend sia da `einvoicing-worker/`: una sola implementazione e gli stessi test.
+3. **Fattura fatta a mano:** è **sia una vendita sia un documento**, come nel legacy, e passa per il servizio della fattura dalla vendita (VS5).
+4. **Eliminazione e modifica.**
+   - Fatture e note di credito numerate non si eliminano mai: si stornano con una nota di credito.
+   - Si modificano e si reinviano solo quelle scartate o mai accodate. "Gestita manualmente" resta.
+   - DDT, preventivi, proforma e ordini si eliminano, con lo storno del magazzino.
+5. **Numerazione:** una serie per tipo, azienda, sezionale e anno, con le stesse regole delle fatture (contatore atomico del servizio `document-numbering`, VS3).
+6. **Nota di credito.**
+   - Totale o parziale, per righe e quantità.
+   - Se la fattura ha già una nota di credito compare un **avviso**, ma la nuova nota si può creare; l'informazione si vede anche nella tabella delle fatture.
+   - Il **carico a magazzino** è proposto attivo, con un avviso.
+7. **Modulo magazzino del gruppo.** Carichi e scarichi dei documenti avvengono **solo** se il modulo magazzino del gruppo è attivo; altrimenti si ignorano e la causale non è richiesta.
+8. **Stampa:** PDF generato dal browser con la stampa del backoffice. **Nessun link pubblico**: le route `get-document-print` e `get-receipt` non si portano.
+9. **Convivenza:** si scrive nella forma del legacy (`documents`, `warehouse`, coda) e i campi nuovi vanno in `floodCloud`, come per le vendite.
+10. **Perimetro.**
+    - PSA e D vedono i documenti dei gruppi, per la manutenzione.
+    - In questo passo si fanno **tutte** le voci del sottomenu Documenti del legacy, compresi corrispettivi, turni e chiusure, e lo strumento delle fatture differite.
+11. **Chiusure, turni e turni di lavoro:** pagine di lettura e **API del negozio** (chiave di negozio) per scriverli, nella forma del legacy.
+12. **Reset del "fatturato"** su DDT, scontrini e addebiti: **resta**, perché serve per gli errori e per rifatturare. È un'azione con conferma, permesso di scrittura dei documenti e traccia nel registro delle attività.
+13. **Nessuna bozza:** ogni salvataggio emette il documento, ma prima dell'emissione si vedono l'anteprima e le anomalie dell'XML.
+14. **Correzioni del legacy**, applicate di default (regola dell'utente: gli errori del legacy si correggono sempre):
+    - righe e totali ricalcolati sul server;
+    - sconto sul totale secondo la decisione 11 del §9-undecies.2;
+    - riepilogo IVA per aliquota e natura;
+    - preventivo e proforma marcati come fatturati;
+    - nessun doppio scarico nella fattura riepilogativa di DDT;
+    - solo vendite fiscali nelle fatture riepilogative;
+    - sezioni del form mostrate in base al tipo;
+    - numeri e calcoli dei corrispettivi verificati sui dati reali prima di fissare la formula. Da chiarire: le TD24 nate da scontrini contate due volte, e se `dailyAmount` è già al netto di annulli e resi.
+
+### 9-terdecies.3 Task
+- [x] **DOC0** Pacchetto condiviso FatturaPA: `invoice/` e `validation/` di `einvoicing-worker/` spostati in una cartella comune del monorepo, usata dal worker; test al 100% nel pacchetto e pipeline propria; Dockerfile e pipeline del worker con build dalla radice. Il backend lo collega in DOC1 (stesso schema di build), insieme alla costruzione dell'XML da un documento non in coda. *Realizzato e confermato dall'utente il 2026-12-03: `fatturapa/` con `src/index.ts` come unico ingresso, sorgenti e test spostati con `git mv` (549 test al 100%), worker con import relativi (440 test al 100%), immagine del worker costruita dalla radice con `Dockerfile.dockerignore` in allowlist, pipeline `fatturapa.yml`. Documentato in `doc/Technical-Guide.md` §13.*
+- [x] **DOC1** Backend: lettura dei documenti.
+  - Elenchi per tipo con filtri chiusi (azienda, punto vendita, operatore, sezionale, numero, TipoDocumento, stato di invio, importo, periodo, cliente), perimetro deciso dal server, PSA e D compresi.
+  - Indicatori: nota di credito presente, fatturato, scaricato, movimento creato.
+  - Dettaglio con le anomalie dell'XML, errori della coda filtrati per gruppo, XML singolo e zip, CSV con le righe.
+  - Permessi dei documenti dalla matrice `documents.r/w`.
+  *Realizzato e confermato dall'utente il 2026-12-03:*
+  - *Modulo `documents` con elenco per tipo (filtri chiusi e regole per tipo, `422` per un filtro non ammesso), dettaglio con collegamenti e anomalie FatturaPA calcolate con `fatturapa/`, XML (scaricabile anche con anomalie, come anteprima), zip scritto con `node:zlib` (1–100 id) e CSV in streaming (al più 20 000 documenti).*
+  - *Permesso `documents:read` da `documents.r`, nel tetto `GROUP_DATA` (PSA e D compresi); perimetro di CA e PA come le vendite.*
+  - *Coda delle fatture elettroniche letta solo per il gruppo; un solo export alla volta per utente con il bucket `documents-export:user`.*
+  - *`links.saleId` visibile solo per vendite fiscali o con la modalità UM attiva; indici `type_1_date_-1__id_-1` e `counterpart._id_1_date_-1`.*
+  - *Backend collegato a `fatturapa/` con build Docker dalla radice.*
+  - *Revisione del `security_expert` senza bloccanti, rilievi corretti; test del backend al 100%. Documentato in `doc/API.md`, `doc/Technical-Guide.md` §11.50, `doc/Data-Model.md` e, su richiesta dell'utente, `doc/Security-Model.md` §8.2, §8.3 e §10.*
+- [x] **DOC2** Numerazione estesa: serie per DDT, preventivo, proforma, ordine cliente e ordine fornitore in `document-numbering`. *Realizzato e confermato dall'utente il 2026-12-03: costante `NUMBERING_SERIES`, nome della serie uguale al `type` del documento; stesse regole delle fatture (contatore atomico, allineamento al massimo del legacy per tipo, sezionale, anno nel fuso del punto vendita); `lastInvoiceNumber` solo per `invoice`, `progressivo_invio` solo per i fiscali. Test di indipendenza tra serie e di concorrenza. Documentato in `doc/Technical-Guide.md` §11.46 e `doc/Data-Model.md`.*
+- [x] **DOC3** Servizio di scrittura dei documenti.
+  - Righe e totali calcolati sul server (listino, fasce, date, `maxQtSell`, netto e ivato, sconti di riga e sul totale, aliquota e natura) e validazione XML prima dell'emissione.
+  - Magazzino tramite `stock` solo con il modulo attivo, collegamenti `fromDocumentId`/`toDocumentId`.
+  - Creazione, modifica ed eliminazione di DDT, preventivi, proforma, ordini cliente e ordini fornitore.
+  - Reset del "fatturato" (decisione 12).
+  *Realizzato e confermato dall'utente il 2026-12-04, in due parti:*
+  - *DOC3a, motore unico sul server: prezzo da listino con fasce, date alla data del documento e `maxQtSell`; netto o ivato; sconto di riga; sconto o maggiorazione sul totale che riducono imponibile e imposta, senza mai superare l'imponibile; riepilogo per aliquota e natura; unità di carico. Anteprima `POST .../documents/preview` senza effetti, permesso `documents:write` da `documents.w`.*
+  - *DOC3b, scritture dei tipi non fiscali: creazione con `Idempotency-Key`, sostituzione ed eliminazione con `If-Match`, numero modificabile con prenotazione atomica (`claimNumber`), `invoicing-reset` tracciato.*
+  - *Magazzino solo per i DDT e solo con `groups.settings.warehouse`; adozione dello scarico dei DDT del legacy.*
+  - *Fornitore obbligatorio per gli ordini a fornitore; un DDT fatturato non si modifica né si elimina; un ordine fornitore già caricato non si elimina (decisione dell'utente).*
+  - *Tetto dello sconto anche nel pacchetto `fatturapa/` per i record del legacy (decisione dell'utente).*
+  - *Revisione del `security_expert` con tre bloccanti corretti: race sul numero, scarico dei DDT del legacy, sconto a -0,01. Test al 100% in backend, `fatturapa/` e worker. Documentato in `doc/API.md`, `doc/Technical-Guide.md` §11.51–11.52, `doc/Data-Model.md`, `doc/Security-Model.md`.*
+- [ ] **DOC4** Fattura fatta a mano e conversioni.
+  - Fattura come vendita e documento, con TipoDocumento, pagamenti a rate, trasporto, CUP/CIG e split payment.
+  - Conversioni da preventivo e proforma, DDT → TD24 con `deliveryIds` e senza riscarico, scontrini e addebiti → fattura riepilogativa.
+  - Modifica e reinvio delle fatture scartate, "gestita manualmente".
+  *Realizzato il 2026-12-04, in attesa della conferma dell'utente, in tre parti:*
+  - *DOC4a: fattura fatta a mano come vendita e documento nella stessa transazione (numerazione, coda, magazzino solo con il modulo attivo); pagamenti obbligatori ed esatti sul dovuto (decisione dell'utente, come il legacy); IVA in split payment fuori dai pagamenti (`floodCloud.splitPayment`); nome dei prodotti generici conservato; XML con errori e hub ⇒ `422` senza consumare numeri.*
+  - *DOC4b: fattura da preventivo o proforma (marcati fatturati), TD24 da DDT con `DatiDDT` nell'XML (decisione dell'utente; aggiunto a `fatturapa/`) e senza riscarico, TD24 riepilogativa da scontrini e addebiti fiscali; marcatura condizionale delle origini nella stessa transazione.*
+  - *DOC4c: `resend`, `manual` e modifica (`PUT`) delle fatture scartate o mai accodate con `reviseInvoice` della vendita (magazzino e fidelity per differenza); ritiro dalla coda atomico rispetto al worker e al consumatore del legacy.*
+  - *Revisione del `security_expert` senza bloccanti; corretti il ritiro di record ancora in mano al cron del legacy e il deposito immutabile nella modifica. Documentato in `doc/API.md`, `doc/Technical-Guide.md` §11.53–11.54-bis, `doc/Data-Model.md`, `doc/Security-Model.md`, `doc/Store-API.md` §4.11.*
+- [ ] **DOC5** Nota di credito: da fattura (totale o parziale) o libera, avviso se ne esiste già una, carico a magazzino proposto attivo, anche dal POS con la chiave di negozio.
+  *Realizzato il 2026-12-04, in attesa della conferma dell'utente: nota di credito solo documento (mai vendita, come il legacy), da fattura (totale identica alla fattura al centesimo, parziale per righe e quantità con lo sconto ripartito, righe negative ammesse in una nota con totale positivo) o libera; avviso se la fattura ha già note; carico a magazzino `loadStock` (predefinito attivo) solo con il modulo; coda, reinvio, gestita manualmente e modifica come le fatture; dal POS `POST /store-context/credit-notes` e `GET /store-context/invoices/{id}` solo sul proprio punto vendita. Revisione del `security_expert`: corretti id condivisi tra gruppi nella coda, sezionale non verificato, id con data casuale (ordine FIFO della coda), riuso della chiave con corpo diverso (`409`) e totale ≤ 0 (`422`). Documentato in `doc/API.md`, `doc/Technical-Guide.md` §11.54-quinquies, `doc/Store-API.md` §4.13, `doc/Data-Model.md`, `doc/Security-Model.md`.*
+- [ ] **DOC6** Fatture passive: upload di `.xml` e `.xml.p7m` con `multer`, lettura sicura dell'XML, validazione, registrazione, abbinamento delle righe ai prodotti e carico facoltativo.
+- [ ] **DOC7** Backoffice: elenchi dei documenti (fatture con scheda errori, note di credito, DDT, preventivi, proforma, ordini cliente, ordini fornitore, fatture passive) con indicatori, azioni, CSV ed XML.
+- [ ] **DOC8** Backoffice: editor del documento riprogettato per tipo, con anomalie dell'XML in diretta, anteprima e stampa PDF dal browser; XLSX Logista e carico dall'ordine fornitore.
+- [ ] **DOC9** Scontrini e addebiti.
+  - Filtri mancanti nel modulo `sales`: operatore, pagamento, numero di chiusura, importo, camera, tavolo.
+  - CSV con le righe, reset del "fatturato", selezione verso la fattura.
+  - Pagine del backoffice.
+- [ ] **DOC10** Chiusure, turni, turni di lavoro e ticket: lettura nel backoffice, scritture del negozio (decisione 11) e pagine.
+- [ ] **DOC11** Corrispettivi e fatture: calcolo sul server verificato sui dati reali ed export XLSX con un foglio per punto vendita.
+- [ ] **DOC12** Strumento Fatture differite: scontrini non riscossi, DDT e addebiti per azienda e cliente, anteprima, CSV.
+- [ ] **DOC13** Chiusura: revisione del `security_expert` e documentazione (`doc/API.md`, `doc/Store-API.md`, `doc/Public-API.md` se servono API pubbliche, `doc/Technical-Guide.md`, `doc/Data-Model.md`).
+
+## 9-quattuordecies. Ricerca globale del backoffice (passo RG)
+
+Richiesta dell'utente del 2026-12-04: una casella di ricerca unica, sul modello di quella di flood-ai, che cerchi sia tra le **funzioni** del backoffice (pagine e azioni) sia, in un passo successivo, tra i **dati** del gruppo (prodotti, clienti, documenti…). Regola dell'utente: i risultati rispettano **sempre** i permessi dell'utente e non danno informazioni su ciò che l'utente non può fare, vedere o gestire. Questo passo realizza la casella e la ricerca delle funzioni; la ricerca dei dati è un passo a parte (§10).
+
+### 9-quattuordecies.1 Cosa fa flood-ai (riferimento, non da copiare)
+- Indice scritto a mano (`search-index-it.json` / `-en.json`, 155 voci: titolo, descrizione, parole chiave, rotta, icona), cercato nel browser con fuse.js (soglia 0.3).
+- Visibilità con un elenco di **prefissi di rotta** riservati, separato dalle guard: ogni area riservata aggiunge una costante. Indice e guard possono divergere senza che nessun test se ne accorga.
+- Da evitare qui: indice separato dal menu, regole di visibilità duplicate, dipendenza da fuse.js.
+
+### 9-quattuordecies.2 Specifica (confermata dall'utente il 2026-12-04)
+1. **Indice delle funzioni ricavato, non scritto a parte.**
+   - Le voci del menu (`core/layout/menu.ts`) sono già voci di ricerca: etichetta, icona, rotta, permesso, ruoli, modulo e gruppo di lavoro.
+   - Si aggiungono le **azioni** che non sono voci di menu ("Nuovo prodotto", "Nuova azienda"…), dichiarate con le stesse condizioni: un'azione di creazione richiede il permesso di scrittura della sua rotta (es. `products:update`, `companies:create`).
+   - Entrano **tutte le schede** (decisione dell'utente del 2026-12-04):
+     - **Schede delle pagine di area**: statistiche, catalogo del gruppo, attivazioni, cestino, profilo, criteri di sicurezza… Diventano voci con il loro `?tab=` e seguono **la stessa regola della loro barra di schede**. Per le statistiche vale il catalogo del server.
+     - **Schede di una scheda anagrafica**: depositi del punto vendita, varianti del prodotto, permessi dell'utente… Senza un record non c'è un indirizzo da aprire, quindi la voce porta all'elenco e dice dove si trova la funzione ("Depositi — si trovano nella scheda di un punto vendita"). Diventeranno collegamenti diretti con la ricerca dei dati ("bar centrale depositi").
+   - Ogni voce ha **parole chiave** scritte con cura (vedi punto 4).
+2. **Una sola regola di visibilità.**
+   - Il filtro della ricerca è **la stessa funzione** del menu (`visibleMenu`, estratta come predicato condiviso): permesso, ruolo, modulo attivo, gruppo di lavoro scelto.
+   - Un **test di coerenza** naviga, per ogni voce dell'indice, verso la sua rotta con una sessione **senza** le condizioni della voce (attesa: `/forbidden` o `/feature-disabled`) e con le condizioni (attesa: la pagina). Se guard e indice divergono, la suite fallisce.
+3. **Nessuna fuga di informazioni.**
+   - Una voce non visibile è indistinguibile da una voce inesistente: nessun "N risultati nascosti", nessun "non hai il permesso", nessun suggerimento costruito con voci nascoste.
+   - Al cambio di gruppo, di ruolo o di permessi i risultati si ricalcolano (signal). Al logout la casella si chiude e si svuota.
+   - Le ricerche **non** si salvano (niente cronologia in `localStorage`): quando arriverà la ricerca dei dati, il testo potrà contenere dati di clienti.
+   - Limite dichiarato: l'elenco delle pagine è nel codice del backoffice, come il menu e le rotte, quindi non è un segreto. La garanzia resta il server, che controlla ogni chiamata.
+4. **Ricerca "intelligente" senza librerie** (richiesta dell'utente del 2026-12-04: sinonimi e frasi parlate).
+   - Nessuna dipendenza (§11): con qualche centinaio di voci in una sola lingua, una ricerca fatta in casa e pensata per l'italiano è più precisa di una ricerca approssimata generica.
+   - **Normalizzazione:** minuscole, senza accenti (`normalize('NFD')`), punteggiatura tolta, testo diviso in parole.
+   - **Frasi parlate:**
+     - si scartano le parole vuote dell'italiano (articoli, preposizioni anche articolate, pronomi, ausiliari, cortesie): "come faccio a creare un nuovo cliente?" → `creare nuovo cliente`;
+     - **non serve che tutte le parole trovino una corrispondenza**: conta quante delle parole significative coprono la voce.
+   - **Radici delle parole:** un riduttore leggero per l'italiano, fatto in casa, unisce singolare e plurale, maschile e femminile e le forme del verbo (prodotto/prodotti, fattura/fatture, crea/creare/creo). Si applica sia all'indice sia al testo cercato.
+   - **Sinonimi a due livelli:**
+     - **dizionario condiviso** di gruppi di sinonimi del dominio, valido per tutte le voci: cliente ↔ contatto ↔ anagrafica, prezzo ↔ listino, deposito ↔ magazzino, scontrino ↔ ricevuta, punto vendita ↔ negozio ↔ locale…;
+     - **parole chiave proprie** di ogni voce, per ciò che vale solo lì.
+   - **Intenzioni:** i verbi d'azione si riconoscono e privilegiano le voci del tipo giusto:
+     - creare, aggiungere, inserire, nuovo → azioni di creazione;
+     - vedere, elenco, lista, cercare → elenchi;
+     - importare, esportare, scaricare → strumenti di import ed export.
+     Esempio: "aggiungere un cliente" mette prima "Nuovo contatto", poi "Contatti".
+   - **Prefissi ed errori di battitura:** una parola cercata vale anche come inizio di parola ("prod" → prodotti). Si tollera un errore di battitura (distanza di modifica ≤ 1) per le parole di almeno 5 lettere e due per quelle di almeno 9.
+   - **Punteggio:** somma pesata per ogni parola significativa, in ordine decrescente:
+     - parola esatta nell'etichetta, poi prefisso nell'etichetta;
+     - sinonimo, poi parola chiave, poi voce padre;
+     - corrispondenza con errore di battitura.
+     Si aggiunge un premio per la copertura (quota di parole trovate) e per l'intenzione riconosciuta. Sotto una soglia minima la voce non compare. A parità vale l'ordine del menu. Al più 8 risultati.
+   - **Indice fatto davvero bene:**
+     - le parole chiave e i sinonimi sono una parte curata del passo, voce per voce, non un riempitivo;
+     - un **insieme di ricerche campione** (almeno 150 frasi realistiche, anche parlate e con errori, ognuna con la voce attesa al primo posto o tra le prime 3) è un test della suite, che protegge dalle regressioni a ogni modifica di indice o punteggio;
+     - test di integrità dell'indice: ogni voce ha parole chiave, nessun sinonimo duplicato in gruppi diversi, nessuna parola vuota tra le parole chiave.
+5. **Casella pensata per più fonti.**
+   - I risultati sono **raggruppati per sezione** (oggi solo "Funzioni"). La ricerca dei dati si aggiungerà come altre sezioni, senza cambiare la casella.
+   - Nessuna astrazione anticipata (§15): niente registro generico di fonti finché la seconda fonte non esiste.
+6. **Interfaccia.**
+   - Casella nell'intestazione della shell, aperta anche con **Ctrl/Cmd+K** (unica scorciatoia, §9-quattuordecies.3).
+   - Pattern combobox ARIA 1.2 con elenco a gruppi, come `shared/ui/search-combobox`: frecce, Invio, Esc, `aria-activedescendant`, risultati annunciati, focus che torna alla casella.
+   - Stati vuoto e "nessun risultato", tema chiaro e scuro.
+   - Per PSA e rivenditori senza gruppo di lavoro, le voci del gruppo non compaiono, come nel menu.
+
+### 9-quattuordecies.3 Decisioni
+- **Scorciatoia** (decisione dell'utente del 2026-12-04): solo **Ctrl/Cmd+K**, nessun'altra.
+- **Indice completo** (decisione dell'utente del 2026-12-04): pagine, azioni e tutte le schede. Sinonimi e frasi parlate gestiti come al punto 4.
+- **Schede di una scheda anagrafica** (decisione dell'utente del 2026-12-04): la voce porta all'elenco e indica dove si trova la funzione (punto 1). Diventerà un collegamento diretto con la ricerca dei dati.
+
+### 9-quattuordecies.4 Task
+- [x] **RG1** Motore di ricerca: normalizzazione, parole vuote, riduttore dell'italiano, dizionario dei sinonimi, intenzioni, prefissi, errori di battitura, punteggio e soglia. Test al 100%. *Realizzato e confermato dall'utente il 2026-12-04: `backoffice/src/app/core/search/`, 222 test al 100% sui file del passo. Senza librerie. "registrare" escluso da sinonimi e intenzioni perché si confonde con "registro"; le parole di una frase sinonimo valgono solo tramite la frase. La suite completa del backoffice non compila per lavori in corso non salvati in `features/stats` (`StatsPlaceMeta.name`), estranei al passo. Documentato in `doc/Technical-Guide.md` §11.55.*
+- [x] **RG2** Indice delle funzioni.
+  - Predicato di visibilità condiviso tra menu, barre delle schede e ricerca.
+  - Voci di menu, azioni di creazione e tutte le schede, con parole chiave curate.
+  - Test di coerenza tra indice e guard per ogni voce, test di integrità e ricerche campione. Test al 100%.
+  *Realizzato e confermato dall'utente il 2026-12-04:*
+  - *209 voci in `core/search/search-entries.ts` e `SearchIndexService`; regola `isAllowed` condivisa con il menu.*
+  - *Test di coerenza con le guard e di completezza; 207 ricerche campione; destinazioni principali (`primaryFor`).*
+  - *Il riduttore lascia invariate le parole di 4 lettere o meno.*
+  - *Correzioni approvate dall'utente: permessi del cestino allineati tra menu e rotte, voce "Template e-mail" solo con il gruppo, "Nuovo dealer" solo al PSA.*
+  - *Documentato in `doc/Technical-Guide.md` §11.56.*
+- [x] **RG3** Casella di ricerca nella shell: combobox a gruppi, Ctrl/Cmd+K, navigazione da tastiera, accessibilità, chiusura al logout. Test al 100%. *Realizzato il 2026-12-04: `SearchLauncher` e `GlobalSearch`, pannello in `@defer` (pezzo separato di circa 85 kB). Controllo visivo nel browser in sospeso: serve l'accesso dell'utente, perché il backend locale usa la configurazione di produzione. Documentato in `doc/Technical-Guide.md` §11.57.*
+- [x] **RG4** Chiusura: revisione del `security_expert` sulla visibilità (nessuna fuga) e documentazione in `doc/Technical-Guide.md`. Nessuna API nuova, quindi `doc/API.md` non cambia. *Realizzato il 2026-12-04: revisione del `security_expert` senza bloccanti; rilievi corretti (coerenza per ogni ruolo e permesso alternativo, voci nascoste esaustive, condizioni del menu complete, regole delle schede condivise tra pagine e ricerca, `maxlength`, scorciatoia sopra altre finestre). Suite completa del backoffice al 100%. Documentato in `doc/Technical-Guide.md` §11.55–11.57.*
+
+## 9-quindecies. Stato dei tavoli (passo TV)
+
+Richiesta dell'utente del 2026-12-04: la pagina del vecchio backoffice "Stato tavoli" (gruppi con la feature `rooms`), elenco e dettaglio in sola lettura con una pulizia massiva che si ripopola dai dati inviati dai punti vendita.
+
+### 9-quindecies.1 Cosa fa il legacy (riferimento funzionale, non da copiare)
+- **Dati:** collection `rooms` del **database del gruppo**, distinta da `places.rooms[]` (configurazione di sale e tavoli). Ogni documento è il **conto aperto completo di un tavolo** (forma `ICheckout` del POS, circa 70 campi, sottotavoli in `table.subtables[]` con id `<idTavolo>-<n>`), più `companyId` e `placeId` ObjectId. Legame con la configurazione: `table.originalTable.roomId` = `places.rooms[].id`, `table.originalTable.id` = `places.rooms[].tables[].id`. Nessun indice.
+- **Scrittura:** il server di punto vendita invia con `POST …/ms/rooms/sync-status` e l'API key del gruppo **tutti** i conti aperti, a blocchi da 20, dopo alcune operazioni sul tavolo (stampa comanda, unione, spostamento, pagato, eliminazione…); il primo blocco cancella tutto il punto vendita, i successivi inseriscono (non atomico). Con Flood Pay QR statico o Qodeup aggiorna anche `pos_checkouts`.
+- **Lettura inversa:** l'app POS ripristina i tavoli del server locale dalla copia nel cloud ("roomsDownload"): la collection è anche un **backup** dei conti aperti.
+- **Backoffice:** voce "Stato tavoli" per SA, CA, PA con `places.r` (controllo solo nel client). Elenco con filtri azienda, punto vendita, sala e stato; colonne punto vendita, sala, tavolo, coperti (prodotti `000-seats`), stato, totale (`finalTotalCheckout`); totali di coperti e importo; nessuna paginazione. Dettaglio con nota, operatore, apertura e durata, cliente, consumato, servizio (`000-service`), totale, prodotti con varianti, uscita e stato di invio. Nessun aggiornamento automatico.
+- **Pulizia:** `deleteMany` con filtro vuoto ⇒ svuota la collection di **tutto il gruppo**, per qualunque ruolo (anche PA) e anche con l'API key; nessun log.
+- **Difetti da non riportare:** query MongoDB libere dal client (`find`, `findOne`, `deleteMany`), perimetro CA/PA solo nel client, `placeId` del `sync-status` preso dal body, body inserito senza validazione, refuso `ENDMEA` nel filtro, durata con fuso fisso, possibile XSS su nota e nomi.
+
+### 9-quindecies.2 Decisioni dell'utente del 2026-12-04
+1. **Collection:** resta la collection `rooms` del database del gruppo, nella **forma del legacy** (il vecchio backoffice e il ripristino del POS continuano a funzionare).
+2. **API per il server di punto vendita** con la chiave di negozio (D-24), `placeId` e `companyId` **ricavati dalla chiave**, mai dal body: scrittura del conto di un tavolo, lettura completa dei propri conti aperti (ripristino) e cancellazione di un tavolo quando viene chiuso o eliminato.
+3. **`pos_checkouts` escluso** da questo passo (Flood Pay QR statico, Qodeup): resta al legacy fino all'area Vendite/Integrazioni.
+4. **Pulizia per punto vendita:** `placeId` obbligatorio e nel perimetro dell'utente, conferma che avvisa della perdita del backup del POS, evento nel registro attività con il numero di tavoli eliminati.
+5. **Permessi nuovi** di lettura e di pulizia nella matrice RBAC; perimetro calcolato dal server (SA gruppo, CA azienda, PA punto vendita, PSA e D nel gruppo di lavoro); fuori perimetro `404`; solo con la feature `rooms` attiva.
+6. **Dettaglio:** del cliente solo il **nome visualizzato**; mai pagamenti né dati completi del cliente. Aggiornamento **solo manuale** (pulsante), come il legacy.
+
+### 9-quindecies.3 Specifica (rivista dal `security_expert` il 2026-12-04)
+- **Collection `rooms`** registrata come `legacy-write` nel registro delle collection, con la sua sezione in `doc/Data-Model.md`. `placeId` e `companyId` si confrontano sia come `ObjectId` sia come testo esadecimale (dati del legacy).
+- **Server di punto vendita:** route `auth: { kind: 'store', group: true }` sotto `/v1/store-context/…`, mai `placeId` o `companyId` dal client.
+  - `PUT /v1/store-context/table-states/{tableId}`: scrive o sostituisce il conto di un tavolo. Corpo a busta `{ savedAt, checkout }`. Nel `checkout` sono rifiutati (`422`) `_id`, `companyId`, `placeId`, `groupId`, `floodCloud`; `checkout.table.originalTable.id` deve essere uguale a `{tableId}`. Il server scrive `companyId` e `placeId` come `ObjectId` dalla chiave, nella forma del legacy, più `floodCloud: { v, key: '<placeId>|<tableId>', savedAt, storeKeyId }`. Scrive solo se `savedAt` è maggiore di quello salvato, altrimenti `200` con `status: 'stale'`; `savedAt` oltre l'ora del server più 5 minuti ⇒ `422`. In una transazione elimina gli eventuali documenti del legacy dello stesso tavolo (senza `floodCloud`).
+  - `GET /v1/store-context/table-states`: ripristino a cursore, al più 20 documenti per pagina, solo il proprio punto vendita, `{ tableId, savedAt, checkout }` senza `_id`, `companyId`, `placeId`, `floodCloud`; `Cache-Control: no-store`. Andata e ritorno garantito: un conto letto si riscrive senza errori.
+  - `DELETE /v1/store-context/table-states/{tableId}`: `204` anche se il tavolo non c'è.
+  - `tableId` aggiunto a `STORE_TEXT_PATH_PARAMETERS` con uno schema stretto, validato prima della lettura del corpo (`doc/Security-Model.md` §8.3).
+  - **Validazione:** busta in allowlist; del `checkout` si conservano solo le chiavi in allowlist (decisione 13), le altre si scartano senza errore; tipi controllati sui campi letti dal backend; il contenuto conservato è accettato com'è entro limiti strutturali (profondità, nodi, lunghezza di testi e liste), numeri finiti, Unicode valido, nessuna chiave con `$`, `.`, NUL, `__proto__`, `constructor`, `prototype`; valori conservati come li salva il legacy; errori `422` senza il valore ricevuto. Percorritore condiviso con `looseProduct` delle vendite.
+  - **Limiti:** `bodyLimit` proprio, tetto di tavoli per punto vendita (oltre ⇒ `409 tableStatesLimit` per un tavolo nuovo; un tavolo esistente si aggiorna sempre), solo `application/json` (`415`); budget delle scritture `store-table-states-write:store` (variabile `RATE_LIMIT_STORE_TABLE_STATES_WRITE_PER_STORE`) prima dell'operatore e del corpo; letture solo in `api:store`.
+  - **Operatore:** nessun `X-Operator-Id` (sincronizzazione automatica): operatore passante dichiarato, come `operatorInBody` delle vendite. Lo `userId` del conto è dichiarato dal POS, mai usato per autorizzare. Le scritture non producono eventi nel registro attività.
+- **Backoffice `/v1`:** permessi `tableStates:read` (da `places.r`) e `tableStates:clear` (da `places.w`), tetto PSA, D, SA, CA, PA, mai `E`, non in `STORE_PROFILE`; anti-escalation coperta da test. Feature `rooms` dichiarata sulle route (`403 FEATURE_DISABLED`). Filtro di perimetro solo da `principal.scope`, in `$and` con i filtri del client; fuori perimetro, altro gruppo o inesistente ⇒ `404` identico.
+  - `GET /v1/groups/{groupId}/table-states`: filtri `companyId`, `placeId` (`ObjectId`), `roomId` (testo stretto), `status` (11 valori), ordinamento per tavolo o totale, tutto in allowlist; cursore con limite massimo; proiezione fissa; totali di coperti e importo sull'intero filtro nel perimetro con `maxTimeMS` (`503` oltre).
+  - `GET /v1/groups/{groupId}/table-states/{id}`: id = `_id`; allowlist (nota, operatore risolto dagli utenti del gruppo, apertura, totali, coperti, servizio, righe con `code`, `name`, `qt`, `price.taxed`, varianti, uscita, stato di invio; cliente solo come nome visualizzato, testi cifrati del legacy non mostrati). Mai pagamenti, altri dati del cliente, carta fedeltà, `delivery`, `hotel`, `reservation`, `appointment`, dati dell'azienda nel dispositivo, `floodCloud`. Lettura tollerante. Un `404` dopo una sincronizzazione del legacy (che ricrea gli `_id`) è atteso e documentato.
+  - `DELETE /v1/groups/{groupId}/places/{placeId}/table-states?confirm=true`: punto vendita nel percorso, `404` identico se inesistente, di altro gruppo o fuori perimetro (ammesso il punto vendita nel cestino); senza `confirm=true` ⇒ `422`; il repository rifiuta ogni filtro senza `placeId` (test strutturale); evento `tableStates.cleared` con `placeId`, `companyId` e numero di tavoli; rate limit `table-states-clear:user` 10 all'ora; risposta `204` come da `doc/API-Guidelines.md`, il numero di tavoli eliminati solo nell'evento.
+- **Interfaccia:** voce di menu, elenco e dettaglio, stato con etichetta e colore, durata con il fuso del punto vendita, testi solo interpolati (mai `innerHTML`), nessuna cache persistente dei conti (svuotata al cambio di gruppo). Voce "Stato tavoli" della ricerca globale con sinonimi, visibile con `tableStates:read` e feature `rooms`; nessuna ricerca nei dati dei conti.
+- **Rischi residui** da dichiarare in `doc/Security-Model.md`: chiave di negozio rubata (legge i conti aperti del proprio punto vendita, con clienti e pagamenti, ne scrive di falsi entro tetto e budget, li cancella); `savedAt` e `userId` dichiarati dal POS; legacy acceso (`sync-status` con l'API key di gruppo, pulizia di tutto il gruppo, possibile XSS nel vecchio backoffice); scritture fuori ordine se il POS non rispetta l'ordine (decisione 10).
+
+### 9-quindecies.4 Decisioni dell'utente dopo la revisione (2026-12-04)
+7. **Indici:** approvata l'eccezione alla regola "nessun indice sulle collection del legacy": indice **univoco parziale** su `floodCloud.key` (solo i documenti del nuovo backend) e indice di supporto **non univoco** `{ placeId: 1, 'table.originalTable.id': 1 }`, creati a runtime e all'onboarding; senza l'indice univoco verificato il `PUT` risponde `503`. Nessun indice univoco pieno: il `sync-status` del legacy fallirebbe a metà.
+8. **Convivenza:** un solo scrittore per punto vendita: chi usa la chiave di negozio non chiama più il `sync-status` (regola in `doc/Store-API.md`); la miscela transitoria è tollerata e ripulita dal `PUT`.
+9. **Feature `rooms` non controllata sulle route del negozio**, solo sul backoffice.
+10. **Nessuna collection di lapidi:** l'ordine delle chiamate per punto vendita è garantito dal POS (regola in `doc/Store-API.md`); il ritorno di un tavolo chiuso con richieste fuori ordine è un rischio residuo dichiarato.
+11. **Misure in sola lettura** sulla collection `rooms` di produzione (dimensioni, documenti per punto vendita, formato degli id, chiavi di primo livello) per fissare `bodyLimit`, tetto, schema di `tableId` e limiti strutturali.
+
+**Misure in produzione (2026-12-04, sola lettura):** 2.030 conti in 362 gruppi e 438 punti vendita. Al più 129 conti per punto vendita (p99 36). Dimensione BSON media 45 KB, p99 677 KB, p99,9 1,95 MB, massima 5,1 MB, dovuta alle righe `products` (fino a 1.334) che portano l'anagrafica completa del prodotto. `originalTable.id` e `roomId` sono testo di 25–32 caratteri `[a-z0-9]`; i sottotavoli hanno il suffisso `-<n>`. `companyId` è testo in 197 conti. 43 tavoli compaiono più di una volta. Il 57% dei conti è fermo da più di 30 giorni, il 14% da più di un anno. Nessun indice oltre `_id`. **Ogni conto contiene l'intero `device` del POS, comprese le credenziali dei provider**: in 14 conti sono valorizzate.
+
+12. **`device` scartato in silenzio** dal `PUT`: accettato nel corpo, mai salvato né restituito.
+13. **Solo i campi che servono:** il `PUT` conserva un'allowlist di chiavi del conto, delle righe e delle varianti, cioè quelle lette dal POS al ripristino e nell'uso successivo del conto più quelle della pagina del backoffice. Tutto il resto si scarta senza errore. L'allowlist si ricava dall'analisi del codice del POS e va approvata dall'utente.
+14. **Nessun limite sul numero di righe; corpo ricevuto al più 8 MB** (`413` oltre): sopra il conto più grande visto in produzione. Il tetto resta obbligatorio (`GEMINI.md` §13). Tetto di 200 tavoli per punto vendita.
+15. **Conti vecchi mostrati e segnalati:** l'elenco mostra l'ultimo aggiornamento e indica i conti fermi da più di N giorni. Nessuna cancellazione automatica: si pulisce con la pulizia per punto vendita.
+16. **Credenziali dei provider già salvate nei conti del legacy:** le gestisce l'utente fuori da questo passo (rotazione delle chiavi e rimozione). Va dichiarato come rischio in `doc/Security-Model.md`.
+
+**Analisi del ripristino (2026-12-04, codice del POS):** il POS ripristina i conti salvandoli così come sono nel server di punto vendita e li usa direttamente come carrello. Non c'è un modello di default che completi le chiavi mancanti, e la riga non viene riallineata al catalogo. `device` non serve: il POS lo riassegna alla vendita. `savedTimestamp` è indispensabile: senza, il server di punto vendita rifiuta i salvataggi successivi del tavolo. `sent: null` (riga bloccata) è diverso da `sent` assente. Molti blocchi di primo livello vanno presenti anche se vuoti (`payments`, `transactions`, `metadata`, `delivery`, `eReceipt`, `fidelityCard`, `hotel`, `reservation`…).
+
+17. **Conto ricostruibile (decisione dell'utente):** il cloud conserva solo i dati che **non si possono ricavare dal catalogo** e servono a ricostruire l'intero conto, più quelli che servono alla pagina del backoffice. Le **nuove versioni del POS** ricostruiscono al ripristino tutta la parte che viene dal catalogo, rileggendo il catalogo locale con l'id della riga. Questa regola va scritta in `doc/Store-API.md`.
+    - **Primo livello:** si conservano tutte le chiavi di stato del conto (`ICheckout` meno `device`, più `savedTimestamp`); i blocchi vuoti restano presenti. Si scartano `device`, `tableFromParent`, `localSavedTimestamp` e ogni chiave sconosciuta. `table` si conserva intero.
+    - **Righe** (`products[]`, e con la stessa regola `selectedVariants.plus/minus/info[]` e `modularBundleSelected.products[]`): si conserva solo lo **stato** della riga.
+      - identità e testi mostrati: `_id`, `code`, `name`, `shortName`, `type`, `departmentId`;
+      - prezzo applicato: `price`, che può essere stato cambiato dall'operatore;
+      - stato: `qt`, `returnedQt`, `timestampId`, `group`, `exit`, `sent` (anche `null`), `sentBy`, `sentDate`, `sentProdCenter`, `halfPortion`, `menuParentId`, `variantParentId`, `separationTimestampId`, `noDiscount`, `generic`, `freeProduct`, `toCheck`, `productToCheck`, `localQuantity`, `scaleType`;
+      - composizione scelta: `selectedVariants`, `modularBundleSelected`.
+      Si scartano i campi ricavabili dal catalogo: `prices`, `availability`, `variant`, `roomsSettings`, `modularBundle`, `categories`, `printStations`, `printStationsNoRooms`, `variants*`, `selectable*`, `bundleProducts`, `lastAveragePrice`, `measure*`, descrizioni, foto, giacenze, fornitori, barcode e il resto dell'anagrafica.
+    - L'elenco preciso delle chiavi va riconfermato con l'utente quando si scrive lo schema (TV3).
+18. **Cliente:** si conservano solo i campi letti dal POS (nome, gruppo, listino, sconti, fedeltà, e-mail, nota, dati per la fattura); il resto dell'anagrafica si scarta. Il backoffice mostra solo il nome.
+19. **Ripristino con la nuova forma:** la `GET` restituisce pagine `{ tableId, savedAt, checkout }`, con `savedTimestamp` dentro il `checkout`. Il server di punto vendita va adattato: deve leggere tutte le pagine prima di svuotare i tavoli locali e deve ricostruire le righe dal catalogo.
+20. **Rischi da dichiarare:** un conto scritto dalla nuova API e ripristinato da un POS di versione precedente, o chiuso sul legacy, ha righe incomplete. Per esempio lo scarico di magazzino del legacy perde i componenti e il costo. Un prodotto eliminato dal catalogo dopo l'apertura del tavolo non si ricostruisce: il POS lo tratta con i dati conservati (nome, codice, prezzo). L'invio a Qodeup del server di punto vendita dopo un ripristino va verificato sulle nuove versioni del POS.
+
+21. **Decisioni durante TV3:** il cliente conserva i campi letti dal POS **tranne `birthDate`**. Il servizio dei tavoli può aprire una transazione sul database del gruppo, per scrivere il conto e togliere i duplicati del legacy insieme (estensione del test anti-bypass). Il percorritore delle chiavi ostili è condiviso con le vendite, che diventano più severe: rifiutano anche le chiavi con NUL o con Unicode non valido.
+
+**Seconda misura in produzione (2026-12-04, sola lettura, sul conto già ridotto):** 2.117 conti. Il testo conservato più lungo è di 71 caratteri e la lista più lunga ha 1.334 righe: i limiti di 1.000 caratteri e 2.000 elementi non rifiutano nessun conto. La riduzione abbassa la dimensione massima da 5,1 MB a 1,15 MB (p99 da 608 KB a 173 KB). Nei blocchi conservati interi sono emersi tre campi: `metadata.document` (in un conto c'è una vendita intera, con azienda, banche, contatto completo e catalogo), `transactions[].cardPan` (mai valorizzato) e `payments[].metadata.mac` (MAC del terminale di pagamento, 3 conti). Nessun numero di carta.
+
+22. **Campi tolti dai blocchi conservati interi** (applicazione della decisione 17): `metadata.document`, `transactions[].cardPan` e `payments[].metadata.mac` si scartano. Il codice del POS li scrive ma non li rilegge mai da un conto aperto. `price` delle righe resta intero, perché il POS ne legge parti, per esempio `taxData`, per la stampa fiscale.
+
+23. **Duplicati del legacy nel ripristino** (scelta tecnica di TV3): finché un tavolo ha più conti del legacy (43 casi misurati) e non è stato riscritto dalla nuova API, la `GET` li restituisce tutti. Il server di punto vendita tiene quello con `savedAt` maggiore (regola in `doc/Store-API.md` §4.12). Il primo `PUT` del tavolo toglie i duplicati.
+
+### 9-quindecies.5 Task
+- [x] **TV1** Revisione del `security_expert` sulla specifica e decisioni dell'utente (fatte il 2026-12-04, §9-quindecies.3–4); misure di produzione in sola lettura fatte il 2026-12-04 (decisioni 17–23).
+- [x] **TV2** Backend: collection `rooms` dichiarata nel modello, permessi, route del backoffice (elenco, dettaglio, pulizia) con registro attività. Test al 100%. *Realizzato il 2026-12-04, confermato dall'utente il 2026-12-04: modulo `backend/src/modules/table-states/` (`GET …/table-states`, `…/summary`, `…/{tableStateId}`, `DELETE …/places/{placeId}/table-states?confirm=true`), permessi `tableStates:read` (da `places.r`) e `tableStates:clear` (da `places.w`), `rooms` registrata `legacy-write` (`ROOMS_OWNED_FIELDS` provvisori: `companyId`, `placeId`, `floodCloud`, da ridefinire in TV3), rate limit `table-states-clear:user` 10/h, evento `tableStates.cleared` (anche `failure` se la cancellazione scade), lettura dedicata `readPlaceRooms` delle copie. Revisione del `security_expert` senza bloccanti; corretti i due rilievi consigliati (conti con `_id` non ObjectId ignorati; pulizia interrotta registrata). Modulo al 100% (33 test); typecheck verde. La suite completa non si è potuta misurare: il MongoDB di test è stato ricreato dall'esterno durante l'esecuzione, e due test di `db-registry` falliscono per il lavoro in corso, non salvato, in `modules/documents/` (`documents.send.service.ts`), estraneo al passo. Documentazione: `doc/API.md` (Stato dei tavoli), `doc/Data-Model.md` (`rooms`), `doc/Technical-Guide.md` §11.54-ter, `doc/Security-Model.md` §7, §8.2, §11-quater.*
+- [x] **TV3** Backend: route del server di punto vendita (scrittura, lettura, cancellazione di un tavolo), con i due indici della decisione 7 e la loro guardia. Test al 100%. *Realizzato il 2026-12-04, confermato dall'utente il 2026-12-04: modulo `backend/src/modules/store-table-states/` (`PUT`/`DELETE /v1/store-context/table-states/{tableId}`, `GET /v1/store-context/table-states`), busta `{ savedAt, checkout }`, validazione a due livelli (corpo intero: 8 MB, profondità 16, 400.000 nodi, chiavi ostili a ogni profondità; contenuto conservato: testi 1.000, liste 2.000), riduzione all'allowlist (decisioni 12, 13, 17, 18, 21, 22), scrittura in transazione con sostituzione dei duplicati del legacy, `stale`, tetto morbido di 200 tavoli (`409 tableStatesLimit`), chiave falsificata dal legacy ⇒ `409 tableStateConflict`, indice univoco parziale `floodCloud.key` e indice di supporto creati a runtime (guardia che verifica nome, chiave e filtro, `503` senza) e all'onboarding, ripristino paginato a 20 con proiezione puntata (i conti del legacy da 5 MB non escono interi dal database), budget `store-table-states-write:store` (`RATE_LIMIT_STORE_TABLE_STATES_WRITE_PER_STORE`, 300/min), `tableId` tra i parametri testuali delle route store, percorritore condiviso `shared/validation/loose-json.ts` (usato anche dalle vendite). Revisione del `security_expert` senza bloccanti; corretti C1, C3, C4, C5 e N1. Seconda misura di produzione sul conto ridotto (decisione 22). Test: TV2, TV3 e i test condivisi toccati, 700 su 700, copertura 100% dei moduli; typecheck verde. Suite completa da rilanciare a macchina libera. Documentazione: `doc/Store-API.md` §4.12, `doc/API.md`, `doc/Data-Model.md` (`rooms`), `doc/Technical-Guide.md` §11.54-quater, `doc/Security-Model.md` §5, §7, §8.3, §11-quater.*
+- [x] **TV4** Backoffice: voce di menu, pagine elenco e dettaglio, pulizia con conferma, voci della ricerca globale. Test al 100%. *Realizzato il 2026-12-04, confermato dall'utente il 2026-12-04: feature `backoffice/src/app/features/table-states/` (elenco con filtri e riepilogo, dettaglio in sola lettura con aggiornamento manuale, conti fermi da più di 2 giorni segnalati, dialog di pulizia per punto vendita con conferma, una sola richiesta alla volta e aggiornamento dell'elenco anche su `503`), route con `canMatch` su `tableStates:read` e funzione `rooms`, voce di menu, voce e azione nella ricerca globale con ricerche campione, info rapide, capitolo `backoffice/manual/stato-tavoli.md`. Revisione del `security_expert` con correzioni applicate. Verifica: le spec della feature (7 file, 105 test) e quelle toccate di menu, ricerca e info rapide passano; la suite completa con copertura va rilanciata quando non girano altre sessioni (le esecuzioni del 2026-12-04 sono fallite a catena per Vitest concorrenti, i file falliti passano da soli).*
+- [x] **TV5** Chiusura. *Realizzata il 2026-12-04, confermata dall'utente il 2026-12-04.* Conti dei punti vendita eliminati definitivamente (aperto dalla revisione di TV2), decisione dell'utente del 2026-12-04: l'eliminazione definitiva del punto vendita (`deleteTrashed` del writer di aziende e punti vendita) cancella nella stessa transazione i suoi conti in `rooms` (`placeId` `ObjectId` o testo), con test di integrazione. Stati del tavolo: il manuale resta con il solo elenco degli 11 stati (decisione dell'utente). Revisioni del `security_expert` su TV2, TV3 e TV4 fatte con correzioni applicate; aggiornati `doc/API.md`, `doc/Store-API.md`, `doc/Data-Model.md`, `doc/Technical-Guide.md` e i capitoli `stato-tavoli` e `punti-vendita` del manuale. Resta da rilanciare per intero, in un momento senza altre sessioni, la suite del backend e quella del backoffice con copertura.
+
+## 9-sedecies. Guida in linea: info rapide e manuale utente (passo GL)
+
+Richiesta dell'utente del 2026-12-04. Due livelli di aiuto nel backoffice:
+- **Info rapide**: un pulsante "?" sulle pagine, schede e funzioni complesse, per la consultazione al volo.
+- **Manuale utente completo**: una nuova voce di menu, consultabile come una documentazione (indice laterale, capitoli, sommario della pagina). Spiega ogni funzionalità del prodotto: come si inserisce, come si modifica, come si cancella e cosa succede con ogni azione.
+
+Le info rapide rimandano al capitolo del manuale ("Approfondisci nel manuale"). Il manuale si compone da file Markdown.
+
+### 9-sedecies.1 Riferimenti
+- Già realizzati:
+  - pannello informativo riutilizzabile `shared/ui/info-tooltip`, oggi usato in un solo punto;
+  - pulsante "Come leggere" delle statistiche (ST20), con le guide servite dal backend;
+  - indice della ricerca globale (§9-quattuordecies), con identificativi stabili di pagine, schede e azioni e con la regola di visibilità `isAllowed`.
+- flood-ai ha un `doc/User-Manual.md` unico, non consultabile dall'app: qui il manuale è **dentro** il prodotto.
+
+### 9-sedecies.2 Specifica
+1. **Sorgente del manuale: file Markdown in italiano** in `backoffice/manual/`, un file per capitolo, con un'intestazione di metadati:
+   - `id`, `title`, `order` e capitolo padre;
+   - `entries`: gli identificativi delle voci della ricerca che il capitolo spiega.
+
+   Le sezioni di un capitolo possono dichiarare le proprie `entries`. I testi sono scritti per gli utenti: niente dettagli interni, nomi di collection o informazioni utili a un attaccante (stessa regola di `doc/Public-API.md`).
+2. **Dal Markdown al manuale senza HTML grezzo.**
+   - Uno script di build senza dipendenze (Node, testato con `node:test` al 100%) legge i file e produce un albero JSON di un sottoinsieme sicuro del Markdown: titoli, paragrafi, elenchi, grassetto e corsivo, codice, tabelle, riquadri di nota e attenzione, link interni, immagini locali.
+   - Il backoffice lo disegna con i template Angular: nessun `innerHTML`, quindi nessun rischio XSS.
+   - Lo script rifiuta la build se trova costrutti non ammessi, link a pagine o capitoli inesistenti, immagini mancanti o `entries` sconosciute.
+3. **Pagina del manuale** (`/manual`, `/manual/:capitolo` con ancora della sezione):
+   - voce di menu "Manuale" visibile a ogni utente autenticato;
+   - indice laterale per capitoli, contenuto, sommario della pagina, capitolo precedente e successivo;
+   - adatta a desktop e smartphone, temi chiaro e scuro, accessibile;
+   - capitoli caricati a richiesta.
+4. **Il manuale segue i permessi**, come la ricerca (regola dell'utente: nessuna informazione su ciò che l'utente non può fare, vedere o gestire).
+   - Un capitolo o una sezione con `entries` compare solo se almeno una di quelle voci è visibile all'utente (`isAllowed`). I capitoli generali (accesso, profilo, uso del backoffice) sono per tutti.
+   - I passaggi riservati a un ruolo stanno in sezioni con le proprie `entries`, così chi non ha il ruolo non li vede.
+5. **Info rapide.**
+   - Registro unico legato agli identificativi delle voci della ricerca, con testi brevi in `it.json`: cos'è, quando usarla, cosa succede, attenzione a…
+   - Pulsante "?" uniforme (stesso aspetto di "Come leggere") con il link al capitolo del manuale.
+   - Solo dove serve davvero, non su ogni campo.
+6. **Ricerca globale.** La casella aggiunge la sezione **"Manuale"**: titoli e testo delle sezioni del manuale visibili all'utente, cercati con lo stesso motore. "Come si cancella un prodotto" apre la sezione giusta del manuale.
+7. **Regola d'oro estesa** (`GEMINI.md` §17, esteso il 2026-12-04 su richiesta dell'utente insieme alle regole di `angular_expert`, `backend_expert` e `docs-sync-checklist`): una funzionalità creata, modificata o rimossa aggiorna nello stesso passo anche il suo capitolo del manuale e la sua info rapida. I test verificano:
+   - ogni voce di pagina della ricerca è spiegata da un capitolo, oppure sta in un elenco esplicito con il motivo;
+   - ogni info rapida e ogni capitolo puntano a voci esistenti;
+   - i link del manuale sono validi.
+8. **Contenuti.** Si scrivono per area: catalogo, contatti e fedeltà, punti vendita e aziende, utenti e permessi, documenti e vendite, statistiche, strumenti, piattaforma (PSA e rivenditori). Si parte dal codice realizzato e dalle regole in `doc/`, mai dal legacy. Per ogni funzione si spiegano inserimento, modifica, cancellazione, effetti (magazzino, numerazione, fatturazione…) ed errori tipici.
+
+### 9-sedecies.3 Decisioni dell'utente del 2026-12-04
+- **Posizione:** i file Markdown stanno in `backoffice/manual/`, parte del prodotto e rilasciati con il backoffice.
+- **Rendering:** script e sottoinsieme Markdown fatti in casa, senza dipendenze; disegnato con i template Angular, nessun HTML grezzo.
+- La proposta di §9-sedecies.2 è confermata.
+- **Sezioni di modifica** (decisione dell'utente del 2026-12-04, revisione GL6): le istruzioni per modificare un dato si nascondono a chi ha sola lettura con voci di condizione **solo per il manuale**, che non compaiono nei risultati della ricerca.
+- **File del manuale pubblici** (decisione dell'utente del 2026-12-04): i JSON del manuale sono file statici come le traduzioni; la visibilità per profilo è una scelta di interfaccia, non un confine di sicurezza, che resta sul server. Il manuale non contiene mai dettagli delle difese.
+
+### 9-sedecies.4 Task
+- [x] **GL1** Script di build del manuale: lettura dei file, metadati, sottoinsieme Markdown in albero JSON, controlli (link, immagini, `entries`). Test al 100%. *Realizzato il 2026-12-04: `scripts/manual/`, tipi in `features/manual/manual.types.ts`, primo capitolo `manual/introduzione.md`. Il nome del file deve coincidere con l'`id`; `entries` è obbligatorio, anche vuoto. Documentato in `doc/Technical-Guide.md` §11.58.*
+- [x] **GL2** Pagina del manuale: rotta, voce di menu, indice, sommario, navigazione, visibilità per permessi, caricamento a richiesta. Test al 100%. *Realizzato il 2026-12-04: `features/manual/`, voce di menu "Manuale" con la sua voce di ricerca, visibilità uguale a quella della ricerca, capitolo nascosto uguale a uno inesistente, controllo di coerenza tra manuale e indice della ricerca. Documentato in `doc/Technical-Guide.md` §11.59.*
+- [x] **GL3** Info rapide: registro, pulsante "?" uniforme, collegamento al manuale; prime info sulle funzioni più complesse. Test al 100%. *Realizzato il 2026-12-04: `core/help/quick-help.ts` (18 funzioni obbligate in `REQUIRES_QUICK_HELP`), `fc-quick-help`, ingresso `helpId` di `fc-page-header`, collegamento al manuale verificato sulla visibilità. Documentato in `doc/Technical-Guide.md` §11.60.*
+- [x] **GL4** Sezione "Manuale" nella ricerca globale. Test di completezza della regola d'oro. Test al 100%. *Realizzato il 2026-12-04: `core/search/manual-search.service.ts`, corpus letto alla prima apertura e filtrato per visibilità prima dell'indice, gruppi "Funzioni" e "Manuale", ricerche campione del manuale. Documentato in `doc/Technical-Guide.md` §11.60.*
+- [x] **GL5** Contenuti, un sotto-passo per area, ciascuno con le sue info rapide e le ricerche campione. *Realizzato il 2026-12-04: 55 capitoli in `backoffice/manual/` (introduzione, persone e accesso, aziende e punti vendita, catalogo, stato dei tavoli, statistiche, clienti e fidelizzazione, strumenti, impostazioni e sistema), scritti dal codice realizzato e da `doc/`; ogni info rapida porta alla sua sezione; 40 ricerche campione del manuale; pesi propri della ricerca nel manuale. Correzioni emerse: "Duplica" dei punti vendita solo per PSA e D, "Nuovo gruppo di attributi" nella ricerca solo per PSA, D e SA. Documentato in `doc/Technical-Guide.md` §11.62.*
+- [x] **GL6** Chiusura: revisione del `security_expert` (visibilità, nessuna fuga, rendering sicuro), documentazione in `doc/Technical-Guide.md`. *Realizzato il 2026-12-04: rilievi corretti (sezioni riservate, info rapide neutre, nuove voci di ricerca, voci solo per il manuale con `managesPermissions`), test degli argomenti vietati, manuale pubblico per definizione. Documentato in `doc/Technical-Guide.md` §11.63. Non provato nel browser.*
+
 ## 10. Aree successive (da dettagliare)
 Ogni area parte con l'analisi del `legacy_analyst` (skill `legacy-module-analysis`) e si dettaglia in task prima di iniziare. Il server di punto vendita è un'applicazione separata, fuori da questo progetto (D-22), e usa le API del backoffice (D-23).
 > Stato verificato il 2026-11-25 sul codice (`backend/src/modules`, `backoffice/src/app/features`) e sui passi chiusi: per ogni area si indica cosa è già realizzato e cosa resta.
@@ -1265,7 +1624,7 @@ Ogni area parte con l'analisi del `legacy_analyst` (skill `legacy-module-analysi
 - **Catalogo:** *realizzati* prodotti (con varianti, distinta base, tabacchi, servizi, modificatori), categorie ad albero, reparti, marche, gruppi di attributi (C1–C4), import ed export XLSX (C6), sincronizzazione dei tabacchi dal listino nazionale (C7), API pubbliche del catalogo con valute e unità di misura; listini, aliquote, unità di misura, gruppi preferiti e promozioni come cataloghi del gruppo (4B-bis). **Resta:** nulla di pianificato; decisioni aperte su esecuzione e permesso dell'import (`doc/Security-Model.md` §12.9–10).
 - **Magazzino:** *realizzati* i depositi del punto vendita (scheda Depositi, 7F/7G) e le giacenze per deposito dentro il prodotto, in lettura anche dalle API pubbliche. **Resta:** causali, movimenti di magazzino e il loro legame con le vendite.
 - **Dispositivi del punto vendita:** *realizzati* (7F, 7G: casse, palmari, stampanti, casse automatiche, bilance, display; diagnostica nel passo T1).
-- **Ristorazione:** *realizzati* sale con tavoli ed editor della disposizione, postazioni comanda e centri di produzione nella scheda del punto vendita (7F, 7G). **Resta:** prenotazioni dei tavoli (`table_reservation` del legacy), compreso il debito noto S8 sui link Conferma/Rifiuta del modello e-mail.
+- **Ristorazione:** *realizzati* sale con tavoli ed editor della disposizione, postazioni comanda e centri di produzione nella scheda del punto vendita (7F, 7G). *Pianificato* lo stato dei tavoli (passo TV, §9-quindecies). **Resta:** prenotazioni dei tavoli (`table_reservation` del legacy), compreso il debito noto S8 sui link Conferma/Rifiuta del modello e-mail.
 - **Vendite e cassa:** **da fare per intero** — vendite, chiusure, turni, checkout e giocate del POS (`pos_*`), hash del PIN e operatori `E` (`doc/Security-Model.md` §12.7), modalità UM e `sType`. *(Permessi e preferenze dell'app di cassa dell'utente sono già nel modello, 4C-2 e R7.)*
 - **Documenti fiscali:** *realizzata* solo la lettura dei documenti in errore dalla coda del legacy (9-ter/3). **Resta:** fatture, scontrini, sezionali, XML ed export, stampa pubblica, coda e-fatture Aruba con i limiti dell'hub. **Fiskaly escluso** dal nuovo backend per decisione dell'utente del 2026-11-25 (nessun codice, configurazione o route).
 - **Clienti e fedeltà:** *realizzati* tipi di carta della fidelity (4C-3), template e-mail (T2) e la lettura compatta dei fornitori per il form prodotto. *Realizzati* contatti e gruppi di contatti, carte fedeltà avanzate, import/export XLSX, API pubbliche e del negozio (passo K, §9-novies). **Resta:** riscatto dei premi, regole delle carte nelle vendite, invio delle e-mail.
@@ -1274,4 +1633,10 @@ Ogni area parte con l'analisi del `legacy_analyst` (skill `legacy-module-analysi
 - **Statistiche e report:** *realizzati* registro delle attività con allerte, cestino unico, diagnostica dei dispositivi. **Resta:** statistiche e report delle vendite (aggregazioni, export, esecuzione su replica analitica), che dipendono da Vendite e cassa.
 - **Integrazioni:** *pianificato* il modulo separato dal core con Dojo, Satispay, TSH, geocoding e Cerved (passo IN, §9-octies). *Realizzati* ricerca Cerved per P.IVA (8.1.5), storage GCS, impostazione delle credenziali dei 16 provider del punto vendita (solo impostabili, 7F). **Resta:** le chiamate vere ai provider — pagamenti (Satispay, Dojo, Flood Pay, MultiSafepay), canali (EasyAppear, Yellgo, LeggiMenu, Plateform, Cooperto, Qodeup), Reserve with Google, gestionali alberghieri, invio e-mail (TurboSMTP), webhook in ingresso (`doc/Security-Model.md` §11).
 - **Piattaforma:** *realizzati* stati e province (9-ter/1), attivazioni e canoni con listino e fatture ai rivenditori (9-quater), release (pagina statica, decisione del 2026-11-16), onboarding di un nuovo cliente (area 8), API pubbliche (area 9). **Resta:** fLite (linea prodotto con propri account), app pubbliche (prenotazioni, Flood Pay), job periodici del legacy (pulizia di log, file temporanei e contatti).
+- **Ricerca globale dei dati** (seconda fonte della casella del passo RG, §9-quattuordecies), da dettagliare.
+  - Endpoint `/v1` sul database del gruppo, con il gruppo ricavato dall'autenticazione.
+  - Un permesso di lettura per ogni tipo di risultato; i tipi non permessi non si interrogano e non si contano.
+  - Perimetro di CA e PA come negli elenchi; risultati limitati per tipo; codici esatti (barcode, numero di documento, P.IVA) in cima.
+  - Rate limit e revisione del `security_expert`.
+  - Decisione aperta: indici testuali o per prefisso di MongoDB, oppure Atlas Search.
 - **Sicurezza, residui:** invito a ricaricare le schede con un backoffice di versione precedente (D-33, rimandato: serve un controllo di versione), rotazione delle credenziali Atlas (0.6.1), dismissione del legacy (5.7.1).

@@ -476,7 +476,33 @@ describe('the stock service on a real database', () => {
       const rows = await w.service.legacyBaseline(w.principal, w.access, saleId);
       assert.deepEqual(rows.map((row) => [row.productId.toHexString(), row.value]).sort(), [[a.toHexString(), -2], [b.toHexString(), -1]].sort());
       assert.deepEqual(await w.service.legacyBaseline(w.principal, w.access, new ObjectId()), []);
-      await assert.rejects(() => createStockRepository(ctx.databases, { maxStateRows: 1 }).legacyState(w.principal, w.access, saleId), /more legacy movements/);
+      await assert.rejects(() => createStockRepository(ctx.databases, { maxStateRows: 1 }).legacyState(w.principal, w.access, { saleId }), /more legacy movements/);
+    });
+
+    it('reads what the legacy moved for a document (its documentId, no origin), never the movements of this backend or of a sale (step DOC3b)', async () => {
+      const w = await world();
+      const [a, b] = [await w.product(), await w.product()];
+      const documentId = new ObjectId();
+      const movement = (records: Document[], extra: Document = {}): Document => ({ _id: new ObjectId(), type: 'D', rule: DEFAULT_RULES.d1, date: DATE, companyId: w.companyId, placeId: w.placeId, storageId: w.cash, documentId, records, ...extra });
+      const rec = (productId: ObjectId, quantity: number): Document => ({ product: { _id: productId }, quantity, value: -quantity });
+      await w.db.collection('warehouse').insertMany([
+        movement([rec(a, 3)]),
+        movement([rec(b, 9)], { origin: { kind: 'document', id: documentId, seq: 0 } }),
+        movement([rec(b, 4)], { documentId: new ObjectId() }),
+        movement([rec(b, 5)], { documentId: undefined, saleId: documentId }),
+      ]);
+      const rows = await w.service.legacyDocumentBaseline(w.principal, w.access, documentId);
+      assert.deepEqual(rows.map((row) => [row.productId.toHexString(), row.value]), [[a.toHexString(), -3]]);
+      assert.deepEqual(await w.service.legacyDocumentBaseline(w.principal, w.access, new ObjectId()), []);
+    });
+
+    it('tells whether the warehouse holds a movement of a document, whatever wrote it', async () => {
+      const w = await world();
+      const documentId = new ObjectId();
+      assert.equal(await w.service.hasDocumentMovements(w.principal, w.access, documentId), false);
+      await w.db.collection('warehouse').insertOne({ _id: new ObjectId(), type: 'L', date: DATE, companyId: w.companyId, placeId: w.placeId, storageId: w.cash, documentId, records: [] });
+      assert.equal(await w.service.hasDocumentMovements(w.principal, w.access, documentId), true);
+      assert.equal(await w.service.hasDocumentMovements(w.principal, w.access, new ObjectId()), false);
     });
 
     it('adds the baseline to the state of the origin, so only the difference is written, and reverses it with a reconciliation towards nothing', async () => {

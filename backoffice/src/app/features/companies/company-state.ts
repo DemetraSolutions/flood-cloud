@@ -1,3 +1,4 @@
+import { TabRule, tabFeatureAvailable } from '../../core/groups/tab-rule';
 import { httpResource } from '@angular/common/http';
 import {
   afterNextRender,
@@ -52,6 +53,7 @@ import {
 } from './company-model';
 import {
   COMPANY_SECTIONS,
+  COMPANY_TAB_RULES,
   CompanyRecord,
   CompanySection,
   companyRoute,
@@ -168,18 +170,13 @@ export class CompanyState {
 
   /** The tabs of a company the user sees: the legacy rules by role and by the features of the group. */
   readonly sections = computed(() =>
-    COMPANY_SECTIONS.filter((section) => {
-      switch (section.id) {
-        case 'customerApp':
-          return this.privileged() || this.features.enabledFor(this.groupId(), 'customersApp');
-        case 'mealVoucherIssuers':
-          return this.privileged() || this.features.enabledFor(this.groupId(), 'rooms');
-        case 'media':
-          return this.features.enabledFor(this.groupId(), 'media');
-        default:
-          return true;
-      }
-    }),
+    COMPANY_SECTIONS.filter((section) =>
+      tabFeatureAvailable(
+        (COMPANY_TAB_RULES as Partial<Record<string, TabRule>>)[section.id],
+        this.privileged(),
+        (name) => this.features.enabledFor(this.groupId(), name),
+      ),
+    ),
   );
 
   /** The form: one property per section. */

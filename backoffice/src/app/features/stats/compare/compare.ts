@@ -17,14 +17,20 @@ import { StatsFormat } from '../stats-format';
 import { StatsExtractionStatus } from '../stats-extraction-status';
 import { StatsGuide } from '../stats-guide';
 import { injectStatsRequest } from '../stats-query';
-import { StatsDimension, StatsMeasure } from '../stats.types';
+import {
+  StatsViewResponse,
+  StatsViewSidesMeta,
+  Waterfall,
+  WaterfallsResult,
+  WaterfallStep,
+} from '../stats-views';
+import { StatsDimension, StatsMeasure, StatsRow } from '../stats.types';
 import { CompareFilters } from './compare-filters';
 import { CompareSide } from './compare-side';
 import { CompareTable } from './compare-table';
 import {
   BREAKDOWN_LIMIT,
   BREAKDOWN_TABLES,
-  CompareAnswer,
   CompareBody,
   CompareFormat,
   CompareLine,
@@ -43,7 +49,15 @@ import {
   WORSE_WHEN_HIGHER,
   TOTAL_MEASURES,
 } from './compare-views';
-import { contributionWaterfall, ticketWaterfall, WaterfallData } from './waterfall';
+
+/** The step names of a waterfall that do not depend on its rows, by the kind of the step. */
+const STEP_KEYS = {
+  start: 'STATS.COMPARE.WATERFALL.START',
+  volume: 'STATS.COMPARE.WATERFALL.VOLUME',
+  ticket: 'STATS.COMPARE.WATERFALL.TICKET',
+  others: 'STATS.OTHERS',
+  end: 'STATS.COMPARE.WATERFALL.END',
+} as const;
 
 /** A waterfall chart of the page: what it shows and the data to draw. */
 interface WaterfallView {
@@ -103,8 +117,9 @@ interface CsvLine {
  * Three waterfall charts go from the sold of A to the sold of B, each step with its signed amount
  * (written, not only coloured): under the totals, in two effects (the number of sales and the
  * average ticket, split symmetrically); above the stores and the categories, by contribution (the
- * ten that changed the most and a step for all the others). They use only the answers the page
- * already reads and are not in the export.
+ * ten that changed the most and a step for all the others). The server computes them (the view
+ * `compareWaterfalls`, asked together with the raw answers of the tables in one request: the page
+ * only names the steps) and they are not in the export.
  *
  * Every block is a card of a grid (`fc-widget-card`, with the two periods as the subtitle of each),
  * each one the whole row (a table of five columns would scroll in half of it): the totals, the
@@ -159,12 +174,19 @@ export class Compare {
     return this.users.isLoading() ? 'loading' : 'ready';
   });
 
+  /** What the export sends: the two sides and the questions of the page. */
   private readonly body = computed<CompareBody | null>(() => {
     const sides = this.compareFilters.bodies();
     return sides === null ? null : { ...sides, queries: COMPARE_QUERIES };
   });
-  protected readonly read = injectStatsRequest<CompareAnswer>('stats/compare/stream', () =>
-    this.body(),
+  /** What the page asks the server: the view of the waterfalls and, beside it, the raw answers of the tables. */
+  private readonly viewBody = computed(() => {
+    const sides = this.compareFilters.bodies();
+    return sides === null ? null : { view: 'compareWaterfalls', ...sides, tables: true };
+  });
+  protected readonly read = injectStatsRequest<StatsViewResponse<WaterfallsResult>>(
+    'stats/views/stream',
+    () => this.viewBody(),
   );
   private readonly answer = this.read.response;
   /** The extraction runs, or the user cancelled it: the cards show its state in place of their data. */
@@ -177,8 +199,10 @@ export class Compare {
     this.failure() === null ? 'ready' : 'error',
   );
   private readonly results = computed<Readonly<Record<string, CompareResult | undefined>>>(
-    () => this.answer()?.results ?? {},
+    () => this.answer()?.tables ?? {},
   );
+  /** What the server says of each side (the view of two sides always answers both). */
+  private readonly meta = computed(() => this.answer()?.meta as StatsViewSidesMeta | undefined);
 
   /** The ids of the operators hidden from the statistics that the answer has rows for. */
   private readonly hiddenOperators = computed(() =>
@@ -204,7 +228,7 @@ export class Compare {
   };
 
   protected readonly periods = computed(() => {
-    const meta = this.answer()?.meta;
+    const meta = this.meta();
     if (meta === undefined) {
       return '';
     }
@@ -219,8 +243,8 @@ export class Compare {
   });
 
   /** The text of a row for a dimension: names and codes as in the other pages, "sconosciuto" for a store or company without a name. */
-  private label(dimension: StatsDimension, row: CompareRow): string {
-    if (row.others) {
+  private label(dimension: StatsDimension, row: StatsRow, others = false): string {
+    if (others) {
       return this.i18n.t('STATS.OTHERS');
     }
     if (dimension === 'company' && row[dimension] === null) {
@@ -232,7 +256,7 @@ export class Compare {
     ) {
       return this.i18n.t('STATS.ADVANCED.UNKNOWN');
     }
-    return this.format.dimension(dimension, statsRowOf(row));
+    return this.format.dimension(dimension, row);
   }
 
   private lines(
@@ -241,7 +265,11 @@ export class Compare {
     measure: StatsMeasure,
   ): CompareLine[] {
     return rows.map((row) =>
-      compareLine(this.label(dimension, row), row.values[measure]!, this.money),
+      compareLine(
+        this.label(dimension, statsRowOf(row), row.others),
+        row.values[measure]!,
+        this.money,
+      ),
     );
   }
 
@@ -252,7 +280,7 @@ export class Compare {
     measure: StatsMeasure,
   ): CsvLine[] {
     return rows.map((row) => ({
-      label: this.label(dimension, row),
+      label: this.label(dimension, statsRowOf(row), row.others),
       measure,
       comparison: row.values[measure]!,
     }));
@@ -286,18 +314,34 @@ export class Compare {
   protected readonly formatMoney = this.money.value;
 
   /**
-   * A waterfall to draw: the data of the model with its texts; while the answer is being read, an
-   * empty one (the chart shows its loading state); `null` when there is nothing to show.
+   * A waterfall to draw: the steps of the result with their names; while the answer is being
+   * read, an empty one (the chart shows its loading state); `null` when there is nothing to show.
    */
-  private waterfallView(data: WaterfallData | null, label: string): WaterfallView | null {
-    if (data === null) {
+  private waterfallView(
+    waterfall: Waterfall | null | undefined,
+    label: string,
+    dimension: StatsDimension | null,
+  ): WaterfallView | null {
+    if (waterfall === null || waterfall === undefined) {
       return this.read.loading() ? { label, categories: [], series: [] } : null;
     }
     return {
       label,
-      categories: data.categories,
-      series: [{ name: this.i18n.t('STATS.COMPARE.WATERFALL.SERIES'), values: data.values }],
+      categories: waterfall.steps.map((step) => this.stepName(step, dimension)),
+      series: [
+        {
+          name: this.i18n.t('STATS.COMPARE.WATERFALL.SERIES'),
+          values: waterfall.steps.map((step) => step.value),
+        },
+      ],
     };
+  }
+
+  /** The name of a step of a waterfall: the fixed ones by their kind, a row by its dimension. */
+  private stepName(step: WaterfallStep, dimension: StatsDimension | null): string {
+    return step.kind === 'row'
+      ? this.label(dimension!, step.key!)
+      : this.i18n.t(STEP_KEYS[step.kind]);
   }
 
   /** `limit` when the server cut the rows of a result on either side, `null` otherwise. */
@@ -305,33 +349,12 @@ export class Compare {
     return result?.truncated.a === true || result?.truncated.b === true ? limit : null;
   }
 
-  /** The names of the first and last step of a waterfall by contribution. */
-  private contribution(
-    result: CompareResult | undefined,
-    dimension: StatsDimension,
-    measure: StatsMeasure,
-    label: string,
-  ): WaterfallView | null {
-    return this.waterfallView(
-      contributionWaterfall(result, measure, (row) => this.label(dimension, row), {
-        a: this.i18n.t('STATS.COMPARE.WATERFALL.START'),
-        b: this.i18n.t('STATS.COMPARE.WATERFALL.END'),
-        others: this.i18n.t('STATS.OTHERS'),
-      }),
-      label,
-    );
-  }
-
   /** From the sold of A to the sold of B in the effect of the number of sales and the one of the average ticket. */
   protected readonly ticketSteps = computed(() =>
     this.waterfallView(
-      ticketWaterfall(this.results()['total']?.totals, {
-        a: this.i18n.t('STATS.COMPARE.WATERFALL.START'),
-        volume: this.i18n.t('STATS.COMPARE.WATERFALL.VOLUME'),
-        ticket: this.i18n.t('STATS.COMPARE.WATERFALL.TICKET'),
-        b: this.i18n.t('STATS.COMPARE.WATERFALL.END'),
-      }),
+      this.answer()?.result?.ticket,
       this.i18n.t('STATS.COMPARE.WATERFALL.TICKET_TITLE'),
+      null,
     ),
   );
 
@@ -353,11 +376,10 @@ export class Compare {
         onlyBRows: this.csvLines(ranked.onlyB, spec.dimension, 'lineRevenue'),
         waterfall:
           spec.id === 'categories'
-            ? this.contribution(
-                result,
-                spec.dimension,
-                'lineRevenue',
+            ? this.waterfallView(
+                this.answer()?.result?.categories,
                 this.i18n.t('STATS.COMPARE.WATERFALL.CATEGORIES_TITLE'),
+                spec.dimension,
               )
             : null,
         truncated: this.cut(result, RANK_LIMIT),
@@ -406,11 +428,10 @@ export class Compare {
         truncated: this.cut(result, BREAKDOWN_LIMIT),
         waterfall:
           spec.id === 'places'
-            ? this.contribution(
-                result,
-                spec.dimension,
-                'revenue',
+            ? this.waterfallView(
+                this.answer()?.result?.places,
                 this.i18n.t('STATS.COMPARE.WATERFALL.PLACES_TITLE'),
+                spec.dimension,
               )
             : null,
       };
@@ -424,7 +445,7 @@ export class Compare {
 
   /** "Esporta CSV" of a card: what it shows, made here and saved (named after the card and the period of B). */
   protected exportCard(id: string): void {
-    const meta = this.answer()!.meta;
+    const meta = this.meta()!;
     const { title, tables } = this.cardTables(id);
     const header = (['a', 'b'] as const).map((side) => ({
       label: this.i18n.t(`STATS.COMPARE.SIDE_${side.toUpperCase()}`),

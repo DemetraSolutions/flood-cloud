@@ -1,4 +1,5 @@
 import { FeatureName } from '../../core/groups/feature-catalog';
+import { TabRule } from '../../core/groups/tab-rule';
 import { CatalogImage, LocalizedText } from '../product-catalog/product-catalog.types';
 
 /** Path segment of the products under `/v1/groups/{groupId}`. */
@@ -131,13 +132,22 @@ export type ProductFeatures = Readonly<Record<(typeof PRODUCT_FEATURES)[number],
 export type ModifierType = 'addRemove' | 'add' | 'remove' | 'info';
 
 /** The kinds of modifier, in the order of the legacy form. */
-export const MODIFIER_TYPES: readonly ModifierType[] = Object.freeze(['addRemove', 'add', 'remove', 'info']);
+export const MODIFIER_TYPES: readonly ModifierType[] = Object.freeze([
+  'addRemove',
+  'add',
+  'remove',
+  'info',
+]);
 
 /** How the price of a composable product is made (`average` is what the server accepts and stores as the legacy refuses to spell). */
 export type ModularPriceRule = 'average' | 'sum' | 'fixed';
 
 /** The rules of the price of a composable product. */
-export const MODULAR_PRICE_RULES: readonly ModularPriceRule[] = Object.freeze(['average', 'sum', 'fixed']);
+export const MODULAR_PRICE_RULES: readonly ModularPriceRule[] = Object.freeze([
+  'average',
+  'sum',
+  'fixed',
+]);
 
 /** What a group of choices of modifiers charges: the most expensive or the cheapest ones. */
 export type ChoicePriceRule = 'highest' | 'lowest';
@@ -414,8 +424,12 @@ export interface ProductTrashResponse {
 }
 
 /** The features of a product as a record, from a reader of the features of the group. */
-export function featuresOf(enabled: (name: (typeof PRODUCT_FEATURES)[number]) => boolean): ProductFeatures {
-  return Object.fromEntries(PRODUCT_FEATURES.map((name) => [name, enabled(name)])) as ProductFeatures;
+export function featuresOf(
+  enabled: (name: (typeof PRODUCT_FEATURES)[number]) => boolean,
+): ProductFeatures {
+  return Object.fromEntries(
+    PRODUCT_FEATURES.map((name) => [name, enabled(name)]),
+  ) as ProductFeatures;
 }
 
 /**
@@ -433,3 +447,35 @@ export function productRoute(
   const base = ['/groups', groupId, FAMILIES[family].segment];
   return productId === undefined ? base : [...base, productId === null ? 'new' : productId];
 }
+
+/** The tabs of the page, in the order of the legacy form. */
+export const PRODUCT_SECTIONS = [
+  'general',
+  'barcodes',
+  'prices',
+  'categories',
+  'availability',
+  'variants',
+  'stations',
+  'stock',
+  'attributes',
+  'composition',
+  'media',
+  'margin',
+  'suppliers',
+  'shipping',
+] as const;
+
+/** A tab of the page. */
+export type ProductSection = (typeof PRODUCT_SECTIONS)[number];
+
+/**
+ * The module each tab of a product needs (the other conditions of a tab, such as the view or the
+ * type of the product, are the page's). Read by the tabs of the page and by the global search.
+ */
+export const PRODUCT_TAB_RULES = {
+  variants: { feature: 'productsVariants' },
+  stations: { feature: 'ordering' },
+  stock: { feature: 'warehouse' },
+  media: { feature: 'media' },
+} as const satisfies Partial<Record<ProductSection, TabRule>>;

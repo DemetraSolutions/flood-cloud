@@ -14,7 +14,9 @@ import {
 } from './stats-compare';
 import { StatsFilters, StatsReference } from './stats-filters';
 import { DayRange } from './stats-period';
+import { ServerViewSpec } from './stats-spec';
 import { StatsProgress, statsStream } from './stats-stream';
+import { isViewResponse, StatsViewResponse, viewAnswerOf, viewRequestOf } from './stats-views';
 import { StatsFilterBody, StatsQuery, StatsResponse } from './stats.types';
 
 /**
@@ -54,32 +56,55 @@ export function statsErrorKey(error: ApiError): string {
  * run in an injection context below the shell of the statistics, which provides
  * {@link StatsFilters}. See {@link injectStatsRequest} for what the request does while it runs.
  *
+ * A page the server computes (`server`, see {@link StatsViewSpec.server}) sends the view
+ * (`POST …/stats/views/stream`, see {@link viewRequestOf}) instead of the questions, which it
+ * ignores; the answer is a {@link StatsViewResponse}.
+ *
  * @param queries The questions, `null` while the page is not ready to ask them. Keep it a
  *   `computed`: a new array is a new request.
  * @param filterBody The filters to send, `null` while they are not valid; the filters of the
  *   section by default (a page that fixes its own period gives its own).
  * @param reference What to compare the period with, `null` (the default) for a plain query.
+ * @param server The view of the server the page asks for, `null` (the default) for a page that sends questions.
  */
 export function injectStatsQuery(
   queries: () => readonly StatsQuery[] | null,
   filterBody?: () => StatsFilterBody | null,
   reference: () => StatsReference | null = () => null,
+  server: () => ServerViewSpec | null = () => null,
 ) {
   const filters = inject(StatsFilters);
-  return injectStatsRequest<StatsResponse | StatsCompareResponse>(
-    () => (reference() === null ? 'stats/query/stream' : 'stats/compare/stream'),
+  return injectStatsRequest<StatsResponse | StatsCompareResponse | StatsViewResponse>(
+    () => {
+      if (server() !== null) {
+        return 'stats/views/stream';
+      }
+      return reference() === null ? 'stats/query/stream' : 'stats/compare/stream';
+    },
     () => {
       const body = (filterBody ?? filters.body)();
+      const view = server();
+      if (body === null) {
+        return null;
+      }
+      if (view !== null) {
+        return viewRequestOf(view, body, reference());
+      }
       const asked = queries();
       const compared = reference();
-      if (body === null || asked === null || asked.length === 0) {
+      if (asked === null || asked.length === 0) {
         return null;
       }
       return compared === null
         ? { ...body, queries: asked }
         : compareRequestOf(body, compared, liftedQueries(asked));
     },
-    (answer) => (isCompareResponse(answer) ? answer.meta.b.period : answer.meta.period),
+    (answer) => {
+      if (isViewResponse(answer)) {
+        return viewAnswerOf(answer).meta.period;
+      }
+      return isCompareResponse(answer) ? answer.meta.b.period : answer.meta.period;
+    },
   );
 }
 

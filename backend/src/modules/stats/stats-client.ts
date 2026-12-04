@@ -9,8 +9,11 @@ export const STATS_QUERY_STREAM_PATH = '/internal/v1/query/stream';
 /** Path of the streamed export on the statistics service (NDJSON: progress lines, then one final line carrying the file in base64). */
 export const STATS_EXPORT_STREAM_PATH = '/internal/v1/export/stream';
 
-/** The resources of the statistics service a call may ask: the generic query, the advanced report and the comparison of two perimeters. */
-export type StatsResource = 'query' | 'advanced-report' | 'compare';
+/** The resources of the statistics service a call may ask: the generic query, the advanced report, the comparison of two perimeters and the named views. */
+export type StatsResource = 'query' | 'advanced-report' | 'compare' | 'views';
+
+/** The resources that have a file export: every one but the named views, which are not exportable (the backoffice builds the file of a card from the view it holds). */
+export type StatsExportResource = Exclude<StatsResource, 'views'>;
 
 /**
  * The path of the stream of a resource on the statistics service: `/internal/v1/query/stream` and `/internal/v1/export/stream` for the generic query, `/internal/v1/<resource>/stream` and `/internal/v1/<resource>/export/stream` for the others.
@@ -19,6 +22,8 @@ export type StatsResource = 'query' | 'advanced-report' | 'compare';
  * @param exporting Whether the call asks for a file.
  * @returns The path, which the token is signed for.
  */
+export function statsStreamPath(resource: StatsExportResource, exporting: boolean): string;
+export function statsStreamPath(resource: StatsResource, exporting: false): string;
 export function statsStreamPath(resource: StatsResource, exporting: boolean): string {
   if (resource === 'query') {
     return exporting ? STATS_EXPORT_STREAM_PATH : STATS_QUERY_STREAM_PATH;
@@ -127,7 +132,9 @@ export interface StatsCatalogInput {
 }
 
 /** One export request to the statistics service. */
-export interface StatsExportInput extends StatsQueryInput {
+export interface StatsExportInput extends Omit<StatsQueryInput, 'resource'> {
+  /** The resource of the service the body is for; the generic query when absent. The named views have no export. */
+  readonly resource?: StatsExportResource;
   /** The format asked for: the answer must be a file of exactly this kind. */
   readonly format: StatsExportFormat;
 }

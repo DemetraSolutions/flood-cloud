@@ -134,4 +134,4 @@ Guide operative attivate automaticamente in base alla `description`, in `.agents
 | `angular-permissions-ui` | Interfaccia condizionata da ruoli e permessi, selettore del gruppo |
 | `angular-design-system` | Token, temi e componenti UI condivisi |
 | `angular-testing` | Test Vitest del backoffice e soglie di copertura |
-| `docs-sync-checklist` | Verifica di fine passo: JSDoc, documentazione tecnica, API, API pubbliche, modello dati |
+| `docs-sync-checklist` | Verifica di fine passo: JSDoc, documentazione tecnica, API, API pubbliche, modello dati, ricerca globale, manuale utente e info rapide |

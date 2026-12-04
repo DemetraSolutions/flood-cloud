@@ -267,6 +267,9 @@ describe('routes', () => {
       ['/places', { ...psa(['places:read']), role: 'D' as const }, '⟦PLACES.TITLE⟧'],
       ['/groups/list', { ...psa(['groups:read']), role: 'D' as const }, '⟦GROUPS.TITLE⟧'],
       ['/activity-log', sa(['activityLog:read', 'profile:read']), '⟦ACTIVITY.TITLE⟧'],
+      // The manual is for every signed-in user, whatever the permissions.
+      ['/manual', sa(['profile:read']), '⟦MANUAL.TITLE⟧'],
+      ['/manual/introduzione', sa([]), '⟦MANUAL.TITLE⟧'],
       ['/tools/tobaccos', psa(['tobaccos:read']), '⟦TOBACCOS.TITLE⟧'],
       ['/settings/countries', psa(['countries:manage']), '⟦COUNTRIES.TITLE⟧'],
       ['/settings/security', psa(['securityPolicy:manage']), '⟦SECURITY_POLICY.TITLE⟧'],

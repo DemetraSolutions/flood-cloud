@@ -1,3 +1,4 @@
+import { TabRule } from '../../core/groups/tab-rule';
 /** Status of a company. */
 export type CompanyStatus = 'active' | 'disabled';
 
@@ -206,6 +207,16 @@ export const COMPANY_SECTIONS = [
 
 /** Identifier of a section. */
 export type CompanySection = (typeof COMPANY_SECTIONS)[number]['id'];
+
+/**
+ * The module each tab of a company needs; platform administrators and dealers see the tabs that
+ * say so whether or not the group has the module. Read by the tabs of the page and by the global search.
+ */
+export const COMPANY_TAB_RULES = {
+  mealVoucherIssuers: { feature: 'rooms', privilegedSkipsFeature: true },
+  customerApp: { feature: 'customersApp', privilegedSkipsFeature: true },
+  media: { feature: 'media' },
+} as const satisfies Partial<Record<CompanySection, TabRule>>;
 
 /** URL of the detail of a company. */
 export function companyRoute(groupId: string, companyId: string): string[] {

@@ -1,4 +1,5 @@
 import { FEATURES } from '../modules/groups/features.ts';
+import { CHECKOUT_KEYS } from '../modules/store-table-states/store-table-states.allowlists.ts';
 import { COMPANY_BLOCK_PATHS, COMPANY_WHOLE_KEYS } from '../shared/legacy-write/company-paths.ts';
 import { PLACE_BLOCK_PATHS, PLACE_TOP_KEYS } from '../shared/legacy-write/place-paths.ts';
 import { PROVIDERS } from '../modules/groups/group.types.ts';
@@ -536,6 +537,13 @@ export const FIDELITY_CARDS_MOVEMENTS_OWNED_FIELDS: readonly string[] = Object.f
 export const WAREHOUSE_OWNED_FIELDS: readonly string[] = Object.freeze(['type', 'rule', 'date', 'companyId', 'placeId', 'storageId', 'saleId', 'documentId', 'supplierId', 'documentType', 'documentDate', 'documentNumber', 'note', 'records', 'insertDate', 'updateDate', 'origin', 'userId', 'storeKeyId']);
 
 /**
+ * Fields of the legacy `rooms` documents (the state of the tables, step TV) this backend writes: a whole document per table, the open bill reduced to the allowlist of its keys (`CHECKOUT_KEYS`: the state of the bill without the `device` and the catalog data of its lines; the
+ * allowlist belongs to the route that writes it), the two ids of the place and the company, written as `ObjectId` (the legacy has some of them as text), and `floodCloud`, the container of the fields of this backend (`v`, `key`, `savedAt`, `storeKeyId`), which the legacy neither reads
+ * nor rewrites. A document is replaced as a whole by its `floodCloud.key`, never changed field by field, and the documents of the legacy of the same table are deleted in the same transaction; step TV2 deletes the documents of a place.
+ */
+export const ROOMS_OWNED_FIELDS: readonly string[] = Object.freeze([...CHECKOUT_KEYS, 'companyId', 'placeId', 'floodCloud']);
+
+/**
  * Fields of the legacy `sales` documents (step VS4) this backend writes: the whole sale as the legacy `insertOne` builds it (the names of the legacy: `userId`, `timestampId`, `customer`, `products`, the amounts, the totals, `fiscalReceiptInfo`, `fiscalState`, `sType`, the dates...),
  * what its amendment, return and cancellation change (`customer`, `fidelityCard`, the payments, `fiscalReceiptInfo`, `lotteryId`, `fiscalState`, `refund`, `returnedGoods`, `returnedGoodsValue`, `updateDate`) and `floodCloud`: the one container of the fields of this backend (key, check of the totals, anomalies, state
  * of the loyalty, operations, baseline of the legacy), which the legacy neither reads nor rewrites. `status` (a sale gathered in a deferred invoice) is the legacy's and the invoices', never written here. The lines of a sale are never changed after the insert.
@@ -597,6 +605,10 @@ export const SALES_OWNED_FIELDS: readonly string[] = Object.freeze([
  * Fields of the legacy `documents` documents of a group database (step VS5) this backend writes: the invoice a sale of type `invoice` creates, whole and in the shape the legacy `doc3` has (`type`, `number`, `prefixSuffix`, the copies of the company
  * and of the counterpart, the totals, the `records`, `fattura_elettronica`, `XML`...), plus `insertDate` and, when the company sends through a hub, `groupId`. Only `sendStatus` changes after the insert (`queued` or `notQueued`, then the worker of the
  * e-invoicing writes it). The legacy neither reads nor rewrites anything this backend adds.
+ *
+ * Step DOC3b adds the documents written by hand (delivery notes, estimates, pro forma invoices, customer orders, supplier orders): the same fields, plus `status` (the number 1 to 12 of a customer order; `null` for the other types, `'invoiced'` once a delivery note is
+ * invoiced and `null` again after the reset), `useLoadMeasureUnit` (a supplier order in the unit of load) and `floodCloud` (the container of this backend: version, creator, revision, operations, anomalies and the warehouse rule). Fields of the legacy this backend
+ * does not own (`downloaded`, `movementCreated`...) are never written. Step DOC4b adds `toDocumentId`: the invoice an estimate or a pro forma invoice was invoiced with (set with `status: 'invoiced'`, as the legacy did; the reset of the "invoiced" state clears it). Step DOC5 adds `fromDocumentId`: the invoice a credit note corrects (the legacy field the e-invoicing worker reads to cite it), and writes `toDocumentId` on that invoice (the latest credit note, as the legacy did).
  */
 export const DOCUMENTS_OWNED_FIELDS: readonly string[] = Object.freeze([
   'userId',
@@ -628,8 +640,13 @@ export const DOCUMENTS_OWNED_FIELDS: readonly string[] = Object.freeze([
   'metadata',
   'sendStatus',
   'groupId',
+  'status',
+  'toDocumentId',
+  'fromDocumentId',
+  'useLoadMeasureUnit',
   'insertDate',
   'updateDate',
+  'floodCloud',
 ]);
 
 /**
@@ -753,10 +770,12 @@ export const COLLECTIONS = {
     // The logs of the rooms (deleted products and tables, price and quantity changes): owned and written by the legacy, only read by the statistics service (advanced report). This backend never reads or writes it: it only creates, at run time, the non-unique index `{ placeId, date }` the report reads it with (`modules/stats/stats.indexes.ts`, same exception as `pos_gameswin`).
     logs_rooms: { ownership: 'legacy-read' },
     calendar: { ownership: 'legacy-read' },
+    // The state of the tables (step TV): one document per table with an open bill, the complete bill as the point of sale keeps it (`table.originalTable.roomId` and `.id` point at `places.rooms[].id` and `.tables[].id`), with `companyId` and `placeId`. It is the operative state of the open bills (and the backup the point of sale restores them from), distinct from `places.rooms[]`, which is the configuration of the rooms and of their tables. The legacy `sync-status` rewrites it; this backend reads it and deletes the documents of one place (step TV2), and writes it with the store key (step TV3, `modules/store-table-states`). No index is declared here: the unique partial one on `floodCloud.key` and the supporting one are created at run time and at the onboarding (decision 7 of step TV).
+    rooms: { ownership: 'legacy-write', ownedFields: ROOMS_OWNED_FIELDS },
     table_reservation: { ownership: 'legacy-read' },
     // The warehouse movements (step VS1): written only by the repository of the stock service, which inserts whole documents in the legacy shape (never changes or deletes one: a reversal is a new movement), read by the contacts repository to refuse the deletion of a contact. The unique index of the origins is created at run time (`modules/stock/stock.indexes.ts`), never declared here.
     warehouse: { ownership: 'legacy-write', ownedFields: WAREHOUSE_OWNED_FIELDS },
-    // The counters of the numbering of the fiscal documents (step VS3): a collection of this backend (the legacy does not know it), one document per company, series (`invoice`, `credit-note`, `_sendProgressive`), sectional (`prefixSuffix`, `''` for none) and year, with `last`, `insertDate` and `updateDate`, written only by the repository of the numbering service. Its unique index on `{ companyId, series, prefixSuffix, year }` is created at run time (`modules/document-numbering/numbering.indexes.ts`) because group databases declare no indexes here. The same module creates two non-unique indexes on `documents` (the legacy owns it, and the only exception to "no index on it" decided by the user at step VS3): `{ companyId, type, prefixSuffix, number: -1 }` for the highest number of a series and `{ companyId, date: -1 }` for the highest `progressivo_invio` of a year; it only reads the documents.
+    // The counters of the numbering of the fiscal documents (step VS3): a collection of this backend (the legacy does not know it), one document per company, series (`invoice`, `credit-note`, `delivery`, `estimate`, `proforma`, `customer-order`, `order`, `_sendProgressive`), sectional (`prefixSuffix`, `''` for none) and year, with `last`, `insertDate` and `updateDate`, written only by the repository of the numbering service. Its unique index on `{ companyId, series, prefixSuffix, year }` is created at run time (`modules/document-numbering/numbering.indexes.ts`) because group databases declare no indexes here. The same module creates two non-unique indexes on `documents` (the legacy owns it, and the only exception to "no index on it" decided by the user at step VS3): `{ companyId, type, prefixSuffix, number: -1 }` for the highest number of a series and `{ companyId, date: -1 }` for the highest `progressivo_invio` of a year; it only reads the documents.
     document_counters: { ownership: 'new' },
     // The tombstones of the sales deleted by the sales module (step VS4a): `{ key, saleId, deletedAt }`, one per `floodCloud.key` (`<placeId>|<timestampId>`), so a deleted quote is never made again by the till's offline queue. A collection of this backend; its unique index on `key` is created at run time with the one of the sales (`modules/sales/sales.key-index.ts`).
     sales_tombstones: { ownership: 'new' },
@@ -767,8 +786,8 @@ export const COLLECTIONS = {
     // The lock documents of the CRM (`{ _id, n }`): one per kind of definition (`tags`, `segments`, to check the caps without a race) and one per customer tagged by hand (to hold the cap of 50 manual tags without a race). A transaction touches the one it needs, so two of them on the same one conflict and the second runs again. Written only by the CRM repository; no index beyond `_id`.
     crm_locks: { ownership: 'new' },
   },
-  // The legacy send queue (`<prefix><env>_queue`, step 9-ter/3): read by the error documents repository through `Databases.queue()` (reads only) and, from step VS5, written by the sales module through `Databases.queueInbox()`, which only inserts the record of an invoice (once, with
-  // the `_id` of its document). The consumer is the e-invoicing worker (and, until it replaces it, the legacy `CronEngine`). No index: this backend never creates anything in that database.
+  // The legacy send queue (`<prefix><env>_queue`, step 9-ter/3): read by the error documents repository through `Databases.queue()` (reads only) and, from step VS5, written through `Databases.queueInbox()`, which inserts the record of an invoice (once, with
+  // the `_id` of its document) and, from step DOC4c, takes one out when the consumer does not hold it (`withdraw`). The consumer is the e-invoicing worker (and, until it replaces it, the legacy `CronEngine`). No index: this backend never creates anything in that database.
   queue: {
     documents: { ownership: 'legacy-write', ownedFields: QUEUE_DOCUMENTS_OWNED_FIELDS },
   },

@@ -257,6 +257,10 @@ export function createOnboardingService(deps: OnboardingServiceDeps): Onboarding
       await repository.createSalesKeyIndex(principal, access);
       // And the indexes of the statistics (step ST4: the sales by place and date, the documents by type, place and date), so the first statistics request of the customer finds them.
       await repository.createStatsIndexes(principal, access);
+      // And the indexes of the table of the documents (step DOC1), so the first read of the documents of the customer finds them.
+      await repository.createDocumentsIndexes(principal, access);
+      // And the indexes of the state of the tables (step TV3), so the first bill of the customer finds them.
+      await repository.createTableStatesIndexes(principal, access);
 
       const context = { actor: actorOf(principal), groupId, requestId: client.requestId, ...(client.ip === null ? {} : { ip: client.ip }) };
       await recordDataChange(activityLog, {

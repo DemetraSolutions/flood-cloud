@@ -3,6 +3,8 @@ import type { AggregationCursor } from 'mongodb';
 import type { ClusterId } from '../config.ts';
 import type { ClusterClients, ClusterRegistry } from './clusters.ts';
 import { QUEUE_DOCUMENTS_OWNED_FIELDS } from './collections.ts';
+import { withdrawFilter } from './queue-record-rules.ts';
+import type { QueueWithdrawMode } from './queue-record-rules.ts';
 import { commonDatabaseName, groupDatabaseName, parseGroupDatabaseName, queueDatabaseName } from './names.ts';
 import type { DatabaseNameContext } from './names.ts';
 
@@ -113,7 +115,8 @@ export class UnknownClusterError extends Error {
 }
 
 /**
- * The one write this backend makes in the legacy send queue (step VS5): it hands a record to the queue. It offers nothing else (no read, no update, no delete, no index), so no module can do more to the queue than this.
+ * The writes this backend makes in the legacy send queue: it hands a record to the queue (step VS5) and, to send a document again or to handle it by hand (step DOC4c), takes one out when the consumer is not working on it. It offers nothing else (no read, no update, no index, no
+ * delete of any other record), so no module can do more to the queue than this.
  */
 export interface QueueInbox {
   /**
@@ -124,6 +127,16 @@ export interface QueueInbox {
    * @throws {Error} When the record has a field this backend does not own in the queue, or when the database refuses.
    */
   enqueue(record: Document & { readonly _id: ObjectId }): Promise<boolean>;
+  /**
+   * Takes the record of a document out of the queue, **only if the consumer is not working on it and the file is not at the provider** (`withdrawFilter`, in `queue-record-rules.ts`): one conditional delete, atomic with the claim of the worker, so a record claimed a moment later is
+   * never deleted. It writes nothing else and reads no field of the record.
+   *
+   * @param id The `_id` of the record (the one of the document).
+   * @param mode `resend` to send the document again, `manual` to handle it by hand (which also takes out a record the worker stopped asking the provider about).
+   * @param now The instant the lease of the record is compared with.
+   * @returns `removed` when it was taken out, `absent` when there is no record, `busy` when there is one the consumer is working on or that may be at the provider (nothing was changed).
+   */
+  withdraw(id: ObjectId, mode: QueueWithdrawMode, now: Date): Promise<'removed' | 'absent' | 'busy'>;
 }
 
 /** The only way to obtain a `Db` handle. */
@@ -296,6 +309,13 @@ export function createDatabases(registry: ClusterRegistry, context: DatabaseName
         }
         const result = await open(clientsOf(registry.commonCluster).main, queueDatabaseName(context)).collection('documents').updateOne({ _id }, { $setOnInsert: fields }, { upsert: true });
         return result.upsertedCount === 1;
+      },
+      withdraw: async (id, mode, now) => {
+        const documents = open(clientsOf(registry.commonCluster).main, queueDatabaseName(context)).collection('documents');
+        if ((await documents.deleteOne(withdrawFilter(id, mode, now))).deletedCount === 1) {
+          return 'removed';
+        }
+        return (await documents.countDocuments({ _id: id }, { limit: 1 })) === 0 ? 'absent' : 'busy';
       },
     }),
     analyticsGroup: (groupId, clusterId) => readOnly(open(clientsOf(clusterId, groupId).analytics, groupDatabaseName(context, groupId))),

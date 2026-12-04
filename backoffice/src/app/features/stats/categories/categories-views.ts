@@ -1,5 +1,5 @@
 import { AbcMeasure, StatsViewSpec } from '../stats-spec';
-import { StatsMeasure, StatsRequestFilters } from '../stats.types';
+import { StatsRequestFilters } from '../stats.types';
 
 /** The tabs of the categories and products page, in order. */
 export const CATEGORIES_TABS = [
@@ -170,36 +170,15 @@ const PRODUCTS: StatsViewSpec = {
   ],
 };
 
-/** The most products one analysis reads (the most rows the server answers for a query). */
-const ANALYSIS_LIMIT = 1000;
-
-/** The measure an ABC analysis classes by, and sorts its query by, for each {@link AbcMeasure}. */
-export const ABC_MEASURES = {
-  revenue: 'lineRevenue',
-  quantity: 'quantity',
-  margin: 'marginAverage',
-} as const satisfies Record<AbcMeasure, StatsMeasure>;
-
-/** What an ABC analysis asks for, by what it classes by: the margin also needs the bases of the cost. */
-const ABC_FIGURES = {
-  revenue: ['lineRevenue'],
-  quantity: ['quantity'],
-  margin: ['marginAverage', 'lineNet', 'lineNetWithAverageCost', 'lineRevenue'],
-} as const satisfies Record<AbcMeasure, readonly StatsMeasure[]>;
+/** What the ABC analysis can class by, in the order of its picker. */
+export const ABC_CHOICES: readonly AbcMeasure[] = ['revenue', 'quantity', 'margin'];
 
 function abcView(measure: AbcMeasure): StatsViewSpec {
   return {
     title: 'STATS.CATEGORIES.REPORT_TITLE.ABC',
     comparison: 'never',
-    queries: [
-      {
-        id: 'abc',
-        measures: [...ABC_FIGURES[measure]],
-        dimensions: ['product'],
-        limit: ANALYSIS_LIMIT,
-        sort: { measure: ABC_MEASURES[measure], direction: 'desc' },
-      },
-    ],
+    server: { view: 'abc', params: { measure } },
+    queries: [],
     sections: [
       {
         kind: 'abc',
@@ -207,7 +186,6 @@ function abcView(measure: AbcMeasure): StatsViewSpec {
         title: 'STATS.SECTION.ABC',
         guide: 'categories.abc',
         note: 'STATS.SECTION.ABC_NOTE',
-        query: 'abc',
         measure,
       },
     ],
@@ -221,21 +199,11 @@ export const ABC_VIEWS: Readonly<Record<AbcMeasure, StatsViewSpec>> = {
   margin: abcView('margin'),
 };
 
-/** What the ABC analysis can class by, in the order of its picker. */
-export const ABC_CHOICES = Object.keys(ABC_VIEWS) as readonly AbcMeasure[];
-
 const MARGINS: StatsViewSpec = {
   title: 'STATS.CATEGORIES.REPORT_TITLE.MARGINS',
   comparison: 'never',
-  queries: [
-    {
-      id: 'margins',
-      measures: ['lineRevenue', 'lineNet', 'marginAverage', 'lineNetWithAverageCost'],
-      dimensions: ['product'],
-      limit: ANALYSIS_LIMIT,
-      sort: { measure: 'lineRevenue', direction: 'desc' },
-    },
-  ],
+  server: { view: 'margins' },
+  queries: [],
   sections: [
     {
       kind: 'margins',
@@ -243,23 +211,14 @@ const MARGINS: StatsViewSpec = {
       title: 'STATS.SECTION.MARGINS',
       guide: 'categories.margins',
       note: 'STATS.SECTION.MARGINS_NOTE',
-      query: 'margins',
     },
   ],
 };
 
 const GROWTH: StatsViewSpec = {
   title: 'STATS.CATEGORIES.REPORT_TITLE.GROWTH',
-  comparison: 'required',
-  queries: [
-    {
-      id: 'growth',
-      measures: ['lineRevenue', 'quantity'],
-      dimensions: ['product'],
-      limit: ANALYSIS_LIMIT,
-      sort: { measure: 'lineRevenue', direction: 'desc' },
-    },
-  ],
+  server: { view: 'growth' },
+  queries: [],
   sections: [
     {
       kind: 'growth',
@@ -267,7 +226,6 @@ const GROWTH: StatsViewSpec = {
       title: 'STATS.SECTION.GROWTH',
       guide: 'categories.growth',
       note: 'STATS.SECTION.GROWTH_NOTE',
-      query: 'growth',
     },
   ],
 };
@@ -328,9 +286,6 @@ export const DEPARTMENTS_FILTERS: StatsRequestFilters = { freeProduct: 'only' };
 export function categoriesTabOf(value: string | undefined): CategoriesTab {
   return CATEGORIES_TABS.find((tab) => tab === value) ?? 'categories';
 }
-
-/** The filters of the analyses of the products (ABC, margins, growth): the lines of free text, which are not from the catalog, are left out. */
-export const FREE_TEXT_EXCLUDED: StatsRequestFilters = { freeProduct: 'exclude' };
 
 /**
  * The measure an ABC analysis classes by that a text of the URL names, the sold when it names none.

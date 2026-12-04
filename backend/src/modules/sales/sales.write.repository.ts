@@ -53,6 +53,7 @@ const CATALOG_PROJECTION: Readonly<Record<string, 1>> = Object.freeze({
   categories: 1,
   departmentId: 1,
   trash: 1,
+  generic: 1,
   'availability.warehouse': 1,
   'bundleProducts._id': 1,
   'bundleProducts.quantity': 1,
@@ -71,6 +72,8 @@ export interface SaleChange {
 export interface UnpaidCriteria {
   readonly companyId: ObjectId;
   readonly customerId: ObjectId;
+  /** A sale with no customer may also be gathered (the invoice of the backoffice, step DOC4b); the others must have `customerId`. */
+  readonly customerless?: true;
   readonly scope: Filter<Document>;
 }
 
@@ -120,6 +123,7 @@ function catalogProductOf(document: Document): CatalogProduct {
     categories: document['categories'],
     departmentId: document['departmentId'],
     trash: document['trash'] === true,
+    generic: document['generic'] === true,
     warehouse: availability['warehouse'] === true,
     bundleProducts: bundle.flatMap((component) => {
       const id = objectIdOrNull(component['_id']);
@@ -138,7 +142,8 @@ const gatherableFilter = (ids: readonly ObjectId[], criteria: UnpaidCriteria): F
     {
       _id: { $in: [...ids] },
       companyId: { $in: [criteria.companyId, criteria.companyId.toHexString()] },
-      'customer._id': { $in: [criteria.customerId, criteria.customerId.toHexString()] },
+      // `null` matches a sale with no customer (the field is absent or null).
+      'customer._id': { $in: [criteria.customerId, criteria.customerId.toHexString(), ...(criteria.customerless === true ? [null] : [])] },
       unpaid: { $gt: 0 },
       status: { $ne: 'invoiced' },
       fiscalState: { $nin: ['canceled', 'refunded'] },

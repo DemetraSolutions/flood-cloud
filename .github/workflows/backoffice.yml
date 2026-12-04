@@ -45,7 +45,7 @@ jobs:
       - name: Install dependencies
         run: npm ci --ignore-scripts
 
-      - name: Test the app (Vitest, coverage thresholds at 100%)
+      - name: Test the app (builds the manual first; Vitest, coverage thresholds at 100%)
         run: npm test
 
       - name: Test the static server (coverage thresholds at 100%)
@@ -53,6 +53,12 @@ jobs:
 
       - name: Typecheck the static server
         run: npm run typecheck:server
+
+      - name: Test the manual build script (coverage thresholds at 100%)
+        run: npm run test:manual
+
+      - name: Typecheck the manual build script
+        run: npm run typecheck:manual
 
       - name: Build
         run: npm run build

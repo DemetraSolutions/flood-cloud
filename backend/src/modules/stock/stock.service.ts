@@ -30,6 +30,12 @@ export interface StockTarget {
   readonly unload: readonly StockLine[];
   /** The lines that put stock in (returned, loaded). */
   readonly load: readonly StockLine[];
+  /** The storage the movements go to or come from, already checked by the caller to be a storage of the point of sale; absent: the storage of the cash desks of the point of sale. */
+  readonly storageId?: ObjectId;
+  /** The id of the warehouse rule the movements of the type of that rule are written with, already checked by the caller to be a rule of the group; absent (or for a movement of the other type): the rule of the cash desks. */
+  readonly ruleId?: string;
+  /** The document the movements are for (its type, date and printed number): copied into them as the legacy does; absent for an origin that is not a document. */
+  readonly reference?: { readonly type: string; readonly date: Date; readonly number: string };
 }
 
 /** Who asks for the movements, written in them as the legacy does not know it. */
@@ -76,6 +82,32 @@ export interface StockService {
    * @returns The signed quantities by storage and product, in load units; none for a sale that moved nothing.
    */
   legacyBaseline(principal: ScopeHolder, access: GroupAccess, saleId: ObjectId): Promise<StockRow[]>;
+  /**
+   * What the legacy moved for a document (the movements with its `documentId` and no `origin`: the unload the legacy wrote for a delivery note it saved), recomputed at every call: the baseline to pass to {@link StockService.reconcileOrigin} when a document of the
+   * legacy is changed or deleted by this backend, so its unload is neither repeated nor left behind. Read only, in the transaction of the caller when `nested`.
+   *
+   * @param principal The authenticated caller.
+   * @param access The verified group access.
+   * @param documentId The document.
+   * @returns The signed quantities by storage and product; none for a document the legacy moved nothing for.
+   */
+  legacyDocumentBaseline(principal: ScopeHolder, access: GroupAccess, documentId: ObjectId): Promise<StockRow[]>;
+  /**
+   * Whether the warehouse holds any movement of a document (a movement with its `documentId`): a supplier order whose goods were loaded cannot be deleted. Read only, in the transaction of the caller when `nested`.
+   *
+   * @param principal The authenticated caller.
+   * @param access The verified group access.
+   * @param documentId The document.
+   * @returns `true` when there is at least one movement.
+   */
+  hasDocumentMovements(principal: ScopeHolder, access: GroupAccess, documentId: ObjectId): Promise<boolean>;
+  /**
+   * Whether the group has the warehouse module on (`settings.warehouse`) and its rules in the legacy shape. Read only (no transaction is opened; with `nested` the read is part of the one of the caller).
+   *
+   * @param principal The authenticated caller.
+   * @param access The verified group access.
+   */
+  setup(principal: ScopeHolder, access: GroupAccess): Promise<StockSetup>;
 }
 
 /** Collaborators of {@link createStockService}. */
@@ -177,7 +209,7 @@ export function createStockService(deps: StockServiceDeps): StockService {
     if (!setup.enabled || target.unload.length + target.load.length === 0) {
       return { desired, catalog };
     }
-    const cash = await repository.readCashStorages(principal, access, target.placeId);
+    const cash = target.storageId === undefined ? await repository.readCashStorages(principal, access, target.placeId) : [target.storageId];
     const storageId = cash.at(-1);
     if (storageId === undefined) {
       anomalies.push({ code: 'noCashStorage' });
@@ -248,7 +280,13 @@ export function createStockService(deps: StockServiceDeps): StockService {
   };
 
   /** Writes the movements that make the differences real: one unload and one load for each storage, the stock changed in the same transaction. */
-  const writeMovements = async (repository: StockRepository, principal: ScopeHolder, access: GroupAccess, input: { readonly origin: StockOrigin; readonly actor: StockActor; readonly date: Date; readonly rules: StockSetup['rules']; readonly products: Map<string, StockProduct>; readonly differences: readonly StockRow[] }, anomalies: StockAnomaly[]): Promise<ObjectId[]> => {
+  const writeMovements = async (
+    repository: StockRepository,
+    principal: ScopeHolder,
+    access: GroupAccess,
+    input: { readonly origin: StockOrigin; readonly actor: StockActor; readonly date: Date; readonly rules: StockSetup['rules']; readonly ruleId: string | undefined; readonly reference: StockTarget['reference']; readonly products: Map<string, StockProduct>; readonly differences: readonly StockRow[] },
+    anomalies: StockAnomaly[],
+  ): Promise<ObjectId[]> => {
     const { origin, actor, products, differences } = input;
     const unknown = differences.map((row) => row.productId).filter((id) => !products.has(id.toHexString()));
     for (let start = 0; start < unknown.length; start += READ_BATCH) {
@@ -266,7 +304,8 @@ export function createStockService(deps: StockServiceDeps): StockService {
     for (const all of storages.values()) {
       for (const type of ['D', 'L'] as const) {
         const rows = all.filter((row) => (type === 'D') === (row.value < 0));
-        const rule = rows.length === 0 ? null : cashWarehouseRule(input.rules, type);
+        const chosen = input.ruleId === undefined ? undefined : input.rules.find((candidate) => candidate['id'] === input.ruleId && candidate['type'] === type);
+        const rule = rows.length === 0 ? null : chosen === undefined ? cashWarehouseRule(input.rules, type) : chosen['quantity'] === RULE_SHAPES[type].sign ? chosen : null;
         if (rows.length > 0 && rule === null) {
           anomalies.push({ code: 'ruleMissing', type });
         }
@@ -293,9 +332,9 @@ export function createStockService(deps: StockServiceDeps): StockService {
             saleId: origin.kind === 'sale' ? origin.id : null,
             ...(origin.kind === 'document' ? { documentId: origin.id } : {}),
             supplierId: null,
-            documentType: '',
-            documentDate: null,
-            documentNumber: null,
+            documentType: input.reference?.type ?? '',
+            documentDate: input.reference?.date ?? null,
+            documentNumber: input.reference?.number ?? null,
             note: '',
             records,
             insertDate: now,
@@ -331,7 +370,7 @@ export function createStockService(deps: StockServiceDeps): StockService {
       const differences = differencesOf(wanted.desired, current);
       if (differences.length > 0) {
         setup ??= await repository.readSetup(principal, access);
-        movementIds = await writeMovements(repository, principal, access, { origin, actor, date: target?.date ?? new Date(deps.now()), rules: setup.rules, products: wanted.catalog, differences }, anomalies);
+        movementIds = await writeMovements(repository, principal, access, { origin, actor, date: target?.date ?? new Date(deps.now()), rules: setup.rules, ruleId: target?.ruleId, reference: target?.reference, products: wanted.catalog, differences }, anomalies);
       }
     }
     const seen = new Set<string>();
@@ -347,7 +386,13 @@ export function createStockService(deps: StockServiceDeps): StockService {
   return {
     ensureIndex: (principal, access) => deps.indexes.ensure(principal, access),
 
-    legacyBaseline: (principal, access, saleId) => inTransaction(principal, access, (repository) => repository.legacyState(principal, access, saleId)),
+    setup: (principal, access) => repositoryOver(deps.databases).readSetup(principal, access),
+
+    legacyBaseline: (principal, access, saleId) => inTransaction(principal, access, (repository) => repository.legacyState(principal, access, { saleId })),
+
+    legacyDocumentBaseline: (principal, access, documentId) => inTransaction(principal, access, (repository) => repository.legacyState(principal, access, { documentId })),
+
+    hasDocumentMovements: (principal, access, documentId) => inTransaction(principal, access, (repository) => repository.hasDocumentMovements(principal, access, documentId)),
 
     reconcileOrigin: async (principal, access, origin, target, actor, baseline = []) => {
       if (target !== null) {

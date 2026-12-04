@@ -1,15 +1,11 @@
-import { abcOf, ABC_CLASSES } from './categories/abc';
-import { ABC_MEASURES } from './categories/categories-views';
-import { growthOf } from './categories/growth';
-import { MarginPoint, marginsOf } from './categories/margins';
 import { CompareRow, statsRowOf } from './compare/compare-views';
 import { ATTENTION_SIGNALS, AttentionAnswers, attentionOf } from './operators/attention';
 import { calendarModel, shareModel } from './series/series-model';
-import { StatsComparison } from './stats-compare';
 import { csvMeasure, CsvNumber, csvPercent, CsvTable } from './stats-export-csv';
 import { StatsFormat } from './stats-format';
 import { DayRange } from './stats-period';
-import { AbcMeasure, DayCalendarSection, GrowthSection, ShareSeriesSection } from './stats-spec';
+import { AbcMeasure, DayCalendarSection, ShareSeriesSection } from './stats-spec';
+import { ABC_CLASSES, AbcResult, GrowthResult, MarginPoint, MarginsResult } from './stats-views';
 import { StatsDimension, StatsResult, StatsRow } from './stats.types';
 
 /** How a table of a CSV names things: a translator of dictionary keys and the texts of the statistics. */
@@ -33,24 +29,23 @@ function codeOf(row: StatsRow): string {
 
 /**
  * The table of one card of the ABC analysis: the figures of the classes, the points of the Pareto
- * chart (the ranked products with their cumulative share) or the ranking (no rows with no answer).
+ * chart (the ranked products with their cumulative share) or the ranking (no rows with nothing
+ * to class).
  *
  * @param part The card.
  * @param title The title of the table.
  * @param measure What the analysis classes by.
- * @param result The answer (rows by `product`).
+ * @param model The result of the view `abc`, `null` when there is nothing to class.
  * @param texts Translator and formats.
  */
 export function abcTableOf(
   part: AbcCsvPart,
   title: string,
   measure: AbcMeasure,
-  result: StatsResult | null,
+  model: AbcResult | null,
   texts: CsvTexts,
 ): CsvTable {
-  const model = abcOf(result ?? undefined, measure);
   const lines = model?.lines ?? [];
-  const key = ABC_MEASURES[measure];
   const name = texts.t(`STATS.ABC.MEASURE.${measure}`);
   const product = (row: StatsRow) => texts.format.dimension('product', row);
   switch (part) {
@@ -83,10 +78,10 @@ export function abcTableOf(
         title,
         columns: [texts.t('STATS.COLUMN.product'), name, texts.t('STATS.ABC.CUMULATIVE')],
         rows: lines
-          .filter((line) => line.abcClass !== null)
+          .filter((line) => line.class !== null)
           .map((line) => [
-            product(line.row),
-            csvMeasure(key, line.value),
+            product(line.key),
+            csvMeasure(model!.valueMeasure, line.value),
             csvPercent(line.cumulative),
           ]),
       };
@@ -102,12 +97,12 @@ export function abcTableOf(
           texts.t('STATS.ABC.CLASS_HEADER'),
         ],
         rows: lines.map((line) => [
-          line.others ? '' : codeOf(line.row),
-          product(line.row),
-          csvMeasure(key, line.value),
+          line.others ? '' : codeOf(line.key),
+          product(line.key),
+          csvMeasure(model!.valueMeasure, line.value),
           csvPercent(line.share),
           csvPercent(line.cumulative),
-          line.abcClass ?? '',
+          line.class ?? '',
         ]),
       };
   }
@@ -122,20 +117,22 @@ export type MarginsCsvPart = 'scatter' | 'review' | 'ranking';
  *
  * @param part The card.
  * @param title The title of the table.
- * @param result The answer (rows by `product`).
+ * @param model The result of the view `margins`, `null` when there is none (no rows).
  * @param texts Translator and formats.
  */
 export function marginsTableOf(
   part: MarginsCsvPart,
   title: string,
-  result: StatsResult | null,
+  model: MarginsResult | null,
   texts: CsvTexts,
 ): CsvTable {
-  const model = marginsOf(result ?? undefined);
+  const all = model?.points ?? [];
+  const placed = (positions: readonly number[] | undefined): readonly MarginPoint[] =>
+    (positions ?? []).map((position) => all[position]!);
   const points: Readonly<Record<MarginsCsvPart, readonly MarginPoint[]>> = {
-    scatter: model.points,
-    review: model.toReview,
-    ranking: model.byMargin,
+    scatter: all,
+    review: placed(model?.toReview),
+    ranking: placed(model?.byMargin),
   };
   return {
     title,
@@ -146,8 +143,8 @@ export function marginsTableOf(
       texts.t('STATS.MARGINS.MARGINALITY'),
     ],
     rows: points[part].map((point) => [
-      codeOf(point.row),
-      texts.format.dimension('product', point.row),
+      codeOf(point.key),
+      texts.format.dimension('product', point.key),
       csvMeasure('lineRevenue', point.revenue),
       csvMeasure('marginAverage', point.margin),
       csvPercent(point.marginality),
@@ -164,24 +161,23 @@ export type GrowthCsvPart = 'chart' | 'up' | 'down';
  *
  * @param part The card.
  * @param title The title of the table.
- * @param section The block.
- * @param comparison What the comparison says of the answers.
+ * @param model The result of the view `growth`, `null` when there is none.
  * @param texts Translator and formats.
  */
 export function growthTableOf(
   part: GrowthCsvPart,
   title: string,
-  section: GrowthSection,
-  comparison: StatsComparison | null,
+  model: GrowthResult | null,
   texts: CsvTexts,
 ): CsvTable {
-  const model = growthOf(comparison?.queries[section.query]);
+  const growth = model?.growth ?? [];
+  const decline = model?.decline ?? [];
   const product = (row: CompareRow) => texts.format.dimension('product', statsRowOf(row));
   if (part === 'chart') {
     return {
       title,
       columns: [texts.t('STATS.COLUMN.product'), texts.t('STATS.GROWTH.DIFFERENCE')],
-      rows: [...model.growth, ...model.decline].map((row) => [
+      rows: [...growth, ...decline].map((row) => [
         product(row),
         csvMeasure('lineRevenue', row.values['lineRevenue']!.diff),
       ]),
@@ -196,7 +192,7 @@ export function growthTableOf(
       texts.t('STATS.GROWTH.DIFFERENCE'),
       texts.t('STATS.GROWTH.CSV_CHANGE'),
     ],
-    rows: (part === 'up' ? model.growth : model.decline).map((row) => {
+    rows: (part === 'up' ? growth : decline).map((row) => {
       const values = row.values['lineRevenue']!;
       return [
         product(row),
