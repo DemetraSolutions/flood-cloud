@@ -14,6 +14,7 @@ export const ICONS = {
   'chevron-down': 'M6 9l6 6 6-6',
   sort: 'M8 9l4-4 4 4M8 15l4 4 4-4',
   check: 'M5 12.5l4.5 4.5L19 7.5',
+  copy: 'M9 9h11v11H9zM5 15V4h11',
   alert: 'M12 4L2.5 20h19L12 4zM12 10v4M12 17.5v.01',
   info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5M12 7.5v.01',
   error: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9 9l6 6M15 9l-6 6',

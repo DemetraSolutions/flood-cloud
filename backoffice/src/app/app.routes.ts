@@ -993,6 +993,12 @@ export const routes: Routes = [
                   import('./features/profile/mcp-tokens').then((m) => m.McpTokens),
               },
               {
+                path: 'mcp-guide',
+                canMatch: [role('SA')],
+                title: 'MCP_GUIDE.TITLE',
+                loadComponent: () => import('./features/profile/mcp-guide').then((m) => m.McpGuide),
+              },
+              {
                 path: 'mcp-grants',
                 title: 'MCP_GRANTS.TITLE',
                 loadComponent: () =>

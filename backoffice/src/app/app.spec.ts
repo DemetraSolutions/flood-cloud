@@ -145,6 +145,24 @@ describe('routes', () => {
     expect(title(harness.routeNativeElement as HTMLElement)).toContain('MCP_TOKENS.TITLE');
   });
 
+  it('lazy-loads the connection guide for an SA', async () => {
+    setup();
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    signIn({ role: 'SA' });
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/profile/mcp-guide');
+    expect(title(harness.routeNativeElement as HTMLElement)).toContain('MCP_GUIDE.TITLE');
+  });
+
+  it('refuses the connection guide to every role but SA', async () => {
+    setup();
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    signIn({ role: 'CA' });
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/profile/mcp-guide');
+    expect(TestBed.inject(Router).url).toBe('/forbidden');
+  });
+
   it('lazy-loads the connected apps page for every role', async () => {
     setup();
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);

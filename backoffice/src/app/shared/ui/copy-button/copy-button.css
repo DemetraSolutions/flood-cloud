@@ -1,0 +1,20 @@
+:host {
+  display: inline-flex;
+  flex: none;
+}
+
+.copy {
+  min-block-size: var(--control-height-compact);
+  padding: var(--space-1) var(--space-3);
+  font-size: var(--font-size-sm);
+}
+
+.copy[data-state='done'] {
+  border-color: var(--color-success);
+  color: var(--color-success);
+}
+
+.copy[data-state='failed'] {
+  border-color: var(--color-danger);
+  color: var(--color-danger);
+}

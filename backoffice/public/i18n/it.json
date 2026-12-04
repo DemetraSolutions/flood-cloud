@@ -14,7 +14,10 @@
     "NO": "No",
     "MAIN_DATA": "Dati principali",
     "PERSONAL_DATA": "Anagrafica",
-    "ACCOUNT_DATA": "Dati dell'account"
+    "ACCOUNT_DATA": "Dati dell'account",
+    "COPY": "Copia",
+    "COPIED": "Copiato",
+    "COPY_FAILED": "Copia non riuscita"
   },
   "PAGINATION": {
     "LABEL": "Paginazione",
@@ -245,7 +248,8 @@
       "ACCOUNT": "Account",
       "PERSONAL": "Dati personali",
       "PIN": "PIN"
-    }
+    },
+    "MCP_GUIDE": "Collega un assistente AI"
   },
   "SESSIONS": {
     "TITLE": "Sessioni attive",
@@ -322,6 +326,76 @@
       "UNSAFE_REDIRECT": "Il server ha indicato un indirizzo di ritorno non sicuro: l'operazione è stata interrotta."
     }
   },
+  "MCP_GUIDE": {
+    "TITLE": "Collega un assistente AI",
+    "BACK": "Torna al profilo",
+    "INTRO": "Con il server MCP di Flood Cloud un assistente AI può leggere le tue statistiche e rispondere alle tue domande. Qui trovi i passi per Claude, Codex e Antigravity.",
+    "REQUIREMENTS": {
+      "TITLE": "Prima di iniziare",
+      "ADMIN": "Il collegamento è riservato agli amministratori di gruppo.",
+      "SWITCH": "L'amministratore della piattaforma deve aver attivato l'«Accesso MCP» per il tuo gruppo. Se il collegamento non riesce, chiedi al tuo dealer o all'amministratore.",
+      "READ_ONLY": "L'assistente può solo leggere le statistiche che il tuo utente già vede: non può modificare nulla.",
+      "LINKS": "Per gestire i collegamenti:",
+      "LINK_TOKENS": "Token MCP",
+      "LINK_GRANTS": "App collegate"
+    },
+    "ENDPOINT": {
+      "TITLE": "Indirizzo del server MCP",
+      "COPY": "l'indirizzo del server MCP"
+    },
+    "CLIENTS": "Assistenti AI",
+    "NO_ENDPOINT": {
+      "TITLE": "Indirizzo del server non disponibile",
+      "MESSAGE": "Non è possibile ricavare l'indirizzo del server MCP: ricarica la pagina o contatta l'assistenza."
+    },
+    "TAB": {
+      "CLAUDE": "Claude",
+      "CODEX": "Codex",
+      "ANTIGRAVITY": "Antigravity"
+    },
+    "COPY_COMMAND": "il comando",
+    "COPY_CONFIG": "la configurazione",
+    "TOKEN_STEP": "Crea un token personale e copialo: si mostra una sola volta. Lo crei in Token MCP.",
+    "TOKEN_LINK": "Vai a Token MCP",
+    "CLAUDE": {
+      "WEB": {
+        "TITLE": "claude.ai, Claude Desktop e app mobile",
+        "SUBTITLE": "Accesso con autorizzazione, senza copiare token",
+        "STEP1": "Su claude.ai apri Personalizza → Connettori, premi «+ Aggiungi» e scegli «Aggiungi connettore personalizzato». Nei piani Team ed Enterprise il connettore lo aggiunge un proprietario dell'organizzazione in Impostazioni dell'organizzazione → Connettori; tu poi premi «Connetti».",
+        "STEP2": "Come nome scrivi Flood Cloud e come URL incolla l'indirizzo del server MCP:",
+        "STEP2_AFTER": "Non compilare le impostazioni avanzate e premi «Aggiungi».",
+        "STEP3": "Premi «Connetti»: si apre la pagina di autorizzazione di Flood Cloud. Verifica di aver avviato tu il collegamento, inserisci la tua password e premi «Approva».",
+        "STEP4": "Il collegamento dura al massimo 30 giorni ed è disponibile anche in Claude Desktop e nell'app mobile con lo stesso account. Lo trovi e lo revochi in App collegate.",
+        "STEP4_LINK": "Vai a App collegate"
+      },
+      "CODE": {
+        "TITLE": "Claude Code",
+        "STEP1": "Nel terminale aggiungi il server:",
+        "STEP2": "Avvia Claude Code, digita /mcp, scegli flood e poi «Authenticate»: si apre il browser sulla pagina di autorizzazione, dove inserisci la password e premi «Approva».",
+        "STEP3": "In alternativa, con un token personale (Token MCP):",
+        "STEP3_WARNING": "Il comando resta nella cronologia della shell e Claude Code salva il token in ~/.claude.json: cancella la riga dalla cronologia. Non aggiungere mai --scope project: scriverebbe il token nel file .mcp.json del repository."
+      }
+    },
+    "CODEX": {
+      "TITLE": "Codex",
+      "SUBTITLE": "Codex CLI, l'estensione per l'editor e l'app desktop condividono la stessa configurazione, ma il token arriva da una variabile d'ambiente",
+      "STEP2": "Apri il file ~/.codex/config.toml (crealo se non esiste) e aggiungi:",
+      "STEP3": "Salva il token in una variabile d'ambiente, sostituendo <TOKEN>. Su macOS e Linux aggiungi la riga al file ~/.zshrc o ~/.bashrc:",
+      "STEP3_WINDOWS": "Su Windows esegui una volta nel Prompt dei comandi:",
+      "STEP4": "Apri un nuovo terminale e avvia Codex CLI: gli strumenti di Flood Cloud compaiono tra quelli disponibili. La variabile è letta solo dai programmi avviati da un terminale: per l'estensione dell'editor o l'app desktop su macOS avviali da un terminale in cui la variabile è impostata (per esempio con code .), altrimenti il token non viene visto."
+    },
+    "ANTIGRAVITY": {
+      "TITLE": "Antigravity",
+      "STEP2": "In Antigravity apri il menu «…» in alto nel pannello dell'agente, scegli MCP Servers → Manage MCP Servers → View raw config. Il file è ~/.gemini/config/mcp_config.json.",
+      "STEP3": "Aggiungi il server dentro «mcpServers» (se il file è vuoto incolla tutto il blocco) e sostituisci <TOKEN> con il token:",
+      "STEP4": "Il file contiene il token in chiaro: su macOS e Linux limita l'accesso con questo comando:",
+      "STEP5": "Salva il file e aggiorna l'elenco dei server MCP (o riavvia Antigravity): compare il server flood con i suoi strumenti."
+    },
+    "SECURITY": {
+      "TITLE": "Sicurezza",
+      "TEXT": "Il token dà accesso in lettura alle tue statistiche: non condividerlo e non salvarlo in file di progetti condivisi o versionati (per esempio .mcp.json, .agents/mcp_config.json o .codex/config.toml in un repository). Quando scade (7, 30 o 90 giorni) creane uno nuovo e sostituiscilo nella configurazione. Se pensi che sia stato esposto, revocalo subito in Token MCP."
+    }
+  },
   "MCP_TOKENS": {
     "TITLE": "Token MCP",
     "INTRO": "Chiavi personali per collegare ai tuoi dati un assistente di intelligenza artificiale esterno al browser. Un token ha gli stessi diritti del tuo utente e smette di funzionare se il tuo utente cambia ruolo o perimetro, cambia password o viene disattivato.",
@@ -351,7 +425,8 @@
     "HELP": {
       "TITLE": "Come collegare un client MCP",
       "ENDPOINT": "Indirizzo del server MCP",
-      "EXAMPLE_INTRO": "Nella configurazione del client indica l'indirizzo e invia il token nell'intestazione Authorization. Sostituisci <TOKEN> con il token creato qui:",
+      "GUIDE_TEXT": "Per i passi dettagliati di Claude, Codex e Antigravity segui la guida.",
+      "GUIDE_LINK": "Collega un assistente AI",
       "RULES": "Il token si mostra una sola volta alla creazione: conservalo in un luogo sicuro e non condividerlo. Il client può solo leggere le statistiche che il tuo utente può già vedere."
     },
     "CREATE": {
@@ -369,13 +444,28 @@
     "SECRET": {
       "TITLE": "Token creato",
       "INTRO": "Questo è il token «{name}».",
-      "WARNING": "Copialo ora: per sicurezza non verrà mostrato di nuovo. Se lo perdi, revocalo e creane un altro.",
+      "WARNING": "Copialo ora: per sicurezza non verrà mostrato di nuovo. Se lo perdi, revocalo e creane un altro. Attenzione a condivisioni dello schermo e alla cronologia degli appunti.",
       "LABEL": "Token",
       "COPY": "Copia",
       "COPIED": "Token copiato negli appunti.",
       "COPY_FAILED": "Non è stato possibile copiarlo: selezionalo e copialo a mano.",
       "SAVED_CHECK": "Ho copiato e conservato il token",
-      "CLOSE_HINT": "Potrai chiudere questa finestra solo dopo averlo copiato o confermato."
+      "CLOSE_HINT": "Potrai chiudere questa finestra solo dopo averlo copiato o confermato.",
+      "CONFIG_TITLE": "Configurazione pronta",
+      "CONFIG_HINT": "Il token è già inserito: copia il blocco del tuo assistente. Per Claude su claude.ai non serve il token, usa la guida.",
+      "CONFIG_GUIDE_TEXT": "Dopo aver chiuso, trovi la guida completa in Profilo → Collega un assistente AI.",
+      "CONFIG_LABEL": "Assistenti AI",
+      "CONFIG_CLAUDE_CODE": "Claude Code",
+      "CONFIG_CODEX": "Codex",
+      "CONFIG_ANTIGRAVITY": "Antigravity",
+      "CONFIG_CODEX_FILE": "Aggiungi al file ~/.codex/config.toml:",
+      "CONFIG_CODEX_ENV": "Aggiungi questa riga al file ~/.zshrc o ~/.bashrc (non eseguirla solo nel terminale), poi apri un nuovo terminale:",
+      "CONFIG_CODEX_WARNING": "Se tieni i file di configurazione della shell in un repository di dotfiles, non versionare questa riga: contiene il token.",
+      "CONFIG_ANTIGRAVITY_FILE": "Aggiungi dentro «mcpServers» del file ~/.gemini/config/mcp_config.json:",
+      "CONFIG_CLAUDE_CODE_TEXT": "Il modo consigliato è l'autorizzazione dal browser, senza token: nel terminale esegui il comando, poi in Claude Code digita /mcp e scegli «Authenticate» (vedi la guida).",
+      "CONFIG_CLAUDE_CODE_TOKEN_TEXT": "In alternativa, con il token:",
+      "CONFIG_CLAUDE_CODE_WARNING": "Il comando resta nella cronologia della shell e Claude Code salva il token in ~/.claude.json: cancella la riga dalla cronologia. Non aggiungere mai --scope project: scriverebbe il token nel file .mcp.json del repository.",
+      "COPY_BLOCK": "il blocco con il token"
     }
   },
   "FORM": {

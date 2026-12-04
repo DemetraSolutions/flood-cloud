@@ -304,13 +304,14 @@ describe('ProfilePage', () => {
     expect(hrefs).toEqual(['/change-password', '/profile/sessions', '/profile/mcp-grants']);
   });
 
-  it('links to the MCP tokens page only for an SA', async () => {
+  it('links to the MCP tokens page and the connection guide only for an SA', async () => {
     const { root } = await render({ role: 'SA' });
     const hrefs = [...root.querySelectorAll('a')].map((a) => a.getAttribute('href'));
     expect(hrefs).toEqual([
       '/change-password',
       '/profile/sessions',
       '/profile/mcp-tokens',
+      '/profile/mcp-guide',
       '/profile/mcp-grants',
     ]);
   });

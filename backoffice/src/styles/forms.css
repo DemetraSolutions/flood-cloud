@@ -109,3 +109,93 @@ dialog fieldset:not(.bare) > legend {
     box-shadow: none;
   }
 }
+
+/*
+ * Numbered procedure (`ol.step-list`), ported from flood-ai: a round numbered badge on the brand
+ * gradient and the content of the step beside it. The number is a CSS counter drawn in the empty,
+ * decorative badge (`aria-hidden`): no text to translate, and the order stays in the list itself.
+ */
+.step-list {
+  display: flex;
+  counter-reset: step;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.step-list-item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  counter-increment: step;
+}
+
+.step-number {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
+  border-radius: 50%;
+  background: var(--gradient-primary);
+  color: var(--color-on-brand);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+}
+
+.step-number::before {
+  content: counter(step);
+}
+
+.step-content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  padding-block-start: 0.2rem;
+}
+
+.step-content > p {
+  margin: 0;
+}
+
+/*
+ * Code to copy (`.code-block`): the text on the left, scrolling horizontally and never widening
+ * its container, and the copy button (`fc-copy-button`) at the right, aligned to the top. On a
+ * narrow screen the button wraps under the text.
+ */
+.code-block {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-3);
+  min-inline-size: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-md);
+  background: var(--input-bg);
+}
+
+.code-block :is(pre, code) {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--font-size-sm);
+}
+
+.code-block > :is(pre, code) {
+  flex: 1 1 14rem;
+  min-inline-size: 0;
+  overflow-x: auto;
+}
+
+.code-block > pre {
+  white-space: pre;
+}
+
+.code-block > code {
+  white-space: nowrap;
+}

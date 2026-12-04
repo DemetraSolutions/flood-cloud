@@ -42,6 +42,7 @@
       <a fc-button variant="secondary" routerLink="/profile/sessions">{{ 'PROFILE.SESSIONS' | t }}</a>
       @if (session.me()?.role === 'SA') {
         <a fc-button variant="secondary" routerLink="/profile/mcp-tokens">{{ 'PROFILE.MCP_TOKENS' | t }}</a>
+        <a fc-button variant="secondary" routerLink="/profile/mcp-guide">{{ 'PROFILE.MCP_GUIDE' | t }}</a>
       }
       <a fc-button variant="secondary" routerLink="/profile/mcp-grants">{{ 'PROFILE.MCP_GRANTS' | t }}</a>
     </div>

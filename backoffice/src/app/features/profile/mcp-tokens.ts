@@ -10,6 +10,8 @@ import { DEFAULT_LANGUAGE } from '../../core/i18n/language';
 import { TPipe } from '../../core/i18n/t-pipe';
 import { failureMessage } from '../../shared/forms/form-errors';
 import { Button } from '../../shared/ui/button/button';
+import { LinkButton } from '../../shared/ui/button/link-button';
+import { CopyButton } from '../../shared/ui/copy-button/copy-button';
 import { ConfirmDialog } from '../../shared/ui/confirm-dialog/confirm-dialog';
 import { DataTable } from '../../shared/ui/data-table/data-table';
 import { TableColumn } from '../../shared/ui/data-table/data-table.types';
@@ -33,8 +35,8 @@ const STATE_TONES: Readonly<Record<McpTokenState, BadgeTone>> = {
 
 /**
  * Personal MCP tokens of the signed-in SA: the list, the creation (name, lifetime, password; the
- * secret is shown once in a dialog) and the revocation with confirmation. It also explains how
- * to point an MCP client at the server. When the security policy has MCP tokens off (the server
+ * secret is shown once in a dialog) and the revocation with confirmation. It also shows the server
+ * address (with a copy button) and points to the connection guide. When the security policy has MCP tokens off (the server
  * answers `403 FEATURE_DISABLED` on creation) an explanation replaces the create button; the list
  * stays so that existing tokens can still be revoked.
  */
@@ -44,9 +46,11 @@ const STATE_TONES: Readonly<Record<McpTokenState, BadgeTone>> = {
     Button,
     CellTemplate,
     ConfirmDialog,
+    CopyButton,
     DataTable,
     EmptyState,
     ErrorState,
+    LinkButton,
     McpTokenCreate,
     McpTokenSecret,
     PageHeader,
@@ -77,24 +81,11 @@ export class McpTokens {
   protected readonly disabled = signal(false);
   protected readonly createOpen = signal(false);
 
-  /** URL of the MCP endpoint: the API base URL plus `/mcp`. */
-  protected readonly endpoint = computed(() => `${this.config.apiBaseUrl() ?? ''}/mcp`);
-  /** Configuration an MCP client needs, with a placeholder instead of a token. */
-  protected readonly configExample = computed(() =>
-    JSON.stringify(
-      {
-        mcpServers: {
-          flood: {
-            type: 'http',
-            url: this.endpoint(),
-            headers: { Authorization: 'Bearer <TOKEN>' },
-          },
-        },
-      },
-      null,
-      2,
-    ),
-  );
+  /** URL of the MCP endpoint: the API base URL plus `/mcp`; `null` while the base URL is unknown. */
+  protected readonly endpoint = computed(() => {
+    const base = this.config.apiBaseUrl();
+    return base === null ? null : `${base}/mcp`;
+  });
 
   protected readonly columns = computed<TableColumn<McpToken>[]>(() => [
     { key: 'name', header: this.i18n.t('MCP_TOKENS.NAME'), cell: (row) => row.name },

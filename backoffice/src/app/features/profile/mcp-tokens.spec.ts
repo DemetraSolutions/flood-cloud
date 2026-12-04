@@ -136,25 +136,28 @@ describe('McpTokens', () => {
     expect(pending.root.querySelector('fc-empty-state')?.textContent).toContain('MCP_TOKENS.EMPTY');
   });
 
-  it('shows the endpoint (API base plus /mcp) and a configuration example with a placeholder', async () => {
+  it('shows the endpoint (API base plus /mcp) with a copy button and links to the guide', async () => {
     const { root } = await render();
-    expect(root.querySelector('.help dd code')?.textContent).toBe('https://api.test/mcp');
-    const example = JSON.parse(root.querySelector('pre code')!.textContent!);
-    expect(example).toEqual({
-      mcpServers: {
-        flood: {
-          type: 'http',
-          url: 'https://api.test/mcp',
-          headers: { Authorization: 'Bearer <TOKEN>' },
-        },
-      },
-    });
+    const help = root.querySelector('.help')!;
+    expect(help.querySelector('.code-block code')?.textContent).toBe('https://api.test/mcp');
+    expect(help.querySelector('fc-copy-button .visually-hidden')?.textContent).toBe(
+      ' MCP_GUIDE.ENDPOINT.COPY',
+    );
+    expect(help.querySelector('pre')?.getAttribute('aria-labelledby')).toBe('mcp-help-endpoint');
+    expect(help.querySelector('#mcp-help-endpoint')?.textContent).toBe('MCP_TOKENS.HELP.ENDPOINT');
+    expect(help.textContent).toContain('MCP_TOKENS.HELP.RULES');
+    expect(help.textContent).toContain('MCP_TOKENS.HELP.GUIDE_TEXT');
+    const guide = help.querySelector('a[fc-button]')!;
+    expect(guide.getAttribute('href')).toBe('/profile/mcp-guide');
+    expect(guide.textContent).toBe('MCP_TOKENS.HELP.GUIDE_LINK');
+    expect(root.querySelector('pre code')?.textContent).toBe('https://api.test/mcp');
   });
 
-  it('falls back to a relative endpoint while the API base is unknown', async () => {
+  it('shows no endpoint to copy while the API base is unknown', async () => {
     const { fixture, root } = await render([], false);
     await fixture.whenStable();
-    expect(root.querySelector('.help dd code')?.textContent).toBe('/mcp');
+    expect(root.querySelector('.help .code-block')).toBeNull();
+    expect(root.querySelector('.help')?.textContent).toContain('MCP_TOKENS.HELP.RULES');
     // The list could not even be requested: the page says so generically.
     expect(root.querySelector('fc-error-state')?.textContent).toContain('ERRORS.GENERIC.MESSAGE');
   });
