@@ -21,11 +21,11 @@ import { StatsExportApi } from '../stats-export-api';
 import { Guide } from '../stats-guides';
 import {
   AbcClass,
+  AnyViewResponse,
   AbcLine,
   AbcResult,
   GrowthResult,
   MarginsResult,
-  StatsViewResponse,
 } from '../stats-views';
 import { ABC_VIEWS, categoriesViewOf } from './categories-views';
 
@@ -71,7 +71,7 @@ async function open(
     plain: () => backend().expectOne(STATS_QUERY_URL),
     compare: () => backend().expectOne(STATS_COMPARE_URL),
     view: () => backend().expectOne(STATS_VIEW_URL),
-    async answerView(data: StatsViewResponse) {
+    async answerView(data: AnyViewResponse) {
       backend().expectOne(STATS_VIEW_URL).flush(statsStreamText(data));
       await page.settle();
     },

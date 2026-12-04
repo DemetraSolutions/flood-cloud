@@ -198,19 +198,19 @@ const SECURITY_METADATA: Readonly<Record<(typeof SECURITY_ACTIONS)[number], read
   'stats.umDisabled': [],
   // An alert: the user made the last wrong PIN of the day allowed to the UM modality, which is now locked for him until `lockedUntil` (ISO 8601, the end of the UTC day). Someone may be guessing the PIN, which is also the PIN of the point of sale. Resource: the user.
   'stats.umLocked': ['lockedUntil'],
-  // A personal token of the MCP server of the statistics was created by its owner (`name`, `expiresInDays`, `keyHint`: the 4 characters after `fc_mcp_`, never the token), revoked by its owner (`name`, `keyHint`), or revoked in bulk by something that ended
+  // A personal token of the MCP server of the statistics was created by its owner (`name`, `expiresInDays`, `keyHint`: the 4 characters after `fc_mcp_`, never the token, and `customerTrends`: whether he gave it the scope of the customer trends), revoked by its owner (`name`, `keyHint`), or revoked in bulk by something that ended
   // the sessions of the user as well (`reason`, the same codes as `session.revoked`, and `count`; actor: the user or the system). `mcp.tokenRejected` is written only for a token that EXISTS (an unknown one leaves no trace) and is refused (`reason`: `revoked`, `expired`, `policyDisabled`,
   // `userDenied`, `roleNotAllowed`, `scopeMissing`), at most 10 an hour for a token. Resource: the token (the user for the bulk revocation).
-  'mcp.tokenCreated': ['name', 'expiresInDays', 'keyHint'],
+  'mcp.tokenCreated': ['name', 'expiresInDays', 'keyHint', 'customerTrends'],
   'mcp.tokenRevoked': ['name', 'keyHint'],
   'mcp.tokensRevoked': ['reason', 'count'],
   'mcp.tokenRejected': ['reason', 'keyHint'],
   // The OAuth server of the MCP surface. `mcp.oauthClientRegistered`: Claude registered a client (anonymous; `clientName` is the name the client declared, cleaned, never verified, and `redirectHost` the host of its first redirect URI; resource: the client id).
-  // `mcp.oauthGrantCreated`: a group administrator approved the connection of an app (`clientName`, `redirectHost`, `expiresInDays`; resource: the grant). `mcp.oauthConsentDenied`: he refused it (`clientName`, `redirectHost`; resource: the client).
+  // `mcp.oauthGrantCreated`: a group administrator approved the connection of an app (`clientName`, `redirectHost`, `expiresInDays` and `customerTrends`, whether he gave it the scope of the customer trends; resource: the grant). `mcp.oauthConsentDenied`: he refused it (`clientName`, `redirectHost`; resource: the client).
   // `mcp.oauthGrantRevoked`: the grant ended before its time (`reason`: `revokedByOwner`, `revokedByClient`, or one of the reasons of the revocation of the sessions of the user). `mcp.oauthGrantRejected`: an access token of an existing grant was refused on `/mcp`
   // (`reason`, at most 10 an hour per grant). Alerts: `mcp.oauthCodeReuse` (an authorization code was presented twice: the grant and its tokens were revoked) and `mcp.oauthRefreshReuse` (a refresh token already rotated was replayed outside the grace period: the grant was revoked); resource: the grant.
   'mcp.oauthClientRegistered': ['clientName', 'redirectHost'],
-  'mcp.oauthGrantCreated': ['clientName', 'redirectHost', 'expiresInDays'],
+  'mcp.oauthGrantCreated': ['clientName', 'redirectHost', 'expiresInDays', 'customerTrends'],
   'mcp.oauthGrantRevoked': ['reason', 'clientName'],
   'mcp.oauthConsentDenied': ['clientName', 'redirectHost'],
   'mcp.oauthCodeReuse': ['clientName'],

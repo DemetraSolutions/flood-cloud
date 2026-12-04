@@ -300,7 +300,7 @@ describe('the CRM routes: the token the service is given', () => {
     await main.req(token, 'POST', '/groups/' + hex(group.groupId) + '/stats/query', { from: '2026-11-01', to: '2026-11-30', queries: [] });
     const [crm, stats] = main.fake.seen as [(typeof main.fake.seen)[number], (typeof main.fake.seen)[number]];
     assert.equal(stats.context!.um, true, 'the session does have the elevation: the statistics see it');
-    assert.deepEqual(crm.context, { groupId: hex(group.groupId), cluster: 'cluster0', actor: { kind: 'user', id: hex(user), role: 'SA' }, places: 'all', um: false, lang: 'it', family: 'crm', crm: { contactData: true, margin: true, profilingMonths: 12 } });
+    assert.deepEqual(crm.context, { groupId: hex(group.groupId), cluster: 'cluster0', actor: { kind: 'user', id: hex(user), role: 'SA' }, places: 'all', um: false, lang: 'it', userLabels: 'full', customerData: 'full', family: 'crm', crm: { contactData: true, margin: true, profilingMonths: 12 } });
     assert.equal(crm.target, '/internal/v1/crm/customers/stream');
     assert.deepEqual([stats.context!.family, stats.context!.crm], ['stats', null]);
   });

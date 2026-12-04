@@ -1,8 +1,8 @@
 import { OTHERS } from '../semantic/compile.ts';
 import type { QueryResult } from '../semantic/execute.ts';
 import { MAX_LIMIT } from '../semantic/compile.ts';
-import { PRODUCT_FIELDS, figureOf, hasFullCost, pickFields } from './cost.ts';
-import type { ViewRow } from './cost.ts';
+import { PRODUCT_FIELDS, figureOf, hasFullCost, pickFields } from './fields.ts';
+import type { ViewRow } from './fields.ts';
 import { enumParams } from './params.ts';
 import type { OnePeriodView, ViewParams } from './registry-types.ts';
 import { VIEW_TEXTS } from './texts.ts';
@@ -193,6 +193,7 @@ const QUERY = 'abc';
 export const ABC_VIEW: OnePeriodView = {
   id: 'abc',
   sides: 'one',
+  reference: 'none',
   params: enumParams({ measure: { values: ['revenue', 'quantity', 'margin'], default: 'revenue', description: 'What the products are classed by: revenue (line revenue), quantity, margin (at the average cost).' } }),
   filters: { fixed: { freeProduct: 'exclude' }, allowed: [] },
   tables: false,

@@ -1,21 +1,63 @@
 import { TestBed } from '@angular/core/testing';
 import { EMPTY } from 'rxjs';
 import {
+  compareResult,
+  compareRow,
   openStatsPage as open,
   plainText as plain,
+  STATS_COMPARE_URL,
   STATS_GROUP,
   STATS_QUERY_URL,
+  STATS_VIEW_URL,
   statsAnswer,
   statsResult,
   tableCells as cells,
   statsStreamText,
+  viewAnswer,
+  viewCompareAnswer,
 } from '../../../../testing/stats';
-import { backend } from '../../../../testing/api';
+import { API, backend, failStream } from '../../../../testing/api';
 import { StatsExportApi } from '../stats-export-api';
-import { PAYMENTS_VIEWS } from './payments-views';
+import { ShareResult } from '../stats-views';
+import { StatsResult } from '../stats.types';
 
 const BASE = `/groups/${STATS_GROUP}/stats/payments`;
 const P1 = '665f1c2e9b1d4a0012ab3421';
+
+/** The parameters the server answers for the methods and channels by day. */
+const MIX = { mix: 'payments', grain: 'day' } as const;
+
+/** What the view derives when the queries by time have no row: nothing to share. */
+const NO_SERIES: ShareResult = { series: { paymentChannel: null, paymentType: null } };
+
+/** What the view derives (`derive.ts` of the service) from the methods and the channels by day of the test of the share. */
+const SERIES: ShareResult = {
+  series: {
+    paymentChannel: {
+      times: ['2026-11-01', '2026-11-02', '2026-11-03'],
+      lines: [
+        { key: { paymentChannel: 'electronic' }, amounts: [30, 0, 0], shares: [0.75, null, 0] },
+        { key: { paymentChannel: 'cash' }, amounts: [10, 0, 15], shares: [0.25, null, 1] },
+      ],
+      cut: false,
+    },
+    paymentType: {
+      times: ['2026-11-01'],
+      lines: [
+        { key: { paymentType: null }, amounts: [15], shares: [0.75] },
+        { key: { paymentType: 'c1', paymentTypeLabel: 'Satispay' }, amounts: [5], shares: [0.25] },
+      ],
+      cut: false,
+    },
+  },
+};
+
+/** The answer of the view with these answers of the queries of the page (side B, `tables`). */
+const served = (
+  tables: Readonly<Record<string, StatsResult>>,
+  result: ShareResult | null = NO_SERIES,
+  params: Readonly<Record<string, string>> = MIX,
+) => viewAnswer('shareSeries', result, params, tables);
 
 describe('Payments', () => {
   afterEach(() => {
@@ -24,7 +66,7 @@ describe('Payments', () => {
   });
 
   it('has a tab per view, in the URL, and opens on the methods', async () => {
-    const { root, request } = await open(BASE);
+    const { root, view, settle } = await open(BASE);
     expect([...root.querySelectorAll('[role=tab]')].map((tab) => tab.textContent!.trim())).toEqual([
       'STATS.PAYMENTS.TAB.methods',
       'STATS.PAYMENTS.TAB.invoices',
@@ -36,13 +78,29 @@ describe('Payments', () => {
     expect(root.querySelector('[role=tabpanel]')!.getAttribute('aria-labelledby')).toBe(
       root.querySelector('[role=tab][aria-selected=true]')!.id,
     );
-    const sent = request();
-    expect(sent.request.body).toMatchObject({ queries: PAYMENTS_VIEWS.methods.queries });
-    sent.flush(statsStreamText(statsAnswer({})));
+    view().flush(statsStreamText(served({})));
+    await settle();
+  });
+
+  it('asks the methods in one request, the view of the mixes with the answers of the queries, never the queries', async () => {
+    const { view, settle, root } = await open(`${BASE}?period=today`);
+    const sent = view();
+    // The perimeter of the page, the view and its parameters, the raw answers; no queries, no filters.
+    expect(sent.request.body).toEqual({
+      view: 'shareSeries',
+      params: { mix: 'payments', grain: 'day' },
+      period: 'today',
+      tables: true,
+    });
+    backend().expectNone(STATS_QUERY_URL);
+    backend().expectNone(STATS_COMPARE_URL);
+    sent.flush(statsStreamText(served({})));
+    await settle();
+    expect(root.querySelector('.sections')!.getAttribute('aria-busy')).not.toBe('true');
   });
 
   describe('the methods', () => {
-    const ANSWER = statsAnswer({
+    const ANSWER = served({
       methodType: statsResult(
         [
           { paymentChannel: 'cash', documentType: 'receipt', paymentAmount: 30 },
@@ -108,8 +166,8 @@ describe('Payments', () => {
     });
 
     it('draws the methods by type of document with every method and the sums, the pie of the methods and the note', async () => {
-      const { answer, section } = await open(BASE);
-      await answer(ANSWER);
+      const { answerView, section } = await open(BASE);
+      await answerView(ANSWER);
       const pivot = section('STATS.SECTION.METHOD_TYPE');
       expect(pivot.querySelector('.note')!.textContent).toBe('STATS.SECTION.METHODS_NOTE');
       expect(
@@ -145,9 +203,9 @@ describe('Payments', () => {
     });
 
     it('adds the column of the quotes only when the answer has them', async () => {
-      const { answer, section } = await open(BASE);
-      await answer(
-        statsAnswer({
+      const { answerView, section } = await open(BASE);
+      await answerView(
+        served({
           methodType: statsResult(
             [{ paymentChannel: 'cash', documentType: 'quote', paymentAmount: 7 }],
             {},
@@ -162,8 +220,8 @@ describe('Payments', () => {
     });
 
     it('draws the channels by their current name and the stores by channel (none, deleted)', async () => {
-      const { answer, section } = await open(BASE);
-      await answer(ANSWER);
+      const { answerView, section } = await open(BASE);
+      await answerView(ANSWER);
       expect(section('STATS.SECTION.CHANNELS').querySelector('fc-chart')).not.toBeNull();
       expect(cells(section('STATS.SECTION.PLACE_CHANNEL'))).toEqual([
         ['Bar Roma', 'STATS.PAYMENT_TYPE.NONE', '2', '66,7%', '8,00 €'],
@@ -172,8 +230,8 @@ describe('Payments', () => {
     });
 
     it('draws the specific payments with their type: cash and electronic translated, any other as it is', async () => {
-      const { answer, section } = await open(BASE);
-      await answer(ANSWER);
+      const { answerView, section } = await open(BASE);
+      await answerView(ANSWER);
       expect(section('STATS.SECTION.SPECIFIC').querySelector('fc-chart')).not.toBeNull();
       const table = section('STATS.SECTION.PLACE_SPECIFIC');
       expect(cells(table)).toEqual([
@@ -185,10 +243,10 @@ describe('Payments', () => {
 
     it('exports the pivot as a table of its query, with the names of the methods and of the documents', async () => {
       const download = vi.fn(() => EMPTY);
-      const { answer, root, settle } = await open(BASE, [
+      const { answerView, root, settle } = await open(BASE, [
         { provide: StatsExportApi, useValue: { download } },
       ]);
-      await answer(ANSWER);
+      await answerView(ANSWER);
       root.querySelector<HTMLButtonElement>('fc-stats-export button')!.click();
       await settle();
       root.querySelectorAll<HTMLButtonElement>('fc-stats-export .entries button')[1].click();
@@ -412,56 +470,36 @@ describe('Payments', () => {
       [...block.querySelectorAll('fc-chart tbody tr')].map((row) =>
         [...row.children].map((cell) => plain(cell.textContent!.trim())),
       );
+    const heads = (block: Element) =>
+      [...block.querySelectorAll('fc-chart thead th')].map((cell) => cell.textContent!.trim());
 
-    it('asks for the methods and the channels by day, week or month, as the granularity says', async () => {
+    it('asks the view with the granularity as a parameter: by day, week or month', async () => {
       const day = await open(BASE);
-      const queries = (day.request().request.body as { queries: { id: string }[] }).queries;
-      expect(queries.find((query) => query.id === 'methodTime')).toEqual({
-        id: 'methodTime',
-        measures: ['paymentAmount'],
-        dimensions: ['day', 'paymentChannel'],
+      expect(day.view().request.body).toEqual({
+        view: 'shareSeries',
+        params: { mix: 'payments', grain: 'day' },
+        period: 'thisMonth',
+        tables: true,
       });
-      expect(queries.find((query) => query.id === 'typeTime')).toEqual({
-        id: 'typeTime',
-        measures: ['revenue'],
-        dimensions: ['day', 'paymentType'],
+      TestBed.resetTestingModule();
+      const week = await open(`${BASE}?grain=week`);
+      expect(week.view().request.body).toMatchObject({
+        params: { mix: 'payments', grain: 'week' },
       });
       TestBed.resetTestingModule();
       const month = await open(`${BASE}?grain=month`);
-      const monthly = (
-        month.request().request.body as { queries: { id: string; dimensions: string[] }[] }
-      ).queries;
-      expect(monthly.find((query) => query.id === 'methodTime')!.dimensions).toEqual([
-        'month',
-        'paymentChannel',
-      ]);
-      expect(monthly.find((query) => query.id === 'typeTime')!.dimensions).toEqual([
-        'month',
-        'paymentType',
-      ]);
+      expect(month.view().request.body).toMatchObject({
+        params: { mix: 'payments', grain: 'month' },
+      });
+      backend().expectNone(STATS_QUERY_URL);
     });
 
     it('draws each period as 100%, with the amounts, and no area for a period with nothing', async () => {
-      const { answer, section, root } = await open(BASE);
-      await answer(
-        statsAnswer({
-          methodTime: statsResult([
-            { day: '2026-11-01', paymentChannel: 'cash', paymentAmount: 10 },
-            { day: '2026-11-01', paymentChannel: 'electronic', paymentAmount: 30 },
-            { day: '2026-11-02', paymentChannel: 'cash', paymentAmount: 0 },
-            { day: '2026-11-03', paymentChannel: 'cash', paymentAmount: 15 },
-          ]),
-          typeTime: statsResult([
-            { day: '2026-11-01', paymentType: 'c1', paymentTypeLabel: 'Satispay', revenue: 5 },
-            { day: '2026-11-01', paymentType: null, revenue: 15 },
-          ]),
-        }),
-      );
+      const { answerView, section, root } = await open(BASE);
+      await answerView(served({}, SERIES));
       const methods = section('STATS.SECTION.METHOD_SHARE_TIME');
       expect(methods.querySelector('.note')!.textContent).toBe('STATS.SECTION.SHARE_TIME_NOTE');
-      expect(
-        [...methods.querySelectorAll('fc-chart thead th')].map((cell) => cell.textContent!.trim()),
-      ).toEqual([
+      expect(heads(methods)).toEqual([
         'CHART.CATEGORY',
         'STATS.CODE.paymentChannel.electronic',
         'STATS.CODE.paymentChannel.cash',
@@ -473,18 +511,100 @@ describe('Payments', () => {
       ]);
       const channels = section('STATS.SECTION.CHANNEL_SHARE_TIME');
       expect(rows(channels)).toEqual([['1 nov 2026', '75% (15,00 €)', '25% (5,00 €)']]);
-      expect(
-        [...channels.querySelectorAll('fc-chart thead th')].map((cell) => cell.textContent!.trim()),
-      ).toEqual(['CHART.CATEGORY', 'STATS.PAYMENT_TYPE.NONE', 'Satispay']);
+      expect(heads(channels)).toEqual(['CHART.CATEGORY', 'STATS.PAYMENT_TYPE.NONE', 'Satispay']);
+      expect(methods.querySelector('.note + .note, p.note ~ p.note')).toBeNull();
       expect(root.querySelector('fc-stats-export')).not.toBeNull();
+    });
+
+    it('names the periods of the month granularity as months, and says when the series was cut', async () => {
+      const { answerView, section } = await open(`${BASE}?grain=month`);
+      await answerView(
+        served(
+          {},
+          {
+            series: {
+              paymentChannel: {
+                times: ['2026-10', '2026-11'],
+                lines: [
+                  { key: { paymentChannel: 'cash' }, amounts: [10, 30], shares: [1, 0.75] },
+                  { key: { paymentChannel: 'electronic' }, amounts: [0, 10], shares: [0, 0.25] },
+                ],
+                cut: true,
+              },
+              paymentType: null,
+            },
+          },
+          { mix: 'payments', grain: 'month' },
+        ),
+      );
+      const methods = section('STATS.SECTION.METHOD_SHARE_TIME');
+      expect(rows(methods)).toEqual([
+        ['Ott 2026', '100% (10,00 €)', '0% (0,00 €)'],
+        ['Nov 2026', '75% (30,00 €)', '25% (10,00 €)'],
+      ]);
+      expect([...methods.querySelectorAll('.note')].map((note) => note.textContent)).toEqual([
+        'STATS.SECTION.SHARE_TIME_NOTE',
+        'STATS.SERIES.CUT',
+      ]);
+      // The series that was not cut says nothing.
+      expect(section('STATS.SECTION.CHANNEL_SHARE_TIME').textContent).not.toContain(
+        'STATS.SERIES.CUT',
+      );
+    });
+
+    it('draws nothing to share when the server has no row for the series', async () => {
+      const { answerView, section } = await open(BASE);
+      await answerView(served({}, NO_SERIES));
+      for (const title of ['STATS.SECTION.METHOD_SHARE_TIME', 'STATS.SECTION.CHANNEL_SHARE_TIME']) {
+        expect(rows(section(title))).toEqual([]);
+        expect(section(title).textContent).not.toContain('STATS.SERIES.CUT');
+      }
+    });
+
+    it('has the CSV of the shares of each block: a row per period and series, with the amount and the share', async () => {
+      const saveText = vi.fn();
+      const { answerView, section, settle } = await open(BASE, [
+        { provide: StatsExportApi, useValue: { saveText } },
+      ]);
+      await answerView(served({}, SERIES));
+      const save = async (title: string) => {
+        section(title)
+          .querySelector<HTMLButtonElement>('fc-widget-card header .actions button:last-of-type')!
+          .click();
+        await settle();
+        const [text, type, name] = saveText.mock.calls.at(-1) as [string, string, string];
+        return { lines: text.replace('﻿', '').split('\r\n'), type, name };
+      };
+      const methods = await save('STATS.SECTION.METHOD_SHARE_TIME');
+      expect(methods.type).toBe('text/csv;charset=utf-8');
+      expect(methods.name).toMatch(/^stats-.*\.csv$/);
+      expect(methods.lines.slice(4)).toEqual([
+        '"STATS.SECTION.METHOD_SHARE_TIME"',
+        '"STATS.COLUMN.day";"STATS.COLUMN.paymentChannel";"STATS.COLUMN.paymentAmount";"STATS.ABC.SHARE"',
+        '"1 nov 2026";"STATS.CODE.paymentChannel.electronic";30,00;75,00',
+        '"1 nov 2026";"STATS.CODE.paymentChannel.cash";10,00;25,00',
+        '"2 nov 2026";"STATS.CODE.paymentChannel.electronic";0,00;',
+        '"2 nov 2026";"STATS.CODE.paymentChannel.cash";0,00;',
+        '"3 nov 2026";"STATS.CODE.paymentChannel.electronic";0,00;0,00',
+        '"3 nov 2026";"STATS.CODE.paymentChannel.cash";15,00;100,00',
+        '',
+      ]);
+      const channels = await save('STATS.SECTION.CHANNEL_SHARE_TIME');
+      expect(channels.lines.slice(4)).toEqual([
+        '"STATS.SECTION.CHANNEL_SHARE_TIME"',
+        '"STATS.COLUMN.day";"STATS.COLUMN.paymentType";"STATS.COLUMN.revenue";"STATS.ABC.SHARE"',
+        '"1 nov 2026";"STATS.PAYMENT_TYPE.NONE";15,00;75,00',
+        '"1 nov 2026";"Satispay";5,00;25,00',
+        '',
+      ]);
     });
 
     it('is not in the file of the methods: its queries are read, but no section of it is', async () => {
       const download = vi.fn(() => EMPTY);
-      const { answer, root, settle } = await open(BASE, [
+      const { answerView, root, settle } = await open(BASE, [
         { provide: StatsExportApi, useValue: { download } },
       ]);
-      await answer(statsAnswer({}));
+      await answerView(served({}));
       root.querySelector<HTMLButtonElement>('fc-stats-export button')!.click();
       await settle();
       root.querySelectorAll<HTMLButtonElement>('fc-stats-export .entries button')[2]!.click();
@@ -498,19 +618,110 @@ describe('Payments', () => {
     });
   });
 
+  describe('against the reference period', () => {
+    const REFERENCE = 'previous';
+
+    it('asks one request with the reference, the same view and the answers of the queries, never a comparison', async () => {
+      const { view, settle } = await open(`${BASE}?period=today&vs=`);
+      const sent = view();
+      expect(sent.request.body).toEqual({
+        view: 'shareSeries',
+        params: { mix: 'payments', grain: 'day' },
+        period: 'today',
+        reference: REFERENCE,
+        tables: true,
+      });
+      backend().expectNone(STATS_COMPARE_URL);
+      backend().expectNone(STATS_QUERY_URL);
+      sent.flush(statsStreamText(viewCompareAnswer('shareSeries', null, {}, undefined, MIX)));
+      await settle();
+    });
+
+    it('draws side B and what changed against A in the tables, and the shares of B only', async () => {
+      const { answerView, section } = await open(`${BASE}?vs=`);
+      await answerView(
+        viewCompareAnswer(
+          'shareSeries',
+          SERIES,
+          {
+            placeChannel: compareResult(
+              [
+                compareRow(
+                  { place: P1, placeLabel: 'Bar Roma', paymentType: 'c9' },
+                  { salesCount: [2, 3], revenue: [10, 15] },
+                ),
+              ],
+              { salesCount: [2, 3], revenue: [10, 15] },
+            ),
+          },
+          NO_SERIES,
+          MIX,
+        ),
+      );
+      const table = section('STATS.SECTION.PLACE_CHANNEL');
+      expect(cells(table)).toEqual([
+        ['Bar Roma', 'STATS.PAYMENT_TYPE.DELETED', '3', '100%', '▲ +50%', '15,00 €▲ +50%'],
+      ]);
+      // The mix over time is the one of the period of the page: the reference adds no series to it.
+      expect(
+        [...section('STATS.SECTION.METHOD_SHARE_TIME').querySelectorAll('fc-chart thead th')].map(
+          (cell) => cell.textContent!.trim(),
+        ),
+      ).toEqual([
+        'CHART.CATEGORY',
+        'STATS.CODE.paymentChannel.electronic',
+        'STATS.CODE.paymentChannel.cash',
+      ]);
+    });
+  });
+
+  describe('while it works and when it fails', () => {
+    it('shows the extraction in every card until the answer comes', async () => {
+      const { view, settle, root } = await open(BASE);
+      const sent = view();
+      expect(root.querySelector('.sections')!.getAttribute('aria-busy')).toBe('true');
+      expect(root.querySelectorAll('fc-stats-section fc-stats-extraction-status')).toHaveLength(
+        root.querySelectorAll('fc-stats-section').length,
+      );
+      sent.flush(statsStreamText(served({}, SERIES)));
+      await settle();
+      expect(root.querySelector('fc-stats-extraction-status')).toBeNull();
+    });
+
+    it('is empty without an answer and says the error of the server with "Riprova", which asks the view again', async () => {
+      const { root, settle, section } = await open(BASE);
+      expect(section('STATS.SECTION.METHOD_TYPE').querySelector('fc-empty-state')).not.toBeNull();
+      failStream(backend(), STATS_VIEW_URL.slice(API.length), 'VALIDATION_ERROR', {
+        headers: { 'X-Request-Id': 'req-pay' },
+      });
+      await settle();
+      const card = root.querySelector('fc-stats-section')!;
+      expect(card.querySelector('.error-text')!.textContent).toBe('STATS.ERROR.VALIDATION');
+      expect(card.querySelector('.request-id')!.textContent).toContain('req-pay');
+      card.querySelector<HTMLButtonElement>('.state button')!.click();
+      await settle();
+      backend()
+        .expectOne(STATS_VIEW_URL)
+        .flush(statsStreamText(served({}, SERIES)));
+      await settle();
+      expect(root.querySelector('.error-text')).toBeNull();
+    });
+  });
+
   it('opens on the methods for a tab that does not exist', async () => {
-    const { request, root } = await open(`${BASE}?tab=nope`);
-    expect((request().request.body as { queries: { id: string }[] }).queries[0].id).toBe(
-      'methodType',
-    );
+    const { view, root, settle } = await open(`${BASE}?tab=nope`);
+    const sent = view();
+    expect(sent.request.body).toMatchObject({ view: 'shareSeries' });
+    sent.flush(statsStreamText(served({})));
+    await settle();
     expect(root.querySelector('[role=tab][aria-selected=true]')!.textContent!.trim()).toBe(
       'STATS.PAYMENTS.TAB.methods',
     );
   });
 
   it('changes the tab in the URL and reads that tab', async () => {
-    const { root, request, settle, answer } = await open(BASE);
-    await answer(statsAnswer({}));
+    const { root, request, settle, answerView } = await open(BASE);
+    await answerView(served({}));
     root
       .querySelectorAll<HTMLButtonElement>('[role=tab]')[1]
       .dispatchEvent(new MouseEvent('click', { bubbles: true }));

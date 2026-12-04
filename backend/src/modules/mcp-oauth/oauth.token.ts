@@ -9,7 +9,7 @@ import type { McpUserDeps } from '../mcp/mcp.user.ts';
 import type { UsersRepository } from '../users/users.repository.ts';
 import type { OAuthClientsRepository } from './oauth-clients.repository.ts';
 import type { OAuthGrant, OAuthGrantsRepository, OAuthTokenHashes } from './oauth-grants.repository.ts';
-import { MCP_OAUTH_SCOPE, OAUTH_ACCESS_TTL_SECONDS, OAUTH_TOKEN_REQUESTS_PER_GRANT } from './oauth.constants.ts';
+import { parseScope, OAUTH_ACCESS_TTL_SECONDS, OAUTH_TOKEN_REQUESTS_PER_GRANT } from './oauth.constants.ts';
 import { OAuthError } from './oauth.errors.ts';
 import type { GrantEvents } from './oauth.grant-events.ts';
 import { formParameters, noStore, s256 } from './oauth.http.ts';
@@ -70,12 +70,13 @@ export function createTokenHandler(deps: TokenDeps): (req: Request, res: Respons
     const accessExpiresAt = new Date(Math.min(now.getTime() + OAUTH_ACCESS_TTL_SECONDS * 1000, grant.expiresAt.getTime()));
     return { access, refresh, hashes: { accessHash: hashSecret(access), accessExpiresAt, refreshHash: hashSecret(refresh), now } };
   };
-  const respond = (issued: ReturnType<typeof issue>, now: Date): TokenResponse => ({
+  const respond = (issued: ReturnType<typeof issue>, now: Date, grant: Pick<OAuthGrant, 'scope'>): TokenResponse => ({
     access_token: issued.access,
     token_type: 'Bearer',
     expires_in: Math.max(1, Math.floor((issued.hashes.accessExpiresAt.getTime() - now.getTime()) / 1000)),
     refresh_token: issued.refresh,
-    scope: MCP_OAUTH_SCOPE,
+    // What the user granted, which may be less than what the client asked for (RFC 6749 section 5.1).
+    scope: grant.scope,
   });
   /** The user is judged as `/mcp` judges him: an account that is no longer allowed ends the grant, the switch turned off does not (it can be turned on again). */
   const judgeUser = async (grant: OAuthGrant, client: ClientContext): Promise<void> => {
@@ -92,9 +93,9 @@ export function createTokenHandler(deps: TokenDeps): (req: Request, res: Respons
       throw new OAuthError('invalid_grant', 'The grant is not valid');
     }
   };
-  /** The optional `scope` and `resource` of a request: when given they must be the ones of the grant. */
+  /** The optional `scope` and `resource` of a request: a scope must be a valid one (the answer says what the grant holds, which may be less), the resource the one of the grant. */
   const checkTargets = (parameters: Readonly<Record<string, string>>, grant: Pick<OAuthGrant, 'resource'>): void => {
-    if (parameters['scope'] !== undefined && parameters['scope'] !== MCP_OAUTH_SCOPE) {
+    if (parameters['scope'] !== undefined && parseScope(parameters['scope']) === null) {
       throw new OAuthError('invalid_scope', 'The scope is not valid');
     }
     if (parameters['resource'] !== undefined && parameters['resource'] !== grant.resource) {
@@ -155,7 +156,7 @@ export function createTokenHandler(deps: TokenDeps): (req: Request, res: Respons
       throw new OAuthError('invalid_grant', 'The grant is not valid');
     }
     await clients.markUsed(clientId, now);
-    return respond(issued, now);
+    return respond(issued, now, grant);
   };
   const refreshToken = async (parameters: Readonly<Record<string, string>>, clientId: string, now: Date, client: ClientContext): Promise<TokenResponse> => {
     if (parameters['refresh_token'] === undefined) {
@@ -190,7 +191,7 @@ export function createTokenHandler(deps: TokenDeps): (req: Request, res: Respons
       throw new OAuthError('invalid_grant', 'The grant is not valid');
     }
     await clients.markUsed(clientId, now);
-    return respond(issued, now);
+    return respond(issued, now, grant);
   };
   return async (req, res) => {
     noStore(res);

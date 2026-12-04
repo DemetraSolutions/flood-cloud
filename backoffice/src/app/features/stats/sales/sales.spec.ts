@@ -1,24 +1,220 @@
 import { TestBed } from '@angular/core/testing';
 import { EMPTY, Subject, throwError } from 'rxjs';
 import { HttpEventType } from '@angular/common/http';
-import { backend } from '../../../../testing/api';
+import { API, backend, failStream } from '../../../../testing/api';
 import {
+  cardControl,
+  compareAnswer,
+  compareResult,
+  compareRow,
   openStats,
+  STATS_COMPARE_URL,
   STATS_GROUP,
   STATS_QUERY_URL,
+  STATS_VIEW_URL,
   statsAnswer,
   statsResult,
   statsStreamText,
+  viewAnswer,
+  viewCompareAnswer,
 } from '../../../../testing/stats';
 import { ApiError } from '../../../core/api/api-error';
 import { ToastService } from '../../../shared/ui/toast/toast.service';
 import { StatsExportApi } from '../stats-export-api';
 import { StatsProgress } from '../stats-stream';
+import { AnyViewResponse, DailyResult } from '../stats-views';
+import { StatsRow } from '../stats.types';
 import { SALES_VIEWS } from './sales-views';
 
 const BASE = `/groups/${STATS_GROUP}/stats/sales`;
 const P1 = '665f1c2e9b1d4a0012ab3421';
 const P2 = '665f1c2e9b1d4a0012ab3422';
+
+/**
+ * What the view `salesByDay` derives (`derive.ts` of the service) from the answers of the query by
+ * day of each test: the days with their moving average and the calendar of the period.
+ */
+/** A single day, 17 November, as the whole period. */
+const DAY_ONE: DailyResult = {
+  measure: 'revenue',
+  window: 7,
+  period: { from: '2026-11-17', to: '2026-11-17' },
+  days: [{ day: '2026-11-17', value: 40, average: null }],
+  calendar: {
+    weeks: ['2026-11-16'],
+    rows: [[null], [{ day: '2026-11-17', value: 40 }], [null], [null], [null], [null], [null]],
+  },
+};
+
+/** Three days (1, 7 and 9 November) over 1 to 28 November: four weeks and a day, the first of them starting on Sunday the 1st. */
+const DAYS_28: DailyResult = {
+  measure: 'revenue',
+  window: 7,
+  period: { from: '2026-11-01', to: '2026-11-28' },
+  days: [
+    { day: '2026-11-01', value: 7, average: null },
+    { day: '2026-11-07', value: 14, average: 3 },
+    { day: '2026-11-09', value: 7, average: 3 },
+  ],
+  calendar: {
+    weeks: ['2026-10-26', '2026-11-02', '2026-11-09', '2026-11-16', '2026-11-23'],
+    rows: [
+      [
+        null,
+        { day: '2026-11-02', value: 0 },
+        { day: '2026-11-09', value: 7 },
+        { day: '2026-11-16', value: 0 },
+        { day: '2026-11-23', value: 0 },
+      ],
+      [
+        null,
+        { day: '2026-11-03', value: 0 },
+        { day: '2026-11-10', value: 0 },
+        { day: '2026-11-17', value: 0 },
+        { day: '2026-11-24', value: 0 },
+      ],
+      [
+        null,
+        { day: '2026-11-04', value: 0 },
+        { day: '2026-11-11', value: 0 },
+        { day: '2026-11-18', value: 0 },
+        { day: '2026-11-25', value: 0 },
+      ],
+      [
+        null,
+        { day: '2026-11-05', value: 0 },
+        { day: '2026-11-12', value: 0 },
+        { day: '2026-11-19', value: 0 },
+        { day: '2026-11-26', value: 0 },
+      ],
+      [
+        null,
+        { day: '2026-11-06', value: 0 },
+        { day: '2026-11-13', value: 0 },
+        { day: '2026-11-20', value: 0 },
+        { day: '2026-11-27', value: 0 },
+      ],
+      [
+        null,
+        { day: '2026-11-07', value: 14 },
+        { day: '2026-11-14', value: 0 },
+        { day: '2026-11-21', value: 0 },
+        { day: '2026-11-28', value: 0 },
+      ],
+      [
+        { day: '2026-11-01', value: 7 },
+        { day: '2026-11-08', value: 0 },
+        { day: '2026-11-15', value: 0 },
+        { day: '2026-11-22', value: 0 },
+        null,
+      ],
+    ],
+  },
+};
+
+/** The days of side B of a comparison (1 to 3 November), and the ones of its reference A (1 to 4 October). */
+const DAYS_B: DailyResult = {
+  measure: 'revenue',
+  window: 7,
+  period: { from: '2026-11-01', to: '2026-11-03' },
+  days: [
+    { day: '2026-11-01', value: 5, average: null },
+    { day: '2026-11-02', value: 25, average: null },
+    { day: '2026-11-03', value: 7, average: null },
+  ],
+  calendar: {
+    weeks: ['2026-10-26', '2026-11-02'],
+    rows: [
+      [null, { day: '2026-11-02', value: 25 }],
+      [null, { day: '2026-11-03', value: 7 }],
+      [null, null],
+      [null, null],
+      [null, null],
+      [null, null],
+      [{ day: '2026-11-01', value: 5 }, null],
+    ],
+  },
+};
+const DAYS_A: DailyResult = {
+  measure: 'revenue',
+  window: 7,
+  period: { from: '2026-10-01', to: '2026-10-04' },
+  days: [
+    { day: '2026-10-01', value: 10, average: null },
+    { day: '2026-10-02', value: 20, average: null },
+    { day: '2026-10-04', value: 3, average: null },
+  ],
+  calendar: {
+    weeks: ['2026-09-28'],
+    rows: [
+      [null],
+      [null],
+      [null],
+      [{ day: '2026-10-01', value: 10 }],
+      [{ day: '2026-10-02', value: 20 }],
+      [{ day: '2026-10-03', value: 0 }],
+      [{ day: '2026-10-04', value: 3 }],
+    ],
+  },
+};
+
+/** Two days (7 and 9 November) over 2 to 28 November: 27 days. */
+const DAYS_27: DailyResult = {
+  measure: 'revenue',
+  window: 7,
+  period: { from: '2026-11-02', to: '2026-11-28' },
+  days: [
+    { day: '2026-11-07', value: 14, average: null },
+    { day: '2026-11-09', value: 7, average: 3 },
+  ],
+  calendar: {
+    weeks: ['2026-11-02', '2026-11-09', '2026-11-16', '2026-11-23'],
+    rows: [
+      [
+        { day: '2026-11-02', value: 0 },
+        { day: '2026-11-09', value: 7 },
+        { day: '2026-11-16', value: 0 },
+        { day: '2026-11-23', value: 0 },
+      ],
+      [
+        { day: '2026-11-03', value: 0 },
+        { day: '2026-11-10', value: 0 },
+        { day: '2026-11-17', value: 0 },
+        { day: '2026-11-24', value: 0 },
+      ],
+      [
+        { day: '2026-11-04', value: 0 },
+        { day: '2026-11-11', value: 0 },
+        { day: '2026-11-18', value: 0 },
+        { day: '2026-11-25', value: 0 },
+      ],
+      [
+        { day: '2026-11-05', value: 0 },
+        { day: '2026-11-12', value: 0 },
+        { day: '2026-11-19', value: 0 },
+        { day: '2026-11-26', value: 0 },
+      ],
+      [
+        { day: '2026-11-06', value: 0 },
+        { day: '2026-11-13', value: 0 },
+        { day: '2026-11-20', value: 0 },
+        { day: '2026-11-27', value: 0 },
+      ],
+      [
+        { day: '2026-11-07', value: 14 },
+        { day: '2026-11-14', value: 0 },
+        { day: '2026-11-21', value: 0 },
+        { day: '2026-11-28', value: 0 },
+      ],
+      [
+        { day: '2026-11-08', value: 0 },
+        { day: '2026-11-15', value: 0 },
+        { day: '2026-11-22', value: 0 },
+        null,
+      ],
+    ],
+  },
+};
 
 /** Intl separates the amount and the symbol with a non-breaking space: compare with a plain one. */
 const plain = (text: string) => text.replace(/[  ]/g, ' ');
@@ -29,6 +225,22 @@ async function open(url: string, providers: Parameters<typeof openStats>[1] = {}
     ...page,
     /** The request of the page. */
     request: () => backend().expectOne(STATS_QUERY_URL),
+    /** The request of a page that is a view of the server. */
+    view: () => backend().expectOne(STATS_VIEW_URL),
+    /** The comparison of a page that compares its queries. */
+    compare: () => backend().expectOne(STATS_COMPARE_URL),
+    /** Answers the view of the page. */
+    async answerView(data: AnyViewResponse) {
+      backend().expectOne(STATS_VIEW_URL).flush(statsStreamText(data));
+      await page.settle();
+    },
+    /** Picks an option of the control of a card. */
+    async pick(label: string, value: string) {
+      const select = cardControl(page.root, label)!;
+      select.value = value;
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+      await page.settle();
+    },
     async answer(body: ReturnType<typeof statsAnswer>) {
       backend().expectOne(STATS_QUERY_URL).flush(statsStreamText(body));
       await page.settle();
@@ -282,26 +494,60 @@ describe('Sales', () => {
   });
 
   describe('the days', () => {
+    /** The answer of the view for the days of a period (the rows of the query by day, and what the view derived from them). */
+    const served = (
+      rows: readonly StatsRow[],
+      totals: Record<string, number | null>,
+      result: DailyResult | null,
+      period = result?.period ?? { from: '2026-11-01', to: '2026-11-28' },
+    ) => ({
+      ...viewAnswer('salesByDay', result, {}, { daily: statsResult(rows, totals) }),
+      meta: statsAnswer({}, { period }).meta,
+    });
+    const DAYS = [
+      { day: '2026-11-01', revenue: 7 },
+      { day: '2026-11-07', revenue: 14 },
+      { day: '2026-11-09', revenue: 7 },
+    ];
+    const chartRows = (block: Element) =>
+      [...block.querySelectorAll('fc-chart tbody tr')].map((row) =>
+        [...row.children].map((cell) => plain(cell.textContent!.trim())),
+      );
+
+    it('asks the view with the answer of the query by day in one request, never the query or the comparison', async () => {
+      const { view, settle, section } = await open(`${BASE}?tab=daily&period=today`);
+      const sent = view();
+      // The perimeter of the page and the answers of the queries; no parameters, no queries, no filters.
+      expect(sent.request.body).toEqual({ view: 'salesByDay', period: 'today', tables: true });
+      backend().expectNone(STATS_QUERY_URL);
+      backend().expectNone(STATS_COMPARE_URL);
+      // The days have no calendar before the answer says the period.
+      expect(section('STATS.SECTION.DAY_CALENDAR')).toBeUndefined();
+      sent.flush(statsStreamText(served(DAYS, { revenue: 28 }, DAYS_28)));
+      await settle();
+      expect(section('STATS.SECTION.DAY_CALENDAR')).toBeDefined();
+    });
+
     it('draws the sold by day with the refunds and the canceled sales, with totals', async () => {
-      const { answer, section } = await open(`${BASE}?tab=daily`);
-      await answer(
-        statsAnswer({
-          daily: statsResult(
-            [
-              {
-                day: '2026-11-17',
-                salesCount: 4,
-                averageTicket: 10,
-                revenue: 40,
-                refundCount: 0,
-                refundAmount: 0,
-                canceledCount: 1,
-                canceledAmount: 9,
-              },
-            ],
-            { salesCount: 4, averageTicket: 10, revenue: 40, canceledCount: 1, canceledAmount: 9 },
-          ),
-        }),
+      const { answerView, section } = await open(`${BASE}?tab=daily`);
+      await answerView(
+        served(
+          [
+            {
+              day: '2026-11-17',
+              salesCount: 4,
+              averageTicket: 10,
+              revenue: 40,
+              refundCount: 0,
+              refundAmount: 0,
+              canceledCount: 1,
+              canceledAmount: 9,
+            },
+          ],
+          { salesCount: 4, averageTicket: 10, revenue: 40, canceledCount: 1, canceledAmount: 9 },
+          DAY_ONE,
+          { from: '2026-11-01', to: '2026-11-30' },
+        ),
       );
       const block = section('STATS.SECTION.BY_DAY');
       expect(cells(block)).toEqual([
@@ -314,23 +560,14 @@ describe('Sales', () => {
         '40,00 €',
       ]);
       expect(block.querySelector('fc-chart')).not.toBeNull();
+      // The only day has no average: the window would reach before the period.
+      expect(chartRows(block)).toEqual([['17 nov 2026', '40,00 €', '–']]);
     });
 
-    const DAYS = [
-      { day: '2026-11-01', revenue: 7 },
-      { day: '2026-11-07', revenue: 14 },
-      { day: '2026-11-09', revenue: 7 },
-    ];
-    const daily = (period: { from: string; to: string }) =>
-      statsAnswer({ daily: statsResult(DAYS, { revenue: 28 }) }, { period });
-
-    it('draws the 7-day moving average next to the sold by day: none in the first 6 days, a day with no row counts as 0', async () => {
-      const { answer, section } = await open(`${BASE}?tab=daily`);
-      await answer(daily({ from: '2026-11-01', to: '2026-11-30' }));
-      const rows = [...section('STATS.SECTION.BY_DAY').querySelectorAll('fc-chart tbody tr')].map(
-        (row) => [...row.children].map((cell) => plain(cell.textContent!.trim())),
-      );
-      expect(rows).toEqual([
+    it('draws the 7-day moving average of the server next to the sold by day: none in the first 6 days', async () => {
+      const { answerView, section } = await open(`${BASE}?tab=daily`);
+      await answerView(served(DAYS, { revenue: 28 }, DAYS_28));
+      expect(chartRows(section('STATS.SECTION.BY_DAY'))).toEqual([
         ['1 nov 2026', '7,00 €', '–'],
         ['7 nov 2026', '14,00 €', '3,00 €'],
         ['9 nov 2026', '7,00 €', '3,00 €'],
@@ -346,14 +583,12 @@ describe('Sales', () => {
       ]);
     });
 
-    it('draws the calendar of the days for a period of 28 days, not for one of 27', async () => {
-      const { answer, section } = await open(`${BASE}?tab=daily`);
-      await answer(daily({ from: '2026-11-01', to: '2026-11-28' }));
+    it('draws the calendar of the server for a period of 28 days, not for one of 27', async () => {
+      const { answerView, section } = await open(`${BASE}?tab=daily`);
+      await answerView(served(DAYS, { revenue: 28 }, DAYS_28));
       const block = section('STATS.SECTION.DAY_CALENDAR');
       expect(block.querySelector('.note')!.textContent).toBe('STATS.SECTION.DAY_CALENDAR_NOTE');
-      const rows = [...block.querySelectorAll('fc-chart tbody tr')].map((row) =>
-        [...row.children].map((cell) => plain(cell.textContent!.trim())),
-      );
+      const rows = chartRows(block);
       // Five weeks of 26 Oct, 2, 9, 16 and 23 Nov; Sunday 1 Nov is the first day of the period.
       expect(rows).toHaveLength(5);
       expect(rows[0]).toEqual([
@@ -379,31 +614,215 @@ describe('Sales', () => {
       expect(rows[2]![1]).toBe('7,00 €');
       TestBed.resetTestingModule();
       const short = await open(`${BASE}?tab=daily`);
-      await short.answer(daily({ from: '2026-11-01', to: '2026-11-27' }));
+      await short.answerView(served(DAYS.slice(1), { revenue: 21 }, DAYS_27));
       expect(short.section('STATS.SECTION.BY_DAY')).toBeDefined();
       expect(short.section('STATS.SECTION.DAY_CALENDAR')).toBeUndefined();
     });
 
-    it('has no calendar and no moving average by week or month, and no calendar before the answer', async () => {
-      const page = await open(`${BASE}?tab=daily&grain=week`);
-      expect(page.section('STATS.SECTION.DAY_CALENDAR')).toBeUndefined();
-      const sent = page.request();
+    it('has nothing to draw when the server has no day, a day-less calendar included', async () => {
+      const { answerView, section } = await open(`${BASE}?tab=daily`);
+      await answerView(served([], {}, null, { from: '2026-11-01', to: '2026-11-28' }));
       expect(
-        (sent.request.body as { queries: { dimensions: string[] }[] }).queries[0]!.dimensions,
-      ).toEqual(['week']);
-      sent.flush(
-        statsStreamText(
-          statsAnswer(
-            { daily: statsResult([{ week: '2026-10-26', revenue: 7 }], { revenue: 7 }) },
-            { period: { from: '2026-11-01', to: '2026-11-30' } },
+        section('STATS.SECTION.BY_DAY').querySelector('fc-stats-table fc-empty-state'),
+      ).not.toBeNull();
+      expect(chartRows(section('STATS.SECTION.DAY_CALENDAR'))).toEqual([]);
+    });
+
+    it('has the CSV of the calendar: a row per day of the period, from the first to the last', async () => {
+      const saveText = vi.fn();
+      const { answerView, section, settle } = await open(`${BASE}?tab=daily`, {
+        providers: [{ provide: StatsExportApi, useValue: { saveText } }],
+      });
+      await answerView(served(DAYS, { revenue: 28 }, DAYS_28));
+      section('STATS.SECTION.DAY_CALENDAR')
+        .querySelector<HTMLButtonElement>('fc-widget-card header .actions button:last-of-type')!
+        .click();
+      await settle();
+      const [text, type] = saveText.mock.calls[0] as [string, string];
+      expect(type).toBe('text/csv;charset=utf-8');
+      const lines = text.replace('﻿', '').split('\r\n').slice(4);
+      expect(lines.slice(0, 4)).toEqual([
+        '"STATS.SECTION.DAY_CALENDAR"',
+        '"STATS.COLUMN.day";"STATS.COLUMN.revenue"',
+        '"1 nov 2026";7,00',
+        '"2 nov 2026";0,00',
+      ]);
+      // Title, header, the 28 days of the period (7 and 9 November sold) and the closing empty line.
+      expect(lines).toHaveLength(2 + 28 + 1);
+      expect(lines.slice(8, 10)).toEqual(['"7 nov 2026";14,00', '"8 nov 2026";0,00']);
+      expect(lines.at(-2)).toBe('"28 nov 2026";0,00');
+    });
+
+    it('asks the view with the reference in one request when comparing, and draws the days of B with the change beside, and the days of A as a dashed series', async () => {
+      const { view, settle, section } = await open(`${BASE}?tab=daily&period=today&vs=`);
+      const sent = view();
+      expect(sent.request.body).toEqual({
+        view: 'salesByDay',
+        period: 'today',
+        reference: 'previous',
+        tables: true,
+      });
+      backend().expectNone(STATS_COMPARE_URL);
+      backend().expectNone(STATS_QUERY_URL);
+      const measures = SALES_VIEWS.daily.queries[0]!.measures;
+      const day = (index: number, a: string | null, b: string | null, revenue: [number, number]) =>
+        compareRow(
+          { dayIndex: index, dayA: a, dayB: b },
+          Object.fromEntries(measures.map((measure) => [measure, revenue])),
+          a === null ? 'b' : b === null ? 'a' : 'both',
+        );
+      const answer = viewCompareAnswer(
+        'salesByDay',
+        DAYS_B,
+        {
+          daily: compareResult(
+            [
+              day(2, '2026-10-02', '2026-11-02', [20, 25]),
+              day(1, '2026-10-01', '2026-11-01', [10, 5]),
+              day(3, null, '2026-11-03', [0, 7]),
+              day(4, '2026-10-04', null, [3, 0]),
+            ],
+            Object.fromEntries(measures.map((measure) => [measure, [33, 37]] as const)),
           ),
-        ),
+        },
+        DAYS_A,
       );
-      await page.settle();
-      expect(page.section('STATS.SECTION.DAY_CALENDAR')).toBeUndefined();
-      expect(
-        page.section('STATS.SECTION.BY_DAY').querySelectorAll('fc-chart thead th'),
-      ).toHaveLength(2);
+      sent.flush(
+        statsStreamText({
+          ...answer,
+          meta: compareAnswer(
+            {},
+            {
+              a: { period: { from: '2026-10-01', to: '2026-10-04' } },
+              b: { period: { from: '2026-11-01', to: '2026-11-03' } },
+            },
+          ).meta,
+        }),
+      );
+      await settle();
+      const block = section('STATS.SECTION.BY_DAY');
+      // The days of B in order of the calendar; the day only A has is left out, the day A did not have is new.
+      const cell = (count: string, amount: string, change: string, share: string) => {
+        const glyph = change.startsWith(' ') ? change.trim() : change;
+        return [
+          `${count}${change}`,
+          `${amount}${change}`,
+          amount,
+          share,
+          glyph,
+          `${count}${change}`,
+          `${amount}${change}`,
+          `${count}${change}`,
+          `${amount}${change}`,
+        ];
+      };
+      expect(cells(block)).toEqual([
+        ['1 nov 2026', ...cell('5', '5,00 €', '▼ −50%', '13,5%')],
+        ['2 nov 2026', ...cell('25', '25,00 €', '▲ +25%', '67,6%')],
+        ['3 nov 2026', ...cell('7', '7,00 €', ' STATS.COMPARISON.NEW', '18,9%')],
+      ]);
+      expect(cells(block, 'tfoot')[0]!.slice(4, 6)).toEqual(['100%', '▲ +12,1%']);
+      // The average of the server (none yet) and the reference, a dashed series by the number of the day, with a gap where A has no such day.
+      expect(chartRows(block)).toEqual([
+        ['1 nov 2026', '5,00 €', '–', '10,00 €'],
+        ['2 nov 2026', '25,00 €', '–', '20,00 €'],
+        ['3 nov 2026', '7,00 €', '–', '–'],
+      ]);
+    });
+
+    describe('by week or month', () => {
+      it('goes back to the query: no view, no calendar and no moving average', async () => {
+        const page = await open(`${BASE}?tab=daily&grain=week`);
+        expect(page.section('STATS.SECTION.DAY_CALENDAR')).toBeUndefined();
+        backend().expectNone(STATS_VIEW_URL);
+        const sent = page.request();
+        expect(sent.request.body).toEqual({
+          period: 'thisMonth',
+          queries: [{ ...SALES_VIEWS.daily.queries[0]!, dimensions: ['week'] }],
+        });
+        sent.flush(
+          statsStreamText(
+            statsAnswer(
+              { daily: statsResult([{ week: '2026-10-26', revenue: 7 }], { revenue: 7 }) },
+              { period: { from: '2026-11-01', to: '2026-11-30' } },
+            ),
+          ),
+        );
+        await page.settle();
+        expect(page.section('STATS.SECTION.DAY_CALENDAR')).toBeUndefined();
+        expect(
+          page.section('STATS.SECTION.BY_DAY').querySelectorAll('fc-chart thead th'),
+        ).toHaveLength(2);
+      });
+
+      it('compares the query, not the view, when comparing', async () => {
+        const page = await open(`${BASE}?tab=daily&grain=month&vs=`);
+        backend().expectNone(STATS_VIEW_URL);
+        const sent = page.compare();
+        expect(sent.request.body).toEqual({
+          a: { reference: 'previous' },
+          b: { period: 'thisMonth' },
+          queries: [{ ...SALES_VIEWS.daily.queries[0]!, dimensions: ['month'] }],
+        });
+        sent.flush(statsStreamText(compareAnswer({})));
+        await page.settle();
+        expect(page.section('STATS.SECTION.DAY_CALENDAR')).toBeUndefined();
+      });
+
+      it('changes from the view to the query and back when the granularity changes in the card', async () => {
+        const page = await open(`${BASE}?tab=daily&vs=off`);
+        await page.answerView(served(DAYS, { revenue: 28 }, DAYS_28));
+        expect(page.section('STATS.SECTION.DAY_CALENDAR')).toBeDefined();
+        await page.pick('STATS.FILTER.GRAIN', 'week');
+        backend().expectNone(STATS_VIEW_URL);
+        const week = page.request();
+        expect(
+          (week.request.body as { queries: { dimensions: string[] }[] }).queries[0]!.dimensions,
+        ).toEqual(['week']);
+        week.flush(
+          statsStreamText(
+            statsAnswer({
+              daily: statsResult([{ week: '2026-10-26', revenue: 7 }], { revenue: 7 }),
+            }),
+          ),
+        );
+        await page.settle();
+        expect(page.section('STATS.SECTION.DAY_CALENDAR')).toBeUndefined();
+        await page.pick('STATS.FILTER.GRAIN', 'day');
+        backend().expectNone(STATS_QUERY_URL);
+        const day = page.view();
+        expect(day.request.body).toEqual({
+          view: 'salesByDay',
+          period: 'thisMonth',
+          tables: true,
+        });
+        day.flush(statsStreamText(served(DAYS, { revenue: 28 }, DAYS_28)));
+        await page.settle();
+        expect(page.section('STATS.SECTION.DAY_CALENDAR')).toBeDefined();
+      });
+    });
+
+    it('shows the extraction while the view works, and the error of the server with "Riprova" that asks the view again', async () => {
+      const { root, settle, section } = await open(`${BASE}?tab=daily`);
+      expect(root.querySelector('.sections')!.getAttribute('aria-busy')).toBe('true');
+      expect(root.querySelector('fc-stats-section fc-stats-extraction-status')).not.toBeNull();
+      failStream(backend(), STATS_VIEW_URL.slice(API.length), 'RATE_LIMITED', {
+        headers: { 'X-Request-Id': 'req-days' },
+      });
+      await settle();
+      expect(section('STATS.SECTION.BY_DAY').querySelector('.error-text')!.textContent).toBe(
+        'STATS.ERROR.BUSY',
+      );
+      expect(section('STATS.SECTION.BY_DAY').querySelector('.request-id')!.textContent).toContain(
+        'req-days',
+      );
+      section('STATS.SECTION.BY_DAY').querySelector<HTMLButtonElement>('.state button')!.click();
+      await settle();
+      backend()
+        .expectOne(STATS_VIEW_URL)
+        .flush(statsStreamText(served(DAYS, { revenue: 28 }, DAYS_28)));
+      await settle();
+      expect(root.querySelector('.error-text')).toBeNull();
     });
   });
 
@@ -750,12 +1169,16 @@ describe('Sales', () => {
   });
 
   it('changes the tab in the URL and reads that tab', async () => {
-    const { root, request, settle, answer } = await open(BASE);
+    const { root, view, settle, answer } = await open(BASE);
     await answer(statsAnswer({}));
     root
       .querySelectorAll<HTMLButtonElement>('[role=tab]')[1]
       .dispatchEvent(new MouseEvent('click', { bubbles: true }));
     await settle();
-    expect((request().request.body as { queries: { id: string }[] }).queries[0].id).toBe('daily');
+    // The tab of the days is the view of the server: its tables, not its queries.
+    const sent = view();
+    expect(sent.request.body).toMatchObject({ view: 'salesByDay', tables: true });
+    sent.flush(statsStreamText(viewAnswer('salesByDay', null, {}, {})));
+    await settle();
   });
 });

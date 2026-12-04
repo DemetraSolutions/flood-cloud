@@ -1,3 +1,4 @@
+import type { CustomerData } from '../auth/internal-token.ts';
 import { HttpError } from '../http/errors.ts';
 import type { ErrorDetail } from '../http/errors.ts';
 import type { CompiledQuery } from '../semantic/compile.ts';
@@ -377,7 +378,7 @@ function readSection(value: unknown, position: number, queries: QueryIndex | nul
  * @returns The validated request.
  * @throws {HttpError} `422 VALIDATION_ERROR` with `details` (`field`, `issue`) for every problem.
  */
-export function parseExportRequest(body: Readonly<Record<string, unknown>>): ExportRequest {
+export function parseExportRequest(body: Readonly<Record<string, unknown>>, customerData: CustomerData = 'aggregate'): ExportRequest {
   const issues: ErrorDetail[] = [];
   for (const key of Object.keys(body)) {
     if (!REQUEST_KEYS.includes(key)) {
@@ -394,7 +395,7 @@ export function parseExportRequest(body: Readonly<Record<string, unknown>>): Exp
     issues.push({ field: 'query', issue: 'type' });
   } else {
     try {
-      query = parseQueryRequest(body['query']);
+      query = parseQueryRequest(body['query'], { customerData });
     } catch (error) {
       if (!(error instanceof HttpError)) {
         throw error;

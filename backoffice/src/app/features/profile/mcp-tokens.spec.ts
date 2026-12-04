@@ -28,8 +28,15 @@ const ACTIVE: McpToken = {
   createdAt: '2026-11-04T09:00:00.000Z',
   expiresAt: FUTURE,
   lastUsedAt: '2026-11-20T09:00:00.000Z',
+  customerTrends: false,
 };
-const UNUSED: McpToken = { ...ACTIVE, id: 't2', name: 'Cursor', lastUsedAt: null };
+const UNUSED: McpToken = {
+  ...ACTIVE,
+  id: 't2',
+  name: 'Cursor',
+  lastUsedAt: null,
+  customerTrends: true,
+};
 const EXPIRED: McpToken = {
   ...ACTIVE,
   id: 't3',
@@ -106,15 +113,18 @@ describe('McpTokens', () => {
       'MCP_TOKENS.CREATED',
       'MCP_TOKENS.EXPIRES',
       'MCP_TOKENS.LAST_USED',
+      'MCP_TOKENS.ACCESS',
       'MCP_TOKENS.STATE',
       'COMMON.ACTIONS',
     ]);
     expect(cells(0).slice(0, 2)).toEqual(['Claude Desktop', 'fc_mcp_AbCd…']);
     expect(cells(0)[4]).toMatch(/2026/);
     expect(cells(1)[4]).toBe('MCP_TOKENS.NEVER');
-    expect(cells(0)[5]).toContain('MCP_TOKENS.STATE_ACTIVE');
-    expect(cells(2)[5]).toContain('MCP_TOKENS.STATE_EXPIRED');
-    expect(cells(3)[5]).toContain('MCP_TOKENS.STATE_REVOKED');
+    expect(cells(0)[5]).toBe('MCP_TOKENS.ACCESS_STATS');
+    expect(cells(1)[5]).toBe('MCP_TOKENS.ACCESS_TRENDS');
+    expect(cells(0)[6]).toContain('MCP_TOKENS.STATE_ACTIVE');
+    expect(cells(2)[6]).toContain('MCP_TOKENS.STATE_EXPIRED');
+    expect(cells(3)[6]).toContain('MCP_TOKENS.STATE_REVOKED');
   });
 
   it('offers to revoke active tokens only', async () => {

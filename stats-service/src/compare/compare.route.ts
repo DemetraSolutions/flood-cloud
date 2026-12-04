@@ -61,13 +61,13 @@ export function createCompareRoutes(databases: StatsDatabases, options: ExportRo
     {
       method: 'POST',
       path: COMPARE_PATH,
-      handler: ({ context, body, signal, requestId }) => executeCompare({ databases, context, request: parseCompareRequest(body), maxTimeMs, signal, now: options.now, requestId, pool }),
+      handler: ({ context, body, signal, requestId }) => executeCompare({ databases, context, request: parseCompareRequest(body, context.customerData), maxTimeMs, signal, now: options.now, requestId, pool }),
     },
     {
       method: 'POST',
       path: COMPARE_STREAM_PATH,
       handler: async ({ context, body, signal, requestId }) => {
-        const prepared = await prepareCompare({ databases, context, request: parseCompareRequest(body), maxTimeMs, signal, now: options.now, requestId, pool });
+        const prepared = await prepareCompare({ databases, context, request: parseCompareRequest(body, context.customerData), maxTimeMs, signal, now: options.now, requestId, pool });
         return new StreamResult(async (emit) => {
           await emit({ type: 'result', data: await prepared.run((progress) => emit({ type: 'progress', ...progress })) });
         });
@@ -77,7 +77,7 @@ export function createCompareRoutes(databases: StatsDatabases, options: ExportRo
       method: 'POST',
       path: COMPARE_EXPORT_PATH,
       handler: async ({ context, body, signal, requestId }) => {
-        const request = parseCompareExportRequest(body);
+        const request = parseCompareExportRequest(body, context.customerData);
         const release = reserve();
         const file = async (): Promise<FileResult> => {
           const response = await executeCompare({ databases, context, request, maxTimeMs, signal, now: options.now, requestId, pool });
@@ -94,7 +94,7 @@ export function createCompareRoutes(databases: StatsDatabases, options: ExportRo
       method: 'POST',
       path: COMPARE_EXPORT_STREAM_PATH,
       handler: async ({ context, body, signal, requestId }) => {
-        const request = parseCompareExportRequest(body);
+        const request = parseCompareExportRequest(body, context.customerData);
         const release = reserve();
         let prepared: PreparedCompare;
         try {

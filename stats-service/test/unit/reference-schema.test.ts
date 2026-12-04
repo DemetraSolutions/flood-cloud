@@ -19,7 +19,7 @@ function refused(parse: () => unknown): ErrorDetail[] {
 
 test('side A of a comparison may refer to the period of B instead of having its own', () => {
   for (const reference of ['previous', 'previousYear']) {
-    const request = parseCompareRequest({ a: { reference, places: ['1'.repeat(24)], fromTime: '08:00', toTime: '23:00', filters: { customers: ['8'.repeat(24)] } }, b: { period: 'thisMonth' }, queries });
+    const request = parseCompareRequest({ a: { reference, places: ['1'.repeat(24)], fromTime: '08:00', toTime: '23:00', filters: { customers: ['8'.repeat(24)] } }, b: { period: 'thisMonth' }, queries }, 'full');
     assert.deepEqual([request.a.reference, request.a.period, request.a.from, request.a.to], [reference, undefined, undefined, undefined]);
     assert.deepEqual([request.a.places, request.a.fromTime, request.a.toTime, request.a.filters?.customers], [['1'.repeat(24)], '08:00', '23:00', ['8'.repeat(24)]]);
     assert.equal(request.b.period, 'thisMonth');

@@ -28,4 +28,6 @@ export const CRM_PATHS = Object.freeze({
   tagsPreviewStream: `${CRM_ROUTE_PREFIX}tags/preview/stream`,
   segmentsPreview: `${CRM_ROUTE_PREFIX}segments/preview`,
   segmentsPreviewStream: `${CRM_ROUTE_PREFIX}segments/preview/stream`,
+  trends: `${CRM_ROUTE_PREFIX}trends`,
+  trendsStream: `${CRM_ROUTE_PREFIX}trends/stream`,
 });

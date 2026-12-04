@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { QueryResult } from '../../src/semantic/execute.ts';
-import { COVERAGE_TOLERANCE, figureOf, hasFullCost, pickFields } from '../../src/views/cost.ts';
+import { COVERAGE_TOLERANCE, figureOf, hasFullCost, pickFields } from '../../src/views/fields.ts';
 import { MARGINS_VIEW, REVIEW_POOL, REVIEW_SIZE, marginsOf, medianOf } from '../../src/views/margins.ts';
 
 // The vectors of `backoffice/src/app/features/stats/categories/margins.spec.ts`, with the same inputs and the same expected outputs. The page held the points
@@ -128,5 +128,5 @@ test('the points carry only the id, the label, the name and the code of the prod
 
 test('the view reads one query by product sorted by the sold', () => {
   assert.deepEqual(MARGINS_VIEW.queries({}, false), [{ id: 'margins', measures: ['lineRevenue', 'lineNet', 'marginAverage', 'lineNetWithAverageCost'], dimensions: ['product'], limit: 1000, sort: { measure: 'lineRevenue', direction: 'desc' } }]);
-  assert.deepEqual(MARGINS_VIEW.derive({ margins: result([product('a', 10, 5)], { lineRevenue: 10 }) }, {}), marginsOf(result([product('a', 10, 5)], { lineRevenue: 10 })));
+  assert.deepEqual(MARGINS_VIEW.derive({ margins: result([product('a', 10, 5)], { lineRevenue: 10 }) }, {}, { period: { from: '2026-05-01', to: '2026-05-31' } }), marginsOf(result([product('a', 10, 5)], { lineRevenue: 10 })));
 });

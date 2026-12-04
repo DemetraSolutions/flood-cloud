@@ -7,6 +7,7 @@ import { I18nService } from '../../core/i18n/i18n.service';
 import { Language } from '../../core/i18n/language';
 import { StatsFilters } from './stats-filters';
 import {
+  DERIVED_COLUMNS,
   formatStatsMoney,
   formatStatsPercent,
   formatStatsQuantity,
@@ -512,5 +513,25 @@ describe('StatsFormat, categories, products and operators', () => {
       );
       backend().expectOne(`${API}${URL}`).flush({ data: [] });
     });
+  });
+});
+
+describe('DERIVED_COLUMNS', () => {
+  // Copied from `stats-service/src/catalog/derived.ts`, the only definition the catalog publishes: the service
+  // and the backoffice must keep the same computed columns (the discount rate stays computed here).
+  const CATALOG = [
+    { id: 'averagePrice', of: 'lineRevenue', per: 'quantity', kind: 'money' },
+    { id: 'averageTip', of: 'tips', per: 'tipsCount', kind: 'money' },
+    { id: 'commissionRate', of: 'commission', per: 'lineNet', kind: 'percent' },
+    { id: 'marginAveragePct', of: 'marginAverage', per: 'lineNetWithAverageCost', kind: 'percent' },
+    { id: 'marginSimplePct', of: 'marginSimple', per: 'lineNetWithSimpleCost', kind: 'percent' },
+    { id: 'averageElectronic', of: 'electronic', per: 'salesCount', kind: 'money' },
+    { id: 'discountRate', of: 'discount', per: 'revenue', plus: 'discount', kind: 'percent' },
+  ];
+
+  it('is the list of computed columns of the catalog of the service, in the same order', () => {
+    expect(Object.entries(DERIVED_COLUMNS).map(([id, column]) => ({ id, ...column }))).toEqual(
+      CATALOG,
+    );
   });
 });

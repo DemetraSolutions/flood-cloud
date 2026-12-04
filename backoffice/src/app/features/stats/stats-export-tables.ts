@@ -1,12 +1,18 @@
 import { CompareRow, statsRowOf } from './compare/compare-views';
-import { ATTENTION_SIGNALS, AttentionAnswers, attentionOf } from './operators/attention';
-import { calendarModel, shareModel } from './series/series-model';
 import { csvMeasure, CsvNumber, csvPercent, CsvTable } from './stats-export-csv';
 import { StatsFormat } from './stats-format';
-import { DayRange } from './stats-period';
 import { AbcMeasure, DayCalendarSection, ShareSeriesSection } from './stats-spec';
-import { ABC_CLASSES, AbcResult, GrowthResult, MarginPoint, MarginsResult } from './stats-views';
-import { StatsDimension, StatsResult, StatsRow } from './stats.types';
+import {
+  ABC_CLASSES,
+  AbcResult,
+  AttentionResult,
+  DailyCalendar,
+  GrowthResult,
+  MarginPoint,
+  MarginsResult,
+  ShareSeries,
+} from './stats-views';
+import { StatsDimension, StatsRow } from './stats.types';
 
 /** How a table of a CSV names things: a translator of dictionary keys and the texts of the statistics. */
 export interface CsvTexts {
@@ -214,23 +220,22 @@ export type AttentionCsvPart = 'figures' | 'table';
  *
  * @param part The card.
  * @param title The title of the table.
- * @param answers The four answers of the analysis.
+ * @param model The result of the view `operatorAttention`, `null` before there is an answer.
  * @param texts Translator and formats.
  */
 export function attentionTableOf(
   part: AttentionCsvPart,
   title: string,
-  answers: AttentionAnswers,
+  model: AttentionResult | null,
   texts: CsvTexts,
 ): CsvTable {
-  const model = attentionOf(answers);
   if (part === 'figures') {
     return {
       title,
       columns: [texts.t('STATS.SUMMARY.ITEM'), texts.t('STATS.SUMMARY.COUNT')],
       rows: [
-        [texts.t('STATS.ATTENTION.ANALYSED'), count(model.analysed)],
-        [texts.t('STATS.ATTENTION.FLAGGED'), count(model.flagged)],
+        [texts.t('STATS.ATTENTION.ANALYSED'), count(model?.analysed ?? 0)],
+        [texts.t('STATS.ATTENTION.FLAGGED'), count(model?.flagged ?? 0)],
       ],
     };
   }
@@ -242,17 +247,17 @@ export function attentionTableOf(
       texts.t('STATS.COLUMN.place'),
       texts.t('STATS.COLUMN.salesCount'),
       texts.t('STATS.COLUMN.revenue'),
-      ...ATTENTION_SIGNALS.flatMap((signal) => {
-        const name = texts.t(`STATS.ATTENTION.SIGNAL.${signal.id}`);
+      ...(model?.signals ?? []).flatMap((id) => {
+        const name = texts.t(`STATS.ATTENTION.SIGNAL.${id}`);
         return [name, average(name)];
       }),
       texts.t('STATS.COLUMN.averageTicket'),
       average(texts.t('STATS.COLUMN.averageTicket')),
       texts.t('STATS.ATTENTION.CSV.FLAGS'),
     ],
-    rows: model.rows.map((row) => [
-      texts.format.dimension('operator', row.operatorRow),
-      texts.format.dimension('place', row.placeRow),
+    rows: (model?.rows ?? []).map((row) => [
+      texts.format.dimension('operator', row.operator),
+      texts.format.dimension('place', row.place),
       count(row.salesCount),
       csvMeasure('revenue', row.revenue),
       ...row.signals.flatMap((cell) => [csvPercent(cell.ratio), csvPercent(cell.placeRatio)]),
@@ -269,16 +274,15 @@ export function attentionTableOf(
  *
  * @param title The title of the table.
  * @param section The block (at the granularity in use).
- * @param result The answer.
+ * @param model The series of the block of the result of the view `shareSeries`, `null` without rows to share.
  * @param texts Translator and formats.
  */
 export function shareSeriesTableOf(
   title: string,
   section: ShareSeriesSection,
-  result: StatsResult | null,
+  model: ShareSeries | null,
   texts: CsvTexts,
 ): CsvTable {
-  const model = shareModel(result, section.time, section.dimension, section.measure);
   const time = section.time as StatsDimension;
   return {
     title,
@@ -291,7 +295,7 @@ export function shareSeriesTableOf(
     rows: (model?.times ?? []).flatMap((value, index) =>
       model!.lines.map((line) => [
         texts.format.dimension(time, { [time]: value }),
-        texts.format.dimension(section.dimension, line.row),
+        texts.format.dimension(section.dimension, line.key),
         csvMeasure(section.measure, line.amounts[index]!),
         csvPercent(line.shares[index]!),
       ]),
@@ -305,18 +309,15 @@ export function shareSeriesTableOf(
  *
  * @param title The title of the table.
  * @param section The block.
- * @param result The answer (rows by `day`).
- * @param range First and last day of the period.
+ * @param model The calendar of the result of the view `salesByDay`, `null` before there is an answer.
  * @param texts Translator and formats.
  */
 export function calendarTableOf(
   title: string,
   section: DayCalendarSection,
-  result: StatsResult | null,
-  range: DayRange | null,
+  model: DailyCalendar | null,
   texts: CsvTexts,
 ): CsvTable {
-  const model = range === null ? null : calendarModel(result, range, section.measure);
   const days = (model?.weeks ?? [])
     .flatMap((_, week) => model!.rows.map((cells) => cells[week]))
     .filter((cell) => cell != null)

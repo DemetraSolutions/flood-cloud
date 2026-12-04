@@ -35,7 +35,10 @@ interface ViewBase {
    * each side of a view with two free sides (never `customers`).
    */
   readonly filters: { readonly fixed?: RequestFilters; readonly allowed: readonly 'operators'[] };
-  /** Whether the request may ask for the raw results of the queries beside the view (`tables`). */
+  /**
+   * Whether the request may ask for the raw results of the queries of the page beside the view (`tables`, `/v1` only): `queries(params, true)` then returns the
+   * queries of the page the view replaces.
+   */
   readonly tables: boolean;
   /**
    * The queries the view reads, fixed by the server: the client never gives queries, dimensions or measures.
@@ -47,23 +50,33 @@ interface ViewBase {
   queries(params: ViewParams, tables: boolean): readonly ViewQuery[];
   /** The most entries any list of the result of the view holds. */
   readonly maxLines: number;
+  /** The most cells (lines by periods) a series of the result holds, for the views that answer a dense matrix. */
+  readonly maxCells?: number;
   /** The guides (ids of `GET /internal/v1/guides`) that explain the view. */
   readonly guides: readonly string[];
   readonly title: Bilingual;
   readonly description: Bilingual;
 }
 
-/** A view of one period. */
+/** What a view knows about the side it derives: the accounting days the server read (the `meta.period` of that side), never computed from instants. */
+export interface DeriveContext {
+  readonly period: { readonly from: string; readonly to: string };
+}
+
+/** A view of one period. A view whose `reference` is `optional` may also be asked for the reference period: it is then derived twice, from each side of the comparison. */
 export interface OnePeriodView extends ViewBase {
   readonly sides: 'one';
+  /** Whether the request may carry a `reference` (`optional`) or not (`none`). */
+  readonly reference: 'none' | 'optional';
   /**
    * Derives the result of the view from the results of its queries.
    *
    * @param results The result of each query by its id.
    * @param params The validated parameters.
+   * @param context The days the side was read for.
    * @returns The result, `null` when there is nothing to show.
    */
-  derive(results: Readonly<Record<string, QueryResult>>, params: ViewParams): unknown;
+  derive(results: Readonly<Record<string, QueryResult>>, params: ViewParams, context: DeriveContext): unknown;
 }
 
 /** A view of two sides: the period and its reference (`reference`), or two free perimeters (`two`). */

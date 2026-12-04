@@ -8,8 +8,14 @@ export type PaymentsTab = (typeof PAYMENTS_TABS)[number];
 
 const INVOICE_FIGURES = ['invoicePaymentCount', 'invoicePaymentAmount'] as const;
 
+/**
+ * The methods and channels of payment. The mixes over time are derived by the server (the view
+ * `shareSeries`, by day, week or month); the rest of the blocks read the answers of the queries,
+ * which the view sends along (`tables`), also with the comparison.
+ */
 const METHODS: StatsViewSpec = {
   title: 'STATS.PAYMENTS.REPORT_TITLE.METHODS',
+  server: { view: 'shareSeries', params: { mix: 'payments' }, grain: true, tables: true },
   queries: [
     {
       id: 'methodType',
@@ -80,7 +86,6 @@ const METHODS: StatsViewSpec = {
       guide: 'payments.methodShare',
       title: 'STATS.SECTION.METHOD_SHARE_TIME',
       note: 'STATS.SECTION.SHARE_TIME_NOTE',
-      query: 'methodTime',
       time: 'day',
       dimension: 'paymentChannel',
       measure: 'paymentAmount',
@@ -91,7 +96,6 @@ const METHODS: StatsViewSpec = {
       guide: 'payments.channelShare',
       title: 'STATS.SECTION.CHANNEL_SHARE_TIME',
       note: 'STATS.SECTION.SHARE_TIME_NOTE',
-      query: 'typeTime',
       time: 'day',
       dimension: 'paymentType',
       measure: 'revenue',

@@ -143,7 +143,7 @@ test('loadUsers: only the ids asked for, inside the group of the token, nothing 
     { _id: oid('4'), name: '\u0001', surname: '', userName: 7 },
     { _id: oid('5'), settings: 'weird', permissions: 'weird' },
   ], calls);
-  const users = await loadUsers(db, hex('f'), [hex('1'), hex('1'), hex('2'), hex('3'), hex('4'), hex('5'), 'not an id', '__others__'], options);
+  const users = await loadUsers(db, hex('f'), [hex('1'), hex('1'), hex('2'), hex('3'), hex('4'), hex('5'), 'not an id', '__others__'], options, 'full');
   assert.deepEqual([...users.names], [[hex('1'), 'Verdi Maria']]); // the hidden ones (2 and 3) are never named
   assert.deepEqual([...users.hidden].sort(), [hex('2'), hex('3')]);
   assert.equal(calls.length, 1);
@@ -151,9 +151,24 @@ test('loadUsers: only the ids asked for, inside the group of the token, nothing 
   assert.equal((calls[0]?.filter['_id'] as { $in: ObjectId[] }).$in.length, 5);
   assert.deepEqual(calls[0]?.options['projection'], { _id: 1, name: 1, surname: 1, userName: 1, 'settings.hiddenInStats': 1, 'permissions.hiddenInStats': 1 });
   assert.equal(calls[0]?.options['limit'], 5);
-  const nothing = await loadUsers(db, hex('f'), ['__others__', 'x'], options);
+  const nothing = await loadUsers(db, hex('f'), ['__others__', 'x'], options, 'full');
   assert.equal(calls.length, 1);
   assert.deepEqual([nothing.names.size, nothing.hidden.size], [0, 0]);
+});
+
+test('loadUsers with the labels of the user name: the name of the person is never read into the label, the hidden ones are still never named', async () => {
+  const calls: Array<{ collection: string; filter: Document; options: Document }> = [];
+  const db = stub(() => [
+    { _id: oid('1'), name: ' Maria ', surname: 'Verdi', userName: ' mv ', settings: { hiddenInStats: false } },
+    { _id: oid('2'), name: 'Anna', surname: 'Neri' },
+    { _id: oid('3'), name: 'Luca', surname: 'Bianchi', userName: 'hidden.one', settings: { hiddenInStats: true } },
+  ], calls);
+  const users = await loadUsers(db, hex('f'), [hex('1'), hex('2'), hex('3')], options, 'userName');
+  // the name and the surname of the person are not even read from the database
+  assert.deepEqual(calls[0]?.options['projection'], { _id: 1, userName: 1, 'settings.hiddenInStats': 1, 'permissions.hiddenInStats': 1 });
+  // a user without a user name has no label at all (never "surname name")
+  assert.deepEqual([...users.names], [[hex('1'), 'mv']]);
+  assert.deepEqual([...users.hidden], [hex('3')]);
 });
 
 test('loadCategories: the fee of a category is read when it is a finite number, nothing else', async () => {

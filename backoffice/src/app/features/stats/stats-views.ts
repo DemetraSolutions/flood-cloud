@@ -1,8 +1,18 @@
 import { CompareResult, CompareRow } from './compare/compare-views';
-import { StatsComparison, StatsCompareMeta } from './stats-compare';
+import { comparedAnswer, StatsComparison, StatsCompareMeta } from './stats-compare';
 import { StatsReference } from './stats-filters';
+import { Grain } from './stats-period';
 import { AbcMeasure, ServerViewSpec } from './stats-spec';
-import { StatsFilterBody, StatsMeasure, StatsMeta, StatsRow } from './stats.types';
+import { HeatMeasure } from './time-slots/time-slots-views';
+import {
+  CalendarDimension,
+  StatsFilterBody,
+  StatsMeasure,
+  StatsMeta,
+  StatsQuery,
+  StatsResult,
+  StatsRow,
+} from './stats.types';
 
 /**
  * The views the server computes (`POST …/stats/views/stream`): the analyses that used to be made
@@ -126,6 +136,237 @@ export interface WaterfallsResult {
   readonly places: Waterfall | null;
 }
 
+/** The signals of the attention, in the order of its columns. */
+export type AttentionSignalId =
+  'refunds' | 'canceled' | 'productsSent' | 'tablesSent' | 'tablesPrebilling' | 'discount';
+
+/** One signal of a row of the attention. */
+export interface AttentionSignal {
+  readonly id: AttentionSignalId;
+  /** The numerator, 0 when the operator has none. */
+  readonly amount: number;
+  /** The ratio of the operator (a ratio, 1 being 100%), `null` when it has no base (no sold). */
+  readonly ratio: number | null;
+  /** The same ratio of the whole store, `null` when the store has no base. */
+  readonly placeRatio: number | null;
+  /** The ratio is more than `factor` times the one of the store, with enough sales. */
+  readonly flagged: boolean;
+}
+
+/** The average ticket of a row of the attention against the one of the store. */
+export interface AttentionTicket {
+  /** The average ticket of the operator, `null` when it has no sales. */
+  readonly value: number | null;
+  /** The average ticket of the store, `null` when it has none. */
+  readonly place: number | null;
+  /** The ticket is under half or over twice the one of the store, with enough sales. */
+  readonly flagged: boolean;
+}
+
+/** An operator in a store. */
+export interface AttentionRow {
+  /** The operator: its id and label, or only the hidden-operators id for the operators hidden from the statistics of the store (one row). */
+  readonly operator: StatsRow;
+  /** The store: its id and label only. */
+  readonly place: StatsRow;
+  /** Sales of the operator in the store (0 when only the log has it). */
+  readonly salesCount: number;
+  /** What the operator sold in the store. */
+  readonly revenue: number;
+  /** The operator has no sale in the period in this store: only the log names it. */
+  readonly noSales: boolean;
+  /** Fewer than `minSales` sales: the row is never flagged. */
+  readonly lowSales: boolean;
+  readonly signals: readonly AttentionSignal[];
+  readonly ticket: AttentionTicket;
+  /** How many signals (the ticket included) are flagged. */
+  readonly flags: number;
+}
+
+/** The result of the view `operatorAttention`. */
+export interface AttentionResult {
+  /** Sales an operator needs in a store for the page to flag anything. */
+  readonly minSales: number;
+  /** How many times the ratio of the store a ratio must exceed to be flagged. */
+  readonly factor: number;
+  /** The ids of the signals, in the order of the columns. */
+  readonly signals: readonly AttentionSignalId[];
+  /** The rows by number of flags, then by sold, the largest first. */
+  readonly rows: readonly AttentionRow[];
+  /** Operators with at least `minSales` sales in some store: the ones that can be flagged. */
+  readonly analysed: number;
+  /** Operators with a flag in some store. */
+  readonly flagged: number;
+  /** Rows of the log of an operator who has no sale row in that store. */
+  readonly noSales: number;
+  /** Some answer was cut: the rows beyond the limit are not listed. */
+  readonly truncated: boolean;
+}
+
+/** The result of the view `weekdayHourHeat`. */
+export interface HeatResult {
+  /** The weekdays of the rows of every matrix, Monday (1) first. */
+  readonly weekdays: readonly number[];
+  /** The hours of the columns of every matrix. */
+  readonly hours: readonly number[];
+  /** For each measure, 7 rows (the weekdays) by one column per hour: the value of the cell, `null` where there is no data. */
+  readonly cells: Readonly<Record<HeatMeasure, ReadonlyArray<ReadonlyArray<number | null>>>>;
+}
+
+/** What a store sold in one hour. */
+export interface HourSold {
+  readonly hour: number;
+  readonly revenue: number;
+  readonly salesCount: number;
+}
+
+/** A store and what it sold in each hour of the span. */
+export interface PlaceHours {
+  /** The store: its id and label only. */
+  readonly key: StatsRow;
+  /** What it sold in the whole period. */
+  readonly revenue: number;
+  /** One entry per hour of the span (0 where it sold nothing). */
+  readonly hours: readonly HourSold[];
+}
+
+/** The result of the view `placeHours`: the stores that sold the most, each hour by hour, on a common scale. */
+export interface PlaceHoursResult {
+  /** The stores that sold the most, the first one first. */
+  readonly places: readonly PlaceHours[];
+  /** The hours of every chart. */
+  readonly hours: readonly number[];
+  /** The largest amount sold in an hour by any of the stores: the top of every chart. */
+  readonly max: number;
+  /** Stores with sales that are not listed. */
+  readonly more: number;
+  /** The rows by store and hour were cut at the limit: some stores may lack hours. */
+  readonly truncated: boolean;
+}
+
+/** One series of a mix over time: a value of the dimension with its amount and share in each period. */
+export interface ShareLine {
+  /** The value of the dimension and its label: only those two fields. */
+  readonly key: StatsRow;
+  /** What the series sold in each period (0 where it has no row), aligned with `times`. */
+  readonly amounts: readonly number[];
+  /** Its part of the whole of the period, 1 being all of it; `null` where the whole of the period is 0. */
+  readonly shares: ReadonlyArray<number | null>;
+}
+
+/** The mix of a measure by a dimension over time. */
+export interface ShareSeries {
+  /** The periods (days, weeks or months), oldest first. */
+  readonly times: readonly string[];
+  /** The series, the largest first. */
+  readonly lines: readonly ShareLine[];
+  /** Rows beyond the limit were summed in an "others" row, or the smallest series were left out for the size. */
+  readonly cut: boolean;
+}
+
+/** The result of the view `shareSeries`: one series for each dimension of the mix, `null` where there is no row to share. */
+export interface ShareResult {
+  readonly series: Readonly<Record<string, ShareSeries | null>>;
+}
+
+/** A day of the result of the view `salesByDay`. */
+export interface DailyDay {
+  readonly day: string;
+  /** What the day sold. */
+  readonly value: number;
+  /** The trailing moving average ending that day, `null` for the first days of the period. */
+  readonly average: number | null;
+}
+
+/** A day of the calendar: its date and what it sold (0 when there is no row for it). */
+export interface CalendarDay {
+  readonly day: string;
+  readonly value: number;
+}
+
+/** The days of a period as weeks (columns) by weekday (rows), Monday first. */
+export interface DailyCalendar {
+  /** The Monday of each week, from the one with the first day of the period. */
+  readonly weeks: readonly string[];
+  /** Seven rows (Monday to Sunday), each with one cell per week: `null` outside the period. */
+  readonly rows: ReadonlyArray<ReadonlyArray<CalendarDay | null>>;
+}
+
+/** The result of the view `salesByDay`. */
+export interface DailyResult {
+  readonly measure: StatsMeasure;
+  /** Days in the moving average. */
+  readonly window: number;
+  /** The days the server read. */
+  readonly period: { readonly from: string; readonly to: string };
+  /** The days with a row, in the order of the rows. */
+  readonly days: readonly DailyDay[];
+  /** The calendar of the period. */
+  readonly calendar: DailyCalendar;
+}
+
+/** A line of the balance of the games: a game, the others, or the winnings with no game. */
+export interface BalanceLine {
+  /** The id of the game, the others row or the winnings with no game. */
+  readonly key: string;
+  /** The game, when it sold something: id, label, name and code only. */
+  readonly product: StatsRow | null;
+  /** The game of the winnings, when it paid something: id and label only. */
+  readonly winProduct: StatsRow | null;
+  readonly soldAmount: number;
+  readonly winsCount: number;
+  readonly winsAmount: number;
+}
+
+/** The result of the view `gamesBalance`. */
+export interface BalanceResult {
+  /** The games first by what they sold, then the others, then the winnings with no game. */
+  readonly lines: readonly BalanceLine[];
+  /** What the games sold. */
+  readonly soldTotal: number;
+  readonly winsCountTotal: number;
+  readonly winsAmountTotal: number;
+  /** The rows of the sold were cut at the limit: some games may be missing. */
+  readonly soldTruncated: boolean;
+  /** The rows of the winnings were cut at the limit: some games may be missing. */
+  readonly winsTruncated: boolean;
+}
+
+/** The sold of one kind of the tobaccos, games and monopoly in each period (euros). */
+export interface KindTrend {
+  /** The kind of the lines, `null` for the ones with none. */
+  readonly kind: string | null;
+  /** One value per period, 0 where the kind sold nothing. */
+  readonly values: readonly number[];
+}
+
+/** The games over time: what they sold, what they paid out and the balance, summed over the periods (euros). */
+export interface TrendTotals {
+  readonly games: number;
+  readonly wins: number;
+  readonly balance: number;
+}
+
+/** The result of the view `tgmTrend`. */
+export interface TrendResult {
+  /** What the periods are: days, weeks or months. */
+  readonly dimension: CalendarDimension;
+  /** The periods with data, oldest first. */
+  readonly periods: readonly string[];
+  /** The sold by kind. */
+  readonly kinds: readonly KindTrend[];
+  /** What the games sold in each period. */
+  readonly games: readonly number[];
+  /** What the games paid out in each period. */
+  readonly wins: readonly number[];
+  /** The balance (the sold minus the winnings) in each period. */
+  readonly balance: readonly number[];
+  /** The sums of the periods. */
+  readonly totals: TrendTotals;
+  /** Some answer was cut at the limit of rows: the periods may be incomplete. */
+  readonly truncated: boolean;
+}
+
 /** What the server says about the sides of a view of two sides. */
 export interface StatsViewSidesMeta {
   readonly a: StatsCompareMeta;
@@ -133,49 +374,69 @@ export interface StatsViewSidesMeta {
 }
 
 /** The `data` of the answer of `POST …/stats/views`. */
-export interface StatsViewResponse<R = unknown> {
+export interface StatsViewResponse<
+  R = unknown,
+  T extends CompareResult | StatsResult = CompareResult,
+> {
   readonly view: string;
   readonly params: Readonly<Record<string, string>>;
   /** How the server read the data: one side, or both for a view of two sides. */
   readonly meta: StatsMeta | StatsViewSidesMeta;
   /** What the view derived, `null` when there is nothing to show. */
   readonly result: R | null;
-  /** The raw results of the queries of the page (the view of the waterfalls, when asked for). */
-  readonly tables?: Readonly<Record<string, CompareResult>>;
+  /** A view asked with a reference: the same result derived from the reference period, `null` when there is nothing to show. */
+  readonly referenceResult?: R | null;
+  /**
+   * The raw results of the queries of the page, when asked for (`tables`): the plain result of
+   * each query for a view of one period, its comparison for a view of two sides or asked with a
+   * reference.
+   */
+  readonly tables?: Readonly<Record<string, T>>;
 }
+
+/** The `data` of the answer of any view: `tables` are plain results (one period) or comparisons (two sides, or a reference). */
+export type AnyViewResponse = StatsViewResponse<unknown, CompareResult | StatsResult>;
 
 /**
  * Whether the answer of a statistics request is the one of a view (it names the view).
  *
  * @param answer The `data` of a statistics answer.
  */
-export function isViewResponse(answer: object): answer is StatsViewResponse {
+export function isViewResponse(answer: object): answer is AnyViewResponse {
   return 'view' in answer;
 }
 
 /**
  * The body of `POST …/stats/views` for a page: the view, its parameters and the perimeter of the
- * page. The server fixes the filters of a view, so the ones of the page are not sent; a view
- * against the reference needs the comparison and asks nothing without it.
+ * page. The server fixes the filters of a view, so the ones of the page are not sent. A view
+ * against the reference needs the comparison and asks nothing without it; a view that offers one
+ * also carries the reference while the comparison is on (it then answers both periods in the one
+ * request). The page asks the granularity (`grain`) and the raw results of its queries (`tables`)
+ * in the same request, so the page never reads twice.
  *
  * @param server The view of the page.
  * @param body The filters of the page.
  * @param reference What the period is compared with, `null` when the comparison is off.
+ * @param grain The granularity the page is read at (sent only to a view that takes it).
  * @returns The body, `null` while there is nothing to ask.
  */
 export function viewRequestOf(
   server: ServerViewSpec,
   body: StatsFilterBody,
   reference: StatsReference | null,
+  grain: Grain = 'day',
 ): object | null {
   const { filters: _fixedByTheServer, ...perimeter } = body;
-  if (server.view === 'growth') {
-    return reference === null ? null : { view: server.view, ...perimeter, reference };
+  if (server.view === 'growth' && reference === null) {
+    return null;
   }
+  const params = { ...server.params, ...(server.grain === true ? { grain } : {}) };
   return {
     view: server.view,
-    ...(server.params === undefined ? {} : { params: server.params }),
+    ...(Object.keys(params).length === 0 ? {} : { params }),
     ...perimeter,
+    ...(reference === null ? {} : { reference }),
+    ...(server.tables === true ? { tables: true } : {}),
   };
 }
 
@@ -183,20 +444,52 @@ export function viewRequestOf(
 export interface ViewAnswer {
   /** What side B (or the only side) says: its days, its stores. */
   readonly meta: StatsMeta;
-  /** The comparison behind the answer, `null` for a view of one period. Its queries are empty: a view carries its own result. */
+  /** The comparison behind the answer, `null` for a view of one period without a reference. Its queries are the ones of `tables`, empty without them. */
   readonly comparison: StatsComparison | null;
+  /** The plain answers of the queries of the page (side B when comparing), empty when the view carries no `tables`. */
+  readonly results: Readonly<Record<string, StatsResult>>;
   /** What the view derived, `null` when there is nothing to show. */
   readonly model: unknown;
+  /** What the view derived from the reference period, `null` when there is nothing to show or the page does not compare. */
+  readonly referenceModel: unknown;
 }
 
 /**
- * A view answer as the page reads every answer.
+ * A view answer as the page reads every answer: with `tables` the queries of the page are read as
+ * a plain answer (or, with a comparison, through {@link comparedAnswer}, as any comparison), the
+ * result of the view is the `model` of the blocks that draw it.
  *
  * @param response The `data` of the answer of the view.
+ * @param queries The questions of the page (to read `tables`).
  */
-export function viewAnswerOf(response: StatsViewResponse): ViewAnswer {
+export function viewAnswerOf(
+  response: AnyViewResponse,
+  queries: readonly StatsQuery[] = [],
+): ViewAnswer {
   const meta = response.meta;
-  return 'a' in meta
-    ? { meta: meta.b, comparison: { a: meta.a, b: meta.b, queries: {} }, model: response.result }
-    : { meta, comparison: null, model: response.result };
+  const model = response.result;
+  const referenceModel = response.referenceResult ?? null;
+  if ('a' in meta) {
+    const read =
+      response.tables === undefined
+        ? undefined
+        : comparedAnswer(
+            { meta, results: response.tables as Readonly<Record<string, CompareResult>> },
+            queries,
+          );
+    return {
+      meta: meta.b,
+      comparison: read?.comparison ?? { a: meta.a, b: meta.b, queries: {} },
+      results: read?.results ?? {},
+      model,
+      referenceModel,
+    };
+  }
+  return {
+    meta,
+    comparison: null,
+    results: (response.tables ?? {}) as Readonly<Record<string, StatsResult>>,
+    model,
+    referenceModel,
+  };
 }

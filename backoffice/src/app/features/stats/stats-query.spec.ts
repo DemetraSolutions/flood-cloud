@@ -12,6 +12,7 @@ import { I18nService } from '../../core/i18n/i18n.service';
 import { activateUm, deactivateUm } from '../../../testing/um';
 import { signIn } from '../../../testing/session';
 import { StatsFilters } from './stats-filters';
+import { ServerViewSpec } from './stats-spec';
 import { injectStatsQuery, injectStatsRequest, statsErrorKey } from './stats-query';
 import { StatsFilterBody, StatsQuery, StatsResponse } from './stats.types';
 
@@ -38,15 +39,25 @@ class Leaf {}
 
 /** The filters a page gives to `injectStatsQuery` instead of the section's (set by a test before the page is created). */
 let ownBody: StatsFilterBody | undefined;
+/** The view of the server a page asks for instead of its questions (set by a test before the page is created). */
+let ownServer: ServerViewSpec | null = null;
 
 @Component({ imports: [RouterOutlet], providers: [StatsFilters], template: '<router-outlet />' })
 class Host {
   readonly filters = inject(StatsFilters);
   readonly queries = signal<readonly StatsQuery[] | null>([REVENUE]);
-  readonly stats = injectStatsQuery(
-    computed(() => this.queries()),
-    ownBody === undefined ? undefined : () => ownBody!,
-  );
+  readonly stats =
+    ownServer === null
+      ? injectStatsQuery(
+          computed(() => this.queries()),
+          ownBody === undefined ? undefined : () => ownBody!,
+        )
+      : injectStatsQuery(
+          computed(() => this.queries()),
+          ownBody === undefined ? undefined : () => ownBody!,
+          () => null,
+          () => ownServer,
+        );
 }
 
 async function open(
@@ -107,7 +118,19 @@ describe('statsErrorKey', () => {
 
 describe('injectStatsQuery', () => {
   afterEach(() => {
+    ownServer = null;
     backend().verify();
+  });
+
+  it('asks a view of the server by day when the page gives no granularity', async () => {
+    ownServer = { view: 'shareSeries', params: { mix: 'payments' }, grain: true };
+    await open(`/groups/${GROUP}/stats?period=today`);
+    const request = backend().expectOne((one) => one.url.endsWith('/stats/views/stream'));
+    expect(bodyOf(request)).toEqual({
+      view: 'shareSeries',
+      params: { mix: 'payments', grain: 'day' },
+      period: 'today',
+    });
   });
 
   it('posts the filters and the queries and exposes the answer', async () => {

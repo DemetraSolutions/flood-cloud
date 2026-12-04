@@ -31,7 +31,7 @@ describe('POST /v1/me/mcp-tokens', () => {
     assert.equal(created.headers.get('cache-control'), 'no-store');
     const data = created.body.data;
     assert.match(data.token, /^fc_mcp_[A-Za-z0-9_-]{43}$/);
-    assert.deepEqual(Object.keys(data).sort(), ['createdAt', 'expiresAt', 'id', 'lastUsedAt', 'name', 'prefix', 'token']);
+    assert.deepEqual(Object.keys(data).sort(), ['createdAt', 'customerTrends', 'expiresAt', 'id', 'lastUsedAt', 'name', 'prefix', 'token']);
     assert.equal(data.name, 'Claude desktop');
     assert.equal(data.prefix, data.token.slice(0, 11));
     assert.equal(data.lastUsedAt, null);
@@ -46,7 +46,7 @@ describe('POST /v1/me/mcp-tokens', () => {
     assert.equal(stored!['revokedAt'], null);
     assert.ok((stored!['purgeAt'] as Date).getTime() > (stored!['expiresAt'] as Date).getTime());
     const [event] = w.entries('mcp.tokenCreated').filter((entry) => entry.resource?.id === data.id);
-    assert.deepEqual([event!.outcome, event!.metadata, event!.actor.role], ['success', { name: 'Claude desktop', expiresInDays: 30, keyHint: data.prefix.slice(7) }, 'SA']);
+    assert.deepEqual([event!.outcome, event!.metadata, event!.actor.role], ['success', { name: 'Claude desktop', expiresInDays: 30, customerTrends: false, keyHint: data.prefix.slice(7) }, 'SA']);
     assert.equal(JSON.stringify(w.world.office.activity.entries).includes(data.token), false, 'the activity log never holds the secret');
     assert.equal(JSON.stringify(w.world.office.logEvents).includes(data.token), false, 'nor the logs');
   });
@@ -207,7 +207,7 @@ describe('GET and DELETE /v1/me/mcp-tokens', () => {
     assert.equal(listed.headers.get('cache-control'), 'no-store');
     assert.deepEqual(listed.body.data.map((token: { name: string }) => token.name), ['second', 'first']);
     for (const token of listed.body.data) {
-      assert.deepEqual(Object.keys(token).sort(), ['createdAt', 'expiresAt', 'id', 'lastUsedAt', 'name', 'prefix']);
+      assert.deepEqual(Object.keys(token).sort(), ['createdAt', 'customerTrends', 'expiresAt', 'id', 'lastUsedAt', 'name', 'prefix']);
     }
     const text = JSON.stringify(listed.body);
     assert.equal([first, second, foreign].some((made) => text.includes(made.body.data.token) || text.includes(sha256(made.body.data.token))), false);

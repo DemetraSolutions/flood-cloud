@@ -1,3 +1,4 @@
+import type { CustomerData } from '../auth/internal-token.ts';
 import { PERIODS } from '../semantic/accounting-day.ts';
 import { REFERENCES } from '../semantic/reference-period.ts';
 import { DIMENSION_NAMES, MEASURE_NAMES } from '../semantic/catalog.ts';
@@ -36,15 +37,15 @@ function perimeterProperties(): Record<string, JsonSchema> {
   };
 }
 
-/** The filters of a query request. */
-function filtersSchema(): JsonSchema {
+/** The filters of a query request; the filter `customers` only for a token that reads data of the customers. */
+function filtersSchema(customerData: CustomerData): JsonSchema {
   return {
     type: 'object',
     additionalProperties: false,
     properties: {
       categories: idList(MAX_FILTER_CATEGORIES, 'Category ids (line measures only).'),
       operators: idList(MAX_FILTER_USERS, 'Operator user ids.'),
-      customers: idList(MAX_FILTER_CUSTOMERS, 'Customer ids (sale and line levels).'),
+      ...(customerData === 'full' ? { customers: idList(MAX_FILTER_CUSTOMERS, 'Customer ids (sale and line levels).') } : {}),
       sentBy: idList(MAX_FILTER_USERS, 'User ids who sent the lines (line measures only).'),
       freeProduct: { type: 'string', enum: ['only', 'exclude'], description: 'Free-product lines only, or none of them (line measures only).' },
       tgm: { type: 'boolean', const: true, description: 'Tobacco, games and monopoly only.' },
@@ -52,8 +53,9 @@ function filtersSchema(): JsonSchema {
   };
 }
 
-/** The `queries` property: the queries of a request, the enums of the measures and dimensions come from the catalog. */
-function queriesSchema(): JsonSchema {
+/** The `queries` property: the queries of a request, the enums of the measures and dimensions come from the catalog (without the dimension `customer` for a token that never reads data of the customers). */
+function queriesSchema(customerData: CustomerData): JsonSchema {
+  const dimensions = DIMENSION_NAMES.filter((name) => customerData === 'full' || name !== 'customer');
   return {
     type: 'array',
     minItems: 1,
@@ -66,7 +68,7 @@ function queriesSchema(): JsonSchema {
       properties: {
         id: { type: 'string', pattern: QUERY_ID.source, description: 'Unique id of the query inside the request.' },
         measures: { type: 'array', minItems: 1, maxItems: MAX_MEASURES, uniqueItems: true, items: { type: 'string', enum: [...MEASURE_NAMES] } },
-        dimensions: { type: 'array', maxItems: MAX_DIMENSIONS, uniqueItems: true, items: { type: 'string', enum: [...DIMENSION_NAMES] } },
+        dimensions: { type: 'array', maxItems: MAX_DIMENSIONS, uniqueItems: true, items: { type: 'string', enum: dimensions } },
         limit: { type: 'integer', minimum: 1, maximum: MAX_LIMIT, default: MAX_LIMIT, description: 'Most rows; the rest is summed in the `__others__` row.' },
         sort: {
           type: 'object',
@@ -96,11 +98,13 @@ function viewSchema(reference: JsonSchema): JsonSchema {
         const side: JsonSchema = { type: 'object', additionalProperties: false, properties: { ...perimeter, filters }, description: 'A perimeter: period (or from/to), hours, places and operators.' };
         return { type: 'object', additionalProperties: false, required: ['view', 'a', 'b'], properties: { ...base, a: { ...side, properties: { ...perimeter, filters, reference } }, b: side } };
       }
+      const asked = view.sides === 'reference' || (view.sides === 'one' && view.reference === 'optional');
+      const description = view.sides === 'reference' ? 'The reference period the period is compared with: the period right before (`previous`) or the same one a year earlier (`previousYear`), resolved per place.' : 'Optional: the reference period (the period right before, `previous`, or the same one a year earlier, `previousYear`, resolved per place) the view is also computed for: its result is then `referenceResult`.';
       return {
         type: 'object',
         additionalProperties: false,
         required: view.sides === 'reference' ? ['view', 'reference'] : ['view'],
-        properties: { ...base, ...perimeter, ...(view.sides === 'reference' ? { reference: { ...reference, description: 'The reference period the period is compared with: the period right before (`previous`) or the same one a year earlier (`previousYear`), resolved per place.' } } : {}) },
+        properties: { ...base, ...perimeter, ...(asked ? { reference: { ...reference, description } } : {}) },
       };
     }),
   };
@@ -111,11 +115,12 @@ function viewSchema(reference: JsonSchema): JsonSchema {
  * They describe the shape only (names, types, limits); the combination rules between measures, dimensions and filters are in the description of the catalog.
  * The backend mirrors them in its MCP tool schemas.
  *
+ * @param customerData What the token may read about the customers: with `aggregate` the dimension `customer` is not in the enums and the filter `customers` is not in the filters, in any body.
  * @returns The schemas, plain data (draft 2020-12 compatible keywords).
  */
-export function buildBodySchemas(): BodySchemas {
-  const queries = queriesSchema();
-  const perimeter = { ...perimeterProperties(), filters: filtersSchema() };
+export function buildBodySchemas(customerData: CustomerData): BodySchemas {
+  const queries = queriesSchema(customerData);
+  const perimeter = { ...perimeterProperties(), filters: filtersSchema(customerData) };
   const side: JsonSchema = { type: 'object', additionalProperties: false, properties: perimeter, description: 'A perimeter: period (or from/to), hours, places and filters.' };
   // side A may refer to the period of side B instead of having its own
   const reference: JsonSchema = { type: 'string', enum: [...REFERENCES], description: 'Side A only, instead of `period`, `from` and `to`: the period right before B (`previous`) or the same one a year earlier (`previousYear`), resolved per place.' };
@@ -128,7 +133,7 @@ export function buildBodySchemas(): BodySchemas {
       additionalProperties: false,
       properties: {
         ...perimeterProperties(),
-        filters: { type: 'object', additionalProperties: false, properties: { operators: idList(MAX_FILTER_USERS, 'Operator user ids.'), customers: idList(MAX_FILTER_CUSTOMERS, 'Customer ids.') } },
+        filters: { type: 'object', additionalProperties: false, properties: { operators: idList(MAX_FILTER_USERS, 'Operator user ids.'), ...(customerData === 'full' ? { customers: idList(MAX_FILTER_CUSTOMERS, 'Customer ids.') } : {}) } },
         days: { type: 'boolean', default: false, description: 'Blocks of every place and day (at most 62 days).' },
         categories: { type: 'boolean', default: false, description: 'Categories table of every place.' },
         products: { type: 'boolean', default: false, description: 'Products table of every place.' },

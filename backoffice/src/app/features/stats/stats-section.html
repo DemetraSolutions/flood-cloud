@@ -156,15 +156,7 @@
 </ng-template>
 
 <ng-template #attentionPart let-name let-part="part">
-  @let spec = attention();
-  <fc-stats-attention
-    [part]="name"
-    [caption]="part.title"
-    [sales]="resultOf(spec.sales)"
-    [salesByPlace]="resultOf(spec.salesByPlace)"
-    [log]="resultOf(spec.log)"
-    [logByPlace]="resultOf(spec.logByPlace)"
-  />
+  <fc-stats-attention [part]="name" [caption]="part.title" [result]="attentionModel()" />
 </ng-template>
 
 <!-- The content of a block drawn in one card. -->
@@ -212,7 +204,7 @@
   @if (shareSeries(); as spec) {
     <fc-stats-share-series
       [caption]="title()"
-      [result]="results()?.[spec.query] ?? null"
+      [series]="shareSeriesModel()"
       [time]="spec.time"
       [dimension]="spec.dimension"
       [measure]="spec.measure"
@@ -220,12 +212,7 @@
   }
 
   @if (dayCalendar(); as spec) {
-    <fc-stats-calendar
-      [caption]="title()"
-      [result]="results()?.[spec.query] ?? null"
-      [measure]="spec.measure"
-      [range]="days()"
-    />
+    <fc-stats-calendar [caption]="title()" [calendar]="calendarModel()" [measure]="spec.measure" />
   }
 
   @if (pivot()) {
@@ -237,12 +224,8 @@
     />
   }
 
-  @if (heatmap(); as spec) {
-    <fc-stats-heat
-      [result]="results()?.[spec.query] ?? null"
-      [measure]="heatMeasure()"
-      [caption]="title()"
-    />
+  @if (heatmap()) {
+    <fc-stats-heat [result]="heatModel()" [measure]="heatMeasure()" [caption]="title()" />
   }
 
   @if (summary()) {

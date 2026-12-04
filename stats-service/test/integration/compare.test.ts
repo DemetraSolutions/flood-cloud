@@ -5,7 +5,10 @@ import { createTokenVerifier } from '../../src/auth/internal-token.ts';
 import { COMPARE_EXPORT_PATH, COMPARE_EXPORT_STREAM_PATH, COMPARE_PATH, COMPARE_STREAM_PATH, createCompareRoutes } from '../../src/compare/compare.route.ts';
 import { executeCompare, prepareCompare } from '../../src/compare/compare.execute.ts';
 import type { CompareResponse } from '../../src/compare/compare.execute.ts';
-import { parseCompareRequest } from '../../src/compare/compare.schema.ts';
+import { parseCompareRequest as parseCompareRequestWith } from '../../src/compare/compare.schema.ts';
+
+/** These tests read the customers like the backoffice does: a token with `customerData: 'full'`. */
+const parseCompareRequest = (body: Record<string, unknown>): ReturnType<typeof parseCompareRequestWith> => parseCompareRequestWith(body, 'full');
 import type { CompareResult } from '../../src/compare/compare.merge.ts';
 import { ExportSlots } from '../../src/export/slots.ts';
 import { ExportTooLargeError } from '../../src/export/model.ts';

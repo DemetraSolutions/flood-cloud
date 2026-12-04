@@ -1,7 +1,7 @@
 import { MAX_LIMIT, OTHERS } from '../semantic/compile.ts';
 import type { QueryResult } from '../semantic/execute.ts';
-import { PRODUCT_FIELDS, figureOf, hasFullCost, pickFields } from './cost.ts';
-import type { ViewRow } from './cost.ts';
+import { PRODUCT_FIELDS, figureOf, hasFullCost, pickFields } from './fields.ts';
+import type { ViewRow } from './fields.ts';
 import { enumParams } from './params.ts';
 import type { OnePeriodView } from './registry-types.ts';
 import { VIEW_TEXTS } from './texts.ts';
@@ -121,6 +121,7 @@ const QUERY = 'margins';
 export const MARGINS_VIEW: OnePeriodView = {
   id: 'margins',
   sides: 'one',
+  reference: 'none',
   params: enumParams({}),
   filters: { fixed: { freeProduct: 'exclude' }, allowed: [] },
   tables: false,

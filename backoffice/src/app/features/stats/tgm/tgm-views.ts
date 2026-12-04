@@ -132,8 +132,13 @@ const PRODUCTS: StatsViewSpec = {
   ],
 };
 
+/**
+ * The balance of the games: the server derives it (the view `gamesBalance`, which fixes the filter
+ * of the tobaccos, games and monopoly). The queries are the ones of the file of the block.
+ */
 const WINS: StatsViewSpec = {
   title: 'STATS.TGM.REPORT_TITLE.WINS',
+  server: { view: 'gamesBalance' },
   queries: [
     { id: 'soldTypes', measures: ['lineRevenue'], dimensions: ['productType'] },
     {
@@ -165,11 +170,14 @@ const WINS: StatsViewSpec = {
 
 /**
  * The trend over time: the sold by kind, the sold by product type (the games are the ones of the
- * balance) and the winnings, all by `day` (the shared bar offers day, week and month). The page
- * draws it, so the view has no block (and no file).
+ * balance) and the winnings, by day, week or month (the shared bar offers the choice). The server
+ * derives it (the view `tgmTrend`, which fixes the filter of the tobaccos, games and monopoly) and
+ * the page draws it, so the view has no block (and no file). The queries, by `day`, tell the page
+ * that it has a series by time (its granularity).
  */
 const TREND: StatsViewSpec = {
   title: 'STATS.TGM.REPORT_TITLE.TREND',
+  server: { view: 'tgmTrend', grain: true },
   queries: [
     { id: 'kinds', measures: ['lineRevenue'], dimensions: ['day', 'tgmKind'] },
     { id: 'games', measures: ['lineRevenue'], dimensions: ['day', 'productType'] },

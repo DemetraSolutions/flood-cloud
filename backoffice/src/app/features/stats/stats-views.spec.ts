@@ -1,4 +1,12 @@
-import { statsAnswer, viewAnswer, viewCompareAnswer } from '../../../testing/stats';
+import {
+  compareResult,
+  compareRow,
+  statsAnswer,
+  statsResult,
+  viewAnswer,
+  viewCompareAnswer,
+} from '../../../testing/stats';
+import { StatsQuery } from './stats.types';
 import { isViewResponse, viewAnswerOf, viewRequestOf } from './stats-views';
 
 describe('viewRequestOf', () => {
@@ -18,7 +26,7 @@ describe('viewRequestOf', () => {
       fromTime: '08:00',
       places: ['p1'],
     });
-    expect(viewRequestOf({ view: 'margins' }, body, 'previous')).toEqual({
+    expect(viewRequestOf({ view: 'margins' }, body, null)).toEqual({
       view: 'margins',
       period: 'thisMonth',
       fromTime: '08:00',
@@ -36,17 +44,64 @@ describe('viewRequestOf', () => {
       reference: 'previousYear',
     });
   });
+
+  it('sends the reference of any view when the page compares', () => {
+    expect(viewRequestOf({ view: 'gamesBalance' }, body, 'previous')).toEqual({
+      view: 'gamesBalance',
+      period: 'thisMonth',
+      fromTime: '08:00',
+      places: ['p1'],
+      reference: 'previous',
+    });
+  });
+
+  it('asks for the tables of the page when the view carries them', () => {
+    expect(viewRequestOf({ view: 'placeHours', tables: true }, body, 'previous')).toEqual({
+      view: 'placeHours',
+      period: 'thisMonth',
+      fromTime: '08:00',
+      places: ['p1'],
+      reference: 'previous',
+      tables: true,
+    });
+  });
+
+  it('sends the grain only to a view that takes it, next to its parameters', () => {
+    const server = { view: 'shareSeries', params: { mix: 'payments' }, grain: true } as const;
+    expect(viewRequestOf(server, body, null, 'week')).toEqual({
+      view: 'shareSeries',
+      params: { mix: 'payments', grain: 'week' },
+      period: 'thisMonth',
+      fromTime: '08:00',
+      places: ['p1'],
+    });
+    expect(viewRequestOf(server, body, null)).toEqual(
+      expect.objectContaining({ params: { mix: 'payments', grain: 'day' } }),
+    );
+    expect(viewRequestOf({ view: 'salesByDay' }, body, null, 'week')).not.toHaveProperty('params');
+  });
 });
 
 describe('viewAnswerOf', () => {
+  const query: StatsQuery = { id: 'q', measures: ['revenue'], dimensions: ['product'] };
+
   it('reads a view of one period as the plain answer of its only side', () => {
     const response = viewAnswer('abc', { lines: [] });
     expect(isViewResponse(response)).toBe(true);
     expect(viewAnswerOf(response)).toEqual({
       meta: response.meta,
       comparison: null,
+      results: {},
       model: { lines: [] },
+      referenceModel: null,
     });
+  });
+
+  it('reads the tables of a view of one period as its plain results', () => {
+    const tables = { q: statsResult([{ product: 'a', revenue: 3 }], { revenue: 3 }) };
+    const answer = viewAnswerOf(viewAnswer('salesByDay', { days: [] }, {}, tables), [query]);
+    expect(answer.results).toEqual(tables);
+    expect(answer.comparison).toBeNull();
   });
 
   it('reads a view of two sides as side B and the comparison of the two, with no queries', () => {
@@ -55,7 +110,21 @@ describe('viewAnswerOf', () => {
     const meta = response.meta as { a: unknown; b: unknown };
     expect(answer.meta).toBe(meta.b);
     expect(answer.comparison).toEqual({ a: meta.a, b: meta.b, queries: {} });
+    expect(answer.results).toEqual({});
     expect(answer.model).toBeNull();
+    expect(answer.referenceModel).toBeNull();
+  });
+
+  it('reads the tables of a comparison through the comparison of the page, and the model of A', () => {
+    const tables = {
+      q: compareResult([compareRow({ product: 'a' }, { revenue: [2, 3] })], { revenue: [2, 3] }),
+    };
+    const response = viewCompareAnswer('placeHours', { b: 1 }, tables, { a: 1 });
+    const answer = viewAnswerOf(response, [query]);
+    expect(answer.results['q']?.totals).toEqual({ revenue: 3 });
+    expect(Object.keys(answer.comparison?.queries ?? {})).toEqual(['q']);
+    expect(answer.model).toEqual({ b: 1 });
+    expect(answer.referenceModel).toEqual({ a: 1 });
   });
 
   it('does not take a plain answer for a view', () => {

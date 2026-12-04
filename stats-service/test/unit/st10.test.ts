@@ -17,7 +17,7 @@ import { QueryMerge, createBudget, deriveGroups } from '../../src/semantic/merge
 import type { QueryResponse } from '../../src/semantic/execute.ts';
 import type { CompiledQuery } from '../../src/semantic/compile.ts';
 
-const refused = (body: Record<string, unknown>, parse: (body: Record<string, unknown>) => unknown = parseAdvancedRequest): unknown => {
+const refused = (body: Record<string, unknown>, parse: (body: Record<string, unknown>) => unknown = (value) => parseAdvancedRequest(value, 'full')): unknown => {
   try {
     parse(body);
     return 'accepted';
@@ -29,7 +29,7 @@ const period = { from: '2026-05-04', to: '2026-05-05' };
 const id1 = '1'.repeat(24);
 
 test('the advanced request: the period, the places, the filters and the four switches, nothing else', () => {
-  const parsed = parseAdvancedRequest({ ...period, places: [id1], filters: { operators: [id1], customers: [id1] }, days: true, logs: false });
+  const parsed = parseAdvancedRequest({ ...period, places: [id1], filters: { operators: [id1], customers: [id1] }, days: true, logs: false }, 'full');
   assert.deepEqual([parsed.days, parsed.categories, parsed.products, parsed.logs], [true, false, false, false]);
   assert.deepEqual(parsed.query.filters, { categories: undefined, operators: [id1], customers: [id1], sentBy: undefined, freeProduct: undefined });
   assert.deepEqual(parseAdvancedRequest({ period: 'today' }).query.period, 'today');

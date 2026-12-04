@@ -10,7 +10,15 @@ import { StatsGuides } from './stats-guides';
 import { StatsSection } from './stats-section';
 import { StatsComparison } from './stats-compare';
 import { StatsSection as Spec } from './stats-spec';
-import { AbcResult, GrowthResult, MarginsResult } from './stats-views';
+import {
+  AbcResult,
+  BalanceResult,
+  DailyResult,
+  GrowthResult,
+  HeatResult,
+  MarginsResult,
+  ShareResult,
+} from './stats-views';
 import { OTHERS, StatsResult, StatsRow } from './stats.types';
 
 @Component({
@@ -730,18 +738,22 @@ describe('StatsSection, a heat map', () => {
     query: 'q',
     measures: ['revenue', 'salesCount'],
   };
-  const RESULTS = {
-    q: statsResult(
-      [
-        { weekday: 1, hour: 5, revenue: 10, salesCount: 2 },
-        { weekday: 7, hour: 0, revenue: 4, salesCount: 1 },
-      ],
-      {},
-    ),
-  };
+  // what the view weekdayHourHeat derives from a sale at 05:00 on Monday and one at 00:00 on Sunday:
+  // the hours with data are the ones from 00:00 to 05:00
+  const grid = (monday: number, sunday: number) =>
+    Array.from({ length: 7 }, (_, weekday) =>
+      Array.from({ length: 6 }, (_, hour) =>
+        weekday === 0 && hour === 5 ? monday : weekday === 6 && hour === 0 ? sunday : null,
+      ),
+    );
+  const MODEL = {
+    weekdays: [1, 2, 3, 4, 5, 6, 7],
+    hours: [0, 1, 2, 3, 4, 5],
+    cells: { revenue: grid(10, 4), salesCount: grid(2, 1) },
+  } as unknown as HeatResult;
 
   it('draws a row per weekday, Monday first, and the hours with data, a cell without data empty', () => {
-    const { chartRows, root } = render(HEAT, RESULTS);
+    const { chartRows, root } = render(HEAT, null, [], MODEL);
     expect(
       [...root.querySelectorAll('fc-chart thead th')].map((h) => h.textContent!.trim()),
     ).toEqual(['CHART.CATEGORY', ...[1, 2, 3, 4, 5, 6, 7].map((day) => `weekday=${day}`)]);
@@ -753,7 +765,7 @@ describe('StatsSection, a heat map', () => {
   });
 
   it('draws the measure the user picks in the actions, and tells the page', () => {
-    const { fixture, chartRows, root, host } = render(HEAT, RESULTS);
+    const { fixture, chartRows, root, host } = render(HEAT, null, [], MODEL);
     const control = root.querySelector('.actions .stats-control')!;
     expect(control.textContent).toContain('STATS.HEATMAP.MEASURE');
     const select = control.querySelector('select')!;
@@ -767,7 +779,7 @@ describe('StatsSection, a heat map', () => {
   });
 
   it('draws the measure the page keeps, its first one for a measure it does not have', () => {
-    const { fixture, chartRows, host, root } = render(HEAT, RESULTS);
+    const { fixture, chartRows, host, root } = render(HEAT, null, [], MODEL);
     host.choice.set('salesCount');
     fixture.detectChanges();
     expect(chartRows()[5]).toEqual(['hour=5', 'salesCount:2', ...Array(6).fill('–')]);
@@ -790,7 +802,7 @@ describe('StatsSection, a heat map', () => {
     });
 
     it('says when the period has too few days for each weekday to be read more than once', () => {
-      const { fixture, host, root } = render(HEAT, RESULTS);
+      const { fixture, host, root } = render(HEAT, null, [], MODEL);
       const notes = () => [...root.querySelectorAll('.note')].map((note) => note.textContent);
       expect(notes()).toEqual([]);
       host.days.set({ from: '2026-11-01', to: '2026-11-07' });
@@ -802,7 +814,7 @@ describe('StatsSection, a heat map', () => {
     });
 
     it('counts only the days of a period in progress that have begun, in the time zone of the answer', () => {
-      const { fixture, host, root } = render(HEAT, RESULTS);
+      const { fixture, host, root } = render(HEAT, null, [], MODEL);
       const notes = () => [...root.querySelectorAll('.note')].map((note) => note.textContent);
       host.days.set({ from: '2026-11-10', to: '2026-12-31' });
       fixture.detectChanges();
@@ -822,17 +834,21 @@ describe('StatsSection, a heat map', () => {
   });
 
   it('offers no picker for a single measure, and shows no drawing without rows', () => {
-    const { root } = render({ ...HEAT, measures: ['revenue'] }, RESULTS);
+    const { root } = render({ ...HEAT, measures: ['revenue'] as const }, null, [], MODEL);
     expect(root.querySelector('.stats-control')).toBeNull();
     TestBed.resetTestingModule();
-    const empty = render(HEAT, { q: statsResult([], {}) });
+    const empty = render(HEAT, null, [], {
+      weekdays: [1, 2, 3, 4, 5, 6, 7],
+      hours: [],
+      cells: { revenue: grid(0, 0).map(() => []) },
+    });
     expect(empty.root.querySelector('fc-chart fc-empty-state')).not.toBeNull();
     TestBed.resetTestingModule();
     expect(render(HEAT).root.querySelector('fc-chart fc-empty-state')).not.toBeNull();
   });
 
   it('keeps the chart, hidden, while the extraction runs', () => {
-    const { host, fixture, root } = render(HEAT, RESULTS);
+    const { host, fixture, root } = render(HEAT, null, [], MODEL);
     host.loading.set(true);
     fixture.detectChanges();
     expectWaiting(root);
@@ -1162,27 +1178,43 @@ describe('StatsSection, the balance of the games', () => {
     soldTypes: 'soldTypes',
     query: 'wins',
   };
-  const RESULTS = {
-    soldTypes: statsResult([
-      { productType: 'games', lineRevenue: 500 },
-      { productType: 'tobaccos', lineRevenue: 2000 },
-    ]),
-    sold: statsResult([
-      { productType: 'games', product: 'g1', lineRevenue: 300 },
-      { productType: 'tobaccos', product: 't1', lineRevenue: 2000 },
-      { productType: 'games', product: 'g2', lineRevenue: 200 },
-    ]),
-    wins: statsResult(
-      [
-        { winProduct: 'g1', winsCount: 2, winsAmount: 40 },
-        { winProduct: null, winsCount: 1, winsAmount: 10 },
-      ],
-      { winsCount: 3, winsAmount: 50 },
-    ),
+  // what the view gamesBalance derives (the service makes the sums and the lines)
+  const MODEL: BalanceResult = {
+    lines: [
+      {
+        key: 'g1',
+        product: { product: 'g1' },
+        winProduct: { winProduct: 'g1' },
+        soldAmount: 300,
+        winsCount: 2,
+        winsAmount: 40,
+      },
+      {
+        key: 'g2',
+        product: { product: 'g2' },
+        winProduct: null,
+        soldAmount: 200,
+        winsCount: 0,
+        winsAmount: 0,
+      },
+      {
+        key: '__none__',
+        product: null,
+        winProduct: { winProduct: null },
+        soldAmount: 0,
+        winsCount: 1,
+        winsAmount: 10,
+      },
+    ],
+    soldTotal: 500,
+    winsCountTotal: 3,
+    winsAmountTotal: 50,
+    soldTruncated: false,
+    winsTruncated: false,
   };
 
   it('has a row per game with what it sold, paid and the balance, the winnings with no game last, and the totals', () => {
-    const { root, tableRows, footer } = render(BALANCE, RESULTS);
+    const { root, tableRows, footer } = render(BALANCE, null, [], MODEL);
     expect(root.querySelector('.note')!.textContent).toBe('NOTE');
     expect([...root.querySelectorAll('fc-stats-table thead th')].map((h) => h.textContent)).toEqual(
       [
@@ -1203,14 +1235,23 @@ describe('StatsSection, the balance of the games', () => {
   });
 
   it('names a game that only has winnings from them, and says when the sold rows were cut', () => {
-    const { root, tableRows } = render(
-      { ...BALANCE, note: undefined },
-      {
-        ...RESULTS,
-        sold: statsResult([], {}, true),
-        wins: statsResult([{ winProduct: 'g9', winsCount: 1, winsAmount: 5 }], {}),
-      },
-    );
+    const { root, tableRows } = render({ ...BALANCE, note: undefined }, null, [], {
+      lines: [
+        {
+          key: 'g9',
+          product: null,
+          winProduct: { winProduct: 'g9' },
+          soldAmount: 0,
+          winsCount: 1,
+          winsAmount: 5,
+        },
+      ],
+      soldTotal: 0,
+      winsCountTotal: 0,
+      winsAmountTotal: 0,
+      soldTruncated: true,
+      winsTruncated: false,
+    });
     expect(root.querySelector('.note')!.textContent).toBe('STATS.SECTION.WINS_CUT');
     expect(tableRows()).toEqual([['winProduct=g9', '€0', '#1', '€5', '€-5']]);
   });
@@ -1240,10 +1281,21 @@ describe('StatsSection, a moving average on a series by day', () => {
     ]),
   };
 
-  it('adds the trailing average of 7 calendar days after the first 6 days of the period, a missing day counting as 0', () => {
-    const { host, fixture, chartRows, root } = render(DAILY, RESULTS);
-    host.days.set({ from: '2026-11-01', to: '2026-11-09' });
-    fixture.detectChanges();
+  // what the view salesByDay derives: the average of each day (the service counts a missing day as 0)
+  const MODEL = {
+    measure: 'revenue',
+    window: 7,
+    period: { from: '2026-11-01', to: '2026-11-09' },
+    days: [
+      { day: '2026-11-01', value: 7, average: null },
+      { day: '2026-11-06', value: 7, average: null },
+      { day: '2026-11-07', value: 14, average: 4 },
+      { day: '2026-11-09', value: 7, average: 4 },
+    ],
+  } as unknown as DailyResult;
+
+  it('draws the trailing average the server derived next to each day of the series', () => {
+    const { chartRows, root } = render(DAILY, RESULTS, [], MODEL);
     expect(
       [...root.querySelectorAll('fc-chart thead th')].map((h) => h.textContent!.trim()),
     ).toEqual(['CHART.CATEGORY', 'STATS.COLUMN.revenue', 'STATS.SERIES.MOVING_AVERAGE {"days":7}']);
@@ -1255,21 +1307,25 @@ describe('StatsSection, a moving average on a series by day', () => {
     ]);
   });
 
-  it('starts at the first row while the period is not known', () => {
+  it('has an empty average before the answer of the view', () => {
     const { chartRows } = render(DAILY, RESULTS);
-    expect(chartRows().map((row) => row[2])).toEqual(['–', '–', 'revenue:4', 'revenue:4']);
+    expect(chartRows().map((row) => row[2])).toEqual(['–', '–', '–', '–']);
   });
 
   it('has none by week or month, nor on a chart that is not a line', () => {
     const week = render(
       { ...DAILY, columns: ['week', 'revenue'] },
       { daily: statsResult([{ week: '2026-11-02', revenue: 7 }]) },
+      [],
+      MODEL,
     );
     expect(week.chartRows()).toEqual([['week=2026-11-02', 'revenue:7']]);
     TestBed.resetTestingModule();
     const bars = render(
       { ...DAILY, chart: { kind: 'bar', measure: 'revenue', movingAverage: 7 } },
       RESULTS,
+      [],
+      MODEL,
     );
     expect(bars.chartRows()[0]).toHaveLength(2);
   });
@@ -1309,21 +1365,26 @@ describe('StatsSection, the mix over time', () => {
     id: 'mix',
     title: 'MIX',
     note: 'NOTE',
-    query: 'mix',
     time: 'day',
     dimension: 'paymentChannel',
     measure: 'paymentAmount',
   };
-  const RESULTS = {
-    mix: statsResult([
-      { day: '2026-11-01', paymentChannel: 'cash', paymentAmount: 10 },
-      { day: '2026-11-01', paymentChannel: 'electronic', paymentAmount: 30 },
-      { day: '2026-11-02', paymentChannel: 'cash', paymentAmount: 0 },
-    ]),
+  // what the view shareSeries derives (the shares are the ones of the service)
+  const MODEL: ShareResult = {
+    series: {
+      paymentChannel: {
+        times: ['2026-11-01', '2026-11-02'],
+        lines: [
+          { key: { paymentChannel: 'electronic' }, amounts: [30, 0], shares: [0.75, null] },
+          { key: { paymentChannel: 'cash' }, amounts: [10, 0], shares: [0.25, null] },
+        ],
+        cut: false,
+      },
+    },
   };
 
   it('draws the shares of each period with their amounts, and a gap where there is nothing to share', () => {
-    const { root, chartRows } = render(MIX, RESULTS);
+    const { root, chartRows } = render(MIX, null, [], MODEL);
     expect(root.querySelector('.note')!.textContent).toBe('NOTE');
     expect(
       [...root.querySelectorAll('fc-chart thead th')].map((h) => h.textContent!.trim()),
@@ -1336,14 +1397,19 @@ describe('StatsSection, the mix over time', () => {
   });
 
   it('says when rows beyond the limit are not in it, and shows the empty state without rows', () => {
-    const cut = render(MIX, { mix: { ...RESULTS.mix, truncated: true } });
+    const cut = render(MIX, null, [], {
+      series: { paymentChannel: { ...MODEL.series['paymentChannel']!, cut: true } },
+    });
     expect(cut.root.textContent).toContain('STATS.SERIES.CUT');
     TestBed.resetTestingModule();
     expect(render(MIX).root.querySelector('fc-chart fc-empty-state')).not.toBeNull();
+    TestBed.resetTestingModule();
+    const none = render(MIX, null, [], { series: { paymentChannel: null } });
+    expect(none.root.querySelector('fc-chart fc-empty-state')).not.toBeNull();
   });
 
   it('keeps the chart, hidden, while the extraction runs', () => {
-    const { host, fixture, root } = render(MIX, RESULTS);
+    const { host, fixture, root } = render(MIX, null, [], MODEL);
     host.loading.set(true);
     fixture.detectChanges();
     expectWaiting(root);
@@ -1357,20 +1423,31 @@ describe('StatsSection, the calendar of the days', () => {
     id: 'cal',
     title: 'CAL',
     note: 'NOTE',
-    query: 'daily',
     measure: 'revenue',
   };
-  const RESULTS = {
-    daily: statsResult([
-      { day: '2026-11-02', revenue: 20 },
-      { day: '2026-11-05', revenue: 5 },
-    ]),
-  };
+  // what the view salesByDay derives for 2 to 9 November, with a day with no row as 0
+  const day = (date: string, value: number) => ({ day: date, value });
+  const MODEL = {
+    measure: 'revenue',
+    window: 7,
+    period: { from: '2026-11-02', to: '2026-11-09' },
+    days: [],
+    calendar: {
+      weeks: ['2026-11-02', '2026-11-09'],
+      rows: [
+        [day('2026-11-02', 20), day('2026-11-09', 0)],
+        [day('2026-11-03', 0), null],
+        [day('2026-11-04', 0), null],
+        [day('2026-11-05', 5), null],
+        [day('2026-11-06', 0), null],
+        [day('2026-11-07', 0), null],
+        [day('2026-11-08', 0), null],
+      ],
+    },
+  } as DailyResult;
 
   it('draws the weeks by weekday, a day with no row as 0 and the days outside the period as empty', () => {
-    const { host, fixture, root, chartRows } = render(CALENDAR, RESULTS);
-    host.days.set({ from: '2026-11-02', to: '2026-11-09' });
-    fixture.detectChanges();
+    const { root, chartRows } = render(CALENDAR, null, [], MODEL);
     expect(root.querySelector('.note')!.textContent).toBe('NOTE');
     expect(
       [...root.querySelectorAll('fc-chart thead th')].map((h) => h.textContent!.trim()),
@@ -1390,13 +1467,13 @@ describe('StatsSection, the calendar of the days', () => {
     ]);
   });
 
-  it('is empty until the period and the rows are known', () => {
-    const { root } = render(CALENDAR, RESULTS);
+  it('is empty until the answer of the view is known', () => {
+    const { root } = render(CALENDAR);
     expect(root.querySelector('fc-chart fc-empty-state')).not.toBeNull();
   });
 
   it('keeps the chart, hidden, while the extraction runs', () => {
-    const { host, fixture, root } = render(CALENDAR, RESULTS);
+    const { host, fixture, root } = render(CALENDAR, null, [], MODEL);
     host.loading.set(true);
     fixture.detectChanges();
     expectWaiting(root);
@@ -1787,12 +1864,19 @@ describe('StatsSection, the cards of the analyses', () => {
         id: 'attention',
         title: 'ATTENTION',
         note: 'N',
-        sales: 's',
-        salesByPlace: 'sp',
-        log: 'l',
-        logByPlace: 'lp',
       },
-      { s: statsResult([]), sp: statsResult([]), l: statsResult([]), lp: statsResult([]) },
+      {},
+      [],
+      {
+        minSales: 30,
+        factor: 2,
+        signals: [],
+        rows: [],
+        analysed: 0,
+        flagged: 0,
+        noSales: 0,
+        truncated: false,
+      },
     );
     expect(cards(page.root)).toEqual([
       ['ATTENTION', 'full', null],
@@ -1813,16 +1897,23 @@ describe('StatsSection, the cards of the analyses', () => {
         id: 'mix',
         title: 'MIX',
         note: 'N',
-        query: 'q',
         time: 'day',
         dimension: 'paymentChannel',
         measure: 'revenue',
       },
+      {},
+      [],
       {
-        q: statsResult([
-          { day: '2026-11-01', paymentChannel: 'cash', revenue: 30 },
-          { day: '2026-11-01', paymentChannel: 'card', revenue: 10 },
-        ]),
+        series: {
+          paymentChannel: {
+            times: ['2026-11-01'],
+            lines: [
+              { key: { paymentChannel: 'cash' }, amounts: [30], shares: [0.75] },
+              { key: { paymentChannel: 'card' }, amounts: [10], shares: [0.25] },
+            ],
+            cut: false,
+          },
+        },
       },
     );
     expect(csv(share, 0).lines.slice(5, 7)).toEqual([
@@ -1836,14 +1927,27 @@ describe('StatsSection, the cards of the analyses', () => {
         id: 'cal',
         title: 'CAL',
         note: 'N',
-        query: 'q',
         measure: 'salesCount',
       },
-      { q: statsResult([{ day: '2026-11-02', salesCount: 3 }]) },
+      {},
+      [],
+      {
+        days: [],
+        calendar: {
+          weeks: ['2026-11-02'],
+          rows: [
+            [{ day: '2026-11-02', value: 3 }],
+            [{ day: '2026-11-03', value: 0 }],
+            [null],
+            [null],
+            [null],
+            [null],
+            [null],
+          ],
+        },
+      },
     );
-    calendar.host.days.set({ from: '2026-11-02', to: '2026-11-03' });
-    calendar.fixture.detectChanges();
-    expect(csv(calendar, 0).lines.slice(5, 8)).toEqual([
+    expect(csv(calendar, 0).lines.slice(4, 7)).toEqual([
       '"STATS.COLUMN.day";"STATS.COLUMN.salesCount"',
       '"day=2026-11-02";3',
       '"day=2026-11-03";0',

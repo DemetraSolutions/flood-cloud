@@ -7,13 +7,26 @@ import { REFERENCES } from '../semantic/reference-period.ts';
 import { VIEWS, viewOf } from './registry.ts';
 import type { ComparedView, OnePeriodView, ViewDefinition, ViewParams, ViewQuery } from './registry-types.ts';
 
-/** The validated body of a view of one period. */
+/** The validated body of a view of one period, without a reference. */
 export interface OnePeriodViewRequest {
   readonly sides: 'one';
+  readonly compared: false;
   readonly view: OnePeriodView;
   readonly params: ViewParams;
-  readonly tables: false;
+  /** Whether the raw results of the queries of the page are asked for beside the view (only a view that offers them). */
+  readonly tables: boolean;
   readonly request: QueryRequest;
+}
+
+/** The validated body of a view of one period asked with a reference: the period is side B and its reference side A, each derived on its own. */
+export interface ReferencedViewRequest {
+  readonly sides: 'one';
+  readonly compared: true;
+  readonly view: OnePeriodView;
+  readonly params: ViewParams;
+  /** Whether the comparison of the queries of the page is asked for beside the view (only a view that offers it). */
+  readonly tables: boolean;
+  readonly request: CompareRequest;
 }
 
 /** The validated body of a view of two sides. */
@@ -27,7 +40,7 @@ export interface ComparedViewRequest {
 }
 
 /** The validated body of `POST /internal/v1/views`. */
-export type ViewRequest = OnePeriodViewRequest | ComparedViewRequest;
+export type ViewRequest = OnePeriodViewRequest | ReferencedViewRequest | ComparedViewRequest;
 
 /** The keys of a perimeter: period, hours, places. */
 const PERIMETER_KEYS = ['from', 'to', 'period', 'fromTime', 'toTime', 'places'] as const;
@@ -103,8 +116,8 @@ function readSides(view: ComparedView, body: Readonly<Record<string, unknown>>, 
   return a === undefined || a === null || b === undefined || b === null ? null : { a, b, queries: a.queries };
 }
 
-/** Validates a view by reference: the perimeter is side B, side A is the same perimeter without its days and with the `reference` asked for. */
-function readReference(view: ComparedView, body: Readonly<Record<string, unknown>>, queries: readonly ViewQuery[], report: (detail: ErrorDetail) => void): CompareRequest | null {
+/** Validates a view by reference (or a view of one period asked with one): the perimeter is side B, side A is the same perimeter without its days and with the `reference` asked for. */
+function readReference(view: ViewDefinition, body: Readonly<Record<string, unknown>>, queries: readonly ViewQuery[], report: (detail: ErrorDetail) => void): CompareRequest | null {
   const reference = body['reference'];
   const known = typeof reference === 'string' && (REFERENCES as readonly string[]).includes(reference);
   if (!known) {
@@ -119,8 +132,9 @@ function readReference(view: ComparedView, body: Readonly<Record<string, unknown
 /**
  * Validates the body of a view by allowlist. `view` is read first (an unknown one is the only problem reported); then the keys the kind of the view admits:
  *
- * - one period (`abc`, `margins`): `{ view, params?, from?, to?, period?, fromTime?, toTime?, places? }`;
- * - by reference (`growth`): the same and `reference` (`previous` or `previousYear`), required;
+ * - one period (`abc`, `margins`, ...): `{ view, params?, from?, to?, period?, fromTime?, toTime?, places?, tables? }`; a view that admits a reference
+ *   (`reference: 'optional'`) also takes `reference` (`previous` or `previousYear`): the key, whatever its value, is validated as a reference (never ignored);
+ * - by reference (`growth`): the same and `reference`, required;
  * - two free sides (`compareWaterfalls`): `{ view, params?, a, b, tables? }`, each side a perimeter with `filters.operators` only, `reference` on side A only.
  *
  * The client never gives queries, dimensions, measures or filters other than the operators of a side: `queries`, `filters` and any other key are `unknown`.
@@ -140,7 +154,7 @@ export function parseViewRequest(body: Readonly<Record<string, unknown>>, regist
   const issues: ErrorDetail[] = [];
   const report = reporter(issues);
   const sided = Object.hasOwn(body, 'a') || Object.hasOwn(body, 'b');
-  const allowed: readonly string[] = ['view', 'params', ...(view.tables ? ['tables'] : []), ...(view.sides === 'two' ? ['a', 'b'] : PERIMETER_KEYS), ...(view.sides === 'reference' ? ['reference'] : [])];
+  const allowed: readonly string[] = ['view', 'params', ...(view.tables ? ['tables'] : []), ...(view.sides === 'two' ? ['a', 'b'] : PERIMETER_KEYS), ...(view.sides === 'reference' || (view.sides === 'one' && view.reference === 'optional') ? ['reference'] : [])];
   for (const key of Object.keys(body)) {
     if (key === 'places' && (sided || view.sides === 'two')) {
       report({ field: 'places', issue: 'forbidden' });
@@ -157,11 +171,18 @@ export function parseViewRequest(body: Readonly<Record<string, unknown>>, regist
   const queries = view.queries(params, tables);
   const invalid = (): HttpError => new HttpError(422, 'VALIDATION_ERROR', 'The request is not valid', issues);
   if (view.sides === 'one') {
+    if (view.reference === 'optional' && Object.hasOwn(body, 'reference')) {
+      const compared = readReference(view, body, queries, report);
+      if (issues.length > 0 || compared === null) {
+        throw invalid();
+      }
+      return { sides: view.sides, compared: true, view, params, tables, request: compared };
+    }
     const request = readSide(view, pick(body, PERIMETER_KEYS), queries, '', false, report);
     if (issues.length > 0 || request === null) {
       throw invalid();
     }
-    return { sides: view.sides, view, params, tables: false, request };
+    return { sides: view.sides, compared: false, view, params, tables, request };
   }
   const request = view.sides === 'two' ? readSides(view, body, queries, report) : readReference(view, body, queries, report);
   if (issues.length > 0 || request === null) {

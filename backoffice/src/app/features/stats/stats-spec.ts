@@ -8,6 +8,7 @@ import {
   UNALLOCATED_PRODUCT,
   UNREGISTERED_CUSTOMER,
 } from './stats-format';
+import type { HeatMeasure } from './time-slots/time-slots-views';
 import {
   CalendarDimension,
   STATS_DIMENSIONS,
@@ -46,7 +47,8 @@ export interface SectionChart {
   readonly sorted?: true;
   /**
    * A `line` over days also draws the trailing moving average of the measure over this many
-   * calendar days (see `trailingAverage`): only by day, a series by week or month has none.
+   * calendar days (the `average` of the result of the view `salesByDay`): only by day, a series by
+   * week or month has none.
    */
   readonly movingAverage?: number;
 }
@@ -167,10 +169,11 @@ export interface PivotSection extends SectionLayout {
 }
 
 /**
- * A heat map of weekday by hour (the hours with data, see `heatOf`) whose measure the user picks
- * among `measures` (the page can keep the choice: see `StatsView.choice`); the first one is drawn
- * at the start. The page says when the period has too few days for each weekday to be read more
- * than once. The file carries the table of all the measures.
+ * A heat map of weekday by hour (the hours with data) whose measure the user picks among
+ * `measures` (the page can keep the choice: see `StatsView.choice`); the first one is drawn at the
+ * start. It draws the result of the view `weekdayHourHeat` of the server (the cells of every
+ * measure). The page says when the period has too few days for each weekday to be read more than
+ * once. The file carries the table of all the measures.
  */
 export interface HeatmapSection extends SectionLayout {
   readonly kind: 'heatmap';
@@ -178,9 +181,9 @@ export interface HeatmapSection extends SectionLayout {
   readonly title: string;
   /** Id of the guide the info button next to the title opens; none when absent. */
   readonly guide?: string;
-  /** The `id` of the query (dimensions `weekday` and `hour`, one or more measures). */
+  /** The `id` of the query of the file (dimensions `weekday` and `hour`, one or more measures). */
   readonly query: string;
-  readonly measures: readonly StatsMeasure[];
+  readonly measures: readonly HeatMeasure[];
 }
 
 /** One line of a {@link SummarySection}. */
@@ -346,8 +349,8 @@ export interface GrowthSection extends SectionLayout {
 /**
  * The operators worth a look: each operator in each store with the ratios of refunds, cancelled
  * sales, deletions after the sending and discounts against the ones of the store, and the average
- * ticket against the store's. Only on the page. It reads four queries (the sales and the log, by
- * operator and store and by store), never a comparison.
+ * ticket against the store's. Only on the page, never a comparison. It draws the result of the view
+ * `operatorAttention` of the server (see {@link StatsViewSpec.server}).
  */
 export interface AttentionSection extends SectionLayout {
   readonly kind: 'attention';
@@ -355,14 +358,6 @@ export interface AttentionSection extends SectionLayout {
   readonly title: string;
   /** Id of the guide the info button next to the title opens; none when absent. */
   readonly guide?: string;
-  /** The `id` of the query of the sales by `operator` and `place`. */
-  readonly sales: string;
-  /** The `id` of the query of the same measures by `place`. */
-  readonly salesByPlace: string;
-  /** The `id` of the query of the log by `operator` and `place`. */
-  readonly log: string;
-  /** The `id` of the query of the same measures of the log by `place`. */
-  readonly logByPlace: string;
   /** Dictionary key of the explanation under the title. */
   readonly note: string;
 }
@@ -370,7 +365,8 @@ export interface AttentionSection extends SectionLayout {
 /**
  * The mix of a measure by a dimension over time as a 100% stacked area: each day, week or month
  * adds up to 100% (a period with nothing has a gap). Only on the page; it never draws the
- * comparison. The table of the same data is not in the file.
+ * comparison. The table of the same data is not in the file. It draws the series of its
+ * `dimension` of the result of the view `shareSeries` of the server (see {@link StatsViewSpec.server}).
  */
 export interface ShareSeriesSection extends SectionLayout {
   readonly kind: 'shareSeries';
@@ -378,9 +374,7 @@ export interface ShareSeriesSection extends SectionLayout {
   readonly title: string;
   /** Id of the guide the info button next to the title opens; none when absent. */
   readonly guide?: string;
-  /** The `id` of the query (dimensions: the time one, then `dimension`). */
-  readonly query: string;
-  /** The calendar dimension of the query: `day`, which the granularity of the page turns into `week` or `month`. */
+  /** The calendar dimension of the series: `day`, which the granularity of the page turns into `week` or `month`. */
   readonly time: CalendarDimension;
   /** The dimension the mix is made of. */
   readonly dimension: StatsDimension;
@@ -392,7 +386,8 @@ export interface ShareSeriesSection extends SectionLayout {
 /**
  * The days of the period as a calendar (weeks by weekday), coloured by a measure. It is read by
  * day: the page drops it at another granularity, and when the period has fewer than
- * `MIN_CALENDAR_DAYS` days. Only on the page.
+ * `MIN_CALENDAR_DAYS` days. Only on the page. It draws the calendar of the result of the view
+ * `salesByDay` of the server (see {@link StatsViewSpec.server}).
  */
 export interface DayCalendarSection extends SectionLayout {
   readonly kind: 'dayCalendar';
@@ -400,8 +395,6 @@ export interface DayCalendarSection extends SectionLayout {
   readonly title: string;
   /** Id of the guide the info button next to the title opens; none when absent. */
   readonly guide?: string;
-  /** The `id` of the query (dimension `day`). */
-  readonly query: string;
   readonly measure: StatsMeasure;
   /** Dictionary key of the one-line explanation under the title. */
   readonly note: string;
@@ -429,7 +422,11 @@ export type StatsSection =
 export interface StatsViewSpec {
   /** Dictionary key of the title of the report (and of the file). */
   readonly title: string;
-  /** At most 10: they travel in one request. Empty for a page the server computes ({@link server}). */
+  /**
+   * At most 10: they travel in one request. Empty for a page the server computes ({@link server}),
+   * unless the page keeps them for what the server does not derive (the file of a block, the
+   * granularity of a series, the raw results the server answers as `tables`).
+   */
   readonly queries: readonly StatsQuery[];
   readonly sections: readonly StatsSection[];
   /**
@@ -449,9 +446,29 @@ export interface StatsViewSpec {
 
 /** A view of the server a page asks for: its name and its parameters (names from closed lists). */
 export interface ServerViewSpec {
-  /** The view; `growth` is read against the reference period, so it is asked only while the comparison is on. */
-  readonly view: 'abc' | 'margins' | 'growth';
+  /**
+   * The view; `growth` is read against the reference period, so it is asked only while the
+   * comparison is on. A page that compares also sends the `reference` to the views that offer one
+   * (they answer `referenceResult` beside `result`).
+   */
+  readonly view:
+    | 'abc'
+    | 'margins'
+    | 'growth'
+    | 'operatorAttention'
+    | 'weekdayHourHeat'
+    | 'placeHours'
+    | 'shareSeries'
+    | 'salesByDay'
+    | 'gamesBalance'
+    | 'tgmTrend';
   readonly params?: Readonly<Record<string, string>>;
+  /** The granularity of the page (`day`, `week`, `month`) is sent as the parameter `grain`. */
+  readonly grain?: true;
+  /** The server also answers the raw results of the queries of the page (`tables`): the blocks that are not the view read them. */
+  readonly tables?: true;
+  /** The view only exists by day: at another granularity the page asks its queries instead of the view. */
+  readonly dailyOnly?: true;
 }
 
 const DIMENSION_KEYS: ReadonlySet<string> = new Set<string>(STATS_DIMENSIONS);

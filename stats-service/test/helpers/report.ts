@@ -1,4 +1,7 @@
-import { parseExportRequest } from '../../src/export/report.schema.ts';
+import { parseExportRequest as parseExportRequestWith } from '../../src/export/report.schema.ts';
+
+/** These tests read the customers like the backoffice does: a token with `customerData: 'full'`. */
+const parseExportRequest = (body: Record<string, unknown>): ReturnType<typeof parseExportRequestWith> => parseExportRequestWith(body, 'full');
 import type { ExportRequest } from '../../src/export/report.schema.ts';
 import type { ReportDocument } from '../../src/export/model.ts';
 import type { QueryResponse } from '../../src/semantic/execute.ts';

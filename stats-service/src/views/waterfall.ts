@@ -1,6 +1,6 @@
 import type { Comparison, CompareResult, CompareRow } from '../compare/compare.merge.ts';
 import { MAX_LIMIT } from '../semantic/compile.ts';
-import { CATEGORY_FIELDS, PLACE_FIELDS, pickFields } from './cost.ts';
+import { CATEGORY_FIELDS, PLACE_FIELDS, pickFields } from './fields.ts';
 import { enumParams } from './params.ts';
 import type { ComparedView, ViewQuery } from './registry-types.ts';
 import { VIEW_TEXTS } from './texts.ts';

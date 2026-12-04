@@ -19,7 +19,6 @@ import { customerFiguresOf } from './customers/customer-figures';
 import { StatsAttention } from './operators/stats-attention';
 import { StatsCalendar } from './series/stats-calendar';
 import { StatsShareSeries } from './series/stats-share-series';
-import { trailingAverage } from './series/series-model';
 import {
   ChangeTexts,
   comparisonOf,
@@ -52,7 +51,6 @@ import {
 } from './stats-format';
 import {
   AbcSection,
-  AttentionSection,
   ColumnKey,
   isDerivedKey,
   isDimensionKey,
@@ -70,9 +68,19 @@ import { DayRange, elapsedDays, GRAINS } from './stats-period';
 import { StatsProgress } from './stats-stream';
 import { StatsTable, TableCell } from './stats-table';
 import { StatsValue } from './stats-value';
-import { AbcResult, GrowthResult, MarginsResult } from './stats-views';
-import { Balance, BalanceLine, balanceOf } from './tgm/wins-balance';
+import {
+  AbcResult,
+  AttentionResult,
+  BalanceLine,
+  BalanceResult,
+  DailyResult,
+  GrowthResult,
+  HeatResult,
+  MarginsResult,
+  ShareResult,
+} from './stats-views';
 import { StatsHeat } from './time-slots/stats-heat';
+import { HeatMeasure } from './time-slots/time-slots-views';
 import {
   CALENDAR_DIMENSIONS,
   OTHERS,
@@ -131,6 +139,16 @@ interface Note {
   readonly params?: Record<string, string | number>;
 }
 
+/** What the balance of the games says before there is an answer (it is hidden then): nothing sold, nothing paid out. */
+const NO_BALANCE: BalanceResult = {
+  lines: [],
+  soldTotal: 0,
+  winsCountTotal: 0,
+  winsAmountTotal: 0,
+  soldTruncated: false,
+  winsTruncated: false,
+};
+
 /** A number of a row of the answer, 0 where the server left it out (or answered `null`). */
 function numberOf(row: StatsRow | undefined, key: string): number {
   const value = row?.[key];
@@ -143,7 +161,7 @@ function figuresOfLine(line: BalanceLine): number[] {
 }
 
 /** The totals of the balance of the games, in the order of {@link figuresOfLine}. */
-function totalsOfBalance(balance: Balance): number[] {
+function totalsOfBalance(balance: BalanceResult): number[] {
   return [
     balance.soldTotal,
     balance.winsCountTotal,
@@ -249,8 +267,10 @@ export class StatsSection {
   readonly spec = input.required<StatsSectionSpec>();
   /** The answers of the request by the `id` of the query, `null` until there are some. */
   readonly results = input<Readonly<Record<string, StatsResult>> | null>(null);
-  /** What the view of the server derived, for the blocks that draw one (ABC, margins, growth); `null` while there is none or when it has nothing to show. */
+  /** What the view of the server derived, for the blocks that draw one (ABC, margins, growth, the attention, the heat map…); `null` while there is none or when it has nothing to show. */
   readonly model = input<unknown>(null);
+  /** What the view derived from the reference period (the balance of the games of the reference), `null` while the page does not compare. */
+  readonly referenceModel = input<unknown>(null);
   /** What the comparison says of each row and total of the answers (side B is in `results`), `null` without one. */
   readonly comparison = input<StatsComparison | null>(null);
   /** The questions of the page, to know how each one is sorted. */
@@ -459,11 +479,6 @@ export class StatsSection {
     this.exportApi.saveText(text, CSV_TYPE, fileNameOf(part.title, 'csv', days));
   }
 
-  /** The answer of a query, `null` while there is none. */
-  protected resultOf(query: string): StatsResult | null {
-    return this.results()?.[query] ?? null;
-  }
-
   /** The table of the CSV of a card made on the page. */
   private tableOf(part: CardPart): CsvTable {
     const texts: CsvTexts = { t: (key, params) => this.i18n.t(key, params), format: this.format };
@@ -488,30 +503,17 @@ export class StatsSection {
         return growthTableOf(name, part.title, this.growthModel(), texts);
       }
       case 'attention-figures':
-      case 'attention-table': {
-        const attention = this.attention();
+      case 'attention-table':
         return attentionTableOf(
           part.body === 'attention-figures' ? 'figures' : 'table',
           part.title,
-          {
-            sales: this.resultOf(attention.sales),
-            salesByPlace: this.resultOf(attention.salesByPlace),
-            log: this.resultOf(attention.log),
-            logByPlace: this.resultOf(attention.logByPlace),
-          },
+          this.attentionModel(),
           texts,
         );
-      }
       default:
         return spec.kind === 'shareSeries'
-          ? shareSeriesTableOf(part.title, spec, this.resultOf(spec.query), texts)
-          : calendarTableOf(
-              part.title,
-              this.dayCalendar()!,
-              this.resultOf(this.dayCalendar()!.query),
-              this.days(),
-              texts,
-            );
+          ? shareSeriesTableOf(part.title, spec, this.shareSeriesModel(), texts)
+          : calendarTableOf(part.title, this.dayCalendar()!, this.calendarModel(), texts);
     }
   }
 
@@ -595,7 +597,7 @@ export class StatsSection {
   protected readonly abcModel = computed(() => this.model() as AbcResult | null);
   protected readonly marginsModel = computed(() => this.model() as MarginsResult | null);
   protected readonly growthModel = computed(() => this.model() as GrowthResult | null);
-  protected readonly attention = computed(() => this.spec() as AttentionSection);
+  protected readonly attentionModel = computed(() => this.model() as AttentionResult | null);
   protected readonly shareSeries = computed(() => {
     const spec = this.spec();
     return spec.kind === 'shareSeries' ? spec : null;
@@ -604,6 +606,15 @@ export class StatsSection {
     const spec = this.spec();
     return spec.kind === 'dayCalendar' ? spec : null;
   });
+  /** The result of the view `salesByDay`, `null` until there is an answer. */
+  private readonly dailyModel = computed(() => this.model() as DailyResult | null);
+  /** The calendar of the days of the view `salesByDay`, `null` until there is an answer. */
+  protected readonly calendarModel = computed(() => this.dailyModel()?.calendar ?? null);
+  /** The series of the block (by its dimension) of the view `shareSeries`, `null` until there is an answer or when it has no rows to share. */
+  protected readonly shareSeriesModel = computed(
+    () => (this.model() as ShareResult | null)?.series[this.shareSeries()!.dimension] ?? null,
+  );
+  protected readonly heatModel = computed(() => this.model() as HeatResult | null);
 
   // Table of rows --------------------------------------------------------------------------
 
@@ -1069,8 +1080,9 @@ export class StatsSection {
   }
 
   /**
-   * The trailing moving average of the measure of a chart by day, aligned with its points: `null`
-   * when the block does not ask for one or the chart is not by day (week and month have none).
+   * The trailing moving average of the measure of a chart by day, aligned with its points (the
+   * server derived it, see the view `salesByDay`): `null` when the block does not ask for one or
+   * the chart is not by day (week and month have none).
    */
   private averageSeries(
     spec: TableSection,
@@ -1081,15 +1093,11 @@ export class StatsSection {
     if (window === undefined || dimension !== 'day' || spec.chart!.kind !== 'line') {
       return null;
     }
-    const measure = spec.chart!.measure;
+    // The server derived the average of each day of the answer (side B, the period of the page).
+    const averages = new Map(this.dailyModel()?.days.map((one) => [one.day, one.average]));
     return {
       name: this.i18n.t('STATS.SERIES.MOVING_AVERAGE', { days: window }),
-      values: trailingAverage(
-        lines.map((line) => String(line.row['day'])),
-        lines.map((line) => numberOf(line.row, measure)),
-        this.days()?.from ?? null,
-        window,
-      ),
+      values: lines.map((line) => averages.get(String(line.row['day'])) ?? null),
     };
   }
 
@@ -1238,7 +1246,7 @@ export class StatsSection {
   // Heat map -------------------------------------------------------------------------------
 
   /** The measure the heat map draws: the page's choice when it is one of the block, else its first one; the user's pick. */
-  protected readonly heatMeasure = linkedSignal<StatsMeasure>(() => {
+  protected readonly heatMeasure = linkedSignal<HeatMeasure>(() => {
     const measures = this.heatmap()!.measures;
     return measures.find((measure) => measure === this.choice()) ?? measures[0];
   });
@@ -1251,7 +1259,7 @@ export class StatsSection {
 
   /** The user picked another measure for the heat map (the page can keep it: `choiceChange`). */
   protected pickHeat(event: Event): void {
-    const value = (event.target as HTMLSelectElement).value as StatsMeasure;
+    const value = (event.target as HTMLSelectElement).value as HeatMeasure;
     this.heatMeasure.set(value);
     this.choiceChange.emit(value);
   }
@@ -1409,11 +1417,8 @@ export class StatsSection {
 
   // Balance of the games ---------------------------------------------------------------------
 
-  private readonly balance = computed(() => {
-    const spec = this.winsBalance()!;
-    const results = this.results();
-    return balanceOf(results?.[spec.sold], results?.[spec.soldTypes], results?.[spec.query]);
-  });
+  /** What the server derived (the view `gamesBalance`), an empty balance until there is an answer. */
+  private readonly balance = computed(() => (this.model() as BalanceResult | null) ?? NO_BALANCE);
 
   protected readonly balanceHeaders = computed(() =>
     (['winProduct', 'lineRevenue', 'winsCount', 'winsAmount', 'balance'] as const).map((key) =>
@@ -1422,22 +1427,14 @@ export class StatsSection {
   );
 
   /**
-   * The balance of the reference, computed the same way from the rows of side A, and whether one of
-   * its answers was cut; `null` when the page does not compare.
+   * The balance of the reference period, as the server derived it, and whether one of its answers
+   * was cut; `null` when the page does not compare.
    */
   private readonly balanceA = computed(() => {
-    const spec = this.winsBalance()!;
-    const queries = this.comparison()?.queries;
-    const [sold, soldTypes, wins] = [spec.sold, spec.soldTypes, spec.query].map(
-      (id) => queries?.[id],
-    );
-    if (sold === undefined || soldTypes === undefined || wins === undefined) {
-      return null;
-    }
-    return {
-      balance: balanceOf(sideAOf(sold), sideAOf(soldTypes), sideAOf(wins)),
-      truncated: sold.truncated.a || wins.truncated.a,
-    };
+    const balance = this.referenceModel() as BalanceResult | null;
+    return balance === null
+      ? null
+      : { balance, truncated: balance.soldTruncated || balance.winsTruncated };
   });
 
   /**
@@ -1472,9 +1469,9 @@ export class StatsSection {
       (this.balanceA()?.balance.lines ?? []).map((line) => [line.key, figuresOfLine(line)]),
     );
     return this.balance().lines.map((line) => [
-      line.sold === undefined
-        ? this.format.dimension('winProduct', line.win!)
-        : this.format.dimension('product', line.sold),
+      line.product === null
+        ? this.format.dimension('winProduct', line.winProduct!)
+        : this.format.dimension('product', line.product),
       ...this.balanceCells(figuresOfLine(line), before.get(line.key)),
     ]);
   });

@@ -223,5 +223,5 @@ test('the view reads one query by product sorted by the measure, with the bases 
   assert.deepEqual(ABC_VIEW.queries({ measure: 'revenue' }, false), [{ id: 'abc', measures: ['lineRevenue'], dimensions: ['product'], limit: 1000, sort: { measure: 'lineRevenue', direction: 'desc' } }]);
   assert.deepEqual(ABC_VIEW.queries({ measure: 'quantity' }, false), [{ id: 'abc', measures: ['quantity'], dimensions: ['product'], limit: 1000, sort: { measure: 'quantity', direction: 'desc' } }]);
   assert.deepEqual(ABC_VIEW.queries({ measure: 'margin' }, false), [{ id: 'abc', measures: ['marginAverage', 'lineNet', 'lineNetWithAverageCost', 'lineRevenue'], dimensions: ['product'], limit: 1000, sort: { measure: 'marginAverage', direction: 'desc' } }]);
-  assert.deepEqual(ABC_VIEW.derive({ abc: result(TEN, { lineRevenue: 100 }) }, { measure: 'revenue' }), abcOf(result(TEN, { lineRevenue: 100 }), 'revenue'));
+  assert.deepEqual(ABC_VIEW.derive({ abc: result(TEN, { lineRevenue: 100 }) }, { measure: 'revenue' }, { period: { from: '2026-05-01', to: '2026-05-31' } }), abcOf(result(TEN, { lineRevenue: 100 }), 'revenue'));
 });

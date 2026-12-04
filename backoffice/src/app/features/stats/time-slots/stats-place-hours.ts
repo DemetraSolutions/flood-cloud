@@ -9,8 +9,7 @@ import { StatsFilters } from '../stats-filters';
 import { StatsFormat } from '../stats-format';
 import { StatsGuide } from '../stats-guide';
 import { STATS_REQUEST } from '../stats-request';
-import { StatsResult } from '../stats.types';
-import { placesByHourOf } from './place-hours';
+import { PlaceHoursResult } from '../stats-views';
 
 /** Width and height of the drawing of a store (it scales with its box). */
 const WIDTH = 240;
@@ -50,7 +49,8 @@ interface PlaceFigure {
  * (the host is `display: contents`), with the subtitle of the page under its title, its guide in
  * the info corner and "Esporta CSV" (a row per store and hour, made here). It follows the request
  * of the page it is projected in ({@link STATS_REQUEST}): while the extraction runs it shows it, a
- * failure is its error state with "Riprova".
+ * failure is its error state with "Riprova". It draws what the server derived (the view
+ * `placeHours`, which the request gives as its `model`).
  */
 @Component({
   selector: 'fc-stats-place-hours',
@@ -66,15 +66,9 @@ export class StatsPlaceHours {
   /** The request of the page the card is projected in. */
   protected readonly request = inject(STATS_REQUEST);
 
-  /** The answer of the query by `place`. */
-  readonly byPlace = input<StatsResult | null>(null);
-  /** The answer of the query by `place` and `hour`. */
-  readonly byHour = input<StatsResult | null>(null);
-
   protected readonly viewBox = `0 0 ${WIDTH} ${HEIGHT}`;
-  private readonly model = computed(() =>
-    placesByHourOf(this.byPlace() ?? undefined, this.byHour() ?? undefined),
-  );
+  /** What the server derived, `null` until there is an answer and when there are fewer than two stores. */
+  private readonly model = computed(() => this.request.model() as PlaceHoursResult | null);
   /** The extraction runs, or the user cancelled it: the card shows it in place of its data. */
   protected readonly waiting = computed(() => this.request.loading() || this.request.cancelled());
   /** What the card shows: the failure, the extraction or the charts (with fewer than two stores, no card). */
@@ -110,7 +104,7 @@ export class StatsPlaceHours {
     const model = this.model()!;
     const slot = WIDTH / model.hours.length;
     return model.places.map((place) => {
-      const name = this.format.dimension('place', place.row);
+      const name = this.format.dimension('place', place.key);
       const lines = place.hours.map((one) => ({
         hour: this.format.dimension('hour', { hour: one.hour }),
         revenue: this.format.measure('revenue', one.revenue),
@@ -118,7 +112,7 @@ export class StatsPlaceHours {
       }));
       const peak = place.hours.reduce((best, one) => (one.revenue > best.revenue ? one : best));
       return {
-        key: place.key,
+        key: String(place.key['place']),
         name,
         total: this.format.measure('revenue', place.revenue),
         label: this.i18n.t('STATS.TIME_SLOTS.BY_PLACE.LABEL', {
@@ -156,7 +150,7 @@ export class StatsPlaceHours {
       ],
       rows: this.model()!.places.flatMap((place) =>
         place.hours.map((one) => [
-          this.format.dimension('place', place.row),
+          this.format.dimension('place', place.key),
           this.format.dimension('hour', { hour: one.hour }),
           { kind: 'amount' as const, value: one.revenue },
           { kind: 'count' as const, value: one.salesCount },

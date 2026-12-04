@@ -29,6 +29,8 @@ import type { CrmFormat } from './schema.ts';
 import { resolveScope } from './scan.ts';
 import { readCustomers, readOverview } from './service.ts';
 import type { CrmEnvironment } from './service.ts';
+import { planTrends, readTrends } from './trends.ts';
+import { parseTrends } from './trends-schema.ts';
 import { DEFAULT_TIME_ZONE } from '../semantic/accounting-day.ts';
 import { CRM_PATHS } from './paths.ts';
 
@@ -55,15 +57,22 @@ export interface CrmRouteOptions {
 type CrmToken = StatsRequestContext & { readonly crm: CrmContext };
 
 /**
+ * The CRM paths a token with `customerData: 'aggregate'` (an MCP credential, which never reads personal data of the customers) may call, and the only ones: the trends, whose answers hold only counts, shares and rounded amounts.
+ * It is an allowlist, not a list of exclusions, so a new route is refused for such a token until somebody decides otherwise. The reverse also holds: these paths answer ONLY to an aggregate token, never to a session of the backoffice.
+ */
+export const AGGREGATE_CRM_PATHS: ReadonlySet<string> = new Set<string>([CRM_PATHS.trends, CRM_PATHS.trendsStream]);
+
+/**
  * The context of a CRM route. The token verifier and the server already refuse a token of another family, a user that cannot reach the CRM and the modality UM; this is the same check once more
- * at the door of the handler, so a CRM read can never run for a context that does not satisfy it.
+ * at the door of the handler, so a CRM read can never run for a context that does not satisfy it. A path of {@link AGGREGATE_CRM_PATHS} needs a token with `customerData: 'aggregate'`, every other path one with `'full'`.
  *
  * @param context The context of the token.
+ * @param path The path of the route being served.
  * @returns The context with its CRM part.
- * @throws {HttpError} `401 UNAUTHORIZED` when the context is not a CRM one without UM.
+ * @throws {HttpError} `401 UNAUTHORIZED` when the context is not a CRM one without UM, or its customer data does not fit the path.
  */
-export function crmContext(context: StatsRequestContext): CrmToken {
-  if (context.family !== 'crm' || context.crm === null || context.um) {
+export function crmContext(context: StatsRequestContext, path: string): CrmToken {
+  if (context.family !== 'crm' || context.crm === null || context.um || (context.customerData === 'aggregate') !== AGGREGATE_CRM_PATHS.has(path)) {
     throw new HttpError(401, 'UNAUTHORIZED', 'Authentication required');
   }
   return context as CrmToken;
@@ -92,6 +101,7 @@ function capRows(rows: number, cap: number): void {
  * - `POST /internal/v1/crm/customer` (+ `/stream`): the card of one customer.
  * - `POST /internal/v1/crm/overview` (+ `/stream`, `/export`, `/export/stream`): the overview.
  * - `POST /internal/v1/crm/birthdays` (+ `/stream`, `/export`, `/export/stream`): the upcoming birthdays (contact data needed).
+ * - `POST /internal/v1/crm/trends` (+ `/stream`): the only route of the CRM for a token with `customerData: 'aggregate'` (an MCP client), and for no other: counts, shares and rounded amounts with the anonymity rules of `anonymity.ts`, never a name or an id of a customer.
  * - `POST /internal/v1/crm/eligibility`: which of up to 500 customer ids are in the perimeter of the caller and may be tagged.
  * - `POST /internal/v1/crm/tags/preview` and `/segments/preview` (+ `/stream`): how many customers a tag rule or a segment holds now, with a sample of 20. Nothing is written, here or anywhere: this
  *   service only reads. The customers, directory and card routes also accept the tag definitions (`tagging`), a tags filter and a saved segment (`filters.tags`, `filters.segment`).
@@ -147,7 +157,7 @@ export function createCrmRoutes(databases: StatsDatabases, options: CrmRouteOpti
       method: 'POST',
       path,
       handler: async ({ context: raw, body, signal, requestId }) => {
-        const context = crmContext(raw);
+        const context = crmContext(raw, path);
         const { format, rest } = splitFormat(body);
         const parsed = await parse(rest, context, environment(context, signal, requestId));
         const release = options.slots.reserve();
@@ -163,7 +173,7 @@ export function createCrmRoutes(databases: StatsDatabases, options: CrmRouteOpti
       method: 'POST',
       path: streamPath,
       handler: async ({ context: raw, body, signal, requestId }) => {
-        const context = crmContext(raw);
+        const context = crmContext(raw, streamPath);
         const { format, rest } = splitFormat(body);
         const parsed = await parse(rest, context, environment(context, signal, requestId));
         const release = options.slots.reserve();
@@ -203,7 +213,7 @@ export function createCrmRoutes(databases: StatsDatabases, options: CrmRouteOpti
       method: 'POST',
       path,
       handler: async ({ context: raw, body, signal, requestId }) => {
-        const context = crmContext(raw);
+        const context = crmContext(raw, path);
         const env = environment(context, signal, requestId);
         return read(env, await plan(env, parse(body)));
       },
@@ -212,7 +222,7 @@ export function createCrmRoutes(databases: StatsDatabases, options: CrmRouteOpti
       method: 'POST',
       path: streamPath,
       handler: async ({ context: raw, body, signal, requestId }) => {
-        const context = crmContext(raw);
+        const context = crmContext(raw, streamPath);
         const prepared = await plan(environment(context, signal, requestId), parse(body));
         await checkScope(context, undefined, signal);
         return stream((env) => read(env, prepared), context, requestId);
@@ -227,7 +237,7 @@ export function createCrmRoutes(databases: StatsDatabases, options: CrmRouteOpti
       method: 'POST',
       path: CRM_PATHS.customers,
       handler: async ({ context: raw, body, signal, requestId }) => {
-        const context = crmContext(raw);
+        const context = crmContext(raw, CRM_PATHS.customers);
         const request = parseCustomers(body, context.crm.contactData, true);
         const env = environment(context, signal, requestId);
         return pagedAnswer(env, request, await planOf(env, request));
@@ -237,7 +247,7 @@ export function createCrmRoutes(databases: StatsDatabases, options: CrmRouteOpti
       method: 'POST',
       path: CRM_PATHS.customersStream,
       handler: async ({ context: raw, body, signal, requestId }) => {
-        const context = crmContext(raw);
+        const context = crmContext(raw, CRM_PATHS.customersStream);
         const request = parseCustomers(body, context.crm.contactData, true);
         const plan = await planOf(environment(context, signal, requestId), request);
         await checkScope(context, request.places, signal);
@@ -266,7 +276,7 @@ export function createCrmRoutes(databases: StatsDatabases, options: CrmRouteOpti
       method: 'POST',
       path: CRM_PATHS.customer,
       handler: async ({ context: raw, body, signal, requestId }) => {
-        const context = crmContext(raw);
+        const context = crmContext(raw, CRM_PATHS.customer);
         const request = parseCustomer(body);
         const env = environment(context, signal, requestId);
         return cardOf(env, request, await planOf(env, request));
@@ -276,7 +286,7 @@ export function createCrmRoutes(databases: StatsDatabases, options: CrmRouteOpti
       method: 'POST',
       path: CRM_PATHS.customerStream,
       handler: async ({ context: raw, body, signal, requestId }) => {
-        const context = crmContext(raw);
+        const context = crmContext(raw, CRM_PATHS.customerStream);
         const request = parseCustomer(body);
         const plan = await planOf(environment(context, signal, requestId), request);
         await checkScope(context, request.places, signal);
@@ -287,7 +297,7 @@ export function createCrmRoutes(databases: StatsDatabases, options: CrmRouteOpti
       method: 'POST',
       path: CRM_PATHS.overview,
       handler: async ({ context: raw, body, signal, requestId }) => {
-        const context = crmContext(raw);
+        const context = crmContext(raw, CRM_PATHS.overview);
         const request = parseOverview(body);
         return readOverview(environment(context, signal, requestId), request, request.birthdayDays, context.places === 'all' && request.places === undefined);
       },
@@ -296,7 +306,7 @@ export function createCrmRoutes(databases: StatsDatabases, options: CrmRouteOpti
       method: 'POST',
       path: CRM_PATHS.overviewStream,
       handler: async ({ context: raw, body, signal, requestId }) => {
-        const context = crmContext(raw);
+        const context = crmContext(raw, CRM_PATHS.overviewStream);
         const request = parseOverview(body);
         await checkScope(context, request.places, signal);
         return stream((env) => readOverview(env, request, request.birthdayDays, context.places === 'all' && request.places === undefined), context, requestId);
@@ -316,7 +326,7 @@ export function createCrmRoutes(databases: StatsDatabases, options: CrmRouteOpti
       method: 'POST',
       path: CRM_PATHS.birthdays,
       handler: async ({ context: raw, body, signal, requestId }) => {
-        const context = crmContext(raw);
+        const context = crmContext(raw, CRM_PATHS.birthdays);
         const request = parseBirthdays(body);
         return birthdaysOf(environment(context, signal, requestId), request.days, request.places);
       },
@@ -325,7 +335,7 @@ export function createCrmRoutes(databases: StatsDatabases, options: CrmRouteOpti
       method: 'POST',
       path: CRM_PATHS.birthdaysStream,
       handler: async ({ context: raw, body, signal, requestId }) => {
-        const context = crmContext(raw);
+        const context = crmContext(raw, CRM_PATHS.birthdaysStream);
         const request = parseBirthdays(body);
         await checkScope(context, request.places, signal);
         return stream((env) => birthdaysOf(env, request.days, request.places), context, requestId);
@@ -346,11 +356,29 @@ export function createCrmRoutes(databases: StatsDatabases, options: CrmRouteOpti
       method: 'POST',
       path: CRM_PATHS.eligibility,
       handler: async ({ context: raw, body, signal, requestId }) => {
-        const context = crmContext(raw);
+        const context = crmContext(raw, CRM_PATHS.eligibility);
         return readEligibility(environment(context, signal, requestId), parseEligibility(body).customerIds);
       },
     },
     ...previewing(CRM_PATHS.tagsPreview, CRM_PATHS.tagsPreviewStream, parseTagPreview, planTagPreview, previewTag),
     ...previewing(CRM_PATHS.segmentsPreview, CRM_PATHS.segmentsPreviewStream, parseSegmentPreview, planSegmentPreview, previewSegment),
+    {
+      method: 'POST',
+      path: CRM_PATHS.trends,
+      handler: async ({ context: raw, body, signal, requestId }) => {
+        const context = crmContext(raw, CRM_PATHS.trends);
+        const env = environment(context, signal, requestId);
+        return readTrends(env, await planTrends(env, parseTrends(body)));
+      },
+    },
+    {
+      method: 'POST',
+      path: CRM_PATHS.trendsStream,
+      handler: async ({ context: raw, body, signal, requestId }) => {
+        const context = crmContext(raw, CRM_PATHS.trendsStream);
+        const plan = await planTrends(environment(context, signal, requestId), parseTrends(body));
+        return stream((env) => readTrends(env, plan), context, requestId);
+      },
+    },
   ];
 }

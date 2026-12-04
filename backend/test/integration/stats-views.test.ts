@@ -103,7 +103,7 @@ describe('POST /v1/groups/{groupId}/stats/views and /views/stream: what the stat
     assert.deepEqual((await linesOf(streamed)).map((line) => line.type), ['progress', 'result']);
     assert.deepEqual(main.fake.seen.map((request) => [request.method, request.target, request.rejected]), [['POST', '/internal/v1/views/stream', null], ['POST', '/internal/v1/views/stream', null]]);
     assert.deepEqual(main.fake.seen.map((request) => request.rawBody), [JSON.stringify(ONE), JSON.stringify(TWO)]);
-    assert.deepEqual(main.fake.seen[0]!.context, { groupId: hex(group.groupId), cluster: 'cluster0', actor: { kind: 'user', id: hex(group.sa), role: 'SA' }, places: 'all', um: false, lang: 'it', family: 'stats', crm: null });
+    assert.deepEqual(main.fake.seen[0]!.context, { groupId: hex(group.groupId), cluster: 'cluster0', actor: { kind: 'user', id: hex(group.sa), role: 'SA' }, places: 'all', um: false, lang: 'it', userLabels: 'full', customerData: 'full', family: 'stats', crm: null });
     main.fake.reply({});
   });
 
@@ -120,10 +120,14 @@ describe('POST /v1/groups/{groupId}/stats/views and /views/stream: what the stat
       assert.deepEqual(main.fake.seen[1]!.context!.places, [own], 'one side with no place reads the whole perimeter');
       assert.equal((await open(main, await main.world.as.tokenOf(actor), main.path('/stream'), { ...TWO, a: { ...SIDE_A, places: [own] }, b: { ...SIDE_B, places: [own] } })).status, 200);
       assert.deepEqual(main.fake.seen[2]!.context!.places, [own]);
+      assert.equal((await ask('', { ...ONE, view: 'placeHours', params: {}, reference: 'previous', places: [own] })).status, 200);
+      assert.deepEqual(main.fake.seen[3]!.context!.places, [own], 'a view with a reference reads the places of its top level');
       const reached = main.fake.seen.length;
       const bodies = [
         { ...ONE, places: [outside] },
         { ...ONE, places: [own, outside] },
+        { ...ONE, view: 'placeHours', params: {}, reference: 'previous', places: [outside] },
+        { ...ONE, view: 'shareSeries', params: { grain: 'week' }, reference: 'previousYear', places: [own, outside] },
         { ...TWO, a: { ...SIDE_A, places: [outside] }, b: { ...SIDE_B, places: [own] } },
         { ...TWO, a: { ...SIDE_A, places: [own] }, b: { ...SIDE_B, places: [outside] } },
         { ...TWO, a: { ...SIDE_A, reference: 'previous', places: [outside] }, b: SIDE_B },
@@ -167,6 +171,10 @@ describe('POST /v1/groups/{groupId}/stats/views: the body', () => {
       [{ ...ONE, params: { measure: { $ne: 'revenue' } } }, [{ field: 'params.measure', issue: 'type' }]],
       [{ ...ONE, params: 'abc' }, [{ field: 'params', issue: 'type' }]],
       [{ ...ONE, tables: 'yes' }, [{ field: 'tables', issue: 'type' }]],
+      [{ ...ONE, view: 'placeHours', params: {}, reference: 'previous', tables: 1 }, [{ field: 'tables', issue: 'type' }]],
+      [{ ...ONE, tables: null }, [{ field: 'tables', issue: 'type' }]],
+      [{ ...ONE, tables: ['x'] }, [{ field: 'tables', issue: 'type' }]],
+      [{ ...TWO, tables: 'false' }, [{ field: 'tables', issue: 'type' }]],
     ];
     for (const [body, details] of cases) {
       for (const tail of ['', '/stream']) {

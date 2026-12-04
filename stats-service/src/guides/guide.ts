@@ -16,6 +16,8 @@ export interface Guide {
   readonly text: Bilingual;
   /** The identifiers of the guides worth reading next (all of them exist). */
   readonly related: readonly string[];
+  /** The text for a token that never reads data of the customers (`customerData: 'aggregate'`), when it differs from `text` (the lines that speak of the filter `customers` are different or absent). */
+  readonly aggregate?: { readonly text: Bilingual };
 }
 
 /** A guide in one language, as the route answers it. */
@@ -37,6 +39,39 @@ export type GuideLang = 'it' | 'en';
  */
 export function guideLang(lang: string): GuideLang {
   return lang === 'it' ? 'it' : 'en';
+}
+
+/** A change to one line of a text: the line as it is written (`from`) becomes `to`, or disappears when `to` is `null`. */
+export interface LineEdit {
+  readonly from: Bilingual;
+  readonly to: Bilingual | null;
+}
+
+/**
+ * The text of a guide with some of its lines changed or removed, in both languages: the way a guide gets its text for a token that never reads data of the customers, so the two texts cannot drift.
+ *
+ * @param text The text to change.
+ * @param edits The lines to change, each of which must be in the text (once) in both languages.
+ * @returns The new text.
+ * @throws {Error} When a line to change is not in the text.
+ */
+export function editedLines(text: Bilingual, edits: readonly LineEdit[]): Bilingual {
+  const edit = (lang: GuideLang): string => {
+    const lines = text[lang].split('\n');
+    for (const change of edits) {
+      const position = lines.indexOf(change.from[lang]);
+      if (position < 0) {
+        throw new Error(`guide line not found: ${change.from[lang].slice(0, 40)}`);
+      }
+      if (change.to === null) {
+        lines.splice(position, 1);
+      } else {
+        lines[position] = change.to[lang];
+      }
+    }
+    return lines.join('\n');
+  };
+  return { it: edit('it'), en: edit('en') };
 }
 
 /**
@@ -122,6 +157,16 @@ export function checkedGuides(guides: readonly Guide[]): readonly Guide[] {
     throw new Error(`invalid guides: ${issues.join('; ')}`);
   }
   return Object.freeze([...guides]);
+}
+
+/**
+ * The guide as a token that never reads data of the customers sees it: its `aggregate` text when it has one.
+ *
+ * @param guide The guide.
+ * @returns The guide with the text for that token (the same guide when it has none).
+ */
+export function aggregateGuide(guide: Guide): Guide {
+  return guide.aggregate === undefined ? guide : { id: guide.id, title: guide.title, text: guide.aggregate.text, related: guide.related };
 }
 
 /**

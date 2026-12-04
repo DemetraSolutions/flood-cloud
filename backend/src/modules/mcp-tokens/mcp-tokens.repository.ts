@@ -2,6 +2,7 @@ import { MongoServerError } from 'mongodb';
 import type { ClientSession, Collection, ObjectId } from 'mongodb';
 import type { Databases } from '../../db/databases.ts';
 import { MAX_MCP_TOKENS_PER_USER, MCP_TOKEN_RETENTION_DAYS } from '../../db/mcp-tokens-schema.ts';
+import { MCP_OAUTH_SCOPE } from '../mcp-oauth/oauth.constants.ts';
 
 /** Minimum interval between two updates of `lastUsedAt`, in milliseconds. */
 export const MCP_LAST_USED_RESOLUTION_MS = 60_000;
@@ -30,6 +31,8 @@ export interface McpToken {
   readonly createdBySessionId: ObjectId | null;
   /** Fingerprint of the password the user had when the token was created (`credentialFingerprint`): a different one now means the password changed without a hook seeing it. `null` for a token that has none. Never in a response. */
   readonly credentialFingerprint: string | null;
+  /** What the token gives access to, as a space-delimited scope: `mcp:stats` and, when its owner chose it when he created the token, `mcp:customer-trends`. A token made before the scope existed has none stored and reads as `mcp:stats`. */
+  readonly scope: string;
 }
 
 /** Input of {@link McpTokensRepository.create}. */
@@ -43,6 +46,8 @@ export interface NewMcpToken {
   readonly createdBySessionId: ObjectId;
   /** The fingerprint of the password of the user now. */
   readonly credentialFingerprint: string;
+  /** The scope the owner chose (see {@link McpToken.scope}); absent means the base scope. */
+  readonly scope?: string;
 }
 
 /** The personal tokens of the MCP server (`common.mcpTokens`). */
@@ -131,6 +136,8 @@ interface McpTokenDocument {
   revokedReason: string | null;
   createdBySessionId: ObjectId | null;
   credentialFingerprint?: string | null;
+  /** Absent in the tokens made before the scope of the customer trends existed: they read as the base scope. */
+  scope?: string;
   /** Held while the token is live (see `MCP_TOKENS_INDEXES`); removed on revocation. */
   slot?: number;
   purgeAt: Date;
@@ -149,6 +156,7 @@ const toToken = (document: McpTokenDocument): McpToken => ({
   revokedReason: document.revokedReason,
   createdBySessionId: document.createdBySessionId,
   credentialFingerprint: document.credentialFingerprint ?? null,
+  scope: document.scope ?? MCP_OAUTH_SCOPE,
 });
 
 /** Whether a write failed on the unique index of the slots (another creation took the slot first). */
@@ -188,6 +196,7 @@ export function createMcpTokensRepository(databases: Databases): McpTokensReposi
           revokedReason: null,
           createdBySessionId: input.createdBySessionId,
           credentialFingerprint: input.credentialFingerprint,
+          scope: input.scope ?? MCP_OAUTH_SCOPE,
           slot,
           purgeAt: new Date(input.expiresAt.getTime() + MCP_TOKEN_RETENTION_DAYS * DAY_MS),
         };

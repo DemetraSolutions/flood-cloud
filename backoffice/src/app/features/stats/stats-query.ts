@@ -13,10 +13,10 @@ import {
   StatsCompareResponse,
 } from './stats-compare';
 import { StatsFilters, StatsReference } from './stats-filters';
-import { DayRange } from './stats-period';
+import { DayRange, Grain } from './stats-period';
 import { ServerViewSpec } from './stats-spec';
 import { StatsProgress, statsStream } from './stats-stream';
-import { isViewResponse, StatsViewResponse, viewAnswerOf, viewRequestOf } from './stats-views';
+import { AnyViewResponse, isViewResponse, viewAnswerOf, viewRequestOf } from './stats-views';
 import { StatsFilterBody, StatsQuery, StatsResponse } from './stats.types';
 
 /**
@@ -58,7 +58,8 @@ export function statsErrorKey(error: ApiError): string {
  *
  * A page the server computes (`server`, see {@link StatsViewSpec.server}) sends the view
  * (`POST …/stats/views/stream`, see {@link viewRequestOf}) instead of the questions, which it
- * ignores; the answer is a {@link StatsViewResponse}.
+ * ignores (the view carries the answers of the queries itself when it is asked for them, also
+ * with a reference: one request, never two); the answer is a {@link AnyViewResponse}.
  *
  * @param queries The questions, `null` while the page is not ready to ask them. Keep it a
  *   `computed`: a new array is a new request.
@@ -66,15 +67,17 @@ export function statsErrorKey(error: ApiError): string {
  *   section by default (a page that fixes its own period gives its own).
  * @param reference What to compare the period with, `null` (the default) for a plain query.
  * @param server The view of the server the page asks for, `null` (the default) for a page that sends questions.
+ * @param grain The granularity the page is read at, for a view that takes it (by day by default).
  */
 export function injectStatsQuery(
   queries: () => readonly StatsQuery[] | null,
   filterBody?: () => StatsFilterBody | null,
   reference: () => StatsReference | null = () => null,
   server: () => ServerViewSpec | null = () => null,
+  grain: () => Grain = () => 'day',
 ) {
   const filters = inject(StatsFilters);
-  return injectStatsRequest<StatsResponse | StatsCompareResponse | StatsViewResponse>(
+  return injectStatsRequest<StatsResponse | StatsCompareResponse | AnyViewResponse>(
     () => {
       if (server() !== null) {
         return 'stats/views/stream';
@@ -88,7 +91,7 @@ export function injectStatsQuery(
         return null;
       }
       if (view !== null) {
-        return viewRequestOf(view, body, reference());
+        return viewRequestOf(view, body, reference(), grain());
       }
       const asked = queries();
       const compared = reference();

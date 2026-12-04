@@ -39,6 +39,19 @@
       @if (failure(); as message) {
         <fc-form-error [message]="message" />
       }
+      @if (c.customerTrendsRequested) {
+        @if (c.customerTrendsAvailable) {
+          <fc-checkbox
+            [label]="'OAUTH_CONSENT.TRENDS' | t"
+            [hint]="'OAUTH_CONSENT.TRENDS_HINT' | t"
+            [checked]="customerTrends()"
+            [disabled]="blocked()"
+            (checkedChange)="customerTrends.set($event)"
+          />
+        } @else {
+          <p class="note" role="note">{{ 'OAUTH_CONSENT.TRENDS_UNAVAILABLE' | t }}</p>
+        }
+      }
       <fc-text-field
         type="password"
         [label]="'OAUTH_CONSENT.PASSWORD' | t"

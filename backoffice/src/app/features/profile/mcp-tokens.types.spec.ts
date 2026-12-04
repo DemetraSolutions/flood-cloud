@@ -8,6 +8,7 @@ const BASE: McpToken = {
   createdAt: '2026-11-01T10:00:00.000Z',
   expiresAt: '2026-12-31T10:00:00.000Z',
   lastUsedAt: null,
+  customerTrends: false,
 };
 
 describe('mcpTokenState', () => {

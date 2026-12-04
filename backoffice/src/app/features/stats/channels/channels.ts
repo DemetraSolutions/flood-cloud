@@ -4,9 +4,14 @@ import { StatsViewSpec } from '../stats-spec';
 
 const FIGURES = ['salesCount', 'averageTicket', 'revenue'] as const;
 
-/** What the channels page asks and shows (one request). */
+/**
+ * What the channels page asks and shows (one request): the mix over time is derived by the server
+ * (the view `shareSeries`, by day, week or month) and the answers of the queries come with it
+ * (`tables`), also with the comparison.
+ */
 export const CHANNELS_VIEW: StatsViewSpec = {
   title: 'STATS.CHANNELS.REPORT_TITLE',
+  server: { view: 'shareSeries', params: { mix: 'orderChannels' }, grain: true, tables: true },
   queries: [
     { id: 'channels', measures: ['revenue'], dimensions: ['orderChannel'] },
     { id: 'placeChannel', measures: [...FIGURES], dimensions: ['place', 'orderChannel'] },
@@ -19,7 +24,6 @@ export const CHANNELS_VIEW: StatsViewSpec = {
       title: 'STATS.SECTION.CHANNEL_MIX_TIME',
       guide: 'channels.mix',
       note: 'STATS.SECTION.SHARE_TIME_NOTE',
-      query: 'channelTime',
       time: 'day',
       dimension: 'orderChannel',
       measure: 'revenue',

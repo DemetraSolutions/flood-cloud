@@ -5,6 +5,7 @@ import type { ClientContext } from '../../shared/http/client-context.ts';
 import { AppError } from '../../shared/http/errors.ts';
 import type { AuthPrincipal } from '../../shared/security/scope/principal.ts';
 import type { OAuthGrant, OAuthGrantsRepository } from './oauth-grants.repository.ts';
+import { hasCustomerTrends } from './oauth.constants.ts';
 import { describeRedirect } from './oauth.redirects.ts';
 import type { RedirectDescription } from './oauth.redirects.ts';
 
@@ -20,6 +21,8 @@ export interface OAuthGrantView {
   readonly lastUsedAt: string | null;
   /** The absolute end of the connection. */
   readonly expiresAt: string;
+  /** Whether the user also gave the app the aggregated trends of the customers (`mcp:customer-trends`). `false` for every connection made before the scope existed. */
+  readonly customerTrends: boolean;
 }
 
 /** The apps a user connected to the MCP server (OAuth grants). */
@@ -57,6 +60,7 @@ const toView = (grant: OAuthGrant): OAuthGrantView => ({
   createdAt: grant.createdAt.toISOString(),
   lastUsedAt: grant.lastUsedAt === null ? null : grant.lastUsedAt.toISOString(),
   expiresAt: grant.expiresAt.toISOString(),
+  customerTrends: hasCustomerTrends(grant.scope),
 });
 
 /**

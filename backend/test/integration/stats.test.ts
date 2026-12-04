@@ -109,7 +109,7 @@ describe('POST /v1/groups/{groupId}/stats/query: who asks and what the statistic
       assert.deepEqual(reply.body, { data: { ok: true } });
       assert.equal(main.fake.seen.length, 1);
       assert.equal(main.fake.seen[0]!.rejected, null);
-      assert.deepEqual(lastContext(main.fake), { groupId: hex(group.groupId), cluster: 'cluster0', actor: { kind: 'user', id: hex(actor), role }, places: 'all', um: false, lang: 'it', family: 'stats', crm: null }, role);
+      assert.deepEqual(lastContext(main.fake), { groupId: hex(group.groupId), cluster: 'cluster0', actor: { kind: 'user', id: hex(actor), role }, places: 'all', um: false, lang: 'it', userLabels: 'full', customerData: 'full', family: 'stats', crm: null }, role);
     }
   });
 
@@ -118,7 +118,7 @@ describe('POST /v1/groups/{groupId}/stats/query: who asks and what the statistic
     for (const [role, actor] of [['CA', group.ca], ['PA', group.pa]] as const) {
       main.fake.seen.length = 0;
       assert.equal((await main.world.as.call(actor, 'POST', main.query(), BODY)).status, 200, role);
-      assert.deepEqual(lastContext(main.fake), { groupId: hex(group.groupId), cluster: 'cluster0', actor: { kind: 'user', id: hex(actor), role }, places: [hex(group.ownPlaceId)], um: false, lang: 'it', family: 'stats', crm: null }, role);
+      assert.deepEqual(lastContext(main.fake), { groupId: hex(group.groupId), cluster: 'cluster0', actor: { kind: 'user', id: hex(actor), role }, places: [hex(group.ownPlaceId)], um: false, lang: 'it', userLabels: 'full', customerData: 'full', family: 'stats', crm: null }, role);
     }
   });
 
@@ -642,7 +642,7 @@ describe('POST /v1/groups/{groupId}/stats/export', () => {
       assert.equal(seen.rejected, null);
       assert.deepEqual([seen.method, seen.target], ['POST', '/internal/v1/export/stream']);
       assert.equal(seen.rawBody, JSON.stringify({ ...EXPORT, format }));
-      assert.deepEqual(seen.context, { groupId: hex(group.groupId), cluster: 'cluster0', actor: { kind: 'user', id: hex(group.sa), role: 'SA' }, places: 'all', um: false, lang: 'it', family: 'stats', crm: null });
+      assert.deepEqual(seen.context, { groupId: hex(group.groupId), cluster: 'cluster0', actor: { kind: 'user', id: hex(group.sa), role: 'SA' }, places: 'all', um: false, lang: 'it', userLabels: 'full', customerData: 'full', family: 'stats', crm: null });
     }
     // A large text file survives compression whole.
     const big = Buffer.from('a;b\r\n'.repeat(5000));
@@ -905,7 +905,7 @@ describe('POST /v1/groups/{groupId}/stats/query/stream', () => {
     const seen = main.fake.seen[0]!;
     assert.equal(seen.rejected, null);
     assert.deepEqual([seen.method, seen.target, seen.rawBody], ['POST', '/internal/v1/query/stream', JSON.stringify(BODY)]);
-    assert.deepEqual(seen.context, { groupId: hex(group.groupId), cluster: 'cluster0', actor: { kind: 'user', id: hex(group.sa), role: 'SA' }, places: 'all', um: false, lang: 'it', family: 'stats', crm: null });
+    assert.deepEqual(seen.context, { groupId: hex(group.groupId), cluster: 'cluster0', actor: { kind: 'user', id: hex(group.sa), role: 'SA' }, places: 'all', um: false, lang: 'it', userLabels: 'full', customerData: 'full', family: 'stats', crm: null });
     main.fake.reply({});
   });
 
@@ -1213,7 +1213,7 @@ describe('the advanced report and the comparison: /stats/advanced-report and /st
   it('relays the query, its stream, the export and its stream to the path of the resource, with the token, the body as it is and the headers of the generic ones', async () => {
     const group = main.world.group(0);
     const token = await main.world.as.tokenOf(group.sa);
-    const context = { groupId: hex(group.groupId), cluster: 'cluster0', actor: { kind: 'user', id: hex(group.sa), role: 'SA' }, places: 'all', um: false, lang: 'it', family: 'stats', crm: null };
+    const context = { groupId: hex(group.groupId), cluster: 'cluster0', actor: { kind: 'user', id: hex(group.sa), role: 'SA' }, places: 'all', um: false, lang: 'it', userLabels: 'full', customerData: 'full', family: 'stats', crm: null };
     for (const { segment, body, file, exported } of RESOURCES) {
       main.fake.seen.length = 0;
       main.fake.reply({ json: { data: { blocks: [] } } });
@@ -1375,7 +1375,7 @@ describe('GET /v1/groups/{groupId}/stats/guides', () => {
     const request = guidesSeen(guides)[0]!;
     assert.equal(request.rejected, null);
     assert.deepEqual([request.method, request.rawBody], ['POST', '{}']);
-    assert.deepEqual(request.context, { groupId: hex(group.groupId), cluster: 'cluster0', actor: { kind: 'user', id: hex(group.sa), role: 'SA' }, places: 'all', um: false, lang: 'it', family: 'stats', crm: null });
+    assert.deepEqual(request.context, { groupId: hex(group.groupId), cluster: 'cluster0', actor: { kind: 'user', id: hex(group.sa), role: 'SA' }, places: 'all', um: false, lang: 'it', userLabels: 'full', customerData: 'full', family: 'stats', crm: null });
     // Everybody who can read the statistics, whatever the perimeter, is answered from the same copy.
     for (const actor of [group.ca, group.pa, guides.world.office.cluster.psa, guides.world.office.cluster.dealerA]) {
       const reply = await guides.world.as.call(actor, 'GET', guidesPath(guides));

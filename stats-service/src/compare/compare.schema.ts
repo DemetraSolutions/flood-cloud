@@ -1,3 +1,4 @@
+import type { CustomerData } from '../auth/internal-token.ts';
 import { HttpError } from '../http/errors.ts';
 import type { ErrorDetail } from '../http/errors.ts';
 import { EXPORT_FORMATS, FIELD_COLUMNS, MAX_COLUMNS, MAX_LABEL_CHARS, MAX_SECTIONS, MAX_TITLE_CHARS, MAX_VALUES, MAX_VALUE_CHARS } from '../export/report.schema.ts';
@@ -71,7 +72,7 @@ function unknownKeys(object: Record<string, unknown>, allowed: readonly string[]
  * Validates the two sides and the shared queries. Each side goes through the generic query schema as `{ ...side, queries }`; the problems of the side are
  * reported under `a.` or `b.` (`a.from`, `b.filters.categories`), those of the queries once under `queries.`.
  */
-function readSides(body: Readonly<Record<string, unknown>>, allowed: readonly string[], prefix: string, issues: ErrorDetail[]): CompareRequest | null {
+function readSides(body: Readonly<Record<string, unknown>>, allowed: readonly string[], prefix: string, customerData: CustomerData, issues: ErrorDetail[]): CompareRequest | null {
   unknownKeys(body, allowed, prefix, issues);
   const at = (field: string): string => (prefix === '' ? field : `${prefix}.${field}`);
   const parsed: Partial<Record<'a' | 'b', QueryRequest>> = {};
@@ -93,7 +94,7 @@ function readSides(body: Readonly<Record<string, unknown>>, allowed: readonly st
     }
     try {
       // only side A may refer to the period of B (on B `reference` is an unknown property)
-      parsed[side] = parseQueryRequest({ ...raw, queries: body['queries'] }, { reference: side === 'a' });
+      parsed[side] = parseQueryRequest({ ...raw, queries: body['queries'] }, { reference: side === 'a', customerData });
     } catch (error) {
       // the generic schema only ever refuses with `422` and the problems by field
       for (const detail of (error as HttpError).details as readonly ErrorDetail[]) {
@@ -112,9 +113,9 @@ function readSides(body: Readonly<Record<string, unknown>>, allowed: readonly st
  * @returns The validated request.
  * @throws {HttpError} `422 VALIDATION_ERROR` with one entry per field (`a.period`, `b.places.0`, `queries.0.measures`, ...).
  */
-export function parseCompareRequest(body: Readonly<Record<string, unknown>>): CompareRequest {
+export function parseCompareRequest(body: Readonly<Record<string, unknown>>, customerData: CustomerData = 'aggregate'): CompareRequest {
   const issues: ErrorDetail[] = [];
-  const request = readSides(body, REQUEST_KEYS, '', issues);
+  const request = readSides(body, REQUEST_KEYS, '', customerData, issues);
   if (issues.length > 0 || request === null) {
     throw new HttpError(422, 'VALIDATION_ERROR', 'The request is not valid', issues);
   }
@@ -261,7 +262,7 @@ function defaultSections(query: CompiledQuery): CompareSectionSpec[] {
  * @returns The validated request.
  * @throws {HttpError} `422 VALIDATION_ERROR` with one entry per field.
  */
-export function parseCompareExportRequest(body: Readonly<Record<string, unknown>>): CompareExportRequest {
+export function parseCompareExportRequest(body: Readonly<Record<string, unknown>>, customerData: CustomerData = 'aggregate'): CompareExportRequest {
   const issues: ErrorDetail[] = [];
   unknownKeys(body, EXPORT_KEYS, '', issues);
   const rawQuery = body['query'];
@@ -269,7 +270,7 @@ export function parseCompareExportRequest(body: Readonly<Record<string, unknown>
   if (!isObject(rawQuery)) {
     issues.push({ field: 'query', issue: rawQuery === undefined ? 'required' : 'type' });
   } else {
-    request = readSides(rawQuery, REQUEST_KEYS, 'query', issues);
+    request = readSides(rawQuery, REQUEST_KEYS, 'query', customerData, issues);
   }
   const format = body['format'];
   if (typeof format !== 'string' || !(EXPORT_FORMATS as readonly string[]).includes(format)) {

@@ -84,6 +84,10 @@ export interface RateLimitRules {
   readonly statsExportPerUser: RateLimitRule;
   /** Requests to the CRM per authenticated user per minute ({@link CRM_REQUESTS_PER_MINUTE}), a counter of its own (`crm:user`): runs before the body is read. */
   readonly crmPerUser: RateLimitRule;
+  /** Calls of the aggregated trends of the customers an AI client makes, per authenticated user per minute ({@link MCP_TRENDS_PER_MINUTE}, `mcp-trends:user`): a counter of its own, so that an AI client in a loop never uses the minute of the CRM pages of the same user ({@link RateLimitRules.crmPerUser}, which stays for `/v1`). Counted by the MCP tool, never by a route. */
+  readonly mcpTrendsPerUser: RateLimitRule;
+  /** Calls of the aggregated trends of the customers an AI client makes, per authenticated user per day ({@link MCP_TRENDS_PER_DAY}, `mcp-trends-day:user`), on top of {@link RateLimitRules.mcpTrendsPerUser}: a quota that bounds how many differently shaped aggregates one user can ask for. Counted by the MCP tool, never by a route. */
+  readonly mcpTrendsPerUserDaily: RateLimitRule;
   /** Exports of the personal lists of the CRM per authenticated user per minute ({@link CRM_EXPORTS_PER_MINUTE}, `crm-export:user`), on top of {@link RateLimitRules.crmPerUser}. Runs before the body is read. */
   readonly crmExportPerUser: RateLimitRule;
   /** Writes of the CRM (tags, segments, manual tagging) per authenticated user per minute ({@link CRM_WRITES_PER_MINUTE}, `crm-write:user`), on top of {@link RateLimitRules.crmPerUser} for the bulk tagging. Runs before the body is read. */
@@ -148,6 +152,12 @@ export const MCP_REQUESTS_PER_MINUTE = 60;
 
 /** Requests per minute a user may make to the CRM (`crmPerUser`): a fixed protection of the statistics service, which computes everything on demand, not a setting. */
 export const CRM_REQUESTS_PER_MINUTE = 20;
+
+/** Calls of the aggregated trends of the customers an AI client may make per minute, per user (`mcpTrendsPerUser`): a fixed protection, not a setting. */
+export const MCP_TRENDS_PER_MINUTE = 10;
+
+/** Calls of the aggregated trends of the customers an AI client may make per day, per user (`mcpTrendsPerUserDaily`): a fixed protection of the anonymity of the aggregates (the more differently shaped questions, the more differences to compare), not a setting. */
+export const MCP_TRENDS_PER_DAY = 200;
 
 /** Exports of the personal lists of the CRM per minute a user may ask for (`crmExportPerUser`), on top of {@link CRM_REQUESTS_PER_MINUTE}: a fixed protection of the personal data, not a setting. */
 export const CRM_EXPORTS_PER_MINUTE = 6;
@@ -238,6 +248,8 @@ export function createRateLimitRules(config: Config): RateLimitRules {
     statsPerUser: Object.freeze({ bucket: 'stats:user', limit: config.rateLimitStatsPerUser, key: perUser }),
     statsExportPerUser: Object.freeze({ bucket: 'stats-export:user', limit: config.rateLimitStatsExportPerUser, key: perUser }),
     crmPerUser: Object.freeze({ bucket: 'crm:user', limit: CRM_REQUESTS_PER_MINUTE, key: perUser }),
+    mcpTrendsPerUser: Object.freeze({ bucket: 'mcp-trends:user', limit: MCP_TRENDS_PER_MINUTE, key: perUser }),
+    mcpTrendsPerUserDaily: Object.freeze({ bucket: 'mcp-trends-day:user', limit: MCP_TRENDS_PER_DAY, windowSeconds: DAY_SECONDS, key: perUser }),
     crmExportPerUser: Object.freeze({ bucket: 'crm-export:user', limit: CRM_EXPORTS_PER_MINUTE, key: perUser }),
     crmWritePerUser: Object.freeze({ bucket: 'crm-write:user', limit: CRM_WRITES_PER_MINUTE, key: perUser }),
     statsUmPerUser: Object.freeze({ bucket: 'stats-um:user', limit: config.rateLimitLoginPerUsername, key: perUser }),

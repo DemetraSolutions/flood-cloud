@@ -42,6 +42,16 @@ export interface McpPlacesReader {
    * @param after Id of the last place of the previous page, `null` for the first one.
    */
   list(principal: AuthPrincipal, access: GroupAccess, limit: number, after: ObjectId | null): Promise<McpPlacesPage>;
+  /**
+   * Which of these ids are places of the perimeter of the caller in his group (the ones of one company when `companyId` is given), trash included: the answer of the statistics may name a place that was moved to the trash since. Ids that are not places of the
+   * perimeter are not in the result, whatever the reason.
+   *
+   * @param principal The authenticated user.
+   * @param access Verified access to his group.
+   * @param ids Hexadecimal ids of places (at most 1000).
+   * @param companyId Hexadecimal id of a company, or `null`.
+   */
+  known(principal: AuthPrincipal, access: GroupAccess, ids: readonly string[], companyId: string | null): Promise<readonly string[]>;
 }
 
 const text = (value: unknown): string | null => {
@@ -56,6 +66,13 @@ const text = (value: unknown): string | null => {
  */
 export function createMcpPlacesReader(databases: Databases): McpPlacesReader {
   return {
+    known: async (principal, access, ids, companyId) => {
+      const found = await groupMirror(principal, access, databases, 'places').find(
+        withScope(placesScopeFilter(principal.scope), { _id: { $in: ids.map((id) => ObjectId.createFromHexString(id)) }, ...(companyId === null ? {} : { companyId: ObjectId.createFromHexString(companyId) }) }),
+        { projection: { _id: 1 }, limit: ids.length },
+      );
+      return found.map((place) => (place['_id'] as ObjectId).toHexString());
+    },
     list: async (principal, access, limit, after) => {
       const places = groupMirror(principal, access, databases, 'places');
       const found = await places.find(withScope(placesScopeFilter(principal.scope), { trash: { $ne: true }, ...(after === null ? {} : { _id: { $gt: after } }) }), {

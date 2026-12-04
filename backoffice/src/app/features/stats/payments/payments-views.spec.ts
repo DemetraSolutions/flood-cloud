@@ -55,6 +55,23 @@ describe('PAYMENTS_VIEWS', () => {
     }
   });
 
+  it('reads the methods from the view of the mixes at the granularity of the page, with the answers of its queries', () => {
+    expect(PAYMENTS_VIEWS.methods.server).toEqual({
+      view: 'shareSeries',
+      params: { mix: 'payments' },
+      grain: true,
+      tables: true,
+    });
+    expect(PAYMENTS_VIEWS.invoices.server).toBeUndefined();
+    expect(PAYMENTS_VIEWS.terminals.server).toBeUndefined();
+    // The mix blocks draw the result of the view: they have no query to read.
+    const mixes = PAYMENTS_VIEWS.methods.sections.filter(
+      (section) => section.kind === 'shareSeries',
+    );
+    expect(mixes.map((section) => section.dimension)).toEqual(['paymentChannel', 'paymentType']);
+    expect(mixes.every((section) => !('query' in section))).toBe(true);
+  });
+
   it('never counts the documents (invoiceCount) across the payment methods', () => {
     for (const query of PAYMENTS_VIEWS.invoices.queries) {
       expect(

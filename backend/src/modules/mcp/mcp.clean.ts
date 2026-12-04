@@ -10,7 +10,7 @@ const MAX_DEPTH = 32;
 const EVERYWHERE = new RegExp(HIDDEN_CHARACTERS.source, 'g');
 
 /**
- * Cleans a text that comes from data typed by people (the name of a place, of a company, of a customer or of an operator) before a model reads it: the hidden and control characters are removed (a name cannot hide text from a person or smuggle a line break
+ * Cleans a text that comes from data typed by people (the name of a place, of a company or of an operator) before a model reads it: the hidden and control characters are removed (a name cannot hide text from a person or smuggle a line break
  * into the prompt) and the text is cut at {@link MCP_MAX_TEXT} characters, without splitting a surrogate pair.
  *
  * @param text The text.
@@ -80,4 +80,82 @@ export function withoutModality(data: Readonly<Record<string, unknown>>): Readon
     }
   }
   return { ...data, meta: cleaned };
+}
+
+/** The members of an answer that name a customer or filter by one: the dimension and its label, and the filter. */
+const CUSTOMER_FIELDS: ReadonlySet<string> = new Set(['customer', 'customerLabel', 'customers']);
+
+/**
+ * A deep copy of a JSON value without any member called `customer`, `customerLabel` or `customers`, at any level: the dimension that names the customer of a sale and its label, and the filter by customers. An MCP client never reads data of the customers, so even if the statistics service
+ * answered with one (it must not: its token says `aggregate`), it does not go out. It is the last wall, after the service and the schemas; it is not applied to the answer of a tool whose very result is an aggregate about the customers (that one is built from a closed list of members). Closed in
+ * doubt: what is nested deeper than the cleaning reaches is `null`, never the value as it is.
+ *
+ * @param value The value (the `data` of an answer of the statistics service).
+ * @param depth Current nesting (the caller starts at 0).
+ * @returns The copy.
+ */
+export function withoutCustomerFields(value: unknown, depth = 0): unknown {
+  if (typeof value !== 'object' || value === null) {
+    return value;
+  }
+  if (depth >= MAX_DEPTH) {
+    return null;
+  }
+  if (Array.isArray(value)) {
+    return value.map((item: unknown) => withoutCustomerFields(item, depth + 1));
+  }
+  return Object.fromEntries(
+    Object.entries(value)
+      .filter(([key]) => !CUSTOMER_FIELDS.has(key))
+      .map(([key, inner]) => [key, withoutCustomerFields(inner, depth + 1)]),
+  );
+}
+
+/** The id every user hidden from the statistics has in an answer of a tool (the value the statistics service itself gives to the bucket of the hidden operators). */
+export const MCP_HIDDEN_USER = '__hidden__';
+
+/** The dimensions that name a user of the group (an operator, a table user, a delivery user, who sent a line): the ones whose rows may carry `<dimension>Hidden`. */
+const USER_DIMENSIONS = ['operator', 'tableUser', 'deliveryUser', 'sentBy'] as const;
+
+/**
+ * Hides, in one object, the users the statistics hide: for every user dimension with `<dimension>Hidden: true` the id becomes {@link MCP_HIDDEN_USER} and the label and the flag are removed; a row of the advanced report that is hidden (`hidden: true`, with its `key` and `label`) the same.
+ * The object is changed in place (it is a copy made by the caller).
+ */
+function hideUsersIn(object: Record<string, unknown>): void {
+  for (const dimension of USER_DIMENSIONS) {
+    const flag = `${dimension}Hidden`;
+    if (object[flag] === true) {
+      if (Object.hasOwn(object, dimension)) {
+        object[dimension] = MCP_HIDDEN_USER;
+      }
+      delete object[`${dimension}Label`];
+      delete object[flag];
+    }
+  }
+  if (object['hidden'] === true && Object.hasOwn(object, 'key')) {
+    object['key'] = MCP_HIDDEN_USER;
+    delete object['label'];
+    delete object['hidden'];
+  }
+}
+
+/**
+ * A copy of a JSON value in which every user hidden from the statistics has no id: wherever an object has `<dimension>Hidden: true` for a user dimension (`operator`, `tableUser`, `deliveryUser`, `sentBy`) the id of the dimension becomes `__hidden__` and `<dimension>Label` and the
+ * flag are removed. It reaches the rows of a query, the rows and the keys of a comparison, the `result` and the `referenceResult` of a view and, nested in any of them, any other object (and the hidden rows of the advanced report). The copy is deep, so what it was given is not changed.
+ * Without it a model could follow a hidden operator, under his pseudonym, over time.
+ *
+ * @param value The value (the `data` of an answer of the statistics service, in the form `withoutModality` gives back).
+ * @param depth Current nesting (the caller starts at 0); what is deeper than the cleaning goes ({@link cleanData} drops it too).
+ * @returns The copy.
+ */
+export function withoutHiddenUsers<T>(value: T, depth = 0): T {
+  if (depth >= MAX_DEPTH || typeof value !== 'object' || value === null) {
+    return value;
+  }
+  if (Array.isArray(value)) {
+    return value.map((item: unknown) => withoutHiddenUsers(item, depth + 1)) as T;
+  }
+  const copy = Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, withoutHiddenUsers(inner, depth + 1)]));
+  hideUsersIn(copy);
+  return copy as T;
 }

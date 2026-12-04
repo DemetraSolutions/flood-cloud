@@ -9,6 +9,7 @@ import { DEFAULT_LANGUAGE } from '../../core/i18n/language';
 import { TPipe } from '../../core/i18n/t-pipe';
 import { failureMessage } from '../../shared/forms/form-errors';
 import { Button } from '../../shared/ui/button/button';
+import { Checkbox } from '../../shared/ui/checkbox/checkbox';
 import { EmptyState } from '../../shared/ui/empty-state/empty-state';
 import { FormError } from '../../shared/ui/form-error/form-error';
 import { TextField } from '../../shared/ui/text-field/text-field';
@@ -17,6 +18,7 @@ import { BROWSER_LOCATION } from './browser-location';
 import { ConsentRequestHolder } from './consent-request-holder';
 import { OAuthConsentApi } from './oauth-consent-api';
 import {
+  ConsentDecision,
   ConsentRequest,
   isRequestId,
   isSafeRedirectUrl,
@@ -42,7 +44,7 @@ const PAGE_CODES = new Set([
  */
 @Component({
   selector: 'fc-oauth-consent',
-  imports: [Button, EmptyState, FormError, TextField, TPipe],
+  imports: [Button, Checkbox, EmptyState, FormError, TextField, TPipe],
   templateUrl: './oauth-consent.html',
   styleUrl: './oauth-consent.css',
 })
@@ -66,6 +68,8 @@ export class OAuthConsent {
   protected readonly consent = computed(() => this.detail.value()?.data ?? null);
 
   protected readonly password = signal('');
+  /** Whether the user also grants the anonymous customer trends (off until chosen). */
+  protected readonly customerTrends = signal(false);
   protected readonly busy = signal(false);
   protected readonly deciding = signal<'approve' | 'deny' | null>(null);
   protected readonly done = signal(false);
@@ -140,7 +144,11 @@ export class OAuthConsent {
       return;
     }
     this.password.set('');
-    await this.decide('approve', { decision: 'approve', password });
+    await this.decide('approve', {
+      decision: 'approve',
+      password,
+      customerTrends: this.customerTrends(),
+    });
   }
 
   protected async deny(): Promise<void> {
@@ -148,10 +156,7 @@ export class OAuthConsent {
     await this.decide('deny', { decision: 'deny' });
   }
 
-  private async decide(
-    kind: 'approve' | 'deny',
-    body: { decision: 'approve'; password: string } | { decision: 'deny' },
-  ): Promise<void> {
+  private async decide(kind: 'approve' | 'deny', body: ConsentDecision): Promise<void> {
     this.failure.set(null);
     this.passwordError.set(null);
     this.busy.set(true);
@@ -183,7 +188,15 @@ export class OAuthConsent {
     } else if (code === 'CONFLICT') {
       this.failure.set(this.i18n.t('OAUTH_CONSENT.ERRORS.TOO_MANY_APPS'));
     } else if (code === 'VALIDATION_ERROR') {
-      this.passwordError.set(this.i18n.t('OAUTH_CONSENT.PASSWORD_REQUIRED'));
+      // The request stays pending: the user can untick the trends and approve again.
+      const trends = (error as ApiError).details.some(
+        (detail) => detail.field === 'customerTrends',
+      );
+      if (trends) {
+        this.failure.set(this.i18n.t('OAUTH_CONSENT.ERRORS.TRENDS_NOT_ALLOWED'));
+      } else {
+        this.passwordError.set(this.i18n.t('OAUTH_CONSENT.PASSWORD_REQUIRED'));
+      }
     } else {
       this.failure.set(failureMessage(this.i18n, error));
     }

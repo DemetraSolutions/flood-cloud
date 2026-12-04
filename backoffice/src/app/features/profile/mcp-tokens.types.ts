@@ -16,6 +16,8 @@ export interface McpToken {
   readonly createdAt: string;
   readonly expiresAt: string;
   readonly lastUsedAt: string | null;
+  /** The token can also read the anonymous customer trends. */
+  readonly customerTrends: boolean;
   /** Present only when the token was revoked. */
   readonly revokedAt?: string | null;
 }
@@ -25,6 +27,8 @@ export interface McpTokenRequest {
   readonly name: string;
   readonly expiresInDays: McpExpiryDays;
   readonly password: string;
+  /** Also allow the anonymous customer trends (needs `crm:read`). */
+  readonly customerTrends?: boolean;
 }
 
 /** The answer of the creation: the only time the secret `token` is ever returned. */

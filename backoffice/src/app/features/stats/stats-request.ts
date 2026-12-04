@@ -7,6 +7,8 @@ import { StatsProgress } from './stats-stream';
  * projects in the grid of {@link StatsView} (the trend of the tobaccos, games and monopoly, the
  * sold by hour of each store): while the extraction runs they show it as the other cards do, a
  * failure is their error state with "Riprova", and comparing they read side A beside their data.
+ * A page that is a view of the server also gives them what the view derived (`model`, and
+ * `referenceModel` from the reference period).
  */
 export interface StatsRequestState {
   /** The extraction is running. */
@@ -23,6 +25,10 @@ export interface StatsRequestState {
   readonly subtitle: Signal<string | null>;
   /** What the comparison says of each row and total of the answers, `null` without one. */
   readonly comparison: Signal<StatsComparison | null>;
+  /** What the view of the server derived, `null` until there is an answer or when it has nothing to show. */
+  readonly model: Signal<unknown>;
+  /** What the view derived from the reference period, `null` while the page does not compare or there is nothing to show. */
+  readonly referenceModel: Signal<unknown>;
   /** Stops the extraction. */
   cancel(): void;
   /** Reads the page again (after a cancel or a failure). */

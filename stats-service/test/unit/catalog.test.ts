@@ -144,7 +144,7 @@ test('the allowed levels agree with what the query validation accepts', async ()
       const measure = dimension.documentType === 'invoice' && level === 'document' ? 'invoiceCount' : (sample[level] as string);
       const accepted = (() => {
         try {
-          parseQueryRequest({ period: 'today', queries: [{ id: 'q', measures: [measure], dimensions: [dimension.name] }] });
+          parseQueryRequest({ period: 'today', queries: [{ id: 'q', measures: [measure], dimensions: [dimension.name] }] }, { customerData: 'full' });
           return true;
         } catch {
           return false;
@@ -219,7 +219,7 @@ test('every rule code is an issue the query validation can produce', () => {
 
 test('the JSON Schemas carry the enums of the catalog and the limits of the validation', async () => {
   const { schemas } = await catalogOf({});
-  assert.deepEqual(schemas, buildBodySchemas());
+  assert.deepEqual(schemas, buildBodySchemas('full'));
   const queryItems = ((schemas.query['properties'] as Record<string, { items: { properties: Record<string, { items?: { enum: string[] }; maximum?: number }> } }>)['queries'] as { items: { properties: Record<string, { items?: { enum: string[] }; maximum?: number }> } }).items.properties;
   assert.deepEqual(queryItems['measures']?.items?.enum, MEASURE_NAMES);
   assert.deepEqual(queryItems['dimensions']?.items?.enum, DIMENSION_NAMES);

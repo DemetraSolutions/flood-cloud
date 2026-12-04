@@ -69,18 +69,27 @@ function listener(env: CrmEnvironment, phase: string): ProgressListener | undefi
   return env.onProgress === undefined ? undefined : (progress) => env.onProgress?.(phase, progress);
 }
 
-/** Reads the customers and keeps the ones that may be profiled: the contact exists, is not in the trash, not deleted and has not opted out. */
-export async function eligible(env: CrmEnvironment, days: CrmDays, mode: 'window' | 'history'): Promise<Eligible> {
+/**
+ * Reads the customers and keeps the ones that may be profiled: the contact exists, is not in the trash, not deleted and has not opted out.
+ *
+ * @param env Databases, context and limits.
+ * @param days The days and places.
+ * @param mode `window` reads the profiling window, `history` the whole history.
+ * @param adultsOn Only for the protected aggregates: the contacts born after this instant (minors) are left out of the customers, and the month of birth is kept only for the others (see `contactProjection`).
+ * @returns The scan and the contacts that may be profiled.
+ */
+export async function eligible(env: CrmEnvironment, days: CrmDays, mode: 'window' | 'history', adultsOn?: Date): Promise<Eligible> {
   const { context } = env;
   const scan = await scanCustomers({ ...limits(env), request: days, mode, margin: context.crm.margin, collectRows: false, onProgress: listener(env, 'customers'), pool: env.pool, maxCustomers: env.maxCustomers, maxSliceRows: env.maxSliceRows });
   let found: Awaited<ReturnType<typeof loadEligibleContacts>>;
   try {
-    found = await loadEligibleContacts(env.databases.group(context.groupId, context.cluster), [...scan.states.keys()], context.crm.contactData, { maxTimeMs: env.maxTimeMs, signal: env.signal });
+    found = await loadEligibleContacts(env.databases.group(context.groupId, context.cluster), [...scan.states.keys()], context.crm.contactData, { maxTimeMs: env.maxTimeMs, signal: env.signal }, adultsOn);
   } catch (error) {
     scan.release();
     throw error;
   }
-  return { scan, contacts: context.crm.contactData ? found : null, states: [...scan.states.values()].filter((state) => found.has(state.id)) };
+  // with an instant (the protected aggregates) the minors at that instant are not customers of the read at all, in any section: the same population everywhere, so their number never comes out by difference between two sections
+  return { scan, contacts: context.crm.contactData ? found : null, states: [...scan.states.values()].filter((state) => found.has(state.id) && found.get(state.id)?.minor !== true) };
 }
 
 /** The profiles of the customers with a visit in the window, with their RFM scores. */

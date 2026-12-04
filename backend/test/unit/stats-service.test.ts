@@ -2,9 +2,9 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { AppError } from '../../src/shared/http/errors.ts';
 import type { StatsClient, StatsExportInput, StatsPlainInput, StatsQueryInput, StatsStreamLine } from '../../src/modules/stats/stats-client.ts';
-import { createStatsService, STATS_DEFAULT_LANGUAGE, STATS_MAX_EXPORTS_PER_GROUP, STATS_MAX_EXPORTS_PER_PROCESS, STATS_MAX_EXPORTS_PER_USER, STATS_MAX_IN_FLIGHT_PER_GROUP, STATS_MAX_IN_FLIGHT_PER_USER, STATS_MAX_STREAMS_PER_GROUP, STATS_MAX_STREAMS_PER_PROCESS, STATS_CATALOG_TTL_MS } from '../../src/modules/stats/stats.service.ts';
+import { createStatsService, customerDataOf, STATS_DEFAULT_LANGUAGE, STATS_MAX_EXPORTS_PER_GROUP, STATS_MAX_EXPORTS_PER_PROCESS, STATS_MAX_EXPORTS_PER_USER, STATS_MAX_IN_FLIGHT_PER_GROUP, STATS_MAX_IN_FLIGHT_PER_USER, STATS_MAX_STREAMS_PER_GROUP, STATS_MAX_STREAMS_PER_PROCESS, STATS_CATALOG_TTL_MS } from '../../src/modules/stats/stats.service.ts';
 import type { StatsExportBody } from '../../src/modules/stats/stats.schemas.ts';
-import type { StatsExportContext, StatsQueryContext, StatsRevalidate } from '../../src/modules/stats/stats.service.ts';
+import type { StatsCredential, StatsExportContext, StatsQueryContext, StatsRevalidate } from '../../src/modules/stats/stats.service.ts';
 import type { StatsTokenContext } from '../../src/modules/stats/stats-token.ts';
 import type { Role } from '../../src/shared/security/rbac/permissions.ts';
 import type { AuthPrincipal } from '../../src/shared/security/scope/principal.ts';
@@ -61,11 +61,17 @@ const build = (overrides: { client?: StatsClient | null; language?: string | nul
     now: () => NOW,
   });
 const SESSION = fixtureId('user', 900);
+/** The credentials the data of the customers follows from: a session of the backoffice, a personal token of the MCP and an OAuth grant. */
+const SESSION_CREDENTIAL: StatsCredential = { kind: 'session', id: SESSION };
+const MCP_CREDENTIAL: StatsCredential = { kind: 'mcp', id: fixtureId('user', 901) };
+const OAUTH_CREDENTIAL: StatsCredential = { kind: 'mcpOAuth', grantId: fixtureId('user', 902) };
 function context(overrides?: Partial<StatsExportContext>): StatsExportContext;
 function context(overrides: Partial<StatsQueryContext>): StatsQueryContext;
 function context(overrides: Partial<StatsQueryContext> = {}): StatsQueryContext {
-  return { signal: new AbortController().signal, credential: { kind: 'session', id: SESSION }, umUntil: null, ...overrides };
+  return { signal: new AbortController().signal, credential: { kind: 'session', id: SESSION }, umUntil: null, userLabels: 'full', ...overrides };
 }
+/** The context of a call of the MCP: its credential is a token, so the data of the customers is the aggregate form. */
+const mcpContext = (): StatsQueryContext => context({ credential: MCP_CREDENTIAL, userLabels: 'userName' });
 const fail = async (work: Promise<unknown>): Promise<AppError> => {
   try {
     await work;
@@ -82,7 +88,7 @@ describe('the statistics service: the perimeter signed into the token', () => {
       const principal = principalOf(role, { groupId: G, dealerGroupIds: [G] });
       const access = (await accessFor(principal, G, 'cluster7'))!;
       assert.equal(await build().query(principal, access, { queries: [] }, context()), answer, role);
-      assert.deepEqual(calls[0]!.context, { groupId: hex(G), cluster: 'cluster7', actor: { kind: 'user', id: hex(principal.userId), role }, places: 'all', um: false, lang: 'it', family: 'stats' }, role);
+      assert.deepEqual(calls[0]!.context, { groupId: hex(G), cluster: 'cluster7', actor: { kind: 'user', id: hex(principal.userId), role }, places: 'all', um: false, lang: 'it', userLabels: 'full', customerData: 'full', family: 'stats' }, role);
       assert.deepEqual(calls[0]!.body, { queries: [] });
     }
   });
@@ -275,7 +281,7 @@ describe('the statistics service: the export', () => {
     exports.length = 0;
     const body = exportBody({ places: [hex(p2)], from: '2026-11-01' });
     assert.equal(await build().export(ca, access, body, context()), file);
-    assert.deepEqual(exports[0]!.context, { groupId: hex(G), cluster: 'cluster0', actor: { kind: 'user', id: hex(ca.userId), role: 'CA' }, places: [hex(p2)], um: false, lang: 'it', family: 'stats' });
+    assert.deepEqual(exports[0]!.context, { groupId: hex(G), cluster: 'cluster0', actor: { kind: 'user', id: hex(ca.userId), role: 'CA' }, places: [hex(p2)], um: false, lang: 'it', userLabels: 'full', customerData: 'full', family: 'stats' });
     assert.equal(exports[0]!.body, body);
     assert.equal(exports[0]!.format, 'pdf');
     await build().export(ca, access, exportBody(), context());
@@ -648,22 +654,22 @@ describe('the description of the semantic layer', () => {
     });
     const sa = principalOf('SA', { groupId: G });
     const access = (await accessFor(sa, G))!;
-    assert.deepEqual(await service.catalog(sa, access, context()), { lang: 'it' });
-    assert.deepEqual(await service.catalog(sa, access, context()), { lang: 'it' });
+    assert.deepEqual(await service.catalog(sa, access, mcpContext()), { lang: 'it' });
+    assert.deepEqual(await service.catalog(sa, access, mcpContext()), { lang: 'it' });
     assert.deepEqual(asked, ['it']);
     languages.value = 'de';
-    assert.deepEqual(await service.catalog(sa, access, context()), { lang: 'de' });
+    assert.deepEqual(await service.catalog(sa, access, mcpContext()), { lang: 'de' });
     languages.value = 'fr';
-    assert.deepEqual(await service.catalog(sa, access, context()), { lang: 'de' }, 'every language but Italian shares the English description');
+    assert.deepEqual(await service.catalog(sa, access, mcpContext()), { lang: 'de' }, 'every language but Italian shares the English description');
     assert.deepEqual(asked, ['it', 'de']);
     now += STATS_CATALOG_TTL_MS + 1;
     failing = true;
     languages.value = 'it';
-    assert.equal((await fail(service.catalog(sa, access, context()))).code, 'PROVIDER_ERROR');
+    assert.equal((await fail(service.catalog(sa, access, mcpContext()))).code, 'PROVIDER_ERROR');
     failing = false;
-    assert.deepEqual(await service.catalog(sa, access, context()), { lang: 'it' });
+    assert.deepEqual(await service.catalog(sa, access, mcpContext()), { lang: 'it' });
     assert.equal(asked.length, 4, 'a failure is not kept');
-    assert.equal((await fail(build({ client: null }).catalog(sa, access, context()))).code, 'STATS_UNAVAILABLE');
+    assert.equal((await fail(build({ client: null }).catalog(sa, access, mcpContext()))).code, 'STATS_UNAVAILABLE');
     // The copy in memory, without a call: the language asked, else the other one, nothing when none is fresh.
     assert.deepEqual([service.cachedCatalog('it'), service.cachedCatalog('en'), service.cachedCatalog('de')], [{ lang: 'it' }, { lang: 'it' }, { lang: 'it' }]);
     now += STATS_CATALOG_TTL_MS + 1;
@@ -693,10 +699,18 @@ describe('the description of the layer read outside a query', () => {
     const { service, asked } = make();
     const sa = principalOf('SA', { groupId: G });
     const access = (await accessFor(sa, G, 'cluster7'))!;
-    assert.deepEqual(await service.catalogFor(sa, access), { lang: 'it' });
-    assert.deepEqual(asked[0], { groupId: hex(G), cluster: 'cluster7', actor: { kind: 'user', id: hex(sa.userId), role: 'SA' }, places: 'all', um: false, lang: 'it', family: 'stats' });
-    assert.deepEqual(await service.catalogFor(sa, access), { lang: 'it' });
+    assert.deepEqual(await service.catalogFor(sa, access, SESSION_CREDENTIAL), { lang: 'it' });
+    assert.deepEqual(asked[0], { groupId: hex(G), cluster: 'cluster7', actor: { kind: 'user', id: hex(sa.userId), role: 'SA' }, places: 'all', um: false, lang: 'it', userLabels: 'full', customerData: 'full', family: 'stats' });
+    assert.deepEqual(await service.catalogFor(sa, access, SESSION_CREDENTIAL), { lang: 'it' });
     assert.equal(asked.length, 1, 'from memory the second time');
+  });
+
+  it('signs the way the users are named: `full` unless the MCP asks for `userName`', async () => {
+    const { service, asked } = make();
+    const sa = principalOf('SA', { groupId: G });
+    const access = (await accessFor(sa, G))!;
+    await service.catalogFor(sa, access, MCP_CREDENTIAL);
+    assert.equal(asked[0]!.userLabels, 'userName');
   });
 
   it('takes no slot and no count: it answers while the slots of the user and of the group are all taken', async () => {
@@ -708,7 +722,7 @@ describe('the description of the layer read outside a query', () => {
     const running = Array.from({ length: STATS_MAX_IN_FLIGHT_PER_USER }, () => service.query(sa, access, {}, context()));
     await tick();
     assert.equal((await fail(service.query(sa, access, {}, context()))).code, 'RATE_LIMITED');
-    assert.deepEqual(await service.catalogFor(sa, access), { ok: true });
+    assert.deepEqual(await service.catalogFor(sa, access, SESSION_CREDENTIAL), { ok: true });
     pending.forEach((release) => release({}));
     await Promise.all(running);
   });
@@ -729,7 +743,7 @@ describe('the description of the layer read outside a query', () => {
     });
     const sa = principalOf('SA', { groupId: G });
     const access = (await accessFor(sa, G))!;
-    const readers = [service.catalogFor(sa, access), service.catalogFor(sa, access), service.catalogFor(sa, access)];
+    const readers = [service.catalogFor(sa, access, SESSION_CREDENTIAL), service.catalogFor(sa, access, SESSION_CREDENTIAL), service.catalogFor(sa, access, SESSION_CREDENTIAL)];
     await tick();
     await tick();
     assert.equal(calls, 1);
@@ -738,7 +752,7 @@ describe('the description of the layer read outside a query', () => {
       assert.equal((await fail(reader)).code, 'PROVIDER_ERROR');
     }
     failing = false;
-    const again = service.catalogFor(sa, access);
+    const again = service.catalogFor(sa, access, SESSION_CREDENTIAL);
     await tick();
     await tick();
     release();
@@ -759,20 +773,20 @@ describe('the description of the layer read outside a query', () => {
         }),
     });
     const sa = principalOf('SA', { groupId: G });
-    assert.equal((await fail(service.catalogFor(sa, (await accessFor(sa, G))!))).code, 'PROVIDER_ERROR');
+    assert.equal((await fail(service.catalogFor(sa, (await accessFor(sa, G))!, SESSION_CREDENTIAL))).code, 'PROVIDER_ERROR');
     assert.equal(stopped, true);
   });
 
   it('refuses without a service, a role the statistics do not know, or a perimeter with no place, and caps a long one at 1000', async () => {
     const sa = principalOf('SA', { groupId: G });
     const access = (await accessFor(sa, G))!;
-    assert.equal((await fail(make({ client: null }).service.catalogFor(sa, access))).code, 'STATS_UNAVAILABLE');
-    assert.equal((await fail(make().service.catalogFor(principalOf('E' as Role, { groupId: G }), access))).code, 'FORBIDDEN');
+    assert.equal((await fail(make({ client: null }).service.catalogFor(sa, access, SESSION_CREDENTIAL))).code, 'STATS_UNAVAILABLE');
+    assert.equal((await fail(make().service.catalogFor(principalOf('E' as Role, { groupId: G }), access, SESSION_CREDENTIAL))).code, 'FORBIDDEN');
     const empty = principalOf('CA', { groupId: G, companyIds: [fixtureId('company', 1)], placeIds: [] });
-    assert.equal((await fail(make().service.catalogFor(empty, (await accessFor(empty, G))!))).code, 'NOT_FOUND');
+    assert.equal((await fail(make().service.catalogFor(empty, (await accessFor(empty, G))!, SESSION_CREDENTIAL))).code, 'NOT_FOUND');
     const big = principalOf('CA', { groupId: G, companyIds: [fixtureId('company', 1)], placeIds: Array.from({ length: 1200 }, (_, index) => fixtureId('place', index + 1)) });
     const { service, asked } = make();
-    await service.catalogFor(big, (await accessFor(big, G))!);
+    await service.catalogFor(big, (await accessFor(big, G))!, SESSION_CREDENTIAL);
     assert.equal((asked[0]!.places as string[]).length, 1000);
   });
 
@@ -788,18 +802,18 @@ describe('the description of the layer read outside a query', () => {
     });
     const sa = principalOf('SA', { groupId: G });
     const access = (await accessFor(sa, G))!;
-    assert.deepEqual(await service.catalogFor(sa, access), { n: 1 });
+    assert.deepEqual(await service.catalogFor(sa, access, SESSION_CREDENTIAL), { n: 1 });
     now += STATS_CATALOG_TTL_MS + 1;
-    assert.deepEqual(await service.catalogFor(sa, access), { n: 2 });
+    assert.deepEqual(await service.catalogFor(sa, access, SESSION_CREDENTIAL), { n: 2 });
     assert.deepEqual(asked.map((token) => token.lang), ['it', 'it']);
   });
 
   it('is warmed for both languages with the context of the system, without a group and without a user', async () => {
     const { service, asked } = make();
     await service.warmCatalog();
-    assert.deepEqual(asked.map((token) => [token.lang, token.groupId, token.cluster, token.actor.id, token.actor.role, token.places, token.um]).sort(), [
-      ['en', '0'.repeat(24), null, '0'.repeat(24), 'SA', 'all', false],
-      ['it', '0'.repeat(24), null, '0'.repeat(24), 'SA', 'all', false],
+    assert.deepEqual(asked.map((token) => [token.lang, token.groupId, token.cluster, token.actor.id, token.actor.role, token.places, token.um, token.userLabels]).sort(), [
+      ['en', '0'.repeat(24), null, '0'.repeat(24), 'SA', 'all', false, 'userName'],
+      ['it', '0'.repeat(24), null, '0'.repeat(24), 'SA', 'all', false, 'userName'],
     ]);
     assert.deepEqual([service.cachedCatalog('it'), service.cachedCatalog('en')], [{ lang: 'it' }, { lang: 'en' }]);
     await assert.rejects(make({ client: null }).service.warmCatalog(), (error) => error instanceof AppError && error.code === 'STATS_UNAVAILABLE');
@@ -828,11 +842,15 @@ describe('the guides of the statistics', () => {
     const sa = principalOf('SA', { groupId: G });
     const access = (await accessFor(sa, G, 'cluster7'))!;
     assert.equal(service.cachedGuides('it'), undefined);
-    assert.deepEqual(await service.guidesFor(sa, access), { lang: 'it', guides: [] });
-    assert.deepEqual(asked[0], { groupId: hex(G), cluster: 'cluster7', actor: { kind: 'user', id: hex(sa.userId), role: 'SA' }, places: 'all', um: false, lang: 'it', family: 'stats' });
-    assert.deepEqual(await service.guidesFor(sa, access), { lang: 'it', guides: [] });
+    assert.deepEqual(await service.guidesFor(sa, access, SESSION_CREDENTIAL), { lang: 'it', guides: [] });
+    assert.deepEqual(asked[0], { groupId: hex(G), cluster: 'cluster7', actor: { kind: 'user', id: hex(sa.userId), role: 'SA' }, places: 'all', um: false, lang: 'it', userLabels: 'full', customerData: 'full', family: 'stats' });
+    assert.deepEqual(await service.guidesFor(sa, access, SESSION_CREDENTIAL), { lang: 'it', guides: [] });
     assert.equal(asked.length, 1, 'from memory the second time');
-    // only the language asked: a guide in the other language is no use, and English is any language but Italian
+    // the copy read for the backoffice is never the one the memory gives to the MCP
+    assert.equal(service.cachedGuides('it'), undefined);
+    // the MCP has its own copy, signed with the user names and the aggregate data of the customers; only the language asked: a guide in the other language is no use, and English is any language but Italian
+    assert.deepEqual(await service.guidesFor(sa, access, MCP_CREDENTIAL), { lang: 'it', guides: [] });
+    assert.deepEqual(asked[1], { ...asked[0]!, userLabels: 'userName', customerData: 'aggregate' });
     assert.deepEqual([service.cachedGuides('it'), service.cachedGuides('en'), service.cachedGuides('de')], [{ lang: 'it', guides: [] }, undefined, undefined]);
   });
 
@@ -854,18 +872,18 @@ describe('the guides of the statistics', () => {
     });
     const sa = principalOf('SA', { groupId: G });
     const access = (await accessFor(sa, G))!;
-    const readers = [service.guidesFor(sa, access), service.guidesFor(sa, access)];
+    const readers = [service.guidesFor(sa, access, SESSION_CREDENTIAL), service.guidesFor(sa, access, SESSION_CREDENTIAL)];
     const settled = Promise.allSettled(readers);
     await new Promise((resolve) => setImmediate(resolve));
     release();
     assert.deepEqual((await settled).map((one) => one.status), ['rejected', 'rejected']);
     assert.equal(calls, 1, 'the second caller waited for the read in flight');
     failing = false;
-    const again = service.guidesFor(sa, access);
+    const again = service.guidesFor(sa, access, SESSION_CREDENTIAL);
     await new Promise((resolve) => setImmediate(resolve));
     release();
     assert.deepEqual(await again, { lang: 'it', guides: [2] });
-    assert.deepEqual(await service.guidesFor(sa, access), { lang: 'it', guides: [2] });
+    assert.deepEqual(await service.guidesFor(sa, access, SESSION_CREDENTIAL), { lang: 'it', guides: [2] });
     assert.equal(calls, 2);
     now += STATS_CATALOG_TTL_MS + 1;
     assert.equal(service.cachedGuides('it'), undefined);
@@ -875,24 +893,29 @@ describe('the guides of the statistics', () => {
     const { service } = make();
     const sa = principalOf('SA', { groupId: G });
     const access = (await accessFor(sa, G))!;
-    assert.equal((await fail(make({ client: null }).service.guidesFor(sa, access))).code, 'STATS_UNAVAILABLE');
-    assert.equal((await fail(service.guidesFor(principalOf('E' as Role, { groupId: G }), access))).code, 'FORBIDDEN');
+    assert.equal((await fail(make({ client: null }).service.guidesFor(sa, access, SESSION_CREDENTIAL))).code, 'STATS_UNAVAILABLE');
+    assert.equal((await fail(service.guidesFor(principalOf('E' as Role, { groupId: G }), access, SESSION_CREDENTIAL))).code, 'FORBIDDEN');
     const empty = principalOf('CA', { groupId: G, companyIds: [fixtureId('company', 1)], placeIds: [] });
-    assert.equal((await fail(service.guidesFor(empty, (await accessFor(empty, G))!))).code, 'NOT_FOUND');
+    assert.equal((await fail(service.guidesFor(empty, (await accessFor(empty, G))!, SESSION_CREDENTIAL))).code, 'NOT_FOUND');
     const unreadable = make({ language: null });
-    assert.deepEqual(await unreadable.service.guidesFor(sa, access), { lang: 'it', guides: [] });
+    assert.deepEqual(await unreadable.service.guidesFor(sa, access, SESSION_CREDENTIAL), { lang: 'it', guides: [] });
   });
 
   it('are warmed together with the description of the layer, for both languages, and kept apart from it', async () => {
     const { service, asked, catalogs } = make();
     await service.warmCatalog();
     assert.deepEqual(asked.map((token) => token.lang).sort(), ['en', 'it']);
+    assert.deepEqual([...asked, ...catalogs].map((token) => [token.userLabels, token.customerData]), Array.from({ length: 4 }, () => ['userName', 'aggregate']), 'the warm-up of the layer and of the guides is for the MCP too');
     assert.deepEqual(catalogs.map((token) => token.lang).sort(), ['en', 'it']);
     assert.deepEqual([service.cachedGuides('it'), service.cachedGuides('en')], [{ lang: 'it', guides: [] }, { lang: 'en', guides: [] }]);
     const sa = principalOf('SA', { groupId: G });
     const access = (await accessFor(sa, G))!;
-    await service.guidesFor(sa, access);
-    assert.equal(asked.length, 2, 'a user is answered from what was warmed');
+    await service.guidesFor(sa, access, MCP_CREDENTIAL);
+    assert.equal(asked.length, 2, 'a user of the MCP is answered from what was warmed');
+    await service.guidesFor(sa, access, OAUTH_CREDENTIAL);
+    assert.equal(asked.length, 2, 'and so is a grant of OAuth');
+    await service.guidesFor(sa, access, SESSION_CREDENTIAL);
+    assert.equal(asked.length, 3, 'the backoffice has a copy of its own, read when it is asked for');
   });
 });
 
@@ -908,6 +931,58 @@ describe('the statistics service: the named views', () => {
     assert.equal(await build().query(sa, access, body, views), answer);
     await build().queryStream(sa, access, body, views, async () => undefined);
     assert.deepEqual(calls.map((call) => [call.resource, call.body]), [['views', body], ['views', body]]);
+  });
+
+  it('signs the way the users are named into every token: `full` by default, `userName` when the call asks for it (the MCP), for a view or a query', async () => {
+    const sa = principalOf('SA', { groupId: G });
+    const access = (await accessFor(sa, G))!;
+    calls.length = 0;
+    await build().query(sa, access, { view: 'abc' }, views);
+    await build().query(sa, access, { view: 'abc' }, { ...views, userLabels: 'userName' });
+    await build().query(sa, access, {}, { ...context(), userLabels: 'userName' });
+    await build().queryStream(sa, access, { view: 'abc' }, { ...views, userLabels: 'userName' }, async () => undefined);
+    assert.deepEqual(calls.map((call) => call.context.userLabels), ['full', 'userName', 'userName', 'userName']);
+  });
+
+  it('signs `userName` for a credential of the MCP whatever the context says (defence in depth), and keeps `full` only for a session', async () => {
+    const sa = principalOf('SA', { groupId: G });
+    const access = (await accessFor(sa, G))!;
+    calls.length = 0;
+    const token = { kind: 'mcp', id: SESSION } as const;
+    const grant = { kind: 'mcpOAuth', grantId: SESSION } as const;
+    await build().query(sa, access, {}, context({ credential: token, userLabels: 'full' }));
+    await build().query(sa, access, {}, context({ credential: grant, userLabels: 'full' }));
+    await build().queryStream(sa, access, {}, context({ credential: token, userLabels: 'full' }), async () => undefined);
+    await build().query(sa, access, {}, context({ credential: { kind: 'session', id: SESSION }, userLabels: 'full' }));
+    assert.deepEqual(calls.map((call) => call.context.userLabels), ['userName', 'userName', 'userName', 'full']);
+    // the data of the customers follows from the credential alone (closed in doubt: a session is the only one that gets `full`)
+    assert.deepEqual(calls.map((call) => call.context.customerData), ['aggregate', 'aggregate', 'aggregate', 'full']);
+  });
+
+  it('derives the data of the customers from the credential alone: the context has no field for it, and nothing the caller adds changes it', async () => {
+    const sa = principalOf('SA', { groupId: G });
+    const access = (await accessFor(sa, G))!;
+    calls.length = 0;
+    assert.equal(customerDataOf({ kind: 'session', id: SESSION }), 'full');
+    assert.equal(customerDataOf({ kind: 'mcp', id: SESSION }), 'aggregate');
+    assert.equal(customerDataOf({ kind: 'mcpOAuth', grantId: SESSION }), 'aggregate');
+    // a field of the context that a caller smuggled in is not read
+    await build().query(sa, access, {}, { ...context({ credential: MCP_CREDENTIAL }), customerData: 'full' } as StatsQueryContext);
+    await build().query(sa, access, {}, { ...context({ credential: OAUTH_CREDENTIAL }), customerData: 'full' } as StatsQueryContext);
+    await build().query(sa, access, {}, { ...context(), customerData: 'aggregate' } as StatsQueryContext);
+    await build().exportStream(sa, access, { format: 'csv', query: {} } as never, { ...context({ credential: MCP_CREDENTIAL }), customerData: 'full' } as StatsExportContext, async () => undefined);
+    assert.deepEqual([...calls.map((call) => call.context.customerData), exports.at(-1)!.context.customerData], ['aggregate', 'aggregate', 'full', 'aggregate']);
+    assert.ok(calls.every((call) => !(call.context.userLabels === 'full' && call.context.customerData === 'aggregate')), 'aggregate never goes with the full names');
+  });
+
+  it('checks the places of a view of one period with a `reference` against the perimeter, as it does without it', async () => {
+    const ca = principalOf('CA', { groupId: G, companyIds: [fixtureId('company', 1)], placeIds: [p1, p2] });
+    const access = (await accessFor(ca, G))!;
+    calls.length = 0;
+    await build().query(ca, access, { view: 'placeHours', reference: 'previous', places: [hex(p1)] }, views);
+    assert.deepEqual(calls.map((call) => call.context.places), [[hex(p1)]]);
+    assert.equal((await fail(build().query(ca, access, { view: 'placeHours', reference: 'previous', places: [hex(fixtureId('place', 9))] }, views))).code, 'NOT_FOUND');
+    assert.equal(calls.length, 1, 'nothing outside the perimeter reached the service');
   });
 
   it('reads the places of a view of one period at the top level, and of a view of two sides in both, against the perimeter, with `open` set by the side that names none', async () => {
@@ -997,5 +1072,63 @@ describe('the statistics service: the named views', () => {
     await new Promise((resolve) => setImmediate(resolve));
     pending.forEach((resolve) => resolve(answer));
     await Promise.all(again);
+  });
+});
+
+describe('the copies of the layer and of the guides in memory: one per language and data of the customers', () => {
+  /** A service whose service-side reads are counted by the data of the customers the token says. */
+  const make = () => {
+    const reads: Array<[string, string, string]> = [];
+    const service = createStatsService({
+      client: {
+        ...client,
+        catalog: async (input) => (reads.push(['catalog', input.context.lang, input.context.customerData]), { kind: 'catalog', customerData: input.context.customerData }),
+        guides: async (input) => (reads.push(['guides', input.context.lang, input.context.customerData]), { kind: 'guides', customerData: input.context.customerData }),
+      },
+      users: { findById: async () => ({ user: { language: 'it' } }) as never },
+      indexes: { ensure: async () => undefined },
+      revalidate: async () => true,
+      now: () => NOW,
+    });
+    return { service, reads };
+  };
+  const sa = principalOf('SA', { groupId: G });
+
+  it('never serves to the MCP what was read for the backoffice, in either order, for the layer and for the guides', async () => {
+    const access = (await accessFor(sa, G))!;
+    // the backoffice first: nothing is in memory for the MCP afterwards
+    const first = make();
+    assert.deepEqual(await first.service.catalogFor(sa, access, SESSION_CREDENTIAL), { kind: 'catalog', customerData: 'full' });
+    assert.deepEqual(await first.service.guidesFor(sa, access, SESSION_CREDENTIAL), { kind: 'guides', customerData: 'full' });
+    assert.deepEqual([first.service.cachedCatalog('it'), first.service.cachedCatalog('en'), first.service.cachedGuides('it')], [undefined, undefined, undefined]);
+    assert.deepEqual(await first.service.catalogFor(sa, access, MCP_CREDENTIAL), { kind: 'catalog', customerData: 'aggregate' });
+    assert.deepEqual(await first.service.guidesFor(sa, access, OAUTH_CREDENTIAL), { kind: 'guides', customerData: 'aggregate' });
+    assert.deepEqual(first.service.cachedCatalog('it'), { kind: 'catalog', customerData: 'aggregate' });
+    assert.deepEqual(first.service.cachedGuides('it'), { kind: 'guides', customerData: 'aggregate' });
+    assert.equal(first.reads.length, 4);
+    // and the copy of the backoffice is still its own, not the MCP one
+    assert.deepEqual(await first.service.catalogFor(sa, access, SESSION_CREDENTIAL), { kind: 'catalog', customerData: 'full' });
+    assert.equal(first.reads.length, 4, 'from memory');
+    // the MCP first: the backoffice is not given the copy without the customers
+    const second = make();
+    await second.service.warmCatalog();
+    assert.deepEqual(second.reads.map(([, , customerData]) => customerData), ['aggregate', 'aggregate', 'aggregate', 'aggregate']);
+    assert.deepEqual(await second.service.catalogFor(sa, access, SESSION_CREDENTIAL), { kind: 'catalog', customerData: 'full' });
+    assert.deepEqual(await second.service.guidesFor(sa, access, SESSION_CREDENTIAL), { kind: 'guides', customerData: 'full' });
+    assert.equal(second.reads.length, 6);
+    assert.deepEqual(second.service.cachedCatalog('it'), { kind: 'catalog', customerData: 'aggregate' });
+  });
+
+  it('keeps the copy that a call fills by the data of the customers its own token says', async () => {
+    const access = (await accessFor(sa, G))!;
+    const { service, reads } = make();
+    // a read of a statistics call of the backoffice fills the copy of the backoffice
+    assert.deepEqual(await service.catalog(sa, access, context()), { kind: 'catalog', customerData: 'full' });
+    assert.equal(service.cachedCatalog('it'), undefined, 'a call of the backoffice never fills the copy of the MCP');
+    assert.deepEqual(await service.catalog(sa, access, mcpContext()), { kind: 'catalog', customerData: 'aggregate' });
+    assert.deepEqual(service.cachedCatalog('it'), { kind: 'catalog', customerData: 'aggregate' });
+    assert.deepEqual(await service.catalog(sa, access, context()), { kind: 'catalog', customerData: 'full' });
+    assert.deepEqual(await service.catalog(sa, access, mcpContext()), { kind: 'catalog', customerData: 'aggregate' });
+    assert.equal(reads.length, 2);
   });
 });

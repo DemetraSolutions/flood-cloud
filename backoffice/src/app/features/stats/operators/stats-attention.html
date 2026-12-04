@@ -3,7 +3,7 @@
     <div class="figure">
       <dt>{{ 'STATS.ATTENTION.ANALYSED' | t }}</dt>
       <dd>{{ analysed() }}</dd>
-      <dd class="detail">{{ 'STATS.ATTENTION.ANALYSED_DETAIL' | t: { count: minSales } }}</dd>
+      <dd class="detail">{{ 'STATS.ATTENTION.ANALYSED_DETAIL' | t: { count: minSales() } }}</dd>
     </div>
     <div class="figure">
       <dt>{{ 'STATS.ATTENTION.FLAGGED' | t }}</dt>

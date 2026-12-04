@@ -95,7 +95,7 @@ describe('the CRM service: the call to the statistics', () => {
       const { service, calls } = build({ months: 24 });
       const principal = sa(permissions);
       assert.deepEqual(await service.query(principal, (await accessFor(principal, G, 'cluster7'))!, 'customers', { places: [] }, context()), { rows: 1 });
-      assert.deepEqual(calls[0]!.context, { groupId: hex(G), cluster: 'cluster7', actor: { kind: 'user', id: hex(principal.userId), role: 'SA' }, places: 'all', um: false, lang: 'it', family: 'crm', crm: { contactData, margin, profilingMonths: 24 } });
+      assert.deepEqual(calls[0]!.context, { groupId: hex(G), cluster: 'cluster7', actor: { kind: 'user', id: hex(principal.userId), role: 'SA' }, places: 'all', um: false, lang: 'it', userLabels: 'full', customerData: 'full', family: 'crm', crm: { contactData, margin, profilingMonths: 24 } });
       assert.equal(calls[0]!.path, '/internal/v1/crm/customers/stream');
     }
   });
@@ -145,7 +145,7 @@ describe('the CRM service: the call to the statistics', () => {
     const principal = sa();
     const access = (await accessFor(principal, G))!;
     const crm = { contactData: false, margin: false, profilingMonths: 12, paths: crmPathsOf('customers') };
-    const elevated: StatsQueryContext = { signal: new AbortController().signal, credential: { kind: 'session', id: SESSION }, umUntil: new Date(NOW + 60_000) };
+    const elevated: StatsQueryContext = { signal: new AbortController().signal, credential: { kind: 'session', id: SESSION }, umUntil: new Date(NOW + 60_000), userLabels: 'full' };
     await stats.query(principal, access, {}, { ...elevated, crm });
     await stats.query(principal, access, {}, elevated);
     assert.deepEqual(calls.map((call) => [call.context.family, call.context.um]), [['crm', false], ['stats', true]]);
@@ -167,9 +167,9 @@ describe('the CRM service: the call to the statistics', () => {
     const { service, stats } = build({ hold: gate });
     const principal = sa();
     const access = (await accessFor(principal, G))!;
-    const running = [service.query(principal, access, 'customers', {}, context()), stats.query(principal, access, {}, { signal: new AbortController().signal, credential: { kind: 'session', id: SESSION }, umUntil: null })];
+    const running = [service.query(principal, access, 'customers', {}, context()), stats.query(principal, access, {}, { signal: new AbortController().signal, credential: { kind: 'session', id: SESSION }, umUntil: null, userLabels: 'full' })];
     await new Promise((resolve) => setTimeout(resolve, 10));
-    for (const attempt of [service.query(principal, access, 'overview', {}, context()), stats.query(principal, access, {}, { signal: new AbortController().signal, credential: { kind: 'session', id: SESSION }, umUntil: null })]) {
+    for (const attempt of [service.query(principal, access, 'overview', {}, context()), stats.query(principal, access, {}, { signal: new AbortController().signal, credential: { kind: 'session', id: SESSION }, umUntil: null, userLabels: 'full' })]) {
       assert.deepEqual([(await fail(attempt)).code, 'RATE_LIMITED'], ['RATE_LIMITED', 'RATE_LIMITED']);
     }
     release();

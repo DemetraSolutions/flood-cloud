@@ -34,13 +34,13 @@ export function createQueryRoutes(databases: StatsDatabases, config: Pick<Config
     {
       method: 'POST',
       path: QUERY_PATH,
-      handler: ({ context, body, signal, requestId }) => executeQuery({ databases, context, request: parseQueryRequest(body), maxTimeMs: config.queryMaxTimeMs, signal, now, requestId, pool }),
+      handler: ({ context, body, signal, requestId }) => executeQuery({ databases, context, request: parseQueryRequest(body, { customerData: context.customerData }), maxTimeMs: config.queryMaxTimeMs, signal, now, requestId, pool }),
     },
     {
       method: 'POST',
       path: QUERY_STREAM_PATH,
       handler: async ({ context, body, signal, requestId }) => {
-        const prepared = await prepareQuery({ databases, context, request: parseQueryRequest(body), maxTimeMs: config.queryMaxTimeMs, signal, now, requestId, pool });
+        const prepared = await prepareQuery({ databases, context, request: parseQueryRequest(body, { customerData: context.customerData }), maxTimeMs: config.queryMaxTimeMs, signal, now, requestId, pool });
         return new StreamResult(async (emit) => {
           const data = await prepared.run((progress) => emit({ type: 'progress', ...progress }));
           await emit({ type: 'result', data });

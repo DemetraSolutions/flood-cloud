@@ -2,13 +2,14 @@ import { Component, computed, inject, input } from '@angular/core';
 import { Chart } from '../../../shared/ui/chart/chart';
 import { ChartData } from '../../../shared/ui/chart/chart.types';
 import { StatsFormat } from '../stats-format';
-import { StatsMeasure, StatsResult } from '../stats.types';
-import { HEAT_WEEKDAYS, heatOf } from './heat-map';
+import { HeatResult } from '../stats-views';
+import { HEAT_WEEKDAYS, HeatMeasure } from './time-slots-views';
 
 /**
  * The heat map of weekday by hour of one measure (the sold, the sales, the average ticket…): the
- * body of the card of a heat map block, whose actions hold the choice of the measure. The hours
- * are the ones with data; a cell without data (or a ratio over no sales or covers) is empty, not 0.
+ * body of the card of a heat map block, whose actions hold the choice of the measure. It draws the
+ * result of the view `weekdayHourHeat` of the server: the hours are the ones with data; a cell
+ * without data (or a ratio over no sales or covers) is empty, not 0.
  */
 @Component({
   selector: 'fc-stats-heat',
@@ -25,10 +26,10 @@ import { HEAT_WEEKDAYS, heatOf } from './heat-map';
 export class StatsHeat {
   private readonly format = inject(StatsFormat);
 
-  /** The answer of the query by `weekday` and `hour`, `null` until there is one. */
-  readonly result = input<StatsResult | null>(null);
+  /** What the server derived (the cells of every measure by weekday and hour), `null` until there is an answer. */
+  readonly result = input<HeatResult | null>(null);
   /** The measure drawn. */
-  readonly measure = input.required<StatsMeasure>();
+  readonly measure = input.required<HeatMeasure>();
   /** Accessible name of the chart (already translated). */
   readonly caption = input.required<string>();
 
@@ -37,12 +38,12 @@ export class StatsHeat {
     if (result === null) {
       return { categories: [], series: [] };
     }
-    const { hours, cell } = heatOf(result, this.measure());
+    const cells = result.cells[this.measure()];
     return {
-      categories: hours.map((hour) => this.format.dimension('hour', { hour })),
-      series: HEAT_WEEKDAYS.map((weekday) => ({
+      categories: result.hours.map((hour) => this.format.dimension('hour', { hour })),
+      series: HEAT_WEEKDAYS.map((weekday, index) => ({
         name: this.format.dimension('weekday', { weekday }),
-        values: hours.map((hour) => cell(weekday, hour)),
+        values: cells[index],
       })),
     };
   });

@@ -70,6 +70,8 @@ export interface CustomerState {
   /** Visits (a visit is a place and an accounting day) and revenue of the period (inside the window for a window read). */
   visitsPeriod: number;
   revenuePeriod: Decimal;
+  /** Sales (documents) of the period, the count behind {@link CustomerState.revenuePeriod}. */
+  salesPeriod: number;
   /** There was a visit before the period (in what was read). */
   beforePeriod: boolean;
   /** There was a visit before the window (history read only). */
@@ -199,7 +201,7 @@ function boundsOf(days: { from: string; to: string }, months: number, mode: 'win
 
 /** A new, empty state. */
 function emptyState(id: string): CustomerState {
-  return { id, nameKey: null, visitsPeriod: 0, revenuePeriod: ZERO, beforePeriod: false, beforeWindow: false, visitsWindow: 0, salesWindow: 0, revenueWindow: ZERO, firstWindow: null, lastWindow: null, mask: 0, net: ZERO, netWithCost: ZERO, cost: ZERO };
+  return { id, nameKey: null, visitsPeriod: 0, revenuePeriod: ZERO, salesPeriod: 0, beforePeriod: false, beforeWindow: false, visitsWindow: 0, salesWindow: 0, revenueWindow: ZERO, firstWindow: null, lastWindow: null, mask: 0, net: ZERO, netWithCost: ZERO, cost: ZERO };
 }
 
 /** Whether the bit `k` of a mask made of the sum of powers of two is set. */
@@ -254,6 +256,7 @@ function absorb(state: CustomerState, row: Document, bounds: PlaceBounds, maskBa
     state.beforePeriod = true;
   } else {
     state.visitsPeriod += 1;
+    state.salesPeriod += row['n'] as number;
     state.revenuePeriod = add(state.revenuePeriod, revenue);
   }
   if (d < bounds.windowFrom) {

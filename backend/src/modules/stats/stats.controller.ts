@@ -143,7 +143,7 @@ export function createStatsController(service: StatsService, logger: Logger, sta
   function contextOf(res: Response, resource: StatsExportResource): StatsExportContext;
   function contextOf(res: Response, resource: StatsResource): StatsQueryContext;
   function contextOf(res: Response, resource: StatsResource): StatsQueryContext {
-    return { signal: leaving(res), credential: { kind: 'session', id: res.locals.sessionId! }, umUntil: res.locals.statsUmUntil ?? null, ...(resource === 'query' ? {} : { resource }) };
+    return { signal: leaving(res), credential: { kind: 'session', id: res.locals.sessionId! }, umUntil: res.locals.statsUmUntil ?? null, userLabels: 'full', ...(resource === 'query' ? {} : { resource }) };
   }
   /** The handlers of a resource that is read: the same calls, with the resource in the context. */
   const readersOf = (resource: StatsResource): StatsReadHandlers => ({
@@ -184,7 +184,7 @@ export function createStatsController(service: StatsService, logger: Logger, sta
     compare: handlersOf('compare'),
     views: readersOf('views'),
     guides: async (req, res) => {
-      sendRevalidated(req, res, await service.guidesFor(res.locals.auth!, res.locals.groupAccess!));
+      sendRevalidated(req, res, await service.guidesFor(res.locals.auth!, res.locals.groupAccess!, { kind: 'session', id: res.locals.sessionId! }));
     },
   };
 }

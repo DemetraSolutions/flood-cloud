@@ -34,4 +34,46 @@ export const VIEW_TEXTS = Object.freeze({
     'Dal venduto del lato A a quello del lato B: per effetto del numero di scontrini e dello scontrino medio, per contributo delle categorie e per contributo dei punti vendita (le dieci righe che cambiano di più e il resto). I due lati hanno periodo, orari, punti vendita e operatori propri; A può essere il periodo di riferimento di B.',
     'From the revenue of side A to that of side B: by the effect of the number of sales and of the average ticket, by contribution of the categories and by contribution of the stores (the ten rows that change the most and the rest). The two sides have their own period, hours, stores and operators; A may be the reference period of B.',
   ),
+  operatorAttention: t(
+    'Operatori da guardare',
+    'Operators worth a look',
+    'Per ogni operatore in ogni punto vendita, i rapporti di rimborsi, annullati, prodotti e tavoli eliminati dopo l\'invio, tavoli eliminati dopo il preconto e sconti, ciascuno confrontato con lo stesso rapporto dell\'intero punto vendita, e lo scontrino medio contro quello del punto vendita. Un segnale scatta quando il rapporto supera il doppio di quello del punto vendita (lo scontrino medio quando è sotto la metà o sopra il doppio), solo per chi ha almeno 20 vendite nel punto vendita: gli altri sono elencati senza segnali. Un segnale è un motivo per guardare, non una prova. Gli operatori nascosti dalle statistiche sono un solo gruppo per punto vendita, senza identità.',
+    'For every operator in every store, the ratios of refunds, cancelled sales, products and table orders deleted after being sent, table orders deleted after the pre-bill and discounts, each compared with the same ratio of the whole store, and the average ticket against the one of the store. A signal is raised when the ratio is more than twice the one of the store (the average ticket when it is under half or over twice), only for who has at least 20 sales in the store: the others are listed without signals. A signal is a reason to look, not a proof. The operators hidden from the statistics are one group per store, with no identity.',
+  ),
+  weekdayHourHeat: t(
+    'Mappa di calore giorno e ora',
+    'Heat map by weekday and hour',
+    'Per ogni giorno della settimana (dal lunedì) e ogni ora, il venduto, il numero di scontrini, lo scontrino medio, i coperti e la media per coperto. Le ore sono quelle dopo la pausa più lunga senza dati fino all\'ultima con dati; una cella senza vendite è vuota, e così le medie su zero scontrini o zero coperti.',
+    'For each weekday (from Monday) and each hour, the revenue, the number of sales, the average ticket, the covers and the average per cover. The hours run from the one after the longest stretch with no data up to the last one with data; a cell with no sales is empty, and so are the averages over zero sales or zero covers.',
+  ),
+  placeHours: t(
+    'Venduto per ora dei punti vendita',
+    'Sold by hour of the stores',
+    'Il venduto ora per ora dei dodici punti vendita che hanno venduto di più nel periodo, sulle stesse ore e sulla stessa scala per poterli confrontare. Serve almeno due punti vendita. Con il periodo di riferimento si ottiene lo stesso calcolo anche per quello.',
+    'The sold hour by hour of the twelve stores that sold the most in the period, on the same hours and the same scale so they can be compared. At least two stores are needed. With the reference period the same is also computed for that one.',
+  ),
+  shareSeries: t(
+    'Quote nel tempo',
+    'Shares over time',
+    'La composizione nel tempo, come quota di ogni periodo (giorno, settimana o mese): i pagamenti per metodo e per tipo, oppure gli ordini per canale. Un valore negativo conta 0; un periodo senza totale non ha quota. Una serie molto grande tiene le linee maggiori.',
+    'The mix over time as a share of each period (day, week or month): the payments by method and by type, or the orders by channel. A negative value counts as 0; a period with no total has no share. A very large series keeps the largest lines.',
+  ),
+  salesByDay: t(
+    'Venduto giornaliero',
+    'Daily sold',
+    'Il venduto di ogni giorno del periodo con la media mobile dei sette giorni (vuota per i primi sei) e il calendario dei giorni in settimane, dal lunedì. Un giorno senza vendite vale 0.',
+    'The sold of each day of the period with the seven-day moving average (empty for the first six days) and the calendar of the days in weeks, from Monday. A day with no sales counts as 0.',
+  ),
+  gamesBalance: t(
+    'Saldo dei giochi',
+    'Balance of the games',
+    'Per ogni gioco di tabacchi, giochi e monopoli, quanto ha venduto e quanto ha pagato in vincite (numero e importo), con i totali e l\'indicazione se le righe sono state tagliate. Le vincite senza un gioco e le altre sono in coda.',
+    'For each game of the tobaccos, games and monopoly, what it sold and what it paid out in winnings (count and amount), with the totals and whether the rows were cut. The winnings with no game and the others come last.',
+  ),
+  tgmTrend: t(
+    'Andamento di tabacchi, giochi e monopoli',
+    'Trend of tobaccos, games and monopoly',
+    'Il venduto per tipologia e il saldo dei giochi (venduto meno vincite) per giorno, settimana o mese, con i totali, in centesimi esatti.',
+    'The sold by kind and the balance of the games (sold minus winnings) by day, week or month, with the totals, in exact cents.',
+  ),
 } satisfies Readonly<Record<string, ViewText>>);

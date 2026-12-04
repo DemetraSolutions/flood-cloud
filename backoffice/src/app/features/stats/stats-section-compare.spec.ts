@@ -26,6 +26,8 @@ import { CompareResult } from './compare/compare-views';
     [comparison]="comparison()"
     [queries]="queries()"
     [startHour]="startHour()"
+    [model]="model()"
+    [referenceModel]="referenceModel()"
   />`,
 })
 class Host {
@@ -34,6 +36,8 @@ class Host {
   readonly comparison = signal<StatsComparison | null>(null);
   readonly queries = signal<readonly StatsQuery[]>([]);
   readonly startHour = signal<string | null>(null);
+  readonly model = signal<unknown>(null);
+  readonly referenceModel = signal<unknown>(null);
 }
 
 const FORMAT = {
@@ -59,10 +63,14 @@ interface Setup {
   readonly compare: Readonly<Record<string, CompareResult>>;
   readonly meta?: Parameters<typeof compareAnswer>[1];
   readonly startHour?: string;
+  /** What the view derived for side B (the one the page draws). */
+  readonly model?: unknown;
+  /** What the view derived for the reference (side A), when the page compares. */
+  readonly referenceModel?: unknown;
 }
 
 /** Draws a block with the answer of a comparison read as the page reads it. */
-function render({ spec, queries, compare, meta, startHour }: Setup) {
+function render({ spec, queries, compare, meta, startHour, model, referenceModel }: Setup) {
   TestBed.resetTestingModule();
   const charts = fakeChartRuntime();
   TestBed.configureTestingModule({
@@ -83,6 +91,8 @@ function render({ spec, queries, compare, meta, startHour }: Setup) {
   fixture.componentInstance.comparison.set(answer.comparison);
   fixture.componentInstance.queries.set(queries);
   fixture.componentInstance.startHour.set(startHour ?? null);
+  fixture.componentInstance.model.set(model ?? null);
+  fixture.componentInstance.referenceModel.set(referenceModel ?? null);
   fixture.detectChanges();
   const root = fixture.nativeElement as HTMLElement;
   const text = (node: Element) => node.textContent!.replace(/\s+/g, ' ').trim();
@@ -765,30 +775,35 @@ describe('StatsSection, the changes of the blocks the page computes', () => {
       soldTypes: 'soldTypes',
       query: 'wins',
     };
-    const QUERIES: StatsQuery[] = [
-      { id: 'sold', measures: ['lineRevenue'], dimensions: ['productType', 'product'] },
-      { id: 'soldTypes', measures: ['lineRevenue'], dimensions: ['productType'] },
-      { id: 'wins', measures: ['winsCount', 'winsAmount'], dimensions: ['winProduct'] },
-    ];
-    const SOLD_TYPES = compareResult([
-      compareRow({ productType: 'games' }, { lineRevenue: [400, 500] }),
-    ]);
+    // what the view gamesBalance derives for each side: the games with what they sold and paid
+    const line = (key: string, soldAmount: number, winsCount: number, winsAmount: number) => ({
+      key,
+      product: { product: key },
+      winProduct: winsCount === 0 ? null : { winProduct: key },
+      soldAmount,
+      winsCount,
+      winsAmount,
+    });
+    const balanceOf = (
+      lines: ReturnType<typeof line>[],
+      totals: [number, number, number],
+      soldTruncated = false,
+    ) => ({
+      lines,
+      soldTotal: totals[0],
+      winsCountTotal: totals[1],
+      winsAmountTotal: totals[2],
+      soldTruncated,
+      winsTruncated: false,
+    });
 
     it('has the change of every number of a game and of the totals, "nuovo" for a game A had not', () => {
       const { rows, footer } = render({
         spec: BALANCE,
-        queries: QUERIES,
-        compare: {
-          sold: compareResult([
-            compareRow({ productType: 'games', product: 'g1' }, { lineRevenue: [200, 300] }),
-            compareRow({ productType: 'games', product: 'g2' }, { lineRevenue: [0, 200] }, 'b'),
-          ]),
-          soldTypes: SOLD_TYPES,
-          wins: compareResult(
-            [compareRow({ winProduct: 'g1' }, { winsCount: [1, 2], winsAmount: [20, 40] })],
-            { winsCount: [1, 2], winsAmount: [20, 40] },
-          ),
-        },
+        queries: [],
+        compare: {},
+        model: balanceOf([line('g1', 300, 2, 40), line('g2', 200, 0, 0)], [500, 2, 40]),
+        referenceModel: balanceOf([line('g1', 200, 1, 20)], [400, 1, 20]),
       });
       expect(rows()).toEqual([
         ['product=g1', '€300▲ +50%', '#2▲ +100%', '€40▲ +100%', '€260▲ +44.4%'],
@@ -809,20 +824,23 @@ describe('StatsSection, the changes of the blocks the page computes', () => {
       ]);
     });
 
-    it('has plain numbers when one of the answers of the reference is missing', () => {
+    it('cannot say a game is new when the answers of the reference were cut', () => {
       const { rows } = render({
         spec: BALANCE,
-        queries: QUERIES,
-        compare: {
-          sold: compareResult(
-            [compareRow({ productType: 'games', product: 'g1' }, { lineRevenue: [200, 300] })],
-            {},
-            { a: true, b: false },
-          ),
-          soldTypes: SOLD_TYPES,
-        },
+        queries: [],
+        compare: {},
+        model: balanceOf([line('g1', 300, 0, 0)], [300, 0, 0]),
+        referenceModel: balanceOf([], [0, 0, 0], true),
       });
-      expect(rows()).toEqual([['product=g1', '€300', '#0', '€0', '€300']]);
+      expect(rows()).toEqual([
+        [
+          'product=g1',
+          '€300 STATS.COMPARISON.UNKNOWN',
+          '#0 STATS.COMPARISON.UNKNOWN',
+          '€0 STATS.COMPARISON.UNKNOWN',
+          '€300 STATS.COMPARISON.UNKNOWN',
+        ],
+      ]);
     });
   });
 

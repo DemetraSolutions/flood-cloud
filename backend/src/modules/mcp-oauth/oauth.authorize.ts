@@ -1,7 +1,7 @@
 import type { RequestHandler } from 'express';
 import type { SecurityPolicyProvider } from '../../shared/security/security-policy.ts';
 import { generateSecret, hashSecret } from '../../shared/security/secrets.ts';
-import { MCP_OAUTH_SCOPE, OAUTH_MAX_CLIENT_ID_LENGTH, OAUTH_MAX_REDIRECT_URI_LENGTH, OAUTH_MAX_STATE_LENGTH, OAUTH_REQUEST_TTL_SECONDS } from './oauth.constants.ts';
+import { MCP_OAUTH_SCOPE, parseScope, OAUTH_MAX_CLIENT_ID_LENGTH, OAUTH_MAX_REDIRECT_URI_LENGTH, OAUTH_MAX_STATE_LENGTH, OAUTH_REQUEST_TTL_SECONDS } from './oauth.constants.ts';
 import { OAuthError } from './oauth.errors.ts';
 import type { OAuthErrorCode } from './oauth.errors.ts';
 import { noStore } from './oauth.http.ts';
@@ -53,7 +53,7 @@ function singleValues(search: URLSearchParams): Map<string, string> | null {
  * 0. While the security policy `mcpTokens` is off a request that passed the checks of the first stage is answered `access_denied` (a redirect with `iss`) and nothing is stored.
  * 1. Before the client and the redirect URI are known good, nothing is trusted: any problem (a repeated parameter, an unknown client, a redirect URI that is not exactly one of the client's, or one the configuration no longer allows) is a `400` answered to the browser, never a redirect.
  * 2. After that every problem is a redirect to the redirect URI with `error`, `state` (when the client sent a good one) and `iss`: `request` and `request_uri` (not supported), `response_type` other than `code`, a bad `state`, a `code_challenge_method` that is not given or is not `S256`, a `code_challenge` that is not 43 base64url characters,
- *    a scope other than `mcp:stats` (`invalid_scope`) and a resource other than the MCP server's (`invalid_target`). `prompt` and every unknown parameter are ignored: the consent is asked every time.
+ *    a scope that is not `mcp:stats`, alone or with `mcp:customer-trends` (`invalid_scope`) and a resource other than the MCP server's (`invalid_target`). `prompt` and every unknown parameter are ignored: the consent is asked every time.
  *
  * @param deps Repositories, redirect policy, issuer, resource, the origin of the backoffice and the clock.
  * @returns The handler: `302` to the consent page, or to the redirect URI with an error.
@@ -107,8 +107,9 @@ export function createAuthorizeHandler(deps: AuthorizeDeps): RequestHandler {
     if (query.get('code_challenge_method') !== 'S256' || challenge === undefined || !CODE_CHALLENGE.test(challenge)) {
       return refuse('invalid_request', state);
     }
-    const scope = query.get('scope');
-    if (scope !== undefined && scope !== MCP_OAUTH_SCOPE) {
+    const asked = query.get('scope');
+    const scope = asked === undefined ? MCP_OAUTH_SCOPE : parseScope(asked);
+    if (scope === null) {
       return refuse('invalid_scope', state);
     }
     const resource = query.get('resource');
@@ -122,7 +123,7 @@ export function createAuthorizeHandler(deps: AuthorizeDeps): RequestHandler {
       redirectUri,
       state: state ?? null,
       codeChallenge: challenge,
-      scope: MCP_OAUTH_SCOPE,
+      scope,
       resource: deps.resource,
       createdAt: now,
       expiresAt: new Date(now.getTime() + OAUTH_REQUEST_TTL_SECONDS * 1000),

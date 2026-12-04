@@ -6,7 +6,7 @@ import { Chart } from '../../../shared/ui/chart/chart';
 import { ChartData } from '../../../shared/ui/chart/chart.types';
 import { SelectOption } from '../../../shared/ui/select/select';
 import { WidgetCard, WidgetCardState } from '../../../shared/ui/widget-card/widget-card';
-import { comparisonOf, sideAOf, statsChangeOf } from '../stats-compare';
+import { comparisonOf, statsChangeOf } from '../stats-compare';
 import { StatsChange, StatsDelta } from '../stats-delta';
 import { StatsExportApi } from '../stats-export-api';
 import { StatsExtractionStatus } from '../stats-extraction-status';
@@ -16,8 +16,10 @@ import { StatsFormat } from '../stats-format';
 import { StatsGuide } from '../stats-guide';
 import { GRAINS } from '../stats-period';
 import { STATS_REQUEST } from '../stats-request';
-import { StatsResult } from '../stats.types';
-import { TGM_KINDS, trendOf } from './trend';
+import { TrendResult } from '../stats-views';
+
+/** The kinds of the tobaccos, games and monopoly the trend names (and draws first, the server orders them); other kinds the groups declare show as they are. */
+const TGM_KINDS = ['tobacco', 'games', 'monopoly'] as const;
 
 const CSV_TYPE = 'text/csv;charset=utf-8';
 
@@ -44,8 +46,9 @@ interface Figure {
  * two series by time also have the granularity (day, week, month), which the page reads again.
  * The cards follow the request of the page they are projected in ({@link STATS_REQUEST}): while the
  * extraction runs they show it, a failure is their error state with "Riprova"; without answers
- * they are loading and an answer with no period has the two charts empty. Comparing, each total
- * has its change against the same total computed from the rows of the reference.
+ * they are loading and an answer with no period has the two charts empty. It draws what the server
+ * derived (the view `tgmTrend`, which the request gives as its `model`); comparing, each total has
+ * its change against the same total of the reference period (`referenceModel`).
  */
 @Component({
   selector: 'fc-stats-trend',
@@ -69,13 +72,8 @@ export class StatsTrend {
   /** The request of the page the cards are projected in. */
   protected readonly request = inject(STATS_REQUEST);
 
-  /** The answers of the page (`kinds`, `games` and `wins`), `null` until they arrive. */
-  readonly results = input.required<Readonly<Record<string, StatsResult>> | null>();
-
-  private readonly trend = computed(() => {
-    const results = this.results();
-    return results === null ? null : trendOf(results['kinds'], results['games'], results['wins']);
-  });
+  /** What the server derived, `null` until the answer arrives. */
+  private readonly trend = computed(() => this.request.model() as TrendResult | null);
   /** The extraction runs, or the user cancelled it: the cards show it in place of their data. */
   protected readonly waiting = computed(() => this.request.loading() || this.request.cancelled());
   /** What the cards show: the failure, the extraction, loading until the answer, ready after it. */
@@ -139,14 +137,10 @@ export class StatsTrend {
     };
   });
 
-  /** The totals of the reference, from its rows read the same way; `null` when the page does not compare. */
-  private readonly totalsA = computed(() => {
-    const queries = this.request.comparison()?.queries;
-    const [kinds, games, wins] = [queries?.['kinds'], queries?.['games'], queries?.['wins']];
-    return kinds === undefined || games === undefined || wins === undefined
-      ? null
-      : trendOf(sideAOf(kinds), sideAOf(games), sideAOf(wins)).totals;
-  });
+  /** The totals of the reference period, as the server derived them; `null` when the page does not compare. */
+  private readonly totalsA = computed(
+    () => (this.request.referenceModel() as TrendResult | null)?.totals ?? null,
+  );
 
   /** What the reference is, for the line under a total: its days (read only while comparing). */
   private readonly referencePeriod = computed(() =>

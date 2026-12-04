@@ -1,6 +1,6 @@
 import type { CompareResult, CompareRow } from '../compare/compare.merge.ts';
 import { MAX_LIMIT } from '../semantic/compile.ts';
-import { PRODUCT_FIELDS, pickFields } from './cost.ts';
+import { PRODUCT_FIELDS, pickFields } from './fields.ts';
 import { enumParams } from './params.ts';
 import type { ComparedView } from './registry-types.ts';
 import { VIEW_TEXTS } from './texts.ts';

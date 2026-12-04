@@ -124,7 +124,7 @@ export function createCrmService(deps: CrmDeps): CrmService {
     };
   };
   /** The context of the statistics service: never the UM elevation (the CRM signs `um: false` whatever the session has). */
-  const contextOf = (context: CrmContext, crm: StatsCrmCall, finalize?: StatsQueryContext['finalize']): StatsExportContext => ({ signal: context.signal, credential: context.credential, umUntil: null, crm, ...(finalize === undefined ? {} : { finalize }) });
+  const contextOf = (context: CrmContext, crm: StatsCrmCall, finalize?: StatsQueryContext['finalize']): StatsExportContext => ({ signal: context.signal, credential: context.credential, umUntil: null, userLabels: 'full', crm, ...(finalize === undefined ? {} : { finalize }) });
   /**
    * What a call needs once the tags are in play: the call itself, the query with the definitions of the tags and the segment resolved, and (for the directory and the card, whose answers can carry earned tags) the finalizer that writes them once the answer is confirmed.
    * The overview and the birthdays have no tags.

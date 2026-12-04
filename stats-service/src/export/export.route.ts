@@ -79,7 +79,7 @@ export function createExportRoutes(databases: StatsDatabases, options: ExportRou
       method: 'POST',
       path: EXPORT_PATH,
       handler: async ({ context, body, signal, requestId }) => {
-        const request = parseExportRequest(body);
+        const request = parseExportRequest(body, context.customerData);
         const release = reserve();
         const file = async (): Promise<FileResult> => {
           const response = await executeQuery({ databases, context, request: request.query, maxTimeMs: options.config.queryMaxTimeMs, signal, now: options.now, requestId, pool });
@@ -96,7 +96,7 @@ export function createExportRoutes(databases: StatsDatabases, options: ExportRou
       method: 'POST',
       path: EXPORT_STREAM_PATH,
       handler: async ({ context, body, signal, requestId }) => {
-        const request = parseExportRequest(body);
+        const request = parseExportRequest(body, context.customerData);
         const release = reserve();
         let prepared: PreparedQuery;
         try {

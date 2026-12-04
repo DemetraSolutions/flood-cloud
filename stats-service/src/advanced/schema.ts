@@ -1,3 +1,4 @@
+import type { CustomerData } from '../auth/internal-token.ts';
 import { HttpError } from '../http/errors.ts';
 import type { ErrorDetail } from '../http/errors.ts';
 import { EXPORT_FORMATS } from '../export/report.schema.ts';
@@ -34,7 +35,7 @@ const PLACEHOLDER = [{ id: 'report', measures: ['revenue'] }];
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /** The problems of the body, by field, with a prefix on each path. */
-function collect(body: Readonly<Record<string, unknown>>): { request: AdvancedRequest | null; issues: ErrorDetail[] } {
+function collect(body: Readonly<Record<string, unknown>>, customerData: CustomerData): { request: AdvancedRequest | null; issues: ErrorDetail[] } {
   const issues: ErrorDetail[] = [];
   for (const key of Object.keys(body)) {
     if (!REQUEST_KEYS.includes(key)) {
@@ -64,7 +65,7 @@ function collect(body: Readonly<Record<string, unknown>>): { request: AdvancedRe
   }
   let query: QueryRequest | null = null;
   try {
-    query = parseQueryRequest({ ...known, queries: PLACEHOLDER });
+    query = parseQueryRequest({ ...known, queries: PLACEHOLDER }, { customerData });
   } catch (error) {
     // `parseQueryRequest` only refuses with an `HttpError` that carries details
     issues.push(...((error as HttpError).details as readonly ErrorDetail[]));
@@ -84,8 +85,8 @@ function collect(body: Readonly<Record<string, unknown>>): { request: AdvancedRe
  * @returns The validated request.
  * @throws {HttpError} `422 VALIDATION_ERROR` with `details` (`field`, `issue`) for every problem.
  */
-export function parseAdvancedRequest(body: Readonly<Record<string, unknown>>): AdvancedRequest {
-  const { request, issues } = collect(body);
+export function parseAdvancedRequest(body: Readonly<Record<string, unknown>>, customerData: CustomerData = 'aggregate'): AdvancedRequest {
+  const { request, issues } = collect(body, customerData);
   if (request === null || issues.length > 0) {
     throw new HttpError(422, 'VALIDATION_ERROR', 'The request is not valid', issues);
   }
@@ -100,7 +101,7 @@ export function parseAdvancedRequest(body: Readonly<Record<string, unknown>>): A
  * @returns The validated request.
  * @throws {HttpError} `422 VALIDATION_ERROR` with `details` (`field`, `issue`) for every problem.
  */
-export function parseAdvancedExport(body: Readonly<Record<string, unknown>>): AdvancedExportRequest {
+export function parseAdvancedExport(body: Readonly<Record<string, unknown>>, customerData: CustomerData = 'aggregate'): AdvancedExportRequest {
   const issues: ErrorDetail[] = [];
   for (const key of Object.keys(body)) {
     if (!['format', 'query', 'report'].includes(key)) {
@@ -115,7 +116,7 @@ export function parseAdvancedExport(body: Readonly<Record<string, unknown>>): Ad
   if (!isObject(body['query'])) {
     issues.push({ field: 'query', issue: 'type' });
   } else {
-    const found = collect(body['query']);
+    const found = collect(body['query'], customerData);
     request = found.request;
     issues.push(...found.issues.map((detail) => ({ field: `query.${detail.field}`, issue: detail.issue })));
   }

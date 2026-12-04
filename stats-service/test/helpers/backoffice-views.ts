@@ -78,7 +78,22 @@ export interface PageRequest {
   readonly bodies: readonly PageBody[];
 }
 
-type Views = Readonly<Record<string, { readonly queries: readonly unknown[]; readonly server?: { readonly view: string; readonly params?: Readonly<Record<string, unknown>> } }>>;
+/** The view of the server a page tab asks for (`ServerViewSpec` of the backoffice). */
+interface ServerSpec {
+  readonly view: string;
+  readonly params?: Readonly<Record<string, unknown>>;
+  readonly grain?: true;
+  readonly tables?: true;
+}
+
+/** A tab (`StatsViewSpec` of the backoffice): its queries and, when the server derives it, the view. */
+interface TabSpec {
+  readonly queries: readonly unknown[];
+  readonly comparison?: string;
+  readonly server?: ServerSpec;
+}
+
+type Views = Readonly<Record<string, TabSpec>>;
 
 /** A tab the server derives from a named view: the page sends the view, its parameters and its perimeter, never queries. */
 export interface PageViewRequest {
@@ -90,6 +105,27 @@ export interface PageViewRequest {
 
 const ID = '0123456789abcdef01234567';
 const PERIODS: readonly PageBody[] = [{ period: 'thisMonth' }, { from: '2026-05-01', to: '2026-05-31', fromTime: '06:00', toTime: '22:00' }, { from: '2026-05-01', to: '2026-05-31', places: [ID] }];
+
+/**
+ * The bodies a page sends to the view it reads from the server, as the backoffice builds them (`viewRequestOf`): the view, its parameters (with each granularity when it takes one),
+ * `tables` when it carries the answers of the queries, the perimeter and never the filters (the server fixes them). A view by reference asks only with the comparison on; the others
+ * ask also with it, unless the tab never compares.
+ */
+function serverBodies(server: ServerSpec, comparison: string | undefined): readonly PageBody[] {
+  const references = server.view === 'growth' ? ['previous'] : comparison === 'never' ? [undefined] : [undefined, 'previous'];
+  return PERIODS.flatMap((period) =>
+    (server.grain === true ? ['day', 'week', 'month'] : [undefined]).flatMap((grain) => {
+      const params = { ...server.params, ...(grain === undefined ? {} : { grain }) };
+      return references.map((reference) => ({
+        view: server.view,
+        ...(Object.keys(params).length === 0 ? {} : { params }),
+        ...period,
+        ...(reference === undefined ? {} : { reference }),
+        ...(server.tables === true ? { tables: true } : {}),
+      }));
+    }),
+  );
+}
 
 const withFilters = (filters: Readonly<Record<string, unknown>> | undefined): readonly PageBody[] => PERIODS.map((body) => (filters === undefined ? body : { ...body, filters }));
 
@@ -104,16 +140,18 @@ export async function loadPageRequests(): Promise<{ readonly queries: PageReques
   const load = async (path: string): Promise<Record<string, unknown>> => (await import(pathToFileURL(`${BACKOFFICE_STATS}/${path}.ts`).href)) as Record<string, unknown>;
   const requests: PageRequest[] = [];
   const named: PageViewRequest[] = [];
+  const page = (source: string, view: TabSpec, bodies: readonly PageBody[]): void => {
+    // the queries of a tab are the ones the page sends (a tab the server derives with no tables has none, and sends the view alone)
+    if (view.queries.length > 0) {
+      requests.push({ source, queries: view.queries, bodies });
+    }
+    if (view.server !== undefined) {
+      named.push({ source, bodies: serverBodies(view.server, view.comparison) });
+    }
+  };
   const tabs = (source: string, views: Views, bodiesOf: (tab: string) => readonly PageBody[]): void => {
     for (const [tab, view] of Object.entries(views)) {
-      if (view.server === undefined) {
-        requests.push({ source: `${source}.${tab}`, queries: view.queries, bodies: bodiesOf(tab) });
-      } else {
-        // the page sends no filters to a view (the server fixes them), and a view by reference asks only with the comparison on
-        const { server } = view;
-        const head = { view: server.view, ...(server.params === undefined ? {} : { params: server.params }) };
-        named.push({ source: `${source}.${tab}`, bodies: PERIODS.map((body) => (server.view === 'growth' ? { ...head, ...body, reference: 'previous' } : { ...head, ...body })) });
-      }
+      page(`${source}.${tab}`, view, bodiesOf(tab));
     }
   };
   const plain = (): readonly PageBody[] => withFilters(undefined);
@@ -136,7 +174,7 @@ export async function loadPageRequests(): Promise<{ readonly queries: PageReques
   const sent = operators['SENT_TABS'] as ReadonlySet<string>;
   tabs('operators', operators['OPERATORS_VIEWS'] as Views, (tab) => [...plain(), ...withFilters(sent.has(tab) ? { sentBy: [ID] } : { operators: [ID] })]);
   requests.push({ source: 'devices', queries: ((await load('devices/devices'))['DEVICES_VIEW'] as Views[string]).queries, bodies: plain() });
-  requests.push({ source: 'channels', queries: ((await load('channels/channels'))['CHANNELS_VIEW'] as Views[string]).queries, bodies: plain() });
+  page('channels', (await load('channels/channels'))['CHANNELS_VIEW'] as TabSpec, plain());
   // the comparison sends the same questions for both sides, with the operators of the side as a filter
   requests.push({ source: 'compare', queries: (await load('compare/compare-views'))['COMPARE_QUERIES'] as readonly unknown[], bodies: [...plain(), ...withFilters({ operators: [ID] })] });
   // the comparison reads its waterfalls and its tables in one view of two sides

@@ -12,7 +12,7 @@ const SERVER_DOCUMENT = {
   token_endpoint: 'https://api.example.test/api/oauth/token',
   registration_endpoint: 'https://api.example.test/api/oauth/register',
   revocation_endpoint: 'https://api.example.test/api/oauth/revoke',
-  scopes_supported: ['mcp:stats'],
+  scopes_supported: ['mcp:stats', 'mcp:customer-trends'],
   response_types_supported: ['code'],
   response_modes_supported: ['query'],
   grant_types_supported: ['authorization_code', 'refresh_token'],
@@ -21,7 +21,7 @@ const SERVER_DOCUMENT = {
   revocation_endpoint_auth_methods_supported: ['none'],
   authorization_response_iss_parameter_supported: true,
 };
-const RESOURCE_DOCUMENT = { resource: 'https://api.example.test/api/mcp', authorization_servers: ['https://api.example.test/api'], scopes_supported: ['mcp:stats'], bearer_methods_supported: ['header'] };
+const RESOURCE_DOCUMENT = { resource: 'https://api.example.test/api/mcp', authorization_servers: ['https://api.example.test/api'], scopes_supported: ['mcp:stats', 'mcp:customer-trends'], bearer_methods_supported: ['header'] };
 
 let w: OAuthWorld;
 before(async () => {

@@ -56,6 +56,13 @@ describe('TGM_VIEWS', () => {
     }
   });
 
+  it('asks the server for the balance of the games and for the trend by grain, and reads plain queries for the other tabs', () => {
+    expect(TGM_VIEWS.wins.server).toEqual({ view: 'gamesBalance' });
+    expect(TGM_VIEWS.trend.server).toEqual({ view: 'tgmTrend', grain: true });
+    expect(TGM_VIEWS.categories.server).toBeUndefined();
+    expect(TGM_VIEWS.products.server).toBeUndefined();
+  });
+
   it('reads only the lines of the tobaccos, games and monopoly', () => {
     expect(TGM_FILTERS).toEqual({ tgm: true });
   });

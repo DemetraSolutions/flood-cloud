@@ -3,6 +3,7 @@ import { API, backend, failRequest, provideApiTesting, settle } from '../../../t
 import { emulateNativeDialog } from '../../../testing/dialog';
 import { errorOf, findControl, submitForm, typeInto } from '../../../testing/forms';
 import { I18nService } from '../../core/i18n/i18n.service';
+import { signIn } from '../../../testing/session';
 import { McpTokenCreate } from './mcp-token-create';
 import { McpTokensApi } from './mcp-tokens-api';
 import { CreatedMcpToken } from './mcp-tokens.types';
@@ -20,12 +21,13 @@ const CREATED: CreatedMcpToken = {
   token: 'fc_mcp_FAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKE', // gitleaks:allow (fake test value)
 };
 
-async function render() {
+async function render(permissions: string[] = ['profile:read', 'crm:read']) {
   emulateNativeDialog();
   TestBed.configureTestingModule({ providers: provideApiTesting() });
   vi.spyOn(TestBed.inject(I18nService), 't').mockImplementation((key, params) =>
     params === undefined ? key : `${key} ${JSON.stringify(params)}`,
   );
+  signIn({ role: 'SA', permissions });
   const logs = vi.spyOn(console, 'error').mockImplementation(() => undefined);
   const fixture = TestBed.createComponent(McpTokenCreate);
   const created: CreatedMcpToken[] = [];
@@ -90,12 +92,39 @@ describe('McpTokenCreate', () => {
       name: 'Claude',
       expiresInDays: 90,
       password: SECRET_PASSWORD,
+      customerTrends: false,
     });
     request.flush({ data: CREATED }, { status: 201, statusText: 'Created' });
     await settle();
     await fixture.whenStable();
     expect(created).toEqual([CREATED]);
     expect(isOpen()).toBe(false);
+  });
+
+  it('offers the customer trends only with crm:read, unticked, and sends the choice', async () => {
+    const { fixture, fill, send } = await render();
+    const box = findControl(fixture, 'MCP_TOKENS.CREATE.TRENDS') as HTMLInputElement;
+    expect(box.checked).toBe(false);
+    box.click();
+    await fixture.whenStable();
+    await fill('Claude', SECRET_PASSWORD);
+    await send();
+    const request = backend().expectOne(`${API}${URL_}`);
+    expect(request.request.body).toMatchObject({ customerTrends: true });
+    request.flush({ data: CREATED }, { status: 201, statusText: 'Created' });
+    await settle();
+  });
+
+  it('hides the customer trends and sends false without crm:read', async () => {
+    const { root, fixture, fill, send } = await render(['profile:read']);
+    expect(root.querySelector('input[type="checkbox"]')).toBeNull();
+    await fill('Claude', SECRET_PASSWORD);
+    await send();
+    const request = backend().expectOne(`${API}${URL_}`);
+    expect(request.request.body).toMatchObject({ customerTrends: false });
+    request.flush({ data: CREATED }, { status: 201, statusText: 'Created' });
+    await settle();
+    await fixture.whenStable();
   });
 
   it('clears the password and the name once closed', async () => {
@@ -155,6 +184,14 @@ describe('McpTokenCreate', () => {
       });
       expect(errorOf(fixture, NAME)).toBe('FORM.ISSUE.MAX_LENGTH');
       expect(root.querySelector('fc-form-error')).toBeNull();
+      expect(isOpen()).toBe(true);
+    });
+
+    it('puts a 422 on the customer trends box', async () => {
+      const { fixture, isOpen } = await failWith('VALIDATION_ERROR', {
+        details: [{ field: 'customerTrends', issue: 'notAllowed' }],
+      });
+      expect(errorOf(fixture, 'MCP_TOKENS.CREATE.TRENDS')).toBe('FORM.ISSUE.NOT_ALLOWED');
       expect(isOpen()).toBe(true);
     });
 

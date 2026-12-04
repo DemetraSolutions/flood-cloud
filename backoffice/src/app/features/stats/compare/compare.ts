@@ -184,7 +184,7 @@ export class Compare {
     const sides = this.compareFilters.bodies();
     return sides === null ? null : { view: 'compareWaterfalls', ...sides, tables: true };
   });
-  protected readonly read = injectStatsRequest<StatsViewResponse<WaterfallsResult>>(
+  protected readonly read = injectStatsRequest<StatsViewResponse<WaterfallsResult, CompareResult>>(
     'stats/views/stream',
     () => this.viewBody(),
   );

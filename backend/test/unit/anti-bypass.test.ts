@@ -140,6 +140,48 @@ describe('database access cannot be bypassed outside src/db', () => {
     }
   });
 
+  it('keeps the trends of the customers on the closed list of imports: the paths only from the CRM resources, no schema of the CRM routes, no repository outside the two reads of the definitions, and the MCP server only through its port', async () => {
+    const allowed = new Set([
+      '../../shared/http/errors.ts',
+      '../../shared/logging/logger.ts',
+      '../../shared/security/rbac/customer-trends.ts',
+      '../../shared/security/rbac/policy.ts',
+      '../../shared/validation/schema.ts',
+      '../groups/groups.repository.ts',
+      '../mcp/mcp.types.ts',
+      '../stats/stats.service.ts',
+      './crm.resources.ts',
+      './crm.repository.ts',
+      './crm.tagging.ts',
+      './crm.trends.output.ts',
+      './crm.trends.sets.ts',
+      './crm.catalog.ts',
+      './crm.conditions.ts',
+      './crm.documents.ts',
+      './crm.library.ts',
+    ]);
+    const found: string[] = [];
+    for (const file of await filesUnder(join(SRC, 'modules/crm'))) {
+      const name = relative(SRC, file).split('\\').join('/');
+      if (!/crm\.trends[^/]*\.ts$/.test(name)) {
+        continue;
+      }
+      const text = await readFile(file, 'utf8');
+      assert.ok(!/internal\/v1\/crm/.test(text), name);
+      for (const match of text.matchAll(/from\s*'([^']+)'/g)) {
+        const target = match[1]!;
+        if (target.startsWith('.')) {
+          found.push(`${name} -> ${target}`);
+          assert.ok(allowed.has(target), `${name} imports ${target}`);
+        }
+      }
+      assert.ok(!/crm\.schemas|crm\.controller|crm\.routes/.test(text), name);
+    }
+    assert.ok(found.length > 10);
+    const tools = await readFile(join(SRC, 'modules/mcp/mcp.tools.ts'), 'utf8');
+    assert.ok(!/from\s*'[^']*\/crm\//.test(tools));
+  });
+
   it('uses the bulk group access only on the routes of the trash', async () => {
     for (const file of await filesUnder(SRC)) {
       const path = relative(SRC, file).split('\\').join('/');

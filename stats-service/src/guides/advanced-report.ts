@@ -1,5 +1,6 @@
-import type { Guide } from './guide.ts';
-import { markup } from './guide.ts';
+import type { Bilingual } from '../catalog/texts.ts';
+import type { Guide, LineEdit } from './guide.ts';
+import { editedLines, markup } from './guide.ts';
 
 /**
  * The guides of the Advanced report page of the backoffice (family `advancedReport`). The page repeats the same fixed list of items (`advanced/plan.ts`, `advanced/blocks.ts`) in every block
@@ -8,7 +9,7 @@ import { markup } from './guide.ts';
  * the four tables of the operators share one, tobacco and the food and beverage kinds share one, credit notes and deferred invoices share one). `advancedReport.blocks` explains how the
  * blocks are built and sits next to the headings of the companies, the places and the days.
  */
-export const ADVANCED_REPORT_GUIDES: readonly Guide[] = [
+const ADVANCED_REPORT_BASE: readonly Guide[] = [
   {
     id: 'advancedReport.blocks',
     title: { it: 'Come è fatto il report avanzato', en: 'How the advanced report is built' },
@@ -793,3 +794,40 @@ export const ADVANCED_REPORT_GUIDES: readonly Guide[] = [
     related: ['glossary.lineRevenue', 'glossary.splitBills', 'advancedReport.categories'],
   },
 ];
+
+const line = (it: string, en: string): Bilingual => ({ it, en });
+
+/**
+ * The lines of these guides that speak of the filter `customers`, as a token that never reads data of the customers (an MCP client) sees them: changed or removed, never rewritten by hand, so the two texts cannot drift.
+ */
+const WITHOUT_CUSTOMERS: Readonly<Record<string, readonly LineEdit[]>> = {
+  'advancedReport.blocks': [
+    {
+      from: line('- periodo e punti vendita sono quelli della barra dei filtri; «Operatori» limita alle vendite prese da quegli operatori, «Clienti» alle vendite intestate a quei clienti;', '- the period and the places are those of the filter bar; «Operators» narrows to the sales taken by those operators, «Customers» to the sales made out to those customers;'),
+      to: line('- periodo e punti vendita sono quelli della barra dei filtri; «Operatori» limita alle vendite prese da quegli operatori;', '- the period and the places are those of the filter bar; «Operators» narrows to the sales taken by those operators;'),
+    },
+    {
+      from: line('- con operatori o clienti scelti, note di credito e fatture differite non ci sono (un documento non ha né operatore né cliente);', '- with operators or customers chosen, credit notes and deferred invoices are not there (a document has neither an operator nor a customer);'),
+      to: line('- con operatori scelti, note di credito e fatture differite non ci sono (un documento non ha un operatore);', '- with operators chosen, credit notes and deferred invoices are not there (a document has no operator);'),
+    },
+    { from: line('- con clienti scelti i log delle sale non si possono includere;', '- with customers chosen the logs of the rooms cannot be included;'), to: null },
+  ],
+  'advancedReport.documents': [
+    {
+      from: line('- con operatori o clienti scelti queste voci non ci sono: un documento non ha né operatore né cliente.', '- with operators or customers chosen these items are not there: a document has neither an operator nor a customer.'),
+      to: line('- con operatori scelti queste voci non ci sono: un documento non ha un operatore.', '- with operators chosen these items are not there: a document has no operator.'),
+    },
+  ],
+  'advancedReport.logs': [
+    {
+      from: line('- con «Operatori» scelti contano le operazioni fatte da quegli operatori; con clienti scelti i log non si possono includere.', '- with «Operators» chosen the operations made by those operators count; with customers chosen the logs cannot be included.'),
+      to: line('- con «Operatori» scelti contano le operazioni fatte da quegli operatori.', '- with «Operators» chosen the operations made by those operators count.'),
+    },
+  ],
+};
+
+/** The guides of the Advanced report page, each with the text a token that never reads data of the customers sees where the original speaks of the filter `customers`. */
+export const ADVANCED_REPORT_GUIDES: readonly Guide[] = ADVANCED_REPORT_BASE.map((guide) => {
+  const edits = WITHOUT_CUSTOMERS[guide.id];
+  return edits === undefined ? guide : { ...guide, aggregate: { text: editedLines(guide.text, edits) } };
+});

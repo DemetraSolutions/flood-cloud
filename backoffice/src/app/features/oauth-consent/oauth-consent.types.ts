@@ -13,6 +13,10 @@ export interface ConsentRequest {
   readonly clientName: string;
   readonly redirect: OAuthRedirect;
   readonly scope: string;
+  /** The app asked for the customer trends scope too. */
+  readonly customerTrendsRequested: boolean;
+  /** The user can grant the customer trends (holds `crm:read`). */
+  readonly customerTrendsAvailable: boolean;
   readonly grantDays: number;
   readonly startedAt: string;
   readonly expiresAt: string;
@@ -20,7 +24,13 @@ export interface ConsentRequest {
 
 /** Body of `POST /v1/oauth/consent/{request}`. The password travels only in the body and only to approve. */
 export type ConsentDecision =
-  { readonly decision: 'approve'; readonly password: string } | { readonly decision: 'deny' };
+  | {
+      readonly decision: 'approve';
+      readonly password: string;
+      /** Also grant the anonymous customer trends; absent or `false` grants only the statistics. */
+      readonly customerTrends?: boolean;
+    }
+  | { readonly decision: 'deny' };
 
 /** Answer of the decision: where to send the browser back. */
 export interface ConsentResult {

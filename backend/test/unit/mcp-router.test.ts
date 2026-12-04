@@ -54,7 +54,7 @@ async function start(options: Partial<McpHandlerDeps> = {}, allowedOrigins: read
     harness.authenticated += 1;
     harness.authenticate();
     res.locals.auth = sa;
-    res.locals.mcp = Object.freeze({ kind: 'mcp' as const, tokenId: TOKEN_ID, userId: sa.userId });
+    res.locals.mcp = Object.freeze({ kind: 'mcp' as const, tokenId: TOKEN_ID, userId: sa.userId, customerTrends: false });
     next();
   };
   const handle = createMcpHandler({
@@ -62,6 +62,7 @@ async function start(options: Partial<McpHandlerDeps> = {}, allowedOrigins: read
     logger,
     rateLimiter: limiter,
     statsRule: rules.statsPerUser,
+    trendsRules: [],
     onExceeded: (event) => void exceeded.push(event.rule.bucket),
     languageOf: async () => 'en',
     timeoutMs: 5000,
@@ -432,6 +433,45 @@ describe('tools/call', () => {
       assert.deepEqual(limited.exceeded, ['stats:user']);
     } finally {
       await limited.close();
+    }
+  });
+
+  it('counts a call of the trends tool in every one of its rules, in order, and records the first excess of the one that is over', async () => {
+    const minute = { ...rules.mcpTrendsPerUser, limit: 2 };
+    const day = { ...rules.mcpTrendsPerUserDaily, limit: 3 };
+    const limited = await start({ trendsRules: [minute, day] });
+    try {
+      limited.tools.run = async (_name, _args, call) => {
+        try {
+          await call.limitTrends();
+          return textResult('ok');
+        } catch (error) {
+          return textResult((error as AppError).code);
+        }
+      };
+      const answers: string[] = [];
+      for (let count = 0; count < 4; count += 1) {
+        answers.push(((await (await post(limited, toolCall('query_stats', {}))).json()) as { result: McpToolResult }).result.content[0]!.text);
+      }
+      assert.deepEqual(answers, ['ok', 'ok', 'RATE_LIMITED', 'RATE_LIMITED']);
+      // The first excess of the minute is recorded once; the day was counted only by the calls that passed the minute.
+      assert.deepEqual(limited.exceeded, ['mcp-trends:user']);
+      limited.limiter.reset();
+      assert.deepEqual([await post(limited, toolCall('query_stats', {})).then((response) => response.status)], [200]);
+    } finally {
+      await limited.close();
+    }
+    const daily = await start({ trendsRules: [{ ...rules.mcpTrendsPerUserDaily, limit: 1 }] });
+    try {
+      daily.tools.run = async (_name, _args, call) => {
+        await call.limitTrends();
+        return textResult('ok');
+      };
+      await post(daily, toolCall('query_stats', {}));
+      await post(daily, toolCall('query_stats', {}));
+      assert.deepEqual(daily.exceeded, ['mcp-trends-day:user']);
+    } finally {
+      await daily.close();
     }
   });
 

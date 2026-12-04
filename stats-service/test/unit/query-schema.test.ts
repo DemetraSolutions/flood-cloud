@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { HttpError } from '../../src/http/errors.ts';
-import { parseQueryRequest } from '../../src/semantic/query.schema.ts';
+import { parseQueryRequest as parseWith } from '../../src/semantic/query.schema.ts';
+
+/** The statistics of the backoffice read the customers: these tests are for a token with `customerData: 'full'`. */
+const parseQueryRequest = (body: Record<string, unknown>, options: { readonly reference?: boolean } = {}): ReturnType<typeof parseWith> => parseWith(body, { ...options, customerData: 'full' });
 
 const valid = (overrides: Record<string, unknown> = {}): Record<string, unknown> => ({
   from: '2026-05-04',

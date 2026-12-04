@@ -21,7 +21,12 @@ export const FAKE_CATALOG = {
   levels: [],
   filters: [],
   request: {},
-  schemas: { query: { type: 'object', title: 'query body' }, compare: { type: 'object', title: 'compare body' }, advancedReport: { type: 'object', title: 'report body' }, view: { oneOf: [{ type: 'object', title: 'view body' }] } },
+  schemas: {
+    query: { type: 'object', title: 'query body', properties: { from: { type: 'string' }, queries: { type: 'array', items: { type: 'object', properties: { measures: { type: 'array', items: { type: 'string' } } } } } } },
+    compare: { type: 'object', title: 'compare body' },
+    advancedReport: { type: 'object', title: 'report body' },
+    view: { oneOf: [{ type: 'object', title: 'view body', properties: { params: { type: 'object', properties: { measure: { type: 'string' } } } } }] },
+  },
 };
 
 /** The guides the fake statistics service answers: the glossary and one guide of a page. */

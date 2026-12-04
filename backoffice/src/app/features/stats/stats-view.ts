@@ -19,7 +19,7 @@ import { fileNameOf } from './stats-export-csv';
 import { StatsFilters } from './stats-filters';
 import { StatsFormat } from './stats-format';
 import { sectionsFor, viewWithGrain } from './stats-grain';
-import { grainOf, periodMaxDays } from './stats-period';
+import { Grain, grainOf, periodMaxDays } from './stats-period';
 import { injectStatsQuery, statsErrorKey } from './stats-query';
 import { STATS_REQUEST, StatsRequestState } from './stats-request';
 import { StatsSection } from './stats-section';
@@ -104,13 +104,17 @@ export class StatsView {
     const counting = this.counting();
     return base === null || counting === null ? base : { ...base, filters: counting };
   });
-  /** The page as it is read: its series by day at the granularity in use. */
-  protected readonly shown = computed(() => {
+  /** The granularity the series by day are read at (by day while the filters are not valid). */
+  private readonly grain = computed<Grain>(() => {
     const body = this.body();
-    const view = this.view();
-    return body === null
-      ? view
-      : viewWithGrain(view, grainOf(this.filters.grain(), periodMaxDays(body)));
+    return body === null ? 'day' : grainOf(this.filters.grain(), periodMaxDays(body));
+  });
+  /** The page as it is read: its series by day at the granularity in use. */
+  protected readonly shown = computed(() => viewWithGrain(this.view(), this.grain()));
+  /** The view of the server the page asks for: none for a page of questions, or for one that only exists by day at another granularity. */
+  private readonly server = computed(() => {
+    const server = this.view().server;
+    return server?.dailyOnly === true && this.grain() !== 'day' ? null : (server ?? null);
   });
   /** What the period is compared with: the user's choice, unless the page reads the plain query. */
   private readonly reference = computed(() =>
@@ -122,12 +126,14 @@ export class StatsView {
     () => this.shown().queries,
     () => this.body(),
     () => this.reference(),
-    () => this.view().server ?? null,
+    () => this.server(),
+    () => this.grain(),
   );
 
   /**
    * The answer as side B alone plus, for a comparison, what each row and total did against side A;
-   * for a view of the server, also what the view derived (`model`).
+   * for a view of the server, also what the view derived (`model`, and `referenceModel` from the
+   * reference period): the answers of the queries come with the view when the page asks for them.
    */
   private readonly answer = computed(() => {
     const response = this.stats.response();
@@ -135,15 +141,23 @@ export class StatsView {
       return null;
     }
     if (isViewResponse(response)) {
-      return { ...viewAnswerOf(response), results: {} };
+      return viewAnswerOf(response, this.shown().queries);
     }
     return isCompareResponse(response)
-      ? { ...comparedAnswer(response, this.shown().queries), model: null }
-      : { meta: response.meta, results: response.results, comparison: null, model: null };
+      ? { ...comparedAnswer(response, this.shown().queries), model: null, referenceModel: null }
+      : {
+          meta: response.meta,
+          results: response.results,
+          comparison: null,
+          model: null,
+          referenceModel: null,
+        };
   });
   protected readonly results = computed(() => this.answer()?.results ?? null);
   /** What the view of the server derived (the block of an analysis draws it), `null` without one. */
   protected readonly model = computed(() => this.answer()?.model ?? null);
+  /** What the view derived from the reference period (the balance of the games of the reference), `null` without one. */
+  protected readonly referenceModel = computed(() => this.answer()?.referenceModel ?? null);
   /** The days the answer says it read (the first store's accounting days), `null` until there is an answer. */
   protected readonly days = computed(() => this.answer()?.meta.period ?? null);
   /** The blocks to draw for this answer: the ones the period allows. */
@@ -237,6 +251,8 @@ export class StatsView {
     requestId: this.stats.requestId,
     subtitle: this.subtitle,
     comparison: this.comparison,
+    model: this.model,
+    referenceModel: this.referenceModel,
     cancel: () => this.stats.cancel(),
     retry: () => this.stats.reload(),
   };

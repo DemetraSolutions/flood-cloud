@@ -10,7 +10,7 @@ import { CHART_RUNTIME } from '../app/shared/ui/chart/chart-runtime';
 import { Comparison, CompareResult, CompareRow } from '../app/features/stats/compare/compare-views';
 import { Guide } from '../app/features/stats/stats-guides';
 import { StatsCompareMeta, StatsCompareResponse } from '../app/features/stats/stats-compare';
-import { StatsViewResponse } from '../app/features/stats/stats-views';
+import { AnyViewResponse, StatsViewResponse } from '../app/features/stats/stats-views';
 import { StatsMeta, StatsResponse, StatsResult, StatsRow } from '../app/features/stats/stats.types';
 import { API, backend, provideApiTesting } from './api';
 import { signIn } from './session';
@@ -75,7 +75,7 @@ export function statsAnswer(
 
 /** The NDJSON a stream route answers with a result: one progress line, then the `result` line. */
 export function statsStreamText(
-  data: StatsResponse | StatsCompareResponse | StatsViewResponse,
+  data: StatsResponse | StatsCompareResponse | AnyViewResponse,
 ): string {
   return `${JSON.stringify({ type: 'progress', done: 0, total: 1 })}\n${JSON.stringify({ type: 'result', data })}\n`;
 }
@@ -226,43 +226,57 @@ export async function openStats(
   return { harness, root, settle, charts };
 }
 
-/** Answers the pending requests of the guides of the statistics with these guides (none by default). */
 /**
  * The answer of the server to a view of one period (`meta.period` is 1 to 30 November).
  *
  * @param view The name of the view.
  * @param result What the view derived, `null` for nothing to show.
  * @param params The parameters the server normalized.
+ * @param tables The plain results of the queries of the page, when they were asked for (`tables`).
  */
 export function viewAnswer<R>(
   view: string,
   result: R | null,
   params: Readonly<Record<string, string>> = {},
-): StatsViewResponse<R> {
-  return { view, params, meta: statsAnswer({}).meta, result };
+  tables?: Readonly<Record<string, StatsResult>>,
+): StatsViewResponse<R, StatsResult> {
+  return {
+    view,
+    params,
+    meta: statsAnswer({}).meta,
+    result,
+    ...(tables === undefined ? {} : { tables }),
+  };
 }
 
 /**
- * The answer of the server to a view of two sides (A is 1 to 30 October, B 1 to 30 November).
+ * The answer of the server to a view of two sides, or of one period asked with a reference (A is
+ * 1 to 30 October, B 1 to 30 November).
  *
  * @param view The name of the view.
- * @param result What the view derived, `null` for nothing to show.
- * @param tables The raw results of the queries, when they were asked for.
+ * @param result What the view derived (side B), `null` for nothing to show.
+ * @param tables The comparison of the queries, when they were asked for.
+ * @param referenceResult What the view derived from side A: only a view of one period asked with a reference answers it.
+ * @param params The parameters the server normalized.
  */
 export function viewCompareAnswer<R>(
   view: string,
   result: R | null,
   tables?: Readonly<Record<string, CompareResult>>,
-): StatsViewResponse<R> {
+  referenceResult?: R | null,
+  params: Readonly<Record<string, string>> = {},
+): StatsViewResponse<R, CompareResult> {
   return {
     view,
-    params: {},
+    params,
     meta: compareAnswer({}).meta,
     result,
+    ...(referenceResult === undefined ? {} : { referenceResult }),
     tables,
   };
 }
 
+/** Answers the pending requests of the guides of the statistics with these guides (none by default). */
 export function answerGuides(guides: readonly Guide[] = []): void {
   backend()
     .match(STATS_GUIDES_URL)
@@ -303,6 +317,12 @@ export async function openStatsPage(
     request: () => backend().expectOne(STATS_QUERY_URL),
     async answer(body: StatsResponse) {
       backend().expectOne(STATS_QUERY_URL).flush(statsStreamText(body));
+      await page.settle();
+    },
+    /** The request of a page that is a view of the server. */
+    view: () => backend().expectOne(STATS_VIEW_URL),
+    async answerView(data: AnyViewResponse) {
+      backend().expectOne(STATS_VIEW_URL).flush(statsStreamText(data));
       await page.settle();
     },
     /** The block (`fc-stats-section`) with this title. */

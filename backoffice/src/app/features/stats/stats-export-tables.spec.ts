@@ -10,7 +10,14 @@ import {
 } from './stats-export-tables';
 import { StatsFormat } from './stats-format';
 import { DayCalendarSection, ShareSeriesSection } from './stats-spec';
-import { AbcResult, GrowthResult, MarginsResult } from './stats-views';
+import {
+  AbcResult,
+  AttentionResult,
+  DailyCalendar,
+  GrowthResult,
+  MarginsResult,
+  ShareSeries,
+} from './stats-views';
 import { OTHERS, StatsResult, StatsRow } from './stats.types';
 
 /** Keys as they are (with their parameters) and a dimension as its label, else its value. */
@@ -202,34 +209,32 @@ describe('growthTableOf', () => {
 });
 
 describe('attentionTableOf', () => {
-  const sale = (operator: string, figures: Record<string, number>) =>
-    ({
-      operator,
-      operatorLabel: operator,
-      place: 'p1',
-      placeLabel: 'Centro',
-      ...figures,
-    }) as StatsRow;
-  const answers = {
-    sales: result([
-      sale('u1', { salesCount: 50, revenue: 500, averageTicket: 10, refundAmount: 15 }),
-    ]),
-    salesByPlace: result([
+  // what the view operatorAttention answers: one operator flagged for its refunds
+  const model: AttentionResult = {
+    minSales: 30,
+    factor: 2,
+    signals: ['refunds'],
+    rows: [
       {
-        place: 'p1',
-        placeLabel: 'Centro',
-        salesCount: 100,
-        revenue: 1000,
-        averageTicket: 10,
-        refundAmount: 10,
+        operator: { operator: 'u1', operatorLabel: 'u1' },
+        place: { place: 'p1', placeLabel: 'Centro' },
+        salesCount: 50,
+        revenue: 500,
+        noSales: false,
+        lowSales: false,
+        signals: [{ id: 'refunds', amount: 15, ratio: 0.03, placeRatio: 0.01, flagged: true }],
+        ticket: { value: 10, place: 10, flagged: false },
+        flags: 1,
       },
-    ]),
-    log: result([]),
-    logByPlace: result([]),
+    ],
+    analysed: 1,
+    flagged: 1,
+    noSales: 0,
+    truncated: false,
   };
 
   it('has the two big numbers', () => {
-    const table = attentionTableOf('figures', 'Attenzione', answers, TEXTS);
+    const table = attentionTableOf('figures', 'Attenzione', model, TEXTS);
     expect(table.rows).toEqual([
       ['STATS.ATTENTION.ANALYSED', { kind: 'count', value: 1 }],
       ['STATS.ATTENTION.FLAGGED', { kind: 'count', value: 1 }],
@@ -237,7 +242,7 @@ describe('attentionTableOf', () => {
   });
 
   it('has a row per operator and store with each ratio next to the one of the store', () => {
-    const table = attentionTableOf('table', 'Operatori', answers, TEXTS);
+    const table = attentionTableOf('table', 'Operatori', model, TEXTS);
     expect(table.columns).toContain(
       'STATS.ATTENTION.CSV.PLACE {"name":"STATS.ATTENTION.SIGNAL.refunds"}',
     );
@@ -253,25 +258,36 @@ describe('attentionTableOf', () => {
     ]);
     expect(row!.at(-1)).toEqual({ kind: 'count', value: 1 });
   });
+
+  it('has no rows and zero figures without a result', () => {
+    expect(attentionTableOf('figures', 'A', null, TEXTS).rows[0]![1]).toEqual({
+      kind: 'count',
+      value: 0,
+    });
+    expect(attentionTableOf('table', 'A', null, TEXTS).rows).toEqual([]);
+  });
 });
 
 describe('shareSeriesTableOf', () => {
-  const section: ShareSeriesSection = {
+  const section = {
     kind: 'shareSeries',
     id: 'channels',
     title: 'STATS.SECTION.CHANNELS',
-    query: 'channels',
     time: 'day',
     dimension: 'paymentChannel',
     measure: 'paymentAmount',
   } as ShareSeriesSection;
 
   it('has a row per period and part with the amount and its share', () => {
-    const answer = result([
-      { day: '2026-11-01', paymentChannel: 'cash', paymentAmount: 10 },
-      { day: '2026-11-01', paymentChannel: 'card', paymentAmount: 30 },
-    ]);
-    const table = shareSeriesTableOf('Canali', section, answer, TEXTS);
+    const model: ShareSeries = {
+      times: ['2026-11-01'],
+      lines: [
+        { key: { paymentChannel: 'card' }, amounts: [30], shares: [0.75] },
+        { key: { paymentChannel: 'cash' }, amounts: [10], shares: [0.25] },
+      ],
+      cut: false,
+    };
+    const table = shareSeriesTableOf('Canali', section, model, TEXTS);
     expect(table.columns).toEqual([
       'STATS.COLUMN.day',
       'STATS.COLUMN.paymentChannel',
@@ -291,23 +307,25 @@ describe('calendarTableOf', () => {
     kind: 'dayCalendar',
     id: 'calendar',
     title: 'STATS.SECTION.CALENDAR',
-    query: 'calendar',
     measure: 'salesCount',
     note: 'STATS.CALENDAR.NOTE',
   };
-  const answer = result([
-    { day: '2026-11-03', salesCount: 4 },
-    { day: '2026-11-01', salesCount: 2 },
-  ]);
+  // 1 to 3 November 2026: Sunday the 1st, then a Monday and a Tuesday of the next week
+  const model: DailyCalendar = {
+    weeks: ['2026-10-26', '2026-11-02'],
+    rows: [
+      [null, { day: '2026-11-02', value: 0 }],
+      [null, { day: '2026-11-03', value: 4 }],
+      [null, null],
+      [null, null],
+      [null, null],
+      [null, null],
+      [{ day: '2026-11-01', value: 2 }, null],
+    ],
+  };
 
-  it('has a row per day of the period in order, the days with no answer at 0', () => {
-    const table = calendarTableOf(
-      'Calendario',
-      section,
-      answer,
-      { from: '2026-11-01', to: '2026-11-03' },
-      TEXTS,
-    );
+  it('has a row per day of the period in order', () => {
+    const table = calendarTableOf('Calendario', section, model, TEXTS);
     expect(table.columns).toEqual(['STATS.COLUMN.day', 'STATS.COLUMN.salesCount']);
     expect(table.rows).toEqual([
       ['2026-11-01', { kind: 'count', value: 2 }],
@@ -316,10 +334,7 @@ describe('calendarTableOf', () => {
     ]);
   });
 
-  it('has no rows before the period is known or with no answer', () => {
-    expect(calendarTableOf('C', section, answer, null, TEXTS).rows).toEqual([]);
-    expect(
-      calendarTableOf('C', section, null, { from: '2026-11-01', to: '2026-11-03' }, TEXTS).rows,
-    ).toEqual([]);
+  it('has no rows before there is an answer', () => {
+    expect(calendarTableOf('C', section, null, TEXTS).rows).toEqual([]);
   });
 });

@@ -105,7 +105,7 @@ Per chiudere tutte le sessioni in una volta usa **Esci da tutti i dispositivi** 
 ## Le app collegate
 <!-- entries: profile-mcp-grants -->
 
-La pagina **App collegate** elenca le app, come Claude, che hai autorizzato a leggere i dati del tuo gruppo. Se non ne hai autorizzate vedi *Nessuna app collegata*. Per ogni app trovi nome, da dove si collega, quando l'hai autorizzata, l'ultimo utilizzo e la scadenza.
+La pagina **App collegate** elenca le app, come Claude, che hai autorizzato a leggere i dati del tuo gruppo. Se non ne hai autorizzate vedi *Nessuna app collegata*. Per ogni app trovi nome, da dove si collega, quando l'hai autorizzata, l'ultimo utilizzo, la scadenza e l'**Accesso**: *Statistiche* oppure *Statistiche e tendenze dei clienti* (vedi più sotto).
 
 Per toglierle l'accesso premi **Revoca** e conferma: l'app smette subito di funzionare e dovrà essere autorizzata di nuovo.
 
@@ -119,13 +119,24 @@ La pagina **Collega un assistente AI** spiega i passi per collegare Claude, Code
 1. Apri **Token MCP** dal Profilo e premi **Crea token**.
 2. Scrivi un **Nome** che ricordi il programma che lo userà (massimo 60 caratteri).
 3. Scegli la **Validità**: **7 giorni**, **30 giorni** o **90 giorni**.
-4. Scrivi la **Password attuale**: per sicurezza va inserita di nuovo.
-5. Premi **Crea token**.
+4. Se il tuo utente può leggere i clienti vedi la casella **Consenti anche le tendenze dei clienti**, spenta di default: spuntala solo se vuoi che l'assistente possa analizzare anche i clienti.
+5. Scrivi la **Password attuale**: per sicurezza va inserita di nuovo.
+6. Premi **Crea token**.
 
 Il token compare **una sola volta**: copialo subito e conservalo in un posto sicuro. Per chiudere la finestra devi copiarlo o spuntare **Ho copiato e conservato il token**. Se lo perdi, revocalo e creane un altro.
 
 > [!WARNING]
 > Un token ha gli stessi diritti del tuo utente. Non condividerlo. Smette di funzionare se il tuo utente cambia ruolo o perimetro, cambia password o viene disattivato.
+
+### Le tendenze dei clienti
+
+Con le **tendenze dei clienti** l'assistente può rispondere a domande come «quanti clienti comprano ogni mese» o «come si dividono gli incassi tra le fasce di clienti». Vede solo **conteggi e quote anonime**: mai nomi, indirizzi, contatti o dati di un singolo cliente. Un gruppo di clienti molto piccolo non viene mostrato (c'è una **soglia minima di clienti**), così nessuno può essere riconosciuto, e i **minorenni sono esclusi** dai conteggi.
+
+La scelta è tua e separata dalle statistiche:
+- quando **crei un token** decidi con la casella; nell'elenco **Token MCP** la colonna **Accesso** mostra *Statistiche e tendenze dei clienti* per i token che le hanno;
+- quando **autorizzi un'app**, come Claude, la pagina di autorizzazione mostra la stessa casella se l'app le ha chieste. Se il tuo utente non può leggere i clienti vedi un avviso e vengono concesse solo le statistiche. Nell'elenco **App collegate** la colonna **Accesso** dice cosa hai concesso.
+
+I token e le app creati prima di questa funzione hanno solo le statistiche: per aggiungere le tendenze dei clienti revocali e creane di nuovi, oppure autorizza di nuovo l'app.
 
 ### Revocare un token
 

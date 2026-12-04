@@ -25,12 +25,11 @@ const DAILY: StatsViewSpec = {
       id: 'mix',
       title: 'M',
       note: 'N',
-      query: 'daily',
       time: 'day',
       dimension: 'paymentChannel',
       measure: 'paymentAmount',
     },
-    { kind: 'dayCalendar', id: 'cal', title: 'C', note: 'N', query: 'daily', measure: 'revenue' },
+    { kind: 'dayCalendar', id: 'cal', title: 'C', note: 'N', measure: 'revenue' },
   ],
 };
 

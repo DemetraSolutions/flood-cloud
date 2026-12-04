@@ -49,11 +49,11 @@ export interface OAuthWorld extends McpWorld {
   /** `POST /oauth/revoke` with a form. */
   revokeToken(form: Record<string, string | undefined>): Promise<Raw>;
   /** Registers a client and authorizes: the id of the pending request, the PKCE pair and the client. */
-  start(options?: { redirectUri?: string; state?: string | null; client?: { clientId: string; redirectUri: string } }): Promise<{ id: string; clientId: string; redirectUri: string; pkce: Pkce; state: string | null }>;
+  start(options?: { scope?: string; redirectUri?: string; state?: string | null; client?: { clientId: string; redirectUri: string } }): Promise<{ id: string; clientId: string; redirectUri: string; pkce: Pkce; state: string | null }>;
   /** `POST /v1/oauth/consent/<id>` as a user. */
   decide(actor: ObjectId, id: string, body: Record<string, unknown>): Promise<Reply<any>>;
   /** A whole flow up to the tokens: registers, authorizes, approves as `actor` and exchanges the code. */
-  connect(actor: ObjectId, options?: { redirectUri?: string; client?: { clientId: string; redirectUri: string } }): Promise<{ accessToken: string; refreshToken: string; clientId: string; grantId: ObjectId; code: string; verifier: string; redirectUri: string; response: Raw }>;
+  connect(actor: ObjectId, options?: { scope?: string; customerTrends?: boolean; redirectUri?: string; client?: { clientId: string; redirectUri: string } }): Promise<{ accessToken: string; refreshToken: string; clientId: string; grantId: ObjectId; code: string; verifier: string; redirectUri: string; response: Raw }>;
   /** The documents of `mcpOAuthGrants`. */
   grants(filter?: Document): Promise<Document[]>;
 }
@@ -103,7 +103,7 @@ export async function startOAuthWorld(env: Record<string, string | undefined> = 
     const challenge = pkce();
     const state = options.state === undefined ? 'state-1' : options.state;
     const redirectUri = options.redirectUri ?? client.redirectUri;
-    const reply = await authorize({ response_type: 'code', client_id: client.clientId, redirect_uri: redirectUri, state: state ?? undefined, code_challenge: challenge.challenge, code_challenge_method: 'S256', scope: 'mcp:stats', resource: `${issuer}/mcp` });
+    const reply = await authorize({ response_type: 'code', client_id: client.clientId, redirect_uri: redirectUri, state: state ?? undefined, code_challenge: challenge.challenge, code_challenge_method: 'S256', scope: options.scope ?? 'mcp:stats', resource: `${issuer}/mcp` });
     const location = reply.headers.get('location');
     if (reply.status !== 302 || location === null || !location.startsWith(`${BACKOFFICE}/oauth/consent#request=fc_mrq_`)) {
       throw new Error(`authorizing answered ${String(reply.status)} ${String(location)}`);
@@ -126,7 +126,7 @@ export async function startOAuthWorld(env: Record<string, string | undefined> = 
     decide,
     connect: async (actor, options = {}) => {
       const flow = await start(options);
-      const approved = await decide(actor, flow.id, { decision: 'approve', password: TEST_PASSWORD });
+      const approved = await decide(actor, flow.id, { decision: 'approve', password: TEST_PASSWORD, ...(options.customerTrends === undefined ? {} : { customerTrends: options.customerTrends }) });
       if (approved.status !== 200) {
         throw new Error(`approving answered ${String(approved.status)}: ${JSON.stringify(approved.body)}`);
       }

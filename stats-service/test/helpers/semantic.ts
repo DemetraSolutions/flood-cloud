@@ -36,10 +36,10 @@ export async function openStats(prefix: string): Promise<OpenedStats> {
 
 /** A token context for the fixture: group A, the whole group, no UM, Italian. */
 export function context(overrides: Partial<StatsRequestContext> = {}): StatsRequestContext {
-  return { groupId: IDS.groupA, cluster: null, actor: { kind: 'user', id: IDS.user1, role: 'SA' }, places: 'all', um: false, lang: 'it', family: 'stats', crm: null, ...overrides };
+  return { groupId: IDS.groupA, cluster: null, actor: { kind: 'user', id: IDS.user1, role: 'SA' }, places: 'all', um: false, lang: 'it', userLabels: 'full', customerData: 'full', family: 'stats', crm: null, ...overrides };
 }
 
 /** Validates a body and runs it. */
 export async function run(databases: StatsDatabases, body: Record<string, unknown>, ctx: StatsRequestContext = context(), maxTimeMs = 60_000, signal: AbortSignal = new AbortController().signal, now: () => number = () => Date.parse(NOW)): Promise<QueryResponse> {
-  return executeQuery({ databases, context: ctx, request: parseQueryRequest(body), maxTimeMs, signal, now });
+  return executeQuery({ databases, context: ctx, request: parseQueryRequest(body, { customerData: ctx.customerData }), maxTimeMs, signal, now });
 }

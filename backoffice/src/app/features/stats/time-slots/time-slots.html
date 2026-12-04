@@ -13,17 +13,9 @@
   id="stats-time-slots-panel"
   [attr.aria-labelledby]="'stats-time-slots-tab-' + active()"
 >
-  <fc-stats-view
-    [view]="view()"
-    [choice]="measure()"
-    (choiceChange)="pickMeasure($event.value)"
-    (answered)="answers.set($event)"
-  >
+  <fc-stats-view [view]="view()" [choice]="measure()" (choiceChange)="pickMeasure($event.value)">
     @if (active() === 'hours') {
-      <fc-stats-place-hours
-        [byPlace]="answers()?.['byPlace'] ?? null"
-        [byHour]="answers()?.['placeHours'] ?? null"
-      />
+      <fc-stats-place-hours />
     }
   </fc-stats-view>
 </div>

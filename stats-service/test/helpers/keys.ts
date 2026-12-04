@@ -48,7 +48,7 @@ export interface TokenParts {
 
 /** The default context of a test token. */
 export function defaultCtx(): Record<string, unknown> {
-  return { groupId: hexId('a'), cluster: null, actor: { kind: 'user', id: hexId('b'), role: 'SA' }, places: [hexId('c'), hexId('d')], um: false, lang: 'it', family: 'stats' };
+  return { groupId: hexId('a'), cluster: null, actor: { kind: 'user', id: hexId('b'), role: 'SA' }, places: [hexId('c'), hexId('d')], um: false, lang: 'it', userLabels: 'full', customerData: 'full', family: 'stats' };
 }
 
 /**

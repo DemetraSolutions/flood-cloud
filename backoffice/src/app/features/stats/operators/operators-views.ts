@@ -119,38 +119,16 @@ const TIPS: StatsViewSpec = {
   ],
 };
 
-/** The measures of the sales the "Attenzione" tab compares: what an operator made in a store and what the whole store made. */
-const ATTENTION_SALES = [
-  'salesCount',
-  'revenue',
-  'averageTicket',
-  'refundAmount',
-  'canceledAmount',
-  'discount',
-] as const;
-
-/** The measures of the operations log the "Attenzione" tab compares. */
-const ATTENTION_LOG = [
-  'logDeletedProductsSentCount',
-  'logDeletedProductsSentAmount',
-  'logDeletedTablesSentCount',
-  'logDeletedTablesSentAmount',
-  'logDeletedTablesPrebillingAmount',
-] as const;
-
 /**
- * The operators worth a look. The sales and the operations log cannot be mixed in a query, so each
- * is read twice: by operator and store, and by store alone (the averages of the stores).
+ * The operators worth a look: the server derives them (the view `operatorAttention`: the sales and
+ * the operations log, by operator and store and by store) and the block draws the result. It always
+ * reads every operator and never compares.
  */
 const ATTENTION: StatsViewSpec = {
   title: 'STATS.OPERATORS.REPORT_TITLE.ATTENTION',
   comparison: 'never',
-  queries: [
-    { id: 'sales', measures: [...ATTENTION_SALES], dimensions: ['operator', 'place'], limit: 1000 },
-    { id: 'salesByPlace', measures: [...ATTENTION_SALES], dimensions: ['place'], limit: 1000 },
-    { id: 'log', measures: [...ATTENTION_LOG], dimensions: ['operator', 'place'], limit: 1000 },
-    { id: 'logByPlace', measures: [...ATTENTION_LOG], dimensions: ['place'], limit: 1000 },
-  ],
+  server: { view: 'operatorAttention' },
+  queries: [],
   sections: [
     {
       kind: 'attention',
@@ -158,10 +136,6 @@ const ATTENTION: StatsViewSpec = {
       title: 'STATS.SECTION.ATTENTION',
       guide: 'operators.attention',
       note: 'STATS.SECTION.ATTENTION_NOTE',
-      sales: 'sales',
-      salesByPlace: 'salesByPlace',
-      log: 'log',
-      logByPlace: 'logByPlace',
     },
   ],
 };

@@ -1,5 +1,5 @@
 /**
- * The cost of a product as the analyses of the margins read it, ported literally from the backoffice (`categories/product-cost.ts`) so the numbers are the
+ * The rows of an answer as the views read them and the fields of a row a view may copy (an allowlist per dimension). The cost of a product as the analyses of the margins read it, ported literally from the backoffice (`categories/product-cost.ts`) so the numbers are the
  * same bit for bit: plain JavaScript numbers, no decimal arithmetic.
  */
 
@@ -46,6 +46,22 @@ export const CATEGORY_FIELDS = ['category', 'categoryLabel'] as const;
 
 /** The fields of a row by place a view may copy. */
 export const PLACE_FIELDS = ['place', 'placeLabel'] as const;
+
+/** The fields of a row by operator a view may copy: never the flag `operatorHidden` (a hidden operator is never copied, see the view of the attention). */
+export const OPERATOR_FIELDS = ['operator', 'operatorLabel'] as const;
+
+/** The fields of a row by game of the winnings a view may copy. */
+export const WIN_PRODUCT_FIELDS = ['winProduct', 'winProductLabel'] as const;
+
+/**
+ * The fields of a row by a dimension that is named by a label: the value and its label.
+ *
+ * @param dimension A dimension (`paymentChannel`, `paymentType`, `orderChannel`).
+ * @returns The two fields that may be copied.
+ */
+export function dimensionFields(dimension: string): readonly string[] {
+  return [dimension, `${dimension}Label`];
+}
 
 /**
  * The fields of a row named by an allowlist, the ones the row has (an explicit copy: never the whole row).

@@ -466,7 +466,7 @@ export async function prepareQuery(input: ExecuteInput): Promise<PreparedQuery> 
         }
       }
     }
-    const users = await loadUsers(databases.common(), context.groupId, [...userIds], options);
+    const users = await loadUsers(databases.common(), context.groupId, [...userIds], options, context.userLabels);
     names.user = users.names as Map<string, string>;
     // The games the winnings are for: the ids of the rows, named from the current catalog (a game that is gone has no label).
     const gameIds = request.queries.flatMap((query) => (query.dimensions.includes('winProduct') ? (branches.get(query.id)?.rows ?? []).map((row) => row['winProduct']) : [])).filter((value): value is string => typeof value === 'string');

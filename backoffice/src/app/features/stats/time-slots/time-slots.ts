@@ -1,13 +1,16 @@
-import { Component, computed, inject, input, linkedSignal } from '@angular/core';
+import { Component, computed, inject, input } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { I18nService } from '../../../core/i18n/i18n.service';
 import { TPipe } from '../../../core/i18n/t-pipe';
 import { TabItem, TabList } from '../../../shared/ui/tab-list/tab-list';
 import { StatsView } from '../stats-view';
-import { StatsResult } from '../stats.types';
-import { heatMeasureOf } from './heat-map';
 import { StatsPlaceHours } from './stats-place-hours';
-import { TIME_SLOTS_TABS, TIME_SLOTS_VIEWS, timeSlotsTabOf } from './time-slots-views';
+import {
+  heatMeasureOf,
+  TIME_SLOTS_TABS,
+  TIME_SLOTS_VIEWS,
+  timeSlotsTabOf,
+} from './time-slots-views';
 
 /**
  * The time slots page (`stats/time-slots`): the sold by hour (from the opening of the first
@@ -37,11 +40,6 @@ export class TimeSlots {
   protected readonly active = computed(() => timeSlotsTabOf(this.tab()));
   protected readonly view = computed(() => TIME_SLOTS_VIEWS[this.active()]);
   protected readonly measure = computed(() => heatMeasureOf(this.heat()));
-  /** The answers of the tab, for what the page draws itself (none while the tab is read). */
-  protected readonly answers = linkedSignal<Readonly<Record<string, StatsResult>> | null>(() => {
-    this.view();
-    return null;
-  });
   protected readonly tabs = computed<TabItem[]>(() =>
     TIME_SLOTS_TABS.map((id) => ({ id, label: this.i18n.t(`STATS.TIME_SLOTS.TAB.${id}`) })),
   );

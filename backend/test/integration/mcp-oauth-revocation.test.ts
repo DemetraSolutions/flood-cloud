@@ -35,7 +35,7 @@ describe('the connected apps of the profile', () => {
     assert.equal(listed.headers.get('cache-control'), 'no-store');
     assert.equal(listed.body.data.length, 2);
     const mine = listed.body.data.find((entry: { id: string }) => entry.id === hex(a.grantId));
-    assert.deepEqual(Object.keys(mine).sort(), ['clientName', 'createdAt', 'expiresAt', 'id', 'lastUsedAt', 'redirect']);
+    assert.deepEqual(Object.keys(mine).sort(), ['clientName', 'createdAt', 'customerTrends', 'expiresAt', 'id', 'lastUsedAt', 'redirect']);
     assert.deepEqual([mine.clientName, mine.redirect], ['Claude', { kind: 'web', host: 'claude.ai' }]);
     assert.equal(Date.parse(mine.expiresAt) - Date.parse(mine.createdAt), 30 * 86_400_000);
     assert.equal(JSON.stringify(listed.body).includes('fc_m'), false);

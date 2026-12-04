@@ -1,4 +1,4 @@
-import { Component, computed, inject, input, linkedSignal, signal } from '@angular/core';
+import { Component, computed, inject, input, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { I18nService } from '../../../core/i18n/i18n.service';
 import { TPipe } from '../../../core/i18n/t-pipe';
@@ -46,18 +46,6 @@ export class Tgm {
     TGM_TABS.map((id) => ({ id, label: this.i18n.t(`STATS.TGM.TAB.${id}`) })),
   );
 
-  /** The answers of the tab, for the trend that the page draws itself (none while the tab is read). */
-  private readonly answers = linkedSignal<Readonly<Record<string, StatsResult>> | null>(() => {
-    this.view();
-    return null;
-  });
-
-  /** The answers of the trend tab (none until they arrive). */
-  protected readonly trend = computed(() => {
-    const answers = this.answers();
-    return this.active() === 'trend' && answers?.['kinds'] !== undefined ? answers : null;
-  });
-
   /** The category chosen (a valid id of the URL), empty for none. */
   protected readonly chosen = computed(() => {
     const id = this.category() ?? '';
@@ -95,7 +83,6 @@ export class Tgm {
 
   /** An answer arrived: its categories with sales feed the list. */
   protected answered(results: Readonly<Record<string, StatsResult>>): void {
-    this.answers.set(results);
     const rows = results['used']?.rows;
     if (rows !== undefined && (this.chosen() === '' || this.used() === null)) {
       this.used.set(

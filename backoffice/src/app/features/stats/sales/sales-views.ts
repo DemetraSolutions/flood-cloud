@@ -40,8 +40,14 @@ const PLACES: StatsViewSpec = {
   ],
 };
 
+/**
+ * The sold by day with its moving average and its calendar, derived by the server (the view
+ * `salesByDay`, which only exists by day: by week or month the page reads its query). The answer
+ * of the query comes with the view (`tables`), also with the comparison.
+ */
 const DAILY: StatsViewSpec = {
   title: 'STATS.SALES.REPORT_TITLE.DAILY',
+  server: { view: 'salesByDay', tables: true, dailyOnly: true },
   queries: [{ id: 'daily', measures: [...TICKET, ...REFUNDS], dimensions: ['day'] }],
   sections: [
     {
@@ -59,7 +65,6 @@ const DAILY: StatsViewSpec = {
       guide: 'sales.calendar',
       title: 'STATS.SECTION.DAY_CALENDAR',
       note: 'STATS.SECTION.DAY_CALENDAR_NOTE',
-      query: 'daily',
       measure: 'revenue',
     },
   ],

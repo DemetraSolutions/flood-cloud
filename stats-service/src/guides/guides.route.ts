@@ -27,7 +27,7 @@ export function createGuidesRoutes(): Route[] {
         if (unknown.length > 0) {
           throw new HttpError(422, 'VALIDATION_ERROR', 'The request is not valid', unknown.map((field) => ({ field, issue: 'unknown' })));
         }
-        return { lang: guideLang(context.lang), guides: guidesFor(context.lang) };
+        return { lang: guideLang(context.lang), guides: guidesFor(context.lang, context.customerData) };
       },
     },
   ];

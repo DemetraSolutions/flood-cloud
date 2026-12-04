@@ -12,7 +12,7 @@ import type { FakeStats } from '../helpers/fake-stats.ts';
 
 let fake: FakeStats;
 const ID = (n: number): string => n.toString(16).padStart(24, '0');
-const context: StatsTokenContext = { groupId: ID(1), cluster: 'cluster0', actor: { kind: 'user', id: ID(2), role: 'SA' }, places: 'all', um: false, lang: 'it', family: 'stats' };
+const context: StatsTokenContext = { groupId: ID(1), cluster: 'cluster0', actor: { kind: 'user', id: ID(2), role: 'SA' }, places: 'all', um: false, lang: 'it', userLabels: 'full', customerData: 'full', family: 'stats' };
 const BODY = { from: '2026-11-01', to: '2026-11-30', queries: [{ id: 'q', measures: ['revenue'] }] };
 
 before(async () => {

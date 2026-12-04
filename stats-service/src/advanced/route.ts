@@ -145,13 +145,13 @@ export function createAdvancedRoutes(databases: StatsDatabases, options: Advance
     {
       method: 'POST',
       path: ADVANCED_PATH,
-      handler: async ({ context, body, signal, requestId }) => (await prepareForPage(context, parseAdvancedRequest(body), signal, requestId)).run(),
+      handler: async ({ context, body, signal, requestId }) => (await prepareForPage(context, parseAdvancedRequest(body, context.customerData), signal, requestId)).run(),
     },
     {
       method: 'POST',
       path: ADVANCED_STREAM_PATH,
       handler: async ({ context, body, signal, requestId }) => {
-        const prepared = await prepareForPage(context, parseAdvancedRequest(body), signal, requestId);
+        const prepared = await prepareForPage(context, parseAdvancedRequest(body, context.customerData), signal, requestId);
         return new StreamResult(async (emit) => {
           const data = await prepared.run((progress) => void emit({ type: 'progress', ...progress }));
           await emit({ type: 'result', data });
@@ -162,7 +162,7 @@ export function createAdvancedRoutes(databases: StatsDatabases, options: Advance
       method: 'POST',
       path: ADVANCED_EXPORT_PATH,
       handler: async ({ context, body, signal, requestId }) => {
-        const { format, request } = parseAdvancedExport(body);
+        const { format, request } = parseAdvancedExport(body, context.customerData);
         const release = options.slots.reserve();
         const run = async (): Promise<FileResult> => {
           // a file answered whole keeps the cap of every export (15 MB)
@@ -188,7 +188,7 @@ export function createAdvancedRoutes(databases: StatsDatabases, options: Advance
       method: 'POST',
       path: ADVANCED_EXPORT_STREAM_PATH,
       handler: async ({ context, body, signal, requestId }) => {
-        const { format, request } = parseAdvancedExport(body);
+        const { format, request } = parseAdvancedExport(body, context.customerData);
         const release = options.slots.reserve();
         // what can still be refused with a plain error (a place that is not found) is found before the stream starts
         let ready: Awaited<ReturnType<typeof prepareForFile>>;

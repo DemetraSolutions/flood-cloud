@@ -106,6 +106,12 @@ export class McpTokens {
       cell: (row) =>
         row.lastUsedAt === null ? this.i18n.t('MCP_TOKENS.NEVER') : this.date(row.lastUsedAt),
     },
+    {
+      key: 'access',
+      header: this.i18n.t('MCP_TOKENS.ACCESS'),
+      cell: (row) =>
+        this.i18n.t(row.customerTrends ? 'MCP_TOKENS.ACCESS_TRENDS' : 'MCP_TOKENS.ACCESS_STATS'),
+    },
     { key: 'state', header: this.i18n.t('MCP_TOKENS.STATE') },
   ]);
   protected readonly rowKey = (row: McpToken): string => row.id;

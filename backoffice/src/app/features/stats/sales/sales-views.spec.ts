@@ -54,6 +54,18 @@ describe('SALES_VIEWS', () => {
     }
   });
 
+  it('reads only the daily tab from the view of the server, and only by day', () => {
+    expect(SALES_VIEWS.daily.server).toEqual({ view: 'salesByDay', tables: true, dailyOnly: true });
+    expect(
+      Object.entries(SALES_VIEWS)
+        .filter(([, view]) => view.server !== undefined)
+        .map(([tab]) => tab),
+    ).toEqual(['daily']);
+    // The calendar block draws the result of the view: it has no query of its own.
+    const calendar = SALES_VIEWS.daily.sections.find((section) => section.kind === 'dayCalendar')!;
+    expect('query' in calendar).toBe(false);
+  });
+
   it('joins the credit notes by store to the table of the stores', () => {
     const [table] = SALES_VIEWS.places.sections;
     expect(table.kind === 'table' && table.join).toMatchObject({

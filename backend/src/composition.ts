@@ -210,6 +210,7 @@ import { createEarnedWriter } from './modules/crm/crm.earned.ts';
 import { createCrmIndexGuard } from './modules/crm/crm.indexes.ts';
 import { createCrmRepository } from './modules/crm/crm.repository.ts';
 import { createCrmTagging } from './modules/crm/crm.tagging.ts';
+import { createCustomerTrends } from './modules/crm/crm.trends.ts';
 import { createCrmRoutes } from './modules/crm/crm.routes.ts';
 import { createCrmService } from './modules/crm/crm.service.ts';
 import { createStatsController } from './modules/stats/stats.controller.ts';
@@ -737,13 +738,15 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
       ? null
       : createMcpOAuth({ config: { ...config, mcpOAuth: config.mcpOAuth }, clients: oauthClients, requests: createOAuthRequestsRepository(databases), grants: oauthGrants, sessions, revoker: mcpCredentials, users, credentials, groups, scope: scopeDeps, policy: securityPolicy, activityLog, rateLimiter, rules, logger, now });
   const oauthGrantsController = createOAuthGrantsController(createOAuthGrantsService({ grants: oauthGrants, activityLog, now }));
+  const mcpPlaces = createMcpPlacesReader(databases);
   const mcp: McpModule = {
     authenticate: createAuthenticateMcp({ tokens: mcpTokensRepository, revoker: mcpCredentials, users, credentials, groups, scope: scopeDeps, policy: securityPolicy, activityLog, rateLimiter, logger, now, ...(mcpOAuth === null ? {} : { oauth: mcpOAuth.authenticate }) }),
     handle: createMcpHandler({
-      tools: createMcpTools({ stats: statsService, places: createMcpPlacesReader(databases), groups, logger }),
+      tools: createMcpTools({ stats: statsService, places: mcpPlaces, groups, trends: createCustomerTrends({ stats: statsService, groups: managedGroups, repository: crmRepository, places: mcpPlaces, logger }), logger }),
       logger,
       rateLimiter,
       statsRule: rules.statsPerUser,
+      trendsRules: [rules.mcpTrendsPerUser, rules.mcpTrendsPerUserDaily],
       onExceeded: createRateLimitAudit(activityLog),
       languageOf: async (userId) => mcpLanguageOf((await users.findById(userId))?.user.language),
       timeoutMs: config.statsRequestTimeoutMs,

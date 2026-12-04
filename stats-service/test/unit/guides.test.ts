@@ -162,8 +162,8 @@ test('the language is Italian, English for any other', () => {
   assert.equal(guideLang('it'), 'it');
   assert.equal(guideLang('en'), 'en');
   assert.equal(guideLang('fr'), 'en');
-  const italian = guidesFor('it');
-  const english = guidesFor('de');
+  const italian = guidesFor('it', 'full');
+  const english = guidesFor('de', 'full');
   assert.equal(italian.length, GUIDES.length);
   assert.equal(english.length, GUIDES.length);
   assert.equal(italian.find((one) => one.id === 'glossary.revenue')?.title, 'Venduto');

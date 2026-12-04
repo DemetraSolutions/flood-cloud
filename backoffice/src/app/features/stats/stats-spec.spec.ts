@@ -583,22 +583,17 @@ describe('reportOf, the analyses that only the page draws', () => {
           id: 'e',
           title: 'E',
           note: 'N',
-          sales: 'q',
-          salesByPlace: 'q',
-          log: 'q',
-          logByPlace: 'q',
         },
         {
           kind: 'shareSeries',
           id: 'f',
           title: 'F',
           note: 'N',
-          query: 'q',
           time: 'day',
           dimension: 'paymentChannel',
           measure: 'paymentAmount',
         },
-        { kind: 'dayCalendar', id: 'g', title: 'G', note: 'N', query: 'q', measure: 'revenue' },
+        { kind: 'dayCalendar', id: 'g', title: 'G', note: 'N', measure: 'revenue' },
       ],
     };
     expect(reportOf(view, texts).sections).toEqual([]);
