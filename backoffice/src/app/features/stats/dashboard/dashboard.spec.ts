@@ -7,9 +7,11 @@ import {
   openStats,
   STATS_GROUP,
   STATS_QUERY_URL,
+  STATS_VIEW_URL,
   statsAnswer,
   statsResult,
   statsStreamText,
+  viewAnswer,
 } from '../../../../testing/stats';
 import { StatsExportApi } from '../stats-export-api';
 import { DASHBOARD_VIEWS } from './dashboard-views';
@@ -144,8 +146,16 @@ describe('Dashboard', () => {
   it('shows the sales and the covers as big numbers, and says the days the server resolved', async () => {
     const { texts, answer, root, section } = await open();
     await answer();
-    expect(texts('fc-stats-section:nth-of-type(1) dd')).toEqual(['1234,50 €', '100', '12,35 €']);
-    expect(texts('fc-stats-section:nth-of-type(2) dd')).toEqual(['800,00 €', '40', '20,00 €']);
+    expect(texts('fc-stats-section:nth-of-type(1) dd.value')).toEqual([
+      '1234,50 €',
+      '100',
+      '12,35 €',
+    ]);
+    expect(texts('fc-stats-section:nth-of-type(2) dd.value')).toEqual([
+      '800,00 €',
+      '40',
+      '20,00 €',
+    ]);
     expect(section('STATS.SECTION.SALES')).not.toBeNull();
     expect(root.querySelector('.resolved')!.textContent).toContain(
       'STATS.FILTER.RESOLVED {"from":"1 nov 2026","to":"30 nov 2026"}',
@@ -197,8 +207,8 @@ describe('Dashboard', () => {
     expect(root.textContent).not.toContain('STATS.SECTION.REVENUE_BY_HOUR');
   });
 
-  it('keeps the tab in the URL and reads it again: today adds the sold by hour, from the opening of the store', async () => {
-    const { root, answer, request, settle, section } = await open();
+  it('keeps the tab in the URL and reads it again: today asks the day in progress apart from the breakdowns', async () => {
+    const { root, answer, request, settle } = await open();
     await answer();
     root
       .querySelectorAll<HTMLButtonElement>('[role=tab]')[0]
@@ -209,14 +219,46 @@ describe('Dashboard', () => {
       period: 'today',
       queries: DASHBOARD_VIEWS.today.queries,
     });
+    // The figures and the chart by hour are the view `todayPace`, one request with the stores only.
+    const view = backend().expectOne(STATS_VIEW_URL);
+    expect(view.request.body).toEqual({ view: 'todayPace' });
+    expect(root.querySelector('fc-today-pace')).not.toBeNull();
     await answer();
-    const hours = [
-      ...section('STATS.SECTION.REVENUE_BY_HOUR').querySelectorAll('fc-chart tbody tr'),
-    ].map((row) => plain(row.textContent!));
-    expect(hours).toHaveLength(24);
-    expect(hours[0]).toBe('05:0010,00 €');
-    expect(hours[18]).toBe('23:0090,00 €');
-    expect(hours[23]).toBe('04:000,00 €');
+    view.flush(statsStreamText(viewAnswer('todayPace', null)));
+    await settle();
+    expect(root.querySelector('fc-stats-section dl.figures')).toBeNull();
+  });
+
+  it('shows the day in progress only on the tab of today', async () => {
+    const { root, answer } = await open();
+    await answer();
+    expect(root.querySelector('fc-today-pace')).toBeNull();
+    backend().expectNone(STATS_VIEW_URL);
+  });
+
+  it('draws the trend under each figure: by day for a month, the sold in each day', async () => {
+    const { root, answer } = await open();
+    await answer(
+      statsAnswer({
+        ...ANSWER.results,
+        trend: statsResult(
+          [
+            { day: '2026-11-01', revenue: 10, salesCount: 1, averageTicket: 10 },
+            { day: '2026-11-02', revenue: 30, salesCount: 2, averageTicket: 15 },
+          ],
+          {},
+        ),
+      }),
+    );
+    const sparks = [...root.querySelectorAll('fc-stats-section fc-sparkline svg')];
+    // The covers have no value in these rows: nothing to draw.
+    expect(sparks).toHaveLength(3);
+    expect(sparks[0]!.getAttribute('aria-label')).toBe(
+      'STATS.SPARK.DAY {"measure":"STATS.COLUMN.revenue"}',
+    );
+    expect(sparks[0]!.querySelector('path.line')!.getAttribute('d')).toBe('M2 26 L2 26 L98 2');
+    // No comparison here: nothing dashed.
+    expect(root.querySelector('fc-sparkline path.reference')).toBeNull();
   });
 
   it('opens on the tab of the URL, ignoring a wrong one, and keeps only the stores of the filters', async () => {
@@ -257,7 +299,9 @@ describe('Dashboard', () => {
   it('shows 0 for every big number when there are no sales, and the empty states for the rest', async () => {
     const { texts, answer, root } = await open();
     await answer(statsAnswer({}));
-    expect(texts('dd')).toEqual(['0,00 €', '0', '0,00 €', '0,00 €', '0', '0,00 €']);
+    expect(texts('dd.value')).toEqual(['0,00 €', '0', '0,00 €', '0,00 €', '0', '0,00 €']);
+    // Without rows there is no trend to draw.
+    expect(root.querySelector('fc-sparkline svg')).toBeNull();
     expect(root.querySelectorAll('fc-chart fc-empty-state')).toHaveLength(2);
     expect(root.querySelector('fc-stats-table fc-empty-state')).not.toBeNull();
   });
@@ -317,9 +361,10 @@ describe('Dashboard', () => {
     ];
     expect(groupId).toBe(STATS_GROUP);
     expect(sent.format).toBe('csv');
+    // The query of the sparklines is for the page only: the file does not say it.
     expect(sent.query).toEqual({
       period: 'thisMonth',
-      queries: DASHBOARD_VIEWS.thisMonth.queries,
+      queries: DASHBOARD_VIEWS.thisMonth.queries.filter((query) => query.id !== 'trend'),
     });
     expect(sent.report.title).toBe('STATS.DASHBOARD.REPORT_TITLE');
     expect(sent.report.sections.map((section) => section.title)).toEqual([

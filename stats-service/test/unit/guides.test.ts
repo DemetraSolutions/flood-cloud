@@ -66,7 +66,7 @@ test('the registry is valid: unique well-formed ids, both languages, related gui
 
 test('the registry has the glossary and the guides of every statistics page', () => {
   assert.equal(GLOSSARY_GUIDES.length, 15);
-  assert.equal(GUIDES.length, 134);
+  assert.equal(GUIDES.length, 135);
   assert.deepEqual(
     SALES_GUIDES.map((one) => one.id),
     [
@@ -92,7 +92,7 @@ test('the registry has the glossary and the guides of every statistics page', ()
   assert.ok(GLOSSARY_GUIDES.every((one) => one.id.startsWith(`${GLOSSARY_FAMILY}.`)));
   assert.deepEqual(
     DASHBOARD_GUIDES.map((one) => one.id),
-    ['dashboard.sales', 'dashboard.covers', 'dashboard.byType', 'dashboard.byHour', 'dashboard.byPlace', 'dashboard.placeType'],
+    ['dashboard.sales', 'dashboard.covers', 'dashboard.byType', 'dashboard.byHour', 'dashboard.byPlace', 'dashboard.placeType', 'dashboard.todayPace'],
   );
   for (const one of GUIDES) {
     // a guide explains: every guide of a page has the four sections of the information panels, in both languages

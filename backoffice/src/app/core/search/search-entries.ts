@@ -1108,7 +1108,16 @@ const DASHBOARD_LABELS: Readonly<Record<(typeof DASHBOARD_TABS)[number], string>
 };
 
 const DASHBOARD_KEYWORDS: Readonly<Record<(typeof DASHBOARD_TABS)[number], readonly string[]>> = {
-  today: ['incassi di oggi', 'vendite di oggi', 'com è andata oggi', 'giornata'],
+  today: [
+    'incassi di oggi',
+    'vendite di oggi',
+    'com è andata oggi',
+    'giornata',
+    'proiezione di fine giornata',
+    'fine giornata stimata',
+    'media delle ultime 4 settimane',
+    'giornata tipica',
+  ],
   yesterday: ['incassi di ieri', 'vendite di ieri', 'com è andata ieri', 'giorno prima'],
   thisWeek: ['incassi della settimana', 'vendite settimanali', 'ultimi sette giorni'],
   thisMonth: ['incassi del mese', 'vendite mensili', 'mese in corso'],

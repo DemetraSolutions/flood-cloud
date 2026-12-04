@@ -917,3 +917,83 @@ describe('StatsSection, the changes of the blocks the page computes', () => {
     });
   });
 });
+
+describe('StatsSection, trend under the big numbers', () => {
+  const KPI: Spec = {
+    kind: 'kpi',
+    id: 'k',
+    title: 'K',
+    query: 'q',
+    spark: 'trend',
+    measures: ['revenue', 'averageTicket'],
+  };
+  const trend = (dimension: 'day' | 'hour'): StatsQuery => ({
+    id: 'trend',
+    measures: ['revenue', 'averageTicket'],
+    dimensions: [dimension],
+  });
+  const TOTALS = { revenue: [100, 150], averageTicket: [10, 12] } as const;
+
+  function sparks(page: ReturnType<typeof render>) {
+    return [...page.root.querySelectorAll('.figure fc-sparkline svg')];
+  }
+
+  it('draws the trend of each number by day, side A dashed and aligned by position, and names it', () => {
+    const page = render({
+      spec: KPI,
+      queries: [{ id: 'q', measures: ['revenue', 'averageTicket'] }, trend('day')],
+      compare: {
+        q: compareResult([], TOTALS),
+        trend: compareResult([
+          compareRow(
+            { dayIndex: 1, dayA: '2026-10-01', dayB: '2026-11-01' },
+            { revenue: [10, 20], averageTicket: [5, 6] },
+          ),
+          compareRow(
+            { dayIndex: 2, dayA: '2026-10-02', dayB: '2026-11-02' },
+            { revenue: [30, 40], averageTicket: [7, 8] },
+          ),
+        ]),
+      },
+    });
+    const [revenue, ticket] = sparks(page);
+    expect(revenue!.getAttribute('aria-label')).toBe(
+      'STATS.SPARK.DAY {"measure":"STATS.COLUMN.revenue"}, STATS.SPARK.REFERENCE',
+    );
+    expect(ticket!.getAttribute('aria-label')).toContain('STATS.COLUMN.averageTicket');
+    expect(revenue!.querySelector('path.line')!.getAttribute('d')).toBe('M2 18 L2 18 L98 2');
+    expect(revenue!.querySelector('path.reference')!.getAttribute('d')).toBe('M2 26 L2 26 L98 10');
+  });
+
+  it('draws the 24 hours from the opening of the store', () => {
+    const page = render({
+      spec: KPI,
+      queries: [{ id: 'q', measures: ['revenue', 'averageTicket'] }, trend('hour')],
+      startHour: '05:00',
+      compare: {
+        q: compareResult([], TOTALS),
+        trend: compareResult([
+          compareRow({ hour: 5 }, { revenue: [10, 20], averageTicket: [5, 6] }),
+        ]),
+      },
+    });
+    const [revenue] = sparks(page);
+    expect(revenue!.getAttribute('aria-label')).toContain('STATS.SPARK.HOUR');
+    // 05:00 is the first hour of the line, the 23 after it have nothing.
+    expect(revenue!.querySelector('path.line')!.getAttribute('d')!.split('L')).toHaveLength(25);
+  });
+
+  it('starts at midnight while the answer does not say the opening of the store', () => {
+    const page = render({
+      spec: KPI,
+      queries: [{ id: 'q', measures: ['revenue', 'averageTicket'] }, trend('hour')],
+      compare: {
+        q: compareResult([], TOTALS),
+        trend: compareResult([
+          compareRow({ hour: 0 }, { revenue: [10, 20], averageTicket: [5, 6] }),
+        ]),
+      },
+    });
+    expect(sparks(page)).toHaveLength(2);
+  });
+});

@@ -235,6 +235,12 @@ export interface KpiSection extends SectionLayout {
   readonly measures: readonly StatsMeasure[];
   /** Computed figures after the measures, from the totals of the query (the discount rate). Only on the page. */
   readonly derived?: readonly DerivedKey[];
+  /**
+   * The `id` of a query with the same measures and one dimension of time (`hour`, `day`, `week` or
+   * `month`): the figures have a sparkline of their trend under them, from its rows (the reference,
+   * dashed, from side A of the comparison, by position). Only on the page.
+   */
+  readonly spark?: string;
 }
 
 /**
@@ -461,7 +467,8 @@ export interface ServerViewSpec {
     | 'shareSeries'
     | 'salesByDay'
     | 'gamesBalance'
-    | 'tgmTrend';
+    | 'tgmTrend'
+    | 'todayPace';
   readonly params?: Readonly<Record<string, string>>;
   /** The granularity of the page (`day`, `week`, `month`) is sent as the parameter `grain`. */
   readonly grain?: true;
@@ -775,7 +782,7 @@ export function reportOf(
 
 /**
  * What the export button of a page sends: the same body as the request of the page and the
- * description of its file.
+ * description of its file (without the queries of the sparklines, which only the page draws).
  *
  * @param body The filters of the request.
  * @param spec The page's view.
@@ -788,7 +795,16 @@ export function exportSourceOf(
   texts: ReportTexts,
   results: Readonly<Record<string, StatsResult>> | null = null,
 ): StatsExportSource {
-  return { query: { ...body, queries: spec.queries }, report: reportOf(spec, texts, results) };
+  // The queries of the sparklines under the big numbers are for the page only: the file does not say them.
+  const trends = new Set(
+    spec.sections.flatMap((section) =>
+      section.kind === 'kpi' && section.spark !== undefined ? [section.spark] : [],
+    ),
+  );
+  return {
+    query: { ...body, queries: spec.queries.filter((query) => !trends.has(query.id)) },
+    report: reportOf(spec, texts, results),
+  };
 }
 
 /**

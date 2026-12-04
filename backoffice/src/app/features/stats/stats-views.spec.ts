@@ -1,4 +1,6 @@
 import {
+  paceTotals,
+  todayPaceResult,
   compareResult,
   compareRow,
   statsAnswer,
@@ -7,7 +9,7 @@ import {
   viewCompareAnswer,
 } from '../../../testing/stats';
 import { StatsQuery } from './stats.types';
-import { isViewResponse, viewAnswerOf, viewRequestOf } from './stats-views';
+import { isTodayPace, isViewResponse, viewAnswerOf, viewRequestOf } from './stats-views';
 
 describe('viewRequestOf', () => {
   const body = {
@@ -129,5 +131,78 @@ describe('viewAnswerOf', () => {
 
   it('does not take a plain answer for a view', () => {
     expect(isViewResponse(statsAnswer({}))).toBe(false);
+  });
+});
+
+describe('viewRequestOf for the day in progress', () => {
+  it('sends the view and the stores only: the server reads the accounting day of each store', () => {
+    const body = {
+      period: 'thisMonth',
+      fromTime: '08:00',
+      places: ['p1', 'p2'],
+      filters: { freeProduct: 'exclude' },
+    } as const;
+    expect(viewRequestOf({ view: 'todayPace' }, body, 'previous')).toEqual({
+      view: 'todayPace',
+      places: ['p1', 'p2'],
+    });
+    expect(viewRequestOf({ view: 'todayPace', tables: true }, { period: 'today' }, null)).toEqual({
+      view: 'todayPace',
+    });
+  });
+});
+
+describe('isTodayPace', () => {
+  it('accepts the result with and without a reference, a cut, ratios and hours', () => {
+    expect(isTodayPace(todayPaceResult())).toBe(true);
+    expect(
+      isTodayPace(
+        todayPaceResult({
+          reference: null,
+          cut: null,
+          daysCounted: 0,
+          referenceDays: [],
+          hours: [],
+          today: paceTotals({ averageTicket: null, averagePerCover: null }),
+        }),
+      ),
+    ).toBe(true);
+    expect(
+      isTodayPace(todayPaceResult({ hours: [{ hour: 3, today: paceTotals(), reference: null }] })),
+    ).toBe(true);
+  });
+
+  it('rejects whatever is not that shape', () => {
+    const good = todayPaceResult();
+    const without = (key: string) =>
+      Object.fromEntries(Object.entries(good).filter(([one]) => one !== key));
+    for (const bad of [
+      null,
+      'text',
+      [],
+      {},
+      without('today'),
+      { ...good, today: null },
+      { ...good, today: { ...good.today, revenue: '1' } },
+      { ...good, today: { ...good.today, revenue: Number.NaN } },
+      { ...good, today: { ...good.today, averageTicket: '1' } },
+      { ...good, today: { ...good.today, averagePerCover: undefined } },
+      { ...good, reference: 3 },
+      { ...good, reference: { ...good.today, covers: null } },
+      without('projection'),
+      { ...good, referenceDays: 'x' },
+      { ...good, referenceDays: [1] },
+      { ...good, daysCounted: 1.5 },
+      { ...good, daysCounted: '4' },
+      { ...good, cut: 3 },
+      { ...good, hours: {} },
+      { ...good, hours: [null] },
+      { ...good, hours: [{ hour: 1.5, today: good.today, reference: null }] },
+      { ...good, hours: [{ hour: 1, today: 3, reference: null }] },
+      { ...good, hours: [{ hour: 1, today: good.today, reference: 3 }] },
+      { ...good, hours: [{ hour: 1, today: good.today }] },
+    ]) {
+      expect(isTodayPace(bad), JSON.stringify(bad)).toBe(false);
+    }
   });
 });

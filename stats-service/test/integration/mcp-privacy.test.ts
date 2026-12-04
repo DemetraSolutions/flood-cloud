@@ -195,8 +195,8 @@ test('advanced report: every switch, in JSON and in a stream; the exports are cl
   }
 });
 
-test('the views: the eleven, with their parameters, the reference and the tables where they have them, in JSON and in a stream', async () => {
-  assert.equal(VIEWS.length, 11);
+test('the views: the twelve, with their parameters, the reference and the tables where they have them, in JSON and in a stream', async () => {
+  assert.equal(VIEWS.length, 12);
   let calls = 0;
   for (const view of VIEWS) {
     const spec = view.params.jsonSchema.properties as Record<string, { enum: string[] }>;
@@ -207,7 +207,7 @@ test('the views: the eleven, with their parameters, the reference and the tables
       }
     }
     for (const params of variants) {
-      const sides = view.sides === 'two' ? { a: { from: '2026-06-01', to: '2026-08-31' }, b: PERIOD } : view.sides === 'reference' ? { ...PERIOD, reference: 'previous' } : { ...PERIOD };
+      const sides = view.sides === 'today' ? {} : view.sides === 'two' ? { a: { from: '2026-06-01', to: '2026-08-31' }, b: PERIOD } : view.sides === 'reference' ? { ...PERIOD, reference: 'previous' } : { ...PERIOD };
       const body = { view: view.id, params, ...sides };
       await both(`view ${view.id} ${JSON.stringify(params)}`, '/internal/v1/views', body, STATS);
       calls += 1;
@@ -220,7 +220,7 @@ test('the views: the eleven, with their parameters, the reference and the tables
       await both(`view ${view.id} with tables`, '/internal/v1/views', { view: view.id, ...(view.sides === 'two' ? { a: { from: '2026-06-01', to: '2026-08-31' }, b: PERIOD } : PERIOD), tables: true }, STATS);
     }
   }
-  assert.ok(calls >= 11);
+  assert.ok(calls >= 12);
 });
 
 test('the catalog and the guides: no dimension of customers, nothing personal', async () => {

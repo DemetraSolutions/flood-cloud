@@ -76,4 +76,10 @@ export const VIEW_TEXTS = Object.freeze({
     'Il venduto per tipologia e il saldo dei giochi (venduto meno vincite) per giorno, settimana o mese, con i totali, in centesimi esatti.',
     'The sold by kind and the balance of the games (sold minus winnings) by day, week or month, with the totals, in exact cents.',
   ),
+  todayPace: t(
+    'Andamento di oggi',
+    'Pace of today',
+    'Il venduto di oggi fino a ora contro la media dello stesso giorno della settimana delle ultime quattro settimane, ciascuno fino alla stessa ora e per ogni punto vendita sul suo giorno contabile, con la proiezione di fine giornata (venduto finora più quanto si è venduto in media dopo quest\'ora) e l\'andamento ora per ora. Un giorno senza vendite di un punto vendita non conta per quel punto vendita. Non conosce festivi, eventi o meteo: è un ordine di grandezza, non una previsione.',
+    'The sold of today so far against the average of the same weekday of the last four weeks, each up to the same hour and for each store on its own accounting day, with the projection of the end of the day (sold so far plus what was sold on average after this hour) and the trend hour by hour. A day with no sales in a store does not count for that store. It knows nothing of holidays, events or the weather: it is an order of magnitude, not a forecast.',
+  ),
 } satisfies Readonly<Record<string, ViewText>>);

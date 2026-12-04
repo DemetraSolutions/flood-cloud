@@ -2,8 +2,8 @@ import { prepareCompare } from '../compare/compare.execute.ts';
 import type { CompareResult } from '../compare/compare.merge.ts';
 import { prepareQuery } from '../semantic/execute.ts';
 import type { ExecuteInput, ProgressListener, QueryMeta, QueryResult } from '../semantic/execute.ts';
-import type { ViewParams } from './registry-types.ts';
-import type { ViewRequest } from './schema.ts';
+import type { TodayReadResult, ViewParams } from './registry-types.ts';
+import type { TodayViewRequest, ViewRequest } from './schema.ts';
 
 /** What the answer of a view says about how it was computed: the meta of the query, without the modality of the token. */
 export type ViewMeta = Omit<QueryMeta, 'um'>;
@@ -50,6 +50,45 @@ function viewMeta(meta: QueryMeta): ViewMeta {
 }
 
 /**
+ * Prepares a view whose days the server fixes: today and every fixed read of the same weekday weeks before (cut at the hour of today, or whole) are prepared
+ * together, so every plain refusal happens before any slice is read, and read one after the other (one answer in memory at a time). The places and the settings of
+ * the group are read once and shared.
+ */
+async function prepareToday(shared: Omit<ViewInput, 'request'>, viewRequest: TodayViewRequest): Promise<PreparedView> {
+  const { view, params, request } = viewRequest;
+  const cache = shared.cache ?? {};
+  const today = await prepareQuery({ ...shared, cache, request });
+  const reads = await Promise.all(viewRequest.reads.map(async (read) => ({ read, prepared: await prepareQuery({ ...shared, cache, request: read.request, reference: { name: 'previous', base: request, weeksBack: read.weeksBack, whole: read.whole } }) })));
+  return {
+    run: async (onProgress) => {
+      // the progress counts the slices of every read: the reads to come are assumed as long as the one running
+      let done = 0;
+      let remaining = reads.length + 1;
+      const step = async (prepared: Awaited<ReturnType<typeof prepareQuery>>): Promise<TodayReadResult> => {
+        const before = done;
+        remaining -= 1;
+        const response = await prepared.run(
+          onProgress === undefined
+            ? undefined
+            : (progress) => {
+                done = before + progress.done;
+                onProgress({ done, total: before + progress.total * (1 + remaining) });
+              },
+        );
+        return { meta: response.meta, results: response.results };
+      };
+      const first = await step(today);
+      const cut: TodayReadResult[] = [];
+      const whole: TodayReadResult[] = [];
+      for (const { read, prepared } of reads) {
+        (read.whole ? whole : cut).push(await step(prepared));
+      }
+      return { view: view.id, params, meta: viewMeta(first.meta), result: view.derive({ today: first, cut, whole }, params) };
+    },
+  };
+}
+
+/**
  * Prepares a view: the perimeter (both perimeters for a view of two sides, whose places are all checked against the scope of the token) is resolved with the
  * executor of the queries, so every refusal that can be a plain error (`404 GROUP_NOT_FOUND`, `404 PLACE_NOT_FOUND`) happens here, before any slice is read.
  * The view is derived once its queries are read: the same numbers as the queries give, never a second read. A view of one period asked with a reference reads
@@ -61,6 +100,9 @@ function viewMeta(meta: QueryMeta): ViewMeta {
  */
 export async function prepareView(input: ViewInput): Promise<PreparedView> {
   const { request: viewRequest, ...shared } = input;
+  if (viewRequest.sides === 'today') {
+    return prepareToday(shared, viewRequest);
+  }
   if (viewRequest.sides === 'one' && !viewRequest.compared) {
     const { view, params, tables } = viewRequest;
     const prepared = await prepareQuery({ ...shared, request: viewRequest.request });

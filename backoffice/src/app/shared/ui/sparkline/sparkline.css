@@ -1,0 +1,30 @@
+:host {
+  display: block;
+  min-inline-size: 0;
+}
+
+.spark {
+  display: block;
+  inline-size: 100%;
+  block-size: 1.75rem;
+  overflow: visible;
+}
+
+/* The width of the stroke does not follow the stretching of the drawing. */
+path {
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.line {
+  stroke: var(--chart-1);
+}
+
+.reference {
+  stroke: var(--color-text-muted);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 3;
+}

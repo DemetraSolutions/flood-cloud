@@ -10,7 +10,12 @@ import { CHART_RUNTIME } from '../app/shared/ui/chart/chart-runtime';
 import { Comparison, CompareResult, CompareRow } from '../app/features/stats/compare/compare-views';
 import { Guide } from '../app/features/stats/stats-guides';
 import { StatsCompareMeta, StatsCompareResponse } from '../app/features/stats/stats-compare';
-import { AnyViewResponse, StatsViewResponse } from '../app/features/stats/stats-views';
+import {
+  AnyViewResponse,
+  PaceTotals,
+  StatsViewResponse,
+  TodayPace,
+} from '../app/features/stats/stats-views';
 import { StatsMeta, StatsResponse, StatsResult, StatsRow } from '../app/features/stats/stats.types';
 import { API, backend, provideApiTesting } from './api';
 import { signIn } from './session';
@@ -273,6 +278,49 @@ export function viewCompareAnswer<R>(
     result,
     ...(referenceResult === undefined ? {} : { referenceResult }),
     tables,
+  };
+}
+
+/** The figures of the day in progress of the view `todayPace` (a day with 100 sold in 10 sales, 40 of it with 8 covers). */
+export function paceTotals(values: Partial<PaceTotals> = {}): PaceTotals {
+  return {
+    revenue: 100,
+    salesCount: 10,
+    averageTicket: 10,
+    revenueWithCovers: 40,
+    covers: 8,
+    averagePerCover: 5,
+    ...values,
+  };
+}
+
+/**
+ * The `result` of the view `todayPace`: today 100 in 10 sales, the average of the four weeks 80 in
+ * 8, a projection of 200, four reference days, cut at 14:42 Rome time, and one hour (the 9th) with
+ * what both sold in it.
+ *
+ * @param values What to change.
+ */
+export function todayPaceResult(values: Partial<TodayPace> = {}): TodayPace {
+  return {
+    measures: [
+      'revenue',
+      'salesCount',
+      'averageTicket',
+      'revenueWithCovers',
+      'covers',
+      'averagePerCover',
+    ],
+    today: paceTotals(),
+    reference: paceTotals({ revenue: 80, salesCount: 8, averageTicket: 10, covers: 4 }),
+    projection: paceTotals({ revenue: 200, salesCount: 20, covers: 16 }),
+    referenceDays: ['2026-11-26', '2026-11-19', '2026-11-12', '2026-11-05'],
+    daysCounted: 4,
+    cut: '2026-12-03T13:42:00Z',
+    hours: [
+      { hour: 9, today: paceTotals({ revenue: 30 }), reference: paceTotals({ revenue: 20 }) },
+    ],
+    ...values,
   };
 }
 

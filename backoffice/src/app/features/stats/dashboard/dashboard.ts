@@ -8,6 +8,7 @@ import { TabItem, TabList } from '../../../shared/ui/tab-list/tab-list';
 import { StatsFilters } from '../stats-filters';
 import { StatsView } from '../stats-view';
 import { DASHBOARD_TABS, DASHBOARD_VIEWS, DashboardTab, dashboardTabOf } from './dashboard-views';
+import { TodayPace } from './today-pace';
 
 const PANEL = 'stats-dashboard-panel';
 
@@ -19,14 +20,15 @@ function capitalized(text: string): string {
 /**
  * The dashboard (`stats`, the first page of the statistics, also shown on the home page):
  * a tab per period (today, yesterday, this week, the current and the previous month, the year),
- * each one read with one request whose period the server resolves per store. The tab is in the
+ * each one read with one request whose period the server resolves per store (today also shows
+ * {@link TodayPace}: its figures and chart by hour against the last four weeks). The tab is in the
  * URL (`?tab=`); the filter bar only keeps the stores (the period is the tab's). While the
  * page is open the bar hides the dates and hours. It needs {@link StatsFilters} and
  * {@link StatsFormat}: the statistics shell or the home page provide them.
  */
 @Component({
   selector: 'fc-stats-dashboard',
-  imports: [StatsView, TabList, TPipe],
+  imports: [StatsView, TabList, TodayPace, TPipe],
   templateUrl: './dashboard.html',
   styleUrl: '../stats-tabs.css',
 })

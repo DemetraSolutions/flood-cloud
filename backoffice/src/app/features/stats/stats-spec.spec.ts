@@ -416,6 +416,24 @@ describe('exportSourceOf', () => {
     expect(source.query).toEqual({ period: 'today', places: ['p1'], queries: VIEW.queries });
     expect(source.report).toEqual(reportOf(VIEW, texts));
   });
+
+  it('leaves out the queries of the sparklines: only the page draws them', () => {
+    const view: StatsViewSpec = {
+      title: 'TITLE',
+      queries: [
+        { id: 'kpi', measures: ['revenue'] },
+        { id: 'trend', measures: ['revenue'], dimensions: ['day'] },
+      ],
+      sections: [
+        { kind: 'kpi', id: 'k', title: 'K', query: 'kpi', spark: 'trend', measures: ['revenue'] },
+        { kind: 'kpi', id: 'j', title: 'J', query: 'kpi', measures: ['revenue'] },
+      ],
+    };
+    expect(exportSourceOf({ period: 'today' }, view, texts).query).toEqual({
+      period: 'today',
+      queries: [view.queries[0]],
+    });
+  });
 });
 
 describe('sectionExportSourceOf', () => {

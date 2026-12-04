@@ -14,12 +14,21 @@ export const DASHBOARD_TABS = [
 /** A tab of the dashboard (its id is its period). */
 export type DashboardTab = (typeof DASHBOARD_TABS)[number];
 
-/** The tabs that break the sold down by hour (a month or a year by hour says little). */
-const WITH_HOURS: ReadonlySet<DashboardTab> = new Set<DashboardTab>([
-  'today',
-  'yesterday',
-  'thisWeek',
-]);
+/**
+ * The tabs that break the sold down by hour (a month or a year by hour says little). Today is not
+ * among them: its figures and its chart by hour are the cards of `TodayPace`, read from the view
+ * `todayPace` (against the average of the last four weeks).
+ */
+const WITH_HOURS: ReadonlySet<DashboardTab> = new Set<DashboardTab>(['yesterday', 'thisWeek']);
+
+/** The dimension of the trend under the figures of each tab (by hour for yesterday, by day for a week or a month, by month for a year). */
+const TREND: Readonly<Record<Exclude<DashboardTab, 'today'>, 'hour' | 'day' | 'month'>> = {
+  yesterday: 'hour',
+  thisWeek: 'day',
+  thisMonth: 'day',
+  previousMonth: 'day',
+  thisYear: 'month',
+};
 
 const KPI: StatsQuery = {
   id: 'kpi',
@@ -32,6 +41,10 @@ const KPI: StatsQuery = {
     'averagePerCover',
   ],
 };
+/** The measures of the figures over the period of the tab, for the sparklines under them (the ratios are the ones of each row). */
+function trendQuery(dimension: 'hour' | 'day' | 'month'): StatsQuery {
+  return { ...KPI, id: 'trend', dimensions: [dimension] };
+}
 const BY_TYPE: StatsQuery = { id: 'byType', measures: ['revenue'], dimensions: ['documentType'] };
 const BY_HOUR: StatsQuery = { id: 'byHour', measures: ['revenue'], dimensions: ['hour'] };
 const BY_PLACE: StatsQuery = { id: 'byPlace', measures: ['revenue'], dimensions: ['place'] };
@@ -48,6 +61,7 @@ const SECTIONS_BEFORE_HOURS: readonly StatsSection[] = [
     guide: 'dashboard.sales',
     title: 'STATS.SECTION.SALES',
     query: 'kpi',
+    spark: 'trend',
     measures: ['revenue', 'salesCount', 'averageTicket'],
     span: 'half',
   },
@@ -57,6 +71,7 @@ const SECTIONS_BEFORE_HOURS: readonly StatsSection[] = [
     guide: 'dashboard.covers',
     title: 'STATS.SECTION.COVERS',
     query: 'kpi',
+    spark: 'trend',
     measures: ['revenueWithCovers', 'covers', 'averagePerCover'],
     span: 'half',
   },
@@ -110,10 +125,25 @@ const SECTIONS_AFTER_HOURS: readonly StatsSection[] = [
 ];
 
 function build(tab: DashboardTab): StatsViewSpec {
+  if (tab === 'today') {
+    // The figures and the chart by hour of today are the cards of `TodayPace`.
+    return {
+      title: 'STATS.DASHBOARD.REPORT_TITLE',
+      queries: [BY_TYPE, BY_PLACE, PLACE_TYPE],
+      sections: SECTIONS_AFTER_HOURS,
+    };
+  }
   const hours = WITH_HOURS.has(tab);
   return {
     title: 'STATS.DASHBOARD.REPORT_TITLE',
-    queries: [KPI, BY_TYPE, ...(hours ? [BY_HOUR] : []), BY_PLACE, PLACE_TYPE],
+    queries: [
+      KPI,
+      trendQuery(TREND[tab]),
+      BY_TYPE,
+      ...(hours ? [BY_HOUR] : []),
+      BY_PLACE,
+      PLACE_TYPE,
+    ],
     sections: [
       ...SECTIONS_BEFORE_HOURS,
       ...(hours ? [HOURS_SECTION] : []),
@@ -122,7 +152,11 @@ function build(tab: DashboardTab): StatsViewSpec {
   };
 }
 
-/** What each tab of the dashboard asks and shows (one request per tab; constants, so a tab is read once per visit). */
+/**
+ * What each tab of the dashboard asks and shows (one request per tab; constants, so a tab is read
+ * once per visit). Today's figures and chart by hour come from the view `todayPace`, asked by the
+ * page apart from this request.
+ */
 export const DASHBOARD_VIEWS: Readonly<Record<DashboardTab, StatsViewSpec>> = {
   today: build('today'),
   yesterday: build('yesterday'),

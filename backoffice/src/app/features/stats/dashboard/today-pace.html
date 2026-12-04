@@ -1,0 +1,74 @@
+<div class="cards" [attr.aria-busy]="stats.loading() ? 'true' : null">
+  @for (part of parts; track part.id; let first = $first) {
+    <fc-widget-card
+      [span]="part.span"
+      [title]="part.title | t"
+      [subtitle]="subtitle()"
+      [headingLevel]="2"
+      [state]="state()"
+      [errorMessage]="error()"
+      [requestId]="stats.requestId()"
+      [emptyTitle]="'STATS.TODAY_PACE.EMPTY_TITLE' | t"
+      [emptyMessage]="'STATS.TODAY_PACE.EMPTY_MESSAGE' | t"
+      (retry)="stats.reload()"
+    >
+      <fc-stats-guide cardInfo guide="dashboard.todayPace" />
+
+      @if (waiting()) {
+        <fc-stats-extraction-status
+          [progress]="stats.progress()"
+          [cancelled]="stats.cancelled()"
+          [announce]="first"
+          (cancel)="stats.cancel()"
+          (retry)="stats.reload()"
+        />
+      }
+      <!-- Kept while the extraction runs (hidden): the chart is not drawn again from scratch. -->
+      @if (ready()) {
+        <div class="data" [hidden]="waiting()">
+          <div class="context">
+            <span class="places">
+              <fc-icon name="store" />
+              {{ placesLabel() }}
+            </span>
+          </div>
+          @if (part.id === 'byHour') {
+            <fc-chart
+              class="chart"
+              height="22rem"
+              kind="line"
+              [categories]="chart().categories"
+              [series]="chart().series"
+              [label]="part.title | t"
+              [format]="formatRevenue"
+            />
+          } @else {
+            <dl class="figures">
+              @for (figure of figures().get(part.id)!; track figure.id) {
+                <div class="figure">
+                  <dt>{{ figure.label }}</dt>
+                  <dd class="value"><fc-stats-value [text]="figure.value" /></dd>
+                  @if (figure.change; as change) {
+                    <dd class="change" fc-stats-delta [change]="change"></dd>
+                  }
+                  <dd class="reference">{{ figure.reference }}</dd>
+                  <dd class="projection">
+                    {{ 'STATS.TODAY_PACE.PROJECTION' | t }}
+                    <fc-stats-value [text]="figure.projection" />
+                  </dd>
+                  <dd class="spark">
+                    <fc-sparkline
+                      [values]="figure.spark.values"
+                      [reference]="figure.spark.reference"
+                      [label]="figure.spark.label"
+                    />
+                  </dd>
+                </div>
+              }
+            </dl>
+          }
+        </div>
+      }
+    </fc-widget-card>
+  }
+</div>

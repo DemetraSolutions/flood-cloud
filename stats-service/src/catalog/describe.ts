@@ -82,8 +82,8 @@ export interface ViewDescription {
   readonly id: string;
   readonly title: string;
   readonly description: string;
-  /** `one`: one period; `reference`: the period against its reference (`reference`); `two`: two free sides `a` and `b`. */
-  readonly sides: 'one' | 'reference' | 'two';
+  /** `one`: one period; `reference`: the period against its reference (`reference`); `two`: two free sides `a` and `b`; `today`: the day in progress against the same weekday of the weeks before, whose days the server fixes (only `places`). */
+  readonly sides: 'one' | 'reference' | 'two' | 'today';
   /** Whether the request may carry a `reference` (the period the view is also computed for, as `referenceResult`): `required` for a view by reference, `optional` for a view of one period that admits it, `none` otherwise. */
   readonly reference: 'none' | 'optional' | 'required';
   /** JSON Schema of `params`. */

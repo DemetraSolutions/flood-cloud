@@ -1,0 +1,16 @@
+@if (drawing(); as drawn) {
+  <svg
+    class="spark"
+    role="img"
+    preserveAspectRatio="none"
+    [attr.viewBox]="viewBox"
+    [attr.aria-label]="label()"
+  >
+    @if (drawn.reference; as path) {
+      <path class="reference" [attr.d]="path" />
+    }
+    @if (drawn.line; as path) {
+      <path class="line" [attr.d]="path" />
+    }
+  </svg>
+}

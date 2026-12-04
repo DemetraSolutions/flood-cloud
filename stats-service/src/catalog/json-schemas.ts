@@ -98,6 +98,10 @@ function viewSchema(reference: JsonSchema): JsonSchema {
         const side: JsonSchema = { type: 'object', additionalProperties: false, properties: { ...perimeter, filters }, description: 'A perimeter: period (or from/to), hours, places and operators.' };
         return { type: 'object', additionalProperties: false, required: ['view', 'a', 'b'], properties: { ...base, a: { ...side, properties: { ...perimeter, filters, reference } }, b: side } };
       }
+      if (view.sides === 'today') {
+        // the days, the hours and the references are fixed by the view: the client gives only the places
+        return { type: 'object', additionalProperties: false, required: ['view'], properties: { ...base, places: perimeter['places'] as JsonSchema } };
+      }
       const asked = view.sides === 'reference' || (view.sides === 'one' && view.reference === 'optional');
       const description = view.sides === 'reference' ? 'The reference period the period is compared with: the period right before (`previous`) or the same one a year earlier (`previousYear`), resolved per place.' : 'Optional: the reference period (the period right before, `previous`, or the same one a year earlier, `previousYear`, resolved per place) the view is also computed for: its result is then `referenceResult`.';
       return {

@@ -5,7 +5,7 @@ import { parseQueryRequest } from '../semantic/query.schema.ts';
 import type { QueryRequest, RequestFilters } from '../semantic/query.schema.ts';
 import { REFERENCES } from '../semantic/reference-period.ts';
 import { VIEWS, viewOf } from './registry.ts';
-import type { ComparedView, OnePeriodView, ViewDefinition, ViewParams, ViewQuery } from './registry-types.ts';
+import type { ComparedView, OnePeriodView, TodayView, ViewDefinition, ViewParams, ViewQuery } from './registry-types.ts';
 
 /** The validated body of a view of one period, without a reference. */
 export interface OnePeriodViewRequest {
@@ -39,8 +39,30 @@ export interface ComparedViewRequest {
   readonly request: CompareRequest;
 }
 
+/** One fixed read of a view of the day in progress, validated: the days it reads and its queries. */
+export interface TodayReadRequest {
+  readonly id: string;
+  readonly weeksBack: number;
+  readonly whole: boolean;
+  /** Side A by reference (no days of its own: the executor derives them from `request` of the view). */
+  readonly request: QueryRequest;
+}
+
+/** The validated body of a view whose days the server fixes: only the places and the parameters come from the client. */
+export interface TodayViewRequest {
+  readonly sides: 'today';
+  readonly view: TodayView;
+  readonly params: ViewParams;
+  /** Always `false`: such a view has no raw results to show. */
+  readonly tables: false;
+  /** Today: the period `today` and the queries of the view. */
+  readonly request: QueryRequest;
+  /** The reads of the days before today, in the order of the view. */
+  readonly reads: readonly TodayReadRequest[];
+}
+
 /** The validated body of `POST /internal/v1/views`. */
-export type ViewRequest = OnePeriodViewRequest | ReferencedViewRequest | ComparedViewRequest;
+export type ViewRequest = OnePeriodViewRequest | ReferencedViewRequest | ComparedViewRequest | TodayViewRequest;
 
 /** The keys of a perimeter: period, hours, places. */
 const PERIMETER_KEYS = ['from', 'to', 'period', 'fromTime', 'toTime', 'places'] as const;
@@ -129,12 +151,24 @@ function readReference(view: ViewDefinition, body: Readonly<Record<string, unkno
   return a === null || b === null ? null : { a, b, queries: b.queries };
 }
 
+/** Validates a view whose days the server fixes: today and each fixed read of the days before it, with the places of the client. */
+function readToday(view: TodayView, body: Readonly<Record<string, unknown>>, params: ViewParams, queries: readonly ViewQuery[], report: (detail: ErrorDetail) => void, issues: readonly ErrorDetail[]): TodayViewRequest {
+  const places = pick(body, ['places']);
+  const request = readSide(view, { period: 'today', ...places }, queries, '', false, report);
+  const reads = view.reads(params).map((read) => ({ read, request: readSide(view, { reference: 'previous', ...places }, read.queries, '', true, report) }));
+  if (issues.length > 0 || request === null || reads.some((one) => one.request === null)) {
+    throw new HttpError(422, 'VALIDATION_ERROR', 'The request is not valid', [...issues]);
+  }
+  return { sides: 'today', view, params, tables: false, request, reads: reads.map(({ read, request: one }) => ({ id: read.id, weeksBack: read.weeksBack, whole: read.whole, request: one as QueryRequest })) };
+}
+
 /**
  * Validates the body of a view by allowlist. `view` is read first (an unknown one is the only problem reported); then the keys the kind of the view admits:
  *
  * - one period (`abc`, `margins`, ...): `{ view, params?, from?, to?, period?, fromTime?, toTime?, places?, tables? }`; a view that admits a reference
  *   (`reference: 'optional'`) also takes `reference` (`previous` or `previousYear`): the key, whatever its value, is validated as a reference (never ignored);
  * - by reference (`growth`): the same and `reference`, required;
+ * - the day in progress (`todayPace`): `{ view, params?, places? }` only; the days, the hours and the references are fixed by the view;
  * - two free sides (`compareWaterfalls`): `{ view, params?, a, b, tables? }`, each side a perimeter with `filters.operators` only, `reference` on side A only.
  *
  * The client never gives queries, dimensions, measures or filters other than the operators of a side: `queries`, `filters` and any other key are `unknown`.
@@ -154,9 +188,10 @@ export function parseViewRequest(body: Readonly<Record<string, unknown>>, regist
   const issues: ErrorDetail[] = [];
   const report = reporter(issues);
   const sided = Object.hasOwn(body, 'a') || Object.hasOwn(body, 'b');
-  const allowed: readonly string[] = ['view', 'params', ...(view.tables ? ['tables'] : []), ...(view.sides === 'two' ? ['a', 'b'] : PERIMETER_KEYS), ...(view.sides === 'reference' || (view.sides === 'one' && view.reference === 'optional') ? ['reference'] : [])];
+  const perimeter: readonly string[] = view.sides === 'two' ? ['a', 'b'] : view.sides === 'today' ? ['places'] : PERIMETER_KEYS;
+  const allowed: readonly string[] = ['view', 'params', ...(view.tables ? ['tables'] : []), ...perimeter, ...(view.sides === 'reference' || (view.sides === 'one' && view.reference === 'optional') ? ['reference'] : [])];
   for (const key of Object.keys(body)) {
-    if (key === 'places' && (sided || view.sides === 'two')) {
+    if (key === 'places' && view.sides !== 'today' && (sided || view.sides === 'two')) {
       report({ field: 'places', issue: 'forbidden' });
     } else if (!allowed.includes(key)) {
       report({ field: key.slice(0, 64), issue: 'unknown' });
@@ -170,6 +205,9 @@ export function parseViewRequest(body: Readonly<Record<string, unknown>>, regist
   const tables = view.tables && rawTables === true;
   const queries = view.queries(params, tables);
   const invalid = (): HttpError => new HttpError(422, 'VALIDATION_ERROR', 'The request is not valid', issues);
+  if (view.sides === 'today') {
+    return readToday(view, body, params, queries, report, issues);
+  }
   if (view.sides === 'one') {
     if (view.reference === 'optional' && Object.hasOwn(body, 'reference')) {
       const compared = readReference(view, body, queries, report);

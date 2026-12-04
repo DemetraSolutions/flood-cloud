@@ -13,12 +13,12 @@ In questo capitolo trovi le pagine che rispondono a «quanto ho venduto e come m
 
 La **Dashboard** è il quadro rapido: in una sola pagina vedi come sta andando un periodo. In alto scegli il periodo con le schede: **Oggi**, **Ieri**, **Settimana**, il mese in corso, il mese precedente e l'**Anno** in corso. Se non scegli nulla si apre sul mese in corso.
 
-Qui il periodo si sceglie con le schede, quindi nella barra dei filtri resta solo la scelta dei **Punti vendita**. Il confronto è sempre con il periodo precedente: oggi e ieri con lo stesso giorno della settimana prima, la settimana con la settimana prima, il mese con lo stesso tratto del mese prima, l'anno con le stesse date dell'anno prima.
+Qui il periodo si sceglie con le schede, quindi nella barra dei filtri resta solo la scelta dei **Punti vendita**. Il confronto è sempre con il periodo precedente: ieri con lo stesso giorno della settimana prima, la settimana con la settimana prima, il mese con lo stesso tratto del mese prima, l'anno con le stesse date dell'anno prima. Le cifre grandi e il grafico per ora della scheda **Oggi** sono l'eccezione: si confrontano con una giornata tipica, come spiegato in [La scheda Oggi](#la-scheda-oggi).
 
 ### Le cifre grandi
 <!-- entries: stats-dashboard -->
 
-Sono due gruppi di tre cifre, ciascuna con la variazione in percentuale e, in piccolo, il valore del periodo di riferimento:
+Sono due gruppi di tre cifre, ciascuna con la variazione in percentuale, in piccolo il valore del periodo di riferimento e sotto un **mini-grafico** con l'andamento del periodo (per ora nelle schede **Oggi** e **Ieri**, per giorno nelle schede della settimana e dei mesi, per mese nella scheda dell'anno; la linea tratteggiata è il riferimento):
 
 - **Vendite**: il **Venduto**, il numero di **Vendite** (scontrini, fatture e addebiti) e lo **Scontrino medio**;
 - **Coperti**: il **Venduto con coperto**, i **Coperti** e la **Media a coperto**, solo dove i coperti sono registrati. Il banco e l'asporto di solito non hanno coperti, quindi il venduto con coperto è minore del venduto totale.
@@ -31,8 +31,19 @@ Sono due gruppi di tre cifre, ciascuna con la variazione in percentuale e, in pi
 - **Venduto per punto vendita**: quanto pesa ciascun punto vendita sul totale;
 - **Punto vendita e tipo documento**: per ogni coppia, quante vendite e quanto venduto. La percentuale e la variazione di questa tabella sono sul **numero di vendite**, non sul venduto.
 
+### La scheda Oggi
+<!-- entries: stats-dashboard, stats-dashboard-today -->
+
+Nella scheda **Oggi** la giornata è ancora in corso, quindi le cifre grandi e il grafico **Venduto per ora** non si confrontano con un solo giorno ma con una **giornata tipica**: la media dello stesso giorno della settimana delle **ultime 4 settimane**, ognuno letto **fino alla stessa ora di adesso**. Sotto ogni cifra leggi, per esempio, *Media delle ultime 4 settimane fino alle 15:42*. Ogni punto vendita conta con il proprio orario di inizio giornata.
+
+- Se in una di quelle 4 giornate un punto vendita non ha venduto nulla (per esempio era chiuso), quella giornata non entra nella sua media; la dicitura dice allora *su 3 giorni*, *su 2 giorni* e così via.
+- Un punto vendita nuovo, senza giornate precedenti, conta nelle cifre di oggi ma non nella media: se nessun punto vendita ha storico leggi *Nessuno storico per il confronto*.
+- **Fine giornata stimata** è quanto venderesti se il resto della giornata andasse come di solito: il venduto finora più quanto, in media, si è venduto dopo quest'ora in quelle 4 giornate.
+
 > [!TIP]
-> Nella scheda **Oggi** il giorno è ancora in corso: le ore a venire valgono zero e il confronto è fatto fino allo stesso orario del giorno di riferimento, per essere alla pari. Un calo a fine giornata può solo voler dire che la giornata non è finita.
+> La stima di fine giornata è un ordine di grandezza, non una previsione: non conosce festività, eventi, meteo o prenotazioni. All'inizio della giornata pesa soprattutto la media, verso sera soprattutto il venduto vero.
+
+Le tabelle della scheda **Oggi** (per tipo documento e per punto vendita) restano confrontate con lo stesso giorno della settimana prima, fino allo stesso orario.
 
 ## Le Vendite
 <!-- entries: stats-sales -->

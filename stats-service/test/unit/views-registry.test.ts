@@ -28,7 +28,7 @@ function paramChoices(view: ViewDefinition): ViewParams[] {
 /** Every set of queries a view may read. */
 const queriesOf = (view: ViewDefinition): Array<readonly Record<string, unknown>[]> => paramChoices(view).flatMap((params) => [view.queries(params, false), view.queries(params, true)]);
 
-test('the registry: eleven views with distinct ids, found by id only', () => {
+test('the registry: twelve views with distinct ids, found by id only', () => {
   assert.deepEqual(
     VIEWS.map((view) => [view.id, view.sides]),
     [
@@ -43,6 +43,7 @@ test('the registry: eleven views with distinct ids, found by id only', () => {
       ['salesByDay', 'one'],
       ['gamesBalance', 'one'],
       ['tgmTrend', 'one'],
+      ['todayPace', 'today'],
     ],
   );
   assert.equal(new Set(VIEWS.map((view) => view.id)).size, VIEWS.length);
@@ -211,7 +212,7 @@ test('the catalog lists the views and the schema of their body, one per view, wi
   );
   assert.deepEqual(
     entries.map((entry) => entry.required),
-    [['view'], ['view'], ['view', 'reference'], ['view', 'a', 'b'], ['view'], ['view'], ['view'], ['view'], ['view'], ['view'], ['view']],
+    [['view'], ['view'], ['view', 'reference'], ['view', 'a', 'b'], ['view'], ['view'], ['view'], ['view'], ['view'], ['view'], ['view'], ['view']],
   );
   // a view of one period that admits a reference publishes it, never required; the others do not publish it
   assert.deepEqual(
@@ -223,6 +224,12 @@ test('the catalog lists the views and the schema of their body, one per view, wi
   assert.deepEqual(Object.keys(sides), ['view', 'params', 'a', 'b']);
   assert.deepEqual(Object.keys((sides['a']?.properties?.['filters'] as { properties: object }).properties), ['operators']);
   assert.ok('reference' in (sides['a']?.properties ?? {}) && !('reference' in (sides['b']?.properties ?? {})));
+  // the view of the day in progress publishes only the places and the parameters: no period, hours, reference or sides
+  const today = entries.at(-1);
+  assert.equal(today?.properties['view']?.const, 'todayPace');
+  assert.deepEqual(Object.keys(today?.properties ?? {}), ['view', 'params', 'places']);
+  assert.equal((today as { additionalProperties?: boolean }).additionalProperties, false);
+  assert.equal(it.views.at(-1)?.sides, 'today');
   const text = JSON.stringify(schema);
   for (const word of ['tables', 'source', 'customers', 'crm']) {
     assert.ok(!text.toLowerCase().includes(word), word);

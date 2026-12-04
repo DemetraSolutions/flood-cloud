@@ -373,6 +373,111 @@ export interface StatsViewSidesMeta {
   readonly b: StatsCompareMeta;
 }
 
+/** The six measures of a card of the sales and of the covers, in the totals of the view `todayPace`. */
+export const PACE_MEASURES = [
+  'revenue',
+  'salesCount',
+  'averageTicket',
+  'revenueWithCovers',
+  'covers',
+  'averagePerCover',
+] as const;
+
+/** A measure of the totals of {@link PaceTotals}. */
+export type PaceMeasure = (typeof PACE_MEASURES)[number];
+
+/** The figures of the sales and of the covers of a span of time (the ratios are `null` where there is nothing to divide by). */
+export interface PaceTotals {
+  readonly revenue: number;
+  readonly salesCount: number;
+  readonly averageTicket: number | null;
+  readonly revenueWithCovers: number;
+  readonly covers: number;
+  readonly averagePerCover: number | null;
+}
+
+/** One local hour of the day in progress against the average of the same hour of the reference days. */
+export interface PaceHour {
+  /** The local hour, 0 to 23. */
+  readonly hour: number;
+  readonly today: PaceTotals;
+  /** The average of the reference days in that hour, `null` without a reference. */
+  readonly reference: PaceTotals | null;
+}
+
+/**
+ * The result of the view `todayPace`: the day in progress against the average of the same weekday
+ * of the last four weeks, cut at the same time of day, with the projection of the end of the day.
+ */
+export interface TodayPace {
+  readonly measures: readonly PaceMeasure[];
+  /** The day so far. */
+  readonly today: PaceTotals;
+  /** The average of the reference days up to the same time, `null` when there is no history. */
+  readonly reference: PaceTotals | null;
+  /** The estimate of the whole day (additive: the day so far plus what the reference days did after that time). */
+  readonly projection: PaceTotals;
+  /** The accounting days of the reference (`YYYY-MM-DD`), the most recent first. */
+  readonly referenceDays: readonly string[];
+  /** How many of the reference days have sales (0 to 4). */
+  readonly daysCounted: number;
+  /** The instant the reference days are cut at (the time of the request in each of them), `null` without one. */
+  readonly cut: string | null;
+  /** The sold hour by hour. */
+  readonly hours: readonly PaceHour[];
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** Whether a value is a number the server can have written (finite). */
+function isNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value);
+}
+
+function isTotals(value: unknown): value is PaceTotals {
+  return (
+    isRecord(value) &&
+    PACE_MEASURES.every((measure) =>
+      measure === 'averageTicket' || measure === 'averagePerCover'
+        ? value[measure] === null || isNumber(value[measure])
+        : isNumber(value[measure]),
+    )
+  );
+}
+
+function isPaceHour(value: unknown): value is PaceHour {
+  return (
+    isRecord(value) &&
+    Number.isInteger(value['hour']) &&
+    isTotals(value['today']) &&
+    (value['reference'] === null || isTotals(value['reference']))
+  );
+}
+
+/**
+ * Whether the `result` of the view `todayPace` has the shape the page reads: the totals of the day,
+ * of the reference (or none) and of the projection, the days of the reference, how many of them
+ * have sales, the cut (or none) and the hours.
+ *
+ * @param result The `result` of the answer of the view.
+ */
+export function isTodayPace(result: unknown): result is TodayPace {
+  return (
+    isRecord(result) &&
+    isTotals(result['today']) &&
+    (result['reference'] === null || isTotals(result['reference'])) &&
+    isTotals(result['projection']) &&
+    Array.isArray(result['referenceDays']) &&
+    result['referenceDays'].every((day) => typeof day === 'string') &&
+    Number.isInteger(result['daysCounted']) &&
+    (result['cut'] === null || typeof result['cut'] === 'string') &&
+    Array.isArray(result['hours']) &&
+    result['hours'].every(isPaceHour)
+  );
+}
+
 /** The `data` of the answer of `POST …/stats/views`. */
 export interface StatsViewResponse<
   R = unknown,
@@ -414,6 +519,9 @@ export function isViewResponse(answer: object): answer is AnyViewResponse {
  * request). The page asks the granularity (`grain`) and the raw results of its queries (`tables`)
  * in the same request, so the page never reads twice.
  *
+ * The view `todayPace` takes only the stores of the page: it always reads the accounting day in
+ * progress of each of them (no period, hours, reference or tables).
+ *
  * @param server The view of the page.
  * @param body The filters of the page.
  * @param reference What the period is compared with, `null` when the comparison is off.
@@ -427,6 +535,13 @@ export function viewRequestOf(
   grain: Grain = 'day',
 ): object | null {
   const { filters: _fixedByTheServer, ...perimeter } = body;
+  if (server.view === 'todayPace') {
+    // The day in progress of each store: the server takes no period, hours or reference, only the stores.
+    return {
+      view: 'todayPace',
+      ...(perimeter.places === undefined ? {} : { places: perimeter.places }),
+    };
+  }
   if (server.view === 'growth' && reference === null) {
     return null;
   }

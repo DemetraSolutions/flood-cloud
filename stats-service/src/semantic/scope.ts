@@ -277,6 +277,10 @@ export interface ReferenceRequest {
   readonly name: ReferenceName;
   /** The days side B reads (explicit or relative: they are resolved in each place, as B does). */
   readonly base: RequestedDays;
+  /** Internal (never accepted from a client): with `previous` and a relative period, how many weeks back the days move (1 to 4); 1 when absent. */
+  readonly weeksBack?: number;
+  /** Internal (never accepted from a client): the days of A are read whole, without the `cut` of the day in progress. */
+  readonly whole?: boolean;
 }
 
 /**
@@ -311,7 +315,7 @@ function effectiveBase(base: RequestedDays, dayStart: number, timeZone: string, 
  */
 export function resolveDays(request: RequestedDays, dayStart: number, timeZone: string, nowMs: number, reference?: ReferenceRequest): { from: string; to: string } {
   if (reference !== undefined) {
-    return referenceDays(reference.name, reference.base.period, effectiveBase(reference.base, dayStart, timeZone, nowMs).days);
+    return referenceDays(reference.name, reference.base.period, effectiveBase(reference.base, dayStart, timeZone, nowMs).days, reference.weeksBack);
   }
   return request.period === undefined ? { from: request.from as string, to: request.to as string } : resolvePeriod(request.period, currentAccountingDay(nowMs, dayStart, timeZone));
 }
@@ -339,7 +343,7 @@ export function buildCalendars(places: readonly PlaceRecord[], settings: GroupSt
     let cut: Date | undefined;
     if (reference !== undefined) {
       const base = effectiveBase(reference.base, dayStart.minutes, place.timezone, nowMs);
-      if (base.inProgress) {
+      if (base.inProgress && reference.whole !== true) {
         cut = new Date(cutOfDay(localToUtc(base.days.to, dayStart.minutes, place.timezone).getTime(), localToUtc(days.to, dayStart.minutes, place.timezone).getTime(), nowMs));
         if (interval !== null) {
           const end = new Date(Math.min(interval.end.getTime(), cut.getTime()));

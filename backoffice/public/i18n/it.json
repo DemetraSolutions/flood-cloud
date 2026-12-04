@@ -6719,6 +6719,24 @@
       "YEAR": "Anno {year}",
       "REPORT_TITLE": "Dashboard"
     },
+    "TODAY_PACE": {
+      "AVERAGE": "Media delle ultime 4 settimane",
+      "AVERAGE_UNTIL": "Media delle ultime 4 settimane fino alle {time}",
+      "ON_DAYS": "{text} su {days} giorni",
+      "ON_ONE_DAY": "{text} su 1 giorno",
+      "NO_HISTORY": "Nessuno storico per il confronto",
+      "PROJECTION": "Fine giornata stimata:",
+      "SERIES": "Media delle ultime 4 settimane",
+      "EMPTY_TITLE": "Nessun dato per oggi",
+      "EMPTY_MESSAGE": "Non ci sono vendite da mostrare per il giorno in corso."
+    },
+    "SPARK": {
+      "HOUR": "{measure} per ora",
+      "DAY": "{measure} per giorno",
+      "WEEK": "{measure} per settimana",
+      "MONTH": "{measure} per mese",
+      "REFERENCE": "con il riferimento tratteggiato"
+    },
     "SALES": {
       "TITLE": "Vendite",
       "TABS": "Viste delle vendite",

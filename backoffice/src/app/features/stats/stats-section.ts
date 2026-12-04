@@ -6,6 +6,7 @@ import { Button } from '../../shared/ui/button/button';
 import { Chart } from '../../shared/ui/chart/chart';
 import { ChartData, ChartSeries } from '../../shared/ui/chart/chart.types';
 import { Icon } from '../../shared/ui/icon/icon';
+import { Sparkline } from '../../shared/ui/sparkline/sparkline';
 import { SelectOption } from '../../shared/ui/select/select';
 import { WidgetCard } from '../../shared/ui/widget-card/widget-card';
 import { ABC_CHOICES } from './categories/categories-views';
@@ -56,6 +57,7 @@ import {
   isDimensionKey,
   isFieldKey,
   isShareKey,
+  KpiSection,
   StatsSection as StatsSectionSpec,
   SectionJoin,
   SectionSpan,
@@ -64,6 +66,7 @@ import {
   TableSection,
 } from './stats-spec';
 import { StatsGuide } from './stats-guide';
+import { sparkSeriesOf } from './stats-spark';
 import { DayRange, elapsedDays, GRAINS } from './stats-period';
 import { StatsProgress } from './stats-stream';
 import { StatsTable, TableCell } from './stats-table';
@@ -201,6 +204,15 @@ interface Figure {
   readonly value: string | null;
   readonly change?: Change;
   readonly reference?: string;
+  /** The trend of the number over the period (and the reference, aligned with it), when the block asks for one. */
+  readonly spark?: FigureSpark;
+}
+
+/** What a sparkline under a big number draws: the series, the reference dashed and what they are (its accessible name). */
+interface FigureSpark {
+  readonly values: readonly (number | null)[];
+  readonly reference: readonly (number | null)[] | null;
+  readonly label: string;
 }
 
 /** The dimensions a series by time can be compared over by position: the days, weeks and months, and the hours of the day. */
@@ -250,6 +262,7 @@ const COMPARABLE_SERIES: ReadonlySet<string> = new Set<string>([...CALENDAR_DIME
     StatsMargins,
     StatsShareSeries,
     StatsTable,
+    Sparkline,
     StatsValue,
     TPipe,
     WidgetCard,
@@ -1327,10 +1340,12 @@ export class StatsSection {
     const measures = spec.measures.map((measure): Figure => {
       const comparison = compared?.totals[measure];
       const change = this.change(comparison, 'both', false, measure);
+      const label = this.i18n.t(`STATS.COLUMN.${measure}`);
       return {
         id: measure,
-        label: this.i18n.t(`STATS.COLUMN.${measure}`),
+        label,
         value: this.format.measure(measure, totalOf(result, measure)),
+        ...(spec.spark === undefined ? {} : { spark: this.sparkOf(spec, measure, label) }),
         // Nothing to say (both sides are 0) shows no badge.
         ...(comparison === undefined || change.text === '–'
           ? {}
@@ -1345,6 +1360,26 @@ export class StatsSection {
     });
     return [...measures, ...derived];
   });
+
+  /** The sparkline under a big number: the trend of the measure over the query of the block, the reference (side A) dashed. */
+  private sparkOf(spec: KpiSection, measure: StatsMeasure, label: string): FigureSpark {
+    const id = spec.spark!;
+    const dimension = this.queries().find((query) => query.id === id)!.dimensions![0]!;
+    const series = sparkSeriesOf(
+      dimension,
+      measure,
+      this.results()?.[id]?.rows ?? [],
+      this.comparison()?.queries[id],
+      Number((this.startHour() ?? '00').slice(0, 2)),
+    );
+    return {
+      ...series,
+      label: [
+        this.i18n.t(`STATS.SPARK.${dimension.toUpperCase()}`, { measure: label }),
+        ...(series.reference === null ? [] : [this.i18n.t('STATS.SPARK.REFERENCE')]),
+      ].join(', '),
+    };
+  }
 
   /**
    * The change of a big number the page computed against the same number of the reference, and

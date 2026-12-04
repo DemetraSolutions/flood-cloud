@@ -256,6 +256,15 @@
             <dd class="change" fc-stats-delta [change]="change"></dd>
             <dd class="reference">{{ figure.reference }}</dd>
           }
+          @if (figure.spark; as spark) {
+            <dd class="spark">
+              <fc-sparkline
+                [values]="spark.values"
+                [reference]="spark.reference"
+                [label]="spark.label"
+              />
+            </dd>
+          }
         </div>
       }
     </dl>

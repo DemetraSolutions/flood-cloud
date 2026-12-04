@@ -47,6 +47,7 @@ Passo **ST21b** (§14.22): **guide delle altre pagine delle statistiche e del CR
 Passo **ST22a** (§14.24): **viste calcolate sul server**: ABC, margini, crescita e calo, cascate del confronto calcolati una volta nello `stats-service` come viste con nome, letti dal backoffice e dallo strumento MCP `get_view`; `meta.um` tolto da tutti gli strumenti MCP; realizzato e confermato dall'utente il 2026-12-04.
 Passo **ST22b** (§14.25): **altre viste calcolate sul server**: Attenzione, mappa di calore, ore per punto vendita, quote nel tempo, vendite per giorno (media mobile e calendario), saldo e andamento TGM; riferimento facoltativo e tabelle grezze sulle viste a un periodo; via MCP solo username e operatori nascosti senza id; realizzato e confermato dall'utente il 2026-12-04.
 Passo **ST23** (§14.12-bis): **tendenze dei clienti per l'AI, senza dati dei clienti**: claim `customerData` (`full` solo per la sessione), dimensione e filtro dei clienti tolti dall'MCP, strumento `customer_trends` con soglia di 10, dominanza, soppressione complementare, importi «tutto o niente» e minori esclusi; scopo `mcp:customer-trends` chiesto e concesso esplicitamente; realizzato e confermato dall'utente il 2026-12-04.
+Passo **ST24** (§14.26): **la Home contro una giornata tipica**: nella scheda Oggi cifre e grafico per ora confrontati con la media dello stesso giorno delle ultime 4 settimane tagliato alla stessa ora, proiezione additiva di fine giornata (vista `todayPace` con i giorni fissati dal server, anche nell'MCP), mini-grafici sotto le cifre di tutte le schede; realizzato e confermato dall'utente il 2026-12-04.
 
 ## 2. Requisiti e avvio
 - **Node.js** `>=24.20.0 <25` (TypeScript eseguito direttamente con il type stripping nativo, nessuna compilazione).
@@ -3685,6 +3686,29 @@ Decisioni dell'utente del 2026-12-04:
   - proiezione degli utenti minima;
   - valori temporali validati;
   - test di presenza del secchio nascosto e del perimetro con riferimento.
+
+### 14.26 La Home contro una giornata tipica: vista `todayPace` e mini-grafici (passo ST24)
+Decisioni dell'utente del 2026-12-04:
+- nella scheda «Oggi» le cifre e il grafico per ora si confrontano con la **media dello stesso giorno della settimana delle ultime 4 settimane**, ognuno tagliato alla stessa ora per punto vendita, al posto della settimana scorsa;
+- **proiezione di fine giornata additiva**: venduto finora + venduto medio dopo quest'ora negli stessi giorni;
+- **mini-grafici** sotto le cifre di tutte le schede, con l'andamento del periodo e il riferimento tratteggiato;
+- **nessuna previsione delle vendite** (tolta dal piano).
+
+- **Stats-service, riferimenti interni.** `ReferenceRequest` ha due campi solo interni, mai accettati dal client: `weeksBack` (1–4: `referenceDays` sposta i giorni di 7×k per `today`, `yesterday`, `thisWeek`, `lastWeek`) e `whole` (`buildCalendars` legge il giorno intero, senza `cut`).
+- **Nuovo tipo di vista `today`** (`TodayView` in `views/registry-types.ts`): i giorni li fissa il server. `reads(params)` elenca le letture (`TodayRead`: id, `weeksBack`, `whole`, query); `parseViewRequest` ammette solo `view`, `params` e `places` (ogni altra chiave `422 unknown`); `prepareToday` in `views/execute.ts` prepara tutte le letture prima di leggerne una (404 e 422 escono subito, impostazioni e punti vendita letti una volta), le esegue in sequenza con avanzamento cumulativo e passa i risultati a `derive`. `meta` è quello della lettura di oggi. Lo schema JSON pubblicato nel catalogo (`catalog/json-schemas.ts`) ammette le stesse tre chiavi, così l'`inputSchema` di `get_view` coincide.
+- **Vista `todayPace`** (`views/today-pace.ts`). Letture: oggi (`perPlace` = venduto, vendite, venduto con coperti e coperti per punto vendita; `byHour` = le stesse per ora), `cut1..4` (stesso giorno k settimane prima tagliato, `perPlace`), `whole1..4` (gli stessi giorni interi, `perPlace` e `byHour`): nove letture di un giorno. Calcolo in funzioni pure (`sumsByPlace`, `sumsByHour`, `placeReferences`, `totalsOf`, `hoursOf`, `todayPaceOf`):
+  - per punto vendita, un giorno intero senza vendite è una chiusura ed è escluso dalla sua media; senza giorni validi il punto vendita non ha riferimento;
+  - `reference` = Σ delle medie dei giorni tagliati dei punti vendita con storico (`null` se nessuno); `projection` = Σ (oggi + max(0, media intera − media tagliata)), oggi per chi non ha storico;
+  - scontrino medio e media per coperto ricalcolati dai totali (`null` con denominatore 0); valori arrotondati a due decimali;
+  - per ora, il riferimento è la media sui giorni in cui il perimetro ha venduto; le righe `__others__` e senza punto vendita sono ignorate.
+- **Guida** `dashboard.todayPace` (it/en, `guides/dashboard.ts`), collegata da `dashboard.sales` e `dashboard.covers`: dice che la proiezione non conosce festività, eventi e meteo e che un punto vendita nuovo non entra nel riferimento.
+- **Backend e MCP.** La rotta `POST /v1/groups/{groupId}/stats/views` non cambia (la validazione strutturale ammette un corpo con i soli `places`). `MCP_VIEW_IDS` e `VIEW_ENTRIES` (`todayPace: ['hours']`) in `mcp/mcp.tools.ts` e la descrizione di `get_view` comprendono la vista; il test confronta gli id con il registro del servizio. La vista non ha dati di clienti né di utenti.
+- **Backoffice.**
+  - `features/stats/dashboard/today-pace.ts` (`fc-today-pace`), mostrato sopra `fc-stats-view` nella scheda Oggi: una richiesta `{ view: 'todayPace', places? }` sullo stesso canale di streaming delle altre viste (avanzamento, annulla, errore con «Riprova», vuoto); card «Vendite» e «Coperti» con valore, Δ sulla media (stessa regola delle card), dicitura «Media delle ultime 4 settimane fino alle HH:MM» (con «su N giorni» se mancano giornate, «Nessuno storico per il confronto» senza riferimento), «Fine giornata stimata» e mini-grafico per ora; grafico «Venduto per ora» con la media tratteggiata. Oggi è disegnato solo fino all'ora del taglio, per non mostrare le ore future a zero.
+  - La spec della scheda Oggi (`dashboard-views.ts`) non ha più cifre né `byHour`: le tabelle per tipo e per punto vendita restano confrontate con la settimana prima. Le altre schede hanno una query `trend` con le sei misure per `hour` (Ieri), `day` (Settimana e mesi) o `month` (Anno); `KpiSection.spark` la collega alle cifre e `sparkSeriesOf` (`stats-spark.ts`) allinea il riferimento per posizione. Le query solo dei mini-grafici non entrano nell'esportazione.
+  - `shared/ui/sparkline/` (`fc-sparkline`): SVG senza assi, `role="img"` con `aria-label`, colori dai token (tema chiaro e scuro), riferimento tratteggiato, `null` interrompe la linea.
+- **Ricerca e manuale.** Parole chiave della scheda Oggi (proiezione, fine giornata stimata, media delle ultime 4 settimane, giornata tipica) e sezione «La scheda Oggi» in `manual/statistiche-vendite-pagamenti.md`.
+- **Test.** `stats-service/test/unit/views-today-pace.test.ts` e `test/integration/views-st24a.test.ts` (MongoDB reale: due punti vendita con inizio giornata diverso più uno senza storico, chiusure, `now` fissato, taglio, cambio dell'ora legale, avanzamento, `null`, 404); backoffice `today-pace.spec.ts`, `sparkline.spec.ts`, `stats-spark.spec.ts` e spec della dashboard e della Home aggiornati; backend `mcp-tools.test.ts`.
 
 ## 15. Chiusure, turni di cassa, turni di lavoro e ticket (passo DOC10a)
 

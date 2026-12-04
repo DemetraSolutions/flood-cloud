@@ -698,6 +698,7 @@ describe('get_view', () => {
       ['salesByDay', { days: list(31), calendar: { weeks: list(5) } }, 31],
       ['gamesBalance', { lines: list(6) }, 6],
       ['tgmTrend', { periods: list(12), games: list(12), kinds: list(3) }, 12],
+      ['todayPace', { hours: list(14), today: { revenue: 1 }, referenceDays: list(4) }, 14],
       ['shareSeries', { series: 'x' }, 0],
       ['abc', {}, 0],
       ['abc', { lines: 'x' }, 0],
