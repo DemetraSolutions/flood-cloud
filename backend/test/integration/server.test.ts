@@ -164,14 +164,14 @@ describe('run', () => {
   });
 
   it('shuts down on SIGTERM: readiness 503, graceful close, exit 0, idempotent', async () => {
-    const { running, port, out, exits, listeners } = await started();
+    const { running, port, out, exits, exited, listeners } = await started();
     const sigterm = listeners.get('SIGTERM') as Listener;
     // A keep-alive connection that is idle must not block the shutdown.
     await fetch(`http://127.0.0.1:${port}/health/live`);
     sigterm();
     sigterm();
     await new Promise<void>((resolve) => running.server.once('close', () => resolve()));
-    await new Promise((resolve) => setImmediate(resolve));
+    await exited;
     assert.deepEqual(exits, [0]);
     const log = out.join('');
     assert.match(log, /"signal":"SIGTERM".*"msg":"shutdown started"/);
@@ -179,10 +179,10 @@ describe('run', () => {
   });
 
   it('shuts down on SIGINT too', async () => {
-    const { running, out, exits, listeners } = await started();
+    const { running, out, exits, exited, listeners } = await started();
     (listeners.get('SIGINT') as Listener)();
     await new Promise<void>((resolve) => running.server.once('close', () => resolve()));
-    await new Promise((resolve) => setImmediate(resolve));
+    await exited;
     assert.deepEqual(exits, [0]);
     assert.match(out.join(''), /"signal":"SIGINT"/);
   });
