@@ -15,6 +15,7 @@ import {
 import { StatsFilters, StatsReference } from './stats-filters';
 import { DayRange, Grain } from './stats-period';
 import { ServerViewSpec } from './stats-spec';
+import { StatsRequestGate } from './stats-request-gate';
 import { StatsProgress, statsStream } from './stats-stream';
 import { AnyViewResponse, isViewResponse, viewAnswerOf, viewRequestOf } from './stats-views';
 import { StatsFilterBody, StatsQuery, StatsResponse } from './stats.types';
@@ -125,6 +126,8 @@ export function injectStatsQuery(
  * - While the answer is computed `progress` says how far the server is (`null` before its first
  *   line); `cancel` stops the request, the page then shows that the extraction was cancelled and
  *   `reload` (or any change of the body) starts it again.
+ * - At most two answers are read at the same time over the whole backoffice: the others wait their
+ *   turn showing the extraction as running (see {@link StatsRequestGate}).
  * - With `period`, the days the server resolved for the period are published to the filter bar,
  *   and cleared while a new answer is awaited.
  *
@@ -141,6 +144,7 @@ export function injectStatsRequest<T>(
   const i18n = inject(I18nService);
   const um = inject(UmMode);
   const http = inject(HttpClient);
+  const gate = inject(StatsRequestGate);
   const lastProgress = signal<StatsProgress | null>(null);
   const request = computed(() => {
     // The elevated mode is the server's, but a change of it asks for the answer again.
@@ -158,20 +162,25 @@ export function injectStatsRequest<T>(
   const read = rxResource({
     params: () => (cancelled() ? undefined : request()),
     stream: ({ params }) =>
-      defer(() => {
-        lastProgress.set(null);
-        return statsStream(http, params.url, params.body, 'result');
-      }).pipe(
-        tap((step) => {
-          if (step.type === 'progress') {
-            lastProgress.set({ done: step.done, total: step.total });
-          }
-        }),
-        filter((step) => step.type === 'result'),
-        // The answer carries the group it was read for: after a change of group the previous
-        // one is never shown (the personal data of the CRM must not outlive its group).
-        map((step) => ({ groupId: params.groupId, data: step.data as T })),
-      ),
+      // The cards of a page each read their own answer: they take turns (see StatsRequestGate).
+      gate
+        .queued(
+          defer(() => {
+            lastProgress.set(null);
+            return statsStream(http, params.url, params.body, 'result');
+          }),
+        )
+        .pipe(
+          tap((step) => {
+            if (step.type === 'progress') {
+              lastProgress.set({ done: step.done, total: step.total });
+            }
+          }),
+          filter((step) => step.type === 'result'),
+          // The answer carries the group it was read for: after a change of group the previous
+          // one is never shown (the personal data of the CRM must not outlive its group).
+          map((step) => ({ groupId: params.groupId, data: step.data as T })),
+        ),
   });
   const failure = computed(() => apiErrorOf(read.error()));
   const response = computed(() => {

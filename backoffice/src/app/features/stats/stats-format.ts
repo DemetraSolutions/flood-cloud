@@ -311,7 +311,7 @@ export class StatsFormat {
 
   /**
    * A period of days: one day as weekday, day and month ("mar 24/11"), more days as "dal 01/11 al
-   * 30/11".
+   * 30/11", with the years when the period spans two ("dal 01/12/2025 al 30/11/2026").
    *
    * @param range First and last day.
    */
@@ -319,9 +319,22 @@ export class StatsFormat {
     return range.from === range.to
       ? this.weekdayDay(range.from)
       : this.i18n.t('STATS.COMPARISON.RANGE', {
-          from: this.dayMonth(range.from),
-          to: this.dayMonth(range.to),
+          from: this.rangeDay(range.from, range),
+          to: this.rangeDay(range.to, range),
         });
+  }
+
+  /** An end of a period: day and month, with the year too when the period spans two years (a year long period and the one before it would read the same). */
+  private rangeDay(day: string, range: DayRange): string {
+    if (range.from.slice(0, 4) === range.to.slice(0, 4)) {
+      return this.dayMonth(day);
+    }
+    return formatDate(`${day}T00:00:00Z`, this.language(), {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      timeZone: 'UTC',
+    });
   }
 
   /** A month `YYYY-MM` as its short name and year ("Nov 2026"). */

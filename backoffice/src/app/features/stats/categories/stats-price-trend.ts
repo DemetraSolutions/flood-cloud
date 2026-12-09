@@ -5,6 +5,9 @@ import { Sparkline } from '../../../shared/ui/sparkline/sparkline';
 import { WidgetCard, WidgetCardState } from '../../../shared/ui/widget-card/widget-card';
 import { ChangeTexts } from '../stats-compare';
 import { StatsDelta } from '../stats-delta';
+import { injectStatsCardCsv } from '../stats-card-csv';
+import { priceTrendTables } from '../stats-card-tables';
+import { CsvTexts } from '../stats-export-tables';
 import { StatsExtractionStatus } from '../stats-extraction-status';
 import { StatsFilters } from '../stats-filters';
 import { StatsFormat } from '../stats-format';
@@ -49,6 +52,11 @@ export class StatsPriceTrend {
   private readonly filters = inject(StatsFilters);
   private readonly format = inject(StatsFormat);
   private readonly i18n = inject(I18nService);
+  private readonly texts: CsvTexts = {
+    t: (key, params) => this.i18n.t(key, params),
+    format: this.format,
+  };
+  private readonly saveCsv = injectStatsCardCsv();
 
   /** The filters to send with the granularity of the series, `null` while the filters have no period. */
   private readonly asked = computed(() => {
@@ -85,6 +93,18 @@ export class StatsPriceTrend {
       ? 'empty'
       : 'ready';
   });
+
+  /** The card offers its CSV once it shows its products. */
+  protected readonly exportable = computed(
+    () => !this.waiting() && this.error() === null && this.result() !== null,
+  );
+
+  /** Saves the CSV: the prices of each product, and its average price in each period. */
+  protected exportCsv(): void {
+    this.saveCsv(this.title(), priceTrendTables(this.result()!, this.texts), {
+      days: viewAnswerOf(this.stats.response()!).meta.period,
+    });
+  }
 
   private readonly changeTexts = computed<ChangeTexts>(() => ({
     percent: this.format.percent,

@@ -1,6 +1,9 @@
 import { Component, computed, inject, input } from '@angular/core';
 import { I18nService } from '../../../core/i18n/i18n.service';
 import { TPipe } from '../../../core/i18n/t-pipe';
+import { CardCsv } from '../stats-card-csv';
+import { MatrixData, matrixTables } from '../stats-card-tables';
+import { CsvTexts } from '../stats-export-tables';
 import { StatsFormat } from '../stats-format';
 import { MatrixCell, MatrixRow, MatrixTotals, StatsMatrix } from '../stats-matrix';
 import { StatsModelCard } from '../stats-model-card';
@@ -21,6 +24,8 @@ interface Matrix {
   readonly columns: readonly string[];
   readonly rows: readonly MatrixRow[];
   readonly totals: MatrixTotals;
+  /** The figures behind the texts of the cells, for the CSV. */
+  readonly data: MatrixData;
 }
 
 function addTo(map: Map<string, Figures>, key: string, revenue: number, quantity: number): void {
@@ -48,6 +53,10 @@ function addTo(map: Map<string, Figures>, key: string, revenue: number, quantity
 export class StatsCategorySlots {
   private readonly format = inject(StatsFormat);
   private readonly i18n = inject(I18nService);
+  private readonly texts: CsvTexts = {
+    t: (key, params) => this.i18n.t(key, params),
+    format: this.format,
+  };
 
   /** The answer of the query `categorySlot`, `null` while the page has none (or the server did not answer it). */
   readonly result = input<StatsResult | null>(null);
@@ -96,10 +105,13 @@ export class StatsCategorySlots {
       ...ranked.filter((slot) => slot.row['timeSlot'] != null),
       ...ranked.filter((slot) => slot.row['timeSlot'] == null),
     ];
+    const columns = slots.map((slot) => this.format.dimension('timeSlot', slot.row));
+    const names = categories.map((category) => this.format.dimension('rootCategory', category.row));
+    const plain = (sum: Figures) => ({ revenue: sum.revenue, other: sum.quantity });
     return {
-      columns: slots.map((slot) => this.format.dimension('timeSlot', slot.row)),
-      rows: categories.map((category) => ({
-        label: this.format.dimension('rootCategory', category.row),
+      columns,
+      rows: categories.map((category, position) => ({
+        label: names[position]!,
         cells: slots.map((slot) => {
           const figures = cells.get(`${category.key}\u0000${slot.key}`);
           return figures === undefined
@@ -113,7 +125,25 @@ export class StatsCategorySlots {
         cells: slots.map((slot) => this.cellOf(bySlot.get(slot.key)!)),
         total: this.cellOf(total),
       },
+      data: {
+        corner: this.i18n.t('STATS.COLUMN.rootCategory'),
+        columns,
+        lines: categories.map((category, position) => ({
+          label: names[position]!,
+          cells: slots.map((slot) => {
+            const sum = cells.get(`${category.key}\u0000${slot.key}`);
+            return sum === undefined ? null : plain(sum);
+          }),
+          total: plain(byCategory.get(category.key)!),
+        })),
+        totals: { cells: slots.map((slot) => plain(bySlot.get(slot.key)!)), total: plain(total) },
+      },
     };
+  });
+  /** The CSV of the matrix: the sold and the quantity of each cell. */
+  protected readonly csv = computed<CardCsv | null>(() => {
+    const matrix = this.matrix();
+    return matrix === null ? null : { tables: matrixTables(matrix.data, 'quantity', this.texts) };
   });
   /** The card has what to draw. */
   protected readonly ready = computed(() => this.matrix() !== null);

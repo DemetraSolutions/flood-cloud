@@ -6,6 +6,8 @@
   [emptyTitle]="emptyTitle()"
   [errorMessage]="error()"
   [requestId]="stats.requestId()"
+  [exportable]="exportable()"
+  (export)="exportCsv()"
   (retry)="stats.reload()"
 >
   <fc-stats-guide cardInfo guide="categories.productPairs" />

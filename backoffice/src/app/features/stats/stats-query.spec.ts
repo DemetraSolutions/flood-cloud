@@ -415,4 +415,40 @@ describe('injectStatsRequest', () => {
     expect(host.stats.response()).toEqual(RESPONSE);
     expect(host.filters.resolved()).toBeNull();
   });
+
+  it('reads two answers at a time: the third request of a page waits for a free turn', async () => {
+    @Component({ providers: [StatsFilters], template: '' })
+    class CardsHost {
+      readonly first = injectStatsRequest<StatsResponse>('stats/a/stream', () => ({}));
+      readonly second = injectStatsRequest<StatsResponse>('stats/b/stream', () => ({}));
+      readonly third = injectStatsRequest<StatsResponse>('stats/c/stream', () => ({}));
+    }
+    TestBed.configureTestingModule({
+      providers: [
+        ...provideApiTesting(),
+        provideRouter([{ path: 'groups/:groupId/stats', component: CardsHost }]),
+      ],
+    });
+    vi.spyOn(TestBed.inject(I18nService), 't').mockImplementation((key) => key);
+    const harness = await RouterTestingHarness.create();
+    const host = await harness.navigateByUrl(`/groups/${GROUP}/stats`, CardsHost);
+    TestBed.tick();
+    await tick();
+    const first = backend().expectOne(`${API}/v1/groups/${GROUP}/stats/a/stream`);
+    const second = backend().expectOne(`${API}/v1/groups/${GROUP}/stats/b/stream`);
+    backend().expectNone(`${API}/v1/groups/${GROUP}/stats/c/stream`);
+    // The card that waits shows the extraction as running, not a failure.
+    expect(host.third.loading()).toBe(true);
+    expect(host.third.errorMessage()).toBeNull();
+
+    first.flush(streamOf(RESPONSE));
+    await tick();
+    TestBed.tick();
+    const third = backend().expectOne(`${API}/v1/groups/${GROUP}/stats/c/stream`);
+    second.flush(streamOf(RESPONSE));
+    third.flush(streamOf(RESPONSE));
+    await tick();
+    TestBed.tick();
+    expect(host.third.response()).toEqual(RESPONSE);
+  });
 });

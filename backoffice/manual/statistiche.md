@@ -105,7 +105,7 @@ In alto nella pagina c'è il pulsante **Esporta**. Apre un menu con:
 
 Il file contiene gli stessi dati che stai guardando, con gli stessi filtri, ed è salvato dal browser. Il pulsante resta spento finché la pagina non ha caricato i dati.
 
-Ogni scheda ha anche il suo pulsante **Esporta CSV**, che salva solo i dati di quella tabella o di quel grafico.
+Ogni scheda ha anche il suo pulsante **Esporta CSV**, che salva solo i dati di quella tabella o di quel grafico. Lo trovi anche sulle schede con una matrice o un calcolo proprio (per esempio *Categorie per fascia oraria*, *Prodotti fermi*, *Prodotti venduti insieme*, *Stagionalità*): quando una scheda ha due tabelle, il file le contiene entrambe. Il pulsante compare solo quando la scheda ha dati da mostrare.
 
 Mentre il file si prepara compare una barra di avanzamento (*Elaborazione: blocco … di …*) con il pulsante **Annulla**: se annulli, nessun file viene salvato. Si esporta un file alla volta. Se qualcosa va storto compare un avviso con il motivo; riprova.
 

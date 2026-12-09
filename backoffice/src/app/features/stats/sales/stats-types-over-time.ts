@@ -2,8 +2,11 @@ import { Component, computed, inject } from '@angular/core';
 import { I18nService } from '../../../core/i18n/i18n.service';
 import { TPipe } from '../../../core/i18n/t-pipe';
 import { WidgetCard, WidgetCardState } from '../../../shared/ui/widget-card/widget-card';
+import { injectStatsCardCsv } from '../stats-card-csv';
+import { CsvTexts, shareSeriesTableOf } from '../stats-export-tables';
 import { StatsExtractionStatus } from '../stats-extraction-status';
 import { StatsFilters } from '../stats-filters';
+import { StatsFormat } from '../stats-format';
 import { StatsGuide } from '../stats-guide';
 import { Grain, grainOf, periodMaxDays } from '../stats-period';
 import { injectStatsRequest } from '../stats-query';
@@ -15,7 +18,7 @@ import {
   viewAnswerOf,
   viewRequestOf,
 } from '../stats-views';
-import { StatsDimension } from '../stats.types';
+import { CalendarDimension, StatsDimension } from '../stats.types';
 
 /** What the card asks: the mix of the document types, by the granularity of the page, and nothing else. */
 const SPEC = {
@@ -40,6 +43,12 @@ const SPEC = {
 export class StatsTypesOverTime {
   private readonly filters = inject(StatsFilters);
   private readonly i18n = inject(I18nService);
+  private readonly format = inject(StatsFormat);
+  private readonly texts: CsvTexts = {
+    t: (key, params) => this.i18n.t(key, params),
+    format: this.format,
+  };
+  private readonly saveCsv = injectStatsCardCsv();
 
   /** The filters to send with the granularity of the series, `null` while the filters have no period. */
   private readonly asked = computed(() => {
@@ -70,6 +79,32 @@ export class StatsTypesOverTime {
   protected readonly error = computed(() =>
     this.stats.cancelled() ? null : this.stats.errorMessage(),
   );
+  /** The card offers its CSV once it shows its series. */
+  protected readonly exportable = computed(
+    () => !this.waiting() && this.error() === null && this.series() !== null,
+  );
+
+  /** Saves the CSV of the series: a row per period and document type, with the amount and its share. */
+  protected exportCsv(): void {
+    const table = shareSeriesTableOf(
+      this.title(),
+      {
+        kind: 'shareSeries',
+        id: 'typeShareTime',
+        title: this.title(),
+        time: this.time() as CalendarDimension,
+        dimension: 'documentType',
+        measure: 'revenue',
+        note: '',
+      },
+      this.series(),
+      this.texts,
+    );
+    this.saveCsv(this.title(), [table], {
+      days: viewAnswerOf(this.stats.response()!).meta.period,
+    });
+  }
+
   protected readonly state = computed<WidgetCardState>(() => {
     if (this.error() !== null) {
       return 'error';

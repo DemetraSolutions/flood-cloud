@@ -3,6 +3,7 @@
   [title]="title()"
   [expected]="daily()"
   [ready]="found() !== null"
+  [csv]="csv()"
 >
   @if (found(); as result) {
     <p class="note">{{ note() }}</p>

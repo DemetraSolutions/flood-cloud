@@ -1,4 +1,4 @@
-<fc-stats-model-card guide="sales.placesScatter" [title]="title()" [ready]="profile() !== null">
+<fc-stats-model-card guide="sales.placesScatter" [title]="title()" [ready]="profile() !== null" [csv]="csv()">
   @if (profile()) {
     <p class="note">{{ 'STATS.PLACES_SCATTER.NOTE' | t }}</p>
     <fc-chart

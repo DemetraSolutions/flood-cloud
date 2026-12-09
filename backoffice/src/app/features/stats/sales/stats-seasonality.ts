@@ -6,6 +6,9 @@ import { ChartData } from '../../../shared/ui/chart/chart.types';
 import { Icon } from '../../../shared/ui/icon/icon';
 import { WidgetCard, WidgetCardState } from '../../../shared/ui/widget-card/widget-card';
 import { ChangeTexts } from '../stats-compare';
+import { injectStatsCardCsv } from '../stats-card-csv';
+import { seasonalityTable } from '../stats-card-tables';
+import { CsvTexts } from '../stats-export-tables';
 import { StatsExtractionStatus } from '../stats-extraction-status';
 import { StatsFilters } from '../stats-filters';
 import { StatsFormat } from '../stats-format';
@@ -54,6 +57,11 @@ export class StatsSeasonality {
   private readonly filters = inject(StatsFilters);
   private readonly format = inject(StatsFormat);
   private readonly i18n = inject(I18nService);
+  private readonly texts: CsvTexts = {
+    t: (key, params) => this.i18n.t(key, params),
+    format: this.format,
+  };
+  private readonly saveCsv = injectStatsCardCsv();
 
   /** The stores of the filters, the only thing the view takes. */
   private readonly scope = computed(() => this.filters.bodyFor('today'));
@@ -113,6 +121,23 @@ export class StatsSeasonality {
     }
     return this.i18n.t('STATS.CARD.PLACES', { count });
   });
+
+  /** The card offers its CSV once it shows its months. */
+  protected readonly exportable = computed(
+    () => !this.waiting() && this.error() === null && this.ready() !== null,
+  );
+
+  /** The CSV of the months: it does not follow the period of the filters, so the file says the stores instead. */
+  protected exportCsv(): void {
+    this.saveCsv(
+      this.title(),
+      [seasonalityTable(this.title(), this.ready()!.seasonality, this.texts)],
+      {
+        period: false,
+        header: [{ label: this.i18n.t('STATS.FILTER.PLACES'), value: this.placesLabel() }],
+      },
+    );
+  }
 
   /** The note of the month in progress: until when the year before is read, `null` when there is no such month. */
   protected readonly partial = computed(() => {

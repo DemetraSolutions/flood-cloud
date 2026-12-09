@@ -3,6 +3,9 @@ import { I18nService } from '../../../core/i18n/i18n.service';
 import { TPipe } from '../../../core/i18n/t-pipe';
 import { Chart } from '../../../shared/ui/chart/chart';
 import { ChartData } from '../../../shared/ui/chart/chart.types';
+import { CardCsv } from '../stats-card-csv';
+import { weekdayProfileTable } from '../stats-card-tables';
+import { CsvTexts } from '../stats-export-tables';
 import { StatsFilters } from '../stats-filters';
 import { StatsFormat } from '../stats-format';
 import { isDailyGrain } from '../stats-grain';
@@ -33,6 +36,10 @@ export class StatsWeekdayProfile {
   private readonly i18n = inject(I18nService);
   private readonly filters = inject(StatsFilters);
   private readonly request = inject(STATS_REQUEST);
+  private readonly texts: CsvTexts = {
+    t: (key, params) => this.i18n.t(key, params),
+    format: this.format,
+  };
 
   /** The page reads its days one by one: the view only exists by day. */
   protected readonly daily = computed(() =>
@@ -41,6 +48,13 @@ export class StatsWeekdayProfile {
   /** The seven weekdays of the answer, `null` when it has none (an older server, nothing to show). */
   protected readonly profile = computed(() => weekdayProfileOf(this.request.model()));
   protected readonly title = computed(() => this.i18n.t('STATS.SECTION.WEEKDAY_PROFILE'));
+  /** The CSV of the table: what the server derived, with the raw values. */
+  protected readonly csv = computed<CardCsv | null>(() => {
+    const profile = this.profile();
+    return profile === null
+      ? null
+      : { tables: [weekdayProfileTable(this.title(), profile, this.texts)] };
+  });
   protected readonly money = (value: number): string => this.format.money(value);
 
   private readonly names = computed(() =>

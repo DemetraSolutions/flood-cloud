@@ -6701,7 +6701,10 @@
       "TRUNCATED": "Le righe oltre il limite della risposta sono sommate in «Altri».",
       "HOURS": "ore {from}–{to}",
       "REFERENCE": "confronto {period}",
-      "CSV_PERIOD": "Periodo"
+      "CSV_PERIOD": "Periodo",
+      "CSV_FIGURES": "Riepilogo",
+      "CSV_VALUE": "Valore",
+      "CSV_PREVIOUS_PERIOD": "Periodo precedente"
     },
     "EXPORT": {
       "LABEL": "Esporta",
@@ -6743,7 +6746,8 @@
       "TRUNCATED": "I punti vendita sono più di 1000: quelli oltre i primi 1000 non sono nel grafico."
     },
     "ITEMS_PER_SALE": {
-      "CHANGE": "Variazione"
+      "CHANGE": "Variazione",
+      "REFERENCE": "Confronto"
     },
     "SEASONALITY": {
       "SUBTITLE": "Ultimi 12 mesi e stessi mesi dell'anno prima",
@@ -6762,7 +6766,8 @@
     },
     "PRODUCTS_BY_PLACE": {
       "NOTE": "I primi {limit} prodotti per venduto. In ogni casella il venduto del prodotto nel punto vendita e, sotto, la sua quota sul venduto del prodotto: più il colore è intenso, più quel punto vendita pesa sul prodotto. Un trattino indica che il prodotto non è stato venduto.",
-      "TRUNCATED": "I punti vendita sono più di {count}: sono mostrati i {count} che hanno venduto di più."
+      "TRUNCATED": "I punti vendita sono più di {count}: sono mostrati i {count} che hanno venduto di più.",
+      "CSV_SHARE": "Quota sul venduto del prodotto"
     },
     "PRICE_TREND": {
       "NOTE": "I primi {limit} prodotti per venduto. Il prezzo medio è il venduto diviso per la quantità, IVA inclusa e dopo gli sconti. Nel grafico un periodo senza vendite è un'interruzione della linea.",
@@ -6772,7 +6777,8 @@
       "LAST": "Ultimo prezzo",
       "CHANGE": "Variazione",
       "TREND": "Andamento",
-      "SPARK": "Prezzo medio di {product} nel periodo"
+      "SPARK": "Prezzo medio di {product} nel periodo",
+      "CSV_PRICES": "Prezzo medio per periodo"
     },
     "STOPPED_PRODUCTS": {
       "NOTE": "Prodotti venduti nel periodo precedente ({days}) e non in quello scelto. Il periodo precedente ha la stessa durata di quello scelto; i filtri sui punti vendita e sulle ore valgono, il filtro Categoria no.",
@@ -6799,7 +6805,8 @@
       "TOGETHER": "Vendite insieme",
       "ATTACH": "Quota",
       "LIFT": "Lift",
-      "EMPTY": "Servono almeno due categorie nelle vendite per vedere gli abbinamenti"
+      "EMPTY": "Servono almeno due categorie nelle vendite per vedere gli abbinamenti",
+      "CSV_SHARE": "Quota sul totale delle vendite"
     },
     "PRODUCT_PAIRS": {
       "NOTE": "Lette {sales} vendite e i {products} prodotti presenti nel maggior numero di vendite. Sono elencate le coppie con almeno {min} vendite insieme. Il lift dice quanto più spesso i due prodotti si vendono insieme rispetto al caso (1 è il caso). Il filtro Categoria non si applica.",

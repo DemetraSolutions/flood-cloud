@@ -4,6 +4,7 @@ import {
   WidgetCardSpan,
   WidgetCardState,
 } from '../../shared/ui/widget-card/widget-card';
+import { CardCsv, injectStatsCardCsv } from './stats-card-csv';
 import { StatsExtractionStatus } from './stats-extraction-status';
 import { StatsGuide } from './stats-guide';
 import { STATS_REQUEST } from './stats-request';
@@ -17,6 +18,10 @@ import { STATS_REQUEST } from './stats-request';
  * projected in ({@link STATS_REQUEST}): while the extraction runs it shows it (with "Annulla"), a
  * failure is its error state with "Riprova". The content is projected, and the page only shows
  * it once the answer has what the card draws.
+ *
+ * With `csv` (the tables of what the card shows, `null` while there are none) the header has
+ * "Esporta CSV": the file is made in the browser (see {@link injectStatsCardCsv}), and the button is
+ * only there once the card shows its data (not while the extraction runs, nor on a failure).
  *
  * The card is not there at all when the page does not ask for what it draws (`expected`: the view
  * only exists by day) or when the answer has nothing to draw (`ready`: an older server, a single
@@ -47,6 +52,10 @@ export class StatsModelCard {
   readonly expected = input(true);
   /** The answer has what the card draws. */
   readonly ready = input(false);
+  /** The CSV of what the card shows, `null` while it has none (no button). */
+  readonly csv = input<CardCsv | null>(null);
+
+  private readonly saveCsv = injectStatsCardCsv();
 
   /** The extraction runs, or the user cancelled it: the card shows it in place of its content. */
   protected readonly waiting = computed(() => this.request.loading() || this.request.cancelled());
@@ -60,4 +69,14 @@ export class StatsModelCard {
     }
     return this.waiting() || this.ready() ? 'ready' : null;
   });
+  /** The card offers its CSV once it shows its data. */
+  protected readonly exportable = computed(
+    () => this.state() === 'ready' && !this.waiting() && this.csv() !== null,
+  );
+
+  /** Saves the CSV of the card. */
+  protected exportCsv(): void {
+    const { tables, options } = this.csv()!;
+    this.saveCsv(this.title(), tables, options);
+  }
 }

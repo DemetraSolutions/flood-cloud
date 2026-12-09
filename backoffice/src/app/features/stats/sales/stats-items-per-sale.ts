@@ -1,6 +1,9 @@
 import { Component, computed, inject } from '@angular/core';
 import { I18nService } from '../../../core/i18n/i18n.service';
+import { CardCsv } from '../stats-card-csv';
+import { itemsPerSaleTable } from '../stats-card-tables';
 import { ChangeTexts } from '../stats-compare';
+import { CsvTexts } from '../stats-export-tables';
 import { StatsChange, StatsDelta } from '../stats-delta';
 import { StatsFormat } from '../stats-format';
 import { StatsModelCard } from '../stats-model-card';
@@ -31,6 +34,10 @@ export class StatsItemsPerSale {
   private readonly format = inject(StatsFormat);
   private readonly i18n = inject(I18nService);
   private readonly request = inject(STATS_REQUEST);
+  private readonly texts: CsvTexts = {
+    t: (key, params) => this.i18n.t(key, params),
+    format: this.format,
+  };
 
   /** The stores of the answer, `null` when it has none (an older server, no sales). */
   protected readonly profile = computed(() => {
@@ -45,6 +52,24 @@ export class StatsItemsPerSale {
   /** The page compares its period with a reference. */
   protected readonly comparing = computed(() => this.request.comparison() !== null);
   protected readonly title = computed(() => this.i18n.t('STATS.SECTION.ITEMS_PER_SALE'));
+
+  /** The CSV of the stores: the articles per sale and, comparing, the reference and the change. */
+  protected readonly csv = computed<CardCsv | null>(() => {
+    const profile = this.profile();
+    return profile === null
+      ? null
+      : {
+          tables: [
+            itemsPerSaleTable(
+              this.title(),
+              profile.points,
+              this.reference()?.points ?? null,
+              this.comparing(),
+              this.texts,
+            ),
+          ],
+        };
+  });
 
   private readonly changeTexts = computed<ChangeTexts>(() => ({
     percent: this.format.percent,

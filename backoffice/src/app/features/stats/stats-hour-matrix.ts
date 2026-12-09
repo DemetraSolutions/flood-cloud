@@ -1,6 +1,9 @@
 import { Component, computed, inject, input } from '@angular/core';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { TPipe } from '../../core/i18n/t-pipe';
+import { CardCsv } from './stats-card-csv';
+import { MatrixData, matrixTables } from './stats-card-tables';
+import { CsvTexts } from './stats-export-tables';
 import { HIDDEN_OPERATORS, StatsFormat } from './stats-format';
 import { MatrixCell, MatrixRow, MatrixTotals, StatsMatrix } from './stats-matrix';
 import { StatsModelCard } from './stats-model-card';
@@ -25,6 +28,8 @@ interface Matrix {
   readonly columns: readonly string[];
   readonly rows: readonly MatrixRow[];
   readonly totals: MatrixTotals;
+  /** The figures behind the texts of the cells, for the CSV. */
+  readonly data: MatrixData;
 }
 
 function addTo(map: Map<string, Figures>, key: string, revenue: number, sales: number): void {
@@ -58,6 +63,10 @@ export class StatsHourMatrix {
   private readonly format = inject(StatsFormat);
   private readonly i18n = inject(I18nService);
   private readonly request = inject(STATS_REQUEST);
+  private readonly texts: CsvTexts = {
+    t: (key, params) => this.i18n.t(key, params),
+    format: this.format,
+  };
 
   /** The answer of the query, `null` while the page has none (or the server did not answer it). */
   readonly result = input<StatsResult | null>(null);
@@ -113,13 +122,17 @@ export class StatsHourMatrix {
     const hours = [...new Set(rows.map((row) => Number(row['hour'])))].sort(
       (a, b) => ((a - opening + HOURS) % HOURS) - ((b - opening + HOURS) % HOURS),
     );
+    const columns = hours.map((hour) => this.format.dimension('hour', { hour }));
+    const names = lines.map((line) =>
+      line.key === HIDDEN_OPERATORS
+        ? this.i18n.t('STATS.OPERATOR.HIDDEN')
+        : this.format.dimension(dimension, line.row),
+    );
+    const plain = (sum: Figures) => ({ revenue: sum.revenue, other: sum.sales });
     return {
-      columns: hours.map((hour) => this.format.dimension('hour', { hour })),
-      rows: lines.map((line) => ({
-        label:
-          line.key === HIDDEN_OPERATORS
-            ? this.i18n.t('STATS.OPERATOR.HIDDEN')
-            : this.format.dimension(dimension, line.row),
+      columns,
+      rows: lines.map((line, position) => ({
+        label: names[position]!,
         cells: hours.map((hour) => {
           const figures = cells.get(`${line.key}\u0000${hour}`);
           return figures === undefined
@@ -133,7 +146,25 @@ export class StatsHourMatrix {
         cells: hours.map((hour) => this.cellOf(byHour.get(String(hour))!)),
         total: this.cellOf(total),
       },
+      data: {
+        corner: this.corner(),
+        columns,
+        lines: lines.map((line, position) => ({
+          label: names[position]!,
+          cells: hours.map((hour) => {
+            const sum = cells.get(`${line.key}\u0000${hour}`);
+            return sum === undefined ? null : plain(sum);
+          }),
+          total: plain(byLine.get(line.key)!),
+        })),
+        totals: { cells: hours.map((hour) => plain(byHour.get(String(hour))!)), total: plain(total) },
+      },
     };
+  });
+  /** The CSV of the matrix: the sold and the number of sales of each cell. */
+  protected readonly csv = computed<CardCsv | null>(() => {
+    const matrix = this.matrix();
+    return matrix === null ? null : { tables: matrixTables(matrix.data, 'salesCount', this.texts) };
   });
   /** The card has what to draw. */
   protected readonly ready = computed(() => this.matrix() !== null);

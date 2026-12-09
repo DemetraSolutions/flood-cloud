@@ -3,6 +3,9 @@ import { I18nService } from '../../../core/i18n/i18n.service';
 import { TPipe } from '../../../core/i18n/t-pipe';
 import { Chart } from '../../../shared/ui/chart/chart';
 import { ChartData, ChartGuide } from '../../../shared/ui/chart/chart.types';
+import { CardCsv } from '../stats-card-csv';
+import { placesScatterTable } from '../stats-card-tables';
+import { CsvTexts } from '../stats-export-tables';
 import { StatsFormat } from '../stats-format';
 import { StatsModelCard } from '../stats-model-card';
 import { STATS_REQUEST } from '../stats-request';
@@ -30,6 +33,10 @@ export class StatsPlacesScatter {
   private readonly format = inject(StatsFormat);
   private readonly i18n = inject(I18nService);
   private readonly request = inject(STATS_REQUEST);
+  private readonly texts: CsvTexts = {
+    t: (key, params) => this.i18n.t(key, params),
+    format: this.format,
+  };
 
   /** The stores of the answer, `null` when it has none to compare (an older server, fewer than two stores). */
   protected readonly profile = computed(() => {
@@ -37,6 +44,13 @@ export class StatsPlacesScatter {
     return isPlacesProfile(model) && model.points.length >= MIN_PLACES ? model : null;
   });
   protected readonly title = computed(() => this.i18n.t('STATS.SECTION.PLACES_SCATTER'));
+  /** The CSV of the stores of the scatter. */
+  protected readonly csv = computed<CardCsv | null>(() => {
+    const profile = this.profile();
+    return profile === null
+      ? null
+      : { tables: [placesScatterTable(this.title(), profile.points, this.texts)] };
+  });
   protected readonly quantity = (value: number): string => this.format.quantity(value);
 
   protected readonly chart = computed<ChartData>(() => {

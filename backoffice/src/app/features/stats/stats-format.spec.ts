@@ -322,6 +322,16 @@ describe('StatsFormat', () => {
       expect(format.range({ from: '2026-11-01', to: '2026-11-24' })).toBe(
         '[STATS.COMPARISON.RANGE]',
       );
+      const t = vi.spyOn(TestBed.inject(I18nService), 't');
+      format.range({ from: '2026-11-01', to: '2026-11-24' });
+      expect(t).toHaveBeenLastCalledWith('STATS.COMPARISON.RANGE', { from: '01/11', to: '24/11' });
+      // A period over two years says them: the year before a year long period would read the same.
+      format.range({ from: '2025-12-01', to: '2026-11-30' });
+      expect(t).toHaveBeenLastCalledWith('STATS.COMPARISON.RANGE', {
+        from: '01/12/2025',
+        to: '30/11/2026',
+      });
+      t.mockRestore();
       expect(format.decimalSeparator()).toBe(',');
       expect(format.time('2026-11-24T14:02:00.000Z', 'Europe/Rome')).toBe('15:02');
       backend().expectOne(`${API}${URL}`).flush({ data: [] });

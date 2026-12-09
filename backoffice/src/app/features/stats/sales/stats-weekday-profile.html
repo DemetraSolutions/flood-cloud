@@ -3,6 +3,7 @@
   [title]="title()"
   [expected]="daily()"
   [ready]="profile() !== null"
+  [csv]="csv()"
 >
   @if (profile()) {
     <p class="note">{{ 'STATS.WEEKDAY_PROFILE.NOTE' | t }}</p>

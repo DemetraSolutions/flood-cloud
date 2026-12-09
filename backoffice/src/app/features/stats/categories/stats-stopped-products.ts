@@ -2,6 +2,9 @@ import { Component, computed, inject } from '@angular/core';
 import { I18nService } from '../../../core/i18n/i18n.service';
 import { TPipe } from '../../../core/i18n/t-pipe';
 import { WidgetCard, WidgetCardState } from '../../../shared/ui/widget-card/widget-card';
+import { injectStatsCardCsv } from '../stats-card-csv';
+import { stoppedProductsTables } from '../stats-card-tables';
+import { CsvTexts } from '../stats-export-tables';
 import { StatsExtractionStatus } from '../stats-extraction-status';
 import { StatsFilters } from '../stats-filters';
 import { StatsFormat } from '../stats-format';
@@ -43,6 +46,11 @@ export class StatsStoppedProducts {
   private readonly filters = inject(StatsFilters);
   private readonly format = inject(StatsFormat);
   private readonly i18n = inject(I18nService);
+  private readonly texts: CsvTexts = {
+    t: (key, params) => this.i18n.t(key, params),
+    format: this.format,
+  };
+  private readonly saveCsv = injectStatsCardCsv();
 
   protected readonly stats = injectStatsRequest<AnyViewResponse>('stats/views/stream', () => {
     const body = this.filters.body();
@@ -80,6 +88,26 @@ export class StatsStoppedProducts {
       ? 'empty'
       : 'ready';
   });
+
+  /** The card offers its CSV once it shows stopped products. */
+  protected readonly exportable = computed(
+    () =>
+      !this.waiting() && this.error() === null && (this.result()?.products.length ?? 0) > 0,
+  );
+
+  /** Saves the CSV: the three figures and the products, the file saying the days of the previous period. */
+  protected exportCsv(): void {
+    const result = this.result()!;
+    this.saveCsv(this.title(), stoppedProductsTables(result, this.texts), {
+      days: viewAnswerOf(this.stats.response()!).meta.period,
+      header: [
+        {
+          label: this.i18n.t('STATS.CARD.CSV_PREVIOUS_PERIOD'),
+          value: this.format.range(result.previousDays),
+        },
+      ],
+    });
+  }
 
   /** The note: the definition and the days of the previous period. */
   protected readonly note = computed(() =>

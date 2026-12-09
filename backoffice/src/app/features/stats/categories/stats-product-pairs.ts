@@ -2,6 +2,9 @@ import { Component, computed, inject } from '@angular/core';
 import { I18nService } from '../../../core/i18n/i18n.service';
 import { TPipe } from '../../../core/i18n/t-pipe';
 import { WidgetCard, WidgetCardState } from '../../../shared/ui/widget-card/widget-card';
+import { injectStatsCardCsv } from '../stats-card-csv';
+import { productPairsTable } from '../stats-card-tables';
+import { CsvTexts } from '../stats-export-tables';
 import { StatsExtractionStatus } from '../stats-extraction-status';
 import { StatsFilters } from '../stats-filters';
 import { StatsFormat } from '../stats-format';
@@ -42,6 +45,11 @@ export class StatsProductPairs {
   private readonly filters = inject(StatsFilters);
   private readonly format = inject(StatsFormat);
   private readonly i18n = inject(I18nService);
+  private readonly texts: CsvTexts = {
+    t: (key, params) => this.i18n.t(key, params),
+    format: this.format,
+  };
+  private readonly saveCsv = injectStatsCardCsv();
 
   protected readonly stats = injectStatsRequest<AnyViewResponse>('stats/views/stream', () => {
     const body = this.filters.body();
@@ -81,6 +89,18 @@ export class StatsProductPairs {
       ? 'empty'
       : 'ready';
   });
+
+  /** The card offers its CSV once it shows pairs. */
+  protected readonly exportable = computed(
+    () => !this.waiting() && this.error() === null && (this.result()?.pairs.length ?? 0) > 0,
+  );
+
+  /** Saves the CSV: a row per pair of products. */
+  protected exportCsv(): void {
+    this.saveCsv(this.title(), [productPairsTable(this.title(), this.result()!, this.texts)], {
+      days: viewAnswerOf(this.stats.response()!).meta.period,
+    });
+  }
 
   /** The note: the sales and the products read, and the fewest sales of a pair. */
   protected readonly note = computed(() => {

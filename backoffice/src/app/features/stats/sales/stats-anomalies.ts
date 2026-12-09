@@ -2,7 +2,10 @@ import { Component, computed, inject } from '@angular/core';
 import { I18nService } from '../../../core/i18n/i18n.service';
 import { TPipe } from '../../../core/i18n/t-pipe';
 import { EmptyState } from '../../../shared/ui/empty-state/empty-state';
+import { CardCsv } from '../stats-card-csv';
+import { anomaliesTable } from '../stats-card-tables';
 import { ChangeTexts } from '../stats-compare';
+import { CsvTexts } from '../stats-export-tables';
 import { StatsFilters } from '../stats-filters';
 import { StatsFormat } from '../stats-format';
 import { isDailyGrain } from '../stats-grain';
@@ -31,6 +34,10 @@ export class StatsAnomalies {
   private readonly i18n = inject(I18nService);
   private readonly filters = inject(StatsFilters);
   private readonly request = inject(STATS_REQUEST);
+  private readonly texts: CsvTexts = {
+    t: (key, params) => this.i18n.t(key, params),
+    format: this.format,
+  };
 
   /** The page reads its days one by one: the view only exists by day. */
   protected readonly daily = computed(() =>
@@ -39,6 +46,14 @@ export class StatsAnomalies {
   /** The anomalies of the answer with their threshold, `null` when it has none (an older server, nothing to show). */
   protected readonly found = computed(() => anomaliesOf(this.request.model()));
   protected readonly title = computed(() => this.i18n.t('STATS.SECTION.ANOMALIES'));
+
+  /** The CSV of the anomalous days, `null` when there is none. */
+  protected readonly csv = computed<CardCsv | null>(() => {
+    const found = this.found();
+    return found === null || found.anomalies.length === 0
+      ? null
+      : { tables: [anomaliesTable(this.title(), found, this.texts)] };
+  });
 
   /** The note: what an anomalous day is, by the numbers of the server. */
   protected readonly note = computed(() => {

@@ -8,6 +8,7 @@ import { I18nService } from '../app/core/i18n/i18n.service';
 import { ReferenceStore } from '../app/core/reference/reference-store';
 import { CHART_RUNTIME } from '../app/shared/ui/chart/chart-runtime';
 import { Comparison, CompareResult, CompareRow } from '../app/features/stats/compare/compare-views';
+import { StatsExportApi } from '../app/features/stats/stats-export-api';
 import { Guide } from '../app/features/stats/stats-guides';
 import { StatsCompareMeta, StatsCompareResponse } from '../app/features/stats/stats-compare';
 import {
@@ -27,6 +28,7 @@ import {
   YearSeasonality,
 } from '../app/features/stats/stats-views';
 import { StatsMeta, StatsResponse, StatsResult, StatsRow } from '../app/features/stats/stats.types';
+import { STATS_PARALLEL_READS } from '../app/features/stats/stats-request-gate';
 import { API, backend, provideApiTesting } from './api';
 import { signIn } from './session';
 
@@ -206,6 +208,8 @@ export async function openStats(
     providers: [
       ...provideApiTesting(),
       charts.provider,
+      // The pages answer their requests in any order: the turns are tested in `stats-request-gate.spec.ts` and `stats-query.spec.ts`.
+      { provide: STATS_PARALLEL_READS, useValue: Number.POSITIVE_INFINITY },
       ...(options.providers ?? []),
       {
         provide: ReferenceStore,
@@ -775,4 +779,28 @@ export function cardControl(root: Element, label: string): HTMLSelectElement | n
     (one) => one.querySelector('span')!.textContent!.trim() === label,
   );
   return control?.querySelector('select') ?? null;
+}
+
+/**
+ * Stands for the saving of the files of the statistics, so a test reads what a card exports without
+ * the browser downloading it.
+ */
+export function csvSaver() {
+  const saveText = vi.fn();
+  return {
+    /** Goes in the `providers` of {@link openStats}. */
+    provider: { provide: StatsExportApi, useValue: { saveText } } as Provider,
+    /** How many files were saved. */
+    count: () => saveText.mock.calls.length,
+    /** The last file saved: its type, its name and its lines. */
+    saved: () => {
+      const [text, type, name] = saveText.mock.calls.at(-1) as [string, string, string];
+      return { type, name, lines: text.split('\r\n') };
+    },
+  };
+}
+
+/** The "Esporta CSV" button of the card in `root` (`null` while it has none). */
+export function cardCsvButton(root: Element): HTMLButtonElement | null {
+  return root.querySelector<HTMLButtonElement>('fc-widget-card .actions > button');
 }
