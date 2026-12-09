@@ -2,14 +2,14 @@ name: backend
 
 # When it runs (development happens on `development`, where no CI runs):
 #   - pull request to main touching backend/, the shared FatturaPA package (fatturapa/, which the backend imports for the XML of
-#     the electronic invoices of the documents), this file or the verifier of the internal token of the statistics service
-#     (the backend tests sign tokens and check them with that very code): tests only;
+#     the electronic invoices of the documents), this file or the sources of the statistics service
+#     (the contract tests of the backend import them: the verifier of the internal token, the catalog, the views, the CRM rules): tests only;
 #   - push to main touching backend/, fatturapa/ or this file: tests, then build, push and deploy to GKE;
 #   - by hand (workflow_dispatch): tests; the deploy only when started on main.
 on:
   pull_request:
     branches: [main]
-    paths: ["backend/**", "fatturapa/**", "stats-service/src/auth/**", "stats-service/src/crm/paths.ts", "stats-service/src/crm/catalog.ts", ".github/workflows/backend.yml"]
+    paths: ["backend/**", "fatturapa/**", "stats-service/src/**", "stats-service/package-lock.json", ".github/workflows/backend.yml"]
   push:
     branches: [main]
     paths: ["backend/**", "fatturapa/**", ".github/workflows/backend.yml"]
@@ -45,9 +45,19 @@ jobs:
         with:
           node-version: "24.22.2"
           cache: npm
-          cache-dependency-path: backend/package-lock.json
+          cache-dependency-path: |
+            backend/package-lock.json
+            stats-service/package-lock.json
 
       - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      # The contract tests of the backend import source files of the statistics service (the
+      # catalog, the views, the CRM rules), so that the two sides cannot drift apart. Those files
+      # import the packages of the service, which are resolved from stats-service/node_modules:
+      # without them the typecheck fails with "Cannot find module 'mongodb'".
+      - name: Install the dependencies of the statistics service (contract tests)
+        working-directory: stats-service
         run: npm ci --ignore-scripts
 
       # The default image of compose.yaml (mongo 8.2, pinned by digest). Atlas runs 8.0, but
