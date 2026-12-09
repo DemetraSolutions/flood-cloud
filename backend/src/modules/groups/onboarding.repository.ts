@@ -7,6 +7,7 @@ import { createSalesKeyIndex } from '../sales/sales.key-index.ts';
 import { createDocumentsIndexes } from '../documents/documents.indexes.ts';
 import { createStatsIndexes } from '../stats/stats.indexes.ts';
 import { createTableStatesIndexes } from '../store-table-states/store-table-states.indexes.ts';
+import { createIntegrationOrdersIndexes } from '../store-integration-orders/store-integration-orders.indexes.ts';
 import { createStockOriginIndex } from '../stock/stock.indexes.ts';
 import { createNumberingIndexes } from '../document-numbering/numbering.indexes.ts';
 import { groupCreationDatabase } from '../../shared/security/scope/group-access.ts';
@@ -97,6 +98,8 @@ export interface OnboardingRepository {
    * @param access The creation access.
    */
   createTableStatesIndexes(principal: AuthPrincipal, access: GroupAccess): Promise<void>;
+  /** Creates the indexes of the orders of the integrations (step OI), so the first order of the customer finds them. */
+  createIntegrationOrdersIndexes(principal: AuthPrincipal, access: GroupAccess): Promise<void>;
 }
 
 /**
@@ -148,6 +151,10 @@ export function createOnboardingRepository(databases: Databases, logger: Logger)
 
     createTableStatesIndexes: async (principal, access) => {
       await createTableStatesIndexes(groupCreationDatabase(principal, access, databases), access.groupId, logger);
+    },
+
+    createIntegrationOrdersIndexes: async (principal, access) => {
+      await createIntegrationOrdersIndexes(groupCreationDatabase(principal, access, databases), access.groupId, logger);
     },
   };
 }

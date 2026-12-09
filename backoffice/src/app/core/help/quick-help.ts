@@ -137,6 +137,7 @@ export const QUICK_HELP: Readonly<Record<string, QuickHelp>> = {
   'documents-tickets': quickHelp('documents-tickets', 3, { chapter: 'documenti-chiusure-turni-ticket', section: 'i-ticket-buoni-pasto' }),
   'documents-receipts-invoices': quickHelp('documents-receipts-invoices', 4, { chapter: 'documenti-corrispettivi' }),
   'rooms-log': quickHelp('rooms-log', 4, { chapter: 'registro-sale' }),
+  'integration-orders': quickHelp('integration-orders', 4, { chapter: 'ordini-integrazioni' }),
   'catalog-import-export': quickHelp('catalog-import-export', 4, {
     chapter: 'strumenti-importazione-esportazione',
     section: 'catalogo-prodotti',

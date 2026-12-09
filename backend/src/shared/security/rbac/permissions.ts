@@ -38,6 +38,7 @@ export const PERMISSIONS = Object.freeze({
   PLACES_DELETE: 'places:delete',
   TABLE_STATES_READ: 'tableStates:read',
   TABLE_STATES_CLEAR: 'tableStates:clear',
+  INTEGRATION_ORDERS_READ: 'integrationOrders:read',
   USERS_READ: 'users:read',
   USERS_CREATE: 'users:create',
   USERS_UPDATE: 'users:update',

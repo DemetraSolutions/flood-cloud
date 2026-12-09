@@ -246,6 +246,14 @@ import type { WarehouseDeps } from './modules/warehouse/warehouse.service.ts';
 import { createStockService } from './modules/stock/stock.service.ts';
 import { createStoreTableStatesController } from './modules/store-table-states/store-table-states.controller.ts';
 import { createTableStatesIndexGuard } from './modules/store-table-states/store-table-states.indexes.ts';
+import { createIntegrationOrdersController } from './modules/integration-orders/integration-orders.controller.ts';
+import { createIntegrationOrdersRepository } from './modules/integration-orders/integration-orders.repository.ts';
+import { createIntegrationOrdersRoutes } from './modules/integration-orders/integration-orders.routes.ts';
+import { createIntegrationOrdersService } from './modules/integration-orders/integration-orders.service.ts';
+import { createStoreIntegrationOrdersController } from './modules/store-integration-orders/store-integration-orders.controller.ts';
+import { createIntegrationOrdersIndexGuard } from './modules/store-integration-orders/store-integration-orders.indexes.ts';
+import { createStoreIntegrationOrdersRoutes } from './modules/store-integration-orders/store-integration-orders.routes.ts';
+import { createStoreIntegrationOrdersService } from './modules/store-integration-orders/store-integration-orders.service.ts';
 import { createStoreTableStatesRoutes } from './modules/store-table-states/store-table-states.routes.ts';
 import { createStoreTableStatesService } from './modules/store-table-states/store-table-states.service.ts';
 import { createStoreSalesController } from './modules/store-sales/store-sales.controller.ts';
@@ -1026,6 +1034,8 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
       ...createTableStatesRoutes(createTableStatesController(createTableStatesService({ repository: createTableStatesRepository(databases), activityLog })), rules),
       // The rooms log (read only): the legacy log of the operations on the tables, its list and its CSV export.
       ...createRoomsLogRoutes(createRoomsLogController(createRoomsLogService({ repository: createRoomsLogRepository(databases) }), now), rules),
+      // The orders of the integrations (step OI), read only.
+      ...createIntegrationOrdersRoutes(createIntegrationOrdersController(createIntegrationOrdersService({ repository: createIntegrationOrdersRepository(databases), users }))),
       // The statistics (step ST4): the proxy to the statistics service and the UM elevation of the session.
       ...createStatsRoutes(
         createStatsController(statsService, logger),
@@ -1059,6 +1069,8 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
       // The report "receipts and invoices" of a month (step DOC11a), calculated by the server from the closures, the receipts and the documents; read only.
       ...createReceiptsInvoicesRoutes(createReceiptsInvoicesController(createReceiptsInvoicesService({ repository: createReceiptsInvoicesRepository(databases) })), rules),
       ...createStorePosRecordsRoutes(createStorePosRecordsController(createStorePosRecordsService({ databases, indexes: posRecordIndexes, activityLog, logger, storeUsers: storeContextService, now })), rules.storeSalesWritePerStore),
+      // The orders of the integrations of the server of a point of sale (step OI): read, create or replace, take in charge and delete the orders of its place.
+      ...createStoreIntegrationOrdersRoutes(createStoreIntegrationOrdersController(createStoreIntegrationOrdersService({ databases, indexes: createIntegrationOrdersIndexGuard(databases, logger, now), now })), rules.storeIntegrationOrdersWritePerStore),
       ...createTobaccosRoutes(tobaccos, rules, idempotency),
       ...createCatalogXlsxRoutes(catalogXlsx, idempotency),
       ...createWorkbookRoutes({ exportSegment: CONTACTS_EXPORT_SEGMENT, importSegment: CONTACTS_IMPORT_SEGMENT, bucket: 'contacts', read: 'contacts:export', write: 'contacts:import', exportsPerHour: 5 }, contactsXlsx, idempotency),

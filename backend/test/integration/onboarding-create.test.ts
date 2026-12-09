@@ -180,7 +180,7 @@ describe('POST /v1/groups: the customer', () => {
       assert.deepEqual([department['groupId'], department['status'], department['trash'], department['placesAvailability'], department['medias'], department['description']], [groupId, true, false, [], { images: {} }, { it: '' }]);
       assert.ok(department['insertDate'] instanceof Date && department['updateDate'] instanceof Date);
     }
-    assert.deepEqual((await groupDb(groupId).listCollections().toArray()).map((collection) => collection.name).sort(), ['companies', 'document_counters', 'documents', 'fidelity_cards', 'logs_rooms', 'places', 'pos_gameswin', 'products_departments', 'rooms', 'sales', 'sales_tombstones', 'warehouse']);
+    assert.deepEqual((await groupDb(groupId).listCollections().toArray()).map((collection) => collection.name).sort(), ['companies', 'document_counters', 'documents', 'fidelity_cards', 'integration_orders', 'logs_rooms', 'places', 'pos_gameswin', 'products_departments', 'rooms', 'sales', 'sales_tombstones', 'warehouse']);
     // The sales collection has the index of the purchases of a customer, the ones of the key and of the statistics (the partial one of the CRM included), and nothing else but `_id`.
     const salesIndexes = await groupDb(groupId).collection('sales').indexes();
     assert.deepEqual(salesIndexes.map((index) => [index.name, index.key]), [['_id_', { _id: 1 }], ['customer._id_1_date_-1', { 'customer._id': 1, date: -1 }], ['floodCloud.key_1', { 'floodCloud.key': 1 }], ['timestampId_1', { timestampId: 1 }], ['placeId_1_date_1', { placeId: 1, date: 1 }], ['customer._id_1_date_1', { 'customer._id': 1, date: 1 }]]);

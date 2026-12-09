@@ -261,6 +261,8 @@ export function createOnboardingService(deps: OnboardingServiceDeps): Onboarding
       await repository.createDocumentsIndexes(principal, access);
       // And the indexes of the state of the tables (step TV3), so the first bill of the customer finds them.
       await repository.createTableStatesIndexes(principal, access);
+      // And the indexes of the orders of the integrations (step OI), so the first order of the customer finds them.
+      await repository.createIntegrationOrdersIndexes(principal, access);
 
       const context = { actor: actorOf(principal), groupId, requestId: client.requestId, ...(client.ip === null ? {} : { ip: client.ip }) };
       await recordDataChange(activityLog, {

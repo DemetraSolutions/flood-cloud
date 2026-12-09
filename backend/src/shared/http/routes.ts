@@ -77,7 +77,7 @@ export const STORE_PATH_PARAMETERS = Object.freeze(['productId', 'categoryId', '
  * lower case letters and digits the legacy generates, with an optional suffix of a subtable) and the ids the till makes of a cash shift and of a work shift (`/store-context/shifts/:shiftId`, `/store-context/workshifts/:workshiftId`, step DOC10a). A route that has one **declares** it, with the schema
  * that judges it, in `text` of its auth: the builder validates it (`422` with the name of the parameter) next to the ids, before the body is read, and refuses at start-up a text parameter in the path that has no schema declared.
  */
-export const STORE_TEXT_PATH_PARAMETERS = Object.freeze(['code', 'tableId', 'shiftId', 'workshiftId'] as const);
+export const STORE_TEXT_PATH_PARAMETERS = Object.freeze(['code', 'tableId', 'shiftId', 'workshiftId', 'orderId'] as const);
 
 /** A text path parameter a store route may declare. */
 export type StoreTextParameter = (typeof STORE_TEXT_PATH_PARAMETERS)[number];

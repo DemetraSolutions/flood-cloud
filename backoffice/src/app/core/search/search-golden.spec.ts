@@ -340,6 +340,13 @@ const GOLDEN: readonly Golden[] = [
   ['spostamento prodotti', 'rooms-log', 3],
   ['attività degli operatori', 'rooms-log', 3],
   ['esportare il registro sale', 'rooms-log-export', 3],
+  ['ordini delle integrazioni', 'integration-orders'],
+  ['ordini delivery', 'integration-orders', 3],
+  ['ordini asporto', 'integration-orders', 3],
+  ['self-ordering', 'integration-orders', 3],
+  ['ordini di yellgo', 'integration-orders', 3],
+  ['consegne a domicilio', 'integration-orders', 3],
+  ['ordini ricevuti dal punto vendita', 'integration-orders', 3],
 
   // Actions explained on their own by the manual
   ['eliminare definitivamente un utente', 'users-delete'],

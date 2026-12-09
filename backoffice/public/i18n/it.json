@@ -125,7 +125,8 @@
     "DEFERRED_INVOICES": "Fatture differite",
     "WAREHOUSE_STOCK_AT_DATE": "Inventario a data",
     "WAREHOUSE_MOVEMENTS_PRINT": "Stampa movimenti",
-    "ROOMS_LOG": "Registro sale"
+    "ROOMS_LOG": "Registro sale",
+    "INTEGRATION_ORDERS": "Ordini delle integrazioni"
   },
   "THEME": {
     "SYSTEM": "Automatico (segue il sistema)",
@@ -3881,6 +3882,124 @@
       "INTERRUPTED": "La pulizia non è stata completata in tempo: alcuni conti potrebbero essere già stati eliminati. Aggiorna l'elenco e riprova."
     }
   },
+  "INTEGRATION_ORDERS": {
+    "TITLE": "Ordini delle integrazioni",
+    "HINT": "Gli ordini che le integrazioni (ordinazione al tavolo, consegna a domicilio, asporto) hanno inviato ai punti vendita, dal più recente. L'elenco non si aggiorna da solo: usa «Aggiorna».",
+    "RETENTION": "Gli ordini già ricevuti dal punto vendita vengono rimossi dopo circa 3 giorni.",
+    "REFRESH": "Aggiorna",
+    "LOAD_ERROR": "Impossibile caricare gli ordini",
+    "TOO_SLOW": "Il server non ha risposto in tempo. Riprova tra poco o restringi i filtri.",
+    "EMPTY": "Nessun ordine",
+    "EMPTY_MESSAGE": "Con questi filtri non ci sono ordini. Gli ordini già ricevuti dal punto vendita vengono rimossi dopo circa 3 giorni.",
+    "OPEN_LABEL": "Apri l'ordine del {date}, punto vendita {place}",
+    "PERIOD_ORDER": "La data finale è precedente a quella iniziale.",
+    "FILTER": {
+      "COMPANY": "Azienda",
+      "ALL_COMPANIES": "Tutte le aziende",
+      "PLACE": "Punto vendita",
+      "ALL_PLACES": "Tutti i punti vendita",
+      "PROVIDER": "Provider",
+      "PROVIDER_HINT": "Per esempio il nome dell'integrazione.",
+      "PROVIDER_INVALID": "Solo lettere minuscole, cifre, trattino e trattino basso (massimo 40 caratteri).",
+      "STATUS": "Stato",
+      "ALL_STATUSES": "Tutti gli stati",
+      "TYPE": "Tipo",
+      "ALL_TYPES": "Tutti i tipi",
+      "FROM": "Dal",
+      "TO": "Al"
+    },
+    "STATUS": {
+      "new": "Nuovo",
+      "received": "Ricevuto",
+      "canceled": "Annullato"
+    },
+    "TYPE": {
+      "table": "Al tavolo",
+      "delivery": "Consegna/asporto"
+    },
+    "OUTCOME": {
+      "applied": "Applicato",
+      "discarded": "Scartato",
+      "error": "Errore"
+    },
+    "COLUMN": {
+      "DATE": "Data",
+      "PLACE": "Punto vendita",
+      "PROVIDER": "Provider",
+      "REFERENCE": "Riferimento",
+      "TYPE": "Tipo",
+      "CUSTOMER": "Cliente",
+      "STATUS": "Stato",
+      "TOTAL": "Totale dichiarato"
+    },
+    "DETAIL": {
+      "TITLE": "Ordine",
+      "BACK": "Torna all'elenco",
+      "GONE_TITLE": "L'ordine non è più disponibile",
+      "GONE": "L'ordine non è più disponibile: il punto vendita lo ha ricevuto e il sistema lo ha rimosso, oppure non rientra nei tuoi punti vendita. Torna all'elenco per vedere gli ordini aggiornati.",
+      "LOAD_ERROR": "Impossibile caricare l'ordine",
+      "HEAD": "Ordine",
+      "STORE_ORDER_ID": "Identificativo del punto vendita",
+      "PRICE_LIST": "Listino",
+      "PREPAID": "Pagato in anticipo",
+      "NOTE": "Nota",
+      "CUSTOMER": "Cliente",
+      "NO_CUSTOMER": "L'ordine non indica il cliente.",
+      "DELIVERY": "Consegna",
+      "LINES": "Righe dell'ordine",
+      "LINES_TRUNCATED": "Mostrate {shown} righe su {total}: le altre non si vedono qui.",
+      "NO_LINES": "Nessuna riga",
+      "NO_LINES_MESSAGE": "L'ordine non ha righe da mostrare.",
+      "TOTALS": "Importi",
+      "GROSS": "Lordo",
+      "DISCOUNT": "Sconto",
+      "TOTAL_NOTE": "È il totale dichiarato dall'ordine. La cassa può calcolare un importo diverso (sconto di listino, prodotti non in catalogo, sconto ricalcolato sull'intero tavolo). Se l'ordine è incompleto il totale non è disponibile.",
+      "PAYMENTS": "Pagamenti",
+      "NO_PAYMENTS": "Nessun pagamento",
+      "NO_PAYMENTS_MESSAGE": "L'ordine non ha pagamenti registrati.",
+      "PAID": "Pagato",
+      "RECEIPT": "Presa in carico"
+    },
+    "CUSTOMER": {
+      "NAME": "Nome",
+      "TELEPHONE": "Telefono",
+      "EMAIL": "E-mail",
+      "ADDRESS": "Indirizzo",
+      "FIDELITY": "Carta fedeltà"
+    },
+    "DELIVERY": {
+      "DATE": "Data di consegna",
+      "TABLE": "Tavolo",
+      "TYPE": "Tipo di consegna",
+      "PROVIDER": "Corriere",
+      "PROVIDED_BY": "Fornito da",
+      "REFERENCE": "Riferimento del corriere"
+    },
+    "LINE": {
+      "NAME": "Prodotto",
+      "QUANTITY": "Quantità",
+      "PRICE": "Prezzo",
+      "VARIANTS": "Varianti",
+      "NOT_FOUND": "Prodotto non trovato"
+    },
+    "VARIANT": {
+      "p": "Aggiunta",
+      "m": "Senza",
+      "i": "Nota"
+    },
+    "PAYMENT": {
+      "DATE": "Data",
+      "TYPE": "Tipo",
+      "CHANNEL": "Canale",
+      "AMOUNT": "Importo"
+    },
+    "RECEIPT": {
+      "RECEIVED_AT": "Presa in carico il",
+      "OUTCOME": "Esito",
+      "REASON": "Motivo",
+      "UPDATED_AT": "Ultima modifica"
+    }
+  },
   "TOBACCO_SYNC": {
     "TITLE": "Sincronizza tabacchi",
     "HINT": "Porta il listino nazionale dei tabacchi nei prodotti del gruppo: crea i tabacchi nuovi, aggiorna quelli esistenti e disattiva quelli usciti dal listino.",
@@ -4476,6 +4595,13 @@
       "P2": "La pagina **non si aggiorna da sola**: usa **Aggiorna** per leggere di nuovo. Aprendo un conto vedi nota, operatore, cliente e righe con le loro varianti. Se un punto vendita lo ha chiuso o aggiornato nel frattempo, il conto non è più disponibile e si torna all'elenco.",
       "P3": "Un conto che il punto vendita non salva da più di due giorni è segnalato come **fermo**: può essere rimasto aperto per errore. Nessun conto si cancella da solo.",
       "P4": "I conti si aggiornano solo quando il punto vendita salva di nuovo un tavolo. Le operazioni sullo stato dei tavoli e i loro effetti sono spiegati nel manuale."
+    },
+    "INTEGRATION_ORDERS": {
+      "TITLE": "Ordini delle integrazioni",
+      "P1": "Qui vedi gli **ordini** che le integrazioni (ordinazione al tavolo, consegna a domicilio, asporto) hanno inviato ai punti vendita. La pagina è di **sola lettura** e non si aggiorna da sola: usa **Aggiorna**.",
+      "P2": "Lo **stato** è *Nuovo* (il punto vendita non lo ha ancora preso), *Ricevuto* o *Annullato*. Puoi filtrare per azienda, punto vendita, provider, stato, tipo e periodo.",
+      "P3": "Il **totale** è quello **dichiarato dall'ordine**: la cassa può calcolare un importo diverso (sconti di listino, prodotti non in catalogo, sconto ricalcolato sul tavolo).",
+      "P4": "Gli ordini già ricevuti dal punto vendita vengono **rimossi dopo circa 3 giorni**: un ordine già ricevuto può non esserci più."
     },
     "PROMOTIONS": {
       "TITLE": "Promozioni",

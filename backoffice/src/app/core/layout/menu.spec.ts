@@ -94,6 +94,7 @@ describe('visibleMenu', () => {
       'stats',
       'table-states',
       'rooms-log',
+      'integration-orders',
       'crm',
       'promotions',
       'tools',
@@ -222,6 +223,34 @@ describe('visibleMenu', () => {
     expect(idsFor(allowAll, (f) => f !== 'rooms', true)).not.toContain('rooms-log');
     expect(idsFor(allowAll, allowAll, false)).not.toContain('rooms-log');
     expect(GROUP_TARGETS.has('rooms-log')).toBe(true);
+  });
+
+  it('shows the orders of the integrations only with integrationOrders:read and a working group', () => {
+    expect(MENU.find((i) => i.id === 'integration-orders')).toMatchObject({
+      labelKey: 'MENU.INTEGRATION_ORDERS',
+      route: '/groups',
+      groupPath: 'integration-orders',
+      permission: 'integrationOrders:read',
+      requiresGroup: true,
+    });
+    expect(MENU.find((i) => i.id === 'integration-orders')?.feature).toBeUndefined();
+    const idsFor = (
+      can: (p: string) => boolean,
+      feature: (f: string) => boolean,
+      hasGroup: boolean,
+    ) => ids(visibleMenu(MENU, can, feature, undefined, hasGroup));
+    expect(
+      idsFor(
+        (p) => p === 'integrationOrders:read',
+        () => false,
+        true,
+      ),
+    ).toContain('integration-orders');
+    expect(idsFor((p) => p !== 'integrationOrders:read', allowAll, true)).not.toContain(
+      'integration-orders',
+    );
+    expect(idsFor(allowAll, allowAll, false)).not.toContain('integration-orders');
+    expect(GROUP_TARGETS.has('integration-orders')).toBe(true);
   });
 
   it('shows the statistics only with stats:read and a working group, with a child per page', () => {
@@ -940,6 +969,7 @@ describe('visibleMenu', () => {
       'stats',
       'table-states',
       'rooms-log',
+      'integration-orders',
       'crm',
       'promotions',
     ];

@@ -546,6 +546,35 @@ export const WAREHOUSE_OWNED_FIELDS: readonly string[] = Object.freeze(['type', 
 export const ROOMS_OWNED_FIELDS: readonly string[] = Object.freeze([...CHECKOUT_KEYS, 'companyId', 'placeId', 'floodCloud']);
 
 /**
+ * Fields of the legacy `integration_orders` documents (the orders of the integrations, step OI) this backend writes: what the store's server sends when it creates or replaces an order (the identity and the references, the table or the delivery, the customer, the
+ * note, the prepayment, the discount, the lines with their variants and the payments), the two dates the legacy keeps (`insertDate` at the creation, `updateDate` at every write), the flags `received` and `canceled` (written as `true` or left out, like the legacy does),
+ * and `floodCloud`, the container of the fields of this backend (`key`, `storeOrderId`, `receivedAt`, `outcome`, `reason`) the legacy neither reads nor rewrites. `requestRaw`, the request as the provider sent it, is never read or written.
+ */
+export const INTEGRATION_ORDERS_OWNED_FIELDS: readonly string[] = Object.freeze([
+  'placeId',
+  'provider',
+  'reference',
+  'deliveryProviderReference',
+  'tableId',
+  'priceListId',
+  'deliveryDate',
+  'deliveryType',
+  'deliveryProvider',
+  'providedProvider',
+  'customer',
+  'note',
+  'prepaid',
+  'discountValue',
+  'products',
+  'payments',
+  'insertDate',
+  'updateDate',
+  'received',
+  'canceled',
+  'floodCloud',
+]);
+
+/**
  * Fields of the legacy `sales` documents (step VS4) this backend writes: the whole sale as the legacy `insertOne` builds it (the names of the legacy: `userId`, `timestampId`, `customer`, `products`, the amounts, the totals, `fiscalReceiptInfo`, `fiscalState`, `sType`, the dates...),
  * what its amendment, return and cancellation change (`customer`, `fidelityCard`, the payments, `fiscalReceiptInfo`, `lotteryId`, `fiscalState`, `refund`, `returnedGoods`, `returnedGoodsValue`, `updateDate`) and `floodCloud`: the one container of the fields of this backend (key, check of the totals, anomalies, state
  * of the loyalty, operations, baseline of the legacy), which the legacy neither reads nor rewrites. `status` (a sale gathered in a deferred invoice) is the legacy's and the invoices', never written here. The lines of a sale are never changed after the insert.
@@ -780,6 +809,8 @@ export const COLLECTIONS = {
     calendar: { ownership: 'legacy-read' },
     // The state of the tables (step TV): one document per table with an open bill, the complete bill as the point of sale keeps it (`table.originalTable.roomId` and `.id` point at `places.rooms[].id` and `.tables[].id`), with `companyId` and `placeId`. It is the operative state of the open bills (and the backup the point of sale restores them from), distinct from `places.rooms[]`, which is the configuration of the rooms and of their tables. The legacy `sync-status` rewrites it; this backend reads it and deletes the documents of one place (step TV2), and writes it with the store key (step TV3, `modules/store-table-states`). No index is declared here: the unique partial one on `floodCloud.key` and the supporting one are created at run time and at the onboarding (decision 7 of step TV).
     rooms: { ownership: 'legacy-write', ownedFields: ROOMS_OWNED_FIELDS },
+    // The orders of the integrations (step OI): the orders of delivery, take-away and self-ordering that the providers hand to the point of sale; the legacy `ms-integration-service` writes and removes them. The backoffice reads them; the store's server (store key) reads, creates or replaces, takes in charge and deletes the ones of its place. `requestRaw` is never read. No index is declared here: the unique partial one on `floodCloud.key` and the supporting one are created at run time and at the onboarding.
+    integration_orders: { ownership: 'legacy-write', ownedFields: INTEGRATION_ORDERS_OWNED_FIELDS },
     table_reservation: { ownership: 'legacy-read' },
     // The warehouse movements (step VS1): written only by the repository of the stock service, which inserts whole documents in the legacy shape (never changes or deletes one: a reversal is a new movement), read by the contacts repository to refuse the deletion of a contact. The unique index of the origins is created at run time (`modules/stock/stock.indexes.ts`), never declared here.
     warehouse: { ownership: 'legacy-write', ownedFields: WAREHOUSE_OWNED_FIELDS },

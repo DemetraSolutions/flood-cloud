@@ -1,0 +1,110 @@
+<fc-page-header [heading]="'INTEGRATION_ORDERS.TITLE' | t" helpId="integration-orders">
+  <ng-container fcPageActions>
+    <button
+      fc-button
+      variant="secondary"
+      type="button"
+      [loading]="entries.isLoading()"
+      (click)="refresh()"
+    >
+      {{ 'INTEGRATION_ORDERS.REFRESH' | t }}
+    </button>
+  </ng-container>
+</fc-page-header>
+<p class="hint">{{ 'INTEGRATION_ORDERS.HINT' | t }}</p>
+<p class="notice" role="note">{{ 'INTEGRATION_ORDERS.RETENTION' | t }}</p>
+
+<form class="filters" role="search" novalidate (submit)="$event.preventDefault()">
+  @if (showCompanyFilter()) {
+    <fc-select
+      [label]="'INTEGRATION_ORDERS.FILTER.COMPANY' | t"
+      [placeholder]="'INTEGRATION_ORDERS.FILTER.ALL_COMPANIES' | t"
+      [options]="companyOptions()"
+      [value]="companyValue()"
+      (valueChange)="onCompany($event)"
+    />
+  }
+  <fc-select
+    [label]="'INTEGRATION_ORDERS.FILTER.PLACE' | t"
+    [placeholder]="'INTEGRATION_ORDERS.FILTER.ALL_PLACES' | t"
+    [options]="placeOptions()"
+    [value]="placeValue()"
+    (valueChange)="onFilter({ placeId: $event || null })"
+  />
+  <fc-text-field
+    type="search"
+    autocapitalize="none"
+    spellcheck="false"
+    [label]="'INTEGRATION_ORDERS.FILTER.PROVIDER' | t"
+    [hint]="'INTEGRATION_ORDERS.FILTER.PROVIDER_HINT' | t"
+    [error]="providerError()"
+    [value]="providerText()"
+    (valueChange)="onProvider($event)"
+  />
+  <fc-select
+    [label]="'INTEGRATION_ORDERS.FILTER.STATUS' | t"
+    [placeholder]="'INTEGRATION_ORDERS.FILTER.ALL_STATUSES' | t"
+    [options]="statusOptions()"
+    [value]="statusValue()"
+    (valueChange)="onFilter({ status: $event || null })"
+  />
+  <fc-select
+    [label]="'INTEGRATION_ORDERS.FILTER.TYPE' | t"
+    [placeholder]="'INTEGRATION_ORDERS.FILTER.ALL_TYPES' | t"
+    [options]="typeOptions()"
+    [value]="typeValue()"
+    (valueChange)="onFilter({ type: $event || null })"
+  />
+  <fc-text-field
+    type="date"
+    [label]="'INTEGRATION_ORDERS.FILTER.FROM' | t"
+    [value]="fromDay() ?? ''"
+    (valueChange)="onFilter({ from: $event || null })"
+  />
+  <fc-text-field
+    type="date"
+    [label]="'INTEGRATION_ORDERS.FILTER.TO' | t"
+    [value]="toDay() ?? ''"
+    [error]="periodError()"
+    (valueChange)="onFilter({ to: $event || null })"
+  />
+</form>
+
+@if (entries.error()) {
+  <fc-error-state
+    [title]="'INTEGRATION_ORDERS.LOAD_ERROR' | t"
+    [message]="errorMessage()"
+    [requestId]="loadError()?.requestId ?? null"
+    (retry)="refresh()"
+  />
+} @else {
+  <fc-data-table
+    [caption]="'INTEGRATION_ORDERS.TITLE' | t"
+    [columns]="columns()"
+    [rows]="rows()"
+    [rowKey]="rowKey"
+    [rowHeader]="'insertedAt'"
+    [loading]="entries.isLoading()"
+    [sort]="tableSort()"
+    [emptyTitle]="'INTEGRATION_ORDERS.EMPTY' | t"
+    [emptyMessage]="'INTEGRATION_ORDERS.EMPTY_MESSAGE' | t"
+    (sortChange)="onSort($event)"
+  >
+    <ng-template fcCell="insertedAt" let-row>
+      <a [routerLink]="detailRoute(row)" [attr.aria-label]="openLabel(row)">{{ dateText(row) }}</a>
+    </ng-template>
+    <ng-template fcCell="status" let-row>
+      <fc-status-badge [tone]="tone(row)">{{ statusLabel(row) }}</fc-status-badge>
+    </ng-template>
+  </fc-data-table>
+
+  <fc-cursor-paginator
+    [limit]="pageSize()"
+    [nextCursor]="nextCursor()"
+    [hasPrevious]="cursorStack().length > 0"
+    [loading]="entries.isLoading()"
+    (previousPage)="onPrevious()"
+    (nextPage)="onNext($event)"
+    (limitChange)="onLimit($event)"
+  />
+}

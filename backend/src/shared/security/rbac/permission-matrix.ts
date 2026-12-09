@@ -34,7 +34,7 @@ export const CORE_MODULES: Readonly<Record<string, CoreModule>> = Object.freeze(
   users: { read: [P.USERS_READ], write: [P.USERS_CREATE, P.USERS_UPDATE, P.USERS_TRASH, P.USERS_DELETE] },
   companies: { read: [P.COMPANIES_READ], write: [P.COMPANIES_CREATE, P.COMPANIES_UPDATE, P.COMPANIES_TRASH, P.COMPANIES_DELETE] },
   // The state of the tables (step TV2, `doc/Tasks.md` 9-quindecies): `places.r` grants `tableStates:read` and `places.w` grants `tableStates:clear` (the cleaning of the open bills of a place), inside the ceiling of PSA, D, SA, CA and PA; never the employee, never the store key.
-  places: { read: [P.PLACES_READ, P.TABLE_STATES_READ], write: [P.PLACES_CREATE, P.PLACES_UPDATE, P.PLACES_TRASH, P.PLACES_DELETE, P.TABLE_STATES_CLEAR] },
+  places: { read: [P.PLACES_READ, P.TABLE_STATES_READ, P.INTEGRATION_ORDERS_READ], write: [P.PLACES_CREATE, P.PLACES_UPDATE, P.PLACES_TRASH, P.PLACES_DELETE, P.TABLE_STATES_CLEAR] },
   // Group-wide loyalty and catalog data kept in the group document (card types, points collections, prize catalogues; favorites and promotions): the legacy menus are governed by these two modules.
   // `fidelityCards:export` and `fidelityCards:import` (step K3, the XLSX workbook of the advanced cards) follow `fidelity.r` and `fidelity.w`, inside the ceiling of PSA, D and SA only.
   fidelity: { read: [P.FIDELITY_READ, P.FIDELITY_CARDS_EXPORT], write: [P.FIDELITY_UPDATE, P.FIDELITY_CARDS_IMPORT] },

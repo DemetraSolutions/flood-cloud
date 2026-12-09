@@ -738,6 +738,16 @@ export const MENU: readonly MenuItem[] = [
     feature: 'rooms',
   },
   {
+    // The orders the integrations (self-ordering, delivery) sent to the points of sale, read only.
+    id: 'integration-orders',
+    requiresGroup: true,
+    labelKey: 'MENU.INTEGRATION_ORDERS',
+    icon: 'cart',
+    route: '/groups',
+    groupPath: 'integration-orders',
+    permission: 'integrationOrders:read',
+  },
+  {
     id: 'crm',
     requiresGroup: true,
     labelKey: 'MENU.CRM',
