@@ -113,6 +113,7 @@ export const QUICK_HELP: Readonly<Record<string, QuickHelp>> = {
     section: 'leggere-l-elenco-delle-promozioni',
   }),
   'table-states': quickHelp('table-states', 4, { chapter: 'stato-tavoli' }),
+  'table-reservations': quickHelp('table-reservations', 4, { chapter: 'prenotazioni-tavoli' }),
   'catalog-import-export': quickHelp('catalog-import-export', 4, {
     chapter: 'strumenti-importazione-esportazione',
     section: 'catalogo-prodotti',

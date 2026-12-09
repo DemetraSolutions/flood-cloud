@@ -156,6 +156,8 @@ export interface Config {
   readonly rateLimitStoreSalesWritePerStore: number;
   /** Writes of the state of the tables (the bill of a table, its deletion) allowed to a store key per minute (`RATE_LIMIT_STORE_TABLE_STATES_WRITE_PER_STORE`): a till sends the bill again after every operation on a table. */
   readonly rateLimitStoreTableStatesWritePerStore: number;
+  /** Writes of the table reservations (the write and the deletion of one) allowed to a store key per minute (`RATE_LIMIT_STORE_TABLE_RESERVATIONS_WRITE_PER_STORE`): the point of sale sends one after every change. */
+  readonly rateLimitStoreTableReservationsWritePerStore: number;
   /** Creations of invoices (sales of type `invoice`) allowed to a store key per minute (`RATE_LIMIT_STORE_INVOICES_PER_STORE`): every invoice takes a number and may go to the send queue. */
   readonly rateLimitStoreInvoicesPerStore: number;
   /** Invoices a store key may create in a UTC day before an alert is raised (`STORE_INVOICE_ALERT_PER_DAY`). Nothing is refused. */
@@ -1102,6 +1104,7 @@ export function loadConfig(env: Env): Config {
   const rateLimitStoreCatalogWritePerStore = readInteger(env, issues, 'RATE_LIMIT_STORE_CATALOG_WRITE_PER_STORE', 120, 1, 1_000_000);
   const rateLimitStoreSalesWritePerStore = readInteger(env, issues, 'RATE_LIMIT_STORE_SALES_WRITE_PER_STORE', 600, 1, 1_000_000);
   const rateLimitStoreTableStatesWritePerStore = readInteger(env, issues, 'RATE_LIMIT_STORE_TABLE_STATES_WRITE_PER_STORE', 300, 1, 1_000_000);
+  const rateLimitStoreTableReservationsWritePerStore = readInteger(env, issues, 'RATE_LIMIT_STORE_TABLE_RESERVATIONS_WRITE_PER_STORE', 120, 1, 1_000_000);
   const rateLimitStoreInvoicesPerStore = readInteger(env, issues, 'RATE_LIMIT_STORE_INVOICES_PER_STORE', 60, 1, 1_000_000);
   const storeInvoiceAlertPerDay = readInteger(env, issues, 'STORE_INVOICE_ALERT_PER_DAY', 500, 1, 1_000_000);
   const storeCreditAlertPerOperation = readInteger(env, issues, 'STORE_CREDIT_ALERT_PER_OPERATION', 500, 1, 1_000_000_000);
@@ -1225,6 +1228,7 @@ export function loadConfig(env: Env): Config {
     rateLimitStoreCatalogWritePerStore === undefined ||
     rateLimitStoreSalesWritePerStore === undefined ||
     rateLimitStoreTableStatesWritePerStore === undefined ||
+    rateLimitStoreTableReservationsWritePerStore === undefined ||
     rateLimitStoreInvoicesPerStore === undefined ||
     storeInvoiceAlertPerDay === undefined ||
     storeCreditAlertPerOperation === undefined ||
@@ -1318,6 +1322,7 @@ export function loadConfig(env: Env): Config {
     rateLimitStoreCatalogWritePerStore,
     rateLimitStoreSalesWritePerStore,
     rateLimitStoreTableStatesWritePerStore,
+    rateLimitStoreTableReservationsWritePerStore,
     rateLimitStoreInvoicesPerStore,
     storeInvoiceAlertPerDay,
     storeCreditAlertPerOperation,

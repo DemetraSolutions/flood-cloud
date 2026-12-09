@@ -97,6 +97,16 @@ describe('manual golden queries', () => {
     ['non riesco a eliminare una categoria', 'catalogo-categorie', 'eliminare-una-categoria'],
     ["cos'è la distinta base", 'catalogo-scheda-prodotto', 'distinta-base'],
     ['pulire lo stato dei tavoli', 'stato-tavoli', 'pulire-lo-stato-dei-tavoli'],
+    [
+      'vedere le prenotazioni di un giorno',
+      'prenotazioni-tavoli',
+      'leggere-l-elenco-delle-prenotazioni',
+    ],
+    [
+      'storico delle prenotazioni parziale',
+      'prenotazioni-tavoli',
+      'lo-storico-puo-essere-parziale',
+    ],
     ['documenti rifiutati o con errore di invio', 'strumenti', 'documenti-in-errore'],
   ])('«%s» opens %s %s first', async (query, chapter, section) => {
     const service = await manualSearch();

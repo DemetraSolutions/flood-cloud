@@ -521,6 +521,32 @@ const saleRoutes: Routes = [
 ];
 
 /**
+ * The table reservations of a group (`doc/Tasks.md` step PT), read only: the list and the detail
+ * of one reservation. They need `tableReservations:read` and the group's `rooms` feature (the
+ * server checks the group, the perimeter of the user and the feature as well).
+ */
+const tableReservationRoutes: Routes = [
+  {
+    path: 'groups/:groupId/table-reservations',
+    canMatch: [permission('tableReservations:read'), feature('rooms')],
+    title: 'TABLE_RESERVATIONS.TITLE',
+    loadComponent: () =>
+      import('./features/table-reservations/table-reservations-list').then(
+        (m) => m.TableReservationsList,
+      ),
+  },
+  {
+    path: 'groups/:groupId/table-reservations/:reservationId',
+    canMatch: [permission('tableReservations:read'), feature('rooms')],
+    title: 'TABLE_RESERVATIONS.DETAIL.TITLE',
+    loadComponent: () =>
+      import('./features/table-reservations/table-reservation-detail').then(
+        (m) => m.TableReservationDetailPage,
+      ),
+  },
+];
+
+/**
  * The open checks of the tables of a group (`doc/Tasks.md` step TV4), read only: the list and the
  * detail of one check. They need `tableStates:read` and the group's `rooms` feature (the server
  * checks the group, the perimeter of the user and the feature as well).
@@ -1052,6 +1078,7 @@ export const routes: Routes = [
           ...statsRoutes,
           ...crmRoutes,
           ...tableStateRoutes,
+          ...tableReservationRoutes,
           ...companyRoutes,
           ...placeRoutes,
           ...trashRoutes,

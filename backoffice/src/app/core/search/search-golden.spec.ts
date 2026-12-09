@@ -205,7 +205,9 @@ const GOLDEN: readonly Golden[] = [
   ['turni di lavoro', 'user-tab-shifts'],
   ['permessi della cassa', 'user-tab-pos', 3],
   ['consegna a domicilio', 'place-settings-delivery'],
-  ['prenotazioni', 'place-settings-reservations'],
+  // "prenotazioni" is also the name of the page of the table reservations (step PT).
+  ['prenotazioni', 'place-settings-reservations', 3],
+  ['prenotazioni', 'table-reservations', 3],
   ['impostazioni pagamenti', 'place-settings-payments'],
   ['layout dello scontrino', 'place-settings-print'],
   ['display esterno', 'place-settings-external-display'],
@@ -250,6 +252,10 @@ const GOLDEN: readonly Golden[] = [
   ['conti fermi', 'table-states', 3],
   ['pulire i conti dei tavoli', 'table-states-clear', 3],
   ['cancellare i conti aperti di un punto vendita', 'table-states-clear', 3],
+  ['prenotazioni tavoli', 'table-reservations'],
+  ['prenotazioni ristorante', 'table-reservations', 3],
+  ['coperti prenotati', 'table-reservations', 3],
+  ['da confermare', 'table-reservations', 3],
 
   // Actions explained on their own by the manual
   ['eliminare definitivamente un utente', 'users-delete'],

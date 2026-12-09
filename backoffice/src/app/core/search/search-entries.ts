@@ -225,6 +225,16 @@ export const MENU_KEYWORDS: Readonly<Record<string, readonly string[]>> = {
     'conto del tavolo',
     'conti fermi',
   ],
+  'table-reservations': [
+    'prenotazioni tavoli',
+    'prenotazioni ristorante',
+    'coperti prenotati',
+    'da confermare',
+    'tavoli prenotati',
+    'prenotare un tavolo',
+    'lista di attesa',
+    'ristorazione',
+  ],
   crm: [
     'crm',
     'fidelizzazione',

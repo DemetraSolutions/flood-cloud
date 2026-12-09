@@ -294,6 +294,14 @@ import { createStoreContextService } from './modules/store-context/store-context
 import { createStoreKeysController } from './modules/store-keys/store-keys.controller.ts';
 import { createStoreKeysRepository } from './modules/store-keys/store-keys.repository.ts';
 import { createStoreKeysRoutes } from './modules/store-keys/store-keys.routes.ts';
+import { createStoreTableReservationsController } from './modules/store-table-reservations/store-table-reservations.controller.ts';
+import { createStoreTableReservationsRoutes } from './modules/store-table-reservations/store-table-reservations.routes.ts';
+import { createStoreTableReservationsService } from './modules/store-table-reservations/store-table-reservations.service.ts';
+import { createTableReservationsController } from './modules/table-reservations/table-reservations.controller.ts';
+import { createTableReservationsIndexGuard } from './modules/table-reservations/table-reservations.indexes.ts';
+import { createTableReservationsRepository } from './modules/table-reservations/table-reservations.repository.ts';
+import { createTableReservationsRoutes } from './modules/table-reservations/table-reservations.routes.ts';
+import { createTableReservationsService } from './modules/table-reservations/table-reservations.service.ts';
 import { createTableStatesController } from './modules/table-states/table-states.controller.ts';
 import { createTableStatesRepository } from './modules/table-states/table-states.repository.ts';
 import { createTableStatesRoutes } from './modules/table-states/table-states.routes.ts';
@@ -778,6 +786,8 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
       ...createSalesAdminRoutes(salesAdmin, idempotency, now),
       // The state of the tables (step TV2): the open bills of the point of sale, read only, and the cleaning of the bills of one place.
       ...createTableStatesRoutes(createTableStatesController(createTableStatesService({ repository: createTableStatesRepository(databases), activityLog })), rules),
+      // The table reservations (step PT): the reservations of the point of sale and of the booking providers, read only.
+      ...createTableReservationsRoutes(createTableReservationsController(createTableReservationsService({ repository: createTableReservationsRepository(databases), indexes: createTableReservationsIndexGuard(databases, logger, now) }))),
       // The statistics (step ST4): the proxy to the statistics service and the UM elevation of the session.
       ...createStatsRoutes(
         createStatsController(statsService, logger),
@@ -804,6 +814,8 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
       ...createStoreDocumentsRoutes(storeDocuments, requireDocumentsOperator, rules.storeSalesWritePerStore),
       // The state of the tables of the server of a point of sale (step TV3): the bill of a table, its recovery and its deletion; the operator is passed through (no `X-Operator-Id`), and the group needs no feature.
       ...createStoreTableStatesRoutes(createStoreTableStatesController(createStoreTableStatesService({ databases, indexes: createTableStatesIndexGuard(databases, logger, now), now })), rules.storeTableStatesWritePerStore),
+      // The table reservations of the server of a point of sale (step PT2): write, read and delete by `timestampId`; no operator, no feature, a write budget of its own.
+      ...createStoreTableReservationsRoutes(createStoreTableReservationsController(createStoreTableReservationsService({ databases, indexes: createTableReservationsIndexGuard(databases, logger, now), now })), rules.storeTableReservationsWritePerStore),
       ...createTobaccosRoutes(tobaccos, rules, idempotency),
       ...createCatalogXlsxRoutes(catalogXlsx, idempotency),
       ...createWorkbookRoutes({ exportSegment: CONTACTS_EXPORT_SEGMENT, importSegment: CONTACTS_IMPORT_SEGMENT, bucket: 'contacts', read: 'contacts:export', write: 'contacts:import', exportsPerHour: 5 }, contactsXlsx, idempotency),

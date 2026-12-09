@@ -6,6 +6,7 @@ import { createSalesCustomerIndex } from '../sales/sales.indexes.ts';
 import { createSalesKeyIndex } from '../sales/sales.key-index.ts';
 import { createDocumentsIndexes } from '../documents/documents.indexes.ts';
 import { createStatsIndexes } from '../stats/stats.indexes.ts';
+import { createTableReservationsIndexes } from '../table-reservations/table-reservations.indexes.ts';
 import { createTableStatesIndexes } from '../store-table-states/store-table-states.indexes.ts';
 import { createStockOriginIndex } from '../stock/stock.indexes.ts';
 import { createNumberingIndexes } from '../document-numbering/numbering.indexes.ts';
@@ -97,6 +98,14 @@ export interface OnboardingRepository {
    * @param access The creation access.
    */
   createTableStatesIndexes(principal: AuthPrincipal, access: GroupAccess): Promise<void>;
+  /**
+   * Creates, after the transaction has committed, the index of the table reservations (`table_reservation { placeId, dateFrom }`, step PT), so the first read of the reservations of the group finds it. A failure is logged and never stops the creation of the customer
+   * (the first read creates it again).
+   *
+   * @param principal The authenticated caller the creation access was issued to.
+   * @param access The creation access.
+   */
+  createTableReservationsIndexes(principal: AuthPrincipal, access: GroupAccess): Promise<void>;
 }
 
 /**
@@ -148,6 +157,10 @@ export function createOnboardingRepository(databases: Databases, logger: Logger)
 
     createTableStatesIndexes: async (principal, access) => {
       await createTableStatesIndexes(groupCreationDatabase(principal, access, databases), access.groupId, logger);
+    },
+
+    createTableReservationsIndexes: async (principal, access) => {
+      await createTableReservationsIndexes(groupCreationDatabase(principal, access, databases), access.groupId, logger);
     },
   };
 }

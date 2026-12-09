@@ -2905,6 +2905,129 @@ Il server di punto vendita scrive, ripristina e cancella i conti aperti con la *
 
 **Ordine delle chiamate e un solo scrittore.** Il cloud **non ha lapidi**: un `PUT` vecchio dopo un `DELETE` fa ricomparire il tavolo, e il legacy acceso (`sync-status`) ricrea o svuota i conti con la chiave di gruppo. Le regole per il negozio (un solo scrittore per punto vendita, chiamate serializzate e in ordine, lettura di tutte le pagine prima di svuotare i tavoli locali, ricostruzione delle righe dal catalogo) sono in `doc/Store-API.md` §4.12.
 
+## Prenotazioni dei tavoli (`/v1`, passi PT e PT2)
+
+Le prenotazioni dei tavoli sono i documenti `table_reservation` del database del gruppo (collection del legacy, mapping in `doc/Data-Model.md`, sezione `table_reservation`). Il backoffice (passo PT) le **legge soltanto**; il server di punto vendita (passo PT2, sotto e `doc/Store-API.md` §4.14) le **scrive, rilegge e cancella** con la chiave di negozio. **Questo backend salva e restituisce solo i dati**: non invia e-mail né notifiche, non parla con i provider di prenotazione (Flood, Plateform, Cooperto…), non ha websocket e non applica la regola dei 3 giorni del legacy (decisione dell'utente del 2026-12-09: le integrazioni restano nel servizio integrazioni del legacy). Le route di gruppo sono sulla sola superficie `/v1` (`kind: 'user'`, `group: true`), **non aperte alla chiave di negozio** (`403`) né a `/public/v1`; le route del negozio sono `kind: 'store'`.
+
+**Permesso e funzione.** `tableReservations:read` (da `places.r`, come `tableStates:read`) per le tre letture. Tetto di PSA, D, SA, CA e PA (PSA e D con un gruppo di lavoro); **mai** `E`, mai la chiave di negozio (non è in `STORE_PROFILE`). Tutte le route richiedono la funzione **`rooms`** del gruppo: spenta, `403 FEATURE_DISABLED` per ogni ruolo, dopo il controllo del gruppo e del permesso. Errori comuni: `401`, `403` (permesso mancante o `FEATURE_DISABLED`), `404`, `422`, `503` (lettura oltre `maxTimeMS` 5 s). Ogni altro metodo è `404` o `405`.
+
+**Perimetro, deciso dal server.** SA, D e PSA leggono tutto il gruppo; un **CA** solo le prenotazioni con `placeId` in uno dei punti vendita **delle sue aziende**, un **PA** solo quelle dei **suoi punti vendita** (il documento **non ha `companyId`**: il perimetro è sempre una lista di punti vendita, ricavata dall'autenticazione). Si combina in `$and` con i filtri del client, che possono solo restringerlo: un `companyId` o `placeId` fuori perimetro dà **elenco vuoto** o **riepilogo a zero**; un dettaglio fuori perimetro, di un altro gruppo o inesistente è `404` identico. `placeId` si confronta come `ObjectId` **e** come testo esadecimale (dati del legacy); una prenotazione il cui `_id` **non è un `ObjectId`** è ignorata da elenco, riepilogo e dettaglio.
+
+| Route | Permesso | Note |
+|---|---|---|
+| `GET /v1/groups/{groupId}/table-reservations` | `tableReservations:read` | elenco a cursore, per data o per coperti |
+| `GET /v1/groups/{groupId}/table-reservations/summary` | `tableReservations:read` | numero e coperti sugli stessi filtri |
+| `GET /v1/groups/{groupId}/table-reservations/{reservationId}` | `tableReservations:read` | dettaglio di una prenotazione |
+
+**Filtri comuni (elenco e riepilogo).** Tutti facoltativi; ogni altro parametro, anche un operatore (`status[$ne]`) o un valore ripetuto, è `422`:
+
+| Parametro | Valori | Significato |
+|---|---|---|
+| `companyId` | id esadecimale | i punti vendita di quell'azienda **nel gruppo**, risolti dal server (al più 1.000) e intersecati con il perimetro |
+| `placeId` | id esadecimale | il punto vendita |
+| `status` | `confirmed`, `unconfirmed`, `rejected`, `arrived`, `notArrived`, `deleted`, `ended`, `waitingCard`, `tableReady`, `onQueue`, `waitingList` | lo stato; `rejected` trova **anche** `refused` (vedi sotto) |
+| `from`, `to` | data `2026-12-09` o istante UTC `2026-12-09T08:00:00.000Z` | estremi **inclusi** su `dateFrom`; `from` dopo `to` è `422` `to` / `incorrect` |
+
+Il server **non applica un periodo predefinito**: senza `from` e `to` legge tutto il perimetro. Il backoffice apre la pagina sul giorno di **oggi** e invia gli estremi del giorno del browser.
+
+**`refused` letto come `rejected`.** Alcuni provider scrivono `refused`: l'API lo restituisce sempre come `rejected` e il filtro `status=rejected` trova entrambi. `refused` come valore del filtro è `422`. Uno stato che l'API non conosce, di al più 40 caratteri, si restituisce **com'è scritto**; altrimenti `null`.
+
+**`GET /v1/groups/{groupId}/table-reservations`.** Query: i filtri, `limit` 1–100 (predefinito 50), `cursor` (opaco: un valore che il server non ha emesso per questo ordine è `422` `cursor` / `format`), `sort` (`-date` predefinito, `date`, `seats`, `-seats`; un valore mancante o non valido ordina per ultimo per la data e per primo per i coperti, poi `_id`; altro è `422` `enum`). Risposta `{ data: [riga], page: { limit, next } }`. La riga:
+
+```json
+{
+  "id": "665f0c2e8d1a4b0012345678", "placeId": "665f0c2e8d1a4b00aabbccdd", "placeName": "Bar Centrale",
+  "date": "2026-12-09T19:30:00.000Z", "durationMinutes": 90, "seats": 4, "status": "confirmed",
+  "provider": "manually",
+  "tables": [ { "id": "k3j9x2m1q8", "name": "T1", "roomName": "Sala" } ],
+  "customerName": "Mario Rossi", "phone": "+39 333 1234567", "notes": "Passeggino"
+}
+```
+
+| Campo | Contenuto |
+|---|---|
+| `id` | l'`_id` della prenotazione |
+| `placeId`, `placeName` | punto vendita e suo nome, letto dalle **copie** dei punti vendita del gruppo (cestinati compresi, una sola lettura per pagina); `null` dove manca |
+| `date` | inizio (`dateFrom`), ISO 8601 UTC; `null` se manca o non è una data |
+| `durationMinutes` | `duration` (millisecondi nel documento) in minuti arrotondati; `null` se manca o è negativa |
+| `seats` | i coperti; `null` se non è un numero |
+| `status` | vedi sopra |
+| `provider` | l'origine (`manually`, `flood`, `plateform`, `cooperto`…), al più 40 caratteri; **etichetta di sola lettura** |
+| `tables` | al più 50 `{ id, name, roomName }`: `id` è `places.rooms[].tables[].id`; i nomi sono quelli della configurazione del punto vendita, con ripiego su quelli scritti nella prenotazione (un id che non corrisponde a un tavolo, per esempio di un provider, ha solo i nomi della prenotazione); `null` dove mancano |
+| `customerName` | `contact.aggregatedName`, altrimenti `name surname`; `null` se vuoto o nel formato cifrato del legacy (testi di al più 200 caratteri) |
+| `phone` | `contact.telephone`, stesse regole |
+| `notes` | al più 2.000 caratteri |
+
+**`GET …/table-reservations/summary`.** Query: i soli filtri (`limit`, `cursor`, `sort`: `422`). Risposta `{ data: { count, seats } }`: quante prenotazioni e la somma dei coperti dell'**intero filtro nel perimetro**, non della pagina, in **una sola aggregazione** (`503` oltre `maxTimeMS`); senza prenotazioni `{ count: 0, seats: 0 }`. Un coperto che non è un numero finito vale `0`.
+
+**`GET …/table-reservations/{reservationId}`.** Nessun parametro di query (ogni parametro è `422`); `reservationId` non valido: `422`; inesistente, di un altro gruppo o fuori perimetro: `404` identico. La risposta è la riga più:
+
+| Campo | Contenuto |
+|---|---|
+| `firstName`, `lastName`, `email` | `contact.name`, `contact.surname`, `contact.email` (testi in chiaro, `null` se mancano o cifrati) |
+| `customerId` | il contatto in anagrafica (id esadecimale), `null` senza |
+| `preferences` | solo le preferenze che sono **testi** (al più 50 di 200 caratteri) |
+| `reference` | il riferimento esterno, `null` se manca |
+| `received` | `true` se la prenotazione risulta consegnata al punto vendita |
+| `createdAt`, `updatedAt` | `insertDate` e `updateDate`, ISO 8601 UTC; `null` se mancano |
+
+Il dettaglio **non** restituisce il fuso orario del punto vendita (il backoffice usa quello del browser e lo dichiara). Letture **tolleranti** (documenti scritti dal legacy e dai provider): un campo mancante o di tipo sbagliato è `null`, `false` o `[]`, mai `500`. Il dettaglio e le righe leggono **solo una allowlist** di campi con proiezione fissa: del contatto solo nome, cognome, e-mail, telefono e nome aggregato, mai il resto dell'oggetto (forma libera).
+
+**Indice.** Il server crea sul gruppo, **a runtime** alla prima lettura dell'elenco di ogni gruppo in ogni processo (senza far attendere la richiesta, che procede con il suo `maxTimeMS`) e **all'onboarding**, l'indice `{ placeId: 1, dateFrom: -1 }`; la collection del legacy non ne ha. Dettagli e gli altri due indici del passo PT2 in `doc/Data-Model.md`, sezione `table_reservation`.
+
+### Route del server di punto vendita (`/v1/store-context/table-reservations`, passo PT2)
+
+Tre route `auth: { kind: 'store', group: true }` della sola superficie `/v1` (mai `/public/v1`, mai un utente: `403 FORBIDDEN`), modulo `backend/src/modules/store-table-reservations/`. Contratto per chi sviluppa il negozio, con esempi completi e i limiti dichiarati, in `doc/Store-API.md` §4.14. **`placeId` e il gruppo vengono dalla chiave**, mai dal corpo, dal percorso o dalla query; nessun `X-Operator-Id` (operatore passante); **nessuna funzione del gruppo richiesta**; le scritture non producono eventi nel registro attività. Catena di una scrittura: chiave di negozio (`api:store`, `STORE_DISABLED`) → accesso al gruppo → `timestampId` (`422`) → limite delle scritture (`429`) → lettura del corpo (`413`, `415`, `422`).
+
+| Route | Corpo / query | Risposta |
+|---|---|---|
+| `PUT /v1/store-context/table-reservations/{timestampId}` | corpo ad allowlist, `application/json`, al più **64 KB** | `201` la prima volta, `200` altrimenti, `data` la prenotazione salvata |
+| `GET /v1/store-context/table-reservations` | `limit` 1–100 (default 100), `cursor` (id esadecimale), `from`, `to` | `200`, `data` lista, `page` `{ limit, next }`, `Cache-Control: no-store` |
+| `DELETE /v1/store-context/table-reservations/{timestampId}` | — | `204`, anche se non c'era nulla |
+
+**`timestampId`.** `^(?!\.+$)[A-Za-z0-9_.:-]{1,64}$` (un id di soli punti, come `.` o `..`, è rifiutato), dichiarato in `text` della route (`STORE_TEXT_PATH_PARAMETERS`, accanto a `code` e `tableId`) e validato dal builder **prima** del corpo (`422` `timestampId` / `pattern` o `maxLength`). **L'identità** di una prenotazione è `placeId` (della chiave) + `timestampId`.
+
+**Corpo del `PUT`.** Allowlist stretta (`object` senza proprietà sconosciute): ogni altro campo è `422` `<campo>` / `unknown`, e l'errore non riporta mai il valore. Sono rifiutati in particolare `_id`, `placeId`, `companyId`, `groupId`, `floodCloud`, `received`, `timestampId`, `insertDate`, `updateDate`, **`provider`** e **`reference`** (decisione dell'utente del 2026-12-09: i provider esterni sono fuori ambito). Chiavi con operatori (`$set`, `a.b`, `__proto__`) o valori-oggetto al posto di testi sono `422`.
+
+| Campo | Obbligatorio | Regola |
+|---|---|---|
+| `dateFrom` | sì | data `2026-12-09` o istante UTC (`format` altrimenti) |
+| `seats` | sì | intero 0–9999 |
+| `status` | sì | uno degli 11 stati (`refused` è `422` `enum`) |
+| `duration` | no | intero in **millisecondi**, 0–86.400.000 |
+| `tableIds` | no | al più 50 testi `^[a-z0-9]{1,40}$` senza ripetizioni; diventa `tables: [{ tableId }]` |
+| `contact` | no | `name`, `surname`, `aggregatedName`, `telephone`, `email`: testi di al più 200 caratteri, tutti facoltativi; altre chiavi `422` |
+| `customerId` | no | id esadecimale o `null` |
+| `notes` | no | al più 2.000 caratteri |
+| `preferences` | no | al più 50 `{ name (1–200), active (booleano) }` |
+
+**Semantica (`PUT`).** **Sostituisce** ciò che il backend possiede: un campo facoltativo assente (o un testo vuoto) si **toglie** dalla prenotazione (a differenza del legacy si può azzerare `customerId`, `notes`…); `tables` si riscrive sempre (`tableIds` assente è `[]`). Il server imposta `placeId` dalla chiave, `timestampId`, `received: true`, `updateDate`, `floodCloud` (`v`, `key`, `storeKeyId`) e, **solo alla creazione**, `insertDate` e `provider: 'manually'`. **Non tocca mai** `provider` e `reference` di un documento esistente, né le chiavi del contatto fuori dalle cinque elencate, né alcun altro campo scritto da altri: si modifica campo per campo, mai con una sostituzione del documento. Il repository rifiuta ogni campo fuori da `TABLE_RESERVATION_OWNED_FIELDS`.
+
+**Risoluzione del documento** (una **transazione** del database del gruppo, nello stesso punto vendita): (1) il documento con `floodCloud.key` = `<placeId>|<timestampId>`; (2) altrimenti il **più vecchio** documento del legacy (senza chiave) con lo stesso `timestampId`, che viene **adottato** (riceve la chiave); gli altri documenti del legacy con quel `timestampId` sono **duplicati** e si eliminano nella stessa transazione (al più 100 considerati); (3) altrimenti se ne crea uno (`201`). Mai un documento di un altro punto vendita. La risposta è la prenotazione nella forma della lettura (sotto).
+
+**Indici, guardia e `503`.** Prima di ogni scrittura una **guardia** (una volta per gruppo e per processo, **fuori** dalla transazione) crea i tre indici della collection e **verifica con `listIndexes`** che quello univoco su `floodCloud.key` esista con nome, chiave, `unique` e filtro parziale giusti; se non c'è la scrittura risponde `503 SERVICE_UNAVAILABLE` e **non salva nulla** (un errore reale si riprova dopo 10 minuti). Letture e cancellazione non dipendono dall'indice. **`E11000`:** se un `PUT` concorrente della stessa prenotazione nuova ha scritto per primo, la transazione si ripete una volta (diventa una sostituzione); se anche la ripetizione fallisce, la chiave è tenuta da un documento di **un altro punto vendita**: `409 CONFLICT` `timestampId` / `tableReservationConflict`, **senza toccare quel documento**.
+
+**Lettura (`GET`).** Solo le prenotazioni del punto vendita della chiave (`placeId` come `ObjectId` e come testo; anche quelle del legacy e dei provider), per `_id` crescente (ordine stabile, non per data): è anche il **ripristino completo**, senza tetto al numero di prenotazioni. `limit` 1–100 (default 100), `cursor` = `page.next` (`ObjectId` esadecimale; altro `422`), `from`/`to` (stessi formati e stesso controllo dell'elenco del backoffice) filtrano su `dateFrom`. Ogni altro parametro è `422`. `page.next` è l'`_id` dell'ultimo elemento o `null`. L'elemento:
+
+```json
+{
+  "id": "665f0c2e8d1a4b0012345678", "timestampId": "1796380000123", "reference": null, "provider": "manually",
+  "status": "confirmed", "dateFrom": "2026-12-09T19:30:00.000Z", "duration": 5400000, "seats": 4,
+  "tables": [ { "tableId": "k3j9x2m1q8" } ],
+  "contact": { "name": "Mario", "surname": "Rossi", "aggregatedName": "Mario Rossi", "telephone": "+39 333 1234567", "email": null },
+  "customerId": null, "notes": "Passeggino", "preferences": [ { "name": "Vicino alla finestra", "active": true } ],
+  "received": true, "createdAt": "2026-12-09T10:00:00.000Z", "updatedAt": "2026-12-09T10:00:00.000Z"
+}
+```
+
+`status` è il testo **grezzo** (al più 40 caratteri, **non** normalizzato: `refused` resta `refused`); `duration` in millisecondi; `tables` al più 50, con `roomName` e `tableName` solo se la prenotazione li ha; `preferences` solo gli oggetti piatti con valori testo o booleani (al più 50, chiavi `^[A-Za-z0-9_-]{1,40}$`); `reference`, `provider` e `received` sono **di sola lettura**. Un campo mancante o di tipo sbagliato è `null` (liste vuote), mai `500`.
+
+**Cancellazione (`DELETE`).** `deleteMany` con `placeId` (`ObjectId` o testo) **e** `{ $or: [ timestampId, floodCloud.key ] }`: elimina le prenotazioni del punto vendita con quel `timestampId`, nuove e del legacy; `204` **sempre**. Il filtro contiene sempre il punto vendita (un costruttore unico lo rifiuta senza), quindi non cancella mai prenotazioni di altri punti vendita.
+
+**Rate limit.** Scritture (`PUT` e `DELETE`): bucket `store-table-reservations-write:store`, **120 al minuto per chiave** (`RATE_LIMIT_STORE_TABLE_RESERVATIONS_WRITE_PER_STORE`, 1–1.000.000), dichiarato nella route (`rateLimit`) e consumato **prima** del corpo; oltre `429 RATE_LIMITED` con `Retry-After`. La lettura ha solo `api:store` (600 al minuto per chiave).
+
+**Errori.** `401`; `403 STORE_DISABLED` e `403 FORBIDDEN` (un utente); `409` `tableReservationConflict`; `413` (corpo oltre 64 KB); `415`; `422`; `429`; `503`. Nessuna route del negozio restituisce `404`.
+
 ## Statistiche (`/v1`, passo ST4)
 
 Le statistiche sono calcolate dal servizio interno `stats-service` (sola lettura sul nodo analytics); il backend autentica, applica permesso e perimetro e inoltra. Route `user` della sola superficie `/v1` (DPoP come ogni route utente), **non aperte** alla chiave di negozio (`403`) né alle API pubbliche. Permesso `stats:read` (flag `stats.r` della matrice), nel tetto di PSA, D, SA, CA e PA. Risposte `Cache-Control: no-store`.

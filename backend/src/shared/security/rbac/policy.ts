@@ -29,8 +29,8 @@ const CRM_TAG = [P.CRM_TAG] as const;
 const CRM_EXPORT = [P.CRM_EXPORT] as const;
 /** The places a group administrator manages: read, update, trash and delete (a trashed place is deleted for good with its own permission, like `users:delete`); he does not create them. A CA and a PA read and update (a CA the places of his companies, a PA his own). */
 const PLACES = [P.PLACES_READ, P.PLACES_UPDATE, P.PLACES_TRASH, P.PLACES_DELETE] as const;
-/** The state of the tables (step TV2, `doc/Tasks.md` 9-quindecies): read the open bills and clean them for a place, every role that works in a group (PSA, D, SA, CA, PA; always inside their perimeter), never the employee and never the store key. */
-const TABLE_STATES = [P.TABLE_STATES_READ, P.TABLE_STATES_CLEAR] as const;
+/** The state of the tables (step TV2, and the read only table reservations, step PT, `doc/Tasks.md` 9-quindecies): read the open bills and clean them for a place, every role that works in a group (PSA, D, SA, CA, PA; always inside their perimeter), never the employee and never the store key. */
+const TABLE_STATES = [P.TABLE_STATES_READ, P.TABLE_STATES_CLEAR, P.TABLE_RESERVATIONS_READ] as const;
 
 /** The key of the server of a point of sale (`doc/Security-Model.md` section 5): see and manage it, only the PSA and the dealers (D-24). The store itself never holds them. */
 const STORE_KEYS = [P.STORE_KEYS_READ, P.STORE_KEYS_MANAGE] as const;

@@ -522,6 +522,17 @@ export const MENU: readonly MenuItem[] = [
     feature: 'rooms',
   },
   {
+    // The table reservations, read only: the same module as the open checks.
+    id: 'table-reservations',
+    requiresGroup: true,
+    labelKey: 'MENU.TABLE_RESERVATIONS',
+    icon: 'clock',
+    route: '/groups',
+    groupPath: 'table-reservations',
+    permission: 'tableReservations:read',
+    feature: 'rooms',
+  },
+  {
     id: 'crm',
     requiresGroup: true,
     labelKey: 'MENU.CRM',

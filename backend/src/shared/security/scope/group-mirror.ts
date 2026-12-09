@@ -621,6 +621,32 @@ export async function readPlaceRooms(principal: ScopeHolder, access: GroupAccess
 }
 
 /**
+ * Reads the places of a group that the table reservations show (step PT): of each place its `_id` and `name`, and the `id` and `name` of its rooms and of the tables of each room, and nothing else (never the position or the seats of a table, the settings or the integrations).
+ * The places are looked up in the copies of the group, trashed ones included, so a place of another group is simply not found. It is the only read of the copies that looks inside `rooms[].tables`.
+ *
+ * @param principal The authenticated caller.
+ * @param access A verified group access.
+ * @param databases Database accessor.
+ * @param placeIds The places, at most a page of the table reservations (the read is limited to their number).
+ * @returns The places that exist in the group.
+ * @throws {Error} If the access was not issued by `requireGroupAccess` for the principal, or the list is empty or has anything but `ObjectId`s.
+ * @throws {AppError} `SERVICE_UNAVAILABLE` when the read exceeds its time limit.
+ */
+export async function readPlaceRoomTables(principal: ScopeHolder, access: GroupAccess, databases: Databases, placeIds: readonly ObjectId[]): Promise<Document[]> {
+  assertVerifiedGroupAccess(principal, access);
+  if (placeIds.length === 0 || !placeIds.every((id) => id instanceof ObjectId)) {
+    throw new Error('A read of the tables of some places needs their ids');
+  }
+  return bounded(() =>
+    databases
+      .common()
+      .collection('places')
+      .find({ $and: [groupCondition(access.groupId), { _id: { $in: [...placeIds] } }] }, { projection: { _id: 1, name: 1, 'rooms.id': 1, 'rooms.name': 1, 'rooms.tables.id': 1, 'rooms.tables.name': 1 }, limit: placeIds.length, maxTimeMS: LIST_MAX_TIME_MS })
+      .toArray(),
+  );
+}
+
+/**
  * Reads what the numbering of the fiscal documents (step VS3) needs of a company and of one of its points of sale, and nothing else: of the company the sectionals (`invoicesPS`, `invoicesPSValues`) and the last invoice number issued outside Flood
  * (`settings.global.lastInvoiceNumber`), of the place the sectional it chose (`invoicePS`), its company and its time zone. Both are looked up in the copies of the group, so a company or a place of another group is simply not found. It is the only read of the
  * copies that looks at those fields.

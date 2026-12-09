@@ -36,6 +36,9 @@ describe('createRateLimitRules', () => {
     assert.equal(rules.storeTableStatesWritePerStore.key({} as never, { locals: { store: { keyId: { toHexString: () => 'k3' } } } } as never), 'k3');
     assert.equal(rules.storeTableStatesWritePerStore.key({} as never, { locals: {} } as never), null);
     assert.deepEqual([rules.storeTableStatesWritePerStore.bucket, rules.storeTableStatesWritePerStore.limit], ['store-table-states-write:store', 300]);
+    assert.equal(rules.storeTableReservationsWritePerStore.key({} as never, { locals: { store: { keyId: { toHexString: () => 'k4' } } } } as never), 'k4');
+    assert.equal(rules.storeTableReservationsWritePerStore.key({} as never, { locals: {} } as never), null);
+    assert.deepEqual([rules.storeTableReservationsWritePerStore.bucket, rules.storeTableReservationsWritePerStore.limit], ['store-table-reservations-write:store', 120]);
     assert.equal(rules.publicCatalogWritePerKey.key({} as never, { locals: { apiKey: { keyId: { toHexString: () => 'p1' } } } } as never), 'p1');
     assert.equal(rules.publicCatalogWritePerKey.key({} as never, { locals: {} } as never), null);
     assert.equal(rules.mediaUploadPerGroupDaily.needsGroup, true);

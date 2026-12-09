@@ -74,10 +74,10 @@ export const STORE_PATH_PARAMETERS = Object.freeze(['productId', 'categoryId', '
 
 /**
  * The path parameters of a store route that are text, not ids: the code of a loyalty card (`/store-context/contacts/:contactId/fidelity-cards/:code/points-adjustments`) and the id of a table (`/store-context/table-states/:tableId`, a short text of
- * lower case letters and digits the legacy generates, with an optional suffix of a subtable). A route that has one **declares** it, with the schema
+ * lower case letters and digits the legacy generates, with an optional suffix of a subtable) and the `timestampId` of a table reservation (`/store-context/table-reservations/:timestampId`, the id the point of sale generates, a short text of letters, digits and `_.:-`). A route that has one **declares** it, with the schema
  * that judges it, in `text` of its auth: the builder validates it (`422` with the name of the parameter) next to the ids, before the body is read, and refuses at start-up a text parameter in the path that has no schema declared.
  */
-export const STORE_TEXT_PATH_PARAMETERS = Object.freeze(['code', 'tableId'] as const);
+export const STORE_TEXT_PATH_PARAMETERS = Object.freeze(['code', 'tableId', 'timestampId'] as const);
 
 /** A text path parameter a store route may declare. */
 export type StoreTextParameter = (typeof STORE_TEXT_PATH_PARAMETERS)[number];

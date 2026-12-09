@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { join, relative } from 'node:path';
-import { COLLECTIONS, CONTACTS_OWNED_FIELDS, DOCUMENTS_OWNED_FIELDS, GROUPS_INSERT_ONLY_FIELDS, QUEUE_DOCUMENTS_OWNED_FIELDS, PRODUCTS_CATEGORIES_OWNED_FIELDS, PRODUCTS_CATEGORIES_OWNED_TREES, GROUPS_OWNED_FIELDS, ROOMS_OWNED_FIELDS, SALES_OWNED_FIELDS, USERS_OWNED_FIELDS, WAREHOUSE_OWNED_FIELDS, registeredCollectionNames, validateRegistry } from '../../src/db/collections.ts';
+import { COLLECTIONS, CONTACTS_OWNED_FIELDS, DOCUMENTS_OWNED_FIELDS, GROUPS_INSERT_ONLY_FIELDS, QUEUE_DOCUMENTS_OWNED_FIELDS, PRODUCTS_CATEGORIES_OWNED_FIELDS, PRODUCTS_CATEGORIES_OWNED_TREES, GROUPS_OWNED_FIELDS, ROOMS_OWNED_FIELDS, SALES_OWNED_FIELDS, TABLE_RESERVATION_OWNED_FIELDS, USERS_OWNED_FIELDS, WAREHOUSE_OWNED_FIELDS, registeredCollectionNames, validateRegistry } from '../../src/db/collections.ts';
 import { CHECKOUT_KEYS } from '../../src/modules/store-table-states/store-table-states.allowlists.ts';
 import { SESSIONS_INDEXES } from '../../src/db/sessions-schema.ts';
 import { DEALERS_INDEXES } from '../../src/db/dealers-schema.ts';
@@ -31,7 +31,7 @@ describe('collection registry', () => {
         ? 'mirror'
         : ['activityEvents', 'apiKeys', 'apiUsage', 'billingClosures', 'crm_customer_tags', 'crm_locks', 'crm_segments', 'crm_tags', 'dealers', 'document_counters', 'idempotencyKeys', 'mcpOAuthClients', 'mcpOAuthGrants', 'mcpOAuthRequests', 'mcpTokens', 'rateLimits', 'sales_tombstones', 'sessions', 'settings', 'storeActivationCodes', 'storeKeys', 'syncIssues', 'userCredentials'].includes(name)
           ? 'new'
-          : name === 'users' || name === 'groups' || name === 'reserve_with_google' || name === 'tobaccos' || name === 'countries' || (['companies', 'contacts', 'contacts_groups', 'email_templates', 'fidelity_cards', 'fidelity_cards_movements', 'files', 'places', 'products', 'products_attributes', 'products_brands', 'products_categories', 'products_departments', 'rooms', 'sales', 'warehouse', 'documents'].includes(name) && !isMirror)
+          : name === 'users' || name === 'groups' || name === 'reserve_with_google' || name === 'tobaccos' || name === 'countries' || (['companies', 'contacts', 'contacts_groups', 'email_templates', 'fidelity_cards', 'fidelity_cards_movements', 'files', 'places', 'products', 'products_attributes', 'products_brands', 'products_categories', 'products_departments', 'rooms', 'sales', 'table_reservation', 'warehouse', 'documents'].includes(name) && !isMirror)
             ? 'legacy-write'
             : 'legacy-read';
       assert.equal(spec.ownership, expected, name);
@@ -94,8 +94,16 @@ describe('collection registry', () => {
       assert.equal(SALES_OWNED_FIELDS.includes(field), false, field);
     }
     assert.equal('indexes' in COLLECTIONS.group.sales, false);
-    for (const name of ['calendar', 'table_reservation'] as const) {
-      assert.deepEqual(COLLECTIONS.group[name], { ownership: 'legacy-read' }, name);
+    assert.deepEqual(COLLECTIONS.group.calendar, { ownership: 'legacy-read' });
+    // The table reservations (step PT2): legacy-write on the owned fields (a field of `contact` at a time), no declared index; `reference` is never owned and `provider` only at creation.
+    assert.equal(COLLECTIONS.group.table_reservation.ownership, 'legacy-write');
+    assert.equal(COLLECTIONS.group.table_reservation.ownedFields, TABLE_RESERVATION_OWNED_FIELDS);
+    assert.equal('indexes' in COLLECTIONS.group.table_reservation, false);
+    for (const field of ['placeId', 'timestampId', 'dateFrom', 'seats', 'status', 'tables', 'contact.email', 'floodCloud', 'received']) {
+      assert.ok(TABLE_RESERVATION_OWNED_FIELDS.includes(field), field);
+    }
+    for (const field of ['_id', 'reference', 'contact', 'companyId', 'groupId', 'contact.birthday']) {
+      assert.equal(TABLE_RESERVATION_OWNED_FIELDS.includes(field), false, field);
     }
     // The invoices of the sales (step VS5): whole documents in the legacy shape, then only `sendStatus` changes; the queue record is the document plus the dealer and the fields of the sale, and nothing the consumer owns.
     assert.equal(COLLECTIONS.group.documents.ownership, 'legacy-write');
