@@ -477,7 +477,7 @@ describe('database access cannot be bypassed outside src/db', () => {
           openers.push(posix(file));
         }
       }
-      assert.deepEqual(openers.sort(), ['modules/catalog-xlsx/catalog-xlsx.repository.ts', 'modules/contacts/contacts.repository.ts', 'modules/crm/crm.repository.ts', 'modules/documents/documents.source.repository.ts', 'modules/group-lookup/lookup.repository.ts', 'modules/group-services/services.repository.ts', 'modules/product-catalog/product-references.ts', 'modules/products/products.repository.ts', 'modules/products/products.tax.ts', 'modules/sales/sales.write.repository.ts', 'modules/stock/stock.repository.ts', 'modules/tobacco-sync/tobacco-sync.repository.ts']);
+      assert.deepEqual(openers.sort(), ['modules/catalog-xlsx/catalog-xlsx.repository.ts', 'modules/contacts/contacts.repository.ts', 'modules/crm/crm.repository.ts', 'modules/documents/documents.source.repository.ts', 'modules/group-lookup/lookup.repository.ts', 'modules/group-services/services.repository.ts', 'modules/integration-orders/integration-orders.repository.ts', 'modules/product-catalog/product-references.ts', 'modules/products/products.repository.ts', 'modules/products/products.tax.ts', 'modules/sales/sales.write.repository.ts', 'modules/stock/stock.repository.ts', 'modules/tobacco-sync/tobacco-sync.repository.ts']);
     });
 
     it('lets the contacts repository read the products (the services and the supplier price lists it checks) and never write them', async () => {

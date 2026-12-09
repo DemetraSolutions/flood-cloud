@@ -187,6 +187,14 @@ import { createStockIndexGuard } from './modules/stock/stock.indexes.ts';
 import { createStockService } from './modules/stock/stock.service.ts';
 import { createStoreTableStatesController } from './modules/store-table-states/store-table-states.controller.ts';
 import { createTableStatesIndexGuard } from './modules/store-table-states/store-table-states.indexes.ts';
+import { createIntegrationOrdersController } from './modules/integration-orders/integration-orders.controller.ts';
+import { createIntegrationOrdersRepository } from './modules/integration-orders/integration-orders.repository.ts';
+import { createIntegrationOrdersRoutes } from './modules/integration-orders/integration-orders.routes.ts';
+import { createIntegrationOrdersService } from './modules/integration-orders/integration-orders.service.ts';
+import { createStoreIntegrationOrdersController } from './modules/store-integration-orders/store-integration-orders.controller.ts';
+import { createIntegrationOrdersIndexGuard } from './modules/store-integration-orders/store-integration-orders.indexes.ts';
+import { createStoreIntegrationOrdersRoutes } from './modules/store-integration-orders/store-integration-orders.routes.ts';
+import { createStoreIntegrationOrdersService } from './modules/store-integration-orders/store-integration-orders.service.ts';
 import { createStoreTableStatesRoutes } from './modules/store-table-states/store-table-states.routes.ts';
 import { createStoreTableStatesService } from './modules/store-table-states/store-table-states.service.ts';
 import { createStoreSalesController } from './modules/store-sales/store-sales.controller.ts';
@@ -778,6 +786,8 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
       ...createSalesAdminRoutes(salesAdmin, idempotency, now),
       // The state of the tables (step TV2): the open bills of the point of sale, read only, and the cleaning of the bills of one place.
       ...createTableStatesRoutes(createTableStatesController(createTableStatesService({ repository: createTableStatesRepository(databases), activityLog })), rules),
+      // The orders of the integrations (step OI), read only.
+      ...createIntegrationOrdersRoutes(createIntegrationOrdersController(createIntegrationOrdersService({ repository: createIntegrationOrdersRepository(databases), users }))),
       // The statistics (step ST4): the proxy to the statistics service and the UM elevation of the session.
       ...createStatsRoutes(
         createStatsController(statsService, logger),
@@ -804,6 +814,8 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
       ...createStoreDocumentsRoutes(storeDocuments, requireDocumentsOperator, rules.storeSalesWritePerStore),
       // The state of the tables of the server of a point of sale (step TV3): the bill of a table, its recovery and its deletion; the operator is passed through (no `X-Operator-Id`), and the group needs no feature.
       ...createStoreTableStatesRoutes(createStoreTableStatesController(createStoreTableStatesService({ databases, indexes: createTableStatesIndexGuard(databases, logger, now), now })), rules.storeTableStatesWritePerStore),
+      // The orders of the integrations of the server of a point of sale (step OI): read, create or replace, take in charge and delete the orders of its place.
+      ...createStoreIntegrationOrdersRoutes(createStoreIntegrationOrdersController(createStoreIntegrationOrdersService({ databases, indexes: createIntegrationOrdersIndexGuard(databases, logger, now), now })), rules.storeIntegrationOrdersWritePerStore),
       ...createTobaccosRoutes(tobaccos, rules, idempotency),
       ...createCatalogXlsxRoutes(catalogXlsx, idempotency),
       ...createWorkbookRoutes({ exportSegment: CONTACTS_EXPORT_SEGMENT, importSegment: CONTACTS_IMPORT_SEGMENT, bucket: 'contacts', read: 'contacts:export', write: 'contacts:import', exportsPerHour: 5 }, contactsXlsx, idempotency),

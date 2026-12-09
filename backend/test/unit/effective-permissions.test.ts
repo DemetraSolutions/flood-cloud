@@ -18,7 +18,7 @@ describe('effectivePermissions (D-06)', () => {
         'groups:read', 'groups:update',
         'users:read',
         'companies:create', 'companies:update', 'companies:trash', 'companies:delete',
-        'places:read', 'tableStates:read',
+        'places:read', 'tableStates:read', 'integrationOrders:read',
         'activityLog:read',
         ...SESSIONS,
       ].sort(),
@@ -106,7 +106,7 @@ describe('effectivePermissions (D-06)', () => {
         assert.ok(ROLE_CEILING[role].has(permission), `${role} got ${permission}`);
       }
     }
-    assert.deepEqual(sorted(effectivePermissions('PA', everything).permissions), ['activityLog:read', 'places:read', 'places:update', 'tableStates:clear', 'tableStates:read', 'users:create', 'users:read', 'users:trash', 'users:update', ...SESSIONS].sort());
+    assert.deepEqual(sorted(effectivePermissions('PA', everything).permissions), ['activityLog:read', 'integrationOrders:read', 'places:read', 'places:update', 'tableStates:clear', 'tableStates:read', 'users:create', 'users:read', 'users:trash', 'users:update', ...SESSIONS].sort());
     assert.equal(effectivePermissions('SA', everything).permissions.has('groups:trash'), false);
     assert.equal(effectivePermissions('CA', everything).permissions.has('companies:create'), false);
   });

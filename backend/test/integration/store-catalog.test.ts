@@ -679,6 +679,7 @@ describe('the catalog of the store: who may call it and when', () => {
     assert.deepEqual(open, [
       'DELETE /store-context/catalog/brands/:brandId',
       'DELETE /store-context/catalog/categories/:categoryId',
+      'DELETE /store-context/integration-orders/:orderId',
       'DELETE /store-context/sales/:saleId',
       'GET /store-context',
       'GET /store-context/catalog/attribute-groups',
@@ -700,6 +701,8 @@ describe('the catalog of the store: who may call it and when', () => {
       'GET /store-context/fidelity-cards/:cardId',
       'GET /store-context/fidelity-cards/:cardId/movements',
       'GET /store-context/group',
+      'GET /store-context/integration-orders',
+      'GET /store-context/integration-orders/:orderId',
       'GET /store-context/invoices/:documentId',
       'GET /store-context/place',
       'GET /store-context/sales',
@@ -726,6 +729,8 @@ describe('the catalog of the store: who may call it and when', () => {
       'POST /store-context/sales',
       'POST /store-context/sales/:saleId/cancellation',
       'POST /store-context/sales/:saleId/refunds',
+      'PUT /store-context/integration-orders/:orderId',
+      'PUT /store-context/integration-orders/:orderId/receipt',
     ]);
     for (const route of modules.routes.filter((candidate) => candidate.auth.kind === 'store' && candidate.method !== 'GET')) {
       assert.equal(typeof (route.auth as { operator?: unknown }).operator, 'function', `${route.method} ${route.path} verifies the operator`);

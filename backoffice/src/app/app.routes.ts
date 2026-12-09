@@ -543,6 +543,32 @@ const tableStateRoutes: Routes = [
 ];
 
 /**
+ * The orders the integrations sent to the points of sale of a group (`doc/Tasks.md` step OI),
+ * read only: the list and the detail of one order. They need `integrationOrders:read` and no
+ * feature of the group (the server checks the group and the perimeter of the user as well).
+ */
+const integrationOrderRoutes: Routes = [
+  {
+    path: 'groups/:groupId/integration-orders',
+    canMatch: [permission('integrationOrders:read')],
+    title: 'INTEGRATION_ORDERS.TITLE',
+    loadComponent: () =>
+      import('./features/integration-orders/integration-orders-list').then(
+        (m) => m.IntegrationOrdersList,
+      ),
+  },
+  {
+    path: 'groups/:groupId/integration-orders/:orderId',
+    canMatch: [permission('integrationOrders:read')],
+    title: 'INTEGRATION_ORDERS.DETAIL.TITLE',
+    loadComponent: () =>
+      import('./features/integration-orders/integration-order-detail').then(
+        (m) => m.IntegrationOrderDetailPage,
+      ),
+  },
+];
+
+/**
  * The CRM of a group (`doc/Tasks.md` step ST13b): a shell with the shared filters (period and
  * stores) and an outlet for the pages: the overview (the first one), the directory of the
  * customers with the card of one customer, the tags and the saved segments (their forms need
@@ -1052,6 +1078,7 @@ export const routes: Routes = [
           ...statsRoutes,
           ...crmRoutes,
           ...tableStateRoutes,
+          ...integrationOrderRoutes,
           ...companyRoutes,
           ...placeRoutes,
           ...trashRoutes,

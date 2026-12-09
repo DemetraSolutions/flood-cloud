@@ -2905,6 +2905,154 @@ Il server di punto vendita scrive, ripristina e cancella i conti aperti con la *
 
 **Ordine delle chiamate e un solo scrittore.** Il cloud **non ha lapidi**: un `PUT` vecchio dopo un `DELETE` fa ricomparire il tavolo, e il legacy acceso (`sync-status`) ricrea o svuota i conti con la chiave di gruppo. Le regole per il negozio (un solo scrittore per punto vendita, chiamate serializzate e in ordine, lettura di tutte le pagine prima di svuotare i tavoli locali, ricostruzione delle righe dal catalogo) sono in `doc/Store-API.md` §4.12.
 
+## Ordini delle integrazioni (`/v1`, passo OI)
+
+Gli **ordini delle integrazioni** sono gli ordini di consegna, asporto e ordinazione al tavolo (self-ordering) che i provider (`flood`, `yellgo`, `leggimenu`, `easyappear`…) consegnano al punto vendita. Stanno nella collection `integration_orders` del **database del gruppo** (`doc/Data-Model.md`), scritta e ripulita dal servizio di integrazione del legacy (`ms-integration-service`): il nuovo backend **non riceve ordini dai provider, non li notifica e non ha WebSocket**. Il backoffice li **legge soltanto**; il server di punto vendita con la chiave di negozio li legge, li crea o sostituisce, li prende in carico e li elimina (sotto e `doc/Store-API.md` §4.14). Modulo `backend/src/modules/integration-orders/` (backoffice) e `backend/src/modules/store-integration-orders/` (negozio). Nessuna route è su `/public/v1`.
+
+**Storico.** Il servizio di integrazione rimuove gli ordini **già ricevuti** dopo circa **3 giorni**: l'elenco non è un archivio e un ordine vecchio può non esserci più (`404`). Non c'è alcun tetto al numero di ordini di un punto vendita.
+
+### Route del backoffice
+
+Tutte `auth: { kind: 'user', group: true }` con il permesso **`integrationOrders:read`** (da `places.r`, come `tableStates:read`). Tetto di PSA, D, SA, CA e PA (PSA e D con un gruppo di lavoro); **mai** `E`, mai la chiave di negozio (`403 FORBIDDEN`), non in `STORE_PROFILE`. **Nessuna funzione del gruppo richiesta** (gli ordini sono sia al tavolo sia in consegna). Errori comuni: `401`, `403`, `404`, `422`, `429`, `503`. Le risposte hanno `Cache-Control: no-store` (contengono dati dei clienti), senza `ETag`.
+
+| Route | Permesso | Note |
+|---|---|---|
+| `GET /v1/groups/{groupId}/integration-orders` | `integrationOrders:read` | elenco a cursore, dal più recente |
+| `GET /v1/groups/{groupId}/integration-orders/{orderId}` | `integrationOrders:read` | dettaglio in sola lettura |
+
+**Perimetro, deciso dal server.** SA, D e PSA leggono tutto il gruppo; un **CA** solo gli ordini con `placeId` in un punto vendita delle **sue aziende**; un **PA** solo quelli dei **suoi punti vendita**. Il perimetro viene solo dall'autenticazione, si applica a elenco e dettaglio e si combina in `$and` con i filtri, che possono solo restringerlo: un `companyId` o `placeId` fuori perimetro dà **elenco vuoto**, mai un errore che riveli che esiste. `placeId` dell'ordine si confronta come `ObjectId` **e** come testo esadecimale (dati del legacy). Un ordine con `_id` non `ObjectId` è **ignorato**.
+
+**`GET /v1/groups/{groupId}/integration-orders`.** Query in allowlist (ogni altro parametro, un valore ripetuto o un operatore come `status[$ne]` è `422`):
+
+| Parametro | Valori | Significato |
+|---|---|---|
+| `limit` | 1–100 (predefinito 50) | dimensione della pagina |
+| `cursor` | opaco | un valore che il server non ha emesso per questo ordine è `422` `cursor`/`format` |
+| `sort` | `-date` (predefinito), `date` | per `insertDate`, poi `_id` |
+| `companyId` | id | i punti vendita di quell'azienda nel gruppo, letti dal server (al più 1.000) e intersecati con il perimetro |
+| `placeId` | id | un punto vendita (dentro il perimetro) |
+| `provider` | `[a-z0-9_-]`, 1–40 caratteri | il provider, testo grezzo |
+| `status` | `new`, `received`, `canceled` | stato derivato (sotto) |
+| `type` | `table`, `delivery` | `table`: `tableId` testo non vuoto; `delivery`: tutto il resto (consegna e asporto) |
+| `from`, `to` | ISO 8601 | estremi inclusi su `insertDate`, `from` ≤ `to` (`422` altrimenti) |
+
+**Stato derivato dai flag.** `canceled` se `canceled === true`; altrimenti `received` se `received === true`; altrimenti `new`. I filtri corrispondono: `canceled` ⇒ `canceled: true`; `received` ⇒ `received: true` e `canceled` diverso da `true`; `new` ⇒ `received` e `canceled` diversi da `true`.
+
+Risposta `{ data: [riga], page: { limit, next } }`. La riga:
+
+```json
+{
+  "id": "6571a4f3c2b8e90012ab34cd", "placeId": "6571a4f3c2b8e90012ab3401", "placeName": "Bar Centrale",
+  "provider": "flood", "reference": "ORD-1042", "type": "table", "tableId": "t12",
+  "status": "new", "insertedAt": "2026-12-09T11:30:00.000Z", "deliveryDate": null,
+  "customerName": "Mario Rossi", "prepaid": false, "itemsCount": 2, "total": 17.5
+}
+```
+
+| Campo | Contenuto |
+|---|---|
+| `id` | `_id` dell'ordine |
+| `placeId`, `placeName` | punto vendita e suo nome, letto dalle **copie** dei punti vendita (cestinati compresi, una lettura per pagina); `null` dove manca |
+| `provider`, `reference` | provider (testo grezzo, tutti quelli presenti) e riferimento dell'ordine; `null` se mancano |
+| `type`, `tableId` | `table` se ha un `tableId` testuale non vuoto, altrimenti `delivery`; `tableId` `null` per le consegne |
+| `status` | `new`, `received` o `canceled` (sopra) |
+| `insertedAt`, `deliveryDate` | `insertDate` e data di consegna, ISO 8601 UTC; `null` se mancano o non sono date |
+| `customerName` | **solo il nome** del cliente; nessun altro dato personale nell'elenco |
+| `prepaid` | `true` solo se il flag è `true` |
+| `itemsCount` | numero di righe prodotto (senza le varianti; le righe scartate dalla regola del totale contano) |
+| `total` | **totale dichiarato** (sotto); `null` se non calcolabile |
+
+Letture **tolleranti**: un campo mancante o di tipo sbagliato è `null`, `false`, `0` o `[]`, mai `500`.
+
+**Totale dichiarato.** È il totale **che l'ordine dichiara**, non quello che la cassa otterrà (sconto di listino, prodotti non in catalogo e sconto ricalcolato sull'intero tavolo possono dare un importo diverso): il client lo scrive nella pagina. Calcolo esatto in centesimi interi (decimale più breve del numero, mai `x * 100`), `r2(x)` = arrotondamento commerciale a 2 decimali, mezzo in su (lontano da zero):
+- riga prodotto = `r2(r2(price) × qt)`; un prodotto con `price < 0` è **scartato** (le sue varianti no);
+- riga variante = `r2(r2(price) × q)`, con `q` la `qt` della variante se è un numero diverso da 0, altrimenti la `qt` del **prodotto padre** (mai moltiplicata per la quantità del padre); le varianti `p` (extra) e `i` (informazione) contano sempre, la `m` (rimozione) solo se `price < 0`; ogni altro tipo o riga non oggetto è scartato;
+- `gross = r2(somma delle righe)`; `total = gross − r2(discountValue)` se `0 < discountValue ≤ gross`, altrimenti `total = gross` (uno sconto non numerico non è uno sconto);
+- se `products` non è una lista, o una riga che conta ha `price` o `qt` non numerici o non finiti, **`gross` e `total` sono `null`**: mai un numero inventato (anche se la somma non è rappresentabile).
+
+**`GET /v1/groups/{groupId}/integration-orders/{orderId}`.** Nessun parametro di query (`422`); `orderId` non valido: `422`. Inesistente, **di un altro gruppo**, **fuori perimetro**, con `_id` non `ObjectId` o già rimosso dal servizio di integrazione: `404 NOT_FOUND` identico. La risposta è la riga più:
+
+| Campo | Contenuto |
+|---|---|
+| `storeOrderId` | l'id scelto dal negozio, se l'ordine l'ha creato il negozio con questo backend |
+| `deliveryProviderReference`, `deliveryType`, `deliveryProvider`, `providedProvider`, `priceListId` | testi, `null` se mancano |
+| `note` | nota dell'ordine, al più 2000 caratteri |
+| `discountValue` | sconto dichiarato (`0` se manca o non è un numero) |
+| `gross` | somma delle righe prima dello sconto (regola sopra) |
+| `customer` | `{ id, name, telephone, email, address, fidelityCode }` (testi o `null`; `address` solo se è un testo), `null` se l'ordine non ha cliente |
+| `products` | `[ { productId, name, price, quantity, variants } ]`, al più **200 righe** e **50 varianti** per riga; `variants` `[ { productId, name, price, quantity, type } ]` con `type` `p`, `m`, `i` o `null`; `price` unitario con IVA in unità di valuta; `name` dal **catalogo del gruppo** (`products`, **una sola** query con `$in` e proiezione del nome, nella lingua dell'utente; `null` se il prodotto non c'è) |
+| `payments` | `[ { amount, type, channel, date } ]`, al più **20**; `date` testo, numero o ISO 8601 secondo come è stato scritto |
+| `paid` | somma degli `amount` numerici dei pagamenti, ognuno arrotondato a 2 decimali; `0` senza pagamenti; **`null`** se la somma non è rappresentabile |
+| `receivedAt`, `outcome`, `reason`, `updatedAt` | presa in carico del negozio (ISO 8601, `applied`/`discarded`/`error`, motivo) e ultima modifica; `null` se mancano |
+
+Il dettaglio legge solo una **allowlist** (proiezione fissa): **mai** `requestRaw` (la copia del corpo del provider), né la chiave `floodCloud.key`, né altri dati del provider. I dati personali (nome, telefono, e-mail, indirizzo, nota) **non finiscono mai nei log né nel registro attività**; le letture non producono eventi.
+
+- **Errori `503`:** ogni lettura ha `maxTimeMS` 5 s; oltre, `SERVICE_UNAVAILABLE` senza dettagli.
+- **Rate limit:** solo i limiti standard di `/v1`.
+
+### Route del server di punto vendita (`/v1/store-context/integration-orders`, passo OI)
+
+Il server di punto vendita legge, crea o sostituisce, prende in carico ed elimina gli ordini del **proprio** punto vendita con la **chiave di negozio** (D-24). Cinque route `auth: { kind: 'store', group: true }` della sola superficie `/v1` (mai `/public/v1`, mai un utente: `403 FORBIDDEN`). Contratto per chi sviluppa il negozio, con esempi completi, in `doc/Store-API.md` §4.14. **`placeId` e gruppo vengono dalla chiave**, mai dal corpo, dal percorso o dalla query; nessun `X-Operator-Id` (operatore passante: le scritture sono automatiche); nessuna funzione del gruppo richiesta; nessun evento nel registro attività (conterrebbe dati dei clienti). Catena di una scrittura: chiave di negozio (`api:store`, `STORE_DISABLED`) → accesso al gruppo → `orderId` (`422`) → limite delle scritture (`429`) → lettura del corpo (`413`, `415`, `422`).
+
+| Route | Corpo / query | Risposta |
+|---|---|---|
+| `GET /v1/store-context/integration-orders` | `limit` 1–100 (predefinito 100), `cursor` (`ObjectId`), `received`, `canceled` (`true`/`false`), `from`, `to` | `200`, `data` `[ordine]`, `page` `{ limit, next }`, `no-store` |
+| `GET /v1/store-context/integration-orders/{orderId}` | — | `200` `data` ordine; `404` |
+| `PUT /v1/store-context/integration-orders/{orderId}` | corpo sotto, `application/json`, al più **256 KB** | `201` alla creazione, `200` alla sostituzione, `data` ordine |
+| `PUT /v1/store-context/integration-orders/{orderId}/receipt` | `{ outcome?, reason? }`, al più 4 KB, anche senza corpo | `204`; `404` |
+| `DELETE /v1/store-context/integration-orders/{orderId}` | — | `204`, anche se non c'era |
+
+**`{orderId}` e risoluzione.** Testo `^[A-Za-z0-9_.:-]{1,64}$`, dichiarato in `text` della route e validato dal builder prima del corpo (`orderId` è in `STORE_TEXT_PATH_PARAMETERS`; `422` altrimenti). Si risolve **sempre dentro il punto vendita della chiave**: (1) il documento con `floodCloud.key = <placeId>|<orderId>` (ordine creato dal negozio); (2) altrimenti, se `orderId` è un `ObjectId` esadecimale di 24 caratteri, il documento con quell'`_id` e **senza** `floodCloud.key` (ordine scritto da un provider). Mai un documento di un altro punto vendita: `404` identico a "non esiste".
+
+**Lettura.** Elenco in ordine di `_id` crescente (`limit + 1`, `maxTimeMS` 5 s, `allowDiskUse`), `placeId` come `ObjectId` e come testo; i flag: `received=true` ⇒ `received: true`, `received=false` ⇒ campo assente o diverso da `true` (stesso per `canceled`); `from`/`to` su `insertDate`. L'elemento (proiezione puntata, mai `requestRaw` né la chiave):
+
+```
+{ id, storeOrderId, provider, reference, deliveryProviderReference, tableId, priceListId, deliveryDate,
+  deliveryType, deliveryProvider, providedProvider,
+  customer: { id, fidelityCode, name, telephone, email, address } | null, note, prepaid, discountValue,
+  products: [{ productId, price, qt, variants: [{ productId, price, type, qt }] }],
+  payments: [{ id, date, channel, type, amount, products: [{ qt, name, price }], metadata: { tip, tipAmount } }],
+  received, canceled, receivedAt, outcome, reason, insertDate, updateDate }
+```
+
+Ogni valore mancante o di tipo sbagliato è `null` (flag `false`, sconto `0`, liste vuote); `payments` solo con le chiavi dell'allowlist. Al più 200 righe, 50 varianti, 20 pagamenti.
+
+**Corpo del `PUT`** (allowlist stretta: ogni altra chiave è `422` `unknown`; `_id`, `id`, `placeId`, `companyId`, `groupId`, `floodCloud`, `requestRaw`, `insertDate`, `updateDate`, `storeOrderId` sono `422` `notAllowed` qualunque valore; un campo `null` vale assente):
+
+| Campo | Regola |
+|---|---|
+| `products` | **obbligatorio**, 1–200 righe `{ productId (ObjectId esadecimale), price (numero finito, −1e9..1e9), qt (> 0, ≤ 1e6), variants? (≤ 50: { productId, price −1e9..1e9, type p/m/i, qt 0..1e6 }) }` |
+| `provider` | `[a-z0-9_-]{1,40}`; predefinito `flood` alla creazione; su un ordine esistente, se assente resta quello salvato |
+| `reference`, `deliveryProviderReference` | testo ≤ 200 |
+| `tableId` | `[A-Za-z0-9_-]{1,40}` (presente = ordine al tavolo) |
+| `priceListId` | testo ≤ 64 |
+| `deliveryDate` | ISO 8601 |
+| `deliveryType` | `[a-z0-9_-]{1,40}` |
+| `deliveryProvider`, `providedProvider` | testo ≤ 80 |
+| `customer` | `{ id ≤ 64, fidelityCode ≤ 64, name ≤ 200, telephone ≤ 40, email ≤ 254, address ≤ 500 }` |
+| `note` | testo ≤ 2000, **ammessi a capo e tabulazione** |
+| `prepaid` | boolean, predefinito `false` |
+| `discountValue` | numero 0..1e9, predefinito `0` |
+| `payments` | ≤ 20: `{ id ≤ 100, date ISO, channel ≤ 80, type ≤ 40, amount (−1e9..1e9), products (≤ 200: { qt 0..1e6, name ≤ 200, price −1e9..1e9 }), metadata { tip, tipAmount: −1e9..1e9 } }` |
+| `received` | boolean, **predefinito `true`**: un ordine scritto dal negozio è già in suo possesso e il servizio di integrazione non deve riconsegnarlo |
+| `canceled` | boolean, predefinito `false` |
+
+I testi a riga singola rifiutano (`422` `format`) i caratteri di controllo, i separatori di riga e i caratteri invisibili o di formattazione bidirezionale; `note` ammette solo a capo e tabulazione. Un errore non riporta mai il valore ricevuto.
+
+**Semantica di sostituzione.** Il `PUT` **sostituisce** i campi posseduti: un opzionale assente si **toglie**. Il server imposta `updateDate` a ogni scrittura, e alla sola creazione `placeId` (dalla chiave), `insertDate`, `floodCloud.key` (`<placeId>|<orderId>`) e `floodCloud.storeOrderId`; **`placeId` non si riscrive su un ordine esistente** (un ordine di provider con `placeId` testuale resta tale). `received: false` e `canceled: false` **tolgono** il campo (come il legacy, dove un flag è `true` o assente). I campi non posseduti sopravvivono (`requestRaw`), come `floodCloud.receivedAt`, `outcome` e `reason`. Un ordine di un provider risolto per `_id` resta senza chiave. L'operazione è **una sola** per tentativo (`findOneAndUpdate`) con filtro che contiene **sempre** `placeId`; una chiave duplicata in una gara tra due creazioni si ripete come sostituzione; se anche la ripetizione è duplicata la chiave è tenuta da un ordine di un altro punto vendita, che **non si tocca**: `409 CONFLICT` `orderId` / `orderConflict`. Nessuna `Idempotency-Key` né `If-Match`: il `PUT` è idempotente per costruzione.
+
+**Indice univoco e `503`.** Prima di una scrittura che crea una **guardia** (una volta per gruppo e per processo) crea e **verifica con `listIndexes`** gli indici di `integration_orders` (`doc/Data-Model.md`); senza l'indice univoco parziale su `floodCloud.key` la scrittura risponde `503` e non salva nulla (un guasto si riprova dopo 10 minuti). Gli stessi indici si creano all'onboarding del gruppo. Una scrittura che supera `maxTimeMS` (5 s) risponde `503`.
+
+**Presa in carico (`…/receipt`).** Idempotente: imposta `received: true`; `floodCloud.receivedAt` **solo la prima volta**; `outcome` (`applied`, `discarded`, `error`) e `reason` (testo ≤ 200, a riga singola) sono **sostituiti** dall'ultima chiamata che li indica (altrimenti restano). Corpo opzionale, sconosciuti `422`; `204`; `404` se l'ordine non è del punto vendita.
+
+**Eliminazione.** Elimina fisicamente il documento risolto (con la chiave o per `_id` di provider) **del punto vendita della chiave**; `204` sempre. Il filtro di cancellazione contiene sempre `placeId` (costruttore unico che rifiuta un filtro senza punto vendita).
+
+**Rate limit.** Scritture (`PUT`, `receipt`, `DELETE`): bucket `store-integration-orders-write:store`, **300 al minuto per chiave** (`RATE_LIMIT_STORE_INTEGRATION_ORDERS_WRITE_PER_STORE`, 1–1.000.000), dichiarato nella route e consumato prima del corpo; oltre `429 RATE_LIMITED` con `Retry-After`. Le letture hanno solo `api:store` (600 al minuto per chiave).
+
+**Errori.** `401`; `403 STORE_DISABLED` (punto vendita non operativo) e `403 FORBIDDEN` (un utente); `404` (lettura e presa in carico di un ordine non del punto vendita); `409` `orderConflict`; `413` (oltre 256 KB, 4 KB per la presa in carico); `415` (non JSON); `422`; `429`; `503`.
+
+**Limiti dichiarati.** Nessuna ricezione dai provider, nessuna notifica ai provider (un ordine annullato o ricevuto dal negozio non avvisa nessuno), nessun WebSocket. Il servizio di integrazione del legacy continua a scrivere gli stessi documenti e rimuove gli ordini ricevuti dopo circa 3 giorni, **anche quelli scritti dal negozio** (nascono `received: true`). Ipotesi da verificare in produzione: il database del gruppo usato da questo backend coincide con quello di `ms-integration-service`.
+
 ## Statistiche (`/v1`, passo ST4)
 
 Le statistiche sono calcolate dal servizio interno `stats-service` (sola lettura sul nodo analytics); il backend autentica, applica permesso e perimetro e inoltra. Route `user` della sola superficie `/v1` (DPoP come ogni route utente), **non aperte** alla chiave di negozio (`403`) né alle API pubbliche. Permesso `stats:read` (flag `stats.r` della matrice), nel tetto di PSA, D, SA, CA e PA. Risposte `Cache-Control: no-store`.

@@ -2,7 +2,7 @@
 
 Documento per chi sviluppa il **server di punto vendita**: descrive solo le chiamate che il server di negozio può fare al cloud con la propria **chiave di negozio**. Si aggiorna a ogni passo che apre una nuova chiamata al negozio (registro in fondo).
 
-- **Stato:** attivazione, contesto, configurazione completa di gruppo, azienda e punto vendita, paesi e province, utenti del punto vendita, catalogo del punto vendita (lettura di prodotti, categorie, reparti, marche e gruppi di attributi; scrittura di prodotti, categorie e marche), contatti, gruppi di contatti e carte fedeltà avanzate (§4.10: lettura e scrittura, senza eliminazioni), vendite (§4.11: creazione idempotente, rettifica, resi, annullo, eliminazione dei preventivi e letture del proprio punto vendita), stato dei tavoli (§4.12: salvataggio, ripristino e cancellazione del conto aperto di un tavolo).
+- **Stato:** attivazione, contesto, configurazione completa di gruppo, azienda e punto vendita, paesi e province, utenti del punto vendita, catalogo del punto vendita (lettura di prodotti, categorie, reparti, marche e gruppi di attributi; scrittura di prodotti, categorie e marche), contatti, gruppi di contatti e carte fedeltà avanzate (§4.10: lettura e scrittura, senza eliminazioni), vendite (§4.11: creazione idempotente, rettifica, resi, annullo, eliminazione dei preventivi e letture del proprio punto vendita), stato dei tavoli (§4.12: salvataggio, ripristino e cancellazione del conto aperto di un tavolo), ordini delle integrazioni (§4.14: lettura, creazione o sostituzione, presa in carico ed eliminazione degli ordini del proprio punto vendita).
 - **Non è qui:** le API del backoffice (`doc/API.md`) e le API pubbliche per gli integratori (`doc/Public-API.md`).
 
 ## 1. Convenzioni
@@ -920,6 +920,190 @@ Risposta `data`: `{ id, displayNumber, date, total, sendStatus }` (`sendStatus`:
 
 Limiti: il corpo è al più 64 KB; le scritture condividono il limite di quelle delle vendite (§4.11); in più valgono i 600 richieste al minuto per chiave di §5.
 
+### 4.14 Ordini delle integrazioni — `/v1/store-context/integration-orders`
+
+Gli **ordini delle integrazioni** sono gli ordini di consegna, asporto e ordinazione al tavolo (self-ordering) che i provider (`flood`, `yellgo`, `leggimenu`, `easyappear`…) consegnano al punto vendita. Il server di negozio, con la **chiave di negozio**, può **leggere** gli ordini del proprio punto vendita, **crearne o sostituirne** uno, **prenderlo in carico** ed **eliminarlo**. Il punto vendita è **sempre quello della chiave** (nessun parametro o campo del corpo lo sceglie): il negozio non vede né tocca gli ordini di altri punti vendita o gruppi (`404`). Nessuna funzione del gruppo richiesta, nessun `X-Operator-Id` (la sincronizzazione è automatica), nessun evento nel registro attività (conterrebbe dati dei clienti).
+
+| Chiamata | Corpo o query | Risposta |
+|---|---|---|
+| `GET /v1/store-context/integration-orders?limit=…&cursor=…&received=…&canceled=…&from=…&to=…` | `limit` 1–**100** (default 100), `cursor` (dalla pagina precedente), `received` e `canceled` (`true` o `false`), `from` e `to` (ISO 8601, sulla data di inserimento dell'ordine) | `200`, `data` lista di ordini in ordine di `id` crescente, `page` `{ limit, next }` |
+| `GET /v1/store-context/integration-orders/{orderId}` | — | `200`, `data` l'ordine; `404` se non c'è |
+| `PUT /v1/store-context/integration-orders/{orderId}` | l'ordine (sotto), `application/json`, al più **256 KB** | `201` se creato, `200` se sostituito, `data` l'ordine |
+| `PUT /v1/store-context/integration-orders/{orderId}/receipt` | `{ "outcome"?, "reason"? }` (anche senza corpo) | `204`; `404` se l'ordine non è del punto vendita |
+| `DELETE /v1/store-context/integration-orders/{orderId}` | — | `204` anche se l'ordine non c'è |
+| altri metodi | — | `405` con `Allow` |
+
+Nessuna usa `Idempotency-Key`, `If-Match` o `ETag`: il `PUT` è idempotente per costruzione. Ogni parametro di query non elencato è `422`.
+
+#### Che cosa NON fa il cloud (limiti dichiarati)
+
+- **Non riceve ordini dai provider e non li avvisa.** Chi consegna gli ordini ai provider o li riceve da essi resta il servizio di integrazione esistente: il cloud non chiama i provider, non notifica nessuno quando un ordine viene creato, ricevuto, annullato o eliminato dal negozio, e **non ha WebSocket**: per sapere se ci sono ordini nuovi si **interroga** l'elenco (`received=false`).
+- **Il servizio di integrazione continua a scrivere sugli stessi dati.** Gli ordini dei provider arrivano nello stesso archivio e il servizio **rimuove gli ordini già ricevuti dopo circa 3 giorni**, **anche quelli scritti dal negozio**: l'archivio non è uno storico e non va usato come tale. Non c'è alcun tetto al numero di ordini di un punto vendita.
+- **Un ordine scritto dal negozio nasce già ricevuto** (`received: true`, salvo diversa indicazione): è già in mano al negozio e il servizio di integrazione non deve riconsegnarlo.
+- Anche gli **ordini scritti dai provider** si possono leggere, sostituire, prendere in carico ed eliminare dal negozio.
+
+#### Identificativo dell'ordine (`orderId`)
+
+Testo di 1–64 caratteri `A-Z a-z 0-9 _ . : -` (`^[A-Za-z0-9_.:-]{1,64}$`), controllato **prima** di leggere il corpo (`422` `orderId`). Vale per due tipi di ordine, sempre **nel proprio punto vendita**:
+
+1. **ordine creato dal negozio**: `orderId` è l'id **scelto dal negozio** al primo `PUT` (per esempio il proprio id interno). Due punti vendita possono usare lo stesso id senza incontrarsi;
+2. **ordine di un provider**: `orderId` è il suo `id` (24 caratteri esadecimali, quello restituito dall'elenco).
+
+Il cloud cerca prima l'ordine con quell'id scelto dal negozio, poi (se l'id è di 24 caratteri esadecimali) l'ordine di un provider. Nella risposta `id` è sempre l'id del cloud; `storeOrderId` è l'id scelto dal negozio (`null` per gli ordini dei provider).
+
+#### Lettura
+
+```
+GET /v1/store-context/integration-orders?received=false&limit=2
+Authorization: Bearer fc_sk_…
+```
+```
+200 OK
+{
+  "data": [
+    {
+      "id": "6571a4f3c2b8e90012ab34cd", "storeOrderId": null, "provider": "flood", "reference": "ORD-1042",
+      "deliveryProviderReference": null, "tableId": "t12", "priceListId": null, "deliveryDate": null,
+      "deliveryType": null, "deliveryProvider": null, "providedProvider": null,
+      "customer": { "id": null, "fidelityCode": null, "name": "Mario Rossi", "telephone": "+39 000 0000000", "email": "mario.rossi@example.com", "address": null },
+      "note": "Senza cipolla",
+      "prepaid": false, "discountValue": 0,
+      "products": [
+        { "productId": "6571a4f3c2b8e90012ab3410", "price": 8.5, "qt": 2,
+          "variants": [ { "productId": "6571a4f3c2b8e90012ab3411", "price": 0.5, "type": "p", "qt": 1 } ] }
+      ],
+      "payments": [],
+      "received": false, "canceled": false, "receivedAt": null, "outcome": null, "reason": null,
+      "insertDate": "2026-12-09T11:30:00.000Z", "updateDate": null
+    }
+  ],
+  "page": { "limit": 2, "next": null }
+}
+```
+
+Campi dell'ordine (ogni valore mancante o di tipo sbagliato è `null`; i flag e `prepaid` `false`; `discountValue` `0`; le liste vuote):
+
+| Campo | Contenuto |
+|---|---|
+| `id`, `storeOrderId` | id dell'ordine nel cloud (esadecimale) e id scelto dal negozio |
+| `provider`, `reference`, `deliveryProviderReference` | provider (testo, per esempio `flood`) e riferimenti |
+| `tableId` | presente = ordine **al tavolo**; assente = consegna o asporto |
+| `priceListId`, `deliveryDate`, `deliveryType`, `deliveryProvider`, `providedProvider` | listino, data di consegna (ISO 8601 UTC) e dati della consegna |
+| `customer` | `{ id, fidelityCode, name, telephone, email, address }` (testi o `null`), `null` senza cliente. **Dati personali**: non vanno nei log né nei crash report del negozio |
+| `note`, `prepaid`, `discountValue` | nota (al più 2000 caratteri), pagato in anticipo, sconto dell'ordine |
+| `products` | al più 200 righe `{ productId, price, qt, variants }`: `price` **unitario IVA inclusa, in unità di valuta decimali** (non centesimi); `variants` al più 50 `{ productId, price, type (p extra, m rimozione, i informazione), qt }` |
+| `payments` | al più 20 `{ id, date, channel, type, amount, products: [{ qt, name, price }], metadata: { tip, tipAmount } }` (forma libera del provider: le sole chiavi elencate, valori testo o numero, `null` se diversi) |
+| `received`, `canceled` | flag: `true` o `false` |
+| `receivedAt`, `outcome`, `reason` | presa in carico fatta con questa API (sotto) |
+| `insertDate`, `updateDate` | creazione e ultima modifica, ISO 8601 UTC |
+
+Il filtro `received=false` comprende gli ordini in cui il campo manca (come li lascia il servizio di integrazione); `canceled=false` allo stesso modo. Gli ordini **annullati** sono compresi e marcati (`canceled: true`): il negozio decide se scartarli. `from` e `to` si riferiscono a `insertDate`. Per leggere tutto si segue `page.next` (da passare come `cursor`) fino a `null`. Il cloud non restituisce mai il corpo originale del provider né i propri campi interni.
+
+#### Scrittura — `PUT …/integration-orders/{orderId}`
+
+Crea l'ordine se non c'è, lo **sostituisce** se c'è: ripetere la stessa chiamata dà lo stesso risultato. Corpo `application/json` (`415` altrimenti), al più **256 KB** (`413` oltre). Solo i campi seguenti (ogni altra chiave è `422`; `id`, `_id`, `placeId`, `companyId`, `groupId`, `floodCloud`, `requestRaw`, `insertDate`, `updateDate`, `storeOrderId` sono `422` (`notAllowed`): li decide il cloud). Un campo `null` vale assente.
+
+| Campo | Regola |
+|---|---|
+| `products` | **obbligatorio**, 1–200 righe `{ productId (id esadecimale di 24 caratteri), price (−1e9..1e9), qt (> 0, ≤ 1e6), variants? }`; `variants` al più 50 `{ productId, price (−1e9..1e9), type ("p", "m" o "i"), qt (0..1e6) }` |
+| `provider` | `a-z 0-9 _ -`, 1–40; alla creazione predefinito `flood`; su un ordine esistente, se manca resta quello che ha |
+| `reference`, `deliveryProviderReference` | testo ≤ 200 |
+| `tableId` | `A-Z a-z 0-9 _ -`, 1–40: l'ordine è al tavolo |
+| `priceListId` | testo ≤ 64 |
+| `deliveryDate` | ISO 8601 |
+| `deliveryType` | `a-z 0-9 _ -`, 1–40 |
+| `deliveryProvider`, `providedProvider` | testo ≤ 80 |
+| `customer` | `{ id ≤ 64, fidelityCode ≤ 64, name ≤ 200, telephone ≤ 40, email ≤ 254, address ≤ 500 }` |
+| `note` | testo ≤ 2000; ammessi a capo e tabulazione |
+| `prepaid` | `true`/`false`, predefinito `false` |
+| `discountValue` | numero 0..1e9, predefinito `0` |
+| `payments` | al più 20 `{ id ≤ 100, date (ISO 8601), channel ≤ 80, type ≤ 40, amount (−1e9..1e9), products (≤ 200 voci { qt 0..1e6, name ≤ 200, price −1e9..1e9 }), metadata { tip, tipAmount (−1e9..1e9) } }` |
+| `received` | `true`/`false`, **predefinito `true`** |
+| `canceled` | `true`/`false`, predefinito `false` |
+
+Nei testi a riga singola sono rifiutati (`422` `format`) caratteri di controllo, separatori di riga e caratteri invisibili o di direzione del testo; `note` ammette solo l'a capo e la tabulazione. I prezzi sono in **unità di valuta decimali** (`8.5` è 8,50 euro).
+
+**Sostituzione, non fusione.** Il corpo **sostituisce** quanto l'ordine ha di suo: un campo facoltativo non mandato **si toglie**, `received: false` e `canceled: false` tolgono il flag. Restano com'erano i dati che il negozio non scrive (per esempio il corpo originale di un provider) e quelli della presa in carico. `placeId` non si cambia mai: è il punto vendita della chiave. Per modificare un ordine si rilegge, si cambia e si rimanda **intero**.
+
+```
+PUT /v1/store-context/integration-orders/pos-2026-000123
+Authorization: Bearer fc_sk_…
+Content-Type: application/json
+
+{
+  "provider": "flood", "reference": "ORD-1042", "tableId": "t12",
+  "customer": { "name": "Mario Rossi", "telephone": "+39 000 0000000" },
+  "note": "Senza cipolla",
+  "prepaid": false, "discountValue": 1,
+  "products": [
+    { "productId": "6571a4f3c2b8e90012ab3410", "price": 8.5, "qt": 2,
+      "variants": [ { "productId": "6571a4f3c2b8e90012ab3411", "price": 0.5, "type": "p", "qt": 1 } ] }
+  ],
+  "payments": [ { "id": "pay-1", "date": "2026-12-09T11:35:00.000Z", "channel": "pos", "type": "cash", "amount": 16.5 } ]
+}
+```
+```
+201 Created
+{
+  "data": {
+    "id": "6571a4f3c2b8e90012ab34ce", "storeOrderId": "pos-2026-000123", "provider": "flood", "reference": "ORD-1042",
+    "deliveryProviderReference": null, "tableId": "t12", "priceListId": null, "deliveryDate": null,
+    "deliveryType": null, "deliveryProvider": null, "providedProvider": null,
+    "customer": { "id": null, "fidelityCode": null, "name": "Mario Rossi", "telephone": "+39 000 0000000", "email": null, "address": null },
+    "note": "Senza cipolla", "prepaid": false, "discountValue": 1,
+    "products": [ { "productId": "6571a4f3c2b8e90012ab3410", "price": 8.5, "qt": 2,
+                    "variants": [ { "productId": "6571a4f3c2b8e90012ab3411", "price": 0.5, "type": "p", "qt": 1 } ] } ],
+    "payments": [ { "id": "pay-1", "date": "2026-12-09T11:35:00.000Z", "channel": "pos", "type": "cash", "amount": 16.5,
+                    "products": [], "metadata": { "tip": null, "tipAmount": null } } ],
+    "received": true, "canceled": false, "receivedAt": null, "outcome": null, "reason": null,
+    "insertDate": "2026-12-09T11:36:02.114Z", "updateDate": "2026-12-09T11:36:02.114Z"
+  }
+}
+```
+
+Se la stessa chiamata arriva due volte in contemporanea, una crea e l'altra sostituisce (`201` e `200`), mai due ordini. `409 CONFLICT` (`orderId` / `orderConflict`): l'id è già tenuto da un ordine di un altro punto vendita, che non viene toccato; si sceglie un altro id.
+
+#### Presa in carico — `PUT …/integration-orders/{orderId}/receipt`
+
+Segna l'ordine come **ricevuto** dal negozio. Idempotente: ripetuta, lascia `received: true`, **conserva la data della prima presa in carico** (`receivedAt`) e cambia `outcome` e `reason` solo se la nuova chiamata li indica. Corpo facoltativo (al più 4 KB; altre chiavi `422`):
+
+| Campo | Regola |
+|---|---|
+| `outcome` | `applied` (ordine registrato in cassa), `discarded` (scartato), `error` (non è stato possibile registrarlo) |
+| `reason` | testo a riga singola ≤ 200: il motivo, per esempio di uno scarto |
+
+```
+PUT /v1/store-context/integration-orders/6571a4f3c2b8e90012ab34cd/receipt
+Authorization: Bearer fc_sk_…
+Content-Type: application/json
+
+{ "outcome": "applied" }
+```
+```
+204 No Content
+```
+
+`404` se l'ordine non è del punto vendita (inesistente, o già rimosso dal servizio di integrazione). Vale anche per un ordine scritto dal negozio stesso.
+
+#### Eliminazione — `DELETE …/integration-orders/{orderId}`
+
+Elimina **fisicamente** l'ordine del proprio punto vendita (creato dal negozio o scritto da un provider). `204` senza corpo **anche se l'ordine non c'è**: ripetere la chiamata è sicuro. Non tocca mai gli ordini di altri punti vendita. Non avvisa il provider né il cliente.
+
+```
+DELETE /v1/store-context/integration-orders/pos-2026-000123
+Authorization: Bearer fc_sk_…
+```
+```
+204 No Content
+```
+
+#### Limiti e risposte specifiche
+
+- **Limite proprio sulle scritture: 300 al minuto per chiave** (`PUT`, presa in carico e `DELETE` insieme, `RATE_LIMIT_STORE_INTEGRATION_ORDERS_WRITE_PER_STORE`), separato da quelli del catalogo, delle vendite e dei tavoli e controllato **prima** di leggere il corpo. Le letture contano solo nel limite generale di 600 richieste al minuto. Su `429` si aspettano i secondi di `Retry-After` e si **rimanda la stessa chiamata** (è sicura).
+- `404` ordine non del punto vendita (lettura e presa in carico); `409` `orderConflict`; `413` corpo oltre 256 KB; `415` non JSON; `422` parametro o corpo non validi (`details` nomina i campi, mai il valore); `503` l'indice che garantisce un solo ordine per id non è disponibile, o la scrittura ha superato il tempo massimo: **nessun ordine viene salvato**, si riprova con attesa crescente.
+- `401` e `403 STORE_DISABLED` come ogni chiamata del negozio (§5); un utente del backoffice che le chiama ha `403 FORBIDDEN`.
+- Il cloud non conserva traccia di una scrittura se non l'ordine: nessun evento, nessuna lapide.
+
 ## 5. Stati ed errori di ogni chiamata autenticata
 
 | Stato | `code` | Quando | Cosa fa il server di negozio |
@@ -930,13 +1114,13 @@ Limiti: il corpo è al più 64 KB; le scritture condividono il limite di quelle 
 | `403` | `OPERATOR_NOT_ALLOWED` | Scrittura del catalogo, di contatti e carte o di una nota di credito senza un operatore valido (§4.9, §4.10, §4.13): la stessa risposta per ogni motivo. | Mostra "operatore non autorizzato"; non riprova. |
 | `403` | `FEATURE_DISABLED` | Reparti di un gruppo senza la funzione `cash`. | Non scarica i reparti. |
 | `404` | `NOT_FOUND` | Risorsa inesistente o non del proprio punto vendita (vendite: una vendita di un altro punto vendita o gruppo; nel catalogo: un prodotto, una categoria di un altro punto vendita o di un altro gruppo; contatti e carte: di un altro gruppo). | Toglie la voce dalla propria copia; una voce che non esiste non si scrive. |
-| `409` | `CONFLICT` | Vendite (§4.11): l'eliminazione di una vendita fiscale (o con numero di scontrino), già in una fattura riepilogativa o che è essa stessa una fattura (`receiptType` / `invoice`); resi o annullo oltre i 200 elementi di `refund[]` (`refundsLimit`). Catalogo: la voce è nel cestino o è cambiata mentre si scriveva, la categoria è usata o c'è un ciclo, `Idempotency-Key` riusata con un corpo diverso. Stato dei tavoli (§4.12): oltre 200 conti nel punto vendita per un tavolo nuovo (`tableStatesLimit`), chiave del tavolo occupata da un conto di un altro punto vendita (`tableStateConflict`). Contatti e carte (§4.10): contatto già nel cestino o cambiato mentre si scriveva, `account.email` o `account.phone` già usati, codice carta già esistente, saldo o punti che andrebbero sotto zero, rettifica dei punti di una carta avanzata dal contatto. | Rilegge la voce e riprova se ha senso. |
+| `409` | `CONFLICT` | Vendite (§4.11): l'eliminazione di una vendita fiscale (o con numero di scontrino), già in una fattura riepilogativa o che è essa stessa una fattura (`receiptType` / `invoice`); resi o annullo oltre i 200 elementi di `refund[]` (`refundsLimit`). Catalogo: la voce è nel cestino o è cambiata mentre si scriveva, la categoria è usata o c'è un ciclo, `Idempotency-Key` riusata con un corpo diverso. Stato dei tavoli (§4.12): oltre 200 conti nel punto vendita per un tavolo nuovo (`tableStatesLimit`), chiave del tavolo occupata da un conto di un altro punto vendita (`tableStateConflict`). Ordini delle integrazioni (§4.14): id occupato da un ordine di un altro punto vendita (`orderConflict`). Contatti e carte (§4.10): contatto già nel cestino o cambiato mentre si scriveva, `account.email` o `account.phone` già usati, codice carta già esistente, saldo o punti che andrebbero sotto zero, rettifica dei punti di una carta avanzata dal contatto. | Rilegge la voce e riprova se ha senso. |
 | `412` | `PRECONDITION_FAILED` | Catalogo, contatti, carte, vendite: la voce non è più alla versione dell'`If-Match`. | Rilegge la voce (nuovo `ETag`) e riapplica la modifica. |
 | `413` / `415` | `PAYLOAD_TOO_LARGE` / `UNSUPPORTED_MEDIA_TYPE` | Corpo oltre il limite (§4.9; 8 MB per il conto di un tavolo, §4.12) o non JSON. | Errore di integrazione. |
-| `429` | `RATE_LIMITED` | Anche: oltre 120 scritture al minuto per chiave (catalogo, contatti e carte insieme); oltre **600 scritture di vendite al minuto** per chiave (§4.11, limite a parte); oltre **300 scritture dei tavoli al minuto** per chiave (§4.12, limite a parte). | Aspetta `Retry-After` e rimanda la stessa richiesta (le vendite e i conti dei tavoli sono idempotenti; per i tavoli prima di ogni altra chiamata, §4.12). |
+| `429` | `RATE_LIMITED` | Anche: oltre 120 scritture al minuto per chiave (catalogo, contatti e carte insieme); oltre **600 scritture di vendite al minuto** per chiave (§4.11, limite a parte); oltre **300 scritture dei tavoli al minuto** per chiave (§4.12, limite a parte); oltre **300 scritture degli ordini delle integrazioni al minuto** per chiave (§4.14, limite a parte). | Aspetta `Retry-After` e rimanda la stessa richiesta (le vendite e i conti dei tavoli sono idempotenti; per i tavoli prima di ogni altra chiamata, §4.12). |
 | `422` | `VALIDATION_ERROR` | Parametro, identificativo o corpo non validi (vendite: chiavi `$`/`.` o troppo profonde nell'oggetto prodotto, più di 500 tra righe, modificatori e selezioni, proprietà sconosciute, posizione di un reso che non è una riga; conti dei tavoli: `tableId` non valido, conto di un altro tavolo, chiavi riservate, `savedAt` oltre 5 minuti nel futuro, limiti strutturali; anche `simpleCost`, `suppliers`, `image`, `gallery` nei prodotti, `image`, `icon` nelle categorie e `image` nelle marche); `details` nomina i campi. Mancano `If-Match` o `Idempotency-Key`. | Errore di integrazione, o dato da correggere. |
 | `429` | `RATE_LIMITED` | Oltre **600 richieste al minuto** per chiave. Contano tutte le richieste, anche quelle rifiutate. | Aspetta i secondi di `Retry-After`. |
-| `503` | `SERVICE_UNAVAILABLE` | Vendite e conti dei tavoli: l'indice univoco della chiave non è disponibile: **nessuna vendita e nessun conto viene salvato** senza. | Riprova con attesa crescente. |
+| `503` | `SERVICE_UNAVAILABLE` | Vendite, conti dei tavoli e ordini delle integrazioni: l'indice univoco della chiave non è disponibile: **nessuna vendita, nessun conto e nessun ordine viene salvato** senza. | Riprova con attesa crescente. |
 | `5xx` | — | Errore del cloud. | Riprova con attesa crescente; segnala `X-Request-Id`. |
 
 Un punto vendita ripristinato dal cestino **non riottiene** la vecchia chiave: serve una nuova attivazione.
@@ -979,3 +1163,4 @@ Queste operazioni **non** sono e non saranno aperte alla chiave di negozio: risp
 | 2026-12-04 | Note di credito (§4.13): `POST /v1/store-context/credit-notes` (la nota, totale o parziale, di una fattura del proprio punto vendita; idempotente sul `timestampId`; operatore con il permesso `documents`) e `GET /v1/store-context/invoices/{documentId}` (righe della fattura e quanto già ripreso). Nessun altro documento è aperto al negozio. |
 | 2026-12-04 | Note di credito (§4.13): lo stesso `timestampId` con un corpo diverso è `409 timestampId reused`; una nota con totale non sopra zero è `422 total incorrect`. |
 | 2026-12-04 | Note di credito (§4.13): la nota totale è uguale alla fattura al centesimo (righe e totali copiati come salvati); una fattura con sconto sul documento solo come importo si accetta (copiato in totale, in proporzione in parziale); una riga fatturata con quantità negativa si riprende con `qt` negativo (`invoiced ≤ qt < 0`). |
+| 2026-12-09 | Ordini delle integrazioni (§4.14), passo OI: `GET` (elenco a pagine e singolo), `PUT` (crea o sostituisce, 256 KB, `received` predefinito `true`), `PUT …/receipt` (presa in carico idempotente con `outcome` e `reason`) e `DELETE` di `/v1/store-context/integration-orders`; solo gli ordini del proprio punto vendita, quelli scritti dai provider compresi; limite proprio di 300 scritture al minuto. Limiti dichiarati: nessuna ricezione dai provider, nessuna notifica, nessun WebSocket; il servizio di integrazione rimuove gli ordini ricevuti dopo circa 3 giorni. |
