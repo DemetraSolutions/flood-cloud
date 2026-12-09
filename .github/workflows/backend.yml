@@ -27,7 +27,9 @@ jobs:
   test:
     name: Typecheck, test, audit
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # The suite alone takes about 15 minutes on a GitHub runner (7,600 tests against a real MongoDB):
+    # with the former limit of 15 the job was cancelled before the tests ended and nothing was deployed.
+    timeout-minutes: 35
     defaults:
       run:
         working-directory: backend
