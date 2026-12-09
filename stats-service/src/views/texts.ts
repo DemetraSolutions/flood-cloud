@@ -94,4 +94,34 @@ export const VIEW_TEXTS = Object.freeze({
     'Il venduto di ognuno degli ultimi dodici mesi (undici chiusi e quello in corso, ogni punto vendita sul suo giorno contabile) accanto allo stesso mese dell\'anno prima. Il mese in corso è parziale: l\'anno prima è letto fino allo stesso giorno e alla stessa ora. Non dipende dal periodo scelto e non corregge festività mobili né il numero di fine settimana dei mesi.',
     'The sold of each of the last twelve months (eleven closed and the one in progress, each store on its own accounting day) beside the same month of the year before. The month in progress is partial: the year before is read up to the same day and hour. It does not depend on the chosen period and does not correct for moving holidays or for the number of weekends of the months.',
   ),
+  productsByPlace: t(
+    'Prodotti più venduti per punto vendita',
+    'Best-selling products by store',
+    'I venti prodotti che hanno venduto di più nel periodo (venduto delle righe) e, per ciascuno, quanto ha venduto in ogni punto vendita, con la quota del suo venduto fatta lì. Le righe di testo libero sono escluse. Le colonne sono al più cinquanta punti vendita, quelli che hanno venduto di più di questi prodotti; dove un prodotto non ha venduto la cella è vuota (non è detto che sia a listino in quel punto vendita).',
+    'The twenty products that sold the most in the period (line revenue) and, for each, what it sold in each store, with the share of its revenue made there. Free-text lines are left out. The columns are at most fifty stores, the ones that sold the most of these products; where a product did not sell the cell is empty (it may not be on the price list in that store).',
+  ),
+  productPriceTrend: t(
+    'Prezzo medio di vendita dei prodotti',
+    'Average selling price of the products',
+    'Per i venti prodotti che hanno venduto di più nel periodo, il prezzo medio di vendita (venduto delle righe diviso quantità, IVA inclusa e dopo gli sconti) in ogni giorno, settimana o mese, con la quantità venduta, il primo e l\'ultimo prezzo e la variazione. Non è il listino. Un periodo senza quantità non ha prezzo. Le righe di testo libero sono escluse.',
+    'For the twenty products that sold the most in the period, the average selling price (line revenue over quantity, VAT included and after discounts) in each day, week or month, with the quantity sold, the first and the last price and the change. It is not the price list. A period with no quantity has no price. Free-text lines are left out.',
+  ),
+  stoppedProducts: t(
+    'Prodotti che non vendono più',
+    'Products that stopped selling',
+    'I prodotti venduti nel periodo precedente di pari durata e mai nel periodo scelto, dal più grande per venduto del periodo precedente, con l\'ultimo giorno in cui sono stati venduti, il venduto, la quantità e le vendite di quel periodo; i totali sono su tutti i prodotti fermi. È un elenco da controllare: un prodotto fermo può essere stagionale, esaurito o tolto dal listino. Le righe di testo libero sono escluse. Al più duecento prodotti.',
+    'The products sold in the period right before, of the same length, and not at all in the chosen one, the largest by revenue of the period before first, with the last day they were sold, the revenue, the quantity and the sales of that period; the totals are over all the stopped products. It is a list to check: a stopped product may be seasonal, out of stock or removed from the price list. Free-text lines are left out. At most two hundred products.',
+  ),
+  categoryAttach: t(
+    'Abbinamento tra categorie',
+    'Attach rate between categories',
+    'Per ogni coppia di categorie di primo livello, delle vendite che hanno una riga della prima quante hanno anche una riga della seconda, con il lift rispetto al caso. Si legge in una direzione: da A a B non è uguale a da B ad A. Servono almeno 5 vendite insieme perché una coppia sia detta. Le righe di testo libero sono escluse. Al più trenta categorie e cinquanta coppie.',
+    'For each pair of first-level categories, of the sales that have a line of the first how many also have a line of the second, with the lift against chance. It reads in one direction: from A to B is not the same as from B to A. At least 5 sales together are needed for a pair to be told. Free-text lines are left out. At most thirty categories and fifty pairs.',
+  ),
+  productPairs: t(
+    'Prodotti venduti insieme',
+    'Products sold together',
+    'Le coppie di prodotti presenti nella stessa vendita, con le vendite insieme (supporto), la confidenza nelle due direzioni e il lift. Considera i 200 prodotti presenti in più vendite; ogni prodotto conta una volta per vendita e servono almeno 5 vendite insieme. Un lift alto con poche vendite è fragile, e vendere insieme non vuol dire che un prodotto faccia vendere l\'altro. Le righe di testo libero sono escluse. Al più cento coppie.',
+    'The pairs of products in the same sale, with the sales together (support), the confidence in both directions and the lift. It considers the 200 products in the most sales; a product counts once per sale and at least 5 sales together are needed. A high lift with few sales is fragile, and being sold together does not mean one product makes the other sell. Free-text lines are left out. At most one hundred pairs.',
+  ),
 } satisfies Readonly<Record<string, ViewText>>);

@@ -6756,6 +6756,63 @@
       "EMPTY_TITLE": "Nessun dato per la stagionalità",
       "EMPTY_MESSAGE": "Non ci sono vendite negli ultimi 12 mesi né negli stessi mesi dell'anno prima."
     },
+    "CATEGORY_SLOTS": {
+      "NOTE": "Il venduto di ogni categoria in ogni fascia oraria, con la quantità sotto: più il colore è intenso, più la casella ha venduto. Le vendite fuori da ogni fascia sono in fondo.",
+      "QUANTITY": "Qtà {value}"
+    },
+    "PRODUCTS_BY_PLACE": {
+      "NOTE": "I primi {limit} prodotti per venduto. In ogni casella il venduto del prodotto nel punto vendita e, sotto, la sua quota sul venduto del prodotto: più il colore è intenso, più quel punto vendita pesa sul prodotto. Un trattino indica che il prodotto non è stato venduto.",
+      "TRUNCATED": "I punti vendita sono più di {count}: sono mostrati i {count} che hanno venduto di più."
+    },
+    "PRICE_TREND": {
+      "NOTE": "I primi {limit} prodotti per venduto. Il prezzo medio è il venduto diviso per la quantità, IVA inclusa e dopo gli sconti. Nel grafico un periodo senza vendite è un'interruzione della linea.",
+      "CUT": "La serie è stata ridotta per contenere il numero di punti: restringi il periodo per vederla intera.",
+      "AVERAGE": "Prezzo medio",
+      "FIRST": "Primo prezzo",
+      "LAST": "Ultimo prezzo",
+      "CHANGE": "Variazione",
+      "TREND": "Andamento",
+      "SPARK": "Prezzo medio di {product} nel periodo"
+    },
+    "STOPPED_PRODUCTS": {
+      "NOTE": "Prodotti venduti nel periodo precedente ({days}) e non in quello scelto. Il periodo precedente ha la stessa durata di quello scelto; i filtri sui punti vendita e sulle ore valgono, il filtro Categoria no.",
+      "STOPPED": "Prodotti fermi",
+      "WAS_SELLING": "Venduto che facevano",
+      "SOLD_PRODUCTS": "Prodotti venduti nel periodo",
+      "TRUNCATED": "I prodotti fermi sono più di 200: sono mostrati i primi 200 per venduto.",
+      "REVENUE": "Venduto prec.",
+      "QUANTITY": "Quantità prec.",
+      "SALES": "Vendite prec.",
+      "LAST": "Ultima vendita",
+      "EMPTY": "Nessun prodotto fermo",
+      "EMPTY_NO_HISTORY": "Nel periodo precedente non ci sono vendite di prodotti con cui confrontare."
+    },
+    "CATEGORY_ATTACH": {
+      "NOTE": "Lette {sales} vendite. Ogni riga è una categoria: nelle colonne, la quota delle vendite con quella categoria che contengono anche l'altra (più il colore è intenso, più la quota è alta). Il filtro Categoria non si applica. Le coppie sotto hanno almeno {min} vendite insieme.",
+      "TRUNCATED": "Le categorie sono più di 30 (o le coppie più di 50): sono mostrate le più presenti nelle vendite.",
+      "CORNER": "Delle vendite con… hanno anche…",
+      "SALES": "Vendite con la categoria",
+      "PAIRS": "Le coppie più forti",
+      "NO_PAIRS": "Nessuna coppia con almeno {min} vendite insieme.",
+      "FROM": "Delle vendite con",
+      "TO": "hanno anche",
+      "TOGETHER": "Vendite insieme",
+      "ATTACH": "Quota",
+      "LIFT": "Lift",
+      "EMPTY": "Servono almeno due categorie nelle vendite per vedere gli abbinamenti"
+    },
+    "PRODUCT_PAIRS": {
+      "NOTE": "Lette {sales} vendite e i {products} prodotti presenti nel maggior numero di vendite. Sono elencate le coppie con almeno {min} vendite insieme. Il lift dice quanto più spesso i due prodotti si vendono insieme rispetto al caso (1 è il caso). Il filtro Categoria non si applica.",
+      "TRUNCATED": "Le coppie sono più di 100: sono mostrate le prime 100 per vendite insieme.",
+      "PRODUCT_A": "Prodotto A",
+      "PRODUCT_B": "Prodotto B",
+      "TOGETHER": "Vendite insieme",
+      "SUPPORT": "Supporto",
+      "CONFIDENCE_AB": "Confidenza A→B",
+      "CONFIDENCE_BA": "Confidenza B→A",
+      "LIFT": "Lift",
+      "EMPTY": "Nessuna coppia con almeno {min} vendite insieme"
+    },
     "TODAY_PACE": {
       "AVERAGE": "Media delle ultime 4 settimane",
       "AVERAGE_UNTIL": "Media delle ultime 4 settimane fino alle {time}",
@@ -6828,6 +6885,12 @@
       "PLACES_SCATTER": "Dispersione dei punti vendita",
       "ITEMS_PER_SALE": "Articoli per scontrino",
       "TYPE_SHARE_TIME": "Tipi documento nel tempo",
+      "CATEGORY_SLOTS": "Categorie per fascia oraria",
+      "PRODUCTS_BY_PLACE": "Prodotti per punto vendita",
+      "PRICE_TREND": "Prezzo medio di vendita nel tempo",
+      "STOPPED_PRODUCTS": "Prodotti fermi",
+      "CATEGORY_ATTACH": "Abbinamento tra categorie",
+      "PRODUCT_PAIRS": "Prodotti venduti insieme",
       "SEASONALITY": "Stagionalità del venduto",
       "BY_ROOM": "Venduto e coperti per sala",
       "COVERS_BY_SLOT": "Coperti per fascia oraria",
@@ -6876,6 +6939,21 @@
       "DEPARTMENTS_NOTE": "Solo le righe dei prodotti a prezzo libero.",
       "REVENUE_BY_OPERATOR": "Venduto per operatore",
       "OPERATOR_PLACE": "Operatore e punto vendita",
+      "OPERATOR_HOUR": "Operatori per ora",
+      "TIPS_TIME": "Mance nel tempo",
+      "LOGS_TIME": "Registri di modifica nel tempo",
+      "UNPAID_TIME": "Non pagato nel tempo",
+      "UNPAID_PLACE": "Non pagato per punto vendita",
+      "UNPAID_OPERATOR": "Non pagato per operatore",
+      "ANOMALIES_TIME": "Anomalie di pagamento nel tempo",
+      "ANOMALIES_PLACE": "Anomalie di pagamento per punto vendita",
+      "ANOMALIES_OPERATOR": "Anomalie di pagamento per operatore",
+      "DOCUMENTS_TIME": "Note di credito e fatture differite nel tempo",
+      "DOCUMENTS_PLACE": "Note di credito e fatture differite per punto vendita",
+      "DOCUMENTS_NOTE": "Sono documenti fiscali, non vendite: non si sommano né si sottraggono al venduto.",
+      "COMMISSION_SIMULATOR": "Simulatore delle commissioni POS",
+      "DELIVERY_USERS": "Fattorini",
+      "ORDER_TYPE_HOUR": "Tipo d'ordine per ora",
       "ATTENTION": "Operatori da guardare",
       "ATTENTION_NOTE": "Per ogni operatore e punto vendita si confrontano alcuni rapporti con gli stessi rapporti dell'intero punto vendita: storni, vendite annullate, prodotti e tavoli cancellati dopo l'invio, tavoli cancellati dopo il preconto (sul venduto dell'operatore) e sconti (sul venduto al lordo degli sconti); lo scontrino medio si confronta con quello del punto vendita. Un indicatore è segnalato quando il rapporto dell'operatore è più del doppio di quello del punto vendita (lo scontrino medio quando è meno della metà o più del doppio), solo con almeno 20 vendite nel periodo: gli operatori con meno vendite sono elencati in grigio e non sono mai segnalati. Gli operatori nascosti dalle statistiche sono sommati in una riga. Una segnalazione è un invito a guardare, non una prova di scorrettezza.",
       "OPERATORS_NOTE": "I metodi di pagamento sono gli importi incassati al lordo dei resi; il venduto è al netto. Gli operatori nascosti dalle statistiche sono sommati in una riga.",
@@ -6932,6 +7010,11 @@
         "pickup": "Ritiro",
         "eatHere": "Consumo sul posto",
         "deliveryOther": "Altra consegna"
+      },
+      "orderType": {
+        "delivery": "Consegna a domicilio",
+        "pickup": "Ritiro",
+        "eatHere": "Consumo sul posto"
       },
       "weekday": {
         "1": "Lunedì",
@@ -7073,7 +7156,18 @@
       "mainShare": "% sul totale",
       "mainChange": "Δ %",
       "averageElectronic": "Importo medio",
-      "discountRate": "Tasso di sconto"
+      "discountRate": "Tasso di sconto",
+      "unpaidShare": "% non riscosso",
+      "anomalyShare": "% anomalie",
+      "paymentAnomalies": "Anomalie di pagamento",
+      "deliveryUser": "Fattorino",
+      "orderType": "Tipo d'ordine",
+      "logQuantityChanges": "Quantità modificate",
+      "logPriceChanges": "Prezzi modificati",
+      "logDeletedProductsSentCount": "Prodotti cancellati dopo l'invio",
+      "logDeletedProductsUnsentCount": "Prodotti cancellati prima dell'invio",
+      "logDeletedTablesSentCount": "Tavoli cancellati dopo l'invio",
+      "logDeletedTablesUnsentCount": "Tavoli cancellati prima dell'invio"
     },
     "PAYMENTS": {
       "TITLE": "Pagamenti",
@@ -7081,12 +7175,16 @@
       "TAB": {
         "methods": "Metodi di pagamento",
         "invoices": "Fatture",
-        "terminals": "Terminali POS"
+        "terminals": "Terminali POS",
+        "unpaid": "Non pagato e anomalie",
+        "documents": "Note di credito e differite"
       },
       "REPORT_TITLE": {
         "METHODS": "Pagamenti per metodo",
         "INVOICES": "Pagamenti delle fatture elettroniche",
-        "TERMINALS": "Pagamenti per terminale POS"
+        "TERMINALS": "Pagamenti per terminale POS",
+        "UNPAID": "Non pagato e anomalie di pagamento",
+        "DOCUMENTS": "Note di credito e fatture differite"
       }
     },
     "DEVICES": {
@@ -7095,7 +7193,13 @@
     },
     "CHANNELS": {
       "TITLE": "Canali",
-      "REPORT_TITLE": "Vendite per canale"
+      "TABS": "Viste dei canali",
+      "TAB": {
+        "mix": "Mix d'ordine",
+        "delivery": "Consegne"
+      },
+      "REPORT_TITLE": "Vendite per canale",
+      "REPORT_TITLE_DELIVERY": "Consegne per fattorino e tipo d'ordine"
     },
     "TIME_SLOTS": {
       "TITLE": "Fasce orarie",
@@ -7137,6 +7241,26 @@
       "UNNAMED": "Terminale {id}",
       "UNNAMED_FILE": "Terminale senza nome"
     },
+    "DELIVERY_USER": {
+      "NONE": "Senza fattorino"
+    },
+    "ORDER_TYPE": {
+      "NONE": "Senza tipo"
+    },
+    "HOUR_MATRIX": {
+      "SALES": "{value} vendite",
+      "OPERATOR_NOTE": "Il venduto di ogni operatore in ogni ora, con il numero di vendite sotto: più il colore è intenso, più la casella ha venduto. Le ore partono dall'apertura del primo punto vendita; gli operatori nascosti dalle statistiche sono sommati in una riga.",
+      "ORDER_TYPE_NOTE": "Il venduto di ogni tipo d'ordine in ogni ora, con il numero di vendite sotto: più il colore è intenso, più la casella ha venduto. Il tipo è quello scritto sulla consegna: le vendite che non lo indicano sono in «Senza tipo»."
+    },
+    "COMMISSION": {
+      "FIELD": "Commissione %",
+      "HINT": "Da 0 a 10, fino a due decimali (virgola o punto)",
+      "INVALID": "Inserisci una percentuale da 0 a 10, con al massimo due decimali.",
+      "NOTE": "Stima: la percentuale non viene salvata",
+      "TURNOVER": "Transato elettronico",
+      "COMMISSION": "Commissione stimata",
+      "NET": "Netto stimato"
+    },
     "PARTIAL": "parziale",
     "CATEGORY": {
       "NONE": "Senza categoria",
@@ -7167,7 +7291,8 @@
         "margins": "Margini",
         "growth": "Crescita e calo",
         "kind": "Tipo",
-        "departments": "Reparti"
+        "departments": "Reparti",
+        "baskets": "Abbinamenti e prodotti fermi"
       },
       "FILTER": "Categoria",
       "ALL": "Tutte le categorie",
@@ -7178,7 +7303,8 @@
         "MARGINS": "Margini dei prodotti",
         "GROWTH": "Crescita e calo dei prodotti",
         "KIND": "Vendite per tipo di prodotto",
-        "DEPARTMENTS": "Vendite a prezzo libero per reparto"
+        "DEPARTMENTS": "Vendite a prezzo libero per reparto",
+        "BASKETS": "Abbinamenti e prodotti fermi"
       }
     },
     "OPERATORS": {
@@ -7202,7 +7328,8 @@
         "SENT_PRODUCTS": "Prodotti inviati per operatore e prodotto",
         "SENT_CATEGORIES": "Prodotti inviati per operatore e categoria",
         "TIPS": "Mance per operatore",
-        "ATTENTION": "Operatori da guardare"
+        "ATTENTION": "Operatori da guardare",
+        "LOGS": "Registri di modifica nel tempo"
       }
     },
     "PRODUCT": {
@@ -7216,6 +7343,16 @@
       "TAB": {
         "customers": "Clienti",
         "places": "Clienti e punti vendita"
+      },
+      "CRM_SUMMARY": {
+        "TITLE": "Riassunto del CRM",
+        "OPEN": "Apri il CRM",
+        "HOURS": "Il CRM lavora su giornate intere e non può leggere le ore scelte nei filtri: togli l'ora di inizio e di fine per vedere il riassunto.",
+        "EMPTY": "Nessuna vendita nel periodo: non c'è nulla da ripartire tra clienti identificati e non.",
+        "REVENUE_NOTE": "dell'incasso ha un cliente identificato",
+        "OF_SALES": "{identified} vendite su {total}",
+        "TREND_TITLE": "Quota dell'incasso per mese",
+        "TREND": "Quota dell'incasso con cliente identificato, mese per mese, nei {months} mesi del periodo"
       },
       "FIGURE": {
         "REVENUE": "Venduto con cliente",

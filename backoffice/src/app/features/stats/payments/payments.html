@@ -13,5 +13,9 @@
   id="stats-payments-panel"
   [attr.aria-labelledby]="'stats-payments-tab-' + active()"
 >
-  <fc-stats-view [view]="view()" />
+  <fc-stats-view [view]="view()" (answered)="answered($event)">
+    @if (active() === 'terminals') {
+      <fc-stats-commission-simulator [result]="terminals()" />
+    }
+  </fc-stats-view>
 </div>

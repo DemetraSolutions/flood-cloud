@@ -154,7 +154,7 @@ export function anomaliesOf(days: readonly SoldDay[], profiles: readonly Weekday
       }
     }
   }
-  return found.sort((a, b) => Math.abs(b.deviation) - Math.abs(a.deviation) || (a.day < b.day ? -1 : 1)).slice(0, MAX_ANOMALIES);
+  return found.sort((a, b) => Math.abs(b.deviation) - Math.abs(a.deviation) || a.day.localeCompare(b.day)).slice(0, MAX_ANOMALIES);
 }
 
 /**

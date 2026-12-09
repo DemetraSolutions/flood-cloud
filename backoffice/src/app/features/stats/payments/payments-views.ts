@@ -1,7 +1,10 @@
 import { StatsViewSpec } from '../stats-spec';
 
 /** The tabs of the payments page, in order. */
-export const PAYMENTS_TABS = ['methods', 'invoices', 'terminals'] as const;
+export const PAYMENTS_TABS = ['methods', 'invoices', 'terminals', 'unpaid', 'documents'] as const;
+
+/** The id of the query of the tab Terminals that feeds the commission simulator (which the page draws itself). */
+export const POS_TERMINALS_QUERY = 'terminals';
 
 /** A tab of the payments page. */
 export type PaymentsTab = (typeof PAYMENTS_TABS)[number];
@@ -199,7 +202,7 @@ const INVOICES: StatsViewSpec = {
 const TERMINALS: StatsViewSpec = {
   title: 'STATS.PAYMENTS.REPORT_TITLE.TERMINALS',
   queries: [
-    { id: 'terminals', measures: ['salesCount', 'electronic'], dimensions: ['posTerminal'] },
+    { id: POS_TERMINALS_QUERY, measures: ['salesCount', 'electronic'], dimensions: ['posTerminal'] },
     {
       id: 'placeTerminal',
       measures: ['salesCount', 'electronic'],
@@ -228,11 +231,133 @@ const TERMINALS: StatsViewSpec = {
   ],
 };
 
+const UNPAID_FIGURES = ['unpaid', 'revenue'] as const;
+const ANOMALY_FIGURES = ['paymentAnomalies', 'salesCount'] as const;
+
+/**
+ * What is left to pay and the sales whose payments do not add up, over time, by store and by
+ * operator: plain queries, no view of the server. The share is computed on the page (unpaid over
+ * sold, anomalies over sales).
+ */
+const UNPAID: StatsViewSpec = {
+  title: 'STATS.PAYMENTS.REPORT_TITLE.UNPAID',
+  queries: [
+    { id: 'unpaidTime', measures: [...UNPAID_FIGURES], dimensions: ['day'] },
+    { id: 'unpaidPlace', measures: [...UNPAID_FIGURES], dimensions: ['place'] },
+    { id: 'unpaidOperator', measures: [...UNPAID_FIGURES], dimensions: ['operator'] },
+    { id: 'anomaliesTime', measures: [...ANOMALY_FIGURES], dimensions: ['day'] },
+    { id: 'anomaliesPlace', measures: [...ANOMALY_FIGURES], dimensions: ['place'] },
+    { id: 'anomaliesOperator', measures: [...ANOMALY_FIGURES], dimensions: ['operator'] },
+  ],
+  sections: [
+    {
+      kind: 'table',
+      id: 'unpaidTime',
+      guide: 'payments.unpaid',
+      title: 'STATS.SECTION.UNPAID_TIME',
+      query: 'unpaidTime',
+      columns: ['day', ...UNPAID_FIGURES, 'unpaidShare'],
+      chart: { kind: 'line', measure: 'unpaid' },
+    },
+    {
+      kind: 'table',
+      id: 'unpaidPlace',
+      guide: 'payments.unpaid',
+      title: 'STATS.SECTION.UNPAID_PLACE',
+      query: 'unpaidPlace',
+      columns: ['place', ...UNPAID_FIGURES, 'unpaidShare'],
+      chart: { kind: 'bar-horizontal', measure: 'unpaid' },
+    },
+    {
+      kind: 'table',
+      id: 'unpaidOperator',
+      guide: 'payments.unpaid',
+      title: 'STATS.SECTION.UNPAID_OPERATOR',
+      query: 'unpaidOperator',
+      columns: ['operator', ...UNPAID_FIGURES, 'unpaidShare'],
+      chart: { kind: 'bar-horizontal', measure: 'unpaid' },
+      hidden: 'operator',
+    },
+    {
+      kind: 'table',
+      id: 'anomaliesTime',
+      guide: 'payments.anomalies',
+      title: 'STATS.SECTION.ANOMALIES_TIME',
+      query: 'anomaliesTime',
+      columns: ['day', ...ANOMALY_FIGURES, 'anomalyShare'],
+      chart: { kind: 'line', measure: 'paymentAnomalies' },
+    },
+    {
+      kind: 'table',
+      id: 'anomaliesPlace',
+      guide: 'payments.anomalies',
+      title: 'STATS.SECTION.ANOMALIES_PLACE',
+      query: 'anomaliesPlace',
+      columns: ['place', ...ANOMALY_FIGURES, 'anomalyShare'],
+      chart: { kind: 'bar-horizontal', measure: 'paymentAnomalies' },
+    },
+    {
+      kind: 'table',
+      id: 'anomaliesOperator',
+      guide: 'payments.anomalies',
+      title: 'STATS.SECTION.ANOMALIES_OPERATOR',
+      query: 'anomaliesOperator',
+      columns: ['operator', ...ANOMALY_FIGURES, 'anomalyShare'],
+      chart: { kind: 'bar-horizontal', measure: 'paymentAnomalies' },
+      hidden: 'operator',
+    },
+  ],
+};
+
+const DOCUMENT_FIGURES = [
+  'creditNotesAmount',
+  'creditNotesCount',
+  'deferredInvoicesAmount',
+  'deferredInvoicesCount',
+] as const;
+
+/**
+ * The credit notes and the TD24 deferred invoices over time and by store: fiscal documents, not
+ * sales, so their queries are apart from the ones of the sold (the measures are of the level of the
+ * document).
+ */
+const DOCUMENTS: StatsViewSpec = {
+  title: 'STATS.PAYMENTS.REPORT_TITLE.DOCUMENTS',
+  queries: [
+    { id: 'documentsTime', measures: [...DOCUMENT_FIGURES], dimensions: ['day'] },
+    { id: 'documentsPlace', measures: [...DOCUMENT_FIGURES], dimensions: ['place'] },
+  ],
+  sections: [
+    {
+      kind: 'table',
+      id: 'documentsTime',
+      guide: 'payments.creditNotesDeferred',
+      title: 'STATS.SECTION.DOCUMENTS_TIME',
+      note: 'STATS.SECTION.DOCUMENTS_NOTE',
+      query: 'documentsTime',
+      columns: ['day', ...DOCUMENT_FIGURES],
+      chart: { kind: 'line', measure: 'creditNotesAmount', also: ['deferredInvoicesAmount'] },
+    },
+    {
+      kind: 'table',
+      id: 'documentsPlace',
+      guide: 'payments.creditNotesDeferred',
+      title: 'STATS.SECTION.DOCUMENTS_PLACE',
+      note: 'STATS.SECTION.DOCUMENTS_NOTE',
+      query: 'documentsPlace',
+      columns: ['place', ...DOCUMENT_FIGURES],
+      chart: { kind: 'bar', measure: 'creditNotesAmount', also: ['deferredInvoicesAmount'] },
+    },
+  ],
+};
+
 /** What each tab of the payments page asks and shows (one request per tab). */
 export const PAYMENTS_VIEWS: Readonly<Record<PaymentsTab, StatsViewSpec>> = {
   methods: METHODS,
   invoices: INVOICES,
   terminals: TERMINALS,
+  unpaid: UNPAID,
+  documents: DOCUMENTS,
 };
 
 /**

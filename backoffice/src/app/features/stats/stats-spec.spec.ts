@@ -572,6 +572,7 @@ describe('reportOf, the text of a value without a label', () => {
       company: 'T(STATS.COMPANY.UNNAMED)',
       operator: 'T(STATS.OPERATOR.DELETED)',
       sentBy: 'T(STATS.OPERATOR.DELETED)',
+      deliveryUser: 'T(STATS.OPERATOR.DELETED)',
       device: 'T(STATS.DEVICE.UNNAMED)',
       posTerminal: 'T(STATS.POS_TERMINAL.UNNAMED_FILE)',
       paymentType: 'T(STATS.PAYMENT_TYPE.DELETED)',

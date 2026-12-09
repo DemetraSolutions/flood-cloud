@@ -3,6 +3,7 @@ import { Router } from '@angular/router';
 import { TestBed } from '@angular/core/testing';
 import { API, backend, failRequest } from '../../../../testing/api';
 import {
+  answerProductCards,
   openStatsPage as open,
   STATS_GROUP,
   statsAnswer,
@@ -53,6 +54,7 @@ const bodyOf = (request: { request: { body: unknown } }) =>
 
 describe('Categories', () => {
   afterEach(() => {
+    answerProductCards();
     backend().verify();
     vi.unstubAllGlobals();
   });
@@ -67,6 +69,7 @@ describe('Categories', () => {
       'STATS.CATEGORIES.TAB.growth',
       'STATS.CATEGORIES.TAB.kind',
       'STATS.CATEGORIES.TAB.departments',
+      'STATS.CATEGORIES.TAB.baskets',
     ]);
     expect(root.querySelector('[role=tab][aria-selected=true]')!.textContent!.trim()).toBe(
       'STATS.CATEGORIES.TAB.categories',
@@ -428,6 +431,8 @@ describe('CATEGORIES_VIEWS', () => {
       growth: { growth: 'categories.growth' },
       kind: { kind: 'categories.kind' },
       departments: { departments: 'categories.departments' },
+      // The cards of the baskets are components of their own, with their guide each.
+      baskets: {},
     };
     for (const [tab, view] of Object.entries(CATEGORIES_VIEWS)) {
       expect(

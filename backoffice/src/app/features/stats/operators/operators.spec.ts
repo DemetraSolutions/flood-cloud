@@ -403,7 +403,7 @@ describe('the views of the operators', () => {
       sent: { sent: 'operators.sent' },
       sentProducts: { sentProducts: 'operators.sentProducts' },
       sentCategories: { sentCategories: 'operators.sentCategories' },
-      tips: { tips: 'operators.tips' },
+      tips: { tips: 'operators.tips', tipsTime: 'operators.tipsTime' },
       attention: { attention: 'operators.attention' },
     };
     for (const [tab, view] of Object.entries(OPERATORS_VIEWS)) {

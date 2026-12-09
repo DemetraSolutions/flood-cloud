@@ -1,8 +1,14 @@
 import {
+  categoryAttachResult,
   dailyExtras,
   paceTotals,
   placePoint,
   placesProfileResult,
+  productPriceLine,
+  productPairsResult,
+  productPriceTrendResult,
+  productsByPlaceResult,
+  stoppedProductsResult,
   todayPaceResult,
   weekdayProfile,
   yearSeasonalityResult,
@@ -17,6 +23,11 @@ import { StatsQuery } from './stats.types';
 import {
   anomaliesOf,
   isPlacesProfile,
+  isCategoryAttach,
+  isProductPairs,
+  isProductPriceTrend,
+  isProductsByPlace,
+  isStoppedProducts,
   isTodayPace,
   isViewResponse,
   isYearSeasonality,
@@ -413,5 +424,276 @@ describe('isYearSeasonality', () => {
     ]) {
       expect(isYearSeasonality(bad), JSON.stringify(bad)).toBe(false);
     }
+  });
+});
+
+describe('viewRequestOf for the products', () => {
+  const body = {
+    period: 'thisMonth',
+    places: ['p1', 'p2'],
+    filters: { freeProduct: 'exclude' },
+  } as const;
+
+  it('asks the products by store with the perimeter of the page alone', () => {
+    expect(viewRequestOf({ view: 'productsByPlace' }, body, null)).toEqual({
+      view: 'productsByPlace',
+      period: 'thisMonth',
+      places: ['p1', 'p2'],
+    });
+  });
+
+  it('asks the price over time by the granularity of the page', () => {
+    expect(viewRequestOf({ view: 'productPriceTrend', grain: true }, body, null, 'week')).toEqual({
+      view: 'productPriceTrend',
+      params: { grain: 'week' },
+      period: 'thisMonth',
+      places: ['p1', 'p2'],
+    });
+  });
+});
+
+describe('isProductsByPlace', () => {
+  it('accepts the result with products, cells that did not sell and a share that cannot be told', () => {
+    expect(isProductsByPlace(productsByPlaceResult())).toBe(true);
+    expect(isProductsByPlace(productsByPlaceResult({ products: [], places: [] }))).toBe(true);
+    const good = productsByPlaceResult();
+    expect(
+      isProductsByPlace(
+        productsByPlaceResult({
+          products: [
+            { ...good.products[0]!, cells: [{ revenue: 0, quantity: 0, share: null }, null] },
+          ],
+        }),
+      ),
+    ).toBe(true);
+  });
+
+  it('rejects whatever is not that shape', () => {
+    const good = productsByPlaceResult();
+    const line = good.products[0]!;
+    const without = (key: string) =>
+      Object.fromEntries(Object.entries(good).filter(([one]) => one !== key));
+    for (const bad of [
+      null,
+      'text',
+      [],
+      without('limit'),
+      without('places'),
+      without('products'),
+      without('truncatedPlaces'),
+      { ...good, limit: '20' },
+      { ...good, truncatedPlaces: 'no' },
+      { ...good, places: 'x' },
+      { ...good, places: [null] },
+      { ...good, places: [{ ...good.places[0], key: 'x' }] },
+      { ...good, places: [{ ...good.places[0], revenue: '1' }, good.places[1]] },
+      { ...good, places: [{ ...good.places[0], quantity: null }, good.places[1]] },
+      { ...good, products: 'x' },
+      { ...good, products: [null] },
+      { ...good, products: [{ ...line, key: 'x' }] },
+      { ...good, products: [{ ...line, revenue: Number.NaN }] },
+      { ...good, products: [{ ...line, quantity: '1' }] },
+      { ...good, products: [{ ...line, cells: 'x' }] },
+      // One cell per store.
+      { ...good, products: [{ ...line, cells: [line.cells[0]] }] },
+      { ...good, products: [{ ...line, cells: [line.cells[0], undefined] }] },
+      { ...good, products: [{ ...line, cells: [line.cells[0], 'x'] }] },
+      { ...good, products: [{ ...line, cells: [{ revenue: 1, quantity: 1, share: 1 }, 5] }] },
+      { ...good, products: [{ ...line, cells: [{ ...line.cells[0], revenue: '1' }, null] }] },
+      { ...good, products: [{ ...line, cells: [{ ...line.cells[0], quantity: null }, null] }] },
+      { ...good, products: [{ ...line, cells: [{ ...line.cells[0], share: '1' }, null] }] },
+    ]) {
+      expect(isProductsByPlace(bad), JSON.stringify(bad)).toBe(false);
+    }
+  });
+});
+
+describe('isProductPriceTrend', () => {
+  it('accepts the result with products, periods without sales and a change that cannot be told', () => {
+    expect(isProductPriceTrend(productPriceTrendResult())).toBe(true);
+    expect(isProductPriceTrend(productPriceTrendResult({ lines: [], times: [] }))).toBe(true);
+    for (const grain of ['week', 'month'] as const) {
+      expect(isProductPriceTrend(productPriceTrendResult({ grain }))).toBe(true);
+    }
+    expect(
+      isProductPriceTrend(
+        productPriceTrendResult({
+          lines: [productPriceLine({ averagePrice: null, first: null, last: null, change: null })],
+        }),
+      ),
+    ).toBe(true);
+  });
+
+  it('rejects whatever is not that shape', () => {
+    const good = productPriceTrendResult();
+    const line = good.lines[0]!;
+    const without = (key: string) =>
+      Object.fromEntries(Object.entries(good).filter(([one]) => one !== key));
+    const withLine = (values: object) => ({ ...good, lines: [{ ...line, ...values }] });
+    for (const bad of [
+      null,
+      'text',
+      [],
+      without('limit'),
+      without('times'),
+      without('lines'),
+      without('cut'),
+      { ...good, limit: '20' },
+      { ...good, cut: 'no' },
+      { ...good, grain: 'year' },
+      { ...good, times: 'x' },
+      { ...good, times: [1, 2] },
+      { ...good, lines: 'x' },
+      { ...good, lines: [null] },
+      withLine({ key: 'x' }),
+      withLine({ revenue: '1' }),
+      withLine({ quantity: null }),
+      withLine({ averagePrice: '1' }),
+      withLine({ first: '1' }),
+      withLine({ last: '1' }),
+      withLine({ change: '1' }),
+      // A change is the one of two prices.
+      withLine({ first: null }),
+      withLine({ last: null }),
+      withLine({ prices: 'x' }),
+      withLine({ prices: [1] }),
+      withLine({ prices: [1, 'x'] }),
+      withLine({ quantities: 'x' }),
+      withLine({ quantities: [1] }),
+      withLine({ quantities: [1, null] }),
+    ]) {
+      expect(isProductPriceTrend(bad), JSON.stringify(bad)).toBe(false);
+    }
+  });
+});
+
+describe('viewRequestOf for the baskets', () => {
+  it('sends the view with the perimeter of the page, whatever the filter on the category', () => {
+    const body = { period: 'thisMonth', places: ['p1'], filters: { categories: ['c1'] } } as const;
+    for (const view of ['stoppedProducts', 'categoryAttach', 'productPairs'] as const) {
+      expect(viewRequestOf({ view }, body, null)).toEqual({
+        view,
+        period: 'thisMonth',
+        places: ['p1'],
+      });
+    }
+  });
+});
+
+/** Every way to break a result: each of these is not the shape of the view. */
+function rejects(guard: (result: unknown) => boolean, bads: readonly unknown[]): void {
+  for (const bad of bads) {
+    expect(guard(bad), JSON.stringify(bad)).toBe(false);
+  }
+}
+
+describe('isStoppedProducts', () => {
+  it('accepts the result with products, a last day or none, and no products', () => {
+    expect(isStoppedProducts(stoppedProductsResult())).toBe(true);
+    expect(isStoppedProducts(stoppedProductsResult({ products: [], truncated: true }))).toBe(true);
+  });
+
+  it('rejects whatever is not that shape', () => {
+    const good = stoppedProductsResult();
+    const line = good.products[0]!;
+    rejects(isStoppedProducts, [
+      null,
+      'text',
+      [],
+      { ...good, previousDays: 'x' },
+      { ...good, previousDays: { from: '2026-10-01' } },
+      { ...good, previousDays: { from: 1, to: '2026-10-30' } },
+      { ...good, products: 'x' },
+      { ...good, products: [null] },
+      { ...good, products: [{ ...line, key: 'x' }] },
+      { ...good, products: [{ ...line, previousRevenue: '1' }] },
+      { ...good, products: [{ ...line, previousQuantity: Number.NaN }] },
+      { ...good, products: [{ ...line, previousSales: null }] },
+      { ...good, products: [{ ...line, lastSoldDay: 5 }] },
+      { ...good, totals: 'x' },
+      { ...good, totals: { products: '2', previousRevenue: 70 } },
+      { ...good, totals: { products: 2, previousRevenue: null } },
+      { ...good, soldProducts: '5' },
+      { ...good, truncated: 'no' },
+    ]);
+  });
+});
+
+describe('isCategoryAttach', () => {
+  it('accepts the result with a matrix, pairs with or without a lift, and no categories', () => {
+    expect(isCategoryAttach(categoryAttachResult())).toBe(true);
+    expect(
+      isCategoryAttach(
+        categoryAttachResult({ categories: [], cells: [], pairs: [], truncated: true }),
+      ),
+    ).toBe(true);
+  });
+
+  it('rejects whatever is not that shape', () => {
+    const good = categoryAttachResult();
+    const category = good.categories[0]!;
+    const pair = good.pairs[0]!;
+    rejects(isCategoryAttach, [
+      null,
+      'text',
+      [],
+      { ...good, categories: 'x' },
+      { ...good, sales: '100' },
+      { ...good, minTogether: null },
+      { ...good, truncated: 'no' },
+      { ...good, categories: [null, ...good.categories.slice(1)] },
+      { ...good, categories: [{ ...category, key: 'x' }, ...good.categories.slice(1)] },
+      { ...good, categories: [{ ...category, sales: '6' }, ...good.categories.slice(1)] },
+      { ...good, categories: [{ ...category, share: null }, ...good.categories.slice(1)] },
+      { ...good, cells: 'x' },
+      { ...good, cells: good.cells.slice(1) },
+      { ...good, cells: ['x', ...good.cells.slice(1)] },
+      { ...good, cells: [good.cells[0]!.slice(1), ...good.cells.slice(1)] },
+      { ...good, cells: [[null, '0.5', 0], ...good.cells.slice(1)] },
+      { ...good, pairs: 'x' },
+      { ...good, pairs: [null] },
+      { ...good, pairs: [{ ...pair, a: 3 }] },
+      { ...good, pairs: [{ ...pair, a: -1 }] },
+      { ...good, pairs: [{ ...pair, a: 0.5 }] },
+      { ...good, pairs: [{ ...pair, a: '0' }] },
+      { ...good, pairs: [{ ...pair, b: 3 }] },
+      { ...good, pairs: [{ ...pair, together: '1' }] },
+      { ...good, pairs: [{ ...pair, attach: null }] },
+      { ...good, pairs: [{ ...pair, lift: '1' }] },
+    ]);
+  });
+});
+
+describe('isProductPairs', () => {
+  it('accepts the result with pairs, products with no code or no name, and no pairs', () => {
+    expect(isProductPairs(productPairsResult())).toBe(true);
+    expect(isProductPairs(productPairsResult({ pairs: [], truncated: true }))).toBe(true);
+  });
+
+  it('rejects whatever is not that shape', () => {
+    const good = productPairsResult();
+    const pair = good.pairs[0]!;
+    rejects(isProductPairs, [
+      null,
+      'text',
+      [],
+      { ...good, sales: '200' },
+      { ...good, consideredProducts: null },
+      { ...good, minTogether: '5' },
+      { ...good, truncated: 'no' },
+      { ...good, pairs: 'x' },
+      { ...good, pairs: [null] },
+      { ...good, pairs: [{ ...pair, a: 'x' }] },
+      { ...good, pairs: [{ ...pair, a: { ...pair.a, product: 1 } }] },
+      { ...good, pairs: [{ ...pair, a: { ...pair.a, productCode: 1 } }] },
+      { ...good, pairs: [{ ...pair, a: { ...pair.a, productName: 1 } }] },
+      { ...good, pairs: [{ ...pair, a: { ...pair.a, sales: '80' } }] },
+      { ...good, pairs: [{ ...pair, b: null }] },
+      { ...good, pairs: [{ ...pair, together: '30' }] },
+      { ...good, pairs: [{ ...pair, support: null }] },
+      { ...good, pairs: [{ ...pair, confidenceAB: '1' }] },
+      { ...good, pairs: [{ ...pair, confidenceBA: Number.NaN }] },
+      { ...good, pairs: [{ ...pair, lift: null }] },
+    ]);
   });
 });

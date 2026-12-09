@@ -1,0 +1,60 @@
+<section class="section glass-panel no-print" aria-labelledby="customers-crm-summary">
+  <div class="heading">
+    <h2 id="customers-crm-summary">{{ 'STATS.CUSTOMERS.CRM_SUMMARY.TITLE' | t }}</h2>
+    <fc-stats-guide guide="crm.identification" />
+    <a
+      class="link"
+      [routerLink]="['/groups', filters.groupId(), 'crm']"
+      [queryParams]="filters.carried()"
+      >{{ 'STATS.CUSTOMERS.CRM_SUMMARY.OPEN' | t }}</a
+    >
+  </div>
+  @if (hours()) {
+    <p class="note">{{ 'STATS.CUSTOMERS.CRM_SUMMARY.HOURS' | t }}</p>
+  } @else {
+    <fc-crm-state
+      [errorMessage]="stats.errorMessage()"
+      [requestId]="stats.requestId()"
+      [loading]="loading()"
+      [progress]="stats.progress()"
+      (retry)="stats.reload()"
+      (cancel)="stats.cancel()"
+    >
+      @if (answer()) {
+        @if (empty()) {
+          <p class="note">{{ 'STATS.CUSTOMERS.CRM_SUMMARY.EMPTY' | t }}</p>
+        } @else {
+          <dl class="figures">
+            @for (figure of figures(); track figure.id) {
+              <div class="figure">
+                <dt>{{ 'CRM.OVERVIEW.FIGURE.' + figure.id | t }}</dt>
+                <dd>{{ figure.value }}</dd>
+              </div>
+            }
+            <div class="figure">
+              <dt>{{ 'CRM.OVERVIEW.COLUMN.REVENUE_SHARE' | t }}</dt>
+              <dd>{{ identification().revenueShare }}</dd>
+              <dd class="small">{{ 'STATS.CUSTOMERS.CRM_SUMMARY.REVENUE_NOTE' | t }}</dd>
+            </div>
+            <div class="figure">
+              <dt>{{ 'CRM.OVERVIEW.COLUMN.SALES_SHARE' | t }}</dt>
+              <dd>{{ identification().salesShare }}</dd>
+              <dd class="small">{{ identification().sales }}</dd>
+            </div>
+            <div class="figure">
+              <dt>{{ 'CRM.OVERVIEW.COLUMN.COPIES' | t }}</dt>
+              <dd>{{ identification().copies }}</dd>
+            </div>
+          </dl>
+          @if (trend(); as trend) {
+            <div class="trend">
+              <span class="note">{{ 'STATS.CUSTOMERS.CRM_SUMMARY.TREND_TITLE' | t }}</span>
+              <fc-sparkline [values]="trend.values" [label]="trend.label" />
+            </div>
+          }
+          <p class="note">{{ 'CRM.OVERVIEW.IDENTIFICATION_NOTE' | t }}</p>
+        }
+      }
+    </fc-crm-state>
+  }
+</section>

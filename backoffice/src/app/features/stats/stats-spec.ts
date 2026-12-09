@@ -41,6 +41,12 @@ export interface SectionChart {
   readonly kind: 'bar' | 'bar-horizontal' | 'line';
   readonly measure: StatsMeasure;
   /**
+   * More measures drawn in the same chart (a series each, after the one of `measure`, in the same
+   * unit): the amounts of the credit notes and of the deferred invoices over time, the six logs.
+   * Not compared with a reference: a block that has them reads the plain query only.
+   */
+  readonly also?: readonly StatsMeasure[];
+  /**
    * The bars are sorted by value, the largest first (the "others" row last), and each one has its
    * share of the total next to it: how a breakdown into parts is drawn (`bar-horizontal` only).
    */
@@ -113,7 +119,7 @@ export interface TableSection extends SectionLayout {
    * The operators hidden from the statistics (the rows with `<dimension>Hidden`) are summed in one
    * row "Operatori nascosti" per value of the other dimensions, so the totals still add up.
    */
-  readonly hidden?: 'operator' | 'sentBy';
+  readonly hidden?: 'operator' | 'sentBy' | 'deliveryUser';
   /** The name of each row (its first dimension) can be opened: the page decides what it opens. */
   readonly open?: boolean;
   /**
@@ -470,7 +476,12 @@ export interface ServerViewSpec {
     | 'tgmTrend'
     | 'todayPace'
     | 'placesProfile'
-    | 'yearSeasonality';
+    | 'yearSeasonality'
+    | 'productsByPlace'
+    | 'productPriceTrend'
+    | 'stoppedProducts'
+    | 'categoryAttach'
+    | 'productPairs';
   readonly params?: Readonly<Record<string, string>>;
   /** The granularity of the page (`day`, `week`, `month`) is sent as the parameter `grain`. */
   readonly grain?: true;
@@ -522,6 +533,8 @@ const NONE_TEXTS: Partial<Record<StatsDimension, string>> = {
   department: 'STATS.DEPARTMENT.NONE',
   operator: 'STATS.OPERATOR.NONE',
   sentBy: 'STATS.OPERATOR.NONE',
+  deliveryUser: 'STATS.DELIVERY_USER.NONE',
+  orderType: 'STATS.ORDER_TYPE.NONE',
   customer: 'STATS.CUSTOMER.NONE',
   winProduct: 'STATS.WIN_PRODUCT.NONE',
   productType: 'STATS.PRODUCT_TYPE.OTHER',
@@ -558,6 +571,7 @@ export const UNNAMED_TEXTS: Partial<Record<StatsDimension, string>> = {
   company: 'STATS.COMPANY.UNNAMED',
   operator: 'STATS.OPERATOR.DELETED',
   sentBy: 'STATS.OPERATOR.DELETED',
+  deliveryUser: 'STATS.OPERATOR.DELETED',
   device: 'STATS.DEVICE.UNNAMED',
   posTerminal: 'STATS.POS_TERMINAL.UNNAMED_FILE',
   paymentType: 'STATS.PAYMENT_TYPE.DELETED',
@@ -661,7 +675,12 @@ function tableToReport(
       .map((key) => withHidden(pageColumn(key, texts), section, hidden, texts)),
     ...(section.chart === undefined
       ? {}
-      : { chart: { kind: section.chart.kind, measures: [section.chart.measure] } }),
+      : {
+          chart: {
+            kind: section.chart.kind,
+            measures: [section.chart.measure, ...(section.chart.also ?? [])],
+          },
+        }),
   };
   if (section.join === undefined || section.join.sum === true) {
     return [main];

@@ -195,8 +195,8 @@ test('advanced report: every switch, in JSON and in a stream; the exports are cl
   }
 });
 
-test('the views: the fourteen, with their parameters, the reference and the tables where they have them, in JSON and in a stream', async () => {
-  assert.equal(VIEWS.length, 14);
+test('the views: the nineteen, with their parameters, the reference and the tables where they have them, in JSON and in a stream', async () => {
+  assert.equal(VIEWS.length, 19);
   let calls = 0;
   for (const view of VIEWS) {
     const spec = view.params.jsonSchema.properties as Record<string, { enum: string[] }>;

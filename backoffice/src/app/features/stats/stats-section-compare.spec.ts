@@ -347,6 +347,53 @@ describe('StatsSection, a table with a comparison', () => {
   });
 });
 
+describe('StatsSection, the average ticket of the hidden rows with a comparison', () => {
+  it('is the sold over the sales of the rows summed, for the page and for each side, never the sum of the averages', () => {
+    const { rows } = render({
+      spec: {
+        ...PLACES,
+        columns: ['deliveryUser', 'salesCount', 'averageTicket', 'revenue'],
+        hidden: 'deliveryUser',
+      },
+      queries: [
+        {
+          id: 'places',
+          measures: ['salesCount', 'averageTicket', 'revenue'],
+          dimensions: ['deliveryUser'],
+        },
+      ],
+      compare: {
+        places: compareResult(
+          [
+            compareRow(
+              { deliveryUser: 'u1', deliveryUserHidden: false },
+              { salesCount: [2, 4], averageTicket: [10, 10], revenue: [20, 40] },
+            ),
+            compareRow(
+              { deliveryUser: 'u2', deliveryUserHidden: true },
+              { salesCount: [1, 1], averageTicket: [10, 30], revenue: [10, 30] },
+            ),
+            compareRow(
+              { deliveryUser: 'u3', deliveryUserHidden: true },
+              { salesCount: [1, 3], averageTicket: [30, 10], revenue: [30, 10] },
+            ),
+          ],
+          { salesCount: [4, 8], averageTicket: [15, 10], revenue: [60, 80] },
+        ),
+      },
+    });
+    // Side B of the hidden rows: 40 over 4 sales is 10, and 10 against the 20 of side A is half.
+    expect(rows()[1]).toEqual([
+      'deliveryUser=__hidden__',
+      'salesCount:4',
+      '50%',
+      '▲ +100%',
+      'averageTicket:10▼ −50%',
+      'revenue:40 0%',
+    ]);
+  });
+});
+
 describe('StatsSection, big numbers with a comparison', () => {
   const KPI: Spec = {
     kind: 'kpi',

@@ -256,6 +256,7 @@ describe('the pages of the statistics that compare', () => {
         ['topQuantity', 1000],
         ['topRevenue', 1000],
         ['tree', undefined],
+        ['categorySlot', undefined],
         ['rootMargins', undefined],
       ]);
       const rows = Array.from({ length: 12 }, (_, index) =>

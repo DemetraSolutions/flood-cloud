@@ -1,0 +1,13 @@
+<fc-stats-model-card [guide]="guide()" [title]="heading()" [ready]="ready()">
+  @if (matrix(); as grid) {
+    <p class="note">{{ note() | t }}</p>
+    <fc-stats-matrix
+      [caption]="heading()"
+      [corner]="corner()"
+      [totalLabel]="'STATS.TOTAL' | t"
+      [columns]="grid.columns"
+      [rows]="grid.rows"
+      [totals]="grid.totals"
+    />
+  }
+</fc-stats-model-card>

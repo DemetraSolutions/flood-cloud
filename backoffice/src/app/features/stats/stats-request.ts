@@ -23,6 +23,8 @@ export interface StatsRequestState {
   readonly requestId: Signal<string | null>;
   /** The line under the title of every card: the period, the hours and, comparing, the reference. */
   readonly subtitle: Signal<string | null>;
+  /** Opening hour of the first store (`HH:MM`): where a table by hour starts, `null` until there is an answer. */
+  readonly startHour: Signal<string | null>;
   /** What the comparison says of each row and total of the answers, `null` without one. */
   readonly comparison: Signal<StatsComparison | null>;
   /** What the view of the server derived, `null` until there is an answer or when it has nothing to show. */

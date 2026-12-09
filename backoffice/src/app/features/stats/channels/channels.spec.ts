@@ -9,6 +9,7 @@ import {
   STATS_GROUP,
   STATS_QUERY_URL,
   STATS_VIEW_URL,
+  statsAnswer,
   statsResult,
   tableCells as cells,
   statsStreamText,
@@ -18,7 +19,14 @@ import {
 import { StatsExportApi } from '../stats-export-api';
 import { ShareResult } from '../stats-views';
 import { StatsResult } from '../stats.types';
-import { CHANNELS_VIEW } from './channels';
+import {
+  CHANNELS_TABS,
+  CHANNELS_VIEW,
+  CHANNELS_VIEWS,
+  channelsTabOf,
+  DELIVERY_VIEW,
+  ORDER_TYPE_HOUR_QUERY,
+} from './channels-views';
 
 const BASE = `/groups/${STATS_GROUP}/stats/channels`;
 const P1 = '665f1c2e9b1d4a0012ab3421';
@@ -297,5 +305,163 @@ describe('Channels', () => {
       .flush(statsStreamText(served(TABLES, SERIES)));
     await settle();
     expect(root.querySelector('.error-text')).toBeNull();
+  });
+});
+
+describe('Channels: the views of the tabs', () => {
+  it('knows its tabs, has a view for each and falls back to the mix', () => {
+    expect([...CHANNELS_TABS]).toEqual(['mix', 'delivery']);
+    expect(Object.keys(CHANNELS_VIEWS)).toEqual([...CHANNELS_TABS]);
+    expect(channelsTabOf('delivery')).toBe('delivery');
+    expect(channelsTabOf('nope')).toBe('mix');
+    expect(channelsTabOf(undefined)).toBe('mix');
+    expect(
+      Object.fromEntries(DELIVERY_VIEW.sections.map((section) => [section.id, section.guide])),
+    ).toEqual({ deliveryUsers: 'channels.deliveryUsers' });
+  });
+});
+
+describe('Channels: the tabs', () => {
+  afterEach(() => {
+    backend().verify();
+    vi.unstubAllGlobals();
+  });
+
+  it('has a tab for the mix of the channels and one for the deliveries, in the URL, and opens on the mix', async () => {
+    const { root, view, settle } = await open(BASE);
+    expect([...root.querySelectorAll('[role=tab]')].map((tab) => tab.textContent!.trim())).toEqual([
+      'STATS.CHANNELS.TAB.mix',
+      'STATS.CHANNELS.TAB.delivery',
+    ]);
+    expect(root.querySelector('[role=tab][aria-selected=true]')!.textContent!.trim()).toBe(
+      'STATS.CHANNELS.TAB.mix',
+    );
+    expect(root.querySelector('[role=tabpanel]')!.getAttribute('aria-labelledby')).toBe(
+      root.querySelector('[role=tab][aria-selected=true]')!.id,
+    );
+    view().flush(statsStreamText(served({})));
+    await settle();
+  });
+
+  it('opens on the mix for a tab that does not exist, and changes tab in the URL', async () => {
+    const { root, view, request, settle, answerView } = await open(`${BASE}?tab=nope`);
+    await answerView(served({}));
+    expect(root.querySelector('[role=tab][aria-selected=true]')!.textContent!.trim()).toBe(
+      'STATS.CHANNELS.TAB.mix',
+    );
+    root
+      .querySelectorAll<HTMLButtonElement>('[role=tab]')[1]!
+      .dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await settle();
+    expect(
+      (request().request.body as { queries: { id: string }[] }).queries.map((query) => query.id),
+    ).toEqual(['deliveryUsers', 'orderTypeHour']);
+    backend().expectNone(STATS_VIEW_URL);
+    expect(view).toBeDefined();
+  });
+});
+
+describe('Channels: the deliveries', () => {
+  afterEach(() => {
+    backend().verify();
+    vi.unstubAllGlobals();
+  });
+
+  const U1 = '665f1c2e9b1d4a0012ab3601';
+  const U2 = '665f1c2e9b1d4a0012ab3602';
+  const U3 = '665f1c2e9b1d4a0012ab3603';
+
+  const DELIVERY = statsAnswer({
+    deliveryUsers: statsResult(
+      [
+        { deliveryUser: null, salesCount: 20, averageTicket: 10, revenue: 200 },
+        {
+          deliveryUser: U1,
+          deliveryUserLabel: 'Verdi Anna',
+          salesCount: 4,
+          averageTicket: 20,
+          revenue: 80,
+        },
+        { deliveryUser: U2, deliveryUserHidden: true, salesCount: 1, averageTicket: 10, revenue: 10 },
+        { deliveryUser: U3, deliveryUserHidden: true, salesCount: 1, averageTicket: 20, revenue: 20 },
+      ],
+      { salesCount: 26, averageTicket: 11.92, revenue: 310 },
+    ),
+    orderTypeHour: statsResult([
+      { orderType: 'delivery', hour: 20, revenue: 60, salesCount: 3 },
+      { orderType: 'pickup', hour: 20, revenue: 30, salesCount: 2 },
+      { orderType: 'pickup', hour: 12, revenue: 10, salesCount: 1 },
+      { orderType: null, hour: 12, revenue: 400, salesCount: 30 },
+      { orderType: 'curbside', hour: 12, revenue: 5, salesCount: 1 },
+    ]),
+  });
+
+  it('asks the delivery staff by revenue and the types of order by hour, with no view of the server', async () => {
+    const { request, settle } = await open(`${BASE}?tab=delivery`);
+    const asked = request();
+    expect((asked.request.body as { queries: unknown[] }).queries).toEqual([
+      {
+        id: 'deliveryUsers',
+        measures: ['salesCount', 'averageTicket', 'revenue'],
+        dimensions: ['deliveryUser'],
+        sort: { measure: 'revenue', direction: 'desc' },
+      },
+      { id: ORDER_TYPE_HOUR_QUERY, measures: ['salesCount', 'revenue'], dimensions: ['orderType', 'hour'] },
+    ]);
+    backend().expectNone(STATS_VIEW_URL);
+    asked.flush(statsStreamText(statsAnswer({})));
+    await settle();
+  });
+
+  it('draws the delivery staff with the sales without one as such and the hidden users in one row, with the average ticket of the sum', async () => {
+    const { answer, section } = await open(`${BASE}?tab=delivery`);
+    await answer(DELIVERY);
+    const block = section('STATS.SECTION.DELIVERY_USERS');
+    expect(block.querySelector('fc-chart')).not.toBeNull();
+    expect(cells(block)).toEqual([
+      ['STATS.DELIVERY_USER.NONE', '20', '10,00 €', '200,00 €', '64,5%'],
+      ['Verdi Anna', '4', '20,00 €', '80,00 €', '25,8%'],
+      ['STATS.OPERATOR.HIDDEN', '2', '15,00 €', '30,00 €', '9,7%'],
+    ]);
+  });
+
+  it('names a delivery user that is not in the group any more', async () => {
+    const { answer, section } = await open(`${BASE}?tab=delivery`);
+    await answer(
+      statsAnswer({
+        deliveryUsers: statsResult([
+          { deliveryUser: U1, salesCount: 1, averageTicket: 10, revenue: 10 },
+        ]),
+      }),
+    );
+    expect(cells(section('STATS.SECTION.DELIVERY_USERS'))[0]![0]).toBe('STATS.OPERATOR.DELETED');
+  });
+
+  it('draws the types of order by hour: the biggest first, the ones the till does not name as they are, a dash where nothing sold', async () => {
+    const { answer, root } = await open(`${BASE}?tab=delivery`);
+    await answer(DELIVERY);
+    const card = root.querySelector('fc-stats-hour-matrix')!;
+    expect(card.querySelector('h2')!.textContent).toBe('STATS.SECTION.ORDER_TYPE_HOUR');
+    expect(card.querySelector('.note')!.textContent).toBe('STATS.HOUR_MATRIX.ORDER_TYPE_NOTE');
+    expect(
+      [...card.querySelectorAll('thead th')].map((cell) => plain(cell.textContent!)),
+    ).toEqual(['STATS.COLUMN.orderType', '12:00', '20:00', 'STATS.TOTAL']);
+    expect(
+      [...card.querySelectorAll('tbody tr')].map((row) =>
+        [...row.children].map((cell) => plain(cell.querySelector('.figure')?.textContent ?? cell.textContent!)),
+      ),
+    ).toEqual([
+      ['STATS.ORDER_TYPE.NONE', '400,00 €', '–', '400,00 €'],
+      ['STATS.CODE.orderType.delivery', '–', '60,00 €', '60,00 €'],
+      ['STATS.CODE.orderType.pickup', '10,00 €', '30,00 €', '40,00 €'],
+      ['curbside', '5,00 €', '–', '5,00 €'],
+    ]);
+  });
+
+  it('is only in the tab of the deliveries', async () => {
+    const { view, settle, root } = await open(BASE);
+    expect(root.querySelector('fc-stats-hour-matrix')).toBeNull();
+    view().flush(statsStreamText(served({})));
+    await settle();
   });
 });

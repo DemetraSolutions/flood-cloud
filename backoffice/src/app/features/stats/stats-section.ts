@@ -776,18 +776,39 @@ export class StatsSection {
     return [
       ...kept,
       ...[...summed.values()].map(({ sum, compares }): Line => ({
-        row: sum,
+        // An average ticket is not a sum: it is the sold of the hidden rows over their sales.
+        row:
+          'averageTicket' in sum
+            ? {
+                ...sum,
+                averageTicket: averageOf(numberOf(sum, 'revenue'), numberOf(sum, 'salesCount')),
+              }
+            : sum,
         joined: undefined,
         // The change of the hidden operators is the one of their sum (A and B added, not the changes).
-        compare:
-          compares.length === 0
-            ? undefined
-            : {
-                ...sumRows(compares, Object.keys(compares[0]!.values) as StatsMeasure[]),
-                others: false,
-              },
+        compare: compares.length === 0 ? undefined : this.hiddenCompare(compares),
       })),
     ];
+  }
+
+  /**
+   * The comparison of the hidden rows summed in one: A and B added, the change recomputed from them;
+   * an average ticket is recomputed too, as the sold over the sales of each side.
+   */
+  private hiddenCompare(compares: CompareRow[]): CompareRow {
+    const sum = sumRows(compares, Object.keys(compares[0]!.values) as StatsMeasure[]);
+    const { averageTicket, revenue, salesCount } = sum.values;
+    const values =
+      averageTicket === undefined
+        ? sum.values
+        : {
+            ...sum.values,
+            averageTicket: comparisonOf(
+              averageOf(revenue!.a, salesCount!.a),
+              averageOf(revenue!.b, salesCount!.b),
+            ),
+          };
+    return { ...sum, values, others: false };
   }
 
   /** A part of the sold as a percentage of the whole, a dash when there is no sold to compare it with. */
@@ -1143,6 +1164,10 @@ export class StatsSection {
               }
             : {}),
         },
+        ...(chart.also ?? []).map((measure) => ({
+          name: this.i18n.t(`STATS.COLUMN.${measure}`),
+          values: lines.map((line) => this.measureOf(spec, line, measure)),
+        })),
         ...(average === null ? [] : [average]),
         ...(reference === null ? [] : [reference]),
       ],

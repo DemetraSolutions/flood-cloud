@@ -10,10 +10,14 @@ export const CATEGORIES_TABS = [
   'growth',
   'kind',
   'departments',
+  'baskets',
 ] as const;
 
 /** A tab of the categories and products page. */
 export type CategoriesTab = (typeof CATEGORIES_TABS)[number];
+
+/** The id of the query of the tab Categories that feeds the card "Categorie per fascia oraria" (which the page draws itself). */
+export const CATEGORY_SLOT_QUERY = 'categorySlot';
 
 const FIGURES = ['quantity', 'lineRevenue'] as const;
 
@@ -35,6 +39,12 @@ const CATEGORIES: StatsViewSpec = {
       sort: { measure: 'lineRevenue', direction: 'desc' },
     },
     { id: 'tree', measures: [...FIGURES], dimensions: ['category'] },
+    {
+      // Feeds the card "Categorie per fascia oraria", which the page draws itself.
+      id: CATEGORY_SLOT_QUERY,
+      measures: ['lineRevenue', 'quantity'],
+      dimensions: ['rootCategory', 'timeSlot'],
+    },
     {
       id: 'rootMargins',
       measures: ['lineRevenue', 'lineNet', 'marginAverage', 'lineNetWithAverageCost'],
@@ -264,6 +274,18 @@ const DEPARTMENTS: StatsViewSpec = {
   ],
 };
 
+/**
+ * The tab Baskets asks nothing as a page: its three cards (the stopped products, the categories
+ * that sell together and the products that sell together) read a view of the server each, with a
+ * request of their own. It has no blocks, and the comparison does not apply to it.
+ */
+const BASKETS: StatsViewSpec = {
+  title: 'STATS.CATEGORIES.REPORT_TITLE.BASKETS',
+  comparison: 'never',
+  queries: [],
+  sections: [],
+};
+
 /** What each tab of the categories and products page asks and shows (one request per tab; the ABC analysis, by what it classes by, is {@link categoriesViewOf}). */
 export const CATEGORIES_VIEWS: Readonly<Record<CategoriesTab, StatsViewSpec>> = {
   categories: CATEGORIES,
@@ -273,6 +295,7 @@ export const CATEGORIES_VIEWS: Readonly<Record<CategoriesTab, StatsViewSpec>> = 
   growth: GROWTH,
   kind: KIND,
   departments: DEPARTMENTS,
+  baskets: BASKETS,
 };
 
 /** The filters on what is counted that a tab sends: the lines of the products with a free price for the departments. */

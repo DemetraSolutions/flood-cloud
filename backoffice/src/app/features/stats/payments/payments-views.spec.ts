@@ -35,6 +35,18 @@ describe('PAYMENTS_VIEWS', () => {
         terminals: 'payments.terminals',
         placeTerminal: 'payments.placeTerminal',
       },
+      unpaid: {
+        unpaidTime: 'payments.unpaid',
+        unpaidPlace: 'payments.unpaid',
+        unpaidOperator: 'payments.unpaid',
+        anomaliesTime: 'payments.anomalies',
+        anomaliesPlace: 'payments.anomalies',
+        anomaliesOperator: 'payments.anomalies',
+      },
+      documents: {
+        documentsTime: 'payments.creditNotesDeferred',
+        documentsPlace: 'payments.creditNotesDeferred',
+      },
     };
     for (const [tab, view] of Object.entries(PAYMENTS_VIEWS)) {
       expect(

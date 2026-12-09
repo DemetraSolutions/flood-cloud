@@ -1,0 +1,79 @@
+:host {
+  display: block;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.scroll {
+  position: relative;
+  max-inline-size: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--glass-bg);
+}
+
+table {
+  inline-size: 100%;
+  border-collapse: collapse;
+  font-size: var(--font-size-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+th,
+td {
+  padding: var(--space-2) var(--space-3);
+  border-block-end: 1px solid var(--color-border);
+  text-align: start;
+  vertical-align: middle;
+}
+
+thead th {
+  color: var(--color-text-muted);
+  font-weight: var(--font-weight-medium);
+  white-space: nowrap;
+}
+
+tbody th {
+  font-weight: var(--font-weight-medium);
+}
+
+tbody tr:last-child > * {
+  border-block-end: 0;
+}
+
+tfoot > tr > * {
+  border-block-start: 2px solid var(--color-border-strong);
+  border-block-end: 0;
+  background: var(--color-surface-muted);
+  font-weight: var(--font-weight-bold);
+}
+
+[data-align='end'] {
+  text-align: end;
+}
+
+td > .figure,
+td > .detail {
+  display: block;
+  white-space: nowrap;
+}
+
+.detail {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-regular);
+}
+
+/* The intensity only reinforces the figure: it stays light enough for the text to keep its contrast. */
+.heat {
+  background: color-mix(in srgb, var(--color-primary) calc(var(--level, 0) * 28%), transparent);
+}
+
+.none {
+  color: var(--color-text-muted);
+}
+
+.total {
+  font-weight: var(--font-weight-medium);
+}

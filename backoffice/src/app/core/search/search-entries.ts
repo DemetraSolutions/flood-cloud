@@ -18,6 +18,7 @@ import {
   PRODUCT_TAB_RULES,
 } from '../../features/products/product.types';
 import { CATEGORIES_TABS } from '../../features/stats/categories/categories-views';
+import { CHANNELS_TABS } from '../../features/stats/channels/channels-views';
 import { CUSTOMERS_TABS } from '../../features/stats/customers/customers-views';
 import { DASHBOARD_TABS } from '../../features/stats/dashboard/dashboard-views';
 import { OPERATORS_TABS } from '../../features/stats/operators/operators-views';
@@ -189,6 +190,9 @@ export const MENU_KEYWORDS: Readonly<Record<string, readonly string[]>> = {
     'spesa per cliente',
     'top clienti',
     'statistiche clienti',
+    'riassunto del crm',
+    'quota incasso clienti identificati',
+    'vendite con cliente identificato',
   ],
   'stats-advanced': [
     'report avanzato',
@@ -1215,7 +1219,39 @@ const STATS_TAB_ENTRIES: SearchEntry[] = [
     {
       methods: ['contanti', 'carta di credito', 'bancomat', 'buoni pasto', 'incassi per metodo'],
       invoices: ['pagamento delle fatture', 'fatture pagate', 'bonifici', 'fatture incassate'],
-      terminals: ['pos', 'terminali di pagamento', 'incassi per pos', 'pagamenti elettronici'],
+      terminals: [
+        'pos',
+        'terminali di pagamento',
+        'incassi per pos',
+        'pagamenti elettronici',
+        'simulatore commissioni',
+        'commissioni dei pos',
+        'quanto costano le commissioni',
+      ],
+      unpaid: [
+        'non pagato',
+        'conti da pagare',
+        'anomalie di pagamento',
+        'pagamenti che non quadrano',
+        'quota non pagata',
+      ],
+      documents: [
+        'note di credito emesse',
+        'fatture differite td24',
+        'differite',
+        'documenti fiscali emessi nel tempo',
+      ],
+    },
+  ),
+  ...statsTabs(
+    'channels',
+    'channels',
+    'STATS.CHANNELS.TITLE',
+    CHANNELS_TABS,
+    'STATS.CHANNELS.TAB.',
+    {
+      mix: ['come arrivano gli ordini', 'banco tavoli e prenotazioni', 'ordini nel tempo'],
+      delivery: ['fattorini', 'tipo d ordine per ora', 'ordini per ora', 'ritiri e consegne'],
     },
   ),
   ...statsTabs(
@@ -1246,6 +1282,8 @@ const STATS_TAB_ENTRIES: SearchEntry[] = [
         'chi ha incassato di più',
         'vendite per cassiere',
         'incassi dei camerieri',
+        'operatori per ora',
+        'vendite per ora di ogni operatore',
       ],
       sent: ['comande inviate', 'inviato in cucina', 'ordini inviati per operatore'],
       sentProducts: [
@@ -1254,13 +1292,23 @@ const STATS_TAB_ENTRIES: SearchEntry[] = [
         'prodotti per cameriere',
       ],
       sentCategories: ['categorie inviate per operatore', 'categorie vendute da ogni operatore'],
-      tips: ['mance', 'tip', 'mance per operatore', 'mance dei camerieri'],
+      tips: [
+        'mance',
+        'tip',
+        'mance per operatore',
+        'mance dei camerieri',
+        'mance nel tempo',
+        'andamento delle mance',
+      ],
       attention: [
         'anomalie',
         'storni e annullamenti',
         'operatori da controllare',
         'annullamenti sospetti',
         'controlli',
+        'registri di modifica',
+        'modifiche e cancellazioni',
+        'cancellazioni nel tempo',
       ],
     },
   ),
@@ -1271,13 +1319,23 @@ const STATS_TAB_ENTRIES: SearchEntry[] = [
     CATEGORIES_TABS,
     'STATS.CATEGORIES.TAB.',
     {
-      categories: ['vendite per categoria', 'categorie più vendute', 'incassi per categoria'],
+      categories: [
+        'vendite per categoria',
+        'categorie più vendute',
+        'incassi per categoria',
+        'categorie per fascia oraria',
+        'categorie a pranzo e a cena',
+      ],
       products: [
         'prodotti più venduti',
         'classifica prodotti',
         'top prodotti',
         'best seller',
         'cosa vendo di più',
+        'prodotti per punto vendita',
+        'prezzo medio nel tempo',
+        'prezzi dei prodotti',
+        'variazione dei prezzi',
       ],
       abc: ['analisi abc', 'classificazione abc', 'pareto', 'prodotti importanti'],
       margins: ['margini', 'guadagno', 'marginalità', 'ricarico', 'quanto guadagno'],
@@ -1290,6 +1348,16 @@ const STATS_TAB_ENTRIES: SearchEntry[] = [
       ],
       kind: ['vendite per tipo di prodotto', 'prodotti e servizi', 'tipologia'],
       departments: ['vendite per reparto', 'incassi per reparto', 'reparti più venduti'],
+      baskets: [
+        'prodotti fermi',
+        'prodotti che non vendono più',
+        'prodotti invenduti',
+        'prodotti venduti insieme',
+        'cosa si compra insieme',
+        'analisi del carrello',
+        'abbinamenti tra categorie',
+        'vendite abbinate',
+      ],
     },
   ),
   ...statsTabs(

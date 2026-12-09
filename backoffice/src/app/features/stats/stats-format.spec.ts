@@ -131,6 +131,8 @@ describe('StatsFormat', () => {
     expect(plain(format.money(1830.5))).toBe('1830,50 €');
     expect(format.quantity(1234.5)).toBe('1234,5');
     expect(plain(format.percent(0.125))).toBe('12,5%');
+    expect(format.ratio(1.5)).toBe('1,50');
+    expect(format.ratio(2)).toBe('2,00');
   });
 
   it('falls back to the default language while none is loaded', async () => {
@@ -534,6 +536,8 @@ describe('DERIVED_COLUMNS', () => {
     { id: 'marginAveragePct', of: 'marginAverage', per: 'lineNetWithAverageCost', kind: 'percent' },
     { id: 'marginSimplePct', of: 'marginSimple', per: 'lineNetWithSimpleCost', kind: 'percent' },
     { id: 'averageElectronic', of: 'electronic', per: 'salesCount', kind: 'money' },
+    { id: 'unpaidShare', of: 'unpaid', per: 'revenue', kind: 'percent' },
+    { id: 'anomalyShare', of: 'paymentAnomalies', per: 'salesCount', kind: 'percent' },
     { id: 'discountRate', of: 'discount', per: 'revenue', plus: 'discount', kind: 'percent' },
   ];
 

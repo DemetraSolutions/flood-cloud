@@ -8,6 +8,9 @@ import {
   plainText,
   STATS_GROUP,
   STATS_VIEW_URL,
+  statsAnswer,
+  statsResult,
+  statsStreamText,
   viewAnswer,
 } from '../../../../testing/stats';
 import { attentionTableOf, CsvTexts } from '../stats-export-tables';
@@ -36,6 +39,10 @@ async function openPage(url: string) {
   backend()
     .expectOne((request) => request.url === USERS_URL)
     .flush({ data: [], page: { limit: 100, next: null } });
+  // The block of the logs over time under the analysis reads its own query: nothing to say here.
+  pendingQueries().forEach((request) =>
+    request.flush(statsStreamText(statsAnswer({ logsTime: statsResult([]) }))),
+  );
   await page.settle();
   return page;
 }

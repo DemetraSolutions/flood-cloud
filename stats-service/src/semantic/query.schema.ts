@@ -48,6 +48,11 @@ export interface RequestFilters {
    * A request may mix line and win queries: the filter narrows the line queries, the win queries (TGM by nature) are unaffected. Sale and document queries are refused.
    */
   readonly tgm?: true | undefined;
+  /**
+   * Set only by the server for a read that depends on another (never by the validation of a request: the key is `unknown` for a client): the products the lines are
+   * narrowed to, each an id (hex) or `code:<code>` for a product with no id, exactly as the dimension `product` names them. See {@link isProductFilterValue}.
+   */
+  readonly products?: readonly string[] | undefined;
 }
 
 /** The validated body of `POST /internal/v1/query`. */

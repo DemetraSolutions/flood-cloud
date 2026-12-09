@@ -1,0 +1,72 @@
+<fc-widget-card
+  span="full"
+  [headingLevel]="2"
+  [title]="title()"
+  [state]="state()"
+  [emptyTitle]="emptyTitle()"
+  [emptyMessage]="emptyMessage()"
+  [errorMessage]="error()"
+  [requestId]="stats.requestId()"
+  (retry)="stats.reload()"
+>
+  <fc-stats-guide cardInfo guide="categories.stoppedProducts" />
+  @if (waiting()) {
+    <fc-stats-extraction-status
+      [progress]="stats.progress()"
+      [cancelled]="stats.cancelled()"
+      [announce]="false"
+      (cancel)="stats.cancel()"
+      (retry)="stats.reload()"
+    />
+  }
+  @if (result(); as shown) {
+    <div class="data" [hidden]="waiting()">
+      <p class="note">{{ note() }}</p>
+      <dl class="figures">
+        @for (figure of figures(); track figure.label) {
+          <div>
+            <dt>{{ figure.label | t }}</dt>
+            <dd>{{ figure.value }}</dd>
+          </div>
+        }
+      </dl>
+      @if (shown.truncated) {
+        <p class="note">{{ 'STATS.STOPPED_PRODUCTS.TRUNCATED' | t }}</p>
+      }
+      <div class="scroll" role="region" tabindex="0" [attr.aria-label]="title()">
+        <table>
+          <caption class="visually-hidden">
+            {{
+              title()
+            }}
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">{{ 'STATS.COLUMN.product' | t }}</th>
+              <th scope="col" data-align="end">{{ 'STATS.STOPPED_PRODUCTS.REVENUE' | t }}</th>
+              <th scope="col" data-align="end">{{ 'STATS.STOPPED_PRODUCTS.QUANTITY' | t }}</th>
+              <th scope="col" data-align="end">{{ 'STATS.STOPPED_PRODUCTS.SALES' | t }}</th>
+              <th scope="col" data-align="end">{{ 'STATS.STOPPED_PRODUCTS.LAST' | t }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (line of lines(); track $index) {
+              <tr>
+                <th scope="row">
+                  {{ line.name }}
+                  @if (line.code !== null) {
+                    <span class="code">{{ line.code }}</span>
+                  }
+                </th>
+                <td data-align="end">{{ line.revenue }}</td>
+                <td data-align="end">{{ line.quantity }}</td>
+                <td data-align="end">{{ line.sales }}</td>
+                <td data-align="end">{{ line.last }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+  }
+</fc-widget-card>

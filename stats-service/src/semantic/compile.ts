@@ -94,6 +94,33 @@ export function perimeterMatch(calendars: readonly PlaceCalendar[], um: boolean,
 /** The product types of the lines that count as tobacco, games and monopoly whatever their categories (`filters.tgm`). */
 export const TGM_PRODUCT_TYPES: readonly string[] = Object.freeze(['tobaccos', 'games', 'monopoly']);
 
+/** The longest code a product filter value carries after `code:`. */
+export const PRODUCT_CODE_MAX_LENGTH = 200;
+
+/** What a value of the product filter looks like: the id of a product (hex) or `code:` and the code of a free product. */
+const PRODUCT_FILTER_PATTERN = new RegExp(`^(?:[0-9a-f]{24}|code:[^\\u0000]{0,${String(PRODUCT_CODE_MAX_LENGTH)}})$`);
+
+/**
+ * Whether a value may be in the product filter that the server sets for a read that depends on another: the way the dimension `product` names a product (an id, or
+ * `code:` and its code).
+ *
+ * @param value A value read from the result of a first read.
+ */
+export function isProductFilterValue(value: unknown): value is string {
+  return typeof value === 'string' && PRODUCT_FILTER_PATTERN.test(value);
+}
+
+/** The condition that keeps the lines of some products: by id, or by code for the lines that have no id (the same rule as the dimension `product`). */
+function productCondition(products: readonly string[]): Document {
+  const codes = products.filter((product) => product.startsWith('code:')).map((product) => product.slice('code:'.length));
+  return {
+    $or: [
+      { '_lines.pid': { $in: products.filter((product) => !product.startsWith('code:')) } },
+      { '_lines.pid': null, '_lines.code': { $in: codes.includes('') ? [...codes, null] : codes } },
+    ],
+  };
+}
+
 /**
  * The conditions on the lines of a query (an allowlist, from validated ids): a line counts when ANY category of its path is one asked for, when it was
  * sent by one of the users asked for, when it is (or is not) a free product, and (`tgm`) when ANY category of its path has a TGM kind or its product type is one of {@link TGM_PRODUCT_TYPES}.
@@ -108,6 +135,7 @@ export function lineFilter(filters: RequestFilters | undefined, tgmCategoryIds: 
     ...(filters?.categories === undefined ? {} : { '_lines.cats': { $in: [...filters.categories] } }),
     ...(filters?.sentBy === undefined ? {} : { '_lines.sentBy': { $in: [...filters.sentBy] } }),
     ...(filters?.freeProduct === undefined ? {} : { '_lines.free': filters.freeProduct === 'only' }),
+    ...(filters?.products === undefined ? {} : { $and: [productCondition(filters.products)] }),
   };
 }
 

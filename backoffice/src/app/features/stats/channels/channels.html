@@ -1,0 +1,27 @@
+<div class="no-print">
+  <fc-tab-list
+    idPrefix="stats-channels"
+    [label]="'STATS.CHANNELS.TABS' | t"
+    [tabs]="tabs()"
+    [active]="active()"
+    (activeChange)="select($event)"
+  />
+</div>
+<div
+  role="tabpanel"
+  tabindex="0"
+  id="stats-channels-panel"
+  [attr.aria-labelledby]="'stats-channels-tab-' + active()"
+>
+  <fc-stats-view [view]="view()" (answered)="answered($event)">
+    @if (active() === 'delivery') {
+      <fc-stats-hour-matrix
+        dimension="orderType"
+        title="STATS.SECTION.ORDER_TYPE_HOUR"
+        note="STATS.HOUR_MATRIX.ORDER_TYPE_NOTE"
+        guide="channels.orderTypeHour"
+        [result]="hours()"
+      />
+    }
+  </fc-stats-view>
+</div>

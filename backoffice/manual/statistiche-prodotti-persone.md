@@ -3,7 +3,7 @@ id: statistiche-prodotti-persone
 title: Categorie, operatori e clienti
 order: 48
 parent: statistiche
-entries: [stats-categories, stats-categories-categories, stats-categories-products, stats-categories-abc, stats-categories-margins, stats-categories-growth, stats-categories-kind, stats-categories-departments, stats-operators, stats-operators-takings, stats-operators-sent, stats-operators-sentProducts, stats-operators-sentCategories, stats-operators-tips, stats-operators-attention, stats-customers, stats-customers-customers, stats-customers-places]
+entries: [stats-categories, stats-categories-categories, stats-categories-products, stats-categories-baskets, stats-categories-abc, stats-categories-margins, stats-categories-growth, stats-categories-kind, stats-categories-departments, stats-operators, stats-operators-takings, stats-operators-sent, stats-operators-sentProducts, stats-operators-sentCategories, stats-operators-tips, stats-operators-attention, stats-customers, stats-customers-customers, stats-customers-places]
 ---
 
 Queste pagine rispondono a «che cosa vendo, chi lo vende, a chi». Filtri, periodo, confronto ed esportazione sono spiegati nel capitolo [Statistiche](manual:statistiche).
@@ -21,7 +21,8 @@ Le categorie del catalogo con quanto ha venduto ciascuna:
 - **Prime 10 categorie per quantità** e **Prime 10 categorie per venduto**: due grafici a barre;
 - **Categorie per venduto**: un treemap, cioè rettangoli grandi quanto il venduto, una categoria dentro l'altra. Un clic entra in una categoria;
 - **Categorie**: la tabella ad albero con **Quantità**, **Media** e **Venduto**. Il triangolo accanto al nome apre e chiude le sottocategorie. Una categoria comprende già le sue sottocategorie: non sommare una categoria con le sue figlie;
-- **Margini per categoria**: il margine delle categorie di primo livello, calcolato sul costo medio dei prodotti; è «parziale» se il costo non è noto per tutte le vendite.
+- **Margini per categoria**: il margine delle categorie di primo livello, calcolato sul costo medio dei prodotti; è «parziale» se il costo non è noto per tutte le vendite;
+- **Categorie per fascia oraria**: una tabella con le categorie di primo livello in riga e le fasce orarie configurate in colonna. In ogni cella il venduto e la quantità; più il colore è intenso, più quella categoria ha venduto in quella fascia. «–» dove non si è venduto.
 
 Un clic sul **nome di una categoria** apre la scheda **Prodotti** già filtrata su quella categoria.
 
@@ -31,6 +32,14 @@ Un clic sul **nome di una categoria** apre la scheda **Prodotti** già filtrata 
 I prodotti venduti: **Primi 10 prodotti per quantità**, **Primi 10 prodotti per venduto** e la tabella **Prodotti**, con quantità, venduto, margini e marginalità. Con il campo **Categoria** puoi limitare la scheda a una categoria (e alle sue sottocategorie): scegli **Tutte le categorie** per toglierlo.
 
 I margini sono sul netto d'IVA; vedi «–» se nessuna riga ha il costo e «parziale» se il costo manca su una parte delle righe.
+
+Due riquadri guardano i **primi 20 prodotti per venduto** del periodo e dei punti vendita scelti (il campo **Categoria** qui non si applica):
+
+- **Prodotti per punto vendita** (con almeno due punti vendita): in ogni cella il venduto del prodotto in quel punto vendita e la **quota**, cioè la parte del venduto del prodotto fatta lì. «–» dove il prodotto non è stato venduto: può anche non essere a listino in quel punto vendita;
+- **Prezzo medio di vendita nel tempo**: per ogni prodotto il prezzo medio del periodo, il primo e l'ultimo prezzo, la variazione e una piccola linea dell'andamento.
+
+> [!NOTE]
+> Il **prezzo medio di vendita** è il venduto diviso per la quantità, IVA inclusa e dopo gli sconti: non è il prezzo di listino. Scende quando si sconta di più o quando si vendono più formati piccoli; con poche unità vendute oscilla molto.
 
 ### ABC
 <!-- entries: stats-categories-abc -->
@@ -69,6 +78,18 @@ Il **Venduto per tipo di prodotto**: **Quantità**, **Media** e **Venduto** per 
 
 Il **Venduto per reparto** delle sole righe a **prezzo libero**, cioè battute in cassa senza un prodotto del catalogo. Le righe senza reparto sono in «Senza reparto». I prodotti del catalogo non sono qui, quindi il totale è solo una parte del venduto.
 
+### Abbinamenti e prodotti fermi
+<!-- entries: stats-categories-baskets -->
+
+Tre riquadri calcolati sulle vendite del periodo e dei punti vendita scelti (il campo **Categoria** qui non si applica):
+
+- **Prodotti fermi**: i prodotti venduti nel periodo precedente di pari durata e **mai** nel periodo scelto, con quanto vendevano e l'ultimo giorno di vendita. È un elenco da controllare: un prodotto può essere stagionale, esaurito o tolto dal listino;
+- **Abbinamento tra categorie**: per ogni coppia di categorie di primo livello, la parte delle vendite con la prima che contiene anche la seconda. Si legge in una direzione: «delle vendite con il caffè, quante hanno anche una brioche»;
+- **Prodotti venduti insieme**: le coppie di prodotti che compaiono nella stessa vendita, con le vendite insieme, il **supporto** (la parte di tutte le vendite), la **confidenza** nelle due direzioni e il **lift**.
+
+> [!NOTE]
+> Un **lift** sopra 1 dice che i due stanno insieme più di quanto accadrebbe per caso. Contano solo le coppie con almeno 5 vendite insieme, tra i 200 prodotti con più vendite. Vendere insieme non vuol dire che uno fa vendere l'altro, e un lift alto con poche vendite è fragile. In un conto diviso ogni parte conta come una vendita.
+
 ## Operatori
 <!-- entries: stats-operators -->
 
@@ -80,6 +101,8 @@ Il campo **Operatori** della pagina (non nella scheda **Attenzione**) limita i d
 <!-- entries: stats-operators-takings -->
 
 **Venduto per operatore** (un grafico a barre) e **Operatore e punto vendita**, con il dettaglio per metodo di pagamento. I metodi di pagamento sono al lordo dei resi, il venduto è al netto.
+
+**Operatori per ora** è una tabella con gli operatori in riga e le ore in colonna: in ogni cella il venduto dell'operatore in quell'ora; più il colore è intenso, più ha venduto. Serve a vedere chi lavora quando, non a confrontare operatori con turni diversi.
 
 ### Inviati
 <!-- entries: stats-operators-sent -->
@@ -99,10 +122,12 @@ Il campo **Operatori** della pagina (non nella scheda **Attenzione**) limita i d
 ### Mance
 <!-- entries: stats-operators-tips -->
 
-**Mance per operatore e punto vendita**: il numero delle mance, la media e l'importo. Le mance sono le righe «mancia» dello scontrino. In un conto diviso ogni parte porta la sua quota, quindi il numero può essere frazionario.
+**Mance per operatore e punto vendita**: il numero delle mance, la media e l'importo. Le mance sono le righe «mancia» dello scontrino. In un conto diviso ogni parte porta la sua quota, quindi il numero può essere frazionario. **Mance nel tempo** mostra il numero e l'importo delle mance giorno per giorno, o per settimana e per mese secondo la **Granularità**.
 
 ### Attenzione
 <!-- entries: stats-operators-attention -->
+
+In fondo alla scheda, **Registri di modifica nel tempo** mostra giorno per giorno (o per settimana, per mese) quante modifiche sono state registrate: cambi di quantità e di prezzo, prodotti e tavoli cancellati prima e dopo l'invio. Il numero cresce con il lavoro: un periodo con più vendite ha di norma più registri.
 
 **Operatori da guardare** confronta ogni operatore con il punto vendita in cui lavora: storni, vendite annullate, prodotti e tavoli cancellati dopo l'invio, tavoli cancellati dopo il preconto, sconti e scontrino medio. Un indicatore è segnalato (**Da guardare**) quando il valore dell'operatore è più del doppio di quello del punto vendita; lo scontrino medio quando è meno della metà o più del doppio. Gli operatori con meno di 20 vendite in un punto vendita sono in grigio (*poche vendite*) e non sono mai segnalati.
 
@@ -115,6 +140,8 @@ Questa scheda legge sempre tutti gli operatori, quindi qui non c'è il filtro **
 <!-- entries: stats-customers -->
 
 La pagina **Clienti** ha due schede. Il nome di un cliente è quello copiato nella vendita. Le righe particolari sono **Senza cliente** (vendite senza cliente), **Cliente senza anagrafica** (un cliente creato in cassa e non registrato: sono riunite in una sola riga perché non si possono distinguere) e **Cliente senza nome**.
+
+Se hai accesso al **CRM**, sopra le schede trovi il **Riassunto del CRM** per il periodo e i punti vendita scelti: i clienti attivi, i nuovi e quelli di ritorno, e la **quota dell'incasso dei clienti identificati**, cioè la parte del venduto fatta a clienti con un'anagrafica. Le vendite a clienti creati in cassa senza anagrafica sono contate a parte. **Apri il CRM** porta alla panoramica con lo stesso periodo. Con un filtro sulle ore il riassunto non viene letto, perché il CRM lavora a giornate intere.
 
 ### Clienti
 <!-- entries: stats-customers-customers -->

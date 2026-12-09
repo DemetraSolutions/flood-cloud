@@ -66,7 +66,7 @@ test('the registry is valid: unique well-formed ids, both languages, related gui
 
 test('the registry has the glossary and the guides of every statistics page', () => {
   assert.equal(GLOSSARY_GUIDES.length, 15);
-  assert.equal(GUIDES.length, 144);
+  assert.equal(GUIDES.length, 159);
   assert.deepEqual(
     SALES_GUIDES.map((one) => one.id),
     [
@@ -91,7 +91,7 @@ test('the registry has the glossary and the guides of every statistics page', ()
       'sales.roomSlot',
     ],
   );
-  assert.equal(PAYMENTS_GUIDES.length, 15);
+  assert.equal(PAYMENTS_GUIDES.length, 19);
   assert.ok(PAYMENTS_GUIDES.every((one) => one.id.startsWith('payments.')));
   assert.deepEqual(
     TIME_SLOTS_GUIDES.map((one) => one.id),
@@ -115,6 +115,19 @@ test('the registry has the glossary and the guides of every statistics page', ()
       assert.ok(one.related.some((id) => id.startsWith('glossary.')), `${one.id} points to no glossary guide`);
     }
   }
+});
+
+test('the guides of the ST27 cards exist, in both languages, and never name the UM modality or quotes', () => {
+  const ids = ['operators.operatorHour', 'operators.tipsTime', 'operators.logsTime', 'payments.unpaid', 'payments.anomalies', 'payments.creditNotesDeferred', 'payments.commissionSimulator', 'channels.deliveryUsers', 'channels.orderTypeHour'];
+  for (const id of ids) {
+    const one = GUIDES.find((candidate) => candidate.id === id);
+    assert.ok(one !== undefined, id);
+    assert.ok(one.text.it.length > 0 && one.text.en.length > 0, id);
+    assert.doesNotMatch(`${one.title.it} ${one.text.it} ${one.title.en} ${one.text.en}`, /\bUM\b|preventiv|quote/i, id);
+  }
+  const commission = GUIDES.find((candidate) => candidate.id === 'payments.commissionSimulator');
+  assert.match(commission?.text.it ?? '', /non viene salvata/);
+  assert.match(commission?.text.en ?? '', /not saved/);
 });
 
 test('the id pattern accepts a family and one to four names and refuses the rest', () => {

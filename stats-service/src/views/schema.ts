@@ -6,13 +6,14 @@ import type { QueryRequest, RequestFilters } from '../semantic/query.schema.ts';
 import { REFERENCES } from '../semantic/reference-period.ts';
 import type { ReferenceName } from '../semantic/reference-period.ts';
 import { VIEWS, viewOf } from './registry.ts';
-import type { ComparedView, OnePeriodView, TodayView, ViewDefinition, ViewParams, ViewQuery } from './registry-types.ts';
+import type { ComparedView, ComputedView, OnePeriodView, TodayView, ViewDefinition, ViewParams, ViewQuery } from './registry-types.ts';
 
 /** The validated body of a view of one period, without a reference. */
 export interface OnePeriodViewRequest {
   readonly sides: 'one';
   readonly compared: false;
-  readonly view: OnePeriodView;
+  /** A view made of queries, or a {@link ComputedView} (which has its own executor). */
+  readonly view: OnePeriodView | ComputedView;
   readonly params: ViewParams;
   /** Whether the raw results of the queries of the page are asked for beside the view (only a view that offers them). */
   readonly tables: boolean;

@@ -13,6 +13,19 @@ export const OPERATORS_TABS = [
 /** A tab of the operators page. */
 export type OperatorsTab = (typeof OPERATORS_TABS)[number];
 
+/** The id of the query of the tab Takings that feeds the card "Operatori per ora" (which the page draws itself). */
+export const OPERATOR_HOUR_QUERY = 'operatorHour';
+
+/** The six counts of the operations log of the tables, in the order the card of the logs shows them. */
+const LOGS = [
+  'logQuantityChanges',
+  'logPriceChanges',
+  'logDeletedProductsSentCount',
+  'logDeletedProductsUnsentCount',
+  'logDeletedTablesSentCount',
+  'logDeletedTablesUnsentCount',
+] as const;
+
 const METHODS = ['cash', 'electronic', 'cheque', 'tickets', 'fidelityCredit', 'unpaid'] as const;
 const SENT = ['quantity', 'lineRevenue', 'lineNet', 'commission'] as const;
 
@@ -24,6 +37,12 @@ const TAKINGS: StatsViewSpec = {
       id: 'placeOperator',
       measures: ['salesCount', ...METHODS, 'refundAmount', 'revenue'],
       dimensions: ['operator', 'place'],
+    },
+    {
+      // Feeds the card "Operatori per ora", which the page draws itself.
+      id: OPERATOR_HOUR_QUERY,
+      measures: ['revenue', 'salesCount'],
+      dimensions: ['operator', 'hour'],
     },
   ],
   sections: [
@@ -105,7 +124,10 @@ const SENT_CATEGORIES: StatsViewSpec = {
 
 const TIPS: StatsViewSpec = {
   title: 'STATS.OPERATORS.REPORT_TITLE.TIPS',
-  queries: [{ id: 'tips', measures: ['tipsCount', 'tips'], dimensions: ['operator', 'place'] }],
+  queries: [
+    { id: 'tips', measures: ['tipsCount', 'tips'], dimensions: ['operator', 'place'] },
+    { id: 'tipsTime', measures: ['tipsCount', 'tips'], dimensions: ['day'] },
+  ],
   sections: [
     {
       kind: 'table',
@@ -115,6 +137,15 @@ const TIPS: StatsViewSpec = {
       query: 'tips',
       columns: ['operator', 'place', 'tipsCount', 'averageTip', 'tips'],
       hidden: 'operator',
+    },
+    {
+      kind: 'table',
+      id: 'tipsTime',
+      title: 'STATS.SECTION.TIPS_TIME',
+      guide: 'operators.tipsTime',
+      query: 'tipsTime',
+      columns: ['day', 'tipsCount', 'averageTip', 'tips'],
+      chart: { kind: 'line', measure: 'tips' },
     },
   ],
 };
@@ -136,6 +167,28 @@ const ATTENTION: StatsViewSpec = {
       title: 'STATS.SECTION.ATTENTION',
       guide: 'operators.attention',
       note: 'STATS.SECTION.ATTENTION_NOTE',
+    },
+  ],
+};
+
+/**
+ * The changes and deletions of the operations log over time, by day, week or month: a block of its
+ * own under the operators worth a look (which the server derives, so this one cannot share its
+ * request). It reads the plain query and never compares.
+ */
+export const LOGS_VIEW: StatsViewSpec = {
+  title: 'STATS.OPERATORS.REPORT_TITLE.LOGS',
+  comparison: 'never',
+  queries: [{ id: 'logsTime', measures: [...LOGS], dimensions: ['day'] }],
+  sections: [
+    {
+      kind: 'table',
+      id: 'logsTime',
+      title: 'STATS.SECTION.LOGS_TIME',
+      guide: 'operators.logsTime',
+      query: 'logsTime',
+      columns: ['day', ...LOGS],
+      chart: { kind: 'line', measure: 'logQuantityChanges', also: LOGS.slice(1) },
     },
   ],
 };

@@ -1,0 +1,72 @@
+<fc-widget-card
+  span="full"
+  [headingLevel]="2"
+  [title]="title()"
+  [state]="state()"
+  [emptyTitle]="emptyTitle()"
+  [errorMessage]="error()"
+  [requestId]="stats.requestId()"
+  (retry)="stats.reload()"
+>
+  <fc-stats-guide cardInfo guide="categories.productPairs" />
+  @if (waiting()) {
+    <fc-stats-extraction-status
+      [progress]="stats.progress()"
+      [cancelled]="stats.cancelled()"
+      [announce]="false"
+      (cancel)="stats.cancel()"
+      (retry)="stats.reload()"
+    />
+  }
+  @if (result(); as shown) {
+    <div class="data" [hidden]="waiting()">
+      <p class="note">{{ note() }}</p>
+      @if (shown.truncated) {
+        <p class="note">{{ 'STATS.PRODUCT_PAIRS.TRUNCATED' | t }}</p>
+      }
+      <div class="scroll" role="region" tabindex="0" [attr.aria-label]="title()">
+        <table>
+          <caption class="visually-hidden">
+            {{
+              title()
+            }}
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">{{ 'STATS.PRODUCT_PAIRS.PRODUCT_A' | t }}</th>
+              <th scope="col">{{ 'STATS.PRODUCT_PAIRS.PRODUCT_B' | t }}</th>
+              <th scope="col" data-align="end">{{ 'STATS.PRODUCT_PAIRS.TOGETHER' | t }}</th>
+              <th scope="col" data-align="end">{{ 'STATS.PRODUCT_PAIRS.SUPPORT' | t }}</th>
+              <th scope="col" data-align="end">{{ 'STATS.PRODUCT_PAIRS.CONFIDENCE_AB' | t }}</th>
+              <th scope="col" data-align="end">{{ 'STATS.PRODUCT_PAIRS.CONFIDENCE_BA' | t }}</th>
+              <th scope="col" data-align="end">{{ 'STATS.PRODUCT_PAIRS.LIFT' | t }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (line of lines(); track $index) {
+              <tr>
+                <th scope="row">
+                  {{ line.a.name }}
+                  @if (line.a.code !== null) {
+                    <span class="code">{{ line.a.code }}</span>
+                  }
+                </th>
+                <td>
+                  {{ line.b.name }}
+                  @if (line.b.code !== null) {
+                    <span class="code">{{ line.b.code }}</span>
+                  }
+                </td>
+                <td data-align="end">{{ line.together }}</td>
+                <td data-align="end">{{ line.support }}</td>
+                <td data-align="end">{{ line.confidenceAB }}</td>
+                <td data-align="end">{{ line.confidenceBA }}</td>
+                <td data-align="end">{{ line.lift }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+  }
+</fc-widget-card>

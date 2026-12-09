@@ -1,4 +1,4 @@
-import { Component, computed, inject, input } from '@angular/core';
+import { Component, computed, inject, input, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { I18nService } from '../../../core/i18n/i18n.service';
 import { TPipe } from '../../../core/i18n/t-pipe';
@@ -6,15 +6,22 @@ import { Select, SelectOption } from '../../../shared/ui/select/select';
 import { TabItem, TabList } from '../../../shared/ui/tab-list/tab-list';
 import { flatten, nodeName } from '../../product-categories/category.types';
 import { StatsView } from '../stats-view';
-import { StatsRequestFilters } from '../stats.types';
+import { StatsRequestFilters, StatsResult } from '../stats.types';
 import {
   abcMeasureOf,
   CATEGORIES_TABS,
   categoriesTabOf,
+  CATEGORY_SLOT_QUERY,
   categoriesViewOf,
   DEPARTMENTS_FILTERS,
 } from './categories-views';
 import { StatsCatalog } from './stats-catalog';
+import { StatsCategoryAttach } from './stats-category-attach';
+import { StatsCategorySlots } from './stats-category-slots';
+import { StatsPriceTrend } from './stats-price-trend';
+import { StatsProductPairs } from './stats-product-pairs';
+import { StatsProductsByPlace } from './stats-products-by-place';
+import { StatsStoppedProducts } from './stats-stopped-products';
 
 const OBJECT_ID = /^[0-9a-f]{24}$/;
 
@@ -26,11 +33,28 @@ const OBJECT_ID = /^[0-9a-f]{24}$/;
  * the products that grew and declined the most against the reference period; the sold by kind
  * (food, beverage, other) and the lines of the products with a free price by department, one tab
  * each (in the URL, `?tab=`), all under the shared filter bar. The name of a category in the tree
- * opens the products of that category.
+ * opens the products of that category. The sold by category and time slot is a card the page draws
+ * itself in the tab of the categories, from the answer of a query of the page; in the tab of the
+ * products, the best selling products by store and their average price over time are cards of
+ * their own, each with a request of its own (the tables of the tab stay as they are). The tab of
+ * the baskets has no tables: its three cards (the stopped products, the categories and the
+ * products that sell together) read a view each, only while the tab is open; the category of the
+ * filter does not apply to them.
  */
 @Component({
   selector: 'fc-stats-categories',
-  imports: [Select, StatsView, TabList, TPipe],
+  imports: [
+    Select,
+    StatsCategoryAttach,
+    StatsCategorySlots,
+    StatsPriceTrend,
+    StatsProductPairs,
+    StatsProductsByPlace,
+    StatsStoppedProducts,
+    StatsView,
+    TabList,
+    TPipe,
+  ],
   providers: [StatsCatalog],
   templateUrl: './categories.html',
   styleUrls: ['../stats-tabs.css', './categories.css'],
@@ -84,6 +108,14 @@ export class Categories {
         return null;
     }
   });
+
+  /** The answer of the query of the sold by category and time slot, `null` while there is none. */
+  protected readonly slots = signal<StatsResult | null>(null);
+
+  /** An answer arrived: the card of the time slots draws its query. */
+  protected answered(results: Readonly<Record<string, StatsResult>>): void {
+    this.slots.set(results[CATEGORY_SLOT_QUERY] ?? null);
+  }
 
   protected select(tab: string): void {
     this.go({ tab });

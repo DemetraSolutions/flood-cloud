@@ -3,7 +3,7 @@ id: statistiche-vendite-pagamenti
 title: Dashboard, vendite e pagamenti
 order: 46
 parent: statistiche
-entries: [stats-dashboard, stats-dashboard-today, stats-dashboard-yesterday, stats-sales, stats-sales-places, stats-sales-daily, stats-sales-types, stats-sales-payments, stats-sales-discounts, stats-sales-seasonality, stats-sales-rooms, stats-payments, stats-payments-methods, stats-payments-invoices, stats-payments-terminals]
+entries: [stats-dashboard, stats-dashboard-today, stats-dashboard-yesterday, stats-sales, stats-sales-places, stats-sales-daily, stats-sales-types, stats-sales-payments, stats-sales-discounts, stats-sales-seasonality, stats-sales-rooms, stats-payments, stats-payments-methods, stats-payments-invoices, stats-payments-terminals, stats-payments-unpaid, stats-payments-documents]
 ---
 
 In questo capitolo trovi le pagine che rispondono a «quanto ho venduto e come mi hanno pagato». Filtri, periodo, confronto ed esportazione sono spiegati nel capitolo [Statistiche](manual:statistiche).
@@ -120,7 +120,7 @@ Per i locali con i tavoli:
 ## I Pagamenti
 <!-- entries: stats-payments -->
 
-La pagina **Pagamenti** ha tre schede.
+La pagina **Pagamenti** ha cinque schede.
 
 ### Metodi di pagamento
 <!-- entries: stats-payments-methods -->
@@ -144,3 +144,21 @@ Come sono pagate le **fatture elettroniche**, secondo le modalità scritte nella
 <!-- entries: stats-payments-terminals -->
 
 Quanto è stato incassato in elettronico su ogni terminale POS e, nella tabella **Punto vendita e terminale POS**, vendite, importo elettronico e importo medio per coppia.
+
+Il **Simulatore delle commissioni POS** stima quanto costano gli incassi elettronici: scrivi la **Commissione %** (da 0 a 10, anche con i decimali) e per ogni terminale leggi il transato elettronico, la commissione stimata e il netto stimato, con i totali.
+
+> [!NOTE]
+> È una stima: la percentuale che scrivi **non viene salvata** e resta solo sul tuo schermo. Le commissioni vere dipendono dal contratto, dal circuito della carta e dalle soglie.
+
+### Non pagato e anomalie
+<!-- entries: stats-payments-unpaid -->
+
+Due gruppi di tabelle, ognuno **nel tempo**, **per punto vendita** e **per operatore**:
+
+- **Non pagato**: l'importo non riscosso registrato sulle vendite e la sua quota sul venduto. Non dice se e quando è stato incassato in seguito;
+- **Anomalie di pagamento**: le vendite in cui i pagamenti registrati non corrispondono al totale, con la quota sul numero di vendite.
+
+### Note di credito e differite
+<!-- entries: stats-payments-documents -->
+
+Le **note di credito** e le **fatture differite** del periodo, nel tempo e per punto vendita, con il numero e l'importo. Non fanno parte del venduto: non vanno sommate alle vendite.

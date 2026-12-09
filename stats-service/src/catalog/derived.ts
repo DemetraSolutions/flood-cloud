@@ -26,5 +26,7 @@ export const DERIVED_COLUMNS: readonly DerivedColumnDescription[] = [
   { id: 'marginAveragePct', of: 'marginAverage', per: 'lineNetWithAverageCost', kind: 'percent' },
   { id: 'marginSimplePct', of: 'marginSimple', per: 'lineNetWithSimpleCost', kind: 'percent' },
   { id: 'averageElectronic', of: 'electronic', per: 'salesCount', kind: 'money' },
+  { id: 'unpaidShare', of: 'unpaid', per: 'revenue', kind: 'percent' },
+  { id: 'anomalyShare', of: 'paymentAnomalies', per: 'salesCount', kind: 'percent' },
   { id: 'discountRate', of: 'discount', per: 'revenue', plus: 'discount', kind: 'percent' },
 ];

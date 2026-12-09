@@ -73,3 +73,15 @@ export const TGM_KIND_PATTERN = /^[A-Za-z0-9_-]{1,40}$/;
 export function isPeriodValue(dimension: string, value: unknown): value is string {
   return typeof value === 'string' && (dimension === 'month' ? MONTH_PATTERN : DAY_PATTERN).test(value);
 }
+
+/** How many products the views of the products by store and of the price trend show: the ones that sold the most (decided with the user). */
+export const TOP_PRODUCTS = 20;
+
+/** Most stores the matrix of the products by store has as columns: the ones that sold the most of those products. */
+export const MATRIX_MAX_PLACES = 50;
+
+/** The most rows a query of a read that depends on another may ask for (the server builds it, narrowed to a few products): twenty products by a thousand points. */
+export const FOLLOW_UP_MAX_LIMIT = 20_000;
+
+/** The most product values a read that depends on another may be narrowed to (the products shown are at most {@link TOP_PRODUCTS}): a defensive cap on what the server embeds in a query. */
+export const FOLLOW_UP_MAX_PRODUCTS = 200;

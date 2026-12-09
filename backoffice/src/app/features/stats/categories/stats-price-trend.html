@@ -1,0 +1,67 @@
+<fc-widget-card
+  span="full"
+  [headingLevel]="2"
+  [title]="title()"
+  [state]="state()"
+  [errorMessage]="error()"
+  [requestId]="stats.requestId()"
+  (retry)="stats.reload()"
+>
+  <fc-stats-guide cardInfo guide="categories.priceTrend" />
+  @if (waiting()) {
+    <fc-stats-extraction-status
+      [progress]="stats.progress()"
+      [cancelled]="stats.cancelled()"
+      [announce]="false"
+      (cancel)="stats.cancel()"
+      (retry)="stats.reload()"
+    />
+  }
+  @if (result(); as shown) {
+    <div class="data" [hidden]="waiting()">
+      <p class="note">{{ 'STATS.PRICE_TREND.NOTE' | t: { limit: shown.limit } }}</p>
+      @if (shown.cut) {
+        <p class="note">{{ 'STATS.PRICE_TREND.CUT' | t }}</p>
+      }
+      <div class="scroll" role="region" tabindex="0" [attr.aria-label]="title()">
+        <table>
+          <caption class="visually-hidden">
+            {{
+              title()
+            }}
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">{{ 'STATS.COLUMN.product' | t }}</th>
+              <th scope="col" data-align="end">{{ 'STATS.PRICE_TREND.AVERAGE' | t }}</th>
+              <th scope="col" data-align="end">{{ 'STATS.PRICE_TREND.FIRST' | t }}</th>
+              <th scope="col" data-align="end">{{ 'STATS.PRICE_TREND.LAST' | t }}</th>
+              <th scope="col" data-align="end">{{ 'STATS.PRICE_TREND.CHANGE' | t }}</th>
+              <th scope="col">{{ 'STATS.PRICE_TREND.TREND' | t }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (line of lines(); track $index) {
+              <tr>
+                <th scope="row">{{ line.name }}</th>
+                <td data-align="end">{{ line.average }}</td>
+                <td data-align="end">{{ line.first }}</td>
+                <td data-align="end">{{ line.last }}</td>
+                <td data-align="end">
+                  @if (line.change; as change) {
+                    <span fc-stats-delta [change]="change"></span>
+                  } @else {
+                    {{ none }}
+                  }
+                </td>
+                <td class="spark">
+                  <fc-sparkline [values]="line.prices" [label]="line.spark" />
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+  }
+</fc-widget-card>

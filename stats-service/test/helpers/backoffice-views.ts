@@ -174,7 +174,9 @@ export async function loadPageRequests(): Promise<{ readonly queries: PageReques
   const sent = operators['SENT_TABS'] as ReadonlySet<string>;
   tabs('operators', operators['OPERATORS_VIEWS'] as Views, (tab) => [...plain(), ...withFilters(sent.has(tab) ? { sentBy: [ID] } : { operators: [ID] })]);
   requests.push({ source: 'devices', queries: ((await load('devices/devices'))['DEVICES_VIEW'] as Views[string]).queries, bodies: plain() });
-  page('channels', (await load('channels/channels'))['CHANNELS_VIEW'] as TabSpec, plain());
+  tabs('channels', (await load('channels/channels-views'))['CHANNELS_VIEWS'] as Views, plain);
+  // the logs of the rooms over time are a second page beside the attention tab
+  page('operators.logs', operators['LOGS_VIEW'] as TabSpec, plain());
   // the comparison sends the same questions for both sides, with the operators of the side as a filter
   requests.push({ source: 'compare', queries: (await load('compare/compare-views'))['COMPARE_QUERIES'] as readonly unknown[], bodies: [...plain(), ...withFilters({ operators: [ID] })] });
   // the comparison reads its waterfalls and its tables in one view of two sides

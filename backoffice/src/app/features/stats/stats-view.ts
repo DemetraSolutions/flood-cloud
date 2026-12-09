@@ -250,6 +250,7 @@ export class StatsView {
     error: this.failure,
     requestId: this.stats.requestId,
     subtitle: this.subtitle,
+    startHour: this.startHour,
     comparison: this.comparison,
     model: this.model,
     referenceModel: this.referenceModel,

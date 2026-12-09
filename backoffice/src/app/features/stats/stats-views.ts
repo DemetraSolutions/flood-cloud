@@ -541,6 +541,177 @@ export interface YearSeasonality {
   readonly cut: string | null;
 }
 
+/** A cell of the result of the view `productsByPlace`: what a product sold in a store and its share of the product. */
+export interface ProductPlaceCell {
+  readonly revenue: number;
+  readonly quantity: number;
+  /** The sold of the cell over the sold of the product (a ratio, 1 being all of it), `null` when the product sold nothing. */
+  readonly share: number | null;
+}
+
+/** A store of the result of the view `productsByPlace`: its totals over the products shown. */
+export interface ProductsByPlacePlace {
+  /** The store: its id and label only. */
+  readonly key: StatsRow;
+  readonly revenue: number;
+  readonly quantity: number;
+}
+
+/** A product of the result of the view `productsByPlace`: its totals and a cell per store. */
+export interface ProductsByPlaceLine {
+  /** The product: its id, code and name only. */
+  readonly key: StatsRow;
+  readonly revenue: number;
+  readonly quantity: number;
+  /** One cell per store of `places`, in the same order; `null` where the product did not sell. */
+  readonly cells: ReadonlyArray<ProductPlaceCell | null>;
+}
+
+/** The result of the view `productsByPlace`: the best selling products by store. */
+export interface ProductsByPlace {
+  readonly measure: 'lineRevenue';
+  /** How many products are listed at most (the ones with the most sold). */
+  readonly limit: number;
+  /** The stores, the one that sold the most first. */
+  readonly places: readonly ProductsByPlacePlace[];
+  /** The products, the one that sold the most first. */
+  readonly products: readonly ProductsByPlaceLine[];
+  /** There are more stores than the ones listed. */
+  readonly truncatedPlaces: boolean;
+}
+
+/** A product of the result of the view `productPriceTrend`: its average sale price in each period. */
+export interface ProductPriceLine {
+  /** The product: its id, code and name only. */
+  readonly key: StatsRow;
+  readonly revenue: number;
+  readonly quantity: number;
+  /** The sold over the quantity of the whole period, `null` without quantity. */
+  readonly averagePrice: number | null;
+  /** The average price of each period (aligned with `times`), `null` where nothing was sold in it. */
+  readonly prices: ReadonlyArray<number | null>;
+  /** The quantity of each period (aligned with `times`). */
+  readonly quantities: readonly number[];
+  /** The first and the last price that is not `null`. */
+  readonly first: number | null;
+  readonly last: number | null;
+  /** `(last - first) / first` (1 being +100%), `null` with fewer than two prices or a first price of 0. */
+  readonly change: number | null;
+}
+
+/** The result of the view `productPriceTrend`: the average sale price of the best selling products over time. */
+export interface ProductPriceTrend {
+  /** How many products are listed at most (the ones with the most sold). */
+  readonly limit: number;
+  readonly grain: Grain;
+  /** The periods (days, weeks or months), oldest first. */
+  readonly times: readonly string[];
+  readonly lines: readonly ProductPriceLine[];
+  /** The series was cut to the most points the server draws. */
+  readonly cut: boolean;
+}
+
+/** A product of the result of the view `stoppedProducts`: what it sold in the previous period, and nothing in the chosen one. */
+export interface StoppedProduct {
+  /** The product: its id, code and name only. */
+  readonly key: StatsRow;
+  readonly previousRevenue: number;
+  readonly previousQuantity: number;
+  readonly previousSales: number;
+  /** The last accounting day it sold in the previous period (`YYYY-MM-DD`), `null` when the server does not say. */
+  readonly lastSoldDay: string | null;
+}
+
+/** The result of the view `stoppedProducts`: the products sold in the previous period of equal length and not in the chosen one. */
+export interface StoppedProducts {
+  /** The days of the previous period. */
+  readonly previousDays: { readonly from: string; readonly to: string };
+  /** The stopped products with the most sold in the previous period first (at most 200). */
+  readonly products: readonly StoppedProduct[];
+  /** The totals over every stopped product, not only the ones listed. */
+  readonly totals: { readonly products: number; readonly previousRevenue: number };
+  /** The distinct products sold in the chosen period. */
+  readonly soldProducts: number;
+  /** There are more stopped products than the ones listed. */
+  readonly truncated: boolean;
+}
+
+/** A top-level category of the result of the view `categoryAttach`: the sales that contain it. */
+export interface AttachCategory {
+  /** The category: its id and name only. */
+  readonly key: StatsRow;
+  readonly sales: number;
+  /** The sales that contain it over all the sales (a ratio, 1 being all of them). */
+  readonly share: number;
+}
+
+/** An ordered pair of categories of the result of the view `categoryAttach`: how often the second comes with the first. */
+export interface AttachPair {
+  /** Index in `categories` of the category the sales contain. */
+  readonly a: number;
+  /** Index in `categories` of the category they also contain. */
+  readonly b: number;
+  readonly together: number;
+  /** The sales with `a` that also contain `b` (a ratio, 1 being all of them). */
+  readonly attach: number;
+  /** `attach` over the share of `b`, `null` when that share is 0. */
+  readonly lift: number | null;
+}
+
+/** The result of the view `categoryAttach`: how often the sales that contain a top-level category contain another too. */
+export interface CategoryAttach {
+  /** The sales read (normal sales with at least one product line). */
+  readonly sales: number;
+  /** The categories, the ones in the most sales first (at most 30). */
+  readonly categories: readonly AttachCategory[];
+  /** `cells[i][j]`: the share of the sales with `categories[i]` that also contain `categories[j]`; `null` on the diagonal and where `categories[i]` has no sales. */
+  readonly cells: ReadonlyArray<ReadonlyArray<number | null>>;
+  /** The strongest ordered pairs (at most 50), the highest `attach` first. */
+  readonly pairs: readonly AttachPair[];
+  /** The fewest sales a pair needs to be listed. */
+  readonly minTogether: number;
+  /** There are more categories than the ones listed, or more pairs than the ones listed. */
+  readonly truncated: boolean;
+}
+
+/** A product of a pair of the result of the view `productPairs`: its id, code, name and the sales that contain it. */
+export type PairProduct = Readonly<{
+  product: string;
+  productCode: string | null;
+  productName: string | null;
+  sales: number;
+}>;
+
+/** A pair of products sold in the same sale. */
+export interface ProductPair {
+  /** The product with more sales. */
+  readonly a: PairProduct;
+  readonly b: PairProduct;
+  /** The sales that contain both. */
+  readonly together: number;
+  /** `together` over all the sales (a ratio). */
+  readonly support: number;
+  /** `together` over the sales of `a`, and over the ones of `b` (ratios). */
+  readonly confidenceAB: number;
+  readonly confidenceBA: number;
+  /** How much more often they sell together than chance says (1 is chance). */
+  readonly lift: number;
+}
+
+/** The result of the view `productPairs`: the pairs of products that sell together. */
+export interface ProductPairs {
+  /** The sales read (normal sales with at least one product line). */
+  readonly sales: number;
+  /** The products the pairs are made of (the ones in the most sales). */
+  readonly consideredProducts: number;
+  /** The fewest sales a pair needs to be listed. */
+  readonly minTogether: number;
+  /** The pairs, the ones with the most sales together first (at most 100). */
+  readonly pairs: readonly ProductPair[];
+  /** There are more pairs than the ones listed. */
+  readonly truncated: boolean;
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -717,6 +888,211 @@ export function isYearSeasonality(result: unknown): result is YearSeasonality {
     isNumberOrNull(result['totals']['previous']) &&
     isNumberOrNull(result['totals']['change']) &&
     (result['cut'] === null || typeof result['cut'] === 'string')
+  );
+}
+
+function isProductPlaceCell(value: unknown): value is ProductPlaceCell {
+  return (
+    isRecord(value) &&
+    isNumber(value['revenue']) &&
+    isNumber(value['quantity']) &&
+    isNumberOrNull(value['share'])
+  );
+}
+
+function isProductsByPlaceLine(places: number) {
+  return (value: unknown): value is ProductsByPlaceLine =>
+    isRecord(value) &&
+    isRecord(value['key']) &&
+    isNumber(value['revenue']) &&
+    isNumber(value['quantity']) &&
+    Array.isArray(value['cells']) &&
+    value['cells'].length === places &&
+    value['cells'].every((cell) => cell === null || isProductPlaceCell(cell));
+}
+
+function isProductsByPlacePlace(value: unknown): value is ProductsByPlacePlace {
+  return (
+    isRecord(value) &&
+    isRecord(value['key']) &&
+    isNumber(value['revenue']) &&
+    isNumber(value['quantity'])
+  );
+}
+
+/**
+ * Whether the `result` of the view `productsByPlace` has the shape the page reads: the stores, and
+ * the products with one cell (or none) per store.
+ *
+ * @param result The `result` of the answer of the view.
+ */
+export function isProductsByPlace(result: unknown): result is ProductsByPlace {
+  return (
+    isRecord(result) &&
+    isNumber(result['limit']) &&
+    typeof result['truncatedPlaces'] === 'boolean' &&
+    Array.isArray(result['places']) &&
+    result['places'].every(isProductsByPlacePlace) &&
+    Array.isArray(result['products']) &&
+    result['products'].every(isProductsByPlaceLine(result['places'].length))
+  );
+}
+
+function isProductPriceLine(times: number) {
+  return (value: unknown): value is ProductPriceLine =>
+    isRecord(value) &&
+    isRecord(value['key']) &&
+    isNumber(value['revenue']) &&
+    isNumber(value['quantity']) &&
+    isNumberOrNull(value['averagePrice']) &&
+    isNumberOrNull(value['first']) &&
+    isNumberOrNull(value['last']) &&
+    isNumberOrNull(value['change']) &&
+    // A change is the one of two prices.
+    (value['change'] === null || (value['first'] !== null && value['last'] !== null)) &&
+    Array.isArray(value['prices']) &&
+    value['prices'].length === times &&
+    value['prices'].every(isNumberOrNull) &&
+    Array.isArray(value['quantities']) &&
+    value['quantities'].length === times &&
+    value['quantities'].every(isNumber);
+}
+
+/**
+ * Whether the `result` of the view `productPriceTrend` has the shape the page reads: the periods,
+ * and the products with a price and a quantity per period.
+ *
+ * @param result The `result` of the answer of the view.
+ */
+export function isProductPriceTrend(result: unknown): result is ProductPriceTrend {
+  return (
+    isRecord(result) &&
+    isNumber(result['limit']) &&
+    typeof result['cut'] === 'boolean' &&
+    (result['grain'] === 'day' || result['grain'] === 'week' || result['grain'] === 'month') &&
+    Array.isArray(result['times']) &&
+    result['times'].every((time) => typeof time === 'string') &&
+    Array.isArray(result['lines']) &&
+    result['lines'].every(isProductPriceLine(result['times'].length))
+  );
+}
+
+function isStoppedProduct(value: unknown): value is StoppedProduct {
+  return (
+    isRecord(value) &&
+    isRecord(value['key']) &&
+    isNumber(value['previousRevenue']) &&
+    isNumber(value['previousQuantity']) &&
+    isNumber(value['previousSales']) &&
+    (value['lastSoldDay'] === null || typeof value['lastSoldDay'] === 'string')
+  );
+}
+
+/**
+ * Whether the `result` of the view `stoppedProducts` has the shape the page reads: the days of the
+ * previous period, the products, the totals and what was sold in the chosen period.
+ *
+ * @param result The `result` of the answer of the view.
+ */
+export function isStoppedProducts(result: unknown): result is StoppedProducts {
+  return (
+    isRecord(result) &&
+    isRecord(result['previousDays']) &&
+    typeof result['previousDays']['from'] === 'string' &&
+    typeof result['previousDays']['to'] === 'string' &&
+    Array.isArray(result['products']) &&
+    result['products'].every(isStoppedProduct) &&
+    isRecord(result['totals']) &&
+    isNumber(result['totals']['products']) &&
+    isNumber(result['totals']['previousRevenue']) &&
+    isNumber(result['soldProducts']) &&
+    typeof result['truncated'] === 'boolean'
+  );
+}
+
+function isAttachCategory(value: unknown): value is AttachCategory {
+  return (
+    isRecord(value) && isRecord(value['key']) && isNumber(value['sales']) && isNumber(value['share'])
+  );
+}
+
+function isAttachPair(categories: number) {
+  const isIndex = (value: unknown) =>
+    typeof value === 'number' && Number.isInteger(value) && value >= 0 && value < categories;
+  return (value: unknown): value is AttachPair =>
+    isRecord(value) &&
+    isIndex(value['a']) &&
+    isIndex(value['b']) &&
+    isNumber(value['together']) &&
+    isNumber(value['attach']) &&
+    isNumberOrNull(value['lift']);
+}
+
+/**
+ * Whether the `result` of the view `categoryAttach` has the shape the page reads: the categories,
+ * a square matrix of shares with one line and one column per category, and the pairs, which point
+ * at categories of the list.
+ *
+ * @param result The `result` of the answer of the view.
+ */
+export function isCategoryAttach(result: unknown): result is CategoryAttach {
+  if (!isRecord(result) || !Array.isArray(result['categories'])) {
+    return false;
+  }
+  const size = result['categories'].length;
+  return (
+    isNumber(result['sales']) &&
+    isNumber(result['minTogether']) &&
+    typeof result['truncated'] === 'boolean' &&
+    result['categories'].every(isAttachCategory) &&
+    Array.isArray(result['cells']) &&
+    result['cells'].length === size &&
+    result['cells'].every(
+      (line) => Array.isArray(line) && line.length === size && line.every(isNumberOrNull),
+    ) &&
+    Array.isArray(result['pairs']) &&
+    result['pairs'].every(isAttachPair(size))
+  );
+}
+
+function isPairProduct(value: unknown): value is PairProduct {
+  return (
+    isRecord(value) &&
+    typeof value['product'] === 'string' &&
+    (value['productCode'] === null || typeof value['productCode'] === 'string') &&
+    (value['productName'] === null || typeof value['productName'] === 'string') &&
+    isNumber(value['sales'])
+  );
+}
+
+function isProductPair(value: unknown): value is ProductPair {
+  return (
+    isRecord(value) &&
+    isPairProduct(value['a']) &&
+    isPairProduct(value['b']) &&
+    isNumber(value['together']) &&
+    isNumber(value['support']) &&
+    isNumber(value['confidenceAB']) &&
+    isNumber(value['confidenceBA']) &&
+    isNumber(value['lift'])
+  );
+}
+
+/**
+ * Whether the `result` of the view `productPairs` has the shape the page reads: the sales and the
+ * products read, and the pairs with their measures.
+ *
+ * @param result The `result` of the answer of the view.
+ */
+export function isProductPairs(result: unknown): result is ProductPairs {
+  return (
+    isRecord(result) &&
+    isNumber(result['sales']) &&
+    isNumber(result['consideredProducts']) &&
+    isNumber(result['minTogether']) &&
+    typeof result['truncated'] === 'boolean' &&
+    Array.isArray(result['pairs']) &&
+    result['pairs'].every(isProductPair)
   );
 }
 

@@ -60,8 +60,12 @@ export const COUNT_MEASURES: ReadonlySet<StatsMeasure> = new Set<StatsMeasure>([
   'invoiceCount',
   'customersCount',
   'winsCount',
+  'logQuantityChanges',
+  'logPriceChanges',
   'logDeletedProductsSentCount',
+  'logDeletedProductsUnsentCount',
   'logDeletedTablesSentCount',
+  'logDeletedTablesUnsentCount',
 ]);
 
 /**
@@ -90,6 +94,8 @@ export const CODED_DIMENSIONS = {
     'eatHere',
     'deliveryOther',
   ],
+  /** The type written on the delivery of an order (the ones the till writes; any other shows as it is). */
+  orderType: ['delivery', 'pickup', 'eatHere'],
   weekday: ['1', '2', '3', '4', '5', '6', '7'],
   /** The payment methods of the electronic invoice (FatturaPA `ModalitaPagamento`). */
   invoicePaymentMethod: Array.from(
@@ -136,6 +142,8 @@ export const DERIVED_COLUMNS = {
   marginAveragePct: { of: 'marginAverage', per: 'lineNetWithAverageCost', kind: 'percent' },
   marginSimplePct: { of: 'marginSimple', per: 'lineNetWithSimpleCost', kind: 'percent' },
   averageElectronic: { of: 'electronic', per: 'salesCount', kind: 'money' },
+  unpaidShare: { of: 'unpaid', per: 'revenue', kind: 'percent' },
+  anomalyShare: { of: 'paymentAnomalies', per: 'salesCount', kind: 'percent' },
   discountRate: { of: 'discount', per: 'revenue', plus: 'discount', kind: 'percent' },
 } as const satisfies Record<string, DerivedColumn>;
 
@@ -197,6 +205,9 @@ export class StatsFormat {
     formatStatsMoney(value, this.currency(), this.language());
   /** A quantity. */
   readonly quantity = (value: number): string => formatStatsQuantity(value, this.language());
+  /** A ratio between two shares (the lift of a pair), always with two decimals. */
+  readonly ratio = (value: number): string =>
+    formatNumber(value, this.language(), { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   /** A ratio as a percentage. */
   readonly percent = (ratio: number): string => formatStatsPercent(ratio, this.language());
   /** The decimal separator of the language of the user (the one a CSV of the page writes numbers with). */
@@ -405,6 +416,18 @@ export class StatsFormat {
           return this.i18n.t('STATS.OPERATOR.NONE');
         }
         return name ?? this.i18n.t('STATS.OPERATOR.DELETED');
+      case 'deliveryUser':
+        if (value === HIDDEN_OPERATORS) {
+          return this.i18n.t('STATS.OPERATOR.HIDDEN');
+        }
+        if (value === null) {
+          return this.i18n.t('STATS.DELIVERY_USER.NONE');
+        }
+        return name ?? this.i18n.t('STATS.OPERATOR.DELETED');
+      case 'orderType':
+        return value === null
+          ? this.i18n.t('STATS.ORDER_TYPE.NONE')
+          : this.code(dimension, String(value));
       case 'productType':
         return value === null
           ? this.i18n.t('STATS.PRODUCT_TYPE.OTHER')

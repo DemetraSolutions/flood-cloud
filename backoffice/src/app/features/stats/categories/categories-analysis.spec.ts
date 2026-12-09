@@ -2,14 +2,16 @@ import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { API, backend, failRequest } from '../../../../testing/api';
 import {
+  answerProductCards,
   cardControl,
+  expectNoPageView,
   compareRow,
   openStats,
+  pendingPageView,
   plainText,
   STATS_COMPARE_URL,
   STATS_GROUP,
   STATS_QUERY_URL,
-  STATS_VIEW_URL,
   statsAnswer,
   statsResult,
   statsStreamText,
@@ -70,9 +72,9 @@ async function open(
     ...page,
     plain: () => backend().expectOne(STATS_QUERY_URL),
     compare: () => backend().expectOne(STATS_COMPARE_URL),
-    view: () => backend().expectOne(STATS_VIEW_URL),
+    view: () => pendingPageView(),
     async answerView(data: AnyViewResponse) {
-      backend().expectOne(STATS_VIEW_URL).flush(statsStreamText(data));
+      pendingPageView().flush(statsStreamText(data));
       await page.settle();
     },
     async answer(body: Parameters<typeof statsAnswer>[0]) {
@@ -128,6 +130,7 @@ const lastOption = (page: Page) => page.charts.options.at(-1) as Record<string, 
 
 describe('Categories: treemap and margins by root category', () => {
   afterEach(() => {
+    answerProductCards();
     backend().verify();
     vi.unstubAllGlobals();
   });
@@ -263,6 +266,7 @@ describe('Categories: treemap and margins by root category', () => {
 
 describe('Categories: ABC tab', () => {
   afterEach(() => {
+    answerProductCards();
     backend().verify();
     vi.unstubAllGlobals();
   });
@@ -557,6 +561,7 @@ describe('Categories: ABC tab', () => {
 
 describe('Categories: margins tab', () => {
   afterEach(() => {
+    answerProductCards();
     backend().verify();
     vi.unstubAllGlobals();
   });
@@ -741,6 +746,7 @@ describe('Categories: margins tab', () => {
 
 describe('Categories: growth tab', () => {
   afterEach(() => {
+    answerProductCards();
     backend().verify();
     vi.unstubAllGlobals();
   });
@@ -758,7 +764,7 @@ describe('Categories: growth tab', () => {
 
   it('asks nothing while the comparison is off and invites to turn it on, in the URL', async () => {
     const page = await open(`${BASE}?tab=growth`);
-    backend().expectNone(STATS_VIEW_URL);
+    expectNoPageView();
     backend().expectNone(STATS_QUERY_URL);
     backend().expectNone(STATS_COMPARE_URL);
     const empty = page.root.querySelector('fc-widget-card fc-empty-state')!;
@@ -889,6 +895,7 @@ describe('Categories: growth tab', () => {
 
 describe('Categories: the tabs', () => {
   afterEach(() => {
+    answerProductCards();
     backend().verify();
     vi.unstubAllGlobals();
   });
@@ -913,13 +920,14 @@ describe('Categories: the tabs', () => {
     await page.settle();
     expect(page.url()).toBe(`${BASE}?tab=growth&vs=off`);
     backend().expectNone(STATS_QUERY_URL);
-    backend().expectNone(STATS_VIEW_URL);
+    expectNoPageView();
     tabs[0]!.click();
     await page.settle();
     expect(body(page.plain()).queries.map((query) => query.id)).toEqual([
       'topQuantity',
       'topRevenue',
       'tree',
+      'categorySlot',
       'rootMargins',
     ]);
   });
@@ -941,6 +949,7 @@ describe('Categories: the tabs', () => {
 
 describe('Categories: free-text lines are excluded from the analyses', () => {
   afterEach(() => {
+    answerProductCards();
     backend().verify();
     vi.unstubAllGlobals();
   });

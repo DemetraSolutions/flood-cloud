@@ -12,10 +12,16 @@ import { Guide } from '../app/features/stats/stats-guides';
 import { StatsCompareMeta, StatsCompareResponse } from '../app/features/stats/stats-compare';
 import {
   AnyViewResponse,
+  CategoryAttach,
   PaceTotals,
   PlacePoint,
   PlacesProfile,
+  ProductPriceLine,
+  ProductPairs,
+  ProductPriceTrend,
+  ProductsByPlace,
   StatsViewResponse,
+  StoppedProducts,
   TodayPace,
   WeekdayProfile,
   YearSeasonality,
@@ -188,6 +194,8 @@ export async function openStats(
   url: string,
   options: {
     role?: 'SA' | 'PSA';
+    /** The permissions of the user (`stats:read` by default). */
+    permissions?: string[];
     providers?: Provider[];
     /** What the guides request answers (no guides by default). */
     guides?: readonly Guide[];
@@ -214,7 +222,7 @@ export async function openStats(
   vi.spyOn(TestBed.inject(I18nService), 't').mockImplementation((key, params) =>
     params === undefined ? key : `${key} ${JSON.stringify(params)}`,
   );
-  signIn({ role: options.role ?? 'SA', permissions: ['stats:read'] });
+  signIn({ role: options.role ?? 'SA', permissions: options.permissions ?? ['stats:read'] });
   const harness = await RouterTestingHarness.create();
   await harness.navigateByUrl(
     /[?&]vs=/.test(url) ? url : `${url}${url.includes('?') ? '&' : '?'}vs=off`,
@@ -458,6 +466,202 @@ export function yearSeasonalityResult(values: Partial<YearSeasonality> = {}): Ye
   };
 }
 
+/**
+ * The `result` of the view `productsByPlace`: Caffè (80 sold, 60 in Bar Roma and 20 in Bar Milano)
+ * and Cornetto (30 sold, all of it in Bar Milano), in two stores; Bar Roma sold 60, Bar Milano 50.
+ *
+ * @param values What to change.
+ */
+export function productsByPlaceResult(values: Partial<ProductsByPlace> = {}): ProductsByPlace {
+  return {
+    measure: 'lineRevenue',
+    limit: 20,
+    places: [
+      {
+        key: { place: '665f1c2e9b1d4a0012ab3421', placeLabel: 'Bar Roma' },
+        revenue: 60,
+        quantity: 30,
+      },
+      {
+        key: { place: '665f1c2e9b1d4a0012ab3422', placeLabel: 'Bar Milano' },
+        revenue: 50,
+        quantity: 28,
+      },
+    ],
+    products: [
+      {
+        key: { product: 'p1', productCode: 'C1', productName: 'Caffè' },
+        revenue: 80,
+        quantity: 40,
+        cells: [
+          { revenue: 60, quantity: 30, share: 0.75 },
+          { revenue: 20, quantity: 10, share: 0.25 },
+        ],
+      },
+      {
+        key: { product: 'p2', productCode: null, productName: 'Cornetto' },
+        revenue: 30,
+        quantity: 18,
+        cells: [null, { revenue: 30, quantity: 18, share: 1 }],
+      },
+    ],
+    truncatedPlaces: false,
+    ...values,
+  };
+}
+
+/** A product of the view `productPriceTrend`: Caffè at 1,00 €, then 1,20 € over two days (a change of +20%), unless changed. */
+export function productPriceLine(values: Partial<ProductPriceLine> = {}): ProductPriceLine {
+  return {
+    key: { product: 'p1', productCode: 'C1', productName: 'Caffè' },
+    revenue: 22,
+    quantity: 20,
+    averagePrice: 1.1,
+    prices: [1, 1.2],
+    quantities: [10, 10],
+    first: 1,
+    last: 1.2,
+    change: 0.2,
+    ...values,
+  };
+}
+
+/**
+ * The `result` of the view `productPriceTrend`: two days (1 and 2 November), Caffè (+20%) and
+ * Cornetto, which sold only on the second day (no change).
+ *
+ * @param values What to change.
+ */
+export function productPriceTrendResult(
+  values: Partial<ProductPriceTrend> = {},
+): ProductPriceTrend {
+  return {
+    limit: 20,
+    grain: 'day',
+    times: ['2026-11-01', '2026-11-02'],
+    lines: [
+      productPriceLine(),
+      productPriceLine({
+        key: { product: 'p2', productCode: null, productName: 'Cornetto' },
+        revenue: 3,
+        quantity: 2,
+        averagePrice: 1.5,
+        prices: [null, 1.5],
+        quantities: [0, 2],
+        first: 1.5,
+        last: 1.5,
+        change: null,
+      }),
+    ],
+    cut: false,
+    ...values,
+  };
+}
+
+/**
+ * The `result` of the view `stoppedProducts`: the previous period is 1 to 30 October, Cornetto
+ * (sold 60 in 12 sales, last on 28 October, code C2) and a product with no code and no last day
+ * (the id only) are stopped; 5 products sold in the chosen period. The totals are the ones of
+ * those two products.
+ *
+ * @param values What to change.
+ */
+export function stoppedProductsResult(values: Partial<StoppedProducts> = {}): StoppedProducts {
+  return {
+    previousDays: { from: '2026-10-01', to: '2026-10-30' },
+    products: [
+      {
+        key: { product: 'p2', productCode: 'C2', productName: 'Cornetto' },
+        previousRevenue: 60,
+        previousQuantity: 40.5,
+        previousSales: 12,
+        lastSoldDay: '2026-10-28',
+      },
+      {
+        key: { product: 'p9', productCode: null, productName: null },
+        previousRevenue: 10,
+        previousQuantity: 2,
+        previousSales: 1,
+        lastSoldDay: null,
+      },
+    ],
+    totals: { products: 2, previousRevenue: 70 },
+    soldProducts: 5,
+    truncated: false,
+    ...values,
+  };
+}
+
+/**
+ * The `result` of the view `categoryAttach`: 100 sales, Bibite (60 sales, 60%), Cibo (50, 50%) and
+ * a category with no name (10, 10%); 30 sales have Bibite and Cibo together, so half of the sales
+ * with Bibite have Cibo and 60% of the ones with Cibo have Bibite. Three pairs are listed, the last
+ * one with a lift that cannot be told (`null`).
+ *
+ * @param values What to change.
+ */
+export function categoryAttachResult(values: Partial<CategoryAttach> = {}): CategoryAttach {
+  return {
+    sales: 100,
+    categories: [
+      { key: { rootCategory: 'c1', rootCategoryLabel: 'Bibite' }, sales: 60, share: 0.6 },
+      { key: { rootCategory: 'c2', rootCategoryLabel: 'Cibo' }, sales: 50, share: 0.5 },
+      { key: { rootCategory: null, rootCategoryLabel: null }, sales: 10, share: 0.1 },
+    ],
+    cells: [
+      [null, 0.5, 0],
+      [0.6, null, 0.2],
+      [0, 1, null],
+    ],
+    pairs: [
+      { a: 2, b: 1, together: 10, attach: 1, lift: 2 },
+      { a: 1, b: 0, together: 30, attach: 0.6, lift: 1 },
+      { a: 1, b: 2, together: 10, attach: 0.2, lift: null },
+    ],
+    minTogether: 5,
+    truncated: false,
+    ...values,
+  };
+}
+
+/**
+ * The `result` of the view `productPairs`: 200 sales, 40 products read; Caffè (code C1, 80 sales)
+ * with Cornetto (no code, 60 sales) in 30 sales together (support 15%, confidence 37,5% and 50%,
+ * lift 1,25) and Caffè with a product with no name (id only, code X9, 20 sales) in 6 sales.
+ *
+ * @param values What to change.
+ */
+export function productPairsResult(values: Partial<ProductPairs> = {}): ProductPairs {
+  const caffe = { product: 'p1', productCode: 'C1', productName: 'Caffè', sales: 80 };
+  return {
+    sales: 200,
+    consideredProducts: 40,
+    minTogether: 5,
+    pairs: [
+      {
+        a: caffe,
+        b: { product: 'p2', productCode: null, productName: 'Cornetto', sales: 60 },
+        together: 30,
+        support: 0.15,
+        confidenceAB: 0.375,
+        confidenceBA: 0.5,
+        lift: 1.25,
+      },
+      {
+        a: caffe,
+        b: { product: 'p7', productCode: 'X9', productName: null, sales: 20 },
+        together: 6,
+        support: 0.03,
+        confidenceAB: 0.075,
+        confidenceBA: 0.3,
+        lift: 0.75,
+      },
+    ],
+    truncated: false,
+    ...values,
+  };
+}
+
 /** Answers the pending requests of the guides of the statistics with these guides (none by default). */
 export function answerGuides(guides: readonly Guide[] = []): void {
   backend()
@@ -473,6 +677,43 @@ export function pendingComparisons(): TestRequest[] {
 /** The statistics views not answered yet. */
 export function pendingViews(): TestRequest[] {
   return backend().match(STATS_VIEW_URL);
+}
+
+/** The views the cards of the products ask for themselves (the page of the products asks its own queries besides them). */
+export const PRODUCT_CARD_VIEWS: readonly string[] = [
+  'productsByPlace',
+  'productPriceTrend',
+  'stoppedProducts',
+  'categoryAttach',
+  'productPairs',
+];
+
+/** The statistics view of the page, not answered yet: the ones of the cards of the products are left out. */
+export function pendingPageView(): TestRequest {
+  return backend().expectOne(
+    (request) =>
+      request.url === STATS_VIEW_URL &&
+      !PRODUCT_CARD_VIEWS.includes((request.body as { view: string }).view),
+  );
+}
+
+/** Expects no statistics view of the page to be asked (the ones of the cards of the products do not count). */
+export function expectNoPageView(): void {
+  backend().expectNone(
+    (request) =>
+      request.url === STATS_VIEW_URL &&
+      !PRODUCT_CARD_VIEWS.includes((request.body as { view: string }).view),
+  );
+}
+
+/** Answers the views the cards of the products asked for with nothing to show, so a page that does not look at them has no open request. */
+export function answerProductCards(): void {
+  for (const request of backend().match(STATS_VIEW_URL)) {
+    const view = (request.request.body as { view: string }).view;
+    if (!request.cancelled && PRODUCT_CARD_VIEWS.includes(view)) {
+      request.flush(statsStreamText(viewAnswer(view, null)));
+    }
+  }
 }
 
 /** The statistics queries not answered yet. */

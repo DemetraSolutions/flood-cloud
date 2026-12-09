@@ -28,7 +28,7 @@ function paramChoices(view: ViewDefinition): ViewParams[] {
 /** Every set of queries a view may read. */
 const queriesOf = (view: ViewDefinition): Array<readonly Record<string, unknown>[]> => paramChoices(view).flatMap((params) => [view.queries(params, false), view.queries(params, true)]);
 
-test('the registry: fourteen views with distinct ids, found by id only', () => {
+test('the registry: nineteen views with distinct ids, found by id only', () => {
   assert.deepEqual(
     VIEWS.map((view) => [view.id, view.sides]),
     [
@@ -46,6 +46,11 @@ test('the registry: fourteen views with distinct ids, found by id only', () => {
       ['todayPace', 'today'],
       ['placesProfile', 'one'],
       ['yearSeasonality', 'today'],
+      ['productsByPlace', 'one'],
+      ['productPriceTrend', 'one'],
+      ['stoppedProducts', 'one'],
+      ['categoryAttach', 'one'],
+      ['productPairs', 'one'],
     ],
   );
   assert.equal(new Set(VIEWS.map((view) => view.id)).size, VIEWS.length);
@@ -63,6 +68,11 @@ test('the registry: fourteen views with distinct ids, found by id only', () => {
       ['gamesBalance', 'optional', false],
       ['tgmTrend', 'optional', false],
       ['placesProfile', 'optional', true],
+      ['productsByPlace', 'none', false],
+      ['productPriceTrend', 'none', false],
+      ['stoppedProducts', 'none', false],
+      ['categoryAttach', 'none', false],
+      ['productPairs', 'none', false],
     ],
   );
   assert.equal(viewOf('margins'), VIEWS[1]);
@@ -215,7 +225,7 @@ test('the catalog lists the views and the schema of their body, one per view, wi
   );
   assert.deepEqual(
     entries.map((entry) => entry.required),
-    [['view'], ['view'], ['view', 'reference'], ['view', 'a', 'b'], ['view'], ['view'], ['view'], ['view'], ['view'], ['view'], ['view'], ['view'], ['view'], ['view']],
+    [['view'], ['view'], ['view', 'reference'], ['view', 'a', 'b'], ['view'], ['view'], ['view'], ['view'], ['view'], ['view'], ['view'], ['view'], ['view'], ['view'], ['view'], ['view'], ['view'], ['view'], ['view']],
   );
   // a view of one period that admits a reference publishes it, never required; the others do not publish it
   assert.deepEqual(
@@ -294,7 +304,7 @@ test('the fixed filters of the views of the tobaccos, games and monopoly are nev
     const view = viewOf(id) as ViewDefinition;
     assert.deepEqual(view.filters, { fixed: { tgm: true }, allowed: [] }, id);
   }
-  for (const view of VIEWS.filter((one) => one.sides === 'one' && !['gamesBalance', 'tgmTrend', 'abc', 'margins'].includes(one.id))) {
+  for (const view of VIEWS.filter((one) => one.sides === 'one' && !['gamesBalance', 'tgmTrend', 'abc', 'margins', 'productsByPlace', 'productPriceTrend'].includes(one.id))) {
     assert.deepEqual(view.filters, { allowed: [] }, view.id);
   }
 });
@@ -328,7 +338,7 @@ test('the new views copy nothing of a sale with a customer, and carry no BigInt,
 test('the computed columns of the catalog: the seven of the backoffice, only their definition, every operand a public measure, no word of the modality UM', () => {
   assert.deepEqual(
     DERIVED_COLUMNS.map((column) => column.id),
-    ['averagePrice', 'averageTip', 'commissionRate', 'marginAveragePct', 'marginSimplePct', 'averageElectronic', 'discountRate'],
+    ['averagePrice', 'averageTip', 'commissionRate', 'marginAveragePct', 'marginSimplePct', 'averageElectronic', 'unpaidShare', 'anomalyShare', 'discountRate'],
   );
   for (const lang of ['it', 'en']) {
     const catalog = describeCatalog(lang, 'full');

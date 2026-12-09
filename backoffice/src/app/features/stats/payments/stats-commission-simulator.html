@@ -1,0 +1,15 @@
+<fc-stats-model-card guide="payments.commissionSimulator" [title]="title()" [ready]="ready()">
+  <p class="note">{{ 'STATS.COMMISSION.NOTE' | t }}</p>
+  <fc-text-field
+    [label]="'STATS.COMMISSION.FIELD' | t"
+    [hint]="'STATS.COMMISSION.HINT' | t"
+    [error]="error()"
+    inputmode="decimal"
+    autocomplete="off"
+    [value]="text()"
+    (valueChange)="text.set($event)"
+  />
+  @if (table(); as grid) {
+    <fc-stats-table [caption]="title()" [headers]="grid.headers" [rows]="grid.rows" [totals]="grid.totals" />
+  }
+</fc-stats-model-card>

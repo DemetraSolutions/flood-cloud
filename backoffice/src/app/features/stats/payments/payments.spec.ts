@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { Router } from '@angular/router';
 import { EMPTY } from 'rxjs';
 import {
   compareResult,
@@ -71,6 +72,8 @@ describe('Payments', () => {
       'STATS.PAYMENTS.TAB.methods',
       'STATS.PAYMENTS.TAB.invoices',
       'STATS.PAYMENTS.TAB.terminals',
+      'STATS.PAYMENTS.TAB.unpaid',
+      'STATS.PAYMENTS.TAB.documents',
     ]);
     expect(root.querySelector('[role=tab][aria-selected=true]')!.textContent!.trim()).toBe(
       'STATS.PAYMENTS.TAB.methods',
@@ -728,5 +731,311 @@ describe('Payments', () => {
     await settle();
     expect((request().request.body as { queries: { id: string }[] }).queries[0].id).toBe('methods');
     expect(STATS_QUERY_URL).toContain(STATS_GROUP);
+  });
+});
+
+const U1 = '665f1c2e9b1d4a0012ab3601';
+const U2 = '665f1c2e9b1d4a0012ab3602';
+const U3 = '665f1c2e9b1d4a0012ab3603';
+
+describe('Payments: what is left unpaid and the payments that do not add up', () => {
+  afterEach(() => {
+    backend().verify();
+    vi.unstubAllGlobals();
+  });
+
+  it('asks six plain queries, over time, by store and by operator, and draws the share of the unpaid over the sold', async () => {
+    const { request, settle, section } = await open(`${BASE}?tab=unpaid`);
+    const asked = request();
+    expect((asked.request.body as { queries: unknown[] }).queries).toEqual([
+      { id: 'unpaidTime', measures: ['unpaid', 'revenue'], dimensions: ['day'] },
+      { id: 'unpaidPlace', measures: ['unpaid', 'revenue'], dimensions: ['place'] },
+      { id: 'unpaidOperator', measures: ['unpaid', 'revenue'], dimensions: ['operator'] },
+      { id: 'anomaliesTime', measures: ['paymentAnomalies', 'salesCount'], dimensions: ['day'] },
+      { id: 'anomaliesPlace', measures: ['paymentAnomalies', 'salesCount'], dimensions: ['place'] },
+      {
+        id: 'anomaliesOperator',
+        measures: ['paymentAnomalies', 'salesCount'],
+        dimensions: ['operator'],
+      },
+    ]);
+    asked.flush(
+      statsStreamText(
+        statsAnswer({
+          unpaidTime: statsResult(
+            [
+              { day: '2026-11-01', unpaid: 10, revenue: 100 },
+              { day: '2026-11-02', unpaid: 0, revenue: 0 },
+            ],
+            { unpaid: 10, revenue: 100 },
+          ),
+          unpaidPlace: statsResult(
+            [{ place: P1, placeLabel: 'Bar Roma', unpaid: 10, revenue: 100 }],
+            { unpaid: 10, revenue: 100 },
+          ),
+          unpaidOperator: statsResult(
+            [
+              { operator: U1, operatorLabel: 'Rossi Mario', unpaid: 6, revenue: 60 },
+              { operator: U2, operatorHidden: true, unpaid: 4, revenue: 40 },
+              { operator: U3, operatorHidden: true, unpaid: 0, revenue: 0 },
+            ],
+            { unpaid: 10, revenue: 100 },
+          ),
+          anomaliesTime: statsResult([{ day: '2026-11-01', paymentAnomalies: 2, salesCount: 40 }], {
+            paymentAnomalies: 2,
+            salesCount: 40,
+          }),
+          anomaliesPlace: statsResult(
+            [{ place: P1, placeLabel: 'Bar Roma', paymentAnomalies: 2, salesCount: 40 }],
+            { paymentAnomalies: 2, salesCount: 40 },
+          ),
+          anomaliesOperator: statsResult(
+            [
+              { operator: U1, operatorLabel: 'Rossi Mario', paymentAnomalies: 1, salesCount: 20 },
+              { operator: U2, operatorHidden: true, paymentAnomalies: 1, salesCount: 20 },
+            ],
+            { paymentAnomalies: 2, salesCount: 40 },
+          ),
+        }),
+      ),
+    );
+    await settle();
+    const time = section('STATS.SECTION.UNPAID_TIME');
+    expect(time.querySelector('fc-chart')).not.toBeNull();
+    expect(cells(time)).toEqual([
+      ['1 nov 2026', '10,00 €', '100%', '100,00 €', '10%'],
+      ['2 nov 2026', '0,00 €', '0%', '0,00 €', '–'],
+    ]);
+    expect(cells(time, 'tfoot')).toEqual([['STATS.TOTAL', '10,00 €', '100%', '100,00 €', '10%']]);
+    expect(cells(section('STATS.SECTION.UNPAID_PLACE'))).toEqual([
+      ['Bar Roma', '10,00 €', '100%', '100,00 €', '10%'],
+    ]);
+    // The operators hidden from the statistics are one row, with their share of the sum.
+    expect(cells(section('STATS.SECTION.UNPAID_OPERATOR'))).toEqual([
+      ['Rossi Mario', '6,00 €', '60%', '60,00 €', '10%'],
+      ['STATS.OPERATOR.HIDDEN', '4,00 €', '40%', '40,00 €', '10%'],
+    ]);
+    expect(cells(section('STATS.SECTION.ANOMALIES_TIME'))).toEqual([
+      ['1 nov 2026', '2', '100%', '40', '5%'],
+    ]);
+    expect(cells(section('STATS.SECTION.ANOMALIES_PLACE'))).toEqual([
+      ['Bar Roma', '2', '100%', '40', '5%'],
+    ]);
+    expect(cells(section('STATS.SECTION.ANOMALIES_OPERATOR'))).toEqual([
+      ['Rossi Mario', '1', '50%', '20', '5%'],
+      ['STATS.OPERATOR.HIDDEN', '1', '50%', '20', '5%'],
+    ]);
+  });
+
+  it('is read by week with the granularity of the page', async () => {
+    const { request, settle } = await open(`${BASE}?tab=unpaid&grain=week`);
+    const asked = request();
+    const queries = (asked.request.body as { queries: { id: string; dimensions: string[] }[] })
+      .queries;
+    expect(queries.filter((query) => query.dimensions[0] === 'week').map((query) => query.id)).toEqual(
+      ['unpaidTime', 'anomaliesTime'],
+    );
+    asked.flush(statsStreamText(statsAnswer({})));
+    await settle();
+  });
+});
+
+describe('Payments: the credit notes and the deferred invoices', () => {
+  afterEach(() => {
+    backend().verify();
+    vi.unstubAllGlobals();
+  });
+
+  it('asks the document measures apart from the sold, over time and by store, and draws the amounts and the numbers', async () => {
+    const { request, settle, section } = await open(`${BASE}?tab=documents`);
+    const asked = request();
+    const measures = [
+      'creditNotesAmount',
+      'creditNotesCount',
+      'deferredInvoicesAmount',
+      'deferredInvoicesCount',
+    ];
+    expect((asked.request.body as { queries: unknown[] }).queries).toEqual([
+      { id: 'documentsTime', measures, dimensions: ['day'] },
+      { id: 'documentsPlace', measures, dimensions: ['place'] },
+    ]);
+    asked.flush(
+      statsStreamText(
+        statsAnswer({
+          documentsTime: statsResult(
+            [
+              {
+                day: '2026-11-01',
+                creditNotesAmount: 30,
+                creditNotesCount: 2,
+                deferredInvoicesAmount: 100,
+                deferredInvoicesCount: 1,
+              },
+            ],
+            {
+              creditNotesAmount: 30,
+              creditNotesCount: 2,
+              deferredInvoicesAmount: 100,
+              deferredInvoicesCount: 1,
+            },
+          ),
+          documentsPlace: statsResult(
+            [
+              {
+                place: P1,
+                placeLabel: 'Bar Roma',
+                creditNotesAmount: 30,
+                creditNotesCount: 2,
+                deferredInvoicesAmount: 0,
+                deferredInvoicesCount: 0,
+              },
+            ],
+            {
+              creditNotesAmount: 30,
+              creditNotesCount: 2,
+              deferredInvoicesAmount: 0,
+              deferredInvoicesCount: 0,
+            },
+          ),
+        }),
+      ),
+    );
+    await settle();
+    const time = section('STATS.SECTION.DOCUMENTS_TIME');
+    expect(time.querySelector('.note')!.textContent).toBe('STATS.SECTION.DOCUMENTS_NOTE');
+    // One chart with both amounts, the credit notes and the deferred invoices.
+    expect(
+      [...time.querySelectorAll('fc-chart thead th')].map((cell) => cell.textContent!.trim()),
+    ).toEqual([
+      'CHART.CATEGORY',
+      'STATS.COLUMN.creditNotesAmount',
+      'STATS.COLUMN.deferredInvoicesAmount',
+    ]);
+    expect(cells(time)).toEqual([['1 nov 2026', '30,00 €', '100%', '2', '100,00 €', '1']]);
+    expect(cells(section('STATS.SECTION.DOCUMENTS_PLACE'))).toEqual([
+      ['Bar Roma', '30,00 €', '100%', '2', '0,00 €', '0'],
+    ]);
+  });
+});
+
+describe('Payments: the simulator of the commissions of the POS terminals', () => {
+  afterEach(() => {
+    backend().verify();
+    vi.unstubAllGlobals();
+  });
+
+  const TERMINALS = statsAnswer({
+    terminals: statsResult(
+      [
+        { posTerminal: 't1', posTerminalLabel: 'Dojo banco', salesCount: 3, electronic: 200 },
+        { posTerminal: null, salesCount: 50, electronic: 100.1 },
+      ],
+      { salesCount: 53, electronic: 300.1 },
+    ),
+    placeTerminal: statsResult([]),
+  });
+
+  async function openTerminals() {
+    const page = await open(`${BASE}?tab=terminals`);
+    await page.answer(TERMINALS);
+    const card = page.root.querySelector('fc-stats-commission-simulator')!;
+    const field = card.querySelector<HTMLInputElement>('input')!;
+    return {
+      ...page,
+      card,
+      field,
+      async type(text: string) {
+        field.value = text;
+        field.dispatchEvent(new Event('input'));
+        await page.settle();
+      },
+      table: () => cells(card),
+      totals: () => cells(card, 'tfoot'),
+      error: () => card.querySelector('.error span')?.textContent ?? null,
+    };
+  }
+
+  it('shows only the field and the note until a percentage is typed', async () => {
+    const { card, field, table, error } = await openTerminals();
+    expect(card.querySelector('h2')!.textContent).toBe('STATS.SECTION.COMMISSION_SIMULATOR');
+    expect(card.querySelectorAll('fc-stats-guide')).toHaveLength(1);
+    expect(card.querySelector('.note')!.textContent).toBe('STATS.COMMISSION.NOTE');
+    expect(card.querySelector('label')!.textContent).toBe('STATS.COMMISSION.FIELD');
+    expect(field.getAttribute('inputmode')).toBe('decimal');
+    expect(field.value).toBe('');
+    expect(card.querySelector('fc-stats-table')).toBeNull();
+    expect(table()).toEqual([]);
+    expect(error()).toBeNull();
+  });
+
+  it('estimates the commission and the net of each terminal and of the whole, with a comma or a point', async () => {
+    const { type, table, totals, error, field } = await openTerminals();
+    await type('1,5');
+    expect(table()).toEqual([
+      ['Dojo banco', '200,00 €', '3,00 €', '197,00 €'],
+      ['STATS.POS_TERMINAL.NONE', '100,10 €', '1,50 €', '98,60 €'],
+    ]);
+    // The lines add up to the totals, cent by cent.
+    expect(totals()).toEqual([['STATS.TOTAL', '300,10 €', '4,50 €', '295,60 €']]);
+    expect(error()).toBeNull();
+    expect(field.getAttribute('aria-invalid')).toBeNull();
+    await type(' 1.5 ');
+    expect(totals()).toEqual([['STATS.TOTAL', '300,10 €', '4,50 €', '295,60 €']]);
+    await type('0');
+    expect(totals()).toEqual([['STATS.TOTAL', '300,10 €', '0,00 €', '300,10 €']]);
+    await type('10,00');
+    expect(totals()).toEqual([['STATS.TOTAL', '300,10 €', '30,01 €', '270,09 €']]);
+    await type('');
+    expect(table()).toEqual([]);
+  });
+
+  it.each(['10,01', '11', '-1', '1,234', 'abc', '1,5%', '100'])(
+    'says %s is not a percentage from 0 to 10 with two decimals and draws no table',
+    async (text) => {
+      const { type, table, error, field } = await openTerminals();
+      await type(text);
+      expect(error()).toBe('STATS.COMMISSION.INVALID');
+      expect(field.getAttribute('aria-invalid')).toBe('true');
+      expect(table()).toEqual([]);
+    },
+  );
+
+  it('keeps the percentage nowhere: not in the URL, not in the storage, not sent to the server', async () => {
+    const { type, root, settle } = await openTerminals();
+    const stored = () => JSON.stringify([{ ...localStorage }, { ...sessionStorage }]);
+    const before = stored();
+    await type('1,5');
+    expect(TestBed.inject(Router).url).not.toMatch(/1[,.]5|commission/i);
+    expect(stored()).toBe(before);
+    // Leaving the tab and coming back starts from an empty field (the afterEach checks nothing else was sent).
+    root
+      .querySelectorAll<HTMLButtonElement>('[role=tab]')[1]
+      .dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await settle();
+    expect(root.querySelector('fc-stats-commission-simulator')).toBeNull();
+    backend().expectOne(STATS_QUERY_URL).flush(statsStreamText(statsAnswer({})));
+  });
+
+  it('is not there without terminals, nor in the other tabs', async () => {
+    const none = await open(`${BASE}?tab=terminals`);
+    await none.answer(statsAnswer({}));
+    expect(none.root.querySelector('fc-stats-commission-simulator fc-widget-card')).toBeNull();
+    expect(none.root.querySelector('fc-stats-commission-simulator input')).toBeNull();
+    TestBed.resetTestingModule();
+    const empty = await open(`${BASE}?tab=terminals`);
+    await empty.answer(statsAnswer({ terminals: statsResult([]) }));
+    expect(empty.root.querySelector('fc-stats-commission-simulator fc-widget-card')).toBeNull();
+    TestBed.resetTestingModule();
+    const invoices = await open(`${BASE}?tab=invoices`);
+    expect(invoices.root.querySelector('fc-stats-commission-simulator')).toBeNull();
+    invoices.request().flush(statsStreamText(statsAnswer({})));
+  });
+
+  it('shows the extraction of the page while it runs', async () => {
+    const page = await open(`${BASE}?tab=terminals`);
+    expect(
+      page.root.querySelectorAll('fc-stats-commission-simulator fc-stats-extraction-status'),
+    ).toHaveLength(1);
+    await page.answer(TERMINALS);
   });
 });

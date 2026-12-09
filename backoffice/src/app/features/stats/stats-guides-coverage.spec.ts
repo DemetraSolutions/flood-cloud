@@ -1,5 +1,5 @@
 import { ABC_VIEWS, CATEGORIES_VIEWS } from './categories/categories-views';
-import { CHANNELS_VIEW } from './channels/channels';
+import { CHANNELS_VIEWS } from './channels/channels-views';
 import { CUSTOMERS_VIEWS } from './customers/customers-views';
 import { DASHBOARD_VIEWS } from './dashboard/dashboard-views';
 import { DEVICES_VIEW } from './devices/devices';
@@ -18,7 +18,7 @@ const PAGES: Readonly<Record<string, Readonly<Record<string, StatsViewSpec>>>> =
   timeSlots: TIME_SLOTS_VIEWS,
   categories: CATEGORIES_VIEWS,
   abc: ABC_VIEWS,
-  channels: { channels: CHANNELS_VIEW },
+  channels: CHANNELS_VIEWS,
   devices: { devices: DEVICES_VIEW },
   operators: OPERATORS_VIEWS,
   customers: CUSTOMERS_VIEWS,

@@ -48,7 +48,7 @@ const REPLACED = [
   { source: 'time-slots.heatmap', view: 'weekdayHourHeat' },
   { source: 'time-slots.hours', view: 'placeHours' },
   { source: 'payments.methods', view: 'shareSeries', params: { mix: 'payments' }, grains: true },
-  { source: 'channels', view: 'shareSeries', params: { mix: 'orderChannels' }, grains: true },
+  { source: 'channels.mix', view: 'shareSeries', params: { mix: 'orderChannels' }, grains: true },
   { source: 'sales.daily', view: 'salesByDay' },
   { source: 'tgm.wins', view: 'gamesBalance' },
   { source: 'tgm.trend', view: 'tgmTrend', grains: true },

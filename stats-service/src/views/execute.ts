@@ -1,8 +1,15 @@
 import { prepareCompare } from '../compare/compare.execute.ts';
 import type { CompareResult } from '../compare/compare.merge.ts';
+import { HttpError } from '../http/errors.ts';
+import { isProductFilterValue } from '../semantic/compile.ts';
+import type { CompiledQuery } from '../semantic/compile.ts';
+import { TOO_MANY_GROUPS } from '../semantic/merge.ts';
 import { prepareQuery } from '../semantic/execute.ts';
-import type { ExecuteInput, ProgressListener, QueryMeta, QueryResult } from '../semantic/execute.ts';
-import type { TodayReadResult, ViewParams } from './registry-types.ts';
+import { parseQueryRequest } from '../semantic/query.schema.ts';
+import type { QueryRequest } from '../semantic/query.schema.ts';
+import type { ExecuteInput, ProgressListener, QueryMeta, QueryResponse, QueryResult } from '../semantic/execute.ts';
+import { FOLLOW_UP_MAX_LIMIT, FOLLOW_UP_MAX_PRODUCTS } from './constants.ts';
+import type { ComputedView, FollowUp, OnePeriodView, TodayReadResult, ViewParams } from './registry-types.ts';
 import type { TodayViewRequest, ViewRequest } from './schema.ts';
 
 /** What the answer of a view says about how it was computed: the meta of the query, without the modality of the token. */
@@ -89,6 +96,99 @@ async function prepareToday(shared: Omit<ViewInput, 'request'>, viewRequest: Tod
 }
 
 /**
+ * Prepares a view with its own executor: the perimeter of the period (and, for a view that asks for it, of the period right before, read whole) is resolved with the
+ * executor of the queries, so every plain refusal happens here; the view then reads the sales itself with the same perimeter, accounting days and limits.
+ */
+async function prepareComputed(shared: Omit<ViewInput, 'request'>, view: ComputedView, params: ViewParams, request: QueryRequest): Promise<PreparedView> {
+  const cache = shared.cache ?? {};
+  const prepared = await prepareQuery({ ...shared, cache, request });
+  // the period right before has no days of its own: it derives them from the ones of the request in each place
+  const before = view.previous ? await prepareQuery({ ...shared, cache, request: { ...request, from: undefined, to: undefined, period: undefined }, reference: { name: 'previous', base: request, whole: true } }) : undefined;
+  return {
+    run: async (onProgress) => {
+      const { databases, context } = shared;
+      const result = await view.compute(
+        {
+          groupDb: databases.group(context.groupId, context.cluster),
+          lang: context.lang,
+          um: context.um,
+          calendars: prepared.calendars,
+          previous: before === undefined ? undefined : { days: before.meta.period, calendars: before.calendars },
+          maxTimeMs: shared.maxTimeMs,
+          signal: shared.signal,
+          requestId: shared.requestId,
+          sliceDays: shared.sliceDays,
+          clock: shared.clock,
+          maxGroups: shared.maxGroups,
+          pool: shared.pool,
+        },
+        onProgress,
+      );
+      return { view: view.id, params, meta: viewMeta(prepared.meta), result };
+    },
+  };
+}
+
+/**
+ * The queries of a read that depends on another, validated like any query (the generic schema, with the filters the view fixes) and given their own `limit`, which
+ * may pass the cap of a client's query. A query the schema refuses is a defect of the view, never of the client.
+ */
+function followUpQueries(view: OnePeriodView, follow: FollowUp, read: Readonly<Record<string, QueryResult>>, params: ViewParams): readonly CompiledQuery[] {
+  const asked = follow.queries(read, params);
+  try {
+    const parsed = parseQueryRequest({ period: 'today', ...(view.filters.fixed === undefined ? {} : { filters: view.filters.fixed }), queries: asked.map(({ limit, ...rest }) => rest) });
+    return parsed.queries.map((query, position) => {
+      const limit = (asked[position] as Record<string, unknown>)['limit'] ?? query.limit;
+      if (typeof limit !== 'number' || !Number.isInteger(limit) || limit < 1 || limit > FOLLOW_UP_MAX_LIMIT) {
+        throw new Error(`The view ${view.id} reads a query with an invalid limit (${query.id})`);
+      }
+      return { ...query, limit };
+    });
+  } catch (error) {
+    // the generic schema only ever refuses with `422`; the view is what is wrong
+    throw new Error(`The view ${view.id} reads an invalid query`, { cause: error });
+  }
+}
+
+/**
+ * Reads the dependent reads of a view of one period after the first, each narrowed to what the results already read name (the products, the places), and gives the
+ * results of all the reads together. What a read is narrowed to is checked here: a product that is not a value of the product filter is a defect of the view.
+ */
+async function runFollowUps(view: OnePeriodView, follows: readonly FollowUp[], base: QueryRequest, shared: Omit<ViewInput, 'request'>, params: ViewParams, first: QueryResponse, firstTotal: number, onProgress: ProgressListener | undefined): Promise<Readonly<Record<string, QueryResult>>> {
+  let read: Readonly<Record<string, QueryResult>> = first.results;
+  let done = firstTotal;
+  for (const [position, follow] of follows.entries()) {
+    const queries = followUpQueries(view, follow, read, params);
+    const products = follow.products?.(read, params);
+    if (products !== undefined && !products.every(isProductFilterValue)) {
+      throw new Error(`The view ${view.id} narrows a read to a value that is not a product`);
+    }
+    if (products !== undefined && products.length > FOLLOW_UP_MAX_PRODUCTS) {
+      throw new Error(`The view ${view.id} narrows a read to more than ${String(FOLLOW_UP_MAX_PRODUCTS)} products`);
+    }
+    const places = follow.places?.(read, params);
+    const request: QueryRequest = { ...base, queries, filters: { ...base.filters, ...(products === undefined ? {} : { products }) }, ...(places === undefined ? {} : { places }) };
+    const prepared = await prepareQuery({ ...shared, request });
+    const before = done;
+    let last = 0;
+    const response = await prepared.run(
+      onProgress === undefined
+        ? undefined
+        : (progress) => {
+            last = progress.total;
+            onProgress({ done: before + progress.done, total: before + progress.total * (follows.length - position) });
+          },
+    );
+    done += last;
+    if (queries.some((query) => (response.results[query.id] as QueryResult).truncated)) {
+      throw new HttpError(503, 'STATS_TOO_HEAVY', TOO_MANY_GROUPS);
+    }
+    read = { ...read, ...response.results };
+  }
+  return read;
+}
+
+/**
  * Prepares a view: the perimeter (both perimeters for a view of two sides, whose places are all checked against the scope of the token) is resolved with the
  * executor of the queries, so every refusal that can be a plain error (`404 GROUP_NOT_FOUND`, `404 PLACE_NOT_FOUND`) happens here, before any slice is read.
  * The view is derived once its queries are read: the same numbers as the queries give, never a second read. A view of one period asked with a reference reads
@@ -105,16 +205,34 @@ export async function prepareView(input: ViewInput): Promise<PreparedView> {
   }
   if (viewRequest.sides === 'one' && !viewRequest.compared) {
     const { view, params, tables } = viewRequest;
-    const prepared = await prepareQuery({ ...shared, request: viewRequest.request });
+    if (view.compute !== undefined) {
+      return prepareComputed(shared, view, params, viewRequest.request);
+    }
+    const cache = shared.cache ?? {};
+    const prepared = await prepareQuery({ ...shared, cache, request: viewRequest.request });
     return {
       run: async (onProgress) => {
-        const response = await prepared.run(onProgress);
+        if (view.followUps === undefined) {
+          const response = await prepared.run(onProgress);
+          return { view: view.id, params, meta: viewMeta(response.meta), result: view.derive(response.results, params, { period: response.meta.period }), ...(tables ? { tables: response.results } : {}) };
+        }
+        // the progress counts the slices of every read: the reads to come are assumed as long as the one running
+        let firstTotal = 0;
+        const reads = view.followUps.length + 1;
+        const response = await prepared.run(
+          onProgress === undefined
+            ? undefined
+            : (progress) => {
+                firstTotal = progress.total;
+                onProgress({ done: progress.done, total: progress.total * reads });
+              },
+        );
+        const results = await runFollowUps(view, view.followUps, viewRequest.request, { ...shared, cache }, params, response, firstTotal, onProgress);
         return {
           view: view.id,
           params,
           meta: viewMeta(response.meta),
-          result: view.derive(response.results, params, { period: response.meta.period }),
-          ...(tables ? { tables: response.results } : {}),
+          result: view.derive(results, params, { period: response.meta.period }),
         };
       },
     };

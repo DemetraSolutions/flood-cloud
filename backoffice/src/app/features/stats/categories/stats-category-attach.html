@@ -1,0 +1,75 @@
+<fc-widget-card
+  span="full"
+  [headingLevel]="2"
+  [title]="title()"
+  [state]="state()"
+  [emptyTitle]="'STATS.CATEGORY_ATTACH.EMPTY' | t"
+  [errorMessage]="error()"
+  [requestId]="stats.requestId()"
+  (retry)="stats.reload()"
+>
+  <fc-stats-guide cardInfo guide="categories.categoryAttach" />
+  @if (waiting()) {
+    <fc-stats-extraction-status
+      [progress]="stats.progress()"
+      [cancelled]="stats.cancelled()"
+      [announce]="false"
+      (cancel)="stats.cancel()"
+      (retry)="stats.reload()"
+    />
+  }
+  @if (result(); as shown) {
+    <div class="data" [hidden]="waiting()">
+      <p class="note">{{ note() }}</p>
+      @if (shown.truncated) {
+        <p class="note">{{ 'STATS.CATEGORY_ATTACH.TRUNCATED' | t }}</p>
+      }
+      <fc-stats-matrix
+        [caption]="title()"
+        [corner]="'STATS.CATEGORY_ATTACH.CORNER' | t"
+        [totalLabel]="'STATS.CATEGORY_ATTACH.SALES' | t"
+        [columns]="matrix().columns"
+        [rows]="matrix().rows"
+      />
+      <h3 class="subheading">{{ 'STATS.CATEGORY_ATTACH.PAIRS' | t }}</h3>
+      @if (pairs().length === 0) {
+        <p class="note">{{ 'STATS.CATEGORY_ATTACH.NO_PAIRS' | t: { min: shown.minTogether } }}</p>
+      } @else {
+        <div
+          class="scroll"
+          role="region"
+          tabindex="0"
+          [attr.aria-label]="'STATS.CATEGORY_ATTACH.PAIRS' | t"
+        >
+          <table>
+            <caption class="visually-hidden">
+              {{
+                'STATS.CATEGORY_ATTACH.PAIRS' | t
+              }}
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">{{ 'STATS.CATEGORY_ATTACH.FROM' | t }}</th>
+                <th scope="col">{{ 'STATS.CATEGORY_ATTACH.TO' | t }}</th>
+                <th scope="col" data-align="end">{{ 'STATS.CATEGORY_ATTACH.TOGETHER' | t }}</th>
+                <th scope="col" data-align="end">{{ 'STATS.CATEGORY_ATTACH.ATTACH' | t }}</th>
+                <th scope="col" data-align="end">{{ 'STATS.CATEGORY_ATTACH.LIFT' | t }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (pair of pairs(); track $index) {
+                <tr>
+                  <th scope="row">{{ pair.from }}</th>
+                  <td>{{ pair.to }}</td>
+                  <td data-align="end">{{ pair.together }}</td>
+                  <td data-align="end">{{ pair.attach }}</td>
+                  <td data-align="end">{{ pair.lift }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </div>
+  }
+</fc-widget-card>
