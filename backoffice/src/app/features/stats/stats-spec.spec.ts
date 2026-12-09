@@ -581,6 +581,7 @@ describe('reportOf, the text of a value without a label', () => {
       department: 'T(STATS.DEPARTMENT.UNNAMED)',
       customer: 'T(STATS.CUSTOMER.UNNAMED)',
       winProduct: 'T(STATS.WIN_PRODUCT.DELETED)',
+      room: 'T(STATS.ROOM.UNNAMED)',
       revenue: undefined,
     });
   });

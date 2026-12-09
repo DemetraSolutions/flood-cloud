@@ -1,0 +1,21 @@
+<fc-stats-model-card
+  guide="sales.weekdayProfile"
+  [title]="title()"
+  [expected]="daily()"
+  [ready]="profile() !== null"
+>
+  @if (profile()) {
+    <p class="note">{{ 'STATS.WEEKDAY_PROFILE.NOTE' | t }}</p>
+    <fc-chart
+      class="chart"
+      kind="bar"
+      height="18rem"
+      [categories]="chart().categories"
+      [series]="chart().series"
+      [label]="title()"
+      [format]="money"
+      [dataToggle]="false"
+    />
+    <fc-stats-table [caption]="title()" [headers]="headers()" [rows]="rows()" />
+  }
+</fc-stats-model-card>

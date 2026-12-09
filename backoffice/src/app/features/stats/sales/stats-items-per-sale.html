@@ -1,0 +1,17 @@
+<fc-stats-model-card guide="sales.itemsPerSale" [title]="title()" [ready]="profile() !== null">
+  @if (profile()) {
+    <dl class="figures">
+      <div class="figure">
+        <dt>{{ title() }}</dt>
+        <dd class="value"><fc-stats-value [text]="figure().value" /></dd>
+        @if (figure().change; as change) {
+          <dd class="change" fc-stats-delta [change]="change"></dd>
+        }
+        @if (figure().reference; as reference) {
+          <dd class="reference">{{ reference }}</dd>
+        }
+      </div>
+    </dl>
+    <fc-stats-table [caption]="title()" [headers]="headers()" [rows]="rows()" />
+  }
+</fc-stats-model-card>

@@ -13,8 +13,12 @@ import { StatsCompareMeta, StatsCompareResponse } from '../app/features/stats/st
 import {
   AnyViewResponse,
   PaceTotals,
+  PlacePoint,
+  PlacesProfile,
   StatsViewResponse,
   TodayPace,
+  WeekdayProfile,
+  YearSeasonality,
 } from '../app/features/stats/stats-views';
 import { StatsMeta, StatsResponse, StatsResult, StatsRow } from '../app/features/stats/stats.types';
 import { API, backend, provideApiTesting } from './api';
@@ -320,6 +324,136 @@ export function todayPaceResult(values: Partial<TodayPace> = {}): TodayPace {
     hours: [
       { hour: 9, today: paceTotals({ revenue: 30 }), reference: paceTotals({ revenue: 20 }) },
     ],
+    ...values,
+  };
+}
+
+/**
+ * The average weekday of the result of the view `salesByDay`: seven weekdays, Monday first, each
+ * with 4 days that sold 100 on average in 10 sales (a ticket of 10), but Tuesday, which had no day
+ * with sales.
+ *
+ * @param values What to change, by ISO weekday.
+ */
+export function weekdayProfile(
+  values: Record<number, Partial<WeekdayProfile>> = {},
+): WeekdayProfile[] {
+  return Array.from({ length: 7 }, (_, index) => {
+    const weekday = index + 1;
+    const closed: Partial<WeekdayProfile> =
+      weekday === 2 ? { days: 0, revenue: null, salesCount: null, averageTicket: null } : {};
+    return {
+      weekday,
+      days: 4,
+      revenue: 100,
+      salesCount: 10,
+      averageTicket: 10,
+      ...closed,
+      ...values[weekday],
+    };
+  });
+}
+
+/**
+ * What the view `salesByDay` derives besides the days (the average weekday and the anomalous
+ * days): two anomalous days (a Saturday 50% over and a Monday 40% under) with the threshold and the minimum of the server.
+ *
+ * @param values What to change.
+ */
+export function dailyExtras(
+  values: Partial<{
+    weekdays: WeekdayProfile[];
+    anomalyThreshold: number;
+    anomalyMinDays: number;
+    anomalies: {
+      day: string;
+      weekday: number;
+      value: number;
+      expected: number;
+      deviation: number;
+    }[];
+  }> = {},
+) {
+  return {
+    weekdays: weekdayProfile(),
+    anomalyThreshold: 0.3,
+    anomalyMinDays: 4,
+    anomalies: [
+      { day: '2026-11-07', weekday: 6, value: 150, expected: 100, deviation: 0.5 },
+      { day: '2026-11-09', weekday: 1, value: 60, expected: 100, deviation: -0.4 },
+    ],
+    ...values,
+  };
+}
+
+/** A store of the view `placesProfile`: Bar Roma, 10 sales of 5 (50 sold) with 25 articles, unless changed. */
+export function placePoint(values: Partial<PlacePoint> = {}): PlacePoint {
+  return {
+    key: { place: '665f1c2e9b1d4a0012ab3421', placeLabel: 'Bar Roma' },
+    salesCount: 10,
+    revenue: 50,
+    averageTicket: 5,
+    quantity: 25,
+    itemsPerSale: 2.5,
+    ...values,
+  };
+}
+
+/**
+ * The `result` of the view `placesProfile`: Bar Roma (10 sales, 50 sold, 2.5 articles per sale) and
+ * Bar Milano (30 sales, 240 sold, 2 articles per sale), with their medians and totals.
+ *
+ * @param values What to change.
+ */
+export function placesProfileResult(values: Partial<PlacesProfile> = {}): PlacesProfile {
+  return {
+    points: [
+      placePoint(),
+      placePoint({
+        key: { place: '665f1c2e9b1d4a0012ab3422', placeLabel: 'Bar Milano' },
+        salesCount: 30,
+        revenue: 240,
+        averageTicket: 8,
+        quantity: 60,
+        itemsPerSale: 2,
+      }),
+    ],
+    medians: { salesCount: 20, averageTicket: 6.5, itemsPerSale: 2.25 },
+    totals: {
+      salesCount: 40,
+      revenue: 290,
+      averageTicket: 7.25,
+      quantity: 85,
+      itemsPerSale: 2.125,
+    },
+    truncated: false,
+    ...values,
+  };
+}
+
+/**
+ * The `result` of the view `yearSeasonality`: twelve months from December 2025 to November 2026
+ * (the last in progress), the sold of each 100 and the year before 80 (a change of +25%), but the
+ * first month, which has no year before; the cut is 14:42 Rome time.
+ *
+ * @param values What to change.
+ */
+export function yearSeasonalityResult(values: Partial<YearSeasonality> = {}): YearSeasonality {
+  const months = Array.from({ length: 12 }, (_, index) => {
+    const month = new Date(Date.UTC(2025, 11 + index, 1)).toISOString().slice(0, 7);
+    return {
+      month,
+      value: 100,
+      previous: index === 0 ? null : 80,
+      change: index === 0 ? null : 0.25,
+      partial: index === 11,
+    };
+  });
+  return {
+    measure: 'revenue',
+    months,
+    totals: { value: 1200, previous: 880, change: 0.3636 },
+    cut: '2026-11-24T13:42:00Z',
     ...values,
   };
 }

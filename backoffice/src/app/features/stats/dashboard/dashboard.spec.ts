@@ -290,7 +290,7 @@ describe('Dashboard', () => {
     expect(root.querySelector('form select')).toBeNull();
     expect(root.querySelector('form input[type="time"]')).toBeNull();
     expect(root.querySelector('form details.places')).not.toBeNull();
-    await harness.navigateByUrl(`${BASE}/sales?vs=off`);
+    await harness.navigateByUrl(`${BASE}/sales?tab=payments&vs=off`);
     await settle();
     expect(root.querySelector('form select')).not.toBeNull();
     backend().expectOne(STATS_QUERY_URL).flush(statsStreamText(ANSWER));

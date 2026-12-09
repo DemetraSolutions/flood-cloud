@@ -3,7 +3,7 @@ id: statistiche-vendite-pagamenti
 title: Dashboard, vendite e pagamenti
 order: 46
 parent: statistiche
-entries: [stats-dashboard, stats-dashboard-today, stats-dashboard-yesterday, stats-sales, stats-sales-places, stats-sales-daily, stats-sales-types, stats-sales-payments, stats-sales-discounts, stats-payments, stats-payments-methods, stats-payments-invoices, stats-payments-terminals]
+entries: [stats-dashboard, stats-dashboard-today, stats-dashboard-yesterday, stats-sales, stats-sales-places, stats-sales-daily, stats-sales-types, stats-sales-payments, stats-sales-discounts, stats-sales-seasonality, stats-sales-rooms, stats-payments, stats-payments-methods, stats-payments-invoices, stats-payments-terminals]
 ---
 
 In questo capitolo trovi le pagine che rispondono a «quanto ho venduto e come mi hanno pagato». Filtri, periodo, confronto ed esportazione sono spiegati nel capitolo [Statistiche](manual:statistiche).
@@ -13,7 +13,7 @@ In questo capitolo trovi le pagine che rispondono a «quanto ho venduto e come m
 
 La **Dashboard** è il quadro rapido: in una sola pagina vedi come sta andando un periodo. In alto scegli il periodo con le schede: **Oggi**, **Ieri**, **Settimana**, il mese in corso, il mese precedente e l'**Anno** in corso. Se non scegli nulla si apre sul mese in corso.
 
-Qui il periodo si sceglie con le schede, quindi nella barra dei filtri resta solo la scelta dei **Punti vendita**. Il confronto è sempre con il periodo precedente: ieri con lo stesso giorno della settimana prima, la settimana con la settimana prima, il mese con lo stesso tratto del mese prima, l'anno con le stesse date dell'anno prima. Le cifre grandi e il grafico per ora della scheda **Oggi** sono l'eccezione: si confrontano con una giornata tipica, come spiegato in [La scheda Oggi](#la-scheda-oggi).
+Qui il periodo si sceglie con le schede, quindi nella barra dei filtri resta solo la scelta dei **Punti vendita**. Il confronto è sempre con il periodo precedente: ieri con lo stesso giorno della settimana prima, la settimana con la settimana prima, il mese con lo stesso tratto del mese prima, l'anno con le stesse date dell'anno prima. Le cifre grandi e il grafico per ora della scheda **Oggi** sono l'eccezione: si confrontano con una giornata tipica, come spiegato in [La scheda Oggi](manual:statistiche-vendite-pagamenti#la-scheda-oggi).
 
 ### Le cifre grandi
 <!-- entries: stats-dashboard -->
@@ -48,12 +48,17 @@ Le tabelle della scheda **Oggi** (per tipo documento e per punto vendita) restan
 ## Le Vendite
 <!-- entries: stats-sales -->
 
-La pagina **Vendite** ha cinque schede. Ogni scheda ha il pulsante **i** (**Come leggere**) con la guida di ogni tabella o grafico.
+La pagina **Vendite** ha sette schede. Ogni scheda ha il pulsante **i** (**Come leggere**) con la guida di ogni tabella o grafico.
 
 ### Punti vendita
 <!-- entries: stats-sales-places -->
 
 Mette a confronto i punti vendita: **Vendite**, **Scontrino medio**, **Venduto** (con la sua **% sul totale** e, se confronti, la **Δ %**), i resi e le vendite annullate, con il numero e l'importo. Sotto trovi le **Note di credito per punto vendita**.
+
+Due riquadri aiutano a leggere le differenze tra i punti vendita:
+
+- **Dispersione dei punti vendita** (con almeno due punti vendita): un punto per punto vendita, messo in base al numero di vendite e allo scontrino medio, con le linee delle **mediane**. Distingui a colpo d'occhio chi fa molte vendite piccole da chi ne fa poche e grandi. Non è una classifica: locali diversi lavorano in modo diverso;
+- **Articoli per scontrino**: la quantità venduta divisa per il numero di vendite, in totale e per punto vendita. I prodotti venduti a peso contano con la loro quantità.
 
 ### Giornaliero
 <!-- entries: stats-sales-daily -->
@@ -62,10 +67,18 @@ Il **Venduto per giorno**: un grafico a linea con la media mobile a 7 giorni e, 
 
 Per periodi di almeno quattro settimane compare anche il **Calendario del venduto**: un riquadro per giorno, una colonna per settimana. Più il colore è intenso, più il giorno ha venduto; i giorni senza vendite valgono zero.
 
+Quando guardi i dati per giorno trovi anche:
+
+- **Giorno medio della settimana**: per ogni giorno, dal lunedì alla domenica, quanti giorni del periodo hanno avuto vendite e quanto hanno venduto in media. I giorni senza vendite (le chiusure) non entrano nella media;
+- **Giorni anomali**: i giorni il cui venduto si scosta di oltre il **30%** dalla media dello stesso giorno della settimana, quando nel periodo ci sono almeno **4** giorni di quel tipo con vendite. Per ognuno vedi il venduto, il valore atteso e lo scostamento. Se non ce ne sono leggi *Nessun giorno anomalo nel periodo*.
+
+> [!TIP]
+> Un giorno anomalo è un invito a guardare, non una spiegazione: può essere una festa, un evento, il maltempo o un errore di cassa. Scegli un periodo di almeno un mese, altrimenti i giorni dello stesso tipo sono troppo pochi.
+
 ### Tipo documento
 <!-- entries: stats-sales-types -->
 
-Divide le vendite per il documento con cui sono state chiuse (**Scontrino**, **Fattura**, **Addebito**, **Altro**). Sotto, la tabella **Non inclusi nel venduto** raccoglie le voci che non fanno parte del venduto: le note di credito, le fatture differite TD24, i resi e le vendite annullate, con numero e importo. Non vanno sommate al venduto. In fondo, **Punto vendita e tipo documento**.
+Divide le vendite per il documento con cui sono state chiuse (**Scontrino**, **Fattura**, **Addebito**, **Altro**). Sotto, la tabella **Non inclusi nel venduto** raccoglie le voci che non fanno parte del venduto: le note di credito, le fatture differite TD24, i resi e le vendite annullate, con numero e importo. Non vanno sommate al venduto. In fondo, **Punto vendita e tipo documento**. Il riquadro **Tipi documento nel tempo** mostra come cambia nel periodo il peso di ogni tipo di documento sul venduto.
 
 ### Tipi di pagamento
 <!-- entries: stats-sales-payments -->
@@ -84,6 +97,25 @@ Quanto hai scontato e chi lo fa:
 
 > [!NOTE]
 > Il **tasso di sconto** misura quanto si sconta rispetto al venduto: per valutare chi sconta di più confronta i tassi, non gli importi, perché un punto vendita grande sconta più di uno piccolo anche con lo stesso comportamento.
+
+### Stagionalità
+<!-- entries: stats-sales-seasonality -->
+
+Il venduto **mese per mese degli ultimi 12 mesi**, con accanto lo stesso mese dell'anno prima e la variazione in percentuale, più la riga dei totali. Qui il periodo dei filtri non conta: puoi scegliere solo i **Punti vendita**.
+
+Il mese in corso è segnato come **in corso**: l'anno prima è letto fino allo stesso giorno e alla stessa ora, per confrontare alla pari. Se l'anno prima non ci sono dati, la variazione non compare.
+
+> [!NOTE]
+> Il confronto è per mese di calendario: non tiene conto di quanti fine settimana ha il mese né delle feste che cambiano data, come la Pasqua.
+
+### Sale e coperti
+<!-- entries: stats-sales-rooms -->
+
+Per i locali con i tavoli:
+
+- **Venduto e coperti per sala**: venduto, vendite, scontrino medio, coperti, venduto con coperto e media a coperto di ogni sala. Le vendite senza tavolo (banco, asporto) non hanno una sala e stanno in una riga a parte;
+- **Coperti per fascia oraria**: coperti, venduto con coperto e media a coperto nelle fasce orarie configurate (per esempio pranzo e cena);
+- **Sala e fascia oraria**: gli stessi coperti per ogni coppia di sala e fascia.
 
 ## I Pagamenti
 <!-- entries: stats-payments -->

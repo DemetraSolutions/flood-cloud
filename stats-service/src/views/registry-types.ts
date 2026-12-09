@@ -4,6 +4,7 @@ import type { CompareResult } from '../compare/compare.merge.ts';
 import type { ErrorDetail } from '../http/errors.ts';
 import type { QueryMeta, QueryResult } from '../semantic/execute.ts';
 import type { RequestFilters } from '../semantic/query.schema.ts';
+import type { ReferenceName } from '../semantic/reference-period.ts';
 
 /** The validated parameters of a view: names from closed lists only (never an id, never free text). */
 export type ViewParams = Readonly<Record<string, string>>;
@@ -92,12 +93,14 @@ export interface ComparedView extends ViewBase {
   derive(results: Readonly<Record<string, CompareResult>>, params: ViewParams): unknown;
 }
 
-/** What one fixed read of a view of the day in progress asks for: the days it reads (weeks back, whole or cut) and its queries. */
+/** What one fixed read of a view of the day in progress asks for: the days it reads (weeks or a year back, whole or cut) and its queries. */
 export interface TodayRead {
   /** The id of the read inside the view. */
   readonly id: string;
   /** How many weeks before today the day read is (1 to 4). */
   readonly weeksBack: number;
+  /** What the days of the read refer to: the same days weeks before (`previous`, moved back by `weeksBack`) or a year before (`previousYear`). */
+  readonly reference: ReferenceName;
   /** Whether the day is read whole (`true`) or only up to the hour of today (`false`, the `cut`). */
   readonly whole: boolean;
   /** The queries of the read. */
@@ -110,22 +113,28 @@ export interface TodayReadResult {
   readonly results: Readonly<Record<string, QueryResult>>;
 }
 
-/** Everything a view of the day in progress derives from: today, and each fixed read of the same weekday weeks before (the first is the most recent). */
+/** Everything a view of the day in progress derives from: the days of the view, and each fixed read of the days before (the first is the most recent). */
 export interface TodayResults {
-  /** The day in progress, read up to now. */
+  /** The days of the view (today, or the period the view fixes), read up to now. */
   readonly today: TodayReadResult;
-  /** The same weekday 1, 2, 3 and 4 weeks back, read up to the hour of today, by `weeksBack`. */
+  /** The reads cut at the hour of today (the same weekday 1, 2, 3 and 4 weeks back, or the same days a year before), in the order of `reads`. */
   readonly cut: readonly TodayReadResult[];
-  /** The same days read whole, in the same order. */
+  /** The reads of whole days, in the order of `reads`. */
   readonly whole: readonly TodayReadResult[];
 }
 
+/** The period a view whose days the server fixes reads: the day in progress, or the last twelve months (the month in progress and the eleven before it). */
+export type TodayPeriod = 'today' | 'last12Months';
+
 /**
- * A view whose days the server fixes (the day in progress and the same weekdays of the weeks before): the client gives only `places` and `params`, never a period,
- * hours or a reference. The queries of {@link ViewBase.queries} are the ones of today; `reads` are the others.
+ * A view whose days the server fixes (the day in progress and the same weekdays of the weeks before, or the last twelve months and the same days a year before):
+ * the client gives only `places` and `params`, never a period, hours or a reference. The queries of {@link ViewBase.queries} are the ones of the period of the
+ * view; `reads` are the others.
  */
 export interface TodayView extends ViewBase {
   readonly sides: 'today';
+  /** The days of the view, which each store resolves on its own accounting day. */
+  readonly period: TodayPeriod;
   /**
    * The reads of the days before today, fixed by the server.
    *

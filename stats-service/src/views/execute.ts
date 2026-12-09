@@ -58,7 +58,7 @@ async function prepareToday(shared: Omit<ViewInput, 'request'>, viewRequest: Tod
   const { view, params, request } = viewRequest;
   const cache = shared.cache ?? {};
   const today = await prepareQuery({ ...shared, cache, request });
-  const reads = await Promise.all(viewRequest.reads.map(async (read) => ({ read, prepared: await prepareQuery({ ...shared, cache, request: read.request, reference: { name: 'previous', base: request, weeksBack: read.weeksBack, whole: read.whole } }) })));
+  const reads = await Promise.all(viewRequest.reads.map(async (read) => ({ read, prepared: await prepareQuery({ ...shared, cache, request: read.request, reference: { name: read.reference, base: request, weeksBack: read.weeksBack, whole: read.whole } }) })));
   return {
     run: async (onProgress) => {
       // the progress counts the slices of every read: the reads to come are assumed as long as the one running

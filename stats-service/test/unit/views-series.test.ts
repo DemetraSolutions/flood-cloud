@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { QueryResult } from '../../src/semantic/execute.ts';
-import { MOVING_AVERAGE_WINDOW } from '../../src/views/constants.ts';
-import { DAILY_VIEW, calendarOf, dailyOf, trailingAverage } from '../../src/views/daily.ts';
+import { ANOMALY_MIN_DAYS, ANOMALY_THRESHOLD, MAX_ANOMALIES, MOVING_AVERAGE_WINDOW } from '../../src/views/constants.ts';
+import { DAILY_VIEW, anomaliesOf, calendarOf, dailyOf, trailingAverage, weekdayOf, weekdayProfiles } from '../../src/views/daily.ts';
 import type { DailyResult } from '../../src/views/daily.ts';
 import { SHARE_MAX_CELLS, SHARE_SERIES, SHARE_VIEW, shareSeriesOf } from '../../src/views/shares.ts';
 import type { ShareResult, ShareSeries } from '../../src/views/shares.ts';
@@ -87,6 +87,7 @@ test('the series of the mixes and their queries, at each granularity: the lean o
     [
       ['payments', [['methodTime', 'paymentChannel', 'paymentAmount'], ['typeTime', 'paymentType', 'revenue']]],
       ['orderChannels', [['channelTime', 'orderChannel', 'revenue']]],
+      ['documentTypes', [['documentTypeTime', 'documentType', 'revenue']]],
     ],
   );
   for (const grain of ['day', 'week', 'month']) {
@@ -101,6 +102,9 @@ test('the series of the mixes and their queries, at each granularity: the lean o
     const channels = SHARE_VIEW.queries({ mix: 'orderChannels', grain }, true);
     assert.deepEqual(channels.map((query) => query['id']), ['channels', 'placeChannel', 'channelTime']);
     assert.deepEqual(channels.slice(-1), SHARE_VIEW.queries({ mix: 'orderChannels', grain }, false));
+    // the types over time have no other query of a page: with or without the tables they are the series
+    assert.deepEqual(SHARE_VIEW.queries({ mix: 'documentTypes', grain }, false), [{ id: 'documentTypeTime', measures: ['revenue'], dimensions: [grain, 'documentType'] }]);
+    assert.deepEqual(SHARE_VIEW.queries({ mix: 'documentTypes', grain }, true), SHARE_VIEW.queries({ mix: 'documentTypes', grain }, false));
   }
   assert.deepEqual([SHARE_VIEW.reference, SHARE_VIEW.tables, SHARE_VIEW.maxCells], ['optional', true, SHARE_MAX_CELLS]);
 });
@@ -213,4 +217,81 @@ test('shareSeriesOf: a period that is not a real one for the dimension is never 
   const weeks = shareSeriesOf(result([{ week: '2026-11-02', paymentChannel: 'cash', paymentAmount: 4 }]), 'week', 'paymentChannel', 'paymentAmount') as ShareSeries;
   assert.deepEqual([weeks.times, weeks.cut], [['2026-11-02'], false]);
   assert.equal(shareSeriesOf(result([{ day: 'nope', paymentChannel: 'cash', paymentAmount: 4 }]), 'day', 'paymentChannel', 'paymentAmount'), null);
+});
+
+/** A row by day: what it sold and with how many sales. */
+const sold = (day: string, revenue: number, salesCount: number): Row => ({ day, revenue, salesCount });
+
+test('weekdayOf: the ISO weekday of a day, from the day itself (the week starts on Monday, a leap day and the years around the epoch included)', () => {
+  assert.deepEqual(['2026-11-02', '2026-11-03', '2026-11-04', '2026-11-05', '2026-11-06', '2026-11-07', '2026-11-08'].map(weekdayOf), [1, 2, 3, 4, 5, 6, 7]);
+  assert.equal(weekdayOf('2028-02-29'), 2);
+  assert.equal(weekdayOf('1970-01-01'), 4);
+  assert.equal(weekdayOf('1969-12-28'), 7);
+});
+
+test('weekdayProfiles: seven entries from Monday, the average of the days with sales, the ticket from the sums, null where there is no day', () => {
+  const profiles = weekdayProfiles([
+    { day: '2026-11-02', value: 100, salesCount: 10 },
+    { day: '2026-11-09', value: 50, salesCount: 10 },
+    { day: '2026-11-04', value: 30, salesCount: 3 },
+  ]);
+  assert.deepEqual(profiles.map((one) => one.weekday), [1, 2, 3, 4, 5, 6, 7]);
+  assert.deepEqual(profiles[0], { weekday: 1, days: 2, revenue: 75, salesCount: 10, averageTicket: 7.5 });
+  assert.deepEqual(profiles[2], { weekday: 3, days: 1, revenue: 30, salesCount: 3, averageTicket: 10 });
+  assert.deepEqual(profiles[1], { weekday: 2, days: 0, revenue: null, salesCount: null, averageTicket: null });
+  // sales that sum to 0 have no ticket
+  assert.equal(weekdayProfiles([{ day: '2026-11-02', value: 5, salesCount: 0 }])[0]?.averageTicket, null);
+});
+
+test('anomaliesOf: more than 30% from the average of the weekday, at least four days of it, largest deviation first, earlier day first among equals, at most fifty', () => {
+  assert.deepEqual([ANOMALY_THRESHOLD, ANOMALY_MIN_DAYS, MAX_ANOMALIES], [0.3, 4, 50]);
+  const mondays = ['2026-10-05', '2026-10-12', '2026-10-19', '2026-10-26'];
+  const days = [...mondays.map((day, index) => ({ day, value: [100, 100, 100, 160][index] as number, salesCount: 5 })), { day: '2026-11-02', value: 40, salesCount: 5 }];
+  // the average of the five Mondays is 100, the one of 160 is +60%, the one of 40 is -60%; the day equal to the average and the one at exactly 30% are not anomalies
+  const profiles = weekdayProfiles(days);
+  assert.equal(profiles[0]?.revenue, 100);
+  const found = anomaliesOf(days, profiles);
+  assert.deepEqual(found.map((one) => [one.day, one.weekday, one.value, one.expected, one.deviation]), [['2026-10-26', 1, 160, 100, 0.6], ['2026-11-02', 1, 40, 100, -0.6]]);
+  // the weekdays with fewer than four days with sales have none, whatever they sold
+  assert.deepEqual(anomaliesOf(days.slice(0, 3), weekdayProfiles(days.slice(0, 3))), []);
+  // an average that is not positive has none
+  const none = Array.from({ length: 4 }, (_, index) => ({ day: `2026-10-${String(5 + index * 7).padStart(2, '0')}`, value: 0, salesCount: 2 }));
+  assert.deepEqual(anomaliesOf(none, weekdayProfiles(none)), []);
+  // exactly 30% away, above or below, is not an anomaly
+  const edge = [130, 100, 100, 100, 70].map((value, index) => ({ day: `2026-10-${String(5 + index * 7).padStart(2, '0')}`, value, salesCount: 1 })).slice(0, 4).concat([{ day: '2026-11-09', value: 70, salesCount: 1 }]);
+  assert.deepEqual(anomaliesOf(edge, weekdayProfiles(edge)), []);
+  // ties keep the earlier day first, in either order of the input
+  const tie = (first: string, second: string): string[] => {
+    const list = ['2026-11-02', '2026-11-09', '2026-11-16', '2026-11-23', '2026-11-30', '2026-12-07', '2026-12-14', '2026-12-21'].map((day) => ({ day, value: day === first || day === second ? 200 : 100, salesCount: 1 }));
+    return anomaliesOf(list, weekdayProfiles(list)).map((one) => one.day);
+  };
+  assert.deepEqual(tie('2026-11-02', '2026-11-09'), ['2026-11-02', '2026-11-09']);
+  assert.deepEqual(tie('2026-12-14', '2026-12-21'), ['2026-12-14', '2026-12-21']);
+  // the list stops at fifty
+  const many = Array.from({ length: 120 }, (_, index) => ({ day: new Date(Date.UTC(2026, 0, 5 + index * 7)).toISOString().slice(0, 10), value: index % 2 === 0 ? 1000 : 100, salesCount: 1 }));
+  const crowded = anomaliesOf(many, weekdayProfiles(many));
+  assert.equal(crowded.length, MAX_ANOMALIES);
+});
+
+test('dailyOf: the profile of the weekdays and the anomalies come from the days with sales; a day with no sales or no count is a closure', () => {
+  const rows = [
+    sold('2026-10-05', 100, 10),
+    sold('2026-10-12', 100, 10),
+    sold('2026-10-19', 100, 10),
+    sold('2026-10-26', 200, 20),
+    // a closed Monday (no sales) and a Monday whose count is missing are not days with sales
+    sold('2026-11-02', 0, 0),
+    { day: '2026-11-09', revenue: 500 },
+    sold('2026-10-06', 60, 6),
+  ];
+  const out = dailyOf(result(rows), { period: { from: '2026-10-01', to: '2026-11-15' } }) as DailyResult;
+  assert.deepEqual(out.weekdays[0], { weekday: 1, days: 4, revenue: 125, salesCount: 12.5, averageTicket: 10 });
+  assert.deepEqual(out.weekdays[1], { weekday: 2, days: 1, revenue: 60, salesCount: 6, averageTicket: 10 });
+  assert.equal(out.weekdays.length, 7);
+  assert.deepEqual([out.anomalyThreshold, out.anomalyMinDays], [0.3, 4]);
+  // 200 against 125 is +60%; the three Mondays of 100 are -20%; Tuesday has one day only
+  assert.deepEqual(out.anomalies, [{ day: '2026-10-26', weekday: 1, value: 200, expected: 125, deviation: 0.6 }]);
+  // the days of the answer are untouched: the closed Monday is still a day of 0
+  assert.equal(out.days.find((one) => one.day === '2026-11-02')?.value, 0);
+  assert.deepEqual(DAILY_VIEW.guides, ['sales.daily', 'sales.calendar', 'sales.weekdayProfile', 'sales.anomalies']);
 });

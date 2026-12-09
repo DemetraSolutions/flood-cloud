@@ -31,7 +31,7 @@ function yearBefore(day: string): string {
  * The accounting days side A of a comparison reads for a place, from the days side B reads in the same place.
  *
  * `previous` is the period right before B: a relative `today`, `yesterday`, `thisWeek` or `lastWeek` moves back by 7 days; `thisMonth` (days 1 to N of the month) is the days 1 to
- * `min(N, length)` of the month before; `previousMonth` is the whole month before it; `thisYear` is the same dates of the year before; explicit days (`period` absent) are the same number of days
+ * `min(N, length)` of the month before; `previousMonth` is the whole month before it; `thisYear` and `last12Months` are the same dates of the year before; explicit days (`period` absent) are the same number of days
  * immediately before the first one. `previousYear` is the same calendar dates one year earlier, except for a single day, which moves back by 364 days (the same weekday).
  *
  * @param reference What the days of A refer to.
@@ -58,6 +58,7 @@ export function referenceDays(reference: ReferenceName, period: PeriodName | und
     case 'previousMonth':
       return resolvePeriod('previousMonth', base.from);
     case 'thisYear':
+    case 'last12Months':
       return { from: yearBefore(base.from), to: yearBefore(base.to) };
     case undefined:
       return { from: addDays(base.from, -countDays(base.from, base.to)), to: addDays(base.from, -1) };

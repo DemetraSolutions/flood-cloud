@@ -79,3 +79,13 @@ export function pickFields(row: ViewRow, fields: readonly string[]): Record<stri
   }
   return picked;
 }
+
+/**
+ * A number rounded to two decimals (cents for the amounts).
+ *
+ * @param value The number.
+ * @returns The rounded number.
+ */
+export function round2(value: number): number {
+  return Math.round(value * 100) / 100;
+}

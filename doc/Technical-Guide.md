@@ -48,6 +48,7 @@ Passo **ST22a** (§14.24): **viste calcolate sul server**: ABC, margini, crescit
 Passo **ST22b** (§14.25): **altre viste calcolate sul server**: Attenzione, mappa di calore, ore per punto vendita, quote nel tempo, vendite per giorno (media mobile e calendario), saldo e andamento TGM; riferimento facoltativo e tabelle grezze sulle viste a un periodo; via MCP solo username e operatori nascosti senza id; realizzato e confermato dall'utente il 2026-12-04.
 Passo **ST23** (§14.12-bis): **tendenze dei clienti per l'AI, senza dati dei clienti**: claim `customerData` (`full` solo per la sessione), dimensione e filtro dei clienti tolti dall'MCP, strumento `customer_trends` con soglia di 10, dominanza, soppressione complementare, importi «tutto o niente» e minori esclusi; scopo `mcp:customer-trends` chiesto e concesso esplicitamente; realizzato e confermato dall'utente il 2026-12-04.
 Passo **ST24** (§14.26): **la Home contro una giornata tipica**: nella scheda Oggi cifre e grafico per ora confrontati con la media dello stesso giorno delle ultime 4 settimane tagliato alla stessa ora, proiezione additiva di fine giornata (vista `todayPace` con i giorni fissati dal server, anche nell'MCP), mini-grafici sotto le cifre di tutte le schede; realizzato e confermato dall'utente il 2026-12-04.
+Passo **ST25** (§14.27): **Vendite e sale**: giorno medio della settimana e giorni anomali in `salesByDay`, tipi documento nel tempo, viste `placesProfile` (dispersione, articoli per scontrino) e `yearSeasonality` (ultimi 12 mesi contro l'anno prima), schede Stagionalità e Sale e coperti; realizzato e confermato dall'utente il 2026-12-09.
 
 ## 2. Requisiti e avvio
 - **Node.js** `>=24.20.0 <25` (TypeScript eseguito direttamente con il type stripping nativo, nessuna compilazione).
@@ -3709,6 +3710,26 @@ Decisioni dell'utente del 2026-12-04:
   - `shared/ui/sparkline/` (`fc-sparkline`): SVG senza assi, `role="img"` con `aria-label`, colori dai token (tema chiaro e scuro), riferimento tratteggiato, `null` interrompe la linea.
 - **Ricerca e manuale.** Parole chiave della scheda Oggi (proiezione, fine giornata stimata, media delle ultime 4 settimane, giornata tipica) e sezione «La scheda Oggi» in `manual/statistiche-vendite-pagamenti.md`.
 - **Test.** `stats-service/test/unit/views-today-pace.test.ts` e `test/integration/views-st24a.test.ts` (MongoDB reale: due punti vendita con inizio giornata diverso più uno senza storico, chiusure, `now` fissato, taglio, cambio dell'ora legale, avanzamento, `null`, 404); backoffice `today-pace.spec.ts`, `sparkline.spec.ts`, `stats-spark.spec.ts` e spec della dashboard e della Home aggiornati; backend `mcp-tools.test.ts`.
+
+### 14.27 Vendite e sale: settimana tipo, anomalie, stagionalità, dispersione (passo ST25)
+Decisioni dell'utente del 2026-12-09: giorno **anomalo** = venduto oltre ±30% dalla media dello stesso giorno della settimana nel periodo, con almeno 4 giorni di quel tipo con vendite; **stagionalità** = ultimi 12 mesi accanto allo stesso mese dell'anno prima, indipendente dal periodo dei filtri; **dispersione** = vendite × scontrino medio per punto vendita, con le mediane.
+
+- **Stats-service.**
+  - `salesByDay` (`views/daily.ts`): `weekdayProfiles` e `anomaliesOf` (funzioni pure; il giorno della settimana viene dalla stringa del giorno contabile, mai da un istante). Un giorno conta se ha vendite: le chiusure sono fuori da medie e anomalie; l'atteso è la media dei giorni dello stesso tipo, il giorno stesso compreso. Costanti `ANOMALY_THRESHOLD` e `ANOMALY_MIN_DAYS` in `views/constants.ts`.
+  - `shareSeries` (`views/shares.ts`): mix `documentTypes`, venduto per periodo e tipo documento.
+  - `placesProfile` (`views/places-profile.ts`): vista a un periodo con riferimento facoltativo e `tables`. Le misure di livelli diversi non stanno in una query: una lettura per vendita (vendite, venduto, scontrino medio) e una per riga (`quantity`), unite per punto vendita; mediane sui valori non nulli, totali dai totali delle query, al più 1 000 punti.
+  - `yearSeasonality` (`views/year-seasonality.ts`): vista con i giorni fissati dal server. Il tipo `today` di ST24 è generalizzato: `TodayView.period` è `today` o `last12Months` e ogni lettura dichiara il suo `reference` (`previous` o `previousYear`). `last12Months` è in `INTERNAL_PERIODS` (`semantic/accounting-day.ts`), fuori da `PERIODS`: un client che lo nomina riceve `422`. È risolto per punto vendita sul suo giorno contabile (dal primo giorno del mese di 11 mesi prima alla fine del mese in corso, al più 366 giorni) e letto con `previousYear`, che taglia l'anno prima allo stesso giorno e ora. Finestra dei mesi e `cut` sono quelli del primo punto vendita.
+  - Nove guide in `guides/sales.ts`: `sales.weekdayProfile`, `sales.anomalies`, `sales.seasonality`, `sales.placesScatter`, `sales.itemsPerSale`, `sales.typesOverTime`, `sales.rooms`, `sales.coversBySlot`, `sales.roomSlot`.
+- **Backend e MCP.** `MCP_VIEW_IDS` e `VIEW_ENTRIES` comprendono `placesProfile` (`points`) e `yearSeasonality` (`months`); la descrizione di `get_view` copre le estensioni. Le tabelle delle sale sono query semplici (`room`, `timeSlot`), già raggiungibili con `query_stats`.
+- **Backoffice, pagina Vendite** (`features/stats/sales/`).
+  - Giornaliero: card «Giorno medio della settimana» e «Giorni anomali», solo alla granularità giorno e solo se la risposta ha i campi nuovi.
+  - Punti vendita: la scheda chiede `placesProfile` con `tables: true`; card «Dispersione dei punti vendita» (da due punti vendita in su) e «Articoli per scontrino».
+  - Tipo documento: card «Tipi documento nel tempo» (`fc-stats-types-over-time`), con una richiesta sua a `shareSeries` perché le `tables` della vista non portano le query della scheda; disegno ad area al 100% come le altre quote nel tempo.
+  - Stagionalità (scheda nuova, `stats-seasonality`): componente dedicato, barra dei filtri con i soli punti vendita.
+  - Sale (scheda nuova): venduto e coperti per sala, coperti per fascia oraria, sala × fascia oraria.
+  - Le card che disegnano il modello di una vista stanno in `fc-stats-model-card` (estrazione, errore con «Riprova», assenza); non hanno l'esportazione CSV propria.
+- **Ricerca e manuale.** Parole chiave delle schede Stagionalità e Sale e del Giornaliero, tre ricerche campione, sezioni nuove in `manual/statistiche-vendite-pagamenti.md`.
+- **Test.** Stats-service: `views-places-profile`, `views-year-seasonality`, `views-st25a` (MongoDB reale: giorno contabile dalle 04:00, taglio del mese in corso con `now` fissato); backoffice: `sales-cards.spec.ts`, `stats-seasonality.spec.ts` e gli spec delle Vendite.
 
 ## 15. Chiusure, turni di cassa, turni di lavoro e ticket (passo DOC10a)
 

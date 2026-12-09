@@ -303,6 +303,48 @@ export interface DailyResult {
   readonly days: readonly DailyDay[];
   /** The calendar of the period. */
   readonly calendar: DailyCalendar;
+  /** The average weekday of the period, Monday first; absent in the answer of a server that does not derive it. */
+  readonly weekdays?: readonly WeekdayProfile[];
+  /** The relative distance from the average of its weekday a day has to be called anomalous (a ratio, 0.3 is 30%). */
+  readonly anomalyThreshold?: number;
+  /** Fewest days of a weekday (with sales) the period needs for its days to be judged. */
+  readonly anomalyMinDays?: number;
+  /** The anomalous days, the farthest from their expected value first. */
+  readonly anomalies?: readonly DayAnomaly[];
+}
+
+/** The average of one weekday of the period (Monday is 1): what a typical Monday, Tuesday… sold. */
+export interface WeekdayProfile {
+  /** ISO weekday, 1 (Monday) to 7 (Sunday). */
+  readonly weekday: number;
+  /** How many days of that weekday had sales in the period (the days without are closures: out of the averages). */
+  readonly days: number;
+  /** What those days sold on average, `null` without days. */
+  readonly revenue: number | null;
+  /** Their average number of sales, `null` without days. */
+  readonly salesCount: number | null;
+  /** Their average ticket (the sold over the sales of all of them), `null` without days. */
+  readonly averageTicket: number | null;
+}
+
+/** A day that sold much more or much less than the average of its weekday. */
+export interface DayAnomaly {
+  readonly day: string;
+  /** ISO weekday of the day. */
+  readonly weekday: number;
+  /** What the day sold. */
+  readonly value: number;
+  /** The average of the same weekday in the period. */
+  readonly expected: number;
+  /** `(value - expected) / expected`, with its sign (a ratio, 0.3 is +30%). */
+  readonly deviation: number;
+}
+
+/** What the card of the anomalous days needs from the result of the view `salesByDay`. */
+export interface DailyAnomalies {
+  readonly threshold: number;
+  readonly minDays: number;
+  readonly anomalies: readonly DayAnomaly[];
 }
 
 /** A line of the balance of the games: a game, the others, or the winnings with no game. */
@@ -427,6 +469,78 @@ export interface TodayPace {
   readonly hours: readonly PaceHour[];
 }
 
+/** A store of the result of the view `placesProfile`: what it sold, its average ticket and how many articles go in a sale. */
+export interface PlacePoint {
+  /** The store: its id and label only. */
+  readonly key: StatsRow;
+  readonly salesCount: number;
+  readonly revenue: number;
+  readonly averageTicket: number | null;
+  /** The quantity of the lines sold. */
+  readonly quantity: number;
+  /** `quantity / salesCount`, `null` without sales. */
+  readonly itemsPerSale: number | null;
+}
+
+/** The medians of the stores (`null` without stores). */
+export interface PlaceMedians {
+  readonly salesCount: number | null;
+  readonly averageTicket: number | null;
+  readonly itemsPerSale: number | null;
+}
+
+/** The totals of all the stores read. */
+export interface PlaceTotals {
+  readonly salesCount: number;
+  readonly revenue: number;
+  readonly averageTicket: number | null;
+  readonly quantity: number;
+  readonly itemsPerSale: number | null;
+}
+
+/** The result of the view `placesProfile`: the stores as points (sales by average ticket), their medians and the articles per sale. */
+export interface PlacesProfile {
+  readonly points: readonly PlacePoint[];
+  readonly medians: PlaceMedians;
+  readonly totals: PlaceTotals;
+  /** The stores beyond the limit of the answer are not listed. */
+  readonly truncated: boolean;
+}
+
+/** A month of the result of the view `yearSeasonality`, against the same month of the year before. */
+export interface SeasonMonth {
+  /** The month, `YYYY-MM` (the dimension `month`). */
+  readonly month: string;
+  /** What the month sold (0 without sales). */
+  readonly value: number;
+  /** The same month the year before, `null` when the reference has no data at all. */
+  readonly previous: number | null;
+  /** `(value - previous) / previous`, `null` when `previous` is `null` or 0. */
+  readonly change: number | null;
+  /** The month in progress: the year before is read up to the same day and time. */
+  readonly partial: boolean;
+}
+
+/** The sums of the months of the result of the view `yearSeasonality`. */
+export interface SeasonTotals {
+  readonly value: number;
+  readonly previous: number | null;
+  readonly change: number | null;
+}
+
+/**
+ * The result of the view `yearSeasonality`: the sold of the last 12 months (11 closed and the one
+ * in progress) beside the same months of the year before, whatever the period of the filters.
+ */
+export interface YearSeasonality {
+  readonly measure: 'revenue';
+  /** The 12 months, the oldest first. */
+  readonly months: readonly SeasonMonth[];
+  readonly totals: SeasonTotals;
+  /** The instant the year before is cut at (for the month in progress), `null` without one. */
+  readonly cut: string | null;
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -478,6 +592,134 @@ export function isTodayPace(result: unknown): result is TodayPace {
   );
 }
 
+function isNumberOrNull(value: unknown): value is number | null {
+  return value === null || isNumber(value);
+}
+
+function isWeekdayProfile(value: unknown): value is WeekdayProfile {
+  return (
+    isRecord(value) &&
+    Number.isInteger(value['weekday']) &&
+    Number.isInteger(value['days']) &&
+    isNumberOrNull(value['revenue']) &&
+    isNumberOrNull(value['salesCount']) &&
+    isNumberOrNull(value['averageTicket'])
+  );
+}
+
+function isDayAnomaly(value: unknown): value is DayAnomaly {
+  return (
+    isRecord(value) &&
+    typeof value['day'] === 'string' &&
+    Number.isInteger(value['weekday']) &&
+    isNumber(value['value']) &&
+    isNumber(value['expected']) &&
+    isNumber(value['deviation'])
+  );
+}
+
+/**
+ * The average weekday of the result of the view `salesByDay`: its seven entries, Monday first;
+ * `null` when the server did not derive it (an older answer) or the entries are not what the page
+ * reads.
+ *
+ * @param model The `result` of the answer of the view.
+ */
+export function weekdayProfileOf(model: unknown): readonly WeekdayProfile[] | null {
+  const weekdays = isRecord(model) ? model['weekdays'] : undefined;
+  return Array.isArray(weekdays) && weekdays.length === 7 && weekdays.every(isWeekdayProfile)
+    ? weekdays
+    : null;
+}
+
+/**
+ * The anomalous days of the result of the view `salesByDay`, with the threshold and the fewest
+ * days the server asked for; `null` when the server did not derive them (an older answer) or they
+ * are not what the page reads.
+ *
+ * @param model The `result` of the answer of the view.
+ */
+export function anomaliesOf(model: unknown): DailyAnomalies | null {
+  if (!isRecord(model)) {
+    return null;
+  }
+  const { anomalyThreshold: threshold, anomalyMinDays: minDays, anomalies } = model;
+  return isNumber(threshold) &&
+    isNumber(minDays) &&
+    Array.isArray(anomalies) &&
+    anomalies.every(isDayAnomaly)
+    ? { threshold, minDays, anomalies }
+    : null;
+}
+
+function isPlacePoint(value: unknown): value is PlacePoint {
+  return (
+    isRecord(value) &&
+    isRecord(value['key']) &&
+    isNumber(value['salesCount']) &&
+    isNumber(value['revenue']) &&
+    isNumberOrNull(value['averageTicket']) &&
+    isNumber(value['quantity']) &&
+    isNumberOrNull(value['itemsPerSale'])
+  );
+}
+
+/**
+ * Whether the `result` of the view `placesProfile` has the shape the page reads: the stores as
+ * points, their medians and the totals.
+ *
+ * @param result The `result` of the answer of the view (or of its reference).
+ */
+export function isPlacesProfile(result: unknown): result is PlacesProfile {
+  if (!isRecord(result) || !isRecord(result['medians']) || !isRecord(result['totals'])) {
+    return false;
+  }
+  const { medians, totals } = result;
+  return (
+    Array.isArray(result['points']) &&
+    result['points'].every(isPlacePoint) &&
+    isNumberOrNull(medians['salesCount']) &&
+    isNumberOrNull(medians['averageTicket']) &&
+    isNumberOrNull(medians['itemsPerSale']) &&
+    isNumber(totals['salesCount']) &&
+    isNumber(totals['revenue']) &&
+    isNumberOrNull(totals['averageTicket']) &&
+    isNumber(totals['quantity']) &&
+    isNumberOrNull(totals['itemsPerSale']) &&
+    typeof result['truncated'] === 'boolean'
+  );
+}
+
+function isSeasonMonth(value: unknown): value is SeasonMonth {
+  return (
+    isRecord(value) &&
+    typeof value['month'] === 'string' &&
+    isNumber(value['value']) &&
+    isNumberOrNull(value['previous']) &&
+    isNumberOrNull(value['change']) &&
+    typeof value['partial'] === 'boolean'
+  );
+}
+
+/**
+ * Whether the `result` of the view `yearSeasonality` has the shape the page reads: the months
+ * with their year before, the totals and the cut (or none).
+ *
+ * @param result The `result` of the answer of the view.
+ */
+export function isYearSeasonality(result: unknown): result is YearSeasonality {
+  return (
+    isRecord(result) &&
+    Array.isArray(result['months']) &&
+    result['months'].every(isSeasonMonth) &&
+    isRecord(result['totals']) &&
+    isNumber(result['totals']['value']) &&
+    isNumberOrNull(result['totals']['previous']) &&
+    isNumberOrNull(result['totals']['change']) &&
+    (result['cut'] === null || typeof result['cut'] === 'string')
+  );
+}
+
 /** The `data` of the answer of `POST …/stats/views`. */
 export interface StatsViewResponse<
   R = unknown,
@@ -519,8 +761,9 @@ export function isViewResponse(answer: object): answer is AnyViewResponse {
  * request). The page asks the granularity (`grain`) and the raw results of its queries (`tables`)
  * in the same request, so the page never reads twice.
  *
- * The view `todayPace` takes only the stores of the page: it always reads the accounting day in
- * progress of each of them (no period, hours, reference or tables).
+ * The views `todayPace` and `yearSeasonality` take only the stores of the page: they always read
+ * the accounting day in progress, or the last twelve months, of each of them (no period, hours,
+ * reference or tables).
  *
  * @param server The view of the page.
  * @param body The filters of the page.
@@ -535,10 +778,10 @@ export function viewRequestOf(
   grain: Grain = 'day',
 ): object | null {
   const { filters: _fixedByTheServer, ...perimeter } = body;
-  if (server.view === 'todayPace') {
-    // The day in progress of each store: the server takes no period, hours or reference, only the stores.
+  if (server.view === 'todayPace' || server.view === 'yearSeasonality') {
+    // The day in progress, the last twelve months: the server fixes the days of each store, so it takes only the stores.
     return {
-      view: 'todayPace',
+      view: server.view,
       ...(perimeter.places === undefined ? {} : { places: perimeter.places }),
     };
   }

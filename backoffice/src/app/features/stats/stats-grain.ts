@@ -1,6 +1,18 @@
-import { DayRange, daysIn, Grain } from './stats-period';
+import { DayRange, daysIn, Grain, grainOf, periodMaxDays } from './stats-period';
 import { StatsSection, StatsViewSpec } from './stats-spec';
-import { StatsQuery } from './stats.types';
+import { StatsFilterBody, StatsQuery } from './stats.types';
+
+/**
+ * Whether a page reads its series by day: the granularity the user chose, or the automatic one
+ * for the period (by day up to the longest daily period). While the filters are not valid (no
+ * body) the page is read by day.
+ *
+ * @param body The filters of the page, `null` while they are not valid.
+ * @param choice The granularity the user chose, `null` for the automatic one.
+ */
+export function isDailyGrain(body: StatsFilterBody | null, choice: Grain | null): boolean {
+  return body === null || grainOf(choice, periodMaxDays(body)) === 'day';
+}
 
 /**
  * Whether a page has a series by day (a query that breaks the answer down by `day`): the ones the

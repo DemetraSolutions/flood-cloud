@@ -55,14 +55,14 @@ export const VIEW_TEXTS = Object.freeze({
   shareSeries: t(
     'Quote nel tempo',
     'Shares over time',
-    'La composizione nel tempo, come quota di ogni periodo (giorno, settimana o mese): i pagamenti per metodo e per tipo, oppure gli ordini per canale. Un valore negativo conta 0; un periodo senza totale non ha quota. Una serie molto grande tiene le linee maggiori.',
-    'The mix over time as a share of each period (day, week or month): the payments by method and by type, or the orders by channel. A negative value counts as 0; a period with no total has no share. A very large series keeps the largest lines.',
+    'La composizione nel tempo, come quota di ogni periodo (giorno, settimana o mese): i pagamenti per metodo e per tipo, gli ordini per canale oppure il venduto per tipo di documento. Un valore negativo conta 0; un periodo senza totale non ha quota. Una serie molto grande tiene le linee maggiori.',
+    'The mix over time as a share of each period (day, week or month): the payments by method and by type, the orders by channel or the sold by document type. A negative value counts as 0; a period with no total has no share. A very large series keeps the largest lines.',
   ),
   salesByDay: t(
     'Venduto giornaliero',
     'Daily sold',
-    'Il venduto di ogni giorno del periodo con la media mobile dei sette giorni (vuota per i primi sei) e il calendario dei giorni in settimane, dal lunedì. Un giorno senza vendite vale 0.',
-    'The sold of each day of the period with the seven-day moving average (empty for the first six days) and the calendar of the days in weeks, from Monday. A day with no sales counts as 0.',
+    'Il venduto di ogni giorno del periodo con la media mobile dei sette giorni (vuota per i primi sei) e il calendario dei giorni in settimane, dal lunedì. Aggiunge il profilo dei sette giorni della settimana (giorni con vendite, venduto medio, vendite medie e scontrino medio) e i giorni anomali: quelli che hanno venduto oltre il 30% sopra o sotto la media del proprio giorno della settimana, solo per i giorni della settimana con almeno quattro giorni con vendite (i giorni senza vendite sono chiusure e restano fuori), al più cinquanta, dal più lontano. Un giorno senza vendite vale 0 nella media mobile e nel calendario.',
+    'The sold of each day of the period with the seven-day moving average (empty for the first six days) and the calendar of the days in weeks, from Monday. It adds the profile of the seven weekdays (days with sales, average sold, average sales and average ticket) and the anomalous days: the ones that sold more than 30% above or below the average of their weekday, only for the weekdays with at least four days with sales (days with no sales are closures and stay out), at most fifty, the farthest first. A day with no sales counts as 0 in the moving average and the calendar.',
   ),
   gamesBalance: t(
     'Saldo dei giochi',
@@ -81,5 +81,17 @@ export const VIEW_TEXTS = Object.freeze({
     'Pace of today',
     'Il venduto di oggi fino a ora contro la media dello stesso giorno della settimana delle ultime quattro settimane, ciascuno fino alla stessa ora e per ogni punto vendita sul suo giorno contabile, con la proiezione di fine giornata (venduto finora più quanto si è venduto in media dopo quest\'ora) e l\'andamento ora per ora. Un giorno senza vendite di un punto vendita non conta per quel punto vendita. Non conosce festivi, eventi o meteo: è un ordine di grandezza, non una previsione.',
     'The sold of today so far against the average of the same weekday of the last four weeks, each up to the same hour and for each store on its own accounting day, with the projection of the end of the day (sold so far plus what was sold on average after this hour) and the trend hour by hour. A day with no sales in a store does not count for that store. It knows nothing of holidays, events or the weather: it is an order of magnitude, not a forecast.',
+  ),
+  placesProfile: t(
+    'Profilo dei punti vendita',
+    'Profile of the stores',
+    'Per ogni punto vendita il numero di vendite, lo scontrino medio e gli articoli per vendita (quantità delle righe diviso numero di vendite; i prodotti a peso contano la loro quantità), con le mediane sui punti vendita che hanno la cifra e i totali. Serve a vedere dove un punto vendita si discosta dagli altri, non a giudicarlo. Al più mille punti vendita.',
+    'For each store the number of sales, the average ticket and the items per sale (quantity of the lines over the number of sales; products sold by weight count their quantity), with the medians over the stores that have the figure and the totals. It shows where a store differs from the others, not how good it is. At most a thousand stores.',
+  ),
+  yearSeasonality: t(
+    'Stagionalità dell\'anno',
+    'Seasonality of the year',
+    'Il venduto di ognuno degli ultimi dodici mesi (undici chiusi e quello in corso, ogni punto vendita sul suo giorno contabile) accanto allo stesso mese dell\'anno prima. Il mese in corso è parziale: l\'anno prima è letto fino allo stesso giorno e alla stessa ora. Non dipende dal periodo scelto e non corregge festività mobili né il numero di fine settimana dei mesi.',
+    'The sold of each of the last twelve months (eleven closed and the one in progress, each store on its own accounting day) beside the same month of the year before. The month in progress is partial: the year before is read up to the same day and hour. It does not depend on the chosen period and does not correct for moving holidays or for the number of weekends of the months.',
   ),
 } satisfies Readonly<Record<string, ViewText>>);

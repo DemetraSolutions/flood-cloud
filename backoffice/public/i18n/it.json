@@ -6719,6 +6719,43 @@
       "YEAR": "Anno {year}",
       "REPORT_TITLE": "Dashboard"
     },
+    "ROOM": {
+      "NONE": "Senza sala",
+      "UNNAMED": "Sala senza nome"
+    },
+    "WEEKDAY_PROFILE": {
+      "NOTE": "Media dei giorni con vendite: i giorni senza vendite sono chiusure e non entrano nelle medie.",
+      "DAYS": "Giorni contati",
+      "AVERAGE_REVENUE": "Venduto medio",
+      "AVERAGE_SALES": "Vendite medie"
+    },
+    "ANOMALIES": {
+      "NOTE": "Un giorno è anomalo quando vende oltre il ±{threshold} rispetto alla media dello stesso giorno della settimana nel periodo. Servono almeno {days} giorni di quel tipo con vendite.",
+      "EXPECTED": "Atteso",
+      "DEVIATION": "Scostamento",
+      "EMPTY": "Nessun giorno anomalo nel periodo"
+    },
+    "PLACES_SCATTER": {
+      "NOTE": "Ogni punto è un punto vendita: più a destra ha più vendite, più in alto ha lo scontrino medio più alto. Le linee sono le mediane.",
+      "REVENUE": "Venduto: {value}",
+      "MEDIAN_SALES": "Mediana delle vendite: {value}",
+      "MEDIAN_TICKET": "Mediana dello scontrino medio: {value}",
+      "TRUNCATED": "I punti vendita sono più di 1000: quelli oltre i primi 1000 non sono nel grafico."
+    },
+    "ITEMS_PER_SALE": {
+      "CHANGE": "Variazione"
+    },
+    "SEASONALITY": {
+      "SUBTITLE": "Ultimi 12 mesi e stessi mesi dell'anno prima",
+      "NOTE": "Il periodo dei filtri non si applica: si leggono sempre gli ultimi 12 mesi, solo per i punti vendita scelti.",
+      "PARTIAL": "Il mese in corso è confrontato fino allo stesso giorno e alla stessa ora dell'anno prima (fino alle {time}).",
+      "IN_PROGRESS": "{month} (in corso)",
+      "CURRENT": "Ultimi 12 mesi",
+      "PREVIOUS": "Anno prima",
+      "CHANGE": "Variazione",
+      "EMPTY_TITLE": "Nessun dato per la stagionalità",
+      "EMPTY_MESSAGE": "Non ci sono vendite negli ultimi 12 mesi né negli stessi mesi dell'anno prima."
+    },
     "TODAY_PACE": {
       "AVERAGE": "Media delle ultime 4 settimane",
       "AVERAGE_UNTIL": "Media delle ultime 4 settimane fino alle {time}",
@@ -6745,14 +6782,17 @@
         "daily": "Giornaliero",
         "types": "Tipo documento",
         "payments": "Tipi di pagamento",
-        "discounts": "Sconti"
+        "discounts": "Sconti",
+        "seasonality": "Stagionalità",
+        "rooms": "Sale e coperti"
       },
       "REPORT_TITLE": {
         "PLACES": "Vendite per punto vendita",
         "DAILY": "Vendite giornaliere",
         "TYPES": "Vendite per tipo documento",
         "PAYMENTS": "Vendite per tipo di pagamento",
-        "DISCOUNTS": "Sconti e maggiorazioni"
+        "DISCOUNTS": "Sconti e maggiorazioni",
+        "ROOMS": "Vendite e coperti per sala"
       }
     },
     "SECTION": {
@@ -6783,6 +6823,15 @@
       "SHARE_TIME_NOTE": "Ogni giorno, settimana o mese vale 100%: le aree mostrano la quota di ciascuna voce. Un periodo senza importi non ha area.",
       "DISCOUNTS_BY_OPERATOR": "Sconti per operatore",
       "DAY_CALENDAR": "Calendario del venduto",
+      "WEEKDAY_PROFILE": "Giorno medio della settimana",
+      "ANOMALIES": "Giorni anomali",
+      "PLACES_SCATTER": "Dispersione dei punti vendita",
+      "ITEMS_PER_SALE": "Articoli per scontrino",
+      "TYPE_SHARE_TIME": "Tipi documento nel tempo",
+      "SEASONALITY": "Stagionalità del venduto",
+      "BY_ROOM": "Venduto e coperti per sala",
+      "COVERS_BY_SLOT": "Coperti per fascia oraria",
+      "ROOM_SLOT": "Sala e fascia oraria",
       "DAY_CALENDAR_NOTE": "Un riquadro per giorno, una colonna per settimana: più il colore è intenso, più il giorno ha venduto. I giorni senza vendite valgono 0.",
       "METHODS_NOTE": "I metodi sono gli importi incassati al momento della vendita, al lordo dei resi.",
       "SPECIFIC": "Pagamenti specifici",
@@ -6974,6 +7023,8 @@
       "device": "Dispositivo",
       "posTerminal": "Terminale POS",
       "timeSlot": "Fascia oraria",
+      "room": "Sala",
+      "itemsPerSale": "Articoli per scontrino",
       "weekday": "Giorno",
       "specificPayment": "Pagamento specifico",
       "specificPaymentAmount": "Incassato",

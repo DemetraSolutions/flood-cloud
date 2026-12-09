@@ -2,6 +2,11 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { REFERENCES, cutOfDay, referenceDays } from '../../src/semantic/reference-period.ts';
 
+test('the last twelve months move back by a year whatever the reference: the same dates a year before', () => {
+  assert.deepEqual(referenceDays('previousYear', 'last12Months', { from: '2026-01-01', to: '2026-12-09' }), { from: '2025-01-01', to: '2025-12-09' });
+  assert.deepEqual(referenceDays('previous', 'last12Months', { from: '2027-04-01', to: '2028-02-29' }), { from: '2026-04-01', to: '2027-02-28' });
+});
+
 test('the references are previous and previousYear', () => {
   assert.deepEqual(REFERENCES, ['previous', 'previousYear']);
 });

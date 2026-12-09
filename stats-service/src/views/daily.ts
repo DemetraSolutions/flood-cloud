@@ -1,5 +1,5 @@
 import type { QueryResult } from '../semantic/execute.ts';
-import { MOVING_AVERAGE_WINDOW } from './constants.ts';
+import { ANOMALY_MIN_DAYS, ANOMALY_THRESHOLD, MAX_ANOMALIES, MOVING_AVERAGE_WINDOW } from './constants.ts';
 import type { ViewRow } from './fields.ts';
 import { enumParams } from './params.ts';
 import type { DeriveContext, OnePeriodView } from './registry-types.ts';
@@ -50,6 +50,33 @@ export interface DailyCalendar {
   readonly rows: ReadonlyArray<ReadonlyArray<CalendarDay | null>>;
 }
 
+/** The sales of a weekday over the period: the average of its days that had sales. */
+export interface WeekdayProfile {
+  /** ISO weekday, Monday = 1. */
+  readonly weekday: number;
+  /** Days of the period of that weekday with sales (a day with no sales is a closure and does not count). */
+  readonly days: number;
+  /** The average sold of those days, `null` when there is none. */
+  readonly revenue: number | null;
+  /** The average number of sales of those days, `null` when there is none. */
+  readonly salesCount: number | null;
+  /** The sold over the sales of those days, `null` when there is none. */
+  readonly averageTicket: number | null;
+}
+
+/** A day that sold far from the average of its weekday. */
+export interface DayAnomaly {
+  readonly day: string;
+  /** ISO weekday of the day, Monday = 1. */
+  readonly weekday: number;
+  /** What the day sold. */
+  readonly value: number;
+  /** The average sold of the days with sales of the same weekday in the period (the day included). */
+  readonly expected: number;
+  /** `(value - expected) / expected`, with its sign. */
+  readonly deviation: number;
+}
+
 /** The result of the view `salesByDay`. */
 export interface DailyResult {
   readonly measure: typeof DAILY_MEASURE;
@@ -61,6 +88,73 @@ export interface DailyResult {
   readonly days: readonly DailyDay[];
   /** The calendar of the period. */
   readonly calendar: DailyCalendar;
+  /** The seven weekdays, Monday first, each with its average. */
+  readonly weekdays: readonly WeekdayProfile[];
+  /** The fraction of its weekday average a day must be away from to be an anomaly. */
+  readonly anomalyThreshold: typeof ANOMALY_THRESHOLD;
+  /** Days with sales a weekday needs to have anomalies. */
+  readonly anomalyMinDays: typeof ANOMALY_MIN_DAYS;
+  /** The days that deviate the most from the average of their weekday, the largest deviation first. */
+  readonly anomalies: readonly DayAnomaly[];
+}
+
+/** A day of a row of the answer with what it sold: only the days with sales are the ones the weekdays and the anomalies read. */
+export interface SoldDay {
+  readonly day: string;
+  readonly value: number;
+  readonly salesCount: number;
+}
+
+/**
+ * The ISO weekday (Monday = 1 to Sunday = 7) of a `YYYY-MM-DD` day, computed from the day itself in UTC and never from an instant.
+ *
+ * @param day The day.
+ * @returns The weekday.
+ */
+export function weekdayOf(day: string): number {
+  // 1970-01-01 was a Thursday: the day number plus 3 counts the weekday from Monday = 0
+  return ((((dayNumber(day) + 3) % 7) + 7) % 7) + 1;
+}
+
+/**
+ * The profile of the seven weekdays over the days with sales: how many there were, and the average sold, the average number of sales and the average ticket (the sum of the
+ * sold over the sum of the sales). A weekday with no day with sales has `null` figures.
+ *
+ * @param days The days with sales.
+ * @returns Seven entries, Monday first.
+ */
+export function weekdayProfiles(days: readonly SoldDay[]): WeekdayProfile[] {
+  return Array.from({ length: 7 }, (_, index) => {
+    const weekday = index + 1;
+    const own = days.filter((one) => weekdayOf(one.day) === weekday);
+    const revenue = own.reduce((sum, one) => sum + one.value, 0);
+    const sales = own.reduce((sum, one) => sum + one.salesCount, 0);
+    return { weekday, days: own.length, revenue: own.length === 0 ? null : revenue / own.length, salesCount: own.length === 0 ? null : sales / own.length, averageTicket: sales === 0 ? null : revenue / sales };
+  });
+}
+
+/**
+ * The days that sold more than {@link ANOMALY_THRESHOLD} away from the average of their weekday, for the weekdays with at least {@link ANOMALY_MIN_DAYS} days with sales
+ * (a day with no sales is a closure: it is neither in an average nor an anomaly). A weekday whose average is not positive has none.
+ *
+ * @param days The days with sales.
+ * @param profiles The profile of each weekday of those days.
+ * @returns At most {@link MAX_ANOMALIES}, the largest deviation first (the earlier day first among equals).
+ */
+export function anomaliesOf(days: readonly SoldDay[], profiles: readonly WeekdayProfile[]): DayAnomaly[] {
+  const found: DayAnomaly[] = [];
+  for (const one of days) {
+    const weekday = weekdayOf(one.day);
+    const profile = profiles[weekday - 1] as WeekdayProfile;
+    const expected = profile.revenue;
+    if (profile.days >= ANOMALY_MIN_DAYS && expected !== null && expected > 0) {
+      const deviation = (one.value - expected) / expected;
+      if (Math.abs(deviation) > ANOMALY_THRESHOLD) {
+        found.push({ day: one.day, weekday, value: one.value, expected, deviation });
+      }
+    }
+  }
+  return found.sort((a, b) => Math.abs(b.deviation) - Math.abs(a.deviation) || (a.day < b.day ? -1 : 1)).slice(0, MAX_ANOMALIES);
 }
 
 /**
@@ -130,6 +224,11 @@ export function dailyOf(result: QueryResult, context: DeriveContext): DailyResul
   const days = rows.map((row) => row['day'] as string);
   const values = rows.map((row) => (typeof row[DAILY_MEASURE] === 'number' ? row[DAILY_MEASURE] : 0));
   const averages = trailingAverage(days, values, context.period.from, MOVING_AVERAGE_WINDOW);
+  const sold = days.flatMap((day, index): SoldDay[] => {
+    const count = (rows[index] as ViewRow)['salesCount'];
+    return typeof count === 'number' && count > 0 ? [{ day, value: values[index] as number, salesCount: count }] : [];
+  });
+  const weekdays = weekdayProfiles(sold);
   return {
     measure: DAILY_MEASURE,
     window: MOVING_AVERAGE_WINDOW,
@@ -139,6 +238,10 @@ export function dailyOf(result: QueryResult, context: DeriveContext): DailyResul
       days.map((day, index) => ({ day, value: values[index] as number })),
       context.period,
     ),
+    weekdays,
+    anomalyThreshold: ANOMALY_THRESHOLD,
+    anomalyMinDays: ANOMALY_MIN_DAYS,
+    anomalies: anomaliesOf(sold, weekdays),
   };
 }
 
@@ -154,6 +257,6 @@ export const DAILY_VIEW: OnePeriodView = {
   derive: (results, _params, context) => dailyOf(results['daily'] as QueryResult, context),
   // the days of a year
   maxLines: 366,
-  guides: ['sales.daily', 'sales.calendar'],
+  guides: ['sales.daily', 'sales.calendar', 'sales.weekdayProfile', 'sales.anomalies'],
   ...VIEW_TEXTS.salesByDay,
 };

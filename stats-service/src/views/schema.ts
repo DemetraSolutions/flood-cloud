@@ -4,6 +4,7 @@ import type { ErrorDetail } from '../http/errors.ts';
 import { parseQueryRequest } from '../semantic/query.schema.ts';
 import type { QueryRequest, RequestFilters } from '../semantic/query.schema.ts';
 import { REFERENCES } from '../semantic/reference-period.ts';
+import type { ReferenceName } from '../semantic/reference-period.ts';
 import { VIEWS, viewOf } from './registry.ts';
 import type { ComparedView, OnePeriodView, TodayView, ViewDefinition, ViewParams, ViewQuery } from './registry-types.ts';
 
@@ -42,6 +43,7 @@ export interface ComparedViewRequest {
 /** One fixed read of a view of the day in progress, validated: the days it reads and its queries. */
 export interface TodayReadRequest {
   readonly id: string;
+  readonly reference: ReferenceName;
   readonly weeksBack: number;
   readonly whole: boolean;
   /** Side A by reference (no days of its own: the executor derives them from `request` of the view). */
@@ -55,7 +57,7 @@ export interface TodayViewRequest {
   readonly params: ViewParams;
   /** Always `false`: such a view has no raw results to show. */
   readonly tables: false;
-  /** Today: the period `today` and the queries of the view. */
+  /** The period of the view (`today`, or the last twelve months) and its queries. */
   readonly request: QueryRequest;
   /** The reads of the days before today, in the order of the view. */
   readonly reads: readonly TodayReadRequest[];
@@ -154,12 +156,20 @@ function readReference(view: ViewDefinition, body: Readonly<Record<string, unkno
 /** Validates a view whose days the server fixes: today and each fixed read of the days before it, with the places of the client. */
 function readToday(view: TodayView, body: Readonly<Record<string, unknown>>, params: ViewParams, queries: readonly ViewQuery[], report: (detail: ErrorDetail) => void, issues: readonly ErrorDetail[]): TodayViewRequest {
   const places = pick(body, ['places']);
-  const request = readSide(view, { period: 'today', ...places }, queries, '', false, report);
-  const reads = view.reads(params).map((read) => ({ read, request: readSide(view, { reference: 'previous', ...places }, read.queries, '', true, report) }));
-  if (issues.length > 0 || request === null || reads.some((one) => one.request === null)) {
+  // the period is validated as `today` (a valid one); the view then puts its own, which no client can name (see `INTERNAL_PERIODS`)
+  const checked = readSide(view, { period: 'today', ...places }, queries, '', false, report);
+  const reads = view.reads(params).map((read) => ({ read, request: readSide(view, { reference: read.reference, ...places }, read.queries, '', true, report) }));
+  if (issues.length > 0 || checked === null || reads.some((one) => one.request === null)) {
     throw new HttpError(422, 'VALIDATION_ERROR', 'The request is not valid', [...issues]);
   }
-  return { sides: 'today', view, params, tables: false, request, reads: reads.map(({ read, request: one }) => ({ id: read.id, weeksBack: read.weeksBack, whole: read.whole, request: one as QueryRequest })) };
+  return {
+    sides: 'today',
+    view,
+    params,
+    tables: false,
+    request: { ...checked, period: view.period },
+    reads: reads.map(({ read, request: one }) => ({ id: read.id, reference: read.reference, weeksBack: read.weeksBack, whole: read.whole, request: one as QueryRequest })),
+  };
 }
 
 /**
@@ -168,7 +178,7 @@ function readToday(view: TodayView, body: Readonly<Record<string, unknown>>, par
  * - one period (`abc`, `margins`, ...): `{ view, params?, from?, to?, period?, fromTime?, toTime?, places?, tables? }`; a view that admits a reference
  *   (`reference: 'optional'`) also takes `reference` (`previous` or `previousYear`): the key, whatever its value, is validated as a reference (never ignored);
  * - by reference (`growth`): the same and `reference`, required;
- * - the day in progress (`todayPace`): `{ view, params?, places? }` only; the days, the hours and the references are fixed by the view;
+ * - the days the server fixes (`todayPace`, `yearSeasonality`): `{ view, params?, places? }` only; the days, the hours and the references are fixed by the view;
  * - two free sides (`compareWaterfalls`): `{ view, params?, a, b, tables? }`, each side a perimeter with `filters.operators` only, `reference` on side A only.
  *
  * The client never gives queries, dimensions, measures or filters other than the operators of a side: `queries`, `filters` and any other key are `unknown`.

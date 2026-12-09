@@ -66,17 +66,17 @@ describe('the pages of the statistics that compare', () => {
 
   describe('"Confronta con"', () => {
     it('compares with the previous period unless the URL says otherwise, in one request', async () => {
-      const page = await open(`${SALES}?tab=places&vs=`);
+      const page = await open(`${SALES}?tab=payments&vs=`);
       expect(page.compare().request.body).toEqual({
         a: { reference: 'previous' },
         b: { period: 'thisMonth' },
-        queries: SALES_VIEWS.places.queries,
+        queries: SALES_VIEWS.payments.queries,
       });
       backend().expectNone(STATS_QUERY_URL);
     });
 
     it('offers previous period, previous year and none, with the previous period chosen', async () => {
-      const page = await open(`${SALES}?tab=places&vs=`);
+      const page = await open(`${SALES}?tab=payments&vs=`);
       const select = findControl(page.harness.fixture, 'STATS.FILTER.COMPARE') as HTMLSelectElement;
       expect(select.value).toBe('previous');
       expect([...select.options].map((option) => option.value)).toEqual([
@@ -88,36 +88,36 @@ describe('the pages of the statistics that compare', () => {
     });
 
     it('compares with the same days of the previous year', async () => {
-      const page = await open(`${SALES}?tab=places&vs=year`);
+      const page = await open(`${SALES}?tab=payments&vs=year`);
       expect(page.compare().request.body).toMatchObject({ a: { reference: 'previousYear' } });
       backend().expectNone(STATS_QUERY_URL);
     });
 
     it('asks exactly the plain query when it is off', async () => {
-      const page = await open(`${SALES}?tab=places&vs=off`);
+      const page = await open(`${SALES}?tab=payments&vs=off`);
       expect(page.plain().request.body).toEqual({
         period: 'thisMonth',
-        queries: SALES_VIEWS.places.queries,
+        queries: SALES_VIEWS.payments.queries,
       });
       backend().expectNone(STATS_COMPARE_URL);
     });
 
     it('asks again, writing the choice in the URL, when it changes', async () => {
-      const page = await open(`${SALES}?tab=places&vs=off`);
+      const page = await open(`${SALES}?tab=payments&vs=off`);
       page.plain().flush(statsStreamText(statsAnswer({})));
       await page.settle();
       await page.pick('STATS.FILTER.COMPARE', 'year');
-      expect(page.url()).toBe(`${SALES}?tab=places&vs=year`);
+      expect(page.url()).toBe(`${SALES}?tab=payments&vs=year`);
       page.compare().flush(statsStreamText(compareAnswer({})));
       await page.settle();
       await page.pick('STATS.FILTER.COMPARE', 'previous');
-      expect(page.url()).toBe(`${SALES}?tab=places`);
+      expect(page.url()).toBe(`${SALES}?tab=payments`);
       expect(page.compare().request.body).toMatchObject({ a: { reference: 'previous' } });
     });
 
     it('exports the plain query of what is on the page', async () => {
       const download = vi.fn(() => EMPTY);
-      const page = await open(`${SALES}?tab=places&vs=`, {
+      const page = await open(`${SALES}?tab=payments&vs=`, {
         providers: [{ provide: StatsExportApi, useValue: { download } }],
       });
       page.compare().flush(statsStreamText(compareAnswer({})));
@@ -127,7 +127,7 @@ describe('the pages of the statistics that compare', () => {
       page.root.querySelectorAll<HTMLButtonElement>('fc-stats-export .entries button')[2]!.click();
       await page.settle();
       const [, sent] = download.mock.calls[0] as unknown as [string, { query: object }];
-      expect(sent.query).toEqual({ period: 'thisMonth', queries: SALES_VIEWS.places.queries });
+      expect(sent.query).toEqual({ period: 'thisMonth', queries: SALES_VIEWS.payments.queries });
     });
   });
 
@@ -180,7 +180,7 @@ describe('the pages of the statistics that compare', () => {
       await page.pick('STATS.FILTER.GRAIN', 'week');
       expect(page.url()).toBe(`${SALES}?tab=daily&vs=off&grain=week`);
       expect(dailyQueries(page.plain().request.body)).toEqual([['week']]);
-      await page.harness.navigateByUrl(`${SALES}?tab=places&vs=off`);
+      await page.harness.navigateByUrl(`${SALES}?tab=payments&vs=off`);
       await page.settle();
       expect(page.root.textContent).not.toContain('STATS.FILTER.GRAIN');
       page.plain();
@@ -300,7 +300,7 @@ describe('the pages of the statistics that compare', () => {
     const card = (root: HTMLElement) => root.querySelector('fc-widget-card')!;
 
     it('names the one store read, says the period and the hours under each title', async () => {
-      const page = await open(`${SALES}?tab=places&vs=off&places=${P1}&fromTime=10:00`);
+      const page = await open(`${SALES}?tab=payments&vs=off&places=${P1}&fromTime=10:00`);
       page.plain().flush(statsStreamText(statsAnswer({}, { places: [place(P1, 'Bar Uno')] })));
       await page.settle();
       expect(card(page.root).querySelector('.places')!.textContent!.trim()).toBe('Bar Uno');
@@ -310,13 +310,13 @@ describe('the pages of the statistics that compare', () => {
     });
 
     it('names the store from its rows when the answer has no name, else counts it', async () => {
-      const page = await open(`${SALES}?tab=places&vs=off&places=${P1}&toTime=15:00`);
+      const page = await open(`${SALES}?tab=payments&vs=off&places=${P1}&toTime=15:00`);
       page
         .plain()
         .flush(
           statsStreamText(
             statsAnswer(
-              { places: statsResult([{ place: P1, placeLabel: 'Bar Riga', revenue: 1 }]) },
+              { placeChannel: statsResult([{ place: P1, placeLabel: 'Bar Riga', revenue: 1 }]) },
               { places: [place(P1, null)] },
             ),
           ),
@@ -327,7 +327,7 @@ describe('the pages of the statistics that compare', () => {
         'STATS.CARD.HOURS {"from":"…","to":"15:00"}',
       );
       TestBed.resetTestingModule();
-      const other = await open(`${SALES}?tab=places&vs=off&places=${P1}`);
+      const other = await open(`${SALES}?tab=payments&vs=off&places=${P1}`);
       other.plain().flush(statsStreamText(statsAnswer({}, { places: [place(P1, '')] })));
       await other.settle();
       expect(card(other.root).querySelector('.places')!.textContent!.trim()).toBe(

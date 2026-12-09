@@ -1174,6 +1174,8 @@ const STATS_TAB_ENTRIES: SearchEntry[] = [
       'calendario degli incassi',
       'giorno per giorno',
       'andamento giornaliero',
+      'giorno medio della settimana',
+      'giorni anomali',
     ],
     types: [
       'scontrini e fatture',
@@ -1188,6 +1190,20 @@ const STATS_TAB_ENTRIES: SearchEntry[] = [
       'riduzioni',
       'sconti concessi',
       'promozioni usate',
+    ],
+    seasonality: [
+      'stagionalità',
+      'andamento dei mesi',
+      'confronto con l anno prima',
+      'ultimi 12 mesi',
+      'mesi forti e mesi deboli',
+    ],
+    rooms: [
+      'incassi per sala',
+      'coperti per sala',
+      'coperti per fascia oraria',
+      'vendite delle sale',
+      'sala interna e dehors',
     ],
   }),
   ...statsTabs(

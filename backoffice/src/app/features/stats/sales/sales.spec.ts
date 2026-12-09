@@ -243,6 +243,24 @@ async function open(url: string, providers: Parameters<typeof openStats>[1] = {}
     },
     async answer(body: ReturnType<typeof statsAnswer>) {
       backend().expectOne(STATS_QUERY_URL).flush(statsStreamText(body));
+      // The mix of the types has its own request beside the page: it has no series here.
+      for (const request of backend().match(STATS_VIEW_URL)) {
+        request.flush(statsStreamText(viewAnswer('shareSeries', null, {}, {})));
+      }
+      await page.settle();
+    },
+    /** Answers the view of a tab that carries the answers of its queries as `tables`. */
+    async answerTables(
+      view: string,
+      body: ReturnType<typeof statsAnswer>,
+      model: unknown = null,
+      params: Record<string, string> = {},
+    ) {
+      backend()
+        .expectOne(STATS_VIEW_URL)
+        .flush(
+          statsStreamText({ ...viewAnswer(view, model, params, body.results), meta: body.meta }),
+        );
       await page.settle();
     },
     section: (title: string) =>
@@ -272,13 +290,15 @@ describe('Sales', () => {
   });
 
   it('has a tab per view, in the URL, and opens on the stores', async () => {
-    const { root, request } = await open(BASE);
+    const { root, view } = await open(BASE);
     expect([...root.querySelectorAll('[role=tab]')].map((tab) => tab.textContent!.trim())).toEqual([
       'STATS.SALES.TAB.places',
       'STATS.SALES.TAB.daily',
       'STATS.SALES.TAB.types',
       'STATS.SALES.TAB.payments',
       'STATS.SALES.TAB.discounts',
+      'STATS.SALES.TAB.seasonality',
+      'STATS.SALES.TAB.rooms',
     ]);
     expect(root.querySelector('[role=tab][aria-selected=true]')!.textContent!.trim()).toBe(
       'STATS.SALES.TAB.places',
@@ -286,23 +306,27 @@ describe('Sales', () => {
     expect(root.querySelector('[role=tabpanel]')!.getAttribute('aria-labelledby')).toBe(
       root.querySelector('[role=tab][aria-selected=true]')!.id,
     );
-    request().flush(statsStreamText(statsAnswer({})));
+    view().flush(statsStreamText(viewAnswer('placesProfile', null)));
   });
 
   it('sends the period, the hours and the stores of the filter bar, and the queries of the tab', async () => {
-    const { request, settle, root } = await open(
+    const { view, settle, root } = await open(
       `${BASE}?period=lastWeek&fromTime=08:00&toTime=23:00&places=${P1},${P2}`,
     );
-    const sent = request();
+    const sent = view();
     expect(sent.request.body).toEqual({
+      view: 'placesProfile',
       period: 'lastWeek',
       fromTime: '08:00',
       toTime: '23:00',
       places: [P1, P2],
-      queries: SALES_VIEWS.places.queries,
+      tables: true,
     });
     sent.flush(
-      statsStreamText(statsAnswer({}, { period: { from: '2026-11-23', to: '2026-11-29' } })),
+      statsStreamText({
+        ...viewAnswer('placesProfile', null),
+        meta: statsAnswer({}, { period: { from: '2026-11-23', to: '2026-11-29' } }).meta,
+      }),
     );
     await settle();
     expect(root.querySelector('.resolved')!.textContent).toContain(
@@ -311,8 +335,8 @@ describe('Sales', () => {
   });
 
   it('shows the progress of the server in every card while it works, and cancels the extraction on "Annulla"', async () => {
-    const { request, settle, root } = await open(BASE);
-    const sent = request();
+    const { view, settle, root } = await open(BASE);
+    const sent = view();
     const statuses = () => [
       ...root.querySelectorAll('fc-stats-section fc-stats-extraction-status'),
     ];
@@ -334,32 +358,33 @@ describe('Sales', () => {
     expect(cancelled.textContent).toContain('STATS.PROGRESS.CANCELLED');
     cancelled.querySelector<HTMLButtonElement>('button')!.click();
     await settle();
-    request().flush(statsStreamText(statsAnswer({})));
+    view().flush(statsStreamText(viewAnswer('placesProfile', null)));
     await settle();
     expect(root.querySelector('fc-stats-extraction-status')).toBeNull();
     expect(root.querySelector('fc-stats-section .state')).toBeNull();
   });
 
   it('sends no new request when a parameter that is not a filter changes, and one when the period or the stores do', async () => {
-    const { harness, answer, settle } = await open(`${BASE}?places=${P1}&vs=off`);
-    await answer(statsAnswer({}));
+    const { harness, answerTables, settle } = await open(`${BASE}?places=${P1}&vs=off`);
+    await answerTables('placesProfile', statsAnswer({}));
     await harness.navigateByUrl(`${BASE}?places=${P1}&vs=off&heat=revenue`);
     await settle();
-    backend().expectNone(STATS_QUERY_URL);
+    backend().expectNone(STATS_VIEW_URL);
     await harness.navigateByUrl(`${BASE}?places=${P1},${P2}&vs=off&heat=revenue`);
     await settle();
-    expect(backend().expectOne(STATS_QUERY_URL).request.body).toMatchObject({
+    expect(backend().expectOne(STATS_VIEW_URL).request.body).toMatchObject({
       places: [P1, P2],
     });
   });
 
   it('sends the days of a custom period as they are', async () => {
-    const { request } = await open(`${BASE}?from=2026-10-01&to=2026-10-31`);
-    expect(request().request.body).toMatchObject({ from: '2026-10-01', to: '2026-10-31' });
+    const { view } = await open(`${BASE}?from=2026-10-01&to=2026-10-31`);
+    expect(view().request.body).toMatchObject({ from: '2026-10-01', to: '2026-10-31' });
   });
 
   it('sends nothing, and cannot export, while the filters are wrong', async () => {
     const { root } = await open(`${BASE}?from=2026-10-10&to=2026-10-01`);
+    backend().expectNone(STATS_VIEW_URL);
     backend().expectNone(STATS_QUERY_URL);
     expect(root.querySelector('.issue')!.textContent).toContain('STATS.ISSUE.ORDER');
     expect(root.querySelector<HTMLButtonElement>('fc-stats-export button')!.disabled).toBe(true);
@@ -404,8 +429,8 @@ describe('Sales', () => {
     );
 
     it('draws the sold by store and the table with the credit notes joined by store, with totals', async () => {
-      const { answer, section, root } = await open(BASE);
-      await answer(ANSWER);
+      const { answerTables, section, root } = await open(BASE);
+      await answerTables('placesProfile', ANSWER);
       const block = section('STATS.SECTION.BY_PLACE');
       expect(
         [...block.querySelectorAll('fc-stats-table thead th')].map((cell) => cell.textContent),
@@ -463,10 +488,10 @@ describe('Sales', () => {
 
     it('exports a table of the stores and another of the credit notes by store', async () => {
       const download = vi.fn(() => EMPTY);
-      const { answer, root, settle } = await open(BASE, {
+      const { answerTables, root, settle } = await open(BASE, {
         providers: [{ provide: StatsExportApi, useValue: { download } }],
       });
-      await answer(ANSWER);
+      await answerTables('placesProfile', ANSWER);
       root.querySelector<HTMLButtonElement>('fc-stats-export button')!.click();
       await settle();
       root.querySelectorAll<HTMLButtonElement>('fc-stats-export .entries button')[2].click();
@@ -1160,17 +1185,161 @@ describe('Sales', () => {
     });
   });
 
+  describe('the rooms', () => {
+    const ANSWER = statsAnswer({
+      rooms: statsResult(
+        [
+          {
+            room: 'r1',
+            roomLabel: 'Sala',
+            salesCount: 4,
+            averageTicket: 10,
+            revenue: 40,
+            covers: 8,
+            revenueWithCovers: 32,
+            averagePerCover: 4,
+          },
+          {
+            room: null,
+            salesCount: 1,
+            averageTicket: 5,
+            revenue: 5,
+            covers: 0,
+            revenueWithCovers: 0,
+            averagePerCover: 0,
+          },
+        ],
+        {
+          salesCount: 5,
+          averageTicket: 9,
+          revenue: 45,
+          covers: 8,
+          revenueWithCovers: 32,
+          averagePerCover: 4,
+        },
+      ),
+      slots: statsResult(
+        [
+          { timeSlot: '12:00-15:00', covers: 8, revenueWithCovers: 32, averagePerCover: 4 },
+          { timeSlot: null, covers: 2, revenueWithCovers: 6, averagePerCover: 3 },
+          { timeSlot: '19:00-23:00', covers: 4, revenueWithCovers: 20, averagePerCover: 5 },
+        ],
+        { covers: 14, revenueWithCovers: 58, averagePerCover: 4.14 },
+      ),
+      roomSlot: statsResult(
+        [
+          {
+            room: 'r1',
+            roomLabel: 'Sala',
+            timeSlot: '12:00-15:00',
+            covers: 8,
+            revenueWithCovers: 32,
+          },
+        ],
+        { covers: 8, revenueWithCovers: 32 },
+      ),
+    });
+
+    it('asks the three queries in one request and reads the covers by room, by time slot and by both', async () => {
+      const { request, section, settle } = await open(`${BASE}?tab=rooms`);
+      const sent = request();
+      expect(sent.request.body).toEqual({
+        period: 'thisMonth',
+        queries: SALES_VIEWS.rooms.queries,
+      });
+      sent.flush(statsStreamText(ANSWER));
+      await settle();
+      const rooms = section('STATS.SECTION.BY_ROOM');
+      expect(
+        [...rooms.querySelectorAll('fc-stats-table thead th')].map((cell) => cell.textContent),
+      ).toEqual([
+        'STATS.COLUMN.room',
+        'STATS.COLUMN.salesCount',
+        'STATS.COLUMN.averageTicket',
+        'STATS.COLUMN.revenue',
+        'STATS.COLUMN.mainShare',
+        'STATS.COLUMN.covers',
+        'STATS.COLUMN.revenueWithCovers',
+        'STATS.COLUMN.averagePerCover',
+      ]);
+      expect(cells(rooms).map((row) => [row[0], row[3], row[5], row[6], row[7]])).toEqual([
+        ['Sala', '40,00 €', '8', '32,00 €', '4,00 €'],
+        ['STATS.ROOM.NONE', '5,00 €', '0', '0,00 €', '0,00 €'],
+      ]);
+      expect(rooms.querySelector('fc-chart')).not.toBeNull();
+      // The sales outside every slot come last.
+      expect(cells(section('STATS.SECTION.COVERS_BY_SLOT')).map((row) => row[0])).toEqual([
+        '12:00-15:00',
+        '19:00-23:00',
+        'STATS.TIME_SLOT.OUTSIDE',
+      ]);
+      expect(cells(section('STATS.SECTION.ROOM_SLOT'))).toEqual([
+        ['Sala', '12:00-15:00', '8', '100%', '32,00 €'],
+      ]);
+    });
+
+    it('compares the rooms with the reference when comparing', async () => {
+      const { compare, settle, section } = await open(`${BASE}?tab=rooms&vs=`);
+      const sent = compare();
+      expect(sent.request.body).toMatchObject({ queries: SALES_VIEWS.rooms.queries });
+      const measures = SALES_VIEWS.rooms.queries[0]!.measures;
+      sent.flush(
+        statsStreamText(
+          compareAnswer({
+            rooms: compareResult(
+              [
+                compareRow(
+                  { room: 'r1', roomLabel: 'Sala' },
+                  Object.fromEntries(measures.map((measure) => [measure, [20, 40]] as const)),
+                ),
+              ],
+              Object.fromEntries(measures.map((measure) => [measure, [20, 40]] as const)),
+            ),
+            slots: compareResult([]),
+            roomSlot: compareResult([]),
+          }),
+        ),
+      );
+      await settle();
+      expect(cells(section('STATS.SECTION.BY_ROOM'))[0]![0]).toBe('Sala');
+      expect(
+        cells(section('STATS.SECTION.BY_ROOM'))[0]!.some((cell) => cell.includes('+100%')),
+      ).toBe(true);
+    });
+  });
+
+  describe('the seasonality', () => {
+    it('is a card of its own: no view of the page, the filter bar of the tab only keeps the stores, and the bar comes back with the other tabs', async () => {
+      const { root, settle, harness } = await open(`${BASE}?tab=seasonality`);
+      expect(root.querySelector('fc-stats-view')).toBeNull();
+      expect(root.querySelector('fc-stats-seasonality')).not.toBeNull();
+      expect(root.querySelector('fc-stats-filter-bar fc-select.period')).toBeNull();
+      backend()
+        .expectOne(STATS_VIEW_URL)
+        .flush(statsStreamText(viewAnswer('yearSeasonality', null)));
+      await settle();
+      await harness.navigateByUrl(`${BASE}?tab=payments&vs=off`);
+      await settle();
+      expect(root.querySelector('fc-stats-seasonality')).toBeNull();
+      expect(root.querySelector('fc-stats-filter-bar fc-select.period')).not.toBeNull();
+      backend()
+        .expectOne(STATS_QUERY_URL)
+        .flush(statsStreamText(statsAnswer({})));
+      await settle();
+    });
+  });
+
   it('opens on the stores for a tab that does not exist', async () => {
-    const { request, root } = await open(`${BASE}?tab=nope`);
-    expect((request().request.body as { queries: { id: string }[] }).queries[0].id).toBe('places');
+    const { view, root } = await open(`${BASE}?tab=nope`);
+    expect(view().request.body).toMatchObject({ view: 'placesProfile' });
     expect(root.querySelector('[role=tab][aria-selected=true]')!.textContent!.trim()).toBe(
       'STATS.SALES.TAB.places',
     );
   });
 
   it('changes the tab in the URL and reads that tab', async () => {
-    const { root, view, settle, answer } = await open(BASE);
-    await answer(statsAnswer({}));
+    const { root, view, settle, answerTables } = await open(BASE);
+    await answerTables('placesProfile', statsAnswer({}));
     root
       .querySelectorAll<HTMLButtonElement>('[role=tab]')[1]
       .dispatchEvent(new MouseEvent('click', { bubbles: true }));

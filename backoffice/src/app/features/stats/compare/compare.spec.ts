@@ -236,7 +236,7 @@ describe('Compare', () => {
       .injector.get(StatsFilters);
     expect(filters.scope()).toBe('none');
     await page.answer();
-    await page.harness.navigateByUrl(`/groups/${STATS_GROUP}/stats/sales`);
+    await page.harness.navigateByUrl(`/groups/${STATS_GROUP}/stats/sales?tab=payments`);
     expect(filters.scope()).toBe('full');
     backend().match(`${API}/v1/groups/${STATS_GROUP}/stats/query/stream`);
     backend().match(`${API}/v1/groups/${STATS_GROUP}/stats/compare/stream`);

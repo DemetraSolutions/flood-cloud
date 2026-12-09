@@ -245,6 +245,14 @@ describe('StatsFormat', () => {
       backend().expectOne(`${API}${URL}`).flush({ data: [] });
     });
 
+    it('names a room by its current name, by its id without one, and says when a sale has none', async () => {
+      const { format } = await open();
+      expect(format.dimension('room', { room: 'r1', roomLabel: 'Sala' })).toBe('Sala');
+      expect(format.dimension('room', { room: 'r1', roomLabel: null })).toBe('r1');
+      expect(format.dimension('room', { room: null })).toBe('[STATS.ROOM.NONE]');
+      backend().expectOne(`${API}${URL}`).flush({ data: [] });
+    });
+
     it('names a device with the name copied in the sale, and none without a device', async () => {
       const { format } = await open();
       expect(format.dimension('device', { device: 'd1', deviceLabel: 'Cassa 1' })).toBe('Cassa 1');

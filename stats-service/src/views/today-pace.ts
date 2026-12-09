@@ -1,5 +1,6 @@
 import { OTHERS } from '../semantic/compile.ts';
 import type { QueryResult } from '../semantic/execute.ts';
+import { round2 } from './fields.ts';
 import type { ViewRow } from './fields.ts';
 import { hourOf } from './heat.ts';
 import { enumParams } from './params.ts';
@@ -103,11 +104,6 @@ function sumOf(list: Iterable<Sums>): Sums {
 /** The average of a list of sums (the list is not empty). */
 function averageOf(list: readonly Sums[]): Sums {
   return scaled(sumOf(list), list.length);
-}
-
-/** A number rounded to two decimals (cents for the amounts). */
-function round2(value: number): number {
-  return Math.round(value * 100) / 100;
 }
 
 /**
@@ -266,14 +262,15 @@ const byHour = { id: 'byHour', measures: [...ADDITIVE_MEASURES], dimensions: ['h
 
 /** The reads of the days before today: the same weekday 1 to 4 weeks back, cut at the hour of today, then the same days whole. */
 const READS: readonly TodayRead[] = Object.freeze([
-  ...Array.from({ length: REFERENCE_WEEKS }, (_, index): TodayRead => ({ id: `cut${String(index + 1)}`, weeksBack: index + 1, whole: false, queries: [perPlace] })),
-  ...Array.from({ length: REFERENCE_WEEKS }, (_, index): TodayRead => ({ id: `whole${String(index + 1)}`, weeksBack: index + 1, whole: true, queries: [perPlace, byHour] })),
+  ...Array.from({ length: REFERENCE_WEEKS }, (_, index): TodayRead => ({ id: `cut${String(index + 1)}`, reference: 'previous', weeksBack: index + 1, whole: false, queries: [perPlace] })),
+  ...Array.from({ length: REFERENCE_WEEKS }, (_, index): TodayRead => ({ id: `whole${String(index + 1)}`, reference: 'previous', weeksBack: index + 1, whole: true, queries: [perPlace, byHour] })),
 ]);
 
 /** The view `todayPace`: the day in progress against the average of the same weekday of the last four weeks, with a projection of the end of the day. */
 export const TODAY_PACE_VIEW: TodayView = {
   id: 'todayPace',
   sides: 'today',
+  period: 'today',
   params: enumParams({}),
   filters: { allowed: [] },
   tables: false,

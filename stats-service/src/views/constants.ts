@@ -24,6 +24,18 @@ export const HOURS_MAX_PLACES = 12;
 /** Days of the moving average of the daily sold (`movingAverage` of `sales/sales-views.ts`). */
 export const MOVING_AVERAGE_WINDOW = 7;
 
+/** How far from the average of its weekday a day must sell, as a fraction of that average, to be an anomaly (decided with the user: 30%; the backoffice shows it from the result). */
+export const ANOMALY_THRESHOLD = 0.3;
+
+/** Days of a weekday with sales a period needs for the average of that weekday to be worth comparing a day with. */
+export const ANOMALY_MIN_DAYS = 4;
+
+/** Most anomalies the daily view lists (the ones that deviate the most). */
+export const MAX_ANOMALIES = 50;
+
+/** Most stores the profile of the places draws (`MAX_LIMIT` of the query by place). */
+export const PROFILE_MAX_PLACES = 1000;
+
 /** The measures of the heat map, in the order of the page (`HEAT_MEASURES` of `time-slots/time-slots-views.ts`). */
 export const HEAT_MEASURES = ['revenue', 'salesCount', 'averageTicket', 'covers', 'averagePerCover'] as const;
 

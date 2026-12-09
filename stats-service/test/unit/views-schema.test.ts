@@ -200,7 +200,7 @@ test('an invalid query or fixed filter of a view is a defect of the server (a pl
   assert.deepEqual(issuesOf({ view: 'abc', period: 'nope' }, [sound]), [{ field: 'period', issue: 'unknown' }]);
 });
 
-const OPTIONAL = ['placeHours', 'shareSeries', 'salesByDay', 'gamesBalance', 'tgmTrend'] as const;
+const OPTIONAL = ['placeHours', 'shareSeries', 'salesByDay', 'gamesBalance', 'tgmTrend', 'placesProfile'] as const;
 const NO_REFERENCE = ['operatorAttention', 'weekdayHourHeat', 'abc', 'margins'] as const;
 const REFERENCED = (request: ReturnType<typeof parseViewRequest>): ReferencedViewRequest => request as ReferencedViewRequest;
 
@@ -243,17 +243,20 @@ test('a view of one period never takes the two sides: a and b are unknown, the p
 });
 
 test('the raw results of the page (tables): accepted only by the views that read them, as a boolean, and then they are the queries of the page', () => {
-  for (const id of ['placeHours', 'shareSeries', 'salesByDay'] as const) {
+  for (const id of ['placeHours', 'shareSeries', 'salesByDay', 'placesProfile'] as const) {
     assert.equal(one({ view: id, period: 'today' }).tables, false, id);
     assert.equal(one({ view: id, period: 'today', tables: false }).tables, false, id);
     const on = one({ view: id, period: 'today', tables: true });
     assert.equal(on.tables, true, id);
-    assert.deepEqual(on.request.queries.length, id === 'placeHours' ? 3 : id === 'shareSeries' ? 8 : 1, id);
+    assert.deepEqual(on.request.queries.length, id === 'placeHours' || id === 'placesProfile' ? 3 : id === 'shareSeries' ? 8 : 1, id);
     assert.equal(REFERENCED(parseViewRequest({ view: id, period: 'today', reference: 'previous', tables: true })).tables, true, id);
     assert.deepEqual(issuesOf({ view: id, period: 'today', tables: 'yes' }), [{ field: 'tables', issue: 'type' }], id);
     assert.deepEqual(issuesOf({ view: id, period: 'today', tables: 1 }), [{ field: 'tables', issue: 'type' }], id);
   }
   assert.equal(one({ view: 'shareSeries', period: 'today', tables: true, params: { mix: 'orderChannels' } }).request.queries.length, 3);
+  assert.equal(one({ view: 'shareSeries', period: 'today', tables: true, params: { mix: 'documentTypes' } }).request.queries.length, 1);
+  assert.deepEqual(one({ view: 'placesProfile', period: 'today', tables: true }).request.queries.map((query) => query.id), ['places', 'creditNotes', 'byLine']);
+  assert.deepEqual(one({ view: 'placesProfile', period: 'today' }).request.queries.map((query) => query.id), ['bySale', 'byLine']);
   // present at all (even false) it is unknown for the views that keep their results to themselves
   for (const id of ['operatorAttention', 'weekdayHourHeat', 'gamesBalance', 'tgmTrend', 'abc', 'margins']) {
     for (const tables of [true, false, 'x', null]) {

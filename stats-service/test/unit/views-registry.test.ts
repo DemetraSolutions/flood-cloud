@@ -28,7 +28,7 @@ function paramChoices(view: ViewDefinition): ViewParams[] {
 /** Every set of queries a view may read. */
 const queriesOf = (view: ViewDefinition): Array<readonly Record<string, unknown>[]> => paramChoices(view).flatMap((params) => [view.queries(params, false), view.queries(params, true)]);
 
-test('the registry: twelve views with distinct ids, found by id only', () => {
+test('the registry: fourteen views with distinct ids, found by id only', () => {
   assert.deepEqual(
     VIEWS.map((view) => [view.id, view.sides]),
     [
@@ -44,6 +44,8 @@ test('the registry: twelve views with distinct ids, found by id only', () => {
       ['gamesBalance', 'one'],
       ['tgmTrend', 'one'],
       ['todayPace', 'today'],
+      ['placesProfile', 'one'],
+      ['yearSeasonality', 'today'],
     ],
   );
   assert.equal(new Set(VIEWS.map((view) => view.id)).size, VIEWS.length);
@@ -60,6 +62,7 @@ test('the registry: twelve views with distinct ids, found by id only', () => {
       ['salesByDay', 'optional', true],
       ['gamesBalance', 'optional', false],
       ['tgmTrend', 'optional', false],
+      ['placesProfile', 'optional', true],
     ],
   );
   assert.equal(viewOf('margins'), VIEWS[1]);
@@ -212,7 +215,7 @@ test('the catalog lists the views and the schema of their body, one per view, wi
   );
   assert.deepEqual(
     entries.map((entry) => entry.required),
-    [['view'], ['view'], ['view', 'reference'], ['view', 'a', 'b'], ['view'], ['view'], ['view'], ['view'], ['view'], ['view'], ['view'], ['view']],
+    [['view'], ['view'], ['view', 'reference'], ['view', 'a', 'b'], ['view'], ['view'], ['view'], ['view'], ['view'], ['view'], ['view'], ['view'], ['view'], ['view']],
   );
   // a view of one period that admits a reference publishes it, never required; the others do not publish it
   assert.deepEqual(
@@ -225,11 +228,18 @@ test('the catalog lists the views and the schema of their body, one per view, wi
   assert.deepEqual(Object.keys((sides['a']?.properties?.['filters'] as { properties: object }).properties), ['operators']);
   assert.ok('reference' in (sides['a']?.properties ?? {}) && !('reference' in (sides['b']?.properties ?? {})));
   // the view of the day in progress publishes only the places and the parameters: no period, hours, reference or sides
-  const today = entries.at(-1);
-  assert.equal(today?.properties['view']?.const, 'todayPace');
-  assert.deepEqual(Object.keys(today?.properties ?? {}), ['view', 'params', 'places']);
-  assert.equal((today as { additionalProperties?: boolean }).additionalProperties, false);
-  assert.equal(it.views.at(-1)?.sides, 'today');
+  for (const id of ['todayPace', 'yearSeasonality']) {
+    const today = entries.find((entry) => entry.properties['view']?.const === id);
+    assert.deepEqual(Object.keys(today?.properties ?? {}), ['view', 'params', 'places'], id);
+    assert.equal((today as { additionalProperties?: boolean }).additionalProperties, false, id);
+    assert.equal(it.views.find((view) => view.id === id)?.sides, 'today', id);
+  }
+  // the mix of the shares publishes the document types
+  const shares = entries.find((entry) => entry.properties['view']?.const === 'shareSeries');
+  assert.deepEqual((shares?.properties['params'] as { properties: { mix: { enum: string[] } } }).properties.mix.enum, ['payments', 'orderChannels', 'documentTypes']);
+  // the period only the server asks for is never published
+  assert.ok(!JSON.stringify(schema).includes('last12Months'));
+  assert.ok(!JSON.stringify(it).includes('last12Months'));
   const text = JSON.stringify(schema);
   for (const word of ['tables', 'source', 'customers', 'crm']) {
     assert.ok(!text.toLowerCase().includes(word), word);

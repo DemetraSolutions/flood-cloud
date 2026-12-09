@@ -699,6 +699,8 @@ describe('get_view', () => {
       ['gamesBalance', { lines: list(6) }, 6],
       ['tgmTrend', { periods: list(12), games: list(12), kinds: list(3) }, 12],
       ['todayPace', { hours: list(14), today: { revenue: 1 }, referenceDays: list(4) }, 14],
+      ['placesProfile', { points: list(7), medians: { salesCount: 1 } }, 7],
+      ['yearSeasonality', { months: list(12), totals: { value: 1 } }, 12],
       ['shareSeries', { series: 'x' }, 0],
       ['abc', {}, 0],
       ['abc', { lines: 'x' }, 0],

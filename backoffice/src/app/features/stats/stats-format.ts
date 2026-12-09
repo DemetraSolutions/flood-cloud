@@ -425,6 +425,8 @@ export class StatsFormat {
         return value === null
           ? this.i18n.t('STATS.INVOICE_METHOD.NONE')
           : this.code(dimension, String(value));
+      case 'room':
+        return value === null ? this.i18n.t('STATS.ROOM.NONE') : (name ?? String(value));
       case 'timeSlot':
         return value === null ? this.i18n.t('STATS.TIME_SLOT.OUTSIDE') : String(value);
       case 'device':

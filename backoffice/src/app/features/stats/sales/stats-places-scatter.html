@@ -1,0 +1,18 @@
+<fc-stats-model-card guide="sales.placesScatter" [title]="title()" [ready]="profile() !== null">
+  @if (profile()) {
+    <p class="note">{{ 'STATS.PLACES_SCATTER.NOTE' | t }}</p>
+    <fc-chart
+      class="chart"
+      kind="scatter"
+      height="24rem"
+      [categories]="chart().categories"
+      [series]="chart().series"
+      [guides]="guides()"
+      [label]="title()"
+      [format]="quantity"
+    />
+    @if (truncated()) {
+      <p class="note">{{ 'STATS.PLACES_SCATTER.TRUNCATED' | t }}</p>
+    }
+  }
+</fc-stats-model-card>

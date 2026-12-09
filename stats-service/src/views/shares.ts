@@ -17,7 +17,7 @@ import { VIEW_TEXTS } from './texts.ts';
 export const SHARE_MAX_CELLS = 20_000;
 
 /** What the mix is made of. */
-export type ShareMix = 'payments' | 'orderChannels';
+export type ShareMix = 'payments' | 'orderChannels' | 'documentTypes';
 
 /** The calendar dimension of the series: the granularity the page asks for. */
 export type ShareGrain = 'day' | 'week' | 'month';
@@ -61,6 +61,7 @@ export const SHARE_SERIES: Readonly<Record<ShareMix, readonly SeriesSpec[]>> = {
     { query: 'typeTime', dimension: 'paymentType', measure: 'revenue' },
   ],
   orderChannels: [{ query: 'channelTime', dimension: 'orderChannel', measure: 'revenue' }],
+  documentTypes: [{ query: 'documentTypeTime', dimension: 'documentType', measure: 'revenue' }],
 };
 
 /** The query by period and dimension of a series, at the granularity asked for. */
@@ -132,13 +133,13 @@ export function shareSeriesOf(result: QueryResult, time: string, dimension: stri
   };
 }
 
-/** The view `shareSeries`: one period (or with a reference), the mix of the payments or of the order channels over time at a granularity. */
+/** The view `shareSeries`: one period (or with a reference), the mix of the payments, of the order channels or of the document types over time at a granularity. */
 export const SHARE_VIEW: OnePeriodView = {
   id: 'shareSeries',
   sides: 'one',
   reference: 'optional',
   params: enumParams({
-    mix: { values: ['payments', 'orderChannels'], default: 'payments', description: 'What is shared: the payments (by method and by type) or the orders (by channel).' },
+    mix: { values: ['payments', 'orderChannels', 'documentTypes'], default: 'payments', description: 'What is shared: the payments (by method and by type), the orders (by channel) or the sales (by document type).' },
     grain: { values: ['day', 'week', 'month'], default: 'day', description: 'The periods the mix is cut in.' },
   }),
   filters: { allowed: [] },
@@ -146,7 +147,7 @@ export const SHARE_VIEW: OnePeriodView = {
   queries: (params: ViewParams, tables) => {
     const grain = params['grain'] as ShareGrain;
     const mix = params['mix'] as ShareMix;
-    if (tables) {
+    if (tables && mix !== 'documentTypes') {
       return mix === 'payments' ? paymentsPage(grain) : channelsPage(grain);
     }
     return SHARE_SERIES[mix].map((spec) => seriesQuery(spec, grain));
@@ -160,6 +161,6 @@ export const SHARE_VIEW: OnePeriodView = {
   // the periods of a series are the longest list of the result
   maxLines: 1000,
   maxCells: SHARE_MAX_CELLS,
-  guides: ['payments.methodShare', 'payments.channelShare', 'channels.mix'],
+  guides: ['payments.methodShare', 'payments.channelShare', 'channels.mix', 'sales.typesOverTime'],
   ...VIEW_TEXTS.shareSeries,
 };

@@ -66,7 +66,7 @@ test('the registry is valid: unique well-formed ids, both languages, related gui
 
 test('the registry has the glossary and the guides of every statistics page', () => {
   assert.equal(GLOSSARY_GUIDES.length, 15);
-  assert.equal(GUIDES.length, 135);
+  assert.equal(GUIDES.length, 144);
   assert.deepEqual(
     SALES_GUIDES.map((one) => one.id),
     [
@@ -80,6 +80,15 @@ test('the registry has the glossary and the guides of every statistics page', ()
       'sales.discountForms',
       'sales.discountsByPlace',
       'sales.discountsByOperator',
+      'sales.weekdayProfile',
+      'sales.anomalies',
+      'sales.seasonality',
+      'sales.placesScatter',
+      'sales.itemsPerSale',
+      'sales.typesOverTime',
+      'sales.rooms',
+      'sales.coversBySlot',
+      'sales.roomSlot',
     ],
   );
   assert.equal(PAYMENTS_GUIDES.length, 15);

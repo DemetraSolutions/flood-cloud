@@ -468,7 +468,9 @@ export interface ServerViewSpec {
     | 'salesByDay'
     | 'gamesBalance'
     | 'tgmTrend'
-    | 'todayPace';
+    | 'todayPace'
+    | 'placesProfile'
+    | 'yearSeasonality';
   readonly params?: Readonly<Record<string, string>>;
   /** The granularity of the page (`day`, `week`, `month`) is sent as the parameter `grain`. */
   readonly grain?: true;
@@ -523,6 +525,7 @@ const NONE_TEXTS: Partial<Record<StatsDimension, string>> = {
   customer: 'STATS.CUSTOMER.NONE',
   winProduct: 'STATS.WIN_PRODUCT.NONE',
   productType: 'STATS.PRODUCT_TYPE.OTHER',
+  room: 'STATS.ROOM.NONE',
 };
 
 /** Whether a computed column is a ratio of a sum, which the file cannot say (it has `of` over `per` only). */
@@ -564,6 +567,7 @@ export const UNNAMED_TEXTS: Partial<Record<StatsDimension, string>> = {
   department: 'STATS.DEPARTMENT.UNNAMED',
   customer: 'STATS.CUSTOMER.UNNAMED',
   winProduct: 'STATS.WIN_PRODUCT.DELETED',
+  room: 'STATS.ROOM.UNNAMED',
 };
 
 /** The texts of the raw values of a dimension column, `undefined` when its values show as they are. */

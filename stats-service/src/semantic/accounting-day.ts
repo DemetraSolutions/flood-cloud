@@ -212,11 +212,16 @@ export function resolveDayStart(placeValue: unknown, groupValue: unknown): DaySt
 
 /** The relative periods the server resolves, per place, from the accounting day it is now. */
 export const PERIODS = ['today', 'yesterday', 'thisWeek', 'lastWeek', 'thisMonth', 'previousMonth', 'thisYear'] as const;
-/** A relative period of a query. */
-export type PeriodName = (typeof PERIODS)[number];
+/**
+ * The relative periods only the server asks for, in the views whose days it fixes: no client can name them (a request with one is refused as an unknown `period`).
+ * `last12Months` is the month in progress and the eleven before it, whole months, from the first day of the oldest to the last day of the one in progress.
+ */
+export const INTERNAL_PERIODS = ['last12Months'] as const;
+/** A relative period: the ones a client may ask for ({@link PERIODS}) and the ones only the server asks for ({@link INTERNAL_PERIODS}). */
+export type PeriodName = (typeof PERIODS)[number] | (typeof INTERNAL_PERIODS)[number];
 
 /** Most accounting days a relative period may span (a month of 31 days, a leap year of 366). */
-export const PERIOD_MAX_DAYS: Readonly<Record<PeriodName, number>> = Object.freeze({ today: 1, yesterday: 1, thisWeek: 7, lastWeek: 7, thisMonth: 31, previousMonth: 31, thisYear: 366 });
+export const PERIOD_MAX_DAYS: Readonly<Record<PeriodName, number>> = Object.freeze({ today: 1, yesterday: 1, thisWeek: 7, lastWeek: 7, thisMonth: 31, previousMonth: 31, thisYear: 366, last12Months: 366 });
 
 /**
  * The accounting day a place is in at an instant: the day whose opening is at or before the instant and the next opening after it
@@ -237,7 +242,7 @@ export function currentAccountingDay(nowMs: number, dayStart: number, timeZone: 
 }
 
 /**
- * The calendar days of a relative period around an accounting day: the weeks run from Monday to Sunday (ISO), the months and the year are the calendar ones.
+ * The calendar days of a relative period around an accounting day: the weeks run from Monday to Sunday (ISO), the months and the year are the calendar ones; `last12Months` runs from the first day of the month eleven months back to the last day of the current one.
  *
  * @param period The relative period.
  * @param day The current accounting day `YYYY-MM-DD`.
@@ -267,5 +272,7 @@ export function resolvePeriod(period: PeriodName, day: string): { from: string; 
       return monthSpan(-1);
     case 'thisYear':
       return { from: `${String(year).padStart(4, '0')}-01-01`, to: `${String(year).padStart(4, '0')}-12-31` };
+    case 'last12Months':
+      return { from: monthSpan(-11).from, to: monthSpan(0).to };
   }
 }

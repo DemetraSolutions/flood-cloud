@@ -32,22 +32,22 @@ const result = (rows: Array<Record<string, unknown>>): QueryResult => ({ rows, t
 const meta = (from: string, cut?: string): QueryMeta => ({ source: 'raw', timezone: 'Europe/Rome', places: [], period: { from, to: from }, range: null, um: false, ...(cut === undefined ? {} : { cut }) });
 
 test('the view of the day in progress: the keys it admits and the reads the server fixes', () => {
-  assert.equal(VIEWS.at(-1), TODAY_PACE_VIEW);
+  assert.ok(VIEWS.includes(TODAY_PACE_VIEW));
   const parsed = parseViewRequest({ view: 'todayPace' }) as TodayViewRequest;
   assert.equal(parsed.sides, 'today');
   assert.equal(parsed.tables, false);
   assert.equal(parsed.request.period, 'today');
   assert.deepEqual(
-    parsed.reads.map((read) => [read.id, read.weeksBack, read.whole, read.request.reference, read.request.period, read.request.queries.map((query) => query.id)]),
+    parsed.reads.map((read) => [read.id, read.weeksBack, read.whole, read.request.reference, read.reference, read.request.period, read.request.queries.map((query) => query.id)]),
     [
-      ['cut1', 1, false, 'previous', undefined, ['perPlace']],
-      ['cut2', 2, false, 'previous', undefined, ['perPlace']],
-      ['cut3', 3, false, 'previous', undefined, ['perPlace']],
-      ['cut4', 4, false, 'previous', undefined, ['perPlace']],
-      ['whole1', 1, true, 'previous', undefined, ['perPlace', 'byHour']],
-      ['whole2', 2, true, 'previous', undefined, ['perPlace', 'byHour']],
-      ['whole3', 3, true, 'previous', undefined, ['perPlace', 'byHour']],
-      ['whole4', 4, true, 'previous', undefined, ['perPlace', 'byHour']],
+      ['cut1', 1, false, 'previous', 'previous', undefined, ['perPlace']],
+      ['cut2', 2, false, 'previous', 'previous', undefined, ['perPlace']],
+      ['cut3', 3, false, 'previous', 'previous', undefined, ['perPlace']],
+      ['cut4', 4, false, 'previous', 'previous', undefined, ['perPlace']],
+      ['whole1', 1, true, 'previous', 'previous', undefined, ['perPlace', 'byHour']],
+      ['whole2', 2, true, 'previous', 'previous', undefined, ['perPlace', 'byHour']],
+      ['whole3', 3, true, 'previous', 'previous', undefined, ['perPlace', 'byHour']],
+      ['whole4', 4, true, 'previous', 'previous', undefined, ['perPlace', 'byHour']],
     ],
   );
   assert.deepEqual(parsed.request.queries.map((query) => query.id), ['perPlace', 'byHour']);
