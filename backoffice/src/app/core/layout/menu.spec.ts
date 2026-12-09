@@ -93,6 +93,7 @@ describe('visibleMenu', () => {
       'warehouse',
       'stats',
       'table-states',
+      'rooms-log',
       'crm',
       'promotions',
       'tools',
@@ -197,6 +198,30 @@ describe('visibleMenu', () => {
     expect(idsFor(allowAll, (f) => f !== 'rooms', true)).not.toContain('table-states');
     expect(idsFor(allowAll, allowAll, false)).not.toContain('table-states');
     expect(GROUP_TARGETS.has('table-states')).toBe(true);
+  });
+
+  it('shows the rooms log only with roomsLog:read, the rooms feature and a working group, after the state of the tables', () => {
+    expect(MENU.find((i) => i.id === 'rooms-log')).toMatchObject({
+      labelKey: 'MENU.ROOMS_LOG',
+      route: '/groups',
+      groupPath: 'rooms-log',
+      permission: 'roomsLog:read',
+      feature: 'rooms',
+      requiresGroup: true,
+    });
+    const idsFor = (
+      can: (p: string) => boolean,
+      feature: (f: string) => boolean,
+      hasGroup: boolean,
+    ) => ids(visibleMenu(MENU, can, feature, undefined, hasGroup));
+    const all = idsFor(allowAll, allowAll, true);
+    expect(all.indexOf('rooms-log')).toBe(all.indexOf('table-states') + 1);
+    expect(idsFor((p) => p === 'roomsLog:read', allowAll, true)).toContain('rooms-log');
+    expect(idsFor((p) => p !== 'roomsLog:read', allowAll, true)).not.toContain('rooms-log');
+    expect(idsFor((p) => p === 'tableStates:read', allowAll, true)).not.toContain('rooms-log');
+    expect(idsFor(allowAll, (f) => f !== 'rooms', true)).not.toContain('rooms-log');
+    expect(idsFor(allowAll, allowAll, false)).not.toContain('rooms-log');
+    expect(GROUP_TARGETS.has('rooms-log')).toBe(true);
   });
 
   it('shows the statistics only with stats:read and a working group, with a child per page', () => {
@@ -914,6 +939,7 @@ describe('visibleMenu', () => {
       'warehouse',
       'stats',
       'table-states',
+      'rooms-log',
       'crm',
       'promotions',
     ];

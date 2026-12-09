@@ -1,0 +1,159 @@
+<fc-page-header [heading]="'ROOMS_LOG.TITLE' | t" helpId="rooms-log">
+  <ng-container fcPageActions>
+    <button
+      fc-button
+      variant="secondary"
+      type="button"
+      [loading]="entries.isLoading()"
+      (click)="refresh()"
+    >
+      {{ 'ROOMS_LOG.REFRESH' | t }}
+    </button>
+    <button
+      fc-button
+      variant="secondary"
+      type="button"
+      [loading]="downloading()"
+      [disabled]="problem() !== null"
+      (click)="download()"
+    >
+      {{ 'ROOMS_LOG.EXPORT' | t }}
+    </button>
+  </ng-container>
+</fc-page-header>
+<p class="hint">{{ 'ROOMS_LOG.HINT' | t }}</p>
+<p
+  class="download-status"
+  role="status"
+  [class.visually-hidden]="downloadStatus() === ''"
+  [class.failed]="downloadError() !== null"
+>
+  {{ downloadStatus() }}
+</p>
+
+<form class="filters" role="search" novalidate (submit)="$event.preventDefault()">
+  <fc-text-field
+    type="datetime-local"
+    [label]="'ROOMS_LOG.FILTER.FROM' | t"
+    [value]="fromText()"
+    (valueChange)="onPeriod('from', $event)"
+  />
+  <fc-text-field
+    type="datetime-local"
+    [label]="'ROOMS_LOG.FILTER.TO' | t"
+    [value]="toText()"
+    [hint]="'ROOMS_LOG.FILTER.PERIOD_HINT' | t"
+    [error]="periodMessage()"
+    (valueChange)="onPeriod('to', $event)"
+  />
+  @if (showCompanyFilter()) {
+    <fc-select
+      [label]="'ROOMS_LOG.FILTER.COMPANY' | t"
+      [placeholder]="'ROOMS_LOG.FILTER.ALL_COMPANIES' | t"
+      [options]="companyOptions()"
+      [value]="companyValue()"
+      (valueChange)="onCompany($event)"
+    />
+  }
+  <fc-select
+    [label]="'ROOMS_LOG.FILTER.PLACE' | t"
+    [placeholder]="'ROOMS_LOG.FILTER.ALL_PLACES' | t"
+    [options]="placeOptions()"
+    [value]="placeValue()"
+    (valueChange)="onPlace($event)"
+  />
+  <fc-select
+    [label]="'ROOMS_LOG.FILTER.ROOM' | t"
+    [placeholder]="'ROOMS_LOG.FILTER.ALL_ROOMS' | t"
+    [hint]="placeValue() === '' ? ('ROOMS_LOG.FILTER.ROOM_HINT' | t) : null"
+    [options]="roomOptions()"
+    [value]="roomValue()"
+    [disabled]="placeValue() === ''"
+    (valueChange)="onRoom($event)"
+  />
+  <fc-select
+    [label]="'ROOMS_LOG.FILTER.TABLE' | t"
+    [placeholder]="'ROOMS_LOG.FILTER.ALL_TABLES' | t"
+    [hint]="placeValue() === '' ? ('ROOMS_LOG.FILTER.TABLE_HINT' | t) : null"
+    [options]="tableOptions()"
+    [value]="tableValue()"
+    [disabled]="placeValue() === ''"
+    (valueChange)="onFilter({ tableId: $event || null })"
+  />
+  @if (showOperatorFilter()) {
+    <fc-select
+      [label]="'ROOMS_LOG.FILTER.OPERATOR' | t"
+      [placeholder]="'ROOMS_LOG.FILTER.ALL_OPERATORS' | t"
+      [options]="operatorOptions()"
+      [value]="operatorValue()"
+      (valueChange)="onFilter({ operatorId: $event || null })"
+    />
+  }
+  <fc-select
+    [label]="'ROOMS_LOG.FILTER.OPERATION' | t"
+    [placeholder]="'ROOMS_LOG.FILTER.ALL_OPERATIONS' | t"
+    [options]="operationOptions()"
+    [value]="operationValue()"
+    (valueChange)="onFilter({ operation: $event || null })"
+  />
+</form>
+
+@if (problem() !== null) {
+  <fc-error-state
+    [title]="'ROOMS_LOG.PERIOD.TITLE' | t"
+    [message]="periodMessage()"
+    [retryable]="false"
+  />
+} @else if (entries.error()) {
+  <fc-error-state
+    [title]="'ROOMS_LOG.LOAD_ERROR' | t"
+    [message]="errorMessage()"
+    [requestId]="loadError()?.requestId ?? null"
+    (retry)="refresh()"
+  />
+} @else {
+  <fc-data-table
+    [caption]="'ROOMS_LOG.TITLE' | t"
+    [columns]="columns()"
+    [rows]="rows()"
+    [rowKey]="rowKey"
+    [rowHeader]="'date'"
+    [loading]="entries.isLoading()"
+    [emptyTitle]="'ROOMS_LOG.EMPTY' | t"
+    [emptyMessage]="'ROOMS_LOG.EMPTY_MESSAGE' | t"
+  >
+    <ng-template fcCell="operation" let-row>
+      <fc-status-badge [tone]="tone(row)">{{ operationLabel(row) }}</fc-status-badge>
+    </ng-template>
+    <ng-template fcCell="status" let-row>
+      @let state = statusText(row);
+      @if (state !== null) {
+        <fc-status-badge [tone]="statusTone(row)">{{ state }}</fc-status-badge>
+      } @else {
+        {{ dash }}
+      }
+    </ng-template>
+    <ng-template fcCell="details" let-row>
+      @let lines = details(row);
+      @if (lines.length > 0) {
+        <ul class="details">
+          @for (line of lines; track $index) {
+            <li>{{ line }}</li>
+          }
+        </ul>
+      } @else {
+        {{ dash }}
+      }
+    </ng-template>
+  </fc-data-table>
+
+  <fc-cursor-paginator
+    [limit]="pageSize()"
+    [nextCursor]="nextCursor()"
+    [hasPrevious]="cursorStack().length > 0"
+    [loading]="entries.isLoading()"
+    (previousPage)="onPrevious()"
+    (nextPage)="onNext($event)"
+    (limitChange)="onLimit($event)"
+  />
+}

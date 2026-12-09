@@ -67,6 +67,7 @@ export const PERMISSIONS = Object.freeze({
   CRM_MANAGE: 'crm:manage',
   CRM_TAG: 'crm:tag',
   ACTIVITY_LOG_READ: 'activityLog:read',
+  ROOMS_LOG_READ: 'roomsLog:read',
   SESSIONS_READ: 'sessions:read',
   SESSIONS_REVOKE: 'sessions:revoke',
   PROFILE_READ: 'profile:read',

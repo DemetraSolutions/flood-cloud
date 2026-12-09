@@ -124,7 +124,8 @@ describe('the repository of the state of the tables', () => {
       'modules/table-states/table-states.repository.ts',
       'shared/legacy-write/companies-places.writer.ts',
     ]);
-    assert.deepEqual(importers, ['modules/table-states/table-states.repository.ts']);
+    // The rooms log (read only) reads the names of the rooms of its places the same way.
+    assert.deepEqual(importers.sort(), ['modules/rooms-log/rooms-log.repository.ts', 'modules/table-states/table-states.repository.ts']);
   });
 });
 

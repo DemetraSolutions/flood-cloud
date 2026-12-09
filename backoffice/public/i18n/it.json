@@ -124,7 +124,8 @@
     "DOCUMENTS_RECEIPTS_INVOICES": "Corrispettivi e fatture",
     "DEFERRED_INVOICES": "Fatture differite",
     "WAREHOUSE_STOCK_AT_DATE": "Inventario a data",
-    "WAREHOUSE_MOVEMENTS_PRINT": "Stampa movimenti"
+    "WAREHOUSE_MOVEMENTS_PRINT": "Stampa movimenti",
+    "ROOMS_LOG": "Registro sale"
   },
   "THEME": {
     "SYSTEM": "Automatico (segue il sistema)",
@@ -4664,6 +4665,13 @@
       "P2": "Dopo l'azzeramento l'inventario a una data precedente non si può più ricostruire. I costi non cambiano.",
       "P3": "Per confermare scrivi il nome del deposito. Finché dura, le scritture manuali sul deposito sono bloccate.",
       "P4": "Puoi chiudere la pagina: il lavoro prosegue e riaprendola ne vedi l'avanzamento. Se un azzeramento non riesce, lo storico dice dove si è fermato: dopo un errore nel ricalcolo delle giacenze, un nuovo azzeramento dello stesso deposito completa l'operazione."
+    },
+    "ROOMS_LOG": {
+      "TITLE": "Registro sale",
+      "P1": "Qui vedi **che cosa hanno fatto gli operatori ai tavoli**: cancellazioni di tavoli e prodotti, cambi di prezzo e di quantità, sconti sul totale, richieste di preconto, spostamenti di prodotti. È di sola lettura.",
+      "P2": "Scegli il **periodo** (di solito oggi; al massimo 31 giorni per ricerca) e, se serve, azienda, punto vendita, sala, tavolo, operatore ed evento. I filtri restano nell'indirizzo della pagina. Con **Esporta CSV** scarichi le righe con gli stessi filtri.",
+      "P3": "Il registro lo scrivono le casse, **solo se il punto vendita ha i log attivi**, e si conserva circa 30 giorni: un periodo vuoto non significa che non sia successo nulla.",
+      "P4": "La pagina non si aggiorna da sola: usa **Aggiorna**. Gli orari sono nel fuso del tuo browser. Il significato di ogni evento è nel manuale."
     }
   },
   "DEFERRED_INVOICES": {
@@ -8843,7 +8851,8 @@
       "PLACES_TRASH": "Si trova nel menu «Azioni» di un punto vendita",
       "IMPORT_PART": "Si trova nella parte «Importa» della pagina",
       "DOCUMENTS_PASSIVE_UPLOAD": "Apri l'elenco e usa il pulsante «Carica fattura»",
-    "WAREHOUSE_LOAD_XML": "Apri il nuovo movimento, scheda «Carico», e usa «Importa da fattura elettronica»"
+      "WAREHOUSE_LOAD_XML": "Apri il nuovo movimento, scheda «Carico», e usa «Importa da fattura elettronica»",
+      "ROOMS_LOG_EXPORT": "Apri il registro e usa il pulsante «Esporta CSV»"
     }
   },
   "DOCUMENTS": {
@@ -10076,5 +10085,90 @@
         "MORE_PROBLEMS": "…e altri {count} problemi."
       }
     }
+  },
+  "ROOMS_LOG": {
+    "TITLE": "Registro sale",
+    "HINT": "Che cosa hanno fatto gli operatori ai tavoli, come le casse lo hanno scritto: cancellazioni, cambi di prezzo e di quantità, sconti, spostamenti. Gli orari sono nel fuso del tuo browser. L'elenco non si aggiorna da solo: usa «Aggiorna».",
+    "REFRESH": "Aggiorna",
+    "EXPORT": "Esporta CSV",
+    "EXPORT_ACTION": "Esporta registro sale",
+    "DOWNLOADING": "Download del CSV in corso…",
+    "LOAD_ERROR": "Impossibile caricare il registro sale",
+    "TOO_SLOW": "Il server non ha risposto in tempo. Riprova tra poco o restringi i filtri.",
+    "EMPTY": "Nessun evento",
+    "EMPTY_MESSAGE": "Con questi filtri non ci sono eventi nel periodo. Le casse scrivono il registro solo se il punto vendita ha i log attivi.",
+    "PERIOD": {
+      "TITLE": "Periodo non valido",
+      "ORDER": "La data di fine deve essere dopo quella di inizio.",
+      "TOO_LONG": "Il periodo può durare al massimo 31 giorni.",
+      "REFUSED": "Il server non accetta il periodo scelto: la fine deve essere dopo l'inizio e il periodo può durare al massimo 31 giorni."
+    },
+    "FILTER": {
+      "FROM": "Da",
+      "TO": "A",
+      "PERIOD_HINT": "Al massimo 31 giorni.",
+      "COMPANY": "Azienda",
+      "ALL_COMPANIES": "Tutte le aziende",
+      "PLACE": "Punto vendita",
+      "ALL_PLACES": "Tutti i punti vendita",
+      "ROOM": "Sala",
+      "ALL_ROOMS": "Tutte le sale",
+      "ROOM_HINT": "Scegli un punto vendita per filtrare per sala.",
+      "TABLE": "Tavolo",
+      "ALL_TABLES": "Tutti i tavoli",
+      "TABLE_HINT": "Scegli un punto vendita per filtrare per tavolo.",
+      "OPERATOR": "Operatore",
+      "ALL_OPERATORS": "Tutti gli operatori",
+      "OPERATION": "Evento",
+      "ALL_OPERATIONS": "Tutti gli eventi"
+    },
+    "COLUMN": {
+      "DATE": "Data e ora",
+      "PLACE": "Punto vendita",
+      "OPERATOR": "Operatore",
+      "OPERATION": "Evento",
+      "LOCATION": "Sala / Tavolo",
+      "STATUS": "Stato del tavolo",
+      "DETAILS": "Dettagli",
+      "TOTAL": "Totale",
+      "CUSTOMER": "Cliente",
+      "MESSAGE": "Motivazione"
+    },
+    "OPERATION": {
+      "move_products": "Spostamento prodotti",
+      "delete_table": "Cancellazione tavolo",
+      "auto_delete_table": "Cancellazione automatica tavolo",
+      "delete_product": "Cancellazione prodotto",
+      "quantity_change": "Cambio quantità",
+      "price_change": "Cambio prezzo",
+      "request_prebilling": "Richiesta preconto",
+      "print_prebilling": "Stampa preconto",
+      "discount_on_total": "Sconto sul totale",
+      "unlock_table": "Sblocco tavolo",
+      "closing_table": "Chiusura tavolo",
+      "rework_sale": "Rielaborazione vendita",
+      "rework_sale_table": "Rielaborazione vendita del tavolo",
+      "delete_saved_checkout": "Cancellazione conto salvato",
+      "delivery_takeaway_delete": "Cancellazione consegna o asporto",
+      "delivery_takeaway_delete_product": "Cancellazione prodotto di consegna o asporto",
+      "table_reservation_delete": "Cancellazione prenotazione",
+      "sent_delete_product": "Cancellazione di prodotti già inviati",
+      "notsent_delete_product": "Cancellazione di prodotti non ancora inviati",
+      "NONE": "Evento non indicato"
+    },
+    "DETAIL": {
+      "PRODUCT": "Prodotto: {name}, quantità {quantity}, prezzo {price}",
+      "NO_PRODUCT_NAME": "senza nome",
+      "SENT": "inviato",
+      "NOT_SENT": "non inviato",
+      "MODIFICATION": "Valore modificato: {value}",
+      "DISCOUNT": "Sconto {percentage} ({value}) su {total}",
+      "MOVED": "Spostati: {products}",
+      "MOVED_PRODUCT": "{name} × {quantity}",
+      "MORE": "+{count} altri",
+      "RESERVATION": "Prenotazione dal {date}, {seats} coperti",
+      "DELIVERY": "Consegna del {date}, ordine {order}"
+    },
+    "TOO_MANY_ROWS": "Troppe righe da esportare (più di 50.000): restringi il periodo o i filtri."
   }
 }

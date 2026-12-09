@@ -369,6 +369,10 @@ import { createStoreContextService } from './modules/store-context/store-context
 import { createStoreKeysController } from './modules/store-keys/store-keys.controller.ts';
 import { createStoreKeysRepository } from './modules/store-keys/store-keys.repository.ts';
 import { createStoreKeysRoutes } from './modules/store-keys/store-keys.routes.ts';
+import { createRoomsLogController } from './modules/rooms-log/rooms-log.controller.ts';
+import { createRoomsLogRepository } from './modules/rooms-log/rooms-log.repository.ts';
+import { createRoomsLogRoutes } from './modules/rooms-log/rooms-log.routes.ts';
+import { createRoomsLogService } from './modules/rooms-log/rooms-log.service.ts';
 import { createTableStatesController } from './modules/table-states/table-states.controller.ts';
 import { createTableStatesRepository } from './modules/table-states/table-states.repository.ts';
 import { createTableStatesRoutes } from './modules/table-states/table-states.routes.ts';
@@ -1020,6 +1024,8 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
       ...createSalesInvoicingRoutes(salesInvoicing),
       // The state of the tables (step TV2): the open bills of the point of sale, read only, and the cleaning of the bills of one place.
       ...createTableStatesRoutes(createTableStatesController(createTableStatesService({ repository: createTableStatesRepository(databases), activityLog })), rules),
+      // The rooms log (read only): the legacy log of the operations on the tables, its list and its CSV export.
+      ...createRoomsLogRoutes(createRoomsLogController(createRoomsLogService({ repository: createRoomsLogRepository(databases) }), now), rules),
       // The statistics (step ST4): the proxy to the statistics service and the UM elevation of the session.
       ...createStatsRoutes(
         createStatsController(statsService, logger),

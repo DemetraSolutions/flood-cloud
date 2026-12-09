@@ -25,12 +25,18 @@ export function operatorLabel(
 
 /**
  * The users of a group who are not hidden from the statistics (the others are never offered as
- * a filter), page by page up to {@link MAX_OPERATOR_PAGES} pages. It needs `users:read`.
+ * a filter there), page by page up to {@link MAX_OPERATOR_PAGES} pages. It needs `users:read`.
  *
  * @param http The HTTP client.
  * @param groupId Group of the users.
+ * @param includeHidden Whether the users hidden from the statistics are kept too: `true` only
+ * for management control pages (the rooms log), which are not statistics and show every user.
  */
-export async function loadOperators(http: HttpClient, groupId: string): Promise<Operator[]> {
+export async function loadOperators(
+  http: HttpClient,
+  groupId: string,
+  includeHidden = false,
+): Promise<Operator[]> {
   const operators: Operator[] = [];
   let cursor: string | null = null;
   let pages = 0;
@@ -44,7 +50,7 @@ export async function loadOperators(http: HttpClient, groupId: string): Promise<
     );
     operators.push(
       ...page.data
-        .filter((user) => !user.hiddenInStats)
+        .filter((user) => includeHidden || !user.hiddenInStats)
         .map((user) => ({ id: user.id, label: operatorLabel(user) })),
     );
     cursor = page.page.next;

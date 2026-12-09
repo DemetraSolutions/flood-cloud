@@ -32,6 +32,10 @@ export interface RateLimitRules {
   readonly diagnosticsExportPerUser: RateLimitRule;
   /** CSV exports of the electronic documents in error per authenticated user: each reads every document of the perimeter. */
   readonly errorDocumentsExportPerUser: RateLimitRule;
+  /** Reads of the rooms log of a group (list and export) per authenticated user per minute. */
+  readonly roomsLogPerUser: RateLimitRule;
+  /** CSV exports of the rooms log of a group per authenticated user, on top of {@link RateLimitRules.roomsLogPerUser}: each reads up to a whole perimeter of one month. */
+  readonly roomsLogExportPerUser: RateLimitRule;
   /** CSV and ZIP exports of the documents of a group per authenticated user: each reads up to a whole perimeter. */
   readonly documentsExportPerUser: RateLimitRule;
   /** Calculation previews of a document per authenticated user: the form asks for one at every change, and each reads the catalog lines it names. */
@@ -237,6 +241,8 @@ export function createRateLimitRules(config: Config): RateLimitRules {
     }),
     diagnosticsExportPerUser: Object.freeze({ bucket: 'diagnostics-export:user', limit: config.rateLimitDiagnosticsExportPerUser, key: perUser }),
     errorDocumentsExportPerUser: Object.freeze({ bucket: 'error-documents-export:user', limit: config.rateLimitErrorDocumentsExportPerUser, key: perUser }),
+    roomsLogPerUser: Object.freeze({ bucket: 'rooms-log:user', limit: config.rateLimitRoomsLogPerUser, key: perUser }),
+    roomsLogExportPerUser: Object.freeze({ bucket: 'rooms-log-export:user', limit: config.rateLimitRoomsLogExportPerUser, key: perUser }),
     documentsExportPerUser: Object.freeze({ bucket: 'documents-export:user', limit: config.rateLimitDocumentsExportPerUser, key: perUser }),
     documentsPreviewPerUser: Object.freeze({ bucket: 'documents-preview:user', limit: config.rateLimitDocumentsPreviewPerUser, key: perUser }),
     warehouseWritePerUser: Object.freeze({ bucket: 'warehouse-write:user', limit: config.rateLimitWarehouseWritePerUser, key: perUser }),
