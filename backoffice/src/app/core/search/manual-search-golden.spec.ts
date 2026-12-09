@@ -104,6 +104,16 @@ describe('manual golden queries', () => {
     ["cos'è la distinta base", 'catalogo-scheda-prodotto', 'distinta-base'],
     ['pulire lo stato dei tavoli', 'stato-tavoli', 'pulire-lo-stato-dei-tavoli'],
     ['esportare il registro delle sale', 'registro-sale', 'esportare-il-registro'],
+    [
+      'vedere le prenotazioni di un giorno',
+      'prenotazioni-tavoli',
+      'leggere-l-elenco-delle-prenotazioni',
+    ],
+    [
+      'storico delle prenotazioni parziale',
+      'prenotazioni-tavoli',
+      'lo-storico-puo-essere-parziale',
+    ],
     ['documenti rifiutati o con errore di invio', 'strumenti', 'documenti-in-errore'],
     ['come carico una fattura passiva', 'documenti-fatture-passive', 'caricare-una-fattura-passiva'],
   ])('«%s» opens %s %s first', async (query, chapter, section) => {

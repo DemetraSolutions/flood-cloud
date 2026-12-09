@@ -1174,6 +1174,133 @@ Authorization: Bearer fc_sk_…
 - `401` e `403 STORE_DISABLED` come ogni chiamata del negozio (§5); un utente del backoffice che le chiama ha `403 FORBIDDEN`.
 - Il cloud non conserva traccia di una scrittura se non l'ordine: nessun evento, nessuna lapide.
 
+### 4.17 Prenotazioni dei tavoli — `/v1/store-context/table-reservations`
+
+Il server di negozio **salva nel cloud le prenotazioni dei tavoli del proprio punto vendita**, le **rilegge** (anche per ripristinare un server locale vuoto) e le **cancella**. Tre chiamate, tutte con la **chiave di negozio**. Il punto vendita e il gruppo sono **sempre quelli della chiave** (nessun parametro o campo del corpo li sceglie): il negozio legge, scrive e cancella **solo le prenotazioni del proprio punto vendita**. Non serve alcuna funzione del gruppo (la funzione `rooms` si controlla solo nel backoffice) e non c'è `X-Operator-Id`: la sincronizzazione è automatica.
+
+**Limiti dichiarati (cosa il cloud NON fa).** Questo backend **salva e restituisce soltanto i dati**:
+- **non invia e-mail** al cliente né notifiche di alcun genere;
+- **non parla con i provider di prenotazione** (Flood online, Plateform, Cooperto, Google…): non riceve le loro prenotazioni, non le modifica e non comunica loro lo stato; restano nel servizio integrazioni del vecchio sistema (decisione dell'utente del 2026-12-09);
+- **non ha websocket**: nessuna prenotazione viene "spinta" al negozio, che legge quando vuole con `GET`;
+- **non applica la regola dei 3 giorni** del vecchio sistema (che cancellava le prenotazioni consegnate più vecchie di 3 giorni a ogni inserimento online): qui nulla si cancella da solo e **non c'è un tetto** al numero di prenotazioni di un punto vendita (lo storico cresce);
+- **`provider` e `reference` non si scrivono**: sono rifiutati nel corpo (`422`). Alla creazione il cloud imposta `provider: "manually"`; su una prenotazione esistente (anche scritta da un provider) non li cambia mai. In lettura sono campi di **sola lettura**, come `received`;
+- il `PUT` imposta sempre `received: true` (come i dati che il POS scrive oggi), ma **non esiste alcun flusso di consegna** né filtro `received` in lettura.
+
+| Chiamata | Corpo o query | Risposta |
+|---|---|---|
+| `PUT /v1/store-context/table-reservations/{timestampId}` | il corpo sotto, `application/json`, al più **64 KB** | `201` la prima volta, `200` se il `timestampId` c'era già; `data` è la prenotazione salvata |
+| `GET /v1/store-context/table-reservations?limit=…&cursor=…&from=…&to=…` | `limit` 1–**100** (default 100), `cursor` (dalla pagina precedente), `from`, `to` | `200`, `data` lista, `page` `{ limit, next }` |
+| `DELETE /v1/store-context/table-reservations/{timestampId}` | — | `204` anche se non c'era nulla |
+| altri metodi | — | `405` con `Allow` |
+
+Nessuna delle tre usa `Idempotency-Key`, `If-Match` o `ETag`; il `PUT` non risponde `Location`. Ogni parametro di query non elencato del `GET` è `422`.
+
+#### Identità: `timestampId`
+
+L'identità di una prenotazione è il **`timestampId`** generato dal POS, nel punto vendita della chiave: `^(?!\.+$)[A-Za-z0-9_.:-]{1,64}$` (lettere, cifre, `_ . : -`, da 1 a 64 caratteri; non di soli punti). Un valore diverso è `422` (`timestampId`), controllato **prima** di leggere il corpo. Due punti vendita, anche dello stesso gruppo, possono usare lo stesso `timestampId` senza incontrarsi. Il `PUT` ripetuto con lo stesso `timestampId` **sostituisce** (non crea mai un secondo documento) ed è sicuro da rimandare.
+
+#### Scrittura — `PUT …/table-reservations/{timestampId}`
+
+Corpo, per allowlist: ogni altro campo è `422` con `details` che nomina il campo (`issue` `unknown`), mai il valore. Sono rifiutati in particolare `_id`, `placeId`, `companyId`, `groupId`, `floodCloud`, `received`, `timestampId` (sta nel percorso), `insertDate`, `updateDate`, `provider` e `reference`.
+
+| Campo | Obbligatorio | Significato |
+|---|---|---|
+| `dateFrom` | sì | inizio: istante UTC (`2026-12-09T19:30:00.000Z`) o data (`2026-12-09`) |
+| `seats` | sì | coperti: intero 0–9999 |
+| `status` | sì | `confirmed`, `unconfirmed`, `rejected`, `arrived`, `notArrived`, `deleted`, `ended`, `waitingCard`, `tableReady`, `onQueue`, `waitingList` (altro, anche `refused` o `canceled`, è `422` `enum`) |
+| `duration` | no | durata in **millisecondi**, intero 0–86.400.000 |
+| `tableIds` | no | ids dei tavoli (`places.rooms[].tables[].id`): al più 50 testi `[a-z0-9]` di 1–40 caratteri, senza ripetizioni; assente = nessun tavolo |
+| `contact` | no | `name`, `surname`, `aggregatedName`, `telephone`, `email`: testi di al più 200 caratteri, tutti facoltativi |
+| `customerId` | no | id esadecimale del contatto in anagrafica, o `null` |
+| `notes` | no | al più 2.000 caratteri |
+| `preferences` | no | al più 50 oggetti `{ "name": testo 1–200 caratteri, "active": booleano }` |
+
+**Il `PUT` sostituisce ciò che il cloud possiede.** Un campo **facoltativo assente** (o un testo vuoto) si **toglie** dalla prenotazione: a differenza del vecchio sistema si può azzerare `customerId`, `notes`, `duration`… e `tableIds` assente toglie tutti i tavoli. Quindi **si manda sempre la prenotazione intera**. Resta com'è tutto ciò che non si possiede: `provider`, `reference`, le chiavi di `contact` diverse dalle cinque elencate e ogni altro campo scritto da altri.
+
+**Se il `timestampId` esiste già** nel punto vendita come prenotazione del vecchio sistema (senza la chiave del nuovo), il `PUT` la **adotta**: la più vecchia viene aggiornata e le **altre con lo stesso `timestampId`** (duplicati lasciati dal vecchio sistema) vengono eliminate, tutto in una transazione. Non c'è altro modo di abbinare una prenotazione: **solo il `timestampId`** (niente adozione per `reference`).
+
+Esempio:
+
+```
+PUT /v1/store-context/table-reservations/1796380000123
+Authorization: Bearer fc_sk_…
+Content-Type: application/json
+
+{
+  "dateFrom": "2026-12-09T19:30:00.000Z",
+  "seats": 4,
+  "status": "confirmed",
+  "duration": 5400000,
+  "tableIds": ["k3j9x2m1q8"],
+  "contact": { "name": "Mario", "surname": "Rossi", "aggregatedName": "Mario Rossi", "telephone": "+39 333 1234567" },
+  "customerId": null,
+  "notes": "Passeggino",
+  "preferences": [ { "name": "Vicino alla finestra", "active": true } ]
+}
+```
+```
+201 Created
+{
+  "data": {
+    "id": "665f0c2e8d1a4b0012345678",
+    "timestampId": "1796380000123",
+    "reference": null,
+    "provider": "manually",
+    "status": "confirmed",
+    "dateFrom": "2026-12-09T19:30:00.000Z",
+    "duration": 5400000,
+    "seats": 4,
+    "tables": [ { "tableId": "k3j9x2m1q8" } ],
+    "contact": { "name": "Mario", "surname": "Rossi", "aggregatedName": "Mario Rossi", "telephone": "+39 333 1234567", "email": null },
+    "customerId": null,
+    "notes": "Passeggino",
+    "preferences": [ { "name": "Vicino alla finestra", "active": true } ],
+    "received": true,
+    "createdAt": "2026-12-09T10:00:00.000Z",
+    "updatedAt": "2026-12-09T10:00:00.000Z"
+  }
+}
+```
+
+Il secondo invio dello stesso `timestampId` risponde `200` con la prenotazione aggiornata (`createdAt` e `provider` restano quelli della creazione). `id` è l'identificativo del cloud: da trattare come opaco.
+
+#### Ripristino — `GET …/table-reservations`
+
+Restituisce **tutte** le prenotazioni del proprio punto vendita (anche quelle scritte dal vecchio sistema e dai provider), a pagine di al più 100, in un ordine stabile ma non significativo (per `id` crescente, non per data). Si continua con `cursor=<page.next>` finché `page.next` è `null`; un `cursor` che non è un valore di `page.next` è `422`. `from` e `to` (stessi formati di `dateFrom`, estremi inclusi, `from` non dopo `to`, altrimenti `422` `to`) limitano ai giorni voluti. **Per un ripristino completo si leggono tutte le pagine prima di sostituire i dati locali**; se una pagina fallisce, i dati locali non si toccano. La risposta ha `Cache-Control: no-store` (contiene i dati dei clienti). Gli elementi hanno la forma dell'esempio sopra, con queste regole: `status` è il testo **così com'è** scritto (può essere `refused` o uno stato sconosciuto di al più 40 caratteri; non normalizzato); `provider`, `reference` e `received` sono **di sola lettura** (`provider` può essere `plateform`, `cooperto`, `flood`…); `tables` conserva al più 50 elementi `{ tableId, roomName?, tableName? }` (i nomi ci sono solo se li ha scritti un provider); `preferences` contiene solo oggetti piatti con valori testo o booleani (le preferenze di un provider possono avere altre forme, per esempio `{ chiave: booleano }`). Un campo mancante o di tipo sbagliato nel documento è `null`, mai un errore.
+
+```
+GET /v1/store-context/table-reservations?limit=100&from=2026-12-09
+Authorization: Bearer fc_sk_…
+```
+```
+200 OK
+Cache-Control: no-store
+
+{ "data": [ { "id": "665f0c2e8d1a4b0012345678", "timestampId": "1796380000123", "…": "come nell'esempio sopra" } ],
+  "page": { "limit": 100, "next": "665f0c2e8d1a4b0012345678" } }
+```
+
+#### Cancellazione — `DELETE …/table-reservations/{timestampId}`
+
+Elimina **tutte** le prenotazioni del proprio punto vendita con quel `timestampId` (quelle scritte da queste chiamate e quelle del vecchio sistema). `204` senza corpo, **anche se non ce n'erano**: ripetere la chiamata è sicuro. Non tocca mai prenotazioni di altri punti vendita o gruppi.
+
+```
+DELETE /v1/store-context/table-reservations/1796380000123
+Authorization: Bearer fc_sk_…
+```
+```
+204 No Content
+```
+
+#### Limiti e risposte specifiche
+
+- **Limite proprio sulle scritture: 120 al minuto per chiave** (`PUT` e `DELETE` insieme, `RATE_LIMIT_STORE_TABLE_RESERVATIONS_WRITE_PER_STORE`), separato da quelli del catalogo, dei contatti, delle vendite e dei tavoli e controllato **prima** di leggere il corpo. La lettura conta solo nel limite generale di 600 richieste al minuto. Su `429` si aspettano i secondi di `Retry-After` e si **rimanda la stessa chiamata** (è sicura).
+- **Chiamate in ordine.** Il cloud **non conserva lapidi**: un `PUT` vecchio che arriva dopo il `DELETE` della stessa prenotazione la **fa ricomparire**. Il negozio manda **una chiamata alla volta per punto vendita**, in ordine, e su `429`, `5xx` o errore di rete rimanda la stessa chiamata prima delle successive.
+- `409 CONFLICT` con `details: [{ "field": "timestampId", "issue": "tableReservationConflict" }]`: la chiave interna è già usata da un documento che **non è di questo punto vendita**; quel documento non viene toccato e riprovare non serve.
+- `413` corpo oltre 64 KB; `415` non `application/json`; `400` corpo che non è JSON o non è un oggetto o una lista; `422` parametro o corpo non validi (`details` nomina i campi, mai il valore); `503` l'indice che garantisce una sola prenotazione per `timestampId` non è disponibile o una lettura è andata oltre il tempo massimo: **nessuna prenotazione viene salvata**, si riprova con attesa crescente.
+- `401` e `403 STORE_DISABLED` come ogni chiamata del negozio (§5); un utente del backoffice che le chiama ha `403 FORBIDDEN`.
+- Il cloud non conserva traccia di una scrittura se non la prenotazione: nessun evento, nessuna lapide.
+
 ## 5. Stati ed errori di ogni chiamata autenticata
 
 | Stato | `code` | Quando | Cosa fa il server di negozio |
@@ -1238,3 +1365,4 @@ Queste operazioni **non** sono e non saranno aperte alla chiave di negozio: risp
 | 2026-12-04 | Stati ed errori (§5): le risposte `404` e `409` delle note di credito (§4.13) sono ora anche nella tabella comune. |
 | 2026-12-09 | Magazzino (§4.15): giacenza e movimenti del proprio punto vendita in lettura; carico, scarico, rettifica e trasferimento tra i propri depositi con operatore e `Idempotency-Key`; limite di 120 scritture al minuto per chiave (`RATE_LIMIT_STORE_WAREHOUSE_WRITE_PER_STORE`); nessun costo, fornitore o prezzo. |
 | 2026-12-09 | Ordini delle integrazioni (§4.16), passo OI: `GET` (elenco a pagine e singolo), `PUT` (crea o sostituisce, 256 KB, `received` predefinito `true`), `PUT …/receipt` (presa in carico idempotente con `outcome` e `reason`) e `DELETE` di `/v1/store-context/integration-orders`; solo gli ordini del proprio punto vendita, quelli scritti dai provider compresi; limite proprio di 300 scritture al minuto. Limiti dichiarati: nessuna ricezione dai provider, nessuna notifica, nessun WebSocket; il servizio di integrazione rimuove gli ordini ricevuti dopo circa 3 giorni. |
+| 2026-12-09 | Prenotazioni dei tavoli (§4.17), passo PT2: `PUT`, `GET` e `DELETE` di `/v1/store-context/table-reservations`: prenotazione identificata da punto vendita della chiave e `timestampId` (adozione di quella del vecchio sistema con lo stesso `timestampId`, duplicati eliminati), corpo ad allowlist (`provider` e `reference` rifiutati), `201`/`200`/`204`, ripristino a pagine di 100 per `id`, limite proprio di 120 scritture al minuto, `409` `tableReservationConflict`. Limiti dichiarati: solo dati, nessuna e-mail, nessuna notifica, nessun provider, nessun websocket, nessuna regola dei 3 giorni, nessun tetto. |

@@ -39,6 +39,7 @@ export const PERMISSIONS = Object.freeze({
   TABLE_STATES_READ: 'tableStates:read',
   TABLE_STATES_CLEAR: 'tableStates:clear',
   INTEGRATION_ORDERS_READ: 'integrationOrders:read',
+  TABLE_RESERVATIONS_READ: 'tableReservations:read',
   USERS_READ: 'users:read',
   USERS_CREATE: 'users:create',
   USERS_UPDATE: 'users:update',

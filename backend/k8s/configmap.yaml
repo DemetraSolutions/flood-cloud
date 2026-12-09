@@ -120,6 +120,8 @@ data:
   RATE_LIMIT_STORE_TABLE_STATES_WRITE_PER_STORE: ""
   # Integration orders writes per minute per store key (default 300)
   RATE_LIMIT_STORE_INTEGRATION_ORDERS_WRITE_PER_STORE: ""
+  # Table reservations writes per minute per store key (default 120)
+  RATE_LIMIT_STORE_TABLE_RESERVATIONS_WRITE_PER_STORE: ""
   # Invoices per minute per store key (default 60) and the daily count of invoices of a key that raises an alert (default 500)
   RATE_LIMIT_STORE_INVOICES_PER_STORE: ""
   STORE_INVOICE_ALERT_PER_DAY: ""

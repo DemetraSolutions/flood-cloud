@@ -442,6 +442,16 @@ export const MENU_KEYWORDS: Readonly<Record<string, readonly string[]>> = {
     'ordini annullati',
     'provider degli ordini',
   ],
+  'table-reservations': [
+    'prenotazioni tavoli',
+    'prenotazioni ristorante',
+    'coperti prenotati',
+    'da confermare',
+    'tavoli prenotati',
+    'prenotare un tavolo',
+    'lista di attesa',
+    'ristorazione',
+  ],
   crm: [
     'crm',
     'fidelizzazione',

@@ -681,6 +681,7 @@ describe('the catalog of the store: who may call it and when', () => {
       'DELETE /store-context/catalog/categories/:categoryId',
       'DELETE /store-context/integration-orders/:orderId',
       'DELETE /store-context/sales/:saleId',
+      'DELETE /store-context/table-reservations/:timestampId',
       'DELETE /store-context/table-states/:tableId',
       'GET /store-context',
       'GET /store-context/catalog/attribute-groups',
@@ -708,6 +709,7 @@ describe('the catalog of the store: who may call it and when', () => {
       'GET /store-context/place',
       'GET /store-context/sales',
       'GET /store-context/sales/:saleId',
+      'GET /store-context/table-reservations',
       'GET /store-context/table-states',
       'GET /store-context/users',
       'GET /store-context/warehouse/movements',
@@ -741,6 +743,7 @@ describe('the catalog of the store: who may call it and when', () => {
       'PUT /store-context/integration-orders/:orderId',
       'PUT /store-context/integration-orders/:orderId/receipt',
       'PUT /store-context/shifts/:shiftId',
+      'PUT /store-context/table-reservations/:timestampId',
       'PUT /store-context/table-states/:tableId',
       'PUT /store-context/workshifts/:workshiftId',
     ]);

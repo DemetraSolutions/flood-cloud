@@ -47,6 +47,7 @@ const EXPECTED: Record<Permission, Role[]> = {
   'tableStates:read': FROM_PA,
   'tableStates:clear': FROM_PA,
   'integrationOrders:read': FROM_PA,
+  'tableReservations:read': FROM_PA,
   'users:read': FROM_PA,
   'users:create': FROM_PA,
   'users:update': FROM_PA,

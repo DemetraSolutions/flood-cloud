@@ -65,7 +65,7 @@ La casella **Gruppo demo** indica che il gruppo è un gruppo demo, usato per pro
 ## Attivare o disattivare le funzioni del gruppo
 <!-- entries: group-settings-features -->
 
-La sezione **Funzioni** elenca i moduli che il gruppo può usare. Alcune voci del backoffice compaiono solo se la funzione è attiva: per esempio lo **Stato tavoli** si vede solo con **Sale e tavoli** attiva.
+La sezione **Funzioni** elenca i moduli che il gruppo può usare. Alcune voci del backoffice compaiono solo se la funzione è attiva: per esempio lo **Stato tavoli** e le **Prenotazioni tavoli** si vedono solo con **Sale e tavoli** attiva.
 
 Se il tuo profilo non può cambiarle, vedi l'elenco in sola lettura.
 

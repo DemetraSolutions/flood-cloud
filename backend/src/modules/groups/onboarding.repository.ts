@@ -6,6 +6,7 @@ import { createSalesCustomerIndex } from '../sales/sales.indexes.ts';
 import { createSalesKeyIndex } from '../sales/sales.key-index.ts';
 import { createDocumentsIndexes } from '../documents/documents.indexes.ts';
 import { createStatsIndexes } from '../stats/stats.indexes.ts';
+import { createTableReservationsIndexes } from '../table-reservations/table-reservations.indexes.ts';
 import { createTableStatesIndexes } from '../store-table-states/store-table-states.indexes.ts';
 import { createIntegrationOrdersIndexes } from '../store-integration-orders/store-integration-orders.indexes.ts';
 import { createStockOriginIndex } from '../stock/stock.indexes.ts';
@@ -100,6 +101,14 @@ export interface OnboardingRepository {
   createTableStatesIndexes(principal: AuthPrincipal, access: GroupAccess): Promise<void>;
   /** Creates the indexes of the orders of the integrations (step OI), so the first order of the customer finds them. */
   createIntegrationOrdersIndexes(principal: AuthPrincipal, access: GroupAccess): Promise<void>;
+  /**
+   * Creates, after the transaction has committed, the index of the table reservations (`table_reservation { placeId, dateFrom }`, step PT), so the first read of the reservations of the group finds it. A failure is logged and never stops the creation of the customer
+   * (the first read creates it again).
+   *
+   * @param principal The authenticated caller the creation access was issued to.
+   * @param access The creation access.
+   */
+  createTableReservationsIndexes(principal: AuthPrincipal, access: GroupAccess): Promise<void>;
 }
 
 /**
@@ -155,6 +164,9 @@ export function createOnboardingRepository(databases: Databases, logger: Logger)
 
     createIntegrationOrdersIndexes: async (principal, access) => {
       await createIntegrationOrdersIndexes(groupCreationDatabase(principal, access, databases), access.groupId, logger);
+    },
+    createTableReservationsIndexes: async (principal, access) => {
+      await createTableReservationsIndexes(groupCreationDatabase(principal, access, databases), access.groupId, logger);
     },
   };
 }

@@ -180,7 +180,7 @@ describe('POST /v1/groups: the customer', () => {
       assert.deepEqual([department['groupId'], department['status'], department['trash'], department['placesAvailability'], department['medias'], department['description']], [groupId, true, false, [], { images: {} }, { it: '' }]);
       assert.ok(department['insertDate'] instanceof Date && department['updateDate'] instanceof Date);
     }
-    assert.deepEqual((await groupDb(groupId).listCollections().toArray()).map((collection) => collection.name).sort(), ['companies', 'document_counters', 'documents', 'fidelity_cards', 'integration_orders', 'logs_rooms', 'places', 'pos_gameswin', 'products_departments', 'rooms', 'sales', 'sales_tombstones', 'warehouse']);
+    assert.deepEqual((await groupDb(groupId).listCollections().toArray()).map((collection) => collection.name).sort(), ['companies', 'document_counters', 'documents', 'fidelity_cards', 'integration_orders', 'logs_rooms', 'places', 'pos_gameswin', 'products_departments', 'rooms', 'sales', 'sales_tombstones', 'table_reservation', 'warehouse']);
     // The sales collection has the index of the purchases of a customer, the ones of the key and of the statistics (the partial one of the CRM included), and nothing else but `_id`.
     const salesIndexes = await groupDb(groupId).collection('sales').indexes();
     assert.deepEqual(salesIndexes.map((index) => [index.name, index.key]), [['_id_', { _id: 1 }], ['customer._id_1_date_-1', { 'customer._id': 1, date: -1 }], ['floodCloud.key_1', { 'floodCloud.key': 1 }], ['timestampId_1', { timestampId: 1 }], ['placeId_1_date_1', { placeId: 1, date: 1 }], ['customer._id_1_date_1', { 'customer._id': 1, date: 1 }]]);
@@ -193,6 +193,9 @@ describe('POST /v1/groups: the customer', () => {
     // The state of the tables (step TV3): the unique partial index of the key and the supporting one, and nothing else but `_id`.
     const roomsIndexes = await groupDb(groupId).collection('rooms').indexes();
     assert.deepEqual(roomsIndexes.map((index) => [index.name, index.key, index.unique ?? false, index.partialFilterExpression]), [['_id_', { _id: 1 }, false, undefined], ['floodCloud.key_1', { 'floodCloud.key': 1 }, true, { 'floodCloud.key': { $type: 'string' } }], ['placeId_1_table.originalTable.id_1', { placeId: 1, 'table.originalTable.id': 1 }, false, undefined]]);
+    // The table reservations (step PT): the index of the place and the date, not unique, and nothing else but `_id`.
+    const reservationIndexes = await groupDb(groupId).collection('table_reservation').indexes();
+    assert.deepEqual(reservationIndexes.map((index) => [index.name, index.key, index.unique ?? false]), [['_id_', { _id: 1 }, false], ['floodCloud.key_1', { 'floodCloud.key': 1 }, true], ['placeId_1_dateFrom_-1', { placeId: 1, dateFrom: -1 }, false], ['placeId_1_timestampId_1', { placeId: 1, timestampId: 1 }, false]]);
     // The group gets the unique index on the code of the loyalty cards, the same one the legacy creates.
     const cardIndex = (await groupDb(groupId).collection('fidelity_cards').indexes()).find((index) => index.name === 'code_1')!;
     assert.deepEqual([cardIndex.key, cardIndex.unique], [{ code: 1 }, true]);

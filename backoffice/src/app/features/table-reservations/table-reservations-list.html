@@ -1,0 +1,121 @@
+<fc-page-header [heading]="'TABLE_RESERVATIONS.TITLE' | t" helpId="table-reservations">
+  <ng-container fcPageActions>
+    <button
+      fc-button
+      variant="secondary"
+      type="button"
+      [loading]="refreshing()"
+      (click)="refresh()"
+    >
+      {{ 'TABLE_RESERVATIONS.REFRESH' | t }}
+    </button>
+  </ng-container>
+</fc-page-header>
+<p class="hint">{{ 'TABLE_RESERVATIONS.HINT' | t }}</p>
+
+<form class="filters" role="search" novalidate (submit)="$event.preventDefault()">
+  @if (showCompanyFilter()) {
+    <fc-select
+      [label]="'TABLE_RESERVATIONS.FILTER.COMPANY' | t"
+      [placeholder]="'TABLE_RESERVATIONS.FILTER.ALL_COMPANIES' | t"
+      [options]="companyOptions()"
+      [value]="companyValue()"
+      (valueChange)="onCompany($event)"
+    />
+  }
+  <fc-select
+    [label]="'TABLE_RESERVATIONS.FILTER.PLACE' | t"
+    [placeholder]="'TABLE_RESERVATIONS.FILTER.ALL_PLACES' | t"
+    [options]="placeOptions()"
+    [value]="placeValue()"
+    (valueChange)="onFilter({ placeId: $event || null })"
+  />
+  <fc-select
+    [label]="'TABLE_RESERVATIONS.FILTER.STATUS' | t"
+    [placeholder]="'TABLE_RESERVATIONS.FILTER.ALL_STATUSES' | t"
+    [options]="statusOptions()"
+    [value]="statusValue()"
+    (valueChange)="onFilter({ status: $event || null })"
+  />
+  <fc-text-field
+    type="date"
+    [label]="'TABLE_RESERVATIONS.FILTER.FROM' | t"
+    [value]="days().from"
+    (valueChange)="onDay('from', $event)"
+  />
+  <fc-text-field
+    type="date"
+    [label]="'TABLE_RESERVATIONS.FILTER.TO' | t"
+    [value]="days().to"
+    [error]="rangeError() ? ('TABLE_RESERVATIONS.FILTER.RANGE_ERROR' | t) : null"
+    (valueChange)="onDay('to', $event)"
+  />
+</form>
+
+@if (rangeError()) {
+  <p class="hint">{{ 'TABLE_RESERVATIONS.FIX_RANGE' | t }}</p>
+} @else {
+  <section
+    class="summary"
+    [attr.aria-busy]="summary.isLoading()"
+    [attr.aria-label]="'TABLE_RESERVATIONS.SUMMARY.TITLE' | t"
+  >
+    @if (summaryError()) {
+      <p class="summary-error" role="alert">{{ summaryMessage() }}</p>
+    } @else if (totals() !== null) {
+      <dl>
+        <div>
+          <dt>{{ 'TABLE_RESERVATIONS.SUMMARY.COUNT' | t }}</dt>
+          <dd>{{ countText() }}</dd>
+        </div>
+        <div>
+          <dt>{{ 'TABLE_RESERVATIONS.SUMMARY.SEATS' | t }}</dt>
+          <dd>{{ seatsText() }}</dd>
+        </div>
+      </dl>
+    } @else {
+      <p class="summary-loading">{{ 'COMMON.LOADING' | t }}</p>
+    }
+  </section>
+
+  @if (entries.error()) {
+    <fc-error-state
+      [title]="'TABLE_RESERVATIONS.LOAD_ERROR' | t"
+      [message]="errorMessage()"
+      [requestId]="loadError()?.requestId ?? null"
+      (retry)="refresh()"
+    />
+  } @else {
+    <fc-data-table
+      [caption]="'TABLE_RESERVATIONS.TITLE' | t"
+      [columns]="columns()"
+      [rows]="rows()"
+      [rowKey]="rowKey"
+      [rowHeader]="'date'"
+      [loading]="entries.isLoading()"
+      [sort]="tableSort()"
+      [emptyTitle]="'TABLE_RESERVATIONS.EMPTY' | t"
+      [emptyMessage]="'TABLE_RESERVATIONS.EMPTY_MESSAGE' | t"
+      (sortChange)="onSort($event)"
+    >
+      <ng-template fcCell="date" let-row>
+        <a [routerLink]="detailRoute(row)" [attr.aria-label]="openLabel(row)">{{
+          dateText(row)
+        }}</a>
+      </ng-template>
+      <ng-template fcCell="status" let-row>
+        <fc-status-badge [tone]="tone(row)">{{ statusText(row) }}</fc-status-badge>
+      </ng-template>
+    </fc-data-table>
+
+    <fc-cursor-paginator
+      [limit]="pageSize()"
+      [nextCursor]="nextCursor()"
+      [hasPrevious]="cursorStack().length > 0"
+      [loading]="entries.isLoading()"
+      (previousPage)="onPrevious()"
+      (nextPage)="onNext($event)"
+      (limitChange)="onLimit($event)"
+    />
+  }
+}

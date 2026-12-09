@@ -126,7 +126,8 @@
     "WAREHOUSE_STOCK_AT_DATE": "Inventario a data",
     "WAREHOUSE_MOVEMENTS_PRINT": "Stampa movimenti",
     "ROOMS_LOG": "Registro sale",
-    "INTEGRATION_ORDERS": "Ordini delle integrazioni"
+    "INTEGRATION_ORDERS": "Ordini delle integrazioni",
+    "TABLE_RESERVATIONS": "Prenotazioni tavoli"
   },
   "THEME": {
     "SYSTEM": "Automatico (segue il sistema)",
@@ -4000,6 +4001,99 @@
       "UPDATED_AT": "Ultima modifica"
     }
   },
+  "TABLE_RESERVATIONS": {
+    "TITLE": "Prenotazioni tavoli",
+    "HINT": "Le prenotazioni dei tavoli presenti nel cloud. Senza date la pagina mostra oggi. L'elenco non si aggiorna da solo: usa «Aggiorna».",
+    "REFRESH": "Aggiorna",
+    "LOAD_ERROR": "Impossibile caricare le prenotazioni",
+    "TOO_SLOW": "Il server non ha risposto in tempo. Riprova tra poco o restringi i filtri.",
+    "EMPTY": "Nessuna prenotazione",
+    "EMPTY_MESSAGE": "Con questi filtri non ci sono prenotazioni. Prova un altro giorno o un periodo più ampio: lo storico può essere parziale.",
+    "FIX_RANGE": "Correggi le date per vedere le prenotazioni.",
+    "OPEN_LABEL": "Apri la prenotazione di {name} del {date}, punto vendita {place}",
+    "STATUS_NONE": "Non indicato",
+    "FILTER": {
+      "COMPANY": "Azienda",
+      "ALL_COMPANIES": "Tutte le aziende",
+      "PLACE": "Punto vendita",
+      "ALL_PLACES": "Tutti i punti vendita",
+      "STATUS": "Stato",
+      "ALL_STATUSES": "Tutti gli stati",
+      "FROM": "Dal giorno",
+      "TO": "Al giorno",
+      "RANGE_ERROR": "La data finale non può precedere quella iniziale."
+    },
+    "SUMMARY": {
+      "TITLE": "Riepilogo delle prenotazioni filtrate",
+      "COUNT": "Numero",
+      "SEATS": "Coperti"
+    },
+    "COLUMN": {
+      "PROVIDER": "Origine",
+      "PLACE": "Punto vendita",
+      "DATE": "Data e ora",
+      "SEATS": "Coperti",
+      "STATUS": "Stato",
+      "TABLES": "Tavoli",
+      "NAME": "Nome",
+      "PHONE": "Telefono",
+      "NOTES": "Note"
+    },
+    "STATUS": {
+      "confirmed": "Confermata",
+      "unconfirmed": "Da confermare",
+      "rejected": "Rifiutata",
+      "arrived": "Arrivato",
+      "notArrived": "Non arrivato",
+      "deleted": "Eliminata",
+      "ended": "Terminata",
+      "waitingCard": "In attesa della carta",
+      "tableReady": "Tavolo pronto",
+      "onQueue": "In coda",
+      "waitingList": "In lista d'attesa"
+    },
+    "PROVIDER": {
+      "manually": "Manuale",
+      "flood": "Flood",
+      "plateform": "Plateform",
+      "cooperto": "Cooperto",
+      "google": "Google",
+      "pienissimo": "Pienissimo"
+    },
+    "DURATION": {
+      "MINUTES": "{minutes} min",
+      "HOURS": "{hours} h",
+      "HOURS_MINUTES": "{hours} h {minutes} min"
+    },
+    "DETAIL": {
+      "TITLE": "Prenotazione",
+      "BACK": "Torna all'elenco",
+      "GONE_TITLE": "Prenotazione non trovata",
+      "GONE": "La prenotazione non esiste o non rientra tra quelle che puoi vedere. Torna all'elenco per cercarla.",
+      "LOAD_ERROR": "Impossibile caricare la prenotazione",
+      "SUMMARY": "Dati della prenotazione",
+      "ZONE_PLACE": "Orario nel fuso del punto vendita ({zone})",
+      "ZONE_BROWSER": "Orario nel fuso del tuo browser",
+      "DURATION": "Durata",
+      "PROVIDER": "Origine",
+      "TABLE_NO_NAME": "Tavolo senza nome",
+      "IN_ROOM": "Sala {room}",
+      "REFERENCE": "Riferimento",
+      "RECEIVED": "Ricevuta dal punto vendita",
+      "YES": "Sì",
+      "NO": "No",
+      "CREATED_AT": "Creata il",
+      "UPDATED_AT": "Aggiornata il",
+      "CUSTOMER": "Cliente",
+      "FIRST_NAME": "Nome",
+      "LAST_NAME": "Cognome",
+      "EMAIL": "Email",
+      "CONTACT": "Scheda cliente",
+      "OPEN_CONTACT": "Apri la scheda del contatto",
+      "NOTES": "Note",
+      "PREFERENCES": "Preferenze"
+    }
+  },
   "TOBACCO_SYNC": {
     "TITLE": "Sincronizza tabacchi",
     "HINT": "Porta il listino nazionale dei tabacchi nei prodotti del gruppo: crea i tabacchi nuovi, aggiorna quelli esistenti e disattiva quelli usciti dal listino.",
@@ -4602,6 +4696,13 @@
       "P2": "Lo **stato** è *Nuovo* (il punto vendita non lo ha ancora preso), *Ricevuto* o *Annullato*. Puoi filtrare per azienda, punto vendita, provider, stato, tipo e periodo.",
       "P3": "Il **totale** è quello **dichiarato dall'ordine**: la cassa può calcolare un importo diverso (sconti di listino, prodotti non in catalogo, sconto ricalcolato sul tavolo).",
       "P4": "Gli ordini già ricevuti dal punto vendita vengono **rimossi dopo circa 3 giorni**: un ordine già ricevuto può non esserci più."
+    },
+    "TABLE_RESERVATIONS": {
+      "TITLE": "Prenotazioni tavoli",
+      "P1": "Qui vedi le **prenotazioni dei tavoli** presenti nel cloud: giorno e ora, coperti, stato, tavoli e cliente. La pagina è di **sola lettura**.",
+      "P2": "Senza date la pagina apre su **oggi**; scegli un periodo con **Dal giorno** e **Al giorno**. Puoi filtrare anche per azienda, punto vendita e stato. Sopra la tabella vedi il **numero** di prenotazioni e i **coperti** del periodo filtrato.",
+      "P3": "Aprendo una prenotazione vedi tavoli, cliente, note, preferenze e riferimento. Se la prenotazione è legata a un contatto e puoi leggere i contatti, trovi il collegamento alla sua scheda.",
+      "P4": "Lo **storico può essere parziale**: le prenotazioni più vecchie possono non essere più presenti. La pagina si vede solo con la funzione «Sale e tavoli» attiva."
     },
     "PROMOTIONS": {
       "TITLE": "Promozioni",

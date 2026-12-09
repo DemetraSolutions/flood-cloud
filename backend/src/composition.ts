@@ -381,6 +381,14 @@ import { createRoomsLogController } from './modules/rooms-log/rooms-log.controll
 import { createRoomsLogRepository } from './modules/rooms-log/rooms-log.repository.ts';
 import { createRoomsLogRoutes } from './modules/rooms-log/rooms-log.routes.ts';
 import { createRoomsLogService } from './modules/rooms-log/rooms-log.service.ts';
+import { createStoreTableReservationsController } from './modules/store-table-reservations/store-table-reservations.controller.ts';
+import { createStoreTableReservationsRoutes } from './modules/store-table-reservations/store-table-reservations.routes.ts';
+import { createStoreTableReservationsService } from './modules/store-table-reservations/store-table-reservations.service.ts';
+import { createTableReservationsController } from './modules/table-reservations/table-reservations.controller.ts';
+import { createTableReservationsIndexGuard } from './modules/table-reservations/table-reservations.indexes.ts';
+import { createTableReservationsRepository } from './modules/table-reservations/table-reservations.repository.ts';
+import { createTableReservationsRoutes } from './modules/table-reservations/table-reservations.routes.ts';
+import { createTableReservationsService } from './modules/table-reservations/table-reservations.service.ts';
 import { createTableStatesController } from './modules/table-states/table-states.controller.ts';
 import { createTableStatesRepository } from './modules/table-states/table-states.repository.ts';
 import { createTableStatesRoutes } from './modules/table-states/table-states.routes.ts';
@@ -1036,6 +1044,8 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
       ...createRoomsLogRoutes(createRoomsLogController(createRoomsLogService({ repository: createRoomsLogRepository(databases) }), now), rules),
       // The orders of the integrations (step OI), read only.
       ...createIntegrationOrdersRoutes(createIntegrationOrdersController(createIntegrationOrdersService({ repository: createIntegrationOrdersRepository(databases), users }))),
+      // The table reservations (step PT): the reservations of the point of sale and of the booking providers, read only.
+      ...createTableReservationsRoutes(createTableReservationsController(createTableReservationsService({ repository: createTableReservationsRepository(databases), indexes: createTableReservationsIndexGuard(databases, logger, now) }))),
       // The statistics (step ST4): the proxy to the statistics service and the UM elevation of the session.
       ...createStatsRoutes(
         createStatsController(statsService, logger),
@@ -1071,6 +1081,8 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
       ...createStorePosRecordsRoutes(createStorePosRecordsController(createStorePosRecordsService({ databases, indexes: posRecordIndexes, activityLog, logger, storeUsers: storeContextService, now })), rules.storeSalesWritePerStore),
       // The orders of the integrations of the server of a point of sale (step OI): read, create or replace, take in charge and delete the orders of its place.
       ...createStoreIntegrationOrdersRoutes(createStoreIntegrationOrdersController(createStoreIntegrationOrdersService({ databases, indexes: createIntegrationOrdersIndexGuard(databases, logger, now), now })), rules.storeIntegrationOrdersWritePerStore),
+      // The table reservations of the server of a point of sale (step PT2): write, read and delete by `timestampId`; no operator, no feature, a write budget of its own.
+      ...createStoreTableReservationsRoutes(createStoreTableReservationsController(createStoreTableReservationsService({ databases, indexes: createTableReservationsIndexGuard(databases, logger, now), now })), rules.storeTableReservationsWritePerStore),
       ...createTobaccosRoutes(tobaccos, rules, idempotency),
       ...createCatalogXlsxRoutes(catalogXlsx, idempotency),
       ...createWorkbookRoutes({ exportSegment: CONTACTS_EXPORT_SEGMENT, importSegment: CONTACTS_IMPORT_SEGMENT, bucket: 'contacts', read: 'contacts:export', write: 'contacts:import', exportsPerHour: 5 }, contactsXlsx, idempotency),

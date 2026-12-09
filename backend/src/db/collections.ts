@@ -575,6 +575,34 @@ export const INTEGRATION_ORDERS_OWNED_FIELDS: readonly string[] = Object.freeze(
 ]);
 
 /**
+ * Fields of the legacy `table_reservation` documents (step PT2) this backend writes with the store key: the identity (`placeId` from the key, `timestampId`), what the point of sale sends (`dateFrom`, `duration`, `seats`, `status`, `tables`, `customerId`, `notes`, `preferences`), five
+ * leaves of the free form `contact` (`name`, `surname`, `aggregatedName`, `telephone`, `email`: the rest of `contact`, written by the point of sale or by anybody else, survives), `received` (always `true`), the two dates and `floodCloud`, the container of the fields of this backend (`v`, `key`,
+ * `storeKeyId`). `provider` is written only when a document is created (`manually`) and never changed; `reference`, which only the booking providers write, and every other field are never touched. A reservation is changed field by field (never replaced), so what is not owned survives.
+ */
+export const TABLE_RESERVATION_OWNED_FIELDS: readonly string[] = Object.freeze([
+  'placeId',
+  'timestampId',
+  'dateFrom',
+  'duration',
+  'seats',
+  'status',
+  'provider',
+  'tables',
+  'contact.name',
+  'contact.surname',
+  'contact.aggregatedName',
+  'contact.telephone',
+  'contact.email',
+  'customerId',
+  'notes',
+  'preferences',
+  'received',
+  'insertDate',
+  'updateDate',
+  'floodCloud',
+]);
+
+/**
  * Fields of the legacy `sales` documents (step VS4) this backend writes: the whole sale as the legacy `insertOne` builds it (the names of the legacy: `userId`, `timestampId`, `customer`, `products`, the amounts, the totals, `fiscalReceiptInfo`, `fiscalState`, `sType`, the dates...),
  * what its amendment, return and cancellation change (`customer`, `fidelityCard`, the payments, `fiscalReceiptInfo`, `lotteryId`, `fiscalState`, `refund`, `returnedGoods`, `returnedGoodsValue`, `updateDate`) and `floodCloud`: the one container of the fields of this backend (key, check of the totals, anomalies, state
  * of the loyalty, operations, baseline of the legacy), which the legacy neither reads nor rewrites. `status` (a sale gathered in a deferred invoice) is the legacy's and the invoices', never written here. The lines of a sale are never changed after the insert.
@@ -811,7 +839,8 @@ export const COLLECTIONS = {
     rooms: { ownership: 'legacy-write', ownedFields: ROOMS_OWNED_FIELDS },
     // The orders of the integrations (step OI): the orders of delivery, take-away and self-ordering that the providers hand to the point of sale; the legacy `ms-integration-service` writes and removes them. The backoffice reads them; the store's server (store key) reads, creates or replaces, takes in charge and deletes the ones of its place. `requestRaw` is never read. No index is declared here: the unique partial one on `floodCloud.key` and the supporting one are created at run time and at the onboarding.
     integration_orders: { ownership: 'legacy-write', ownedFields: INTEGRATION_ORDERS_OWNED_FIELDS },
-    table_reservation: { ownership: 'legacy-read' },
+    // The table reservations (step PT): read by the backoffice and, with the store key, read and written by the point of sale (step PT2, `modules/store-table-reservations`) on the owned fields only; the booking providers are out of scope. The unique partial index on `floodCloud.key` and the two supporting ones are created at run time and at the onboarding, never declared here.
+    table_reservation: { ownership: 'legacy-write', ownedFields: TABLE_RESERVATION_OWNED_FIELDS },
     // The warehouse movements (step VS1): written only by the repository of the stock service, which inserts whole documents in the legacy shape (never changes or deletes one: a reversal is a new movement), read by the contacts repository to refuse the deletion of a contact. The unique index of the origins is created at run time (`modules/stock/stock.indexes.ts`), never declared here.
     warehouse: { ownership: 'legacy-write', ownedFields: WAREHOUSE_OWNED_FIELDS },
     // The counters of the numbering of the fiscal documents (step VS3): a collection of this backend (the legacy does not know it), one document per company, series (`invoice`, `credit-note`, `delivery`, `estimate`, `proforma`, `customer-order`, `order`, `_sendProgressive`), sectional (`prefixSuffix`, `''` for none) and year, with `last`, `insertDate` and `updateDate`, written only by the repository of the numbering service. Its unique index on `{ companyId, series, prefixSuffix, year }` is created at run time (`modules/document-numbering/numbering.indexes.ts`) because group databases declare no indexes here. The same module creates two non-unique indexes on `documents` (the legacy owns it, and the only exception to "no index on it" decided by the user at step VS3): `{ companyId, type, prefixSuffix, number: -1 }` for the highest number of a series and `{ companyId, date: -1 }` for the highest `progressivo_invio` of a year; it only reads the documents.

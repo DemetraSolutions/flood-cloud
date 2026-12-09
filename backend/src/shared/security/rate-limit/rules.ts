@@ -70,6 +70,8 @@ export interface RateLimitRules {
   readonly storeWarehouseWritePerStore: RateLimitRule;
   /** Writes of the orders of the integrations per store key per minute, declared by the write routes of `/store-context/integration-orders`: a budget of its own, checked before the operator and the body. */
   readonly storeIntegrationOrdersWritePerStore: RateLimitRule;
+  /** Writes of the table reservations (the write and the deletion of one) per store key per minute: the point of sale sends one after every change. Runs before the operator and the body. */
+  readonly storeTableReservationsWritePerStore: RateLimitRule;
   /** Writes per public API key per minute, declared by the write routes of `/public/v1` (the catalog, the contacts and the advanced loyalty cards share this one budget). */
   readonly publicCatalogWritePerKey: RateLimitRule;
   /** Creations and cancellations of activation codes and revocations of store keys per authenticated user. */
@@ -257,6 +259,7 @@ export function createRateLimitRules(config: Config): RateLimitRules {
     apiPerStore: Object.freeze({ bucket: 'api:store', limit: config.rateLimitApiPerStore, key: (_req: Request, res: Response) => res.locals.store?.keyId.toHexString() ?? null }),
     storeCatalogWritePerStore: Object.freeze({ bucket: 'store-catalog-write:store', limit: config.rateLimitStoreCatalogWritePerStore, key: (_req: Request, res: Response) => res.locals.store?.keyId.toHexString() ?? null }),
     storeSalesWritePerStore: Object.freeze({ bucket: 'store-sales-write:store', limit: config.rateLimitStoreSalesWritePerStore, key: (_req: Request, res: Response) => res.locals.store?.keyId.toHexString() ?? null }),
+    storeTableReservationsWritePerStore: Object.freeze({ bucket: 'store-table-reservations-write:store', limit: config.rateLimitStoreTableReservationsWritePerStore, key: (_req: Request, res: Response) => res.locals.store?.keyId.toHexString() ?? null }),
     storeTableStatesWritePerStore: Object.freeze({ bucket: 'store-table-states-write:store', limit: config.rateLimitStoreTableStatesWritePerStore, key: (_req: Request, res: Response) => res.locals.store?.keyId.toHexString() ?? null }),
     storeWarehouseWritePerStore: Object.freeze({ bucket: 'store-warehouse-write:store', limit: config.rateLimitStoreWarehouseWritePerStore, key: (_req: Request, res: Response) => res.locals.store?.keyId.toHexString() ?? null }),
     storeIntegrationOrdersWritePerStore: Object.freeze({ bucket: 'store-integration-orders-write:store', limit: config.rateLimitStoreIntegrationOrdersWritePerStore, key: (_req: Request, res: Response) => res.locals.store?.keyId.toHexString() ?? null }),

@@ -256,6 +256,9 @@ describe('checkUserChange: permissions and matrix', () => {
     assert.deepEqual(checkUserChange(actorWithout('PA', ['tableStates:clear']), null, defaultView('PA', { places: { r: true, w: true } })), ['permissionNotHeld']);
     // Nor does he hand out places.r without tableStates:read.
     assert.deepEqual(checkUserChange(actorWithout('SA', ['tableStates:read']), null, view({ r: true, w: false })), ['permissionNotHeld']);
+    // Nor places.r without tableReservations:read (step PT).
+    assert.deepEqual(checkUserChange(actorWithout('SA', ['tableReservations:read']), null, view({ r: true, w: false })), ['permissionNotHeld']);
+    assert.deepEqual(checkUserChange(actorWithout('PA', ['tableReservations:read']), null, defaultView('PA', { places: { r: true, w: false } })), ['permissionNotHeld']);
   });
 
   it('requires the actor to hold the documents flags: the read one through sales:read, the write one through sales:write and sales:delete (his own matrix)', () => {
