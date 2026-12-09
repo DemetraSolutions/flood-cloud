@@ -88,7 +88,7 @@ Tre riquadri calcolati sulle vendite del periodo e dei punti vendita scelti (il 
 - **Prodotti venduti insieme**: le coppie di prodotti che compaiono nella stessa vendita, con le vendite insieme, il **supporto** (la parte di tutte le vendite), la **confidenza** nelle due direzioni e il **lift**.
 
 > [!NOTE]
-> Un **lift** sopra 1 dice che i due stanno insieme più di quanto accadrebbe per caso. Contano solo le coppie con almeno 5 vendite insieme, tra i 200 prodotti con più vendite. Vendere insieme non vuol dire che uno fa vendere l'altro, e un lift alto con poche vendite è fragile. In un conto diviso ogni parte conta come una vendita.
+> Un **lift** sopra 1 dice che i due stanno insieme più di quanto accadrebbe per caso. Contano solo le coppie con almeno 5 vendite insieme, tra i 200 prodotti con più vendite. Il coperto, il servizio e le altre righe speciali della cassa non sono prodotti: non compaiono negli abbinamenti né tra i prodotti fermi. Vendere insieme non vuol dire che uno fa vendere l'altro, e un lift alto con poche vendite è fragile. In un conto diviso ogni parte conta come una vendita.
 
 ## Operatori
 <!-- entries: stats-operators -->

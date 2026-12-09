@@ -28,8 +28,23 @@ export const MIN_TOGETHER = 5;
 /** The kind of item a sale is reduced to. */
 export type BasketItem = 'product' | 'rootCategory';
 
-/** The line `$$l` counts as an item: a real line (not the one of the amount no line could take), not a discount or ticket-difference line, not free text, with a quantity left after the returns. */
-const COUNTS: Document = { $and: [{ $gte: ['$$l.i', 0] }, { $eq: ['$$l.excl', false] }, { $eq: ['$$l.free', false] }, { $gt: ['$$l.qty', 0] }] };
+/** How the code of a special line starts (cover charge `000-seats`, service `000-service`, tip, full meal...): what the point of sale adds to a sale, not a product the customer chose. */
+export const SPECIAL_CODE_PREFIX = '000-';
+
+/**
+ * The line `$$l` counts as an item: a real line (not the one of the amount no line could take), not a discount or ticket-difference line, not free text, with a quantity left
+ * after the returns, and not a special line (a code that starts with {@link SPECIAL_CODE_PREFIX}: the cover charge is in almost every sale of a restaurant and would pair with
+ * everything; decision of the user of 2026-12-09).
+ */
+const COUNTS: Document = {
+  $and: [
+    { $gte: ['$$l.i', 0] },
+    { $eq: ['$$l.excl', false] },
+    { $eq: ['$$l.free', false] },
+    { $gt: ['$$l.qty', 0] },
+    { $ne: [{ $substrCP: [{ $ifNull: ['$$l.code', ''] }, 0, SPECIAL_CODE_PREFIX.length] }, SPECIAL_CODE_PREFIX] },
+  ],
+};
 
 /** How the dimension `product` names a product: its id, or `code:` and its code for a line with no id. */
 const PRODUCT_KEY: Document = { $ifNull: ['$$l.pid', { $concat: ['code:', { $ifNull: ['$$l.code', ''] }] }] };

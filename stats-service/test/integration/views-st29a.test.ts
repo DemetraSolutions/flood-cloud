@@ -69,6 +69,11 @@ const cola = (): Document => product(COLA, 'COL', 'Cola', 1, 3, [DRINKS]);
 const dessert = (qt = 1): Document => product(DESSERT, 'DOL', 'Dolce', qt, 5, [SWEET]);
 const nocat = (): Document => product(NOCAT, 'NOC', 'Senza categoria', 1, 2);
 const tip = (): Document => line({ code: '000-tip', qt: 1, taxed: 1, tax: 0 });
+/** The cover charge the point of sale adds to a sale: a special line (its code starts with `000-`), never an item of a basket. */
+const cover = (): Document => line({ code: '000-seats', name: { it: 'Coperto' }, qt: 2, taxed: 2, tax: 0 });
+/** A product of the catalog with a special code (the service). */
+const SERVICE = 'e9'.repeat(12);
+const service = (): Document => product(SERVICE, '000-service', 'Servizio', 1, 3, [FOOD]);
 
 /** A sale of the given lines; the total is the sum of the lines. */
 function sold(place: string, date: string, products: Document[], extra: Document = {}): Document {
@@ -113,7 +118,8 @@ before(async () => {
   const customer = { customer: { _id: oid(CUSTOMER), name: 'Mario', surname: 'Rossi' }, device: { settings: { id: 'dev1', name: 'Cassa 1' } } };
   await group.collection('sales').insertMany([
     // --- the chosen period, 10 to 16 November 2026, stores one and two: thirty sales with a product (the accounting day of the first store starts at 04:00)
-    ...many(6, (i) => sold(P2, `2026-11-1${String(i % 3)}T12:00:00Z`, [pizza(), beer()], i === 0 ? { ...customer, userId: oid(OPERATOR) } : {})), // pizza and beer
+    ...many(6, (i) => sold(P2, `2026-11-1${String(i % 3)}T12:00:00Z`, [pizza(), beer(), cover(), service()], i === 0 ? { ...customer, userId: oid(OPERATOR) } : {})), // pizza and beer, with the cover charge and the service: special lines
+    sold(P2, '2026-11-12T19:00:00Z', [cover()]), // the cover charge alone: no sale of a product
     ...many(3, (i) => sold(P2, `2026-11-1${String(i)}T13:00:00Z`, [pizza(), cola()])), // pizza and cola
     ...many(2, (i) => sold(P1, `2026-11-1${String(i + 1)}T12:00:00Z`, [pizza(), beer(), dessert()])), // pizza, beer and dessert
     ...many(4, (i) => sold(P1, `2026-11-1${String(i + 1)}T14:00:00Z`, [beer(), tip()])), // beer alone, and a tip
@@ -140,6 +146,7 @@ before(async () => {
     sold(P2, '2026-11-07T12:00:00Z', [product(PJ, 'PJJ', 'Iota', 1, 4, [SWEET])]), // sells again in the chosen period
     sold(P2, '2026-11-07T13:00:00Z', [product(PD, 'PD', 'Delta', 1, 5)], { fiscalState: 'canceled' }),
     sold(P2, '2026-11-07T14:00:00Z', [line({ code: 'FREE', qt: 1, taxed: 5, tax: 0 })]),
+    sold(P2, '2026-11-05T13:00:00Z', [service(), cover()]), // special lines of the period before: never a stopped product
     // --- the third store: five sales of pizza and beer in the chosen period, one of pizza in the period before
     ...many(5, () => sold(P3, '2026-11-11T12:00:00Z', [pizza(), beer()])),
     sold(P3, '2026-11-04T12:00:00Z', [pizza()]),
@@ -503,7 +510,7 @@ test('the perimeter: the stores the token reaches, the group of the token, the h
   assert.deepEqual([hours.sales, hours.categories.map((one) => [one.key.rootCategoryLabel, one.sales])], [2, [['Cibo', 2], ['Dolci', 2]]]);
 });
 
-test('the product keys are the ones of the dimension product, and the sales of the views are the sales of the queries with a product line', async () => {
+test('the product keys are the ones of the dimension product, and the products of the views are the ones of the queries but the special lines', async () => {
   const answer = await runQuery(stats.databases, { from: '2026-11-10', to: '2026-11-16', places: MAIN, filters: { freeProduct: 'exclude' }, queries: [{ id: 'q', measures: ['quantity'], dimensions: ['product'] }] }, ctx, 60_000, undefined, () => NOW);
   const queried = new Set((answer.results['q']?.rows ?? []).map((row) => row['product']));
   const pairs = (await run('productPairs')).result as ProductPairsResult;
@@ -512,7 +519,23 @@ test('the product keys are the ones of the dimension product, and the sales of t
   }
   const stopped = (await run('stoppedProducts')).result as StoppedProductsResult;
   assert.ok(stopped.products.every((one) => !queried.has(one.key.product)));
-  assert.equal([...queried].filter((key) => typeof key === 'string' && !key.startsWith('code:')).length, stopped.soldProducts);
+  // the queries count the special lines (the service) as products, the baskets do not
+  assert.ok(queried.has(SERVICE));
+  assert.equal([...queried].filter((key) => typeof key === 'string' && !key.startsWith('code:') && key !== SERVICE).length, stopped.soldProducts);
+});
+
+test('the special lines (a code that starts with 000-: cover charge, service) are no item: no product, no category, no pair and no stopped product comes from them', async () => {
+  const special = (product: string, code: string | null): boolean => (code ?? '').startsWith('000-') || product === SERVICE || product.startsWith('code:000-');
+  const pairs = (await run('productPairs')).result as ProductPairsResult;
+  assert.ok(pairs.pairs.length > 0);
+  assert.ok(pairs.pairs.every((pair) => !special(pair.a.product, pair.a.productCode) && !special(pair.b.product, pair.b.productCode)));
+  const stopped = (await run('stoppedProducts')).result as StoppedProductsResult;
+  assert.ok(stopped.products.length > 0);
+  assert.ok(stopped.products.every((one) => !special(one.key.product, one.key.productCode)));
+  // the six sales with pizza, beer, cover charge and service count as sales of pizza and beer; the sale of the cover charge alone is no sale at all
+  const withCover = (await run('categoryAttach', { places: [P2] })).result as CategoryAttachResult;
+  const without = JSON.stringify(withCover);
+  assert.ok(!without.includes(SERVICE) && !without.includes('000-'));
 });
 
 test('nothing of a customer, an operator or a device leaves with the result: only products and categories', async () => {
