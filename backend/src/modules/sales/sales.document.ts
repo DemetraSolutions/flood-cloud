@@ -126,7 +126,7 @@ export function paymentFields(payments: CreateSaleBody['payments'] | NonNullable
     fields['specificPayments'] = payments.specific.map((entry) => ({ type: entry.type ?? null, name: entry.name ?? null, amount: entry.amount ?? 0 }));
   }
   if (payments.ticketDetails !== undefined) {
-    fields['tickets'] = payments.ticketDetails.map((entry) => ({ name: entry.name ?? null, amount: entry.amount ?? 0, quantity: entry.quantity ?? 1 }));
+    fields['tickets'] = payments.ticketDetails.map((entry) => ({ id: entry.id ?? null, name: entry.name ?? null, amount: entry.amount ?? 0, quantity: entry.quantity ?? 1 }));
   }
   if (payments.tickets === 0 && fields['tickets'] === undefined) {
     fields['tickets'] = [];

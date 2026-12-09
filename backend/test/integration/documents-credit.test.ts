@@ -658,3 +658,110 @@ describe('the credit note of the server of a point of sale', () => {
     assert.equal((await asStore('POST', '/store-context/credit-notes', { timestampId: 'T-9', lines: [{ qt: 1 }] })).status, 422);
   });
 });
+
+/** The body of a replacement a client builds from the detail of a document, field by field (what the backoffice editor does). */
+function bodyOfDetail(detail: Document): Document {
+  const line = (entry: Document): Document => ({
+    ...(entry['productId'] === null ? { name: entry['name'], net: entry['netPrice'], taxId: entry['taxId'] } : { productId: entry['productId'], ...(entry['generic'] === true ? { name: entry['name'] } : {}) }),
+    qt: entry['quantity'],
+    ...(entry['timestampId'] === null ? {} : { timestampId: entry['timestampId'] }),
+  });
+  const clean = (value: Document): Document => Object.fromEntries(Object.entries(value).filter(([, entry]) => entry !== null));
+  const xml = detail['xml'] as Document;
+  const totals = detail['totals'] as Document;
+  const edit = detail['edit'] as Document;
+  return clean({
+    type: detail['type'],
+    companyId: (detail['company'] as Document)['id'],
+    placeId: detail['placeId'],
+    date: detail['date'],
+    contactId: (detail['counterpart'] as Document | null)?.['id'] ?? null,
+    prefixSuffix: detail['prefixSuffix'],
+    notes: detail['note'],
+    lines: (detail['lines'] as Document[]).length === 0 ? null : (detail['lines'] as Document[]).map(line),
+    transport: (xml['transport'] as Document | null)?.['body'] ?? null,
+    payments: xml['paymentConditions'] === null ? null : { conditions: xml['paymentConditions'], details: (xml['payments'] as Document[]).map((payment) => clean({ method: payment['method'], dueDate: payment['dueDate'], amount: payment['amount'], iban: payment['iban'] })) },
+    priceListId: edit['priceListId'],
+    storageId: edit['storageId'],
+    warehouseRuleId: edit['warehouseRuleId'],
+    customerType: edit['customerType'],
+    discountPercentage: totals['adjustmentType'] === 'discount' ? totals['discountPercentage'] : null,
+    surchargePercentage: totals['adjustmentType'] === 'surcharge' ? totals['discountPercentage'] : null,
+  });
+}
+
+const detailOf = async (id: string): Promise<Document> => (await call(g().sa, 'GET', `${base()}/${id}`)).body.data as Document;
+
+describe('the detail of a document that can be edited gives back its body', () => {
+  const transport = {
+    carrier: { countryCode: 'IT', vatNumber: '01111111111', companyName: 'Corriere Veloce S.r.l.', licenseNumber: 'LIC1' },
+    means: 'Furgone',
+    reason: 'Vendita',
+    packages: 2,
+    description: 'Scatole',
+    weightUnit: 'KG',
+    grossWeight: 12.5,
+    netWeight: 11,
+    pickupAt: '2026-06-15T08:00:00',
+    startDate: '2026-06-16',
+    deliveryTerms: 'EXW',
+    deliveryAddress: { street: 'Via Napoli', streetNumber: '3', postcode: '80100', city: 'Napoli', province: 'NA', country: 'IT' },
+    deliveredAt: '2026-06-17T10:00:00',
+  };
+
+  it('of a credit note of an invoice: the lines it took back and the warehouse choice', async () => {
+    const invoice = await madeInvoice();
+    const id = await madeCredit(invoice, { creditLines: [{ index: 0, qt: 1 }], loadStock: false, notes: 'Reso parziale' });
+    const detail = await detailOf(id);
+    assert.deepEqual(detail['credit'], { lines: [{ index: 0, qt: 1 }], loadStock: false });
+    assert.equal(detail['edit'].warehouseRuleId !== undefined, true);
+    const body: Document = { ...bodyOfDetail(detail), fromDocumentId: (detail['links'] as Document)['fromDocument'].id, creditLines: (detail['credit'] as Document)['lines'], loadStock: (detail['credit'] as Document)['loadStock'] };
+    delete body['lines'];
+    delete body['contactId'];
+    delete body['storageId'];
+    delete body['warehouseRuleId'];
+    delete body['payments'];
+    delete body['customerType'];
+    delete body['priceListId'];
+    const put = await replace(g().sa, id, body, await tagNow(id));
+    assert.equal(put.status, 200, JSON.stringify(put.body));
+    assert.deepEqual((await detailOf(id))['credit'], { lines: [{ index: 0, qt: 1 }], loadStock: false });
+    // A credit note of the legacy kept no record of what it took back, and a free one none either.
+    assert.equal((await detailOf(invoice))['credit'], null);
+    await documents().updateOne({ _id: new ObjectId(id) }, { $unset: { 'floodCloud.credit': '' } });
+    assert.equal((await detailOf(id))['credit'], null);
+  });
+
+  it('of an invoice: a generic product with its description, a free line with its tax rate, the transport and the warehouse', async () => {
+    await db().collection('products').updateOne({ _id: productB }, { $set: { generic: true } });
+    const made = await madeInvoice({ lines: [{ productId: hex(productA), qt: 2 }, { productId: hex(productB), qt: 1, name: 'Pane speciale' }, { name: 'Trasporto', net: 5, taxId: 't22', qt: 1, timestampId: 'L-3' }], transport });
+    const detail = await detailOf(made);
+    const lines = detail['lines'] as Document[];
+    assert.deepEqual(lines.map((entry) => [entry['generic'], entry['taxId'], entry['timestampId']]), [[false, null, null], [true, null, null], [false, 't22', 'L-3']]);
+    assert.equal(lines[1]!['name'], 'Pane speciale');
+    assert.deepEqual((detail['xml'] as Document)['transport'].body, transport);
+    assert.deepEqual([detail['edit'].storageId, detail['edit'].priceListId, detail['edit'].customerType], [hex(cashStorage), 'pl1', 'company']);
+    const put = await replace(g().sa, made, bodyOfDetail(detail), await tagNow(made));
+    assert.equal(put.status, 200, JSON.stringify(put.body));
+    const again = await detailOf(made);
+    assert.deepEqual([again['lines'], again['totals'], (again['xml'] as Document)['transport'], again['edit']], [detail['lines'], detail['totals'], (detail['xml'] as Document)['transport'], detail['edit']]);
+    // A product that is not generic any more shows no flag: the write would refuse its description.
+    await db().collection('products').updateOne({ _id: productB }, { $unset: { generic: '' } });
+    assert.equal(((await detailOf(made))['lines'] as Document[])[1]!['generic'], false);
+  });
+
+  it('of a delivery note: the transport, the customer choices and a generic product with its description', async () => {
+    await db().collection('products').updateOne({ _id: productB }, { $set: { generic: true } });
+    const reply = await create(g().sa, { type: 'delivery', companyId: hex(company), placeId: hex(place), date: '2026-06-15T10:00:00.000Z', contactId: hex(buyer), customerType: 'private', lines: [{ productId: hex(productB), qt: 1, name: 'Pane speciale', discount: 10 }], transport });
+    assert.equal(reply.status, 201, JSON.stringify(reply.body));
+    const id = reply.body.data.id as string;
+    const detail = await detailOf(id);
+    assert.deepEqual([(detail['edit'] as Document)['customerType'], (detail['edit'] as Document)['useLoadMeasureUnit'], (detail['edit'] as Document)['storageId']], ['private', null, hex(cashStorage)]);
+    const body = bodyOfDetail(detail);
+    (body['lines'] as Document[])[0]!['discount'] = ((detail['lines'] as Document[])[0]!)['discount'];
+    const put = await replace(g().sa, id, body, await tagNow(id));
+    assert.equal(put.status, 200, JSON.stringify(put.body));
+    const again = await detailOf(id);
+    assert.deepEqual([again['lines'], again['totals'], (again['xml'] as Document)['transport']], [detail['lines'], detail['totals'], (detail['xml'] as Document)['transport']]);
+  });
+});

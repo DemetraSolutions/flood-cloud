@@ -1,0 +1,148 @@
+<fc-page-header [heading]="titleKey() | t" [helpId]="helpId()">
+  <ng-container fcPageActions>
+    <button fc-button variant="secondary" type="button" [loading]="entries.isLoading()" (click)="refresh()">
+      {{ 'DOCUMENTS.REFRESH' | t }}
+    </button>
+    <button
+      fc-button
+      variant="secondary"
+      type="button"
+      [disabled]="request() === null || downloads.busy()"
+      (click)="downloadCsv()"
+    >
+      {{ 'DOCUMENTS.DOWNLOAD_CSV' | t }}
+    </button>
+    @if (rules().type === 'passive-invoice') {
+      <button *fcCan="'documents:write'" fc-button variant="primary" type="button" (click)="uploadOpen.set(true)">
+        {{ 'DOCUMENTS.PASSIVE.UPLOAD' | t }}
+      </button>
+    }
+    @if (newLink(); as link) {
+      <a *fcCan="'documents:write'" fc-button variant="primary" [routerLink]="link">{{ 'DOCUMENTS.EDITOR.NEW' | t }}</a>
+    }
+  </ng-container>
+</fc-page-header>
+<p class="hint">{{ 'DOCUMENTS.KIND.' + rules().key + '.HINT' | t }}</p>
+
+@if (rules().fiscal) {
+  <fc-tab-list
+    [label]="'DOCUMENTS.TAB.LABEL' | t"
+    [tabs]="tabs()"
+    idPrefix="documents"
+    [active]="activeTab()"
+    (activeChange)="onTab($event)"
+  />
+}
+<section class="panel" [attr.id]="'documents-panel-' + activeTab()" [attr.role]="rules().fiscal ? 'tabpanel' : null" [attr.aria-labelledby]="rules().fiscal ? 'documents-tab-' + activeTab() : null">
+  @if (errorsTab()) {
+    <p class="hint">
+      {{ 'DOCUMENTS.TAB.ERRORS_HINT' | t }}
+      @if (canSeeAllErrors()) {
+        <a routerLink="/tools/error-documents">{{ 'DOCUMENTS.TAB.ALL_GROUPS' | t }}</a>
+      }
+    </p>
+  }
+
+  <fc-documents-filters
+    [kind]="rules()"
+    [values]="filters()"
+    [from]="period().from"
+    [to]="period().to"
+    [periodError]="periodError()"
+    [companyOptions]="companyOptions()"
+    [placeOptions]="placeOptions()"
+    [search]="contactSearch()"
+    [contactName]="contactName()"
+    (change)="onFilter($event)"
+  />
+
+  @if (downloads.failure(); as message) {
+    <p class="failure" role="alert">{{ message }}</p>
+  }
+  @if (downloads.busy()) {
+    <p class="hint" role="status">{{ 'DOCUMENTS.DOWNLOADING' | t }}</p>
+  }
+
+  @if (entries.error()) {
+    <fc-error-state
+      [title]="'DOCUMENTS.LOAD_ERROR' | t"
+      [message]="errorMessage()"
+      [requestId]="loadError()?.requestId ?? null"
+      (retry)="refresh()"
+    />
+  } @else {
+    @if (selectable() && rows().length > 0) {
+      <div class="bulk">
+        <fc-checkbox [label]="'DOCUMENTS.SELECT_ALL' | t" [checked]="allSelected()" (checkedChange)="toggleAll($event)" />
+        @if (selected().size > 0) {
+          <span role="status">{{ 'DOCUMENTS.SELECTED' | t: { count: selected().size } }}</span>
+          @if (rules().fiscal) {
+            <button fc-button variant="secondary" type="button" [disabled]="downloads.busy()" (click)="downloadZip()">
+              {{ 'DOCUMENTS.DOWNLOAD_ZIP' | t }}
+            </button>
+          } @else if (invoiceQuery(); as query) {
+            <a *fcCan="'documents:write'" fc-button variant="secondary" [routerLink]="invoiceLink()" [queryParams]="query">
+              {{ 'DOCUMENTS.EDITOR.CONVERT.DELIVERIES_TO_INVOICE' | t }}
+            </a>
+          }
+        }
+      </div>
+    }
+
+    <fc-data-table
+      [caption]="titleKey() | t"
+      [columns]="columns()"
+      [rows]="rows()"
+      [rowKey]="rowKey"
+      [rowHeader]="'number'"
+      [loading]="entries.isLoading()"
+      [emptyTitle]="'DOCUMENTS.EMPTY' | t"
+      [emptyMessage]="'DOCUMENTS.EMPTY_MESSAGE' | t"
+    >
+      <ng-template fcCell="select" let-row>
+        <input
+          type="checkbox"
+          [checked]="isSelected(row)"
+          [attr.aria-label]="selectLabel(row)"
+          (change)="toggleRow(row, $any($event.target).checked)"
+        />
+      </ng-template>
+      <ng-template fcCell="number" let-row>
+        <a [routerLink]="detailRoute(row)" [attr.aria-label]="openLabel(row)">{{ numberText(row) }}</a>
+      </ng-template>
+      <ng-template fcCell="status" let-row>
+        <span class="badges">
+          @if (rules().fiscal) {
+            <fc-status-badge [tone]="statusTone(row)">{{ statusText(row) }}</fc-status-badge>
+          }
+          @for (item of indicators(row); track item.text) {
+            <fc-status-badge [tone]="item.tone">{{ item.text }}</fc-status-badge>
+          }
+        </span>
+      </ng-template>
+      <ng-template fcCell="xml" let-row>
+        <button fc-button variant="secondary" type="button" [disabled]="downloads.busy()" (click)="downloadXml(row)">
+          {{ 'DOCUMENTS.DOWNLOAD_XML' | t }}
+        </button>
+      </ng-template>
+    </fc-data-table>
+
+    <fc-cursor-paginator
+      [limit]="pageSize()"
+      [nextCursor]="nextCursor()"
+      [hasPrevious]="cursorStack().length > 0"
+      [loading]="entries.isLoading()"
+      (previousPage)="onPrevious()"
+      (nextPage)="onNext($event)"
+      (limitChange)="onLimit($event)"
+    />
+  }
+</section>
+
+@if (rules().type === 'passive-invoice') {
+  <fc-passive-upload-dialog
+    [groupId]="groupId()"
+    [open]="uploadOpen()" (openChange)="uploadOpen.set($event)"
+    (registered)="onRegistered($event)"
+  />
+}

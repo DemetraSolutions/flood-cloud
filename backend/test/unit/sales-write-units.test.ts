@@ -191,7 +191,7 @@ describe('the document of a sale', () => {
     assert.deepEqual([customerOf(null), customerOf({ copy: { companyName: ' Rossi ' } }).customerType, customerOf({ copy: { companyName: '  ' } }).customerType, customerOf({ copy: {} }).customerType, customerOf({ copy: { name: 'M' } }).customer], [{ customer: null, customerType: null }, 2, 1, 1, { name: 'M' }]);
     assert.deepEqual(paymentFields({}), {});
     assert.deepEqual(paymentFields({ tickets: 0 }), { ticketsAmount: 0, tickets: [] });
-    assert.deepEqual(paymentFields({ tickets: 5, ticketDetails: [{ name: 'Buono', amount: 5, quantity: 1 }, {}] }), { ticketsAmount: 5, tickets: [{ name: 'Buono', amount: 5, quantity: 1 }, { name: null, amount: 0, quantity: 1 }] });
+    assert.deepEqual(paymentFields({ tickets: 5, ticketDetails: [{ id: 'sup1', name: 'Buono', amount: 5, quantity: 1 }, {}] }), { ticketsAmount: 5, tickets: [{ id: 'sup1', name: 'Buono', amount: 5, quantity: 1 }, { id: null, name: null, amount: 0, quantity: 1 }] });
     assert.deepEqual(paymentFields({ cash: 1, electronic: 2, cheque: 3, fidelityCredit: 4, unpaid: 5, paymentTypeId: 'pt', posTerminalId: null, specific: [{ type: 't', name: 'n', amount: 1 }, {}], ticketDetails: [], tickets: 1 }), { cashAmount: 1, electronicAmount: 2, chequeAmount: 3, ticketsAmount: 1, paymentDiscountAmount: 4, unpaid: 5, paymentTypeId: 'pt', posTerminalId: null, specificPayments: [{ type: 't', name: 'n', amount: 1 }, { type: null, name: null, amount: 0 }], tickets: [] });
   });
 

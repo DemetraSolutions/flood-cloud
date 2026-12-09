@@ -1,0 +1,202 @@
+<fc-page-header [heading]="'DEFERRED_INVOICES.TITLE' | t" helpId="deferred-invoices">
+  <ng-container fcPageActions>
+    <button fc-button variant="secondary" type="button" [loading]="candidates.isLoading()" (click)="refresh()">
+      {{ 'DOCUMENTS.REFRESH' | t }}
+    </button>
+  </ng-container>
+</fc-page-header>
+<p class="hint">{{ 'DEFERRED_INVOICES.HINT' | t }}</p>
+
+<fc-tab-list idPrefix="deferred" [label]="'DEFERRED_INVOICES.TABS' | t" [tabs]="tabs()" [active]="active()" (activeChange)="selectTab($event)" />
+
+<section class="panel" role="tabpanel" tabindex="0" [id]="'deferred-panel-' + active()" [attr.aria-labelledby]="'deferred-tab-' + active()">
+  <p class="hint">{{ 'DEFERRED_INVOICES.SOURCE_HINT.' + active().toUpperCase() | t }}</p>
+
+  <form class="filters" role="search" novalidate (submit)="$event.preventDefault()">
+    <fc-text-field type="date" [label]="'DOCUMENTS.FILTER.FROM' | t" [value]="period().from" [error]="periodError()" (valueChange)="choose('from', $event)" />
+    <fc-text-field type="date" [label]="'DOCUMENTS.FILTER.TO' | t" [value]="period().to" (valueChange)="choose('to', $event)" />
+    @if (companyOptions(); as companies) {
+      <fc-select
+        [label]="'DOCUMENTS.FILTER.COMPANY' | t"
+        [placeholder]="'DOCUMENTS.FILTER.ALL_COMPANIES' | t"
+        [options]="companies"
+        [value]="filters()['companyId'] ?? ''"
+        (valueChange)="choose('companyId', $event)"
+      />
+    }
+    <fc-select
+      [label]="'DOCUMENTS.FILTER.PLACE' | t"
+      [placeholder]="'DOCUMENTS.FILTER.ALL_PLACES' | t"
+      [options]="placeOptions()"
+      [value]="filters()['placeId'] ?? ''"
+      (valueChange)="choose('placeId', $event)"
+    />
+    @if (contactSearch(); as search) {
+      <fc-search-combobox
+        [label]="'DOCUMENTS.FILTER.CUSTOMER' | t"
+        [value]="filters()['contactId'] ?? ''"
+        [valueLabel]="contactName()"
+        [search]="search"
+        [placeholder]="'DOCUMENTS.FILTER.ALL_CONTACTS' | t"
+        [clearLabel]="'DOCUMENTS.FILTER.CLEAR_CONTACT' | t"
+        (choice)="pickContact($event)"
+      />
+    }
+  </form>
+  <p class="hint">{{ 'DEFERRED_INVOICES.PERIOD.HINT' | t }}</p>
+
+  @if (candidates.error()) {
+    <fc-error-state
+      [title]="'DEFERRED_INVOICES.LOAD_ERROR' | t"
+      [message]="errorMessage()"
+      [requestId]="loadError()?.requestId ?? null"
+      (retry)="refresh()"
+    />
+  } @else if (periodError() !== null) {
+    <fc-empty-state [title]="'DEFERRED_INVOICES.PERIOD.INVALID' | t" [message]="periodError()" />
+  } @else if (data() === null) {
+    <fc-skeleton [lines]="6" />
+  } @else {
+    @if (groups().length === 0) {
+      <fc-empty-state [title]="'DEFERRED_INVOICES.EMPTY' | t" [message]="'DEFERRED_INVOICES.EMPTY_MESSAGE' | t" />
+    } @else {
+      @if (canCreate()) {
+        <div class="bulk">
+          <fc-checkbox [label]="'DEFERRED_INVOICES.SELECT_ALL' | t: { max: maxBatch }" [checked]="allSelected()" (checkedChange)="toggleAll($event)" />
+          <span role="status">{{ 'DEFERRED_INVOICES.SELECTED' | t: { count: selected().size, max: maxBatch } }}</span>
+          <button fc-button variant="primary" type="button" [disabled]="selected().size === 0" (click)="openCreate()">
+            {{ 'DEFERRED_INVOICES.CREATE' | t: { count: selected().size } }}
+          </button>
+        </div>
+      }
+      <div class="table-wrap">
+        <table>
+          <caption class="visually-hidden">{{ 'DEFERRED_INVOICES.TAB.' + active().toUpperCase() | t }}</caption>
+          <thead>
+            <tr>
+              @if (canCreate()) {
+                <th scope="col">{{ 'DOCUMENTS.COLUMN.SELECT' | t }}</th>
+              }
+              <th scope="col">{{ 'DEFERRED_INVOICES.COLUMN.COMPANY' | t }}</th>
+              <th scope="col">{{ 'DEFERRED_INVOICES.COLUMN.CUSTOMER' | t }}</th>
+              <th scope="col" class="num">{{ 'DEFERRED_INVOICES.COLUMN.COUNT' | t }}</th>
+              <th scope="col" class="num">{{ 'DEFERRED_INVOICES.COLUMN.TOTAL' | t }}</th>
+              @if (!isDeliveries()) {
+                <th scope="col" class="num">{{ 'DEFERRED_INVOICES.COLUMN.UNPAID' | t }}</th>
+              }
+              <th scope="col">{{ 'DEFERRED_INVOICES.COLUMN.PLACES' | t }}</th>
+              <th scope="col">{{ 'DEFERRED_INVOICES.COLUMN.DATES' | t }}</th>
+              <th scope="col">{{ 'DEFERRED_INVOICES.COLUMN.ACTIONS' | t }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of rows(); track row.key) {
+              <tr>
+                @if (canCreate()) {
+                  <td>
+                    <input
+                      type="checkbox"
+                      [checked]="row.selected"
+                      [disabled]="row.blocked"
+                      [attr.aria-label]="selectLabel(row)"
+                      (change)="toggleGroup(row.key, $any($event.target).checked)"
+                    />
+                  </td>
+                }
+                <th scope="row">{{ row.company }}</th>
+                <td>
+                  {{ row.customer }}
+                  @if (row.group.truncated) {
+                    <fc-status-badge tone="warning">{{ 'DEFERRED_INVOICES.TRUNCATED_BADGE' | t }}</fc-status-badge>
+                  }
+                </td>
+                <td class="num">{{ row.group.count }}</td>
+                <td class="num">{{ row.total }}</td>
+                @if (!isDeliveries()) {
+                  <td class="num">{{ row.unpaid }}</td>
+                }
+                <td>{{ row.places }}</td>
+                <td>{{ row.dates }}</td>
+                <td class="actions">
+                  <button
+                    fc-button
+                    variant="secondary"
+                    type="button"
+                    [attr.aria-expanded]="row.open"
+                    [attr.aria-controls]="'sources-' + row.key"
+                    [attr.aria-label]="openLabel(row)"
+                    (click)="toggleOpen(row.key)"
+                  >
+                    {{ (row.open ? 'DEFERRED_INVOICES.HIDE_SOURCES' : 'DEFERRED_INVOICES.SHOW_SOURCES') | t }}
+                  </button>
+                  @if (canCreate()) {
+                    <a fc-button variant="secondary" [routerLink]="editorRoute()" [queryParams]="row.editorQuery">{{ 'DEFERRED_INVOICES.OPEN_EDITOR' | t }}</a>
+                  }
+                </td>
+              </tr>
+              @if (row.open) {
+                <tr class="sources">
+                  <td [attr.colspan]="canCreate() ? (isDeliveries() ? 8 : 9) : (isDeliveries() ? 7 : 8)" [id]="'sources-' + row.key">
+                    @if (row.group.truncated) {
+                      <p class="notice" role="note">{{ 'DEFERRED_INVOICES.TRUNCATED' | t: { max: maxSources, count: row.group.count } }}</p>
+                    }
+                    <ul>
+                      @for (source of row.sources; track source.id) {
+                        <li><a [routerLink]="source.link">{{ sourceText(source.label) }}</a></li>
+                      }
+                    </ul>
+                  </td>
+                </tr>
+              }
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <fc-cursor-paginator
+        [limit]="pageSize()"
+        [limits]="pageSizes"
+        [nextCursor]="nextCursor()"
+        [hasPrevious]="cursorStack().length > 0"
+        [loading]="candidates.isLoading()"
+        (previousPage)="onPrevious()"
+        (nextPage)="onNext($event)"
+        (limitChange)="onLimit($event)"
+      />
+    }
+
+    @if (orphanRows().length > 0) {
+      <section class="orphans" aria-labelledby="orphans-title">
+        <h2 id="orphans-title">{{ 'DEFERRED_INVOICES.ORPHANS.TITLE' | t }}</h2>
+        <p class="hint">{{ (isDeliveries() ? 'DEFERRED_INVOICES.ORPHANS.DELIVERIES' : 'DEFERRED_INVOICES.ORPHANS.SALES') | t }}</p>
+        <ul>
+          @for (row of orphanRows(); track row.orphan.company.id) {
+            <li>
+              <strong>{{ row.company }}</strong>
+              {{ 'DEFERRED_INVOICES.ORPHANS.LINE' | t: { count: row.orphan.count, total: row.total } }}
+              @if (row.orphan.unpaid !== null) {
+                {{ 'DEFERRED_INVOICES.ORPHANS.UNPAID' | t: { unpaid: row.unpaid } }}
+              }
+              @if (row.orphan.assignable && canReadSales()) {
+                <a [routerLink]="salesRoute()" [queryParams]="salesQuery()">{{ 'DEFERRED_INVOICES.ORPHANS.OPEN_LIST' | t }}</a>
+              }
+            </li>
+          }
+        </ul>
+      </section>
+    }
+  }
+</section>
+
+@if (creating()) {
+  <fc-deferred-create-dialog
+    [groupId]="groupId()"
+    [source]="active()"
+    [groups]="chosen()"
+    [placeNames]="placeNames()"
+    [currency]="currency()"
+    [open]="true"
+    (openChange)="creating.set(false)"
+    (finished)="refresh()"
+  />
+}

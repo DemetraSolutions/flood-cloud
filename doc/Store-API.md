@@ -597,7 +597,7 @@ Il corpo è per **elenco chiuso di proprietà**: una proprietà sconosciuta è `
 | `fidelityCardCode`, `lotteryCode` | testi o `null`. |
 | `products` | da 1 a 500 righe (vedi sotto). **Righe + modificatori + selezioni dei menu ≤ 500**: oltre, `422` (`products` / `tooMany`). |
 | `totals` | `{ taxable, tax, total, taxableBeforeDiscount?, totalBeforeDiscount?, discount?: { adjustment: "discount"/"surcharge", kind, percentage, value } }` |
-| `payments` | `{ cash, electronic, cheque, tickets, fidelityCredit, unpaid, paymentTypeId, posTerminalId, specific: [{ type, name, amount }] (≤ 20), ticketDetails: [{ name, amount, quantity }] (≤ 50) }`; ogni importo è facoltativo (`0`). `fidelityCredit` è il credito della carta usato per pagare e **non può essere negativo** (`422` `payments.fidelityCredit` / `minimum`, anche nella rettifica): un valore negativo aggiungerebbe credito invece di toglierlo. |
+| `payments` | `{ cash, electronic, cheque, tickets, fidelityCredit, unpaid, paymentTypeId, posTerminalId, specific: [{ type, name, amount }] (≤ 20), ticketDetails: [{ id, name, amount, quantity }] (≤ 50; `id` è l'id testuale dell'emittente dei buoni pasto, come in `ticketsSuppliers` dell'azienda) }`; ogni importo è facoltativo (`0`). `fidelityCredit` è il credito della carta usato per pagare e **non può essere negativo** (`422` `payments.fidelityCredit` / `minimum`, anche nella rettifica): un valore negativo aggiungerebbe credito invece di toglierlo. |
 | `fiscalReceiptInfo` | `{ date, report, number, amount }` (numero del rapporto giornaliero e dello scontrino) o `null`: si può mandare dopo con la rettifica. |
 | `table`, `delivery`, `reservation`, `appointment`, `hotel`, `fullMeal` | oggetti facoltativi con le sole proprietà dell'esempio; qualunque altra è `422`. |
 | `note`, `checkoutStartedAt` | nota (≤ 2000) e istante di inizio dell'incasso. |
@@ -920,6 +920,76 @@ Risposta `data`: `{ id, displayNumber, date, total, sendStatus }` (`sendStatus`:
 
 Limiti: il corpo è al più 64 KB; le scritture condividono il limite di quelle delle vendite (§4.11); in più valgono i 600 richieste al minuto per chiave di §5.
 
+### 4.14 Chiusure, turni di cassa e turni di lavoro — `/v1/store-context/closures`, `…/shifts`, `…/workshifts`
+
+Il server di negozio scrive nel cloud le **chiusure fiscali giornaliere**, i **turni di cassa** (fondo cassa, conteggio per taglio, movimenti) e i **turni di lavoro** del proprio punto vendita, **nella forma del vecchio sistema** (stessi nomi e tipi dei campi: il backoffice e le statistiche li leggono così). Tre chiamate di scrittura con la **chiave di negozio**; **nessuna lettura** è aperta al negozio (le pagine di consultazione sono del backoffice). Gruppo, azienda e punto vendita sono **sempre quelli della chiave**: `groupId`, `companyId`, `placeId`, `companyData` e `placeData` che la cassa manda (come faceva col vecchio sistema) si **scartano in silenzio**; il negozio non può scrivere per un altro punto vendita.
+
+| Chiamata | Corpo | Risposta |
+|---|---|---|
+| `POST /v1/store-context/closures` | la chiusura (sotto) | `201` la prima volta, `200` se è la stessa richiesta già fatta |
+| `PUT /v1/store-context/shifts/{shiftId}` | il turno di cassa | `201` se nuovo, `200` se aggiornato o identico |
+| `PUT /v1/store-context/workshifts/{workshiftId}` | il turno di lavoro | `201` se nuovo, `200` se aggiornato o identico |
+| altri metodi | — | `405` con `Allow` |
+
+L'operatore è dichiarato nel corpo (`userId`, come nelle vendite): non serve `X-Operator-Id` e non si usa per autorizzare. Si salva, e finisce nei metadati del registro delle attività, solo se è uno degli utenti che il negozio legge (`GET /v1/store-context/users`); un altro id (di un altro gruppo, nel cestino, inesistente) **non rifiuta la scrittura** ma si salva `null` e la risposta ha `operator: null`. Il corpo è al più **256 KB** (`413`), `application/json` (`415`). Una proprietà non elencata si scarta; una chiave che è un operatore o un percorso (`$…`, `a.b`) è `422`; ogni lista e ogni testo ha un limite. Le scritture condividono il limite delle vendite (600 al minuto per chiave, §4.11): oltre, `429` con `Retry-After`, prima di leggere il corpo.
+
+**Idempotenza (il vecchio sistema non ne aveva: un ritentativo creava un doppione).** La chiave della richiesta è il `timestampId` della chiusura o l'`{shiftId}`/`{workshiftId}` del percorso (1–64 caratteri `A-Za-z0-9._:-`, del punto vendita: due punti vendita non si incontrano). Il cloud tiene l'impronta del corpo.
+
+- **Chiusura**: scritta una volta e **immutabile**. La stessa richiesta rimandata (anche dopo giorni) risponde `200` con la stessa chiusura e non scrive nulla; lo stesso `timestampId` con un corpo diverso è `409` (`timestampId` / `reused`).
+- **Turno di cassa e turno di lavoro**: la cassa li manda **mentre sono aperti** (anche più volte, il `PUT` sostituisce) e alla chiusura. Un turno aperto si aggiorna (`200`); uno **chiuso** (`closed: true` o con `end`) non cambia più: lo stesso corpo risponde `200`, uno diverso `409` (`closed` / `immutable` per il turno di cassa, `end` / `immutable` per il turno di lavoro). Il turno di lavoro è aperto finché `end` è `null`.
+- `409` anche se un'altra scrittura cambia la stessa voce nello stesso istante: si rimanda la stessa richiesta.
+
+**Chiusura (`POST`).** Obbligatori `timestampId`, `date` (ISO), `userId` (id dell'operatore) e `amount` (incasso del giorno, come lo dice la stampante fiscale). Facoltativi, tutti numeri finiti (`null` vale `0`): `settings` (la cassa: `id`, `name`, `serialNumber`, `driver`, `type`), `refoundedReceiptsTotal`, `canceledReceiptsNumber`, `canceledReceiptsTotal`, `receiptsNumber`, `receiptsTotal`, e le liste `taxDetails`, `refoundedTaxDetails`, `canceledTaxDetails` (al più 40 voci ciascuna): `{ value (aliquota), natura, tax, taxable }`. Si mantengono i nomi del vecchio sistema (`refounded…` con la grafia originale); le letture del backoffice li espongono corretti (`refunded…`). `date` oltre 24 ore nel futuro: `422` (`date` / `maximum`).
+
+**Turno di cassa (`PUT`).** Obbligatori `start` e `userId`; facoltativi `id` (se c'è deve essere uguale a `{shiftId}`, altrimenti `422` `id` / `incorrect`), `end` (`null` finché è aperto), `closed` (assente: chiuso se c'è `end`), `settings`, `startCashFound`, `cashFound`, `endCashFound`, `cashDetails` e `details`. `cashDetails` è il conteggio per taglio `{ "500": n, …, "0.01": n }` con **solo i quindici tagli** (500, 200, 100, 50, 20, 10, 5, 2, 1, 0.5, 0.2, 0.1, 0.05, 0.02, 0.01; un altro taglio si scarta; i tagli assenti si salvano `0`). `details` (al più 200) sono i movimenti di cassa `{ date, description, type (entry | exit | other), value, print }`. `end` prima di `start` è `422` (`end` / `incorrect`); `closed: true` senza `end` è `422` (`end` / `required`); `start` o `end` oltre 24 ore nel futuro: `422` (`maximum`).
+
+**Turno di lavoro (`PUT`).** Obbligatorio `start`; facoltativi `id` (come sopra), `end` (`null` se aperto) e `name`. Stessi controlli sulle date.
+
+**Risposta.** `data` è la voce come la leggerebbe il backoffice (stessa forma delle pagine di consultazione, `doc/API.md`). Registro delle attività: `posClosure.created`, `posShift.created` / `posShift.updated`, `posWorkshift.created` / `posWorkshift.updated` (attore: il negozio; per chiusura e turno di cassa l'operatore è nei metadati); una ripetizione identica non scrive nel registro. Se l'indice univoco della chiave non è disponibile: `503` e **non si scrive nulla**.
+
+### 4.15 Magazzino — `/v1/store-context/warehouse`
+
+Il server di negozio legge la giacenza e i movimenti del **proprio punto vendita** e scrive i movimenti manuali (carico, scarico, rettifica, trasferimento tra i propri depositi). Il punto vendita è sempre quello della chiave: non si indica mai nella richiesta (`placeId` è un campo sconosciuto, `422`). Serve il **modulo Magazzino** attivo nel gruppo (altrimenti `403 FEATURE_DISABLED`, anche per le letture). Costi, fornitori, prezzi e sconti non passano da qui.
+
+| Chiamata | Operatore | Risposta |
+|---|---|---|
+| `GET /v1/store-context/warehouse/stock` | no | `200`, a cursore |
+| `GET /v1/store-context/warehouse/movements` | no | `200`, a cursore |
+| `GET /v1/store-context/warehouse/movements/{movementId}` | no | `200` |
+| `POST /v1/store-context/warehouse/movements` | `X-Operator-Id` | `201` con `Location` |
+| `POST /v1/store-context/warehouse/adjustments` | `X-Operator-Id` | `201` con `Location` (`200` senza movimenti se nulla cambia) |
+| `POST /v1/store-context/warehouse/transfers` | `X-Operator-Id` | `201` con `Location` |
+
+Le tre scritture richiedono `Idempotency-Key` (UUID) e `X-Operator-Id`: l'operatore deve essere un utente del punto vendita con il permesso di scrittura del magazzino (altrimenti `403 OPERATOR_NOT_ALLOWED`; il corpo non viene letto). Lo stesso `Idempotency-Key` con lo stesso corpo rimanda la stessa risposta senza riscrivere; con un corpo diverso è `409`. Limite: **120 scritture al minuto per chiave** (`RATE_LIMIT_STORE_WAREHOUSE_WRITE_PER_STORE`), contate prima dell'operatore (`429` con `Retry-After`). Corpo massimo 128 KB, `application/json` (`415`, `413`).
+
+**Giacenza.** `GET .../stock?limit=100&cursor=…&storageId=…&productId=…` (`limit` 1–200, default 100; ordine per id del prodotto). `storageId` deve essere un deposito del punto vendita (`422` `storageId`/`incorrect`, la stessa risposta per un deposito di un altro punto vendita o inesistente). Elenca solo i prodotti con gestione di magazzino e almeno una giacenza nei depositi del punto vendita. Non esiste `updatedSince`: le scritture di magazzino non cambiano la data di modifica del prodotto, quindi non sarebbe affidabile; si rilegge a cursore.
+
+```json
+{ "data": [ { "productId": "665f1c2e8b3a4d0012a1b2c3", "storages": [
+    { "storageId": "665f1c2e8b3a4d0012a1b2d4", "quantity": 50, "min": 1, "max": 100 },
+    { "storageId": "665f1c2e8b3a4d0012a1b2d5", "quantity": 3, "min": 0, "max": null } ] } ],
+  "page": { "limit": 100, "next": null } }
+```
+
+**Movimenti.** `GET .../movements` (più recenti prima; `limit` 1–200, default 50, `cursor`; filtri `dateFrom`, `dateTo` (ISO, `dateTo` dopo `dateFrom`), `type` (`L`, `D`, `LT`, `DT`, `DC`, `LC` come nel backoffice), `storageId`, `productId`, `origin`). Sono solo quelli del proprio punto vendita; un movimento di un altro punto vendita o gruppo è `404`. Righe senza le righe di dettaglio, con `supplierId` solo come id e **senza il cliente**. Il dettaglio (`.../movements/{movementId}`) ha le righe ridotte a prodotto, barcode, quantità e valore (mai prezzi, sconti, IVA, codici e nomi del fornitore) e, per un'operazione composta (trasferimento), i movimenti fratelli.
+
+**Carico o scarico.** `POST .../movements`:
+
+```json
+{ "type": "L", "date": "2026-06-15T10:00:00.000Z", "storageId": "665f1c2e8b3a4d0012a1b2d4", "ruleId": "l2", "note": "Consegna",
+  "lines": [ { "productId": "665f1c2e8b3a4d0012a1b2c3", "quantity": 4, "barcode": "8000000000017" } ] }
+```
+
+`type` è `L` o `D`; `ruleId` è una regola di magazzino del gruppo di quel verso (`422` `ruleId`/`incorrect`; una regola che richiede il fornitore dà `422` `supplierId`/`required`: il carico del negozio **non porta il fornitore**); `date` è facoltativa (default: ora del server); il deposito deve essere del punto vendita. Campi non ammessi (`placeId`, `companyId`, `supplierId`, `customerId`, dati del documento, prezzi, IVA, sconti, codici del fornitore): `422` con `issue: "unknown"`. Risposta: il movimento nella stessa forma del dettaglio, con `author` (operatore e chiave del negozio).
+
+**Rettifica.** `POST .../adjustments` con `{ "date"?, "storageId", "note"?, "lines": [ { "productId", "countedQuantity" } ] }`: porta il deposito alle quantità contate, in un'unica operazione. Risposta `{ operation, movements, unchanged }`; se nulla cambia `200` con `movements: []` e `unchanged: true`.
+
+**Trasferimento.** `POST .../transfers` con `{ "date"?, "from": { "storageId" }, "to": { "storageId" }, "note"?, "lines": [ { "productId", "quantity" } ] }`: i due depositi devono essere **diversi e del proprio punto vendita** (`422` `to.storageId`/`incorrect`). Risposta `{ operation, movements: [scarico, carico], unchanged }`.
+
+**Registro e autore.** Ogni movimento è scritto con l'operatore come utente e `storeKeyId` della chiave; il registro delle attività riceve `warehouseMovement.created` con attore `store` e `operatorId` nei metadati. `author` porta **solo gli id** (`userId`, `storeKeyId`): il nome dell'utente non è mai esposto al negozio.
+
+**Non disponibile al negozio:** annullamento di un movimento, produzione, inventari, azzeramento dei depositi, costi, fornitori, proposte di riordino e caricamento da fattura passiva (route del backoffice: `403` con la chiave di negozio).
+
 ## 5. Stati ed errori di ogni chiamata autenticata
 
 | Stato | `code` | Quando | Cosa fa il server di negozio |
@@ -929,14 +999,15 @@ Limiti: il corpo è al più 64 KB; le scritture condividono il limite di quelle 
 | `403` | `FORBIDDEN` | La chiamata non è aperta al server di negozio; oppure, nel catalogo, un campo di una voce condivisa con altri punti vendita (`details` nomina il campo). | Errore di integrazione, o per i campi condivisi: si possono cambiare solo i dati del proprio punto vendita. |
 | `403` | `OPERATOR_NOT_ALLOWED` | Scrittura del catalogo, di contatti e carte o di una nota di credito senza un operatore valido (§4.9, §4.10, §4.13): la stessa risposta per ogni motivo. | Mostra "operatore non autorizzato"; non riprova. |
 | `403` | `FEATURE_DISABLED` | Reparti di un gruppo senza la funzione `cash`. | Non scarica i reparti. |
-| `404` | `NOT_FOUND` | Risorsa inesistente o non del proprio punto vendita (vendite: una vendita di un altro punto vendita o gruppo; nel catalogo: un prodotto, una categoria di un altro punto vendita o di un altro gruppo; contatti e carte: di un altro gruppo). | Toglie la voce dalla propria copia; una voce che non esiste non si scrive. |
-| `409` | `CONFLICT` | Vendite (§4.11): l'eliminazione di una vendita fiscale (o con numero di scontrino), già in una fattura riepilogativa o che è essa stessa una fattura (`receiptType` / `invoice`); resi o annullo oltre i 200 elementi di `refund[]` (`refundsLimit`). Catalogo: la voce è nel cestino o è cambiata mentre si scriveva, la categoria è usata o c'è un ciclo, `Idempotency-Key` riusata con un corpo diverso. Stato dei tavoli (§4.12): oltre 200 conti nel punto vendita per un tavolo nuovo (`tableStatesLimit`), chiave del tavolo occupata da un conto di un altro punto vendita (`tableStateConflict`). Contatti e carte (§4.10): contatto già nel cestino o cambiato mentre si scriveva, `account.email` o `account.phone` già usati, codice carta già esistente, saldo o punti che andrebbero sotto zero, rettifica dei punti di una carta avanzata dal contatto. | Rilegge la voce e riprova se ha senso. |
+| `404` | `NOT_FOUND` | Risorsa inesistente o non del proprio punto vendita (vendite: una vendita di un altro punto vendita o gruppo; nel catalogo: un prodotto, una categoria di un altro punto vendita o di un altro gruppo; contatti e carte: di un altro gruppo; note di credito: una fattura di un altro punto vendita o di un altro gruppo, o un documento che non è una fattura). | Toglie la voce dalla propria copia; una voce che non esiste non si scrive. |
+| `409` | `CONFLICT` | Vendite (§4.11): l'eliminazione di una vendita fiscale (o con numero di scontrino), già in una fattura riepilogativa o che è essa stessa una fattura (`receiptType` / `invoice`); resi o annullo oltre i 200 elementi di `refund[]` (`refundsLimit`). Catalogo: la voce è nel cestino o è cambiata mentre si scriveva, la categoria è usata o c'è un ciclo, `Idempotency-Key` riusata con un corpo diverso. Stato dei tavoli (§4.12): oltre 200 conti nel punto vendita per un tavolo nuovo (`tableStatesLimit`), chiave del tavolo occupata da un conto di un altro punto vendita (`tableStateConflict`). Contatti e carte (§4.10): contatto già nel cestino o cambiato mentre si scriveva, `account.email` o `account.phone` già usati, codice carta già esistente, saldo o punti che andrebbero sotto zero, rettifica dei punti di una carta avanzata dal contatto. Note di credito (§4.13): lo stesso `timestampId` con un corpo diverso (`timestampId` / `reused`). | Rilegge la voce e riprova se ha senso. |
 | `412` | `PRECONDITION_FAILED` | Catalogo, contatti, carte, vendite: la voce non è più alla versione dell'`If-Match`. | Rilegge la voce (nuovo `ETag`) e riapplica la modifica. |
 | `413` / `415` | `PAYLOAD_TOO_LARGE` / `UNSUPPORTED_MEDIA_TYPE` | Corpo oltre il limite (§4.9; 8 MB per il conto di un tavolo, §4.12) o non JSON. | Errore di integrazione. |
 | `429` | `RATE_LIMITED` | Anche: oltre 120 scritture al minuto per chiave (catalogo, contatti e carte insieme); oltre **600 scritture di vendite al minuto** per chiave (§4.11, limite a parte); oltre **300 scritture dei tavoli al minuto** per chiave (§4.12, limite a parte). | Aspetta `Retry-After` e rimanda la stessa richiesta (le vendite e i conti dei tavoli sono idempotenti; per i tavoli prima di ogni altra chiamata, §4.12). |
 | `422` | `VALIDATION_ERROR` | Parametro, identificativo o corpo non validi (vendite: chiavi `$`/`.` o troppo profonde nell'oggetto prodotto, più di 500 tra righe, modificatori e selezioni, proprietà sconosciute, posizione di un reso che non è una riga; conti dei tavoli: `tableId` non valido, conto di un altro tavolo, chiavi riservate, `savedAt` oltre 5 minuti nel futuro, limiti strutturali; anche `simpleCost`, `suppliers`, `image`, `gallery` nei prodotti, `image`, `icon` nelle categorie e `image` nelle marche); `details` nomina i campi. Mancano `If-Match` o `Idempotency-Key`. | Errore di integrazione, o dato da correggere. |
 | `429` | `RATE_LIMITED` | Oltre **600 richieste al minuto** per chiave. Contano tutte le richieste, anche quelle rifiutate. | Aspetta i secondi di `Retry-After`. |
-| `503` | `SERVICE_UNAVAILABLE` | Vendite e conti dei tavoli: l'indice univoco della chiave non è disponibile: **nessuna vendita e nessun conto viene salvato** senza. | Riprova con attesa crescente. |
+| `503` | `SERVICE_UNAVAILABLE` | Vendite, conti dei tavoli, chiusure e turni: l'indice univoco della chiave non è disponibile: **nessuna vendita e nessun conto viene salvato** senza. | Riprova con attesa crescente. |
+| `409` | `CONFLICT` | Chiusure, turni di cassa e di lavoro (§4.14): `timestampId` già usato con un corpo diverso (`reused`), turno già chiuso con un corpo diverso (`immutable`), o scrittura concorrente sulla stessa voce. | Chiusura: errore di integrazione (nuovo `timestampId`); turno: la voce chiusa non si cambia; concorrenza: rimanda la stessa richiesta. |
 | `5xx` | — | Errore del cloud. | Riprova con attesa crescente; segnala `X-Request-Id`. |
 
 Un punto vendita ripristinato dal cestino **non riottiene** la vecchia chiave: serve una nuova attivazione.
@@ -979,3 +1050,6 @@ Queste operazioni **non** sono e non saranno aperte alla chiave di negozio: risp
 | 2026-12-04 | Note di credito (§4.13): `POST /v1/store-context/credit-notes` (la nota, totale o parziale, di una fattura del proprio punto vendita; idempotente sul `timestampId`; operatore con il permesso `documents`) e `GET /v1/store-context/invoices/{documentId}` (righe della fattura e quanto già ripreso). Nessun altro documento è aperto al negozio. |
 | 2026-12-04 | Note di credito (§4.13): lo stesso `timestampId` con un corpo diverso è `409 timestampId reused`; una nota con totale non sopra zero è `422 total incorrect`. |
 | 2026-12-04 | Note di credito (§4.13): la nota totale è uguale alla fattura al centesimo (righe e totali copiati come salvati); una fattura con sconto sul documento solo come importo si accetta (copiato in totale, in proporzione in parziale); una riga fatturata con quantità negativa si riprende con `qt` negativo (`invoiced ≤ qt < 0`). |
+| 2026-12-04 | Chiusure, turni di cassa e turni di lavoro (§4.14): scrittura nella forma del vecchio sistema, idempotente (chiusura immutabile, turni aggiornabili finché aperti), limite delle scritture delle vendite, nessuna lettura. |
+| 2026-12-04 | Stati ed errori (§5): le risposte `404` e `409` delle note di credito (§4.13) sono ora anche nella tabella comune. |
+| 2026-12-09 | Magazzino (§4.15): giacenza e movimenti del proprio punto vendita in lettura; carico, scarico, rettifica e trasferimento tra i propri depositi con operatore e `Idempotency-Key`; limite di 120 scritture al minuto per chiave (`RATE_LIMIT_STORE_WAREHOUSE_WRITE_PER_STORE`); nessun costo, fornitore o prezzo. |

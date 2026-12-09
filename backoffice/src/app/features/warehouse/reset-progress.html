@@ -1,0 +1,32 @@
+<section class="progress" [attr.aria-label]="'WAREHOUSE.RESET.PROGRESS_TITLE' | t: { name: job().storageName }">
+  <header>
+    <h3>{{ 'WAREHOUSE.RESET.PROGRESS_TITLE' | t: { name: job().storageName } }}</h3>
+    <fc-status-badge [tone]="tone()">{{ stateText() }}</fc-status-badge>
+  </header>
+
+  @if (active()) {
+    <p class="phase" role="status">{{ phaseText() }}</p>
+    @let value = percent();
+    @if (value !== null) {
+      <progress max="100" [value]="value" [attr.aria-label]="phaseText()"></progress>
+      <span class="percent">{{ 'WAREHOUSE.RESET.PERCENT' | t: { value } }}</span>
+    } @else {
+      <progress [attr.aria-label]="phaseText()"></progress>
+    }
+  } @else if (errorText(); as text) {
+    <p class="outcome" role="alert">{{ 'WAREHOUSE.RESET.FAILED' | t }} {{ text }}</p>
+  } @else {
+    <p class="outcome" role="status">{{ 'WAREHOUSE.RESET.COMPLETED' | t: { at: finished() } }}</p>
+  }
+
+  <dl>
+    <div>
+      <dt>{{ 'WAREHOUSE.RESET.COUNT_MOVEMENTS' | t }}</dt>
+      <dd>{{ movements() }}</dd>
+    </div>
+    <div>
+      <dt>{{ 'WAREHOUSE.RESET.COUNT_PRODUCTS' | t }}</dt>
+      <dd>{{ products() }}</dd>
+    </div>
+  </dl>
+</section>

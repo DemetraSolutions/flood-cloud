@@ -68,6 +68,7 @@ export function quickHelp(
  * no visibility check of its own.
  */
 export const QUICK_HELP: Readonly<Record<string, QuickHelp>> = {
+  'global-search': quickHelp('global-search', 3, { chapter: 'ricerca' }),
   'company-tab-eInvoicing': quickHelp('company-tab-eInvoicing', 4, {
     chapter: 'aziende-schede',
     section: 'impostare-la-fattura-elettronica',
@@ -112,7 +113,29 @@ export const QUICK_HELP: Readonly<Record<string, QuickHelp>> = {
     chapter: 'promozioni',
     section: 'leggere-l-elenco-delle-promozioni',
   }),
+  'warehouse-movements': quickHelp('warehouse-movements', 4, { chapter: 'magazzino', section: 'leggere-l-elenco-e-il-dettaglio-dei-movimenti' }),
+  'warehouse-movements-new': quickHelp('warehouse-movements-new', 4, { chapter: 'magazzino', section: 'registrare-un-movimento' }),
+  'warehouse-stock': quickHelp('warehouse-stock', 3, { chapter: 'magazzino', section: 'leggere-le-giacenze-attuali' }),
+  'warehouse-stock-at-date': quickHelp('warehouse-stock-at-date', 3, { chapter: 'magazzino', section: 'la-giacenza-a-una-data' }),
+  'warehouse-movements-print': quickHelp('warehouse-movements-print', 3, { chapter: 'magazzino', section: 'stampare-i-movimenti' }),
+  'warehouse-inventories': quickHelp('warehouse-inventories', 4, { chapter: 'magazzino', section: 'gli-inventari' }),
+  'warehouse-inventories-new': quickHelp('warehouse-inventories-new', 3, { chapter: 'magazzino', section: 'aprire-un-inventario' }),
+  'warehouse-reorder': quickHelp('warehouse-reorder', 3, { chapter: 'magazzino', section: 'il-riordino' }),
+  'warehouse-tools': quickHelp('warehouse-tools', 4, { chapter: 'magazzino', section: 'azzerare-un-deposito' }),
   'table-states': quickHelp('table-states', 4, { chapter: 'stato-tavoli' }),
+  'documents-invoices': quickHelp('documents-invoices', 4, { chapter: 'documenti' }),
+  'documents-invoices-new': quickHelp('documents-invoices-new', 4, { chapter: 'documenti', section: 'emettere-e-modificare-un-documento' }),
+  'documents-credit-notes-new': quickHelp('documents-credit-notes-new', 4, { chapter: 'documenti', section: 'emettere-una-nota-di-credito' }),
+  'documents-passive-invoices': quickHelp('documents-passive-invoices', 4, {
+    chapter: 'documenti-fatture-passive',
+  }),
+  'documents-receipts': quickHelp('documents-receipts', 3, { chapter: 'documenti-scontrini-addebiti' }),
+  'documents-charges': quickHelp('documents-charges', 3, { chapter: 'documenti-scontrini-addebiti' }),
+  'documents-closures': quickHelp('documents-closures', 3, { chapter: 'documenti-chiusure-turni-ticket', section: 'le-chiusure' }),
+  'documents-shifts': quickHelp('documents-shifts', 3, { chapter: 'documenti-chiusure-turni-ticket', section: 'i-turni-di-cassa' }),
+  'documents-workshifts': quickHelp('documents-workshifts', 3, { chapter: 'documenti-chiusure-turni-ticket', section: 'i-turni-di-lavoro' }),
+  'documents-tickets': quickHelp('documents-tickets', 3, { chapter: 'documenti-chiusure-turni-ticket', section: 'i-ticket-buoni-pasto' }),
+  'documents-receipts-invoices': quickHelp('documents-receipts-invoices', 4, { chapter: 'documenti-corrispettivi' }),
   'catalog-import-export': quickHelp('catalog-import-export', 4, {
     chapter: 'strumenti-importazione-esportazione',
     section: 'catalogo-prodotti',
@@ -125,6 +148,7 @@ export const QUICK_HELP: Readonly<Record<string, QuickHelp>> = {
     chapter: 'strumenti-importazione-esportazione',
     section: 'carte-fedelta',
   }),
+  'deferred-invoices': quickHelp('deferred-invoices', 4, { chapter: 'strumenti-fatture-differite' }),
   'tobacco-sync': quickHelp('tobacco-sync', 4, {
     chapter: 'strumenti-tabacchi',
     section: 'sincronizzare-i-tabacchi-di-un-gruppo',
@@ -142,6 +166,12 @@ export const QUICK_HELP: Readonly<Record<string, QuickHelp>> = {
     section: 'gestire-i-depositi',
   }),
 };
+
+/**
+ * The helps whose id is not a search entry: the global search box is the search itself, it is not
+ * a page one reaches through it. They are shown in a place of their own, never through a search result.
+ */
+export const HELPS_WITHOUT_ENTRY: ReadonlySet<string> = new Set(['global-search']);
 
 /**
  * Golden rule (`GEMINI.md` §17): the functions complex enough to need a quick help. A test checks
@@ -163,8 +193,12 @@ export const REQUIRES_QUICK_HELP: ReadonlySet<string> = new Set([
   'catalog-import-export',
   'contacts-import-export',
   'cards-import-export',
+  'deferred-invoices',
   'tobacco-sync',
   'trash',
   'place-tab-devices',
   'place-tab-storages',
+  'warehouse-inventories',
+  'warehouse-reorder',
+  'warehouse-tools',
 ]);

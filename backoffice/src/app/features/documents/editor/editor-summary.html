@@ -1,0 +1,130 @@
+<section class="card" [attr.aria-label]="'DOCUMENTS.EDITOR.SUMMARY.TITLE' | t" aria-live="polite">
+  <h2>{{ 'DOCUMENTS.EDITOR.SUMMARY.TITLE' | t }}</h2>
+  @if (loading()) {
+    <p class="muted" role="status">{{ 'DOCUMENTS.EDITOR.SUMMARY.CALCULATING' | t }}</p>
+  }
+  @for (problem of problems(); track $index) {
+    <p class="problem" role="alert">{{ problem.text }}</p>
+  }
+  @let doc = preview();
+  @if (doc === null) {
+    <p class="muted">{{ 'DOCUMENTS.EDITOR.SUMMARY.EMPTY' | t }}</p>
+  } @else {
+    <p class="muted">{{ 'DOCUMENTS.EDITOR.SUMMARY.NUMBER' | t: { number: doc.number.displayNumber } }}</p>
+
+    @if (doc.sources; as sources) {
+      <h3>{{ 'DOCUMENTS.EDITOR.SUMMARY.SOURCES' | t }}</h3>
+      <ul class="plain">
+        @for (item of sources.items; track item.id) {
+          <li>
+            {{ 'DOCUMENTS.EDITOR.SUMMARY.SOURCE' | t: { number: text(item.displayNumber), date: day(item.date), total: money(item.total) } }}
+            @if (item.invoiced) {
+              <fc-status-badge tone="danger">{{ 'DOCUMENTS.INDICATOR.INVOICED' | t }}</fc-status-badge>
+            }
+          </li>
+        }
+      </ul>
+      @if (blocking()) {
+        <p class="problem" role="alert">{{ 'DOCUMENTS.EDITOR.SUMMARY.SOURCE_INVOICED' | t }}</p>
+      }
+    }
+
+    @if (doc.credit; as credit) {
+      @if (creditWarning()) {
+        <p class="warning" role="note">{{ 'DOCUMENTS.EDITOR.SUMMARY.ALREADY_CREDITED' | t: { count: credit.existing.length } }}</p>
+      }
+      @if (credit.existing.length > 0) {
+        <ul class="plain">
+          @for (note of credit.existing; track note.id) {
+            <li>{{ 'DOCUMENTS.EDITOR.SUMMARY.EXISTING_NOTE' | t: { number: text(note.displayNumber), date: day(note.date), total: money(note.total) } }}</li>
+          }
+        </ul>
+      }
+    }
+
+    <h3>{{ 'DOCUMENTS.SECTION.VAT' | t }}</h3>
+    <div class="scroll">
+      <table>
+        <caption class="visually-hidden">{{ 'DOCUMENTS.SECTION.VAT' | t }}</caption>
+        <thead>
+          <tr>
+            <th scope="col">{{ 'DOCUMENTS.LINE.TAX' | t }}</th>
+            <th scope="col" class="num">{{ 'DOCUMENTS.TOTALS.TAXABLE' | t }}</th>
+            <th scope="col" class="num">{{ 'DOCUMENTS.TOTALS.TAX' | t }}</th>
+            <th scope="col" class="num">{{ 'DOCUMENTS.TOTALS.TOTAL' | t }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of doc.summary; track $index) {
+            <tr>
+              <th scope="row">{{ taxText(row.taxRate, row.taxNature) }}</th>
+              <td class="num">{{ money(row.taxable) }}</td>
+              <td class="num">{{ money(row.tax) }}</td>
+              <td class="num">{{ money(row.total) }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+
+    <dl class="totals">
+      <div>
+        <dt>{{ 'DOCUMENTS.TOTALS.WITHOUT_DISCOUNT' | t }}</dt>
+        <dd>{{ money(doc.totals.totalTaxableWithoutDiscount) }}</dd>
+      </div>
+      @if (hasAdjustment()) {
+        <div>
+          <dt>{{ (doc.totals.adjustmentType === 'discount' ? 'DOCUMENTS.TOTALS.DISCOUNT' : 'DOCUMENTS.TOTALS.SURCHARGE') | t }}</dt>
+          <dd>{{ 'DOCUMENTS.TOTALS.ADJUSTMENT_LINE' | t: { amount: money(doc.totals.discountValue), percentage: doc.totals.discountPercentage } }}</dd>
+        </div>
+      }
+      <div>
+        <dt>{{ 'DOCUMENTS.TOTALS.TAXABLE' | t }}</dt>
+        <dd>{{ money(doc.totals.totalTaxable) }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'DOCUMENTS.TOTALS.TAX' | t }}</dt>
+        <dd>{{ money(doc.totals.totalTax) }}</dd>
+      </div>
+      <div class="grand">
+        <dt>{{ 'DOCUMENTS.TOTALS.TOTAL' | t }}</dt>
+        <dd>{{ money(doc.totals.total) }}</dd>
+      </div>
+      @if (invoice(); as info) {
+        @if (info.amountDue !== null) {
+          <div>
+            <dt>{{ 'DOCUMENTS.EDITOR.SUMMARY.AMOUNT_DUE' | t }}</dt>
+            <dd>{{ money(info.amountDue) }}</dd>
+          </div>
+        }
+      }
+    </dl>
+
+    @for (warning of warnings(); track $index) {
+      <p class="problem" role="alert">{{ warning }}</p>
+    }
+    @for (anomaly of anomalies(); track $index) {
+      <p class="warning" role="note">{{ anomaly }}</p>
+    }
+
+    @if (doc.xml; as xml) {
+      <h3>{{ 'DOCUMENTS.ISSUES.TITLE' | t }}</h3>
+      @if (!xml.buildable) {
+        <p class="warning" role="note">{{ 'DOCUMENTS.ISSUES.NOT_BUILDABLE' | t }}</p>
+      }
+      @if (issues().length === 0) {
+        <p class="muted">{{ 'DOCUMENTS.ISSUES.NONE' | t }}</p>
+      } @else {
+        <ul class="plain">
+          @for (issue of issues(); track $index) {
+            <li>
+              <fc-status-badge [tone]="issue.severity === 'error' ? 'danger' : 'warning'">{{ 'DOCUMENTS.ISSUES.' + issue.severity.toUpperCase() | t }}</fc-status-badge>
+              <span>{{ issue.message ?? issue.code }}</span>
+              <span class="muted field">{{ issue.field }}</span>
+            </li>
+          }
+        </ul>
+      }
+    }
+  }
+</section>

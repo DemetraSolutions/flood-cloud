@@ -1,4 +1,4 @@
-import type { CreateIndexesOptions, Db, ObjectId } from 'mongodb';
+import type { Collection, CreateIndexesOptions, Db, ObjectId } from 'mongodb';
 import type { Databases } from '../../db/databases.ts';
 import type { Logger } from '../../shared/logging/logger.ts';
 import { GROUP_INDEX_RETRY_MS, createGroupIndexGuard } from '../../shared/security/scope/group-index-guard.ts';
@@ -32,13 +32,28 @@ export const DOCUMENTS_IDEMPOTENCY_INDEX = Object.freeze({
   options: Object.freeze({ name: 'floodCloud.idempotencyId_1', unique: true, partialFilterExpression: Object.freeze({ 'floodCloud.idempotencyId': Object.freeze({ $type: 'string' }) }) }),
 });
 
+/**
+ * The unique index of the duplicates of the passive invoices (step DOC6): `floodCloud.passive.key` (company, supplier, number and year) is written in a passive invoice and only there (a partial index on the documents that have it as a string), so two uploads of the same invoice at the same
+ * moment cannot both be registered. Created before the first one of a group in this process (`createPassiveIndexes`).
+ */
+export const DOCUMENTS_PASSIVE_KEY_INDEX = Object.freeze({
+  key: Object.freeze({ 'floodCloud.passive.key': 1 as const }),
+  options: Object.freeze({ name: 'floodCloud.passive.key_1', unique: true, partialFilterExpression: Object.freeze({ 'floodCloud.passive.key': Object.freeze({ $type: 'string' }) }) }),
+});
+
+/** The unique index of the original files of the passive invoices (`passive_invoice_files`): one file per document. */
+export const PASSIVE_FILES_INDEX = Object.freeze({
+  key: Object.freeze({ documentId: 1 as const }),
+  options: Object.freeze({ name: 'documentId_1', unique: true }),
+});
+
 /** The `codeName` of the answers that say the index is, or is being, there already: they are not a failure. */
 const ALREADY_THERE: readonly string[] = ['IndexBuildAlreadyInProgress', 'IndexOptionsConflict', 'IndexKeySpecsConflict'];
 
 /** Creates one index: `true` when it is there (made now, before, with another name, or being built), `false` after logging the failure (the name and code of the error, never the text of the server's message). */
-async function createOne(db: Db, spec: { readonly key: Readonly<Record<string, 1 | -1>>; readonly options: CreateIndexesOptions & { readonly name: string } }, groupId: ObjectId, logger: Logger): Promise<boolean> {
+async function createOne(target: Collection, spec: { readonly key: Readonly<Record<string, 1 | -1>>; readonly options: CreateIndexesOptions & { readonly name: string } }, groupId: ObjectId, logger: Logger): Promise<boolean> {
   try {
-    await db.collection('documents').createIndex({ ...spec.key }, { ...spec.options });
+    await target.createIndex({ ...spec.key }, { ...spec.options });
     return true;
   } catch (error) {
     const failure = error as { readonly name?: unknown; readonly code?: unknown; readonly codeName?: unknown };
@@ -61,8 +76,8 @@ async function createOne(db: Db, spec: { readonly key: Readonly<Record<string, 1
  * @returns `true` when both are there, `false` when a creation failed for a reason other than the index being there already or being built (the guard tries again later).
  */
 export async function createDocumentsIndexes(db: Db, groupId: ObjectId, logger: Logger): Promise<boolean> {
-  const list = await createOne(db, DOCUMENTS_LIST_INDEX, groupId, logger);
-  const customer = await createOne(db, DOCUMENTS_CUSTOMER_INDEX, groupId, logger);
+  const list = await createOne(db.collection('documents'), DOCUMENTS_LIST_INDEX, groupId, logger);
+  const customer = await createOne(db.collection('documents'), DOCUMENTS_CUSTOMER_INDEX, groupId, logger);
   return list && customer;
 }
 
@@ -74,7 +89,21 @@ export async function createDocumentsIndexes(db: Db, groupId: ObjectId, logger: 
  * @param logger Where the outcome is reported.
  * @returns `true` when it is there (made now, before, or being built), `false` after logging the failure: no credit note is made without it.
  */
-export const createIdempotencyIndex = (db: Db, groupId: ObjectId, logger: Logger): Promise<boolean> => createOne(db, DOCUMENTS_IDEMPOTENCY_INDEX, groupId, logger);
+export const createIdempotencyIndex = (db: Db, groupId: ObjectId, logger: Logger): Promise<boolean> => createOne(db.collection('documents'), DOCUMENTS_IDEMPOTENCY_INDEX, groupId, logger);
+
+/**
+ * Creates the two unique indexes of the passive invoices in a group database (the key of the duplicates on the documents and the one of the files), and reports how it went in the log, never throwing. Both are always tried.
+ *
+ * @param db The group database.
+ * @param groupId The group, for the log.
+ * @param logger Where the outcome is reported.
+ * @returns `true` when both are there, `false` after logging a failure: no passive invoice is registered without them.
+ */
+export async function createPassiveIndexes(db: Db, groupId: ObjectId, logger: Logger): Promise<boolean> {
+  const key = await createOne(db.collection('documents'), DOCUMENTS_PASSIVE_KEY_INDEX, groupId, logger);
+  const file = await createOne(db.collection('passive_invoice_files'), PASSIVE_FILES_INDEX, groupId, logger);
+  return key && file;
+}
 
 /** Makes sure a group has the indexes of the table of the documents, the first time this process reads them. */
 export type DocumentsIndexGuard = GroupIndexGuard;

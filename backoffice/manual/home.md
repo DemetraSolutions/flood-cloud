@@ -44,7 +44,7 @@ Dallo stesso menu raggiungi anche il tuo **Profilo** e il **Cambio password**.
 La **Home** è la prima pagina dopo l'accesso. Mostra un messaggio di benvenuto e, secondo quello che puoi vedere, alcuni riquadri. Il menu a sinistra ti porta alle altre aree: vedi solo le voci che il tuo profilo può usare.
 
 > [!TIP]
-> Se non trovi una pagina o una funzione, scrivi il suo nome nella casella di ricerca in alto: ti porta direttamente nel posto giusto.
+> Se non trovi una pagina o una funzione, scrivi il suo nome nella casella di ricerca in alto: ti porta direttamente nel posto giusto. Come funziona è spiegato in [La casella di ricerca](manual:ricerca).
 
 ### Le statistiche di oggi
 <!-- entries: stats-dashboard -->

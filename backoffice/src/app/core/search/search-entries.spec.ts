@@ -713,6 +713,8 @@ describe('search entries: the conditions of the manual only', () => {
 
   it('are the write conditions of the pages the manual explains', () => {
     expect(manualOnly.map((entry) => entry.id)).toEqual([
+      'documents-write',
+      'receipts-write',
       'companies-update',
       'places-update',
       'users-update',
@@ -741,6 +743,8 @@ describe('search entries: the conditions of the manual only', () => {
 
   it('need the write permission of the page on top of what opens it', () => {
     const cases: [string, string, string][] = [
+      ['documents-write', 'documents:read', 'documents:write'],
+      ['receipts-write', 'sales:read', 'documents:write'],
       ['companies-update', 'companies:read', 'companies:update'],
       ['places-update', 'places:read', 'places:update'],
       ['users-update', 'users:read', 'users:update'],

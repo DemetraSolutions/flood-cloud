@@ -123,6 +123,17 @@ export interface DocumentsRepository {
    */
   saleOfInvoice(principal: ScopeHolder, access: GroupAccess, id: ObjectId): Promise<Document | null>;
   /**
+   * Which of some sales of the group are not fiscal (`sType` anything but `false`, `null` or missing, the rule of `isNonFiscalSale`), read by id with nothing else of them: the sales a summary invoice of the legacy gathered may be such sales, and the detail of the invoice
+   * does not name them without the UM mode.
+   *
+   * @param principal The authenticated caller.
+   * @param access Verified access to the group.
+   * @param ids The sales, at most 100.
+   * @returns The hexadecimal ids of the ones that are not fiscal (a sale that does not exist is not among them).
+   * @throws {AppError} `SERVICE_UNAVAILABLE` when the read exceeds its time limit.
+   */
+  nonFiscalSales(principal: ScopeHolder, access: GroupAccess, ids: readonly ObjectId[]): Promise<Set<string>>;
+  /**
    * Some sales of the group with the fields a summary invoice reads (`SALE_SOURCE_PROJECTION`).
    *
    * @param principal The authenticated caller.
@@ -152,6 +163,16 @@ export interface DocumentsRepository {
    * @throws {AppError} `SERVICE_UNAVAILABLE` when the read exceeds its time limit.
    */
   categoryNames(principal: ScopeHolder, access: GroupAccess, ids: readonly ObjectId[]): Promise<Map<string, Document>>;
+  /**
+   * Which of some products of the group are generic ones (their description is the user's: the write of a document accepts it on a line).
+   *
+   * @param principal The authenticated caller.
+   * @param access Verified access to the group.
+   * @param ids The products the lines of a document name, at most the lines of a document.
+   * @returns The hexadecimal ids of the ones that are generic; a product that does not exist is absent.
+   * @throws {AppError} `SERVICE_UNAVAILABLE` when the read exceeds its time limit.
+   */
+  genericProducts(principal: ScopeHolder, access: GroupAccess, ids: readonly ObjectId[]): Promise<Set<string>>;
 }
 
 /**
@@ -191,6 +212,16 @@ export function createDocumentsRepository(databases: Databases): DocumentsReposi
 
     saleOfInvoice: (principal, access, id) => bounded(() => group(principal, access).collection('sales').findOne({ _id: id }, { projection: { sType: 1, fullMeal: 1, products: 1, adjustmentType: 1, discountPercentage: 1, discountValue: 1, 'floodCloud.warehouse': 1 }, maxTimeMS: LIST_MAX_TIME_MS })),
 
+    nonFiscalSales: async (principal, access, ids) => {
+      const found = await bounded(() =>
+        group(principal, access)
+          .collection('sales')
+          .find({ _id: { $in: [...ids] }, sType: { $nin: [false, null] } }, { projection: { _id: 1 }, limit: ids.length, maxTimeMS: LIST_MAX_TIME_MS })
+          .toArray(),
+      );
+      return new Set(found.map((sale) => (sale['_id'] as ObjectId).toHexString()));
+    },
+
     salesOf: (principal, access, filter, limit) => bounded(() => group(principal, access).collection('sales').find(filter, { projection: { ...SALE_SOURCE_PROJECTION }, limit, maxTimeMS: LIST_MAX_TIME_MS }).toArray()),
 
     placeNames: async (principal, access, ids) => {
@@ -202,5 +233,13 @@ export function createDocumentsRepository(databases: Databases): DocumentsReposi
     },
 
     categoryNames: (principal, access, ids) => named(principal, access, (db) => db.collection('products_categories'), ids),
+
+    genericProducts: async (principal, access, ids) => {
+      if (ids.length === 0) {
+        return new Set();
+      }
+      const found = await bounded(() => group(principal, access).collection('products').find({ _id: { $in: [...ids] }, generic: true }, { projection: { _id: 1 }, limit: ids.length, maxTimeMS: LIST_MAX_TIME_MS }).toArray());
+      return new Set(found.map((product) => (product['_id'] as ObjectId).toHexString()));
+    },
   };
 }

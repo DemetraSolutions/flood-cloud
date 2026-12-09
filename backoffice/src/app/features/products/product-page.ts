@@ -312,6 +312,8 @@ export class ProductPage {
   readonly family = input<string>();
   /** Query parameter: `quick` or `full` overrides the view the user prefers. */
   readonly view = input<string>();
+  /** Query parameter: the tab to open on (a link of the global search); any other value opens the general one. */
+  readonly tab = input<string>();
 
   protected readonly isNew = computed(() => this.productId() === undefined);
   /** Company and store administrators see and choose only the stores of their perimeter. */
@@ -681,7 +683,9 @@ export class ProductPage {
     return requested === 'quick' || requested === 'full' ? requested : this.preferred();
   });
   protected readonly quick = computed(() => this.viewMode() === 'quick');
-  protected readonly section = signal<ProductSection>('general');
+  protected readonly section = linkedSignal<ProductSection>(
+    () => PRODUCT_SECTIONS.find((id) => id === this.tab()) ?? 'general',
+  );
   protected readonly type = computed<ProductType>(() => this.model().core.type);
   protected readonly service = computed(() => this.type() === 'service');
   /** The types the user can choose among: the ones of the family the group has the feature for, and the one the product already has. */

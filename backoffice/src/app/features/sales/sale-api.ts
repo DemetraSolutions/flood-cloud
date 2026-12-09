@@ -1,6 +1,7 @@
 import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { inject, Service } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
+import { Download, fileNameOf } from '../documents/documents-api';
 
 /** The fiscal receipt of a refund, of a cancellation or of an amendment (decimal amounts, the currency of the group). */
 export interface FiscalReceiptBody {
@@ -44,7 +45,7 @@ export interface CancelBody {
 
 /**
  * The writes of a sale from the backoffice (`/v1/groups/{groupId}/sales/{saleId}`): amendment,
- * refund, cancellation and the deletion of a quote. Each carries the version of the sale in
+ * refund, cancellation, the deletion of a quote and the reset of "invoiced"; and the CSV export of the list. Each carries the version of the sale in
  * `If-Match` (the `version` of the detail, in quotes) and, for a non fiscal sale, `nonFiscal=include`
  * (without it the server does not find it). The sale is read again by the page after each write:
  * the answers are not used.
@@ -93,6 +94,30 @@ export class SaleApi {
   /** Deletes a quote for good (`204`); the server only deletes a non fiscal sale and wants `nonFiscal=include`. */
   async remove(groupId: string, saleId: string, version: string): Promise<void> {
     await firstValueFrom(this.http.delete<void>(this.url(groupId, saleId), this.options(version, true)));
+  }
+
+  /**
+   * Takes away the "invoiced" mark of a receipt or a charge (`POST …/invoicing-reset`, no body): the
+   * sale can be invoiced again. Nothing else of the sale changes, nor the invoice that gathered it.
+   *
+   * @param version The `version` of the row or of the detail of the sale.
+   * @throws ApiError `403`, `404`, `409` (not invoiced, or not a receipt or a charge), `412` (stale version), `422`, `429`.
+   */
+  async resetInvoicing(groupId: string, saleId: string, version: string): Promise<void> {
+    await firstValueFrom(this.http.post(`${this.url(groupId, saleId)}/invoicing-reset`, null, this.options(version, false)));
+  }
+
+  /**
+   * The CSV of the sales with the filters of the list (`GET …/sales.csv`), the lines of each sale included.
+   *
+   * @param filters The filters and the period of the list, without the page.
+   * @throws ApiError `413` over 20 000 sales, `429` while another export runs or over the quota.
+   */
+  async csv(groupId: string, filters: Readonly<Record<string, string>>): Promise<Download> {
+    const response = await firstValueFrom(
+      this.http.get(`/v1/groups/${encodeURIComponent(groupId)}/sales.csv`, { params: filters, responseType: 'blob', observe: 'response' }),
+    );
+    return { blob: response.body as Blob, fileName: fileNameOf(response.headers.get('Content-Disposition')) };
   }
 
   private url(groupId: string, saleId: string): string {

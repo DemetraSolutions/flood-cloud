@@ -1,7 +1,7 @@
 import type { ObjectId } from 'mongodb';
 import { enumOf, integerString, isoDate, object, objectId, optional, refine, string, transform } from '../../shared/validation/schema.ts';
 import type { Infer, Schema } from '../../shared/validation/schema.ts';
-import { withPeriodRules } from '../sales/sales.schemas.ts';
+import { amountQuery, withPeriodRules } from '../sales/sales.schemas.ts';
 
 /** Largest page of the documents table. */
 export const DOCUMENTS_MAX_LIMIT = 100;
@@ -10,7 +10,7 @@ export const DOCUMENTS_MAX_LIMIT = 100;
 export const DOCUMENTS_DEFAULT_LIMIT = 20;
 
 /** The types of document this step reads: the ones the legacy writes in the `documents` collection of a group. */
-export const DOCUMENT_TYPES = ['invoice', 'credit-note', 'delivery', 'estimate', 'proforma', 'customer-order', 'order'] as const;
+export const DOCUMENT_TYPES = ['invoice', 'credit-note', 'delivery', 'estimate', 'proforma', 'customer-order', 'order', 'passive-invoice'] as const;
 
 /** A type of document this step reads. */
 export type DocumentType = (typeof DOCUMENT_TYPES)[number];
@@ -32,24 +32,13 @@ const MAX_SEARCH_LENGTH = 100;
 
 /** The filters that only make sense for some types of document: the types they are allowed for. */
 const ONLY_FOR: Readonly<Record<string, readonly DocumentType[]>> = Object.freeze({
-  documentType: ['invoice'],
+  documentType: ['invoice', 'passive-invoice'],
   sendStatus: FISCAL_TYPES,
   sendState: FISCAL_TYPES,
   invoiced: ['delivery', 'estimate', 'proforma'],
   orderStatus: ['customer-order'],
   hasCreditNote: ['invoice'],
 });
-
-/** An amount written with at most two decimals (`12`, `12.5`, `-0.05`). */
-const AMOUNT = /^-?\d{1,12}(\.\d{1,2})?$/;
-
-/** An amount in a query string, as a number. */
-const amount = (): Schema<number, false> =>
-  transform(
-    string({ min: 1, max: 16, pattern: AMOUNT, normalize: false }),
-    (text) => Number(text),
-    'format',
-  );
 
 /** The filters the table and its CSV share. */
 const filters = {
@@ -61,8 +50,8 @@ const filters = {
   q: optional(string({ min: 1, max: MAX_SEARCH_LENGTH, trim: true })),
   prefixSuffix: optional(string({ max: 20, normalize: false })),
   number: optional(integerString({ min: 0, max: 999_999_999 })),
-  totalMin: optional(amount()),
-  totalMax: optional(amount()),
+  totalMin: optional(amountQuery()),
+  totalMax: optional(amountQuery()),
   from: optional(isoDate()),
   to: optional(isoDate()),
   documentType: optional(enumOf(ELECTRONIC_TYPES)),

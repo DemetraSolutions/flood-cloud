@@ -72,11 +72,11 @@
       [label]="'CONTACTS.SECTIONS' | t"
       idPrefix="contact"
       [tabs]="tabs()"
-      [active]="section()"
+      [active]="activeSection()"
       (activeChange)="select($event)"
     />
 
-    <section id="contact-panel-general" role="tabpanel" aria-labelledby="contact-tab-general" [hidden]="section() !== 'general'">
+    <section id="contact-panel-general" role="tabpanel" aria-labelledby="contact-tab-general" [hidden]="activeSection() !== 'general'">
       <fc-contact-general
         [form]="contactForm"
         [groupId]="groupId()"
@@ -86,11 +86,11 @@
       />
     </section>
 
-    <section id="contact-panel-person" role="tabpanel" aria-labelledby="contact-tab-person" [hidden]="section() !== 'person'">
+    <section id="contact-panel-person" role="tabpanel" aria-labelledby="contact-tab-person" [hidden]="activeSection() !== 'person'">
       <fc-contact-person [form]="contactForm.person" [groupId]="groupId()" [warnings]="warnings()" />
     </section>
 
-    <section id="contact-panel-company" role="tabpanel" aria-labelledby="contact-tab-company" [hidden]="section() !== 'company'">
+    <section id="contact-panel-company" role="tabpanel" aria-labelledby="contact-tab-company" [hidden]="activeSection() !== 'company'">
       <fc-contact-company
         [form]="contactForm.company"
         [invoicing]="contactForm.eInvoicing"
@@ -100,7 +100,7 @@
       />
     </section>
 
-    <section id="contact-panel-fidelity" role="tabpanel" aria-labelledby="contact-tab-fidelity" [hidden]="section() !== 'fidelity'">
+    <section id="contact-panel-fidelity" role="tabpanel" aria-labelledby="contact-tab-fidelity" [hidden]="activeSection() !== 'fidelity'">
       <fc-contact-fidelity
         [formField]="contactForm.cards"
         [groupId]="groupId()"
@@ -117,7 +117,7 @@
     </section>
 
     @if (hasServices()) {
-      <section id="contact-panel-services" role="tabpanel" aria-labelledby="contact-tab-services" [hidden]="section() !== 'services'">
+      <section id="contact-panel-services" role="tabpanel" aria-labelledby="contact-tab-services" [hidden]="activeSection() !== 'services'">
         <fc-contact-services
           [formField]="contactForm.services"
           [groupId]="groupId()"
@@ -126,14 +126,14 @@
       </section>
     }
 
-    <section id="contact-panel-account" role="tabpanel" aria-labelledby="contact-tab-account" [hidden]="section() !== 'account'">
+    <section id="contact-panel-account" role="tabpanel" aria-labelledby="contact-tab-account" [hidden]="activeSection() !== 'account'">
       <fc-contact-account [form]="contactForm.account" />
     </section>
   </form>
 
   @if (shown().purchases && contactId(); as purchasesOf) {
-    <section id="contact-panel-purchases" role="tabpanel" aria-labelledby="contact-tab-purchases" [hidden]="section() !== 'purchases'">
-      @if (section() === 'purchases') {
+    <section id="contact-panel-purchases" role="tabpanel" aria-labelledby="contact-tab-purchases" [hidden]="activeSection() !== 'purchases'">
+      @if (activeSection() === 'purchases') {
         <fc-contact-purchases [groupId]="groupId()" [contactId]="purchasesOf" [currency]="currency()" />
       }
     </section>

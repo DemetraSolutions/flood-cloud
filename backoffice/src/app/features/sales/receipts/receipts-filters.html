@@ -1,0 +1,95 @@
+<form class="filters" role="search" novalidate (submit)="$event.preventDefault()">
+  <fc-text-field
+    type="date"
+    [label]="'DOCUMENTS.FILTER.FROM' | t"
+    [value]="from() ?? ''"
+    [error]="periodError()"
+    (valueChange)="choose('from', $event)"
+  />
+  <fc-text-field
+    type="date"
+    [label]="'DOCUMENTS.FILTER.TO' | t"
+    [value]="to() ?? ''"
+    (valueChange)="choose('to', $event)"
+  />
+  @if (companyOptions(); as companies) {
+    <fc-select
+      [label]="'DOCUMENTS.FILTER.COMPANY' | t"
+      [placeholder]="'DOCUMENTS.FILTER.ALL_COMPANIES' | t"
+      [options]="companies"
+      [value]="value('companyId')"
+      (valueChange)="choose('companyId', $event)"
+    />
+  }
+  <fc-select
+    [label]="'DOCUMENTS.FILTER.PLACE' | t"
+    [placeholder]="'DOCUMENTS.FILTER.ALL_PLACES' | t"
+    [options]="placeOptions()"
+    [value]="value('placeId')"
+    (valueChange)="choose('placeId', $event)"
+  />
+  @if (operatorOptions(); as operators) {
+    <fc-select
+      [label]="'SALES.RECEIPTS.FILTER.OPERATOR' | t"
+      [placeholder]="'SALES.RECEIPTS.FILTER.ALL_OPERATORS' | t"
+      [options]="operators"
+      [value]="value('userId')"
+      (valueChange)="choose('userId', $event)"
+    />
+  }
+  <fc-select
+    [label]="'SALES.RECEIPTS.FILTER.PAYMENT' | t"
+    [placeholder]="'SALES.RECEIPTS.FILTER.ALL_PAYMENTS' | t"
+    [options]="paymentOptions()"
+    [value]="value('payment')"
+    (valueChange)="choose('payment', $event)"
+  />
+  <fc-text-field
+    inputmode="numeric"
+    [label]="'SALES.RECEIPTS.FILTER.REPORT_NUMBER' | t"
+    [value]="draft('reportNumber')"
+    (valueChange)="type('reportNumber', $event)"
+  />
+  <fc-text-field
+    inputmode="numeric"
+    [label]="'SALES.RECEIPTS.FILTER.RECEIPT_NUMBER' | t"
+    [value]="draft('receiptNumber')"
+    (valueChange)="type('receiptNumber', $event)"
+  />
+  <fc-text-field
+    inputmode="decimal"
+    [label]="'DOCUMENTS.FILTER.TOTAL_MIN' | t"
+    [value]="draft('totalMin')"
+    [error]="amountError()"
+    (valueChange)="type('totalMin', $event)"
+  />
+  <fc-text-field
+    inputmode="decimal"
+    [label]="'DOCUMENTS.FILTER.TOTAL_MAX' | t"
+    [value]="draft('totalMax')"
+    (valueChange)="type('totalMax', $event)"
+  />
+  <fc-text-field
+    [label]="'SALES.RECEIPTS.FILTER.TABLE' | t"
+    [value]="draft('table')"
+    (valueChange)="type('table', $event)"
+  />
+  @if (has('room')) {
+    <fc-text-field
+      [label]="'SALES.RECEIPTS.FILTER.ROOM' | t"
+      [value]="draft('room')"
+      (valueChange)="type('room', $event)"
+    />
+  }
+  <fc-checkbox
+    [label]="'SALES.RECEIPTS.FILTER.INVOICED' | t"
+    [checked]="value('invoiced') === 'true'"
+    (checkedChange)="toggle('invoiced', $event)"
+  />
+  <fc-checkbox
+    [label]="'SALES.RECEIPTS.FILTER.INVOICEABLE' | t"
+    [hint]="'SALES.RECEIPTS.FILTER.INVOICEABLE_HINT' | t"
+    [checked]="value('invoiceable') === 'true'"
+    (checkedChange)="toggle('invoiceable', $event)"
+  />
+</form>

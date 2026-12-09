@@ -26,51 +26,84 @@
       />
       <button
         fc-icon-button
+        icon="help"
+        [label]="'SEARCH.BOX.HELP_OPEN' | t"
+        [attr.aria-expanded]="helpOpen()"
+        [attr.aria-controls]="quickHelpId"
+        (click)="toggleHelp()"
+      ></button>
+      <button
+        fc-icon-button
         icon="close"
         [label]="'COMMON.CLOSE' | t"
         (click)="launcher.close()"
       ></button>
     </div>
 
+    @if (helpOpen()) {
+      @let help = quickHelp();
+      <section class="quick-help" [id]="quickHelpId" [attr.aria-labelledby]="quickHelpId + '-title'">
+        <h2 [id]="quickHelpId + '-title'">{{ help.title }}</h2>
+        <fc-info-content [text]="help.text" />
+        <a [routerLink]="help.link" (click)="launcher.close()">{{ 'HELP.MANUAL_LINK' | t }}</a>
+      </section>
+    }
+
     @if (state() === 'results') {
-      <div
-        class="list"
-        role="listbox"
-        [id]="listId"
-        [attr.aria-label]="'SEARCH.BOX.LIST' | t"
-        (mousedown)="$event.preventDefault()"
-      >
-        @for (section of sections(); track section.sectionKey; let s = $index) {
-          <div role="group" [attr.aria-labelledby]="baseId + '-group-' + s">
-            <div class="group-title" role="presentation" [id]="baseId + '-group-' + s">
-              {{ section.sectionKey | t }}
-            </div>
-            @for (option of section.options; track option.id) {
-              <div
-                class="option"
-                role="option"
-                [id]="option.id"
-                [class.active]="option.index === active()"
-                [attr.aria-selected]="option.index === active()"
-                (click)="choose(option.index)"
-              >
-                <fc-icon [name]="option.icon" />
-                <span class="text">
-                  <span class="label">{{ option.label }}</span>
-                  @if (option.parentLabel; as parent) {
-                    <span class="parent">{{ parent }}</span>
-                  }
-                  @if (option.hint; as hint) {
-                    <span class="hint">{{ hint }}</span>
-                  }
-                </span>
+      <div class="list" (mousedown)="$event.preventDefault()">
+        <div
+          role="listbox"
+          [id]="listId"
+          [attr.aria-label]="'SEARCH.BOX.LIST' | t"
+          [attr.aria-busy]="dataLoading()"
+        >
+          @for (section of sections(); track section.sectionKey; let s = $index) {
+            <div role="group" [attr.aria-labelledby]="baseId + '-group-' + s">
+              <div class="group-title" role="presentation" [id]="baseId + '-group-' + s">
+                {{ section.sectionKey | t }}
               </div>
-            }
-          </div>
+              @for (option of section.options; track option.id) {
+                <div
+                  class="option"
+                  role="option"
+                  [id]="option.id"
+                  [class.active]="option.index === active()"
+                  [attr.aria-selected]="option.index === active()"
+                  (click)="choose(option.index)"
+                >
+                  <fc-icon [name]="option.icon" />
+                  <span class="text">
+                    <span class="label">{{ option.label }}</span>
+                    @if (option.subtitle; as subtitle) {
+                      <span class="parent">{{ subtitle }}</span>
+                    }
+                    @if (option.parentLabel; as parent) {
+                      <span class="parent">{{ parent }}</span>
+                    }
+                    @if (option.hint; as hint) {
+                      <span class="hint">{{ hint }}</span>
+                    }
+                  </span>
+                </div>
+              }
+            </div>
+          }
+        </div>
+        @for (note of dataNotes(); track note) {
+          <p class="data-note">{{ note | t }}</p>
         }
       </div>
+    } @else if (state() === 'loading') {
+      <div class="note" [id]="helpId">
+        <p>{{ 'SEARCH.BOX.DATA.LOADING' | t }}</p>
+      </div>
     } @else if (state() === 'empty') {
-      <p class="note" [id]="helpId">{{ 'SEARCH.BOX.NO_RESULTS' | t: { query: query().trim() } }}</p>
+      <div class="note" [id]="helpId">
+        <p>{{ 'SEARCH.BOX.NO_RESULTS' | t: { query: query().trim() } }}</p>
+        @for (note of dataNotes(); track note) {
+          <p>{{ note | t }}</p>
+        }
+      </div>
     } @else {
       <div class="note" [id]="helpId">
         <p>{{ 'SEARCH.BOX.HELP' | t }}</p>

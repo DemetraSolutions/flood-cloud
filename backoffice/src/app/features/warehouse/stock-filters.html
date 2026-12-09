@@ -1,0 +1,24 @@
+<form class="filters" role="search" novalidate (submit)="submit($event)">
+  @if (mode() === 'atDate') {
+    <fc-text-field type="date" [label]="'WAREHOUSE.AT_DATE.DATE' | t" [value]="value('date')" [error]="dateError()" [required]="true" (valueChange)="choose('date', $event)" />
+  }
+  @if (categorySearch(); as searchCategories) {
+    <fc-search-combobox
+      [label]="'WAREHOUSE.STOCK.CATEGORY' | t"
+      [value]="value('categoryId')"
+      [valueLabel]="categoryName()"
+      [search]="searchCategories"
+      [placeholder]="'WAREHOUSE.STOCK.ALL_CATEGORIES' | t"
+      [clearLabel]="'WAREHOUSE.STOCK.CLEAR_CATEGORY' | t"
+      (choice)="pickCategory($event)"
+    />
+  }
+  @if (mode() === 'stock') {
+    <fc-select [label]="'WAREHOUSE.STOCK.QUANTITY_FILTER' | t" [options]="quantityOptions()" [value]="value('quantity') || 'all'" (valueChange)="choose('quantity', $event)" />
+    <fc-select [label]="'WAREHOUSE.STOCK.VALUATION_FILTER' | t" [options]="valuationOptions()" [value]="value('valuation') || 'weighted'" (valueChange)="choose('valuation', $event)" />
+  }
+  <fc-text-field [label]="'WAREHOUSE.STOCK.SEARCH' | t" [hint]="'WAREHOUSE.STOCK.SEARCH_HINT' | t" autocomplete="off" [value]="text()" (valueChange)="text.set($event)" />
+  <div class="submit">
+    <button fc-button type="submit" variant="secondary">{{ 'WAREHOUSE.STOCK.SEARCH_ACTION' | t }}</button>
+  </div>
+</form>

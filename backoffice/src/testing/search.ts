@@ -11,6 +11,7 @@ import { I18nService } from '../app/core/i18n/i18n.service';
 import { AccessConditions } from '../app/core/layout/menu';
 import { SEARCH_ENTRIES } from '../app/core/search/search-entries';
 import { SearchIndexService } from '../app/core/search/search-index.service';
+import { DataSearchService } from '../app/core/search/data-search.service';
 import { SessionService } from '../app/core/session/session.service';
 import { Role } from '../app/core/session/session.types';
 import { FEATURE_NAMES } from '../app/core/groups/feature-catalog';
@@ -70,6 +71,11 @@ export interface WorldOptions {
   readonly features?: readonly string[];
   readonly groupId?: string | null;
   readonly managesPermissions?: boolean;
+  /**
+   * Whether the search of the data is the real one (default). `false` replaces it with one that
+   * never searches, for the tests of the functions and of the manual.
+   */
+  readonly data?: boolean;
 }
 
 /**
@@ -84,6 +90,7 @@ export function searchWorld(
     features: startFeatures = FEATURE_NAMES,
     groupId: startGroup = GROUP_ID,
     managesPermissions: startManages = true,
+    data = true,
   }: WorldOptions = {},
   extraProviders: readonly (Provider | EnvironmentProviders)[] = [],
 ): SearchWorld {
@@ -119,6 +126,20 @@ export function searchWorld(
           },
         },
       },
+      ...(data
+        ? []
+        : [
+            {
+              provide: DataSearchService,
+              useValue: {
+                view: signal({ status: 'idle', sections: [], partial: false, failure: null }),
+                linkContext: signal({}),
+                requestText: signal(''),
+                tabSplit: signal(null),
+                setText: vi.fn(),
+              },
+            },
+          ]),
       ...extraProviders,
     ],
   });

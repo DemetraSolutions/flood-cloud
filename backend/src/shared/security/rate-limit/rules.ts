@@ -36,6 +36,8 @@ export interface RateLimitRules {
   readonly documentsExportPerUser: RateLimitRule;
   /** Calculation previews of a document per authenticated user: the form asks for one at every change, and each reads the catalog lines it names. */
   readonly documentsPreviewPerUser: RateLimitRule;
+  /** Writes of the warehouse per authenticated user: movements, corrections, transfers, productions, counts and confirmation of an inventory, supplier orders of a reorder. */
+  readonly warehouseWritePerUser: RateLimitRule;
   /** Imports of the tobacco price list per authenticated user per hour: each parses a workbook of up to 10 MB and replaces the whole collection. */
   readonly tobaccosImportPerUser: RateLimitRule;
   /** Company lookups on Cerved per authenticated user: each is two paid calls to the provider. */
@@ -60,6 +62,8 @@ export interface RateLimitRules {
   readonly storeSalesWritePerStore: RateLimitRule;
   /** Writes of the state of the tables per store key per minute, declared by the write routes of `/store-context/table-states`: a budget of its own, checked before the operator and the body. */
   readonly storeTableStatesWritePerStore: RateLimitRule;
+  /** Writes of the warehouse per store key per minute, declared by the write routes of `/store-context/warehouse` (step MG8): a budget of its own, checked before the operator and the body. */
+  readonly storeWarehouseWritePerStore: RateLimitRule;
   /** Writes per public API key per minute, declared by the write routes of `/public/v1` (the catalog, the contacts and the advanced loyalty cards share this one budget). */
   readonly publicCatalogWritePerKey: RateLimitRule;
   /** Creations and cancellations of activation codes and revocations of store keys per authenticated user. */
@@ -88,8 +92,12 @@ export interface RateLimitRules {
   readonly mcpTrendsPerUser: RateLimitRule;
   /** Calls of the aggregated trends of the customers an AI client makes, per authenticated user per day ({@link MCP_TRENDS_PER_DAY}, `mcp-trends-day:user`), on top of {@link RateLimitRules.mcpTrendsPerUser}: a quota that bounds how many differently shaped aggregates one user can ask for. Counted by the MCP tool, never by a route. */
   readonly mcpTrendsPerUserDaily: RateLimitRule;
+  /** Creations of deferred and summary invoices in bulk per authenticated user per minute ({@link DEFERRED_INVOICE_BATCHES_PER_MINUTE}, `deferred-invoices:user`), on top of the global per-user limit: each one makes up to 20 invoices, one transaction each. Runs before the body is read. */
+  readonly deferredInvoicesPerUser: RateLimitRule;
   /** Exports of the personal lists of the CRM per authenticated user per minute ({@link CRM_EXPORTS_PER_MINUTE}, `crm-export:user`), on top of {@link RateLimitRules.crmPerUser}. Runs before the body is read. */
   readonly crmExportPerUser: RateLimitRule;
+  /** Searches of the data per authenticated user per minute ({@link SEARCH_REQUESTS_PER_MINUTE}, `search:user`), on top of the global per-user limit: each one queries several collections. Runs before the query is read. */
+  readonly searchPerUser: RateLimitRule;
   /** Writes of the CRM (tags, segments, manual tagging) per authenticated user per minute ({@link CRM_WRITES_PER_MINUTE}, `crm-write:user`), on top of {@link RateLimitRules.crmPerUser} for the bulk tagging. Runs before the body is read. */
   readonly crmWritePerUser: RateLimitRule;
   /** Attempts to turn on the UM modality of the statistics per authenticated user (the same threshold as the login per username and as the change of the PIN, a counter of its own). */
@@ -159,11 +167,17 @@ export const MCP_TRENDS_PER_MINUTE = 10;
 /** Calls of the aggregated trends of the customers an AI client may make per day, per user (`mcpTrendsPerUserDaily`): a fixed protection of the anonymity of the aggregates (the more differently shaped questions, the more differences to compare), not a setting. */
 export const MCP_TRENDS_PER_DAY = 200;
 
+/** Requests per minute that create deferred and summary invoices in bulk (`deferredInvoicesPerUser`): a fixed protection of the numbering and of the send queue, not a setting. */
+export const DEFERRED_INVOICE_BATCHES_PER_MINUTE = 6;
+
 /** Exports of the personal lists of the CRM per minute a user may ask for (`crmExportPerUser`), on top of {@link CRM_REQUESTS_PER_MINUTE}: a fixed protection of the personal data, not a setting. */
 export const CRM_EXPORTS_PER_MINUTE = 6;
 
 /** Writes of the CRM per minute a user may make (`crmWritePerUser`): tags, segments, libraries and manual tagging (step ST13c), a fixed protection, not a setting. */
 export const CRM_WRITES_PER_MINUTE = 30;
+
+/** Searches of the data a user may make per minute (`searchPerUser`): the global search box asks as the user types, and every search queries several collections, so it is a fixed protection of the database, not a setting. */
+export const SEARCH_REQUESTS_PER_MINUTE = 60;
 
 /** Cleanings of the open bills of a place a user may make per hour (`tableStatesClearPerUser`): a fixed protection of the backup of the point of sale, not a setting. */
 export const TABLE_STATES_CLEAR_PER_HOUR = 10;
@@ -225,6 +239,7 @@ export function createRateLimitRules(config: Config): RateLimitRules {
     errorDocumentsExportPerUser: Object.freeze({ bucket: 'error-documents-export:user', limit: config.rateLimitErrorDocumentsExportPerUser, key: perUser }),
     documentsExportPerUser: Object.freeze({ bucket: 'documents-export:user', limit: config.rateLimitDocumentsExportPerUser, key: perUser }),
     documentsPreviewPerUser: Object.freeze({ bucket: 'documents-preview:user', limit: config.rateLimitDocumentsPreviewPerUser, key: perUser }),
+    warehouseWritePerUser: Object.freeze({ bucket: 'warehouse-write:user', limit: config.rateLimitWarehouseWritePerUser, key: perUser }),
     tobaccosImportPerUser: Object.freeze({ bucket: 'tobaccos-import:user', limit: config.rateLimitTobaccosImportPerUser, windowSeconds: HOUR_SECONDS, key: perUser }),
     cervedLookupPerUser: Object.freeze({ bucket: 'cerved-lookup:user', limit: config.rateLimitCervedLookupPerUser, key: perUser }),
     cervedLookupPerUserDaily: Object.freeze({ bucket: 'cerved-lookup-day:user', limit: config.rateLimitCervedLookupPerUserDaily, windowSeconds: DAY_SECONDS, key: perUser }),
@@ -235,6 +250,7 @@ export function createRateLimitRules(config: Config): RateLimitRules {
     storeCatalogWritePerStore: Object.freeze({ bucket: 'store-catalog-write:store', limit: config.rateLimitStoreCatalogWritePerStore, key: (_req: Request, res: Response) => res.locals.store?.keyId.toHexString() ?? null }),
     storeSalesWritePerStore: Object.freeze({ bucket: 'store-sales-write:store', limit: config.rateLimitStoreSalesWritePerStore, key: (_req: Request, res: Response) => res.locals.store?.keyId.toHexString() ?? null }),
     storeTableStatesWritePerStore: Object.freeze({ bucket: 'store-table-states-write:store', limit: config.rateLimitStoreTableStatesWritePerStore, key: (_req: Request, res: Response) => res.locals.store?.keyId.toHexString() ?? null }),
+    storeWarehouseWritePerStore: Object.freeze({ bucket: 'store-warehouse-write:store', limit: config.rateLimitStoreWarehouseWritePerStore, key: (_req: Request, res: Response) => res.locals.store?.keyId.toHexString() ?? null }),
     publicCatalogWritePerKey: Object.freeze({ bucket: 'public-catalog-write:key', limit: config.rateLimitPublicCatalogWritePerKey, key: (_req: Request, res: Response) => res.locals.apiKey?.keyId.toHexString() ?? null }),
     storeActivationPerIp: Object.freeze({ bucket: 'storeActivation:ip', limit: config.rateLimitStoreActivationPerIp, key: ip }),
     storeKeyAdminPerUser: Object.freeze({ bucket: 'storeKeyAdmin:user', limit: config.rateLimitStoreKeyAdminPerUser, key: perUser }),
@@ -250,8 +266,10 @@ export function createRateLimitRules(config: Config): RateLimitRules {
     crmPerUser: Object.freeze({ bucket: 'crm:user', limit: CRM_REQUESTS_PER_MINUTE, key: perUser }),
     mcpTrendsPerUser: Object.freeze({ bucket: 'mcp-trends:user', limit: MCP_TRENDS_PER_MINUTE, key: perUser }),
     mcpTrendsPerUserDaily: Object.freeze({ bucket: 'mcp-trends-day:user', limit: MCP_TRENDS_PER_DAY, windowSeconds: DAY_SECONDS, key: perUser }),
+    deferredInvoicesPerUser: Object.freeze({ bucket: 'deferred-invoices:user', limit: DEFERRED_INVOICE_BATCHES_PER_MINUTE, key: perUser }),
     crmExportPerUser: Object.freeze({ bucket: 'crm-export:user', limit: CRM_EXPORTS_PER_MINUTE, key: perUser }),
     crmWritePerUser: Object.freeze({ bucket: 'crm-write:user', limit: CRM_WRITES_PER_MINUTE, key: perUser }),
+    searchPerUser: Object.freeze({ bucket: 'search:user', limit: SEARCH_REQUESTS_PER_MINUTE, key: perUser }),
     statsUmPerUser: Object.freeze({ bucket: 'stats-um:user', limit: config.rateLimitLoginPerUsername, key: perUser }),
     statsUmFailuresPerUserDaily: Object.freeze({ bucket: 'stats-um-fail-day:user', limit: STATS_UM_FAILURES_PER_DAY, windowSeconds: DAY_SECONDS, key: perUser }),
     mcpUnauthenticatedPerIp: Object.freeze({ bucket: 'auth-fail:mcp:ip', limit: config.rateLimitUnauthenticatedPerIp, key: ip }),

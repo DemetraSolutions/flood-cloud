@@ -1,0 +1,110 @@
+<fieldset class="lines">
+  <legend>{{ 'DOCUMENTS.SECTION.LINES' | t }}</legend>
+  @if (readOnly()) {
+    <p class="muted">{{ 'DOCUMENTS.EDITOR.LINES_COPIED' | t }}</p>
+    <ol class="copied">
+      @for (line of calculated(); track line.index) {
+        <li>{{ 'DOCUMENTS.EDITOR.LINE.COPIED' | t: { name: text(line.name ?? line.code), quantity: quantity(line.quantity), price: money(line.netPrice), tax: taxText(line), total: money(line.netTotal) } }}</li>
+      }
+    </ol>
+  } @else {
+    @for (line of values(); track line.key; let i = $index) {
+      @let f = fields()[i];
+      @let hit = calculatedOf(i);
+      <article class="line" [attr.aria-label]="title(i)">
+        <div class="head">
+          <strong>{{ title(i) }}</strong>
+          @if (canRemove()) {
+            <button fc-button variant="ghost" type="button" [attr.aria-label]="'DOCUMENTS.EDITOR.LINE.REMOVE_NAMED' | t: { position: i + 1 }" (click)="remove.emit(i)">
+              {{ 'DOCUMENTS.EDITOR.LINE.REMOVE' | t }}
+            </button>
+          }
+        </div>
+        <div class="grid">
+          @if (search(); as find) {
+            <fc-search-combobox
+              class="wide"
+              [label]="'DOCUMENTS.EDITOR.LINE.PRODUCT' | t"
+              [placeholder]="'DOCUMENTS.EDITOR.LINE.PRODUCT_PLACEHOLDER' | t"
+              [clearLabel]="'DOCUMENTS.EDITOR.LINE.PRODUCT_CLEAR' | t"
+              [value]="line.productId"
+              [valueLabel]="line.label"
+              [search]="find"
+              [minChars]="1"
+              (choice)="pick.emit({ index: i, option: $event })"
+            />
+          }
+          @if (line.productId === '') {
+            <fc-text-field
+              class="wide"
+              [formField]="f.name"
+              autocomplete="off"
+              [label]="'DOCUMENTS.EDITOR.LINE.NAME' | t"
+              [hint]="'DOCUMENTS.EDITOR.LINE.NAME_HINT' | t"
+              [error]="error(f.name)"
+              (blurred)="f.name().markAsTouched()"
+            />
+            <fc-select
+              [formField]="f.taxId"
+              [label]="'DOCUMENTS.LINE.TAX' | t"
+              [placeholder]="'DOCUMENTS.EDITOR.LINE.TAX_PLACEHOLDER' | t"
+              [options]="taxOptions()"
+              [error]="error(f.taxId)"
+              (blurred)="f.taxId().markAsTouched()"
+            />
+          } @else if (line.generic) {
+            <fc-text-field
+              class="wide"
+              [formField]="f.name"
+              autocomplete="off"
+              [label]="'DOCUMENTS.EDITOR.LINE.NAME' | t"
+              [hint]="'DOCUMENTS.EDITOR.LINE.NAME_GENERIC_HINT' | t"
+              [error]="error(f.name)"
+              (blurred)="f.name().markAsTouched()"
+            />
+          }
+          <fc-text-field
+            [formField]="f.qt"
+            inputmode="decimal"
+            autocomplete="off"
+            [label]="'DOCUMENTS.LINE.QUANTITY' | t"
+            [error]="error(f.qt)"
+            (blurred)="f.qt().markAsTouched()"
+          />
+          <fc-text-field
+            [formField]="f.price"
+            inputmode="decimal"
+            autocomplete="off"
+            [label]="'DOCUMENTS.EDITOR.LINE.PRICE' | t"
+            [placeholder]="line.productId === '' ? '' : ('DOCUMENTS.EDITOR.LINE.PRICE_LIST' | t)"
+            [error]="error(f.price)"
+            (blurred)="f.price().markAsTouched()"
+          />
+          <fc-select
+            [formField]="f.priceKind"
+            [label]="'DOCUMENTS.EDITOR.LINE.PRICE_KIND' | t"
+            [options]="priceKinds()"
+          />
+          <fc-text-field
+            [formField]="f.discount"
+            inputmode="decimal"
+            autocomplete="off"
+            [label]="'DOCUMENTS.EDITOR.LINE.DISCOUNT' | t"
+            [error]="error(f.discount)"
+            (blurred)="f.discount().markAsTouched()"
+          />
+        </div>
+        @if (hit; as result) {
+          <p class="calculated" role="status">
+            {{ 'DOCUMENTS.EDITOR.LINE.CALCULATED' | t: { net: money(result.netPrice), gross: money(result.grossPrice), tax: taxText(result), total: money(result.netTotal) } }}
+          </p>
+        }
+      </article>
+    }
+    @if (canAdd()) {
+      <div>
+        <button fc-button variant="secondary" type="button" (click)="add.emit()">{{ 'DOCUMENTS.EDITOR.LINE.ADD' | t }}</button>
+      </div>
+    }
+  }
+</fieldset>

@@ -180,12 +180,19 @@ describe('SearchIndexService', () => {
       TestBed.resetTestingModule();
       const world = searchWorld(options);
       const shown = new Set(visible(world));
-      for (const entry of SEARCH_ENTRIES.filter((candidate) => !shown.has(candidate.id))) {
-        const texts = [IT.get(entry.labelKey)!, ...entry.keywords];
-        for (const text of texts) {
+      const hidden = SEARCH_ENTRIES.filter((candidate) => !shown.has(candidate.id));
+      // Each distinct text is searched once (many entries share their words), and NO hidden entry may be among its results.
+      const texts = new Map<string, string[]>();
+      for (const entry of hidden) {
+        for (const text of [IT.get(entry.labelKey)!, ...entry.keywords]) {
           checked++;
-          if (world.service.search(text, 1000).some((result) => result.id === entry.id)) {
-            leaks.push(`${name}: "${text}" finds ${entry.id}`);
+          texts.set(text, [...(texts.get(text) ?? []), entry.id]);
+        }
+      }
+      for (const [text, owners] of texts) {
+        for (const result of world.service.search(text, 1000)) {
+          if (!shown.has(result.id)) {
+            leaks.push(`${name}: "${text}" finds ${result.id} (a text of ${owners.join(', ')})`);
           }
         }
       }
@@ -233,20 +240,22 @@ describe('SearchIndexService', () => {
       ] as const) {
         TestBed.resetTestingModule();
         const world = searchWorld(options);
+        const manualIds = new Set(manualOnly.map((entry) => entry.id));
+        // The words of the manual-only entries and of the pages they stand for, each searched once: none of the entries may be found.
+        const texts = new Set<string>();
         for (const entry of manualOnly) {
-          const page = SEARCH_ENTRIES.filter(
-            (candidate) =>
-              candidate.manualOnly !== true &&
-              candidate.groupPath !== undefined &&
-              candidate.groupPath === entry.groupPath,
-          );
-          const texts = [
-            IT.get(entry.labelKey)!,
-            ...page.flatMap((candidate) => [IT.get(candidate.labelKey)!, ...candidate.keywords]),
-          ];
-          for (const text of texts) {
-            if (world.service.search(text, 1000).some((result) => result.id === entry.id)) {
-              leaks.push(`${options.role}: "${text}" finds ${entry.id}`);
+          texts.add(IT.get(entry.labelKey)!);
+          for (const candidate of SEARCH_ENTRIES) {
+            if (candidate.manualOnly !== true && candidate.groupPath !== undefined && candidate.groupPath === entry.groupPath) {
+              texts.add(IT.get(candidate.labelKey)!);
+              candidate.keywords.forEach((keyword) => texts.add(keyword));
+            }
+          }
+        }
+        for (const text of texts) {
+          for (const result of world.service.search(text, 1000)) {
+            if (manualIds.has(result.id)) {
+              leaks.push(`${options.role}: "${text}" finds ${result.id}`);
             }
           }
         }

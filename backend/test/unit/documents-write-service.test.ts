@@ -172,6 +172,16 @@ describe('the service when the write loses a race or what follows the commit fai
     await assert.rejects(fixture(stored({ type: 'delivery', status: 'invoiced' }), lost).service.resetInvoicing(principal(), access, new ObjectId(), 't', client(null)), precondition);
   });
 
+  it('answers 409 when a supplier order is replaced after its goods were loaded, by the flag or by a movement', async () => {
+    const access = (await accessFor(principal(), group))!;
+    const loaded = (error: unknown) => error instanceof AppError && error.code === 'CONFLICT' && JSON.stringify(error.details) === JSON.stringify([{ field: 'movementCreated', issue: 'loaded' }]);
+    const orderBody = { ...body, type: 'order' } as never;
+    const found = { type: 'order', companyId: body.companyId };
+    await assert.rejects(fixture({ ...found, movementCreated: true }, {}).service.replace(principal(), access, new ObjectId(), orderBody, 't', client(null)), loaded);
+    const moved = fixture(found, {}, { stockOver: () => ({ hasDocumentMovements: async () => true }) as never });
+    await assert.rejects(moved.service.replace(principal(), access, new ObjectId(), orderBody, 't', client(null)), loaded);
+  });
+
   it('logs and goes on when the activity log of a document cannot be built, with or without an address', async () => {
     const access = (await accessFor(principal(), group))!;
     for (const ip of [null, '10.0.0.1']) {

@@ -13,7 +13,7 @@ Sulla sinistra trovi l'indice dei capitoli; nella pagina, il sommario della sezi
 
 ## Cercare nel manuale
 
-La casella di ricerca in alto cerca anche nel manuale. Scrivi una domanda, per esempio *come si cancella un prodotto*, e scegli il risultato nella sezione **Manuale**: si apre il punto esatto in cui se ne parla.
+La casella di ricerca in alto cerca anche nel manuale. Scrivi una domanda, per esempio *come si cancella un prodotto*, e scegli il risultato nella sezione **Manuale**: si apre il punto esatto in cui se ne parla. Come funziona la ricerca, anche per i dati, è spiegato in [La casella di ricerca](manual:ricerca).
 
 ## I pulsanti "?"
 

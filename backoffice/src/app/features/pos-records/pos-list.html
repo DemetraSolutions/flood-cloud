@@ -1,0 +1,90 @@
+<fc-page-header [heading]="rules().titleKey | t" [helpId]="rules().menuId">
+  <ng-container fcPageActions>
+    @if (showStats()) {
+      <a fc-button variant="secondary" [routerLink]="statsLink()" [queryParams]="statsQuery()">
+        {{ 'POS.WORKSHIFTS.STATS_LINK' | t }}
+      </a>
+    }
+    <button fc-button variant="secondary" type="button" [loading]="entries.isLoading()" (click)="refresh()">
+      {{ 'DOCUMENTS.REFRESH' | t }}
+    </button>
+    @if (canCsv()) {
+      <button
+        fc-button
+        variant="secondary"
+        type="button"
+        [disabled]="request() === null || downloads.busy()"
+        (click)="downloadCsv()"
+      >
+        {{ 'DOCUMENTS.DOWNLOAD_CSV' | t }}
+      </button>
+    }
+  </ng-container>
+</fc-page-header>
+<p class="hint">{{ rules().hintKey | t }}</p>
+
+<section class="panel">
+  <fc-pos-filters
+    [names]="names()"
+    [values]="filters()"
+    [from]="period().from"
+    [to]="period().to"
+    [periodError]="periodError()"
+    [companyOptions]="companyOptions()"
+    [placeOptions]="placeOptions()"
+    [operatorOptions]="operatorOptions()"
+    (change)="onFilter($event)"
+  />
+
+  @if (downloads.failure(); as message) {
+    <p class="failure" role="alert">{{ message }}</p>
+  }
+  @if (downloads.busy()) {
+    <p class="hint" role="status">{{ 'DOCUMENTS.DOWNLOADING' | t }}</p>
+  }
+
+  @if (entries.error()) {
+    <fc-error-state
+      [title]="'POS.LOAD_ERROR' | t"
+      [message]="errorMessage()"
+      [requestId]="loadError()?.requestId ?? null"
+      (retry)="refresh()"
+    />
+  } @else {
+    <fc-data-table
+      [caption]="rules().titleKey | t"
+      [columns]="columns()"
+      [rows]="rows()"
+      [rowKey]="rowKey"
+      [rowHeader]="'main'"
+      [loading]="entries.isLoading()"
+      [emptyTitle]="'POS.EMPTY' | t"
+      [emptyMessage]="'POS.EMPTY_MESSAGE' | t"
+    >
+      <ng-template fcCell="main" let-row>
+        @if (rules().detail) {
+          <a [routerLink]="detailLink(row)" [attr.aria-label]="openLabel(row)">{{ mainText(row) }}</a>
+        } @else {
+          {{ mainText(row) }}
+        }
+      </ng-template>
+      <ng-template fcCell="status" let-row>
+        @if (isOver(row)) {
+          <fc-status-badge tone="neutral">{{ 'POS.STATUS.CLOSED' | t }}</fc-status-badge>
+        } @else {
+          <fc-status-badge tone="warning">{{ 'POS.STATUS.OPEN' | t }}</fc-status-badge>
+        }
+      </ng-template>
+    </fc-data-table>
+
+    <fc-cursor-paginator
+      [limit]="pageSize()"
+      [nextCursor]="nextCursor()"
+      [hasPrevious]="cursorStack().length > 0"
+      [loading]="entries.isLoading()"
+      (previousPage)="onPrevious()"
+      (nextPage)="onNext($event)"
+      (limitChange)="onLimit($event)"
+    />
+  }
+</section>

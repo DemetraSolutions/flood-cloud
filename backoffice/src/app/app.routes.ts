@@ -1,3 +1,5 @@
+import { DOCUMENT_KINDS } from './features/documents/documents.types';
+import { warehouseRoutes } from './features/warehouse/warehouse-routes';
 import { consentEntry } from './features/oauth-consent/consent-entry';
 import { CanMatchFn, Routes } from '@angular/router';
 import {
@@ -19,6 +21,9 @@ import { leaveCompany } from './features/companies/company-leave';
 import { leaveEmailTemplate } from './features/email-templates/email-template-leave';
 import { leaveFidelityCard } from './features/fidelity-cards/fidelity-card-leave';
 import { leaveContactGroup } from './features/contact-groups/contact-group-leave';
+import { POS_KINDS } from './features/pos-records/pos-records.types';
+import { RECEIPT_KINDS } from './features/sales/receipts/receipts-query';
+import { leaveDocumentEditor } from './features/documents/editor/document-editor-leave';
 import { leaveContact } from './features/contacts/contact-leave';
 import { leaveCatalogItem } from './features/product-catalog/catalog-item-leave';
 import { leavePlace } from './features/places/place-leave';
@@ -371,6 +376,14 @@ const productCatalogRoutes: Routes = [
       import('./features/catalog-xlsx/catalog-xlsx-page').then((m) => m.CatalogXlsxPage),
   },
   {
+    // The legacy "Strumenti > Fatture riepilogative": the sources to invoice, by company and customer (DOC12b).
+    path: 'groups/:groupId/tools/deferred-invoices',
+    canMatch: [permission('documents:read')],
+    title: 'DEFERRED_INVOICES.TITLE',
+    loadComponent: () =>
+      import('./features/deferred-invoices/deferred-invoices-page').then((m) => m.DeferredInvoicesPage),
+  },
+  {
     path: 'groups/:groupId/tools/fidelity-cards-import-export',
     canMatch: [permission('fidelityCards:export')],
     title: 'CARDS_XLSX.TITLE',
@@ -517,6 +530,105 @@ const saleRoutes: Routes = [
     canMatch: [permission('sales:read')],
     title: 'SALES.PAGE_TITLE',
     loadComponent: () => import('./features/sales/sale-page').then((m) => m.SalePage),
+  },
+];
+
+/**
+ * The documents of a group (`doc/Tasks.md` step DOC7): one list and one detail page for each type
+ * (invoices, credit notes, delivery notes, estimates, proforma invoices, customer and supplier
+ * orders, passive invoices), all with `documents:read`; the writes are checked by the page (and by
+ * the server) with `documents:write`. The type is route data, never a parameter of the URL.
+ */
+const documentRoutes: Routes = DOCUMENT_KINDS.flatMap((kind) => [
+  {
+    path: `groups/:groupId/documents/${kind.slug}`,
+    canMatch: [permission('documents:read')],
+    title: `DOCUMENTS.KIND.${kind.key}.TITLE`,
+    data: { kind: kind.slug },
+    loadComponent: () => import('./features/documents/documents-list').then((m) => m.DocumentsList),
+  },
+  // The editor (step DOC8b): every type but the passive invoice, which is registered from an uploaded file.
+  ...(kind.type === 'passive-invoice'
+    ? []
+    : [
+        {
+          path: `groups/:groupId/documents/${kind.slug}/new`,
+          canMatch: [permission('documents:write')],
+          canDeactivate: [leaveDocumentEditor],
+          title: 'DOCUMENTS.EDITOR.NEW_PAGE_TITLE',
+          data: { kind: kind.slug },
+          loadComponent: () => import('./features/documents/editor/document-editor').then((m) => m.DocumentEditor),
+        },
+        {
+          path: `groups/:groupId/documents/${kind.slug}/:documentId/edit`,
+          canMatch: [permission('documents:write')],
+          canDeactivate: [leaveDocumentEditor],
+          title: 'DOCUMENTS.EDITOR.EDIT_PAGE_TITLE',
+          data: { kind: kind.slug },
+          loadComponent: () => import('./features/documents/editor/document-editor').then((m) => m.DocumentEditor),
+        },
+      ]),
+  {
+    path: `groups/:groupId/documents/${kind.slug}/:documentId`,
+    canMatch: [permission('documents:read')],
+    title: 'DOCUMENTS.DETAIL_PAGE_TITLE',
+    data: { kind: kind.slug },
+    loadComponent: () =>
+      import('./features/documents/document-detail').then((m) => m.DocumentDetailPage),
+  },
+]);
+
+/**
+ * The receipts and the charges of a group (`doc/Tasks.md` step DOC9b), the two sales lists of the
+ * Documents menu: they read the sales, so they need `sales:read` (the reset of "invoiced" and the
+ * summary invoice are checked by the page, and by the server, with `documents:write`). The kind
+ * of sale is route data, never a parameter of the URL.
+ */
+const receiptRoutes: Routes = (['receipt', 'charge'] as const).map((kind) => ({
+  path: `groups/:groupId/documents/${RECEIPT_KINDS[kind].slug}`,
+  canMatch: [permission('sales:read')],
+  title: RECEIPT_KINDS[kind].titleKey,
+  data: { kind },
+  loadComponent: () => import('./features/sales/receipts/receipts-list').then((m) => m.ReceiptsList),
+}));
+
+/**
+ * The closures, the cash shifts, the work shifts and the meal vouchers of a group
+ * (`doc/Tasks.md` step DOC10b), read only: the points of sale write them. They are pages of the
+ * Documents menu and need `documents:read`. The kind of list is route data, never a parameter of
+ * the URL; the work shifts have no detail page.
+ */
+const posRecordRoutes: Routes = [
+  ...(['closures', 'shifts', 'workshifts'] as const).map((kind) => ({
+    path: `groups/:groupId/documents/${POS_KINDS[kind].slug}`,
+    canMatch: [permission('documents:read')],
+    title: POS_KINDS[kind].titleKey,
+    data: { kind },
+    loadComponent: () => import('./features/pos-records/pos-list').then((m) => m.PosList),
+  })),
+  {
+    path: 'groups/:groupId/documents/closures/:recordId',
+    canMatch: [permission('documents:read')],
+    title: 'POS.CLOSURES.DETAIL_PAGE_TITLE',
+    loadComponent: () => import('./features/pos-records/closure-detail').then((m) => m.ClosureDetailPage),
+  },
+  {
+    path: 'groups/:groupId/documents/shifts/:recordId',
+    canMatch: [permission('documents:read')],
+    title: 'POS.SHIFTS.DETAIL_PAGE_TITLE',
+    loadComponent: () => import('./features/pos-records/shift-detail').then((m) => m.ShiftDetailPage),
+  },
+  {
+    path: 'groups/:groupId/documents/tickets',
+    canMatch: [permission('documents:read')],
+    title: 'POS.TICKETS.TITLE',
+    loadComponent: () => import('./features/pos-records/tickets-page').then((m) => m.TicketsPage),
+  },
+  {
+    path: 'groups/:groupId/documents/receipts-invoices',
+    canMatch: [permission('documents:read')],
+    title: 'RECEIPTS_INVOICES.TITLE',
+    loadComponent: () => import('./features/receipts-invoices/receipts-invoices-page').then((m) => m.ReceiptsInvoicesPage),
   },
 ];
 
@@ -1052,6 +1164,10 @@ export const routes: Routes = [
           ...statsRoutes,
           ...crmRoutes,
           ...tableStateRoutes,
+          ...documentRoutes,
+          ...warehouseRoutes,
+          ...receiptRoutes,
+          ...posRecordRoutes,
           ...companyRoutes,
           ...placeRoutes,
           ...trashRoutes,

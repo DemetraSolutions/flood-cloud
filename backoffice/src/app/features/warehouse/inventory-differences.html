@@ -1,0 +1,37 @@
+<p class="note">{{ 'WAREHOUSE.INVENTORY.DIFFERENCES.HINT' | t }}</p>
+@if (skipped() > 0) {
+  <p class="problem" role="note">{{ 'WAREHOUSE.INVENTORY.DIFFERENCES.SKIPPED' | t: { count: skipped() } }}</p>
+}
+
+@if (differences.error()) {
+  <fc-error-state
+    [title]="'WAREHOUSE.INVENTORY.DIFFERENCES.LOAD_ERROR' | t"
+    [message]="errorMessage()"
+    [requestId]="loadError()?.requestId ?? null"
+    (retry)="reload()"
+  />
+} @else {
+  <fc-data-table
+    [caption]="'WAREHOUSE.INVENTORY.DIFFERENCES.TITLE' | t"
+    [columns]="columns()"
+    [rows]="rows()"
+    [rowKey]="rowKey"
+    [rowHeader]="'name'"
+    [loading]="differences.isLoading()"
+    [emptyTitle]="'WAREHOUSE.INVENTORY.DIFFERENCES.EMPTY' | t"
+    [emptyMessage]="'WAREHOUSE.INVENTORY.DIFFERENCES.EMPTY_MESSAGE' | t"
+  >
+    <ng-template fcCell="name" let-row>{{ nameOf(row) }}</ng-template>
+  </fc-data-table>
+
+  <fc-cursor-paginator
+    [limit]="limit()"
+    [limits]="pageSizes"
+    [nextCursor]="nextCursor()"
+    [hasPrevious]="cursors().length > 1"
+    [loading]="differences.isLoading()"
+    (previousPage)="onPrevious()"
+    (nextPage)="onNext($event)"
+    (limitChange)="onLimit($event)"
+  />
+}

@@ -193,7 +193,7 @@ const paymentDetailSchema = object({
 });
 
 /** The payment of an estimate, a pro forma invoice or a customer order (`DatiPagamento`). */
-const paymentsSchema = object({
+export const paymentsSchema = object({
   conditions: enumOfValues(PAYMENT_CONDITIONS),
   details: optional(array(paymentDetailSchema, { max: MAX_PAYMENT_DETAILS })),
 });

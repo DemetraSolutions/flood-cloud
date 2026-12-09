@@ -18,6 +18,7 @@ export const SYNONYM_GROUPS: readonly (readonly string[])[] = [
   ['prezzo', 'listino', 'tariffa'],
   ['deposito', 'magazzino', 'giacenza', 'scorta'],
   ['scontrino', 'ricevuta'],
+  ['addebito', 'conto in camera', 'conto camera'],
   ['punto vendita', 'negozio', 'locale', 'esercizio', 'store'],
   ['azienda', 'società', 'ragione sociale', 'impresa'],
   ['utente', 'operatore', 'account', 'persona'],

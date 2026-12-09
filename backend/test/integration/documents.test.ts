@@ -387,13 +387,28 @@ describe('GET /v1/groups/{groupId}/documents/{documentId}', () => {
       pec: null,
       format: 'FPR12',
     });
-    assert.deepEqual(document.lines[0], { index: 0, productId: hex(productId(1)), code: null, name: 'Caffè espresso', quantity: 2, netPrice: 0.81967213, grossPrice: 1, taxRate: 22, taxNature: null, discount: 0, netTotal: 1.64, grossTotal: 2, free: false });
+    assert.deepEqual(document.lines[0], { index: 0, productId: hex(productId(1)), code: null, name: 'Caffè espresso', quantity: 2, netPrice: 0.81967213, grossPrice: 1, taxRate: 22, taxNature: null, discount: 0, netTotal: 1.64, grossTotal: 2, free: false, generic: false, taxId: null, timestampId: null });
     assert.deepEqual([document.lines.length, document.linesTruncated], [2, false]);
     assert.deepEqual(document.totals, { taxableWithoutDiscount: 2.54, taxable: 2.54, tax: 0.46, totalWithoutDiscount: 0, total: 3, adjustmentType: null, discountPercentage: 0, discountValue: 0 });
     assert.deepEqual(document.xml, {
       paymentConditions: 'TP02',
       payments: [{ beneficiary: 'Bar Esempio S.r.l.', method: 'MP05', dueDate: '2026-12-27', amount: 3, iban: 'IT60X0542811101000000123456' }],
-      transport: { carrier: 'Corriere Veloce S.r.l.', means: 'Furgone', reason: 'Vendita', packages: 2, description: 'Scatole', grossWeight: 12.5, netWeight: 11, startedAt: '2026-11-26', deliveredAt: '2026-11-27T15:30:00.000Z', deliveryTerms: 'EXW' },
+      transport: { carrier: 'Corriere Veloce S.r.l.', means: 'Furgone', reason: 'Vendita', packages: 2, description: 'Scatole', grossWeight: 12.5, netWeight: 11, startedAt: '2026-11-26', deliveredAt: '2026-11-27T15:30:00.000Z', deliveryTerms: 'EXW',
+        body: {
+          carrier: { countryCode: 'IT', vatNumber: '01111111111', companyName: 'Corriere Veloce S.r.l.' },
+          means: 'Furgone',
+          reason: 'Vendita',
+          packages: 2,
+          description: 'Scatole',
+          weightUnit: 'KG',
+          grossWeight: 12.5,
+          netWeight: 11,
+          startDate: '2026-11-26',
+          deliveryTerms: 'EXW',
+          deliveryAddress: { street: 'Via Napoli', streetNumber: '3', postcode: '80100', city: 'Napoli', province: 'NA', country: 'IT' },
+          deliveredAt: '2026-11-27T15:30:00.000Z',
+        },
+      },
       purchaseOrders: [{ reference: 'ORD-1', date: '2026-11-02', cup: 'CUP1', cig: 'ZA12345678' }],
       splitPayment: true,
       buildable: true,
@@ -402,6 +417,7 @@ describe('GET /v1/groups/{groupId}/documents/{documentId}', () => {
     assert.equal(document.note, 'Nota <b>libera</b>');
     assert.deepEqual(document.links, { fromDocument: null, creditNotes: [{ id: hex(did(3)), type: 'credit-note', number: 5, displayNumber: '5', date: '2026-11-28T08:00:00.000Z' }], saleId: null, invoiceId: null, gathered: { fromDocumentId: null, deliveryIds: [], saleIds: [] } });
     assert.deepEqual(document.send, { status: 'queued', progressive: '7', lastError: null });
+    assert.deepEqual([document.credit, document.edit], [null, { customerType: 'private', priceListId: null, storageId: null, warehouseRuleId: null, useLoadMeasureUnit: null }]);
     assert.deepEqual(document.flags, { hasCreditNote: true, invoiced: null, orderStatus: null, downloaded: null, movementCreated: null, queueError: false });
     const text = JSON.stringify(reply.body);
     for (const secret of SECRETS) {
@@ -415,7 +431,8 @@ describe('GET /v1/groups/{groupId}/documents/{documentId}', () => {
   it('names the sale of a document only when it is fiscal or the UM mode is active, and never one that does not exist', async () => {
     const fiscalSale = new ObjectId();
     const hiddenSale = new ObjectId();
-    await groupDb().collection('sales').insertMany([{ _id: fiscalSale, sType: false }, { _id: hiddenSale, sType: true }]);
+    // Both sales keep the warehouse rule the invoice moved with: the detail gives it back (`edit.warehouseRuleId`) only when it may name the sale.
+    await groupDb().collection('sales').insertMany([{ _id: fiscalSale, sType: false, floodCloud: { warehouse: { ruleId: 'fiscal-rule' } } }, { _id: hiddenSale, sType: true, floodCloud: { warehouse: { ruleId: 'hidden-rule' } } }]);
     await groupDb().collection('documents').insertMany([
       clean(documentOf(41, { saleId: fiscalSale })),
       clean(documentOf(42, { saleId: hex(hiddenSale) })),
@@ -428,23 +445,50 @@ describe('GET /v1/groups/{groupId}/documents/{documentId}', () => {
       await um.apply(g().sa);
       const reply = await call(g().sa, 'GET', `${base()}/${hex(did(n))}`);
       okay(reply);
-      return [reply.body.data.links.saleId, reply.headers.get('etag')] as const;
+      return [reply.body.data.links.saleId, reply.headers.get('etag'), reply.body.data.edit.warehouseRuleId] as const;
     };
     for (const until of [null, UM_EXPIRED, UM_FOREVER]) {
-      assert.equal((await read(41, until))[0], hex(fiscalSale));
+      assert.deepEqual((await read(41, until)).filter((_, i) => i !== 1), [hex(fiscalSale), 'fiscal-rule']);
       assert.equal((await read(43, until))[0], null);
       assert.equal((await read(44, until))[0], null);
     }
-    const [hidden, hiddenTag] = await read(42, null);
-    const [expired] = await read(42, UM_EXPIRED);
-    const [shown, shownTag] = await read(42, UM_FOREVER);
+    const [hidden, hiddenTag, hiddenRule] = await read(42, null);
+    const [expired, , expiredRule] = await read(42, UM_EXPIRED);
+    const [shown, shownTag, shownRule] = await read(42, UM_FOREVER);
     assert.deepEqual([hidden, expired, shown], [null, null, hex(hiddenSale)]);
+    // The rule of a sale that is not fiscal would tell that the sale exists: it is given only with the UM mode.
+    assert.deepEqual([hiddenRule, expiredRule, shownRule], [null, null, 'hidden-rule']);
     assert.notEqual(hiddenTag, shownTag);
     um.reset();
     await um.apply(g().sa);
     // The documents of the other tests are left as they were.
     await groupDb().collection('documents').deleteMany({ _id: { $in: [41, 42, 43, 44].map(did) } });
     await groupDb().collection('sales').deleteMany({ _id: { $in: [fiscalSale, hiddenSale] } });
+  });
+
+  it('leaves out of the gathered sales of an invoice the ones that are not fiscal, unless the UM mode is active', async () => {
+    // A summary invoice of the legacy could gather sales that are not fiscal: without the UM mode its detail does not name them.
+    const fiscal = new ObjectId();
+    const unflagged = new ObjectId();
+    const hidden = new ObjectId();
+    const missing = new ObjectId();
+    await groupDb().collection('sales').insertMany([{ _id: fiscal, sType: false }, { _id: unflagged }, { _id: hidden, sType: true }]);
+    await groupDb().collection('documents').insertMany([clean(documentOf(45, { metadata: { unpaidIds: [hex(fiscal), unflagged, hex(hidden), hex(missing)] } })), clean(documentOf(46, { metadata: { unpaidIds: [] } }))]);
+    const um = createUmControl(ctx, (actor) => world.as.tokenOf(actor));
+    const gathered = async (n: number, until: Date | null) => {
+      um.set(g().sa, until);
+      await um.apply(g().sa);
+      const reply = await call(g().sa, 'GET', `${base()}/${hex(did(n))}`);
+      okay(reply);
+      return reply.body.data.links.gathered.saleIds as string[];
+    };
+    const withoutHidden = [hex(fiscal), hex(unflagged), hex(missing)];
+    assert.deepEqual([await gathered(45, null), await gathered(45, UM_EXPIRED), await gathered(45, UM_FOREVER)], [withoutHidden, withoutHidden, [hex(fiscal), hex(unflagged), hex(hidden), hex(missing)]]);
+    assert.deepEqual(await gathered(46, null), []);
+    um.reset();
+    await um.apply(g().sa);
+    await groupDb().collection('documents').deleteMany({ _id: { $in: [45, 46].map(did) } });
+    await groupDb().collection('sales').deleteMany({ _id: { $in: [fiscal, unflagged, hidden] } });
   });
 
   it('links a credit note to the invoice it corrects, and the invoice to its credit notes, with the last error of the queue', async () => {

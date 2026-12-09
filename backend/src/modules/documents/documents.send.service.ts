@@ -57,7 +57,7 @@ export interface DocumentsSendService {
    * @param client The client of the request.
    * @returns The document as the detail shows it, with its tag.
    * @throws {AppError} `NOT_FOUND` (not a document of this group in the perimeter of the caller); `PRECONDITION_FAILED` (not the version read, or changed while it was written, or sent again by another request); `CONFLICT` (`type`/`notAllowed`, `sendStatus`/`manually` or `notResendable`,
-   * `saleId`/`missing` or `nonFiscal`, `company`/`missing`, `noHub` or `hubMismatch`, `document`/`incomplete`, `queue`/`inFlight` when the worker holds the record or the file may be at the provider); `VALIDATION_ERROR` (`422`) for the anomalies of the electronic invoice (nothing changes);
+   * `saleId`/`missing` (also for a sale that is not fiscal: the refusal does not reveal it), `company`/`missing`, `noHub` or `hubMismatch`, `document`/`incomplete`, `queue`/`inFlight` when the worker holds the record or the file may be at the provider); `VALIDATION_ERROR` (`422`) for the anomalies of the electronic invoice (nothing changes);
    * `SERVICE_UNAVAILABLE` when the indexes of the numbering are not available.
    */
   resend(principal: AuthPrincipal, access: GroupAccess, id: ObjectId, expected: string, client: ClientContext): Promise<VersionedDocument>;
@@ -218,8 +218,9 @@ export function createDocumentsSendService(deps: DocumentsSendDeps): DocumentsSe
         // The sale the electronic invoice reads its fields from: the one of the invoice, and fiscal.
         // A credit note is a document only: it has no sale to read (the one it keeps is the invoice's, which it does not change).
         const flag = credit ? null : await sales.saleFlag(principal, access, idObjectOf(stored['saleId'])!);
+        // A sale that is not fiscal gets the answer of a missing one: without the UM mode the detail does not name it (`links.saleId`), and the refusal does not tell it either.
         if (!credit && (flag === null || isNonFiscalSale(flag))) {
-          throw conflict('saleId', flag === null ? 'missing' : 'nonFiscal');
+          throw conflict('saleId', 'missing');
         }
         const sale = credit ? creditSaleOf(stored) : flag!;
         // The customer as it is now (what was wrong with it may be what was refused); one that is gone keeps the copy the invoice has.
@@ -284,8 +285,9 @@ export function createDocumentsSendService(deps: DocumentsSendDeps): DocumentsSe
         throw new AppError('VALIDATION_ERROR', { details: problems });
       }
       const sale = await sales.saleOfInvoice(principal, access, saleId);
+      // The same answer for a sale that is not fiscal and for a missing one (see the resend).
       if (sale === null || isNonFiscalSale(sale)) {
-        throw conflict('saleId', sale === null ? 'missing' : 'nonFiscal');
+        throw conflict('saleId', 'missing');
       }
       // The warehouse of an invoice is the one its sale moves (`floodCloud.warehouse`, kept by every later operation of the sale): a change cannot move it elsewhere, so the document never names a warehouse the stock was not moved in.
       const storageId = idObjectOf(stored['storageId']);

@@ -4,6 +4,10 @@ import { isWithdrawable } from '../../db/queue-record-rules.ts';
 import type { QueueRecordState } from '../../db/queue-record-rules.ts';
 import type { ErrorDetail } from '../../shared/http/errors.ts';
 import { isFiscalType } from './documents.filters.ts';
+import { logistaLinesOf, stockLinesOf } from './documents.order.lines.ts';
+
+/** No product ratios: whether an order has a line to export depends on the codes of its lines alone. */
+const NO_RATIOS: ReadonlyMap<string, unknown> = new Map();
 
 /**
  * When a fiscal document may be sent again or be handled by hand (`doc/Tasks.md` step DOC4c). The state of sending of a document is written by the e-invoicing worker (`sendStatus`, with the status the provider reports) and by this backend (`notQueued`, `queued`, `manually`); the
@@ -36,6 +40,10 @@ export interface DocumentActions {
   readonly edit: boolean;
   /** The document can be marked as handled by hand (`POST .../manual`); `false` when it already is. */
   readonly manual: boolean;
+  /** The supplier order can be exported for the supplier (`POST .../logista-export`, step DOC8a): it is an order and one of its lines has a code. `false` for every other type. */
+  readonly logistaExport: boolean;
+  /** The supplier order can be loaded into the warehouse (`POST .../stock-load`, step DOC8a): the group has the warehouse module, the goods were not loaded yet and the order has a product line. `false` for every other type. */
+  readonly stockLoad: boolean;
 }
 
 /** The state of sending of a stored document: its text, `null` when it has none. */
@@ -79,9 +87,19 @@ export function resendConflictOf(document: Document): ErrorDetail | null {
  * @param document The stored document.
  * @param record The state of its record in the send queue, `null` when it has none.
  * @param now The instant the lease of the record is compared with.
- * @returns The actions, `null` for a document that is not fiscal.
+ * @param warehouse Whether the group has the warehouse module on.
+ * @returns The actions: for a fiscal document the ones of the send queue, for a supplier order the two of step DOC8a, `null` for any other type.
  */
-export function documentActionsOf(document: Document, record: QueueRecordState | null, now: Date): DocumentActions | null {
+export function documentActionsOf(document: Document, record: QueueRecordState | null, now: Date, warehouse: boolean): DocumentActions | null {
+  if (document['type'] === 'order') {
+    return {
+      resend: false,
+      edit: false,
+      manual: false,
+      logistaExport: logistaLinesOf(document, NO_RATIOS).rows.length > 0,
+      stockLoad: warehouse && document['movementCreated'] !== true && stockLinesOf(document).length > 0,
+    };
+  }
   if (!isFiscalType(document['type'])) {
     return null;
   }
@@ -90,5 +108,7 @@ export function documentActionsOf(document: Document, record: QueueRecordState |
     resend: sendable,
     edit: sendable,
     manual: sendStatusOf(document) !== 'manually' && isWithdrawable(record, 'manual', now),
+    logistaExport: false,
+    stockLoad: false,
   };
 }

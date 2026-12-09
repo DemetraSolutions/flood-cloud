@@ -29,6 +29,12 @@ async function manualSearch(): Promise<ManualSearchService> {
 describe('manual golden queries', () => {
   it.each([
     ['come si usa il manuale', 'introduzione', undefined],
+    ['come cerco un cliente', 'ricerca', 'cercare-un-dato'],
+    ['scorciatoia ricerca', 'ricerca', 'aprire-la-ricerca'],
+    ['ctrl k', 'ricerca', 'aprire-la-ricerca'],
+    ['aprire tutti i risultati di un tipo di dato', 'ricerca', 'cercare-un-dato'],
+    ['troppe ricerche', 'ricerca', 'i-messaggi-della-ricerca'],
+    ['aprire una scheda dalla ricerca', 'ricerca', 'aprire-direttamente-una-scheda'],
     ['a cosa servono i pulsanti punto interrogativo', 'introduzione', 'i-pulsanti'],
     ['come cerco nel manuale', 'introduzione', 'cercare-nel-manuale'],
     ["cos'è la classe ABC", 'statistiche-prodotti-persone', 'abc'],
@@ -98,6 +104,7 @@ describe('manual golden queries', () => {
     ["cos'è la distinta base", 'catalogo-scheda-prodotto', 'distinta-base'],
     ['pulire lo stato dei tavoli', 'stato-tavoli', 'pulire-lo-stato-dei-tavoli'],
     ['documenti rifiutati o con errore di invio', 'strumenti', 'documenti-in-errore'],
+    ['come carico una fattura passiva', 'documenti-fatture-passive', 'caricare-una-fattura-passiva'],
   ])('«%s» opens %s %s first', async (query, chapter, section) => {
     const service = await manualSearch();
     const [first] = service.search(query, 5);

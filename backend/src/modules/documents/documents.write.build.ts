@@ -32,7 +32,7 @@ export interface DocumentActor {
 
 /** An operation on a document, as `floodCloud.operations` keeps it. */
 export interface DocumentOperation {
-  readonly kind: 'create' | 'update' | 'invoicingReset' | 'resend' | 'manual';
+  readonly kind: 'create' | 'update' | 'invoicingReset' | 'resend' | 'manual' | 'logistaExport' | 'stockLoad';
   readonly at: Date;
   readonly by: DocumentActor;
 }

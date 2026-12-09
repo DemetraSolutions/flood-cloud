@@ -18,7 +18,7 @@ let navigate: ReturnType<typeof vi.spyOn>;
 beforeAll(() => emulateNativeDialog());
 
 function setup(options?: Parameters<typeof searchWorld>[0]) {
-  world = searchWorld(options);
+  world = searchWorld({ data: false, ...options });
   navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
   Element.prototype.scrollIntoView = vi.fn();
   launcher = TestBed.inject(SearchLauncher);
@@ -41,6 +41,8 @@ function openPanel(): void {
 const dialog = () => root.querySelector('dialog')!;
 const field = () => root.querySelector<HTMLInputElement>('input')!;
 const options = () => [...root.querySelectorAll<HTMLElement>('[role=option]')];
+const helpButton = () => root.querySelector<HTMLButtonElement>('button[aria-controls]')!;
+const closeButton = () => [...root.querySelectorAll<HTMLButtonElement>('button')].at(-1)!;
 const status = () => root.querySelector('[role=status]')!.textContent!.trim();
 
 function type(text: string): void {
@@ -305,10 +307,43 @@ describe('GlobalSearch', () => {
     expect(options().length).toBe(0);
   });
 
+  it('has a quick help next to the close button that does not take the focus from the field', () => {
+    setup();
+    openPanel();
+    expect(document.activeElement).toBe(field());
+    expect(helpButton().getAttribute('aria-expanded')).toBe('false');
+    expect(root.querySelector('.quick-help')).toBeNull();
+    helpButton().click();
+    flush();
+    const panel = root.querySelector('.quick-help')!;
+    expect(helpButton().getAttribute('aria-expanded')).toBe('true');
+    expect(helpButton().getAttribute('aria-controls')).toBe(panel.id);
+    expect(panel.getAttribute('aria-labelledby')).toBe(panel.querySelector('h2')!.id);
+    expect(panel.textContent).toContain('La casella di ricerca');
+    expect(panel.querySelector('a')!.getAttribute('href')).toBe('/manual/ricerca');
+    helpButton().click();
+    flush();
+    expect(root.querySelector('.quick-help')).toBeNull();
+  });
+
+  it('closes the dialog from the help link and forgets the open help', () => {
+    setup();
+    openPanel();
+    const navigateByUrl = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    helpButton().click();
+    flush();
+    root.querySelector<HTMLAnchorElement>('.quick-help a')!.click();
+    expect(navigateByUrl).toHaveBeenCalledOnce();
+    flush();
+    expect(dialog().open).toBe(false);
+    openPanel();
+    expect(root.querySelector('.quick-help')).toBeNull();
+  });
+
   it('closes with its close button', () => {
     setup();
     openPanel();
-    root.querySelector<HTMLButtonElement>('button')!.click();
+    closeButton().click();
     flush();
     expect(dialog().open).toBe(false);
   });

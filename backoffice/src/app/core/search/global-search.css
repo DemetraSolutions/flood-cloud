@@ -125,6 +125,13 @@ input:focus-visible {
   color: inherit;
 }
 
+.data-note {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
 .note {
   margin: 0;
   padding: var(--space-2) var(--space-3) var(--space-3);
@@ -150,4 +157,22 @@ input:focus-visible {
   .panel {
     block-size: 100%;
   }
+}
+
+.quick-help {
+  padding: var(--space-2) var(--space-3);
+  border-block-start: 1px solid var(--glass-border);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.quick-help h2 {
+  margin: 0 0 var(--space-1);
+  color: var(--color-text);
+  font-size: var(--font-size-md);
+}
+
+.quick-help a {
+  color: var(--color-primary);
+  font-weight: var(--font-weight-medium);
 }

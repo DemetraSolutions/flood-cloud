@@ -490,6 +490,25 @@ describe('ProductPage: the views', () => {
     expect(view.visible()).toEqual(['shipping']);
   });
 
+  it.each([
+    ['availability', 'availability'],
+    ['other', 'general'],
+  ])('opens on the tab of the query parameter (?tab=%s)', async (tab, shown) => {
+    const view = await renderProduct(`${EDIT}?tab=${tab}`);
+    expect(view.visible()).toEqual([shown]);
+  });
+
+  it('opens on a tab only the full view has when the query asks for it', async () => {
+    localStorage.setItem(`fc.productView.${USER}`, 'quick');
+    const view = await renderProduct(`${EDIT}?tab=shipping&view=full`);
+    expect(view.visible()).toEqual(['shipping']);
+  });
+
+  it('opens on the general tab when the tab asked is not in the view', async () => {
+    const view = await renderProduct(`${EDIT}?tab=shipping&view=quick`);
+    expect(view.visible()).toEqual(['general']);
+  });
+
   it('opens the tab the user chooses', async () => {
     const view = await renderProduct(EDIT);
     await view.openTab('availability');

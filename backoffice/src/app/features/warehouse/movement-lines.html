@@ -1,0 +1,134 @@
+<fieldset class="lines">
+  <legend>{{ 'WAREHOUSE.LINES.LEGEND' | t }}</legend>
+  @if (duplicate()) {
+    <div class="duplicate" role="alert">
+      <p>{{ duplicateText() }}</p>
+      <div class="actions">
+        @if (!counting()) {
+          <button fc-button variant="secondary" type="button" (click)="mergeDuplicate()">{{ 'WAREHOUSE.LINES.MERGE' | t }}</button>
+        }
+        <button fc-button variant="ghost" type="button" (click)="clearDuplicate()">{{ 'WAREHOUSE.LINES.CLEAR_PRODUCT' | t }}</button>
+      </div>
+    </div>
+  }
+  @for (line of values(); track line.key; let i = $index) {
+    @let f = fields()[i];
+    @let productId = f.productId;
+    @let quantity = f.quantity;
+    <article class="line" [attr.aria-label]="title(i)">
+      <div class="head">
+        <strong>{{ title(i) }}</strong>
+        @if (canRemove()) {
+          <button fc-button variant="ghost" type="button" [attr.aria-label]="'WAREHOUSE.LINES.REMOVE_NAMED' | t: { position: i + 1 }" (click)="removeAt(i)">
+            {{ 'WAREHOUSE.LINES.REMOVE' | t }}
+          </button>
+        }
+      </div>
+      <div class="grid">
+        @if (search(); as find) {
+          <fc-search-combobox
+            class="wide"
+            [label]="'WAREHOUSE.LINES.PRODUCT' | t"
+            [placeholder]="'WAREHOUSE.LINES.PRODUCT_PLACEHOLDER' | t"
+            [clearLabel]="'WAREHOUSE.LINES.PRODUCT_CLEAR' | t"
+            [value]="line.productId"
+            [valueLabel]="line.label"
+            [search]="find"
+            [minChars]="1"
+            [error]="error(productId)"
+            (choice)="pick.emit({ index: i, option: $event })"
+          />
+        } @else {
+          <p class="wide note" role="note">{{ 'WAREHOUSE.LINES.NEEDS_PRODUCTS' | t }}</p>
+        }
+        <fc-text-field
+          #quantityField
+          [formField]="quantity"
+          inputmode="decimal"
+          autocomplete="off"
+          [label]="quantityLabel()"
+          [error]="error(quantity)"
+          (blurred)="quantity().markAsTouched()"
+        />
+        @if (pricing()) {
+          @let price = f.price;
+          @let tax = f.tax;
+          @let discount1 = f.discount1;
+          @let discount2 = f.discount2;
+          @let discount3 = f.discount3;
+          @let supplierCode = f.supplierCode;
+          @let supplierName = f.supplierName;
+          <fc-text-field
+            [formField]="price"
+            inputmode="decimal"
+            autocomplete="off"
+            [label]="'WAREHOUSE.LINES.PRICE' | t"
+            [error]="error(price)"
+            (blurred)="price().markAsTouched()"
+          />
+          <fc-text-field
+            [formField]="tax"
+            inputmode="decimal"
+            autocomplete="off"
+            [label]="'WAREHOUSE.LINES.TAX' | t"
+            [error]="error(tax)"
+            (blurred)="tax().markAsTouched()"
+          />
+          <fc-text-field
+            [formField]="discount1"
+            inputmode="decimal"
+            autocomplete="off"
+            [label]="'WAREHOUSE.LINES.DISCOUNT_N' | t: { n: 1 }"
+            [error]="error(discount1)"
+            (blurred)="discount1().markAsTouched()"
+          />
+          <fc-text-field
+            [formField]="discount2"
+            inputmode="decimal"
+            autocomplete="off"
+            [label]="'WAREHOUSE.LINES.DISCOUNT_N' | t: { n: 2 }"
+            [error]="error(discount2)"
+            (blurred)="discount2().markAsTouched()"
+          />
+          <fc-text-field
+            [formField]="discount3"
+            inputmode="decimal"
+            autocomplete="off"
+            [label]="'WAREHOUSE.LINES.DISCOUNT_N' | t: { n: 3 }"
+            [error]="error(discount3)"
+            (blurred)="discount3().markAsTouched()"
+          />
+          <fc-text-field
+            [formField]="supplierCode"
+            autocomplete="off"
+            [label]="'WAREHOUSE.LINES.SUPPLIER_CODE' | t"
+            [error]="error(supplierCode)"
+            (blurred)="supplierCode().markAsTouched()"
+          />
+          <fc-text-field
+            class="wide"
+            [formField]="supplierName"
+            autocomplete="off"
+            [label]="'WAREHOUSE.LINES.SUPPLIER_NAME' | t"
+            [error]="error(supplierName)"
+            (blurred)="supplierName().markAsTouched()"
+          />
+        }
+      </div>
+      @if (pricing()) {
+        @if (discounted(line); as text) {
+          <p class="calculated" role="status">{{ text }}</p>
+        }
+      }
+    </article>
+  }
+  <div class="foot">
+    <button fc-button variant="secondary" type="button" [disabled]="!canAdd()" (click)="add.emit()">{{ 'WAREHOUSE.LINES.ADD' | t }}</button>
+    <p class="totals" role="status">
+      {{ 'WAREHOUSE.LINES.TOTAL_QUANTITY' | t: { quantity: sumQuantity() } }}
+      @if (pricing()) {
+        {{ '·' }} {{ 'WAREHOUSE.LINES.TOTAL_VALUE' | t: { value: sumValue() } }}
+      }
+    </p>
+  </div>
+</fieldset>

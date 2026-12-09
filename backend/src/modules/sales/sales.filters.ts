@@ -1,10 +1,33 @@
 import type { Document, Filter, ObjectId } from 'mongodb';
 import type { Scope } from '../../shared/security/scope/scope.ts';
 import type { SalesCursor } from './sales.cursor.ts';
+import { SALE_PAYMENT_FIELDS } from './sales.schemas.ts';
 import type { SalesFilters } from './sales.schemas.ts';
 
 /** The filters of a read: those of the table of the backoffice, which never asks for a parent bill of a split table, or the ones of the public API, which can. */
 export type ConditionFilters = Omit<SalesFilters, 'receiptType'> & { readonly receiptType?: SalesFilters['receiptType'] | 'partitioned' };
+
+/** The kinds of sale a summary invoice can gather (step DOC4b): never an invoice, nor the parent bill of a split table. */
+export const INVOICEABLE_RECEIPT_TYPES = ['receipt', 'charge'] as const;
+
+/**
+ * Whether a stored sale can be gathered by a summary invoice (step DOC4b), as far as the sale alone says: a receipt or a charge, fiscal, not canceled or returned, still to be paid and not gathered yet. Whether its customer and company are those of the invoice is
+ * for the invoice to judge (the sources of an invoice).
+ *
+ * @param sale A stored sale, read with at least the fields of the rows.
+ */
+export function invoiceableSale(sale: Document): boolean {
+  const unpaid: unknown = sale['unpaid'];
+  return (
+    (INVOICEABLE_RECEIPT_TYPES as readonly unknown[]).includes(sale['receiptType']) &&
+    !isNonFiscalSale(sale) &&
+    sale['fiscalState'] !== 'canceled' &&
+    sale['fiscalState'] !== 'refunded' &&
+    sale['status'] !== 'invoiced' &&
+    typeof unpaid === 'number' &&
+    unpaid > 0
+  );
+}
 
 /**
  * Whether a stored sale is not fiscal (`sType`): in doubt it is, so only an explicit `false`, `null` or a missing flag makes a fiscal sale. The same rule as the condition of {@link salesConditions}, for a document already read.
@@ -77,6 +100,31 @@ export function salesConditions(filters: ConditionFilters, partitioned: 'exclude
   }
   if (filters.invoiced !== undefined) {
     conditions.push({ status: 'invoiced' });
+  }
+  if (filters.userId !== undefined) {
+    conditions.push({ userId: either(filters.userId) });
+  }
+  if (filters.payment !== undefined) {
+    conditions.push({ [SALE_PAYMENT_FIELDS[filters.payment]]: { $gt: 0 } });
+  }
+  if (filters.reportNumber !== undefined) {
+    conditions.push({ 'fiscalReceiptInfo.reportNumber': filters.reportNumber });
+  }
+  if (filters.receiptNumber !== undefined) {
+    conditions.push({ 'fiscalReceiptInfo.number': filters.receiptNumber });
+  }
+  if (filters.totalMin !== undefined || filters.totalMax !== undefined) {
+    conditions.push({ finalTotalCheckout: { ...(filters.totalMin === undefined ? {} : { $gte: filters.totalMin }), ...(filters.totalMax === undefined ? {} : { $lte: filters.totalMax }) } });
+  }
+  if (filters.room !== undefined) {
+    conditions.push({ 'hotel.roomName': filters.room });
+  }
+  if (filters.table !== undefined) {
+    conditions.push({ 'table.originalTable.name': filters.table });
+  }
+  if (filters.invoiceable !== undefined) {
+    // What a summary invoice can gather (the same rules as `invoiceableSale`, and as the gathering of step DOC4b): a receipt or a charge, fiscal, not canceled or returned, still to be paid, not gathered yet.
+    conditions.push({ receiptType: { $in: [...INVOICEABLE_RECEIPT_TYPES] }, unpaid: { $gt: 0 }, status: { $ne: 'invoiced' }, fiscalState: { $nin: ['canceled', 'refunded'] }, sType: { $in: [false, null] } });
   }
   if (filters.nonFiscal !== 'include') {
     // In doubt a sale is not fiscal: only an explicit `false`, `null` or a missing flag is a fiscal sale.

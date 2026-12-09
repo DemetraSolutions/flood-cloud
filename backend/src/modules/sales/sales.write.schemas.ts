@@ -61,7 +61,7 @@ const payments = object({
   paymentTypeId: optional(nullable(text(64))),
   posTerminalId: optional(nullable(text(64))),
   specific: optional(array(object({ type: optional(text(64)), name: optional(text(200)), amount: optional(money) }), { max: 20 })),
-  ticketDetails: optional(array(object({ name: optional(text(200)), amount: optional(money), quantity: optional(number({ min: 0, max: 1_000_000 })) }), { max: 50 })),
+  ticketDetails: optional(array(object({ id: optional(text(64)), name: optional(text(200)), amount: optional(money), quantity: optional(number({ min: 0, max: 1_000_000 })) }), { max: 50 })),
 });
 
 /** The contact of the customer: the server builds the copy from the database. */

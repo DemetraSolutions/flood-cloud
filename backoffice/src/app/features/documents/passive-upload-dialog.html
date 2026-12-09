@@ -1,0 +1,178 @@
+<fc-dialog [heading]="'DOCUMENTS.PASSIVE.UPLOAD_TITLE' | t" [wide]="true" [locked]="submitting() || reading()" [open]="open()" (openChange)="open.set($event)">
+  @if (failure(); as problem) {
+    <fc-form-error [message]="problem.message" />
+  }
+  @let invoice = preview();
+  @if (invoice === null) {
+    <div class="pick">
+      <p class="note">{{ 'DOCUMENTS.PASSIVE.PICK_HINT' | t }}</p>
+      <label class="file-label" for="passive-file">{{ 'DOCUMENTS.PASSIVE.FILE' | t }}</label>
+      <input
+        id="passive-file"
+        class="file"
+        type="file"
+        accept=".xml,.p7m,application/xml,text/xml"
+        [disabled]="reading()"
+        [attr.aria-invalid]="fileProblem() !== null"
+        [attr.aria-describedby]="fileProblem() !== null ? 'passive-file-problem' : null"
+        (change)="onFile($event)"
+      />
+      @if (fileProblem(); as key) {
+        <p id="passive-file-problem" class="problem" role="alert">{{ key | t }}</p>
+      }
+      @if (reading()) {
+        <p class="note" role="status">{{ 'DOCUMENTS.PASSIVE.READING' | t }}</p>
+      }
+    </div>
+  } @else {
+    <section class="block" [attr.aria-label]="'DOCUMENTS.PASSIVE.SUMMARY' | t">
+      <dl class="facts">
+        <div>
+          <dt>{{ 'DOCUMENTS.PASSIVE.FILE' | t }}</dt>
+          <dd>{{ file()?.name }}</dd>
+        </div>
+        <div>
+          <dt>{{ 'DOCUMENTS.PASSIVE.INVOICE_NUMBER' | t }}</dt>
+          <dd>{{ invoice.invoice.number }}</dd>
+        </div>
+        <div>
+          <dt>{{ 'DOCUMENTS.PASSIVE.INVOICE_DATE' | t }}</dt>
+          <dd>{{ day(invoice.invoice.date) }}</dd>
+        </div>
+        <div>
+          <dt>{{ 'DOCUMENTS.COLUMN.DOCUMENT_TYPE' | t }}</dt>
+          <dd>{{ invoice.invoice.documentType }}</dd>
+        </div>
+        <div>
+          <dt>{{ 'DOCUMENTS.PASSIVE.TAXABLE' | t }}</dt>
+          <dd>{{ total(invoice.invoice.totals.taxable) }}</dd>
+        </div>
+        <div>
+          <dt>{{ 'DOCUMENTS.PASSIVE.TAX' | t }}</dt>
+          <dd>{{ total(invoice.invoice.totals.tax) }}</dd>
+        </div>
+        <div>
+          <dt>{{ 'DOCUMENTS.COLUMN.TOTAL' | t }}</dt>
+          <dd>{{ total(invoice.invoice.totals.total) }}</dd>
+        </div>
+        <div>
+          <dt>{{ 'DOCUMENTS.COLUMN.COMPANY' | t }}</dt>
+          <dd>{{ invoice.company.name ?? '—' }}</dd>
+        </div>
+      </dl>
+      @if (invoice.file.signature === 'notVerified') {
+        <p class="warning" role="note">{{ 'DOCUMENTS.PASSIVE.SIGNATURE_NOT_VERIFIED' | t }}</p>
+      }
+    </section>
+
+    @if (invoice.duplicate !== null) {
+      <p class="warning" role="alert">
+        {{ 'DOCUMENTS.PASSIVE.DUPLICATE' | t }}
+        @if (duplicateRoute(); as route) {
+          <a [routerLink]="route" (click)="open.set(false)">{{ 'DOCUMENTS.PASSIVE.OPEN_DUPLICATE' | t }}</a>
+        }
+      </p>
+    }
+
+    <section class="block" [attr.aria-label]="'DOCUMENTS.PASSIVE.SUPPLIER' | t">
+      <h3>{{ 'DOCUMENTS.PASSIVE.SUPPLIER' | t }}</h3>
+      <p>
+        {{ invoice.supplier.name ?? '—' }}
+        @if (invoice.supplier.vatNumber !== null) {
+          <span class="note">{{ 'DOCUMENTS.PASSIVE.VAT' | t: { vat: invoice.supplier.vatNumber } }}</span>
+        }
+      </p>
+      @if (invoice.supplier.match.kind === 'existing') {
+        <p class="note">{{ 'DOCUMENTS.PASSIVE.SUPPLIER_EXISTING' | t: { name: invoice.supplier.match.displayName ?? '—' } }}</p>
+        @if (!invoice.supplier.match.isSupplier) {
+          <p class="note">{{ 'DOCUMENTS.PASSIVE.SUPPLIER_NOT_FLAGGED' | t }}</p>
+        }
+        @if (invoice.supplier.match.ambiguous) {
+          <p class="note">{{ 'DOCUMENTS.PASSIVE.SUPPLIER_AMBIGUOUS' | t }}</p>
+        }
+      } @else {
+        <p class="note">{{ 'DOCUMENTS.PASSIVE.SUPPLIER_CREATE' | t }}</p>
+        @if (cannotCreate()) {
+          <p class="problem" role="alert">{{ 'DOCUMENTS.PASSIVE.SUPPLIER_CANNOT_CREATE' | t }}</p>
+        }
+      }
+    </section>
+
+    @if (issues().length > 0) {
+      <section class="block" [attr.aria-label]="'DOCUMENTS.ISSUES.TITLE' | t">
+        <h3>{{ 'DOCUMENTS.ISSUES.TITLE' | t }}</h3>
+        <ul class="issues">
+          @for (issue of issues(); track $index) {
+            <li>
+              <fc-status-badge [tone]="issue.severity === 'error' ? 'danger' : 'warning'">{{ 'DOCUMENTS.ISSUES.' + issue.severity.toUpperCase() | t }}</fc-status-badge>
+              <span>{{ issue.message ?? issue.code }}</span>
+            </li>
+          }
+        </ul>
+      </section>
+    }
+
+    <section class="block" [attr.aria-label]="'DOCUMENTS.PASSIVE.REGISTRATION' | t">
+      <h3>{{ 'DOCUMENTS.PASSIVE.REGISTRATION' | t }}</h3>
+      <fc-select
+        [label]="'DOCUMENTS.PASSIVE.PLACE' | t"
+        [hint]="'DOCUMENTS.PASSIVE.PLACE_HINT' | t"
+        [placeholder]="'DOCUMENTS.PASSIVE.CHOOSE_PLACE' | t"
+        [options]="placeOptions()"
+        [required]="true"
+        [error]="failure()?.fields['placeId'] ?? null"
+        [value]="placeId()" (valueChange)="placeId.set($event)"
+      />
+      @if (invoice.warehouse.enabled) {
+        <fc-checkbox
+          [label]="(unloads() ? 'DOCUMENTS.PASSIVE.UNLOAD_STOCK' : 'DOCUMENTS.PASSIVE.LOAD_STOCK') | t"
+          [hint]="'DOCUMENTS.PASSIVE.STOCK_HINT' | t"
+          [disabled]="!canReadPlaces()"
+          [checked]="loadStock()" (checkedChange)="loadStock.set($event)"
+        />
+        @if (!canReadPlaces()) {
+          <p class="note">{{ 'DOCUMENTS.PASSIVE.STOCK_NEEDS_PLACES' | t }}</p>
+        }
+        @if (loadStock()) {
+          <fc-select
+            [label]="'DOCUMENTS.PASSIVE.STORAGE' | t"
+            [placeholder]="'DOCUMENTS.PASSIVE.CHOOSE_STORAGE' | t"
+            [options]="storageOptions()"
+            [required]="true"
+            [error]="failure()?.fields['storageId'] ?? null"
+            [value]="storageId()" (valueChange)="storageId.set($event)"
+          />
+          @if (ruleOptions().length > 0) {
+            <fc-select
+              [label]="'DOCUMENTS.PASSIVE.RULE' | t"
+              [placeholder]="'DOCUMENTS.PASSIVE.DEFAULT_RULE' | t"
+              [options]="ruleOptions()"
+              [error]="failure()?.fields['warehouseRuleId'] ?? null"
+              [value]="ruleId()" (valueChange)="ruleId.set($event)"
+            />
+          }
+        }
+      }
+    </section>
+
+    <section class="block" [attr.aria-label]="'DOCUMENTS.PASSIVE.MATCHES' | t">
+      <h3>{{ 'DOCUMENTS.PASSIVE.MATCHES' | t }}</h3>
+      <p class="note">{{ 'DOCUMENTS.PASSIVE.MATCHES_HINT' | t }}</p>
+      <fc-passive-matches [lines]="lines()" [currency]="currency()" [search]="search()" [errors]="lineErrors()" [choices]="choices()" (choicesChange)="choices.set($event)" />
+    </section>
+  }
+
+  <button fcDialogActions fc-button variant="secondary" type="button" [disabled]="submitting() || reading()" (click)="open.set(false)">
+    {{ 'COMMON.CANCEL' | t }}
+  </button>
+  @if (preview() !== null) {
+    <button fcDialogActions fc-button variant="secondary" type="button" [disabled]="submitting()" (click)="another()">
+      {{ 'DOCUMENTS.PASSIVE.ANOTHER_FILE' | t }}
+    </button>
+  }
+  @if (preview() !== null) {
+    <button fcDialogActions fc-button variant="primary" type="button" [loading]="submitting()" [disabled]="!canRegister()" (click)="register()">
+      {{ 'DOCUMENTS.PASSIVE.REGISTER' | t }}
+    </button>
+  }
+</fc-dialog>

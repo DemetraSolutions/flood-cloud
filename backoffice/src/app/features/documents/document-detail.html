@@ -1,0 +1,111 @@
+<fc-page-header [heading]="heading()" [helpId]="rules()?.type === 'passive-invoice' ? 'documents-passive-invoices' : undefined">
+  @if (sendBadge(); as badge) {
+    <fc-status-badge [tone]="badge.tone">{{ badge.text }}</fc-status-badge>
+  }
+  @for (item of indicators(); track item.text) {
+    <fc-status-badge [tone]="item.tone">{{ item.text }}</fc-status-badge>
+  }
+  <ng-container fcPageActions>
+    <a fc-button class="no-print" variant="secondary" [routerLink]="listRoute()">{{ 'DOCUMENTS.BACK' | t }}</a>
+    @if (detail(); as current) {
+      <button fc-button class="no-print" variant="secondary" type="button" (click)="print()">{{ 'DOCUMENTS.EDITOR.PRINT' | t }}</button>
+      @if (editLink(); as link) {
+        <a fc-button class="no-print" variant="secondary" [routerLink]="link">{{ 'DOCUMENTS.EDITOR.EDIT' | t }}</a>
+      }
+      @for (conversion of conversions(); track conversion.labelKey) {
+        <a fc-button class="no-print" variant="secondary" [routerLink]="conversion.route" [queryParams]="conversion.query">{{ conversion.labelKey | t }}</a>
+      }
+      @if (rules()?.type === 'order') {
+        <fc-supplier-order-actions
+          [groupId]="groupId()"
+          [document]="current"
+          [etag]="etag()"
+          [refreshing]="read.isLoading()"
+          [canWrite]="canWrite()"
+          (notice)="notice.set($event)"
+          (problem)="orderFailure.set($event)"
+          (reread)="reload()"
+        />
+      }
+      @if (canDownloadXml()) {
+        <button fc-button class="no-print" variant="secondary" type="button" [disabled]="downloads.busy()" (click)="downloadXml()">
+          {{ 'DOCUMENTS.DOWNLOAD_XML' | t }}
+        </button>
+      }
+      @if (canDownloadFile()) {
+        <button fc-button class="no-print" variant="secondary" type="button" [disabled]="downloads.busy()" (click)="downloadFile()">
+          {{ 'DOCUMENTS.DOWNLOAD_FILE' | t }}
+        </button>
+      }
+      @if (canEditMatches()) {
+        <button fc-button class="no-print" variant="secondary" type="button" (click)="editOpen.set(true)">{{ 'DOCUMENTS.PASSIVE.EDIT' | t }}</button>
+      }
+      @for (action of actions(); track action) {
+        <button
+          fc-button
+          class="no-print"
+          [variant]="action === 'delete' ? 'danger' : 'secondary'"
+          type="button"
+          (click)="ask(action)"
+        >
+          {{ 'DOCUMENTS.ACTION.' + action.toUpperCase() | t }}
+        </button>
+      }
+    }
+  </ng-container>
+</fc-page-header>
+
+@if (notice(); as message) {
+  <p class="notice no-print" role="status">{{ message }}</p>
+}
+@if (orderFailure(); as message) {
+  <p class="failure no-print" role="alert">{{ message }}</p>
+}
+@if (downloads.failure(); as message) {
+  <p class="failure" role="alert">{{ message }}</p>
+}
+@if (downloads.busy()) {
+  <p class="hint" role="status">{{ 'DOCUMENTS.DOWNLOADING' | t }}</p>
+}
+
+@if (read.error()) {
+  <fc-error-state
+    [title]="(notFound() ? 'DOCUMENTS.NOT_FOUND' : 'DOCUMENTS.DETAIL_LOAD_ERROR') | t"
+    [message]="errorMessage()"
+    [requestId]="loadError()?.requestId ?? null"
+    [retryable]="!notFound()"
+    (retry)="reload()"
+  />
+} @else {
+  @let doc = detail();
+  @if (doc === null) {
+    <p class="hint" role="status">{{ 'DOCUMENTS.LOADING' | t }}</p>
+  } @else {
+    <fc-document-body [detail]="doc" [groupId]="groupId()" [currency]="currency()" [canOpenSale]="canOpenSale()" [productNames]="productNames()" />
+    @if (pending(); as action) {
+      <fc-document-action-dialog
+        [action]="action"
+        [groupId]="groupId()"
+        [document]="doc"
+        [etag]="etag()"
+        [refreshing]="read.isLoading()"
+        [open]="actionOpen()" (openChange)="actionOpen.set($event)"
+        (done)="onDone($event)"
+        (reread)="reload()"
+      />
+    }
+    @if (canEditMatches()) {
+      <fc-passive-edit-dialog
+        [groupId]="groupId()"
+        [document]="doc"
+        [etag]="etag()"
+        [refreshing]="read.isLoading()"
+        [currency]="currency()"
+        [productNames]="productNames()"
+        [open]="editOpen()" (openChange)="editOpen.set($event)"
+        (done)="onEdited()"
+        (reread)="reload()"
+      />
+    }
+  }
+}

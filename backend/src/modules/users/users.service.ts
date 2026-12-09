@@ -43,7 +43,8 @@ import { DEFAULT_LANGUAGE, DEFAULT_THEME, OWNED_PERMISSION_MODULES, fromLegacy, 
 import type { LegacyUserDocument, User, UserChanges, UserResponse } from './user.types.ts';
 import { USERS_LIST } from './users.list.ts';
 import type { UsersRepository } from './users.repository.ts';
-import { GROUP_ROLES, PLATFORM_ROLES } from './users.schemas.ts';
+import { PLATFORM_ROLES } from './users.schemas.ts';
+import { GROUP_ROLE_FILTER, groupUsersScope } from './users.scope.ts';
 import type {
   AllUsersQuery,
   CreateGroupUserBody,
@@ -248,7 +249,6 @@ interface ScopeFields {
   readonly placeIds?: ObjectId[];
 }
 
-const GROUP_ROLE_FILTER = [...GROUP_ROLES, null];
 
 /** What ending the sessions of a user revoked: his sessions and his MCP tokens. */
 interface Revoked {
@@ -360,7 +360,7 @@ export function createUsersService(deps: UsersServiceDeps): UsersService {
   const findTarget = async (principal: AuthPrincipal, area: UserArea, userId: ObjectId) => {
     assertPlatformAdmin(principal, area);
     const scoped = usersScopeFilter(principal);
-    const filter = area.kind === 'group' ? { _id: userId, groupId: area.access.groupId, role: { $in: GROUP_ROLE_FILTER } } : { _id: userId, role: { $in: [...PLATFORM_ROLES] } };
+    const filter = area.kind === 'group' ? { _id: userId, groupId: area.access.groupId, role: { $in: [...GROUP_ROLE_FILTER] } } : { _id: userId, role: { $in: [...PLATFORM_ROLES] } };
     const record = await users.findManaged(withScope(scoped, filter));
     if (record === null) {
       throw new AppError('NOT_FOUND');
@@ -487,7 +487,7 @@ export function createUsersService(deps: UsersServiceDeps): UsersService {
   };
 
   /** The users of a group the caller sees (the scope of the list of the group). */
-  const groupScope = (principal: AuthPrincipal, access: GroupAccess): Filter<Document> => withScope(usersScopeFilter(principal), { groupId: access.groupId, role: { $in: GROUP_ROLE_FILTER } });
+  const groupScope = (principal: AuthPrincipal, access: GroupAccess): Filter<Document> => groupUsersScope(principal, access.groupId);
 
   /** The users of the group in the trash that the caller sees. */
   const groupTrashScope = (principal: AuthPrincipal, access: GroupAccess): Filter<Document> => withScope(groupScope(principal, access), { trash: true });

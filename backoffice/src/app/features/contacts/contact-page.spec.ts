@@ -37,7 +37,10 @@ describe('ContactPage: loading', () => {
     const outcome = TestBed.inject(ActionOutcome);
     for (const type of ['input', 'change']) {
       outcome.success('Salvato');
-      view.el().querySelector('form')?.dispatchEvent(new Event(type, { bubbles: true }));
+      view
+        .el()
+        .querySelector('form')
+        ?.dispatchEvent(new Event(type, { bubbles: true }));
       expect(outcome.message()).toBeNull();
     }
   });
@@ -208,6 +211,32 @@ describe('ContactPage: tabs', () => {
     const view = await renderContact(EDIT, { features: NO_FEATURES });
     expect(view.tabs()).toEqual(['general', 'person', 'company', 'fidelity', 'account']);
     expect(view.el().querySelector('#contact-panel-services')).toBeNull();
+  });
+
+  it.each([
+    ['fidelity', 'fidelity'],
+    ['account', 'account'],
+    ['other', 'general'],
+    ['', 'general'],
+  ])('opens on the tab of the query parameter (?tab=%s)', async (tab, shown) => {
+    const view = await renderContact(`${EDIT}?tab=${tab}`);
+    expect(view.visible()).toEqual([shown]);
+  });
+
+  it('opens on the general tab when ?tab= names a tab the user cannot open', async () => {
+    const purchases = await renderContact(`${EDIT}?tab=purchases`);
+    expect(purchases.visible()).toEqual(['general']);
+    expect(purchases.tab('purchases')).toBeNull();
+  });
+
+  it('opens on the general tab when ?tab=services names a tab of a module the group lacks', async () => {
+    const services = await renderContact(`${EDIT}?tab=services`, { features: NO_FEATURES });
+    expect(services.visible()).toEqual(['general']);
+  });
+
+  it('ignores the tab query parameter on the page of a new contact', async () => {
+    const view = await renderContact(`${NEW}?tab=account`);
+    expect(view.visible()).toEqual(['person']);
   });
 
   it('changes the visible panel with the tab', async () => {

@@ -29,7 +29,7 @@ export interface RequireOperatorDeps {
  * @param module The module of the legacy permission matrix whose write flag the operator must hold (`products` by default).
  * @returns The handler; on success it sets `res.locals.storeOperator`.
  */
-export function createRequireOperator(deps: RequireOperatorDeps, module: 'products' | 'contacts' | 'documents' = 'products'): RequestHandler {
+export function createRequireOperator(deps: RequireOperatorDeps, module: 'products' | 'contacts' | 'documents' | 'warehouse' = 'products'): RequestHandler {
   return async (req, res, next) => {
     const store = res.locals.store!;
     const refuse = async (reason: OperatorRejection, declared: ObjectId | null): Promise<never> => {

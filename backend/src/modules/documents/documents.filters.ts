@@ -7,8 +7,8 @@ import type { SalesCursor } from '../sales/sales.cursor.ts';
 import { FISCAL_TYPES, DOCUMENT_TYPES } from './documents.schemas.ts';
 import type { DocumentsFilters } from './documents.schemas.ts';
 
-/** The fields of the copy of the customer a search text is looked for in: the names of a person and of a company, the VAT number and the tax codes. */
-const SEARCH_FIELDS: readonly string[] = Object.freeze(['counterpart.name', 'counterpart.surname', 'counterpart.companyName', 'counterpart.companyCode', 'counterpart.companyCode2', 'counterpart.code']);
+/** The fields of the copy of the customer a search text is looked for in: the names of a person and of a company, the VAT number and the tax codes, and the number a supplier gave a passive invoice (a text; in the other types the number is numeric, which a text search never matches). */
+const SEARCH_FIELDS: readonly string[] = Object.freeze(['counterpart.name', 'counterpart.surname', 'counterpart.companyName', 'counterpart.companyCode', 'counterpart.companyCode2', 'counterpart.code', 'number']);
 
 /** Most words of a search text that count: each must be found in some field. */
 const MAX_SEARCH_WORDS = 5;

@@ -2,7 +2,7 @@
 id: strumenti
 title: Strumenti
 order: 60
-entries: [new-customer, activations, activations-invoices, activations-detail, diagnostics, error-documents, tobaccos, e-invoicing, catalog-import-export, contacts-import-export, cards-import-export, tobacco-sync, email-templates, email-templates-new, dealers]
+entries: [new-customer, activations, activations-invoices, activations-detail, diagnostics, error-documents, deferred-invoices, tobaccos, e-invoicing, catalog-import-export, contacts-import-export, cards-import-export, tobacco-sync, email-templates, email-templates-new, dealers]
 ---
 
 Il menu **Strumenti** raccoglie funzioni di servizio che non fanno parte della gestione quotidiana. Vedi nel menu solo gli strumenti che il tuo profilo può usare; in questo capitolo trovi solo quelli.
@@ -28,6 +28,11 @@ Elenca i dispositivi dei punti vendita con le versioni e l'ultimo scaricamento d
 <!-- entries: error-documents -->
 
 Elenca le fatture e le note di credito elettroniche rifiutate o con un errore di invio. Vedi [Documenti in errore](manual:strumenti-documenti-in-errore).
+
+## Fatture differite
+<!-- entries: deferred-invoices -->
+
+Gli scontrini non riscossi, i DDT e gli addebiti ancora da fatturare, per azienda e cliente, e la creazione delle fatture differite. Vedi [Fatture differite](manual:strumenti-fatture-differite).
 
 ## Listino tabacchi e sincronizzazione
 <!-- entries: tobaccos, tobacco-sync -->

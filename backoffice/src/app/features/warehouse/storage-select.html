@@ -1,0 +1,19 @@
+<div class="picker">
+  <fc-select
+    [label]="placeLabel()"
+    [placeholder]="'WAREHOUSE.NEW.CHOOSE' | t"
+    [options]="placeOptions()"
+    [value]="placeId()"
+    (valueChange)="placeId.set($event)"
+    [error]="placeError()"
+  />
+  <fc-select
+    [label]="storageLabel()"
+    [placeholder]="'WAREHOUSE.NEW.CHOOSE' | t"
+    [options]="storageOptions()"
+    [disabled]="placeId() === ''"
+    [value]="storageId()"
+    (valueChange)="storageId.set($event)"
+    [error]="storageError()"
+  />
+</div>

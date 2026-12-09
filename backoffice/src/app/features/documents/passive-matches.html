@@ -1,0 +1,36 @@
+<ul class="lines" [attr.aria-label]="'DOCUMENTS.PASSIVE.LINES' | t">
+  @for (line of lines(); track line.index) {
+    <li class="line">
+      <div class="head">
+        <span class="description">{{ description(line) }}</span>
+        <span class="figures">{{ figures(line) }}</span>
+      </div>
+      <div class="state">
+        @let choice = choiceOf(line);
+        @if (choice !== null) {
+          @if (choice.by !== null) {
+            <fc-status-badge tone="info">{{ 'DOCUMENTS.PASSIVE.BY.' + choice.by.toUpperCase() | t }}</fc-status-badge>
+          }
+        } @else if (line.ambiguous) {
+          <fc-status-badge tone="warning">{{ 'DOCUMENTS.PASSIVE.AMBIGUOUS' | t }}</fc-status-badge>
+        } @else {
+          <fc-status-badge tone="neutral">{{ 'DOCUMENTS.PASSIVE.FREE_LINE' | t }}</fc-status-badge>
+        }
+      </div>
+      @if (search(); as searchProducts) {
+        <fc-search-combobox
+          [label]="'DOCUMENTS.PASSIVE.PRODUCT_OF' | t: { line: line.index + 1 }"
+          [value]="choice?.productId ?? ''"
+          [valueLabel]="choice?.name ?? null"
+          [search]="searchProducts"
+          [placeholder]="'DOCUMENTS.PASSIVE.NO_PRODUCT' | t"
+          [clearLabel]="'DOCUMENTS.PASSIVE.CLEAR_PRODUCT' | t"
+          [error]="errorOf(line)"
+          (choice)="pick(line, $event)"
+        />
+      } @else if (choice !== null) {
+        <span class="product">{{ choice.name }}</span>
+      }
+    </li>
+  }
+</ul>

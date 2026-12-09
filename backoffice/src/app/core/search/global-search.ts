@@ -8,15 +8,19 @@ import {
   linkedSignal,
   signal,
 } from '@angular/core';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { I18nService } from '../i18n/i18n.service';
 import { TPipe } from '../i18n/t-pipe';
+import { QUICK_HELP } from '../help/quick-help';
+import { InfoContent } from '../../shared/ui/info-tooltip/info-content';
 import { Icon } from '../../shared/ui/icon/icon';
 import { IconButton } from '../../shared/ui/icon-button/icon-button';
 import { IconName } from '../../shared/ui/icon/icons';
 import { uniqueId } from '../../shared/ui/unique-id';
 import { ManualService } from '../../features/manual/manual.service';
 import { ManualSearchService } from './manual-search.service';
+import { DATA_SECTION_KEYS, dataIcon, resolveDataLink, seeAllLink } from './data-search-links';
+import { DataSearchService } from './data-search.service';
 import { SearchLauncher } from './search-launcher';
 import { PARENT_SEPARATOR, SearchIndexService } from './search-index.service';
 
@@ -32,7 +36,13 @@ export interface SearchOptionItem {
   readonly index: number;
   /** Id of the option element. */
   readonly id: string;
+  /** What the option is, whatever its place in the list: how the highlight follows it. */
+  readonly key: string;
+  /** Dictionary key of the heading of the section the option belongs to. */
+  readonly sectionKey: string;
   readonly label: string;
+  /** Secondary text of a record of the data (code, city…): plain text, never HTML. */
+  readonly subtitle?: string;
   /** Translated path to the option (menu group, chapter). */
   readonly parentLabel?: string;
   /** Translated note on where the function is. */
@@ -46,6 +56,9 @@ export interface SearchOptionItem {
   /** Whether the option is a section of the manual. */
   readonly manual: boolean;
 }
+
+/** An option before its place in the list is known. */
+type OptionDraft = Omit<SearchOptionItem, 'index' | 'id' | 'key'>;
 
 /** A titled group of results. */
 export interface SearchSection {
@@ -71,7 +84,7 @@ export interface SearchSection {
  */
 @Component({
   selector: 'fc-global-search',
-  imports: [Icon, IconButton, TPipe],
+  imports: [Icon, IconButton, InfoContent, RouterLink, TPipe],
   templateUrl: './global-search.html',
   styleUrl: './global-search.css',
 })
@@ -81,6 +94,7 @@ export class GlobalSearch {
   private readonly index = inject(SearchIndexService);
   private readonly manualSearch = inject(ManualSearchService);
   private readonly manual = inject(ManualService);
+  private readonly data = inject(DataSearchService);
   private readonly i18n = inject(I18nService);
   protected readonly launcher = inject(SearchLauncher);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -89,18 +103,37 @@ export class GlobalSearch {
   protected readonly baseId = uniqueId('fc-global-search');
   protected readonly listId = `${this.baseId}-list`;
   protected readonly helpId = `${this.baseId}-help`;
+  protected readonly quickHelpId = `${this.baseId}-quick-help`;
+
+  /**
+   * Whether the quick help ("?") is open. The panel is a modal dialog, so the anchored panel of
+   * `fc-quick-help` (moved under `<body>`, outside the dialog) would be inert here: the same
+   * registry text is shown inline instead.
+   */
+  protected readonly helpOpen = signal(false);
+
+  /** The quick help of the box, from the registry, ready to draw. */
+  protected readonly quickHelp = computed(() => {
+    const help = QUICK_HELP['global-search']!;
+    return {
+      title: this.i18n.t(help.titleKey),
+      text: help.bodyKeys.map((key) => this.i18n.t(key)).join('\n'),
+      link: `/manual/${help.manual!.chapter}`,
+    };
+  });
 
   /** The text typed; lives only while the panel is open. */
   protected readonly query = signal('');
   private readonly trimmed = computed(() => this.query().trim());
 
-  /** The options of both sections, in the order of the keyboard sequence. */
+  /** The options of every section, in the order of the keyboard sequence. */
   private readonly options = computed<readonly SearchOptionItem[]>(() => {
     const text = this.trimmed();
     if (text === '') {
       return [];
     }
-    const functions = this.index.search(text, FUNCTIONS_LIMIT).map((result) => ({
+    const functions = this.index.search(text, FUNCTIONS_LIMIT).map((result): OptionDraft => ({
+      sectionKey: 'SEARCH.BOX.SECTION.FUNCTIONS',
       label: result.label,
       ...(result.parentLabel === undefined ? {} : { parentLabel: result.parentLabel }),
       ...(result.hint === undefined ? {} : { hint: result.hint }),
@@ -110,7 +143,8 @@ export class GlobalSearch {
       manual: false,
     }));
     const manualPath = this.i18n.t('SEARCH.BOX.SECTION.MANUAL');
-    const sections = this.manualSearch.search(text, MANUAL_LIMIT).map((result) => ({
+    const sections = this.manualSearch.search(text, MANUAL_LIMIT).map((result): OptionDraft => ({
+      sectionKey: 'SEARCH.BOX.SECTION.MANUAL',
       label: result.label,
       parentLabel:
         result.parentLabel === undefined
@@ -122,54 +156,114 @@ export class GlobalSearch {
       ...(result.section === undefined ? {} : { fragment: result.section }),
       manual: true,
     }));
-    return [...functions, ...sections].map((option, index) => ({
+    const data = this.dataOptions();
+    // A record opened on the tab the user named comes first: it is what the text asks for.
+    const ordered = data.tabbed
+      ? [...data.options, ...functions, ...sections]
+      : [...functions, ...sections, ...data.options];
+    return ordered.map((option, index) => ({
       ...option,
       index,
       id: `${this.baseId}-option-${index}`,
+      key: `${option.sectionKey}|${option.link}|${option.fragment ?? ''}|${option.label}`,
     }));
   });
 
   /** Results grouped by section; a section with no results is not shown. */
   protected readonly sections = computed<readonly SearchSection[]>(() => {
-    const options = this.options();
-    return [
-      { sectionKey: 'SEARCH.BOX.SECTION.FUNCTIONS', options: options.filter((o) => !o.manual) },
-      { sectionKey: 'SEARCH.BOX.SECTION.MANUAL', options: options.filter((o) => o.manual) },
-    ].filter((section) => section.options.length > 0);
+    const sections: { sectionKey: string; options: SearchOptionItem[] }[] = [];
+    for (const option of this.options()) {
+      const last = sections.at(-1);
+      if (last?.sectionKey === option.sectionKey) {
+        last.options.push(option);
+      } else {
+        sections.push({ sectionKey: option.sectionKey, options: [option] });
+      }
+    }
+    return sections;
   });
 
   private readonly total = computed(() => this.options().length);
 
-  /** Highlighted option: the first one whenever the results change. */
-  protected readonly active = linkedSignal<readonly SearchOptionItem[], number>({
-    source: this.options,
-    computation: () => 0,
+  /**
+   * Highlighted option: the first one whenever the text changes. When only the results change
+   * (the data arrive) the option the user moved to stays highlighted, found by what it is; the
+   * default (the first one) stays the first one.
+   */
+  protected readonly active = linkedSignal<
+    { readonly options: readonly SearchOptionItem[]; readonly text: string },
+    number
+  >({
+    source: () => ({ options: this.options(), text: this.trimmed() }),
+    computation: (source, previous) => {
+      if (previous === undefined || previous.value === 0 || previous.source.text !== source.text) {
+        return 0;
+      }
+      const key = previous.source.options[previous.value]!.key;
+      const found = source.options.findIndex((option) => option.key === key);
+      return found === -1 ? 0 : found;
+    },
   });
 
   protected readonly activeId = computed(() =>
     this.total() > 0 ? `${this.baseId}-option-${this.active()}` : null,
   );
 
-  protected readonly state = computed<'help' | 'empty' | 'results'>(() => {
+  /** Whether the search of the data is still waiting for its answer. */
+  protected readonly dataLoading = computed(() => this.data.view().status === 'loading');
+
+  /** Dictionary keys of the notes about the data under the results (never a technical detail). */
+  protected readonly dataNotes = computed<readonly string[]>(() => {
+    const view = this.data.view();
+    switch (view.status) {
+      case 'loading':
+        return ['SEARCH.BOX.DATA.LOADING'];
+      case 'error':
+        return [
+          view.failure === 'rateLimited'
+            ? 'SEARCH.BOX.DATA.RATE_LIMITED'
+            : 'SEARCH.BOX.DATA.UNAVAILABLE',
+        ];
+      case 'ready':
+        return view.partial ? ['SEARCH.BOX.DATA.PARTIAL'] : [];
+      default:
+        return [];
+    }
+  });
+
+  /**
+   * What the panel shows: the help, the results, a wait for the data while no option exists
+   * yet (the "no results" note must not flash before the data answer), or no results.
+   */
+  protected readonly state = computed<'help' | 'loading' | 'empty' | 'results'>(() => {
     if (this.trimmed() === '') {
       return 'help';
     }
-    return this.total() === 0 ? 'empty' : 'results';
+    if (this.total() > 0) {
+      return 'results';
+    }
+    return this.dataLoading() ? 'loading' : 'empty';
   });
 
-  /** Text of the polite live region. */
+  /** Text of the polite live region: the count of every option, the data notes that matter. */
   protected readonly announcement = computed(() => {
-    switch (this.state()) {
-      case 'help':
-        return '';
-      case 'empty':
-        return this.i18n.t('SEARCH.BOX.RESULTS_NONE');
-      default:
-        return this.i18n.t(
-          this.total() === 1 ? 'SEARCH.BOX.RESULTS_ONE' : 'SEARCH.BOX.RESULTS_OTHER',
-          { count: this.total() },
-        );
+    const state = this.state();
+    if (state === 'help') {
+      return '';
     }
+    const notes = this.dataNotes().filter((key) => key !== 'SEARCH.BOX.DATA.LOADING');
+    const main =
+      state === 'loading'
+        ? this.i18n.t('SEARCH.BOX.DATA.LOADING')
+        : state === 'empty'
+          ? this.i18n.t('SEARCH.BOX.RESULTS_NONE')
+          : this.i18n.t(
+              this.total() === 1 ? 'SEARCH.BOX.RESULTS_ONE' : 'SEARCH.BOX.RESULTS_OTHER',
+              {
+                count: this.total(),
+              },
+            );
+    return [main, ...notes.map((key) => this.i18n.t(key))].join('. ');
   });
 
   constructor() {
@@ -192,8 +286,14 @@ export class GlobalSearch {
     });
   }
 
+  protected toggleHelp(): void {
+    this.helpOpen.update((open) => !open);
+  }
+
   protected onInput(event: Event): void {
-    this.query.set((event.target as HTMLInputElement).value);
+    const text = (event.target as HTMLInputElement).value;
+    this.query.set(text);
+    this.data.setText(text);
   }
 
   protected onKeydown(event: KeyboardEvent): void {
@@ -227,6 +327,8 @@ export class GlobalSearch {
   /** Whatever closed the dialog (Escape, backdrop, button, sign-out): forget the text, return the focus. */
   protected onClose(): void {
     this.query.set('');
+    this.helpOpen.set(false);
+    this.data.setText('');
     this.launcher.close();
     this.opener?.focus();
     this.opener = null;
@@ -244,6 +346,64 @@ export class GlobalSearch {
       this.manual.jump();
     }
     this.launcher.close();
+  }
+
+  /**
+   * The options of the data sections: only records whose page the user can open, then "Vedi
+   * tutti". When the typed text ends or starts with the name of a tab ("bar centrale depositi")
+   * the records of the types that have that tab open it, if the user sees it, and say which one.
+   *
+   * @returns The options and whether at least one of them opens a tab (then they go first).
+   */
+  private dataOptions(): { readonly options: OptionDraft[]; readonly tabbed: boolean } {
+    let tabbed = false;
+    const context = this.data.linkContext();
+    const text = this.data.requestText();
+    const tabs: Readonly<Record<string, string | undefined>> = this.data.tabSplit()?.tabs ?? {};
+    const options = this.data.view().sections.flatMap((section) => {
+      const sectionKey = DATA_SECTION_KEYS[section.type];
+      const tab = tabs[section.type];
+      const shown = section.items.filter(
+        (item) => resolveDataLink(section.type, item, context) !== null,
+      );
+      const records = shown.map((item): OptionDraft => {
+        const target = resolveDataLink(section.type, item, context, tab)!;
+        tabbed ||= target.tabKey !== undefined;
+        const secondary =
+          target.tabKey === undefined
+            ? item.subtitle
+            : [this.i18n.t(target.tabKey), item.subtitle]
+                .filter((part) => part !== null)
+                .join(' · ');
+        return {
+          sectionKey,
+          label: item.title,
+          ...(secondary === null ? {} : { subtitle: secondary }),
+          icon: dataIcon(section.type, item),
+          link: target.link,
+          queryParams: target.queryParams,
+          manual: false,
+        };
+      });
+      // A section whose records are all hidden shows nothing, not even the way to the list; the
+      // way to the list is judged on the records shown only.
+      const all =
+        records.length === 0 ? null : seeAllLink({ ...section, items: shown }, text, context);
+      return all === null
+        ? records
+        : [
+            ...records,
+            {
+              sectionKey,
+              label: this.i18n.t('SEARCH.BOX.SEE_ALL'),
+              icon: 'search' as const,
+              link: all.link,
+              queryParams: all.queryParams,
+              manual: false,
+            },
+          ];
+    });
+    return { options, tabbed };
   }
 
   private dialog(): HTMLDialogElement {

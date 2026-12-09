@@ -136,6 +136,8 @@ const sourcesOf = (sources: InvoiceSources): Readonly<Record<string, string | nu
 });
 
 const conflict = (field: string, issue: string): AppError => new AppError('CONFLICT', { details: [{ field, issue }] });
+/** A document that is not written by hand is not changed here: a fiscal one by its own road, a passive invoice (step DOC6) by `/documents/passive/{documentId}`. */
+const notByHand = (type: unknown): AppError => conflict('type', type === 'passive-invoice' ? 'passive' : 'fiscal');
 const immutable = (field: string): AppError => new AppError('VALIDATION_ERROR', { details: [{ field, issue: 'immutable' }] });
 
 /** The types of document an invoice gathers or converts, and that are marked as invoiced when it does (the reset of that state is for them). */
@@ -220,6 +222,13 @@ export function createDocumentsWriteService(deps: DocumentsWriteDeps): Documents
     }
   };
 
+  /** A supplier order whose goods were loaded (the flag, or a movement of the warehouse with its id) is not changed: the goods are in stock already. */
+  const assertNotLoaded = async (principal: AuthPrincipal, access: GroupAccess, id: ObjectId, stored: Document): Promise<void> => {
+    if (stored['movementCreated'] === true || (await deps.stockOver(databases).hasDocumentMovements(principal, access, id))) {
+      throw conflict('movementCreated', 'loaded');
+    }
+  };
+
   return {
     create: async (principal, access, body, client, key) => {
       if (body.type === CREDIT_NOTE_DOCUMENT_TYPE) {
@@ -275,7 +284,7 @@ export function createDocumentsWriteService(deps: DocumentsWriteDeps): Documents
       const invoice = stored['type'] === INVOICE_DOCUMENT_TYPE;
       const credit = stored['type'] === CREDIT_NOTE_DOCUMENT_TYPE;
       if (!invoice && !credit && !(MANUAL_DOCUMENT_TYPES as readonly unknown[]).includes(stored['type'])) {
-        throw conflict('type', 'fiscal');
+        throw notByHand(stored['type']);
       }
       if (body.type !== stored['type']) {
         throw immutable('type');
@@ -288,6 +297,9 @@ export function createDocumentsWriteService(deps: DocumentsWriteDeps): Documents
         return reader.versioned(principal, access, id);
       }
       assertNotInvoiced(stored);
+      if (stored['type'] === 'order') {
+        await assertNotLoaded(principal, access, id, stored);
+      }
       const prepared = await preparer.prepare(principal, access, body);
       // The unique index of the counters too: a number chosen by hand is claimed on the counter of its series.
       await prepareCreation(principal, access);
@@ -330,7 +342,7 @@ export function createDocumentsWriteService(deps: DocumentsWriteDeps): Documents
     remove: async (principal, access, id, expected, client) => {
       const { document: stored } = await current(principal, access, id, expected);
       if (!(MANUAL_DOCUMENT_TYPES as readonly unknown[]).includes(stored['type'])) {
-        throw conflict('type', 'fiscal');
+        throw notByHand(stored['type']);
       }
       assertNotInvoiced(stored);
       await prepareStock(principal, access);

@@ -216,6 +216,8 @@ export class ContactPage {
   /** Route parameters and query parameters (bound by the router); no `contactId` on the page of a new contact. */
   readonly groupId = input.required<string>();
   readonly contactId = input<string>();
+  /** Query parameter: the tab to open on (a link of the global search); any other value opens the general one. */
+  readonly tab = input<string>();
   /** Query parameter of the page of a new contact: the tab of the list it was opened from. */
   readonly kind = input<string>();
 
@@ -418,7 +420,11 @@ export class ContactPage {
   // The tabs.
   /** A new supplier starts on the company data, any other new contact on the personal data. */
   protected readonly section = linkedSignal<ContactSection>(() =>
-    this.isNew() ? (this.newKind() === 'suppliers' ? 'company' : 'person') : 'general',
+    this.isNew()
+      ? this.newKind() === 'suppliers'
+        ? 'company'
+        : 'person'
+      : (CONTACT_SECTIONS.find((id) => id === this.tab()) ?? 'general'),
   );
   protected readonly shown = computed<Readonly<Record<ContactSection, boolean>>>(() => ({
     general: true,
@@ -433,6 +439,10 @@ export class ContactPage {
       this.session.can('contacts:read') &&
       this.session.can(CONTACT_TAB_RULES.purchases.permission),
   }));
+  /** The tab to show: the chosen one, or the general one when the user may not open it (a `?tab=` of a link). */
+  protected readonly activeSection = computed<ContactSection>(() =>
+    this.shown()[this.section()] ? this.section() : 'general',
+  );
   protected readonly errorCounts = computed<Record<ContactSection, number>>(() => {
     const shown = (field: ReadonlyFieldTree<unknown>): number =>
       fieldErrorMessage(this.i18n, field()) === null ? 0 : 1;

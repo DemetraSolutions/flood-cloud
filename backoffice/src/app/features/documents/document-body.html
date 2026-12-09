@@ -1,0 +1,326 @@
+@let doc = detail();
+
+<section class="card" [attr.aria-label]="'DOCUMENTS.SECTION.MAIN' | t">
+  <h2>{{ 'DOCUMENTS.SECTION.MAIN' | t }}</h2>
+  <dl class="facts">
+    <div>
+      <dt>{{ 'DOCUMENTS.COLUMN.TYPE' | t }}</dt>
+      <dd>{{ typeLabel() }}</dd>
+    </div>
+    <div>
+      <dt>{{ 'DOCUMENTS.COLUMN.NUMBER' | t }}</dt>
+      <dd>{{ text(doc.displayNumber ?? doc.number) }}</dd>
+    </div>
+    <div>
+      <dt>{{ 'DOCUMENTS.COLUMN.DATE' | t }}</dt>
+      <dd>{{ day(doc.date) }}</dd>
+    </div>
+    @if (doc.documentType !== null) {
+      <div>
+        <dt>{{ 'DOCUMENTS.COLUMN.DOCUMENT_TYPE' | t }}</dt>
+        <dd>{{ doc.documentType }}</dd>
+      </div>
+    }
+    <div>
+      <dt>{{ 'DOCUMENTS.COLUMN.COMPANY' | t }}</dt>
+      <dd>
+        {{ text(doc.company.name) }}
+        @if (doc.company.vatNumber !== null) {
+          <span class="muted">{{ 'DOCUMENTS.VAT' | t: { vat: doc.company.vatNumber } }}</span>
+        }
+      </dd>
+    </div>
+    <div>
+      <dt>{{ 'DOCUMENTS.COLUMN.OPERATOR' | t }}</dt>
+      <dd>{{ text(doc.operator?.name) }}</dd>
+    </div>
+  </dl>
+  @if (doc.note !== null) {
+    <div class="note">
+      <h3>{{ 'DOCUMENTS.SECTION.NOTE' | t }}</h3>
+      <p>{{ doc.note }}</p>
+    </div>
+  }
+</section>
+
+@if (doc.counterpart; as party) {
+  <section class="card" [attr.aria-label]="'DOCUMENTS.KIND_COUNTERPART.' + (doc.type === 'order' || doc.type === 'passive-invoice' ? 'SUPPLIER' : 'CUSTOMER') | t">
+    <h2>{{ 'DOCUMENTS.KIND_COUNTERPART.' + (doc.type === 'order' || doc.type === 'passive-invoice' ? 'SUPPLIER' : 'CUSTOMER') | t }}</h2>
+    <dl class="facts">
+      <div>
+        <dt>{{ 'DOCUMENTS.PARTY.NAME' | t }}</dt>
+        <dd>{{ text(party.displayName) }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'DOCUMENTS.PARTY.VAT' | t }}</dt>
+        <dd>{{ text(party.vatNumber) }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'DOCUMENTS.PARTY.TAX_CODE' | t }}</dt>
+        <dd>{{ text(party.companyTaxCode ?? party.taxCode) }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'DOCUMENTS.PARTY.ADDRESS' | t }}</dt>
+        <dd>{{ text([party.address, party.postcode, party.city, party.countryCode].filter(isPresent).join(' ')) }}</dd>
+      </div>
+      @if (party.recipientCode !== null || party.pec !== null) {
+        <div>
+          <dt>{{ 'DOCUMENTS.PARTY.RECIPIENT_CODE' | t }}</dt>
+          <dd>{{ text(party.recipientCode) }}</dd>
+        </div>
+        <div>
+          <dt>{{ 'DOCUMENTS.PARTY.PEC' | t }}</dt>
+          <dd>{{ text(party.pec) }}</dd>
+        </div>
+      }
+    </dl>
+  </section>
+}
+
+<section class="card" [attr.aria-label]="'DOCUMENTS.SECTION.LINES' | t">
+  <h2>{{ 'DOCUMENTS.SECTION.LINES' | t }}</h2>
+  @if (doc.linesTruncated) {
+    <p class="notice" role="note">{{ 'DOCUMENTS.LINES_TRUNCATED' | t: { count: doc.lines.length } }}</p>
+  }
+  <fc-data-table
+    [caption]="'DOCUMENTS.SECTION.LINES' | t"
+    [columns]="lineColumns()"
+    [rows]="doc.lines"
+    [rowKey]="lineKey"
+    [emptyTitle]="'DOCUMENTS.NO_LINES' | t"
+  />
+</section>
+
+<section class="card" [attr.aria-label]="'DOCUMENTS.SECTION.TOTALS' | t">
+  <h2>{{ 'DOCUMENTS.SECTION.TOTALS' | t }}</h2>
+  @if (vat().length > 0) {
+    <fc-data-table
+      [caption]="'DOCUMENTS.SECTION.VAT' | t"
+      [columns]="vatColumns()"
+      [rows]="vat()"
+      [rowKey]="vatKey"
+    />
+    @if (hasAdjustment()) {
+      <p class="muted">{{ 'DOCUMENTS.VAT_WITHOUT_ADJUSTMENT' | t }}</p>
+    }
+  }
+  <dl class="facts totals">
+    @if (hasAdjustment()) {
+      <div>
+        <dt>{{ 'DOCUMENTS.TOTALS.WITHOUT_DISCOUNT' | t }}</dt>
+        <dd>{{ money(doc.totals.totalWithoutDiscount) }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'DOCUMENTS.TOTALS.' + (doc.totals.adjustmentType === 'surcharge' ? 'SURCHARGE' : 'DISCOUNT') | t }}</dt>
+        <dd>{{ 'DOCUMENTS.TOTALS.ADJUSTMENT_LINE' | t: { amount: money(doc.totals.discountValue), percentage: doc.totals.discountPercentage } }}</dd>
+      </div>
+    }
+    <div>
+      <dt>{{ 'DOCUMENTS.TOTALS.TAXABLE' | t }}</dt>
+      <dd>{{ money(doc.totals.taxable) }}</dd>
+    </div>
+    <div>
+      <dt>{{ 'DOCUMENTS.TOTALS.TAX' | t }}</dt>
+      <dd>{{ money(doc.totals.tax) }}</dd>
+    </div>
+    <div>
+      <dt>{{ 'DOCUMENTS.TOTALS.TOTAL' | t }}</dt>
+      <dd class="grand">{{ money(doc.totals.total) }}</dd>
+    </div>
+  </dl>
+</section>
+
+@if (doc.xml.payments.length > 0 || doc.xml.paymentConditions !== null || doc.xml.splitPayment) {
+  <section class="card" [attr.aria-label]="'DOCUMENTS.SECTION.PAYMENTS' | t">
+    <h2>{{ 'DOCUMENTS.SECTION.PAYMENTS' | t }}</h2>
+    @if (doc.xml.splitPayment) {
+      <p><fc-status-badge tone="info">{{ 'DOCUMENTS.SPLIT_PAYMENT' | t }}</fc-status-badge></p>
+    }
+    @if (doc.xml.paymentConditions !== null) {
+      <p class="muted">{{ 'DOCUMENTS.PAYMENT_CONDITIONS' | t: { code: doc.xml.paymentConditions } }}</p>
+    }
+    <ul class="plain">
+      @for (payment of doc.xml.payments; track $index) {
+        <li>
+          {{ 'DOCUMENTS.PAYMENT_LINE' | t: { method: text(payment.method), amount: money(payment.amount), due: day(payment.dueDate) } }}
+          @if (payment.iban !== null) {
+            <span class="muted">{{ payment.iban }}</span>
+          }
+        </li>
+      }
+    </ul>
+  </section>
+}
+
+@if (doc.xml.transport; as transport) {
+  <section class="card" [attr.aria-label]="'DOCUMENTS.SECTION.TRANSPORT' | t">
+    <h2>{{ 'DOCUMENTS.SECTION.TRANSPORT' | t }}</h2>
+    <dl class="facts">
+      <div>
+        <dt>{{ 'DOCUMENTS.TRANSPORT.CARRIER' | t }}</dt>
+        <dd>{{ text(transport.carrier) }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'DOCUMENTS.TRANSPORT.MEANS' | t }}</dt>
+        <dd>{{ text(transport.means) }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'DOCUMENTS.TRANSPORT.REASON' | t }}</dt>
+        <dd>{{ text(transport.reason) }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'DOCUMENTS.TRANSPORT.PACKAGES' | t }}</dt>
+        <dd>{{ text(transport.packages) }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'DOCUMENTS.TRANSPORT.GROSS_WEIGHT' | t }}</dt>
+        <dd>{{ text(transport.grossWeight) }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'DOCUMENTS.TRANSPORT.STARTED' | t }}</dt>
+        <dd>{{ day(transport.startedAt) }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'DOCUMENTS.TRANSPORT.TERMS' | t }}</dt>
+        <dd>{{ text(transport.deliveryTerms) }}</dd>
+      </div>
+    </dl>
+  </section>
+}
+
+@if (doc.xml.purchaseOrders.length > 0) {
+  <section class="card" [attr.aria-label]="'DOCUMENTS.SECTION.ORDERS' | t">
+    <h2>{{ 'DOCUMENTS.SECTION.ORDERS' | t }}</h2>
+    <ul class="plain">
+      @for (order of doc.xml.purchaseOrders; track $index) {
+        <li>{{ 'DOCUMENTS.ORDER_LINE' | t: { reference: text(order.reference), date: day(order.date), cup: text(order.cup), cig: text(order.cig) } }}</li>
+      }
+    </ul>
+  </section>
+}
+
+@if (links().length > 0 || gathered().length > 0 || saleRoute() !== null || saleCount() > 0) {
+  <section class="card" [attr.aria-label]="'DOCUMENTS.SECTION.LINKS' | t">
+    <h2>{{ 'DOCUMENTS.SECTION.LINKS' | t }}</h2>
+    <ul class="plain">
+      @for (link of links(); track link.label) {
+        <li><a [routerLink]="link.route">{{ link.label }}</a></li>
+      }
+      @for (link of gathered(); track link.label) {
+        <li><a [routerLink]="link.route">{{ link.label }}</a></li>
+      }
+      @if (saleCount() > 0) {
+        <li>{{ 'DOCUMENTS.LINKS.SALES' | t: { count: saleCount() } }}</li>
+      }
+      @if (saleRoute(); as route) {
+        @if (canOpenSale()) {
+          <li><a [routerLink]="route">{{ 'DOCUMENTS.LINKS.SALE' | t }}</a></li>
+        } @else {
+          <li>{{ 'DOCUMENTS.LINKS.SALE_PLAIN' | t }}</li>
+        }
+      }
+    </ul>
+  </section>
+}
+
+@if (isFiscal()) {
+  <section class="card" [attr.aria-label]="'DOCUMENTS.SECTION.SEND' | t">
+    <h2>{{ 'DOCUMENTS.SECTION.SEND' | t }}</h2>
+    <dl class="facts">
+      <div>
+        <dt>{{ 'DOCUMENTS.COLUMN.STATUS' | t }}</dt>
+        <dd><fc-status-badge [tone]="sendTone()">{{ sendText() }}</fc-status-badge></dd>
+      </div>
+      <div>
+        <dt>{{ 'DOCUMENTS.SEND.PROGRESSIVE' | t }}</dt>
+        <dd>{{ text(doc.send?.progressive) }}</dd>
+      </div>
+    </dl>
+    @if (doc.send?.lastError; as error) {
+      <div class="queue-error" role="note">
+        <h3>{{ 'DOCUMENTS.SEND.LAST_ERROR' | t }}</h3>
+        <p>
+          @if (error.code !== null) {
+            <strong>{{ error.code }}</strong>
+          }
+          {{ error.message ?? '' }}
+        </p>
+      </div>
+    }
+  </section>
+
+  <section class="card" [attr.aria-label]="'DOCUMENTS.ISSUES.TITLE' | t">
+    <h2>{{ 'DOCUMENTS.ISSUES.TITLE' | t }}</h2>
+    @if (doc.xml.buildable === false) {
+      <p class="notice" role="note">{{ 'DOCUMENTS.ISSUES.NOT_BUILDABLE' | t }}</p>
+    }
+    @if (issues().length === 0) {
+      <p class="muted">{{ 'DOCUMENTS.ISSUES.NONE' | t }}</p>
+    } @else {
+      <ul class="issues">
+        @for (issue of issues(); track $index) {
+          <li>
+            <fc-status-badge [tone]="issue.severity === 'error' ? 'danger' : 'warning'">{{ 'DOCUMENTS.ISSUES.' + issue.severity.toUpperCase() | t }}</fc-status-badge>
+            <span>{{ issue.message ?? issue.code }}</span>
+            <span class="muted field">{{ issue.field }}</span>
+          </li>
+        }
+      </ul>
+    }
+  </section>
+}
+
+@if (doc.passive; as passive) {
+  <section class="card" [attr.aria-label]="'DOCUMENTS.SECTION.PASSIVE' | t">
+    <h2>{{ 'DOCUMENTS.SECTION.PASSIVE' | t }}</h2>
+    <dl class="facts">
+      <div>
+        <dt>{{ 'DOCUMENTS.PASSIVE.SUPPLIER_NUMBER' | t }}</dt>
+        <dd>{{ text(passive.supplierNumber) }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'DOCUMENTS.PASSIVE.FILE_KIND' | t }}</dt>
+        <dd>{{ text(passive.kind) }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'DOCUMENTS.PASSIVE.STOCK' | t }}</dt>
+        <dd>{{ (passive.stockLoaded ? 'DOCUMENTS.PASSIVE.STOCK_DONE' : 'DOCUMENTS.PASSIVE.STOCK_NONE') | t }}</dd>
+      </div>
+      @if (passive.supplierCreatedId !== null) {
+        <div>
+          <dt>{{ 'DOCUMENTS.PASSIVE.SUPPLIER' | t }}</dt>
+          <dd>{{ 'DOCUMENTS.PASSIVE.SUPPLIER_WAS_CREATED' | t }}</dd>
+        </div>
+      }
+    </dl>
+    @if (passive.signature === 'notVerified') {
+      <p class="notice" role="note">{{ 'DOCUMENTS.PASSIVE.SIGNATURE_NOT_VERIFIED' | t }}</p>
+    }
+    <h3>{{ 'DOCUMENTS.PASSIVE.MATCHES' | t }}</h3>
+    @if (matchRows().length === 0) {
+      <p class="muted">{{ 'DOCUMENTS.PASSIVE.NO_MATCHES' | t }}</p>
+    } @else {
+      <ul class="plain">
+        @for (match of matchRows(); track match.line) {
+          <li>
+            {{ 'DOCUMENTS.PASSIVE.MATCH_LINE' | t: { line: match.line, product: match.product } }}
+            @if (match.by !== null) {
+              <fc-status-badge tone="info">{{ 'DOCUMENTS.PASSIVE.BY.' + match.by.toUpperCase() | t }}</fc-status-badge>
+            }
+          </li>
+        }
+      </ul>
+    }
+    @if (passiveIssues().length > 0) {
+      <h3>{{ 'DOCUMENTS.ISSUES.TITLE' | t }}</h3>
+      <ul class="issues">
+        @for (issue of passiveIssues(); track $index) {
+          <li>
+            <fc-status-badge [tone]="issue.severity === 'error' ? 'danger' : 'warning'">{{ 'DOCUMENTS.ISSUES.' + issue.severity.toUpperCase() | t }}</fc-status-badge>
+            <span>{{ issue.message ?? issue.code }}</span>
+          </li>
+        }
+      </ul>
+    }
+  </section>
+}

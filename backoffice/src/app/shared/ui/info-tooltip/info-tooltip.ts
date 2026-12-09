@@ -193,16 +193,34 @@ export class InfoTooltip {
       return;
     }
 
+    const height = this.place(panel);
+    // The limits just applied (the maximum width above all) can make the text wrap on more lines:
+    // a second pass with them in place measures the height the panel really needs, or its last
+    // lines (the link to the manual, say) would end up below its bottom edge.
+    if (measureNaturalPanelHeight(panel) !== height) {
+      this.place(panel);
+    }
+  }
+
+  /**
+   * Computes and applies one position of the panel.
+   *
+   * @param panel The panel, in the document.
+   * @returns The natural height the computation used.
+   */
+  private place(panel: HTMLElement): number {
     const anchor = this.trigger().getBoundingClientRect();
+    const height = measureNaturalPanelHeight(panel);
     this.position.set(
       computeTooltipPosition(
         { top: anchor.top, left: anchor.left, width: anchor.width, height: anchor.height },
-        { width: panel.offsetWidth, height: measureNaturalPanelHeight(panel) },
+        { width: panel.offsetWidth, height },
         { width: window.innerWidth, height: window.innerHeight },
         this.position()?.placement ?? null,
       ),
     );
     this.cdr.detectChanges();
+    return height;
   }
 
   /** The trigger button: always in the view, whether the panel is open or not. */

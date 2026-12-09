@@ -103,6 +103,14 @@ export interface SalesWriteRepository {
   findGatherable(caller: ScopeHolder, access: GroupAccess, ids: readonly ObjectId[], criteria: UnpaidCriteria): Promise<ObjectId[]>;
   /** Marks the sales `ids` as gathered (`status: 'invoiced'`), only those that still meet the conditions of {@link SalesWriteRepository.findGatherable} when the write is made; returns how many it marked. */
   gather(caller: ScopeHolder, access: GroupAccess, ids: readonly ObjectId[], criteria: UnpaidCriteria, at: Date): Promise<number>;
+  /**
+   * Clears the `status` of a sale that a summary invoice gathered (`status: 'invoiced'` becomes `null`, as the legacy reset did) and stamps its `updateDate` (so its version changes), only if it is still gathered, still within the perimeter and not changed since it was read (its `updateDate` is the
+   * one read): `true` for the one caller that wins it, `false` when the sale changed or is not there any more.
+   *
+   * @param perimeter The perimeter of the writer (`salesPerimeter`).
+   * @param stamp The `updateDate` the sale was read with (`undefined` when it had none), compared with `$eq` so a stored value is never read as a query operator.
+   */
+  resetInvoiced(caller: ScopeHolder, access: GroupAccess, perimeter: Filter<Document>, id: ObjectId, stamp: unknown, at: Date): Promise<boolean>;
   /** Records on the sale that its invoice is being handed to the send queue (`floodCloud.invoice.queuedAt`), only if no attempt was recorded yet: `true` for the one caller that wins it. */
   markQueued(caller: ScopeHolder, access: GroupAccess, id: ObjectId, at: Date): Promise<boolean>;
   /** Takes back the mark of {@link SalesWriteRepository.markQueued} when the queue refused the record, so a repetition of the sale may try again. */
@@ -225,6 +233,9 @@ export function createSalesWriteRepository(databases: Databases): SalesWriteRepo
     unmarkQueued: async (caller, access, id) => {
       await sales(caller, access).updateOne({ _id: id }, { $unset: { 'floodCloud.invoice.queuedAt': '' } });
     },
+
+    resetInvoiced: async (caller, access, perimeter, id, stamp, at) =>
+      (await sales(caller, access).updateOne({ $and: [perimeter, { _id: id, status: 'invoiced', updateDate: { $eq: stamp ?? null } }] }, { $set: { status: null, updateDate: at } })).modifiedCount === 1,
 
     gather: async (caller, access, ids, criteria, at) => (await sales(caller, access).updateMany(gatherableFilter(ids, criteria), { $set: { status: 'invoiced', updateDate: at } })).modifiedCount,
   };

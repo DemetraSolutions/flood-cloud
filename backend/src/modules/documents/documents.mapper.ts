@@ -9,6 +9,9 @@ import type { QueueError } from './documents.queue.ts';
 import type { DocumentActions } from './documents.send.rules.ts';
 import type { DocumentIssue } from './documents.xml.ts';
 
+/** The type of the passive invoices (`documents.passive.schemas.ts` names it too; the mapper does not import that module, which imports the parsers). */
+const PASSIVE_TYPE = 'passive-invoice';
+
 /** Most product lines the detail of a document shows. */
 export const DOCUMENT_MAX_LINES = 500;
 
@@ -110,10 +113,23 @@ function flagsOf(type: string, document: Document, queueError: boolean): Documen
 /** The ids a list of the `metadata` of a document holds, as the hexadecimal texts they are (anything else is left out), at most 100. */
 const idsOf = (raw: unknown): string[] => (Array.isArray(raw) ? (raw as unknown[]).flatMap((value) => idOf(value) ?? []).slice(0, 100) : []);
 
-/** What an invoice gathers or converts, from the `metadata` the invoice of a sale keeps (`unpaidIds` is the legacy name for the sales). Only an invoice has it. */
-function gatheredOf(type: string, document: Document): DocumentGathered {
+/**
+ * The sales an invoice gathered, from its `metadata` (`unpaidIds` is the legacy name): the hexadecimal ids, at most 100. Only an invoice has them. The service reads which of them are not fiscal ({@link DetailExtras.hiddenSaleIds}).
+ *
+ * @param document The stored document.
+ * @returns The ids, in the order the invoice kept them.
+ */
+export function gatheredSaleIdsOf(document: Document): string[] {
+  return document['type'] === 'invoice' ? idsOf((objectOf(document['metadata']) ?? {})['unpaidIds']) : [];
+}
+
+/**
+ * What an invoice gathers or converts, from the `metadata` the invoice of a sale keeps. Only an invoice has it. The sales that are not fiscal (`hidden`) are left out: a summary invoice of the legacy could gather them, and without the UM mode the detail does not
+ * reveal that they exist.
+ */
+function gatheredOf(type: string, document: Document, hidden: ReadonlySet<string>): DocumentGathered {
   const metadata = type === 'invoice' ? (objectOf(document['metadata']) ?? {}) : {};
-  return { fromDocumentId: idOf(metadata['fromDocumentId']), deliveryIds: idsOf(metadata['deliveryIds']), saleIds: idsOf(metadata['unpaidIds']) };
+  return { fromDocumentId: idOf(metadata['fromDocumentId']), deliveryIds: idsOf(metadata['deliveryIds']), saleIds: gatheredSaleIdsOf(document).filter((id) => !hidden.has(id)) };
 }
 
 /** The sectional of a document (`''` is none). */
@@ -131,6 +147,7 @@ const numberOfDocument = (raw: unknown): number | null => integerOf(raw);
  */
 export function documentRow(document: Document, operators: ReadonlyMap<string, string>, queueErrors: ReadonlySet<string>): DocumentRow {
   const type = document['type'] as string;
+  const passive = type === PASSIVE_TYPE;
   const id = (document['_id'] as ObjectId).toHexString();
   const operatorId = idOf(document['userId']);
   const operatorName = operatorId === null ? undefined : operators.get(operatorId);
@@ -141,11 +158,12 @@ export function documentRow(document: Document, operators: ReadonlyMap<string, s
   return {
     id,
     type,
-    number: numberOfDocument(document['number']),
+    // The number of a passive invoice is the text the supplier gave it: it is shown as it is and is never a number of a series.
+    number: passive ? null : numberOfDocument(document['number']),
     prefixSuffix: sectionalOf(document['prefixSuffix']),
-    displayNumber: displayNumber(document['number'], document['prefixSuffix'], company?.['invoicesPS']),
+    displayNumber: passive ? textOf(document['number'], 64) : displayNumber(document['number'], document['prefixSuffix'], company?.['invoicesPS']),
     date: dateOf(document['date']),
-    documentType: type === 'invoice' ? textOf(objectOf(document['fattura_elettronica'])?.['tipo'], 10) : null,
+    documentType: type === 'invoice' || passive ? textOf(objectOf(document['fattura_elettronica'])?.['tipo'], 10) : null,
     company: { id: idOf(document['companyId']), name: textOf(company?.['name']) },
     placeId: idOf(document['placeId']),
     operator: operatorId === null || operatorName === undefined ? null : { id: operatorId, name: operatorName },
@@ -187,10 +205,16 @@ export interface DocumentLine {
   readonly grossTotal: number;
   /** A line that is not a product of the catalog (a free line). */
   readonly free: boolean;
+  /** The product of the line is a generic one in the catalog now (the write refuses the description of any other): its description is the user's and goes back in `name` of the line when the document is replaced (any other product has the one of the catalog). */
+  readonly generic: boolean;
+  /** The id of the tax rate of a free line (what `taxId` of the line takes when the document is replaced); `null` for a product line and for a line that kept none. */
+  readonly taxId: string | null;
+  /** The identifier the client gave the line (`timestampId` of the line when the document is replaced), `null` when it has none. */
+  readonly timestampId: string | null;
 }
 
 /** A product line of a document. */
-function lineOf(raw: unknown, index: number, language: string | null): DocumentLine {
+function lineOf(raw: unknown, index: number, language: string | null, generics: ReadonlySet<string>): DocumentLine {
   const line = objectOf(raw);
   const price = objectOf(line?.['price']);
   const quantity = amountOf(line?.['qt']);
@@ -199,9 +223,10 @@ function lineOf(raw: unknown, index: number, language: string | null): DocumentL
   const discount = amountOf(price?.['discount']);
   const factor = quantity * (1 - discount / 100);
   const rawName: unknown = line?.['name'];
+  const productId = idOf(line?.['_id']);
   return {
     index,
-    productId: idOf(line?.['_id']),
+    productId,
     code: textOf(line?.['code'], 64),
     name: typeof rawName === 'string' ? textOf(rawName) : localizedOf(rawName, language),
     quantity,
@@ -212,7 +237,10 @@ function lineOf(raw: unknown, index: number, language: string | null): DocumentL
     discount,
     netTotal: rounded(net * factor),
     grossTotal: rounded(gross * factor),
-    free: line?.['freeProduct'] === true || idOf(line?.['_id']) === null,
+    free: line?.['freeProduct'] === true || productId === null,
+    generic: productId !== null && generics.has(productId),
+    taxId: productId === null ? textOf(objectOf(price?.['taxData'])?.['id'], 64) : null,
+    timestampId: textOf(line?.['timestampId'], 64),
   };
 }
 
@@ -278,6 +306,7 @@ export interface DocumentPayment {
 
 /** The data of the transport of a delivery note or of an invoice. */
 export interface DocumentTransport {
+  /** The name of the carrier, as a text to show. */
   readonly carrier: string | null;
   readonly means: string | null;
   readonly reason: string | null;
@@ -288,6 +317,8 @@ export interface DocumentTransport {
   readonly startedAt: string | null;
   readonly deliveredAt: string | null;
   readonly deliveryTerms: string | null;
+  /** The transport in the shape the body of a replacement takes as `transport` (`carrier { countryCode, vatNumber, taxCode, companyName, firstName, lastName, title, eori, licenseNumber }`, `weightUnit`, `pickupAt`, `startDate`, `deliveryAddress`…): a field that is not filled in is absent; `null` when nothing is. */
+  readonly body: Readonly<Record<string, unknown>> | null;
 }
 
 /** A purchase order the invoice refers to. */
@@ -352,6 +383,76 @@ export interface DocumentSend {
   readonly lastError: QueueError | null;
 }
 
+/** What the detail of a passive invoice adds (step DOC6): how its file was read, what was matched and whether the goods were loaded. */
+export interface DocumentPassive {
+  /** The number the supplier gave the invoice, as written. */
+  readonly supplierNumber: string | null;
+  /** The kind of the original file: `xml`, or `p7m` for a signed one. */
+  readonly kind: 'xml' | 'p7m' | null;
+  /** `notVerified`: the signature of a `p7m` file is read and never verified; `none` for a plain file. */
+  readonly signature: 'none' | 'notVerified' | null;
+  /** The electronic type of the supplier's document (`TD01`…). */
+  readonly documentType: string | null;
+  /** The goods of the matched lines are in the warehouse. */
+  readonly stockLoaded: boolean;
+  /** The contact the registration created for the supplier, `null` when it existed. */
+  readonly supplierCreatedId: string | null;
+  readonly matches: readonly { readonly line: number; readonly productId: string | null; readonly by: string | null }[];
+  /** What was wrong with the file without making it unusable. */
+  readonly issues: readonly { readonly field: string; readonly code: string; readonly severity: 'error' | 'warning' }[];
+  /** Whether the original file is kept (it can be downloaded). */
+  readonly hasFile: boolean;
+}
+
+/** The passive section of a passive invoice, read tolerantly from `floodCloud.passive`. */
+function passiveOf(document: Document): DocumentPassive {
+  const kept = objectOf(objectOf(document['floodCloud'])?.['passive']);
+  const kind = kept?.['kind'];
+  const signature = kept?.['signature'];
+  return {
+    supplierNumber: textOf(document['number'], 64),
+    kind: kind === 'xml' || kind === 'p7m' ? kind : null,
+    signature: signature === 'none' || signature === 'notVerified' ? signature : null,
+    documentType: textOf(kept?.['documentType'], 4),
+    stockLoaded: kept?.['stockLoaded'] === true,
+    supplierCreatedId: idOf(kept?.['supplierCreated']),
+    matches: listOf(kept?.['matches'])
+      .slice(0, DOCUMENT_MAX_LINES)
+      .map((match) => {
+        const item = objectOf(match);
+        return { line: integerOf(item?.['line']) ?? 0, productId: idOf(item?.['productId']), by: textOf(item?.['by'], 20) };
+      }),
+    issues: listOf(kept?.['issues'])
+      .slice(0, 50)
+      .map((issue) => {
+        const item = objectOf(issue);
+        return { field: textOf(item?.['field'], 200) ?? '', code: textOf(item?.['code'], 40) ?? '', severity: item?.['severity'] === 'error' ? ('error' as const) : ('warning' as const) };
+      }),
+    hasFile: idOf(kept?.['fileId']) !== null,
+  };
+}
+
+/** What a credit note of an invoice took back, in the shape the body of a replacement takes (`creditLines`, `loadStock`). */
+export interface DocumentCredit {
+  /** The lines of the invoice it takes back: the position of the line in the invoice (the `index` its detail shows) and the quantity credited. */
+  readonly lines: readonly { readonly index: number; readonly qt: number }[];
+  /** Whether the credited goods go back into the warehouse. */
+  readonly loadStock: boolean;
+}
+
+/** The choices of a document the body of a replacement takes and the other fields of the detail do not show (`null` where the type of the document does not have them). */
+export interface DocumentEdit {
+  /** How the customer is treated (`customerType`). */
+  readonly customerType: 'private' | 'company' | null;
+  /** The price list the prices of the lines were taken from (`priceListId`). */
+  readonly priceListId: string | null;
+  /** The warehouse the goods were taken from or put in (`storageId`) and the rule of the movement (`warehouseRuleId`). */
+  readonly storageId: string | null;
+  readonly warehouseRuleId: string | null;
+  /** A supplier order that counts in the unit of load (`useLoadMeasureUnit`); `null` for any other type. */
+  readonly useLoadMeasureUnit: boolean | null;
+}
+
 /** A document as the detail shows it. */
 export interface DocumentDetail extends Omit<DocumentRow, 'customer' | 'company' | 'flags' | 'sendStatus' | 'taxable' | 'tax' | 'total'> {
   readonly company: DocumentCompany;
@@ -368,6 +469,12 @@ export interface DocumentDetail extends Omit<DocumentRow, 'customer' | 'company'
   /** What the user may do with the document as it is now (step DOC4c), so the screen does not have to know the state machine of the sending; `null` for a document that is not fiscal. */
   readonly actions: DocumentActions | null;
   readonly flags: DocumentFlags;
+  /** What only a passive invoice has; `null` for any other type. */
+  readonly passive: DocumentPassive | null;
+  /** What a credit note made here took back, to send again as `creditLines` and `loadStock`; `null` for any other document and for a credit note of the legacy, which kept no record of it. */
+  readonly credit: DocumentCredit | null;
+  /** The other choices a replacement takes (the detail of a document that can be edited gives back everything its body takes). */
+  readonly edit: DocumentEdit;
 }
 
 /** The text of a stored value that may be personal: in clear, trimmed, `null` when empty. */
@@ -424,6 +531,48 @@ function blocksOf(raw: unknown): Document[] {
   return (Array.isArray(raw) ? raw : raw === undefined || raw === null ? [] : [raw]).map(objectOf).filter((block): block is Document => block !== null);
 }
 
+/** An object without its absent values (`null`, `undefined`), `undefined` when nothing is left: what a body leaves out is not sent. */
+function compact(entries: Readonly<Record<string, unknown>>): Record<string, unknown> | undefined {
+  const kept = Object.entries(entries).filter(([, value]) => value !== null && value !== undefined);
+  return kept.length === 0 ? undefined : Object.fromEntries(kept);
+}
+
+/** The transport as the body of a replacement writes it (the names of the write schema), from the stored `DatiTrasporto`; `null` when nothing is filled in. */
+function transportBodyOf(transport: Document): Record<string, unknown> | null {
+  const carrier = objectOf(transport['DatiAnagraficiVettore']);
+  const vat = objectOf(carrier?.['IdFiscaleIVA']);
+  const name = objectOf(carrier?.['Anagrafica']);
+  const address = objectOf(transport['IndirizzoResa']);
+  const startedAt = isoOf(transport['DataInizioTrasporto']);
+  return (
+    compact({
+      carrier: compact({
+        countryCode: textOf(vat?.['IdPaese'], 2),
+        vatNumber: textOf(vat?.['IdCodice'], 28),
+        taxCode: textOf(carrier?.['CodiceFiscale'], 16),
+        companyName: textOf(name?.['Denominazione'], 80),
+        firstName: textOf(name?.['Nome'], 60),
+        lastName: textOf(name?.['Cognome'], 60),
+        title: textOf(name?.['Titolo'], 10),
+        eori: textOf(name?.['CodEORI'], 17),
+        licenseNumber: textOf(carrier?.['NumeroLicenzaGuida'], 20),
+      }),
+      means: textOf(transport['MezzoTrasporto'], 80),
+      reason: textOf(transport['CausaleTrasporto'], 100),
+      packages: integerOf(transport['NumeroColli']),
+      description: textOf(transport['Descrizione'], 100),
+      weightUnit: textOf(transport['UnitaMisuraPeso'], 10),
+      grossWeight: numberOf(transport['PesoLordo']),
+      netWeight: numberOf(transport['PesoNetto']),
+      pickupAt: isoOf(transport['DataOraRitiro']),
+      startDate: startedAt === null ? null : startedAt.slice(0, 10),
+      deliveryTerms: textOf(transport['TipoResa'], 3),
+      deliveryAddress: compact({ street: textOf(address?.['Indirizzo'], 60), streetNumber: textOf(address?.['NumeroCivico'], 8), postcode: textOf(address?.['CAP'], 5), city: textOf(address?.['Comune'], 60), province: textOf(address?.['Provincia'], 2), country: textOf(address?.['Nazione'], 2) }),
+      deliveredAt: isoOf(transport['DataOraConsegna']),
+    }) ?? null
+  );
+}
+
 function transportOf(raw: unknown): DocumentTransport | null {
   const transport = objectOf(raw);
   if (transport === null) {
@@ -442,6 +591,7 @@ function transportOf(raw: unknown): DocumentTransport | null {
     startedAt: isoOf(transport['DataInizioTrasporto']),
     deliveredAt: isoOf(transport['DataOraConsegna']),
     deliveryTerms: textOf(transport['TipoResa'], 3),
+    body: transportBodyOf(transport),
   };
 }
 
@@ -502,8 +652,58 @@ export interface DetailExtras {
   readonly lastError: QueueError | null;
   /** Whether `links.saleId` may be shown: the linked sale is fiscal, or the UM mode is active. When `false` the link is `null`, so the detail does not reveal that a sale that is not fiscal exists. */
   readonly saleVisible: boolean;
+  /** The sales an invoice gathered that may not be named (`links.gathered.saleIds`): the ones that are not fiscal, when the UM mode is not active; absent: none. */
+  readonly hiddenSaleIds?: ReadonlySet<string>;
   /** What the user may do with the document ({@link DocumentActions}); absent (as `null`) when the caller did not work it out. */
   readonly actions?: DocumentActions | null;
+  /** The ids of the products of the lines that are generic ones in the catalog now (the write refuses the description of any other); absent: none. */
+  readonly genericProductIds?: ReadonlySet<string>;
+  /** The warehouse rule the sale of an invoice moved with (an invoice keeps it in the sale); absent: the one the document keeps. */
+  readonly warehouseRuleId?: string | null;
+}
+
+/** The types of document that move a warehouse: the ones with a warehouse and a rule. */
+const WAREHOUSE_TYPES: readonly string[] = ['delivery', 'order', 'invoice', 'credit-note'];
+
+/** The products the lines of a document name, without repeats (at most {@link DOCUMENT_MAX_LINES} lines are read): what the service asks the catalog which are generic. */
+export function productIdsOf(document: Document): ObjectId[] {
+  return [...new Map(listOf(document['records']).slice(0, DOCUMENT_MAX_LINES).flatMap((line) => { const id = objectOf(line)?.['_id']; return id instanceof ObjectId ? [[id.toHexString(), id] as const] : []; })).values()];
+}
+
+/** What a credit note kept of the lines it took back (`floodCloud.credit`), `null` when it kept none. */
+function creditOf(document: Document): DocumentCredit | null {
+  if (document['type'] !== 'credit-note') {
+    return null;
+  }
+  const kept = objectOf(objectOf(document['floodCloud'])?.['credit']);
+  const lines = kept?.['lines'];
+  if (kept === null || !Array.isArray(lines)) {
+    return null;
+  }
+  return {
+    lines: (lines as unknown[]).slice(0, DOCUMENT_MAX_LINES).flatMap((raw) => {
+      const line = objectOf(raw);
+      const index = integerOf(line?.['index']);
+      const qt = numberOf(line?.['quantity']);
+      return index === null || qt === null ? [] : [{ index, qt }];
+    }),
+    loadStock: kept['loadStock'] !== false,
+  };
+}
+
+/** The choices of a replacement the document kept. */
+function editOf(type: string, document: Document, records: readonly unknown[], extras: DetailExtras): DocumentEdit {
+  const customerType: unknown = document['customerType'];
+  const priceListId = records.map((record) => textOf(objectOf(objectOf(record)?.['price'])?.['listId'], 64)).find((listId) => listId !== null) ?? null;
+  const moves = WAREHOUSE_TYPES.includes(type);
+  const cloud = objectOf(document['floodCloud']);
+  return {
+    customerType: customerType === 1 ? 'private' : customerType === 2 ? 'company' : null,
+    priceListId,
+    storageId: moves ? idOf(document['storageId']) : null,
+    warehouseRuleId: moves ? (extras.warehouseRuleId ?? textOf(cloud?.['warehouseRuleId'], 64)) : null,
+    useLoadMeasureUnit: type === 'order' ? document['useLoadMeasureUnit'] === true : null,
+  };
 }
 
 /**
@@ -534,7 +734,7 @@ export function documentDetail(document: Document, extras: DetailExtras): Docume
     placeId: base.placeId,
     operator: operatorId === null || operatorName === undefined ? null : { id: operatorId, name: operatorName },
     counterpart: counterpartOf(document['counterpart']),
-    lines: lines.slice(0, DOCUMENT_MAX_LINES).map((line, index) => lineOf(line, index, extras.language)),
+    lines: lines.slice(0, DOCUMENT_MAX_LINES).map((line, index) => lineOf(line, index, extras.language, extras.genericProductIds ?? new Set<string>())),
     linesTruncated: lines.length > DOCUMENT_MAX_LINES,
     totals: {
       taxableWithoutDiscount: amountOf(document['totalTaxableWithoutDiscount']),
@@ -553,10 +753,13 @@ export function documentDetail(document: Document, extras: DetailExtras): Docume
       creditNotes: extras.creditNotes.slice(0, MAX_LISTED).map(linkOf),
       saleId: extras.saleVisible ? idOf(document['saleId']) : null,
       invoiceId: type === 'estimate' || type === 'proforma' ? idOf(document['toDocumentId']) : null,
-      gathered: gatheredOf(type, document),
+      gathered: gatheredOf(type, document, extras.hiddenSaleIds ?? new Set<string>()),
     },
     send: fiscal ? { status: textOf(document['sendStatus'], 30), progressive: typeof progressive === 'number' && Number.isFinite(progressive) ? String(progressive) : textOf(progressive, 20), lastError: extras.lastError } : null,
     actions: extras.actions ?? null,
     flags: flagsOf(type, document, extras.lastError !== null),
+    passive: type === PASSIVE_TYPE ? passiveOf(document) : null,
+    credit: creditOf(document),
+    edit: editOf(type, document, lines, extras),
   };
 }

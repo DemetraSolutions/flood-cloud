@@ -5,7 +5,7 @@ import { Double, Int32, ObjectId } from 'mongodb';
 import type { Document } from 'mongodb';
 import { addUser } from '../helpers/backoffice.ts';
 import { legacyContact } from '../helpers/contacts.ts';
-import { legacyPermissions } from '../helpers/legacy-fixtures.ts';
+import { encryptLegacy, legacyEncryptionKey, legacyPermissions } from '../helpers/legacy-fixtures.ts';
 import { openTestDatabases } from '../helpers/mongo.ts';
 import type { TestDatabases } from '../helpers/mongo.ts';
 import { startStoreWorld } from '../helpers/store-keys.ts';
@@ -230,6 +230,25 @@ describe('fidelity cards: creation and reading', () => {
 
 describe('fidelity cards: lists', () => {
   const codes = (reply: Awaited<ReturnType<typeof call>>) => (reply.body.data as Array<Document>).map((row) => row['code']);
+
+  it('finds a card by the two words of the name of its holder in either order, and never by the ciphertext of a name that is still encrypted', async () => {
+    await reset();
+    const key = legacyEncryptionKey();
+    const hidden = encryptLegacy('Nascosto', key);
+    await seed({ code: 'W-1' });
+    await seed({ code: 'W-2' });
+    await db('contacts').insertMany([
+      legacyContact({ name: 'Maria', surname: 'Verdi', fidelities: [{ code: 'W-1', points: 0 }] }),
+      legacyContact({ name: hidden, surname: encryptLegacy('Segreto', key), fidelities: [{ code: 'W-2', points: 0 }] }),
+    ]);
+    const list = (query: string) => call(sa(), 'GET', `${base()}?q=${encodeURIComponent(query)}`);
+    for (const q of ['maria verdi', 'VERDI maria', 'verdi']) {
+      assert.deepEqual(codes(await list(q)), ['W-1'], q);
+    }
+    for (const q of [hidden.slice(0, 8), hidden.split('$')[1]!.slice(0, 8), 'Nascosto']) {
+      assert.deepEqual(codes(await list(q)), [], q);
+    }
+  });
 
   it('lists, filters and searches by code and by the name of a contact, and sorts before it cuts the page', async () => {
     await reset();

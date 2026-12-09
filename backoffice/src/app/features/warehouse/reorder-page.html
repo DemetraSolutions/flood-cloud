@@ -1,0 +1,170 @@
+<fc-page-header [heading]="'WAREHOUSE.REORDER.TITLE' | t" helpId="warehouse-reorder">
+  <ng-container fcPageActions>
+    <button fc-button variant="secondary" type="button" [loading]="proposals.isLoading()" [disabled]="!chosen()" (click)="refresh()">{{ 'WAREHOUSE.REFRESH' | t }}</button>
+  </ng-container>
+</fc-page-header>
+<p class="hint">{{ 'WAREHOUSE.REORDER.HINT' | t }}</p>
+
+@if (setupFailed()) {
+  <fc-error-state
+    [title]="'WAREHOUSE.NEW.LOAD_ERROR' | t"
+    [message]="setupMessage()"
+    [requestId]="setupError()?.requestId ?? null"
+    (retry)="reloadSetup()"
+  />
+} @else {
+  <section class="panel" [attr.aria-label]="'WAREHOUSE.REORDER.CHOICE' | t">
+    <fc-storage-select
+      [places]="places()"
+      [placeLabel]="'WAREHOUSE.NEW.PLACE' | t"
+      [storageLabel]="'WAREHOUSE.NEW.STORAGE' | t"
+      [placeId]="filters()['placeId'] ?? ''"
+      (placeIdChange)="onPlace($event)"
+      [storageId]="filters()['storageId'] ?? ''"
+      (storageIdChange)="onStorage($event)"
+    />
+    @if (canReadProducts()) {
+      <div class="filters">
+        <fc-search-combobox
+          [label]="'WAREHOUSE.REORDER.FILTER_SUPPLIER' | t"
+          [value]="filters()['supplierId'] ?? ''"
+          [valueLabel]="supplierLabel()"
+          [search]="supplierSearch"
+          [placeholder]="'WAREHOUSE.REORDER.ALL' | t"
+          [clearLabel]="'WAREHOUSE.REORDER.CLEAR_FILTER' | t"
+          (choice)="onSupplier($event)"
+        />
+        <fc-search-combobox
+          [label]="'WAREHOUSE.REORDER.FILTER_CATEGORY' | t"
+          [value]="filters()['categoryId'] ?? ''"
+          [valueLabel]="categoryLabel()"
+          [search]="categorySearch"
+          [placeholder]="'WAREHOUSE.REORDER.ALL' | t"
+          [clearLabel]="'WAREHOUSE.REORDER.CLEAR_FILTER' | t"
+          (choice)="onCategory($event)"
+        />
+      </div>
+    } @else {
+      <p class="hint" role="note">{{ 'WAREHOUSE.REORDER.NEEDS_PRODUCTS' | t }}</p>
+    }
+  </section>
+
+  @if (made().length > 0) {
+    <ul class="made" role="status" aria-live="polite">
+      @for (item of made(); track $index) {
+        <li>
+          @if (canOpenOrders()) {
+            <a [routerLink]="orderRoute(item.order)">{{ orderText(item) }}</a>
+          } @else {
+            {{ orderText(item) }}
+          }
+        </li>
+      }
+    </ul>
+  }
+
+  @if (!chosen()) {
+    <p class="hint" role="status">{{ 'WAREHOUSE.REORDER.CHOOSE_STORAGE' | t }}</p>
+  } @else if (proposals.error()) {
+    <fc-error-state
+      [title]="'WAREHOUSE.REORDER.LOAD_ERROR' | t"
+      [message]="errorMessage()"
+      [requestId]="loadError()?.requestId ?? null"
+      (retry)="refresh()"
+    />
+  } @else if (proposals.isLoading()) {
+    <p class="hint" role="status">{{ 'WAREHOUSE.REORDER.LOADING' | t }}</p>
+  } @else if (groups().length === 0) {
+    <p class="hint" role="status">{{ 'WAREHOUSE.REORDER.EMPTY' | t }}</p>
+  } @else {
+    @for (group of groups(); track $index) {
+      <section class="group" [attr.aria-labelledby]="'reorder-group-' + $index">
+        <header>
+          <h2 [id]="'reorder-group-' + $index">{{ groupName(group) }}</h2>
+          @if (canChoose(group)) {
+            <button fc-button variant="primary" type="button" [disabled]="!canMake(group)" [loading]="busy() === group.supplierId" (click)="makeOrder(group)">
+              {{ 'WAREHOUSE.REORDER.MAKE_ORDER' | t: { count: chosenCount(group) } }}
+            </button>
+          }
+        </header>
+        @if (group.supplierId === null) {
+          <p class="hint" role="note">{{ 'WAREHOUSE.REORDER.NO_SUPPLIER_NOTE' | t }}</p>
+        }
+        @for (problem of problems()[group.supplierId ?? ''] ?? []; track $index) {
+          <p class="problem" role="alert">{{ problem }}</p>
+        }
+        <div class="scroll" role="region" tabindex="0" [attr.aria-label]="groupName(group)">
+          <table>
+            <caption class="visually-hidden">
+              {{ groupName(group) }}
+            </caption>
+            <thead>
+              <tr>
+                @if (canChoose(group)) {
+                  <th scope="col" class="narrow">
+                    <input type="checkbox" [checked]="allSelected(group)" [attr.aria-label]="'WAREHOUSE.REORDER.SELECT_ALL' | t" (change)="toggleGroup(group, $any($event.target).checked)" />
+                  </th>
+                }
+                <th scope="col">{{ 'WAREHOUSE.REORDER.COLUMN.PRODUCT' | t }}</th>
+                <th scope="col" class="num">{{ 'WAREHOUSE.REORDER.COLUMN.STOCK' | t }}</th>
+                <th scope="col" class="num">{{ 'WAREHOUSE.REORDER.COLUMN.MIN' | t }}</th>
+                <th scope="col" class="num">{{ 'WAREHOUSE.REORDER.COLUMN.MAX' | t }}</th>
+                <th scope="col" class="num">{{ 'WAREHOUSE.REORDER.COLUMN.QUANTITY' | t }}</th>
+                <th scope="col" class="num">{{ 'WAREHOUSE.REORDER.COLUMN.PRICE' | t }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of group.rows; track row.productId) {
+                <tr>
+                  @if (canChoose(group)) {
+                    <td class="narrow">
+                      <input type="checkbox" [checked]="isSelected(row)" [attr.aria-label]="selectLabel(row)" (change)="toggle(row, $any($event.target).checked)" />
+                    </td>
+                  }
+                  <th scope="row">
+                    {{ nameOf(row) }}
+                    <span class="code">{{ codeOf(row) }}</span>
+                  </th>
+                  <td class="num">{{ number(row.stock) }}</td>
+                  <td class="num">{{ number(row.min) }}</td>
+                  <td class="num">{{ number(row.max) }}</td>
+                  <td class="num">
+                    @if (canChoose(group)) {
+                      <input
+                        class="quantity"
+                        type="text"
+                        inputmode="decimal"
+                        autocomplete="off"
+                        [value]="valueOf(row)"
+                        [attr.aria-label]="quantityLabel(row)"
+                        [attr.aria-invalid]="invalid(row) ? 'true' : null"
+                        (input)="onType(row, $any($event.target).value)"
+                      />
+                      @if (invalid(row)) {
+                        <span class="problem" role="alert">{{ 'WAREHOUSE.REORDER.INVALID' | t }}</span>
+                      }
+                    } @else {
+                      {{ number(row.quantity) }}
+                    }
+                    {{ row.measureLoad }}
+                  </td>
+                  <td class="num">{{ price(row) }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </section>
+    }
+
+    <fc-cursor-paginator
+      [limit]="pageSize()"
+      [nextCursor]="nextCursor()"
+      [hasPrevious]="cursorStack().length > 0"
+      [loading]="proposals.isLoading()"
+      (previousPage)="onPrevious()"
+      (nextPage)="onNext($event)"
+      (limitChange)="onLimit($event)"
+    />
+  }
+}

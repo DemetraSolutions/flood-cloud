@@ -1,0 +1,34 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: var(--page-gap);
+  min-inline-size: 0;
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-inline-size: 0;
+}
+
+.warning {
+  padding: var(--space-4);
+  border: 1px solid var(--color-danger, var(--color-border));
+  border-radius: var(--radius-lg);
+}
+
+h2 {
+  margin: 0;
+  font-size: var(--font-size-lg, 1.125rem);
+}
+
+ul {
+  margin: 0;
+  padding-inline-start: var(--space-5);
+}
+
+.hint {
+  margin: 0;
+  color: var(--color-text-muted);
+}

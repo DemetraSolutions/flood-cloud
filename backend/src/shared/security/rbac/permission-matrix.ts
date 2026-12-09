@@ -48,6 +48,8 @@ export const CORE_MODULES: Readonly<Record<string, CoreModule>> = Object.freeze(
   // The statistics of a group (step ST4, decision of the user): `stats.r` grants `stats:read` (the queries of the statistics service and the UM elevation); `stats.w` grants nothing (the legacy page deleted sales, which is not carried over).
   stats: { read: [P.STATS_READ], write: [] },
   logs: { read: [P.ACTIVITY_LOG_READ], write: [] },
+  // The warehouse of the group (step MG1, `doc/Tasks.md` 9-octodecies): `warehouse.r` grants `warehouse:read` (the movements of the stock) and `warehouse.w` grants `warehouse:write` (the manual loads and unloads and their cancellation), both limited to the perimeter of the role and only in a group with the warehouse module on. `warehouse:reset` (step MG6, the reset of a storage) follows `warehouse.w` too, inside the ceiling of PSA, D and SA only.
+  warehouse: { read: [P.WAREHOUSE_READ], write: [P.WAREHOUSE_WRITE, P.WAREHOUSE_RESET] },
   // The CRM of a group (step ST13b, decision of the user): `crm.r` grants `crm:read` (the directory of the customers, the card, the overview, the birthdays) and `crm:export` (the export of the personal lists, inside the ceiling of the SA only); `crm.w` grants `crm:manage` (the definitions of tags, rules and segments, with their previews and libraries: inside the ceiling of the SA only) and `crm:tag` (the manual tags on the customers: inside the ceiling of the SA, CA and PA), step ST13c.
   // A module that is not in the matrix of a user gives nothing: there is no implicit default for a user stored before the module existed (the migration tool `migrate:crm` gives `crm.r` to the existing SA users).
   crm: { read: [P.CRM_READ, P.CRM_EXPORT], write: [P.CRM_MANAGE, P.CRM_TAG] },
@@ -136,7 +138,7 @@ const NONE: ModuleFlags = { r: false, w: false };
 
 /**
  * Every module of the legacy matrix, in the order of the legacy form: the core ones (see {@link CORE_MODULES}) produce permissions, the others
- * (`calendar`, `warehouse`, `settings`) are data of the matrix that this backend stores and shows but that no
+ * (`calendar`, `settings`) are data of the matrix that this backend stores and shows but that no
  * permission of the catalog follows yet. `logs` has only the read flag in the legacy documents.
  */
 export const LEGACY_MODULES: readonly string[] = Object.freeze([

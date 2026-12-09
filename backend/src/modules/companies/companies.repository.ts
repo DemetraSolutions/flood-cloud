@@ -3,7 +3,9 @@ import type { Databases } from '../../db/databases.ts';
 import { LIST_MAX_TIME_MS, listPipeline, listSearch, pageOf } from '../../shared/http/list.ts';
 import type { ListPage, ListParams } from '../../shared/http/list.ts';
 import type { GroupAccess } from '../../shared/security/scope/group-access.ts';
-import { readCrossGroupPage } from '../../shared/security/scope/cross-group.ts';
+import { containsText, equalsText, runSearchPlan, SEARCH_MAX_TIME_MS, searchPlan, textField } from '../../shared/http/search-rank.ts';
+import type { SearchRead } from '../../shared/http/search-rank.ts';
+import { readCrossGroupDocuments, readCrossGroupPage } from '../../shared/security/scope/cross-group.ts';
 import type { CrossGroupFilters, CrossGroupPage } from '../../shared/security/scope/cross-group.ts';
 import { groupMirror } from '../../shared/security/scope/group-mirror.ts';
 import type { AuthPrincipal } from '../../shared/security/scope/principal.ts';
@@ -102,13 +104,45 @@ export interface CompaniesRepository {
 /** Most dealers listed for the hub choice. */
 export const MAX_DEALERS = 500;
 
+/** The read of the global search over the companies: the only thing the search module asks of them, kept apart from the routes' reads. */
+export interface CompaniesSearchRepository {
+  /**
+   * The compact read of the global search over the companies of a verified group: the ones not in the trash inside the caller's perimeter whose VAT number is exactly the text, and the ones whose name contains it
+   * (at most six of each, `name` and `code` only), within the time limit of the search.
+   *
+   * @param principal The authenticated caller.
+   * @param access Verified access to the group.
+   * @param text The searched text, trimmed.
+   * @throws {Error} A read that exceeds its time limit fails with MongoDB's `MaxTimeMSExpired`.
+   */
+  search(principal: AuthPrincipal, access: GroupAccess, text: string): Promise<SearchRead>;
+  /**
+   * The same read over the companies of every group of the caller's perimeter (each document carries `groupId`): the platform reads every group, a dealer his groups.
+   *
+   * @param principal The authenticated caller (the platform or a dealer).
+   * @param text The searched text, trimmed.
+   * @throws {AppError} `FORBIDDEN` for any other caller, `SERVICE_UNAVAILABLE` when the read exceeds its time limit.
+   */
+  searchAll(principal: AuthPrincipal, text: string): Promise<SearchRead>;
+}
+
 /**
  * Builds the repository of the company routes.
  *
  * @param databases Database accessor.
  * @param catalogs Reads the containers of the group document.
  */
-export function createCompaniesRepository(databases: Databases, catalogs: Pick<CatalogsRepository, 'read'>): CompaniesRepository {
+export function createCompaniesRepository(databases: Databases, catalogs: Pick<CatalogsRepository, 'read'>): CompaniesRepository & CompaniesSearchRepository {
+  /** How the companies are searched: the VAT number exactly, the name by containing, the same perimeter and trash as the list. */
+  const searchPlanOf = (principal: AuthPrincipal, text: string, projection: Readonly<Record<string, 1>>) =>
+    searchPlan(text, {
+      visible: withScope(companiesScopeFilter(principal.scope), { trash: { $ne: true } }),
+      exact: equalsText('code', text),
+      name: containsText('name', text),
+      title: textField('name'),
+      prefixes: [textField('name')],
+      projection,
+    });
   return {
     list: async (principal, access, filter, params) =>
       pageOf(
@@ -119,6 +153,14 @@ export function createCompaniesRepository(databases: Databases, catalogs: Pick<C
       ),
 
     listAll: (principal, groups, filter, params) => readCrossGroupPage(databases, principal, { name: 'companies', config: COMPANIES_LIST, projection: COMPANY_SUMMARY_PROJECTION }, groups, filter, params),
+
+    search: (principal, access, text) => {
+      const mirror = groupMirror(principal, access, databases, 'companies');
+      return runSearchPlan(searchPlanOf(principal, text, { name: 1, code: 1 }), (pipeline) => mirror.aggregate(pipeline, SEARCH_MAX_TIME_MS));
+    },
+
+    searchAll: (principal, text) =>
+      runSearchPlan(searchPlanOf(principal, text, { name: 1, code: 1, groupId: 1 }), (pipeline) => readCrossGroupDocuments(databases, principal, 'companies', pipeline, SEARCH_MAX_TIME_MS)),
 
     trashedIds: async (principal, access, limit, after) =>
       (await groupMirror(principal, access, databases, 'companies').find(withScope(companiesScopeFilter(principal.scope), { trash: true, ...(after === null ? {} : { _id: { $gt: after } }) }), { projection: { _id: 1 }, sort: { _id: 1 }, limit })).map((document) => document['_id'] as ObjectId),

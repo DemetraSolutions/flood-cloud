@@ -90,10 +90,18 @@ export function createTableStatesIndexGuard(databases: Databases, logger: Logger
         return known.done;
       }
       const entry: { done: Promise<boolean>; retryAt: number | null } = { done: Promise.resolve(false), retryAt: null };
-      entry.done = createTableStatesIndexes(groupDatabaseFor(principal, access, databases), access.groupId, logger).then((created) => {
-        entry.retryAt = created ? null : now() + TABLE_STATES_INDEX_RETRY_MS;
-        return created;
-      });
+      entry.done = createTableStatesIndexes(groupDatabaseFor(principal, access, databases), access.groupId, logger).then(
+        (created) => {
+          entry.retryAt = created ? null : now() + TABLE_STATES_INDEX_RETRY_MS;
+          return created;
+        },
+        // A failure the creation could not absorb (the listing of the indexes after a conflict) is a failure like the others: logged without the server's message, tried again after the pause. Never a rejection: a rejected promise kept here would refuse every write of the group until a restart.
+        (error: unknown) => {
+          logger.error('checking the indexes of the state of the tables failed', { groupId: key, errorName: String((error as { readonly name?: unknown } | null)?.name) });
+          entry.retryAt = now() + TABLE_STATES_INDEX_RETRY_MS;
+          return false;
+        },
+      );
       checked.set(key, entry);
       return entry.done;
     },

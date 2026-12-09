@@ -24,6 +24,13 @@ describe('ContactPage: purchases', () => {
     expect(view.el().querySelector('#contact-panel-purchases')).not.toBeNull();
   });
 
+  it('opens the purchases tab from ?tab= for whoever may see it', async () => {
+    const view = await renderContact(`${EDIT}?tab=purchases`, {
+      profile: { permissions: [...FULL, 'sales:read'] },
+    });
+    expect(view.visible()).toEqual(['purchases']);
+  });
+
   it('reads the sales of the contact only when the tab is opened, and shows them', async () => {
     const view = await renderContact(EDIT, { profile: { permissions: [...FULL, 'sales:read'] } });
     expect(pending()).toHaveLength(0);

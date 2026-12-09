@@ -28,6 +28,7 @@ const ROW_PROJECTION = Object.freeze({
   code: 1,
   name: 1,
   status: 1,
+  generic: 1,
   updateDate: 1,
   categories: 1,
   'availability.warehouse': 1,

@@ -1,0 +1,66 @@
+<fc-page-header [heading]="heading()" helpId="documents-closures">
+  <ng-container fcPageActions>
+    <a fc-button variant="secondary" [routerLink]="listRoute()">{{ 'DOCUMENTS.BACK' | t }}</a>
+    @if (!notFound()) {
+      <button fc-button variant="secondary" type="button" [loading]="read.isLoading()" (click)="reload()">
+        {{ 'DOCUMENTS.REFRESH' | t }}
+      </button>
+    }
+  </ng-container>
+</fc-page-header>
+
+@if (notFound()) {
+  <section class="gone" role="alert" aria-labelledby="gone-title">
+    <h2 id="gone-title">{{ 'POS.NOT_FOUND' | t }}</h2>
+    <a fc-button variant="primary" [routerLink]="listRoute()">{{ 'DOCUMENTS.BACK' | t }}</a>
+  </section>
+} @else if (read.error()) {
+  <fc-error-state
+    [title]="'POS.DETAIL_LOAD_ERROR' | t"
+    [message]="errorMessage()"
+    [requestId]="loadError()?.requestId ?? null"
+    (retry)="reload()"
+  />
+} @else if (view(); as v) {
+  <section class="summary" [attr.aria-label]="'POS.SUMMARY' | t">
+    <dl>
+      <div><dt>{{ 'POS.COLUMN.DATE' | t }}</dt><dd>{{ v.date }}</dd></div>
+      <div><dt>{{ 'POS.COLUMN.PLACE' | t }}</dt><dd>{{ v.place }}</dd></div>
+      <div><dt>{{ 'POS.COLUMN.COMPANY' | t }}</dt><dd>{{ v.company }}</dd></div>
+      <div><dt>{{ 'POS.COLUMN.CASH_DESK' | t }}</dt><dd>{{ v.desk }}</dd></div>
+      <div><dt>{{ 'POS.CLOSURES.SERIAL' | t }}</dt><dd>{{ v.serial }}</dd></div>
+      <div><dt>{{ 'POS.CLOSURES.DRIVER' | t }}</dt><dd>{{ v.driver }}</dd></div>
+      <div><dt>{{ 'POS.COLUMN.OPERATOR' | t }}</dt><dd>{{ v.operator }}</dd></div>
+      <div><dt>{{ 'POS.COLUMN.RECEIPTS' | t }}</dt><dd>{{ v.closure.receiptsNumber }}</dd></div>
+      <div><dt>{{ 'POS.COLUMN.RECEIPTS_TOTAL' | t }}</dt><dd>{{ v.receiptsTotal }}</dd></div>
+      <div><dt>{{ 'POS.COLUMN.REFUNDED' | t }}</dt><dd>{{ v.refunded }}</dd></div>
+      <div><dt>{{ 'POS.COLUMN.CANCELED' | t }}</dt><dd>{{ v.canceled }}</dd></div>
+      <div><dt>{{ 'POS.COLUMN.AMOUNT' | t }}</dt><dd class="total">{{ v.amount }}</dd></div>
+    </dl>
+    <p class="note">{{ 'POS.CLOSURES.AMOUNT_NOTE' | t }}</p>
+  </section>
+
+  @for (table of v.tables; track table.key) {
+    <section class="block" [attr.aria-labelledby]="'tax-' + table.key">
+      <h2 [id]="'tax-' + table.key">{{ table.titleKey | t }}</h2>
+      <fc-data-table
+        [caption]="table.titleKey | t"
+        [columns]="columns()"
+        [rows]="table.rows"
+        [rowKey]="rowKey"
+        [rowHeader]="'rate'"
+        [loading]="read.isLoading()"
+        [emptyTitle]="'POS.TAX.EMPTY' | t"
+        [emptyMessage]="'POS.TAX.EMPTY_MESSAGE' | t"
+      />
+      @if (table.key === 'sales') {
+        <p class="totals">
+          <span><strong>{{ ('POS.TAX.TOTAL_TAXABLE' | t) + ': ' }}</strong>{{ v.taxable }}</span>
+          <span><strong>{{ ('POS.TAX.TOTAL_TAX' | t) + ': ' }}</strong>{{ v.tax }}</span>
+        </p>
+      }
+    </section>
+  }
+} @else {
+  <p role="status">{{ 'COMMON.LOADING' | t }}</p>
+}

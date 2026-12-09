@@ -30,11 +30,23 @@ describe('the rules of the send of the fiscal documents', () => {
   it('offers the actions of a fiscal document from its state and the record of its queue, and none for another type', () => {
     const state = (record: Record<string, unknown>) => queueRecordStateOf(record);
     const invoice = { type: 'invoice', saleId: sale, sendStatus: 'rejected' };
-    assert.deepEqual(documentActionsOf(invoice, null, NOW), { resend: true, edit: true, manual: true });
-    assert.deepEqual(documentActionsOf(invoice, state({ worker: { state: 'uploading' } }), NOW), { resend: false, edit: false, manual: false });
-    assert.deepEqual(documentActionsOf({ ...invoice, sendStatus: 'manually' }, null, NOW), { resend: false, edit: false, manual: false });
-    assert.deepEqual(documentActionsOf({ type: 'credit-note', sendStatus: 'rejected' }, null, NOW), { resend: true, edit: true, manual: true });
-    assert.equal(documentActionsOf({ type: 'delivery' }, null, NOW), null);
+    const none = { logistaExport: false, stockLoad: false };
+    assert.deepEqual(documentActionsOf(invoice, null, NOW, true), { resend: true, edit: true, manual: true, ...none });
+    assert.deepEqual(documentActionsOf(invoice, state({ worker: { state: 'uploading' } }), NOW, true), { resend: false, edit: false, manual: false, ...none });
+    assert.deepEqual(documentActionsOf({ ...invoice, sendStatus: 'manually' }, null, NOW, true), { resend: false, edit: false, manual: false, ...none });
+    assert.deepEqual(documentActionsOf({ type: 'credit-note', sendStatus: 'rejected' }, null, NOW, true), { resend: true, edit: true, manual: true, ...none });
+    assert.equal(documentActionsOf({ type: 'delivery' }, null, NOW, true), null);
+  });
+
+  it('offers a supplier order its two actions: the export when a line has a code, the load when the warehouse is on, nothing was loaded and a product line exists', () => {
+    const product = new ObjectId();
+    const order = { type: 'order', records: [{ _id: product, code: '1234', qt: 10, freeProduct: false }, { freeProduct: true, qt: 1 }] };
+    const base = { resend: false, edit: false, manual: false };
+    assert.deepEqual(documentActionsOf(order, null, NOW, true), { ...base, logistaExport: true, stockLoad: true });
+    assert.deepEqual(documentActionsOf(order, null, NOW, false), { ...base, logistaExport: true, stockLoad: false });
+    assert.deepEqual(documentActionsOf({ ...order, movementCreated: true }, null, NOW, true), { ...base, logistaExport: true, stockLoad: false });
+    assert.deepEqual(documentActionsOf({ type: 'order', records: [{ freeProduct: true, qt: 1 }] }, null, NOW, true), { ...base, logistaExport: false, stockLoad: false });
+    assert.deepEqual(documentActionsOf({ type: 'order' }, null, NOW, true), { ...base, logistaExport: false, stockLoad: false });
   });
 
   it('reads a record of the queue: what it has and what it has not, with a worker that is not an object or has no state', () => {

@@ -1,0 +1,134 @@
+@if (type() === 'L') {
+  <fc-load-import [groupId]="groupId()" (imported)="onImported($event)" />
+}
+<form [attr.id]="formId()" novalidate (submit)="onSubmit($event)">
+  @if (run.failure(); as message) {
+    <fc-form-error [message]="message" />
+  }
+  @if (run.problems().length > 0) {
+    <ul class="problems" role="alert">
+      @for (problem of run.problems(); track $index) {
+        <li>{{ problem }}</li>
+      }
+    </ul>
+  }
+
+  <fieldset>
+    <legend>{{ 'WAREHOUSE.NEW.SECTION_MAIN' | t }}</legend>
+    <div class="grid">
+      <fc-text-field
+        type="datetime-local"
+        [formField]="stockForm.dateTime"
+        [label]="'WAREHOUSE.NEW.DATE_TIME' | t"
+        [error]="error(stockForm.dateTime)"
+        (blurred)="stockForm.dateTime().markAsTouched()"
+      />
+      <fc-select
+        [label]="'WAREHOUSE.NEW.RULE' | t"
+        [placeholder]="'WAREHOUSE.NEW.CHOOSE' | t"
+        [options]="ruleOptions()"
+        [value]="model().ruleId"
+        (valueChange)="onRule($event)"
+        [error]="error(stockForm.ruleId)"
+        (blurred)="stockForm.ruleId().markAsTouched()"
+      />
+    </div>
+    <fc-storage-select
+      [placeLabel]="'WAREHOUSE.NEW.PLACE' | t"
+      [storageLabel]="'WAREHOUSE.NEW.STORAGE' | t"
+      [places]="places()"
+      [placeId]="model().placeId"
+      (placeIdChange)="onPlace($event)"
+      [storageId]="model().storageId"
+      (storageIdChange)="onStorage($event)"
+      [placeError]="error(stockForm.placeId)"
+      [storageError]="error(stockForm.storageId)"
+    />
+    @if (needsSupplier() || allowsCustomer()) {
+      <div class="grid">
+        @if (needsSupplier()) {
+          @if (supplierSearch(); as searchSuppliers) {
+            <fc-search-combobox
+              [label]="'WAREHOUSE.NEW.SUPPLIER' | t"
+              [value]="model().supplierId"
+              [valueLabel]="model().supplierLabel"
+              [search]="searchSuppliers"
+              [placeholder]="'WAREHOUSE.NEW.SUPPLIER_PLACEHOLDER' | t"
+              [clearLabel]="'WAREHOUSE.NEW.CLEAR_SUPPLIER' | t"
+              [error]="error(stockForm.supplierId)"
+              (choice)="onSupplier($event)"
+            />
+          } @else {
+            <p class="note" role="note">{{ 'WAREHOUSE.NEW.NEEDS_PRODUCTS' | t }}</p>
+          }
+          @if (listOptions().length > 0) {
+            <fc-select
+              [label]="'WAREHOUSE.NEW.SUPPLIER_LIST' | t"
+              [placeholder]="'WAREHOUSE.NEW.NO_LIST' | t"
+              [options]="listOptions()"
+              [formField]="stockForm.listId"
+            />
+          }
+        }
+        @if (allowsCustomer()) {
+          @if (customerSearch(); as searchCustomers) {
+            <fc-search-combobox
+              [label]="'WAREHOUSE.NEW.CUSTOMER' | t"
+              [value]="model().customerId"
+              [valueLabel]="model().customerLabel"
+              [search]="searchCustomers"
+              [placeholder]="'WAREHOUSE.NEW.CUSTOMER_PLACEHOLDER' | t"
+              [clearLabel]="'WAREHOUSE.NEW.CLEAR_CUSTOMER' | t"
+              (choice)="onCustomer($event)"
+            />
+          }
+        }
+      </div>
+    }
+  </fieldset>
+
+  <fieldset>
+    <legend>{{ 'WAREHOUSE.NEW.SECTION_DOCUMENT' | t }}</legend>
+    <div class="grid">
+      <fc-text-field
+        [formField]="stockForm.documentType"
+        autocomplete="off"
+        [label]="'WAREHOUSE.NEW.DOCUMENT_TYPE' | t"
+        [error]="error(stockForm.documentType)"
+        (blurred)="stockForm.documentType().markAsTouched()"
+      />
+      <fc-text-field
+        [formField]="stockForm.documentNumber"
+        autocomplete="off"
+        [label]="'WAREHOUSE.NEW.DOCUMENT_NUMBER' | t"
+        [error]="error(stockForm.documentNumber)"
+        (blurred)="stockForm.documentNumber().markAsTouched()"
+      />
+      <fc-text-field
+        type="date"
+        [formField]="stockForm.documentDate"
+        [label]="'WAREHOUSE.NEW.DOCUMENT_DATE' | t"
+        [error]="error(stockForm.documentDate)"
+        (blurred)="stockForm.documentDate().markAsTouched()"
+      />
+    </div>
+    <fc-textarea [formField]="stockForm.note" [rows]="3" [label]="'WAREHOUSE.NEW.NOTE' | t" [error]="error(stockForm.note)" (blurred)="stockForm.note().markAsTouched()" />
+  </fieldset>
+
+  <fc-movement-lines
+    [fields]="stockForm.lines"
+    [values]="model().lines"
+    [search]="productSearch()"
+    [pricing]="needsSupplier()"
+    [quantityLabel]="'WAREHOUSE.LINES.QUANTITY' | t"
+    [currency]="currency()"
+    (add)="addLine()"
+    (remove)="removeLine($event)"
+    (pick)="onPick($event)"
+    (merge)="onMerge($event)"
+  />
+
+  <fc-action-bar>
+    <button fc-button type="submit" [loading]="submitting()">{{ titleKey() | t }}</button>
+  </fc-action-bar>
+</form>

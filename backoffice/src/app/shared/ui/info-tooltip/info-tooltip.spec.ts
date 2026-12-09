@@ -401,6 +401,20 @@ describe('InfoTooltip', () => {
     Object.defineProperty(window, 'innerWidth', { value: originalWidth, configurable: true });
   });
 
+  it('measures again once the maximum width makes the text wrap on more lines', () => {
+    // The panel is taller once its maximum width is in place, as text that wraps again.
+    const offsetHeight = vi
+      .spyOn(HTMLElement.prototype, 'offsetHeight', 'get')
+      .mockImplementation(function (this: HTMLElement) {
+        return this.style.maxWidth === '' ? 120 : 240;
+      });
+    triggers()[0].click();
+    fixture.detectChanges();
+
+    expect(panels()[0].style.maxHeight).toBe('240px');
+    offsetHeight.mockRestore();
+  });
+
   it('ignores the scroll inside the panel and recomputes only for an external one', () => {
     triggers()[0].click();
     fixture.detectChanges();

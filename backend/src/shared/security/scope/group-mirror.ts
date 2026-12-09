@@ -364,11 +364,12 @@ function listGroupsCondition(groups: MirrorListGroups): Filter<Document> {
  * @param name `companies` or `places`.
  * @param groups Every group, or the listed ones (a non-empty list of at most {@link MAX_LIST_GROUPS} `ObjectId`s).
  * @param pipeline The stages of the list (see {@link GroupMirror.aggregate}).
+ * @param maxTimeMS Server-side time limit in milliseconds, {@link LIST_MAX_TIME_MS} by default.
  * @returns The documents, as the pipeline cuts them.
  * @throws {Error} If `name` is not a copy collection, the groups are not valid, or the pipeline is not allowed.
  * @throws {AppError} `SERVICE_UNAVAILABLE` when the read exceeds its time limit.
  */
-export async function readMirrorList(databases: Databases, name: MirrorCollection, groups: MirrorListGroups, pipeline: readonly Document[]): Promise<Document[]> {
+export async function readMirrorList(databases: Databases, name: MirrorCollection, groups: MirrorListGroups, pipeline: readonly Document[], maxTimeMS: number = LIST_MAX_TIME_MS): Promise<Document[]> {
   if (!MIRROR_COLLECTIONS.includes(name)) {
     throw new Error('Not a copy collection');
   }
@@ -378,7 +379,7 @@ export async function readMirrorList(databases: Databases, name: MirrorCollectio
   assertPipeline(pipeline, name, LIST_EXTRA_FIELDS);
   // Literal names: the collection registry check requires every collection name to be a string literal.
   const collection = name === 'companies' ? databases.common().collection('companies') : databases.common().collection('places');
-  return bounded(() => collection.aggregate([{ $match: listGroupsCondition(groups) }, ...pipeline], { maxTimeMS: LIST_MAX_TIME_MS }).toArray());
+  return bounded(() => collection.aggregate([{ $match: listGroupsCondition(groups) }, ...pipeline], { maxTimeMS }).toArray());
 }
 
 /**
@@ -573,7 +574,7 @@ export async function readPlaceSetups(principal: ScopeHolder, access: GroupAcces
 }
 
 /**
- * Reads the storages of one place of a group that the stock moves its goods in (step VS1): `storages[].id` and `storages[].cash` (the storage of the cash desks), and nothing else of the place. The place is looked up in the copies of the group, so a place of
+ * Reads the storages of one place of a group that the stock moves its goods in (step VS1): `storages[].id`, `storages[].cash` (the storage of the cash desks) and `storages[].name` (the reset of a storage asks for it again, step MG6), and nothing else of the place. The place is looked up in the copies of the group, so a place of
  * another group is simply not found. It is the only read of the copies that looks inside the storages for their flag.
  *
  * @param principal The authenticated caller.
@@ -591,7 +592,7 @@ export async function readPlaceCashStorages(principal: ScopeHolder, access: Grou
   return databases
     .common()
     .collection('places')
-    .findOne({ $and: [groupCondition(access.groupId), { _id: placeId }] }, { projection: { _id: 1, 'storages.id': 1, 'storages.cash': 1 }, maxTimeMS: LIST_MAX_TIME_MS });
+    .findOne({ $and: [groupCondition(access.groupId), { _id: placeId }] }, { projection: { _id: 1, 'storages.id': 1, 'storages.cash': 1, 'storages.name': 1 }, maxTimeMS: LIST_MAX_TIME_MS });
 }
 
 /**
@@ -616,6 +617,33 @@ export async function readPlaceRooms(principal: ScopeHolder, access: GroupAccess
       .common()
       .collection('places')
       .find({ $and: [groupCondition(access.groupId), { _id: { $in: [...placeIds] } }] }, { projection: { _id: 1, name: 1, companyId: 1, 'rooms.id': 1, 'rooms.name': 1 }, limit: placeIds.length, maxTimeMS: LIST_MAX_TIME_MS })
+      .toArray(),
+  );
+}
+
+/**
+ * Reads the points of sale of a group that the setup of the warehouse shows (step MG): of each place its `_id`, `name`, `companyId` and the `id`, `name` and `cash` of its storages, and nothing else. Only the places not in the trash that match the
+ * perimeter of the caller are returned, by name, and never more than `limit`.
+ *
+ * @param principal The authenticated caller.
+ * @param access A verified group access.
+ * @param databases Database accessor.
+ * @param perimeter The filter of the perimeter of the caller (`placesScopeFilter`).
+ * @param limit How many places at most (a positive integer).
+ * @returns The places, at most `limit`.
+ * @throws {Error} If the access was not issued by `requireGroupAccess` for the principal, or the limit is not a positive integer.
+ * @throws {AppError} `SERVICE_UNAVAILABLE` when the read exceeds its time limit.
+ */
+export async function readWarehousePlaces(principal: ScopeHolder, access: GroupAccess, databases: Databases, perimeter: Filter<Document>, limit: number): Promise<Document[]> {
+  assertVerifiedGroupAccess(principal, access);
+  if (!Number.isInteger(limit) || limit < 1) {
+    throw new Error('A read of the places of the warehouse needs a positive limit');
+  }
+  return bounded(() =>
+    databases
+      .common()
+      .collection('places')
+      .find({ $and: [groupCondition(access.groupId), perimeter, { trash: { $ne: true } }] }, { projection: { _id: 1, name: 1, companyId: 1, 'storages.id': 1, 'storages.name': 1, 'storages.cash': 1 }, sort: { name: 1, _id: 1 }, limit, maxTimeMS: LIST_MAX_TIME_MS })
       .toArray(),
   );
 }

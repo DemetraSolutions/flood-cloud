@@ -4,9 +4,11 @@ import type { Databases } from '../../db/databases.ts';
 import { LIST_MAX_TIME_MS } from '../../shared/http/list.ts';
 import { bounded } from '../../shared/security/scope/bounded.ts';
 import { groupDatabaseFor } from '../../shared/security/scope/group-access.ts';
+import { groupMirror } from '../../shared/security/scope/group-mirror.ts';
 import type { GroupAccess } from '../../shared/security/scope/group-access.ts';
 import type { AuthPrincipal } from '../../shared/security/scope/principal.ts';
 import { clearText } from '../contacts/contacts.document.ts';
+import { SALES_CSV_PROJECTION } from './sales.csv.ts';
 import { DETAIL_PROJECTION, ROW_PROJECTION } from './sales.mapper.ts';
 
 /** What the sales of a query add up to: how many, what they brought in and what was refunded of it. */
@@ -68,6 +70,36 @@ export interface SalesRepository {
    * @throws {AppError} `SERVICE_UNAVAILABLE` when the read exceeds its time limit.
    */
   operators(access: GroupAccess, ids: readonly ObjectId[]): Promise<Map<string, string>>;
+  /**
+   * A batch of sales for the CSV export (step DOC9a), the newest first (by date, then by id), with the fields of the file only.
+   *
+   * @param principal The authenticated caller.
+   * @param access Verified access to the group.
+   * @param filter The perimeter, the filters and the position of the batch, from `salesFilter`.
+   * @param limit How many sales to read.
+   * @throws {AppError} `SERVICE_UNAVAILABLE` when the read exceeds its time limit.
+   */
+  exportBatch(principal: AuthPrincipal, access: GroupAccess, filter: Filter<Document>, limit: number): Promise<Document[]>;
+  /**
+   * How many sales a query holds, counted up to `cap + 1` (the export is refused above its limit without counting the rest).
+   *
+   * @param principal The authenticated caller.
+   * @param access Verified access to the group.
+   * @param filter The perimeter and the filters, from `salesFilter`.
+   * @param cap The most the caller accepts.
+   * @throws {AppError} `SERVICE_UNAVAILABLE` when the read exceeds its time limit.
+   */
+  count(principal: AuthPrincipal, access: GroupAccess, filter: Filter<Document>, cap: number): Promise<number>;
+  /**
+   * The names of the companies, places and categories a batch of sales names (the copies of the common database for the first two, the product categories of the group for the last).
+   *
+   * @param principal The authenticated caller.
+   * @param access Verified access to the group.
+   * @param ids The ids of a batch, none gives no names without a read.
+   * @returns The name by hexadecimal id; the name of a category is its `name` (a text by language).
+   * @throws {AppError} `SERVICE_UNAVAILABLE` when the read exceeds its time limit.
+   */
+  names(principal: AuthPrincipal, access: GroupAccess, ids: { readonly companies: readonly ObjectId[]; readonly places: readonly ObjectId[]; readonly categories: readonly ObjectId[] }): Promise<{ readonly companies: Map<string, string>; readonly places: Map<string, string>; readonly categories: Map<string, Document> }>;
 }
 
 /** `$cond` that keeps a number the aggregation can add (not a text, a `NaN` or an infinity) and gives `0` for any other value. */
@@ -80,9 +112,9 @@ function finite(expression: string): Document {
   };
 }
 
-/** The sum of the amounts returned by the refunds of a sale (`refund[].returnedGoodsValue.priceTaxed`), `0` when `refund` is not a list. */
+/** The sum of the amounts returned by the refunds of a sale (`refund[].returnedGoodsValue.priceTaxed`) that were not canceled (`canceled: true` no longer counts, as in the detail), `0` when `refund` is not a list. */
 const REFUNDED_OF_SALE: Document = {
-  $reduce: { input: { $cond: [{ $isArray: '$refund' }, '$refund', []] }, initialValue: 0, in: { $add: ['$$value', finite('$$this.returnedGoodsValue.priceTaxed')] } },
+  $reduce: { input: { $cond: [{ $isArray: '$refund' }, '$refund', []] }, initialValue: 0, in: { $add: ['$$value', { $cond: [{ $eq: ['$$this.canceled', true] }, 0, finite('$$this.returnedGoodsValue.priceTaxed')] }] } },
 };
 
 /**
@@ -109,6 +141,29 @@ export function createSalesRepository(databases: Databases): SalesRepository {
           .toArray(),
       );
       return found === undefined ? { count: 0, gross: 0, refunded: 0 } : { count: found['count'] as number, gross: found['gross'] as number, refunded: found['refunded'] as number };
+    },
+
+    exportBatch: (principal, access, filter, limit) => bounded(() => sales(principal, access).find(filter, { projection: { ...SALES_CSV_PROJECTION }, sort: { date: -1, _id: -1 }, limit, maxTimeMS: LIST_MAX_TIME_MS }).toArray()),
+
+    count: (principal, access, filter, cap) => bounded(() => sales(principal, access).countDocuments(filter, { limit: cap + 1, maxTimeMS: LIST_MAX_TIME_MS })),
+
+    names: async (principal, access, ids) => {
+      const mirrored = async (collection: 'companies' | 'places', wanted: readonly ObjectId[]): Promise<Map<string, string>> => {
+        if (wanted.length === 0) {
+          return new Map();
+        }
+        const found = await bounded(() => groupMirror(principal, access, databases, collection).find({ _id: { $in: [...wanted] } }, { projection: { name: 1 }, limit: wanted.length, maxTimeMS: LIST_MAX_TIME_MS }));
+        return new Map(found.flatMap((entry) => (typeof entry['name'] === 'string' && entry['name'] !== '' ? [[(entry['_id'] as ObjectId).toHexString(), entry['name']] as [string, string]] : [])));
+      };
+      const categories = async (): Promise<Map<string, Document>> => {
+        if (ids.categories.length === 0) {
+          return new Map();
+        }
+        const found = await bounded(() => groupDatabaseFor(principal, access, databases).collection('products_categories').find({ _id: { $in: [...ids.categories] } }, { projection: { name: 1 }, limit: ids.categories.length, maxTimeMS: LIST_MAX_TIME_MS }).toArray());
+        return new Map(found.map((entry): [string, Document] => [(entry['_id'] as ObjectId).toHexString(), entry]));
+      };
+      const [companies, places, kinds] = await Promise.all([mirrored('companies', ids.companies), mirrored('places', ids.places), categories()]);
+      return { companies, places, categories: kinds };
     },
 
     findOne: (principal, access, filter) => bounded(() => sales(principal, access).findOne(filter, { projection: { ...DETAIL_PROJECTION }, maxTimeMS: LIST_MAX_TIME_MS })),

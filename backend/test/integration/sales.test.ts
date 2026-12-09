@@ -97,7 +97,7 @@ const salesOfGroup = (): Document[] => [
   sale(6, { date: day('05T10:00:00.000'), finalTotalCheckout: 50, fiscalState: 'canceled' }),
   sale(7, { date: day('04T10:00:00.000'), finalTotalCheckout: 40, fiscalState: 'refunded', refund: [{ returnedGoodsValue: { priceTaxed: 15 }, fiscalReceiptInfo: { date: day('05T08:00:00.000'), reportNumber: 3, number: 9, amount: 15 } }] }),
   sale(8, { date: day('03T10:00:00.000'), finalTotalCheckout: 20, receiptType: 'charge', status: 'invoiced' }),
-  sale(10, { date: day('02T10:00:00.000'), finalTotalCheckout: 'abc', fiscalState: 'refunded', refund: [{ returnedGoodsValue: { priceTaxed: 'x' } }, { returnedGoodsValue: { priceTaxed: 2 }, fiscalReceiptInfo: { reportNumber: 4, number: 1 } }, 'junk', { returnedGoodsValue: { priceTaxed: NaN } }] }),
+  sale(10, { date: day('02T10:00:00.000'), finalTotalCheckout: 'abc', fiscalState: 'refunded', refund: [{ returnedGoodsValue: { priceTaxed: 'x' } }, { returnedGoodsValue: { priceTaxed: 2 }, fiscalReceiptInfo: { reportNumber: 4, number: 1 } }, 'junk', { returnedGoodsValue: { priceTaxed: NaN } }, { canceled: true, returnedGoodsValue: { priceTaxed: 100 } }] }),
   sale(14, { date: day('01T10:00:00.000'), finalTotalCheckout: 3, placeId: p3 }),
   sale(13, { date: new Date('2025-01-01T10:00:00.000Z'), finalTotalCheckout: 5 }),
   sale(11, { date: undefined, finalTotalCheckout: 9999 }),
@@ -172,8 +172,12 @@ describe('GET /v1/groups/{groupId}/sales', () => {
       cashDesk: 'Cassa 1',
       operator: { id: hex(g().sa), name: 'Name003 Surname003' },
       table: 'T1',
+      room: null,
       customer: { id: hex(contactA), displayName: 'Acme Srl' },
+      invoiceable: false,
+      version: reply.body.data[0].version,
     });
+    assert.match(reply.body.data[0].version, /^[A-Za-z0-9_-]{43}$/);
     const text = JSON.stringify(reply.body);
     for (const secret of [...SECRETS, 'lotteryId', 'delivery', 'posTerminalId', 'products', 'email', 'address', 'companyData']) {
       assert.ok(!text.includes(secret), secret);
@@ -187,7 +191,7 @@ describe('GET /v1/groups/{groupId}/sales', () => {
     assert.deepEqual([byId.get(hex(sid(3)))!.receiptType, byId.get(hex(sid(3)))!.unpaid], ['invoice', 5]);
     assert.deepEqual([byId.get(hex(sid(6)))!.fiscalState, byId.get(hex(sid(7)))!.fiscalState, byId.get(hex(sid(7)))!.refunds, byId.get(hex(sid(8)))!.receiptType, byId.get(hex(sid(8)))!.invoiced], ['canceled', 'refunded', [{ report: 3, number: 9 }], 'charge', true]);
     // Broken amounts and refunds are read as zero and as what they have.
-    assert.deepEqual([byId.get(hex(sid(10)))!.total, byId.get(hex(sid(10)))!.refunds], [0, [{ report: null, number: null }, { report: 4, number: 1 }, { report: null, number: null }]]);
+    assert.deepEqual([byId.get(hex(sid(10)))!.total, byId.get(hex(sid(10)))!.refunds], [0, [{ report: null, number: null }, { report: 4, number: 1 }, { report: null, number: null }, { report: null, number: null }]]);
   });
 
   it('shows the sales that are not fiscal only when asked, and never the split tables', async () => {
@@ -396,7 +400,9 @@ describe('GET /v1/groups/{groupId}/sales/{saleId}', () => {
       cashDesk: 'Cassa 1',
       operator: { id: hex(g().sa), name: 'Name003 Surname003' },
       table: 'T1',
+      room: null,
       customer: { id: hex(contactA), displayName: 'Acme Srl' },
+      invoiceable: false,
       products: [
         { productId: hex(fixtureId('country', 1)), code: 'PZ', name: 'Pizza it', quantity: 2, unitPrice: 4, discount: 0, variants: '+ Extra x2, - Cipolla', index: 0, returned: 0 },
         { productId: null, code: null, name: 'Libero', quantity: 1, unitPrice: 2, discount: 0, variants: null, index: 1, returned: 0 },
@@ -440,7 +446,8 @@ describe('GET /v1/groups/{groupId}/sales/{saleId}', () => {
     assert.deepEqual([refunded.fiscalState, refunded.refunds], ['refunded', [{ report: 3, number: 9, date: '2026-05-05T08:00:00.000Z', amount: 15, canceled: false }]]);
     // The broken sale reads as what it has.
     const broken = (await call(g().sa, 'GET', `${base()}/${hex(sid(10))}`)).body.data;
-    assert.deepEqual([broken.total, broken.refunds.map((refund: { amount: number }) => refund.amount), broken.products, broken.note], [0, [0, 2, 0], [], null]);
+    assert.deepEqual([broken.total, broken.refunds.map((refund: { amount: number }) => refund.amount), broken.products, broken.note], [0, [0, 2, 0, 100], [], null]);
+    // The canceled refund of that sale (100) is shown in the detail but counted nowhere: the summary of the sales counts only the refunds that were not canceled.
   });
 
   it('shows the check, the anomalies, the invoice with its state of sending read from the document, and what was already returned', async () => {

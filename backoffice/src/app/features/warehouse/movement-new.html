@@ -1,0 +1,57 @@
+<fc-page-header [heading]="'WAREHOUSE.NEW.TITLE' | t" helpId="warehouse-movements-new">
+  <ng-container fcPageActions>
+    <a fc-button variant="secondary" [routerLink]="listRoute()">{{ 'WAREHOUSE.BACK' | t }}</a>
+  </ng-container>
+</fc-page-header>
+<p class="hint">{{ 'WAREHOUSE.NEW.HINT' | t }}</p>
+
+@if (failed()) {
+  <fc-error-state
+    [title]="'WAREHOUSE.NEW.LOAD_ERROR' | t"
+    [message]="errorMessage()"
+    [requestId]="loadError()?.requestId ?? null"
+    (retry)="reload()"
+  />
+} @else if (loading()) {
+  <p class="hint" role="status">{{ 'WAREHOUSE.NEW.LOADING' | t }}</p>
+} @else if (places().length === 0) {
+  <p class="hint" role="status">{{ 'WAREHOUSE.NEW.NO_PLACES' | t }}</p>
+} @else {
+  <fc-tab-list [label]="'WAREHOUSE.NEW.TABS' | t" [tabs]="tabs()" idPrefix="new" [active]="current()" (activeChange)="onTab($event)" />
+
+  @if (visited().has('load')) {
+    <section id="new-panel-load" role="tabpanel" aria-labelledby="new-tab-load" [hidden]="current() !== 'load'">
+      <fc-stock-form #form [groupId]="groupId()" type="L" [places]="places()" [rules]="rules()" [currency]="currency()" />
+    </section>
+  }
+  @if (visited().has('unload')) {
+    <section id="new-panel-unload" role="tabpanel" aria-labelledby="new-tab-unload" [hidden]="current() !== 'unload'">
+      <fc-stock-form #form [groupId]="groupId()" type="D" [places]="places()" [rules]="rules()" [currency]="currency()" />
+    </section>
+  }
+  @if (visited().has('adjust')) {
+    <section id="new-panel-adjust" role="tabpanel" aria-labelledby="new-tab-adjust" [hidden]="current() !== 'adjust'">
+      <fc-adjust-form #form [groupId]="groupId()" [places]="places()" [currency]="currency()" />
+    </section>
+  }
+  @if (visited().has('transfer')) {
+    <section id="new-panel-transfer" role="tabpanel" aria-labelledby="new-tab-transfer" [hidden]="current() !== 'transfer'">
+      <fc-transfer-form #form [groupId]="groupId()" [places]="places()" [currency]="currency()" />
+    </section>
+  }
+  @if (visited().has('production')) {
+    <section id="new-panel-production" role="tabpanel" aria-labelledby="new-tab-production" [hidden]="current() !== 'production'">
+      <fc-production-form #form [groupId]="groupId()" [places]="places()" />
+    </section>
+  }
+}
+
+<fc-confirm-dialog
+  [heading]="'WAREHOUSE.LEAVE.TITLE' | t"
+  [message]="'WAREHOUSE.LEAVE.MESSAGE' | t"
+  [confirmLabel]="'WAREHOUSE.LEAVE.CONFIRM' | t"
+  [danger]="true"
+  [open]="leave.open()"
+  (openChange)="leave.stay()"
+  (confirmed)="leave.leave()"
+/>

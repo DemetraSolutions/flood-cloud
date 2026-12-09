@@ -1,0 +1,80 @@
+<form class="filters" role="search" novalidate (submit)="$event.preventDefault()">
+  <fc-text-field
+    type="date"
+    [label]="'WAREHOUSE.FILTER.FROM' | t"
+    [value]="from()"
+    [error]="periodError()"
+    (valueChange)="choose('from', $event)"
+  />
+  <fc-text-field type="date" [label]="'WAREHOUSE.FILTER.TO' | t" [value]="to()" (valueChange)="choose('to', $event)" />
+  <fc-select
+    [label]="'WAREHOUSE.FILTER.TYPE' | t"
+    [placeholder]="'WAREHOUSE.FILTER.ALL_TYPES' | t"
+    [options]="typeOptions()"
+    [value]="value('type')"
+    (valueChange)="choose('type', $event)"
+  />
+  @if (ruleOptions(); as rules) {
+    <fc-select
+      [label]="'WAREHOUSE.FILTER.RULE' | t"
+      [placeholder]="'WAREHOUSE.FILTER.ALL_RULES' | t"
+      [options]="rules"
+      [value]="value('ruleId')"
+      (valueChange)="choose('ruleId', $event)"
+    />
+  }
+  @if (companyOptions(); as companies) {
+    <fc-select
+      [label]="'WAREHOUSE.FILTER.COMPANY' | t"
+      [placeholder]="'WAREHOUSE.FILTER.ALL_COMPANIES' | t"
+      [options]="companies"
+      [value]="value('companyId')"
+      (valueChange)="choose('companyId', $event)"
+    />
+  }
+  <fc-select
+    [label]="'WAREHOUSE.FILTER.PLACE' | t"
+    [placeholder]="'WAREHOUSE.FILTER.ALL_PLACES' | t"
+    [options]="placeOptions()"
+    [value]="value('placeId')"
+    (valueChange)="choose('placeId', $event)"
+  />
+  <fc-select
+    [label]="'WAREHOUSE.FILTER.STORAGE' | t"
+    [placeholder]="'WAREHOUSE.FILTER.ALL_STORAGES' | t"
+    [hint]="value('placeId') === '' ? ('WAREHOUSE.FILTER.STORAGE_HINT' | t) : null"
+    [options]="storageOptions()"
+    [disabled]="value('placeId') === ''"
+    [value]="value('storageId')"
+    (valueChange)="choose('storageId', $event)"
+  />
+  @if (supplierSearch(); as searchSuppliers) {
+    <fc-search-combobox
+      [label]="'WAREHOUSE.FILTER.SUPPLIER' | t"
+      [value]="value('supplierId')"
+      [valueLabel]="supplierName()"
+      [search]="searchSuppliers"
+      [placeholder]="'WAREHOUSE.FILTER.ALL_SUPPLIERS' | t"
+      [clearLabel]="'WAREHOUSE.FILTER.CLEAR_SUPPLIER' | t"
+      (choice)="pick('supplierId', $event)"
+    />
+  }
+  @if (productSearch(); as searchProducts) {
+    <fc-search-combobox
+      [label]="'WAREHOUSE.FILTER.PRODUCT' | t"
+      [value]="value('productId')"
+      [valueLabel]="productName()"
+      [search]="searchProducts"
+      [placeholder]="'WAREHOUSE.FILTER.ALL_PRODUCTS' | t"
+      [clearLabel]="'WAREHOUSE.FILTER.CLEAR_PRODUCT' | t"
+      (choice)="pick('productId', $event)"
+    />
+  }
+  <fc-select
+    [label]="'WAREHOUSE.FILTER.ORIGIN' | t"
+    [placeholder]="'WAREHOUSE.FILTER.ALL_ORIGINS' | t"
+    [options]="originOptions()"
+    [value]="value('origin')"
+    (valueChange)="choose('origin', $event)"
+  />
+</form>

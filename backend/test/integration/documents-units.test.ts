@@ -9,7 +9,7 @@ import { csvFileName, createDocumentsController } from '../../src/modules/docume
 import { CSV_BOM, CSV_COLUMNS, csvHeader, csvLines, referencedIds } from '../../src/modules/documents/documents.csv.ts';
 import { documentsConditions, documentsFilter, isFiscalType } from '../../src/modules/documents/documents.filters.ts';
 import { DOCUMENTS_CUSTOMER_INDEX, DOCUMENTS_IDEMPOTENCY_INDEX, DOCUMENTS_INDEX_RETRY_MS, DOCUMENTS_LIST_INDEX, createDocumentsIndexGuard, createDocumentsIndexes, createIdempotencyIndex } from '../../src/modules/documents/documents.indexes.ts';
-import { DOCUMENT_MAX_LINES, documentDetail, documentRow, linkOf, operatorIdsOf } from '../../src/modules/documents/documents.mapper.ts';
+import { DOCUMENT_MAX_LINES, documentDetail, documentRow, linkOf, operatorIdsOf, productIdsOf } from '../../src/modules/documents/documents.mapper.ts';
 import { MAX_QUEUE_ERROR_IDS, createDocumentsQueue } from '../../src/modules/documents/documents.queue.ts';
 import { createDocumentsRepository } from '../../src/modules/documents/documents.repository.ts';
 import { createDocumentsService } from '../../src/modules/documents/documents.service.ts';
@@ -126,6 +126,11 @@ describe('the repository', () => {
     const access = await accessOf();
     assert.deepEqual([...(await repository.placeNames(principal(), access, []))], []);
     assert.deepEqual([...(await repository.categoryNames(principal(), access, []))], []);
+    assert.deepEqual([...(await repository.genericProducts(principal(), access, []))], []);
+    const generic = new ObjectId();
+    const plain = new ObjectId();
+    await ctx.databases.group(group, 'cluster0').collection('products').insertMany([{ _id: generic, generic: true }, { _id: plain }]);
+    assert.deepEqual([...(await repository.genericProducts(principal(), access, [generic, plain, new ObjectId()]))], [hex(generic)]);
     await ctx.databases.group(group, 'cluster0').collection('products_categories').insertOne({ _id: categoryId, name: { it: 'Bevande' } });
     assert.deepEqual([...(await repository.categoryNames(principal(), access, [categoryId, new ObjectId()]))].map(([id, found]) => [id, found['name']]), [[hex(categoryId), { it: 'Bevande' }]]);
     await ctx.databases.common().collection('places').insertMany([{ _id: p1, groupId: group, name: 'Bar Centro' }, { _id: p2, groupId: group, name: '' }, { _id: new ObjectId(), groupId: other, name: 'Of another group' }]);
@@ -324,6 +329,53 @@ describe('the mapper', () => {
     const row = documentRow({ _id: did(1), type: 'invoice', prefixSuffix: 'x'.repeat(80), counterpart: { _id: contactA }, userId: fixtureId('user', 3) }, new Map([[hex(fixtureId('user', 3)), 'Op']]), new Set([hex(did(1))]));
     assert.deepEqual([row.prefixSuffix!.length, row.customer, row.operator, row.flags.queueError], [50, { id: hex(contactA), displayName: null }, { id: hex(fixtureId('user', 3)), name: 'Op' }, true]);
     assert.deepEqual(operatorIdsOf([{ userId: fixtureId('user', 3) }, { userId: fixtureId('user', 3) }, { userId: 'zz' }, {}]).map(hex), [hex(fixtureId('user', 3))]);
+  });
+
+  it('gives back what the body of a replacement takes: the credit lines, the carrier, the choices and the flags of the lines', () => {
+    const generics = new Set([hex(did(8))]);
+    const extras = { operators: new Map<string, string>(), language: 'it', issues: null, original: null, creditNotes: [], lastError: null, saleVisible: true, genericProductIds: generics };
+    const credit = documentDetail({ _id: did(1), type: 'credit-note', floodCloud: { credit: { lines: [{ index: 2, quantity: -1 }, { index: 'x', quantity: 1 }, { index: 3 }, 5], loadStock: false } } }, extras);
+    assert.deepEqual(credit.credit, { lines: [{ index: 2, qt: -1 }], loadStock: false });
+    assert.deepEqual(documentDetail({ _id: did(1), type: 'credit-note', floodCloud: { credit: { lines: [] } } }, extras).credit, { lines: [], loadStock: true });
+    assert.equal(documentDetail({ _id: did(1), type: 'credit-note', floodCloud: { credit: { loadStock: true } } }, extras).credit, null);
+    assert.equal(documentDetail({ _id: did(1), type: 'credit-note' }, extras).credit, null);
+    assert.equal(documentDetail({ _id: did(1), type: 'invoice', floodCloud: { credit: { lines: [] } } }, extras).credit, null);
+    const body = documentDetail(
+      {
+        _id: did(1),
+        type: 'invoice',
+        XML: {
+          FatturaElettronicaBody: {
+            DatiGenerali: {
+              DatiTrasporto: {
+                DatiAnagraficiVettore: { IdFiscaleIVA: { IdPaese: 'IT', IdCodice: '1' }, CodiceFiscale: 'RSSMRA80A01H501U', Anagrafica: { Nome: 'Carlo', Cognome: 'Verdi', Titolo: 'Dott', CodEORI: 'IT12345678901234' }, NumeroLicenzaGuida: 'L1' },
+                DataInizioTrasporto: new Date('2026-11-26T08:00:00.000Z'),
+                DataOraRitiro: '2026-11-26T08:00:00',
+                IndirizzoResa: { Indirizzo: 'Via A' },
+                NumeroColli: 'x',
+              },
+            },
+          },
+        },
+      },
+      extras,
+    );
+    assert.deepEqual(body.xml.transport!.body, {
+      carrier: { countryCode: 'IT', vatNumber: '1', taxCode: 'RSSMRA80A01H501U', firstName: 'Carlo', lastName: 'Verdi', title: 'Dott', eori: 'IT12345678901234', licenseNumber: 'L1' },
+      pickupAt: '2026-11-26T08:00:00',
+      startDate: '2026-11-26',
+      deliveryAddress: { street: 'Via A' },
+    });
+    assert.equal(documentDetail({ _id: did(1), type: 'invoice', XML: { FatturaElettronicaBody: { DatiGenerali: { DatiTrasporto: { Foo: 1 } } } } }, extras).xml.transport!.body, null);
+    const lines = documentDetail({ _id: did(1), type: 'delivery', records: [{ _id: did(8), qt: 1, name: 'x' }, { _id: did(9), qt: 1, name: 'y', price: { listId: 'pl1' } }, { name: 'z', qt: 1, timestampId: 'T-1', price: { taxData: { id: 't22' } } }, 7] }, extras).lines;
+    assert.deepEqual(lines.map((line) => [line.generic, line.taxId, line.timestampId]), [[true, null, null], [false, null, null], [false, 't22', 'T-1'], [false, null, null]]);
+    assert.deepEqual(productIdsOf({ records: [{ _id: did(8) }, { _id: did(8) }, { _id: 'x' }, 3, {}] }), [did(8)]);
+    assert.deepEqual(productIdsOf({}), []);
+    const order = documentDetail({ _id: did(1), type: 'order', customerType: 1, storageId: did(5), useLoadMeasureUnit: true, records: [{ qt: 1, name: 'a' }, { qt: 1, name: 'b', price: { listId: 'pl9' } }], floodCloud: { warehouseRuleId: 'R1' } }, extras);
+    assert.deepEqual(order.edit, { customerType: 'private', priceListId: 'pl9', storageId: hex(did(5)), warehouseRuleId: 'R1', useLoadMeasureUnit: true });
+    const invoice = documentDetail({ _id: did(1), type: 'invoice', customerType: 2, floodCloud: { warehouseRuleId: 'R1' } }, { ...extras, warehouseRuleId: 'R2' });
+    assert.deepEqual([invoice.edit.customerType, invoice.edit.warehouseRuleId, invoice.edit.useLoadMeasureUnit, invoice.edit.storageId], ['company', 'R2', null, null]);
+    assert.deepEqual(documentDetail({ _id: did(1), type: 'estimate', customerType: 3, storageId: did(5), floodCloud: { warehouseRuleId: 'R1' } }, extras).edit, { customerType: null, priceListId: null, storageId: null, warehouseRuleId: null, useLoadMeasureUnit: null });
   });
 
   it('reads junk values of a detail as missing, cuts the lines, and reads a block of the XML given as one object or as a list', () => {

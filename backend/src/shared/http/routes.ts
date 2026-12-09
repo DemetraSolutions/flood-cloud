@@ -70,14 +70,14 @@ export interface UserAuth {
  * The only path parameters a store route may have: the ids of the entries it reads or writes (the catalog `/store-context/catalog/products/:productId`, the contacts and the loyalty cards). The builder checks each one is the text of
  * an id before anything else of the route runs; the group, the company and the place are never a parameter, they come from the store key.
  */
-export const STORE_PATH_PARAMETERS = Object.freeze(['productId', 'categoryId', 'brandId', 'attributeGroupId', 'contactId', 'cardId', 'saleId', 'documentId'] as const);
+export const STORE_PATH_PARAMETERS = Object.freeze(['productId', 'categoryId', 'brandId', 'attributeGroupId', 'contactId', 'cardId', 'saleId', 'documentId', 'movementId'] as const);
 
 /**
  * The path parameters of a store route that are text, not ids: the code of a loyalty card (`/store-context/contacts/:contactId/fidelity-cards/:code/points-adjustments`) and the id of a table (`/store-context/table-states/:tableId`, a short text of
- * lower case letters and digits the legacy generates, with an optional suffix of a subtable). A route that has one **declares** it, with the schema
+ * lower case letters and digits the legacy generates, with an optional suffix of a subtable) and the ids the till makes of a cash shift and of a work shift (`/store-context/shifts/:shiftId`, `/store-context/workshifts/:workshiftId`, step DOC10a). A route that has one **declares** it, with the schema
  * that judges it, in `text` of its auth: the builder validates it (`422` with the name of the parameter) next to the ids, before the body is read, and refuses at start-up a text parameter in the path that has no schema declared.
  */
-export const STORE_TEXT_PATH_PARAMETERS = Object.freeze(['code', 'tableId'] as const);
+export const STORE_TEXT_PATH_PARAMETERS = Object.freeze(['code', 'tableId', 'shiftId', 'workshiftId'] as const);
 
 /** A text path parameter a store route may declare. */
 export type StoreTextParameter = (typeof STORE_TEXT_PATH_PARAMETERS)[number];

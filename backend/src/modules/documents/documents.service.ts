@@ -16,7 +16,7 @@ import type { CsvNames } from './documents.csv.ts';
 import { HANDLED_TYPES, documentsFilter, isFiscalType } from './documents.filters.ts';
 import { either } from '../sales/sales.filters.ts';
 import type { DocumentsIndexGuard } from './documents.indexes.ts';
-import { ROW_PROJECTION, documentDetail, documentRow, operatorIdsOf } from './documents.mapper.ts';
+import { ROW_PROJECTION, documentDetail, documentRow, gatheredSaleIdsOf, operatorIdsOf, productIdsOf } from './documents.mapper.ts';
 import type { DocumentDetail, DocumentRow } from './documents.mapper.ts';
 import type { DocumentsQueue } from './documents.queue.ts';
 import type { DocumentsRepository } from './documents.repository.ts';
@@ -200,8 +200,29 @@ export function createDocumentsService(deps: DocumentsDeps): DocumentsService {
     return sale !== null && (nonFiscal === 'include' || !isNonFiscalSale(sale));
   };
 
+  /** The sales an invoice gathered that its detail may not name: the ones that are not fiscal, unless the UM mode is active. Reads nothing with the UM mode or when the invoice gathered no sale. */
+  const hiddenSalesOf = async (principal: AuthPrincipal, access: GroupAccess, document: Document, nonFiscal: NonFiscalMode): Promise<ReadonlySet<string>> => {
+    // The ids are hexadecimal texts (`idOf`).
+    const ids = gatheredSaleIdsOf(document);
+    return nonFiscal === 'include' || ids.length === 0 ? new Set<string>() : repository.nonFiscalSales(principal, access, ids.map((id) => ObjectId.createFromHexString(id)));
+  };
+
   /** The language of the user. */
   const languageOf = async (principal: AuthPrincipal): Promise<string | null> => (await users.findById(principal.userId))?.user.language ?? null;
+
+  /**
+   * The warehouse rule an invoice moved with, which its sale keeps; `undefined` for another document, when the sale has none, and when the sale is not visible to the caller (`saleVisibleOf`: the rule would tell that a sale that is not fiscal exists; such an invoice is
+   * never replaced anyway).
+   */
+  const ruleOfInvoice = async (principal: AuthPrincipal, access: GroupAccess, document: Document, saleVisible: boolean): Promise<string | undefined> => {
+    if (document['type'] !== 'invoice' || !saleVisible) {
+      return undefined;
+    }
+    // A visible sale has a valid id (`saleVisibleOf`).
+    const saleId = ObjectId.createFromHexString(idOf(document['saleId'])!);
+    const ruleId = ((await repository.saleOfInvoice(principal, access, saleId))?.['floodCloud'] as { readonly warehouse?: { readonly ruleId?: unknown } } | undefined)?.warehouse?.ruleId;
+    return typeof ruleId === 'string' && ruleId !== '' ? ruleId : undefined;
+  };
 
   /** The document, whole, and its detail. */
   const load = async (principal: AuthPrincipal, access: GroupAccess, id: ObjectId, nonFiscal: NonFiscalMode): Promise<{ readonly document: Document; readonly detail: DocumentDetail }> => {
@@ -210,7 +231,7 @@ export function createDocumentsService(deps: DocumentsDeps): DocumentsService {
       throw new AppError('NOT_FOUND');
     }
     const fiscal = isFiscalType(document['type']);
-    const [names, language, lastError, state, originals, creditNotes, saleVisible] = await Promise.all([
+    const [names, language, lastError, state, originals, creditNotes, saleVisible, hiddenSaleIds] = await Promise.all([
       operators.operators(access, operatorIdsOf([document])),
       languageOf(principal),
       fiscal ? queue.lastError(principal, access, id) : Promise.resolve(null),
@@ -218,12 +239,14 @@ export function createDocumentsService(deps: DocumentsDeps): DocumentsService {
       originalsOf(principal, access, [document]),
       document['type'] === 'invoice' ? repository.creditNotes(principal, access, { $and: [salesPerimeter(principal.scope), { type: 'credit-note', fromDocumentId: either(id) }] }) : Promise.resolve([]),
       saleVisibleOf(principal, access, document, nonFiscal),
+      hiddenSalesOf(principal, access, document, nonFiscal),
     ]);
     const original = originalOf(document, originals);
+    const [genericProductIds, warehouseRuleId] = await Promise.all([repository.genericProducts(principal, access, productIdsOf(document)), ruleOfInvoice(principal, access, document, saleVisible)]);
     // A document that is not queued has no progressive of sending and will not get one: its absence is not an anomaly of the document.
     const queuedStatus = document['sendStatus'] !== undefined && document['sendStatus'] !== null && document['sendStatus'] !== 'notQueued';
     const built = fiscal ? buildInvoice(document, original, romeDay(now()), { provisionalProgressive: !queuedStatus }) : null;
-    return { document, detail: documentDetail(document, { operators: names, language, issues: built === null ? null : { buildable: built.ok, list: built.issues }, original, creditNotes, lastError, saleVisible, actions: documentActionsOf(document, state, new Date(now())) }) };
+    return { document, detail: documentDetail(document, { operators: names, language, issues: built === null ? null : { buildable: built.ok, list: built.issues }, original, creditNotes, lastError, saleVisible, hiddenSaleIds, actions: documentActionsOf(document, state, new Date(now()), access.features.warehouse), genericProductIds, ...(warehouseRuleId === undefined ? {} : { warehouseRuleId }) }) };
   };
 
   return {

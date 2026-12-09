@@ -3,7 +3,7 @@ import type { ManualIndex } from '../../features/manual/manual.types';
 import { flattenDictionary } from '../i18n/dictionary';
 import { SEARCH_ENTRIES } from '../search/search-entries';
 import { manualTargetProblem } from './manual-target';
-import { helpKeyPrefix, QUICK_HELP, quickHelp, REQUIRES_QUICK_HELP } from './quick-help';
+import { helpKeyPrefix, HELPS_WITHOUT_ENTRY, QUICK_HELP, quickHelp, REQUIRES_QUICK_HELP } from './quick-help';
 
 const dictionary = flattenDictionary(
   JSON.parse(readFileSync(`${process.cwd()}/public/i18n/it.json`, 'utf8')),
@@ -43,7 +43,9 @@ describe('quick help (golden rule)', () => {
   });
 
   it('only has helps bound to real search entries', () => {
-    expect(Object.keys(QUICK_HELP).filter((id) => !entryIds.has(id))).toEqual([]);
+    expect(
+      Object.keys(QUICK_HELP).filter((id) => !entryIds.has(id) && !HELPS_WITHOUT_ENTRY.has(id)),
+    ).toEqual([]);
     expect([...REQUIRES_QUICK_HELP].filter((id) => !entryIds.has(id))).toEqual([]);
   });
 

@@ -156,6 +156,8 @@ export interface Config {
   readonly rateLimitStoreSalesWritePerStore: number;
   /** Writes of the state of the tables (the bill of a table, its deletion) allowed to a store key per minute (`RATE_LIMIT_STORE_TABLE_STATES_WRITE_PER_STORE`): a till sends the bill again after every operation on a table. */
   readonly rateLimitStoreTableStatesWritePerStore: number;
+  /** Writes of the warehouse (manual load or unload, correction, transfer) allowed to a store key per minute (`RATE_LIMIT_STORE_WAREHOUSE_WRITE_PER_STORE`, step MG8): a budget of its own, apart from the catalog and the sales. */
+  readonly rateLimitStoreWarehouseWritePerStore: number;
   /** Creations of invoices (sales of type `invoice`) allowed to a store key per minute (`RATE_LIMIT_STORE_INVOICES_PER_STORE`): every invoice takes a number and may go to the send queue. */
   readonly rateLimitStoreInvoicesPerStore: number;
   /** Invoices a store key may create in a UTC day before an alert is raised (`STORE_INVOICE_ALERT_PER_DAY`). Nothing is refused. */
@@ -188,6 +190,24 @@ export interface Config {
   readonly rateLimitUnauthenticatedPublicPerIp: number;
   /** Seconds between two writes of the usage counters of the public API (`PUBLIC_API_USAGE_FLUSH_SECONDS`). */
   readonly publicApiUsageFlushSeconds: number;
+  /** Movements deleted per block by the reset of a storage (`WAREHOUSE_RESET_BATCH_SIZE`). */
+  readonly warehouseResetBatchSize: number;
+  /** Products whose stock the reset of a storage recomputes per block (`WAREHOUSE_RESET_STOCK_BATCH_SIZE`). */
+  readonly warehouseResetStockBatchSize: number;
+  /** Milliseconds the reset of a storage waits between two blocks (`WAREHOUSE_RESET_PAUSE_MS`). */
+  readonly warehouseResetPauseMs: number;
+  /** Consecutive failed attempts of a block (the confirmation of an inventory, the recomputation of the stock of a storage reset) before the job goes to `failed` (`WAREHOUSE_INVENTORY_MAX_ATTEMPTS`). */
+  readonly warehouseInventoryMaxAttempts: number;
+  /** Seconds between two polls of the background jobs of the groups (`GROUP_JOBS_POLL_SECONDS`). */
+  readonly groupJobsPollSeconds: number;
+  /** Seconds a background job holds its lease; renewed after every block (`GROUP_JOBS_LEASE_SECONDS`). */
+  readonly groupJobsLeaseSeconds: number;
+  /** Consecutive `later` outcomes or failures of a background job pointer after which it is put in quarantine (`GROUP_JOBS_QUARANTINE_AFTER`). */
+  readonly groupJobsQuarantineAfter: number;
+  /** Seconds a pointer in quarantine is left alone (`GROUP_JOBS_QUARANTINE_SECONDS`). */
+  readonly groupJobsQuarantineSeconds: number;
+  /** Writes of the warehouse per minute allowed to a user (`RATE_LIMIT_WAREHOUSE_WRITE_PER_USER`): movements, cancellations, corrections, transfers, productions, counts of an inventory, its creation and confirmation, the supplier orders of a reorder. */
+  readonly rateLimitWarehouseWritePerUser: number;
   /** CSV exports of the diagnostics per minute allowed to a user (`RATE_LIMIT_DIAGNOSTICS_EXPORT_PER_USER`). */
   readonly rateLimitDiagnosticsExportPerUser: number;
   /** CSV exports of the electronic documents in error per minute allowed to a user (`RATE_LIMIT_ERROR_DOCUMENTS_EXPORT_PER_USER`). */
@@ -1102,6 +1122,7 @@ export function loadConfig(env: Env): Config {
   const rateLimitStoreCatalogWritePerStore = readInteger(env, issues, 'RATE_LIMIT_STORE_CATALOG_WRITE_PER_STORE', 120, 1, 1_000_000);
   const rateLimitStoreSalesWritePerStore = readInteger(env, issues, 'RATE_LIMIT_STORE_SALES_WRITE_PER_STORE', 600, 1, 1_000_000);
   const rateLimitStoreTableStatesWritePerStore = readInteger(env, issues, 'RATE_LIMIT_STORE_TABLE_STATES_WRITE_PER_STORE', 300, 1, 1_000_000);
+  const rateLimitStoreWarehouseWritePerStore = readInteger(env, issues, 'RATE_LIMIT_STORE_WAREHOUSE_WRITE_PER_STORE', 120, 1, 1_000_000);
   const rateLimitStoreInvoicesPerStore = readInteger(env, issues, 'RATE_LIMIT_STORE_INVOICES_PER_STORE', 60, 1, 1_000_000);
   const storeInvoiceAlertPerDay = readInteger(env, issues, 'STORE_INVOICE_ALERT_PER_DAY', 500, 1, 1_000_000);
   const storeCreditAlertPerOperation = readInteger(env, issues, 'STORE_CREDIT_ALERT_PER_OPERATION', 500, 1, 1_000_000_000);
@@ -1118,6 +1139,15 @@ export function loadConfig(env: Env): Config {
   const publicApiDefaultGroupDailyQuota = readInteger(env, issues, 'PUBLIC_API_DEFAULT_GROUP_DAILY_QUOTA', 20_000, PUBLIC_API_MIN_LIMIT, PUBLIC_API_MAX_DAILY_QUOTA);
   const rateLimitUnauthenticatedPublicPerIp = readInteger(env, issues, 'RATE_LIMIT_UNAUTHENTICATED_PUBLIC_PER_IP', 300, 1, 100000);
   const publicApiUsageFlushSeconds = readInteger(env, issues, 'PUBLIC_API_USAGE_FLUSH_SECONDS', 30, 1, 3600);
+  const warehouseResetBatchSize = readInteger(env, issues, 'WAREHOUSE_RESET_BATCH_SIZE', 200, 10, 1000);
+  const warehouseResetStockBatchSize = readInteger(env, issues, 'WAREHOUSE_RESET_STOCK_BATCH_SIZE', 50, 1, 1000);
+  const warehouseResetPauseMs = readInteger(env, issues, 'WAREHOUSE_RESET_PAUSE_MS', 250, 0, 60_000);
+  const warehouseInventoryMaxAttempts = readInteger(env, issues, 'WAREHOUSE_INVENTORY_MAX_ATTEMPTS', 5, 1, 100);
+  const groupJobsPollSeconds = readInteger(env, issues, 'GROUP_JOBS_POLL_SECONDS', 5, 1, 3600);
+  const groupJobsLeaseSeconds = readInteger(env, issues, 'GROUP_JOBS_LEASE_SECONDS', 120, 10, 3600);
+  const groupJobsQuarantineAfter = readInteger(env, issues, 'GROUP_JOBS_QUARANTINE_AFTER', 20, 2, 10_000);
+  const groupJobsQuarantineSeconds = readInteger(env, issues, 'GROUP_JOBS_QUARANTINE_SECONDS', 300, 10, 86_400);
+  const rateLimitWarehouseWritePerUser = readInteger(env, issues, 'RATE_LIMIT_WAREHOUSE_WRITE_PER_USER', 60, 1, 100000);
   const rateLimitDiagnosticsExportPerUser = readInteger(env, issues, 'RATE_LIMIT_DIAGNOSTICS_EXPORT_PER_USER', 5, 1, 100000);
   const rateLimitErrorDocumentsExportPerUser = readInteger(env, issues, 'RATE_LIMIT_ERROR_DOCUMENTS_EXPORT_PER_USER', 5, 1, 100000);
   const rateLimitDocumentsExportPerUser = readInteger(env, issues, 'RATE_LIMIT_DOCUMENTS_EXPORT_PER_USER', 5, 1, 100000);
@@ -1225,6 +1255,7 @@ export function loadConfig(env: Env): Config {
     rateLimitStoreCatalogWritePerStore === undefined ||
     rateLimitStoreSalesWritePerStore === undefined ||
     rateLimitStoreTableStatesWritePerStore === undefined ||
+    rateLimitStoreWarehouseWritePerStore === undefined ||
     rateLimitStoreInvoicesPerStore === undefined ||
     storeInvoiceAlertPerDay === undefined ||
     storeCreditAlertPerOperation === undefined ||
@@ -1241,6 +1272,15 @@ export function loadConfig(env: Env): Config {
     publicApiDefaultGroupDailyQuota === undefined ||
     rateLimitUnauthenticatedPublicPerIp === undefined ||
     publicApiUsageFlushSeconds === undefined ||
+    warehouseResetBatchSize === undefined ||
+    warehouseResetStockBatchSize === undefined ||
+    warehouseResetPauseMs === undefined ||
+    warehouseInventoryMaxAttempts === undefined ||
+    groupJobsPollSeconds === undefined ||
+    groupJobsLeaseSeconds === undefined ||
+    groupJobsQuarantineAfter === undefined ||
+    groupJobsQuarantineSeconds === undefined ||
+    rateLimitWarehouseWritePerUser === undefined ||
     rateLimitDiagnosticsExportPerUser === undefined ||
     rateLimitErrorDocumentsExportPerUser === undefined ||
     rateLimitDocumentsExportPerUser === undefined ||
@@ -1318,6 +1358,7 @@ export function loadConfig(env: Env): Config {
     rateLimitStoreCatalogWritePerStore,
     rateLimitStoreSalesWritePerStore,
     rateLimitStoreTableStatesWritePerStore,
+    rateLimitStoreWarehouseWritePerStore,
     rateLimitStoreInvoicesPerStore,
     storeInvoiceAlertPerDay,
     storeCreditAlertPerOperation,
@@ -1334,6 +1375,15 @@ export function loadConfig(env: Env): Config {
     publicApiDefaultGroupDailyQuota,
     rateLimitUnauthenticatedPublicPerIp,
     publicApiUsageFlushSeconds,
+    warehouseResetBatchSize,
+    warehouseResetStockBatchSize,
+    warehouseResetPauseMs,
+    warehouseInventoryMaxAttempts,
+    groupJobsPollSeconds,
+    groupJobsLeaseSeconds,
+    groupJobsQuarantineAfter,
+    groupJobsQuarantineSeconds,
+    rateLimitWarehouseWritePerUser,
     rateLimitDiagnosticsExportPerUser,
     rateLimitErrorDocumentsExportPerUser,
     rateLimitDocumentsExportPerUser,

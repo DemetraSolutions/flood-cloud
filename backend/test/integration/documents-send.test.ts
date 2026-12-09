@@ -336,7 +336,8 @@ describe('sending an invoice again', () => {
     await setHub('aruba');
     const sale = await saleOf(id);
     await sales().updateOne({ _id: sale['_id'] }, { $set: { sType: true } });
-    assert.deepEqual(await attempt(), [409, 'CONFLICT', [{ field: 'saleId', issue: 'nonFiscal' }]]);
+    // A sale that is not fiscal is refused as a missing one: the refusal does not reveal it.
+    assert.deepEqual(await attempt(), [409, 'CONFLICT', [{ field: 'saleId', issue: 'missing' }]]);
     await sales().deleteOne({ _id: sale['_id'] });
     assert.deepEqual(await attempt(), [409, 'CONFLICT', [{ field: 'saleId', issue: 'missing' }]]);
     const copy = (await common().collection('companies').findOne({ _id: company }))!;
@@ -535,15 +536,15 @@ describe('what the detail offers', () => {
       } else {
         await workerDid(id, status, record);
       }
-      assert.deepEqual(await actionsOf(id), expected, label);
+      assert.deepEqual(await actionsOf(id), { ...expected, logistaExport: false, stockLoad: false }, label);
     }
     await resetData();
     const never = await madeInvoice(false);
-    assert.deepEqual(await actionsOf(never), { resend: true, edit: true, manual: true });
+    assert.deepEqual(await actionsOf(never), { resend: true, edit: true, manual: true, logistaExport: false, stockLoad: false });
     const note = invoiceDocumentOf({ type: 'credit-note', sendStatus: 'rejected' });
     const delivery = invoiceDocumentOf({ type: 'delivery', sendStatus: undefined, fattura_elettronica: undefined });
     await documents().insertMany([note, delivery]);
-    assert.deepEqual([await actionsOf(hex(note['_id'])), await actionsOf(hex(delivery['_id']))], [{ resend: true, edit: true, manual: true }, null]);
+    assert.deepEqual([await actionsOf(hex(note['_id'])), await actionsOf(hex(delivery['_id']))], [{ resend: true, edit: true, manual: true, logistaExport: false, stockLoad: false }, null]);
   });
 });
 
@@ -900,7 +901,7 @@ describe('changing an invoice and sending it again', () => {
     await workerDid(id, 'validationError', { worker: workerOf('failed'), error: { errorCode: 'VALIDATION' } });
     const sale = await saleOf(id);
     const set = (values: Document) => sales().updateOne({ _id: sale['_id'] }, { $set: values });
-    const cases: Array<[Document, string, string]> = [[{ fiscalState: 'canceled' }, 'fiscalState', 'canceled'], [{ fiscalState: 'refunded' }, 'fiscalState', 'refunded'], [{ receiptType: 'receipt' }, 'receiptType', 'notInvoice'], [{ sType: true }, 'saleId', 'nonFiscal']];
+    const cases: Array<[Document, string, string]> = [[{ fiscalState: 'canceled' }, 'fiscalState', 'canceled'], [{ fiscalState: 'refunded' }, 'fiscalState', 'refunded'], [{ receiptType: 'receipt' }, 'receiptType', 'notInvoice'], [{ sType: true }, 'saleId', 'missing']];
     for (const [values, field, issue] of cases) {
       await set(values);
       assert.deepEqual(failure(await change(g().sa, id, await tagNow(id), invoiceBody())), [409, 'CONFLICT', [{ field, issue }]], issue);

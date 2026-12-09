@@ -89,6 +89,8 @@ describe('visibleMenu', () => {
       'fidelity',
       'products',
       'contacts',
+      'documents',
+      'warehouse',
       'stats',
       'table-states',
       'crm',
@@ -98,6 +100,31 @@ describe('visibleMenu', () => {
       'activity-log',
       'manual',
     ]);
+  });
+
+  it('shows the warehouse only with warehouse:read, the warehouse feature and a working group', () => {
+    const group = MENU.find((i) => i.id === 'warehouse');
+    expect(group).toMatchObject({ labelKey: 'MENU.WAREHOUSE', requiresGroup: true, groupPath: 'warehouse/movements' });
+    expect(group?.children).toEqual([
+      expect.objectContaining({ id: 'warehouse-movements', groupPath: 'warehouse/movements', permission: 'warehouse:read', feature: 'warehouse' }),
+      expect.objectContaining({ id: 'warehouse-stock', groupPath: 'warehouse/stock', permission: 'warehouse:read', feature: 'warehouse' }),
+      expect.objectContaining({ id: 'warehouse-stock-at-date', groupPath: 'warehouse/stock-at-date', permission: 'warehouse:read', feature: 'warehouse' }),
+      expect.objectContaining({ id: 'warehouse-inventories', groupPath: 'warehouse/inventories', permission: 'warehouse:read', feature: 'warehouse' }),
+      expect.objectContaining({ id: 'warehouse-movements-print', groupPath: 'warehouse/movements-print', permission: 'warehouse:read', feature: 'warehouse' }),
+      expect.objectContaining({ id: 'warehouse-reorder', groupPath: 'warehouse/reorder', permission: 'warehouse:read', feature: 'warehouse' }),
+      expect.objectContaining({ id: 'warehouse-tools', groupPath: 'warehouse/tools/reset', permission: 'warehouse:reset', permissions: ['warehouse:read'], feature: 'warehouse' }),
+    ]);
+    // The tools (reset) are for who holds the reset permission only.
+    const leaves = (can: (p: string) => boolean) => visibleMenu(MENU, can, allowAll, undefined, true).find((i) => i.id === 'warehouse')?.children?.map((c) => c.id);
+    expect(leaves((p) => p !== 'warehouse:reset')).toEqual(['warehouse-movements', 'warehouse-stock', 'warehouse-stock-at-date', 'warehouse-inventories', 'warehouse-movements-print', 'warehouse-reorder']);
+    expect(leaves(allowAll)).toContain('warehouse-tools');
+    const idsFor = (can: (p: string) => boolean, hasFeature: (f: string) => boolean, hasGroup: boolean) =>
+      ids(visibleMenu(MENU, can, hasFeature, undefined, hasGroup));
+    expect(idsFor((p) => p === 'warehouse:read', allowAll, true)).toContain('warehouse');
+    expect(idsFor((p) => p !== 'warehouse:read', allowAll, true)).not.toContain('warehouse');
+    expect(idsFor(allowAll, (f) => f !== 'warehouse', true)).not.toContain('warehouse');
+    expect(idsFor(allowAll, allowAll, false)).not.toContain('warehouse');
+    expect(GROUP_TARGETS.has('warehouse/movements')).toBe(true);
   });
 
   it('shows the CRM only with crm:read and a working group', () => {
@@ -114,6 +141,41 @@ describe('visibleMenu', () => {
     expect(idsFor((p) => p !== 'crm:read', true)).not.toContain('crm');
     expect(idsFor(allowAll, false)).not.toContain('crm');
     expect(GROUP_TARGETS.has('crm')).toBe(true);
+  });
+
+  it('shows the documents only with documents:read and a working group, with a child per type', () => {
+    const group = MENU.find((i) => i.id === 'documents');
+    expect(group).toMatchObject({ labelKey: 'MENU.DOCUMENTS', requiresGroup: true, groupPath: 'documents/invoices' });
+    expect(group?.children?.map((child) => child.groupPath)).toEqual([
+      'documents/invoices',
+      'documents/credit-notes',
+      'documents/delivery-notes',
+      'documents/estimates',
+      'documents/proforma-invoices',
+      'documents/customer-orders',
+      'documents/supplier-orders',
+      'documents/passive-invoices',
+      'documents/receipts',
+      'documents/charges',
+      'documents/closures',
+      'documents/shifts',
+      'documents/workshifts',
+      'documents/tickets',
+      'documents/receipts-invoices',
+    ]);
+    expect(group?.children?.filter((child) => child.permission === 'documents:read')).toHaveLength(13);
+    expect(group?.children?.filter((child) => child.permission === 'sales:read').map((child) => child.id)).toEqual(['documents-receipts', 'documents-charges']);
+    const idsFor = (can: (p: string) => boolean, hasGroup: boolean) =>
+      ids(visibleMenu(MENU, can, allowAll, undefined, hasGroup));
+    expect(idsFor((p) => p === 'documents:read', true)).toContain('documents');
+    expect(idsFor((p) => p !== 'documents:read' && p !== 'sales:read', true)).not.toContain('documents');
+    expect(idsFor(allowAll, false)).not.toContain('documents');
+    expect(GROUP_TARGETS.has('documents/passive-invoices')).toBe(true);
+    expect(GROUP_TARGETS.has('documents/receipts')).toBe(true);
+    expect(GROUP_TARGETS.has('documents/charges')).toBe(true);
+    // A user who reads the sales but not the documents sees the group with the two sales lists only.
+    const salesOnly = visibleMenu(MENU, (p) => p === 'sales:read', allowAll, undefined, true).find((item) => item.id === 'documents');
+    expect(salesOnly?.children?.map((child) => child.id)).toEqual(['documents-receipts', 'documents-charges']);
   });
 
   it('shows the state of the tables only with tableStates:read, the rooms feature and a working group', () => {
@@ -450,6 +512,7 @@ describe('visibleMenu', () => {
       'catalog-import-export',
       'contacts-import-export',
       'cards-import-export',
+      'deferred-invoices',
       'tobacco-sync',
       'email-templates',
     ]);
@@ -458,6 +521,7 @@ describe('visibleMenu', () => {
       'catalog-import-export',
       'contacts-import-export',
       'cards-import-export',
+      'deferred-invoices',
       'tobacco-sync',
     ]);
     expect(
@@ -468,6 +532,7 @@ describe('visibleMenu', () => {
           p !== 'products:read' &&
           p !== 'contacts:export' &&
           p !== 'fidelityCards:export' &&
+          p !== 'documents:read' &&
           p !== 'tobaccos:sync',
       ),
     ).toBeUndefined();
@@ -517,6 +582,23 @@ describe('visibleMenu', () => {
       requiresGroup: true,
     });
     expect(chooserTarget(`/groups?to=${groupPath}`)).toBe(groupPath);
+  });
+
+  it('shows "Strumenti › Fatture differite" only with a working group and documents:read', () => {
+    const children = (can: (p: string) => boolean, hasGroup: boolean, role: Role = 'SA') =>
+      visibleMenu(MENU, can, allowAll, role, hasGroup)
+        .find((i) => i.id === 'tools')
+        ?.children?.map((i) => i.id);
+    expect(children((p) => p === 'documents:read', true)).toEqual(['deferred-invoices']);
+    expect(children((p) => p === 'documents:read', false, 'PSA')).toBeUndefined();
+    expect(children((p) => p === 'places:read', true)).not.toContain('deferred-invoices');
+    expect(MENU.find((i) => i.id === 'tools')?.children?.find((i) => i.id === 'deferred-invoices')).toMatchObject({
+      route: '/groups',
+      groupPath: 'tools/deferred-invoices',
+      permission: 'documents:read',
+      requiresGroup: true,
+    });
+    expect(chooserTarget('/groups?to=tools/deferred-invoices')).toBe('tools/deferred-invoices');
   });
 
   it('shows "Strumenti › Sincronizza tabacchi" only with a working group, tobaccos:sync and the tobaccos function', () => {
@@ -828,6 +910,8 @@ describe('visibleMenu', () => {
       'fidelity',
       'products',
       'contacts',
+      'documents',
+      'warehouse',
       'stats',
       'table-states',
       'crm',
@@ -986,6 +1070,7 @@ describe('visibleMenu', () => {
       ['tools/catalog-import-export', 'catalog-import-export'],
       ['tools/contacts-import-export', 'contacts-import-export'],
       ['tools/fidelity-cards-import-export', 'cards-import-export'],
+      ['tools/deferred-invoices', 'deferred-invoices'],
       ['tools/tobacco-sync', 'tobacco-sync'],
     ])('with a group, /groups/:id/%s highlights only %s', (path, id) => {
       expect(activeFor('PSA', true, `/groups/${GROUP}/${path}`)).toEqual([id]);

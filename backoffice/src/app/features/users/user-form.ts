@@ -8,6 +8,7 @@ import {
   inject,
   Injector,
   input,
+  linkedSignal,
   signal,
   untracked,
 } from '@angular/core';
@@ -36,7 +37,7 @@ import { UserProfileSection } from './user-profile-section';
 import { UserScopeSection } from './user-scope-section';
 import { UserShiftsSection } from './user-shifts-section';
 import { buildCreateBody } from './user-payload';
-import { userRoute, UserSection } from './user.types';
+import { USER_SECTIONS, userRoute, UserSection } from './user.types';
 import { UsersApi } from './users-api';
 import { fieldAt, normalizeField, userFailureMessage } from './users-errors';
 import { focusFirstError } from '../../shared/forms/form-errors';
@@ -91,6 +92,8 @@ export class UserForm {
   /** Route parameters; the group is absent in the platform area, the user when creating. */
   readonly groupId = input<string>();
   readonly userId = input<string>();
+  /** Query parameter: the section to open on (a link of the global search); any other value opens the first. */
+  readonly tab = input<string>();
 
   protected readonly userForm = this.state.userForm;
   protected readonly listRoute = computed(() =>
@@ -108,7 +111,9 @@ export class UserForm {
   protected readonly failure = signal<string | null>(null);
   protected readonly submitting = computed(() => this.userForm().submitting());
 
-  private readonly requested = signal<UserSection>('profile');
+  private readonly requested = linkedSignal<UserSection>(
+    () => USER_SECTIONS.find((id) => id === this.tab()) ?? 'profile',
+  );
   /** The section shown: the requested one while it applies, otherwise the first. */
   protected readonly section = computed(() => {
     const sections = this.state.sections() as UserSection[];

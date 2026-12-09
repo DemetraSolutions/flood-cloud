@@ -1,0 +1,115 @@
+<form class="filters" role="search" novalidate (submit)="$event.preventDefault()">
+  <fc-text-field
+    type="search"
+    [label]="'DOCUMENTS.FILTER.SEARCH' | t"
+    [hint]="'DOCUMENTS.FILTER.SEARCH_HINT' | t"
+    [value]="draft('q')"
+    (valueChange)="type('q', $event)"
+  />
+  <fc-text-field
+    type="date"
+    [label]="'DOCUMENTS.FILTER.FROM' | t"
+    [value]="from() ?? ''"
+    [error]="periodError()"
+    (valueChange)="choose('from', $event)"
+  />
+  <fc-text-field
+    type="date"
+    [label]="'DOCUMENTS.FILTER.TO' | t"
+    [value]="to() ?? ''"
+    (valueChange)="choose('to', $event)"
+  />
+  @if (companyOptions(); as companies) {
+    <fc-select
+      [label]="'DOCUMENTS.FILTER.COMPANY' | t"
+      [placeholder]="'DOCUMENTS.FILTER.ALL_COMPANIES' | t"
+      [options]="companies"
+      [value]="value('companyId')"
+      (valueChange)="choose('companyId', $event)"
+    />
+  }
+  <fc-select
+    [label]="'DOCUMENTS.FILTER.PLACE' | t"
+    [placeholder]="'DOCUMENTS.FILTER.ALL_PLACES' | t"
+    [options]="placeOptions()"
+    [value]="value('placeId')"
+    (valueChange)="choose('placeId', $event)"
+  />
+  @if (search(); as searchContacts) {
+    <fc-search-combobox
+      [label]="contactLabel()"
+      [value]="value('contactId')"
+      [valueLabel]="contactName()"
+      [search]="searchContacts"
+      [placeholder]="'DOCUMENTS.FILTER.ALL_CONTACTS' | t"
+      [clearLabel]="'DOCUMENTS.FILTER.CLEAR_CONTACT' | t"
+      (choice)="pick($event)"
+    />
+  }
+  <fc-text-field
+    [label]="'DOCUMENTS.FILTER.PREFIX_SUFFIX' | t"
+    [value]="draft('prefixSuffix')"
+    (valueChange)="type('prefixSuffix', $event)"
+  />
+  <fc-text-field
+    inputmode="numeric"
+    [label]="'DOCUMENTS.FILTER.NUMBER' | t"
+    [value]="draft('number')"
+    (valueChange)="type('number', $event)"
+  />
+  <fc-text-field
+    inputmode="decimal"
+    [label]="'DOCUMENTS.FILTER.TOTAL_MIN' | t"
+    [value]="draft('totalMin')"
+    (valueChange)="type('totalMin', $event)"
+  />
+  <fc-text-field
+    inputmode="decimal"
+    [label]="'DOCUMENTS.FILTER.TOTAL_MAX' | t"
+    [value]="draft('totalMax')"
+    (valueChange)="type('totalMax', $event)"
+  />
+  @if (has('documentType')) {
+    <fc-select
+      [label]="'DOCUMENTS.FILTER.DOCUMENT_TYPE' | t"
+      [placeholder]="'DOCUMENTS.FILTER.ALL_TYPES' | t"
+      [options]="typeOptions()"
+      [value]="value('documentType')"
+      (valueChange)="choose('documentType', $event)"
+    />
+  }
+  @if (has('sendStatus')) {
+    <fc-select
+      [label]="'DOCUMENTS.FILTER.SEND_STATUS' | t"
+      [placeholder]="'DOCUMENTS.FILTER.ALL_STATUSES' | t"
+      [options]="statusOptions()"
+      [value]="value('sendStatus')"
+      (valueChange)="choose('sendStatus', $event)"
+    />
+  }
+  @if (has('invoiced')) {
+    <fc-select
+      [label]="'DOCUMENTS.FILTER.INVOICED' | t"
+      [placeholder]="'DOCUMENTS.FILTER.ALL_INVOICED' | t"
+      [options]="invoicedOptions()"
+      [value]="value('invoiced')"
+      (valueChange)="choose('invoiced', $event)"
+    />
+  }
+  @if (has('orderStatus')) {
+    <fc-select
+      [label]="'DOCUMENTS.FILTER.ORDER_STATUS' | t"
+      [placeholder]="'DOCUMENTS.FILTER.ALL_ORDER_STATUSES' | t"
+      [options]="orderStatusOptions()"
+      [value]="value('orderStatus')"
+      (valueChange)="choose('orderStatus', $event)"
+    />
+  }
+  @if (has('hasCreditNote')) {
+    <fc-checkbox
+      [label]="'DOCUMENTS.FILTER.HAS_CREDIT_NOTE' | t"
+      [checked]="value('hasCreditNote') === 'true'"
+      (checkedChange)="choose('hasCreditNote', $event ? 'true' : '')"
+    />
+  }
+</form>

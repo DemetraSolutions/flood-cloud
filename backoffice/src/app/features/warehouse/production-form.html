@@ -1,0 +1,95 @@
+<form id="movement-form-production" novalidate (submit)="onSubmit($event)">
+  @if (run.failure(); as message) {
+    <fc-form-error [message]="message" />
+  }
+  @if (run.problems().length > 0) {
+    <ul class="problems" role="alert">
+      @for (problem of run.problems(); track $index) {
+        <li>{{ problem }}</li>
+      }
+    </ul>
+  }
+
+  <fieldset>
+    <legend>{{ 'WAREHOUSE.NEW.SECTION_PRODUCTION' | t }}</legend>
+    <div class="grid">
+      <fc-text-field
+        type="datetime-local"
+        [formField]="productionForm.dateTime"
+        [label]="'WAREHOUSE.NEW.DATE_TIME' | t"
+        [error]="error(productionForm.dateTime)"
+        (blurred)="productionForm.dateTime().markAsTouched()"
+      />
+      @if (productSearch(); as searchProducts) {
+        <fc-search-combobox
+          [label]="'WAREHOUSE.NEW.PRODUCTION_PRODUCT' | t"
+          [value]="model().productId"
+          [valueLabel]="model().productLabel"
+          [search]="searchProducts"
+          [minChars]="1"
+          [placeholder]="'WAREHOUSE.NEW.PRODUCTION_PRODUCT_PLACEHOLDER' | t"
+          [clearLabel]="'WAREHOUSE.LINES.PRODUCT_CLEAR' | t"
+          [error]="error(productionForm.productId)"
+          (choice)="onProduct($event)"
+        />
+      } @else {
+        <p class="note" role="note">{{ 'WAREHOUSE.NEW.NEEDS_PRODUCTS' | t }}</p>
+      }
+      <fc-text-field
+        [formField]="productionForm.quantity"
+        inputmode="decimal"
+        autocomplete="off"
+        [label]="'WAREHOUSE.NEW.PRODUCTION_QUANTITY' | t"
+        [error]="error(productionForm.quantity)"
+        (blurred)="productionForm.quantity().markAsTouched()"
+      />
+    </div>
+    <fc-storage-select
+      [placeLabel]="'WAREHOUSE.NEW.COMPONENTS_PLACE' | t"
+      [storageLabel]="'WAREHOUSE.NEW.COMPONENTS_STORAGE' | t"
+      [places]="places()"
+      [placeId]="model().from.placeId"
+      (placeIdChange)="onFromPlace($event)"
+      [storageId]="model().from.storageId"
+      (storageIdChange)="onFromStorage($event)"
+      [placeError]="error(productionForm.from.placeId)"
+      [storageError]="error(productionForm.from.storageId)"
+    />
+    <fc-storage-select
+      [placeLabel]="'WAREHOUSE.NEW.FINISHED_PLACE' | t"
+      [storageLabel]="'WAREHOUSE.NEW.FINISHED_STORAGE' | t"
+      [places]="places()"
+      [placeId]="model().to.placeId"
+      (placeIdChange)="onToPlace($event)"
+      [storageId]="model().to.storageId"
+      (storageIdChange)="onToStorage($event)"
+      [placeError]="error(productionForm.to.placeId)"
+      [storageError]="error(productionForm.to.storageId)"
+    />
+    <fc-textarea [formField]="productionForm.note" [rows]="3" [label]="'WAREHOUSE.NEW.NOTE' | t" [error]="error(productionForm.note)" (blurred)="productionForm.note().markAsTouched()" />
+  </fieldset>
+
+  @if (model().productId !== '') {
+    <section class="preview" [attr.aria-label]="'WAREHOUSE.NEW.PREVIEW_TITLE' | t">
+      <h2>{{ 'WAREHOUSE.NEW.PREVIEW_TITLE' | t }}</h2>
+      @if (billFailed()) {
+        <p class="note" role="alert">{{ 'WAREHOUSE.NEW.PREVIEW_ERROR' | t }}</p>
+      } @else if (consumptions() === null) {
+        <p class="note" role="status">{{ 'WAREHOUSE.NEW.PREVIEW_LOADING' | t }}</p>
+      } @else if (consumptionRows().length === 0) {
+        <p class="note">{{ 'WAREHOUSE.NEW.PREVIEW_EMPTY' | t }}</p>
+      } @else {
+        <ul>
+          @for (item of consumptionRows(); track item.productId) {
+            <li>{{ 'WAREHOUSE.NEW.PREVIEW_ITEM' | t: { name: item.name, quantity: item.text } }}</li>
+          }
+        </ul>
+        <p class="note">{{ 'WAREHOUSE.NEW.PREVIEW_HINT' | t }}</p>
+      }
+    </section>
+  }
+
+  <fc-action-bar>
+    <button fc-button type="submit" [loading]="submitting()">{{ 'WAREHOUSE.NEW.PRODUCTION_SUBMIT' | t }}</button>
+  </fc-action-bar>
+</form>

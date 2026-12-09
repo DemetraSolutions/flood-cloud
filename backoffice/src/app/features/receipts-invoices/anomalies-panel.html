@@ -1,0 +1,33 @@
+<section class="panel" aria-labelledby="anomalies-title">
+  <h2 id="anomalies-title">{{ 'RECEIPTS_INVOICES.ANOMALIES.TITLE' | t: { count: count() } }}</h2>
+  @if (count() === 0) {
+    <p class="hint">{{ 'RECEIPTS_INVOICES.ANOMALIES.NONE' | t }}</p>
+  } @else {
+    <p class="hint">{{ 'RECEIPTS_INVOICES.ANOMALIES.INTRO' | t }}</p>
+    @if (cut()) {
+      <p class="notice" role="note">{{ 'RECEIPTS_INVOICES.ANOMALIES.CUT' | t: { shown: anomalies().length, count: count() } }}</p>
+    }
+    <fc-data-table
+      [caption]="'RECEIPTS_INVOICES.ANOMALIES.CAPTION' | t"
+      [columns]="columns()"
+      [rows]="lines()"
+      [rowKey]="rowKey"
+      [rowHeader]="'day'"
+    >
+      <ng-template fcCell="kind" let-row>
+        <strong>{{ row.titleKey | t }}</strong>
+        <span class="explanation">{{ row.textKey | t }}</span>
+        @if (row.repeats) {
+          <span class="explanation">{{ 'RECEIPTS_INVOICES.ANOMALIES.REPEATS' | t: { id: row.repeats } }}</span>
+        }
+      </ng-template>
+      <ng-template fcCell="state" let-row>
+        @if (row.excluded) {
+          <fc-status-badge tone="danger">{{ 'RECEIPTS_INVOICES.ANOMALIES.EXCLUDED' | t }}</fc-status-badge>
+        } @else {
+          <fc-status-badge tone="info">{{ 'RECEIPTS_INVOICES.ANOMALIES.COUNTED_STATE' | t }}</fc-status-badge>
+        }
+      </ng-template>
+    </fc-data-table>
+  }
+</section>

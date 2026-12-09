@@ -1,0 +1,76 @@
+<fc-page-header [heading]="'WAREHOUSE.INVENTORY.TITLE' | t" helpId="warehouse-inventories">
+  <ng-container fcPageActions>
+    <button fc-button variant="secondary" type="button" [loading]="entries.isLoading()" (click)="refresh()">
+      {{ 'WAREHOUSE.REFRESH' | t }}
+    </button>
+    <a *fcCan="'warehouse:write'" fc-button variant="primary" [routerLink]="newLink()">{{ 'WAREHOUSE.INVENTORY.NEW_ACTION' | t }}</a>
+  </ng-container>
+</fc-page-header>
+<p class="hint">{{ 'WAREHOUSE.INVENTORY.HINT' | t }}</p>
+
+<section class="panel" [attr.aria-label]="'WAREHOUSE.INVENTORY.TITLE' | t">
+  <div class="filters">
+    <fc-select
+      [label]="'WAREHOUSE.INVENTORY.FILTER.STATE' | t"
+      [placeholder]="'WAREHOUSE.INVENTORY.FILTER.ALL' | t"
+      [options]="stateOptions()"
+      [value]="filters()['state'] ?? ''"
+      (valueChange)="onFilter('state', $event)"
+    />
+    <fc-select
+      [label]="'WAREHOUSE.INVENTORY.FILTER.PLACE' | t"
+      [placeholder]="'WAREHOUSE.INVENTORY.FILTER.ALL' | t"
+      [options]="placeOptions()"
+      [value]="filters()['placeId'] ?? ''"
+      (valueChange)="onFilter('placeId', $event)"
+    />
+    <fc-select
+      [label]="'WAREHOUSE.INVENTORY.FILTER.STORAGE' | t"
+      [placeholder]="'WAREHOUSE.INVENTORY.FILTER.ALL' | t"
+      [options]="storageOptions()"
+      [disabled]="filters()['placeId'] === undefined"
+      [value]="filters()['storageId'] ?? ''"
+      (valueChange)="onFilter('storageId', $event)"
+    />
+  </div>
+
+  @if (entries.error()) {
+    <fc-error-state
+      [title]="'WAREHOUSE.INVENTORY.LOAD_ERROR' | t"
+      [message]="errorMessage()"
+      [requestId]="loadError()?.requestId ?? null"
+      (retry)="refresh()"
+    />
+  } @else {
+    <fc-data-table
+      [caption]="'WAREHOUSE.INVENTORY.TITLE' | t"
+      [columns]="columns()"
+      [rows]="rows()"
+      [rowKey]="rowKey"
+      [rowHeader]="'name'"
+      [loading]="entries.isLoading()"
+      [emptyTitle]="'WAREHOUSE.INVENTORY.EMPTY' | t"
+      [emptyMessage]="'WAREHOUSE.INVENTORY.EMPTY_MESSAGE' | t"
+    >
+      <ng-template fcCell="name" let-row>
+        <a [routerLink]="detailRoute(row)" [attr.aria-label]="openLabel(row)">{{ row.name }}</a>
+        @if (row.blind) {
+          <fc-status-badge>{{ 'WAREHOUSE.INVENTORY.BLIND' | t }}</fc-status-badge>
+        }
+      </ng-template>
+      <ng-template fcCell="state" let-row>
+        <fc-status-badge [tone]="tone(row)">{{ stateText(row) }}</fc-status-badge>
+      </ng-template>
+    </fc-data-table>
+
+    <fc-cursor-paginator
+      [limit]="pageSize()"
+      [nextCursor]="nextCursor()"
+      [hasPrevious]="cursorStack().length > 0"
+      [loading]="entries.isLoading()"
+      (previousPage)="onPrevious()"
+      (nextPage)="onNext($event)"
+      (limitChange)="onLimit($event)"
+    />
+  }
+</section>

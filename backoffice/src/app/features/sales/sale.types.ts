@@ -45,6 +45,12 @@ export interface SaleRow {
   readonly table: string | null;
   /** The copy of the contact stored in the sale. */
   readonly customer: { readonly id: string; readonly displayName: string } | null;
+  /** The room of a charge to a hotel room; `null` for the other sales. */
+  readonly room: string | null;
+  /** The sale can be picked by a summary invoice (as far as the sale itself says). */
+  readonly invoiceable: boolean;
+  /** The version of the sale: the `If-Match` of its writes (`SaleApi` puts it in quotes). */
+  readonly version: string;
 }
 
 /** A line of the products of a sale. */
@@ -185,8 +191,6 @@ export interface SaleDetail extends SaleRow {
   /** The invoice of the sale; `null` when it has none. */
   readonly invoice: SaleInvoice | null;
   readonly operations: readonly SaleOperation[];
-  /** The version of the sale: the `If-Match` of the writes, in quotes. */
-  readonly version: string;
 }
 
 /** The totals of the sales that pass the filters (`GET …/sales/summary`), already net of the refunds. */
