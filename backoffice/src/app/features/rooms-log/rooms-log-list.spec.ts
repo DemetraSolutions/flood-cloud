@@ -563,6 +563,7 @@ describe('RoomsLogList', () => {
       expect(options('ROOMS_LOG.FILTER.OPERATOR')).toEqual([
         'ROOMS_LOG.FILTER.ALL_OPERATORS',
         'Rossi Mario',
+        'ghost',
         'cassa',
       ]);
     });

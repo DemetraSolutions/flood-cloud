@@ -35,7 +35,7 @@ Ogni ricerca riguarda un **periodo**, scelto con data e ora di inizio (**Da**) e
 Oltre al periodo puoi restringere l'elenco per **azienda**, **punto vendita**, **sala**, **tavolo**, **operatore** ed **evento**:
 
 - la sala e il tavolo si scelgono dopo aver scelto un punto vendita, e sono quelli di quel punto vendita; cambiando punto vendita (o sala) si azzerano; trovano anche gli **spostamenti di prodotti** da o verso quella sala o quel tavolo;
-- l'operatore si sceglie tra gli utenti del gruppo; il filtro è visibile solo a chi può vedere gli utenti;
+- l'operatore si sceglie tra **tutti** gli utenti del gruppo, anche quelli nascosti dalle statistiche (il registro è uno strumento di controllo); il filtro è visibile solo a chi può vedere gli utenti;
 - l'evento si sceglie tra quelli della tabella qui sotto, più due ricerche speciali sulle cancellazioni di prodotti: **Cancellazione di prodotti già inviati** e **Cancellazione di prodotti non ancora inviati** (si distinguono in base al fatto che il prodotto fosse già stato inviato alla produzione).
 
 Il periodo e i filtri restano nell'indirizzo della pagina: puoi copiarlo e condividerlo. Le righe sono sempre dalla più recente alla più vecchia; sotto la tabella trovi i comandi per passare alla pagina precedente o successiva e scegliere quante righe vedere.

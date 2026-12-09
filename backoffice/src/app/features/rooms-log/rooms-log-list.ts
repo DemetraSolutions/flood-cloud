@@ -202,10 +202,13 @@ export class RoomsLogList {
     params: () => (this.showCompanyFilter() ? this.groupId() : undefined),
     loader: ({ params }) => loadAll(this.store, params, 'companies'),
   });
-  /** The operators to filter by (a failure only leaves the filter empty). */
+  /**
+   * The operators to filter by, the users hidden from the statistics included: this page is
+   * management control, not a statistic (a failure only leaves the filter empty).
+   */
   private readonly operatorsRead = resource({
     params: () => (this.showOperatorFilter() ? this.groupId() : undefined),
-    loader: ({ params }) => loadOperators(this.http, params),
+    loader: ({ params }) => loadOperators(this.http, params, true),
   });
 
   protected readonly showCompanyFilter = computed(() => this.session.can('companies:read'));
