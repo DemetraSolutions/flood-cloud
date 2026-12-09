@@ -697,7 +697,7 @@ Rapporto mensile calcolato dal server (`GET /v1/groups/{groupId}/receipts-invoic
 - **Esportazione e calcolo.** Un solo calcolo per volta per utente, rapporto JSON o file, nello stesso processo (`429` alla seconda richiesta); per il file anche il bucket `documents-export:user` e il timeout dell'intero invio; il file è costruito solo dal rapporto già calcolato, importi numerici e testi neutralizzati contro le formule.
 - **Dati che non escono.** Nessun nome di cliente, partita IVA o dato di contatto: solo importi, conteggi, nomi dei punti vendita e identificativi di chiusura.
 
-## 11-octies. Registro sale (passo RS, `doc/Tasks.md` §9-septdecies)
+## 11-octies. Registro sale (passo RS, `doc/Tasks.md` §9-vicies)
 Superficie del backoffice `/v1` in **sola lettura** sui log evento delle sale (collection `logs_rooms` del database del gruppo, scritta dal POS tramite il legacy): elenco a cursore ed export CSV. Revisione del `security_expert` del 2026-12-09, senza bloccanti; qui le garanzie realizzate e i rischi residui dichiarati.
 
 **Garanzie.**
@@ -716,6 +716,24 @@ Superficie del backoffice `/v1` in **sola lettura** sui log evento delle sale (c
 3. **Slot dell'export per processo.** Il vincolo "una esportazione per utente alla volta" vale per processo: con più repliche un utente può averne una per replica; resta il limite di 5 al minuto, che è condiviso.
 4. **Costo dell'export.** Fino a 50.000 righe per richiesta entro 30 s di lavoro del database: un utente autorizzato può generare carico ripetendo l'export entro il suo limite.
 5. **Nome del cliente e motivazioni** sono testi liberi scritti in cassa: possono contenere dati personali, visibili a chi ha `roomsLog:read` nel perimetro ed esportabili in CSV.
+
+## 11-novies. Prenotazioni dei tavoli (passo PT, `doc/Tasks.md` §9-undeviginti)
+Due superfici su `/v1` sulla collection `table_reservation` del database del gruppo: lettura per il backoffice (elenco, riepilogo, dettaglio) e, per il server di punto vendita con la chiave di negozio, elenco, scrittura (crea o sostituisce) e cancellazione delle prenotazioni del proprio punto vendita (`doc/Store-API.md` §4.17). Revisione del `security_expert` del 2026-12-09, senza rilievi bloccanti su isolamento, autenticazione e injection; qui le garanzie realizzate e i rischi residui dichiarati.
+
+**Garanzie.**
+- **Backoffice in sola lettura**: permesso `tableReservations:read` (`places.r`) nel tetto di PSA, D, SA, CA e PA; **mai `E`**; non montato su `/public/v1`. La funzione `rooms` del gruppo è richiesta (`403 FEATURE_DISABLED`). Il perimetro viene solo dall'autenticazione ed è per punti vendita (il documento non ha `companyId`): fuori perimetro l'elenco è vuoto e il dettaglio è `404`.
+- **Negozio: gruppo e punto vendita sempre dalla chiave**, mai dal corpo o dall'URL. L'identità di una prenotazione è `placeId` + `timestampId`; un indice **univoco parziale** su `floodCloud.key` impedisce i duplicati e la scrittura procede solo se l'indice esiste. Un negozio non può leggere, sostituire o cancellare la prenotazione di un altro punto vendita.
+- **Solo i campi posseduti**: la scrittura tocca i soli campi dichiarati (`table_reservation` è `legacy-write`); validazione per allowlist, `422` per ogni proprietà sconosciuta.
+- **Provider esterni fuori ambito** (decisione dell'utente del 2026-12-09): `provider` e `reference` non si scrivono (`422` nel corpo; alla creazione `provider` è `manually`, su un documento esistente non cambiano mai), nessuna adozione per `reference`, nessun canale di ricezione delle prenotazioni online. Nessuna e-mail, notifica o websocket parte da queste route.
+- **Adozione dei documenti del legacy** con lo stesso `timestampId` filtrata sul punto vendita della chiave, con i duplicati eliminati nella stessa transazione e scrittura limitata nel tempo.
+- **Limiti** (§7): le scritture del negozio hanno un limite proprio, `RATE_LIMIT_STORE_TABLE_RESERVATIONS_WRITE_PER_STORE` (120 al minuto per chiave); le letture rientrano nel limite della chiave di negozio.
+
+**Rischi residui (dichiarati).**
+1. **`customerId` non verificato.** Il cliente indicato dal negozio non viene confrontato con i contatti del gruppo: è un limite di integrità, non di isolamento (il documento resta nel gruppo e nel punto vendita della chiave).
+2. **Nessuna traccia nel registro attività.** `PUT` e `DELETE` del negozio non scrivono eventi di audit, come lo stato dei tavoli (§11-quater): chi possiede la chiave può modificare o cancellare prenotazioni senza lasciare un evento.
+3. **Nessun tetto allo storico.** Le prenotazioni di un punto vendita non hanno un limite di numero né una pulizia: la lettura del negozio le restituisce tutte, a pagine di 100.
+4. **Dati personali del cliente.** Nome, recapiti e note della prenotazione sono testi scritti in cassa o dal legacy, visibili nel backoffice a chi ha `tableReservations:read` nel perimetro; il backoffice li mostra solo interpolati.
+5. **Documenti del legacy.** Finché il legacy è acceso continua a scrivere nella stessa collection con le proprie regole (e con i provider di prenotazione): il nuovo backend legge ciò che trova e non governa quelle scritture.
 
 ## 12. Decisioni aperte
 1. ~~Refresh token del backoffice in cookie `HttpOnly` o nel body.~~ Decisa il 2026-11-02 (D-12): body, conservato in `sessionStorage` (§4).
