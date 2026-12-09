@@ -24,6 +24,11 @@ export interface ChartSeries {
    * column of the series (an empty text falls back to the names of the row and the column).
    */
   readonly labels?: readonly string[];
+  /**
+   * A text after the value of each category in the tooltip of a line or bar chart, aligned with
+   * the categories (the day of the reference a value is from); none where `null`.
+   */
+  readonly notes?: readonly (string | null)[];
   /** In a bar chart, the series is drawn as a line (the cumulative line of a Pareto chart). */
   readonly line?: true;
   /** The series is read on a second value axis, on the right, from 0 to 100 (percentages). */

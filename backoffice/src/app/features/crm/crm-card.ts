@@ -1,4 +1,13 @@
-import { Component, computed, effect, inject, input, linkedSignal, signal, untracked } from '@angular/core';
+import {
+  Component,
+  computed,
+  effect,
+  inject,
+  input,
+  linkedSignal,
+  signal,
+  untracked,
+} from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { DEFAULT_LANGUAGE } from '../../core/i18n/language';
@@ -22,6 +31,7 @@ import { formatBirthday, formatDay, formatMonth } from './crm-format';
 import { CrmState } from './crm-state';
 import { CrmCardAnswer, CrmCustomerCard, CrmHabit } from './crm.types';
 import { LinkButton } from '../../shared/ui/button/link-button';
+import { StatsGuide } from '../stats/stats-guide';
 
 /** The id of a customer in the URL: 24 lowercase hexadecimal characters. */
 const CUSTOMER_ID = /^[0-9a-f]{24}$/;
@@ -51,6 +61,7 @@ const CUSTOMER_ID = /^[0-9a-f]{24}$/;
     RouterLink,
     Select,
     Skeleton,
+    StatsGuide,
     StatsTable,
     StatusBadge,
     TPipe,
@@ -98,7 +109,9 @@ export class CrmCard {
       .filter((ref) => ref.origin !== 'manual')
       .flatMap((ref) => {
         const tag = this.definitions.tagsById().get(ref.id);
-        return tag === undefined ? [] : [{ id: ref.id, name: tag.name, color: tag.color, origin: ref.origin }];
+        return tag === undefined
+          ? []
+          : [{ id: ref.id, name: tag.name, color: tag.color, origin: ref.origin }];
       }),
   );
   protected readonly addOptions = computed<SelectOption[]>(() =>

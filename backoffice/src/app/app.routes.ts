@@ -1,3 +1,5 @@
+import { DOCUMENT_KINDS } from './features/documents/documents.types';
+import { warehouseRoutes } from './features/warehouse/warehouse-routes';
 import { consentEntry } from './features/oauth-consent/consent-entry';
 import { CanMatchFn, Routes } from '@angular/router';
 import {
@@ -19,6 +21,9 @@ import { leaveCompany } from './features/companies/company-leave';
 import { leaveEmailTemplate } from './features/email-templates/email-template-leave';
 import { leaveFidelityCard } from './features/fidelity-cards/fidelity-card-leave';
 import { leaveContactGroup } from './features/contact-groups/contact-group-leave';
+import { POS_KINDS } from './features/pos-records/pos-records.types';
+import { RECEIPT_KINDS } from './features/sales/receipts/receipts-query';
+import { leaveDocumentEditor } from './features/documents/editor/document-editor-leave';
 import { leaveContact } from './features/contacts/contact-leave';
 import { leaveCatalogItem } from './features/product-catalog/catalog-item-leave';
 import { leavePlace } from './features/places/place-leave';
@@ -371,6 +376,14 @@ const productCatalogRoutes: Routes = [
       import('./features/catalog-xlsx/catalog-xlsx-page').then((m) => m.CatalogXlsxPage),
   },
   {
+    // The legacy "Strumenti > Fatture riepilogative": the sources to invoice, by company and customer (DOC12b).
+    path: 'groups/:groupId/tools/deferred-invoices',
+    canMatch: [permission('documents:read')],
+    title: 'DEFERRED_INVOICES.TITLE',
+    loadComponent: () =>
+      import('./features/deferred-invoices/deferred-invoices-page').then((m) => m.DeferredInvoicesPage),
+  },
+  {
     path: 'groups/:groupId/tools/fidelity-cards-import-export',
     canMatch: [permission('fidelityCards:export')],
     title: 'CARDS_XLSX.TITLE',
@@ -517,6 +530,193 @@ const saleRoutes: Routes = [
     canMatch: [permission('sales:read')],
     title: 'SALES.PAGE_TITLE',
     loadComponent: () => import('./features/sales/sale-page').then((m) => m.SalePage),
+  },
+];
+
+/**
+ * The documents of a group (`doc/Tasks.md` step DOC7): one list and one detail page for each type
+ * (invoices, credit notes, delivery notes, estimates, proforma invoices, customer and supplier
+ * orders, passive invoices), all with `documents:read`; the writes are checked by the page (and by
+ * the server) with `documents:write`. The type is route data, never a parameter of the URL.
+ */
+const documentRoutes: Routes = DOCUMENT_KINDS.flatMap((kind) => [
+  {
+    path: `groups/:groupId/documents/${kind.slug}`,
+    canMatch: [permission('documents:read')],
+    title: `DOCUMENTS.KIND.${kind.key}.TITLE`,
+    data: { kind: kind.slug },
+    loadComponent: () => import('./features/documents/documents-list').then((m) => m.DocumentsList),
+  },
+  // The editor (step DOC8b): every type but the passive invoice, which is registered from an uploaded file.
+  ...(kind.type === 'passive-invoice'
+    ? []
+    : [
+        {
+          path: `groups/:groupId/documents/${kind.slug}/new`,
+          canMatch: [permission('documents:write')],
+          canDeactivate: [leaveDocumentEditor],
+          title: 'DOCUMENTS.EDITOR.NEW_PAGE_TITLE',
+          data: { kind: kind.slug },
+          loadComponent: () => import('./features/documents/editor/document-editor').then((m) => m.DocumentEditor),
+        },
+        {
+          path: `groups/:groupId/documents/${kind.slug}/:documentId/edit`,
+          canMatch: [permission('documents:write')],
+          canDeactivate: [leaveDocumentEditor],
+          title: 'DOCUMENTS.EDITOR.EDIT_PAGE_TITLE',
+          data: { kind: kind.slug },
+          loadComponent: () => import('./features/documents/editor/document-editor').then((m) => m.DocumentEditor),
+        },
+      ]),
+  {
+    path: `groups/:groupId/documents/${kind.slug}/:documentId`,
+    canMatch: [permission('documents:read')],
+    title: 'DOCUMENTS.DETAIL_PAGE_TITLE',
+    data: { kind: kind.slug },
+    loadComponent: () =>
+      import('./features/documents/document-detail').then((m) => m.DocumentDetailPage),
+  },
+]);
+
+/**
+ * The receipts and the charges of a group (`doc/Tasks.md` step DOC9b), the two sales lists of the
+ * Documents menu: they read the sales, so they need `sales:read` (the reset of "invoiced" and the
+ * summary invoice are checked by the page, and by the server, with `documents:write`). The kind
+ * of sale is route data, never a parameter of the URL.
+ */
+const receiptRoutes: Routes = (['receipt', 'charge'] as const).map((kind) => ({
+  path: `groups/:groupId/documents/${RECEIPT_KINDS[kind].slug}`,
+  canMatch: [permission('sales:read')],
+  title: RECEIPT_KINDS[kind].titleKey,
+  data: { kind },
+  loadComponent: () => import('./features/sales/receipts/receipts-list').then((m) => m.ReceiptsList),
+}));
+
+/**
+ * The closures, the cash shifts, the work shifts and the meal vouchers of a group
+ * (`doc/Tasks.md` step DOC10b), read only: the points of sale write them. They are pages of the
+ * Documents menu and need `documents:read`. The kind of list is route data, never a parameter of
+ * the URL; the work shifts have no detail page.
+ */
+const posRecordRoutes: Routes = [
+  ...(['closures', 'shifts', 'workshifts'] as const).map((kind) => ({
+    path: `groups/:groupId/documents/${POS_KINDS[kind].slug}`,
+    canMatch: [permission('documents:read')],
+    title: POS_KINDS[kind].titleKey,
+    data: { kind },
+    loadComponent: () => import('./features/pos-records/pos-list').then((m) => m.PosList),
+  })),
+  {
+    path: 'groups/:groupId/documents/closures/:recordId',
+    canMatch: [permission('documents:read')],
+    title: 'POS.CLOSURES.DETAIL_PAGE_TITLE',
+    loadComponent: () => import('./features/pos-records/closure-detail').then((m) => m.ClosureDetailPage),
+  },
+  {
+    path: 'groups/:groupId/documents/shifts/:recordId',
+    canMatch: [permission('documents:read')],
+    title: 'POS.SHIFTS.DETAIL_PAGE_TITLE',
+    loadComponent: () => import('./features/pos-records/shift-detail').then((m) => m.ShiftDetailPage),
+  },
+  {
+    path: 'groups/:groupId/documents/tickets',
+    canMatch: [permission('documents:read')],
+    title: 'POS.TICKETS.TITLE',
+    loadComponent: () => import('./features/pos-records/tickets-page').then((m) => m.TicketsPage),
+  },
+  {
+    path: 'groups/:groupId/documents/receipts-invoices',
+    canMatch: [permission('documents:read')],
+    title: 'RECEIPTS_INVOICES.TITLE',
+    loadComponent: () => import('./features/receipts-invoices/receipts-invoices-page').then((m) => m.ReceiptsInvoicesPage),
+  },
+];
+
+/**
+ * The table reservations of a group (`doc/Tasks.md` step PT), read only: the list and the detail
+ * of one reservation. They need `tableReservations:read` and the group's `rooms` feature (the
+ * server checks the group, the perimeter of the user and the feature as well).
+ */
+const tableReservationRoutes: Routes = [
+  {
+    path: 'groups/:groupId/table-reservations',
+    canMatch: [permission('tableReservations:read'), feature('rooms')],
+    title: 'TABLE_RESERVATIONS.TITLE',
+    loadComponent: () =>
+      import('./features/table-reservations/table-reservations-list').then(
+        (m) => m.TableReservationsList,
+      ),
+  },
+  {
+    path: 'groups/:groupId/table-reservations/:reservationId',
+    canMatch: [permission('tableReservations:read'), feature('rooms')],
+    title: 'TABLE_RESERVATIONS.DETAIL.TITLE',
+    loadComponent: () =>
+      import('./features/table-reservations/table-reservation-detail').then(
+        (m) => m.TableReservationDetailPage,
+      ),
+  },
+];
+
+/**
+ * The open checks of the tables of a group (`doc/Tasks.md` step TV4), read only: the list and the
+ * detail of one check. They need `tableStates:read` and the group's `rooms` feature (the server
+ * checks the group, the perimeter of the user and the feature as well).
+ */
+const tableStateRoutes: Routes = [
+  {
+    path: 'groups/:groupId/table-states',
+    canMatch: [permission('tableStates:read'), feature('rooms')],
+    title: 'TABLE_STATES.TITLE',
+    loadComponent: () =>
+      import('./features/table-states/table-states-list').then((m) => m.TableStatesList),
+  },
+  {
+    path: 'groups/:groupId/table-states/:tableStateId',
+    canMatch: [permission('tableStates:read'), feature('rooms')],
+    title: 'TABLE_STATES.DETAIL.TITLE',
+    loadComponent: () =>
+      import('./features/table-states/table-state-detail').then((m) => m.TableStateDetailPage),
+  },
+];
+
+/**
+ * The rooms log of a group, read only (what the operators did at the tables): the list and its
+ * CSV export. It needs `roomsLog:read` and the group's `rooms` feature (the server checks the
+ * group, the perimeter of the user and the feature as well).
+ */
+const roomsLogRoutes: Routes = [
+  {
+    path: 'groups/:groupId/rooms-log',
+    canMatch: [permission('roomsLog:read'), feature('rooms')],
+    title: 'ROOMS_LOG.TITLE',
+    loadComponent: () => import('./features/rooms-log/rooms-log-list').then((m) => m.RoomsLogList),
+  },
+];
+
+/**
+ * The orders the integrations sent to the points of sale of a group (`doc/Tasks.md` step OI),
+ * read only: the list and the detail of one order. They need `integrationOrders:read` and no
+ * feature of the group (the server checks the group and the perimeter of the user as well).
+ */
+const integrationOrderRoutes: Routes = [
+  {
+    path: 'groups/:groupId/integration-orders',
+    canMatch: [permission('integrationOrders:read')],
+    title: 'INTEGRATION_ORDERS.TITLE',
+    loadComponent: () =>
+      import('./features/integration-orders/integration-orders-list').then(
+        (m) => m.IntegrationOrdersList,
+      ),
+  },
+  {
+    path: 'groups/:groupId/integration-orders/:orderId',
+    canMatch: [permission('integrationOrders:read')],
+    title: 'INTEGRATION_ORDERS.DETAIL.TITLE',
+    loadComponent: () =>
+      import('./features/integration-orders/integration-order-detail').then(
+        (m) => m.IntegrationOrderDetailPage,
+      ),
   },
 ];
 
@@ -685,7 +885,8 @@ const statsRoutes: Routes = [
 
 /**
  * Trash of a group (`groups/:groupId/trash`): one page with a tab per kind of item. It needs the
- * read permission of at least one of companies, places and users; the page shows only the tabs the
+ * read permission of at least one of companies, places, users, products and contacts (the
+ * cross-group `/trash`: companies, places, users or `groups:trash`); the page shows only the tabs the
  * user may read, and the server checks the group against the perimeter of the user.
  */
 const trashRoutes: Routes = [
@@ -694,7 +895,7 @@ const trashRoutes: Routes = [
     path: 'trash',
     canMatch: [
       role('PSA', 'D'),
-      anyPermission('companies:read', 'places:read', 'users:read', 'products:read'),
+      anyPermission('companies:read', 'places:read', 'users:read', 'groups:trash'),
       trashLanding,
     ],
     title: 'TRASH.TITLE',
@@ -993,6 +1194,12 @@ export const routes: Routes = [
                   import('./features/profile/mcp-tokens').then((m) => m.McpTokens),
               },
               {
+                path: 'mcp-guide',
+                canMatch: [role('SA')],
+                title: 'MCP_GUIDE.TITLE',
+                loadComponent: () => import('./features/profile/mcp-guide').then((m) => m.McpGuide),
+              },
+              {
                 path: 'mcp-grants',
                 title: 'MCP_GRANTS.TITLE',
                 loadComponent: () =>
@@ -1022,6 +1229,14 @@ export const routes: Routes = [
           ...saleRoutes,
           ...statsRoutes,
           ...crmRoutes,
+          ...tableStateRoutes,
+          ...documentRoutes,
+          ...warehouseRoutes,
+          ...receiptRoutes,
+          ...posRecordRoutes,
+          ...roomsLogRoutes,
+          ...integrationOrderRoutes,
+          ...tableReservationRoutes,
           ...companyRoutes,
           ...placeRoutes,
           ...trashRoutes,
@@ -1150,6 +1365,17 @@ export const routes: Routes = [
             title: 'ACTIVITY.TITLE',
             loadComponent: () =>
               import('./features/activity-log/activity-log').then((m) => m.ActivityLogPage),
+          },
+          {
+            // The user manual: for every signed-in user; what it shows follows the permissions.
+            path: 'manual',
+            title: 'MANUAL.TITLE',
+            loadComponent: () => import('./features/manual/manual-page').then((m) => m.ManualPage),
+          },
+          {
+            path: 'manual/:chapterId',
+            title: 'MANUAL.TITLE',
+            loadComponent: () => import('./features/manual/manual-page').then((m) => m.ManualPage),
           },
           {
             path: 'forbidden',

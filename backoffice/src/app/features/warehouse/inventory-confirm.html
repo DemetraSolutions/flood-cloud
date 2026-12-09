@@ -1,0 +1,40 @@
+<fc-dialog
+  [heading]="(resuming() ? 'WAREHOUSE.INVENTORY.CONFIRM.RESUME_TITLE' : 'WAREHOUSE.INVENTORY.CONFIRM.TITLE') | t"
+  [alert]="true"
+  [locked]="busy()"
+  [open]="open()"
+  (openChange)="open.set($event)"
+>
+  @if (retryMessage(); as message) {
+    <fc-form-error [message]="message" />
+  }
+  <p>{{ (resuming() ? 'WAREHOUSE.INVENTORY.CONFIRM.RESUME_MESSAGE' : 'WAREHOUSE.INVENTORY.CONFIRM.MESSAGE') | t }}</p>
+  <dl class="figures">
+    <dt>{{ 'WAREHOUSE.INVENTORY.CONFIRM.COUNTED' | t }}</dt>
+    <dd>{{ counts().counted }}</dd>
+    <dt>{{ 'WAREHOUSE.INVENTORY.CONFIRM.UNCOUNTED_COUNT' | t }}</dt>
+    <dd>{{ counts().uncounted }}</dd>
+    <dt>{{ 'WAREHOUSE.INVENTORY.CONFIRM.DIFFERENCES' | t }}</dt>
+    <dd>{{ counts().differences }}</dd>
+    <dt>{{ 'WAREHOUSE.INVENTORY.CONFIRM.INCREASE' | t }}</dt>
+    <dd>{{ counts().increase }}</dd>
+    <dt>{{ 'WAREHOUSE.INVENTORY.CONFIRM.DECREASE' | t }}</dt>
+    <dd>{{ counts().decrease }}</dd>
+  </dl>
+  <fc-select
+    [label]="'WAREHOUSE.INVENTORY.CONFIRM.UNCOUNTED' | t"
+    [placeholder]="'WAREHOUSE.NEW.CHOOSE' | t"
+    [hint]="(resuming() ? 'WAREHOUSE.INVENTORY.CONFIRM.UNCOUNTED_FIXED' : 'WAREHOUSE.INVENTORY.CONFIRM.UNCOUNTED_HINT') | t"
+    [options]="options()"
+    [disabled]="resuming()"
+    [required]="true"
+    [value]="choice()"
+    (valueChange)="onChoice($event)"
+  />
+  <button fcDialogActions fc-button variant="secondary" autofocus [disabled]="busy()" (click)="open.set(false)">
+    {{ 'WAREHOUSE.INVENTORY.CONFIRM.GO_BACK' | t }}
+  </button>
+  <button fcDialogActions fc-button [variant]="choice() === 'zero' ? 'danger' : 'primary'" [disabled]="choice() === ''" [loading]="busy()" (click)="confirm()">
+    {{ (resuming() ? 'WAREHOUSE.INVENTORY.CONFIRM.RESUME' : 'WAREHOUSE.INVENTORY.CONFIRM.CONFIRM') | t }}
+  </button>
+</fc-dialog>

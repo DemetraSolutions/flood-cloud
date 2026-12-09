@@ -830,7 +830,7 @@ Le carte fedeltà **avanzate**: carte con un tipo, uno stato, un credito prepaga
 ```
 
 ### GET /fidelity-cards
-Elenca le carte. **Permesso:** `fidelityCards:read`. Parametri: `limit` (1–100, default 50), `cursor`, `sort` (`code`, default, `createdAt`, `updatedAt`; anche con `-`), `q` (il codice della carta; con `contacts:read` anche un testo nel nome di un contatto che la possiede), `cardTypeId`, `enabled` (`true`/`false`).
+Elenca le carte. **Permesso:** `fidelityCards:read`. Parametri: `limit` (1–100, default 50), `cursor`, `sort` (`code`, default, `createdAt`, `updatedAt`; anche con `-`), `q` (il codice della carta; con `contacts:read` anche un testo nel nome di un contatto che la possiede, anche «nome cognome» in qualsiasi ordine), `cardTypeId`, `enabled` (`true`/`false`).
 
 **Richiesta**
 ```sh

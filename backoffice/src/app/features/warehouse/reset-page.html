@@ -1,0 +1,95 @@
+<fc-page-header [heading]="'WAREHOUSE.RESET.TITLE' | t" helpId="warehouse-tools">
+  <ng-container fcPageActions>
+    <button fc-button variant="secondary" type="button" [loading]="history.isLoading()" (click)="refresh()">
+      {{ 'WAREHOUSE.REFRESH' | t }}
+    </button>
+  </ng-container>
+</fc-page-header>
+<p class="hint">{{ 'WAREHOUSE.RESET.HINT' | t }}</p>
+
+<section class="panel warning" [attr.aria-labelledby]="'reset-effects'">
+  <h2 id="reset-effects">{{ 'WAREHOUSE.RESET.EFFECTS_TITLE' | t }}</h2>
+  <ul>
+    <li>{{ 'WAREHOUSE.RESET.EFFECT_DELETES' | t }}</li>
+    <li>{{ 'WAREHOUSE.RESET.EFFECT_IRREVERSIBLE' | t }}</li>
+    <li>{{ 'WAREHOUSE.RESET.EFFECT_COSTS' | t }}</li>
+    <li>{{ 'WAREHOUSE.RESET.EFFECT_BLOCKED' | t }}</li>
+    <li>{{ 'WAREHOUSE.RESET.EFFECT_SALES' | t }}</li>
+    <li>{{ 'WAREHOUSE.RESET.EFFECT_HISTORY' | t }}</li>
+  </ul>
+</section>
+
+@if (failed()) {
+  <fc-error-state [title]="'WAREHOUSE.RESET.SETUP_ERROR' | t" [message]="setupMessage()" [requestId]="setupError()?.requestId ?? null" (retry)="refresh()" />
+} @else {
+  <section class="panel" [attr.aria-label]="'WAREHOUSE.RESET.CHOOSE' | t">
+    <h2>{{ 'WAREHOUSE.RESET.CHOOSE' | t }}</h2>
+    <fc-storage-select
+      [places]="places()"
+      [placeLabel]="'WAREHOUSE.NEW.PLACE' | t"
+      [storageLabel]="'WAREHOUSE.NEW.STORAGE' | t"
+      [placeId]="placeId()"
+      (placeIdChange)="onPlace($event)"
+      [storageId]="storageId()"
+      (storageIdChange)="storageId.set($event)"
+    />
+    <div>
+      <button fc-button variant="danger" type="button" [disabled]="storageName() === null || running()" (click)="confirming.set(true)">
+        {{ 'WAREHOUSE.RESET.START' | t }}
+      </button>
+    </div>
+    @if (running()) {
+      <p class="hint" role="note">{{ 'WAREHOUSE.RESET.RUNNING_NOTE' | t }}</p>
+    }
+  </section>
+}
+
+@if (job(); as current) {
+  @if (pollFailure(); as message) {
+    <p class="hint" role="alert">{{ message }}</p>
+  }
+  <fc-reset-progress [job]="current" />
+}
+
+@if (storageName(); as name) {
+  <fc-reset-confirm-dialog
+    [groupId]="groupId()"
+    [placeId]="placeId()"
+    [storageId]="storageId()"
+    [storageName]="name"
+    [open]="confirming()"
+    (openChange)="confirming.set($event)"
+    (started)="onStarted($event)"
+  />
+}
+
+<section class="panel" [attr.aria-label]="'WAREHOUSE.RESET.HISTORY' | t">
+  <h2>{{ 'WAREHOUSE.RESET.HISTORY' | t }}</h2>
+  @if (history.error()) {
+    <fc-error-state [title]="'WAREHOUSE.RESET.HISTORY_ERROR' | t" [message]="historyMessage()" [requestId]="historyError()?.requestId ?? null" (retry)="history.reload()" />
+  } @else {
+    <fc-data-table
+      [caption]="'WAREHOUSE.RESET.HISTORY' | t"
+      [columns]="columns()"
+      [rows]="rows()"
+      [rowKey]="rowKey"
+      [rowHeader]="'createdAt'"
+      [loading]="history.isLoading()"
+      [emptyTitle]="'WAREHOUSE.RESET.HISTORY_EMPTY' | t"
+      [emptyMessage]="'WAREHOUSE.RESET.HISTORY_EMPTY_MESSAGE' | t"
+    >
+      <ng-template fcCell="state" let-row>
+        <fc-status-badge [tone]="stateTone(row)">{{ stateText(row) }}</fc-status-badge>
+      </ng-template>
+    </fc-data-table>
+    <fc-cursor-paginator
+      [limit]="10"
+      [limits]="[10]"
+      [nextCursor]="nextCursor()"
+      [hasPrevious]="cursorStack().length > 0"
+      [loading]="history.isLoading()"
+      (previousPage)="onPrevious()"
+      (nextPage)="onNext($event)"
+    />
+  }
+</section>

@@ -270,7 +270,7 @@ export function createCrmDefinitionsService(deps: CrmDefinitionsDeps): CrmDefini
     const paths = crmCallPathsOf(call);
     return {
       months,
-      stats: { signal: context.signal, credential: context.credential, umUntil: null, crm: { contactData, margin, profilingMonths: months, paths }, finalize: (data: unknown) => Promise.resolve(sanitizedPreview(data)) },
+      stats: { signal: context.signal, credential: context.credential, umUntil: null, userLabels: 'full' as const, crm: { contactData, margin, profilingMonths: months, paths }, finalize: (data: unknown) => Promise.resolve(sanitizedPreview(data)) },
     };
   };
   const tagPreviewBody = async (principal: AuthPrincipal, access: GroupAccess, rule: PreviewTagBody['rule'], months: number): Promise<Record<string, unknown>> => {

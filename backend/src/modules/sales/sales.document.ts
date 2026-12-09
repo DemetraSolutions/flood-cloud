@@ -20,7 +20,7 @@ export const FUTURE_TOLERANCE_MS = 24 * 3_600_000;
 /** An anomaly of a sale: what was found wrong and gone around, never a reason to refuse. */
 export interface SaleAnomaly {
   readonly at: Date;
-  readonly operation: 'create' | 'amend' | 'refund' | 'cancel' | 'delete';
+  readonly operation: 'create' | 'amend' | 'revise' | 'refund' | 'cancel' | 'delete';
   readonly source: 'sale' | 'stock' | 'loyalty';
   readonly code: string;
   readonly productId?: string;
@@ -126,7 +126,7 @@ export function paymentFields(payments: CreateSaleBody['payments'] | NonNullable
     fields['specificPayments'] = payments.specific.map((entry) => ({ type: entry.type ?? null, name: entry.name ?? null, amount: entry.amount ?? 0 }));
   }
   if (payments.ticketDetails !== undefined) {
-    fields['tickets'] = payments.ticketDetails.map((entry) => ({ name: entry.name ?? null, amount: entry.amount ?? 0, quantity: entry.quantity ?? 1 }));
+    fields['tickets'] = payments.ticketDetails.map((entry) => ({ id: entry.id ?? null, name: entry.name ?? null, amount: entry.amount ?? 0, quantity: entry.quantity ?? 1 }));
   }
   if (payments.tickets === 0 && fields['tickets'] === undefined) {
     fields['tickets'] = [];

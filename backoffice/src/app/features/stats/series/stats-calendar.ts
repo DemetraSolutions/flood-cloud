@@ -2,15 +2,15 @@ import { Component, computed, inject, input } from '@angular/core';
 import { Chart } from '../../../shared/ui/chart/chart';
 import { ChartData } from '../../../shared/ui/chart/chart.types';
 import { StatsFormat } from '../stats-format';
-import { DayRange } from '../stats-period';
-import { StatsMeasure, StatsResult } from '../stats.types';
-import { calendarModel } from './series-model';
+import { DailyCalendar } from '../stats-views';
+import { StatsMeasure } from '../stats.types';
 
 /**
  * A calendar of the days of the period as a heat map: one column per week, one row per weekday
- * (Monday first), the colour being what the day sold. A day with no row in the answer sold nothing
- * and shows 0; the days of the first and last week outside the period are empty. The data table of
- * the chart has the same numbers.
+ * (Monday first), the colour being what the day sold. It draws the calendar of the result of the
+ * view `salesByDay` of the server: a day with no row sold nothing and shows 0; the days of the
+ * first and last week outside the period are empty. The data table of the chart has the same
+ * numbers.
  */
 @Component({
   selector: 'fc-stats-calendar',
@@ -22,7 +22,6 @@ import { calendarModel } from './series-model';
     [series]="chart().series"
     [label]="caption()"
     [format]="formatValue()"
-    [loading]="loading()"
   />`,
 })
 export class StatsCalendar {
@@ -30,14 +29,10 @@ export class StatsCalendar {
 
   /** Accessible name of the chart and the table (already translated). */
   readonly caption = input.required<string>();
-  /** The answer (rows by `day`), `null` until there is one. */
-  readonly result = input<StatsResult | null>(null);
+  /** The calendar the server derived, `null` until there is an answer (or it has no day). */
+  readonly calendar = input<DailyCalendar | null>(null);
   /** The measure each day shows. */
   readonly measure = input.required<StatsMeasure>();
-  /** First and last day of the period, `null` until the answer says them. */
-  readonly range = input<DayRange | null>(null);
-  /** The data is being read. */
-  readonly loading = input(false);
 
   protected readonly formatValue = computed(() => {
     const measure = this.measure();
@@ -45,8 +40,7 @@ export class StatsCalendar {
   });
 
   protected readonly chart = computed<ChartData>(() => {
-    const range = this.range();
-    const model = range === null ? null : calendarModel(this.result(), range, this.measure());
+    const model = this.calendar();
     if (model === null) {
       return { categories: [], series: [] };
     }

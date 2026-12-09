@@ -1,6 +1,4 @@
-<header class="page-header">
-  <h1>{{ 'TOBACCO_SYNC.TITLE' | t }}</h1>
-</header>
+<fc-page-header [heading]="'TOBACCO_SYNC.TITLE' | t" helpId="tobacco-sync" />
 <p class="hint">{{ 'TOBACCO_SYNC.HINT' | t }}</p>
 
 @if (state.error()) {

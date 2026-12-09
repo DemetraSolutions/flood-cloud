@@ -5,11 +5,11 @@ import type { GroupAccess } from '../../shared/security/scope/group-access.ts';
 import type { AuthPrincipal } from '../../shared/security/scope/principal.ts';
 import type { UserScope } from '../../shared/security/scope/scope.ts';
 import type { UsersRepository } from '../users/users.repository.ts';
-import type { StatsClient, StatsFile, StatsResource, StatsStreamLine } from './stats-client.ts';
+import type { StatsCatalogInput, StatsClient, StatsExportResource, StatsFile, StatsResource, StatsStreamLine } from './stats-client.ts';
 import { STATS_ROLES, STATS_TOKEN_MAX_PLACES } from './stats-token.ts';
-import type { CrmTokenPart, StatsRole, StatsTokenContext } from './stats-token.ts';
+import type { CrmTokenPart, CustomerData, StatsRole, StatsTokenContext, UserLabels } from './stats-token.ts';
 import type { StatsIndexGuard } from './stats.indexes.ts';
-import { statsPlacesOf } from './stats.schemas.ts';
+import { statsPlacesOf, statsShapeOf } from './stats.schemas.ts';
 import type { StatsExportBody, StatsPlacesAsked, StatsQueryBody } from './stats.schemas.ts';
 
 /** Language of the names in the answer when the user's own is not a two-letter code. */
@@ -82,6 +82,17 @@ export interface StatsCrmCall extends CrmTokenPart {
   readonly paths: { readonly stream: string; readonly exportStream: string };
 }
 
+/**
+ * The data of the customers a credential may read, as the backend signs it into the token: `full` for a session of a user of the backoffice, `aggregate` for every other credential (closed in doubt: a credential that is not a session, now or in the future, gets the protected form). It is never a field of
+ * the context of a call and never a choice of the caller: it follows from the credential alone.
+ *
+ * @param credential The credential of the request.
+ * @returns `full` for a session, `aggregate` for anything else.
+ */
+export function customerDataOf(credential: StatsCredential): CustomerData {
+  return credential.kind === 'session' ? 'full' : 'aggregate';
+}
+
 /** What a statistics query needs besides the body. */
 export interface StatsQueryContext {
   /** Aborts the call to the statistics service when the client closes its connection. */
@@ -91,8 +102,12 @@ export interface StatsQueryContext {
   /** End of the UM elevation of the session, `null` without one: the modality is on only while it is in the future. */
   readonly umUntil: Date | null;
   /**
-   * The resource of the statistics service the body is for (`query` when absent): the generic query, the advanced report or the comparison of two perimeters. Everything else (perimeter, slots, token, revalidation) is the same; only the path called and the places checked
-   * differ (for a comparison, the places of both sides).
+   * How the users are named in the answer, signed into the token: `userName` for every call of the MCP, `full` for `/v1` and the CRM. Required, with no default, so that a new caller must choose; the service still forces `userName` for a credential of the MCP, whatever is said here.
+   */
+  readonly userLabels: UserLabels;
+  /**
+   * The resource of the statistics service the body is for (`query` when absent): the generic query, the advanced report, the comparison of two perimeters or a named view. Everything else (perimeter, slots, token, revalidation) is the same; only the path called and the places checked
+   * differ (for a comparison, or a view of two sides, the places of both sides).
    */
   readonly resource?: StatsResource;
   /** Present for a call of the CRM, absent for every call of the statistics; see {@link StatsCrmCall}. */
@@ -103,6 +118,9 @@ export interface StatsQueryContext {
    */
   readonly finalize?: (data: unknown) => Promise<unknown>;
 }
+
+/** The context of an export: the same as {@link StatsQueryContext}, but a named view has no export, so `views` is excluded at compile time. */
+export type StatsExportContext = Omit<StatsQueryContext, 'resource'> & { readonly resource?: StatsExportResource };
 
 /**
  * What takes the lines of a stream: it is called once, with the open stream, after every check has passed and the statistics service has accepted the call, and the in-flight slots stay taken until it returns
@@ -139,7 +157,7 @@ export interface StatsService {
    * @returns The file, with its content type.
    * @throws {AppError} The same errors as {@link StatsService.query}.
    */
-  export(principal: AuthPrincipal, access: GroupAccess, body: StatsExportBody, context: StatsQueryContext): Promise<StatsFile>;
+  export(principal: AuthPrincipal, access: GroupAccess, body: StatsExportBody, context: StatsExportContext): Promise<StatsFile>;
 
   /**
    * The streamed twin of {@link StatsService.query}: the same checks, perimeter, token, and in-flight slots (shared code), but the answer is a stream of lines handed to `relay`. Whatever is refused before the stream opens throws as in the query
@@ -164,7 +182,7 @@ export interface StatsService {
    * @param relay What carries the lines to the client.
    * @throws {AppError} The errors of {@link StatsService.export} before the stream opens.
    */
-  exportStream(principal: AuthPrincipal, access: GroupAccess, body: StatsExportBody, context: StatsQueryContext, relay: StatsStreamRelay): Promise<void>;
+  exportStream(principal: AuthPrincipal, access: GroupAccess, body: StatsExportBody, context: StatsExportContext, relay: StatsStreamRelay): Promise<void>;
 
   /**
    * A plain JSON call (no stream) of the CRM to a route of the service that has none: the checks, slots, token and revalidation of {@link StatsService.query}, with `path` as the route the token is signed for.
@@ -192,7 +210,7 @@ export interface StatsService {
   catalog(principal: AuthPrincipal, access: GroupAccess, context: StatsQueryContext): Promise<unknown>;
 
   /**
-   * The description of the semantic layer as it is in memory, without asking anybody anything and without taking a slot: the one of the language if it was read, else the other one, `undefined` when none was read (or it is older than {@link STATS_CATALOG_TTL_MS}).
+   * The description of the semantic layer as it is in memory, without asking anybody anything and without taking a slot: the copy for an MCP client (`customerData: 'aggregate'`, never the one read for the backoffice) of the language if it was read, else the other one, `undefined` when none was read (or it is older than {@link STATS_CATALOG_TTL_MS}).
    *
    * @param language The language of the caller (`it`, anything else is `en`).
    */
@@ -205,13 +223,34 @@ export interface StatsService {
    *
    * @param principal The authenticated caller (a role of the statistics).
    * @param access Verified access to his group.
+   * @param credential The credential of the request: the way the users are named and the data of the customers the description may mention (`customerData`: `aggregate` has no dimension `customer` and no filter `customers`) follow from it, and the copy in memory is kept per language and data of the customers.
    * @returns The `data` of the description.
    * @throws {AppError} `STATS_UNAVAILABLE` (not configured), `FORBIDDEN` (a role the statistics do not accept), `NOT_FOUND` (nothing in his perimeter), `PROVIDER_ERROR` or `STATS_TIMEOUT` (the service failed or was too slow).
    */
-  catalogFor(principal: AuthPrincipal, access: GroupAccess): Promise<unknown>;
+  catalogFor(principal: AuthPrincipal, access: GroupAccess, credential: StatsCredential): Promise<unknown>;
 
   /**
-   * Reads the description of the layer in both languages and keeps it, for the start of the process (nobody is asking yet): signed with a context of the system (no group, no user: the all-zero ids), same limits as {@link StatsService.catalogFor}.
+   * The guides of the statistics (`POST /internal/v1/guides` of the statistics service: the glossary and the guide of each table and chart, `{ lang, guides }`), as they are in memory for an MCP client (`customerData: 'aggregate'`, never the copy read for the backoffice), without asking anybody anything and without taking a slot: only the ones of the language
+   * (the texts of a guide are not of any use in the other one), `undefined` when they were not read or are older than {@link STATS_CATALOG_TTL_MS}.
+   *
+   * @param language The language of the caller (`it`, anything else is `en`).
+   */
+  cachedGuides(language: string): unknown;
+
+  /**
+   * The guides for a user, from memory or, when they are not there, from the statistics service, under the same rules as {@link StatsService.catalogFor}: no slots, no limits of the statistics, no perimeter check beyond "something in it", the language of the user, a time limit of
+   * {@link STATS_CATALOG_TIMEOUT_MS}, at most one read in flight per process and language, a failure never kept, {@link STATS_CATALOG_TTL_MS} in memory. The guides are static texts of the service and hold no data of any group.
+   *
+   * @param principal The authenticated caller (a role of the statistics).
+   * @param access Verified access to his group.
+   * @param credential As {@link StatsService.catalogFor}.
+   * @returns The `data` of the answer: `{ lang, guides }`.
+   * @throws {AppError} As {@link StatsService.catalogFor}.
+   */
+  guidesFor(principal: AuthPrincipal, access: GroupAccess, credential: StatsCredential): Promise<unknown>;
+
+  /**
+   * Reads the description of the layer and the guides in both languages and keeps them, for the start of the process (nobody is asking yet): signed with a context of the system (no group, no user: the all-zero ids), same limits as {@link StatsService.catalogFor}.
    *
    * @throws {AppError} As {@link StatsService.catalogFor}; the caller logs it and goes on.
    */
@@ -371,6 +410,9 @@ export function createStatsService(deps: StatsDeps): StatsService {
         // A CRM call never carries the UM modality, whatever the session has.
         um: context.crm === undefined && isUmActive(context.umUntil, deps.now()),
         lang: /^[a-z]{2}$/.test(language) ? language : STATS_DEFAULT_LANGUAGE,
+        // Defence in depth: whatever the context says, a call that is not a session never gets the full names of the users, nor the data of the customers.
+        userLabels: context.credential.kind === 'session' ? context.userLabels : 'userName',
+        customerData: customerDataOf(context.credential),
         family: context.crm === undefined ? 'stats' : 'crm',
         ...(context.crm === undefined ? {} : { crm: { contactData: context.crm.contactData, margin: context.crm.margin, profilingMonths: context.crm.profilingMonths } }),
       };
@@ -424,105 +466,140 @@ export function createStatsService(deps: StatsDeps): StatsService {
     }
     return value;
   };
-  /** The descriptions of the semantic layer by language (`it` or `en`), with the time they were read. */
-  const catalogs = new Map<string, { readonly at: number; readonly data: unknown }>();
+  /** The language a copy is for: `it` or `en`. */
+  const languageKey = (language: string): 'it' | 'en' => (language === 'it' ? 'it' : 'en');
+  /** The key a copy is kept under: the language and the data of the customers it may mention, so a copy read for the backoffice is never served to an MCP client and the other way round. */
+  const copyKey = (language: string, customerData: CustomerData): string => `${languageKey(language)}:${customerData}`;
+  /**
+   * A read of the statistics service that gives the same answer to everybody (the description of the layer, the guides), kept in memory per language for {@link STATS_CATALOG_TTL_MS}: nothing in it depends on a group, so one answer serves all. `read` asks the
+   * service; a failure is never kept; at most one read is in flight per language in the process, the other callers wait for it.
+   */
+  const sharedRead = (read: (stats: StatsClient, input: StatsCatalogInput) => Promise<unknown>) => {
+    const kept = new Map<string, { readonly at: number; readonly data: unknown }>();
+    const reading = new Map<string, Promise<unknown>>();
+    const fresh = (key: string): unknown => {
+      const entry = kept.get(key);
+      return entry !== undefined && deps.now() - entry.at < STATS_CATALOG_TTL_MS ? entry.data : undefined;
+    };
+    return {
+      /** What is in memory for a key and is not old, `undefined` otherwise. */
+      fresh,
+      /** Keeps an answer under a key. */
+      keep: (key: string, data: unknown): void => void kept.set(key, { at: deps.now(), data }),
+      /** Reads with the token of a context (no slot, no limit), from memory when it is there. */
+      fetch: (token: StatsTokenContext): Promise<unknown> => {
+        if (client === null) {
+          return Promise.reject(new AppError('STATS_UNAVAILABLE'));
+        }
+        const key = copyKey(token.lang, token.customerData);
+        const known = fresh(key);
+        if (known !== undefined) {
+          return Promise.resolve(known);
+        }
+        let pending = reading.get(key);
+        if (pending === undefined) {
+          pending = read(client, { context: token, signal: AbortSignal.timeout(deps.catalogTimeoutMs ?? STATS_CATALOG_TIMEOUT_MS) })
+            .then((data) => {
+              kept.set(key, { at: deps.now(), data });
+              return data;
+            })
+            .finally(() => void reading.delete(key));
+          reading.set(key, pending);
+        }
+        return pending;
+      },
+    };
+  };
+  /** The descriptions of the semantic layer by language, and the guides. */
+  const catalogs = sharedRead((stats, input) => stats.catalog(input));
+  const guides = sharedRead((stats, input) => stats.guides(input));
   const NO_PLACES: StatsPlacesAsked = { named: [], open: true, fields: [] };
-  /** The reads of the description in progress, by language: one per language in the process, the others wait for it. */
-  const loading = new Map<string, Promise<unknown>>();
-  /** Reads the description with the token of a context (no slot, no limit), at most one at a time per language, and keeps it. */
-  const fetchCatalog = (token: StatsTokenContext): Promise<unknown> => {
-    if (client === null) {
-      return Promise.reject(new AppError('STATS_UNAVAILABLE'));
+  /** The token of a read that is not a query (the description of the layer, the guides): signed for the group, the cluster, the actor and the language of the user, with his whole perimeter and never UM. */
+  const tokenOfUser = async (principal: AuthPrincipal, access: GroupAccess, credential: StatsCredential): Promise<StatsTokenContext> => {
+    if (!isStatsRole(principal.role)) {
+      throw new AppError('FORBIDDEN');
     }
-    const key = token.lang === 'it' ? 'it' : 'en';
-    const kept = catalogs.get(key);
-    if (kept !== undefined && deps.now() - kept.at < STATS_CATALOG_TTL_MS) {
-      return Promise.resolve(kept.data);
+    const perimeter = perimeterOf(principal.scope);
+    const places = perimeter === 'all' ? perimeter : perimeter.slice(0, STATS_TOKEN_MAX_PLACES);
+    if (places !== 'all' && places.length === 0) {
+      throw new AppError('NOT_FOUND');
     }
-    let reading = loading.get(key);
-    if (reading === undefined) {
-      reading = client
-        .catalog({ context: token, signal: AbortSignal.timeout(deps.catalogTimeoutMs ?? STATS_CATALOG_TIMEOUT_MS) })
-        .then((data) => {
-          catalogs.set(key, { at: deps.now(), data });
-          return data;
-        })
-        .finally(() => void loading.delete(key));
-      loading.set(key, reading);
-    }
-    return reading;
+    const language = (await users.findById(principal.userId))?.user.language.toLowerCase().split(/[-_]/, 1)[0] ?? '';
+    return {
+      groupId: access.groupId.toHexString(),
+      cluster: access.clusterId,
+      actor: { kind: 'user', id: principal.userId.toHexString(), role: principal.role },
+      places,
+      um: false,
+      lang: /^[a-z]{2}$/.test(language) ? language : STATS_DEFAULT_LANGUAGE,
+      userLabels: credential.kind === 'session' ? 'full' : 'userName',
+      customerData: customerDataOf(credential),
+      family: 'stats',
+    };
   };
   /** The `resource` member of a call of the client: nothing for the generic query. */
-  const resourceOf = (context: StatsQueryContext, exporting: boolean): { resource?: StatsResource; path?: string } => ({
+  const resourceOf = (context: StatsQueryContext): { resource?: StatsResource; path?: string } => ({
     ...(context.resource === undefined ? {} : { resource: context.resource }),
-    ...(context.crm === undefined ? {} : { path: exporting ? context.crm.paths.exportStream : context.crm.paths.stream }),
+    ...(context.crm === undefined ? {} : { path: context.crm.paths.stream }),
   });
+  /** The `resource` member of an export: a named view has none (asking for it is a defect of the caller, never a request: the routes do not exist). */
+  const exportResourceOf = (context: StatsExportContext): { resource?: StatsExportResource; path?: string } => {
+    // The type already excludes `views`; the check stays for a caller that got round it, and runs before a slot is taken or a token signed.
+    const resource = context.resource as StatsResource | undefined;
+    if (resource === 'views') {
+      throw new Error('A named view cannot be exported');
+    }
+    return { ...(resource === undefined ? {} : { resource }), ...(context.crm === undefined ? {} : { path: context.crm.paths.exportStream }) };
+  };
   const QUERY = { streamed: false, export: false } as const;
   const EXPORT = { streamed: false, export: true } as const;
   const QUERY_STREAM = { streamed: true, export: false } as const;
   const EXPORT_STREAM = { streamed: true, export: true } as const;
-  /** The places a body asks for, whichever the resource: for a comparison those of both sides. */
-  const wanted = (context: StatsQueryContext, query: StatsQueryBody): StatsPlacesAsked => statsPlacesOf(context.resource === 'compare' ? 'compare' : 'single', query);
+  /** The places a body asks for, whichever the resource: for a comparison, or a view of two sides, those of both sides. */
+  const wanted = (context: StatsQueryContext, query: StatsQueryBody): StatsPlacesAsked => statsPlacesOf(statsShapeOf(context.resource), query);
   return {
     query: (principal, access, body, context) =>
       guarded(principal, access, wanted(context, body), context, QUERY, async ({ client: stats, token, signal, recheck }) => {
-        const data = await confirmed(stats.query({ context: token, body, signal, ...resourceOf(context, false) }), recheck);
+        const data = await confirmed(stats.query({ context: token, body, signal, ...resourceOf(context) }), recheck);
         return context.finalize === undefined ? data : context.finalize(data);
       }),
     plain: (principal, access, body, context, path) =>
       guarded(principal, access, wanted(context, body), context, QUERY, ({ client: stats, token, signal, recheck }) => confirmed(stats.queryPlain({ context: token, body, signal, path }), recheck)),
-    export: (principal, access, body, context) =>
-      guarded(principal, access, wanted(context, body.query), context, EXPORT, ({ client: stats, token, signal, recheck }) =>
-        confirmed(stats.exportFile({ context: token, body, signal, format: body.format, ...resourceOf(context, true) }), recheck),
-      ),
+    export: async (principal, access, body, context) => {
+      const target = exportResourceOf(context);
+      return guarded(principal, access, wanted(context, body.query), context, EXPORT, ({ client: stats, token, signal, recheck }) =>
+        confirmed(stats.exportFile({ context: token, body, signal, format: body.format, ...target }), recheck),
+      );
+    },
     queryStream: (principal, access, body, context, relay) =>
       guarded(principal, access, wanted(context, body), context, QUERY_STREAM, async ({ client: stats, token, signal, recheck }) =>
-        relay(checked(await stats.queryStream({ context: token, body, signal, ...resourceOf(context, false) }), recheck, context.finalize)),
+        relay(checked(await stats.queryStream({ context: token, body, signal, ...resourceOf(context) }), recheck, context.finalize)),
       ),
-    exportStream: (principal, access, body, context, relay) =>
-      guarded(principal, access, wanted(context, body.query), context, EXPORT_STREAM, async ({ client: stats, token, signal, recheck }) =>
-        relay(checked(await stats.exportStream({ context: token, body, signal, format: body.format, ...resourceOf(context, true) }), recheck)),
-      ),
-    catalogFor: async (principal, access) => {
-      if (!isStatsRole(principal.role)) {
-        throw new AppError('FORBIDDEN');
-      }
-      const perimeter = perimeterOf(principal.scope);
-      const places = perimeter === 'all' ? perimeter : perimeter.slice(0, STATS_TOKEN_MAX_PLACES);
-      if (places !== 'all' && places.length === 0) {
-        throw new AppError('NOT_FOUND');
-      }
-      const language = (await users.findById(principal.userId))?.user.language.toLowerCase().split(/[-_]/, 1)[0] ?? '';
-      return fetchCatalog({
-        groupId: access.groupId.toHexString(),
-        cluster: access.clusterId,
-        actor: { kind: 'user', id: principal.userId.toHexString(), role: principal.role },
-        places,
-        um: false,
-        lang: /^[a-z]{2}$/.test(language) ? language : STATS_DEFAULT_LANGUAGE,
-        family: 'stats',
-      });
+    exportStream: async (principal, access, body, context, relay) => {
+      const target = exportResourceOf(context);
+      return guarded(principal, access, wanted(context, body.query), context, EXPORT_STREAM, async ({ client: stats, token, signal, recheck }) =>
+        relay(checked(await stats.exportStream({ context: token, body, signal, format: body.format, ...target }), recheck)),
+      );
     },
+    catalogFor: async (principal, access, credential) => catalogs.fetch(await tokenOfUser(principal, access, credential)),
+    guidesFor: async (principal, access, credential) => guides.fetch(await tokenOfUser(principal, access, credential)),
     warmCatalog: async () => {
-      const system = { groupId: SYSTEM_ID, cluster: null, actor: { kind: 'user' as const, id: SYSTEM_ID, role: 'SA' as const }, places: 'all' as const, um: false, family: 'stats' as const };
-      await Promise.all([fetchCatalog({ ...system, lang: 'it' }), fetchCatalog({ ...system, lang: 'en' })]);
+      // The warm-up is for the MCP (its tools list reads this copy): so the users are named by user name only and the data of the customers is the aggregate form. The copy for the backoffice is read when it is asked for.
+      const system = { groupId: SYSTEM_ID, cluster: null, actor: { kind: 'user' as const, id: SYSTEM_ID, role: 'SA' as const }, places: 'all' as const, um: false, userLabels: 'userName' as const, customerData: 'aggregate' as const, family: 'stats' as const };
+      await Promise.all([catalogs, guides].flatMap((shared) => [shared.fetch({ ...system, lang: 'it' }), shared.fetch({ ...system, lang: 'en' })]));
     },
-    cachedCatalog: (language) => {
-      const fresh = (key: string): unknown => {
-        const kept = catalogs.get(key);
-        return kept !== undefined && deps.now() - kept.at < STATS_CATALOG_TTL_MS ? kept.data : undefined;
-      };
-      return fresh(language === 'it' ? 'it' : 'en') ?? fresh(language === 'it' ? 'en' : 'it');
-    },
+    // Only the MCP reads these two, so only the aggregate copy is ever given: a copy read for the backoffice is under another key.
+    cachedCatalog: (language) => catalogs.fresh(copyKey(language, 'aggregate')) ?? catalogs.fresh(copyKey(languageKey(language) === 'it' ? 'en' : 'it', 'aggregate')),
+    cachedGuides: (language) => guides.fresh(copyKey(language, 'aggregate')),
     catalog: (principal, access, context) =>
       guarded(principal, access, NO_PLACES, context, QUERY, async ({ client: stats, token, signal }) => {
-        const key = token.lang === 'it' ? 'it' : 'en';
-        const kept = catalogs.get(key);
-        if (kept !== undefined && deps.now() - kept.at < STATS_CATALOG_TTL_MS) {
-          return kept.data;
+        const key = copyKey(token.lang, token.customerData);
+        const known = catalogs.fresh(key);
+        if (known !== undefined) {
+          return known;
         }
         const data = await stats.catalog({ context: token, signal });
-        catalogs.set(key, { at: deps.now(), data });
+        catalogs.keep(key, data);
         return data;
       }),
   };

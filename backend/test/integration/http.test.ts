@@ -310,7 +310,7 @@ describe('HTTP pipeline', () => {
   });
 
   describe('CORS', () => {
-    const exposed = 'X-Request-Id, Location, ETag, RateLimit-Limit, RateLimit-Remaining, RateLimit-Reset, Retry-After, Date, WWW-Authenticate, Content-Disposition';
+    const exposed = 'X-Request-Id, Location, ETag, RateLimit-Limit, RateLimit-Remaining, RateLimit-Reset, Retry-After, Date, WWW-Authenticate, Content-Disposition, X-Xml-Issues, X-Skipped-Lines';
 
     it('adds headers for an allowed origin', async () => {
       const res = await fetch(`${t.baseUrl}/v1/items`, { headers: { Origin: ORIGIN } });

@@ -1,0 +1,58 @@
+<fc-dialog
+  [heading]="'DOCUMENTS.PASSIVE.EDIT_TITLE' | t: { number: title() }"
+  [wide]="true"
+  [locked]="busy()"
+  [open]="open()"
+  (openChange)="open.set($event)"
+>
+  @if (failure(); as problem) {
+    <fc-form-error [message]="problem.message" />
+  }
+  @if (waiting()) {
+    <p class="note" role="status">{{ 'DOCUMENTS.ACTION.REREADING' | t }}</p>
+  }
+  @if (warehouse()) {
+    <section class="block" [attr.aria-label]="'DOCUMENTS.PASSIVE.STOCK' | t">
+      <h3>{{ 'DOCUMENTS.PASSIVE.STOCK' | t }}</h3>
+      <fc-checkbox
+        [label]="'DOCUMENTS.PASSIVE.LOAD_STOCK' | t"
+        [hint]="'DOCUMENTS.PASSIVE.STOCK_HINT' | t"
+        [disabled]="!canReadPlaces()"
+        [checked]="loadStock()" (checkedChange)="loadStock.set($event)"
+      />
+      @if (!canReadPlaces()) {
+        <p class="note">{{ 'DOCUMENTS.PASSIVE.STOCK_NEEDS_PLACES' | t }}</p>
+      }
+      @if (loadStock()) {
+        <fc-select
+          [label]="'DOCUMENTS.PASSIVE.STORAGE' | t"
+          [placeholder]="'DOCUMENTS.PASSIVE.CHOOSE_STORAGE' | t"
+          [options]="storageOptions()"
+          [required]="true"
+          [error]="failure()?.fields['storageId'] ?? null"
+          [value]="storageId()" (valueChange)="storageId.set($event)"
+        />
+        @if (ruleOptions().length > 0) {
+          <fc-select
+            [label]="'DOCUMENTS.PASSIVE.RULE' | t"
+            [placeholder]="'DOCUMENTS.PASSIVE.DEFAULT_RULE' | t"
+            [options]="ruleOptions()"
+            [error]="failure()?.fields['warehouseRuleId'] ?? null"
+            [value]="ruleId()" (valueChange)="ruleId.set($event)"
+          />
+        }
+      }
+    </section>
+  }
+  <section class="block" [attr.aria-label]="'DOCUMENTS.PASSIVE.MATCHES' | t">
+    <h3>{{ 'DOCUMENTS.PASSIVE.MATCHES' | t }}</h3>
+    <p class="note">{{ 'DOCUMENTS.PASSIVE.MATCHES_HINT' | t }}</p>
+    <fc-passive-matches [lines]="lines()" [currency]="currency()" [search]="search()" [errors]="lineErrors()" [choices]="choices()" (choicesChange)="choices.set($event)" />
+  </section>
+  <button fcDialogActions fc-button variant="secondary" [disabled]="busy()" (click)="open.set(false)">
+    {{ 'DOCUMENTS.PASSIVE.CANCEL' | t }}
+  </button>
+  <button fcDialogActions fc-button variant="primary" [loading]="blocked()" [disabled]="!canSave()" (click)="save()">
+    {{ 'DOCUMENTS.PASSIVE.SAVE' | t }}
+  </button>
+</fc-dialog>

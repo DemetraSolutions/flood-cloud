@@ -41,6 +41,7 @@ import { CrmDefinitions } from './crm-definitions';
 import { CRM_LIMITS, CrmPreview, CrmSegmentDefinition, Versioned } from './crm-definitions.types';
 import { crmFormProblems } from './crm-form-errors';
 import { LinkButton } from '../../shared/ui/button/link-button';
+import { StatsGuide } from '../stats/stats-guide';
 
 /** The form of a segment as the user fills it. */
 interface SegmentModel {
@@ -72,6 +73,7 @@ function toModel(segment: CrmSegmentDefinition | null): SegmentModel {
     FormError,
     FormField,
     RouterLink,
+    StatsGuide,
     Textarea,
     TextField,
     TPipe,
@@ -193,7 +195,11 @@ export class CrmSegmentForm {
   private filter() {
     const catalog = this.definitions.catalog();
     const draft = this.filterDraft();
-    if (catalog === null || draft === null || Object.keys(draftIssues(draft, catalog, 'segment')).length > 0) {
+    if (
+      catalog === null ||
+      draft === null ||
+      Object.keys(draftIssues(draft, catalog, 'segment')).length > 0
+    ) {
       return null;
     }
     return filterOf(draft, catalog);
@@ -262,7 +268,11 @@ export class CrmSegmentForm {
         try {
           result = wasNew
             ? await this.definitions.createSegment(body, this.key.forBody(body))
-            : await this.definitions.updateSegment(this.segmentId() as string, body, this.saved()!.etag);
+            : await this.definitions.updateSegment(
+                this.segmentId() as string,
+                body,
+                this.saved()!.etag,
+              );
         } catch (error) {
           return this.reject(error);
         }

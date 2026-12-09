@@ -5,6 +5,7 @@ import type { ActivityLog } from '../../shared/activity-log/activity-log.ts';
 import type { ClientContext } from '../../shared/http/client-context.ts';
 import { AppError } from '../../shared/http/errors.ts';
 import { verifyUserPassword } from '../../shared/security/password-verifier.ts';
+import { canUseCustomerTrends } from '../../shared/security/rbac/customer-trends.ts';
 import type { AuthPrincipal } from '../../shared/security/scope/principal.ts';
 import { generateSecret, hashSecret } from '../../shared/security/secrets.ts';
 import type { SecurityPolicyProvider } from '../../shared/security/security-policy.ts';
@@ -15,7 +16,7 @@ import type { ConsentBody } from './oauth-consent.schemas.ts';
 import type { OAuthClientsRepository } from './oauth-clients.repository.ts';
 import type { OAuthGrantsRepository } from './oauth-grants.repository.ts';
 import type { OAuthRequest, OAuthRequestsRepository } from './oauth-requests.repository.ts';
-import { MCP_OAUTH_SCOPE, OAUTH_CODE_TTL_SECONDS, OAUTH_GRANT_TTL_DAYS } from './oauth.constants.ts';
+import { hasCustomerTrends, scopeOf, OAUTH_CODE_TTL_SECONDS, OAUTH_GRANT_TTL_DAYS } from './oauth.constants.ts';
 import { describeRedirect, isAllowedRedirect } from './oauth.redirects.ts';
 import type { RedirectDescription, RedirectPolicy } from './oauth.redirects.ts';
 import type { SessionsRepository } from '../sessions/sessions.repository.ts';
@@ -28,8 +29,12 @@ export interface ConsentView {
   readonly clientName: string;
   /** Where the answer goes: `web` for a site (claude.ai) or `local` for a program on this computer (Claude Desktop, Claude Code), and the host of the redirect URI. */
   readonly redirect: RedirectDescription;
-  /** What the connection gives access to. */
+  /** What the connection gives access to, as the client asked for it (the statistics, and the customer trends when it named them). */
   readonly scope: string;
+  /** Whether the client asked for the customer trends. The page offers the choice in any case: the user decides, and it is off until he turns it on. */
+  readonly customerTrendsRequested: boolean;
+  /** Whether the user may be offered the choice: only with the permission to read the customers' area, without it the scope would give nothing. */
+  readonly customerTrendsAvailable: boolean;
   /** Days the connection lasts from the approval, at most (the user can end it before from his profile). */
   readonly grantDays: number;
   /** When the connection was started from the client. */
@@ -105,7 +110,7 @@ function answerUrl(request: Pick<OAuthRequest, 'redirectUri' | 'state'>, issuer:
 
 /**
  * Builds the service of the consent. A group administrator (`SA`) with `stats:read` (the route requires it) and the security policy `mcpTokens` enabled is the only one who can see or decide a request; the request id comes from the address of the page and is looked up by its hash. Approving
- * creates the grant (at most ten live per user, held by the database), with the code (`fc_mac_…`, 60 seconds, once) that goes to the redirect URI, and records `mcp.oauthGrantCreated`; refusing records `mcp.oauthConsentDenied`.
+ * creates the grant (at most ten live per user, held by the database; with the scope of the customer trends only if the user chose it, explicitly, and holds the permission for it), with the code (`fc_mac_…`, 60 seconds, once) that goes to the redirect URI, and records `mcp.oauthGrantCreated`; refusing records `mcp.oauthConsentDenied`.
  *
  * @param deps Repositories, readers of the user, policy, activity log, issuer and clock.
  */
@@ -143,6 +148,8 @@ export function createOAuthConsentService(deps: OAuthConsentServiceDeps): OAuthC
         clientName: known.clientName,
         redirect: describeRedirect(request.redirectUri),
         scope: request.scope,
+        customerTrendsRequested: hasCustomerTrends(request.scope),
+        customerTrendsAvailable: canUseCustomerTrends(principal),
         grantDays: OAUTH_GRANT_TTL_DAYS,
         startedAt: request.createdAt.toISOString(),
         expiresAt: request.expiresAt.toISOString(),
@@ -180,6 +187,15 @@ export function createOAuthConsentService(deps: OAuthConsentServiceDeps): OAuthC
       if (principal.role !== 'SA') {
         throw new AppError('FORBIDDEN');
       }
+      // The choice of the customer trends is the user's own and explicit, and only a user who holds the permission to read that area may make it: a scope he could never use is not given (checked before the request is taken, so he can correct and decide again).
+      const customerTrends = body.decision === 'approve' && body.customerTrends === true;
+      // The scope given never exceeds the scope asked (RFC 6749 section 3.3): the choice is made only if the client asked for the customer trends (the page shows it only then).
+      if (customerTrends && !hasCustomerTrends(pending.scope)) {
+        throw new AppError('VALIDATION_ERROR', { details: [{ field: 'customerTrends', issue: 'notRequested' }] });
+      }
+      if (customerTrends && !canUseCustomerTrends(principal)) {
+        throw new AppError('VALIDATION_ERROR', { details: [{ field: 'customerTrends', issue: 'notAllowed' }] });
+      }
       // The request is single use: of two decisions at once exactly one gets it.
       const now = date();
       const request = await requests.claim(idHash(id), now);
@@ -203,7 +219,7 @@ export function createOAuthConsentService(deps: OAuthConsentServiceDeps): OAuthC
         redirectUri: request.redirectUri,
         codeChallenge: request.codeChallenge,
         resource: request.resource,
-        scope: MCP_OAUTH_SCOPE,
+        scope: scopeOf(customerTrends),
         createdAt: now,
         expiresAt: new Date(now.getTime() + OAUTH_GRANT_TTL_DAYS * DAY_MS),
         codeHash: hashSecret(code),
@@ -221,7 +237,7 @@ export function createOAuthConsentService(deps: OAuthConsentServiceDeps): OAuthC
         throw new AppError('UNAUTHENTICATED');
       }
       await clients.markUsed(known.clientId, now);
-      await activityLog.record({ ...entry(principal, client), action: 'mcp.oauthGrantCreated', resource: { type: 'mcpOAuthGrant', id: grant.id.toHexString() }, metadata: { clientName: known.clientName, redirectHost: redirect.host, expiresInDays: OAUTH_GRANT_TTL_DAYS } });
+      await activityLog.record({ ...entry(principal, client), action: 'mcp.oauthGrantCreated', resource: { type: 'mcpOAuthGrant', id: grant.id.toHexString() }, metadata: { clientName: known.clientName, redirectHost: redirect.host, expiresInDays: OAUTH_GRANT_TTL_DAYS, customerTrends } });
       return { redirectUrl: answerUrl(request, deps.issuer, { code }) };
     },
   };

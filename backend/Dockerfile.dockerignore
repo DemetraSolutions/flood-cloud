@@ -1,0 +1,24 @@
+# Allowlist for `docker build -f backend/Dockerfile .` (BuildKit reads Dockerfile.dockerignore next to the Dockerfile).
+# The build context is the repository root, so everything is excluded first and only what the image needs is let back
+# in: no .env, no node_modules, no tests, no other component.
+*
+
+# The backend: manifest, lockfile and sources only.
+!backend/package.json
+!backend/package-lock.json
+!backend/src/**
+
+# The shared FatturaPA package: sources only (the backend imports ../../../../fatturapa/src/index.ts).
+!fatturapa/src/**
+
+# Defence in depth: even inside the allowed folders, never secrets or editor leftovers.
+**/.env
+**/.env.*
+**/*.pem
+**/*.key
+**/*.log
+**/.DS_Store
+**/keys/
+**/secrets/
+**/*service-account*.json
+**/*credentials*.json

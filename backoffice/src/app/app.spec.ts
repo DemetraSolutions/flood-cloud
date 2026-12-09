@@ -145,6 +145,24 @@ describe('routes', () => {
     expect(title(harness.routeNativeElement as HTMLElement)).toContain('MCP_TOKENS.TITLE');
   });
 
+  it('lazy-loads the connection guide for an SA', async () => {
+    setup();
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    signIn({ role: 'SA' });
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/profile/mcp-guide');
+    expect(title(harness.routeNativeElement as HTMLElement)).toContain('MCP_GUIDE.TITLE');
+  });
+
+  it('refuses the connection guide to every role but SA', async () => {
+    setup();
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    signIn({ role: 'CA' });
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/profile/mcp-guide');
+    expect(TestBed.inject(Router).url).toBe('/forbidden');
+  });
+
   it('lazy-loads the connected apps page for every role', async () => {
     setup();
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
@@ -249,6 +267,9 @@ describe('routes', () => {
       ['/places', { ...psa(['places:read']), role: 'D' as const }, '⟦PLACES.TITLE⟧'],
       ['/groups/list', { ...psa(['groups:read']), role: 'D' as const }, '⟦GROUPS.TITLE⟧'],
       ['/activity-log', sa(['activityLog:read', 'profile:read']), '⟦ACTIVITY.TITLE⟧'],
+      // The manual is for every signed-in user, whatever the permissions.
+      ['/manual', sa(['profile:read']), '⟦MANUAL.TITLE⟧'],
+      ['/manual/introduzione', sa([]), '⟦MANUAL.TITLE⟧'],
       ['/tools/tobaccos', psa(['tobaccos:read']), '⟦TOBACCOS.TITLE⟧'],
       ['/settings/countries', psa(['countries:manage']), '⟦COUNTRIES.TITLE⟧'],
       ['/settings/security', psa(['securityPolicy:manage']), '⟦SECURITY_POLICY.TITLE⟧'],

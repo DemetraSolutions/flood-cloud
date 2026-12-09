@@ -13,6 +13,19 @@ export const OPERATORS_TABS = [
 /** A tab of the operators page. */
 export type OperatorsTab = (typeof OPERATORS_TABS)[number];
 
+/** The id of the query of the tab Takings that feeds the card "Operatori per ora" (which the page draws itself). */
+export const OPERATOR_HOUR_QUERY = 'operatorHour';
+
+/** The six counts of the operations log of the tables, in the order the card of the logs shows them. */
+const LOGS = [
+  'logQuantityChanges',
+  'logPriceChanges',
+  'logDeletedProductsSentCount',
+  'logDeletedProductsUnsentCount',
+  'logDeletedTablesSentCount',
+  'logDeletedTablesUnsentCount',
+] as const;
+
 const METHODS = ['cash', 'electronic', 'cheque', 'tickets', 'fidelityCredit', 'unpaid'] as const;
 const SENT = ['quantity', 'lineRevenue', 'lineNet', 'commission'] as const;
 
@@ -25,12 +38,19 @@ const TAKINGS: StatsViewSpec = {
       measures: ['salesCount', ...METHODS, 'refundAmount', 'revenue'],
       dimensions: ['operator', 'place'],
     },
+    {
+      // Feeds the card "Operatori per ora", which the page draws itself.
+      id: OPERATOR_HOUR_QUERY,
+      measures: ['revenue', 'salesCount'],
+      dimensions: ['operator', 'hour'],
+    },
   ],
   sections: [
     {
       kind: 'table',
       id: 'operators',
       title: 'STATS.SECTION.REVENUE_BY_OPERATOR',
+      guide: 'operators.revenue',
       query: 'operators',
       columns: ['operator', 'revenue'],
       chart: { kind: 'bar-horizontal', measure: 'revenue' },
@@ -41,6 +61,7 @@ const TAKINGS: StatsViewSpec = {
       kind: 'table',
       id: 'placeOperator',
       title: 'STATS.SECTION.OPERATOR_PLACE',
+      guide: 'operators.placeOperator',
       note: 'STATS.SECTION.OPERATORS_NOTE',
       query: 'placeOperator',
       columns: ['operator', 'place', 'salesCount', ...METHODS, 'refundAmount', 'revenue'],
@@ -57,6 +78,7 @@ const SENT_BY_PLACE: StatsViewSpec = {
       kind: 'table',
       id: 'sent',
       title: 'STATS.SECTION.SENT_PLACE',
+      guide: 'operators.sent',
       note: 'STATS.SECTION.SENT_NOTE',
       query: 'sent',
       columns: ['sentBy', 'place', ...SENT],
@@ -74,6 +96,7 @@ const SENT_PRODUCTS: StatsViewSpec = {
       kind: 'table',
       id: 'sentProducts',
       title: 'STATS.SECTION.SENT_PRODUCTS',
+      guide: 'operators.sentProducts',
       note: 'STATS.SECTION.SENT_NOTE',
       query: 'sentProducts',
       columns: ['sentBy', 'product', ...SENT, 'commissionRate'],
@@ -90,6 +113,7 @@ const SENT_CATEGORIES: StatsViewSpec = {
       kind: 'table',
       id: 'sentCategories',
       title: 'STATS.SECTION.SENT_CATEGORIES',
+      guide: 'operators.sentCategories',
       note: 'STATS.SECTION.SENT_CATEGORIES_NOTE',
       query: 'sentCategories',
       columns: ['sentBy', 'category', ...SENT, 'commissionRate'],
@@ -100,61 +124,71 @@ const SENT_CATEGORIES: StatsViewSpec = {
 
 const TIPS: StatsViewSpec = {
   title: 'STATS.OPERATORS.REPORT_TITLE.TIPS',
-  queries: [{ id: 'tips', measures: ['tipsCount', 'tips'], dimensions: ['operator', 'place'] }],
+  queries: [
+    { id: 'tips', measures: ['tipsCount', 'tips'], dimensions: ['operator', 'place'] },
+    { id: 'tipsTime', measures: ['tipsCount', 'tips'], dimensions: ['day'] },
+  ],
   sections: [
     {
       kind: 'table',
       id: 'tips',
       title: 'STATS.SECTION.TIPS',
+      guide: 'operators.tips',
       query: 'tips',
       columns: ['operator', 'place', 'tipsCount', 'averageTip', 'tips'],
       hidden: 'operator',
     },
+    {
+      kind: 'table',
+      id: 'tipsTime',
+      title: 'STATS.SECTION.TIPS_TIME',
+      guide: 'operators.tipsTime',
+      query: 'tipsTime',
+      columns: ['day', 'tipsCount', 'averageTip', 'tips'],
+      chart: { kind: 'line', measure: 'tips' },
+    },
   ],
 };
 
-/** The measures of the sales the "Attenzione" tab compares: what an operator made in a store and what the whole store made. */
-const ATTENTION_SALES = [
-  'salesCount',
-  'revenue',
-  'averageTicket',
-  'refundAmount',
-  'canceledAmount',
-  'discount',
-] as const;
-
-/** The measures of the operations log the "Attenzione" tab compares. */
-const ATTENTION_LOG = [
-  'logDeletedProductsSentCount',
-  'logDeletedProductsSentAmount',
-  'logDeletedTablesSentCount',
-  'logDeletedTablesSentAmount',
-  'logDeletedTablesPrebillingAmount',
-] as const;
-
 /**
- * The operators worth a look. The sales and the operations log cannot be mixed in a query, so each
- * is read twice: by operator and store, and by store alone (the averages of the stores).
+ * The operators worth a look: the server derives them (the view `operatorAttention`: the sales and
+ * the operations log, by operator and store and by store) and the block draws the result. It always
+ * reads every operator and never compares.
  */
 const ATTENTION: StatsViewSpec = {
   title: 'STATS.OPERATORS.REPORT_TITLE.ATTENTION',
   comparison: 'never',
-  queries: [
-    { id: 'sales', measures: [...ATTENTION_SALES], dimensions: ['operator', 'place'], limit: 1000 },
-    { id: 'salesByPlace', measures: [...ATTENTION_SALES], dimensions: ['place'], limit: 1000 },
-    { id: 'log', measures: [...ATTENTION_LOG], dimensions: ['operator', 'place'], limit: 1000 },
-    { id: 'logByPlace', measures: [...ATTENTION_LOG], dimensions: ['place'], limit: 1000 },
-  ],
+  server: { view: 'operatorAttention' },
+  queries: [],
   sections: [
     {
       kind: 'attention',
       id: 'attention',
       title: 'STATS.SECTION.ATTENTION',
+      guide: 'operators.attention',
       note: 'STATS.SECTION.ATTENTION_NOTE',
-      sales: 'sales',
-      salesByPlace: 'salesByPlace',
-      log: 'log',
-      logByPlace: 'logByPlace',
+    },
+  ],
+};
+
+/**
+ * The changes and deletions of the operations log over time, by day, week or month: a block of its
+ * own under the operators worth a look (which the server derives, so this one cannot share its
+ * request). It reads the plain query and never compares.
+ */
+export const LOGS_VIEW: StatsViewSpec = {
+  title: 'STATS.OPERATORS.REPORT_TITLE.LOGS',
+  comparison: 'never',
+  queries: [{ id: 'logsTime', measures: [...LOGS], dimensions: ['day'] }],
+  sections: [
+    {
+      kind: 'table',
+      id: 'logsTime',
+      title: 'STATS.SECTION.LOGS_TIME',
+      guide: 'operators.logsTime',
+      query: 'logsTime',
+      columns: ['day', ...LOGS],
+      chart: { kind: 'line', measure: 'logQuantityChanges', also: LOGS.slice(1) },
     },
   ],
 };

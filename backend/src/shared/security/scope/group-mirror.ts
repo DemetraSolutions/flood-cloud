@@ -364,11 +364,12 @@ function listGroupsCondition(groups: MirrorListGroups): Filter<Document> {
  * @param name `companies` or `places`.
  * @param groups Every group, or the listed ones (a non-empty list of at most {@link MAX_LIST_GROUPS} `ObjectId`s).
  * @param pipeline The stages of the list (see {@link GroupMirror.aggregate}).
+ * @param maxTimeMS Server-side time limit in milliseconds, {@link LIST_MAX_TIME_MS} by default.
  * @returns The documents, as the pipeline cuts them.
  * @throws {Error} If `name` is not a copy collection, the groups are not valid, or the pipeline is not allowed.
  * @throws {AppError} `SERVICE_UNAVAILABLE` when the read exceeds its time limit.
  */
-export async function readMirrorList(databases: Databases, name: MirrorCollection, groups: MirrorListGroups, pipeline: readonly Document[]): Promise<Document[]> {
+export async function readMirrorList(databases: Databases, name: MirrorCollection, groups: MirrorListGroups, pipeline: readonly Document[], maxTimeMS: number = LIST_MAX_TIME_MS): Promise<Document[]> {
   if (!MIRROR_COLLECTIONS.includes(name)) {
     throw new Error('Not a copy collection');
   }
@@ -378,7 +379,7 @@ export async function readMirrorList(databases: Databases, name: MirrorCollectio
   assertPipeline(pipeline, name, LIST_EXTRA_FIELDS);
   // Literal names: the collection registry check requires every collection name to be a string literal.
   const collection = name === 'companies' ? databases.common().collection('companies') : databases.common().collection('places');
-  return bounded(() => collection.aggregate([{ $match: listGroupsCondition(groups) }, ...pipeline], { maxTimeMS: LIST_MAX_TIME_MS }).toArray());
+  return bounded(() => collection.aggregate([{ $match: listGroupsCondition(groups) }, ...pipeline], { maxTimeMS }).toArray());
 }
 
 /**
@@ -573,7 +574,7 @@ export async function readPlaceSetups(principal: ScopeHolder, access: GroupAcces
 }
 
 /**
- * Reads the storages of one place of a group that the stock moves its goods in (step VS1): `storages[].id` and `storages[].cash` (the storage of the cash desks), and nothing else of the place. The place is looked up in the copies of the group, so a place of
+ * Reads the storages of one place of a group that the stock moves its goods in (step VS1): `storages[].id`, `storages[].cash` (the storage of the cash desks) and `storages[].name` (the reset of a storage asks for it again, step MG6), and nothing else of the place. The place is looked up in the copies of the group, so a place of
  * another group is simply not found. It is the only read of the copies that looks inside the storages for their flag.
  *
  * @param principal The authenticated caller.
@@ -591,7 +592,86 @@ export async function readPlaceCashStorages(principal: ScopeHolder, access: Grou
   return databases
     .common()
     .collection('places')
-    .findOne({ $and: [groupCondition(access.groupId), { _id: placeId }] }, { projection: { _id: 1, 'storages.id': 1, 'storages.cash': 1 }, maxTimeMS: LIST_MAX_TIME_MS });
+    .findOne({ $and: [groupCondition(access.groupId), { _id: placeId }] }, { projection: { _id: 1, 'storages.id': 1, 'storages.cash': 1, 'storages.name': 1 }, maxTimeMS: LIST_MAX_TIME_MS });
+}
+
+/**
+ * Reads the places of a group that the state of the tables shows or cleans (step TV2): of each place its `_id`, `name`, `companyId` (so the caller can tell whether it is inside the perimeter of the user) and the `id` and `name` of its rooms, and nothing else (never the tables, the settings or
+ * the integrations). The places are looked up in the copies of the group, trashed ones included, so a place of another group is simply not found. It is the only read of the copies that looks inside `rooms`.
+ *
+ * @param principal The authenticated caller.
+ * @param access A verified group access.
+ * @param databases Database accessor.
+ * @param placeIds The places, at most a page of the state of the tables (the read is limited to their number).
+ * @returns The places that exist in the group.
+ * @throws {Error} If the access was not issued by `requireGroupAccess` for the principal, or the list is empty or has anything but `ObjectId`s.
+ * @throws {AppError} `SERVICE_UNAVAILABLE` when the read exceeds its time limit.
+ */
+export async function readPlaceRooms(principal: ScopeHolder, access: GroupAccess, databases: Databases, placeIds: readonly ObjectId[]): Promise<Document[]> {
+  assertVerifiedGroupAccess(principal, access);
+  if (placeIds.length === 0 || !placeIds.every((id) => id instanceof ObjectId)) {
+    throw new Error('A read of the rooms of some places needs their ids');
+  }
+  return bounded(() =>
+    databases
+      .common()
+      .collection('places')
+      .find({ $and: [groupCondition(access.groupId), { _id: { $in: [...placeIds] } }] }, { projection: { _id: 1, name: 1, companyId: 1, 'rooms.id': 1, 'rooms.name': 1 }, limit: placeIds.length, maxTimeMS: LIST_MAX_TIME_MS })
+      .toArray(),
+  );
+}
+
+/**
+ * Reads the points of sale of a group that the setup of the warehouse shows (step MG): of each place its `_id`, `name`, `companyId` and the `id`, `name` and `cash` of its storages, and nothing else. Only the places not in the trash that match the
+ * perimeter of the caller are returned, by name, and never more than `limit`.
+ *
+ * @param principal The authenticated caller.
+ * @param access A verified group access.
+ * @param databases Database accessor.
+ * @param perimeter The filter of the perimeter of the caller (`placesScopeFilter`).
+ * @param limit How many places at most (a positive integer).
+ * @returns The places, at most `limit`.
+ * @throws {Error} If the access was not issued by `requireGroupAccess` for the principal, or the limit is not a positive integer.
+ * @throws {AppError} `SERVICE_UNAVAILABLE` when the read exceeds its time limit.
+ */
+export async function readWarehousePlaces(principal: ScopeHolder, access: GroupAccess, databases: Databases, perimeter: Filter<Document>, limit: number): Promise<Document[]> {
+  assertVerifiedGroupAccess(principal, access);
+  if (!Number.isInteger(limit) || limit < 1) {
+    throw new Error('A read of the places of the warehouse needs a positive limit');
+  }
+  return bounded(() =>
+    databases
+      .common()
+      .collection('places')
+      .find({ $and: [groupCondition(access.groupId), perimeter, { trash: { $ne: true } }] }, { projection: { _id: 1, name: 1, companyId: 1, 'storages.id': 1, 'storages.name': 1, 'storages.cash': 1 }, sort: { name: 1, _id: 1 }, limit, maxTimeMS: LIST_MAX_TIME_MS })
+      .toArray(),
+  );
+}
+
+/**
+ * Reads the places of a group that the table reservations show (step PT): of each place its `_id` and `name`, and the `id` and `name` of its rooms and of the tables of each room, and nothing else (never the position or the seats of a table, the settings or the integrations).
+ * The places are looked up in the copies of the group, trashed ones included, so a place of another group is simply not found. It is the only read of the copies that looks inside `rooms[].tables`.
+ *
+ * @param principal The authenticated caller.
+ * @param access A verified group access.
+ * @param databases Database accessor.
+ * @param placeIds The places, at most a page of the table reservations (the read is limited to their number).
+ * @returns The places that exist in the group.
+ * @throws {Error} If the access was not issued by `requireGroupAccess` for the principal, or the list is empty or has anything but `ObjectId`s.
+ * @throws {AppError} `SERVICE_UNAVAILABLE` when the read exceeds its time limit.
+ */
+export async function readPlaceRoomTables(principal: ScopeHolder, access: GroupAccess, databases: Databases, placeIds: readonly ObjectId[]): Promise<Document[]> {
+  assertVerifiedGroupAccess(principal, access);
+  if (placeIds.length === 0 || !placeIds.every((id) => id instanceof ObjectId)) {
+    throw new Error('A read of the tables of some places needs their ids');
+  }
+  return bounded(() =>
+    databases
+      .common()
+      .collection('places')
+      .find({ $and: [groupCondition(access.groupId), { _id: { $in: [...placeIds] } }] }, { projection: { _id: 1, name: 1, 'rooms.id': 1, 'rooms.name': 1, 'rooms.tables.id': 1, 'rooms.tables.name': 1 }, limit: placeIds.length, maxTimeMS: LIST_MAX_TIME_MS })
+      .toArray(),
+  );
 }
 
 /**
@@ -670,10 +750,11 @@ const INVOICE_COMPANY_PROJECTION: Readonly<Record<string, 1>> = Object.freeze({
  * @param access A verified group access.
  * @param databases Database accessor.
  * @param companyId The company.
+ * @param options `excludeTrash`: a company in the trash is not found (a new document is never written for it; an invoice already written still reads its company).
  * @returns The company as stored, reduced to the projection; `null` when the group has no such company.
  * @throws {Error} If the access was not issued by `requireGroupAccess` for the principal, or the id is not an `ObjectId`.
  */
-export async function readInvoiceCompany(principal: ScopeHolder, access: GroupAccess, databases: Databases, companyId: ObjectId): Promise<Document | null> {
+export async function readInvoiceCompany(principal: ScopeHolder, access: GroupAccess, databases: Databases, companyId: ObjectId, options: { readonly excludeTrash?: boolean } = {}): Promise<Document | null> {
   assertVerifiedGroupAccess(principal, access);
   if (!(companyId instanceof ObjectId)) {
     throw new Error('A read of the company of an invoice needs its id');
@@ -681,7 +762,7 @@ export async function readInvoiceCompany(principal: ScopeHolder, access: GroupAc
   return databases
     .common()
     .collection('companies')
-    .findOne({ $and: [groupCondition(access.groupId), { _id: companyId }] }, { projection: { ...INVOICE_COMPANY_PROJECTION }, maxTimeMS: LIST_MAX_TIME_MS });
+    .findOne({ $and: [groupCondition(access.groupId), { _id: companyId }, ...(options.excludeTrash === true ? [{ trash: { $ne: true } }] : [])] }, { projection: { ...INVOICE_COMPANY_PROJECTION }, maxTimeMS: LIST_MAX_TIME_MS });
 }
 
 /**

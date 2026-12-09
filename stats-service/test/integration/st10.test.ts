@@ -4,7 +4,10 @@ import type { MongoClient } from 'mongodb';
 import { createTokenVerifier } from '../../src/auth/internal-token.ts';
 import type { AdvancedAnswer, ReportBlock, ReportItem, ReportRow } from '../../src/advanced/blocks.ts';
 import { prepareAdvanced } from '../../src/advanced/execute.ts';
-import { parseAdvancedRequest } from '../../src/advanced/schema.ts';
+import { parseAdvancedRequest as parseAdvancedRequestWith } from '../../src/advanced/schema.ts';
+
+/** These tests read the customers like the backoffice does: a token with `customerData: 'full'`. */
+const parseAdvancedRequest = (body: Record<string, unknown>): ReturnType<typeof parseAdvancedRequestWith> => parseAdvancedRequestWith(body, 'full');
 import { createRouter } from '../../src/http/router.ts';
 import type { Route } from '../../src/http/router.ts';
 import { createStatsServer } from '../../src/http/server.ts';

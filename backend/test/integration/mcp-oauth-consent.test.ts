@@ -33,7 +33,7 @@ describe('what the consent page shows', () => {
     const flow = await w.start();
     const reply = await detail(user.id, flow.id);
     assert.equal(reply.status, 200, JSON.stringify(reply.body));
-    assert.deepEqual(Object.keys(reply.body.data).sort(), ['clientName', 'expiresAt', 'grantDays', 'redirect', 'scope', 'startedAt']);
+    assert.deepEqual(Object.keys(reply.body.data).sort(), ['clientName', 'customerTrendsAvailable', 'customerTrendsRequested', 'expiresAt', 'grantDays', 'redirect', 'scope', 'startedAt']);
     assert.deepEqual([reply.body.data.clientName, reply.body.data.redirect, reply.body.data.scope, reply.body.data.grantDays], ['Claude', { kind: 'web', host: 'claude.ai' }, 'mcp:stats', 30]);
     assert.equal(Date.parse(reply.body.data.expiresAt) - Date.parse(reply.body.data.startedAt), 600_000);
     assert.equal(reply.headers.get('cache-control'), 'no-store');
@@ -214,7 +214,7 @@ describe('the approval', () => {
     assert.ok(grant!['createdBySessionId'] instanceof ObjectId);
     const events = w.entries('mcp.oauthGrantCreated').filter((entry) => entry.resource?.id === grant!['_id'].toHexString());
     assert.equal(events.length, 1);
-    assert.deepEqual([events[0]!.metadata, events[0]!.actor.role, events[0]!.outcome], [{ clientName: 'Claude', redirectHost: 'claude.ai', expiresInDays: 30 }, 'SA', 'success']);
+    assert.deepEqual([events[0]!.metadata, events[0]!.actor.role, events[0]!.outcome], [{ clientName: 'Claude', redirectHost: 'claude.ai', expiresInDays: 30, customerTrends: false }, 'SA', 'success']);
     assert.equal(JSON.stringify(w.entries('mcp.oauthGrantCreated')).includes(code), false);
     assert.equal((await w.decide(user.id, flow.id, APPROVE)).status, 404, 'a request is used once');
   });

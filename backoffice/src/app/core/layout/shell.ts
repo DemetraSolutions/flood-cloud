@@ -24,8 +24,19 @@ import { Icon } from '../../shared/ui/icon/icon';
 import { GroupContext } from '../groups/group-context';
 import { GroupFeatures } from '../groups/group-features';
 import { GroupSelector } from './group-selector';
+import { GlobalSearch } from '../search/global-search';
+import { SearchLauncher } from '../search/search-launcher';
+import { SearchTrigger } from '../search/search-trigger';
 import { SessionService } from '../session/session.service';
-import { activeMenuIds, activeParentIds, MENU_ITEMS, MenuItem, visibleMenu } from './menu';
+import {
+  activeMenuIds,
+  activeParentIds,
+  chooserQuery,
+  MENU_ITEMS,
+  menuLink,
+  MenuItem,
+  visibleMenu,
+} from './menu';
 import { PageAnnouncer } from './page-announcer';
 import { UserMenu } from './user-menu';
 
@@ -33,13 +44,21 @@ import { UserMenu } from './user-menu';
  * Application shell: skip link, header (name, group selector for PSA and dealers, user menu), side menu that
  * collapses to a drawer on small screens, the `<main>` content area and a live region that
  * announces page changes.
+ *
+ * The global search is split in two: the trigger button and the Ctrl/Cmd+K shortcut live here
+ * (they only use {@link SearchLauncher}), while the search panel is lazy-loaded with `@defer`.
+ * The panel imports the search index, which in turn imports the page constants of the whole
+ * backoffice (stats views included); loading it eagerly would bloat the initial bundle. This
+ * file must therefore never import the index or the search entries.
  */
 @Component({
   selector: 'fc-shell',
   imports: [
     CountBadge,
+    GlobalSearch,
     RouterLink,
     RouterOutlet,
+    SearchTrigger,
     GroupSelector,
     Icon,
     IconButton,
@@ -49,7 +68,7 @@ import { UserMenu } from './user-menu';
   ],
   templateUrl: './shell.html',
   styleUrl: './shell.css',
-  host: { '(keydown.escape)': 'onEscape()' },
+  host: { '(keydown.escape)': 'onEscape()', '(document:keydown)': 'onDocumentKeydown($event)' },
 })
 export class Shell {
   protected readonly announcer = inject(PageAnnouncer);
@@ -67,6 +86,7 @@ export class Shell {
   private readonly alerts = inject(SecurityAlerts);
   private readonly i18n = inject(I18nService);
   protected readonly um = inject(UmMode);
+  private readonly search = inject(SearchLauncher);
 
   /** Counter of the activity log entry: the text shown and the one read by screen readers, `null` when there are no new alerts. */
   protected readonly alertBadge = computed(() => {
@@ -104,13 +124,7 @@ export class Shell {
 
   /** Router link of an entry: group pages point to the working group once there is one. */
   protected link(item: MenuItem): string {
-    const groupId = this.groups.groupId();
-    if (item.groupPath === undefined) {
-      return item.route;
-    }
-    return groupId === null
-      ? (item.allRoute ?? item.route)
-      : `/groups/${groupId}/${item.groupPath}`;
+    return menuLink(item, this.groups.groupId());
   }
 
   private readonly router = inject(Router);
@@ -130,11 +144,7 @@ export class Shell {
     if (carried !== null) {
       return carried;
     }
-    return item.groupPath !== undefined &&
-      this.link(item) === item.route &&
-      item.route === '/groups'
-      ? { to: item.groupPath }
-      : null;
+    return chooserQuery(item, this.groups.groupId());
   }
 
   /** The parameters of the current URL an entry keeps while the user is in its section (`null` otherwise). */
@@ -213,6 +223,11 @@ export class Shell {
   /** A click on the name of the application (seven of them ask for the PIN of the UM mode, one asks to turn it off). */
   protected onBrandClick(): void {
     this.um.brandClick();
+  }
+
+  /** Ctrl+K (Cmd+K on Apple platforms) opens the search from anywhere, form fields included. */
+  protected onDocumentKeydown(event: KeyboardEvent): void {
+    this.search.handleShortcut(event);
   }
 
   protected onEscape(): void {

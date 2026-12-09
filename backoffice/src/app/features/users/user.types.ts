@@ -1,3 +1,4 @@
+import { TabRule } from '../../core/groups/tab-rule';
 import { Role } from '../../core/session/session.types';
 import { UserPos } from '../../core/users/pos.catalog';
 import { ShiftTime, ShiftWeekRecord, SpecialDay } from '../../core/users/shift-time';
@@ -261,3 +262,21 @@ export function canGrantFlag(
   }
   return flag === 'r' ? can(known.r) : known.w.length > 0 && known.w.every(can);
 }
+
+/** Sections of the user form, in order; the dictionary has `USERS.SECTION.<ID>` for each. */
+export const USER_SECTIONS = [
+  'profile',
+  'access',
+  'scope',
+  'permissions',
+  'pos',
+  'shifts',
+] as const;
+
+/** A section of the user form. */
+export type UserSection = (typeof USER_SECTIONS)[number];
+
+/** The module each tab of a user needs. Read by the sections of the form and by the global search. */
+export const USER_TAB_RULES = {
+  pos: { feature: 'cash' },
+} as const satisfies Partial<Record<UserSection, TabRule>>;

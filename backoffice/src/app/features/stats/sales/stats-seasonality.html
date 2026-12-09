@@ -1,0 +1,59 @@
+<div class="cards" [attr.aria-busy]="stats.loading() ? 'true' : null">
+  <fc-widget-card
+    span="full"
+    [headingLevel]="2"
+    [title]="title()"
+    [subtitle]="'STATS.SEASONALITY.SUBTITLE' | t"
+    [state]="state()"
+    [errorMessage]="error()"
+    [requestId]="stats.requestId()"
+    [emptyTitle]="'STATS.SEASONALITY.EMPTY_TITLE' | t"
+    [emptyMessage]="'STATS.SEASONALITY.EMPTY_MESSAGE' | t"
+    [exportable]="exportable()"
+    (export)="exportCsv()"
+    (retry)="stats.reload()"
+  >
+    <fc-stats-guide cardInfo guide="sales.seasonality" />
+
+    @if (waiting()) {
+      <fc-stats-extraction-status
+        [progress]="stats.progress()"
+        [cancelled]="stats.cancelled()"
+        [announce]="true"
+        (cancel)="stats.cancel()"
+        (retry)="stats.reload()"
+      />
+    }
+    <!-- Kept while the extraction runs (hidden): the chart is not drawn again from scratch. -->
+    @if (ready()) {
+      <div class="data" [hidden]="waiting()">
+        <div class="context">
+          <span class="places">
+            <fc-icon name="store" />
+            {{ placesLabel() }}
+          </span>
+        </div>
+        <p class="note">{{ 'STATS.SEASONALITY.NOTE' | t }}</p>
+        @if (partial(); as note) {
+          <p class="note">{{ note }}</p>
+        }
+        <fc-chart
+          class="chart"
+          kind="bar"
+          height="22rem"
+          [categories]="chart().categories"
+          [series]="chart().series"
+          [label]="title()"
+          [format]="formatRevenue"
+          [dataToggle]="false"
+        />
+        <fc-stats-table
+          [caption]="title()"
+          [headers]="headers()"
+          [rows]="rows()"
+          [totals]="totals()"
+        />
+      </div>
+    }
+  </fc-widget-card>
+</div>

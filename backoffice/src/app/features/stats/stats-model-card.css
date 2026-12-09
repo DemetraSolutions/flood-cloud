@@ -1,0 +1,15 @@
+/* The card is a cell of the grid of the page. */
+:host {
+  display: contents;
+}
+
+.content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-inline-size: 0;
+}
+
+.content[hidden] {
+  display: none;
+}

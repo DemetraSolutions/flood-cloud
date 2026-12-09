@@ -1,0 +1,24 @@
+<fc-dialog
+  [heading]="'WAREHOUSE.CANCEL.TITLE' | t"
+  [alert]="true"
+  [locked]="busy()"
+  [open]="open()"
+  (openChange)="open.set($event)"
+>
+  @if (failure(); as message) {
+    <fc-form-error [message]="message" />
+  }
+  @if (waiting()) {
+    <p class="note" role="status">{{ 'WAREHOUSE.CANCEL.REREADING' | t }}</p>
+  }
+  <p>{{ 'WAREHOUSE.CANCEL.MESSAGE' | t }}</p>
+  @if (wholeOperation()) {
+    <p>{{ 'WAREHOUSE.CANCEL.OPERATION' | t: { count: count() } }}</p>
+  }
+  <button fcDialogActions fc-button variant="secondary" autofocus [disabled]="busy()" (click)="open.set(false)">
+    {{ 'WAREHOUSE.CANCEL.GO_BACK' | t }}
+  </button>
+  <button fcDialogActions fc-button variant="danger" [loading]="blocked()" (click)="confirm()">
+    {{ 'WAREHOUSE.CANCEL.CONFIRM' | t }}
+  </button>
+</fc-dialog>

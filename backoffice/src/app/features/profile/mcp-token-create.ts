@@ -20,6 +20,7 @@ import {
 import { ApiError } from '../../core/api/api-error';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { TPipe } from '../../core/i18n/t-pipe';
+import { SessionService } from '../../core/session/session.service';
 import {
   failureMessage,
   fieldErrorMessage,
@@ -28,6 +29,7 @@ import {
   serverFieldErrors,
 } from '../../shared/forms/form-errors';
 import { Button } from '../../shared/ui/button/button';
+import { Checkbox } from '../../shared/ui/checkbox/checkbox';
 import { Dialog } from '../../shared/ui/dialog/dialog';
 import { FormError } from '../../shared/ui/form-error/form-error';
 import { Select } from '../../shared/ui/select/select';
@@ -47,10 +49,16 @@ interface McpTokenModel {
   name: string;
   expiresInDays: string;
   password: string;
+  customerTrends: boolean;
 }
 
 function blankModel(): McpTokenModel {
-  return { name: '', expiresInDays: String(DEFAULT_MCP_EXPIRY_DAYS), password: '' };
+  return {
+    name: '',
+    expiresInDays: String(DEFAULT_MCP_EXPIRY_DAYS),
+    password: '',
+    customerTrends: false,
+  };
 }
 
 /**
@@ -62,13 +70,14 @@ function blankModel(): McpTokenModel {
  */
 @Component({
   selector: 'fc-mcp-token-create',
-  imports: [Button, Dialog, FormError, FormField, Select, TextField, TPipe],
+  imports: [Button, Checkbox, Dialog, FormError, FormField, Select, TextField, TPipe],
   templateUrl: './mcp-token-create.html',
   styleUrl: './mcp-token-create.css',
 })
 export class McpTokenCreate {
   private readonly api = inject(McpTokensApi);
   private readonly i18n = inject(I18nService);
+  private readonly session = inject(SessionService);
 
   /** Whether the dialog is open (two-way). */
   readonly open = model(false);
@@ -84,6 +93,8 @@ export class McpTokenCreate {
     required(path.password);
   });
   protected readonly failure = signal<string | null>(null);
+  /** The customer trends can be offered only to a user who can read customers (UI hint; the server decides). */
+  protected readonly canCustomerTrends = computed(() => this.session.can('crm:read'));
   protected readonly expiryOptions = computed(() =>
     MCP_EXPIRY_DAYS.map((days) => ({
       value: String(days),
@@ -121,6 +132,7 @@ export class McpTokenCreate {
             name: value.name.trim(),
             expiresInDays: Number(value.expiresInDays) as McpExpiryDays,
             password: value.password,
+            customerTrends: this.canCustomerTrends() && value.customerTrends,
           });
         } catch (error) {
           return this.reject(error);
@@ -139,6 +151,7 @@ export class McpTokenCreate {
         name: this.tokenForm.name,
         expiresInDays: this.tokenForm.expiresInDays,
         password: this.tokenForm.password,
+        customerTrends: this.tokenForm.customerTrends,
       });
       if (mapped.unmatched) {
         this.failure.set(this.i18n.t('ERRORS.API.VALIDATION_ERROR'));

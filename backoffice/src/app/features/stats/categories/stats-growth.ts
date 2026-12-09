@@ -1,49 +1,56 @@
 import { Component, computed, inject, input } from '@angular/core';
 import { I18nService } from '../../../core/i18n/i18n.service';
 import { TPipe } from '../../../core/i18n/t-pipe';
-import { Button } from '../../../shared/ui/button/button';
 import { Chart } from '../../../shared/ui/chart/chart';
 import { ChartData } from '../../../shared/ui/chart/chart.types';
-import { EmptyState } from '../../../shared/ui/empty-state/empty-state';
 import { CompareRow, statsRowOf } from '../compare/compare-views';
-import { ChangeTexts, changeOf, glyphOf, StatsComparison } from '../stats-compare';
-import { StatsFilters } from '../stats-filters';
+import { ChangeTexts, changeOf, glyphOf } from '../stats-compare';
 import { StatsFormat } from '../stats-format';
 import { StatsTable, TableCell } from '../stats-table';
-import { diffOf, growthOf } from './growth';
+import { GrowthResult } from '../stats-views';
+
+/** The ranking of an answer with no products: what the card draws before there is a result. */
+const NO_GROWTH: GrowthResult = { growth: [], decline: [], truncated: { a: false, b: false } };
+
+/** The change of the sold of a row, in currency (the exact difference `B − A` of the comparison; the view always reads `lineRevenue`). */
+function diffOf(row: CompareRow): number {
+  return row.values['lineRevenue']!.diff;
+}
+
+/** The card of the growth a {@link StatsGrowth} draws: the chart, the products that grew or the ones that declined. */
+export type GrowthPart = 'chart' | 'up' | 'down';
 
 /**
- * The products that grew and declined the most against the reference period, by the change of
- * the sold in currency (see {@link growthOf}): a diverging bar chart (green up, red down; the
- * numbers are also in its data table) and a table for each side with the reference value, the
- * current one, the difference and the percentage the server computed ("nuovo" for what the
- * reference did not sell, "non più venduto" for what sold only then). It needs the comparison:
- * with it off it invites to turn it on.
+ * One card of the products that grew and declined the most against the reference period, by the
+ * change of the sold in currency (the result of the view `growth` of the server), by `part`: a diverging bar chart (green
+ * up, red down; the numbers are also in its data table), or the table of one side with the
+ * reference value, the current one, the difference and the percentage the server computed
+ * ("nuovo" for what the reference did not sell, "non più venduto" for what sold only then). It
+ * needs the comparison: the card of the block invites to turn it on when it is off.
  */
 @Component({
   selector: 'fc-stats-growth',
-  imports: [Button, Chart, EmptyState, StatsTable, TPipe],
+  imports: [Chart, StatsTable, TPipe],
   templateUrl: './stats-growth.html',
   styleUrl: './stats-growth.css',
 })
 export class StatsGrowth {
-  private readonly filters = inject(StatsFilters);
   private readonly format = inject(StatsFormat);
   private readonly i18n = inject(I18nService);
 
-  /** Accessible name of the chart (already translated). */
+  /** Accessible name of the chart or the table (already translated). */
   readonly caption = input.required<string>();
-  /** The `id` of the query by product the ranking is read from. */
-  readonly query = input.required<string>();
-  /** What the comparison says of each row, `null` until there is one. */
-  readonly comparison = input<StatsComparison | null>(null);
-  /** The page is comparing (the user did not turn the comparison off). */
-  readonly comparing = input(true);
-  /** The data is being read. */
-  readonly loading = input(false);
+  /** The card to draw. */
+  readonly part = input.required<GrowthPart>();
+  /** The result of the view, `null` until there is one. */
+  readonly result = input<GrowthResult | null>(null);
 
-  private readonly model = computed(() => growthOf(this.comparison()?.queries[this.query()]));
-  protected readonly truncated = computed(() => this.model().truncated);
+  private readonly model = computed(() => this.result() ?? NO_GROWTH);
+  /** A side had more products than the ranking reads (either of the two). */
+  protected readonly truncated = computed(() => {
+    const { a, b } = this.model().truncated;
+    return a || b;
+  });
   protected readonly money = (value: number): string => this.format.money(value);
 
   private readonly changeTexts = computed<ChangeTexts>(() => ({
@@ -88,7 +95,7 @@ export class StatsGrowth {
     const cell = changeOf(
       row.values['lineRevenue'],
       row.presence,
-      this.comparison()?.queries[this.query()]?.truncated.a === true,
+      this.model().truncated.a,
       'lineRevenue',
       this.changeTexts(),
     );
@@ -111,9 +118,4 @@ export class StatsGrowth {
 
   protected readonly growthRows = computed(() => this.rowsOf(this.model().growth));
   protected readonly declineRows = computed(() => this.rowsOf(this.model().decline));
-
-  /** Turns the comparison on (with the previous period, the default). */
-  protected turnOn(): void {
-    this.filters.setComparison('previous');
-  }
 }

@@ -83,6 +83,10 @@ function serviceFailingAt(step: Step | null, extra: { readonly placeOutcome?: 'n
       createNumberingIndexes: (principal, access) => repository.createNumberingIndexes(principal, access),
       createSalesKeyIndex: (principal, access) => repository.createSalesKeyIndex(principal, access),
       createStatsIndexes: (principal, access) => repository.createStatsIndexes(principal, access),
+      createDocumentsIndexes: (principal, access) => repository.createDocumentsIndexes(principal, access),
+      createTableStatesIndexes: (principal, access) => repository.createTableStatesIndexes(principal, access),
+      createIntegrationOrdersIndexes: (principal, access) => repository.createIntegrationOrdersIndexes(principal, access),
+      createTableReservationsIndexes: (principal, access) => repository.createTableReservationsIndexes(principal, access),
     },
     users: { prepareGroupAdmin: async (principal, input) => {
       const prepared = await usersService.prepareGroupAdmin(principal, input);

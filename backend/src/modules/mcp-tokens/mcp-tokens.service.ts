@@ -5,6 +5,8 @@ import { actorOf } from '../../shared/activity-log/actor.ts';
 import type { ActivityLog } from '../../shared/activity-log/activity-log.ts';
 import type { ClientContext } from '../../shared/http/client-context.ts';
 import { AppError } from '../../shared/http/errors.ts';
+import { canUseCustomerTrends } from '../../shared/security/rbac/customer-trends.ts';
+import { hasCustomerTrends, scopeOf } from '../mcp-oauth/oauth.constants.ts';
 import { verifyUserPassword } from '../../shared/security/password-verifier.ts';
 import type { AuthPrincipal } from '../../shared/security/scope/principal.ts';
 import { generateSecret, hashSecret } from '../../shared/security/secrets.ts';
@@ -33,6 +35,8 @@ export interface McpTokenView {
   readonly expiresAt: string;
   /** `null` for a token never used. Written at most once a minute. */
   readonly lastUsedAt: string | null;
+  /** Whether the token also gives access to the aggregated trends of the customers (`mcp:customer-trends`). `false` for every token made before the scope existed. */
+  readonly customerTrends: boolean;
 }
 
 /** A token just created: its view and the secret, which is shown this once and never again. */
@@ -55,10 +59,10 @@ export interface McpTokensService {
    *
    * @param principal The authenticated user.
    * @param sessionId The session of the request (kept with the token as a trace).
-   * @param body Name, lifetime in days and the password.
+   * @param body Name, lifetime in days, the password and the choice of the customer trends.
    * @param client Request context.
    * @returns The token with its secret, shown once.
-   * @throws {AppError} `FEATURE_DISABLED` (403) when the policy is off; `FORBIDDEN` (the same 403, the same fixed message) when the user is not a group administrator or the password is wrong; `CONFLICT` when the user already has ten live tokens; `UNAUTHENTICATED` (401) when his session was revoked while the token was made; `NOT_FOUND` if the user disappeared.
+   * @throws {AppError} `FEATURE_DISABLED` (403) when the policy is off; `FORBIDDEN` (the same 403, the same fixed message) when the user is not a group administrator or the password is wrong; `VALIDATION_ERROR` when he chose the customer trends without the permission to read the customers' area; `CONFLICT` when the user already has ten live tokens; `UNAUTHENTICATED` (401) when his session was revoked while the token was made; `NOT_FOUND` if the user disappeared.
    */
   create(principal: AuthPrincipal, sessionId: ObjectId, body: CreateMcpTokenBody, client: ClientContext): Promise<CreatedMcpToken>;
   /**
@@ -94,6 +98,7 @@ const toView = (token: McpToken): McpTokenView => ({
   createdAt: token.createdAt.toISOString(),
   expiresAt: token.expiresAt.toISOString(),
   lastUsedAt: token.lastUsedAt === null ? null : token.lastUsedAt.toISOString(),
+  customerTrends: hasCustomerTrends(token.scope),
 });
 
 /** The characters of a prefix after `fc_mcp_`, for the activity log (which redacts text that starts like a token). */
@@ -141,6 +146,11 @@ export function createMcpTokensService(deps: McpTokensServiceDeps): McpTokensSer
       if (principal.role !== 'SA') {
         throw new AppError('FORBIDDEN');
       }
+      // The customer trends are the owner's explicit choice, and only one who holds the permission to read that area may make it: a scope he could never use is not given.
+      const customerTrends = body.customerTrends === true;
+      if (customerTrends && !canUseCustomerTrends(principal)) {
+        throw new AppError('VALIDATION_ERROR', { details: [{ field: 'customerTrends', issue: 'notAllowed' }] });
+      }
       const secret = generateSecret(MCP_TOKEN_PREFIX);
       const now = date();
       const days = body.expiresInDays ?? MCP_TOKEN_DEFAULT_DAYS;
@@ -153,6 +163,7 @@ export function createMcpTokensService(deps: McpTokensServiceDeps): McpTokensSer
         expiresAt: new Date(now.getTime() + days * DAY_MS),
         createdBySessionId: sessionId,
         credentialFingerprint: credentialFingerprint(record.legacyPasswordHash, stored?.passwordHash ?? null),
+        scope: scopeOf(customerTrends),
       });
       if (created === null) {
         throw new AppError('CONFLICT', { message: `A user can have at most ${String(MAX_MCP_TOKENS_PER_USER)} live MCP tokens: revoke one first` });
@@ -167,7 +178,7 @@ export function createMcpTokensService(deps: McpTokensServiceDeps): McpTokensSer
         ...entry(principal, client),
         action: 'mcp.tokenCreated',
         resource: { type: 'mcpToken', id: created.id.toHexString() },
-        metadata: { name: created.name, expiresInDays: days, keyHint: hintOf(created.prefix) },
+        metadata: { name: created.name, expiresInDays: days, keyHint: hintOf(created.prefix), customerTrends },
       });
       return { ...toView(created), token: secret };
     },

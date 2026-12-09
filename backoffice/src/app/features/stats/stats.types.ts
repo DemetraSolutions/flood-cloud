@@ -60,10 +60,14 @@ export const STATS_MEASURES = [
   'customersCount',
   'winsAmount',
   'winsCount',
+  'logQuantityChanges',
+  'logPriceChanges',
   'logDeletedProductsSentCount',
   'logDeletedProductsSentAmount',
+  'logDeletedProductsUnsentCount',
   'logDeletedTablesSentCount',
   'logDeletedTablesSentAmount',
+  'logDeletedTablesUnsentCount',
   'logDeletedTablesPrebillingAmount',
 ] as const;
 
@@ -81,6 +85,7 @@ export const STATS_DIMENSIONS = [
   'company',
   'place',
   'operator',
+  'deliveryUser',
   'device',
   'documentType',
   'channel',
@@ -189,6 +194,8 @@ export interface StatsRequest extends StatsFilterBody {
 /** How the day of a store starts. */
 export interface StatsPlaceMeta {
   readonly id: string;
+  /** Name of the store, `null` (or absent) when it has none. */
+  readonly name?: string | null;
   /** Time zone of the store. */
   readonly timezone: string;
   /** Start of its accounting day, `HH:MM`. */

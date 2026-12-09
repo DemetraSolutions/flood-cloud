@@ -27,7 +27,8 @@ const DEFAULT_LIMIT = 25;
  */
 @Component({
   selector: 'fc-dealers-list',
-  imports: [LinkButton, 
+  imports: [
+    LinkButton,
     CellTemplate,
     CursorPaginator,
     DataTable,
@@ -53,9 +54,12 @@ export class DealersList {
   readonly limit = input<string>();
   readonly cursor = input<string>();
 
-  /** A dealer is created together with its user: both permissions are needed. */
+  /** A dealer is created together with its user by a platform administrator (as the `dealers/new` route requires). */
   protected readonly canCreate = computed(
-    () => this.session.can('dealers:create') && this.session.can('users:create'),
+    () =>
+      this.session.me()?.role === 'PSA' &&
+      this.session.can('dealers:create') &&
+      this.session.can('users:create'),
   );
   protected readonly sortValue = computed(() => {
     const value = this.sort();

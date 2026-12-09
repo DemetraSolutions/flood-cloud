@@ -20,7 +20,7 @@ function profile(n: number, name: string | null, extra: Partial<Profile> = {}): 
 }
 
 const score = (segment: RfmScore['segment']): RfmScore => ({ recency: 3, frequency: 3, monetary: 3, segment });
-const contact = (cards: number): ContactFacts => ({ birthMonth: null, birthDay: null, hasEmail: true, hasPhone: false, points: 2, cards });
+const contact = (cards: number): ContactFacts => ({ minor: false, birthMonth: null, birthDay: null, hasEmail: true, hasPhone: false, points: 2, cards });
 
 const profiles = [profile(1, 'Mario Rossi'), profile(2, 'mario rossi'), profile(3, 'Élodie Blanc', { status: 'new' }), profile(4, null, { status: 'dormant' }), profile(5, 'Zoe', { margin: { amount: 1, coverage: null } })];
 const scores = new Map(profiles.map((entry, index) => [entry.id, score(index === 2 ? 'champions' : 'lost')]));

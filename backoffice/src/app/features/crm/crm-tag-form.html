@@ -42,7 +42,10 @@
           [options]="colorOptions()"
           [error]="error(tagForm.color)"
         />
-        <fc-crm-tag-chip [name]="model().name.trim() || ('CRM.TAGS.FIELD.SAMPLE' | t)" [color]="model().color" />
+        <fc-crm-tag-chip
+          [name]="model().name.trim() || ('CRM.TAGS.FIELD.SAMPLE' | t)"
+          [color]="model().color"
+        />
       </div>
       <fc-textarea
         [formField]="tagForm.description"
@@ -79,7 +82,10 @@
 
     @if (automatic()) {
       <section class="glass-panel" aria-labelledby="crm-tag-conditions">
-        <h3 id="crm-tag-conditions">{{ 'CRM.TAGS.CONDITIONS' | t }}</h3>
+        <div class="heading">
+          <h3 id="crm-tag-conditions">{{ 'CRM.TAGS.CONDITIONS' | t }}</h3>
+          <fc-stats-guide guide="crm.conditions" />
+        </div>
         @if (filterDraft(); as draft) {
           <fc-crm-condition-editor
             [draft]="draft"
@@ -93,9 +99,18 @@
       </section>
 
       <section class="preview glass-panel" aria-labelledby="crm-tag-preview">
-        <h3 id="crm-tag-preview">{{ 'CRM.TAGS.PREVIEW.TITLE' | t }}</h3>
+        <div class="heading">
+          <h3 id="crm-tag-preview">{{ 'CRM.TAGS.PREVIEW.TITLE' | t }}</h3>
+          <fc-stats-guide guide="crm.preview" />
+        </div>
         <p class="note">{{ 'CRM.TAGS.PREVIEW.NOTE' | t }}</p>
-        <button fc-button variant="secondary" type="button" [loading]="previewing()" (click)="onPreview()">
+        <button
+          fc-button
+          variant="secondary"
+          type="button"
+          [loading]="previewing()"
+          (click)="onPreview()"
+        >
           {{ 'CRM.TAGS.PREVIEW.RUN' | t }}
         </button>
         @if (previewFailure(); as message) {
@@ -119,7 +134,13 @@
         {{ (isNew() ? 'CRM.TAGS.CREATE' : 'COMMON.SAVE') | t }}
       </button>
       @if (!isNew()) {
-        <button fc-button variant="danger" type="button" [disabled]="busy()" (click)="deleteOpen.set(true)">
+        <button
+          fc-button
+          variant="danger"
+          type="button"
+          [disabled]="busy()"
+          (click)="deleteOpen.set(true)"
+        >
           {{ 'CRM.TAGS.DELETE.ACTION' | t }}
         </button>
       }

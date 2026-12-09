@@ -16,13 +16,34 @@ export const HEAT_MEASURES = [
   'averagePerCover',
 ] as const satisfies readonly StatsMeasure[];
 
+/** A measure of the heat map. */
+export type HeatMeasure = (typeof HEAT_MEASURES)[number];
+
+/** Days of the week, Monday first (ISO numbering, the way the server answers). */
+export const HEAT_WEEKDAYS = [1, 2, 3, 4, 5, 6, 7] as const;
+
+/**
+ * The measure a text of the URL names, the sold when it names none.
+ *
+ * @param value The `heat` query parameter.
+ */
+export function heatMeasureOf(value: string | undefined): HeatMeasure {
+  return HEAT_MEASURES.find((measure) => measure === value) ?? 'revenue';
+}
+
 const FIGURES = ['salesCount', 'averageTicket', 'revenue'] as const;
 
+/**
+ * The hours: the table and chart by hour and, derived by the server (the view `placeHours`), the
+ * chart of each store. One request: the answers of the queries come with the view (`tables`), also
+ * with the comparison.
+ */
 const HOURS: StatsViewSpec = {
   title: 'STATS.TIME_SLOTS.REPORT_TITLE.HOURS',
+  server: { view: 'placeHours', tables: true },
   queries: [
     { id: 'hours', measures: [...FIGURES], dimensions: ['hour'] },
-    // Not drawn by a block: the stores by what they sold, and each one hour by hour (the charts of the page).
+    // Not drawn by a block: the stores by what they sold, and each one hour by hour (the view reads them).
     {
       id: 'byPlace',
       measures: ['revenue'],
@@ -35,6 +56,7 @@ const HOURS: StatsViewSpec = {
     {
       kind: 'table',
       id: 'hours',
+      guide: 'timeSlots.hours',
       title: 'STATS.SECTION.BY_HOUR',
       query: 'hours',
       columns: ['hour', ...FIGURES],
@@ -50,6 +72,7 @@ const SLOTS: StatsViewSpec = {
     {
       kind: 'table',
       id: 'slots',
+      guide: 'timeSlots.slots',
       title: 'STATS.SECTION.BY_SLOT',
       query: 'slots',
       columns: ['timeSlot', ...FIGURES],
@@ -59,20 +82,24 @@ const SLOTS: StatsViewSpec = {
 };
 
 /**
- * The heat map asks every measure it can draw in one request, so changing the measure (in the URL)
- * needs no new one. The page draws the map; the block here only carries its table in the file.
+ * The heat map asks every measure it can draw in one request (the view `weekdayHourHeat` has the
+ * cells of all of them), so changing the measure (in the URL, from the actions of its card) needs
+ * no new one, and it never compares. The file carries the table of every measure, which the
+ * server reads with the query of the page.
  */
 const HEATMAP: StatsViewSpec = {
   title: 'STATS.TIME_SLOTS.REPORT_TITLE.HEATMAP',
+  comparison: 'never',
+  server: { view: 'weekdayHourHeat' },
   queries: [{ id: 'heat', measures: [...HEAT_MEASURES], dimensions: ['weekday', 'hour'] }],
   sections: [
     {
-      kind: 'table',
+      kind: 'heatmap',
       id: 'heat',
+      guide: 'timeSlots.heatmap',
       title: 'STATS.SECTION.HEATMAP',
       query: 'heat',
-      columns: ['weekday', 'hour', ...HEAT_MEASURES],
-      table: false,
+      measures: HEAT_MEASURES,
     },
   ],
 };

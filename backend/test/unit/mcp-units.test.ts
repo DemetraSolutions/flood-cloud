@@ -84,7 +84,7 @@ describe('the service of the MCP tokens on its own', () => {
   });
 
   it('creates a token for a user that has no group and a client that has no address, lists it with its last use, and revokes it the same way', async () => {
-    const created: McpToken = { id: new ObjectId(), userId: USER_ID, name: 'x', hash: 'h', prefix: 'fc_mcp_abcd', createdAt: new Date(), expiresAt: new Date(), lastUsedAt: null, revokedAt: null, revokedReason: null, createdBySessionId: null, credentialFingerprint: null };
+    const created: McpToken = { id: new ObjectId(), userId: USER_ID, name: 'x', hash: 'h', prefix: 'fc_mcp_abcd', createdAt: new Date(), expiresAt: new Date(), lastUsedAt: null, revokedAt: null, revokedReason: null, createdBySessionId: null, credentialFingerprint: null, scope: 'mcp:stats' };
     const { service, activityLog } = build({
       pepper: new Secret(TEST_PEPPER),
       tokens: { create: async () => created, revokeOwned: async () => created, listLive: async () => [{ ...created, lastUsedAt: new Date() }] },
@@ -107,7 +107,7 @@ describe('the authentication of /mcp on its own', () => {
     anomalies: [],
     stored: { userId: USER_ID, role: 'SA', groupId: GROUP_ID, companyIds: [], placeIds: [], legacyPermissions: legacyPermissions({ status: true, modules: { stats: { r: true, w: false } }, sub: {}, options: {} }), ...stored },
   });
-  const token = (overrides: Partial<McpToken> = {}): McpToken => ({ id: new ObjectId(), userId: USER_ID, name: 'x', hash: hashSecret(SECRET), prefix: SECRET.slice(0, 11), createdAt: new Date(0), expiresAt: new Date(Date.now() + 86_400_000), lastUsedAt: null, revokedAt: null, revokedReason: null, createdBySessionId: null, credentialFingerprint: FINGERPRINT, ...overrides });
+  const token = (overrides: Partial<McpToken> = {}): McpToken => ({ id: new ObjectId(), userId: USER_ID, name: 'x', hash: hashSecret(SECRET), prefix: SECRET.slice(0, 11), createdAt: new Date(0), expiresAt: new Date(Date.now() + 86_400_000), lastUsedAt: null, revokedAt: null, revokedReason: null, createdBySessionId: null, credentialFingerprint: FINGERPRINT, scope: 'mcp:stats', ...overrides });
   const build = (planned: { token?: McpToken | null; record?: AuthRecord | null; touch?: () => Promise<void>; enabled?: boolean; scope?: AuthenticateMcpDeps['scope']; legacy?: string | null; mustChange?: boolean; revoked?: number } = {}) => {
     const revokedFor: string[] = [];
     const activityLog = memoryActivityLog();
@@ -214,26 +214,26 @@ describe('the rules of the MCP server', () => {
 describe('the question asked again before the answer of a long call, for a token', () => {
   const NOW = Date.parse('2026-12-01T10:00:00.000Z');
   const tokenId = new ObjectId();
-  const stored = (overrides: Partial<McpToken> = {}): McpToken => ({ id: tokenId, userId: USER_ID, name: 'x', hash: 'h', prefix: 'fc_mcp_abcd', createdAt: new Date(NOW - 1000), expiresAt: new Date(NOW + 86_400_000), lastUsedAt: null, revokedAt: null, revokedReason: null, createdBySessionId: null, credentialFingerprint: FINGERPRINT, ...overrides });
-  const record = (role: 'SA' | 'CA' = 'SA'): AuthRecord => ({
+  const stored = (overrides: Partial<McpToken> = {}): McpToken => ({ id: tokenId, userId: USER_ID, name: 'x', hash: 'h', prefix: 'fc_mcp_abcd', createdAt: new Date(NOW - 1000), expiresAt: new Date(NOW + 86_400_000), lastUsedAt: null, revokedAt: null, revokedReason: null, createdBySessionId: null, credentialFingerprint: FINGERPRINT, scope: 'mcp:stats', ...overrides });
+  const record = (role: 'SA' | 'CA' = 'SA', customers = false): AuthRecord => ({
     user: { role, status: 'active', trashed: false, groupId: GROUP_ID.toHexString() } as never,
     anomalies: [],
-    stored: { userId: USER_ID, role, groupId: GROUP_ID, companyIds: [], placeIds: [], legacyPermissions: legacyPermissions({ status: true, modules: { stats: { r: true, w: false } }, sub: {}, options: {} }) },
+    stored: { userId: USER_ID, role, groupId: GROUP_ID, companyIds: [], placeIds: [], legacyPermissions: legacyPermissions({ status: true, modules: { stats: { r: true, w: false }, ...(customers ? { crm: { r: true, w: false } } : {}) }, sub: {}, options: {} }) },
   });
-  const token = { groupId: GROUP_ID.toHexString(), cluster: 'cluster0', actor: { kind: 'user' as const, id: USER_ID.toHexString(), role: 'SA' as const }, places: 'all' as const, um: false, lang: 'it', family: 'stats' as const };
-  const ask = (planned: { token?: McpToken | null; enabled?: boolean; role?: 'SA' | 'CA'; um?: boolean; actorRole?: 'SA' | 'CA'; userId?: ObjectId; legacy?: string | null; mustChange?: boolean; crm?: boolean } = {}) =>
+  const token = { groupId: GROUP_ID.toHexString(), cluster: 'cluster0', actor: { kind: 'user' as const, id: USER_ID.toHexString(), role: 'SA' as const }, places: 'all' as const, um: false, lang: 'it', userLabels: 'full' as const, customerData: 'aggregate' as const, family: 'stats' as const };
+  const ask = (planned: { token?: McpToken | null; enabled?: boolean; role?: 'SA' | 'CA'; um?: boolean; actorRole?: 'SA' | 'CA'; userId?: ObjectId; legacy?: string | null; mustChange?: boolean; crm?: boolean; customerData?: 'full'; grant?: boolean; crmPermission?: boolean; profilingMonths?: number; contactData?: boolean } = {}) =>
     createStatsRevalidate({
       sessions: { findById: async () => assert.fail('a session was read') },
       mcpTokens: { findById: async () => (planned.token === undefined ? stored() : planned.token) },
-      oauthGrants: { findById: async () => assert.fail('a grant was read') },
-      managedGroups: { findById: async () => assert.fail('a group was read') },
+      oauthGrants: { findById: async () => (planned.grant === true ? ((planned.token === undefined ? stored() : planned.token) as never) : assert.fail('a grant was read')) },
+      managedGroups: { findById: async () => ({ group: { statsSettings: { crmProfilingMonths: planned.profilingMonths ?? 12 } } }) as never },
       policy: { get: async () => ({ mcpTokens: planned.enabled === false ? 'disabled' : 'enabled' }) as never },
-      users: { findAuthRecord: async () => record(planned.role ?? 'SA'), findLegacyPasswordHash: async () => (planned.legacy === undefined ? 'legacy-hash' : planned.legacy) },
+      users: { findAuthRecord: async () => record(planned.role ?? 'SA', planned.crmPermission === true), findLegacyPasswordHash: async () => (planned.legacy === undefined ? 'legacy-hash' : planned.legacy) },
       credentials: { find: async () => ({ passwordHash: null, mustChangePassword: planned.mustChange === true }) as never },
       groups: { findAvailability: async () => 'available', findAccess: async (id: ObjectId) => ({ availability: 'available', group: { _id: id } }) as never, resolveCluster: () => 'cluster0' as never },
       scope: { listDealerGroupIds: async () => [], listCompanyPlaceIds: async () => [] },
       now: () => NOW,
-    })({ credential: { kind: 'mcp', id: tokenId }, userId: planned.userId ?? USER_ID, token: { ...token, ...(planned.crm === true ? { family: 'crm' as const, crm: { contactData: false, margin: false, profilingMonths: 12 } } : {}), um: planned.um ?? false, actor: { ...token.actor, role: planned.actorRole ?? 'SA' } } });
+    })({ credential: planned.grant === true ? { kind: 'mcpOAuth', grantId: tokenId } : { kind: 'mcp', id: tokenId }, userId: planned.userId ?? USER_ID, token: { ...token, ...(planned.crm === true ? { family: 'crm' as const, crm: { contactData: planned.contactData === true, margin: false, profilingMonths: 12 } } : {}), um: planned.um ?? false, ...(planned.customerData === undefined ? {} : { customerData: planned.customerData }), actor: { ...token.actor, role: planned.actorRole ?? 'SA' } } });
 
   it('says yes to a live token of a group administrator, and no to everything else', async () => {
     assert.equal(await ask(), true);
@@ -246,6 +246,24 @@ describe('the question asked again before the answer of a long call, for a token
     assert.equal(await ask({ mustChange: true }), false, 'a provisional password');
     assert.equal(await ask({ um: true }), false, 'the tokens never carry the UM modality');
     assert.equal(await ask({ role: 'CA', actorRole: 'CA' }), false, 'a role that is not a group administrator');
-    assert.equal(await ask({ crm: true }), false, 'the CRM is for the sessions of the backoffice alone: a token of the CRM family is no for an MCP credential, even a live one');
+    assert.equal(await ask({ customerData: 'full' }), false, 'a token that says `full` is never for an MCP credential: the data of single customers is for the sessions of the backoffice');
+    assert.equal(await ask({ crm: true, crmPermission: true }), false, 'a token of the customers section is no for a credential that does not hold the scope of the customer trends, even a live one of a user who may read the customers');
+  });
+
+  it('says yes to a token of the customer trends only for a credential that holds the scope and whose user may still read the customers section, for a personal token and for an OAuth grant', async () => {
+    const trends = stored({ scope: 'mcp:stats mcp:customer-trends' });
+    for (const grant of [false, true]) {
+      assert.equal(await ask({ token: trends, grant, crm: true, crmPermission: true }), true, grant ? 'a grant with the scope' : 'a token with the scope');
+      assert.equal(await ask({ token: stored(), grant, crm: true, crmPermission: true }), false, 'without the scope the permission is not enough');
+      assert.equal(await ask({ token: trends, grant, crm: true, crmPermission: false }), false, 'without the permission the scope is not enough');
+      assert.equal(await ask({ token: stored({ scope: 'mcp:customer-trends' }), grant, crm: true, crmPermission: true }), false, 'a scope that does not include the base one is no scope');
+      assert.equal(await ask({ token: stored({ scope: 'mcp:stats mcp:other' }), grant, crm: true, crmPermission: true }), false, 'an unknown scope is no scope');
+      assert.equal(await ask({ token: stored({ ...trends, revokedAt: new Date(NOW - 1) }), grant, crm: true, crmPermission: true }), false, 'a credential that was revoked during the call: the answer is not given');
+      assert.equal(await ask({ token: trends, grant, crm: true, crmPermission: true, customerData: 'full' }), false, 'a token that says full never goes to a credential that is not a session');
+      assert.equal(await ask({ token: trends, grant, crm: true, crmPermission: true, profilingMonths: 6 }), false, 'the window of the group changed during the call');
+      assert.equal(await ask({ token: trends, grant, crm: true, crmPermission: true, contactData: true }), false, 'a token that includes contact data for a user who may not read contacts');
+    }
+    // The statistics tokens do not need the scope.
+    assert.equal(await ask({ token: stored(), grant: true }), true);
   });
 });

@@ -30,6 +30,12 @@ export interface CounterKey {
 export interface NumberingRepository {
   /** The company and the point of sale, read from the copies of the group in the common database; `null` when either is not of the group, or the place is not of the company. */
   readSetup(principal: ScopeHolder, access: GroupAccess, companyId: ObjectId, placeId: ObjectId): Promise<NumberingSetup | null>;
+  /** Whether a document other than `excludeId` has the number: same company, type and sectional (`''` also stands for none stored), dated in `[start, end)`. */
+  numberTaken(
+    principal: ScopeHolder,
+    access: GroupAccess,
+    query: { readonly companyId: ObjectId; readonly type: NumberingSeries; readonly prefixSuffix: string; readonly start: Date; readonly end: Date; readonly number: number; readonly excludeId?: ObjectId },
+  ): Promise<boolean>;
   /** The highest `number` of the documents of a company with a type and a sectional (`''` also stands for none stored) dated in `[start, end)`; `null` when there is none. */
   maxNumber(principal: ScopeHolder, access: GroupAccess, query: { readonly companyId: ObjectId; readonly type: NumberingSeries; readonly prefixSuffix: string; readonly start: Date; readonly end: Date }): Promise<number | null>;
   /** The highest `fattura_elettronica.progressivo_invio` of the documents of a company, of any type and sectional, dated in `[start, end)`; `null` when there is none. */
@@ -44,6 +50,13 @@ export interface NumberingRepository {
    * a write conflict and runs again on the state the other committed: the numbers are never repeated.
    */
   advance(principal: ScopeHolder, access: GroupAccess, key: CounterKey, floor: number, now: Date): Promise<number>;
+  /** The last number a counter gave (`0` when it is not there yet), without moving it. */
+  peek(principal: ScopeHolder, access: GroupAccess, key: CounterKey): Promise<number>;
+  /**
+   * Writes a counter without moving it (`last` stays as it is, `0` for a counter created now; `claims` grows by one and `updateDate` is set): the lock of a number chosen by hand. A transaction that claims a number and one that reserves or claims one in the same series write the same
+   * document, so one of them is a write conflict and runs again on the state the other committed, where the number is seen as taken.
+   */
+  touch(principal: ScopeHolder, access: GroupAccess, key: CounterKey, now: Date): Promise<void>;
 }
 
 /** A stored number as the whole number it stands for. */
@@ -76,6 +89,26 @@ export function createNumberingRepository(databases: Databases): NumberingReposi
           .toArray(),
       );
       return found.length === 0 ? null : wholeNumber(found[0]!['number']);
+    },
+
+    numberTaken: async (principal, access, query) => {
+      const found = await bounded(() =>
+        groupDatabaseFor(principal, access, databases)
+          .collection('documents')
+          .find(
+            {
+              companyId: query.companyId,
+              type: query.type,
+              prefixSuffix: query.prefixSuffix === '' ? { $in: ['', null] } : query.prefixSuffix,
+              number: query.number,
+              date: { $gte: query.start, $lt: query.end },
+              ...(query.excludeId === undefined ? {} : { _id: { $ne: query.excludeId } }),
+            },
+            { projection: { _id: 1 }, limit: 1, maxTimeMS: LIST_MAX_TIME_MS },
+          )
+          .toArray(),
+      );
+      return found.length > 0;
     },
 
     hasEarlierNumbering: async (principal, access, query) => {
@@ -111,6 +144,16 @@ export function createNumberingRepository(databases: Databases): NumberingReposi
       return found.length === 0 ? null : wholeNumber((found[0]!['fattura_elettronica'] as { readonly progressivo_invio: unknown }).progressivo_invio);
     },
 
+    peek: async (principal, access, key) => {
+      const found = await bounded(() =>
+        groupDatabaseFor(principal, access, databases)
+          .collection('document_counters')
+          .find({ companyId: key.companyId, series: key.series, prefixSuffix: key.prefixSuffix, year: key.year }, { projection: { _id: 0, last: 1 }, limit: 1, maxTimeMS: LIST_MAX_TIME_MS })
+          .toArray(),
+      );
+      return found.length === 0 ? 0 : wholeNumber(found[0]!['last']);
+    },
+
     advance: async (principal, access, key, floor, now) => {
       // With `upsert` the equality fields of the filter are the key of the counter a new one is created with; the pipeline then sets the rest.
       const counter = await groupDatabaseFor(principal, access, databases)
@@ -122,6 +165,17 @@ export function createNumberingRepository(databases: Databases): NumberingReposi
         );
       // `upsert` and `returnDocument: 'after'` always return the counter.
       return (counter as unknown as { readonly last: number }).last;
+    },
+
+    touch: async (principal, access, key, now) => {
+      await groupDatabaseFor(principal, access, databases)
+        .collection('document_counters')
+        .updateOne(
+          { companyId: key.companyId, series: key.series, prefixSuffix: key.prefixSuffix, year: key.year },
+          // `claims` always changes: an update that changes nothing is not written, and so would not conflict with a concurrent one (two requests may share the instant).
+          [{ $set: { last: { $ifNull: ['$last', 0] }, claims: { $add: [{ $ifNull: ['$claims', 0] }, 1] }, insertDate: { $ifNull: ['$insertDate', now] }, updateDate: now } }],
+          { upsert: true, maxTimeMS: LIST_MAX_TIME_MS },
+        );
     },
   };
 }

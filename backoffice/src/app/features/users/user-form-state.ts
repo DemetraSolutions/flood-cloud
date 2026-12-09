@@ -55,6 +55,8 @@ import {
   scopeKindOf,
   UserArea,
   UserRecord,
+  USER_SECTIONS,
+  USER_TAB_RULES,
 } from './user.types';
 import { UsersApi } from './users-api';
 
@@ -199,7 +201,7 @@ export class UserFormState {
     const groupId = this.groupId();
     return (
       groupId !== undefined &&
-      this.features.enabledFor(groupId, 'cash') &&
+      this.features.enabledFor(groupId, USER_TAB_RULES.pos.feature) &&
       hasGroupDuties(this.role())
     );
   });
@@ -216,14 +218,9 @@ export class UserFormState {
   );
 
   /** Sections of the form, in order. */
-  readonly sections = computed(() => [
-    'profile',
-    'access',
-    'scope',
-    'permissions',
-    ...(this.posApplies() ? ['pos'] : []),
-    'shifts',
-  ]);
+  readonly sections = computed(() =>
+    USER_SECTIONS.filter((id) => id !== 'pos' || this.posApplies()),
+  );
 
   /** What the actor can write, for the request bodies. */
   readonly writeScope = computed<WriteScope>(() => ({

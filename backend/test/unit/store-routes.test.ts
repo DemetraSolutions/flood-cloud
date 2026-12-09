@@ -257,6 +257,13 @@ describe('mountRoutes: the ids and the operator of a store route', () => {
     }
   });
 
+  it('accepts the id of a table as a text parameter, validated before the body and with its own schema', () => {
+    const text = { tableId: string({ min: 1, max: 4 }) };
+    mountRoutes(express.Router(), [route({ text, operator }, '/store/table-states/:tableId', 'PUT'), route({ text, operator }, '/store/table-states/:tableId', 'DELETE')], dependencies);
+    assert.match(problem([route({ operator }, '/store/table-states/:tableId', 'PUT')]), /no path parameter other than the ids it declares in params and the text it declares in text/);
+    assert.match(problem([route({ text: { tableId: 'x' }, operator }, '/store/table-states/:tableId', 'PUT')]), /text is a list of schemas/);
+  });
+
   it('refuses a parameter that is not a declared id of the catalog: the group, the place and any other name never come from a path', () => {
     assert.match(problem([route({}, '/store/products/:productId')]), /no path parameter other than the ids it declares in params/);
     assert.match(problem([route({ params: ['productId'] }, '/store/products')]), /no path parameter other than the ids it declares in params/);

@@ -1,0 +1,107 @@
+<section class="place" [attr.aria-labelledby]="headingId()">
+  <h3 [id]="headingId()">{{ title() }}</h3>
+  <div class="scroll" role="region" tabindex="0" [attr.aria-label]="'RECEIPTS_INVOICES.TABLE_CAPTION' | t: { place: title() }">
+    <table>
+      <caption class="visually-hidden">
+        {{ 'RECEIPTS_INVOICES.TABLE_CAPTION' | t: { place: title() } }}
+      </caption>
+      <thead>
+        <tr>
+          <th scope="col" rowspan="2" class="day">{{ 'RECEIPTS_INVOICES.COL.DAY' | t }}</th>
+          @for (group of groups(); track group.key) {
+            @if (group.columns.length > 0) {
+              <th scope="colgroup" class="group" [attr.colspan]="group.columns.length">{{ group.label }}</th>
+            }
+          }
+        </tr>
+        <tr>
+          @for (group of groups(); track group.key) {
+            @for (column of group.columns; track column.key) {
+              <th scope="col" data-align="end">{{ column.label }}</th>
+            }
+          }
+        </tr>
+      </thead>
+      <tbody>
+        @for (line of lines(); track line.key) {
+          <tr>
+            <th scope="row" class="day">
+              {{ line.label }}
+              @if (line.rebuilt) {
+                <span class="rebuilt" [attr.title]="'RECEIPTS_INVOICES.REBUILT_HINT' | t">
+                  <fc-status-badge tone="info">{{ 'RECEIPTS_INVOICES.REBUILT' | t }}</fc-status-badge>
+                </span>
+              }
+            </th>
+            @for (cell of line.cells; track $index) {
+              <td data-align="end">
+                {{ cell.text }}
+                @if (cell.note) {
+                  <small class="note">{{ cell.note }}</small>
+                }
+              </td>
+            }
+          </tr>
+        }
+      </tbody>
+      <tfoot>
+        <tr>
+          <th scope="row" class="day">{{ 'RECEIPTS_INVOICES.TOTAL' | t }}</th>
+          @for (cell of totals(); track $index) {
+            <td data-align="end">
+              {{ cell.text }}
+              @if (cell.note) {
+                <small class="note">{{ cell.note }}</small>
+              }
+            </td>
+          }
+        </tr>
+      </tfoot>
+    </table>
+  </div>
+  @if (anyRebuilt()) {
+    <p class="legend" role="note">{{ 'RECEIPTS_INVOICES.REBUILT_LEGEND' | t }}</p>
+  }
+
+  @if (numbering().length > 0) {
+    <div class="scroll" role="region" tabindex="0" [attr.aria-label]="'RECEIPTS_INVOICES.NUMBERING.TITLE' | t">
+      <table class="numbering">
+        <caption>{{ 'RECEIPTS_INVOICES.NUMBERING.TITLE' | t }}</caption>
+        <thead>
+          <tr>
+            <th scope="col">{{ 'RECEIPTS_INVOICES.NUMBERING.SECTIONAL' | t }}</th>
+            <th scope="col">{{ 'RECEIPTS_INVOICES.NUMBERING.KIND' | t }}</th>
+            <th scope="col" data-align="end">{{ 'RECEIPTS_INVOICES.NUMBERING.FIRST' | t }}</th>
+            <th scope="col" data-align="end">{{ 'RECEIPTS_INVOICES.NUMBERING.LAST' | t }}</th>
+            <th scope="col" data-align="end">{{ 'RECEIPTS_INVOICES.NUMBERING.COUNT' | t }}</th>
+            <th scope="col">{{ 'RECEIPTS_INVOICES.NUMBERING.CHECK' | t }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (range of numbering(); track range.key) {
+            <tr>
+              <th scope="row">{{ range.sectional }}</th>
+              <td>{{ (range.credit ? 'RECEIPTS_INVOICES.NUMBERING.CREDIT_NOTES' : 'RECEIPTS_INVOICES.NUMBERING.INVOICES') | t }}</td>
+              <td data-align="end">{{ range.first }}</td>
+              <td data-align="end">{{ range.last }}</td>
+              <td data-align="end">{{ range.count }}</td>
+              <td>
+                @switch (range.check) {
+                  @case ('ok') {
+                    <fc-status-badge tone="success">{{ 'RECEIPTS_INVOICES.NUMBERING.OK' | t }}</fc-status-badge>
+                  }
+                  @case ('duplicates') {
+                    <fc-status-badge tone="warning">{{ 'RECEIPTS_INVOICES.NUMBERING.DUPLICATES' | t }}</fc-status-badge>
+                  }
+                  @default {
+                    <fc-status-badge tone="warning">{{ 'RECEIPTS_INVOICES.NUMBERING.GAPS' | t }}</fc-status-badge>
+                  }
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</section>

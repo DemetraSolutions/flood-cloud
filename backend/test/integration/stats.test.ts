@@ -109,7 +109,7 @@ describe('POST /v1/groups/{groupId}/stats/query: who asks and what the statistic
       assert.deepEqual(reply.body, { data: { ok: true } });
       assert.equal(main.fake.seen.length, 1);
       assert.equal(main.fake.seen[0]!.rejected, null);
-      assert.deepEqual(lastContext(main.fake), { groupId: hex(group.groupId), cluster: 'cluster0', actor: { kind: 'user', id: hex(actor), role }, places: 'all', um: false, lang: 'it', family: 'stats', crm: null }, role);
+      assert.deepEqual(lastContext(main.fake), { groupId: hex(group.groupId), cluster: 'cluster0', actor: { kind: 'user', id: hex(actor), role }, places: 'all', um: false, lang: 'it', userLabels: 'full', customerData: 'full', family: 'stats', crm: null }, role);
     }
   });
 
@@ -118,7 +118,7 @@ describe('POST /v1/groups/{groupId}/stats/query: who asks and what the statistic
     for (const [role, actor] of [['CA', group.ca], ['PA', group.pa]] as const) {
       main.fake.seen.length = 0;
       assert.equal((await main.world.as.call(actor, 'POST', main.query(), BODY)).status, 200, role);
-      assert.deepEqual(lastContext(main.fake), { groupId: hex(group.groupId), cluster: 'cluster0', actor: { kind: 'user', id: hex(actor), role }, places: [hex(group.ownPlaceId)], um: false, lang: 'it', family: 'stats', crm: null }, role);
+      assert.deepEqual(lastContext(main.fake), { groupId: hex(group.groupId), cluster: 'cluster0', actor: { kind: 'user', id: hex(actor), role }, places: [hex(group.ownPlaceId)], um: false, lang: 'it', userLabels: 'full', customerData: 'full', family: 'stats', crm: null }, role);
     }
   });
 
@@ -642,7 +642,7 @@ describe('POST /v1/groups/{groupId}/stats/export', () => {
       assert.equal(seen.rejected, null);
       assert.deepEqual([seen.method, seen.target], ['POST', '/internal/v1/export/stream']);
       assert.equal(seen.rawBody, JSON.stringify({ ...EXPORT, format }));
-      assert.deepEqual(seen.context, { groupId: hex(group.groupId), cluster: 'cluster0', actor: { kind: 'user', id: hex(group.sa), role: 'SA' }, places: 'all', um: false, lang: 'it', family: 'stats', crm: null });
+      assert.deepEqual(seen.context, { groupId: hex(group.groupId), cluster: 'cluster0', actor: { kind: 'user', id: hex(group.sa), role: 'SA' }, places: 'all', um: false, lang: 'it', userLabels: 'full', customerData: 'full', family: 'stats', crm: null });
     }
     // A large text file survives compression whole.
     const big = Buffer.from('a;b\r\n'.repeat(5000));
@@ -905,7 +905,7 @@ describe('POST /v1/groups/{groupId}/stats/query/stream', () => {
     const seen = main.fake.seen[0]!;
     assert.equal(seen.rejected, null);
     assert.deepEqual([seen.method, seen.target, seen.rawBody], ['POST', '/internal/v1/query/stream', JSON.stringify(BODY)]);
-    assert.deepEqual(seen.context, { groupId: hex(group.groupId), cluster: 'cluster0', actor: { kind: 'user', id: hex(group.sa), role: 'SA' }, places: 'all', um: false, lang: 'it', family: 'stats', crm: null });
+    assert.deepEqual(seen.context, { groupId: hex(group.groupId), cluster: 'cluster0', actor: { kind: 'user', id: hex(group.sa), role: 'SA' }, places: 'all', um: false, lang: 'it', userLabels: 'full', customerData: 'full', family: 'stats', crm: null });
     main.fake.reply({});
   });
 
@@ -1213,7 +1213,7 @@ describe('the advanced report and the comparison: /stats/advanced-report and /st
   it('relays the query, its stream, the export and its stream to the path of the resource, with the token, the body as it is and the headers of the generic ones', async () => {
     const group = main.world.group(0);
     const token = await main.world.as.tokenOf(group.sa);
-    const context = { groupId: hex(group.groupId), cluster: 'cluster0', actor: { kind: 'user', id: hex(group.sa), role: 'SA' }, places: 'all', um: false, lang: 'it', family: 'stats', crm: null };
+    const context = { groupId: hex(group.groupId), cluster: 'cluster0', actor: { kind: 'user', id: hex(group.sa), role: 'SA' }, places: 'all', um: false, lang: 'it', userLabels: 'full', customerData: 'full', family: 'stats', crm: null };
     for (const { segment, body, file, exported } of RESOURCES) {
       main.fake.seen.length = 0;
       main.fake.reply({ json: { data: { blocks: [] } } });
@@ -1339,6 +1339,106 @@ describe('the advanced report and the comparison: /stats/advanced-report and /st
       assert.equal((await limited.req(limitedToken, 'POST', `${target}/stream`, COMPARE)).status, 429);
     } finally {
       await limited.close();
+    }
+  });
+});
+
+describe('GET /v1/groups/{groupId}/stats/guides', () => {
+  const GUIDES = { lang: 'it', guides: [{ id: 'glossary.revenue', title: 'Venduto', text: 'Quanto è stato venduto.', related: [] }] };
+  const guidesPath = (world: World, index = 0): string => `/groups/${hex(world.world.group(index).groupId)}/stats/guides`;
+  const guidesSeen = (world: World) => world.fake.seen.filter((request) => request.target === '/internal/v1/guides');
+  let guides: World;
+  before(async () => {
+    guides = await startWorld({ RATE_LIMIT_STATS_PER_USER: '100000' });
+    guides.fake.reply((request) => (request.target === '/internal/v1/guides' ? { json: { data: GUIDES } } : { json: { data: { ok: true } } }));
+  });
+  after(async () => {
+    await guides.close();
+  });
+
+  it('answers the guides of the service in the envelope, no-store with a weak ETag, with a token of the user and an empty body, and from memory the second time', async () => {
+    const group = guides.world.group(0);
+    const sa = await guides.world.as.tokenOf(group.sa);
+    guides.fake.seen.length = 0;
+    const first = await guides.req(sa, 'GET', guidesPath(guides));
+    assert.equal(first.status, 200, first.text);
+    assert.deepEqual(first.body, { data: GUIDES });
+    assert.equal(first.headers.get('cache-control'), 'no-store');
+    const etag = first.headers.get('etag') ?? '';
+    assert.match(etag, /^W\/"[A-Za-z0-9_-]+"$/);
+    const notModified = await guides.req(sa, 'GET', guidesPath(guides), undefined, { 'If-None-Match': etag });
+    assert.deepEqual([notModified.status, notModified.text, notModified.headers.get('cache-control'), notModified.headers.get('etag')], [304, '', 'no-store', etag]);
+    const changed = await guides.req(sa, 'GET', guidesPath(guides), undefined, { 'If-None-Match': 'W/"other"' });
+    assert.deepEqual([changed.status, changed.body], [200, { data: GUIDES }]);
+    assert.equal(changed.headers.get('etag'), etag);
+    assert.equal(first.headers.get('x-content-type-options'), 'nosniff');
+    const request = guidesSeen(guides)[0]!;
+    assert.equal(request.rejected, null);
+    assert.deepEqual([request.method, request.rawBody], ['POST', '{}']);
+    assert.deepEqual(request.context, { groupId: hex(group.groupId), cluster: 'cluster0', actor: { kind: 'user', id: hex(group.sa), role: 'SA' }, places: 'all', um: false, lang: 'it', userLabels: 'full', customerData: 'full', family: 'stats', crm: null });
+    // Everybody who can read the statistics, whatever the perimeter, is answered from the same copy.
+    for (const actor of [group.ca, group.pa, guides.world.office.cluster.psa, guides.world.office.cluster.dealerA]) {
+      const reply = await guides.world.as.call(actor, 'GET', guidesPath(guides));
+      assert.deepEqual([reply.status, reply.body], [200, { data: GUIDES }]);
+    }
+    assert.equal(guidesSeen(guides).length, 1, 'read once from the service');
+  });
+
+  it('refuses what it should before the service is called: no credentials, a user without stats.r, another group, a store key, the public surface', async () => {
+    const group = guides.world.group(0);
+    guides.fake.seen.length = 0;
+    assert.equal((await guides.world.office.call('GET', guidesPath(guides), undefined)).status, 401);
+    for (const modules of [{ stats: { r: false, w: false } }, { stats: { r: false, w: true } }]) {
+      const user = await guides.userWith({ role: 'PA', placeId: group.ownPlaceId, companyId: await companyOf(guides, group.ownPlaceId), permissions: legacyPermissions({ status: false, modules }) }, null);
+      assert.deepEqual(guides.world.as.failure(await guides.world.as.call(user.id, 'GET', guidesPath(guides))), { status: 403, code: 'FORBIDDEN', details: undefined }, JSON.stringify(modules));
+    }
+    for (const actor of [group.sa, group.ca, group.pa]) {
+      assert.equal((await guides.world.as.call(actor, 'GET', guidesPath(guides, 1))).status, 404);
+    }
+    assert.equal((await guides.world.as.call(group.sa, 'GET', `/groups/${hex(new ObjectId())}/stats/guides`)).status, 404);
+    const key = await guides.world.activate(group.ownPlaceId);
+    assert.equal((await guides.world.asStore(key.key, 'GET', guidesPath(guides))).body.error.code, 'FORBIDDEN');
+    assert.equal((await guides.world.office.publicCall('GET', `/groups/${hex(group.groupId)}/stats/guides`, undefined)).status, 404);
+    assert.equal(guides.fake.seen.length, 0, 'the service was never called');
+  });
+
+  it('is limited by the counter of the queries of the user', async () => {
+    const limited = await startWorld({ RATE_LIMIT_STATS_PER_USER: '1' });
+    try {
+      const token = await limited.world.as.tokenOf(limited.world.group(0).sa);
+      assert.equal((await limited.req(token, 'GET', guidesPath(limited))).status, 200);
+      const over = await limited.req(token, 'GET', guidesPath(limited));
+      assert.deepEqual([over.status, over.body.error.code], [429, 'RATE_LIMITED']);
+      assert.match(over.headers.get('retry-after') ?? '', /^\d+$/);
+      assert.equal(guidesSeen(limited).length, 1);
+    } finally {
+      await limited.close();
+    }
+  });
+
+  it('passes on the closed set of errors of the service, keeps nothing of a failure, and is 503 STATS_UNAVAILABLE without the service', async () => {
+    const failing = await startWorld({ RATE_LIMIT_STATS_PER_USER: '100000' });
+    try {
+      const token = await failing.world.as.tokenOf(failing.world.group(0).sa);
+      failing.fake.reply({ status: 503, json: { error: { code: 'BUSY', message: 'later' } } });
+      const busy = await failing.req(token, 'GET', guidesPath(failing));
+      assert.deepEqual([busy.status, busy.body.error.code], [503, 'BUSY']);
+      assert.equal(busy.headers.get('cache-control'), 'no-store', 'an error is never cached');
+      failing.fake.reply({ status: 500, json: { error: { code: 'SECRET', message: 'internal text' } } });
+      const broken = await failing.req(token, 'GET', guidesPath(failing));
+      assert.deepEqual([broken.status, broken.body.error.code, broken.text.includes('internal text')], [502, 'PROVIDER_ERROR', false]);
+      failing.fake.reply({ json: { data: GUIDES } });
+      assert.equal((await failing.req(token, 'GET', guidesPath(failing))).status, 200);
+    } finally {
+      await failing.close();
+    }
+    const off = await startWorld({}, false);
+    try {
+      const token = await off.world.as.tokenOf(off.world.group(0).sa);
+      assert.equal((await off.req(token, 'GET', guidesPath(off))).body.error.code, 'STATS_UNAVAILABLE');
+      assert.equal((await off.req(token, 'GET', guidesPath(off, 1))).status, 404, 'the group is checked first');
+    } finally {
+      await off.close();
     }
   });
 });

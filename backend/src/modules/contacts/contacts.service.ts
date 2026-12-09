@@ -198,25 +198,48 @@ class ChangedMeanwhile extends AppError {
 /** `409` for a contact in the trash, which only the trash operations touch. */
 const trashedConflict = (): AppError => new AppError('CONFLICT', { details: [{ field: 'trashed', issue: 'incorrect' }] });
 
+/** The stored fields a contact is found by when the search text is exactly one of them (the code, the tax codes, the VAT number, the code of a card, the e-mails). */
+export const CONTACT_CODE_FIELDS: readonly string[] = Object.freeze(['contactCode', 'code', 'companyCode', 'companyCode2', 'fidelities.code', 'email', 'companyEmail']);
+
+/** The fields of a contact its name is made of, as stored or as computed (the search of the names that never meets a personal text in the legacy encrypted format reads the computed ones). */
+export interface ContactNameFields {
+  readonly first: string;
+  readonly last: string;
+  readonly company: string;
+}
+
+/** The stored name fields of a contact. */
+const STORED_NAME_FIELDS: ContactNameFields = Object.freeze({ first: 'name', last: 'surname', company: 'companyName' });
+
 /**
- * The filter of the search `q`: the text, literal and without regard to case, is *contained* in the first name, the surname or the company name, or is *equal* to the code, a tax code, the VAT number, the code of a card
- * or an e-mail; with two words, the first name and the surname in either order are looked for too. Every text is escaped. There is no index: the read has a time limit and answers `503` when it passes.
+ * The filter of the names of the search `q`: the text, literal and without regard to case, is *contained* in the first name, the surname or the company name; with two words, the first name and the surname in either order are
+ * looked for too. Every text is escaped.
+ *
+ * @param q The search text, trimmed.
+ * @param fields The fields to read, the stored ones by default.
+ */
+export function contactNameSearch(q: string, fields: ContactNameFields = STORED_NAME_FIELDS): Filter<Document> {
+  const contains = (text: string): Document => ({ $regex: escapeRegExp(text), $options: 'i' });
+  const words = q.split(/\s+/);
+  return {
+    $or: [
+      { [fields.first]: contains(q) },
+      { [fields.last]: contains(q) },
+      { [fields.company]: contains(q) },
+      ...(words.length === 2 ? [{ [fields.first]: contains(words[0]!), [fields.last]: contains(words[1]!) }, { [fields.first]: contains(words[1]!), [fields.last]: contains(words[0]!) }] : []),
+    ],
+  };
+}
+
+/**
+ * The filter of the search `q`: the text, literal and without regard to case, is *contained* in the first name, the surname or the company name (with two words, the first name and the surname in either order too), or is *equal* to the
+ * code, a tax code, the VAT number, the code of a card or an e-mail. Every text is escaped. There is no index: the read has a time limit and answers `503` when it passes.
  *
  * @param q The search text, trimmed.
  */
 export function contactSearch(q: string): Filter<Document> {
-  const contains = (text: string): Document => ({ $regex: escapeRegExp(text), $options: 'i' });
   const equals = (text: string): Document => ({ $regex: `^${escapeRegExp(text)}$`, $options: 'i' });
-  const words = q.split(/\s+/);
-  return {
-    $or: [
-      { name: contains(q) },
-      { surname: contains(q) },
-      { companyName: contains(q) },
-      ...['contactCode', 'code', 'companyCode', 'companyCode2', 'fidelities.code', 'email', 'companyEmail'].map((field) => ({ [field]: equals(q) })),
-      ...(words.length === 2 ? [{ name: contains(words[0]!), surname: contains(words[1]!) }, { name: contains(words[1]!), surname: contains(words[0]!) }] : []),
-    ],
-  };
+  return { $or: [...(contactNameSearch(q).$or as Filter<Document>[]), ...CONTACT_CODE_FIELDS.map((field) => ({ [field]: equals(q) }))] };
 }
 
 /** The condition on the state of a contact: in the trash only when `trashed` is `true`, else not in the trash. */

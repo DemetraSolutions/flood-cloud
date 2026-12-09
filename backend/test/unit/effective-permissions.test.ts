@@ -18,8 +18,8 @@ describe('effectivePermissions (D-06)', () => {
         'groups:read', 'groups:update',
         'users:read',
         'companies:create', 'companies:update', 'companies:trash', 'companies:delete',
-        'places:read',
-        'activityLog:read',
+        'places:read', 'tableStates:read', 'integrationOrders:read', 'tableReservations:read',
+        'activityLog:read', 'roomsLog:read',
         ...SESSIONS,
       ].sort(),
     );
@@ -66,7 +66,7 @@ describe('effectivePermissions (D-06)', () => {
 
   it('keeps the modules as data it does not turn into permissions', () => {
     const result = effectivePermissions('SA', { settings: { r: true, w: true }, calendar: { r: true, w: true }, documents: { w: true } });
-    assert.deepEqual(sorted(result.permissions), [...SESSIONS, 'sales:delete', 'sales:write'].sort());
+    assert.deepEqual(sorted(result.permissions), [...SESSIONS, 'documents:write', 'sales:delete', 'sales:write'].sort());
   });
 
   it('turns the read flag of the stats module into the read of the statistics, within the ceiling of the role, and its write flag into nothing', () => {
@@ -80,16 +80,21 @@ describe('effectivePermissions (D-06)', () => {
     }
   });
 
-  it('turns the read flag of the documents module into the read of the sales, within the ceiling of the role', () => {
+  it('turns the read flag of the documents module into the read of the sales and of the documents, within the ceiling of the role', () => {
     for (const role of ['SA', 'CA', 'PA'] as const) {
-      assert.deepEqual(sorted(effectivePermissions(role, { documents: { r: true } }).permissions), ['sales:read', ...SESSIONS].sort(), role);
+      assert.deepEqual(sorted(effectivePermissions(role, { documents: { r: true } }).permissions), ['documents:read', 'sales:read', ...SESSIONS].sort(), role);
       // The write flag grants the writes of the sales (the deletion only inside the ceiling of PSA, D and SA); without the read flag it grants no read.
-      assert.deepEqual(sorted(effectivePermissions(role, { documents: { r: false, w: true } }).permissions), [...(role === 'SA' ? ['sales:delete'] : []), 'sales:write', ...SESSIONS].sort(), role);
+      assert.deepEqual(sorted(effectivePermissions(role, { documents: { r: false, w: true } }).permissions), [...(role === 'SA' ? ['sales:delete'] : []), 'documents:write', 'sales:write', ...SESSIONS].sort(), role);
     }
     // An employee has an empty ceiling: no flag gives him anything. The PSA and the dealers hold the whole ceiling whatever their matrix says.
     assert.equal(effectivePermissions('E', { documents: { r: true, w: true } }).permissions.has('sales:read'), false);
+    assert.equal(effectivePermissions('E', { documents: { r: true, w: true } }).permissions.has('documents:read'), false);
+    assert.equal(effectivePermissions('E', { documents: { r: true, w: true } }).permissions.has('documents:write'), false);
     for (const role of ['PSA', 'D'] as const) {
       assert.equal(effectivePermissions(role, {}).permissions.has('sales:read'), true, role);
+      // Decision 10 of the documents step: the PSA and the dealers read the documents of the groups, for maintenance.
+      assert.equal(effectivePermissions(role, {}).permissions.has('documents:read'), true, role);
+      assert.equal(effectivePermissions(role, {}).permissions.has('documents:write'), true, role);
     }
   });
 
@@ -101,7 +106,7 @@ describe('effectivePermissions (D-06)', () => {
         assert.ok(ROLE_CEILING[role].has(permission), `${role} got ${permission}`);
       }
     }
-    assert.deepEqual(sorted(effectivePermissions('PA', everything).permissions), ['activityLog:read', 'places:read', 'places:update', 'users:create', 'users:read', 'users:trash', 'users:update', ...SESSIONS].sort());
+    assert.deepEqual(sorted(effectivePermissions('PA', everything).permissions), ['activityLog:read', 'integrationOrders:read', 'places:read', 'places:update', 'roomsLog:read', 'tableReservations:read', 'tableStates:clear', 'tableStates:read', 'users:create', 'users:read', 'users:trash', 'users:update', ...SESSIONS].sort());
     assert.equal(effectivePermissions('SA', everything).permissions.has('groups:trash'), false);
     assert.equal(effectivePermissions('CA', everything).permissions.has('companies:create'), false);
   });

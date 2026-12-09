@@ -40,6 +40,8 @@ test('a valid token yields the frozen context', () => {
   assert.deepEqual(context.places, [hexId('c'), hexId('d')]);
   assert.equal(context.um, false);
   assert.equal(context.lang, 'it');
+  assert.equal(context.userLabels, 'full');
+  assert.equal(context.customerData, 'full');
   assert.ok(Object.isFrozen(context) && Object.isFrozen(context.places) && Object.isFrozen(context.actor));
 });
 
@@ -48,6 +50,7 @@ test('a configured cluster and the mcp actor are accepted', () => {
   assert.equal(context.cluster, 'eu');
   assert.equal(context.actor.kind, 'mcp');
   assert.equal(context.um, true);
+  assert.equal(check(verifierAt(), { ctx: { userLabels: 'userName' } }).userLabels, 'userName');
 });
 
 test('Authorization header problems', () => {
@@ -187,6 +190,19 @@ test('ctx validation', () => {
   bad({ um: 'yes' }, /um/);
   bad({ lang: 'ITA' }, /lang/);
   bad({ lang: 1 }, /lang/);
+  // the way the users are named is a claim of the token: required, from a closed list
+  bad({ userLabels: undefined }, /missing or unknown keys/);
+  for (const value of ['', 'Full', 'name', 'none', null, true, 1, ['full'], { full: true }, '__proto__']) {
+    bad({ userLabels: value }, /userLabels/);
+  }
+  // which data of the customers the answer may carry is a claim too: required, from a closed list, and `aggregate` never with the full names of the users
+  bad({ customerData: undefined }, /missing or unknown keys/);
+  for (const value of ['', 'Full', 'Aggregate', 'none', 'all', null, true, 1, ['full'], ['aggregate'], { aggregate: true }, '__proto__']) {
+    bad({ customerData: value }, /customerData/);
+  }
+  bad({ customerData: 'aggregate', userLabels: 'full' }, /aggregate needs userLabels userName/);
+  assert.equal(check(verifierAt(), { ctx: { customerData: 'aggregate', userLabels: 'userName' } }).customerData, 'aggregate');
+  assert.equal(check(verifierAt(), { ctx: { customerData: 'full', userLabels: 'userName' } }).customerData, 'full');
   const max = Array.from({ length: 1000 }, (_, i) => i.toString(16).padStart(24, '0'));
   assert.equal(check(verifierAt(() => NOW, { maxTokenLength: 100_000 }), { ctx: { places: max } }).places.length, 1000);
   rejected({ ctx: { places: max } }, /too long/, verifierAt(() => NOW, { maxTokenLength: 1000 }));

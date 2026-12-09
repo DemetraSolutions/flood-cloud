@@ -65,7 +65,11 @@ import { RecordGroup } from '../groups/record-group';
 import { loadAll } from '../places/lookup-loader';
 import { textIssues } from '../product-catalog/catalog-item-texts';
 import { ProductCatalogApi } from '../product-catalog/product-catalog-api';
-import { FALLBACK_LANGUAGE, requiredLanguage, Versioned } from '../product-catalog/product-catalog.types';
+import {
+  FALLBACK_LANGUAGE,
+  requiredLanguage,
+  Versioned,
+} from '../product-catalog/product-catalog.types';
 import { apiErrorOf } from '../profile/sessions';
 import { ReferenceLoader, ReferencePicker } from '../users/reference-picker';
 import { CategoryAvailability } from './category-availability';
@@ -82,6 +86,9 @@ import {
   CategoryFeatures,
   CategoryNode,
   DINING_TYPES,
+  CATEGORY_SECTIONS,
+  CATEGORY_TAB_RULES,
+  CategorySection,
   flatten,
   hasHiddenParent,
   isCategoryEditable,
@@ -90,11 +97,11 @@ import {
   selfAndDescendants,
 } from './category.types';
 
-/** The tabs of the page, in the order of the legacy form. */
-type Section = 'general' | 'variants' | 'stations' | 'availability' | 'media';
+/** The tabs of the page. */
+type Section = CategorySection;
 
 /** Order of the tabs, to find the first one that has an error. */
-const SECTION_ORDER: readonly Section[] = ['general', 'variants', 'stations', 'availability', 'media'];
+const SECTION_ORDER: readonly Section[] = CATEGORY_SECTIONS;
 
 /** The tab of a field of the server (its first segment). */
 function sectionOf(field: string): Section {
@@ -169,7 +176,9 @@ function fileNameIssue(value: string): 'maxLength' | 'pattern' | undefined {
  */
 @Component({
   selector: 'fc-category-page',
-  imports: [ActionBar, LinkButton, 
+  imports: [
+    ActionBar,
+    LinkButton,
     Button,
     CategoryAvailability,
     CategoryCheckList,
@@ -220,7 +229,10 @@ export class CategoryPage {
   protected readonly features = computed<CategoryFeatures>(
     () =>
       Object.fromEntries(
-        CATEGORY_FEATURES.map((name) => [name, this.groupFeatures.enabledFor(this.groupId(), name)]),
+        CATEGORY_FEATURES.map((name) => [
+          name,
+          this.groupFeatures.enabledFor(this.groupId(), name),
+        ]),
       ) as unknown as CategoryFeatures,
   );
 
@@ -233,7 +245,10 @@ export class CategoryPage {
       this.api.read<Category>(params.groupId, CATEGORIES_SEGMENT, params.categoryId),
   });
   /** The category as the server has it, and its version; replaced by every save. */
-  private readonly saved = linkedSignal<Versioned<Category> | undefined, Versioned<Category> | null>({
+  private readonly saved = linkedSignal<
+    Versioned<Category> | undefined,
+    Versioned<Category> | null
+  >({
     // `value()` throws while the resource is in error: read it only when there is one.
     source: () => (this.loaded.hasValue() ? this.loaded.value() : undefined),
     computation: (value) => value ?? null,
@@ -295,7 +310,8 @@ export class CategoryPage {
   protected readonly treeEntries = computed(() => flatten(this.treeNodes()));
   protected readonly parentOptions = computed<SelectOption[]>(() => {
     const id = this.categoryId();
-    const excluded = id === undefined ? new Set<string>() : selfAndDescendants(this.treeNodes(), id);
+    const excluded =
+      id === undefined ? new Set<string>() : selfAndDescendants(this.treeNodes(), id);
     const none = this.i18n.t('PRODUCT_CATEGORIES.NO_NAME');
     const options = this.treeEntries()
       .filter(({ node }) => !excluded.has(node.id))
@@ -306,7 +322,11 @@ export class CategoryPage {
     return withCurrent(options, this.item()?.parentId ?? '', (value) => value);
   });
   protected readonly parentPlaceholder = computed(() =>
-    this.i18n.t(this.parentHidden() ? 'PRODUCT_CATEGORIES.PARENT_HIDDEN' : 'PRODUCT_CATEGORIES.FIELD.PARENT_NONE'),
+    this.i18n.t(
+      this.parentHidden()
+        ? 'PRODUCT_CATEGORIES.PARENT_HIDDEN'
+        : 'PRODUCT_CATEGORIES.FIELD.PARENT_NONE',
+    ),
   );
 
   // The stores of the group, for the stations and the availability.
@@ -314,25 +334,39 @@ export class CategoryPage {
     params: () => this.groupId(),
     loader: ({ params }) => loadAll(this.store, params, 'places'),
   });
-  protected readonly placeList = computed(() => (this.places.hasValue() ? this.places.value() : []));
+  protected readonly placeList = computed(() =>
+    this.places.hasValue() ? this.places.value() : [],
+  );
   protected readonly placesFailed = computed(() => this.places.error() !== undefined);
 
-  protected readonly model = linkedSignal<CategoryModel>(() => toModel(this.item(), this.languages()));
+  protected readonly model = linkedSignal<CategoryModel>(() =>
+    toModel(this.item(), this.languages()),
+  );
   /** The form model of the category as the server has it. */
   private readonly base = computed(() => toModel(this.item(), this.languages()));
   protected readonly categoryForm = form(this.model, (path) => {
     validate(path.position, ({ value }) => this.numberKind(value(), CATEGORY_LIMITS.number, true));
-    validate(path.productionValue, ({ value }) => this.numberKind(value(), CATEGORY_LIMITS.number, true));
+    validate(path.productionValue, ({ value }) =>
+      this.numberKind(value(), CATEGORY_LIMITS.number, true),
+    );
     validate(path.dining.feePercentage, ({ value }) =>
       this.numberKind(value(), CATEGORY_LIMITS.percentage, false),
     );
-    validate(path.dining.printGroup, ({ value }) => this.numberKind(value(), CATEGORY_LIMITS.number, true));
+    validate(path.dining.printGroup, ({ value }) =>
+      this.numberKind(value(), CATEGORY_LIMITS.number, true),
+    );
     validate(path.places, ({ value }) => {
       if (this.restricted() && value().length === 0) {
         return { kind: 'required' };
       }
       const wrong = value().some(
-        (row) => numberIssue(row.position, { min: 0, max: CATEGORY_LIMITS.number, integer: true, optional: true }) !== undefined,
+        (row) =>
+          numberIssue(row.position, {
+            min: 0,
+            max: CATEGORY_LIMITS.number,
+            integer: true,
+            optional: true,
+          }) !== undefined,
       );
       return wrong ? { kind: 'type' } : undefined;
     });
@@ -400,10 +434,10 @@ export class CategoryPage {
     const features = this.features();
     const shown: Record<Section, boolean> = {
       general: true,
-      variants: features.productsVariants,
-      stations: features.ordering,
+      variants: features[CATEGORY_TAB_RULES.variants.feature],
+      stations: features[CATEGORY_TAB_RULES.stations.feature],
       availability: true,
-      media: features.media,
+      media: features[CATEGORY_TAB_RULES.media.feature],
     };
     return SECTION_ORDER.filter((id) => shown[id]).map((id) => ({
       id,
@@ -539,7 +573,10 @@ export class CategoryPage {
         // The compact lists of categories (and the tree) show the change.
         this.store.invalidate(this.groupId(), 'product-categories');
         this.tree.reload();
-        this.outcome.success(this.i18n.t(wasNew ? 'PRODUCT_CATEGORIES.FORM.CREATED' : 'PRODUCT_CATEGORIES.FORM.SAVED'), wasNew);
+        this.outcome.success(
+          this.i18n.t(wasNew ? 'PRODUCT_CATEGORIES.FORM.CREATED' : 'PRODUCT_CATEGORIES.FORM.SAVED'),
+          wasNew,
+        );
         if (wasNew) {
           await this.router.navigate(categoryRoute(this.groupId(), result.item.id));
         }
@@ -620,7 +657,9 @@ export class CategoryPage {
     }
     const mapped = serverFieldErrors(this.i18n, error, fields);
     const matched = error.details.filter((detail) => Object.hasOwn(fields, detail.field));
-    const first = SECTION_ORDER.find((id) => matched.some((detail) => sectionOf(detail.field) === id));
+    const first = SECTION_ORDER.find((id) =>
+      matched.some((detail) => sectionOf(detail.field) === id),
+    );
     if (first !== undefined) {
       this.section.set(first);
     }

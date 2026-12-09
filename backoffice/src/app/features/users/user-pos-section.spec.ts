@@ -1,3 +1,4 @@
+import { provideRouter } from '@angular/router';
 import { Component, inject, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { API, backend, errorBody, provideApiTesting, settle } from '../../../testing/api';
@@ -35,7 +36,7 @@ class Host {
 }
 
 async function render(options: { edit?: boolean; profile?: Partial<Profile> } = {}) {
-  TestBed.configureTestingModule({ providers: provideApiTesting() });
+  TestBed.configureTestingModule({ providers: [...provideApiTesting(), provideRouter([])] });
   vi.spyOn(TestBed.inject(I18nService), 't').mockImplementation((key, params) =>
     params === undefined ? key : `${key} ${JSON.stringify(params)}`,
   );

@@ -1,0 +1,59 @@
+<fieldset class="payments">
+  <legend>{{ 'DOCUMENTS.SECTION.PAYMENTS' | t }}</legend>
+  @if (required()) {
+    <p class="muted">{{ 'DOCUMENTS.EDITOR.PAYMENT.REQUIRED_HINT' | t }}</p>
+  }
+  @if (amountDue(); as due) {
+    <p class="due" role="status">{{ 'DOCUMENTS.EDITOR.PAYMENT.AMOUNT_DUE' | t: { amount: due } }}</p>
+  }
+  <fc-select
+    [formField]="conditions()"
+    [label]="'DOCUMENTS.EDITOR.PAYMENT.CONDITIONS' | t"
+    [options]="conditionOptions()"
+  />
+  @for (payment of values(); track payment.key; let i = $index) {
+    @let f = fields()[i];
+    <article class="payment" [attr.aria-label]="title(i)">
+      <div class="head">
+        <strong>{{ title(i) }}</strong>
+        <button fc-button variant="ghost" type="button" [attr.aria-label]="'DOCUMENTS.EDITOR.PAYMENT.REMOVE_NAMED' | t: { position: i + 1 }" (click)="remove.emit(i)">
+          {{ 'DOCUMENTS.EDITOR.PAYMENT.REMOVE' | t }}
+        </button>
+      </div>
+      <div class="grid">
+        <fc-select [formField]="f.method" [label]="'DOCUMENTS.EDITOR.PAYMENT.METHOD' | t" [options]="methodOptions()" />
+        <fc-text-field
+          type="date"
+          [formField]="f.dueDate"
+          [label]="'DOCUMENTS.EDITOR.PAYMENT.DUE_DATE' | t"
+          [error]="error(f.dueDate)"
+          (blurred)="f.dueDate().markAsTouched()"
+        />
+        <fc-text-field
+          [formField]="f.amount"
+          inputmode="decimal"
+          autocomplete="off"
+          [label]="'DOCUMENTS.EDITOR.PAYMENT.AMOUNT' | t"
+          [hint]="'DOCUMENTS.EDITOR.PAYMENT.AMOUNT_HINT' | t"
+          [error]="error(f.amount)"
+          (blurred)="f.amount().markAsTouched()"
+        />
+        @if (banks().length > 0) {
+          <fc-select
+            [formField]="f.iban"
+            [label]="'DOCUMENTS.EDITOR.PAYMENT.IBAN' | t"
+            [placeholder]="'DOCUMENTS.EDITOR.PAYMENT.NO_IBAN' | t"
+            [options]="banks()"
+            [error]="error(f.iban)"
+            (blurred)="f.iban().markAsTouched()"
+          />
+        }
+      </div>
+    </article>
+  }
+  @if (canAdd()) {
+    <div>
+      <button fc-button variant="secondary" type="button" (click)="add.emit()">{{ 'DOCUMENTS.EDITOR.PAYMENT.ADD' | t }}</button>
+    </div>
+  }
+</fieldset>

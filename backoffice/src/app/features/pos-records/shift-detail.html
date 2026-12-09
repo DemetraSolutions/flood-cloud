@@ -1,0 +1,87 @@
+<fc-page-header [heading]="heading()" helpId="documents-shifts">
+  @if (view(); as v) {
+    @if (v.shift.closed) {
+      <fc-status-badge tone="neutral">{{ 'POS.STATUS.CLOSED' | t }}</fc-status-badge>
+    } @else {
+      <fc-status-badge tone="warning">{{ 'POS.STATUS.OPEN' | t }}</fc-status-badge>
+    }
+  }
+  <ng-container fcPageActions>
+    <a fc-button variant="secondary" [routerLink]="listRoute()">{{ 'DOCUMENTS.BACK' | t }}</a>
+    @if (!notFound()) {
+      <button fc-button variant="secondary" type="button" [loading]="read.isLoading()" (click)="reload()">
+        {{ 'DOCUMENTS.REFRESH' | t }}
+      </button>
+    }
+  </ng-container>
+</fc-page-header>
+
+@if (notFound()) {
+  <section class="gone" role="alert" aria-labelledby="gone-title">
+    <h2 id="gone-title">{{ 'POS.NOT_FOUND' | t }}</h2>
+    <a fc-button variant="primary" [routerLink]="listRoute()">{{ 'DOCUMENTS.BACK' | t }}</a>
+  </section>
+} @else if (read.error()) {
+  <fc-error-state
+    [title]="'POS.DETAIL_LOAD_ERROR' | t"
+    [message]="errorMessage()"
+    [requestId]="loadError()?.requestId ?? null"
+    (retry)="reload()"
+  />
+} @else if (view(); as v) {
+  <section class="summary" [attr.aria-label]="'POS.SUMMARY' | t">
+    <dl>
+      <div><dt>{{ 'POS.COLUMN.START' | t }}</dt><dd>{{ v.start }}</dd></div>
+      <div><dt>{{ 'POS.COLUMN.END' | t }}</dt><dd>{{ v.shift.end === null ? ('POS.STATUS.OPEN' | t) : v.end }}</dd></div>
+      <div><dt>{{ 'POS.COLUMN.PLACE' | t }}</dt><dd>{{ v.place }}</dd></div>
+      <div><dt>{{ 'POS.COLUMN.COMPANY' | t }}</dt><dd>{{ v.company }}</dd></div>
+      <div><dt>{{ 'POS.COLUMN.CASH_DESK' | t }}</dt><dd>{{ v.desk }}</dd></div>
+      <div><dt>{{ 'POS.COLUMN.OPERATOR' | t }}</dt><dd>{{ v.operator }}</dd></div>
+      <div><dt>{{ 'POS.COLUMN.START_CASH' | t }}</dt><dd>{{ v.startCash }}</dd></div>
+      <div><dt>{{ 'POS.SHIFTS.CASH_FOUND' | t }}</dt><dd>{{ v.cash }}</dd></div>
+      <div><dt>{{ 'POS.COLUMN.ENTRIES' | t }}</dt><dd>{{ v.entries }}</dd></div>
+      <div><dt>{{ 'POS.COLUMN.EXITS' | t }}</dt><dd>{{ v.exits }}</dd></div>
+      <div><dt>{{ 'POS.SHIFTS.OTHERS' | t }}</dt><dd>{{ v.others }}</dd></div>
+      <div><dt>{{ 'POS.COLUMN.END_CASH' | t }}</dt><dd class="total">{{ v.endCash }}</dd></div>
+      <div><dt>{{ 'POS.SHIFTS.COUNTED' | t }}</dt><dd class="total">{{ v.counted }}</dd></div>
+    </dl>
+  </section>
+
+  <section class="block" aria-labelledby="counts-title">
+    <h2 id="counts-title">{{ 'POS.SHIFTS.COUNTS' | t }}</h2>
+    <fc-data-table
+      [caption]="'POS.SHIFTS.COUNTS' | t"
+      [columns]="countColumns()"
+      [rows]="v.shift.cashCounts"
+      [rowKey]="countKey"
+      [rowHeader]="'denomination'"
+      [loading]="read.isLoading()"
+      [emptyTitle]="'POS.COUNT.EMPTY' | t"
+      [emptyMessage]="'POS.COUNT.EMPTY_MESSAGE' | t"
+    />
+    <p class="totals">
+      <span><strong>{{ ('POS.SHIFTS.COUNTED' | t) + ': ' }}</strong>{{ v.counted }}</span>
+    </p>
+  </section>
+
+  <section class="block" aria-labelledby="movements-title">
+    <h2 id="movements-title">{{ 'POS.SHIFTS.MOVEMENTS' | t }}</h2>
+    @if (v.hiddenMovements > 0) {
+      <p class="note" role="status">
+        {{ 'POS.SHIFTS.MOVEMENTS_TRUNCATED' | t: { shown: v.shift.movements.length, total: v.shift.movementsCount } }}
+      </p>
+    }
+    <fc-data-table
+      [caption]="'POS.SHIFTS.MOVEMENTS' | t"
+      [columns]="movementColumns()"
+      [rows]="v.shift.movements"
+      [rowKey]="movementKey"
+      [rowHeader]="'date'"
+      [loading]="read.isLoading()"
+      [emptyTitle]="'POS.MOVEMENT.EMPTY' | t"
+      [emptyMessage]="'POS.MOVEMENT.EMPTY_MESSAGE' | t"
+    />
+  </section>
+} @else {
+  <p role="status">{{ 'COMMON.LOADING' | t }}</p>
+}

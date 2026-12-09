@@ -1,0 +1,60 @@
+/* The trigger of the global search: looks like a search field; an icon button on small screens. */
+:host {
+  display: inline-flex;
+  align-self: center;
+}
+
+.search-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  inline-size: 14rem;
+  min-block-size: var(--control-height-compact);
+  padding: 0 var(--space-2) 0 var(--space-3);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text-muted);
+  font: inherit;
+  cursor: pointer;
+  transition:
+    background-color var(--duration-base) var(--easing-standard),
+    color var(--duration-base) var(--easing-standard);
+}
+
+.search-trigger:hover {
+  background: var(--glass-hover);
+  color: var(--color-text);
+}
+
+.search-trigger fc-icon {
+  flex: none;
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+}
+
+.search-text {
+  flex: 1;
+  text-align: start;
+}
+
+.search-hint {
+  padding: 0 var(--space-1);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-sm);
+  font: inherit;
+  font-size: var(--font-size-sm);
+}
+
+@media (max-width: 47.99rem) {
+  .search-trigger {
+    inline-size: var(--control-height-compact);
+    justify-content: center;
+    padding: 0;
+  }
+
+  .search-text,
+  .search-hint {
+    display: none;
+  }
+}

@@ -14,7 +14,16 @@
     "NO": "No",
     "MAIN_DATA": "Dati principali",
     "PERSONAL_DATA": "Anagrafica",
-    "ACCOUNT_DATA": "Dati dell'account"
+    "ACCOUNT_DATA": "Dati dell'account",
+    "COPY": "Copia",
+    "COPIED": "Copiato",
+    "COPY_FAILED": "Copia non riuscita"
+  },
+  "SHARED": {
+    "WIDGET_CARD": {
+      "EXPORT_CSV": "Esporta CSV",
+      "EMPTY": "Nessun dato da mostrare"
+    }
   },
   "PAGINATION": {
     "LABEL": "Paginazione",
@@ -44,6 +53,7 @@
     "PROFILE": "Profilo",
     "USERS": "Utenti",
     "ACTIVITY_LOG": "Registro attività",
+    "MANUAL": "Manuale",
     "DEALERS": "Dealer",
     "GROUPS": "Gruppi",
     "ACCOUNT": "Account",
@@ -88,7 +98,36 @@
     "CONTACT_GROUPS": "Gruppi contatti",
     "FIDELITY_CARDS": "Carte",
     "STATS": "Statistiche",
-    "CRM": "CRM"
+    "CRM": "CRM",
+    "TABLE_STATES": "Stato tavoli",
+    "DOCUMENTS": "Documenti",
+    "DOCUMENTS_INVOICES": "Fatture",
+    "DOCUMENTS_CREDIT_NOTES": "Note di credito",
+    "DOCUMENTS_DELIVERY_NOTES": "DDT",
+    "DOCUMENTS_ESTIMATES": "Preventivi",
+    "DOCUMENTS_PROFORMA": "Proforma",
+    "DOCUMENTS_CUSTOMER_ORDERS": "Ordini cliente",
+    "DOCUMENTS_SUPPLIER_ORDERS": "Ordini fornitore",
+    "DOCUMENTS_PASSIVE_INVOICES": "Fatture passive",
+    "DOCUMENTS_RECEIPTS": "Scontrini",
+    "DOCUMENTS_CHARGES": "Addebiti",
+    "DOCUMENTS_CLOSURES": "Chiusure",
+    "DOCUMENTS_SHIFTS": "Turni",
+    "DOCUMENTS_WORKSHIFTS": "Turni di lavoro",
+    "DOCUMENTS_TICKETS": "Ticket",
+    "WAREHOUSE": "Magazzino",
+    "WAREHOUSE_MOVEMENTS": "Movimenti",
+    "WAREHOUSE_STOCK": "Giacenze",
+    "WAREHOUSE_INVENTORIES": "Inventari",
+    "WAREHOUSE_REORDER": "Riordino",
+    "WAREHOUSE_TOOLS": "Strumenti",
+    "DOCUMENTS_RECEIPTS_INVOICES": "Corrispettivi e fatture",
+    "DEFERRED_INVOICES": "Fatture differite",
+    "WAREHOUSE_STOCK_AT_DATE": "Inventario a data",
+    "WAREHOUSE_MOVEMENTS_PRINT": "Stampa movimenti",
+    "ROOMS_LOG": "Registro sale",
+    "INTEGRATION_ORDERS": "Ordini delle integrazioni",
+    "TABLE_RESERVATIONS": "Prenotazioni tavoli"
   },
   "THEME": {
     "SYSTEM": "Automatico (segue il sistema)",
@@ -237,6 +276,7 @@
     "SESSIONS": "Sessioni attive",
     "MCP_TOKENS": "Token MCP",
     "MCP_GRANTS": "App collegate",
+    "MCP_GUIDE": "Collega un assistente AI",
     "SAVED": "Profilo aggiornato.",
     "POS_PREFERENCES": "Preferenze della cassa",
     "PIN": "PIN",
@@ -277,6 +317,9 @@
     "CREATED": "Autorizzata il",
     "LAST_USED": "Ultimo utilizzo",
     "EXPIRES": "Scade il",
+    "ACCESS": "Accesso",
+    "ACCESS_STATS": "Statistiche",
+    "ACCESS_TRENDS": "Statistiche e tendenze dei clienti",
     "NEVER": "Mai",
     "DECLARED": "Nome dichiarato dall'app (non verificato):",
     "REVOKE": "Revoca",
@@ -300,8 +343,11 @@
     "EXPIRED": "Richiesta scaduta: riavvia il collegamento dall'app.",
     "DURATION": "Durata dell'autorizzazione",
     "DURATION_VALUE": "{days} giorni, poi va rinnovata. Puoi revocarla in qualsiasi momento da Profilo, App collegate.",
-    "SCOPE": "L'app potrà leggere le statistiche del tuo gruppo: gli stessi dati delle pagine delle statistiche, nomi inclusi, mai le vendite non fiscali. Non potrà modificare nulla.",
+    "SCOPE": "L'app potrà leggere le statistiche del tuo gruppo: gli stessi dati aggregati delle pagine delle statistiche, senza nomi né dati dei clienti. Non potrà modificare nulla.",
     "WARNING": "Approva solo se hai appena avviato tu il collegamento da Claude. Se non sei stato tu, nega.",
+    "TRENDS": "Consenti anche le tendenze dei clienti (solo conteggi e quote anonime, mai nomi o dati dei clienti)",
+    "TRENDS_HINT": "Senza questa casella l'app legge solo le statistiche. Vengono mostrati solo gruppi di clienti abbastanza numerosi e i minorenni sono esclusi.",
+    "TRENDS_UNAVAILABLE": "L'app ha chiesto anche le tendenze dei clienti, ma il tuo utente non può leggere i clienti: verranno concesse solo le statistiche.",
     "PASSWORD": "Password",
     "PASSWORD_HINT": "Serve la tua password attuale per approvare. Per negare non serve.",
     "PASSWORD_REQUIRED": "Inserisci la tua password per approvare.",
@@ -317,9 +363,80 @@
       "PASSWORD_CHANGE_REQUIRED_TITLE": "Cambio password richiesto",
       "PASSWORD_CHANGE_REQUIRED": "Devi cambiare la password provvisoria prima di autorizzare un'app.",
       "LOAD_TITLE": "Impossibile caricare la richiesta",
+      "TRENDS_NOT_ALLOWED": "Il tuo utente non può concedere le tendenze dei clienti: togli la spunta e approva di nuovo per concedere solo le statistiche.",
       "PASSWORD_REFUSED": "Password errata oppure operazione non consentita al tuo utente.",
       "TOO_MANY_APPS": "Hai già il massimo di 10 app collegate: revocane una da Profilo, App collegate, poi riprova.",
       "UNSAFE_REDIRECT": "Il server ha indicato un indirizzo di ritorno non sicuro: l'operazione è stata interrotta."
+    }
+  },
+  "MCP_GUIDE": {
+    "TITLE": "Collega un assistente AI",
+    "BACK": "Torna al profilo",
+    "INTRO": "Con il server MCP di Flood Cloud un assistente AI può leggere le tue statistiche e rispondere alle tue domande. Qui trovi i passi per Claude, Codex e Antigravity.",
+    "REQUIREMENTS": {
+      "TITLE": "Prima di iniziare",
+      "ADMIN": "Il collegamento è riservato agli amministratori di gruppo.",
+      "SWITCH": "L'amministratore della piattaforma deve aver attivato l'«Accesso MCP» per il tuo gruppo. Se il collegamento non riesce, chiedi al tuo dealer o all'amministratore.",
+      "READ_ONLY": "L'assistente può solo leggere le statistiche che il tuo utente già vede: non può modificare nulla.",
+      "LINKS": "Per gestire i collegamenti:",
+      "LINK_TOKENS": "Token MCP",
+      "LINK_GRANTS": "App collegate"
+    },
+    "ENDPOINT": {
+      "TITLE": "Indirizzo del server MCP",
+      "COPY": "l'indirizzo del server MCP"
+    },
+    "CLIENTS": "Assistenti AI",
+    "NO_ENDPOINT": {
+      "TITLE": "Indirizzo del server non disponibile",
+      "MESSAGE": "Non è possibile ricavare l'indirizzo del server MCP: ricarica la pagina o contatta l'assistenza."
+    },
+    "TAB": {
+      "CLAUDE": "Claude",
+      "CODEX": "Codex",
+      "ANTIGRAVITY": "Antigravity"
+    },
+    "COPY_COMMAND": "il comando",
+    "COPY_CONFIG": "la configurazione",
+    "TOKEN_STEP": "Crea un token personale e copialo: si mostra una sola volta. Lo crei in Token MCP.",
+    "TOKEN_LINK": "Vai a Token MCP",
+    "CLAUDE": {
+      "WEB": {
+        "TITLE": "claude.ai, Claude Desktop e app mobile",
+        "SUBTITLE": "Accesso con autorizzazione, senza copiare token",
+        "STEP1": "Su claude.ai apri Personalizza → Connettori, premi «+ Aggiungi» e scegli «Aggiungi connettore personalizzato». Nei piani Team ed Enterprise il connettore lo aggiunge un proprietario dell'organizzazione in Impostazioni dell'organizzazione → Connettori; tu poi premi «Connetti».",
+        "STEP2": "Come nome scrivi Flood Cloud e come URL incolla l'indirizzo del server MCP:",
+        "STEP2_AFTER": "Non compilare le impostazioni avanzate e premi «Aggiungi».",
+        "STEP3": "Premi «Connetti»: si apre la pagina di autorizzazione di Flood Cloud. Verifica di aver avviato tu il collegamento, inserisci la tua password e premi «Approva».",
+        "STEP4": "Il collegamento dura al massimo 30 giorni ed è disponibile anche in Claude Desktop e nell'app mobile con lo stesso account. Lo trovi e lo revochi in App collegate.",
+        "STEP4_LINK": "Vai a App collegate"
+      },
+      "CODE": {
+        "TITLE": "Claude Code",
+        "STEP1": "Nel terminale aggiungi il server:",
+        "STEP2": "Avvia Claude Code, digita /mcp, scegli flood e poi «Authenticate»: si apre il browser sulla pagina di autorizzazione, dove inserisci la password e premi «Approva».",
+        "STEP3": "In alternativa, con un token personale (Token MCP):",
+        "STEP3_WARNING": "Il comando resta nella cronologia della shell e Claude Code salva il token in ~/.claude.json: cancella la riga dalla cronologia. Non aggiungere mai --scope project: scriverebbe il token nel file .mcp.json del repository."
+      }
+    },
+    "CODEX": {
+      "TITLE": "Codex",
+      "SUBTITLE": "Codex CLI, l'estensione per l'editor e l'app desktop condividono la stessa configurazione, ma il token arriva da una variabile d'ambiente",
+      "STEP2": "Apri il file ~/.codex/config.toml (crealo se non esiste) e aggiungi:",
+      "STEP3": "Salva il token in una variabile d'ambiente, sostituendo <TOKEN>. Su macOS e Linux aggiungi la riga al file ~/.zshrc o ~/.bashrc:",
+      "STEP3_WINDOWS": "Su Windows esegui una volta nel Prompt dei comandi:",
+      "STEP4": "Apri un nuovo terminale e avvia Codex CLI: gli strumenti di Flood Cloud compaiono tra quelli disponibili. La variabile è letta solo dai programmi avviati da un terminale: per l'estensione dell'editor o l'app desktop su macOS avviali da un terminale in cui la variabile è impostata (per esempio con code .), altrimenti il token non viene visto."
+    },
+    "ANTIGRAVITY": {
+      "TITLE": "Antigravity",
+      "STEP2": "In Antigravity apri il menu «…» in alto nel pannello dell'agente, scegli MCP Servers → Manage MCP Servers → View raw config. Il file è ~/.gemini/config/mcp_config.json.",
+      "STEP3": "Aggiungi il server dentro «mcpServers» (se il file è vuoto incolla tutto il blocco) e sostituisci <TOKEN> con il token:",
+      "STEP4": "Il file contiene il token in chiaro: su macOS e Linux limita l'accesso con questo comando:",
+      "STEP5": "Salva il file e aggiorna l'elenco dei server MCP (o riavvia Antigravity): compare il server flood con i suoi strumenti."
+    },
+    "SECURITY": {
+      "TITLE": "Sicurezza",
+      "TEXT": "Il token dà accesso in lettura alle tue statistiche: non condividerlo e non salvarlo in file di progetti condivisi o versionati (per esempio .mcp.json, .agents/mcp_config.json o .codex/config.toml in un repository). Quando scade (7, 30 o 90 giorni) creane uno nuovo e sostituiscilo nella configurazione. Se pensi che sia stato esposto, revocalo subito in Token MCP."
     }
   },
   "MCP_TOKENS": {
@@ -333,6 +450,9 @@
     "EXPIRES": "Scade",
     "LAST_USED": "Ultimo utilizzo",
     "NEVER": "Mai usato",
+    "ACCESS": "Accesso",
+    "ACCESS_STATS": "Statistiche",
+    "ACCESS_TRENDS": "Statistiche e tendenze dei clienti",
     "STATE": "Stato",
     "STATE_ACTIVE": "Attivo",
     "STATE_EXPIRED": "Scaduto",
@@ -351,7 +471,8 @@
     "HELP": {
       "TITLE": "Come collegare un client MCP",
       "ENDPOINT": "Indirizzo del server MCP",
-      "EXAMPLE_INTRO": "Nella configurazione del client indica l'indirizzo e invia il token nell'intestazione Authorization. Sostituisci <TOKEN> con il token creato qui:",
+      "GUIDE_TEXT": "Per i passi dettagliati di Claude, Codex e Antigravity segui la guida.",
+      "GUIDE_LINK": "Collega un assistente AI",
       "RULES": "Il token si mostra una sola volta alla creazione: conservalo in un luogo sicuro e non condividerlo. Il client può solo leggere le statistiche che il tuo utente può già vedere."
     },
     "CREATE": {
@@ -360,6 +481,8 @@
       "NAME": "Nome",
       "NAME_HINT": "Massimo 60 caratteri, per esempio il nome del client.",
       "EXPIRY": "Validità",
+      "TRENDS": "Consenti anche le tendenze dei clienti (solo conteggi e quote anonime, mai nomi o dati dei clienti)",
+      "TRENDS_HINT": "Senza questa casella il token legge solo le statistiche. Vengono mostrati solo gruppi di clienti abbastanza numerosi e i minorenni sono esclusi.",
       "DAYS": "{days} giorni",
       "PASSWORD": "Password attuale",
       "PASSWORD_HINT": "Per sicurezza la password va inserita di nuovo.",
@@ -369,13 +492,28 @@
     "SECRET": {
       "TITLE": "Token creato",
       "INTRO": "Questo è il token «{name}».",
-      "WARNING": "Copialo ora: per sicurezza non verrà mostrato di nuovo. Se lo perdi, revocalo e creane un altro.",
+      "WARNING": "Copialo ora: per sicurezza non verrà mostrato di nuovo. Se lo perdi, revocalo e creane un altro. Attenzione a condivisioni dello schermo e alla cronologia degli appunti.",
       "LABEL": "Token",
       "COPY": "Copia",
       "COPIED": "Token copiato negli appunti.",
       "COPY_FAILED": "Non è stato possibile copiarlo: selezionalo e copialo a mano.",
       "SAVED_CHECK": "Ho copiato e conservato il token",
-      "CLOSE_HINT": "Potrai chiudere questa finestra solo dopo averlo copiato o confermato."
+      "CLOSE_HINT": "Potrai chiudere questa finestra solo dopo averlo copiato o confermato.",
+      "CONFIG_TITLE": "Configurazione pronta",
+      "CONFIG_HINT": "Il token è già inserito: copia il blocco del tuo assistente. Per Claude su claude.ai non serve il token, usa la guida.",
+      "CONFIG_GUIDE_TEXT": "Dopo aver chiuso, trovi la guida completa in Profilo → Collega un assistente AI.",
+      "CONFIG_LABEL": "Assistenti AI",
+      "CONFIG_CLAUDE_CODE": "Claude Code",
+      "CONFIG_CODEX": "Codex",
+      "CONFIG_ANTIGRAVITY": "Antigravity",
+      "CONFIG_CODEX_FILE": "Aggiungi al file ~/.codex/config.toml:",
+      "CONFIG_CODEX_ENV": "Aggiungi questa riga al file ~/.zshrc o ~/.bashrc (non eseguirla solo nel terminale), poi apri un nuovo terminale:",
+      "CONFIG_CODEX_WARNING": "Se tieni i file di configurazione della shell in un repository di dotfiles, non versionare questa riga: contiene il token.",
+      "CONFIG_ANTIGRAVITY_FILE": "Aggiungi dentro «mcpServers» del file ~/.gemini/config/mcp_config.json:",
+      "CONFIG_CLAUDE_CODE_TEXT": "Il modo consigliato è l'autorizzazione dal browser, senza token: nel terminale esegui il comando, poi in Claude Code digita /mcp e scegli «Authenticate» (vedi la guida).",
+      "CONFIG_CLAUDE_CODE_TOKEN_TEXT": "In alternativa, con il token:",
+      "CONFIG_CLAUDE_CODE_WARNING": "Il comando resta nella cronologia della shell e Claude Code salva il token in ~/.claude.json: cancella la riga dalla cronologia. Non aggiungere mai --scope project: scriverebbe il token nel file .mcp.json del repository.",
+      "COPY_BLOCK": "il blocco con il token"
     }
   },
   "FORM": {
@@ -983,7 +1121,7 @@
     },
     "PERIOD": {
       "ORDER": "La data finale precede quella iniziale.",
-      "TOO_LONG": "Il periodo non può superare 400 giorni."
+      "TOO_LONG": "Il periodo può durare al massimo un anno."
     },
     "DETAIL": {
       "OPEN": "Dettagli",
@@ -3627,6 +3765,335 @@
       "CREDIT_NOTE": "Nota di credito"
     }
   },
+  "TABLE_STATES": {
+    "TITLE": "Stato tavoli",
+    "HINT": "I conti aperti dei tavoli, come i punti vendita li hanno inviati all'ultimo salvataggio. L'elenco non si aggiorna da solo: usa «Aggiorna».",
+    "REFRESH": "Aggiorna",
+    "LOAD_ERROR": "Impossibile caricare lo stato dei tavoli",
+    "TOO_SLOW": "Il server non ha risposto in tempo. Riprova tra poco o restringi i filtri.",
+    "EMPTY": "Nessun conto aperto",
+    "EMPTY_MESSAGE": "Con questi filtri non ci sono conti aperti. I punti vendita li inviano quando salvano un tavolo.",
+    "NO_NAME": "Tavolo senza nome",
+    "OPEN_LABEL": "Apri il conto del tavolo {table}, sala {room}, punto vendita {place}",
+    "COVERS_OF": "{covers} / {seats}",
+    "FILTER": {
+      "COMPANY": "Azienda",
+      "ALL_COMPANIES": "Tutte le aziende",
+      "PLACE": "Punto vendita",
+      "ALL_PLACES": "Tutti i punti vendita",
+      "ROOM": "Sala",
+      "ALL_ROOMS": "Tutte le sale",
+      "ROOM_HINT": "Scegli un punto vendita per filtrare per sala.",
+      "STATUS": "Stato",
+      "ALL_STATUSES": "Tutti gli stati"
+    },
+    "SUMMARY": {
+      "TITLE": "Riepilogo dei conti filtrati",
+      "COVERS": "Coperti totali",
+      "TOTAL": "Importo totale"
+    },
+    "COLUMN": {
+      "PLACE": "Punto vendita",
+      "ROOM": "Sala",
+      "TABLE": "Tavolo",
+      "COVERS": "Coperti / posti",
+      "STATUS": "Stato",
+      "TOTAL": "Totale",
+      "OPENED": "Aperto da",
+      "UPDATED": "Ultimo aggiornamento"
+    },
+    "STATUS": {
+      "FREE": "Libero",
+      "BUSY": "Occupato",
+      "PREBUSY": "Impegnato",
+      "RESERVED": "Prenotato",
+      "PREBILLING_REQUEST": "Richiesta preconto",
+      "PREBILLING": "Preconto",
+      "WAITING": "Attesa",
+      "WAITING_PAYMENT": "Attesa pagamento",
+      "ENDMEAL": "Fine pasto",
+      "LOCKED_PRODUCTS": "Prodotti bloccati",
+      "PAID": "Pagato",
+      "UNKNOWN": "Stato sconosciuto"
+    },
+    "DURATION": {
+      "NOW": "meno di un minuto",
+      "MINUTES": "{minutes} min",
+      "HOURS": "{hours} h {minutes} min",
+      "DAYS": "{days} g {hours} h"
+    },
+    "STALE": {
+      "DAYS": "Fermo da {days} giorni",
+      "UNKNOWN": "Aggiornamento sconosciuto"
+    },
+    "DETAIL": {
+      "TITLE": "Conto del tavolo",
+      "BACK": "Torna all'elenco",
+      "GONE_TITLE": "Il tavolo non è più disponibile",
+      "GONE": "Il tavolo non è più disponibile: i punti vendita lo hanno aggiornato o chiuso. Torna all'elenco per vedere i conti aperti aggiornati.",
+      "LOAD_ERROR": "Impossibile caricare il conto",
+      "SUMMARY": "Dati del conto",
+      "OPERATOR": "Operatore",
+      "OPERATOR_NONE": "Non indicato",
+      "OPERATOR_NOT_FOUND": "Operatore non trovato",
+      "CUSTOMER": "Cliente",
+      "OPENED_AT": "Aperto alle",
+      "ZONE_PLACE": "Orario nel fuso del punto vendita ({zone})",
+      "ZONE_BROWSER": "Orario nel fuso del tuo browser",
+      "CONSUMED": "Consumato",
+      "SERVICE": "Servizio",
+      "NOTE": "Nota",
+      "LINES": "Righe del conto",
+      "LINES_TRUNCATED": "Mostrate {shown} righe su {total}: le altre non si vedono qui.",
+      "NO_LINES": "Nessuna riga",
+      "NO_LINES_MESSAGE": "Il conto non ha righe da mostrare."
+    },
+    "LINE": {
+      "NAME": "Prodotto",
+      "QUANTITY": "Quantità",
+      "PRICE": "Prezzo",
+      "EXIT": "Uscita",
+      "SEND_STATE": "Invio",
+      "VARIANTS": "Varianti"
+    },
+    "SEND": {
+      "sent": "Inviato",
+      "notSent": "Da inviare",
+      "locked": "Bloccato"
+    },
+    "VARIANT": {
+      "plus": "Aggiunte",
+      "minus": "Senza",
+      "info": "Note"
+    },
+    "CLEAR": {
+      "ACTION": "Pulisci stato tavoli",
+      "TITLE": "Pulire i conti aperti di un punto vendita?",
+      "INTRO": "Scegli il punto vendita di cui eliminare tutti i conti aperti.",
+      "PLACE": "Punto vendita",
+      "CHOOSE_PLACE": "Scegli il punto vendita",
+      "EFFECT_DELETE": "Tutti i conti aperti di quel punto vendita vengono eliminati.",
+      "EFFECT_REFILL": "I conti si ripopolano da soli: il punto vendita li invia di nuovo a ogni salvataggio di un tavolo, ma solo per i tavoli che salva dopo la pulizia.",
+      "EFFECT_BACKUP": "Si perde anche la copia da cui la cassa ripristina i tavoli: un conto che il punto vendita non salva più non si potrà ripristinare.",
+      "EFFECT_FINAL": "L'operazione non si può annullare ed è registrata nel registro attività.",
+      "QUESTION": "Eliminare tutti i conti aperti di «{place}»?",
+      "CONFIRM": "Elimina i conti",
+      "DONE": "Conti aperti di «{place}» eliminati.",
+      "NOT_FOUND": "Il punto vendita non esiste più o non rientra nei tuoi punti vendita.",
+      "INTERRUPTED": "La pulizia non è stata completata in tempo: alcuni conti potrebbero essere già stati eliminati. Aggiorna l'elenco e riprova."
+    }
+  },
+  "INTEGRATION_ORDERS": {
+    "TITLE": "Ordini delle integrazioni",
+    "HINT": "Gli ordini che le integrazioni (ordinazione al tavolo, consegna a domicilio, asporto) hanno inviato ai punti vendita, dal più recente. L'elenco non si aggiorna da solo: usa «Aggiorna».",
+    "RETENTION": "Gli ordini già ricevuti dal punto vendita vengono rimossi dopo circa 3 giorni.",
+    "REFRESH": "Aggiorna",
+    "LOAD_ERROR": "Impossibile caricare gli ordini",
+    "TOO_SLOW": "Il server non ha risposto in tempo. Riprova tra poco o restringi i filtri.",
+    "EMPTY": "Nessun ordine",
+    "EMPTY_MESSAGE": "Con questi filtri non ci sono ordini. Gli ordini già ricevuti dal punto vendita vengono rimossi dopo circa 3 giorni.",
+    "OPEN_LABEL": "Apri l'ordine del {date}, punto vendita {place}",
+    "PERIOD_ORDER": "La data finale è precedente a quella iniziale.",
+    "FILTER": {
+      "COMPANY": "Azienda",
+      "ALL_COMPANIES": "Tutte le aziende",
+      "PLACE": "Punto vendita",
+      "ALL_PLACES": "Tutti i punti vendita",
+      "PROVIDER": "Provider",
+      "PROVIDER_HINT": "Per esempio il nome dell'integrazione.",
+      "PROVIDER_INVALID": "Solo lettere minuscole, cifre, trattino e trattino basso (massimo 40 caratteri).",
+      "STATUS": "Stato",
+      "ALL_STATUSES": "Tutti gli stati",
+      "TYPE": "Tipo",
+      "ALL_TYPES": "Tutti i tipi",
+      "FROM": "Dal",
+      "TO": "Al"
+    },
+    "STATUS": {
+      "new": "Nuovo",
+      "received": "Ricevuto",
+      "canceled": "Annullato"
+    },
+    "TYPE": {
+      "table": "Al tavolo",
+      "delivery": "Consegna/asporto"
+    },
+    "OUTCOME": {
+      "applied": "Applicato",
+      "discarded": "Scartato",
+      "error": "Errore"
+    },
+    "COLUMN": {
+      "DATE": "Data",
+      "PLACE": "Punto vendita",
+      "PROVIDER": "Provider",
+      "REFERENCE": "Riferimento",
+      "TYPE": "Tipo",
+      "CUSTOMER": "Cliente",
+      "STATUS": "Stato",
+      "TOTAL": "Totale dichiarato"
+    },
+    "DETAIL": {
+      "TITLE": "Ordine",
+      "BACK": "Torna all'elenco",
+      "GONE_TITLE": "L'ordine non è più disponibile",
+      "GONE": "L'ordine non è più disponibile: il punto vendita lo ha ricevuto e il sistema lo ha rimosso, oppure non rientra nei tuoi punti vendita. Torna all'elenco per vedere gli ordini aggiornati.",
+      "LOAD_ERROR": "Impossibile caricare l'ordine",
+      "HEAD": "Ordine",
+      "STORE_ORDER_ID": "Identificativo del punto vendita",
+      "PRICE_LIST": "Listino",
+      "PREPAID": "Pagato in anticipo",
+      "NOTE": "Nota",
+      "CUSTOMER": "Cliente",
+      "NO_CUSTOMER": "L'ordine non indica il cliente.",
+      "DELIVERY": "Consegna",
+      "LINES": "Righe dell'ordine",
+      "LINES_TRUNCATED": "Mostrate {shown} righe su {total}: le altre non si vedono qui.",
+      "NO_LINES": "Nessuna riga",
+      "NO_LINES_MESSAGE": "L'ordine non ha righe da mostrare.",
+      "TOTALS": "Importi",
+      "GROSS": "Lordo",
+      "DISCOUNT": "Sconto",
+      "TOTAL_NOTE": "È il totale dichiarato dall'ordine. La cassa può calcolare un importo diverso (sconto di listino, prodotti non in catalogo, sconto ricalcolato sull'intero tavolo). Se l'ordine è incompleto il totale non è disponibile.",
+      "PAYMENTS": "Pagamenti",
+      "NO_PAYMENTS": "Nessun pagamento",
+      "NO_PAYMENTS_MESSAGE": "L'ordine non ha pagamenti registrati.",
+      "PAID": "Pagato",
+      "RECEIPT": "Presa in carico"
+    },
+    "CUSTOMER": {
+      "NAME": "Nome",
+      "TELEPHONE": "Telefono",
+      "EMAIL": "E-mail",
+      "ADDRESS": "Indirizzo",
+      "FIDELITY": "Carta fedeltà"
+    },
+    "DELIVERY": {
+      "DATE": "Data di consegna",
+      "TABLE": "Tavolo",
+      "TYPE": "Tipo di consegna",
+      "PROVIDER": "Corriere",
+      "PROVIDED_BY": "Fornito da",
+      "REFERENCE": "Riferimento del corriere"
+    },
+    "LINE": {
+      "NAME": "Prodotto",
+      "QUANTITY": "Quantità",
+      "PRICE": "Prezzo",
+      "VARIANTS": "Varianti",
+      "NOT_FOUND": "Prodotto non trovato"
+    },
+    "VARIANT": {
+      "p": "Aggiunta",
+      "m": "Senza",
+      "i": "Nota"
+    },
+    "PAYMENT": {
+      "DATE": "Data",
+      "TYPE": "Tipo",
+      "CHANNEL": "Canale",
+      "AMOUNT": "Importo"
+    },
+    "RECEIPT": {
+      "RECEIVED_AT": "Presa in carico il",
+      "OUTCOME": "Esito",
+      "REASON": "Motivo",
+      "UPDATED_AT": "Ultima modifica"
+    }
+  },
+  "TABLE_RESERVATIONS": {
+    "TITLE": "Prenotazioni tavoli",
+    "HINT": "Le prenotazioni dei tavoli presenti nel cloud. Senza date la pagina mostra oggi. L'elenco non si aggiorna da solo: usa «Aggiorna».",
+    "REFRESH": "Aggiorna",
+    "LOAD_ERROR": "Impossibile caricare le prenotazioni",
+    "TOO_SLOW": "Il server non ha risposto in tempo. Riprova tra poco o restringi i filtri.",
+    "EMPTY": "Nessuna prenotazione",
+    "EMPTY_MESSAGE": "Con questi filtri non ci sono prenotazioni. Prova un altro giorno o un periodo più ampio: lo storico può essere parziale.",
+    "FIX_RANGE": "Correggi le date per vedere le prenotazioni.",
+    "OPEN_LABEL": "Apri la prenotazione di {name} del {date}, punto vendita {place}",
+    "STATUS_NONE": "Non indicato",
+    "FILTER": {
+      "COMPANY": "Azienda",
+      "ALL_COMPANIES": "Tutte le aziende",
+      "PLACE": "Punto vendita",
+      "ALL_PLACES": "Tutti i punti vendita",
+      "STATUS": "Stato",
+      "ALL_STATUSES": "Tutti gli stati",
+      "FROM": "Dal giorno",
+      "TO": "Al giorno",
+      "RANGE_ERROR": "La data finale non può precedere quella iniziale."
+    },
+    "SUMMARY": {
+      "TITLE": "Riepilogo delle prenotazioni filtrate",
+      "COUNT": "Numero",
+      "SEATS": "Coperti"
+    },
+    "COLUMN": {
+      "PROVIDER": "Origine",
+      "PLACE": "Punto vendita",
+      "DATE": "Data e ora",
+      "SEATS": "Coperti",
+      "STATUS": "Stato",
+      "TABLES": "Tavoli",
+      "NAME": "Nome",
+      "PHONE": "Telefono",
+      "NOTES": "Note"
+    },
+    "STATUS": {
+      "confirmed": "Confermata",
+      "unconfirmed": "Da confermare",
+      "rejected": "Rifiutata",
+      "arrived": "Arrivato",
+      "notArrived": "Non arrivato",
+      "deleted": "Eliminata",
+      "ended": "Terminata",
+      "waitingCard": "In attesa della carta",
+      "tableReady": "Tavolo pronto",
+      "onQueue": "In coda",
+      "waitingList": "In lista d'attesa"
+    },
+    "PROVIDER": {
+      "manually": "Manuale",
+      "flood": "Flood",
+      "plateform": "Plateform",
+      "cooperto": "Cooperto",
+      "google": "Google",
+      "pienissimo": "Pienissimo"
+    },
+    "DURATION": {
+      "MINUTES": "{minutes} min",
+      "HOURS": "{hours} h",
+      "HOURS_MINUTES": "{hours} h {minutes} min"
+    },
+    "DETAIL": {
+      "TITLE": "Prenotazione",
+      "BACK": "Torna all'elenco",
+      "GONE_TITLE": "Prenotazione non trovata",
+      "GONE": "La prenotazione non esiste o non rientra tra quelle che puoi vedere. Torna all'elenco per cercarla.",
+      "LOAD_ERROR": "Impossibile caricare la prenotazione",
+      "SUMMARY": "Dati della prenotazione",
+      "ZONE_PLACE": "Orario nel fuso del punto vendita ({zone})",
+      "ZONE_BROWSER": "Orario nel fuso del tuo browser",
+      "DURATION": "Durata",
+      "PROVIDER": "Origine",
+      "TABLE_NO_NAME": "Tavolo senza nome",
+      "IN_ROOM": "Sala {room}",
+      "REFERENCE": "Riferimento",
+      "RECEIVED": "Ricevuta dal punto vendita",
+      "YES": "Sì",
+      "NO": "No",
+      "CREATED_AT": "Creata il",
+      "UPDATED_AT": "Aggiornata il",
+      "CUSTOMER": "Cliente",
+      "FIRST_NAME": "Nome",
+      "LAST_NAME": "Cognome",
+      "EMAIL": "Email",
+      "CONTACT": "Scheda cliente",
+      "OPEN_CONTACT": "Apri la scheda del contatto",
+      "NOTES": "Note",
+      "PREFERENCES": "Preferenze"
+    }
+  },
   "TOBACCO_SYNC": {
     "TITLE": "Sincronizza tabacchi",
     "HINT": "Porta il listino nazionale dei tabacchi nei prodotti del gruppo: crea i tabacchi nuovi, aggiorna quelli esistenti e disattiva quelli usciti dal listino.",
@@ -4019,6 +4486,7 @@
       "COMPANIES": "{count} aziende",
       "PLACE": "{count} punto vendita",
       "PLACES": "{count} punti vendita",
+      "NOT_AVAILABLE": "Non disponibile",
       "COUNTRY": "Il paese non si può eliminare finché è usato da aziende o punti vendita: {users}.",
       "AREA": "La provincia non si può eliminare finché è usata da aziende o punti vendita: {users}."
     },
@@ -4118,6 +4586,675 @@
     "NOTES": "Note",
     "DOWNLOAD": "Scarica la versione {version}",
     "NEW_TAB": "(si apre in una nuova scheda)"
+  },
+  "MANUAL": {
+    "TITLE": "Manuale",
+    "INDEX": "Capitoli del manuale",
+    "INDEX_TOGGLE": "Indice del manuale",
+    "TOC": "In questa pagina",
+    "PAGER": "Capitolo precedente e successivo",
+    "PREVIOUS": "Precedente",
+    "NEXT": "Successivo",
+    "SECTION_LINK": "Link alla sezione «{title}»",
+    "TABLE": "Tabella",
+    "CALLOUT": {
+      "NOTE": "Nota",
+      "TIP": "Suggerimento",
+      "WARNING": "Attenzione"
+    },
+    "NOT_FOUND": {
+      "TITLE": "Capitolo non trovato",
+      "MESSAGE": "Il capitolo richiesto non esiste.",
+      "BACK": "Torna al manuale"
+    }
+  },
+  "HELP": {
+    "TRIGGER": "Aiuto: {title}",
+    "MANUAL_LINK": "Approfondisci nel manuale",
+    "GLOBAL_SEARCH": {
+      "TITLE": "La casella di ricerca",
+      "P1": "Scrivi dove vuoi andare, cosa vuoi fare o il nome o il codice di un dato: la ricerca trova le **funzioni**, le sezioni del **manuale** e i **dati** che il tuo profilo può vedere.",
+      "P2": "Per i dati servono almeno 2 caratteri. Scegli il risultato con le frecce e Invio, oppure apri tutto l'elenco con **Vedi tutti**. Aggiungi il nome di una scheda per aprirla subito, per esempio «bar centrale depositi».",
+      "P3": "Il testo che scrivi non viene salvato: si cancella quando chiudi la finestra con Esc."
+    },
+    "COMPANY_TAB_E_INVOICING": {
+      "TITLE": "Fatturazione elettronica",
+      "P1": "Qui indichi come l'azienda invia le fatture elettroniche: l'**hub** che le trasmette (Aruba o quello del dealer), il codice del trasmittente, i dati del destinatario (PEC, codice destinatario, EORI), il regime fiscale e, se servono, l'albo professionale e i dati del registro delle imprese (REA).",
+      "P2": "Serve a chi emette fatture dall'azienda: alcuni dati di questa scheda entrano nel file elettronico della fattura. Compila solo i blocchi che riguardano la tua attività.",
+      "P3": "Alcuni campi, come l'hub e il trasmittente, possono essere in sola lettura per il tuo profilo.",
+      "P4": "Attenzione: le modifiche si salvano con il pulsante di salvataggio della scheda dell'azienda, insieme a tutte le altre schede."
+    },
+    "COMPANY_TAB_INVOICE_NUMBERING": {
+      "TITLE": "Numerazione delle fatture",
+      "P1": "Decide come si numerano le fatture dell'azienda: la **serie** (una sigla che si mette prima o dopo il numero) e l'**ultimo numero fattura**, da cui riparte la numerazione.",
+      "P2": "Puoi definire più serie. Quando emetti un documento si usa la serie del punto vendita, se ne ha una; altrimenti quella segnata come predefinita per la cassa. Una sola serie può essere quella della cassa.",
+      "P3": "L'ultimo numero serve per proseguire la numerazione che avevi già: conta solo nel primo anno in cui l'azienda numera, e solo finché quell'anno non ha documenti. Dopo la prima fattura la numerazione prosegue da sola e ogni anno riparte da 1.",
+      "P4": "Qui trovi anche due opzioni: mostrare gli sconti come righe separate nella fattura e, per chi può modificarla, la ricerca Cerved nell'anagrafica dei contatti."
+    },
+    "COMPANY_TAB_MEAL_VOUCHER_ISSUERS": {
+      "TITLE": "Buoni pasto",
+      "P1": "Elenca gli emittenti di buoni pasto che l'azienda accetta e, per ciascuno, i **tagli**: gli importi dei buoni.",
+      "P2": "Aggiungi un emittente con **Aggiungi un emittente** e, dentro l'emittente, un taglio per ogni importo. Un taglio lasciato vuoto indica un importo libero.",
+      "P3": "Le modifiche si salvano con il pulsante di salvataggio della scheda dell'azienda, insieme alle altre schede."
+    },
+    "GROUP_SETTINGS_PUBLIC_API": {
+      "TITLE": "Chiavi API pubbliche",
+      "P1": "Le chiavi API permettono a un sistema esterno (un gestionale, un sito) di leggere o modificare i dati del gruppo attraverso le API pubbliche. Crea **una chiave per ogni integrazione**, con i suoi permessi, le restrizioni a aziende e punti vendita, la scadenza e i limiti di richieste.",
+      "P2": "Il **segreto** della chiave si vede una sola volta, alla creazione: copialo subito e incollalo nella configurazione dell'integrazione. Se lo perdi, crea una chiave nuova e revoca la vecchia.",
+      "P3": "Revocare una chiave ferma subito le integrazioni che la usano e non si può annullare. Le restrizioni sono facoltative: senza una scelta la chiave vede tutto il gruppo.",
+      "P4": "Le impostazioni delle API pubbliche del gruppo hanno la precedenza: se le API pubbliche sono spente nessuna chiave funziona, e il tetto di richieste vale per tutte le chiavi sommate."
+    },
+    "USER_TAB_PERMISSIONS": {
+      "TITLE": "Permessi dell'utente",
+      "P1": "La matrice dei permessi stabilisce, per ogni area del backoffice, se l'utente può **leggere** e se può **scrivere** (creare, modificare, eliminare). Un'ulteriore casella decide se può gestire i permessi degli altri utenti.",
+      "P2": "Alla creazione di un utente si applicano i permessi predefiniti del suo ruolo; si possono modificare dopo il salvataggio.",
+      "P3": "La matrice si modifica solo se il tuo profilo gestisce i permessi, e mai oltre i permessi che hai tu stesso.",
+      "P4": "Attenzione: cambiare i permessi disconnette l'utente da tutte le sessioni, che dovrà accedere di nuovo."
+    },
+    "USER_TAB_POS": {
+      "TITLE": "Permessi delle app di vendita",
+      "P1": "Riguarda le app di vendita (cassa e palmare): quali sono abilitate per l'utente, che cosa può fare in ciascuna (sconti, annulli, gestione dei tavoli, chiusure…), le preferenze dell'interfaccia e i listini che può usare.",
+      "P2": "La scheda compare quando il gruppo ha il modulo cassa attivo. Alla creazione si applicano i valori predefiniti del ruolo; si possono modificare dopo il salvataggio.",
+      "P3": "I permessi delle app li modifica chi gestisce i permessi, e solo tra quelli che possiede; le preferenze dell'interfaccia le modifica chi può modificare l'utente.",
+      "P4": "Attenzione: cambiare i permessi delle app disconnette l'utente da tutte le sessioni."
+    },
+    "GROUP_SETTINGS_WAREHOUSE_RULES": {
+      "TITLE": "Regole di magazzino",
+      "P1": "Le regole di magazzino sono le causali dei movimenti: dicono se un movimento è un **carico** o uno **scarico**, che effetto ha sulla quantità e sul valore delle giacenze e a quale controparte si riferisce (fornitori, clienti o interno).",
+      "P2": "Due regole hanno un ruolo speciale per la cassa: quella dei resi (carico) e quella delle vendite (scarico). Nel gruppo ce ne può essere una sola per ciascuno dei due ruoli.",
+      "P3": "Le regole standard non si modificano né si eliminano; quelle che crei tu sì."
+    },
+    "GROUP_SETTINGS_FIDELITY_CARD_RULES": {
+      "TITLE": "Regole fedeltà",
+      "P1": "C'è una regola per ogni valuta del gruppo e dice quanto vale un punto in denaro e quale sconto in percentuale (da 0 a 100) danno le carte fedeltà.",
+      "P2": "Le regole compaiono quando il gruppo ha almeno una valuta. Lascia vuoto un campo se non vuoi impostarlo.",
+      "P3": "Le regole non si creano né si eliminano a mano: una regola nasce con la sua valuta e sparisce quando la valuta viene eliminata."
+    },
+    "GROUP_SETTINGS_PRICE_LISTS": {
+      "TITLE": "Listini",
+      "P1": "I listini permettono di avere prezzi diversi per lo stesso prodotto. Ogni listino ha un nome e può essere attivo o no.",
+      "P2": "Il listino **standard** è uno solo: se ne marchi un altro come standard, il precedente smette di esserlo. Il primo listino creato è sempre lo standard.",
+      "P3": "I listini del gruppo si possono usare nei tipi di carta fedeltà e si scelgono, per ogni utente, tra quelli utilizzabili dalle app di vendita."
+    },
+    "POINTS_COLLECTIONS": {
+      "TITLE": "Raccolte punti",
+      "P1": "Una raccolta punti stabilisce come i clienti guadagnano punti con le carte fedeltà: quanto denaro serve per un punto (**importo per punto**), un importo minimo e il periodo in cui la raccolta vale (inizio e fine).",
+      "P2": "Puoi anche fissare una data di **scadenza** dei punti raccolti e collegare un **catalogo premi**, cioè i premi che i punti permettono di ottenere.",
+      "P3": "Una raccolta può essere attiva o no. La data di scadenza dei punti è letta nel fuso orario del tuo browser.",
+      "P4": "Le operazioni sulle raccolte punti sono spiegate nel manuale."
+    },
+    "TABLE_STATES": {
+      "TITLE": "Stato tavoli",
+      "P1": "Qui vedi i **conti aperti** dei tavoli, come i punti vendita li hanno inviati all'ultimo salvataggio di un tavolo: stato, coperti, totale e da quanto tempo è aperto.",
+      "P2": "La pagina **non si aggiorna da sola**: usa **Aggiorna** per leggere di nuovo. Aprendo un conto vedi nota, operatore, cliente e righe con le loro varianti. Se un punto vendita lo ha chiuso o aggiornato nel frattempo, il conto non è più disponibile e si torna all'elenco.",
+      "P3": "Un conto che il punto vendita non salva da più di due giorni è segnalato come **fermo**: può essere rimasto aperto per errore. Nessun conto si cancella da solo.",
+      "P4": "I conti si aggiornano solo quando il punto vendita salva di nuovo un tavolo. Le operazioni sullo stato dei tavoli e i loro effetti sono spiegati nel manuale."
+    },
+    "INTEGRATION_ORDERS": {
+      "TITLE": "Ordini delle integrazioni",
+      "P1": "Qui vedi gli **ordini** che le integrazioni (ordinazione al tavolo, consegna a domicilio, asporto) hanno inviato ai punti vendita. La pagina è di **sola lettura** e non si aggiorna da sola: usa **Aggiorna**.",
+      "P2": "Lo **stato** è *Nuovo* (il punto vendita non lo ha ancora preso), *Ricevuto* o *Annullato*. Puoi filtrare per azienda, punto vendita, provider, stato, tipo e periodo.",
+      "P3": "Il **totale** è quello **dichiarato dall'ordine**: la cassa può calcolare un importo diverso (sconti di listino, prodotti non in catalogo, sconto ricalcolato sul tavolo).",
+      "P4": "Gli ordini già ricevuti dal punto vendita vengono **rimossi dopo circa 3 giorni**: un ordine già ricevuto può non esserci più."
+    },
+    "TABLE_RESERVATIONS": {
+      "TITLE": "Prenotazioni tavoli",
+      "P1": "Qui vedi le **prenotazioni dei tavoli** presenti nel cloud: giorno e ora, coperti, stato, tavoli e cliente. La pagina è di **sola lettura**.",
+      "P2": "Senza date la pagina apre su **oggi**; scegli un periodo con **Dal giorno** e **Al giorno**. Puoi filtrare anche per azienda, punto vendita e stato. Sopra la tabella vedi il **numero** di prenotazioni e i **coperti** del periodo filtrato.",
+      "P3": "Aprendo una prenotazione vedi tavoli, cliente, note, preferenze e riferimento. Se la prenotazione è legata a un contatto e puoi leggere i contatti, trovi il collegamento alla sua scheda.",
+      "P4": "Lo **storico può essere parziale**: le prenotazioni più vecchie possono non essere più presenti. La pagina si vede solo con la funzione «Sale e tavoli» attiva."
+    },
+    "PROMOTIONS": {
+      "TITLE": "Promozioni",
+      "P1": "Una promozione è uno sconto con un nome, un **codice** che il cliente può usare, un periodo di validità e, a scelta, i punti vendita in cui vale: senza una scelta vale in tutto il gruppo.",
+      "P2": "Le **condizioni** decidono quando scatta: importo minimo del carrello, quali prodotti o categorie e in che quantità, a quali clienti o gruppi di contatti è riservata e quante volte si può usare. Puoi escludere dal calcolo coperto, servizio, mancia e consegna.",
+      "P3": "L'**azione** è lo sconto: sul totale, sui prodotti o sulle categorie, in percentuale o in importo, oppure la spedizione gratuita.",
+      "P4": "Le promozioni che valgono per punti vendita fuori dal tuo perimetro, o per tutto il gruppo, si vedono ma non si possono modificare né eliminare."
+    },
+    "CATALOG_IMPORT_EXPORT": {
+      "TITLE": "Import ed export del catalogo",
+      "P1": "Serve a lavorare sul catalogo in blocco con un file Excel (.xlsx) a tre fogli: Prodotti, Varianti e Categorie. Puoi scaricare il **modello** o **esportare** il catalogo che puoi gestire.",
+      "P2": "Ogni voce del file ha il suo ID, che la collega al catalogo: il file esportato è una buona base di lavoro. Le regole complete del file sono nel manuale.",
+      "P3": "Se il tuo profilo può, la pagina permette anche di importare il file compilato: prima lo verifica senza scrivere nulla, poi lo importa tutto o niente.",
+      "P4": "Attenzione: il file non rappresenta tutto, e ciò che non rappresenta resta com'è (altre lingue oltre l'italiano, prezzi con fasce e periodi, barcode oltre il primo, tabacchi). I limiti sono 1.000 righe per foglio e un numero di verifiche e importazioni all'ora."
+    },
+    "CONTACTS_IMPORT_EXPORT": {
+      "TITLE": "Import ed export dei contatti",
+      "P1": "Serve a lavorare sui contatti in blocco con un file Excel (.xlsx) con il foglio Contatti. Puoi scaricare il **modello** o **esportare** i contatti del gruppo. Sono dati personali: usa il file solo per il lavoro da fare.",
+      "P2": "Ogni contatto del file ha il suo ID, che lo collega all'anagrafica: il file esportato è una buona base di lavoro. Le regole complete del file sono nel manuale.",
+      "P3": "Se il tuo profilo può, la pagina permette anche di importare il file compilato: prima lo verifica senza scrivere nulla, poi lo importa tutto o niente.",
+      "P4": "Attenzione: nella colonna FIDELITY ci sono solo i codici delle carte, mai i punti. Il file non contiene il gruppo di contatti, le note e gli account."
+    },
+    "CARDS_IMPORT_EXPORT": {
+      "TITLE": "Import ed export delle carte fedeltà",
+      "P1": "Serve a lavorare in blocco sulle carte fedeltà avanzate con un file Excel (.xlsx) con il foglio Carte. Puoi scaricare il **modello** o **esportare** le carte del gruppo con saldo, punti e stato.",
+      "P2": "Il **codice** è la chiave di ogni carta. Nella colonna dello stato una X significa attiva e una cella vuota disattivata. Le regole complete del file sono nel manuale.",
+      "P3": "Se il tuo profilo può, la pagina permette anche di importare il file compilato: prima lo verifica senza scrivere nulla, poi lo importa tutto o niente.",
+      "P4": "Attenzione: dal file non si cambiano saldo e punti di una carta esistente, non si eliminano carte e non si collegano carte ai contatti."
+    },
+    "TOBACCO_SYNC": {
+      "TITLE": "Sincronizzazione dei tabacchi",
+      "P1": "Porta il listino nazionale dei tabacchi nei prodotti del gruppo: crea i tabacchi nuovi, aggiorna quelli esistenti e disattiva quelli usciti dal listino. La pagina mostra quante voci ha il listino, quando è stato importato e quando il gruppo è stato sincronizzato l'ultima volta.",
+      "P2": "Premendo **Sincronizza** scegli se movimentare il magazzino e in quali punti vendita i tabacchi sono disponibili (senza una scelta, in tutti). Con **Verifica** vedi cosa succederebbe, senza scrivere nulla.",
+      "P3": "Attenzione: la disponibilità dei tabacchi toccati viene sovrascritta, e quelli che sono nel listino vengono riattivati anche se li avevi spenti a mano. Il nome breve e la descrizione breve di tutti i tabacchi vengono azzerati.",
+      "P4": "L'operazione è tutto o niente e viene registrata nel registro attività. Se la sincronizzazione disattiverebbe più del 20% dei tabacchi attivi ti viene chiesta una conferma in più."
+    },
+    "TRASH": {
+      "TITLE": "Cestino",
+      "P1": "Raccoglie gli elementi eliminati, divisi per tipo: vedi solo i tipi che il tuo profilo può consultare. Restano qui finché qualcuno non decide: non c'è nessuna eliminazione automatica.",
+      "P2": "Un elemento nel cestino si può ripristinare o eliminare per sempre, secondo ciò che il tuo profilo permette. L'eliminazione definitiva è irreversibile e chiede una conferma.",
+      "P3": "Un elemento ancora usato da altri elementi resta nel cestino: l'esito dell'operazione ne spiega il motivo."
+    },
+    "PLACE_TAB_DEVICES": {
+      "TITLE": "Dispositivi del punto vendita",
+      "P1": "Elenca i dispositivi del punto vendita: postazioni cassa, palmari, postazioni di sala e banco comanda, self ordering, display esterni, kiosk, liste d'attesa e stampanti tabacchi. Per ognuno imposti nome, tipo e, dove serve, stampante fiscale, cassa automatica e terminali di pagamento.",
+      "P2": "È sempre necessario configurare **un solo dispositivo come server**: è il dispositivo principale del punto vendita.",
+      "P3": "Puoi aprire un dispositivo per modificarlo, copiarlo per crearne uno simile o eliminarlo. Le modifiche si salvano con il pulsante di salvataggio della scheda del punto vendita."
+    },
+    "PLACE_TAB_STORAGES": {
+      "TITLE": "Depositi del punto vendita",
+      "P1": "I depositi sono i luoghi in cui il punto vendita tiene le merci: le giacenze dei prodotti si gestiscono per deposito.",
+      "P2": "Servono regole precise: almeno un deposito, **esattamente uno usato per la cassa** e **al più uno per l'e-commerce**.",
+      "P3": "Aggiungi o rimuovi i depositi dall'elenco; le modifiche si salvano con il pulsante di salvataggio della scheda del punto vendita."
+    },
+    "DOCUMENTS_INVOICES": {
+      "TITLE": "Fatture e note di credito",
+      "P1": "Qui vedi le **fatture** emesse dal gruppo per un periodo (di default gli ultimi 30 giorni; al massimo un anno). Filtra per azienda, punto vendita, cliente, numero, importo e **stato di invio**. Con **Nuovo** emetti una fattura.",
+      "P2": "Lo stato di invio dice a che punto è la fattura elettronica con il sistema di interscambio. Nella scheda **Errori** trovi solo quelle il cui invio non è riuscito.",
+      "P3": "Dal dettaglio puoi **scaricare l'XML**, **stampare** e **modificare** la fattura; chi può modificare i documenti può anche **reinviarla**, segnarla come **gestita manualmente** o togliere il segno di **fatturato** a un documento.",
+      "P4": "Le azioni cambiano lo stato del documento: leggi la conferma prima di procedere. Il manuale le spiega una per una."
+    },
+    "DOCUMENTS_PASSIVE_INVOICES": {
+      "TITLE": "Fatture passive",
+      "P1": "Le **fatture passive** sono quelle ricevute dai fornitori. Per registrarne una carichi il file **.xml** (o **.xml.p7m**, firmato) che il fornitore ha inviato.",
+      "P2": "Prima di salvare vedi un'**anteprima**: i dati della fattura, le anomalie del formato, se il fornitore esiste già o verrà creato e se la fattura è già registrata. Nell'anteprima non viene scritto nulla.",
+      "P3": "Per ogni riga puoi **confermare, cambiare o togliere** il prodotto proposto. Se il gruppo ha il magazzino puoi anche **caricare la merce** nel magazzino scelto.",
+      "P4": "Una fattura registrata si può rivedere, cambiare negli abbinamenti o eliminare (la merce caricata viene restituita al magazzino). Il file originale resta scaricabile."
+    },
+    "DOCUMENTS_INVOICES_NEW": {
+      "TITLE": "Emettere un documento",
+      "P1": "Scegli **azienda**, **punto vendita**, data e cliente, poi aggiungi le **righe**: cerca un prodotto per nome, codice o barcode, oppure scrivi una riga libera.",
+      "P2": "I totali, l'IVA e le anomalie a destra sono calcolati dal server mentre scrivi: sono quelli del documento che emetti.",
+      "P3": "In una fattura i **pagamenti** sono obbligatori e devono coprire esattamente il dovuto. **Emetti** salva il documento: se esci prima, le modifiche si perdono.",
+      "P4": "Dal dettaglio puoi **stampare** il documento o **modificarlo**, se il suo stato lo permette."
+    },
+    "DOCUMENTS_CREDIT_NOTES_NEW": {
+      "TITLE": "Emettere una nota di credito",
+      "P1": "Una nota di credito nasce da una **fattura**: scegli se riaccreditarla **tutta** o solo alcune **righe** e quantità.",
+      "P2": "Se la fattura ha già note di credito, la pagina te lo segnala e mostra quanto resta da riaccreditare.",
+      "P3": "Con il magazzino attivo puoi **ricaricare la merce** in giacenza.",
+      "P4": "Una nota di credito libera, senza fattura, ha righe e cliente propri."
+    },
+    "DOCUMENTS_RECEIPTS": {
+      "TITLE": "Scontrini",
+      "P1": "Qui trovi gli **scontrini** del gruppo nel periodo scelto (gli ultimi 30 giorni se non scegli nulla). Filtra per punto vendita, operatore, pagamento, numeri, importo e tavolo; **Scarica CSV** salva tutto il risultato.",
+      "P2": "Con il permesso di modificare i documenti spunti gli scontrini **fatturabili** (non annullati né resi, da incassare e non ancora fatturati) e premi **Fattura riepilogativa**: si apre l'editor con le righe già scritte dal programma.",
+      "P3": "**Azzera fatturato** toglie il segno da uno scontrino già raccolto, per correggere un errore o rifatturarlo. Non cambia lo scontrino né la fattura che l'aveva raccolto."
+    },
+    "DOCUMENTS_CHARGES": {
+      "TITLE": "Addebiti",
+      "P1": "Qui trovi gli **addebiti alle camere** del gruppo nel periodo scelto (gli ultimi 30 giorni se non scegli nulla). Oltre ai filtri degli scontrini puoi cercare per **camera**; **Scarica CSV** salva tutto il risultato.",
+      "P2": "Con il permesso di modificare i documenti spunti gli addebiti **fatturabili** e premi **Fattura riepilogativa**: si apre l'editor con le righe già scritte dal programma.",
+      "P3": "**Azzera fatturato** toglie il segno da un addebito già raccolto, per correggere un errore o rifatturarlo. Non cambia l'addebito né la fattura che l'aveva raccolto."
+    },
+    "DOCUMENTS_CLOSURES": {
+      "TITLE": "Chiusure",
+      "P1": "Una **chiusura** è la chiusura fiscale di una giornata di una cassa: dice quanti scontrini ha contato, quanto hanno incassato, quanto è stato reso e annullato e l'importo riportato dalla stampante.",
+      "P2": "Il periodo è quello scelto (gli ultimi 30 giorni se non scegli nulla, al massimo un anno). Apri una chiusura per vedere il dettaglio dell'IVA per aliquota. **Scarica CSV** salva tutte le chiusure che passano i filtri.",
+      "P3": "Le chiusure le scrive il punto vendita: qui si leggono soltanto."
+    },
+    "DOCUMENTS_SHIFTS": {
+      "TITLE": "Turni",
+      "P1": "Un **turno** è il periodo in cui un operatore ha lavorato su una cassa: il contante trovato all'inizio e alla fine e ciò che è entrato e uscito dal cassetto.",
+      "P2": "Apri un turno per vedere i **movimenti di cassa** uno per uno e il **conteggio del contante per taglio**. Un turno senza fine è ancora **aperto**.",
+      "P3": "I turni li scrive il punto vendita: qui si leggono soltanto."
+    },
+    "DOCUMENTS_WORKSHIFTS": {
+      "TITLE": "Turni di lavoro",
+      "P1": "I **turni di lavoro** dicono quando un operatore ha lavorato, con la **durata**. Un turno senza fine è ancora aperto e non ha durata.",
+      "P2": "Per le vendite fatte dagli operatori nello stesso periodo, se puoi leggere le statistiche, usa il collegamento alle **statistiche degli operatori**.",
+      "P3": "I turni di lavoro li scrive il punto vendita: qui si leggono soltanto."
+    },
+    "DOCUMENTS_TICKETS": {
+      "TITLE": "Ticket",
+      "P1": "Qui vedi i **buoni pasto** incassati nel periodo, per **fornitore** e **taglio**: quanti sono, quanto valgono e in quante vendite compaiono.",
+      "P2": "Le vendite **rese** sono contate; quelle **annullate** no. Le vendite pagate con i buoni ma **senza l'elenco dei buoni** non si possono ripartire per fornitore: sono indicate a parte, con quanto hanno pagato.",
+      "P3": "Sotto il riepilogo trovi le vendite pagate con i buoni: aprine una per vederla per intero."
+    },
+    "DOCUMENTS_RECEIPTS_INVOICES": {
+      "TITLE": "Corrispettivi e fatture",
+      "P1": "Il rapporto **mensile** dei corrispettivi delle stampanti fiscali e delle fatture, per punto vendita e per giorno. Le cifre sono calcolate dal server: scegli il **mese** (quello corrente se non scegli nulla) e, se vuoi, l'azienda e il punto vendita.",
+      "P2": "Il **giorno** è quello della chiusura (lo Z) o della fattura. I **corrispettivi netti** sono l'importo della chiusura meno gli **annullati** e i **resi**; le **fatture** sono divise per tipo, le **note di credito** stanno a parte.",
+      "P3": "Il **totale combinato** è corrispettivi netti + fatture - note di credito - gli scontrini **poi fatturati** (una fattura riepilogativa raccoglie scontrini già incassati: pesano una volta sola, nella fattura). Le TD24 nate da scontrini **non sono contate due volte**.",
+      "P4": "Le chiusure ripetute o con importi non credibili sono **escluse dai totali** e indicate nelle **anomalie**; una chiusura con il solo totale è **ricostruita** dagli scontrini del giorno e segnata come tale. **Scarica XLSX** salva il rapporto, un foglio per punto vendita."
+    },
+    "DEFERRED_INVOICES": {
+      "TITLE": "Fatture differite",
+      "P1": "Qui trovi gli **scontrini non riscossi**, i **DDT** e gli **addebiti** non riscossi ancora da fatturare, **raggruppati per azienda e cliente**. Ogni gruppo diventa **una fattura differita (TD24)**.",
+      "P2": "Scegli la scheda, il **periodo** (al massimo un anno) ed eventualmente azienda, punto vendita e cliente; seleziona **fino a 20 gruppi** e premi **Crea fatture**. Prima di creare vedi l'elenco di quello che verrà fatto.",
+      "P3": "I **pagamenti** della fattura sono quelli del cliente (condizioni e modalità): se mancano, quel gruppo non viene creato e puoi aprire la fattura nell'editor. Un gruppo con più di **100 sorgenti** fattura le 100 più vecchie: poi rileggi l'elenco per le altre.",
+      "P4": "Le sorgenti **senza cliente** sono elencate a parte: uno scontrino o un addebito si fattura scegliendo il cliente dall'editor, un DDT senza cliente è un'anomalia dei dati."
+    },
+    "WAREHOUSE_MOVEMENTS": {
+      "TITLE": "Movimenti di magazzino",
+      "P1": "Qui vedi ogni variazione della giacenza: vendite e documenti (scritti dal cloud) e operazioni manuali. Il periodo e i filtri restano nell'indirizzo della pagina.",
+      "P2": "Un movimento non si modifica: se è manuale e sbagliato lo annulli dal dettaglio e ne inserisci uno corretto.",
+      "P3": "I movimenti di vendite e documenti si correggono solo dal documento d'origine.",
+      "P4": "Dal dettaglio di un inventario confermato, «Vedi tutti i movimenti generati» apre qui l'elenco dei suoi movimenti, senza limite di periodo: il filtro si toglie dalla riga in alto."
+    },
+    "WAREHOUSE_MOVEMENTS_NEW": {
+      "TITLE": "Nuovo movimento",
+      "P1": "Scegli la scheda: carico, scarico, rettifica, trasferimento o produzione.",
+      "P2": "La rettifica prende la giacenza contata e il cloud calcola la differenza al momento. Il trasferimento è possibile solo tra punti vendita della stessa azienda.",
+      "P3": "Con un carico da fornitore i costi del prodotto si aggiornano; il carico si può precompilare da una fattura elettronica.",
+      "P4": "Un movimento registrato non si modifica: si annulla e si reinserisce."
+    },
+    "WAREHOUSE_STOCK": {
+      "TITLE": "Giacenze attuali",
+      "P1": "Mostra la giacenza di un deposito adesso, in unità di carico e di vendita, con minimo, massimo, costo e valore.",
+      "P2": "Le giacenze sotto scorta e negative sono evidenziate; una giacenza anomala non entra nei totali.",
+      "P3": "Il CSV e la stampa usano i filtri scelti."
+    },
+    "WAREHOUSE_STOCK_AT_DATE": {
+      "TITLE": "Giacenza a una data",
+      "P1": "Ricostruisce la giacenza di un deposito alla fine del giorno scelto, sommando i movimenti.",
+      "P2": "Se il deposito è stato azzerato dopo quella data, i dati precedenti non esistono più e la pagina lo segnala.",
+      "P3": "Il valore è al costo medio ponderato dei carichi con fornitore."
+    },
+    "WAREHOUSE_MOVEMENTS_PRINT": {
+      "TITLE": "Stampa dei movimenti",
+      "P1": "Le righe dei movimenti di un periodo, per la stampa o il CSV.",
+      "P2": "Il periodo è obbligatorio e dura al massimo 366 giorni.",
+      "P3": "Con un prodotto vedi solo le sue righe."
+    },
+    "WAREHOUSE_INVENTORIES": {
+      "TITLE": "Inventari",
+      "P1": "Un inventario è una sessione di conta di un deposito: una sola aperta per deposito.",
+      "P2": "Scrivi la quantità contata di ogni prodotto, il salvataggio è automatico. Alla conferma le differenze diventano rettifiche sulla giacenza del momento.",
+      "P3": "Devi scegliere cosa fare dei non contati: lasciarli com'erano o azzerarli.",
+      "P4": "Una conferma non riuscita si riprende con la stessa scelta, oppure si annulla la sessione. Se mentre confermi qualcuno salva dei conteggi, la conferma si ferma: le differenze vengono rilette e devi confermare di nuovo."
+    },
+    "WAREHOUSE_INVENTORIES_NEW": {
+      "TITLE": "Nuovo inventario",
+      "P1": "Scegli deposito, nome ed eventuali categorie da contare.",
+      "P2": "Con la conta alla cieca chi conta non vede la giacenza attesa.",
+      "P3": "Vendite e documenti continuano a muovere la giacenza durante la conta."
+    },
+    "WAREHOUSE_REORDER": {
+      "TITLE": "Riordino",
+      "P1": "Elenca i prodotti sotto il minimo di un deposito, per fornitore, con la quantità proposta che puoi modificare.",
+      "P2": "Seleziona le righe e crea un ordine per fornitore, con i prezzi del listino del fornitore.",
+      "P3": "I prodotti senza fornitore restano in un gruppo a parte, senza azioni."
+    },
+    "WAREHOUSE_TOOLS": {
+      "TITLE": "Azzera deposito",
+      "P1": "Cancella tutti i movimenti di un deposito e ricalcola le sue giacenze, a blocchi e in background. È irreversibile.",
+      "P2": "Dopo l'azzeramento l'inventario a una data precedente non si può più ricostruire. I costi non cambiano.",
+      "P3": "Per confermare scrivi il nome del deposito. Finché dura, le scritture manuali sul deposito sono bloccate.",
+      "P4": "Puoi chiudere la pagina: il lavoro prosegue e riaprendola ne vedi l'avanzamento. Se un azzeramento non riesce, lo storico dice dove si è fermato: dopo un errore nel ricalcolo delle giacenze, un nuovo azzeramento dello stesso deposito completa l'operazione."
+    },
+    "ROOMS_LOG": {
+      "TITLE": "Registro sale",
+      "P1": "Qui vedi **che cosa hanno fatto gli operatori ai tavoli**: cancellazioni di tavoli e prodotti, cambi di prezzo e di quantità, sconti sul totale, richieste di preconto, spostamenti di prodotti. È di sola lettura.",
+      "P2": "Scegli il **periodo** (di solito oggi; al massimo 31 giorni per ricerca) e, se serve, azienda, punto vendita, sala, tavolo, operatore ed evento. I filtri restano nell'indirizzo della pagina. Con **Esporta CSV** scarichi le righe con gli stessi filtri.",
+      "P3": "Il registro lo scrivono le casse, **solo se il punto vendita ha i log attivi**, e si conserva circa 30 giorni: un periodo vuoto non significa che non sia successo nulla.",
+      "P4": "La pagina non si aggiorna da sola: usa **Aggiorna**. Gli orari sono nel fuso del tuo browser. Il significato di ogni evento è nel manuale."
+    }
+  },
+  "DEFERRED_INVOICES": {
+    "TITLE": "Fatture differite",
+    "HINT": "Gli scontrini e gli addebiti non riscossi e i DDT ancora da fatturare, per azienda e cliente: ogni gruppo diventa una fattura differita (TD24).",
+    "TABS": "Che cosa fatturare",
+    "TAB": {
+      "RECEIPTS": "Scontrini non riscossi",
+      "DELIVERIES": "DDT",
+      "CHARGES": "Addebiti"
+    },
+    "SOURCE_HINT": {
+      "RECEIPTS": "Gli scontrini fiscali non annullati né resi, con un importo ancora non pagato e non già fatturati.",
+      "DELIVERIES": "I documenti di trasporto non ancora fatturati.",
+      "CHARGES": "Gli addebiti alla camera non annullati né resi, con un importo ancora non pagato e non già fatturati."
+    },
+    "PERIOD": {
+      "HINT": "Il periodo è obbligatorio e al massimo di un anno: se non scegli le date vedi gli ultimi 30 giorni.",
+      "ORDER": "La data finale è prima della data iniziale.",
+      "TOO_LONG": "Il periodo può durare al massimo un anno.",
+      "INVALID": "Periodo non valido"
+    },
+    "LOAD_ERROR": "Impossibile caricare le sorgenti da fatturare",
+    "TOO_SLOW": "La lettura richiede troppo tempo: restringi il periodo o scegli un'azienda.",
+    "EMPTY": "Niente da fatturare",
+    "EMPTY_MESSAGE": "Nel periodo e con i filtri scelti non ci sono sorgenti da fatturare.",
+    "NO_NAME": "Cliente senza nome",
+    "SELECT_ALL": "Seleziona i gruppi della pagina (al massimo {max})",
+    "SELECT_ROW": "Seleziona il gruppo di {company} e {customer}",
+    "SELECTED": "{count} di {max} gruppi selezionati",
+    "CREATE": "Crea fatture ({count})",
+    "COLUMN": {
+      "COMPANY": "Azienda",
+      "CUSTOMER": "Cliente",
+      "COUNT": "Sorgenti",
+      "TOTAL": "Totale",
+      "UNPAID": "Non riscosso",
+      "PLACES": "Punti vendita",
+      "DATES": "Dal – al",
+      "ACTIONS": "Azioni"
+    },
+    "DATES": "dal {from} al {to}",
+    "TRUNCATED_BADGE": "Più di 100",
+    "TRUNCATED": "Il gruppo ha {count} sorgenti: una fattura ne raccoglie al massimo {max}, quindi si fatturano le {max} più vecchie. Poi rileggi l'elenco per le altre.",
+    "SHOW_SOURCES": "Mostra le sorgenti",
+    "HIDE_SOURCES": "Nascondi le sorgenti",
+    "SOURCES_LABEL": "Sorgenti del gruppo {company} e {customer}",
+    "OPEN_EDITOR": "Apri nell'editor",
+    "OPEN_SALE": "Apri la vendita {id}",
+    "OPEN_DELIVERY": "Apri il DDT {id}",
+    "ORPHANS": {
+      "TITLE": "Senza cliente",
+      "SALES": "Questi scontrini o addebiti non hanno un cliente, quindi non si fatturano da qui. Dalla pagina Scontrini (o Addebiti) selezionali e apri l'editor della fattura riepilogativa: lì scegli il cliente.",
+      "DELIVERIES": "Questi DDT non hanno un cliente: è un'anomalia dei dati e non si possono fatturare da qui.",
+      "LINE": "{count} sorgenti, totale {total}.",
+      "UNPAID": "Non riscosso {unpaid}.",
+      "OPEN_LIST": "Apri l'elenco da fatturare"
+    },
+    "STATUS": {
+      "CREATED": "Creata",
+      "EXISTING": "Già creata",
+      "FAILED": "Non creata"
+    },
+    "DIALOG": {
+      "TITLE": "Creare le fatture differite?",
+      "RESULT_TITLE": "Esito della creazione",
+      "MESSAGE": "Verranno create {count} fatture differite (TD24), una per ogni gruppo qui sotto. Le righe e gli sconti sono quelli delle sorgenti, che risulteranno fatturate.",
+      "GROUP_LINE": "{count} sorgenti, totale {total}",
+      "TRUNCATED": "Il gruppo ha {count} sorgenti: ora se ne fatturano le {sent} più vecchie.",
+      "PLACE": "Punto vendita della fattura",
+      "PLACE_HINT": "Le sorgenti sono di più punti vendita: scegli quello della fattura (numerazione e magazzino).",
+      "CHOOSE_PLACE": "Scegli il punto vendita",
+      "PAYMENTS_NOTE": "I pagamenti sono quelli del cliente (condizioni e modalità di pagamento). Se un cliente non li ha, quella fattura non viene creata: potrai aprirla nell'editor e compilare i pagamenti.",
+      "DATE": "Data delle fatture",
+      "DATE_HINT": "Se la lasci vuota è quella di adesso.",
+      "SECTIONAL": "Sezionale",
+      "SECTIONAL_HINT": "Se la lasci vuota è quello del punto vendita.",
+      "CONFIRM": "Crea {count} fatture",
+      "CLOSE": "Chiudi",
+      "SUMMARY": "Richieste {requested}: create {created}, già esistenti {existing}, non create {failed}.",
+      "OPEN_INVOICE_LABEL": "Apri la fattura {number}",
+      "OPEN_EDITOR": "Apri la fattura nell'editor",
+      "UNCERTAIN": "Non so se le fatture sono state create. Riprova: la stessa richiesta non crea due volte le fatture. Oppure chiudi e rileggi l'elenco."
+    },
+    "FAILURE": {
+      "NOT_FOUND": "Una sorgente non esiste più o non rientra nel tuo perimetro.",
+      "CONFLICT": "Una sorgente è già stata fatturata o è cambiata nel frattempo: rileggi l'elenco.",
+      "UNEXPECTED": "Errore imprevisto: riprova tra poco.",
+      "PAYMENTS_REQUIRED": "Il cliente non ha le condizioni e la modalità di pagamento: apri la fattura nell'editor e compila i pagamenti.",
+      "PAYMENTS_INVALID": "I pagamenti del cliente non sono validi: apri la fattura nell'editor e correggili.",
+      "PLACE_REQUIRED": "Le sorgenti sono di più punti vendita: scegli il punto vendita della fattura.",
+      "SOURCE_CANCELED": "Una sorgente è annullata.",
+      "SOURCE_REFUNDED": "Una sorgente è stata resa.",
+      "SOURCE_PAID": "Una sorgente è già stata pagata per intero.",
+      "SOURCE_COMPANY_MISMATCH": "Le sorgenti sono di aziende diverse.",
+      "SOURCE_CUSTOMER_MISMATCH": "Le sorgenti sono di clienti diversi.",
+      "SOURCE_RECORDS": "Una sorgente ha righe che non si possono riportare in fattura.",
+      "SOURCE_ADJUSTMENT": "Una sorgente ha un arrotondamento che non si può riportare in fattura.",
+      "SOURCE_ADJUSTMENT_MISMATCH": "Gli arrotondamenti delle sorgenti non sono compatibili.",
+      "SOURCE_TOO_MANY_LINES": "Le sorgenti hanno troppe righe per una sola fattura.",
+      "SOURCE_INCORRECT": "Una sorgente non è del tipo scelto.",
+      "INVALID": "La fattura non si può creare ({detail}). Aprila nell'editor per vedere che cosa manca."
+    }
+  },
+  "RECEIPTS_INVOICES": {
+    "TITLE": "Corrispettivi e fatture",
+    "HINT": "Il rapporto del mese per punto vendita e giorno: corrispettivi netti delle stampanti fiscali, fatture per tipo e totale combinato. Gli importi sono calcolati dal server.",
+    "FORMULA": "Totale combinato = corrispettivi netti + fatture - note di credito - scontrini poi fatturati. Il giorno è quello dello Z (della chiusura) o della fattura, nel fuso del punto vendita.",
+    "LOAD_ERROR": "Impossibile caricare il rapporto",
+    "TOO_LARGE": "Il rapporto è troppo grande: restringi il filtro per azienda o per punto vendita.",
+    "DOWNLOAD_XLSX": "Scarica XLSX",
+    "EMPTY": "Nessun dato nel mese",
+    "EMPTY_MESSAGE": "Nel mese scelto non ci sono chiusure né fatture con i filtri indicati.",
+    "TOTALS": "Totali del mese",
+    "ANOMALY_NOTICE": "{count} chiusure da controllare: vedi le anomalie in fondo alla pagina. Quelle escluse dai totali sono indicate.",
+    "NO_PLACE": "Fatture senza punto vendita",
+    "UNNAMED_PLACE": "Punto vendita senza nome",
+    "NO_RATE": "senza aliquota",
+    "TABLE_CAPTION": "Corrispettivi e fatture giorno per giorno: {place}",
+    "TOTAL": "Totale",
+    "REBUILT": "Ricostruita",
+    "REBUILT_HINT": "La chiusura aveva solo il totale: il dettaglio per aliquota è ricostruito dagli scontrini del giorno.",
+    "REBUILT_LEGEND": "Ricostruita: la chiusura della stampante porta solo il totale, quindi il dettaglio per aliquota è ricostruito dagli scontrini fiscali del giorno. Se gli scontrini non bastano, la differenza è nella colonna Non ripartito.",
+    "DOCUMENTS_COUNT": "{count} doc.",
+    "CANCELED_RECEIPTS": "{count} annullati",
+    "FILTER": {
+      "MONTH": "Mese",
+      "MONTH_HINT": "AAAA-MM, dal 2020"
+    },
+    "SUMMARY": {
+      "NET": "Corrispettivi netti",
+      "INVOICES": "Fatture",
+      "CREDIT_NOTES": "Note di credito",
+      "INVOICED_RECEIPTS": "Scontrini poi fatturati",
+      "COMBINED": "Totale combinato"
+    },
+    "GROUP": {
+      "RT": "Corrispettivi delle stampanti",
+      "VAT": "IVA dei corrispettivi netti",
+      "OTHER": "Altro",
+      "INVOICES": "Fatture (importo e numero)",
+      "COMBINED": "Totale"
+    },
+    "COL": {
+      "DAY": "Giorno",
+      "GROSS": "Lordo chiusure",
+      "CANCELED": "Annullati",
+      "REFUNDED": "Resi",
+      "NET": "Netto",
+      "RECEIPTS": "Scontrini",
+      "TAXABLE": "Imponibile {rate}",
+      "TAX": "Imposta {rate}",
+      "UNALLOCATED": "Non ripartito per aliquota",
+      "INVOICED_RECEIPTS": "di cui non riscossi poi fatturati",
+      "INVOICES_TOTAL": "Totale fatture",
+      "CREDIT_NOTES": "Note di credito TD04",
+      "COMBINED": "Totale combinato"
+    },
+    "TYPE": {
+      "TD01": "TD01 fattura",
+      "TD02": "TD02 acconto",
+      "TD03": "TD03 acconto su fattura",
+      "TD06": "TD06 parcella",
+      "TD25": "TD25 fattura differita",
+      "TD26": "TD26 cessione di beni ammortizzabili",
+      "TD24_DDT": "TD24 da DDT",
+      "TD24_RECEIPTS": "TD24 da scontrini",
+      "OTHER": "Altre"
+    },
+    "NUMBERING": {
+      "TITLE": "Numerazione dei sezionali",
+      "SECTIONAL": "Sezionale",
+      "KIND": "Documenti",
+      "FIRST": "Dal numero",
+      "LAST": "Al numero",
+      "COUNT": "Quanti",
+      "CHECK": "Controllo",
+      "INVOICES": "Fatture",
+      "CREDIT_NOTES": "Note di credito",
+      "OK": "Numerazione continua",
+      "DUPLICATES": "Numeri usati due volte",
+      "GAPS": "Numeri mancanti"
+    },
+    "ANOMALIES": {
+      "TITLE": "Anomalie ({count})",
+      "NONE": "Nessuna anomalia nel mese: le chiusure sono tutte regolari.",
+      "INTRO": "Le stampanti scrivono dati che non vanno sommati alla cieca. Per ogni chiusura qui sotto vedi cosa non andava, cosa aveva registrato e quanto conta nei totali.",
+      "CUT": "L'elenco mostra le prime {shown} anomalie su {count}; il numero è sempre quello completo.",
+      "CAPTION": "Chiusure da controllare",
+      "DAY": "Giorno",
+      "PLACE": "Punto vendita",
+      "KIND": "Anomalia",
+      "STORED": "Importo registrato",
+      "COUNTED": "Conta nei totali",
+      "STATE": "Esito",
+      "EXCLUDED": "Esclusa dai totali",
+      "COUNTED_STATE": "Corretta, conta",
+      "REPEATS": "Ripete la chiusura {id}."
+    },
+    "ANOMALY": {
+      "DUPLICATE": {
+        "TITLE": "Chiusura ripetuta",
+        "TEXT": "Stesso dispositivo, stesso importo al centesimo, a pochi minuti da un'altra chiusura: è una ripetizione e non si somma."
+      },
+      "UNRELIABLE": {
+        "TITLE": "Importo non credibile",
+        "TEXT": "L'importo è negativo, supera un milione di euro o i dettagli non tornano: la chiusura non si somma."
+      },
+      "AMOUNT_FROM_DETAILS": {
+        "TITLE": "Importo corretto dai dettagli",
+        "TEXT": "L'importo registrato non coincideva con la somma dei dettagli IVA, che invece sono attendibili: vale la somma dei dettagli."
+      },
+      "TOTALS_FROM_DETAILS": {
+        "TITLE": "Annullati o resi corretti dai dettagli",
+        "TEXT": "Gli annullati o i resi registrati non coincidevano con i loro dettagli: valgono i dettagli, così che aliquote e netto tornano."
+      },
+      "NO_RECEIPTS": {
+        "TITLE": "Solo totale, senza scontrini",
+        "TEXT": "La chiusura riporta solo il totale e non ci sono scontrini per ricostruire l'IVA: conta con il solo importo, che resta non ripartito per aliquota."
+      }
+    }
+  },
+  "POS": {
+    "DURATION": "{hours} h {minutes} min",
+    "LOAD_ERROR": "Impossibile caricare l'elenco",
+    "DETAIL_LOAD_ERROR": "Impossibile caricare la scheda",
+    "NOT_FOUND": "Voce non trovata",
+    "EMPTY": "Nessuna voce",
+    "EMPTY_MESSAGE": "Non ci sono voci con i filtri e il periodo scelti.",
+    "SUMMARY": "Riepilogo",
+    "FILTER": {
+      "STATE": "Stato",
+      "ALL_STATES": "Tutti",
+      "CLOSED": "Chiusi",
+      "OPEN": "Aperti",
+      "SUPPLIER": "Fornitore (codice)",
+      "SUPPLIER_HINT": "Il codice dell'emittente dei buoni, come lo scrive la cassa."
+    },
+    "STATUS": {
+      "CLOSED": "Chiuso",
+      "OPEN": "Aperto"
+    },
+    "COLUMN": {
+      "DATE": "Data",
+      "START": "Inizio",
+      "END": "Fine",
+      "STATUS": "Stato",
+      "PLACE": "Punto vendita",
+      "COMPANY": "Azienda",
+      "CASH_DESK": "Cassa",
+      "OPERATOR": "Operatore",
+      "RECEIPTS": "Scontrini",
+      "RECEIPTS_TOTAL": "Incasso scontrini",
+      "REFUNDED": "Resi",
+      "CANCELED": "Annullati",
+      "AMOUNT": "Importo della stampante",
+      "START_CASH": "Contante iniziale",
+      "ENTRIES": "Entrate",
+      "EXITS": "Uscite",
+      "END_CASH": "Contante finale",
+      "SHIFT_NAME": "Turno",
+      "DURATION": "Durata"
+    },
+    "CLOSURES": {
+      "TITLE": "Chiusure",
+      "HINT": "Le chiusure fiscali delle casse del gruppo: scontrini contati, incasso, resi e annullati. Si leggono soltanto: le scrive il punto vendita.",
+      "OPEN_LABEL": "Apri la chiusura del {date}, {place}",
+      "DETAIL_TITLE": "Chiusura del {date}",
+      "DETAIL_PAGE_TITLE": "Chiusura",
+      "SERIAL": "Matricola",
+      "DRIVER": "Stampante",
+      "CANCELED_OF": "{count} per {total}",
+      "AMOUNT_NOTE": "L'importo della stampante è quello che la stampante fiscale ha riportato per la giornata: può differire dall'incasso degli scontrini.",
+      "TAX_SALES": "IVA delle vendite",
+      "TAX_REFUNDED": "IVA dei resi",
+      "TAX_CANCELED": "IVA degli annullati"
+    },
+    "SHIFTS": {
+      "TITLE": "Turni",
+      "HINT": "I turni di cassa: il contante trovato all'inizio e alla fine e le entrate e uscite del cassetto. Si leggono soltanto: li scrive il punto vendita.",
+      "OPEN_LABEL": "Apri il turno del {date}, {place}",
+      "DETAIL_TITLE": "Turno del {date}",
+      "DETAIL_PAGE_TITLE": "Turno",
+      "CASH_FOUND": "Contante trovato",
+      "OTHERS": "Altri movimenti",
+      "COUNTED": "Contante contato",
+      "COUNTS": "Contante contato per taglio",
+      "MOVEMENTS": "Movimenti di cassa",
+      "MOVEMENTS_TRUNCATED": "Sono mostrati {shown} movimenti su {total}."
+    },
+    "WORKSHIFTS": {
+      "TITLE": "Turni di lavoro",
+      "HINT": "I turni di lavoro degli operatori, con la durata. Si leggono soltanto: li scrive il punto vendita.",
+      "STATS_LINK": "Statistiche degli operatori"
+    },
+    "TAX": {
+      "RATE": "Aliquota",
+      "NATURE": "Natura",
+      "TAXABLE": "Imponibile",
+      "TAX": "Imposta",
+      "EMPTY": "Nessun dettaglio",
+      "EMPTY_MESSAGE": "La chiusura non riporta dettagli in questa sezione.",
+      "TOTAL_TAXABLE": "Imponibile delle vendite",
+      "TOTAL_TAX": "Imposta delle vendite"
+    },
+    "MOVEMENT": {
+      "DATE": "Data",
+      "TYPE": "Tipo",
+      "TYPE_ENTRY": "Entrata",
+      "TYPE_EXIT": "Uscita",
+      "TYPE_OTHER": "Altro",
+      "DESCRIPTION": "Descrizione",
+      "VALUE": "Importo",
+      "PRINTED": "Stampato",
+      "EMPTY": "Nessun movimento",
+      "EMPTY_MESSAGE": "Il turno non ha movimenti di cassa."
+    },
+    "COUNT": {
+      "DENOMINATION": "Taglio",
+      "COUNT": "Pezzi",
+      "AMOUNT": "Valore",
+      "EMPTY": "Nessun conteggio",
+      "EMPTY_MESSAGE": "Il turno non ha un conteggio del contante."
+    },
+    "TICKETS": {
+      "TITLE": "Ticket",
+      "HINT": "I buoni pasto incassati nel periodo, per fornitore e taglio, e le vendite pagate con i buoni. Le vendite rese sono contate, quelle annullate no.",
+      "SUMMARY": "Riepilogo per fornitore e taglio",
+      "SUMMARY_LOAD_ERROR": "Impossibile caricare il riepilogo",
+      "SUMMARY_EMPTY": "Nessun buono",
+      "SUMMARY_EMPTY_MESSAGE": "Nel periodo scelto non ci sono buoni pasto con l'elenco dei tagli.",
+      "TOTAL": "Totale dei buoni",
+      "TOTAL_SALES": "Vendite con buoni",
+      "TOTAL_QUANTITY": "Buoni",
+      "TOTAL_FACE_VALUE": "Valore dei buoni",
+      "TOTAL_PAID": "Pagato con i buoni",
+      "UNDETAILED": "{count} vendite pagate con buoni non riportano l'elenco dei buoni, quindi non sono nel riepilogo per fornitore e taglio: hanno pagato {paid} con i buoni.",
+      "SALES": "Vendite pagate con buoni",
+      "EMPTY": "Nessuna vendita",
+      "EMPTY_MESSAGE": "Non ci sono vendite pagate con buoni con i filtri e il periodo scelti.",
+      "SUPPLIER": "Fornitore",
+      "SUPPLIER_TOTAL": "Totale fornitore",
+      "DENOMINATION": "Taglio",
+      "QUANTITY": "Quantità",
+      "FACE_VALUE": "Valore",
+      "SALES_COUNT": "Vendite",
+      "DATE": "Data",
+      "PLACE": "Punto vendita",
+      "OPERATOR": "Operatore",
+      "TOTAL_COLUMN": "Importo",
+      "PAID": "Pagato con i buoni",
+      "NOTES": "Note",
+      "OPEN_LABEL": "Apri la vendita del {date}, {place}",
+      "REFUNDED": "Reso",
+      "UNLISTED": "Senza elenco dei buoni"
+    }
   },
   "INTEGRATIONS": {
     "STALE": "Il punto vendita è stato modificato nel frattempo: ricarica i dati e riprova.",
@@ -4900,7 +6037,7 @@
       "CENTERS_ERROR": "Impossibile leggere i centri di produzione di questo punto vendita."
     },
     "MEDIA": {
-    "FILES": "File e collegamenti",
+      "FILES": "File e collegamenti",
       "INTERNAL_FILE_NAME": "Nome file interno",
       "EXTERNAL_URL": "URL esterno",
       "EXTERNAL_URL_HINT": "Solo indirizzi https.",
@@ -5292,7 +6429,7 @@
       "GALLERY_HINT": "Fino a {max} immagini della libreria.",
       "GALLERY_IMAGE": "Immagine {number} della galleria",
       "GALLERY_ADD": "Aggiungi alla galleria",
-    "FILES": "File e collegamenti",
+      "FILES": "File e collegamenti",
       "GALLERY_EMPTY": "La galleria è vuota."
     },
     "MARGIN": {
@@ -6223,6 +7360,57 @@
       "TOTALS": "Totali e pagamenti",
       "REFUNDS": "Resi",
       "REVIEW": "Controlli e fattura"
+    },
+    "RECEIPTS": {
+      "RECEIPT": {
+        "TITLE": "Scontrini",
+        "HINT": "Gli scontrini del gruppo: cerca uno scontrino, scarica l'elenco in CSV, raccogline alcuni in una fattura riepilogativa e, se serve, azzera il segno «fatturato»."
+      },
+      "CHARGE": {
+        "TITLE": "Addebiti",
+        "HINT": "Gli addebiti alle camere del gruppo: cerca un addebito, scarica l'elenco in CSV, raccogline alcuni in una fattura riepilogativa e, se serve, azzera il segno «fatturato»."
+      },
+      "LOAD_ERROR": "Impossibile caricare le vendite",
+      "EMPTY": "Nessuna vendita",
+      "EMPTY_MESSAGE": "Non ci sono vendite con i filtri e il periodo scelti.",
+      "OPEN_LABEL": "Apri la vendita {number}, cliente {customer}",
+      "SELECT_ROW": "Seleziona la vendita {number}",
+      "SELECT_ALL": "Seleziona le vendite fatturabili della pagina",
+      "TO_INVOICE": "Fattura riepilogativa",
+      "AMOUNT_ORDER": "L'importo massimo è sotto il minimo.",
+      "PAYMENT": {
+        "CASH": "Contanti",
+        "ELECTRONIC": "Elettronico",
+        "CHEQUE": "Assegno",
+        "TICKETS": "Ticket",
+        "PREPAID": "Prepagato"
+      },
+      "COLUMN": {
+        "ROOM": "Camera",
+        "ACTIONS": "Azioni"
+      },
+      "FILTER": {
+        "OPERATOR": "Operatore",
+        "ALL_OPERATORS": "Tutti gli operatori",
+        "PAYMENT": "Pagamento",
+        "ALL_PAYMENTS": "Tutti i pagamenti",
+        "REPORT_NUMBER": "Numero chiusura",
+        "RECEIPT_NUMBER": "Numero scontrino",
+        "TABLE": "Tavolo",
+        "ROOM": "Camera",
+        "INVOICED": "Già fatturati",
+        "INVOICEABLE": "Che si possono fatturare",
+        "INVOICEABLE_HINT": "Non annullati né resi, con importo da incassare e non ancora fatturati."
+      },
+      "RESET": {
+        "OPEN": "Azzera fatturato",
+        "OPEN_LABEL": "Azzera fatturato della vendita {number}",
+        "TITLE": "Azzerare «fatturato» della vendita {number}?",
+        "RECEIPT_MESSAGE": "Lo scontrino {number} potrà essere raccolto di nuovo in una fattura riepilogativa. Non cambia nient'altro: né lo scontrino né la fattura che l'aveva raccolto.",
+        "CHARGE_MESSAGE": "L'addebito {number} potrà essere raccolto di nuovo in una fattura riepilogativa. Non cambia nient'altro: né l'addebito né la fattura che l'aveva raccolto.",
+        "CONFIRM": "Azzera fatturato",
+        "DONE": "Il segno «fatturato» è stato tolto."
+      }
     }
   },
   "UM": {
@@ -6249,6 +7437,10 @@
   "STATS": {
     "TITLE": "Statistiche",
     "OTHERS": "Altri",
+    "GUIDE": {
+      "READ": "Come leggere: {title}",
+      "RELATED": "Voci collegate"
+    },
     "FILTER": {
       "LABEL": "Filtri delle statistiche",
       "PERIOD": "Periodo",
@@ -6303,6 +7495,25 @@
       "CANCEL": "Annulla",
       "CANCELLED": "Elaborazione annullata. Riprova quando vuoi."
     },
+    "EXTRACTION": {
+      "WAITING": "Calcolo in corso",
+      "ELAPSED": "Tempo trascorso: {time}",
+      "LONG_WAIT": "Periodo ampio: il calcolo può richiedere fino a qualche minuto."
+    },
+    "CARD": {
+      "ALL_PLACES": "Tutti i punti vendita",
+      "ONE_PLACE": "1 punto vendita",
+      "PLACES": "{count} punti vendita",
+      "NOT_AVAILABLE": "Non disponibile",
+      "PARTIAL": "Periodo parziale: il giorno in corso è letto fino alle {time}.",
+      "TRUNCATED": "Le righe oltre il limite della risposta sono sommate in «Altri».",
+      "HOURS": "ore {from}–{to}",
+      "REFERENCE": "confronto {period}",
+      "CSV_PERIOD": "Periodo",
+      "CSV_FIGURES": "Riepilogo",
+      "CSV_VALUE": "Valore",
+      "CSV_PREVIOUS_PERIOD": "Periodo precedente"
+    },
     "EXPORT": {
       "LABEL": "Esporta",
       "MENU": "Formati di esportazione",
@@ -6319,6 +7530,122 @@
       "YEAR": "Anno {year}",
       "REPORT_TITLE": "Dashboard"
     },
+    "ROOM": {
+      "NONE": "Senza sala",
+      "UNNAMED": "Sala senza nome"
+    },
+    "WEEKDAY_PROFILE": {
+      "NOTE": "Media dei giorni con vendite: i giorni senza vendite sono chiusure e non entrano nelle medie.",
+      "DAYS": "Giorni contati",
+      "AVERAGE_REVENUE": "Venduto medio",
+      "AVERAGE_SALES": "Vendite medie"
+    },
+    "ANOMALIES": {
+      "NOTE": "Un giorno è anomalo quando vende oltre il ±{threshold} rispetto alla media dello stesso giorno della settimana nel periodo. Servono almeno {days} giorni di quel tipo con vendite.",
+      "EXPECTED": "Atteso",
+      "DEVIATION": "Scostamento",
+      "EMPTY": "Nessun giorno anomalo nel periodo"
+    },
+    "PLACES_SCATTER": {
+      "NOTE": "Ogni punto è un punto vendita: più a destra ha più vendite, più in alto ha lo scontrino medio più alto. Le linee sono le mediane.",
+      "REVENUE": "Venduto: {value}",
+      "MEDIAN_SALES": "Mediana delle vendite: {value}",
+      "MEDIAN_TICKET": "Mediana dello scontrino medio: {value}",
+      "TRUNCATED": "I punti vendita sono più di 1000: quelli oltre i primi 1000 non sono nel grafico."
+    },
+    "ITEMS_PER_SALE": {
+      "CHANGE": "Variazione",
+      "REFERENCE": "Confronto"
+    },
+    "SEASONALITY": {
+      "SUBTITLE": "Ultimi 12 mesi e stessi mesi dell'anno prima",
+      "NOTE": "Il periodo dei filtri non si applica: si leggono sempre gli ultimi 12 mesi, solo per i punti vendita scelti.",
+      "PARTIAL": "Il mese in corso è confrontato fino allo stesso giorno e alla stessa ora dell'anno prima (fino alle {time}).",
+      "IN_PROGRESS": "{month} (in corso)",
+      "CURRENT": "Ultimi 12 mesi",
+      "PREVIOUS": "Anno prima",
+      "CHANGE": "Variazione",
+      "EMPTY_TITLE": "Nessun dato per la stagionalità",
+      "EMPTY_MESSAGE": "Non ci sono vendite negli ultimi 12 mesi né negli stessi mesi dell'anno prima."
+    },
+    "CATEGORY_SLOTS": {
+      "NOTE": "Il venduto di ogni categoria in ogni fascia oraria, con la quantità sotto: più il colore è intenso, più la casella ha venduto. Le vendite fuori da ogni fascia sono in fondo.",
+      "QUANTITY": "Qtà {value}"
+    },
+    "PRODUCTS_BY_PLACE": {
+      "NOTE": "I primi {limit} prodotti per venduto. In ogni casella il venduto del prodotto nel punto vendita e, sotto, la sua quota sul venduto del prodotto: più il colore è intenso, più quel punto vendita pesa sul prodotto. Un trattino indica che il prodotto non è stato venduto.",
+      "TRUNCATED": "I punti vendita sono più di {count}: sono mostrati i {count} che hanno venduto di più.",
+      "CSV_SHARE": "Quota sul venduto del prodotto"
+    },
+    "PRICE_TREND": {
+      "NOTE": "I primi {limit} prodotti per venduto. Il prezzo medio è il venduto diviso per la quantità, IVA inclusa e dopo gli sconti. Nel grafico un periodo senza vendite è un'interruzione della linea.",
+      "CUT": "La serie è stata ridotta per contenere il numero di punti: restringi il periodo per vederla intera.",
+      "AVERAGE": "Prezzo medio",
+      "FIRST": "Primo prezzo",
+      "LAST": "Ultimo prezzo",
+      "CHANGE": "Variazione",
+      "TREND": "Andamento",
+      "SPARK": "Prezzo medio di {product} nel periodo",
+      "CSV_PRICES": "Prezzo medio per periodo"
+    },
+    "STOPPED_PRODUCTS": {
+      "NOTE": "Prodotti venduti nel periodo precedente ({days}) e non in quello scelto. Il periodo precedente ha la stessa durata di quello scelto; i filtri sui punti vendita e sulle ore valgono, il filtro Categoria no.",
+      "STOPPED": "Prodotti fermi",
+      "WAS_SELLING": "Venduto che facevano",
+      "SOLD_PRODUCTS": "Prodotti venduti nel periodo",
+      "TRUNCATED": "I prodotti fermi sono più di 200: sono mostrati i primi 200 per venduto.",
+      "REVENUE": "Venduto prec.",
+      "QUANTITY": "Quantità prec.",
+      "SALES": "Vendite prec.",
+      "LAST": "Ultima vendita",
+      "EMPTY": "Nessun prodotto fermo",
+      "EMPTY_NO_HISTORY": "Nel periodo precedente non ci sono vendite di prodotti con cui confrontare."
+    },
+    "CATEGORY_ATTACH": {
+      "NOTE": "Lette {sales} vendite. Ogni riga è una categoria: nelle colonne, la quota delle vendite con quella categoria che contengono anche l'altra (più il colore è intenso, più la quota è alta). Il filtro Categoria non si applica. Le coppie sotto hanno almeno {min} vendite insieme.",
+      "TRUNCATED": "Le categorie sono più di 30 (o le coppie più di 50): sono mostrate le più presenti nelle vendite.",
+      "CORNER": "Delle vendite con… hanno anche…",
+      "SALES": "Vendite con la categoria",
+      "PAIRS": "Le coppie più forti",
+      "NO_PAIRS": "Nessuna coppia con almeno {min} vendite insieme.",
+      "FROM": "Delle vendite con",
+      "TO": "hanno anche",
+      "TOGETHER": "Vendite insieme",
+      "ATTACH": "Quota",
+      "LIFT": "Lift",
+      "EMPTY": "Servono almeno due categorie nelle vendite per vedere gli abbinamenti",
+      "CSV_SHARE": "Quota sul totale delle vendite"
+    },
+    "PRODUCT_PAIRS": {
+      "NOTE": "Lette {sales} vendite e i {products} prodotti presenti nel maggior numero di vendite. Sono elencate le coppie con almeno {min} vendite insieme. Il lift dice quanto più spesso i due prodotti si vendono insieme rispetto al caso (1 è il caso). Il filtro Categoria non si applica.",
+      "TRUNCATED": "Le coppie sono più di 100: sono mostrate le prime 100 per vendite insieme.",
+      "PRODUCT_A": "Prodotto A",
+      "PRODUCT_B": "Prodotto B",
+      "TOGETHER": "Vendite insieme",
+      "SUPPORT": "Supporto",
+      "CONFIDENCE_AB": "Confidenza A→B",
+      "CONFIDENCE_BA": "Confidenza B→A",
+      "LIFT": "Lift",
+      "EMPTY": "Nessuna coppia con almeno {min} vendite insieme"
+    },
+    "TODAY_PACE": {
+      "AVERAGE": "Media delle ultime 4 settimane",
+      "AVERAGE_UNTIL": "Media delle ultime 4 settimane fino alle {time}",
+      "ON_DAYS": "{text} su {days} giorni",
+      "ON_ONE_DAY": "{text} su 1 giorno",
+      "NO_HISTORY": "Nessuno storico per il confronto",
+      "PROJECTION": "Fine giornata stimata:",
+      "SERIES": "Media delle ultime 4 settimane",
+      "EMPTY_TITLE": "Nessun dato per oggi",
+      "EMPTY_MESSAGE": "Non ci sono vendite da mostrare per il giorno in corso."
+    },
+    "SPARK": {
+      "HOUR": "{measure} per ora",
+      "DAY": "{measure} per giorno",
+      "WEEK": "{measure} per settimana",
+      "MONTH": "{measure} per mese",
+      "REFERENCE": "con il riferimento tratteggiato"
+    },
     "SALES": {
       "TITLE": "Vendite",
       "TABS": "Viste delle vendite",
@@ -6327,14 +7654,17 @@
         "daily": "Giornaliero",
         "types": "Tipo documento",
         "payments": "Tipi di pagamento",
-        "discounts": "Sconti"
+        "discounts": "Sconti",
+        "seasonality": "Stagionalità",
+        "rooms": "Sale e coperti"
       },
       "REPORT_TITLE": {
         "PLACES": "Vendite per punto vendita",
         "DAILY": "Vendite giornaliere",
         "TYPES": "Vendite per tipo documento",
         "PAYMENTS": "Vendite per tipo di pagamento",
-        "DISCOUNTS": "Sconti e maggiorazioni"
+        "DISCOUNTS": "Sconti e maggiorazioni",
+        "ROOMS": "Vendite e coperti per sala"
       }
     },
     "SECTION": {
@@ -6365,6 +7695,21 @@
       "SHARE_TIME_NOTE": "Ogni giorno, settimana o mese vale 100%: le aree mostrano la quota di ciascuna voce. Un periodo senza importi non ha area.",
       "DISCOUNTS_BY_OPERATOR": "Sconti per operatore",
       "DAY_CALENDAR": "Calendario del venduto",
+      "WEEKDAY_PROFILE": "Giorno medio della settimana",
+      "ANOMALIES": "Giorni anomali",
+      "PLACES_SCATTER": "Dispersione dei punti vendita",
+      "ITEMS_PER_SALE": "Articoli per scontrino",
+      "TYPE_SHARE_TIME": "Tipi documento nel tempo",
+      "CATEGORY_SLOTS": "Categorie per fascia oraria",
+      "PRODUCTS_BY_PLACE": "Prodotti per punto vendita",
+      "PRICE_TREND": "Prezzo medio di vendita nel tempo",
+      "STOPPED_PRODUCTS": "Prodotti fermi",
+      "CATEGORY_ATTACH": "Abbinamento tra categorie",
+      "PRODUCT_PAIRS": "Prodotti venduti insieme",
+      "SEASONALITY": "Stagionalità del venduto",
+      "BY_ROOM": "Venduto e coperti per sala",
+      "COVERS_BY_SLOT": "Coperti per fascia oraria",
+      "ROOM_SLOT": "Sala e fascia oraria",
       "DAY_CALENDAR_NOTE": "Un riquadro per giorno, una colonna per settimana: più il colore è intenso, più il giorno ha venduto. I giorni senza vendite valgono 0.",
       "METHODS_NOTE": "I metodi sono gli importi incassati al momento della vendita, al lordo dei resi.",
       "SPECIFIC": "Pagamenti specifici",
@@ -6409,6 +7754,21 @@
       "DEPARTMENTS_NOTE": "Solo le righe dei prodotti a prezzo libero.",
       "REVENUE_BY_OPERATOR": "Venduto per operatore",
       "OPERATOR_PLACE": "Operatore e punto vendita",
+      "OPERATOR_HOUR": "Operatori per ora",
+      "TIPS_TIME": "Mance nel tempo",
+      "LOGS_TIME": "Registri di modifica nel tempo",
+      "UNPAID_TIME": "Non pagato nel tempo",
+      "UNPAID_PLACE": "Non pagato per punto vendita",
+      "UNPAID_OPERATOR": "Non pagato per operatore",
+      "ANOMALIES_TIME": "Anomalie di pagamento nel tempo",
+      "ANOMALIES_PLACE": "Anomalie di pagamento per punto vendita",
+      "ANOMALIES_OPERATOR": "Anomalie di pagamento per operatore",
+      "DOCUMENTS_TIME": "Note di credito e fatture differite nel tempo",
+      "DOCUMENTS_PLACE": "Note di credito e fatture differite per punto vendita",
+      "DOCUMENTS_NOTE": "Sono documenti fiscali, non vendite: non si sommano né si sottraggono al venduto.",
+      "COMMISSION_SIMULATOR": "Simulatore delle commissioni POS",
+      "DELIVERY_USERS": "Fattorini",
+      "ORDER_TYPE_HOUR": "Tipo d'ordine per ora",
       "ATTENTION": "Operatori da guardare",
       "ATTENTION_NOTE": "Per ogni operatore e punto vendita si confrontano alcuni rapporti con gli stessi rapporti dell'intero punto vendita: storni, vendite annullate, prodotti e tavoli cancellati dopo l'invio, tavoli cancellati dopo il preconto (sul venduto dell'operatore) e sconti (sul venduto al lordo degli sconti); lo scontrino medio si confronta con quello del punto vendita. Un indicatore è segnalato quando il rapporto dell'operatore è più del doppio di quello del punto vendita (lo scontrino medio quando è meno della metà o più del doppio), solo con almeno 20 vendite nel periodo: gli operatori con meno vendite sono elencati in grigio e non sono mai segnalati. Gli operatori nascosti dalle statistiche sono sommati in una riga. Una segnalazione è un invito a guardare, non una prova di scorrettezza.",
       "OPERATORS_NOTE": "I metodi di pagamento sono gli importi incassati al lordo dei resi; il venduto è al netto. Gli operatori nascosti dalle statistiche sono sommati in una riga.",
@@ -6429,7 +7789,8 @@
       "WINS_NOTE": "Il saldo è il venduto dei giochi meno le vincite pagate. Le vincite sono datate quando sono pagate; \"Vincita senza gioco\" sono quelle senza un gioco indicato. Un punto vendita TGM secondario compare con il proprio nome, come nei dati.",
       "WINS_CUT": "Le righe dei prodotti sono troppe per essere mostrate tutte: alcuni giochi possono mancare dall'elenco, ma i totali sono completi.",
       "WINS_BY_GAME": "Vincite per gioco",
-      "SOLD_BY_TYPE": "Venduto per tipo di prodotto"
+      "SOLD_BY_TYPE": "Venduto per tipo di prodotto",
+      "UNPAID_NOTE": "Il non riscosso è la parte del venduto non ancora pagata (a credito o sospesa): è registrato tra i pagamenti ma non è un incasso."
     },
     "SUMMARY": {
       "ITEM": "Voce",
@@ -6464,6 +7825,11 @@
         "pickup": "Ritiro",
         "eatHere": "Consumo sul posto",
         "deliveryOther": "Altra consegna"
+      },
+      "orderType": {
+        "delivery": "Consegna a domicilio",
+        "pickup": "Ritiro",
+        "eatHere": "Consumo sul posto"
       },
       "weekday": {
         "1": "Lunedì",
@@ -6555,6 +7921,8 @@
       "device": "Dispositivo",
       "posTerminal": "Terminale POS",
       "timeSlot": "Fascia oraria",
+      "room": "Sala",
+      "itemsPerSale": "Articoli per scontrino",
       "weekday": "Giorno",
       "specificPayment": "Pagamento specifico",
       "specificPaymentAmount": "Incassato",
@@ -6603,7 +7971,18 @@
       "mainShare": "% sul totale",
       "mainChange": "Δ %",
       "averageElectronic": "Importo medio",
-      "discountRate": "Tasso di sconto"
+      "discountRate": "Tasso di sconto",
+      "unpaidShare": "% non riscosso",
+      "anomalyShare": "% anomalie",
+      "paymentAnomalies": "Anomalie di pagamento",
+      "deliveryUser": "Fattorino",
+      "orderType": "Tipo d'ordine",
+      "logQuantityChanges": "Quantità modificate",
+      "logPriceChanges": "Prezzi modificati",
+      "logDeletedProductsSentCount": "Prodotti cancellati dopo l'invio",
+      "logDeletedProductsUnsentCount": "Prodotti cancellati prima dell'invio",
+      "logDeletedTablesSentCount": "Tavoli cancellati dopo l'invio",
+      "logDeletedTablesUnsentCount": "Tavoli cancellati prima dell'invio"
     },
     "PAYMENTS": {
       "TITLE": "Pagamenti",
@@ -6611,12 +7990,16 @@
       "TAB": {
         "methods": "Metodi di pagamento",
         "invoices": "Fatture",
-        "terminals": "Terminali POS"
+        "terminals": "Terminali POS",
+        "unpaid": "Non pagato e anomalie",
+        "documents": "Note di credito e differite"
       },
       "REPORT_TITLE": {
         "METHODS": "Pagamenti per metodo",
         "INVOICES": "Pagamenti delle fatture elettroniche",
-        "TERMINALS": "Pagamenti per terminale POS"
+        "TERMINALS": "Pagamenti per terminale POS",
+        "UNPAID": "Non pagato e anomalie di pagamento",
+        "DOCUMENTS": "Note di credito e fatture differite"
       }
     },
     "DEVICES": {
@@ -6625,7 +8008,13 @@
     },
     "CHANNELS": {
       "TITLE": "Canali",
-      "REPORT_TITLE": "Vendite per canale"
+      "TABS": "Viste dei canali",
+      "TAB": {
+        "mix": "Mix d'ordine",
+        "delivery": "Consegne"
+      },
+      "REPORT_TITLE": "Vendite per canale",
+      "REPORT_TITLE_DELIVERY": "Consegne per fattorino e tipo d'ordine"
     },
     "TIME_SLOTS": {
       "TITLE": "Fasce orarie",
@@ -6649,7 +8038,8 @@
       }
     },
     "HEATMAP": {
-      "MEASURE": "Misura della mappa"
+      "MEASURE": "Misura della mappa",
+      "FEW_DAYS": "Il periodo ha {days} giorni: ogni giorno della settimana è letto una volta o poche volte, i valori della mappa sono poco rappresentativi."
     },
     "INVOICE_METHOD": {
       "NONE": "Non indicata"
@@ -6665,6 +8055,26 @@
       "NONE": "Senza terminale",
       "UNNAMED": "Terminale {id}",
       "UNNAMED_FILE": "Terminale senza nome"
+    },
+    "DELIVERY_USER": {
+      "NONE": "Senza fattorino"
+    },
+    "ORDER_TYPE": {
+      "NONE": "Senza tipo"
+    },
+    "HOUR_MATRIX": {
+      "SALES": "{value} vendite",
+      "OPERATOR_NOTE": "Il venduto di ogni operatore in ogni ora, con il numero di vendite sotto: più il colore è intenso, più la casella ha venduto. Le ore partono dall'apertura del primo punto vendita; gli operatori nascosti dalle statistiche sono sommati in una riga.",
+      "ORDER_TYPE_NOTE": "Il venduto di ogni tipo d'ordine in ogni ora, con il numero di vendite sotto: più il colore è intenso, più la casella ha venduto. Il tipo è quello scritto sulla consegna: le vendite che non lo indicano sono in «Senza tipo»."
+    },
+    "COMMISSION": {
+      "FIELD": "Commissione %",
+      "HINT": "Da 0 a 10, fino a due decimali (virgola o punto)",
+      "INVALID": "Inserisci una percentuale da 0 a 10, con al massimo due decimali.",
+      "NOTE": "Stima: la percentuale non viene salvata",
+      "TURNOVER": "Transato elettronico",
+      "COMMISSION": "Commissione stimata",
+      "NET": "Netto stimato"
     },
     "PARTIAL": "parziale",
     "CATEGORY": {
@@ -6696,7 +8106,8 @@
         "margins": "Margini",
         "growth": "Crescita e calo",
         "kind": "Tipo",
-        "departments": "Reparti"
+        "departments": "Reparti",
+        "baskets": "Abbinamenti e prodotti fermi"
       },
       "FILTER": "Categoria",
       "ALL": "Tutte le categorie",
@@ -6707,7 +8118,8 @@
         "MARGINS": "Margini dei prodotti",
         "GROWTH": "Crescita e calo dei prodotti",
         "KIND": "Vendite per tipo di prodotto",
-        "DEPARTMENTS": "Vendite a prezzo libero per reparto"
+        "DEPARTMENTS": "Vendite a prezzo libero per reparto",
+        "BASKETS": "Abbinamenti e prodotti fermi"
       }
     },
     "OPERATORS": {
@@ -6731,7 +8143,8 @@
         "SENT_PRODUCTS": "Prodotti inviati per operatore e prodotto",
         "SENT_CATEGORIES": "Prodotti inviati per operatore e categoria",
         "TIPS": "Mance per operatore",
-        "ATTENTION": "Operatori da guardare"
+        "ATTENTION": "Operatori da guardare",
+        "LOGS": "Registri di modifica nel tempo"
       }
     },
     "PRODUCT": {
@@ -6745,6 +8158,16 @@
       "TAB": {
         "customers": "Clienti",
         "places": "Clienti e punti vendita"
+      },
+      "CRM_SUMMARY": {
+        "TITLE": "Riassunto del CRM",
+        "OPEN": "Apri il CRM",
+        "HOURS": "Il CRM lavora su giornate intere e non può leggere le ore scelte nei filtri: togli l'ora di inizio e di fine per vedere il riassunto.",
+        "EMPTY": "Nessuna vendita nel periodo: non c'è nulla da ripartire tra clienti identificati e non.",
+        "REVENUE_NOTE": "dell'incasso ha un cliente identificato",
+        "OF_SALES": "{identified} vendite su {total}",
+        "TREND_TITLE": "Quota dell'incasso per mese",
+        "TREND": "Quota dell'incasso con cliente identificato, mese per mese, nei {months} mesi del periodo"
       },
       "FIGURE": {
         "REVENUE": "Venduto con cliente",
@@ -6773,8 +8196,11 @@
         "TREND": "Tabacchi, giochi e monopolio nel tempo"
       },
       "TREND": {
-        "TITLE": "Andamento nel tempo",
-        "NOTE": "La granularità (giorno, settimana, mese) si sceglie nella barra dei filtri. Il saldo è il venduto dei prodotti di tipo gioco meno le vincite pagate, come nella scheda «Giochi e vincite»; il venduto per tipologia segue invece la categoria dei prodotti.",
+        "FIGURES": "Totali del periodo",
+        "ITEM": "Voce",
+        "AMOUNT": "Importo",
+        "PERIOD": "Periodo",
+        "NOTE": "La granularità (giorno, settimana, mese) si sceglie nelle schede dei grafici. Il saldo è il venduto dei prodotti di tipo gioco meno le vincite pagate, come nella scheda «Giochi e vincite»; il venduto per tipologia segue invece la categoria dei prodotti.",
         "TRUNCATED": "Le righe sono state tagliate al limite: il periodo può essere incompleto.",
         "BY_KIND": "Venduto per tipologia",
         "GAMES": "Venduto, vincite e saldo dei giochi",
@@ -6819,6 +8245,7 @@
       "PLACES": "Per punto vendita",
       "DAYS": "Per giorno",
       "UNKNOWN": "(sconosciuto)",
+      "SUBJECT": "Riferito a",
       "NONE": "Non indicato",
       "ROOM_NONE": "Senza sala",
       "ROOM_DELETED": "Sala eliminata",
@@ -6979,6 +8406,7 @@
       "DAYS_NOTE": "I giorni dei due periodi sono allineati per numero: il giorno 1 è il primo di ciascun periodo.",
       "TOP_A": "I primi 10 di A, con B accanto",
       "ONLY_B": "Nei primi 10 di B ma non in quelli di A",
+      "TRUNCATED": "Il server ha letto al massimo {limit} righe per periodo: le ultime potrebbero mancare.",
       "UNNAMED_PRODUCT": "Prodotto eliminato",
       "UNNAMED_DEPARTMENT": "Reparto eliminato",
       "WATERFALL": {
@@ -7033,7 +8461,12 @@
       "FLAGGED": "Operatori da guardare",
       "FLAGGED_DETAIL": "con almeno un indicatore segnalato",
       "NO_SALES_NOTE": "{count} righe sono di operatori che nel periodo hanno cancellazioni ma nessuna vendita in quel punto vendita: si vedono gli importi, senza percentuale, e non sono segnalate.",
-      "TRUNCATED": "Alcune risposte superano le 1000 righe: le righe oltre le prime 1000 non sono elencate (le medie dei punti vendita le comprendono, se la loro risposta è completa)."
+      "TRUNCATED": "Alcune risposte superano le 1000 righe: le righe oltre le prime 1000 non sono elencate (le medie dei punti vendita le comprendono, se la loro risposta è completa).",
+      "TABLE_TITLE": "Operatori per punto vendita",
+      "CSV": {
+        "PLACE": "{name} del punto vendita",
+        "FLAGS": "Indicatori da guardare"
+      }
     },
     "SERIES": {
       "MOVING_AVERAGE": "Media mobile a {days} giorni",
@@ -7062,7 +8495,14 @@
       "REST_ONLY": "Altri prodotti non elencati",
       "TRUNCATED": "I prodotti sono più di 1000: i primi 1000 sono elencati uno a uno, gli altri sono sommati in una riga di classe C e il loro numero non è contato esattamente.",
       "EXCLUDED": "{count} prodotti esclusi dall’analisi perché senza costo o con costo parziale ({share} del venduto).",
-      "NEGATIVES": "{count} prodotti con margine negativo sono elencati in fondo, senza classe."
+      "NEGATIVES": "{count} prodotti con margine negativo sono elencati in fondo, senza classe.",
+      "PARETO_TITLE": "Curva di Pareto",
+      "RANKING_TITLE": "Classifica ABC dei prodotti",
+      "CSV": {
+        "PRODUCTS": "Prodotti",
+        "PRODUCTS_SHARE": "Quota dei prodotti (%)",
+        "MEASURE_SHARE": "Quota del {name} (%)"
+      }
     },
     "MARGINS": {
       "MARGINALITY": "Marginalità",
@@ -7088,7 +8528,8 @@
       "TRUNCATED": "La classifica considera solo i primi 1000 prodotti di ciascun periodo per venduto: i prodotti oltre non sono confrontati.",
       "OFF_TITLE": "Serve il confronto con un altro periodo",
       "OFF_MESSAGE": "Il confronto è disattivato: attivalo per vedere quali prodotti sono cresciuti o calati rispetto al periodo precedente.",
-      "TURN_ON": "Attiva il confronto"
+      "TURN_ON": "Attiva il confronto",
+      "CSV_CHANGE": "Variazione (%)"
     }
   },
   "CRM": {
@@ -7573,5 +9014,1388 @@
       "OVERLAP": "Un tag non può essere aggiunto e tolto insieme.",
       "RESULT": "Clienti modificati: {applied}. Non trovati: {notFound}. Lasciati invariati perché supererebbero 50 tag manuali: {skipped}."
     }
+  },
+  "SEARCH": {
+    "BOX": {
+      "OPEN": "Cerca",
+      "PLACEHOLDER": "Cerca…",
+      "TITLE": "Cerca nel backoffice",
+      "INPUT_LABEL": "Cerca una pagina, un’azione o un dato",
+      "INPUT_PLACEHOLDER": "Cerca una pagina, un’azione o un dato…",
+      "LIST": "Risultati della ricerca",
+      "SECTION": {
+        "FUNCTIONS": "Funzioni",
+        "MANUAL": "Manuale",
+        "PRODUCTS": "Prodotti",
+        "CONTACTS": "Contatti",
+        "FIDELITY_CARDS": "Carte fedeltà",
+        "COMPANIES": "Aziende",
+        "PLACES": "Punti vendita",
+        "USERS": "Utenti",
+        "GROUPS": "Gruppi",
+        "DEALERS": "Dealer"
+      },
+      "SEE_ALL": "Vedi tutti",
+      "DATA": {
+        "LOADING": "Cerco nei dati…",
+        "RATE_LIMITED": "Troppe ricerche: riprova tra poco",
+        "UNAVAILABLE": "Ricerca nei dati non disponibile",
+        "PARTIAL": "Alcuni risultati non sono arrivati in tempo"
+      },
+      "HELP_OPEN": "Aiuto sulla ricerca",
+      "HELP": "Scrivi dove vuoi andare, cosa vuoi fare o il nome o il codice di un dato da trovare.",
+      "EXAMPLES": "Per esempio: «nuovo prodotto», «statistiche vendite», «come creo un cliente», il nome di un prodotto o una partita IVA.",
+      "NO_RESULTS": "Nessun risultato per «{query}»",
+      "RESULTS_NONE": "Nessun risultato",
+      "RESULTS_ONE": "1 risultato",
+      "RESULTS_OTHER": "{count} risultati"
+    },
+    "NEW_CUSTOMER": "Nuovo gruppo (procedura guidata)",
+    "CREATE": {
+      "PLATFORM_USER": "Nuovo utente della piattaforma"
+    },
+    "ACTION": {
+      "USERS_DELETE": "Eliminare definitivamente un utente",
+      "PLACES_TRASH": "Mettere nel cestino o eliminare un punto vendita",
+      "CATALOG_IMPORT": "Importare il catalogo",
+      "CONTACTS_IMPORT": "Importare i contatti",
+      "CARDS_IMPORT": "Importare le carte fedeltà"
+    },
+    "PARENT": {
+      "GROUP_SETTINGS": "Impostazioni del gruppo"
+    },
+    "HINT": {
+      "NEW_BUTTON": "Apri la pagina e usa il pulsante «Nuovo»",
+      "IN_PRODUCT": "Si trova nella scheda di un prodotto",
+      "IN_CATEGORY": "Si trova nella scheda di una categoria",
+      "IN_CONTACT": "Si trova nella scheda di un contatto",
+      "IN_USER": "Si trova nella scheda di un utente",
+      "IN_COMPANY": "Si trova nella scheda di un’azienda",
+      "IN_PLACE": "Si trova nella scheda di un punto vendita",
+      "IN_PLACE_SETTINGS": "Si trova nelle impostazioni di un punto vendita",
+      "TABLE_STATES_CLEAR": "Apri l'elenco e usa il pulsante «Pulisci stato tavoli»",
+      "USERS_DELETE": "Si trova nel menu «Azioni» di un utente nel cestino",
+      "PLACES_TRASH": "Si trova nel menu «Azioni» di un punto vendita",
+      "IMPORT_PART": "Si trova nella parte «Importa» della pagina",
+      "DOCUMENTS_PASSIVE_UPLOAD": "Apri l'elenco e usa il pulsante «Carica fattura»",
+      "WAREHOUSE_LOAD_XML": "Apri il nuovo movimento, scheda «Carico», e usa «Importa da fattura elettronica»",
+      "ROOMS_LOG_EXPORT": "Apri il registro e usa il pulsante «Esporta CSV»"
+    }
+  },
+  "DOCUMENTS": {
+    "BACK": "Torna all'elenco",
+    "REFRESH": "Aggiorna",
+    "LOADING": "Caricamento del documento…",
+    "LOAD_ERROR": "Impossibile caricare i documenti",
+    "DETAIL_LOAD_ERROR": "Impossibile caricare il documento",
+    "NOT_FOUND": "Documento non trovato",
+    "DETAIL_PAGE_TITLE": "Documento",
+    "DETAIL_TITLE": "Documento {number}",
+    "NO_NUMBER": "senza numero",
+    "EMPTY": "Nessun documento",
+    "EMPTY_MESSAGE": "Nessun documento corrisponde ai filtri: cambia il periodo o togli un filtro.",
+    "OPEN_LABEL": "Apri il documento {number} di {customer}",
+    "SELECT_ALL": "Seleziona tutti i documenti della pagina",
+    "SELECT_ROW": "Seleziona il documento {number}",
+    "SELECTED": "{count} selezionati",
+    "DOWNLOADING": "Download in corso…",
+    "DOWNLOAD_CSV": "Scarica CSV",
+    "DOWNLOAD_ZIP": "Scarica XML selezionati (zip)",
+    "DOWNLOAD_XML": "Scarica XML",
+    "DOWNLOAD_FILE": "Scarica il file originale",
+    "ORDER": {
+      "LOGISTA": "Esporta per Logista",
+      "EXPORTING": "Esportazione in corso…",
+      "EXPORTED": "File per Logista scaricato.",
+      "EXPORTED_SKIPPED": "File per Logista scaricato. Le righe senza codice AAMS non sono nel file: {lines}.",
+      "NO_CODES": "Nessuna riga ha il codice AAMS: non c'è nulla da esportare. Aggiungi il codice ai prodotti e riprova.",
+      "LOAD": "Carica a magazzino",
+      "LOAD_TITLE": "Carica a magazzino l'ordine {number}",
+      "LOAD_MESSAGE": "La merce delle righe di prodotto entra in magazzino, con una causale di carico. L'operazione non si ripete e, dopo, l'ordine non si può più eliminare né modificare.",
+      "LOAD_CONFIRM": "Carica la merce",
+      "LOAD_DONE": "Merce caricata a magazzino.",
+      "CANCEL": "Torna indietro",
+      "STORAGE": "Magazzino",
+      "DEFAULT_STORAGE": "Predefinito (quello dell'ordine)",
+      "RULE": "Causale di carico",
+      "DEFAULT_RULE": "Predefinita",
+      "NEEDS_PLACES": "Non puoi leggere i punti vendita: la merce va nel magazzino predefinito dell'ordine.",
+      "NO_LINES": "L'ordine non ha righe di prodotto che si possano caricare a magazzino."
+    },
+    "DOWNLOAD": {
+      "NOT_FOUND": "Nessuno dei documenti ha una fattura elettronica da scaricare.",
+      "TOO_LARGE": "Troppi dati: restringi i filtri o seleziona meno documenti e riprova.",
+      "NOT_BUILDABLE": "Non è possibile costruire l'XML di questo documento: controlla le anomalie nel dettaglio.",
+      "TOO_MANY": "Troppe richieste, riprova tra poco."
+    },
+    "KIND": {
+      "INVOICE": {
+        "TITLE": "Fatture",
+        "HINT": "Le fatture elettroniche emesse dal gruppo, con lo stato di invio al sistema di interscambio.",
+        "NEW": "Nuova fattura"
+      },
+      "CREDIT_NOTE": {
+        "TITLE": "Note di credito",
+        "HINT": "Le note di credito elettroniche, con lo stato di invio.",
+        "NEW": "Nuova nota di credito"
+      },
+      "DELIVERY": {
+        "TITLE": "DDT",
+        "HINT": "I documenti di trasporto emessi dal gruppo.",
+        "NEW": "Nuovo DDT"
+      },
+      "ESTIMATE": {
+        "TITLE": "Preventivi",
+        "HINT": "I preventivi fatti ai clienti.",
+        "NEW": "Nuovo preventivo"
+      },
+      "PROFORMA": {
+        "TITLE": "Proforma",
+        "HINT": "Le fatture proforma, senza valore fiscale.",
+        "NEW": "Nuova proforma"
+      },
+      "CUSTOMER_ORDER": {
+        "TITLE": "Ordini cliente",
+        "HINT": "Gli ordini ricevuti dai clienti, con il loro stato.",
+        "NEW": "Nuovo ordine ricevuto"
+      },
+      "ORDER": {
+        "TITLE": "Ordini fornitore",
+        "HINT": "Gli ordini fatti ai fornitori, con il loro stato.",
+        "NEW": "Nuovo ordine fornitore"
+      },
+      "PASSIVE_INVOICE": {
+        "TITLE": "Fatture passive",
+        "HINT": "Le fatture ricevute dai fornitori, registrate dal file XML."
+      }
+    },
+    "KIND_COUNTERPART": {
+      "CUSTOMER": "Cliente",
+      "SUPPLIER": "Fornitore"
+    },
+    "COLUMN": {
+      "SELECT": "Seleziona",
+      "NUMBER": "Numero",
+      "DATE": "Data",
+      "DOCUMENT_TYPE": "Tipo documento",
+      "CUSTOMER": "Cliente",
+      "SUPPLIER": "Fornitore",
+      "COMPANY": "Azienda",
+      "TOTAL": "Totale",
+      "STATUS": "Stato",
+      "XML": "XML",
+      "TYPE": "Tipo",
+      "OPERATOR": "Operatore"
+    },
+    "FILTER": {
+      "SEARCH": "Cerca",
+      "SEARCH_HINT": "Numero, nome del cliente o altro testo",
+      "FROM": "Dal",
+      "TO": "Al",
+      "COMPANY": "Azienda",
+      "ALL_COMPANIES": "Tutte le aziende",
+      "PLACE": "Punto vendita",
+      "ALL_PLACES": "Tutti i punti vendita",
+      "CUSTOMER": "Cliente",
+      "SUPPLIER": "Fornitore",
+      "ALL_CONTACTS": "Tutti",
+      "CLEAR_CONTACT": "Togli il filtro",
+      "NUMBER": "Numero",
+      "PREFIX_SUFFIX": "Prefisso o suffisso",
+      "TOTAL_MIN": "Totale da",
+      "TOTAL_MAX": "Totale fino a",
+      "DOCUMENT_TYPE": "Tipo documento",
+      "ALL_TYPES": "Tutti i tipi",
+      "SEND_STATUS": "Stato di invio",
+      "ALL_STATUSES": "Tutti gli stati",
+      "HAS_CREDIT_NOTE": "Con nota di credito",
+      "INVOICED": "Fatturazione",
+      "ALL_INVOICED": "Tutti",
+      "INVOICED_YES": "Fatturati",
+      "INVOICED_NO": "Non fatturati",
+      "ORDER_STATUS": "Stato dell'ordine",
+      "ALL_ORDER_STATUSES": "Tutti gli stati"
+    },
+    "PERIOD": {
+      "ORDER": "La data iniziale è dopo quella finale.",
+      "TOO_LONG": "Il periodo può durare al massimo un anno."
+    },
+    "TAB": {
+      "LABEL": "Elenco dei documenti",
+      "ALL": "Tutti",
+      "ERRORS": "Errori",
+      "ERRORS_HINT": "Qui trovi solo i documenti il cui invio non è riuscito.",
+      "ALL_GROUPS": "Vedi quelli di tutti i gruppi"
+    },
+    "INDICATOR": {
+      "CREDIT_NOTE": "Con nota di credito",
+      "INVOICED": "Fatturato",
+      "NOT_INVOICED": "Non fatturato",
+      "ORDER_STATUS": "Stato {status}",
+      "DOWNLOADED": "Scaricato",
+      "MOVEMENT_CREATED": "Movimento creato",
+      "QUEUE_ERROR": "Errore in coda"
+    },
+    "SEND_STATUS": {
+      "NONE": "Nessun invio",
+      "OTHER": "Stato non riconosciuto",
+      "NOTQUEUED": "Non in coda",
+      "QUEUED": "In coda",
+      "TAKINGCHARGE": "In carico",
+      "SENT": "Inviata",
+      "PROCESSINGERROR": "Errore di elaborazione",
+      "REJECTED": "Rifiutata",
+      "DELIVERED": "Consegnata",
+      "NOTDELIVERED": "Non consegnata",
+      "DELIVERYIMPOSSIBLE": "Consegna impossibile",
+      "ACCEPTED": "Accettata",
+      "REFUSED": "Rifiutata dal destinatario",
+      "EFFECTIVEDATE": "Decorrenza dei termini",
+      "VALIDATIONERROR": "Errore di validazione",
+      "MANUALLY": "Gestita manualmente"
+    },
+    "SECTION": {
+      "MAIN": "Dati del documento",
+      "LINES": "Righe",
+      "VAT": "Riepilogo IVA",
+      "TOTALS": "Totali",
+      "PAYMENTS": "Pagamenti",
+      "TRANSPORT": "Trasporto",
+      "ORDERS": "Ordini di acquisto",
+      "LINKS": "Collegamenti",
+      "SEND": "Invio",
+      "NOTE": "Note",
+      "PASSIVE": "Fattura passiva"
+    },
+    "VAT": "P. IVA {vat}",
+    "LINE": {
+      "NUMBER": "N.",
+      "DESCRIPTION": "Descrizione",
+      "QUANTITY": "Quantità",
+      "NET_PRICE": "Prezzo netto",
+      "DISCOUNT": "Sconto",
+      "TAX": "IVA",
+      "NET_TOTAL": "Imponibile",
+      "GROSS_TOTAL": "Totale riga"
+    },
+    "NO_LINES": "Il documento non ha righe.",
+    "LINES_TRUNCATED": "Le righe sono più di quelle mostrate: ne vedi {count}.",
+    "TOTALS": {
+      "TAXABLE": "Imponibile",
+      "TAX": "IVA",
+      "TOTAL": "Totale",
+      "WITHOUT_DISCOUNT": "Imponibile senza sconto",
+      "DISCOUNT": "Sconto sul documento",
+      "SURCHARGE": "Maggiorazione sul documento",
+      "ADJUSTMENT_LINE": "{amount} ({percentage}%)"
+    },
+    "VAT_WITHOUT_ADJUSTMENT": "Il riepilogo IVA non tiene conto dello sconto o della maggiorazione sul documento: i totali sì.",
+    "SPLIT_PAYMENT": "Scissione dei pagamenti",
+    "PAYMENT_CONDITIONS": "Condizioni di pagamento: {code}",
+    "PAYMENT_LINE": "{method}: {amount}, scadenza {due}",
+    "ORDER_LINE": "Ordine {reference} del {date} (CUP {cup}, CIG {cig})",
+    "TRANSPORT": {
+      "CARRIER": "Vettore",
+      "MEANS": "Mezzo di trasporto",
+      "REASON": "Causale",
+      "PACKAGES": "Colli",
+      "GROSS_WEIGHT": "Peso lordo",
+      "STARTED": "Inizio del trasporto",
+      "TERMS": "Resa"
+    },
+    "PARTY": {
+      "NAME": "Denominazione",
+      "VAT": "Partita IVA",
+      "TAX_CODE": "Codice fiscale",
+      "ADDRESS": "Indirizzo",
+      "PEC": "PEC",
+      "RECIPIENT_CODE": "Codice destinatario"
+    },
+    "LINKS": {
+      "INVOICE": "Fattura collegata",
+      "FROM_DOCUMENT": "Creato da",
+      "DELIVERY": "DDT n. {position}",
+      "DOCUMENT": "{type} {number} del {date}",
+      "SALE": "Apri la vendita",
+      "SALE_PLAIN": "Collegato a una vendita",
+      "SALES": "Vendite collegate: {count}"
+    },
+    "SEND": {
+      "PROGRESSIVE": "Progressivo di invio",
+      "LAST_ERROR": "Ultimo errore dell'invio"
+    },
+    "ISSUES": {
+      "TITLE": "Anomalie del formato",
+      "NONE": "Nessuna anomalia.",
+      "NOT_BUILDABLE": "Non è stato possibile costruire l'XML di questo documento.",
+      "ERROR": "Errore",
+      "WARNING": "Avviso"
+    },
+    "ACTION": {
+      "RESEND": "Reinvia",
+      "MANUAL": "Gestita manualmente",
+      "RESET": "Togli fatturato",
+      "DELETE": "Elimina",
+      "RESEND_TITLE": "Reinviare la fattura {number}?",
+      "RESEND_MESSAGE": "La fattura {number} viene rimessa in coda e inviata di nuovo, così com'è.",
+      "RESEND_CONFIRM": "Reinvia",
+      "RESEND_DONE": "La fattura è stata rimessa in coda per l'invio.",
+      "MANUAL_TITLE": "Segnare la fattura {number} come gestita a mano?",
+      "MANUAL_MESSAGE": "La fattura {number} non viene più inviata dal sistema: la gestisci tu fuori dal cloud. Usalo solo se l'hai già inviata o la invierai in altro modo.",
+      "MANUAL_CONFIRM": "Segna come gestita",
+      "MANUAL_DONE": "La fattura è segnata come gestita manualmente.",
+      "RESET_TITLE": "Togliere il segno di fatturato a {number}?",
+      "RESET_MESSAGE": "Il documento {number} torna «non fatturato» e può essere fatturato di nuovo. La fattura già emessa non si cancella.",
+      "RESET_CONFIRM": "Togli fatturato",
+      "RESET_DONE": "Il segno di fatturato è stato tolto.",
+      "DELETE_TITLE": "Eliminare il documento {number}?",
+      "DELETE_MESSAGE": "Il documento {number} viene eliminato per sempre. Non si può annullare.",
+      "DELETE_PASSIVE_MESSAGE": "La fattura passiva {number} e il suo file vengono eliminati per sempre; la merce eventualmente caricata torna fuori dal magazzino. Non si può annullare.",
+      "DELETE_CONFIRM": "Elimina",
+      "DELETE_DONE": "Documento eliminato.",
+      "GO_BACK": "Torna indietro",
+      "REREADING": "Rileggo il documento…",
+      "STALE": "Il documento è stato modificato da qualcun altro dopo che l'hai aperto. Ho riletto la versione aggiornata: controlla e riprova.",
+      "UNCERTAIN": "Non so se l'operazione è andata a buon fine. Ho riletto il documento: controlla com'è adesso prima di riprovare.",
+      "CONFLICT": "Il documento non è in uno stato che permette questa operazione."
+    },
+    "CONFLICT": {
+      "QUEUE_INFLIGHT": "La fattura è in corso di invio: aspetta che finisca e riprova.",
+      "TYPE_NOTALLOWED": "Questo tipo di documento non permette l'operazione.",
+      "TYPE_NOTFISCAL": "Questo documento non è una fattura elettronica.",
+      "TYPE_FISCAL": "Una fattura elettronica non si può eliminare.",
+      "TYPE_PASSIVE": "Una fattura passiva si gestisce dal suo dettaglio.",
+      "STATUS_INVOICED": "Il documento è già fatturato.",
+      "STATUS_NOTINVOICED": "Il documento non è fatturato.",
+      "MOVEMENTCREATED_LOADED": "La merce è già stata caricata in magazzino: il documento non si può più eliminare né modificare.",
+      "SENDSTATUS_NOTRESENDABLE": "In questo stato la fattura non si può reinviare.",
+      "SENDSTATUS_MANUALLY": "La fattura è già segnata come gestita manualmente.",
+      "SALEID_MISSING": "Il documento non ha la vendita da cui nasce.",
+      "COMPANY_MISSING": "L'azienda del documento non esiste più.",
+      "COMPANY_NOHUB": "L'azienda non ha un account per la fatturazione elettronica.",
+      "COMPANY_HUBMISMATCH": "L'account di fatturazione dell'azienda è cambiato dopo l'emissione.",
+      "DOCUMENT_INCOMPLETE": "Al documento mancano dei dati: completalo e riprova."
+    },
+    "PASSIVE": {
+      "UPLOAD": "Carica fattura",
+      "UPLOAD_TITLE": "Carica una fattura passiva",
+      "PICK_HINT": "Scegli il file XML della fattura ricevuta (.xml oppure .xml.p7m). Prima di salvare vedrai un'anteprima: nulla viene registrato finché non confermi.",
+      "FILE": "File",
+      "FILE_EXTENSION": "Il file deve essere un XML (.xml o .xml.p7m).",
+      "FILE_EMPTY": "Il file è vuoto.",
+      "FILE_TOO_LARGE": "Il file è troppo grande: al massimo 5 MB.",
+      "FILE_FORMAT": "Il file non è una fattura elettronica leggibile (.xml o .xml.p7m).",
+      "FILE_KIND": "Tipo di file",
+      "READING": "Leggo il file…",
+      "ANOTHER_FILE": "Scegli un altro file",
+      "SUMMARY": "Riepilogo della fattura",
+      "INVOICE_NUMBER": "Numero della fattura",
+      "INVOICE_DATE": "Data della fattura",
+      "TAXABLE": "Imponibile",
+      "TAX": "IVA",
+      "SIGNATURE_NOT_VERIFIED": "Il file è firmato (.p7m): la firma non viene verificata dal cloud.",
+      "DUPLICATE": "Questa fattura è già registrata: non si può registrare due volte.",
+      "OPEN_DUPLICATE": "Apri la fattura già registrata",
+      "SUPPLIER": "Fornitore",
+      "VAT": "P. IVA {vat}",
+      "SUPPLIER_EXISTING": "Il fornitore esiste già: {name}.",
+      "SUPPLIER_NOT_FLAGGED": "Il contatto non è segnato come fornitore: lo diventerà con questa fattura.",
+      "SUPPLIER_AMBIGUOUS": "Più contatti hanno questa partita IVA: la fattura sarà collegata al primo trovato.",
+      "SUPPLIER_CREATE": "Il fornitore non esiste: verrà creato con i dati della fattura.",
+      "SUPPLIER_CANNOT_CREATE": "Il fornitore va creato, ma il tuo profilo non può creare contatti. Chiedi a chi può farlo.",
+      "SUPPLIER_NUMBER": "Codice presso il fornitore",
+      "SUPPLIER_WAS_CREATED": "Il fornitore è stato creato con questa fattura.",
+      "REGISTRATION": "Registrazione",
+      "PLACE": "Punto vendita",
+      "PLACE_HINT": "La fattura appartiene a un punto vendita dell'azienda a cui è intestata.",
+      "CHOOSE_PLACE": "Scegli il punto vendita",
+      "STOCK": "Magazzino",
+      "LOAD_STOCK": "Carica la merce nel magazzino",
+      "UNLOAD_STOCK": "Scarica la merce dal magazzino",
+      "STOCK_HINT": "Usa la quantità di ogni riga. Funziona per le righe con un prodotto abbinato.",
+      "STOCK_NEEDS_PLACES": "Per scegliere il magazzino serve il permesso di leggere i punti vendita.",
+      "STORAGE": "Magazzino",
+      "CHOOSE_STORAGE": "Scegli il magazzino",
+      "RULE": "Regola di magazzino",
+      "DEFAULT_RULE": "Regola di carico del gruppo",
+      "STOCK_DONE": "Merce caricata in magazzino",
+      "STOCK_NONE": "Magazzino non toccato",
+      "MATCHES": "Abbinamento dei prodotti",
+      "MATCHES_HINT": "Per ogni riga il prodotto proposto dal cloud (dal codice del fornitore o dal codice a barre). Puoi confermarlo, cambiarlo cercando nel catalogo o toglierlo: una riga senza prodotto resta libera.",
+      "LINES": "Righe della fattura",
+      "MATCH_LINE": "Riga {line}: {product}",
+      "MATCHED_PRODUCT": "prodotto abbinato",
+      "NO_MATCHES": "Nessun abbinamento.",
+      "PRODUCT_OF": "Prodotto della riga {line}",
+      "NO_PRODUCT": "Nessun prodotto",
+      "CLEAR_PRODUCT": "Togli il prodotto",
+      "FREE_LINE": "Riga libera",
+      "AMBIGUOUS": "Più prodotti: scegli",
+      "BY": {
+        "SUPPLIERCODE": "Dal codice del fornitore",
+        "BARCODE": "Dal codice a barre"
+      },
+      "REGISTER": "Registra la fattura",
+      "CANCEL": "Annulla",
+      "SAVE": "Salva",
+      "EDIT": "Modifica abbinamenti",
+      "EDIT_TITLE": "Abbinamenti della fattura {number}",
+      "EDIT_DONE": "Abbinamenti salvati.",
+      "REFUSED": "Il cloud ha rifiutato la richiesta. {detail}",
+      "FIX_FIELDS": "Correggi i campi segnalati e riprova.",
+      "FORBIDDEN": "Il tuo profilo non può registrare questa fattura (per esempio perché il fornitore va creato).",
+      "UNCERTAIN": "Non so se la fattura è stata registrata. Controlla nell'elenco prima di riprovare: se la ritrovi non registrarla di nuovo.",
+      "REFUSAL": {
+        "FILE_REQUIRED": "Scegli un file.",
+        "FILE_MULTIPLEINVOICES": "Il file contiene più fatture: carica un file per fattura.",
+        "FILE_DUPLICATE": "Questa fattura è già registrata.",
+        "CUSTOMER_NOTGROUPCOMPANY": "La fattura non è intestata a un'azienda del gruppo."
+      }
+    },
+    "EDITOR": {
+      "NEW": "Nuovo",
+      "NEW_PAGE_TITLE": "Nuovo documento",
+      "EDIT_PAGE_TITLE": "Modifica documento",
+      "EDIT_TITLE": "Modifica {number}",
+      "NOT_FOUND": "Documento non trovato",
+      "NOT_FOUND_MESSAGE": "Il documento non esiste o non è di questo tipo.",
+      "CREDIT_OF_INVOICE": "Nota di credito non modificabile",
+      "CREDIT_OF_INVOICE_MESSAGE": "Questa nota di credito viene da una fattura ma non ricorda cosa ha riaccreditato (è stata emessa prima di questo sistema): non si modifica, emettine una nuova dalla fattura.",
+      "NOT_EDITABLE": "Documento non modificabile",
+      "NOT_EDITABLE_MESSAGE": "In questo stato il documento non si può più modificare.",
+      "SOURCE_WRONG": "Documento di partenza non valido",
+      "SOURCE_WRONG_MESSAGE": "Da questo documento non si può emettere il documento richiesto.",
+      "SOURCE_INVOICED": "Documento già fatturato",
+      "SOURCE_INVOICED_MESSAGE": "Il documento di partenza è già stato fatturato.",
+      "SOURCE_INVALID": "Richiesta non valida",
+      "SOURCE_INVALID_MESSAGE": "I documenti di partenza indicati non sono validi.",
+      "LOAD_ERROR": "Impossibile caricare il documento",
+      "RELOAD": "Ricarica",
+      "ISSUE_ACTION": "Emetti",
+      "CHOOSE": "Scegli",
+      "SECTIONAL_DEFAULT": "Sezionale predefinito",
+      "NUMBER_HINT": "Lascia vuoto per usare il prossimo numero.",
+      "ORDER_STATUS": "Stato dell'ordine",
+      "TD24_HINT": "Fattura differita (TD24): le righe e i pagamenti arrivano dai DDT scelti.",
+      "CONTACT_PLACEHOLDER": "Cerca per nome o ragione sociale",
+      "CONTACT_CLEAR": "Togli la selezione",
+      "CONTACT_NEEDS_PRODUCTS": "Per cercare i clienti serve il permesso di lettura dei prodotti.",
+      "LINES_COPIED": "Le righe sono copiate dai documenti di partenza.",
+      "LOAD_UNIT": "Usa l'unità di carico",
+      "SAVED": "Documento salvato.",
+      "CREATED": "Documento emesso.",
+      "PRINT": "Stampa",
+      "EDIT": "Modifica",
+      "LEAVE": {
+        "TITLE": "Uscire senza salvare?",
+        "MESSAGE": "Le modifiche non salvate andranno perse.",
+        "CONFIRM": "Esci"
+      },
+      "SUMMARY": {
+        "TITLE": "Riepilogo",
+        "CALCULATING": "Calcolo in corso…",
+        "EMPTY": "Aggiungi le righe per vedere i totali.",
+        "NUMBER": "Numero previsto: {number}",
+        "SOURCES": "Documenti di partenza",
+        "SOURCE": "{number} del {date}, {total}",
+        "SOURCE_INVOICED": "già fatturato",
+        "ALREADY_CREDITED": "Questa fattura ha già {count} note di credito.",
+        "EXISTING_NOTE": "{number} del {date}, {total}",
+        "AMOUNT_DUE": "Da pagare"
+      },
+      "ANOMALY": {
+        "MAXQTSELL": "Riga {line}: quantità {requested} ridotta a {applied} (massimo {max}).",
+        "INVALIDRATIO": "Riga {line}: rapporto tra le unità non valido, la quantità resta {applied}.",
+        "NATUREMISSING": "Riga {line}: manca la natura dell'IVA a zero."
+      },
+      "WARNING": {
+        "REQUIRED": "Indica come viene pagata la fattura.",
+        "AMOUNTREQUIRED": "Indica l'importo di ogni pagamento.",
+        "EXCEEDSTOTAL": "I pagamenti superano il dovuto di {amount}.",
+        "UNDERTOTAL": "Ai pagamenti mancano {amount}."
+      },
+      "LINE": {
+        "TITLE": "Riga {position}",
+        "REMOVE": "Togli la riga",
+        "REMOVE_NAMED": "Togli la riga {position}",
+        "PRODUCT": "Prodotto",
+        "PRODUCT_PLACEHOLDER": "Cerca per nome, codice o barcode",
+        "PRODUCT_CLEAR": "Riga libera",
+        "NAME": "Descrizione",
+        "NAME_HINT": "Obbligatoria per le righe libere.",
+        "NAME_GENERIC_HINT": "Il prodotto è generico: la descrizione è tua.",
+        "TAX_PLACEHOLDER": "IVA",
+        "PRICE": "Prezzo",
+        "PRICE_LIST": "Prezzo del listino",
+        "PRICE_KIND": "Tipo di prezzo",
+        "NET": "Netto",
+        "GROSS": "Lordo",
+        "DISCOUNT": "Sconto %",
+        "CALCULATED": "Netto {net}, lordo {gross}, IVA {tax}, totale {total}",
+        "COPIED": "{name}: {quantity} × {price}, IVA {tax}, totale {total}",
+        "ADD": "Aggiungi una riga"
+      },
+      "PAYMENT": {
+        "TITLE": "Pagamento {position}",
+        "REMOVE": "Togli il pagamento",
+        "REMOVE_NAMED": "Togli il pagamento {position}",
+        "REQUIRED_HINT": "I pagamenti di una fattura sono obbligatori e devono coprire esattamente il dovuto.",
+        "AMOUNT_DUE": "Da pagare: {amount}",
+        "CONDITIONS": "Condizioni di pagamento",
+        "METHOD": "Modalità",
+        "DUE_DATE": "Scadenza",
+        "AMOUNT": "Importo",
+        "AMOUNT_HINT": "Lascia vuoto per l'importo che resta.",
+        "IBAN": "IBAN di accredito",
+        "NO_IBAN": "Nessun IBAN",
+        "ADD": "Aggiungi un pagamento"
+      },
+      "CONDITION": {
+        "TP01": "Pagamento a rate",
+        "TP02": "Pagamento completo",
+        "TP03": "Anticipo"
+      },
+      "METHOD": {
+        "MP01": "Contanti",
+        "MP02": "Assegno",
+        "MP03": "Assegno circolare",
+        "MP04": "Contanti presso la tesoreria",
+        "MP05": "Bonifico",
+        "MP06": "Vaglia cambiario",
+        "MP07": "Bollettino bancario",
+        "MP08": "Carta di pagamento",
+        "MP09": "RID",
+        "MP10": "RID utenze",
+        "MP11": "RID veloce",
+        "MP12": "RIBA",
+        "MP13": "MAV",
+        "MP14": "Quietanza erario",
+        "MP15": "Giroconto su conti di contabilità speciale",
+        "MP16": "Domiciliazione bancaria",
+        "MP17": "Domiciliazione postale",
+        "MP18": "Bollettino di c/c postale",
+        "MP19": "SEPA Direct Debit",
+        "MP20": "SEPA Direct Debit CORE",
+        "MP21": "SEPA Direct Debit B2B",
+        "MP22": "Trattenuta su somme già riscosse",
+        "MP23": "Pagamento tramite PagoPA"
+      },
+      "DOCUMENT_TYPE": {
+        "TD01": "Fattura",
+        "TD02": "Acconto o anticipo su fattura",
+        "TD03": "Acconto o anticipo su parcella",
+        "TD06": "Parcella",
+        "TD24": "Fattura differita",
+        "TD25": "Fattura differita (terzo)",
+        "TD26": "Cessione di beni ammortizzabili"
+      },
+      "SPLIT": {
+        "AUTO": "Automatico",
+        "YES": "Sì",
+        "NO": "No",
+        "HINT": "Automatico: lo decide il cliente."
+      },
+      "ADJUSTMENT": {
+        "TITLE": "Sconto o maggiorazione",
+        "KIND": "Tipo",
+        "NONE": "Nessuno",
+        "DISCOUNT": "Sconto",
+        "SURCHARGE": "Maggiorazione",
+        "PERCENTAGE": "Percentuale"
+      },
+      "WAREHOUSE": {
+        "TITLE": "Magazzino",
+        "STORAGE": "Deposito",
+        "RULE": "Regola",
+        "DEFAULT": "Predefinito",
+        "LOAD_STOCK": "Carica la merce in magazzino",
+        "LOAD_STOCK_HINT": "La merce della nota di credito torna in giacenza."
+      },
+      "TRANSPORT": {
+        "DESCRIPTION": "Descrizione dei beni",
+        "NET_WEIGHT": "Peso netto",
+        "TERMS_HINT": "Resa"
+      },
+      "ORDER": {
+        "TITLE": "Ordine di acquisto",
+        "REFERENCE": "Riferimento",
+        "REFERENCE_HINT": "Numero dell'ordine del cliente.",
+        "DATE": "Data",
+        "CUP": "CUP",
+        "CIG": "CIG"
+      },
+      "CREDIT": {
+        "TITLE": "Cosa riaccreditare",
+        "MODE": "Modalità",
+        "TOTAL": "Totale",
+        "PARTIAL": "Parziale",
+        "TOTAL_HINT": "Si riaccredita tutto ciò che resta della fattura.",
+        "PARTIAL_HINT": "Scegli le righe e le quantità da riaccreditare.",
+        "TRUNCATED": "Sono mostrate solo le prime righe.",
+        "ROW": "Riga {position}: {name} (venduti {sold})",
+        "QUANTITY": "Quantità della riga {position}",
+        "LEFT": "Già riaccreditati {credited}, restano {remaining}"
+      },
+      "PROBLEM": {
+        "LINE": "Riga {position}: {text}",
+        "FIELD": "{field}: {text}",
+        "XML": "Fattura elettronica: {text}"
+      },
+      "CONVERT": {
+        "TO_INVOICE": "Emetti fattura",
+        "DELIVERY_TO_INVOICE": "Emetti fattura",
+        "DELIVERIES_TO_INVOICE": "Fattura riepilogativa",
+        "CREDIT_NOTE": "Emetti nota di credito"
+      },
+      "ISSUE": {
+        "PRICE_MISSING": "Manca il prezzo.",
+        "NUMBER_TAKEN": "Questo numero è già usato.",
+        "AMOUNT_REQUIRED": "Indica l'importo.",
+        "EXCEEDS_TOTAL": "I pagamenti superano il totale.",
+        "UNDER_TOTAL": "I pagamenti non coprono il totale.",
+        "COMPANY_MISMATCH": "L'azienda non coincide con quella dei documenti di partenza.",
+        "CUSTOMER_MISMATCH": "Il cliente non coincide con quello dei documenti di partenza.",
+        "CANCELED": "Il documento è annullato.",
+        "REFUNDED": "Il documento è già stato rimborsato.",
+        "PAID": "Il documento è già pagato.",
+        "RECORDS": "Il documento ha registrazioni collegate.",
+        "ADJUSTMENT": "Lo sconto o la maggiorazione non sono validi.",
+        "ADJUSTMENT_MISMATCH": "Lo sconto o la maggiorazione non coincidono con quelli di partenza.",
+        "TOO_MANY_LINES": "Ci sono troppe righe.",
+        "OUT_OF_RANGE": "Valore fuori dai limiti.",
+        "EXCEEDS_INVOICED": "Più di quanto fatturato.",
+        "INVOICED": "Già fatturato."
+      }
+    }
+  },
+  "WAREHOUSE": {
+    "RESET": {
+      "PAGE_TITLE": "Azzera deposito",
+      "PERCENT": "{value}%",
+      "TITLE": "Azzera deposito",
+      "HINT": "Strumento per chi gestisce il gruppo: cancella lo storico dei movimenti di un deposito e ricalcola le sue giacenze. Si usa di rado, per esempio dopo un cambio di gestionale o per ripartire da un inventario pulito.",
+      "EFFECTS_TITLE": "Cosa succede",
+      "EFFECT_DELETES": "Vengono cancellati tutti i movimenti del deposito (carichi, scarichi, rettifiche, trasferimenti, produzioni, vendite e documenti) e la giacenza dei suoi prodotti viene ricalcolata sui movimenti che restano.",
+      "EFFECT_IRREVERSIBLE": "L'operazione è irreversibile: i movimenti cancellati non si possono recuperare. Dopo l'azzeramento l'inventario a data precedente non è più ricostruibile.",
+      "EFFECT_COSTS": "I costi dei prodotti, i fornitori, i minimi e i massimi di giacenza non vengono toccati.",
+      "EFFECT_BLOCKED": "Finché il lavoro è in corso le scritture manuali sul deposito (carico, scarico, rettifica, trasferimento, produzione, annullo e conferma di un inventario) sono bloccate.",
+      "EFFECT_SALES": "Le vendite e i documenti non sono mai bloccati: i movimenti che scrivono mentre il lavoro è in corso restano.",
+      "EFFECT_HISTORY": "Il lavoro procede in background a blocchi, riprende dopo un riavvio e si può seguire da questa pagina o riaprire più tardi. Sono consentite al massimo 5 richieste all'ora per utente.",
+      "CHOOSE": "Scegli il deposito da azzerare",
+      "START": "Azzera il deposito…",
+      "RUNNING_NOTE": "Un azzeramento è in corso: segui l'avanzamento qui sotto.",
+      "SETUP_ERROR": "Non è stato possibile leggere i punti vendita",
+      "TOO_MANY_PLACES": "Hai più di 500 punti vendita nel tuo perimetro: l'elenco non si può mostrare per intero e il deposito non si può scegliere da qui.",
+      "CONFIRM_TITLE": "Azzerare il deposito?",
+      "CONFIRM_MESSAGE": "Stai per azzerare il deposito «{name}».",
+      "TYPE_NAME": "Per confermare scrivi il nome del deposito: {name}",
+      "GO_BACK": "Torna indietro",
+      "CONFIRM": "Azzera il deposito",
+      "NAME_MISMATCH": "Il nome scritto non coincide con quello del deposito. Controlla maiuscole, spazi e accenti.",
+      "UNCERTAIN": "Non sappiamo se la richiesta è arrivata. Riprova: se l'azzeramento era già partito non ne parte un altro.",
+      "PROGRESS_TITLE": "Azzeramento di «{name}»",
+      "STATE": {
+        "QUEUED": "In attesa",
+        "RUNNING": "In corso",
+        "COMPLETED": "Completato",
+        "FAILED": "Non riuscito"
+      },
+      "PHASE": {
+        "QUEUED": "In attesa di partire",
+        "MOVEMENTS": "Cancellazione dei movimenti",
+        "STOCK": "Ricalcolo delle giacenze",
+        "DONE": "Terminato"
+      },
+      "COUNT_MOVEMENTS": "Movimenti cancellati",
+      "COUNT_PRODUCTS": "Giacenze ricalcolate",
+      "OF_ABOUT": "{done} su circa {total}",
+      "COMPLETED": "Azzeramento completato: {at}.",
+      "FAILED": "L'azzeramento non è riuscito.",
+      "ERROR_INVENTORY_OPEN": "Sul deposito c'è una sessione di inventario aperta: confermala o annullala e riprova.",
+      "ERROR_INTERNAL": "Si è verificato un errore interno: riprova, e se si ripete contatta l'assistenza.",
+      "HISTORY": "Storico degli azzeramenti",
+      "HISTORY_ERROR": "Non è stato possibile leggere lo storico",
+      "HISTORY_EMPTY": "Nessun azzeramento",
+      "HISTORY_EMPTY_MESSAGE": "Qui compaiono gli azzeramenti dei depositi del gruppo.",
+      "YOU": "Tu",
+      "COLUMN": {
+        "REQUESTED": "Richiesto il",
+        "STORAGE": "Deposito",
+        "PLACE": "Punto vendita",
+        "STATE": "Stato",
+        "BY": "Richiesto da",
+        "FINISHED": "Terminato il",
+        "MOVEMENTS": "Movimenti cancellati",
+        "PRODUCTS": "Giacenze ricalcolate"
+      },
+      "ERROR_FEATURE_DISABLED": "Il modulo Magazzino è stato disattivato per il gruppo mentre il lavoro era in corso: riattivalo e, se serve, avvia di nuovo l'azzeramento.",
+      "ERROR_PLACE_GONE": "Il punto vendita o il deposito non esistono più (o sono nel cestino): il lavoro si è fermato.",
+      "ERROR_STOCK": "Il ricalcolo delle giacenze si è interrotto dopo la cancellazione dei movimenti. Avvia di nuovo l'azzeramento dello stesso deposito: il nuovo lavoro completa l'operazione.",
+      "USER_UNAVAILABLE": "Utente non disponibile"
+    },
+    "TITLE": "Magazzino",
+    "BACK": "Indietro",
+    "REFRESH": "Aggiorna",
+    "PERIOD": {
+      "ORDER": "La data finale non può precedere quella iniziale."
+    },
+    "TYPE": {
+      "L": "Carico",
+      "D": "Scarico",
+      "LC": "Rettifica +",
+      "DC": "Rettifica −",
+      "LT": "Trasferimento in entrata",
+      "DT": "Trasferimento in uscita",
+      "LP": "Produzione (carico)",
+      "DP": "Produzione (scarico)",
+      "OTHER": "Altro"
+    },
+    "ORIGIN": {
+      "SALE": "Vendita",
+      "DOCUMENT": "Documento",
+      "MANUAL": "Manuale",
+      "LEGACY": "Vecchio sistema"
+    },
+    "OPERATION_RULE": {
+      "ADJUSTMENT": "Rettifica",
+      "TRANSFER": "Trasferimento",
+      "PRODUCTION": "Produzione"
+    },
+    "STATUS": {
+      "CANCELED": "Annullato",
+      "REVERSAL": "Storno"
+    },
+    "COLUMN": {
+      "DATE": "Data e ora",
+      "RULE": "Causale",
+      "TYPE": "Tipo",
+      "COMPANY": "Azienda",
+      "PLACE": "Punto vendita",
+      "STORAGE": "Deposito",
+      "DOCUMENT": "Documento",
+      "SUPPLIER": "Fornitore",
+      "CUSTOMER": "Cliente",
+      "ORIGIN": "Origine",
+      "STATUS": "Stato",
+      "LINES": "Righe"
+    },
+    "FILTER": {
+      "FROM": "Dal",
+      "TO": "Al",
+      "TYPE": "Tipo",
+      "ALL_TYPES": "Tutti i tipi",
+      "RULE": "Causale",
+      "ALL_RULES": "Tutte le causali",
+      "COMPANY": "Azienda",
+      "ALL_COMPANIES": "Tutte le aziende",
+      "PLACE": "Punto vendita",
+      "ALL_PLACES": "Tutti i punti vendita",
+      "STORAGE": "Deposito",
+      "ALL_STORAGES": "Tutti i depositi",
+      "STORAGE_HINT": "Scegli prima un punto vendita.",
+      "SUPPLIER": "Fornitore",
+      "ALL_SUPPLIERS": "Tutti i fornitori",
+      "CLEAR_SUPPLIER": "Togli il fornitore",
+      "PRODUCT": "Prodotto",
+      "ALL_PRODUCTS": "Tutti i prodotti",
+      "CLEAR_PRODUCT": "Togli il prodotto",
+      "ORIGIN": "Origine",
+      "ALL_ORIGINS": "Tutte le origini"
+    },
+    "MOVEMENTS": {
+      "TITLE": "Movimenti di magazzino",
+      "HINT": "Carichi, scarichi, rettifiche, trasferimenti e produzioni del gruppo, di qualsiasi origine. Per impostazione si vedono gli ultimi 14 giorni.",
+      "EMPTY": "Nessun movimento",
+      "EMPTY_MESSAGE": "Nel periodo e con i filtri scelti non ci sono movimenti.",
+      "LOAD_ERROR": "Non è stato possibile leggere i movimenti",
+      "OPEN_LABEL": "Apri il movimento {rule} del {date}",
+      "FILTER_INVENTORY": "Movimenti dell'inventario «{name}»",
+      "FILTER_INVENTORY_UNNAMED": "Movimenti di un inventario",
+      "FILTER_INVENTORY_NOTE": "Con questo filtro si vedono tutti i movimenti dell'inventario, senza limite di periodo.",
+      "FILTER_INVENTORY_REMOVE": "Togli il filtro dell'inventario"
+    },
+    "DETAIL": {
+      "PAGE_TITLE": "Movimento di magazzino",
+      "TITLE": "Movimento di magazzino",
+      "HEADING": "{type} del {date}",
+      "LOADING": "Caricamento del movimento…",
+      "LOAD_ERROR": "Non è stato possibile leggere il movimento",
+      "NOT_FOUND": "Movimento non trovato",
+      "SECTION_MAIN": "Testata",
+      "SECTION_ORIGIN": "Origine",
+      "SECTION_OPERATION": "Operazione",
+      "SECTION_LINES": "Righe",
+      "NOTE": "Nota",
+      "AUTHOR": "Inserito da",
+      "AUTHOR_USER": "Un utente del backoffice",
+      "AUTHOR_STORE": "Il server del punto vendita",
+      "INSERTED": "Inserito il",
+      "ORIGIN_TEXT": "Origine: {origin}.",
+      "OPEN_SALE": "Apri la vendita",
+      "OPEN_DOCUMENT": "Apri il documento",
+      "OPERATION_TEXT": {
+        "TRANSFER": "Questo movimento fa parte di un trasferimento: gli altri movimenti della stessa operazione sono qui sotto.",
+        "ADJUSTMENT": "Questo movimento fa parte di una rettifica di inventario: gli altri movimenti della stessa operazione sono qui sotto.",
+        "PRODUCTION": "Questo movimento fa parte di una produzione: gli altri movimenti della stessa operazione sono qui sotto.",
+        "OTHER": "Questo movimento fa parte di un'operazione: gli altri movimenti della stessa operazione sono qui sotto."
+      },
+      "REVERSAL_OF": "Questo è lo storno di un altro movimento.",
+      "OPEN_MOVEMENT": "Apri il movimento annullato",
+      "CANCELED_AT": "Annullato il {date}.",
+      "OPEN_REVERSAL": "Apri lo storno",
+      "NO_LINES": "Il movimento non ha righe",
+      "TOTAL_QUANTITY": "Quantità totale",
+      "TOTAL_VALUE": "Valore totale"
+    },
+    "LINE": {
+      "PRODUCT": "Prodotto",
+      "CODE": "Codice",
+      "QUANTITY": "Quantità",
+      "PRICE": "Prezzo",
+      "DISCOUNTS": "Sconti",
+      "DISCOUNTED_PRICE": "Prezzo scontato",
+      "VALUE": "Valore"
+    },
+    "CANCEL": {
+      "ACTION": "Annulla il movimento",
+      "TITLE": "Annullare il movimento?",
+      "MESSAGE": "Il movimento non viene cancellato: resta nel registro e viene creato un movimento di storno, collegato a questo, che riporta la giacenza com'era. Un movimento annullato non si può più annullare né modificare.",
+      "OPERATION": "Il movimento fa parte di un'operazione: si annullano tutti i {count} movimenti dell'operazione, mai solo una parte.",
+      "REREADING": "Rilettura del movimento in corso…",
+      "GO_BACK": "Torna indietro",
+      "CONFIRM": "Annulla il movimento",
+      "DONE": "Movimento annullato: è stato creato lo storno."
+    },
+    "ERROR": {
+      "NOT_MANUAL": "Solo i movimenti manuali si annullano. Un movimento di vendita o di documento si corregge dall'origine.",
+      "ALREADY_CANCELED": "Il movimento, o un altro della stessa operazione, è già stato annullato.",
+      "REVERSAL_IMPOSSIBLE": "Non si può creare lo storno: un prodotto del movimento non esiste più.",
+      "RESET_IN_PROGRESS": "Il deposito è in azzeramento: finché non finisce non si possono scrivere movimenti.",
+      "INVENTORY_OPEN": "Sul deposito c'è una sessione di inventario aperta: chiudila o annullala prima di scrivere movimenti.",
+      "KEY_REUSED": "Questa richiesta è già stata inviata con dati diversi. Controlla i dati e riprova.",
+      "STALE": "Il movimento è cambiato nel frattempo. Lo rileggiamo: controlla e riprova.",
+      "UNCERTAIN_CANCEL": "Non sappiamo se l'annullamento è stato eseguito. Rileggiamo il movimento: controlla lo stato prima di riprovare.",
+      "UNCERTAIN_CREATE": "Non è arrivata una risposta. Riprova: se il movimento era già stato registrato non viene duplicato.",
+      "INVALID_STOCK": "La giacenza di questo prodotto non è un numero valido: va sistemata prima della rettifica.",
+      "PROBLEM_LINE": "Riga {position}: {text}",
+      "PROBLEM_FIELD": "{field}: {text}",
+      "RATE_LIMITED": "Troppe operazioni di magazzino in poco tempo: attendi qualche istante e riprova. Quello che hai scritto è rimasto qui.",
+      "RATE_LIMITED_WAIT": "Troppe operazioni di magazzino in poco tempo: riprova tra {wait}. Quello che hai scritto è rimasto qui.",
+      "TAX_MISSING": "il prodotto non ha un'aliquota IVA",
+      "PRICE_MISSING": "manca il prezzo nel listino del fornitore"
+    },
+    "NEW": {
+      "ACTION": "Nuovo movimento",
+      "PAGE_TITLE": "Nuovo movimento di magazzino",
+      "TITLE": "Nuovo movimento",
+      "HINT": "Scegli il tipo di movimento. Un movimento registrato non si modifica: se è sbagliato si annulla e si inserisce di nuovo.",
+      "TABS": "Tipo di movimento",
+      "TAB": {
+        "LOAD": "Carico",
+        "UNLOAD": "Scarico",
+        "ADJUST": "Rettifica",
+        "TRANSFER": "Trasferimento",
+        "PRODUCTION": "Produzione"
+      },
+      "LOADING": "Caricamento dei punti vendita…",
+      "LOAD_ERROR": "Non è stato possibile leggere i punti vendita",
+      "NO_PLACES": "Non ci sono punti vendita in cui scrivere movimenti.",
+      "CHOOSE": "Scegli…",
+      "SECTION_MAIN": "Dati del movimento",
+      "SECTION_DOCUMENT": "Documento e nota",
+      "SECTION_PRODUCTION": "Dati della produzione",
+      "DATE_TIME": "Data e ora",
+      "PLACE": "Punto vendita",
+      "STORAGE": "Deposito",
+      "RULE": "Causale",
+      "NEEDS_PRODUCTS": "Per cercare prodotti e fornitori serve il permesso di leggere i prodotti.",
+      "SUPPLIER": "Fornitore",
+      "SUPPLIER_PLACEHOLDER": "Cerca un fornitore",
+      "CLEAR_SUPPLIER": "Togli il fornitore",
+      "SUPPLIER_LIST": "Listino del fornitore",
+      "NO_LIST": "Nessun listino",
+      "CUSTOMER": "Cliente (facoltativo)",
+      "CUSTOMER_PLACEHOLDER": "Cerca un cliente",
+      "CLEAR_CUSTOMER": "Togli il cliente",
+      "DOCUMENT_TYPE": "Tipo di documento",
+      "DOCUMENT_NUMBER": "Numero del documento",
+      "DOCUMENT_DATE": "Data del documento",
+      "NOTE": "Nota",
+      "LOAD_SUBMIT": "Registra il carico",
+      "UNLOAD_SUBMIT": "Registra lo scarico",
+      "LOAD_DONE": "Carico registrato.",
+      "UNLOAD_DONE": "Scarico registrato.",
+      "ADJUST_HINT": "Per ogni prodotto scrivi la giacenza contata: la differenza la calcola il server sulla giacenza del momento.",
+      "ADJUST_SUBMIT": "Registra la rettifica",
+      "ADJUST_UNCHANGED": "Nessuna differenza: le giacenze coincidono con le quantità contate, non è stato creato alcun movimento.",
+      "ADJUST_DONE": "Rettifica registrata: {count} movimenti creati.",
+      "FROM_PLACE": "Punto vendita di origine",
+      "FROM_STORAGE": "Deposito di origine",
+      "TO_PLACE": "Punto vendita di destinazione",
+      "TO_STORAGE": "Deposito di destinazione",
+      "TRANSFER_HINT": "Origine e destinazione devono essere di una stessa azienda e due depositi diversi.",
+      "TRANSFER_SUBMIT": "Registra il trasferimento",
+      "TRANSFER_DONE": "Trasferimento registrato.",
+      "PRODUCTION_PRODUCT": "Prodotto da produrre",
+      "PRODUCTION_PRODUCT_PLACEHOLDER": "Cerca un prodotto con distinta base",
+      "PRODUCTION_QUANTITY": "Quantità prodotta",
+      "COMPONENTS_PLACE": "Punto vendita dei componenti",
+      "COMPONENTS_STORAGE": "Deposito dei componenti",
+      "FINISHED_PLACE": "Punto vendita del prodotto finito",
+      "FINISHED_STORAGE": "Deposito del prodotto finito",
+      "PRODUCTION_SUBMIT": "Registra la produzione",
+      "PRODUCTION_DONE": "Produzione registrata.",
+      "PREVIEW_TITLE": "Componenti consumati",
+      "PREVIEW_LOADING": "Lettura della distinta base…",
+      "PREVIEW_ERROR": "Non è stato possibile leggere la distinta base: i componenti li calcola comunque il server.",
+      "PREVIEW_EMPTY": "Il prodotto non ha componenti.",
+      "PREVIEW_ITEM": "{name}: {quantity}",
+      "PREVIEW_HINT": "Anteprima: quantità × dose × (1 + scarto). Il server ricalcola i consumi.",
+      "TOO_MANY_PLACES": "I punti vendita del tuo perimetro sono più di 500: sono troppi per compilare un movimento da qui."
+    },
+    "LINES": {
+      "LEGEND": "Righe",
+      "TITLE": "Riga {position}",
+      "PRODUCT": "Prodotto",
+      "PRODUCT_PLACEHOLDER": "Cerca per nome, codice o barcode",
+      "PRODUCT_CLEAR": "Togli il prodotto",
+      "NEEDS_PRODUCTS": "Per cercare i prodotti serve il permesso di leggerli.",
+      "QUANTITY": "Quantità",
+      "COUNTED": "Giacenza contata",
+      "PRICE": "Prezzo",
+      "TAX": "IVA %",
+      "DISCOUNT_N": "Sconto {n} %",
+      "SUPPLIER_CODE": "Codice articolo del fornitore",
+      "SUPPLIER_NAME": "Nome articolo del fornitore",
+      "DISCOUNTED": "Prezzo scontato {price}, valore della riga {value} (il server ricalcola).",
+      "REMOVE": "Togli",
+      "REMOVE_NAMED": "Togli la riga {position}",
+      "ADD": "Aggiungi una riga",
+      "DUPLICATE": "Il prodotto della riga {position} è già nella riga {existing}. Vuoi sommare le quantità nella riga {existing}?",
+      "DUPLICATE_COUNT": "Il prodotto della riga {position} è già nella riga {existing}: in una rettifica ogni prodotto si conta una volta sola.",
+      "MERGE": "Somma le quantità",
+      "CLEAR_PRODUCT": "Togli il prodotto da questa riga",
+      "TOTAL_QUANTITY": "Quantità totale: {quantity}",
+      "TOTAL_VALUE": "valore totale: {value}"
+    },
+    "STOCK": {
+      "PAGE_TITLE": "Giacenze di magazzino",
+      "TITLE": "Giacenze attuali",
+      "HINT": "La giacenza di un deposito adesso, con le quantità nell'unità di carico e di vendita, il costo e il valore. Scegli il punto vendita e il deposito.",
+      "RELATED": "Altri rapporti di magazzino",
+      "LINK_AT_DATE": "Giacenza a una data",
+      "LINK_PRINT": "Stampa dei movimenti",
+      "CHOOSE_STORAGE": "Scegli un punto vendita e un deposito per vedere la giacenza.",
+      "NO_PLACES": "Non ci sono punti vendita di cui vedere il magazzino.",
+      "TOO_MANY_PLACES": "I punti vendita sono troppi per essere elencati (più di 500). Chiedi di restringere il tuo perimetro.",
+      "DOWNLOAD_CSV": "Scarica CSV",
+      "PRINT": "Stampa",
+      "PRINT_HEADER": "Giacenze attuali · {place} · {storage}",
+      "CATEGORY": "Categoria",
+      "ALL_CATEGORIES": "Tutte le categorie",
+      "CLEAR_CATEGORY": "Togli la categoria",
+      "QUANTITY_FILTER": "Quantità",
+      "QUANTITY": {
+        "ALL": "Tutte",
+        "POSITIVE": "Positive",
+        "NEGATIVE": "Negative",
+        "ZERO": "A zero",
+        "NONNEGATIVE": "Zero o positive",
+        "BELOWMIN": "Sotto scorta"
+      },
+      "VALUATION_FILTER": "Valorizzazione",
+      "VALUATION": {
+        "WEIGHTED": "Costo medio ponderato",
+        "AVERAGE": "Costo medio",
+        "LAST": "Ultimo prezzo",
+        "NONE": "Nessuna"
+      },
+      "SEARCH": "Cerca",
+      "SEARCH_HINT": "Nome, inizio del codice o barcode esatto.",
+      "SEARCH_ACTION": "Cerca",
+      "TOTALS": "Totali della giacenza con i filtri scelti",
+      "TOTAL": {
+        "PRODUCTS": "Prodotti",
+        "LOAD": "Quantità (unità di carico)",
+        "SALE": "Quantità (unità di vendita)",
+        "VALUE": "Valore",
+        "BELOW_MIN": "Sotto scorta",
+        "NEGATIVE": "Negativi",
+        "ANOMALIES": "Giacenze anomale"
+      },
+      "SUMMARY_ERROR": "Non è stato possibile calcolare i totali.",
+      "SUMMARY_LOADING": "Calcolo dei totali…",
+      "LOAD_ERROR": "Non è stato possibile leggere la giacenza",
+      "EMPTY": "Nessun prodotto",
+      "EMPTY_MESSAGE": "Con i filtri scelti non ci sono prodotti nel deposito.",
+      "COLUMN": {
+        "PRODUCT": "Prodotto",
+        "LOAD": "Quantità (carico)",
+        "SALE": "Quantità (vendita)",
+        "MIN": "Minimo",
+        "MAX": "Massimo",
+        "COST": "Costo",
+        "VALUE": "Valore",
+        "STATUS": "Segnalazione"
+      },
+      "ALERT": {
+        "ANOMALY": "Giacenza anomala",
+        "NEGATIVE": "Negativa",
+        "BELOWMIN": "Sotto scorta"
+      }
+    },
+    "AT_DATE": {
+      "PAGE_TITLE": "Giacenza a una data",
+      "TITLE": "Giacenza a una data",
+      "HINT": "La giacenza di un deposito alla fine del giorno scelto (per impostazione oggi), ricostruita dai movimenti, e valorizzata al costo medio ponderato dei carichi con fornitore.",
+      "LINK_STOCK": "Giacenze attuali",
+      "DATE": "Data",
+      "PRINT_HEADER": "Giacenza al {date} · {place} · {storage}",
+      "INCOMPLETE_TITLE": "Giacenza non ricostruibile",
+      "INCOMPLETE": "Il deposito è stato azzerato il {resetAt}, dopo il {date}: i movimenti precedenti non esistono più, quindi le quantità qui sotto non sono la giacenza di quel giorno.",
+      "LOAD_ERROR": "Non è stato possibile leggere la giacenza"
+    },
+    "PRINT": {
+      "PAGE_TITLE": "Stampa dei movimenti",
+      "TITLE": "Stampa dei movimenti",
+      "HINT": "Le righe dei movimenti di un periodo (al massimo 366 giorni), pronte per la stampa o per il CSV. Scegli il primo e l'ultimo giorno.",
+      "LINK_LIST": "Elenco dei movimenti",
+      "LINK_STOCK": "Giacenze attuali",
+      "CHOOSE_PERIOD": "Scegli il periodo da stampare: servono il primo e l'ultimo giorno.",
+      "PERIOD_ORDER": "L'ultimo giorno è prima del primo.",
+      "PERIOD_LONG": "Il periodo può durare al massimo 366 giorni.",
+      "PRINT_HEADER": "Movimenti di magazzino dal {from} al {to}",
+      "LOADING": "Caricamento dei movimenti…",
+      "LOAD_ERROR": "Non è stato possibile leggere i movimenti",
+      "EMPTY": "Nel periodo e con i filtri scelti non ci sono movimenti.",
+      "LOAD_MORE": "Carica altri movimenti",
+      "END": "Sono stati caricati tutti i movimenti.",
+      "LINES_OF": "Righe del movimento {title}"
+    },
+    "LEAVE": {
+      "TITLE": "Uscire senza salvare?",
+      "MESSAGE": "Hai scritto dei dati in un movimento che non è stato registrato: se esci andranno persi.",
+      "CONFIRM": "Esci senza registrare"
+    },
+    "LOAD_XML": {
+      "TITLE": "Importa da fattura elettronica",
+      "HINT": "Carica l’XML della fattura del fornitore (anche firmato, .xml.p7m): il modulo si compila con fornitore, documento e righe. Non viene registrato nulla finché non salvi il carico.",
+      "FILE": "File della fattura",
+      "READING": "Lettura della fattura…",
+      "APPLIED": "Fattura {number} ({file}) importata: {count} righe. Controlla i dati e salva il carico.",
+      "CREDIT_NOTE": "Questa è una nota di credito del fornitore: le merci tornano indietro. Registrala come scarico, dalla scheda Scarico: qui non è stata applicata.",
+      "NO_RULE": "Il gruppo non ha una causale di carico da fornitore: scegli tu la causale.",
+      "DUPLICATE": "Questa fattura risulta già registrata tra le fatture passive: controlla di non caricare due volte la stessa merce.",
+      "SUPPLIER_MISSING": "Il fornitore «{name}» ({vat}) non è tra i contatti: crealo, poi sceglilo nel modulo prima di salvare.",
+      "SUPPLIER_NOT_FLAGGED": "Il contatto trovato non è segnato come fornitore.",
+      "SUPPLIER_AMBIGUOUS": "Più contatti hanno la stessa partita IVA: controlla che il fornitore scelto sia quello giusto.",
+      "UNMATCHED": "{count} righe da abbinare a un prodotto",
+      "UNMATCHED_HINT": "Per queste righe scegli il prodotto nel modulo (o toglile): senza prodotto il carico non si salva.",
+      "AMBIGUOUS": "Più prodotti"
+    },
+    "INVENTORY": {
+      "TITLE": "Inventari",
+      "PAGE_TITLE": "Inventario",
+      "HINT": "Le sessioni di conta di un deposito: si apre una sessione, si conta, si confermano le differenze.",
+      "NEW_ACTION": "Nuovo inventario",
+      "OPEN_LABEL": "Apri l'inventario {name}",
+      "BLIND": "Conta alla cieca",
+      "LOADING": "Caricamento dell'inventario…",
+      "LOAD_ERROR": "Impossibile leggere gli inventari",
+      "NOT_FOUND": "Inventario non trovato",
+      "EMPTY": "Nessun inventario",
+      "EMPTY_MESSAGE": "Non ci sono sessioni con questi filtri.",
+      "TOO_MANY_PLACES": "Il gruppo ha troppi punti vendita per essere elencati qui: contatta l'assistenza.",
+      "ALL_PRODUCTS": "Tutti i prodotti",
+      "CATEGORIES": "Categorie",
+      "CATEGORIES_COUNT": "{count} categorie",
+      "SUMMARY": "Riepilogo dell'inventario",
+      "TABS": "Sezioni dell'inventario",
+      "CANCELED_NOTE": "Inventario annullato il {date}: nessun movimento è stato scritto.",
+      "STATE": {
+        "OPEN": "Aperto",
+        "CONFIRMING": "In conferma",
+        "CONFIRMED": "Confermato",
+        "FAILED": "Non riuscito",
+        "CANCELED": "Annullato"
+      },
+      "PHASE": {
+        "COUNTS": "Scrittura delle differenze",
+        "UNCOUNTED": "Prodotti non contati",
+        "DONE": "Concluso"
+      },
+      "TAB": {
+        "COUNT": "Conta",
+        "DIFFERENCES": "Differenze"
+      },
+      "COLUMN": {
+        "NAME": "Nome",
+        "STATE": "Stato",
+        "PLACE": "Punto vendita",
+        "STORAGE": "Deposito",
+        "PROGRESS": "Contati / perimetro",
+        "CREATED": "Creato il"
+      },
+      "FILTER": {
+        "STATE": "Stato",
+        "PLACE": "Punto vendita",
+        "STORAGE": "Deposito",
+        "ALL": "Tutti"
+      },
+      "PROGRESS": {
+        "BAR": "Avanzamento della conta",
+        "COUNTED": "Contati / perimetro",
+        "WITH_DIFFERENCE": "Con differenza",
+        "INCREASE": "Valore delle eccedenze",
+        "DECREASE": "Valore delle mancanze",
+        "OF": "{counted} / {perimeter}"
+      },
+      "CONFIRMATION": {
+        "TITLE": "Conferma",
+        "RUNNING": "Conferma in corso: {phase}.",
+        "BAR": "Conferma in corso",
+        "FAILED": "La conferma si è interrotta ({failures} tentativi non riusciti).",
+        "FAILED_HINT": "Riprendi la conferma, con la stessa scelta per i prodotti non contati, oppure annulla la sessione.",
+        "DONE": "Confermato il {date}.",
+        "UNCOUNTED": "Prodotti non contati",
+        "BLOCKS": "Blocchi scritti",
+        "DIFFERENCES": "Differenze",
+        "MOVEMENTS": "Movimenti",
+        "SKIPPED": "Saltati (giacenza non nota)"
+      },
+      "CANCEL": {
+        "ACTION": "Annulla l'inventario",
+        "TITLE": "Annullare l'inventario?",
+        "MESSAGE": "L'inventario {name} viene annullato: le quantità contate vanno perse e non si scrive alcun movimento.",
+        "CONFIRM": "Annulla l'inventario",
+        "DONE": "Inventario annullato."
+      },
+      "CONFIRM": {
+        "ACTION": "Conferma l'inventario",
+        "TITLE": "Confermare l'inventario?",
+        "RESUME_TITLE": "Riprendere la conferma?",
+        "MESSAGE": "Le differenze diventano movimenti di magazzino. Scegli cosa fare dei prodotti non contati.",
+        "RESUME_MESSAGE": "La conferma riprende da dove si è interrotta, con la stessa scelta fatta in precedenza.",
+        "COUNTED": "Prodotti contati",
+        "UNCOUNTED_COUNT": "Prodotti non contati",
+        "DIFFERENCES": "Con differenza",
+        "INCREASE": "Eccedenze",
+        "DECREASE": "Mancanze",
+        "UNCOUNTED": "Prodotti non contati",
+        "KEEP": "Lascia la giacenza com'è",
+        "ZERO": "Azzera la giacenza",
+        "UNCOUNTED_HINT": "Scegli: non c'è un valore predefinito.",
+        "UNCOUNTED_FIXED": "La scelta è quella della conferma interrotta e non si può cambiare.",
+        "GO_BACK": "Torna alla conta",
+        "CONFIRM": "Conferma",
+        "RESUME": "Riprendi la conferma",
+        "DONE": "Inventario confermato.",
+        "STARTED": "Conferma avviata: prosegue in background."
+      },
+      "LEAVE": {
+        "TITLE": "Uscire senza aprire l'inventario?",
+        "MESSAGE": "I dati inseriti andranno persi.",
+        "CONFIRM": "Esci"
+      },
+      "ERROR": {
+        "UNCERTAIN": "Non è noto l'esito dell'operazione. Aggiorna la pagina e controlla lo stato dell'inventario.",
+        "UNCERTAIN_OPEN": "Non è noto se l'inventario sia stato aperto. Controlla l'elenco prima di riprovare.",
+        "STALE": "Qualcuno ha salvato dei conteggi mentre confermavi: abbiamo riletto le differenze. Controllale e conferma di nuovo.",
+        "NOT_OPEN": "L'inventario non è più aperto.",
+        "DIFFERS": "Con una conferma ripresa non si può cambiare la scelta per i prodotti non contati.",
+        "COUNT_PRODUCT": "Un prodotto contato non fa parte dell'inventario.",
+        "UNSAVED": "Alcune quantità non sono state salvate: correggi gli errori e riprova."
+      },
+      "NEW": {
+        "PAGE_TITLE": "Nuovo inventario",
+        "TITLE": "Nuovo inventario",
+        "HINT": "Scegli il deposito da contare e, se vuoi, le categorie dei prodotti.",
+        "DONE": "Inventario aperto.",
+        "SUBMIT": "Apri l'inventario",
+        "SECTION_WHERE": "Dove",
+        "SECTION_COUNT": "Cosa contare",
+        "NAME": "Nome",
+        "BLIND": "Conta alla cieca",
+        "BLIND_HINT": "Chi conta non vede la giacenza attesa.",
+        "CATEGORIES": "Categorie",
+        "CATEGORIES_HINT": "Senza categorie si contano tutti i prodotti del deposito.",
+        "NEEDS_PRODUCTS": "Per scegliere le categorie serve il permesso di leggere i prodotti.",
+        "CATEGORIES_FULL": "Hai raggiunto il numero massimo di categorie.",
+        "CATEGORY_SEARCH": "Cerca una categoria",
+        "CATEGORY_PLACEHOLDER": "Scrivi almeno due lettere",
+        "CATEGORY_CLEAR": "Svuota la ricerca",
+        "CATEGORY_REMOVE": "Togli la categoria {name}",
+        "REMOVE": "Togli",
+        "ALL_PRODUCTS": "Tutti i prodotti"
+      },
+      "LINES": {
+        "TITLE": "Prodotti",
+        "CODE": "Codice",
+        "NAME": "Prodotto",
+        "UNIT": "Unità",
+        "STOCK": "Giacenza attesa",
+        "COUNTED": "Contato",
+        "DIFFERENCE": "Differenza",
+        "SEARCH": "Cerca un prodotto",
+        "SEARCH_HINT": "Nome o codice",
+        "FILTER": "Mostra",
+        "FILTER_ALL": "Tutti",
+        "FILTER_COUNTED": "Contati",
+        "FILTER_UNCOUNTED": "Da contare",
+        "BLIND_NOTE": "Conta alla cieca: la giacenza attesa non è mostrata.",
+        "KEYBOARD_HINT": "Scrivi la quantità e premi Invio per passare al prodotto successivo.",
+        "SAVING": "Salvataggio…",
+        "PENDING": "{count} da salvare",
+        "SAVED": "Salvato",
+        "INVALID": "Quantità non valida",
+        "COUNT_LABEL": "Quantità contata di {name}",
+        "LOAD_ERROR": "Impossibile leggere i prodotti",
+        "EMPTY": "Nessun prodotto",
+        "EMPTY_MESSAGE": "Nessun prodotto corrisponde ai filtri."
+      },
+      "DIFFERENCES": {
+        "TITLE": "Differenze",
+        "HINT": "Differenza tra il contato e la giacenza attesa, con il suo valore.",
+        "SKIPPED": "{count} prodotti senza giacenza nota: non generano differenza.",
+        "LOAD_ERROR": "Impossibile leggere le differenze",
+        "CODE": "Codice",
+        "NAME": "Prodotto",
+        "UNIT": "Unità",
+        "COUNTED": "Contato",
+        "STOCK": "Giacenza",
+        "DIFFERENCE": "Differenza",
+        "VALUE": "Valore",
+        "EMPTY": "Nessuna differenza",
+        "EMPTY_MESSAGE": "Per ora il contato coincide con la giacenza."
+      },
+      "MOVEMENTS_ALL": "Vedi tutti i movimenti generati ({count})"
+    },
+    "REORDER": {
+      "TITLE": "Riordino",
+      "PAGE_TITLE": "Riordino",
+      "HINT": "I prodotti sotto la scorta minima, raggruppati per fornitore: scegli le righe e crea l'ordine.",
+      "CHOICE": "Scelta del deposito e filtri",
+      "CHOOSE_STORAGE": "Scegli il punto vendita e il deposito per vedere le proposte.",
+      "FILTER_SUPPLIER": "Fornitore",
+      "FILTER_CATEGORY": "Categoria",
+      "ALL": "Tutti",
+      "CLEAR_FILTER": "Togli il filtro",
+      "NEEDS_PRODUCTS": "Per filtrare per fornitore o categoria serve il permesso di leggere i prodotti.",
+      "LOADING": "Caricamento delle proposte…",
+      "LOAD_ERROR": "Impossibile leggere le proposte di riordino",
+      "EMPTY": "Nessun prodotto sotto la scorta minima.",
+      "TOO_MANY_PLACES": "Il gruppo ha troppi punti vendita per essere elencati qui: contatta l'assistenza.",
+      "NO_SUPPLIER": "Senza fornitore",
+      "UNNAMED_SUPPLIER": "Fornitore senza nome",
+      "NO_SUPPLIER_NOTE": "Questi prodotti non hanno un fornitore: assegnalo dalla scheda prodotto per poterli ordinare.",
+      "COLUMN": {
+        "PRODUCT": "Prodotto",
+        "STOCK": "Giacenza",
+        "MIN": "Minimo",
+        "MAX": "Massimo",
+        "QUANTITY": "Da ordinare",
+        "PRICE": "Prezzo"
+      },
+      "SELECT_ALL": "Seleziona tutte le righe del fornitore",
+      "SELECT_LABEL": "Seleziona {name}",
+      "QUANTITY_LABEL": "Quantità da ordinare di {name}",
+      "INVALID": "Quantità non valida",
+      "MAKE_ORDER": "Crea ordine fornitore ({count})",
+      "ORDER_LINK": "Ordine a {supplier} creato",
+      "ORDER_LINK_NUMBER": "Ordine n. {number} a {supplier} creato",
+      "ERROR": {
+        "UNCERTAIN": "Non è noto se l'ordine sia stato creato. Riprova: la stessa richiesta non crea l'ordine due volte.",
+        "TAX_MISSING": "{name}: il prodotto non ha un'aliquota IVA e il prezzo non si può calcolare. Impostala nella scheda del prodotto.",
+        "PRICE_MISSING": "{name}: nel listino del fornitore non c'è un prezzo. Aggiungilo al listino e riprova.",
+        "NOT_SUPPLIED": "{name}: il fornitore scelto non lo fornisce.",
+        "PRODUCT_GONE": "{name}: il prodotto non esiste più.",
+        "MORE_PROBLEMS": "…e altri {count} problemi."
+      }
+    }
+  },
+  "ROOMS_LOG": {
+    "TITLE": "Registro sale",
+    "HINT": "Che cosa hanno fatto gli operatori ai tavoli, come le casse lo hanno scritto: cancellazioni, cambi di prezzo e di quantità, sconti, spostamenti. Gli orari sono nel fuso del tuo browser. L'elenco non si aggiorna da solo: usa «Aggiorna».",
+    "REFRESH": "Aggiorna",
+    "EXPORT": "Esporta CSV",
+    "EXPORT_ACTION": "Esporta registro sale",
+    "DOWNLOADING": "Download del CSV in corso…",
+    "LOAD_ERROR": "Impossibile caricare il registro sale",
+    "TOO_SLOW": "Il server non ha risposto in tempo. Riprova tra poco o restringi i filtri.",
+    "EMPTY": "Nessun evento",
+    "EMPTY_MESSAGE": "Con questi filtri non ci sono eventi nel periodo. Le casse scrivono il registro solo se il punto vendita ha i log attivi.",
+    "PERIOD": {
+      "TITLE": "Periodo non valido",
+      "ORDER": "La data di fine deve essere dopo quella di inizio.",
+      "TOO_LONG": "Il periodo può durare al massimo 31 giorni.",
+      "REFUSED": "Il server non accetta il periodo scelto: la fine deve essere dopo l'inizio e il periodo può durare al massimo 31 giorni."
+    },
+    "FILTER": {
+      "FROM": "Da",
+      "TO": "A",
+      "PERIOD_HINT": "Al massimo 31 giorni.",
+      "COMPANY": "Azienda",
+      "ALL_COMPANIES": "Tutte le aziende",
+      "PLACE": "Punto vendita",
+      "ALL_PLACES": "Tutti i punti vendita",
+      "ROOM": "Sala",
+      "ALL_ROOMS": "Tutte le sale",
+      "ROOM_HINT": "Scegli un punto vendita per filtrare per sala.",
+      "TABLE": "Tavolo",
+      "ALL_TABLES": "Tutti i tavoli",
+      "TABLE_HINT": "Scegli un punto vendita per filtrare per tavolo.",
+      "OPERATOR": "Operatore",
+      "ALL_OPERATORS": "Tutti gli operatori",
+      "OPERATION": "Evento",
+      "ALL_OPERATIONS": "Tutti gli eventi"
+    },
+    "COLUMN": {
+      "DATE": "Data e ora",
+      "PLACE": "Punto vendita",
+      "OPERATOR": "Operatore",
+      "OPERATION": "Evento",
+      "LOCATION": "Sala / Tavolo",
+      "STATUS": "Stato del tavolo",
+      "DETAILS": "Dettagli",
+      "TOTAL": "Totale",
+      "CUSTOMER": "Cliente",
+      "MESSAGE": "Motivazione"
+    },
+    "OPERATION": {
+      "move_products": "Spostamento prodotti",
+      "delete_table": "Cancellazione tavolo",
+      "auto_delete_table": "Cancellazione automatica tavolo",
+      "delete_product": "Cancellazione prodotto",
+      "quantity_change": "Cambio quantità",
+      "price_change": "Cambio prezzo",
+      "request_prebilling": "Richiesta preconto",
+      "print_prebilling": "Stampa preconto",
+      "discount_on_total": "Sconto sul totale",
+      "unlock_table": "Sblocco tavolo",
+      "closing_table": "Chiusura tavolo",
+      "rework_sale": "Rielaborazione vendita",
+      "rework_sale_table": "Rielaborazione vendita del tavolo",
+      "delete_saved_checkout": "Cancellazione conto salvato",
+      "delivery_takeaway_delete": "Cancellazione consegna o asporto",
+      "delivery_takeaway_delete_product": "Cancellazione prodotto di consegna o asporto",
+      "table_reservation_delete": "Cancellazione prenotazione",
+      "sent_delete_product": "Cancellazione di prodotti già inviati",
+      "notsent_delete_product": "Cancellazione di prodotti non ancora inviati",
+      "NONE": "Evento non indicato"
+    },
+    "DETAIL": {
+      "PRODUCT": "Prodotto: {name}, quantità {quantity}, prezzo {price}",
+      "NO_PRODUCT_NAME": "senza nome",
+      "SENT": "inviato",
+      "NOT_SENT": "non inviato",
+      "MODIFICATION": "Valore modificato: {value}",
+      "DISCOUNT": "Sconto {percentage} ({value}) su {total}",
+      "MOVED": "Spostati: {products}",
+      "MOVED_PRODUCT": "{name} × {quantity}",
+      "MORE": "+{count} altri",
+      "RESERVATION": "Prenotazione dal {date}, {seats} coperti",
+      "DELIVERY": "Consegna del {date}, ordine {order}"
+    },
+    "TOO_MANY_ROWS": "Troppe righe da esportare (più di 50.000): restringi il periodo o i filtri."
   }
 }

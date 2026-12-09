@@ -1,7 +1,13 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { MIN_CUSTOMERS, MIN_RATE_COHORT, ROUND_AMOUNTS_TO, TOP_GROUP } from '../../../stats-service/src/crm/anonymity.ts';
+import { HISTORY_FLOOR } from '../../../stats-service/src/crm/scan.ts';
 import { CRM_PATHS } from '../../../stats-service/src/crm/paths.ts';
+import { MAX_TREND_SEGMENTS, MAX_TREND_TAGS, TRENDS_MONTHS as SERVICE_MONTHS, TRENDS_SECTIONS as SERVICE_SECTIONS } from '../../../stats-service/src/crm/trends-schema.ts';
+import { TRENDS_MONTHS, TRENDS_SECTIONS } from '../../src/modules/crm/crm.trends.ts';
+import { TRENDS_MAX_SEGMENTS, TRENDS_MAX_TAGS } from '../../src/modules/crm/crm.trends.sets.ts';
+import { TRENDS_AMOUNT_STEP, TRENDS_HISTORY_FLOOR, TRENDS_MIN_CUSTOMERS, TRENDS_MIN_RATE_COHORT, TRENDS_TOP_GROUP } from '../../src/modules/crm/crm.trends.output.ts';
 import { CRM_CALLS, CRM_RESOURCES, crmCallPathsOf, crmPathsOf } from '../../src/modules/crm/crm.resources.ts';
 import type { CrmExportResource } from '../../src/modules/crm/crm.resources.ts';
 
@@ -50,5 +56,18 @@ describe('the catalog of the conditions, shared with the statistics service', ()
     const backend = await blockOf(new URL('../../src/modules/crm/crm.catalog.ts', import.meta.url));
     const service = await blockOf(new URL('../../../stats-service/src/crm/catalog.ts', import.meta.url));
     assert.equal(backend, service);
+  });
+});
+
+describe('the contract of the trends with the statistics service', () => {
+  it('asks the sections, the lengths and the number of definitions the service answers to', () => {
+    assert.deepEqual([...TRENDS_SECTIONS], [...SERVICE_SECTIONS]);
+    assert.deepEqual([...TRENDS_MONTHS], [...SERVICE_MONTHS]);
+    assert.deepEqual([TRENDS_MAX_TAGS, TRENDS_MAX_SEGMENTS], [MAX_TREND_TAGS, MAX_TREND_SEGMENTS]);
+  });
+
+  it('checks the answer with the very thresholds of the protection of the service', () => {
+    assert.deepEqual([TRENDS_MIN_CUSTOMERS, TRENDS_AMOUNT_STEP, TRENDS_MIN_RATE_COHORT, TRENDS_TOP_GROUP], [MIN_CUSTOMERS, ROUND_AMOUNTS_TO, MIN_RATE_COHORT, TOP_GROUP]);
+    assert.equal(TRENDS_HISTORY_FLOOR, HISTORY_FLOOR);
   });
 });

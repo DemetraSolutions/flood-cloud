@@ -13,5 +13,8 @@
   [id]="panelId"
   [attr.aria-labelledby]="'stats-dashboard-tab-' + active()"
 >
+  @if (active() === 'today') {
+    <fc-today-pace />
+  }
   <fc-stats-view [view]="view()" [period]="active()" />
 </div>

@@ -11,7 +11,10 @@ import type { CompiledQuery } from '../../src/semantic/compile.ts';
 import { createFormatting, headerLines, measureKind } from '../../src/export/format.ts';
 import { ELEMENT_UNITS, KEY_UNITS, MAX_DISTINCT_ELEMENTS, ProcessBudget, QueryMerge, SET_UNITS, TOO_MANY_DISTINCT, chargeElements, chargeUnion, createBudget, releaseBudget } from '../../src/semantic/merge.ts';
 import { WIN_PROJECTION, winNormalizationStages } from '../../src/semantic/normalize.ts';
-import { parseQueryRequest } from '../../src/semantic/query.schema.ts';
+import { parseQueryRequest as parseWith } from '../../src/semantic/query.schema.ts';
+
+/** The statistics of the backoffice read the customers: these tests are for a token with `customerData: 'full'`. */
+const parseQueryRequest = (body: Record<string, unknown>): ReturnType<typeof parseWith> => parseWith(body, { customerData: 'full' });
 import { loadProductLabels } from '../../src/semantic/reference.ts';
 import type { PlaceCalendar } from '../../src/semantic/scope.ts';
 

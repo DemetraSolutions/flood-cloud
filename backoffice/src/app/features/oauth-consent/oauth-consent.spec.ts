@@ -18,6 +18,8 @@ function detail(overrides: Partial<ConsentRequest> = {}): ConsentRequest {
     clientName: '<b>Totally Claude</b>',
     redirect: { kind: 'web', host: 'claude.ai' },
     scope: 'mcp:stats',
+    customerTrendsRequested: false,
+    customerTrendsAvailable: false,
     grantDays: 30,
     startedAt: '2026-12-01T09:58:00.000Z',
     expiresAt: '2026-12-01T10:08:05.000Z',
@@ -173,6 +175,47 @@ describe('OAuthConsent', () => {
     expect(root.textContent).toContain('OAUTH_CONSENT.ERRORS.LOAD_TITLE');
   });
 
+  describe('customer trends', () => {
+    const TRENDS = 'OAUTH_CONSENT.TRENDS';
+
+    it('shows nothing when the app did not ask for them', async () => {
+      const { root } = await render(ID, detail({ customerTrendsAvailable: true }));
+      expect(root.querySelector('input[type="checkbox"]')).toBeNull();
+      expect(root.querySelector('.note')).toBeNull();
+    });
+
+    it('explains that only the statistics are granted when the user cannot read customers', async () => {
+      const { root } = await render(ID, detail({ customerTrendsRequested: true }));
+      expect(root.querySelector('input[type="checkbox"]')).toBeNull();
+      expect(root.querySelector('.note')?.textContent).toContain(
+        'OAUTH_CONSENT.TRENDS_UNAVAILABLE',
+      );
+    });
+
+    it('offers an unticked box and sends it only when the user ticks it', async () => {
+      const { root, button, view, type } = await render(
+        ID,
+        detail({ customerTrendsRequested: true, customerTrendsAvailable: true }),
+      );
+      const box = root.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+      expect(box.checked).toBe(false);
+      expect(root.textContent).toContain(TRENDS);
+      box.click();
+      await view();
+      type(PASSWORD);
+      button('OAUTH_CONSENT.APPROVE').click();
+      await view();
+      const post = backend().expectOne(URL);
+      expect(post.request.body).toEqual({
+        decision: 'approve',
+        password: PASSWORD,
+        customerTrends: true,
+      });
+      post.flush({ data: { redirectUrl: 'https://claude.ai/api/mcp/auth_callback?code=c' } });
+      await view();
+    });
+  });
+
   describe('approving', () => {
     it('needs a password and sends nothing without it', async () => {
       const { root, button, view } = await render();
@@ -190,7 +233,11 @@ describe('OAuthConsent', () => {
       expect(password().value).toBe('');
       const post = backend().expectOne(URL);
       expect(post.request.method).toBe('POST');
-      expect(post.request.body).toEqual({ decision: 'approve', password: PASSWORD });
+      expect(post.request.body).toEqual({
+        decision: 'approve',
+        password: PASSWORD,
+        customerTrends: false,
+      });
       post.flush({
         data: { redirectUrl: 'https://claude.ai/api/mcp/auth_callback?code=c&state=s' },
       });
@@ -231,12 +278,19 @@ describe('OAuthConsent', () => {
       expect(button('OAUTH_CONSENT.APPROVE').disabled).toBe(false);
     });
 
-    async function refuse(code: string, status: number, headers?: Record<string, string>) {
+    async function refuse(
+      code: string,
+      status: number,
+      headers?: Record<string, string>,
+      details?: { field: string; issue: string }[],
+    ) {
       const ctx = await render();
       ctx.type(PASSWORD);
       ctx.button('OAUTH_CONSENT.APPROVE').click();
       await ctx.view();
-      backend().expectOne(URL).flush(errorBody(code), { status, statusText: code, headers });
+      backend()
+        .expectOne(URL)
+        .flush(errorBody(code, details), { status, statusText: code, headers });
       await ctx.view();
       return ctx;
     }
@@ -244,6 +298,15 @@ describe('OAuthConsent', () => {
     it('a refused password (or role) is reported on the password and can be retried', async () => {
       const { root, button } = await refuse('FORBIDDEN', 403);
       expect(root.textContent).toContain('OAUTH_CONSENT.ERRORS.PASSWORD_REFUSED');
+      expect(button('OAUTH_CONSENT.APPROVE').disabled).toBe(false);
+    });
+
+    it('a 422 on the customer trends explains it and keeps the approval possible', async () => {
+      const { root, button } = await refuse('VALIDATION_ERROR', 422, undefined, [
+        { field: 'customerTrends', issue: 'notAllowed' },
+      ]);
+      expect(root.textContent).toContain('OAUTH_CONSENT.ERRORS.TRENDS_NOT_ALLOWED');
+      expect(root.textContent).not.toContain('OAUTH_CONSENT.PASSWORD_REQUIRED');
       expect(button('OAUTH_CONSENT.APPROVE').disabled).toBe(false);
     });
 

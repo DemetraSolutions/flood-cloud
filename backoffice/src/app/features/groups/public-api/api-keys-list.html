@@ -1,5 +1,8 @@
 <header class="head">
-  <h2>{{ 'PUBLIC_API.LIST.TITLE' | t }}</h2>
+  <div class="title">
+    <h2>{{ 'PUBLIC_API.LIST.TITLE' | t }}</h2>
+    <fc-quick-help entryId="group-settings-public-api" />
+  </div>
   @if (canManage()) {
     <button fc-button (click)="create()">{{ 'PUBLIC_API.LIST.NEW' | t }}</button>
   }

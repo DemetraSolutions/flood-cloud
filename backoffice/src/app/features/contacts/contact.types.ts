@@ -1,3 +1,4 @@
+import { TabRule } from '../../core/groups/tab-rule';
 /** Path segment of the contacts under `/v1/groups/{groupId}`. */
 export const CONTACTS_SEGMENT = 'contacts';
 
@@ -232,3 +233,27 @@ export function contactLabel(row: {
 }): string {
   return row.displayName ?? (row.code !== '' ? row.code : `…${row.id.slice(-6)}`);
 }
+
+/** The tabs of the page, in the order of the legacy form. */
+export const CONTACT_SECTIONS = [
+  'general',
+  'person',
+  'company',
+  'fidelity',
+  'services',
+  'account',
+  'purchases',
+] as const;
+
+/** A tab of the page. */
+export type ContactSection = (typeof CONTACT_SECTIONS)[number];
+
+/**
+ * What the tabs of a contact need besides the permission of the page: the services tab, the
+ * `services` module; the purchases tab, who reads the sales. Read by the tabs of the page and by
+ * the global search.
+ */
+export const CONTACT_TAB_RULES = {
+  services: { feature: 'services' },
+  purchases: { permission: 'sales:read' },
+} as const satisfies Partial<Record<ContactSection, TabRule>>;

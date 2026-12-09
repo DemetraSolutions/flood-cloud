@@ -127,3 +127,20 @@ export async function readCrossGroupPage(
   const ids = [...new Map(page.items.map((document) => [(document['groupId'] as ObjectId).toHexString(), document['groupId'] as ObjectId])).values()];
   return { ...page, groupNames: ids.length === 0 ? new Map() : await groupNamesOf(databases, ids) };
 }
+
+/**
+ * Reads the documents of a pipeline of the global search from the copies of the groups the caller reaches: the groups come from {@link resolveCrossGroups} (the server's perimeter, never the client's), the pipeline passes the same
+ * checks as every read of the copies, and the time limit is the one of the search. Only the two repositories of the copies import it.
+ *
+ * @param databases Database accessor.
+ * @param principal The authenticated caller.
+ * @param name The copy collection.
+ * @param pipeline The stages of the search (see {@link readMirrorList}); each document carries `groupId` when the projection names it.
+ * @param maxTimeMS Server-side time limit in milliseconds.
+ * @returns The documents; none when the perimeter holds no group.
+ * @throws {AppError} `FORBIDDEN` for a caller that is not the platform or a dealer; `SERVICE_UNAVAILABLE` when the read exceeds its time limit.
+ */
+export async function readCrossGroupDocuments(databases: Databases, principal: Pick<AuthPrincipal, 'scope'>, name: MirrorCollection, pipeline: readonly Document[], maxTimeMS: number): Promise<Document[]> {
+  const groups = await resolveCrossGroups(databases, principal, {});
+  return groups === null ? [] : readMirrorList(databases, name, groups, pipeline, maxTimeMS);
+}

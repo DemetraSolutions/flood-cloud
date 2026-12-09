@@ -16,15 +16,20 @@
 
 <section class="help glass-panel" aria-labelledby="mcp-help-heading">
   <h2 id="mcp-help-heading">{{ 'MCP_TOKENS.HELP.TITLE' | t }}</h2>
-  <dl>
-    <dt>{{ 'MCP_TOKENS.HELP.ENDPOINT' | t }}</dt>
-    <dd>
-      <code>{{ endpoint() }}</code>
-    </dd>
-  </dl>
-  <p>{{ 'MCP_TOKENS.HELP.EXAMPLE_INTRO' | t }}</p>
-  <pre class="example" tabindex="0"><code>{{ configExample() }}</code></pre>
+  @if (endpoint(); as url) {
+    <p id="mcp-help-endpoint">{{ 'MCP_TOKENS.HELP.ENDPOINT' | t }}</p>
+    <div class="code-block">
+      <pre tabindex="0" aria-labelledby="mcp-help-endpoint"><code>{{ url }}</code></pre>
+      <fc-copy-button [value]="url" [label]="'MCP_GUIDE.ENDPOINT.COPY' | t" />
+    </div>
+  }
   <p>{{ 'MCP_TOKENS.HELP.RULES' | t }}</p>
+  <p>{{ 'MCP_TOKENS.HELP.GUIDE_TEXT' | t }}</p>
+  <div>
+    <a fc-button variant="secondary" routerLink="/profile/mcp-guide">{{
+      'MCP_TOKENS.HELP.GUIDE_LINK' | t
+    }}</a>
+  </div>
 </section>
 
 @if (tokens.error()) {

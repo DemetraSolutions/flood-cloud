@@ -104,7 +104,7 @@ describe('DealersList', () => {
     expect(links).toHaveLength(5);
   });
 
-  it('offers "new dealer" only with both creation permissions', async () => {
+  it('offers "new dealer" only to a platform administrator with both creation permissions', async () => {
     const allowed = await render();
     await allowed.flush([]);
     expect(allowed.root.querySelector('a.new')?.getAttribute('href')).toBe('/dealers/new');
@@ -117,6 +117,12 @@ describe('DealersList', () => {
     await denied.flush([]);
     expect(denied.root.querySelector('a.new')).toBeNull();
     expect(denied.root.querySelector('fc-empty-state a')).toBeNull();
+    document.body.replaceChildren();
+    TestBed.resetTestingModule();
+    const dealer = await render('/dealers', { role: 'D' });
+    await dealer.flush([]);
+    expect(dealer.root.querySelector('a.new')).toBeNull();
+    expect(dealer.root.querySelector('fc-empty-state a')).toBeNull();
   });
 
   it('reads the search, sort, size and cursor from the URL and ignores invalid values', async () => {

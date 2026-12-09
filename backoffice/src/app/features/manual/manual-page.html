@@ -1,0 +1,68 @@
+<div class="layout">
+  @if (!manual.loading() && !manual.failed()) {
+    <div class="index">
+      <button
+        type="button"
+        class="index-toggle"
+        aria-controls="manual-index"
+        [attr.aria-expanded]="navOpen()"
+        (click)="toggleNav()"
+      >
+        <fc-icon name="menu" />
+        {{ 'MANUAL.INDEX_TOGGLE' | t }}
+      </button>
+      <nav id="manual-index" [class.open]="navOpen()" [attr.aria-label]="'MANUAL.INDEX' | t">
+        <fc-manual-nav [tree]="manual.tree()" [activeId]="selected()?.id" />
+      </nav>
+    </div>
+  }
+
+  <div class="content">
+    @if (manual.loading()) {
+      <h1>{{ 'MANUAL.TITLE' | t }}</h1>
+      <fc-skeleton [lines]="8" />
+    } @else if (manual.failed()) {
+      <h1>{{ 'MANUAL.TITLE' | t }}</h1>
+      <fc-error-state [title]="title()" [message]="message()" (retry)="manual.reload()" />
+    } @else if (selected(); as chapter) {
+      <article>
+        <h1>{{ chapter.title }}</h1>
+        @if (chapterResource.error() !== undefined) {
+          <fc-error-state [title]="title()" [message]="message()" (retry)="chapterResource.reload()" />
+        } @else if (blocks(); as chapterBlocks) {
+          <fc-manual-blocks [blocks]="chapterBlocks" />
+        } @else {
+          <fc-skeleton [lines]="8" />
+        }
+      </article>
+      <nav class="pager" [attr.aria-label]="'MANUAL.PAGER' | t">
+        @if (neighbours().previous; as previous) {
+          <a class="previous" [routerLink]="['/manual', previous.id]">
+            <span class="direction">{{ 'MANUAL.PREVIOUS' | t }}</span>
+            <span>{{ previous.title }}</span>
+          </a>
+        }
+        @if (neighbours().next; as next) {
+          <a class="next" [routerLink]="['/manual', next.id]">
+            <span class="direction">{{ 'MANUAL.NEXT' | t }}</span>
+            <span>{{ next.title }}</span>
+          </a>
+        }
+      </nav>
+    } @else {
+      <h1>{{ 'MANUAL.TITLE' | t }}</h1>
+      <fc-empty-state
+        [title]="'MANUAL.NOT_FOUND.TITLE' | t"
+        [message]="'MANUAL.NOT_FOUND.MESSAGE' | t"
+      >
+        <a fc-button variant="secondary" routerLink="/manual">{{ 'MANUAL.NOT_FOUND.BACK' | t }}</a>
+      </fc-empty-state>
+    }
+  </div>
+
+  @if (sections().length > 0) {
+    <aside class="toc">
+      <fc-manual-toc [sections]="sections()" />
+    </aside>
+  }
+</div>

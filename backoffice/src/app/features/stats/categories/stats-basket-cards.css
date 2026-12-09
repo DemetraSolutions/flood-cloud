@@ -1,0 +1,38 @@
+/* What the cards of the baskets add to the ones of the products (see StatsStoppedProducts, StatsCategoryAttach and StatsProductPairs). */
+.figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  margin: 0;
+}
+
+.figures div {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.figures dt {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.figures dd {
+  margin: 0;
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-medium);
+  font-variant-numeric: tabular-nums;
+}
+
+.code {
+  display: block;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-regular);
+}
+
+h3.subheading {
+  margin: 0;
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-medium);
+}

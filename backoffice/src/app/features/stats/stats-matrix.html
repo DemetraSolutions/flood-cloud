@@ -1,0 +1,71 @@
+<div class="scroll" role="region" tabindex="0" [attr.aria-label]="caption()">
+  <table>
+    <caption class="visually-hidden">
+      {{
+        caption()
+      }}
+    </caption>
+    <thead>
+      <tr>
+        <th scope="col">{{ corner() }}</th>
+        @for (column of columns(); track $index) {
+          <th scope="col" data-align="end">{{ column }}</th>
+        }
+        <th scope="col" data-align="end">{{ totalLabel() }}</th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (row of rows(); track $index) {
+        <tr>
+          <th scope="row">{{ row.label }}</th>
+          @for (cell of row.cells; track $index) {
+            @if (cell; as figure) {
+              <td data-align="end" class="heat" [style.--level]="levelOf(figure)">
+                <ng-container
+                  [ngTemplateOutlet]="figureOf"
+                  [ngTemplateOutletContext]="{ $implicit: figure }"
+                />
+              </td>
+            } @else {
+              <td data-align="end" class="none">{{ none }}</td>
+            }
+          }
+          <td data-align="end" class="total">
+            <ng-container
+              [ngTemplateOutlet]="figureOf"
+              [ngTemplateOutletContext]="{ $implicit: row.total }"
+            />
+          </td>
+        </tr>
+      }
+    </tbody>
+    @if (totals(); as line) {
+      <tfoot>
+        <tr>
+          <th scope="row">{{ line.label }}</th>
+          @for (cell of line.cells; track $index) {
+            <td data-align="end">
+              <ng-container
+                [ngTemplateOutlet]="figureOf"
+                [ngTemplateOutletContext]="{ $implicit: cell }"
+              />
+            </td>
+          }
+          <td data-align="end">
+            <ng-container
+              [ngTemplateOutlet]="figureOf"
+              [ngTemplateOutletContext]="{ $implicit: line.total }"
+            />
+          </td>
+        </tr>
+      </tfoot>
+    }
+  </table>
+</div>
+
+<ng-template #figureOf let-cell>
+  <span class="figure">{{ cell.text }}</span>
+  @if (cell.detail) {
+    <span class="detail">{{ cell.detail }}</span>
+  }
+</ng-template>

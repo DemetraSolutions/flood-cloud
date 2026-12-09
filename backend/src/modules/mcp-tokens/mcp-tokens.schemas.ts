@@ -1,4 +1,4 @@
-import { integer, object, objectId, optional, personName, refine, string } from '../../shared/validation/schema.ts';
+import { boolean, integer, object, objectId, optional, personName, refine, string } from '../../shared/validation/schema.ts';
 import type { Infer } from '../../shared/validation/schema.ts';
 
 /** Body limit of the creation of a token: a name, a number of days and a password. */
@@ -14,8 +14,8 @@ export const MCP_TOKEN_DEFAULT_DAYS = 30;
 const MAX_PASSWORD_LENGTH = 1024;
 
 /**
- * Body of `POST /v1/me/mcp-tokens`: the name of the token (1 to 60 characters, trimmed, without control characters), the lifetime in days (7, 30 by default, or 90) and the password of the user, which is asked again (kept exactly as sent).
- * Nothing else is accepted.
+ * Body of `POST /v1/me/mcp-tokens`: the name of the token (1 to 60 characters, trimmed, without control characters), the lifetime in days (7, 30 by default, or 90), the password of the user, which is asked again (kept exactly as sent), and `customerTrends`, the explicit choice to give the token
+ * the aggregated trends of the customers (`mcp:customer-trends`; absent means no). Nothing else is accepted.
  */
 export const createMcpTokenBody = object({
   name: personName(60),
@@ -27,6 +27,7 @@ export const createMcpTokenBody = object({
     ),
   ),
   password: string({ min: 1, max: MAX_PASSWORD_LENGTH, normalize: false }),
+  customerTrends: optional(boolean()),
 });
 
 /** Validated body of `POST /v1/me/mcp-tokens`. */

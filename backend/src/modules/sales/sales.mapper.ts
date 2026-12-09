@@ -3,7 +3,7 @@ import type { Document } from 'mongodb';
 import { dateOf } from '../groups/catalogs/kit.ts';
 import { clearText, displayNameOf } from '../contacts/contacts.document.ts';
 import { versionOf } from './sales.document.ts';
-import { isNonFiscalSale } from './sales.filters.ts';
+import { invoiceableSale, isNonFiscalSale } from './sales.filters.ts';
 
 /** Most product lines the detail of a sale shows. */
 export const SALE_MAX_LINES = 500;
@@ -48,7 +48,13 @@ export interface SaleRow {
   readonly cashDesk: string | null;
   readonly operator: { readonly id: string; readonly name: string } | null;
   readonly table: string | null;
+  /** The room of a charge to a room (the hotel of the legacy); `null` for any other sale. */
+  readonly room: string | null;
   readonly customer: { readonly id: string; readonly displayName: string | null } | null;
+  /** The sale can be gathered by a summary invoice as far as it alone says (a receipt or a charge, fiscal, not canceled or returned, still to be paid, not gathered): the customer and the company are still for the invoice to judge. */
+  readonly invoiceable: boolean;
+  /** The version of the sale (the strong tag of `If-Match` of its writes, the same as the detail shows). */
+  readonly version: string;
 }
 
 /** A refund in the detail of a sale: the numbers of its receipt, when it was made and how much it returned. */
@@ -191,6 +197,10 @@ export const ROW_PROJECTION: Readonly<Record<string, 1>> = Object.freeze({
   'device.settings.name': 1,
   userId: 1,
   'table.originalTable.name': 1,
+  'hotel.roomName': 1,
+  // What the version of the sale is made of (`versionOf`): its last update and how many operations and refunds it has.
+  updateDate: 1,
+  'floodCloud.operations.kind': 1,
   'customer._id': 1,
   'customer.companyName': 1,
   'customer.name': 1,
@@ -232,9 +242,6 @@ export const DETAIL_PROJECTION: Readonly<Record<string, 1>> = Object.freeze({
   'fiscalReceiptInfo.amount': 1,
   'fidelityCard.code': 1,
   savedCheckoutsNote: 1,
-  // What the version of the sale is made of (`versionOf`): its last update and how many operations and refunds it has.
-  updateDate: 1,
-  'floodCloud.operations.kind': 1,
   'floodCloud.operations.at': 1,
   // The check and the anomalies of the server (never the key, the hash of the body, the loyalty data or who made the sale).
   'floodCloud.serverCheck.checkedAt': 1,
@@ -352,7 +359,10 @@ export function saleRow(document: Document, operators: ReadonlyMap<string, strin
     cashDesk: textOf(objectOf(objectOf(document['device'])?.['settings'])?.['name']),
     operator: operatorId === null || operatorName === undefined ? null : { id: operatorId, name: operatorName },
     table: textOf(objectOf(objectOf(document['table'])?.['originalTable'])?.['name']),
+    room: textOf(objectOf(document['hotel'])?.['roomName']),
     customer: customerOf(document['customer']),
+    invoiceable: invoiceableSale(document),
+    version: versionOf(document),
   };
 }
 

@@ -13,19 +13,9 @@
   id="stats-time-slots-panel"
   [attr.aria-labelledby]="'stats-time-slots-tab-' + active()"
 >
-  <fc-stats-view [view]="view()" (answered)="answers.set($event)" />
-  @if (active() === 'heatmap' && heatAnswer(); as result) {
-    <fc-stats-heat
-      [result]="result"
-      [measure]="measure()"
-      [caption]="'STATS.SECTION.HEATMAP' | t"
-      (measureChange)="pickMeasure($event)"
-    />
-  }
-  @if (active() === 'hours') {
-    <fc-stats-place-hours
-      [byPlace]="answers()?.['byPlace'] ?? null"
-      [byHour]="answers()?.['placeHours'] ?? null"
-    />
-  }
+  <fc-stats-view [view]="view()" [choice]="measure()" (choiceChange)="pickMeasure($event.value)">
+    @if (active() === 'hours') {
+      <fc-stats-place-hours />
+    }
+  </fc-stats-view>
 </div>

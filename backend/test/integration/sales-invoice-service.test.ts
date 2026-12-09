@@ -95,7 +95,7 @@ describe('the invoice of a sale in the service', () => {
   it('keeps the sale and marks the document `notQueued` when the queue refuses the record, with a log that carries no data', async () => {
     const attempts: Document[] = [];
     const w = await world({
-      overrides: { databases: { ...ctx.databases, queueInbox: () => ({ enqueue: async (record) => { attempts.push(record); throw new Error('queue down'); } }) } },
+      overrides: { databases: { ...ctx.databases, queueInbox: () => ({ ...ctx.databases.queueInbox(), enqueue: async (record) => { attempts.push(record); throw new Error('queue down'); } }) } },
     });
     const created = await w.service.create(w.context, w.body());
     assert.equal(created.created, true);
@@ -185,7 +185,7 @@ describe('the invoice of a sale in the service', () => {
     const real = ctx.databases;
     const w = await world({
       overrides: {
-        databases: { ...real, queueInbox: () => (working ? real.queueInbox() : { enqueue: () => Promise.reject(new Error('queue down')) }) },
+        databases: { ...real, queueInbox: () => (working ? real.queueInbox() : { ...real.queueInbox(), enqueue: () => Promise.reject(new Error('queue down')) }) },
       },
     });
     const first = await w.service.create(w.context, w.body());
@@ -273,7 +273,7 @@ describe('the invoice of a sale in the service', () => {
     const real = ctx.databases;
     const w = await world({
       overrides: {
-        databases: { ...real, queueInbox: () => ({ enqueue: async (record) => { attempts.push(String(record._id)); if (!queueWorks) { throw new Error('queue down'); } return real.queueInbox().enqueue(record); } }) },
+        databases: { ...real, queueInbox: () => ({ ...real.queueInbox(), enqueue: async (record) => { attempts.push(String(record._id)); if (!queueWorks) { throw new Error('queue down'); } return real.queueInbox().enqueue(record); } }) },
         repositoryOver: (databases) => ({
           ...createRealSalesRepository(databases),
           markQueued: async (caller, access, id, at) => (markFails ? Promise.reject(new Error('mark down')) : createRealSalesRepository(databases).markQueued(caller, access, id, at)),
@@ -334,7 +334,7 @@ describe('the queue inbox', () => {
     const inbox = ctx.databases.queueInbox();
     const documents = ctx.client.db(`${ctx.prefix}development_queue`).collection('documents');
     const _id = new ObjectId();
-    assert.deepEqual(Object.keys(inbox), ['enqueue']);
+    assert.deepEqual(Object.keys(inbox), ['enqueue', 'withdraw']);
     assert.equal(await inbox.enqueue({ _id, number: 1, dealerId: null, sale: { _id: new ObjectId(), fullMeal: null }, sendStatus: null }), true);
     await documents.updateOne({ _id }, { $set: { sent: true, hubId: 'h-1' } });
     assert.equal(await inbox.enqueue({ _id, number: 2, sendStatus: null }), false);

@@ -1,0 +1,180 @@
+<fc-page-header [heading]="heading()">
+  @if (detail(); as current) {
+    <fc-status-badge [tone]="typeTone()">{{ typeText() }}</fc-status-badge>
+    @if (current.canceled) {
+      <fc-status-badge tone="danger">{{ 'WAREHOUSE.STATUS.CANCELED' | t }}</fc-status-badge>
+    }
+    @if (current.reversalOf !== null) {
+      <fc-status-badge tone="info">{{ 'WAREHOUSE.STATUS.REVERSAL' | t }}</fc-status-badge>
+    }
+  }
+  <ng-container fcPageActions>
+    <a fc-button variant="secondary" [routerLink]="listRoute()">{{ 'WAREHOUSE.BACK' | t }}</a>
+    @if (canCancel()) {
+      <button fc-button variant="danger" type="button" (click)="cancelOpen.set(true)">{{ 'WAREHOUSE.CANCEL.ACTION' | t }}</button>
+    }
+  </ng-container>
+</fc-page-header>
+
+@if (notice(); as message) {
+  <p class="notice" role="status">{{ message }}</p>
+}
+
+@if (read.error()) {
+  <fc-error-state
+    [title]="(notFound() ? 'WAREHOUSE.DETAIL.NOT_FOUND' : 'WAREHOUSE.DETAIL.LOAD_ERROR') | t"
+    [message]="errorMessage()"
+    [requestId]="loadError()?.requestId ?? null"
+    [retryable]="!notFound()"
+    (retry)="reload()"
+  />
+} @else {
+  @let doc = detail();
+  @if (doc === null) {
+    <p class="hint" role="status">{{ 'WAREHOUSE.DETAIL.LOADING' | t }}</p>
+  } @else {
+    <section class="card" [attr.aria-label]="'WAREHOUSE.DETAIL.SECTION_MAIN' | t">
+      <h2>{{ 'WAREHOUSE.DETAIL.SECTION_MAIN' | t }}</h2>
+      <dl class="facts">
+        <div>
+          <dt>{{ 'WAREHOUSE.COLUMN.TYPE' | t }}</dt>
+          <dd>{{ typeText() }}</dd>
+        </div>
+        <div>
+          <dt>{{ 'WAREHOUSE.COLUMN.RULE' | t }}</dt>
+          <dd>{{ ruleName(doc) }}</dd>
+        </div>
+        <div>
+          <dt>{{ 'WAREHOUSE.COLUMN.DATE' | t }}</dt>
+          <dd>{{ dateText() }}</dd>
+        </div>
+        <div>
+          <dt>{{ 'WAREHOUSE.COLUMN.COMPANY' | t }}</dt>
+          <dd>{{ companyName() ?? dash }}</dd>
+        </div>
+        <div>
+          <dt>{{ 'WAREHOUSE.COLUMN.PLACE' | t }}</dt>
+          <dd>{{ placeName() ?? dash }}</dd>
+        </div>
+        <div>
+          <dt>{{ 'WAREHOUSE.COLUMN.STORAGE' | t }}</dt>
+          <dd>{{ storageName() ?? dash }}</dd>
+        </div>
+        @if (doc.supplierId !== null) {
+          <div>
+            <dt>{{ 'WAREHOUSE.COLUMN.SUPPLIER' | t }}</dt>
+            <dd>{{ supplierName() ?? dash }}</dd>
+          </div>
+        }
+        @if (doc.customerId !== null) {
+          <div>
+            <dt>{{ 'WAREHOUSE.COLUMN.CUSTOMER' | t }}</dt>
+            <dd>{{ customerName() ?? dash }}</dd>
+          </div>
+        }
+        <div>
+          <dt>{{ 'WAREHOUSE.COLUMN.DOCUMENT' | t }}</dt>
+          <dd>{{ documentText() }}</dd>
+        </div>
+        <div>
+          <dt>{{ 'WAREHOUSE.DETAIL.AUTHOR' | t }}</dt>
+          <dd>{{ authorText() }}</dd>
+        </div>
+        <div>
+          <dt>{{ 'WAREHOUSE.DETAIL.INSERTED' | t }}</dt>
+          <dd>{{ insertText() }}</dd>
+        </div>
+      </dl>
+      @if (doc.note !== null) {
+        <div class="note">
+          <h3>{{ 'WAREHOUSE.DETAIL.NOTE' | t }}</h3>
+          <p>{{ doc.note }}</p>
+        </div>
+      }
+    </section>
+
+    <section class="card" [attr.aria-label]="'WAREHOUSE.DETAIL.SECTION_ORIGIN' | t">
+      <h2>{{ 'WAREHOUSE.DETAIL.SECTION_ORIGIN' | t }}</h2>
+      <p>
+        {{ 'WAREHOUSE.DETAIL.ORIGIN_TEXT' | t: { origin: originText() } }}
+        @if (originLink(); as link) {
+          <a [routerLink]="link.route">{{ link.label }}</a>
+        }
+      </p>
+      @if (cancelsRoute(); as route) {
+        <p>
+          {{ 'WAREHOUSE.DETAIL.REVERSAL_OF' | t }}
+          <a [routerLink]="route">{{ 'WAREHOUSE.DETAIL.OPEN_MOVEMENT' | t }}</a>
+        </p>
+      }
+      @if (cancellation()) {
+        <p role="status">
+          {{ 'WAREHOUSE.DETAIL.CANCELED_AT' | t: { date: cancelAtText() } }}
+          @if (reversalRoute(); as route) {
+            <a [routerLink]="route">{{ 'WAREHOUSE.DETAIL.OPEN_REVERSAL' | t }}</a>
+          }
+        </p>
+      }
+    </section>
+
+    @if (doc.operation !== null) {
+      <section class="card" [attr.aria-label]="'WAREHOUSE.DETAIL.SECTION_OPERATION' | t">
+        <h2>{{ 'WAREHOUSE.DETAIL.SECTION_OPERATION' | t }}</h2>
+        <p>{{ operationText() }}</p>
+        @if (siblings().length > 0) {
+          <fc-data-table
+            [caption]="'WAREHOUSE.DETAIL.SECTION_OPERATION' | t"
+            [columns]="siblingColumns()"
+            [rows]="siblings()"
+            [rowKey]="siblingKey"
+            [rowHeader]="'type'"
+          >
+            <ng-template fcCell="type" let-row>
+              <a [routerLink]="siblingRoute(row)">{{ siblingType(row) }}</a>
+            </ng-template>
+            <ng-template fcCell="status" let-row>
+              @if (row.canceled) {
+                <fc-status-badge tone="danger">{{ 'WAREHOUSE.STATUS.CANCELED' | t }}</fc-status-badge>
+              }
+              @if (row.reversalOf !== null) {
+                <fc-status-badge tone="info">{{ 'WAREHOUSE.STATUS.REVERSAL' | t }}</fc-status-badge>
+              }
+            </ng-template>
+          </fc-data-table>
+        }
+      </section>
+    }
+
+    <section class="card" [attr.aria-label]="'WAREHOUSE.DETAIL.SECTION_LINES' | t">
+      <h2>{{ 'WAREHOUSE.DETAIL.SECTION_LINES' | t }}</h2>
+      <fc-data-table
+        [caption]="'WAREHOUSE.DETAIL.SECTION_LINES' | t"
+        [columns]="lineColumns()"
+        [rows]="doc.lines"
+        [rowKey]="lineKey"
+        [rowHeader]="'name'"
+        [emptyTitle]="'WAREHOUSE.DETAIL.NO_LINES' | t"
+      />
+      <dl class="facts totals">
+        <div>
+          <dt>{{ 'WAREHOUSE.DETAIL.TOTAL_QUANTITY' | t }}</dt>
+          <dd>{{ totalQuantityText() }}</dd>
+        </div>
+        <div>
+          <dt>{{ 'WAREHOUSE.DETAIL.TOTAL_VALUE' | t }}</dt>
+          <dd class="grand">{{ totalValueText() }}</dd>
+        </div>
+      </dl>
+    </section>
+
+    <fc-movement-cancel-dialog
+      [groupId]="groupId()"
+      [movement]="doc"
+      [etag]="etag()"
+      [refreshing]="read.isLoading()"
+      [open]="cancelOpen()" (openChange)="cancelOpen.set($event)"
+      (done)="onCanceled()"
+      (reread)="reload()"
+    />
+  }
+}

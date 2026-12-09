@@ -1,5 +1,8 @@
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { PageHeader } from './page-header';
 
 @Component({
@@ -21,6 +24,14 @@ class WithActions {}
   template: `<fc-page-header heading="Solo titolo" />`,
 })
 class TitleOnly {}
+
+@Component({
+  imports: [PageHeader],
+  template: `<fc-page-header heading="Cestino" helpId="trash"
+    ><span class="badge">Nuovo</span></fc-page-header
+  >`,
+})
+class WithHelp {}
 
 describe('PageHeader', () => {
   it('shows the title, the badges after it and the actions at the end, the save last', () => {
@@ -44,5 +55,22 @@ describe('PageHeader', () => {
     const root = fixture.nativeElement as HTMLElement;
     expect(root.querySelector('h1')?.textContent).toBe('Solo titolo');
     expect(root.querySelector('.page-actions')?.children).toHaveLength(0);
+  });
+
+  it('shows the quick help button right after the title when given a help id', () => {
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
+    });
+    const fixture = TestBed.createComponent(WithHelp);
+    fixture.detectChanges();
+    const header = (fixture.nativeElement as HTMLElement).querySelector('header')!;
+    const title = header.querySelector('.title')!;
+    expect([...title.children].map((child) => child.tagName)).toEqual(['H1', 'FC-QUICK-HELP']);
+    expect(title.querySelector('button')).not.toBeNull();
+    expect([...header.children].map((child) => child.className || child.tagName)).toEqual([
+      'title',
+      'badge',
+      'page-actions',
+    ]);
   });
 });

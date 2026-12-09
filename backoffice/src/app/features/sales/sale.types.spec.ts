@@ -33,6 +33,9 @@ function row(over: Partial<SaleRow> = {}): SaleRow {
     operator: null,
     table: null,
     customer: null,
+    room: null,
+    invoiceable: false,
+    version: 'v1',
     ...over,
   };
 }

@@ -1,0 +1,58 @@
+<form id="movement-form-adjust" novalidate (submit)="onSubmit($event)">
+  @if (run.failure(); as message) {
+    <fc-form-error [message]="message" />
+  }
+  @if (run.problems().length > 0) {
+    <ul class="problems" role="alert">
+      @for (problem of run.problems(); track $index) {
+        <li>{{ problem }}</li>
+      }
+    </ul>
+  }
+  @if (unchanged()) {
+    <p class="notice" role="status">{{ 'WAREHOUSE.NEW.ADJUST_UNCHANGED' | t }}</p>
+  }
+
+  <p class="hint">{{ 'WAREHOUSE.NEW.ADJUST_HINT' | t }}</p>
+
+  <fieldset>
+    <legend>{{ 'WAREHOUSE.NEW.SECTION_MAIN' | t }}</legend>
+    <div class="grid">
+      <fc-text-field
+        type="datetime-local"
+        [formField]="adjustForm.dateTime"
+        [label]="'WAREHOUSE.NEW.DATE_TIME' | t"
+        [error]="error(adjustForm.dateTime)"
+        (blurred)="adjustForm.dateTime().markAsTouched()"
+      />
+    </div>
+    <fc-storage-select
+      [placeLabel]="'WAREHOUSE.NEW.PLACE' | t"
+      [storageLabel]="'WAREHOUSE.NEW.STORAGE' | t"
+      [places]="places()"
+      [placeId]="model().placeId"
+      (placeIdChange)="onPlace($event)"
+      [storageId]="model().storageId"
+      (storageIdChange)="onStorage($event)"
+      [placeError]="error(adjustForm.placeId)"
+      [storageError]="error(adjustForm.storageId)"
+    />
+    <fc-textarea [formField]="adjustForm.note" [rows]="3" [label]="'WAREHOUSE.NEW.NOTE' | t" [error]="error(adjustForm.note)" (blurred)="adjustForm.note().markAsTouched()" />
+  </fieldset>
+
+  <fc-movement-lines
+    [fields]="adjustForm.lines"
+    [values]="model().lines"
+    [search]="productSearch()"
+    [counting]="true"
+    [quantityLabel]="'WAREHOUSE.LINES.COUNTED' | t"
+    [currency]="currency()"
+    (add)="addLine()"
+    (remove)="removeLine($event)"
+    (pick)="onPick($event)"
+  />
+
+  <fc-action-bar>
+    <button fc-button type="submit" [loading]="submitting()">{{ 'WAREHOUSE.NEW.ADJUST_SUBMIT' | t }}</button>
+  </fc-action-bar>
+</form>

@@ -98,6 +98,10 @@ async function seedGroup(n: number, options: SeedOptions = {}): Promise<void> {
   await common().collection('storeActivationCodes').insertOne({ groupId: G(n), placeId: fixtureId('place', 2 * n - 1), codeHash: `c-${n}` });
   await common().collection('reserve_with_google').insertOne({ groupId: G(n), placeId: fixtureId('place', 2 * n), name: 'rwg' });
   await common().collection('activityEvents').insertOne({ at: NOW, action: 'user.created', groupId: G(n), category: 'data' });
+  await common().collection('settings').insertMany([
+    { key: `GROUP_JOB:warehouse.storageReset:${G(n).toHexString()}:${new ObjectId().toHexString()}`, value: {} },
+    { key: `GROUP_JOB:warehouse.inventoryConfirmation:${G(n).toHexString()}:${new ObjectId().toHexString()}`, value: {} },
+  ]);
 }
 
 /** The dependants of the two users of group `n` with a group role. */
@@ -127,15 +131,19 @@ async function remaining(n: number): Promise<Record<string, number>> {
     storeKeys: await byGroup('storeKeys'),
     codes: await byGroup('storeActivationCodes'),
     rwg: await byGroup('reserve_with_google'),
+    jobs: await common().collection('settings').countDocuments({ key: { $regex: `^GROUP_JOB:[^:]+:${G(n).toHexString()}:` } }),
     dependants: await dependants(n),
     database: (await ctx.databases.listGroupIds('cluster0')).filter((id) => id.equals(G(n))).length,
   };
 }
 
-const FULL = { group: 1, users: 2, kept: 2, companies: 2, places: 2, apiKeys: 2, apiUsage: 3, storeKeys: 1, codes: 1, rwg: 1, dependants: 10, database: 1 };
-const PURGED = { group: 0, users: 0, kept: 2, companies: 0, places: 0, apiKeys: 0, apiUsage: 0, storeKeys: 0, codes: 0, rwg: 0, dependants: 0, database: 0 };
+const FULL = { group: 1, users: 2, kept: 2, companies: 2, places: 2, apiKeys: 2, apiUsage: 3, storeKeys: 1, codes: 1, rwg: 1, jobs: 2, dependants: 10, database: 1 };
+const PURGED = { group: 0, users: 0, kept: 2, companies: 0, places: 0, apiKeys: 0, apiUsage: 0, storeKeys: 0, codes: 0, rwg: 0, jobs: 0, dependants: 0, database: 0 };
 
 /** Every document of every database of the test prefix, to prove a run wrote nothing. */
+/** The settings without the pointers of the background jobs of some groups: the only rows of the settings a purge deletes. */
+const withoutJobsOf = (rows: Document[] | undefined, groups: ObjectId[]): Document[] => (rows ?? []).filter((row) => !groups.some((group) => String(row['key']).startsWith('GROUP_JOB:') && String(row['key']).includes(`:${group.toHexString()}:`)));
+
 async function snapshot(): Promise<Record<string, Document[]>> {
   const result: Record<string, Document[]> = {};
   const { databases } = await ctx.client.db().admin().listDatabases({ nameOnly: true });
@@ -253,6 +261,10 @@ describe('purge-trashed-groups: selection', () => {
       if (key.endsWith('.groups') || key.endsWith('.activityEvents')) {
         continue;
       }
+      if (key.endsWith('.settings')) {
+        assert.deepEqual(after[key], withoutJobsOf(before[key], [G(1)]), key);
+        continue;
+      }
       if (/\.(users|companies|places|apiKeys|apiUsage|storeKeys|storeActivationCodes|reserve_with_google|sessions|mcpTokens|mcpOAuthGrants|userCredentials|idempotencyKeys)$/.test(key)) {
         continue;
       }
@@ -343,6 +355,10 @@ describe('purge-trashed-groups --apply: what is deleted and what is not', () => 
     for (const key of Object.keys(before)) {
       const collection = key.slice(key.lastIndexOf('.') + 1);
       if (key.startsWith(`${ctx.prefix}development_common.`) && untouched.includes(collection)) {
+        continue;
+      }
+      if (key === `${ctx.prefix}development_common.settings`) {
+        assert.deepEqual(after[key], withoutJobsOf(before[key], [G(1), G(2)]), key);
         continue;
       }
       if (key.startsWith(`${ctx.prefix}development_${hex(1)}.`) || key.startsWith(`${ctx.prefix}development_${hex(2)}.`)) {

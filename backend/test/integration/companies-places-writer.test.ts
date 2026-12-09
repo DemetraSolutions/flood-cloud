@@ -305,7 +305,10 @@ describe('companies and places writer: trash, restore, delete', () => {
   it('deletes a trashed place: original, copy and feed record, and groups.places no longer lists it', async () => {
     const version = (await writerOn().currentVersion('places', P(2)))!;
     await feedFor(P(2));
+    await groupDb().collection('rooms').insertMany([{ placeId: P(2) }, { placeId: P(2).toHexString() }, { placeId: P(1) }]);
     assert.deepEqual(await writerOn().deleteTrashed('places', P(2), version), { outcome: 'deleted', id: P(2) });
+    // The open bills of its tables go with it, those of the other places stay.
+    assert.deepEqual((await groupDb().collection('rooms').find({}, { projection: { _id: 0 } }).toArray()), [{ placeId: P(1) }]);
     assert.equal(await original('places', P(2)), null);
     assert.equal(await copyOf('places', P(2)), null);
     assert.equal(await feed(G1, P(2)), null);

@@ -31,14 +31,14 @@ export function crmPathsOf(resource: CrmResource): CrmPaths {
   return { stream: `${CRM_SERVICE_PREFIX}/${resource}/stream`, exportStream: `${CRM_SERVICE_PREFIX}/${resource}/export/stream` };
 }
 
-/** The calls of the CRM that are not a resource of the directory: the previews of a tag and of a segment, and the check of which customers may be tagged. */
-export const CRM_CALLS = Object.freeze(['tags/preview', 'segments/preview', 'eligibility'] as const);
+/** The calls of the CRM that are not a resource of the directory: the previews of a tag and of a segment, the check of which customers may be tagged and the aggregated trends (step ST23c, only for an AI client). */
+export const CRM_CALLS = Object.freeze(['tags/preview', 'segments/preview', 'eligibility', 'trends'] as const);
 
 /** A call of the CRM that is not a resource. */
 export type CrmCall = (typeof CRM_CALLS)[number];
 
 /**
- * The paths of the statistics service of a call that is not a resource: `/internal/v1/crm/<call>` (the one of the eligibility check, which has no stream) and `/internal/v1/crm/<call>/stream` (the streamed twin of the previews). A preview rides its stream path even when it is not streamed, as the resources do.
+ * The paths of the statistics service of a call that is not a resource: `/internal/v1/crm/<call>` (the one of the eligibility check, which has no stream) and `/internal/v1/crm/<call>/stream` (the streamed twin of the previews and of the trends). A preview, or a trends call, rides its stream path even when it is not streamed, as the resources do.
  *
  * @param call The call.
  * @returns The path of the call and, for the previews, the one of the stream; both are the same plain path for the eligibility.

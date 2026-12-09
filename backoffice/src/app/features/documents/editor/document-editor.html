@@ -1,0 +1,270 @@
+<fc-page-header [heading]="heading()" [helpId]="helpId()">
+  <ng-container fcPageActions>
+    <a fc-button variant="secondary" [routerLink]="listRoute()">{{ 'DOCUMENTS.BACK' | t }}</a>
+    @if (canWrite() && !loading() && !invalidSource() && !sourceError() && sourceProblem() === null) {
+      <button fc-button type="submit" form="document-form" [loading]="submitting()">
+        {{ (isEdit() ? 'COMMON.SAVE' : 'DOCUMENTS.EDITOR.ISSUE_ACTION') | t }}
+      </button>
+    }
+  </ng-container>
+</fc-page-header>
+
+@if (invalidSource()) {
+  <fc-error-state [title]="'DOCUMENTS.EDITOR.SOURCE_INVALID' | t" [message]="'DOCUMENTS.EDITOR.SOURCE_INVALID_MESSAGE' | t" [retryable]="false" />
+} @else if (sourceError()) {
+  <fc-error-state
+    [title]="'DOCUMENTS.EDITOR.LOAD_ERROR' | t"
+    [message]="sourceErrorMessage()"
+    [requestId]="sourceError()?.requestId ?? null"
+    [retryable]="sourceError()?.status !== 404"
+    (retry)="reload()"
+  />
+} @else if (loading()) {
+  <p class="hint" role="status">{{ 'DOCUMENTS.LOADING' | t }}</p>
+} @else if (sourceProblem(); as problem) {
+  <fc-error-state [title]="problem | t" [message]="(problem + '_MESSAGE') | t" [retryable]="false" />
+} @else {
+  <div class="layout">
+    <form id="document-form" novalidate (submit)="onSubmit($event)" (input)="outcome.clear()" (change)="outcome.clear()">
+      @if (failure(); as message) {
+        <fc-form-error [message]="message" />
+        @if (stale()) {
+          <button fc-button variant="secondary" type="button" (click)="reload()">{{ 'DOCUMENTS.EDITOR.RELOAD' | t }}</button>
+        }
+      }
+      @if (problems().length > 0) {
+        <ul class="problems" role="alert">
+          @for (problem of problems(); track $index) {
+            <li>{{ problem.text }}</li>
+          }
+        </ul>
+      }
+
+      <fieldset>
+        <legend>{{ 'DOCUMENTS.SECTION.MAIN' | t }}</legend>
+        <div class="grid">
+          @if (locked()) {
+            <dl class="facts">
+              <div>
+                <dt>{{ 'DOCUMENTS.FILTER.COMPANY' | t }}</dt>
+                <dd>{{ lockedCompany() }}</dd>
+              </div>
+              <div>
+                <dt>{{ 'DOCUMENTS.FILTER.PLACE' | t }}</dt>
+                <dd>{{ lockedPlace() }}</dd>
+              </div>
+              @if (creditFrom() !== null || isEdit()) {
+                <div>
+                  <dt>{{ counterpartKey() | t }}</dt>
+                  <dd>{{ contactLabel() }}</dd>
+                </div>
+              }
+            </dl>
+          } @else {
+            @if (companyOptions(); as companies) {
+              <fc-select
+                [label]="'DOCUMENTS.FILTER.COMPANY' | t"
+                [placeholder]="'DOCUMENTS.EDITOR.CHOOSE' | t"
+                [options]="companies"
+                [value]="model().companyId"
+                (valueChange)="onCompany($event)"
+                [error]="error(editorForm.companyId)"
+                (blurred)="editorForm.companyId().markAsTouched()"
+              />
+            }
+            <fc-select
+              [label]="'DOCUMENTS.FILTER.PLACE' | t"
+              [placeholder]="'DOCUMENTS.EDITOR.CHOOSE' | t"
+              [options]="placeOptions()"
+              [value]="model().placeId"
+              (valueChange)="onPlace($event)"
+              [error]="error(editorForm.placeId)"
+              (blurred)="editorForm.placeId().markAsTouched()"
+            />
+          }
+          <fc-text-field
+            type="date"
+            [formField]="editorForm.date"
+            [label]="'DOCUMENTS.COLUMN.DATE' | t"
+            [error]="error(editorForm.date)"
+            (blurred)="editorForm.date().markAsTouched()"
+          />
+          @if (sectionalOptions().length > 0) {
+            <fc-select
+              [formField]="editorForm.prefixSuffix"
+              [label]="'DOCUMENTS.FILTER.PREFIX_SUFFIX' | t"
+              [placeholder]="'DOCUMENTS.EDITOR.SECTIONAL_DEFAULT' | t"
+              [options]="sectionalOptions()"
+              [error]="error(editorForm.prefixSuffix)"
+            />
+          }
+          @if (isEdit()) {
+            <fc-text-field
+              [formField]="editorForm.number"
+              inputmode="numeric"
+              autocomplete="off"
+              [label]="'DOCUMENTS.FILTER.NUMBER' | t"
+              [hint]="'DOCUMENTS.EDITOR.NUMBER_HINT' | t"
+              [error]="error(editorForm.number)"
+              (blurred)="editorForm.number().markAsTouched()"
+            />
+          }
+          @if (editor().documentType && !gathers()) {
+            <fc-select
+              [formField]="editorForm.documentType"
+              [label]="'DOCUMENTS.FILTER.DOCUMENT_TYPE' | t"
+              [options]="documentTypeOptions()"
+              [error]="error(editorForm.documentType)"
+            />
+          }
+          @if (editor().orderStatus) {
+            <fc-select [formField]="editorForm.orderStatus" [label]="'DOCUMENTS.EDITOR.ORDER_STATUS' | t" [options]="orderStatusOptions()" [error]="error(editorForm.orderStatus)" />
+          }
+        </div>
+        @if (gathers()) {
+          <p class="hint">{{ 'DOCUMENTS.EDITOR.TD24_HINT' | t }}</p>
+        }
+      </fieldset>
+
+      @if (creditFrom() === null) {
+        <fieldset>
+          <legend>{{ counterpartKey() | t }}</legend>
+          @if (isEdit()) {
+            <p>{{ contactLabel() }}</p>
+          } @else if (contactSearch(); as find) {
+            <fc-search-combobox
+              [label]="counterpartKey() | t"
+              [placeholder]="'DOCUMENTS.EDITOR.CONTACT_PLACEHOLDER' | t"
+              [clearLabel]="'DOCUMENTS.EDITOR.CONTACT_CLEAR' | t"
+              [value]="model().contactId"
+              [valueLabel]="contactLabel()"
+              [search]="find"
+              [minChars]="1"
+              [error]="error(editorForm.contactId)"
+              (choice)="onContact($event); editorForm.contactId().markAsTouched()"
+            />
+          } @else {
+            <p class="hint">{{ 'DOCUMENTS.EDITOR.CONTACT_NEEDS_PRODUCTS' | t }}</p>
+          }
+        </fieldset>
+      }
+
+      @if (creditFrom() !== null) {
+        <fc-editor-credit
+          [form]="editorForm"
+          [rows]="creditRows()"
+          [invoiceLines]="invoiceLines()"
+          [credit]="preview()?.credit ?? null"
+          [truncated]="invoiceTruncated()"
+        />
+      } @else {
+        <fc-editor-lines
+          [fields]="editorForm.lines"
+          [values]="model().lines"
+          [calculated]="preview()?.lines ?? []"
+          [taxOptions]="taxOptions()"
+          [search]="productSearch()"
+          [readOnly]="gathers()"
+          [currency]="currency()"
+          (add)="addLine()"
+          (remove)="removeLine($event)"
+          (pick)="pickProduct($event)"
+        />
+        @if (!gathers()) {
+          <fieldset>
+            <legend>{{ 'DOCUMENTS.EDITOR.ADJUSTMENT.TITLE' | t }}</legend>
+            <div class="grid">
+              <fc-select [formField]="editorForm.adjustment" [label]="'DOCUMENTS.EDITOR.ADJUSTMENT.KIND' | t" [options]="adjustmentOptions()" />
+              @if (model().adjustment !== '') {
+                <fc-text-field
+                  [formField]="editorForm.adjustmentValue"
+                  inputmode="decimal"
+                  autocomplete="off"
+                  [label]="'DOCUMENTS.EDITOR.ADJUSTMENT.PERCENTAGE' | t"
+                  [error]="error(editorForm.adjustmentValue)"
+                  (blurred)="editorForm.adjustmentValue().markAsTouched()"
+                />
+              }
+            </div>
+          </fieldset>
+        }
+        @if (editor().payments !== null) {
+          <fc-editor-payments
+            [conditions]="editorForm.paymentConditions"
+            [fields]="editorForm.payments"
+            [values]="model().payments"
+            [banks]="bankOptions()"
+            [invoice]="preview()?.invoice ?? null"
+            [required]="editor().payments === 'required'"
+            [currency]="currency()"
+            (add)="addPayment()"
+            (remove)="removePayment($event)"
+          />
+        }
+        @if (editor().splitPayment) {
+          <fc-select [formField]="editorForm.splitPayment" [label]="'DOCUMENTS.SPLIT_PAYMENT' | t" [hint]="'DOCUMENTS.EDITOR.SPLIT.HINT' | t" [options]="splitOptions()" />
+        }
+        <fc-editor-extras [form]="editorForm" [transport]="editor().transport" [purchaseOrder]="editor().purchaseOrder" />
+      }
+
+      @if (warehouseOn() && editor().warehouse !== null) {
+        <fieldset>
+          <legend>{{ 'DOCUMENTS.EDITOR.WAREHOUSE.TITLE' | t }}</legend>
+          <div class="grid">
+            @if (creditFrom() === null) {
+              @if (storageOptions().length > 0) {
+                <fc-select
+                  [formField]="editorForm.storageId"
+                  [label]="'DOCUMENTS.EDITOR.WAREHOUSE.STORAGE' | t"
+                  [placeholder]="'DOCUMENTS.EDITOR.WAREHOUSE.DEFAULT' | t"
+                  [options]="storageOptions()"
+                  [error]="error(editorForm.storageId)"
+                />
+              }
+              @if (ruleOptions().length > 0) {
+                <fc-select
+                  [formField]="editorForm.warehouseRuleId"
+                  [label]="'DOCUMENTS.EDITOR.WAREHOUSE.RULE' | t"
+                  [placeholder]="'DOCUMENTS.EDITOR.WAREHOUSE.DEFAULT' | t"
+                  [options]="ruleOptions()"
+                  [error]="error(editorForm.warehouseRuleId)"
+                />
+              }
+            }
+            @if (isCredit()) {
+              <fc-checkbox [formField]="editorForm.loadStock" [label]="'DOCUMENTS.EDITOR.WAREHOUSE.LOAD_STOCK' | t" [hint]="'DOCUMENTS.EDITOR.WAREHOUSE.LOAD_STOCK_HINT' | t" />
+            }
+          </div>
+        </fieldset>
+      }
+      @if (editor().loadUnit) {
+        <fc-checkbox [formField]="editorForm.useLoadMeasureUnit" [label]="'DOCUMENTS.EDITOR.LOAD_UNIT' | t" />
+      }
+
+      <fc-textarea [formField]="editorForm.notes" [rows]="3" [label]="'DOCUMENTS.SECTION.NOTE' | t" [error]="error(editorForm.notes)" (blurred)="editorForm.notes().markAsTouched()" />
+    </form>
+
+    <aside class="side" [attr.aria-label]="'DOCUMENTS.EDITOR.SUMMARY.TITLE' | t">
+      <fc-editor-summary [preview]="preview()" [loading]="calculating()" [problems]="previewProblems()" [currency]="currency()" />
+    </aside>
+  </div>
+
+  @if (canWrite()) {
+    <fc-action-bar [message]="outcome.message()" [messageKind]="outcome.kind()">
+      <a fc-button variant="secondary" [routerLink]="listRoute()">{{ 'COMMON.CANCEL' | t }}</a>
+      <button fc-button type="submit" form="document-form" [loading]="submitting()">
+        {{ (isEdit() ? 'COMMON.SAVE' : 'DOCUMENTS.EDITOR.ISSUE_ACTION') | t }}
+      </button>
+    </fc-action-bar>
+  }
+}
+
+<fc-confirm-dialog
+  [heading]="'DOCUMENTS.EDITOR.LEAVE.TITLE' | t"
+  [message]="'DOCUMENTS.EDITOR.LEAVE.MESSAGE' | t"
+  [confirmLabel]="'DOCUMENTS.EDITOR.LEAVE.CONFIRM' | t"
+  [danger]="true"
+  [open]="leaveOpen()"
+  (openChange)="onLeaveClosed()"
+  (confirmed)="onLeave()"
+/>

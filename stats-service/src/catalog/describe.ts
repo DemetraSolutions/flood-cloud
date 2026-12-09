@@ -1,3 +1,4 @@
+import type { CustomerData } from '../auth/internal-token.ts';
 import { MAX_PAGE_DAYS, MAX_PAGE_PLACE_DAYS } from '../advanced/execute.ts';
 import { PERIODS, PERIOD_MAX_DAYS } from '../semantic/accounting-day.ts';
 import type { PeriodName } from '../semantic/accounting-day.ts';
@@ -6,9 +7,13 @@ import type { DimensionContext, DimensionDefinition, DimensionName, Level, Measu
 import { MAX_LIMIT, OTHERS } from '../semantic/compile.ts';
 import { MAX_PLACES } from '../semantic/scope.ts';
 import { MAX_DIMENSIONS, MAX_FILTER_CATEGORIES, MAX_FILTER_CUSTOMERS, MAX_FILTER_USERS, MAX_MEASURES, MAX_PERIOD_DAYS, MAX_QUERIES, QUERY_ID } from '../semantic/query.schema.ts';
+import { VIEWS } from '../views/registry.ts';
+import type { ViewDefinition } from '../views/registry-types.ts';
+import { DERIVED_COLUMNS } from './derived.ts';
+import type { DerivedColumnDescription } from './derived.ts';
 import { buildBodySchemas } from './json-schemas.ts';
-import type { BodySchemas } from './json-schemas.ts';
-import { DIMENSION_TEXTS, FILTER_TEXTS, GENERAL_TEXTS, LEVEL_TEXTS, MEASURE_TEXTS, RULE_TEXTS } from './texts.ts';
+import type { BodySchemas, JsonSchema } from './json-schemas.ts';
+import { AGGREGATE_RULE_TEXTS, DIMENSION_TEXTS, FILTER_TEXTS, GENERAL_TEXTS, LEVEL_TEXTS, MEASURE_TEXTS, RULE_TEXTS } from './texts.ts';
 import type { MeasureKind } from './texts.ts';
 
 /** The language of the descriptions: Italian, or English for every other language of the token. */
@@ -72,6 +77,21 @@ export interface FilterDescription {
   readonly description: string;
 }
 
+/** One named view (`POST /internal/v1/views`): what it computes, its sides, its parameters and the guides that explain it. */
+export interface ViewDescription {
+  readonly id: string;
+  readonly title: string;
+  readonly description: string;
+  /** `one`: one period; `reference`: the period against its reference (`reference`); `two`: two free sides `a` and `b`; `today`: the day in progress against the same weekday of the weeks before, whose days the server fixes (only `places`). */
+  readonly sides: 'one' | 'reference' | 'two' | 'today';
+  /** Whether the request may carry a `reference` (the period the view is also computed for, as `referenceResult`): `required` for a view by reference, `optional` for a view of one period that admits it, `none` otherwise. */
+  readonly reference: 'none' | 'optional' | 'required';
+  /** JSON Schema of `params`. */
+  readonly params: JsonSchema;
+  /** Ids of the guides (`GET /internal/v1/guides`) that explain it. */
+  readonly guides: readonly string[];
+}
+
 /** The whole answer of `POST /internal/v1/catalog`. */
 export interface CatalogDescription {
   readonly lang: DescriptionLang;
@@ -93,12 +113,24 @@ export interface CatalogDescription {
   };
   /** The three request bodies in short (their JSON Schemas are in `schemas`). */
   readonly bodies: { readonly query: string; readonly compare: string; readonly advancedReport: string };
+  /** The named views computed by the server (their body is `schemas.view`). */
+  readonly views: readonly ViewDescription[];
+  /** The computed columns of the tables (a ratio of two measures of a row): the only definition of them. */
+  readonly derivedColumns: readonly DerivedColumnDescription[];
   /** JSON Schemas of the bodies (enums of measures and dimensions from this same catalog). */
   readonly schemas: BodySchemas;
 }
 
 /** Only the names are read of the context: the fields of a dimension do not depend on the group. */
 const NAMES_CONTEXT: DimensionContext = { lang: '', timeSlots: [], categories: { foodIds: [], beverageIds: [], tgmIds: {} } };
+
+/** Whether a view takes a `reference`: required by a view by reference, optional for a view of one period that admits it, never otherwise. */
+function referenceOf(view: ViewDefinition): ViewDescription['reference'] {
+  if (view.sides === 'reference') {
+    return 'required';
+  }
+  return view.sides === 'one' ? view.reference : 'none';
+}
 
 /**
  * The language of the descriptions for a language of the token.
@@ -178,12 +210,14 @@ const describeDimension = (name: DimensionName, lang: DescriptionLang): Dimensio
  * {@link DIMENSION_TEXTS} and the other tables of `texts.ts`; a test checks that every name of the catalog has its text, so nothing is described twice by hand.
  *
  * @param lang The language of the token (`it` gives Italian, any other gives English).
+ * @param customerData What the token may read about the customers: with `aggregate` the description has no dimension `customer`, no filter `customers`, and the texts and schemas never mention them.
  * @returns The description, plain data.
  */
-export function describeCatalog(lang: string): CatalogDescription {
+export function describeCatalog(lang: string, customerData: CustomerData): CatalogDescription {
   const language = descriptionLang(lang);
+  const full = customerData === 'full';
   const measures = MEASURE_NAMES.map((name) => describeMeasure(name, language));
-  const dimensions = DIMENSION_NAMES.map((name) => describeDimension(name, language));
+  const dimensions = DIMENSION_NAMES.filter((name) => full || name !== 'customer').map((name) => describeDimension(name, language));
   const levels = (Object.keys(LEVEL_TEXTS) as Level[]).map((name) => ({
     name,
     description: LEVEL_TEXTS[name][language],
@@ -202,7 +236,7 @@ export function describeCatalog(lang: string): CatalogDescription {
     filters: [
       filter('categories', ids(MAX_FILTER_CATEGORIES), ['line']),
       filter('operators', ids(MAX_FILTER_USERS), ['sale', 'line', 'log']),
-      filter('customers', ids(MAX_FILTER_CUSTOMERS), ['sale', 'line']),
+      ...(full ? [filter('customers', ids(MAX_FILTER_CUSTOMERS), ['sale', 'line'])] : []),
       filter('sentBy', ids(MAX_FILTER_USERS), ['line']),
       filter('freeProduct', { type: 'enum', values: ['only', 'exclude'] }, ['line']),
       filter('tgm', { type: 'boolean', values: [true] }, ['line', 'win']),
@@ -220,9 +254,11 @@ export function describeCatalog(lang: string): CatalogDescription {
         advancedReportMaxPlaceDays: MAX_PAGE_PLACE_DAYS,
       },
       othersValue: OTHERS,
-      rules: Object.entries(RULE_TEXTS).map(([code, text]) => ({ code, description: text[language] })),
+      rules: Object.entries(RULE_TEXTS).map(([code, text]) => ({ code, description: (full ? text : (AGGREGATE_RULE_TEXTS[code] ?? text))[language] })),
     },
-    bodies: { query: GENERAL_TEXTS.query[language], compare: GENERAL_TEXTS.compare[language], advancedReport: GENERAL_TEXTS.advancedReport[language] },
-    schemas: buildBodySchemas(),
+    bodies: { query: GENERAL_TEXTS.query[language], compare: GENERAL_TEXTS.compare[language], advancedReport: (full ? GENERAL_TEXTS.advancedReport : GENERAL_TEXTS.advancedReportAggregate)[language] },
+    views: VIEWS.map((view) => ({ id: view.id, title: view.title[language], description: view.description[language], sides: view.sides, reference: referenceOf(view), params: view.params.jsonSchema, guides: view.guides })),
+    derivedColumns: DERIVED_COLUMNS.map(({ id, of, per, plus, kind }) => ({ id, of, per, ...(plus === undefined ? {} : { plus }), kind })),
+    schemas: buildBodySchemas(customerData),
   };
 }

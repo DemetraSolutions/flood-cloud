@@ -1,0 +1,21 @@
+<fc-dialog
+  [heading]="'SALES.RECEIPTS.RESET.TITLE' | t: { number: reference() }"
+  [alert]="true"
+  [locked]="busy()"
+  [open]="open()"
+  (openChange)="open.set($event)"
+>
+  @if (failure(); as message) {
+    <fc-form-error [message]="message" />
+  }
+  @if (waiting()) {
+    <p role="status">{{ 'DOCUMENTS.ACTION.REREADING' | t }}</p>
+  }
+  <p>{{ messageKey() | t: { number: reference() } }}</p>
+  <button fcDialogActions fc-button variant="secondary" autofocus [disabled]="busy()" (click)="open.set(false)">
+    {{ 'DOCUMENTS.ACTION.GO_BACK' | t }}
+  </button>
+  <button fcDialogActions fc-button variant="primary" [loading]="blocked()" (click)="confirm()">
+    {{ 'SALES.RECEIPTS.RESET.CONFIRM' | t }}
+  </button>
+</fc-dialog>

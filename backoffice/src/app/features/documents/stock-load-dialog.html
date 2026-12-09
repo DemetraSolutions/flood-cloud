@@ -1,0 +1,43 @@
+<fc-dialog
+  [heading]="'DOCUMENTS.ORDER.LOAD_TITLE' | t: { number: title() }"
+  [alert]="true"
+  [locked]="busy()"
+  [open]="open()"
+  (openChange)="open.set($event)"
+>
+  @if (failure(); as message) {
+    <fc-form-error [message]="message" />
+  }
+  @if (waiting()) {
+    <p class="note" role="status">{{ 'DOCUMENTS.ACTION.REREADING' | t }}</p>
+  }
+  <p>{{ 'DOCUMENTS.ORDER.LOAD_MESSAGE' | t }}</p>
+  @if (canReadPlaces()) {
+    @if (storageOptions().length > 0) {
+      <fc-select
+        [label]="'DOCUMENTS.ORDER.STORAGE' | t"
+        [placeholder]="'DOCUMENTS.ORDER.DEFAULT_STORAGE' | t"
+        [options]="storageOptions()"
+        [error]="fields()['storageId'] ?? null"
+        [value]="storageId()" (valueChange)="storageId.set($event)"
+      />
+    }
+  } @else {
+    <p class="note">{{ 'DOCUMENTS.ORDER.NEEDS_PLACES' | t }}</p>
+  }
+  @if (ruleOptions().length > 0) {
+    <fc-select
+      [label]="'DOCUMENTS.ORDER.RULE' | t"
+      [placeholder]="'DOCUMENTS.ORDER.DEFAULT_RULE' | t"
+      [options]="ruleOptions()"
+      [error]="fields()['warehouseRuleId'] ?? null"
+      [value]="ruleId()" (valueChange)="ruleId.set($event)"
+    />
+  }
+  <button fcDialogActions fc-button variant="secondary" autofocus [disabled]="busy()" (click)="open.set(false)">
+    {{ 'DOCUMENTS.ORDER.CANCEL' | t }}
+  </button>
+  <button fcDialogActions fc-button variant="primary" [loading]="blocked()" (click)="confirm()">
+    {{ 'DOCUMENTS.ORDER.LOAD_CONFIRM' | t }}
+  </button>
+</fc-dialog>

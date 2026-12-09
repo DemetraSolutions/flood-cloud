@@ -85,8 +85,6 @@ export class StatsFilters {
 
   /** Whether the page in view compares its period (it sets it): the bar then offers "Confronta con". */
   readonly comparable = signal(false);
-  /** Whether the page in view has a series by day (it sets it): the bar then offers the granularity. */
-  readonly grainable = signal(false);
 
   private readonly resolvedDays = signal<DayRange | null>(null);
   /** The days the server resolved for the period of the last answer, `null` while there are none. */

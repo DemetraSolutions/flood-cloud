@@ -1,0 +1,119 @@
+<fc-page-header [heading]="rules().titleKey | t" [helpId]="isCharge() ? 'documents-charges' : 'documents-receipts'">
+  <ng-container fcPageActions>
+    <button fc-button variant="secondary" type="button" [loading]="entries.isLoading()" (click)="refresh()">
+      {{ 'DOCUMENTS.REFRESH' | t }}
+    </button>
+    <button
+      fc-button
+      variant="secondary"
+      type="button"
+      [disabled]="request() === null || downloads.busy()"
+      (click)="downloadCsv()"
+    >
+      {{ 'DOCUMENTS.DOWNLOAD_CSV' | t }}
+    </button>
+  </ng-container>
+</fc-page-header>
+<p class="hint">{{ (isCharge() ? 'SALES.RECEIPTS.CHARGE.HINT' : 'SALES.RECEIPTS.RECEIPT.HINT') | t }}</p>
+
+<section class="panel">
+  <fc-receipts-filters
+    [kind]="receiptKind()"
+    [values]="filters()"
+    [from]="period().from"
+    [to]="period().to"
+    [periodError]="periodError()"
+    [amountError]="amountError()"
+    [companyOptions]="companyOptions()"
+    [placeOptions]="placeOptions()"
+    [operatorOptions]="operatorOptions()"
+    (change)="onFilter($event)"
+  />
+
+  @if (downloads.failure(); as message) {
+    <p class="failure" role="alert">{{ message }}</p>
+  }
+  @if (downloads.busy()) {
+    <p class="hint" role="status">{{ 'DOCUMENTS.DOWNLOADING' | t }}</p>
+  }
+
+  @if (entries.error()) {
+    <fc-error-state
+      [title]="'SALES.RECEIPTS.LOAD_ERROR' | t"
+      [message]="errorMessage()"
+      [requestId]="loadError()?.requestId ?? null"
+      (retry)="refresh()"
+    />
+  } @else {
+    @if (canWrite() && gatherable().length > 0) {
+      <div class="bulk">
+        <fc-checkbox [label]="'SALES.RECEIPTS.SELECT_ALL' | t" [checked]="allSelected()" (checkedChange)="toggleAll($event)" />
+        @if (selected().size > 0) {
+          <span role="status">{{ 'DOCUMENTS.SELECTED' | t: { count: selected().size } }}</span>
+          <a fc-button variant="secondary" [routerLink]="invoiceLink()" [queryParams]="invoiceQuery()">
+            {{ 'SALES.RECEIPTS.TO_INVOICE' | t }}
+          </a>
+        }
+      </div>
+    }
+
+    <fc-data-table
+      [caption]="rules().titleKey | t"
+      [columns]="columns()"
+      [rows]="rows()"
+      [rowKey]="rowKey"
+      [rowHeader]="'number'"
+      [loading]="entries.isLoading()"
+      [emptyTitle]="'SALES.RECEIPTS.EMPTY' | t"
+      [emptyMessage]="'SALES.RECEIPTS.EMPTY_MESSAGE' | t"
+    >
+      <ng-template fcCell="select" let-row>
+        @if (row.invoiceable) {
+          <input
+            type="checkbox"
+            [checked]="isSelected(row)"
+            [attr.aria-label]="selectLabel(row)"
+            (change)="toggleRow(row, $any($event.target).checked)"
+          />
+        }
+      </ng-template>
+      <ng-template fcCell="number" let-row>
+        <span class="badges">
+          <a [routerLink]="saleLink(row)" [attr.aria-label]="openLabel(row)">{{ numberText(row) }}</a>
+          @for (badge of badges(row); track badge.key) {
+            <fc-status-badge [tone]="badge.tone">{{ badgeLabel(badge) }}</fc-status-badge>
+          }
+        </span>
+      </ng-template>
+      <ng-template fcCell="actions" let-row>
+        @if (row.invoiced) {
+          <button fc-button variant="secondary" type="button" [attr.aria-label]="resetLabel(row)" (click)="askReset(row)">
+            {{ 'SALES.RECEIPTS.RESET.OPEN' | t }}
+          </button>
+        }
+      </ng-template>
+    </fc-data-table>
+
+    <fc-cursor-paginator
+      [limit]="pageSize()"
+      [nextCursor]="nextCursor()"
+      [hasPrevious]="cursorStack().length > 0"
+      [loading]="entries.isLoading()"
+      (previousPage)="onPrevious()"
+      (nextPage)="onNext($event)"
+      (limitChange)="onLimit($event)"
+    />
+  }
+</section>
+
+@if (resetRow(); as sale) {
+  <fc-receipt-reset-dialog
+    [groupId]="groupId()"
+    [sale]="sale"
+    [refreshing]="entries.isLoading()"
+    [open]="true"
+    (openChange)="closeReset()"
+    (done)="onResetDone()"
+    (reread)="refresh()"
+  />
+}

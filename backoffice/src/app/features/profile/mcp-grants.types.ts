@@ -9,4 +9,6 @@ export interface McpGrant {
   readonly createdAt: string;
   readonly lastUsedAt: string | null;
   readonly expiresAt: string;
+  /** The app can also read the anonymous customer trends. */
+  readonly customerTrends: boolean;
 }

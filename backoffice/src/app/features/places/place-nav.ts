@@ -1,4 +1,5 @@
 import { FeatureName } from '../../core/groups/feature-catalog';
+import { TabRule } from '../../core/groups/tab-rule';
 import { PlaceSection } from './place.types';
 
 /** The top tabs of the place, in the order of the legacy backoffice. */
@@ -16,6 +17,17 @@ export const PLACE_TABS = [
 
 /** Identifier of a top tab. */
 export type PlaceTabId = (typeof PLACE_TABS)[number]['id'];
+
+/**
+ * The module each top tab of a place needs; platform administrators and dealers see them whether
+ * or not the group has the module. Read by the tabs of the page and by the global search.
+ */
+export const PLACE_TAB_RULES = {
+  devices: { feature: 'cash', privilegedSkipsFeature: true },
+  printStations: { feature: 'ordering', privilegedSkipsFeature: true },
+  rooms: { feature: 'rooms', privilegedSkipsFeature: true },
+  media: { feature: 'media', privilegedSkipsFeature: true },
+} as const satisfies Partial<Record<PlaceTabId, TabRule>>;
 
 /** A group of the side menu of the settings tab. */
 export type SettingsMenuGroup = 'SETTINGS' | 'FUNCTIONALITY' | 'PRINTS' | 'OTHER';

@@ -1,0 +1,10 @@
+/* The button follows the line that hosts it and never stretches in a column. */
+:host {
+  display: inline-flex;
+  align-self: flex-start;
+  vertical-align: middle;
+}
+
+.manual-link {
+  margin: var(--space-2) 0 0;
+}

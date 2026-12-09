@@ -151,11 +151,26 @@ function reduce(raw: unknown, spec: Spec, path: string, issues: XmlIssue[]): Doc
   return Object.keys(kept).length === 0 ? undefined : kept;
 }
 
+/**
+ * Adds the delivery notes a deferred invoice is made from (`DatiGenerali.DatiDDT`) to the `XML` block. They are written by the server from the notes it read, never taken from a request, so they do not go through {@link reduceInvoiceXml}.
+ *
+ * @param xml The `XML` block of the invoice (`null` when it has none).
+ * @param notes The `DatiDDT` entries, in the legacy shape; none leaves the block as it is.
+ * @returns The block with the entries.
+ */
+export function withDeliveryNotes(xml: Document | null, notes: readonly Document[] | undefined): Document | null {
+  if (notes === undefined || notes.length === 0) {
+    return xml;
+  }
+  const body = recordOf(xml?.['FatturaElettronicaBody']);
+  return { ...xml, FatturaElettronicaBody: { ...body, DatiGenerali: { ...recordOf(body['DatiGenerali']), DatiDDT: notes } } };
+}
+
 /** An IBAN as compared: without spaces, in capitals. */
-const normalIban = (value: unknown): string => (typeof value === 'string' ? value.replace(/\s/g, '').toUpperCase() : '');
+export const normalIban = (value: unknown): string => (typeof value === 'string' ? value.replace(/\s/g, '').toUpperCase() : '');
 
 /** The bank data of a payment, from the bank of the company the IBAN names; `undefined` when the company has no such bank. Nothing of it comes from the till. */
-function bankOf(company: Document, iban: string): Document | undefined {
+export function bankOf(company: Document, iban: string): Document | undefined {
   const bank = listOf(company['banks']).find((candidate) => normalIban(candidate['iban']) === iban);
   if (bank === undefined) {
     return undefined;

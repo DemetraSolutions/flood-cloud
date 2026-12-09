@@ -6,6 +6,7 @@ import {
   isFieldKey,
   isShareKey,
   reportOf,
+  sectionExportSourceOf,
   UNNAMED_TEXTS,
   ReportTexts,
   StatsViewSpec,
@@ -359,7 +360,7 @@ describe('reportOf, pivots and heat maps', () => {
     expect(section.chart).toBeUndefined();
   });
 
-  it('writes a heat map as the table of weekday, hour and its measures, with the heat map of the first', () => {
+  it('writes a heat map as the table of weekday, hour and its measures, with no chart', () => {
     const section = report.sections[6];
     expect(section.columns.map((column) => column.key)).toEqual([
       'weekday',
@@ -368,7 +369,7 @@ describe('reportOf, pivots and heat maps', () => {
       'salesCount',
     ]);
     expect(section.columns[0].values).toMatchObject({ '1': 'weekday:1', '7': 'weekday:7' });
-    expect(section.chart).toEqual({ kind: 'heatmap', measures: ['revenue'] });
+    expect(section.chart).toBeUndefined();
   });
 });
 
@@ -414,6 +415,57 @@ describe('exportSourceOf', () => {
     const source = exportSourceOf({ period: 'today', places: ['p1'] }, VIEW, texts);
     expect(source.query).toEqual({ period: 'today', places: ['p1'], queries: VIEW.queries });
     expect(source.report).toEqual(reportOf(VIEW, texts));
+  });
+
+  it('leaves out the queries of the sparklines: only the page draws them', () => {
+    const view: StatsViewSpec = {
+      title: 'TITLE',
+      queries: [
+        { id: 'kpi', measures: ['revenue'] },
+        { id: 'trend', measures: ['revenue'], dimensions: ['day'] },
+      ],
+      sections: [
+        { kind: 'kpi', id: 'k', title: 'K', query: 'kpi', spark: 'trend', measures: ['revenue'] },
+        { kind: 'kpi', id: 'j', title: 'J', query: 'kpi', measures: ['revenue'] },
+      ],
+    };
+    expect(exportSourceOf({ period: 'today' }, view, texts).query).toEqual({
+      period: 'today',
+      queries: [view.queries[0]],
+    });
+  });
+});
+
+describe('sectionExportSourceOf', () => {
+  const body = { period: 'today' as const, places: ['p1'] };
+
+  it('sends only the queries and the sections of one block, its joined query included, titled as the block', () => {
+    const source = sectionExportSourceOf(body, VIEW, 'places', texts)!;
+    expect(source.query).toEqual({
+      period: 'today',
+      places: ['p1'],
+      queries: [VIEW.queries[0], VIEW.queries[1]],
+    });
+    expect(source.report).toEqual({
+      title: 'T(PLACES)',
+      sections: reportOf(VIEW, texts).sections.slice(0, 2),
+    });
+    expect(sectionExportSourceOf(body, VIEW, 'summary', texts)!.query).toEqual({
+      ...body,
+      queries: [VIEW.queries[3]],
+    });
+  });
+
+  it('has nothing for a block a file cannot say, or that is not in the page', () => {
+    const view: StatsViewSpec = {
+      ...VIEW,
+      sections: [
+        ...VIEW.sections,
+        { kind: 'treemap', id: 'treemap', title: 'TREEMAP', note: 'NOTE', query: 'types' },
+      ],
+    };
+    expect(sectionExportSourceOf(body, view, 'treemap', texts)).toBeNull();
+    expect(sectionExportSourceOf(body, view, 'missing', texts)).toBeNull();
   });
 });
 
@@ -520,6 +572,7 @@ describe('reportOf, the text of a value without a label', () => {
       company: 'T(STATS.COMPANY.UNNAMED)',
       operator: 'T(STATS.OPERATOR.DELETED)',
       sentBy: 'T(STATS.OPERATOR.DELETED)',
+      deliveryUser: 'T(STATS.OPERATOR.DELETED)',
       device: 'T(STATS.DEVICE.UNNAMED)',
       posTerminal: 'T(STATS.POS_TERMINAL.UNNAMED_FILE)',
       paymentType: 'T(STATS.PAYMENT_TYPE.DELETED)',
@@ -529,6 +582,7 @@ describe('reportOf, the text of a value without a label', () => {
       department: 'T(STATS.DEPARTMENT.UNNAMED)',
       customer: 'T(STATS.CUSTOMER.UNNAMED)',
       winProduct: 'T(STATS.WIN_PRODUCT.DELETED)',
+      room: 'T(STATS.ROOM.UNNAMED)',
       revenue: undefined,
     });
   });
@@ -541,30 +595,25 @@ describe('reportOf, the analyses that only the page draws', () => {
       queries: [{ id: 'q', measures: ['lineRevenue'], dimensions: ['product'] }],
       sections: [
         { kind: 'treemap', id: 'a', title: 'A', note: 'N', query: 'q' },
-        { kind: 'abc', id: 'b', title: 'B', note: 'N', query: 'q', measure: 'revenue' },
-        { kind: 'margins', id: 'c', title: 'C', note: 'N', query: 'q' },
-        { kind: 'growth', id: 'd', title: 'D', note: 'N', query: 'q' },
+        { kind: 'abc', id: 'b', title: 'B', note: 'N', measure: 'revenue' },
+        { kind: 'margins', id: 'c', title: 'C', note: 'N' },
+        { kind: 'growth', id: 'd', title: 'D', note: 'N' },
         {
           kind: 'attention',
           id: 'e',
           title: 'E',
           note: 'N',
-          sales: 'q',
-          salesByPlace: 'q',
-          log: 'q',
-          logByPlace: 'q',
         },
         {
           kind: 'shareSeries',
           id: 'f',
           title: 'F',
           note: 'N',
-          query: 'q',
           time: 'day',
           dimension: 'paymentChannel',
           measure: 'paymentAmount',
         },
-        { kind: 'dayCalendar', id: 'g', title: 'G', note: 'N', query: 'q', measure: 'revenue' },
+        { kind: 'dayCalendar', id: 'g', title: 'G', note: 'N', measure: 'revenue' },
       ],
     };
     expect(reportOf(view, texts).sections).toEqual([]);

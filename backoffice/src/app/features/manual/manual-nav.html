@@ -1,0 +1,24 @@
+<ul>
+  @for (node of tree(); track node.chapter.id) {
+    <li>
+      <a
+        [routerLink]="['/manual', node.chapter.id]"
+        [attr.aria-current]="node.chapter.id === activeId() ? 'page' : null"
+        >{{ node.chapter.title }}</a
+      >
+      @if (node.children.length > 0) {
+        <ul>
+          @for (child of node.children; track child.chapter.id) {
+            <li>
+              <a
+                [routerLink]="['/manual', child.chapter.id]"
+                [attr.aria-current]="child.chapter.id === activeId() ? 'page' : null"
+                >{{ child.chapter.title }}</a
+              >
+            </li>
+          }
+        </ul>
+      }
+    </li>
+  }
+</ul>

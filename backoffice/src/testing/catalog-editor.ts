@@ -1,3 +1,4 @@
+import { provideRouter } from '@angular/router';
 import { OutputEmitterRef, Type } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ApiError } from '../app/core/api/api-error';
@@ -116,7 +117,9 @@ export async function renderApiEditor<B, C extends { save: OutputEmitterRef<B> }
   inputs: Record<string, unknown> = {},
   options: { role?: Role; names?: Record<string, string> } = {},
 ) {
-  TestBed.configureTestingModule({ providers: [...provideApiTesting(), PlacePerimeter] });
+  TestBed.configureTestingModule({
+    providers: [...provideApiTesting(), provideRouter([]), PlacePerimeter],
+  });
   signIn({ role: options.role ?? 'SA' });
   const page = (items: ReferenceItem[]) => ({ data: items, page: { limit: 25, next: null } });
   const reads = {

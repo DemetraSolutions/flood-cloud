@@ -1,7 +1,9 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { compareRow } from '../../../../testing/stats';
 import { I18nService } from '../../../core/i18n/i18n.service';
 import { CategoryNode } from '../../product-categories/category.types';
+import { ComparedQuery } from '../stats-compare';
 import { StatsFormat } from '../stats-format';
 import { StatsResult, StatsRow } from '../stats.types';
 import { StatsCatalog } from './stats-catalog';
@@ -12,15 +14,15 @@ import { StatsCategoryTree } from './stats-category-tree';
   template: `<fc-stats-category-tree
     caption="Categorie"
     [result]="result()"
-    [loading]="loading()"
     [onlyUsed]="onlyUsed()"
+    [comparison]="comparison()"
     (open)="opened.push($event)"
   />`,
 })
 class Host {
   readonly result = signal<StatsResult | null>(null);
-  readonly loading = signal(false);
   readonly onlyUsed = signal(false);
+  readonly comparison = signal<ComparedQuery | null>(null);
   readonly opened: string[] = [];
 }
 
@@ -61,6 +63,7 @@ function render(options: {
           measure: (key: string, value: number) => `${key}:${value}`,
           derived: (key: string, read: (measure: string) => number) =>
             `${key}~${read('lineRevenue')}/${read('quantity')}`,
+          percent: (ratio: number) => `${Math.round(ratio * 1000) / 10}%`,
         },
       },
     ],
@@ -200,16 +203,60 @@ describe('StatsCategoryTree', () => {
   });
 
   it('shows the loading state while the catalog is read', () => {
-    expect(render({ catalogLoading: true }).root.querySelector('fc-skeleton')).not.toBeNull();
-  });
-
-  it('shows the empty state without lines, and the loading state while the data is read', () => {
-    const { fixture, host, root } = render({ rows: null, nodes: [] });
-    expect(root.querySelector('fc-empty-state')).not.toBeNull();
-    expect(root.querySelector('tfoot')).toBeNull();
-    host.loading.set(true);
-    fixture.detectChanges();
+    const { root } = render({ catalogLoading: true });
     expect(root.querySelector('fc-skeleton')).not.toBeNull();
     expect(root.querySelector('table')!.getAttribute('aria-busy')).toBe('true');
+  });
+
+  it('shows the empty state without lines', () => {
+    const { root } = render({ rows: null, nodes: [] });
+    expect(root.querySelector('fc-empty-state')).not.toBeNull();
+    expect(root.querySelector('tfoot')).toBeNull();
+  });
+
+  it('has the change of each number against the reference: new for a line it had not, a dash where neither sold', () => {
+    const { fixture, host, cells } = render({});
+    host.comparison.set({
+      rows: [],
+      all: [
+        compareRow(
+          { category: 'c1', categoryLevel: 0 },
+          { quantity: [4, 5], lineRevenue: [10, 20] },
+        ),
+        compareRow({ category: 'c2', categoryLevel: 1 }, { quantity: [2, 2], lineRevenue: [8, 8] }),
+        compareRow(
+          { category: 'c3', categoryLevel: 0 },
+          { quantity: [0, 1], lineRevenue: [0, 5] },
+          'b',
+        ),
+        compareRow(
+          { category: 'c5', categoryLevel: 0 },
+          { quantity: [3, 0], lineRevenue: [3, 0] },
+          'a',
+        ),
+        compareRow({ category: null }, { quantity: [1, 1], lineRevenue: [1, 2] }),
+        compareRow(
+          { category: null, categoryLevel: 0 },
+          { quantity: [1, 0], lineRevenue: [1, 0] },
+          'a',
+        ),
+      ],
+      totals: {},
+      truncated: { a: false, b: false },
+    });
+    fixture.detectChanges();
+    // Caffè is level 1; Cibo and the deleted category are new; with no category A had two rows.
+    expect(cells()).toEqual([
+      ['quantity:5▲ +25%', 'averagePrice~20/5', 'lineRevenue:20▲ +100%'],
+      ['quantity:2 0%', 'averagePrice~8/2', 'lineRevenue:8 0%'],
+      ['quantity:0 –', 'averagePrice~0/0', 'lineRevenue:0 –'],
+      ['quantity:1 STATS.COMPARISON.NEW', 'averagePrice~5/1', 'lineRevenue:5 STATS.COMPARISON.NEW'],
+      ['quantity:1 STATS.COMPARISON.NEW', 'averagePrice~3/1', 'lineRevenue:3 STATS.COMPARISON.NEW'],
+      ['quantity:1▼ −50%', 'averagePrice~2/1', 'lineRevenue:2 0%'],
+    ]);
+    // The totals of A: its first level and its sales without a category (9 and 15).
+    expect(cells('tfoot')).toEqual([
+      ['quantity:8▼ −11.1%', 'averagePrice~30/8', 'lineRevenue:30▲ +100%'],
+    ]);
   });
 });

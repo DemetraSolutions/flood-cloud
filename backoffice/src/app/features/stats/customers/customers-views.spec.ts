@@ -12,6 +12,22 @@ describe('customersTabOf', () => {
 });
 
 describe('CUSTOMERS_VIEWS', () => {
+  it('names the guide of every block, one per block', () => {
+    const expected: Record<string, Record<string, string>> = {
+      customers: {
+        figures: 'customers.figures',
+        top: 'customers.top',
+        customers: 'customers.customers',
+      },
+      places: { placeCustomers: 'customers.places' },
+    };
+    for (const [tab, view] of Object.entries(CUSTOMERS_VIEWS)) {
+      expect(
+        Object.fromEntries(view.sections.map((section) => [section.id, section.guide])),
+      ).toEqual(expected[tab]);
+    }
+  });
+
   it('has a view per tab, each one a request of at most 10 queries of at most 2 dimensions', () => {
     expect(Object.keys(CUSTOMERS_VIEWS)).toEqual([...CUSTOMERS_TABS]);
     for (const view of Object.values(CUSTOMERS_VIEWS)) {

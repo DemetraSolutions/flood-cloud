@@ -10,6 +10,7 @@ import { isUmActive } from '../../shared/security/um-elevation.ts';
 import { checkAccount } from '../auth/account-state.ts';
 import type { McpTokensRepository } from '../mcp-tokens/mcp-tokens.repository.ts';
 import type { OAuthGrantsRepository } from '../mcp-oauth/oauth-grants.repository.ts';
+import { hasCustomerTrends } from '../mcp-oauth/oauth.constants.ts';
 import type { SessionsRepository } from '../sessions/sessions.repository.ts';
 import { readCredentialState } from '../mcp-tokens/credential-fingerprint.ts';
 import type { CredentialsRepository } from '../users/credentials.repository.ts';
@@ -43,8 +44,8 @@ export interface StatsRevalidationDeps {
  * the authentication does (`checkAccount`: the user active and allowed, the group available), the principal and its scope are rebuilt from the stored user (`buildPrincipal`), the group is resolved for him (`groupAccessFor`, which also says no
  * to a group out of his perimeter, and to a user whose scope is empty) and the statistics perimeter ({@link perimeterOf}) is compared with the places of the token. It changes nothing: it does not revoke the session, the next request of the user does.
  *
- * The permission asked again is the one of the family of the token: `stats:read` for a token of the statistics, `crm:read` for one of the CRM (R3). A CRM token is also refused when the credential is not a backoffice session (the role needs no check of its own: `crm:read` is in the ceiling of the group, company and place administrators only) and when the profiling window of the group is no longer the one signed, and when what it includes
- * exceeds what the caller holds now: contact-derived data without `contacts:read`, the margin without `stats:read`.
+ * A credential that is not a session is also refused when the token says `customerData: 'full'`, in every family: only a session may be answered with the data of single customers. The permission asked again is the one of the family of the token: `stats:read` for a token of the statistics, `crm:read` for one of the CRM (R3). A CRM token of a credential that is not a backoffice session (the aggregated trends of the customers, the only thing
+ * an MCP credential may ask of it) is also refused when the credential does not hold the scope `mcp:customer-trends`; every CRM token is refused when the profiling window of the group is no longer the one signed, and when what it includes exceeds what the caller holds now: contact-derived data without `contacts:read`, the margin without `stats:read`.
  *
  * @param deps Repositories, scope readers and the clock.
  * @returns The check: `true` only when the user may still have what the token asked for.
@@ -53,14 +54,18 @@ export function createStatsRevalidate(deps: StatsRevalidationDeps): StatsRevalid
   const { sessions, mcpTokens, oauthGrants, policy, users, credentials, groups, managedGroups, scope } = deps;
   return async ({ credential, userId, token }) => {
     const now = deps.now();
-    // The CRM is for the backoffice sessions alone, never for an MCP token or grant.
-    if (token.family === 'crm' && credential.kind !== 'session') {
+    // The data of the customers is for the backoffice sessions alone: a credential that is not a session is never given a token that says `full`, whatever the family (the service would then answer with names and figures of single customers).
+    if (credential.kind !== 'session' && token.customerData !== 'aggregate') {
       return false;
     }
     if (credential.kind !== 'session') {
       const found = credential.kind === 'mcp' ? await mcpTokens.findById(credential.id) : await oauthGrants.findById(credential.grantId);
       // The tokens never carry the UM modality, whatever the token of the call says; an expired one is as dead as a revoked one.
       if (found === null || found.revokedAt !== null || !found.userId.equals(userId) || found.expiresAt.getTime() <= now || token.um || (await policy.get()).mcpTokens !== 'enabled') {
+        return false;
+      }
+      // The aggregated trends of the customers are for the credentials whose owner chose that scope, and only for them (the scope is part of the stored credential and never changes: ending it is revoking the credential).
+      if (token.family === 'crm' && !hasCustomerTrends(found.scope)) {
         return false;
       }
       // The password changed since the token was made (also through the legacy), or is provisional now: the next request revokes the tokens, this answer is not given.

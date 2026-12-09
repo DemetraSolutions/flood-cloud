@@ -23,6 +23,18 @@ export const STATS_FAMILIES = ['stats', 'crm'] as const;
 /** A family of internal tokens. */
 export type StatsFamily = (typeof STATS_FAMILIES)[number];
 
+/** How the statistics service names the users (operators, table users, delivery users...) in an answer: `full` is "surname name" (the backoffice), `userName` is the user name only (every call of the MCP, so a model never reads a real name). */
+export const USER_LABELS = ['full', 'userName'] as const;
+
+/** A way of naming the users in an answer. */
+export type UserLabels = (typeof USER_LABELS)[number];
+
+/** Which data of the customers the statistics service may put in an answer: `full` (the backoffice, a session of the user) or `aggregate` (every other credential, an MCP client: never a name, an id or a figure of one customer). */
+export const CUSTOMER_DATA = ['full', 'aggregate'] as const;
+
+/** The data of the customers an answer may carry. */
+export type CustomerData = (typeof CUSTOMER_DATA)[number];
+
 /** What the backend decides about a CRM request and signs into its token (the client never says it): which contact-derived data the caller may see and the profiling window of the group. */
 export interface CrmTokenPart {
   /** `true` when the caller also holds `contacts:read`: only then the service may use the contact-derived data (birthday, presence of an e-mail or a phone, points and cards). */
@@ -47,6 +59,10 @@ export interface StatsTokenContext {
   readonly um: boolean;
   /** Two-letter language of the names in the answer. */
   readonly lang: string;
+  /** How the users are named in the answer: `userName` for every call of the MCP, `full` for `/v1` and the CRM. Always signed, never chosen by the client. */
+  readonly userLabels: UserLabels;
+  /** Which data of the customers the answer may carry: `full` only for a session of the user, `aggregate` for every other credential. Always signed, derived from the credential and never chosen by the client; `aggregate` goes only with `userLabels: 'userName'`. */
+  readonly customerData: CustomerData;
   /** The family of the token: `stats` for every route of the statistics, `crm` for the ones of the CRM. */
   readonly family: StatsFamily;
   /** What a CRM request may include: present exactly when the family is `crm` (and then `um` is `false`). */
@@ -71,7 +87,7 @@ export interface StatsTokenSigner {
    *
    * @param request What the token is bound to, and the context it carries.
    * @returns `base64url(header).base64url(payload).base64url(signature)`, to be sent as `Authorization: Bearer <token>`.
-   * @throws {RangeError} If the context has no place, a repeated place or more than {@link STATS_TOKEN_MAX_PLACES} of them, or a family that does not fit its parts (`crm` without its part or with UM on, `stats` with a CRM part): a bug of the caller, the service would refuse the token.
+   * @throws {RangeError} If the context has no place, a repeated place or more than {@link STATS_TOKEN_MAX_PLACES} of them, `aggregate` customer data with the full names of the users (the service would refuse the token), or a family that does not fit its parts (`crm` without its part or with UM on, `stats` with a CRM part): a bug of the caller, the service would refuse the token.
    */
   sign(request: StatsTokenRequest): string;
 }
@@ -106,6 +122,9 @@ export function createStatsTokenSigner(options: StatsTokenSignerOptions): StatsT
       if (places !== 'all' && (places.length < 1 || places.length > STATS_TOKEN_MAX_PLACES || new Set(places).size !== places.length)) {
         throw new RangeError(`The token carries "all" or 1 to ${String(STATS_TOKEN_MAX_PLACES)} distinct places`);
       }
+      if (context.customerData === 'aggregate' && context.userLabels === 'full') {
+        throw new RangeError('A token that never reads data of the customers names the users by user name only');
+      }
       if ((context.family === 'crm') !== (context.crm !== undefined) || (context.family === 'crm' && context.um)) {
         throw new RangeError('The CRM part is present exactly in a CRM token, and a CRM token never carries the UM modality');
       }
@@ -124,6 +143,8 @@ export function createStatsTokenSigner(options: StatsTokenSignerOptions): StatsT
           places,
           um: context.um,
           lang: context.lang,
+          userLabels: context.userLabels,
+          customerData: context.customerData,
           family: context.family,
           ...(context.crm === undefined ? {} : { crm: { contactData: context.crm.contactData, margin: context.crm.margin, profilingMonths: context.crm.profilingMonths } }),
         },

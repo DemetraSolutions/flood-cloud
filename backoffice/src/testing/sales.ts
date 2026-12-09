@@ -42,6 +42,8 @@ export function aSaleDetail(over: Partial<SaleDetail> = {}): SaleDetail {
     operator: { id: 'u1', name: 'Mario Verdi' },
     table: 'T4',
     customer: { id: SALE_CONTACT, displayName: 'Verdi srl' },
+    room: null,
+    invoiceable: false,
     products: [
       aSaleProduct(),
       aSaleProduct({

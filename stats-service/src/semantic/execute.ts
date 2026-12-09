@@ -17,7 +17,7 @@ import type { LineReference } from './normalize.ts';
 import { MAX_EMBEDDED_IDS, cleanLabel, loadBundleCosts, loadCategories, loadCompanyNames, loadProductLabels, loadUsers } from './reference.ts';
 import type { BundleCosts, CategoryReference, UserReference } from './reference.ts';
 import { buildCalendars, loadGroupSettings, loadPlaces, resolveDays } from './scope.ts';
-import type { GroupStatsSettings, PlaceRecord, ReferenceRequest } from './scope.ts';
+import type { GroupStatsSettings, PlaceCalendar, PlaceRecord, ReferenceRequest } from './scope.ts';
 import type { ReferenceName } from './reference-period.ts';
 import { INITIAL_SLICE_DAYS, nextSliceDays, periodDays, sliceCalendars } from './slices.ts';
 import type { ActiveCalendar, DayRange } from './slices.ts';
@@ -213,6 +213,8 @@ export interface PreparedQuery {
   readonly meta: QueryMeta;
   /** The places of the perimeter with their company (the order of `meta.places`). */
   readonly places: readonly ScopePlace[];
+  /** The places of the perimeter with their calendar: the accounting days and the instants the request reads in each (`interval` is `null` where the times leave nothing). */
+  readonly calendars: readonly PlaceCalendar[];
   /** The names of the companies of the places (loaded only when a query has the `company` dimension). */
   readonly companies: ReadonlyMap<string, string>;
   /**
@@ -280,6 +282,7 @@ export async function prepareQuery(input: ExecuteInput): Promise<PreparedQuery> 
     return {
       meta,
       places: scopePlaces,
+      calendars,
       companies: new Map<string, string>(),
       runCollecting: async (_ids, onProgress) => {
         onProgress?.({ done: 0, total: 0 });
@@ -466,7 +469,7 @@ export async function prepareQuery(input: ExecuteInput): Promise<PreparedQuery> 
         }
       }
     }
-    const users = await loadUsers(databases.common(), context.groupId, [...userIds], options);
+    const users = await loadUsers(databases.common(), context.groupId, [...userIds], options, context.userLabels);
     names.user = users.names as Map<string, string>;
     // The games the winnings are for: the ids of the rows, named from the current catalog (a game that is gone has no label).
     const gameIds = request.queries.flatMap((query) => (query.dimensions.includes('winProduct') ? (branches.get(query.id)?.rows ?? []).map((row) => row['winProduct']) : [])).filter((value): value is string => typeof value === 'string');
@@ -514,7 +517,7 @@ export async function prepareQuery(input: ExecuteInput): Promise<PreparedQuery> 
     return { results, users };
   };
 
-  return { meta, places: scopePlaces, companies: companyNames, run, runCollecting };
+  return { meta, places: scopePlaces, calendars, companies: companyNames, run, runCollecting };
 }
 
 /**

@@ -1,4 +1,4 @@
-import { hasDailySeries, sectionsFor, viewWithGrain } from './stats-grain';
+import { hasDailySeries, isDailyGrain, sectionsFor, viewWithGrain } from './stats-grain';
 import { StatsViewSpec } from './stats-spec';
 
 const DAILY: StatsViewSpec = {
@@ -25,12 +25,11 @@ const DAILY: StatsViewSpec = {
       id: 'mix',
       title: 'M',
       note: 'N',
-      query: 'daily',
       time: 'day',
       dimension: 'paymentChannel',
       measure: 'paymentAmount',
     },
-    { kind: 'dayCalendar', id: 'cal', title: 'C', note: 'N', query: 'daily', measure: 'revenue' },
+    { kind: 'dayCalendar', id: 'cal', title: 'C', note: 'N', measure: 'revenue' },
   ],
 };
 
@@ -95,5 +94,20 @@ describe('sectionsFor', () => {
     expect(sectionsFor(DAILY.sections, { from: '2026-11-01', to: '2026-11-28' })).toBe(
       DAILY.sections,
     );
+  });
+});
+
+describe('isDailyGrain', () => {
+  it('reads by day while the filters are not valid', () => {
+    expect(isDailyGrain(null, null)).toBe(true);
+    expect(isDailyGrain(null, 'week')).toBe(true);
+  });
+
+  it('follows the choice of the user, else the length of the period', () => {
+    expect(isDailyGrain({ period: 'thisMonth' }, null)).toBe(true);
+    expect(isDailyGrain({ period: 'thisYear' }, null)).toBe(false);
+    expect(isDailyGrain({ period: 'thisYear' }, 'day')).toBe(true);
+    expect(isDailyGrain({ period: 'thisMonth' }, 'month')).toBe(false);
+    expect(isDailyGrain({ from: '2026-01-01', to: '2026-12-31' }, null)).toBe(false);
   });
 });

@@ -18,7 +18,9 @@ const UM_BODY_LIMIT = '1kb';
  * store key or to `/public/v1`.
  *
  * - `POST /groups/:groupId/stats/query` with `stats:read` (the `stats` module of the legacy matrix), rate limited per user before the body is read.
+ * - `POST /groups/:groupId/stats/views` and `/views/stream`: the named views the statistics service computes (ABC, margins, growth and decline, waterfalls of the comparison), with the same permission, body limit, rate limit, perimeter and in-flight caps as the query; there is no export of a view.
  * - `POST /groups/:groupId/stats/export`: the same query plus the description of a report, answered with a file (CSV, XLSX or PDF). Same permission, body limit, perimeter and in-flight caps; two rate limit counters, the one of the query and `stats-export:user` of its own.
+ * - `GET /groups/:groupId/stats/guides`: the guides that explain every statistic (glossary and one per table or chart) in the language of the user, from the statistics service (kept in memory); same permission and rate limit as the query, no body, `Cache-Control: no-store` with a weak `ETag` of the body (`304` on a matching `If-None-Match`).
  * - `PUT` and `DELETE /me/stats-um`, also with `stats:read`: the first asks for the PIN and has a counter of its own, the second ends the elevation.
  *
  * @param controller Handlers of the query.
@@ -28,7 +30,7 @@ const UM_BODY_LIMIT = '1kb';
  */
 export function createStatsRoutes(controller: StatsController, um: StatsUmController, rules: RateLimitRules): RouteDefinition[] {
   /** The four routes of a resource under `/groups/:groupId/stats/<segment>`: the same permission, body limit, rate limits and middleware, only the handlers and the shape of the body change. */
-  const resourceRoutes = (segment: string, handlers: StatsHandlers, shape: StatsBodyShape): RouteDefinition[] => {
+  const resourceRoutes = (segment: string, handlers: StatsHandlers, shape: Exclude<StatsBodyShape, 'view'>): RouteDefinition[] => {
     const base = `/groups/:groupId/${STATS_SEGMENT}/${segment}`;
     const auth = { kind: 'user', permission: 'stats:read', group: true } as const;
     const exportBody = validateStatsExportBody(shape, false);
@@ -40,8 +42,21 @@ export function createStatsRoutes(controller: StatsController, um: StatsUmContro
     ];
   };
   return [
+    defineRoute({ method: 'GET', path: `/groups/:groupId/${STATS_SEGMENT}/guides`, auth: { kind: 'user', permission: 'stats:read', group: true }, rateLimit: [rules.statsPerUser], handler: controller.guides }),
     ...resourceRoutes('advanced-report', controller.advancedReport, 'single'),
     ...resourceRoutes('compare', controller.compare, 'compare'),
+    // The named views have a query and its stream only: there is no export (`/views/export` is not a route, so it is a 404).
+    defineRoute({ method: 'POST', path: `/groups/:groupId/${STATS_SEGMENT}/views`, auth: { kind: 'user', permission: 'stats:read', group: true }, bodyLimit: STATS_BODY_LIMIT, rateLimit: [rules.statsPerUser], middleware: [validateStatsBody('view')], handler: controller.views.query }),
+    defineRoute({
+      method: 'POST',
+      path: `/groups/:groupId/${STATS_SEGMENT}/views/stream`,
+      auth: { kind: 'user', permission: 'stats:read', group: true },
+      bodyLimit: STATS_BODY_LIMIT,
+      rateLimit: [rules.statsPerUser],
+      middleware: [validateStatsBody('view')],
+      compress: false,
+      handler: controller.views.queryStream,
+    }),
     defineRoute({
       method: 'POST',
       path: `/groups/:groupId/${STATS_SEGMENT}/query`,

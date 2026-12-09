@@ -1,0 +1,19 @@
+@if (loading()) {
+  <p class="hint" role="status">{{ 'WAREHOUSE.NEW.LOADING' | t }}</p>
+} @else if (tooMany()) {
+  <p class="hint" role="alert">{{ 'WAREHOUSE.STOCK.TOO_MANY_PLACES' | t }}</p>
+} @else if (failed()) {
+  <fc-error-state [title]="'WAREHOUSE.NEW.LOAD_ERROR' | t" [message]="errorMessage()" [requestId]="requestId()" (retry)="reload()" />
+} @else if (places().length === 0) {
+  <p class="hint" role="status">{{ 'WAREHOUSE.STOCK.NO_PLACES' | t }}</p>
+} @else {
+  <fc-storage-select
+    [places]="places()"
+    [placeLabel]="'WAREHOUSE.NEW.PLACE' | t"
+    [storageLabel]="'WAREHOUSE.NEW.STORAGE' | t"
+    [placeId]="place()"
+    (placeIdChange)="onPlace($event)"
+    [storageId]="storage()"
+    (storageIdChange)="onStorage($event)"
+  />
+}

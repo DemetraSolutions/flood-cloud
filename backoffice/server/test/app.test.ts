@@ -58,6 +58,7 @@ describe('static server', () => {
     outside = join(base, 'outside');
     await mkdir(join(root, 'i18n'), { recursive: true });
     await mkdir(join(root, 'sub'));
+    await mkdir(join(root, 'manual', 'images'), { recursive: true });
     await mkdir(outside);
     await writeFile(join(outside, 'secret.txt'), 'top secret');
     await writeFile(join(root, 'index.html'), '<html>plain index</html>');
@@ -67,6 +68,11 @@ describe('static server', () => {
     await writeFile(join(root, 'email-preview.html'), '<html>preview</html>');
     await writeFile(join(root, 'email-preview.js'), 'void 0');
     await writeFile(join(root, 'i18n', 'it.json'), '{"a":1}');
+    await writeFile(join(root, 'manual', 'index.json'), '{"chapters":[]}');
+    await writeFile(join(root, 'manual', 'intro.json'), '{"id":"intro"}');
+    await writeFile(join(root, 'manual', 'images', 'shot.png'), 'PNG');
+    await writeFile(join(root, 'manual', 'images', 'shot.jpg'), 'JPG');
+    await writeFile(join(root, 'manual', 'images', 'shot.webp'), 'WEBP');
     await writeFile(join(root, 'hello.txt'), 'hello');
     await writeFile(join(root, 'hello.txt.br'), 'BR');
     await writeFile(join(root, 'hello.txt.gz'), 'GZ');
@@ -120,6 +126,39 @@ describe('static server', () => {
       assert.match(res.headers['content-type'] as string, /text\/html/);
       assert.ok(res.headers['etag']);
     }
+  });
+
+  test('serves the user manual (JSON and images) with the right type, nosniff and revalidation, like the dictionaries', async () => {
+    for (const [target, type, body] of [
+      ['/manual/index.json', /^application\/json/, '{"chapters":[]}'],
+      ['/manual/intro.json', /^application\/json/, '{"id":"intro"}'],
+      ['/manual/images/shot.png', /^image\/png$/, 'PNG'],
+      ['/manual/images/shot.jpg', /^image\/jpeg$/, 'JPG'],
+      ['/manual/images/shot.webp', /^image\/webp$/, 'WEBP'],
+    ] as const) {
+      const res = await raw(port, target);
+      assert.equal(res.status, 200, target);
+      assert.match(res.headers['content-type'] as string, type);
+      assert.equal(res.headers['x-content-type-options'], 'nosniff');
+      assert.equal(res.headers['cache-control'], 'no-cache');
+      assert.ok(res.headers['etag']);
+      assert.equal(res.body, body);
+    }
+    const first = await raw(port, '/manual/intro.json');
+    const again = await raw(port, '/manual/intro.json', 'GET', { 'if-none-match': first.headers['etag'] as string });
+    assert.equal(again.status, 304);
+  });
+
+  test('answers 404, not the application, for a manual file that does not exist', async () => {
+    for (const target of ['/manual/ghost.json', '/manual/images/ghost.png']) {
+      const res = await raw(port, target, 'GET', HTML);
+      assert.equal(res.status, 404, target);
+      assert.equal(res.body, 'Not found');
+    }
+    // The chapter pages themselves are routes of the application.
+    const page = await raw(port, '/manual/intro', 'GET', HTML);
+    assert.equal(page.status, 200);
+    assert.equal(page.body, '<html>plain index</html>');
   });
 
   test('hashed assets are immutable, other files no-cache', async () => {

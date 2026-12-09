@@ -21,7 +21,10 @@
   (retry)="stats.reload()"
   (cancel)="stats.cancel()"
 >
-  <p class="note">{{ 'CRM.BIRTHDAYS.NOTE' | t }}</p>
+  <div class="heading">
+    <p class="note">{{ 'CRM.BIRTHDAYS.NOTE' | t }}</p>
+    <fc-stats-guide guide="crm.birthdays" />
+  </div>
   @if (answer()) {
     <p class="note">{{ 'CRM.BIRTHDAYS.TODAY_IS' | t: { day: today() } }}</p>
     <div class="scroll" role="region" tabindex="0" [attr.aria-label]="'CRM.BIRTHDAYS.TITLE' | t">

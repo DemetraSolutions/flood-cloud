@@ -25,6 +25,14 @@
         [error]="error(tokenForm.expiresInDays)"
         (blurred)="tokenForm.expiresInDays().markAsTouched()"
       />
+      @if (canCustomerTrends()) {
+        <fc-checkbox
+          [formField]="tokenForm.customerTrends"
+          [label]="'MCP_TOKENS.CREATE.TRENDS' | t"
+          [hint]="'MCP_TOKENS.CREATE.TRENDS_HINT' | t"
+          [error]="error(tokenForm.customerTrends)"
+        />
+      }
       <fc-text-field
         [formField]="tokenForm.password"
         type="password"

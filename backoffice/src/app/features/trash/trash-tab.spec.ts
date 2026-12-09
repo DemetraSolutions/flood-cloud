@@ -301,7 +301,7 @@ describe('TrashTab', () => {
 
     it('restores groups from the platform trash', async () => {
       const { flush, checkboxes, tick, button, view, request, openDialogs, lookups } =
-        await renderTrash(`/groups/${GROUP}/trash?tab=groups`);
+        await renderTrash(`/trash?tab=groups`);
       await lookups([], [fakeDealer()]);
       await flush('groups', [GROUP_ROW]);
       await tick(checkboxes()[0]);
@@ -545,9 +545,7 @@ describe('TrashTab', () => {
 
   describe('groups', () => {
     it('lists the trashed groups of the platform with their dealer', async () => {
-      const { lookups, request, cells, root } = await renderTrash(
-        `/groups/${GROUP}/trash?tab=groups`,
-      );
+      const { lookups, request, cells, root } = await renderTrash(`/trash?tab=groups`);
       const req = request('groups');
       expect(req.request.params.get('sort')).toBe('name');
       req.flush({ data: [GROUP_ROW, GROUP_NO_DEALER], page: { limit: 25, next: null } });
@@ -567,7 +565,7 @@ describe('TrashTab', () => {
     });
 
     it('does not read the dealers without the permission', async () => {
-      const { flush, cells } = await renderTrash(`/groups/${GROUP}/trash?tab=groups`, {
+      const { flush, cells } = await renderTrash(`/trash?tab=groups`, {
         permissions: ['groups:trash'],
       });
       await flush('groups', [GROUP_ROW]);

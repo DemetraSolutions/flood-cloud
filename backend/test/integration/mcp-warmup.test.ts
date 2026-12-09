@@ -19,14 +19,16 @@ async function compose(statsUp: boolean, reply?: object) {
   return { modules, fake, logs, close: async () => (await fake.close(), await ctx.cleanup()) };
 }
 
-describe('the warm-up of the description of the layer at start', () => {
-  it('reads it in both languages with a token of the system the service accepts, and logs nothing', async () => {
+describe('the warm-up of the description of the layer and of the guides at start', () => {
+  it('reads them in both languages with a token of the system the service accepts, and logs nothing', async () => {
     const world = await compose(true, { json: { data: { lang: 'x', schemas: {} } } });
     try {
       await world.modules.warmUp();
       assert.deepEqual(world.fake.seen.map((request) => [request.target, request.rejected, request.context!.lang, request.context!.groupId, request.context!.actor.role]).sort(), [
         ['/internal/v1/catalog', null, 'en', '0'.repeat(24), 'SA'],
         ['/internal/v1/catalog', null, 'it', '0'.repeat(24), 'SA'],
+        ['/internal/v1/guides', null, 'en', '0'.repeat(24), 'SA'],
+        ['/internal/v1/guides', null, 'it', '0'.repeat(24), 'SA'],
       ]);
       assert.equal(world.logs.events.some((event) => event['level'] === 'warn'), false);
     } finally {
@@ -38,7 +40,7 @@ describe('the warm-up of the description of the layer at start', () => {
     const world = await compose(true, { status: 500, json: { error: { code: 'SECRET_INTERNAL', message: 'internal text' } } });
     try {
       await world.modules.warmUp();
-      const warned = world.logs.events.filter((event) => event['msg'] === 'the semantic layer of the statistics could not be read at start');
+      const warned = world.logs.events.filter((event) => event['msg'] === 'the semantic layer and the guides of the statistics could not be read at start');
       assert.equal(warned.length, 1);
       assert.equal(warned[0]!['errorName'], 'AppError');
       assert.equal(world.logs.lines.join('').includes('internal text'), false);

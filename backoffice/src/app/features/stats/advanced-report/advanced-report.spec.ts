@@ -2,8 +2,10 @@ import { By } from '@angular/platform-browser';
 import { Router } from '@angular/router';
 import { TestBed } from '@angular/core/testing';
 import { API, backend } from '../../../../testing/api';
-import { openStats, STATS_GROUP } from '../../../../testing/stats';
+import { answerGuides, openStats, STATS_GROUP } from '../../../../testing/stats';
+import { Guide } from '../stats-guides';
 import { ContactApi } from '../../contacts/contact-api';
+import { StatsExportApi } from '../stats-export-api';
 import { AdvancedReport } from './advanced-report';
 import { AdvancedAnswer, ReportBlock, ReportItem } from './advanced-report-views';
 
@@ -62,7 +64,11 @@ const user = (id: string, extra: object = {}) => ({
   ...extra,
 });
 
-async function openPage(url = BASE, users: object[] | 'fail' = [user(U1)]) {
+async function openPage(
+  url = BASE,
+  users: object[] | 'fail' = [user(U1)],
+  guides: readonly Guide[] = [],
+) {
   const search = vi.fn(async (_group: string, text: string) => [
     { value: C1, label: `Cliente ${text}` },
   ]);
@@ -89,6 +95,11 @@ async function openPage(url = BASE, users: object[] | 'fail' = [user(U1)]) {
     request: () => backend().expectOne(REPORT_URL),
     async answer(data: AdvancedAnswer = answerOf(), request = backend().expectOne(REPORT_URL)) {
       request.flush(stream(data));
+      await page.settle();
+      // the info buttons appear with the answer and read the guides once, on the next tick
+      await page.settle();
+      answerGuides(guides);
+      await page.settle();
       await page.settle();
     },
     subject: (title: string) =>
@@ -120,10 +131,12 @@ async function check(
 }
 
 const titles = (root: ParentNode) =>
-  [...root.querySelectorAll('h4')].map((node) => node.textContent!.trim());
+  [...root.querySelectorAll('fc-widget-card h3')].map((node) => node.textContent!.trim());
 
 describe('AdvancedReport', () => {
   afterEach(() => {
+    // the info buttons of the items read the guides once they are drawn
+    answerGuides();
     backend().verify();
   });
 
@@ -147,7 +160,7 @@ describe('AdvancedReport', () => {
     const grand = page.subject('STATS.ADVANCED.GRAND');
     expect(grand.querySelector('details')!.open).toBe(true);
     expect(titles(grand)).toEqual(['STATS.ADVANCED.ITEM.sales', 'STATS.ADVANCED.ITEM.channels']);
-    expect([...page.root.querySelectorAll('h3')].map((node) => node.textContent!.trim())).toEqual([
+    expect([...page.root.querySelectorAll('h2')].map((node) => node.textContent!.trim())).toEqual([
       'STATS.ADVANCED.COMPANIES',
       'STATS.ADVANCED.PLACES',
     ]);
@@ -160,6 +173,70 @@ describe('AdvancedReport', () => {
     expect(page.subject('Azienda Uno').querySelector('.note')!.textContent).toContain(
       'STATS.ADVANCED.NOTE.channels',
     );
+  });
+
+  it('puts the info button of its guide next to every item and next to the headings of the blocks', async () => {
+    const page = await openPage(
+      `${BASE}?days=1`,
+      [user(U1)],
+      ['advancedReport.blocks', 'advancedReport.sales', 'advancedReport.channels'].map((id) => ({
+        id,
+        title: id,
+        text: 'Che cosa è.',
+        related: [],
+      })),
+    );
+    await page.answer(
+      answerOf({
+        blocks: {
+          ...answerOf().blocks,
+          days: [{ place: P1, day: '2026-11-02', block: block(50) }],
+        },
+      }),
+    );
+    // the title of each guide is its id: the button names the guide it opens
+    const guidesOf = (headings: NodeListOf<Element>) =>
+      [...headings].map(
+        (heading) =>
+          /"title":"([^"]+)"/.exec(
+            heading.querySelector('fc-stats-guide button')?.getAttribute('aria-label') ?? '',
+          )?.[1] ?? null,
+      );
+    const grand = page.subject('STATS.ADVANCED.GRAND');
+    expect(guidesOf(grand.querySelectorAll('fc-widget-card'))).toEqual([
+      'advancedReport.sales',
+      'advancedReport.channels',
+    ]);
+    const subjects = page.root.querySelector('.subjects')!;
+    expect(guidesOf(subjects.querySelectorAll(':scope > .heading'))).toEqual([
+      'advancedReport.blocks',
+      'advancedReport.blocks',
+    ]);
+    const place = await page.openSubject('Bar Roma');
+    expect(guidesOf(place.querySelectorAll('fc-widget-card, .body > .heading'))).toEqual([
+      'advancedReport.sales',
+      'advancedReport.channels',
+      'advancedReport.blocks',
+    ]);
+  });
+
+  it('draws no info button for an item this version does not know', async () => {
+    const page = await openPage(
+      BASE,
+      [user(U1)],
+      [{ id: 'advancedReport.sales', title: 'Venduto', text: 'Che cosa è.', related: [] }],
+    );
+    await page.answer(
+      answerOf({
+        blocks: {
+          ...answerOf().blocks,
+          grand: { items: [sales(1), { id: 'future', columns: [], rows: [] }] },
+        },
+      }),
+    );
+    const grand = page.subject('STATS.ADVANCED.GRAND');
+    expect(grand.querySelectorAll('fc-widget-card')).toHaveLength(2);
+    expect(grand.querySelectorAll('fc-stats-guide')).toHaveLength(1);
   });
 
   it('keeps a subject drawn after it is closed again', async () => {
@@ -224,7 +301,9 @@ describe('AdvancedReport', () => {
     await page.openSubject('Bar Roma');
     const place = page.subject('Bar Roma');
     expect(place.querySelectorAll('fc-stats-advanced-subject')).toHaveLength(2);
-    expect(place.querySelector('h4:last-of-type')).not.toBeNull();
+    expect(place.querySelector('.body > .heading h3')!.textContent).toContain(
+      'STATS.ADVANCED.DAYS',
+    );
     expect(
       [...place.querySelectorAll(':scope fc-stats-advanced-subject summary')].map((node) =>
         node.textContent!.trim(),
@@ -309,7 +388,7 @@ describe('AdvancedReport', () => {
   it('draws no heading for the companies or places an answer does not have', async () => {
     const page = await openPage();
     await page.answer(answerOf({ blocks: { grand: block(1), companies: [], places: [] } }));
-    expect(page.root.querySelectorAll('h3')).toHaveLength(0);
+    expect(page.root.querySelectorAll('.subjects h2')).toHaveLength(0);
   });
 
   it('says when the operators cannot be read, and reads them again', async () => {
@@ -397,28 +476,97 @@ describe('AdvancedReport', () => {
         { status: 422, statusText: 'Unprocessable' },
       );
     await page.settle();
-    expect(page.root.querySelector('fc-error-state')!.textContent).toContain(
-      'STATS.ERROR.VALIDATION',
-    );
-    page.root.querySelector<HTMLElement>('fc-error-state button')!.click();
+    const card = page.root.querySelector('fc-widget-card')!;
+    expect(card.querySelector('h2')!.textContent).toContain('STATS.ADVANCED.TITLE');
+    expect(card.textContent).toContain('STATS.ERROR.VALIDATION');
+    expect(page.root.querySelector('fc-stats-advanced-subject')).toBeNull();
+    card.querySelector<HTMLElement>('button')!.click();
     await page.settle();
     await page.answer();
-    expect(page.root.querySelector('fc-error-state')).toBeNull();
+    expect(page.root.querySelector('fc-widget-card .state')).toBeNull();
+    expect(page.root.querySelector('fc-stats-advanced-subject')).not.toBeNull();
   });
 
   it('shows the progress of a running report, and the cancel of it', async () => {
     const page = await openPage();
     const request = page.request();
-    expect(page.root.querySelector('fc-stats-progress-bar')).not.toBeNull();
-    page.root.querySelector<HTMLElement>('fc-stats-progress-bar button')!.click();
+    expect(page.root.querySelector('fc-widget-card fc-stats-extraction-status')).not.toBeNull();
+    page.root.querySelector<HTMLElement>('fc-stats-extraction-status button')!.click();
     await page.settle();
     expect(request.cancelled).toBe(true);
-    expect(page.root.querySelector('fc-error-state')!.textContent).toContain(
+    expect(page.root.querySelector('fc-stats-extraction-status')!.textContent).toContain(
       'STATS.PROGRESS.CANCELLED',
     );
-    page.root.querySelector<HTMLElement>('fc-error-state button')!.click();
+    page.root.querySelector<HTMLElement>('fc-stats-extraction-status button')!.click();
     await page.settle();
     await page.answer();
+    expect(page.root.querySelector('fc-stats-extraction-status')).toBeNull();
+  });
+
+  it('draws each item as a card with the subject and the days under its title', async () => {
+    const page = await openPage();
+    await page.answer();
+    const cards = [...page.subject('STATS.ADVANCED.GRAND').querySelectorAll('fc-widget-card')];
+    expect(cards.map((card) => card.getAttribute('data-span'))).toEqual(['full', 'full']);
+    expect(cards[0]!.querySelector('.subtitle')!.textContent).toContain('STATS.ADVANCED.GRAND');
+    expect(cards[0]!.querySelector('.subtitle')!.textContent).toContain('STATS.COMPARISON.RANGE');
+  });
+
+  it('puts the cards of the items of one row of values side by side, and a lone one on the whole row', async () => {
+    const page = await openPage();
+    const small = (id: string): ReportItem => ({
+      id,
+      columns: ['revenue'],
+      rows: [{ key: null, label: null, values: { revenue: 1 } }],
+    });
+    await page.answer(
+      answerOf({
+        blocks: {
+          ...answerOf().blocks,
+          grand: { items: [small('sales'), small('tips'), channels, small('discounts')] },
+        },
+      }),
+    );
+    const spans = [...page.subject('STATS.ADVANCED.GRAND').querySelectorAll('fc-widget-card')].map(
+      (card) => card.getAttribute('data-span'),
+    );
+    expect(spans).toEqual(['half', 'half', 'full', 'full']);
+  });
+
+  it('saves the CSV of one card: its table, with the days and the subject', async () => {
+    const page = await openPage();
+    const save = vi.spyOn(TestBed.inject(StatsExportApi), 'saveText').mockImplementation(() => {});
+    await page.answer();
+    const card = page.subject('STATS.ADVANCED.GRAND').querySelector('fc-widget-card')!;
+    [...card.querySelectorAll('button')]
+      .find((button) => button.textContent!.includes('SHARED.WIDGET_CARD.EXPORT_CSV'))!
+      .click();
+    expect(save).toHaveBeenCalledTimes(1);
+    const [text, type, name] = save.mock.calls[0]!;
+    expect(type).toBe('text/csv;charset=utf-8');
+    expect(name).toBe('stats-advanced-item-sales-2026-11-01_2026-11-30.csv');
+    expect(text).toContain('"STATS.ADVANCED.ITEM.sales"');
+    expect(text).toContain('"STATS.CARD.CSV_PERIOD";"STATS.COMPARISON.RANGE');
+    expect(text).toContain('"STATS.ADVANCED.SUBJECT";"STATS.ADVANCED.GRAND"');
+    expect(text).toContain('"STATS.ADVANCED.MEASURE.revenue"');
+  });
+
+  it('says the warnings about the report inside the grand total, before its cards', async () => {
+    const page = await openPage();
+    await page.answer(
+      answerOf({
+        logs: { included: true, retentionDays: 30, beyondRetention: true },
+        omitted: ['creditNotes'],
+      }),
+    );
+    const grand = page.subject('STATS.ADVANCED.GRAND');
+    const notices = grand.querySelectorAll('.body > .notice');
+    expect(notices).toHaveLength(2);
+    expect(
+      notices[1]!.compareDocumentPosition(grand.querySelector('fc-stats-advanced-items')!) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(page.subject('Bar Roma').querySelector('.notice')).toBeNull();
   });
 
   it('exports through the route of the advanced report', async () => {

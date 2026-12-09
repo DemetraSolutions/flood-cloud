@@ -111,7 +111,7 @@ export function createCrmAssignmentsService(deps: CrmAssignmentsDeps): CrmAssign
       throw new AppError('NOT_FOUND');
     }
     const paths = crmCallPathsOf('eligibility');
-    const data = await stats.plain(principal, access, { customerIds }, { signal: context.signal, credential: context.credential, umUntil: null, crm: { contactData: false, margin: false, profilingMonths: group.group.statsSettings.crmProfilingMonths, paths } }, paths.plain);
+    const data = await stats.plain(principal, access, { customerIds }, { signal: context.signal, credential: context.credential, umUntil: null, userLabels: 'full', crm: { contactData: false, margin: false, profilingMonths: group.group.statsSettings.crmProfilingMonths, paths } }, paths.plain);
     return eligibleOf(data, customerIds);
   };
   const record = (principal: AuthPrincipal, access: GroupAccess, client: ClientContext, action: DataAction, metadata: Record<string, string | number | boolean | null>): Promise<void> =>

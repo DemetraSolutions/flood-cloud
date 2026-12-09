@@ -16,9 +16,12 @@ import {
   crmUrl,
   openCrm,
   squash,
+  crmGuide,
+  guideButton,
 } from '../../../testing/crm';
 import { findControl } from '../../../testing/forms';
-import { statsStreamText } from '../../../testing/stats';
+import { answerGuides, statsStreamText } from '../../../testing/stats';
+import { Guide } from '../stats/stats-guides';
 import { CrmCard } from './crm-card';
 import { CrmSegmentDefinition, CrmTag } from './crm-definitions.types';
 import { CrmCardAnswer } from './crm.types';
@@ -33,11 +36,13 @@ async function open(
     answer?: CrmCardAnswer | null;
     permissions?: string[];
     definitions?: { tags?: CrmTag[]; segments?: CrmSegmentDefinition[] };
+    guides?: Guide[];
   } = {},
 ) {
   const page = await openCrm(url, {
     permissions: options.permissions,
     definitions: options.definitions,
+    guides: options.guides,
   });
   if (options.answer !== null) {
     await page.answer(STREAM, options.answer ?? crmCard());
@@ -61,6 +66,7 @@ async function open(
 
 describe('CrmCard', () => {
   afterEach(() => {
+    answerGuides();
     backend().verify();
     vi.unstubAllGlobals();
   });
@@ -348,7 +354,9 @@ describe('CrmCard', () => {
       for (const path of ['rule-catalog', 'tags', 'segments']) {
         backend()
           .match(crmUrl(path, OTHER_GROUP))
-          .forEach((request) => request.flush({ data: path === 'rule-catalog' ? crmCatalog() : [] }));
+          .forEach((request) =>
+            request.flush({ data: path === 'rule-catalog' ? crmCatalog() : [] }),
+          );
       }
     });
 
@@ -370,6 +378,22 @@ describe('CrmCard', () => {
     });
   });
 
+  it('puts the info button of its guide next to the title of every block of figures, when the server has it', async () => {
+    const guides = {
+      'crm-card-title': 'crm.card',
+      'crm-card-habits': 'crm.habits',
+      'crm-card-products': 'crm.favoriteProducts',
+      'crm-card-months': 'crm.visitsByMonth',
+      'crm-card-contact': 'crm.cardContact',
+    };
+    const { block } = await open(BASE, { guides: Object.values(guides).map(crmGuide) });
+    for (const [title, id] of Object.entries(guides)) {
+      expect(guideButton(block(title))).toBe(`STATS.GUIDE.READ {"title":"${id}"}`);
+    }
+    expect(guideButton(block('crm-card-title').querySelector('.title')!)).toBeDefined();
+    expect(guideButton(block('crm-card-tags'))).toBeUndefined();
+  });
+
   it('tells the window of the answer', async () => {
     const { block } = await open(BASE, {
       answer: {
@@ -386,14 +410,13 @@ describe('CrmCard', () => {
     const definitions = () => ({
       tags: [crmTag(), crmTag({ id: SECOND_TAG, name: 'Cliente', color: 'teal' }), crmAutoTag()],
     });
-    const card = (tags: NonNullable<CrmCardAnswer['customer']['tags']> = [{ id: CRM_TAG, origin: 'manual' }]) =>
-      crmCard({ tags });
+    const card = (
+      tags: NonNullable<CrmCardAnswer['customer']['tags']> = [{ id: CRM_TAG, origin: 'manual' }],
+    ) => crmCard({ tags });
     const list = (root: HTMLElement, name: string) =>
       [...root.querySelectorAll(`ul[aria-label="${name}"] li`)].map((item) => squash(item));
-    const openTags = (
-      answer: CrmCardAnswer = card(),
-      permissions = ['crm:read', 'crm:tag'],
-    ) => open(BASE, { answer, permissions, definitions: definitions() });
+    const openTags = (answer: CrmCardAnswer = card(), permissions = ['crm:read', 'crm:tag']) =>
+      open(BASE, { answer, permissions, definitions: definitions() });
     const post = () => backend().expectOne(crmUrl('customer/tags'));
 
     it('shows the manual tags held, in their color, and the automatic ones read only with where they come from', async () => {
@@ -409,14 +432,14 @@ describe('CrmCard', () => {
       expect(list(root, 'CRM.CARD.TAGS_MANUAL')).toEqual(['Amico']);
       expect(list(root, 'CRM.CARD.TAGS_AUTOMATIC')).toEqual(['Abituale(CRM.TAGS.ORIGIN.dynamic)']);
       expect(
-        root.querySelector('ul[aria-label="CRM.CARD.TAGS_MANUAL"] fc-crm-tag-chip')!.getAttribute(
-          'data-color',
-        ),
+        root
+          .querySelector('ul[aria-label="CRM.CARD.TAGS_MANUAL"] fc-crm-tag-chip')!
+          .getAttribute('data-color'),
       ).toBe('pink');
       expect(
-        root.querySelector('ul[aria-label="CRM.CARD.TAGS_AUTOMATIC"] fc-crm-tag-chip')!.getAttribute(
-          'data-color',
-        ),
+        root
+          .querySelector('ul[aria-label="CRM.CARD.TAGS_AUTOMATIC"] fc-crm-tag-chip')!
+          .getAttribute('data-color'),
       ).toBe('blue');
     });
 
@@ -495,13 +518,18 @@ describe('CrmCard', () => {
       add.click();
       await settle();
       const sent = post();
-      expect(sent.request.body).toEqual({ customerId: CRM_CUSTOMER, add: [SECOND_TAG], remove: [] });
+      expect(sent.request.body).toEqual({
+        customerId: CRM_CUSTOMER,
+        add: [SECOND_TAG],
+        remove: [],
+      });
       sent.flush({ data: { customerId: CRM_CUSTOMER, tags: [CRM_TAG, SECOND_TAG, GONE_TAG] } });
       await settle();
-      expect(list(root, 'CRM.CARD.TAGS_MANUAL').map((text) => text.replace(/ ?CRM.CARD.TAG_REMOVE_SHORT/, ''))).toEqual([
-        'Amico',
-        'Cliente',
-      ]);
+      expect(
+        list(root, 'CRM.CARD.TAGS_MANUAL').map((text) =>
+          text.replace(/ ?CRM.CARD.TAG_REMOVE_SHORT/, ''),
+        ),
+      ).toEqual(['Amico', 'Cliente']);
       expect(root.querySelector('.add')).toBeNull();
     });
 
@@ -532,7 +560,13 @@ describe('CrmCard', () => {
       });
       const note = (kind: string, name: string, reason: string) =>
         `CRM.STALE.NOTE {"kind":"CRM.STALE.KIND.${kind}","name":"${name}","reason":"CRM.STALE.${reason}"}`;
-      expect([...root.querySelectorAll('#crm-card-tags ~ p[role=note], section[aria-labelledby=crm-card-tags] p[role=note]')].map((p) => squash(p))).toEqual([
+      expect(
+        [
+          ...root.querySelectorAll(
+            '#crm-card-tags ~ p[role=note], section[aria-labelledby=crm-card-tags] p[role=note]',
+          ),
+        ].map((p) => squash(p)),
+      ).toEqual([
         note('tag', 'Amico', 'place'),
         note('segment', 'Campioni', 'window'),
         note('tag', '–', 'product'),

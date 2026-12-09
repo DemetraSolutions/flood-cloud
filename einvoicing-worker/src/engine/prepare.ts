@@ -8,17 +8,26 @@
  * @module
  */
 import type { Document, ObjectId } from 'mongodb';
-import { mapQueueRecord } from '../invoice/from-queue.ts';
-import type { LinkedInvoice, MappingIssue } from '../invoice/from-queue.ts';
-import type { InvoiceModel } from '../invoice/model.ts';
-import { serialize } from '../invoice/serialize.ts';
+import {
+  checkDuplicate,
+  checkFileSize,
+  duplicateKeyOf,
+  error,
+  mapQueueRecord,
+  serialize,
+  sortIssues,
+  validateInvoice,
+  warning,
+} from '../../../fatturapa/src/index.ts';
+import type {
+  DuplicateLookup,
+  InvoiceModel,
+  LinkedInvoice,
+  MappingIssue,
+  ValidationIssue,
+} from '../../../fatturapa/src/index.ts';
 import type { OutgoingFile } from '../providers/types.ts';
 import { romeDate } from '../time.ts';
-import { checkDuplicate, duplicateKeyOf } from '../validation/duplicates.ts';
-import type { DuplicateLookup } from '../validation/duplicates.ts';
-import { error, sortIssues, warning } from '../validation/issue.ts';
-import type { ValidationIssue } from '../validation/issue.ts';
-import { checkFileSize, validateInvoice } from '../validation/validate.ts';
 import type { GroupStore } from './groups.ts';
 
 /** Collaborators of {@link prepareInvoice}. */

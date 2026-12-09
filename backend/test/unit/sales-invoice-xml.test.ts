@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Document } from 'mongodb';
-import { reduceInvoiceXml } from '../../src/modules/sales/sales.invoice.xml.ts';
+import { reduceInvoiceXml, withDeliveryNotes } from '../../src/modules/sales/sales.invoice.xml.ts';
 
 /** The domain checks of the partial FatturaPA object of the till (step VS5). */
 const BANK = { id: 'b1', name: 'Banca Uno', iban: 'IT60X0542811101000000123456', abi: '05428', cab: '11101', bic: 'BPBAIT3B', default: true };
@@ -172,5 +172,21 @@ describe('the XML of an invoice, checked by domain', () => {
     // At most 20 payments, and a list that is not a list is nothing.
     assert.equal(reduce({ DatiPagamento: { DettaglioPagamento: Array.from({ length: 30 }, () => ({ ModalitaPagamento: 'MP05' })) } }).xml!['FatturaElettronicaBody'].DatiPagamento.DettaglioPagamento.length, 20);
     assert.equal(reduce({ DatiPagamento: { DettaglioPagamento: 'x' } }).xml, null);
+  });
+});
+
+describe('the delivery notes of a deferred invoice', () => {
+  const notes = [{ NumeroDDT: '7', DataDDT: '2026-06-10', RiferimentoNumeroLinea: [1] }];
+
+  it('are added to the block of the invoice, next to what it already has', () => {
+    assert.deepEqual(withDeliveryNotes(null, notes), { FatturaElettronicaBody: { DatiGenerali: { DatiDDT: notes } } });
+    const kept = { FatturaElettronicaBody: { DatiGenerali: { DatiOrdineAcquisto: { IdDocumento: 'A' } }, DatiPagamento: { CondizioniPagamento: 'TP02' } } };
+    assert.deepEqual(withDeliveryNotes(kept, notes), { FatturaElettronicaBody: { DatiGenerali: { DatiOrdineAcquisto: { IdDocumento: 'A' }, DatiDDT: notes }, DatiPagamento: { CondizioniPagamento: 'TP02' } } });
+  });
+
+  it('leave the block as it is when there are none, and the till can never send them (they are not in what the reduction keeps)', () => {
+    assert.equal(withDeliveryNotes(null, undefined), null);
+    assert.equal(withDeliveryNotes(null, []), null);
+    assert.deepEqual(reduce({ DatiGenerali: { DatiDDT: notes } }).xml, null);
   });
 });

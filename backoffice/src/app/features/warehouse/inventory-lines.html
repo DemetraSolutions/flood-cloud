@@ -1,0 +1,83 @@
+<div class="tools">
+  <fc-text-field
+    type="search"
+    [label]="'WAREHOUSE.INVENTORY.LINES.SEARCH' | t"
+    [hint]="'WAREHOUSE.INVENTORY.LINES.SEARCH_HINT' | t"
+    autocomplete="off"
+    [value]="searchText()"
+    (valueChange)="onSearch($event)"
+  />
+  <fc-select [label]="'WAREHOUSE.INVENTORY.LINES.FILTER' | t" [options]="filterOptions()" [value]="filter()" (valueChange)="onFilter($event)" />
+</div>
+
+@if (blind()) {
+  <p class="note" role="note">{{ 'WAREHOUSE.INVENTORY.LINES.BLIND_NOTE' | t }}</p>
+}
+@if (editable()) {
+  <p class="note">{{ 'WAREHOUSE.INVENTORY.LINES.KEYBOARD_HINT' | t }}</p>
+  <p class="status" role="status" aria-live="polite">
+    @if (saver().saving()) {
+      {{ 'WAREHOUSE.INVENTORY.LINES.SAVING' | t }}
+    } @else if (saver().pending() > 0) {
+      {{ 'WAREHOUSE.INVENTORY.LINES.PENDING' | t: { count: saver().pending() } }}
+    } @else {
+      {{ 'WAREHOUSE.INVENTORY.LINES.SAVED' | t }}
+    }
+  </p>
+  @if (saver().error(); as message) {
+    <p class="problem" role="alert">{{ message }}</p>
+  }
+}
+
+@if (lines.error()) {
+  <fc-error-state
+    [title]="'WAREHOUSE.INVENTORY.LINES.LOAD_ERROR' | t"
+    [message]="errorMessage()"
+    [requestId]="loadError()?.requestId ?? null"
+    (retry)="reload()"
+  />
+} @else {
+  <fc-data-table
+    [caption]="'WAREHOUSE.INVENTORY.LINES.TITLE' | t"
+    [columns]="columns()"
+    [rows]="rows()"
+    [rowKey]="rowKey"
+    [rowHeader]="'name'"
+    [loading]="lines.isLoading()"
+    [emptyTitle]="'WAREHOUSE.INVENTORY.LINES.EMPTY' | t"
+    [emptyMessage]="'WAREHOUSE.INVENTORY.LINES.EMPTY_MESSAGE' | t"
+  >
+    <ng-template fcCell="name" let-row>{{ nameOf(row) }}</ng-template>
+    <ng-template fcCell="counted" let-row>
+      @if (editable()) {
+        <input
+          class="count"
+          type="text"
+          inputmode="decimal"
+          autocomplete="off"
+          [value]="valueOf(row)"
+          [attr.aria-label]="inputLabel(row)"
+          [attr.aria-invalid]="invalid(row) ? 'true' : null"
+          (input)="onType(row, $any($event.target).value)"
+          (keydown.enter)="onEnter($event)"
+        />
+        @if (invalid(row)) {
+          <span class="problem" role="alert">{{ 'WAREHOUSE.INVENTORY.LINES.INVALID' | t }}</span>
+        }
+      } @else {
+        {{ row.countedQuantity === null ? '—' : valueOf(row) }}
+      }
+    </ng-template>
+  </fc-data-table>
+
+  <fc-cursor-paginator
+    [limit]="limit()"
+    [limits]="pageSizes"
+    [nextCursor]="nextCursor()"
+    [hasPrevious]="cursors().length > 1"
+    [loading]="lines.isLoading()"
+    (previousPage)="onPrevious()"
+    (nextPage)="onNext($event)"
+    (limitChange)="onLimit($event)"
+  />
+}

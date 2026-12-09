@@ -2,9 +2,13 @@ import { Role } from '../session/session.types';
 import {
   activeMenuIds,
   activeParentIds,
+  AccessContext,
+  chooserQuery,
   chooserTarget,
   GROUP_TARGETS,
+  isAllowed,
   MENU,
+  menuLink,
   MenuItem,
   visibleMenu,
 } from './menu';
@@ -85,13 +89,45 @@ describe('visibleMenu', () => {
       'fidelity',
       'products',
       'contacts',
+      'documents',
+      'warehouse',
       'stats',
+      'table-states',
+      'rooms-log',
+      'integration-orders',
+      'table-reservations',
       'crm',
       'promotions',
       'tools',
       'trash',
       'activity-log',
+      'manual',
     ]);
+  });
+
+  it('shows the warehouse only with warehouse:read, the warehouse feature and a working group', () => {
+    const group = MENU.find((i) => i.id === 'warehouse');
+    expect(group).toMatchObject({ labelKey: 'MENU.WAREHOUSE', requiresGroup: true, groupPath: 'warehouse/movements' });
+    expect(group?.children).toEqual([
+      expect.objectContaining({ id: 'warehouse-movements', groupPath: 'warehouse/movements', permission: 'warehouse:read', feature: 'warehouse' }),
+      expect.objectContaining({ id: 'warehouse-stock', groupPath: 'warehouse/stock', permission: 'warehouse:read', feature: 'warehouse' }),
+      expect.objectContaining({ id: 'warehouse-stock-at-date', groupPath: 'warehouse/stock-at-date', permission: 'warehouse:read', feature: 'warehouse' }),
+      expect.objectContaining({ id: 'warehouse-inventories', groupPath: 'warehouse/inventories', permission: 'warehouse:read', feature: 'warehouse' }),
+      expect.objectContaining({ id: 'warehouse-movements-print', groupPath: 'warehouse/movements-print', permission: 'warehouse:read', feature: 'warehouse' }),
+      expect.objectContaining({ id: 'warehouse-reorder', groupPath: 'warehouse/reorder', permission: 'warehouse:read', feature: 'warehouse' }),
+      expect.objectContaining({ id: 'warehouse-tools', groupPath: 'warehouse/tools/reset', permission: 'warehouse:reset', permissions: ['warehouse:read'], feature: 'warehouse' }),
+    ]);
+    // The tools (reset) are for who holds the reset permission only.
+    const leaves = (can: (p: string) => boolean) => visibleMenu(MENU, can, allowAll, undefined, true).find((i) => i.id === 'warehouse')?.children?.map((c) => c.id);
+    expect(leaves((p) => p !== 'warehouse:reset')).toEqual(['warehouse-movements', 'warehouse-stock', 'warehouse-stock-at-date', 'warehouse-inventories', 'warehouse-movements-print', 'warehouse-reorder']);
+    expect(leaves(allowAll)).toContain('warehouse-tools');
+    const idsFor = (can: (p: string) => boolean, hasFeature: (f: string) => boolean, hasGroup: boolean) =>
+      ids(visibleMenu(MENU, can, hasFeature, undefined, hasGroup));
+    expect(idsFor((p) => p === 'warehouse:read', allowAll, true)).toContain('warehouse');
+    expect(idsFor((p) => p !== 'warehouse:read', allowAll, true)).not.toContain('warehouse');
+    expect(idsFor(allowAll, (f) => f !== 'warehouse', true)).not.toContain('warehouse');
+    expect(idsFor(allowAll, allowAll, false)).not.toContain('warehouse');
+    expect(GROUP_TARGETS.has('warehouse/movements')).toBe(true);
   });
 
   it('shows the CRM only with crm:read and a working group', () => {
@@ -108,6 +144,139 @@ describe('visibleMenu', () => {
     expect(idsFor((p) => p !== 'crm:read', true)).not.toContain('crm');
     expect(idsFor(allowAll, false)).not.toContain('crm');
     expect(GROUP_TARGETS.has('crm')).toBe(true);
+  });
+
+  it('shows the documents only with documents:read and a working group, with a child per type', () => {
+    const group = MENU.find((i) => i.id === 'documents');
+    expect(group).toMatchObject({ labelKey: 'MENU.DOCUMENTS', requiresGroup: true, groupPath: 'documents/invoices' });
+    expect(group?.children?.map((child) => child.groupPath)).toEqual([
+      'documents/invoices',
+      'documents/credit-notes',
+      'documents/delivery-notes',
+      'documents/estimates',
+      'documents/proforma-invoices',
+      'documents/customer-orders',
+      'documents/supplier-orders',
+      'documents/passive-invoices',
+      'documents/receipts',
+      'documents/charges',
+      'documents/closures',
+      'documents/shifts',
+      'documents/workshifts',
+      'documents/tickets',
+      'documents/receipts-invoices',
+    ]);
+    expect(group?.children?.filter((child) => child.permission === 'documents:read')).toHaveLength(13);
+    expect(group?.children?.filter((child) => child.permission === 'sales:read').map((child) => child.id)).toEqual(['documents-receipts', 'documents-charges']);
+    const idsFor = (can: (p: string) => boolean, hasGroup: boolean) =>
+      ids(visibleMenu(MENU, can, allowAll, undefined, hasGroup));
+    expect(idsFor((p) => p === 'documents:read', true)).toContain('documents');
+    expect(idsFor((p) => p !== 'documents:read' && p !== 'sales:read', true)).not.toContain('documents');
+    expect(idsFor(allowAll, false)).not.toContain('documents');
+    expect(GROUP_TARGETS.has('documents/passive-invoices')).toBe(true);
+    expect(GROUP_TARGETS.has('documents/receipts')).toBe(true);
+    expect(GROUP_TARGETS.has('documents/charges')).toBe(true);
+    // A user who reads the sales but not the documents sees the group with the two sales lists only.
+    const salesOnly = visibleMenu(MENU, (p) => p === 'sales:read', allowAll, undefined, true).find((item) => item.id === 'documents');
+    expect(salesOnly?.children?.map((child) => child.id)).toEqual(['documents-receipts', 'documents-charges']);
+  });
+
+  it('shows the state of the tables only with tableStates:read, the rooms feature and a working group', () => {
+    expect(MENU.find((i) => i.id === 'table-states')).toMatchObject({
+      labelKey: 'MENU.TABLE_STATES',
+      route: '/groups',
+      groupPath: 'table-states',
+      permission: 'tableStates:read',
+      feature: 'rooms',
+      requiresGroup: true,
+    });
+    const idsFor = (
+      can: (p: string) => boolean,
+      feature: (f: string) => boolean,
+      hasGroup: boolean,
+    ) => ids(visibleMenu(MENU, can, feature, undefined, hasGroup));
+    expect(idsFor((p) => p === 'tableStates:read', allowAll, true)).toContain('table-states');
+    expect(idsFor((p) => p !== 'tableStates:read', allowAll, true)).not.toContain('table-states');
+    expect(idsFor(allowAll, (f) => f !== 'rooms', true)).not.toContain('table-states');
+    expect(idsFor(allowAll, allowAll, false)).not.toContain('table-states');
+    expect(GROUP_TARGETS.has('table-states')).toBe(true);
+  });
+
+  it('shows the rooms log only with roomsLog:read, the rooms feature and a working group, after the state of the tables', () => {
+    expect(MENU.find((i) => i.id === 'rooms-log')).toMatchObject({
+      labelKey: 'MENU.ROOMS_LOG',
+      route: '/groups',
+      groupPath: 'rooms-log',
+      permission: 'roomsLog:read',
+      feature: 'rooms',
+      requiresGroup: true,
+    });
+    const idsFor = (
+      can: (p: string) => boolean,
+      feature: (f: string) => boolean,
+      hasGroup: boolean,
+    ) => ids(visibleMenu(MENU, can, feature, undefined, hasGroup));
+    const all = idsFor(allowAll, allowAll, true);
+    expect(all.indexOf('rooms-log')).toBe(all.indexOf('table-states') + 1);
+    expect(idsFor((p) => p === 'roomsLog:read', allowAll, true)).toContain('rooms-log');
+    expect(idsFor((p) => p !== 'roomsLog:read', allowAll, true)).not.toContain('rooms-log');
+    expect(idsFor((p) => p === 'tableStates:read', allowAll, true)).not.toContain('rooms-log');
+    expect(idsFor(allowAll, (f) => f !== 'rooms', true)).not.toContain('rooms-log');
+    expect(idsFor(allowAll, allowAll, false)).not.toContain('rooms-log');
+    expect(GROUP_TARGETS.has('rooms-log')).toBe(true);
+  });
+
+  it('shows the orders of the integrations only with integrationOrders:read and a working group', () => {
+    expect(MENU.find((i) => i.id === 'integration-orders')).toMatchObject({
+      labelKey: 'MENU.INTEGRATION_ORDERS',
+      route: '/groups',
+      groupPath: 'integration-orders',
+      permission: 'integrationOrders:read',
+      requiresGroup: true,
+    });
+    expect(MENU.find((i) => i.id === 'integration-orders')?.feature).toBeUndefined();
+    const idsFor = (
+      can: (p: string) => boolean,
+      feature: (f: string) => boolean,
+      hasGroup: boolean,
+    ) => ids(visibleMenu(MENU, can, feature, undefined, hasGroup));
+    expect(
+      idsFor(
+        (p) => p === 'integrationOrders:read',
+        () => false,
+        true,
+      ),
+    ).toContain('integration-orders');
+    expect(idsFor((p) => p !== 'integrationOrders:read', allowAll, true)).not.toContain(
+      'integration-orders',
+    );
+    expect(idsFor(allowAll, allowAll, false)).not.toContain('integration-orders');
+    expect(GROUP_TARGETS.has('integration-orders')).toBe(true);
+  });
+
+  it('shows the table reservations only with tableReservations:read, the rooms feature and a working group', () => {
+    expect(MENU.find((i) => i.id === 'table-reservations')).toMatchObject({
+      labelKey: 'MENU.TABLE_RESERVATIONS',
+      route: '/groups',
+      groupPath: 'table-reservations',
+      permission: 'tableReservations:read',
+      feature: 'rooms',
+      requiresGroup: true,
+    });
+    const idsFor = (
+      can: (p: string) => boolean,
+      feature: (f: string) => boolean,
+      hasGroup: boolean,
+    ) => ids(visibleMenu(MENU, can, feature, undefined, hasGroup));
+    expect(idsFor((p) => p === 'tableReservations:read', allowAll, true)).toContain(
+      'table-reservations',
+    );
+    expect(idsFor((p) => p !== 'tableReservations:read', allowAll, true)).not.toContain(
+      'table-reservations',
+    );
+    expect(idsFor(allowAll, (f) => f !== 'rooms', true)).not.toContain('table-reservations');
+    expect(idsFor(allowAll, allowAll, false)).not.toContain('table-reservations');
+    expect(GROUP_TARGETS.has('table-reservations')).toBe(true);
   });
 
   it('shows the statistics only with stats:read and a working group, with a child per page', () => {
@@ -341,17 +510,36 @@ describe('visibleMenu', () => {
     });
   });
 
-  it('shows the trash with the read permission of any of companies, places, users and contacts', () => {
+  it('shows the trash of the group with the read permission of any of its kinds', () => {
     const only = (permission: string) => ids(visibleMenu(MENU, (p) => p === permission, allowAll));
-    expect(only('contacts:read')).toContain('trash');
-    expect(only('companies:read')).toContain('trash');
-    expect(only('places:read')).toContain('trash');
-    expect(only('users:read')).toContain('trash');
-    expect(only('products:read')).not.toContain('trash');
+    for (const permission of [
+      'companies:read',
+      'places:read',
+      'users:read',
+      'products:read',
+      'contacts:read',
+    ]) {
+      expect(only(permission)).toContain('trash');
+    }
+    expect(only('groups:trash')).not.toContain('trash');
     expect(MENU.find((item) => item.id === 'trash')).toMatchObject({
       groupPath: 'trash',
       labelKey: 'MENU.TRASH',
     });
+  });
+
+  it('shows the cross-group trash (no working group) to PSA and dealers with a kind of that page', () => {
+    const trash = (role: Role | undefined, permission: string, hasGroup = false) =>
+      ids(visibleMenu(MENU, (p) => p === permission, allowAll, role, hasGroup)).includes('trash');
+    expect(trash('PSA', 'groups:trash')).toBe(true);
+    expect(trash('D', 'companies:read')).toBe(true);
+    expect(trash('PSA', 'contacts:read')).toBe(false);
+    expect(trash('PSA', 'products:read')).toBe(false);
+    expect(trash('SA', 'companies:read')).toBe(false);
+    expect(trash(undefined, 'companies:read')).toBe(false);
+    // With a working group the group page decides.
+    expect(trash('SA', 'contacts:read', true)).toBe(true);
+    expect(trash('PSA', 'groups:trash', true)).toBe(false);
   });
 
   it('shows places with places:read in the group area', () => {
@@ -404,6 +592,7 @@ describe('visibleMenu', () => {
       'catalog-import-export',
       'contacts-import-export',
       'cards-import-export',
+      'deferred-invoices',
       'tobacco-sync',
       'email-templates',
     ]);
@@ -412,6 +601,7 @@ describe('visibleMenu', () => {
       'catalog-import-export',
       'contacts-import-export',
       'cards-import-export',
+      'deferred-invoices',
       'tobacco-sync',
     ]);
     expect(
@@ -422,6 +612,7 @@ describe('visibleMenu', () => {
           p !== 'products:read' &&
           p !== 'contacts:export' &&
           p !== 'fidelityCards:export' &&
+          p !== 'documents:read' &&
           p !== 'tobaccos:sync',
       ),
     ).toBeUndefined();
@@ -471,6 +662,23 @@ describe('visibleMenu', () => {
       requiresGroup: true,
     });
     expect(chooserTarget(`/groups?to=${groupPath}`)).toBe(groupPath);
+  });
+
+  it('shows "Strumenti › Fatture differite" only with a working group and documents:read', () => {
+    const children = (can: (p: string) => boolean, hasGroup: boolean, role: Role = 'SA') =>
+      visibleMenu(MENU, can, allowAll, role, hasGroup)
+        .find((i) => i.id === 'tools')
+        ?.children?.map((i) => i.id);
+    expect(children((p) => p === 'documents:read', true)).toEqual(['deferred-invoices']);
+    expect(children((p) => p === 'documents:read', false, 'PSA')).toBeUndefined();
+    expect(children((p) => p === 'places:read', true)).not.toContain('deferred-invoices');
+    expect(MENU.find((i) => i.id === 'tools')?.children?.find((i) => i.id === 'deferred-invoices')).toMatchObject({
+      route: '/groups',
+      groupPath: 'tools/deferred-invoices',
+      permission: 'documents:read',
+      requiresGroup: true,
+    });
+    expect(chooserTarget('/groups?to=tools/deferred-invoices')).toBe('tools/deferred-invoices');
   });
 
   it('shows "Strumenti › Sincronizza tabacchi" only with a working group, tobaccos:sync and the tobaccos function', () => {
@@ -559,8 +767,8 @@ describe('visibleMenu', () => {
       visibleMenu(MENU, (p) => p === permission, allowAll, role)
         .find((i) => i.id === 'tools')
         ?.children?.map((i) => i.id);
-    expect(top('PSA', 'activations:read')).toEqual(['home', 'activations', 'releases']);
-    expect(top('D', 'activations:read')).toEqual(['home', 'activations', 'releases']);
+    expect(top('PSA', 'activations:read')).toEqual(['home', 'activations', 'releases', 'manual']);
+    expect(top('D', 'activations:read')).toEqual(['home', 'activations', 'releases', 'manual']);
     for (const role of ['SA', 'CA', 'PA', 'E', undefined] as const) {
       expect(top(role, 'activations:read')).not.toContain('activations');
     }
@@ -778,7 +986,20 @@ describe('visibleMenu', () => {
   });
 
   describe('entries that need a working group', () => {
-    const GROUP_ONLY = ['fidelity', 'products', 'contacts', 'stats', 'crm', 'promotions'];
+    const GROUP_ONLY = [
+      'fidelity',
+      'products',
+      'contacts',
+      'documents',
+      'warehouse',
+      'stats',
+      'table-states',
+      'rooms-log',
+      'integration-orders',
+      'table-reservations',
+      'crm',
+      'promotions',
+    ];
     const idsFor = (role: Role, hasGroup: boolean) =>
       ids(visibleMenu(MENU, allowAll, allowAll, role, hasGroup));
 
@@ -841,7 +1062,7 @@ describe('visibleMenu', () => {
 
     it('on the chooser only the entry that sent the user there is active', () => {
       expect(activeFor('PSA', false, '/groups?to=fidelity/card-types').sort()).toEqual([]);
-      expect(activeFor('D', false, '/groups?to=email-templates')).toEqual(['email-templates']);
+      expect(activeFor('SA', false, '/groups?to=settings')).toEqual(['account-group']);
     });
 
     it('without a group Aziende and Punti vendita are the cross-group lists, not the chooser', () => {
@@ -860,11 +1081,17 @@ describe('visibleMenu', () => {
       ['users', 'users'],
       ['users/u1', 'users'],
       ['trash', 'trash'],
-      ['email-templates/t1', 'email-templates'],
     ])('a page /groups/:id/%s of a group other than the working one highlights %s', (path, id) => {
       const OTHER = '665f1c2e9b1d4a0012ab34ff';
       expect(activeFor('PSA', false, `/groups/${OTHER}/${path}`)).toEqual([id]);
       expect(activeFor('PSA', true, `/groups/${OTHER}/${path}`)).toEqual([id]);
+    });
+
+    it('an e-mail template of a group other than the working one highlights the templates', () => {
+      const OTHER = '665f1c2e9b1d4a0012ab34ff';
+      expect(activeFor('PSA', true, `/groups/${OTHER}/email-templates/t1`)).toEqual([
+        'email-templates',
+      ]);
     });
 
     it('the record of a group (settings) of another group highlights Gruppi', () => {
@@ -926,6 +1153,7 @@ describe('visibleMenu', () => {
       ['tools/catalog-import-export', 'catalog-import-export'],
       ['tools/contacts-import-export', 'contacts-import-export'],
       ['tools/fidelity-cards-import-export', 'cards-import-export'],
+      ['tools/deferred-invoices', 'deferred-invoices'],
       ['tools/tobacco-sync', 'tobacco-sync'],
     ])('with a group, /groups/:id/%s highlights only %s', (path, id) => {
       expect(activeFor('PSA', true, `/groups/${GROUP}/${path}`)).toEqual([id]);
@@ -1005,5 +1233,102 @@ describe('visibleMenu', () => {
         }
       }
     });
+  });
+});
+
+describe('isAllowed', () => {
+  const context = (over: Partial<AccessContext> = {}): AccessContext => ({
+    can: () => true,
+    hasFeature: () => true,
+    role: 'SA',
+    hasGroup: true,
+    ...over,
+  });
+
+  it('allows an entry with no conditions to everyone, even without a role', () => {
+    expect(isAllowed({}, context({ role: undefined }))).toBe(true);
+  });
+
+  it('checks the permission, all the further permissions and any of the alternatives', () => {
+    const can = (permission: string) => ['a', 'b'].includes(permission);
+    expect(isAllowed({ permission: 'a' }, context({ can }))).toBe(true);
+    expect(isAllowed({ permission: 'z' }, context({ can }))).toBe(false);
+    expect(isAllowed({ permission: 'a', permissions: ['b'] }, context({ can }))).toBe(true);
+    expect(isAllowed({ permission: 'a', permissions: ['b', 'z'] }, context({ can }))).toBe(false);
+    expect(isAllowed({ anyPermission: ['z', 'b'] }, context({ can }))).toBe(true);
+    expect(isAllowed({ anyPermission: ['z', 'y'] }, context({ can }))).toBe(false);
+  });
+
+  it('checks the management of the permissions of other users, missing by default', () => {
+    expect(isAllowed({ managesPermissions: true }, context({ managesPermissions: true }))).toBe(
+      true,
+    );
+    expect(isAllowed({ managesPermissions: true }, context({ managesPermissions: false }))).toBe(
+      false,
+    );
+    expect(isAllowed({ managesPermissions: true }, context())).toBe(false);
+    expect(isAllowed({}, context({ managesPermissions: false }))).toBe(true);
+  });
+
+  it('checks the roles and the excluded roles; an unknown role fails the first, passes the second', () => {
+    expect(isAllowed({ roles: ['PSA', 'SA'] }, context())).toBe(true);
+    expect(isAllowed({ roles: ['PSA'] }, context())).toBe(false);
+    expect(isAllowed({ roles: ['PSA'] }, context({ role: undefined }))).toBe(false);
+    expect(isAllowed({ exceptRoles: ['SA'] }, context())).toBe(false);
+    expect(isAllowed({ exceptRoles: ['PSA'] }, context())).toBe(true);
+    expect(isAllowed({ exceptRoles: ['SA'] }, context({ role: undefined }))).toBe(true);
+  });
+
+  it('checks the feature, unless the role is one that does not need it', () => {
+    const off = { hasFeature: () => false };
+    expect(isAllowed({ feature: 'x' }, context())).toBe(true);
+    expect(isAllowed({ feature: 'x' }, context(off))).toBe(false);
+    expect(isAllowed({ feature: 'x', featureUnlessRoles: ['SA'] }, context(off))).toBe(true);
+    expect(isAllowed({ feature: 'x', featureUnlessRoles: ['PSA'] }, context(off))).toBe(false);
+    expect(
+      isAllowed(
+        { feature: 'x', featureUnlessRoles: ['PSA'] },
+        context({ ...off, role: undefined }),
+      ),
+    ).toBe(false);
+  });
+
+  it('checks the working group, in both directions', () => {
+    expect(isAllowed({ requiresGroup: true }, context())).toBe(true);
+    expect(isAllowed({ requiresGroup: true }, context({ hasGroup: false }))).toBe(false);
+    expect(isAllowed({ withoutGroup: true }, context())).toBe(false);
+    expect(isAllowed({ withoutGroup: true }, context({ hasGroup: false }))).toBe(true);
+  });
+
+  it('uses the conditions of the cross-group page instead of its own while there is no group', () => {
+    const conditions = {
+      permission: 'group.read',
+      allRouteConditions: { roles: ['PSA'] as Role[], permission: 'all.read' },
+    };
+    const can = (permission: string) => permission === 'all.read';
+    expect(isAllowed(conditions, context({ can, hasGroup: false, role: 'PSA' }))).toBe(true);
+    expect(isAllowed(conditions, context({ can, hasGroup: false, role: 'SA' }))).toBe(false);
+    // With a working group the page of the group decides.
+    expect(isAllowed(conditions, context({ can, role: 'PSA' }))).toBe(false);
+  });
+});
+
+describe('menuLink and chooserQuery', () => {
+  const group = { route: '/groups', groupPath: 'users' };
+
+  it('links the page of the working group, the cross-group page or the fallback route', () => {
+    expect(menuLink({ route: '/profile' }, 'g1')).toBe('/profile');
+    expect(menuLink(group, 'g1')).toBe('/groups/g1/users');
+    expect(menuLink(group, null)).toBe('/groups');
+    expect(menuLink({ ...group, allRoute: '/users' }, null)).toBe('/users');
+    expect(menuLink({ ...group, allRoute: '/users' }, 'g1')).toBe('/groups/g1/users');
+  });
+
+  it('asks the chooser for the page the user wanted, only while it is the chooser that is linked', () => {
+    expect(chooserQuery(group, null)).toEqual({ to: 'users' });
+    expect(chooserQuery(group, 'g1')).toBeNull();
+    expect(chooserQuery({ ...group, allRoute: '/users' }, null)).toBeNull();
+    expect(chooserQuery({ route: '/profile' }, null)).toBeNull();
+    expect(chooserQuery({ route: '/tools/x', groupPath: 'x' }, null)).toBeNull();
   });
 });

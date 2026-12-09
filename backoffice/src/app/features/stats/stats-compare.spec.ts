@@ -7,7 +7,10 @@ import {
   glyphOf,
   isCompareResponse,
   liftedQueries,
+  comparisonOf,
   MAX_ROWS,
+  sideAOf,
+  statsChangeOf,
   sumRows,
 } from './stats-compare';
 import { StatsQuery } from './stats.types';
@@ -385,5 +388,51 @@ describe('sumRows', () => {
       pct: null,
     });
     expect(sumRows([compareRow({}, { revenue: [1, 0] }, 'a')], ['revenue']).presence).toBe('a');
+  });
+});
+
+describe('sideAOf', () => {
+  it('reads side A as a plain answer: its rows, its days, its values, its totals and its cut', () => {
+    const answer = sideAOf({
+      rows: [],
+      all: [
+        compareRow({ day: '2026-11-02', dayA: '2026-10-02', dayIndex: 2 }, { revenue: [10, 20] }),
+        compareRow({ day: '2026-11-03', dayA: null, dayIndex: 3 }, { revenue: [0, 5] }, 'b'),
+        compareRow({ place: 'p1', week: null }, { revenue: [7, 0] }, 'a', true),
+      ],
+      totals: { revenue: comparison(17, 25) },
+      truncated: { a: true, b: false },
+    });
+    expect(answer).toEqual({
+      rows: [
+        { day: '2026-10-02', dayA: '2026-10-02', dayIndex: 2, revenue: 10 },
+        { place: 'p1', week: null, revenue: 7 },
+      ],
+      totals: { revenue: 17 },
+      truncated: true,
+    });
+  });
+});
+
+describe('comparisonOf', () => {
+  it('compares two computed values exactly, in cents by default or in the parts asked', () => {
+    expect(comparisonOf(10.1, 20.2)).toEqual({ a: 10.1, b: 20.2, diff: 10.1, pct: 100 });
+    expect(comparisonOf(0.1, 0.3, 1000)).toEqual({ a: 0.1, b: 0.3, diff: 0.2, pct: 200 });
+    expect(comparisonOf(0, 5).pct).toBeNull();
+  });
+});
+
+describe('statsChangeOf', () => {
+  it('gives the text of the change with the mark of its direction and its tone', () => {
+    expect(statsChangeOf(comparison(10, 15), 'both', false, 'revenue', TEXTS)).toEqual({
+      text: '+50%',
+      glyph: '▲',
+      tone: 'good',
+    });
+    expect(statsChangeOf(comparison(0, 4), 'b', false, 'revenue', TEXTS)).toEqual({
+      text: 'nuovo',
+      glyph: '',
+      tone: 'none',
+    });
   });
 });

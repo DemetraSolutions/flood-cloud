@@ -12,7 +12,7 @@ import { isRecord } from '../groups/catalogs/kit.ts';
 import { objectIdOrNull, recordOf } from './sales.document.ts';
 
 /** The fields of a contact the invoice copies as its counterpart: what the electronic invoice reads of the customer and what its print shows. Never the account, the services, the notes, the price lists, the cards or the trash. */
-const COUNTERPART_PROJECTION: Readonly<Record<string, 1>> = Object.freeze({
+export const COUNTERPART_PROJECTION: Readonly<Record<string, 1>> = Object.freeze({
   contactCode: 1,
   code: 1,
   name: 1,

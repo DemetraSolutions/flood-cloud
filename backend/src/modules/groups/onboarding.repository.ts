@@ -4,7 +4,11 @@ import type { Logger } from '../../shared/logging/logger.ts';
 import { createCardCodeIndex } from '../fidelity-cards/fidelity-cards.indexes.ts';
 import { createSalesCustomerIndex } from '../sales/sales.indexes.ts';
 import { createSalesKeyIndex } from '../sales/sales.key-index.ts';
+import { createDocumentsIndexes } from '../documents/documents.indexes.ts';
 import { createStatsIndexes } from '../stats/stats.indexes.ts';
+import { createTableReservationsIndexes } from '../table-reservations/table-reservations.indexes.ts';
+import { createTableStatesIndexes } from '../store-table-states/store-table-states.indexes.ts';
+import { createIntegrationOrdersIndexes } from '../store-integration-orders/store-integration-orders.indexes.ts';
 import { createStockOriginIndex } from '../stock/stock.indexes.ts';
 import { createNumberingIndexes } from '../document-numbering/numbering.indexes.ts';
 import { groupCreationDatabase } from '../../shared/security/scope/group-access.ts';
@@ -79,6 +83,32 @@ export interface OnboardingRepository {
    * @param access The creation access.
    */
   createStatsIndexes(principal: AuthPrincipal, access: GroupAccess): Promise<void>;
+  /**
+   * Creates, after the transaction has committed, the indexes of the table of the documents (`documents { type, date, _id }` and `documents { counterpart._id, date }`, step DOC1), so the first read of the documents of the group finds them. A failure is
+   * logged and never stops the creation of the customer (the first read creates them again).
+   *
+   * @param principal The authenticated caller the creation access was issued to.
+   * @param access The creation access.
+   */
+  createDocumentsIndexes(principal: AuthPrincipal, access: GroupAccess): Promise<void>;
+  /**
+   * Creates, after the transaction has committed, the indexes of the state of the tables (the unique partial one on `rooms { floodCloud.key }` and the supporting `rooms { placeId, table.originalTable.id }`, step TV3), so the first bill of the group finds them. A failure is
+   * logged and never stops the creation of the customer (the write of a bill creates them again, and refuses to save a bill without the unique one).
+   *
+   * @param principal The authenticated caller the creation access was issued to.
+   * @param access The creation access.
+   */
+  createTableStatesIndexes(principal: AuthPrincipal, access: GroupAccess): Promise<void>;
+  /** Creates the indexes of the orders of the integrations (step OI), so the first order of the customer finds them. */
+  createIntegrationOrdersIndexes(principal: AuthPrincipal, access: GroupAccess): Promise<void>;
+  /**
+   * Creates, after the transaction has committed, the index of the table reservations (`table_reservation { placeId, dateFrom }`, step PT), so the first read of the reservations of the group finds it. A failure is logged and never stops the creation of the customer
+   * (the first read creates it again).
+   *
+   * @param principal The authenticated caller the creation access was issued to.
+   * @param access The creation access.
+   */
+  createTableReservationsIndexes(principal: AuthPrincipal, access: GroupAccess): Promise<void>;
 }
 
 /**
@@ -122,6 +152,21 @@ export function createOnboardingRepository(databases: Databases, logger: Logger)
 
     createStatsIndexes: async (principal, access) => {
       await createStatsIndexes(groupCreationDatabase(principal, access, databases), access.groupId, logger);
+    },
+
+    createDocumentsIndexes: async (principal, access) => {
+      await createDocumentsIndexes(groupCreationDatabase(principal, access, databases), access.groupId, logger);
+    },
+
+    createTableStatesIndexes: async (principal, access) => {
+      await createTableStatesIndexes(groupCreationDatabase(principal, access, databases), access.groupId, logger);
+    },
+
+    createIntegrationOrdersIndexes: async (principal, access) => {
+      await createIntegrationOrdersIndexes(groupCreationDatabase(principal, access, databases), access.groupId, logger);
+    },
+    createTableReservationsIndexes: async (principal, access) => {
+      await createTableReservationsIndexes(groupCreationDatabase(principal, access, databases), access.groupId, logger);
     },
   };
 }

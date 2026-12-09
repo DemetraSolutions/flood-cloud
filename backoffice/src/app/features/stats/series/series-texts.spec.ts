@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { flattenDictionary } from '../../../core/i18n/dictionary';
-import { CHANNELS_VIEW } from '../channels/channels';
+import { CHANNELS_VIEW } from '../channels/channels-views';
 import { PAYMENTS_VIEWS } from '../payments/payments-views';
 import { SALES_VIEWS } from '../sales/sales-views';
 

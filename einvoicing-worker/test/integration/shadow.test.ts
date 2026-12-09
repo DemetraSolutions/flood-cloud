@@ -12,7 +12,7 @@ import type { ShadowJobOptions } from '../../src/shadow/job.ts';
 import { createShadowQueue } from '../../src/shadow/queue.ts';
 import { createShadowReports, SHADOW_COLLECTION } from '../../src/shadow/reports.ts';
 import type { ShadowReport, ShadowReports } from '../../src/shadow/reports.ts';
-import { baseRecord, withValues } from '../fixtures/records.ts';
+import { baseRecord, withValues } from '../../../fatturapa/test/fixtures/records.ts';
 import { assertSafeTestDatabaseName, testMongoUri } from '../helpers/mongo.ts';
 import { createClock, createLogSink, createWorld, SELLER_A, seedRecord, sellerFields, T0 } from '../helpers/world.ts';
 import type { World } from '../helpers/world.ts';

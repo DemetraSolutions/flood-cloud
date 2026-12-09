@@ -621,6 +621,34 @@ describe('the settings of the public API (step 9A)', () => {
   });
 });
 
+describe('the reset of a storage, the inventory and the background jobs (steps MG5 and MG6)', () => {
+  const VARIABLES = ['WAREHOUSE_RESET_BATCH_SIZE', 'WAREHOUSE_RESET_STOCK_BATCH_SIZE', 'WAREHOUSE_RESET_PAUSE_MS', 'WAREHOUSE_INVENTORY_MAX_ATTEMPTS', 'GROUP_JOBS_POLL_SECONDS', 'GROUP_JOBS_LEASE_SECONDS'] as const;
+  const read = (config: ReturnType<typeof loadConfig>) => [config.warehouseResetBatchSize, config.warehouseResetStockBatchSize, config.warehouseResetPauseMs, config.warehouseInventoryMaxAttempts, config.groupJobsPollSeconds, config.groupJobsLeaseSeconds];
+
+  it('has the defaults, reads the variables at their bounds and refuses what is outside them or not a number', () => {
+    assert.deepEqual(read(loadConfig(validEnv())), [200, 50, 250, 5, 5, 120]);
+    assert.deepEqual(read(loadConfig(validEnv({ WAREHOUSE_RESET_BATCH_SIZE: '10', WAREHOUSE_RESET_STOCK_BATCH_SIZE: '1', WAREHOUSE_RESET_PAUSE_MS: '0', WAREHOUSE_INVENTORY_MAX_ATTEMPTS: '1', GROUP_JOBS_POLL_SECONDS: '1', GROUP_JOBS_LEASE_SECONDS: '10' }))), [10, 1, 0, 1, 1, 10]);
+    assert.deepEqual(read(loadConfig(validEnv({ WAREHOUSE_RESET_BATCH_SIZE: '1000', WAREHOUSE_RESET_STOCK_BATCH_SIZE: '1000', WAREHOUSE_RESET_PAUSE_MS: '60000', WAREHOUSE_INVENTORY_MAX_ATTEMPTS: '100', GROUP_JOBS_POLL_SECONDS: '3600', GROUP_JOBS_LEASE_SECONDS: '3600' }))), [1000, 1000, 60_000, 100, 3600, 3600]);
+    for (const [variable, bad] of [
+      ['WAREHOUSE_RESET_BATCH_SIZE', '9'],
+      ['WAREHOUSE_RESET_BATCH_SIZE', '1001'],
+      ['WAREHOUSE_RESET_STOCK_BATCH_SIZE', '0'],
+      ['WAREHOUSE_RESET_STOCK_BATCH_SIZE', '1001'],
+      ['WAREHOUSE_RESET_PAUSE_MS', '-1'],
+      ['WAREHOUSE_RESET_PAUSE_MS', '60001'],
+      ['WAREHOUSE_INVENTORY_MAX_ATTEMPTS', '0'],
+      ['WAREHOUSE_INVENTORY_MAX_ATTEMPTS', '101'],
+      ['GROUP_JOBS_POLL_SECONDS', '0'],
+      ['GROUP_JOBS_POLL_SECONDS', '3601'],
+      ['GROUP_JOBS_LEASE_SECONDS', '9'],
+      ['GROUP_JOBS_LEASE_SECONDS', 'long'],
+    ] as const) {
+      assert.ok(VARIABLES.includes(variable));
+      assert.throws(() => loadConfig(validEnv({ [variable]: bad })), (error: unknown) => error instanceof ConfigError && error.issues.some((issue) => issue.variable === variable));
+    }
+  });
+});
+
 describe('the rate limit of the countries (step 9-ter)', () => {
   it('allows 30 writes a minute per user by default, reads the variable and refuses what is out of 1 to 100000', () => {
     assert.equal(loadConfig(validEnv()).rateLimitCountriesAdminPerUser, 30);

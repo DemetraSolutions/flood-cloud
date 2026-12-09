@@ -1,0 +1,29 @@
+@if (state(); as cardState) {
+  <fc-widget-card
+    [span]="span()"
+    [headingLevel]="2"
+    [title]="title()"
+    [subtitle]="request.subtitle()"
+    [state]="cardState"
+    [errorMessage]="request.error()"
+    [requestId]="request.requestId()"
+    [exportable]="exportable()"
+    (export)="exportCsv()"
+    (retry)="request.retry()"
+  >
+    <fc-stats-guide cardInfo [guide]="guide()" />
+    @if (waiting()) {
+      <fc-stats-extraction-status
+        [progress]="request.progress()"
+        [cancelled]="request.cancelled()"
+        [announce]="false"
+        (cancel)="request.cancel()"
+        (retry)="request.retry()"
+      />
+    }
+    <!-- Kept while the extraction runs (hidden): the chart is not drawn again from scratch. -->
+    <div class="content" [hidden]="waiting()">
+      <ng-content />
+    </div>
+  </fc-widget-card>
+}

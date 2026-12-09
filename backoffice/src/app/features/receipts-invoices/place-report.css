@@ -1,0 +1,108 @@
+:host {
+  display: block;
+  min-inline-size: 0;
+}
+
+.place {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-inline-size: 0;
+}
+
+h3,
+.legend {
+  margin: 0;
+}
+
+.legend {
+  color: var(--color-text-muted);
+}
+
+.scroll {
+  position: relative;
+  max-inline-size: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-xl);
+  background: var(--glass-bg);
+}
+
+table {
+  inline-size: 100%;
+  border-collapse: collapse;
+  font-size: var(--font-size-sm);
+}
+
+caption {
+  padding: var(--space-2) var(--space-3);
+  text-align: start;
+  font-weight: var(--font-weight-medium);
+}
+
+th,
+td {
+  padding: var(--space-2) var(--space-3);
+  border-block-end: 1px solid var(--glass-border);
+  text-align: start;
+  vertical-align: middle;
+  font-variant-numeric: tabular-nums;
+}
+
+thead th {
+  color: var(--color-text-muted);
+  font-weight: var(--font-weight-medium);
+}
+
+thead th[data-align='end'],
+tbody td[data-align='end'],
+tfoot td[data-align='end'] {
+  text-align: end;
+}
+
+thead th[data-align='end'] {
+  white-space: normal;
+  min-inline-size: 6rem;
+}
+
+.group {
+  text-align: center;
+  border-inline-start: 1px solid var(--glass-border);
+}
+
+.day {
+  white-space: nowrap;
+  position: sticky;
+  inset-inline-start: 0;
+  background: var(--color-surface);
+}
+
+tbody th {
+  font-weight: var(--font-weight-medium);
+}
+
+td {
+  white-space: nowrap;
+}
+
+tfoot th,
+tfoot td {
+  font-weight: 600;
+  border-block-end: 0;
+  border-block-start: 2px solid var(--glass-border);
+}
+
+.note {
+  display: block;
+  color: var(--color-text-muted);
+  font-weight: normal;
+}
+
+.rebuilt {
+  margin-inline-start: var(--space-2);
+}
+
+.numbering {
+  inline-size: auto;
+  min-inline-size: 100%;
+}

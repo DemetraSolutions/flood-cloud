@@ -1,13 +1,9 @@
-@if (loading()) {
-  <fc-skeleton [lines]="3" />
-} @else if (empty()) {
-  <fc-empty-state [title]="'TABLE.EMPTY.TITLE' | t" [message]="'TABLE.EMPTY.MESSAGE' | t" />
-} @else {
+@if (part() === 'figures') {
   <dl class="figures">
     <div class="figure">
       <dt>{{ 'STATS.ATTENTION.ANALYSED' | t }}</dt>
       <dd>{{ analysed() }}</dd>
-      <dd class="detail">{{ 'STATS.ATTENTION.ANALYSED_DETAIL' | t: { count: minSales } }}</dd>
+      <dd class="detail">{{ 'STATS.ATTENTION.ANALYSED_DETAIL' | t: { count: minSales() } }}</dd>
     </div>
     <div class="figure">
       <dt>{{ 'STATS.ATTENTION.FLAGGED' | t }}</dt>
@@ -15,6 +11,9 @@
       <dd class="detail">{{ 'STATS.ATTENTION.FLAGGED_DETAIL' | t }}</dd>
     </div>
   </dl>
+} @else if (empty()) {
+  <fc-empty-state [title]="'TABLE.EMPTY.TITLE' | t" [message]="'TABLE.EMPTY.MESSAGE' | t" />
+} @else {
   @if (truncated()) {
     <p class="note">{{ 'STATS.ATTENTION.TRUNCATED' | t }}</p>
   }

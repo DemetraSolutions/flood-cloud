@@ -1,0 +1,53 @@
+<button fc-button variant="secondary" type="button" (click)="openDialog()">
+  {{ 'TABLE_STATES.CLEAR.ACTION' | t }}
+</button>
+
+<fc-dialog
+  [heading]="'TABLE_STATES.CLEAR.TITLE' | t"
+  [alert]="true"
+  [locked]="busy()"
+  [open]="open()"
+  (closed)="open.set(false)"
+>
+  <p>{{ 'TABLE_STATES.CLEAR.INTRO' | t }}</p>
+  <fc-select
+    [label]="'TABLE_STATES.CLEAR.PLACE' | t"
+    [placeholder]="'TABLE_STATES.CLEAR.CHOOSE_PLACE' | t"
+    [options]="places()"
+    [value]="choice()"
+    [disabled]="busy()"
+    (valueChange)="choice.set($event)"
+  />
+  <ul class="effects">
+    <li>{{ 'TABLE_STATES.CLEAR.EFFECT_DELETE' | t }}</li>
+    <li>{{ 'TABLE_STATES.CLEAR.EFFECT_REFILL' | t }}</li>
+    <li>{{ 'TABLE_STATES.CLEAR.EFFECT_BACKUP' | t }}</li>
+    <li>{{ 'TABLE_STATES.CLEAR.EFFECT_FINAL' | t }}</li>
+  </ul>
+  @if (placeName(); as name) {
+    <p class="question">{{ 'TABLE_STATES.CLEAR.QUESTION' | t: { place: name } }}</p>
+  }
+  @if (failure(); as message) {
+    <fc-form-error [message]="message" />
+  }
+  <button
+    fcDialogActions
+    fc-button
+    variant="secondary"
+    autofocus
+    [disabled]="busy()"
+    (click)="open.set(false)"
+  >
+    {{ 'COMMON.CANCEL' | t }}
+  </button>
+  <button
+    fcDialogActions
+    fc-button
+    variant="danger"
+    [loading]="busy()"
+    [disabled]="placeName() === null"
+    (click)="confirm()"
+  >
+    {{ 'TABLE_STATES.CLEAR.CONFIRM' | t }}
+  </button>
+</fc-dialog>

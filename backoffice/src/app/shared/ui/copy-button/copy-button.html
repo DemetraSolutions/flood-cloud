@@ -1,0 +1,33 @@
+<button
+  fc-button
+  variant="secondary"
+  class="copy"
+  [attr.data-state]="state()"
+  (click)="copy()"
+>
+  <fc-icon [name]="state() === 'done' ? 'check' : state() === 'failed' ? 'error' : 'copy'" />
+  @switch (state()) {
+    @case ('done') {
+      {{ 'COMMON.COPIED' | t }}
+    }
+    @case ('failed') {
+      {{ 'COMMON.COPY_FAILED' | t }}
+    }
+    @default {
+      {{ 'COMMON.COPY' | t }}
+      @if (label(); as context) {
+        <span class="visually-hidden">{{ ' ' + context }}</span>
+      }
+    }
+  }
+</button>
+<span class="visually-hidden" role="status" aria-live="polite">
+  @switch (state()) {
+    @case ('done') {
+      {{ 'COMMON.COPIED' | t }}
+    }
+    @case ('failed') {
+      {{ 'COMMON.COPY_FAILED' | t }}
+    }
+  }
+</span>

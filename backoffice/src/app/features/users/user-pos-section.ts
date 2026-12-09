@@ -9,6 +9,7 @@ import { PosOptionsFields } from './pos-options-fields';
 import { PosPriceLists } from './pos-price-lists';
 import { UserFormState } from './user-form-state';
 import { PosOptionsModel } from './user-model';
+import { QuickHelpButton } from '../../shared/ui/quick-help/quick-help';
 
 /**
  * Point-of-sale data of the user: whether the POS is enabled, its permissions, the interface
@@ -19,6 +20,7 @@ import { PosOptionsModel } from './user-model';
 @Component({
   selector: 'fc-user-pos-section',
   imports: [
+    QuickHelpButton,
     Button,
     Checkbox,
     FormField,

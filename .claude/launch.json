@@ -1,0 +1,23 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "stats-service-prod",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": ["-c", "cd stats-service && exec node --env-file=/private/tmp/claude-501/-Users-davidebausach-projects-flood-flood-cloud/aeabb0ae-259e-43e7-99a6-9b4378491439/scratchpad/localprod/stats.env src/main.ts"],
+      "port": 3100, "autoPort": false
+    },
+    {
+      "name": "backend-prod",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": ["-c", "cd backend && exec node --env-file=.env.production --env-file=/private/tmp/claude-501/-Users-davidebausach-projects-flood-flood-cloud/aeabb0ae-259e-43e7-99a6-9b4378491439/scratchpad/localprod/backend.override.env src/server.ts"],
+      "port": 3000, "autoPort": false
+    },
+    {
+      "name": "backoffice",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": ["-c", "cd backoffice && exec npx ng serve --port 4200"],
+      "port": 4200
+    }
+  ]
+}

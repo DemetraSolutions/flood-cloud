@@ -31,15 +31,16 @@ function yearBefore(day: string): string {
  * The accounting days side A of a comparison reads for a place, from the days side B reads in the same place.
  *
  * `previous` is the period right before B: a relative `today`, `yesterday`, `thisWeek` or `lastWeek` moves back by 7 days; `thisMonth` (days 1 to N of the month) is the days 1 to
- * `min(N, length)` of the month before; `previousMonth` is the whole month before it; `thisYear` is the same dates of the year before; explicit days (`period` absent) are the same number of days
+ * `min(N, length)` of the month before; `previousMonth` is the whole month before it; `thisYear` and `last12Months` are the same dates of the year before; explicit days (`period` absent) are the same number of days
  * immediately before the first one. `previousYear` is the same calendar dates one year earlier, except for a single day, which moves back by 364 days (the same weekday).
  *
  * @param reference What the days of A refer to.
  * @param period The relative period of B, `undefined` when B has explicit days.
  * @param base The days of B in the place that have been reached (up to the accounting day in progress): `thisMonth` is then the days 1 to N with N the day number of today.
+ * @param weeksBack Internal, for the views whose days the server fixes: how many weeks back `previous` moves a day or a week (1 to 4, 1 by default); it changes nothing else.
  * @returns The first and the last day of A, both included.
  */
-export function referenceDays(reference: ReferenceName, period: PeriodName | undefined, base: DayRun): DayRun {
+export function referenceDays(reference: ReferenceName, period: PeriodName | undefined, base: DayRun, weeksBack = 1): DayRun {
   if (reference === 'previousYear') {
     return base.from === base.to ? { from: addDays(base.from, -SAME_WEEKDAY_YEAR_DAYS), to: addDays(base.to, -SAME_WEEKDAY_YEAR_DAYS) } : { from: yearBefore(base.from), to: yearBefore(base.to) };
   }
@@ -48,7 +49,7 @@ export function referenceDays(reference: ReferenceName, period: PeriodName | und
     case 'yesterday':
     case 'thisWeek':
     case 'lastWeek':
-      return { from: addDays(base.from, -7), to: addDays(base.to, -7) };
+      return { from: addDays(base.from, -7 * weeksBack), to: addDays(base.to, -7 * weeksBack) };
     case 'thisMonth': {
       const before = resolvePeriod('previousMonth', base.from);
       const upTo = addDays(before.from, countDays(base.from, base.to) - 1);
@@ -57,6 +58,7 @@ export function referenceDays(reference: ReferenceName, period: PeriodName | und
     case 'previousMonth':
       return resolvePeriod('previousMonth', base.from);
     case 'thisYear':
+    case 'last12Months':
       return { from: yearBefore(base.from), to: yearBefore(base.to) };
     case undefined:
       return { from: addDays(base.from, -countDays(base.from, base.to)), to: addDays(base.from, -1) };

@@ -6,6 +6,9 @@ import type { LineIssue } from './sales.lines.ts';
 /** How far apart two amounts may be before the server calls them different (a cent: the till rounds each line, the server the sum). */
 export const CHECK_TOLERANCE = 0.01;
 
+/** How far apart two totals of a sale whose totals the server calculated may be, for each tax summary of the sale: the SdI rounds every summary (its taxable amount and its tax) to the cent, so the sum of the lines and the summaries may differ by up to a cent and a half for each of them. */
+export const ENGINE_TOLERANCE = 0.015;
+
 /** Most lines the check lists; above it the check says it was cut. */
 export const CHECK_MAX_LINES = 100;
 
@@ -35,8 +38,16 @@ export interface ServerCheck {
   readonly linesTruncated: boolean;
 }
 
+/** How the arithmetic of a sale is judged. */
+export interface CheckOptions {
+  /** The totals were calculated by the server (the engine of the documents, `floodCloud.totalsBy`), not declared by a till: `discountValue` is then the amount taken off the taxable amount, the totals follow the rounding of the summaries of the electronic invoice, and the tolerance of the totals grows with the number of summaries. */
+  readonly engine?: boolean;
+  /** The invoice is paid with split payment (`floodCloud.splitPayment`): the customer pays the total less the tax, so the payments are judged against that amount (the tax goes to the tax authority, as in the legacy). */
+  readonly splitPayment?: boolean;
+}
+
 const finite = (raw: unknown): number => (typeof raw === 'number' && Number.isFinite(raw) ? raw : 0);
-const differs = (pos: number, server: number): boolean => Math.abs(pos - server) > CHECK_TOLERANCE + 1e-9;
+const differs = (pos: number, server: number, tolerance = CHECK_TOLERANCE): boolean => Math.abs(pos - server) > tolerance + 1e-9;
 
 /**
  * Recomputes the arithmetic of a sale and its tax rates, and lists what the point of sale said differently. It is limited to the arithmetic of the lines, of the totals, of the tax and of the payments with a tolerance of {@link CHECK_TOLERANCE}:
@@ -46,15 +57,17 @@ const differs = (pos: number, server: number): boolean => Math.abs(pos - server)
  * @param sale The saved sale (its lines, totals and payments, in the legacy shape).
  * @param issues What the reduction of each line found, by position.
  * @param at The instant of the check.
+ * @param options How to judge the totals: the ones the server calculated itself follow the rounding of the electronic invoice.
  * @returns The check.
  */
-export function serverCheckOf(sale: Document, issues: readonly (readonly LineIssue[])[], at: Date): ServerCheck {
+export function serverCheckOf(sale: Document, issues: readonly (readonly LineIssue[])[], at: Date, options: CheckOptions = {}): ServerCheck {
   const lines: LineCheck[] = [];
   const push = (check: LineCheck): void => {
     lines.push(check);
   };
   let gross = 0;
   let net = 0;
+  const summaries = new Set<string>();
   const products = Array.isArray(sale['products']) ? (sale['products'] as Document[]) : [];
   products.forEach((line, index) => {
     for (const code of issues[index] ?? []) {
@@ -78,6 +91,7 @@ export function serverCheckOf(sale: Document, issues: readonly (readonly LineIss
         push({ index, code: 'lineTotalMismatch', pos: unitGross, server: expected });
       }
     }
+    summaries.add(`${String(rate)}|${String(recordOf(price['taxData'])['natura'] ?? '')}`);
     gross += quantity * unitGross * discount;
     net += quantity * unitNet * discount;
   });
@@ -85,21 +99,32 @@ export function serverCheckOf(sale: Document, issues: readonly (readonly LineIss
   net = round2(net);
   const total = finite(sale['finalTotalCheckout']);
   const totals: TotalCheck[] = [];
-  const compare = (field: TotalCheck['field'], pos: number, server: number): void => {
-    if (differs(pos, server)) {
+  const engine = options.engine === true;
+  const slack = engine ? Math.max(1, summaries.size) * ENGINE_TOLERANCE : CHECK_TOLERANCE;
+  const compare = (field: TotalCheck['field'], pos: number, server: number, tolerance = slack): void => {
+    if (differs(pos, server, tolerance)) {
       totals.push({ field, pos, server: round2(server) });
     }
   };
   if (typeof sale['finalTotalCheckoutWithoutDiscount'] === 'number') {
     compare('totalBeforeDiscount', sale['finalTotalCheckoutWithoutDiscount'], gross);
   }
-  const factor = gross === 0 ? 1 : total / gross;
   const adjustment = finite(sale['discountValue']);
-  const expectedTotal = sale['adjustmentType'] === 'surcharge' ? gross + adjustment : sale['adjustmentType'] === 'discount' ? gross - adjustment : gross;
-  compare('total', total, expectedTotal);
-  compare('taxable', finite(sale['finalTotalTaxable']), net * factor);
-  compare('tax', finite(sale['finalTotalTax']), (gross - net) * factor);
+  if (engine) {
+    // The adjustment on the whole reduces (or increases) the taxable amount, and the tax of every summary with it.
+    const taxable = sale['adjustmentType'] === 'surcharge' ? net + adjustment : sale['adjustmentType'] === 'discount' ? net - adjustment : net;
+    const expectedTotal = net > 0 ? (gross * taxable) / net : gross;
+    compare('total', total, expectedTotal);
+    compare('taxable', finite(sale['finalTotalTaxable']), taxable);
+    compare('tax', finite(sale['finalTotalTax']), expectedTotal - taxable);
+  } else {
+    const factor = gross === 0 ? 1 : total / gross;
+    const expectedTotal = sale['adjustmentType'] === 'surcharge' ? gross + adjustment : sale['adjustmentType'] === 'discount' ? gross - adjustment : gross;
+    compare('total', total, expectedTotal);
+    compare('taxable', finite(sale['finalTotalTaxable']), net * factor);
+    compare('tax', finite(sale['finalTotalTax']), (gross - net) * factor);
+  }
   const paid = round2(finite(sale['cashAmount']) + finite(sale['electronicAmount']) + finite(sale['chequeAmount']) + finite(sale['ticketsAmount']) + finite(sale['paymentDiscountAmount']) + finite(sale['unpaid']));
-  compare('payments', paid, total);
+  compare('payments', paid, options.splitPayment === true ? round2(total - finite(sale['finalTotalTax'])) : total, CHECK_TOLERANCE);
   return { checkedAt: at, status: totals.length === 0 && lines.length === 0 ? 'ok' : 'differences', totals, lines: lines.slice(0, CHECK_MAX_LINES), linesTruncated: lines.length > CHECK_MAX_LINES };
 }

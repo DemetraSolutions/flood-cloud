@@ -494,6 +494,22 @@ describe('UserForm: tabs', () => {
     expect(panel('pos')).not.toBeNull();
   });
 
+  it.each([
+    ['shifts', 'user-tab-shifts'],
+    ['pos', 'user-tab-pos'],
+    ['other', 'user-tab-profile'],
+  ])('opens on the section of the query parameter (?tab=%s)', async (tab, selected) => {
+    const view = await render(`${EDIT}?tab=${tab}`);
+    await view.loadUser();
+    expect(view.selected()).toBe(selected);
+  });
+
+  it('opens on the first section when the one of the query parameter does not apply', async () => {
+    const view = await render(`${EDIT}?tab=pos`, { profile: { groupFeatures: flags([]) } });
+    await view.loadUser();
+    expect(view.selected()).toBe('user-tab-profile');
+  });
+
   it('falls back to the first section when the requested one disappears', async () => {
     const { loadUser, tab, panel, view, selected, type } = await render(EDIT);
     await loadUser();
@@ -745,7 +761,9 @@ describe('UserForm: editing', () => {
     request.flush({ data: { ...TARGET, lastName: 'Neri' } });
     await view();
     expect(toasts()).toBe('USERS.FORM.SAVED');
-    expect(root.querySelector('fc-action-bar [role=status]')?.textContent).toContain('USERS.FORM.SAVED');
+    expect(root.querySelector('fc-action-bar [role=status]')?.textContent).toContain(
+      'USERS.FORM.SAVED',
+    );
     expect(save()!.disabled).toBe(true);
     expect((await Promise.resolve(TestBed.inject(Router))).url).toBe(EDIT);
   });

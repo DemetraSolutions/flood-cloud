@@ -23,6 +23,7 @@ const WEB: McpGrant = {
   createdAt: '2026-11-04T09:00:00.000Z',
   lastUsedAt: '2026-11-20T09:00:00.000Z',
   expiresAt: '2026-12-04T09:00:00.000Z',
+  customerTrends: false,
 };
 const LOCAL: McpGrant = {
   ...WEB,
@@ -30,6 +31,7 @@ const LOCAL: McpGrant = {
   clientName: 'Claude Code',
   redirect: { kind: 'local', host: '127.0.0.1' },
   lastUsedAt: null,
+  customerTrends: true,
 };
 
 async function render(body: McpGrant[] | 'pending' = [WEB, LOCAL]) {
@@ -72,8 +74,10 @@ describe('McpGrants', () => {
     expect(rows[0]).toContain('MCP_GRANTS.DECLARED Totally Claude');
     expect(rows[0]).toContain('claude.ai');
     expect(rows[0]).toMatch(/2026/);
+    expect(rows[0]).toContain('MCP_GRANTS.ACCESS_STATS');
     expect(rows[1]).toContain('OAUTH_CONSENT.APP_LOCAL');
     expect(rows[1]).toContain('MCP_GRANTS.NEVER');
+    expect(rows[1]).toContain('MCP_GRANTS.ACCESS_TRENDS');
     expect(root.querySelector('tbody button')?.getAttribute('aria-label')).toBe(
       'MCP_GRANTS.REVOKE_LABEL {"name":"OAUTH_CONSENT.APP_WEB {\\"host\\":\\"claude.ai\\"}"}',
     );

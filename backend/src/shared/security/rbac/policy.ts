@@ -12,8 +12,10 @@ const USERS_DELETE = [P.USERS_DELETE] as const;
 /** The dealer registry (`doc/Tasks.md` D-09): only the PSA reaches it. */
 const DEALERS = [P.DEALERS_READ, P.DEALERS_CREATE, P.DEALERS_UPDATE] as const;
 const COMPANIES = [P.COMPANIES_READ, P.COMPANIES_CREATE, P.COMPANIES_UPDATE, P.COMPANIES_TRASH, P.COMPANIES_DELETE] as const;
-/** Loyalty data, the product data kept in the group document (favorites, promotions), the contacts of the group (`doc/Tasks.md` step K1: shared by every place of the group) the read of its sales (step V1, `sales:read`, which the server limits to the perimeter of the role) and of its statistics (step ST4, `stats:read`, limited the same way): every role that works in a group; the user's own matrix narrows it. */
-const GROUP_DATA = [P.FIDELITY_READ, P.FIDELITY_UPDATE, P.PRODUCTS_READ, P.PRODUCTS_UPDATE, P.CONTACTS_READ, P.CONTACTS_WRITE, P.SALES_READ, P.SALES_WRITE, P.STATS_READ] as const;
+/** Loyalty data, the product data kept in the group document (favorites, promotions), the contacts of the group (`doc/Tasks.md` step K1: shared by every place of the group) the read of its sales (step V1, `sales:read`, which the server limits to the perimeter of the role) and of its documents (step DOC1, `documents:read`: invoices, credit notes, delivery notes, estimates and orders, limited the same way; PSA and D hold it too, decision 10 of `doc/Tasks.md` 9-terdecies.2) and their calculation and writing (step DOC3, `documents:write`, from the flag `documents.w`, limited to the perimeter the same way) and of its statistics (step ST4, `stats:read`, limited the same way) and of its warehouse (step MG1, `warehouse:read` and `warehouse:write`, from the flags `warehouse.r` and `warehouse.w`, limited the same way): every role that works in a group; the user's own matrix narrows it. */
+const GROUP_DATA = [P.FIDELITY_READ, P.FIDELITY_UPDATE, P.PRODUCTS_READ, P.PRODUCTS_UPDATE, P.CONTACTS_READ, P.CONTACTS_WRITE, P.SALES_READ, P.SALES_WRITE, P.DOCUMENTS_READ, P.DOCUMENTS_WRITE, P.STATS_READ, P.WAREHOUSE_READ, P.WAREHOUSE_WRITE] as const;
+/** The reset of a storage of the warehouse (`doc/Tasks.md` step MG6, decision 9): only the PSA, the dealers and the group administrators, with `warehouse.w`; never a company or place administrator, the employee or a store key. */
+const WAREHOUSE_RESET = [P.WAREHOUSE_RESET] as const;
 /** The definitive deletion of a sale that is not fiscal (`doc/Tasks.md` step VS4b, decision 9): only the PSA, the dealers and the group administrators, whatever the matrix says; never a company or place administrator. */
 const SALES_DELETE = [P.SALES_DELETE] as const;
 /**
@@ -29,6 +31,10 @@ const CRM_TAG = [P.CRM_TAG] as const;
 const CRM_EXPORT = [P.CRM_EXPORT] as const;
 /** The places a group administrator manages: read, update, trash and delete (a trashed place is deleted for good with its own permission, like `users:delete`); he does not create them. A CA and a PA read and update (a CA the places of his companies, a PA his own). */
 const PLACES = [P.PLACES_READ, P.PLACES_UPDATE, P.PLACES_TRASH, P.PLACES_DELETE] as const;
+/** The state of the tables (step TV2, and the read only table reservations, step PT, `doc/Tasks.md` 9-quindecies): read the open bills and clean them for a place, every role that works in a group (PSA, D, SA, CA, PA; always inside their perimeter), never the employee and never the store key. */
+const TABLE_STATES = [P.TABLE_STATES_READ, P.TABLE_STATES_CLEAR, P.TABLE_RESERVATIONS_READ] as const;
+/** The orders of the integrations (step OI): read only, every role that works in a group (PSA, D, SA, CA, PA; always inside their perimeter), never the employee and never the store key. */
+const INTEGRATION_ORDERS = [P.INTEGRATION_ORDERS_READ] as const;
 
 /** The key of the server of a point of sale (`doc/Security-Model.md` section 5): see and manage it, only the PSA and the dealers (D-24). The store itself never holds them. */
 const STORE_KEYS = [P.STORE_KEYS_READ, P.STORE_KEYS_MANAGE] as const;
@@ -76,11 +82,11 @@ export const STORE_PROFILE: ReadOnlySet<Permission> = frozenSet<Permission>([P.P
  * immutable.
  */
 export const ROLE_CEILING: Readonly<Record<Role, ReadOnlySet<Permission>>> = Object.freeze({
-  PSA: frozenSet<Permission>([...TOBACCO_SYNC, ...WORKBOOKS, P.GROUPS_READ, P.GROUPS_CREATE, P.GROUPS_UPDATE, P.GROUPS_SUSPEND, P.GROUPS_TRASH, ...DEALERS, ...TOBACCOS, ...COUNTRIES, ...TRASH, ...ERROR_DOCUMENTS, ...ACTIVATIONS_READ, ...ACTIVATIONS_MANAGE, ...SECURITY_POLICY, ...E_INVOICING_ACCOUNTS, ...COMPANIES, ...PLACES, P.PLACES_CREATE, ...STORE_KEYS, ...API_KEYS, ...GROUP_DATA, ...SALES_DELETE, ...USERS, ...USERS_DELETE, P.ACTIVITY_LOG_READ, ...SESSIONS, ...PROFILE, ...CLIENT_ERRORS]),
-  D: frozenSet<Permission>([...TOBACCO_SYNC, ...WORKBOOKS, P.GROUPS_READ, P.GROUPS_CREATE, P.GROUPS_UPDATE, ...ERROR_DOCUMENTS, ...ACTIVATIONS_READ, ...COMPANIES, ...PLACES, P.PLACES_CREATE, ...STORE_KEYS, ...API_KEYS, ...GROUP_DATA, ...SALES_DELETE, ...USERS, ...USERS_DELETE, P.ACTIVITY_LOG_READ, ...SESSIONS, ...PROFILE, ...CLIENT_ERRORS]),
-  SA: frozenSet<Permission>([...TOBACCO_SYNC, ...WORKBOOKS, P.GROUPS_READ, P.GROUPS_UPDATE, ...COMPANIES, ...PLACES, ...GROUP_DATA, ...CRM, ...CRM_EXPORT, ...CRM_MANAGE, ...CRM_TAG, ...SALES_DELETE, ...USERS, ...USERS_DELETE, P.ACTIVITY_LOG_READ, ...SESSIONS, ...PROFILE, ...CLIENT_ERRORS]),
-  CA: frozenSet<Permission>([P.COMPANIES_READ, P.COMPANIES_UPDATE, P.PLACES_READ, P.PLACES_UPDATE, ...GROUP_DATA, ...CRM, ...CRM_TAG, ...USERS, P.ACTIVITY_LOG_READ, ...SESSIONS, ...PROFILE, ...CLIENT_ERRORS]),
-  PA: frozenSet<Permission>([P.PLACES_READ, P.PLACES_UPDATE, ...GROUP_DATA, ...CRM, ...CRM_TAG, ...USERS, P.ACTIVITY_LOG_READ, ...SESSIONS, ...PROFILE, ...CLIENT_ERRORS]),
+  PSA: frozenSet<Permission>([...TABLE_STATES, ...INTEGRATION_ORDERS, ...WAREHOUSE_RESET, ...TOBACCO_SYNC, ...WORKBOOKS, P.GROUPS_READ, P.GROUPS_CREATE, P.GROUPS_UPDATE, P.GROUPS_SUSPEND, P.GROUPS_TRASH, ...DEALERS, ...TOBACCOS, ...COUNTRIES, ...TRASH, ...ERROR_DOCUMENTS, ...ACTIVATIONS_READ, ...ACTIVATIONS_MANAGE, ...SECURITY_POLICY, ...E_INVOICING_ACCOUNTS, ...COMPANIES, ...PLACES, P.PLACES_CREATE, ...STORE_KEYS, ...API_KEYS, ...GROUP_DATA, ...SALES_DELETE, ...USERS, ...USERS_DELETE, P.ACTIVITY_LOG_READ, P.ROOMS_LOG_READ, ...SESSIONS, ...PROFILE, ...CLIENT_ERRORS]),
+  D: frozenSet<Permission>([...TABLE_STATES, ...INTEGRATION_ORDERS, ...WAREHOUSE_RESET, ...TOBACCO_SYNC, ...WORKBOOKS, P.GROUPS_READ, P.GROUPS_CREATE, P.GROUPS_UPDATE, ...ERROR_DOCUMENTS, ...ACTIVATIONS_READ, ...COMPANIES, ...PLACES, P.PLACES_CREATE, ...STORE_KEYS, ...API_KEYS, ...GROUP_DATA, ...SALES_DELETE, ...USERS, ...USERS_DELETE, P.ACTIVITY_LOG_READ, P.ROOMS_LOG_READ, ...SESSIONS, ...PROFILE, ...CLIENT_ERRORS]),
+  SA: frozenSet<Permission>([...TABLE_STATES, ...INTEGRATION_ORDERS, ...WAREHOUSE_RESET, ...TOBACCO_SYNC, ...WORKBOOKS, P.GROUPS_READ, P.GROUPS_UPDATE, ...COMPANIES, ...PLACES, ...GROUP_DATA, ...CRM, ...CRM_EXPORT, ...CRM_MANAGE, ...CRM_TAG, ...SALES_DELETE, ...USERS, ...USERS_DELETE, P.ACTIVITY_LOG_READ, P.ROOMS_LOG_READ, ...SESSIONS, ...PROFILE, ...CLIENT_ERRORS]),
+  CA: frozenSet<Permission>([...TABLE_STATES, ...INTEGRATION_ORDERS, P.COMPANIES_READ, P.COMPANIES_UPDATE, P.PLACES_READ, P.PLACES_UPDATE, ...GROUP_DATA, ...CRM, ...CRM_TAG, ...USERS, P.ACTIVITY_LOG_READ, P.ROOMS_LOG_READ, ...SESSIONS, ...PROFILE, ...CLIENT_ERRORS]),
+  PA: frozenSet<Permission>([...TABLE_STATES, ...INTEGRATION_ORDERS, P.PLACES_READ, P.PLACES_UPDATE, ...GROUP_DATA, ...CRM, ...CRM_TAG, ...USERS, P.ACTIVITY_LOG_READ, P.ROOMS_LOG_READ, ...SESSIONS, ...PROFILE, ...CLIENT_ERRORS]),
   E: frozenSet<Permission>(),
 });
 

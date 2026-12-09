@@ -3,7 +3,7 @@ import type { RequestHandler } from 'express';
 import type { SecurityPolicyProvider } from '../../shared/security/security-policy.ts';
 import type { ActivityLog } from '../../shared/activity-log/activity-log.ts';
 import { clientContextOf } from '../../shared/http/client-context.ts';
-import { OAUTH_MAX_REDIRECT_URI_LENGTH, OAUTH_MAX_REDIRECT_URIS, MCP_OAUTH_SCOPE } from './oauth.constants.ts';
+import { OAUTH_MAX_REDIRECT_URI_LENGTH, OAUTH_MAX_REDIRECT_URIS, MCP_OAUTH_SCOPE, parseScope } from './oauth.constants.ts';
 import { OAuthError } from './oauth.errors.ts';
 import { cleanClientName, noStore } from './oauth.http.ts';
 import type { OAuthClientsRepository } from './oauth-clients.repository.ts';
@@ -61,8 +61,9 @@ export function createRegisterHandler(deps: RegisterDeps): RequestHandler {
     }
     const grantTypes = subsetOf(metadata['grant_types'], GRANT_TYPES, 'grant_types') ?? [...GRANT_TYPES];
     const responseTypes = subsetOf(metadata['response_types'], RESPONSE_TYPES, 'response_types') ?? [...RESPONSE_TYPES];
-    const scope = metadata['scope'];
-    if (scope !== undefined && (typeof scope !== 'string' || scope.split(' ').some((item) => item !== MCP_OAUTH_SCOPE))) {
+    const declared = metadata['scope'];
+    const scope = declared === undefined ? MCP_OAUTH_SCOPE : typeof declared === 'string' ? parseScope(declared) : null;
+    if (scope === null) {
       throw new OAuthError('invalid_client_metadata', 'scope is not supported');
     }
     const requested = metadata['redirect_uris'];
@@ -97,7 +98,7 @@ export function createRegisterHandler(deps: RegisterDeps): RequestHandler {
       token_endpoint_auth_method: 'none',
       grant_types: grantTypes,
       response_types: responseTypes,
-      scope: MCP_OAUTH_SCOPE,
+      scope,
     });
   };
 }

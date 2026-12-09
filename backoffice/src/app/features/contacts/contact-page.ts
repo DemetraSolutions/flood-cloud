@@ -12,7 +12,16 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { disabled, form, FormField, ReadonlyFieldTree, submit, TreeValidationResult, validate, validateTree } from '@angular/forms/signals';
+import {
+  disabled,
+  form,
+  FormField,
+  ReadonlyFieldTree,
+  submit,
+  TreeValidationResult,
+  validate,
+  validateTree,
+} from '@angular/forms/signals';
 import { Router, RouterLink } from '@angular/router';
 import { ApiData } from '../../core/api/api.types';
 import { ApiError, apiErrorMessageKey } from '../../core/api/api-error';
@@ -23,7 +32,13 @@ import { DEFAULT_LANGUAGE } from '../../core/i18n/language';
 import { TPipe } from '../../core/i18n/t-pipe';
 import { ReferenceStore } from '../../core/reference/reference-store';
 import { SessionService } from '../../core/session/session.service';
-import { failureMessage, fieldErrorMessage, focusFirstError, SERVER_ERROR_KIND, serverFieldErrors } from '../../shared/forms/form-errors';
+import {
+  failureMessage,
+  fieldErrorMessage,
+  focusFirstError,
+  SERVER_ERROR_KIND,
+  serverFieldErrors,
+} from '../../shared/forms/form-errors';
 import { Button } from '../../shared/ui/button/button';
 import { LinkButton } from '../../shared/ui/button/link-button';
 import { ConfirmDialog } from '../../shared/ui/confirm-dialog/confirm-dialog';
@@ -87,15 +102,14 @@ import {
   contactLabel,
   ContactKind,
   contactRoute,
+  CONTACT_SECTIONS,
+  CONTACT_TAB_RULES,
+  ContactSection,
   DEFAULT_KIND,
   PointsAdjustment,
 } from './contact.types';
 
-/** The tabs of the page, in the order of the legacy form. */
-export const CONTACT_SECTIONS = ['general', 'person', 'company', 'fidelity', 'services', 'account', 'purchases'] as const;
-
-/** A tab of the page. */
-export type ContactSection = (typeof CONTACT_SECTIONS)[number];
+export { CONTACT_SECTIONS, type ContactSection };
 
 /** Fields of the server that are a whole list: the error on any of their parts lands on the list. */
 const LISTS: Readonly<Record<string, string>> = {
@@ -162,7 +176,9 @@ export function formPath(field: string): string {
  */
 @Component({
   selector: 'fc-contact-page',
-  imports: [ActionBar, LinkButton, 
+  imports: [
+    ActionBar,
+    LinkButton,
     Button,
     ConfirmDialog,
     ContactAccount,
@@ -200,6 +216,8 @@ export class ContactPage {
   /** Route parameters and query parameters (bound by the router); no `contactId` on the page of a new contact. */
   readonly groupId = input.required<string>();
   readonly contactId = input<string>();
+  /** Query parameter: the tab to open on (a link of the global search); any other value opens the general one. */
+  readonly tab = input<string>();
   /** Query parameter of the page of a new contact: the tab of the list it was opened from. */
   readonly kind = input<string>();
 
@@ -209,7 +227,9 @@ export class ContactPage {
     const kind = this.kind();
     return CONTACT_KINDS.find((candidate) => candidate === kind) ?? DEFAULT_KIND;
   });
-  protected readonly hasServices = computed(() => this.groupFeatures.enabledFor(this.groupId(), 'services'));
+  protected readonly hasServices = computed(() =>
+    this.groupFeatures.enabledFor(this.groupId(), CONTACT_TAB_RULES.services.feature),
+  );
   private readonly context = computed<BodyContext>(() => ({ services: this.hasServices() }));
 
   private readonly loaded = resource({
@@ -229,14 +249,15 @@ export class ContactPage {
   /** The duplicates the server reported, each with the saved value it is about (the names of the other contacts are searched with it). */
   protected readonly warnings = computed<ContactWarning[]>(() => {
     const item = this.item();
-    const values: Record<string, string> = item === null
-      ? {}
-      : {
-          code: item.code,
-          'person.taxCode': item.person.taxCode,
-          'company.vatNumber': item.company.vatNumber,
-          'company.taxCode': item.company.taxCode,
-        };
+    const values: Record<string, string> =
+      item === null
+        ? {}
+        : {
+            code: item.code,
+            'person.taxCode': item.person.taxCode,
+            'company.vatNumber': item.company.vatNumber,
+            'company.taxCode': item.company.taxCode,
+          };
     return (item?.warnings ?? []).map((warning) => ({ ...warning, value: values[warning.field] }));
   });
   protected readonly loading = computed(() => !this.isNew() && this.loaded.isLoading());
@@ -259,12 +280,15 @@ export class ContactPage {
     params: () => this.groupId(),
     loader: ({ params }) => loadAll(this.store, params, 'contact-groups'),
   });
-  private readonly priceListsResource = httpResource<ApiData<{ id: string; name: string; enabled: boolean }[]>>(
-    () => `/v1/groups/${encodeURIComponent(this.groupId())}/lookup/price-lists`,
-  );
+  private readonly priceListsResource = httpResource<
+    ApiData<{ id: string; name: string; enabled: boolean }[]>
+  >(() => `/v1/groups/${encodeURIComponent(this.groupId())}/lookup/price-lists`);
   protected readonly groupOptions = computed<SelectOption[]>(() =>
     withCurrent(
-      (this.groups.hasValue() ? this.groups.value() : []).map((group) => ({ value: group.id, label: group.name })),
+      (this.groups.hasValue() ? this.groups.value() : []).map((group) => ({
+        value: group.id,
+        label: group.name,
+      })),
       this.model().contactGroupId,
       (id) => `…${id.slice(-6)}`,
     ),
@@ -291,15 +315,25 @@ export class ContactPage {
     validate(path.person.taxCode, ({ value }) => line(value(), CONTACT_LIMITS.taxCode));
     validate(path.person.birthDate, ({ value }) => kind(birthDateIssue(value())));
     validate(path.person.discountPercent, ({ value }) => kind(discountIssue(value())));
-    validate(path.person.phones, ({ value }) => kind(listIssue(value(), CONTACT_LIMITS.phones, (text) => lineIssue(text, 64))));
-    validate(path.person.emails, ({ value }) => kind(listIssue(value(), CONTACT_LIMITS.emails, emailIssue)));
+    validate(path.person.phones, ({ value }) =>
+      kind(listIssue(value(), CONTACT_LIMITS.phones, (text) => lineIssue(text, 64))),
+    );
+    validate(path.person.emails, ({ value }) =>
+      kind(listIssue(value(), CONTACT_LIMITS.emails, emailIssue)),
+    );
     validate(path.company.name, ({ value }) => line(value(), CONTACT_LIMITS.companyName));
     validate(path.company.vatNumber, ({ value }) => line(value(), CONTACT_LIMITS.taxCode));
     validate(path.company.taxCode, ({ value }) => line(value(), CONTACT_LIMITS.taxCode));
     validate(path.company.discountPercent, ({ value }) => kind(discountIssue(value())));
-    validate(path.company.phones, ({ value }) => kind(listIssue(value(), CONTACT_LIMITS.phones, (text) => lineIssue(text, 64))));
-    validate(path.company.emails, ({ value }) => kind(listIssue(value(), CONTACT_LIMITS.emails, emailIssue)));
-    validate(path.company.faxes, ({ value }) => kind(listIssue(value(), CONTACT_LIMITS.phones, (text) => lineIssue(text, 64))));
+    validate(path.company.phones, ({ value }) =>
+      kind(listIssue(value(), CONTACT_LIMITS.phones, (text) => lineIssue(text, 64))),
+    );
+    validate(path.company.emails, ({ value }) =>
+      kind(listIssue(value(), CONTACT_LIMITS.emails, emailIssue)),
+    );
+    validate(path.company.faxes, ({ value }) =>
+      kind(listIssue(value(), CONTACT_LIMITS.phones, (text) => lineIssue(text, 64))),
+    );
     validate(path.company.supplierPriceLists, ({ value }) => kind(supplierListsIssue(value())));
     for (const address of [path.person.address, path.company.address]) {
       validate(address.street, ({ value }) => line(value(), 150));
@@ -313,10 +347,19 @@ export class ContactPage {
     validate(path.eInvoicing.pec, ({ value, valueOf }) =>
       valueOf(path.eInvoicing.channel) === 'PEC' ? kind(emailIssue(value())) : undefined,
     );
-    validate(path.eInvoicing.administrationReference, ({ value }) => line(value(), CONTACT_LIMITS.administrationReference));
+    validate(path.eInvoicing.administrationReference, ({ value }) =>
+      line(value(), CONTACT_LIMITS.administrationReference),
+    );
     validate(path.account.email, ({ value }) => kind(emailIssue(value())));
     validate(path.account.phone, ({ value }) => kind(phoneIssue(value())));
-    validate(path.cards, ({ value }) => kind(cardsIssue(value(), this.cards().map((card) => card.code))));
+    validate(path.cards, ({ value }) =>
+      kind(
+        cardsIssue(
+          value(),
+          this.cards().map((card) => card.code),
+        ),
+      ),
+    );
     validate(path.services, ({ value }) => kind(servicesIssue(value())));
     // A contact needs a first name or a company name.
     validateTree(path, ({ value, fieldTree }) =>
@@ -338,7 +381,9 @@ export class ContactPage {
   );
   /** Whether the form differs from the saved contact, or, for a new one, from the empty form. */
   protected readonly unsaved = computed(() =>
-    this.item() === null ? modelChanged(this.model(), this.base()) : Object.keys(this.body()).length > 0,
+    this.item() === null
+      ? modelChanged(this.model(), this.base())
+      : Object.keys(this.body()).length > 0,
   );
   protected readonly failure = signal<string | null>(null);
   /** The version read is no longer the current one (`412` or a concurrent change): the page offers to read again. */
@@ -346,24 +391,40 @@ export class ContactPage {
   protected readonly submitting = computed(() => this.contactForm().submitting());
 
   /** The balance of each saved card: read from the server, and moved by the adjustments of this session without touching the form. */
-  protected readonly cards = linkedSignal<readonly FidelityCard[]>(() => this.item()?.fidelityCards ?? []);
+  protected readonly cards = linkedSignal<readonly FidelityCard[]>(
+    () => this.item()?.fidelityCards ?? [],
+  );
   protected readonly balances = computed<Record<string, number>>(() =>
-    Object.fromEntries(this.cards().filter((card) => card.advanced === null).map((card) => [card.code, card.points])),
+    Object.fromEntries(
+      this.cards()
+        .filter((card) => card.advanced === null)
+        .map((card) => [card.code, card.points]),
+    ),
   );
   /** The advanced cards the contact has (by code): they show their own type, state and balances, and the points of the contact do not count. */
   protected readonly advancedCards = computed<Record<string, AdvancedCardInfo>>(() =>
-    Object.fromEntries(this.cards().flatMap((card) => (card.advanced === null ? [] : [[card.code, card.advanced] as const]))),
+    Object.fromEntries(
+      this.cards().flatMap((card) =>
+        card.advanced === null ? [] : [[card.code, card.advanced] as const],
+      ),
+    ),
   );
   protected readonly canReadCards = computed(() => this.session.can('fidelity:read'));
   private readonly currencies = httpResource<ApiData<{ code: string }[]>>(
     () => `/v1/groups/${encodeURIComponent(this.groupId())}/lookup/currencies`,
   );
-  protected readonly currency = computed(() => (this.currencies.hasValue() ? (this.currencies.value().data[0]?.code ?? 'EUR') : 'EUR'));
+  protected readonly currency = computed(() =>
+    this.currencies.hasValue() ? (this.currencies.value().data[0]?.code ?? 'EUR') : 'EUR',
+  );
 
   // The tabs.
   /** A new supplier starts on the company data, any other new contact on the personal data. */
   protected readonly section = linkedSignal<ContactSection>(() =>
-    this.isNew() ? (this.newKind() === 'suppliers' ? 'company' : 'person') : 'general',
+    this.isNew()
+      ? this.newKind() === 'suppliers'
+        ? 'company'
+        : 'person'
+      : (CONTACT_SECTIONS.find((id) => id === this.tab()) ?? 'general'),
   );
   protected readonly shown = computed<Readonly<Record<ContactSection, boolean>>>(() => ({
     general: true,
@@ -373,13 +434,28 @@ export class ContactPage {
     services: this.hasServices(),
     account: true,
     // The sales of the contact: a saved contact, for whoever reads the contacts and the sales.
-    purchases: !this.isNew() && this.session.can('contacts:read') && this.session.can('sales:read'),
+    purchases:
+      !this.isNew() &&
+      this.session.can('contacts:read') &&
+      this.session.can(CONTACT_TAB_RULES.purchases.permission),
   }));
+  /** The tab to show: the chosen one, or the general one when the user may not open it (a `?tab=` of a link). */
+  protected readonly activeSection = computed<ContactSection>(() =>
+    this.shown()[this.section()] ? this.section() : 'general',
+  );
   protected readonly errorCounts = computed<Record<ContactSection, number>>(() => {
-    const shown = (field: ReadonlyFieldTree<unknown>): number => (fieldErrorMessage(this.i18n, field()) === null ? 0 : 1);
+    const shown = (field: ReadonlyFieldTree<unknown>): number =>
+      fieldErrorMessage(this.i18n, field()) === null ? 0 : 1;
     const f = this.contactForm;
-    const address = (a: typeof f.person.address) => [a.street, a.postcode, a.city, a.countryCode, a.areaCode];
-    const total = (fields: ReadonlyFieldTree<unknown>[]) => fields.reduce((sum, field) => sum + shown(field), 0);
+    const address = (a: typeof f.person.address) => [
+      a.street,
+      a.postcode,
+      a.city,
+      a.countryCode,
+      a.areaCode,
+    ];
+    const total = (fields: ReadonlyFieldTree<unknown>[]) =>
+      fields.reduce((sum, field) => sum + shown(field), 0);
     return {
       general: total([f.code, f.contactGroupId, f.priceListId, f.notes, f.profilingOptOut]),
       person: total([
@@ -479,7 +555,12 @@ export class ContactPage {
   }
 
   protected date(value: string | null): string {
-    return value === null ? '' : formatDate(value, this.i18n.language() ?? DEFAULT_LANGUAGE, { dateStyle: 'medium', timeStyle: 'short' });
+    return value === null
+      ? ''
+      : formatDate(value, this.i18n.language() ?? DEFAULT_LANGUAGE, {
+          dateStyle: 'medium',
+          timeStyle: 'short',
+        });
   }
 
   /** The display name of the contact, for the heading and the confirmations (empty while a new one is typed). */
@@ -487,8 +568,12 @@ export class ContactPage {
     const item = this.item();
     return item === null ? '' : contactLabel(item);
   });
-  protected readonly trashMessage = computed(() => this.i18n.t('CONTACTS.TRASH.CONFIRM_ONE', { name: this.name() }));
-  protected readonly deleteMessage = computed(() => this.i18n.t('CONTACTS.DELETE.CONFIRM', { name: this.name() }));
+  protected readonly trashMessage = computed(() =>
+    this.i18n.t('CONTACTS.TRASH.CONFIRM_ONE', { name: this.name() }),
+  );
+  protected readonly deleteMessage = computed(() =>
+    this.i18n.t('CONTACTS.DELETE.CONFIRM', { name: this.name() }),
+  );
 
   protected error(field: ReadonlyFieldTree<unknown>): string | null {
     return fieldErrorMessage(this.i18n, field());
@@ -506,13 +591,19 @@ export class ContactPage {
 
   /** The balance of a card after an adjustment: shown without reading the contact again (the form keeps what was typed). */
   protected onAdjusted(adjustment: PointsAdjustment): void {
-    this.cards.update((cards) => cards.map((card) => (card.code === adjustment.code ? { ...card, points: adjustment.points } : card)));
+    this.cards.update((cards) =>
+      cards.map((card) =>
+        card.code === adjustment.code ? { ...card, points: adjustment.points } : card,
+      ),
+    );
   }
 
   /** The outcome of an adjustment is not known: the cards are read again from the contact (the form keeps what was typed). */
   protected async onUncertain(): Promise<void> {
     try {
-      this.cards.set((await this.api.read(this.groupId(), this.contactId() as string)).item.fidelityCards);
+      this.cards.set(
+        (await this.api.read(this.groupId(), this.contactId() as string)).item.fidelityCards,
+      );
     } catch (error) {
       this.toast.error(failureMessage(this.i18n, error));
     }
@@ -530,14 +621,22 @@ export class ContactPage {
         try {
           result = wasNew
             ? await this.api.create(this.groupId(), this.body(), this.key.forBody(this.body()))
-            : await this.api.update(this.groupId(), this.contactId() as string, this.body(), (this.saved() as Versioned<Contact>).etag);
+            : await this.api.update(
+                this.groupId(),
+                this.contactId() as string,
+                this.body(),
+                (this.saved() as Versioned<Contact>).etag,
+              );
         } catch (error) {
           return this.reject(error);
         }
         this.key.reset();
         this.saved.set(result);
         this.invalidate();
-        this.outcome.success(this.i18n.t(wasNew ? 'CONTACTS.FORM.CREATED' : 'CONTACTS.FORM.SAVED'), wasNew);
+        this.outcome.success(
+          this.i18n.t(wasNew ? 'CONTACTS.FORM.CREATED' : 'CONTACTS.FORM.SAVED'),
+          wasNew,
+        );
         if (wasNew) {
           await this.router.navigate(contactRoute(this.groupId(), result.item.id));
         }
@@ -549,13 +648,29 @@ export class ContactPage {
 
   /** Puts the contact in the trash (it opens read only, with "Restore"). */
   protected async trash(): Promise<void> {
-    await this.act(() => this.api.trash(this.groupId(), this.contactId() as string, (this.saved() as Versioned<Contact>).etag), 'CONTACTS.TRASH.DONE');
+    await this.act(
+      () =>
+        this.api.trash(
+          this.groupId(),
+          this.contactId() as string,
+          (this.saved() as Versioned<Contact>).etag,
+        ),
+      'CONTACTS.TRASH.DONE',
+    );
     this.trashOpen.set(false);
   }
 
   /** Takes the contact out of the trash (`409` when another contact took one of its cards in the meantime). */
   protected async restore(): Promise<void> {
-    await this.act(() => this.api.restore(this.groupId(), this.contactId() as string, (this.saved() as Versioned<Contact>).etag), 'CONTACTS.RESTORE.DONE');
+    await this.act(
+      () =>
+        this.api.restore(
+          this.groupId(),
+          this.contactId() as string,
+          (this.saved() as Versioned<Contact>).etag,
+        ),
+      'CONTACTS.RESTORE.DONE',
+    );
   }
 
   /** Deletes the contact for good; when something refers to it the panel says what kinds. */
@@ -563,7 +678,11 @@ export class ContactPage {
     this.busy.set(true);
     this.failure.set(null);
     try {
-      await this.api.remove(this.groupId(), this.contactId() as string, (this.saved() as Versioned<Contact>).etag);
+      await this.api.remove(
+        this.groupId(),
+        this.contactId() as string,
+        (this.saved() as Versioned<Contact>).etag,
+      );
     } catch (error) {
       if (isReferenced(error)) {
         this.blocked.set(referenceKinds(error, CONTACT_REFERENCE_KINDS));
@@ -630,11 +749,21 @@ export class ContactPage {
       this.failure.set(this.i18n.t('CONTACTS.FORM.STALE'));
       return undefined;
     }
-    if (error instanceof ApiError && error.code === 'CONFLICT' && error.details.some((detail) => detail.field === 'Idempotency-Key' && detail.issue === 'reused')) {
+    if (
+      error instanceof ApiError &&
+      error.code === 'CONFLICT' &&
+      error.details.some(
+        (detail) => detail.field === 'Idempotency-Key' && detail.issue === 'reused',
+      )
+    ) {
       this.failure.set(this.i18n.t('CONTACTS.ERROR.KEY_REUSED'));
       return undefined;
     }
-    if (error instanceof ApiError && error.details.length > 0 && (error.code === 'VALIDATION_ERROR' || error.code === 'CONFLICT')) {
+    if (
+      error instanceof ApiError &&
+      error.details.length > 0 &&
+      (error.code === 'VALIDATION_ERROR' || error.code === 'CONFLICT')
+    ) {
       return this.fieldErrors(error);
     }
     this.settleFailure(error);
@@ -652,8 +781,19 @@ export class ContactPage {
       }
     }
     // A supplier price list a product still uses: one message that says how many products.
-    const used = error.details.filter((detail) => detail.field.startsWith('products.') && detail.issue === 'referenced');
-    const rest = used.length === 0 ? error : new ApiError({ status: error.status, code: error.code, message: error.message, details: error.details.filter((detail) => !used.includes(detail)), requestId: error.requestId });
+    const used = error.details.filter(
+      (detail) => detail.field.startsWith('products.') && detail.issue === 'referenced',
+    );
+    const rest =
+      used.length === 0
+        ? error
+        : new ApiError({
+            status: error.status,
+            code: error.code,
+            message: error.message,
+            details: error.details.filter((detail) => !used.includes(detail)),
+            requestId: error.requestId,
+          });
     const mapped = serverFieldErrors(this.i18n, rest, fields);
     if (used.length > 0) {
       mapped.errors.push({
@@ -662,7 +802,11 @@ export class ContactPage {
         message: this.i18n.t('CONTACTS.ERROR.LIST_IN_USE', { count: used.length }),
       });
     }
-    const first = CONTACT_SECTIONS.find((id) => error.details.some((detail) => Object.hasOwn(fields, detail.field) && sectionOf(detail.field) === id));
+    const first = CONTACT_SECTIONS.find((id) =>
+      error.details.some(
+        (detail) => Object.hasOwn(fields, detail.field) && sectionOf(detail.field) === id,
+      ),
+    );
     if (first !== undefined) {
       this.section.set(first);
     }

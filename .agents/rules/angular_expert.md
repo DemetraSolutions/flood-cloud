@@ -35,3 +35,6 @@ Struttura per feature (`doc/Architecture.md` §5.3): `core/` (sessione, intercep
 ## Collaborazione
 - `ux_ui_expert` per struttura visiva, stili e accessibilità; `angular_tester` per i test (100% di copertura); `security_expert` per sessione, token e XSS; `api_expert` per l'aderenza al contratto in `doc/API.md`.
 - Nessuna libreria oltre la toolchain ufficiale senza approvazione (skill `dependency-approval`).
+
+## Ricerca e guida in linea (regola d'oro, `GEMINI.md` §17)
+Ogni pagina, scheda o azione creata, rinominata, spostata o rimossa aggiorna nello stesso passo il sistema di ricerca (`core/search/`): voce dell'indice con le stesse condizioni di visibilità della rotta (permesso, ruolo, modulo, gruppo), parole chiave e sinonimi del dominio, ricerche campione dei test. Una voce che punta a una rotta inesistente o con guard diverse fa fallire la suite. Nello stesso passo si aggiornano il capitolo del manuale in `backoffice/manual/` (inserimento, modifica, cancellazione, effetti, con le `entries` della ricerca) e l'info rapida "?" della funzione.

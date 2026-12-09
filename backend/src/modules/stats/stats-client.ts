@@ -9,8 +9,11 @@ export const STATS_QUERY_STREAM_PATH = '/internal/v1/query/stream';
 /** Path of the streamed export on the statistics service (NDJSON: progress lines, then one final line carrying the file in base64). */
 export const STATS_EXPORT_STREAM_PATH = '/internal/v1/export/stream';
 
-/** The resources of the statistics service a call may ask: the generic query, the advanced report and the comparison of two perimeters. */
-export type StatsResource = 'query' | 'advanced-report' | 'compare';
+/** The resources of the statistics service a call may ask: the generic query, the advanced report, the comparison of two perimeters and the named views. */
+export type StatsResource = 'query' | 'advanced-report' | 'compare' | 'views';
+
+/** The resources that have a file export: every one but the named views, which are not exportable (the backoffice builds the file of a card from the view it holds). */
+export type StatsExportResource = Exclude<StatsResource, 'views'>;
 
 /**
  * The path of the stream of a resource on the statistics service: `/internal/v1/query/stream` and `/internal/v1/export/stream` for the generic query, `/internal/v1/<resource>/stream` and `/internal/v1/<resource>/export/stream` for the others.
@@ -19,6 +22,8 @@ export type StatsResource = 'query' | 'advanced-report' | 'compare';
  * @param exporting Whether the call asks for a file.
  * @returns The path, which the token is signed for.
  */
+export function statsStreamPath(resource: StatsExportResource, exporting: boolean): string;
+export function statsStreamPath(resource: StatsResource, exporting: false): string;
 export function statsStreamPath(resource: StatsResource, exporting: boolean): string {
   if (resource === 'query') {
     return exporting ? STATS_EXPORT_STREAM_PATH : STATS_QUERY_STREAM_PATH;
@@ -28,6 +33,18 @@ export function statsStreamPath(resource: StatsResource, exporting: boolean): st
 
 /** Path of the description of the semantic layer on the statistics service (a plain JSON answer, no stream). */
 export const STATS_CATALOG_PATH = '/internal/v1/catalog';
+
+/** Path of the guides of the statistics on the statistics service (a plain JSON answer: every guide in the language of the token). */
+export const STATS_GUIDES_PATH = '/internal/v1/guides';
+
+/** The form of the identifier of a guide (a family and one to four names, e.g. `glossary.revenue`): the same pattern as the service's, which a test compares. */
+export const STATS_GUIDE_ID_PATTERN = /^[a-z][a-zA-Z0-9-]*(\.[a-zA-Z0-9-]+){1,4}$/;
+
+/** The longest identifier of a guide, in characters. */
+export const STATS_GUIDE_ID_MAX_LENGTH = 80;
+
+/** The family of the guides that explain a concept shared by many statistics (`glossary.<name>`). */
+export const STATS_GLOSSARY_FAMILY = 'glossary';
 
 /** The `Content-Type` of a stream of the service and of the streams of the backend. */
 export const STATS_NDJSON_CONTENT_TYPE = 'application/x-ndjson; charset=utf-8';
@@ -107,7 +124,7 @@ export interface StatsPlainInput extends StatsQueryInput {
   readonly path: string;
 }
 
-/** One request for the description of the semantic layer: the context the token carries and the signal of the client (the body is always `{}`). */
+/** One request for the description of the semantic layer or for the guides: the context the token carries and the signal of the client (the body is always `{}`). */
 export interface StatsCatalogInput {
   readonly context: StatsTokenContext;
   /** Aborts the call when the client closes its connection. */
@@ -115,7 +132,9 @@ export interface StatsCatalogInput {
 }
 
 /** One export request to the statistics service. */
-export interface StatsExportInput extends StatsQueryInput {
+export interface StatsExportInput extends Omit<StatsQueryInput, 'resource'> {
+  /** The resource of the service the body is for; the generic query when absent. The named views have no export. */
+  readonly resource?: StatsExportResource;
   /** The format asked for: the answer must be a file of exactly this kind. */
   readonly format: StatsExportFormat;
 }
@@ -203,6 +222,15 @@ export interface StatsClient {
    * @throws {AppError} `STATS_TIMEOUT`, and `PROVIDER_ERROR` for everything else (the service unreachable, a refusal, an answer that is not JSON of the expected form), with no detail of why.
    */
   catalog(input: StatsCatalogInput): Promise<unknown>;
+
+  /**
+   * Asks the guides of the statistics (`POST /internal/v1/guides`: the glossary and the guide of each table and chart of the backoffice, in the language of the token). The same call, token and policy as {@link StatsClient.catalog}.
+   *
+   * @param input Context and the signal of the client.
+   * @returns The `data` member of the answer of the service, as it is.
+   * @throws {AppError} As {@link StatsClient.catalog}.
+   */
+  guides(input: StatsCatalogInput): Promise<unknown>;
 }
 
 /** Collaborators of {@link createStatsClient}. */
@@ -533,6 +561,7 @@ export function createStatsClient(options: StatsClientOptions): StatsClient {
   };
   return {
     catalog: (input) => plain(STATS_CATALOG_PATH, { ...input, body: {} }),
+    guides: (input) => plain(STATS_GUIDES_PATH, { ...input, body: {} }),
     queryPlain: (input) => plain(input.path, input),
     queryStream: (input) => openStream(input.path ?? statsStreamPath(input.resource ?? 'query', false), input, null),
     exportStream: (input) => openStream(input.path ?? statsStreamPath(input.resource ?? 'query', true), input, STATS_EXPORT_CONTENT_TYPES[input.format]),

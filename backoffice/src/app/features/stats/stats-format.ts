@@ -5,6 +5,7 @@ import { formatDate, formatNumber } from '../../core/i18n/format';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { DEFAULT_LANGUAGE, Language } from '../../core/i18n/language';
 import { StatsFilters } from './stats-filters';
+import { DayRange } from './stats-period';
 import { OTHERS, StatsDimension, StatsMeasure, StatsRow } from './stats.types';
 
 /** Currency used until the one of the group is known. */
@@ -59,8 +60,12 @@ export const COUNT_MEASURES: ReadonlySet<StatsMeasure> = new Set<StatsMeasure>([
   'invoiceCount',
   'customersCount',
   'winsCount',
+  'logQuantityChanges',
+  'logPriceChanges',
   'logDeletedProductsSentCount',
+  'logDeletedProductsUnsentCount',
   'logDeletedTablesSentCount',
+  'logDeletedTablesUnsentCount',
 ]);
 
 /**
@@ -89,6 +94,8 @@ export const CODED_DIMENSIONS = {
     'eatHere',
     'deliveryOther',
   ],
+  /** The type written on the delivery of an order (the ones the till writes; any other shows as it is). */
+  orderType: ['delivery', 'pickup', 'eatHere'],
   weekday: ['1', '2', '3', '4', '5', '6', '7'],
   /** The payment methods of the electronic invoice (FatturaPA `ModalitaPagamento`). */
   invoicePaymentMethod: Array.from(
@@ -135,6 +142,8 @@ export const DERIVED_COLUMNS = {
   marginAveragePct: { of: 'marginAverage', per: 'lineNetWithAverageCost', kind: 'percent' },
   marginSimplePct: { of: 'marginSimple', per: 'lineNetWithSimpleCost', kind: 'percent' },
   averageElectronic: { of: 'electronic', per: 'salesCount', kind: 'money' },
+  unpaidShare: { of: 'unpaid', per: 'revenue', kind: 'percent' },
+  anomalyShare: { of: 'paymentAnomalies', per: 'salesCount', kind: 'percent' },
   discountRate: { of: 'discount', per: 'revenue', plus: 'discount', kind: 'percent' },
 } as const satisfies Record<string, DerivedColumn>;
 
@@ -196,8 +205,15 @@ export class StatsFormat {
     formatStatsMoney(value, this.currency(), this.language());
   /** A quantity. */
   readonly quantity = (value: number): string => formatStatsQuantity(value, this.language());
+  /** A ratio between two shares (the lift of a pair), always with two decimals. */
+  readonly ratio = (value: number): string =>
+    formatNumber(value, this.language(), { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   /** A ratio as a percentage. */
   readonly percent = (ratio: number): string => formatStatsPercent(ratio, this.language());
+  /** The decimal separator of the language of the user (the one a CSV of the page writes numbers with). */
+  readonly decimalSeparator = computed(() =>
+    formatNumber(1.5, this.language(), { minimumFractionDigits: 1 }).replace(/\d/g, ''),
+  );
 
   /**
    * The text of a dimension value for a row: the "others" row is translated, the others are shown
@@ -289,6 +305,34 @@ export class StatsFormat {
     return formatDate(`${day}T00:00:00Z`, this.language(), {
       day: '2-digit',
       month: '2-digit',
+      timeZone: 'UTC',
+    });
+  }
+
+  /**
+   * A period of days: one day as weekday, day and month ("mar 24/11"), more days as "dal 01/11 al
+   * 30/11", with the years when the period spans two ("dal 01/12/2025 al 30/11/2026").
+   *
+   * @param range First and last day.
+   */
+  range(range: DayRange): string {
+    return range.from === range.to
+      ? this.weekdayDay(range.from)
+      : this.i18n.t('STATS.COMPARISON.RANGE', {
+          from: this.rangeDay(range.from, range),
+          to: this.rangeDay(range.to, range),
+        });
+  }
+
+  /** An end of a period: day and month, with the year too when the period spans two years (a year long period and the one before it would read the same). */
+  private rangeDay(day: string, range: DayRange): string {
+    if (range.from.slice(0, 4) === range.to.slice(0, 4)) {
+      return this.dayMonth(day);
+    }
+    return formatDate(`${day}T00:00:00Z`, this.language(), {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
       timeZone: 'UTC',
     });
   }
@@ -385,6 +429,18 @@ export class StatsFormat {
           return this.i18n.t('STATS.OPERATOR.NONE');
         }
         return name ?? this.i18n.t('STATS.OPERATOR.DELETED');
+      case 'deliveryUser':
+        if (value === HIDDEN_OPERATORS) {
+          return this.i18n.t('STATS.OPERATOR.HIDDEN');
+        }
+        if (value === null) {
+          return this.i18n.t('STATS.DELIVERY_USER.NONE');
+        }
+        return name ?? this.i18n.t('STATS.OPERATOR.DELETED');
+      case 'orderType':
+        return value === null
+          ? this.i18n.t('STATS.ORDER_TYPE.NONE')
+          : this.code(dimension, String(value));
       case 'productType':
         return value === null
           ? this.i18n.t('STATS.PRODUCT_TYPE.OTHER')
@@ -405,6 +461,8 @@ export class StatsFormat {
         return value === null
           ? this.i18n.t('STATS.INVOICE_METHOD.NONE')
           : this.code(dimension, String(value));
+      case 'room':
+        return value === null ? this.i18n.t('STATS.ROOM.NONE') : (name ?? String(value));
       case 'timeSlot':
         return value === null ? this.i18n.t('STATS.TIME_SLOT.OUTSIDE') : String(value);
       case 'device':

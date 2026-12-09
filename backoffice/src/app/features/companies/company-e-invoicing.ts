@@ -7,6 +7,7 @@ import { Select } from '../../shared/ui/select/select';
 import { TextField } from '../../shared/ui/text-field/text-field';
 import { withCurrent } from './company-options';
 import { CompanyState } from './company-state';
+import { QuickHelpButton } from '../../shared/ui/quick-help/quick-help';
 
 /** Tax regimes of the electronic invoice (`RF03` was repealed). */
 export const TAX_REGIMES = [
@@ -38,7 +39,7 @@ export const TAX_REGIMES = [
  */
 @Component({
   selector: 'fc-company-e-invoicing',
-  imports: [FormField, Select, TextField, TPipe],
+  imports: [QuickHelpButton, FormField, Select, TextField, TPipe],
   templateUrl: './company-e-invoicing.html',
   styleUrl: './company-section.css',
 })

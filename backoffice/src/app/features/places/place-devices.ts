@@ -14,6 +14,7 @@ import { DeviceRow, newDevice, TerminalRow } from './place-model';
 /** The form fields of a MultiSafepay terminal. */
 type TerminalTree = { [K in keyof TerminalRow]: FieldTree<string> };
 import { PlaceState } from './place-state';
+import { QuickHelpButton } from '../../shared/ui/quick-help/quick-help';
 
 /** The nine device types, in the order of the old form. */
 export const DEVICE_TYPES = [
@@ -98,7 +99,17 @@ export const BLOCK_TYPES: Readonly<Record<DeviceBlock, readonly string[]>> = {
  */
 @Component({
   selector: 'fc-place-devices',
-  imports: [Button, Checkbox, CredentialField, FormField, Select, StatusBadge, TextField, TPipe],
+  imports: [
+    QuickHelpButton,
+    Button,
+    Checkbox,
+    CredentialField,
+    FormField,
+    Select,
+    StatusBadge,
+    TextField,
+    TPipe,
+  ],
   templateUrl: './place-devices.html',
   styleUrl: './place-section.css',
 })

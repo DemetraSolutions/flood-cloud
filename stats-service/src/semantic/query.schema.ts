@@ -1,4 +1,5 @@
 import { OBJECT_ID_PATTERN } from '../db/names.ts';
+import type { CustomerData } from '../auth/internal-token.ts';
 import { HttpError } from '../http/errors.ts';
 import type { ErrorDetail } from '../http/errors.ts';
 import { PERIODS, PERIOD_MAX_DAYS, countDays, isCalendarDay, parseClock } from './accounting-day.ts';
@@ -47,6 +48,11 @@ export interface RequestFilters {
    * A request may mix line and win queries: the filter narrows the line queries, the win queries (TGM by nature) are unaffected. Sale and document queries are refused.
    */
   readonly tgm?: true | undefined;
+  /**
+   * Set only by the server for a read that depends on another (never by the validation of a request: the key is `unknown` for a client): the products the lines are
+   * narrowed to, each an id (hex) or `code:<code>` for a product with no id, exactly as the dimension `product` names them. See {@link isProductFilterValue}.
+   */
+  readonly products?: readonly string[] | undefined;
 }
 
 /** The validated body of `POST /internal/v1/query`. */
@@ -133,7 +139,7 @@ function readIds(value: unknown, max: number, path: string, issues: ErrorDetail[
 }
 
 /** Validates the filters of the request by allowlist (the rules between the filters and the queries are checked once the queries are read). */
-function readFilters(value: unknown, issues: ErrorDetail[]): RequestFilters | undefined {
+function readFilters(value: unknown, customerData: CustomerData, issues: ErrorDetail[]): RequestFilters | undefined {
   if (!isObject(value)) {
     issues.push({ field: 'filters', issue: 'type' });
     return undefined;
@@ -141,7 +147,11 @@ function readFilters(value: unknown, issues: ErrorDetail[]): RequestFilters | un
   unknownKeys(value, FILTER_KEYS, 'filters', issues);
   const categories = value['categories'] === undefined ? undefined : readIds(value['categories'], MAX_FILTER_CATEGORIES, 'filters.categories', issues);
   const operators = value['operators'] === undefined ? undefined : readIds(value['operators'], MAX_FILTER_USERS, 'filters.operators', issues);
-  const customers = value['customers'] === undefined ? undefined : readIds(value['customers'], MAX_FILTER_CUSTOMERS, 'filters.customers', issues);
+  // The filter reads the customer copied in the sale: a token that never reads data of the customers (`aggregate`) cannot use it, whatever it contains.
+  if (customerData !== 'full' && Object.hasOwn(value, 'customers')) {
+    issues.push({ field: 'filters.customers', issue: 'forbidden' });
+  }
+  const customers = value['customers'] === undefined || customerData !== 'full' ? undefined : readIds(value['customers'], MAX_FILTER_CUSTOMERS, 'filters.customers', issues);
   const sentBy = value['sentBy'] === undefined ? undefined : readIds(value['sentBy'], MAX_FILTER_USERS, 'filters.sentBy', issues);
   const freeProduct = value['freeProduct'];
   if (freeProduct !== undefined && freeProduct !== 'only' && freeProduct !== 'exclude') {
@@ -251,7 +261,7 @@ function checkCombination(measures: readonly MeasureName[], dimensions: readonly
 }
 
 /** Validates one query of the request. */
-function readQuery(value: unknown, position: number, ids: Set<string>, issues: ErrorDetail[]): CompiledQuery | null {
+function readQuery(value: unknown, position: number, ids: Set<string>, customerData: CustomerData, issues: ErrorDetail[]): CompiledQuery | null {
   const path = `queries.${String(position)}`;
   if (!isObject(value)) {
     issues.push({ field: path, issue: 'type' });
@@ -269,6 +279,10 @@ function readQuery(value: unknown, position: number, ids: Set<string>, issues: E
   }
   const measures = readNames(value['measures'], MEASURE_NAMES, 1, MAX_MEASURES, `${path}.measures`, issues);
   const dimensions = readNames(value['dimensions'] ?? [], DIMENSION_NAMES, 0, MAX_DIMENSIONS, `${path}.dimensions`, issues);
+  // The dimension `customer` names the customer of every sale: a token that never reads data of the customers (`aggregate`) cannot group by it.
+  if (customerData !== 'full' && dimensions.includes('customer')) {
+    issues.push({ field: `${path}.dimensions.${String((value['dimensions'] as unknown[]).indexOf('customer'))}`, issue: 'forbidden' });
+  }
   const limit = value['limit'] ?? MAX_LIMIT;
   if (typeof limit !== 'number' || !Number.isInteger(limit) || limit < 1 || limit > MAX_LIMIT) {
     issues.push({ field: `${path}.limit`, issue: 'range' });
@@ -306,11 +320,12 @@ function readQuery(value: unknown, position: number, ids: Set<string>, issues: E
  * it is `reference` `conflict`, an unknown value is `reference` `unknown`. Everywhere else `reference` is an unknown property.
  *
  * @param body The parsed JSON body.
- * @param options `reference`: whether the request may have a `reference` (side A of a comparison).
+ * @param options `reference`: whether the request may have a `reference` (side A of a comparison); `customerData`: what the token may read about the customers, `aggregate` (the default, closed in doubt) refuses the dimension `customer` and the filter `customers` with `forbidden`.
  * @returns The validated request.
  * @throws {HttpError} `422 VALIDATION_ERROR` with `details` (`field`, `issue`) for every problem.
  */
-export function parseQueryRequest(body: Readonly<Record<string, unknown>>, options: { readonly reference?: boolean } = {}): QueryRequest {
+export function parseQueryRequest(body: Readonly<Record<string, unknown>>, options: { readonly reference?: boolean; readonly customerData?: CustomerData } = {}): QueryRequest {
+  const customerData = options.customerData ?? 'aggregate';
   const issues: ErrorDetail[] = [];
   unknownKeys(body, options.reference === true ? REFERENCE_REQUEST_KEYS : REQUEST_KEYS, '', issues);
 
@@ -388,14 +403,14 @@ export function parseQueryRequest(body: Readonly<Record<string, unknown>>, optio
   } else {
     const ids = new Set<string>();
     rawQueries.forEach((raw: unknown, position) => {
-      const query = readQuery(raw, position, ids, issues);
+      const query = readQuery(raw, position, ids, customerData, issues);
       if (query !== null) {
         queries.push(query);
       }
     });
   }
 
-  const filters = body['filters'] === undefined ? undefined : readFilters(body['filters'], issues);
+  const filters = body['filters'] === undefined ? undefined : readFilters(body['filters'], customerData, issues);
   if (filters !== undefined) {
     checkFilters(filters, queries, issues);
   }

@@ -21,6 +21,7 @@ import {
   StatsResult,
   StatsRow,
 } from './stats.types';
+import type { StatsChange } from './stats-delta';
 import { StatsReference } from './stats-filters';
 
 /** Most rows the server answers for a query: what a ranking is read with to cut it here. */
@@ -297,6 +298,27 @@ export function changeOf(
 }
 
 /**
+ * The change of a value against its reference as the page shows it: the text of {@link changeOf}
+ * with the mark of its direction ({@link glyphOf}) and its tone.
+ *
+ * @param comparison The value on both sides, `undefined` when the line has none.
+ * @param presence Which sides have the key.
+ * @param truncatedA Whether side A had rows beyond the limit.
+ * @param measure The measure (decides whether a rise is for the worse).
+ * @param texts How to write what is not a number.
+ */
+export function statsChangeOf(
+  comparison: Comparison | undefined,
+  presence: CompareRow['presence'] | undefined,
+  truncatedA: boolean,
+  measure: StatsMeasure,
+  texts: ChangeTexts,
+): StatsChange {
+  const cell = changeOf(comparison, presence, truncatedA, measure, texts);
+  return { text: cell.text, glyph: glyphOf(cell), tone: cell.tone };
+}
+
+/**
  * The mark that goes before a change: an arrow for a rise or a fall, none for the rest (no
  * change, a dash, "nuovo", "n.d."), so the direction never depends on colour.
  *
@@ -336,3 +358,52 @@ export function sumRows(
 
 /** Parts of a unit the sums are exact to (thousandths: the quantity of a weighed product). */
 const SUM_SCALE = 1000;
+
+/**
+ * Side A of one query of a comparison read as a plain answer: the rows A has (the rows only B has
+ * are left out), each measure with its value of A, the totals and the cut of A. A calendar
+ * dimension takes A's day, week or month. What a block computes from the rows of B (a balance, the
+ * figures of the customers, the sums of a tree) is computed the same way from these, so the two
+ * sides are compared on equal terms.
+ *
+ * @param compared The comparison of the query.
+ */
+export function sideAOf(compared: ComparedQuery): StatsResult {
+  const rows = compared.all
+    .filter((row) => row.presence !== 'b')
+    .map((row): StatsRow => {
+      const plain: Record<string, string | number | boolean | null> = { ...statsRowOf(row) };
+      delete plain['presence'];
+      delete plain['others'];
+      for (const calendar of CALENDAR_DIMENSIONS) {
+        const day = row[`${calendar}A`];
+        if (typeof day === 'string') {
+          plain[calendar] = day;
+        }
+      }
+      for (const [measure, value] of Object.entries(row.values)) {
+        plain[measure] = value.a;
+      }
+      return plain;
+    });
+  return {
+    rows,
+    totals: Object.fromEntries(
+      Object.entries(compared.totals).map(([measure, value]) => [measure, value.a]),
+    ),
+    truncated: compared.truncated.a,
+  };
+}
+
+/**
+ * The comparison of two values the page computed (a sum of rows, a balance, an average): A and B
+ * rounded to whole units of `1 / scale`, `B − A` and the change in percent recomputed from them
+ * exactly as the server does (see {@link sumComparisons}).
+ *
+ * @param a The value of the reference.
+ * @param b The value of the period.
+ * @param scale How many parts a unit is split into: 100 for amounts (cents), 1000 for quantities.
+ */
+export function comparisonOf(a: number, b: number, scale = 100): Comparison {
+  return sumComparisons([{ a, b, diff: b - a, pct: null }], scale);
+}

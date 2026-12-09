@@ -1,0 +1,26 @@
+<fc-dialog [heading]="'WAREHOUSE.RESET.CONFIRM_TITLE' | t" [alert]="true" [locked]="busy()" [open]="open()" (openChange)="open.set($event)">
+  @if (failure(); as message) {
+    <fc-form-error [message]="message" />
+  }
+  <p>{{ 'WAREHOUSE.RESET.CONFIRM_MESSAGE' | t: { name: storageName() } }}</p>
+  <ul>
+    <li>{{ 'WAREHOUSE.RESET.EFFECT_DELETES' | t }}</li>
+    <li>{{ 'WAREHOUSE.RESET.EFFECT_IRREVERSIBLE' | t }}</li>
+    <li>{{ 'WAREHOUSE.RESET.EFFECT_BLOCKED' | t }}</li>
+  </ul>
+  <fc-text-field
+    [label]="'WAREHOUSE.RESET.TYPE_NAME' | t: { name: storageName() }"
+    [value]="typed()"
+    (valueChange)="typed.set($event)"
+    autocomplete="off"
+    [spellcheck]="'false'"
+    [ignorePasswordManagers]="true"
+    [disabled]="busy()"
+  />
+  <button fcDialogActions fc-button variant="secondary" autofocus [disabled]="busy()" (click)="open.set(false)">
+    {{ 'WAREHOUSE.RESET.GO_BACK' | t }}
+  </button>
+  <button fcDialogActions fc-button variant="danger" [disabled]="!matches()" [loading]="busy()" (click)="confirm()">
+    {{ 'WAREHOUSE.RESET.CONFIRM' | t }}
+  </button>
+</fc-dialog>

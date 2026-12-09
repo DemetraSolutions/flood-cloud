@@ -15,7 +15,10 @@
 >
   @if (answer(); as data) {
     <section class="section glass-panel" aria-labelledby="crm-horizons">
-      <h2 id="crm-horizons">{{ 'CRM.OVERVIEW.HORIZONS' | t }}</h2>
+      <div class="heading">
+        <h2 id="crm-horizons">{{ 'CRM.OVERVIEW.HORIZONS' | t }}</h2>
+        <fc-stats-guide guide="crm.window" />
+      </div>
       <div class="horizons">
         <p class="note">{{ horizons().window }}</p>
         <p class="note">{{ horizons().history }}</p>
@@ -38,7 +41,10 @@
     </section>
 
     <section class="section glass-panel" aria-labelledby="crm-customers">
-      <h2 id="crm-customers">{{ 'CRM.OVERVIEW.CUSTOMERS' | t }}</h2>
+      <div class="heading">
+        <h2 id="crm-customers">{{ 'CRM.OVERVIEW.CUSTOMERS' | t }}</h2>
+        <fc-stats-guide guide="crm.customers" />
+      </div>
       <p class="note">{{ 'CRM.OVERVIEW.CUSTOMERS_NOTE' | t }}</p>
       <dl class="figures">
         @for (figure of figures(); track figure.id) {
@@ -62,7 +68,10 @@
     </section>
 
     <section class="section glass-panel" aria-labelledby="crm-frequency">
-      <h2 id="crm-frequency">{{ 'CRM.OVERVIEW.FREQUENCY' | t }}</h2>
+      <div class="heading">
+        <h2 id="crm-frequency">{{ 'CRM.OVERVIEW.FREQUENCY' | t }}</h2>
+        <fc-stats-guide guide="crm.frequency" />
+      </div>
       <p class="note">{{ 'CRM.OVERVIEW.FREQUENCY_NOTE' | t }}</p>
       <fc-chart
         kind="bar"
@@ -81,7 +90,10 @@
     </section>
 
     <section class="section glass-panel" aria-labelledby="crm-concentration">
-      <h2 id="crm-concentration">{{ 'CRM.OVERVIEW.CONCENTRATION' | t }}</h2>
+      <div class="heading">
+        <h2 id="crm-concentration">{{ 'CRM.OVERVIEW.CONCENTRATION' | t }}</h2>
+        <fc-stats-guide guide="crm.concentration" />
+      </div>
       <p class="note">{{ 'CRM.OVERVIEW.CONCENTRATION_NOTE' | t }}</p>
       <dl class="figures">
         @for (figure of concentration(); track figure.id) {
@@ -97,7 +109,10 @@
     </section>
 
     <section class="section glass-panel" aria-labelledby="crm-identification">
-      <h2 id="crm-identification">{{ 'CRM.OVERVIEW.IDENTIFICATION' | t }}</h2>
+      <div class="heading">
+        <h2 id="crm-identification">{{ 'CRM.OVERVIEW.IDENTIFICATION' | t }}</h2>
+        <fc-stats-guide guide="crm.identification" />
+      </div>
       <p class="note">{{ 'CRM.OVERVIEW.IDENTIFICATION_NOTE' | t }}</p>
       <fc-chart
         kind="line"
@@ -117,7 +132,10 @@
     </section>
 
     <section class="section glass-panel" aria-labelledby="crm-cohorts">
-      <h2 id="crm-cohorts">{{ 'CRM.OVERVIEW.COHORTS' | t }}</h2>
+      <div class="heading">
+        <h2 id="crm-cohorts">{{ 'CRM.OVERVIEW.COHORTS' | t }}</h2>
+        <fc-stats-guide guide="crm.cohorts" />
+      </div>
       <p class="note">{{ 'CRM.OVERVIEW.COHORTS_NOTE' | t }}</p>
       @if (cohortRows().length === 0) {
         <p class="note">{{ 'CRM.OVERVIEW.COHORTS_EMPTY' | t }}</p>
@@ -163,7 +181,10 @@
     </section>
 
     <section class="section glass-panel" aria-labelledby="crm-rfm">
-      <h2 id="crm-rfm">{{ 'CRM.OVERVIEW.RFM' | t }}</h2>
+      <div class="heading">
+        <h2 id="crm-rfm">{{ 'CRM.OVERVIEW.RFM' | t }}</h2>
+        <fc-stats-guide guide="crm.rfm" />
+      </div>
       <p class="note">
         {{
           'CRM.OVERVIEW.RFM_NOTE'
@@ -202,7 +223,10 @@
 
     @if (loyalty(); as card) {
       <section class="section glass-panel" aria-labelledby="crm-loyalty">
-        <h2 id="crm-loyalty">{{ 'CRM.OVERVIEW.LOYALTY' | t }}</h2>
+        <div class="heading">
+          <h2 id="crm-loyalty">{{ 'CRM.OVERVIEW.LOYALTY' | t }}</h2>
+          <fc-stats-guide guide="crm.loyalty" />
+        </div>
         <p class="note">
           {{
             (card.perimeter ? 'CRM.OVERVIEW.LOYALTY_PERIMETER' : 'CRM.OVERVIEW.LOYALTY_NOTE') | t

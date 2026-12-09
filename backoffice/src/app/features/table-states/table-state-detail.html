@@ -1,0 +1,163 @@
+<fc-page-header
+  [heading]="view()?.title ?? ('TABLE_STATES.DETAIL.TITLE' | t)"
+  helpId="table-states"
+>
+  @if (view(); as v) {
+    <fc-status-badge [tone]="v.tone">{{ v.status }}</fc-status-badge>
+  }
+  <ng-container fcPageActions>
+    <a fc-button variant="secondary" [routerLink]="listRoute()">{{
+      'TABLE_STATES.DETAIL.BACK' | t
+    }}</a>
+    @if (!unavailable()) {
+      <button
+        fc-button
+        variant="secondary"
+        type="button"
+        [loading]="read.isLoading()"
+        (click)="reload()"
+      >
+        {{ 'TABLE_STATES.REFRESH' | t }}
+      </button>
+    }
+  </ng-container>
+</fc-page-header>
+
+@if (unavailable()) {
+  <section class="gone" role="alert" aria-labelledby="gone-title">
+    <h2 id="gone-title">{{ 'TABLE_STATES.DETAIL.GONE_TITLE' | t }}</h2>
+    <p>{{ 'TABLE_STATES.DETAIL.GONE' | t }}</p>
+    <a fc-button variant="primary" [routerLink]="listRoute()">{{
+      'TABLE_STATES.DETAIL.BACK' | t
+    }}</a>
+  </section>
+} @else if (read.error()) {
+  <fc-error-state
+    [title]="'TABLE_STATES.DETAIL.LOAD_ERROR' | t"
+    [message]="errorMessage()"
+    [requestId]="loadError()?.requestId ?? null"
+    (retry)="reload()"
+  />
+} @else if (view(); as v) {
+  <section class="summary" [attr.aria-label]="'TABLE_STATES.DETAIL.SUMMARY' | t">
+    <dl>
+      <div>
+        <dt>{{ 'TABLE_STATES.COLUMN.TABLE' | t }}</dt>
+        <dd>{{ v.title }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'TABLE_STATES.COLUMN.ROOM' | t }}</dt>
+        <dd>{{ v.check.roomName ?? dash }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'TABLE_STATES.COLUMN.PLACE' | t }}</dt>
+        <dd>{{ v.check.placeName ?? dash }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'TABLE_STATES.COLUMN.STATUS' | t }}</dt>
+        <dd>
+          <fc-status-badge [tone]="v.tone">{{ v.status }}</fc-status-badge>
+        </dd>
+      </div>
+      <div>
+        <dt>{{ 'TABLE_STATES.COLUMN.COVERS' | t }}</dt>
+        <dd>{{ v.seats }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'TABLE_STATES.DETAIL.OPERATOR' | t }}</dt>
+        <dd>{{ v.operator }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'TABLE_STATES.DETAIL.CUSTOMER' | t }}</dt>
+        <dd>{{ v.check.customerName ?? dash }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'TABLE_STATES.DETAIL.OPENED_AT' | t }}</dt>
+        <dd [attr.aria-busy]="!v.zoneReady">
+          @if (v.zoneReady) {
+            {{ v.opened }}
+            <span class="zone">{{ v.zoneNote }}</span>
+          } @else {
+            {{ 'COMMON.LOADING' | t }}
+          }
+        </dd>
+      </div>
+      <div>
+        <dt>{{ 'TABLE_STATES.COLUMN.OPENED' | t }}</dt>
+        <dd>{{ v.elapsed }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'TABLE_STATES.COLUMN.UPDATED' | t }}</dt>
+        <dd>
+          {{ v.updated }}
+          @if (v.stale !== null) {
+            <fc-status-badge tone="warning">
+              @if (v.stale < 0) {
+                {{ 'TABLE_STATES.STALE.UNKNOWN' | t }}
+              } @else {
+                {{ 'TABLE_STATES.STALE.DAYS' | t: { days: v.stale } }}
+              }
+            </fc-status-badge>
+          }
+        </dd>
+      </div>
+      <div>
+        <dt>{{ 'TABLE_STATES.DETAIL.CONSUMED' | t }}</dt>
+        <dd>{{ v.consumed }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'TABLE_STATES.DETAIL.SERVICE' | t }}</dt>
+        <dd>{{ v.service }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'TABLE_STATES.COLUMN.TOTAL' | t }}</dt>
+        <dd class="total">{{ v.total }}</dd>
+      </div>
+    </dl>
+    @if (v.check.note !== null && v.check.note !== '') {
+      <div class="note">
+        <h2>{{ 'TABLE_STATES.DETAIL.NOTE' | t }}</h2>
+        <p>{{ v.check.note }}</p>
+      </div>
+    }
+  </section>
+
+  <section class="lines" aria-labelledby="lines-title">
+    <h2 id="lines-title">{{ 'TABLE_STATES.DETAIL.LINES' | t }}</h2>
+    @if (v.hiddenLines > 0) {
+      <p class="notice" role="status">
+        {{
+          'TABLE_STATES.DETAIL.LINES_TRUNCATED'
+            | t: { shown: v.check.lines.length, total: v.check.linesCount }
+        }}
+      </p>
+    }
+    <fc-data-table
+      [caption]="'TABLE_STATES.DETAIL.LINES' | t"
+      [columns]="columns()"
+      [rows]="v.lines"
+      [rowKey]="rowKey"
+      [rowHeader]="'name'"
+      [loading]="read.isLoading()"
+      [emptyTitle]="'TABLE_STATES.DETAIL.NO_LINES' | t"
+      [emptyMessage]="'TABLE_STATES.DETAIL.NO_LINES_MESSAGE' | t"
+    >
+      <ng-template fcCell="name" let-row>{{ row.name }}</ng-template>
+      <ng-template fcCell="sendState" let-row>
+        <fc-status-badge [tone]="row.tone">{{ row.state }}</fc-status-badge>
+      </ng-template>
+      <ng-template fcCell="variants" let-row>
+        @for (group of row.variants; track group.kind) {
+          <p class="variant">
+            <span class="variant-kind">{{ ('TABLE_STATES.VARIANT.' + group.kind | t) + ':' }}</span>
+            {{ group.text }}
+          </p>
+        } @empty {
+          {{ dash }}
+        }
+      </ng-template>
+    </fc-data-table>
+  </section>
+} @else {
+  <p role="status">{{ 'COMMON.LOADING' | t }}</p>
+}

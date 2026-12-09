@@ -3,10 +3,11 @@ import type { StatsStreamLine } from './stats-client.ts';
 import { STATS_NDJSON_CONTENT_TYPE } from './stats-client.ts';
 import type { Logger } from '../../shared/logging/logger.ts';
 import { sendData } from '../../shared/http/envelope.ts';
+import { sendRevalidated } from '../../shared/http/etag.ts';
 import { inputOf } from '../../shared/validation/middleware.ts';
-import type { StatsExportFormat, StatsResource } from './stats-client.ts';
+import type { StatsExportFormat, StatsExportResource, StatsResource } from './stats-client.ts';
 import type { StatsExportBody, StatsQueryBody } from './stats.schemas.ts';
-import type { StatsQueryContext, StatsService, StatsStreamRelay } from './stats.service.ts';
+import type { StatsExportContext, StatsQueryContext, StatsService, StatsStreamRelay } from './stats.service.ts';
 
 /** The four handlers of one resource of the statistics service. */
 export interface StatsHandlers {
@@ -18,12 +19,19 @@ export interface StatsHandlers {
   exportStream: RequestHandler;
 }
 
-/** HTTP handlers of the statistics routes: the generic query, the advanced report and the comparison, each with its query, export and their streams. */
+/** The two handlers of a resource that has no export: the query and its stream. */
+export type StatsReadHandlers = Pick<StatsHandlers, 'query' | 'queryStream'>;
+
+/** HTTP handlers of the statistics routes: the generic query, the advanced report and the comparison, each with its query, export and their streams; the named views, with the query and its stream only. */
 export interface StatsController extends StatsHandlers {
   /** The advanced report (`.../stats/advanced-report`). */
   advancedReport: StatsHandlers;
   /** The comparison of two perimeters (`.../stats/compare`). */
   compare: StatsHandlers;
+  /** The named views (`.../stats/views`): computed on the server, not exportable. */
+  views: StatsReadHandlers;
+  /** The guides of the statistics in the language of the user (`GET .../stats/guides`). */
+  guides: RequestHandler;
 }
 
 /** A calendar date as the statistics service takes it: only what looks like one goes into a file name. */
@@ -33,17 +41,17 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const EXTENSIONS: Readonly<Record<StatsExportFormat, string>> = { csv: 'csv', xlsx: 'xlsx', pdf: 'pdf' };
 
 /** The base of the name of the file of each resource. */
-const FILE_BASES: Readonly<Record<StatsResource, string>> = { query: 'stats', 'advanced-report': 'advanced-report', compare: 'compare' };
+const FILE_BASES: Readonly<Record<StatsExportResource, string>> = { query: 'stats', 'advanced-report': 'advanced-report', compare: 'compare' };
 
 /**
  * The name of the downloaded file: `<base>-<from>_<to>.<ext>` when both dates of the query look like `YYYY-MM-DD`, `<base>.<ext>` otherwise (nothing of the client's text goes into a header unless it matches the pattern). The base is `stats`, `advanced-report` or `compare`.
  *
  * @param query The query of the export.
  * @param format The format of the file.
- * @param resource The resource exported (the generic query by default).
+ * @param resource The resource exported (the generic query by default; a named view has no export).
  * @returns The file name.
  */
-export function exportFileName(query: StatsQueryBody, format: StatsExportFormat, resource: StatsResource = 'query'): string {
+export function exportFileName(query: StatsQueryBody, format: StatsExportFormat, resource: StatsExportResource = 'query'): string {
   const { from, to } = query;
   const base = FILE_BASES[resource];
   return typeof from === 'string' && typeof to === 'string' && DATE.test(from) && DATE.test(to) ? `${base}-${from}_${to}.${EXTENSIONS[format]}` : `${base}.${EXTENSIONS[format]}`;
@@ -131,16 +139,28 @@ export function createStatsController(service: StatsService, logger: Logger, sta
     return gone.signal;
   };
   const onStalled = (): void => logger.warn('a statistics stream was cut: the client did not read it', { stallMs });
-  /** The handlers of one resource: the same calls, with the resource in the context. */
-  const handlersOf = (resource: StatsResource): StatsHandlers => {
-    const contextOf = (res: Response): StatsQueryContext => ({ signal: leaving(res), credential: { kind: 'session', id: res.locals.sessionId! }, umUntil: res.locals.statsUmUntil ?? null, ...(resource === 'query' ? {} : { resource }) });
+  /** The context of a call: the signal of the client, the credential of the session and the resource. */
+  function contextOf(res: Response, resource: StatsExportResource): StatsExportContext;
+  function contextOf(res: Response, resource: StatsResource): StatsQueryContext;
+  function contextOf(res: Response, resource: StatsResource): StatsQueryContext {
+    return { signal: leaving(res), credential: { kind: 'session', id: res.locals.sessionId! }, umUntil: res.locals.statsUmUntil ?? null, userLabels: 'full', ...(resource === 'query' ? {} : { resource }) };
+  }
+  /** The handlers of a resource that is read: the same calls, with the resource in the context. */
+  const readersOf = (resource: StatsResource): StatsReadHandlers => ({
+    query: async (_req, res) => {
+      sendData(res, await service.query(res.locals.auth!, res.locals.groupAccess!, inputOf<StatsQueryBody>(res, 'body'), contextOf(res, resource)));
+    },
+    queryStream: async (_req, res) => {
+      await service.queryStream(res.locals.auth!, res.locals.groupAccess!, inputOf<StatsQueryBody>(res, 'body'), contextOf(res, resource), relayTo(res, { stallMs, onStalled }));
+    },
+  });
+  /** The handlers of a resource that has an export too. */
+  const handlersOf = (resource: StatsExportResource): StatsHandlers => {
     return {
-      query: async (_req, res) => {
-        sendData(res, await service.query(res.locals.auth!, res.locals.groupAccess!, inputOf<StatsQueryBody>(res, 'body'), contextOf(res)));
-      },
+      ...readersOf(resource),
       export: async (_req, res) => {
         const body = inputOf<StatsExportBody>(res, 'body');
-        const file = await service.export(res.locals.auth!, res.locals.groupAccess!, body, contextOf(res));
+        const file = await service.export(res.locals.auth!, res.locals.groupAccess!, body, contextOf(res, resource));
         res
           .status(200)
           .set({
@@ -152,14 +172,19 @@ export function createStatsController(service: StatsService, logger: Logger, sta
           })
           .end(file.body);
       },
-      queryStream: async (_req, res) => {
-        await service.queryStream(res.locals.auth!, res.locals.groupAccess!, inputOf<StatsQueryBody>(res, 'body'), contextOf(res), relayTo(res, { stallMs, onStalled }));
-      },
       exportStream: async (_req, res) => {
         const body = inputOf<StatsExportBody>(res, 'body');
-        await service.exportStream(res.locals.auth!, res.locals.groupAccess!, body, contextOf(res), relayTo(res, { headers: { 'Content-Disposition': `attachment; filename="${exportFileName(body.query, body.format, resource)}"` }, stallMs, onStalled }));
+        await service.exportStream(res.locals.auth!, res.locals.groupAccess!, body, contextOf(res, resource), relayTo(res, { headers: { 'Content-Disposition': `attachment; filename="${exportFileName(body.query, body.format, resource)}"` }, stallMs, onStalled }));
       },
     };
   };
-  return { ...handlersOf('query'), advancedReport: handlersOf('advanced-report'), compare: handlersOf('compare') };
+  return {
+    ...handlersOf('query'),
+    advancedReport: handlersOf('advanced-report'),
+    compare: handlersOf('compare'),
+    views: readersOf('views'),
+    guides: async (req, res) => {
+      sendRevalidated(req, res, await service.guidesFor(res.locals.auth!, res.locals.groupAccess!, { kind: 'session', id: res.locals.sessionId! }));
+    },
+  };
 }

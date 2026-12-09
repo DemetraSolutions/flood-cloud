@@ -1,5 +1,39 @@
-/** The only scope of the OAuth server: read access to the statistics through the MCP server. */
+/** The base scope of the OAuth server: read access to the statistics through the MCP server. Every credential has it. */
 export const MCP_OAUTH_SCOPE = 'mcp:stats';
+
+/** The scope of the aggregated trends of the customers (the tool `customer_trends`): counts, shares and rounded amounts, never a name or an identifier. A credential has it only when its owner chose it, explicitly, when it was made; the credentials made before it existed never have it. */
+export const MCP_CUSTOMER_TRENDS_SCOPE = 'mcp:customer-trends';
+
+/** Every scope the OAuth server knows, as an allowlist. */
+export const MCP_SCOPES: readonly string[] = Object.freeze([MCP_OAUTH_SCOPE, MCP_CUSTOMER_TRENDS_SCOPE]);
+
+/**
+ * The scope string of a credential: the base scope, and the one of the customer trends when it was chosen. This is the only form a scope is stored in, for the grants, the authorization requests and the personal tokens.
+ *
+ * @param customerTrends Whether the owner chose the customer trends.
+ */
+export const scopeOf = (customerTrends: boolean): string => (customerTrends ? `${MCP_OAUTH_SCOPE} ${MCP_CUSTOMER_TRENDS_SCOPE}` : MCP_OAUTH_SCOPE);
+
+/**
+ * Reads a space-delimited scope (RFC 6749 section 3.3) against the allowlist: every item must be a known scope, none repeated, and the base scope must be there. The order is not significant.
+ *
+ * @param raw The scope as a client wrote it.
+ * @returns The normalized scope string ({@link scopeOf}), or `null` when it is not valid.
+ */
+export function parseScope(raw: string): string | null {
+  const items = raw.split(' ');
+  if (new Set(items).size !== items.length || !items.every((item) => MCP_SCOPES.includes(item)) || !items.includes(MCP_OAUTH_SCOPE)) {
+    return null;
+  }
+  return scopeOf(items.includes(MCP_CUSTOMER_TRENDS_SCOPE));
+}
+
+/**
+ * Whether a stored scope holds the customer trends. Closed in doubt: only a scope that is valid as a whole ({@link parseScope}) and has the customer trends in it does; one that is absent or has nothing of it (every credential made before the scope existed), or that has anything else in it, does not.
+ *
+ * @param scope The stored scope string.
+ */
+export const hasCustomerTrends = (scope: string | null | undefined): boolean => typeof scope === 'string' && parseScope(scope) === scopeOf(true);
 
 /** Lifetime of an access token, in seconds (never longer than what is left of its grant). */
 export const OAUTH_ACCESS_TTL_SECONDS = 3600;

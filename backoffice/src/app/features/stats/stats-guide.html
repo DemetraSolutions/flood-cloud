@@ -1,0 +1,20 @@
+@if (current(); as guide) {
+  <fc-info-tooltip
+    [triggerLabel]="'STATS.GUIDE.READ' | t: { title: guide.title }"
+    [panelTitle]="guide.title"
+  >
+    <fc-info-content [text]="guide.text" />
+    @let related = relatedOf(guide);
+    @if (related.length > 0) {
+      <div class="related">
+        <h5>{{ 'STATS.GUIDE.RELATED' | t }}</h5>
+        @for (entry of related; track entry.id) {
+          <details>
+            <summary>{{ entry.title }}</summary>
+            <fc-info-content [text]="entry.text" />
+          </details>
+        }
+      </div>
+    }
+  </fc-info-tooltip>
+}

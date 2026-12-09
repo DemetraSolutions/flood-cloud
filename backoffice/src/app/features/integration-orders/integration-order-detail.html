@@ -1,0 +1,244 @@
+<fc-page-header
+  [heading]="view()?.title ?? ('INTEGRATION_ORDERS.DETAIL.TITLE' | t)"
+  helpId="integration-orders"
+>
+  @if (view(); as v) {
+    <fc-status-badge [tone]="v.tone">{{ v.status }}</fc-status-badge>
+  }
+  <ng-container fcPageActions>
+    <a fc-button variant="secondary" [routerLink]="listRoute()">{{
+      'INTEGRATION_ORDERS.DETAIL.BACK' | t
+    }}</a>
+    @if (!unavailable()) {
+      <button
+        fc-button
+        variant="secondary"
+        type="button"
+        [loading]="read.isLoading()"
+        (click)="reload()"
+      >
+        {{ 'INTEGRATION_ORDERS.REFRESH' | t }}
+      </button>
+    }
+  </ng-container>
+</fc-page-header>
+
+@if (unavailable()) {
+  <section class="gone" role="alert" aria-labelledby="gone-title">
+    <h2 id="gone-title">{{ 'INTEGRATION_ORDERS.DETAIL.GONE_TITLE' | t }}</h2>
+    <p>{{ 'INTEGRATION_ORDERS.DETAIL.GONE' | t }}</p>
+    <a fc-button variant="primary" [routerLink]="listRoute()">{{
+      'INTEGRATION_ORDERS.DETAIL.BACK' | t
+    }}</a>
+  </section>
+} @else if (read.error()) {
+  <fc-error-state
+    [title]="'INTEGRATION_ORDERS.DETAIL.LOAD_ERROR' | t"
+    [message]="errorMessage()"
+    [requestId]="loadError()?.requestId ?? null"
+    (retry)="reload()"
+  />
+} @else if (view(); as v) {
+  <section class="card" aria-labelledby="head-title">
+    <h2 id="head-title">{{ 'INTEGRATION_ORDERS.DETAIL.HEAD' | t }}</h2>
+    <dl>
+      <div>
+        <dt>{{ 'INTEGRATION_ORDERS.COLUMN.STATUS' | t }}</dt>
+        <dd>
+          <fc-status-badge [tone]="v.tone">{{ v.status }}</fc-status-badge>
+        </dd>
+      </div>
+      <div>
+        <dt>{{ 'INTEGRATION_ORDERS.COLUMN.TYPE' | t }}</dt>
+        <dd>{{ v.type }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'INTEGRATION_ORDERS.COLUMN.PLACE' | t }}</dt>
+        <dd>{{ v.order.placeName ?? dash }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'INTEGRATION_ORDERS.COLUMN.PROVIDER' | t }}</dt>
+        <dd>{{ v.order.provider ?? dash }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'INTEGRATION_ORDERS.COLUMN.REFERENCE' | t }}</dt>
+        <dd>{{ v.order.reference ?? dash }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'INTEGRATION_ORDERS.DETAIL.STORE_ORDER_ID' | t }}</dt>
+        <dd>{{ v.order.storeOrderId ?? dash }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'INTEGRATION_ORDERS.DETAIL.PRICE_LIST' | t }}</dt>
+        <dd>{{ v.order.priceListId ?? dash }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'INTEGRATION_ORDERS.COLUMN.DATE' | t }}</dt>
+        <dd>{{ v.inserted }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'INTEGRATION_ORDERS.DETAIL.PREPAID' | t }}</dt>
+        <dd>{{ v.prepaid }}</dd>
+      </div>
+    </dl>
+    @if (v.order.note !== null && v.order.note !== '') {
+      <div class="note">
+        <h3>{{ 'INTEGRATION_ORDERS.DETAIL.NOTE' | t }}</h3>
+        <p>{{ v.order.note }}</p>
+      </div>
+    }
+  </section>
+
+  <section class="card" aria-labelledby="customer-title">
+    <h2 id="customer-title">{{ 'INTEGRATION_ORDERS.DETAIL.CUSTOMER' | t }}</h2>
+    @if (v.order.customer; as customer) {
+      <dl>
+        <div>
+          <dt>{{ 'INTEGRATION_ORDERS.CUSTOMER.NAME' | t }}</dt>
+          <dd>{{ customer.name ?? dash }}</dd>
+        </div>
+        <div>
+          <dt>{{ 'INTEGRATION_ORDERS.CUSTOMER.TELEPHONE' | t }}</dt>
+          <dd>{{ customer.telephone ?? dash }}</dd>
+        </div>
+        <div>
+          <dt>{{ 'INTEGRATION_ORDERS.CUSTOMER.EMAIL' | t }}</dt>
+          <dd>{{ customer.email ?? dash }}</dd>
+        </div>
+        <div>
+          <dt>{{ 'INTEGRATION_ORDERS.CUSTOMER.ADDRESS' | t }}</dt>
+          <dd>{{ customer.address ?? dash }}</dd>
+        </div>
+        <div>
+          <dt>{{ 'INTEGRATION_ORDERS.CUSTOMER.FIDELITY' | t }}</dt>
+          <dd>{{ customer.fidelityCode ?? dash }}</dd>
+        </div>
+      </dl>
+    } @else {
+      <p class="muted">{{ 'INTEGRATION_ORDERS.DETAIL.NO_CUSTOMER' | t }}</p>
+    }
+  </section>
+
+  <section class="card" aria-labelledby="delivery-title">
+    <h2 id="delivery-title">{{ 'INTEGRATION_ORDERS.DETAIL.DELIVERY' | t }}</h2>
+    <dl>
+      <div>
+        <dt>{{ 'INTEGRATION_ORDERS.DELIVERY.DATE' | t }}</dt>
+        <dd>{{ v.delivery }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'INTEGRATION_ORDERS.DELIVERY.TABLE' | t }}</dt>
+        <dd>{{ v.order.tableId ?? dash }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'INTEGRATION_ORDERS.DELIVERY.TYPE' | t }}</dt>
+        <dd>{{ v.order.deliveryType ?? dash }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'INTEGRATION_ORDERS.DELIVERY.PROVIDER' | t }}</dt>
+        <dd>{{ v.order.deliveryProvider ?? dash }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'INTEGRATION_ORDERS.DELIVERY.PROVIDED_BY' | t }}</dt>
+        <dd>{{ v.order.providedProvider ?? dash }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'INTEGRATION_ORDERS.DELIVERY.REFERENCE' | t }}</dt>
+        <dd>{{ v.order.deliveryProviderReference ?? dash }}</dd>
+      </div>
+    </dl>
+  </section>
+
+  <section class="card" aria-labelledby="lines-title">
+    <h2 id="lines-title">{{ 'INTEGRATION_ORDERS.DETAIL.LINES' | t }}</h2>
+    @if (v.hiddenLines > 0) {
+      <p class="notice" role="status">
+        {{
+          'INTEGRATION_ORDERS.DETAIL.LINES_TRUNCATED'
+            | t: { shown: v.order.products.length, total: v.order.itemsCount }
+        }}
+      </p>
+    }
+    <fc-data-table
+      [caption]="'INTEGRATION_ORDERS.DETAIL.LINES' | t"
+      [columns]="lineColumns()"
+      [rows]="v.lines"
+      [rowKey]="rowKey"
+      [rowHeader]="'name'"
+      [loading]="read.isLoading()"
+      [emptyTitle]="'INTEGRATION_ORDERS.DETAIL.NO_LINES' | t"
+      [emptyMessage]="'INTEGRATION_ORDERS.DETAIL.NO_LINES_MESSAGE' | t"
+    >
+      <ng-template fcCell="name" let-row>{{ row.name }}</ng-template>
+      <ng-template fcCell="variants" let-row>
+        @for (text of row.variants; track $index) {
+          <p class="variant">{{ text }}</p>
+        } @empty {
+          {{ dash }}
+        }
+      </ng-template>
+    </fc-data-table>
+  </section>
+
+  <section class="card" aria-labelledby="totals-title">
+    <h2 id="totals-title">{{ 'INTEGRATION_ORDERS.DETAIL.TOTALS' | t }}</h2>
+    <dl>
+      <div>
+        <dt>{{ 'INTEGRATION_ORDERS.DETAIL.GROSS' | t }}</dt>
+        <dd>{{ v.gross }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'INTEGRATION_ORDERS.DETAIL.DISCOUNT' | t }}</dt>
+        <dd>{{ v.discount }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'INTEGRATION_ORDERS.COLUMN.TOTAL' | t }}</dt>
+        <dd class="total">{{ v.total }}</dd>
+      </div>
+    </dl>
+    <p class="muted">{{ 'INTEGRATION_ORDERS.DETAIL.TOTAL_NOTE' | t }}</p>
+  </section>
+
+  <section class="card" aria-labelledby="payments-title">
+    <h2 id="payments-title">{{ 'INTEGRATION_ORDERS.DETAIL.PAYMENTS' | t }}</h2>
+    <fc-data-table
+      [caption]="'INTEGRATION_ORDERS.DETAIL.PAYMENTS' | t"
+      [columns]="paymentColumns()"
+      [rows]="v.payments"
+      [rowKey]="rowKey"
+      [loading]="read.isLoading()"
+      [emptyTitle]="'INTEGRATION_ORDERS.DETAIL.NO_PAYMENTS' | t"
+      [emptyMessage]="'INTEGRATION_ORDERS.DETAIL.NO_PAYMENTS_MESSAGE' | t"
+    />
+    <dl>
+      <div>
+        <dt>{{ 'INTEGRATION_ORDERS.DETAIL.PAID' | t }}</dt>
+        <dd class="total">{{ v.paid }}</dd>
+      </div>
+    </dl>
+  </section>
+
+  <section class="card" aria-labelledby="receipt-title">
+    <h2 id="receipt-title">{{ 'INTEGRATION_ORDERS.DETAIL.RECEIPT' | t }}</h2>
+    <dl>
+      <div>
+        <dt>{{ 'INTEGRATION_ORDERS.RECEIPT.RECEIVED_AT' | t }}</dt>
+        <dd>{{ v.received }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'INTEGRATION_ORDERS.RECEIPT.OUTCOME' | t }}</dt>
+        <dd>{{ v.outcome }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'INTEGRATION_ORDERS.RECEIPT.REASON' | t }}</dt>
+        <dd>{{ v.order.reason ?? dash }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'INTEGRATION_ORDERS.RECEIPT.UPDATED_AT' | t }}</dt>
+        <dd>{{ v.updated }}</dd>
+      </div>
+    </dl>
+  </section>
+} @else {
+  <p role="status">{{ 'COMMON.LOADING' | t }}</p>
+}

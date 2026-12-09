@@ -207,7 +207,6 @@ describe('StatsFilters', () => {
       expect(filters.reference()).toBe('previous');
       expect(filters.grain()).toBeNull();
       expect(filters.comparable()).toBe(false);
-      expect(filters.grainable()).toBe(false);
     });
 
     it.each([

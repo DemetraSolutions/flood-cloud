@@ -1,3 +1,4 @@
+import { provideRouter } from '@angular/router';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
@@ -58,8 +59,9 @@ async function render(profile: Partial<Profile> = {}, raw = false) {
           provideHttpClient(withInterceptors([apiBaseUrlInterceptor])),
           provideHttpClientTesting(),
           { provide: AppConfig, useValue: { apiBaseUrl: signal(API).asReadonly() } },
+          provideRouter([]),
         ]
-      : provideApiTesting(),
+      : [...provideApiTesting(), provideRouter([])],
   });
   vi.spyOn(TestBed.inject(I18nService), 't').mockImplementation((key, params) =>
     params === undefined ? key : `${key} ${JSON.stringify(params)}`,

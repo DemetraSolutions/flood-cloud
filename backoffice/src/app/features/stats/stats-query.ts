@@ -13,8 +13,11 @@ import {
   StatsCompareResponse,
 } from './stats-compare';
 import { StatsFilters, StatsReference } from './stats-filters';
-import { DayRange } from './stats-period';
+import { DayRange, Grain } from './stats-period';
+import { ServerViewSpec } from './stats-spec';
+import { StatsRequestGate } from './stats-request-gate';
 import { StatsProgress, statsStream } from './stats-stream';
+import { AnyViewResponse, isViewResponse, viewAnswerOf, viewRequestOf } from './stats-views';
 import { StatsFilterBody, StatsQuery, StatsResponse } from './stats.types';
 
 /**
@@ -54,32 +57,58 @@ export function statsErrorKey(error: ApiError): string {
  * run in an injection context below the shell of the statistics, which provides
  * {@link StatsFilters}. See {@link injectStatsRequest} for what the request does while it runs.
  *
+ * A page the server computes (`server`, see {@link StatsViewSpec.server}) sends the view
+ * (`POST …/stats/views/stream`, see {@link viewRequestOf}) instead of the questions, which it
+ * ignores (the view carries the answers of the queries itself when it is asked for them, also
+ * with a reference: one request, never two); the answer is a {@link AnyViewResponse}.
+ *
  * @param queries The questions, `null` while the page is not ready to ask them. Keep it a
  *   `computed`: a new array is a new request.
  * @param filterBody The filters to send, `null` while they are not valid; the filters of the
  *   section by default (a page that fixes its own period gives its own).
  * @param reference What to compare the period with, `null` (the default) for a plain query.
+ * @param server The view of the server the page asks for, `null` (the default) for a page that sends questions.
+ * @param grain The granularity the page is read at, for a view that takes it (by day by default).
  */
 export function injectStatsQuery(
   queries: () => readonly StatsQuery[] | null,
   filterBody?: () => StatsFilterBody | null,
   reference: () => StatsReference | null = () => null,
+  server: () => ServerViewSpec | null = () => null,
+  grain: () => Grain = () => 'day',
 ) {
   const filters = inject(StatsFilters);
-  return injectStatsRequest<StatsResponse | StatsCompareResponse>(
-    () => (reference() === null ? 'stats/query/stream' : 'stats/compare/stream'),
+  return injectStatsRequest<StatsResponse | StatsCompareResponse | AnyViewResponse>(
+    () => {
+      if (server() !== null) {
+        return 'stats/views/stream';
+      }
+      return reference() === null ? 'stats/query/stream' : 'stats/compare/stream';
+    },
     () => {
       const body = (filterBody ?? filters.body)();
+      const view = server();
+      if (body === null) {
+        return null;
+      }
+      if (view !== null) {
+        return viewRequestOf(view, body, reference(), grain());
+      }
       const asked = queries();
       const compared = reference();
-      if (body === null || asked === null || asked.length === 0) {
+      if (asked === null || asked.length === 0) {
         return null;
       }
       return compared === null
         ? { ...body, queries: asked }
         : compareRequestOf(body, compared, liftedQueries(asked));
     },
-    (answer) => (isCompareResponse(answer) ? answer.meta.b.period : answer.meta.period),
+    (answer) => {
+      if (isViewResponse(answer)) {
+        return viewAnswerOf(answer).meta.period;
+      }
+      return isCompareResponse(answer) ? answer.meta.b.period : answer.meta.period;
+    },
   );
 }
 
@@ -97,6 +126,8 @@ export function injectStatsQuery(
  * - While the answer is computed `progress` says how far the server is (`null` before its first
  *   line); `cancel` stops the request, the page then shows that the extraction was cancelled and
  *   `reload` (or any change of the body) starts it again.
+ * - At most two answers are read at the same time over the whole backoffice: the others wait their
+ *   turn showing the extraction as running (see {@link StatsRequestGate}).
  * - With `period`, the days the server resolved for the period are published to the filter bar,
  *   and cleared while a new answer is awaited.
  *
@@ -113,6 +144,7 @@ export function injectStatsRequest<T>(
   const i18n = inject(I18nService);
   const um = inject(UmMode);
   const http = inject(HttpClient);
+  const gate = inject(StatsRequestGate);
   const lastProgress = signal<StatsProgress | null>(null);
   const request = computed(() => {
     // The elevated mode is the server's, but a change of it asks for the answer again.
@@ -130,20 +162,25 @@ export function injectStatsRequest<T>(
   const read = rxResource({
     params: () => (cancelled() ? undefined : request()),
     stream: ({ params }) =>
-      defer(() => {
-        lastProgress.set(null);
-        return statsStream(http, params.url, params.body, 'result');
-      }).pipe(
-        tap((step) => {
-          if (step.type === 'progress') {
-            lastProgress.set({ done: step.done, total: step.total });
-          }
-        }),
-        filter((step) => step.type === 'result'),
-        // The answer carries the group it was read for: after a change of group the previous
-        // one is never shown (the personal data of the CRM must not outlive its group).
-        map((step) => ({ groupId: params.groupId, data: step.data as T })),
-      ),
+      // The cards of a page each read their own answer: they take turns (see StatsRequestGate).
+      gate
+        .queued(
+          defer(() => {
+            lastProgress.set(null);
+            return statsStream(http, params.url, params.body, 'result');
+          }),
+        )
+        .pipe(
+          tap((step) => {
+            if (step.type === 'progress') {
+              lastProgress.set({ done: step.done, total: step.total });
+            }
+          }),
+          filter((step) => step.type === 'result'),
+          // The answer carries the group it was read for: after a change of group the previous
+          // one is never shown (the personal data of the CRM must not outlive its group).
+          map((step) => ({ groupId: params.groupId, data: step.data as T })),
+        ),
   });
   const failure = computed(() => apiErrorOf(read.error()));
   const response = computed(() => {

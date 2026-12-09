@@ -20,3 +20,4 @@ Dockerfile
 **/secrets/
 k8s
 out.txt
+public/manual

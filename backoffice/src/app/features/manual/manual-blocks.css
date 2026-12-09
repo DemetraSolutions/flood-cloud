@@ -1,0 +1,167 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-inline-size: 0;
+}
+
+p,
+ul,
+ol,
+figure {
+  margin: 0;
+}
+
+p {
+  line-height: var(--line-height-base);
+  overflow-wrap: anywhere;
+}
+
+h2,
+h3,
+h4 {
+  margin: var(--space-3) 0 0;
+  line-height: var(--line-height-tight);
+  letter-spacing: var(--letter-spacing-heading);
+  /* Room above the section when the URL fragment scrolls it into view. */
+  scroll-margin-block-start: var(--space-5);
+}
+
+h2 {
+  font-size: var(--font-size-xl);
+}
+
+h3 {
+  font-size: var(--font-size-lg);
+}
+
+h4 {
+  font-size: var(--font-size-md);
+}
+
+h2:focus-visible,
+h3:focus-visible,
+h4:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus);
+  outline-offset: var(--focus-ring-offset);
+  border-radius: var(--radius-sm);
+}
+
+ul,
+ol {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-inline-start: var(--space-5);
+}
+
+li {
+  line-height: var(--line-height-base);
+}
+
+/* Blocks inside a list item or a callout sit tighter than those of the chapter. */
+li > fc-manual-blocks,
+.callout > fc-manual-blocks {
+  gap: var(--space-2);
+}
+
+pre {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  overflow-x: auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-muted);
+}
+
+pre code {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-sm);
+  white-space: pre;
+}
+
+pre:focus-visible,
+.table-scroll:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus);
+  outline-offset: var(--focus-ring-offset);
+}
+
+.table-scroll {
+  overflow-x: auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+table {
+  inline-size: 100%;
+  border-collapse: collapse;
+  font-size: var(--font-size-sm);
+}
+
+th,
+td {
+  padding: var(--space-2) var(--space-3);
+  text-align: start;
+  vertical-align: top;
+  border-block-end: 1px solid var(--color-border);
+}
+
+th {
+  background: var(--color-surface-muted);
+  font-weight: var(--font-weight-bold);
+  white-space: nowrap;
+}
+
+tbody tr:last-child td {
+  border-block-end: 0;
+}
+
+.callout {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-inline-start: 4px solid var(--color-primary);
+  border-radius: var(--radius-md);
+  background: var(--color-primary-soft);
+  color: var(--color-on-primary-soft);
+}
+
+.callout[data-kind='tip'] {
+  border-color: var(--color-success);
+  background: var(--color-success-soft);
+  color: var(--color-on-success-soft);
+}
+
+.callout[data-kind='warning'] {
+  border-color: var(--color-warning);
+  background: var(--color-warning-soft);
+  color: var(--color-on-warning-soft);
+}
+
+.callout-title {
+  font-weight: var(--font-weight-bold);
+}
+
+/* Links inside a callout take the text color of the callout. */
+.callout {
+  --manual-link-color: currentColor;
+}
+
+figure {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+img {
+  max-inline-size: 100%;
+  block-size: auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+figcaption {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}

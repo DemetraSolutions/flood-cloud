@@ -1,0 +1,22 @@
+:host {
+  display: contents;
+}
+
+a {
+  color: var(--manual-link-color, var(--color-primary));
+  text-underline-offset: 0.2em;
+}
+
+a:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus);
+  outline-offset: var(--focus-ring-offset);
+  border-radius: var(--radius-sm);
+}
+
+code {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  padding: 0.1em 0.35em;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-muted);
+}

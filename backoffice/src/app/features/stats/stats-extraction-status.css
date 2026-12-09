@@ -1,0 +1,93 @@
+:host {
+  display: block;
+}
+
+.wait,
+.cancelled {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.cancelled {
+  align-items: center;
+  padding: var(--space-4);
+  text-align: center;
+}
+
+p {
+  margin: 0;
+}
+
+.line {
+  font-weight: var(--font-weight-medium);
+}
+
+/* The digits keep their width: the text does not jump every second. */
+.time,
+.blocks {
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* A decorative separator between the sentence and the clock. */
+.clock::before {
+  content: ' · ';
+}
+
+.blocks,
+.hint {
+  font-size: var(--font-size-sm);
+}
+
+.hint {
+  color: var(--color-text-muted);
+}
+
+progress {
+  inline-size: 100%;
+  accent-color: var(--color-primary);
+}
+
+/* What will come: the card does not jump when the content arrives. */
+.skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  inline-size: 100%;
+}
+
+.skeleton span {
+  display: block;
+  block-size: 1rem;
+  border-radius: var(--radius-sm);
+  background: var(--glass-hover);
+  animation: pulse var(--duration-slow) ease-in-out infinite;
+}
+
+.skeleton span:nth-child(2) {
+  inline-size: 85%;
+}
+
+.skeleton span:last-child {
+  inline-size: 60%;
+}
+
+.compact {
+  min-block-size: 2rem;
+  padding: 0 var(--space-3);
+  font-size: var(--font-size-sm);
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.5;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton span {
+    animation: none;
+  }
+}

@@ -1,5 +1,6 @@
 import { ObjectId } from 'mongodb';
 import type { Document } from 'mongodb';
+import type { UserLabels } from '../auth/internal-token.ts';
 import type { ReadOnlyDb } from '../db/clusters.ts';
 import { OBJECT_ID_PATTERN } from '../db/names.ts';
 import { HttpError } from '../http/errors.ts';
@@ -280,7 +281,7 @@ export async function loadBundleCosts(db: ReadOnlyDb, options: ReadOptions): Pro
 
 /** What the answer needs of the users of the group: their names (never of a hidden user) and who is hidden in the statistics. */
 export interface UserReference {
-  /** Label by user id (hex text): "surname name" when one of them is set, else the user name. */
+  /** Label by user id (hex text): "surname name" when one of them is set, else the user name (only the user name when the token asks for `userName`). */
   readonly names: ReadonlyMap<string, string>;
   /** Users with `hiddenInStats`. */
   readonly hidden: ReadonlySet<string>;
@@ -291,6 +292,9 @@ export interface UserReference {
  * `permissions.hiddenInStats` is the residue of the old form of the setting, used only while `settings.hiddenInStats` is missing.
  */
 export const USER_PROJECTION: Readonly<Record<string, 1>> = Object.freeze({ _id: 1, name: 1, surname: 1, userName: 1, 'settings.hiddenInStats': 1, 'permissions.hiddenInStats': 1 });
+
+/** The projection of the users for a way of naming them: with `userName` the personal name and surname are not even read from the database. */
+const NAMED_USER_PROJECTION: Readonly<Record<string, 1>> = Object.freeze({ _id: 1, userName: 1, 'settings.hiddenInStats': 1, 'permissions.hiddenInStats': 1 });
 
 const ENCRYPTED = new RegExp(ENCRYPTED_TEXT_PATTERN);
 
@@ -306,9 +310,10 @@ function personal(raw: unknown): string | null {
  * @param groupId The group id from the token.
  * @param userIds User ids as hex text (an entry that is not an id is ignored).
  * @param options Time limit and cancellation.
+ * @param labels How a user is named: `full` ("surname name" when one of them is set, else the user name) or `userName` (only the user name, absent when the user has none).
  * @returns The label of each user found and the users that are hidden in the statistics.
  */
-export async function loadUsers(common: ReadOnlyDb, groupId: string, userIds: readonly string[], options: ReadOptions): Promise<UserReference> {
+export async function loadUsers(common: ReadOnlyDb, groupId: string, userIds: readonly string[], options: ReadOptions, labels: UserLabels): Promise<UserReference> {
   const ids = [...new Set(userIds)].filter((id) => OBJECT_ID_PATTERN.test(id)).map((id) => ObjectId.createFromHexString(id));
   const names = new Map<string, string>();
   const hidden = new Set<string>();
@@ -317,11 +322,12 @@ export async function loadUsers(common: ReadOnlyDb, groupId: string, userIds: re
   }
   const found = await common
     .collection('users')
-    .find({ groupId: ObjectId.createFromHexString(groupId), _id: { $in: ids } }, { projection: { ...USER_PROJECTION }, limit: ids.length, maxTimeMS: options.maxTimeMs, signal: options.signal })
+    .find({ groupId: ObjectId.createFromHexString(groupId), _id: { $in: ids } }, { projection: { ...(labels === 'full' ? USER_PROJECTION : NAMED_USER_PROJECTION) }, limit: ids.length, maxTimeMS: options.maxTimeMs, signal: options.signal })
     .toArray();
   for (const user of found) {
     const id = (user['_id'] as ObjectId).toHexString();
-    const full = cleanLabel([personal(user['surname']), personal(user['name'])].filter((part) => part !== null).join(' '));
+    // `userName`: the name of the person is never read into the label
+    const full = labels === 'full' ? cleanLabel([personal(user['surname']), personal(user['name'])].filter((part) => part !== null).join(' ')) : null;
     const label = full ?? personal(user['userName']);
     const settings = (user['settings'] as Document | undefined) ?? {};
     const residue = ((user['permissions'] as Document | undefined) ?? {})['hiddenInStats'];

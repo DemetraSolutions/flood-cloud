@@ -1,0 +1,59 @@
+<form class="filters" role="search" novalidate (submit)="$event.preventDefault()">
+  <fc-text-field
+    type="date"
+    [label]="'DOCUMENTS.FILTER.FROM' | t"
+    [value]="from() ?? ''"
+    [error]="periodError()"
+    (valueChange)="choose('from', $event)"
+  />
+  <fc-text-field
+    type="date"
+    [label]="'DOCUMENTS.FILTER.TO' | t"
+    [value]="to() ?? ''"
+    (valueChange)="choose('to', $event)"
+  />
+  @if (companyOptions(); as companies) {
+    <fc-select
+      [label]="'DOCUMENTS.FILTER.COMPANY' | t"
+      [placeholder]="'DOCUMENTS.FILTER.ALL_COMPANIES' | t"
+      [options]="companies"
+      [value]="value('companyId')"
+      (valueChange)="choose('companyId', $event)"
+    />
+  }
+  <fc-select
+    [label]="'DOCUMENTS.FILTER.PLACE' | t"
+    [placeholder]="'DOCUMENTS.FILTER.ALL_PLACES' | t"
+    [options]="placeOptions()"
+    [value]="value('placeId')"
+    (valueChange)="choose('placeId', $event)"
+  />
+  @if (has('userId')) {
+    @if (operatorOptions(); as operators) {
+      <fc-select
+        [label]="'SALES.RECEIPTS.FILTER.OPERATOR' | t"
+        [placeholder]="'SALES.RECEIPTS.FILTER.ALL_OPERATORS' | t"
+        [options]="operators"
+        [value]="value('userId')"
+        (valueChange)="choose('userId', $event)"
+      />
+    }
+  }
+  @if (stateName(); as state) {
+    <fc-select
+      [label]="'POS.FILTER.STATE' | t"
+      [placeholder]="'POS.FILTER.ALL_STATES' | t"
+      [options]="stateOptions()"
+      [value]="value(state)"
+      (valueChange)="choose(state, $event)"
+    />
+  }
+  @if (has('supplierId')) {
+    <fc-text-field
+      [label]="'POS.FILTER.SUPPLIER' | t"
+      [hint]="'POS.FILTER.SUPPLIER_HINT' | t"
+      [value]="supplierDraft()"
+      (valueChange)="typeSupplier($event)"
+    />
+  }
+</form>

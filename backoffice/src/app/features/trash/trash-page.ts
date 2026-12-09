@@ -7,20 +7,22 @@ import { TabItem, TabList } from '../../shared/ui/tab-list/tab-list';
 import { CrossGroupFilterChange, CrossGroupFilters } from '../groups/cross-group-filters';
 import { TrashTab } from './trash-tab';
 import { READ_PERMISSION, TRASH_KINDS, TrashKind } from './trash.types';
+import { PageHeader } from '../../shared/ui/page-header/page-header';
 
 const OBJECT_ID = /^[0-9a-f]{24}$/;
 
 /**
  * Trash of a group (`/groups/:groupId/trash`) or, for a PSA or dealer with no working group, of
  * every group in their scope (`/trash`, route data `scope: 'all'`: `groupId` and `dealerId` are
- * then query filters shared by the tabs). A tab for the companies, places and users and, with
- * `groups:trash`, one for the groups of the platform.
+ * then query filters shared by the tabs). A tab for the companies, places and users, one for the
+ * products and contacts of the group and, in the cross-group trash only, with `groups:trash`, one
+ * for the groups of the platform.
  * A tab is offered only with its read permission. The tab, the search and the pagination live
  * in the URL (changing tab starts from the first page without a search).
  */
 @Component({
   selector: 'fc-trash-page',
-  imports: [CrossGroupFilters, TabList, TPipe, TrashTab],
+  imports: [PageHeader, CrossGroupFilters, TabList, TPipe, TrashTab],
   templateUrl: './trash-page.html',
   styleUrl: './trash-page.css',
 })
@@ -56,12 +58,13 @@ export class TrashPage {
       : undefined;
   });
 
-  // The products and the contacts are managed by group: the cross-group trash has no tab for them.
+  // The products and the contacts are managed by group: the cross-group trash has no tab for them;
+  // the deleted groups only make sense across groups: the trash of a group has no tab for them.
   private readonly kinds = computed(() =>
     TRASH_KINDS.filter(
       (kind) =>
         this.session.can(READ_PERMISSION[kind]) &&
-        !(this.isAll() && (kind === 'products' || kind === 'contacts')),
+        (this.isAll() ? kind !== 'products' && kind !== 'contacts' : kind !== 'groups'),
     ),
   );
   protected readonly tabs = computed<TabItem[]>(() =>

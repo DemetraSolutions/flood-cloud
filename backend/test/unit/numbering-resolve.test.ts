@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_TIME_ZONE, fiscalYearOf, numberingBase, resolvePrefixSuffix } from '../../src/modules/document-numbering/numbering.resolve.ts';
+import { DEFAULT_TIME_ZONE, fiscalYearOf, localDay, numberingBase, resolvePrefixSuffix } from '../../src/modules/document-numbering/numbering.resolve.ts';
 
 describe('the sectional of the documents', () => {
   const company = { invoicesPS: 'suffix', invoicesPSValues: [{ name: 'A', cash: false }, { name: 'B', cash: true }, { name: 'C', cash: true }] };
@@ -88,5 +88,17 @@ describe('the fiscal year of a document', () => {
 
   it('puts a year before the common era below the supported ones', () => {
     assert.throws(() => fiscalYearOf(new Date(Date.UTC(-100, 5, 1)), 'UTC'), RangeError);
+  });
+});
+
+describe('the day of a date in a time zone', () => {
+  it('reads the calendar day of the point of sale, falls back to Rome for a time zone that does not exist, and refuses an invalid date', () => {
+    const late = new Date('2026-12-31T23:30:00Z');
+    assert.equal(localDay(late, 'Europe/Rome'), '2027-01-01');
+    assert.equal(localDay(late, 'America/New_York'), '2026-12-31');
+    assert.equal(localDay(late, 'Not/AZone'), '2027-01-01');
+    assert.equal(localDay(late, 42), '2027-01-01');
+    assert.throws(() => localDay(new Date(NaN), 'Europe/Rome'), RangeError);
+    assert.throws(() => localDay('2026-01-01' as unknown as Date, 'Europe/Rome'), RangeError);
   });
 });

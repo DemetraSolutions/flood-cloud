@@ -1,0 +1,82 @@
+<fc-page-header [heading]="'RECEIPTS_INVOICES.TITLE' | t" helpId="documents-receipts-invoices">
+  <ng-container fcPageActions>
+    <button fc-button variant="secondary" type="button" [loading]="report.isLoading()" (click)="refresh()">
+      {{ 'DOCUMENTS.REFRESH' | t }}
+    </button>
+    <button fc-button variant="secondary" type="button" [disabled]="downloads.busy()" (click)="downloadXlsx()">
+      {{ 'RECEIPTS_INVOICES.DOWNLOAD_XLSX' | t }}
+    </button>
+  </ng-container>
+</fc-page-header>
+<p class="hint">{{ 'RECEIPTS_INVOICES.HINT' | t }}</p>
+
+<section class="panel">
+  <form class="filters" role="search" novalidate (submit)="$event.preventDefault()">
+    <fc-text-field
+      type="month"
+      [label]="'RECEIPTS_INVOICES.FILTER.MONTH' | t"
+      [hint]="'RECEIPTS_INVOICES.FILTER.MONTH_HINT' | t"
+      [value]="shownMonth()"
+      (valueChange)="choose('month', $event)"
+    />
+    @if (companyOptions(); as companies) {
+      <fc-select
+        [label]="'DOCUMENTS.FILTER.COMPANY' | t"
+        [placeholder]="'DOCUMENTS.FILTER.ALL_COMPANIES' | t"
+        [options]="companies"
+        [value]="filters()['companyId'] ?? ''"
+        (valueChange)="choose('companyId', $event)"
+      />
+    }
+    <fc-select
+      [label]="'DOCUMENTS.FILTER.PLACE' | t"
+      [placeholder]="'DOCUMENTS.FILTER.ALL_PLACES' | t"
+      [options]="placeOptions()"
+      [value]="filters()['placeId'] ?? ''"
+      (valueChange)="choose('placeId', $event)"
+    />
+  </form>
+  @if (downloads.failure(); as message) {
+    <p class="failure" role="alert">{{ message }}</p>
+  }
+  @if (downloads.busy()) {
+    <p class="hint" role="status">{{ 'DOCUMENTS.DOWNLOADING' | t }}</p>
+  }
+</section>
+
+@if (report.error()) {
+  <fc-error-state
+    [title]="'RECEIPTS_INVOICES.LOAD_ERROR' | t"
+    [message]="errorMessage()"
+    [requestId]="loadError()?.requestId ?? null"
+    (retry)="refresh()"
+  />
+} @else if (data(); as result) {
+  @let t = summaryOf(result.totals);
+  <section class="panel" aria-labelledby="totals-title">
+    <h2 id="totals-title">{{ 'RECEIPTS_INVOICES.TOTALS' | t }}</h2>
+    <dl class="totals">
+      <div><dt>{{ 'RECEIPTS_INVOICES.SUMMARY.NET' | t }}</dt><dd>{{ t.net }}</dd></div>
+      <div><dt>{{ 'RECEIPTS_INVOICES.SUMMARY.INVOICES' | t }}</dt><dd>{{ t.invoices }}</dd></div>
+      <div><dt>{{ 'RECEIPTS_INVOICES.SUMMARY.CREDIT_NOTES' | t }}</dt><dd>{{ t.creditNotes }}</dd></div>
+      <div><dt>{{ 'RECEIPTS_INVOICES.SUMMARY.INVOICED_RECEIPTS' | t }}</dt><dd>{{ t.invoicedReceipts }}</dd></div>
+      <div class="combined"><dt>{{ 'RECEIPTS_INVOICES.SUMMARY.COMBINED' | t }}</dt><dd>{{ t.combined }}</dd></div>
+    </dl>
+    <p class="hint">{{ 'RECEIPTS_INVOICES.FORMULA' | t }}</p>
+    @if (result.anomalyCount > 0) {
+      <p class="notice" role="note">{{ 'RECEIPTS_INVOICES.ANOMALY_NOTICE' | t: { count: result.anomalyCount } }}</p>
+    }
+  </section>
+
+  @if (result.places.length === 0) {
+    <fc-empty-state [title]="'RECEIPTS_INVOICES.EMPTY' | t" [message]="'RECEIPTS_INVOICES.EMPTY_MESSAGE' | t" />
+  } @else {
+    @for (place of result.places; track place.placeId ?? 'none') {
+      <fc-place-report [place]="place" [currency]="currency()" />
+    }
+  }
+
+  <fc-anomalies-panel [anomalies]="result.anomalies" [count]="result.anomalyCount" [places]="result.places" [currency]="currency()" />
+} @else {
+  <fc-skeleton [lines]="6" />
+}

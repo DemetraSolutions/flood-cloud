@@ -538,6 +538,24 @@ describe('products: list', () => {
   const ids = (reply: Awaited<ReturnType<typeof call>>) => reply.body.data.map((item: { id: string }) => item.id);
   const names = (reply: Awaited<ReturnType<typeof call>>) => reply.body.data.map((item: { name: string | null }) => item.name);
 
+  it('searches the exact code a supplier gives a product, within the perimeter, and the hit carries the generic flag', async () => {
+    await reset();
+    const supplier = new ObjectId();
+    const otherSupplier = new ObjectId();
+    const first = await seed({ name: { it: 'Primo' }, generic: true, suppliers: [{ id: supplier, code: 'SUP-1' }] });
+    const second = await seed({ name: { it: 'Secondo' }, suppliers: [{ id: otherSupplier.toHexString(), code: 'SUP-1' }, { id: supplier, code: 'SUP-2' }] });
+    await seed({ name: { it: 'Cestinato' }, trash: true, suppliers: [{ id: supplier, code: 'SUP-1' }] });
+    const listed = (query: string) => call(sa(), 'GET', `${base()}${query}`);
+    assert.deepEqual(ids(await listed('?q=SUP-1&sort=name')), [first, second].map(hex));
+    assert.deepEqual(ids(await listed(`?q=SUP-1&supplierId=${hex(supplier)}`)), [hex(first)]);
+    assert.deepEqual(ids(await listed(`?q=SUP-1&supplierId=${hex(otherSupplier)}`)), [hex(second)]);
+    assert.deepEqual(ids(await listed(`?q=SUP-2&supplierId=${hex(otherSupplier)}`)), []);
+    assert.deepEqual(ids(await listed('?q=sup-1')), []);
+    assert.deepEqual(ids(await listed('?q=SUP')), []);
+    const hits = (await listed('?q=SUP-1&sort=name')).body.data as { id: string; generic: boolean }[];
+    assert.deepEqual(hits.map((hit) => hit.generic), [true, false]);
+  });
+
   it('lists the families, with the filters, the search, the order and the cursor', async () => {
     await reset();
     const category = new ObjectId();
@@ -587,7 +605,7 @@ describe('products: list', () => {
     assert.equal(failure(await listed('?sort=price')).status, 422);
     assert.equal(failure(await listed('?categoryId=x')).status, 422);
     // A row is compact: never the whole document.
-    assert.deepEqual(Object.keys(first.body.data[0]).sort(), ['categoryIds', 'code', 'editable', 'enabled', 'family', 'id', 'lastSupplierId', 'lastSupplierName', 'name', 'placeEditable', 'price', 'stock', 'trashed', 'trashedAt', 'type', 'updatedAt']);
+    assert.deepEqual(Object.keys(first.body.data[0]).sort(), ['categoryIds', 'code', 'editable', 'enabled', 'family', 'generic', 'id', 'lastSupplierId', 'lastSupplierName', 'name', 'placeEditable', 'price', 'stock', 'trashed', 'trashedAt', 'type', 'updatedAt']);
   });
 
   it('shows the stock, the composite mark and the price of the default price list', async () => {

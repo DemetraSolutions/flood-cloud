@@ -26,7 +26,7 @@ import {
   crmUrl,
 } from '../../../testing/crm';
 import { signIn } from '../../../testing/session';
-import { fakeChartRuntime, statsStreamText } from '../../../testing/stats';
+import { answerGuides, fakeChartRuntime, statsStreamText } from '../../../testing/stats';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { ReferenceStore } from '../../core/reference/reference-store';
 import { CrmBirthdays } from './crm-birthdays';
@@ -207,6 +207,7 @@ describe('CRM route', () => {
         .forEach((request) =>
           request.flush({ data: request.request.url.endsWith('rule-catalog') ? crmCatalog() : [] }),
         );
+      answerGuides();
       backend().verify();
     },
   );

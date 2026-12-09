@@ -1,0 +1,92 @@
+@for (block of blocks(); track $index) {
+  @let kind = block.type;
+  @switch (kind) {
+    @case ('heading') {
+      @switch (block.level) {
+        @case (2) {
+          <h2 [id]="block.id" tabindex="-1">
+            <fc-manual-inlines [inlines]="block.inlines" /><fc-manual-anchor [heading]="block" />
+          </h2>
+        }
+        @case (3) {
+          <h3 [id]="block.id" tabindex="-1">
+            <fc-manual-inlines [inlines]="block.inlines" /><fc-manual-anchor [heading]="block" />
+          </h3>
+        }
+        @case (4) {
+          <h4 [id]="block.id" tabindex="-1">
+            <fc-manual-inlines [inlines]="block.inlines" /><fc-manual-anchor [heading]="block" />
+          </h4>
+        }
+        @default never;
+      }
+    }
+    @case ('paragraph') {
+      <p><fc-manual-inlines [inlines]="block.inlines" /></p>
+    }
+    @case ('list') {
+      @if (block.ordered) {
+        <ol>
+          @for (item of block.items; track $index) {
+            <li><fc-manual-blocks [blocks]="item" /></li>
+          }
+        </ol>
+      } @else {
+        <ul>
+          @for (item of block.items; track $index) {
+            <li><fc-manual-blocks [blocks]="item" /></li>
+          }
+        </ul>
+      }
+    }
+    @case ('code') {
+      <pre tabindex="0"><code>{{ block.text }}</code></pre>
+    }
+    @case ('table') {
+      <div class="table-scroll" role="region" tabindex="0" [attr.aria-label]="'MANUAL.TABLE' | t">
+        <table>
+          <thead>
+            <tr>
+              @for (cell of block.header; track $index) {
+                <th scope="col" [style.text-align]="block.align[$index]">
+                  <fc-manual-inlines [inlines]="cell" />
+                </th>
+              }
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of block.rows; track $index) {
+              <tr>
+                @for (cell of row; track $index) {
+                  <td [style.text-align]="block.align[$index]">
+                    <fc-manual-inlines [inlines]="cell" />
+                  </td>
+                }
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+    @case ('callout') {
+      <div
+        class="callout"
+        role="note"
+        [attr.data-kind]="block.kind"
+        [attr.aria-label]="calloutKey(block.kind) | t"
+      >
+        <p class="callout-title" aria-hidden="true">{{ calloutKey(block.kind) | t }}</p>
+        <fc-manual-blocks [blocks]="block.blocks" />
+      </div>
+    }
+    @case ('image') {
+      <figure>
+        <img [src]="imageUrl(block.src)" [alt]="block.alt" loading="lazy" />
+        @if (block.caption) {
+          <figcaption>{{ block.caption }}</figcaption>
+        }
+      </figure>
+    }
+    @default never;
+  }
+}

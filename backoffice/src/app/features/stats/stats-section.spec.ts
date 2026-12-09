@@ -1,11 +1,24 @@
-import { Component, signal } from '@angular/core';
+import { Component, Provider, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { fakeChartRuntime, statsResult } from '../../../testing/stats';
 import { StatsCatalog } from './categories/stats-catalog';
 import { I18nService } from '../../core/i18n/i18n.service';
+import { StatsExportApi } from './stats-export-api';
+import { StatsFilters } from './stats-filters';
 import { StatsFormat } from './stats-format';
+import { StatsGuides } from './stats-guides';
 import { StatsSection } from './stats-section';
+import { StatsComparison } from './stats-compare';
 import { StatsSection as Spec } from './stats-spec';
+import {
+  AbcResult,
+  BalanceResult,
+  DailyResult,
+  GrowthResult,
+  HeatResult,
+  MarginsResult,
+  ShareResult,
+} from './stats-views';
 import { OTHERS, StatsResult, StatsRow } from './stats.types';
 
 @Component({
@@ -16,16 +29,51 @@ import { OTHERS, StatsResult, StatsRow } from './stats.types';
     [loading]="loading()"
     [startHour]="startHour()"
     [days]="days()"
+    [timezone]="timezone()"
+    [places]="places()"
+    [comparison]="comparison()"
+    [cancelled]="cancelled()"
+    [error]="error()"
+    [requestId]="requestId()"
+    [exportable]="exportable()"
+    [exporting]="exporting()"
+    [comparing]="comparing()"
+    [placeName]="placeName()"
+    [subtitle]="subtitle()"
+    [model]="model()"
+    [announce]="announce()"
+    [grainable]="grainable()"
+    [choice]="choice()"
     (open)="opened.push($event)"
+    (export)="events.push('export')"
+    (choiceChange)="events.push('choice:' + $event)"
+    (cancel)="events.push('cancel')"
+    (retry)="events.push('retry')"
   />`,
 })
 class Host {
   readonly spec = signal<Spec>({ kind: 'kpi', id: 'x', title: 'TITLE', query: 'q', measures: [] });
   readonly results = signal<Readonly<Record<string, StatsResult>> | null>(null);
+  readonly model = signal<unknown>(null);
   readonly loading = signal(false);
   readonly startHour = signal<string | null>(null);
   readonly days = signal<{ from: string; to: string } | null>(null);
+  readonly timezone = signal<string | null>('Europe/Rome');
+  readonly places = signal<number | null>(null);
+  readonly comparison = signal<StatsComparison | null>(null);
+  readonly cancelled = signal(false);
+  readonly error = signal<string | null>(null);
+  readonly requestId = signal<string | null>(null);
+  readonly exportable = signal(false);
+  readonly exporting = signal(false);
+  readonly comparing = signal(true);
+  readonly placeName = signal<string | null>(null);
+  readonly subtitle = signal<string | null>(null);
+  readonly announce = signal(true);
+  readonly grainable = signal(false);
+  readonly choice = signal<string | null>(null);
   readonly opened: string[] = [];
+  readonly events: string[] = [];
 }
 
 const FORMAT = {
@@ -38,12 +86,52 @@ const FORMAT = {
   money: (value: number) => `€${value}`,
   quantity: (value: number) => `#${value}`,
   percent: (value: number) => `${Math.round(value * 100)}%`,
+  time: (instant: string, timezone: string) => `${instant}@${timezone}`,
+  range: (range: { from: string; to: string }) => `${range.from}..${range.to}`,
+  weekdayDay: (day: string) => `wd(${day})`,
+  decimalSeparator: () => ',',
 };
 
-function render(spec: Spec, results: Record<string, StatsResult> | null = null) {
+/** The filters of the section: the granularity and the comparison the cards can change. */
+function fakeFilters() {
+  const grain = signal<'day' | 'week' | 'month' | null>(null);
+  return {
+    grain,
+    setGrain: vi.fn((value: 'day' | 'week' | 'month' | null) => grain.set(value)),
+    setComparison: vi.fn(),
+  };
+}
+
+function render(
+  spec: Spec,
+  results: Record<string, StatsResult> | null = null,
+  providers: Provider[] = [],
+  model: unknown = null,
+) {
   const charts = fakeChartRuntime();
+  const filters = fakeFilters();
+  const saved: { text: string; type: string; name: string }[] = [];
   TestBed.configureTestingModule({
-    providers: [charts.provider, { provide: StatsFormat, useValue: FORMAT }],
+    providers: [
+      charts.provider,
+      { provide: StatsFormat, useValue: FORMAT },
+      { provide: StatsFilters, useValue: filters },
+      {
+        provide: StatsExportApi,
+        useValue: {
+          saveText: (text: string, type: string, name: string) => saved.push({ text, type, name }),
+        },
+      },
+      ...providers,
+      {
+        provide: StatsGuides,
+        useValue: {
+          load: () => undefined,
+          guide: (id: string) =>
+            id === 'x.guide' ? { id, title: 'Guida', text: 'Testo', related: [] } : undefined,
+        },
+      },
+    ],
   });
   vi.spyOn(TestBed.inject(I18nService), 't').mockImplementation((key, params) =>
     params === undefined ? key : `${key} ${JSON.stringify(params)}`,
@@ -51,12 +139,15 @@ function render(spec: Spec, results: Record<string, StatsResult> | null = null) 
   const fixture = TestBed.createComponent(Host);
   fixture.componentInstance.spec.set(spec);
   fixture.componentInstance.results.set(results);
+  fixture.componentInstance.model.set(model);
   fixture.detectChanges();
   const root = fixture.nativeElement as HTMLElement;
   return {
     fixture,
     host: fixture.componentInstance,
     root,
+    filters,
+    saved,
     /** The rows of the table of the chart (always in the page for screen readers). */
     chartRows: () =>
       [...root.querySelectorAll('fc-chart tbody tr')].map((row) =>
@@ -77,6 +168,12 @@ function render(spec: Spec, results: Record<string, StatsResult> | null = null) 
 afterEach(() => {
   vi.unstubAllGlobals();
 });
+
+/** While the extraction runs the card shows it, and keeps its data (hidden). */
+function expectWaiting(root: HTMLElement) {
+  expect(root.querySelector('fc-stats-extraction-status')).not.toBeNull();
+  expect(root.querySelector<HTMLElement>('.data')!.hidden).toBe(true);
+}
 
 const TABLE: Spec = {
   kind: 'table',
@@ -152,13 +249,16 @@ describe('StatsSection, a table', () => {
     expect(plain.root.querySelector('fc-stats-table')).not.toBeNull();
   });
 
-  it('is empty before there is an answer, and shows its loading state', () => {
+  it('is empty before there is an answer, and shows the extraction while it runs', () => {
     const { host, fixture, root } = render(TABLE);
     expect(root.querySelector('fc-stats-table fc-empty-state')).not.toBeNull();
+    expect(root.querySelector('fc-stats-extraction-status')).toBeNull();
+    expect(root.querySelector<HTMLElement>('.data')!.hidden).toBe(false);
     host.loading.set(true);
     fixture.detectChanges();
-    expect(root.querySelector('fc-stats-table fc-skeleton')).not.toBeNull();
-    expect(root.querySelector('fc-chart fc-skeleton')).not.toBeNull();
+    expectWaiting(root);
+    expect(root.querySelector('fc-stats-table')).not.toBeNull();
+    expect(root.querySelector('fc-chart')).not.toBeNull();
   });
 
   it('starts a chart by hour at the opening of the store and fills the 24 hours', () => {
@@ -268,6 +368,116 @@ describe('StatsSection, a table with columns from another query', () => {
   });
 });
 
+describe('StatsSection, a table with columns summed from another query', () => {
+  const SUMMED: Spec = {
+    ...TABLE,
+    columns: ['place', 'salesCount', 'averageTicket', 'revenue'],
+    join: {
+      query: 'types',
+      dimension: 'place',
+      measures: ['salesCount', 'averageTicket'],
+      title: 'TYPES',
+      sum: true,
+    },
+  };
+
+  it('sums the rows of each store exactly and computes the ticket over the sums, the totals too', () => {
+    const { tableRows, footer } = render(SUMMED, {
+      places: statsResult(
+        [
+          { place: 'p1', revenue: 30.3 },
+          { place: 'p2', revenue: 10 },
+          { place: null, revenue: 2 },
+        ],
+        { revenue: 42.3 },
+      ),
+      types: statsResult(
+        [
+          { place: 'p1', placeLabel: 'Roma', salesCount: 1, averageTicket: 10.1, revenue: 10.1 },
+          { place: 'p1', placeLabel: 'Roma', salesCount: 2, averageTicket: 10.1, revenue: 20.2 },
+          { place: null, salesCount: 1, averageTicket: 2, revenue: 2 },
+          { place: 'p9', salesCount: 2, averageTicket: 8, revenue: 16 },
+        ],
+        { salesCount: 6, averageTicket: 1, revenue: 61.5 },
+      ),
+    });
+    // A store the other query lacks has nothing; a store only the other query has is left out.
+    expect(tableRows()).toEqual([
+      ['place=p1', 'salesCount:3', 'averageTicket:10.1', 'revenue:30.3', '72%'],
+      ['place=p2', 'salesCount:0', 'averageTicket:0', 'revenue:10', '24%'],
+      ['place=', 'salesCount:1', 'averageTicket:2', 'revenue:2', '5%'],
+    ]);
+    expect(footer()).toEqual([
+      'STATS.TOTAL',
+      'salesCount:6',
+      'averageTicket:10.25',
+      'revenue:42.3',
+      '100%',
+    ]);
+  });
+
+  it('sums only the counts when the ticket is not asked, and has no ticket over no sale', () => {
+    const { tableRows, footer } = render(
+      {
+        ...SUMMED,
+        columns: ['place', 'salesCount', 'revenue'],
+        join: { ...SUMMED.join!, measures: ['salesCount'] },
+      },
+      {
+        places: statsResult([{ place: 'p1', revenue: 5 }], { revenue: 5 }),
+        types: statsResult(
+          [
+            { place: 'p1', salesCount: 1 },
+            { place: 'p1', salesCount: 1 },
+          ],
+          { salesCount: 2 },
+        ),
+      },
+    );
+    expect(tableRows()).toEqual([['place=p1', 'salesCount:2', 'revenue:5', '100%']]);
+    expect(footer()).toEqual(['STATS.TOTAL', 'salesCount:2', 'revenue:5', '100%']);
+    TestBed.resetTestingModule();
+    const none = render(SUMMED, {
+      places: statsResult([{ place: 'p1', revenue: 0 }], { revenue: 0 }),
+      types: statsResult([], {}),
+    });
+    expect(none.footer()).toEqual([
+      'STATS.TOTAL',
+      'salesCount:0',
+      'averageTicket:0',
+      'revenue:0',
+      '–',
+    ]);
+  });
+});
+
+describe('StatsSection, a note on a row', () => {
+  const METHODS: Spec = {
+    ...TABLE,
+    columns: ['paymentChannel', 'paymentAmount'],
+    query: 'methods',
+    rowNote: { value: 'unpaid', note: 'UNPAID' },
+  };
+
+  it('says what a row is when the table has it, and nothing when it has not', () => {
+    const { root } = render(METHODS, {
+      methods: statsResult(
+        [
+          { paymentChannel: 'cash', paymentAmount: 10 },
+          { paymentChannel: 'unpaid', paymentAmount: 3 },
+        ],
+        { paymentAmount: 13 },
+      ),
+    });
+    expect([...root.querySelectorAll('.note')].map((note) => note.textContent)).toEqual(['UNPAID']);
+    TestBed.resetTestingModule();
+    const without = render(METHODS, {
+      methods: statsResult([{ paymentChannel: 'cash', paymentAmount: 10 }], { paymentAmount: 10 }),
+    });
+    expect(without.root.querySelector('.note')).toBeNull();
+  });
+});
+
 describe('StatsSection, a summary', () => {
   const SUMMARY: Spec = {
     kind: 'summary',
@@ -347,12 +557,11 @@ describe('StatsSection, big numbers', () => {
     ]);
   });
 
-  it('shows a skeleton while loading', () => {
+  it('shows the extraction while it runs', () => {
     const { root, host, fixture } = render(KPI);
     host.loading.set(true);
     fixture.detectChanges();
-    expect(root.querySelector('dl')).toBeNull();
-    expect(root.querySelector('fc-skeleton')).not.toBeNull();
+    expectWaiting(root);
   });
 
   it('does not draw a table or a chart', () => {
@@ -488,7 +697,7 @@ describe('StatsSection, a pivot', () => {
     ]);
   });
 
-  it('is empty without rows, with no note when there is none, and shows its loading state', () => {
+  it('is empty without rows, with no note when there is none, and shows the extraction while it runs', () => {
     const { root, host, fixture } = render(
       { ...PIVOT, note: undefined },
       { q: statsResult([], {}) },
@@ -497,7 +706,7 @@ describe('StatsSection, a pivot', () => {
     expect(root.querySelector('fc-stats-table fc-empty-state')).not.toBeNull();
     host.loading.set(true);
     fixture.detectChanges();
-    expect(root.querySelector('fc-stats-table fc-skeleton')).not.toBeNull();
+    expectWaiting(root);
     TestBed.resetTestingModule();
     expect(render(PIVOT).root.querySelector('fc-stats-table fc-empty-state')).not.toBeNull();
   });
@@ -529,57 +738,121 @@ describe('StatsSection, a heat map', () => {
     query: 'q',
     measures: ['revenue', 'salesCount'],
   };
-  const RESULTS = {
-    q: statsResult(
-      [
-        { weekday: 1, hour: 5, revenue: 10, salesCount: 2 },
-        { weekday: 7, hour: 0, revenue: 4, salesCount: 1 },
-      ],
-      {},
-    ),
-  };
+  // what the view weekdayHourHeat derives from a sale at 05:00 on Monday and one at 00:00 on Sunday:
+  // the hours with data are the ones from 00:00 to 05:00
+  const grid = (monday: number, sunday: number) =>
+    Array.from({ length: 7 }, (_, weekday) =>
+      Array.from({ length: 6 }, (_, hour) =>
+        weekday === 0 && hour === 5 ? monday : weekday === 6 && hour === 0 ? sunday : null,
+      ),
+    );
+  const MODEL = {
+    weekdays: [1, 2, 3, 4, 5, 6, 7],
+    hours: [0, 1, 2, 3, 4, 5],
+    cells: { revenue: grid(10, 4), salesCount: grid(2, 1) },
+  } as unknown as HeatResult;
 
-  it('draws a row per weekday, Monday first, and the 24 hours from the opening', () => {
-    const { host, fixture, chartRows, root } = render(HEAT, RESULTS);
-    host.startHour.set('05:00');
-    fixture.detectChanges();
-    expect(root.querySelector('fc-chart')).not.toBeNull();
+  it('draws a row per weekday, Monday first, and the hours with data, a cell without data empty', () => {
+    const { chartRows, root } = render(HEAT, null, [], MODEL);
     expect(
       [...root.querySelectorAll('fc-chart thead th')].map((h) => h.textContent!.trim()),
     ).toEqual(['CHART.CATEGORY', ...[1, 2, 3, 4, 5, 6, 7].map((day) => `weekday=${day}`)]);
     const rows = chartRows();
-    expect(rows).toHaveLength(24);
-    expect(rows[0]).toEqual(['hour=5', 'revenue:10', ...Array(5).fill('revenue:0'), 'revenue:0']);
-    expect(rows[19]).toEqual(['hour=0', ...Array(6).fill('revenue:0'), 'revenue:4']);
+    // From 00:00 (after the longest stretch with no data, 06:00 to 23:00) to 05:00.
+    expect(rows).toHaveLength(6);
+    expect(rows[0]).toEqual(['hour=0', ...Array(6).fill('–'), 'revenue:4']);
+    expect(rows[5]).toEqual(['hour=5', 'revenue:10', ...Array(6).fill('–')]);
   });
 
-  it('starts at midnight while the opening is not known, and draws the measure the user picks', () => {
-    const { fixture, chartRows, root } = render(HEAT, RESULTS);
-    expect(chartRows()[0][0]).toBe('hour=0');
-    const select = root.querySelector<HTMLSelectElement>('fc-select select')!;
+  it('draws the measure the user picks in the actions, and tells the page', () => {
+    const { fixture, chartRows, root, host } = render(HEAT, null, [], MODEL);
+    const control = root.querySelector('.actions .stats-control')!;
+    expect(control.textContent).toContain('STATS.HEATMAP.MEASURE');
+    const select = control.querySelector('select')!;
     expect([...select.options].map((option) => option.value)).toEqual(['revenue', 'salesCount']);
     expect(select.value).toBe('revenue');
     select.value = 'salesCount';
     select.dispatchEvent(new Event('change'));
     fixture.detectChanges();
-    expect(chartRows()[0]).toEqual(['hour=0', ...Array(6).fill('salesCount:0'), 'salesCount:1']);
+    expect(chartRows()[5]).toEqual(['hour=5', 'salesCount:2', ...Array(6).fill('–')]);
+    expect(host.events).toEqual(['choice:salesCount']);
+  });
+
+  it('draws the measure the page keeps, its first one for a measure it does not have', () => {
+    const { fixture, chartRows, host, root } = render(HEAT, null, [], MODEL);
+    host.choice.set('salesCount');
+    fixture.detectChanges();
+    expect(chartRows()[5]).toEqual(['hour=5', 'salesCount:2', ...Array(6).fill('–')]);
+    expect(root.querySelector<HTMLSelectElement>('.stats-control select')!.value).toBe(
+      'salesCount',
+    );
+    host.choice.set('covers');
+    fixture.detectChanges();
+    expect(chartRows()[5][1]).toBe('revenue:10');
+  });
+
+  describe('the days read', () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      // 20 November, 00:30 in Rome (still the 19th in UTC).
+      vi.setSystemTime(new Date('2026-11-19T23:30:00Z'));
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('says when the period has too few days for each weekday to be read more than once', () => {
+      const { fixture, host, root } = render(HEAT, null, [], MODEL);
+      const notes = () => [...root.querySelectorAll('.note')].map((note) => note.textContent);
+      expect(notes()).toEqual([]);
+      host.days.set({ from: '2026-11-01', to: '2026-11-07' });
+      fixture.detectChanges();
+      expect(notes()).toEqual(['STATS.HEATMAP.FEW_DAYS {"days":7}']);
+      host.days.set({ from: '2026-11-01', to: '2026-11-14' });
+      fixture.detectChanges();
+      expect(notes()).toEqual([]);
+    });
+
+    it('counts only the days of a period in progress that have begun, in the time zone of the answer', () => {
+      const { fixture, host, root } = render(HEAT, null, [], MODEL);
+      const notes = () => [...root.querySelectorAll('.note')].map((note) => note.textContent);
+      host.days.set({ from: '2026-11-10', to: '2026-12-31' });
+      fixture.detectChanges();
+      expect(notes()).toEqual(['STATS.HEATMAP.FEW_DAYS {"days":11}']);
+      host.timezone.set('UTC');
+      fixture.detectChanges();
+      expect(notes()).toEqual(['STATS.HEATMAP.FEW_DAYS {"days":10}']);
+      // A period that has not begun has no data to warn about, nor does an answer without a time zone.
+      host.days.set({ from: '2026-12-01', to: '2026-12-31' });
+      fixture.detectChanges();
+      expect(notes()).toEqual([]);
+      host.days.set({ from: '2026-11-10', to: '2026-12-31' });
+      host.timezone.set(null);
+      fixture.detectChanges();
+      expect(notes()).toEqual([]);
+    });
   });
 
   it('offers no picker for a single measure, and shows no drawing without rows', () => {
-    const { root } = render({ ...HEAT, measures: ['revenue'] }, RESULTS);
-    expect(root.querySelector('fc-select')).toBeNull();
+    const { root } = render({ ...HEAT, measures: ['revenue'] as const }, null, [], MODEL);
+    expect(root.querySelector('.stats-control')).toBeNull();
     TestBed.resetTestingModule();
-    const empty = render(HEAT, { q: statsResult([], {}) });
+    const empty = render(HEAT, null, [], {
+      weekdays: [1, 2, 3, 4, 5, 6, 7],
+      hours: [],
+      cells: { revenue: grid(0, 0).map(() => []) },
+    });
     expect(empty.root.querySelector('fc-chart fc-empty-state')).not.toBeNull();
     TestBed.resetTestingModule();
     expect(render(HEAT).root.querySelector('fc-chart fc-empty-state')).not.toBeNull();
   });
 
-  it('shows the loading state of the chart', () => {
-    const { host, fixture, root } = render(HEAT, RESULTS);
+  it('keeps the chart, hidden, while the extraction runs', () => {
+    const { host, fixture, root } = render(HEAT, null, [], MODEL);
     host.loading.set(true);
     fixture.detectChanges();
-    expect(root.querySelector('fc-chart fc-skeleton')).not.toBeNull();
+    expectWaiting(root);
+    expect(root.querySelector('fc-chart')).not.toBeNull();
   });
 });
 
@@ -741,6 +1014,8 @@ describe('StatsSection, the tree of the categories', () => {
       providers: [
         charts.provider,
         { provide: StatsFormat, useValue: FORMAT },
+        { provide: StatsFilters, useValue: fakeFilters() },
+        { provide: StatsExportApi, useValue: {} },
         {
           provide: StatsCatalog,
           useValue: {
@@ -876,16 +1151,19 @@ describe('StatsSection, customers', () => {
       expect(values(root)).toEqual(['#2', '€200', '€20']);
     });
 
-    it('shows dashes for what the rows cannot tell, and a skeleton while loading', () => {
+    it('shows dashes for what the rows cannot tell, and the extraction while it runs', () => {
       const { root, host, fixture } = render(FIGURES, {
         distinct: statsResult([], { customersCount: 2 }),
         customers: statsResult(ROWS.slice(1), { salesCount: 100, revenue: 1000 }, true),
       });
-      expect(values(root)).toEqual(['#2', '–', '–']);
+      expect(values(root)).toEqual([
+        '#2',
+        '–STATS.CARD.NOT_AVAILABLE',
+        '–STATS.CARD.NOT_AVAILABLE',
+      ]);
       host.loading.set(true);
       fixture.detectChanges();
-      expect(root.querySelector('fc-skeleton')).not.toBeNull();
-      expect(root.querySelector('dl')).toBeNull();
+      expectWaiting(root);
     });
   });
 });
@@ -900,27 +1178,43 @@ describe('StatsSection, the balance of the games', () => {
     soldTypes: 'soldTypes',
     query: 'wins',
   };
-  const RESULTS = {
-    soldTypes: statsResult([
-      { productType: 'games', lineRevenue: 500 },
-      { productType: 'tobaccos', lineRevenue: 2000 },
-    ]),
-    sold: statsResult([
-      { productType: 'games', product: 'g1', lineRevenue: 300 },
-      { productType: 'tobaccos', product: 't1', lineRevenue: 2000 },
-      { productType: 'games', product: 'g2', lineRevenue: 200 },
-    ]),
-    wins: statsResult(
-      [
-        { winProduct: 'g1', winsCount: 2, winsAmount: 40 },
-        { winProduct: null, winsCount: 1, winsAmount: 10 },
-      ],
-      { winsCount: 3, winsAmount: 50 },
-    ),
+  // what the view gamesBalance derives (the service makes the sums and the lines)
+  const MODEL: BalanceResult = {
+    lines: [
+      {
+        key: 'g1',
+        product: { product: 'g1' },
+        winProduct: { winProduct: 'g1' },
+        soldAmount: 300,
+        winsCount: 2,
+        winsAmount: 40,
+      },
+      {
+        key: 'g2',
+        product: { product: 'g2' },
+        winProduct: null,
+        soldAmount: 200,
+        winsCount: 0,
+        winsAmount: 0,
+      },
+      {
+        key: '__none__',
+        product: null,
+        winProduct: { winProduct: null },
+        soldAmount: 0,
+        winsCount: 1,
+        winsAmount: 10,
+      },
+    ],
+    soldTotal: 500,
+    winsCountTotal: 3,
+    winsAmountTotal: 50,
+    soldTruncated: false,
+    winsTruncated: false,
   };
 
   it('has a row per game with what it sold, paid and the balance, the winnings with no game last, and the totals', () => {
-    const { root, tableRows, footer } = render(BALANCE, RESULTS);
+    const { root, tableRows, footer } = render(BALANCE, null, [], MODEL);
     expect(root.querySelector('.note')!.textContent).toBe('NOTE');
     expect([...root.querySelectorAll('fc-stats-table thead th')].map((h) => h.textContent)).toEqual(
       [
@@ -941,14 +1235,23 @@ describe('StatsSection, the balance of the games', () => {
   });
 
   it('names a game that only has winnings from them, and says when the sold rows were cut', () => {
-    const { root, tableRows } = render(
-      { ...BALANCE, note: undefined },
-      {
-        ...RESULTS,
-        sold: statsResult([], {}, true),
-        wins: statsResult([{ winProduct: 'g9', winsCount: 1, winsAmount: 5 }], {}),
-      },
-    );
+    const { root, tableRows } = render({ ...BALANCE, note: undefined }, null, [], {
+      lines: [
+        {
+          key: 'g9',
+          product: null,
+          winProduct: { winProduct: 'g9' },
+          soldAmount: 0,
+          winsCount: 1,
+          winsAmount: 5,
+        },
+      ],
+      soldTotal: 0,
+      winsCountTotal: 0,
+      winsAmountTotal: 0,
+      soldTruncated: true,
+      winsTruncated: false,
+    });
     expect(root.querySelector('.note')!.textContent).toBe('STATS.SECTION.WINS_CUT');
     expect(tableRows()).toEqual([['winProduct=g9', '€0', '#1', '€5', '€-5']]);
   });
@@ -978,10 +1281,21 @@ describe('StatsSection, a moving average on a series by day', () => {
     ]),
   };
 
-  it('adds the trailing average of 7 calendar days after the first 6 days of the period, a missing day counting as 0', () => {
-    const { host, fixture, chartRows, root } = render(DAILY, RESULTS);
-    host.days.set({ from: '2026-11-01', to: '2026-11-09' });
-    fixture.detectChanges();
+  // what the view salesByDay derives: the average of each day (the service counts a missing day as 0)
+  const MODEL = {
+    measure: 'revenue',
+    window: 7,
+    period: { from: '2026-11-01', to: '2026-11-09' },
+    days: [
+      { day: '2026-11-01', value: 7, average: null },
+      { day: '2026-11-06', value: 7, average: null },
+      { day: '2026-11-07', value: 14, average: 4 },
+      { day: '2026-11-09', value: 7, average: 4 },
+    ],
+  } as unknown as DailyResult;
+
+  it('draws the trailing average the server derived next to each day of the series', () => {
+    const { chartRows, root } = render(DAILY, RESULTS, [], MODEL);
     expect(
       [...root.querySelectorAll('fc-chart thead th')].map((h) => h.textContent!.trim()),
     ).toEqual(['CHART.CATEGORY', 'STATS.COLUMN.revenue', 'STATS.SERIES.MOVING_AVERAGE {"days":7}']);
@@ -993,21 +1307,25 @@ describe('StatsSection, a moving average on a series by day', () => {
     ]);
   });
 
-  it('starts at the first row while the period is not known', () => {
+  it('has an empty average before the answer of the view', () => {
     const { chartRows } = render(DAILY, RESULTS);
-    expect(chartRows().map((row) => row[2])).toEqual(['–', '–', 'revenue:4', 'revenue:4']);
+    expect(chartRows().map((row) => row[2])).toEqual(['–', '–', '–', '–']);
   });
 
   it('has none by week or month, nor on a chart that is not a line', () => {
     const week = render(
       { ...DAILY, columns: ['week', 'revenue'] },
       { daily: statsResult([{ week: '2026-11-02', revenue: 7 }]) },
+      [],
+      MODEL,
     );
     expect(week.chartRows()).toEqual([['week=2026-11-02', 'revenue:7']]);
     TestBed.resetTestingModule();
     const bars = render(
       { ...DAILY, chart: { kind: 'bar', measure: 'revenue', movingAverage: 7 } },
       RESULTS,
+      [],
+      MODEL,
     );
     expect(bars.chartRows()[0]).toHaveLength(2);
   });
@@ -1047,21 +1365,26 @@ describe('StatsSection, the mix over time', () => {
     id: 'mix',
     title: 'MIX',
     note: 'NOTE',
-    query: 'mix',
     time: 'day',
     dimension: 'paymentChannel',
     measure: 'paymentAmount',
   };
-  const RESULTS = {
-    mix: statsResult([
-      { day: '2026-11-01', paymentChannel: 'cash', paymentAmount: 10 },
-      { day: '2026-11-01', paymentChannel: 'electronic', paymentAmount: 30 },
-      { day: '2026-11-02', paymentChannel: 'cash', paymentAmount: 0 },
-    ]),
+  // what the view shareSeries derives (the shares are the ones of the service)
+  const MODEL: ShareResult = {
+    series: {
+      paymentChannel: {
+        times: ['2026-11-01', '2026-11-02'],
+        lines: [
+          { key: { paymentChannel: 'electronic' }, amounts: [30, 0], shares: [0.75, null] },
+          { key: { paymentChannel: 'cash' }, amounts: [10, 0], shares: [0.25, null] },
+        ],
+        cut: false,
+      },
+    },
   };
 
   it('draws the shares of each period with their amounts, and a gap where there is nothing to share', () => {
-    const { root, chartRows } = render(MIX, RESULTS);
+    const { root, chartRows } = render(MIX, null, [], MODEL);
     expect(root.querySelector('.note')!.textContent).toBe('NOTE');
     expect(
       [...root.querySelectorAll('fc-chart thead th')].map((h) => h.textContent!.trim()),
@@ -1074,17 +1397,23 @@ describe('StatsSection, the mix over time', () => {
   });
 
   it('says when rows beyond the limit are not in it, and shows the empty state without rows', () => {
-    const cut = render(MIX, { mix: { ...RESULTS.mix, truncated: true } });
+    const cut = render(MIX, null, [], {
+      series: { paymentChannel: { ...MODEL.series['paymentChannel']!, cut: true } },
+    });
     expect(cut.root.textContent).toContain('STATS.SERIES.CUT');
     TestBed.resetTestingModule();
     expect(render(MIX).root.querySelector('fc-chart fc-empty-state')).not.toBeNull();
+    TestBed.resetTestingModule();
+    const none = render(MIX, null, [], { series: { paymentChannel: null } });
+    expect(none.root.querySelector('fc-chart fc-empty-state')).not.toBeNull();
   });
 
-  it('shows the loading state of the chart', () => {
-    const { host, fixture, root } = render(MIX, RESULTS);
+  it('keeps the chart, hidden, while the extraction runs', () => {
+    const { host, fixture, root } = render(MIX, null, [], MODEL);
     host.loading.set(true);
     fixture.detectChanges();
-    expect(root.querySelector('fc-chart fc-skeleton')).not.toBeNull();
+    expectWaiting(root);
+    expect(root.querySelector('fc-chart')).not.toBeNull();
   });
 });
 
@@ -1094,20 +1423,31 @@ describe('StatsSection, the calendar of the days', () => {
     id: 'cal',
     title: 'CAL',
     note: 'NOTE',
-    query: 'daily',
     measure: 'revenue',
   };
-  const RESULTS = {
-    daily: statsResult([
-      { day: '2026-11-02', revenue: 20 },
-      { day: '2026-11-05', revenue: 5 },
-    ]),
-  };
+  // what the view salesByDay derives for 2 to 9 November, with a day with no row as 0
+  const day = (date: string, value: number) => ({ day: date, value });
+  const MODEL = {
+    measure: 'revenue',
+    window: 7,
+    period: { from: '2026-11-02', to: '2026-11-09' },
+    days: [],
+    calendar: {
+      weeks: ['2026-11-02', '2026-11-09'],
+      rows: [
+        [day('2026-11-02', 20), day('2026-11-09', 0)],
+        [day('2026-11-03', 0), null],
+        [day('2026-11-04', 0), null],
+        [day('2026-11-05', 5), null],
+        [day('2026-11-06', 0), null],
+        [day('2026-11-07', 0), null],
+        [day('2026-11-08', 0), null],
+      ],
+    },
+  } as DailyResult;
 
   it('draws the weeks by weekday, a day with no row as 0 and the days outside the period as empty', () => {
-    const { host, fixture, root, chartRows } = render(CALENDAR, RESULTS);
-    host.days.set({ from: '2026-11-02', to: '2026-11-09' });
-    fixture.detectChanges();
+    const { root, chartRows } = render(CALENDAR, null, [], MODEL);
     expect(root.querySelector('.note')!.textContent).toBe('NOTE');
     expect(
       [...root.querySelectorAll('fc-chart thead th')].map((h) => h.textContent!.trim()),
@@ -1127,15 +1467,490 @@ describe('StatsSection, the calendar of the days', () => {
     ]);
   });
 
-  it('is empty until the period and the rows are known', () => {
-    const { root } = render(CALENDAR, RESULTS);
+  it('is empty until the answer of the view is known', () => {
+    const { root } = render(CALENDAR);
     expect(root.querySelector('fc-chart fc-empty-state')).not.toBeNull();
   });
 
-  it('shows the loading state of the chart', () => {
-    const { host, fixture, root } = render(CALENDAR, RESULTS);
+  it('keeps the chart, hidden, while the extraction runs', () => {
+    const { host, fixture, root } = render(CALENDAR, null, [], MODEL);
     host.loading.set(true);
     fixture.detectChanges();
-    expect(root.querySelector('fc-chart fc-skeleton')).not.toBeNull();
+    expectWaiting(root);
+    expect(root.querySelector('fc-chart')).not.toBeNull();
+  });
+});
+
+describe('StatsSection, the guide of a block', () => {
+  const spec: Spec = {
+    kind: 'kpi',
+    id: 'x',
+    title: 'TITLE',
+    query: 'q',
+    measures: [],
+    guide: 'x.guide',
+  };
+
+  it('puts the info button in the corner of the title', () => {
+    const { root } = render(spec);
+    const top = root.querySelector('.top')!;
+    expect(top.querySelector('.heading h2')?.textContent).toBe('TITLE');
+    expect(top.querySelector('.info fc-stats-guide button')).not.toBeNull();
+  });
+
+  it('draws no guide for a block without one', () => {
+    expect(render({ ...spec, guide: undefined }).root.querySelector('fc-stats-guide')).toBeNull();
+  });
+
+  it('draws no button for a block whose guide is not there', () => {
+    expect(
+      render({ ...spec, guide: 'other' }).root.querySelector('fc-stats-guide button'),
+    ).toBeNull();
+  });
+});
+
+describe('StatsSection, the card', () => {
+  const SPEC: Spec = { kind: 'kpi', id: 'x', title: 'TITLE', query: 'q', measures: [] };
+
+  it('says which stores it represents', () => {
+    const { root, host, fixture } = render(SPEC);
+    const places = () => root.querySelector('.context .places')!.textContent!.trim();
+    expect(places()).toBe('STATS.CARD.ALL_PLACES');
+    host.places.set(1);
+    fixture.detectChanges();
+    expect(places()).toBe('STATS.CARD.ONE_PLACE');
+    host.places.set(3);
+    fixture.detectChanges();
+    expect(places()).toBe('STATS.CARD.PLACES {"count":3}');
+  });
+
+  it('says the period is partial when the comparison cut the day in progress', () => {
+    const { root, host, fixture } = render(SPEC);
+    expect(root.querySelector('.partial')).toBeNull();
+    const side = { timezone: 'Europe/Rome' } as StatsComparison['b'];
+    host.comparison.set({ a: side, b: side, queries: {} });
+    fixture.detectChanges();
+    expect(root.querySelector('.partial')).toBeNull();
+    host.comparison.set({ a: side, b: { ...side, cut: '2026-12-04T10:00:00Z' }, queries: {} });
+    fixture.detectChanges();
+    expect(root.querySelector('.partial')!.textContent).toBe(
+      'STATS.CARD.PARTIAL {"time":"2026-12-04T10:00:00Z@Europe/Rome"}',
+    );
+  });
+
+  it('offers its CSV, and passes up the export, the cancel and the retry of the page', () => {
+    const { root, host, fixture } = render(SPEC);
+    expect(root.querySelector('.actions button')).toBeNull();
+    host.exportable.set(true);
+    fixture.detectChanges();
+    root.querySelector<HTMLButtonElement>('.actions button')!.click();
+    host.exporting.set(true);
+    host.loading.set(true);
+    fixture.detectChanges();
+    expect(root.querySelector('.actions button')!.getAttribute('aria-busy')).toBe('true');
+    root.querySelector<HTMLButtonElement>('fc-stats-extraction-status button')!.click();
+    host.loading.set(false);
+    host.cancelled.set(true);
+    fixture.detectChanges();
+    expectWaiting(root);
+    root.querySelector<HTMLButtonElement>('fc-stats-extraction-status button')!.click();
+    expect(host.events).toEqual(['export', 'cancel', 'retry']);
+  });
+
+  it('shows a failure as the error of the card, with "Riprova"', () => {
+    const { root, host, fixture } = render(SPEC);
+    host.error.set('STATS.ERROR.BUSY');
+    host.requestId.set('req-1');
+    fixture.detectChanges();
+    const state = root.querySelector('.state')!;
+    expect(state.textContent).toContain('STATS.ERROR.BUSY');
+    expect(state.textContent).toContain('req-1');
+    expect(root.querySelector('.data')).toBeNull();
+    state.querySelector<HTMLButtonElement>('button')!.click();
+    expect(host.events).toEqual(['retry']);
+  });
+
+  it('tells the grid how wide its card is', () => {
+    const { root, host, fixture } = render(SPEC);
+    const card = () => root.querySelector('fc-widget-card')!;
+    expect(card().getAttribute('data-span')).toBe('full');
+    host.spec.set({ ...SPEC, span: 'half' });
+    fixture.detectChanges();
+    expect(card().getAttribute('data-span')).toBe('half');
+  });
+
+  it('has the subtitle the page gives, and names the one store the page reads', () => {
+    const { root, host, fixture } = render(SPEC);
+    expect(root.querySelector('.subtitle')).toBeNull();
+    host.subtitle.set('dal 01/11 al 30/11');
+    host.places.set(1);
+    host.placeName.set('Bar Centrale');
+    fixture.detectChanges();
+    expect(root.querySelector('.subtitle')!.textContent).toBe('dal 01/11 al 30/11');
+    expect(root.querySelector('.places')!.textContent!.trim()).toBe('Bar Centrale');
+  });
+
+  it('announces the extraction only when it is the first card of the page', () => {
+    const { root, host, fixture } = render(SPEC);
+    host.loading.set(true);
+    fixture.detectChanges();
+    expect(root.querySelector('fc-stats-extraction-status [role=status]')).not.toBeNull();
+    host.announce.set(false);
+    fixture.detectChanges();
+    expect(root.querySelector('fc-stats-extraction-status [role=status]')).toBeNull();
+    expect(root.querySelector('fc-stats-extraction-status')!.textContent).toContain(
+      'STATS.EXTRACTION.WAITING',
+    );
+  });
+
+  it('says when the answer of a table was cut at the limit', () => {
+    const { root } = render(TABLE, {
+      places: statsResult([{ place: 'p1', salesCount: 1, revenue: 1 }], {}, true),
+    });
+    expect(root.querySelector('.note')!.textContent).toBe('STATS.CARD.TRUNCATED');
+  });
+});
+
+describe('StatsSection, the controls of a series by time', () => {
+  const DAILY: Spec = {
+    kind: 'table',
+    id: 'daily',
+    title: 'DAILY',
+    query: 'daily',
+    columns: ['day', 'revenue'],
+    chart: { kind: 'line', measure: 'revenue' },
+  };
+
+  it('offers the granularity of the page, automatic first, and changes it', () => {
+    const { root, host, fixture, filters } = render(DAILY);
+    expect(root.querySelector('.stats-control')).toBeNull();
+    host.grainable.set(true);
+    fixture.detectChanges();
+    const select = root.querySelector<HTMLSelectElement>('.actions .stats-control select')!;
+    expect([...select.options].map((option) => [option.value, option.textContent!.trim()])).toEqual(
+      [
+        ['', 'STATS.FILTER.GRAIN_AUTO'],
+        ['day', 'STATS.FILTER.GRAIN_DAY'],
+        ['week', 'STATS.FILTER.GRAIN_WEEK'],
+        ['month', 'STATS.FILTER.GRAIN_MONTH'],
+      ],
+    );
+    expect(select.value).toBe('');
+    select.value = 'week';
+    select.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    expect(filters.setGrain).toHaveBeenLastCalledWith('week');
+    expect(select.value).toBe('week');
+    select.value = '';
+    select.dispatchEvent(new Event('change'));
+    expect(filters.setGrain).toHaveBeenLastCalledWith(null);
+  });
+});
+
+describe('StatsSection, the cards of the analyses', () => {
+  const product = (code: string, figures: Record<string, number | null>) => ({
+    product: code,
+    productCode: `#${code}`,
+    ...figures,
+  });
+  const cards = (root: HTMLElement) =>
+    [...root.querySelectorAll('fc-widget-card')].map((card) => [
+      card.querySelector('h2')!.textContent,
+      card.getAttribute('data-span'),
+      card.querySelector('.info fc-stats-guide') === null ? null : 'guide',
+    ]);
+  /** Presses "Esporta CSV" of the card at `index` and returns the lines of the file. */
+  const csv = (page: ReturnType<typeof render>, index: number) => {
+    page.root
+      .querySelectorAll('fc-widget-card')
+      [index]!.querySelector<HTMLButtonElement>('header .actions button')!
+      .click();
+    const file = page.saved.at(-1)!;
+    expect(file.type).toBe('text/csv;charset=utf-8');
+    return { name: file.name, lines: file.text.replace('\uFEFF', '').split('\r\n') };
+  };
+
+  it('draws the ABC analysis in three cards, with the measure among the actions of the first', () => {
+    const ABC: Spec = {
+      kind: 'abc',
+      id: 'abc',
+      title: 'ABC',
+      guide: 'x.guide',
+      note: 'ABC_NOTE',
+      measure: 'revenue',
+    };
+    const figures = (count: number, countShare: number, valueShare: number) => ({
+      count,
+      countShare,
+      valueShare,
+    });
+    const abc: AbcResult = {
+      measure: 'revenue',
+      valueMeasure: 'lineRevenue',
+      limits: { a: 80, b: 95 },
+      lines: [
+        {
+          key: product('a', {}),
+          value: 80,
+          share: 0.8,
+          cumulative: 0.8,
+          class: 'A',
+          others: false,
+        },
+        { key: product('b', {}), value: 20, share: 0.2, cumulative: 1, class: 'B', others: false },
+      ],
+      classes: { A: figures(1, 0.5, 0.8), B: figures(1, 0.5, 0.2), C: figures(0, 0, 0) },
+      truncated: false,
+      negatives: 0,
+      excluded: null,
+    };
+    const page = render(ABC, {}, [], abc);
+    const { root, host, fixture } = page;
+    expect(cards(root)).toEqual([
+      ['ABC', 'full', 'guide'],
+      ['STATS.ABC.PARETO_TITLE', 'full', 'guide'],
+      ['STATS.ABC.RANKING_TITLE', 'full', 'guide'],
+    ]);
+    // The note of the block is in its first card only.
+    expect([...root.querySelectorAll('.note')].map((note) => note.textContent)).toEqual([
+      'ABC_NOTE',
+    ]);
+    const select = root.querySelector<HTMLSelectElement>('.stats-control select')!;
+    expect([...select.options].map((option) => option.value)).toEqual([
+      'revenue',
+      'quantity',
+      'margin',
+    ]);
+    expect(select.value).toBe('revenue');
+    select.value = 'margin';
+    select.dispatchEvent(new Event('change'));
+    expect(host.events).toEqual(['choice:margin']);
+    host.days.set({ from: '2026-11-01', to: '2026-11-30' });
+    host.places.set(2);
+    fixture.detectChanges();
+    expect(csv(page, 0)).toEqual({
+      name: 'abc-2026-11-01_2026-11-30.csv',
+      lines: [
+        '"ABC"',
+        '"STATS.CARD.CSV_PERIOD";"2026-11-01..2026-11-30"',
+        '"STATS.FILTER.PLACES";"STATS.CARD.PLACES {""count"":2}"',
+        '',
+        '"ABC"',
+        '"STATS.ABC.CLASS_HEADER";"STATS.ABC.CSV.PRODUCTS";"STATS.ABC.CSV.PRODUCTS_SHARE";"STATS.ABC.CSV.MEASURE_SHARE {""name"":""STATS.ABC.MEASURE.revenue""}"',
+        '"A";1;50,00;80,00',
+        '"B";1;50,00;20,00',
+        '"C";0;0,00;0,00',
+        '',
+      ],
+    });
+    expect(csv(page, 1).lines.slice(4)).toEqual([
+      '"STATS.ABC.PARETO_TITLE"',
+      '"STATS.COLUMN.product";"STATS.ABC.MEASURE.revenue";"STATS.ABC.CUMULATIVE"',
+      '"product=a";80,00;80,00',
+      '"product=b";20,00;100,00',
+      '',
+    ]);
+    expect(csv(page, 2).lines.slice(5, 8)).toEqual([
+      '"STATS.COLUMN.productCode";"STATS.COLUMN.product";"STATS.ABC.MEASURE.revenue";"STATS.ABC.SHARE";"STATS.ABC.CUMULATIVE";"STATS.ABC.CLASS_HEADER"',
+      '"#a";"product=a";80,00;80,00;80,00;"A"',
+      '"#b";"product=b";20,00;20,00;100,00;"B"',
+    ]);
+  });
+
+  it('offers no CSV of the page before there is data, and none for the treemap', () => {
+    const ABC: Spec = {
+      kind: 'abc',
+      id: 'abc',
+      title: 'ABC',
+      note: 'N',
+      measure: 'revenue',
+    };
+    expect(render(ABC).root.querySelector('header .actions button')).toBeNull();
+    TestBed.resetTestingModule();
+    const treemap = render(
+      { kind: 'treemap', id: 't', title: 'T', note: 'N', query: 't' },
+      { t: statsResult([]) },
+      [{ provide: StatsCatalog, useValue: { nodes: () => [], loading: () => false } }],
+    );
+    treemap.host.exportable.set(true);
+    treemap.fixture.detectChanges();
+    expect(treemap.root.querySelector('header .actions button')).toBeNull();
+  });
+
+  it('draws the margins in three cards, the two tables side by side with their own guides', () => {
+    const margins: MarginsResult = {
+      points: [{ key: product('a', {}), revenue: 100, margin: 50, marginality: 0.5 }],
+      medianRevenue: 100,
+      medianMarginality: 0.5,
+      byMargin: [0],
+      toReview: [0],
+      excludedCount: 0,
+      excludedShare: null,
+      truncated: false,
+    };
+    const page = render(
+      { kind: 'margins', id: 'margins', title: 'MARGINS', note: 'N' },
+      {},
+      [],
+      margins,
+    );
+    expect(cards(page.root)).toEqual([
+      ['MARGINS', 'full', null],
+      ['STATS.MARGINS.REVIEW', 'half', 'guide'],
+      ['STATS.MARGINS.RANKING', 'half', 'guide'],
+    ]);
+    const row = '"#a";"product=a";100,00;50,00;50,00';
+    expect(csv(page, 0).lines.slice(4, 6)).toEqual([
+      '"STATS.COLUMN.productCode";"STATS.COLUMN.product";"STATS.COLUMN.lineRevenue";"STATS.COLUMN.marginAverage";"STATS.MARGINS.MARGINALITY"',
+      row,
+    ]);
+    expect(csv(page, 1).lines[5]).toBe(row);
+    expect(csv(page, 2).lines[5]).toBe(row);
+    // Without the period, the file has no line of it and its name no days.
+    expect(page.saved.at(-1)!.name).toBe('stats-margins-ranking.csv');
+  });
+
+  describe('the growth', () => {
+    const GROWTH: Spec = { kind: 'growth', id: 'growth', title: 'GROWTH', note: 'N' };
+    const row = (code: string, a: number, b: number, presence: 'both' | 'a' | 'b' = 'both') => ({
+      product: code,
+      productCode: `#${code}`,
+      values: { lineRevenue: { a, b, diff: b - a, pct: a === 0 ? null : ((b - a) / a) * 100 } },
+      presence,
+      others: false,
+    });
+    const RANKED: GrowthResult = {
+      growth: [row('up', 10, 30)],
+      decline: [row('down', 40, 10)],
+      truncated: { a: false, b: false },
+    };
+
+    it('draws the chart and the two tables, each on a row of its own (five columns scroll at half width), with their guides', () => {
+      const page = render(GROWTH, {}, [], RANKED);
+      expect(cards(page.root)).toEqual([
+        ['GROWTH', 'full', null],
+        ['STATS.GROWTH.UP_TITLE', 'full', 'guide'],
+        ['STATS.GROWTH.DOWN_TITLE', 'full', 'guide'],
+      ]);
+      expect(csv(page, 0).lines.slice(4, 7)).toEqual([
+        '"STATS.COLUMN.product";"STATS.GROWTH.DIFFERENCE"',
+        '"product=up";20,00',
+        '"product=down";-30,00',
+      ]);
+      expect(csv(page, 1).lines.slice(4, 6)).toEqual([
+        '"STATS.COLUMN.product";"STATS.GROWTH.REFERENCE";"STATS.GROWTH.CURRENT";"STATS.GROWTH.DIFFERENCE";"STATS.GROWTH.CSV_CHANGE"',
+        '"product=up";10,00;30,00;20,00;200,00',
+      ]);
+      expect(csv(page, 2).lines[5]).toBe('"product=down";40,00;10,00;-30,00;-75,00');
+    });
+
+    it('is one empty card while the comparison is off, inviting to turn it on', () => {
+      const { root, host, fixture, filters } = render(GROWTH, {}, [], RANKED);
+      host.comparing.set(false);
+      fixture.detectChanges();
+      expect(cards(root)).toEqual([['GROWTH', 'full', null]]);
+      const empty = root.querySelector('fc-widget-card fc-empty-state')!;
+      expect(empty.textContent).toContain('STATS.GROWTH.OFF_TITLE');
+      expect(root.querySelector('header .actions button')).toBeNull();
+      empty.querySelector<HTMLButtonElement>('button')!.click();
+      expect(filters.setComparison).toHaveBeenCalledWith('previous');
+    });
+  });
+
+  it('draws the operators to look at in two cards: the figures and the table', () => {
+    const page = render(
+      {
+        kind: 'attention',
+        id: 'attention',
+        title: 'ATTENTION',
+        note: 'N',
+      },
+      {},
+      [],
+      {
+        minSales: 30,
+        factor: 2,
+        signals: [],
+        rows: [],
+        analysed: 0,
+        flagged: 0,
+        noSales: 0,
+        truncated: false,
+      },
+    );
+    expect(cards(page.root)).toEqual([
+      ['ATTENTION', 'full', null],
+      ['STATS.ATTENTION.TABLE_TITLE', 'full', null],
+    ]);
+    expect(csv(page, 0).lines.slice(4, 7)).toEqual([
+      '"STATS.SUMMARY.ITEM";"STATS.SUMMARY.COUNT"',
+      '"STATS.ATTENTION.ANALYSED";0',
+      '"STATS.ATTENTION.FLAGGED";0',
+    ]);
+    expect(csv(page, 1).lines[4]).toContain('"STATS.ATTENTION.CSV.FLAGS"');
+  });
+
+  it('makes the CSV of a mix over time and of the calendar of the days on the page', () => {
+    const share = render(
+      {
+        kind: 'shareSeries',
+        id: 'mix',
+        title: 'MIX',
+        note: 'N',
+        time: 'day',
+        dimension: 'paymentChannel',
+        measure: 'revenue',
+      },
+      {},
+      [],
+      {
+        series: {
+          paymentChannel: {
+            times: ['2026-11-01'],
+            lines: [
+              { key: { paymentChannel: 'cash' }, amounts: [30], shares: [0.75] },
+              { key: { paymentChannel: 'card' }, amounts: [10], shares: [0.25] },
+            ],
+            cut: false,
+          },
+        },
+      },
+    );
+    expect(csv(share, 0).lines.slice(5, 7)).toEqual([
+      '"day=2026-11-01";"paymentChannel=cash";30,00;75,00',
+      '"day=2026-11-01";"paymentChannel=card";10,00;25,00',
+    ]);
+    TestBed.resetTestingModule();
+    const calendar = render(
+      {
+        kind: 'dayCalendar',
+        id: 'cal',
+        title: 'CAL',
+        note: 'N',
+        measure: 'salesCount',
+      },
+      {},
+      [],
+      {
+        days: [],
+        calendar: {
+          weeks: ['2026-11-02'],
+          rows: [
+            [{ day: '2026-11-02', value: 3 }],
+            [{ day: '2026-11-03', value: 0 }],
+            [null],
+            [null],
+            [null],
+            [null],
+            [null],
+          ],
+        },
+      },
+    );
+    expect(csv(calendar, 0).lines.slice(4, 7)).toEqual([
+      '"STATS.COLUMN.day";"STATS.COLUMN.salesCount"',
+      '"day=2026-11-02";3',
+      '"day=2026-11-03";0',
+    ]);
   });
 });

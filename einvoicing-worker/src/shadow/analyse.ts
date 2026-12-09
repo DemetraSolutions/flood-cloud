@@ -11,8 +11,7 @@ import { HUB_PATTERN, parseHub } from '../accounts/hub.ts';
 import { prepareInvoice } from '../engine/prepare.ts';
 import type { GroupStore } from '../engine/groups.ts';
 import { ARUBA_TRANSMITTER } from '../providers/aruba/settings.ts';
-import type { DuplicateLookup } from '../validation/duplicates.ts';
-import type { ValidationIssue } from '../validation/issue.ts';
+import type { DuplicateLookup, ValidationIssue } from '../../../fatturapa/src/index.ts';
 import { MAX_REPORT_ISSUES } from './reports.ts';
 import type { ReportIssue, ShadowOutcome, ShadowReport } from './reports.ts';
 

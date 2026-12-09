@@ -6,10 +6,12 @@ import {
   compareAnswer,
   compareResult,
   fakeChartRuntime,
+  answerGuides,
   statsStreamText,
   STATS_COMPARE_URL,
   STATS_CURRENCIES_URL,
   STATS_QUERY_URL,
+  STATS_VIEW_URL,
 } from '../../../testing/stats';
 import { ReferenceStore } from '../../core/reference/reference-store';
 import { DASHBOARD_VIEWS } from '../stats/dashboard/dashboard-views';
@@ -81,6 +83,7 @@ describe('Home', () => {
       backend()
         .match(STATS_CURRENCIES_URL)
         .forEach((request) => request.flush({ data: [{ code: 'EUR' }] }));
+      answerGuides();
       await settle();
       return harness.fixture.nativeElement as HTMLElement;
     }
@@ -106,6 +109,9 @@ describe('Home', () => {
         queries: DASHBOARD_VIEWS.today.queries,
       });
       backend().expectNone(STATS_QUERY_URL);
+      // The figures and the chart by hour of today are the view of the day in progress.
+      expect(backend().expectOne(STATS_VIEW_URL).request.body).toEqual({ view: 'todayPace' });
+      expect(root.querySelector('fc-today-pace')).not.toBeNull();
     });
 
     it('has no "Confronta con" selector: the comparison is on, with the previous period', async () => {
@@ -116,9 +122,11 @@ describe('Home', () => {
       });
     });
 
-    it('shows the big numbers of today with their change against the previous period', async () => {
-      const root = await open('/', 'SA', ['stats:read']);
-      const measures = DASHBOARD_VIEWS.today.queries.find((query) => query.id === 'kpi')!.measures;
+    it('shows the big numbers of a period with their change against the previous period', async () => {
+      const root = await open('/?tab=thisMonth', 'SA', ['stats:read']);
+      const measures = DASHBOARD_VIEWS.thisMonth.queries.find(
+        (query) => query.id === 'kpi',
+      )!.measures;
       backend()
         .expectOne(STATS_COMPARE_URL)
         .flush(
@@ -157,6 +165,7 @@ describe('Home', () => {
         queries: DASHBOARD_VIEWS.today.queries,
       });
       backend().expectNone(STATS_COMPARE_URL);
+      backend().expectOne(STATS_VIEW_URL);
     });
 
     it('opens the tab named by the URL', async () => {

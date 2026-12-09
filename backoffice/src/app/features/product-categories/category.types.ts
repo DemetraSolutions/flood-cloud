@@ -1,3 +1,4 @@
+import { TabRule } from '../../core/groups/tab-rule';
 import { CatalogImage, LocalizedText } from '../product-catalog/product-catalog.types';
 
 /** Path segment of the categories under `/v1/groups/{groupId}` and under `/groups/:groupId` in the router. */
@@ -152,7 +153,10 @@ export function flatten(nodes: readonly CategoryNode[], level = 0): FlatNode[] {
 }
 
 /** The ids of a category and of every category below it (what a category cannot be the child of). */
-export function selfAndDescendants(nodes: readonly CategoryNode[], id: string): ReadonlySet<string> {
+export function selfAndDescendants(
+  nodes: readonly CategoryNode[],
+  id: string,
+): ReadonlySet<string> {
   const found = flatten(nodes).find((entry) => entry.node.id === id);
   return new Set(found === undefined ? [id] : flatten([found.node]).map((entry) => entry.node.id));
 }
@@ -182,3 +186,22 @@ export function categoryRoute(groupId: string, categoryId?: string | null): stri
   const base = ['/groups', groupId, CATEGORIES_SEGMENT];
   return categoryId === undefined ? base : [...base, categoryId === null ? 'new' : categoryId];
 }
+
+/** The tabs of the category page, in the order of the legacy form. */
+export const CATEGORY_SECTIONS = [
+  'general',
+  'variants',
+  'stations',
+  'availability',
+  'media',
+] as const;
+
+/** A tab of the category page. */
+export type CategorySection = (typeof CATEGORY_SECTIONS)[number];
+
+/** The module each tab of a category needs. Read by the tabs of the page and by the global search. */
+export const CATEGORY_TAB_RULES = {
+  variants: { feature: 'productsVariants' },
+  stations: { feature: 'ordering' },
+  media: { feature: 'media' },
+} as const satisfies Partial<Record<CategorySection, TabRule>>;

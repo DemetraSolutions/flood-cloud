@@ -1,12 +1,13 @@
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { API, backend, failRequest } from '../../../../testing/api';
-import { findControl } from '../../../../testing/forms';
 import {
-  compareAnswer,
-  compareResult,
+  answerProductCards,
+  cardControl,
+  expectNoPageView,
   compareRow,
   openStats,
+  pendingPageView,
   plainText,
   STATS_COMPARE_URL,
   STATS_GROUP,
@@ -15,8 +16,19 @@ import {
   statsResult,
   statsStreamText,
   tableCells,
+  viewAnswer,
+  viewCompareAnswer,
 } from '../../../../testing/stats';
 import { StatsExportApi } from '../stats-export-api';
+import { Guide } from '../stats-guides';
+import {
+  AbcClass,
+  AnyViewResponse,
+  AbcLine,
+  AbcResult,
+  GrowthResult,
+  MarginsResult,
+} from '../stats-views';
 import { ABC_VIEWS, categoriesViewOf } from './categories-views';
 
 const BASE = `/groups/${STATS_GROUP}/stats/categories`;
@@ -37,9 +49,16 @@ const TREE = [node(C1, 'Bibite', [node(C2, 'Caffè')]), node(C3, 'Dolci', [node(
 /** Opens the page and answers what it reads besides the statistics: the catalog and the group. */
 async function open(
   url: string,
-  options: { tree?: 'fail'; providers?: Parameters<typeof openStats>[1] } = {},
+  options: {
+    tree?: 'fail';
+    providers?: Parameters<typeof openStats>[1];
+    guides?: readonly Guide[];
+  } = {},
 ) {
-  const page = await openStats(url, options.providers ?? {});
+  const page = await openStats(url, {
+    ...options.providers,
+    ...(options.guides === undefined ? {} : { guides: options.guides }),
+  });
   if (options.tree === 'fail') {
     failRequest(backend(), `/v1/groups/${STATS_GROUP}/product-categories/tree`, 'FORBIDDEN');
   } else {
@@ -53,6 +72,11 @@ async function open(
     ...page,
     plain: () => backend().expectOne(STATS_QUERY_URL),
     compare: () => backend().expectOne(STATS_COMPARE_URL),
+    view: () => pendingPageView(),
+    async answerView(data: AnyViewResponse) {
+      pendingPageView().flush(statsStreamText(data));
+      await page.settle();
+    },
     async answer(body: Parameters<typeof statsAnswer>[0]) {
       backend()
         .expectOne(STATS_QUERY_URL)
@@ -64,7 +88,7 @@ async function open(
         (node) => node.querySelector('h2')!.textContent === title,
       )!,
     async pick(label: string, value: string) {
-      const select = findControl(page.harness.fixture, label) as HTMLSelectElement;
+      const select = cardControl(page.root, label)!;
       select.value = value;
       select.dispatchEvent(new Event('change', { bubbles: true }));
       await page.settle();
@@ -74,6 +98,13 @@ async function open(
 }
 
 type Page = Awaited<ReturnType<typeof open>>;
+
+/** A card of the page, by its title. */
+function cardOf(root: HTMLElement, title: string): HTMLElement {
+  return [...root.querySelectorAll<HTMLElement>('fc-widget-card')].find(
+    (card) => card.querySelector('h2')!.textContent === title,
+  )!;
+}
 
 /** The texts of the cells of the rows of a table. */
 const rowsOf = (table: Element, part: 'tbody' | 'tfoot' = 'tbody') =>
@@ -99,6 +130,7 @@ const lastOption = (page: Page) => page.charts.options.at(-1) as Record<string, 
 
 describe('Categories: treemap and margins by root category', () => {
   afterEach(() => {
+    answerProductCards();
     backend().verify();
     vi.unstubAllGlobals();
   });
@@ -234,41 +266,77 @@ describe('Categories: treemap and margins by root category', () => {
 
 describe('Categories: ABC tab', () => {
   afterEach(() => {
+    answerProductCards();
     backend().verify();
     vi.unstubAllGlobals();
   });
 
-  /** Three products and the row of the others: 70, 15, 10 and 5 of 100. */
-  const ANSWER = {
-    abc: statsResult(
-      [
-        product('p2', { lineRevenue: 15 }),
-        product('p1', { lineRevenue: 70 }),
-        product('p3', { lineRevenue: 10 }),
-        { product: '__others__', lineRevenue: 5 },
-      ],
-      { lineRevenue: 100 },
-      true,
-    ),
+  const figures = (count: number, countShare: number, valueShare: number) => ({
+    count,
+    countShare,
+    valueShare,
+  });
+
+  /** The result of the view `abc` with what a test does not say left empty. */
+  const abc = (result: Partial<AbcResult>): AbcResult => ({
+    measure: 'revenue',
+    valueMeasure: 'lineRevenue',
+    limits: { a: 80, b: 95 },
+    lines: [],
+    classes: { A: figures(0, 0, 0), B: figures(0, 0, 0), C: figures(0, 0, 0) },
+    truncated: false,
+    negatives: 0,
+    excluded: null,
+    ...result,
+  });
+
+  const line = (
+    code: string,
+    value: number,
+    share: number | null,
+    cumulative: number | null,
+    abcClass: AbcClass | null,
+  ): AbcLine => ({
+    key: product(code, {}),
+    value,
+    share,
+    cumulative,
+    class: abcClass,
+    others: false,
+  });
+
+  const OTHERS_LINE: AbcLine = {
+    key: { product: '__others__' },
+    value: 5,
+    share: 0.05,
+    cumulative: 1,
+    class: 'C',
+    others: true,
   };
 
-  it('asks only for the products sorted by the measure, the plain query even when the comparison is on, and does not offer the comparison', async () => {
+  /** Three products and the row of the others: 70, 15, 10 and 5 of 100. */
+  const RESULT = abc({
+    lines: [
+      line('p1', 70, 0.7, 0.7, 'A'),
+      line('p2', 15, 0.15, 0.85, 'A'),
+      line('p3', 10, 0.1, 0.95, 'B'),
+      OTHERS_LINE,
+    ],
+    classes: { A: figures(2, 2 / 3, 0.85), B: figures(1, 1 / 3, 0.1), C: figures(0, 0, 0.05) },
+    truncated: true,
+  });
+
+  it('asks the server for the view, the plain one even when the comparison is on, and does not offer the comparison', async () => {
     const page = await open(`${BASE}?tab=abc&vs=`);
-    const sent = page.plain();
-    expect(sent.request.body).toMatchObject({
-      queries: [
-        {
-          id: 'abc',
-          measures: ['lineRevenue'],
-          dimensions: ['product'],
-          limit: 1000,
-          sort: { measure: 'lineRevenue', direction: 'desc' },
-        },
-      ],
-    });
+    const sent = page.view();
+    // The server fixes the queries and the filters of the view.
+    expect(sent.request.body).toMatchObject({ view: 'abc', params: { measure: 'revenue' } });
+    expect(sent.request.body).not.toHaveProperty('queries');
+    expect(sent.request.body).not.toHaveProperty('filters');
     backend().expectNone(STATS_COMPARE_URL);
+    backend().expectNone(STATS_QUERY_URL);
     expect(page.root.textContent).not.toContain('STATS.FILTER.COMPARE');
-    sent.flush(statsStreamText(statsAnswer({})));
+    sent.flush(statsStreamText(viewAnswer('abc', null, { measure: 'revenue' })));
     await page.settle();
     // Nothing to class: no figures, a table with its empty state.
     expect(page.root.querySelector('fc-stats-abc dl')).toBeNull();
@@ -277,7 +345,7 @@ describe('Categories: ABC tab', () => {
 
   it('classes the products on the cumulative share, with the figures of each class, the others row in the class C and the note on the cut', async () => {
     const page = await open(`${BASE}?tab=abc`);
-    await page.answer(ANSWER);
+    await page.answerView(viewAnswer('abc', RESULT));
     const block = page.section('STATS.SECTION.ABC');
     expect(block.querySelector('.note')!.textContent).toBe('STATS.SECTION.ABC_NOTE');
     expect(
@@ -314,7 +382,7 @@ describe('Categories: ABC tab', () => {
 
   it('draws the Pareto chart: the bars of the products, the cumulative line and the thresholds of the classes', async () => {
     const page = await open(`${BASE}?tab=abc`);
-    await page.answer(ANSWER);
+    await page.answerView(viewAnswer('abc', RESULT));
     const block = page.section('STATS.SECTION.ABC');
     // Every product is a bar; what the answer left out closes the line.
     expect(chartRows(block)).toEqual([
@@ -326,19 +394,30 @@ describe('Categories: ABC tab', () => {
     const option = lastOption(page);
     expect(option['series'][1]).toMatchObject({ type: 'line', yAxisIndex: 1 });
     expect(
-      option['series'][1].markLine.data.map((line: any) => [line.yAxis, line.label.formatter()]),
+      option['series'][1].markLine.data.map((one: any) => [one.yAxis, one.label.formatter()]),
     ).toEqual([
       [80, 'STATS.ABC.GUIDE {"value":"80%"}'],
       [95, 'STATS.ABC.GUIDE {"value":"95%"}'],
     ]);
   });
 
+  /** The lines of products worth 45, 44, … and the others row when `cut`, with the cumulative shares of their total. */
+  const ladder = (count: number, cut: boolean): AbcLine[] => {
+    const values = Array.from({ length: count }, (_, index) => count - index);
+    const total = values.reduce((sum, value) => sum + value, 0) + (cut ? 9 : 0);
+    let running = 0;
+    const lines = values.map((value, index) => {
+      running += value;
+      return line(`n${index}`, value, value / total, running / total, 'C');
+    });
+    return cut
+      ? [...lines, { ...OTHERS_LINE, value: 9, share: 9 / total, cumulative: 1 }]
+      : lines.map((one, index) => (index === count - 1 ? { ...one, cumulative: 1 } : one));
+  };
+
   it('draws the first products one by one and the rest as the point that closes the line, counted when the answer was not cut', async () => {
     const page = await open(`${BASE}?tab=abc`);
-    const rows = Array.from({ length: 45 }, (_, index) =>
-      product(`n${index}`, { lineRevenue: 45 - index }),
-    );
-    await page.answer({ abc: statsResult(rows, { lineRevenue: 1035 }) });
+    await page.answerView(viewAnswer('abc', abc({ lines: ladder(45, false) })));
     const chart = chartRows(page.section('STATS.SECTION.ABC'));
     expect(chart).toHaveLength(41);
     expect(chart[40]).toEqual(['STATS.ABC.REST {"count":"5"}', '–', '100%']);
@@ -346,26 +425,17 @@ describe('Categories: ABC tab', () => {
 
   it('names the point that closes the line with the products listed when the answer was cut', async () => {
     const page = await open(`${BASE}?tab=abc`);
-    const rows = [
-      ...Array.from({ length: 41 }, (_, index) =>
-        product(`n${index}`, { lineRevenue: 41 - index }),
-      ),
-      { product: '__others__', lineRevenue: 9 },
-    ];
-    await page.answer({ abc: statsResult(rows, { lineRevenue: 879 }, true) });
+    await page.answerView(viewAnswer('abc', abc({ lines: ladder(41, true), truncated: true })));
     expect(chartRows(page.section('STATS.SECTION.ABC')).at(-1)![0]).toBe(
       'STATS.ABC.REST_CUT {"count":"1"}',
     );
   });
 
-  it('changes the measure from the picker, in the URL, with its own query', async () => {
+  it('changes the measure from the picker, in the URL, with its own request', async () => {
     const page = await open(`${BASE}?tab=abc`);
-    page.plain().flush(statsStreamText(statsAnswer({})));
+    page.view().flush(statsStreamText(viewAnswer('abc', null)));
     await page.settle();
-    const select = findControl(
-      page.harness.fixture,
-      'STATS.ABC.MEASURE_LABEL',
-    ) as HTMLSelectElement;
+    const select = cardControl(page.root, 'STATS.ABC.MEASURE_LABEL')!;
     expect([...select.options].map((option) => [option.value, option.textContent!.trim()])).toEqual(
       [
         ['revenue', 'STATS.ABC.MEASURE.revenue'],
@@ -375,13 +445,20 @@ describe('Categories: ABC tab', () => {
     );
     await page.pick('STATS.ABC.MEASURE_LABEL', 'quantity');
     expect(page.url()).toBe(`${BASE}?tab=abc&vs=off&abc=quantity`);
-    let sent = page.plain();
-    expect(sent.request.body).toMatchObject({
-      queries: [{ measures: ['quantity'], sort: { measure: 'quantity', direction: 'desc' } }],
-    });
+    let sent = page.view();
+    expect(sent.request.body).toMatchObject({ view: 'abc', params: { measure: 'quantity' } });
     sent.flush(
       statsStreamText(
-        statsAnswer({ abc: statsResult([product('a', { quantity: 2.5 })], { quantity: 2.5 }) }),
+        viewAnswer(
+          'abc',
+          abc({
+            measure: 'quantity',
+            valueMeasure: 'quantity',
+            lines: [line('a', 2.5, 1, 1, 'A')],
+            classes: { A: figures(1, 1, 1), B: figures(0, 0, 0), C: figures(0, 0, 0) },
+          }),
+          { measure: 'quantity' },
+        ),
       ),
     );
     await page.settle();
@@ -389,53 +466,40 @@ describe('Categories: ABC tab', () => {
       ['#a', 'Product a', '2,5', '100%', '100%', 'A'],
     ]);
     await page.pick('STATS.ABC.MEASURE_LABEL', 'margin');
-    sent = page.plain();
-    expect(sent.request.body).toMatchObject({
-      queries: [
-        {
-          measures: ['marginAverage', 'lineNet', 'lineNetWithAverageCost', 'lineRevenue'],
-          sort: { measure: 'marginAverage', direction: 'desc' },
-        },
-      ],
-    });
-    sent.flush(statsStreamText(statsAnswer({})));
+    sent = page.view();
+    expect(sent.request.body).toMatchObject({ view: 'abc', params: { measure: 'margin' } });
+    sent.flush(statsStreamText(viewAnswer('abc', null, { measure: 'margin' })));
     await page.settle();
     await page.pick('STATS.ABC.MEASURE_LABEL', 'revenue');
     expect(page.url()).toBe(`${BASE}?tab=abc&vs=off`);
-    page.plain().flush(statsStreamText(statsAnswer({})));
+    page.view().flush(statsStreamText(viewAnswer('abc', null)));
   });
 
   it('reads the margin only of the products with a full cost, lists the negative ones apart and says how many were excluded', async () => {
     const page = await open(`${BASE}?tab=abc&abc=margin`);
-    const costed = (code: string, margin: number, net: number) =>
-      product(code, {
-        lineRevenue: net,
-        lineNet: net,
-        marginAverage: margin,
-        lineNetWithAverageCost: net,
-      });
-    await page.answer({
-      abc: statsResult(
-        [
-          costed('top', 90, 100),
-          costed('low', 10, 50),
-          costed('loss', -4, 20),
-          product('partial', {
-            lineRevenue: 30,
-            lineNet: 30,
-            marginAverage: 2,
-            lineNetWithAverageCost: 5,
+    const sent = page.view();
+    expect(sent.request.body).toMatchObject({ view: 'abc', params: { measure: 'margin' } });
+    sent.flush(
+      statsStreamText(
+        viewAnswer(
+          'abc',
+          abc({
+            measure: 'margin',
+            valueMeasure: 'marginAverage',
+            lines: [
+              line('top', 90, 0.9, 0.9, 'A'),
+              line('low', 10, 0.1, 1, 'B'),
+              line('loss', -4, null, null, null),
+            ],
+            classes: { A: figures(1, 0.5, 0.9), B: figures(1, 0.5, 0.1), C: figures(0, 0, 0) },
+            negatives: 1,
+            excluded: { count: 2, revenueShare: 60 / 230 },
           }),
-          product('free', {
-            lineRevenue: 30,
-            lineNet: 30,
-            marginAverage: null,
-            lineNetWithAverageCost: 0,
-          }),
-        ],
-        { lineRevenue: 230, marginAverage: 98 },
+          { measure: 'margin' },
+        ),
       ),
-    });
+    );
+    await page.settle();
     const block = page.section('STATS.SECTION.ABC');
     expect(block.textContent).toContain('STATS.ABC.EXCLUDED {"count":2,"share":"26,1%"}');
     expect(block.textContent).toContain('STATS.ABC.NEGATIVES {"count":1}');
@@ -447,17 +511,19 @@ describe('Categories: ABC tab', () => {
     ]);
   });
 
-  it('shows no share of the sold when the margin answer has no total', async () => {
+  it('shows no share of the sold when the server has no total of it', async () => {
     const page = await open(`${BASE}?tab=abc&abc=margin`);
-    await page.answer({
-      abc: statsResult(
-        [
-          product('a', { lineRevenue: 5, lineNet: 5, marginAverage: 1, lineNetWithAverageCost: 5 }),
-          product('b', { lineRevenue: 5 }),
-        ],
-        {},
+    await page.answerView(
+      viewAnswer(
+        'abc',
+        abc({
+          measure: 'margin',
+          valueMeasure: 'marginAverage',
+          excluded: { count: 1, revenueShare: null },
+        }),
+        { measure: 'margin' },
       ),
-    });
+    );
     expect(page.section('STATS.SECTION.ABC').textContent).toContain(
       'STATS.ABC.EXCLUDED {"count":1,"share":"–"}',
     );
@@ -465,19 +531,27 @@ describe('Categories: ABC tab', () => {
 
   it('writes an empty code for a product that has none', async () => {
     const page = await open(`${BASE}?tab=abc`);
-    const { productCode: _code, ...nameless } = product('n', { lineRevenue: 5 });
-    await page.answer({ abc: statsResult([nameless], { lineRevenue: 5 }) });
+    const { productCode: _code, ...nameless } = product('n', {});
+    await page.answerView(
+      viewAnswer(
+        'abc',
+        abc({
+          lines: [{ ...line('n', 5, 1, 1, 'A'), key: nameless }],
+          classes: { A: figures(1, 1, 1), B: figures(0, 0, 0), C: figures(0, 0, 0) },
+        }),
+      ),
+    );
     expect(rowsOf(page.root.querySelector('fc-stats-abc fc-stats-table')!)[0]![0]).toBe('');
   });
 
   it('ignores an unknown measure of the URL', async () => {
     const page = await open(`${BASE}?tab=abc&abc=nonsense`);
-    expect(body(page.plain()).queries).toEqual(ABC_VIEWS.revenue.queries);
+    expect(page.view().request.body).toMatchObject({ params: { measure: 'revenue' } });
   });
 
   it('has a file of nothing: the export is off', async () => {
     const page = await open(`${BASE}?tab=abc`);
-    await page.answer(ANSWER);
+    await page.answerView(viewAnswer('abc', RESULT));
     expect(page.root.querySelector<HTMLButtonElement>('fc-stats-export button')!.disabled).toBe(
       true,
     );
@@ -487,60 +561,74 @@ describe('Categories: ABC tab', () => {
 
 describe('Categories: margins tab', () => {
   afterEach(() => {
+    answerProductCards();
     backend().verify();
     vi.unstubAllGlobals();
   });
 
-  const full = (code: string, sold: number, margin: number) =>
-    product(code, {
-      lineRevenue: sold,
-      lineNet: sold,
-      marginAverage: margin,
-      lineNetWithAverageCost: sold,
-    });
+  const point = (code: string, revenue: number, margin: number, marginality: number) => ({
+    key: product(code, {}),
+    revenue,
+    margin,
+    marginality,
+  });
 
-  const ANSWER = {
-    margins: statsResult(
-      [
-        full('a', 100, 50),
-        full('b', 60, 6),
-        product('c', {
-          lineRevenue: 40,
-          lineNet: 40,
-          marginAverage: 4,
-          lineNetWithAverageCost: 10,
-        }),
-      ],
-      { lineRevenue: 200 },
-    ),
-  };
+  /** The result of the view `margins` with what a test does not say left empty. */
+  const margins = (result: Partial<MarginsResult>): MarginsResult => ({
+    points: [],
+    medianRevenue: null,
+    medianMarginality: null,
+    byMargin: [],
+    toReview: [],
+    excludedCount: 0,
+    excludedShare: null,
+    truncated: false,
+    ...result,
+  });
 
-  it('asks only for the products with the bases of the cost, the plain query even when the comparison is on', async () => {
+  /** Two products with a full cost (100 sold at 50, 60 sold at 6) and a third one with a partial cost, which was left out. */
+  const RESULT = margins({
+    points: [point('a', 100, 50, 0.5), point('b', 60, 6, 0.1)],
+    medianRevenue: 80,
+    medianMarginality: 0.3,
+    byMargin: [0, 1],
+    toReview: [1, 0],
+    excludedCount: 1,
+    excludedShare: 40 / 200,
+  });
+
+  it('asks the server for the view, the plain one even when the comparison is on', async () => {
     const page = await open(`${BASE}?tab=margins&vs=`);
-    const sent = page.plain();
-    expect(sent.request.body).toMatchObject({
-      queries: [
-        {
-          id: 'margins',
-          measures: ['lineRevenue', 'lineNet', 'marginAverage', 'lineNetWithAverageCost'],
-          dimensions: ['product'],
-          limit: 1000,
-          sort: { measure: 'lineRevenue', direction: 'desc' },
-        },
-      ],
-    });
+    const sent = page.view();
+    expect(sent.request.body).toMatchObject({ view: 'margins' });
+    expect(sent.request.body).not.toHaveProperty('queries');
+    expect(sent.request.body).not.toHaveProperty('filters');
     backend().expectNone(STATS_COMPARE_URL);
+    backend().expectNone(STATS_QUERY_URL);
     expect(page.root.textContent).not.toContain('STATS.FILTER.COMPARE');
-    sent.flush(statsStreamText(statsAnswer({})));
+    sent.flush(statsStreamText(viewAnswer('margins', null)));
     await page.settle();
     expect(page.root.querySelector<HTMLButtonElement>('fc-stats-export button')!.disabled).toBe(
       true,
     );
   });
 
+  it('puts the info button of its guide next to the title of each table, when the server has it', async () => {
+    const page = await open(`${BASE}?tab=margins`, {
+      guides: [
+        { id: 'categories.marginsReview', title: 'Da rivedere', text: 'Che cosa è.', related: [] },
+        { id: 'categories.marginsRanking', title: 'Per margine', text: 'Che cosa è.', related: [] },
+      ],
+    });
+    await page.answerView(viewAnswer('margins', RESULT));
+    for (const title of ['STATS.MARGINS.REVIEW', 'STATS.MARGINS.RANKING']) {
+      expect(cardOf(page.root, title).querySelector('.info fc-stats-guide button')).not.toBeNull();
+    }
+  });
+
   it('plots the products with a full cost by what they sold and their marginality, with the medians as reference lines', async () => {
     const page = await open(`${BASE}?tab=margins`);
-    await page.answer(ANSWER);
+    await page.answerView(viewAnswer('margins', RESULT));
     const block = page.section('STATS.SECTION.MARGINS');
     expect(block.querySelector('.note')!.textContent).toBe('STATS.SECTION.MARGINS_NOTE');
     expect(rowsOf(block.querySelector('fc-chart table')!)).toEqual([
@@ -574,7 +662,7 @@ describe('Categories: margins tab', () => {
 
   it('says how many products were left out for a missing or partial cost and what they sold', async () => {
     const page = await open(`${BASE}?tab=margins`);
-    await page.answer(ANSWER);
+    await page.answerView(viewAnswer('margins', RESULT));
     const note = page.root.querySelector('fc-stats-margins > .note')!;
     expect(plainText(note.textContent!.trim())).toBe(
       'STATS.MARGINS.EXCLUDED {"count":1,"share":"20%"}',
@@ -583,13 +671,20 @@ describe('Categories: margins tab', () => {
 
   it('says the others beyond the limit are not counted one by one', async () => {
     const page = await open(`${BASE}?tab=margins`);
-    await page.answer({
-      margins: statsResult(
-        [full('a', 100, 50), { product: '__others__', lineRevenue: 100 }],
-        { lineRevenue: 200 },
-        true,
+    await page.answerView(
+      viewAnswer(
+        'margins',
+        margins({
+          points: [point('a', 100, 50, 0.5)],
+          medianRevenue: 100,
+          medianMarginality: 0.5,
+          byMargin: [0],
+          toReview: [0],
+          excludedShare: 0.5,
+          truncated: true,
+        }),
       ),
-    });
+    );
     const note = page.root.querySelector('fc-stats-margins > .note')!.textContent!;
     expect(note).toContain('STATS.MARGINS.EXCLUDED {"count":0,"share":"50%"}');
     expect(note).toContain('STATS.MARGINS.TRUNCATED');
@@ -597,11 +692,12 @@ describe('Categories: margins tab', () => {
 
   it('lists the products by margin and the ones to review, the lowest marginality first', async () => {
     const page = await open(`${BASE}?tab=margins`);
-    await page.answer(ANSWER);
+    await page.answerView(viewAnswer('margins', RESULT));
     const [review, ranking] = [...page.root.querySelectorAll('fc-stats-margins fc-stats-table')];
     expect(
-      [...page.root.querySelectorAll('fc-stats-margins h3')].map((heading) => heading.textContent),
-    ).toEqual(['STATS.MARGINS.REVIEW', 'STATS.MARGINS.RANKING']);
+      [...page.root.querySelectorAll('fc-widget-card h2')].map((heading) => heading.textContent),
+    ).toEqual(['STATS.SECTION.MARGINS', 'STATS.MARGINS.REVIEW', 'STATS.MARGINS.RANKING']);
+    expect(cardOf(page.root, 'STATS.MARGINS.REVIEW').getAttribute('data-span')).toBe('half');
     expect([...review!.querySelectorAll('thead th')].map((cell) => cell.textContent)).toEqual([
       'STATS.COLUMN.productCode',
       'STATS.COLUMN.product',
@@ -621,23 +717,36 @@ describe('Categories: margins tab', () => {
 
   it('writes an empty code for a product that has none', async () => {
     const page = await open(`${BASE}?tab=margins`);
-    const { productCode: _code, ...nameless } = full('d', 20, 10);
-    await page.answer({ margins: statsResult([nameless], { lineRevenue: 20 }) });
+    const { productCode: _code, ...nameless } = product('d', {});
+    await page.answerView(
+      viewAnswer(
+        'margins',
+        margins({
+          points: [{ ...point('d', 20, 10, 0.5), key: nameless }],
+          byMargin: [0],
+          toReview: [0],
+        }),
+      ),
+    );
     expect(rowsOf(page.root.querySelector('fc-stats-margins fc-stats-table')!)[0]![0]).toBe('');
   });
 
-  it('has no reference lines and no share without data', async () => {
-    const page = await open(`${BASE}?tab=margins`);
-    await page.answer({ margins: statsResult([]) });
-    expect(page.root.querySelector('fc-stats-margins fc-chart table')).toBeNull();
-    expect(page.root.querySelector('fc-stats-margins > .note')!.textContent).toContain(
-      'STATS.MARGINS.EXCLUDED {"count":0,"share":"–"}',
-    );
-  });
+  it.each([null, margins({})])(
+    'has no reference lines and no share without data (%j)',
+    async (result) => {
+      const page = await open(`${BASE}?tab=margins`);
+      await page.answerView(viewAnswer('margins', result));
+      expect(page.root.querySelector('fc-stats-margins fc-chart table')).toBeNull();
+      expect(page.root.querySelector('fc-stats-margins > .note')!.textContent).toContain(
+        'STATS.MARGINS.EXCLUDED {"count":0,"share":"–"}',
+      );
+    },
+  );
 });
 
 describe('Categories: growth tab', () => {
   afterEach(() => {
+    answerProductCards();
     backend().verify();
     vi.unstubAllGlobals();
   });
@@ -649,63 +758,64 @@ describe('Categories: growth tab', () => {
       presence,
     );
 
-  const GROWTH_QUERY = {
-    id: 'growth',
-    measures: ['lineRevenue', 'quantity'],
-    dimensions: ['product'],
-    limit: 1000,
-    sort: { measure: 'lineRevenue', direction: 'desc' },
-  };
-
-  const answer = (rows: ReturnType<typeof pair>[], truncated = { a: false, b: false }) =>
-    statsStreamText(
-      compareAnswer({ growth: compareResult(rows, { lineRevenue: [100, 75] }, truncated) }),
-    );
+  /** What the server answers for the ranking: the rows that grew and the ones that fell (the others row and the ones that did not change are left out). */
+  const answer = (result: Partial<GrowthResult>, truncated = { a: false, b: false }): string =>
+    statsStreamText(viewCompareAnswer('growth', { growth: [], decline: [], truncated, ...result }));
 
   it('asks nothing while the comparison is off and invites to turn it on, in the URL', async () => {
     const page = await open(`${BASE}?tab=growth`);
+    expectNoPageView();
     backend().expectNone(STATS_QUERY_URL);
     backend().expectNone(STATS_COMPARE_URL);
-    const empty = page.root.querySelector('fc-stats-growth fc-empty-state')!;
+    const empty = page.root.querySelector('fc-widget-card fc-empty-state')!;
     expect(empty.textContent).toContain('STATS.GROWTH.OFF_TITLE');
     expect(empty.textContent).toContain('STATS.GROWTH.OFF_MESSAGE');
-    expect(page.root.querySelector('fc-stats-growth fc-chart')).toBeNull();
+    expect(page.root.querySelectorAll('fc-widget-card')).toHaveLength(1);
+    expect(page.root.querySelector('fc-stats-growth')).toBeNull();
     // The bar still offers it.
     expect(page.root.textContent).toContain('STATS.FILTER.COMPARE');
     empty.querySelector<HTMLButtonElement>('button')!.click();
     await page.settle();
     expect(page.url()).toBe(`${BASE}?tab=growth`);
-    const sent = page.compare();
-    expect(sent.request.body).toMatchObject({
-      a: { reference: 'previous' },
-      queries: [GROWTH_QUERY],
-    });
-    sent.flush(answer([]));
+    const sent = page.view();
+    expect(sent.request.body).toMatchObject({ view: 'growth', reference: 'previous' });
+    expect(sent.request.body).not.toHaveProperty('queries');
+    expect(sent.request.body).not.toHaveProperty('filters');
+    expect(sent.request.body).not.toHaveProperty('a');
+    sent.flush(answer({}));
     await page.settle();
     expect(page.root.textContent).not.toContain('STATS.GROWTH.OFF_TITLE');
   });
 
+  it('puts the info button of its guide next to the title of each table, when the server has it', async () => {
+    const page = await open(`${BASE}?tab=growth&vs=`, {
+      guides: [
+        { id: 'categories.growthUp', title: 'In crescita', text: 'Che cosa è.', related: [] },
+        { id: 'categories.growthDown', title: 'In calo', text: 'Che cosa è.', related: [] },
+      ],
+    });
+    page.view().flush(answer({ growth: [pair('up', 10, 50)], decline: [pair('down', 50, 10)] }));
+    await page.settle();
+    for (const title of ['STATS.GROWTH.UP_TITLE', 'STATS.GROWTH.DOWN_TITLE']) {
+      expect(cardOf(page.root, title).querySelector('.info fc-stats-guide button')).not.toBeNull();
+    }
+  });
+
   it('compares with the previous year when the URL says so', async () => {
     const page = await open(`${BASE}?tab=growth&vs=year`);
-    expect(page.compare().request.body).toMatchObject({ a: { reference: 'previousYear' } });
+    expect(page.view().request.body).toMatchObject({ view: 'growth', reference: 'previousYear' });
     backend().expectNone(STATS_QUERY_URL);
+    backend().expectNone(STATS_COMPARE_URL);
   });
 
   it('ranks the products by the difference in currency: top ten that grew and top ten that fell, the new ones and the ones no longer sold included', async () => {
     const page = await open(`${BASE}?tab=growth&vs=`);
-    page
-      .compare()
-      .flush(
-        answer([
-          pair('up', 10, 50),
-          pair('new', 0, 20, 'b'),
-          pair('flat', 10, 10),
-          pair('down', 50, 5),
-          pair('gone', 30, 0, 'a'),
-          pair('tiny', 100, 99),
-          compareRow({ product: '__others__' }, { lineRevenue: [0, 500] }, 'b', true),
-        ]),
-      );
+    page.view().flush(
+      answer({
+        growth: [pair('up', 10, 50), pair('new', 0, 20, 'b')],
+        decline: [pair('down', 50, 5), pair('gone', 30, 0, 'a'), pair('tiny', 100, 99)],
+      }),
+    );
     await page.settle();
     const block = page.section('STATS.SECTION.GROWTH');
     expect(block.querySelector('.note')!.textContent).toBe('STATS.SECTION.GROWTH_NOTE');
@@ -748,7 +858,7 @@ describe('Categories: growth tab', () => {
 
   it('says the ranking only covers the first products of each period when a side was cut, and does not know the reference of what is only in B', async () => {
     const page = await open(`${BASE}?tab=growth&vs=`);
-    page.compare().flush(answer([pair('new', 0, 20, 'b')], { a: true, b: false }));
+    page.view().flush(answer({ growth: [pair('new', 0, 20, 'b')] }, { a: true, b: false }));
     await page.settle();
     const block = page.section('STATS.SECTION.GROWTH');
     expect(block.textContent).toContain('STATS.GROWTH.TRUNCATED');
@@ -757,16 +867,25 @@ describe('Categories: growth tab', () => {
 
   it('also notes a cut of side B, and shows empty tables without products', async () => {
     const page = await open(`${BASE}?tab=growth&vs=`);
-    page.compare().flush(answer([], { a: false, b: true }));
+    page.view().flush(answer({}, { a: false, b: true }));
     await page.settle();
     const block = page.section('STATS.SECTION.GROWTH');
     expect(block.textContent).toContain('STATS.GROWTH.TRUNCATED');
     expect(block.querySelectorAll('fc-empty-state')).toHaveLength(3);
   });
 
+  it('shows empty tables when the server has nothing to rank', async () => {
+    const page = await open(`${BASE}?tab=growth&vs=`);
+    page.view().flush(statsStreamText(viewCompareAnswer('growth', null)));
+    await page.settle();
+    const block = page.section('STATS.SECTION.GROWTH');
+    expect(block.textContent).not.toContain('STATS.GROWTH.TRUNCATED');
+    expect(block.querySelectorAll('fc-empty-state')).toHaveLength(3);
+  });
+
   it('has no export (the page is the analysis)', async () => {
     const page = await open(`${BASE}?tab=growth&vs=`);
-    page.compare().flush(answer([]));
+    page.view().flush(answer({}));
     await page.settle();
     expect(page.root.querySelector<HTMLButtonElement>('fc-stats-export button')!.disabled).toBe(
       true,
@@ -776,11 +895,12 @@ describe('Categories: growth tab', () => {
 
 describe('Categories: the tabs', () => {
   afterEach(() => {
+    answerProductCards();
     backend().verify();
     vi.unstubAllGlobals();
   });
 
-  it('runs only the queries of its own tab and keeps the tab in the URL', async () => {
+  it('runs only the request of its own tab and keeps the tab in the URL', async () => {
     const page = await open(`${BASE}?tab=products`);
     expect(body(page.plain()).queries.map((query) => query.id)).toEqual([
       'topQuantity',
@@ -791,28 +911,30 @@ describe('Categories: the tabs', () => {
     tabs[3]!.click();
     await page.settle();
     expect(page.url()).toBe(`${BASE}?tab=margins&vs=off`);
-    expect(body(page.plain()).queries.map((query) => query.id)).toEqual(['margins']);
+    expect(page.view().request.body).toMatchObject({ view: 'margins' });
     tabs[2]!.click();
     await page.settle();
     expect(page.url()).toBe(`${BASE}?tab=abc&vs=off`);
-    expect(body(page.plain()).queries.map((query) => query.id)).toEqual(['abc']);
+    expect(page.view().request.body).toMatchObject({ view: 'abc' });
     tabs[4]!.click();
     await page.settle();
     expect(page.url()).toBe(`${BASE}?tab=growth&vs=off`);
     backend().expectNone(STATS_QUERY_URL);
+    expectNoPageView();
     tabs[0]!.click();
     await page.settle();
     expect(body(page.plain()).queries.map((query) => query.id)).toEqual([
       'topQuantity',
       'topRevenue',
       'tree',
+      'categorySlot',
       'rootMargins',
     ]);
   });
 
   it('turns the comparison back on for the next tab after leaving one that reads the plain query', async () => {
     const page = await open(`${BASE}?tab=abc&vs=`);
-    page.plain().flush(statsStreamText(statsAnswer({})));
+    page.view().flush(statsStreamText(viewAnswer('abc', null)));
     await page.settle();
     page.root.querySelectorAll<HTMLElement>('[role=tab]')[1]!.click();
     await page.settle();
@@ -827,21 +949,22 @@ describe('Categories: the tabs', () => {
 
 describe('Categories: free-text lines are excluded from the analyses', () => {
   afterEach(() => {
+    answerProductCards();
     backend().verify();
     vi.unstubAllGlobals();
   });
 
-  it.each(['abc', 'margins'])('sends the filter on the %s tab', async (tab) => {
-    const page = await open(`${BASE}?tab=${tab}`);
-    expect(page.plain().request.body).toMatchObject({ filters: { freeProduct: 'exclude' } });
-  });
+  it.each(['abc', 'margins'])(
+    'is the server who excludes them on the %s tab: the page sends no filter',
+    async (tab) => {
+      const page = await open(`${BASE}?tab=${tab}`);
+      expect(page.view().request.body).not.toHaveProperty('filters');
+    },
+  );
 
-  it('sends it on both sides of the comparison of the growth tab', async () => {
+  it('does not send a filter on the growth tab either', async () => {
     const page = await open(`${BASE}?tab=growth&vs=`);
-    expect(page.compare().request.body).toMatchObject({
-      a: { filters: { freeProduct: 'exclude' } },
-      b: { filters: { freeProduct: 'exclude' } },
-    });
+    expect(page.view().request.body).not.toHaveProperty('filters');
   });
 
   it('does not send it on the other tabs', async () => {

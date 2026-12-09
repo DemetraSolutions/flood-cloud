@@ -111,3 +111,6 @@ Codice idiomatico per **Node.js 24 LTS** in **TypeScript** con sola sintassi can
 
 ## 16. Proposta di Nuovi Agenti o Skill
 Se un'operazione ricorrente o complessa sarebbe gestita meglio da un agente o da una skill che non esiste, **proponilo** all'utente. Ogni aggiunta va registrata in `AGENTS.md` e sincronizzata con `./scripts/sync-agents.sh`.
+
+## 17. Ricerca e Guida Sempre Aggiornate (Regola d'Oro)
+Ogni passo che crea, modifica o rimuove funzionalità o dati aggiorna nello stesso passo **ricerca e guida in linea**: indice, sinonimi, ricerche campione, visibilità, ricerca dei dati, capitolo del manuale (`backoffice/manual/`) e info rapide (`doc/Tasks.md` §9-quattuordecies, §9-sedecies).

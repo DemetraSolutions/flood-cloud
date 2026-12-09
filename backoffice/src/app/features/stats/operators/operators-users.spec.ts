@@ -59,6 +59,18 @@ describe('loadOperators', () => {
     ]);
   });
 
+  it('keeps the users hidden from the statistics when asked to', async () => {
+    const result = loadOperators(TestBed.inject(HttpClient), GROUP, true);
+    await settle();
+    backend()
+      .expectOne((request) => request.url === `${API}/v1/groups/${GROUP}/users`)
+      .flush(page([user('u1', { lastName: 'Rossi' }), user('u2', { hiddenInStats: true })], null));
+    expect(await result).toEqual([
+      { id: 'u1', label: 'Rossi' },
+      { id: 'u2', label: 'user-u2' },
+    ]);
+  });
+
   it('stops after the most pages it reads', async () => {
     const result = loadOperators(TestBed.inject(HttpClient), GROUP);
     for (let index = 0; index < MAX_OPERATOR_PAGES; index++) {

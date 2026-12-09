@@ -85,6 +85,19 @@ class Host {
 })
 class TwoCharts {}
 
+@Component({
+  imports: [Chart],
+  template: `<fc-chart
+    kind="line"
+    [categories]="['A', 'B']"
+    [series]="[{ name: 'S', values: [1, 2] }]"
+    [titles]="['Day A', 'Day B']"
+    [dataToggle]="false"
+    label="Days"
+  />`,
+})
+class OwnTable {}
+
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -441,6 +454,18 @@ describe('Chart', () => {
       await fixture.whenStable();
       expect(button.getAttribute('aria-expanded')).toBe('false');
       expect(panel.classList.contains('visually-hidden')).toBe(true);
+    });
+
+    it('has no button for its table when the card shows one, and heads the tooltip with the titles', async () => {
+      configure();
+      const { root } = await render(OwnTable);
+      expect(root.querySelector('button.toggle')).toBeNull();
+      expect(root.querySelector('.data')!.classList.contains('hidden-data')).toBe(true);
+      expect(root.querySelector('.data .visually-hidden table')).not.toBeNull();
+      const tooltip = lastOption()['tooltip'].formatter as (params: unknown) => string;
+      expect(
+        tooltip([{ seriesIndex: 0, dataIndex: 1, value: 2, marker: '', axisValueLabel: 'B' }]),
+      ).toContain('Day B');
     });
 
     it('gives each chart on the page its own panel id', async () => {

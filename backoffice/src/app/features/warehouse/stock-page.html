@@ -1,0 +1,108 @@
+<fc-page-header [heading]="'WAREHOUSE.STOCK.TITLE' | t" helpId="warehouse-stock">
+  <ng-container fcPageActions>
+    <span class="actions no-print">
+      <button fc-button variant="secondary" type="button" [loading]="entries.isLoading()" [disabled]="request() === null" (click)="refresh()">
+        {{ 'WAREHOUSE.REFRESH' | t }}
+      </button>
+      <button fc-button variant="secondary" type="button" [disabled]="request() === null || downloads.busy()" (click)="downloadCsv()">
+        {{ 'WAREHOUSE.STOCK.DOWNLOAD_CSV' | t }}
+      </button>
+      <button fc-button variant="secondary" type="button" [disabled]="request() === null" (click)="print()">{{ 'WAREHOUSE.STOCK.PRINT' | t }}</button>
+    </span>
+  </ng-container>
+</fc-page-header>
+<p class="hint no-print">{{ 'WAREHOUSE.STOCK.HINT' | t }}</p>
+<nav class="links no-print" [attr.aria-label]="'WAREHOUSE.STOCK.RELATED' | t">
+  <a [routerLink]="atDateRoute()" [queryParams]="atDateQuery()">{{ 'WAREHOUSE.STOCK.LINK_AT_DATE' | t }}</a>
+  <a [routerLink]="printRoute()">{{ 'WAREHOUSE.STOCK.LINK_PRINT' | t }}</a>
+</nav>
+
+<section class="panel" [attr.aria-label]="'WAREHOUSE.STOCK.TITLE' | t">
+  <div class="no-print">
+    <fc-stock-scope [groupId]="groupId()" [placeId]="filters()['placeId'] ?? ''" [storageId]="filters()['storageId'] ?? ''" (choose)="onScope($event)" />
+  </div>
+  @if (request() === null) {
+    <p class="hint" role="status">{{ 'WAREHOUSE.STOCK.CHOOSE_STORAGE' | t }}</p>
+  } @else {
+    <p class="print-only">{{ 'WAREHOUSE.STOCK.PRINT_HEADER' | t: { place: names().place ?? dash, storage: names().storage ?? dash } }}</p>
+    <div class="no-print">
+      <fc-stock-filters [values]="filters()" mode="stock" [categorySearch]="categorySearch()" [categoryName]="categoryName()" (filtersChange)="onFilter($event)" />
+    </div>
+
+    @if (downloads.failure(); as message) {
+      <p class="failure no-print" role="alert">{{ message }}</p>
+    }
+    @if (downloads.busy()) {
+      <p class="hint no-print" role="status">{{ 'DOCUMENTS.DOWNLOADING' | t }}</p>
+    }
+
+    <section class="totals" [attr.aria-label]="'WAREHOUSE.STOCK.TOTALS' | t">
+      @if (totals(); as total) {
+        <dl>
+          <div><dt>{{ 'WAREHOUSE.STOCK.TOTAL.PRODUCTS' | t }}</dt><dd>{{ count(total.products) }}</dd></div>
+          <div><dt>{{ 'WAREHOUSE.STOCK.TOTAL.LOAD' | t }}</dt><dd>{{ count(total.quantityLoad) }}</dd></div>
+          <div><dt>{{ 'WAREHOUSE.STOCK.TOTAL.SALE' | t }}</dt><dd>{{ count(total.quantitySale) }}</dd></div>
+          <div><dt>{{ 'WAREHOUSE.STOCK.TOTAL.VALUE' | t }}</dt><dd>{{ amount(total.value) }}</dd></div>
+          <div [class.alert]="total.belowMin > 0"><dt>{{ 'WAREHOUSE.STOCK.TOTAL.BELOW_MIN' | t }}</dt><dd>{{ count(total.belowMin) }}</dd></div>
+          <div [class.alert]="total.negative > 0"><dt>{{ 'WAREHOUSE.STOCK.TOTAL.NEGATIVE' | t }}</dt><dd>{{ count(total.negative) }}</dd></div>
+          <div [class.alert]="total.anomalies > 0"><dt>{{ 'WAREHOUSE.STOCK.TOTAL.ANOMALIES' | t }}</dt><dd>{{ count(total.anomalies) }}</dd></div>
+        </dl>
+      } @else if (summary.error()) {
+        <p class="hint" role="alert">
+          {{ 'WAREHOUSE.STOCK.SUMMARY_ERROR' | t }}
+          <button fc-button variant="secondary" type="button" class="no-print" (click)="summary.reload()">{{ 'COMMON.RETRY' | t }}</button>
+        </p>
+      } @else {
+        <p class="hint" role="status">{{ 'WAREHOUSE.STOCK.SUMMARY_LOADING' | t }}</p>
+      }
+    </section>
+
+    @if (entries.error()) {
+      <fc-error-state
+        [title]="'WAREHOUSE.STOCK.LOAD_ERROR' | t"
+        [message]="errorMessage()"
+        [requestId]="loadError()?.requestId ?? null"
+        (retry)="refresh()"
+      />
+    } @else {
+      <fc-data-table
+        [caption]="'WAREHOUSE.STOCK.TITLE' | t"
+        [columns]="columns()"
+        [rows]="rows()"
+        [rowKey]="rowKey"
+        [rowHeader]="'name'"
+        [loading]="entries.isLoading()"
+        [emptyTitle]="'WAREHOUSE.STOCK.EMPTY' | t"
+        [emptyMessage]="'WAREHOUSE.STOCK.EMPTY_MESSAGE' | t"
+      >
+        <ng-template fcCell="name" let-row>
+          <span class="product">{{ nameOf(row) }}</span>
+          @if (codes(row); as detail) {
+            <span class="codes">{{ detail }}</span>
+          }
+        </ng-template>
+        <ng-template fcCell="load" let-row>
+          <span [class.anomaly]="row.anomaly">{{ loadText(row) }}</span>
+        </ng-template>
+        <ng-template fcCell="sale" let-row>{{ saleText(row) }}</ng-template>
+        <ng-template fcCell="status" let-row>
+          @if (alertOf(row); as alert) {
+            <fc-status-badge [tone]="tone(alert)">{{ alertText(alert) }}</fc-status-badge>
+          }
+        </ng-template>
+      </fc-data-table>
+
+      <fc-cursor-paginator
+        class="no-print"
+        [limit]="pageSize()"
+        [limits]="[25, 50, 100]"
+        [nextCursor]="nextCursor()"
+        [hasPrevious]="cursorStack().length > 0"
+        [loading]="entries.isLoading()"
+        (previousPage)="onPrevious()"
+        (nextPage)="onNext($event)"
+        (limitChange)="onLimit($event)"
+      />
+    }
+  }
+</section>

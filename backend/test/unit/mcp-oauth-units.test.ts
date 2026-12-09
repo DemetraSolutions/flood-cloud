@@ -183,7 +183,7 @@ describe('the URLs and the discovery documents', () => {
 
   it('say what RFC 9728 and RFC 8414 ask, and no more', () => {
     const urls = oauthUrlsOf('https://api.example.test/api');
-    assert.deepEqual(protectedResourceMetadata(urls), { resource: 'https://api.example.test/api/mcp', authorization_servers: ['https://api.example.test/api'], scopes_supported: [MCP_OAUTH_SCOPE], bearer_methods_supported: ['header'] });
+    assert.deepEqual(protectedResourceMetadata(urls), { resource: 'https://api.example.test/api/mcp', authorization_servers: ['https://api.example.test/api'], scopes_supported: [MCP_OAUTH_SCOPE, 'mcp:customer-trends'], bearer_methods_supported: ['header'] });
     const server = authorizationServerMetadata(urls);
     assert.deepEqual(server, {
       issuer: 'https://api.example.test/api',
@@ -191,7 +191,7 @@ describe('the URLs and the discovery documents', () => {
       token_endpoint: 'https://api.example.test/api/oauth/token',
       registration_endpoint: 'https://api.example.test/api/oauth/register',
       revocation_endpoint: 'https://api.example.test/api/oauth/revoke',
-      scopes_supported: ['mcp:stats'],
+      scopes_supported: ['mcp:stats', 'mcp:customer-trends'],
       response_types_supported: ['code'],
       response_modes_supported: ['query'],
       grant_types_supported: ['authorization_code', 'refresh_token'],

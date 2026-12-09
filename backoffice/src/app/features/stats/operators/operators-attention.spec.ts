@@ -1,37 +1,53 @@
 import { readFileSync } from 'node:fs';
 import { flattenDictionary } from '../../../core/i18n/dictionary';
-import { API, backend } from '../../../../testing/api';
+import { API, backend, failRequest } from '../../../../testing/api';
 import {
   openStatsPage as open,
+  pendingComparisons,
+  pendingQueries,
   plainText,
-  STATS_COMPARE_URL,
   STATS_GROUP,
+  STATS_VIEW_URL,
   statsAnswer,
   statsResult,
   statsStreamText,
+  viewAnswer,
 } from '../../../../testing/stats';
+import { attentionTableOf, CsvTexts } from '../stats-export-tables';
+import { StatsFormat } from '../stats-format';
 import { reportOf } from '../stats-spec';
-import { ATTENTION_SIGNALS } from './attention';
+import { AttentionResult, AttentionRow, AttentionSignal, AttentionSignalId } from '../stats-views';
 import { OPERATORS_TABS, OPERATORS_VIEWS, operatorsTabOf } from './operators-views';
 
 const BASE = `/groups/${STATS_GROUP}/stats/operators`;
 const USERS_URL = `${API}/v1/groups/${STATS_GROUP}/users`;
+const VIEW_PATH = `/v1/groups/${STATS_GROUP}/stats/views/stream`;
 const U1 = '665f1c2e9b1d4a0012ab3601';
-const U2 = '665f1c2e9b1d4a0012ab3602';
-const U9 = '665f1c2e9b1d4a0012ab3609';
 const P1 = '665f1c2e9b1d4a0012ab3421';
+
+const SIGNALS: readonly AttentionSignalId[] = [
+  'refunds',
+  'canceled',
+  'productsSent',
+  'tablesSent',
+  'tablesPrebilling',
+  'discount',
+];
 
 async function openPage(url: string) {
   const page = await open(url);
   backend()
     .expectOne((request) => request.url === USERS_URL)
     .flush({ data: [], page: { limit: 100, next: null } });
+  // The block of the logs over time under the analysis reads its own query: nothing to say here.
+  pendingQueries().forEach((request) =>
+    request.flush(statsStreamText(statsAnswer({ logsTime: statsResult([]) }))),
+  );
   await page.settle();
   return page;
 }
 
-const bodyOf = (request: { request: { body: unknown } }) =>
-  request.request.body as { filters?: unknown; queries: { id: string; limit?: number }[] };
+const bodyOf = (request: { request: { body: unknown } }) => request.request.body as object;
 
 /** What a cell of the table says: its value, what it is compared with, and whether it carries the flag. */
 const figureOf = (cell: Element) => ({
@@ -41,48 +57,113 @@ const figureOf = (cell: Element) => ({
 });
 
 const place = { place: P1, placeLabel: 'Bar Roma' };
-const rossi = { operator: U1, operatorLabel: 'Rossi Mario', ...place };
-const bianchi = { operator: U2, operatorLabel: 'Bianchi', ...place };
-const ghost = { operator: U9, operatorLabel: 'Verdi', ...place };
 
-const ANSWER = statsAnswer({
-  sales: statsResult([
-    {
-      ...rossi,
-      salesCount: 50,
-      revenue: 500,
-      averageTicket: 10,
-      refundAmount: 15,
-      canceledAmount: 0,
-      discount: 0,
-    },
-    {
-      ...bianchi,
-      salesCount: 5,
-      revenue: 50,
-      averageTicket: 10,
-      refundAmount: 50,
-      canceledAmount: 0,
-      discount: 0,
-    },
+/** A signal: the amount, the ratio of the operator and of the store (1 being 100%) and the flag. */
+const signal = (
+  id: AttentionSignalId,
+  amount: number,
+  ratio: number | null,
+  placeRatio: number | null,
+  flagged = false,
+): AttentionSignal => ({ id, amount, ratio, placeRatio, flagged });
+
+/** The six signals of a row, in the order of the columns, from `[amount, ratio, placeRatio, flagged]`. */
+const signalsOf = (
+  figures: readonly (readonly [number, number | null, number | null, boolean?])[],
+): AttentionSignal[] => figures.map((figure, index) => signal(SIGNALS[index], ...figure));
+
+const rossi: AttentionRow = {
+  operator: { operator: U1, operatorLabel: 'Rossi Mario' },
+  place,
+  salesCount: 50,
+  revenue: 500,
+  noSales: false,
+  lowSales: false,
+  signals: signalsOf([
+    [15, 0.03, 0.01, true],
+    [0, 0, 0],
+    [30, 0.06, 0.1],
+    [0, 0, 0],
+    [0, 0, 0],
+    [0, 0, 0],
   ]),
-  salesByPlace: statsResult([
-    {
-      ...place,
-      salesCount: 100,
-      revenue: 1000,
-      averageTicket: 10,
-      refundAmount: 10,
-      canceledAmount: 0,
-      discount: 0,
-    },
+  ticket: { value: 10, place: 10, flagged: false },
+  flags: 1,
+};
+
+const bianchi: AttentionRow = {
+  operator: { operator: '665f1c2e9b1d4a0012ab3602', operatorLabel: 'Bianchi' },
+  place,
+  salesCount: 5,
+  revenue: 50,
+  noSales: false,
+  lowSales: true,
+  signals: signalsOf([
+    [50, 1, 0.01],
+    [0, 0, 0],
+    [0, 0, 0.1],
+    [0, 0, 0],
+    [0, 0, 0],
+    [0, 0, 0],
   ]),
-  log: statsResult([
-    { ...rossi, logDeletedProductsSentAmount: 30 },
-    { ...ghost, logDeletedProductsSentAmount: 40 },
+  ticket: { value: 10, place: 10, flagged: false },
+  flags: 0,
+};
+
+/** Verdi has no sale in the store: only the log names him. */
+const verdi: AttentionRow = {
+  operator: { operator: '665f1c2e9b1d4a0012ab3609', operatorLabel: 'Verdi' },
+  place,
+  salesCount: 0,
+  revenue: 0,
+  noSales: true,
+  lowSales: true,
+  signals: signalsOf([
+    [0, null, 0.01],
+    [0, null, 0],
+    [40, null, 0.1],
+    [0, null, 0],
+    [0, null, 0],
+    [0, null, 0],
   ]),
-  logByPlace: statsResult([{ ...place, logDeletedProductsSentAmount: 100 }]),
+  ticket: { value: null, place: 10, flagged: false },
+  flags: 0,
+};
+
+/** The operators hidden from the statistics of the store, one row. */
+const hidden: AttentionRow = {
+  operator: { operator: '__hidden__' },
+  place,
+  salesCount: 30,
+  revenue: 300,
+  noSales: false,
+  lowSales: false,
+  signals: signalsOf([
+    [0, 0, 0.01],
+    [0, 0, 0],
+    [0, 0, 0.1],
+    [0, 0, 0],
+    [0, 0, 0],
+    [0, 0, 0],
+  ]),
+  ticket: { value: 10, place: 10, flagged: false },
+  flags: 0,
+};
+
+const result = (rows: AttentionRow[], parts: Partial<AttentionResult> = {}): AttentionResult => ({
+  minSales: 20,
+  factor: 2,
+  signals: SIGNALS,
+  rows,
+  analysed: 0,
+  flagged: 0,
+  noSales: 0,
+  truncated: false,
+  ...parts,
 });
+
+/** What the service derives from Rossi (flagged), Bianchi (five sales) and Verdi (log only). */
+const RESULT = result([rossi, bianchi, verdi], { analysed: 1, flagged: 1, noSales: 1 });
 
 describe('Operators: the Attenzione tab', () => {
   afterEach(() => {
@@ -90,44 +171,70 @@ describe('Operators: the Attenzione tab', () => {
     vi.unstubAllGlobals();
   });
 
-  it('asks for the sales and the log by operator and store and by store, all of them and with no comparison', async () => {
-    const { request, root } = await openPage(`${BASE}?tab=attention&operators=${U1}&vs=`);
-    const sent = request();
-    // The operators picked in the URL are not a filter here, and the picker is not offered.
-    expect(bodyOf(sent)).not.toHaveProperty('filters');
-    expect(bodyOf(sent).queries.map((query) => [query.id, query.limit])).toEqual([
-      ['sales', 1000],
-      ['salesByPlace', 1000],
-      ['log', 1000],
-      ['logByPlace', 1000],
-    ]);
-    backend().expectNone(STATS_COMPARE_URL);
+  it('asks for the view alone, once, with the period and the stores and nothing else', async () => {
+    const { view, root } = await openPage(`${BASE}?tab=attention&operators=${U1}&vs=`);
+    const sent = view();
+    const body = bodyOf(sent);
+    // One request, no query and no comparison, and the operators of the URL are not a filter here.
+    expect(body).toMatchObject({ view: 'operatorAttention' });
+    expect(body).not.toHaveProperty('filters');
+    expect(body).not.toHaveProperty('tables');
+    expect(body).not.toHaveProperty('reference');
+    expect(body).not.toHaveProperty('params');
+    expect(body).not.toHaveProperty('queries');
+    expect(pendingQueries()).toEqual([]);
+    expect(pendingComparisons()).toEqual([]);
     expect(root.querySelector('fc-stats-operator-filter')).toBeNull();
     expect(root.textContent).not.toContain('STATS.FILTER.COMPARE');
     expect(root.querySelector('[role=tab][aria-selected=true]')!.textContent!.trim()).toBe(
       'STATS.OPERATORS.TAB.attention',
     );
-    sent.flush(statsStreamText(statsAnswer({})));
+    sent.flush('');
   });
 
-  it('shows the loading state while the answer is read', async () => {
-    const { request, root, settle } = await openPage(`${BASE}?tab=attention`);
-    expect(root.querySelector('fc-stats-attention fc-skeleton')).not.toBeNull();
-    request().flush(statsStreamText(statsAnswer({})));
+  it('never sends a reference, not even with a comparison chosen in the URL', async () => {
+    const { view } = await openPage(`${BASE}?tab=attention&vs=year`);
+    const sent = view();
+    expect(bodyOf(sent)).toMatchObject({ view: 'operatorAttention' });
+    expect(bodyOf(sent)).not.toHaveProperty('reference');
+    expect(pendingComparisons()).toEqual([]);
+    expect(pendingQueries()).toEqual([]);
+    sent.flush('');
+  });
+
+  it('shows the extraction while the answer is read', async () => {
+    const { view, root, settle } = await openPage(`${BASE}?tab=attention`);
+    expect(root.querySelector('fc-stats-extraction-status')).not.toBeNull();
+    view().flush('');
     await settle();
-    expect(root.querySelector('fc-stats-attention fc-skeleton')).toBeNull();
   });
 
-  it('says there is nothing when the answers have no rows', async () => {
-    const { answer, root } = await openPage(`${BASE}?tab=attention`);
-    await answer(statsAnswer({}));
+  it('says there is nothing when the view has nothing to show', async () => {
+    const { answerView, root } = await openPage(`${BASE}?tab=attention`);
+    await answerView(viewAnswer('operatorAttention', null));
+    expect(root.querySelector('fc-stats-extraction-status')).toBeNull();
     expect(root.querySelector('fc-stats-attention fc-empty-state')).not.toBeNull();
     expect(root.querySelector('fc-stats-attention table')).toBeNull();
   });
 
+  it('says there is nothing when the result has no rows', async () => {
+    const { answerView, root } = await openPage(`${BASE}?tab=attention`);
+    await answerView(viewAnswer('operatorAttention', result([])));
+    expect(root.querySelector('fc-stats-attention fc-empty-state')).not.toBeNull();
+    expect(root.querySelector('fc-stats-attention table')).toBeNull();
+  });
+
+  it('shows the error of the server with the way to try again', async () => {
+    const { root, settle } = await openPage(`${BASE}?tab=attention`);
+    failRequest(backend(), VIEW_PATH, 'RATE_LIMITED');
+    await settle();
+    expect(root.textContent).toContain('STATS.ERROR.BUSY');
+    expect(root.querySelector('fc-stats-attention table')).toBeNull();
+  });
+
   it('draws the explanation, the two big numbers and a row per operator and store, the flagged ones first', async () => {
-    const { answer, section } = await openPage(`${BASE}?tab=attention`);
-    await answer(ANSWER);
+    const { answerView, section } = await openPage(`${BASE}?tab=attention`);
+    await answerView(viewAnswer('operatorAttention', RESULT));
     const block = section('STATS.SECTION.ATTENTION');
     expect(block.querySelector('.note')!.textContent).toBe('STATS.SECTION.ATTENTION_NOTE');
     const figures = [...block.querySelectorAll('.figure')].map((figure) =>
@@ -144,7 +251,7 @@ describe('Operators: the Attenzione tab', () => {
       'STATS.COLUMN.place',
       'STATS.COLUMN.salesCount',
       'STATS.COLUMN.revenue',
-      ...ATTENTION_SIGNALS.map((signal) => `STATS.ATTENTION.SIGNAL.${signal.id}`),
+      ...SIGNALS.map((id) => `STATS.ATTENTION.SIGNAL.${id}`),
       'STATS.COLUMN.averageTicket',
     ]);
     const rows = [...block.querySelectorAll('tbody tr')];
@@ -199,28 +306,39 @@ describe('Operators: the Attenzione tab', () => {
     );
   });
 
+  it('names the operators hidden from the statistics as one row', async () => {
+    const { answerView, section } = await openPage(`${BASE}?tab=attention`);
+    await answerView(
+      viewAnswer('operatorAttention', result([rossi, hidden], { analysed: 2, flagged: 1 })),
+    );
+    const block = section('STATS.SECTION.ATTENTION');
+    const rows = [...block.querySelectorAll('tbody tr')];
+    expect(rows.map((row) => row.querySelector('th')!.textContent!.trim())).toEqual([
+      'Rossi Mario',
+      'STATS.OPERATOR.HIDDEN',
+    ]);
+    expect(block.querySelector('fc-stats-attention .note')).toBeNull();
+  });
+
   it('says when an answer was cut, and shows a dash for a store without an average', async () => {
-    const { answer, section } = await openPage(`${BASE}?tab=attention`);
-    await answer(
-      statsAnswer({
-        sales: statsResult(
-          [
-            {
-              ...rossi,
-              salesCount: 30,
-              revenue: 300,
-              refundAmount: 3,
-              discount: 0,
-              canceledAmount: 0,
-            },
-          ],
-          {},
-          true,
-        ),
-        salesByPlace: statsResult([]),
-        log: statsResult([]),
-        logByPlace: statsResult([]),
-      }),
+    const { answerView, section } = await openPage(`${BASE}?tab=attention`);
+    const cut: AttentionRow = {
+      ...rossi,
+      salesCount: 30,
+      revenue: 300,
+      signals: signalsOf([
+        [3, 0.01, null],
+        [0, 0, null],
+        [0, 0, null],
+        [0, 0, null],
+        [0, 0, null],
+        [0, 0, null],
+      ]),
+      ticket: { value: null, place: null, flagged: false },
+      flags: 0,
+    };
+    await answerView(
+      viewAnswer('operatorAttention', result([cut], { analysed: 1, truncated: true })),
     );
     const block = section('STATS.SECTION.ATTENTION');
     expect(block.querySelector('fc-stats-attention .note')!.textContent).toBe(
@@ -240,12 +358,54 @@ describe('Operators: the Attenzione tab', () => {
   });
 
   it('changes the tab in the URL like the other tabs and leaves it for the takings', async () => {
-    const { answer, root, request, settle } = await openPage(`${BASE}?tab=attention`);
-    await answer(statsAnswer({}));
+    const { answerView, root, request, settle } = await openPage(`${BASE}?tab=attention`);
+    await answerView(viewAnswer('operatorAttention', null));
     root.querySelectorAll<HTMLElement>('[role=tab]')[0].click();
     await settle();
     expect(root.querySelector('fc-stats-operator-filter')).not.toBeNull();
-    request().flush(statsStreamText(statsAnswer({})));
+    request().flush('');
+  });
+});
+
+describe('the CSV of the Attenzione block', () => {
+  const texts: CsvTexts = {
+    t: (key, params) => (params === undefined ? key : `${key} ${JSON.stringify(params)}`),
+    format: {
+      dimension: (dimension: string, row: Record<string, unknown>) =>
+        String(row[`${dimension}Label`] ?? row[dimension] ?? ''),
+    } as unknown as StatsFormat,
+  };
+
+  it('has the two big numbers of the result', () => {
+    expect(attentionTableOf('figures', 'Attenzione', RESULT, texts).rows).toEqual([
+      ['STATS.ATTENTION.ANALYSED', { kind: 'count', value: 1 }],
+      ['STATS.ATTENTION.FLAGGED', { kind: 'count', value: 1 }],
+    ]);
+  });
+
+  it('has a row per operator and store with each ratio next to the one of the store', () => {
+    const table = attentionTableOf('table', 'Operatori', RESULT, texts);
+    expect(table.columns).toContain(
+      'STATS.ATTENTION.CSV.PLACE {"name":"STATS.ATTENTION.SIGNAL.refunds"}',
+    );
+    expect(table.rows).toHaveLength(3);
+    expect(table.rows[0]!.slice(0, 6)).toEqual([
+      'Rossi Mario',
+      'Bar Roma',
+      { kind: 'count', value: 50 },
+      { kind: 'amount', value: 500 },
+      { kind: 'amount', value: 3 },
+      { kind: 'amount', value: 1 },
+    ]);
+    expect(table.rows[0]).toHaveLength(table.columns.length);
+  });
+
+  it('has nothing without a result', () => {
+    expect(attentionTableOf('table', 'Operatori', null, texts).rows).toEqual([]);
+    expect(attentionTableOf('figures', 'Attenzione', null, texts).rows).toEqual([
+      ['STATS.ATTENTION.ANALYSED', { kind: 'count', value: 0 }],
+      ['STATS.ATTENTION.FLAGGED', { kind: 'count', value: 0 }],
+    ]);
   });
 });
 
@@ -254,10 +414,12 @@ describe('the Attenzione tab, its view and its texts', () => {
     JSON.parse(readFileSync(`${process.cwd()}/public/i18n/it.json`, 'utf8')),
   );
 
-  it('is a tab of the page that reads the plain query', () => {
+  it('is a tab of the page that reads the view of the server, never compared', () => {
     expect(OPERATORS_TABS).toContain('attention');
     expect(operatorsTabOf('attention')).toBe('attention');
     expect(OPERATORS_VIEWS.attention.comparison).toBe('never');
+    expect(OPERATORS_VIEWS.attention.server).toEqual({ view: 'operatorAttention' });
+    expect(OPERATORS_VIEWS.attention.queries).toEqual([]);
   });
 
   it('has nothing for a file: the analysis is only on the page', () => {
@@ -270,7 +432,7 @@ describe('the Attenzione tab, its view and its texts', () => {
     'STATS.OPERATORS.REPORT_TITLE.ATTENTION',
     'STATS.SECTION.ATTENTION',
     'STATS.SECTION.ATTENTION_NOTE',
-    ...ATTENTION_SIGNALS.map((signal) => `STATS.ATTENTION.SIGNAL.${signal.id}`),
+    ...SIGNALS.map((id) => `STATS.ATTENTION.SIGNAL.${id}`),
     ...[
       'AVERAGE',
       'AMOUNT',

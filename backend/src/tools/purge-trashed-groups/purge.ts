@@ -153,6 +153,9 @@ export async function purgeGroup(env: PurgeEnv, selected: SelectedGroup): Promis
     const storeKeys = (await common.collection('storeKeys').deleteMany(groupIdFilter(groupId))).deletedCount;
     const activationCodes = (await common.collection('storeActivationCodes').deleteMany(groupIdFilter(groupId))).deletedCount;
     const reserveWithGoogle = (await common.collection('reserve_with_google').deleteMany(groupIdFilter(groupId))).deletedCount;
+    // The pointers of the background jobs of the group (`GROUP_JOB:<kind>:<group>:<job>` in the settings, step MG6): the jobs themselves live in the group database, which is dropped below. Not counted: they are bookkeeping, not data.
+    const filter = { key: { $regex: `^GROUP_JOB:[^:]+:${groupId.toHexString()}:` } };
+    await common.collection('settings').deleteMany(filter);
     await finished('dependent');
 
     await checkpoint();

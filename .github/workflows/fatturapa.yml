@@ -1,0 +1,68 @@
+name: fatturapa
+
+# Shared FatturaPA package (XML builder and SdI validator). It is never deployed on its own: the e-invoicing worker
+# (and later the backend) import its sources, and their pipelines also trigger on fatturapa/**.
+# When it runs (development happens on `development`, where no CI runs):
+#   - pull request to main touching fatturapa/ or this file;
+#   - push to main touching fatturapa/ or this file;
+#   - by hand (workflow_dispatch).
+on:
+  pull_request:
+    branches: [main]
+    paths: ["fatturapa/**", ".github/workflows/fatturapa.yml"]
+  push:
+    branches: [main]
+    paths: ["fatturapa/**", ".github/workflows/fatturapa.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fatturapa-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    name: Typecheck, test, audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: fatturapa
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24.22.2"
+          cache: npm
+          cache-dependency-path: fatturapa/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      # The tests validate the generated invoices against the official XSD with the system xmllint (libxml2):
+      # without it the XSD tests fail (they never skip). No npm dependency is involved.
+      - name: Install xmllint
+        working-directory: .
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libxml2-utils
+          xmllint --version
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Test (coverage thresholds at 100%)
+        run: npm test
+
+      - name: Audit dependencies
+        run: npm audit --audit-level=moderate
+
+      - name: Verify registry signatures
+        run: npm audit signatures

@@ -11,6 +11,7 @@ import { WarehouseRuleEditor } from './warehouse-rule-editor';
   selector: 'fc-warehouse-rules-page',
   imports: [CatalogManager, WarehouseRuleEditor],
   template: `<fc-catalog-manager
+    helpId="group-settings-warehouse-rules"
     kind="WAREHOUSE_RULES"
     segment="warehouse-rules"
     [groupId]="state.groupId()!"

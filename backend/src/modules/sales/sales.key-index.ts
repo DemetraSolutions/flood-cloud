@@ -93,10 +93,18 @@ export function createSalesKeyIndexGuard(databases: Databases, logger: Logger, n
         return known.done;
       }
       const entry: { done: Promise<boolean>; retryAt: number | null } = { done: Promise.resolve(false), retryAt: null };
-      entry.done = createSalesKeyIndex(groupDatabaseFor(principal, access, databases), access.groupId, logger).then((created) => {
-        entry.retryAt = created ? null : now() + SALES_KEY_INDEX_RETRY_MS;
-        return created;
-      });
+      entry.done = createSalesKeyIndex(groupDatabaseFor(principal, access, databases), access.groupId, logger).then(
+        (created) => {
+          entry.retryAt = created ? null : now() + SALES_KEY_INDEX_RETRY_MS;
+          return created;
+        },
+        // A failure the creation could not absorb (the listing of the indexes after a conflict) is a failure like the others: logged without the server's message, tried again after the pause. Never a rejection: a rejected promise kept here would refuse every write of the group until a restart.
+        (error: unknown) => {
+          logger.error('checking the unique indexes of the sales failed', { groupId: key, errorName: String((error as { readonly name?: unknown } | null)?.name) });
+          entry.retryAt = now() + SALES_KEY_INDEX_RETRY_MS;
+          return false;
+        },
+      );
       checked.set(key, entry);
       return entry.done;
     },

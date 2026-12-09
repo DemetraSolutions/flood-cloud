@@ -6,6 +6,7 @@ import { Checkbox } from '../../shared/ui/checkbox/checkbox';
 import { TextField } from '../../shared/ui/text-field/text-field';
 import { newStorage } from './place-model';
 import { PlaceState } from './place-state';
+import { QuickHelpButton } from '../../shared/ui/quick-help/quick-help';
 
 /**
  * Storages tab of the place: the warehouses with their name and the two flags that choose which
@@ -16,7 +17,7 @@ import { PlaceState } from './place-state';
  */
 @Component({
   selector: 'fc-place-storages',
-  imports: [Button, Checkbox, FormField, TextField, TPipe],
+  imports: [QuickHelpButton, Button, Checkbox, FormField, TextField, TPipe],
   templateUrl: './place-storages.html',
   styleUrl: './place-section.css',
 })

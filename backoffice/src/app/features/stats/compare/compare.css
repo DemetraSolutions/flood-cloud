@@ -16,17 +16,30 @@
   gap: var(--space-4);
 }
 
+/* The grid of the cards: one column, two from 900px (a card with `span="full"` takes the row). */
 .sections {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-6);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: stretch;
+  gap: var(--space-5);
 }
 
-section {
+@media (min-width: 900px) {
+  .sections {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* What a card shows once the answer is there (hidden while the extraction runs). */
+.data {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
   min-inline-size: 0;
+}
+
+.data[hidden] {
+  display: none;
 }
 
 h2,
@@ -34,11 +47,17 @@ h3 {
   margin: 0;
 }
 
+.heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-inline-size: 0;
+}
+
 h3 {
   font-size: var(--font-size-md);
 }
 
-.periods,
 .note {
   margin: 0;
   color: var(--color-text-muted);

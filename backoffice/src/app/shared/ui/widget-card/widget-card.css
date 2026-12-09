@@ -1,0 +1,149 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  block-size: 100%;
+}
+
+/* In a grid, a full card takes every column (with one column, it is that column). */
+:host([data-span='full']) {
+  grid-column: 1 / -1;
+}
+
+/* Glass panel (same surface as `.glass-panel`): it fills the height of its cell. */
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  flex: 1;
+  min-inline-size: 0;
+  min-block-size: 0;
+  padding: var(--space-5);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-xl);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--shadow-md);
+}
+
+/* Two rows: the title with the info corner, then the actions. */
+.header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.heading {
+  min-inline-size: 0;
+}
+
+.title {
+  margin: 0;
+  color: var(--color-text);
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-medium);
+  letter-spacing: var(--letter-spacing-heading);
+  line-height: var(--line-height-tight);
+}
+
+.subtitle {
+  margin: var(--space-1) 0 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+/* The info button keeps the same corner whatever the actions below. */
+.info {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.info:not(:has(*)) {
+  display: none;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+/* `:empty` is not enough: control flow leaves comment nodes behind. */
+.actions:not(:has(*)) {
+  display: none;
+}
+
+/* Compact secondary button of the header and of the states. */
+.compact {
+  min-block-size: 2rem;
+  padding: 0 var(--space-3);
+  font-size: var(--font-size-sm);
+}
+
+/* Wide tables must not widen the grid; the extra height of a stretched card stays at the bottom. */
+.body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-inline-size: 0;
+  min-block-size: 0;
+}
+
+.state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  text-align: center;
+}
+
+.state p {
+  margin: 0;
+}
+
+.state-icon {
+  font-size: var(--font-size-xl);
+  color: var(--color-text-muted);
+}
+
+.state-icon.warning {
+  color: var(--color-warning);
+}
+
+.request-id {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  font-family: var(--font-mono);
+}
+
+/* Narrow screens: less padding, and the actions start where the title does. */
+@media (max-width: 640px) {
+  .card {
+    padding: var(--space-4);
+  }
+
+  .actions {
+    justify-content: flex-start;
+  }
+}
+
+@media print {
+  .card {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow: none;
+  }
+}

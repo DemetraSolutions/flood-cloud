@@ -75,6 +75,12 @@ export class McpGrants {
       header: this.i18n.t('MCP_GRANTS.EXPIRES'),
       cell: (row) => this.date(row.expiresAt),
     },
+    {
+      key: 'access',
+      header: this.i18n.t('MCP_GRANTS.ACCESS'),
+      cell: (row) =>
+        this.i18n.t(row.customerTrends ? 'MCP_GRANTS.ACCESS_TRENDS' : 'MCP_GRANTS.ACCESS_STATS'),
+    },
   ]);
   protected readonly rowKey = (row: McpGrant): string => row.id;
 

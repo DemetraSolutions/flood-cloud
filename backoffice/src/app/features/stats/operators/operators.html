@@ -24,5 +24,23 @@
       />
     </div>
   }
-  <fc-stats-view [view]="view()" [counting]="counting()" (open)="opened($event)" />
+  <fc-stats-view
+    [view]="view()"
+    [counting]="counting()"
+    (open)="opened($event)"
+    (answered)="answered($event)"
+  >
+    @if (active() === 'takings') {
+      <fc-stats-hour-matrix
+        dimension="operator"
+        title="STATS.SECTION.OPERATOR_HOUR"
+        note="STATS.HOUR_MATRIX.OPERATOR_NOTE"
+        guide="operators.operatorHour"
+        [result]="hours()"
+      />
+    }
+  </fc-stats-view>
+  @if (active() === 'attention') {
+    <fc-stats-view [view]="logsView" />
+  }
 </div>

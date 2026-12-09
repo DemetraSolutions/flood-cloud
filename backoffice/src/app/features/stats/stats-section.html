@@ -1,18 +1,178 @@
-<section class="section" [attr.aria-labelledby]="headingId">
-  <h2 [id]="headingId">{{ title() }}</h2>
-
-  @if (table(); as spec) {
-    @if (spec.note; as note) {
-      <p class="note">{{ note | t }}</p>
+@for (part of parts(); track part.id; let first = $first) {
+  <fc-widget-card
+    [span]="part.span"
+    [title]="part.title"
+    [subtitle]="subtitle()"
+    [headingLevel]="2"
+    [state]="error() !== null ? 'error' : part.body === 'growth-off' ? 'empty' : 'ready'"
+    [errorMessage]="error()"
+    [requestId]="requestId()"
+    [emptyTitle]="'STATS.GROWTH.OFF_TITLE' | t"
+    [emptyMessage]="'STATS.GROWTH.OFF_MESSAGE' | t"
+    [exportable]="exportableOf(part)"
+    [exporting]="part.csv === 'server' && exporting()"
+    (export)="exportPart(part)"
+    (retry)="retry.emit()"
+  >
+    @if (part.guide; as guide) {
+      <fc-stats-guide cardInfo [guide]="guide" />
     }
+
+    @if (part.body === 'block' && heatmap() && heatOptions().length > 1) {
+      <label cardActions class="stats-control no-print">
+        <span>{{ 'STATS.HEATMAP.MEASURE' | t }}</span>
+        <select (change)="pickHeat($event)">
+          @for (option of heatOptions(); track option.value) {
+            <option [value]="option.value" [selected]="option.value === heatMeasure()">
+              {{ option.label }}
+            </option>
+          }
+        </select>
+      </label>
+    }
+    @if (part.body === 'abc-figures') {
+      <label cardActions class="stats-control no-print">
+        <span>{{ 'STATS.ABC.MEASURE_LABEL' | t }}</span>
+        <select (change)="pickChoice($event)">
+          @for (option of abcOptions(); track option.value) {
+            <option [value]="option.value" [selected]="option.value === abc().measure">
+              {{ option.label }}
+            </option>
+          }
+        </select>
+      </label>
+    }
+    @if (part.body === 'block' && grainable()) {
+      <label cardActions class="stats-control no-print">
+        <span>{{ 'STATS.FILTER.GRAIN' | t }}</span>
+        <select (change)="pickGrain($event)">
+          @for (option of grainOptions(); track option.value) {
+            <option [value]="option.value" [selected]="option.value === grain()">
+              {{ option.label }}
+            </option>
+          }
+        </select>
+      </label>
+    }
+
+    @if (part.body === 'growth-off') {
+      <button cardEmptyActions fc-button type="button" (click)="turnOnComparison()">
+        {{ 'STATS.GROWTH.TURN_ON' | t }}
+      </button>
+    }
+
+    @if (waiting()) {
+      <fc-stats-extraction-status
+        [progress]="progress()"
+        [cancelled]="cancelled()"
+        [announce]="announce() && first"
+        (cancel)="cancel.emit()"
+        (retry)="retry.emit()"
+      />
+    }
+    <!-- Kept while the extraction runs (hidden): the charts are not drawn again from scratch. -->
+    <div class="data" [hidden]="waiting()">
+      <div class="context">
+        <span class="places">
+          <fc-icon name="store" />
+          {{ placesLabel() }}
+        </span>
+        @if (first) {
+          @for (note of notes(); track $index) {
+            <p class="note">{{ note.key | t: note.params }}</p>
+          }
+          @if (partial(); as time) {
+            <p class="partial">{{ 'STATS.CARD.PARTIAL' | t: { time } }}</p>
+          }
+        }
+      </div>
+
+      <div class="content">
+        @switch (part.body) {
+          @case ('block') {
+            <ng-container [ngTemplateOutlet]="block" />
+          }
+          @case ('abc-figures') {
+            <ng-container
+              [ngTemplateOutlet]="abcPart"
+              [ngTemplateOutletContext]="{ $implicit: 'figures', part }"
+            />
+          }
+          @case ('abc-pareto') {
+            <ng-container
+              [ngTemplateOutlet]="abcPart"
+              [ngTemplateOutletContext]="{ $implicit: 'pareto', part }"
+            />
+          }
+          @case ('abc-ranking') {
+            <ng-container
+              [ngTemplateOutlet]="abcPart"
+              [ngTemplateOutletContext]="{ $implicit: 'ranking', part }"
+            />
+          }
+          @case ('margins-scatter') {
+            <fc-stats-margins part="scatter" [caption]="part.title" [result]="marginsModel()" />
+          }
+          @case ('margins-review') {
+            <fc-stats-margins part="review" [caption]="part.title" [result]="marginsModel()" />
+          }
+          @case ('margins-ranking') {
+            <fc-stats-margins part="ranking" [caption]="part.title" [result]="marginsModel()" />
+          }
+          @case ('growth-chart') {
+            <fc-stats-growth part="chart" [caption]="part.title" [result]="growthModel()" />
+          }
+          @case ('growth-up') {
+            <fc-stats-growth part="up" [caption]="part.title" [result]="growthModel()" />
+          }
+          @case ('growth-down') {
+            <fc-stats-growth part="down" [caption]="part.title" [result]="growthModel()" />
+          }
+          @case ('attention-figures') {
+            <ng-container
+              [ngTemplateOutlet]="attentionPart"
+              [ngTemplateOutletContext]="{ $implicit: 'figures', part }"
+            />
+          }
+          @case ('attention-table') {
+            <ng-container
+              [ngTemplateOutlet]="attentionPart"
+              [ngTemplateOutletContext]="{ $implicit: 'table', part }"
+            />
+          }
+        }
+      </div>
+    </div>
+  </fc-widget-card>
+}
+
+<ng-template #abcPart let-name let-part="part">
+  <fc-stats-abc
+    [part]="name"
+    [caption]="part.title"
+    [measure]="abc().measure"
+    [result]="abcModel()"
+  />
+</ng-template>
+
+<ng-template #attentionPart let-name let-part="part">
+  <fc-stats-attention [part]="name" [caption]="part.title" [result]="attentionModel()" />
+</ng-template>
+
+<!-- The content of a block drawn in one card. -->
+<ng-template #block>
+  @if (table(); as spec) {
     @if (chart(); as data) {
       <fc-chart
+        class="chart"
+        height="22rem"
         [kind]="spec.chart!.kind"
         [categories]="data.categories"
         [series]="data.series"
         [label]="title()"
         [format]="formatChart()"
-        [loading]="loading()"
+        [titles]="data.titles ?? null"
+        [dataToggle]="spec.table === false"
       />
     }
     @if (spec.table !== false) {
@@ -21,187 +181,92 @@
         [headers]="headers()"
         [rows]="rows()"
         [totals]="totals()"
-        [loading]="loading()"
         [openKeys]="openKeys()"
         (open)="open.emit($event)"
       />
-      @if (unallocated()) {
-        <p class="note">{{ 'STATS.PRODUCT.UNALLOCATED_NOTE' | t }}</p>
-      }
     }
   }
 
   @if (categoryTree(); as spec) {
-    @if (spec.note; as note) {
-      <p class="note">{{ note | t }}</p>
-    }
     <fc-stats-category-tree
       [caption]="title()"
       [result]="results()?.[spec.query] ?? null"
-      [loading]="loading()"
+      [comparison]="comparison()?.queries?.[spec.query] ?? null"
       [onlyUsed]="spec.onlyUsed === true"
       (open)="open.emit($event)"
     />
   }
 
   @if (treemap(); as spec) {
-    <p class="note">{{ spec.note | t }}</p>
-    <fc-stats-category-treemap
-      [caption]="title()"
-      [result]="results()?.[spec.query] ?? null"
-      [loading]="loading()"
-    />
-  }
-
-  @if (abc(); as spec) {
-    <p class="note">{{ spec.note | t }}</p>
-    <fc-stats-abc
-      [caption]="title()"
-      [measure]="spec.measure"
-      [result]="results()?.[spec.query] ?? null"
-      [loading]="loading()"
-    />
-  }
-
-  @if (margins(); as spec) {
-    <p class="note">{{ spec.note | t }}</p>
-    <fc-stats-margins
-      [caption]="title()"
-      [result]="results()?.[spec.query] ?? null"
-      [loading]="loading()"
-    />
-  }
-
-  @if (growth(); as spec) {
-    <p class="note">{{ spec.note | t }}</p>
-    <fc-stats-growth
-      [caption]="title()"
-      [query]="spec.query"
-      [comparison]="comparison()"
-      [comparing]="comparing()"
-      [loading]="loading()"
-    />
-  }
-
-  @if (attention(); as spec) {
-    <p class="note">{{ spec.note | t }}</p>
-    <fc-stats-attention
-      [caption]="title()"
-      [sales]="results()?.[spec.sales] ?? null"
-      [salesByPlace]="results()?.[spec.salesByPlace] ?? null"
-      [log]="results()?.[spec.log] ?? null"
-      [logByPlace]="results()?.[spec.logByPlace] ?? null"
-      [loading]="loading()"
-    />
+    <fc-stats-category-treemap [caption]="title()" [result]="results()?.[spec.query] ?? null" />
   }
 
   @if (shareSeries(); as spec) {
-    <p class="note">{{ spec.note | t }}</p>
     <fc-stats-share-series
       [caption]="title()"
-      [result]="results()?.[spec.query] ?? null"
+      [series]="shareSeriesModel()"
       [time]="spec.time"
       [dimension]="spec.dimension"
       [measure]="spec.measure"
-      [loading]="loading()"
     />
   }
 
   @if (dayCalendar(); as spec) {
-    <p class="note">{{ spec.note | t }}</p>
-    <fc-stats-calendar
-      [caption]="title()"
-      [result]="results()?.[spec.query] ?? null"
-      [measure]="spec.measure"
-      [range]="days()"
-      [loading]="loading()"
-    />
+    <fc-stats-calendar [caption]="title()" [calendar]="calendarModel()" [measure]="spec.measure" />
   }
 
-  @if (pivot(); as spec) {
-    @if (spec.note; as note) {
-      <p class="note">{{ note | t }}</p>
-    }
+  @if (pivot()) {
     <fc-stats-table
       [caption]="title()"
       [headers]="pivotHeaders()"
       [rows]="pivotRows()"
       [totals]="pivotTotals()"
-      [loading]="loading()"
     />
   }
 
   @if (heatmap()) {
-    @if (heatOptions().length > 1) {
-      <div class="picker no-print">
-        <fc-select
-          [label]="'STATS.HEATMAP.MEASURE' | t"
-          [options]="heatOptions()"
-          [value]="heatMeasure()"
-          (valueChange)="heatMeasure.set($event)"
-        />
-      </div>
-    }
-    <fc-chart
-      kind="heatmap"
-      [categories]="heat().categories"
-      [series]="heat().series"
-      [label]="title()"
-      [format]="formatHeat()"
-      [loading]="loading()"
-    />
+    <fc-stats-heat [result]="heatModel()" [measure]="heatMeasure()" [caption]="title()" />
   }
 
-  @if (summary(); as spec) {
-    @if (spec.note; as note) {
-      <p class="note">{{ note | t }}</p>
-    }
+  @if (summary()) {
     <fc-stats-table
       [caption]="title()"
       [headers]="summaryHeaders()"
       [rows]="summaryRows()"
       [totals]="summaryTotals()"
-      [loading]="loading()"
     />
   }
 
-  @if (winsBalance(); as spec) {
-    @if (spec.note; as note) {
-      <p class="note">{{ note | t }}</p>
-    }
+  @if (winsBalance()) {
     <fc-stats-table
       [caption]="title()"
       [headers]="balanceHeaders()"
       [rows]="balanceRows()"
       [totals]="balanceTotals()"
-      [loading]="loading()"
     />
-    @if (balanceCut()) {
-      <p class="note">{{ 'STATS.SECTION.WINS_CUT' | t }}</p>
-    }
   }
 
   @if (kpi() || customerFigures()) {
-    @if (loading()) {
-      <fc-skeleton [lines]="2" />
-    } @else {
-      <dl class="figures">
-        @for (figure of figures(); track figure.id) {
-          <div class="figure">
-            <dt>{{ figure.label }}</dt>
-            <dd>{{ figure.value }}</dd>
-            @if (figure.change; as change) {
-              <dd class="change" [attr.data-tone]="change.tone">
-                @if (change.glyph) {
-                  <span aria-hidden="true">{{ change.glyph }}</span>
-                }
-                {{ change.text }}
-              </dd>
-              <dd class="reference">{{ figure.reference }}</dd>
-            }
-          </div>
-        }
-      </dl>
-    }
+    <dl class="figures">
+      @for (figure of figures(); track figure.id) {
+        <div class="figure">
+          <dt>{{ figure.label }}</dt>
+          <dd class="value"><fc-stats-value [text]="figure.value" /></dd>
+          @if (figure.change; as change) {
+            <dd class="change" fc-stats-delta [change]="change"></dd>
+            <dd class="reference">{{ figure.reference }}</dd>
+          }
+          @if (figure.spark; as spark) {
+            <dd class="spark">
+              <fc-sparkline
+                [values]="spark.values"
+                [reference]="spark.reference"
+                [label]="spark.label"
+              />
+            </dd>
+          }
+        </div>
+      }
+    </dl>
   }
-</section>
+</ng-template>

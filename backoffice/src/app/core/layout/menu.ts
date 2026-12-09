@@ -2,8 +2,94 @@ import { InjectionToken } from '@angular/core';
 import { IconName } from '../../shared/ui/icon/icons';
 import { Role } from '../session/session.types';
 
+/**
+ * The conditions that make a page, a menu entry or a search entry available to the current user:
+ * the one shared definition of "visible" (menu, search and the tabs of a page).
+ */
+export interface AccessConditions {
+  /** Permission required to see the entry (checked against the session, see `isAllowed`). */
+  readonly permission?: string;
+  /** Further permissions, all required (a page that needs the read permission and a write one). */
+  readonly permissions?: readonly string[];
+  /** Permissions of which the user must hold at least one to see the entry (alternative to `permission`). */
+  readonly anyPermission?: readonly string[];
+  /** Roles that see the entry (any role when omitted). */
+  readonly roles?: readonly Role[];
+  /** Roles that do not see the entry (e.g. because they find it under another group of the menu). */
+  readonly exceptRoles?: readonly Role[];
+  /** Feature (company/store module) that must be enabled to see the entry. */
+  readonly feature?: string;
+  /**
+   * Roles that see the entry whether or not `feature` is enabled (privileged roles configure what
+   * the group does not use yet).
+   */
+  readonly featureUnlessRoles?: readonly Role[];
+  /**
+   * Whether the entry (and its children) is shown only while a working group is selected. PSA and
+   * dealers must pick one; SA, CA and PA always have theirs.
+   */
+  readonly requiresGroup?: true;
+  /** Whether the entry is shown only while NO working group is selected (cross-group pages). */
+  readonly withoutGroup?: true;
+  /**
+   * Whether the entry needs the user to manage the permissions of other users (the flag of the
+   * session, not a permission: PSA and dealers always have it, the others when their matrix says so).
+   */
+  readonly managesPermissions?: true;
+  /**
+   * Conditions evaluated INSTEAD of the ones above while no working group is selected, for an
+   * entry whose link then resolves to its `allRoute` (a cross-group page guarded differently from
+   * the group page). Ignored when a working group is selected.
+   */
+  readonly allRouteConditions?: AccessConditions;
+}
+
+/** What the conditions are checked against: the current user and working group. */
+export interface AccessContext {
+  /** Whether the current user holds a permission. */
+  readonly can: (permission: string) => boolean;
+  /** Whether a feature is enabled for the current context. */
+  readonly hasFeature: (feature: string) => boolean;
+  /** Role of the current user (if known), for entries limited to some roles. */
+  readonly role?: Role;
+  /** Whether a working group is selected (entries with `requiresGroup` need it). */
+  readonly hasGroup: boolean;
+  /** Whether the user manages the permissions of other users (entries with `managesPermissions` need it). */
+  readonly managesPermissions?: boolean;
+}
+
+/**
+ * Whether the conditions hold in the context: the single predicate behind the menu, the tabs of
+ * the pages and the global search.
+ *
+ * @param given What the entry requires; no condition means always allowed (`allRouteConditions`
+ * replace them while there is no working group).
+ * @param context The current user, features and working group.
+ * @returns `true` when every condition holds.
+ */
+export function isAllowed(given: AccessConditions, context: AccessContext): boolean {
+  const { can, hasFeature, role, hasGroup, managesPermissions } = context;
+  const conditions =
+    !hasGroup && given.allRouteConditions !== undefined ? given.allRouteConditions : given;
+  return (
+    (conditions.permission === undefined || can(conditions.permission)) &&
+    (conditions.permissions === undefined || conditions.permissions.every(can)) &&
+    (conditions.anyPermission === undefined || conditions.anyPermission.some(can)) &&
+    (conditions.roles === undefined || (role !== undefined && conditions.roles.includes(role))) &&
+    (conditions.exceptRoles === undefined ||
+      role === undefined ||
+      !conditions.exceptRoles.includes(role)) &&
+    (conditions.feature === undefined ||
+      hasFeature(conditions.feature) ||
+      (role !== undefined && conditions.featureUnlessRoles?.includes(role) === true)) &&
+    (conditions.requiresGroup === undefined || hasGroup) &&
+    (conditions.withoutGroup === undefined || !hasGroup) &&
+    (conditions.managesPermissions === undefined || managesPermissions === true)
+  );
+}
+
 /** A navigation entry of the side menu. */
-export interface MenuItem {
+export interface MenuItem extends AccessConditions {
   /** Stable identifier. */
   readonly id: string;
   /** Dictionary key of the label. */
@@ -12,14 +98,6 @@ export interface MenuItem {
   readonly icon: IconName;
   /** Router link of the entry. */
   readonly route: string;
-  /** Permission required to see the entry (checked against the session, see `visibleMenu`). */
-  readonly permission?: string;
-  /** Permissions of which the user must hold at least one to see the entry (alternative to `permission`). */
-  readonly anyPermission?: readonly string[];
-  /** Roles that see the entry (any role when omitted). */
-  readonly roles?: readonly Role[];
-  /** Roles that do not see the entry (e.g. because they find it under another group of the menu). */
-  readonly exceptRoles?: readonly Role[];
   /**
    * Page of the working group (`/groups/{id}/<groupPath>`); `route` is the fallback while a
    * PSA or dealer has not chosen a group.
@@ -31,17 +109,10 @@ export interface MenuItem {
    */
   readonly allRoute?: string;
   /**
-   * Whether the entry (and its children) is shown only while a working group is selected. PSA and
-   * dealers must pick one; SA, CA and PA always have theirs.
-   */
-  readonly requiresGroup?: true;
-  /**
    * Extra path patterns (`*` stands for one segment) on which the entry is the active one, for
    * pages that belong to it without sitting under its own link.
    */
   readonly alsoActiveFor?: readonly string[];
-  /** Feature (company/store module) that must be enabled to see the entry. */
-  readonly feature?: string;
   /**
    * Query parameters the link keeps from the current URL while the user is inside the same
    * section (the pages under `/groups/<id>/<first segment of groupPath>`), e.g. the shared filters.
@@ -320,6 +391,211 @@ export const MENU: readonly MenuItem[] = [
     ],
   },
   {
+    id: 'documents',
+    requiresGroup: true,
+    labelKey: 'MENU.DOCUMENTS',
+    icon: 'receipt',
+    route: '/groups',
+    groupPath: 'documents/invoices',
+    children: [
+      {
+        id: 'documents-invoices',
+        labelKey: 'MENU.DOCUMENTS_INVOICES',
+        icon: 'log',
+        route: '/groups',
+        groupPath: 'documents/invoices',
+        permission: 'documents:read',
+      },
+      {
+        id: 'documents-credit-notes',
+        labelKey: 'MENU.DOCUMENTS_CREDIT_NOTES',
+        icon: 'refresh',
+        route: '/groups',
+        groupPath: 'documents/credit-notes',
+        permission: 'documents:read',
+      },
+      {
+        id: 'documents-delivery-notes',
+        labelKey: 'MENU.DOCUMENTS_DELIVERY_NOTES',
+        icon: 'package',
+        route: '/groups',
+        groupPath: 'documents/delivery-notes',
+        permission: 'documents:read',
+      },
+      {
+        id: 'documents-estimates',
+        labelKey: 'MENU.DOCUMENTS_ESTIMATES',
+        icon: 'book',
+        route: '/groups',
+        groupPath: 'documents/estimates',
+        permission: 'documents:read',
+      },
+      {
+        id: 'documents-proforma',
+        labelKey: 'MENU.DOCUMENTS_PROFORMA',
+        icon: 'tag',
+        route: '/groups',
+        groupPath: 'documents/proforma-invoices',
+        permission: 'documents:read',
+      },
+      {
+        id: 'documents-customer-orders',
+        labelKey: 'MENU.DOCUMENTS_CUSTOMER_ORDERS',
+        icon: 'cart',
+        route: '/groups',
+        groupPath: 'documents/customer-orders',
+        permission: 'documents:read',
+      },
+      {
+        id: 'documents-supplier-orders',
+        labelKey: 'MENU.DOCUMENTS_SUPPLIER_ORDERS',
+        icon: 'store',
+        route: '/groups',
+        groupPath: 'documents/supplier-orders',
+        permission: 'documents:read',
+      },
+      {
+        id: 'documents-passive-invoices',
+        labelKey: 'MENU.DOCUMENTS_PASSIVE_INVOICES',
+        icon: 'release',
+        route: '/groups',
+        groupPath: 'documents/passive-invoices',
+        permission: 'documents:read',
+      },
+      {
+        id: 'documents-receipts',
+        labelKey: 'MENU.DOCUMENTS_RECEIPTS',
+        icon: 'card',
+        route: '/groups',
+        groupPath: 'documents/receipts',
+        permission: 'sales:read',
+      },
+      {
+        id: 'documents-charges',
+        labelKey: 'MENU.DOCUMENTS_CHARGES',
+        icon: 'wallet',
+        route: '/groups',
+        groupPath: 'documents/charges',
+        permission: 'sales:read',
+      },
+      {
+        id: 'documents-closures',
+        labelKey: 'MENU.DOCUMENTS_CLOSURES',
+        icon: 'table',
+        route: '/groups',
+        groupPath: 'documents/closures',
+        permission: 'documents:read',
+      },
+      {
+        id: 'documents-shifts',
+        labelKey: 'MENU.DOCUMENTS_SHIFTS',
+        icon: 'clock',
+        route: '/groups',
+        groupPath: 'documents/shifts',
+        permission: 'documents:read',
+      },
+      {
+        id: 'documents-workshifts',
+        labelKey: 'MENU.DOCUMENTS_WORKSHIFTS',
+        icon: 'briefcase',
+        route: '/groups',
+        groupPath: 'documents/workshifts',
+        permission: 'documents:read',
+      },
+      {
+        id: 'documents-tickets',
+        labelKey: 'MENU.DOCUMENTS_TICKETS',
+        icon: 'gift',
+        route: '/groups',
+        groupPath: 'documents/tickets',
+        permission: 'documents:read',
+      },
+      {
+        id: 'documents-receipts-invoices',
+        labelKey: 'MENU.DOCUMENTS_RECEIPTS_INVOICES',
+        icon: 'columns',
+        route: '/groups',
+        groupPath: 'documents/receipts-invoices',
+        permission: 'documents:read',
+      },
+    ],
+  },
+  {
+    // The warehouse module of the group (MG9: movements, stock, inventories, reorder and tools).
+    id: 'warehouse',
+    requiresGroup: true,
+    labelKey: 'MENU.WAREHOUSE',
+    icon: 'package',
+    route: '/groups',
+    groupPath: 'warehouse/movements',
+    children: [
+      {
+        id: 'warehouse-movements',
+        labelKey: 'MENU.WAREHOUSE_MOVEMENTS',
+        icon: 'list',
+        route: '/groups',
+        groupPath: 'warehouse/movements',
+        permission: 'warehouse:read',
+        feature: 'warehouse',
+      },
+      {
+        id: 'warehouse-stock',
+        labelKey: 'MENU.WAREHOUSE_STOCK',
+        icon: 'layers',
+        route: '/groups',
+        groupPath: 'warehouse/stock',
+        permission: 'warehouse:read',
+        feature: 'warehouse',
+      },
+      {
+        id: 'warehouse-stock-at-date',
+        labelKey: 'MENU.WAREHOUSE_STOCK_AT_DATE',
+        icon: 'clock',
+        route: '/groups',
+        groupPath: 'warehouse/stock-at-date',
+        permission: 'warehouse:read',
+        feature: 'warehouse',
+      },
+      {
+        id: 'warehouse-inventories',
+        labelKey: 'MENU.WAREHOUSE_INVENTORIES',
+        icon: 'receipt',
+        route: '/groups',
+        groupPath: 'warehouse/inventories',
+        permission: 'warehouse:read',
+        feature: 'warehouse',
+      },
+      {
+        id: 'warehouse-movements-print',
+        labelKey: 'MENU.WAREHOUSE_MOVEMENTS_PRINT',
+        icon: 'log',
+        route: '/groups',
+        groupPath: 'warehouse/movements-print',
+        permission: 'warehouse:read',
+        feature: 'warehouse',
+      },
+      {
+        id: 'warehouse-reorder',
+        labelKey: 'MENU.WAREHOUSE_REORDER',
+        icon: 'cart',
+        route: '/groups',
+        groupPath: 'warehouse/reorder',
+        permission: 'warehouse:read',
+        feature: 'warehouse',
+      },
+      {
+        id: 'warehouse-tools',
+        labelKey: 'MENU.WAREHOUSE_TOOLS',
+        icon: 'wrench',
+        route: '/groups',
+        groupPath: 'warehouse/tools/reset',
+        permission: 'warehouse:reset',
+        permissions: ['warehouse:read'],
+        feature: 'warehouse',
+      },
+    ],
+  },
+  {
     id: 'stats',
     requiresGroup: true,
     labelKey: 'MENU.STATS',
@@ -440,6 +716,49 @@ export const MENU: readonly MenuItem[] = [
     ],
   },
   {
+    // The open checks of the tables: only for the groups with the rooms module (PSA and dealers too).
+    id: 'table-states',
+    requiresGroup: true,
+    labelKey: 'MENU.TABLE_STATES',
+    icon: 'table',
+    route: '/groups',
+    groupPath: 'table-states',
+    permission: 'tableStates:read',
+    feature: 'rooms',
+  },
+  {
+    // What the operators did at the tables: same module as the open checks, its own permission.
+    id: 'rooms-log',
+    requiresGroup: true,
+    labelKey: 'MENU.ROOMS_LOG',
+    icon: 'list',
+    route: '/groups',
+    groupPath: 'rooms-log',
+    permission: 'roomsLog:read',
+    feature: 'rooms',
+  },
+  {
+    // The orders the integrations (self-ordering, delivery) sent to the points of sale, read only.
+    id: 'integration-orders',
+    requiresGroup: true,
+    labelKey: 'MENU.INTEGRATION_ORDERS',
+    icon: 'cart',
+    route: '/groups',
+    groupPath: 'integration-orders',
+    permission: 'integrationOrders:read',
+  },
+  {
+    // The table reservations, read only: the same module as the open checks.
+    id: 'table-reservations',
+    requiresGroup: true,
+    labelKey: 'MENU.TABLE_RESERVATIONS',
+    icon: 'clock',
+    route: '/groups',
+    groupPath: 'table-reservations',
+    permission: 'tableReservations:read',
+    feature: 'rooms',
+  },
+  {
     id: 'crm',
     requiresGroup: true,
     labelKey: 'MENU.CRM',
@@ -539,6 +858,15 @@ export const MENU: readonly MenuItem[] = [
         requiresGroup: true,
       },
       {
+        id: 'deferred-invoices',
+        labelKey: 'MENU.DEFERRED_INVOICES',
+        icon: 'layers',
+        route: '/groups',
+        groupPath: 'tools/deferred-invoices',
+        permission: 'documents:read',
+        requiresGroup: true,
+      },
+      {
         id: 'tobacco-sync',
         labelKey: 'MENU.TOBACCO_SYNC',
         icon: 'refresh',
@@ -556,6 +884,7 @@ export const MENU: readonly MenuItem[] = [
         groupPath: 'email-templates',
         permission: 'places:read',
         feature: 'email',
+        requiresGroup: true,
       },
     ],
   },
@@ -606,7 +935,19 @@ export const MENU: readonly MenuItem[] = [
     groupPath: 'trash',
     allRoute: '/trash',
     alsoActiveFor: ['/trash'],
-    anyPermission: ['companies:read', 'places:read', 'users:read', 'contacts:read'],
+    // The pages of the group: the kinds of its trash (companies, places, users, products, contacts).
+    anyPermission: [
+      'companies:read',
+      'places:read',
+      'users:read',
+      'products:read',
+      'contacts:read',
+    ],
+    // The cross-group trash (`/trash`): PSA and dealers, with the kinds that page has.
+    allRouteConditions: {
+      roles: ['PSA', 'D'],
+      anyPermission: ['companies:read', 'places:read', 'users:read', 'groups:trash'],
+    },
   },
   {
     id: 'activity-log',
@@ -616,6 +957,7 @@ export const MENU: readonly MenuItem[] = [
     permission: 'activityLog:read',
     badge: 'securityAlerts',
   },
+  { id: 'manual', labelKey: 'MENU.MANUAL', icon: 'book', route: '/manual' },
 ];
 
 /** Menu entries used by the shell; tests (or future steps) can provide a different set. */
@@ -642,15 +984,10 @@ export function visibleMenu(
   role?: Role,
   hasGroup = true,
 ): MenuItem[] {
+  const context: AccessContext = { can, hasFeature, role, hasGroup };
   const result: MenuItem[] = [];
   for (const item of items) {
-    const allowed =
-      (item.permission === undefined || can(item.permission)) &&
-      (item.anyPermission === undefined || item.anyPermission.some(can)) &&
-      (item.roles === undefined || (role !== undefined && item.roles.includes(role))) &&
-      (item.exceptRoles === undefined || role === undefined || !item.exceptRoles.includes(role)) &&
-      (item.feature === undefined || hasFeature(item.feature)) &&
-      (item.requiresGroup === undefined || hasGroup);
+    const allowed = isAllowed(item, context);
     if (!allowed) {
       continue;
     }
@@ -664,6 +1001,48 @@ export function visibleMenu(
     }
   }
   return result;
+}
+
+/** The fields of an entry that decide its router link. */
+export interface LinkTarget {
+  /** Router link of the entry (the fallback of a group page while no group is selected). */
+  readonly route: string;
+  /** Page of the working group (`/groups/{id}/<groupPath>`). */
+  readonly groupPath?: string;
+  /** Cross-group page a PSA or dealer with no working group goes to instead of the chooser. */
+  readonly allRoute?: string;
+}
+
+/**
+ * Router link of an entry: group pages point to the working group once there is one.
+ *
+ * @param item The entry.
+ * @param groupId Id of the working group, `null` when none is selected.
+ */
+export function menuLink(item: LinkTarget, groupId: string | null): string {
+  if (item.groupPath === undefined) {
+    return item.route;
+  }
+  return groupId === null ? (item.allRoute ?? item.route) : `/groups/${groupId}/${item.groupPath}`;
+}
+
+/**
+ * Query of the link while no working group is selected: a group page that points to the
+ * chooser carries the page it stands for (`?to=`), so that the choice leads there.
+ *
+ * @param item The entry.
+ * @param groupId Id of the working group, `null` when none is selected.
+ * @returns The query, or `null` when the link needs none.
+ */
+export function chooserQuery(
+  item: LinkTarget,
+  groupId: string | null,
+): Record<string, string> | null {
+  return item.groupPath !== undefined &&
+    menuLink(item, groupId) === item.route &&
+    item.route === '/groups'
+    ? { to: item.groupPath }
+    : null;
 }
 
 /** Path of the group chooser, the fallback link of the group pages while no group is selected. */

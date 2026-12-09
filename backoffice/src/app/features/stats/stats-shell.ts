@@ -9,7 +9,7 @@ import { StatsFormat } from './stats-format';
 /**
  * Shell of the statistics (`groups/:groupId/stats`): the title, the filter bar and the area where
  * each page appears (the links between the pages are the children of "Statistiche" in the side
- * menu). It provides the services the pages share ({@link StatsFilters} and {@link StatsFormat}),
+ * menu). It provides the services the pages share ({@link StatsFilters}, and {@link StatsFormat}),
  * so they live exactly as long as the section does.
  */
 @Component({

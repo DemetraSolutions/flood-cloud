@@ -1,0 +1,65 @@
+<form id="movement-form-transfer" novalidate (submit)="onSubmit($event)">
+  @if (run.failure(); as message) {
+    <fc-form-error [message]="message" />
+  }
+  @if (run.problems().length > 0) {
+    <ul class="problems" role="alert">
+      @for (problem of run.problems(); track $index) {
+        <li>{{ problem }}</li>
+      }
+    </ul>
+  }
+
+  <fieldset>
+    <legend>{{ 'WAREHOUSE.NEW.SECTION_MAIN' | t }}</legend>
+    <div class="grid">
+      <fc-text-field
+        type="datetime-local"
+        [formField]="transferForm.dateTime"
+        [label]="'WAREHOUSE.NEW.DATE_TIME' | t"
+        [error]="error(transferForm.dateTime)"
+        (blurred)="transferForm.dateTime().markAsTouched()"
+      />
+    </div>
+    <fc-storage-select
+      [placeLabel]="'WAREHOUSE.NEW.FROM_PLACE' | t"
+      [storageLabel]="'WAREHOUSE.NEW.FROM_STORAGE' | t"
+      [places]="places()"
+      [placeId]="model().from.placeId"
+      (placeIdChange)="onFromPlace($event)"
+      [storageId]="model().from.storageId"
+      (storageIdChange)="onFromStorage($event)"
+      [placeError]="error(transferForm.from.placeId)"
+      [storageError]="error(transferForm.from.storageId)"
+    />
+    <fc-storage-select
+      [placeLabel]="'WAREHOUSE.NEW.TO_PLACE' | t"
+      [storageLabel]="'WAREHOUSE.NEW.TO_STORAGE' | t"
+      [places]="toPlaces()"
+      [placeId]="model().to.placeId"
+      (placeIdChange)="onToPlace($event)"
+      [storageId]="model().to.storageId"
+      (storageIdChange)="onToStorage($event)"
+      [placeError]="error(transferForm.to.placeId)"
+      [storageError]="error(transferForm.to.storageId)"
+    />
+    <p class="hint">{{ 'WAREHOUSE.NEW.TRANSFER_HINT' | t }}</p>
+    <fc-textarea [formField]="transferForm.note" [rows]="3" [label]="'WAREHOUSE.NEW.NOTE' | t" [error]="error(transferForm.note)" (blurred)="transferForm.note().markAsTouched()" />
+  </fieldset>
+
+  <fc-movement-lines
+    [fields]="transferForm.lines"
+    [values]="model().lines"
+    [search]="productSearch()"
+    [quantityLabel]="'WAREHOUSE.LINES.QUANTITY' | t"
+    [currency]="currency()"
+    (add)="addLine()"
+    (remove)="removeLine($event)"
+    (pick)="onPick($event)"
+    (merge)="onMerge($event)"
+  />
+
+  <fc-action-bar>
+    <button fc-button type="submit" [loading]="submitting()">{{ 'WAREHOUSE.NEW.TRANSFER_SUBMIT' | t }}</button>
+  </fc-action-bar>
+</form>

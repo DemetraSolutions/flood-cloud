@@ -14,7 +14,7 @@ import type { SecurityPolicyProvider } from '../../shared/security/security-poli
 import type { McpCredentialsRevoker } from '../mcp-oauth/mcp-credentials.ts';
 import type { OAuthGrant, OAuthGrantsRepository } from '../mcp-oauth/oauth-grants.repository.ts';
 import { OAUTH_LAST_USED_RESOLUTION_MS } from '../mcp-oauth/oauth-grants.repository.ts';
-import { MCP_OAUTH_SCOPE } from '../mcp-oauth/oauth.constants.ts';
+import { MCP_OAUTH_SCOPE, hasCustomerTrends } from '../mcp-oauth/oauth.constants.ts';
 import { MCP_LAST_USED_RESOLUTION_MS } from '../mcp-tokens/mcp-tokens.repository.ts';
 import type { McpTokensRepository } from '../mcp-tokens/mcp-tokens.repository.ts';
 import type { CredentialsRepository } from '../users/credentials.repository.ts';
@@ -94,6 +94,8 @@ interface Found {
   readonly oauth: boolean;
   /** What the event of a refusal says to tell it from the others: the four characters of a personal token, the declared name of an OAuth client. */
   readonly label: string;
+  /** Whether the credential holds the scope of the aggregated trends of the customers. */
+  readonly customerTrends: boolean;
   readonly resolution: number;
   readonly touch: (at: Date) => Promise<void>;
 }
@@ -106,7 +108,7 @@ interface Found {
  * the checks of the user ({@link checkMcpUser}: the policy `mcpTokens` enabled, the user read again, active, not in the trash, his group available, a group administrator (`SA`) now, no provisional password, the password the credential was made under, `stats:read`). His principal and scope are rebuilt from the stored user.
  * Every one of these failures is the same `401 UNAUTHENTICATED` with `WWW-Authenticate: Bearer error="invalid_token"` (with the `resource_metadata` of RFC 9728 when the OAuth server is configured, which also answers a request with no credential at all with `Bearer resource_metadata=…`); a refusal of a credential that
  * exists is also recorded (`mcp.tokenRejected` or `mcp.oauthGrantRejected`, at most ten an hour each); an unknown one leaves no trace. A user who no longer has `stats:read` gets `403` with `insufficient_scope`. Then the frozen principal goes in `res.locals.mcp` (its id is the one of the personal token or of the OAuth
- * grant: the limits of a grant survive the rotation of its tokens) and the user's in `res.locals.auth` (never both for a `/v1` request). `lastUsedAt` is refreshed at most once a minute, off the response path: a failure is logged and never fails the request. The failed authentications
+ * grant: the limits of a grant survive the rotation of its tokens; it also says whether the credential holds the scope of the customer trends) and the user's in `res.locals.auth` (never both for a `/v1` request). `lastUsedAt` is refreshed at most once a minute, off the response path: a failure is logged and never fails the request. The failed authentications
  * count in the per-IP limit of the router (`guardAuthentication`).
  *
  * @param deps Repositories, policy, activity log, counters, logger and clock.
@@ -135,6 +137,7 @@ export function createAuthenticateMcp(deps: AuthenticateMcpDeps): RequestHandler
           lastUsedAt: token.lastUsedAt,
           oauth: false,
           label: token.prefix.slice('fc_mcp_'.length),
+          customerTrends: hasCustomerTrends(token.scope),
           resolution: MCP_LAST_USED_RESOLUTION_MS,
           touch: (at) => tokens.touch(token.id, at),
         };
@@ -153,6 +156,7 @@ export function createAuthenticateMcp(deps: AuthenticateMcpDeps): RequestHandler
           lastUsedAt: grant.lastUsedAt,
           oauth: true,
           label: grant.clientName,
+          customerTrends: hasCustomerTrends(grant.scope),
           resolution: OAUTH_LAST_USED_RESOLUTION_MS,
           touch: (at) => oauth!.touch(grant, at),
         };
@@ -212,7 +216,7 @@ export function createAuthenticateMcp(deps: AuthenticateMcpDeps): RequestHandler
         break;
     }
     res.locals.auth = checked.principal!;
-    res.locals.mcp = Object.freeze({ kind: 'mcp' as const, tokenId: credential.id, userId: credential.userId, ...(credential.oauth ? { via: 'oauth' as const } : {}) });
+    res.locals.mcp = Object.freeze({ kind: 'mcp' as const, tokenId: credential.id, userId: credential.userId, customerTrends: credential.customerTrends, ...(credential.oauth ? { via: 'oauth' as const } : {}) });
     if (credential.lastUsedAt === null || now.getTime() - credential.lastUsedAt.getTime() >= credential.resolution) {
       credential.touch(now).catch((error: unknown) => {
         logger.error(credential.oauth ? 'updating the last use of an MCP grant failed' : 'updating the last use of an MCP token failed', { error });

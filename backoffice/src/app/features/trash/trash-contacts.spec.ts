@@ -29,7 +29,7 @@ function watchStore() {
 afterEach(finishTrash);
 
 describe('TrashTab: contacts', () => {
-  it('is a tab of the group trash, after the products and before the groups', async () => {
+  it('is a tab of the group trash, the last one of the group trash (which has no groups tab)', async () => {
     const { flush, root } = await renderTrash(URL, PSA);
     await flush('contacts', [TRASHED_CONTACT]);
     expect([...root.querySelectorAll('[role=tab]')].map((tab) => tab.textContent?.trim())).toEqual([
@@ -37,7 +37,6 @@ describe('TrashTab: contacts', () => {
       'TRASH.KIND.PLACES',
       'TRASH.KIND.USERS',
       'TRASH.KIND.CONTACTS',
-      'TRASH.KIND.GROUPS',
     ]);
     expect(root.querySelector('[role=tab][aria-selected=true]')?.id).toBe('trash-tab-contacts');
   });

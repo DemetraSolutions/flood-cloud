@@ -11,7 +11,7 @@
  */
 import type { Collection, ObjectId } from 'mongodb';
 import { MAX_TIME_MS } from '../db/timeouts.ts';
-import type { DuplicateLookup } from '../validation/duplicates.ts';
+import type { DuplicateLookup } from '../../../fatturapa/src/index.ts';
 
 /** Name of the collection (in the common database) that holds the history. */
 export const SENT_COLLECTION = 'einvoicingSentInvoices';

@@ -93,3 +93,22 @@ export function monthDay(day: string): [number, number] {
 export function isLeapYear(day: string): boolean {
   return daysInMonth(parts(day)[0], 2) === 29;
 }
+
+/** Years of age a contact must have reached at the end of the period to be counted by birth month in the protected aggregates. */
+export const ADULT_YEARS = 18;
+
+/**
+ * The latest instant a contact may have been born at to be an adult at the END of a day: the last millisecond (UTC, the convention of the month of birth the database works out) of the same
+ * calendar day {@link ADULT_YEARS} years earlier, the day clamped to the length of that month (29 February becomes 28 February in a common year). It depends only on the day it is given, never on the
+ * moment of the call, so the answers of two calls about the same period never differ by a birthday.
+ *
+ * @param day The last day of the period, `YYYY-MM-DD`.
+ * @returns The instant.
+ * @example
+ * adultCutoff('2026-11-30'); // 2008-11-30T23:59:59.999Z
+ */
+export function adultCutoff(day: string): Date {
+  const [year, month, dayOfMonth] = parts(day);
+  const earlier = year - ADULT_YEARS;
+  return new Date(Date.UTC(earlier, month - 1, Math.min(dayOfMonth, daysInMonth(earlier, month)), 23, 59, 59, 999));
+}

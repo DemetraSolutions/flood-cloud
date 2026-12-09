@@ -28,8 +28,9 @@
     [counting]="counting()"
     (open)="opened($event)"
     (answered)="answered($event)"
-  />
-  @if (trend(); as results) {
-    <fc-stats-trend [results]="results" />
-  }
+  >
+    @if (active() === 'trend') {
+      <fc-stats-trend />
+    }
+  </fc-stats-view>
 </div>

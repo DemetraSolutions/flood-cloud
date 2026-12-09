@@ -32,6 +32,7 @@ import {
 } from './catalog-xlsx.types';
 import { ImportProblems } from './import-problems';
 import { XLSX_TOOLS, XlsxToolKey } from './xlsx-tools';
+import { PageHeader } from '../../shared/ui/page-header/page-header';
 
 /** Dictionary keys of the messages about a file that cannot be sent. */
 const FILE_PROBLEM_KEYS: Readonly<Record<FileProblem, string>> = {
@@ -61,7 +62,7 @@ function today(): string {
  */
 @Component({
   selector: 'fc-catalog-xlsx-page',
-  imports: [Button, Can, ConfirmDialog, DataTable, ImportProblems, RouterLink, TPipe],
+  imports: [PageHeader, Button, Can, ConfirmDialog, DataTable, ImportProblems, RouterLink, TPipe],
   templateUrl: './catalog-xlsx-page.html',
   styleUrl: './catalog-xlsx-page.css',
 })
@@ -139,12 +140,14 @@ export class CatalogXlsxPage {
       header: this.i18n.t('CATALOG_XLSX.COUNTS.SHEET'),
       cell: (line) => this.i18n.t(`${this.spec().prefix}.SHEET.${line.key.toUpperCase()}`),
     },
-    ...COUNT_FIELDS.filter((field) => field !== 'removed' || this.spec().showsRemoved).map((field) => ({
-      key: field,
-      header: this.i18n.t(`CATALOG_XLSX.COUNTS.${field.toUpperCase()}`),
-      align: 'end' as const,
-      cell: (line: CountLine) => this.number(line.counts[field]),
-    })),
+    ...COUNT_FIELDS.filter((field) => field !== 'removed' || this.spec().showsRemoved).map(
+      (field) => ({
+        key: field,
+        header: this.i18n.t(`CATALOG_XLSX.COUNTS.${field.toUpperCase()}`),
+        align: 'end' as const,
+        cell: (line: CountLine) => this.number(line.counts[field]),
+      }),
+    ),
   ]);
   protected readonly countRowKey = (line: CountLine): string => line.key;
   /** The counts of the check and of the import, as lines of a table; read only while shown. */
@@ -224,7 +227,9 @@ export class CatalogXlsxPage {
     this.done.set(null);
     this.failure.set(null);
     try {
-      this.verified.set(await this.api.import(this.groupId(), file, crypto.randomUUID(), true, this.spec()));
+      this.verified.set(
+        await this.api.import(this.groupId(), file, crypto.randomUUID(), true, this.spec()),
+      );
       this.importKey = crypto.randomUUID();
     } catch (error) {
       this.failure.set(importFailure(this.i18n, error, this.spec().prefix));

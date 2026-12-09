@@ -27,6 +27,9 @@
         <fc-icon name="shield" />
       </span>
     }
+    @if (showNav()) {
+      <fc-search-trigger />
+    }
     @if (showNav() && groups.canChoose()) {
       <fc-group-selector />
     }
@@ -113,5 +116,12 @@
 </div>
 
 <fc-um-dialogs />
+
+@if (showNav()) {
+  <!-- Lazy: the panel pulls in the search index (see the JSDoc of Shell). A request made before it has loaded loads it at once. -->
+  @defer (on idle; when search.isOpen()) {
+    <fc-global-search />
+  }
+}
 
 <div class="visually-hidden" role="status">{{ announcer.message() }}</div>

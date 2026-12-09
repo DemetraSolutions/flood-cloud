@@ -33,6 +33,16 @@ export interface StatsActor {
   readonly role: StatsRole;
 }
 
+/** How the labels of the users (operators, senders...) are written in an answer: the full name (`full`, "surname name" when set) or only the user name (`userName`, what an MCP client always gets). */
+export const USER_LABELS = ['full', 'userName'] as const;
+/** The way the labels of the users are written. */
+export type UserLabels = (typeof USER_LABELS)[number];
+
+/** Which data of the customers an answer may carry: `full` (the backoffice, signed only for a session of a user) or `aggregate` (every other credential, e.g. an MCP client: no name, id or personal figure of a customer, only protected aggregates). */
+export const CUSTOMER_DATA = ['full', 'aggregate'] as const;
+/** The way the data of the customers is protected in an answer. */
+export type CustomerData = (typeof CUSTOMER_DATA)[number];
+
 /** The two families of route a token may be signed for: the statistics (`/internal/v1/...`) and the CRM (`/internal/v1/crm/...`). A token is valid for exactly one of them. */
 export const TOKEN_FAMILIES = ['stats', 'crm'] as const;
 /** Family of a token. */
@@ -77,6 +87,10 @@ export interface StatsRequestContext {
   readonly um: boolean;
   /** Two-letter language of the names in the answer. */
   readonly lang: string;
+  /** How the users are named in the answer: signed by the backend for every request (`userName` for every call of the MCP, `full` for the backoffice). */
+  readonly userLabels: UserLabels;
+  /** Which data of the customers the answer may carry: signed by the backend from the credential (`full` only for a session), never chosen by the client. `aggregate` always goes with `userLabels: 'userName'`. */
+  readonly customerData: CustomerData;
 }
 
 /** A token that must be answered with `401`; `reason` is for the log only and never contains the token. */
@@ -204,7 +218,7 @@ function readContext(value: unknown, clusters: ReadonlySet<ClusterId>): StatsReq
   if (family !== 'stats' && family !== 'crm') {
     throw new TokenRejectedError('ctx.family is not valid');
   }
-  exactKeys(ctx, ['groupId', 'cluster', 'actor', 'places', 'um', 'lang', 'family', ...(family === 'crm' ? ['crm'] : [])], 'ctx');
+  exactKeys(ctx, ['groupId', 'cluster', 'actor', 'places', 'um', 'lang', 'userLabels', 'customerData', 'family', ...(family === 'crm' ? ['crm'] : [])], 'ctx');
   const groupId = objectId(ctx['groupId'], 'ctx.groupId');
   const cluster = ctx['cluster'];
   if (cluster !== null && (typeof cluster !== 'string' || !clusters.has(cluster))) {
@@ -247,6 +261,17 @@ function readContext(value: unknown, clusters: ReadonlySet<ClusterId>): StatsReq
   if (typeof lang !== 'string' || !LANG.test(lang)) {
     throw new TokenRejectedError('ctx.lang is not a language code');
   }
+  const userLabels = ctx['userLabels'];
+  if (!(USER_LABELS as readonly unknown[]).includes(userLabels)) {
+    throw new TokenRejectedError('ctx.userLabels is not valid');
+  }
+  const customerData = ctx['customerData'];
+  if (!(CUSTOMER_DATA as readonly unknown[]).includes(customerData)) {
+    throw new TokenRejectedError('ctx.customerData is not valid');
+  }
+  if (customerData === 'aggregate' && userLabels === 'full') {
+    throw new TokenRejectedError('ctx.customerData aggregate needs userLabels userName');
+  }
   return Object.freeze({
     family,
     crm: family === 'crm' ? readCrm(ctx['crm']) : null,
@@ -256,6 +281,8 @@ function readContext(value: unknown, clusters: ReadonlySet<ClusterId>): StatsReq
     places: scope,
     um: ctx['um'],
     lang,
+    userLabels: userLabels as UserLabels,
+    customerData: customerData as CustomerData,
   });
 }
 

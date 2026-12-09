@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   DEFAULT_TIME_ZONE,
+  INTERNAL_PERIODS,
   PERIODS,
   PERIOD_MAX_DAYS,
   currentAccountingDay,
@@ -155,11 +156,19 @@ test('the relative periods: weeks from Monday to Sunday, calendar months and yea
   assert.deepEqual(resolvePeriod('thisYear', '2026-05-05'), { from: '2026-01-01', to: '2026-12-31' });
   assert.deepEqual(resolvePeriod('thisYear', '2028-12-31'), { from: '2028-01-01', to: '2028-12-31' });
   // the longest length of each period is the bound the schema uses
-  for (const period of PERIODS) {
+  for (const period of [...PERIODS, ...INTERNAL_PERIODS]) {
     for (const day of ['2026-01-31', '2026-05-05', '2028-02-29', '2028-12-31']) {
       const { from, to } = resolvePeriod(period, day);
       assert.ok(countDays(from, to) <= PERIOD_MAX_DAYS[period], `${period} ${day}`);
     }
   }
   assert.equal(countDays('2028-01-01', '2028-12-31'), PERIOD_MAX_DAYS.thisYear);
+  // the last twelve months: the month in progress and the eleven before it, whole; no client can name it
+  assert.deepEqual([...INTERNAL_PERIODS], ['last12Months']);
+  assert.ok(!(PERIODS as readonly string[]).includes('last12Months'));
+  assert.deepEqual(resolvePeriod('last12Months', '2026-12-09'), { from: '2026-01-01', to: '2026-12-31' });
+  assert.deepEqual(resolvePeriod('last12Months', '2026-01-15'), { from: '2025-02-01', to: '2026-01-31' });
+  assert.deepEqual(resolvePeriod('last12Months', '2028-03-31'), { from: '2027-04-01', to: '2028-03-31' });
+  // the longest is 366 days (a leap day inside), the bound of a period
+  assert.equal(countDays('2027-04-01', '2028-03-31'), PERIOD_MAX_DAYS.last12Months);
 });

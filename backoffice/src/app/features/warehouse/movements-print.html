@@ -1,0 +1,115 @@
+<fc-page-header [heading]="'WAREHOUSE.PRINT.TITLE' | t" helpId="warehouse-movements-print">
+  <ng-container fcPageActions>
+    <span class="actions no-print">
+      <button fc-button variant="secondary" type="button" [loading]="loading()" [disabled]="request() === null" (click)="refresh()">
+        {{ 'WAREHOUSE.REFRESH' | t }}
+      </button>
+      <button fc-button variant="secondary" type="button" [disabled]="request() === null || downloads.busy()" (click)="downloadCsv()">
+        {{ 'WAREHOUSE.STOCK.DOWNLOAD_CSV' | t }}
+      </button>
+      <button fc-button variant="secondary" type="button" [disabled]="request() === null" (click)="print()">{{ 'WAREHOUSE.STOCK.PRINT' | t }}</button>
+    </span>
+  </ng-container>
+</fc-page-header>
+<p class="hint no-print">{{ 'WAREHOUSE.PRINT.HINT' | t }}</p>
+<nav class="links no-print" [attr.aria-label]="'WAREHOUSE.STOCK.RELATED' | t">
+  <a [routerLink]="listRoute()">{{ 'WAREHOUSE.PRINT.LINK_LIST' | t }}</a>
+  <a [routerLink]="stockRoute()">{{ 'WAREHOUSE.PRINT.LINK_STOCK' | t }}</a>
+</nav>
+
+<section class="panel" [attr.aria-label]="'WAREHOUSE.PRINT.TITLE' | t">
+  <div class="no-print">
+    <fc-print-filters
+      [values]="filters()"
+      [periodError]="periodError()"
+      [places]="setup()?.places ?? []"
+      [rules]="setup()?.rules ?? []"
+      [supplierSearch]="supplierSearch()"
+      [supplierName]="supplierName()"
+      [productSearch]="productSearch()"
+      [productName]="productName()"
+      (filtersChange)="onFilter($event)"
+    />
+  </div>
+
+  @if (downloads.failure(); as message) {
+    <p class="failure no-print" role="alert">{{ message }}</p>
+  }
+  @if (downloads.busy()) {
+    <p class="hint no-print" role="status">{{ 'DOCUMENTS.DOWNLOADING' | t }}</p>
+  }
+
+  @if (period() === null) {
+    <p class="hint" role="status">{{ 'WAREHOUSE.PRINT.CHOOSE_PERIOD' | t }}</p>
+  } @else if (request() !== null) {
+    <p class="print-only">{{ headerText(period()!) }}</p>
+    @if (failed()) {
+      <fc-error-state
+        [title]="'WAREHOUSE.PRINT.LOAD_ERROR' | t"
+        [message]="errorMessage()"
+        [requestId]="loadError()?.requestId ?? null"
+        (retry)="refresh()"
+      />
+    } @else if (loading()) {
+      <p class="hint" role="status">{{ 'WAREHOUSE.PRINT.LOADING' | t }}</p>
+    } @else if (movements().length === 0) {
+      <p class="hint" role="status">{{ 'WAREHOUSE.PRINT.EMPTY' | t }}</p>
+    } @else {
+      @for (movement of movements(); track movement.id) {
+        <article class="movement">
+          <header>
+            <h2>{{ title(movement) }}</h2>
+            <span class="badges">
+              <fc-status-badge [tone]="tone(movement)">{{ typeText(movement) }}</fc-status-badge>
+              <fc-status-badge>{{ originText(movement) }}</fc-status-badge>
+              @if (movement.canceled) {
+                <fc-status-badge tone="danger">{{ 'WAREHOUSE.STATUS.CANCELED' | t }}</fc-status-badge>
+              }
+            </span>
+          </header>
+          <p class="where">{{ whereText(movement) }}</p>
+          @if (movement.note) {
+            <p class="where">{{ movement.note }}</p>
+          }
+          <table>
+            <caption class="visually-hidden">{{ linesLabel(movement) }}</caption>
+            <thead>
+              <tr>
+                <th scope="col">{{ 'WAREHOUSE.LINE.CODE' | t }}</th>
+                <th scope="col">{{ 'WAREHOUSE.LINE.PRODUCT' | t }}</th>
+                <th scope="col" class="num">{{ 'WAREHOUSE.LINE.QUANTITY' | t }}</th>
+                <th scope="col" class="num">{{ 'WAREHOUSE.LINE.PRICE' | t }}</th>
+                <th scope="col" class="num">{{ 'WAREHOUSE.LINE.DISCOUNTS' | t }}</th>
+                <th scope="col" class="num">{{ 'WAREHOUSE.LINE.DISCOUNTED_PRICE' | t }}</th>
+                <th scope="col" class="num">{{ 'WAREHOUSE.LINE.VALUE' | t }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (line of movement.lines; track $index) {
+                <tr>
+                  <td>{{ line.code ?? line.product.code ?? dash }}</td>
+                  <th scope="row">{{ nameOf(line) }}</th>
+                  <td class="num">{{ quantityText(line) }}</td>
+                  <td class="num">{{ amount(line.price) }}</td>
+                  <td class="num">{{ discountsText(line) }}</td>
+                  <td class="num">{{ amount(line.discountedPrice) }}</td>
+                  <td class="num">{{ amount(line.amount) }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </article>
+      }
+      @if (moreFailure(); as message) {
+        <p class="failure no-print" role="alert">{{ message }}</p>
+      }
+      @if (next() !== null) {
+        <div class="more no-print">
+          <button fc-button variant="secondary" type="button" [loading]="loadingMore()" (click)="loadMore()">{{ 'WAREHOUSE.PRINT.LOAD_MORE' | t }}</button>
+        </div>
+      } @else {
+        <p class="hint">{{ 'WAREHOUSE.PRINT.END' | t }}</p>
+      }
+    }
+  }
+</section>

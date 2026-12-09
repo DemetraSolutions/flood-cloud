@@ -1,0 +1,27 @@
+@if (transport()) {
+  <fieldset>
+    <legend>{{ 'DOCUMENTS.SECTION.TRANSPORT' | t }}</legend>
+    <div class="grid">
+      <fc-text-field [formField]="form().carrier" autocomplete="off" [label]="'DOCUMENTS.TRANSPORT.CARRIER' | t" [error]="error(form().carrier)" (blurred)="form().carrier().markAsTouched()" />
+      <fc-text-field [formField]="form().means" autocomplete="off" [label]="'DOCUMENTS.TRANSPORT.MEANS' | t" [error]="error(form().means)" (blurred)="form().means().markAsTouched()" />
+      <fc-text-field [formField]="form().reason" autocomplete="off" [label]="'DOCUMENTS.TRANSPORT.REASON' | t" [error]="error(form().reason)" (blurred)="form().reason().markAsTouched()" />
+      <fc-text-field [formField]="form().packages" inputmode="numeric" autocomplete="off" [label]="'DOCUMENTS.TRANSPORT.PACKAGES' | t" [error]="error(form().packages)" (blurred)="form().packages().markAsTouched()" />
+      <fc-text-field [formField]="form().transportDescription" autocomplete="off" [label]="'DOCUMENTS.EDITOR.TRANSPORT.DESCRIPTION' | t" [error]="error(form().transportDescription)" (blurred)="form().transportDescription().markAsTouched()" />
+      <fc-text-field [formField]="form().grossWeight" inputmode="decimal" autocomplete="off" [label]="'DOCUMENTS.TRANSPORT.GROSS_WEIGHT' | t" [error]="error(form().grossWeight)" (blurred)="form().grossWeight().markAsTouched()" />
+      <fc-text-field [formField]="form().netWeight" inputmode="decimal" autocomplete="off" [label]="'DOCUMENTS.EDITOR.TRANSPORT.NET_WEIGHT' | t" [error]="error(form().netWeight)" (blurred)="form().netWeight().markAsTouched()" />
+      <fc-text-field type="date" [formField]="form().startDate" [label]="'DOCUMENTS.TRANSPORT.STARTED' | t" [error]="error(form().startDate)" (blurred)="form().startDate().markAsTouched()" />
+      <fc-text-field [formField]="form().deliveryTerms" autocomplete="off" [label]="'DOCUMENTS.TRANSPORT.TERMS' | t" [hint]="'DOCUMENTS.EDITOR.TRANSPORT.TERMS_HINT' | t" [error]="error(form().deliveryTerms)" (blurred)="form().deliveryTerms().markAsTouched()" />
+    </div>
+  </fieldset>
+}
+@if (purchaseOrder()) {
+  <fieldset>
+    <legend>{{ 'DOCUMENTS.EDITOR.ORDER.TITLE' | t }}</legend>
+    <div class="grid">
+      <fc-text-field [formField]="form().poReference" autocomplete="off" [label]="'DOCUMENTS.EDITOR.ORDER.REFERENCE' | t" [hint]="'DOCUMENTS.EDITOR.ORDER.REFERENCE_HINT' | t" [error]="error(form().poReference)" (blurred)="form().poReference().markAsTouched()" />
+      <fc-text-field type="date" [formField]="form().poDate" [label]="'DOCUMENTS.EDITOR.ORDER.DATE' | t" [error]="error(form().poDate)" (blurred)="form().poDate().markAsTouched()" />
+      <fc-text-field [formField]="form().poCup" autocomplete="off" [label]="'DOCUMENTS.EDITOR.ORDER.CUP' | t" [error]="error(form().poCup)" (blurred)="form().poCup().markAsTouched()" />
+      <fc-text-field [formField]="form().poCig" autocomplete="off" [label]="'DOCUMENTS.EDITOR.ORDER.CIG' | t" [error]="error(form().poCig)" (blurred)="form().poCig().markAsTouched()" />
+    </div>
+  </fieldset>
+}

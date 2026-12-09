@@ -5,7 +5,7 @@ import { describe, it } from 'node:test';
 import type { GroupStore } from '../../src/engine/groups.ts';
 import { prepareInvoice } from '../../src/engine/prepare.ts';
 import type { Prepared } from '../../src/engine/prepare.ts';
-import { baseRecord, withValues } from '../fixtures/records.ts';
+import { baseRecord, withValues } from '../../../fatturapa/test/fixtures/records.ts';
 import { SELLER_A, sellerFields, T0 } from '../helpers/world.ts';
 
 const TRANSMITTER = { IdPaese: 'IT', IdCodice: '01879020517' };
@@ -78,6 +78,16 @@ describe('prepareInvoice', () => {
     const { result } = await prepare(record({ note: 'causale '.repeat(700_000) }));
     assert.ok(!result.ok);
     assert.ok(result.issues.some((issue) => issue.code === 'SIZE'), JSON.stringify(result.issues.map((issue) => issue.code)));
+  });
+
+  it('carries the delivery notes of a deferred invoice into the XML, and rejects a reference to a missing line', async () => {
+    const key = 'XML.FatturaElettronicaBody.DatiGenerali.DatiDDT';
+    const { result } = await prepare(record({ [key]: [{ NumeroDDT: 'D-7', DataDDT: '2026-11-18', RiferimentoNumeroLinea: [1] }] }));
+    assert.ok(result.ok, JSON.stringify(result.ok ? [] : result.issues));
+    assert.match(result.file.xml, /<DatiDDT>\s*<NumeroDDT>D-7<\/NumeroDDT>\s*<DataDDT>2026-11-18<\/DataDDT>\s*<RiferimentoNumeroLinea>1<\/RiferimentoNumeroLinea>\s*<\/DatiDDT>/);
+    const { result: bad } = await prepare(record({ [key]: [{ NumeroDDT: 'D-7', DataDDT: '2026-11-18', RiferimentoNumeroLinea: [99] }] }));
+    assert.ok(!bad.ok);
+    assert.ok(bad.issues.some((issue) => issue.code === 'DDT'));
   });
 
   describe('the original of a credit note', () => {

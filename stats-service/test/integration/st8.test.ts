@@ -6,7 +6,10 @@ import type { ReadOnlyCollection, ReadOnlyDb, StatsDatabases } from '../../src/d
 import { HttpError } from '../../src/http/errors.ts';
 import type { QueryResponse, QueryResult } from '../../src/semantic/execute.ts';
 import { executeQuery } from '../../src/semantic/execute.ts';
-import { parseQueryRequest } from '../../src/semantic/query.schema.ts';
+import { parseQueryRequest as parseQueryRequestWith } from '../../src/semantic/query.schema.ts';
+
+/** These tests read the customers like the backoffice does: a token with `customerData: 'full'`. */
+const parseQueryRequest = (body: Record<string, unknown>): ReturnType<typeof parseQueryRequestWith> => parseQueryRequestWith(body, { customerData: 'full' });
 import { USER_PROJECTION } from '../../src/semantic/reference.ts';
 import { dropPrefixAndClose, openFixtureClient, randomTestPrefix } from '../helpers/mongo.ts';
 import { NOW, context, openStats } from '../helpers/semantic.ts';

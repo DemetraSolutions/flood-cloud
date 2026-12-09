@@ -35,49 +35,79 @@
     {{ 'STATS.ADVANCED.DAYS_IN_EXPORT' | t: { days: maxDays } }}
   </p>
 }
-@if (stats.errorMessage(); as message) {
-  <fc-error-state
-    [title]="'ERRORS.GENERIC.TITLE' | t"
-    [message]="message"
+@if (waiting() || failure() !== null) {
+  <fc-widget-card
+    [title]="'STATS.ADVANCED.TITLE' | t"
+    span="full"
+    [headingLevel]="2"
+    [state]="failure() === null ? 'ready' : 'error'"
+    [errorMessage]="failure()"
     [requestId]="stats.requestId()"
     (retry)="stats.reload()"
-  />
-} @else {
-  @if (stats.loading()) {
-    <fc-stats-progress-bar [progress]="stats.progress()" (cancel)="stats.cancel()" />
-  }
+  >
+    @if (waiting()) {
+      <fc-stats-extraction-status
+        [progress]="stats.progress()"
+        [cancelled]="stats.cancelled()"
+        (cancel)="stats.cancel()"
+        (retry)="stats.reload()"
+      />
+    }
+  </fc-widget-card>
+}
+@if (failure() === null) {
   @if (answer(); as data) {
-    <div class="subjects" [attr.aria-busy]="stats.loading() ? 'true' : null">
-      @if (data.logs.beyondRetention) {
-        <p class="notice" role="status">
-          {{ 'STATS.ADVANCED.LOGS_NOTICE' | t: { days: data.logs.retentionDays } }}
-        </p>
-      }
-      @if (data.omitted.length > 0) {
-        <p class="notice" role="status">{{ 'STATS.ADVANCED.OMITTED_NOTICE' | t }}</p>
-      }
+    <div class="subjects" [hidden]="waiting()" [attr.aria-busy]="stats.loading() ? 'true' : null">
       <fc-stats-advanced-subject
         [title]="'STATS.ADVANCED.GRAND' | t"
         [items]="data.blocks.grand.items"
+        [period]="data.meta.period"
         [opened]="true"
-      />
+      >
+        @if (data.logs.beyondRetention) {
+          <p class="notice" notice role="status">
+            {{ 'STATS.ADVANCED.LOGS_NOTICE' | t: { days: data.logs.retentionDays } }}
+          </p>
+        }
+        @if (data.omitted.length > 0) {
+          <p class="notice" notice role="status">{{ 'STATS.ADVANCED.OMITTED_NOTICE' | t }}</p>
+        }
+      </fc-stats-advanced-subject>
       @if (data.blocks.companies.length > 0) {
-        <h3>{{ 'STATS.ADVANCED.COMPANIES' | t }}</h3>
+        <div class="heading">
+          <h2>{{ 'STATS.ADVANCED.COMPANIES' | t }}</h2>
+          <fc-stats-guide guide="advancedReport.blocks" />
+        </div>
         @for (company of data.blocks.companies; track $index) {
           <fc-stats-advanced-subject
             [title]="company.label ?? unknown()"
             [items]="company.block.items"
+            [period]="data.meta.period"
           />
         }
       }
       @if (data.blocks.places.length > 0) {
-        <h3>{{ 'STATS.ADVANCED.PLACES' | t }}</h3>
+        <div class="heading">
+          <h2>{{ 'STATS.ADVANCED.PLACES' | t }}</h2>
+          <fc-stats-guide guide="advancedReport.blocks" />
+        </div>
         @for (place of data.blocks.places; track place.id) {
-          <fc-stats-advanced-subject [title]="place.name ?? unknown()" [items]="itemsOf(place)">
+          <fc-stats-advanced-subject
+            [title]="place.name ?? unknown()"
+            [items]="itemsOf(place)"
+            [period]="data.meta.period"
+          >
             @if (daysByPlace().get(place.id); as days) {
-              <h4>{{ 'STATS.ADVANCED.DAYS' | t }}</h4>
+              <div class="heading">
+                <h3>{{ 'STATS.ADVANCED.DAYS' | t }}</h3>
+                <fc-stats-guide guide="advancedReport.blocks" />
+              </div>
               @for (day of days; track day.title) {
-                <fc-stats-advanced-subject [title]="day.title" [items]="day.items" />
+                <fc-stats-advanced-subject
+                  [title]="day.title"
+                  [items]="day.items"
+                  [period]="data.meta.period"
+                />
               }
             }
           </fc-stats-advanced-subject>

@@ -66,7 +66,7 @@ export function mediaWrites(stored: unknown, changes: Readonly<Partial<Record<Me
 }
 
 /** What the legacy writes in `lastAveragePrice` when a product is inserted: no supplier and every cost at zero. The warehouse maintains it from then on. */
-function zeroCosts(): Document {
+export function zeroCosts(): Document {
   return {
     lastSupplierId: null,
     total: { year: null, lastPrice: 0, totalN: 0, totalCost: 0, averagePrice: 0, totalQuantity: 0, totalCostQt: 0, weightedAveragePrice: 0 },

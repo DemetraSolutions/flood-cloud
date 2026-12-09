@@ -1,0 +1,16 @@
+<fc-stats-model-card
+  guide="sales.anomalies"
+  [title]="title()"
+  [expected]="daily()"
+  [ready]="found() !== null"
+  [csv]="csv()"
+>
+  @if (found(); as result) {
+    <p class="note">{{ note() }}</p>
+    @if (result.anomalies.length === 0) {
+      <fc-empty-state [title]="'STATS.ANOMALIES.EMPTY' | t" />
+    } @else {
+      <fc-stats-table [caption]="title()" [headers]="headers()" [rows]="rows()" />
+    }
+  }
+</fc-stats-model-card>

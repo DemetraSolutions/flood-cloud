@@ -563,6 +563,8 @@ export interface ProductRow {
   /** The name in the language of the caller, else the first one the product has. */
   readonly name: string | null;
   readonly enabled: boolean;
+  /** Whether the product is generic in the catalog (a line for it takes a free description). */
+  readonly generic: boolean;
   readonly updatedAt: string | null;
   readonly categoryIds: readonly string[];
   /** The stock: the quantity in the places the caller reaches, `null` for a product that does not move the warehouse (or a service, or a group without `warehouse`); `composite` when the product has a bill of materials. */
@@ -599,6 +601,7 @@ export function productRow(document: Document, principal: CatalogCaller, feature
     code: textOf(document['code']),
     name: names[language] ?? Object.values(names)[0] ?? null,
     enabled: document['status'] === true,
+    generic: flagOf(document['generic']),
     updatedAt: dateOf(document['updateDate']),
     categoryIds: idsOf(document['categories']),
     stock: { quantity: moves ? totalStock(document['quantity'], perimeterOf(principal)) : null, composite: recordsOf(document['bundleProducts']).length > 0 },

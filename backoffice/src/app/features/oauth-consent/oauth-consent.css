@@ -53,3 +53,7 @@ dd {
   flex-wrap: wrap;
   gap: var(--space-3);
 }
+
+.note {
+  color: var(--color-text-muted);
+}

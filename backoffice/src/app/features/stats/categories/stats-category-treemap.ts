@@ -45,8 +45,6 @@ export class StatsCategoryTreemap {
   readonly caption = input.required<string>();
   /** The answer (rows by `category`), `null` until there is one. */
   readonly result = input<StatsResult | null>(null);
-  /** The data is being read. */
-  readonly loading = input(false);
 
   protected readonly money = (value: number): string => this.format.measure('lineRevenue', value);
   protected readonly catalogLoading = computed(() => this.catalog.loading());

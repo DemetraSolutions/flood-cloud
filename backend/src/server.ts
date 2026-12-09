@@ -217,6 +217,8 @@ export async function run(
   }
   // The usage of the public API is counted in memory and written in blocks; the shutdown writes what is left before the database is closed.
   publicApi.meter.start();
+  // The background jobs of the groups (the reset of a storage, the confirmation of an inventory) are taken up again after a restart.
+  backoffice.jobs.start();
   logger.info('server started', { port: (server.address() as AddressInfo).port, appEnv: config.appEnv });
 
   const shutdown = (signal: string): void => {
@@ -234,7 +236,7 @@ export async function run(
     forced.unref();
     setTimeout(() => {
       server.close((error) => {
-        void publicApi.meter.stop().then(() => closeClients(openClusters)).then((clientClosed) => {
+        void Promise.all([publicApi.meter.stop(), backoffice.jobs.stop()]).then(() => closeClients(openClusters)).then((clientClosed) => {
           clearTimeout(forced);
           if (error === undefined && clientClosed) {
             logger.info('shutdown completed');

@@ -1,0 +1,14 @@
+@if (view(); as help) {
+  <fc-info-tooltip
+    icon="help"
+    [triggerLabel]="'HELP.TRIGGER' | t: { title: help.title }"
+    [panelTitle]="help.title"
+  >
+    <fc-info-content [text]="help.text" />
+    @if (help.link; as link) {
+      <p class="manual-link">
+        <a [routerLink]="link" [fragment]="help.fragment">{{ 'HELP.MANUAL_LINK' | t }}</a>
+      </p>
+    }
+  </fc-info-tooltip>
+}

@@ -31,7 +31,8 @@ import { ChartGuide, ChartKind, ChartSeries } from './chart.types';
  *   changes, without a reload.
  * - **Size.** It follows its element (`ResizeObserver`); the height is an input.
  * - **Accessibility.** The drawing is an image with the `label` as its name, and the same numbers
- *   are in a table (always there for screen readers, shown on request with a button).
+ *   are in a table (always there for screen readers, shown on request with a button, which a page
+ *   with a table of its own under the chart leaves out: `dataToggle`).
  * - **States.** `loading`, `error` (with a retry) and no data replace the drawing, as in the rest
  *   of the interface.
  *
@@ -66,6 +67,14 @@ export class Chart {
   readonly format = input<(value: number) => string>((value) => String(value));
   /** Reference lines across the drawing (thresholds, medians); they are not in the data table. */
   readonly guides = input<readonly ChartGuide[]>([]);
+  /** The heading of the tooltip of each category of a line or bar chart (the day with its weekday), the category when `null`. */
+  readonly titles = input<readonly string[] | null>(null);
+  /**
+   * Whether the table of the data can be opened with a button: `false` when the page already
+   * shows the same numbers in a table of its own under the chart (the table stays for screen
+   * readers).
+   */
+  readonly dataToggle = input(true);
   /** Height of the drawing (a CSS length). */
   readonly height = input('20rem');
   /** The data is being read. */
@@ -132,6 +141,7 @@ export class Chart {
         stacked: this.stacked(),
         format: this.format(),
         guides: this.guides(),
+        ...(this.titles() === null ? {} : { titles: this.titles()! }),
         animate: !prefersReducedMotion(),
         theme: readChartTheme(this.host.nativeElement),
       }),

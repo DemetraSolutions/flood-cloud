@@ -61,6 +61,7 @@ describe('buildChartOption', () => {
       });
       expect(option['yAxis'].type).toBe('value');
       expect(option['yAxis'].axisLabel.formatter(5)).toBe('€5');
+      expect(option['yAxis'].axisLabel.hideOverlap).toBe(true);
       expect(option['yAxis'].axisLabel.color).toBe('#555555');
       expect(option['tooltip'].trigger).toBe('axis');
     });
@@ -636,6 +637,57 @@ describe('buildChartOption', () => {
     it('signs a rise, a fall with the real minus sign, and not zero', () => {
       const text = (value: number) => signedText(value, (v) => `${v} €`);
       expect([text(3), text(-3), text(0)]).toEqual(['+3 €', '−3 €', '0 €']);
+    });
+  });
+
+  describe('a series by day with headings and notes', () => {
+    const formatter = (overrides: Partial<ChartSpec>) =>
+      build(overrides)['tooltip'].formatter as (params: unknown) => string;
+    const param = (seriesIndex: number, dataIndex: number, value: unknown) => ({
+      seriesIndex,
+      dataIndex,
+      value,
+      marker: '●',
+      axisValueLabel: dataIndex === 0 ? 'Mon' : 'Tue',
+    });
+
+    it('heads the tooltip with the title of the day, then each series with its value and its note', () => {
+      const tooltip = formatter({
+        titles: ['Monday 1', 'Tuesday <2>'],
+        data: {
+          categories: ['Mon', 'Tue'],
+          series: [
+            { name: 'Sales', values: [1, 2] },
+            {
+              name: 'Before',
+              values: [3, null],
+              notes: ['Sun 1', null],
+              format: (value) => `£${value}`,
+            },
+          ],
+        },
+      });
+      expect(tooltip([param(0, 1, 2), param(1, 1, null)])).toBe(
+        '<strong>Tuesday &lt;2&gt;</strong><br/>● Sales: €2',
+      );
+      expect(tooltip([param(0, 0, 1), param(1, 0, 3), param(2, 0, 9)])).toBe(
+        '<strong>Monday 1</strong><br/>● Sales: €1<br/>● Before: £3 (Sun 1)',
+      );
+      expect(tooltip([])).toBe('<strong></strong>');
+    });
+
+    it('takes the label of the axis as the heading without titles', () => {
+      const tooltip = formatter({
+        data: {
+          categories: ['Mon', 'Tue'],
+          series: [{ name: 'Sales', values: [1, 2], notes: [null, 'Mon 2'] }],
+        },
+      });
+      expect(tooltip([param(0, 1, 2)])).toBe('<strong>Tue</strong><br/>● Sales: €2 (Mon 2)');
+    });
+
+    it('keeps the plain tooltip without titles or notes', () => {
+      expect(build()['tooltip'].formatter).toBeUndefined();
     });
   });
 

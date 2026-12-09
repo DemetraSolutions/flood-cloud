@@ -1,0 +1,87 @@
+<fc-page-header [heading]="'WAREHOUSE.MOVEMENTS.TITLE' | t" helpId="warehouse-movements">
+  <ng-container fcPageActions>
+    <button fc-button variant="secondary" type="button" [loading]="entries.isLoading()" (click)="refresh()">
+      {{ 'WAREHOUSE.REFRESH' | t }}
+    </button>
+    <a *fcCan="'warehouse:write'" fc-button variant="primary" [routerLink]="newLink()">{{ 'WAREHOUSE.NEW.ACTION' | t }}</a>
+  </ng-container>
+</fc-page-header>
+<p class="hint">{{ 'WAREHOUSE.MOVEMENTS.HINT' | t }}</p>
+
+<section class="panel" [attr.aria-label]="'WAREHOUSE.MOVEMENTS.TITLE' | t">
+  @if (inventoryFilter(); as text) {
+    <div class="active-filter" role="status">
+      <p class="active-text">
+        <strong>{{ text }}</strong>
+        <span class="hint">{{ 'WAREHOUSE.MOVEMENTS.FILTER_INVENTORY_NOTE' | t }}</span>
+      </p>
+      <button fc-button variant="secondary" type="button" (click)="removeInventory()">{{ 'WAREHOUSE.MOVEMENTS.FILTER_INVENTORY_REMOVE' | t }}</button>
+    </div>
+  }
+  <fc-movements-filters
+    [values]="filters()"
+    [from]="period().from"
+    [to]="period().to"
+    [periodError]="periodError()"
+    [rules]="rules()"
+    [companyOptions]="companyOptions()"
+    [placeOptions]="placeOptions()"
+    [storageOptions]="storageOptions()"
+    [supplierSearch]="supplierSearch()"
+    [supplierName]="supplierName()"
+    [productSearch]="productSearch()"
+    [productName]="productName()"
+    (filtersChange)="onFilter($event)"
+  />
+
+  @if (entries.error()) {
+    <fc-error-state
+      [title]="'WAREHOUSE.MOVEMENTS.LOAD_ERROR' | t"
+      [message]="errorMessage()"
+      [requestId]="loadError()?.requestId ?? null"
+      (retry)="refresh()"
+    />
+  } @else {
+    <fc-data-table
+      [caption]="'WAREHOUSE.MOVEMENTS.TITLE' | t"
+      [columns]="columns()"
+      [rows]="rows()"
+      [rowKey]="rowKey"
+      [rowHeader]="'date'"
+      [loading]="entries.isLoading()"
+      [emptyTitle]="'WAREHOUSE.MOVEMENTS.EMPTY' | t"
+      [emptyMessage]="'WAREHOUSE.MOVEMENTS.EMPTY_MESSAGE' | t"
+    >
+      <ng-template fcCell="date" let-row>
+        <a [routerLink]="detailRoute(row)" [attr.aria-label]="openLabel(row)">{{ dateText(row) }}</a>
+      </ng-template>
+      <ng-template fcCell="rule" let-row>{{ ruleText(row) }}</ng-template>
+      <ng-template fcCell="type" let-row>
+        <fc-status-badge [tone]="typeTone(row)">{{ typeText(row) }}</fc-status-badge>
+      </ng-template>
+      <ng-template fcCell="origin" let-row>
+        <fc-status-badge>{{ originText(row) }}</fc-status-badge>
+      </ng-template>
+      <ng-template fcCell="status" let-row>
+        <span class="badges">
+          @if (row.canceled) {
+            <fc-status-badge tone="danger">{{ 'WAREHOUSE.STATUS.CANCELED' | t }}</fc-status-badge>
+          }
+          @if (row.reversalOf !== null) {
+            <fc-status-badge tone="info">{{ 'WAREHOUSE.STATUS.REVERSAL' | t }}</fc-status-badge>
+          }
+        </span>
+      </ng-template>
+    </fc-data-table>
+
+    <fc-cursor-paginator
+      [limit]="pageSize()"
+      [nextCursor]="nextCursor()"
+      [hasPrevious]="cursorStack().length > 0"
+      [loading]="entries.isLoading()"
+      (previousPage)="onPrevious()"
+      (nextPage)="onNext($event)"
+      (limitChange)="onLimit($event)"
+    />
+  }
+</section>

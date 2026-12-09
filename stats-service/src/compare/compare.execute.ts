@@ -17,6 +17,12 @@ export interface CompareResponse {
   readonly results: Readonly<Record<string, CompareResult>>;
 }
 
+/** A comparison with the plain results of each side: what a view of one period with a reference derives from. Internal: never serialized to a client. */
+export interface CompareSidesResponse extends CompareResponse {
+  /** The plain result of each query of each side (the same objects the comparison was made from). */
+  readonly sides: { readonly a: Readonly<Record<string, QueryResult>>; readonly b: Readonly<Record<string, QueryResult>> };
+}
+
 /** What {@link prepareCompare} needs: what a plain query needs, with the two sides in place of the one request. */
 export type CompareInput = Omit<ExecuteInput, 'request'> & { readonly request: CompareRequest };
 
@@ -34,6 +40,15 @@ export interface PreparedCompare {
    * @throws {HttpError} `503 STATS_TOO_HEAVY` as a plain query.
    */
   run(onProgress?: ProgressListener): Promise<CompareResponse>;
+  /**
+   * Runs the comparison like {@link PreparedCompare.run} and also gives the plain results of the two sides, for the views that derive from each side. The
+   * result of this method is for the executor of the views only: a route must never serialize `sides`.
+   *
+   * @param onProgress Told before the first slice and after every slice of either side.
+   * @returns The meta of the two sides, the comparison of each query and the plain results of each side.
+   * @throws {HttpError} `503 STATS_TOO_HEAVY` as a plain query.
+   */
+  runSides(onProgress?: ProgressListener): Promise<CompareSidesResponse>;
 }
 
 /**
@@ -50,31 +65,38 @@ export async function prepareCompare(input: CompareInput): Promise<PreparedCompa
   const a: PreparedQuery = await prepareQuery({ ...shared, request: request.a, ...(request.a.reference === undefined ? {} : { reference: { name: request.a.reference, base: request.b } }) });
   const b: PreparedQuery = await prepareQuery({ ...shared, request: request.b });
   const meta: CompareMeta = { a: a.meta, b: b.meta };
+  const runSides = async (onProgress?: ProgressListener): Promise<CompareSidesResponse> => {
+    let ended: Progress = { done: 0, total: 0 };
+    const first = await a.run(
+      onProgress === undefined
+        ? undefined
+        : (progress) => {
+            ended = progress;
+            onProgress({ done: progress.done, total: 2 * progress.total });
+          },
+    );
+    const base = ended.done;
+    const second = await b.run(onProgress === undefined ? undefined : (progress) => onProgress({ done: base + progress.done, total: base + progress.total }));
+    // the meta of the answers (with the names of the filters) replace the prepared ones
+    return {
+      meta: { a: first.meta, b: second.meta },
+      results: Object.fromEntries(
+        request.queries.map((query) => [
+          query.id,
+          compareResults(query, first.results[query.id] as QueryResult, second.results[query.id] as QueryResult, first.meta, second.meta),
+        ]),
+      ),
+      sides: { a: first.results, b: second.results },
+    };
+  };
   return {
     meta,
+    // the answer is built field by field: `sides` is never in what a route serializes
     run: async (onProgress) => {
-      let ended: Progress = { done: 0, total: 0 };
-      const first = await a.run(
-        onProgress === undefined
-          ? undefined
-          : (progress) => {
-              ended = progress;
-              onProgress({ done: progress.done, total: 2 * progress.total });
-            },
-      );
-      const base = ended.done;
-      const second = await b.run(onProgress === undefined ? undefined : (progress) => onProgress({ done: base + progress.done, total: base + progress.total }));
-      // the meta of the answers (with the names of the filters) replace the prepared ones
-      return {
-        meta: { a: first.meta, b: second.meta },
-        results: Object.fromEntries(
-          request.queries.map((query) => [
-            query.id,
-            compareResults(query, first.results[query.id] as QueryResult, second.results[query.id] as QueryResult, first.meta, second.meta),
-          ]),
-        ),
-      };
+      const { meta: ended, results } = await runSides(onProgress);
+      return { meta: ended, results };
     },
+    runSides,
   };
 }
 

@@ -1,0 +1,42 @@
+@if (!single()) {
+  <fc-widget-card
+    span="full"
+    [headingLevel]="2"
+    [title]="title()"
+    [state]="state()"
+    [errorMessage]="error()"
+    [requestId]="stats.requestId()"
+  [exportable]="exportable()"
+  (export)="exportCsv()"
+    (retry)="stats.reload()"
+  >
+    <fc-stats-guide cardInfo guide="categories.productsByPlace" />
+    @if (waiting()) {
+      <fc-stats-extraction-status
+        [progress]="stats.progress()"
+        [cancelled]="stats.cancelled()"
+        [announce]="false"
+        (cancel)="stats.cancel()"
+        (retry)="stats.reload()"
+      />
+    }
+    @if (result(); as shown) {
+      <div class="data" [hidden]="waiting()">
+        <p class="note">{{ note() }}</p>
+        @if (shown.truncatedPlaces) {
+          <p class="note">
+            {{ 'STATS.PRODUCTS_BY_PLACE.TRUNCATED' | t: { count: shown.places.length } }}
+          </p>
+        }
+        <fc-stats-matrix
+          [caption]="title()"
+          [corner]="'STATS.COLUMN.product' | t"
+          [totalLabel]="'STATS.TOTAL' | t"
+          [columns]="matrix().columns"
+          [rows]="matrix().rows"
+          [totals]="matrix().totals"
+        />
+      </div>
+    }
+  </fc-widget-card>
+}

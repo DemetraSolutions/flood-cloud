@@ -13,5 +13,23 @@
   id="stats-sales-panel"
   [attr.aria-labelledby]="'stats-sales-tab-' + active()"
 >
-  <fc-stats-view [view]="view()" />
+  @if (view(); as spec) {
+    <fc-stats-view [view]="spec">
+      @switch (active()) {
+        @case ('places') {
+          <fc-stats-places-scatter />
+          <fc-stats-items-per-sale />
+        }
+        @case ('daily') {
+          <fc-stats-weekday-profile />
+          <fc-stats-anomalies />
+        }
+      }
+    </fc-stats-view>
+    @if (active() === 'types') {
+      <fc-stats-types-over-time />
+    }
+  } @else {
+    <fc-stats-seasonality />
+  }
 </div>

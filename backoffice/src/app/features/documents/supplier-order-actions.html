@@ -1,0 +1,17 @@
+@if (canExport()) {
+  <button fc-button variant="secondary" type="button" [disabled]="busy()" (click)="exportFile()">
+    {{ (busy() ? 'DOCUMENTS.ORDER.EXPORTING' : 'DOCUMENTS.ORDER.LOGISTA') | t }}
+  </button>
+}
+@if (canLoad()) {
+  <button fc-button variant="secondary" type="button" (click)="loadOpen.set(true)">{{ 'DOCUMENTS.ORDER.LOAD' | t }}</button>
+  <fc-stock-load-dialog
+    [groupId]="groupId()"
+    [document]="document()"
+    [etag]="etag()"
+    [refreshing]="refreshing()"
+    [open]="loadOpen()" (openChange)="loadOpen.set($event)"
+    (done)="loaded()"
+    (reread)="reread.emit()"
+  />
+}

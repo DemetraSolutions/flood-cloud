@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import type { Document, ObjectId } from 'mongodb';
 import { createBackofficeModules, createPublicApiModules } from '../../src/composition.ts';
+import type { GroupJobRunner } from '../../src/shared/jobs/group-jobs.ts';
 import type { UsageMeter } from '../../src/modules/api-keys/usage-meter.ts';
 import type { IntegrationsDeps } from '../../src/integrations/index.ts';
 import type { CervedHttpOptions } from '../../src/integrations/cerved/index.ts';
@@ -88,6 +89,8 @@ export interface Backoffice {
   publicCall(method: string, path: string, apiKey: string | undefined, headers?: Record<string, string>, body?: unknown): Promise<Response>;
   /** The usage meter of the public API (never started here: a test calls `flush`). */
   readonly meter: UsageMeter;
+  /** The executor of the background jobs of the groups (never started here: a request that creates a job kicks it, and a test waits for it with `idle`). */
+  readonly jobs: GroupJobRunner;
   /** Events of the application logger (parsed lines). */
   readonly logEvents: Array<Record<string, unknown>>;
   /** Stops the server. */
@@ -232,6 +235,7 @@ export async function startBackoffice(ctx: TestDatabases, options: BackofficeOpt
     keyOf,
     publicCall,
     meter: publicApi.meter,
+    jobs: modules.jobs,
     tokens: async (name, headers) => {
       const response = await login(name, TEST_PASSWORD, headers);
       if (response.status !== 200) {

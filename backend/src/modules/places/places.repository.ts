@@ -3,7 +3,9 @@ import type { Databases } from '../../db/databases.ts';
 import { LIST_MAX_TIME_MS, listPipeline, listSearch, pageOf } from '../../shared/http/list.ts';
 import type { ListPage, ListParams } from '../../shared/http/list.ts';
 import type { GroupAccess } from '../../shared/security/scope/group-access.ts';
-import { readCrossGroupPage } from '../../shared/security/scope/cross-group.ts';
+import { containsText, runSearchPlan, SEARCH_MAX_TIME_MS, searchPlan, textField } from '../../shared/http/search-rank.ts';
+import type { SearchRead } from '../../shared/http/search-rank.ts';
+import { readCrossGroupDocuments, readCrossGroupPage } from '../../shared/security/scope/cross-group.ts';
 import type { CrossGroupFilters, CrossGroupPage } from '../../shared/security/scope/cross-group.ts';
 import { groupDatabaseFor } from '../../shared/security/scope/group-access.ts';
 import { groupMirror } from '../../shared/security/scope/group-mirror.ts';
@@ -85,13 +87,45 @@ export interface PlacesRepository extends Pick<CompaniesRepository, 'findCountry
   groupLanguages(groupId: ObjectId): Promise<ReadonlySet<string>>;
 }
 
+/** The read of the global search over the places: the only thing the search module asks of them, kept apart from the routes' reads. */
+export interface PlacesSearchRepository {
+  /**
+   * The compact read of the global search over the places of a verified group: the ones not in the trash inside the caller's perimeter whose name or city contains the text (at most six, `name` and `city` only), within
+   * the time limit of the search. A place has no code, so `exact` is always empty.
+   *
+   * @param principal The authenticated caller.
+   * @param access Verified access to the group.
+   * @param text The searched text, trimmed.
+   * @throws {Error} A read that exceeds its time limit fails with MongoDB's `MaxTimeMSExpired`.
+   */
+  search(principal: AuthPrincipal, access: GroupAccess, text: string): Promise<SearchRead>;
+  /**
+   * The same read over the places of every group of the caller's perimeter (each document carries `groupId`): the platform reads every group, a dealer his groups.
+   *
+   * @param principal The authenticated caller (the platform or a dealer).
+   * @param text The searched text, trimmed.
+   * @throws {AppError} `FORBIDDEN` for any other caller, `SERVICE_UNAVAILABLE` when the read exceeds its time limit.
+   */
+  searchAll(principal: AuthPrincipal, text: string): Promise<SearchRead>;
+}
+
 /**
  * Builds the repository of the place routes.
  *
  * @param databases Database accessor.
  * @param companies The reads of the company routes that the places share (countries and price lists).
  */
-export function createPlacesRepository(databases: Databases, companies: Pick<CompaniesRepository, 'findCountry' | 'groupLists'>): PlacesRepository {
+export function createPlacesRepository(databases: Databases, companies: Pick<CompaniesRepository, 'findCountry' | 'groupLists'>): PlacesRepository & PlacesSearchRepository {
+  /** How the places are searched: the name or the city by containing, the same perimeter and trash as the list. */
+  const searchPlanOf = (principal: AuthPrincipal, text: string, projection: Readonly<Record<string, 1>>) =>
+    searchPlan(text, {
+      visible: withScope(placesScopeFilter(principal.scope), { trash: { $ne: true } }),
+      exact: null,
+      name: { $or: [containsText('name', text), containsText('city', text)] },
+      title: textField('name'),
+      prefixes: [textField('name'), textField('city')],
+      projection,
+    });
   return {
     list: async (principal, access, filter, params) =>
       pageOf(
@@ -102,6 +136,14 @@ export function createPlacesRepository(databases: Databases, companies: Pick<Com
       ),
 
     listAll: (principal, groups, filter, params) => readCrossGroupPage(databases, principal, { name: 'places', config: PLACES_LIST, projection: PLACE_SUMMARY_PROJECTION }, groups, filter, params),
+
+    search: (principal, access, text) => {
+      const mirror = groupMirror(principal, access, databases, 'places');
+      return runSearchPlan(searchPlanOf(principal, text, { name: 1, city: 1 }), (pipeline) => mirror.aggregate(pipeline, SEARCH_MAX_TIME_MS));
+    },
+
+    searchAll: (principal, text) =>
+      runSearchPlan(searchPlanOf(principal, text, { name: 1, city: 1, groupId: 1 }), (pipeline) => readCrossGroupDocuments(databases, principal, 'places', pipeline, SEARCH_MAX_TIME_MS)),
 
     trashedIds: async (principal, access, limit, after) =>
       (await groupMirror(principal, access, databases, 'places').find(withScope(placesScopeFilter(principal.scope), { trash: true, ...(after === null ? {} : { _id: { $gt: after } }) }), { projection: { _id: 1 }, sort: { _id: 1 }, limit })).map((document) => document['_id'] as ObjectId),

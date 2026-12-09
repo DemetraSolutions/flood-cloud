@@ -1,0 +1,89 @@
+<fieldset class="import">
+  <legend>{{ 'WAREHOUSE.LOAD_XML.TITLE' | t }}</legend>
+  <p class="hint">{{ 'WAREHOUSE.LOAD_XML.HINT' | t }}</p>
+  <label class="file-label" for="load-import-file">{{ 'WAREHOUSE.LOAD_XML.FILE' | t }}</label>
+  <input
+    id="load-import-file"
+    class="file"
+    type="file"
+    accept=".xml,.p7m,application/xml,text/xml"
+    [disabled]="reading()"
+    [attr.aria-invalid]="fileProblem() !== null"
+    [attr.aria-describedby]="fileProblem() !== null ? 'load-import-problem' : null"
+    (change)="onFile($event)"
+  />
+  @if (fileProblem(); as key) {
+    <p id="load-import-problem" class="problem" role="alert">{{ key | t }}</p>
+  }
+  @if (failure(); as message) {
+    <p class="problem" role="alert">{{ message }}</p>
+  }
+  <p class="status" role="status">
+    @if (reading()) {
+      {{ 'WAREHOUSE.LOAD_XML.READING' | t }}
+    }
+  </p>
+
+  @if (preview(); as read) {
+    @if (wrongKind()) {
+      <p class="warning" role="alert">{{ 'WAREHOUSE.LOAD_XML.CREDIT_NOTE' | t }}</p>
+    } @else {
+      <p class="note" role="status">{{ 'WAREHOUSE.LOAD_XML.APPLIED' | t: { file: fileName(), number: read.document.number, count: read.lines.length } }}</p>
+      @if (read.suggestedRuleId === null) {
+        <p class="warning" role="note">{{ 'WAREHOUSE.LOAD_XML.NO_RULE' | t }}</p>
+      }
+    }
+    @if (read.file.signature === 'notVerified') {
+      <p class="note" role="note">{{ 'DOCUMENTS.PASSIVE.SIGNATURE_NOT_VERIFIED' | t }}</p>
+    }
+    @if (read.duplicate !== null) {
+      <p class="warning" role="alert">
+        {{ 'WAREHOUSE.LOAD_XML.DUPLICATE' | t }}
+        @if (read.duplicate.id; as id) {
+          <a [routerLink]="duplicateRoute(id)">{{ 'DOCUMENTS.PASSIVE.OPEN_DUPLICATE' | t }}</a>
+        }
+      </p>
+    }
+    @if (!wrongKind()) {
+      @if (read.supplier.match.kind === 'missing') {
+        <p class="warning" role="alert">{{ 'WAREHOUSE.LOAD_XML.SUPPLIER_MISSING' | t: { name: read.supplier.name ?? '', vat: read.supplier.vatNumber ?? read.supplier.taxCode ?? '' } }}</p>
+      } @else {
+        @if (!read.supplier.match.isSupplier) {
+          <p class="note" role="note">{{ 'WAREHOUSE.LOAD_XML.SUPPLIER_NOT_FLAGGED' | t }}</p>
+        }
+        @if (read.supplier.match.ambiguous) {
+          <p class="warning" role="note">{{ 'WAREHOUSE.LOAD_XML.SUPPLIER_AMBIGUOUS' | t }}</p>
+        }
+      }
+      @if (read.unmatched > 0) {
+        <section [attr.aria-label]="'WAREHOUSE.LOAD_XML.UNMATCHED' | t: { count: read.unmatched }">
+          <h3>{{ 'WAREHOUSE.LOAD_XML.UNMATCHED' | t: { count: read.unmatched } }}</h3>
+          <p class="note">{{ 'WAREHOUSE.LOAD_XML.UNMATCHED_HINT' | t }}</p>
+          <ul class="unmatched">
+            @for (line of unmatchedOf(read); track line.index) {
+              <li>
+                <span>{{ line.description }}</span>
+                @if (line.ambiguous) {
+                  <fc-status-badge tone="warning">{{ 'WAREHOUSE.LOAD_XML.AMBIGUOUS' | t }}</fc-status-badge>
+                }
+              </li>
+            }
+          </ul>
+        </section>
+      }
+    }
+    @if (read.issues.length > 0) {
+      <section [attr.aria-label]="'DOCUMENTS.ISSUES.TITLE' | t">
+        <h3>{{ 'DOCUMENTS.ISSUES.TITLE' | t }}</h3>
+        <ul class="issues">
+          @for (issue of read.issues; track $index) {
+            <li>
+              <fc-status-badge [tone]="issue.severity === 'error' ? 'danger' : 'warning'">{{ 'DOCUMENTS.ISSUES.' + issue.severity.toUpperCase() | t }}</fc-status-badge>
+              <span>{{ issue.message ?? issue.code }}</span>
+            </li>
+          }
+        </ul>
+      </section>
+    }
+  }
+</fieldset>

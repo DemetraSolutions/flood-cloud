@@ -55,6 +55,7 @@ import { crmFormProblems } from './crm-form-errors';
 import { placesText } from './crm-places-text';
 import { CrmTagChip } from './crm-tag-chip';
 import { LinkButton } from '../../shared/ui/button/link-button';
+import { StatsGuide } from '../stats/stats-guide';
 
 /** The form of a tag as the user fills it. */
 interface TagModel {
@@ -114,6 +115,7 @@ function toModel(tag: CrmTag | null): TagModel {
     ReferencePicker,
     RouterLink,
     Select,
+    StatsGuide,
     Textarea,
     TextField,
     TPipe,
@@ -209,7 +211,9 @@ export class CrmTagForm {
   protected readonly placesSummary = computed(() =>
     placesText(this.i18n, this.model().placeIds, this.definitions.placesOf(this.model().placeIds)),
   );
-  protected readonly modeHint = computed(() => this.i18n.t(`CRM.TAGS.DEFINITION.${this.model().mode}`));
+  protected readonly modeHint = computed(() =>
+    this.i18n.t(`CRM.TAGS.DEFINITION.${this.model().mode}`),
+  );
 
   /** The problems of the filter by path, found before sending (never before the first send) and by the server. */
   private readonly attempted = signal(false);
@@ -298,10 +302,18 @@ export class CrmTagForm {
   private rule() {
     const catalog = this.definitions.catalog();
     const draft = this.filterDraft();
-    if (catalog === null || draft === null || Object.keys(draftIssues(draft, catalog, 'rule')).length > 0) {
+    if (
+      catalog === null ||
+      draft === null ||
+      Object.keys(draftIssues(draft, catalog, 'rule')).length > 0
+    ) {
       return null;
     }
-    return { mode: this.model().mode, placeIds: [...this.model().placeIds].sort(), filter: filterOf(draft, catalog) };
+    return {
+      mode: this.model().mode,
+      placeIds: [...this.model().placeIds].sort(),
+      filter: filterOf(draft, catalog),
+    };
   }
 
   protected async onPreview(): Promise<void> {
@@ -354,7 +366,8 @@ export class CrmTagForm {
         await this.router.navigate(this.listRoute());
         return undefined;
       },
-      onInvalid: () => afterNextRender(() => focusFirstError(this.tagForm), { injector: this.injector }),
+      onInvalid: () =>
+        afterNextRender(() => focusFirstError(this.tagForm), { injector: this.injector }),
     });
   }
 

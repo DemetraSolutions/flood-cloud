@@ -38,6 +38,9 @@ function sale(id: string, over: Partial<SaleRow> = {}): SaleRow {
     operator: { id: 'u1', name: 'Mario Verdi' },
     table: 'T4',
     customer: { id: CONTACT, displayName: 'Verdi srl' },
+    room: null,
+    invoiceable: false,
+    version: 'v1',
     ...over,
   };
 }

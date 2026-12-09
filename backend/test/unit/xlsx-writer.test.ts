@@ -44,6 +44,14 @@ describe('XLSX writer', () => {
     assert.equal(openZip(file, DEFAULT_XLSX_LIMITS).has('xl/sharedStrings.xml'), false);
   });
 
+  it('writes a finite number as a numeric cell and refuses one that is not finite', async () => {
+    const file = await collect([{ name: 'Data', columns: ['Code', 'Qty'], rows: [['007', 12.5], ['x', 0], ['y', -3]] }]);
+    assert.deepEqual(cellsOf(file), [['Code', 'Qty'], ['007', 12.5], ['x', 0], ['y', -3]]);
+    assert.match(entryText(file, 'xl/worksheets/sheet1.xml'), /<c r="B2"><v>12\.5<\/v><\/c>/);
+    await assert.rejects(collect([{ name: 'Data', columns: ['Qty'], rows: [[Number.NaN]] }]), RangeError);
+    await assert.rejects(collect([{ name: 'Data', columns: ['Qty'], rows: [[Number.POSITIVE_INFINITY]] }]), RangeError);
+  });
+
   it('neutralizes formulas, also in the header, and restoreFormula gives the original back', async () => {
     const originals = ['=SUM(A1)', '+1', '-1', '@x', '\tx', '\rx', "'=x", 'plain', '-'];
     const file = await collect([sheetOf(['=HEAD', 'ok'], [originals])]);

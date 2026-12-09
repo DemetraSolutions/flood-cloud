@@ -1,35 +1,42 @@
-@if (loading()) {
-  <fc-skeleton [lines]="3" />
-} @else if (!empty()) {
-  <dl class="figures">
-    @for (figure of figures(); track figure.id) {
-      <div class="figure">
-        <dt>{{ figure.label }}</dt>
-        <dd>{{ figure.products }}</dd>
-        <dd class="detail">{{ figure.detail }}</dd>
-      </div>
+@switch (part()) {
+  @case ('figures') {
+    @if (!empty()) {
+      <dl class="figures">
+        @for (figure of figures(); track figure.id) {
+          <div class="figure">
+            <dt>{{ figure.label }}</dt>
+            <dd>{{ figure.products }}</dd>
+            <dd class="detail">{{ figure.detail }}</dd>
+          </div>
+        }
+      </dl>
+      @if (truncated()) {
+        <p class="note">{{ 'STATS.ABC.TRUNCATED' | t }}</p>
+      }
+      @if (excluded(); as left) {
+        <p class="note">
+          {{ 'STATS.ABC.EXCLUDED' | t: { count: left.count, share: excludedShare() } }}
+        </p>
+      }
+      @if (negatives() > 0) {
+        <p class="note">{{ 'STATS.ABC.NEGATIVES' | t: { count: negatives() } }}</p>
+      }
+    } @else {
+      <p class="note">{{ 'TABLE.EMPTY.TITLE' | t }}</p>
     }
-  </dl>
-  @if (truncated()) {
-    <p class="note">{{ 'STATS.ABC.TRUNCATED' | t }}</p>
   }
-  @if (excluded(); as left) {
-    <p class="note">
-      {{ 'STATS.ABC.EXCLUDED' | t: { count: left.count, share: excludedShare() } }}
-    </p>
+  @case ('pareto') {
+    <fc-chart
+      kind="bar"
+      height="22rem"
+      [categories]="chart().categories"
+      [series]="chart().series"
+      [guides]="guides()"
+      [label]="caption()"
+      [format]="formatChart()"
+    />
   }
-  @if (negatives() > 0) {
-    <p class="note">{{ 'STATS.ABC.NEGATIVES' | t: { count: negatives() } }}</p>
+  @default {
+    <fc-stats-table [caption]="caption()" [headers]="headers()" [rows]="rows()" />
   }
 }
-<fc-chart
-  kind="bar"
-  height="22rem"
-  [categories]="chart().categories"
-  [series]="chart().series"
-  [guides]="guides()"
-  [label]="caption()"
-  [format]="formatChart()"
-  [loading]="loading()"
-/>
-<fc-stats-table [caption]="caption()" [headers]="headers()" [rows]="rows()" [loading]="loading()" />

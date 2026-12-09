@@ -1,11 +1,14 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, inject, input, output, signal } from '@angular/core';
 import { I18nService } from '../../../core/i18n/i18n.service';
 import { TPipe } from '../../../core/i18n/t-pipe';
 import { EmptyState } from '../../../shared/ui/empty-state/empty-state';
 import { Skeleton } from '../../../shared/ui/skeleton/skeleton';
 import { CategoryNode, flatten, nodeName } from '../../product-categories/category.types';
+import { ComparedQuery, comparisonOf, sideAOf, statsChangeOf } from '../stats-compare';
+import { StatsChange, StatsDelta } from '../stats-delta';
 import { StatsFormat } from '../stats-format';
-import { StatsResult, StatsRow } from '../stats.types';
+import { StatsMeasure, StatsResult, StatsRow } from '../stats.types';
 import { StatsCatalog } from './stats-catalog';
 
 /** A line of the tree on the page. */
@@ -21,12 +24,24 @@ interface TreeLine {
   readonly expanded: boolean;
   /** The name opens the products of the category (not for the deleted ones and for "Senza categoria"). */
   readonly openable: boolean;
-  readonly cells: readonly string[];
+  readonly cells: readonly TreeCell[];
+}
+
+/** A number of the tree, with its change against the reference under it when the page compares. */
+interface TreeCell {
+  readonly text: string;
+  readonly delta?: StatsChange;
 }
 
 interface Figures {
   quantity: number;
   revenue: number;
+}
+
+/** The figures of a line on both sides: the reference is `null` when the page does not compare, `undefined` when it has no rows for the line. */
+interface Sides {
+  readonly b: Figures;
+  readonly a: Figures | null | undefined;
 }
 
 function numberOf(row: StatsRow, key: string): number {
@@ -41,11 +56,13 @@ function numberOf(row: StatsRow, key: string): number {
  * "Categoria eliminata" (only the highest ones: the deeper are inside them), then "Senza
  * categoria"; the totals are the sum of these top lines, so each sold line counts once. A branch
  * opens and closes with its button (every branch is closed at the start when the group asks for
- * it, see {@link StatsCatalog.compress}); the name of a category emits its id.
+ * it, see {@link StatsCatalog.compress}); the name of a category emits its id. Comparing, the
+ * quantity and the sold of each line and of the totals have their change against the same sums
+ * of the rows of the reference under them.
  */
 @Component({
   selector: 'fc-stats-category-tree',
-  imports: [EmptyState, Skeleton, TPipe],
+  imports: [EmptyState, NgTemplateOutlet, Skeleton, StatsDelta, TPipe],
   templateUrl: './stats-category-tree.html',
   styleUrls: ['../stats-table.css', './stats-category-tree.css'],
 })
@@ -58,8 +75,8 @@ export class StatsCategoryTree {
   readonly caption = input.required<string>();
   /** The answer (rows by `category`), `null` until there is one. */
   readonly result = input<StatsResult | null>(null);
-  /** The data is being read. */
-  readonly loading = input(false);
+  /** The comparison of the query (side A beside the rows of `result`), `null` when the page does not compare. */
+  readonly comparison = input<ComparedQuery | null>(null);
   /** Only the categories that have a row, and the ones above them (the tree of one kind of product). */
   readonly onlyUsed = input(false);
   /** The id of the category whose name the user activated. */
@@ -93,14 +110,69 @@ export class StatsCategoryTree {
     };
   }
 
-  private cellsOf(figures: Figures): string[] {
+  /** The rows of the reference by category (`null` for the ones without), `null` when the page does not compare. */
+  private readonly rowsA = computed(() => {
+    const compared = this.comparison();
+    if (compared === null) {
+      return null;
+    }
+    const byId = new Map<string | null, StatsRow[]>();
+    for (const row of sideAOf(compared).rows) {
+      const id = row['category'] == null ? null : String(row['category']);
+      byId.set(id, [...(byId.get(id) ?? []), row]);
+    }
+    return byId;
+  });
+
+  /** The figures of the reference of a category, `null` without a comparison, `undefined` when it has no rows. */
+  private figuresA(id: string | null): Figures | null | undefined {
+    const rows = this.rowsA();
+    if (rows === null) {
+      return null;
+    }
+    const own = rows.get(id);
+    return own === undefined ? undefined : this.figuresOf(own);
+  }
+
+  private cellsOf({ a, b }: Sides): TreeCell[] {
     return [
-      this.format.measure('quantity', figures.quantity),
-      this.format.derived('averagePrice', (measure) =>
-        measure === 'quantity' ? figures.quantity : figures.revenue,
-      ),
-      this.format.measure('lineRevenue', figures.revenue),
+      this.measureCell('quantity', b.quantity, a, 1000),
+      {
+        text: this.format.derived('averagePrice', (measure) =>
+          measure === 'quantity' ? b.quantity : b.revenue,
+        ),
+      },
+      this.measureCell('lineRevenue', b.revenue, a, 100),
     ];
+  }
+
+  /** A number of a line with, comparing, its change ("nuovo" when the reference has no rows for a line that has some). */
+  private measureCell(
+    measure: Extract<StatsMeasure, 'quantity' | 'lineRevenue'>,
+    value: number,
+    reference: Figures | null | undefined,
+    scale: number,
+  ): TreeCell {
+    const text = this.format.measure(measure, value);
+    if (reference === null) {
+      return { text };
+    }
+    const before = reference?.[measure === 'quantity' ? 'quantity' : 'revenue'] ?? 0;
+    const presence = reference === undefined ? (value === 0 ? undefined : 'b') : 'both';
+    return {
+      text,
+      delta: statsChangeOf(
+        presence === undefined ? undefined : comparisonOf(before, value, scale),
+        presence,
+        this.comparison()!.truncated.a,
+        measure,
+        {
+          percent: this.format.percent,
+          added: this.i18n.t('STATS.COMPARISON.NEW'),
+          unknown: this.i18n.t('STATS.COMPARISON.UNKNOWN'),
+        },
+      ),
+    };
   }
 
   private isOpen(id: string): boolean {
@@ -137,7 +209,7 @@ export class StatsCategoryTree {
           branch,
           expanded,
           openable: true,
-          cells: this.cellsOf(figures),
+          cells: this.cellsOf({ b: figures, a: this.figuresA(node.id) }),
         });
         if (expanded) {
           walk(node.children, level + 1);
@@ -156,7 +228,7 @@ export class StatsCategoryTree {
         branch: false,
         expanded: false,
         openable: false,
-        cells: this.cellsOf(figures),
+        cells: this.cellsOf({ b: figures, a: this.figuresA(id) }),
       });
     };
     for (const [id, rows] of byId) {
@@ -175,12 +247,28 @@ export class StatsCategoryTree {
       }),
       { quantity: 0, revenue: 0 },
     );
-    return { lines, totals: this.cellsOf(sum) };
+    return { lines, totals: this.cellsOf({ b: sum, a: this.totalsA() }) };
+  });
+
+  /**
+   * The totals of the reference: the sums of its rows of the first level and of the sales without
+   * a category, so each sold line counts once (as the totals of the page); `null` without a
+   * comparison.
+   */
+  private readonly totalsA = computed(() => {
+    const compared = this.comparison();
+    return compared === null
+      ? null
+      : this.figuresOf(
+          sideAOf(compared).rows.filter(
+            (row) => row['category'] == null || numberOf(row, 'categoryLevel') === 0,
+          ),
+        );
   });
 
   protected readonly lines = computed(() => this.model().lines);
   protected readonly totals = computed(() => this.model().totals);
-  protected readonly busy = computed(() => this.loading() || this.catalog.loading());
+  protected readonly busy = computed(() => this.catalog.loading());
   protected readonly headers = computed(() => [
     this.i18n.t('STATS.TREE.NAME'),
     this.i18n.t('STATS.COLUMN.quantity'),

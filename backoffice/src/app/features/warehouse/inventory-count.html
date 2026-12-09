@@ -1,0 +1,177 @@
+@if (inventory(); as session) {
+  <fc-page-header [heading]="session.name" helpId="warehouse-inventories">
+    <fc-status-badge [tone]="tone(session)">{{ stateText(session) }}</fc-status-badge>
+    @if (session.blind) {
+      <fc-status-badge>{{ 'WAREHOUSE.INVENTORY.BLIND' | t }}</fc-status-badge>
+    }
+    <ng-container fcPageActions>
+      <a fc-button variant="secondary" [routerLink]="listRoute()">{{ 'WAREHOUSE.BACK' | t }}</a>
+      <button fc-button variant="secondary" type="button" [loading]="detail.isLoading()" (click)="refresh()">{{ 'WAREHOUSE.REFRESH' | t }}</button>
+      @if (canWrite() && (session.state === 'open' || session.state === 'failed')) {
+        <button fc-button variant="secondary" type="button" (click)="cancelOpen.set(true)">{{ 'WAREHOUSE.INVENTORY.CANCEL.ACTION' | t }}</button>
+      }
+      @if (editable()) {
+        <button fc-button variant="primary" type="button" [loading]="preparing()" (click)="askConfirmation()">{{ 'WAREHOUSE.INVENTORY.CONFIRM.ACTION' | t }}</button>
+      }
+      @if (canWrite() && session.state === 'failed') {
+        <button fc-button variant="primary" type="button" [loading]="preparing()" (click)="askConfirmation()">{{ 'WAREHOUSE.INVENTORY.CONFIRM.RESUME' | t }}</button>
+      }
+    </ng-container>
+  </fc-page-header>
+
+  @if (notice(); as message) {
+    <fc-form-error [message]="message" />
+  }
+
+  <section class="panel" [attr.aria-label]="'WAREHOUSE.INVENTORY.SUMMARY' | t">
+    <dl class="facts">
+      <div>
+        <dt>{{ 'WAREHOUSE.NEW.PLACE' | t }}</dt>
+        <dd>{{ placeName() }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'WAREHOUSE.NEW.STORAGE' | t }}</dt>
+        <dd>{{ storageName() }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'WAREHOUSE.INVENTORY.CATEGORIES' | t }}</dt>
+        <dd>{{ categoriesText(session) }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'WAREHOUSE.INVENTORY.COLUMN.CREATED' | t }}</dt>
+        <dd>{{ date(session.createdAt) }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'WAREHOUSE.INVENTORY.PROGRESS.COUNTED' | t }}</dt>
+        <dd>{{ 'WAREHOUSE.INVENTORY.PROGRESS.OF' | t: { counted: number(session.progress.counted), perimeter: number(session.progress.perimeter) } }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'WAREHOUSE.INVENTORY.PROGRESS.WITH_DIFFERENCE' | t }}</dt>
+        <dd>{{ number(session.progress.withDifference) }}</dd>
+      </div>
+      @if (session.progress.increaseValue !== null) {
+        <div>
+          <dt>{{ 'WAREHOUSE.INVENTORY.PROGRESS.INCREASE' | t }}</dt>
+          <dd>{{ amount(session.progress.increaseValue) }}</dd>
+        </div>
+        <div>
+          <dt>{{ 'WAREHOUSE.INVENTORY.PROGRESS.DECREASE' | t }}</dt>
+          <dd>{{ amount(session.progress.decreaseValue) }}</dd>
+        </div>
+      }
+      @if (session.note) {
+        <div>
+          <dt>{{ 'WAREHOUSE.NEW.NOTE' | t }}</dt>
+          <dd>{{ session.note }}</dd>
+        </div>
+      }
+    </dl>
+    @if (session.progress.perimeter !== null && session.progress.counted !== null && session.progress.perimeter > 0) {
+      <progress [max]="session.progress.perimeter" [value]="session.progress.counted" [attr.aria-label]="'WAREHOUSE.INVENTORY.PROGRESS.BAR' | t"></progress>
+    }
+  </section>
+
+  @if (session.state === 'canceled') {
+    <p class="note" role="status">{{ 'WAREHOUSE.INVENTORY.CANCELED_NOTE' | t: { date: date(session.canceledAt) } }}</p>
+  }
+
+  @if (session.confirmation; as confirmation) {
+    <section class="panel" [attr.aria-label]="'WAREHOUSE.INVENTORY.CONFIRMATION.TITLE' | t">
+      <h2>{{ 'WAREHOUSE.INVENTORY.CONFIRMATION.TITLE' | t }}</h2>
+      @if (session.state === 'confirming') {
+        <p role="status" aria-live="polite">{{ 'WAREHOUSE.INVENTORY.CONFIRMATION.RUNNING' | t: { phase: phaseText(confirmation.phase) } }}</p>
+        <progress [attr.aria-label]="'WAREHOUSE.INVENTORY.CONFIRMATION.BAR' | t"></progress>
+      } @else if (session.state === 'failed') {
+        <p class="problem" role="alert">{{ 'WAREHOUSE.INVENTORY.CONFIRMATION.FAILED' | t: { failures: confirmation.failures } }}</p>
+        @if (canWrite()) {
+          <p class="note">{{ 'WAREHOUSE.INVENTORY.CONFIRMATION.FAILED_HINT' | t }}</p>
+        }
+      } @else if (session.state === 'confirmed') {
+        <p role="status">{{ 'WAREHOUSE.INVENTORY.CONFIRMATION.DONE' | t: { date: date(confirmation.finishedAt) } }}</p>
+      }
+      <dl class="facts">
+        <div>
+          <dt>{{ 'WAREHOUSE.INVENTORY.CONFIRMATION.UNCOUNTED' | t }}</dt>
+          <dd>{{ ('WAREHOUSE.INVENTORY.CONFIRM.' + confirmation.uncounted.toUpperCase()) | t }}</dd>
+        </div>
+        <div>
+          <dt>{{ 'WAREHOUSE.INVENTORY.CONFIRMATION.BLOCKS' | t }}</dt>
+          <dd>{{ number(confirmation.blocks) }}</dd>
+        </div>
+        <div>
+          <dt>{{ 'WAREHOUSE.INVENTORY.CONFIRMATION.DIFFERENCES' | t }}</dt>
+          <dd>{{ number(confirmation.differences) }}</dd>
+        </div>
+        <div>
+          <dt>{{ 'WAREHOUSE.INVENTORY.CONFIRMATION.MOVEMENTS' | t }}</dt>
+          <dd>{{ number(confirmation.movements) }}</dd>
+        </div>
+        <div>
+          <dt>{{ 'WAREHOUSE.INVENTORY.CONFIRMATION.SKIPPED' | t }}</dt>
+          <dd>{{ number(confirmation.skipped) }}</dd>
+        </div>
+      </dl>
+      @if (session.movements.count > 0) {
+        <p>
+          <a class="movements-link" [routerLink]="movementsRoute()" [queryParams]="movementsQuery(session)">{{ 'WAREHOUSE.INVENTORY.MOVEMENTS_ALL' | t: { count: number(session.movements.count) } }}</a>
+        </p>
+      }
+    </section>
+  }
+
+  @if (isOpen()) {
+    <fc-tab-list [label]="'WAREHOUSE.INVENTORY.TABS' | t" [tabs]="tabs()" idPrefix="inventory" [active]="current()" (activeChange)="onTab($event)" />
+    <section id="inventory-panel-count" role="tabpanel" aria-labelledby="inventory-tab-count" [hidden]="current() !== 'count'">
+      <fc-inventory-lines [groupId]="groupId()" [inventoryId]="inventoryId()" [blind]="session.blind" [editable]="editable()" [saver]="saver" />
+    </section>
+    @if (current() === 'differences') {
+      <section id="inventory-panel-differences" role="tabpanel" aria-labelledby="inventory-tab-differences">
+        <fc-inventory-differences [groupId]="groupId()" [inventoryId]="inventoryId()" [currency]="currency()" [refresh]="savedCount()" />
+      </section>
+    }
+  } @else if (session.state !== 'canceled') {
+    <section class="panel" [attr.aria-label]="'WAREHOUSE.INVENTORY.LINES.TITLE' | t">
+      <fc-inventory-lines [groupId]="groupId()" [inventoryId]="inventoryId()" [blind]="session.blind" [confirmed]="session.state === 'confirmed'" [editable]="false" [saver]="saver" />
+    </section>
+  }
+
+  @if (confirmFor(); as fresh) {
+    <fc-inventory-confirm
+      [groupId]="groupId()"
+      [session]="fresh.session"
+      [etag]="fresh.etag"
+      [currency]="currency()"
+      [open]="confirmOpen()"
+      (openChange)="confirmOpen.set($event)"
+      (done)="onConfirmed($event)"
+      (failed)="onConfirmFailed($event)"
+    />
+  }
+
+  <fc-confirm-dialog
+    [heading]="'WAREHOUSE.INVENTORY.CANCEL.TITLE' | t"
+    [message]="'WAREHOUSE.INVENTORY.CANCEL.MESSAGE' | t: { name: session.name }"
+    [confirmLabel]="'WAREHOUSE.INVENTORY.CANCEL.CONFIRM' | t"
+    [danger]="true"
+    [alert]="true"
+    [busy]="cancelBusy()"
+    [open]="cancelOpen()"
+    (openChange)="cancelOpen.set($event)"
+    (confirmed)="cancelSession()"
+  />
+} @else if (detail.error()) {
+  <fc-page-header [heading]="'WAREHOUSE.INVENTORY.TITLE' | t">
+    <ng-container fcPageActions>
+      <a fc-button variant="secondary" [routerLink]="listRoute()">{{ 'WAREHOUSE.BACK' | t }}</a>
+    </ng-container>
+  </fc-page-header>
+  <fc-error-state
+    [title]="(notFound() ? 'WAREHOUSE.INVENTORY.NOT_FOUND' : 'WAREHOUSE.INVENTORY.LOAD_ERROR') | t"
+    [message]="errorMessage()"
+    [requestId]="loadError()?.requestId ?? null"
+    [retryable]="!notFound()"
+    (retry)="refresh()"
+  />
+} @else {
+  <p class="note" role="status">{{ 'WAREHOUSE.INVENTORY.LOADING' | t }}</p>
+}

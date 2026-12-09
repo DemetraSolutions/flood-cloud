@@ -114,6 +114,57 @@ export const ADVANCED_ITEMS = [
   'products',
 ] as const;
 
+/** An item of the answer this version knows. */
+export type AdvancedItemId = (typeof ADVANCED_ITEMS)[number];
+
+/**
+ * The guide of every item (family `advancedReport` of the statistics service), shown as the info
+ * button next to its title. The same item repeats in every block (the total, the companies, the
+ * places, the days), so there is one guide per kind of item; some items share one: refunds and
+ * canceled, the taxable amount and its reconciliation, the four tables of the operators, tobacco
+ * and the food and beverage kinds, credit notes and deferred invoices.
+ */
+export const ITEM_GUIDES: Readonly<Record<AdvancedItemId, { readonly guide: string }>> = {
+  sales: { guide: 'advancedReport.sales' },
+  settlement: { guide: 'advancedReport.settlement' },
+  covers: { guide: 'advancedReport.covers' },
+  tips: { guide: 'advancedReport.tips' },
+  discounts: { guide: 'advancedReport.discounts' },
+  refunds: { guide: 'advancedReport.refunds' },
+  canceled: { guide: 'advancedReport.refunds' },
+  taxTotals: { guide: 'advancedReport.tax' },
+  taxReconciliation: { guide: 'advancedReport.tax' },
+  documentTypes: { guide: 'advancedReport.documentTypes' },
+  paymentMethods: { guide: 'advancedReport.paymentMethods' },
+  paymentTypes: { guide: 'advancedReport.paymentTypes' },
+  channels: { guide: 'advancedReport.channels' },
+  rooms: { guide: 'advancedReport.rooms' },
+  operatorsTakings: { guide: 'advancedReport.operators' },
+  operatorsSent: { guide: 'advancedReport.operators' },
+  operatorsTable: { guide: 'advancedReport.operators' },
+  operatorsDelivery: { guide: 'advancedReport.operators' },
+  devices: { guide: 'advancedReport.devices' },
+  tgm: { guide: 'advancedReport.productKinds' },
+  productKinds: { guide: 'advancedReport.productKinds' },
+  vat: { guide: 'advancedReport.vat' },
+  creditNotes: { guide: 'advancedReport.documents' },
+  deferredInvoices: { guide: 'advancedReport.documents' },
+  logs: { guide: 'advancedReport.logs' },
+  categories: { guide: 'advancedReport.categories' },
+  products: { guide: 'advancedReport.products' },
+};
+
+/**
+ * The guide of an item, or `null` when this version does not know the item.
+ *
+ * @param id The id of the item.
+ */
+export function itemGuide(id: string): string | null {
+  return (ADVANCED_ITEMS as readonly string[]).includes(id)
+    ? ITEM_GUIDES[id as AdvancedItemId].guide
+    : null;
+}
+
 /** Measures of the answer, each with a name (`STATS.ADVANCED.MEASURE.<name>`). */
 export const ADVANCED_MEASURES = [
   'revenue',
@@ -391,4 +442,31 @@ export function itemTable(item: ReportItem, texts: ReportTexts): ItemTable {
       ...item.columns.map((measure) => measureText(measure, row.values[measure] ?? 0, texts)),
     ]),
   };
+}
+
+/** How wide the card of an item is in the grid of its subject. */
+export type ItemSpan = 'half' | 'full';
+
+/**
+ * The width of the card of each item: the items by a dimension (many rows and columns) take the
+ * row, the ones of one row of values are small and go two by two. A small card without a small
+ * neighbour takes the row, so the grid never has a hole.
+ *
+ * @param items The items of a subject, in order.
+ * @returns One width per item.
+ */
+export function itemSpans(items: readonly ReportItem[]): readonly ItemSpan[] {
+  const small = items.map((item) => !ROW_ITEMS.has(item.id));
+  const spans: ItemSpan[] = [];
+  let position = 0;
+  while (position < items.length) {
+    if (small[position]! && small[position + 1] === true) {
+      spans.push('half', 'half');
+      position += 2;
+    } else {
+      spans.push('full');
+      position += 1;
+    }
+  }
+  return spans;
 }

@@ -8,6 +8,7 @@ import {
   UNALLOCATED_PRODUCT,
   UNREGISTERED_CUSTOMER,
 } from './stats-format';
+import type { HeatMeasure } from './time-slots/time-slots-views';
 import {
   CalendarDimension,
   STATS_DIMENSIONS,
@@ -40,13 +41,20 @@ export interface SectionChart {
   readonly kind: 'bar' | 'bar-horizontal' | 'line';
   readonly measure: StatsMeasure;
   /**
+   * More measures drawn in the same chart (a series each, after the one of `measure`, in the same
+   * unit): the amounts of the credit notes and of the deferred invoices over time, the six logs.
+   * Not compared with a reference: a block that has them reads the plain query only.
+   */
+  readonly also?: readonly StatsMeasure[];
+  /**
    * The bars are sorted by value, the largest first (the "others" row last), and each one has its
    * share of the total next to it: how a breakdown into parts is drawn (`bar-horizontal` only).
    */
   readonly sorted?: true;
   /**
    * A `line` over days also draws the trailing moving average of the measure over this many
-   * calendar days (see `trailingAverage`): only by day, a series by week or month has none.
+   * calendar days (the `average` of the result of the view `salesByDay`): only by day, a series by
+   * week or month has none.
    */
   readonly movingAverage?: number;
 }
@@ -61,15 +69,36 @@ export interface SectionJoin {
   readonly measures: readonly StatsMeasure[];
   /** Dictionary key of the title of the section of the report that carries them. */
   readonly title: string;
+  /**
+   * The other query breaks down by more dimensions (the documents by store and type): its rows
+   * are summed by `dimension` (exactly, in whole thousandths) and the average ticket is recomputed
+   * from the sums (sold over sales), never averaged. Its section is not repeated in the file: the
+   * other query is a block of the page of its own.
+   */
+  readonly sum?: true;
+}
+
+/**
+ * How wide a block is in the grid of its page: the whole row (`full`, the default) or half of it
+ * (`half`; the grid has one column on narrow screens, where every block takes the row).
+ */
+export type SectionSpan = 'full' | 'half';
+
+/** What every block says about its place in the page. */
+export interface SectionLayout {
+  /** Width in the grid of the page; `full` when absent. */
+  readonly span?: SectionSpan;
 }
 
 /** A table over one query (rows by dimensions), with a totals row and optionally a chart. */
-export interface TableSection {
+export interface TableSection extends SectionLayout {
   readonly kind: 'table';
   /** Identifier, unique in the page. */
   readonly id: string;
   /** Dictionary key of the title. */
   readonly title: string;
+  /** Id of the guide the info button next to the title opens; none when absent. */
+  readonly guide?: string;
   /** The `id` of the query that feeds it. */
   readonly query: string;
   /** Columns in order: the dimensions first, then the measures (each has a text `STATS.COLUMN.<key>`). */
@@ -90,7 +119,7 @@ export interface TableSection {
    * The operators hidden from the statistics (the rows with `<dimension>Hidden`) are summed in one
    * row "Operatori nascosti" per value of the other dimensions, so the totals still add up.
    */
-  readonly hidden?: 'operator' | 'sentBy';
+  readonly hidden?: 'operator' | 'sentBy' | 'deliveryUser';
   /** The name of each row (its first dimension) can be opened: the page decides what it opens. */
   readonly open?: boolean;
   /**
@@ -99,6 +128,8 @@ export interface TableSection {
    * that, so the block is not in it: the table of the same query is.
    */
   readonly ranked?: number;
+  /** A note under the title when the first dimension has a row with this value (the unpaid among the methods of payment). */
+  readonly rowNote?: { readonly value: string; readonly note: string };
 }
 
 /**
@@ -106,10 +137,12 @@ export interface TableSection {
  * `category`, which already add up their subcategories), the average, and the totals of the roots.
  * The file carries the same rows flat.
  */
-export interface CategoryTreeSection {
+export interface CategoryTreeSection extends SectionLayout {
   readonly kind: 'categoryTree';
   readonly id: string;
   readonly title: string;
+  /** Id of the guide the info button next to the title opens; none when absent. */
+  readonly guide?: string;
   /** The `id` of the query (dimension `category`, measures `quantity` and `lineRevenue`). */
   readonly query: string;
   /** Dictionary key of the one-line explanation under the title, when there is one. */
@@ -124,10 +157,12 @@ export interface CategoryTreeSection {
  * Rows and columns of `rowValues` and `columnValues` are always there (0 without data); values the
  * server answers beyond them follow, in the order of the answer.
  */
-export interface PivotSection {
+export interface PivotSection extends SectionLayout {
   readonly kind: 'pivot';
   readonly id: string;
   readonly title: string;
+  /** Id of the guide the info button next to the title opens; none when absent. */
+  readonly guide?: string;
   /** The `id` of the query that feeds it (dimensions: the row one, then the column one). */
   readonly query: string;
   readonly rows: StatsDimension;
@@ -140,17 +175,21 @@ export interface PivotSection {
 }
 
 /**
- * A heat map of weekday by hour (hours from the opening of the first store) whose measure the user
- * picks among `measures`; the first one is drawn at the start. The file carries the table of all
- * the measures and the heat map of the first.
+ * A heat map of weekday by hour (the hours with data) whose measure the user picks among
+ * `measures` (the page can keep the choice: see `StatsView.choice`); the first one is drawn at the
+ * start. It draws the result of the view `weekdayHourHeat` of the server (the cells of every
+ * measure). The page says when the period has too few days for each weekday to be read more than
+ * once. The file carries the table of all the measures.
  */
-export interface HeatmapSection {
+export interface HeatmapSection extends SectionLayout {
   readonly kind: 'heatmap';
   readonly id: string;
   readonly title: string;
-  /** The `id` of the query (dimensions `weekday` and `hour`, one or more measures). */
+  /** Id of the guide the info button next to the title opens; none when absent. */
+  readonly guide?: string;
+  /** The `id` of the query of the file (dimensions `weekday` and `hour`, one or more measures). */
   readonly query: string;
-  readonly measures: readonly StatsMeasure[];
+  readonly measures: readonly HeatMeasure[];
 }
 
 /** One line of a {@link SummarySection}. */
@@ -176,10 +215,12 @@ export interface SummaryExport {
 }
 
 /** A short table whose lines are measures (the forms of discount, what the sold leaves out). */
-export interface SummarySection {
+export interface SummarySection extends SectionLayout {
   readonly kind: 'summary';
   readonly id: string;
   readonly title: string;
+  /** Id of the guide the info button next to the title opens; none when absent. */
+  readonly guide?: string;
   /** Dictionary key of the one-line explanation under the title, when there is one. */
   readonly note?: string;
   /** Whether the table has the column of the counts. */
@@ -190,14 +231,22 @@ export interface SummarySection {
 }
 
 /** Big numbers: measures of a query without dimensions, read from its totals (0 when the answer has none). */
-export interface KpiSection {
+export interface KpiSection extends SectionLayout {
   readonly kind: 'kpi';
   readonly id: string;
   readonly title: string;
+  /** Id of the guide the info button next to the title opens; none when absent. */
+  readonly guide?: string;
   readonly query: string;
   readonly measures: readonly StatsMeasure[];
   /** Computed figures after the measures, from the totals of the query (the discount rate). Only on the page. */
   readonly derived?: readonly DerivedKey[];
+  /**
+   * The `id` of a query with the same measures and one dimension of time (`hour`, `day`, `week` or
+   * `month`): the figures have a sparkline of their trend under them, from its rows (the reference,
+   * dashed, from side A of the comparison, by position). Only on the page.
+   */
+  readonly spark?: string;
 }
 
 /**
@@ -207,10 +256,12 @@ export interface KpiSection {
  * the sales with none; they are unknown (a dash) when the rows were cut and that row is not among
  * them. The file carries the distinct customers only.
  */
-export interface CustomerFiguresSection {
+export interface CustomerFiguresSection extends SectionLayout {
   readonly kind: 'customerFigures';
   readonly id: string;
   readonly title: string;
+  /** Id of the guide the info button next to the title opens; none when absent. */
+  readonly guide?: string;
   /** The `id` of the query by `customer` (measures `salesCount` and `revenue`). */
   readonly query: string;
   /** The `id` of the query without dimensions that has `customersCount`. */
@@ -224,10 +275,12 @@ export interface CustomerFiguresSection {
  * `winProduct`; the rows of the two meet on the id of the product. The file carries the winnings
  * by game and the sold by type of product, not the balance.
  */
-export interface WinsBalanceSection {
+export interface WinsBalanceSection extends SectionLayout {
   readonly kind: 'winsBalance';
   readonly id: string;
   readonly title: string;
+  /** Id of the guide the info button next to the title opens; none when absent. */
+  readonly guide?: string;
   /** Dictionary key of the one-line explanation under the title, when there is one. */
   readonly note?: string;
   /** The `id` of the query by `productType` and `product` (measure `lineRevenue`). */
@@ -243,10 +296,12 @@ export interface WinsBalanceSection {
  * {@link CategoryTreeSection}, read as the hierarchy of the catalog): each rectangle has its name,
  * the sold and its share of the total. Only on the page: the file has the tree.
  */
-export interface TreemapSection {
+export interface TreemapSection extends SectionLayout {
   readonly kind: 'treemap';
   readonly id: string;
   readonly title: string;
+  /** Id of the guide the info button next to the title opens; none when absent. */
+  readonly guide?: string;
   /** The `id` of the query (dimension `category`, measure `lineRevenue`). */
   readonly query: string;
   /** Dictionary key of the one-line explanation under the title. */
@@ -258,15 +313,15 @@ export type AbcMeasure = 'revenue' | 'quantity' | 'margin';
 
 /**
  * The ABC (Pareto) analysis of the products: classes by the cumulative share of a measure, the
- * class figures, the Pareto chart and the ranking. Only on the page. It reads the rows by `product`
- * sorted by the measure (up to 1000), never a comparison.
+ * class figures, the Pareto chart and the ranking. Only on the page. It draws the result of the view
+ * `abc` of the server (see {@link StatsViewSpec.server}), never a comparison.
  */
-export interface AbcSection {
+export interface AbcSection extends SectionLayout {
   readonly kind: 'abc';
   readonly id: string;
   readonly title: string;
-  /** The `id` of the query (dimension `product`, sorted by the measure of the analysis). */
-  readonly query: string;
+  /** Id of the guide the info button next to the title opens; none when absent. */
+  readonly guide?: string;
   /** What the analysis classes by. */
   readonly measure: AbcMeasure;
   /** Dictionary key of the one-line explanation under the title. */
@@ -276,27 +331,29 @@ export interface AbcSection {
 /**
  * The margins of the products against what they sold: a scatter of the sold and the marginality
  * of the products with a full cost, the ranking by margin and the ones to review. Only on the page.
+ * It draws the result of the view `margins` of the server.
  */
-export interface MarginsSection {
+export interface MarginsSection extends SectionLayout {
   readonly kind: 'margins';
   readonly id: string;
   readonly title: string;
-  /** The `id` of the query (dimension `product`, the sold and the margins with their cost bases). */
-  readonly query: string;
+  /** Id of the guide the info button next to the title opens; none when absent. */
+  readonly guide?: string;
   /** Dictionary key of the one-line explanation under the title. */
   readonly note: string;
 }
 
 /**
  * The products that grew and declined the most against the reference period, by the change of
- * the sold in currency: a diverging bar chart and the two tables. It needs the comparison. Only on the page.
+ * the sold in currency: a diverging bar chart and the two tables. It needs the comparison. Only on
+ * the page. It draws the result of the view `growth` of the server.
  */
-export interface GrowthSection {
+export interface GrowthSection extends SectionLayout {
   readonly kind: 'growth';
   readonly id: string;
   readonly title: string;
-  /** The `id` of the query (dimension `product`, measure `lineRevenue`, up to 1000 rows). */
-  readonly query: string;
+  /** Id of the guide the info button next to the title opens; none when absent. */
+  readonly guide?: string;
   /** Dictionary key of the one-line explanation under the title. */
   readonly note: string;
 }
@@ -304,21 +361,15 @@ export interface GrowthSection {
 /**
  * The operators worth a look: each operator in each store with the ratios of refunds, cancelled
  * sales, deletions after the sending and discounts against the ones of the store, and the average
- * ticket against the store's. Only on the page. It reads four queries (the sales and the log, by
- * operator and store and by store), never a comparison.
+ * ticket against the store's. Only on the page, never a comparison. It draws the result of the view
+ * `operatorAttention` of the server (see {@link StatsViewSpec.server}).
  */
-export interface AttentionSection {
+export interface AttentionSection extends SectionLayout {
   readonly kind: 'attention';
   readonly id: string;
   readonly title: string;
-  /** The `id` of the query of the sales by `operator` and `place`. */
-  readonly sales: string;
-  /** The `id` of the query of the same measures by `place`. */
-  readonly salesByPlace: string;
-  /** The `id` of the query of the log by `operator` and `place`. */
-  readonly log: string;
-  /** The `id` of the query of the same measures of the log by `place`. */
-  readonly logByPlace: string;
+  /** Id of the guide the info button next to the title opens; none when absent. */
+  readonly guide?: string;
   /** Dictionary key of the explanation under the title. */
   readonly note: string;
 }
@@ -326,15 +377,16 @@ export interface AttentionSection {
 /**
  * The mix of a measure by a dimension over time as a 100% stacked area: each day, week or month
  * adds up to 100% (a period with nothing has a gap). Only on the page; it never draws the
- * comparison. The table of the same data is not in the file.
+ * comparison. The table of the same data is not in the file. It draws the series of its
+ * `dimension` of the result of the view `shareSeries` of the server (see {@link StatsViewSpec.server}).
  */
-export interface ShareSeriesSection {
+export interface ShareSeriesSection extends SectionLayout {
   readonly kind: 'shareSeries';
   readonly id: string;
   readonly title: string;
-  /** The `id` of the query (dimensions: the time one, then `dimension`). */
-  readonly query: string;
-  /** The calendar dimension of the query: `day`, which the granularity of the page turns into `week` or `month`. */
+  /** Id of the guide the info button next to the title opens; none when absent. */
+  readonly guide?: string;
+  /** The calendar dimension of the series: `day`, which the granularity of the page turns into `week` or `month`. */
   readonly time: CalendarDimension;
   /** The dimension the mix is made of. */
   readonly dimension: StatsDimension;
@@ -346,14 +398,15 @@ export interface ShareSeriesSection {
 /**
  * The days of the period as a calendar (weeks by weekday), coloured by a measure. It is read by
  * day: the page drops it at another granularity, and when the period has fewer than
- * `MIN_CALENDAR_DAYS` days. Only on the page.
+ * `MIN_CALENDAR_DAYS` days. Only on the page. It draws the calendar of the result of the view
+ * `salesByDay` of the server (see {@link StatsViewSpec.server}).
  */
-export interface DayCalendarSection {
+export interface DayCalendarSection extends SectionLayout {
   readonly kind: 'dayCalendar';
   readonly id: string;
   readonly title: string;
-  /** The `id` of the query (dimension `day`). */
-  readonly query: string;
+  /** Id of the guide the info button next to the title opens; none when absent. */
+  readonly guide?: string;
   readonly measure: StatsMeasure;
   /** Dictionary key of the one-line explanation under the title. */
   readonly note: string;
@@ -381,15 +434,61 @@ export type StatsSection =
 export interface StatsViewSpec {
   /** Dictionary key of the title of the report (and of the file). */
   readonly title: string;
-  /** At most 10: they travel in one request. */
+  /**
+   * At most 10: they travel in one request. Empty for a page the server computes ({@link server}),
+   * unless the page keeps them for what the server does not derive (the file of a block, the
+   * granularity of a series, the raw results the server answers as `tables`).
+   */
   readonly queries: readonly StatsQuery[];
   readonly sections: readonly StatsSection[];
   /**
    * How the page uses the comparison of the period with its reference: `never` reads the plain
-   * query whatever the user chose (and the bar does not offer "Confronta con"); `required` needs
-   * the comparison and asks nothing while it is off. Absent: the user's choice decides.
+   * query whatever the user chose (and the bar does not offer "Confronta con"). Absent: the
+   * user's choice decides (a view against the reference, like the growth, asks nothing while the
+   * comparison is off: see {@link ServerViewSpec}).
    */
-  readonly comparison?: 'never' | 'required';
+  readonly comparison?: 'never';
+  /**
+   * The page is a view the server computes (`POST …/stats/views/stream`): it sends the view and
+   * its parameters with the filters of the page instead of `queries`, and its blocks draw the
+   * `result` of the answer.
+   */
+  readonly server?: ServerViewSpec;
+}
+
+/** A view of the server a page asks for: its name and its parameters (names from closed lists). */
+export interface ServerViewSpec {
+  /**
+   * The view; `growth` is read against the reference period, so it is asked only while the
+   * comparison is on. A page that compares also sends the `reference` to the views that offer one
+   * (they answer `referenceResult` beside `result`).
+   */
+  readonly view:
+    | 'abc'
+    | 'margins'
+    | 'growth'
+    | 'operatorAttention'
+    | 'weekdayHourHeat'
+    | 'placeHours'
+    | 'shareSeries'
+    | 'salesByDay'
+    | 'gamesBalance'
+    | 'tgmTrend'
+    | 'todayPace'
+    | 'placesProfile'
+    | 'yearSeasonality'
+    | 'productsByPlace'
+    | 'productPriceTrend'
+    | 'stoppedProducts'
+    | 'categoryAttach'
+    | 'productPairs';
+  readonly params?: Readonly<Record<string, string>>;
+  /** The granularity of the page (`day`, `week`, `month`) is sent as the parameter `grain`. */
+  readonly grain?: true;
+  /** The server also answers the raw results of the queries of the page (`tables`): the blocks that are not the view read them. */
+  readonly tables?: true;
+  /** The view only exists by day: at another granularity the page asks its queries instead of the view. */
+  readonly dailyOnly?: true;
 }
 
 const DIMENSION_KEYS: ReadonlySet<string> = new Set<string>(STATS_DIMENSIONS);
@@ -434,9 +533,12 @@ const NONE_TEXTS: Partial<Record<StatsDimension, string>> = {
   department: 'STATS.DEPARTMENT.NONE',
   operator: 'STATS.OPERATOR.NONE',
   sentBy: 'STATS.OPERATOR.NONE',
+  deliveryUser: 'STATS.DELIVERY_USER.NONE',
+  orderType: 'STATS.ORDER_TYPE.NONE',
   customer: 'STATS.CUSTOMER.NONE',
   winProduct: 'STATS.WIN_PRODUCT.NONE',
   productType: 'STATS.PRODUCT_TYPE.OTHER',
+  room: 'STATS.ROOM.NONE',
 };
 
 /** Whether a computed column is a ratio of a sum, which the file cannot say (it has `of` over `per` only). */
@@ -469,6 +571,7 @@ export const UNNAMED_TEXTS: Partial<Record<StatsDimension, string>> = {
   company: 'STATS.COMPANY.UNNAMED',
   operator: 'STATS.OPERATOR.DELETED',
   sentBy: 'STATS.OPERATOR.DELETED',
+  deliveryUser: 'STATS.OPERATOR.DELETED',
   device: 'STATS.DEVICE.UNNAMED',
   posTerminal: 'STATS.POS_TERMINAL.UNNAMED_FILE',
   paymentType: 'STATS.PAYMENT_TYPE.DELETED',
@@ -478,6 +581,7 @@ export const UNNAMED_TEXTS: Partial<Record<StatsDimension, string>> = {
   department: 'STATS.DEPARTMENT.UNNAMED',
   customer: 'STATS.CUSTOMER.UNNAMED',
   winProduct: 'STATS.WIN_PRODUCT.DELETED',
+  room: 'STATS.ROOM.UNNAMED',
 };
 
 /** The texts of the raw values of a dimension column, `undefined` when its values show as they are. */
@@ -571,9 +675,14 @@ function tableToReport(
       .map((key) => withHidden(pageColumn(key, texts), section, hidden, texts)),
     ...(section.chart === undefined
       ? {}
-      : { chart: { kind: section.chart.kind, measures: [section.chart.measure] } }),
+      : {
+          chart: {
+            kind: section.chart.kind,
+            measures: [section.chart.measure, ...(section.chart.also ?? [])],
+          },
+        }),
   };
-  if (section.join === undefined) {
+  if (section.join === undefined || section.join.sum === true) {
     return [main];
   }
   const { query, dimension, measures, title } = section.join;
@@ -626,7 +735,6 @@ export function reportOf(
               columns: ['weekday', 'hour', ...section.measures].map((key) =>
                 reportColumn(key as StatsDimension | StatsMeasure, texts),
               ),
-              chart: { kind: 'heatmap', measures: [section.measures[0]] },
             },
           ];
         case 'summary':
@@ -697,7 +805,7 @@ export function reportOf(
 
 /**
  * What the export button of a page sends: the same body as the request of the page and the
- * description of its file.
+ * description of its file (without the queries of the sparklines, which only the page draws).
  *
  * @param body The filters of the request.
  * @param spec The page's view.
@@ -710,5 +818,46 @@ export function exportSourceOf(
   texts: ReportTexts,
   results: Readonly<Record<string, StatsResult>> | null = null,
 ): StatsExportSource {
-  return { query: { ...body, queries: spec.queries }, report: reportOf(spec, texts, results) };
+  // The queries of the sparklines under the big numbers are for the page only: the file does not say them.
+  const trends = new Set(
+    spec.sections.flatMap((section) =>
+      section.kind === 'kpi' && section.spark !== undefined ? [section.spark] : [],
+    ),
+  );
+  return {
+    query: { ...body, queries: spec.queries.filter((query) => !trends.has(query.id)) },
+    report: reportOf(spec, texts, results),
+  };
+}
+
+/**
+ * What the "Esporta CSV" of one block sends: the body of the page with only the queries the block
+ * puts in its file, and the description of the file with only its sections. `null` for a block a
+ * file cannot say (the analyses of the page only, a ranking: see {@link reportOf}) or that is not
+ * in the page.
+ *
+ * @param body The filters of the request.
+ * @param spec The page's view.
+ * @param sectionId The `id` of the block.
+ * @param texts Translator and texts of the codes.
+ * @param results The answers of the page.
+ */
+export function sectionExportSourceOf(
+  body: StatsFilterBody,
+  spec: StatsViewSpec,
+  sectionId: string,
+  texts: ReportTexts,
+  results: Readonly<Record<string, StatsResult>> | null = null,
+): StatsExportSource | null {
+  const sections = spec.sections.filter((section) => section.id === sectionId);
+  const report = reportOf({ ...spec, sections }, texts, results);
+  if (report.sections.length === 0) {
+    return null;
+  }
+  const used = new Set(report.sections.map((section) => section.query));
+  return {
+    query: { ...body, queries: spec.queries.filter((query) => used.has(query.id)) },
+    // The file of one block is titled as the block (the page names the file after it too).
+    report: { ...report, title: texts.t(sections[0]!.title) },
+  };
 }

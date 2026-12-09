@@ -26,6 +26,8 @@ import { createApiKeysRepository } from './modules/api-keys/api-keys.repository.
 import { createApiKeysRoutes } from './modules/api-keys/api-keys.routes.ts';
 import { createApiKeysService } from './modules/api-keys/api-keys.service.ts';
 import { createAuthenticateApiKey } from './modules/api-keys/authenticate-api-key.ts';
+import { createGroupJobRunner, createJobPointers } from './shared/jobs/group-jobs.ts';
+import type { GroupJobRunner, JobRef } from './shared/jobs/group-jobs.ts';
 import { createUsageMeter } from './modules/api-keys/usage-meter.ts';
 import type { UsageMeter } from './modules/api-keys/usage-meter.ts';
 import { createApiKeyCallers } from './modules/public-catalog/public-catalog.caller.ts';
@@ -63,6 +65,36 @@ import { createDiagnosticsController } from './modules/diagnostics/diagnostics.c
 import { createDiagnosticsRepository } from './modules/diagnostics/diagnostics.repository.ts';
 import { createDiagnosticsRoutes } from './modules/diagnostics/diagnostics.routes.ts';
 import { createDiagnosticsService } from './modules/diagnostics/diagnostics.service.ts';
+import { createDocumentsController } from './modules/documents/documents.controller.ts';
+import { createDocumentsIndexGuard } from './modules/documents/documents.indexes.ts';
+import { createDocumentsQueue } from './modules/documents/documents.queue.ts';
+import { createDocumentPreparer } from './modules/documents/documents.prepare.ts';
+import { createDocumentsCreditService } from './modules/documents/documents.credit.service.ts';
+import { createDocumentsOrderController } from './modules/documents/documents.order.controller.ts';
+import { createDocumentsOrderRoutes } from './modules/documents/documents.order.routes.ts';
+import { createDocumentsOrderService } from './modules/documents/documents.order.service.ts';
+import { createDocumentsPassiveController } from './modules/documents/documents.passive.controller.ts';
+import { createDocumentsPassiveRoutes } from './modules/documents/documents.passive.routes.ts';
+import { createDocumentsPassiveService } from './modules/documents/documents.passive.service.ts';
+import { createDocumentsPreviewController } from './modules/documents/documents.preview.controller.ts';
+import { createDocumentsPreviewRoutes } from './modules/documents/documents.preview.routes.ts';
+import { createDocumentsPreviewService } from './modules/documents/documents.preview.service.ts';
+import { createDocumentsRepository } from './modules/documents/documents.repository.ts';
+import { createDocumentsRoutes } from './modules/documents/documents.routes.ts';
+import { createDocumentsService } from './modules/documents/documents.service.ts';
+import { createDocumentsInvoiceService } from './modules/documents/documents.invoice.service.ts';
+import { createDocumentsSendController } from './modules/documents/documents.send.controller.ts';
+import { createDocumentsSendRoutes } from './modules/documents/documents.send.routes.ts';
+import { createDocumentsSendService } from './modules/documents/documents.send.service.ts';
+import { createDeferredInvoicesController } from './modules/deferred-invoices/deferred-invoices.controller.ts';
+import { createDeferredInvoicesRepository } from './modules/deferred-invoices/deferred-invoices.repository.ts';
+import { createDeferredInvoicesRoutes } from './modules/deferred-invoices/deferred-invoices.routes.ts';
+import { createDeferredInvoicesService } from './modules/deferred-invoices/deferred-invoices.service.ts';
+import { createDocumentsWriteController } from './modules/documents/documents.write.controller.ts';
+import { createDocumentsWriteRoutes } from './modules/documents/documents.write.routes.ts';
+import { createDocumentsWriteService } from './modules/documents/documents.write.service.ts';
+import { createDocumentsSourceRepository } from './modules/documents/documents.source.repository.ts';
+import { createDocumentsSources } from './modules/documents/documents.sources.service.ts';
 import { createErrorDocumentsController } from './modules/error-documents/error-documents.controller.ts';
 import { createErrorDocumentsRepository } from './modules/error-documents/error-documents.repository.ts';
 import { createErrorDocumentsRoutes } from './modules/error-documents/error-documents.routes.ts';
@@ -103,6 +135,15 @@ import { createActivationsService } from './modules/activations/activations.serv
 import { createSettingsController } from './modules/settings/settings.controller.ts';
 import { createSettingsRepository } from './modules/settings/settings.repository.ts';
 import { createSettingsRoutes } from './modules/settings/settings.routes.ts';
+import { createContactsSearchRepository } from './modules/contacts/contacts.search.ts';
+import { createDealersSearchRepository } from './modules/dealers/dealers.search.ts';
+import { createCardsSearchRepository } from './modules/fidelity-cards/fidelity-cards.search.ts';
+import { createProductsSearchRepository } from './modules/products/products.search.ts';
+import { createGroupsSearchRepository } from './modules/reference/reference.search.ts';
+import { createSearchController } from './modules/search/search.controller.ts';
+import { createSearchRoutes } from './modules/search/search.routes.ts';
+import { createSearchService } from './modules/search/search.service.ts';
+import { createUsersSearchRepository } from './modules/users/users.search.ts';
 import { createSettingsService } from './modules/settings/settings.service.ts';
 import { createDealersController } from './modules/dealers/dealers.controller.ts';
 import { createDealersRepository } from './modules/dealers/dealers.repository.ts';
@@ -157,15 +198,84 @@ import { createSalesAdminRoutes } from './modules/sales/sales.admin.routes.ts';
 import { createSalesAdminService } from './modules/sales/sales.admin.service.ts';
 import { createSalesController } from './modules/sales/sales.controller.ts';
 import { createSalesIndexGuard } from './modules/sales/sales.indexes.ts';
+import { createSalesInvoicingController } from './modules/sales/sales.invoicing.controller.ts';
+import { createSalesInvoicingRoutes } from './modules/sales/sales.invoicing.routes.ts';
+import { createSalesInvoicingService } from './modules/sales/sales.invoicing.service.ts';
 import { createSalesKeyIndexGuard } from './modules/sales/sales.key-index.ts';
+import { createSalesWriteRepository } from './modules/sales/sales.write.repository.ts';
 import { createSalesWriteService } from './modules/sales/sales.write.service.ts';
 import { createNumberingIndexGuard } from './modules/document-numbering/numbering.indexes.ts';
 import { createNumberingService } from './modules/document-numbering/numbering.service.ts';
 import { createInvoiceGuard } from './modules/sales/sales.invoice.guard.ts';
 import { createLoyaltyService } from './modules/loyalty/loyalty.service.ts';
 import { createStockIndexGuard } from './modules/stock/stock.indexes.ts';
+import { createInventoryController } from './modules/warehouse/warehouse-inventory.controller.ts';
+import { createWarehouseInventoryIndexGuard } from './modules/warehouse/warehouse-inventory.indexes.ts';
+import { DEFAULT_INVENTORY_JOB_OPTIONS, createInventoryJob } from './modules/warehouse/warehouse-inventory.job.ts';
+import { createInventoryRepository } from './modules/warehouse/warehouse-inventory.repository.ts';
+import { createInventoryRoutes } from './modules/warehouse/warehouse-inventory.routes.ts';
+import { INVENTORY_JOB_KIND, createInventoryService } from './modules/warehouse/warehouse-inventory.service.ts';
+import { createResetController } from './modules/warehouse/warehouse-reset.controller.ts';
+import { createWarehouseResetIndexGuard } from './modules/warehouse/warehouse-reset.indexes.ts';
+import { createResetJob } from './modules/warehouse/warehouse-reset.job.ts';
+import { createResetRepository } from './modules/warehouse/warehouse-reset.repository.ts';
+import { createResetRoutes } from './modules/warehouse/warehouse-reset.routes.ts';
+import { RESET_JOB_KIND, createResetService } from './modules/warehouse/warehouse-reset.service.ts';
+import { createWarehouseReportsController } from './modules/warehouse/warehouse-reports.controller.ts';
+import { createWarehouseReportsRepository } from './modules/warehouse/warehouse-reports.repository.ts';
+import { createWarehouseReportsRoutes } from './modules/warehouse/warehouse-reports.routes.ts';
+import { createWarehouseReportsService } from './modules/warehouse/warehouse-reports.service.ts';
+import { createWarehouseController } from './modules/warehouse/warehouse.controller.ts';
+import { createWarehouseSetupController } from './modules/warehouse/warehouse-setup.controller.ts';
+import { createWarehouseSetupRepository } from './modules/warehouse/warehouse-setup.repository.ts';
+import { createWarehouseSetupRoutes } from './modules/warehouse/warehouse-setup.routes.ts';
+import { createWarehouseSetupService } from './modules/warehouse/warehouse-setup.service.ts';
+import { createWarehouseSupplyController } from './modules/warehouse/warehouse-supply.controller.ts';
+import { createWarehouseSupplyRepository } from './modules/warehouse/warehouse-supply.repository.ts';
+import { createWarehouseSupplyRoutes } from './modules/warehouse/warehouse-supply.routes.ts';
+import { createWarehouseSupplyService } from './modules/warehouse/warehouse-supply.service.ts';
+import { createStoreWarehouseController } from './modules/store-warehouse/store-warehouse.controller.ts';
+import { createStoreWarehouseRepository } from './modules/store-warehouse/store-warehouse.repository.ts';
+import { createStoreWarehouseRoutes } from './modules/store-warehouse/store-warehouse.routes.ts';
+import { createStoreWarehouseService } from './modules/store-warehouse/store-warehouse.service.ts';
+import { createWarehouseIndexGuard } from './modules/warehouse/warehouse.indexes.ts';
+import { createWarehouseRepository } from './modules/warehouse/warehouse.repository.ts';
+import { createWarehouseRoutes } from './modules/warehouse/warehouse.routes.ts';
+import { createWarehouseService } from './modules/warehouse/warehouse.service.ts';
+import type { WarehouseDeps } from './modules/warehouse/warehouse.service.ts';
 import { createStockService } from './modules/stock/stock.service.ts';
+import { createStoreTableStatesController } from './modules/store-table-states/store-table-states.controller.ts';
+import { createTableStatesIndexGuard } from './modules/store-table-states/store-table-states.indexes.ts';
+import { createIntegrationOrdersController } from './modules/integration-orders/integration-orders.controller.ts';
+import { createIntegrationOrdersRepository } from './modules/integration-orders/integration-orders.repository.ts';
+import { createIntegrationOrdersRoutes } from './modules/integration-orders/integration-orders.routes.ts';
+import { createIntegrationOrdersService } from './modules/integration-orders/integration-orders.service.ts';
+import { createStoreIntegrationOrdersController } from './modules/store-integration-orders/store-integration-orders.controller.ts';
+import { createIntegrationOrdersIndexGuard } from './modules/store-integration-orders/store-integration-orders.indexes.ts';
+import { createStoreIntegrationOrdersRoutes } from './modules/store-integration-orders/store-integration-orders.routes.ts';
+import { createStoreIntegrationOrdersService } from './modules/store-integration-orders/store-integration-orders.service.ts';
+import { createStoreTableStatesRoutes } from './modules/store-table-states/store-table-states.routes.ts';
+import { createStoreTableStatesService } from './modules/store-table-states/store-table-states.service.ts';
 import { createStoreSalesController } from './modules/store-sales/store-sales.controller.ts';
+import { createPosRecordsController } from './modules/pos-records/pos-records.controller.ts';
+import { createPosRecordIndexGuard } from './modules/pos-records/pos-records.indexes.ts';
+import { createPosRecordsRepository } from './modules/pos-records/pos-records.repository.ts';
+import { createPosRecordsRoutes } from './modules/pos-records/pos-records.routes.ts';
+import { createPosRecordsService } from './modules/pos-records/pos-records.service.ts';
+import { createReceiptsInvoicesController } from './modules/receipts-invoices/receipts-invoices.controller.ts';
+import { createReceiptsInvoicesRepository } from './modules/receipts-invoices/receipts-invoices.repository.ts';
+import { createReceiptsInvoicesRoutes } from './modules/receipts-invoices/receipts-invoices.routes.ts';
+import { createReceiptsInvoicesService } from './modules/receipts-invoices/receipts-invoices.service.ts';
+import { createStorePosRecordsController } from './modules/store-pos-records/store-pos-records.controller.ts';
+import { createStorePosRecordsRoutes } from './modules/store-pos-records/store-pos-records.routes.ts';
+import { createStorePosRecordsService } from './modules/store-pos-records/store-pos-records.service.ts';
+import { createTicketsController } from './modules/tickets/tickets.controller.ts';
+import { createTicketsRepository } from './modules/tickets/tickets.repository.ts';
+import { createTicketsRoutes } from './modules/tickets/tickets.routes.ts';
+import { createTicketsService } from './modules/tickets/tickets.service.ts';
+import { createStoreDocumentsController } from './modules/store-documents/store-documents.controller.ts';
+import { createStoreDocumentsRoutes } from './modules/store-documents/store-documents.routes.ts';
+import { createStoreDocumentsService } from './modules/store-documents/store-documents.service.ts';
 import { createStoreSalesRoutes } from './modules/store-sales/store-sales.routes.ts';
 import { createSalesRepository } from './modules/sales/sales.repository.ts';
 import { createSalesRoutes } from './modules/sales/sales.routes.ts';
@@ -183,6 +293,7 @@ import { createEarnedWriter } from './modules/crm/crm.earned.ts';
 import { createCrmIndexGuard } from './modules/crm/crm.indexes.ts';
 import { createCrmRepository } from './modules/crm/crm.repository.ts';
 import { createCrmTagging } from './modules/crm/crm.tagging.ts';
+import { createCustomerTrends } from './modules/crm/crm.trends.ts';
 import { createCrmRoutes } from './modules/crm/crm.routes.ts';
 import { createCrmService } from './modules/crm/crm.service.ts';
 import { createStatsController } from './modules/stats/stats.controller.ts';
@@ -266,6 +377,22 @@ import { createStoreContextService } from './modules/store-context/store-context
 import { createStoreKeysController } from './modules/store-keys/store-keys.controller.ts';
 import { createStoreKeysRepository } from './modules/store-keys/store-keys.repository.ts';
 import { createStoreKeysRoutes } from './modules/store-keys/store-keys.routes.ts';
+import { createRoomsLogController } from './modules/rooms-log/rooms-log.controller.ts';
+import { createRoomsLogRepository } from './modules/rooms-log/rooms-log.repository.ts';
+import { createRoomsLogRoutes } from './modules/rooms-log/rooms-log.routes.ts';
+import { createRoomsLogService } from './modules/rooms-log/rooms-log.service.ts';
+import { createStoreTableReservationsController } from './modules/store-table-reservations/store-table-reservations.controller.ts';
+import { createStoreTableReservationsRoutes } from './modules/store-table-reservations/store-table-reservations.routes.ts';
+import { createStoreTableReservationsService } from './modules/store-table-reservations/store-table-reservations.service.ts';
+import { createTableReservationsController } from './modules/table-reservations/table-reservations.controller.ts';
+import { createTableReservationsIndexGuard } from './modules/table-reservations/table-reservations.indexes.ts';
+import { createTableReservationsRepository } from './modules/table-reservations/table-reservations.repository.ts';
+import { createTableReservationsRoutes } from './modules/table-reservations/table-reservations.routes.ts';
+import { createTableReservationsService } from './modules/table-reservations/table-reservations.service.ts';
+import { createTableStatesController } from './modules/table-states/table-states.controller.ts';
+import { createTableStatesRepository } from './modules/table-states/table-states.repository.ts';
+import { createTableStatesRoutes } from './modules/table-states/table-states.routes.ts';
+import { createTableStatesService } from './modules/table-states/table-states.service.ts';
 import { createStoreKeysService } from './modules/store-keys/store-keys.service.ts';
 import { createStoreStateReader } from './modules/store-keys/store-state.ts';
 import { companiesPlacesReader, companiesPlacesWriter, groupCreationWriter } from './shared/legacy-write/companies-places.writer.ts';
@@ -318,6 +445,8 @@ export interface BackofficeModules {
   readonly catalog: CatalogServices;
   /** The services of the contacts, their groups and the advanced loyalty cards, which the public API uses as they are. */
   readonly crm: CrmServices;
+  /** The executor of the background jobs of the groups (the reset of a storage, the confirmation of an inventory): the server starts it with the process and stops it before the database is closed. */
+  readonly jobs: GroupJobRunner;
 }
 
 /** The services of the contacts, of their groups and of the advanced loyalty cards of a group, shared by the backoffice and the public API. */
@@ -511,8 +640,9 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
   );
   // The write service of the places of a group: the one the place service and the place port of the integrations share.
   const placeWriterFor = (principal: AuthPrincipal, access: GroupAccess) => companiesPlacesWriter(principal, access, databases, { now: () => new Date(now()), versionKey });
+  const placesRepository = createPlacesRepository(databases, companiesRepository);
   const placesService = createPlacesService({
-    repository: createPlacesRepository(databases, companiesRepository),
+    repository: placesRepository,
     writerFor: placeWriterFor,
     readerFor: (principal, access) => companiesPlacesReader(principal, access, databases, { versionKey }),
     logger,
@@ -604,8 +734,207 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
     now,
   });
   const storeSales = createStoreSalesController(salesWrite);
+  // The reset of the "invoiced" state of the receipts and of the charges (step DOC9a).
+  const salesInvoicing = createSalesInvoicingController(createSalesInvoicingService({ repository: createSalesRepository(databases), writer: createSalesWriteRepository(databases), activityLog, logger, now }));
   // The writes of the sales from the backoffice (step VS4b): the same service, with the user as the operator and the perimeter of his role.
   const salesAdmin = createSalesAdminController(createSalesAdminService({ writer: salesWrite, repository: createSalesRepository(databases), directory: createGroupDirectoryRepository(databases) }), now);
+  // The documents written by hand (steps DOC3a and DOC3b): the preview and the writes share one preparer, so a document is judged and calculated the same way whether it is shown or saved; the writes are one transaction of the group for the number, the document and the warehouse.
+  const documentsService = createDocumentsService({ repository: createDocumentsRepository(databases), queue: createDocumentsQueue(databases), operators: createSalesRepository(databases), users, indexes: createDocumentsIndexGuard(databases, logger, now), now });
+  const documentPreparer = createDocumentPreparer({
+    source: createDocumentsSourceRepository(databases),
+    directory: createGroupDirectoryRepository(databases),
+    catalogs: catalogsService,
+    numbering: createNumberingService({ databases, indexes: numberingIndexes, now }),
+    stock: createStockService({ databases, indexes: stockIndexes, now }),
+    users,
+    now,
+  });
+  // What an invoice is made from (step DOC4b): the estimate it converts, the delivery notes or the sales it gathers, read in the perimeter of the user and shared by the preview and the creation.
+  const documentSources = createDocumentsSources({ repository: createDocumentsRepository(databases) });
+  // Sending a fiscal document again, changing an invoice and handling it by hand (step DOC4c): the document, its sale and the record of the send queue. The change of an invoice (`PUT`) goes through the same service as the resend.
+  const documentsSendService = createDocumentsSendService({
+    databases,
+    reader: documentsService,
+    sales: createDocumentsRepository(databases),
+    numbering: createNumberingService({ databases, indexes: numberingIndexes, now }),
+    numberingOver: (joined) => createNumberingService({ databases: joined, nested: true, indexes: numberingIndexes, now }),
+    preparer: documentPreparer,
+    salesWrite,
+    activityLog,
+    logger,
+    now,
+  });
+  const documentsSend = createDocumentsSendController(documentsSendService);
+  // The credit notes (step DOC5), of an invoice or free: documents only, never a sale. The backoffice and the server of a point of sale (with its store key) share this service.
+  const documentsCreditService = createDocumentsCreditService({
+    databases,
+    preparer: documentPreparer,
+    repository: createDocumentsRepository(databases),
+    users,
+    numbering: createNumberingService({ databases, indexes: numberingIndexes, now }),
+    numberingOver: (joined) => createNumberingService({ databases: joined, nested: true, indexes: numberingIndexes, now }),
+    stock: createStockService({ databases, indexes: stockIndexes, now }),
+    stockOver: (joined) => createStockService({ databases: joined, nested: true, indexes: stockIndexes, now }),
+    activityLog,
+    logger,
+    now,
+  });
+  const documentsWriteService = createDocumentsWriteService({
+    databases,
+    preparer: documentPreparer,
+    sources: documentSources,
+    reader: documentsService,
+    send: documentsSendService,
+    credit: documentsCreditService,
+    // The invoice made by hand (step DOC4a) is written by the service of the sales: it is a sale and a document.
+    invoices: createDocumentsInvoiceService({ sales: salesWrite, now }),
+    numbering: createNumberingService({ databases, indexes: numberingIndexes, now }),
+    numberingOver: (joined) => createNumberingService({ databases: joined, nested: true, indexes: numberingIndexes, now }),
+    stock: createStockService({ databases, indexes: stockIndexes, now }),
+    stockOver: (joined) => createStockService({ databases: joined, nested: true, indexes: stockIndexes, now }),
+    activityLog,
+    logger,
+    now,
+  });
+  const documentsWrite = createDocumentsWriteController(documentsWriteService);
+  // The tool of the deferred and summary invoices (step DOC12a): the candidates and the bulk creation, which makes each invoice through the creation of the documents.
+  const deferredInvoices = createDeferredInvoicesController(
+    createDeferredInvoicesService({ repository: createDeferredInvoicesRepository(databases), sales: createSalesRepository(databases), documents: documentsWriteService, logger, now }),
+  );
+  // The passive invoices (step DOC6): electronic invoices of the suppliers loaded by hand from the file. The supplier that is missing is created through the contacts service joined to the transaction, with its validation and its events.
+  const documentsPassiveService = createDocumentsPassiveService({
+    databases,
+    reader: documentsService,
+    contactsOver: (joined) => createContactsService({ repository: createContactsRepository(joined, logger), catalogs: catalogsService, findCountry: (code) => companiesRepository.findCountry(code), activityLog, rateLimiter, deleteRule: rules.contactDeletePerUser, versionKey, now }),
+    findCountry: (code) => companiesRepository.findCountry(code),
+    stock: createStockService({ databases, indexes: stockIndexes, now }),
+    stockOver: (joined) => createStockService({ databases: joined, nested: true, indexes: stockIndexes, now }),
+    activityLog,
+    logger,
+    now,
+  });
+  const documentsPassive = createDocumentsPassiveController(documentsPassiveService);
+  // The actions of a supplier order (step DOC8a): the export for the supplier and the load into the warehouse.
+  const documentsOrder = createDocumentsOrderController(
+    createDocumentsOrderService({
+      databases,
+      reader: documentsService,
+      source: createDocumentsSourceRepository(databases),
+      stock: createStockService({ databases, indexes: stockIndexes, now }),
+      stockOver: (joined) => createStockService({ databases: joined, nested: true, indexes: stockIndexes, now }),
+      activityLog,
+      logger,
+      now,
+    }),
+  );
+  // The movements of the warehouse (step MG1): the list and the detail of every origin, the manual loads and unloads (through the stock service) and their cancellation.
+  const warehouseSetupRepository = createWarehouseSetupRepository(databases);
+  // The one guard of the indexes of the `warehouse` collection, shared by the list, the reports, the inventory, the reset and the reset job; no request waits for it.
+  const warehouseIndexes = createWarehouseIndexGuard(databases, logger, now);
+  const warehouseDeps: WarehouseDeps = {
+      databases,
+      repository: createWarehouseRepository(databases),
+      repositoryOver: createWarehouseRepository,
+      directory: createGroupDirectoryRepository(databases),
+      source: createDocumentsSourceRepository(databases),
+      stock: createStockService({ databases, indexes: stockIndexes, now }),
+      stockOver: (joined) => createStockService({ databases: joined, nested: true, indexes: stockIndexes, now }),
+      indexes: warehouseIndexes,
+      authors: warehouseSetupRepository,
+      activityLog,
+      logger,
+      now,
+  };
+  const warehouseService = createWarehouseService(warehouseDeps);
+  const warehouse = createWarehouseController(warehouseService);
+  // What the form of a movement needs (the rules, the points of sale of the perimeter with their storages), for whoever reads the warehouse.
+  const warehouseSetup = createWarehouseSetupController(createWarehouseSetupService({ repository: warehouseSetupRepository, stock: createStockService({ databases, indexes: stockIndexes, now }) }));
+  // The supply side of the warehouse (step MG7): the load prefilled from the invoice of a supplier (the preview of the passive invoices does the reading) and the proposal of what to reorder, whose order is made by the service of the documents.
+  const warehouseSupply = createWarehouseSupplyController(
+    createWarehouseSupplyService({
+      passive: documentsPassiveService,
+      documents: documentsWriteService,
+      stock: createStockService({ databases, indexes: stockIndexes, now }),
+      repository: createWarehouseSupplyRepository(databases),
+      directory: createGroupDirectoryRepository(databases),
+      source: createDocumentsSourceRepository(databases),
+      users,
+      now,
+    }),
+  );
+  // The warehouse of the server of a point of sale (step MG8): the stock and the movements of its own point of sale and the manual movements, by the same service of the movements, with the key and its operator as the caller.
+  const storeWarehouse = createStoreWarehouseController(
+    createStoreWarehouseService({ warehouse: warehouseService, repository: createStoreWarehouseRepository(databases), source: createDocumentsSourceRepository(databases), now }),
+  );
+  const requireWarehouseOperator = createRequireOperator(operatorDeps, 'warehouse');
+  // The inventory sessions (step MG5) and the reset of a storage (step MG6): the two jobs that run in the background (the confirmation in blocks, the reset in blocks with a pause), taken with a lease by the executor of the process, which resumes them after a restart.
+  const inventoryRepository = createInventoryRepository(databases);
+  const resetRepository = createResetRepository(databases);
+  const jobPointers = createJobPointers(databases, now);
+  const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+  const leaseMs = config.groupJobsLeaseSeconds * 1000;
+  const inventoryJob = createInventoryJob({ databases, repository: inventoryRepository, repositoryOver: createInventoryRepository, warehouse: warehouseDeps, groups, activityLog, logger, options: { ...DEFAULT_INVENTORY_JOB_OPTIONS, leaseMs, pauseMs: config.warehouseResetPauseMs, maxAttempts: config.warehouseInventoryMaxAttempts }, sleep });
+  const resetJob = createResetJob({
+    repository: resetRepository,
+    stock: createStockService({ databases, indexes: stockIndexes, now }),
+    groups,
+    inventoryActive: (principal, access, storage) => inventoryRepository.hasActive(principal, access, storage),
+    warehouseIndexes,
+    activityLog,
+    logger,
+    options: { batchSize: config.warehouseResetBatchSize, stockBatchSize: config.warehouseResetStockBatchSize, pauseMs: config.warehouseResetPauseMs, leaseMs, maxAttempts: config.warehouseInventoryMaxAttempts, cutoffMarginMs: 5000 },
+    now,
+    sleep,
+  });
+  const groupJobs = createGroupJobRunner({ pointers: jobPointers, logger, handlers: { [RESET_JOB_KIND]: resetJob, [INVENTORY_JOB_KIND]: inventoryJob.handler }, pollMs: config.groupJobsPollSeconds * 1000, maxParallel: 4, quarantineAfter: config.groupJobsQuarantineAfter, quarantineMs: config.groupJobsQuarantineSeconds * 1000, now });
+  const jobControl = { add: jobPointers.add, remove: jobPointers.remove, kick: (ref: JobRef) => groupJobs.kick(ref) };
+  const warehouseInventories = createInventoryController(
+    createInventoryService({
+      databases,
+      repository: inventoryRepository,
+      repositoryOver: createInventoryRepository,
+      directory: createGroupDirectoryRepository(databases),
+      source: createDocumentsSourceRepository(databases),
+      indexes: createWarehouseInventoryIndexGuard(databases, logger, now),
+      warehouseIndexes,
+      resetActive: async (principal, access, storage) => (await resetRepository.findActive(principal, access, storage)) !== null,
+      jobs: jobControl,
+      runInline: inventoryJob.run,
+      activityLog,
+      logger,
+      now,
+    }),
+  );
+  const warehouseResets = createResetController(
+    createResetService({
+      repository: resetRepository,
+      directory: createGroupDirectoryRepository(databases),
+      source: createDocumentsSourceRepository(databases),
+      indexes: createWarehouseResetIndexGuard(databases, logger, now),
+      warehouseIndexes,
+      authors: warehouseSetupRepository,
+      inventoryActive: (principal, access, storage) => inventoryRepository.hasActive(principal, access, storage),
+      jobs: jobControl,
+      activityLog,
+      now,
+    }),
+  );
+  // The reports of the warehouse (step MG4): the current stock with its totals, the stock at a date and the movements with their lines for printing, with their CSV exports; reads only.
+  const warehouseReports = createWarehouseReportsController(
+    createWarehouseReportsService({
+      repository: createWarehouseReportsRepository(databases),
+      directory: createGroupDirectoryRepository(databases),
+      source: createDocumentsSourceRepository(databases),
+      users,
+      lastReset: (principal, access, storage) => resetRepository.lastCompletedAt(principal, access, storage),
+      indexes: warehouseIndexes,
+    }),
+    now,
+  );
+  // The credit notes of the server of a point of sale (step DOC5): the credit note of an invoice of its own point of sale, by the same service; the operator holds the write flag of the documents.
+  const posRecordIndexes = createPosRecordIndexGuard(databases, logger, now);
+  const storeDocuments = createStoreDocumentsController(createStoreDocumentsService({ credit: documentsCreditService, now }));
+  const requireDocumentsOperator = createRequireOperator(operatorDeps, 'documents');
   const productAttributeGroups = createEntityController(attributeGroupsService);
   const countries = createCountriesController(createCountriesService({ repository: createCountriesRepository(databases, logger), activityLog, versionKey, now }));
   const tobaccos = createTobaccosController(createTobaccosService({ repository: createTobaccosRepository(databases), activityLog, now }));
@@ -643,13 +972,15 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
       ? null
       : createMcpOAuth({ config: { ...config, mcpOAuth: config.mcpOAuth }, clients: oauthClients, requests: createOAuthRequestsRepository(databases), grants: oauthGrants, sessions, revoker: mcpCredentials, users, credentials, groups, scope: scopeDeps, policy: securityPolicy, activityLog, rateLimiter, rules, logger, now });
   const oauthGrantsController = createOAuthGrantsController(createOAuthGrantsService({ grants: oauthGrants, activityLog, now }));
+  const mcpPlaces = createMcpPlacesReader(databases);
   const mcp: McpModule = {
     authenticate: createAuthenticateMcp({ tokens: mcpTokensRepository, revoker: mcpCredentials, users, credentials, groups, scope: scopeDeps, policy: securityPolicy, activityLog, rateLimiter, logger, now, ...(mcpOAuth === null ? {} : { oauth: mcpOAuth.authenticate }) }),
     handle: createMcpHandler({
-      tools: createMcpTools({ stats: statsService, places: createMcpPlacesReader(databases), groups, logger }),
+      tools: createMcpTools({ stats: statsService, places: mcpPlaces, groups, trends: createCustomerTrends({ stats: statsService, groups: managedGroups, repository: crmRepository, places: mcpPlaces, logger }), logger }),
       logger,
       rateLimiter,
       statsRule: rules.statsPerUser,
+      trendsRules: [rules.mcpTrendsPerUser, rules.mcpTrendsPerUserDaily],
       onExceeded: createRateLimitAudit(activityLog),
       languageOf: async (userId) => mcpLanguageOf((await users.findById(userId))?.user.language),
       timeoutMs: config.statsRequestTimeoutMs,
@@ -662,8 +993,39 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
       ...createCatalogRoutes(catalogsService, CATALOGS),
       ...createGroupServicesRoutes(groupServices),
       ...createLookupRoutes(lookup),
+      // The search of the data of the search box (step RD1): the data of one group and what is held across groups, each type by the permissions of the caller, with the rules of its own list.
+      ...createSearchRoutes(
+        createSearchController(
+          createSearchService({
+            products: createProductsSearchRepository(databases),
+            contacts: createContactsSearchRepository(databases),
+            cards: createCardsSearchRepository(databases),
+            holders: contactsRepository,
+            companies: companiesRepository,
+            places: placesRepository,
+            users: createUsersSearchRepository(databases),
+            userReader: users,
+            groups: createGroupsSearchRepository(databases),
+            dealers: createDealersSearchRepository(databases),
+          }),
+        ),
+        rules,
+      ),
       ...createActivityLogRoutes(activity),
       ...createDiagnosticsRoutes(diagnostics, rules),
+      ...createDocumentsRoutes(createDocumentsController(documentsService, now), rules),
+      ...createDocumentsPreviewRoutes(createDocumentsPreviewController(createDocumentsPreviewService({ preparer: documentPreparer, credit: documentsCreditService, sources: documentSources, numbering: createNumberingService({ databases, indexes: numberingIndexes, now }), now })), rules),
+      ...createDocumentsWriteRoutes(documentsWrite, idempotency),
+      ...createDeferredInvoicesRoutes(deferredInvoices, idempotency, rules),
+      ...createDocumentsPassiveRoutes(documentsPassive, idempotency),
+      ...createDocumentsOrderRoutes(documentsOrder, idempotency),
+      ...createWarehouseReportsRoutes(warehouseReports, rules),
+      ...createWarehouseRoutes(warehouse, idempotency, rules),
+      ...createWarehouseSetupRoutes(warehouseSetup),
+      ...createWarehouseSupplyRoutes(warehouseSupply, idempotency, rules),
+      ...createInventoryRoutes(warehouseInventories, idempotency, rules),
+      ...createResetRoutes(warehouseResets, idempotency),
+      ...createDocumentsSendRoutes(documentsSend),
       ...createErrorDocumentsRoutes(errorDocuments, rules),
       ...createEmailTemplatesRoutes(emailTemplates, idempotency),
       ...createProductDepartmentsRoutes(productDepartments, idempotency),
@@ -673,8 +1035,17 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
       ...createContactsRoutes(createContactsController(contactsService), idempotency),
       ...createCardsRoutes(createCardsController(cardsService), idempotency),
       // The sales of the group, read only (step V1): the legacy point of sale writes them.
-      ...createSalesRoutes(createSalesController(createSalesService({ repository: createSalesRepository(databases), users, indexes: createSalesIndexGuard(databases, logger) })), now),
+      ...createSalesRoutes(createSalesController(createSalesService({ repository: createSalesRepository(databases), users, indexes: createSalesIndexGuard(databases, logger) }), now), now, rules),
       ...createSalesAdminRoutes(salesAdmin, idempotency, now),
+      ...createSalesInvoicingRoutes(salesInvoicing),
+      // The state of the tables (step TV2): the open bills of the point of sale, read only, and the cleaning of the bills of one place.
+      ...createTableStatesRoutes(createTableStatesController(createTableStatesService({ repository: createTableStatesRepository(databases), activityLog })), rules),
+      // The rooms log (read only): the legacy log of the operations on the tables, its list and its CSV export.
+      ...createRoomsLogRoutes(createRoomsLogController(createRoomsLogService({ repository: createRoomsLogRepository(databases) }), now), rules),
+      // The orders of the integrations (step OI), read only.
+      ...createIntegrationOrdersRoutes(createIntegrationOrdersController(createIntegrationOrdersService({ repository: createIntegrationOrdersRepository(databases), users }))),
+      // The table reservations (step PT): the reservations of the point of sale and of the booking providers, read only.
+      ...createTableReservationsRoutes(createTableReservationsController(createTableReservationsService({ repository: createTableReservationsRepository(databases), indexes: createTableReservationsIndexGuard(databases, logger, now) }))),
       // The statistics (step ST4): the proxy to the statistics service and the UM elevation of the session.
       ...createStatsRoutes(
         createStatsController(statsService, logger),
@@ -698,6 +1069,20 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
       ...createStoreCatalogRoutes(storeCatalog, idempotency, requireOperator, rules.storeCatalogWritePerStore),
       ...createStoreContactsRoutes(storeContacts, idempotency, requireContactsOperator, rules.storeCatalogWritePerStore),
       ...createStoreSalesRoutes(storeSales, rules.storeSalesWritePerStore),
+      ...createStoreDocumentsRoutes(storeDocuments, requireDocumentsOperator, rules.storeSalesWritePerStore),
+      ...createStoreWarehouseRoutes(storeWarehouse, idempotency, requireWarehouseOperator, rules.storeWarehouseWritePerStore),
+      // The state of the tables of the server of a point of sale (step TV3): the bill of a table, its recovery and its deletion; the operator is passed through (no `X-Operator-Id`), and the group needs no feature.
+      ...createStoreTableStatesRoutes(createStoreTableStatesController(createStoreTableStatesService({ databases, indexes: createTableStatesIndexGuard(databases, logger, now), now })), rules.storeTableStatesWritePerStore),
+      // The closures, cash shifts and work shifts of the points of sale and the report of the meal vouchers (step DOC10a): read only for the backoffice, and written by the server of a point of sale with its key, which creates the unique indexes of the keys of its requests.
+      ...createPosRecordsRoutes(createPosRecordsController(createPosRecordsService({ repository: createPosRecordsRepository(databases), indexes: posRecordIndexes }), now), rules),
+      ...createTicketsRoutes(createTicketsController(createTicketsService(createTicketsRepository(databases)))),
+      // The report "receipts and invoices" of a month (step DOC11a), calculated by the server from the closures, the receipts and the documents; read only.
+      ...createReceiptsInvoicesRoutes(createReceiptsInvoicesController(createReceiptsInvoicesService({ repository: createReceiptsInvoicesRepository(databases) })), rules),
+      ...createStorePosRecordsRoutes(createStorePosRecordsController(createStorePosRecordsService({ databases, indexes: posRecordIndexes, activityLog, logger, storeUsers: storeContextService, now })), rules.storeSalesWritePerStore),
+      // The orders of the integrations of the server of a point of sale (step OI): read, create or replace, take in charge and delete the orders of its place.
+      ...createStoreIntegrationOrdersRoutes(createStoreIntegrationOrdersController(createStoreIntegrationOrdersService({ databases, indexes: createIntegrationOrdersIndexGuard(databases, logger, now), now })), rules.storeIntegrationOrdersWritePerStore),
+      // The table reservations of the server of a point of sale (step PT2): write, read and delete by `timestampId`; no operator, no feature, a write budget of its own.
+      ...createStoreTableReservationsRoutes(createStoreTableReservationsController(createStoreTableReservationsService({ databases, indexes: createTableReservationsIndexGuard(databases, logger, now), now })), rules.storeTableReservationsWritePerStore),
       ...createTobaccosRoutes(tobaccos, rules, idempotency),
       ...createCatalogXlsxRoutes(catalogXlsx, idempotency),
       ...createWorkbookRoutes({ exportSegment: CONTACTS_EXPORT_SEGMENT, importSegment: CONTACTS_IMPORT_SEGMENT, bucket: 'contacts', read: 'contacts:export', write: 'contacts:import', exportsPerHour: 5 }, contactsXlsx, idempotency),
@@ -718,13 +1103,14 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
     securityPolicy,
     warmUp: async () => {
       if (statsClient !== null) {
-        await statsService.warmCatalog().catch((error: unknown) => logger.warn('the semantic layer of the statistics could not be read at start', { errorName: String((error as { name?: unknown }).name) }));
+        await statsService.warmCatalog().catch((error: unknown) => logger.warn('the semantic layer and the guides of the statistics could not be read at start', { errorName: String((error as { name?: unknown }).name) }));
       }
     },
     mcp,
     oauth: mcpOAuth === null ? undefined : mcpOAuth.oauth,
     catalog: { products: productsService, categories: categoriesService, brands: brandsService, attributeGroups: attributeGroupsService, departments: departmentsService },
     crm: { contacts: contactsService, contactGroups: contactGroupsService, cards: cardsService },
+    jobs: groupJobs,
   };
 }
 

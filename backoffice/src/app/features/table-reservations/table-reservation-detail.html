@@ -1,0 +1,163 @@
+<fc-page-header
+  [heading]="view()?.title ?? ('TABLE_RESERVATIONS.DETAIL.TITLE' | t)"
+  helpId="table-reservations"
+>
+  @if (view(); as v) {
+    <fc-status-badge [tone]="v.tone">{{ v.status }}</fc-status-badge>
+  }
+  <ng-container fcPageActions>
+    <a fc-button variant="secondary" [routerLink]="listRoute()">{{
+      'TABLE_RESERVATIONS.DETAIL.BACK' | t
+    }}</a>
+    @if (!notFound()) {
+      <button
+        fc-button
+        variant="secondary"
+        type="button"
+        [loading]="read.isLoading()"
+        (click)="reload()"
+      >
+        {{ 'TABLE_RESERVATIONS.REFRESH' | t }}
+      </button>
+    }
+  </ng-container>
+</fc-page-header>
+
+@if (notFound()) {
+  <section class="gone" role="alert" aria-labelledby="gone-title">
+    <h2 id="gone-title">{{ 'TABLE_RESERVATIONS.DETAIL.GONE_TITLE' | t }}</h2>
+    <p>{{ 'TABLE_RESERVATIONS.DETAIL.GONE' | t }}</p>
+    <a fc-button variant="primary" [routerLink]="listRoute()">{{
+      'TABLE_RESERVATIONS.DETAIL.BACK' | t
+    }}</a>
+  </section>
+} @else if (read.error()) {
+  <fc-error-state
+    [title]="'TABLE_RESERVATIONS.DETAIL.LOAD_ERROR' | t"
+    [message]="errorMessage()"
+    [requestId]="loadError()?.requestId ?? null"
+    (retry)="reload()"
+  />
+} @else if (view(); as v) {
+  <section class="summary" [attr.aria-label]="'TABLE_RESERVATIONS.DETAIL.SUMMARY' | t">
+    <dl>
+      <div>
+        <dt>{{ 'TABLE_RESERVATIONS.COLUMN.DATE' | t }}</dt>
+        <dd>
+          {{ v.date }}
+          <span class="zone">{{ v.zoneNote }}</span>
+        </dd>
+      </div>
+      <div>
+        <dt>{{ 'TABLE_RESERVATIONS.DETAIL.DURATION' | t }}</dt>
+        <dd>{{ v.duration }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'TABLE_RESERVATIONS.COLUMN.SEATS' | t }}</dt>
+        <dd>{{ v.seats }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'TABLE_RESERVATIONS.COLUMN.STATUS' | t }}</dt>
+        <dd>
+          <fc-status-badge [tone]="v.tone">{{ v.status }}</fc-status-badge>
+        </dd>
+      </div>
+      <div>
+        <dt>{{ 'TABLE_RESERVATIONS.DETAIL.PROVIDER' | t }}</dt>
+        <dd>{{ v.provider }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'TABLE_RESERVATIONS.COLUMN.PLACE' | t }}</dt>
+        <dd>{{ v.reservation.placeName ?? dash }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'TABLE_RESERVATIONS.COLUMN.TABLES' | t }}</dt>
+        <dd>
+          @if (v.tables.length > 0) {
+            <ul class="plain">
+              @for (table of v.tables; track table.key) {
+                <li>
+                  {{ table.name }}
+                  @if (table.room !== null) {
+                    <span class="zone">{{
+                      'TABLE_RESERVATIONS.DETAIL.IN_ROOM' | t: { room: table.room }
+                    }}</span>
+                  }
+                </li>
+              }
+            </ul>
+          } @else {
+            {{ dash }}
+          }
+        </dd>
+      </div>
+      <div>
+        <dt>{{ 'TABLE_RESERVATIONS.DETAIL.REFERENCE' | t }}</dt>
+        <dd>{{ v.reservation.reference ?? dash }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'TABLE_RESERVATIONS.DETAIL.RECEIVED' | t }}</dt>
+        <dd>{{ v.received }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'TABLE_RESERVATIONS.DETAIL.CREATED_AT' | t }}</dt>
+        <dd>{{ v.created }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'TABLE_RESERVATIONS.DETAIL.UPDATED_AT' | t }}</dt>
+        <dd>{{ v.updated }}</dd>
+      </div>
+    </dl>
+  </section>
+
+  <section class="summary" aria-labelledby="customer-title">
+    <h2 id="customer-title">{{ 'TABLE_RESERVATIONS.DETAIL.CUSTOMER' | t }}</h2>
+    <dl>
+      <div>
+        <dt>{{ 'TABLE_RESERVATIONS.DETAIL.FIRST_NAME' | t }}</dt>
+        <dd>{{ v.reservation.firstName ?? dash }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'TABLE_RESERVATIONS.DETAIL.LAST_NAME' | t }}</dt>
+        <dd>{{ v.reservation.lastName ?? dash }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'TABLE_RESERVATIONS.COLUMN.PHONE' | t }}</dt>
+        <dd>{{ v.reservation.phone ?? dash }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'TABLE_RESERVATIONS.DETAIL.EMAIL' | t }}</dt>
+        <dd>{{ v.reservation.email ?? dash }}</dd>
+      </div>
+      @if (contactLink(); as link) {
+        <div>
+          <dt>{{ 'TABLE_RESERVATIONS.DETAIL.CONTACT' | t }}</dt>
+          <dd>
+            <a [routerLink]="link">{{ 'TABLE_RESERVATIONS.DETAIL.OPEN_CONTACT' | t }}</a>
+          </dd>
+        </div>
+      }
+    </dl>
+  </section>
+
+  <section class="summary" aria-labelledby="notes-title">
+    <h2 id="notes-title">{{ 'TABLE_RESERVATIONS.DETAIL.NOTES' | t }}</h2>
+    @if (v.reservation.notes !== null && v.reservation.notes !== '') {
+      <p class="text">{{ v.reservation.notes }}</p>
+    } @else {
+      <p>{{ dash }}</p>
+    }
+    <h2 id="preferences-title">{{ 'TABLE_RESERVATIONS.DETAIL.PREFERENCES' | t }}</h2>
+    @if (v.reservation.preferences.length > 0) {
+      <ul class="plain" aria-labelledby="preferences-title">
+        @for (preference of v.reservation.preferences; track $index) {
+          <li class="text">{{ preference }}</li>
+        }
+      </ul>
+    } @else {
+      <p>{{ dash }}</p>
+    }
+  </section>
+} @else {
+  <p role="status">{{ 'COMMON.LOADING' | t }}</p>
+}

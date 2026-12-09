@@ -67,4 +67,29 @@ describe('SaleApi', () => {
     request.flush(null, { status: 204, statusText: 'No Content' });
     await done;
   });
+
+  it('resets the invoiced mark with a POST without body and the version in quotes', async () => {
+    const api = setup();
+    const done = api.resetInvoicing('g 1', 's/1', 'v5');
+    const request = backend().expectOne(`${BASE}/invoicing-reset`);
+    expect(request.request.method).toBe('POST');
+    expect(request.request.headers.get('If-Match')).toBe('"v5"');
+    expect(request.request.body).toBeNull();
+    expect(request.request.params.keys()).toEqual([]);
+    request.flush({ data: { id: 's/1', invoiced: false, version: 'v6' } });
+    await done;
+  });
+
+  it('downloads the CSV with the filters and the name the server proposes', async () => {
+    const api = setup();
+    const done = api.csv('g 1', { receiptType: 'receipt', from: '2026-11-01T00:00:00.000Z' });
+    const request = backend().expectOne((r) => r.url === `${API}/v1/groups/g%201/sales.csv`);
+    expect(request.request.method).toBe('GET');
+    expect(request.request.params.get('receiptType')).toBe('receipt');
+    expect(request.request.responseType).toBe('blob');
+    request.flush(new Blob(['x']), { headers: { 'Content-Disposition': 'attachment; filename="sales_2026-12-04.csv"' } });
+    const file = await done;
+    expect(file.fileName).toBe('sales_2026-12-04.csv');
+    expect(file.blob.size).toBe(1);
+  });
 });

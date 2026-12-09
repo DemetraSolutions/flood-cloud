@@ -1,0 +1,297 @@
+<fc-page-header [heading]="'MCP_GUIDE.TITLE' | t">
+  <ng-container fcPageActions>
+    <a fc-button variant="secondary" routerLink="/profile">{{ 'MCP_GUIDE.BACK' | t }}</a>
+  </ng-container>
+</fc-page-header>
+<p>{{ 'MCP_GUIDE.INTRO' | t }}</p>
+
+<ng-template #code let-text let-label="label" let-by="by">
+  <div class="code-block">
+    <pre tabindex="0" [attr.aria-labelledby]="by"><code>{{ text }}</code></pre>
+    <fc-copy-button [value]="text" [label]="label" />
+  </div>
+</ng-template>
+
+<section class="panel glass-panel" aria-labelledby="guide-requirements">
+  <h2 id="guide-requirements">{{ 'MCP_GUIDE.REQUIREMENTS.TITLE' | t }}</h2>
+  <ul class="requirements">
+    <li>{{ 'MCP_GUIDE.REQUIREMENTS.ADMIN' | t }}</li>
+    <li>{{ 'MCP_GUIDE.REQUIREMENTS.SWITCH' | t }}</li>
+    <li>{{ 'MCP_GUIDE.REQUIREMENTS.READ_ONLY' | t }}</li>
+  </ul>
+  <p class="links">
+    <span>{{ 'MCP_GUIDE.REQUIREMENTS.LINKS' | t }}</span>
+    <a routerLink="/profile/mcp-tokens">{{ 'MCP_GUIDE.REQUIREMENTS.LINK_TOKENS' | t }}</a>
+    <a routerLink="/profile/mcp-grants">{{ 'MCP_GUIDE.REQUIREMENTS.LINK_GRANTS' | t }}</a>
+  </p>
+</section>
+
+@if (snippets(); as snippet) {
+  <section class="panel glass-panel" aria-labelledby="guide-endpoint">
+    <h2 id="guide-endpoint">{{ 'MCP_GUIDE.ENDPOINT.TITLE' | t }}</h2>
+    <ng-container
+      *ngTemplateOutlet="
+        code;
+        context: {
+          $implicit: snippet.endpoint,
+          label: 'MCP_GUIDE.ENDPOINT.COPY' | t,
+          by: 'guide-endpoint',
+        }
+      "
+    />
+  </section>
+
+  <fc-tab-list
+    [label]="'MCP_GUIDE.CLIENTS' | t"
+    idPrefix="mcp-guide"
+    [tabs]="tabs()"
+    [active]="active()"
+    (activeChange)="select($event)"
+  />
+
+  <div
+    id="mcp-guide-panel-claude"
+    role="tabpanel"
+    aria-labelledby="mcp-guide-tab-claude"
+    [hidden]="active() !== 'claude'"
+  >
+    <section class="panel glass-panel" aria-labelledby="guide-claude-web">
+      <h2 id="guide-claude-web">{{ 'MCP_GUIDE.CLAUDE.WEB.TITLE' | t }}</h2>
+      <p class="subtitle">{{ 'MCP_GUIDE.CLAUDE.WEB.SUBTITLE' | t }}</p>
+      <ol class="step-list">
+        <li class="step-list-item">
+          <span class="step-number" aria-hidden="true"></span>
+          <div class="step-content">
+            <p>{{ 'MCP_GUIDE.CLAUDE.WEB.STEP1' | t }}</p>
+          </div>
+        </li>
+        <li class="step-list-item">
+          <span class="step-number" aria-hidden="true"></span>
+          <div class="step-content">
+            <p id="guide-claude-web-url">{{ 'MCP_GUIDE.CLAUDE.WEB.STEP2' | t }}</p>
+            <ng-container
+              *ngTemplateOutlet="
+                code;
+                context: {
+                  $implicit: snippet.endpoint,
+                  label: 'MCP_GUIDE.ENDPOINT.COPY' | t,
+                  by: 'guide-claude-web-url',
+                }
+              "
+            />
+            <p>{{ 'MCP_GUIDE.CLAUDE.WEB.STEP2_AFTER' | t }}</p>
+          </div>
+        </li>
+        <li class="step-list-item">
+          <span class="step-number" aria-hidden="true"></span>
+          <div class="step-content">
+            <p>{{ 'MCP_GUIDE.CLAUDE.WEB.STEP3' | t }}</p>
+          </div>
+        </li>
+        <li class="step-list-item">
+          <span class="step-number" aria-hidden="true"></span>
+          <div class="step-content">
+            <p>{{ 'MCP_GUIDE.CLAUDE.WEB.STEP4' | t }}</p>
+            <p>
+              <a routerLink="/profile/mcp-grants">{{ 'MCP_GUIDE.CLAUDE.WEB.STEP4_LINK' | t }}</a>
+            </p>
+          </div>
+        </li>
+      </ol>
+    </section>
+
+    <section class="panel glass-panel" aria-labelledby="guide-claude-code">
+      <h2 id="guide-claude-code">{{ 'MCP_GUIDE.CLAUDE.CODE.TITLE' | t }}</h2>
+      <ol class="step-list">
+        <li class="step-list-item">
+          <span class="step-number" aria-hidden="true"></span>
+          <div class="step-content">
+            <p id="guide-claude-code-add">{{ 'MCP_GUIDE.CLAUDE.CODE.STEP1' | t }}</p>
+            <ng-container
+              *ngTemplateOutlet="
+                code;
+                context: {
+                  $implicit: snippet.claudeOAuth,
+                  label: 'MCP_GUIDE.COPY_COMMAND' | t,
+                  by: 'guide-claude-code-add',
+                }
+              "
+            />
+          </div>
+        </li>
+        <li class="step-list-item">
+          <span class="step-number" aria-hidden="true"></span>
+          <div class="step-content">
+            <p>{{ 'MCP_GUIDE.CLAUDE.CODE.STEP2' | t }}</p>
+          </div>
+        </li>
+        <li class="step-list-item">
+          <span class="step-number" aria-hidden="true"></span>
+          <div class="step-content">
+            <p id="guide-claude-code-token">{{ 'MCP_GUIDE.CLAUDE.CODE.STEP3' | t }}</p>
+            <ng-container
+              *ngTemplateOutlet="
+                code;
+                context: {
+                  $implicit: snippet.claudeToken,
+                  label: 'MCP_GUIDE.COPY_COMMAND' | t,
+                  by: 'guide-claude-code-token',
+                }
+              "
+            />
+            <p class="warning" role="note">{{ 'MCP_GUIDE.CLAUDE.CODE.STEP3_WARNING' | t }}</p>
+          </div>
+        </li>
+      </ol>
+    </section>
+  </div>
+
+  <div
+    id="mcp-guide-panel-codex"
+    role="tabpanel"
+    aria-labelledby="mcp-guide-tab-codex"
+    [hidden]="active() !== 'codex'"
+  >
+    <section class="panel glass-panel" aria-labelledby="guide-codex">
+      <h2 id="guide-codex">{{ 'MCP_GUIDE.CODEX.TITLE' | t }}</h2>
+      <p class="subtitle">{{ 'MCP_GUIDE.CODEX.SUBTITLE' | t }}</p>
+      <ol class="step-list">
+        <li class="step-list-item">
+          <span class="step-number" aria-hidden="true"></span>
+          <div class="step-content">
+            <p>{{ 'MCP_GUIDE.TOKEN_STEP' | t }}</p>
+            <p>
+              <a routerLink="/profile/mcp-tokens">{{ 'MCP_GUIDE.TOKEN_LINK' | t }}</a>
+            </p>
+          </div>
+        </li>
+        <li class="step-list-item">
+          <span class="step-number" aria-hidden="true"></span>
+          <div class="step-content">
+            <p id="guide-codex-file">{{ 'MCP_GUIDE.CODEX.STEP2' | t }}</p>
+            <ng-container
+              *ngTemplateOutlet="
+                code;
+                context: {
+                  $implicit: snippet.codexToml,
+                  label: 'MCP_GUIDE.COPY_CONFIG' | t,
+                  by: 'guide-codex-file',
+                }
+              "
+            />
+          </div>
+        </li>
+        <li class="step-list-item">
+          <span class="step-number" aria-hidden="true"></span>
+          <div class="step-content">
+            <p id="guide-codex-env">{{ 'MCP_GUIDE.CODEX.STEP3' | t }}</p>
+            <ng-container
+              *ngTemplateOutlet="
+                code;
+                context: {
+                  $implicit: codexEnv,
+                  label: 'MCP_GUIDE.COPY_COMMAND' | t,
+                  by: 'guide-codex-env',
+                }
+              "
+            />
+            <p id="guide-codex-windows">{{ 'MCP_GUIDE.CODEX.STEP3_WINDOWS' | t }}</p>
+            <ng-container
+              *ngTemplateOutlet="
+                code;
+                context: {
+                  $implicit: codexEnvWindows,
+                  label: 'MCP_GUIDE.COPY_COMMAND' | t,
+                  by: 'guide-codex-windows',
+                }
+              "
+            />
+          </div>
+        </li>
+        <li class="step-list-item">
+          <span class="step-number" aria-hidden="true"></span>
+          <div class="step-content">
+            <p>{{ 'MCP_GUIDE.CODEX.STEP4' | t }}</p>
+          </div>
+        </li>
+      </ol>
+    </section>
+  </div>
+
+  <div
+    id="mcp-guide-panel-antigravity"
+    role="tabpanel"
+    aria-labelledby="mcp-guide-tab-antigravity"
+    [hidden]="active() !== 'antigravity'"
+  >
+    <section class="panel glass-panel" aria-labelledby="guide-antigravity">
+      <h2 id="guide-antigravity">{{ 'MCP_GUIDE.ANTIGRAVITY.TITLE' | t }}</h2>
+      <ol class="step-list">
+        <li class="step-list-item">
+          <span class="step-number" aria-hidden="true"></span>
+          <div class="step-content">
+            <p>{{ 'MCP_GUIDE.TOKEN_STEP' | t }}</p>
+            <p>
+              <a routerLink="/profile/mcp-tokens">{{ 'MCP_GUIDE.TOKEN_LINK' | t }}</a>
+            </p>
+          </div>
+        </li>
+        <li class="step-list-item">
+          <span class="step-number" aria-hidden="true"></span>
+          <div class="step-content">
+            <p>{{ 'MCP_GUIDE.ANTIGRAVITY.STEP2' | t }}</p>
+          </div>
+        </li>
+        <li class="step-list-item">
+          <span class="step-number" aria-hidden="true"></span>
+          <div class="step-content">
+            <p id="guide-antigravity-file">{{ 'MCP_GUIDE.ANTIGRAVITY.STEP3' | t }}</p>
+            <ng-container
+              *ngTemplateOutlet="
+                code;
+                context: {
+                  $implicit: snippet.antigravity,
+                  label: 'MCP_GUIDE.COPY_CONFIG' | t,
+                  by: 'guide-antigravity-file',
+                }
+              "
+            />
+          </div>
+        </li>
+        <li class="step-list-item">
+          <span class="step-number" aria-hidden="true"></span>
+          <div class="step-content">
+            <p id="guide-antigravity-chmod">{{ 'MCP_GUIDE.ANTIGRAVITY.STEP4' | t }}</p>
+            <ng-container
+              *ngTemplateOutlet="
+                code;
+                context: {
+                  $implicit: antigravityChmod,
+                  label: 'MCP_GUIDE.COPY_COMMAND' | t,
+                  by: 'guide-antigravity-chmod',
+                }
+              "
+            />
+          </div>
+        </li>
+        <li class="step-list-item">
+          <span class="step-number" aria-hidden="true"></span>
+          <div class="step-content">
+            <p>{{ 'MCP_GUIDE.ANTIGRAVITY.STEP5' | t }}</p>
+          </div>
+        </li>
+      </ol>
+    </section>
+  </div>
+} @else {
+  <fc-error-state
+    [title]="'MCP_GUIDE.NO_ENDPOINT.TITLE' | t"
+    [message]="'MCP_GUIDE.NO_ENDPOINT.MESSAGE' | t"
+    [retryable]="false"
+  />
+}
+
+<section class="panel glass-panel" aria-labelledby="guide-security">
+  <h2 id="guide-security">{{ 'MCP_GUIDE.SECURITY.TITLE' | t }}</h2>
+  <p>{{ 'MCP_GUIDE.SECURITY.TEXT' | t }}</p>
+</section>

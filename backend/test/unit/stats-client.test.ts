@@ -2,7 +2,7 @@ import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { createPrivateKey } from 'node:crypto';
 import { AppError } from '../../src/shared/http/errors.ts';
-import { createStatsClient, STATS_EXPORT_CONTENT_TYPES, STATS_EXPORT_STREAM_PATH, STATS_MAX_RESPONSE_BYTES, STATS_QUERY_STREAM_PATH, STATS_STREAM_MAX_BYTES, STATS_EXPORT_STREAM_MAX_BYTES, STATS_FILE_CHUNK_MAX_LINE, STATS_ASSEMBLED_FILE_MAX_BYTES, statsStreamPath } from '../../src/modules/stats/stats-client.ts';
+import { createStatsClient, STATS_EXPORT_CONTENT_TYPES, STATS_EXPORT_STREAM_PATH, STATS_MAX_RESPONSE_BYTES, STATS_QUERY_STREAM_PATH, STATS_STREAM_MAX_BYTES, STATS_EXPORT_STREAM_MAX_BYTES, STATS_FILE_CHUNK_MAX_LINE, STATS_ASSEMBLED_FILE_MAX_BYTES, STATS_GUIDES_PATH, statsStreamPath } from '../../src/modules/stats/stats-client.ts';
 import type { StatsClient, StatsExportFormat, StatsStreamLine } from '../../src/modules/stats/stats-client.ts';
 import { createStatsTokenSigner } from '../../src/modules/stats/stats-token.ts';
 import type { StatsTokenContext } from '../../src/modules/stats/stats-token.ts';
@@ -12,7 +12,7 @@ import type { FakeStats } from '../helpers/fake-stats.ts';
 
 let fake: FakeStats;
 const ID = (n: number): string => n.toString(16).padStart(24, '0');
-const context: StatsTokenContext = { groupId: ID(1), cluster: 'cluster0', actor: { kind: 'user', id: ID(2), role: 'SA' }, places: 'all', um: false, lang: 'it', family: 'stats' };
+const context: StatsTokenContext = { groupId: ID(1), cluster: 'cluster0', actor: { kind: 'user', id: ID(2), role: 'SA' }, places: 'all', um: false, lang: 'it', userLabels: 'full', customerData: 'full', family: 'stats' };
 const BODY = { from: '2026-11-01', to: '2026-11-30', queries: [{ id: 'q', measures: ['revenue'] }] };
 
 before(async () => {
@@ -615,6 +615,7 @@ describe('the resources of the statistics service', () => {
     assert.equal(statsStreamPath('advanced-report', true), '/internal/v1/advanced-report/export/stream');
     assert.equal(statsStreamPath('compare', false), '/internal/v1/compare/stream');
     assert.equal(statsStreamPath('compare', true), '/internal/v1/compare/export/stream');
+    assert.equal(statsStreamPath('views', false), '/internal/v1/views/stream');
   });
 
   it('calls the path of the resource with a token signed for it, in the four calls of the client', async () => {
@@ -634,6 +635,19 @@ describe('the resources of the statistics service', () => {
       assert.deepEqual(fake.seen.map((request) => request.target), [`${base}/stream`, `${base}/stream`, `${base}/export/stream`, `${base}/export/stream`]);
       assert.deepEqual(fake.seen.map((request) => request.rejected), [null, null, null, null], 'the real verifier accepted a token signed for each path');
     }
+    fake.reply({});
+  });
+});
+
+describe('the named views of the service', () => {
+  it('calls the stream of the views with a token signed for that path, for a query and for its stream, and has no export', async () => {
+    const { client } = clientOf();
+    fake.seen.length = 0;
+    fake.reply({ stream: { lines: [{ type: 'result', data: { view: 'abc' } }] } });
+    assert.deepEqual(await client.query({ context, body: { view: 'abc' }, signal: new AbortController().signal, resource: 'views' }), { view: 'abc' });
+    fake.reply({ stream: { lines: [{ type: 'result', data: 1 }] } });
+    assert.equal((await collect(await client.queryStream({ context, body: { view: 'abc' }, signal: new AbortController().signal, resource: 'views' })))[0]!.type, 'result');
+    assert.deepEqual(fake.seen.map((request) => [request.target, request.rejected]), [['/internal/v1/views/stream', null], ['/internal/v1/views/stream', null]]);
     fake.reply({});
   });
 });
@@ -729,6 +743,28 @@ describe('the description of the semantic layer', () => {
     const { client } = clientOf({ timeoutMs: 50 });
     fake.reply({ hang: true });
     assert.equal((await failure(client.catalog({ context, signal: new AbortController().signal }))).code, 'STATS_TIMEOUT');
+    fake.reply({});
+  });
+});
+
+describe('the guides of the statistics', () => {
+  it('sends an empty body to the guides path with a token the real verifier accepts, and returns the data as it is', async () => {
+    fake.seen.length = 0;
+    fake.reply({ json: { data: { lang: 'it', guides: [{ id: 'glossary.revenue' }] } } });
+    const { client } = clientOf();
+    assert.deepEqual(await client.guides({ context, signal: new AbortController().signal }), { lang: 'it', guides: [{ id: 'glossary.revenue' }] });
+    const request = fake.seen[0]!;
+    assert.equal(request.rejected, null);
+    assert.deepEqual([request.method, request.target, request.headers['accept'], request.rawBody], ['POST', STATS_GUIDES_PATH, 'application/json', '{}']);
+    assert.deepEqual(request.context, { ...context, crm: null });
+  });
+
+  it('turns a refusal into the closed set of errors and an answer without data into a bare 502', async () => {
+    const { client } = clientOf();
+    fake.reply({ status: 503, json: { error: { code: 'BUSY', message: 'later' } } });
+    assert.equal((await failure(client.guides({ context, signal: new AbortController().signal }))).code, 'BUSY');
+    fake.reply({ json: { nothing: true } });
+    assert.equal((await failure(client.guides({ context, signal: new AbortController().signal }))).code, 'PROVIDER_ERROR');
     fake.reply({});
   });
 });

@@ -1,4 +1,4 @@
-import { MCP_OAUTH_SCOPE } from './oauth.constants.ts';
+import { MCP_SCOPES } from './oauth.constants.ts';
 import type { OAuthUrls } from './oauth.urls.ts';
 
 /**
@@ -10,7 +10,7 @@ export function protectedResourceMetadata(urls: OAuthUrls): Readonly<Record<stri
   return Object.freeze({
     resource: urls.resource,
     authorization_servers: Object.freeze([urls.issuer]),
-    scopes_supported: Object.freeze([MCP_OAUTH_SCOPE]),
+    scopes_supported: MCP_SCOPES,
     bearer_methods_supported: Object.freeze(['header']),
   });
 }
@@ -28,7 +28,7 @@ export function authorizationServerMetadata(urls: OAuthUrls): Readonly<Record<st
     token_endpoint: urls.tokenEndpoint,
     registration_endpoint: urls.registrationEndpoint,
     revocation_endpoint: urls.revocationEndpoint,
-    scopes_supported: Object.freeze([MCP_OAUTH_SCOPE]),
+    scopes_supported: MCP_SCOPES,
     response_types_supported: Object.freeze(['code']),
     response_modes_supported: Object.freeze(['query']),
     grant_types_supported: Object.freeze(['authorization_code', 'refresh_token']),

@@ -102,7 +102,7 @@ describe('database access cannot be bypassed outside src/db', () => {
     assert.ok(own.includes('issueGroupAccess(') && !own.includes('export function issueGroupAccess') && !own.includes('export function resolveGroupAccess'));
   });
 
-  it('imports groupAccessFor only in the port of the places integrations, in the check of the statistics before an answer goes out and in the tools of the MCP server (all redo the perimeter for a principal the server rebuilt from the stored user), and the check detects an import elsewhere', async () => {
+  it('imports groupAccessFor only in the port of the places integrations, in the access of the background jobs of a group (the scope of their own group alone), in the check of the statistics before an answer goes out and in the tools of the MCP server (all redo the perimeter for a principal the server rebuilt from the stored user), and the check detects an import elsewhere', async () => {
     const importers: string[] = [];
     for (const file of await filesUnder(SRC)) {
       const path = relative(SRC, file).split('\\').join('/');
@@ -110,10 +110,23 @@ describe('database access cannot be bypassed outside src/db', () => {
         importers.push(path);
       }
     }
-    assert.deepEqual(importers, ['modules/mcp/mcp.tools.ts', 'modules/places/place-integrations.port.ts', 'modules/stats/stats-revalidation.ts']);
+    assert.deepEqual(importers, ['modules/mcp/mcp.tools.ts', 'modules/places/place-integrations.port.ts', 'modules/stats/stats-revalidation.ts', 'shared/jobs/job-access.ts']);
     assert.ok(reaches("import { groupAccessFor } from '../../shared/security/scope/group-access.ts';", 'group-access', 'groupAccessFor'));
     assert.ok(reaches("export * from './group-access.ts';", 'group-access', 'groupAccessFor'));
     assert.ok(!reaches("import { requireGroupAccess } from './group-access.ts';", 'group-access', 'groupAccessFor'));
+  });
+
+  it('imports groupJobCaller (the caller of a background job, the scope of a whole group) only in the executors of the warehouse jobs, and the check detects an import elsewhere', async () => {
+    const importers: string[] = [];
+    for (const file of await filesUnder(SRC)) {
+      const path = relative(SRC, file).split('\\').join('/');
+      if (path !== 'shared/jobs/job-access.ts' && reaches(await readFile(file, 'utf8'), 'job-access', 'groupJobCaller')) {
+        importers.push(path);
+      }
+    }
+    assert.deepEqual(importers, ['modules/warehouse/warehouse-inventory.job.ts', 'modules/warehouse/warehouse-reset.job.ts']);
+    assert.ok(reaches("import { groupJobCaller } from '../../shared/jobs/job-access.ts';", 'job-access', 'groupJobCaller'));
+    assert.ok(!reaches("import { accessOfJob } from './job-access.ts';", 'job-access', 'groupJobCaller'));
   });
 
   it('builds the paths of the CRM on the statistics service only inside modules/crm, and nothing outside it imports the module but the composition root: the MCP server, the statistics and the public API know nothing of it', async () => {
@@ -138,6 +151,48 @@ describe('database access cannot be bypassed outside src/db', () => {
     for (const path of ['modules/stats/stats-client.ts', 'modules/stats/stats.service.ts', 'modules/stats/stats-token.ts']) {
       assert.ok(!/internal\/v1\/crm/.test(await readFile(join(SRC, path), 'utf8')), path);
     }
+  });
+
+  it('keeps the trends of the customers on the closed list of imports: the paths only from the CRM resources, no schema of the CRM routes, no repository outside the two reads of the definitions, and the MCP server only through its port', async () => {
+    const allowed = new Set([
+      '../../shared/http/errors.ts',
+      '../../shared/logging/logger.ts',
+      '../../shared/security/rbac/customer-trends.ts',
+      '../../shared/security/rbac/policy.ts',
+      '../../shared/validation/schema.ts',
+      '../groups/groups.repository.ts',
+      '../mcp/mcp.types.ts',
+      '../stats/stats.service.ts',
+      './crm.resources.ts',
+      './crm.repository.ts',
+      './crm.tagging.ts',
+      './crm.trends.output.ts',
+      './crm.trends.sets.ts',
+      './crm.catalog.ts',
+      './crm.conditions.ts',
+      './crm.documents.ts',
+      './crm.library.ts',
+    ]);
+    const found: string[] = [];
+    for (const file of await filesUnder(join(SRC, 'modules/crm'))) {
+      const name = relative(SRC, file).split('\\').join('/');
+      if (!/crm\.trends[^/]*\.ts$/.test(name)) {
+        continue;
+      }
+      const text = await readFile(file, 'utf8');
+      assert.ok(!/internal\/v1\/crm/.test(text), name);
+      for (const match of text.matchAll(/from\s*'([^']+)'/g)) {
+        const target = match[1]!;
+        if (target.startsWith('.')) {
+          found.push(`${name} -> ${target}`);
+          assert.ok(allowed.has(target), `${name} imports ${target}`);
+        }
+      }
+      assert.ok(!/crm\.schemas|crm\.controller|crm\.routes/.test(text), name);
+    }
+    assert.ok(found.length > 10);
+    const tools = await readFile(join(SRC, 'modules/mcp/mcp.tools.ts'), 'utf8');
+    assert.ok(!/from\s*'[^']*\/crm\//.test(tools));
   });
 
   it('uses the bulk group access only on the routes of the trash', async () => {
@@ -286,10 +341,10 @@ describe('database access cannot be bypassed outside src/db', () => {
       assert.ok(!/places: new Set\(\[[^\]]*(?:appointment|roomsSettings)/.test(fields));
     });
 
-    it('exposes from group-mirror.ts only the two per-group openers, the fixed count of the page groups, the cross-group list of the copies, the three fixed reads of the diagnostics and the fixed read of the places that use a template, the two fixed reads of the places the categories refer to (step C2) the fixed read of the companies and places that use a country and the fixed read of the cash storages of a place (step VS1) and the fixed read of the company of an invoice (step VS5)', async () => {
+    it('exposes from group-mirror.ts only the two per-group openers, the fixed count of the page groups, the cross-group list of the copies, the three fixed reads of the diagnostics and the fixed read of the places that use a template, the two fixed reads of the places the categories refer to (step C2) the fixed read of the companies and places that use a country the fixed read of the tables of the places of the table reservations (step PT) and the fixed read of the cash storages of a place (step VS1) and the fixed read of the company of an invoice (step VS5) and the fixed read of the places of the setup of the warehouse (step MG)', async () => {
       const text = await readFile(join(SRC, MIRROR), 'utf8');
       const exported = [...text.matchAll(/^export (?:async )?function (\w+)/gm)].map((match) => match[1]);
-      assert.deepEqual(exported, ['groupMirror', 'trustedGroupMirror', 'countMirrorByGroups', 'readMirrorList', 'readMirrorDevices', 'countMirrorDevices', 'trashedCompanyIds', 'readMirrorActivationPlaces', 'readMirrorActivationCompanies', 'findPlacesUsingTemplate', 'readPlaceSetups', 'readPlaceCashStorages', 'readNumberingSetup', 'readInvoiceCompany', 'readCatalogPlaces', 'findPlacesUsingCategory', 'readCountryUsage']);
+      assert.deepEqual(exported, ['groupMirror', 'trustedGroupMirror', 'countMirrorByGroups', 'readMirrorList', 'readMirrorDevices', 'countMirrorDevices', 'trashedCompanyIds', 'readMirrorActivationPlaces', 'readMirrorActivationCompanies', 'findPlacesUsingTemplate', 'readPlaceSetups', 'readPlaceCashStorages', 'readPlaceRooms', 'readWarehousePlaces', 'readPlaceRoomTables', 'readNumberingSetup', 'readInvoiceCompany', 'readCatalogPlaces', 'findPlacesUsingCategory', 'readCountryUsage']);
       // The count builds its own pipeline from the fixed builder: no caller-supplied stage, and no other multi-group read.
       assert.equal([...text.matchAll(/countByGroupPipeline\(/g)].length, 1);
       // The diagnostics (T1) add two more, each running a pipeline made by `mirror-devices.ts` (the whole of what leaves the copies: an allowlist of the fields of a device).
@@ -310,7 +365,7 @@ describe('database access cannot be bypassed outside src/db', () => {
       return found;
     };
 
-    it('lets only the services of the catalog workbook, of the advanced loyalty cards, of the workbooks of the contacts and of the cards, of the stock, of the loyalty effects of a sale and of the tobacco synchronization open a transaction on a group database and bind the repositories to its session', async () => {
+    it('lets only the services of the catalog workbook, of the advanced loyalty cards, of the workbooks of the contacts and of the cards, of the stock, of the loyalty effects of a sale, of the state of the tables and of the tobacco synchronization open a transaction on a group database and bind the repositories to its session', async () => {
       const SESSION = 'db/session-databases.ts';
       // The service of the advanced loyalty cards (step F1) is the third, by decision of the user of 2026-11-25: a card with its movements and its contacts, and an adjustment with its movements, are all-or-nothing.
       // The workbooks of the contacts and of the loyalty cards (step K3) are the fourth, by the same decision as the catalog's ("limiti e rapporto degli errori come l'import del catalogo", doc/Tasks.md §9-novies.2, 7): they share one engine, the one that opens the transaction.
@@ -320,7 +375,11 @@ describe('database access cannot be bypassed outside src/db', () => {
       // The CRM repository (step ST13c) is the ninth: the manual tagging of up to 100 customers in a transaction that also counts their tags set by hand, so the cap of 50 is checked with the write; and the writes of the definitions (tags, segments),
       // which check a cap and insert in one transaction that first touches a lock document, so two writers cannot both pass the same cap: for these it binds a repository of its own to the session (`serialized`).
       // The sales service (step VS4a) is the eighth, by decision of the user of 2026-11-27 (doc/Tasks.md §9-decies.2-bis): the sale, the movements of the warehouse and the effects on the loyalty cards are all-or-nothing, and it hands the transaction to the stock and loyalty services (`nested`).
-      const allowed = ['modules/catalog-xlsx/catalog-xlsx.service.ts', 'modules/document-numbering/numbering.service.ts', 'modules/fidelity-cards/fidelity-cards.service.ts', 'modules/loyalty/loyalty.service.ts', 'modules/records-xlsx/records-xlsx.service.ts', 'modules/sales/sales.write.service.ts', 'modules/stock/stock.service.ts', 'modules/tobacco-sync/tobacco-sync.service.ts'];
+      // The credit notes service (step DOC5) opens its own transaction, like the writes of the documents: the number, the credit note, the goods put back into the warehouse and the link on the invoice are all-or-nothing.
+      // The state of the tables service (step TV3) is the tenth, by decision of the user (doc/Tasks.md §9-quindecies, spec of the server of a point of sale): the replacement of the bill of a table and the deletion of the bills of the legacy of the same table are all-or-nothing.
+      // The table reservations service of a point of sale (step PT2): the adoption of a reservation of the legacy, the deletion of its duplicates and the write are all-or-nothing, like the state of the tables.
+      // The warehouse service (step MG1): a manual movement and its stock, and a cancellation with its reversal, are all-or-nothing, in one transaction that the stock service joins.
+      const allowed = ['modules/catalog-xlsx/catalog-xlsx.service.ts', 'modules/document-numbering/numbering.service.ts', 'modules/documents/documents.credit.service.ts', 'modules/documents/documents.order.service.ts', 'modules/documents/documents.passive.service.ts', 'modules/documents/documents.send.service.ts', 'modules/documents/documents.write.service.ts', 'modules/fidelity-cards/fidelity-cards.service.ts', 'modules/loyalty/loyalty.service.ts', 'modules/records-xlsx/records-xlsx.service.ts', 'modules/sales/sales.write.service.ts', 'modules/stock/stock.service.ts', 'modules/store-table-reservations/store-table-reservations.service.ts', 'modules/store-table-states/store-table-states.service.ts', 'modules/tobacco-sync/tobacco-sync.service.ts', 'modules/warehouse/warehouse-inventory.job.ts', 'modules/warehouse/warehouse-inventory.service.ts', 'modules/warehouse/warehouse.operations.ts', 'modules/warehouse/warehouse.service.ts'];
       assert.deepEqual(await importersOf('sessionDatabases', SESSION), [...allowed, 'modules/crm/crm.repository.ts'].sort());
       assert.deepEqual(await importersOf('inGroupTransaction', SESSION), [...allowed, 'modules/crm/crm.repository.ts'].sort());
     });
@@ -338,6 +397,8 @@ describe('database access cannot be bypassed outside src/db', () => {
       assert.deepEqual((await importersOf('readCrossGroupPage', CROSS)).sort(), ['modules/companies/companies.repository.ts', 'modules/places/places.repository.ts']);
       // The groups are resolved inside the scope layer by the reader itself: no module outside it imports `resolveCrossGroups`.
       assert.deepEqual(await importersOf('resolveCrossGroups', CROSS), []);
+      // The global search reads a few documents of the same groups with its own time limit: only the two repositories reach it, after the same resolution.
+      assert.deepEqual((await importersOf('readCrossGroupDocuments', CROSS)).sort(), ['modules/companies/companies.repository.ts', 'modules/places/places.repository.ts']);
       const companies = await readFile(join(SRC, 'modules/companies/companies.repository.ts'), 'utf8');
       const places = await readFile(join(SRC, 'modules/places/places.repository.ts'), 'utf8');
       assert.match(companies, /readCrossGroupPage\(databases, principal, \{ name: 'companies', config: COMPANIES_LIST, projection: COMPANY_SUMMARY_PROJECTION \}, groups, filter, params\)/);
@@ -433,7 +494,7 @@ describe('database access cannot be bypassed outside src/db', () => {
           openers.push(posix(file));
         }
       }
-      assert.deepEqual(openers.sort(), ['modules/catalog-xlsx/catalog-xlsx.repository.ts', 'modules/contacts/contacts.repository.ts', 'modules/crm/crm.repository.ts', 'modules/group-lookup/lookup.repository.ts', 'modules/group-services/services.repository.ts', 'modules/product-catalog/product-references.ts', 'modules/products/products.repository.ts', 'modules/products/products.tax.ts', 'modules/sales/sales.write.repository.ts', 'modules/stock/stock.repository.ts', 'modules/tobacco-sync/tobacco-sync.repository.ts']);
+      assert.deepEqual(openers.sort(), ['modules/catalog-xlsx/catalog-xlsx.repository.ts', 'modules/contacts/contacts.repository.ts', 'modules/crm/crm.repository.ts', 'modules/documents/documents.passive.repository.ts', 'modules/documents/documents.repository.ts', 'modules/documents/documents.source.repository.ts', 'modules/group-lookup/lookup.repository.ts', 'modules/group-services/services.repository.ts', 'modules/integration-orders/integration-orders.repository.ts', 'modules/product-catalog/product-references.ts', 'modules/products/products.repository.ts', 'modules/products/products.search.ts', 'modules/products/products.tax.ts', 'modules/sales/sales.write.repository.ts', 'modules/stock/stock.repository.ts', 'modules/store-warehouse/store-warehouse.repository.ts', 'modules/tobacco-sync/tobacco-sync.repository.ts', 'modules/warehouse/warehouse-inventory.repository.ts', 'modules/warehouse/warehouse-reports.repository.ts', 'modules/warehouse/warehouse-reset.repository.ts', 'modules/warehouse/warehouse-supply.repository.ts', 'modules/warehouse/warehouse.repository.ts']);
     });
 
     it('lets the contacts repository read the products (the services and the supplier price lists it checks) and never write them', async () => {
@@ -513,7 +574,7 @@ describe('database access cannot be bypassed outside src/db', () => {
           assert.ok(!/@google-cloud|googleapis'/.test(text), `${path} imports a Google SDK`);
         }
         assert.ok(!/from 'sharp'/.test(text) || path === 'modules/media/image-processing.ts', `${path} imports sharp`);
-        assert.ok(!/from 'multer'/.test(text) || path === 'modules/media/upload.ts' || path === 'modules/tobaccos/tobaccos.upload.ts', `${path} imports multer`);
+        assert.ok(!/from 'multer'/.test(text) || path === 'modules/media/upload.ts' || path === 'modules/tobaccos/tobaccos.upload.ts' || path === 'modules/documents/documents.passive.upload.ts', `${path} imports multer`);
       }
     });
   });
@@ -577,9 +638,10 @@ describe('database access cannot be bypassed outside src/db', () => {
 
   describe('the legacy send queue (step 9-ter/3)', () => {
     const REPOSITORY = 'modules/error-documents/error-documents.repository.ts';
+    const DOCUMENTS_QUEUE = 'modules/documents/documents.queue.ts';
     const posix = (file: string): string => relative(SRC, file).split('\\').join('/');
 
-    it('opens the queue database only from the error documents repository, and builds its name only in src/db', async () => {
+    it('opens the queue database only from the two read only files that read it, and builds its name only in src/db', async () => {
       const openers: string[] = [];
       for (const file of await filesUnder(SRC)) {
         const path = posix(file);
@@ -591,14 +653,16 @@ describe('database access cannot be bypassed outside src/db', () => {
           assert.ok(!text.includes('queueDatabaseName') && !/_queue\b/.test(text), `${path} names the queue database`);
         }
       }
-      assert.deepEqual(openers, [REPOSITORY]);
+      assert.deepEqual(openers, [DOCUMENTS_QUEUE, REPOSITORY]);
     });
 
-    it('has no write, index or output operation anywhere in the repository that reads it', async () => {
-      const text = await readFile(join(SRC, REPOSITORY), 'utf8');
-      const code = text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
-      assert.ok(!/\b(insert|update|replace|delete|bulkWrite|createIndex|createIndexes|dropIndex|drop|rename|findOneAnd|createCollection|\$out|\$merge)/i.test(code.replace(/\bupdateDate\b/g, '')), 'the repository of the queue must only read');
-      assert.ok(!/\.(db|admin|client)\(/.test(code));
+    it('has no write, index or output operation anywhere in the files that read it', async () => {
+      for (const file of [REPOSITORY, DOCUMENTS_QUEUE]) {
+        const text = await readFile(join(SRC, file), 'utf8');
+        const code = text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+        assert.ok(!/\b(insert|update|replace|delete|bulkWrite|createIndex|createIndexes|dropIndex|drop|rename|findOneAnd|createCollection|\$out|\$merge)/i.test(code.replace(/\bupdateDate\b/g, '')), `${file} must only read`);
+        assert.ok(!/\.(db|admin|client)\(/.test(code));
+      }
     });
 
     it('hands out a handle that has read methods only, and refuses an aggregation that writes', () => {
@@ -619,15 +683,19 @@ describe('database access cannot be bypassed outside src/db', () => {
           callers.push(path);
         }
       }
-      assert.deepEqual(callers, ['modules/sales/sales.write.service.ts']);
+      assert.deepEqual(callers, ['modules/documents/documents.send.queue.ts', 'modules/sales/sales.write.service.ts']);
       const client = new MongoClient('mongodb://127.0.0.1:1/?directConnection=true');
       const databases = createDatabases({ clusters: new Map([['cluster0', { main: client, analytics: client }]]), commonCluster: 'cluster0', defaultGroupCluster: 'cluster0' }, { prefix: '', appEnv: 'development' });
-      assert.deepEqual(Object.keys(databases.queueInbox()), ['enqueue']);
+      assert.deepEqual(Object.keys(databases.queueInbox()), ['enqueue', 'withdraw']);
       // A field the consumer owns (or any other) is refused before the database is reached.
       await assert.rejects(() => databases.queueInbox().enqueue({ _id: new ObjectId(), hubId: 'x' }), /does not accept the field hubId/);
       await assert.rejects(() => databases.queueInbox().enqueue({ _id: new ObjectId(), $set: { a: 1 } }), /does not accept the field/);
       const service = await readFile(join(SRC, 'modules/sales/sales.write.service.ts'), 'utf8');
       assert.equal([...service.matchAll(/\.queueInbox\(\)\s*\.enqueue\(/g)].length, 1, 'one call, after the commit');
+      // The documents module takes a record out only as the last step of the transaction that changes the document, and hands one over only after the commit.
+      const send = await readFile(join(SRC, 'modules/documents/documents.send.queue.ts'), 'utf8');
+      assert.equal([...send.matchAll(/\.queueInbox\(\)\s*\.enqueue\(/g)].length, 1);
+      assert.equal([...send.matchAll(/\.queueInbox\(\)\s*\.withdraw\(/g)].length, 1);
     });
 
     it('registers the permission on /v1 only: it is not a public permission, and the public routes do not mention the documents', async () => {

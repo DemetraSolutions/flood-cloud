@@ -216,7 +216,7 @@ describe('the limits of a grant', () => {
     w.setStats({ stream: { lines: [{ type: 'progress', done: 1, total: 2 }, { type: 'result', data: { results: {} } }], gate: new Promise<void>((resolve) => void (release = resolve)) } });
     try {
       const first = w.mcp(a.accessToken, toolCall('query_stats', QUERY));
-      for (let tries = 0; tries < 100 && w.fake.seen.filter((request) => request.target !== '/internal/v1/catalog').length === 0; tries += 1) {
+      for (let tries = 0; tries < 100 && w.fake.seen.filter((request) => !['/internal/v1/catalog', '/internal/v1/guides'].includes(request.target)).length === 0; tries += 1) {
         await wait(20);
       }
       const b = await w.token({ grant_type: 'refresh_token', refresh_token: a.refreshToken, client_id: a.clientId });
@@ -244,7 +244,7 @@ describe('the statistics through an access token', () => {
     w.setStats({ stream: { lines: [{ type: 'progress', done: 1, total: 2 }, { type: 'result', data: { results: { secret: 'rows' } } }], gate: new Promise<void>((resolve) => void (release = resolve)) } });
     try {
       const pending = w.mcp(b.accessToken, toolCall('query_stats', QUERY));
-      for (let tries = 0; tries < 100 && w.fake.seen.filter((request) => request.target !== '/internal/v1/catalog').length === 0; tries += 1) {
+      for (let tries = 0; tries < 100 && w.fake.seen.filter((request) => !['/internal/v1/catalog', '/internal/v1/guides'].includes(request.target)).length === 0; tries += 1) {
         await wait(20);
       }
       assert.equal((await w.as(user.id, 'DELETE', `/me/mcp-oauth-grants/${hex(b.grantId)}`)).status, 204);

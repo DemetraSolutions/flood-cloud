@@ -56,6 +56,39 @@ export function daysIn(range: DayRange): number {
   return Math.round((dayStart(range.to)! - dayStart(range.from)!) / DAY_MS) + 1;
 }
 
+/**
+ * The day an instant falls on in a time zone, as `YYYY-MM-DD`.
+ *
+ * @param instant The instant.
+ * @param timeZone An IANA time zone (the one of the answer).
+ */
+export function dayIn(instant: Date, timeZone: string): string {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(instant);
+  const part = (type: string) => parts.find((one) => one.type === type)!.value;
+  return `${part('year')}-${part('month')}-${part('day')}`;
+}
+
+/**
+ * Days of a period already begun by an instant, both ends included: the whole period when it is
+ * over, up to today when it is in progress, 0 when it has not started yet.
+ *
+ * @param range First and last day of the period.
+ * @param timeZone The time zone its days are in.
+ * @param now The instant (now by default).
+ */
+export function elapsedDays(range: DayRange, timeZone: string, now = new Date()): number {
+  const today = dayIn(now, timeZone);
+  if (today < range.from) {
+    return 0;
+  }
+  return daysIn({ from: range.from, to: today < range.to ? today : range.to });
+}
+
 /** The granularity of a series by time: a point per day, per ISO week or per month. */
 export const GRAINS = ['day', 'week', 'month'] as const;
 

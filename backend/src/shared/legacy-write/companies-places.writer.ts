@@ -680,6 +680,8 @@ function createWriter(principal: ScopeHolder, groupDb: Db, access: GroupAccess, 
         await copy(kind).deleteOne({ _id: id, groupId }, { session });
         if (kind === 'places') {
           await placeEffects(session, () => leaveFeed(id, session));
+          // The open bills of the tables of the place (step TV, decision of the closing TV5): nobody can clean them once the place is gone.
+          await groupDb.collection('rooms').deleteMany({ placeId: { $in: [id, id.toHexString()] } }, { session });
         }
         return { outcome: 'deleted', id };
       }),

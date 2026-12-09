@@ -175,16 +175,21 @@ describe('the representation of a sale', () => {
       cashDesk: 'Cassa 1',
       operator: { id: id(50).toHexString(), name: 'Mario Rossi' },
       table: 'T5',
+      room: null,
       customer: { id: contact.toHexString(), displayName: 'Acme Srl' },
+      invoiceable: false,
+      version: row.version,
     });
+    assert.match(row.version, /^[A-Za-z0-9_-]{43}$/);
     assert.ok(!JSON.stringify(row).includes('SECRET') && !JSON.stringify(row).includes('secret'));
   });
 
   it('reads a broken sale as nulls, zeros and empty lists, never as a failure', () => {
-    const empty = { id: id(2).toHexString(), date: null, receiptType: null, nonFiscal: false, number: null, fiscalState: null, refunds: [], unpaid: 0, invoiced: false, total: 0, companyId: null, placeId: null, cashDesk: null, operator: null, table: null, customer: null };
+    const empty = { id: id(2).toHexString(), date: null, receiptType: null, nonFiscal: false, number: null, fiscalState: null, refunds: [], unpaid: 0, invoiced: false, total: 0, companyId: null, placeId: null, cashDesk: null, operator: null, table: null, room: null, customer: null, invoiceable: false, version: saleRow({ _id: id(2) }, names).version };
     assert.deepEqual(saleRow({ _id: id(2) }, names), empty);
+    // The version is made of the state too: a broken sale has its own, still a valid tag.
     assert.deepEqual(
-      saleRow({ _id: id(2), date: 'yesterday', receiptType: 'partitioned', sType: false, fiscalReceiptInfo: 'x', fiscalState: 'weird', refund: 'x', unpaid: NaN, status: 5, finalTotalCheckout: '12', companyId: 5, placeId: 'abc', device: 'x', userId: 'x', table: { originalTable: 5 }, customer: 'x' }, names),
+      { ...saleRow({ _id: id(2), date: 'yesterday', receiptType: 'partitioned', sType: false, fiscalReceiptInfo: 'x', fiscalState: 'weird', refund: 'x', unpaid: NaN, status: 5, finalTotalCheckout: '12', companyId: 5, placeId: 'abc', device: 'x', userId: 'x', table: { originalTable: 5 }, customer: 'x' }, names), version: empty.version },
       empty,
     );
     // Numbers of a receipt: a report alone, a number alone, text of digits, nothing usable.
@@ -321,9 +326,11 @@ describe('the representation of a sale', () => {
 
   it('reads fixed lists of fields: no customer data beyond the name, no lottery, delivery, terminal or removed shapes', () => {
     const fields = [...Object.keys(ROW_PROJECTION), ...Object.keys(DETAIL_PROJECTION)];
-    for (const forbidden of ['lotteryId', 'delivery', 'posTerminalId', 'reservation', 'hotel', 'XML', 'paymentType', 'cashAmountValue', 'returnedGoods', 'customer.email', 'customer.address', 'customer.account', 'customer.fidelities', 'tickets']) {
+    for (const forbidden of ['lotteryId', 'delivery', 'posTerminalId', 'reservation', 'XML', 'paymentType', 'cashAmountValue', 'returnedGoods', 'customer.email', 'customer.address', 'customer.account', 'customer.fidelities', 'tickets']) {
       assert.ok(!fields.some((field) => field === forbidden || field.startsWith(`${forbidden}.`)), forbidden);
     }
+    // Of the hotel of the legacy only the name of the room of a charge is read (step DOC9a).
+    assert.deepEqual(fields.filter((field) => field === 'hotel' || field.startsWith('hotel.')), ['hotel.roomName', 'hotel.roomName']);
     assert.ok(Object.keys(DETAIL_PROJECTION).length > Object.keys(ROW_PROJECTION).length);
     assert.ok(Object.values({ ...ROW_PROJECTION, ...DETAIL_PROJECTION }).every((value) => value === 1));
   });

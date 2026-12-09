@@ -3,6 +3,7 @@ import { Router } from '@angular/router';
 import { TestBed } from '@angular/core/testing';
 import { API, backend, failRequest } from '../../../../testing/api';
 import {
+  answerProductCards,
   openStatsPage as open,
   STATS_GROUP,
   statsAnswer,
@@ -11,7 +12,12 @@ import {
   statsStreamText,
 } from '../../../../testing/stats';
 import { StatsExportApi } from '../stats-export-api';
-import { CATEGORIES_VIEWS, categoriesTabOf, DEPARTMENTS_FILTERS } from './categories-views';
+import {
+  ABC_VIEWS,
+  CATEGORIES_VIEWS,
+  categoriesTabOf,
+  DEPARTMENTS_FILTERS,
+} from './categories-views';
 
 const BASE = `/groups/${STATS_GROUP}/stats/categories`;
 const TREE_URL = `${API}/v1/groups/${STATS_GROUP}/product-categories/tree`;
@@ -48,6 +54,7 @@ const bodyOf = (request: { request: { body: unknown } }) =>
 
 describe('Categories', () => {
   afterEach(() => {
+    answerProductCards();
     backend().verify();
     vi.unstubAllGlobals();
   });
@@ -62,6 +69,7 @@ describe('Categories', () => {
       'STATS.CATEGORIES.TAB.growth',
       'STATS.CATEGORIES.TAB.kind',
       'STATS.CATEGORIES.TAB.departments',
+      'STATS.CATEGORIES.TAB.baskets',
     ]);
     expect(root.querySelector('[role=tab][aria-selected=true]')!.textContent!.trim()).toBe(
       'STATS.CATEGORIES.TAB.categories',
@@ -400,6 +408,41 @@ describe('Categories', () => {
       'marginAverage',
       'marginAveragePct',
     ]);
+  });
+});
+
+describe('CATEGORIES_VIEWS', () => {
+  it('names the guide of every block, one per block', () => {
+    const expected: Record<string, Record<string, string>> = {
+      categories: {
+        topQuantity: 'categories.categoriesByQuantity',
+        topRevenue: 'categories.categoriesByRevenue',
+        treemap: 'categories.treemap',
+        tree: 'categories.tree',
+        rootMargins: 'categories.rootMargins',
+      },
+      products: {
+        topQuantity: 'categories.productsByQuantity',
+        topRevenue: 'categories.productsByRevenue',
+        products: 'categories.products',
+      },
+      abc: { abc: 'categories.abc' },
+      margins: { margins: 'categories.margins' },
+      growth: { growth: 'categories.growth' },
+      kind: { kind: 'categories.kind' },
+      departments: { departments: 'categories.departments' },
+      // The cards of the baskets are components of their own, with their guide each.
+      baskets: {},
+    };
+    for (const [tab, view] of Object.entries(CATEGORIES_VIEWS)) {
+      expect(
+        Object.fromEntries(view.sections.map((section) => [section.id, section.guide])),
+      ).toEqual(expected[tab]);
+    }
+    // The ABC analysis has one view per measure it classes by: the same guide for each.
+    for (const view of Object.values(ABC_VIEWS)) {
+      expect(view.sections.map((section) => section.guide)).toEqual(['categories.abc']);
+    }
   });
 });
 

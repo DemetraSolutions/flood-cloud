@@ -1,0 +1,106 @@
+<fc-page-header [heading]="'POS.TICKETS.TITLE' | t" helpId="documents-tickets">
+  <ng-container fcPageActions>
+    <button fc-button variant="secondary" type="button" [loading]="entries.isLoading() || summaryRead.isLoading()" (click)="refresh()">
+      {{ 'DOCUMENTS.REFRESH' | t }}
+    </button>
+  </ng-container>
+</fc-page-header>
+<p class="hint">{{ 'POS.TICKETS.HINT' | t }}</p>
+
+<section class="panel">
+  <fc-pos-filters
+    [names]="names"
+    [values]="filters()"
+    [from]="period().from"
+    [to]="period().to"
+    [periodError]="periodError()"
+    [companyOptions]="companyOptions()"
+    [placeOptions]="placeOptions()"
+    [operatorOptions]="operatorOptions()"
+    (change)="onFilter($event)"
+  />
+</section>
+
+<section class="panel" aria-labelledby="summary-title">
+  <h2 id="summary-title">{{ 'POS.TICKETS.SUMMARY' | t }}</h2>
+  @if (summaryRead.error()) {
+    <fc-error-state
+      [title]="'POS.TICKETS.SUMMARY_LOAD_ERROR' | t"
+      [message]="summaryMessage()"
+      [requestId]="summaryError()?.requestId ?? null"
+      (retry)="refresh()"
+    />
+  } @else {
+    @if (totals(); as t) {
+      <dl class="totals" [attr.aria-label]="'POS.TICKETS.TOTAL' | t">
+        <div><dt>{{ 'POS.TICKETS.TOTAL_SALES' | t }}</dt><dd>{{ t.sales }}</dd></div>
+        <div><dt>{{ 'POS.TICKETS.TOTAL_QUANTITY' | t }}</dt><dd>{{ t.quantity }}</dd></div>
+        <div><dt>{{ 'POS.TICKETS.TOTAL_FACE_VALUE' | t }}</dt><dd>{{ t.faceValue }}</dd></div>
+        <div><dt>{{ 'POS.TICKETS.TOTAL_PAID' | t }}</dt><dd>{{ t.paid }}</dd></div>
+      </dl>
+      @if (t.undetailedSales > 0) {
+        <p class="notice" role="note">
+          {{ 'POS.TICKETS.UNDETAILED' | t: { count: t.undetailedSales, paid: t.undetailedPaid } }}
+        </p>
+      }
+    }
+    <fc-data-table
+      [caption]="'POS.TICKETS.SUMMARY' | t"
+      [columns]="summaryColumns()"
+      [rows]="lines()"
+      [rowKey]="summaryKey"
+      [loading]="summaryRead.isLoading()"
+      [emptyTitle]="'POS.TICKETS.SUMMARY_EMPTY' | t"
+      [emptyMessage]="'POS.TICKETS.SUMMARY_EMPTY_MESSAGE' | t"
+    />
+  }
+</section>
+
+<section class="panel" aria-labelledby="sales-title">
+  <h2 id="sales-title">{{ 'POS.TICKETS.SALES' | t }}</h2>
+  @if (entries.error()) {
+    <fc-error-state
+      [title]="'POS.LOAD_ERROR' | t"
+      [message]="errorMessage()"
+      [requestId]="loadError()?.requestId ?? null"
+      (retry)="refresh()"
+    />
+  } @else {
+    <fc-data-table
+      [caption]="'POS.TICKETS.SALES' | t"
+      [columns]="columns()"
+      [rows]="rows()"
+      [rowKey]="rowKey"
+      [rowHeader]="'date'"
+      [loading]="entries.isLoading()"
+      [emptyTitle]="'POS.TICKETS.EMPTY' | t"
+      [emptyMessage]="'POS.TICKETS.EMPTY_MESSAGE' | t"
+    >
+      <ng-template fcCell="date" let-row>
+        @if (canOpenSale()) {
+          <a [routerLink]="saleLink(row)" [attr.aria-label]="openLabel(row)">{{ dateText(row) }}</a>
+        } @else {
+          {{ dateText(row) }}
+        }
+      </ng-template>
+      <ng-template fcCell="badges" let-row>
+        @if (row.fiscalState === 'refunded') {
+          <fc-status-badge tone="info">{{ 'POS.TICKETS.REFUNDED' | t }}</fc-status-badge>
+        }
+        @if (!row.detailed) {
+          <fc-status-badge tone="warning">{{ 'POS.TICKETS.UNLISTED' | t }}</fc-status-badge>
+        }
+      </ng-template>
+    </fc-data-table>
+
+    <fc-cursor-paginator
+      [limit]="pageSize()"
+      [nextCursor]="nextCursor()"
+      [hasPrevious]="cursorStack().length > 0"
+      [loading]="entries.isLoading()"
+      (previousPage)="onPrevious()"
+      (nextPage)="onNext($event)"
+      (limitChange)="onLimit($event)"
+    />
+  }
+</section>

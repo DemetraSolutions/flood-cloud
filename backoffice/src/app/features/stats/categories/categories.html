@@ -23,15 +23,25 @@
       />
     </div>
   }
-  @if (active() === 'abc') {
-    <div class="picker no-print">
-      <fc-select
-        [label]="'STATS.ABC.MEASURE_LABEL' | t"
-        [options]="measures()"
-        [value]="measure()"
-        (valueChange)="pickMeasure($event)"
-      />
-    </div>
+  @if (active() === 'baskets') {
+    <fc-stats-stopped-products />
+    <fc-stats-category-attach />
+    <fc-stats-product-pairs />
+  } @else {
+    <fc-stats-view
+      [view]="view()"
+      [counting]="counting()"
+      (open)="opened($event)"
+      (choiceChange)="pickMeasure($event.value)"
+      (answered)="answered($event)"
+    >
+      @if (active() === 'categories') {
+        <fc-stats-category-slots [result]="slots()" />
+      }
+    </fc-stats-view>
   }
-  <fc-stats-view [view]="view()" [counting]="counting()" (open)="opened($event)" />
+  @if (active() === 'products') {
+    <fc-stats-products-by-place />
+    <fc-stats-price-trend />
+  }
 </div>

@@ -27,7 +27,8 @@ import { cyclicComponents, planProduct } from './products.plan.ts';
 import type { PlanDeps } from './products.plan.ts';
 import { isEditableProduct, isVisibleProduct } from './products.availability.ts';
 import { PRODUCT_COST_FIELDS, componentsOf, idOf, productRow, productView, withoutCosts } from './products.mapper.ts';
-import type { ProductFamily, ProductRow, ProductView, ProductWithoutCosts } from './products.mapper.ts';
+import type { ProductRow, ProductView, ProductWithoutCosts } from './products.mapper.ts';
+import { familyFilter } from './products.family.ts';
 import { guardProductRemoval } from './products.removal.ts';
 import type { ProductsRepository } from './products.repository.ts';
 import { PRODUCT_CHANGES_LIST, productsListFor } from './products.schemas.ts';
@@ -45,6 +46,16 @@ export interface DuplicateWarning {
   readonly productIds: readonly string[];
   /** How many other products use it that are not named (the ones the caller does not reach, and the ones beyond the first five). */
   readonly others: number;
+}
+
+/**
+ * The condition of the list search that matches the exact code a supplier gives a product (`suppliers[].code`); with a supplier given, only the code of that supplier counts (the ids are stored as ObjectId or as text).
+ *
+ * @param text The searched text.
+ * @param supplierId The supplier the code must belong to, when the list is restricted to one.
+ */
+function supplierCodeCondition(text: string, supplierId: string | undefined): Filter<Document> {
+  return { suppliers: { $elemMatch: { code: text, ...(supplierId === undefined ? {} : { id: { $in: [ObjectId.createFromHexString(supplierId), supplierId] } }) } } };
 }
 
 /** A product; the answers of a creation, a modification and a detail have the warnings of its code, PLU and barcodes, the others (trash, restore, duplication) do not. */
@@ -319,19 +330,6 @@ export function createProductsService(deps: ProductsServiceDeps): ProductsServic
     }
     await record(principal, access, client, id, 'product.deleted', productLoggable(principal, stored), undefined);
   };
-  /** The filter of the family a list shows. */
-  const familyFilter = (family: ProductFamily): Filter<Document> => {
-    switch (family) {
-      case 'products':
-        return { 'variant.status': { $ne: true }, type: { $in: ['product', 'exempt', null] } };
-      case 'services':
-        return { 'variant.status': { $ne: true }, type: 'service' };
-      case 'tgm':
-        return { 'variant.status': { $ne: true }, type: { $in: ['tobaccos', 'games', 'monopoly'] } };
-      case 'modifiers':
-        return { 'variant.status': true };
-    }
-  };
 
   return {
     list: async (principal, access, query) => {
@@ -347,7 +345,7 @@ export function createProductsService(deps: ProductsServiceDeps): ProductsServic
       const conditions: Filter<Document>[] = [...(family === null ? [] : [familyFilter(family)]), query.trashed === true ? { trash: true } : { trash: { $ne: true } }];
       if (params.q !== null) {
         conditions.push({
-          $or: [{ $expr: { $regexMatch: { input: { $ifNull: [localizedName(language), ''] }, regex: { $literal: escapeRegExp(params.q) }, options: 'i' } } }, { code: params.q }, { 'barcode.value': params.q }],
+          $or: [{ $expr: { $regexMatch: { input: { $ifNull: [localizedName(language), ''] }, regex: { $literal: escapeRegExp(params.q) }, options: 'i' } } }, { code: params.q }, { 'barcode.value': params.q }, supplierCodeCondition(params.q, query.supplierId)],
         });
       }
       if (query.categoryId !== undefined) {

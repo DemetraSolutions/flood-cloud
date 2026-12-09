@@ -1,5 +1,5 @@
 import { AbcMeasure, StatsViewSpec } from '../stats-spec';
-import { StatsMeasure, StatsRequestFilters } from '../stats.types';
+import { StatsRequestFilters } from '../stats.types';
 
 /** The tabs of the categories and products page, in order. */
 export const CATEGORIES_TABS = [
@@ -10,10 +10,14 @@ export const CATEGORIES_TABS = [
   'growth',
   'kind',
   'departments',
+  'baskets',
 ] as const;
 
 /** A tab of the categories and products page. */
 export type CategoriesTab = (typeof CATEGORIES_TABS)[number];
+
+/** The id of the query of the tab Categories that feeds the card "Categorie per fascia oraria" (which the page draws itself). */
+export const CATEGORY_SLOT_QUERY = 'categorySlot';
 
 const FIGURES = ['quantity', 'lineRevenue'] as const;
 
@@ -36,6 +40,12 @@ const CATEGORIES: StatsViewSpec = {
     },
     { id: 'tree', measures: [...FIGURES], dimensions: ['category'] },
     {
+      // Feeds the card "Categorie per fascia oraria", which the page draws itself.
+      id: CATEGORY_SLOT_QUERY,
+      measures: ['lineRevenue', 'quantity'],
+      dimensions: ['rootCategory', 'timeSlot'],
+    },
+    {
       id: 'rootMargins',
       measures: ['lineRevenue', 'lineNet', 'marginAverage', 'lineNetWithAverageCost'],
       dimensions: ['rootCategory'],
@@ -47,24 +57,29 @@ const CATEGORIES: StatsViewSpec = {
       kind: 'table',
       id: 'topQuantity',
       title: 'STATS.SECTION.CATEGORIES_BY_QUANTITY',
+      guide: 'categories.categoriesByQuantity',
       query: 'topQuantity',
       columns: ['rootCategory', 'quantity'],
       chart: { kind: 'bar-horizontal', measure: 'quantity', sorted: true },
       table: false,
+      span: 'half',
     },
     {
       kind: 'table',
       id: 'topRevenue',
       title: 'STATS.SECTION.CATEGORIES_BY_REVENUE',
+      guide: 'categories.categoriesByRevenue',
       query: 'topRevenue',
       columns: ['rootCategory', 'lineRevenue'],
       chart: { kind: 'bar', measure: 'lineRevenue' },
       table: false,
+      span: 'half',
     },
     {
       kind: 'treemap',
       id: 'treemap',
       title: 'STATS.SECTION.CATEGORY_TREEMAP',
+      guide: 'categories.treemap',
       note: 'STATS.SECTION.CATEGORY_TREEMAP_NOTE',
       query: 'tree',
     },
@@ -72,6 +87,7 @@ const CATEGORIES: StatsViewSpec = {
       kind: 'categoryTree',
       id: 'tree',
       title: 'STATS.SECTION.CATEGORY_TREE',
+      guide: 'categories.tree',
       note: 'STATS.SECTION.CATEGORY_TREE_NOTE',
       query: 'tree',
     },
@@ -79,6 +95,7 @@ const CATEGORIES: StatsViewSpec = {
       kind: 'table',
       id: 'rootMargins',
       title: 'STATS.SECTION.ROOT_MARGINS',
+      guide: 'categories.rootMargins',
       note: 'STATS.SECTION.ROOT_MARGINS_NOTE',
       query: 'rootMargins',
       columns: ['rootCategory', 'lineRevenue', 'lineNet', 'marginAverage', 'marginAveragePct'],
@@ -122,24 +139,29 @@ const PRODUCTS: StatsViewSpec = {
       kind: 'table',
       id: 'topQuantity',
       title: 'STATS.SECTION.PRODUCTS_BY_QUANTITY',
+      guide: 'categories.productsByQuantity',
       query: 'topQuantity',
       columns: ['product', 'quantity'],
       chart: { kind: 'bar-horizontal', measure: 'quantity', sorted: true },
       table: false,
+      span: 'half',
     },
     {
       kind: 'table',
       id: 'topRevenue',
       title: 'STATS.SECTION.PRODUCTS_BY_REVENUE',
+      guide: 'categories.productsByRevenue',
       query: 'topRevenue',
       columns: ['product', 'lineRevenue'],
       chart: { kind: 'bar', measure: 'lineRevenue' },
       table: false,
+      span: 'half',
     },
     {
       kind: 'table',
       id: 'products',
       title: 'STATS.SECTION.PRODUCTS',
+      guide: 'categories.products',
       note: 'STATS.SECTION.PRODUCTS_NOTE',
       query: 'products',
       columns: [
@@ -158,43 +180,22 @@ const PRODUCTS: StatsViewSpec = {
   ],
 };
 
-/** The most products one analysis reads (the most rows the server answers for a query). */
-const ANALYSIS_LIMIT = 1000;
-
-/** The measure an ABC analysis classes by, and sorts its query by, for each {@link AbcMeasure}. */
-export const ABC_MEASURES = {
-  revenue: 'lineRevenue',
-  quantity: 'quantity',
-  margin: 'marginAverage',
-} as const satisfies Record<AbcMeasure, StatsMeasure>;
-
-/** What an ABC analysis asks for, by what it classes by: the margin also needs the bases of the cost. */
-const ABC_FIGURES = {
-  revenue: ['lineRevenue'],
-  quantity: ['quantity'],
-  margin: ['marginAverage', 'lineNet', 'lineNetWithAverageCost', 'lineRevenue'],
-} as const satisfies Record<AbcMeasure, readonly StatsMeasure[]>;
+/** What the ABC analysis can class by, in the order of its picker. */
+export const ABC_CHOICES: readonly AbcMeasure[] = ['revenue', 'quantity', 'margin'];
 
 function abcView(measure: AbcMeasure): StatsViewSpec {
   return {
     title: 'STATS.CATEGORIES.REPORT_TITLE.ABC',
     comparison: 'never',
-    queries: [
-      {
-        id: 'abc',
-        measures: [...ABC_FIGURES[measure]],
-        dimensions: ['product'],
-        limit: ANALYSIS_LIMIT,
-        sort: { measure: ABC_MEASURES[measure], direction: 'desc' },
-      },
-    ],
+    server: { view: 'abc', params: { measure } },
+    queries: [],
     sections: [
       {
         kind: 'abc',
         id: 'abc',
         title: 'STATS.SECTION.ABC',
+        guide: 'categories.abc',
         note: 'STATS.SECTION.ABC_NOTE',
-        query: 'abc',
         measure,
       },
     ],
@@ -208,51 +209,33 @@ export const ABC_VIEWS: Readonly<Record<AbcMeasure, StatsViewSpec>> = {
   margin: abcView('margin'),
 };
 
-/** What the ABC analysis can class by, in the order of its picker. */
-export const ABC_CHOICES = Object.keys(ABC_VIEWS) as readonly AbcMeasure[];
-
 const MARGINS: StatsViewSpec = {
   title: 'STATS.CATEGORIES.REPORT_TITLE.MARGINS',
   comparison: 'never',
-  queries: [
-    {
-      id: 'margins',
-      measures: ['lineRevenue', 'lineNet', 'marginAverage', 'lineNetWithAverageCost'],
-      dimensions: ['product'],
-      limit: ANALYSIS_LIMIT,
-      sort: { measure: 'lineRevenue', direction: 'desc' },
-    },
-  ],
+  server: { view: 'margins' },
+  queries: [],
   sections: [
     {
       kind: 'margins',
       id: 'margins',
       title: 'STATS.SECTION.MARGINS',
+      guide: 'categories.margins',
       note: 'STATS.SECTION.MARGINS_NOTE',
-      query: 'margins',
     },
   ],
 };
 
 const GROWTH: StatsViewSpec = {
   title: 'STATS.CATEGORIES.REPORT_TITLE.GROWTH',
-  comparison: 'required',
-  queries: [
-    {
-      id: 'growth',
-      measures: ['lineRevenue', 'quantity'],
-      dimensions: ['product'],
-      limit: ANALYSIS_LIMIT,
-      sort: { measure: 'lineRevenue', direction: 'desc' },
-    },
-  ],
+  server: { view: 'growth' },
+  queries: [],
   sections: [
     {
       kind: 'growth',
       id: 'growth',
       title: 'STATS.SECTION.GROWTH',
+      guide: 'categories.growth',
       note: 'STATS.SECTION.GROWTH_NOTE',
-      query: 'growth',
     },
   ],
 };
@@ -265,6 +248,7 @@ const KIND: StatsViewSpec = {
       kind: 'table',
       id: 'kind',
       title: 'STATS.SECTION.BY_KIND',
+      guide: 'categories.kind',
       note: 'STATS.SECTION.KIND_NOTE',
       query: 'kind',
       columns: ['productKind', 'quantity', 'averagePrice', 'lineRevenue'],
@@ -281,12 +265,25 @@ const DEPARTMENTS: StatsViewSpec = {
       kind: 'table',
       id: 'departments',
       title: 'STATS.SECTION.BY_DEPARTMENT',
+      guide: 'categories.departments',
       note: 'STATS.SECTION.DEPARTMENTS_NOTE',
       query: 'departments',
       columns: ['department', ...FIGURES],
       chart: { kind: 'bar', measure: 'lineRevenue' },
     },
   ],
+};
+
+/**
+ * The tab Baskets asks nothing as a page: its three cards (the stopped products, the categories
+ * that sell together and the products that sell together) read a view of the server each, with a
+ * request of their own. It has no blocks, and the comparison does not apply to it.
+ */
+const BASKETS: StatsViewSpec = {
+  title: 'STATS.CATEGORIES.REPORT_TITLE.BASKETS',
+  comparison: 'never',
+  queries: [],
+  sections: [],
 };
 
 /** What each tab of the categories and products page asks and shows (one request per tab; the ABC analysis, by what it classes by, is {@link categoriesViewOf}). */
@@ -298,6 +295,7 @@ export const CATEGORIES_VIEWS: Readonly<Record<CategoriesTab, StatsViewSpec>> = 
   growth: GROWTH,
   kind: KIND,
   departments: DEPARTMENTS,
+  baskets: BASKETS,
 };
 
 /** The filters on what is counted that a tab sends: the lines of the products with a free price for the departments. */
@@ -311,9 +309,6 @@ export const DEPARTMENTS_FILTERS: StatsRequestFilters = { freeProduct: 'only' };
 export function categoriesTabOf(value: string | undefined): CategoriesTab {
   return CATEGORIES_TABS.find((tab) => tab === value) ?? 'categories';
 }
-
-/** The filters of the analyses of the products (ABC, margins, growth): the lines of free text, which are not from the catalog, are left out. */
-export const FREE_TEXT_EXCLUDED: StatsRequestFilters = { freeProduct: 'exclude' };
 
 /**
  * The measure an ABC analysis classes by that a text of the URL names, the sold when it names none.

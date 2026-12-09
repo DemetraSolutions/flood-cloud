@@ -12,6 +12,7 @@ import type { GroupAccess } from '../../shared/security/scope/group-access.ts';
 import type { ScopeHolder } from '../../shared/security/scope/principal.ts';
 import { entityProjection, sameAs } from '../product-catalog/entity.repository.ts';
 import { CONTACT_CONTAINERS } from './contacts.document.ts';
+import { contactNameStages } from './contacts.name-stages.ts';
 import { CONTACTS_LIST } from './contacts.schemas.ts';
 
 /** Most contacts, products or documents a refused deletion names for each kind of reference. */
@@ -157,13 +158,14 @@ export interface ContactsRepository {
    *
    * @param codes The codes, as stored (list) or looked for with the spaces the legacy may have left around them (detail).
    * @param loose Whether a stored code with spaces around it counts (a pattern per code; one code at a time) or only the exact text.
+   * @param maxTimeMS Server-side time limit in milliseconds, {@link LIST_MAX_TIME_MS} by default.
    * @throws {AppError} `SERVICE_UNAVAILABLE` when the read exceeds its time limit.
    */
-  cardHolders(principal: ScopeHolder, access: GroupAccess, codes: readonly string[], loose: boolean): Promise<Map<string, { readonly items: Document[]; readonly count: number }>>;
+  cardHolders(principal: ScopeHolder, access: GroupAccess, codes: readonly string[], loose: boolean, maxTimeMS?: number): Promise<Map<string, { readonly items: Document[]; readonly count: number }>>;
   /** The ids (hexadecimal, at most {@link MAX_REPORTED_REFERENCES}) of the contacts, in the trash too, that have a card code (spaces around it ignored). */
   cardHolderIds(principal: ScopeHolder, access: GroupAccess, code: string): Promise<string[]>;
-  /** The card codes (cleaned) of the contacts whose first name, surname or company name contains a text (literal, without regard to case): at most {@link MAX_NAME_SCAN} contacts are examined and at most {@link MAX_NAME_CODES} codes are given back. */
-  cardCodesOfContactsNamed(principal: ScopeHolder, access: GroupAccess, text: string): Promise<string[]>;
+  /** The card codes (cleaned) of the contacts whose first name, surname or company name contains a text (literal, without regard to case, with two words in either order; a personal text still encrypted is never matched): at most {@link MAX_NAME_SCAN} contacts are examined and at most {@link MAX_NAME_CODES} codes are given back, within `maxTimeMS` ({@link LIST_MAX_TIME_MS} by default). */
+  cardCodesOfContactsNamed(principal: ScopeHolder, access: GroupAccess, text: string, maxTimeMS?: number): Promise<string[]>;
   /** The contacts of the group outside the trash that are some of the ids (hexadecimal), with the parts of their name only. */
   contactsByIds(principal: ScopeHolder, access: GroupAccess, ids: readonly string[]): Promise<Document[]>;
   /**
@@ -386,11 +388,11 @@ export function createContactsRepository(databases: Databases, logger?: Pick<Log
       return { email: account.email !== null && accounts.some((other) => typeof other['email'] === 'string' && other['email'].toLowerCase() === account.email), phone: account.phone !== null && accounts.some((other) => other['telephone'] === account.phone) };
     },
 
-    cardHolders: async (principal, access, codes, loose) => {
+    cardHolders: async (principal, access, codes, loose, maxTimeMS = LIST_MAX_TIME_MS) => {
       const filter: Filter<Document> = loose ? { $or: codes.map((code) => ({ 'fidelities.code': { $regex: `^\\s*${escapeRegExp(code)}\\s*$` } })) } : { 'fidelities.code': { $in: [...codes] } };
       const found = await read(() =>
         contacts(principal, access)
-          .find({ trash: { $ne: true }, ...filter }, { projection: { name: 1, surname: 1, companyName: 1, 'fidelities.code': 1 }, sort: { _id: 1 }, limit: MAX_HOLDERS_SCAN, maxTimeMS: LIST_MAX_TIME_MS })
+          .find({ trash: { $ne: true }, ...filter }, { projection: { name: 1, surname: 1, companyName: 1, 'fidelities.code': 1 }, sort: { _id: 1 }, limit: MAX_HOLDERS_SCAN, maxTimeMS })
           .toArray(),
       );
       const holders = new Map<string, { items: Document[]; count: number }>(codes.map((code) => [code, { items: [], count: 0 }]));
@@ -412,11 +414,12 @@ export function createContactsRepository(databases: Databases, logger?: Pick<Log
     cardHolderIds: async (principal, access, code) =>
       hexOf(await read(() => contacts(principal, access).find({ 'fidelities.code': { $regex: `^\\s*${escapeRegExp(code)}\\s*$` } }, { projection: { _id: 1 }, limit: MAX_REPORTED_REFERENCES, maxTimeMS: REFERENCE_MAX_TIME_MS }).toArray())),
 
-    cardCodesOfContactsNamed: async (principal, access, text) => {
-      const contains = { $regex: escapeRegExp(text), $options: 'i' };
+    cardCodesOfContactsNamed: async (principal, access, text, maxTimeMS = LIST_MAX_TIME_MS) => {
+      const names = contactNameStages(text);
+      // The stored fields cut the read down; the texts in clear decide (a personal text in the legacy encrypted format is never matched by its ciphertext).
       const named = await read(() =>
         contacts(principal, access)
-          .find({ trash: { $ne: true }, $or: [{ name: contains }, { surname: contains }, { companyName: contains }] }, { projection: { 'fidelities.code': 1 }, limit: MAX_NAME_SCAN, maxTimeMS: LIST_MAX_TIME_MS })
+          .aggregate([{ $match: { trash: { $ne: true }, ...names.cut } }, ...names.decide, { $limit: MAX_NAME_SCAN }, { $project: { 'fidelities.code': 1 } }], { maxTimeMS })
           .toArray(),
       );
       return named.flatMap((contact) => (Array.isArray(contact['fidelities']) ? (contact['fidelities'] as Document[]) : []).flatMap((card) => (typeof card['code'] === 'string' ? [card['code'].trim()] : []))).slice(0, MAX_NAME_CODES);

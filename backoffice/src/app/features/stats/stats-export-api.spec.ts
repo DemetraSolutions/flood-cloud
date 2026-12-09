@@ -94,12 +94,12 @@ describe('StatsExportApi', () => {
   });
 
   /** Subscribes to an export; the request is sent at once. */
-  async function start(request: StatsExportRequest = REQUEST, route?: ExportRoute) {
+  async function start(request: StatsExportRequest = REQUEST, route?: ExportRoute, name?: string) {
     TestBed.configureTestingModule({ providers: [...provideApiTesting()] });
     const progress: unknown[] = [];
     const state: { error: unknown; completed: boolean } = { error: undefined, completed: false };
     const subscription = TestBed.inject(StatsExportApi)
-      .download(GROUP, request, route)
+      .download(GROUP, request, route, name)
       .subscribe({
         next: (step) => progress.push(step),
         error: (error: unknown) => (state.error = error),
@@ -137,6 +137,26 @@ describe('StatsExportApi', () => {
     vi.advanceTimersByTime(1);
     expect(revoked).toEqual(['blob:fake-1']);
     expect(document.querySelector('a[download]')).toBeNull();
+  });
+
+  it('saves the file under the name it is given rather than the one of the server', async () => {
+    const { call, state } = await start(REQUEST, undefined, 'venduto-2026-11-01_2026-11-30.csv');
+    call.flush(fileLine, {
+      headers: { 'Content-Disposition': 'attachment; filename="stats-1.csv"' },
+    });
+    expect(state.completed).toBe(true);
+    expect(anchor?.download).toBe('venduto-2026-11-01_2026-11-30.csv');
+  });
+
+  it('saves a text made on the page under its name and type', async () => {
+    TestBed.configureTestingModule({ providers: [...provideApiTesting()] });
+    TestBed.inject(StatsExportApi).saveText('a;b\r\n', 'text/csv;charset=utf-8', 'abc.csv');
+    expect(created).toHaveLength(1);
+    expect(created[0]!.type).toBe('text/csv;charset=utf-8');
+    expect(await created[0]!.text()).toBe('a;b\r\n');
+    expect(anchor).toEqual({ href: 'blob:fake-1', download: 'abc.csv', connected: true });
+    vi.advanceTimersByTime(REVOKE_DELAY_MS);
+    expect(revoked).toEqual(['blob:fake-1']);
   });
 
   it.each([

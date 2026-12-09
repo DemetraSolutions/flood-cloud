@@ -88,6 +88,39 @@ describe('the stock service on a real database', () => {
     assert.equal((stored['quantity'][`__${w.placeId.toHexString()}`][`__${w.cash.toHexString()}`] as Document)['min'], 1);
   });
 
+  it('writes the note, the container of this backend and what a manual movement says of each product, and nothing of it for a product that has no detail', async () => {
+    const w = await world();
+    const [a, b] = [await w.product(), await w.product()];
+    const detail = { barcode: '800', listId: 'sl', supplierCode: 'S-1', supplierName: 'Supplier name', price: 10, tax: 22, discount1: 10, discount2: 0, discount3: 0, discountedPrice: 9 };
+    const outcome = await w.reconcile(w.origin('manual'), w.target([], [{ productId: a.toHexString(), quantity: 2, unit: 'load' }, { productId: b.toHexString(), quantity: 1, unit: 'load' }], { note: 'Hello', floodCloud: { v: 1 }, details: new Map([[a.toHexString(), detail]]), reference: { type: 'DDT', date: null, number: null } }));
+    assert.deepEqual(outcome.anomalies, []);
+    const [movement] = await w.movements();
+    assert.deepEqual([movement!['note'], movement!['floodCloud'], movement!['documentType'], movement!['documentDate'], movement!['documentNumber']], ['Hello', { v: 1 }, 'DDT', null, null]);
+    const [first, second] = movement!['records'] as Document[];
+    assert.deepEqual([first!['barcode'], first!['listId'], first!['code'], first!['name'], first!['price'], first!['tax'], first!['discount1'], first!['discountedPrice'], first!['value']], ['800', 'sl', 'S-1', 'Supplier name', 10, 22, 10, 9, 2]);
+    assert.deepEqual([second!['barcode'], second!['listId'], second!['code'], second!['name'], second!['tax']], [null, null, 'P', null, undefined]);
+    // A detail with no supplier code keeps the code of the product.
+    const bare = await w.reconcile(w.origin('manual'), w.target([], [{ productId: a.toHexString(), quantity: 1, unit: 'load' }], { details: new Map([[a.toHexString(), { ...detail, supplierCode: null }]]) }));
+    assert.equal(bare.movementIds.length, 1);
+    assert.equal((((await w.movements())[1]!['records']) as Document[])[0]!['code'], 'P');
+  });
+
+  it('reverses with a copy of the rule it is given, type and sign inverted, whatever the rules of the cash desks are, and with its own container', async () => {
+    const w = await world({ rules: { x: { id: 'x', type: 'L', quantity: '+', value: '=', name: 'Manual load' } } });
+    const item = await w.product();
+    const from = w.origin('manual');
+    await w.reconcile(from, w.target([], [{ productId: item.toHexString(), quantity: 3, unit: 'load' }], { ruleId: 'x', floodCloud: { v: 1 } }));
+    assert.equal(await w.stock(item), 13);
+    // Without a rule of the cash desks a plain reversal has no rule to use.
+    const [movement] = await w.movements();
+    const rule = movement!['rule'] as Document;
+    const outcome = await w.service.reconcileOrigin(w.principal, w.access, from, null, w.actor, [], { rule, floodCloud: { v: 1, cancels: movement!['_id'] } });
+    assert.deepEqual(outcome.anomalies, []);
+    assert.equal(await w.stock(item), 10);
+    const reversal = (await w.movements())[1]!;
+    assert.deepEqual([reversal['type'], reversal['rule'], reversal['floodCloud']], ['D', { id: 'x', type: 'D', quantity: '-', value: '=', name: 'Manual load' }, { v: 1, cancels: movement!['_id'] }]);
+  });
+
   it('writes nothing when the same target is reconciled again', async () => {
     const w = await world();
     const item = await w.product();
@@ -476,7 +509,33 @@ describe('the stock service on a real database', () => {
       const rows = await w.service.legacyBaseline(w.principal, w.access, saleId);
       assert.deepEqual(rows.map((row) => [row.productId.toHexString(), row.value]).sort(), [[a.toHexString(), -2], [b.toHexString(), -1]].sort());
       assert.deepEqual(await w.service.legacyBaseline(w.principal, w.access, new ObjectId()), []);
-      await assert.rejects(() => createStockRepository(ctx.databases, { maxStateRows: 1 }).legacyState(w.principal, w.access, saleId), /more legacy movements/);
+      await assert.rejects(() => createStockRepository(ctx.databases, { maxStateRows: 1 }).legacyState(w.principal, w.access, { saleId }), /more legacy movements/);
+    });
+
+    it('reads what the legacy moved for a document (its documentId, no origin), never the movements of this backend or of a sale (step DOC3b)', async () => {
+      const w = await world();
+      const [a, b] = [await w.product(), await w.product()];
+      const documentId = new ObjectId();
+      const movement = (records: Document[], extra: Document = {}): Document => ({ _id: new ObjectId(), type: 'D', rule: DEFAULT_RULES.d1, date: DATE, companyId: w.companyId, placeId: w.placeId, storageId: w.cash, documentId, records, ...extra });
+      const rec = (productId: ObjectId, quantity: number): Document => ({ product: { _id: productId }, quantity, value: -quantity });
+      await w.db.collection('warehouse').insertMany([
+        movement([rec(a, 3)]),
+        movement([rec(b, 9)], { origin: { kind: 'document', id: documentId, seq: 0 } }),
+        movement([rec(b, 4)], { documentId: new ObjectId() }),
+        movement([rec(b, 5)], { documentId: undefined, saleId: documentId }),
+      ]);
+      const rows = await w.service.legacyDocumentBaseline(w.principal, w.access, documentId);
+      assert.deepEqual(rows.map((row) => [row.productId.toHexString(), row.value]), [[a.toHexString(), -3]]);
+      assert.deepEqual(await w.service.legacyDocumentBaseline(w.principal, w.access, new ObjectId()), []);
+    });
+
+    it('tells whether the warehouse holds a movement of a document, whatever wrote it', async () => {
+      const w = await world();
+      const documentId = new ObjectId();
+      assert.equal(await w.service.hasDocumentMovements(w.principal, w.access, documentId), false);
+      await w.db.collection('warehouse').insertOne({ _id: new ObjectId(), type: 'L', date: DATE, companyId: w.companyId, placeId: w.placeId, storageId: w.cash, documentId, records: [] });
+      assert.equal(await w.service.hasDocumentMovements(w.principal, w.access, documentId), true);
+      assert.equal(await w.service.hasDocumentMovements(w.principal, w.access, new ObjectId()), false);
     });
 
     it('adds the baseline to the state of the origin, so only the difference is written, and reverses it with a reconciliation towards nothing', async () => {
@@ -498,6 +557,46 @@ describe('the stock service on a real database', () => {
       assert.equal(reversed.movementIds.length, 1);
       assert.deepEqual([await w.stock(a), await w.stock(b)], [12, 11], 'everything the legacy and this backend unloaded comes back');
       assert.deepEqual(await w.service.reconcileOrigin(w.principal, w.access, from, null, w.actor, baseline), { movementIds: [], anomalies: [] });
+    });
+
+    it('stops counting the baseline of a storage that was reset, for a sale and for a document, and keeps counting what the legacy moved there afterwards (step MG6)', async () => {
+      const w = await world();
+      const [a, b] = [await w.product(), await w.product()];
+      await w.db.collection('warehouse_storage_resets').insertOne({ _id: new ObjectId(), storageId: w.cash, placeId: w.placeId, state: 'completed', finishedAt: new Date() });
+      const rows = [
+        { placeId: w.placeId, storageId: w.cash, productId: a, companyId: w.companyId, value: -2 },
+        { placeId: w.placeId, storageId: w.cash, productId: b, companyId: w.companyId, value: -1 },
+      ];
+      const sale = w.origin();
+      // The legacy movements of the sale were deleted by the reset: nothing comes back.
+      assert.deepEqual(await w.service.reconcileOrigin(w.principal, w.access, sale, null, w.actor, rows), { movementIds: [], anomalies: [] });
+      assert.deepEqual([await w.stock(a), await w.stock(b)], [10, 10]);
+      // The legacy wrote one more unload of `a` after the reset: only that one comes back.
+      await w.db.collection('warehouse').insertOne({ _id: new ObjectId(), type: 'D', rule: DEFAULT_RULES.d1, date: DATE, companyId: w.companyId, placeId: w.placeId, storageId: w.cash, saleId: sale.id, records: [{ product: { _id: a }, quantity: 1, value: 1 }] });
+      const back = await w.service.reconcileOrigin(w.principal, w.access, sale, null, w.actor, rows);
+      assert.equal(back.movementIds.length, 1);
+      assert.deepEqual([await w.stock(a), await w.stock(b)], [11, 10]);
+      const document = w.origin('document');
+      assert.deepEqual(await w.service.reconcileOrigin(w.principal, w.access, document, null, w.actor, rows), { movementIds: [], anomalies: [] });
+      assert.equal(await w.stock(b), 10);
+    });
+
+    it('keeps the baseline of a duplicated point of sale, whose storage has the same id as one that was reset: a storage is the pair (place, storage)', async () => {
+      const w = await world();
+      const a = await w.product();
+      const duplicate = new ObjectId();
+      await w.db.collection('warehouse_storage_resets').insertOne({ _id: new ObjectId(), storageId: w.cash, placeId: w.placeId, state: 'completed', finishedAt: new Date() });
+      const rows = [
+        { placeId: w.placeId, storageId: w.cash, productId: a, companyId: w.companyId, value: -2 },
+        { placeId: duplicate, storageId: w.cash, productId: a, companyId: w.companyId, value: -3 },
+      ];
+      const back = await w.service.reconcileOrigin(w.principal, w.access, w.origin(), null, w.actor, rows);
+      assert.equal(back.movementIds.length, 1, 'only the baseline of the duplicate comes back: the one of the reset place was deleted');
+      const moved = (await w.db.collection('warehouse').findOne({ _id: back.movementIds[0]! }))!;
+      assert.equal(moved['placeId'].equals(duplicate), true);
+      assert.equal(await w.stock(a), 10, 'the stock of the reset place is not touched');
+      const leaf = ((await w.db.collection('products').findOne({ _id: a }))!['quantity'] as Document)[`__${duplicate.toHexString()}`] as Document;
+      assert.equal((leaf[`__${w.cash.toHexString()}`] as Document)['value'], 3);
     });
   });
 

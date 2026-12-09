@@ -1,0 +1,29 @@
+<fieldset>
+  <legend>{{ 'DOCUMENTS.EDITOR.CREDIT.TITLE' | t }}</legend>
+  <fc-select [formField]="form().creditMode" [label]="'DOCUMENTS.EDITOR.CREDIT.MODE' | t" [options]="modes()" />
+  @if (partial()) {
+    <p class="muted">{{ 'DOCUMENTS.EDITOR.CREDIT.PARTIAL_HINT' | t }}</p>
+    @if (truncated()) {
+      <p class="warning" role="note">{{ 'DOCUMENTS.EDITOR.CREDIT.TRUNCATED' | t }}</p>
+    }
+    @for (row of rows(); track row.index; let i = $index) {
+      @let f = form().credit[i];
+      <div class="row">
+        <fc-checkbox [formField]="f.selected" [label]="'DOCUMENTS.EDITOR.CREDIT.ROW' | t: { position: row.index + 1, name: name(row), sold: sold(row) }" />
+        @if (left(row); as text) {
+          <span class="muted">{{ text }}</span>
+        }
+        <fc-text-field
+          [formField]="f.qt"
+          inputmode="decimal"
+          autocomplete="off"
+          [label]="'DOCUMENTS.EDITOR.CREDIT.QUANTITY' | t: { position: row.index + 1 }"
+          [error]="error(f.qt)"
+          (blurred)="f.qt().markAsTouched()"
+        />
+      </div>
+    }
+  } @else {
+    <p class="muted">{{ 'DOCUMENTS.EDITOR.CREDIT.TOTAL_HINT' | t }}</p>
+  }
+</fieldset>

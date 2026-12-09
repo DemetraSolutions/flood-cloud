@@ -56,6 +56,40 @@ describe('the unique key of the sales', () => {
     assert.ok(!logs.lines.some((line) => line.includes('secret message')));
   });
 
+  it('never rejects when listing the indexes fails after a conflict: logs only the error name, answers false and tries again after the pause', async () => {
+    const principal = principalOf('SA', { groupId });
+    const access = (await accessFor(principal, groupId))!;
+    let now = 1_000;
+    let calls = 0;
+    let listFails: unknown = Object.assign(new Error('secret message'), { name: 'MongoNetworkError' });
+    const db = {
+      collection: () => ({
+        createIndex: () => {
+          calls += 1;
+          return Promise.reject(Object.assign(new Error('secret message'), { codeName: 'IndexOptionsConflict', code: 85 }));
+        },
+        listIndexes: () => ({ toArray: () => (listFails === null ? Promise.resolve([{ name: 'x', unique: true }]) : Promise.reject(listFails)) }),
+      }),
+    } as unknown as Db;
+    const logs = memoryLogger();
+    const guard = createSalesKeyIndexGuard({ group: () => db } as never, logs.logger, () => now);
+    assert.equal(await guard.ensure(principal, access), false);
+    assert.equal(calls, 1);
+    now += 1;
+    assert.equal(await guard.ensure(principal, access), false, 'inside the pause: no new try, still no rejection');
+    assert.equal(calls, 1);
+    assert.ok(logs.lines.some((line) => /failed/.test(line) && line.includes('MongoNetworkError')));
+    assert.ok(!logs.lines.some((line) => line.includes('secret message')));
+    listFails = null;
+    now += SALES_KEY_INDEX_RETRY_MS;
+    await guard.ensure(principal, access);
+    assert.equal(calls, 2, 'tried again after the pause');
+    // A rejection that is not an object at all is still absorbed.
+    listFails = undefined;
+    const odd = createSalesKeyIndexGuard({ group: () => ({ collection: () => ({ createIndex: () => Promise.reject(Object.assign(new Error('x'), { codeName: 'IndexOptionsConflict' })), listIndexes: () => ({ toArray: () => Promise.reject(null) }) }) }) } as never, memoryLogger().logger, () => now);
+    assert.equal(await odd.ensure(principal, access), false);
+  });
+
   it('asks once per group and process, and again only after the pause when it failed', async () => {
     const principal = principalOf('SA', { groupId });
     const access = (await accessFor(principal, groupId))!;

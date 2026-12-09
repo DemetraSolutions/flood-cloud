@@ -5,7 +5,7 @@ import { CanMatchFn, provideRouter, Route, Router, UrlSegment, UrlTree } from '@
 import { RouterTestingHarness } from '@angular/router/testing';
 import { API, backend, provideApiTesting } from '../../../testing/api';
 import { signIn } from '../../../testing/session';
-import { fakeChartRuntime, statsStreamText } from '../../../testing/stats';
+import { answerGuides, fakeChartRuntime, statsStreamText } from '../../../testing/stats';
 import { routes } from '../../app.routes';
 import { GroupFeatures } from '../../core/groups/group-features';
 import { I18nService } from '../../core/i18n/i18n.service';
@@ -177,6 +177,7 @@ describe('statistics route', () => {
     expect(root.querySelector('h1')!.textContent).toBe('STATS.TITLE');
     expect(root.querySelector('fc-stats-dashboard')).not.toBeNull();
     backend().expectOne(`${API}/v1/groups/${GROUP}/lookup/currencies`).flush({ data: [] });
+    answerGuides();
     backend()
       .expectOne(`${API}/v1/groups/${GROUP}/stats/query/stream`)
       .flush(statsStreamText(ANSWER));

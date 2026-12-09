@@ -48,8 +48,8 @@ export interface XlsxSheet {
   readonly name: string;
   /** The header: row 1, in bold, frozen. At most 16 384 columns. */
   readonly columns: readonly string[];
-  /** The data rows, one array of texts each, from row 2. They are pulled one at a time: a sheet is never held in memory. A row may hold more cells than `columns`, or fewer. */
-  readonly rows: Iterable<readonly string[]> | AsyncIterable<readonly string[]>;
+  /** The data rows, one array of cells each, from row 2: a text is an inline string, a finite number a numeric cell (the quantities of a supplier order export). They are pulled one at a time: a sheet is never held in memory. A row may hold more cells than `columns`, or fewer. */
+  readonly rows: Iterable<readonly (string | number)[]> | AsyncIterable<readonly (string | number)[]>;
 }
 
 /** Options of {@link xlsxChunks}. */
@@ -97,8 +97,14 @@ function columnLetters(index: number): string {
   })());
 }
 
-/** The XML of a cell: an inline string, so that a code such as `007` is always text. An empty text is no cell. */
-function cellXml(row: number, column: number, text: string, header: boolean): string {
+/** The XML of a cell: an inline string, so that a code such as `007` is always text, or a numeric cell for a number. An empty text is no cell. */
+function cellXml(row: number, column: number, text: string | number, header: boolean): string {
+  if (typeof text === 'number') {
+    if (!Number.isFinite(text)) {
+      throw new RangeError('A numeric cell must be a finite number');
+    }
+    return `<c r="${columnLetters(column)}${row}"><v>${text}</v></c>`;
+  }
   const clean = stripInvalid(text);
   if (clean === '') {
     return '';
@@ -107,7 +113,7 @@ function cellXml(row: number, column: number, text: string, header: boolean): st
 }
 
 /** The XML of a row of cells. */
-function rowXml(row: number, cells: readonly string[], header: boolean): string {
+function rowXml(row: number, cells: readonly (string | number)[], header: boolean): string {
   if (cells.length > MAX_COLUMNS) {
     throw new RangeError(`A row cannot have more than ${MAX_COLUMNS} cells`);
   }

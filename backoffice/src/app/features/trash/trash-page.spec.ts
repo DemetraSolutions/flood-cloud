@@ -16,7 +16,7 @@ const labels = (root: HTMLElement) =>
 
 describe('TrashPage', () => {
   it('offers the four tabs to a platform administrator and opens the companies', async () => {
-    const { flush, root } = await renderTrash();
+    const { flush, root } = await renderTrash('/trash');
     await flush('companies', [COMPANY_ROW]);
     expect(root.querySelector('h1')?.textContent).toBe('TRASH.TITLE');
     expect(labels(root)).toEqual([
@@ -43,8 +43,15 @@ describe('TrashPage', () => {
       'TRASH.KIND.PLACES',
       'TRASH.KIND.USERS',
       'TRASH.KIND.PRODUCTS',
-      'TRASH.KIND.GROUPS',
     ]);
+  });
+
+  it('has no groups tab in the trash of a group, even with the permission to restore groups', async () => {
+    const { flush, root } = await renderTrash(undefined, {
+      permissions: [...TRASH_ALL, 'groups:trash'],
+    });
+    await flush('companies', [COMPANY_ROW]);
+    expect(labels(root)).not.toContain('TRASH.KIND.GROUPS');
   });
 
   it('shows only the tabs the user may read', async () => {
@@ -57,7 +64,7 @@ describe('TrashPage', () => {
   });
 
   it('shows the groups tab only with the permission to restore groups', async () => {
-    const { request, view, root } = await renderTrash(undefined, {
+    const { request, view, root } = await renderTrash('/trash', {
       permissions: ['companies:read', 'groups:trash'],
     });
     request('companies').flush(trashPage([]));

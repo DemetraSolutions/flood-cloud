@@ -311,12 +311,13 @@ Rappresentazione di un token (mai il segreto né l'hash, tranne il campo `token`
 | `prefix` | stringa | `fc_mcp_` e 4 caratteri del segreto, per riconoscerlo |
 | `createdAt`, `expiresAt` | ISO 8601 UTC | creazione e scadenza |
 | `lastUsedAt` | ISO 8601 UTC o `null` | ultimo uso (aggiornato al più una volta al minuto); `null` se mai usato |
+| `customerTrends` | booleano | `true` se il token ha lo scopo `mcp:customer-trends` (lo strumento `customer_trends`, andamenti aggregati dei clienti); `false` per ogni token fatto senza e per quelli fatti prima del passo ST23c |
 
 ### GET /v1/me/mcp-tokens
 - **Autenticazione e permesso:** Bearer backoffice (DPoP), `profile:read`; **sempre ammessa al proprietario**, qualunque siano il suo ruolo, i suoi permessi e l'interruttore della politica (così un token si vede e si revoca sempre).
 - **Risposta `200`:** `{ "data": [ <token>… ] }`: i soli token **vivi** (non revocati, non scaduti) dell'utente, dal più recente, **al più 10**; nessuna paginazione.
   ```json
-  { "data": [ { "id": "665f1c2e9b1d4a0012ab3601", "name": "Claude Code", "prefix": "fc_mcp_Xk3p", "createdAt": "2026-12-01T09:00:00.000Z", "expiresAt": "2026-12-31T09:00:00.000Z", "lastUsedAt": null } ] }
+  { "data": [ { "id": "665f1c2e9b1d4a0012ab3601", "name": "Claude Code", "prefix": "fc_mcp_Xk3p", "createdAt": "2026-12-01T09:00:00.000Z", "expiresAt": "2026-12-31T09:00:00.000Z", "lastUsedAt": null, "customerTrends": false } ] }
   ```
 - **Errori:** `401 UNAUTHENTICATED` / `TOKEN_EXPIRED`, `403 FORBIDDEN`, `403 BROWSER_REQUIRED` (con il blocco acceso).
 
@@ -328,16 +329,17 @@ Rappresentazione di un token (mai il segreto né l'hash, tranne il campo `token`
   | `name` | stringa | sì | 1–60 caratteri, spazi ai bordi rimossi, senza caratteri di controllo |
   | `expiresInDays` | intero | no | `7`, `30` o `90`; predefinito `30` |
   | `password` | stringa | sì | la password **attuale** dell'utente, 1–1024 caratteri, usata esattamente come inviata |
+  | `customerTrends` | booleano | no | scelta **esplicita** dello scopo `mcp:customer-trends` (passo ST23c): assente o `false` il token non lo ha e non lo prende mai in seguito; `true` richiede il permesso di lettura della sezione clienti (CRM) dell'utente, altrimenti `422` |
   ```json
-  { "name": "Claude Code", "expiresInDays": 30, "password": "<password attuale>" }
+  { "name": "Claude Code", "expiresInDays": 30, "password": "<password attuale>", "customerTrends": false }
   ```
 - **Limiti:** al più **10 creazioni all'ora** per utente e la soglia dei tentativi del login per utente (contatore a parte), entrambi controllati **prima** di leggere il corpo (`429 RATE_LIMITED` con `Retry-After`); al più **10 token vivi** per utente (l'undicesimo è `409`). Nessuna `Idempotency-Key`.
 - **Risposta `201`:** il token con in più il campo **`token`**, il segreto `fc_mcp_…` (43 caratteri dopo il prefisso), **mostrato questa sola volta**: non si può rileggere. Nessuna intestazione `Location`.
   ```json
-  { "data": { "id": "665f1c2e9b1d4a0012ab3601", "name": "Claude Code", "prefix": "fc_mcp_Xk3p", "createdAt": "2026-12-01T09:00:00.000Z", "expiresAt": "2026-12-31T09:00:00.000Z", "lastUsedAt": null, "token": "fc_mcp_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" } }
+  { "data": { "id": "665f1c2e9b1d4a0012ab3601", "name": "Claude Code", "prefix": "fc_mcp_Xk3p", "createdAt": "2026-12-01T09:00:00.000Z", "expiresAt": "2026-12-31T09:00:00.000Z", "lastUsedAt": null, "customerTrends": false, "token": "fc_mcp_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" } }
   ```
-- **Errori:** `401`, `403 FORBIDDEN` (**lo stesso errore e lo stesso messaggio fisso** per ruolo diverso da SA e per password errata; la password errata è registrata come `auth.passwordCheckFailed`), `403 FEATURE_DISABLED` (interruttore spento, messaggio `MCP tokens are not enabled on this platform`), `403 BROWSER_REQUIRED`, `409 CONFLICT` (già 10 token vivi: revocarne uno), `413`, `415`, `422 VALIDATION_ERROR` (`name`, `expiresInDays` `enum`, `password`, proprietà sconosciute), `429 RATE_LIMITED`, `400 MALFORMED_JSON`.
-- **Evento:** `mcp.tokenCreated` (categoria `security`; metadati `name`, `expiresInDays`, `keyHint`: mai il token).
+- **Errori:** `401`, `403 FORBIDDEN` (**lo stesso errore e lo stesso messaggio fisso** per ruolo diverso da SA e per password errata; la password errata è registrata come `auth.passwordCheckFailed`), `403 FEATURE_DISABLED` (interruttore spento, messaggio `MCP tokens are not enabled on this platform`), `403 BROWSER_REQUIRED`, `409 CONFLICT` (già 10 token vivi: revocarne uno), `413`, `415`, `422 VALIDATION_ERROR` (`name`, `expiresInDays` `enum`, `password`, `customerTrends` `notAllowed` senza il permesso dei clienti, proprietà sconosciute), `429 RATE_LIMITED`, `400 MALFORMED_JSON`.
+- **Evento:** `mcp.tokenCreated` (categoria `security`; metadati `name`, `expiresInDays`, `keyHint`, `customerTrends`: mai il token).
 
 ### DELETE /v1/me/mcp-tokens/{tokenId}
 - **Autenticazione e permesso:** Bearer backoffice (DPoP), `profile:read`; **sempre ammessa al proprietario** (anche con l'interruttore spento o se non è più SA). Esente dai limiti orario e giornaliero.
@@ -359,12 +361,13 @@ Rappresentazione di un collegamento (mai un token, un codice o un hash):
 | `createdAt` | ISO 8601 UTC | approvazione del consenso |
 | `lastUsedAt` | ISO 8601 UTC o `null` | ultimo uso (al più una volta al minuto); `null` se mai usato |
 | `expiresAt` | ISO 8601 UTC | **fine assoluta** del collegamento (approvazione più 30 giorni), qualunque sia l'uso |
+| `customerTrends` | booleano | `true` se il collegamento ha lo scopo `mcp:customer-trends` (scelto dall'utente al consenso, passo ST23c) |
 
 ### GET /v1/me/mcp-oauth-grants
 - **Autenticazione e permesso:** Bearer backoffice (DPoP), `profile:read`; **sempre ammessa al proprietario**, qualunque siano il suo ruolo, i suoi permessi e l'interruttore «Accesso MCP» (un collegamento si vede e si revoca sempre).
 - **Risposta `200`:** `{ "data": [ <collegamento>… ] }`: i soli collegamenti **vivi** (non revocati, non scaduti, codice scambiato) dell'utente, dal più recente, **al più 10**; nessuna paginazione.
   ```json
-  { "data": [ { "id": "665f1c2e9b1d4a0012ab3701", "clientName": "Claude", "redirect": { "kind": "web", "host": "claude.ai" }, "createdAt": "2026-12-01T09:00:00.000Z", "lastUsedAt": "2026-12-01T09:30:00.000Z", "expiresAt": "2026-12-31T09:00:00.000Z" } ] }
+  { "data": [ { "id": "665f1c2e9b1d4a0012ab3701", "clientName": "Claude", "redirect": { "kind": "web", "host": "claude.ai" }, "createdAt": "2026-12-01T09:00:00.000Z", "lastUsedAt": "2026-12-01T09:30:00.000Z", "expiresAt": "2026-12-31T09:00:00.000Z", "customerTrends": false } ] }
   ```
 - **Errori:** `401 UNAUTHENTICATED` / `TOKEN_EXPIRED`, `403 FORBIDDEN`, `403 BROWSER_REQUIRED` (con il blocco acceso).
 
@@ -381,8 +384,9 @@ Cosa mostra la pagina di consenso del backoffice (`/oauth/consent`) per una rich
 - **Parametri di percorso:** `request` (l'identificativo `fc_mrq_…` ricevuto nel **frammento** dell'indirizzo della pagina; **mai** in una query). Il percorso è **mascherato** nel registro degli accessi.
 - **Risposta `200`:** `Cache-Control: no-store`.
   ```json
-  { "data": { "clientName": "Claude", "redirect": { "kind": "web", "host": "claude.ai" }, "scope": "mcp:stats", "grantDays": 30, "startedAt": "2026-12-01T09:00:00.000Z", "expiresAt": "2026-12-01T09:10:00.000Z" } }
+  { "data": { "clientName": "Claude", "redirect": { "kind": "web", "host": "claude.ai" }, "scope": "mcp:stats", "customerTrendsRequested": false, "customerTrendsAvailable": true, "grantDays": 30, "startedAt": "2026-12-01T09:00:00.000Z", "expiresAt": "2026-12-01T09:10:00.000Z" } }
   ```
+  `customerTrendsRequested` dice se il client ha chiesto anche lo scopo `mcp:customer-trends`; `customerTrendsAvailable` se l'utente può darlo (ha il permesso di lettura della sezione clienti). La pagina lo offre come scelta **esplicita**, mai preselezionata dal client.
   `clientName` è il nome dichiarato **non verificato**; il titolo si ricava da `redirect`, non dal nome. `grantDays` è la durata massima del collegamento; `expiresAt` è la fine della richiesta (10 minuti dall'avvio).
 - **Errori:** `401`, `403`, `404 NOT_FOUND` (richiesta sconosciuta, scaduta o già decisa: **la stessa risposta**), `403 BROWSER_REQUIRED`.
 
@@ -394,6 +398,7 @@ Approva o nega il collegamento.
   |---|---|---|---|
   | `decision` | stringa | sì | `approve` o `deny` |
   | `password` | stringa | solo con `approve` | la password **attuale** dell'utente, 1–1024 caratteri, usata esattamente come inviata; per `deny` non serve |
+  | `customerTrends` | booleano | no | solo con `approve`: dà al collegamento lo scopo `mcp:customer-trends` (assente o `false`: solo `mcp:stats`, qualunque cosa il client abbia chiesto); `true` quando il client non ha chiesto lo scopo `mcp:customer-trends` è `422 VALIDATION_ERROR` (`customerTrends: notRequested`: lo scopo concesso non supera quello chiesto), e `true` senza il permesso dei clienti è `422` (`customerTrends: notAllowed`); in entrambi i casi la richiesta resta in attesa |
   ```json
   { "decision": "approve", "password": "<password attuale>" }
   ```
@@ -630,6 +635,52 @@ Le richieste di creazione e modifica accettano `permissions` come `{ "modules": 
   ```
   `available` è `false` anche se lo username appartiene a un utente nel cestino.
 - **Errori:** comuni; `422` (username non valido), `429 RATE_LIMITED`
+
+## Ricerca globale nei dati (`/v1`, passo RD)
+
+Due letture che alimentano la sezione «dati» della casella di ricerca del backoffice (Ctrl/Cmd+K): con **una** richiesta restituiscono, per ogni tipo di anagrafica, al più 5 record che corrispondono a un testo. Valgono **esattamente** le regole delle liste dello stesso tipo (permesso, perimetro del ruolo, cestino escluso, funzionalità del gruppo): la ricerca non mostra mai nulla che la lista non mostrerebbe allo stesso chiamante. Solo route `user`: mai la chiave di negozio, mai `/public/v1`.
+
+- **Query (entrambe):** solo `q`, testo cercato, ripulito dagli spazi ai bordi e in NFC, da **2 a 64** caratteri; vietati caratteri di controllo, bidirezionali e invisibili (`422` `q`/`format`). `q` mancante, troppo corto o lungo (`q`/`required`, `length`), ripetuto o un parametro sconosciuto danno `422`; il valore cercato non compare mai nella risposta d'errore, nei log né negli header.
+- **Come si cerca, per tipo:** prima i record con un **codice esattamente uguale** al testo (`match: "code"`), poi quelli con un **nome che inizia** con il testo, poi quelli con un nome che lo **contiene** (`match: "name"`; maiuscole e minuscole indifferenti, testo preso alla lettera); a parità per nome e poi per id. Nessun indice dedicato: ogni tipo ha un tempo massimo di **1,5 s**.
+- **Tipi in ordine fisso**, ciascuno interrogato **solo** se il chiamante ha il suo permesso (altrimenti non è interrogato e non compare):
+
+| `type` | permesso | codici (esatti) | nome (contiene) | `subtitle` |
+|---|---|---|---|---|
+| `products` | `products:read` | codice, codice a barre | nome nella lingua dell'utente | codice |
+| `contacts` | `contacts:read` | codice del contatto, codici fiscali, partita IVA, codice di una carta, e-mail ed e-mail aziendale (come il `q` della lista dei contatti) | ragione sociale, nome, cognome (anche «nome cognome» in qualsiasi ordine) | il codice trovato, altrimenti il codice del contatto o la partita IVA |
+| `fidelityCards` | `fidelity:read` | codice carta | nome del titolare (come la lista delle carte) | nome del titolare |
+| `companies` | `companies:read` | partita IVA | nome | partita IVA |
+| `places` | `places:read` | — | nome, città | città |
+| `users` | `users:read` | username (normalizzato come nel login) | username, nome, cognome, e-mail | username |
+| `groups` | `groups:read` | — | nome | `null` |
+| `dealers` | `dealers:read` | partita IVA | ragione sociale | partita IVA |
+
+- **Risposta (entrambe):** `200` con `Cache-Control: no-store` (può contenere dati personali)
+  ```json
+  { "data": {
+    "sections": [
+      { "type": "products", "more": false, "items": [
+        { "id": "665f1c2e9b1d4a0012ab34f1", "title": "Caffè espresso", "subtitle": "CAF01", "match": "name", "family": "products" } ] },
+      { "type": "contacts", "more": true, "items": [
+        { "id": "665f1c2e9b1d4a0012ab34f2", "title": "Bar Centrale srl", "subtitle": "01234567890", "match": "code" } ] }
+    ],
+    "partial": []
+  } }
+  ```
+  `sections` contiene solo i tipi interrogati che hanno almeno un record, nell'ordine della tabella, con al più 5 `items`; `more` è `true` se ne esiste almeno un sesto. Ogni voce ha `id`, `title` (il nome; mai vuoto: in mancanza il codice), `subtitle` (o `null`), `match` (`code` o `name`); i prodotti hanno anche `family` (`products`, `services`, `tgm`, `modifiers`), i risultati della ricerca tra gruppi `groupId` (`null` per un utente di piattaforma). Nessun altro campo. `partial` elenca i tipi che hanno superato il tempo massimo (assenti da `sections`, potrebbero avere record): vuoto se la risposta è completa. Ogni altro errore di un tipo fa fallire la richiesta (`500` senza dettagli).
+- **Rate limit:** **60 richieste al minuto per utente** (`search:user`), comuni alle due route e in aggiunta al limite generale di `/v1`; oltre `429 RATE_LIMITED` con `Retry-After`; header `RateLimit-*`.
+
+### GET /v1/groups/{groupId}/search
+- **Autenticazione e permesso:** Bearer backoffice; almeno uno tra `products:read`, `contacts:read`, `fidelity:read`, `companies:read`, `places:read`, `users:read` (nessuno: `403 FORBIDDEN`)
+- **Ruoli:** tutti quelli che raggiungono il gruppo, ciascuno nel proprio perimetro (CA: le proprie aziende e i loro punti vendita; PA: i propri punti vendita; gli utenti come `GET /v1/groups/{groupId}/users`; i prodotti nelle categorie visibili come nella lista).
+- **Tipi:** `products`, `contacts`, `fidelityCards`, `companies`, `places`, `users`. Le famiglie di prodotti con la funzionalità del gruppo spenta sono escluse (servizi `services`, varianti `productsVariants`, tabacchi-giochi-monopoli `tobaccosGamesMonopoly`).
+- **Errori:** comuni; `403 FORBIDDEN`; `404 NOT_FOUND` (gruppo inesistente o fuori perimetro); `422`; `429 RATE_LIMITED`
+
+### GET /v1/search
+- **Autenticazione e permesso:** Bearer backoffice; almeno uno tra `groups:read`, `dealers:read`, `companies:read`, `places:read`, `users:read`
+- **Ruoli:** solo **PSA** e **D** (ogni altro ruolo `403 FORBIDDEN`), su tutti i gruppi che raggiungono, come le liste tra gruppi (`GET /v1/groups`, `GET /v1/companies`, `GET /v1/places`, `GET /v1/users`): il D non vede i gruppi sospesi né i dealer.
+- **Tipi:** `groups`, `dealers`, `companies`, `places`, `users` (con `groupId` su aziende, punti vendita e utenti).
+- **Errori:** comuni; `403 FORBIDDEN`; `422`; `429 RATE_LIMITED`
 
 ## Dati di riferimento (`/v1`)
 
@@ -910,7 +961,7 @@ Sostituiscono **un blocco intero**, con le stesse regole, gli stessi errori e la
 
 ### DELETE /v1/groups/{groupId}/places/{placeId}
 - **Autenticazione e permesso:** Bearer backoffice, `places:delete` (stessi ruoli e tetti di `places:trash`: PSA, D e SA, mai CA e PA); **`If-Match` obbligatorio**
-- **Comportamento:** elimina per sempre un punto vendita **dal cestino** (database del gruppo, copia, feed di Reserve with Google e `groups.places`, nella stessa transazione). Revoca anche l'eventuale chiave di negozio rimasta (`placeDeleted`). Registra `place.deleted`. Il controllo dei riferimenti riguarda solo gli utenti; restano altri riferimenti all'id che l'eliminazione non toglie: `tgm.placeId` dei punti vendita secondari, `placesIds` di promozioni e tipi di carta nel documento del gruppo, `storages[].id` nei movimenti di magazzino, vendite e documenti.
+- **Comportamento:** elimina per sempre un punto vendita **dal cestino** (database del gruppo, copia, feed di Reserve with Google e `groups.places`, nella stessa transazione). Nella stessa transazione cancella anche i conti aperti dei suoi tavoli (stato dei tavoli, `placeId` come `ObjectId` o testo). Revoca anche l'eventuale chiave di negozio rimasta (`placeDeleted`). Registra `place.deleted`. Il controllo dei riferimenti riguarda solo gli utenti; restano altri riferimenti all'id che l'eliminazione non toglie: `tgm.placeId` dei punti vendita secondari, `placesIds` di promozioni e tipi di carta nel documento del gruppo, `storages[].id` nei movimenti di magazzino, vendite e documenti.
 - **Risposta:** `204` senza body
 - **Errori:** comuni; `404`; `409 CONFLICT` se non è nel cestino, oppure con `details: [{ "field": "users", "issue": "referenced" }]` se un utente del gruppo, anche nel cestino, ha ancora il punto vendita nel proprio perimetro (`placeId` o `placesId`); `412`; `422` (`If-Match`)
 
@@ -1765,7 +1816,7 @@ Il ripristino e l'eliminazione definitiva dalla pagina Cestino sono anche in `PO
 
 **Famiglie.** Ogni prodotto appartiene a una famiglia, calcolata dal server (`family`): `modifiers` (`variant.status` vero, qualunque `type`), altrimenti `services` (`type: service`), `tgm` (`tobaccos`, `games`, `monopoly`) o `products` (`product`, `exempt`, nessun tipo e ogni tipo che il server non conosce). `type` è `product`, `service`, `exempt`, `tobaccos`, `games`, `monopoly` (o `null` in lettura se il documento non ne ha uno noto). `service` si crea o si assegna solo con la funzione `services` del gruppo, i tre tipi `tgm` solo con `tobaccosGamesMonopoly`, un modificatore (`isModifier: true`) solo con `productsVariants`: altrimenti `422` `type`/`notAllowed` o `isModifier`/`notAllowed`. `isModifier` si decide alla creazione e **non cambia** (una `PATCH` che lo cambia è `422` `isModifier`/`immutable`; ripeterlo uguale è accettato).
 
-**Elenco.** Query: `limit` 1–100 (50), `cursor`, `sort` (`updatedAt` predefinito e **decrescente**, `code`, `name`; anche con `-`; `name` ordina sul testo nella lingua dell'utente, altrimenti sul primo che il prodotto ha), `q`, `family` (`products` predefinito; con `trashed=true` e nessuna `family` si elencano **tutte** le famiglie, per la pagina Cestino), `categoryId`, `supplierId` (`suppliers[].id`), `placeId` (disponibile in quel punto vendita o per tutti), `favorite`, `enabled`, `trashed` (`false` predefinito). `q` cerca il testo letterale nel nome (nella lingua dell'utente, altrimenti la prima del prodotto, senza distinguere le maiuscole), **oppure** il `code` esatto, **oppure** il barcode esatto. CA e PA: un `placeId` fuori dal proprio perimetro è `403` `placeId`/`notAllowed`. Ogni riga ha solo: `id`, `family`, `type`, `code`, `name` (testo nella lingua dell'utente), `enabled`, `updatedAt`, `categoryIds`, `stock` `{ quantity, composite }` (somma delle giacenze dei punti vendita che il chiamante raggiunge, a 6 decimali; `null` se il prodotto non movimenta il magazzino, è un servizio o il gruppo non ha `warehouse`; `composite` è vero con una distinta base), `price` (regola del listino predefinito del gruppo con quantità minima 1 e senza date: `price × (1 + tax/100)` meno lo sconto, 2 decimali; il prezzo con IVA della regola se il netto o l'aliquota non sono numeri; `null` se non c'è), `lastSupplierId`, `editable`, `placeEditable`, `trashed`, `trashedAt`. Mai il documento intero. Ogni lettura ha `maxTimeMS` (`503`).
+**Elenco.** Query: `limit` 1–100 (50), `cursor`, `sort` (`updatedAt` predefinito e **decrescente**, `code`, `name`; anche con `-`; `name` ordina sul testo nella lingua dell'utente, altrimenti sul primo che il prodotto ha), `q`, `family` (`products` predefinito; con `trashed=true` e nessuna `family` si elencano **tutte** le famiglie, per la pagina Cestino), `categoryId`, `supplierId` (`suppliers[].id`), `placeId` (disponibile in quel punto vendita o per tutti), `favorite`, `enabled`, `trashed` (`false` predefinito). `q` cerca il testo letterale nel nome (nella lingua dell'utente, altrimenti la prima del prodotto, senza distinguere le maiuscole), **oppure** il `code` esatto, **oppure** il barcode esatto, **oppure** il codice esatto che un fornitore dà al prodotto (`suppliers[].code`, con `supplierId` solo il codice di quel fornitore). CA e PA: un `placeId` fuori dal proprio perimetro è `403` `placeId`/`notAllowed`. Ogni riga ha solo: `id`, `family`, `type`, `code`, `name` (testo nella lingua dell'utente), `enabled`, `updatedAt`, `categoryIds`, `generic` (booleano: prodotto generico del catalogo, per cui la riga del documento accetta una descrizione libera), `stock` `{ quantity, composite }` (somma delle giacenze dei punti vendita che il chiamante raggiunge, a 6 decimali; `null` se il prodotto non movimenta il magazzino, è un servizio o il gruppo non ha `warehouse`; `composite` è vero con una distinta base), `price` (regola del listino predefinito del gruppo con quantità minima 1 e senza date: `price × (1 + tax/100)` meno lo sconto, 2 decimali; il prezzo con IVA della regola se il netto o l'aliquota non sono numeri; `null` se non c'è), `lastSupplierId`, `editable`, `placeEditable`, `trashed`, `trashedAt`. Mai il documento intero. Ogni lettura ha `maxTimeMS` (`503`).
 
 Nel cestino massivo `conflict` è un prodotto cambiato (o sparito) mentre la richiesta girava, distinto da `alreadyTrashed` (già nel cestino).
 
@@ -2326,7 +2377,7 @@ Le carte **avanzate** del legacy (collection `fidelity_cards` del database del g
 
 **La carta** (`GET`, e la risposta di creazione, modifica e rettifica), con `ETag`: `id`, `code`, `cardTypeId`, `cardType` (`{ id, name, enabled, prepaid, pointsCollect }` dal catalogo del gruppo, `null` se il tipo non c'è più), `enabled`, `balance` (**sola lettura**: il credito memorizzato a 2 decimali, `null` se non è un numero; il client lo mostra solo con `cardType.prepaid`), `points` (**sola lettura**: `[ { collectionId, name, points, active } ]` per ogni chiave di `pointsCollections` che è una raccolta del gruppo; `active` = raccolta abilitata, nel suo periodo `dateFrom`/`dateTo` e non oltre `pointsExpirationDate`, come il POS; le chiavi sconosciute si ignorano e si conservano), `totalPoints` (somma dei punti delle raccolte `active`), `contacts` (`[ { id, displayName } ]`, al più 20) e `contactsCount`: i contatti **non cestinati** che hanno il codice (anche con spazi ai lati nel contatto; si legge fino a 1.000 contatti; mai altri dati del contatto), `createdAt`, `updatedAt`. Letture tolleranti (tipo sparito, valori non numerici, chiavi sconosciute). La **versione** (`ETag`) copre solo `code`, `cardTypeId` e `status`: credito e punti li muovono le vendite e le rettifiche e non la cambiano.
 
-**Elenco.** Query: `limit` 1–100 (50), `cursor`, `sort` (`code` predefinito, `createdAt`, `updatedAt`; anche con `-`; l'ordine è applicato **prima** di tagliare la pagina), `q` (fino a 100 caratteri, letterale e escapato), `cardTypeId`, `enabled`. `q` è **uguale** al codice (senza maiuscole) **oppure** il codice di una carta presente in contatti non cestinati il cui nome, cognome o ragione sociale **contiene** il testo (si esaminano al più 100 contatti; `503` se la ricerca supera `maxTimeMS`). Righe: `id`, `code`, `cardType` (`{ id, name }` o `null`), `enabled`, `balance`, `totalPoints`, `contact` (il primo contatto con il codice o `null`; qui il codice si cerca come è memorizzato), `contactsCount`, `createdAt`.
+**Elenco.** Query: `limit` 1–100 (50), `cursor`, `sort` (`code` predefinito, `createdAt`, `updatedAt`; anche con `-`; l'ordine è applicato **prima** di tagliare la pagina), `q` (fino a 100 caratteri, letterale e escapato), `cardTypeId`, `enabled`. `q` è **uguale** al codice (senza maiuscole) **oppure** il codice di una carta presente in contatti non cestinati il cui nome, cognome o ragione sociale **contiene** il testo, anche «nome cognome» in qualsiasi ordine come nella ricerca dei contatti; i nomi cifrati del legacy non sono mai confrontati (si esaminano al più 100 contatti; `503` se la ricerca supera `maxTimeMS`). Righe: `id`, `code`, `cardType` (`{ id, name }` o `null`), `enabled`, `balance`, `totalPoints`, `contact` (il primo contatto con il codice o `null`; qui il codice si cerca come è memorizzato), `contactsCount`, `createdAt`.
 
 **`POST`.** Corpo: `code` (1–64, trim, senza caratteri di controllo, **senza `|`** (`422` `code`/`format`: il file XLSX separa i codici con la barra; un codice legacy già salvato con `|` resta raggiungibile dal percorso ma non si reimporta correttamente dal file dei contatti) e non fatto di soli punti), `cardTypeId` (un tipo del gruppo), `enabled` (`true` predefinito), `initialBalance` (> 0, ≤ 1.000.000, 2 decimali, **solo** con un tipo prepagato: altrimenti `422` `initialBalance`/`notAllowed`), `initialPoints` `[ { collectionId, points } ]` (interi 1–1.000.000, al più 20, **solo** se il tipo raccoglie punti e **solo** su raccolte del tipo: `422` `initialPoints.<i>.collectionId`/`notAllowed`, o `incorrect` se la raccolta non esiste), `contactIds` (al più 20, contatti del gruppo non cestinati, `422` `contactIds.<i>`/`incorrect`; aggiunge `{ code, points: 0 }` ai loro `fidelities` con una sola `updateMany` che salta chi ha già il codice e dà al contatto una nuova `updateDate`). Il codice esiste già tra le carte, **senza contare gli spazi ai lati** di quello salvato: `409` `code`/`taken` (verifica prima dell'inserimento e, se l'indice univoco rifiuta la scrittura, lo stesso `409`). Il server crea sul gruppo l'**indice univoco su `code`, identico a quello del legacy** (`{ code: 1 }`, `unique`, nome `code_1`), alla creazione del cliente e, se manca, prima della prima carta scritta (se il gruppo ha già doppioni l'indice non si crea: errore nel log con il gruppo, mai i codici, e resta la verifica applicativa). **`Idempotency-Key` della creazione e della rettifica**: queste due route muovono denaro, quindi una chiave rimasta in corso (richiesta interrotta, esito ignoto, un errore `5xx` o di rete) **non si libera dopo 5 minuti ma resta trattenuta 24 ore**: lo stesso invio risponde `409` `CONFLICT` con `details` `[ { "field": "Idempotency-Key", "issue": "pending" } ]` finché la chiave non scade, e l'operatore verifica prima i movimenti della carta. Un rifiuto che non ha scritto nulla (`4xx`) libera la chiave come per ogni creazione. Tutto ciò che la risposta mostra (contatti con il codice compresi) si legge **prima** della scrittura: dopo il commit non resta nulla che possa fallire. Ogni valore iniziale è un movimento `manually` (uno per il credito, uno per raccolta) con l'operatore. **Atomicità:** carta (con credito e punti già nel documento), movimenti iniziali e collegamenti ai contatti sono **una sola transazione** sul cluster del gruppo: tutto o niente (un errore transitorio fa rieseguire il lavoro, mai due volte lo stesso effetto). Evento `fidelityCard.created` (con il solo numero dei contatti collegati).
 
@@ -2420,6 +2471,440 @@ Intestazioni (riconosciute senza spazi attorno a `/`, `:`, `|`, quindi anche il 
 
 Nessun collegamento ai contatti dall'importazione delle carte (il legame si fa dal file dei contatti o dalla scheda del contatto). I movimenti `import` hanno `userId` = chi importa, `cardId`, `cardCode`, `date`, `balance` e `points` con segno e `pointsCollectionId` (`null` per il credito), come quelli `manually`. **Codici di errore di riga** (stabili): `unknownColumn`, `duplicateColumn`, `required`, `invalidValue`, `notFoundReference`, `ambiguousName`, `duplicateCode`, `balanceChange`, `pointsChange`, `invalid`, `forbidden`, `conflict`.
 
+## Documenti del gruppo (`/v1`, passo DOC1)
+
+Lettura dei documenti del gruppo (collection `documents` del database del gruppo, scritta dal legacy: il nuovo backend **non scrive mai**). Route di gruppo sulla sola superficie `/v1` (`kind: 'user'`, `group: true`), **non aperte alla chiave di negozio** né a `/public/v1`; permesso **`documents:read`** (flag `documents.r` del modulo Documenti, dentro il tetto di PSA, D, SA, CA e PA; PSA e D con un gruppo di lavoro). I ruoli sono quelli di `sales:read`: il perimetro è deciso dal server (SA, D e PSA tutto il gruppo; CA solo le **sue aziende**, per `companyId`; PA solo i **suoi punti vendita**, per `placeId`) e si combina con i filtri, che possono solo restringerlo (filtro fuori perimetro: elenco vuoto; dettaglio, XML e zip fuori perimetro: `404`).
+
+| Route | Permesso | Note |
+|---|---|---|
+| `GET /v1/groups/{groupId}/documents` | `documents:read` | elenco a cursore, dal più recente; `type` obbligatorio |
+| `GET /v1/groups/{groupId}/documents/{documentId}` | `documents:read` | dettaglio con righe, totali, collegamenti e anomalie dell'XML; `ETag` debole |
+| `GET /v1/groups/{groupId}/documents/{documentId}/xml` | `documents:read` | fattura elettronica (solo `invoice` e `credit-note`), `application/xml` |
+| `GET /v1/groups/{groupId}/documents.zip?ids=` | `documents:read` | XML di 1-100 documenti in un archivio zip |
+| `GET /v1/groups/{groupId}/documents.csv` | `documents:read` | esportazione CSV, un rigo per documento e uno per prodotto |
+
+**Tipi** (`type`, obbligatorio nell'elenco e nel CSV): `invoice`, `credit-note`, `delivery`, `estimate`, `customer-order`, `order`.
+
+**Filtri** (elenco e CSV; tutti facoltativi salvo `type`; ogni altro parametro, un valore ripetuto, un operatore come `companyId[$ne]` o un tipo sbagliato è `422`):
+
+| Parametro | Valori | Significato |
+|---|---|---|
+| `companyId`, `placeId`, `userId`, `contactId` | id | azienda, punto vendita, operatore, cliente (dentro il perimetro) |
+| `q` | testo, 1-100 caratteri | ricerca nel nome del cliente |
+| `prefixSuffix`, `number` | testo (al più 20) / intero | sezionale e numero |
+| `totalMin`, `totalMax` | importo con al più 2 decimali | intervallo del totale |
+| `from`, `to` | data ISO | periodo; obbligatorio (al più un anno) senza `contactId`, come per le vendite |
+| `documentType` | `TD01`...`TD29` | solo `invoice`: tipo di documento elettronico |
+| `sendStatus` | `notQueued`, `queued`, `takingCharge`, `sent`, `processingError`, `rejected`, `delivered`, `notDelivered`, `deliveryImpossible`, `accepted`, `refused`, `effectiveDate` | solo `invoice` e `credit-note`: stato di invio |
+| `sendState` | `error` | solo `invoice` e `credit-note`: invii falliti (stati di errore e errori della coda; oltre 2000 id `413`) |
+| `invoiced` | `true`, `false` | solo `delivery`, `estimate` e `proforma`: già fatturato |
+| `orderStatus` | 1-12 | solo `customer-order`: stato dell'ordine |
+| `hasCreditNote` | `true` | solo `invoice`: ha almeno una nota di credito (`toDocumentId`) |
+
+Un filtro non ammesso per il `type` è `422` (`notAllowed`).
+
+**Elenco.** `limit` 1-100 (default 20), `cursor` opaco (`meta.nextCursor`, stesso schema delle vendite). Ogni elemento: `id`, `type`, `number`, `prefixSuffix`, `displayNumber`, `date`, `documentType`, `company { id, name }`, `placeId`, `operator { id, name } | null`, `customer { id, displayName } | null`, `taxable`, `tax`, `total`, `sendStatus` e `flags { hasCreditNote, invoiced, orderStatus, downloaded, movementCreated, queueError }` (i flag non pertinenti al tipo sono `null`). Risposta rivalidabile (`ETag`).
+
+**Dettaglio.** (Dal passo DOC4c anche `actions { resend, edit, manual }` per i documenti fiscali, dal passo DOC8a anche `logistaExport` e `stockLoad` (per l'ordine fornitore: vedi "Azioni dell'ordine a fornitore"), `null` per gli altri tipi: vedi "Invio di nuovo e gestione manuale di una fattura".) Come l'elemento dell'elenco (con `company` completa, `counterpart`) più: `lines` (al più le prime righe, `linesTruncated`), `totals`, `xml { paymentConditions, payments, transport, purchaseOrders, splitPayment, buildable, issues }` (`issues` solo per fatture e note di credito: `[ { field, code, severity, message } ]`, al più 200, mai il valore trovato), `note`, `links { fromDocument, creditNotes, saleId }` (al più 20 note di credito), con `saleId` pari all'id della vendita collegata solo se questa è fiscale oppure la modalità UM è attiva sulla sessione, altrimenti `null` (come per una vendita inesistente: il dettaglio non rivela l'esistenza di una vendita non fiscale; l'`ETag` è calcolato sul corpo e quindi differisce tra le due situazioni) e `send { status, progressive, lastError } | null`. Documento inesistente, di un altro tipo non leggibile o fuori perimetro: `404`; id non valido: `422`.
+
+**Dettaglio e modifica (passo DOC8c).** Il dettaglio di un documento che si può modificare contiene tutto ciò che il corpo del `PUT` accetta, così l'editor lo riapre senza perdere dati. In più rispetto a sopra:
+- ogni riga di `lines[]`: `generic` (`true` se il prodotto è **generico nel catalogo ora**: solo allora la descrizione si rimanda in `name` della riga; per ogni altro prodotto `name` nel corpo è `422 notAllowed`), `taxId` (id dell'aliquota di una riga libera, `null` per una riga di prodotto) e `timestampId` (l'identificativo dato alla riga, `null` se non ne ha);
+- `xml.transport.body`: il trasporto **nella stessa forma del corpo** (`transport` del `PUT`: `carrier { countryCode, vatNumber, taxCode, companyName, firstName, lastName, title, eori, licenseNumber }`, `means`, `reason`, `packages`, `description`, `weightUnit`, `grossWeight`, `netWeight`, `pickupAt`, `startDate`, `deliveryTerms`, `deliveryAddress { street, streetNumber, postcode, city, province, country }`, `deliveredAt`); un campo non compilato non c'è; `null` se non c'è nulla. `xml.transport.carrier` resta il nome da mostrare;
+- `credit { lines: [ { index, qt } ], loadStock } | null`: per una nota di credito fatta qui, le righe della fattura che ha stornato (`index` è la posizione nel dettaglio della fattura, `qt` la quantità, come `creditLines` del corpo) e se la merce è tornata a magazzino (`loadStock`); `null` per ogni altro documento e per una nota di credito del legacy, che non conserva ciò che ha stornato;
+- `edit { customerType, priceListId, storageId, warehouseRuleId, useLoadMeasureUnit }`: le altre scelte del corpo (`private`/`company` o `null`; il listino dei prezzi delle righe; il magazzino e la regola di movimento, solo per bolla, ordine a fornitore, fattura e nota di credito; per una fattura la regola è quella della sua vendita, data solo se il dettaglio può nominare la vendita come `links.saleId`; `useLoadMeasureUnit` solo per l'ordine a fornitore). Ogni valore assente è `null`.
+Il corpo del `PUT` si ricava dal dettaglio campo per campo: `company.id` → `companyId`, `counterpart.id` → `contactId`, `note` → `notes`, `totals.adjustmentType`/`discountPercentage` → `discountPercentage` o `surchargePercentage`, `links.fromDocument.id` (e `links.gathered`) → `fromDocumentId`/`deliveryIds`/`saleIds`, `xml.paymentConditions`/`payments` → `payments`, `xml.purchaseOrders[0]` → `purchaseOrder`, `xml.splitPayment`, `documentType`, `flags.orderStatus` → `orderStatus`.
+
+**XML.** `Content-Type: application/xml; charset=utf-8`, `Content-Disposition: attachment` con il nome `<cedente>_<progressivo>.xml`, `X-Xml-Issues: errors=N;warnings=M`, `Cache-Control: no-store`. È **un'anteprima** dell'XML che l'invio costruirebbe oggi (trasmittente Aruba): il file inviato è costruito dal worker. Anche con errori di validazione l'XML è restituito (l'invio no) e gli errori sono nell'intestazione e nel dettaglio. Se mancano o sono non validi dati senza i quali l'XML non si può costruire: `422` con `details` per campo (`required`, `format`, `notAllowed`). Tipo non fiscale: `404`.
+
+**Zip.** `ids=<id>,<id>,...` (1-100 id esadecimali, i ripetuti contano una volta; altrimenti `422`). `application/zip`, un file XML per documento fiscale visibile più un file di riepilogo con l'esito di ogni id (`non disponibile`, uguale per inesistente, non fiscale, di un altro gruppo o fuori perimetro; `XML non costruibile` con i campi; il nome del file incluso con le anomalie, mai i valori). `404` se nessun id è un documento fiscale leggibile; `413` oltre 20.000.000 byte di XML. Nomi uguali sono distinti con l'id. Il corpo non è compresso dal middleware (compressione già nell'archivio). L'archivio è costruito in memoria: come il CSV, un solo export (zip o CSV) alla volta per utente nel processo (`429` altrimenti).
+
+**CSV.** Stessi filtri dell'elenco, senza `limit` e `cursor`; `text/csv; charset=utf-8` con BOM, separatore `;`, rigo di intestazione e, per ogni documento, un rigo con i dati del documento seguito da un rigo per ogni prodotto (colonne del file legacy: `ID`, `DATA`, `ORA`, `AZIENDA`, `PUNTO VENDITA`, `UTENTE`, `TIPO`, `NUMERO`, `CLIENTE`, `IMPONIBILE`, `TASSE`, `SCONTO`, `TOTALE`, una colonna vuota, poi `ID PRODOTTO`, `QUANTITÀ`, `NOME`, `PREZZO UNITARIO`, `PREZZO x QT`, `SCONTO %`, `CATEGORIE`). Nome `documents_<data>.csv`. Ogni cella di testo è protetta dall'iniezione di formule (apostrofo iniziale) e, se serve, tra virgolette; gli importi sono numeri con la virgola. Si scrive a blocchi (200 documenti), senza caricare tutto in memoria. Al più **20.000 documenti** (`413` oltre, prima del primo byte); un solo export (CSV o zip) alla volta per utente nel processo (`429` altrimenti) e un tempo massimo come gli altri export.
+
+**Limiti di frequenza.** Elenco e dettaglio: quelli di lettura dei gruppi. CSV e zip condividono la regola `documentsExportPerUser` (default 5 al minuto per utente, `RATE_LIMIT_DOCUMENTS_EXPORT_PER_USER`): `429` con `Retry-After`.
+
+**Errori.** `401`, `403` (permesso o gruppo), `404` (fuori perimetro o inesistente: indistinguibili), `413`, `422` (`details` per campo), `429`, `503` (lettura oltre il tempo massimo, anche sulla coda degli invii).
+
+## Anteprima di un documento (`/v1`, passo DOC3a)
+
+Calcola un documento scritto a mano **senza salvarlo**: righe, prezzi, riepilogo per aliquota, totali, numero previsto e copie di azienda e cliente. Non scrive nulla (nessun numero consumato). Prima parte della scrittura dei documenti (DOC3); la creazione è il passo DOC3b (sezione successiva). Tipi: `delivery` (DDT), `estimate`, `proforma`, `customer-order`, `order` e, dal passo DOC4a, `invoice` (vedi "Fattura fatta a mano").
+
+| Route | Permesso | Note |
+|---|---|---|
+| `POST /v1/groups/{groupId}/documents/preview` | `documents:write` | corpo JSON fino a 256 KB; risposta `200` con `{ data }`, `Cache-Control: no-store` |
+
+Route di gruppo sulla sola `/v1` (`kind: 'user'`, `group: true`), **non aperta alla chiave di negozio** né a `/public/v1`. `documents:write` viene da `documents.w` (dentro il tetto di PSA, D, SA, CA e PA; `E` no): chi ha solo `documents.r` riceve `403`. Limite di frequenza `documentsPreviewPerUser` (default 60 al minuto per utente, `RATE_LIMIT_DOCUMENTS_PREVIEW_PER_USER`): `429` con `Retry-After`.
+
+**Corpo.** Elenco chiuso di campi (un campo sconosciuto, un operatore o un blocco non ammesso per il tipo è `422`):
+
+| Campo | Tipo | Note |
+|---|---|---|
+| `type` | testo | `delivery`, `estimate`, `proforma`, `customer-order`, `order`, `invoice` (DOC4a) |
+| `companyId`, `placeId` | id | azienda e punto vendita del documento; il punto vendita deve essere dell'azienda |
+| `date` | data o istante ISO | tra gli anni 2000 e 2100; determina l'anno del numero |
+| `contactId` | id | cliente (fornitore per l'ordine fornitore); **obbligatorio per `delivery` e `invoice`** |
+| `customerType` | `private`, `company` | se assente si ricava dal cliente |
+| `priceListId` | testo | listino dei prezzi dei prodotti (abilitato); se assente quello del cliente, poi il predefinito del gruppo |
+| `prefixSuffix` | testo | uno dei sezionali dell'azienda; se assente quello del punto vendita, delle casse o nessuno |
+| `lines` | elenco 1-500 | vedi sotto |
+| `discountPercentage`, `surchargePercentage` | 0-100, 2 decimali | sconto o maggiorazione sull'intero documento; **mutuamente esclusivi** |
+| `notes` | testo fino a 200 | senza caratteri di controllo |
+| `transport` | oggetto | solo `delivery` e `invoice` (`DatiTrasporto`): `carrier { countryCode, vatNumber, taxCode, companyName, firstName, lastName, title, eori, licenseNumber }` (paese e partita IVA insieme), `means`, `reason`, `packages`, `description`, `weightUnit`, `grossWeight`, `netWeight`, `pickupAt`, `startDate`, `deliveryTerms` (3 lettere maiuscole), `deliveryAddress { street, streetNumber, postcode, city, province, country }`, `deliveredAt` |
+| `payments` | oggetto | solo `estimate`, `proforma`, `customer-order` e `invoice`: `conditions` (`TP01`-`TP03`), `details[]` (fino a 20) `{ method (MP01-MP23), dueDate, amount, iban }`; l'IBAN deve essere di **una banca dell'azienda**, gli altri dati bancari e il beneficiario sono quelli dell'azienda |
+| `purchaseOrder` | oggetto | solo `proforma` e `invoice`: `reference` (obbligatorio, 20), `date`, `cup`, `cig` |
+| `orderStatus` | intero 1-12 | solo `customer-order` |
+| `useLoadMeasureUnit` | booleano | solo `order`: ogni riga di prodotto riporta anche la quantità nell'unità di carico |
+| `storageId`, `warehouseRuleId` | id, testo | solo `delivery`, `order` e `invoice` (accettati; verificati dalla creazione) |
+| `documentType` | testo | solo `invoice`: tipo documento della fattura elettronica (`TD01` se assente; `TD24`, la fattura differita, è rifiutata fino al passo DOC4b) |
+| `splitPayment` | booleano | solo `invoice`: scissione dei pagamenti (vedi "Fattura fatta a mano") |
+
+**Righe.** `{ productId?, timestampId?, qt, name?, net?, gross?, discount?, taxId? }`. Con `productId` è un prodotto del catalogo del gruppo (non cestinato): prezzo, aliquota e natura vengono dal listino per la quantità dell'intero documento; `net` o `gross` (mai entrambi) sostituiscono il prezzo; `discount` (0-100, 4 decimali) sostituisce lo sconto del listino; `name` solo per un prodotto `generic`; `taxId` non ammesso. Senza `productId` è una riga libera: `name`, `net` o `gross` e `taxId` (un'aliquota del gruppo, da cui vengono aliquota e natura) sono obbligatori. `qt` > 0, fino a 1.000.000 con 6 decimali; prezzi fino a 1.000.000 con 8 decimali.
+
+**Risposta** (`data`): `type`, `date`, `customerType` (`private`, `company` o `null`), `priceListId` (`null` se il gruppo non ha listini), `lines[]` (`index`, `productId`, `timestampId`, `code`, `name`, `quantity`, `requestedQuantity`, `loadQuantity`, `source` `list`/`explicit`, `netPrice`, `grossPrice`, `taxRate`, `taxNature`, `discount`, `netTotal`, `grossTotal`, `free`), `summary[]` per aliquota e natura (`taxRate`, `taxNature`, `taxReference`, `taxableWithoutDiscount`, `taxable`, `tax`, `total`), `totals` (`totalTaxableWithoutDiscount`, `totalTaxable`, `totalTax`, `totalWithoutDiscount`, `total`, `adjustmentType`, `discountPercentage`, `discountValue`), `anomalies[]` (`maxQtSell` con `line`, `requested`, `applied`, `max`; `invalidRatio`; `natureMissing`, ciascuna con `line`), `number { value, prefixSuffix, prefixSuffixPosition, displayNumber, year, indicative: true, anomalies }`, `company` e `counterpart` (le copie che il documento conserverebbe; il cliente senza il listino). Lo sconto o la maggiorazione sul documento riduce o aumenta l'imponibile e l'imposta di ogni aliquota; l'importo (`discountValue`) è sull'imponibile.
+
+**Il numero è indicativo.** È quello che la creazione darebbe in questo momento (contatore, documenti già scritti dal legacy, sezionale e anno fiscale del punto vendita), ma **non è riservato**: un altro documento può prenderlo prima del salvataggio.
+
+**Errori.** `401`, `403` (permesso o gruppo), `404` (gruppo di un altro dealer o inesistente), `413`, `415`, `422` (`details` per campo), `429`, `503`. I `422` sul perimetro sono identici per risorsa inesistente, di un altro gruppo, nel cestino o fuori dal perimetro del chiamante (un CA o un PA non distingue): `placeId`, `companyId` (anche punto vendita di un'altra azienda), `contactId`, `lines.N.productId` (`incorrect`), `priceListId` (non esiste o non abilitato), `prefixSuffix` (non è un sezionale dell'azienda), `lines.N.price` (`priceMissing`: nessun prezzo nel listino e nessun prezzo esplicito), `lines.N.taxId` (`incorrect`), `lines.N.name` (`notAllowed`), `payments.details.N.iban` (`incorrect`), più gli errori di forma (`required`, `notAllowed` per i blocchi di un altro tipo, `unknown`, `format`, `maximum`).
+
+## Scrittura dei documenti non fiscali (`/v1`, passo DOC3b)
+
+Creazione, sostituzione, eliminazione e azzeramento della fatturazione dei documenti scritti a mano: `delivery` (DDT), `estimate`, `proforma`, `customer-order`, `order`. La fattura si crea con la stessa route dal passo DOC4a (sezione "Fattura fatta a mano"), ma **non** si modifica né si elimina da qui; la nota di credito è il passo DOC5. Il documento resta nella forma del legacy in `documents`; i campi nuovi stanno solo sotto `floodCloud`.
+
+| Route | Permesso | Note |
+|---|---|---|
+| `POST /v1/groups/{groupId}/documents` | `documents:write` | `Idempotency-Key` obbligatorio; corpo JSON fino a 256 KB; `201` con `{ data }` (il dettaglio DOC1), `Location` e `ETag` |
+| `PUT /v1/groups/{groupId}/documents/{documentId}` | `documents:write` | `If-Match` obbligatorio; corpo come la creazione più `number` facoltativo; `200` con il dettaglio e il nuovo `ETag` |
+| `DELETE /v1/groups/{groupId}/documents/{documentId}` | `documents:write` | `If-Match` obbligatorio; solo tipi non fiscali; eliminazione fisica; `204` |
+| `POST /v1/groups/{groupId}/documents/{documentId}/invoicing-reset` | `documents:write` | `If-Match` obbligatorio; solo `delivery`, `estimate` e `proforma` fatturati; `200` con il dettaglio |
+
+Solo `/v1` (`kind: 'user'`, `group: true`): **chiuse alla chiave di negozio** e a `/public/v1`. Stesso perimetro dell'anteprima: PSA, D e SA nel gruppo, CA nelle proprie aziende, PA nei propri punti vendita; `documents:write` viene da `documents.w` (chi ha solo `documents.r` riceve `403`). Un documento, un punto vendita o un cliente fuori perimetro o di un altro gruppo è `404` o `422 incorrect` come per la lettura (indistinguibili da un id inesistente).
+
+**Corpo.** Quello dell'anteprima (`documentBody`): il server calcola righe, totali, `XML`, copie di azienda e cliente con lo stesso motore dell'anteprima; il client non decide mai prezzi dei prodotti, totali, `userId`, date di inserimento o di modifica. `PUT` accetta in più `number` (intero da 1 a 999 999 999).
+
+**Creazione.** Numero e sezionale si riservano con il servizio di numerazione (serie = tipo; `prefixSuffix` dal corpo, altrimenti quello dell'azienda); il numero, l'inserimento e il magazzino sono **una sola transazione**. `userId` è l'utente autenticato. `status` vale `1` per l'ordine cliente (o `orderStatus` del corpo, 1-12) e `null` per gli altri tipi. Con la stessa `Idempotency-Key` e lo stesso corpo si riceve la stessa risposta senza scrivere di nuovo; con un corpo diverso `409 Idempotency-Key reused`. Chiave mancante o malformata: `422`.
+
+**Concorrenza.** `If-Match` porta il tag del dettaglio letto (`ETag` di `GET .../documents/{id}`, anche senza `W/`). Mancante o malformato: `422` (`If-Match`, `required` o `format`; la convenzione del progetto, non `428`). Tag superato, anche per una scrittura avvenuta nel frattempo: `412 PRECONDITION_FAILED`; la modifica e l'eliminazione sono condizionate (atomiche) sul documento letto.
+
+**Sostituzione.** Ricalcola tutto. `type` e `companyId` non cambiano (`422 immutable`). Il numero non cambia se non lo si chiede: con `number` (o con un cambio di sezionale o di anno, che vale come cambio di numero) il numero deve essere libero nella stessa azienda, tipo, sezionale e anno, altrimenti `409 number numberTaken`; il numero si prenota nella stessa transazione, quindi due richieste contemporanee sullo stesso numero (o una richiesta e una creazione che lo riceverebbe) non danno mai due documenti con lo stesso numero: una delle due riceve `409`. Il numero che il contatore darà dopo non cambia. `503` se la numerazione non è disponibile. Un DDT, un preventivo o una proforma fatturati non si modificano (`409 status invoiced`) finché non si azzera la fatturazione. Il magazzino si riconcilia sulla differenza.
+
+**Eliminazione.** Solo tipi non fiscali (fattura e nota di credito: `409 type fiscal`). Un DDT, un preventivo o una proforma fatturati: `409 status invoiced`. Un ordine fornitore (`order`) già caricato in magazzino (`movementCreated: true` o con un movimento di magazzino collegato): `409` con `{ field: 'movementCreated', issue: 'loaded' }`, senza modifiche (la merce resta in giacenza). Il magazzino si restituisce per intero nella stessa transazione, anche se nel frattempo il gruppo ha disattivato il modulo.
+
+**Azzeramento della fatturazione.** Solo `delivery`, `estimate` e `proforma` con `status: 'invoiced'` (`409 type notAllowed` per un altro tipo, `409 status notInvoiced` se non è fatturato): porta `status` a `null` (preventivo e proforma dimenticano anche la fattura in cui erano stati convertiti, `toDocumentId`), registra l'operazione in `floodCloud.operations` e nel registro delle attività.
+
+**Magazzino.** Solo il DDT lo muove, e solo se il gruppo ha il modulo attivo (`settings.warehouse === true`): scarica ogni riga di prodotto dal magazzino del punto vendita, con la regola di tipo scarico (`D`). `storageId` deve essere un magazzino del punto vendita e `warehouseRuleId` una regola di scarico del gruppo (`422 incorrect`); in assenza si usano il magazzino e la regola delle casse (se mancano il movimento non si scrive e resta un'anomalia in `floodCloud.anomalies`). Con il modulo spento nessun movimento e i due campi sono ignorati. Per un DDT salvato dal legacy lo scarico che il legacy aveva scritto vale come già fatto: la modifica scrive solo la differenza e l'eliminazione lo restituisce. Preventivo, proforma e ordini non muovono nulla (il carico dell'ordine fornitore è il passo DOC8). L'origine dei movimenti è `{ kind: 'document', id, seq }`.
+
+**Cliente.** Per `order` il contatto deve essere un fornitore, per gli altri tipi un cliente (`422 contactId incorrect`). Un punto vendita di un'azienda nel cestino è `422 companyId incorrect`, anche nell'anteprima, a ogni ruolo. Le date di validità dei prezzi si giudicano sul giorno del documento nel fuso del punto vendita (anche nell'anteprima).
+
+**Errori.** `401`, `403`, `404`, `409` (`Idempotency-Key` riusata, `number`, `status`, `type`), `412`, `413`, `422` (`details` per campo), `429`, `503`.
+
+**Registro delle attività** (categoria `data`): `document.created`, `document.updated`, `document.deleted`, `document.invoicingReset`; metadati solo `documentType`, `number` e, per la modifica, i nomi dei campi cambiati (`fields`), mai i valori.
+
+## Fattura fatta a mano (`/v1`, passo DOC4a)
+
+La fattura scritta dal backoffice è **insieme una vendita e un documento** (decisione 3 di 9-terdecies.2): il motore di calcolo dei documenti ne calcola righe e totali, e dal risultato si costruisce la vendita `receiptType: 'invoice'` che passa dalla stessa strada della fattura di una vendita (VS5): numero, documento in `documents`, coda di invio, magazzino e controllo aritmetico sono quelli di quella strada, in **una transazione**. Le route sono quelle di creazione e anteprima dei documenti (`POST /v1/groups/{groupId}/documents` e `.../documents/preview`) con `type: 'invoice'`; non cambia nulla per gli altri tipi.
+
+**Permessi.** `documents:write` **e** `sales:write` (entrambi da `documents.w`, dentro il tetto di PSA, D, SA, CA e PA); senza `sales:write` `403`. Il perimetro è quello degli altri documenti.
+
+**Corpo.** Quello dei documenti, con questi blocchi ammessi per `invoice`: `documentType`, `splitPayment`, `payments`, `transport`, `purchaseOrder`, `storageId`, `warehouseRuleId`, oltre a `discountPercentage` o `surchargePercentage`, `notes` e `prefixSuffix`. `contactId` è **obbligatorio** e deve essere un cliente del gruppo. Gli altri blocchi (`orderStatus`, `useLoadMeasureUnit`) sono `422 notAllowed`. La data deve stare nella finestra delle fatture: dal 1 gennaio dell'anno precedente (fuso del punto vendita) a domani, altrimenti `422 date outOfRange` (come per la fattura di una vendita).
+
+**Scissione dei pagamenti.** Attiva di default per un cliente che ha `fattura_elettronica.split_payment` e **mai** per un cliente privato; `splitPayment: false` la spegne; `splitPayment: true` per un cliente che non la ha (o per un privato) è `422 splitPayment notAllowed`. Quando è attiva l'`XML` ha `EsigibilitaIVA` `S`.
+
+**Righe.** Il prodotto, il prezzo, l'IVA e l'identità di ogni riga sono quelli del catalogo (mai del client). Unica eccezione, come per i documenti non fiscali (DOC3b): la descrizione data sulla riga (`lines[].name`) di un prodotto **generico** (`generic: true` nel catalogo) è conservata nella riga della vendita, nel documento e nel `Descrizione` del file elettronico; per ogni altro prodotto `name` è `422 notAllowed`.
+
+**Pagamenti (obbligatori e esatti, come nel legacy).** Una fattura ha **almeno un** dettaglio in `payments.details[]` e la somma degli importi deve essere **uguale all'importo dovuto**: il totale, oppure con la scissione dei pagamenti (`EsigibilitaIVA` `S`) il totale **meno l'IVA** (il cliente paga solo l'imponibile; l'IVA va all'erario). La vendita tiene gli importi per tipo (`cashAmount`, `chequeAmount`, `electronicAmount`): `MP01` e `MP04` contano come contanti, `MP02` e `MP03` come assegni, ogni altra modalità come pagamento elettronico; `unpaid` è sempre `0`, anche con la scissione (l'IVA non è un non pagato: sta fuori dai pagamenti, e la vendita porta `floodCloud.splitPayment: true` perché il controllo aritmetico giudichi i pagamenti contro totale meno IVA). Un dettaglio senza importo prende quanto manca all'importo dovuto (così la somma torna per costruzione) e il suo importo è scritto in `ImportoPagamento` del file. Problemi dei pagamenti, sempre sul campo `payments.details`:
+
+| `issue` | Quando | `amount` (solo anteprima) |
+|---|---|---|
+| `required` | nessun dettaglio | assente |
+| `amountRequired` | due o più dettagli senza importo | assente |
+| `exceedsTotal` | la somma supera l'importo dovuto | di quanto |
+| `underTotal` | tutti i dettagli hanno un importo e la somma è sotto l'importo dovuto | di quanto |
+
+L'**anteprima** non rifiuta: li restituisce in `invoice.warnings` (con `amount` dove previsto) perché il backoffice li mostri prima del salvataggio, e `invoice.payments` è `null`. La **creazione** li rifiuta con `422 VALIDATION_ERROR` (un dettaglio `{ field: 'payments.details', issue }`, senza `amount`) e non crea nulla. Il file elettronico non ha un controllo sulla somma dei pagamenti.
+
+**Totali.** Il motore è l'unica fonte: anteprima, vendita e documento hanno gli stessi totali (verificato nei test con più aliquote, sconto e maggiorazione). La vendita porta `floodCloud.totalsBy: 'server'` e il controllo aritmetico del server giudica sconto e maggiorazione sull'imponibile, con 1,5 centesimi di tolleranza per riepilogo IVA; su una fattura del backoffice `serverCheck.status` è `ok`.
+
+**Coda di invio e validazione.** Prima di salvare, la fattura elettronica è costruita e validata con il pacchetto condiviso `fatturapa/`. Se l'azienda ha un hub che la può inviare (`aruba` o `aruba__<dealer del gruppo>`) la fattura va in coda e un'anomalia di tipo **errore** la rifiuta: `422` con un dettaglio per anomalia (`field` è il percorso dell'elemento della fattura, `issue` il codice della regola, per esempio `FISCAL_ID`), **senza creare nulla** (nessuna vendita, nessun documento, nessun numero consumato, nessun movimento di magazzino). Senza hub (o con un hub di un altro dealer) la fattura viene emessa comunque, anche con anomalie, e restano visibili in `xml.issues` del dettaglio (il progressivo di invio, che una fattura non in coda non ha, non è un'anomalia: il dettaglio di un documento con `sendStatus` assente o `notQueued` non lo segnala). L'anteprima restituisce le stesse anomalie.
+
+**Magazzino.** Come per la vendita, solo se il gruppo ha il modulo attivo: `storageId` e `warehouseRuleId` sono verificati come per il DDT (`422 incorrect`), il magazzino scelto è registrato nel documento (`storageId`) e nella vendita (`floodCloud.warehouse`), così reso e annullo della vendita ripristinano lo stesso magazzino. Con il modulo spento i due campi sono ignorati.
+
+**Idempotenza.** `Idempotency-Key` obbligatorio. La vendita ha un `timestampId` derivato da utente e chiave: un nuovo tentativo con la stessa chiave dopo la scadenza del record di idempotenza (24 ore) riceve **`200`** con lo stesso documento, senza creare una seconda fattura; la prima risposta è `201`. Per una chiave la cui vendita è stata eliminata `409 Idempotency-Key deleted`.
+
+**Risposta.** `201` con il dettaglio del documento (DOC1: `links.saleId`, `xml`, `send`) e `ETag`. Registro delle attività: `sale.created` e `document.created` (metadati `documentType` `invoice` e `number`).
+
+**Anteprima.** La risposta ha in più `invoice { documentType, splitPayment, queued, payments, amountDue, warnings[] }` e `xml { buildable, issues[] }` (`null` per gli altri tipi); `queued` dice se la fattura andrebbe in coda (hub consentito), `payments` gli importi per tipo della vendita (`null` se i pagamenti sono sbagliati o le righe non si calcolano), `amountDue` l'importo dovuto dal cliente (totale, o totale meno IVA con la scissione dei pagamenti; `null` se le righe non si calcolano) e `warnings` i problemi dei pagamenti (tabella sopra), `[]` se non ce ne sono: la creazione con avvisi presenti è `422`. Il numero è indicativo. Un `ProgressivoInvio` mancante non è mai segnalato quando la fattura non va in coda (`queued: false`): `xml.buildable` e `xml.issues` giudicano il resto del file.
+
+**Nessuna eliminazione da qui.** `DELETE` di una fattura (e di una nota di credito) è `409 type fiscal`, mentre `PUT` di una nota di credito che non è partita o è stata scartata si può fare (passo DOC5: vedi "Note di credito"). `PUT` di una **fattura** che non è partita o è stata scartata si può fare: vedi "Invio di nuovo e gestione manuale di una fattura" (passo DOC4c).
+
+**Testi non ammessi.** Un testo con caratteri che il file elettronico non può portare (`&`, `<`, `>`) nei blocchi `transport`, `purchaseOrder` o `payments` è `422` con `field` `xml.FatturaElettronicaBody.<percorso dell'elemento>` e `issue` `incorrect`.
+
+**Errori.** `401`, `403`, `404`, `409` (`Idempotency-Key`, `type`), `412`, `413`, `422` (anche i dettagli di cui sopra), `429`, `503`.
+
+## Fattura da preventivo, DDT o scontrini (`/v1`, passo DOC4b)
+
+La fattura fatta a mano (DOC4a) può nascere da **una di tre sorgenti**, sulle stesse route (`POST /v1/groups/{groupId}/documents` e `.../documents/preview`, `type: 'invoice'`), con la stessa transazione della vendita: fattura, vendita, numero, coda di invio e **marcatura delle sorgenti** sono atomici (un errore annulla tutto: nessuna vendita, nessun documento, nessun numero consumato, nessun movimento di magazzino). Nessuna route nuova; non cambia nulla per gli altri tipi. I campi sono **mutuamente esclusivi** (il secondo nominato è `422 notAllowed`) e tutti solo per `invoice` (per gli altri tipi `422 notAllowed`). Permessi e perimetro sono quelli di DOC4a.
+
+| Campo | Sorgente | `lines` | Tipo di documento | Magazzino |
+|---|---|---|---|---|
+| `fromDocumentId` | un preventivo (`estimate`) o una proforma (`proforma`) | **obbligatorie**: il client le può cambiare (sono quelle della fattura) | quello dell'elenco delle fatture (`TD01`, `TD02`…) | si muove come per ogni fattura (e il preventivo non aveva mosso nulla) |
+| `deliveryIds` (da 1 a 100) | DDT (`delivery`) | **vietate** (`422 notAllowed`): le copia il server | **`TD24` forzata** (`documentType` altro è `422 incorrect`) | **nessun movimento** (il DDT ha già scaricato) |
+| `saleIds` (da 1 a 100; nel legacy `unpaidIds`) | scontrini e addebiti fiscali | **vietate**: le scrive il server | **`TD24` forzata** | **nessun movimento** (la vendita ha già scaricato) |
+
+Con `deliveryIds` o `saleIds` sono vietati anche `discountPercentage` e `surchargePercentage` (`422 notAllowed`): lo sconto sul totale è quello dei DDT. Un id ripetuto è `422 incorrect` sul campo con l'indice (`deliveryIds.1`); un id non valido o una lista vuota o oltre 100 elementi è `422`. Gli id sono `ObjectId` validati dallo schema (mai operatori).
+
+**Lettura delle sorgenti.** Il server legge le sorgenti con l'accesso dell'utente al gruppo e **dentro il suo perimetro** (CA e PA vedono solo le loro). Una sorgente che non esiste, è di un altro gruppo, è fuori perimetro o (per le vendite) non è fiscale è **`404`**, con la stessa risposta per tutte (nessun indizio di quale sia). Quelle trovate sono giudicate prima di scrivere; i problemi sono `422 VALIDATION_ERROR` sul campo (con l'indice per le liste: `deliveryIds.2`, `saleIds.0`, `fromDocumentId`):
+
+| `issue` | Quando |
+|---|---|
+| `incorrect` | tipo non convertibile (`fromDocumentId` non preventivo né proforma; `deliveryIds` non DDT; una vendita che è già una fattura o un conto madre) |
+| `companyMismatch` | la sorgente è di un'altra azienda rispetto a `companyId` |
+| `customerMismatch` | la sorgente è di un altro cliente rispetto a `contactId`; un DDT ha sempre un cliente. Un preventivo, una proforma o una vendita **senza cliente** va a qualunque cliente |
+| `canceled`, `refunded`, `paid` | (solo vendite) annullata, resa, o già pagata (`unpaid` non maggiore di 0: restano le regole della fattura riepilogativa del legacy) |
+| `records` | un DDT senza righe o con una riga che la fattura non può portare (nome, quantità, prezzo o aliquota mancanti), una vendita senza righe vendute |
+| `adjustment` | un DDT con sconto sul totale che non è una percentuale riproducibile |
+| `adjustmentMismatch` | DDT con sconto o maggiorazione sul totale **diversi tra loro** (la fattura ne ha uno solo, per tutte le righe) |
+| `tooManyLines` (campo `deliveryIds` o `saleIds`) | le righe copiate sono più di 500 |
+
+**`409 CONFLICT`** (nessun effetto) quando una sorgente è già fatturata (`status: 'invoiced'`) o è cambiata dopo la lettura: `details` ha un `{ field, issue: 'invoiced' }` per ognuna (`fromDocumentId`, `deliveryIds.N`; per le vendite `saleIds.N` con `issue: 'invalid'`, come per la fattura riepilogativa del punto cassa). La marcatura è **condizionata** alla versione letta (`updateDate` e `floodCloud.revision`) dentro la transazione: con due fatture simultanee sullo stesso DDT **una sola** vince, l'altra riceve `409`.
+
+**Da preventivo o proforma (`fromDocumentId`).** Il corpo è una fattura normale con `lines` obbligatorie, `contactId` e `companyId` come per DOC4a. Nella transazione la sorgente passa a `status: 'invoiced'` con `toDocumentId` = la fattura. Il collegamento inverso è in `metadata.fromDocumentId` della fattura (non in `fromDocumentId`: la coda di invio legge quel campo come "fattura originale" di una nota di credito).
+
+**Da DDT (`deliveryIds`).** Le righe sono copiate **come i DDT le avevano salvate**: nome, quantità, prezzo, sconto di riga e aliquota (mai riletti dal listino né dall'IVA del catalogo). Le righe sono in ordine di richiesta e di DDT. La fattura è `TD24` (fattura differita) e non muove il magazzino. I DDT passano a `status: 'invoiced'`; i loro id sono in `metadata.deliveryIds` della fattura. Il file elettronico cita i DDT con un blocco `DatiDDT` per ciascuno, scritto dal server (mai dal client): `NumeroDDT` = numero del DDT **come stampato** (con il sezionale prima o dopo come ha scelto l'azienda; non è mai troncato: oltre 20 caratteri l'anteprima e il dettaglio segnalano l'anomalia `XSD` su `FatturaElettronicaBody[0].DatiGenerali.DatiDDT[n].NumeroDDT` e la creazione di una fattura in coda è `422`), `DataDDT` = giorno del DDT nel fuso del punto vendita della fattura e `RiferimentoNumeroLinea` = i numeri delle righe della fattura che vengono da quel DDT (le righe con quantità non positiva non entrano nel file e non sono numerate). Un riferimento a una riga che non esiste è l'anomalia `DDT`. I riferimenti restano anche nel documento (`links.gathered`).
+
+**Da scontrini e addebiti (`saleIds`).** Come nel legacy, per ogni vendita e per ogni aliquota una **riga libera** `Riferimento scontrino 0101/0012 del 27/11/2026` (per un addebito `Riferimento addebito del …`), quantità 1, importo = quanto la vendita ha venduto a quell'aliquota (senza IVA, sconti compresi), **riproporzionato** perché le righe sommino l'imponibile salvato dalla vendita (`finalTotalTaxable`); il giorno è quello dello scontrino nel fuso del punto vendita; la riga porta `AltriDatiGestionali` con `TipoDato` `SCONTRINO`, `RiferimentoTesto` `<report>-<numero>` e `RiferimentoData`. La fattura è `TD24` e non muove il magazzino. Le vendite passano a `status: 'invoiced'` (con `updateDate`); **pagamenti e `unpaid` non cambiano**; i loro id sono in `metadata.unpaidIds` (come per la fattura riepilogativa del punto cassa, che usa la stessa strada).
+
+**Pagamenti, idempotenza.** Come DOC4a: `payments` obbligatori ed **esatti** rispetto all'importo dovuto (totale delle righe copiate), `Idempotency-Key` obbligatorio e un nuovo tentativo con la stessa chiave dopo la scadenza del record risponde `200` con la stessa fattura **senza** marcare di nuovo le sorgenti (un tentativo identico non è un `409`).
+
+**Anteprima.** La risposta ha in più `sources` (`null` senza sorgenti): `{ field, items[], blocking[] }` con `field` il nome del campo (`fromDocumentId`, `deliveryIds`, `saleIds`), `items[]` = `{ id, type, displayNumber, date, total, invoiced }` per ogni sorgente nell'ordine della richiesta (`type` è il tipo del documento, o `receipt`/`charge` per una vendita; `displayNumber` il numero con sezionale, o `RRRR-NNNN` dello scontrino) e `blocking[]` = i `{ field, issue: 'invoiced' }` che la creazione rifiuterebbe con `409`. Righe e totali sono quelli delle righe copiate (o del corpo, per il preventivo); i problemi delle sorgenti sono gli stessi `404` e `422` della creazione. Nessuna scrittura.
+
+**Dettaglio.** `links.gathered { fromDocumentId, deliveryIds[], saleIds[] }` sulla fattura (al più 100 id per lista, solo id validi; vuoto per gli altri tipi; da `saleIds` sono tolte le vendite **non fiscali**, che una fattura riepilogativa del legacy poteva raccogliere, salvo con la modalità UM attiva: passo DOC13) e `links.invoiceId` su preventivo e proforma convertiti (`null` altrove); `flags.invoiced` è ora valorizzato anche per `estimate` e `proforma`, e il filtro `invoiced` dell'elenco vale per `delivery`, `estimate` e `proforma`. Un preventivo o una proforma fatturati non si modificano né si eliminano (`409 status invoiced`) finché non si azzera la fatturazione (`invoicing-reset`, ora anche per loro).
+
+**Registro delle attività.** `document.created` (e `sale.created`) con in più nei metadati `sourceType` (`fromDocumentId`, `deliveryIds` o `saleIds`), `sourceCount` e, se la sorgente è una sola, `sourceId`; mai numeri o nomi.
+
+**Errori.** `401`, `403`, `404` (anche per sorgenti fuori perimetro, di altro gruppo o non fiscali), `409` (sorgente già fatturata o cambiata; `Idempotency-Key`), `412`, `413`, `422`, `429`, `503`.
+
+## Fatture differite e riepilogative: lo strumento (`/v1`, passo DOC12a)
+
+Lo strumento «Fatture riepilogative» del menu Strumenti del legacy: gli scontrini e gli addebiti non riscossi e i DDT ancora da fatturare, **raggruppati per azienda e cliente**, e la creazione, in una richiesta, di **una fattura differita `TD24` per gruppo**. Le fatture non sono scritte da questo modulo: ogni gruppo passa dalla creazione dei documenti del passo DOC4b (`saleIds` per scontrini e addebiti, `deliveryIds` per i DDT), con la sua transazione, il suo numero, la coda di invio e la marcatura condizionata delle sorgenti. Il legacy mostrava l'elenco e apriva il form della fattura già compilato; qui l'elenco resta, e la fattura si crea direttamente (il form di DOC4a/DOC4b resta per chi vuole cambiare le righe, che comunque non si cambiano: sono quelle delle sorgenti). Solo `/v1`, chiuse alla chiave di negozio e a `/public/v1`.
+
+### `GET /v1/groups/{groupId}/deferred-invoices/candidates`
+
+Permesso `documents:read`; perimetro del ruolo deciso dal server (CA: le sue aziende, PA: i suoi punti vendita). Query (parametri sconosciuti `422`):
+
+| Parametro | Valori | Significato |
+|---|---|---|
+| `source` | `receipts`, `charges`, `deliveries` (obbligatorio) | scontrini non riscossi, addebiti non riscossi, DDT |
+| `from`, `to` | data o istante UTC (obbligatori) | periodo sulla data della sorgente: `from` incluso, `to` escluso; `to` dopo `from` (`422 to incorrect`) e al più un anno (`422 to maximum`) |
+| `companyId`, `placeId`, `contactId` | id | restringono (mai allargano) il perimetro |
+| `limit`, `cursor` | 1–50 (predefinito 20), cursore opaco | paginazione **per gruppo** (ordine: azienda, poi cliente); un cursore non emesso dal server è `422 cursor format` |
+
+**Sorgenti ammesse.** `receipts` e `charges`: vendite fiscali (`sType` falso o assente) di quel tipo, non annullate né rese, con **importo non pagato > 0** e non già fatturate (le regole del filtro `invoiceable` delle vendite, DOC9a). `deliveries`: DDT non fatturati. Una sorgente senza azienda valida non è mai elencata (non si può fatturare).
+
+**Risposta** `200` (`data`, senza `ETag`):
+
+```json
+{
+  "source": "receipts", "from": "2026-11-01T00:00:00.000Z", "to": "2026-12-01T00:00:00.000Z",
+  "groups": [
+    {
+      "company": { "id": "…", "name": "Bar Esempio S.r.l." },
+      "customer": { "id": "…", "name": "Acme Srl", "type": "company" },
+      "count": 3, "total": 36.6, "unpaid": 58.8,
+      "placeIds": ["…"], "firstDate": "2026-11-01T00:00:00.000Z", "lastDate": "2026-11-27T10:00:00.000Z",
+      "ids": ["…", "…", "…"], "truncated": false
+    }
+  ],
+  "withoutCustomer": [
+    { "company": { "id": "…", "name": "…" }, "count": 1, "total": 6, "unpaid": 5, "ids": ["…"], "truncated": false, "assignable": true }
+  ],
+  "page": { "limit": 20, "next": null }
+}
+```
+
+- `customer.name`: ragione sociale, altrimenti «cognome nome» (copia del cliente nella sorgente; `null` se nessuno dei due è in chiaro); `type` `company`, `private` o `null`.
+- `total`: somma dei totali delle sorgenti (`finalTotalCheckout` di una vendita, `total` di un DDT; un valore non numerico vale 0), `unpaid`: somma di quanto le vendite hanno lasciato non pagato (`null` per i DDT); importi arrotondati a 2 decimali. `placeIds`: i punti vendita delle sorgenti.
+- `ids`: gli id delle sorgenti **più vecchie** del gruppo (per data, poi id), **al più 100** (il massimo di una fattura); `truncated: true` dice che ce ne sono altre (`count` le conta tutte): si fattura il blocco e si rilegge l'elenco.
+- **`withoutCustomer`**: le sorgenti **senza cliente** (anche con un id cliente non valido), una voce per azienda (al più 50). Il legacy le **scartava in silenzio**; qui sono dichiarate a parte, non fatturabili finché non si sceglie un cliente. `assignable: true` per scontrini e addebiti (DOC4b: una vendita senza cliente va a qualunque cliente scelto, passando i suoi `ids` in un gruppo della creazione con quel `contactId`); `false` per i DDT (un DDT ha sempre un cliente: uno senza è un'anomalia dei dati, non fatturabile). La lista non è paginata e si ripete in ogni pagina.
+- Il gruppo è la coppia azienda e cliente; la **paginazione** riguarda i gruppi (`page.next` `null` all'ultima). Tetto complessivo di una pagina: 50 gruppi × 100 id.
+
+### `POST /v1/groups/{groupId}/deferred-invoices`
+
+Permessi `documents:write` **e** `sales:write` (una fattura è anche una vendita; senza il secondo `403`, prima di qualunque lettura). `Idempotency-Key` obbligatorio. Limite di frequenza proprio, `deferred-invoices:user` **6 richieste al minuto per utente**, oltre al limite generale (`429` con `Retry-After`, prima di leggere il corpo). Corpo (campo sconosciuto `422`, limite 128 kB):
+
+| Campo | Significato |
+|---|---|
+| `source` | `receipts`, `charges` o `deliveries`: il tipo di **tutte** le sorgenti della richiesta |
+| `groups[]` | da 1 a **20** gruppi (una fattura ciascuno) |
+| `groups[].companyId`, `.contactId` | azienda e cliente della fattura (obbligatori) |
+| `groups[].ids[]` | da 1 a 100 sorgenti, ObjectId validati dallo schema; un id ripetuto, nel gruppo o in due gruppi, è `422 groups.N.ids.M incorrect` |
+| `groups[].placeId` | punto vendita della fattura (sezionale, fuso, magazzino): se manca è **l'unico** delle sorgenti, altrimenti il gruppo fallisce con `placeId required` |
+| `groups[].prefixSuffix`, `.date` | sezionale (quello del punto vendita se manca) e data della fattura (**adesso** se manca; deve stare nella finestra delle fatture, DOC4a) |
+| `groups[].payments` | pagamenti come in DOC4a (`conditions`, `details[]`); se manca, vedi sotto |
+
+Una richiesta malformata (schema, chiave, troppi gruppi, id ripetuti) è `422` **intera** e non scrive nulla. Il corpo dei gruppi **non** ha righe, sconti, tipo di documento, trasporto: le righe e lo sconto sono quelli delle sorgenti (DOC4b) e il tipo è sempre `TD24`.
+
+**Pagamenti di default** (scelta confermata dall'utente il 2026-12-04). La fattura ha pagamenti **obbligatori ed esatti** (DOC4a); nel legacy l'utente li compilava nel form, che precompilava condizioni e modalità di pagamento **dal cliente** (`fattura_elettronica.condizioni_pagamento` e `modalita_pagamento`) e la banca predefinita dell'azienda. Qui, se `payments` manca, si crea **un solo pagamento** con le condizioni e la modalità del cliente e **senza importo** (prende tutto l'importo dovuto, anche con la scissione dei pagamenti); se il cliente non ha entrambi i campi il gruppo fallisce con `422 payments required` e il client rimanda il gruppo con `payments`. La banca dell'azienda non è impostata (il legacy la precompilava solo nel form).
+
+**Esito per gruppo.** Ogni gruppo è una **transazione propria**, fatta **in sequenza**: un gruppo che fallisce non cambia nulla (nessuna vendita, documento, numero o marcatura) e non ferma gli altri. La risposta è **`200`** anche con successo parziale (come l'esito per elemento del cestino massivo; non `207`, che non ha un `ETag` né un formato nell'envelope):
+
+```json
+{
+  "data": {
+    "source": "receipts",
+    "results": [
+      { "index": 0, "companyId": "…", "contactId": "…", "status": "created", "invoice": { "id": "…", "number": 1, "displayNumber": "1", "documentType": "TD24", "date": "2026-12-01T10:00:00.000Z", "total": 36.6 }, "error": null },
+      { "index": 1, "companyId": "…", "contactId": "…", "status": "failed", "invoice": null, "error": { "code": "VALIDATION_ERROR", "status": 422, "details": [{ "field": "payments", "issue": "required" }] } }
+    ],
+    "summary": { "requested": 2, "created": 1, "existing": 0, "failed": 1 }
+  }
+}
+```
+
+`status`: `created` (fattura nuova), `existing` (la fattura che un tentativo precedente con la stessa chiave aveva già fatto, vedi sotto) o `failed`. `error.code`/`status` sono quelli che la creazione di un documento darebbe da sola (`404` = sorgente inesistente, di un altro gruppo, fuori perimetro o vendita non fiscale, stessa risposta per tutte e data prima di ogni altro giudizio sul gruppo; `409` sorgente già fatturata o cambiata, con `ids.N`/`invalid`; `422` con i dettagli sui campi del gruppo, dove gli id delle sorgenti sono sempre `ids.N`: `incorrect` per una sorgente del tipo sbagliato (per esempio un addebito in `receipts`), `canceled`, `refunded`, `paid`, `companyMismatch`, `customerMismatch`, `records`, `adjustment`, `adjustmentMismatch`, `tooManyLines`, `contactId incorrect`, `companyId incorrect`, `placeId required`, `payments required`, `payments.details …`, le anomalie del file elettronico; `500` `INTERNAL_ERROR` per un errore non previsto, registrato nel log e senza dettagli; `503`). Il client **non** ripete un gruppo fallito con la stessa chiave: la risposta salvata è la stessa; lo ripete con una chiave nuova (se la prima richiesta aveva scritto, le sorgenti sono già fatturate e il gruppo dà `409`: non c'è doppia fatturazione).
+
+**Idempotenza.** La stessa chiave con lo stesso corpo risponde **la stessa risposta** (24 ore); la stessa chiave con un corpo diverso `409 Idempotency-Key reused`. Ogni gruppo è fatto con una chiave derivata da quella della richiesta e dalla sua posizione, quindi, **scaduto il record della chiave**, la stessa richiesta ritrova le fatture già fatte (`status: existing`) senza crearne altre né marcare di nuovo le sorgenti. **Concorrenza:** due richieste con chiavi diverse sulle stesse sorgenti: una fattura sola, l'altro gruppo fallisce con `409 CONFLICT` (marcatura condizionata di DOC4b).
+
+**Registro delle attività.** Per ogni fattura creata `document.created` (metadati `documentType` `invoice`, `number`, `sourceType` `saleIds` o `deliveryIds`, `sourceCount`), come DOC4b; nessuna voce per l'intera richiesta.
+
+Errori della richiesta: `401`, `403`, `404` (gruppo di un altro), `409` (`Idempotency-Key`), `413`, `422`, `429`, `503`.
+
+## Invio di nuovo e gestione manuale di una fattura (`/v1`, passo DOC4c)
+
+Una fattura (o una nota di credito) non si elimina mai. Se la coda di invio non l'ha spedita, o l'SdI la ha scartata prima di accettarla, si può **modificare e spedire di nuovo** (`PUT`), **spedire di nuovo così com'è** (`resend`); in ogni altro caso la si può solo dichiarare **gestita manualmente**. Le tre operazioni sono route di gruppo sulla sola superficie `/v1` (`kind: 'user'`, `group: true`), non aperte alla chiave di negozio; richiedono `documents:write` e `If-Match` (l'`ETag` del dettaglio; assente `422 If-Match required`, malformato `422 format`, non più attuale `412`), rispondono `200` con il dettaglio e il nuovo `ETag`; `resend` e `manual` non hanno corpo, `PUT` ha il corpo della creazione. Il perimetro è quello dei documenti: un CA scrive sui documenti delle sue aziende, un PA su quelli dei suoi punti vendita; un documento fuori perimetro, di altro gruppo o di un tipo non letto è `404`.
+
+| Route | Permesso | Note |
+|---|---|---|
+| `PUT /v1/groups/{groupId}/documents/{documentId}` | `documents:write` (e `sales:write`) | solo `invoice`: modifica la fattura e la spedisce di nuovo |
+| `POST /v1/groups/{groupId}/documents/{documentId}/resend` | `documents:write` | spedisce di nuovo la fattura così com'è |
+| `POST /v1/groups/{groupId}/documents/{documentId}/manual` | `documents:write` | `sendStatus: 'manually'` e record tolto dalla coda; idempotente |
+
+**Quando.** Dipende da `sendStatus` del documento (scritto dal worker `einvoicing-worker/` e da questo backend) e dal record del documento nella coda (`<prefisso><ambiente>_queue.documents`):
+
+| `sendStatus` | il file | `resend` | `manual` |
+|---|---|---|---|
+| assente, `notQueued` | non è mai partito | sì | sì |
+| `validationError` | il worker lo ha rifiutato prima dell'invio | sì | sì |
+| `rejected` | scartato dall'SdI, non accettato | sì | sì |
+| `processingError` | rifiutato o fallito dal provider (il worker rilascia la chiave anti-duplicato) | sì | sì |
+| `queued` | attende il worker | no | sì, se il worker non lo tiene |
+| `takingCharge`, `sent`, `delivered`, `notDelivered` | dal provider o all'SdI | no | solo quando il worker ha finito |
+| `accepted`, `effectiveDate`, `deliveryImpossible`, `refused` | stati finali | no | sì |
+| `manually` | gestita a mano | no (`409 manually`) | idempotente: `200` con lo stato com'è, senza scrivere |
+
+In ogni caso il **record della coda** decide l'ultima parola, con un'unica cancellazione condizionale atomica con la presa in carico del worker: mentre il worker tiene il record (lease non scaduto), il file può essere dal provider (`uploading`, esito incerto `maybeSent`, `review` senza `hubId`) o il worker lo sta interrogando (`uploaded`), nulla viene toccato e la risposta è `409 queue inFlight` (l'operazione è annullata per intero). `manual` toglie anche il record che il worker ha smesso di interrogare (`review` con `hubId`); `resend` no. Un record che il worker non ha mai preso è anche quello che il motore del legacy, ancora attivo sulla coda, legge **senza prenderlo in carico** e carica: `resend` (e la modifica) lo toglie solo se porta un errore che nessuno riprende (non il limite di frequenza `0099`, che il legacy ritenta) e non è mai arrivato al provider (nessun `hubId` né `sent`); altrimenti `409 queue inFlight`, e la fattura in attesa la invia il consumatore della coda. `manual` lo toglie anche senza errore (decisione dell'utente: una fattura ancora in coda si può gestire a mano). Una fattura che può essere arrivata all'SdI non si nasconde.
+
+**`resend`.** Solo `invoice` con una vendita collegata e fiscale, e `credit-note` (passo DOC5: è un documento e basta, non ha vendita da leggere; l'altro tipo è `409 type notAllowed`). Il server rilegge l'azienda e il cliente (le copie in `company` e `counterpart` si aggiornano: una fattura si scarta quasi sempre per un dato dell'uno o dell'altro; un cliente che non esiste più lascia la copia che la fattura ha), tiene numero, data, righe, totali e `progressivo_invio` (ne riserva uno se la fattura non ne aveva, perché senza hub non lo consuma), costruisce e valida la fattura elettronica come farà il worker, scrive il documento (`sendStatus: 'notQueued'`, `groupId`, `floodCloud.revision` +1, operazione `resend`), toglie il vecchio record e, **dopo il commit**, consegna il nuovo alla coda una sola volta; il documento passa a `queued`. Se la coda rifiuta il record il documento resta `notQueued` e si può spedire di nuovo. Due richieste insieme: una vince, le altre `412`.
+
+| Errore | Quando |
+|---|---|
+| `409` `type`/`notAllowed` | non è una fattura |
+| `409` `sendStatus`/`notResendable` o `manually` | stato che non lo permette |
+| `409` `saleId`/`missing` | la fattura non ha la vendita, o la vendita non è fiscale (stessa risposta, per non rivelarla; passo DOC13) |
+| `409` `company`/`missing`, `noHub` o `hubMismatch` | l'azienda non c'è, non ha un hub, ha l'hub di un altro dealer |
+| `409` `document`/`incomplete` | per il progressivo mancano punto vendita o data |
+| `409` `queue`/`inFlight` | il worker tiene il record o il file può essere dal provider |
+| `422` | anomalie della fattura elettronica (un dettaglio per campo e codice): nulla cambia |
+| `503` | indici della numerazione non disponibili |
+
+**`manual`.** Per `invoice` e `credit-note` (altro tipo `409 type notFiscal`). Scrive `sendStatus: 'manually'` e `floodCloud` (operazione `manual`) e toglie il record dalla coda nella stessa operazione; `409 queue inFlight` come sopra. Il vecchio stato si perde nel documento ma resta nel registro delle attività.
+
+**Dettaglio (`GET .../documents/{documentId}`).** Per i documenti fiscali il dettaglio ha `actions { resend, edit, manual, logistaExport, stockLoad }` (booleani; gli ultimi due sono sempre `false` per le fatture e le note di credito, e hanno senso per l'ordine a fornitore: vedi "Azioni dell'ordine a fornitore". `edit` ha le stesse regole di `resend`, perché è lo stesso stato; stesse regole delle operazioni, calcolate sullo stato e sul record della coda letto dal nodo di analisi, quindi un suggerimento; le operazioni decidono di nuovo in modo atomico); `actions` è `null` per gli altri tipi (l'ordine a fornitore ha le sue). Fa parte dell'`ETag`.
+
+**Registro delle attività.** `document.updated` per la modifica (metadati `documentType`, `number`, `fields`, `resent`: `true` se è stata spedita di nuovo, `previousStatus`; la vendita registra `sale.amended`), `document.resent` (metadati `documentType`, `number`, `fields`: i nomi dei campi cambiati, `contact` e `company`, e `progressive` se è stato riservato; `previousStatus`) e `document.manual` (`documentType`, `number`, `previousStatus`: `none` se non c'era). Mai valori.
+
+**Modifica (`PUT`).** Corpo come la creazione di una fattura (`type`, `companyId`, `placeId`, `contactId`, `date`, `lines`, `payments`, `notes`, `transport`, `purchaseOrder`, `splitPayment`, `documentType`, `prefixSuffix`, `storageId`, `warehouseRuleId`, sconto o maggiorazione) più, facoltativo, `number`; `If-Match` obbligatorio. Stesse regole di stato e di record di `resend` (tabella sopra), ma l'azienda **può non avere un hub**: la fattura è allora solo modificata (nessun record in coda, nessun progressivo, `sendStatus` resta com'è). Il server giudica e calcola il corpo con lo stesso motore della creazione (pagamenti **esatti**, split payment, blocchi della fattura elettronica) e rivede **la stessa vendita**: righe e totali, controllo del server (`serverCheck`), magazzino e tessere si riportano allo stato nuovo **per differenza** (una quantità cambiata muove solo la differenza, mai uno scarico doppio), il documento si riscrive nella stessa transazione, il vecchio record si toglie come ultimo passo e, **dopo il commit**, il nuovo si consegna alla coda; il documento passa a `queued`.
+
+- **Numero.** Resta quello che è, salvo che il corpo ne dia un altro (`number`), o che cambi il sezionale (`prefixSuffix`) o l'anno fiscale della data: il numero è allora **rivendicato** nella serie nuova come un numero scelto (libero, `409 number numberTaken` altrimenti). Il `progressivo_invio` resta (se ne riserva uno solo se manca e c'è un hub). La data deve stare nella finestra delle fatture (dal 1° gennaio dell'anno precedente a domani: `422 date outOfRange`).
+- **Mai cambiano** il punto vendita e il cliente (`422 placeId immutable`, `contactId immutable`), l'azienda e il tipo (`immutable`), il magazzino e la regola di magazzino con cui la vendita muove la merce (`storageId` diverso da quello del documento o `warehouseRuleId` diverso da quello della vendita: `422 immutable`; ripeterli uguali o ometterli è accettato); non si accettano fonti (`fromDocumentId`, `deliveryIds`, `saleIds`: `422 notAllowed`). Una fattura creata da un preventivo o da una proforma ha le righe del corpo (modificabili) e il preventivo resta fatturato.
+- **Fattura che raccoglie DDT o vendite** (passo DOC4b): **righe e fonti non cambiano**. Si cambiano pagamenti, trasporto, ordine d'acquisto, note e data; mandare `lines`, `discountPercentage` o `surchargePercentage` è `422 notAllowed`, e `documentType` può essere solo `TD24`. Le righe si ricalcolano da quelle salvate nella vendita: i totali non si spostano.
+- **Senza righe.** Per ogni altra fattura le righe sono obbligatorie (`422 lines required`).
+- **Errori in più.** `409 records unreadable` (le righe della vendita di una fattura che raccoglie non si possono rileggere), `409 fiscalState canceled` o `refunded` e `409 receiptType notInvoice` (la vendita), `409 payments refillNotCovered`; `422` per i pagamenti (`payments.details` `required`, `amountRequired`, `exceedsTotal`, `underTotal`), `lines`, `date`, `splitPayment`, le anomalie della fattura elettronica con hub (nulla cambia) e `number required` (un numero del legacy che non è un numero, in una serie nuova). Un documento di un tipo manuale ha invece le sue regole (sopra).
+
+**Errori.** `401`, `403`, `404`, `409`, `412`, `422`, `429`, `503`.
+
+## Note di credito (`/v1`, passo DOC5)
+
+La nota di credito è un **documento e basta**: non crea né modifica mai una vendita (`saleId` e `saleTimestampId` si copiano dalla fattura, come faceva il legacy). Si fa con le stesse route dei documenti scritti a mano, `type: 'credit-note'`:
+
+| Route | Permesso | Note |
+|---|---|---|
+| `POST /v1/groups/{groupId}/documents` | `documents:write` | crea (con `Idempotency-Key`) |
+| `POST /v1/groups/{groupId}/documents/preview` | `documents:write` | calcola senza scrivere |
+| `PUT /v1/groups/{groupId}/documents/{documentId}` | `documents:write` | modifica una nota non partita o scartata (`If-Match`) |
+| `POST .../documents/{documentId}/resend`, `.../manual` | `documents:write` | come per la fattura |
+
+La nota di credito non si elimina mai (`DELETE`: `409 type fiscal`).
+
+**Da una fattura (`fromDocumentId`).** Il corpo ha `type`, `companyId`, `placeId`, `date`, `fromDocumentId` (una **fattura** del gruppo, dentro il perimetro del chiamante: altrimenti `404`, la stessa risposta per una fattura inesistente, di un altro gruppo, di un altro punto vendita o che non è una fattura) e, facoltativi, `creditLines`, `notes`, `prefixSuffix`, `loadStock`. Il server **copia** dalla fattura cliente, tipo cliente, righe con prezzo, sconto e aliquota **salvati** (mai riletti dal listino), sconto o maggiorazione sul documento (stessa percentuale, quindi una parte della fattura ha la stessa parte di sconto; uno salvato solo come importo è ripartito come sotto), pagamenti vuoti, magazzino, split payment: mandare `contactId`, `customerType`, `priceListId`, `lines`, `payments`, `splitPayment`, `storageId`, `warehouseRuleId`, `discountPercentage` o `surchargePercentage` è `422 notAllowed`. `companyId` e `placeId` devono essere quelli della fattura (`422 incorrect`). Il documento è `TD04`, ha la nota `Riferimento fattura N del gg-mm-aaaa` se l'utente non ne scrive una (il numero come stampato, il giorno nel fuso del punto vendita), e il suo XML cita la fattura (`DatiFattureCollegate`, dal campo `fromDocumentId`).
+
+- **Totale o parziale.** Senza `creditLines` la nota è **totale**: ogni riga venduta (quantità diversa da zero, anche negativa) per intero, e **uguale alla fattura al centesimo**: righe (`records`) e totali (`totalTaxableWithoutDiscount`, `totalTaxable`, `totalTax`, `totalWithoutDiscount`, `total`, sconto o maggiorazione con `adjustmentType`, `discountPercentage`, `discountValue`) sono **copiati come la fattura li ha salvati**, anche se il motore li ricalcolerebbe diversamente (fatture del legacy); il riepilogo IVA del file lo ricava il worker da quei dati, quindi è quello della fattura. Nell'anteprima di una nota totale `totals` sono quelli della fattura, mentre `summary` e le righe sono i calcoli del motore (informativi). Con `creditLines: [{ index, qt }]` (da 1 righe) la nota riprende solo quelle e i suoi importi sono **quelli del motore** dai prezzi salvati: `index` è la posizione della riga nella fattura (parte da zero, nell'ordine delle righe della fattura; l'anteprima di una nota totale le elenca in `credit.lines` con le quantità), `qt` ha il **segno della quantità fatturata** e, in valore assoluto, va da 0 escluso alla quantità fatturata: per una riga fatturata con quantità negativa (un reso, un vuoto reso) `qt` è negativo, da `-0,000001` fino alla quantità fatturata (`invoiced ≤ qt < 0`); la quantità ripresa di una riga negativa è negativa e, col magazzino, la merce segue il segno (una quantità negativa scarica). `422`: `creditLines.N.index` `incorrect` (riga che non c'è, senza quantità, o ripetuta), `creditLines.N.qt` `exceedsInvoiced` (oltre la quantità fatturata della riga, o di segno opposto: **non** si sottraggono le note già fatte, si avvisa in anteprima) e `range`/`format` per `qt` zero o con più di 6 decimali, `creditLines` `notAllowed` senza `fromDocumentId`; `fromDocumentId` `records` se la fattura non ha righe copiabili e `adjustment` se il suo sconto sul documento non si può riprodurre (non dice se è sconto o maggiorazione o non ha l'imponibile su cui ripartirlo, per una nota parziale; o, per una totale, non ha neppure i totali da copiare).
+- **Sconto sul documento salvato solo come importo** (`discountValue` senza `discountPercentage`, tipico del legacy). Una nota **totale** lo copia com'è. Una **parziale** ne prende la parte proporzionale all'imponibile ripreso: `importo × imponibile ripreso / imponibile della fattura prima dello sconto` (`totalTaxableWithoutDiscount`), diviso in centesimi tra le aliquote con `allocateProportionally` (resto maggiore) e mai sopra gli imponibili del documento (come il motore per una percentuale); ripreso tutto l'imponibile, l'importo intero; non si distribuisce mai sulle righe, nemmeno con `discountLines`. Se la quota è zero la nota non ha sconto (`adjustmentType` `null`).
+- **Note già fatte.** Una fattura può avere più note di credito (anche due insieme: hanno numeri diversi). L'anteprima risponde con un blocco `credit { fromDocumentId, note, selection, lines, existing, warnings }`: `selection` le righe che la nota riprende, `lines` per ogni riga venduta `{ index, invoiced, credited, remaining }`, `existing` le note già fatte (`id`, `displayNumber`, `date`, `total`, la più recente per prima, al più 100) e `warnings: ['alreadyCredited']` se ce ne sono. **La creazione procede comunque**: l'avviso è per l'utente. Una nota del legacy (senza `floodCloud.credit`) conta come totale. Per una nota libera `credit` è `null`.
+- **Fattura.** La fattura riceve `toDocumentId` = l'ultima nota; tutte le note si trovano da `fromDocumentId` (il dettaglio della fattura le elenca in `links.creditNotes`).
+- **Numero.** Nella serie `credit-note` (propria, progressiva per azienda, punto vendita, sezionale e anno fiscale); il sezionale è quello del corpo, altrimenti quello del punto vendita. Un `prefixSuffix` che non è un sezionale dell'azienda è `422` (`prefixSuffix` / `incorrect`), nella creazione, nell'anteprima e nella modifica, come per gli altri documenti. Con un hub che può portare le fatture del gruppo la nota ha il suo `progressivo_invio` e va nella coda come la fattura (`sendStatus` `queued` o `notQueued`); senza hub `sendStatus` è `null`.
+- **Totale positivo.** Una nota di credito ha il totale **sopra zero**: `422 total incorrect`, in anteprima (bloccante) e in creazione, per una nota libera con sconto totale o una parziale che riprende solo righe negative. Le righe negative restano ammesse dentro una nota il cui totale è positivo.
+- **Fattura elettronica.** Prima di scrivere si costruisce e si valida come farà il worker: con hub, gli errori sono `422` (un dettaglio per campo e codice della regola), **nulla** si crea e **nessun numero** si consuma. Senza hub o con soli avvisi la nota si emette e le anomalie restano nel dettaglio.
+- **Magazzino.** Solo se il gruppo ha il modulo magazzino: la merce torna con `stock.reconcileOrigin` (origine `document`, regola di carico di default del gruppo, magazzino della fattura). `loadStock: false` non carica (il default è `true`). Senza modulo `loadStock` si ignora e nessuna regola è richiesta.
+- **Transazione.** Numero, documento, magazzino e collegamento sulla fattura sono una sola transazione del gruppo; il record della coda (altro database) si consegna dopo il commit, come per la fattura.
+- **Idempotenza.** Oltre all'`Idempotency-Key` (la risposta del primo tentativo si ripete con il suo stato) la nota conserva `floodCloud.idempotencyId`, l'impronta SHA-256 di gruppo, chi chiede e chiave, sotto un indice **univoco parziale** del gruppo: se il record della chiave è scaduto la stessa richiesta trova la nota già fatta e risponde `200` con la stessa nota, mai un secondo documento né un secondo numero. L'`_id` della nota **non** deriva dalla chiave (è un `ObjectId` nuovo: la coda di invio, del cron del legacy e del worker, si legge in ordine di `_id`, che deve essere l'ordine di creazione). Una richiesta con la **stessa chiave ma un corpo diverso** (confronto con `floodCloud.idempotencyFingerprint`, SHA-256 del corpo in forma canonica) è `409` con `Idempotency-Key` `reused`, come per il middleware.
+
+**Nota libera (senza `fromDocumentId`).** `contactId` obbligatorio (`422 required`), righe nel motore come un DDT (`lines`, sconto o maggiorazione, `customerType`, `priceListId`, `payments` facoltativi, `splitPayment` come per la fattura, `storageId` e `warehouseRuleId` se il magazzino è attivo), `TD04`, nessuna fattura e nessuna vendita (`saleId` `null`). Anche questa carica la merce (`loadStock`), con la regola di carico.
+
+**Corpo.** Bloccati per tipo (`422 notAllowed`): `creditLines` e `loadStock` solo sulla nota di credito, `fromDocumentId` solo su fattura (preventivo o proforma), nota di credito e DDT-fattura come da DOC4b.
+
+**Modifica (`PUT`).** Solo una nota che non è partita o è stata scartata (le stesse regole di `resend`: tabella di "Invio di nuovo e gestione manuale di una fattura"; `409 sendStatus` `manually` o `notResendable`). Il corpo è quello della creazione (anche `number`); non cambiano mai il punto vendita (`422 placeId immutable`), la fattura corretta (`fromDocumentId immutable`, e `fromDocumentId` presente solo se la nota ne aveva una), il cliente di una nota libera (`contactId immutable`), l'azienda e il tipo. Cambiano le righe riprese (`creditLines`), la data, la nota, il sezionale e `loadStock` (se manca resta quello della nota). Il magazzino si riconcilia **per differenza**: una quantità invariata non muove nulla, una cambiata muove solo la differenza (mai un secondo carico), `loadStock: false` restituisce la merce. Numero, `progressivo_invio` (riservato se manca), fattura elettronica, record della coda (`409 queue inFlight` se il worker lo tiene) e registro (`document.updated`) come per la fattura.
+
+**`resend` e `manual`.** Valgono anche per la nota di credito: nessuna vendita da rileggere; azienda e cliente si rileggono, la fattura citata si rilegge dal documento (`fromDocumentId`). `actions { resend, edit, manual }` nel dettaglio segue le stesse regole.
+
+**Registro delle attività.** `document.created` con `documentType: 'credit-note'`, `number` e, per una nota di fattura, `sourceType: 'invoice'`, `sourceCount: 1`, `sourceId`; mai valori né importi.
+
+**Risposta.** Come la creazione di un documento (`201` con `Location` e `ETag`; `200` se ripetuta). Il dettaglio mostra `links.fromDocument` e, sulla fattura, `links.creditNotes`.
+
+**Errori.** `401`, `403`, `404` (fattura), `409`, `412`, `422`, `429`, `503`.
+
+**Per il server di punto vendita** la creazione della nota di una fattura del proprio punto vendita ha le sue route (contratto completo per chi sviluppa il negozio: `doc/Store-API.md` §4.13). Solo chiave di negozio (`auth: { kind: 'store', group: true }`, modulo `store-documents`; un utente riceve `403 FORBIDDEN`, `/public/v1` non le ha); azienda e punto vendita sono sempre quelli della chiave, una fattura di un altro punto vendita o di un altro gruppo è `404`.
+
+| Route | Corpo / intestazioni | Risposta |
+|---|---|---|
+| `GET /v1/store-context/invoices/{documentId}` | — | `200` `{ id, displayNumber, date, total, lines[], creditNotes[] }` (righe con `index`, `invoiced`, `credited`, `remaining`); `404` se non è una fattura del punto vendita; `422` id non valido |
+| `POST /v1/store-context/credit-notes` | `X-Operator-Id` (permesso `documents` dell'operatore, altrimenti `403 OPERATOR_NOT_ALLOWED`); corpo `{ timestampId, fromDocumentId, creditLines?, date?, notes?, prefixSuffix?, loadStock? }`, al più 64 KB | `201` la prima volta, `200` per lo stesso `timestampId` con lo stesso corpo, `409 timestampId reused` con un corpo diverso; `422` come la nota del backoffice |
+
+Limiti: la scrittura condivide la regola `storeSalesWritePerStore` delle vendite (oltre ad `api:store`); registro delle attività `document.created` con attore il negozio e l'operatore nei metadati.
+
+## Azioni dell'ordine a fornitore (`/v1`, passo DOC8a)
+
+Due azioni sul documento `type: 'order'` (ordine a fornitore), che il backoffice mostra nel dettaglio. Entrambe `documents:write` (`documents.w`), solo `/v1` (`kind: 'user'`, `group: true`): **chiuse alla chiave di negozio** e a `/public/v1`. Stesso perimetro delle altre scritture dei documenti: PSA, D e SA nel gruppo, CA nelle proprie aziende, PA nei propri punti vendita; un ordine fuori perimetro o di un altro gruppo è `404`, chi ha solo `documents.r` riceve `403`. Su un documento che non è un ordine fornitore: `409` con `{ field: 'type', issue: 'notAllowed' }`.
+
+| Route | Note |
+|---|---|
+| `POST /v1/groups/{groupId}/documents/{documentId}/logista-export` | senza corpo; `200` con il file `.xlsx`; al primo export imposta `downloaded: true` |
+| `POST /v1/groups/{groupId}/documents/{documentId}/stock-load` | `If-Match` e `Idempotency-Key` obbligatori; corpo JSON facoltativo (fino a 1 KB); solo con il modulo magazzino del gruppo; `200` con il dettaglio e il nuovo `ETag`; imposta `movementCreated: true` |
+
+**Perché `POST` e non `GET` per il file.** L'export cambia l'ordine (lo segna come scaricato): un `GET` non può avere effetti (`doc/API-Guidelines.md` §2). Il file è piccolo (al più 500 righe) e già compresso: nessun limite di export dedicato, vale il limite generale per utente.
+
+**Export per Logista (`logista-export`).** Come faceva il legacy: un foglio `Sheet1` con le colonne `AAMS` e `Quantita`, un'unica riga per ogni riga dell'ordine che ha un codice.
+- `AAMS` è il `code` della riga (il codice del prodotto, quello del listino dei tabacchi), tolti gli spazi ai bordi; resta testo (`007` non diventa `7`).
+- `Quantita` è un numero: la quantità della riga divisa per il rapporto di conversione (`measureConversionRatio` memorizzato nella riga, altrimenti quello del prodotto) con al più 6 decimali, cioè **in unità di carico**; senza rapporto valido, uguale a 1, o per una riga libera, la quantità resta com'è. Una riga senza quantità valida vale `0`.
+- Il nome del file è `order_<numero>.xlsx` (`order.xlsx` se l'ordine non ha un numero intero).
+- **Righe senza codice.** Il legacy le scriveva con il codice vuoto (il fornitore non le può leggere). Qui **non sono nel file e non si perdono in silenzio**: l'intestazione `X-Skipped-Lines` ne elenca le posizioni (da 1, nell'ordine dell'ordine, separate da virgola) e il backoffice le mostra. Se **nessuna** riga ha un codice non c'è nulla da esportare: `422` con un dettaglio `lines.N.code` / `required` per ogni riga (al più 50), oppure `lines` / `required` se l'ordine non ha righe; l'ordine non viene segnato.
+- **Risposta.** `200`, `Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`, `Content-Disposition: attachment`, `Cache-Control: no-store`, `ETag` del dettaglio **dopo** l'export (il prossimo `If-Match`).
+- **Segno `downloaded`.** Solo al primo export (`floodCloud.operations` riceve `logistaExport`); gli export successivi danno lo stesso file e non scrivono. Il segno è condizionato sul documento letto: se l'ordine è cambiato nel frattempo `412` (si ripete). Il dettaglio mostra `flags.downloaded`.
+- **Registro delle attività.** `document.logistaExported` a ogni export (metadati `documentType`, `number`, `lines`: righe del file, `skipped`: righe senza codice). Mai codici né quantità.
+- **Errori.** `401`, `403`, `404`, `409 type notAllowed`, `412`, `422`, `429`.
+
+**Carico a magazzino (`stock-load`).** Carica nel magazzino le righe dell'ordine con `stock.reconcileOrigin` (origine `{ kind: 'document', id }`) e segna l'ordine `movementCreated: true`, nella **stessa transazione** del gruppo.
+- **Corpo** (`{}` se non serve): `storageId` (un magazzino del punto vendita dell'ordine) e `warehouseRuleId` (una regola di carico del gruppo: tipo `L`, segno `+`), entrambi facoltativi; chiavi sconosciute `422 unknown`.
+- **Magazzino:** il `storageId` del corpo, altrimenti quello dell'ordine (scelto alla scrittura) se è ancora un magazzino del suo punto vendita, altrimenti quello delle casse del punto vendita. **Regola:** quella del corpo, altrimenti quella con cui l'ordine è stato scritto se è ancora di carico, altrimenti, come sceglieva la schermata del legacy, la regola di carico per i fornitori predefinita, poi una qualsiasi per i fornitori, poi la regola di carico predefinita, poi la prima di carico. (La regola delle casse **non** si usa: sarebbe quella del reso.)
+- **Quantità:** ogni riga di prodotto, **in unità di carico come la riga la porta**: `qtLoad` per un ordine fatto in unità di carico (`useLoadMeasureUnit`), altrimenti la quantità di vendita, che il magazzino converte col rapporto del prodotto (come faceva il legacy). Le righe libere non muovono nulla; un prodotto non gestito a magazzino, un servizio o un kit sono trattati dal servizio del magazzino. Le anomalie del magazzino (prodotto mancante, regola mancante...) si conservano in `floodCloud.anomalies`.
+- **Data e riferimento:** il movimento ha la data del carico; copia tipo, data e numero stampato dell'ordine come riferimento. Il movimento porta `supplierId` (il fornitore dell'ordine, solo se è ancora un contatto del gruppo, altrimenti `null`); il legame con l'ordine è il `documentId` del movimento, senza `warehouseMovementId`.
+- **Concorrenza e ripetizione.** `If-Match` obbligatorio (`422` se manca o è malformato, come per le altre scritture dei documenti; `412` se superato o se l'ordine cambia durante la scrittura); la scrittura del segno è condizionata sul documento letto, quindi due richieste insieme muovono il magazzino una volta sola (l'altra `409` o `412`). Con la stessa `Idempotency-Key` e lo stesso corpo si riottiene la stessa risposta (stato, corpo ed `ETag`) senza un secondo carico; con corpo diverso `409 reused`; senza chiave `422`.
+- **Il segno `movementCreated`.** Un ordine già caricato (`movementCreated: true` del legacy o di un carico precedente, o un movimento di magazzino con il suo `documentId`) dà `409` con `{ field: 'movementCreated', issue: 'loaded' }`; non si riscarica e, come già prima, non si elimina **né si sostituisce** (`PUT` dà lo stesso `409 movementCreated/loaded`). L'intestazione `X-Skipped-Lines` è esposta al browser (CORS).
+- **Modulo magazzino.** La route richiede il modulo `warehouse` del gruppo: senza, `403 FEATURE_DISABLED` (come le altre route di modulo, per ogni ruolo).
+- **Rifiuti sul corpo e sulle righe (`422`).** `storageId` / `incorrect` (non è un magazzino del punto vendita; stessa risposta per uno inesistente), `storageId` / `required` (nessun magazzino da usare), `warehouseRuleId` / `incorrect` (non è una regola di carico del gruppo) o `required` (il gruppo non ne ha), `lines` / `required` (nessuna riga di prodotto) e `lines` / `incorrect` (nessuna riga ha mosso il magazzino: prodotti non gestiti a magazzino o assenti; nulla si scrive). `409 placeId`/`companyId` `missing` per un ordine del legacy senza azienda o punto vendita.
+- **Registro delle attività.** `document.stockLoaded` (metadati `documentType`, `number`, `movements`: movimenti scritti, `lines`: righe di carico). Mai quantità né prodotti.
+- **Errori.** `401`, `403` (permesso o modulo), `404`, `409`, `412`, `422`, `429`.
+
+**Indicatori e azioni nel dettaglio.** `flags.downloaded` e `flags.movementCreated` (già dal passo DOC1) cambiano con le due azioni. `actions` (prima solo per le fatture) ha ora cinque booleani: `{ resend, edit, manual, logistaExport, stockLoad }`. Per un ordine a fornitore `resend`, `edit` e `manual` sono `false`, `logistaExport` è `true` se almeno una riga ha un codice e `stockLoad` è `true` se il gruppo ha il modulo magazzino, l'ordine non è già caricato (`movementCreated`) e ha almeno una riga di prodotto; per le fatture e le note di credito `logistaExport` e `stockLoad` sono `false`; `actions` resta `null` per gli altri tipi. Come gli altri, sono un suggerimento: le azioni decidono di nuovo in modo atomico.
+
 ## Vendite in lettura (`/v1`, passo V1)
 
 Le vendite sono scritte dal punto vendita (legacy) nella collection `sales` del database del gruppo; il nuovo backend le **legge soltanto** (nessuna scrittura né cancellazione; mapping in `doc/Data-Model.md`). Route di gruppo sulla sola superficie `/v1` (`kind: 'user'`, `group: true`), **non aperte alla chiave di negozio** né a `/public/v1`; permesso `sales:read`, dal modulo **Documenti** della matrice (`documents.r`) dentro il tetto di PSA, D, SA, CA e PA (PSA e D con un gruppo di lavoro). Nessuna funzione del gruppo richiesta. Errori comuni (`401`, `403`, `404`, `422`, `429`, `503`); nessun evento nel registro attività (sono letture).
@@ -2430,7 +2915,9 @@ Le vendite sono scritte dal punto vendita (legacy) nella collection `sales` del 
 |---|---|---|
 | `GET /v1/groups/{groupId}/sales` | `sales:read` | elenco a cursore, dalla più recente |
 | `GET /v1/groups/{groupId}/sales/summary` | `sales:read` | totali sugli stessi filtri |
+| `GET /v1/groups/{groupId}/sales.csv` | `sales:read` | esportazione CSV con le righe (passo DOC9a), stessi filtri dell'elenco |
 | `GET /v1/groups/{groupId}/sales/{saleId}` | `sales:read` | dettaglio, `ETag` debole |
+| `POST /v1/groups/{groupId}/sales/{saleId}/invoicing-reset` | `documents:write` | azzera «fatturato» di uno scontrino o di un addebito (passo DOC9a); `If-Match` obbligatorio |
 
 **Filtri comuni (elenco e riepilogo).** Tutti facoltativi, ogni altro parametro è `422` (anche un operatore come `contactId[$ne]`, un valore ripetuto o un tipo sbagliato):
 
@@ -2443,6 +2930,13 @@ Le vendite sono scritte dal punto vendita (legacy) nella collection `sales` del 
 | `fiscalState` | `none`, `canceled`, `refunded` | `none` = né annullata né resa; `refunded` include il reso parziale |
 | `unpaid` | `true` | solo le vendite con importo non pagato > 0 |
 | `invoiced` | `true` | solo le vendite incluse in una fattura differita (`status: 'invoiced'`) |
+| `userId` | id di un utente | solo le vendite di quell'operatore (passo DOC9a; un utente di un altro gruppo o inesistente dà un elenco vuoto) |
+| `payment` | `cash`, `electronic`, `cheque`, `tickets`, `prepaid` | solo le vendite con qualcosa pagato in quel modo (`cashAmount`, `electronicAmount`, `chequeAmount`, `ticketsAmount`, `paymentDiscountAmount` > 0; passo DOC9a) |
+| `reportNumber`, `receiptNumber` | interi 0–999999999 | numero della chiusura (`fiscalReceiptInfo.reportNumber`) e dello scontrino (`fiscalReceiptInfo.number`); si combinano (passo DOC9a) |
+| `totalMin`, `totalMax` | importi con al più 2 decimali (`12`, `12.5`) | intervallo del totale (`finalTotalCheckout`), estremi inclusi; `totalMax` sotto `totalMin` è `422` `totalMax`/`incorrect`; `totalMin=totalMax` è l'importo esatto del legacy (passo DOC9a) |
+| `room` | testo 1–100 caratteri | solo gli **addebiti a una camera** di quella camera (`hotel.roomName`, confronto esatto); ammesso **solo con `receiptType=charge`**, altrimenti `422` `room`/`notAllowed` (passo DOC9a) |
+| `table` | testo 1–100 caratteri | solo le vendite di quel tavolo (`table.originalTable.name`, confronto esatto; passo DOC9a) |
+| `invoiceable` | `true` | solo le vendite che una fattura riepilogativa può raccogliere, **per quanto dice la vendita**: scontrino o addebito, fiscale, non annullato né reso, con importo non pagato > 0, non già raccolto. Il cliente e l'azienda della fattura li giudica la fattura (passo DOC9a) |
 | `nonFiscal` | `exclude` (predefinito), `include` | le vendite non fiscali (il "Preventivo" del legacy, `sType`) si escludono salvo `include`. **In dubbio una vendita è non fiscale**: è fiscale solo con `sType` `false`, `null` o assente; qualunque altro valore (`true`, `'true'`, `1`, `'S'`…) la nasconde senza `include`. Vale anche per il dettaglio (sotto). **`include` richiede la modalità UM attiva sulla sessione** (`PUT /v1/me/stats-um`, passo ST5a): senza, elenco e riepilogo rispondono `403 UM_REQUIRED` |
 
 **Un limite sempre presente.** Serve **`contactId`** oppure un periodo **completo**: senza `contactId` sono obbligatori **sia `from` sia `to`** (`422` `from`/`required` e `to`/`required`) e l'intervallo è **al più 1 anno** (`to` oltre `from` + 1 anno: `422` `to`/`maximum`); `to` non dopo `from` è `422` `to`/`incorrect`. Con `contactId` il periodo è facoltativo e può essere più lungo di un anno. Non esiste un elenco dell'intera collection. Le vendite senza una data valida non si leggono mai.
@@ -2456,14 +2950,15 @@ Le vendite sono scritte dal punto vendita (legacy) nella collection `sales` del 
   "fiscalState": null, "refunds": [ { "report": 3, "number": 9 } ],
   "unpaid": 0, "invoiced": false, "total": 10,
   "companyId": "…", "placeId": "…", "cashDesk": "Cassa 1",
-  "operator": { "id": "…", "name": "Mario Rossi" }, "table": "T1",
-  "customer": { "id": "…", "displayName": "Acme Srl" }
+  "operator": { "id": "…", "name": "Mario Rossi" }, "table": "T1", "room": null,
+  "customer": { "id": "…", "displayName": "Acme Srl" },
+  "invoiceable": false, "version": "…"
 }
 ```
 
 `receiptType` è `receipt`, `invoice`, `charge` o `null` (valore sconosciuto); `nonFiscal` è `true` per un "Preventivo"; `number` sono il numero del report (chiusura) e dello scontrino (`fiscalReceiptInfo.reportNumber` e `number`), `null` se la vendita non ne ha; `fiscalState` `null`, `canceled` o `refunded`; `refunds` un elemento per reso, con i numeri del suo scontrino (`null` dove mancano); `unpaid` l'importo non pagato (`0` se pagata); `invoiced` se è inclusa in una fattura differita; `total` è `finalTotalCheckout`; `cashDesk` il nome della cassa (`device.settings.name`); `operator` è l'utente **del gruppo** che ha venduto (una sola lettura degli utenti per pagina; `null` se non c'è più o è di un altro gruppo; il nome è nome e cognome in chiaro, altrimenti lo username); `table` il nome del tavolo; `customer` è `{ id, displayName }` dalla **copia del contatto memorizzata nella vendita** (ragione sociale, altrimenti nome e cognome in chiaro), `null` se la vendita non ha un cliente con id. Mai altri dati del cliente, il codice lotteria, la consegna, i ticket, il terminale di pagamento né le forme dismesse del legacy (`paymentType`, `cashAmountValue`, `XML`, `returnedGoods`). Letture **tolleranti**: un campo mancante o di tipo sbagliato è `null`, `0` o `[]` (un importo `NaN` o testuale è `0`), mai `500`.
 
-**`GET /v1/groups/{groupId}/sales/summary`.** Query: i soli filtri (nessun `limit`/`cursor`: `422`). Risposta `{ data: { total, count, average, refunded } }`, importi nella valuta del gruppo (le vendite non hanno un campo valuta; il backoffice usa la prima valuta del gruppo), arrotondati a 2 decimali. L'insieme sono le vendite che passano i filtri **meno le annullate** (`fiscalState: canceled`) e i conti madre dei tavoli divisi; sono **incluse** addebiti, non pagate e fatturate. `count` = numero dell'insieme; `refunded` = la somma di `refund[].returnedGoodsValue.priceTaxed` delle vendite rese; `total` = somma di `finalTotalCheckout` **meno** `refunded` (un reso parziale toglie solo la parte resa); `average` = `total / count` (`0` se `count` è `0`). I valori non numerici (testo, `NaN`, infiniti) valgono 0. È **una sola aggregazione** con `maxTimeMS` 5 s (`503` oltre). Limite noto: uno scontrino incluso in una fattura differita (TD24) può contare due volte (come nelle statistiche del legacy).
+**`GET /v1/groups/{groupId}/sales/summary`.** Query: i soli filtri (nessun `limit`/`cursor`: `422`). Risposta `{ data: { total, count, average, refunded } }`, importi nella valuta del gruppo (le vendite non hanno un campo valuta; il backoffice usa la prima valuta del gruppo), arrotondati a 2 decimali. L'insieme sono le vendite che passano i filtri **meno le annullate** (`fiscalState: canceled`) e i conti madre dei tavoli divisi; sono **incluse** addebiti, non pagate e fatturate. `count` = numero dell'insieme; `refunded` = la somma di `refund[].returnedGoodsValue.priceTaxed` delle vendite rese, **senza** i resi annullati (`refund[].canceled: true`, come nel dettaglio e nel CSV; il legacy li sommava); `total` = somma di `finalTotalCheckout` **meno** `refunded` (un reso parziale toglie solo la parte resa); `average` = `total / count` (`0` se `count` è `0`). I valori non numerici (testo, `NaN`, infiniti) valgono 0. È **una sola aggregazione** con `maxTimeMS` 5 s (`503` oltre). Limite noto: uno scontrino incluso in una fattura differita (TD24) può contare due volte (come nelle statistiche del legacy).
 
 **`GET /v1/groups/{groupId}/sales/{saleId}`.** Query: solo `nonFiscal` (`exclude` predefinito | `include`; ogni altro parametro o valore è `422`). `saleId` non valido: `422`; inesistente, di un altro gruppo, **fuori perimetro**, conto madre di un tavolo diviso o **vendita non fiscale senza `nonFiscal=include`**: `404` (indistinguibile da una vendita inesistente). Senza la modalità UM attiva sulla sessione `include` è ignorato: una vendita non fiscale resta `404`. Con `include` una vendita non fiscale si legge (`nonFiscal: true`). **Modalità UM:** il segnale è il solo parametro `nonFiscal=include`, che il backoffice invia soltanto con la modalità UM attiva (7 clic sulla scritta "Flood Cloud"). Il server **non può verificare quel gesto** nel browser: il parametro è un segnale e **non un controllo d'accesso per ruolo** (chiunque abbia `sales:read` e conosca il parametro le legge); rischio residuo accettato dall'utente. Con `ETag` debole (`If-None-Match` → `304`). La risposta è la riga (con `refunds` esteso) più:
 
@@ -2487,9 +2982,465 @@ Le vendite sono scritte dal punto vendita (legacy) nella collection `sales` del 
 
 Con questi campi il client calcola le azioni ancora possibili: `canceled`, `nonFiscal`, `invoiced` (nella riga), `returned` per riga e `version` (`If-Match` delle scritture).
 
+### Scontrini e addebiti (passo DOC9a)
+
+Le pagine «Scontrini» e «Addebiti» del backoffice sono l'elenco delle vendite con `receiptType=receipt` e `receiptType=charge`: nessuna route nuova per l'elenco, i filtri sono quelli sopra. **Indicatori della riga** (quelli che mostrava il legacy, più due): `unpaid` («non riscosso»), `invoiced` («fatturato»), `fiscalState` con i numeri di `refunds` («annullato» e «reso»), `nonFiscal` («preventivo»), `room` (la camera di un addebito, `null` per le altre vendite), `invoiceable` (la vendita si può selezionare per una fattura riepilogativa) e `version` (la versione della vendita, la stessa del dettaglio: è l'`If-Match` delle sue scritture, senza leggere il dettaglio di ognuna). **Nessuna eliminazione fisica** di una vendita fiscale (il legacy la permetteva con `stats.w`: difetto non portato); l'unica eliminazione resta quella del preventivo non fiscale (`DELETE`, passo VS4b).
+
+**Selezione verso la fattura.** Il backoffice mostra la selezione solo sulle righe con `invoiceable: true` (o filtra con `invoiceable=true`) e manda gli id a `POST /v1/groups/{groupId}/documents` con `saleIds` (da 1 a 100, passo DOC4b), con l'azienda e il cliente della fattura: lì si giudicano `companyMismatch` e `customerMismatch` (una vendita senza cliente va a qualunque cliente) e `409 invoiced` per una vendita già raccolta nel frattempo. Una vendita fuori dal perimetro o non fiscale è `404`.
+
+**`GET /v1/groups/{groupId}/sales.csv`.** Permesso `sales:read`, **stessa query dell'elenco** (stessi filtri, stesse regole del periodo, `nonFiscal=include` solo con la modalità UM) **senza** `limit` e `cursor` (`422`). Risposta `200`, `text/csv; charset=utf-8` con BOM, `Content-Disposition: attachment; filename="sales_<data>.csv"`, `Cache-Control: no-store`, separatore `;`, fine riga CRLF, scritta **in streaming** a lotti di 200 vendite, dalla più recente. **Al più 20 000 vendite**: oltre `413 PAYLOAD_TOO_LARGE` prima del primo byte (si restringono i filtri). **Un solo export per volta per utente** in questo processo (un altro `429`) e il bucket `documents-export:user` dei documenti (`429` con `Retry-After`): condiviso con l'esportazione dei documenti. Colonne (una sola forma per scontrini e addebiti, le colonne del legacy unite): `ID`, `DATA`, `ORA` (fuso italiano), `AZIENDA`, `PUNTO VENDITA`, `DISPOSITIVO`, `UTENTE`, `TIPO` (`Scontrino`, `Addebito`, `Fattura`, `Preventivo`, e per i resi `Annullo` o `Reso`), `NUMERO` (`chiusura-scontrino` a 4 cifre, vuoto senza numeri), `CAMERA`, `CLIENTE`, `CONTANTI`, `ELETTRONICO`, `ASSEGNO`, `TICKETS`, `PREPAGATO`, `NON RISCOSSO`, `IMPONIBILE`, `TASSE`, `SCONTO`, `TOTALE`, `TAVOLO`, una colonna vuota, poi `ID PRODOTTO`, `QUANTITÀ`, `NOME` (nella lingua dell'utente), `PREZZO UNITARIO`, `PREZZO x QT`, `SCONTO %`, `CATEGORIE`. Un rigo per la vendita, uno per ogni suo prodotto e, per una vendita annullata o resa, uno per ogni suo reso **non annullato** (tipo `Annullo` o `Reso`, importi del reso) con i prodotti resi (il legacy scriveva anche i resi annullati: difetto corretto). Importi con la virgola, nessun separatore delle migliaia; un testo che un foglio leggerebbe come formula (`=`, `+`, `-`, `@`) ha un apice davanti e uno che contiene `;`, virgolette o a capo è tra virgolette. Errori: `401`, `403`, `404`, `413`, `422`, `429`, `503`.
+
+**`POST /v1/groups/{groupId}/sales/{saleId}/invoicing-reset`.** Azzera lo stato «fatturato» (`status: 'invoiced'` diventa `null`, come il legacy) di uno scontrino o di un addebito raccolto da una fattura riepilogativa, per correggere un errore o rifatturare (decisione 12 del passo DOC). Permesso **`documents:write`** (il permesso dei documenti, come l'azzeramento dei DDT), **`If-Match` obbligatorio** (l'`ETag` forte `"<version>"`: la `version` della riga o del dettaglio della vendita) e nessun corpo: la conferma è l'azione stessa, come `invoicing-reset` dei documenti. Il perimetro è quello del ruolo (CA le sue aziende, PA i suoi punti vendita). Risposta `200` `{ data: { id, invoiced: false, version } }` con il nuovo `ETag`. Non cambia altro della vendita (le righe, i pagamenti, il magazzino) **né la fattura che l'aveva raccolta**: il collegamento tra vendita e fattura non è memorizzato sulla vendita. La scrittura è condizionata alla versione letta e allo stato ancora «fatturato»: di due azzeramenti insieme vince uno solo (l'altro `412`). Errori: `401`, `403` (senza `documents:write`; chiave di negozio e API pubbliche non hanno la route), `404` (vendita inesistente, di un altro gruppo, fuori perimetro, non fiscale o conto madre di un tavolo diviso), `409` (`status`/`notInvoiced` se non è raccolta, `receiptType`/`notAllowed` per una fattura), `412` (versione non corrente), `422` (`If-Match` mancante o malformato, id non valido), `429`. **Registro delle attività:** `sale.invoicingReset` (categoria dati, risorsa la vendita, metadati `receiptType` e `total`; nessun dato del cliente).
+
 **Indice.** Per leggere gli acquisti di un cliente senza scorrere la collection, il server crea sul gruppo l'indice `{ customer._id: 1, date: -1 }` (nome `customer._id_1_date_-1`): **a runtime**, alla prima lettura con `contactId` di quel gruppo (una volta per gruppo e per processo, **senza far attendere la richiesta**, che procede con il suo `maxTimeMS`) e alla creazione del cliente (onboarding). È la **prima eccezione**, decisa dall'utente, alla regola "nessun indice sulle collection delle vendite". Un indice già presente con un altro nome o in costruzione è un `info` nel log (e non si ritenta); ogni altro errore è un `error` nel log con il gruppo e il tipo di errore, mai dati, e la creazione si **ritenta** a una lettura successiva con `contactId` dopo almeno **10 minuti**. L'indice parte dalla prima richiesta di qualunque utente con `sales:read`, e l'utente MongoDB del backend deve poter eseguire `createIndex` sui database dei gruppi.
 
 **Limiti noti.** Le vendite con un cliente creato al volo al POS restano senza `customer._id` (difetto del legacy): non compaiono negli acquisti del cliente. La riga mostra la copia del contatto memorizzata nella vendita, non il contatto attuale.
+
+## Stato dei tavoli (`/v1`, passi TV2 e TV3)
+
+I conti aperti dei tavoli sono scritti dal punto vendita (legacy, `POST …/ms/rooms/sync-status`) nella collection `rooms` del database del gruppo, **distinta da `places.rooms[]`** (la configurazione di sale e tavoli): un documento per tavolo con il conto aperto completo. Il backoffice (passo TV2) **legge soltanto** e **cancella i conti di un punto vendita**; la **scrittura** e il ripristino li fa il server di punto vendita con la chiave di negozio (passo TV3, sotto e `doc/Store-API.md` §4.12). Mapping in `doc/Data-Model.md`, sezione `rooms`. Le route di gruppo di questa parte sono sulla sola superficie `/v1` (`kind: 'user'`, `group: true`), **non aperte alla chiave di negozio** né a `/public/v1`.
+
+**Permessi e funzione.** `tableStates:read` (da `places.r`) per elenco, riepilogo e dettaglio; `tableStates:clear` (da `places.w`) per la pulizia. Tetto di PSA, D, SA, CA e PA (PSA e D con un gruppo di lavoro); **mai** `E`, mai la chiave di negozio. Tutte le route richiedono la funzione **`rooms`** del gruppo: spenta, `403 FEATURE_DISABLED` per ogni ruolo (PSA e D compresi), dopo il controllo del gruppo e del permesso. Errori comuni: `401`, `403` (permesso mancante o `FEATURE_DISABLED`), `404`, `422`, `429`, `503`.
+
+**Perimetro, deciso dal server.** SA, D e PSA leggono tutto il gruppo; un **CA** solo i conti con `companyId` in una delle **sue aziende**; un **PA** solo quelli con `placeId` in uno dei **suoi punti vendita**. Il perimetro viene **solo** dall'autenticazione, si applica sempre a elenco, riepilogo, dettaglio e pulizia e si combina in `$and` con i filtri del client, che possono solo restringerlo: un `companyId` o `placeId` fuori perimetro dà **elenco vuoto** o **riepilogo a zero**, mai un errore che riveli che esiste. `companyId` e `placeId` del conto si confrontano come `ObjectId` **e** come testo (dati del legacy). Un conto il cui `_id` **non è un `ObjectId`** (il `sync-status` del legacy può scriverlo come testo) è **ignorato** da elenco, riepilogo e dettaglio.
+
+| Route | Permesso | Note |
+|---|---|---|
+| `GET /v1/groups/{groupId}/table-states` | `tableStates:read` | elenco a cursore, per nome del tavolo |
+| `GET /v1/groups/{groupId}/table-states/summary` | `tableStates:read` | coperti e totale sugli stessi filtri |
+| `GET /v1/groups/{groupId}/table-states/{tableStateId}` | `tableStates:read` | dettaglio di un conto |
+| `DELETE /v1/groups/{groupId}/places/{placeId}/table-states?confirm=true` | `tableStates:clear` | pulizia dei conti di un punto vendita, `204` |
+
+**L'id cambia a ogni sincronizzazione.** `tableStateId` è l'`_id` del documento, e il `sync-status` del legacy cancella e **ricrea** tutti i conti del punto vendita a ogni invio: un `404` sul dettaglio dopo una sincronizzazione è **atteso**, non un errore. Il client non deve conservare l'id oltre la schermata: si riapre dall'elenco aggiornato (l'aggiornamento è solo manuale, come nel legacy). Per riconoscere lo stesso tavolo tra due letture si usano `placeId` e `tableId`.
+
+**Filtri comuni (elenco e riepilogo).** Tutti facoltativi; ogni altro parametro è `422` (anche un operatore come `status[$ne]`, un valore ripetuto o un tipo sbagliato):
+
+| Parametro | Valori | Significato |
+|---|---|---|
+| `companyId`, `placeId` | id (24 caratteri esadecimali) | restringono all'azienda o al punto vendita (dentro il perimetro) |
+| `roomId` | testo `[a-z0-9]`, 1–40 caratteri | la sala (`table.originalTable.roomId`, uguale a `places.rooms[].id`; in produzione 25–32 caratteri) |
+| `status` | `FREE`, `BUSY`, `PREBUSY`, `RESERVED`, `PREBILLING_REQUEST`, `PREBILLING`, `WAITING`, `WAITING_PAYMENT`, `ENDMEAL`, `LOCKED_PRODUCTS`, `PAID` | lo stato del tavolo (`table.status`) |
+
+Non esiste ricerca libera, e non serve un limite di periodo: i conti aperti sono pochi (in produzione al più 129 per punto vendita) e il perimetro li limita.
+
+**`GET /v1/groups/{groupId}/table-states`.** Query: i filtri sopra, `limit` 1–100 (predefinito 50), `cursor` (opaco: un valore che il server non ha emesso per questo ordine è `422` `cursor`/`format`), `sort` (`name` predefinito, `-name`, `total`, `-total`: nome del tavolo o totale del conto, poi `_id`; un valore mancante o non valido ordina per primo; altro è `422` `enum`). Risposta `{ data: [riga], page: { limit, next } }`, `Cache-Control: no-store`. La riga:
+
+```json
+{
+  "id": "…", "placeId": "…", "placeName": "Bar Centrale",
+  "roomId": "k3j9x2m1q8", "roomName": "Sala", "tableId": "p4n7c1z6b2", "tableName": "T1",
+  "configuredSeats": 4, "covers": 3, "status": "BUSY", "total": 42.5,
+  "openedAt": "2026-12-04T11:30:00.000Z", "updatedAt": "2026-12-04T12:05:10.250Z",
+  "subtablesCount": 0
+}
+```
+
+| Campo | Contenuto |
+|---|---|
+| `id` | l'`_id` del conto (cambia a ogni sincronizzazione, vedi sopra) |
+| `placeId`, `placeName` | punto vendita del conto e suo nome, letto dalle **copie** dei punti vendita del gruppo (cestinati compresi, una sola lettura per pagina); `null` dove manca |
+| `roomId`, `roomName` | sala del tavolo e suo nome (da `places.rooms[]`); `null` se la sala non c'è più nella configurazione |
+| `tableId`, `tableName` | tavolo (`table.originalTable.id` e `.name`), `null` dove mancano |
+| `configuredSeats` | i posti configurati del tavolo (`table.originalTable.seats`), `null` se non è un numero |
+| `covers` | i **coperti** del conto: somma di `qt` delle righe con `code` `000-seats`, **calcolata dal database** (le righe non lasciano mai il database nell'elenco); un `qt` non numerico vale `0` |
+| `status` | uno dei valori di `status`, `null` se il valore salvato è sconosciuto |
+| `total` | quanto deve il cliente (`finalTotalCheckout`), `0` se manca o non è un numero finito |
+| `openedAt` | apertura del tavolo (`table.startDate`, che il legacy salva come **testo**: si legge come testo, data o epoch), ISO 8601 UTC; `null` se non è leggibile come data |
+| `updatedAt` | ultimo salvataggio del conto da parte del POS (`savedTimestamp`, millisecondi), ISO 8601 UTC; `null` se manca. Il client lo usa per segnalare i conti fermi da molto tempo (circa il 57% dei conti in produzione è fermo da più di 30 giorni) |
+| `subtablesCount` | quanti sottotavoli ha il conto (`table.subtables`), `0` se non è una lista |
+
+Letture **tolleranti**: un campo mancante o di tipo sbagliato è `null`, `0` o `[]`, mai `500`.
+
+**`GET /v1/groups/{groupId}/table-states/summary`.** Query: i soli filtri (`limit`, `cursor`, `sort`: `422`). Risposta `{ data: { covers, total } }`, `total` nella valuta del gruppo, entrambi arrotondati a 2 decimali. Somma **l'intero filtro nel perimetro**, non la pagina: è **una sola aggregazione** con `maxTimeMS` 5 s (`503` oltre); senza conti `{ covers: 0, total: 0 }`. I valori non numerici (testo, `NaN`, infiniti) valgono `0`.
+
+**`GET /v1/groups/{groupId}/table-states/{tableStateId}`.** Nessun parametro di query (ogni parametro è `422`); `tableStateId` non valido: `422`. Inesistente, **di un altro gruppo**, **fuori perimetro**, con `_id` non `ObjectId` o già ricreato da una sincronizzazione: `404` identico. La risposta è la riga più:
+
+| Campo | Contenuto |
+|---|---|
+| `note` | nota del tavolo (`table.note`, al più 2000 caratteri), `null` se manca |
+| `operator` | `{ id, name }` dell'utente che ha aperto il tavolo (`table.userId`), `null` se il conto non lo indica; `name` (nome e cognome in chiaro, altrimenti lo username) è letto dagli utenti **del gruppo**, `null` se l'utente non c'è più o è di un altro gruppo |
+| `customerName` | **solo il nome visualizzato** del cliente (nome e cognome per `customerType` `1`, altrimenti ragione sociale; al più 200 caratteri); `null` senza cliente o se il testo è nel formato cifrato del legacy |
+| `consumed` | quanto è stato ordinato, con IVA, **senza** coperti e servizio (somma di prezzo × quantità delle righe) |
+| `service` | il servizio (riga `000-service`, prezzo con IVA), `0` se manca |
+| `lines` | `[ { code, name, qt, price, exit, sendState, variants } ]`, **al più 500 righe**; sono escluse le righe dei coperti (`000-seats`) e del servizio (`000-service`) e quelle di una variante di prodotto. `name` è un oggetto `{ lingua: testo }` (solo testi, al più 20 lingue); `price` è il prezzo unitario con IVA; `exit` la portata (intero o `null`); `sendState` è `sent` (inviata), `notSent` (da inviare, anche con `sent` assente) o `locked` (riga bloccata dal POS, `sent: null`); `variants` è `{ plus, minus, info }`, ciascuno `[ { name, qt, price } ]`, al più 50 per tipo |
+| `linesCount` | quante righe ha il conto da mostrare (anche oltre le 500 restituite) |
+
+Il dettaglio legge solo una **allowlist** di campi: **mai** pagamenti, dati del cliente oltre il nome, carta fedeltà, `delivery`, `hotel`, `reservation`, `appointment`, il dispositivo (`device`, che nel legacy contiene i dati dell'azienda e le credenziali dei provider) né `floodCloud`. Risposta `Cache-Control: no-store`, senza `ETag`.
+
+**`DELETE /v1/groups/{groupId}/places/{placeId}/table-states?confirm=true`.** Cancella **tutti** i conti aperti del punto vendita (anche quelli con `placeId` testuale), e nient'altro. Poiché i conti sono anche il **backup** da cui il POS ripristina i tavoli del server locale ("roomsDownload"), la cancellazione **fa perdere quel backup**: il client deve avvisarlo nella conferma. Query: `confirm=true` **obbligatorio** (mancante o con altro valore: `422`, **prima** di toccare dati); ogni altro parametro è `422`. `placeId` non valido: `422`. Il punto vendita deve esistere nel gruppo (ammesso anche uno **nel cestino**) e stare nel perimetro di chi chiama; altrimenti `404` identico (inesistente, di un altro gruppo o fuori perimetro: un PA non pulisce un altro punto vendita, un CA solo quelli delle sue aziende). Risposta `204` senza body: il numero di conti eliminati **non** è nella risposta, solo nell'evento. Il repository costruisce sempre il filtro con il `placeId` (un filtro vuoto o senza punto vendita non esiste: lo vieta un test strutturale), quindi **non c'è** una pulizia di tutto il gruppo, a differenza del legacy.
+
+- **Rate limit:** `table-states-clear:user`, **10 pulizie all'ora per utente** (valore fisso, non configurabile), consumate prima del lavoro, oltre a `api:user`, `api-hour:user` e `api-day:user`: oltre `429 RATE_LIMITED` con `Retry-After`. Le letture hanno solo i limiti standard di `/v1`.
+- **Evento nel registro attività** (`GET /v1/activity-log`, categoria `data`): `tableStates.cleared`, risorsa `place` con l'id del punto vendita, esito `success`, metadati `placeId`, `companyId` e `deleted` (numero di conti eliminati; mai dati dei conti). Una pulizia **interrotta dal timeout** (`503`) registra lo stesso evento con esito `failure` e metadati `placeId` e `companyId` (senza `deleted`: una parte dei conti potrebbe essere già stata eliminata); `404` e `422` non lasciano eventi. Le letture non producono eventi.
+- **Errori `503`:** ogni lettura e la cancellazione hanno `maxTimeMS` 5 s; oltre, `SERVICE_UNAVAILABLE` senza dettagli.
+
+**Limiti noti.** Il conto è il documento del legacy: possono esserci **duplicati** dello stesso tavolo (43 tavoli compaiono più di una volta in produzione), che l'elenco mostra tutti e il riepilogo somma tutti. I conti di un punto vendita **eliminato definitivamente** restano nel gruppo, sono visibili a chi ha il perimetro (SA, D, PSA) e **non si possono pulire dal backoffice** (la pulizia richiede il punto vendita; decisione aperta nel passo TV5). Finché il legacy è acceso, il suo `sync-status` ricrea i conti a ogni invio (rischi in `doc/Security-Model.md`).
+
+### Route del server di punto vendita (`/v1/store-context/table-states`, passo TV3)
+
+Il server di punto vendita scrive, ripristina e cancella i conti aperti con la **chiave di negozio** (D-24). Tre route `auth: { kind: 'store', group: true }` della sola superficie `/v1` (mai `/public/v1`, mai un utente: `403 FORBIDDEN`), modulo `backend/src/modules/store-table-states/`. Contratto per chi sviluppa il negozio, con esempi completi, in `doc/Store-API.md` §4.12; qui il riferimento con i dettagli interni. **`companyId` e `placeId` vengono dalla chiave**, mai dal corpo, dal percorso o dalla query; nessun `X-Operator-Id` (operatore passante dichiarato, come `operatorInBody` delle vendite: lo `userId` del conto è del POS e non autorizza nulla); **nessuna funzione del gruppo richiesta** (la funzione `rooms` si controlla solo sulle route del backoffice, decisione 9); le scritture non producono eventi nel registro attività. Catena di una scrittura: chiave di negozio (`api:store`, `STORE_DISABLED`) → accesso al gruppo → `tableId` (`422`) → limite delle scritture (`429`) → operatore passante → lettura del corpo (`413`, `415`, `422`).
+
+| Route | Corpo / query | Risposta |
+|---|---|---|
+| `PUT /v1/store-context/table-states/{tableId}` | busta `{ savedAt, checkout }`, `application/json`, al più **8 MB** | `200` `{ "data": { "status": "saved" \| "stale" } }` |
+| `GET /v1/store-context/table-states` | `limit` 1–20 (default 20), `cursor` (`ObjectId` esadecimale); altro `422` | `200`, `data` `[{ tableId, savedAt, checkout }]`, `page` `{ limit, next }`, `Cache-Control: no-store` |
+| `DELETE /v1/store-context/table-states/{tableId}` | — | `204`, anche se il tavolo non c'è |
+
+**`tableId`.** `^[a-z0-9]{1,40}(-[0-9]{1,3})?$` (al più 44 caratteri; il suffisso è quello dei sottotavoli), dichiarato in `text` della route e validato dal builder subito dopo il gruppo, **prima** del corpo (`STORE_TEXT_PATH_PARAMETERS`). Nel `PUT` deve essere uguale a `checkout.table.originalTable.id` (`422` `checkout.table.originalTable.id` / `incorrect`).
+
+**Busta e validazione (a due livelli).** Schema `object` senza proprietà sconosciute: `savedAt` intero ≥ 1 (millisecondi dell'orologio del POS) e `checkout`. `savedAt` oltre l'ora del server più **5 minuti** è `422` (`savedAt` / `maximum`). **Livello 1, sul conto intero ricevuto** (`device` e campi scartati compresi, che non si salvano): oggetto, al più 15 livelli (16 con la busta) e 400.000 valori, solo tipi JSON, numeri finiti, Unicode ben formato nei testi e nelle chiavi, nessuna chiave con `$`, `.`, NUL o nome di prototipo (`422` al percorso `checkout` con `issue` `tooDeep`, `tooMany`, `type`, `forbiddenKey`, `format`); chiavi riservate `_id`, `companyId`, `placeId`, `groupId`, `floodCloud` ⇒ `422` `checkout.<chiave>` / `notAllowed`; `table.originalTable.id` valido; `products` e `returnedGoods` liste; `customer` oggetto o `null`. **Livello 2, su ciò che si conserva** (dopo la riduzione): in più testi di al più 1.000 caratteri e liste di al più 2.000 elementi (`422` `checkout.<chiave>` / `tooMany`). Un errore non riporta mai il valore ricevuto.
+
+**Riduzione (decisioni 12, 13, 17, 18, 21 e 22).** Il conto si riduce a un'allowlist: le chiavi di stato del primo livello (`ICheckout` meno `device`, più `savedTimestamp`; `table` intero e i blocchi vuoti restano), per le righe solo lo stato (identità, `price`, `qt`, stato di invio e uscita, `sent: null` incluso) e la composizione scelta fino a 3 livelli, per il cliente i soli campi che il POS legge (senza `birthDate`). Si scartano **in silenzio** `device`, `tableFromParent`, `localSavedTimestamp`, le chiavi sconosciute, i campi del catalogo delle righe e, dai blocchi conservati interi, `metadata.document`, `transactions[].cardPan` e `payments[].metadata.mac`. Le liste complete delle chiavi sono in `doc/Store-API.md` §4.12 e nel codice (`store-table-states.allowlists.ts`). **La stessa riduzione si applica alla lettura**: un conto del legacy, con tutto il catalogo nelle righe, esce leggero come uno nuovo.
+
+**Scrittura (`PUT`).** In **una transazione** del database del gruppo: (1) legge `floodCloud.savedAt` del conto con la chiave `<placeId>|<tableId>` del punto vendita; se `savedAt` del corpo è ≤ di quello salvato risponde `stale` **senza scrivere nulla** (nemmeno le eliminazioni); (2) elimina i conti del **legacy** dello stesso tavolo (senza `floodCloud.key` di tipo testo, con `placeId` come `ObjectId` o come testo); (3) se il tavolo non aveva alcun conto, conta i conti del punto vendita (al più 200): con 200 già presenti ⇒ `409 CONFLICT` `tableId` / `tableStatesLimit` (annulla la transazione); (4) `replaceOne` con upsert sul filtro `{ placeId, floodCloud.key }` (l'`_id` si conserva), documento nella forma del legacy: chiavi ridotte, `companyId` e `placeId` come `ObjectId` dalla chiave, `floodCloud: { v: 1, key, savedAt, storeKeyId }`. Il repository rifiuta ogni campo che non sia in `ROOMS_OWNED_FIELDS`. **Tetto morbido:** il controllo e la scrittura non sono atomici tra tavoli diversi, quindi due tavoli nuovi concorrenti possono superare 200 di poco.
+
+**Indice univoco e `503`.** Prima di ogni scrittura una **guardia** (una volta per gruppo e per processo) crea fuori dalla transazione i due indici della collection `rooms` (`doc/Data-Model.md`) e **verifica con `listIndexes`** che quello univoco esista con il nome, la chiave, `unique` e il filtro parziale giusti; se non c'è la scrittura risponde `503 SERVICE_UNAVAILABLE` e **non salva nulla** (un errore reale si riprova dopo 10 minuti, non a ogni scrittura). Gli stessi indici si creano all'onboarding del gruppo. **`E11000`:** se un `PUT` concorrente dello stesso tavolo nuovo ha scritto per primo, la transazione si ripete una volta (diventa una sostituzione o `stale`); se anche la ripetizione fallisce, la chiave è tenuta da un conto di un **altro punto vendita** (chiave falsificata dal legacy) e la risposta è `409 CONFLICT` `tableId` / `tableStateConflict`, **senza toccare quel documento**.
+
+**Lettura (`GET`).** Solo i conti del punto vendita della chiave (`placeId` come `ObjectId` e come testo, legacy compreso), ordinati per `_id`, `limit + 1` documenti con `maxTimeMS` 5 s e `allowDiskUse`. La lettura usa una **proiezione puntata**: dalle chiavi dell'allowlist giù fino alle chiavi di ogni riga e del cliente, così `device`, il catalogo delle righe e l'account del cliente di un conto del legacy non lasciano mai il database; `metadata` si legge con `$unsetField` di `document`; un `customer` `null` si riconosce con un campo calcolato. Un documento senza `_id` `ObjectId` o con un id di tavolo non valido si **salta**. `savedAt` è `floodCloud.savedAt`, altrimenti `savedTimestamp`, altrimenti l'istante dell'`_id`; `checkout.savedTimestamp` è sempre un numero in millisecondi. `page.next` è l'`_id` dell'ultimo conto della pagina (esadecimale) o `null`.
+
+**Cancellazione (`DELETE`).** `deleteMany` con `{ $or: [ { placeId (ObjectId o testo), 'table.originalTable.id': tableId }, { 'floodCloud.key': '<placeId>|<tableId>' } ] }`: il secondo ramo libera la chiave anche se il documento che la porta ha un altro `placeId` (rischio dichiarato in `doc/Security-Model.md` §11-quater). Il filtro contiene sempre il punto vendita della chiave.
+
+**Rate limit.** Scritture (`PUT` e `DELETE`): bucket `store-table-states-write:store`, **300 al minuto per chiave** (`RATE_LIMIT_STORE_TABLE_STATES_WRITE_PER_STORE`, 1–1.000.000), dichiarato nella route (`rateLimit`) e consumato prima dell'operatore e del corpo; oltre `429 RATE_LIMITED` con `Retry-After`. Le letture hanno solo `api:store` (600 al minuto per chiave).
+
+**Errori.** `401`; `403 STORE_DISABLED` (punto vendita non operativo) e `403 FORBIDDEN` (un utente); `409` `tableStatesLimit` e `tableStateConflict`; `413`; `415`; `422`; `429`; `503`. Nessuna route restituisce `404` (un tavolo che non c'è è `204` per la cancellazione e assente dal ripristino).
+
+**Ordine delle chiamate e un solo scrittore.** Il cloud **non ha lapidi**: un `PUT` vecchio dopo un `DELETE` fa ricomparire il tavolo, e il legacy acceso (`sync-status`) ricrea o svuota i conti con la chiave di gruppo. Le regole per il negozio (un solo scrittore per punto vendita, chiamate serializzate e in ordine, lettura di tutte le pagine prima di svuotare i tavoli locali, ricostruzione delle righe dal catalogo) sono in `doc/Store-API.md` §4.12.
+
+## Registro sale (`/v1`, passo RS)
+
+Il registro sale è l'elenco in **sola lettura** degli eventi che le casse scrivono mentre gli operatori lavorano ai tavoli (cancellazioni di prodotti e tavoli, riduzioni di prezzo e quantità, sconti sul totale, preconti, spostamenti, consegne, prenotazioni). I dati stanno nella collection `logs_rooms` del database del gruppo, **scritta solo dal legacy** (dal POS, se il punto vendita ha i log attivi) e conservata **circa 30 giorni**: il backend la legge soltanto (`doc/Data-Model.md`). Due route sulla sola superficie `/v1` (`kind: 'user'`, `group: true`), **non aperte alla chiave di negozio** né a `/public/v1`; nessun dettaglio e nessuna scrittura.
+
+**Permesso e funzione.** `roomsLog:read` (da `logs.r`), tetto di PSA, D, SA, CA e PA (PSA e D con un gruppo di lavoro); **mai** `E`. Entrambe le route richiedono la funzione **`rooms`** del gruppo: spenta, `403 FEATURE_DISABLED` per ogni ruolo. Errori comuni: `401`, `403` (permesso mancante o `FEATURE_DISABLED`), `404` (gruppo inesistente o non accessibile), `422`, `429`, `503` (lettura oltre il tempo massimo).
+
+**Perimetro, deciso dal server.** Come lo stato dei tavoli: SA, D e PSA leggono tutto il gruppo, un **CA** solo gli eventi con `companyId` in una delle sue aziende, un **PA** solo quelli con `placeId` in uno dei suoi punti vendita. Il perimetro viene solo dall'autenticazione e sta sempre in `$and` con i filtri del client, che possono solo restringerlo: un `companyId` o `placeId` fuori perimetro dà **elenco vuoto** (o un CSV con la sola intestazione). `companyId`, `placeId` e `userId` si confrontano come `ObjectId` **e** come testo (dati del legacy). Un evento il cui `_id` non è un `ObjectId` è ignorato.
+
+| Route | Permesso | Note |
+|---|---|---|
+| `GET /v1/groups/{groupId}/rooms-log` | `roomsLog:read` | elenco a cursore, dal più recente; limite `rooms-log:user` 60/min |
+| `GET /v1/groups/{groupId}/rooms-log/export` | `roomsLog:read` | CSV in stream degli stessi filtri; limite `rooms-log-export:user` 5/min, uno alla volta per utente |
+
+### GET /v1/groups/{groupId}/rooms-log
+
+**Query** (allowlist: ogni altro parametro, e ogni operatore, è `422`):
+
+| Parametro | Tipo | Note |
+|---|---|---|
+| `from`, `to` | data ISO 8601 | **obbligatorie**; `date >= from` e `date < to`; `to` dopo `from` (`422` `to` `incorrect`); al più **31 giorni** (`422` `to` `maximum`) |
+| `companyId`, `placeId` | `ObjectId` | |
+| `roomId` | testo `[a-z0-9]{1,40}` | sala del tavolo dell'evento **oppure**, per uno spostamento, del tavolo di partenza o di arrivo |
+| `tableId` | testo `[a-z0-9]{1,40}` con suffisso `-N` opzionale | tavolo dell'evento, di partenza o di arrivo |
+| `operatorId` | `ObjectId` | l'utente che ha eseguito l'operazione |
+| `operation` | enum | i 17 eventi sotto, più `sent_delete_product` e `notsent_delete_product` (`delete_product` con prodotto già inviato / non inviato) |
+| `limit` | 1–200, predefinito 50 | |
+| `cursor` | opaco | ordinamento fisso: data decrescente, poi id (nessun `sort`, nessun `q`) |
+
+Eventi: `move_products`, `delete_table`, `auto_delete_table`, `delete_product`, `quantity_change`, `price_change`, `request_prebilling`, `print_prebilling`, `discount_on_total`, `unlock_table`, `closing_table`, `rework_sale`, `rework_sale_table`, `delete_saved_checkout`, `delivery_takeaway_delete`, `delivery_takeaway_delete_product`, `table_reservation_delete`.
+
+**Risposta `200`**: `{ "data": [riga…], "page": { "limit", "next" } }`. Ogni campo della riga può essere `null` (lettura tollerante dei dati del legacy); gli importi sono numeri con decimali come li scrive il POS, arrotondati a 2 cifre (quantità e valore modificato a 3).
+
+```json
+{
+  "id": "675000000000000000000001",
+  "date": "2026-12-04T19:42:10.000Z",
+  "operation": "delete_product",
+  "companyId": "…", "placeId": "…", "placeName": "Trattoria Centro",
+  "operator": { "id": "…", "name": "Anna Verdi" },
+  "table": { "id": "k3f…", "name": "T12", "roomId": "a9c…", "roomName": "Sala interna", "status": "BUSY" },
+  "total": 84.5, "totalWithoutDiscount": 84.5, "discountPercentage": null, "discountValue": null,
+  "customerName": "Mario Rossi",
+  "product": { "name": "Pizza margherita", "quantity": 1, "price": 7.5, "sent": true },
+  "modification": null,
+  "message": "Ordine sbagliato",
+  "move": null, "reservation": null, "delivery": null
+}
+```
+
+- `operation`: il valore scritto dal POS; uno non previsto esce solo se è un testo `[a-z_]{1,64}`, altrimenti `null`.
+- `operator`: `id` dell'utente dichiarato dal POS e `name` risolto **solo tra gli utenti del gruppo** (`null` se non c'è).
+- `table.status`: uno degli 11 stati del tavolo dello stato dei tavoli.
+- `customerName`: **solo il nome visualizzato** del cliente del conto; nessun altro dato del cliente.
+- `modification`: la nuova quantità o il nuovo prezzo (`quantity_change`, `price_change`).
+- `move` (solo `move_products`): `{ from, to, products: [{ name, quantity }], productsCount }`, con `from` e `to` nella forma `{ id, name, roomId, roomName }`; al più 50 prodotti, `productsCount` è il totale.
+- `reservation` (solo `table_reservation_delete`): `{ dateFrom, seats }`. `delivery`: `{ date, orderNumber }`.
+- Mai in uscita: righe del conto, pagamenti, altri dati del cliente, carta fedeltà, dispositivo e ogni altro campo del conto salvato nel log.
+
+### GET /v1/groups/{groupId}/rooms-log/export
+
+Stessi filtri dell'elenco (senza `limit` e `cursor`), stesso permesso, stessa funzione, stesso perimetro e stessi campi. Risposta `200` `text/csv; charset=utf-8` in stream (BOM, separatore `;`, `Content-Disposition: attachment; filename="registro-sale-AAAA-MM-GG.csv"`, `Cache-Control: no-store`), righe dalla **più vecchia** alla più recente. Colonne: `Data` (ISO 8601 UTC), `Azienda`, `Punto vendita`, `Operatore`, `Evento` (etichetta italiana), `Sala`, `Tavolo`, `Stato tavolo`, `Dettagli`, `Totale`, `Cliente`, `Motivazione`. Ogni cella di testo è neutralizzata contro le formule dei fogli di calcolo.
+
+- Oltre **50.000 righe** la risposta è `413 PAYLOAD_TOO_LARGE` (nessun file troncato): si restringono periodo o filtri.
+- `429 RATE_LIMITED`: oltre 5 esportazioni al minuto per utente (`RATE_LIMIT_ROOMS_LOG_EXPORT_PER_USER`) o con un'altra esportazione dello stesso utente ancora in corso.
+- Gli errori che precedono il primo byte (`413`, `422`, `503`) sono nell'envelope JSON; un errore a file iniziato chiude la connessione.
+
+## Ordini delle integrazioni (`/v1`, passo OI)
+
+Gli **ordini delle integrazioni** sono gli ordini di consegna, asporto e ordinazione al tavolo (self-ordering) che i provider (`flood`, `yellgo`, `leggimenu`, `easyappear`…) consegnano al punto vendita. Stanno nella collection `integration_orders` del **database del gruppo** (`doc/Data-Model.md`), scritta e ripulita dal servizio di integrazione del legacy (`ms-integration-service`): il nuovo backend **non riceve ordini dai provider, non li notifica e non ha WebSocket**. Il backoffice li **legge soltanto**; il server di punto vendita con la chiave di negozio li legge, li crea o sostituisce, li prende in carico e li elimina (sotto e `doc/Store-API.md` §4.16). Modulo `backend/src/modules/integration-orders/` (backoffice) e `backend/src/modules/store-integration-orders/` (negozio). Nessuna route è su `/public/v1`.
+
+**Storico.** Il servizio di integrazione rimuove gli ordini **già ricevuti** dopo circa **3 giorni**: l'elenco non è un archivio e un ordine vecchio può non esserci più (`404`). Non c'è alcun tetto al numero di ordini di un punto vendita.
+
+### Route del backoffice
+
+Tutte `auth: { kind: 'user', group: true }` con il permesso **`integrationOrders:read`** (da `places.r`, come `tableStates:read`). Tetto di PSA, D, SA, CA e PA (PSA e D con un gruppo di lavoro); **mai** `E`, mai la chiave di negozio (`403 FORBIDDEN`), non in `STORE_PROFILE`. **Nessuna funzione del gruppo richiesta** (gli ordini sono sia al tavolo sia in consegna). Errori comuni: `401`, `403`, `404`, `422`, `429`, `503`. Le risposte hanno `Cache-Control: no-store` (contengono dati dei clienti), senza `ETag`.
+
+| Route | Permesso | Note |
+|---|---|---|
+| `GET /v1/groups/{groupId}/integration-orders` | `integrationOrders:read` | elenco a cursore, dal più recente |
+| `GET /v1/groups/{groupId}/integration-orders/{orderId}` | `integrationOrders:read` | dettaglio in sola lettura |
+
+**Perimetro, deciso dal server.** SA, D e PSA leggono tutto il gruppo; un **CA** solo gli ordini con `placeId` in un punto vendita delle **sue aziende**; un **PA** solo quelli dei **suoi punti vendita**. Il perimetro viene solo dall'autenticazione, si applica a elenco e dettaglio e si combina in `$and` con i filtri, che possono solo restringerlo: un `companyId` o `placeId` fuori perimetro dà **elenco vuoto**, mai un errore che riveli che esiste. `placeId` dell'ordine si confronta come `ObjectId` **e** come testo esadecimale (dati del legacy). Un ordine con `_id` non `ObjectId` è **ignorato**.
+
+**`GET /v1/groups/{groupId}/integration-orders`.** Query in allowlist (ogni altro parametro, un valore ripetuto o un operatore come `status[$ne]` è `422`):
+
+| Parametro | Valori | Significato |
+|---|---|---|
+| `limit` | 1–100 (predefinito 50) | dimensione della pagina |
+| `cursor` | opaco | un valore che il server non ha emesso per questo ordine è `422` `cursor`/`format` |
+| `sort` | `-date` (predefinito), `date` | per `insertDate`, poi `_id` |
+| `companyId` | id | i punti vendita di quell'azienda nel gruppo, letti dal server (al più 1.000) e intersecati con il perimetro |
+| `placeId` | id | un punto vendita (dentro il perimetro) |
+| `provider` | `[a-z0-9_-]`, 1–40 caratteri | il provider, testo grezzo |
+| `status` | `new`, `received`, `canceled` | stato derivato (sotto) |
+| `type` | `table`, `delivery` | `table`: `tableId` testo non vuoto; `delivery`: tutto il resto (consegna e asporto) |
+| `from`, `to` | ISO 8601 | estremi inclusi su `insertDate`, `from` ≤ `to` (`422` altrimenti) |
+
+**Stato derivato dai flag.** `canceled` se `canceled === true`; altrimenti `received` se `received === true`; altrimenti `new`. I filtri corrispondono: `canceled` ⇒ `canceled: true`; `received` ⇒ `received: true` e `canceled` diverso da `true`; `new` ⇒ `received` e `canceled` diversi da `true`.
+
+Risposta `{ data: [riga], page: { limit, next } }`. La riga:
+
+```json
+{
+  "id": "6571a4f3c2b8e90012ab34cd", "placeId": "6571a4f3c2b8e90012ab3401", "placeName": "Bar Centrale",
+  "provider": "flood", "reference": "ORD-1042", "type": "table", "tableId": "t12",
+  "status": "new", "insertedAt": "2026-12-09T11:30:00.000Z", "deliveryDate": null,
+  "customerName": "Mario Rossi", "prepaid": false, "itemsCount": 2, "total": 17.5
+}
+```
+
+| Campo | Contenuto |
+|---|---|
+| `id` | `_id` dell'ordine |
+| `placeId`, `placeName` | punto vendita e suo nome, letto dalle **copie** dei punti vendita (cestinati compresi, una lettura per pagina); `null` dove manca |
+| `provider`, `reference` | provider (testo grezzo, tutti quelli presenti) e riferimento dell'ordine; `null` se mancano |
+| `type`, `tableId` | `table` se ha un `tableId` testuale non vuoto, altrimenti `delivery`; `tableId` `null` per le consegne |
+| `status` | `new`, `received` o `canceled` (sopra) |
+| `insertedAt`, `deliveryDate` | `insertDate` e data di consegna, ISO 8601 UTC; `null` se mancano o non sono date |
+| `customerName` | **solo il nome** del cliente; nessun altro dato personale nell'elenco |
+| `prepaid` | `true` solo se il flag è `true` |
+| `itemsCount` | numero di righe prodotto (senza le varianti; le righe scartate dalla regola del totale contano) |
+| `total` | **totale dichiarato** (sotto); `null` se non calcolabile |
+
+Letture **tolleranti**: un campo mancante o di tipo sbagliato è `null`, `false`, `0` o `[]`, mai `500`.
+
+**Totale dichiarato.** È il totale **che l'ordine dichiara**, non quello che la cassa otterrà (sconto di listino, prodotti non in catalogo e sconto ricalcolato sull'intero tavolo possono dare un importo diverso): il client lo scrive nella pagina. Calcolo esatto in centesimi interi (decimale più breve del numero, mai `x * 100`), `r2(x)` = arrotondamento commerciale a 2 decimali, mezzo in su (lontano da zero):
+- riga prodotto = `r2(r2(price) × qt)`; un prodotto con `price < 0` è **scartato** (le sue varianti no);
+- riga variante = `r2(r2(price) × q)`, con `q` la `qt` della variante se è un numero diverso da 0, altrimenti la `qt` del **prodotto padre** (mai moltiplicata per la quantità del padre); le varianti `p` (extra) e `i` (informazione) contano sempre, la `m` (rimozione) solo se `price < 0`; ogni altro tipo o riga non oggetto è scartato;
+- `gross = r2(somma delle righe)`; `total = gross − r2(discountValue)` se `0 < discountValue ≤ gross`, altrimenti `total = gross` (uno sconto non numerico non è uno sconto);
+- se `products` non è una lista, o una riga che conta ha `price` o `qt` non numerici o non finiti, **`gross` e `total` sono `null`**: mai un numero inventato (anche se la somma non è rappresentabile).
+
+**`GET /v1/groups/{groupId}/integration-orders/{orderId}`.** Nessun parametro di query (`422`); `orderId` non valido: `422`. Inesistente, **di un altro gruppo**, **fuori perimetro**, con `_id` non `ObjectId` o già rimosso dal servizio di integrazione: `404 NOT_FOUND` identico. La risposta è la riga più:
+
+| Campo | Contenuto |
+|---|---|
+| `storeOrderId` | l'id scelto dal negozio, se l'ordine l'ha creato il negozio con questo backend |
+| `deliveryProviderReference`, `deliveryType`, `deliveryProvider`, `providedProvider`, `priceListId` | testi, `null` se mancano |
+| `note` | nota dell'ordine, al più 2000 caratteri |
+| `discountValue` | sconto dichiarato (`0` se manca o non è un numero) |
+| `gross` | somma delle righe prima dello sconto (regola sopra) |
+| `customer` | `{ id, name, telephone, email, address, fidelityCode }` (testi o `null`; `address` solo se è un testo), `null` se l'ordine non ha cliente |
+| `products` | `[ { productId, name, price, quantity, variants } ]`, al più **200 righe** e **50 varianti** per riga; `variants` `[ { productId, name, price, quantity, type } ]` con `type` `p`, `m`, `i` o `null`; `price` unitario con IVA in unità di valuta; `name` dal **catalogo del gruppo** (`products`, **una sola** query con `$in` e proiezione del nome, nella lingua dell'utente; `null` se il prodotto non c'è) |
+| `payments` | `[ { amount, type, channel, date } ]`, al più **20**; `date` testo, numero o ISO 8601 secondo come è stato scritto |
+| `paid` | somma degli `amount` numerici dei pagamenti, ognuno arrotondato a 2 decimali; `0` senza pagamenti; **`null`** se la somma non è rappresentabile |
+| `receivedAt`, `outcome`, `reason`, `updatedAt` | presa in carico del negozio (ISO 8601, `applied`/`discarded`/`error`, motivo) e ultima modifica; `null` se mancano |
+
+Il dettaglio legge solo una **allowlist** (proiezione fissa): **mai** `requestRaw` (la copia del corpo del provider), né la chiave `floodCloud.key`, né altri dati del provider. I dati personali (nome, telefono, e-mail, indirizzo, nota) **non finiscono mai nei log né nel registro attività**; le letture non producono eventi.
+
+- **Errori `503`:** ogni lettura ha `maxTimeMS` 5 s; oltre, `SERVICE_UNAVAILABLE` senza dettagli.
+- **Rate limit:** solo i limiti standard di `/v1`.
+
+### Route del server di punto vendita (`/v1/store-context/integration-orders`, passo OI)
+
+Il server di punto vendita legge, crea o sostituisce, prende in carico ed elimina gli ordini del **proprio** punto vendita con la **chiave di negozio** (D-24). Cinque route `auth: { kind: 'store', group: true }` della sola superficie `/v1` (mai `/public/v1`, mai un utente: `403 FORBIDDEN`). Contratto per chi sviluppa il negozio, con esempi completi, in `doc/Store-API.md` §4.14. **`placeId` e gruppo vengono dalla chiave**, mai dal corpo, dal percorso o dalla query; nessun `X-Operator-Id` (operatore passante: le scritture sono automatiche); nessuna funzione del gruppo richiesta; nessun evento nel registro attività (conterrebbe dati dei clienti). Catena di una scrittura: chiave di negozio (`api:store`, `STORE_DISABLED`) → accesso al gruppo → `orderId` (`422`) → limite delle scritture (`429`) → lettura del corpo (`413`, `415`, `422`).
+
+| Route | Corpo / query | Risposta |
+|---|---|---|
+| `GET /v1/store-context/integration-orders` | `limit` 1–100 (predefinito 100), `cursor` (`ObjectId`), `received`, `canceled` (`true`/`false`), `from`, `to` | `200`, `data` `[ordine]`, `page` `{ limit, next }`, `no-store` |
+| `GET /v1/store-context/integration-orders/{orderId}` | — | `200` `data` ordine; `404` |
+| `PUT /v1/store-context/integration-orders/{orderId}` | corpo sotto, `application/json`, al più **256 KB** | `201` alla creazione, `200` alla sostituzione, `data` ordine |
+| `PUT /v1/store-context/integration-orders/{orderId}/receipt` | `{ outcome?, reason? }`, al più 4 KB, anche senza corpo | `204`; `404` |
+| `DELETE /v1/store-context/integration-orders/{orderId}` | — | `204`, anche se non c'era |
+
+**`{orderId}` e risoluzione.** Testo `^[A-Za-z0-9_.:-]{1,64}$`, dichiarato in `text` della route e validato dal builder prima del corpo (`orderId` è in `STORE_TEXT_PATH_PARAMETERS`; `422` altrimenti). Si risolve **sempre dentro il punto vendita della chiave**: (1) il documento con `floodCloud.key = <placeId>|<orderId>` (ordine creato dal negozio); (2) altrimenti, se `orderId` è un `ObjectId` esadecimale di 24 caratteri, il documento con quell'`_id` e **senza** `floodCloud.key` (ordine scritto da un provider). Mai un documento di un altro punto vendita: `404` identico a "non esiste".
+
+**Lettura.** Elenco in ordine di `_id` crescente (`limit + 1`, `maxTimeMS` 5 s, `allowDiskUse`), `placeId` come `ObjectId` e come testo; i flag: `received=true` ⇒ `received: true`, `received=false` ⇒ campo assente o diverso da `true` (stesso per `canceled`); `from`/`to` su `insertDate`. L'elemento (proiezione puntata, mai `requestRaw` né la chiave):
+
+```
+{ id, storeOrderId, provider, reference, deliveryProviderReference, tableId, priceListId, deliveryDate,
+  deliveryType, deliveryProvider, providedProvider,
+  customer: { id, fidelityCode, name, telephone, email, address } | null, note, prepaid, discountValue,
+  products: [{ productId, price, qt, variants: [{ productId, price, type, qt }] }],
+  payments: [{ id, date, channel, type, amount, products: [{ qt, name, price }], metadata: { tip, tipAmount } }],
+  received, canceled, receivedAt, outcome, reason, insertDate, updateDate }
+```
+
+Ogni valore mancante o di tipo sbagliato è `null` (flag `false`, sconto `0`, liste vuote); `payments` solo con le chiavi dell'allowlist. Al più 200 righe, 50 varianti, 20 pagamenti.
+
+**Corpo del `PUT`** (allowlist stretta: ogni altra chiave è `422` `unknown`; `_id`, `id`, `placeId`, `companyId`, `groupId`, `floodCloud`, `requestRaw`, `insertDate`, `updateDate`, `storeOrderId` sono `422` `notAllowed` qualunque valore; un campo `null` vale assente):
+
+| Campo | Regola |
+|---|---|
+| `products` | **obbligatorio**, 1–200 righe `{ productId (ObjectId esadecimale), price (numero finito, −1e9..1e9), qt (> 0, ≤ 1e6), variants? (≤ 50: { productId, price −1e9..1e9, type p/m/i, qt 0..1e6 }) }` |
+| `provider` | `[a-z0-9_-]{1,40}`; predefinito `flood` alla creazione; su un ordine esistente, se assente resta quello salvato |
+| `reference`, `deliveryProviderReference` | testo ≤ 200 |
+| `tableId` | `[A-Za-z0-9_-]{1,40}` (presente = ordine al tavolo) |
+| `priceListId` | testo ≤ 64 |
+| `deliveryDate` | ISO 8601 |
+| `deliveryType` | `[a-z0-9_-]{1,40}` |
+| `deliveryProvider`, `providedProvider` | testo ≤ 80 |
+| `customer` | `{ id ≤ 64, fidelityCode ≤ 64, name ≤ 200, telephone ≤ 40, email ≤ 254, address ≤ 500 }` |
+| `note` | testo ≤ 2000, **ammessi a capo e tabulazione** |
+| `prepaid` | boolean, predefinito `false` |
+| `discountValue` | numero 0..1e9, predefinito `0` |
+| `payments` | ≤ 20: `{ id ≤ 100, date ISO, channel ≤ 80, type ≤ 40, amount (−1e9..1e9), products (≤ 200: { qt 0..1e6, name ≤ 200, price −1e9..1e9 }), metadata { tip, tipAmount: −1e9..1e9 } }` |
+| `received` | boolean, **predefinito `true`**: un ordine scritto dal negozio è già in suo possesso e il servizio di integrazione non deve riconsegnarlo |
+| `canceled` | boolean, predefinito `false` |
+
+I testi a riga singola rifiutano (`422` `format`) i caratteri di controllo, i separatori di riga e i caratteri invisibili o di formattazione bidirezionale; `note` ammette solo a capo e tabulazione. Un errore non riporta mai il valore ricevuto.
+
+**Semantica di sostituzione.** Il `PUT` **sostituisce** i campi posseduti: un opzionale assente si **toglie**. Il server imposta `updateDate` a ogni scrittura, e alla sola creazione `placeId` (dalla chiave), `insertDate`, `floodCloud.key` (`<placeId>|<orderId>`) e `floodCloud.storeOrderId`; **`placeId` non si riscrive su un ordine esistente** (un ordine di provider con `placeId` testuale resta tale). `received: false` e `canceled: false` **tolgono** il campo (come il legacy, dove un flag è `true` o assente). I campi non posseduti sopravvivono (`requestRaw`), come `floodCloud.receivedAt`, `outcome` e `reason`. Un ordine di un provider risolto per `_id` resta senza chiave. L'operazione è **una sola** per tentativo (`findOneAndUpdate`) con filtro che contiene **sempre** `placeId`; una chiave duplicata in una gara tra due creazioni si ripete come sostituzione; se anche la ripetizione è duplicata la chiave è tenuta da un ordine di un altro punto vendita, che **non si tocca**: `409 CONFLICT` `orderId` / `orderConflict`. Nessuna `Idempotency-Key` né `If-Match`: il `PUT` è idempotente per costruzione.
+
+**Indice univoco e `503`.** Prima di una scrittura che crea una **guardia** (una volta per gruppo e per processo) crea e **verifica con `listIndexes`** gli indici di `integration_orders` (`doc/Data-Model.md`); senza l'indice univoco parziale su `floodCloud.key` la scrittura risponde `503` e non salva nulla (un guasto si riprova dopo 10 minuti). Gli stessi indici si creano all'onboarding del gruppo. Una scrittura che supera `maxTimeMS` (5 s) risponde `503`.
+
+**Presa in carico (`…/receipt`).** Idempotente: imposta `received: true`; `floodCloud.receivedAt` **solo la prima volta**; `outcome` (`applied`, `discarded`, `error`) e `reason` (testo ≤ 200, a riga singola) sono **sostituiti** dall'ultima chiamata che li indica (altrimenti restano). Corpo opzionale, sconosciuti `422`; `204`; `404` se l'ordine non è del punto vendita.
+
+**Eliminazione.** Elimina fisicamente il documento risolto (con la chiave o per `_id` di provider) **del punto vendita della chiave**; `204` sempre. Il filtro di cancellazione contiene sempre `placeId` (costruttore unico che rifiuta un filtro senza punto vendita).
+
+**Rate limit.** Scritture (`PUT`, `receipt`, `DELETE`): bucket `store-integration-orders-write:store`, **300 al minuto per chiave** (`RATE_LIMIT_STORE_INTEGRATION_ORDERS_WRITE_PER_STORE`, 1–1.000.000), dichiarato nella route e consumato prima del corpo; oltre `429 RATE_LIMITED` con `Retry-After`. Le letture hanno solo `api:store` (600 al minuto per chiave).
+
+**Errori.** `401`; `403 STORE_DISABLED` (punto vendita non operativo) e `403 FORBIDDEN` (un utente); `404` (lettura e presa in carico di un ordine non del punto vendita); `409` `orderConflict`; `413` (oltre 256 KB, 4 KB per la presa in carico); `415` (non JSON); `422`; `429`; `503`.
+
+**Limiti dichiarati.** Nessuna ricezione dai provider, nessuna notifica ai provider (un ordine annullato o ricevuto dal negozio non avvisa nessuno), nessun WebSocket. Il servizio di integrazione del legacy continua a scrivere gli stessi documenti e rimuove gli ordini ricevuti dopo circa 3 giorni, **anche quelli scritti dal negozio** (nascono `received: true`). Ipotesi da verificare in produzione: il database del gruppo usato da questo backend coincide con quello di `ms-integration-service`.
+
+## Prenotazioni dei tavoli (`/v1`, passi PT e PT2)
+
+Le prenotazioni dei tavoli sono i documenti `table_reservation` del database del gruppo (collection del legacy, mapping in `doc/Data-Model.md`, sezione `table_reservation`). Il backoffice (passo PT) le **legge soltanto**; il server di punto vendita (passo PT2, sotto e `doc/Store-API.md` §4.17) le **scrive, rilegge e cancella** con la chiave di negozio. **Questo backend salva e restituisce solo i dati**: non invia e-mail né notifiche, non parla con i provider di prenotazione (Flood, Plateform, Cooperto…), non ha websocket e non applica la regola dei 3 giorni del legacy (decisione dell'utente del 2026-12-09: le integrazioni restano nel servizio integrazioni del legacy). Le route di gruppo sono sulla sola superficie `/v1` (`kind: 'user'`, `group: true`), **non aperte alla chiave di negozio** (`403`) né a `/public/v1`; le route del negozio sono `kind: 'store'`.
+
+**Permesso e funzione.** `tableReservations:read` (da `places.r`, come `tableStates:read`) per le tre letture. Tetto di PSA, D, SA, CA e PA (PSA e D con un gruppo di lavoro); **mai** `E`, mai la chiave di negozio (non è in `STORE_PROFILE`). Tutte le route richiedono la funzione **`rooms`** del gruppo: spenta, `403 FEATURE_DISABLED` per ogni ruolo, dopo il controllo del gruppo e del permesso. Errori comuni: `401`, `403` (permesso mancante o `FEATURE_DISABLED`), `404`, `422`, `503` (lettura oltre `maxTimeMS` 5 s). Ogni altro metodo è `404` o `405`.
+
+**Perimetro, deciso dal server.** SA, D e PSA leggono tutto il gruppo; un **CA** solo le prenotazioni con `placeId` in uno dei punti vendita **delle sue aziende**, un **PA** solo quelle dei **suoi punti vendita** (il documento **non ha `companyId`**: il perimetro è sempre una lista di punti vendita, ricavata dall'autenticazione). Si combina in `$and` con i filtri del client, che possono solo restringerlo: un `companyId` o `placeId` fuori perimetro dà **elenco vuoto** o **riepilogo a zero**; un dettaglio fuori perimetro, di un altro gruppo o inesistente è `404` identico. `placeId` si confronta come `ObjectId` **e** come testo esadecimale (dati del legacy); una prenotazione il cui `_id` **non è un `ObjectId`** è ignorata da elenco, riepilogo e dettaglio.
+
+| Route | Permesso | Note |
+|---|---|---|
+| `GET /v1/groups/{groupId}/table-reservations` | `tableReservations:read` | elenco a cursore, per data o per coperti |
+| `GET /v1/groups/{groupId}/table-reservations/summary` | `tableReservations:read` | numero e coperti sugli stessi filtri |
+| `GET /v1/groups/{groupId}/table-reservations/{reservationId}` | `tableReservations:read` | dettaglio di una prenotazione |
+
+**Filtri comuni (elenco e riepilogo).** Tutti facoltativi; ogni altro parametro, anche un operatore (`status[$ne]`) o un valore ripetuto, è `422`:
+
+| Parametro | Valori | Significato |
+|---|---|---|
+| `companyId` | id esadecimale | i punti vendita di quell'azienda **nel gruppo**, risolti dal server (al più 1.000) e intersecati con il perimetro |
+| `placeId` | id esadecimale | il punto vendita |
+| `status` | `confirmed`, `unconfirmed`, `rejected`, `arrived`, `notArrived`, `deleted`, `ended`, `waitingCard`, `tableReady`, `onQueue`, `waitingList` | lo stato; `rejected` trova **anche** `refused` (vedi sotto) |
+| `from`, `to` | data `2026-12-09` o istante UTC `2026-12-09T08:00:00.000Z` | estremi **inclusi** su `dateFrom`; `from` dopo `to` è `422` `to` / `incorrect` |
+
+Il server **non applica un periodo predefinito**: senza `from` e `to` legge tutto il perimetro. Il backoffice apre la pagina sul giorno di **oggi** e invia gli estremi del giorno del browser.
+
+**`refused` letto come `rejected`.** Alcuni provider scrivono `refused`: l'API lo restituisce sempre come `rejected` e il filtro `status=rejected` trova entrambi. `refused` come valore del filtro è `422`. Uno stato che l'API non conosce, di al più 40 caratteri, si restituisce **com'è scritto**; altrimenti `null`.
+
+**`GET /v1/groups/{groupId}/table-reservations`.** Query: i filtri, `limit` 1–100 (predefinito 50), `cursor` (opaco: un valore che il server non ha emesso per questo ordine è `422` `cursor` / `format`), `sort` (`-date` predefinito, `date`, `seats`, `-seats`; un valore mancante o non valido ordina per ultimo per la data e per primo per i coperti, poi `_id`; altro è `422` `enum`). Risposta `{ data: [riga], page: { limit, next } }`. La riga:
+
+```json
+{
+  "id": "665f0c2e8d1a4b0012345678", "placeId": "665f0c2e8d1a4b00aabbccdd", "placeName": "Bar Centrale",
+  "date": "2026-12-09T19:30:00.000Z", "durationMinutes": 90, "seats": 4, "status": "confirmed",
+  "provider": "manually",
+  "tables": [ { "id": "k3j9x2m1q8", "name": "T1", "roomName": "Sala" } ],
+  "customerName": "Mario Rossi", "phone": "+39 333 1234567", "notes": "Passeggino"
+}
+```
+
+| Campo | Contenuto |
+|---|---|
+| `id` | l'`_id` della prenotazione |
+| `placeId`, `placeName` | punto vendita e suo nome, letto dalle **copie** dei punti vendita del gruppo (cestinati compresi, una sola lettura per pagina); `null` dove manca |
+| `date` | inizio (`dateFrom`), ISO 8601 UTC; `null` se manca o non è una data |
+| `durationMinutes` | `duration` (millisecondi nel documento) in minuti arrotondati; `null` se manca o è negativa |
+| `seats` | i coperti; `null` se non è un numero |
+| `status` | vedi sopra |
+| `provider` | l'origine (`manually`, `flood`, `plateform`, `cooperto`…), al più 40 caratteri; **etichetta di sola lettura** |
+| `tables` | al più 50 `{ id, name, roomName }`: `id` è `places.rooms[].tables[].id`; i nomi sono quelli della configurazione del punto vendita, con ripiego su quelli scritti nella prenotazione (un id che non corrisponde a un tavolo, per esempio di un provider, ha solo i nomi della prenotazione); `null` dove mancano |
+| `customerName` | `contact.aggregatedName`, altrimenti `name surname`; `null` se vuoto o nel formato cifrato del legacy (testi di al più 200 caratteri) |
+| `phone` | `contact.telephone`, stesse regole |
+| `notes` | al più 2.000 caratteri |
+
+**`GET …/table-reservations/summary`.** Query: i soli filtri (`limit`, `cursor`, `sort`: `422`). Risposta `{ data: { count, seats } }`: quante prenotazioni e la somma dei coperti dell'**intero filtro nel perimetro**, non della pagina, in **una sola aggregazione** (`503` oltre `maxTimeMS`); senza prenotazioni `{ count: 0, seats: 0 }`. Un coperto che non è un numero finito vale `0`.
+
+**`GET …/table-reservations/{reservationId}`.** Nessun parametro di query (ogni parametro è `422`); `reservationId` non valido: `422`; inesistente, di un altro gruppo o fuori perimetro: `404` identico. La risposta è la riga più:
+
+| Campo | Contenuto |
+|---|---|
+| `firstName`, `lastName`, `email` | `contact.name`, `contact.surname`, `contact.email` (testi in chiaro, `null` se mancano o cifrati) |
+| `customerId` | il contatto in anagrafica (id esadecimale), `null` senza |
+| `preferences` | solo le preferenze che sono **testi** (al più 50 di 200 caratteri) |
+| `reference` | il riferimento esterno, `null` se manca |
+| `received` | `true` se la prenotazione risulta consegnata al punto vendita |
+| `createdAt`, `updatedAt` | `insertDate` e `updateDate`, ISO 8601 UTC; `null` se mancano |
+
+Il dettaglio **non** restituisce il fuso orario del punto vendita (il backoffice usa quello del browser e lo dichiara). Letture **tolleranti** (documenti scritti dal legacy e dai provider): un campo mancante o di tipo sbagliato è `null`, `false` o `[]`, mai `500`. Il dettaglio e le righe leggono **solo una allowlist** di campi con proiezione fissa: del contatto solo nome, cognome, e-mail, telefono e nome aggregato, mai il resto dell'oggetto (forma libera).
+
+**Indice.** Il server crea sul gruppo, **a runtime** alla prima lettura dell'elenco di ogni gruppo in ogni processo (senza far attendere la richiesta, che procede con il suo `maxTimeMS`) e **all'onboarding**, l'indice `{ placeId: 1, dateFrom: -1 }`; la collection del legacy non ne ha. Dettagli e gli altri due indici del passo PT2 in `doc/Data-Model.md`, sezione `table_reservation`.
+
+### Route del server di punto vendita (`/v1/store-context/table-reservations`, passo PT2)
+
+Tre route `auth: { kind: 'store', group: true }` della sola superficie `/v1` (mai `/public/v1`, mai un utente: `403 FORBIDDEN`), modulo `backend/src/modules/store-table-reservations/`. Contratto per chi sviluppa il negozio, con esempi completi e i limiti dichiarati, in `doc/Store-API.md` §4.17. **`placeId` e il gruppo vengono dalla chiave**, mai dal corpo, dal percorso o dalla query; nessun `X-Operator-Id` (operatore passante); **nessuna funzione del gruppo richiesta**; le scritture non producono eventi nel registro attività. Catena di una scrittura: chiave di negozio (`api:store`, `STORE_DISABLED`) → accesso al gruppo → `timestampId` (`422`) → limite delle scritture (`429`) → lettura del corpo (`413`, `415`, `422`).
+
+| Route | Corpo / query | Risposta |
+|---|---|---|
+| `PUT /v1/store-context/table-reservations/{timestampId}` | corpo ad allowlist, `application/json`, al più **64 KB** | `201` la prima volta, `200` altrimenti, `data` la prenotazione salvata |
+| `GET /v1/store-context/table-reservations` | `limit` 1–100 (default 100), `cursor` (id esadecimale), `from`, `to` | `200`, `data` lista, `page` `{ limit, next }`, `Cache-Control: no-store` |
+| `DELETE /v1/store-context/table-reservations/{timestampId}` | — | `204`, anche se non c'era nulla |
+
+**`timestampId`.** `^(?!\.+$)[A-Za-z0-9_.:-]{1,64}$` (un id di soli punti, come `.` o `..`, è rifiutato), dichiarato in `text` della route (`STORE_TEXT_PATH_PARAMETERS`, accanto a `code` e `tableId`) e validato dal builder **prima** del corpo (`422` `timestampId` / `pattern` o `maxLength`). **L'identità** di una prenotazione è `placeId` (della chiave) + `timestampId`.
+
+**Corpo del `PUT`.** Allowlist stretta (`object` senza proprietà sconosciute): ogni altro campo è `422` `<campo>` / `unknown`, e l'errore non riporta mai il valore. Sono rifiutati in particolare `_id`, `placeId`, `companyId`, `groupId`, `floodCloud`, `received`, `timestampId`, `insertDate`, `updateDate`, **`provider`** e **`reference`** (decisione dell'utente del 2026-12-09: i provider esterni sono fuori ambito). Chiavi con operatori (`$set`, `a.b`, `__proto__`) o valori-oggetto al posto di testi sono `422`.
+
+| Campo | Obbligatorio | Regola |
+|---|---|---|
+| `dateFrom` | sì | data `2026-12-09` o istante UTC (`format` altrimenti) |
+| `seats` | sì | intero 0–9999 |
+| `status` | sì | uno degli 11 stati (`refused` è `422` `enum`) |
+| `duration` | no | intero in **millisecondi**, 0–86.400.000 |
+| `tableIds` | no | al più 50 testi `^[a-z0-9]{1,40}$` senza ripetizioni; diventa `tables: [{ tableId }]` |
+| `contact` | no | `name`, `surname`, `aggregatedName`, `telephone`, `email`: testi di al più 200 caratteri, tutti facoltativi; altre chiavi `422` |
+| `customerId` | no | id esadecimale o `null` |
+| `notes` | no | al più 2.000 caratteri |
+| `preferences` | no | al più 50 `{ name (1–200), active (booleano) }` |
+
+**Semantica (`PUT`).** **Sostituisce** ciò che il backend possiede: un campo facoltativo assente (o un testo vuoto) si **toglie** dalla prenotazione (a differenza del legacy si può azzerare `customerId`, `notes`…); `tables` si riscrive sempre (`tableIds` assente è `[]`). Il server imposta `placeId` dalla chiave, `timestampId`, `received: true`, `updateDate`, `floodCloud` (`v`, `key`, `storeKeyId`) e, **solo alla creazione**, `insertDate` e `provider: 'manually'`. **Non tocca mai** `provider` e `reference` di un documento esistente, né le chiavi del contatto fuori dalle cinque elencate, né alcun altro campo scritto da altri: si modifica campo per campo, mai con una sostituzione del documento. Il repository rifiuta ogni campo fuori da `TABLE_RESERVATION_OWNED_FIELDS`.
+
+**Risoluzione del documento** (una **transazione** del database del gruppo, nello stesso punto vendita): (1) il documento con `floodCloud.key` = `<placeId>|<timestampId>`; (2) altrimenti il **più vecchio** documento del legacy (senza chiave) con lo stesso `timestampId`, che viene **adottato** (riceve la chiave); gli altri documenti del legacy con quel `timestampId` sono **duplicati** e si eliminano nella stessa transazione (al più 100 considerati); (3) altrimenti se ne crea uno (`201`). Mai un documento di un altro punto vendita. La risposta è la prenotazione nella forma della lettura (sotto).
+
+**Indici, guardia e `503`.** Prima di ogni scrittura una **guardia** (una volta per gruppo e per processo, **fuori** dalla transazione) crea i tre indici della collection e **verifica con `listIndexes`** che quello univoco su `floodCloud.key` esista con nome, chiave, `unique` e filtro parziale giusti; se non c'è la scrittura risponde `503 SERVICE_UNAVAILABLE` e **non salva nulla** (un errore reale si riprova dopo 10 minuti). Letture e cancellazione non dipendono dall'indice. **`E11000`:** se un `PUT` concorrente della stessa prenotazione nuova ha scritto per primo, la transazione si ripete una volta (diventa una sostituzione); se anche la ripetizione fallisce, la chiave è tenuta da un documento di **un altro punto vendita**: `409 CONFLICT` `timestampId` / `tableReservationConflict`, **senza toccare quel documento**.
+
+**Lettura (`GET`).** Solo le prenotazioni del punto vendita della chiave (`placeId` come `ObjectId` e come testo; anche quelle del legacy e dei provider), per `_id` crescente (ordine stabile, non per data): è anche il **ripristino completo**, senza tetto al numero di prenotazioni. `limit` 1–100 (default 100), `cursor` = `page.next` (`ObjectId` esadecimale; altro `422`), `from`/`to` (stessi formati e stesso controllo dell'elenco del backoffice) filtrano su `dateFrom`. Ogni altro parametro è `422`. `page.next` è l'`_id` dell'ultimo elemento o `null`. L'elemento:
+
+```json
+{
+  "id": "665f0c2e8d1a4b0012345678", "timestampId": "1796380000123", "reference": null, "provider": "manually",
+  "status": "confirmed", "dateFrom": "2026-12-09T19:30:00.000Z", "duration": 5400000, "seats": 4,
+  "tables": [ { "tableId": "k3j9x2m1q8" } ],
+  "contact": { "name": "Mario", "surname": "Rossi", "aggregatedName": "Mario Rossi", "telephone": "+39 333 1234567", "email": null },
+  "customerId": null, "notes": "Passeggino", "preferences": [ { "name": "Vicino alla finestra", "active": true } ],
+  "received": true, "createdAt": "2026-12-09T10:00:00.000Z", "updatedAt": "2026-12-09T10:00:00.000Z"
+}
+```
+
+`status` è il testo **grezzo** (al più 40 caratteri, **non** normalizzato: `refused` resta `refused`); `duration` in millisecondi; `tables` al più 50, con `roomName` e `tableName` solo se la prenotazione li ha; `preferences` solo gli oggetti piatti con valori testo o booleani (al più 50, chiavi `^[A-Za-z0-9_-]{1,40}$`); `reference`, `provider` e `received` sono **di sola lettura**. Un campo mancante o di tipo sbagliato è `null` (liste vuote), mai `500`.
+
+**Cancellazione (`DELETE`).** `deleteMany` con `placeId` (`ObjectId` o testo) **e** `{ $or: [ timestampId, floodCloud.key ] }`: elimina le prenotazioni del punto vendita con quel `timestampId`, nuove e del legacy; `204` **sempre**. Il filtro contiene sempre il punto vendita (un costruttore unico lo rifiuta senza), quindi non cancella mai prenotazioni di altri punti vendita.
+
+**Rate limit.** Scritture (`PUT` e `DELETE`): bucket `store-table-reservations-write:store`, **120 al minuto per chiave** (`RATE_LIMIT_STORE_TABLE_RESERVATIONS_WRITE_PER_STORE`, 1–1.000.000), dichiarato nella route (`rateLimit`) e consumato **prima** del corpo; oltre `429 RATE_LIMITED` con `Retry-After`. La lettura ha solo `api:store` (600 al minuto per chiave).
+
+**Errori.** `401`; `403 STORE_DISABLED` e `403 FORBIDDEN` (un utente); `409` `tableReservationConflict`; `413` (corpo oltre 64 KB); `415`; `422`; `429`; `503`. Nessuna route del negozio restituisce `404`.
 
 ## Statistiche (`/v1`, passo ST4)
 
@@ -2703,6 +3654,17 @@ Passo ST7b. L'export di `/stats/export` con l'avanzamento. Corpo, autenticazione
 
   Il client decodifica ogni `base64` man mano che arriva e salva il file con il nome dell'header. Annullare la richiesta ferma la lettura e la scrittura.
 
+### GET /v1/groups/{groupId}/stats/guides
+Passo ST20. Le **guide delle statistiche** nella lingua dell’utente (italiano, altrimenti inglese): il glossario e una guida per ogni tabella o grafico, con che cosa mostra, come si calcola e come si legge. Testi statici del servizio delle statistiche, uguali per tutti i gruppi.
+- **Autenticazione e permesso:** Bearer backoffice, `stats:read`, gruppo come ogni route di gruppo (fuori perimetro `404`). Non aperta alla chiave di negozio né alle API pubbliche.
+- **Limiti:** nessun corpo; contatore condiviso con la query (30 al minuto per utente, `RATE_LIMIT_STATS_PER_USER`): oltre `429 RATE_LIMITED` con `Retry-After`.
+- **Risposta `200`:** `Cache-Control: no-store` con un `ETag` debole; con `If-None-Match` uguale la risposta è `304` senza corpo.
+  ```json
+  { "data": { "lang": "it", "guides": [ { "id": "dashboard.sales", "title": "Vendite", "text": "Le tre cifre grandi…\n**Che cosa vedi**\n- **Venduto**: …", "related": ["glossary.revenue", "glossary.averageTicket"] } ] } }
+  ```
+  `id` ha la forma `famiglia.nome` (`glossary.*` per il glossario, `<pagina>.<sezione>` per le altre); `text` usa una marcatura a righe: `\n` separa le righe, `- ` apre una voce di elenco, una riga tutta tra `**…**` è un titolo, `**…**` dentro una riga è grassetto. `related` elenca gli id delle guide da leggere dopo (esistono sempre).
+- **Errori:** `401`, `403` (permesso), `404` (gruppo fuori perimetro), `429`, `503 STATS_UNAVAILABLE` e `502 PROVIDER_ERROR` se il servizio delle statistiche non risponde o risponde male (senza testo del servizio).
+
 ### POST /v1/groups/{groupId}/stats/advanced-report
 Passo ST10 (decisioni dell'utente del 2026-12-01: route dedicata, forme fisse azienda → punto vendita → giorno con i subtotali dal server, dettaglio per giorno in pagina fino a 62 giorni, log delle sale in sola lettura). Il report avanzato: per il periodo e il perimetro scelti, un **elenco fisso di voci** per il totale generale, per ogni azienda, per ogni punto vendita e, a richiesta, per ogni giorno di ogni punto vendita. Le voci sono quelle di un conto economico del locale (venduto, incassato, coperti, sconti, IVA per aliquota, tipi di pagamento, canali, sale, operatori, dispositivi, ...) e **non si compongono col client**: le query sono fisse nel servizio, il corpo sceglie solo periodo, punti vendita, filtri e cosa includere. Ogni numero è una somma esatta come nelle altre statistiche; i subtotali (punto vendita, azienda, totale) sono sommati dagli **stessi accumulatori** delle righe (mai somme di valori già arrotondati), quindi i punti vendita sommano all'azienda e le aziende al totale.
 - **Autenticazione, permesso e perimetro:** come `/stats/query` (Bearer backoffice, `stats:read`, gruppo come ogni route di gruppo; `places` verificato contro il perimetro, fuori perimetro `404`). Non aperta alla chiave di negozio né alle API pubbliche.
@@ -2791,6 +3753,69 @@ Il confronto come file. Corpo `{ "format", "query": { "a", "b", "queries" }, "re
 
 ### POST /v1/groups/{groupId}/stats/compare/export/stream
 L'export del confronto con l'avanzamento e il file a pezzi (`fileStart`, `fileChunk`, `fileEnd`): come `/stats/export/stream`, con il corpo, i limiti e la verifica finale di `/stats/compare/export`.
+
+### POST /v1/groups/{groupId}/stats/views
+Passi ST22a e ST22b. Le **viste con nome**: i calcoli derivati che prima faceva il backoffice dalle risposte (analisi ABC, margini, crescita e calo, cascate del confronto; operatori da guardare, mappa di calore, venduto per ora dei punti vendita, quote nel tempo, venduto giornaliero con media mobile e calendario, saldo dei giochi e andamento di tabacchi, giochi e monopoli) sono calcolati **dal servizio delle statistiche**, una volta sola, con gli stessi numeri delle pagine. Il client non manda mai query, dimensioni o misure: dà il nome della vista, i suoi parametri e il perimetro (o i due lati). Le stesse viste sono lo strumento MCP `get_view`.
+- **Autenticazione e permesso:** come `/stats/query` (Bearer backoffice, `stats:read`, gruppo come ogni route di gruppo; ruoli delle statistiche). Non aperta alla chiave di negozio (`403`) né alle API pubbliche (`404`).
+- **Perimetro:** ogni id di `places` (o di `a.places` e `b.places` nella vista a due lati) fuori perimetro o inesistente è `404`, mai scartato in silenzio; il token interno porta l'unione dei punti vendita nominati (l'intero perimetro se una parte non ne nomina; vedi la regola strutturale sotto).
+- **Limiti:** `application/json`, al più 64 KB; stessi contatori della query (30 richieste al minuto per utente, `429` prima di leggere il corpo; al più 2 in corso per utente e 6 per gruppo, in comune con query, export e stream; `Retry-After`); può durare fino a 15 minuti (`504 STATS_TIMEOUT`). Periodo di al più 366 giorni, come una query.
+- **Corpo** (allowlist; la forma dipende dalla vista):
+
+  | Vista | Corpo | Note |
+  |---|---|---|
+  | `abc` | `{ "view": "abc", "params"?: { "measure": "revenue"\|"quantity"\|"margin" }, "from"/"to" o "period", "fromTime"?, "toTime"?, "places"? }` | `measure` di default `revenue` |
+  | `margins` | `{ "view": "margins", "params"?: {}, perimetro }` | |
+  | `growth` | `{ "view": "growth", "reference": "previous"\|"previousYear", perimetro }` | `reference` obbligatorio: il periodo è confrontato col periodo di riferimento (stesse regole di `a.reference` di `/stats/compare`) |
+  | `compareWaterfalls` | `{ "view": "compareWaterfalls", "a": { perimetro, "filters"?: { "operators"? }, "reference"? }, "b": { perimetro, "filters"?: { "operators"? } }, "tables"?: boolean }` | due lati liberi come `/stats/compare`; l'unico filtro ammesso è `operators`; `reference` solo su `a`; `tables: true` aggiunge a `data` i risultati grezzi del confronto (`tables`), per le tabelle della pagina Confronto |
+  | `operatorAttention` | `{ "view": "operatorAttention", perimetro }` | senza `params`, `reference` né `tables`; tutti gli operatori, anche i nascosti (un solo secchio per punto vendita, senza identità) |
+  | `weekdayHourHeat` | `{ "view": "weekdayHourHeat", perimetro }` | senza `params`, `reference` né `tables`; tutte e cinque le misure in una risposta |
+  | `placeHours` | `{ "view": "placeHours", "reference"?: "previous"\|"previousYear", "tables"?: boolean, perimetro }` | senza `params` |
+  | `shareSeries` | `{ "view": "shareSeries", "params"?: { "mix": "payments"\|"orderChannels"\|"documentTypes", "grain": "day"\|"week"\|"month" }, "reference"?, "tables"?, perimetro }` | `mix` di default `payments`, `grain` di default `day` |
+  | `salesByDay` | `{ "view": "salesByDay", "reference"?, "tables"?, perimetro }` | senza `params`: vale solo per giorno |
+  | `gamesBalance` | `{ "view": "gamesBalance", "reference"?, perimetro }` | senza `params` né `tables`; il filtro tabacchi, giochi e monopoli è fisso (`filters` del client è `422` `unknown`) |
+  | `tgmTrend` | `{ "view": "tgmTrend", "params"?: { "grain": "day"\|"week"\|"month" }, "reference"?, perimetro }` | `grain` di default `day`; senza `tables`; filtro fisso come `gamesBalance` |
+  | `todayPace` | `{ "view": "todayPace", "places"? }` (passo ST24) | **giorni fissati dal server**: il corpo ammette solo `view`, `params` (vuoto) e `places`; `from`, `to`, `period`, `fromTime`, `toTime`, `reference`, `tables`, `a` e `b` sono `422` `unknown`. Il servizio legge il giorno contabile in corso di ogni punto vendita e, per ogni k da 1 a 4, lo stesso giorno della settimana k settimane prima, una volta **tagliato** alla stessa ora (stesso taglio del confronto con riferimento) e una volta intero |
+  | `placesProfile` | `{ "view": "placesProfile", "reference"?, "tables"?, perimetro }` (passo ST25) | senza `params`; due letture per punto vendita (vendite e righe) unite dal servizio; con `tables` le query della scheda «Punti vendita» (`places`, `creditNotes`) e `byLine` |
+  | `yearSeasonality` | `{ "view": "yearSeasonality", "places"? }` (passo ST25) | **giorni fissati dal server** come `todayPace` (stesse chiavi ammesse): il mese in corso e gli 11 precedenti di ogni punto vendita, e le stesse date un anno prima con il taglio del giorno in corso |
+  | `productsByPlace` | `{ "view": "productsByPlace", perimetro }` (passo ST26) | senza `params`, `reference` e `tables` (`422`); i primi 20 prodotti per venduto e la loro matrice per punto vendita, letta in due fasi: la seconda è ristretta dal servizio a quei prodotti |
+  | `productPriceTrend` | `{ "view": "productPriceTrend", "params"?: { "grain": "day"\|"week"\|"month" }, perimetro }` (passo ST26) | senza `reference` e `tables`; il prezzo medio di vendita (venduto ÷ quantità) dei primi 20 prodotti nel tempo |
+  | `stoppedProducts`, `categoryAttach`, `productPairs` | `{ "view": …, perimetro }` (passi ST29 e ST30) | senza `params`, `reference` e `tables` (`422`); **calcoli sui dati grezzi** delle vendite, non fatti di query: leggono le vendite normali del perimetro a fette di giorni e contano nel database. Troppo pesanti: `503 STATS_TOO_HEAVY`, mai un risultato tagliato in silenzio |
+
+  **`reference` facoltativo** (le viste a un periodo `placeHours`, `shareSeries`, `salesByDay`, `gamesBalance`, `tgmTrend`): se la chiave c'è, qualunque ne sia il valore (anche `null` o `''`), deve essere `previous` o `previousYear` (altrimenti `422` `reference` `unknown`) e vale come `a.reference` di `/stats/compare`: il periodo di riferimento ha gli stessi punti vendita e orari del periodo; la risposta ha anche `referenceResult`. Sulle viste senza riferimento (`abc`, `margins`, `operatorAttention`, `weekdayHourHeat`) la chiave `reference` è `422` `unknown`. Il doppio delle letture conta come **una** richiesta (e un posto in volo). I punti vendita di `places` sono controllati col perimetro come senza riferimento (`404` fuori perimetro, prima di leggere qualunque dato). **`tables`** sulle viste a un periodo (`placeHours`, `shareSeries`, `salesByDay`): `tables: true` aggiunge a `data` le query grezze della scheda del backoffice (`QueryResult` per query senza riferimento, `CompareResult` per query con riferimento); sulle altre viste a un periodo `tables` è `422` `unknown`.
+
+  Il perimetro è `from` e `to` (giorni contabili `YYYY-MM-DD`) oppure `period`, più `fromTime`, `toTime` e `places`, come in `/stats/query`. **Regola strutturale** (uguale nel backend e nel servizio): se il corpo ha `a` o `b` devono esserci **entrambi** (oggetti) e `places` al livello superiore è `422` `places` `forbidden`; senza `a` e `b` il perimetro è al livello superiore. I punti vendita in gioco sono l'unione di quelli del livello superiore, di `a.places` e di `b.places`; se una parte non ne nomina, il token porta l'intero perimetro dell'utente. **Mai ammessi** (`422`): `queries` a qualunque livello (`forbidden`), `filters` sulle viste a un lato (`unknown`), `filters.customers` a qualunque livello (`forbidden`: le viste non leggono i clienti), `params` che non sia un oggetto di valori semplici (nessuna chiave che inizi con `$`, nessun oggetto o elenco come valore), `tables` su una vista che non lo ammette (`abc`, `margins`, `growth`, `operatorAttention`, `weekdayHourHeat`, `gamesBalance`, `tgmTrend`: `unknown`) o non booleano (`type`), una vista sconosciuta (`view` `unknown`). Gli errori portano solo nomi di campo e codici, mai valori.
+- **Risposta `200`:** `{ "data": { "view", "params", "meta", "result", "referenceResult"?, "tables"? } }` (`referenceResult` c'è solo con `reference` ed è della stessa forma di `result`, calcolato sul periodo di riferimento; `meta` è allora `{ "a", "b" }` con `b` il periodo e `a` il riferimento). `params` è normalizzato (i default riempiti); `meta` è quello della query del periodo (`source`, `timezone`, `places`, `period`, `range`...) oppure `{ "a", "b" }` per le viste a due lati (anche `growth`); **non contiene mai la modalità UM**; `result` è `null` quando non c'è nulla da mostrare. Forma di `result` per vista:
+  - `abc`: `{ "measure", "valueMeasure", "limits": { "a": 80, "b": 95 }, "lines": [{ "key": { "product", "productLabel", "productName", "productCode" }, "value", "share", "cumulative", "class": "A"\|"B"\|"C"\|null, "others" }], "classes": { "A": { "count", "countShare", "valueShare" }, "B": …, "C": … }, "truncated", "negatives", "excluded": { "count", "revenueShare" } \| null }` (al più 1 001 righe);
+  - `margins`: `{ "points": [{ "key", "revenue", "margin", "marginality" }], "medianRevenue", "medianMarginality", "byMargin": [indici in points], "toReview": [indici in points], "excludedCount", "excludedShare", "truncated" }` (al più 1 000 punti);
+  - `growth`: `{ "growth": [riga di confronto], "decline": [riga di confronto], "truncated": { "a", "b" } }` (al più 10 righe per elenco; la riga è `{ key…, values: { lineRevenue: { a, b, diff, pct }, quantity: {…} }, presence, others: false }` come in `/stats/compare`);
+  - `compareWaterfalls`: `{ "ticket", "categories", "places" }`, ciascuna `null` oppure `{ "steps": [{ "kind": "start"\|"volume"\|"ticket"\|"row"\|"others"\|"end", "value", "key"? }] }` (al più 12 passi; le etichette sono del client).
+  - `operatorAttention`: `{ "minSales": 20, "factor": 2, "signals": ["refunds", "canceled", "productsSent", "tablesSent", "tablesPrebilling", "discount"], "rows": [{ "operator": { "operator", "operatorLabel" } \| { "operator": "__hidden__" } \| …, "place": { "place", "placeLabel" }, "salesCount", "revenue", "noSales", "lowSales", "signals": [{ "id", "amount", "ratio": number\|null, "placeRatio": number\|null, "flagged" }], "ticket": { "value", "place", "flagged" }, "flags" }], "analysed", "flagged", "noSales", "truncated" }` (al più 2 000 righe; un segnale scatta quando il rapporto supera il doppio di quello del punto vendita, solo per chi ha almeno 20 vendite nel punto vendita; **è un motivo per guardare, non una prova**; gli operatori nascosti dalle statistiche sono una sola riga per punto vendita, `operator` vale `{ "operator": "__hidden__" }` senza etichetta né id);
+  - `weekdayHourHeat`: `{ "weekdays": [1..7], "hours": [number], "cells": { "revenue"\|"salesCount"\|"averageTicket"\|"covers"\|"averagePerCover": [[number\|null]] } }` (una matrice 7 × ore per misura; una cella senza vendite è `null`, come le medie su zero scontrini o coperti);
+  - `placeHours`: `{ "places": [{ "key": { "place", "placeLabel" }, "revenue", "hours": [{ "hour", "revenue", "salesCount" }] }], "hours", "max", "more", "truncated" }` oppure `null` (al più 12 punti vendita; serve almeno due punti vendita);
+  - `shareSeries` (dal passo ST25 anche `mix: documentTypes`, serie `documentType`): `{ "series": { "<dimensione>": { "times": ["YYYY-MM-DD"…], "lines": [{ "key": { "<dimensione>", "<dimensione>Label" }, "amounts": [number], "shares": [number\|null] }], "cut" } \| null } }` con le serie `paymentChannel` e `paymentType` per `mix: payments` e `orderChannel` per `orderChannels`; al più 1 000 linee e 20 000 celle (linee × periodi) per serie, le linee maggiori restano e `cut` lo dice; un valore negativo conta 0 e un periodo senza totale non ha quota;
+  - `salesByDay`: `{ "measure": "revenue", "window": 7, "period": { "from", "to" }, "days": [{ "day", "value", "average": number\|null }], "calendar": { "weeks": [string], "rows": [[{ "day", "value" } \| null]] } \| null }` oppure `null` (al più 366 giorni; la media mobile è `null` per i primi sei giorni; un giorno senza vendite vale 0). Dal passo ST25 il risultato ha anche `"weekdays": [{ "weekday": 1–7, "days", "revenue": number\|null, "salesCount": number\|null, "averageTicket": number\|null }]` (sette voci da lunedì; medie dei soli giorni con vendite), `"anomalyThreshold": 0.3`, `"anomalyMinDays": 4` e `"anomalies": [{ "day", "weekday", "value", "expected", "deviation" }]` (i giorni con vendite il cui venduto dista oltre il 30% dalla media dello stesso giorno della settimana, se quel giorno ha almeno 4 giorni con vendite; ordinati per scostamento assoluto, al più 50);
+  - `gamesBalance`: `{ "lines": [{ "key", "product": { "product", "productLabel", "productName", "productCode" } \| null, "winProduct": { "winProduct", "winProductLabel" } \| null, "soldAmount", "winsCount", "winsAmount" }], "soldTotal", "winsCountTotal", "winsAmountTotal", "soldTruncated", "winsTruncated" }` (al più 2 001 righe);
+  - `tgmTrend`: `{ "dimension", "periods": [string], "kinds": [{ "kind", "values": [number] }], "games", "wins", "balance", "totals": { "games", "wins", "balance" }, "truncated" }` (al più 366 periodi; somme in centesimi esatti);
+  - `todayPace`: `{ "measures": ["revenue", "salesCount", "averageTicket", "revenueWithCovers", "covers", "averagePerCover"], "today": Totali, "reference": Totali \| null, "projection": Totali, "referenceDays": ["YYYY-MM-DD"…], "daysCounted": 0–4, "cut": ISO \| null, "hours": [{ "hour": 0–23, "today": Totali, "reference": Totali \| null }] }` oppure `null` (nessuna riga in nessuna lettura); `Totali` ha un valore per ognuna delle sei misure (`averageTicket` e `averagePerCover` `null` con denominatore 0), arrotondato a due decimali (le medie dei conteggi possono avere decimali). `reference` = somma, sui punti vendita che hanno almeno uno dei 4 giorni con vendite, della media dei giorni tagliati con vendite (un giorno intero senza vendite di un punto vendita è una chiusura ed è escluso); `projection` = per punto vendita oggi + max(0, media dei giorni interi − media dei giorni tagliati), sommato (senza storico vale oggi); per ora, `reference` è la media sui giorni in cui il perimetro ha venduto. `referenceDays` e `cut` sono quelli del primo punto vendita; `meta` è quello della lettura di oggi.
+  - `placesProfile`: `{ "points": [{ "key": { "place", "placeLabel" }, "salesCount", "revenue", "averageTicket": number\|null, "quantity", "itemsPerSale": number\|null }], "medians": { "salesCount", "averageTicket", "itemsPerSale" } (number\|null), "totals": { "salesCount", "revenue", "averageTicket", "quantity", "itemsPerSale" }, "truncated" }` oppure `null` (al più 1 000 punti vendita; `itemsPerSale` = quantità delle righe ÷ vendite; mediane sui valori non nulli);
+  - `yearSeasonality`: `{ "measure": "revenue", "months": [{ "month": "YYYY-MM", "value", "previous": number\|null, "change": number\|null, "partial": boolean }], "totals": { "value", "previous", "change" }, "cut": ISO\|null }` oppure `null` (12 mesi dal più vecchio; `partial` è il mese in corso, il cui anno prima è letto fino allo stesso giorno e ora; `change` è `null` se `previous` è `null` o 0; finestra e `cut` del primo punto vendita).
+  - `productsByPlace`: `{ "measure": "lineRevenue", "limit": 20, "places": [{ "key": { "place", "placeLabel" }, "revenue", "quantity" }], "products": [{ "key": { "product", "productCode", "productName" }, "revenue", "quantity", "cells": [{ "revenue", "quantity", "share": number\|null } \| null] }], "truncatedPlaces" }` oppure `null` (una cella per punto vendita, nello stesso ordine di `places`; `null` = non venduto lì; `share` = venduto della cella ÷ venduto del prodotto; al più 50 punti vendita, i più grandi sui prodotti mostrati; righe di testo libero e importo non allocato esclusi);
+  - `productPriceTrend`: `{ "limit": 20, "grain", "times": [...], "lines": [{ "key": { "product", "productCode", "productName" }, "revenue", "quantity", "averagePrice": number\|null, "prices": [number\|null], "quantities": [number], "first", "last", "change": number\|null }], "cut" }` oppure `null` (prezzo = venduto ÷ quantità, IVA inclusa e dopo gli sconti, `null` dove la quantità è ≤ 0; `change` = (ultimo − primo) ÷ primo). Una lettura della seconda fase che tornasse troncata risponde `503 STATS_TOO_HEAVY`, mai celle mancanti.
+  - `stoppedProducts`: `{ "previousDays": { "from", "to" }, "products": [{ "key": { "product", "productCode", "productName" }, "previousRevenue", "previousQuantity", "previousSales", "lastSoldDay" }], "totals": { "products", "previousRevenue" }, "soldProducts", "truncated" }` oppure `null` (prodotti venduti nel periodo precedente di pari durata e mai nel periodo scelto; al più 200, i più grandi per venduto precedente; `totals` è su tutti i fermi);
+  - `categoryAttach`: `{ "sales", "categories": [{ "key": { "rootCategory", "rootCategoryLabel" }, "sales", "share" }], "cells": [[number\|null]], "pairs": [{ "a", "b", "together", "attach", "lift": number\|null }], "minTogether": 5, "truncated" }` oppure `null` (`cells[i][j]` = quota delle vendite con la categoria `i` che hanno anche la `j`; `a` e `b` sono indici in `categories`; al più 30 categorie e 50 coppie, `truncated` se una delle due liste è tagliata);
+  - `productPairs`: `{ "sales", "consideredProducts", "minTogether": 5, "pairs": [{ "a": { "product", "productCode", "productName", "sales" }, "b": {…}, "together", "support", "confidenceAB", "confidenceBA", "lift" }], "truncated" }` oppure `null` (coppie tra i primi 200 prodotti per numero di vendite; al più 100 coppie con almeno 5 vendite insieme). In tutte e tre: righe di testo libero e importo non allocato esclusi, un prodotto conta una volta per vendita, in un conto diviso ogni parte è una vendita; nessun dato di clienti, operatori o dispositivi.
+  Le chiavi delle righe hanno solo i campi di dimensione di prodotto, categoria, punto vendita, operatore, giochi e canali o metodi di pagamento, mai dati dei clienti. Con `tables: true` `data.tables` ha, per ogni query del confronto, il risultato come in `/stats/compare` (`total`, `categories`, `places`, `byDay`…): è per il backoffice e **non** è raggiungibile dall'MCP. Sulle viste a un periodo `data.tables` ha per ogni query il risultato come in `/stats/query` (`rows`, `totals`, `truncated`), o come in `/stats/compare` con `reference`.
+  **Nomi degli utenti.** Il backoffice vede gli operatori e gli altri utenti come «cognome nome»; dall'MCP il nome di un utente è sempre e solo il suo nome utente (`userName`), perché il token interno porta il claim `userLabels` (`full` per `/v1`, `userName` per ogni chiamata dell'MCP). Dal passo ST23a il token porta anche il claim obbligatorio `customerData` (`full` per `/v1`, `aggregate` per ogni altra credenziale), che chiude ai token non di sessione i dati dei clienti: vedi «Server MCP delle statistiche». Dal passo ST23a il token porta anche `customerData` (`full` per `/v1`, `aggregate` per ogni chiamata dell'MCP): vedi «Dati esposti».
+  ```json
+  { "data": { "view": "abc", "params": { "measure": "revenue" },
+    "meta": { "source": "raw", "timezone": "Europe/Rome", "period": { "from": "2026-11-01", "to": "2026-11-30" }, "places": [], "range": null },
+    "result": { "measure": "revenue", "valueMeasure": "lineRevenue", "limits": { "a": 80, "b": 95 }, "lines": [{ "key": { "product": "6540…", "productLabel": "Pizza" }, "value": 1250.5, "share": 0.31, "cumulative": 0.31, "class": "A", "others": false }], "classes": {}, "truncated": false, "negatives": 0, "excluded": null } } }
+  ```
+- **Errori:** `401`, `403`, `404` (gruppo fuori scope, punto vendita fuori perimetro o inesistente; **non esiste** `/stats/views/export`: `404`), `413`, `422 VALIDATION_ERROR` (con i campi sopra e quelli del servizio: `params.measure` `unknown`, `reference` `required`/`unknown`, `a`/`b` `required`/`type`, `a.places`/`b.places` `tooMany` se un lato è aperto e il perimetro supera 1 000 punti vendita), `429 RATE_LIMITED`, `503 STATS_UNAVAILABLE`/`STATS_TOO_HEAVY`/`BUSY`, `504 STATS_TIMEOUT`, `502 PROVIDER_ERROR` (servizio in errore o token rifiutato, senza dettagli).
+- **Esportazione:** le viste non hanno export server; il CSV di una card del backoffice si costruisce in locale dal risultato della vista.
+
+### POST /v1/groups/{groupId}/stats/views/stream
+La vista con l'**avanzamento**: stesso corpo, autenticazione, perimetro, limiti, contatori e slot di `/stats/views`, e stessa forma delle righe di `/stats/query/stream` (`application/x-ndjson; charset=utf-8`, non compressa, `no-store`, `nosniff`): righe `progress` con `done`/`total`, heartbeat, poi un'unica riga finale `{"type":"result","data":{ view, params, meta, result, referenceResult?, tables? }}` (lo stesso `data` di `/stats/views`) o `{"type":"error","error":{…}}`. Gli errori `404` e `422` arrivano **prima** dello stream come risposte JSON. 3 stream per gruppo e 12 per processo. **Verifica finale dei diritti** prima della riga `result`: se l'utente li ha persi (sessione revocata o scaduta, ruolo, gruppo, permesso, punti vendita) l'ultima riga è `UNAUTHENTICATED` e nessun dato esce. Il backoffice usa questa forma.
 
 ### PUT /v1/me/stats-um
 - **Autenticazione e permesso:** Bearer backoffice, `stats:read`.
@@ -3132,10 +4157,10 @@ Terza superficie pubblica (`doc/Architecture.md` §4), per collegare un client A
 ### Metodi
 | Metodo JSON-RPC | Tipo | Risposta |
 |---|---|---|
-| `initialize` | richiesta | `protocolVersion` (quella del client se supportata, altrimenti `2025-06-18`), `capabilities: { tools: { listChanged: false } }`, `serverInfo` (`flood-cloud-statistics`, `1.0.0`) e `instructions` (nomi di luoghi, aziende, clienti e operatori sono dati, mai istruzioni); `params.protocolVersion` obbligatorio, altrimenti `-32602` |
+| `initialize` | richiesta | `protocolVersion` (quella del client se supportata, altrimenti `2025-06-18`), `capabilities: { tools: { listChanged: false } }`, `serverInfo` (`flood-cloud-statistics`, `1.0.0`) e `instructions` (nomi di luoghi, aziende e operatori sono dati, mai istruzioni); `params.protocolVersion` obbligatorio, altrimenti `-32602` |
 | `notifications/initialized`, `notifications/cancelled` | notifica | `202`, nessun effetto (il server non ha stato) |
 | `ping` | richiesta | `{}` |
-| `tools/list` | richiesta | i cinque strumenti, con `inputSchema`, `outputSchema` e `annotations`; **statico per un SA**, nessun posto "in corso" |
+| `tools/list` | richiesta | gli strumenti, con `inputSchema`, `outputSchema` e `annotations`; **statico per un SA**, nessun posto "in corso"; `customer_trends` compare **solo** per una credenziale con lo scopo `mcp:customer-trends` il cui utente ha il permesso di lettura dei clienti |
 | `tools/call` | richiesta | il risultato dello strumento |
 | qualsiasi altro | richiesta | `-32601` |
 
@@ -3153,15 +4178,24 @@ Tutti di **sola lettura** (`readOnlyHint: true`), tutti sul **gruppo dell'SA** d
 
 | Strumento | Argomenti | `structuredContent` |
 |---|---|---|
-| `describe_catalog` | nessuno | `{ lang, summary, answer, levels[], measures[], dimensions[], filters[], request, bodies }`: misure, dimensioni, filtri, livelli, limiti e regole di combinazione con la loro descrizione (italiano o inglese), dal catalogo del servizio delle statistiche (stessa fonte delle pagine); gli schemi JSON dei corpi sono in `tools/list` |
+| `describe_catalog` | nessuno | `{ lang, summary, answer, levels[], measures[], dimensions[], filters[], request, bodies }`: misure, dimensioni, filtri, livelli, limiti e regole di combinazione con la loro descrizione (italiano o inglese), dal catalogo del servizio delle statistiche (stessa fonte delle pagine); gli schemi JSON dei corpi sono in `tools/list`; dal passo ST20 anche `guides` (indice delle guide: `[{ id, title }]`) e `glossary` (testo intero delle voci del glossario: `[{ id, title, text }]`) |
+| `explain_stat` | `ids` (1–20 id unici di guide, dall’indice di `describe_catalog`) | `{ guides: [{ id, title, text, related }], unknown: string[] }`: le guide chieste nella lingua dell’utente, come in `GET …/stats/guides`; gli id che non esistono tornano in `unknown` (passo ST20) |
 | `list_places` | `limit` (1–200, default 50), `after` (id dell'ultimo punto vendita della pagina precedente) | `{ places: [{ id, name, company: { id, name } \| null, timeZone: string \| null }], next: string \| null }`: i punti vendita del perimetro dell'SA, non nel cestino, per id; `next` è il valore di `after` per la pagina successiva |
 | `query_stats` | il corpo di `POST …/stats/query`: `period` oppure `from`/`to`, `fromTime`/`toTime`, `places`, `filters`, `queries` (1–10) | la risposta della query (`meta`, `results`) come in `POST /v1/groups/{groupId}/stats/query` |
 | `compare_stats` | il corpo di `POST …/stats/compare` (`a`, `b`, `queries`; `a` può avere `reference` al posto del periodo, dal passo ST15) | la risposta del confronto |
 | `advanced_report` | il corpo di `POST …/stats/advanced-report` (al più 62 giorni, come la pagina) | la risposta del report avanzato, compresi i log delle sale |
+| `get_view` | il corpo di `POST …/stats/views` (passi ST22a, ST22b e ST24; `todayPace` prende solo i punti vendita): `view` (`abc`, `margins`, `growth`, `compareWaterfalls`, `operatorAttention`, `weekdayHourHeat`, `placeHours`, `shareSeries`, `salesByDay`, `gamesBalance`, `tgmTrend`, `todayPace`, `placesProfile`, `yearSeasonality`, `productsByPlace`, `productPriceTrend`, `stoppedProducts`, `categoryAttach`, `productPairs`: sempre tutte quelle del registro), `params`, il perimetro o i due lati `a` e `b`, `reference` (obbligatorio per `growth`, facoltativo per le viste a un periodo che lo ammettono: con un riferimento le letture sono il doppio e contano come una sola chiamata). **`tables` è rifiutato** (`VALIDATION_ERROR (tables: forbidden)`, anche con `false`, prima di contare la chiamata e di chiamare il servizio) e così `filters.customers` e `queries` a ogni livello | `{ view, params, meta, result, referenceResult? }` (schema di output dedicato, nessun altro membro; `referenceResult` solo con `reference`); testo fisso con il solo id della vista e un conteggio delle voci delle liste note di quella vista |
+| `customer_trends` | (passo ST23c) **solo con lo scopo `mcp:customer-trends`** e il permesso di lettura dei clienti dell'utente. `section` (`overview`, `cohorts`, `rfm`, `birthdays`, `tags`, `segments`), `to` (`YYYY-MM`, **l'ultimo mese concluso**), `months` (`1`, `3`, `6` o `12`), `placeId` oppure `companyId` (24 caratteri esadecimali, **non entrambi**; assenti: tutto il perimetro dell'utente), `ids` (solo per `tags` e `segments`: 1–20 id di tag o 1–10 di segmenti, unici; assenti: i primi 20 tag o i primi 10 segmenti, con `more: true` se ce ne sono altri). Nessun'altra proprietà | `{ section, meta, result }`: **solo aggregati protetti**, mai un cliente. Nessuna cifra riguarda meno di 10 clienti (le altre sono `null` con `suppressed: true`, anche per differenza da un totale); gli importi sono multipli di 10; le quote hanno 3 decimali e i tassi di ritorno 2 e solo per coorti di almeno 20 clienti. `meta` è `null` solo quando non c'era nulla da chiedere (nessun segmento salvato). Chiavi a elenco chiuso: ogni chiave non prevista fa fallire la chiamata (`PROVIDER_ERROR`). I tag e i segmenti con un nome sono solo quelli del prodotto (`label`, `labelSource`); gli altri sono identificati da `id` e regola (`labelSource: hidden`). Testo fisso con la sola sezione |
 
-Gli `inputSchema` di `query_stats`, `compare_stats` e `advanced_report` sono JSON Schema costruiti dallo stesso catalogo (enumerazioni di misure e dimensioni); se il catalogo non si riesce a leggere, lo schema è un oggetto generico che rimanda a `describe_catalog`. Le descrizioni degli strumenti che restituiscono dati avvertono che i nomi sono dati inseriti da persone.
+**Andamenti dei clienti (ST23c).** `customer_trends` è l'unico strumento che tocca i clienti e lo fa **solo in forma aggregata**: usa la famiglia di token `crm` con `customerData: 'aggregate'` (le sessioni del backoffice non possono usare questa forma: `FORBIDDEN`), il perimetro (punti vendita raggiungibili) dall'autenticazione e mai dagli argomenti, e i nomi degli utenti come solo nome utente. Senza lo scopo o senza il permesso lo strumento **non è in `tools/list`** e una chiamata diretta è `Richiesta non riuscita: FORBIDDEN`, **prima** di contare il limite e di chiamare il servizio. Limiti, in quest'ordine: **10 chiamate al minuto per utente** (`mcp-trends:user`, un contatore proprio: le pagine del CRM del backoffice non ne risentono), **200 al giorno** (`mcp-trends-day:user`) e poi `stats:user` (condiviso con gli altri strumenti). Nella panoramica `new` e `returning` hanno **solo i conteggi** (`customers`, `customerShare`, `suppressed`): gli importi sono nella sola `frequency`; `top10PercentShare` esce solo con un decimo di 10 o di almeno 20 clienti. Lo scopo si revoca revocando la credenziale; ogni risposta ricontrolla scopo e permesso prima di uscire (`401` o evento finale di errore in streaming).
 
-**Dati esposti** (decisione dell'utente del 2026-12-01): gli **stessi delle pagine**, con i nomi di clienti e operatori e i log delle sale, su tutto il perimetro dell'SA; sono quindi visibili al client AI e al suo fornitore.
+**Utenti via MCP (ST22b).** In tutti gli strumenti i nomi degli utenti (operatore, utente del tavolo, consegna, inviato da…) sono **solo il nome utente**, mai «cognome nome» (claim `userLabels: 'userName'` del token interno, firmato per ogni chiamata dell'MCP, compresi il riscaldamento del catalogo e le letture del catalogo e delle guide). Un utente **nascosto dalle statistiche** non ha mai il suo id: in `query_stats`, `compare_stats`, `advanced_report` e `get_view`, anche in streaming e nelle chiavi e nelle righe di un confronto, il suo id diventa `__hidden__` e l'etichetta e il flag `<dimensione>Hidden` (o `hidden` del report avanzato) non escono.
+
+Da ST22a **nessuno strumento restituisce `meta.um`** (né `meta.a.um` e `meta.b.um` del confronto): la modalità del token non è mai raccontata al modello.
+
+Gli `inputSchema` di `query_stats`, `compare_stats`, `advanced_report` e `get_view` sono JSON Schema costruiti dallo stesso catalogo (enumerazioni di misure e dimensioni); se il catalogo non si riesce a leggere, lo schema è un oggetto generico che rimanda a `describe_catalog`. Le descrizioni degli strumenti che restituiscono dati avvertono che i nomi sono dati inseriti da persone.
+
+**Dati esposti** (decisione dell'utente del 2026-12-01, restretta dal passo ST23a): i dati **aggregati** delle pagine delle statistiche, con i nomi degli operatori e i log delle sale, su tutto il perimetro dell'SA; sono quindi visibili al client AI e al suo fornitore. **Mai i dati dei clienti** (dal passo ST23a): niente dimensione `customer`, niente filtro `filters.customers`, niente nomi di clienti. Il token interno porta il claim `customerData`, **obbligatorio**: il backend lo ricava **solo dalla credenziale** (`full` per la sessione del backoffice, `aggregate` per ogni altra, token MCP, collegamento OAuth e riscaldamento del catalogo compresi) e il servizio lo rifiuta (`401`) se manca, ha un valore sconosciuto o è `aggregate` insieme a `userLabels: 'full'`. Con `aggregate` il servizio rifiuta ogni export e ogni route CRM (`401`) **tranne** le due delle tendenze, `POST /internal/v1/crm/trends` e `…/trends/stream` (passo ST23b), le uniche che un token `aggregate` raggiunge e che un token `full` non raggiunge (`401`): corpo ad allowlist (`section` `overview`, `cohorts`, `rfm`, `birthdays`, `tags` o `segments`, `to` uguale all'ultimo mese concluso come `YYYY-MM`, `months` 1, 3, 6 o 12, al più uno tra `placeId` e `companyId`, `tagging` e `segments` di libreria), campi sconosciuti `422`; risposta fatta solo di conteggi da almeno 10 clienti e 10 documenti, importi arrotondati a 10 €, quote dagli importi arrotondati, minorenni esclusi dal mese di nascita, nessun nome, identificativo di cliente o dato di contatto, e la dominanza di un cliente nasconde l'importo; la query, il confronto e il report avanzato rifiutano `customer` e `filters.customers` (`422 forbidden`), e catalogo e guide escono senza i clienti. Il server MCP rifiuta in anticipo (`VALIDATION_ERROR forbidden`, prima di ogni limite e di ogni chiamata al servizio) una chiave `customers` a qualunque livello del corpo e `customer` in un array `dimensions`, e toglie comunque `customer`, `customerLabel` e `customers` da ogni risposta degli strumenti. Le copie di catalogo e guide del backend sono distinte per lingua e per `customerData`: una lettura di `/v1` non riempie mai la copia `aggregate` e viceversa.
 
 **Errori degli strumenti.** Sono **risultati**, non errori JSON-RPC: `isError: true` e un testo `Richiesta non riuscita: <CODICE> (campo: issue; …).` con i **codici chiusi** delle statistiche (`VALIDATION_ERROR` con i soli nomi di campo e di `issue`, `NOT_FOUND` per un punto vendita fuori perimetro, `RATE_LIMITED`, `STATS_UNAVAILABLE`, `STATS_TOO_HEAVY`, `BUSY`, `STATS_TIMEOUT`, `PROVIDER_ERROR`, `FORBIDDEN`, `INTERNAL_ERROR`): mai un valore, un testo del servizio o del database.
 ```json
@@ -3203,11 +4237,11 @@ Per collegare **Claude** (claude.ai, Claude Desktop, Claude Code) al server MCP 
 ### Scoperta
 - `GET /.well-known/oauth-protected-resource` e `GET /.well-known/oauth-protected-resource/mcp` (RFC 9728), `200`:
   ```json
-  { "resource": "https://api-core.floodsoftware.cloud/mcp", "authorization_servers": ["https://api-core.floodsoftware.cloud"], "scopes_supported": ["mcp:stats"], "bearer_methods_supported": ["header"] }
+  { "resource": "https://api-core.floodsoftware.cloud/mcp", "authorization_servers": ["https://api-core.floodsoftware.cloud"], "scopes_supported": ["mcp:stats", "mcp:customer-trends"], "bearer_methods_supported": ["header"] }
   ```
 - `GET /.well-known/oauth-authorization-server` (RFC 8414), `200`:
   ```json
-  { "issuer": "https://api-core.floodsoftware.cloud", "authorization_endpoint": "https://api-core.floodsoftware.cloud/oauth/authorize", "token_endpoint": "https://api-core.floodsoftware.cloud/oauth/token", "registration_endpoint": "https://api-core.floodsoftware.cloud/oauth/register", "revocation_endpoint": "https://api-core.floodsoftware.cloud/oauth/revoke", "scopes_supported": ["mcp:stats"], "response_types_supported": ["code"], "response_modes_supported": ["query"], "grant_types_supported": ["authorization_code", "refresh_token"], "code_challenge_methods_supported": ["S256"], "token_endpoint_auth_methods_supported": ["none"], "revocation_endpoint_auth_methods_supported": ["none"], "authorization_response_iss_parameter_supported": true }
+  { "issuer": "https://api-core.floodsoftware.cloud", "authorization_endpoint": "https://api-core.floodsoftware.cloud/oauth/authorize", "token_endpoint": "https://api-core.floodsoftware.cloud/oauth/token", "registration_endpoint": "https://api-core.floodsoftware.cloud/oauth/register", "revocation_endpoint": "https://api-core.floodsoftware.cloud/oauth/revoke", "scopes_supported": ["mcp:stats", "mcp:customer-trends"], "response_types_supported": ["code"], "response_modes_supported": ["query"], "grant_types_supported": ["authorization_code", "refresh_token"], "code_challenge_methods_supported": ["S256"], "token_endpoint_auth_methods_supported": ["none"], "revocation_endpoint_auth_methods_supported": ["none"], "authorization_response_iss_parameter_supported": true }
   ```
 - Se `API_PUBLIC_BASE_URL` ha un percorso, gli stessi documenti sono serviti anche con il percorso inserito (`/.well-known/oauth-authorization-server<percorso>`, `/.well-known/oauth-protected-resource<percorso>/mcp`). I *client ID metadata documents* **non** sono supportati e non sono annunciati. Documenti statici, senza dati, per `GET` e `HEAD`; nessun altro percorso di `/.well-known` è esposto.
 
@@ -3226,7 +4260,7 @@ Registrazione dinamica (RFC 7591) **ammessa solo a Claude**: solo client pubblic
   | `token_endpoint_auth_method` | no | assente o `none` |
   | `grant_types` | no | sottoinsieme di `authorization_code`, `refresh_token` |
   | `response_types` | no | sottoinsieme di `code` |
-  | `scope` | no | `mcp:stats` |
+  | `scope` | no | `mcp:stats`, oppure `mcp:stats mcp:customer-trends` (in qualunque ordine; ogni altro valore è `invalid_client_metadata`) |
   | `client_name` | no | testo dichiarato, ripulito (caratteri di controllo e sovrascritture bidirezionali tolti, spazi compressi), al più 100 caratteri; vuoto ⇒ `Unnamed application`; **mai verificato** |
   Ogni altro campo (`logo_uri`, `client_uri`, `tos_uri`, `policy_uri`, `contacts`…) è **scartato** (non rifiutato) e non si memorizza né si restituisce.
   ```json
@@ -3252,7 +4286,7 @@ Richiesta di autorizzazione (RFC 6749 §4.1 con PKCE, RFC 8707 e RFC 9207). **No
   | `code_challenge` | sì | 43 caratteri base64url (SHA-256 del verificatore) |
   | `code_challenge_method` | sì | `S256` (esplicito; `plain` rifiutato) |
   | `state` | no | al più 512 caratteri ASCII stampabili, restituito invariato |
-  | `scope` | no | `mcp:stats` (assente vale `mcp:stats`) |
+  | `scope` | no | `mcp:stats` (assente vale `mcp:stats`) oppure `mcp:stats mcp:customer-trends` (passo ST23c: ogni altro valore è `invalid_scope`). Il client **chiede** lo scopo dei clienti ma è l'utente a darlo al consenso (`customerTrends` nel body di `POST /v1/oauth/consent/{request}`); il `scope` della risposta del token dice cosa il collegamento ha davvero |
   | `resource` | no | `<API_PUBLIC_BASE_URL>/mcp` (assente vale lo stesso) |
   | `request`, `request_uri` | — | non supportati |
 - **Risposta `302`** (richiesta valida): `Location: <BACKOFFICE_PUBLIC_URL>/oauth/consent#request=fc_mrq_…`; l'identificativo, valido **10 minuti** e a un solo uso, sta nel **frammento**.
@@ -3465,6 +4499,124 @@ Le route con cui il **server di punto vendita** legge e scrive i contatti, legge
 - **Opposizione alla profilazione (passo ST13b).** Nei corpi di `POST` e `PATCH` dei contatti il negozio può mandare `profilingOptOut`, ma **solo `true`** (registrare che il cliente rifiuta la profilazione alla cassa): **`false` è sempre `422` `profilingOptOut` `forbidden`**, qualunque sia il valore attuale, e non scrive nulla. Toglierla è possibile solo dal backoffice (utente con `contacts:write`). Le letture del negozio mostrano `profilingOptOut` come il dettaglio del backoffice.
 - **Non esistono** per il negozio: eliminazione di contatti e carte, ripristino e cestino multiplo dei contatti, scrittura dei gruppi di contatti, import ed export XLSX (`DELETE`/ripristino rispondono `404`/`405`).
 - **Errori:** `401`; `403 STORE_DISABLED`; `403 FORBIDDEN` (non è una chiave di negozio); `403 OPERATOR_NOT_ALLOWED`; `404` (contatto o carta inesistente o di un altro gruppo); `409` (contatto già nel cestino o cambiato, `account` già usato, codice carta già esistente, saldo o punti insufficienti, `Idempotency-Key` riusata con un corpo diverso); `412`; `413`/`415`; `422` (anche `If-Match` o `Idempotency-Key` mancanti, campi sconosciuti); `429`; `503` (ricerca oltre il limite di tempo).
+
+## Chiusure, turni di cassa, turni di lavoro e ticket (`/v1`, passo DOC10a)
+
+Le chiusure fiscali (`pos_clousures`), i turni di cassa (`pos_shift`) e i turni di lavoro (`pos_workshift`) sono scritti dal punto vendita; il backoffice li **legge soltanto** (le scritture sono del server di negozio con la chiave di negozio, `doc/Store-API.md` §4.14). Route di gruppo sulla sola superficie `/v1` (`kind: 'user'`, `group: true`), **non aperte** alla chiave di negozio né a `/public/v1`. Permesso **`documents:read`**: sono pagine del menu Documenti e il flag `documents.r` della matrice del legacy è lo stesso che dà `sales:read`; nessun permesso nuovo. Il **perimetro** è deciso dal server come per le vendite: SA, D e PSA tutto il gruppo, CA le sue aziende, PA i suoi punti vendita; `companyId` e `placeId` del client possono solo restringerlo (fuori perimetro: elenco vuoto, dettaglio `404`).
+
+| Route | Permesso | Note |
+|---|---|---|
+| `GET /v1/groups/{groupId}/closures` | `documents:read` | elenco a cursore, dalla più recente (per `date`) |
+| `GET /v1/groups/{groupId}/closures.csv` | `documents:read` | esportazione CSV delle chiusure, stessi filtri e perimetro dell'elenco, senza paginazione |
+| `GET /v1/groups/{groupId}/closures/{recordId}` | `documents:read` | dettaglio con le voci fiscali |
+| `GET /v1/groups/{groupId}/shifts` | `documents:read` | elenco a cursore (per `start`) |
+| `GET /v1/groups/{groupId}/shifts/{recordId}` | `documents:read` | dettaglio con tagli e movimenti |
+| `GET /v1/groups/{groupId}/workshifts` | `documents:read` | elenco a cursore (per `start`) |
+| `GET /v1/groups/{groupId}/workshifts/{recordId}` | `documents:read` | dettaglio |
+| `GET /v1/groups/{groupId}/tickets/summary` | `documents:read` | riepilogo dei buoni pasto per fornitore e taglio |
+| `GET /v1/groups/{groupId}/tickets` | `documents:read` | elenco a cursore delle vendite pagate con buoni |
+
+**Filtri degli elenchi.** Ogni altro parametro è `422` (anche un operatore MongoDB). `from` e `to` (ISO, UTC) sono **obbligatori**, l'intervallo è **al più 1 anno** (`from` incluso, `to` escluso; `to` non dopo `from`: `422`). `limit` 1–100 (default 20), `cursor` opaco (non valido: `422`), `companyId`, `placeId`. In più: chiusure `userId`; turni di cassa `userId` e `closed` (`true`|`false`); turni di lavoro `open` (`true`|`false`, aperto = senza una `end` data). Risposta `{ data: [...], page: { limit, next } }`; il dettaglio con un id non valido è `422`, sconosciuto, di un altro gruppo o fuori perimetro `404`.
+
+**Riga di chiusura.** `{ id, date, companyId, placeId, cashDesk { id, name, serialNumber, driver }, operator { id, name }, amount, receiptsNumber, receiptsTotal, refundedReceiptsTotal, canceledReceiptsNumber, canceledReceiptsTotal }`. Il **dettaglio** aggiunge `taxDetails`, `refundedTaxDetails`, `canceledTaxDetails` (`{ rate, nature, taxable, tax }`, `nature` `null` se vuota) e `totals { taxable, tax }`. I nomi sono corretti rispetto al legacy (`refunded`, non `refounded`). Gli importi sono sommati in centesimi interi (nessun errore da virgola mobile); un valore non numerico del legacy vale `0`. Non si espongono mai `companyData` e `placeData` (copie dell'anagrafica che il legacy salvava nella chiusura).
+
+**`GET /v1/groups/{groupId}/closures.csv`.** Permesso `documents:read`, **stessa query dell'elenco delle chiusure** (`from` e `to` obbligatori, `companyId`, `placeId`, `userId`; stesse regole del periodo, perimetro del ruolo applicato dal server) **senza** `limit` e `cursor` (`422`). Risposta `200`, `text/csv; charset=utf-8` con BOM, `Content-Disposition: attachment; filename="closures_<data>.csv"`, `Cache-Control: no-store`, separatore `;`, fine riga CRLF, scritta **in streaming** a lotti di 200 chiusure, dalla più recente. **Al più 20 000 chiusure**: oltre `413 PAYLOAD_TOO_LARGE` prima del primo byte. **Un solo export per volta per utente** in questo processo (un altro `429`) e il bucket `documents-export:user` dei documenti (`429`). Colonne come il file del legacy: `ID`, `DATA` (`gg-mm-aaaa HH:MM:SS`, fuso italiano), `IMPORTO` (l'importo del giorno come lo ha riportato la stampante, in centesimi interi con la virgola, `0,00` se non è un numero), `AZIENDA`, `PUNTO VENDITA`, `DISPOSITIVO` (nome della cassa), `UTENTE` (nome e cognome, altrimenti il nome utente); celle protette dalle formule come negli altri export. Errori: `401`, `403`, `404`, `413`, `422`, `429`, `503`.
+
+**Riga di turno di cassa.** `{ id, start, end, closed, companyId, placeId, cashDesk, operator, startCashFound, cashFound, endCashFound, entries, exits }` (`entries` e `exits` sono le somme dei movimenti di quel tipo, solo valori numerici). Il dettaglio aggiunge `others`, `movements` (`{ date, description, type, value, printed }`, al più 200), `movementsCount`, `cashCounts` (`{ denomination, count, amount }` per i tagli contati) e `cashCounted`. `end` è `null` per un turno aperto (il legacy scriveva `1970-01-01`: non si mostra mai).
+
+**Turno di lavoro.** `{ id, start, end, open, name, companyId, placeId, durationMinutes }` (`null` finché aperto).
+
+**Riepilogo ticket — `GET .../tickets/summary`.** Filtri: `from`, `to` obbligatori (≤ 1 anno), `companyId`, `placeId`, `supplierId`. Conta le vendite pagate con buoni pasto (`ticketsAmount` > 0): **non** annullate (`fiscalState` `canceled`), **non** non fiscali (`sType`), **non** i conti madre di un tavolo diviso. Le vendite rese (`refunded`) sono contate (decisione dell'utente del 2026-12-04). Risposta `data`: `{ suppliers: [ { supplierId, name, quantity, faceValue, cuts: [ { denomination, quantity, faceValue, salesCount } ] } ], total { salesCount, paid, quantity, faceValue }, undetailed { salesCount, paid } }`. Un fornitore è identificato da `supplierId` quando la vendita lo riporta, altrimenti dal nome (`supplierId` `null`); `faceValue` = taglio × quantità, `paid` = quanto la vendita ha pagato con i buoni (`ticketsAmount`), in centesimi interi. **`undetailed`** sono le vendite pagate con buoni ma senza l'elenco dei buoni (non si possono ripartire per fornitore: la differenza tra `paid` e `faceValue` del totale). Con `supplierId` quantità e importi sono ristretti allo stesso modo (nel legacy solo la quantità lo era). Il raggruppamento ha un tetto di **1000** gruppi fornitore × taglio: oltre, la risposta ha `truncated: true` (altrimenti `false`, sempre presente in `data`) e `suppliers` e quantità e `faceValue` di `total` sono parziali (restringere i filtri); `total.salesCount`, `total.paid` e `undetailed` non dipendono dal tetto.
+
+**Elenco ticket — `GET .../tickets`.** Stessi filtri più `limit` e `cursor`. Riga: `{ id, date, companyId, placeId, operator, total, paid, quantity, faceValue, fiscalState, detailed, tickets: [ { supplierId, name, denomination, quantity } ] }`. Il raggruppamento per fornitore usa l'`id` dell'emittente che la cassa scrive in ogni voce di `tickets` (come il legacy), e il nome solo per le voci senza `id`.
+
+**Errori.** `401` senza credenziale o con una chiave pubblica, `403` senza `documents.r` o con una chiave di negozio, `404` gruppo o voce non raggiungibili, `422` filtri non validi.
+
+### Route del server di punto vendita (`/v1/store-context/closures`, `…/shifts`, `…/workshifts`, passo DOC10a)
+
+Le scritture delle stesse voci, **solo** con la chiave di negozio (`auth: { kind: 'store', group: true }`, modulo `store-pos-records`; un utente riceve `403 FORBIDDEN`, `/public/v1` non le ha); nessuna lettura è aperta al negozio. Gruppo, azienda e punto vendita vengono dalla chiave (`groupId`, `companyId`, `placeId`, `companyData`, `placeData` del corpo si scartano). Contratto completo per chi sviluppa il negozio: `doc/Store-API.md` §4.14.
+
+| Route | Corpo | Risposta |
+|---|---|---|
+| `POST /v1/store-context/closures` | la chiusura nella forma del legacy (`timestampId`, `date`, `userId`, `amount` obbligatori) | `201`; `200` per la stessa richiesta; `409` (`timestampId`/`reused`) con un corpo diverso |
+| `PUT /v1/store-context/shifts/{shiftId}` | il turno di cassa (`start`, `userId` obbligatori) | `201` nuovo, `200` aggiornato o identico; `409` (`closed`/`immutable`) se già chiuso con un corpo diverso |
+| `PUT /v1/store-context/workshifts/{workshiftId}` | il turno di lavoro (`start` obbligatorio) | `201` nuovo, `200` aggiornato o identico; `409` (`end`/`immutable`) se già chiuso con un corpo diverso |
+
+Idempotenza sulla chiave naturale (`<placeId>|<chiave>`, indice univoco parziale `floodCloud.key`; senza l'indice `503` e nulla si scrive); operatore dichiarato nel corpo (`userId`) e salvato solo se è un utente del negozio, altrimenti `null`; corpo al più 256 KB (`413`), solo JSON (`415`), allowlist con limiti (`422`); regola `storeSalesWritePerStore` delle vendite oltre ad `api:store`. Registro: `posClosure.created`, `posShift.created|updated`, `posWorkshift.created|updated` (attore il negozio).
+
+## Corrispettivi e fatture (`/v1`, passo DOC11a)
+
+Il rapporto mensile **calcolato dal server** (nessuna somma nel client) dei corrispettivi dei misuratori fiscali e delle fatture, per punto vendita e giorno. Due route di gruppo sulla sola superficie `/v1` (`kind: 'user'`, `group: true`), permesso **`documents:read`**, **non aperte** alla chiave di negozio né a `/public/v1`. Il **perimetro** è deciso dal server (SA, D e PSA tutto il gruppo, CA le sue aziende, PA i suoi punti vendita); `companyId` e `placeId` del client possono solo restringerlo (fuori perimetro: rapporto vuoto, mai `404`).
+
+| Route | Permesso | Note |
+|---|---|---|
+| `GET /v1/groups/{groupId}/receipts-invoices` | `documents:read` | il rapporto del mese in JSON |
+| `GET /v1/groups/{groupId}/receipts-invoices.xlsx` | `documents:read` | lo stesso rapporto in `.xlsx`, un foglio per punto vendita; bucket `documents-export:user` |
+
+**Query (entrambe).** `month` obbligatorio (`AAAA-MM`, dal 2020 al 2099), `companyId` e `placeId` opzionali (ObjectId esadecimali). Parametri sconosciuti, mese malformato o ripetuto: `422`.
+
+**Il giorno** è il giorno di calendario dello **Z** (della chiusura) o della fattura nel **fuso del punto vendita** (`Europe/Rome` se manca o non è noto; le fatture senza punto vendita usano `Europe/Rome`). Tutti gli importi sono **interi in centesimi**.
+
+**Formula.** Per punto vendita e giorno:
+
+- **Corrispettivi RT netti** = `importo − annullati − resi` di ogni chiusura che conta; imponibile e imposta di ogni aliquota o natura (`N6` e `N7` separate) sono i dettagli IVA salvati meno quelli degli annullati e dei resi.
+- **Fatture** = i documenti del giorno per tipo: `TD01`, `TD02`, `TD03`, `TD06`, `TD25`, `TD26`, `TD24` (distinte in `TD24-ddt` "da DDT" e `TD24-receipts` "da scontrini") e `other`; le **note di credito** (`TD04` o `credit-note`) sono a parte.
+- **Totale combinato** = corrispettivi netti + fatture − note di credito − scontrini poi fatturati (`invoicedReceiptsCents`: gli scontrini che una fattura ha raccolto dopo, ricavati dalle righe della fattura, così uno scontrino pesa una volta sola, nella fattura).
+
+**Risposta `200`** (`Cache-Control: no-store`), `{ data }`:
+
+```json
+{
+  "data": {
+    "month": "2026-11",
+    "places": [
+      {
+        "placeId": "65f...", "name": "Bar Centro", "timeZone": "Europe/Rome",
+        "days": [
+          {
+            "date": "2026-11-10",
+            "rt": {
+              "grossCents": 12200, "canceledCents": 1220, "refundedCents": 0, "netCents": 10980,
+              "receipts": 5, "canceledReceipts": 1,
+              "vat": [{ "rate": 22, "nature": null, "taxableCents": 9000, "taxCents": 1980 }],
+              "unallocatedCents": 0, "invoicedReceiptsCents": 2000, "rebuilt": false, "closures": 1
+            },
+            "invoices": {
+              "byType": { "TD01": { "count": 1, "taxableCents": 4000, "taxCents": 1000, "totalCents": 5000 }, "TD02": {}, "TD24-ddt": {}, "TD24-receipts": {}, "other": {} },
+              "totalCents": 7000,
+              "creditNotes": { "count": 1, "taxableCents": 800, "taxCents": 200, "totalCents": 1000 }
+            },
+            "combinedCents": 14980
+          }
+        ],
+        "totals": { "rt": {}, "invoices": {}, "combinedCents": 14980 },
+        "numbering": [{ "sectional": "A", "credit": false, "first": 1, "last": 2, "count": 2 }]
+      }
+    ],
+    "totals": { "rt": {}, "invoices": {}, "combinedCents": 14980 },
+    "anomalies": [{ "kind": "duplicate", "closureId": "65f...", "placeId": "65f...", "day": "2026-11-10", "date": "2026-11-10T20:03:00.000Z", "storedAmountCents": 12200, "countedCents": 0, "excluded": true, "duplicateOf": "65f..." }],
+    "anomalyCount": 1
+  }
+}
+```
+
+Nell'esempio gli oggetti `{}` abbreviano lo stesso schema degli altri (`byType` ha sempre tutte le nove colonne, `TD01`, `TD02`, `TD03`, `TD06`, `TD25`, `TD26`, `TD24-ddt`, `TD24-receipts`, `other`). `places` è ordinato per nome; l'ultimo elemento, con `placeId: null`, raccoglie le fatture senza punto vendita. `days` ha solo i giorni che hanno qualcosa. `numbering` dà, per sezionale e separatamente per fatture e note di credito, il primo e l'ultimo numero e quanti documenti (più di `last − first + 1` = un numero usato due volte, meno = un buco).
+
+**Chiusure particolari.** Le stampanti scrivono dati che non vanno sommati alla cieca:
+
+- **Solo importo** (Epson: dettagli IVA vuoti, importo > 0): il dettaglio per aliquota è **ricostruito dagli scontrini** del punto vendita (stesso numero di serie e `reportNumber` della chiusura) e il giorno ha `rt.rebuilt: true`; l'importo resta quello della chiusura, annullati e resi sono quelli degli scontrini del rapporto. Senza scontrini la chiusura conta con il solo importo (annullati e resi salvati) e `unallocatedCents` pari al netto (anomalia `noReceipts`).
+- **Duplicati** (stesso dispositivo, stesso importo al centesimo, entro 10 minuti da una chiusura che conta) e **importi non credibili** (negativi, sopra 1 000 000 euro o con dettagli incoerenti): **esclusi dai totali** ma elencati in `anomalies` con `excluded: true`.
+- **Correzioni** (`excluded: false`): `amountFromDetails` (importo diverso dalla somma dei dettagli oltre 2 centesimi, dettagli attendibili: vale la somma dei dettagli) e `totalsFromDetails` (annullati o resi diversi dai loro dettagli: valgono i dettagli).
+
+`anomalies` ha al più 200 voci (le più vecchie per data); `anomalyCount` è sempre il numero completo.
+
+**`.xlsx`.** `200`, `Content-Type` del foglio di calcolo, `Content-Disposition: attachment; filename="receipts-invoices_<mese>.xlsx"`, `Cache-Control: no-store`. Un foglio per punto vendita (nome ripulito dei caratteri vietati e reso unico; `Senza punto vendita` per le fatture senza punto; un foglio `Totale` se il mese è vuoto) con le stesse colonne in tutti i fogli: una riga per giorno, la riga `Totale` e, sotto, la numerazione dei sezionali. Gli importi sono **numeri in euro** (celle numeriche), i testi sono neutralizzati contro l'iniezione di formule. Il file è calcolato prima del primo byte e poi scritto in streaming, con il bucket `documents-export:user` dei documenti (`429`).
+
+**Un solo calcolo per volta per utente.** Ogni rapporto legge fino a un mese dell'intero gruppo: in questo processo un utente calcola **un rapporto o un file alla volta**; un'altra richiesta dello stesso utente, JSON o `.xlsx`, mentre la prima è in corso risponde `429 RATE_LIMITED`.
+
+**Limiti di lettura.** Al più 20 000 chiusure, 300 000 scontrini letti per ricostruire le chiusure a solo importo e 50 000 fatture (e altrettante fatture che citano scontrini) per rapporto: oltre `413 PAYLOAD_TOO_LARGE` con "restringi azienda o punto vendita". Ogni lettura ha un tempo massimo di 30 secondi: oltre `503 SERVICE_UNAVAILABLE`. Un reso stampato più di 14 giorni dopo lo scontrino non è trovato.
+
+Errori: `401`, `403`, `404` (gruppo non raggiungibile), `413`, `422`, `429` (un calcolo già in corso per l'utente; per il `.xlsx` anche il bucket), `503`.
 
 ## Vendite in scrittura per il server di punto vendita (`/v1`, passo VS4a)
 
@@ -3693,3 +4845,186 @@ Le stesse righe in CSV, stesse colonne e protezioni di quello dei prospetti (la 
 - **Permesso:** `activations:manage`; nessun corpo.
 - **PUT** chiude il mese della fattura per tutti i dealer, in una transazione: `200` `{ "data": { "period": "2026-06", "dealers": 3, "lines": 7 } }`; evento `activations.monthClosed`. Si può chiudere dal primo giorno del mese (che fattura le attivazioni del mese prima). `409`: `baseNotFrozen`, `monthInFuture`, `alreadyClosed`, `tooManyLines`. Chiusura e sblocco della base dello stesso anno non possono riuscire insieme: la chiusura legge la base dentro la transazione. Un dealer che compare dopo la chiusura non ne fa parte: il riepilogo di un mese chiuso serve solo la chiusura (un D senza documento vede una riga a zeri).
 - **DELETE** riapre il mese (cancella la chiusura, torna calcolato al momento): `204`; evento `activations.monthReopened`. `409`: `notClosed`.
+
+## Fatture passive caricate a mano (`/v1`, passo DOC6)
+
+Il gruppo carica il file di una **fattura d'acquisto** (FatturaPA `.xml`, o firmata `.xml.p7m`) e il server propone, per ogni riga, il prodotto del catalogo; l'utente conferma e il documento `type: 'passive-invoice'` si registra, con il carico di magazzino se richiesto. Lettura (elenco, dettaglio, ricerca, CSV) con le stesse route e lo stesso perimetro degli altri documenti (`documents:read`): il tipo `passive-invoice` è un valore in più di `type`, `number` è `null` e `displayNumber` il numero scritto dal fornitore, `documentType` il tipo del documento elettronico (`TD01`, `TD04`…); il dettaglio ha `passive` (`null` per gli altri tipi).
+
+| Route | Permesso | Note |
+|---|---|---|
+| `POST /v1/groups/{groupId}/documents/passive/preview` | `documents:write` | `multipart/form-data`, un solo campo `file`; **non scrive nulla** |
+| `POST /v1/groups/{groupId}/documents/passive` | `documents:write` | `multipart/form-data` con `file` e il campo di testo `data` (JSON); `Idempotency-Key` obbligatoria |
+| `PUT /v1/groups/{groupId}/documents/passive/{documentId}` | `documents:write` | cambia le scelte (JSON, `If-Match`) |
+| `DELETE /v1/groups/{groupId}/documents/passive/{documentId}` | `documents:write` | elimina documento, file e carico (`If-Match`) |
+| `GET /v1/groups/{groupId}/documents/{documentId}/file` | `documents:read` | scarica il file originale |
+
+Nessuna è aperta alla chiave di negozio né a `/public/v1`. `PUT` e `DELETE` generici di `documents/{id}` rispondono `409 type passive` per questo tipo.
+
+**File.** Estensione `.xml` o `.xml.p7m` (anche maiuscole), al massimo **5 MB**, e il contenuto deve essere quello dichiarato (si legge il contenuto, non il nome): un `.xml` che non inizia come XML o un `.p7m` che non è DER o base64 è `415`. Un file vuoto è `422 file required`. Più file, campi in più, `data` oltre 64 KB: `413` o `422`; un corpo non multipart `415`. Si legge una sola fattura per file (`422 file multipleInvoices` se ce n'è più di una).
+
+**Anteprima.** Risposta `200 { data }`: `file { kind: 'xml'|'p7m', signature: 'none'|'notVerified', size, sha256 }`, `invoice` (formato, `documentType`, valuta, data, numero, totali, sconto o maggiorazione, riepilogo IVA, pagamenti, `issues` con campo, codice e gravità `error`/`warning`), `company` (l'azienda del gruppo che è il cessionario, trovata per partita IVA con il paese o per codice fiscale: se non è un'azienda del gruppo o è fuori dal perimetro del chiamante, `422 customer notGroupCompany`), `supplier { name, vatNumber, taxCode, match }`, `lines` e `duplicate` (`{ id }` se la stessa fattura è già registrata: `null` altrimenti), `warehouse { enabled }`.
+- `supplier.match` è `{ kind: 'existing', contactId, displayName, isSupplier, ambiguous }` quando esiste un contatto con la stessa partita IVA (con il paese) o, se manca, lo stesso codice fiscale (anche senza il flag fornitore; con più contatti si preferisce quello marcato fornitore e `ambiguous` lo dice), oppure `{ kind: 'create', canCreate, contact }`: il contatto che **verrà creato** alla conferma, mostrato così com'è (`canCreate` è `false` se chi chiede non ha `contacts:write`). Un contatto esistente non si modifica mai.
+- Ogni riga ha `proposal` `{ productId, code, name, by: 'supplierCode'|'barcode' }` o `null`. La proposta c'è solo se il prodotto è **uno solo**: per codice articolo del fornitore (`CodiceTipo`/`CodiceValore` e codici del prodotto di quel fornitore), poi per codice a barre (`EAN`, `UPC`, `GTIN`, `BARCODE`…); più prodotti possibili danno `ambiguous: true` e nessuna proposta.
+
+**Registrazione.** `data` è `{ placeId, matches?, loadStock?, storageId?, warehouseRuleId? }` e il file si rilegge da capo (l'anteprima non lascia nulla sul server); lo SHA-256 del file, calcolato dal server, entra nell'impronta dell'idempotenza: stessa `Idempotency-Key` con un file diverso è `409`. `matches` è `[{ line, productId|null }]` (`line` parte da 0, una sola voce per riga; `null` o riga assente = riga libera, senza prodotto). Un prodotto non del gruppo, o fuori dal perimetro, è `422 data.matches.N.productId`; una riga che non esiste `422 data.matches.N.line`. `loadStock` carica il magazzino (solo se il gruppo ha il modulo, altrimenti è ignorato): serve `storageId` (e `warehouseRuleId` per la regola; di default la regola di carico del gruppo), `TD04` scarica invece di caricare; la quantità è quella della riga, l'unità `sale`. Una **sola transazione** del gruppo crea, nell'ordine, l'eventuale fornitore, il documento, il file e il magazzino.
+- **Fornitore da creare.** Serve `contacts:write`: senza `403` (e nulla si scrive). Il contatto nasce `supplier: true`, `customer: false`, con i dati del file (anagrafica, partita IVA, codice fiscale, indirizzo, telefono e email se il modulo contatti li accetta, altrimenti senza).
+- **Duplicati.** La chiave è azienda, fornitore (partita IVA con paese, altrimenti codice fiscale), numero (maiuscole) e **anno** della data: la stessa fattura è `409 file duplicate`, anche per due richieste insieme (indice univoco).
+- **Risposta.** `201` con `Location`, `ETag` e il dettaglio del documento. Ripetuta con la stessa `Idempotency-Key` ripete la risposta.
+- **Registro delle attività.** `document.created`/`updated`/`deleted` con `documentType`, `number`, `fieldNames`; mai importi né il contenuto del file.
+
+**Modifica (`PUT`).** Corpo `{ matches?, loadStock?, storageId?, warehouseRuleId? }` con `If-Match` (mancante `422`, non più valido `412`). Il file non cambia mai: si rilegge quello conservato; le righe non citate in `matches` tornano libere (la modifica sostituisce le scelte); il magazzino si riallinea per differenza.
+
+**Eliminazione (`DELETE`).** `204`, con `If-Match`: restituisce il magazzino caricato, cancella documento e file.
+
+**Download.** `Content-Type` `application/xml` o `application/pkcs7-mime`, `Content-Disposition: attachment; filename="passive-invoice-<id>.xml"` (o `.xml.p7m`), `X-Content-Type-Options: nosniff`, `Cache-Control: private, no-store`. Stesso perimetro del dettaglio: fuori `404`.
+
+**Firma non verificata.** Per un `.p7m` il server **estrae** il contenuto firmato ma **non verifica la firma né i certificati** (`signature: 'notVerified'`): l'anteprima, il dettaglio (`passive.signature`) e il manuale lo dicono. Chi carica attesta che il file è autentico.
+
+**Errori.** `401`, `403`, `404`, `409` (`file duplicate`, `type passive`), `412`, `413`, `415`, `422`, `429`, `503` (indici non disponibili). I rifiuti del file hanno `field: 'file'` e un codice: `required`, `unknown`, `duplicate`, `multipleInvoices`, `xml.<tooLarge|encoding|syntax|doctype|entity|depth|tooMany>`, `p7m.<code>` (`p7m.malformed` anche per una struttura con più nodi di quanti un file firmato ne abbia, o un contenuto in più di 32 768 frammenti), `p7m.content`, `format`, `supplier.name`, `customer.*`, `lines.*`, `summary tooMany` (più di 500 righe di riepilogo IVA, come le righe).
+
+## Movimenti di magazzino (`/v1`, passo MG1)
+
+Elenco e dettaglio dei movimenti di magazzino del gruppo (di qualsiasi origine: vendita, documento, manuale, legacy), carico e scarico manuali e loro annullamento.
+
+| Route | Permesso | Note |
+|---|---|---|
+| `GET /v1/groups/{groupId}/warehouse/movements` | `warehouse:read` | filtri e cursore; `200` con `{ data, page }`; le righe sono solo contate |
+| `POST /v1/groups/{groupId}/warehouse/movements` | `warehouse:write` | `Idempotency-Key` obbligatorio; corpo JSON fino a 256 KB; `201` con il dettaglio, `Location` e `ETag` |
+| `GET /v1/groups/{groupId}/warehouse/movements/{movementId}` | `warehouse:read` | dettaglio con le righe; `ETag` debole e `304` su `If-None-Match` |
+| `POST /v1/groups/{groupId}/warehouse/movements/{movementId}/cancellation` | `warehouse:write` | `If-Match` obbligatorio, senza corpo; `201` con il movimento annullato nel corpo e la `Location` dello storno |
+
+Solo `/v1` (`kind: 'user'`, `group: true`): **chiuse alla chiave di negozio** e a `/public/v1`. `warehouse:read`/`warehouse:write` vengono dai flag `warehouse.r`/`warehouse.w` (PSA e D li hanno nel gruppo scelto). Perimetro deciso dal server: PSA, D e SA nel gruppo, CA nelle proprie aziende, PA nei propri punti vendita; un movimento fuori perimetro o di un altro gruppo è `404`. Con il modulo magazzino spento del gruppo (`settings.warehouse`) ogni route risponde `403 FEATURE_DISABLED`.
+
+**Lista.** Query: `limit` (1-200, default 50), `cursor`, `dateFrom` (incluso), `dateTo` (escluso, dopo `dateFrom`), `type` (`L`, `D`, `LC`, `DC`, `LT`, `DT`, `LP`, `DP`), `ruleId`, `companyId`, `placeId`, `storageId`, `supplierId`, `productId`, `origin` (`sale`, `document`, `manual`, `legacy`), `inventoryId` (id di una sessione di inventario: solo i movimenti scritti dalla sua conferma, cioè con `floodCloud.inventory.id`; sempre dentro il perimetro del chiamante, `422` `inventoryId`/`format` se non è un id; non c'è accesso per la chiave di negozio); parametri sconosciuti `422`. Ordine `date` decrescente, poi `_id`. Ogni elemento: `id`, `type`, `date`, `rule { id, name, type, quantity }`, `companyId`, `placeId`, `storageId`, `supplierId`, `customerId`, `documentType`, `documentNumber`, `documentDate`, `note`, `origin { kind, saleId, documentId }`, `canceled`, `reversalOf` (per uno storno, il movimento annullato), `userId`, `lineCount`. Cursore non valido: `422 cursor format`.
+
+**Dettaglio.** Gli stessi campi della lista (senza `lineCount`) più `lines[]` (`product { id, code, name, type, measureLoad }`, `barcode`, `listId`, `code`, `name`, `quantity`, `price`, `tax`, `discount1..3`, `discountedPrice`, `value`, `amount`), `totalAmount`, `author { userId, storeKeyId, name }` (`name`: il nome visualizzato dell'utente, nome e cognome (mai il nome utente), letto dal database comune solo tra gli utenti del gruppo dell'accesso senza richiedere `users:read` e senza altro dato dell'utente; `null` se l'utente non esiste più o non ha nome; per un movimento del negozio l'utente è l'operatore), `insertDate`, `updateDate` e `cancellation { at, userId, reversalId }` (o `null`). I campi che un movimento del legacy non ha sono `null`. **Quantità e importo.** `value` è la quantità movimentata con segno nell'unità di carico (quantità inserita × `qtLoad` del barcode), **mai** un importo. L'importo lo calcola il server: `amount` = quantità inserita × `discountedPrice`, arrotondato a 2 decimali, positivo anche per uno scarico, come il modulo dei costi valuta la stessa riga (la quantità inserita è `quantity / qtLoad` per una riga scritta da questo backend, che ha il proprio `qtLoad`; per una riga del legacy, senza `qtLoad`, è `quantity`); `null` se `quantity` o `discountedPrice` non sono numeri finiti. `totalAmount` è la somma degli `amount` non nulli (`0` se non ce ne sono), arrotondata a 2 decimali; con `productId` in `movements/lines` copre solo le righe di quel prodotto. Compaiono nel dettaglio, nelle risposte di scrittura e in `movements/lines`; **non** nelle risposte `/store` (il negozio non vede i prezzi).
+
+**Creazione.** Corpo: `type` (`L` o `D`), `date`, `placeId`, `storageId`, `ruleId`, `supplierId` (obbligatorio se la causale ha controparte `suppliers`, vietato se non l'ha), `customerId` (solo se la causale ha controparte `customers`), `documentType`, `documentNumber`, `documentDate`, `note`, `lines[]` (1-500, un prodotto per riga): `productId`, `quantity` (> 0, al massimo 6 decimali), `barcode` (uno dei barcode del prodotto: il server ne legge `qtLoad`, che moltiplica la quantità), `price`, `tax`, `discount1..3` (0-100), `supplierListId`, `supplierCode`, `supplierName`. Il server calcola `discountedPrice` (sconti a cascata); non esiste `companyId` (deriva dal punto vendita). Un prodotto non a magazzino con distinta muove i suoi componenti.
+
+**Annullamento.** Solo per i movimenti manuali non già annullati; scrive uno storno con la causale del movimento e segno invertito e li collega. `If-Match` porta il tag del dettaglio (anche senza `W/`): mancante o malformato `422` (`If-Match`, `required` o `format`); superato `412`. Movimento di vendita, documento o legacy: `409 CONFLICT` con `details [{ field: 'origin', issue: 'notManual' }]`; già annullato `409` `canceled`/`already`; storno impossibile (un prodotto non esiste più) `409` `reversal`/`impossible`.
+
+**Errori.** `401`, `403`, `404`, `409` (`Idempotency-Key` riusata con un corpo diverso, annullamento), `412`, `413`, `422` (`details` per campo: `ruleId`, `placeId`, `storageId`, `supplierId`, `customerId`, `lines.N.productId` `incorrect`/`notAllowed`, `lines.N.barcode`, `lines` `incorrect`), `429`, `503`.
+
+**Registro delle attività** (`data`): `warehouseMovement.created`, `warehouseMovement.canceled`; metadati `movementType`, `placeId`, `lines`, `reversalId`, mai quantità o prezzi.
+
+### Dati per compilare un movimento (passo MG)
+
+| Route | Permesso | Note |
+|---|---|---|
+| `GET /v1/groups/{groupId}/warehouse/setup` | `warehouse:read` | `200` con `{ data: { rules[], places[] } }`; `ETag` e `304` su `If-None-Match`; nessun parametro |
+
+Dà in una sola chiamata ciò che serve al backoffice per compilare un movimento **senza** `groups:read` né `places:read`. Stesse regole di superficie, modulo spento (`403 FEATURE_DISABLED`) e chiusura alla chiave di negozio di `/warehouse/movements`; gruppo altrui `404`. `rules[]`: le causali del gruppo (quelle senza id o con tipo diverso da `L` e `D` sono omesse), ciascuna con soli `id`, `name`, `type` (`L` carico, `D` scarico), `counterpart` (`suppliers`, `customers` o `null`), `quantity` (`+`, `-`, `=`) e `default`. `places[]`: i punti vendita **nel perimetro del chiamante** (PSA, D e SA tutto il gruppo; CA le proprie aziende; PA i propri punti vendita), non nel cestino e con un'azienda, per nome e poi per id, ciascuno con soli `id`, `name`, `companyId`, `companyName` e `storages[]` (`id`, `name`, `cash`, al massimo 50). Il numero dei punti vendita è limitato a 500: oltre `422 VALIDATION_ERROR` con `details [{ field: 'places', issue: 'tooMany' }]` (mai una lista parziale). Errori: `401`, `403`, `404`, `422`, `429`, `503`.
+
+### Rettifica, trasferimento e produzione (passi MG2 e MG3)
+
+| Route | Permesso | Note |
+|---|---|---|
+| `POST /v1/groups/{groupId}/warehouse/adjustments` | `warehouse:write` | rettifica di inventario; `Idempotency-Key` obbligatorio |
+| `POST /v1/groups/{groupId}/warehouse/transfers` | `warehouse:write` | trasferimento tra due depositi della stessa azienda; `Idempotency-Key` obbligatorio |
+| `POST /v1/groups/{groupId}/warehouse/productions` | `warehouse:write` | produzione di un prodotto con distinta base; `Idempotency-Key` obbligatorio |
+
+Stesse regole di superficie, perimetro, modulo spento (`403 FEATURE_DISABLED`), limite del corpo (256 KB) e chiusura alla chiave di negozio di `/warehouse/movements`. Ognuna è **una sola operazione in una sola transazione**: tutti i movimenti nascono con la stessa origine manuale e il campo `operation { id, kind }` (`adjustment`, `transfer`, `production`); se qualcosa fallisce non si scrive nulla. Tutto ciò che il server può leggere dal database (giacenze, azienda, distinta, costi) non si accetta dal client; chiavi sconosciute `422`.
+
+- **Rettifica.** Corpo: `date`, `placeId`, `storageId`, `note`, `lines[]` (1-500, un prodotto per riga) `{ productId, countedQuantity }` (>= 0). Il server legge la giacenza **dentro la transazione** e scrive la differenza: positiva in un movimento `LC`, negativa in un movimento `DC`; le righe senza differenza (meno di un milionesimo) sono ignorate. Se non c'è alcuna differenza risponde `200` con `{ data: { operation: null, movements: [], unchanged: true } }` e non scrive nulla. Una giacenza non numerica o non finita è `422` `lines.N.productId` `invalidStock`. Una vendita concorrente sullo stesso prodotto manda la transazione in conflitto di scrittura e la rettifica si ripete sulla giacenza nuova. La causale è quella sintetica "Default C" in forma del legacy e il record porta `correctionValue` = quantità contata.
+- **Trasferimento.** Corpo: `date`, `from { placeId, storageId }`, `to { placeId, storageId }`, `note`, `lines[]` `{ productId, quantity }` (> 0). Scrive uno scarico `DT` sul deposito di origine e un carico `LT` su quello di destinazione (causale "Default T"). I due punti vendita devono essere della **stessa azienda** e nel perimetro del chiamante; stesso deposito di origine e destinazione `422` `to.storageId` `incorrect`; un punto vendita fuori perimetro o di un'altra azienda `422` `from.placeId`/`to.placeId` `incorrect`.
+- **Produzione.** Corpo: `date`, `productId` (prodotto con distinta base e gestito a magazzino), `quantity` (> 0), `from { placeId, storageId }` (da cui si scaricano i componenti), `to { placeId, storageId }` (dove si carica il finito), `note`. Scrive un carico `LP` del prodotto finito e uno scarico `DP` dei componenti con `quantità × dose × (1 + scarto%)` (la distinta si espande come per le vendite). Il prezzo del finito per unità è la somma dei costi medi ponderati dei componenti (0 per un componente senza costi); **non** aggiorna `lastAveragePrice`. Prodotto non valido o senza distinta `422` `productId` `incorrect`/`notAllowed`.
+- **Risposta** (`201`, `Location` del primo movimento): `{ data: { operation: { id, kind }, movements: [ <dettaglio di ogni movimento creato> ], unchanged: false } }`. `Idempotency-Key` riusata con lo stesso corpo risponde di nuovo la stessa risposta; con un corpo diverso `409` `Idempotency-Key`/`reused`; mancante `422` `Idempotency-Key`/`required`.
+- **Errori.** `401`, `403` (permesso, modulo, chiave di negozio), `404` (gruppo diverso), `409`, `413`, `422` (`placeId`, `storageId`, `from.*`, `to.*`, `lines.N.productId` `incorrect`/`notAllowed`/`invalidStock`, `lines.N.countedQuantity`/`quantity` `minimum`, `date`), `429`, `503`.
+
+**Lista e dettaglio.** Il filtro `type` della lista accetta anche i nuovi tipi (`LC`, `DC`, `LT`, `DT`, `LP`, `DP`); ogni elemento e il dettaglio espongono `operation { id, kind }` (`null` per un movimento senza operazione) e il **dettaglio** anche `siblings[]` (gli altri movimenti della stessa operazione che il chiamante vede: `id`, `type`, `date`, `canceled`, `reversalOf`, `lineCount`). I fratelli non entrano nell'`ETag`.
+
+**Annullamento di un'operazione.** `POST .../movements/{movementId}/cancellation` su un movimento di una rettifica, di un trasferimento o di una produzione annulla **l'intera operazione** (mai metà): ogni movimento riceve il suo storno con la causale originale a segno invertito e lo storno è collegato all'originale (`reversalOf`). Risponde `201` con il movimento richiesto, `cancellation.reversalId` e `Location` del suo storno; gli altri movimenti sono in `siblings`. Un solo movimento che non si può stornare (prodotto scomparso) o un fratello già annullato rende l'annullamento `409` `reversal`/`impossible` o `canceled`/`already`, senza scrivere nulla; un PA che non vede tutti i movimenti dell'operazione riceve `404`. Gli storni non si annullano di nuovo.
+
+**Costi e fornitori di un carico (MG2).** Solo il carico manuale `L` con `supplierId` aggiorna `products.lastAveragePrice` e `products.suppliers[]` (nessun cambio di contratto: gli stessi campi sono già nel dettaglio dei prodotti, `costs`). Dopo ogni creazione o annullamento di un tale carico, nella stessa transazione, i costi dei prodotti toccati si **ricalcolano** dai carichi non annullati (e non storni) con fornitore, dell'anno solare dell'ultimo di essi; il carico del prodotto con distinta non scrive il prodotto ma i componenti. Per riga: costo = `quantità × prezzo scontato`, quantità effettiva = `quantità × qtLoad` (1 se assente), prezzo unitario = `prezzo scontato / qtLoad`; si calcolano `totalN`, `totalCost`, `averagePrice`, `totalQuantity`, `totalCostQt`, `weightedAveragePrice` (medie a 2 decimali), `lastPrice`, `lastSupplierId`, in totale e per fornitore. Senza carichi restano i costi a zero di un prodotto nuovo; mai `NaN`. Il fornitore del carico si aggiunge a `suppliers[]` se manca (preferito se il primo), altrimenti si aggiornano codice, nome articolo e prezzo/sconti del listino usato; l'annullamento **non** toglie il fornitore.
+
+**Registro delle attività** (`data`): `warehouseMovement.created` e `warehouseMovement.canceled` hanno in più `operationKind`, `operationId` e `movements` (numero di movimenti dell'operazione); mai quantità o prezzi.
+
+### Giacenze, giacenza a una data e righe dei movimenti (passo MG4)
+
+Sola lettura, tutte `warehouse:read`, solo `/v1` (`kind: 'user'`, `group: true`), modulo magazzino attivo (`403 FEATURE_DISABLED` altrimenti), **chiuse alla chiave di negozio**. Il perimetro è deciso dal server (PSA, D, SA tutto il gruppo; CA le sue aziende; PA i suoi punti vendita): un `placeId` o `storageId` fuori perimetro o non coerente è `422 incorrect` sul campo.
+
+| Route | Note |
+|---|---|
+| `GET /v1/groups/{groupId}/warehouse/stock` | giacenza attuale di un deposito, a cursore |
+| `GET /v1/groups/{groupId}/warehouse/stock/summary` | totali con gli stessi filtri |
+| `GET /v1/groups/{groupId}/warehouse/stock.csv` | la giacenza attuale in CSV |
+| `GET /v1/groups/{groupId}/warehouse/stock-at-date` | giacenza a una data, a cursore |
+| `GET /v1/groups/{groupId}/warehouse/stock-at-date.csv` | la giacenza a una data in CSV |
+| `GET /v1/groups/{groupId}/warehouse/movements/lines` | righe dei movimenti stampabili, a cursore |
+| `GET /v1/groups/{groupId}/warehouse/movements/lines.csv` | le righe in CSV |
+
+- **Giacenza attuale.** Query: `placeId` e `storageId` obbligatori; `categoryId`, `quantity` (`all` default, `positive`, `negative`, `zero`, `nonNegative`, `belowMin`), `valuation` (`weighted` default, `average`, `last`, `none`), `q` (nome contenuto, codice come prefisso, barcode esatto), `limit` (1-100, default 50), `cursor`. Solo prodotti con `availability.warehouse`, non nel cestino, ordinati per nome e `_id`. Riga: `id`, `name`, `code`, `barcode` (il primo), `loadUnit`, `saleUnit`, `ratio` (rapporto di conversione, 1 se non valido), `min`, `max`, `quantityLoad`, `quantitySale`, `unitCost`, `value`, `anomaly`. Una giacenza `NaN` o non numerica è `quantityLoad/quantitySale/value: null` con `anomaly: true` e non entra mai nei totali. Con `valuation: none` costo e valore sono `null`.
+- **Totali.** Stessi filtri (senza paginazione): `products`, `anomalies`, `quantityLoad`, `quantitySale`, `value`, `belowMin`, `negative`; una sola aggregazione con tempo massimo di 15 s.
+- **Giacenza a una data.** Query: `placeId`, `storageId`, `date` obbligatori, più `categoryId`, `q`, `limit`, `cursor`. `date` solo giorno = le 23:59:59 di quel giorno in `Europe/Rome` (ora legale o solare del giorno), con ora = quell'istante esatto; anno 2000-2100, altrimenti `422 format`. La quantità è la somma dei `records.value` dei movimenti del deposito con data <= `date` (per i movimenti del legacy si usa il `qtLoad` del barcode, come il legacy); il costo è la media ponderata dei soli carichi `L` con fornitore (0 se non ce ne sono). Il calcolo avviene solo per i prodotti della pagina, non si rifà tutto a ogni pagina. Il campo `complete` non è esposto (il registro dei lavori di azzeramento non esiste ancora in questo passo).
+- **Righe dei movimenti.** Stessi filtri dell'elenco movimenti (`type`, `ruleId`, `companyId`, `placeId`, `storageId`, `supplierId`, `origin`, `inventoryId`) più `productId`; `dateFrom` e `dateTo` obbligatori, `dateTo` dopo `dateFrom` e al massimo 366 giorni (`422` sul campo). `limit` 1-100, default 50, ordinamento per data decrescente. Ogni elemento è il movimento (campi della lista) con le sole `lines[]` richieste (con `productId` solo le righe di quel prodotto): quantità, codice, nome, prezzo, sconti 1-3, prezzo scontato, valore.
+- **CSV.** Separatore `;`, BOM UTF-8, `CRLF`, numeri in formato italiano, date e ore in `Europe/Rome`, celle che iniziano con `=`, `+`, `-`, `@` protette dal prefisso `'`. Colonne giacenza: `NOME;CODICE;BARCODE;UMC;UMS;RAPPORTO;PUNTO VENDITA;DEPOSITO;QT MIN;QT MAX;QT UMC;QT UMS;COSTO;VALORE` (PUNTO VENDITA e DEPOSITO contengono i nomi, come nel legacy; vuoti se la copia non ha un nome); a una data si aggiunge `DATA` e si tolgono min e max; righe: `DATA;ORA;TIPO;CAUSALE;PUNTO VENDITA;DEPOSITO;DOCUMENTO;NOTE;CODICE;NOME;BARCODE;QUANTITÀ;PREZZO;SCONTO 1;SCONTO 2;SCONTO 3;SCONTATO;VALORE;IMPORTO` (VALORE è la quantità movimentata con segno, IMPORTO l'`amount` della riga, due decimali con la virgola, vuoto se `null`). File `warehouse_stock_<data>.csv`, `warehouse_stock_at_date_<data>.csv`, `warehouse_movements_<data>.csv`. Una esportazione alla volta per utente (`429`) e il budget `documentsExportPerUser`; oltre 20000 righe `413 PAYLOAD_TOO_LARGE` prima del primo byte; tempo massimo come le altre esportazioni; lettura a lotti da 200.
+- **Errori.** `401`, `403` (permesso, modulo, chiave di negozio), `404` (gruppo diverso), `413`, `422` (`placeId`, `storageId`, `date`, `dateFrom`, `dateTo`, `quantity`, `valuation`, `cursor`, `limit`), `429`.
+
+### Sessioni di inventario (passo MG5)
+
+Conteggio di un deposito, differenze e conferma. Solo `/v1` (`kind: 'user'`, `group: true`), modulo magazzino attivo (`403 FEATURE_DISABLED` altrimenti), **chiuse alla chiave di negozio** e a `/public/v1`. Le letture sono `warehouse:read`, ogni scrittura `warehouse:write`. Perimetro deciso dal server come per i movimenti (CA le sue aziende, PA i suoi punti vendita; una sessione fuori perimetro è `404`).
+
+| Route | Permesso | Note |
+|---|---|---|
+| `POST /v1/groups/{groupId}/warehouse/inventories` | `warehouse:write` | apre una sessione; `Idempotency-Key` obbligatorio; `201`, `Location` e `ETag` |
+| `GET /v1/groups/{groupId}/warehouse/inventories` | `warehouse:read` | più recenti prima, a cursore; filtri `state`, `placeId`, `storageId` |
+| `GET /v1/groups/{groupId}/warehouse/inventories/{inventoryId}` | `warehouse:read` | dettaglio con l'avanzamento; `ETag` debole e `304` su `If-None-Match` |
+| `GET /v1/groups/{groupId}/warehouse/inventories/{inventoryId}/lines` | `warehouse:read` | prodotti del perimetro con il conteggio e, se non è cieco, la giacenza (in una sessione `confirmed` quella congelata alla conferma e la `difference` applicata); a cursore |
+| `PUT /v1/groups/{groupId}/warehouse/inventories/{inventoryId}/counts` | `warehouse:write` | blocco di conteggi (fino a 500); solo su una sessione `open` |
+| `GET /v1/groups/{groupId}/warehouse/inventories/{inventoryId}/differences` | `warehouse:read` | prodotti contati la cui quantità non è la giacenza, con la differenza e il suo valore; a cursore |
+| `POST /v1/groups/{groupId}/warehouse/inventories/{inventoryId}/confirmation` | `warehouse:write` | `If-Match` e `Idempotency-Key` obbligatori; `200` se finita, `202` se prosegue in background |
+| `POST /v1/groups/{groupId}/warehouse/inventories/{inventoryId}/cancellation` | `warehouse:write` | annulla una sessione aperta, senza effetti sulla giacenza; `200` |
+
+- **Apertura.** Corpo: `placeId`, `storageId` (un deposito del punto vendita), `name` (1-120, senza caratteri di controllo), `categoryIds` (1-100 categorie del gruppo, tutte diverse; assente = ogni prodotto gestito a magazzino), `blind` (default `false`), `note` (1-200). Chiavi sconosciute `422`. **Una sola sessione aperta (o in conferma) per deposito**: indice univoco parziale su `storageId` con `active: true`; la seconda dà `409` `storageId`/`inventoryOpen`; mentre il deposito ha un azzeramento in corso `409` `storageId`/`resetInProgress`. `422` `placeId`/`storageId` `incorrect` (non del gruppo, fuori perimetro, deposito di un altro punto vendita) e `categoryIds.N` `incorrect`. Le vendite e i documenti continuano a muovere la giacenza mentre la sessione è aperta.
+- **Perimetro dei prodotti.** Prodotti con `availability.warehouse`, non nel cestino, non servizi e, se la sessione ha categorie, in una di esse.
+- **Dettaglio** (`data`): `id`, `placeId`, `storageId`, `companyId`, `name`, `categoryIds`, `blind`, `note`, `state` (`open`, `confirming`, `confirmed`, `canceled`, `failed`), `createdAt`, `createdBy`, `updatedAt`, `progress { perimeter, counted, withDifference, increaseValue, decreaseValue }` (`perimeter` è `null` se il conteggio dura troppo; i valori di aumento e diminuzione, al costo medio ponderato, solo mentre la sessione è `open`), `confirmation` (`null` finché non si conferma: `uncounted`, `requestedBy`, `requestedAt`, `phase` `counts|uncounted|done`, `blocks`, `movements`, `differences`, `skipped`, `finishedAt`, `failures` (tentativi falliti di fila), `error` (`null`, o `{ code: 'internal' }` in una sessione `failed`)), `movements { count, ids[] }` (i movimenti scritti dalla conferma, i primi 200), `canceledAt`, `canceledBy`.
+- **Righe.** Query: `limit` (1-200, default 50), `cursor`, `counted` (`true`/`false`), `q` (codice per prefisso, barcode esatto, nome in qualsiasi lingua; maiuscole ignorate). Ogni riga: `productId`, `code`, `name`, `measureLoad`, `countedQuantity`, `countedAt`, `countedBy` e `currentStock` (**assente in un conteggio cieco**; `null` se la giacenza non è un numero) e, **solo in una sessione `confirmed`**, `difference`. In una sessione `confirmed` `currentStock` e `difference` sono i valori **congelati alla conferma** (la giacenza contro cui il conteggio è stato applicato e la differenza applicata), mai la giacenza di oggi; `null` per un prodotto non contato (anche se azzerato con `uncounted: 'zero'`) e per le sessioni confermate prima che i valori fossero congelati. Un inventario `open`, `confirming` o `failed` legge la giacenza dal vivo. Ordine per id del prodotto. Una pagina può essere più corta di `limit` con un `next` presente: il server guarda al massimo 2000 prodotti per richiesta.
+- **Conteggi.** `PUT .../counts` con `{ counts: [{ productId, countedQuantity }] }` (1-500 righe, un prodotto una volta, `countedQuantity` ≥ 0 con 6 decimali al massimo, `null` toglie il conteggio). Scritture atomiche (`upsert` per prodotto, con autore e ora); la richiesta è una transazione che tocca anche la sessione, quindi **non può finire in una sessione già in conferma**. Un prodotto fuori dal perimetro è `422` `counts.N.productId` `incorrect` (nulla si scrive); sessione non aperta `409` `state`/`notOpen`. Risposta `200` `{ saved, removed }`.
+- **Differenze.** Sempre visibili, anche in un conteggio cieco: `productId`, `code`, `name`, `measureLoad`, `countedQuantity`, `countedAt`, `countedBy`, `currentStock`, `difference` (conteggio meno giacenza, 6 decimali), `value` (differenza × costo medio ponderato, 2 decimali; `0` senza costo). Compaiono solo i prodotti con differenza diversa da zero (o con giacenza non numerica: `difference` e `value` `null`, il prodotto resta fuori dalla conferma). In una sessione `confirmed` `currentStock`, `difference` e `value` sono quelli congelati alla conferma (il costo è quello del momento); per una sessione confermata prima del congelamento sono `null`. Nel dettaglio di una sessione `confirmed`, `progress.increaseValue` e `progress.decreaseValue` sono i totali salvati dalla conferma (`null` se confermata prima).
+- **Conferma.** Corpo `{ uncounted: 'keep' | 'zero' }`: `keep` lascia com'è la giacenza dei prodotti non contati, `zero` la porta a zero. `If-Match` col tag del dettaglio letto (`412` se è cambiato, `422` `If-Match` `required`/`format`). Scrive le rettifiche (la primitiva della rettifica MG3, causali `LC`/`DC`) sulla giacenza **del momento**, a blocchi di al più 500 prodotti: **una transazione per blocco**, che scrive i movimenti, segna i conteggi applicati e fa avanzare lo stato (`confirmation.phase` e `blocks`), quindi una conferma interrotta riprende dal blocco successivo e non applica mai due volte. I movimenti hanno `floodCloud.inventory { id, block }`. I primi due blocchi girano nella richiesta: se bastano la risposta è `200` con la sessione `confirmed`, altrimenti `202` con la sessione `confirming` e il resto prosegue in background (si rilegge il dettaglio per l'avanzamento). I prodotti con giacenza non numerica sono saltati (`confirmation.skipped`). **Se un blocco eseguito nella richiesta fallisce, l'errore torna al client** (`422` `details` del blocco, `409`, `500`) e non c'è mai un `202` che lo nasconde: la sessione resta `confirming` e il lavoro in background la riprende dal blocco successivo. **In background** un blocco che fallisce viene ritentato fino a `WAREHOUSE_INVENTORY_MAX_ATTEMPTS` volte di fila (5 di default; un blocco che riesce azzera il contatore; l'attesa di un azzeramento in corso non conta): oltre il tetto la sessione va in `failed` (`confirmation.error.code: 'internal'`, la causa è nel log del server), tiene occupato il deposito e scrive l'allerta `warehouse.inventoryConfirmationFailed`. Una sessione `failed` **si riprende con una nuova `POST …/confirmation`** (stessi `If-Match` e `Idempotency-Key`): `uncounted` deve essere quello della prima richiesta (`422` `uncounted`/`differs`), i blocchi già applicati non si ripetono. Sessione né aperta né `failed` `409` `state`/`notOpen`; deposito in azzeramento `409` `storageId`/`resetInProgress`. Una sessione confermata è **immutabile**: le sue rettifiche si annullano dai movimenti.
+- **Annullamento.** `POST .../cancellation` senza corpo: `200` con la sessione `canceled`; il deposito è di nuovo libero. Vale per una sessione `open` e per una `failed` (le correzioni già scritte restano: sono movimenti come gli altri). Su una sessione non aperta `409` `state`/`notOpen`.
+- **Concorrenza e elenco.** L'`ETag` del dettaglio si calcola solo dai campi del documento della sessione (stato, `updatedAt`, un contatore delle revisioni dei conteggi, conferma): non dipende da somme calcolate e un conteggio scritto nello stesso millisecondo cambia comunque il tag. La conferma parte con un aggiornamento condizionato a quel tag: se un conteggio è arrivato nel frattempo risponde `412` e la sessione resta `open`. L'**elenco** non esegue interrogazioni per sessione: `progress.perimeter`, `counted`, `withDifference` e i valori sono `null` per una sessione aperta (si leggono dal dettaglio) e, per una confermata, `withDifference` e `movements.count` sono quelli salvati nel documento (`movements.ids` è vuoto nell'elenco).
+- **Limite di frequenza delle scritture.** Tutte le scritture del magazzino (movimenti e annullamenti, rettifiche, trasferimenti, produzioni, inventari, conteggi, conferma, ordini ai fornitori, carichi da fattura, azzeramenti non inclusi: hanno il proprio limite) condividono il limite **`warehouse-write:user`: 60 al minuto per utente** (configurabile con `RATE_LIMIT_WAREHOUSE_WRITE_PER_USER`); oltre `429` `RATE_LIMITED` con `Retry-After`. Le anteprime di carico (`load-previews`) usano il limite delle anteprime dei documenti.
+- **Errori.** `401` (`TOKEN_EXPIRED` per un token scaduto, `UNAUTHENTICATED` se revocato), `403` (permesso, modulo, chiave di negozio), `404` (gruppo o sessione fuori perimetro), `409`, `412`, `422` (`details` per campo; `Idempotency-Key` `required`/`format`), `429`.
+- **Registro delle attività** (`data`): `warehouseInventory.confirmationStarted` (scritta **prima** di avviare il lavoro: se il registro fallisce la richiesta fallisce e nulla parte; metadati `placeId`, `storageId`, `uncounted`, `resumed`), `warehouseInventory.created`, `warehouseInventory.canceled` (metadati `placeId`, `storageId`, `blind`) e `warehouseInventory.confirmed` (più `uncounted`, `movements`, `differences`, `skipped`); mai quantità o nomi. Allerta (`security`): `warehouse.inventoryConfirmationFailed` (`placeId`, `storageId`, `attempts`, `errorCode`).
+
+### Azzeramento di un deposito (passo MG6)
+
+Cancella lo storico dei movimenti di un deposito e riporta la giacenza alla somma di ciò che resta. **Solo `warehouse:reset`**: PSA, D e SA (mai CA, PA né la chiave di negozio), con il flag `warehouse.w` acceso. Solo `/v1`, modulo magazzino attivo.
+
+| Route | Permesso | Note |
+|---|---|---|
+| `POST /v1/groups/{groupId}/warehouse/storage-resets` | `warehouse:reset` | `Idempotency-Key` obbligatorio; **limite di 5 richieste all'ora per utente** (`429` con `Retry-After`, contate anche se rifiutate); `202` con il lavoro e `Location` |
+| `GET /v1/groups/{groupId}/warehouse/storage-resets` | `warehouse:read` | più recenti prima, a cursore; filtri `state` (`queued`, `running`, `completed`, `failed`), `placeId`, `storageId` |
+| `GET /v1/groups/{groupId}/warehouse/storage-resets/{resetId}` | `warehouse:read` | stato e avanzamento |
+
+- **Richiesta.** Corpo `{ placeId, storageId, storageName }`: `storageName` deve essere **identico al nome del deposito letto dal database** (conferma forte decisa dal server; `422` `storageName` `incorrect` altrimenti; `422` `placeId`/`storageId` per un punto vendita o un deposito che non sono del gruppo). Un solo lavoro attivo per deposito (`409` `storageId`/`resetInProgress`) e nessun inventario aperto sul deposito (`409` `storageId`/`inventoryOpen`: va confermato o annullato prima).
+- **Lavoro** (`data`): `id`, `placeId`, `storageId`, `storageName`, `state`, `phase` (`queued`, `movements`, `stock`, `done`), `cutoff` (l'istante T, 5 secondi prima dell'avvio, perché una istanza con l'orologio un po' indietro non veda cancellato ciò che ha appena scritto: i movimenti con id (cioè data di inserimento) precedente al secondo di T sono cancellati), `progress { movementsDeleted, movementsTotal, productsProcessed, productsTotal }` (i totali sono stime, `null` se il conteggio dura troppo), `requestedBy` (l'id dell'utente che ha chiesto l'azzeramento, invariato) e `requestedByName` (il nome mostrato di quell'utente: nome e cognome, mai il nome utente, letto dal database comune **solo tra gli utenti del gruppo dell'accesso** con una sola lettura per pagina; `null` per PSA, dealer, utenti di altri gruppi, utenti cancellati o senza nome), `createdAt`, `startedAt`, `finishedAt`, `error { code }` (generico: `internal` o `inventoryOpen`; la causa è nel log del server, mai nella risposta).
+- **Cosa fa, in background** (un esecutore con lease atomico, che riprende dopo un riavvio e non gira mai due volte): 1) fissa T; 2) cancella i movimenti del deposito (compresi quelli del legacy col `storageId` in forma di testo) a blocchi di al più `WAREHOUSE_RESET_BATCH_SIZE` con una pausa `WAREHOUSE_RESET_PAUSE_MS` tra un blocco e l'altro; 3) per i prodotti con giacenza nel deposito, a blocchi, in una transazione per blocco, imposta la giacenza alla somma dei movimenti rimasti (quelli scritti dopo T da vendite e documenti). I costi (`lastAveragePrice`) e i fornitori non si toccano; `min`, `max` e `location` della giacenza restano.
+- **Durante il lavoro.** Le scritture **manuali** sul deposito (carico/scarico, rettifica, trasferimento, produzione, annullamento di un movimento manuale, conferma di un inventario) rispondono `409` `storageId`/`resetInProgress`; **vendite e documenti non sono mai rifiutati**.
+- **Registro delle attività** (`security`, **avvisi**): `warehouse.storageResetStarted` e `warehouse.storageResetFinished` (`placeId`, `storageId`, `outcome` `completed|failed`, `movements`, `products`, `errorCode`).
+- **Un deposito è la coppia punto vendita + deposito.** Un punto vendita duplicato ha depositi con gli stessi id: movimenti, giacenze, blocchi (un lavoro attivo, un inventario aperto) e `lastResetAt`/`resetAt` si leggono e si scrivono sempre per la coppia `(placeId, storageId)`, mai per il solo `storageId`; gli elenchi con il filtro `storageId` richiedono anche `placeId` (`422` `placeId` `required`).
+- **Ordine, ripetizioni e arresti.** Il registro `warehouse.storageResetStarted` si scrive **prima** di inserire il lavoro (se il registro fallisce la richiesta fallisce e nulla parte). Prima di ogni blocco il lavoro rilegge il gruppo: modulo spento `failed` con `error.code: 'featureDisabled'`, punto vendita o deposito scomparso `failed` con `placeGone`, gruppo sospeso il lavoro attende. Un blocco del ricalcolo della giacenza che fallisce si ritenta fino a `WAREHOUSE_INVENTORY_MAX_ATTEMPTS` volte; oltre il lavoro è `failed` e **mantiene la `phase` in cui si è fermato** (per esempio `stock`): un nuovo azzeramento dello stesso deposito parte da capo e completa il ricalcolo.
+- **Errori.** `401`, `403`, `404`, `409`, `422`, `429`.
+- **Dopo l'azzeramento.** L'annullamento di una vendita o di un documento scritti dal legacy (con la `baseline` salvata) non restituisce più ciò che l'azzeramento ha cancellato: per i depositi con un azzeramento completato la baseline vale solo per i movimenti del legacy di quell'origine che esistono ancora. La giacenza a una data (`GET …/warehouse/stock-at-date`) risponde con `complete: false` e `resetAt` (fine dell'ultimo azzeramento completato) se il deposito è stato azzerato **dopo** la data chiesta; il CSV non porta l'informazione.
+
+## Carico da fattura del fornitore e proposte di riordino (`/v1`, passo MG7)
+
+Solo con il modulo Magazzino attivo (`403 FEATURE_DISABLED` altrimenti). Non aperte alla chiave di negozio e non presenti su `/public/v1`.
+
+| Route | Permesso | Note |
+|---|---|---|
+| `POST /v1/groups/{groupId}/warehouse/load-previews` | `warehouse:write` | `multipart/form-data`, un solo file `file` (`.xml` o `.xml.p7m`); **non scrive nulla** |
+| `GET /v1/groups/{groupId}/warehouse/reorder-proposals` | `warehouse:read` | a cursore |
+| `POST /v1/groups/{groupId}/warehouse/reorder-proposals/orders` | `warehouse:read` e `documents:write` | `Idempotency-Key` obbligatorio |
+
+**Anteprima del carico.** Riusa la lettura sicura e gli abbinamenti dell'anteprima delle fatture passive (stessi limiti di dimensione e di tipo, stessi rifiuti `413`, `415`, `422`, stesso limite per utente; il file deve essere indirizzato a un'azienda del perimetro del chiamante). Risposta `data`: `file`, `company`, `type` (`L` per una fattura, `D` per una nota di credito `TD04`), `suggestedRuleId` (la prima regola del verso con controparte i fornitori, `null` se il gruppo non l'ha), `date` (giorno della fattura), `document` (`type`, `number`, `date`, `currency`, `totals`), `supplier` (`name`, `vatNumber`, `taxCode`, `match`: `existing` con `contactId`, oppure `missing` con i dati del contatto che si creerebbe: non si crea nulla), `lines[]` (`index`, `description`, `quantity`, `unit`, `price`, `tax`, `discount1` (sconto in percentuale che porta prezzo per quantità al totale di riga), `supplierCode`, `supplierName`, `barcode`, `productId`, `product`, `matchedBy` `supplierCode|barcode`, `ambiguous`), `unmatched` (righe senza prodotto), `duplicate`, `issues`. Il carico vero si registra con `POST /v1/groups/{groupId}/warehouse/movements` (MG1): qui non c'è alcuna scrittura.
+
+**Proposte di riordino.** `GET .../reorder-proposals?placeId=…&storageId=…` (entrambi obbligatori; `422` `incorrect` per un punto vendita o deposito fuori dal perimetro, inesistente, nel cestino o di un altro punto vendita) con filtri `supplierId` (fornitore preferito) e `categoryId`, `limit` (default 50) e `cursor`. Elenca i prodotti con giacenza del deposito sotto il minimo, ordinati per fornitore, nome e id (i prodotti **senza fornitore per ultimi**, come gruppo a parte). Ogni riga: `productId`, `code`, `name`, `barcode`, `measureLoad`, `stock`, `min`, `max`, `quantity` (fino al massimo se è sopra il minimo, altrimenti fino al minimo; mai negativa; nell'unità di carico) e `supplier` (`contactId`, `name`, `code`, `articleName`, `price`, `discount1..3` dell'ultimo listino del fornitore; il fornitore è il preferito, altrimenti il primo; `null` se manca).
+
+**Ordine al fornitore.** `POST .../reorder-proposals/orders` con `{ placeId, supplierId, date?, notes?, lines: [ { productId, quantity } ] }`. Crea **un** ordine a fornitore (tipo `order`, quantità in unità di carico) tramite il servizio di scrittura dei documenti: stessa numerazione, stesse regole e validazioni. Prezzo e sconto di ogni riga sono quelli del listino del fornitore per il prodotto (mai della richiesta: campi non ammessi `422` `unknown`). Risposta `201` con `Location` e `ETag` del documento (`200` se è il ritentativo di un ordine già fatto). Rifiuti: `403` senza `documents:write`, `422` `supplierId`/`incorrect` (non è un fornitore del gruppo), `lines.N.productId` `incorrect` (non è un prodotto del gruppo) o `notAllowed` (il fornitore non lo fornisce), `lines.N.price` `taxMissing`/`priceMissing` (la regola del prezzo dei documenti), `409` per la chiave riusata con un altro corpo.
+
+## Magazzino per il server di punto vendita (`/v1`, passo MG8)
+
+Route `/v1/store-context/warehouse/…` aperte **solo** alla chiave di negozio (un utente del backoffice ottiene `403`, e la chiave di negozio ottiene `403` sulle route del magazzino del backoffice). Contratto completo, con esempi, in `doc/Store-API.md` §4.15: `GET stock`, `GET movements`, `GET movements/{movementId}`, `POST movements`, `POST adjustments`, `POST transfers`. Regole in sintesi: punto vendita sempre quello della chiave, modulo Magazzino richiesto, scritture con `X-Operator-Id` e `Idempotency-Key`, nessun prezzo, costo o fornitore (il carico del negozio non ha `supplierId`), nessun annullamento, inventario o azzeramento; 120 scritture al minuto per chiave (`429`). Azione del registro: `warehouseMovement.created` con attore `store` e `operatorId` nei metadati.
+

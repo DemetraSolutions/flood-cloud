@@ -1,9 +1,17 @@
 @for (item of shown(); track item.id) {
-  <section class="item">
-    <h4>{{ item.title }}</h4>
+  <fc-widget-card
+    [title]="item.title"
+    [subtitle]="subtitle()"
+    [span]="item.span"
+    exportable
+    (export)="exportItem(item)"
+  >
+    @if (item.guide; as guide) {
+      <fc-stats-guide cardInfo [guide]="guide" />
+    }
     @if (item.note; as note) {
       <p class="note">{{ note | t }}</p>
     }
     <fc-stats-table [caption]="item.title" [headers]="item.headers" [rows]="item.rows" />
-  </section>
+  </fc-widget-card>
 }

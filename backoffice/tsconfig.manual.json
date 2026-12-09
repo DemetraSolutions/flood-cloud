@@ -1,0 +1,4 @@
+{
+  "extends": "./tsconfig.server.json",
+  "include": ["scripts/manual", "src/app/features/manual/manual.types.ts"]
+}

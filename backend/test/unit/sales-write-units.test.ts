@@ -38,7 +38,7 @@ const NOW = new Date('2026-11-27T12:00:00Z');
 
 /** A product of the catalog for the lines. */
 function catalogProduct(overrides: Partial<CatalogProduct> = {}): CatalogProduct {
-  return { _id: id(), code: 'P', name: { it: 'P' }, type: 'product', categories: ['c'], departmentId: undefined, trash: false, warehouse: true, bundleProducts: [], simpleCost: undefined, averagePrice: undefined, percentageFee: undefined, ...overrides };
+  return { _id: id(), code: 'P', name: { it: 'P' }, type: 'product', categories: ['c'], departmentId: undefined, trash: false, generic: false, warehouse: true, bundleProducts: [], simpleCost: undefined, averagePrice: undefined, percentageFee: undefined, ...overrides };
 }
 
 describe('the allowlist of the lines', () => {
@@ -80,6 +80,13 @@ describe('the allowlist of the lines', () => {
     // A product the catalog has not, a trashed one, a free product (no id, or marked) and a line without quantity.
     const ghost = id().toHexString();
     assert.deepEqual(reduceLine({ _id: ghost, qt: 1, price: { price: 1, taxed: 1.22 }, code: 'X'.repeat(80), name: { it: 'Ghost' } }, catalog), { line: { _id: new ObjectId(ghost), freeProduct: false, name: { it: 'Ghost' }, code: 'X'.repeat(64), qt: 1, price: { price: 1, taxed: 1.22 } }, issues: ['productMissing'] });
+    // Only a generic product of the catalog lets the line carry the name the client gave it.
+    const generic = catalogProduct({ generic: true });
+    const plain = catalogProduct();
+    const named = { qt: 1, price: { price: 1, taxed: 1.22 }, name: { it: 'Consulenza' } };
+    assert.deepEqual(reduceLine({ _id: generic._id.toHexString(), ...named }, new Map([[generic._id.toHexString(), generic]])).line['name'], { it: 'Consulenza' });
+    assert.deepEqual(reduceLine({ _id: generic._id.toHexString(), qt: 1, price: { price: 1, taxed: 1.22 } }, new Map([[generic._id.toHexString(), generic]])).line['name'], { it: 'P' });
+    assert.deepEqual(reduceLine({ _id: plain._id.toHexString(), ...named }, new Map([[plain._id.toHexString(), plain]])).line['name'], { it: 'P' });
     const trashed = catalogProduct({ trash: true });
     assert.deepEqual(reduceLine({ _id: trashed._id.toHexString(), qt: 1, price: { price: 1, taxed: 1.22 }, }, new Map([[trashed._id.toHexString(), trashed]])).issues, ['productTrashed']);
     assert.deepEqual(reduceLine({ name: { it: 'Varie' }, qt: 1, price: { price: 1, taxed: 1.22 }, departmentId: 'd' }, catalog), { line: { _id: null, freeProduct: true, name: { it: 'Varie' }, departmentId: 'd', qt: 1, price: { price: 1, taxed: 1.22 } }, issues: [] });
@@ -115,6 +122,31 @@ describe('the allowlist of the lines', () => {
 describe('the recomputation of the arithmetic', () => {
   const line = (overrides: Document = {}): Document => ({ qt: 2, price: { price: 10, taxed: 12.2, discount: 0, tax: 22, taxData: { value: 22 } }, ...overrides });
   const sale = (overrides: Document = {}): Document => ({ products: [line()], finalTotalCheckout: 24.4, finalTotalTaxable: 20, finalTotalTax: 4.4, cashAmount: 24.4, ...overrides });
+
+  it('judges the totals the server calculated by the taxable amount, with a cent and a half for each tax summary', () => {
+    const engine = { engine: true };
+    // Net 20, gross 24.4: a discount of the engine takes 4 off the taxable amount (16), the total follows (19.52) and so does the tax.
+    const discounted = sale({ discountValue: 4, adjustmentType: 'discount', finalTotalCheckout: 19.52, finalTotalTaxable: 16, finalTotalTax: 3.52, cashAmount: 19.52 });
+    assert.equal(serverCheckOf(discounted, [[]], NOW, engine).status, 'ok');
+    assert.equal(serverCheckOf(discounted, [[]], NOW).status, 'differences', 'the check of the till reads the discount at the gross level');
+    const surcharged = sale({ discountValue: 2, adjustmentType: 'surcharge', finalTotalCheckout: 26.84, finalTotalTaxable: 22, finalTotalTax: 4.84, cashAmount: 26.84 });
+    assert.equal(serverCheckOf(surcharged, [[]], NOW, engine).status, 'ok');
+    assert.equal(serverCheckOf(sale(), [[]], NOW, engine).status, 'ok');
+    // Split payment: the customer pays the total less the tax, and the check judges the payments by it (only when the sale says so).
+    const split = sale({ cashAmount: 20 });
+    assert.equal(serverCheckOf(split, [[]], NOW, { engine: true, splitPayment: true }).status, 'ok');
+    assert.equal(serverCheckOf(split, [[]], NOW, engine).status, 'differences');
+    assert.deepEqual(serverCheckOf(sale({ cashAmount: 24.4 }), [[]], NOW, { engine: true, splitPayment: true }).totals, [{ field: 'payments', pos: 24.4, server: 20 }]);
+    // A cent and a half is tolerated for one summary; two cents are not, but two summaries tolerate three.
+    assert.equal(serverCheckOf(sale({ finalTotalCheckout: 24.41, cashAmount: 24.41, finalTotalTaxable: 20.01, finalTotalTax: 4.4 }), [[]], NOW, engine).status, 'ok');
+    assert.deepEqual(serverCheckOf(sale({ finalTotalCheckout: 24.43, cashAmount: 24.43 }), [[]], NOW, engine).totals.map((total) => total.field), ['total']);
+    const two = [line(), line({ price: { price: 10, taxed: 11, discount: 0, tax: 10, taxData: { value: 10 } } })];
+    assert.equal(serverCheckOf(sale({ products: two, finalTotalCheckout: 46.42, cashAmount: 46.42, finalTotalTaxable: 40, finalTotalTax: 6.42 }), [[], []], NOW, engine).status, 'ok');
+    // Nothing to take the discount off: the total is the gross one.
+    assert.equal(serverCheckOf(sale({ products: [], finalTotalCheckout: 0, finalTotalTaxable: 0, finalTotalTax: 0, cashAmount: 0, adjustmentType: 'discount', discountValue: 0 }), [], NOW, engine).status, 'ok');
+    // The payments are always judged to the cent.
+    assert.deepEqual(serverCheckOf(sale({ cashAmount: 24.37 }), [[]], NOW, engine).totals.map((total) => total.field), ['payments']);
+  });
 
   it('finds nothing wrong in a sale that adds up and lists every difference of one that does not', () => {
     assert.deepEqual(serverCheckOf(sale(), [[]], NOW), { checkedAt: NOW, status: 'ok', totals: [], lines: [], linesTruncated: false });
@@ -159,7 +191,7 @@ describe('the document of a sale', () => {
     assert.deepEqual([customerOf(null), customerOf({ copy: { companyName: ' Rossi ' } }).customerType, customerOf({ copy: { companyName: '  ' } }).customerType, customerOf({ copy: {} }).customerType, customerOf({ copy: { name: 'M' } }).customer], [{ customer: null, customerType: null }, 2, 1, 1, { name: 'M' }]);
     assert.deepEqual(paymentFields({}), {});
     assert.deepEqual(paymentFields({ tickets: 0 }), { ticketsAmount: 0, tickets: [] });
-    assert.deepEqual(paymentFields({ tickets: 5, ticketDetails: [{ name: 'Buono', amount: 5, quantity: 1 }, {}] }), { ticketsAmount: 5, tickets: [{ name: 'Buono', amount: 5, quantity: 1 }, { name: null, amount: 0, quantity: 1 }] });
+    assert.deepEqual(paymentFields({ tickets: 5, ticketDetails: [{ id: 'sup1', name: 'Buono', amount: 5, quantity: 1 }, {}] }), { ticketsAmount: 5, tickets: [{ id: 'sup1', name: 'Buono', amount: 5, quantity: 1 }, { id: null, name: null, amount: 0, quantity: 1 }] });
     assert.deepEqual(paymentFields({ cash: 1, electronic: 2, cheque: 3, fidelityCredit: 4, unpaid: 5, paymentTypeId: 'pt', posTerminalId: null, specific: [{ type: 't', name: 'n', amount: 1 }, {}], ticketDetails: [], tickets: 1 }), { cashAmount: 1, electronicAmount: 2, chequeAmount: 3, ticketsAmount: 1, paymentDiscountAmount: 4, unpaid: 5, paymentTypeId: 'pt', posTerminalId: null, specificPayments: [{ type: 't', name: 'n', amount: 1 }, { type: null, name: null, amount: 0 }], tickets: [] });
   });
 

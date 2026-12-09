@@ -1,7 +1,8 @@
 import type { Document, ObjectId } from 'mongodb';
 import { HUB } from '../companies/hubs.ts';
+import { fiscalYearOf } from '../document-numbering/numbering.resolve.ts';
 import type { NumberReservation } from '../document-numbering/numbering.service.ts';
-import { amountOf, listOf, recordOf, textOrNull } from './sales.document.ts';
+import { FUTURE_TOLERANCE_MS, amountOf, listOf, recordOf, textOrNull } from './sales.document.ts';
 import { isNonFiscalSale } from './sales.filters.ts';
 
 /** The refusal of the common points that make or send a document: a sale that is not fiscal never has an invoice (rule of 2026-11-30). A programming error, since the entry points of the writes stop it first. */
@@ -34,6 +35,18 @@ export function invoiceTypeOf(requested: string | undefined, gathersUnpaid: bool
   return requested ?? (gathersUnpaid ? 'TD24' : 'TD01');
 }
 
+/**
+ * The dates an invoice may have: from the 1st of January of the previous year (in the time zone of the point of sale) to tomorrow. Outside the window nothing is numbered (`invoiceDateOutOfRange`, or `422` for the backoffice).
+ *
+ * @param at The instant of the request.
+ * @param timeZone The time zone of the point of sale, as stored (anything: the numbering judges it).
+ * @returns The first instant of the window and the last one.
+ */
+export function invoiceWindowOf(at: Date, timeZone: unknown): { readonly from: Date; readonly to: Date } {
+  const fiscal = fiscalYearOf(at, timeZone);
+  return { from: fiscalYearOf(new Date(fiscal.start.getTime() - 1), fiscal.timeZone).start, to: new Date(at.getTime() + FUTURE_TOLERANCE_MS) };
+}
+
 /** What building the document of an invoice needs: the sale, the number it was given, and what was read from the database. */
 export interface InvoiceInput {
   readonly documentId: ObjectId;
@@ -50,6 +63,8 @@ export interface InvoiceInput {
   readonly xml: Document | null;
   /** The sales this deferred invoice gathered (`metadata.unpaidIds`, as the legacy keeps them: texts); empty for any other invoice. */
   readonly unpaidIds: readonly string[];
+  /** What else the invoice gathers (step DOC4b): the delivery notes (`metadata.deliveryIds`, texts) and the estimate or pro forma invoice (`metadata.fromDocumentId`) it was made from; absent for any other invoice. Never `fromDocumentId` of the document itself: that field names the invoice a credit note corrects, and the e-invoicing worker reads it as such. */
+  readonly gathered?: { readonly deliveryIds?: readonly string[]; readonly fromDocumentId?: string };
   /** The state of sending the document starts with: `notQueued` when it goes through a hub (until it is in the queue), `null` otherwise. */
   readonly sendStatus: 'notQueued' | null;
   /** The group, written in the document only when it goes to the send queue. */
@@ -95,7 +110,7 @@ export function buildInvoiceDocument(input: InvoiceInput): Document {
     saleTimestampId: sale['timestampId'],
     fattura_elettronica: { tipo: input.type, progressivo_invio: input.progressive },
     XML: input.xml,
-    ...(input.unpaidIds.length === 0 ? {} : { metadata: { unpaidIds: [...input.unpaidIds] } }),
+    ...(input.unpaidIds.length === 0 && input.gathered === undefined ? {} : { metadata: { ...(input.unpaidIds.length === 0 ? {} : { unpaidIds: [...input.unpaidIds] }), ...input.gathered } }),
     sendStatus: input.sendStatus,
     ...(input.groupId === null ? {} : { groupId: input.groupId }),
     insertDate: input.now,

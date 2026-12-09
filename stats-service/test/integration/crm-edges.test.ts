@@ -6,7 +6,7 @@ import { createTokenVerifier } from '../../src/auth/internal-token.ts';
 import { readBirthdays } from '../../src/crm/birthdays.ts';
 import { readCard } from '../../src/crm/card.ts';
 import { readIdentification } from '../../src/crm/identification.ts';
-import { crmContext, createCrmRoutes } from '../../src/crm/route.ts';
+import { CRM_PATHS, crmContext, createCrmRoutes } from '../../src/crm/route.ts';
 import { scanFacts } from '../../src/crm/rule-facts.ts';
 import { scanCustomers } from '../../src/crm/scan.ts';
 import { readCustomers, readOverview } from '../../src/crm/service.ts';
@@ -90,7 +90,7 @@ const C = '/internal/v1/crm';
 const crm: CrmContext = { contactData: true, margin: true, profilingMonths: 12 };
 
 function context(group: string, overrides: Partial<Omit<StatsRequestContext, 'crm'>> = {}, inclusions: Partial<CrmContext> = {}): StatsRequestContext & { crm: CrmContext } {
-  return { family: 'crm', crm: { ...crm, ...inclusions }, groupId: group, cluster: null, actor: { kind: 'user', id: 'b'.repeat(24), role: 'SA' }, places: 'all', um: false, lang: 'it', ...overrides };
+  return { family: 'crm', crm: { ...crm, ...inclusions }, groupId: group, cluster: null, actor: { kind: 'user', id: 'b'.repeat(24), role: 'SA' }, places: 'all', um: false, lang: 'it', userLabels: 'full', customerData: 'full', ...overrides };
 }
 /** What a read of the sales takes: the databases, the context and the limits. */
 const reading = (group: string, inclusions: Partial<CrmContext> = {}): { databases: StatsDatabases; context: StatsRequestContext & { crm: CrmContext }; maxTimeMs: number; signal: AbortSignal; now: () => number; requestId: string } => ({ databases: stats.databases, context: context(group, {}, inclusions), maxTimeMs: 60_000, signal: new AbortController().signal, now: () => clock.now, requestId: 'test-request' });
@@ -261,10 +261,10 @@ test('the card and the identification read what they are given and refuse what i
 
 test('the handler refuses a context that is not a CRM one, even if the server did not', () => {
   const stat = { ...context(CR.group), family: 'stats' as const, crm: null };
-  assert.throws(() => crmContext(stat), (error: unknown) => error instanceof HttpError && error.status === 401);
-  assert.throws(() => crmContext({ ...context(CR.group), um: true }), (error: unknown) => error instanceof HttpError && error.status === 401);
-  assert.throws(() => crmContext({ ...context(CR.group), crm: null } as never), (error: unknown) => error instanceof HttpError && error.status === 401);
-  assert.equal(crmContext(context(CR.group)).crm.profilingMonths, 12);
+  assert.throws(() => crmContext(stat, CRM_PATHS.overview), (error: unknown) => error instanceof HttpError && error.status === 401);
+  assert.throws(() => crmContext({ ...context(CR.group), um: true }, CRM_PATHS.overview), (error: unknown) => error instanceof HttpError && error.status === 401);
+  assert.throws(() => crmContext({ ...context(CR.group), crm: null } as never, CRM_PATHS.overview), (error: unknown) => error instanceof HttpError && error.status === 401);
+  assert.equal(crmContext(context(CR.group), CRM_PATHS.overview).crm.profilingMonths, 12);
 });
 
 test('a file that the writer says is too large is the same refusal as a statistics file', async () => {

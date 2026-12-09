@@ -419,8 +419,10 @@ describe('the amendment of a sale', () => {
     const pizza = await product();
     const mario = legacyContact({});
     await contacts().insertOne(mario);
-    const created = await post(saleBody([saleLine(pizza)], { payments: { cash: 24.4, specific: [{ type: 'satispay', name: 'Satispay', amount: 1 }] } }));
+    const created = await post(saleBody([saleLine(pizza)], { payments: { cash: 20.4, tickets: 4, ticketDetails: [{ id: 'sup-a', name: 'Edenred', amount: 4, quantity: 1 }, { name: 'Anon', amount: 1, quantity: 2 }], specific: [{ type: 'satispay', name: 'Satispay', amount: 1 }] } }));
     const id = created.body.data.id as string;
+    assert.deepEqual((await saleOf(id))['tickets'], [{ id: 'sup-a', name: 'Edenred', amount: 4, quantity: 1 }, { id: null, name: 'Anon', amount: 1, quantity: 2 }], 'the id of the issuer is kept as the legacy does');
+    assert.equal((await send('POST', SALES, saleBody([saleLine(pizza)], { payments: { tickets: 4, ticketDetails: [{ id: { $gt: '' }, amount: 4, quantity: 1 }] } }))).status, 422);
     const patch = { payments: { cash: 0, electronic: 24.4 }, customer: { contactId: hex(mario['_id'] as ObjectId) }, lotteryCode: 'ABCD1234', fiscalReceiptInfo: { date: '2026-11-27T10:05:00.000Z', report: 101, number: 13, amount: 24.4 } };
     const patched = await send('PATCH', `${SALES}/${id}`, patch);
     assert.equal(patched.status, 200, JSON.stringify(patched.body));
