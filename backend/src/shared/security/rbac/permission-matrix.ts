@@ -47,7 +47,8 @@ export const CORE_MODULES: Readonly<Record<string, CoreModule>> = Object.freeze(
   documents: { read: [P.SALES_READ, P.DOCUMENTS_READ], write: [P.SALES_WRITE, P.SALES_DELETE, P.DOCUMENTS_WRITE] },
   // The statistics of a group (step ST4, decision of the user): `stats.r` grants `stats:read` (the queries of the statistics service and the UM elevation); `stats.w` grants nothing (the legacy page deleted sales, which is not carried over).
   stats: { read: [P.STATS_READ], write: [] },
-  logs: { read: [P.ACTIVITY_LOG_READ], write: [] },
+  // The rooms log (read only): `logs.r` grants `activityLog:read` and `roomsLog:read` (the legacy log of the operations on the tables), inside the ceiling of PSA, D, SA, CA and PA; never the employee, never the store key.
+  logs: { read: [P.ACTIVITY_LOG_READ, P.ROOMS_LOG_READ], write: [] },
   // The CRM of a group (step ST13b, decision of the user): `crm.r` grants `crm:read` (the directory of the customers, the card, the overview, the birthdays) and `crm:export` (the export of the personal lists, inside the ceiling of the SA only); `crm.w` grants `crm:manage` (the definitions of tags, rules and segments, with their previews and libraries: inside the ceiling of the SA only) and `crm:tag` (the manual tags on the customers: inside the ceiling of the SA, CA and PA), step ST13c.
   // A module that is not in the matrix of a user gives nothing: there is no implicit default for a user stored before the module existed (the migration tool `migrate:crm` gives `crm.r` to the existing SA users).
   crm: { read: [P.CRM_READ, P.CRM_EXPORT], write: [P.CRM_MANAGE, P.CRM_TAG] },

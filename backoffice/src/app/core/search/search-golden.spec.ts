@@ -250,6 +250,14 @@ const GOLDEN: readonly Golden[] = [
   ['conti fermi', 'table-states', 3],
   ['pulire i conti dei tavoli', 'table-states-clear', 3],
   ['cancellare i conti aperti di un punto vendita', 'table-states-clear', 3],
+  ['registro sale', 'rooms-log'],
+  ['log dei tavoli', 'rooms-log', 3],
+  ['chi ha cancellato un tavolo', 'rooms-log', 3],
+  ['prodotti eliminati', 'rooms-log', 3],
+  ['cambio prezzo', 'rooms-log', 3],
+  ['spostamento prodotti', 'rooms-log', 3],
+  ['attività degli operatori', 'rooms-log', 3],
+  ['esportare il registro sale', 'rooms-log-export', 3],
 
   // Actions explained on their own by the manual
   ['eliminare definitivamente un utente', 'users-delete'],

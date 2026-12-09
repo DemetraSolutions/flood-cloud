@@ -68,6 +68,7 @@ const EXPECTED: Record<Permission, Role[]> = {
   'crm:tag': ['SA', 'CA', 'PA'],
   'crm:manage': ['SA'],
   'activityLog:read': FROM_PA,
+  'roomsLog:read': FROM_PA,
   'sessions:read': FROM_PA,
   'sessions:revoke': FROM_PA,
   'profile:read': FROM_PA,

@@ -543,6 +543,20 @@ const tableStateRoutes: Routes = [
 ];
 
 /**
+ * The rooms log of a group, read only (what the operators did at the tables): the list and its
+ * CSV export. It needs `roomsLog:read` and the group's `rooms` feature (the server checks the
+ * group, the perimeter of the user and the feature as well).
+ */
+const roomsLogRoutes: Routes = [
+  {
+    path: 'groups/:groupId/rooms-log',
+    canMatch: [permission('roomsLog:read'), feature('rooms')],
+    title: 'ROOMS_LOG.TITLE',
+    loadComponent: () => import('./features/rooms-log/rooms-log-list').then((m) => m.RoomsLogList),
+  },
+];
+
+/**
  * The CRM of a group (`doc/Tasks.md` step ST13b): a shell with the shared filters (period and
  * stores) and an outlet for the pages: the overview (the first one), the directory of the
  * customers with the card of one customer, the tags and the saved segments (their forms need
@@ -1052,6 +1066,7 @@ export const routes: Routes = [
           ...statsRoutes,
           ...crmRoutes,
           ...tableStateRoutes,
+          ...roomsLogRoutes,
           ...companyRoutes,
           ...placeRoutes,
           ...trashRoutes,

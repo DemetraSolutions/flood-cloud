@@ -227,7 +227,7 @@ function lineOf(line: Document): TableStateLine {
 }
 
 /** The name of the customer: the first name and the surname for a customer of type `1` (a person), else the company name; texts in the encrypted format of the legacy are never shown. */
-function customerNameOf(document: Document): string | null {
+export function customerNameOf(document: Document): string | null {
   const customer = objectOf(document['customer']);
   const name = document['customerType'] === 1 ? displayNameOf('', clearText(customer?.['name']), clearText(customer?.['surname'])) : displayNameOf(clearText(customer?.['companyName']), '', '');
   return name === null ? null : name.slice(0, MAX_TEXT_LENGTH);

@@ -522,6 +522,17 @@ export const MENU: readonly MenuItem[] = [
     feature: 'rooms',
   },
   {
+    // What the operators did at the tables: same module as the open checks, its own permission.
+    id: 'rooms-log',
+    requiresGroup: true,
+    labelKey: 'MENU.ROOMS_LOG',
+    icon: 'list',
+    route: '/groups',
+    groupPath: 'rooms-log',
+    permission: 'roomsLog:read',
+    feature: 'rooms',
+  },
+  {
     id: 'crm',
     requiresGroup: true,
     labelKey: 'MENU.CRM',

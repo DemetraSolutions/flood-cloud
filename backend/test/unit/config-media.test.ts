@@ -60,6 +60,10 @@ describe('media storage configuration', () => {
     assert.equal(loadConfig(validEnv({ STORE_ACTIVATION_CODE_TTL_MINUTES: '10080' })).storeActivationCodeTtlMinutes, 10080);
     assert.equal(defaults.rateLimitDiagnosticsExportPerUser, 5);
     assert.equal(defaults.rateLimitErrorDocumentsExportPerUser, 5);
+    assert.equal(defaults.rateLimitRoomsLogPerUser, 60);
+    assert.equal(loadConfig(validEnv({ RATE_LIMIT_ROOMS_LOG_PER_USER: '100000' })).rateLimitRoomsLogPerUser, 100000);
+    assert.equal(defaults.rateLimitRoomsLogExportPerUser, 5);
+    assert.equal(loadConfig(validEnv({ RATE_LIMIT_ROOMS_LOG_EXPORT_PER_USER: '100000' })).rateLimitRoomsLogExportPerUser, 100000);
     assert.equal(defaults.rateLimitDocumentsExportPerUser, 5);
     assert.equal(defaults.rateLimitDocumentsPreviewPerUser, 60);
     assert.equal(loadConfig(validEnv({ RATE_LIMIT_DOCUMENTS_PREVIEW_PER_USER: '100000' })).rateLimitDocumentsPreviewPerUser, 100000);
@@ -68,7 +72,7 @@ describe('media storage configuration', () => {
     assert.equal(defaults.rateLimitTobaccosImportPerUser, 5);
     assert.equal(loadConfig(validEnv({ RATE_LIMIT_TOBACCOS_IMPORT_PER_USER: '100000' })).rateLimitTobaccosImportPerUser, 100000);
     assert.equal(loadConfig(validEnv({ RATE_LIMIT_DIAGNOSTICS_EXPORT_PER_USER: '100000' })).rateLimitDiagnosticsExportPerUser, 100000);
-    for (const [variable, bad] of [['RATE_LIMIT_STORE_CATALOG_WRITE_PER_STORE', '0'], ['RATE_LIMIT_STORE_SALES_WRITE_PER_STORE', '0'], ['RATE_LIMIT_STORE_SALES_WRITE_PER_STORE', '1000001'], ['RATE_LIMIT_STORE_TABLE_STATES_WRITE_PER_STORE', '0'], ['RATE_LIMIT_STORE_TABLE_STATES_WRITE_PER_STORE', '1000001'], ['RATE_LIMIT_PUBLIC_CATALOG_WRITE_PER_KEY', '0'], ['RATE_LIMIT_API_PER_STORE', '0'], ['RATE_LIMIT_API_PER_STORE', '1000001'], ['RATE_LIMIT_STORE_ACTIVATION_PER_IP', '100001'], ['RATE_LIMIT_STORE_KEY_ADMIN_PER_USER', 'x'], ['RATE_LIMIT_DIAGNOSTICS_EXPORT_PER_USER', '0'], ['RATE_LIMIT_ERROR_DOCUMENTS_EXPORT_PER_USER', '0'], ['RATE_LIMIT_TOBACCOS_IMPORT_PER_USER', '0'], ['STORE_CREDIT_ALERT_PER_OPERATION', '0'], ['STORE_CREDIT_ALERT_PER_DAY', '1000000001'], ['STORE_ACTIVATION_CODE_TTL_MINUTES', '4'], ['STORE_ACTIVATION_CODE_TTL_MINUTES', '10081']] as const) {
+    for (const [variable, bad] of [['RATE_LIMIT_STORE_CATALOG_WRITE_PER_STORE', '0'], ['RATE_LIMIT_STORE_SALES_WRITE_PER_STORE', '0'], ['RATE_LIMIT_STORE_SALES_WRITE_PER_STORE', '1000001'], ['RATE_LIMIT_STORE_TABLE_STATES_WRITE_PER_STORE', '0'], ['RATE_LIMIT_STORE_TABLE_STATES_WRITE_PER_STORE', '1000001'], ['RATE_LIMIT_PUBLIC_CATALOG_WRITE_PER_KEY', '0'], ['RATE_LIMIT_API_PER_STORE', '0'], ['RATE_LIMIT_API_PER_STORE', '1000001'], ['RATE_LIMIT_STORE_ACTIVATION_PER_IP', '100001'], ['RATE_LIMIT_STORE_KEY_ADMIN_PER_USER', 'x'], ['RATE_LIMIT_DIAGNOSTICS_EXPORT_PER_USER', '0'], ['RATE_LIMIT_ERROR_DOCUMENTS_EXPORT_PER_USER', '0'], ['RATE_LIMIT_ROOMS_LOG_PER_USER', '0'], ['RATE_LIMIT_ROOMS_LOG_EXPORT_PER_USER', '0'], ['RATE_LIMIT_TOBACCOS_IMPORT_PER_USER', '0'], ['STORE_CREDIT_ALERT_PER_OPERATION', '0'], ['STORE_CREDIT_ALERT_PER_DAY', '1000000001'], ['STORE_ACTIVATION_CODE_TTL_MINUTES', '4'], ['STORE_ACTIVATION_CODE_TTL_MINUTES', '10081']] as const) {
       assert.match(reasonFor(validEnv({ [variable]: bad }), variable) ?? '', /must be a decimal integer between/, `${variable}=${bad}`);
     }
   });

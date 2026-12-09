@@ -192,6 +192,10 @@ export interface Config {
   readonly rateLimitDiagnosticsExportPerUser: number;
   /** CSV exports of the electronic documents in error per minute allowed to a user (`RATE_LIMIT_ERROR_DOCUMENTS_EXPORT_PER_USER`). */
   readonly rateLimitErrorDocumentsExportPerUser: number;
+  /** Reads of the rooms log of a group (list and CSV export) per minute allowed to a user (`RATE_LIMIT_ROOMS_LOG_PER_USER`). */
+  readonly rateLimitRoomsLogPerUser: number;
+  /** CSV exports of the rooms log of a group per minute allowed to a user (`RATE_LIMIT_ROOMS_LOG_EXPORT_PER_USER`), on top of {@link Config.rateLimitRoomsLogPerUser}. */
+  readonly rateLimitRoomsLogExportPerUser: number;
   /** CSV and ZIP exports of the documents of a group per minute allowed to a user (`RATE_LIMIT_DOCUMENTS_EXPORT_PER_USER`). */
   readonly rateLimitDocumentsExportPerUser: number;
   /** Calculation previews of a document per minute allowed to a user (`RATE_LIMIT_DOCUMENTS_PREVIEW_PER_USER`): the form asks for one at every change. */
@@ -1120,6 +1124,8 @@ export function loadConfig(env: Env): Config {
   const publicApiUsageFlushSeconds = readInteger(env, issues, 'PUBLIC_API_USAGE_FLUSH_SECONDS', 30, 1, 3600);
   const rateLimitDiagnosticsExportPerUser = readInteger(env, issues, 'RATE_LIMIT_DIAGNOSTICS_EXPORT_PER_USER', 5, 1, 100000);
   const rateLimitErrorDocumentsExportPerUser = readInteger(env, issues, 'RATE_LIMIT_ERROR_DOCUMENTS_EXPORT_PER_USER', 5, 1, 100000);
+  const rateLimitRoomsLogPerUser = readInteger(env, issues, 'RATE_LIMIT_ROOMS_LOG_PER_USER', 60, 1, 100000);
+  const rateLimitRoomsLogExportPerUser = readInteger(env, issues, 'RATE_LIMIT_ROOMS_LOG_EXPORT_PER_USER', 5, 1, 100000);
   const rateLimitDocumentsExportPerUser = readInteger(env, issues, 'RATE_LIMIT_DOCUMENTS_EXPORT_PER_USER', 5, 1, 100000);
   const rateLimitDocumentsPreviewPerUser = readInteger(env, issues, 'RATE_LIMIT_DOCUMENTS_PREVIEW_PER_USER', 60, 1, 100000);
   const rateLimitTobaccosImportPerUser = readInteger(env, issues, 'RATE_LIMIT_TOBACCOS_IMPORT_PER_USER', 5, 1, 100000);
@@ -1243,6 +1249,8 @@ export function loadConfig(env: Env): Config {
     publicApiUsageFlushSeconds === undefined ||
     rateLimitDiagnosticsExportPerUser === undefined ||
     rateLimitErrorDocumentsExportPerUser === undefined ||
+    rateLimitRoomsLogPerUser === undefined ||
+    rateLimitRoomsLogExportPerUser === undefined ||
     rateLimitDocumentsExportPerUser === undefined ||
     rateLimitDocumentsPreviewPerUser === undefined ||
     rateLimitTobaccosImportPerUser === undefined ||
@@ -1336,6 +1344,8 @@ export function loadConfig(env: Env): Config {
     publicApiUsageFlushSeconds,
     rateLimitDiagnosticsExportPerUser,
     rateLimitErrorDocumentsExportPerUser,
+    rateLimitRoomsLogPerUser,
+    rateLimitRoomsLogExportPerUser,
     rateLimitDocumentsExportPerUser,
     rateLimitDocumentsPreviewPerUser,
     rateLimitTobaccosImportPerUser,

@@ -2905,6 +2905,72 @@ Il server di punto vendita scrive, ripristina e cancella i conti aperti con la *
 
 **Ordine delle chiamate e un solo scrittore.** Il cloud **non ha lapidi**: un `PUT` vecchio dopo un `DELETE` fa ricomparire il tavolo, e il legacy acceso (`sync-status`) ricrea o svuota i conti con la chiave di gruppo. Le regole per il negozio (un solo scrittore per punto vendita, chiamate serializzate e in ordine, lettura di tutte le pagine prima di svuotare i tavoli locali, ricostruzione delle righe dal catalogo) sono in `doc/Store-API.md` §4.12.
 
+## Registro sale (`/v1`, passo RS)
+
+Il registro sale è l'elenco in **sola lettura** degli eventi che le casse scrivono mentre gli operatori lavorano ai tavoli (cancellazioni di prodotti e tavoli, riduzioni di prezzo e quantità, sconti sul totale, preconti, spostamenti, consegne, prenotazioni). I dati stanno nella collection `logs_rooms` del database del gruppo, **scritta solo dal legacy** (dal POS, se il punto vendita ha i log attivi) e conservata **circa 30 giorni**: il backend la legge soltanto (`doc/Data-Model.md`). Due route sulla sola superficie `/v1` (`kind: 'user'`, `group: true`), **non aperte alla chiave di negozio** né a `/public/v1`; nessun dettaglio e nessuna scrittura.
+
+**Permesso e funzione.** `roomsLog:read` (da `logs.r`), tetto di PSA, D, SA, CA e PA (PSA e D con un gruppo di lavoro); **mai** `E`. Entrambe le route richiedono la funzione **`rooms`** del gruppo: spenta, `403 FEATURE_DISABLED` per ogni ruolo. Errori comuni: `401`, `403` (permesso mancante o `FEATURE_DISABLED`), `404` (gruppo inesistente o non accessibile), `422`, `429`, `503` (lettura oltre il tempo massimo).
+
+**Perimetro, deciso dal server.** Come lo stato dei tavoli: SA, D e PSA leggono tutto il gruppo, un **CA** solo gli eventi con `companyId` in una delle sue aziende, un **PA** solo quelli con `placeId` in uno dei suoi punti vendita. Il perimetro viene solo dall'autenticazione e sta sempre in `$and` con i filtri del client, che possono solo restringerlo: un `companyId` o `placeId` fuori perimetro dà **elenco vuoto** (o un CSV con la sola intestazione). `companyId`, `placeId` e `userId` si confrontano come `ObjectId` **e** come testo (dati del legacy). Un evento il cui `_id` non è un `ObjectId` è ignorato.
+
+| Route | Permesso | Note |
+|---|---|---|
+| `GET /v1/groups/{groupId}/rooms-log` | `roomsLog:read` | elenco a cursore, dal più recente; limite `rooms-log:user` 60/min |
+| `GET /v1/groups/{groupId}/rooms-log/export` | `roomsLog:read` | CSV in stream degli stessi filtri; limite `rooms-log-export:user` 5/min, uno alla volta per utente |
+
+### GET /v1/groups/{groupId}/rooms-log
+
+**Query** (allowlist: ogni altro parametro, e ogni operatore, è `422`):
+
+| Parametro | Tipo | Note |
+|---|---|---|
+| `from`, `to` | data ISO 8601 | **obbligatorie**; `date >= from` e `date < to`; `to` dopo `from` (`422` `to` `incorrect`); al più **31 giorni** (`422` `to` `maximum`) |
+| `companyId`, `placeId` | `ObjectId` | |
+| `roomId` | testo `[a-z0-9]{1,40}` | sala del tavolo dell'evento **oppure**, per uno spostamento, del tavolo di partenza o di arrivo |
+| `tableId` | testo `[a-z0-9]{1,40}` con suffisso `-N` opzionale | tavolo dell'evento, di partenza o di arrivo |
+| `operatorId` | `ObjectId` | l'utente che ha eseguito l'operazione |
+| `operation` | enum | i 17 eventi sotto, più `sent_delete_product` e `notsent_delete_product` (`delete_product` con prodotto già inviato / non inviato) |
+| `limit` | 1–200, predefinito 50 | |
+| `cursor` | opaco | ordinamento fisso: data decrescente, poi id (nessun `sort`, nessun `q`) |
+
+Eventi: `move_products`, `delete_table`, `auto_delete_table`, `delete_product`, `quantity_change`, `price_change`, `request_prebilling`, `print_prebilling`, `discount_on_total`, `unlock_table`, `closing_table`, `rework_sale`, `rework_sale_table`, `delete_saved_checkout`, `delivery_takeaway_delete`, `delivery_takeaway_delete_product`, `table_reservation_delete`.
+
+**Risposta `200`**: `{ "data": [riga…], "page": { "limit", "next" } }`. Ogni campo della riga può essere `null` (lettura tollerante dei dati del legacy); gli importi sono numeri con decimali come li scrive il POS, arrotondati a 2 cifre (quantità e valore modificato a 3).
+
+```json
+{
+  "id": "675000000000000000000001",
+  "date": "2026-12-04T19:42:10.000Z",
+  "operation": "delete_product",
+  "companyId": "…", "placeId": "…", "placeName": "Trattoria Centro",
+  "operator": { "id": "…", "name": "Anna Verdi" },
+  "table": { "id": "k3f…", "name": "T12", "roomId": "a9c…", "roomName": "Sala interna", "status": "BUSY" },
+  "total": 84.5, "totalWithoutDiscount": 84.5, "discountPercentage": null, "discountValue": null,
+  "customerName": "Mario Rossi",
+  "product": { "name": "Pizza margherita", "quantity": 1, "price": 7.5, "sent": true },
+  "modification": null,
+  "message": "Ordine sbagliato",
+  "move": null, "reservation": null, "delivery": null
+}
+```
+
+- `operation`: il valore scritto dal POS; uno non previsto esce solo se è un testo `[a-z_]{1,64}`, altrimenti `null`.
+- `operator`: `id` dell'utente dichiarato dal POS e `name` risolto **solo tra gli utenti del gruppo** (`null` se non c'è).
+- `table.status`: uno degli 11 stati del tavolo dello stato dei tavoli.
+- `customerName`: **solo il nome visualizzato** del cliente del conto; nessun altro dato del cliente.
+- `modification`: la nuova quantità o il nuovo prezzo (`quantity_change`, `price_change`).
+- `move` (solo `move_products`): `{ from, to, products: [{ name, quantity }], productsCount }`, con `from` e `to` nella forma `{ id, name, roomId, roomName }`; al più 50 prodotti, `productsCount` è il totale.
+- `reservation` (solo `table_reservation_delete`): `{ dateFrom, seats }`. `delivery`: `{ date, orderNumber }`.
+- Mai in uscita: righe del conto, pagamenti, altri dati del cliente, carta fedeltà, dispositivo e ogni altro campo del conto salvato nel log.
+
+### GET /v1/groups/{groupId}/rooms-log/export
+
+Stessi filtri dell'elenco (senza `limit` e `cursor`), stesso permesso, stessa funzione, stesso perimetro e stessi campi. Risposta `200` `text/csv; charset=utf-8` in stream (BOM, separatore `;`, `Content-Disposition: attachment; filename="registro-sale-AAAA-MM-GG.csv"`, `Cache-Control: no-store`), righe dalla **più vecchia** alla più recente. Colonne: `Data` (ISO 8601 UTC), `Azienda`, `Punto vendita`, `Operatore`, `Evento` (etichetta italiana), `Sala`, `Tavolo`, `Stato tavolo`, `Dettagli`, `Totale`, `Cliente`, `Motivazione`. Ogni cella di testo è neutralizzata contro le formule dei fogli di calcolo.
+
+- Oltre **50.000 righe** la risposta è `413 PAYLOAD_TOO_LARGE` (nessun file troncato): si restringono periodo o filtri.
+- `429 RATE_LIMITED`: oltre 5 esportazioni al minuto per utente (`RATE_LIMIT_ROOMS_LOG_EXPORT_PER_USER`) o con un'altra esportazione dello stesso utente ancora in corso.
+- Gli errori che precedono il primo byte (`413`, `422`, `503`) sono nell'envelope JSON; un errore a file iniziato chiude la connessione.
+
 ## Statistiche (`/v1`, passo ST4)
 
 Le statistiche sono calcolate dal servizio interno `stats-service` (sola lettura sul nodo analytics); il backend autentica, applica permesso e perimetro e inoltra. Route `user` della sola superficie `/v1` (DPoP come ogni route utente), **non aperte** alla chiave di negozio (`403`) né alle API pubbliche. Permesso `stats:read` (flag `stats.r` della matrice), nel tetto di PSA, D, SA, CA e PA. Risposte `Cache-Control: no-store`.

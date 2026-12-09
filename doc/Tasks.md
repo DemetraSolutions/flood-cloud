@@ -1616,6 +1616,27 @@ Le info rapide rimandano al capitolo del manuale ("Approfondisci nel manuale"). 
 - [x] **GL5** Contenuti, un sotto-passo per area, ciascuno con le sue info rapide e le ricerche campione. *Realizzato il 2026-12-04: 55 capitoli in `backoffice/manual/` (introduzione, persone e accesso, aziende e punti vendita, catalogo, stato dei tavoli, statistiche, clienti e fidelizzazione, strumenti, impostazioni e sistema), scritti dal codice realizzato e da `doc/`; ogni info rapida porta alla sua sezione; 40 ricerche campione del manuale; pesi propri della ricerca nel manuale. Correzioni emerse: "Duplica" dei punti vendita solo per PSA e D, "Nuovo gruppo di attributi" nella ricerca solo per PSA, D e SA. Documentato in `doc/Technical-Guide.md` §11.62.*
 - [x] **GL6** Chiusura: revisione del `security_expert` (visibilità, nessuna fuga, rendering sicuro), documentazione in `doc/Technical-Guide.md`. *Realizzato il 2026-12-04: rilievi corretti (sezioni riservate, info rapide neutre, nuove voci di ricerca, voci solo per il manuale con `managesPermissions`), test degli argomenti vietati, manuale pubblico per definizione. Documentato in `doc/Technical-Guide.md` §11.63. Non provato nel browser.*
 
+## 9-septdecies. Registro sale (passo RS)
+
+Richiesta dell'utente del 2026-12-09: la sezione del vecchio backoffice "Registro sale", in sola visualizzazione, con i log evento che tracciano le attività degli operatori nelle sale.
+
+### 9-septdecies.1 Cosa fa il legacy (riferimento funzionale, non da copiare)
+- **Dati:** collection `logs_rooms` del database del gruppo (`ms-logs-service`), scritta dall'app POS a ogni evento solo se il punto vendita ha `general.logs` attivo; `groupId`, `companyId`, `placeId`, `userId` e `date` arrivano dal body; `log` è libero e contiene l'intero conto. Conservazione di circa un mese (cancellazione lanciata a ogni inserimento). Indice `{ date: -1 }`.
+- **Eventi (17):** `move_products`, `delete_table`, `auto_delete_table`, `delete_product`, `quantity_change`, `price_change` (solo ribassi), `request_prebilling`, `print_prebilling`, `discount_on_total`, `unlock_table`, `closing_table`, `rework_sale`, `rework_sale_table`, `delete_saved_checkout`, `delivery_takeaway_delete`, `delivery_takeaway_delete_product`, `table_reservation_delete`.
+- **Backoffice:** voce per PSA, SA, CA, PA con `logs.r` e funzione `rooms`; elenco per data decrescente con filtri data e ora, azienda, punto vendita, sala, tavolo, operatore ed evento (più "prodotto inviato / non inviato eliminato"); nessun dettaglio; export CSV.
+- **Difetti da non riportare:** pipeline e `deleteMany` liberi dal client, nome della collection composto dal percorso, nessun controllo di permesso, funzione o perimetro lato server, PSA e D che leggono un'altra collection, CSV che ignora sala, tavolo e perimetro e va in errore senza conto, filtri sala e tavolo che non trovano gli spostamenti.
+
+### 9-septdecies.2 Decisioni dell'utente del 2026-12-09
+1. **Accesso:** permesso nuovo `roomsLog:read` derivato da `logs.r` (PSA, D, SA, CA, PA; mai `E`), funzione `rooms` obbligatoria, perimetro calcolato dal server come lo stato dei tavoli.
+2. **Dati personali:** proiezione allowlist; operatore come nome risolto dagli utenti del gruppo; del cliente solo il nome visualizzato.
+3. **Export CSV incluso** nel passo: stessi permesso, funzione, perimetro, filtri e campi dell'elenco, periodo limitato, in stream.
+4. **Correzioni rispetto al legacy:** filtri sala e tavolo anche sugli spostamenti (partenza o arrivo); periodo obbligatorio di al più 31 giorni, predefinito oggi; filtro evento con i due pseudo-valori.
+5. **Sola lettura:** la collection resta `legacy-read`; la scrittura dei log dal server di punto vendita con la chiave di negozio non fa parte del passo.
+
+### 9-septdecies.3 Task
+- [ ] **RS1** Backend, backoffice, ricerca e guida. *Realizzato il 2026-12-09, in attesa della conferma dell'utente: modulo `backend/src/modules/rooms-log/` (`GET /v1/groups/{groupId}/rooms-log` e `…/rooms-log/export`), permesso `roomsLog:read`, limiti `rooms-log:user` (60/min) ed `rooms-log-export:user` (5/min, tetto 50.000 righe); feature `backoffice/src/app/features/rooms-log/` con voce di menu, route, voci della ricerca globale, info rapide e capitolo `backoffice/manual/registro-sale.md`. Revisione del `security_expert` senza bloccanti, rilievi I1–I3 e C2, C3, C5 corretti. Documentazione: `doc/API.md` ("Registro sale"), `doc/Data-Model.md` (`logs_rooms`), `doc/Technical-Guide.md` §11.54-quater-bis e §11.61-bis.*
+- **Aperti:** (a) `doc/Security-Model.md` §8.2 e rischi residui del registro sale da aggiornare su richiesta dell'utente (testo proposto dal `security_expert`); (b) utenti con `hiddenInStats`: oggi il registro mostra sempre l'operatore (strumento di controllo, come il legacy), da confermare; (c) lo stesso difetto del cursore non chiuso a client disconnesso resta nell'export dei documenti in errore (fuori da questo passo); (d) scrittura dei log dal server di punto vendita.
+
 ## 10. Aree successive (da dettagliare)
 Ogni area parte con l'analisi del `legacy_analyst` (skill `legacy-module-analysis`) e si dettaglia in task prima di iniziare. Il server di punto vendita è un'applicazione separata, fuori da questo progetto (D-22), e usa le API del backoffice (D-23).
 > Stato verificato il 2026-11-25 sul codice (`backend/src/modules`, `backoffice/src/app/features`) e sui passi chiusi: per ogni area si indica cosa è già realizzato e cosa resta.

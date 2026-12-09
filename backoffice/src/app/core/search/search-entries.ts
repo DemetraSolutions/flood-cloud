@@ -225,6 +225,24 @@ export const MENU_KEYWORDS: Readonly<Record<string, readonly string[]>> = {
     'conto del tavolo',
     'conti fermi',
   ],
+  'rooms-log': [
+    'registro sale',
+    'log sale',
+    'registro eventi',
+    'log tavoli',
+    'cancellazioni tavoli',
+    'tavoli cancellati',
+    'prodotti eliminati',
+    'prodotti cancellati',
+    'cambio prezzo',
+    'cambio quantità',
+    'sconto sul totale',
+    'richieste di preconto',
+    'spostamento prodotti',
+    'attività operatori',
+    'azioni dei camerieri',
+    'storico sala',
+  ],
   crm: [
     'crm',
     'fidelizzazione',
@@ -1786,6 +1804,32 @@ const TABLE_STATE_ENTRIES: SearchEntry[] = [
   ),
 ];
 
+// ---- Rooms log ---------------------------------------------------------------------------------
+
+const ROOMS_LOG_READ = inGroup('roomsLog:read', { feature: 'rooms' });
+const ROOMS_LOG_ENTRIES: SearchEntry[] = [
+  // The export is a button of the page: the entry opens the page and says where it is.
+  make(
+    'rooms-log-export',
+    'ROOMS_LOG.EXPORT_ACTION',
+    'page',
+    group('rooms-log'),
+    ROOMS_LOG_READ,
+    [
+      'esportare il registro sale',
+      'scaricare il log delle sale',
+      'csv registro sale',
+      'esportare i log dei tavoli',
+    ],
+    {
+      parent: 'MENU.ROOMS_LOG',
+      icon: 'list',
+      hint: 'SEARCH.HINT.ROOMS_LOG_EXPORT',
+      opens: ROOMS_LOG_READ,
+    },
+  ),
+];
+
 // ---- Actions of a page that the manual explains on their own ---------------------------------
 // The manual marks the explanation of these actions with them, so that it is shown only to who
 // can do them (`GEMINI.md` §17): each one has the conditions of the button or of the part of the
@@ -1977,6 +2021,7 @@ const ENTRIES: readonly SearchEntry[] = [
   ...GROUP_SETTINGS_PAGES,
   ...CRM_PAGES,
   ...TABLE_STATE_ENTRIES,
+  ...ROOMS_LOG_ENTRIES,
   ...CREATE_PAGES,
   ...DIALOG_CREATES,
   ...STATS_TAB_ENTRIES,

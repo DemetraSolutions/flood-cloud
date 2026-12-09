@@ -118,7 +118,8 @@ describe('the repository of the state of the tables', () => {
     }
     // The backoffice repository (step TV2) and, for the server of a point of sale (step TV3), its repository and the guard of its indexes: nothing else opens the collection.
     assert.deepEqual([...namers].sort(), ['modules/store-table-states/store-table-states.indexes.ts', 'modules/store-table-states/store-table-states.repository.ts', 'modules/table-states/table-states.repository.ts']);
-    assert.deepEqual(importers, ['modules/table-states/table-states.repository.ts']);
+    // The rooms log (read only) reads the names of the rooms of its places the same way.
+    assert.deepEqual(importers.sort(), ['modules/rooms-log/rooms-log.repository.ts', 'modules/table-states/table-states.repository.ts']);
   });
 });
 
