@@ -3,7 +3,9 @@ name: backend
 # When it runs (development happens on `development`, where no CI runs):
 #   - pull request to main touching backend/, the shared FatturaPA package (fatturapa/, which the backend imports for the XML of
 #     the electronic invoices of the documents), this file or the sources of the statistics service
-#     (the contract tests of the backend import them: the verifier of the internal token, the catalog, the views, the CRM rules): tests only;
+#     (the contract tests of the backend import them: the verifier of the internal token, the catalog, the views, the CRM rules): tests only.
+#     When the pull request touches ONLY those statistics sources, just the light job "contract" runs (the 4 contract tests, no MongoDB,
+#     no coverage thresholds); with any change in backend/, fatturapa/ or this file the full job "test" runs, as before;
 #   - push to main touching backend/, fatturapa/ or this file: tests, then build, push and deploy to GKE;
 #   - by hand (workflow_dispatch): tests; the deploy only when started on main.
 on:
@@ -24,8 +26,88 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # GitHub has no per-job path filters: this job tells which of the two test jobs applies. Only pull requests can be
+  # "statistics only" (the push trigger does not list stats-service, and a manual run always tests everything).
+  changes:
+    name: Detect changed paths
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      full: ${{ steps.diff.outputs.full }}
+    steps:
+      # The checkout of a pull request is the merge commit: its first parent is the tip of the base branch,
+      # so two commits of history are enough to list exactly the files the pull request changes.
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Decide between the full and the light test job
+        id: diff
+        run: |
+          set -euo pipefail
+          if [ "${GITHUB_EVENT_NAME}" != pull_request ]; then
+            echo "full=true" >> "${GITHUB_OUTPUT}"
+            exit 0
+          fi
+          # A failure of the diff stops the step (set -e): the job fails, it never silently picks the light path.
+          files="$(git diff --name-only HEAD^1 HEAD)"
+          echo "${files}"
+          # Anything outside the statistics sources means the full job.
+          if grep -Eq '^(backend/|fatturapa/|\.github/workflows/backend\.yml$)' <<< "${files}"; then
+            echo "full=true" >> "${GITHUB_OUTPUT}"
+          else
+            echo "full=false" >> "${GITHUB_OUTPUT}"
+          fi
+
+  # Light job: only the contract tests that import the sources of the statistics service. The coverage thresholds
+  # stay a guarantee of the full job. The name of the full job below must not change (branch protection).
+  contract:
+    name: Contract tests with the statistics service
+    needs: changes
+    if: github.event_name == 'pull_request' && needs.changes.outputs.full != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24.22.2"
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            stats-service/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Install the dependencies of the statistics service
+        working-directory: stats-service
+        run: npm ci --ignore-scripts
+
+      # Unit tests: no MongoDB (the test app uses an unreachable placeholder URI) and no coverage thresholds.
+      - name: Contract tests
+        run: >
+          node --env-file-if-exists=.env.test --test
+          test/unit/mcp-tools.test.ts
+          test/unit/stats-token.test.ts
+          test/unit/guides-contract.test.ts
+          test/unit/crm-contract.test.ts
+
   test:
     name: Typecheck, test, audit
+    needs: changes
+    # Skipped (reported as passing to branch protection) only on a pull request that touches just the statistics sources.
+    if: github.event_name != 'pull_request' || needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     # The suite alone takes about 15 minutes on a GitHub runner (7,600 tests against a real MongoDB):
     # with the former limit of 15 the job was cancelled before the tests ended and nothing was deployed.
