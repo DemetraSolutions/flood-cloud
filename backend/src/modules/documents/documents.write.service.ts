@@ -16,6 +16,7 @@ import { actorOfCaller } from '../product-catalog/caller.ts';
 import { idOf } from '../sales/sales.mapper.ts';
 import { textOrNull } from '../sales/sales.document.ts';
 import type { StockService } from '../stock/stock.service.ts';
+import type { WarehouseIndexGuard } from '../warehouse/warehouse.indexes.ts';
 import type { DocumentGuard, DocumentsWriteRepository } from './documents.write.repository.ts';
 import { createDocumentsWriteRepository } from './documents.write.repository.ts';
 import type { DocumentsInvoiceService } from './documents.invoice.service.ts';
@@ -112,6 +113,11 @@ export interface DocumentsWriteDeps {
   readonly stock: Pick<StockService, 'ensureIndex'>;
   /** Builds the stock service joined to a transaction (`nested`). */
   readonly stockOver: (databases: Databases) => StockService;
+  /**
+   * The guard of the indexes of the `warehouse` collection: asked for, **never waited for and never inside a transaction**, before an operation that may read the movements the legacy wrote for a document (the partial indexes on `saleId` and `documentId`).
+   * The read goes on with the plan it has until they are built.
+   */
+  readonly warehouseIndexes: Pick<WarehouseIndexGuard, 'ensure'>;
   readonly activityLog: ActivityLog;
   readonly logger: Logger;
   /** Clock in epoch milliseconds. */
@@ -166,6 +172,14 @@ export function createDocumentsWriteService(deps: DocumentsWriteDeps): Documents
       const dbs = sessionDatabases(databases, session, access.groupId);
       return work({ repo: repositoryOver(dbs), numbering: deps.numberingOver(dbs), stock: deps.stockOver(dbs) });
     });
+
+  /**
+   * Before the change or the deletion of a document, which read the movements of the warehouse by `documentId` (the ones the legacy wrote for a delivery note, the load of a supplier order): asks for the indexes of the warehouse, outside any transaction and
+   * without waiting for them (the promise never rejects; the composition tracks it and waits for it at shutdown).
+   */
+  const prepareLegacyReads = (principal: AuthPrincipal, access: GroupAccess): void => {
+    void deps.warehouseIndexes.ensure(principal, access);
+  };
 
   /** The index of the origins of the warehouse, outside any transaction (the stock service joined to a transaction refuses to write without it). */
   const prepareStock = (principal: AuthPrincipal, access: GroupAccess): Promise<void> => deps.stock.ensureIndex(principal, access);
@@ -297,6 +311,7 @@ export function createDocumentsWriteService(deps: DocumentsWriteDeps): Documents
         return reader.versioned(principal, access, id);
       }
       assertNotInvoiced(stored);
+      prepareLegacyReads(principal, access);
       if (stored['type'] === 'order') {
         await assertNotLoaded(principal, access, id, stored);
       }
@@ -345,6 +360,7 @@ export function createDocumentsWriteService(deps: DocumentsWriteDeps): Documents
         throw notByHand(stored['type']);
       }
       assertNotInvoiced(stored);
+      prepareLegacyReads(principal, access);
       await prepareStock(principal, access);
       await run(principal, access, async (tx) => {
         // A supplier order whose goods were loaded (the flag of the legacy, or a movement of the warehouse with its id) is not deleted: the goods stay in stock, and the loading is undone from the warehouse.

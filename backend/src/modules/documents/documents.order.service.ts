@@ -16,6 +16,7 @@ import { displayNumber } from '../error-documents/error-documents.mapper.ts';
 import { actorOfCaller } from '../product-catalog/caller.ts';
 import { textOrNull } from '../sales/sales.document.ts';
 import type { StockService, StockTarget } from '../stock/stock.service.ts';
+import type { WarehouseIndexGuard } from '../warehouse/warehouse.indexes.ts';
 import { logistaLinesOf, productsNeedingRatio, stockLinesOf } from './documents.order.lines.ts';
 import type { StockLoadBody } from './documents.order.schemas.ts';
 import type { DocumentsService, VersionedDocument } from './documents.service.ts';
@@ -92,6 +93,11 @@ export interface DocumentsOrderDeps {
   readonly stock: Pick<StockService, 'ensureIndex' | 'setup'>;
   /** Builds the stock service joined to a transaction (`nested`). */
   readonly stockOver: (databases: Databases) => StockService;
+  /**
+   * The guard of the indexes of the `warehouse` collection: asked for, **never waited for and never inside a transaction**, before an operation that may read the movements the legacy wrote for a document (the partial indexes on `saleId` and `documentId`).
+   * The read goes on with the plan it has until they are built.
+   */
+  readonly warehouseIndexes: Pick<WarehouseIndexGuard, 'ensure'>;
   readonly activityLog: ActivityLog;
   readonly logger: Logger;
   /** Clock in epoch milliseconds. */
@@ -202,6 +208,8 @@ export function createDocumentsOrderService(deps: DocumentsOrderDeps): Documents
       if (stored['movementCreated'] === true) {
         throw conflict('movementCreated', 'loaded');
       }
+      // The load reads the movements of the order by `documentId`: the indexes of the warehouse are asked for here, outside the transaction, and not waited for.
+      void deps.warehouseIndexes.ensure(principal, access);
       await deps.stock.ensureIndex(principal, access);
       const setup = await deps.stock.setup(principal, access);
       if (!setup.enabled) {

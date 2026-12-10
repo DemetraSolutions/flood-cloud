@@ -183,7 +183,7 @@ describe('POST /v1/groups: the customer', () => {
     assert.deepEqual((await groupDb(groupId).listCollections().toArray()).map((collection) => collection.name).sort(), ['companies', 'document_counters', 'documents', 'fidelity_cards', 'integration_orders', 'logs_rooms', 'places', 'pos_gameswin', 'products_departments', 'rooms', 'sales', 'sales_tombstones', 'table_reservation', 'warehouse']);
     // The sales collection has the index of the purchases of a customer (the partial one, which is also the one of the CRM: one index, not two), the ones of the key and of the statistics, and nothing else but `_id`.
     const salesIndexes = await groupDb(groupId).collection('sales').indexes();
-    assert.deepEqual(salesIndexes.map((index) => [index.name, index.key]), [['_id_', { _id: 1 }], ['customer._id_1_date_1', { 'customer._id': 1, date: 1 }], ['floodCloud.key_1', { 'floodCloud.key': 1 }], ['timestampId_1', { timestampId: 1 }], ['placeId_1_date_1', { placeId: 1, date: 1 }]]);
+    assert.deepEqual(salesIndexes.map((index) => [index.name, index.key]), [['_id_', { _id: 1 }], ['customer._id_1_date_1', { 'customer._id': 1, date: 1 }], ['date_-1__id_-1', { date: -1, _id: -1 }], ['floodCloud.key_1', { 'floodCloud.key': 1 }], ['timestampId_1', { timestampId: 1 }], ['placeId_1_date_1', { placeId: 1, date: 1 }]]);
     // The one of the CRM is partial: only the sales whose copy of the customer has an id are in it.
     assert.deepEqual(salesIndexes.find((index) => index.name === 'customer._id_1_date_1')!.partialFilterExpression, { 'customer._id': { $exists: true } });
     // The key of the sales is unique and partial (step VS4a): only the sales this backend writes have one.

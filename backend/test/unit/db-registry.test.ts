@@ -481,21 +481,23 @@ describe('collection registry', () => {
     assert.deepEqual([...indexes.matchAll(/\.collection\('(\w+)'\)/g)].map((match) => match[1]), ['sales', 'sales', 'documents', 'pos_gameswin', 'logs_rooms']);
   });
 
-  it('only reads the sales: no write, no other index than the purchases of a customer, no other module opens them', async () => {
+  it('only reads the sales: no write, no other index than the two of its reads (the purchases of a customer and the list), no other module opens them', async () => {
     const repository = await readFile(join(SRC, 'modules', 'sales', 'sales.repository.ts'), 'utf8');
     const code = (text: string): string => text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
     assert.ok(!/\b(insert|update|replace|delete|bulkWrite|createIndex|createIndexes|dropIndex|drop|rename|findOneAnd|createCollection|\$out|\$merge)/i.test(code(repository).replace(/\bupdateDate\b/g, '')), 'the repository of the sales only reads');
     const indexes = code(await readFile(join(SRC, 'modules', 'sales', 'sales.indexes.ts'), 'utf8'));
     assert.deepEqual([...indexes.matchAll(/\.(createIndex(?:es)?|dropIndex(?:es)?|insert\w*|update\w*|delete\w*|replace\w*|bulkWrite|drop|rename\w*)\(/g)].map((match) => match[1]), ['createIndex']);
-    assert.ok(indexes.includes("createIndex({ ...SALES_CUSTOMER_INDEX.key }, { ...SALES_CUSTOMER_INDEX.options })"));
-    // Only the sales module (the service takes the type of the guard), the composition root and the onboarding of a group (which uses the function of the index) reach the indexes of the sales.
+    assert.ok(indexes.includes("createIndex({ ...spec.key }, { ...spec.options })"));
+    assert.deepEqual([...indexes.matchAll(/createOne\(sales, (\w+),/g)].map((match) => match[1]), ['SALES_CUSTOMER_INDEX', 'SALES_LIST_INDEX']);
+    assert.deepEqual([...indexes.matchAll(/\.collection\('(\w+)'\)/g)].map((match) => match[1]), ['sales']);
+    // Only the sales module (the service takes the type of the guard), the composition root, the onboarding of a group and the command that anticipates the indexes (which use the function that creates them) reach the indexes of the sales.
     const users: string[] = [];
     for (const file of await sourceFiles()) {
       if (/sales\.indexes\.ts['"]/.test(await readFile(file, 'utf8'))) {
         users.push(relative(SRC, file).split('\\').join('/'));
       }
     }
-    assert.deepEqual(users.sort(), ['composition.ts', 'modules/groups/onboarding.repository.ts', 'modules/sales/sales.service.ts']);
+    assert.deepEqual(users.sort(), ['composition.ts', 'modules/groups/onboarding.repository.ts', 'modules/sales/sales.service.ts', 'tools/ensure-stats-indexes/main.ts']);
   });
 
   it('writes the invoice documents only from the repository of the invoices of the sales: an insert and the move of `sendStatus`, nothing else', async () => {

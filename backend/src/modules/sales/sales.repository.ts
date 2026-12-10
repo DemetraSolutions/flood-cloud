@@ -119,7 +119,7 @@ const REFUNDED_OF_SALE: Document = {
 
 /**
  * Builds the repository of the sales. The `sales` collection of a group database is read through the verified group access; every read has a time limit and a bound, and the projections are fixed lists of fields. Nothing is written
- * to the collection; the only thing this backend creates on it is the index of the purchases of a customer (`createSalesIndexGuard`).
+ * to the collection; the only things this backend creates on it are the indexes of its reads, the one of the list and the one of the purchases of a customer (`createSalesIndexGuard`).
  *
  * @param databases Database accessor.
  */

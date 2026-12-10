@@ -2,7 +2,7 @@ import type { ClientSession, Document } from 'mongodb';
 import type { Databases } from '../../db/databases.ts';
 import type { Logger } from '../../shared/logging/logger.ts';
 import { createCardCodeIndex } from '../fidelity-cards/fidelity-cards.indexes.ts';
-import { createSalesCustomerIndex } from '../sales/sales.indexes.ts';
+import { createSalesIndexes } from '../sales/sales.indexes.ts';
 import { createSalesKeyIndex } from '../sales/sales.key-index.ts';
 import { createDocumentsIndexes } from '../documents/documents.indexes.ts';
 import { createStatsIndexes } from '../stats/stats.indexes.ts';
@@ -44,7 +44,7 @@ export interface OnboardingRepository {
    */
   createCardIndex(principal: AuthPrincipal, access: GroupAccess): Promise<void>;
   /**
-   * Creates, after the transaction has committed, the index of the purchases of a customer on the sales of the group (`{ customer._id, date }`, step V1), so the first read for a customer does not have to build it. A failure is logged and
+   * Creates, after the transaction has committed, the indexes of the reads of the sales of the group (the purchases of a customer, `{ customer._id, date }`, step V1, and the list, `{ date: -1, _id: -1 }`), so the first read does not have to build them (the collection is empty: they cost nothing). A failure is logged and
    * never stops the creation of the customer.
    *
    * @param principal The authenticated caller the creation access was issued to.
@@ -135,7 +135,7 @@ export function createOnboardingRepository(databases: Databases, logger: Logger)
     createCardIndex: (principal, access) => createCardCodeIndex(groupCreationDatabase(principal, access, databases), access.groupId, logger),
 
     createSalesIndex: async (principal, access) => {
-      await createSalesCustomerIndex(groupCreationDatabase(principal, access, databases), access.groupId, logger);
+      await createSalesIndexes(groupCreationDatabase(principal, access, databases), access.groupId, logger);
     },
 
     createStockIndex: async (principal, access) => {

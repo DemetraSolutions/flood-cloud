@@ -731,11 +731,14 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
   const stockServiceOver = (joined: Databases) => createStockService({ databases: joined, nested: true, indexes: stockIndexes, now });
   const numberingService = createNumberingService({ databases, indexes: numberingIndexes, now });
   const numberingServiceOver = (joined: Databases) => createNumberingService({ databases: joined, nested: true, indexes: numberingIndexes, now });
+  // The one guard of the indexes of the `warehouse` collection, shared by the list, the reports, the inventory, the reset, the reset job and the writes of the sales and of the documents that read the movements of the legacy; no request waits for it.
+  const warehouseIndexes = tracked(createWarehouseIndexGuard(databases, logger, now));
   const salesWrite = createSalesWriteService({
     databases,
     keyIndex: tracked(createSalesKeyIndexGuard(databases, logger)),
     stock: stockService,
     stockOver: stockServiceOver,
+    warehouseIndexes,
     loyaltyOver: (joined) => createLoyaltyService({ databases: joined, nested: true }),
     invoiceGuard: createInvoiceGuard({ rateLimiter, activityLog, logger, limits: { perMinute: config.rateLimitStoreInvoicesPerStore, perDay: config.storeInvoiceAlertPerDay } }),
     numbering: numberingService,
@@ -805,6 +808,7 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
     numberingOver: numberingServiceOver,
     stock: stockService,
     stockOver: stockServiceOver,
+    warehouseIndexes,
     activityLog,
     logger,
     now,
@@ -835,6 +839,7 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
       source: createDocumentsSourceRepository(databases),
       stock: stockService,
       stockOver: stockServiceOver,
+      warehouseIndexes,
       activityLog,
       logger,
       now,
@@ -842,8 +847,6 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
   );
   // The movements of the warehouse (step MG1): the list and the detail of every origin, the manual loads and unloads (through the stock service) and their cancellation.
   const warehouseSetupRepository = createWarehouseSetupRepository(databases);
-  // The one guard of the indexes of the `warehouse` collection, shared by the list, the reports, the inventory, the reset and the reset job; no request waits for it.
-  const warehouseIndexes = tracked(createWarehouseIndexGuard(databases, logger, now));
   const warehouseDeps: WarehouseDeps = {
       databases,
       repository: createWarehouseRepository(databases),

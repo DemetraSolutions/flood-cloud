@@ -65,6 +65,7 @@ describe('the invoice of a sale in the service', () => {
       keyIndex: createSalesKeyIndexGuard(ctx.databases, logs.logger),
       stock: createStockService({ databases: ctx.databases, indexes: stockIndexes, now: () => NOW }),
       stockOver: (joined) => createStockService({ databases: joined, nested: true, indexes: stockIndexes, now: () => NOW }),
+      warehouseIndexes: { ensure: async () => undefined },
       loyaltyOver: (joined) => createLoyaltyService({ databases: joined, nested: true }),
       invoiceGuard: createInvoiceGuard({ rateLimiter: memoryRateLimiter(), activityLog: activity, logger: logs.logger, limits: { perMinute: 1000, perDay: 1000 } }),
       numbering: createNumberingService({ databases: ctx.databases, indexes: numberingIndexes, now: () => NOW }),

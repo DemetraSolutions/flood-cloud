@@ -80,7 +80,13 @@ describe('the indexes of the movements of the warehouse', () => {
     await Promise.all([guard.ensure(owner, access), guard.ensure(owner, access)]);
     const db = ctx.databases.group(group, 'cluster0');
     assert.deepEqual(await names(db), wanted);
-    assert.equal(wanted.length, 10);
+    assert.equal(wanted.length, 12);
+    // The two partial indexes of the movements of the legacy, with their conditions (the one of the sale holds only the movements whose `saleId` is an id).
+    const stored = await db.collection('warehouse').indexes();
+    assert.deepEqual(
+      ['saleId_1_partial', 'documentId_1_partial'].map((name) => stored.find((index) => index.name === name)).map((index) => [index!.key, index!.partialFilterExpression]),
+      [[{ saleId: 1 }, { saleId: { $gt: ObjectId.createFromHexString('000000000000000000000000') } }], [{ documentId: 1 }, { documentId: { $exists: true } }]],
+    );
     assert.equal(await createWarehouseIndexes(db, group, logs.logger), true);
     assert.equal(logs.events.length, 0);
     const calls = answering(db, [{ codeName: 'HostUnreachable' }]);
@@ -96,6 +102,24 @@ describe('the indexes of the movements of the warehouse', () => {
     assert.equal(await createWarehouseIndexes(db, group, logs.logger), true);
     assert.deepEqual(logs.events.map((event) => [event['level'], event['groupId'], event['index']]), [['info', hex(group), 'date_-1__id_-1']]);
     assert.deepEqual(await names(db), ['_id_', 'made_by_an_administrator', ...WAREHOUSE_INDEXES.filter((index) => index.name !== 'date_-1__id_-1').map((index) => index.name)].sort());
+  });
+
+  it('recognise a partial index whose condition holds an ObjectId under another name (information), and warn when the same key has another condition', async () => {
+    const zero = ObjectId.createFromHexString('000000000000000000000000');
+    const group = new ObjectId();
+    const db = ctx.databases.group(group, 'cluster0');
+    await db.collection('warehouse').createIndex({ saleId: 1 }, { name: 'made_by_an_administrator', partialFilterExpression: { saleId: { $gt: zero } } });
+    const logs = memoryLogger();
+    assert.equal(await createWarehouseIndexes(db, group, logs.logger), true);
+    assert.deepEqual(logs.events.map((event) => [event['level'], event['groupId'], event['index']]), [['info', hex(group), 'saleId_1_partial']]);
+    assert.deepEqual(await names(db), ['_id_', 'made_by_an_administrator', ...WAREHOUSE_INDEXES.filter((index) => index.name !== 'saleId_1_partial').map((index) => index.name)].sort());
+    // The same name with a condition on another id is not the same index.
+    const other = new ObjectId();
+    const otherDb = ctx.databases.group(other, 'cluster0');
+    await otherDb.collection('warehouse').createIndex({ saleId: 1 }, { name: 'saleId_1_partial', partialFilterExpression: { saleId: { $gt: new ObjectId() } } });
+    const warned = memoryLogger();
+    assert.equal(await createWarehouseIndexes(otherDb, other, warned.logger), true);
+    assert.deepEqual(warned.events.map((event) => [event['level'], event['index']]), [['warn', 'saleId_1_partial']]);
   });
 
   it('warn, with the name of the index and never the message of the server, when an index of the same name has another specification, and still create all the others', async () => {
@@ -185,6 +209,8 @@ describe('the indexes of the movements of the warehouse', () => {
     const supplier = new ObjectId();
     const product = new ObjectId();
     const inventory = new ObjectId();
+    const legacySale = new ObjectId();
+    const legacyDocument = new ObjectId();
     let db: Db;
     before(async () => {
       db = ctx.databases.group(group, 'cluster0');
@@ -199,6 +225,9 @@ describe('the indexes of the movements of the warehouse', () => {
           ...(load ? { supplierId: supplier } : {}),
           ...(n % 2 === 0 ? { origin: { kind: n % 4 === 0 ? 'sale' : 'manual', id: new ObjectId(), seq: n } } : {}),
           ...(n % 50 === 0 ? { floodCloud: { inventory: { id: inventory, block: 1 } } } : {}),
+          // The legacy writes `saleId: null` on every movement that is not of a sale, and `documentId` only on the ones of a document.
+          saleId: n % 100 === 3 ? legacySale : n % 3 === 0 ? new ObjectId() : null,
+          ...(n % 100 === 5 ? { documentId: legacyDocument } : n % 9 === 0 ? { documentId: new ObjectId() } : {}),
           rule: { quantity: '-' },
           records: [{ product: { _id: n % 7 === 0 ? product : new ObjectId() }, quantity: 1, value: -1 }],
         };
@@ -273,6 +302,57 @@ describe('the indexes of the movements of the warehouse', () => {
         .aggregate([{ $match: { placeId: { $in: [place, hex(place)] }, storageId: { $in: [storage, hex(storage)] }, 'records.product._id': { $in: [product, hex(product)] } } }, { $unwind: '$records' }], { hint: WAREHOUSE_STORAGE_INDEX })
         .explain('queryPlanner');
       assert.ok(stagesOf(recompute).includes(`IXSCAN:${WAREHOUSE_STORAGE_INDEX}`) && !stagesOf(recompute).includes('COLLSCAN'), stagesOf(recompute).join(' > '));
+    });
+
+    it('the movements the legacy wrote for a sale or for a document are read through the two partial indexes, by the very queries of the stock repository', async () => {
+      const owner = principalOf('SA', { groupId: group });
+      const access = (await accessFor(owner, group))!;
+      // The repository runs over a database that records what it asks the `warehouse` collection, so the plans explained below are the ones of its own queries.
+      const asked: { pipelines: Document[][]; filters: Document[] } = { pipelines: [], filters: [] };
+      const recording = {
+        ...ctx.databases,
+        group: (...args: Parameters<typeof ctx.databases.group>) => {
+          const real = ctx.databases.group(...args);
+          return {
+            collection: (name: string) =>
+              new Proxy(real.collection(name), {
+                get: (target, key) => {
+                  const member = Reflect.get(target, key) as unknown;
+                  if (key === 'aggregate') {
+                    return (pipeline: Document[], options: Document) => (asked.pipelines.push(pipeline), target.aggregate(pipeline, options));
+                  }
+                  if (key === 'findOne') {
+                    return (filter: Document, options: Document) => (asked.filters.push(filter), target.findOne(filter, options));
+                  }
+                  return typeof member === 'function' ? member.bind(target) : member;
+                },
+              }),
+          };
+        },
+      } as unknown as typeof ctx.databases;
+      const repository = createStockRepository(recording);
+      // Four movements of the legacy sale (n = 3, 103, 203, 303), none with an origin: one row for each product, storage and place.
+      assert.equal((await repository.legacyState(owner, access, { saleId: legacySale })).length, 4);
+      assert.equal((await repository.legacyState(owner, access, { documentId: legacyDocument })).length, 4);
+      assert.equal(await repository.hasDocumentMovements(owner, access, legacyDocument), true);
+      assert.equal(await repository.hasDocumentMovements(owner, access, new ObjectId()), false);
+      assert.deepEqual([asked.pipelines.length, asked.filters.length], [2, 2]);
+      for (const [pipeline, index] of [[asked.pipelines[0]!, 'saleId_1_partial'], [asked.pipelines[1]!, 'documentId_1_partial']] as const) {
+        const explained = await movements().aggregate(pipeline, { maxTimeMS: 10_000 }).explain('executionStats');
+        const stages = stagesOf(explained);
+        assert.ok(stages.includes(`IXSCAN:${index}`) && !stages.includes('COLLSCAN'), `${index}: ${stages.join(' > ')}`);
+        assert.deepEqual(effortOf(explained), { keys: 4, docs: 4 }, index);
+      }
+      for (const filter of asked.filters) {
+        const explained = await movements().find(filter, { projection: { _id: 1 }, limit: 1 }).explain('executionStats');
+        const stages = stagesOf(explained);
+        assert.ok(stages.includes('IXSCAN:documentId_1_partial') && !stages.includes('COLLSCAN'), stages.join(' > '));
+        assert.ok(effortOf(explained).keys <= 1 && effortOf(explained).docs <= 1);
+      }
+      // The index of the sale holds only the movements whose `saleId` is an id: none of the `null` ones the legacy writes on every other movement.
+      const held = await movements().find({ saleId: { $gt: ObjectId.createFromHexString('000000000000000000000000') } }).hint('saleId_1_partial').explain('executionStats');
+      assert.equal(effortOf(held).keys, await movements().countDocuments({ saleId: { $type: 'objectId' } }));
+      assert.ok(effortOf(held).keys < 400 / 2);
     });
 
     it('the recomputation of the stock of a storage gives the same sums with the index, with the hint, and without it (the hint falls back when the index is not there)', async () => {

@@ -247,7 +247,7 @@ export function createOnboardingService(deps: OnboardingServiceDeps): Onboarding
 
       // The database of the group exists now: it gets the unique index on the code of the loyalty cards the legacy gives every group.
       await repository.createCardIndex(principal, access);
-      // The collection of the sales gets the index of the purchases of a customer too (step V1), so the first read for a customer finds it.
+      // The collection of the sales gets the indexes of its reads too (the purchases of a customer, step V1, and the list), so the first read finds them.
       await repository.createSalesIndex(principal, access);
       // And the unique index of the origins of the warehouse movements (step VS1), so the first sale of the customer finds it.
       await repository.createStockIndex(principal, access);

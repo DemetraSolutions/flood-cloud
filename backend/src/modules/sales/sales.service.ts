@@ -96,7 +96,7 @@ export interface SalesDeps {
   readonly repository: SalesRepository;
   /** The user, for his language (the names of the products are shown in it). */
   readonly users: Pick<UsersRepository, 'findById'>;
-  /** Creates the index of the purchases of a customer. */
+  /** Creates the indexes of the reads of the sales (the list and the purchases of a customer), asked for at every list, summary and export and never waited for. */
   readonly indexes: SalesIndexGuard;
   /** Limits of the export (tests lower them). */
   readonly limits?: { readonly maxExportSales?: number; readonly batchSales?: number };
@@ -115,18 +115,16 @@ export function createSalesService(deps: SalesDeps): SalesService {
   const maxExportSales = deps.limits?.maxExportSales ?? MAX_EXPORT_SALES;
   const batchSales = deps.limits?.batchSales ?? EXPORT_BATCH_SALES;
 
-  /** The index is asked for before a read for a customer; the read does not wait for it (the promise never rejects). */
-  const prepare = (principal: AuthPrincipal, access: GroupAccess, query: SalesSummaryQuery): void => {
-    if (query.contactId !== undefined) {
-      void indexes.ensure(principal, access);
-    }
+  /** The indexes of the reads (the list in its order, the purchases of a customer) are asked for before every list, summary and export; the read does not wait for them (the promise never rejects) and goes on with the plan it has until they are built. */
+  const prepare = (principal: AuthPrincipal, access: GroupAccess): void => {
+    void indexes.ensure(principal, access);
   };
 
   return {
     list: async (principal, access, query) => {
       const limit = query.limit ?? SALES_DEFAULT_LIMIT;
       const after = query.cursor === undefined ? null : decodeSalesCursor(query.cursor);
-      prepare(principal, access, query);
+      prepare(principal, access);
       // One more than asked is read, to know whether another page follows.
       const documents = await repository.find(principal, access, salesFilter(principal.scope, query, after), limit + 1);
       const kept = documents.slice(0, limit);
@@ -137,7 +135,7 @@ export function createSalesService(deps: SalesDeps): SalesService {
     },
 
     summary: async (principal, access, query) => {
-      prepare(principal, access, query);
+      prepare(principal, access);
       const { count, gross, refunded } = await repository.totals(principal, access, salesFilter(principal.scope, query));
       const net = gross - refunded;
       return { total: rounded(net), count, average: count === 0 ? 0 : rounded(net / count), refunded: rounded(refunded) };
@@ -154,7 +152,7 @@ export function createSalesService(deps: SalesDeps): SalesService {
     },
 
     export: async (principal, access, query) => {
-      prepare(principal, access, query);
+      prepare(principal, access);
       const total = await repository.count(principal, access, salesFilter(principal.scope, query), maxExportSales);
       if (total > maxExportSales) {
         throw new AppError('PAYLOAD_TOO_LARGE', { message: `The export has more than ${String(maxExportSales)} sales: narrow the filters` });
