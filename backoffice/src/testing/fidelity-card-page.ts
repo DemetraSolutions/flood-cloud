@@ -5,7 +5,6 @@ import { provideRouter, Route, Router, withComponentInputBinding } from '@angula
 import { RouterTestingHarness } from '@angular/router/testing';
 import { I18nService } from '../app/core/i18n/i18n.service';
 import { ContactApi } from '../app/features/contacts/contact-api';
-import { leaveFidelityCard } from '../app/features/fidelity-cards/fidelity-card-leave';
 import { CardModel } from '../app/features/fidelity-cards/fidelity-card-model';
 import { FidelityCardPage } from '../app/features/fidelity-cards/fidelity-card-page';
 import { FidelityCard } from '../app/features/fidelity-cards/fidelity-card.types';
@@ -17,6 +16,7 @@ import { errorOf, findControl } from './forms';
 import { aCardType, aPointsCollection } from './fidelity';
 import { fakeFeatureFlags } from './groups';
 import { signIn } from './session';
+import { confirmLeaveGuard } from '../app/shared/util/leave-confirmation';
 
 export const GROUP = '665f1c2e9b1d4a0012ab34a1';
 export const ID = '665f1c2e9b1d4a0012ab3c01';
@@ -147,7 +147,7 @@ export async function renderCard(url: string, options: Options = {}) {
   const page = (path: string): Route => ({
     path,
     component: FidelityCardPage,
-    canDeactivate: [leaveFidelityCard],
+    canDeactivate: [confirmLeaveGuard],
   });
   TestBed.configureTestingModule({
     providers: [

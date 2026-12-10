@@ -31,7 +31,7 @@ import { ApiData } from '../../core/api/api.types';
 import { ApiError, apiErrorMessageKey } from '../../core/api/api-error';
 import { formatDate } from '../../core/i18n/format';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { DEFAULT_LANGUAGE, SUPPORTED_LANGUAGES } from '../../core/i18n/language';
+import { SUPPORTED_LANGUAGES } from '../../core/i18n/language';
 import { TPipe } from '../../core/i18n/t-pipe';
 import { SessionService } from '../../core/session/session.service';
 import {
@@ -347,7 +347,7 @@ export class DealerForm {
   protected date(value: string | null): string {
     return value === null
       ? ''
-      : formatDate(value, this.i18n.language() ?? DEFAULT_LANGUAGE, {
+      : formatDate(value, this.i18n.locale(), {
           dateStyle: 'medium',
           timeStyle: 'short',
         });

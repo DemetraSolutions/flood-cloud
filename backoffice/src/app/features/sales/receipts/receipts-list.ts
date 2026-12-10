@@ -1,12 +1,11 @@
 import { HttpClient, httpResource } from '@angular/common/http';
 import { Component, computed, inject, input, linkedSignal, resource, signal } from '@angular/core';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { ApiData, ApiPage } from '../../../core/api/api.types';
+import { RouterLink } from '@angular/router';
+import { ApiPage } from '../../../core/api/api.types';
 import { apiErrorMessageKey } from '../../../core/api/api-error';
 import { GroupFeatures } from '../../../core/groups/group-features';
 import { formatDate } from '../../../core/i18n/format';
 import { I18nService } from '../../../core/i18n/i18n.service';
-import { DEFAULT_LANGUAGE } from '../../../core/i18n/language';
 import { TPipe } from '../../../core/i18n/t-pipe';
 import { ReferenceApi } from '../../../core/reference/reference-api';
 import { ReferenceStore } from '../../../core/reference/reference-store';
@@ -37,13 +36,13 @@ import { badgeText, receiptLabel, SaleBadge, saleBadges, SaleRow, saleRoute } fr
 import { ReceiptResetDialog } from './receipt-reset-dialog';
 import { ReceiptFilterChange, ReceiptsFilters } from './receipts-filters';
 import { amountProblem, ReceiptKind, receiptRequest, RECEIPT_KINDS, validReceiptFilters } from './receipts-query';
+import { groupLookup } from '../../../core/reference/group-lookup';
+import { createListNavigation } from '../../../shared/util/list-navigation';
 
 /** Page sizes offered by the table. */
 export const RECEIPTS_PAGE_SIZES = [10, 25, 50, 100] as const;
 const DEFAULT_LIMIT = 25;
 
-/** Query parameters of the page as kept in the URL (`null` removes one). */
-type QueryChange = Record<string, string | null>;
 
 /**
  * The list of the receipts or of the charges to a hotel room of a group
@@ -74,8 +73,6 @@ type QueryChange = Record<string, string | null>;
   styleUrl: './receipts-list.css',
 })
 export class ReceiptsList {
-  private readonly router = inject(Router);
-  private readonly route = inject(ActivatedRoute);
   private readonly http = inject(HttpClient);
   private readonly sales = inject(SaleApi);
   private readonly reference = inject(ReferenceApi);
@@ -121,10 +118,10 @@ export class ReceiptsList {
     return (RECEIPTS_PAGE_SIZES as readonly number[]).includes(value) ? value : DEFAULT_LIMIT;
   });
   /** Cursors of the pages already visited; another filter starts again from the first page. */
-  protected readonly cursorStack = linkedSignal<string, readonly (string | null)[]>({
-    source: () => JSON.stringify([this.kind(), this.groupId(), this.request()]),
-    computation: () => [],
-  });
+  protected readonly listNav = createListNavigation(
+    () => this.cursor(),
+    () => JSON.stringify([this.kind(), this.groupId(), this.request()]),
+  );
 
   /** The valid filters of the URL for the list. */
   protected readonly filters = computed(() =>
@@ -168,7 +165,7 @@ export class ReceiptsList {
     }
     return { url: `/v1/groups/${encodeURIComponent(this.groupId())}/sales`, params };
   });
-  private readonly currencies = httpResource<ApiData<{ code: string }[]>>(() => `/v1/groups/${encodeURIComponent(this.groupId())}/lookup/currencies`);
+  private readonly currencies = groupLookup<{ code: string }>('currencies', () => this.groupId());
   private readonly placesRead = resource({
     params: () => this.groupId(),
     loader: ({ params }) => loadAll(this.store, params, 'places'),
@@ -338,26 +335,15 @@ export class ReceiptsList {
   }
 
   protected onFilter(change: ReceiptFilterChange): void {
-    void this.navigate({ ...change, cursor: null });
+    void this.listNav.navigate({ ...change, cursor: null });
   }
 
   protected onLimit(limit: number): void {
-    void this.navigate({ limit: String(limit), cursor: null });
-  }
-
-  protected onNext(cursor: string): void {
-    this.cursorStack.update((stack) => [...stack, this.cursor() ?? null]);
-    void this.navigate({ cursor });
-  }
-
-  protected onPrevious(): void {
-    const stack = this.cursorStack();
-    this.cursorStack.set(stack.slice(0, -1));
-    void this.navigate({ cursor: stack[stack.length - 1] });
+    void this.listNav.navigate({ limit: String(limit), cursor: null });
   }
 
   private dateText(row: SaleRow): string {
-    return row.date === null ? DASH : formatDate(row.date, this.i18n.language() ?? DEFAULT_LANGUAGE, { dateStyle: 'medium', timeStyle: 'short' });
+    return row.date === null ? DASH : formatDate(row.date, this.i18n.locale(), { dateStyle: 'medium', timeStyle: 'short' });
   }
 
   /** The name of a store, the short id while the names are not known to the user, `—` while they are read. */
@@ -367,9 +353,5 @@ export class ReceiptsList {
       return DASH;
     }
     return names[kind][id] ?? abbreviateId(id);
-  }
-
-  private navigate(change: QueryChange): Promise<boolean> {
-    return this.router.navigate([], { relativeTo: this.route, queryParams: change, queryParamsHandling: 'merge' });
   }
 }

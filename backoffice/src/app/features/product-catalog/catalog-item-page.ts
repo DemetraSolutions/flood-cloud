@@ -1,4 +1,3 @@
-import { httpResource } from '@angular/common/http';
 import {
   afterNextRender,
   Component,
@@ -24,12 +23,10 @@ import {
   validateTree,
 } from '@angular/forms/signals';
 import { Router, RouterLink } from '@angular/router';
-import { ApiData } from '../../core/api/api.types';
 import { ApiError, apiErrorMessageKey } from '../../core/api/api-error';
 import { GroupFeatures } from '../../core/groups/group-features';
 import { formatDate } from '../../core/i18n/format';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { DEFAULT_LANGUAGE } from '../../core/i18n/language';
 import { TPipe } from '../../core/i18n/t-pipe';
 import { ReferenceApi } from '../../core/reference/reference-api';
 import { SessionService } from '../../core/session/session.service';
@@ -79,6 +76,8 @@ import {
   taxLabel,
   Versioned,
 } from './product-catalog.types';
+import { groupLookup } from '../../core/reference/group-lookup';
+import { createLeaveConfirmation } from '../../shared/util/leave-confirmation';
 
 /** The tabs of the page, in the order of the legacy form. */
 type Section = 'general' | 'availability' | 'media';
@@ -183,9 +182,7 @@ export class CatalogItemPage {
 
   // Languages: the ones of the group (`it` when the read fails: the server then
   // decides) and the ones the entry already has.
-  private readonly languagesResource = httpResource<ApiData<{ code: string }[]>>(
-    () => `/v1/groups/${encodeURIComponent(this.groupId())}/lookup/languages`,
-  );
+  private readonly languagesResource = groupLookup<{ code: string }>('languages', () => this.groupId());
   protected readonly groupLanguages = computed(() => {
     const codes = this.languagesResource.hasValue()
       ? this.languagesResource.value().data.map((language) => language.code)
@@ -203,17 +200,15 @@ export class CatalogItemPage {
     ];
   });
   protected readonly requiredLang = computed(() =>
-    requiredLanguage(this.groupLanguages(), this.i18n.language() ?? DEFAULT_LANGUAGE),
+    requiredLanguage(this.groupLanguages(), this.i18n.locale()),
   );
   protected readonly loading = computed(
     () => this.loadingItem() || this.languagesResource.isLoading(),
   );
 
   // Tax rates of the group, for the departments (the compact read open to `products:read`).
-  private readonly taxes = httpResource<ApiData<GroupTax[]>>(() =>
-    this.isDepartments()
-      ? `/v1/groups/${encodeURIComponent(this.groupId())}/lookup/taxes`
-      : undefined,
+  private readonly taxes = groupLookup<GroupTax>('taxes', () =>
+    this.isDepartments() ? this.groupId() : undefined,
   );
   protected readonly taxesFailed = computed(() => this.taxes.error() !== undefined);
   protected readonly taxOptions = computed(() => {
@@ -310,8 +305,7 @@ export class CatalogItemPage {
   );
 
   // Leaving with unsaved changes.
-  protected readonly leaveOpen = signal(false);
-  private pendingLeave: ((leave: boolean) => void) | null = null;
+  protected readonly leave = createLeaveConfirmation();
 
   constructor() {
     // Platform administrators and dealers: the features of the group decide the media tab and the printer switch.
@@ -331,21 +325,7 @@ export class CatalogItemPage {
     if (!this.canWrite() || !this.unsaved()) {
       return true;
     }
-    this.leaveOpen.set(true);
-    return new Promise<boolean>((resolve) => {
-      this.pendingLeave = resolve;
-    });
-  }
-
-  protected onLeave(): void {
-    this.settle(true);
-    this.leaveOpen.set(false);
-  }
-
-  /** The dialog was closed without confirming: stay. */
-  protected onLeaveClosed(): void {
-    this.leaveOpen.set(false);
-    this.settle(false);
+    return this.leave.ask();
   }
 
   /** The text of the kind (`PRODUCT_CATALOG.<DEPARTMENTS|BRANDS>.<part>`). */
@@ -356,7 +336,7 @@ export class CatalogItemPage {
   /** Label of a text control: the field and the language it is in. */
   protected languageLabel(field: 'NAME' | 'DESCRIPTION', code: string): string {
     return this.i18n.t(`PRODUCT_CATALOG.FIELD.${field}_IN`, {
-      language: languageName(code, this.i18n.language() ?? DEFAULT_LANGUAGE),
+      language: languageName(code, this.i18n.locale()),
     });
   }
 
@@ -367,7 +347,7 @@ export class CatalogItemPage {
   protected date(value: string | null): string {
     return value === null
       ? ''
-      : formatDate(value, this.i18n.language() ?? DEFAULT_LANGUAGE, {
+      : formatDate(value, this.i18n.locale(), {
           dateStyle: 'medium',
           timeStyle: 'short',
         });
@@ -498,10 +478,5 @@ export class CatalogItemPage {
       this.failure.set(this.i18n.t('ERRORS.API.VALIDATION_ERROR'));
     }
     return mapped.errors;
-  }
-
-  private settle(leave: boolean): void {
-    this.pendingLeave?.(leave);
-    this.pendingLeave = null;
   }
 }

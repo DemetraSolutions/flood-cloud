@@ -9,7 +9,6 @@ import {
   signal,
 } from '@angular/core';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { DEFAULT_LANGUAGE } from '../../core/i18n/language';
 import { TPipe } from '../../core/i18n/t-pipe';
 import { TextField } from '../../shared/ui/text-field/text-field';
 import { uniqueId } from '../../shared/ui/unique-id';
@@ -52,7 +51,7 @@ export class LanguagePicker {
   protected readonly max = MAX_LANGUAGES;
 
   private readonly options = computed<LanguageOption[]>(() => {
-    const locale = this.i18n.language() ?? DEFAULT_LANGUAGE;
+    const locale = this.i18n.locale();
     return ISO_639_1.map((code) => ({ code, name: languageName(code, locale) })).sort((a, b) =>
       a.name.localeCompare(b.name, locale),
     );

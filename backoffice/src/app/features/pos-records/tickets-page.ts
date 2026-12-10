@@ -1,11 +1,10 @@
 import { httpResource } from '@angular/common/http';
-import { Component, computed, inject, input, linkedSignal } from '@angular/core';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { Component, computed, inject, input } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { ApiData, ApiPage } from '../../core/api/api.types';
 import { apiErrorMessageKey } from '../../core/api/api-error';
 import { formatDate } from '../../core/i18n/format';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { DEFAULT_LANGUAGE } from '../../core/i18n/language';
 import { TPipe } from '../../core/i18n/t-pipe';
 import { ServerClock } from '../../core/session/server-clock';
 import { SessionService } from '../../core/session/session.service';
@@ -25,6 +24,7 @@ import { PosFilterChange, PosFilters } from './pos-filters';
 import { posRequest, TICKET_FILTERS, validPosFilters } from './pos-records-query';
 import { filterOptions, groupCurrency, nameOf, operatorText, recordNames } from './pos-records-support';
 import { TicketSaleRow, TicketsSummary } from './pos-records.types';
+import { createListNavigation } from '../../shared/util/list-navigation';
 
 /** Page sizes offered by the table. */
 export const TICKETS_PAGE_SIZES = [10, 25, 50, 100] as const;
@@ -56,8 +56,6 @@ interface SummaryLine {
   styleUrl: './tickets-page.css',
 })
 export class TicketsPage {
-  private readonly router = inject(Router);
-  private readonly route = inject(ActivatedRoute);
   private readonly session = inject(SessionService);
   private readonly clock = inject(ServerClock);
   protected readonly i18n = inject(I18nService);
@@ -88,10 +86,10 @@ export class TicketsPage {
     return problem === null ? null : this.i18n.t(problem);
   });
   protected readonly request = computed(() => posRequest(this.filters(), this.period()));
-  protected readonly cursorStack = linkedSignal<string, readonly (string | null)[]>({
-    source: () => JSON.stringify([this.groupId(), this.request()]),
-    computation: () => [],
-  });
+  protected readonly listNav = createListNavigation(
+    () => this.cursor(),
+    () => JSON.stringify([this.groupId(), this.request()]),
+  );
 
   protected readonly summaryRead = httpResource<ApiData<TicketsSummary>>(() => {
     const query = this.request();
@@ -197,7 +195,7 @@ export class TicketsPage {
   protected readonly rowKey = (row: TicketSaleRow): string => row.id;
 
   protected dateText(row: TicketSaleRow): string {
-    return row.date === null ? DASH : formatDate(row.date, this.i18n.language() ?? DEFAULT_LANGUAGE, { dateStyle: 'medium', timeStyle: 'short' });
+    return row.date === null ? DASH : formatDate(row.date, this.i18n.locale(), { dateStyle: 'medium', timeStyle: 'short' });
   }
 
   protected saleLink(row: TicketSaleRow): string[] {
@@ -214,29 +212,14 @@ export class TicketsPage {
   }
 
   protected onFilter(change: PosFilterChange): void {
-    void this.navigate({ ...change, cursor: null });
+    void this.listNav.navigate({ ...change, cursor: null });
   }
 
   protected onLimit(limit: number): void {
-    void this.navigate({ limit: String(limit), cursor: null });
-  }
-
-  protected onNext(cursor: string): void {
-    this.cursorStack.update((stack) => [...stack, this.cursor() ?? null]);
-    void this.navigate({ cursor });
-  }
-
-  protected onPrevious(): void {
-    const stack = this.cursorStack();
-    this.cursorStack.set(stack.slice(0, -1));
-    void this.navigate({ cursor: stack[stack.length - 1] });
+    void this.listNav.navigate({ limit: String(limit), cursor: null });
   }
 
   private messageOf(error: ReturnType<typeof apiErrorOf>): string {
     return this.i18n.t(error === null ? 'ERRORS.GENERIC.MESSAGE' : apiErrorMessageKey(error));
-  }
-
-  private navigate(change: Record<string, string | null>): Promise<boolean> {
-    return this.router.navigate([], { relativeTo: this.route, queryParams: change, queryParamsHandling: 'merge' });
   }
 }

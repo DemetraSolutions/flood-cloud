@@ -18,7 +18,6 @@ import {
   validateTree,
 } from '@angular/forms/signals';
 import { ApiError } from '../../core/api/api-error';
-import { DEFAULT_LANGUAGE } from '../../core/i18n/language';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { TPipe } from '../../core/i18n/t-pipe';
 import { ReferenceApi } from '../../core/reference/reference-api';
@@ -116,7 +115,7 @@ export class AttributeGroupSection {
     failureMessage(this.i18n, this.loaded.error()),
   );
   protected readonly title = computed(() =>
-    textOf(this.current().name, this.i18n.language() ?? DEFAULT_LANGUAGE),
+    textOf(this.current().name, this.i18n.locale()),
   );
   protected readonly formLanguages = computed(() =>
     attributeLanguages(this.current(), this.languages()),
@@ -164,7 +163,7 @@ export class AttributeGroupSection {
   }
 
   protected languageLabel(code: string): string {
-    return languageName(code, this.i18n.language() ?? DEFAULT_LANGUAGE);
+    return languageName(code, this.i18n.locale());
   }
 
   protected rowLabel(index: number): string {

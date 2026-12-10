@@ -105,7 +105,9 @@ describe('EditorLines', () => {
   it('stops offering new lines at the most a document has', () => {
     const { buttons } = render({ lines: Array.from({ length: MAX_LINES }, (_, index) => ({ ...newLine(index), productId: 'p1' })) });
     expect(buttons().filter((text) => text === 'DOCUMENTS.EDITOR.LINE.ADD')).toEqual([]);
-  });
+    // Renders the most lines a document has (500) in jsdom: more than a second alone and several on
+    // a loaded machine, so it gets more than the default 5 s.
+  }, 20_000);
 
   describe('what the server calculated', () => {
     it('shows it under each line, with the tax rate and its nature', () => {

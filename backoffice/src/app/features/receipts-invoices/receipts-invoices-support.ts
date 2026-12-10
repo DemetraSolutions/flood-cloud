@@ -1,6 +1,5 @@
 import { formatDate } from '../../core/i18n/format';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { DEFAULT_LANGUAGE } from '../../core/i18n/language';
 import { DASH, formatAmount, formatQuantity } from '../documents/documents-format';
 import { AnomalyKind, Block, INVOICE_KEYS, InvoiceBucket, InvoiceKey, NumberRange, PlaceReport, VatLine } from './receipts-invoices.types';
 
@@ -103,7 +102,7 @@ export function money(i18n: I18nService, cents: number, currency: string, blankZ
  * @param day The day.
  */
 export function dayText(i18n: I18nService, day: string): string {
-  return formatDate(`${day}T00:00:00Z`, i18n.language() ?? DEFAULT_LANGUAGE, { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+  return formatDate(`${day}T00:00:00Z`, i18n.locale(), { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
 }
 
 /** The dictionary key of the label of a type of invoice. */

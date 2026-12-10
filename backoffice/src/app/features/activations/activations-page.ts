@@ -4,7 +4,6 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { apiErrorMessageKey } from '../../core/api/api-error';
 import { formatNumber } from '../../core/i18n/format';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { DEFAULT_LANGUAGE } from '../../core/i18n/language';
 import { TPipe } from '../../core/i18n/t-pipe';
 import { SessionService } from '../../core/session/session.service';
 import { failureMessage } from '../../shared/forms/form-errors';
@@ -109,14 +108,13 @@ export class ActivationsPage {
     const month = this.month();
     return isMonth(month) ? month : currentMonth();
   });
-  private readonly language = computed(() => this.i18n.language() ?? DEFAULT_LANGUAGE);
 
   /** "Riepilogo per rivenditore: fatture di giugno 2026 (attivazioni di maggio 2026)": the table names its months. */
   protected readonly tableTitle = computed(() => {
     const month = this.selected();
     return this.i18n.t('ACTIVATIONS.TABLE', {
-      invoice: monthLabel(month, this.language()),
-      activity: monthLabel(previousMonth(month), this.language()),
+      invoice: monthLabel(month, this.i18n.locale()),
+      activity: monthLabel(previousMonth(month), this.i18n.locale()),
     });
   });
 
@@ -124,9 +122,9 @@ export class ActivationsPage {
   protected readonly explanation = computed(() => {
     const month = this.selected();
     return this.i18n.t('ACTIVATIONS.EXPLANATION', {
-      invoice: monthLabel(month, this.language()),
-      activity: monthLabel(previousMonth(month), this.language()),
-      month: monthName(month, this.language()),
+      invoice: monthLabel(month, this.i18n.locale()),
+      activity: monthLabel(previousMonth(month), this.i18n.locale()),
+      month: monthName(month, this.i18n.locale()),
       year: yearOf(month),
     });
   });
@@ -198,11 +196,11 @@ export class ActivationsPage {
   }
 
   protected money(cents: number): string {
-    return formatCents(cents, this.language());
+    return formatCents(cents, this.i18n.locale());
   }
 
   protected number(value: number): string {
-    return formatNumber(value, this.language());
+    return formatNumber(value, this.i18n.locale());
   }
 
   protected baseYear(): number {
@@ -245,6 +243,6 @@ export class ActivationsPage {
   }
 
   private actionParams(): { year: number; month: string } {
-    return { year: this.baseYear(), month: monthLabel(this.selected(), this.language()) };
+    return { year: this.baseYear(), month: monthLabel(this.selected(), this.i18n.locale()) };
   }
 }

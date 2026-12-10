@@ -14,7 +14,6 @@ import { apiErrorMessageKey } from '../../core/api/api-error';
 import { Can } from '../../core/auth/can';
 import { formatDate, formatNumber } from '../../core/i18n/format';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { DEFAULT_LANGUAGE } from '../../core/i18n/language';
 import { TPipe } from '../../core/i18n/t-pipe';
 import { ReferenceStore } from '../../core/reference/reference-store';
 import { Button } from '../../shared/ui/button/button';
@@ -102,14 +101,14 @@ export class TobaccoSyncPage {
    * @param iso The ISO date.
    */
   protected when(iso: string): string {
-    return formatDate(iso, this.i18n.language() ?? DEFAULT_LANGUAGE, {
+    return formatDate(iso, this.i18n.locale(), {
       dateStyle: 'medium',
       timeStyle: 'short',
     });
   }
 
   protected number(value: number): string {
-    return formatNumber(value, this.i18n.language() ?? DEFAULT_LANGUAGE);
+    return formatNumber(value, this.i18n.locale());
   }
 
   /** A synchronization was applied: the counts are shown, the lists cached in memory are dropped and the state is read again. */

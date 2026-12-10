@@ -1,6 +1,5 @@
 import { Component, computed, inject } from '@angular/core';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { DEFAULT_LANGUAGE } from '../../core/i18n/language';
 import { TPipe } from '../../core/i18n/t-pipe';
 import { languageName } from '../groups/languages';
 import { KeyedValues } from './keyed-values';
@@ -49,7 +48,7 @@ export class PlaceKiosk {
     { key: 'position', type: 'number', label: this.i18n.t('PLACES.KIOSK.POSITION') },
   ]);
   protected readonly languageLabel = (code: string): string =>
-    `${languageName(code, this.i18n.language() ?? DEFAULT_LANGUAGE)} (${code})`;
+    `${languageName(code, this.i18n.locale())} (${code})`;
 
   constructor() {
     this.state.need('categories');

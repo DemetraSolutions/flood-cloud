@@ -90,9 +90,9 @@
   [message]="'CONTACT_GROUPS.LEAVE.MESSAGE' | t"
   [confirmLabel]="'CONTACT_GROUPS.LEAVE.CONFIRM' | t"
   [danger]="true"
-  [open]="leaveOpen()"
-  (openChange)="onLeaveClosed()"
-  (confirmed)="onLeave()"
+  [open]="leave.open()"
+  (openChange)="leave.dismiss()"
+  (confirmed)="leave.confirm()"
 />
 <fc-confirm-dialog
   [heading]="'CONTACT_GROUPS.DELETE.TITLE' | t"

@@ -62,6 +62,8 @@ import { EditorPayments } from './editor-payments';
 import { EDITOR_RULES, EditorRules, INVOICE_DOCUMENT_TYPES } from './editor-rules';
 import { EditorSummary, SummaryProblem } from './editor-summary';
 import { DocumentPreview, GroupTaxRate, WarehouseRuleRef } from './editor.types';
+import { groupLookup } from '../../../core/reference/group-lookup';
+import { createLeaveConfirmation } from '../../../shared/util/leave-confirmation';
 
 /** Pause after the last change of the form before the preview is asked (milliseconds). */
 export const PREVIEW_DEBOUNCE_MS = 400;
@@ -269,10 +271,10 @@ export class DocumentEditor {
   // ---- Reference data --------------------------------------------------------------------------
 
   private readonly clockDay = dayOf(this.clock.nowSeconds());
-  private readonly currencies = httpResource<ApiData<{ code: string }[]>>(() => `/v1/groups/${encodeURIComponent(this.groupId())}/lookup/currencies`);
+  private readonly currencies = groupLookup<{ code: string }>('currencies', () => this.groupId());
   protected readonly currency = computed(() => (this.currencies.hasValue() ? (this.currencies.value().data[0]?.code ?? 'EUR') : 'EUR'));
-  private readonly taxesRead = httpResource<ApiData<GroupTaxRate[]>>(() =>
-    this.session.can('products:read') || this.session.can('groups:read') ? `/v1/groups/${encodeURIComponent(this.groupId())}/lookup/taxes` : undefined,
+  private readonly taxesRead = groupLookup<GroupTaxRate>('taxes', () =>
+    this.session.can('products:read') || this.session.can('groups:read') ? this.groupId() : undefined,
   );
   private readonly taxes = computed(() => (this.taxesRead.hasValue() ? this.taxesRead.value().data : []));
   protected readonly taxOptions = computed<SelectOption[]>(() =>
@@ -510,8 +512,7 @@ export class DocumentEditor {
   protected readonly stale = signal(false);
   /** Whether the form differs from where it started. */
   protected readonly unsaved = computed(() => !this.saved() && JSON.stringify(this.model()) !== JSON.stringify(this.initial()));
-  protected readonly leaveOpen = signal(false);
-  private pendingLeave: ((leave: boolean) => void) | null = null;
+  protected readonly leave = createLeaveConfirmation();
 
   constructor() {
     // The preview follows the form, after a pause in the typing: a timer is the one effect here, it derives no state.
@@ -538,25 +539,7 @@ export class DocumentEditor {
     if (!this.canWrite() || !this.unsaved()) {
       return true;
     }
-    this.leaveOpen.set(true);
-    return new Promise<boolean>((resolve) => {
-      this.pendingLeave = resolve;
-    });
-  }
-
-  protected onLeave(): void {
-    this.settle(true);
-    this.leaveOpen.set(false);
-  }
-
-  protected onLeaveClosed(): void {
-    this.leaveOpen.set(false);
-    this.settle(false);
-  }
-
-  private settle(leave: boolean): void {
-    this.pendingLeave?.(leave);
-    this.pendingLeave = null;
+    return this.leave.ask();
   }
 
   // ---- Changes of the form ---------------------------------------------------------------------

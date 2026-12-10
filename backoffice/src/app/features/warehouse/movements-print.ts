@@ -1,7 +1,6 @@
-import { httpResource } from '@angular/common/http';
 import { Component, computed, inject, input, linkedSignal, resource, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { ApiData, ApiPage } from '../../core/api/api.types';
+import { ApiPage } from '../../core/api/api.types';
 import { apiErrorMessageKey } from '../../core/api/api-error';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { TPipe } from '../../core/i18n/t-pipe';
@@ -24,6 +23,7 @@ import { scopeNames } from './stock-scope';
 import { WarehouseApi } from './warehouse-api';
 import { documentText, formatDateTime } from './warehouse-format';
 import { lineName, MovementDetail, MovementLine, originKey, ruleLabel, typeKey, typeTone, warehouseRoute } from './warehouse.types';
+import { groupLookup } from '../../core/reference/group-lookup';
 
 /** The movements the printout reads in a page (each carries all its lines). */
 export const PRINT_PAGE_SIZE = 50;
@@ -142,7 +142,7 @@ export class MovementsPrint {
   protected readonly productSearch = computed<((text: string) => Promise<readonly SearchOption[]>) | null>(() =>
     this.canReadProducts() ? async (text) => (await this.reference.lookup(this.groupId(), 'products', { q: text, limit: 25 })).data.map((item) => ({ value: item.id, label: item.name })) : null,
   );
-  private readonly currencies = httpResource<ApiData<{ code: string }[]>>(() => `/v1/groups/${encodeURIComponent(this.groupId())}/lookup/currencies`);
+  private readonly currencies = groupLookup<{ code: string }>('currencies', () => this.groupId());
   protected readonly currency = computed(() => (this.currencies.hasValue() ? (this.currencies.value().data[0]?.code ?? 'EUR') : 'EUR'));
   protected readonly dash = DASH;
 

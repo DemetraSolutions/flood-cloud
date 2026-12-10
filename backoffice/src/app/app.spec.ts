@@ -1,6 +1,7 @@
 import { GroupContext } from './core/groups/group-context';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { Provider } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
@@ -9,16 +10,18 @@ import { fakeCompany } from '../testing/companies';
 import { fakePlace } from '../testing/places';
 import { fakeFeatureFlags, fakeGroup } from '../testing/groups';
 import { signIn } from '../testing/session';
+import { fakeChartRuntime } from '../testing/stats';
 import { App } from './app';
 import { StartupState } from './core/startup/startup-state';
 import { routes } from './app.routes';
 
-function setup() {
+function setup(extraProviders: readonly Provider[] = []) {
   TestBed.configureTestingModule({
     providers: [
       provideHttpClient(),
       provideHttpClientTesting(),
       provideRouter(routes, withComponentInputBinding()),
+      ...extraProviders,
     ],
   });
 }
@@ -95,7 +98,9 @@ describe('routes', () => {
   });
 
   it('keeps a group administrator who reads the statistics on the home page, which shows the dashboard', async () => {
-    setup();
+    // The dashboard draws charts: with the real loader the chart library would arrive after the
+    // test and fail on what jsdom lacks, so the charts get their doubles.
+    setup([fakeChartRuntime().provider]);
     sessionStorage.clear();
     signIn({ role: 'SA', permissions: ['stats:read'] });
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);

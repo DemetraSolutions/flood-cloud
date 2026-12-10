@@ -31,6 +31,7 @@ import { StatsMeta, StatsResponse, StatsResult, StatsRow } from '../app/features
 import { STATS_PARALLEL_READS } from '../app/features/stats/stats-request-gate';
 import { API, backend, provideApiTesting } from './api';
 import { signIn } from './session';
+import { withGroupLookups } from './reference';
 
 /** Group of the statistics tests. */
 export const STATS_GROUP = '665f1c2e9b1d4a0012ab34a1';
@@ -214,10 +215,10 @@ export async function openStats(
       {
         provide: ReferenceStore,
         useValue: {
-          page: async () => ({
+          page: withGroupLookups(async () => ({
             data: [{ id: '665f1c2e9b1d4a0012ab3421', name: 'Bar Roma' }],
             page: { limit: 100, next: null },
-          }),
+          })),
         },
       },
       provideRouter([statsRoute()], withComponentInputBinding()),

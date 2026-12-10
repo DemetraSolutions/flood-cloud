@@ -23,6 +23,7 @@ import { Sales } from './sales/sales';
 import { StatsShell } from './stats-shell';
 import { Tgm } from './tgm/tgm';
 import { TimeSlots } from './time-slots/time-slots';
+import { withGroupLookups } from '../../../testing/reference';
 
 const GROUP = '665f1c2e9b1d4a0012ab34a1';
 const STATS = 'groups/:groupId/stats';
@@ -66,7 +67,7 @@ function configure(permissions: string[], extra: Provider[] = []) {
       fakeChartRuntime().provider,
       {
         provide: ReferenceStore,
-        useValue: { page: async () => ({ data: [], page: { limit: 100, next: null } }) },
+        useValue: { page: withGroupLookups(async () => ({ data: [], page: { limit: 100, next: null } }) )},
       },
       provideRouter([
         statsRoute(),

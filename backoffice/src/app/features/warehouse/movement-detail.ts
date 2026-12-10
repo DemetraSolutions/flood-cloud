@@ -22,6 +22,7 @@ import { MovementCancelDialog } from './movement-cancel-dialog';
 import { WarehouseApi } from './warehouse-api';
 import { documentText, formatDateTime } from './warehouse-format';
 import { canCancel, lineName, MovementDetail, MovementLine, MovementRow, operationKindOf, originKey, ruleLabel, typeKey, typeTone, warehouseRoute } from './warehouse.types';
+import { groupLookup } from '../../core/reference/group-lookup';
 
 /** A link to another page: the text and where it goes. */
 export interface LinkView {
@@ -55,7 +56,7 @@ export class MovementDetailPage {
 
   protected readonly listRoute = computed(() => warehouseRoute(this.groupId(), 'movements'));
   protected readonly read = httpResource<ApiData<MovementDetail>>(() => `${this.api.movementsUrl(this.groupId())}/${encodeURIComponent(this.movementId())}`);
-  private readonly currencies = httpResource<ApiData<{ code: string }[]>>(() => `/v1/groups/${encodeURIComponent(this.groupId())}/lookup/currencies`);
+  private readonly currencies = groupLookup<{ code: string }>('currencies', () => this.groupId());
 
   protected readonly detail = computed(() => (this.read.hasValue() ? this.read.value().data : null));
   protected readonly etag = computed(() => (this.read.hasValue() ? (this.read.headers()?.get('ETag') ?? null) : null));

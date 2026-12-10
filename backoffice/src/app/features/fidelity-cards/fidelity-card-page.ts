@@ -25,7 +25,6 @@ import { ApiError, apiErrorMessageKey } from '../../core/api/api-error';
 import { issueMessageKey } from '../../core/api/field-issues';
 import { formatDate, formatMoney, formatNumber } from '../../core/i18n/format';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { DEFAULT_LANGUAGE } from '../../core/i18n/language';
 import { TPipe } from '../../core/i18n/t-pipe';
 import { SessionService } from '../../core/session/session.service';
 import {
@@ -73,6 +72,8 @@ import {
   toModel,
 } from './fidelity-card-model';
 import { FIDELITY_CARD_LIMITS, FidelityCard, fidelityCardRoute } from './fidelity-card.types';
+import { groupLookup } from '../../core/reference/group-lookup';
+import { createLeaveConfirmation } from '../../shared/util/leave-confirmation';
 
 /** Fewest characters that start the search of a customer. */
 export const CUSTOMER_SEARCH_MIN_CHARS = 3;
@@ -177,9 +178,7 @@ export class FidelityCardPage {
   private readonly collectionsResource = httpResource<ApiData<PointsCollection[]>>(
     () => `/v1/groups/${encodeURIComponent(this.groupId())}/fidelity/points-collections`,
   );
-  private readonly currencies = httpResource<ApiData<{ code: string }[]>>(
-    () => `/v1/groups/${encodeURIComponent(this.groupId())}/lookup/currencies`,
-  );
+  private readonly currencies = groupLookup<{ code: string }>('currencies', () => this.groupId());
   private readonly types = computed(() =>
     this.typesResource.hasValue() ? this.typesResource.value().data : [],
   );
@@ -194,7 +193,6 @@ export class FidelityCardPage {
   protected readonly currency = computed(() =>
     this.currencies.hasValue() ? (this.currencies.value().data[0]?.code ?? 'EUR') : 'EUR',
   );
-  private readonly language = computed(() => this.i18n.language() ?? DEFAULT_LANGUAGE);
 
   protected readonly model = linkedSignal<CardModel>(() => toModel(this.item()));
   private readonly base = computed(() => toModel(this.item()));
@@ -255,14 +253,14 @@ export class FidelityCardPage {
     const balance = this.figures()?.balance;
     return balance === null || balance === undefined
       ? ''
-      : formatMoney(Math.round(balance * 100), this.currency(), this.language());
+      : formatMoney(Math.round(balance * 100), this.currency(), this.i18n.locale());
   });
   protected readonly pointsRows = computed(() =>
     // Read only in the template of a card that exists, which has its figures.
     this.figures()!.points.map((points) => ({
       ...points,
       name: points.name ?? this.i18n.t('FIDELITY_CARDS.COLLECTION_GONE'),
-      text: formatNumber(points.points, this.language(), { maximumFractionDigits: 0 }),
+      text: formatNumber(points.points, this.i18n.locale(), { maximumFractionDigits: 0 }),
     })),
   );
   /** The collections of the type of the card, which the adjustment can move. */
@@ -313,8 +311,7 @@ export class FidelityCardPage {
   );
 
   // Leaving with unsaved changes.
-  protected readonly leaveOpen = signal(false);
-  private pendingLeave: ((leave: boolean) => void) | null = null;
+  protected readonly leave = createLeaveConfirmation();
 
   /**
    * Asked by the route guard when the user leaves the page: immediate when nothing is unsaved,
@@ -326,21 +323,7 @@ export class FidelityCardPage {
     if (!this.canWrite() || !this.unsaved()) {
       return true;
     }
-    this.leaveOpen.set(true);
-    return new Promise<boolean>((resolve) => {
-      this.pendingLeave = resolve;
-    });
-  }
-
-  protected onLeave(): void {
-    this.settle(true);
-    this.leaveOpen.set(false);
-  }
-
-  /** The dialog was closed without confirming: stay. */
-  protected onLeaveClosed(): void {
-    this.leaveOpen.set(false);
-    this.settle(false);
+    return this.leave.ask();
   }
 
   protected error(field: ReadonlyFieldTree<unknown>): string | null {
@@ -350,7 +333,7 @@ export class FidelityCardPage {
   protected date(value: string | null): string {
     return value === null
       ? ''
-      : formatDate(value, this.language(), { dateStyle: 'medium', timeStyle: 'short' });
+      : formatDate(value, this.i18n.locale(), { dateStyle: 'medium', timeStyle: 'short' });
   }
 
   protected reload(): void {
@@ -556,10 +539,5 @@ export class FidelityCardPage {
       return 'FIDELITY_CARDS.ERROR.KEY_PENDING';
     }
     return null;
-  }
-
-  private settle(leave: boolean): void {
-    this.pendingLeave?.(leave);
-    this.pendingLeave = null;
   }
 }

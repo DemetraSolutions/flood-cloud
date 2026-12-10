@@ -31,6 +31,7 @@ import {
   STATS_GROUP,
   statsStreamText,
 } from './stats';
+import { withGroupLookups } from './reference';
 
 /** Group of the CRM tests. */
 export const CRM_GROUP = STATS_GROUP;
@@ -99,10 +100,10 @@ export async function openCrm(
       {
         provide: ReferenceStore,
         useValue: {
-          page: async () => ({
+          page: withGroupLookups(async () => ({
             data: [{ id: CRM_PLACE, name: 'Bar Roma' }],
             page: { limit: 100, next: null },
-          }),
+          })),
         },
       },
       provideRouter([crmRoute()], withComponentInputBinding()),

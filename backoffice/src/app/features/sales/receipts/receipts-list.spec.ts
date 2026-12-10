@@ -15,6 +15,7 @@ import { ToastService } from '../../../shared/ui/toast/toast.service';
 import { DOCUMENT_KINDS, DocumentKind } from '../../documents/documents.types';
 import { SaleRow } from '../sale.types';
 import { ReceiptsList } from './receipts-list';
+import { mockReferencePages } from '../../../../testing/reference';
 
 const GROUP = '665f1c2e9b1d4a0012ab34a1';
 const COMPANY = '665f1c2e9b1d4a0012ab34c1';
@@ -81,7 +82,7 @@ async function render(url = 'receipts', options: Options = {}) {
   vi.spyOn(TestBed.inject(I18nService), 't').mockImplementation((key, params) =>
     params === undefined ? key : `${key} ${JSON.stringify(params)}`,
   );
-  vi.spyOn(TestBed.inject(ReferenceStore), 'page').mockImplementation((_group, kind) =>
+  mockReferencePages(((_group, kind) =>
     Promise.resolve({
       data:
         kind === 'places'
@@ -94,8 +95,7 @@ async function render(url = 'receipts', options: Options = {}) {
               { id: COMPANY_2, name: 'Azienda Due' },
             ],
       page: { limit: 100, next: null },
-    }),
-  );
+    })) as ReferenceStore['page']);
   const reference = TestBed.inject(ReferenceApi);
   vi.spyOn(reference, 'companyNames').mockImplementation(() => (options.namesFail === true ? Promise.reject(new Error('x')) : Promise.resolve({ [COMPANY]: 'Azienda Uno' })));
   vi.spyOn(reference, 'placeNames').mockResolvedValue({ [BAR]: 'Bar Centrale' });

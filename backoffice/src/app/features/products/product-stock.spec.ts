@@ -54,6 +54,7 @@ async function render(setup: { value?: StockRow[]; quantities?: StockByPlace; co
   const i18n = TestBed.inject(I18nService);
   vi.spyOn(i18n, 't').mockImplementation((key, params) => (params === undefined ? key : `${key} ${JSON.stringify(params)}`));
   vi.spyOn(i18n, 'language').mockReturnValue(setup.language ?? null);
+  vi.spyOn(i18n, 'locale').mockReturnValue((setup.language ?? 'it') as never);
   const fixture = TestBed.createComponent(Host);
   const host = fixture.componentInstance;
   host.value.set(setup.value ?? []);

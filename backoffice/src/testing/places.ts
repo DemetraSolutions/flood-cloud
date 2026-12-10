@@ -15,7 +15,6 @@ import { PlaceGeneral } from '../app/features/places/place-general';
 import { PlaceHours } from '../app/features/places/place-hours';
 import { PlaceIntegrations } from '../app/features/places/place-integrations';
 import { PlaceKiosk } from '../app/features/places/place-kiosk';
-import { leavePlace } from '../app/features/places/place-leave';
 import { PlaceMedia } from '../app/features/places/place-media';
 import { PlaceOther } from '../app/features/places/place-other';
 import { PlacePage } from '../app/features/places/place-page';
@@ -42,6 +41,7 @@ import { API, backend, provideApiTesting, settle } from './api';
 import { COUNTRIES, COMPANY, fakeCompany, GROUP } from './companies';
 import { errorOf, findControl } from './forms';
 import { signIn } from './session';
+import { confirmLeaveGuard } from '../app/shared/util/leave-confirmation';
 
 export { COMPANY, COUNTRIES, GROUP };
 
@@ -542,13 +542,13 @@ export async function renderPlace(
           {
             path: 'groups/:groupId/places/new',
             component: PlacePage,
-            canDeactivate: [leavePlace],
+            canDeactivate: [confirmLeaveGuard],
             children: [{ path: '', component: PlaceGeneral }],
           },
           {
             path: 'groups/:groupId/places/:placeId',
             component: PlacePage,
-            canDeactivate: [leavePlace],
+            canDeactivate: [confirmLeaveGuard],
             children: PLACE_TAB_ROUTES,
           },
           { path: 'groups/:groupId/places', children: [] },

@@ -4,7 +4,6 @@ import { ApiData } from '../../core/api/api.types';
 import { ApiError, apiErrorMessageKey } from '../../core/api/api-error';
 import { formatDate } from '../../core/i18n/format';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { DEFAULT_LANGUAGE } from '../../core/i18n/language';
 import { TPipe } from '../../core/i18n/t-pipe';
 import { SessionService } from '../../core/session/session.service';
 import { failureMessage } from '../../shared/forms/form-errors';
@@ -79,7 +78,7 @@ export class PlaceStoreKey {
 
   /** A date and time as the user reads them. */
   protected when(value: string): string {
-    return formatDate(value, this.i18n.language() ?? DEFAULT_LANGUAGE, {
+    return formatDate(value, this.i18n.locale(), {
       dateStyle: 'medium',
       timeStyle: 'short',
     });

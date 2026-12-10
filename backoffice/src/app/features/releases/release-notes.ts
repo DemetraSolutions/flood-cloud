@@ -1,7 +1,6 @@
 import { Component, computed, inject, input } from '@angular/core';
 import { formatDate } from '../../core/i18n/format';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { DEFAULT_LANGUAGE } from '../../core/i18n/language';
 import { TPipe } from '../../core/i18n/t-pipe';
 import { Icon } from '../../shared/ui/icon/icon';
 import { Release, releaseDownloadUrl } from './releases.data';
@@ -41,7 +40,7 @@ export class ReleaseNotes {
 
   /** Long date of an ISO day (`YYYY-MM-DD`), read as UTC so that it never shifts a day. */
   private format(day: string): string {
-    return formatDate(day, this.i18n.language() ?? DEFAULT_LANGUAGE, {
+    return formatDate(day, this.i18n.locale(), {
       dateStyle: 'long',
       timeZone: 'UTC',
     });

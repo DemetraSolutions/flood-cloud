@@ -1,7 +1,6 @@
 import { booleanAttribute, Component, computed, ElementRef, inject, input, model, signal } from '@angular/core';
 import { issueMessageKey } from '../../core/api/field-issues';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { DEFAULT_LANGUAGE } from '../../core/i18n/language';
 import { TPipe } from '../../core/i18n/t-pipe';
 import { Button } from '../../shared/ui/button/button';
 import { Checkbox } from '../../shared/ui/checkbox/checkbox';
@@ -62,7 +61,7 @@ export class ProductPriceRules {
   protected readonly weekDays = computed(() =>
     WEEK_DAYS.map((day) => ({
       day,
-      name: new Intl.DateTimeFormat(this.i18n.language() ?? DEFAULT_LANGUAGE, { weekday: 'long' }).format(
+      name: new Intl.DateTimeFormat(this.i18n.locale(), { weekday: 'long' }).format(
         new Date(2024, 0, 7 + day),
       ),
     })),

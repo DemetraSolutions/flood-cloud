@@ -2,7 +2,6 @@ import { Component, computed, DestroyRef, inject, input } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { formatDate } from '../../../core/i18n/format';
 import { I18nService } from '../../../core/i18n/i18n.service';
-import { DEFAULT_LANGUAGE } from '../../../core/i18n/language';
 import { TPipe } from '../../../core/i18n/t-pipe';
 import { TabItem, TabList } from '../../../shared/ui/tab-list/tab-list';
 import { StatsFilters } from '../stats-filters';
@@ -46,7 +45,7 @@ export class Dashboard {
   protected readonly view = computed(() => DASHBOARD_VIEWS[this.active()]);
   protected readonly panelId = PANEL;
   protected readonly tabs = computed<TabItem[]>(() => {
-    const language = this.i18n.language() ?? DEFAULT_LANGUAGE;
+    const language = this.i18n.locale();
     const now = new Date();
     const month = (offset: number) =>
       capitalized(

@@ -10,6 +10,7 @@ import { ApiError } from '../api/api-error';
 import { GroupContext } from '../groups/group-context';
 import { SessionService } from '../session/session.service';
 import {
+  GROUP_LOOKUP_KINDS,
   MAX_REMEMBERED_GROUPS,
   REFERENCE_ENDPOINTS,
   ReferenceKind,
@@ -61,6 +62,9 @@ describe('ReferenceStore', () => {
       'suppliers',
       'contact-groups',
       'price-lists',
+      'currencies',
+      'taxes',
+      'languages',
       'email-templates',
     ]);
   });
@@ -403,6 +407,41 @@ describe('ReferenceStore', () => {
       expect(request.request.headers.has('If-None-Match')).toBe(false);
       answer(request, page('Fresh'), 'W/"3"');
       expect(await again).toEqual(page('Fresh'));
+    });
+
+    it.each(GROUP_LOOKUP_KINDS)(
+      'drops only the list when %s, a short list of the group record, answers 403',
+      async (kind) => {
+        const places = store.page(G1, 'places');
+        answer(expectRead(urlOf(G1, 'places')), page('Bar'), 'W/"p"');
+        await places;
+        const list = store.page(G1, kind);
+        answer(expectRead(urlOf(G1, `lookup/${kind}`)), page('Old'), 'W/"1"');
+        await list;
+        store.invalidate(G1, kind);
+
+        const caught = store.page(G1, kind).catch((error: unknown) => error);
+        const refused = expectRead(urlOf(G1, `lookup/${kind}`));
+        expect(refused.request.headers.get('If-None-Match')).toBe('W/"1"');
+        fail(refused, 403, 'FORBIDDEN');
+        expect(((await caught) as ApiError).status).toBe(403);
+
+        // The other lists of the group are still served from memory.
+        expect(await store.page(G1, 'places')).toEqual(page('Bar'));
+        const again = store.page(G1, kind);
+        const request = expectRead(urlOf(G1, `lookup/${kind}`));
+        expect(request.request.headers.has('If-None-Match')).toBe(false);
+        answer(request, page('Fresh'), 'W/"2"');
+        expect(await again).toEqual(page('Fresh'));
+      },
+    );
+
+    it('has nothing to drop when a short list answers 403 after the sign-out', async () => {
+      const caught = store.page(G1, 'currencies').catch((error: unknown) => error);
+      const request = expectRead(urlOf(G1, 'lookup/currencies'));
+      store.clear();
+      fail(request, 403, 'FORBIDDEN');
+      expect(((await caught) as ApiError).status).toBe(403);
     });
 
     it('drops the data of a group that is not the current one when it answers 404', async () => {

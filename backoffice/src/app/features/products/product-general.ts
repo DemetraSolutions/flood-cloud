@@ -2,7 +2,6 @@ import { Component, computed, inject, input } from '@angular/core';
 import { FieldTree, FormField, ReadonlyFieldTree } from '@angular/forms/signals';
 import { fieldErrorMessage } from '../../shared/forms/form-errors';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { DEFAULT_LANGUAGE } from '../../core/i18n/language';
 import { TPipe } from '../../core/i18n/t-pipe';
 import { Checkbox } from '../../shared/ui/checkbox/checkbox';
 import { Select, SelectOption } from '../../shared/ui/select/select';
@@ -76,7 +75,7 @@ export class ProductGeneral {
   /** Label of a text control: the field and the language it is in. */
   protected languageLabel(field: string, code: string): string {
     return this.i18n.t(`PRODUCTS.FIELD.${field}_IN`, {
-      language: languageName(code, this.i18n.language() ?? DEFAULT_LANGUAGE),
+      language: languageName(code, this.i18n.locale()),
     });
   }
 

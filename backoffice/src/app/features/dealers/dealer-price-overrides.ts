@@ -12,7 +12,6 @@ import {
 import { apiErrorMessageKey } from '../../core/api/api-error';
 import { formatMoney } from '../../core/i18n/format';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { DEFAULT_LANGUAGE } from '../../core/i18n/language';
 import { TPipe } from '../../core/i18n/t-pipe';
 import { fieldErrorMessage, focusFirstError } from '../../shared/forms/form-errors';
 import { Button } from '../../shared/ui/button/button';
@@ -209,6 +208,6 @@ export class DealerPriceOverrides {
   }
 
   private money(cents: number): string {
-    return formatMoney(cents, 'EUR', this.i18n.language() ?? DEFAULT_LANGUAGE);
+    return formatMoney(cents, 'EUR', this.i18n.locale());
   }
 }

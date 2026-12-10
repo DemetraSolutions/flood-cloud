@@ -1,4 +1,3 @@
-import { httpResource } from '@angular/common/http';
 import {
   afterNextRender,
   Component,
@@ -12,11 +11,9 @@ import {
 } from '@angular/core';
 import { disabled, form, FormField, ReadonlyFieldTree, submit, TreeValidationResult, validate } from '@angular/forms/signals';
 import { Router, RouterLink } from '@angular/router';
-import { ApiData } from '../../core/api/api.types';
 import { ApiError, apiErrorMessageKey } from '../../core/api/api-error';
 import { formatDate } from '../../core/i18n/format';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { DEFAULT_LANGUAGE } from '../../core/i18n/language';
 import { TPipe } from '../../core/i18n/t-pipe';
 import { ReferenceStore } from '../../core/reference/reference-store';
 import { SessionService } from '../../core/session/session.service';
@@ -50,6 +47,8 @@ import { apiErrorOf } from '../profile/sessions';
 import { ContactGroupApi } from './contact-group-api';
 import { ContactGroupModel, createBody, patchBody, toModel } from './contact-group-model';
 import { CONTACT_GROUP_LIMITS, ContactGroup, contactGroupRoute } from './contact-group.types';
+import { groupLookup } from '../../core/reference/group-lookup';
+import { createLeaveConfirmation } from '../../shared/util/leave-confirmation';
 
 /**
  * One group of contacts (`/groups/:groupId/contact-groups/:contactGroupId`, or `new`): its name,
@@ -119,9 +118,7 @@ export class ContactGroupPage {
     return this.i18n.t(error === null ? 'ERRORS.GENERIC.MESSAGE' : apiErrorMessageKey(error));
   });
 
-  private readonly priceListsResource = httpResource<ApiData<{ id: string; name: string; enabled: boolean }[]>>(
-    () => `/v1/groups/${encodeURIComponent(this.groupId())}/lookup/price-lists`,
-  );
+  private readonly priceListsResource = groupLookup<{ id: string; name: string; enabled: boolean }>('price-lists', () => this.groupId());
   protected readonly priceListOptions = computed<SelectOption[]>(() =>
     withCurrent(
       (this.priceListsResource.hasValue() ? this.priceListsResource.value().data : [])
@@ -176,8 +173,7 @@ export class ContactGroupPage {
   protected readonly blocked = signal<readonly ReferenceKind[] | null>(null);
 
   // Leaving with unsaved changes.
-  protected readonly leaveOpen = signal(false);
-  private pendingLeave: ((leave: boolean) => void) | null = null;
+  protected readonly leave = createLeaveConfirmation();
 
   /**
    * Asked by the route guard when the user leaves the page: immediate when nothing is unsaved,
@@ -189,21 +185,7 @@ export class ContactGroupPage {
     if (!this.canWrite() || !this.unsaved()) {
       return true;
     }
-    this.leaveOpen.set(true);
-    return new Promise<boolean>((resolve) => {
-      this.pendingLeave = resolve;
-    });
-  }
-
-  protected onLeave(): void {
-    this.settle(true);
-    this.leaveOpen.set(false);
-  }
-
-  /** The dialog was closed without confirming: stay. */
-  protected onLeaveClosed(): void {
-    this.leaveOpen.set(false);
-    this.settle(false);
+    return this.leave.ask();
   }
 
   protected error(field: ReadonlyFieldTree<unknown>): string | null {
@@ -211,7 +193,7 @@ export class ContactGroupPage {
   }
 
   protected date(value: string | null): string {
-    return value === null ? '' : formatDate(value, this.i18n.language() ?? DEFAULT_LANGUAGE, { dateStyle: 'medium', timeStyle: 'short' });
+    return value === null ? '' : formatDate(value, this.i18n.locale(), { dateStyle: 'medium', timeStyle: 'short' });
   }
 
   protected reload(): void {
@@ -300,10 +282,5 @@ export class ContactGroupPage {
       this.stale.set(true);
     }
     return undefined;
-  }
-
-  private settle(leave: boolean): void {
-    this.pendingLeave?.(leave);
-    this.pendingLeave = null;
   }
 }

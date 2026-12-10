@@ -1,13 +1,12 @@
 import { LinkButton } from '../../shared/ui/button/link-button';
 import { httpResource } from '@angular/common/http';
-import { Component, computed, inject, input, linkedSignal, signal } from '@angular/core';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { Component, computed, inject, input, linkedSignal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { ApiData, ApiPage } from '../../core/api/api.types';
 import { apiErrorMessageKey } from '../../core/api/api-error';
 import { Can } from '../../core/auth/can';
 import { formatDate, formatMoney, formatNumber } from '../../core/i18n/format';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { DEFAULT_LANGUAGE } from '../../core/i18n/language';
 import { TPipe } from '../../core/i18n/t-pipe';
 import { SessionService } from '../../core/session/session.service';
 import { CursorPaginator } from '../../shared/ui/cursor-paginator/cursor-paginator';
@@ -25,6 +24,8 @@ import { CardType } from '../groups/catalogs/catalog.types';
 import { apiErrorOf } from '../profile/sessions';
 import { FidelityCardApi } from './fidelity-card-api';
 import { FidelityCardRow, fidelityCardRoute } from './fidelity-card.types';
+import { groupLookup } from '../../core/reference/group-lookup';
+import { createListNavigation, sortParam, tableSortOf } from '../../shared/util/list-navigation';
 
 const PAGE_SIZES = [10, 25, 50, 100];
 const DEFAULT_LIMIT = 25;
@@ -58,8 +59,6 @@ const OBJECT_ID = /^[0-9a-f]{24}$/;
   styleUrl: './fidelity-card-list.css',
 })
 export class FidelityCardList {
-  private readonly router = inject(Router);
-  private readonly route = inject(ActivatedRoute);
   private readonly api = inject(FidelityCardApi);
   private readonly session = inject(SessionService);
   private readonly debouncer = createDebouncer();
@@ -78,12 +77,7 @@ export class FidelityCardList {
     const value = this.sort() ?? '';
     return SORT_KEYS.some((key) => value === key || value === `-${key}`) ? value : DEFAULT_SORT;
   });
-  protected readonly tableSort = computed<TableSort>(() => {
-    const value = this.sortValue();
-    return value.startsWith('-')
-      ? { key: value.slice(1), direction: 'desc' }
-      : { key: value, direction: 'asc' };
-  });
+  protected readonly tableSort = computed<TableSort>(() => tableSortOf(this.sortValue()));
   protected readonly pageSize = computed(() => {
     const value = Number(this.limit());
     return PAGE_SIZES.includes(value) ? value : DEFAULT_LIMIT;
@@ -95,7 +89,7 @@ export class FidelityCardList {
     this.enabled() === 'true' || this.enabled() === 'false' ? (this.enabled() as string) : '',
   );
   protected readonly searchText = linkedSignal(() => this.q() ?? '');
-  protected readonly cursorStack = signal<readonly (string | null)[]>([]);
+  protected readonly listNav = createListNavigation(() => this.cursor());
   /** The user may open contacts: without it the customers are only names. */
   protected readonly canReadContacts = computed(() => this.session.can('contacts:read'));
   protected readonly newRoute = computed(() => fidelityCardRoute(this.groupId(), null));
@@ -127,9 +121,7 @@ export class FidelityCardList {
   private readonly types = computed(() =>
     this.typesResource.hasValue() ? this.typesResource.value().data : [],
   );
-  private readonly currencies = httpResource<ApiData<{ code: string }[]>>(
-    () => `/v1/groups/${encodeURIComponent(this.groupId())}/lookup/currencies`,
-  );
+  private readonly currencies = groupLookup<{ code: string }>('currencies', () => this.groupId());
   private readonly currency = computed(() =>
     this.currencies.hasValue() ? (this.currencies.value().data[0]?.code ?? 'EUR') : 'EUR',
   );
@@ -157,7 +149,6 @@ export class FidelityCardList {
     }
     return this.i18n.t(error === null ? 'ERRORS.GENERIC.MESSAGE' : apiErrorMessageKey(error));
   });
-  private readonly language = computed(() => this.i18n.language() ?? DEFAULT_LANGUAGE);
   private readonly none = computed(() => this.i18n.t('FIDELITY_CARDS.LIST.NONE'));
 
   protected readonly columns = computed<TableColumn<FidelityCardRow>[]>(() => {
@@ -191,7 +182,7 @@ export class FidelityCardList {
         header: col('CREATED'),
         sortable: true,
         hideNarrow: true,
-        cell: (row) => (row.createdAt === null ? '' : formatDate(row.createdAt, this.language())),
+        cell: (row) => (row.createdAt === null ? '' : formatDate(row.createdAt, this.i18n.locale())),
       },
       { key: 'enabled', header: col('STATE') },
     ];
@@ -216,7 +207,7 @@ export class FidelityCardList {
     const prepaid =
       this.types().find((type) => type.id === row.cardType?.id)?.prepaid.enabled === true;
     return prepaid && row.balance !== null
-      ? formatMoney(Math.round(row.balance * 100), this.currency(), this.language())
+      ? formatMoney(Math.round(row.balance * 100), this.currency(), this.i18n.locale())
       : this.none();
   }
 
@@ -225,7 +216,7 @@ export class FidelityCardList {
     const collects =
       this.types().find((type) => type.id === row.cardType?.id)?.pointsCollect.enabled === true;
     return collects
-      ? formatNumber(row.totalPoints, this.language(), { maximumFractionDigits: 0 })
+      ? formatNumber(row.totalPoints, this.i18n.locale(), { maximumFractionDigits: 0 })
       : this.none();
   }
 
@@ -235,46 +226,22 @@ export class FidelityCardList {
 
   protected onSearch(text: string): void {
     this.searchText.set(text);
-    this.debouncer.schedule(() => this.change({ q: text.trim() === '' ? null : text.trim() }));
+    this.debouncer.schedule(() => void this.listNav.change({ q: text.trim() === '' ? null : text.trim() }));
   }
 
   protected onType(value: string): void {
-    this.change({ cardTypeId: value === '' ? null : value });
+    void this.listNav.change({ cardTypeId: value === '' ? null : value });
   }
 
   protected onState(value: string): void {
-    this.change({ enabled: value === '' ? null : value });
+    void this.listNav.change({ enabled: value === '' ? null : value });
   }
 
   protected onSort(sort: TableSort): void {
-    this.change({ sort: sort.direction === 'desc' ? `-${sort.key}` : sort.key });
+    void this.listNav.change({ sort: sortParam(sort) });
   }
 
   protected onLimit(limit: number): void {
-    this.change({ limit: String(limit) });
-  }
-
-  protected onNext(cursor: string): void {
-    this.cursorStack.update((stack) => [...stack, this.cursor() ?? null]);
-    void this.navigate({ cursor });
-  }
-
-  protected onPrevious(): void {
-    const stack = this.cursorStack();
-    this.cursorStack.set(stack.slice(0, -1));
-    void this.navigate({ cursor: stack[stack.length - 1] });
-  }
-
-  private change(change: Record<string, string | null>): void {
-    this.cursorStack.set([]);
-    void this.navigate({ ...change, cursor: null });
-  }
-
-  private navigate(change: Record<string, string | null | undefined>): Promise<boolean> {
-    return this.router.navigate([], {
-      relativeTo: this.route,
-      queryParams: change,
-      queryParamsHandling: 'merge',
-    });
+    void this.listNav.change({ limit: String(limit) });
   }
 }

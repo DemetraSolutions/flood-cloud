@@ -49,7 +49,11 @@ async function open(
       ...provideApiTesting(),
       {
         provide: I18nService,
-        useValue: { language: lang.asReadonly(), t: (key: string) => `[${key}]` },
+        useValue: {
+          language: lang.asReadonly(),
+          locale: () => lang() ?? 'it',
+          t: (key: string) => `[${key}]`,
+        },
       },
       provideRouter([{ path, component: Host, children: [{ path: '', component: Leaf }] }]),
     ],

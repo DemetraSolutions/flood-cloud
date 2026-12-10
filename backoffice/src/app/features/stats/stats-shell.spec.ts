@@ -12,6 +12,7 @@ import { ReferenceStore } from '../../core/reference/reference-store';
 import { StatsFilters } from './stats-filters';
 import { StatsFormat } from './stats-format';
 import { StatsShell } from './stats-shell';
+import { withGroupLookups } from '../../../testing/reference';
 
 const GROUP = '665f1c2e9b1d4a0012ab34a1';
 
@@ -31,7 +32,7 @@ async function render(
       ...provideApiTesting(),
       {
         provide: ReferenceStore,
-        useValue: { page: async () => ({ data: [], page: { limit: 100, next: null } }) },
+        useValue: { page: withGroupLookups(async () => ({ data: [], page: { limit: 100, next: null } }) )},
       },
       provideRouter([
         {

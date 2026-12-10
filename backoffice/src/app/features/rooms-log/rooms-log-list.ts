@@ -1,6 +1,5 @@
 import { HttpClient, httpResource } from '@angular/common/http';
 import { Component, computed, inject, input, linkedSignal, resource, signal } from '@angular/core';
-import { ActivatedRoute, Router } from '@angular/router';
 import { ApiData, ApiPage } from '../../core/api/api.types';
 import { ApiError } from '../../core/api/api-error';
 import { I18nService } from '../../core/i18n/i18n.service';
@@ -47,6 +46,8 @@ import {
   ROOMS_LOG_PAGE_SIZES,
   RoomsLogRow,
 } from './rooms-log.types';
+import { groupLookup } from '../../core/reference/group-lookup';
+import { createListNavigation } from '../../shared/util/list-navigation';
 
 const OBJECT_ID = /^[0-9a-f]{24}$/;
 /** Ids of a room and of a table as the points of sale write them (a table may have a subtable suffix). */
@@ -82,8 +83,6 @@ type QueryChange = Record<string, string | null>;
   styleUrl: './rooms-log-list.css',
 })
 export class RoomsLogList {
-  private readonly router = inject(Router);
-  private readonly route = inject(ActivatedRoute);
   private readonly http = inject(HttpClient);
   private readonly api = inject(RoomsLogApi);
   private readonly store = inject(ReferenceStore);
@@ -145,10 +144,10 @@ export class RoomsLogList {
     return (ROOMS_LOG_PAGE_SIZES as readonly number[]).includes(value) ? value : DEFAULT_LIMIT;
   });
   /** Cursors of the pages already visited; another group starts again from the first page. */
-  protected readonly cursorStack = linkedSignal<string, readonly (string | null)[]>({
-    source: this.groupId,
-    computation: () => [],
-  });
+  protected readonly listNav = createListNavigation(
+    () => this.cursor(),
+    () => this.groupId(),
+  );
 
   /** The filters the list and the export share (the period and only the valid ones of the URL). */
   private readonly filters = computed(() => {
@@ -184,9 +183,7 @@ export class RoomsLogList {
     }
     return { url: this.api.baseUrl(this.groupId()), params };
   });
-  private readonly currencies = httpResource<ApiData<{ code: string }[]>>(
-    () => `/v1/groups/${encodeURIComponent(this.groupId())}/lookup/currencies`,
-  );
+  private readonly currencies = groupLookup<{ code: string }>('currencies', () => this.groupId());
   /** The place chosen as a filter: its rooms and tables are read from it. */
   private readonly place = httpResource<ApiData<PlaceRoomsLookup>>(() =>
     this.placeValue() === ''
@@ -368,8 +365,7 @@ export class RoomsLogList {
   }
 
   protected onFilter(change: QueryChange): void {
-    this.cursorStack.set([]);
-    void this.navigate({ ...change, cursor: null });
+    void this.listNav.change(change);
   }
 
   protected onCompany(value: string): void {
@@ -399,17 +395,6 @@ export class RoomsLogList {
     this.onFilter({ limit: String(limit) });
   }
 
-  protected onNext(cursor: string): void {
-    this.cursorStack.update((stack) => [...stack, this.cursor() ?? null]);
-    void this.navigate({ cursor });
-  }
-
-  protected onPrevious(): void {
-    const stack = this.cursorStack();
-    this.cursorStack.set(stack.slice(0, -1));
-    void this.navigate({ cursor: stack[stack.length - 1] });
-  }
-
   /** Downloads the CSV with the filters of the list (never the page or the cursor). */
   protected async download(): Promise<void> {
     this.downloading.set(true);
@@ -426,13 +411,5 @@ export class RoomsLogList {
     } finally {
       this.downloading.set(false);
     }
-  }
-
-  private navigate(change: QueryChange): Promise<boolean> {
-    return this.router.navigate([], {
-      relativeTo: this.route,
-      queryParams: change,
-      queryParamsHandling: 'merge',
-    });
   }
 }

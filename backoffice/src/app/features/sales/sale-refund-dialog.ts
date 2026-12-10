@@ -3,7 +3,6 @@ import { issueMessageKey } from '../../core/api/field-issues';
 import { formatNumber } from '../../core/i18n/format';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { SessionService } from '../../core/session/session.service';
-import { DEFAULT_LANGUAGE } from '../../core/i18n/language';
 import { TPipe } from '../../core/i18n/t-pipe';
 import { Button } from '../../shared/ui/button/button';
 import { Dialog } from '../../shared/ui/dialog/dialog';
@@ -136,7 +135,7 @@ export class SaleRefundDialog {
 
   /** A quantity as the hint of a line shows it. */
   protected quantity(value: number): string {
-    return formatNumber(value, this.i18n.language() ?? DEFAULT_LANGUAGE, { maximumFractionDigits: 3 });
+    return formatNumber(value, this.i18n.locale(), { maximumFractionDigits: 3 });
   }
 
   protected setQuantity(index: number, text: string): void {

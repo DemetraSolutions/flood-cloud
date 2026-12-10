@@ -1,10 +1,9 @@
 import { httpResource } from '@angular/common/http';
 import { Component, computed, inject, input, signal } from '@angular/core';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { RouterLink } from '@angular/router';
 import { ApiError, apiErrorMessageKey } from '../../core/api/api-error';
 import { formatDate, formatNumber } from '../../core/i18n/format';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { DEFAULT_LANGUAGE } from '../../core/i18n/language';
 import { TPipe } from '../../core/i18n/t-pipe';
 import { Button } from '../../shared/ui/button/button';
 import { CursorPaginator } from '../../shared/ui/cursor-paginator/cursor-paginator';
@@ -35,6 +34,7 @@ import {
   yearOf,
 } from './activations.types';
 import { LinkButton } from '../../shared/ui/button/link-button';
+import { createListNavigation } from '../../shared/util/list-navigation';
 
 /** Page sizes offered by the paginator. */
 export const STATEMENT_PAGE_SIZES = [10, 25, 50, 100] as const;
@@ -52,8 +52,6 @@ const EMPTY_STATEMENT: StatementResponse = {
 /** Shown for a missing value. */
 const DASH = '—';
 
-/** Query parameters of the page as kept in the URL (`null` removes one). */
-type QueryChange = Record<string, string | null>;
 
 /**
  * The statement of a dealer for an invoice month (`/activations/:dealerId`): two tabs, the
@@ -81,8 +79,6 @@ type QueryChange = Record<string, string | null>;
   styleUrl: './statement-page.css',
 })
 export class StatementPage {
-  private readonly router = inject(Router);
-  private readonly route = inject(ActivatedRoute);
   private readonly api = inject(ActivationsApi);
   protected readonly i18n = inject(I18nService);
 
@@ -106,8 +102,7 @@ export class StatementPage {
     const value = Number(this.limit());
     return (STATEMENT_PAGE_SIZES as readonly number[]).includes(value) ? value : DEFAULT_LIMIT;
   });
-  private readonly language = computed(() => this.i18n.language() ?? DEFAULT_LANGUAGE);
-  protected readonly cursorStack = signal<readonly (string | null)[]>([]);
+  protected readonly listNav = createListNavigation(() => this.cursor());
   protected readonly pageSizes = STATEMENT_PAGE_SIZES;
 
   protected readonly tabs = computed<TabItem[]>(() =>
@@ -121,14 +116,14 @@ export class StatementPage {
     const month = this.selected();
     return this.active() === 'activations'
       ? this.i18n.t('ACTIVATIONS.STATEMENT.INTRO.ACTIVATIONS', {
-          activity: monthLabel(previousMonth(month), this.language()),
+          activity: monthLabel(previousMonth(month), this.i18n.locale()),
         })
       : this.i18n.t('ACTIVATIONS.STATEMENT.INTRO.RENEWALS', {
-          month: monthName(month, this.language()),
+          month: monthName(month, this.i18n.locale()),
           year: yearOf(month),
         });
   });
-  protected readonly invoiceMonth = computed(() => monthLabel(this.selected(), this.language()));
+  protected readonly invoiceMonth = computed(() => monthLabel(this.selected(), this.i18n.locale()));
 
   protected readonly statement = httpResource<StatementResponse>(() => {
     const params: Record<string, string | number> = {
@@ -191,24 +186,11 @@ export class StatementPage {
   });
 
   protected select(section: string): void {
-    this.cursorStack.set([]);
-    void this.navigate({ section, cursor: null });
+    void this.listNav.change({ section });
   }
 
   protected onLimit(limit: number): void {
-    this.cursorStack.set([]);
-    void this.navigate({ limit: String(limit), cursor: null });
-  }
-
-  protected onNext(cursor: string): void {
-    this.cursorStack.update((stack) => [...stack, this.cursor() ?? null]);
-    void this.navigate({ cursor });
-  }
-
-  protected onPrevious(): void {
-    const stack = this.cursorStack();
-    this.cursorStack.set(stack.slice(0, -1));
-    void this.navigate({ cursor: stack[stack.length - 1] });
+    void this.listNav.change({ limit: String(limit) });
   }
 
   protected print(): void {
@@ -232,18 +214,18 @@ export class StatementPage {
   }
 
   protected money(cents: number): string {
-    return formatCents(cents, this.language());
+    return formatCents(cents, this.i18n.locale());
   }
 
   protected number(value: number): string {
-    return formatNumber(value, this.language());
+    return formatNumber(value, this.i18n.locale());
   }
 
   /** The activation date in Italy, or a dash when the backend sent something that is not a date. */
   protected day(value: string): string {
     return Number.isNaN(Date.parse(value))
       ? DASH
-      : formatDate(value, this.language(), { dateStyle: 'medium', timeZone: 'Europe/Rome' });
+      : formatDate(value, this.i18n.locale(), { dateStyle: 'medium', timeZone: 'Europe/Rome' });
   }
 
   protected flags(line: StatementLine): { text: string; warning: boolean }[] {
@@ -255,14 +237,6 @@ export class StatementPage {
 
   protected priceText(price: { name: string; cents: number }): string {
     return `${price.name}: ${this.money(price.cents)}`;
-  }
-
-  private navigate(change: QueryChange): Promise<boolean> {
-    return this.router.navigate([], {
-      relativeTo: this.route,
-      queryParams: change,
-      queryParamsHandling: 'merge',
-    });
   }
 }
 

@@ -7,6 +7,7 @@
     "build": "npm run build:manual && ng build",
     "watch": "ng build --watch --configuration development",
     "test": "npm run build:manual && ng test --no-watch --coverage",
+    "build:compress": "node server/precompress-main.ts",
     "start:server": "node server/main.ts",
     "test:server": "node --test --experimental-test-coverage --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 --test-coverage-include=server/** --test-coverage-exclude=server/test/** \"server/test/**/*.test.ts\"",
     "typecheck:server": "tsc -p tsconfig.server.json",

@@ -1,7 +1,6 @@
 import { ApiError } from '../../core/api/api-error';
 import { formatDate, formatNumber } from '../../core/i18n/format';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { DEFAULT_LANGUAGE } from '../../core/i18n/language';
 import { failureMessage } from '../../shared/forms/form-errors';
 import { DAY_MS, elapsedMs } from './table-state.types';
 
@@ -22,7 +21,7 @@ const HOUR_MS = 3_600_000;
 export function formatAmount(i18n: I18nService, value: number | null, currency: string): string {
   return value === null
     ? DASH
-    : formatNumber(value, i18n.language() ?? DEFAULT_LANGUAGE, { style: 'currency', currency });
+    : formatNumber(value, i18n.locale(), { style: 'currency', currency });
 }
 
 /**
@@ -32,7 +31,7 @@ export function formatAmount(i18n: I18nService, value: number | null, currency: 
  * @param value The number, `null` when unknown.
  */
 export function formatCount(i18n: I18nService, value: number | null): string {
-  return value === null ? DASH : formatNumber(value, i18n.language() ?? DEFAULT_LANGUAGE);
+  return value === null ? DASH : formatNumber(value, i18n.locale());
 }
 
 /**
@@ -76,7 +75,7 @@ export function formatDateTime(
   if (instant === null || Number.isNaN(Date.parse(instant))) {
     return { text: DASH, zone: timeZone };
   }
-  const language = i18n.language() ?? DEFAULT_LANGUAGE;
+  const language = i18n.locale();
   const options: Intl.DateTimeFormatOptions = { dateStyle: 'medium', timeStyle: 'short' };
   if (timeZone !== null) {
     try {

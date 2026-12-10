@@ -1,11 +1,10 @@
 import { httpResource } from '@angular/common/http';
-import { Component, computed, inject, input, linkedSignal } from '@angular/core';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { Component, computed, inject, input } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { ApiPage } from '../../core/api/api.types';
 import { apiErrorMessageKey } from '../../core/api/api-error';
 import { formatDate } from '../../core/i18n/format';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { DEFAULT_LANGUAGE } from '../../core/i18n/language';
 import { TPipe } from '../../core/i18n/t-pipe';
 import { ServerClock } from '../../core/session/server-clock';
 import { SessionService } from '../../core/session/session.service';
@@ -26,13 +25,12 @@ import { PosRecordsApi } from './pos-records-api';
 import { posFiltersOf, posRequest, validPosFilters } from './pos-records-query';
 import { cashDeskText, durationText, filterOptions, groupCurrency, nameOf, operatorText, recordNames } from './pos-records-support';
 import { ClosureRow, POS_KINDS, PosKind, PosRow, posRoute, ShiftRow, WorkshiftRow } from './pos-records.types';
+import { createListNavigation } from '../../shared/util/list-navigation';
 
 /** Page sizes offered by the table. */
 export const POS_PAGE_SIZES = [10, 25, 50, 100] as const;
 const DEFAULT_LIMIT = 25;
 
-/** Query parameters of the page as kept in the URL (`null` removes one). */
-type QueryChange = Record<string, string | null>;
 
 /**
  * The list of the closures, of the cash shifts or of the work shifts of a group
@@ -49,8 +47,6 @@ type QueryChange = Record<string, string | null>;
   styleUrl: './pos-list.css',
 })
 export class PosList {
-  private readonly router = inject(Router);
-  private readonly route = inject(ActivatedRoute);
   private readonly api = inject(PosRecordsApi);
   private readonly session = inject(SessionService);
   private readonly clock = inject(ServerClock);
@@ -99,10 +95,10 @@ export class PosList {
   });
   protected readonly request = computed(() => posRequest(this.filters(), this.period()));
   /** Cursors of the pages already visited; another filter or kind starts again from the first page. */
-  protected readonly cursorStack = linkedSignal<string, readonly (string | null)[]>({
-    source: () => JSON.stringify([this.kind(), this.groupId(), this.request()]),
-    computation: () => [],
-  });
+  protected readonly listNav = createListNavigation(
+    () => this.cursor(),
+    () => JSON.stringify([this.kind(), this.groupId(), this.request()]),
+  );
 
   protected readonly entries = httpResource<ApiPage<PosRow>>(() => {
     const query = this.request();
@@ -221,29 +217,14 @@ export class PosList {
   }
 
   protected onFilter(change: PosFilterChange): void {
-    void this.navigate({ ...change, cursor: null });
+    void this.listNav.navigate({ ...change, cursor: null });
   }
 
   protected onLimit(limit: number): void {
-    void this.navigate({ limit: String(limit), cursor: null });
-  }
-
-  protected onNext(cursor: string): void {
-    this.cursorStack.update((stack) => [...stack, this.cursor() ?? null]);
-    void this.navigate({ cursor });
-  }
-
-  protected onPrevious(): void {
-    const stack = this.cursorStack();
-    this.cursorStack.set(stack.slice(0, -1));
-    void this.navigate({ cursor: stack[stack.length - 1] });
+    void this.listNav.navigate({ limit: String(limit), cursor: null });
   }
 
   private dateText(value: string | null): string {
-    return value === null ? DASH : formatDate(value, this.i18n.language() ?? DEFAULT_LANGUAGE, { dateStyle: 'medium', timeStyle: 'short' });
-  }
-
-  private navigate(change: QueryChange): Promise<boolean> {
-    return this.router.navigate([], { relativeTo: this.route, queryParams: change, queryParamsHandling: 'merge' });
+    return value === null ? DASH : formatDate(value, this.i18n.locale(), { dateStyle: 'medium', timeStyle: 'short' });
   }
 }

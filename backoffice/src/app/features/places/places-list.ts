@@ -1,6 +1,6 @@
 import { httpResource } from '@angular/common/http';
-import { Component, computed, inject, input, linkedSignal, resource, signal } from '@angular/core';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { Component, computed, inject, input, linkedSignal, resource } from '@angular/core';
+import { Router, RouterLink } from '@angular/router';
 import { ApiPage } from '../../core/api/api.types';
 import { apiErrorMessageKey } from '../../core/api/api-error';
 import { Can } from '../../core/auth/can';
@@ -28,6 +28,7 @@ import { loadAll } from './lookup-loader';
 import { PlaceActionResult, PlaceActions } from './place-actions';
 import { PlaceRenewal } from './place-renewal';
 import { PlaceListItem, placeRoute, PLANS } from './place.types';
+import { createListNavigation, sortParam, tableSortOf } from '../../shared/util/list-navigation';
 
 /** Page sizes offered by the list. */
 export const PLACE_PAGE_SIZES = [10, 25, 50, 100] as const;
@@ -38,8 +39,6 @@ const PROVINCE = /^.{1,10}$/;
 const PLAN = /^[A-Za-z0-9_-]{1,30}$/;
 const OBJECT_ID = /^[0-9a-f]{24}$/;
 
-/** Query parameters of the list as kept in the URL (`null` removes one). */
-type QueryChange = Record<string, string | null>;
 
 /**
  * Places of a group (`/groups/:groupId/places`) or, for a PSA or dealer with no working group,
@@ -78,7 +77,6 @@ type QueryChange = Record<string, string | null>;
 })
 export class PlacesList {
   private readonly router = inject(Router);
-  private readonly route = inject(ActivatedRoute);
   private readonly session = inject(SessionService);
   private readonly countries = inject(Countries);
   private readonly store = inject(ReferenceStore);
@@ -129,12 +127,7 @@ export class PlacesList {
     const value = this.sort() ?? '';
     return SORT_KEYS.some((key) => value === key || value === `-${key}`) ? value : 'name';
   });
-  protected readonly tableSort = computed<TableSort>(() => {
-    const value = this.sortValue();
-    return value.startsWith('-')
-      ? { key: value.slice(1), direction: 'desc' }
-      : { key: value, direction: 'asc' };
-  });
+  protected readonly tableSort = computed<TableSort>(() => tableSortOf(this.sortValue()));
   protected readonly pageSize = computed(() => {
     const value = Number(this.limit());
     return (PLACE_PAGE_SIZES as readonly number[]).includes(value) ? value : DEFAULT_LIMIT;
@@ -169,7 +162,7 @@ export class PlacesList {
   );
 
   protected readonly searchText = linkedSignal(() => this.q() ?? '');
-  protected readonly cursorStack = signal<readonly (string | null)[]>([]);
+  protected readonly listNav = createListNavigation(() => this.cursor());
 
   protected readonly places = httpResource<ApiPage<PlaceListItem>>(() => {
     const params: Record<string, string | number> = {
@@ -301,7 +294,7 @@ export class PlacesList {
 
   /** A group change drops the company filter, which belongs to the previous group. */
   protected onCrossGroup(change: CrossGroupFilterChange): void {
-    this.change({
+    void this.listNav.change({
       [change.name]: change.value === '' ? null : change.value,
       ...(change.name === 'groupId' ? { companyId: null } : {}),
     });
@@ -324,39 +317,28 @@ export class PlacesList {
 
   protected onSearch(text: string): void {
     this.searchText.set(text);
-    this.debouncer.schedule(() => this.change({ q: text.trim() === '' ? null : text.trim() }));
+    this.debouncer.schedule(() => void this.listNav.change({ q: text.trim() === '' ? null : text.trim() }));
   }
 
   protected onFilter(name: 'companyId' | 'status' | 'plan' | 'province', value: string): void {
-    this.change({ [name]: value === '' ? null : value });
+    void this.listNav.change({ [name]: value === '' ? null : value });
   }
 
   /** A province of another country makes no sense: it is dropped with the country. */
   protected onCountry(value: string): void {
-    this.change({ country: value === '' ? null : value, province: null });
+    void this.listNav.change({ country: value === '' ? null : value, province: null });
   }
 
   protected onTrashed(checked: boolean): void {
-    this.change({ trashed: checked ? 'true' : null });
+    void this.listNav.change({ trashed: checked ? 'true' : null });
   }
 
   protected onSort(sort: TableSort): void {
-    this.change({ sort: `${sort.direction === 'desc' ? '-' : ''}${sort.key}` });
+    void this.listNav.change({ sort: sortParam(sort) });
   }
 
   protected onLimit(limit: number): void {
-    this.change({ limit: String(limit) });
-  }
-
-  protected onNext(cursor: string): void {
-    this.cursorStack.update((stack) => [...stack, this.cursor() ?? null]);
-    void this.navigate({ cursor });
-  }
-
-  protected onPrevious(): void {
-    const stack = this.cursorStack();
-    this.cursorStack.set(stack.slice(0, -1));
-    void this.navigate({ cursor: stack[stack.length - 1] });
+    void this.listNav.change({ limit: String(limit) });
   }
 
   /** An action ran: the list is read again, and the copy of a duplication is opened. */
@@ -366,19 +348,5 @@ export class PlacesList {
     } else {
       void this.router.navigate(placeRoute(this.actionGroup(), result.copyId));
     }
-  }
-
-  /** Changes a filter: the first page is shown again. */
-  private change(change: QueryChange): void {
-    this.cursorStack.set([]);
-    void this.navigate({ ...change, cursor: null });
-  }
-
-  private navigate(change: QueryChange): Promise<boolean> {
-    return this.router.navigate([], {
-      relativeTo: this.route,
-      queryParams: change,
-      queryParamsHandling: 'merge',
-    });
   }
 }

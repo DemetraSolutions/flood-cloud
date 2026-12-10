@@ -6,8 +6,8 @@ import { signIn } from '../../../testing/session';
 import { InventoryCount } from './inventory-count';
 import { InventoryList } from './inventory-list';
 import { InventoryNew } from './inventory-new';
-import { leaveInventoryNew } from './inventory-new-leave';
 import { inventoryRoutes } from './inventory-routes';
+import { confirmLeaveGuard } from '../../shared/util/leave-confirmation';
 
 const GROUP = '665f1c2e9b1d4a0012ab34a1';
 const LIST = 'groups/:groupId/warehouse/inventories';
@@ -47,7 +47,7 @@ describe('inventory routes', () => {
   it('opens a session only with warehouse:write too, and asks before leaving the form', async () => {
     expect(await allowed(byPath(NEW), ['warehouse:read'], true)).toBe(false);
     expect(await allowed(byPath(NEW), ['warehouse:read', 'warehouse:write'], true)).toBe(true);
-    expect(byPath(NEW).canDeactivate).toEqual([leaveInventoryNew]);
+    expect(byPath(NEW).canDeactivate).toEqual([confirmLeaveGuard]);
   });
 
   it('loads the pages lazily', async () => {

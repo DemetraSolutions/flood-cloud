@@ -82,6 +82,7 @@ async function render(query = '', profile: Partial<Profile> = {}, options: Optio
   vi.spyOn(i18n, 't').mockImplementation((key, params) => (params === undefined ? key : `${key} ${JSON.stringify(params)}`));
   if (options.language !== undefined) {
     Object.defineProperty(i18n, 'language', { value: signal(options.language).asReadonly() });
+    Object.defineProperty(i18n, 'locale', { value: signal(options.language ?? 'it').asReadonly() });
   }
   signIn({ role: 'SA', permissions: ALL, ...profile });
   const harness = await RouterTestingHarness.create();

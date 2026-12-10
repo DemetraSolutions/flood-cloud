@@ -10,6 +10,7 @@ import { ReferenceApi } from '../../core/reference/reference-api';
 import { ReferenceStore } from '../../core/reference/reference-store';
 import { TicketSaleRow, TicketsSummary } from './pos-records.types';
 import { TicketsPage } from './tickets-page';
+import { mockReferencePages } from '../../../testing/reference';
 
 const GROUP = '665f1c2e9b1d4a0012ab34a1';
 const COMPANY = '665f1c2e9b1d4a0012ab34c1';
@@ -77,12 +78,11 @@ interface Options {
 async function render(url = 'tickets', options: Options = {}) {
   TestBed.configureTestingModule({ providers: [...provideApiTesting(), ...(options.noApi === true ? [{ provide: AppConfig, useValue: { apiBaseUrl: signal(null) } }] : []), provideRouter(routes, withComponentInputBinding())] });
   vi.spyOn(TestBed.inject(I18nService), 't').mockImplementation((key, params) => (params === undefined ? key : `${key} ${JSON.stringify(params)}`));
-  vi.spyOn(TestBed.inject(ReferenceStore), 'page').mockImplementation((_group, kind) =>
+  mockReferencePages(((_group, kind) =>
     Promise.resolve({
       data: kind === 'places' ? [{ id: BAR, name: 'Bar Centrale', companyId: COMPANY }] : [{ id: COMPANY, name: 'Azienda Uno' }],
       page: { limit: 100, next: null },
-    }),
-  );
+    })) as ReferenceStore['page']);
   const reference = TestBed.inject(ReferenceApi);
   vi.spyOn(reference, 'companyNames').mockResolvedValue({ [COMPANY]: 'Azienda Uno' });
   vi.spyOn(reference, 'placeNames').mockResolvedValue({ [BAR]: 'Bar Centrale' });

@@ -34,6 +34,7 @@ import {
   TableStateVariant,
 } from './table-state.types';
 import { TableStatesApi } from './table-states-api';
+import { groupLookup } from '../../core/reference/group-lookup';
 
 /** A line of the check as the table shows it (the API gives lines no identity: the key is its place). */
 interface LineRow {
@@ -117,9 +118,7 @@ export class TableStateDetailPage {
   protected readonly read = httpResource<ApiData<TableStateDetail>>(
     () => `${this.api.baseUrl(this.groupId())}/${encodeURIComponent(this.tableStateId())}`,
   );
-  private readonly currencies = httpResource<ApiData<{ code: string }[]>>(
-    () => `/v1/groups/${encodeURIComponent(this.groupId())}/lookup/currencies`,
-  );
+  private readonly currencies = groupLookup<{ code: string }>('currencies', () => this.groupId());
   /** The place of the check, for its time zone (a failure leaves the one of the browser). */
   private readonly place = httpResource<ApiData<PlaceLookup>>(() => {
     const placeId = this.detail()?.placeId;

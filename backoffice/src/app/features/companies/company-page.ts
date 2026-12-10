@@ -1,7 +1,7 @@
 import { PageHeader } from '../../shared/ui/page-header/page-header';
 import { GroupContext } from '../../core/groups/group-context';
 import { RecordGroup } from '../groups/record-group';
-import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { Component, computed, effect, inject, input, untracked } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { apiErrorMessageKey } from '../../core/api/api-error';
 import { GroupFeatures } from '../../core/groups/group-features';
@@ -14,6 +14,7 @@ import { ErrorState } from '../../shared/ui/error-state/error-state';
 import { FormError } from '../../shared/ui/form-error/form-error';
 import { StatusBadge } from '../../shared/ui/status-badge/status-badge';
 import { CompanyState } from './company-state';
+import { createLeaveConfirmation } from '../../shared/util/leave-confirmation';
 
 /**
  * Page of a company (`groups/:groupId/companies/:companyId`) and of a new one
@@ -55,8 +56,7 @@ export class CompanyPage {
   readonly groupId = input.required<string>();
   readonly companyId = input<string>();
 
-  protected readonly leaveOpen = signal(false);
-  private pendingLeave: ((leave: boolean) => void) | null = null;
+  protected readonly leave = createLeaveConfirmation();
 
   constructor() {
     this.state.attach(this.groupId, this.companyId);
@@ -77,30 +77,11 @@ export class CompanyPage {
     if (!this.state.anyDirty()) {
       return true;
     }
-    this.leaveOpen.set(true);
-    return new Promise<boolean>((resolve) => {
-      this.pendingLeave = resolve;
-    });
-  }
-
-  protected onLeave(): void {
-    this.settle(true);
-    this.leaveOpen.set(false);
-  }
-
-  /** The dialog was closed without confirming (cancel, Esc or the close button): stay. */
-  protected onLeaveClosed(): void {
-    this.leaveOpen.set(false);
-    this.settle(false);
+    return this.leave.ask();
   }
 
   protected errorKey(): string {
     const error = this.state.loadError();
     return error === null ? 'ERRORS.GENERIC.MESSAGE' : apiErrorMessageKey(error);
-  }
-
-  private settle(leave: boolean): void {
-    this.pendingLeave?.(leave);
-    this.pendingLeave = null;
   }
 }

@@ -21,6 +21,7 @@ import { availableActions, DocumentAction, DocumentDetail, documentsRoute, kindO
 import { Conversion, conversionsOf, editRoute } from './editor/editor-links';
 import { PassiveEditDialog } from './passive-edit-dialog';
 import { SupplierOrderActions } from './supplier-order-actions';
+import { groupLookup } from '../../core/reference/group-lookup';
 
 /**
  * The page of one document (`/groups/:groupId/documents/<type>/:documentId`): the read-only
@@ -54,7 +55,7 @@ export class DocumentDetailPage {
   protected readonly titleKey = computed(() => kindTitleKey(this.rules() as NonNullable<ReturnType<typeof kindOfSlug>>));
 
   protected readonly read = httpResource<ApiData<DocumentDetail>>(() => `${this.api.baseUrl(this.groupId())}/${encodeURIComponent(this.documentId())}`);
-  private readonly currencies = httpResource<ApiData<{ code: string }[]>>(() => `/v1/groups/${encodeURIComponent(this.groupId())}/lookup/currencies`);
+  private readonly currencies = groupLookup<{ code: string }>('currencies', () => this.groupId());
 
   protected readonly detail = computed(() => (this.read.hasValue() ? this.read.value().data : null));
   protected readonly etag = computed(() => (this.read.hasValue() ? (this.read.headers()?.get('ETag') ?? null) : null));

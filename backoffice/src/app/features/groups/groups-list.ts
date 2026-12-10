@@ -1,6 +1,6 @@
 import { httpResource } from '@angular/common/http';
-import { Component, computed, inject, input, linkedSignal, signal } from '@angular/core';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { Component, computed, inject, input, linkedSignal } from '@angular/core';
+import { Router, RouterLink } from '@angular/router';
 import { ApiPage } from '../../core/api/api.types';
 import { apiErrorMessageKey } from '../../core/api/api-error';
 import { Can } from '../../core/auth/can';
@@ -25,6 +25,7 @@ import { apiErrorOf } from '../profile/sessions';
 import { GroupActions } from './group-actions';
 import { GroupCount } from './group-count';
 import { GroupListItem } from './group.types';
+import { createListNavigation } from '../../shared/util/list-navigation';
 
 const PAGE_SIZES = [10, 25, 50, 100];
 const DEFAULT_LIMIT = 25;
@@ -32,8 +33,6 @@ const OBJECT_ID = /^[0-9a-f]{24}$/;
 /** Most dealers read to name the dealer of each group (the API limit of a page). */
 const DEALERS_LIMIT = 200;
 
-/** Query parameters of the list as kept in the URL (`null` removes one). */
-type QueryChange = Record<string, string | null>;
 
 /**
  * Groups of the platform (`/groups/list`, PSA and dealers): search, filters (demo; for the PSA
@@ -66,7 +65,6 @@ type QueryChange = Record<string, string | null>;
 })
 export class GroupsList {
   private readonly router = inject(Router);
-  private readonly route = inject(ActivatedRoute);
   private readonly session = inject(SessionService);
   private readonly debouncer = createDebouncer();
   protected readonly i18n = inject(I18nService);
@@ -93,7 +91,7 @@ export class GroupsList {
     return PAGE_SIZES.includes(value) ? value : DEFAULT_LIMIT;
   });
   protected readonly searchText = linkedSignal(() => this.q() ?? '');
-  protected readonly cursorStack = signal<readonly (string | null)[]>([]);
+  protected readonly listNav = createListNavigation(() => this.cursor());
 
   protected readonly demoOptions = computed(() => [
     { value: 'true', label: this.i18n.t('GROUPS.FILTER.DEMO_ONLY') },
@@ -202,47 +200,22 @@ export class GroupsList {
 
   protected onSearch(text: string): void {
     this.searchText.set(text);
-    this.debouncer.schedule(() => this.change({ q: text.trim() === '' ? null : text.trim() }));
+    this.debouncer.schedule(() => void this.listNav.change({ q: text.trim() === '' ? null : text.trim() }));
   }
 
   protected onFilter(name: 'demo' | 'status' | 'dealerId', value: string): void {
-    this.change({ [name]: value === '' ? null : value });
+    void this.listNav.change({ [name]: value === '' ? null : value });
   }
 
   protected onTrashed(checked: boolean): void {
-    this.change({ trashed: checked ? 'true' : null });
+    void this.listNav.change({ trashed: checked ? 'true' : null });
   }
 
   protected onSort(sort: TableSort): void {
-    this.change({ sort: sort.direction === 'desc' ? '-name' : 'name' });
+    void this.listNav.change({ sort: sort.direction === 'desc' ? '-name' : 'name' });
   }
 
   protected onLimit(limit: number): void {
-    this.change({ limit: String(limit) });
-  }
-
-  protected onNext(cursor: string): void {
-    this.cursorStack.update((stack) => [...stack, this.cursor() ?? null]);
-    void this.navigate({ cursor });
-  }
-
-  protected onPrevious(): void {
-    const stack = this.cursorStack();
-    this.cursorStack.set(stack.slice(0, -1));
-    void this.navigate({ cursor: stack[stack.length - 1] });
-  }
-
-  /** Changes a filter: the first page is shown again. */
-  private change(change: QueryChange): void {
-    this.cursorStack.set([]);
-    void this.navigate({ ...change, cursor: null });
-  }
-
-  private navigate(change: Record<string, string | null | undefined>): Promise<boolean> {
-    return this.router.navigate([], {
-      relativeTo: this.route,
-      queryParams: change,
-      queryParamsHandling: 'merge',
-    });
+    void this.listNav.change({ limit: String(limit) });
   }
 }

@@ -73,10 +73,10 @@
         [limit]="pageSize()"
         [limits]="[25, 50, 100]"
         [nextCursor]="nextCursor()"
-        [hasPrevious]="cursorStack().length > 0"
+        [hasPrevious]="listNav.hasPrevious()"
         [loading]="entries.isLoading()"
-        (previousPage)="onPrevious()"
-        (nextPage)="onNext($event)"
+        (previousPage)="listNav.previous()"
+        (nextPage)="listNav.next($event)"
         (limitChange)="onLimit($event)"
       />
     }

@@ -1,6 +1,6 @@
 import { httpResource } from '@angular/common/http';
-import { Component, computed, inject, input, linkedSignal, resource } from '@angular/core';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { Component, computed, inject, input, resource } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { ApiPage } from '../../core/api/api.types';
 import { apiErrorMessageKey } from '../../core/api/api-error';
 import { Can } from '../../core/auth/can';
@@ -29,13 +29,12 @@ import { WarehouseApi } from './warehouse-api';
 import { documentText, formatDateTime } from './warehouse-format';
 import { movementPeriod, movementRequest, validMovementFilters } from './warehouse-query';
 import { MovementRow, originKey, ruleLabel, SetupRule, typeKey, typeTone, warehouseRoute } from './warehouse.types';
+import { createListNavigation } from '../../shared/util/list-navigation';
 
 /** Page sizes offered by the table. */
 export const MOVEMENTS_PAGE_SIZES = [10, 25, 50, 100] as const;
 const DEFAULT_LIMIT = 25;
 
-/** Query parameters of the page as kept in the URL (`null` removes one). */
-type QueryChange = Record<string, string | null>;
 
 /**
  * The list of the warehouse movements of a group (`/groups/:groupId/warehouse/movements`), read only: the movements of
@@ -52,8 +51,6 @@ type QueryChange = Record<string, string | null>;
   styleUrl: './movements-list.css',
 })
 export class MovementsList {
-  private readonly router = inject(Router);
-  private readonly route = inject(ActivatedRoute);
   private readonly api = inject(WarehouseApi);
   private readonly inventories = inject(InventoryApi);
   private readonly reference = inject(ReferenceApi);
@@ -108,10 +105,10 @@ export class MovementsList {
   private readonly request = computed(() => movementRequest(this.filters(), this.period()));
 
   /** Cursors of the pages already visited; another filter starts again from the first page. */
-  protected readonly cursorStack = linkedSignal<string, readonly (string | null)[]>({
-    source: () => JSON.stringify([this.groupId(), this.request()]),
-    computation: () => [],
-  });
+  protected readonly listNav = createListNavigation(
+    () => this.cursor(),
+    () => JSON.stringify([this.groupId(), this.request()]),
+  );
 
   protected readonly entries = httpResource<ApiPage<MovementRow>>(() => {
     const query = this.request();
@@ -252,27 +249,16 @@ export class MovementsList {
   }
 
   protected onFilter(change: MovementFilterChange): void {
-    void this.navigate({ ...change, cursor: null });
+    void this.listNav.navigate({ ...change, cursor: null });
   }
 
   /** Takes the filter of the inventory away (the period goes back to the default). */
   protected removeInventory(): void {
-    void this.navigate({ inventoryId: null, cursor: null });
+    void this.listNav.navigate({ inventoryId: null, cursor: null });
   }
 
   protected onLimit(limit: number): void {
-    void this.navigate({ limit: String(limit), cursor: null });
-  }
-
-  protected onNext(cursor: string): void {
-    this.cursorStack.update((stack) => [...stack, this.cursor() ?? null]);
-    void this.navigate({ cursor });
-  }
-
-  protected onPrevious(): void {
-    const stack = this.cursorStack();
-    this.cursorStack.set(stack.slice(0, -1));
-    void this.navigate({ cursor: stack[stack.length - 1] });
+    void this.listNav.navigate({ limit: String(limit), cursor: null });
   }
 
   private placeName(row: MovementRow): string | null {
@@ -285,9 +271,5 @@ export class MovementsList {
 
   private nameOf(names: Readonly<Record<string, string>>, id: string | undefined): string | null {
     return id === undefined ? null : (names[id] ?? null);
-  }
-
-  private navigate(change: QueryChange): Promise<boolean> {
-    return this.router.navigate([], { relativeTo: this.route, queryParams: change, queryParamsHandling: 'merge' });
   }
 }

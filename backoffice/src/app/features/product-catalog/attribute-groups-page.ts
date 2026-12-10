@@ -9,9 +9,8 @@ import {
   validateTree,
 } from '@angular/forms/signals';
 import { firstValueFrom } from 'rxjs';
-import { ApiData, ApiPage } from '../../core/api/api.types';
+import { ApiPage } from '../../core/api/api.types';
 import { ApiError, apiErrorMessageKey } from '../../core/api/api-error';
-import { DEFAULT_LANGUAGE } from '../../core/i18n/language';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { TPipe } from '../../core/i18n/t-pipe';
 import { SessionService } from '../../core/session/session.service';
@@ -41,6 +40,7 @@ import {
   FALLBACK_LANGUAGE,
   requiredLanguage,
 } from './product-catalog.types';
+import { groupLookup } from '../../core/reference/group-lookup';
 
 /** Groups read in one request. */
 const PAGE_SIZE = 100;
@@ -111,9 +111,7 @@ export class AttributeGroupsPage {
     return this.i18n.t(error === null ? 'ERRORS.GENERIC.MESSAGE' : apiErrorMessageKey(error));
   });
 
-  private readonly languagesResource = httpResource<ApiData<{ code: string }[]>>(
-    () => `/v1/groups/${encodeURIComponent(this.groupId())}/lookup/languages`,
-  );
+  private readonly languagesResource = groupLookup<{ code: string }>('languages', () => this.groupId());
   protected readonly languages = computed(() => {
     const codes = this.languagesResource.hasValue()
       ? this.languagesResource.value().data.map((language) => language.code)
@@ -121,7 +119,7 @@ export class AttributeGroupsPage {
     return codes.length > 0 ? codes : [FALLBACK_LANGUAGE];
   });
   protected readonly required = computed(() =>
-    requiredLanguage(this.languages(), this.i18n.language() ?? DEFAULT_LANGUAGE),
+    requiredLanguage(this.languages(), this.i18n.locale()),
   );
 
   // The form of a new group.
@@ -140,7 +138,7 @@ export class AttributeGroupsPage {
 
   protected languageLabel(code: string): string {
     return this.i18n.t('PRODUCT_CATALOG.ATTRIBUTES.GROUP_NAME_IN', {
-      language: languageName(code, this.i18n.language() ?? DEFAULT_LANGUAGE),
+      language: languageName(code, this.i18n.locale()),
     });
   }
 

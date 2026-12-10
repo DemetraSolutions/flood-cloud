@@ -1,7 +1,7 @@
 import { httpResource } from '@angular/common/http';
 import { Component, computed, inject, input, linkedSignal, resource } from '@angular/core';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { ApiData, ApiPage } from '../../core/api/api.types';
+import { RouterLink } from '@angular/router';
+import { ApiPage } from '../../core/api/api.types';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { TPipe } from '../../core/i18n/t-pipe';
 import { ReferenceStore } from '../../core/reference/reference-store';
@@ -43,6 +43,8 @@ import {
   typeKey,
 } from './integration-order.types';
 import { IntegrationOrdersApi } from './integration-orders-api';
+import { groupLookup } from '../../core/reference/group-lookup';
+import { createListNavigation } from '../../shared/util/list-navigation';
 
 const OBJECT_ID = /^[0-9a-f]{24}$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -87,8 +89,6 @@ function validDay(value: string | undefined): string | null {
   styleUrl: './integration-orders-list.css',
 })
 export class IntegrationOrdersList {
-  private readonly router = inject(Router);
-  private readonly route = inject(ActivatedRoute);
   private readonly api = inject(IntegrationOrdersApi);
   private readonly store = inject(ReferenceStore);
   private readonly session = inject(SessionService);
@@ -150,10 +150,10 @@ export class IntegrationOrdersList {
       : this.i18n.t('INTEGRATION_ORDERS.FILTER.PROVIDER_INVALID');
   });
   /** Cursors of the pages already visited; another group starts again from the first page. */
-  protected readonly cursorStack = linkedSignal<string, readonly (string | null)[]>({
-    source: this.groupId,
-    computation: () => [],
-  });
+  protected readonly listNav = createListNavigation(
+    () => this.cursor(),
+    () => this.groupId(),
+  );
 
   /** Error of the period when it ends before it starts: the list is not read until it is fixed. */
   protected readonly periodError = computed(() => {
@@ -191,9 +191,7 @@ export class IntegrationOrdersList {
     }
     return { url: this.api.baseUrl(this.groupId()), params };
   });
-  private readonly currencies = httpResource<ApiData<{ code: string }[]>>(
-    () => `/v1/groups/${encodeURIComponent(this.groupId())}/lookup/currencies`,
-  );
+  private readonly currencies = groupLookup<{ code: string }>('currencies', () => this.groupId());
   /** The places and companies to filter by (a failure only leaves the filter empty). */
   private readonly placesRead = resource({
     params: () => this.groupId(),
@@ -296,8 +294,7 @@ export class IntegrationOrdersList {
   }
 
   protected onFilter(change: QueryChange): void {
-    this.cursorStack.set([]);
-    void this.navigate({ ...change, cursor: null });
+    void this.listNav.change(change);
   }
 
   protected onCompany(value: string): void {
@@ -320,24 +317,5 @@ export class IntegrationOrdersList {
 
   protected onLimit(limit: number): void {
     this.onFilter({ limit: String(limit) });
-  }
-
-  protected onNext(cursor: string): void {
-    this.cursorStack.update((stack) => [...stack, this.cursor() ?? null]);
-    void this.navigate({ cursor });
-  }
-
-  protected onPrevious(): void {
-    const stack = this.cursorStack();
-    this.cursorStack.set(stack.slice(0, -1));
-    void this.navigate({ cursor: stack[stack.length - 1] });
-  }
-
-  private navigate(change: QueryChange): Promise<boolean> {
-    return this.router.navigate([], {
-      relativeTo: this.route,
-      queryParams: change,
-      queryParamsHandling: 'merge',
-    });
   }
 }

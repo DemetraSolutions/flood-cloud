@@ -1,10 +1,9 @@
 import { httpResource } from '@angular/common/http';
 import { Component, computed, inject, input, linkedSignal, resource, signal } from '@angular/core';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { RouterLink } from '@angular/router';
 import { ApiData } from '../../core/api/api.types';
 import { apiErrorMessageKey } from '../../core/api/api-error';
 import { formatDate } from '../../core/i18n/format';
-import { DEFAULT_LANGUAGE } from '../../core/i18n/language';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { TPipe } from '../../core/i18n/t-pipe';
 import { ReferenceApi } from '../../core/reference/reference-api';
@@ -45,9 +44,8 @@ import {
   MAX_BATCH_GROUPS,
   MAX_GROUP_SOURCES,
 } from './deferred-invoices.types';
+import { createListNavigation } from '../../shared/util/list-navigation';
 
-/** Query parameters of the page as kept in the URL (`null` removes one). */
-type QueryChange = Record<string, string | null>;
 
 /**
  * The tool of the deferred and summary invoices (`/groups/:groupId/tools/deferred-invoices`, the
@@ -83,8 +81,6 @@ type QueryChange = Record<string, string | null>;
   styleUrl: './deferred-invoices-page.css',
 })
 export class DeferredInvoicesPage {
-  private readonly router = inject(Router);
-  private readonly route = inject(ActivatedRoute);
   private readonly session = inject(SessionService);
   private readonly clock = inject(ServerClock);
   private readonly reference = inject(ReferenceApi);
@@ -127,10 +123,10 @@ export class DeferredInvoicesPage {
   /** What the page of cursors belongs to: another group, tab, period, filter or size starts again from the first page (a text, so the cursor alone does not change it). */
   private readonly listKey = computed(() => JSON.stringify([this.groupId(), candidatesRequest(this.active(), this.filters(), this.period(), this.pageSize(), undefined)]));
   /** Cursors of the pages already visited. */
-  protected readonly cursorStack = linkedSignal<string, readonly (string | null)[]>({
-    source: this.listKey,
-    computation: () => [],
-  });
+  protected readonly listNav = createListNavigation(
+    () => this.cursor(),
+    () => this.listKey(),
+  );
 
   protected readonly candidates = httpResource<ApiData<CandidatesResult>>(() => {
     const params = this.request();
@@ -273,31 +269,20 @@ export class DeferredInvoicesPage {
   }
 
   protected selectTab(source: string): void {
-    void this.navigate({ source, cursor: null });
+    void this.listNav.navigate({ source, cursor: null });
   }
 
   /** A choice or a date: applied at once, an empty value removes the filter. */
   protected choose(name: string, value: string): void {
-    void this.navigate({ [name]: value === '' ? null : value, cursor: null });
+    void this.listNav.navigate({ [name]: value === '' ? null : value, cursor: null });
   }
 
   protected pickContact(option: SearchOption | null): void {
-    void this.navigate({ contactId: option === null ? null : option.value, cursor: null });
+    void this.listNav.navigate({ contactId: option === null ? null : option.value, cursor: null });
   }
 
   protected onLimit(limit: number): void {
-    void this.navigate({ limit: String(limit), cursor: null });
-  }
-
-  protected onNext(cursor: string): void {
-    this.cursorStack.update((stack) => [...stack, this.cursor() ?? null]);
-    void this.navigate({ cursor });
-  }
-
-  protected onPrevious(): void {
-    const stack = this.cursorStack();
-    this.cursorStack.set(stack.slice(0, -1));
-    void this.navigate({ cursor: stack[stack.length - 1] });
+    void this.listNav.navigate({ limit: String(limit), cursor: null });
   }
 
   protected selectLabel(row: { company: string; customer: string }): string {
@@ -319,10 +304,6 @@ export class DeferredInvoicesPage {
   }
 
   private dateText(date: string): string {
-    return formatDate(date, this.i18n.language() ?? DEFAULT_LANGUAGE, { dateStyle: 'medium' });
-  }
-
-  private navigate(change: QueryChange): Promise<boolean> {
-    return this.router.navigate([], { relativeTo: this.route, queryParams: change, queryParamsHandling: 'merge' });
+    return formatDate(date, this.i18n.locale(), { dateStyle: 'medium' });
   }
 }

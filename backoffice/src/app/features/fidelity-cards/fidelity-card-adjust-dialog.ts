@@ -16,7 +16,6 @@ import { ApiError } from '../../core/api/api-error';
 import { issueMessageKey } from '../../core/api/field-issues';
 import { formatMoney, formatNumber } from '../../core/i18n/format';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { DEFAULT_LANGUAGE } from '../../core/i18n/language';
 import { TPipe } from '../../core/i18n/t-pipe';
 import { failureMessage } from '../../shared/forms/form-errors';
 import { Button } from '../../shared/ui/button/button';
@@ -208,7 +207,7 @@ export class FidelityCardAdjustDialog {
 
   /** A balance: the credit in the currency of the group, the points as a whole number. */
   protected format(value: number, money = false): string {
-    const language = this.i18n.language() ?? DEFAULT_LANGUAGE;
+    const language = this.i18n.locale();
     return money
       ? formatMoney(Math.round(value * 100), this.currency(), language)
       : formatNumber(value, language, { maximumFractionDigits: 0 });

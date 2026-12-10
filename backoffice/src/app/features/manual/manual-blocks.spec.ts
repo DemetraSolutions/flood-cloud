@@ -10,7 +10,7 @@ const text = (value: string): ManualInline => ({ type: 'text', text: value });
 
 async function render(blocks: readonly ManualBlock[]) {
   const { http } = manualWorld();
-  TestBed.inject(ManualService);
+  TestBed.inject(ManualService).request();
   (await vi.waitFor(() => http.expectOne('/manual/index.json'))).flush(MANUAL_INDEX);
   const fixture = TestBed.createComponent(ManualBlocks);
   fixture.componentRef.setInput('blocks', blocks);

@@ -1,4 +1,3 @@
-import { httpResource } from '@angular/common/http';
 import {
   afterNextRender,
   Component,
@@ -23,12 +22,10 @@ import {
   validateTree,
 } from '@angular/forms/signals';
 import { Router, RouterLink } from '@angular/router';
-import { ApiData } from '../../core/api/api.types';
 import { ApiError, apiErrorMessageKey } from '../../core/api/api-error';
 import { GroupFeatures } from '../../core/groups/group-features';
 import { formatDate } from '../../core/i18n/format';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { DEFAULT_LANGUAGE } from '../../core/i18n/language';
 import { TPipe } from '../../core/i18n/t-pipe';
 import { ReferenceStore } from '../../core/reference/reference-store';
 import { SessionService } from '../../core/session/session.service';
@@ -108,6 +105,8 @@ import {
   DEFAULT_KIND,
   PointsAdjustment,
 } from './contact.types';
+import { groupLookup } from '../../core/reference/group-lookup';
+import { createLeaveConfirmation } from '../../shared/util/leave-confirmation';
 
 export { CONTACT_SECTIONS, type ContactSection };
 
@@ -280,9 +279,7 @@ export class ContactPage {
     params: () => this.groupId(),
     loader: ({ params }) => loadAll(this.store, params, 'contact-groups'),
   });
-  private readonly priceListsResource = httpResource<
-    ApiData<{ id: string; name: string; enabled: boolean }[]>
-  >(() => `/v1/groups/${encodeURIComponent(this.groupId())}/lookup/price-lists`);
+  private readonly priceListsResource = groupLookup<{ id: string; name: string; enabled: boolean }>('price-lists', () => this.groupId());
   protected readonly groupOptions = computed<SelectOption[]>(() =>
     withCurrent(
       (this.groups.hasValue() ? this.groups.value() : []).map((group) => ({
@@ -410,9 +407,7 @@ export class ContactPage {
     ),
   );
   protected readonly canReadCards = computed(() => this.session.can('fidelity:read'));
-  private readonly currencies = httpResource<ApiData<{ code: string }[]>>(
-    () => `/v1/groups/${encodeURIComponent(this.groupId())}/lookup/currencies`,
-  );
+  private readonly currencies = groupLookup<{ code: string }>('currencies', () => this.groupId());
   protected readonly currency = computed(() =>
     this.currencies.hasValue() ? (this.currencies.value().data[0]?.code ?? 'EUR') : 'EUR',
   );
@@ -511,8 +506,7 @@ export class ContactPage {
   protected readonly blocked = signal<readonly ReferenceKind[] | null>(null);
 
   // Leaving with unsaved changes.
-  protected readonly leaveOpen = signal(false);
-  private pendingLeave: ((leave: boolean) => void) | null = null;
+  protected readonly leave = createLeaveConfirmation();
 
   constructor() {
     // Platform administrators and dealers: the features of the group decide the services tab.
@@ -537,27 +531,13 @@ export class ContactPage {
     if (!this.canWrite() || !this.unsaved()) {
       return true;
     }
-    this.leaveOpen.set(true);
-    return new Promise<boolean>((resolve) => {
-      this.pendingLeave = resolve;
-    });
-  }
-
-  protected onLeave(): void {
-    this.settle(true);
-    this.leaveOpen.set(false);
-  }
-
-  /** The dialog was closed without confirming: stay. */
-  protected onLeaveClosed(): void {
-    this.leaveOpen.set(false);
-    this.settle(false);
+    return this.leave.ask();
   }
 
   protected date(value: string | null): string {
     return value === null
       ? ''
-      : formatDate(value, this.i18n.language() ?? DEFAULT_LANGUAGE, {
+      : formatDate(value, this.i18n.locale(), {
           dateStyle: 'medium',
           timeStyle: 'short',
         });
@@ -820,10 +800,5 @@ export class ContactPage {
   private groupNodes(): unknown[] {
     const f = this.contactForm;
     return [f, f.person, f.company, f.eInvoicing, f.account, f.person.address, f.company.address];
-  }
-
-  private settle(leave: boolean): void {
-    this.pendingLeave?.(leave);
-    this.pendingLeave = null;
   }
 }

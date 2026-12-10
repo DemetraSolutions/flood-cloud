@@ -1,6 +1,6 @@
 import { httpResource } from '@angular/common/http';
-import { Component, computed, inject, input, linkedSignal, resource } from '@angular/core';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { Component, computed, inject, input, resource } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { ApiData, ApiPage } from '../../core/api/api.types';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { TPipe } from '../../core/i18n/t-pipe';
@@ -44,6 +44,7 @@ import {
   validDay,
 } from './table-reservation.types';
 import { TableReservationsApi } from './table-reservations-api';
+import { createListNavigation, sortParam } from '../../shared/util/list-navigation';
 
 const OBJECT_ID = /^[0-9a-f]{24}$/;
 
@@ -79,8 +80,6 @@ type QueryChange = Record<string, string | null>;
   styleUrl: './table-reservations-list.css',
 })
 export class TableReservationsList {
-  private readonly router = inject(Router);
-  private readonly route = inject(ActivatedRoute);
   private readonly api = inject(TableReservationsApi);
   private readonly store = inject(ReferenceStore);
   private readonly session = inject(SessionService);
@@ -133,10 +132,10 @@ export class TableReservationsList {
     return (RESERVATION_PAGE_SIZES as readonly number[]).includes(value) ? value : DEFAULT_LIMIT;
   });
   /** Cursors of the pages already visited; another group starts again from the first page. */
-  protected readonly cursorStack = linkedSignal<string, readonly (string | null)[]>({
-    source: this.groupId,
-    computation: () => [],
-  });
+  protected readonly listNav = createListNavigation(
+    () => this.cursor(),
+    () => this.groupId(),
+  );
 
   /** The filters the list and the totals share, `null` while the range of days is not valid. */
   private readonly filters = computed<Record<string, string> | null>(() => {
@@ -303,8 +302,7 @@ export class TableReservationsList {
   }
 
   protected onFilter(change: QueryChange): void {
-    this.cursorStack.set([]);
-    void this.navigate({ ...change, cursor: null });
+    void this.listNav.change(change);
   }
 
   protected onCompany(value: string): void {
@@ -325,29 +323,10 @@ export class TableReservationsList {
   }
 
   protected onSort(sort: TableSort): void {
-    this.onFilter({ sort: sort.direction === 'desc' ? `-${sort.key}` : sort.key });
+    this.onFilter({ sort: sortParam(sort) });
   }
 
   protected onLimit(limit: number): void {
     this.onFilter({ limit: String(limit) });
-  }
-
-  protected onNext(cursor: string): void {
-    this.cursorStack.update((stack) => [...stack, this.cursor() ?? null]);
-    void this.navigate({ cursor });
-  }
-
-  protected onPrevious(): void {
-    const stack = this.cursorStack();
-    this.cursorStack.set(stack.slice(0, -1));
-    void this.navigate({ cursor: stack[stack.length - 1] });
-  }
-
-  private navigate(change: QueryChange): Promise<boolean> {
-    return this.router.navigate([], {
-      relativeTo: this.route,
-      queryParams: change,
-      queryParamsHandling: 'merge',
-    });
   }
 }

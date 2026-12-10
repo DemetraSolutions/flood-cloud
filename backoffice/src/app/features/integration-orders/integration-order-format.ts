@@ -1,7 +1,6 @@
 import { ApiError } from '../../core/api/api-error';
 import { formatDate, formatNumber } from '../../core/i18n/format';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { DEFAULT_LANGUAGE } from '../../core/i18n/language';
 import { failureMessage } from '../../shared/forms/form-errors';
 
 /** Shown for a missing value. */
@@ -17,7 +16,7 @@ export const DASH = '—';
 export function formatAmount(i18n: I18nService, value: number | null, currency: string): string {
   return value === null
     ? DASH
-    : formatNumber(value, i18n.language() ?? DEFAULT_LANGUAGE, { style: 'currency', currency });
+    : formatNumber(value, i18n.locale(), { style: 'currency', currency });
 }
 
 /**
@@ -27,7 +26,7 @@ export function formatAmount(i18n: I18nService, value: number | null, currency: 
  * @param value The number, `null` when unknown.
  */
 export function formatCount(i18n: I18nService, value: number | null): string {
-  return value === null ? DASH : formatNumber(value, i18n.language() ?? DEFAULT_LANGUAGE);
+  return value === null ? DASH : formatNumber(value, i18n.locale());
 }
 
 /**
@@ -40,7 +39,7 @@ export function formatCount(i18n: I18nService, value: number | null): string {
 export function formatDateTime(i18n: I18nService, instant: string | null): string {
   return instant === null || Number.isNaN(Date.parse(instant))
     ? DASH
-    : formatDate(instant, i18n.language() ?? DEFAULT_LANGUAGE, {
+    : formatDate(instant, i18n.locale(), {
         dateStyle: 'medium',
         timeStyle: 'short',
       });

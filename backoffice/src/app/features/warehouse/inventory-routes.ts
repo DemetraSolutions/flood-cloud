@@ -1,6 +1,6 @@
 import { Routes } from '@angular/router';
 import { feature, permission } from '../../core/auth/guards';
-import { leaveInventoryNew } from './inventory-new-leave';
+import { confirmLeaveGuard } from '../../shared/util/leave-confirmation';
 
 /**
  * The inventory sessions of the warehouse (`doc/Tasks.md` step MG9b): the list, the opening of a session and the count.
@@ -18,7 +18,7 @@ export const inventoryRoutes: Routes = [
   {
     path: 'groups/:groupId/warehouse/inventories/new',
     canMatch: [permission('warehouse:read'), permission('warehouse:write'), feature('warehouse')],
-    canDeactivate: [leaveInventoryNew],
+    canDeactivate: [confirmLeaveGuard],
     title: 'WAREHOUSE.INVENTORY.NEW.PAGE_TITLE',
     loadComponent: () => import('./inventory-new').then((m) => m.InventoryNew),
   },

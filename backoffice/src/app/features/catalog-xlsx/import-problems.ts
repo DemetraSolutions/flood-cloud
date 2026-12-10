@@ -2,7 +2,6 @@ import { Component, computed, inject, input, signal } from '@angular/core';
 import { ApiErrorRow } from '../../core/api/api.types';
 import { formatNumber } from '../../core/i18n/format';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { DEFAULT_LANGUAGE } from '../../core/i18n/language';
 import { TPipe } from '../../core/i18n/t-pipe';
 import { saveFile } from '../diagnostics/diagnostics-api';
 import { Button } from '../../shared/ui/button/button';
@@ -86,7 +85,7 @@ export class ImportProblems {
   ]);
   protected readonly rowKey = (line: ProblemLine): string => line.key;
   protected readonly summary = computed(() => {
-    const language = this.i18n.language() ?? DEFAULT_LANGUAGE;
+    const language = this.i18n.locale();
     const total = Math.max(this.errorCount() ?? 0, this.rows().length);
     return this.i18n.t(
       total === 1 ? 'CATALOG_XLSX.PROBLEMS.SUMMARY_ONE' : 'CATALOG_XLSX.PROBLEMS.SUMMARY_OTHER',
@@ -98,7 +97,7 @@ export class ImportProblems {
     const unlisted = (this.errorCount() ?? 0) - this.rows().length;
     return unlisted > 0
       ? this.i18n.t('CATALOG_XLSX.PROBLEMS.MORE', {
-          count: formatNumber(unlisted, this.i18n.language() ?? DEFAULT_LANGUAGE),
+          count: formatNumber(unlisted, this.i18n.locale()),
         })
       : this.i18n.t('CATALOG_XLSX.PROBLEMS.MORE_UNKNOWN');
   });

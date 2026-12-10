@@ -1,12 +1,10 @@
 import { httpResource } from '@angular/common/http';
 import { Component, computed, inject, input, linkedSignal, signal } from '@angular/core';
-import { ActivatedRoute, Router } from '@angular/router';
 import { ApiPage } from '../../core/api/api.types';
 import { ApiError, apiErrorMessageKey } from '../../core/api/api-error';
 import { GroupContext } from '../../core/groups/group-context';
 import { formatNumber } from '../../core/i18n/format';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { DEFAULT_LANGUAGE } from '../../core/i18n/language';
 import { TPipe } from '../../core/i18n/t-pipe';
 import { SessionService } from '../../core/session/session.service';
 import { Button } from '../../shared/ui/button/button';
@@ -32,6 +30,7 @@ import {
   formatDay,
   isErrorDocumentType,
 } from './error-documents.types';
+import { createListNavigation } from '../../shared/util/list-navigation';
 
 /** Page sizes offered by the table. */
 export const ERROR_DOCUMENTS_PAGE_SIZES = [10, 25, 50, 100] as const;
@@ -43,8 +42,6 @@ const MAX_CODE = 10;
 /** Shown for a missing value. */
 const DASH = '—';
 
-/** Query parameters of the page as kept in the URL (`null` removes one). */
-type QueryChange = Record<string, string | null>;
 
 /**
  * Electronic documents refused or failed in the send queue (`/tools/error-documents`), read-only.
@@ -71,8 +68,6 @@ type QueryChange = Record<string, string | null>;
   styleUrl: './error-documents-page.css',
 })
 export class ErrorDocumentsPage {
-  private readonly router = inject(Router);
-  private readonly route = inject(ActivatedRoute);
   private readonly session = inject(SessionService);
   private readonly groups = inject(GroupContext);
   private readonly api = inject(ErrorDocumentsApi);
@@ -118,7 +113,7 @@ export class ErrorDocumentsPage {
   );
 
   protected readonly codeText = linkedSignal(() => this.errorCode() ?? '');
-  protected readonly cursorStack = signal<readonly (string | null)[]>([]);
+  protected readonly listNav = createListNavigation(() => this.cursor());
 
   /** Filters shared by the table and the export; the invalid ones of the URL are dropped. */
   private readonly filters = computed(() => {
@@ -225,29 +220,18 @@ export class ErrorDocumentsPage {
   });
 
   protected onFilter(name: 'dealerId' | 'documentType', value: string): void {
-    this.change({ [name]: value === '' ? null : value });
+    void this.listNav.change({ [name]: value === '' ? null : value });
   }
 
   protected onCode(text: string): void {
     this.codeText.set(text);
     this.debouncer.schedule(() =>
-      this.change({ errorCode: text.trim() === '' ? null : text.trim().slice(0, MAX_CODE) }),
+      void this.listNav.change({ errorCode: text.trim() === '' ? null : text.trim().slice(0, MAX_CODE) }),
     );
   }
 
   protected onLimit(limit: number): void {
-    this.change({ limit: String(limit) });
-  }
-
-  protected onNext(cursor: string): void {
-    this.cursorStack.update((stack) => [...stack, this.cursor() ?? null]);
-    void this.navigate({ cursor });
-  }
-
-  protected onPrevious(): void {
-    const stack = this.cursorStack();
-    this.cursorStack.set(stack.slice(0, -1));
-    void this.navigate({ cursor: stack[stack.length - 1] });
+    void this.listNav.change({ limit: String(limit) });
   }
 
   protected openDetail(row: ErrorDocumentRow): void {
@@ -271,20 +255,6 @@ export class ErrorDocumentsPage {
     }
   }
 
-  /** Changes a filter: the first page is shown again. */
-  private change(change: QueryChange): void {
-    this.cursorStack.set([]);
-    void this.navigate({ ...change, cursor: null });
-  }
-
-  private navigate(change: QueryChange): Promise<boolean> {
-    return this.router.navigate([], {
-      relativeTo: this.route,
-      queryParams: change,
-      queryParamsHandling: 'merge',
-    });
-  }
-
   /** The document type and, when known, the electronic invoice type (e.g. `Fattura TD01`). */
   private typeText(row: ErrorDocumentRow): string {
     const parts = [
@@ -297,7 +267,7 @@ export class ErrorDocumentsPage {
   private money(value: number | null): string {
     return value === null
       ? DASH
-      : formatNumber(value, this.i18n.language() ?? DEFAULT_LANGUAGE, {
+      : formatNumber(value, this.i18n.locale(), {
           style: 'currency',
           currency: 'EUR',
         });

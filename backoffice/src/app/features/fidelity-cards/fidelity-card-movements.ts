@@ -4,7 +4,6 @@ import { ApiPage } from '../../core/api/api.types';
 import { apiErrorMessageKey } from '../../core/api/api-error';
 import { formatDate, formatNumber } from '../../core/i18n/format';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { DEFAULT_LANGUAGE } from '../../core/i18n/language';
 import { TPipe } from '../../core/i18n/t-pipe';
 import { CursorPaginator } from '../../shared/ui/cursor-paginator/cursor-paginator';
 import { DataTable } from '../../shared/ui/data-table/data-table';
@@ -59,7 +58,6 @@ export class FidelityCardMovements {
     const error = this.loadError();
     return this.i18n.t(error === null ? 'ERRORS.GENERIC.MESSAGE' : apiErrorMessageKey(error));
   });
-  private readonly language = computed(() => this.i18n.language() ?? DEFAULT_LANGUAGE);
 
   protected readonly columns = computed<TableColumn<CardMovement>[]>(() => {
     const col = (key: string) => this.i18n.t(`FIDELITY_CARDS.MOVEMENT.${key}`);
@@ -70,7 +68,7 @@ export class FidelityCardMovements {
         cell: (row) =>
           row.date === null
             ? ''
-            : formatDate(row.date, this.language(), { dateStyle: 'medium', timeStyle: 'short' }),
+            : formatDate(row.date, this.i18n.locale(), { dateStyle: 'medium', timeStyle: 'short' }),
       },
       {
         key: 'type',
@@ -148,7 +146,7 @@ export class FidelityCardMovements {
     if (value === null) {
       return '';
     }
-    return formatNumber(value, this.language(), {
+    return formatNumber(value, this.i18n.locale(), {
       signDisplay: 'exceptZero',
       minimumFractionDigits: digits,
       maximumFractionDigits: digits,

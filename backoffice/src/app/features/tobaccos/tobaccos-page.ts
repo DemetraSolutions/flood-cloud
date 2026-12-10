@@ -9,14 +9,12 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { ActivatedRoute, Router } from '@angular/router';
 import { ApiPage } from '../../core/api/api.types';
 import { apiErrorMessageKey } from '../../core/api/api-error';
 import { issueMessageKey } from '../../core/api/field-issues';
 import { Can } from '../../core/auth/can';
 import { formatNumber } from '../../core/i18n/format';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { DEFAULT_LANGUAGE } from '../../core/i18n/language';
 import { TPipe } from '../../core/i18n/t-pipe';
 import { Button } from '../../shared/ui/button/button';
 import { ConfirmDialog } from '../../shared/ui/confirm-dialog/confirm-dialog';
@@ -37,6 +35,7 @@ import {
   TobaccoImportResult,
   TobaccoRow,
 } from './tobaccos.types';
+import { createListNavigation, sortParam, tableSortOf } from '../../shared/util/list-navigation';
 
 /** Page sizes offered by the table. */
 export const TOBACCO_PAGE_SIZES = [25, 50, 100] as const;
@@ -63,8 +62,6 @@ const FILE_PROBLEM_KEYS: Readonly<Record<FileProblem, string>> = {
   styleUrl: './tobaccos-page.css',
 })
 export class TobaccosPage {
-  private readonly router = inject(Router);
-  private readonly route = inject(ActivatedRoute);
   private readonly api = inject(TobaccosApi);
   private readonly toast = inject(ToastService);
   private readonly debouncer = createDebouncer();
@@ -83,18 +80,13 @@ export class TobaccosPage {
     const value = this.sort() ?? '';
     return TOBACCO_SORTS.some((key) => value === key || value === `-${key}`) ? value : 'code';
   });
-  protected readonly tableSort = computed<TableSort>(() => {
-    const value = this.sortValue();
-    return value.startsWith('-')
-      ? { key: value.slice(1), direction: 'desc' }
-      : { key: value, direction: 'asc' };
-  });
+  protected readonly tableSort = computed<TableSort>(() => tableSortOf(this.sortValue()));
   protected readonly pageSize = computed(() => {
     const value = Number(this.limit());
     return (TOBACCO_PAGE_SIZES as readonly number[]).includes(value) ? value : DEFAULT_LIMIT;
   });
   protected readonly searchText = linkedSignal(() => this.q() ?? '');
-  protected readonly cursorStack = signal<readonly (string | null)[]>([]);
+  protected readonly listNav = createListNavigation(() => this.cursor());
 
   protected readonly products = httpResource<ApiPage<TobaccoRow>>(() => {
     const params: Record<string, string | number> = {
@@ -185,7 +177,7 @@ export class TobaccosPage {
     if (result === null) {
       return '';
     }
-    const language = this.i18n.language() ?? DEFAULT_LANGUAGE;
+    const language = this.i18n.locale();
     return this.i18n.t('TOBACCOS.IMPORT.DONE', {
       inserted: formatNumber(result.inserted, language),
       previous: formatNumber(result.previous, language),
@@ -250,8 +242,7 @@ export class TobaccosPage {
       this.keyFor = '';
       this.result.set(result);
       this.toast.success(this.resultMessage());
-      this.cursorStack.set([]);
-      await this.navigate({ cursor: null });
+      await this.listNav.change({});
       this.products.reload();
     } catch (error) {
       this.failure.set(importFailure(this.i18n, error));
@@ -268,47 +259,23 @@ export class TobaccosPage {
 
   protected onSearch(text: string): void {
     this.searchText.set(text);
-    this.debouncer.schedule(() => this.change({ q: text.trim() === '' ? null : text.trim() }));
+    this.debouncer.schedule(() => void this.listNav.change({ q: text.trim() === '' ? null : text.trim() }));
   }
 
   protected onSort(sort: TableSort): void {
-    this.change({ sort: sort.direction === 'desc' ? `-${sort.key}` : sort.key });
+    void this.listNav.change({ sort: sortParam(sort) });
   }
 
   protected onLimit(limit: number): void {
-    this.change({ limit: String(limit) });
-  }
-
-  protected onNext(cursor: string): void {
-    this.cursorStack.update((stack) => [...stack, this.cursor() ?? null]);
-    void this.navigate({ cursor });
-  }
-
-  protected onPrevious(): void {
-    const stack = this.cursorStack();
-    this.cursorStack.set(stack.slice(0, -1));
-    void this.navigate({ cursor: stack[stack.length - 1] });
+    void this.listNav.change({ limit: String(limit) });
   }
 
   private amount(value: number | null): string {
     return value === null
       ? DASH
-      : formatNumber(value, this.i18n.language() ?? DEFAULT_LANGUAGE, {
+      : formatNumber(value, this.i18n.locale(), {
           minimumFractionDigits: 2,
           maximumFractionDigits: 4,
         });
-  }
-
-  private change(change: Record<string, string | null>): void {
-    this.cursorStack.set([]);
-    void this.navigate({ ...change, cursor: null });
-  }
-
-  private navigate(change: Record<string, string | null | undefined>): Promise<boolean> {
-    return this.router.navigate([], {
-      relativeTo: this.route,
-      queryParams: change,
-      queryParamsHandling: 'merge',
-    });
   }
 }

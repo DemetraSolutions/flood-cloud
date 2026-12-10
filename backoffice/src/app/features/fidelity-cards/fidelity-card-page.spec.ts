@@ -89,6 +89,7 @@ describe('FidelityCardPage: loading', () => {
     const view = await renderCard(EDIT, {
       prepare: () => {
         Object.defineProperty(TestBed.inject(I18nService), 'language', { value: signal('en') });
+        Object.defineProperty(TestBed.inject(I18nService), 'locale', { value: signal('en') });
       },
     });
     expect(view.el().querySelector('.meta')?.textContent).toContain('Nov 10, 2026');

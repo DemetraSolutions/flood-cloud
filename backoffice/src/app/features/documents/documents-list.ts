@@ -1,7 +1,7 @@
 import { httpResource } from '@angular/common/http';
 import { Component, computed, inject, input, linkedSignal, resource, signal } from '@angular/core';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { ApiData, ApiPage } from '../../core/api/api.types';
+import { Router, RouterLink } from '@angular/router';
+import { ApiPage } from '../../core/api/api.types';
 import { apiErrorMessageKey } from '../../core/api/api-error';
 import { Can } from '../../core/auth/can';
 import { I18nService } from '../../core/i18n/i18n.service';
@@ -33,6 +33,8 @@ import { indicatorsOf, kindTitleKey } from './documents-labels';
 import { dayOf, periodOf, requestFilters, validFilters } from './documents-query';
 import { DocumentKind, documentsRoute, DocumentRow, kindOfSlug, kindOfType, sendStatusKey, sendStatusTone } from './documents.types';
 import { PassiveUploadDialog } from './passive-upload-dialog';
+import { groupLookup } from '../../core/reference/group-lookup';
+import { createListNavigation } from '../../shared/util/list-navigation';
 
 /** Page sizes offered by the table. */
 export const DOCUMENTS_PAGE_SIZES = [10, 25, 50, 100] as const;
@@ -40,8 +42,6 @@ const DEFAULT_LIMIT = 25;
 /** Most delivery notes one invoice gathers. */
 const MAX_GATHERED = 100;
 
-/** Query parameters of the page as kept in the URL (`null` removes one). */
-type QueryChange = Record<string, string | null>;
 
 /**
  * The list of the documents of one type of a group (`/groups/:groupId/documents/<type>`), read only,
@@ -74,7 +74,6 @@ type QueryChange = Record<string, string | null>;
 })
 export class DocumentsList {
   private readonly router = inject(Router);
-  private readonly route = inject(ActivatedRoute);
   private readonly api = inject(DocumentsApi);
   private readonly reference = inject(ReferenceApi);
   private readonly store = inject(ReferenceStore);
@@ -128,10 +127,10 @@ export class DocumentsList {
     return (DOCUMENTS_PAGE_SIZES as readonly number[]).includes(value) ? value : DEFAULT_LIMIT;
   });
   /** Cursors of the pages already visited; another filter starts again from the first page. */
-  protected readonly cursorStack = linkedSignal<string, readonly (string | null)[]>({
-    source: () => JSON.stringify([this.kind(), this.groupId(), this.request()]),
-    computation: () => [],
-  });
+  protected readonly listNav = createListNavigation(
+    () => this.cursor(),
+    () => JSON.stringify([this.kind(), this.groupId(), this.request()]),
+  );
 
   /** The valid filters of the URL for the type. */
   protected readonly filters = computed(() => {
@@ -170,7 +169,7 @@ export class DocumentsList {
     }
     return { url: this.api.baseUrl(this.groupId()), params };
   });
-  private readonly currencies = httpResource<ApiData<{ code: string }[]>>(() => `/v1/groups/${encodeURIComponent(this.groupId())}/lookup/currencies`);
+  private readonly currencies = groupLookup<{ code: string }>('currencies', () => this.groupId());
   private readonly placesRead = resource({
     params: () => this.groupId(),
     loader: ({ params }) => loadAll(this.store, params, 'places'),
@@ -329,34 +328,19 @@ export class DocumentsList {
   }
 
   protected onFilter(change: FilterChange): void {
-    void this.navigate({ ...change, cursor: null });
+    void this.listNav.navigate({ ...change, cursor: null });
   }
 
   protected onTab(tab: string): void {
-    void this.navigate({ tab: tab === 'errors' ? 'errors' : null, cursor: null });
+    void this.listNav.navigate({ tab: tab === 'errors' ? 'errors' : null, cursor: null });
   }
 
   protected onLimit(limit: number): void {
-    void this.navigate({ limit: String(limit), cursor: null });
-  }
-
-  protected onNext(cursor: string): void {
-    this.cursorStack.update((stack) => [...stack, this.cursor() ?? null]);
-    void this.navigate({ cursor });
-  }
-
-  protected onPrevious(): void {
-    const stack = this.cursorStack();
-    this.cursorStack.set(stack.slice(0, -1));
-    void this.navigate({ cursor: stack[stack.length - 1] });
+    void this.listNav.navigate({ limit: String(limit), cursor: null });
   }
 
   /** A registered invoice: the page goes to it. */
   protected onRegistered(id: string): void {
     void this.router.navigate(documentsRoute(this.groupId(), this.rules(), id));
-  }
-
-  private navigate(change: QueryChange): Promise<boolean> {
-    return this.router.navigate([], { relativeTo: this.route, queryParams: change, queryParamsHandling: 'merge' });
   }
 }

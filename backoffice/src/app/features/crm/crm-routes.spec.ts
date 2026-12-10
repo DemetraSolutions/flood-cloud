@@ -38,6 +38,7 @@ import { CrmSegments } from './crm-segments';
 import { CrmShell } from './crm-shell';
 import { CrmTagForm } from './crm-tag-form';
 import { CrmTags } from './crm-tags';
+import { withGroupLookups } from '../../../testing/reference';
 
 @Component({ template: 'forbidden' })
 class Forbidden {}
@@ -49,7 +50,7 @@ function configure(permissions: string[]) {
       fakeChartRuntime().provider,
       {
         provide: ReferenceStore,
-        useValue: { page: async () => ({ data: [], page: { limit: 100, next: null } }) },
+        useValue: { page: withGroupLookups(async () => ({ data: [], page: { limit: 100, next: null } }) )},
       },
       provideRouter(
         [crmRoute(), { path: 'forbidden', component: Forbidden }],

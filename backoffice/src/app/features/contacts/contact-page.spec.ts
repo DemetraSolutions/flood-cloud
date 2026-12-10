@@ -105,6 +105,7 @@ describe('ContactPage: loading', () => {
     const view = await renderContact(EDIT, {
       prepare: () => {
         Object.defineProperty(TestBed.inject(I18nService), 'language', { value: signal('en') });
+        Object.defineProperty(TestBed.inject(I18nService), 'locale', { value: signal('en') });
       },
     });
     expect(view.el().querySelector('.meta')?.textContent).toContain('Nov 10, 2026');

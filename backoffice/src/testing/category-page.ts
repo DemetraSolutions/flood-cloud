@@ -4,7 +4,6 @@ import { By } from '@angular/platform-browser';
 import { provideRouter, Router, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { CategoryPage } from '../app/features/product-categories/category-page';
-import { leaveCategory } from '../app/features/product-categories/category-leave';
 import { Category, CategoryNode } from '../app/features/product-categories/category.types';
 import { I18nService } from '../app/core/i18n/i18n.service';
 import { DEFAULT_LANGUAGE } from '../app/core/i18n/language';
@@ -20,6 +19,8 @@ import { emulateNativeDialog } from './dialog';
 import { errorOf, findControl } from './forms';
 import { fakeFeatureFlags } from './groups';
 import { signIn } from './session';
+import { withGroupLookups } from './reference';
+import { confirmLeaveGuard } from '../app/shared/util/leave-confirmation';
 
 export const GROUP = '665f1c2e9b1d4a0012ab34a1';
 export const ID = '665f1c2e9b1d4a0012ab34c1';
@@ -197,7 +198,7 @@ export async function renderCategory(url: string, options: Options = {}) {
     ),
   };
   const referenceStore = {
-    page: vi.fn(async () => {
+    page: vi.fn(withGroupLookups(async () => {
       if (options.placesFail) {
         throw new Error('stores down');
       }
@@ -208,7 +209,7 @@ export async function renderCategory(url: string, options: Options = {}) {
         ],
         page: { limit: 100, next: null },
       };
-    }),
+    })),
     invalidate: vi.fn(),
   };
   const placesApi = {
@@ -247,12 +248,12 @@ export async function renderCategory(url: string, options: Options = {}) {
           {
             path: 'groups/:groupId/product-categories/new',
             component: CategoryPage,
-            canDeactivate: [leaveCategory],
+            canDeactivate: [confirmLeaveGuard],
           },
           {
             path: 'groups/:groupId/product-categories/:categoryId',
             component: CategoryPage,
-            canDeactivate: [leaveCategory],
+            canDeactivate: [confirmLeaveGuard],
           },
           { path: '**', children: [] },
         ],

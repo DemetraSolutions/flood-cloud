@@ -1,5 +1,6 @@
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { Component } from '@angular/core';
 import { DeferBlockBehavior, DeferBlockState, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
@@ -17,6 +18,14 @@ import { PageAnnouncer } from './page-announcer';
 import { MENU_ITEMS, MenuItem } from './menu';
 import { SEARCH_APPLE_PLATFORM, SearchLauncher } from '../search/search-launcher';
 import { Shell } from './shell';
+
+/**
+ * The page inside the shell: a stand-in with a heading and nothing else. A real page (the home
+ * with its statistics dashboard) would start work of its own, such as loading the chart library,
+ * that outlives the test and fails in jsdom after it.
+ */
+@Component({ template: '<h1>Page</h1>' })
+class StubPage {}
 
 async function render(
   menu?: readonly MenuItem[],
@@ -39,14 +48,8 @@ async function render(
           path: '',
           component: Shell,
           children: [
-            {
-              path: 'groups/:groupId/stats/sales',
-              loadComponent: () => import('../../features/home/home').then((m) => m.Home),
-            },
-            {
-              path: 'page',
-              loadComponent: () => import('../../features/home/home').then((m) => m.Home),
-            },
+            { path: 'groups/:groupId/stats/sales', loadComponent: async () => StubPage },
+            { path: 'page', loadComponent: async () => StubPage },
           ],
         },
       ]),

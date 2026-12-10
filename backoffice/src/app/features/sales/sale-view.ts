@@ -13,7 +13,6 @@ import { RouterLink } from '@angular/router';
 import { GroupFeatures } from '../../core/groups/group-features';
 import { formatNumber } from '../../core/i18n/format';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { DEFAULT_LANGUAGE } from '../../core/i18n/language';
 import { TPipe } from '../../core/i18n/t-pipe';
 import { SessionService } from '../../core/session/session.service';
 import { Button } from '../../shared/ui/button/button';
@@ -114,7 +113,6 @@ export class SaleView {
   /** The quote was deleted: the page has to leave it. */
   readonly deleted = output<void>();
 
-  private readonly language = computed(() => this.i18n.language() ?? DEFAULT_LANGUAGE);
   protected readonly hasRooms = computed(() => this.features.enabledFor(this.groupId(), 'rooms'));
   protected readonly canReadContacts = computed(() => this.session.can('contacts:read'));
 
@@ -183,7 +181,7 @@ export class SaleView {
     }
     const { adjustment, percentage, value } = totals.discount;
     if (adjustment !== null) {
-      const percent = percentage > 0 ? ` (${formatNumber(percentage / 100, this.language(), { style: 'percent', maximumFractionDigits: 2 })})` : '';
+      const percent = percentage > 0 ? ` (${formatNumber(percentage / 100, this.i18n.locale(), { style: 'percent', maximumFractionDigits: 2 })})` : '';
       rows.push({
         key: 'adjustment',
         label: this.i18n.t(adjustment === 'discount' ? 'SALES.TOTALS.DISCOUNT' : 'SALES.TOTALS.SURCHARGE'),
@@ -218,20 +216,20 @@ export class SaleView {
     return [
       { key: 'code', header: col('CODE'), hideNarrow: true, cell: (row) => row.code ?? '' },
       { key: 'name', header: col('NAME') },
-      { key: 'quantity', header: col('QUANTITY'), align: 'end', cell: (row) => formatNumber(row.quantity, this.language(), { maximumFractionDigits: 3 }) },
+      { key: 'quantity', header: col('QUANTITY'), align: 'end', cell: (row) => formatNumber(row.quantity, this.i18n.locale(), { maximumFractionDigits: 3 }) },
       { key: 'unitPrice', header: col('UNIT_PRICE'), align: 'end', cell: (row) => this.money(row.unitPrice) },
       {
         key: 'returned',
         header: col('RETURNED'),
         align: 'end',
-        cell: (row) => (row.returned === 0 ? '' : formatNumber(row.returned, this.language(), { maximumFractionDigits: 3 })),
+        cell: (row) => (row.returned === 0 ? '' : formatNumber(row.returned, this.i18n.locale(), { maximumFractionDigits: 3 })),
       },
       {
         key: 'discount',
         header: col('DISCOUNT'),
         align: 'end',
         hideNarrow: true,
-        cell: (row) => (row.discount === 0 ? '' : formatNumber(row.discount / 100, this.language(), { style: 'percent', maximumFractionDigits: 2 })),
+        cell: (row) => (row.discount === 0 ? '' : formatNumber(row.discount / 100, this.i18n.locale(), { style: 'percent', maximumFractionDigits: 2 })),
       },
     ];
   });
@@ -278,11 +276,11 @@ export class SaleView {
     this.i18n.t(key, params);
 
   private dateTime(date: string | null): string {
-    return dateTimeText(this.language(), date);
+    return dateTimeText(this.i18n.locale(), date);
   }
 
   private money(value: number): string {
-    return moneyText(this.language(), this.currency(), value);
+    return moneyText(this.i18n.locale(), this.currency(), value);
   }
 
   /** The name of a company or store, its short id when it is not among the known names, `''` while they are read. */

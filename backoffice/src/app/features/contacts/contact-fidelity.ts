@@ -13,7 +13,6 @@ import {
 import { issueMessageKey } from '../../core/api/field-issues';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { formatNumber } from '../../core/i18n/format';
-import { DEFAULT_LANGUAGE } from '../../core/i18n/language';
 import { TPipe } from '../../core/i18n/t-pipe';
 import { Button } from '../../shared/ui/button/button';
 import { ConfirmDialog } from '../../shared/ui/confirm-dialog/confirm-dialog';
@@ -102,7 +101,7 @@ export class ContactFidelity {
         label: this.i18n.t('CONTACTS.FIDELITY.CODE_N', { number: index + 1 }),
         points: known,
         advanced,
-        credit: advanced?.balance == null ? '' : formatMoney(Math.round(advanced.balance * 100), this.currency(), this.i18n.language() ?? DEFAULT_LANGUAGE),
+        credit: advanced?.balance == null ? '' : formatMoney(Math.round(advanced.balance * 100), this.currency(), this.i18n.locale()),
         totalPoints: advanced?.totalPoints == null ? '' : this.format(advanced.totalPoints),
         route: advanced?.cardId != null && this.canReadCards() ? fidelityCardRoute(this.groupId(), advanced.cardId) : null,
         error: issue === undefined ? null : this.i18n.t(issueMessageKey(issue)),
@@ -136,7 +135,7 @@ export class ContactFidelity {
   }
 
   protected format(points: number): string {
-    return formatNumber(points, this.i18n.language() ?? DEFAULT_LANGUAGE, { maximumFractionDigits: 0 });
+    return formatNumber(points, this.i18n.locale(), { maximumFractionDigits: 0 });
   }
 
   protected add(): void {

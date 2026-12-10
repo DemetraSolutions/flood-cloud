@@ -1,6 +1,5 @@
 import { formatDate } from '../../core/i18n/format';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { DEFAULT_LANGUAGE } from '../../core/i18n/language';
 import { DASH, formatDay } from '../documents/documents-format';
 import { MovementRow } from './warehouse.types';
 
@@ -15,7 +14,7 @@ export function formatDateTime(i18n: I18nService, value: string | null): string 
   if (value === null || Number.isNaN(Date.parse(value))) {
     return DASH;
   }
-  return formatDate(value, i18n.language() ?? DEFAULT_LANGUAGE, { dateStyle: 'medium', timeStyle: 'short' });
+  return formatDate(value, i18n.locale(), { dateStyle: 'medium', timeStyle: 'short' });
 }
 
 /**

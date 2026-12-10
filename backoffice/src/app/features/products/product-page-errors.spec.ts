@@ -20,6 +20,7 @@ import {
   nameLabel,
   renderProduct,
 } from '../../../testing/product-page';
+import { LeaveConfirmation } from '../../shared/util/leave-confirmation';
 
 afterEach(() => {
   backend().verify({ ignoreCancelled: true });
@@ -501,9 +502,9 @@ describe('ProductPage: leaving the page', () => {
 
   it('answers the confirmation of the leaving that nobody waits for', async () => {
     const view = await edited();
-    const page = view.component() as unknown as { onLeave(): void; onLeaveClosed(): void };
-    page.onLeave();
-    page.onLeaveClosed();
+    const page = view.component() as unknown as { leave: LeaveConfirmation };
+    page.leave.confirm();
+    page.leave.dismiss();
     expect(view.el().querySelector('dialog[open]')).toBeNull();
   });
 });

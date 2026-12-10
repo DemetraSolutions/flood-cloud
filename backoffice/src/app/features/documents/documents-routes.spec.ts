@@ -7,7 +7,7 @@ import { DocumentDetailPage } from './document-detail';
 import { DocumentsList } from './documents-list';
 import { DOCUMENT_KINDS } from './documents.types';
 import { DocumentEditor } from './editor/document-editor';
-import { leaveDocumentEditor } from './editor/document-editor-leave';
+import { confirmLeaveGuard } from '../../shared/util/leave-confirmation';
 
 const GROUP = '665f1c2e9b1d4a0012ab34a2';
 
@@ -64,7 +64,7 @@ describe('the routes of the documents', () => {
     for (const path of [`groups/:groupId/documents/${kind.slug}/new`, `groups/:groupId/documents/${kind.slug}/:documentId/edit`]) {
       const found = route(path) as Route;
       expect(found.data).toEqual({ kind: kind.slug });
-      expect(found.canDeactivate).toEqual([leaveDocumentEditor]);
+      expect(found.canDeactivate).toEqual([confirmLeaveGuard]);
       expect(await found.loadComponent?.()).toBe(DocumentEditor);
       expect(await matches(path, ['documents:write'])).toBe(true);
       expect(await matches(path, ['documents:read'])).toBe(false);

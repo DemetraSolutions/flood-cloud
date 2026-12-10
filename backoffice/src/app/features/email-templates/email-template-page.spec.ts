@@ -12,8 +12,8 @@ import { I18nService } from '../../core/i18n/i18n.service';
 import { Profile } from '../../core/session/session.types';
 import { ActionOutcome } from '../../shared/ui/action-bar/action-outcome';
 import { EmailTemplatePage, PLACEHOLDERS } from './email-template-page';
-import { leaveEmailTemplate } from './email-template-leave';
 import { EmailTemplateRecord, TEMPLATE_LIMITS } from './email-template.types';
+import { confirmLeaveGuard } from '../../shared/util/leave-confirmation';
 
 const GROUP = '665f1c2e9b1d4a0012ab34a1';
 const ID = '665f1c2e9b1d4a0012ab34c1';
@@ -37,8 +37,8 @@ async function render(url: string, profile: Partial<Profile> = {}, extra: Provid
       ...extra,
       provideRouter(
         [
-          { path: 'groups/:groupId/email-templates/new', component: EmailTemplatePage, canDeactivate: [leaveEmailTemplate] },
-          { path: 'groups/:groupId/email-templates/:templateId', component: EmailTemplatePage, canDeactivate: [leaveEmailTemplate] },
+          { path: 'groups/:groupId/email-templates/new', component: EmailTemplatePage, canDeactivate: [confirmLeaveGuard] },
+          { path: 'groups/:groupId/email-templates/:templateId', component: EmailTemplatePage, canDeactivate: [confirmLeaveGuard] },
           { path: '**', children: [] },
         ],
         withComponentInputBinding(),

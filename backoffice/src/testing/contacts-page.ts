@@ -6,7 +6,6 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { I18nService } from '../app/core/i18n/i18n.service';
 import { ReferenceStore } from '../app/core/reference/reference-store';
 import { Profile } from '../app/core/session/session.types';
-import { leaveContact } from '../app/features/contacts/contact-leave';
 import { ContactModel } from '../app/features/contacts/contact-model';
 import { ContactPage } from '../app/features/contacts/contact-page';
 import { Contact } from '../app/features/contacts/contact.types';
@@ -16,6 +15,8 @@ import { emulateNativeDialog } from './dialog';
 import { errorOf, findControl } from './forms';
 import { fakeFeatureFlags } from './groups';
 import { signIn } from './session';
+import { withGroupLookups } from './reference';
+import { confirmLeaveGuard } from '../app/shared/util/leave-confirmation';
 
 export const GROUP = '665f1c2e9b1d4a0012ab34a1';
 export const ID = '665f1c2e9b1d4a0012ab3a01';
@@ -174,7 +175,7 @@ export interface Options {
 export async function renderContact(url: string, options: Options = {}) {
   emulateNativeDialog();
   const referenceStore = {
-    page: vi.fn(async (_group: string, kind: string, query: { ids?: string[] }) => {
+    page: vi.fn(withGroupLookups(async (_group: string, kind: string, query: { ids?: string[] }) => {
       if (kind === 'contact-groups' && options.groupsFail) {
         throw new Error('groups down');
       }
@@ -185,13 +186,13 @@ export async function renderContact(url: string, options: Options = {}) {
         data: ids.filter((id) => id in source).map((id) => ({ id, name: source[id] })),
         page: { limit: 100, next: null },
       };
-    }),
+    })),
     invalidate: vi.fn(),
   };
   const page = (path: string): Route => ({
     path,
     component: ContactPage,
-    canDeactivate: [leaveContact],
+    canDeactivate: [confirmLeaveGuard],
   });
   TestBed.configureTestingModule({
     providers: [

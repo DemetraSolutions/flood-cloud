@@ -1,6 +1,6 @@
 import { httpResource } from '@angular/common/http';
 import { Component, computed, effect, inject, input, linkedSignal, resource, signal, untracked } from '@angular/core';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { RouterLink } from '@angular/router';
 import { catalogXlsxRoute } from '../catalog-xlsx/catalog-xlsx.types';
 import { ApiData, ApiPage } from '../../core/api/api.types';
 import { apiErrorMessageKey } from '../../core/api/api-error';
@@ -8,7 +8,6 @@ import { Can } from '../../core/auth/can';
 import { GroupFeatures } from '../../core/groups/group-features';
 import { formatDate, formatNumber } from '../../core/i18n/format';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { DEFAULT_LANGUAGE } from '../../core/i18n/language';
 import { TPipe } from '../../core/i18n/t-pipe';
 import { ReferenceApi } from '../../core/reference/reference-api';
 import { ReferenceStore } from '../../core/reference/reference-store';
@@ -34,6 +33,7 @@ import { CATEGORIES_SEGMENT, CategoryNode, flatten, nodeName } from '../product-
 import { apiErrorOf } from '../profile/sessions';
 import { ProductApi } from './product-api';
 import { FAMILIES, FamilySettings, ProductFamily, ProductRow, ProductTrashResult, productRoute } from './product.types';
+import { createListNavigation, sortParam } from '../../shared/util/list-navigation';
 
 const PAGE_SIZES = [10, 25, 50, 100];
 const DEFAULT_LIMIT = 25;
@@ -84,8 +84,6 @@ export interface TrashReport {
   styleUrl: './product-list.css',
 })
 export class ProductList {
-  private readonly router = inject(Router);
-  private readonly route = inject(ActivatedRoute);
   private readonly api = inject(ProductApi);
   private readonly catalog = inject(ProductCatalogApi);
   private readonly store = inject(ReferenceStore);
@@ -130,7 +128,7 @@ export class ProductList {
   protected readonly supplierValue = computed(() => (OBJECT_ID.test(this.supplierId() ?? '') ? (this.supplierId() as string) : ''));
   protected readonly favoriteOnly = computed(() => this.favorite() === 'true');
   protected readonly searchText = linkedSignal(() => this.q() ?? '');
-  protected readonly cursorStack = signal<readonly (string | null)[]>([]);
+  protected readonly listNav = createListNavigation(() => this.cursor());
   protected readonly importExportRoute = computed(() => catalogXlsxRoute(this.groupId()));
   protected readonly newRoute = computed(() => productRoute(this.groupId(), this.settings().family, null));
   protected readonly hasWarehouse = computed(() => this.features.enabledFor(this.groupId(), 'warehouse'));
@@ -197,7 +195,6 @@ export class ProductList {
     const error = this.loadError();
     return this.i18n.t(error === null ? 'ERRORS.GENERIC.MESSAGE' : apiErrorMessageKey(error));
   });
-  private readonly language = computed(() => this.i18n.language() ?? DEFAULT_LANGUAGE);
 
   protected readonly columns = computed<TableColumn<ProductRow>[]>(() => {
     const col = (key: string) => this.i18n.t(`PRODUCTS.COLUMN.${key}`);
@@ -210,9 +207,9 @@ export class ProductList {
       columns.push({ key: 'stock', header: col('STOCK'), align: 'end', cell: (row) => this.stockText(row) });
     }
     columns.push(
-      { key: 'price', header: col('PRICE'), align: 'end', cell: (row) => (row.price === null ? '' : formatNumber(row.price, this.language(), { minimumFractionDigits: 2, maximumFractionDigits: 2 })) },
+      { key: 'price', header: col('PRICE'), align: 'end', cell: (row) => (row.price === null ? '' : formatNumber(row.price, this.i18n.locale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 })) },
       { key: 'supplier', header: col('LAST_SUPPLIER'), hideNarrow: true, cell: (row) => row.lastSupplierName ?? '-' },
-      { key: 'updatedAt', header: col('UPDATED'), sortable: true, hideNarrow: true, cell: (row) => (row.updatedAt === null ? '' : formatDate(row.updatedAt, this.language(), { dateStyle: 'medium', timeStyle: 'short' })) },
+      { key: 'updatedAt', header: col('UPDATED'), sortable: true, hideNarrow: true, cell: (row) => (row.updatedAt === null ? '' : formatDate(row.updatedAt, this.i18n.locale(), { dateStyle: 'medium', timeStyle: 'short' })) },
       { key: 'enabled', header: col('STATE') },
     );
     return columns;
@@ -259,7 +256,7 @@ export class ProductList {
     if (row.stock.composite) {
       return 'C';
     }
-    return row.stock.quantity === null ? '-' : formatNumber(row.stock.quantity, this.language(), { maximumFractionDigits: 6 });
+    return row.stock.quantity === null ? '-' : formatNumber(row.stock.quantity, this.i18n.locale(), { maximumFractionDigits: 6 });
   }
 
   protected isSelected(row: ProductRow): boolean {
@@ -341,46 +338,35 @@ export class ProductList {
 
   protected onSearch(text: string): void {
     this.searchText.set(text);
-    this.debouncer.schedule(() => this.change({ q: text.trim() === '' ? null : text.trim() }));
+    this.debouncer.schedule(() => void this.listNav.change({ q: text.trim() === '' ? null : text.trim() }));
   }
 
   protected onSupplier(option: SearchOption | null): void {
-    this.change({ supplierId: option === null ? null : option.value });
+    void this.listNav.change({ supplierId: option === null ? null : option.value });
   }
 
   protected onCategory(value: string): void {
-    this.change({ categoryId: value === '' ? null : value });
+    void this.listNav.change({ categoryId: value === '' ? null : value });
   }
 
   protected onPlace(value: string): void {
-    this.change({ placeId: value === '' ? null : value });
+    void this.listNav.change({ placeId: value === '' ? null : value });
   }
 
   protected onState(value: string): void {
-    this.change({ enabled: value === '' ? null : value });
+    void this.listNav.change({ enabled: value === '' ? null : value });
   }
 
   protected onFavorite(checked: boolean): void {
-    this.change({ favorite: checked ? 'true' : null });
+    void this.listNav.change({ favorite: checked ? 'true' : null });
   }
 
   protected onSort(sort: TableSort): void {
-    this.change({ sort: sort.direction === 'desc' ? `-${sort.key}` : sort.key });
+    void this.listNav.change({ sort: sortParam(sort) });
   }
 
   protected onLimit(limit: number): void {
-    this.change({ limit: String(limit) });
-  }
-
-  protected onNext(cursor: string): void {
-    this.cursorStack.update((stack) => [...stack, this.cursor() ?? null]);
-    void this.navigate({ cursor });
-  }
-
-  protected onPrevious(): void {
-    const stack = this.cursorStack();
-    this.cursorStack.set(stack.slice(0, -1));
-    void this.navigate({ cursor: stack[stack.length - 1] });
+    void this.listNav.change({ limit: String(limit) });
   }
 
   /** Calls the bulk move to the trash for some rows and keeps what happened to each. */
@@ -407,14 +393,5 @@ export class ProductList {
   private refresh(): void {
     this.store.invalidate(this.groupId(), 'products');
     this.entries.reload();
-  }
-
-  private change(change: Record<string, string | null>): void {
-    this.cursorStack.set([]);
-    void this.navigate({ ...change, cursor: null });
-  }
-
-  private navigate(change: Record<string, string | null | undefined>): Promise<boolean> {
-    return this.router.navigate([], { relativeTo: this.route, queryParams: change, queryParamsHandling: 'merge' });
   }
 }

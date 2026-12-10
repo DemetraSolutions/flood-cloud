@@ -4,7 +4,6 @@ import { ApiPage } from '../../../core/api/api.types';
 import { ApiError, apiErrorMessageKey } from '../../../core/api/api-error';
 import { formatDate } from '../../../core/i18n/format';
 import { I18nService } from '../../../core/i18n/i18n.service';
-import { DEFAULT_LANGUAGE } from '../../../core/i18n/language';
 import { TPipe } from '../../../core/i18n/t-pipe';
 import { SessionService } from '../../../core/session/session.service';
 import { ActionsMenu } from '../../../shared/ui/actions-menu/actions-menu';
@@ -331,7 +330,7 @@ export class ApiKeysList {
   private when(value: string, withTime: boolean): string {
     return formatDate(
       value,
-      this.i18n.language() ?? DEFAULT_LANGUAGE,
+      this.i18n.locale(),
       withTime ? { dateStyle: 'medium', timeStyle: 'short' } : { dateStyle: 'medium' },
     );
   }

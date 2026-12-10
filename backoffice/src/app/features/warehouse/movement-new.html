@@ -52,6 +52,6 @@
   [confirmLabel]="'WAREHOUSE.LEAVE.CONFIRM' | t"
   [danger]="true"
   [open]="leave.open()"
-  (openChange)="leave.stay()"
-  (confirmed)="leave.leave()"
+  (openChange)="leave.dismiss()"
+  (confirmed)="leave.confirm()"
 />

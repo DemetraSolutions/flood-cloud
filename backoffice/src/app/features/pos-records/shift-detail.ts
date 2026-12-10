@@ -5,7 +5,6 @@ import { ApiData } from '../../core/api/api.types';
 import { apiErrorMessageKey } from '../../core/api/api-error';
 import { formatDate } from '../../core/i18n/format';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { DEFAULT_LANGUAGE } from '../../core/i18n/language';
 import { TPipe } from '../../core/i18n/t-pipe';
 import { Button } from '../../shared/ui/button/button';
 import { DataTable } from '../../shared/ui/data-table/data-table';
@@ -108,6 +107,6 @@ export class ShiftDetailPage {
   }
 
   private dateText(value: string | null): string {
-    return value === null ? DASH : formatDate(value, this.i18n.language() ?? DEFAULT_LANGUAGE, { dateStyle: 'medium', timeStyle: 'short' });
+    return value === null ? DASH : formatDate(value, this.i18n.locale(), { dateStyle: 'medium', timeStyle: 'short' });
   }
 }

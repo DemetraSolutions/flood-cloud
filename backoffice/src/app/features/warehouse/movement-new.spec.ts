@@ -9,13 +9,13 @@ import { fakeApiError, fakeMovementDetail, fakeRule, fakeSetup } from '../../../
 import { ConfirmDialog } from '../../shared/ui/confirm-dialog/confirm-dialog';
 import { ErrorState } from '../../shared/ui/error-state/error-state';
 import { AdjustForm } from './adjust-form';
-import { leaveWarehouse } from './leave-confirm';
 import { MovementNew, NEW_TABS } from './movement-new';
 import { ProductionForm } from './production-form';
 import { StockForm } from './stock-form';
 import { WarehouseApi } from './warehouse-api';
 import { WarehouseSetup } from './warehouse.types';
 import { TransferForm } from './transfer-form';
+import { confirmLeaveGuard } from '../../shared/util/leave-confirmation';
 
 const GROUP = '665f1c2e9b1d4a0012ab34a1';
 const CURRENCIES = `${API}/v1/groups/${GROUP}/lookup/currencies`;
@@ -36,7 +36,7 @@ async function render(options: Options = {}) {
       ...provideApiTesting(),
       provideRouter(
         [
-          { path: 'groups/:groupId/warehouse/movements/new', component: MovementNew, canDeactivate: [leaveWarehouse] },
+          { path: 'groups/:groupId/warehouse/movements/new', component: MovementNew, canDeactivate: [confirmLeaveGuard] },
           { path: 'groups/:groupId/warehouse/movements', children: [] },
           DETAIL,
         ],

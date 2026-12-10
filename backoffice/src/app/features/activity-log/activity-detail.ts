@@ -1,7 +1,6 @@
 import { Component, computed, inject, input } from '@angular/core';
 import { formatDate } from '../../core/i18n/format';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { DEFAULT_LANGUAGE } from '../../core/i18n/language';
 import { TPipe } from '../../core/i18n/t-pipe';
 import {
   actionLabelKey,
@@ -30,7 +29,7 @@ export class ActivityDetail {
   readonly entry = input.required<ActivityEntry>();
 
   protected readonly when = computed(() =>
-    formatDate(this.entry().at, this.i18n.language() ?? DEFAULT_LANGUAGE, {
+    formatDate(this.entry().at, this.i18n.locale(), {
       dateStyle: 'medium',
       timeStyle: 'medium',
     }),
