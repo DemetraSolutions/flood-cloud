@@ -1,14 +1,14 @@
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { MongoServerError, ObjectId } from 'mongodb';
-import type { Document } from 'mongodb';
+import type { Db, Document } from 'mongodb';
 import { memoryLogger } from '../helpers/app.ts';
 import { accessFor } from '../helpers/group-access.ts';
 import { openTestDatabases } from '../helpers/mongo.ts';
 import type { TestDatabases } from '../helpers/mongo.ts';
 import { principalOf } from '../helpers/principal.ts';
 import { AppError } from '../../src/shared/http/errors.ts';
-import { createSalesIndexes, createSalesIndexGuard, SALES_CUSTOMER_INDEX, SALES_INDEX_RETRY_MS, SALES_LIST_INDEX } from '../../src/modules/sales/sales.indexes.ts';
+import { createSalesIndexes, createSalesIndexGuard, SALES_CUSTOMER_INDEX, SALES_INDEX_RETRY_MS, SALES_REPLACED_CUSTOMER_INDEX, SALES_LIST_INDEX } from '../../src/modules/sales/sales.indexes.ts';
 import { salesFilter } from '../../src/modules/sales/sales.filters.ts';
 import { createStatsIndexes, STATS_CUSTOMER_SALES_INDEX } from '../../src/modules/stats/stats.indexes.ts';
 import { createSalesRepository } from '../../src/modules/sales/sales.repository.ts';
@@ -18,7 +18,7 @@ import type { GroupAccess } from '../../src/shared/security/scope/group-access.t
 
 const hex = (id: ObjectId) => id.toHexString();
 const expired = new MongoServerError({ message: 'operation exceeded time limit', code: 50, codeName: 'MaxTimeMSExpired' });
-const failing = (error: unknown) => ({ collection: () => ({ createIndex: () => Promise.reject(error) }) }) as never;
+const failing = (error: unknown) => ({ collection: () => ({ createIndex: () => Promise.reject(error), indexExists: async () => false }) }) as never;
 
 describe('the indexes of the reads of the sales (the purchases of a customer and the list)', () => {
   let ctx: TestDatabases;
@@ -35,7 +35,7 @@ describe('the indexes of the reads of the sales (the purchases of a customer and
     assert.ok(Object.isFrozen(SALES_LIST_INDEX) && Object.isFrozen(SALES_LIST_INDEX.key) && Object.isFrozen(SALES_LIST_INDEX.options));
   });
 
-  it('is created partial, is the same index the statistics create, and leaves the index of before where it is', async () => {
+  it('is created partial, is the same index the statistics create, and the index of before is dropped once it is there', async () => {
     const group = new ObjectId();
     const db = ctx.databases.group(group, 'cluster0');
     const sales = db.collection('sales');
@@ -47,10 +47,37 @@ describe('the indexes of the reads of the sales (the purchases of a customer and
     assert.equal(await createSalesIndexes(db, group, logs.logger), true);
     assert.equal(logs.events.length, 0);
     const indexes = await sales.indexes();
-    assert.deepEqual(indexes.map((index) => index.name).sort(), ['_id_', 'customer._id_1_date_-1', 'customer._id_1_date_1', 'date_-1__id_-1', 'placeId_1_date_1']);
+    assert.deepEqual(indexes.map((index) => index.name).sort(), ['_id_', 'customer._id_1_date_1', 'date_-1__id_-1', 'placeId_1_date_1']);
     assert.deepEqual(indexes.find((index) => index.name === 'customer._id_1_date_1')!.partialFilterExpression, { 'customer._id': { $exists: true } });
     const list = indexes.find((index) => index.name === 'date_-1__id_-1')!;
     assert.deepEqual([Object.entries(list.key), list.unique, list.partialFilterExpression], [[['date', -1], ['_id', -1]], undefined, undefined]);
+  });
+
+  it('keeps the index of before while the one that replaces it is not built, and reports a drop that fails', async () => {
+    const group = new ObjectId();
+    const db = ctx.databases.group(group, 'cluster0');
+    const sales = db.collection('sales');
+    await sales.createIndex({ 'customer._id': 1, date: -1 }, { name: SALES_REPLACED_CUSTOMER_INDEX });
+    const wrapped = (overrides: Record<string, unknown>): Db =>
+      ({ collection: () => new Proxy(sales, { get: (target, key) => (typeof key === 'string' && key in overrides ? overrides[key] : Reflect.get(target, key, target).bind?.(target) ?? Reflect.get(target, key, target)) }) }) as unknown as Db;
+    // The new index is being built: the creation answers so, nothing is listed yet and the old one stays.
+    const building = memoryLogger();
+    const inProgress = Object.assign(new Error('x'), { codeName: 'IndexBuildAlreadyInProgress', code: 85 });
+    assert.equal(await createSalesIndexes(wrapped({ createIndex: async () => Promise.reject(inProgress) }), group, building.logger), true);
+    assert.deepEqual(building.events.map((event) => event['level']), ['info', 'info']);
+    assert.deepEqual((await sales.indexes()).map((index) => index.name), ['_id_', SALES_REPLACED_CUSTOMER_INDEX]);
+    // The drop fails: logged without the message of the server, and the guard will try again.
+    const dropLogs = memoryLogger();
+    const refused = Object.assign(new Error('secret text of the server'), { name: 'MongoServerError', code: 13 });
+    assert.equal(await createSalesIndexes(wrapped({ dropIndex: async () => Promise.reject(refused) }), group, dropLogs.logger), false);
+    assert.deepEqual(dropLogs.events.map((event) => [event['level'], event['msg'], event['groupId'], event['index'], event['errorName'], event['errorCode']]), [['error', 'the replaced index of the sales could not be dropped', group.toHexString(), SALES_REPLACED_CUSTOMER_INDEX, 'MongoServerError', 13]]);
+    assert.ok(!dropLogs.lines.join('').includes('secret text'));
+    assert.equal(await createSalesIndexes(wrapped({ dropIndex: async () => Promise.reject(Object.assign(new Error('x'), { code: 'x' })) }), group, memoryLogger().logger), false);
+    assert.ok((await sales.indexes()).some((index) => index.name === SALES_REPLACED_CUSTOMER_INDEX));
+    // Then it goes through, and a second time there is nothing to drop.
+    assert.equal(await createSalesIndexes(db, group, memoryLogger().logger), true);
+    assert.equal(await createSalesIndexes(db, group, memoryLogger().logger), true);
+    assert.ok(!(await sales.indexes()).some((index) => index.name === SALES_REPLACED_CUSTOMER_INDEX));
   });
 
   it('serves the reads by customer (the list, the summary and the search of a point of sale) although it is partial', async () => {
@@ -146,7 +173,7 @@ describe('the indexes of the reads of the sales (the purchases of a customer and
     const access = (await accessFor(owner, group))!;
     let attempts = 0;
     let outcome: unknown = new MongoServerError({ message: 'no', code: 13, codeName: 'Unauthorized' });
-    const databases = { ...ctx.databases, group: () => ({ collection: () => ({ createIndex: () => ((attempts += 1), outcome === null ? Promise.resolve('ok') : Promise.reject(outcome)) }) }) } as unknown as typeof ctx.databases;
+    const databases = { ...ctx.databases, group: () => ({ collection: () => ({ createIndex: () => ((attempts += 1), outcome === null ? Promise.resolve('ok') : Promise.reject(outcome)), indexExists: async () => false }) }) } as unknown as typeof ctx.databases;
     let clock = 1000;
     const logs = memoryLogger();
     const guard = createSalesIndexGuard(databases, logs.logger, () => clock);
