@@ -37,7 +37,7 @@ Access 15 minuti; refresh 7 giorni di inattività; famiglia di sessioni al massi
 1. Header assente o non `Bearer fc_at_…` ⇒ `401 UNAUTHENTICATED`.
 2. `findOne({ accessTokenHash })`: inesistente o revocata ⇒ `401 UNAUTHENTICATED`; scaduta ⇒ `401 TOKEN_EXPIRED` (è il segnale per cui il client chiama il refresh).
 3. Utente `active` con ruolo ammesso al backoffice (non `E`), gruppo `active` ⇒ altrimenti `401 UNAUTHENTICATED`.
-4. Costruisce `req.auth` (skill `tenant-isolation`); `lastUsedAt` aggiornato al massimo una volta al minuto.
+4. Costruisce `req.auth` (skill `tenant-isolation`); `lastUsedAt` aggiornato al massimo una volta al minuto (con `w: 1`, fuori dal percorso della risposta). Controllo dell'account, principal e flag della password provvisoria si leggono insieme ma si esaminano in quest'ordine: un errore degli ultimi due non deve mai trasformare un `401` in `500`. Lo stato del gruppo letto qui si passa a `rememberGroupRead` (`shared/security/scope/group-read.ts`): il controllo di accesso al gruppo lo riusa nella stessa richiesta solo a id identico.
 5. `WWW-Authenticate: Bearer` sulle risposte `401`.
 
 ## Login (`POST /v1/auth/login`)
