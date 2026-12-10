@@ -14,6 +14,7 @@ import { API_KEYS_LIST } from './api-keys.list.ts';
 import { API_KEY_PROJECTION, fromDocument, toUsageRow } from './api-keys.mapper.ts';
 import { PUBLIC_API_MAX_DAILY_QUOTA, PUBLIC_API_MAX_RATE_LIMIT_PER_MINUTE, PUBLIC_API_MIN_LIMIT } from '../../shared/security/public-api-limits.ts';
 import type { PublicApiLimits } from '../../shared/security/public-api-limits.ts';
+import { FEATURE_PROJECTION } from '../groups/features.ts';
 import { BUILT_IN_PUBLIC_API_LIMITS } from '../groups/group.mapper.ts';
 import type { ApiKey, KeyManager, PublicGroupState, UsageIncrement, UsageRow, UsageWriteResult } from './api-keys.types.ts';
 
@@ -99,6 +100,7 @@ export interface ApiKeysRepository {
   touch(keyId: ObjectId, at: Date, olderThan: Date): Promise<void>;
   /**
    * What the group says about its public API: its name, whether its keys may work (active, not in the trash, switch on) and the cap of all its keys together (a stored value that is not valid, or none, is the platform default).
+   * The same read also returns what the group access check needs (availability, raw `dataCluster`, feature flags), so that a request of a key reads its group once.
    *
    * @param groupId Id of the group of a stored key.
    * @returns The state, or `null` when the group does not exist.
@@ -224,22 +226,28 @@ export function createApiKeysRepository(databases: Databases, defaults: PublicAp
     },
 
     touch: async (keyId, at, olderThan) => {
-      await keys().updateOne({ _id: keyId, $or: [{ lastUsedAt: null }, { lastUsedAt: { $lte: olderThan } }] }, { $set: { lastUsedAt: at } });
+      // Acknowledged by the primary alone: the last use is informative, written off the response path and rewritten a minute later.
+      await keys().updateOne({ _id: keyId, $or: [{ lastUsedAt: null }, { lastUsedAt: { $lte: olderThan } }] }, { $set: { lastUsedAt: at } }, { writeConcern: { w: 1 } });
     },
 
     groupState: async (groupId) => {
       const group = await databases
         .common()
         .collection('groups')
-        .findOne({ _id: groupId }, { projection: { name: 1, status: 1, trash: 1, 'publicApi.enabled': 1, 'publicApi.groupRateLimitPerMinute': 1, 'publicApi.groupDailyQuota': 1 }, maxTimeMS: LIST_MAX_TIME_MS });
+        .findOne(
+          { _id: groupId },
+          { projection: { name: 1, status: 1, trash: 1, dataCluster: 1, ...FEATURE_PROJECTION, 'publicApi.enabled': 1, 'publicApi.groupRateLimitPerMinute': 1, 'publicApi.groupDailyQuota': 1 }, maxTimeMS: LIST_MAX_TIME_MS },
+        );
       if (group === null) {
         return null;
       }
       const publicApi = group['publicApi'] as { enabled?: unknown; groupRateLimitPerMinute?: unknown; groupDailyQuota?: unknown } | null | undefined;
       const limit = (value: unknown, max: number, fallback: number): number => (typeof value === 'number' && Number.isInteger(value) && value >= PUBLIC_API_MIN_LIMIT && value <= max ? value : fallback);
+      const available = group['status'] === true && group['trash'] !== true;
       return {
         name: typeof group['name'] === 'string' ? group['name'] : '',
-        usable: group['status'] === true && group['trash'] !== true && typeof publicApi === 'object' && publicApi !== null && publicApi.enabled === true,
+        usable: available && typeof publicApi === 'object' && publicApi !== null && publicApi.enabled === true,
+        access: { availability: available ? 'available' : 'unavailable', group: { _id: group._id, dataCluster: group['dataCluster'], settings: group['settings'] } },
         groupRateLimitPerMinute: limit(publicApi?.groupRateLimitPerMinute, PUBLIC_API_MAX_RATE_LIMIT_PER_MINUTE, defaults.groupRateLimitPerMinute),
         groupDailyQuota: limit(publicApi?.groupDailyQuota, PUBLIC_API_MAX_DAILY_QUOTA, defaults.groupDailyQuota),
       };

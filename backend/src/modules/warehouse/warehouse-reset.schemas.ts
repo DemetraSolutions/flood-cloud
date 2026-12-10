@@ -1,5 +1,3 @@
-import { ObjectId } from 'mongodb';
-import { AppError } from '../../shared/http/errors.ts';
 import { enumOf, integerString, object, objectId, optional, refine, string } from '../../shared/validation/schema.ts';
 import { storageNeedsPlace } from './warehouse.schemas.ts';
 import type { Infer } from '../../shared/validation/schema.ts';
@@ -48,43 +46,5 @@ export const resetParams = object({ resetId: objectId() }, { allowUnknown: true 
 /** Validated path of one reset. */
 export type ResetParams = Infer<typeof resetParams>;
 
-/** Version written in every cursor of a list of this module; a cursor of another version is refused. */
-const CURSOR_VERSION = 1;
-
-/**
- * Encodes the position a list of this module continues from: base64url of `{ ver, i }` (the id of the last document of the page), nothing else.
- *
- * @param id The `_id` of the last document of the page.
- */
-export function encodeIdCursor(id: ObjectId): string {
-  return Buffer.from(JSON.stringify({ ver: CURSOR_VERSION, i: id.toHexString() })).toString('base64url');
-}
-
-const malformed = (): AppError => new AppError('VALIDATION_ERROR', { details: [{ field: 'cursor', issue: 'format' }] });
-
-/**
- * Decodes a cursor of {@link encodeIdCursor}.
- *
- * @param raw The cursor of the request.
- * @returns The id the next page continues after.
- * @throws {AppError} `VALIDATION_ERROR` on `cursor`/`format` for anything this server did not issue.
- */
-export function decodeIdCursor(raw: string): ObjectId {
-  if (!/^[A-Za-z0-9_-]+$/.test(raw)) {
-    throw malformed();
-  }
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(Buffer.from(raw, 'base64url').toString('utf8'));
-  } catch {
-    throw malformed();
-  }
-  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-    throw malformed();
-  }
-  const { ver, i } = parsed as Record<string, unknown>;
-  if (Object.keys(parsed).sort().join() !== 'i,ver' || ver !== CURSOR_VERSION || typeof i !== 'string' || !/^[0-9a-f]{24}$/.test(i)) {
-    throw malformed();
-  }
-  return ObjectId.createFromHexString(i);
-}
+/** The cursor of the lists of this module: the id of the last document of the page (`{ ver, i }`), as every list read in the order of an id. */
+export { decodeIdCursor, encodeIdCursor } from '../../shared/http/list.ts';

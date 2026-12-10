@@ -1,7 +1,6 @@
 import { Component, computed, inject, input } from '@angular/core';
 import { formatNumber } from '../../core/i18n/format';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { DEFAULT_LANGUAGE } from '../../core/i18n/language';
 import { SYNC_PRODUCT_COUNTS, SyncOutcome } from './tobacco-sync.types';
 
 /** The figures a synchronization wrote (or, on a check, would write), as a list of terms and values. */
@@ -40,7 +39,7 @@ export class TobaccoSyncCounts {
 
   protected readonly lines = computed<CountLine[]>(() => {
     const { products, categories, duplicateCodes } = this.outcome();
-    const language = this.i18n.language() ?? DEFAULT_LANGUAGE;
+    const language = this.i18n.locale();
     const values: Readonly<Record<CountKey, number>> = {
       ...products,
       categoriesInserted: categories.inserted,

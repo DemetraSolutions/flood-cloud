@@ -80,7 +80,7 @@ describe('the tokens on a route of the warehouse', () => {
     const office = w.world.office;
     const [revokedUser, expiredUser, goodUser] = [await newUser(), await newUser(), await newUser()];
     const path = `${root()}/movements`;
-    const [revoked, expired] = [await office.tokens(userName(revokedUser)), await office.tokens(userName(expiredUser))];
+    const [revoked, expired] = [await office.session(userName(revokedUser)), await office.session(userName(expiredUser))];
     assert.equal((await office.call('GET', path, revoked.accessToken)).status, 200);
     assert.equal((await office.call('POST', '/auth/logout', revoked.accessToken)).status, 204);
     const refused = await office.call('GET', path, revoked.accessToken);
@@ -93,6 +93,6 @@ describe('the tokens on a route of the warehouse', () => {
     const lateWrite = await office.call('POST', `${root()}/adjustments`, expired.accessToken, {}, { 'idempotency-key': hex(new ObjectId()) });
     assert.equal(lateWrite.status, 401);
     // A new login after the clock moved works.
-    assert.equal((await office.call('GET', path, (await office.tokens(userName(goodUser))).accessToken)).status, 200);
+    assert.equal((await office.call('GET', path, (await office.session(userName(goodUser))).accessToken)).status, 200);
   });
 });

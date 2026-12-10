@@ -11,7 +11,6 @@ import { RouterLink } from '@angular/router';
 import { Can } from '../../core/auth/can';
 import { formatNumber } from '../../core/i18n/format';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { DEFAULT_LANGUAGE } from '../../core/i18n/language';
 import { TPipe } from '../../core/i18n/t-pipe';
 import { ReferenceStore } from '../../core/reference/reference-store';
 import { Button } from '../../shared/ui/button/button';
@@ -112,7 +111,7 @@ export class CatalogXlsxPage {
       name: file.name,
       size: formatNumber(
         Math.max(1, Math.round(file.size / 1024)),
-        this.i18n.language() ?? DEFAULT_LANGUAGE,
+        this.i18n.locale(),
       ),
     });
   });
@@ -295,6 +294,6 @@ export class CatalogXlsxPage {
   }
 
   private number(value: number): string {
-    return formatNumber(value, this.i18n.language() ?? DEFAULT_LANGUAGE);
+    return formatNumber(value, this.i18n.locale());
   }
 }

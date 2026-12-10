@@ -20,6 +20,7 @@ import { I18nService } from '../../core/i18n/i18n.service';
 import { Role } from '../../core/session/session.types';
 import { RELEASES } from '../releases/releases.data';
 import { Home } from './home';
+import { withGroupLookups } from '../../../testing/reference';
 
 async function render(role: Role | null) {
   TestBed.configureTestingModule({ providers: [...provideApiTesting(), provideRouter([])] });
@@ -64,7 +65,7 @@ describe('Home', () => {
           fakeChartRuntime().provider,
           {
             provide: ReferenceStore,
-            useValue: { page: async () => ({ data: [], page: { limit: 100, next: null } }) },
+            useValue: { page: withGroupLookups(async () => ({ data: [], page: { limit: 100, next: null } }) )},
           },
           provideRouter([{ path: '', component: Home }], withComponentInputBinding()),
         ],

@@ -10,7 +10,6 @@ import { CompanyBanks } from '../app/features/companies/company-banks';
 import { CompanyCustomerApp } from '../app/features/companies/company-customer-app';
 import { CompanyEInvoicing } from '../app/features/companies/company-e-invoicing';
 import { CompanyGeneral } from '../app/features/companies/company-general';
-import { leaveCompany } from '../app/features/companies/company-leave';
 import { CompanyMealVouchers } from '../app/features/companies/company-meal-vouchers';
 import { CompanyMedia } from '../app/features/companies/company-media';
 import { CompanyNumbering } from '../app/features/companies/company-numbering';
@@ -24,6 +23,7 @@ import { ToastService } from '../app/shared/ui/toast/toast.service';
 import { API, backend, provideApiTesting, settle } from './api';
 import { errorOf, findControl } from './forms';
 import { signIn } from './session';
+import { confirmLeaveGuard } from '../app/shared/util/leave-confirmation';
 
 export const GROUP = '665f1c2e9b1d4a0012ab34a1';
 export const COMPANY = '665f1c2e9b1d4a0012ab34b2';
@@ -228,13 +228,13 @@ export async function renderCompany(
           {
             path: 'groups/:groupId/companies/new',
             component: CompanyPage,
-            canDeactivate: [leaveCompany],
+            canDeactivate: [confirmLeaveGuard],
             children: [{ path: '', component: CompanyGeneral }],
           },
           {
             path: 'groups/:groupId/companies/:companyId',
             component: CompanyPage,
-            canDeactivate: [leaveCompany],
+            canDeactivate: [confirmLeaveGuard],
             children: COMPANY_TAB_ROUTES,
           },
           { path: 'groups/:groupId/companies', children: [] },

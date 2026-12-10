@@ -25,6 +25,10 @@ export const MANUAL_PATH = '/manual';
 /**
  * The user manual: the chapter index, read once, and what of it the current user may read.
  *
+ * The index is not read with the application: it is read the first time something asks for it
+ * ({@link request}: the manual page, or the global search when its panel opens). Until then the
+ * manual has no chapters, and it is neither failed nor shown as loaded.
+ *
  * Visibility follows the global search: a chapter or section that explains search entries is
  * shown only if the user can use at least one of them (`SearchIndexService.manualEntryIds()`, the
  * permissions, role, features and working group of the moment, with the conditions that only the
@@ -35,7 +39,10 @@ export const MANUAL_PATH = '/manual';
 @Service()
 export class ManualService {
   private readonly search = inject(SearchIndexService);
-  private readonly indexResource = httpResource<ManualIndex>(() => `${MANUAL_PATH}/index.json`);
+  private readonly requested = signal(false);
+  private readonly indexResource = httpResource<ManualIndex>(() =>
+    this.requested() ? `${MANUAL_PATH}/index.json` : undefined,
+  );
 
   private readonly index = computed(() =>
     this.indexResource.hasValue() ? this.indexResource.value() : undefined,
@@ -59,6 +66,11 @@ export class ManualService {
   private readonly jumpCount = signal(0);
   /** Counts the clicks on links to a section: it makes the page scroll again to the same section. */
   readonly jumps = this.jumpCount.asReadonly();
+
+  /** Starts reading the index (once: later calls do nothing). */
+  request(): void {
+    this.requested.set(true);
+  }
 
   /** Reads the index again after a failure. */
   reload(): void {

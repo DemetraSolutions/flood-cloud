@@ -23,9 +23,6 @@ const SECRET_KEYS: ReadonlySet<string> = new Set(['pin', 'mongodburi', 'activati
 /** Normalized (lower case, alphanumerics only) names of personal data fields. */
 const PERSONAL_DATA_KEYS: ReadonlySet<string> = new Set(['name', 'email', 'telephone', 'phone', 'surname', 'firstname', 'lastname', 'fiscalcode']);
 
-/** Normalized field names that are always redacted in log lines: secrets and personal data. */
-export const REDACTED_KEYS: ReadonlySet<string> = new Set([...SECRET_KEYS, ...PERSONAL_DATA_KEYS]);
-
 /** Substrings of a normalized field name that make it sensitive. */
 export const REDACTED_KEY_PARTS: readonly string[] = [
   'password',

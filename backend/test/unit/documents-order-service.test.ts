@@ -55,6 +55,7 @@ const fixture = (stored: Document, repository: Partial<DocumentsWriteRepository>
     reader: { versioned: async () => ({ document: stored, detail: {} as never, etag: 'W/"t"' }) },
     source: { findProducts: async () => [], findStorages: async () => ({ all: [storage], cash: storage }), findContact: async () => ({}) },
     stock: { ensureIndex: async () => undefined, setup: async () => ({ enabled: true, rules }) },
+    warehouseIndexes: { ensure: async () => undefined },
     stockOver: () =>
       ({
         hasDocumentMovements: async () => false,
@@ -122,6 +123,15 @@ describe('the load of a supplier order', () => {
     assert.deepEqual([target['reference'], target['storageId'], target['ruleId'], target['load'], target['unload'], target['date']], [{ type: 'order', date: at, number: '3' }, storage, 'l1', [{ productId: product.toHexString(), quantity: 4, unit: 'sale' }], [], at]);
     assert.deepEqual([written[0]!['movementCreated'], written[0]!['floodCloud'].anomalies.map((anomaly: Document) => [anomaly['operation'], anomaly['source'], anomaly['code']])], [true, [['stockLoad', 'stock', 'productMissing']]]);
     assert.deepEqual([log.entries[0]!.ip, log.entries[0]!.metadata], ['10.0.0.1', { documentType: 'order', number: '3', movements: 1, lines: 1 }]);
+  });
+
+  it('asks for the indexes of the warehouse before the load, outside the transaction and without waiting for them', async () => {
+    const access = (await accessFor(principal(), group))!;
+    const trail: string[] = [];
+    // The guard never answers: a load that waited for it would never end.
+    const { service } = fixture(order(), { update: async () => true }, { warehouseIndexes: { ensure: (_principal, asked) => (trail.push(`indexes:${String(asked === access)}`), new Promise<void>(() => undefined)) }, stock: { ensureIndex: async () => void trail.push('stockIndex'), setup: async () => ({ enabled: true, rules }) } });
+    await service.stockLoad(principal(), access, new ObjectId(), {}, tag, client(null));
+    assert.deepEqual(trail, ['indexes:true', 'stockIndex']);
   });
 
   it('carries the supplier of the order only when it is a contact of the group', async () => {

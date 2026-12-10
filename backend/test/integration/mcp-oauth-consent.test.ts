@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { ObjectId } from 'mongodb';
 import { TEST_PASSWORD } from '../helpers/backoffice.ts';
 import { legacyPermissions } from '../helpers/legacy-fixtures.ts';
-import { BACKOFFICE, CLAUDE_CALLBACK, startOAuthWorld } from '../helpers/mcp-oauth.ts';
+import { CLAUDE_CALLBACK, startOAuthWorld } from '../helpers/mcp-oauth.ts';
 import type { OAuthWorld } from '../helpers/mcp-oauth.ts';
 
 const APPROVE = { decision: 'approve', password: TEST_PASSWORD };
@@ -82,7 +82,7 @@ describe('who may consent', () => {
     const user = await w.newUser();
     const flow = await w.start();
     const base = w.world.office.app.baseUrl;
-    const token = (await w.world.office.tokens(user.name)).accessToken;
+    const token = (await w.world.office.session(user.name)).accessToken;
     for (const headers of [{}, { authorization: `Bearer ${token}` }, { authorization: `DPoP ${token}` }, { authorization: `Bearer fc_mcp_${'A'.repeat(43)}` }, { authorization: `Bearer fc_moa_${'A'.repeat(43)}` }, { authorization: `Bearer fc_mor_${'A'.repeat(43)}` }, { authorization: `DPoP fc_moa_${'A'.repeat(43)}` }]) {
       const get = await fetch(`${base}/v1/oauth/consent/${flow.id}`, { headers });
       assert.equal(get.status, 401, JSON.stringify(headers));
@@ -158,6 +158,18 @@ describe('the password asked again', () => {
       assert.equal((await w.decide(user.id, flow.id, bad)).status, 422, JSON.stringify(bad));
     }
     assert.equal((await w.decide(user.id, flow.id, APPROVE)).status, 200, 'the right password still works');
+  });
+
+  it('verifies the password against the scrypt credentials of a user who has signed in: a wrong one is the fixed 403, the right one approves', async () => {
+    // The sessions of the world are stored without a login, so its users have the legacy hash alone: a real login is what writes the scrypt credentials.
+    const user = await w.newUser();
+    await w.world.office.tokens(user.name);
+    assert.match(String((await common().collection('userCredentials').findOne({ _id: user.id }))!['passwordHash']), /^scrypt\$/);
+    const flow = await w.start();
+    const wrong = await w.decide(user.id, flow.id, { decision: 'approve', password: 'not the password' });
+    assert.deepEqual([wrong.status, wrong.body.error.code], [403, 'FORBIDDEN']);
+    assert.equal((await common().collection('mcpOAuthRequests').findOne({ clientId: flow.clientId }))!['status'], 'pending');
+    assert.equal((await w.decide(user.id, flow.id, APPROVE)).status, 200);
   });
 
   it('is counted with the attempts of the creation of a token: past the threshold even the right one is 429', async () => {
@@ -279,7 +291,6 @@ describe('at most ten connected apps per user', () => {
     const full = await w.start();
     assert.equal((await w.decide(user.id, full.id, APPROVE)).status, 409);
     assert.equal((await w.create(user.id)).status, 201, 'ten apps do not use the places of the tokens');
-    const grants = await w.grants({ userId: user.id });
     // Nobody exchanged any code: once the codes are past their 60 seconds the places are free again.
     w.world.office.clock.advance(61_000);
     const again = await w.start();

@@ -181,9 +181,9 @@ describe('POST /v1/groups: the customer', () => {
       assert.ok(department['insertDate'] instanceof Date && department['updateDate'] instanceof Date);
     }
     assert.deepEqual((await groupDb(groupId).listCollections().toArray()).map((collection) => collection.name).sort(), ['companies', 'document_counters', 'documents', 'fidelity_cards', 'integration_orders', 'logs_rooms', 'places', 'pos_gameswin', 'products_departments', 'rooms', 'sales', 'sales_tombstones', 'table_reservation', 'warehouse']);
-    // The sales collection has the index of the purchases of a customer, the ones of the key and of the statistics (the partial one of the CRM included), and nothing else but `_id`.
+    // The sales collection has the index of the purchases of a customer (the partial one, which is also the one of the CRM: one index, not two), the ones of the key and of the statistics, and nothing else but `_id`.
     const salesIndexes = await groupDb(groupId).collection('sales').indexes();
-    assert.deepEqual(salesIndexes.map((index) => [index.name, index.key]), [['_id_', { _id: 1 }], ['customer._id_1_date_-1', { 'customer._id': 1, date: -1 }], ['floodCloud.key_1', { 'floodCloud.key': 1 }], ['timestampId_1', { timestampId: 1 }], ['placeId_1_date_1', { placeId: 1, date: 1 }], ['customer._id_1_date_1', { 'customer._id': 1, date: 1 }]]);
+    assert.deepEqual(salesIndexes.map((index) => [index.name, index.key]), [['_id_', { _id: 1 }], ['customer._id_1_date_1', { 'customer._id': 1, date: 1 }], ['date_-1__id_-1', { date: -1, _id: -1 }], ['floodCloud.key_1', { 'floodCloud.key': 1 }], ['timestampId_1', { timestampId: 1 }], ['placeId_1_date_1', { placeId: 1, date: 1 }]]);
     // The one of the CRM is partial: only the sales whose copy of the customer has an id are in it.
     assert.deepEqual(salesIndexes.find((index) => index.name === 'customer._id_1_date_1')!.partialFilterExpression, { 'customer._id': { $exists: true } });
     // The key of the sales is unique and partial (step VS4a): only the sales this backend writes have one.
@@ -285,6 +285,13 @@ describe('POST /v1/groups: the customer', () => {
       [place['address'], place['postcode'], place['city'], place['countryAreaCode'], place['contact'], place['email'], place['telephone']],
       ['Corso Re 3', '10200', 'Torino', 'RM', 'Anna', 'shop@altra.test', '011 456'],
     );
+  });
+
+  it('takes an address of the place with no province: the place has its own address and an empty province, not the one of the company', async () => {
+    const reply = await create(psa(), onboardingBody({ place: { name: 'Senza provincia', address: { street: 'Corso Re 3', postcode: '10200', city: 'Torino' } } }));
+    assert.equal(reply.status, 201);
+    const place = (await groupDb(id(reply.body.data.groupId)).collection('places').findOne({ _id: id(reply.body.data.placeId) }))!;
+    assert.deepEqual([place['address'], place['postcode'], place['city'], place['countryAreaCode']], ['Corso Re 3', '10200', 'Torino', '']);
   });
 
   it('accepts a company of another country without the Italian rules, and takes the province of its areas only', async () => {

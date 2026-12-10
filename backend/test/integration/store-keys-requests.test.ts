@@ -11,7 +11,6 @@ let ctx: TestDatabases;
 let world: StoreWorld;
 const limiter = memoryRateLimiter();
 const call = (...args: Parameters<StoreWorld['as']['call']>) => world.as.call(...args);
-const failure = (reply: Awaited<ReturnType<typeof call>>) => world.as.failure(reply);
 const common = () => ctx.databases.common();
 const group = () => world.group(0);
 const own = () => group().ownPlaceId;

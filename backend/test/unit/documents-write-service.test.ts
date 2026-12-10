@@ -141,6 +141,7 @@ describe('the service when the write loses a race or what follows the commit fai
       numbering: { ensureIndexes: async () => undefined, dateOf: async () => ({ day: '2026-12-03', year: 2026, timeZone: 'Europe/Rome' }) },
       numberingOver: () => ({}) as never,
       stock: { ensureIndex: async () => undefined },
+      warehouseIndexes: { ensure: async () => undefined },
       stockOver: () => ({ reconcileOrigin: async () => ({ anomalies: [] }) }) as never,
       activityLog: log,
       logger: logs.logger,
@@ -157,6 +158,30 @@ describe('the service when the write loses a race or what follows the commit fai
     const access = (await accessFor(principal(), group))!;
     await assert.rejects(service.create(principal(), access, body, client(null), randomUUID()), (error: unknown) => error instanceof AppError && error.code === 'SERVICE_UNAVAILABLE');
     assert.equal(logs.events.filter((event) => event['level'] === 'error').length, 1);
+  });
+
+  it('asks for the indexes of the warehouse before the change and the deletion of a document, never for a creation, outside the transaction and without waiting for them', async () => {
+    const access = (await accessFor(principal(), group))!;
+    const trail: string[] = [];
+    // The guard never answers: an operation that waited for it would never end.
+    const tracing = (found: Document) =>
+      fixture(found, { remove: async () => true, update: async () => true, insert: async () => undefined } as never, {
+        warehouseIndexes: { ensure: (_principal, asked) => (trail.push(`indexes:${String(asked === access)}`), new Promise<void>(() => undefined)) },
+        stockOver: () => (trail.push('stock'), { hasDocumentMovements: async () => false, legacyDocumentBaseline: async () => [], reconcileOrigin: async () => ({ movementIds: [], anomalies: [] }) }) as never,
+      });
+    // What follows the request for the indexes is not what this test is about (the fakes of the fixture do not write a document): only the request and its place are.
+    await tracing(stored({ companyId: body.companyId })).service.replace(principal(), access, new ObjectId(), body as never, 't', client(null)).catch(() => undefined);
+    assert.deepEqual(trail.filter((entry) => entry.startsWith('indexes')), ['indexes:true']);
+    trail.length = 0;
+    // A supplier order: the movements of its load are looked for right after the indexes are asked for.
+    await tracing({ ...stored({ companyId: body.companyId }), type: 'order' }).service.replace(principal(), access, new ObjectId(), { ...body, type: 'order' } as never, 't', client(null)).catch(() => undefined);
+    assert.deepEqual(trail.slice(0, 2), ['indexes:true', 'stock']);
+    trail.length = 0;
+    await tracing(stored({ type: 'delivery' })).service.remove(principal(), access, new ObjectId(), 't', client(null));
+    assert.deepEqual(trail, ['indexes:true', 'stock']);
+    trail.length = 0;
+    await tracing(stored()).service.create(principal(), access, body, client(null), randomUUID()).catch(() => undefined);
+    assert.deepEqual(trail.filter((entry) => entry.startsWith('indexes')), []);
   });
 
   it('answers 409 for a document of a type that is not written by hand, a fiscal one or a manual one', async () => {

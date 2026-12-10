@@ -1,6 +1,5 @@
 import { formatDate } from '../../../core/i18n/format';
 import { I18nService } from '../../../core/i18n/i18n.service';
-import { DEFAULT_LANGUAGE } from '../../../core/i18n/language';
 
 /** Rules of a numeric text field. */
 export interface NumberRule {
@@ -116,7 +115,7 @@ export function placesCell(
 export function dateTimeText(i18n: I18nService, value: string): string {
   return Number.isNaN(new Date(value).getTime())
     ? value
-    : formatDate(value, i18n.language() ?? DEFAULT_LANGUAGE, {
+    : formatDate(value, i18n.locale(), {
         dateStyle: 'medium',
         timeStyle: 'short',
       });

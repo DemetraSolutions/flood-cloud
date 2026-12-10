@@ -6,7 +6,6 @@ import { apiErrorMessageKey } from '../../core/api/api-error';
 import { GroupFeatures } from '../../core/groups/group-features';
 import { formatDate, formatMoney, formatNumber } from '../../core/i18n/format';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { DEFAULT_LANGUAGE } from '../../core/i18n/language';
 import { TPipe } from '../../core/i18n/t-pipe';
 import { ReferenceApi } from '../../core/reference/reference-api';
 import { ReferenceStore } from '../../core/reference/reference-store';
@@ -167,7 +166,6 @@ export class ContactPurchases {
   });
   protected readonly loading = computed(() => this.entries.isLoading());
 
-  private readonly language = computed(() => this.i18n.language() ?? DEFAULT_LANGUAGE);
   protected readonly hasRooms = computed(() => this.features.enabledFor(this.groupId(), 'rooms'));
 
   /** The tiles: the amounts in the currency of the group, the refunds only when there are some. */
@@ -183,7 +181,7 @@ export class ContactPurchases {
     });
     return [
       tile('SOLD', this.money(totals.total)),
-      tile('COUNT', formatNumber(totals.count, this.language())),
+      tile('COUNT', formatNumber(totals.count, this.i18n.locale())),
       tile('AVERAGE', this.money(totals.average)),
       ...(totals.refunded > 0 ? [tile('REFUNDED', this.money(totals.refunded))] : []),
     ];
@@ -192,7 +190,7 @@ export class ContactPurchases {
   protected readonly columns = computed<TableColumn<SaleRow>[]>(() => {
     const col = (key: string) => this.i18n.t(`SALES.COLUMN.${key}`);
     const date = (row: SaleRow, options: Intl.DateTimeFormatOptions) =>
-      row.date === null ? '' : formatDate(row.date, this.language(), options);
+      row.date === null ? '' : formatDate(row.date, this.i18n.locale(), options);
     return [
       { key: 'number', header: col('NUMBER') },
       { key: 'date', header: col('DATE'), cell: (row) => date(row, { dateStyle: 'medium' }) },
@@ -281,7 +279,7 @@ export class ContactPurchases {
   }
 
   private money(value: number): string {
-    return formatMoney(Math.round(value * 100), this.currency(), this.language());
+    return formatMoney(Math.round(value * 100), this.currency(), this.i18n.locale());
   }
 
   /** The name of a company or store, the short id while the names are not known to the user, `''` while they are read. */

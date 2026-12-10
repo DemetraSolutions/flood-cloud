@@ -2,7 +2,6 @@ import { booleanAttribute, Component, computed, ElementRef, inject, input, model
 import { issueMessageKey } from '../../core/api/field-issues';
 import { formatNumber } from '../../core/i18n/format';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { DEFAULT_LANGUAGE } from '../../core/i18n/language';
 import { TPipe } from '../../core/i18n/t-pipe';
 import { ReferenceApi, ReferenceItem } from '../../core/reference/reference-api';
 import { Button } from '../../shared/ui/button/button';
@@ -160,6 +159,6 @@ export class ProductSuppliers {
   }
 
   private number(value: number | null): string {
-    return value === null ? '' : formatNumber(value, this.i18n.language() ?? DEFAULT_LANGUAGE, { maximumFractionDigits: 6 });
+    return value === null ? '' : formatNumber(value, this.i18n.locale(), { maximumFractionDigits: 6 });
   }
 }

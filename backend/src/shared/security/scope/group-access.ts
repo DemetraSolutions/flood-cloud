@@ -8,6 +8,7 @@ import type { FeatureFlags } from '../../../modules/groups/features.ts';
 import { AppError } from '../../http/errors.ts';
 import { hasPermission } from '../rbac/policy.ts';
 import type { PermissionDecisionHook } from '../rbac/require-permission.ts';
+import { recallGroupRead } from './group-read.ts';
 import type { GroupsRepository } from './groups.repository.ts';
 import type { AuthPrincipal, ScopeHolder } from './principal.ts';
 
@@ -99,14 +100,17 @@ export interface GroupAccessDeps {
  * @param groups Group lookup.
  * @param principal The caller.
  * @param rawGroupId The id as the client sent it (any string).
+ * @param res The response of the request, when the caller is a middleware of a single group: the state of the group the authentication of this same request has just read is then used instead of a
+ * second read, only when it is the state of exactly this group (`recallGroupRead`); every rule below applies to it unchanged. Without it, and for any other group, the group is read here.
  * @returns The access, or `null` when the id is malformed, outside the perimeter, missing, or the group is suspended or trashed and the caller is not a PSA.
  */
-async function resolveGroupAccess(groups: Pick<GroupsRepository, 'findAccess' | 'resolveCluster'>, principal: ScopeHolder, rawGroupId: string): Promise<GroupAccess | null> {
+async function resolveGroupAccess(groups: Pick<GroupsRepository, 'findAccess' | 'resolveCluster'>, principal: ScopeHolder, rawGroupId: string, res?: Response): Promise<GroupAccess | null> {
   const perimeter = checkPerimeter(principal, rawGroupId);
   if (perimeter === null) {
     return null;
   }
-  const found = await groups.findAccess(perimeter.groupId);
+  const recalled = res === undefined ? undefined : recallGroupRead(res, perimeter.groupId);
+  const found = recalled === undefined ? await groups.findAccess(perimeter.groupId) : recalled;
   if (found === null || (found.availability === 'unavailable' && principal.scope.kind !== 'platform')) {
     return null;
   }
@@ -136,7 +140,7 @@ export function requireGroupAccess(
     if (principal === undefined) {
       throw new AppError('UNAUTHENTICATED');
     }
-    const access = await resolveGroupAccess(groups, principal, req.params['groupId'] as string);
+    const access = await resolveGroupAccess(groups, principal, req.params['groupId'] as string, res);
     if (access === null) {
       throw new AppError('NOT_FOUND');
     }
@@ -173,7 +177,7 @@ export function requireStoreGroupAccess(groups: Pick<GroupsRepository, 'findAcce
     if (store === undefined) {
       throw new AppError('UNAUTHENTICATED');
     }
-    const access = await resolveGroupAccess(groups, store, store.groupId.toHexString());
+    const access = await resolveGroupAccess(groups, store, store.groupId.toHexString(), res);
     if (access === null) {
       throw new AppError('NOT_FOUND');
     }
@@ -195,7 +199,7 @@ export function requireApiKeyGroupAccess(groups: Pick<GroupsRepository, 'findAcc
     if (key === undefined) {
       throw new AppError('UNAUTHENTICATED');
     }
-    const access = await resolveGroupAccess(groups, { scope: { kind: 'group', groupId: key.groupId } }, key.groupId.toHexString());
+    const access = await resolveGroupAccess(groups, { scope: { kind: 'group', groupId: key.groupId } }, key.groupId.toHexString(), res);
     if (access === null) {
       throw new AppError('NOT_FOUND');
     }

@@ -3,7 +3,6 @@ import { form, FormField, pattern, required, submit } from '@angular/forms/signa
 import { ApiError } from '../api/api-error';
 import { formatDate } from '../i18n/format';
 import { I18nService } from '../i18n/i18n.service';
-import { DEFAULT_LANGUAGE } from '../i18n/language';
 import { TPipe } from '../i18n/t-pipe';
 import { PIN_PATTERN } from '../users/pin';
 import { failureMessage, fieldErrorMessage, focusFirstError } from '../../shared/forms/form-errors';
@@ -96,7 +95,7 @@ export class UmDialogs {
       error.retryAfterSeconds !== null
     ) {
       const until = Date.now() + error.retryAfterSeconds * 1000;
-      const time = formatDate(until, this.i18n.language() ?? DEFAULT_LANGUAGE, {
+      const time = formatDate(until, this.i18n.locale(), {
         timeStyle: 'short',
       });
       return this.i18n.t('UM.PIN.LOCKED', { time });

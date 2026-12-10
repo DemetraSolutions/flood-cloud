@@ -9,7 +9,7 @@ import { createRateLimiter } from '../../src/shared/security/rate-limit/rate-lim
 import { ALL_PERMISSIONS, PERMISSIONS } from '../../src/shared/security/rbac/permissions.ts';
 import { ROLE_CEILING } from '../../src/shared/security/rbac/policy.ts';
 import { TEST_PASSWORD, addUser as addBackofficeUser, hashWithTestPepper, startBackoffice, userName } from '../helpers/backoffice.ts';
-import type { Backoffice, Tokens } from '../helpers/backoffice.ts';
+import type { Backoffice } from '../helpers/backoffice.ts';
 import { openTestDatabases } from '../helpers/mongo.ts';
 import type { TestDatabases } from '../helpers/mongo.ts';
 

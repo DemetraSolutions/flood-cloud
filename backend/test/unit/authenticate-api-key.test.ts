@@ -6,6 +6,7 @@ import type { ActivityEntry } from '../../src/shared/activity-log/activity-log.t
 import { createAuthenticateApiKey, LAST_USED_RESOLUTION_MS, PUBLIC_GROUP_BUCKET, PUBLIC_GROUP_QUOTA_BUCKET, PUBLIC_KEY_BUCKET, PUBLIC_QUOTA_BUCKET, QUOTA_WINDOW_SECONDS } from '../../src/modules/api-keys/authenticate-api-key.ts';
 import type { UsageEvent } from '../../src/modules/api-keys/usage-meter.ts';
 import type { ApiKey, PublicGroupState } from '../../src/modules/api-keys/api-keys.types.ts';
+import { recallGroupRead } from '../../src/shared/security/scope/group-read.ts';
 import { AppError } from '../../src/shared/http/errors.ts';
 import type { RateLimitDecision } from '../../src/shared/security/rate-limit/rate-limiter.ts';
 import type { ApiKeyPrincipal } from '../../src/shared/security/scope/principal.ts';
@@ -38,7 +39,7 @@ const storedKey = (overrides: Partial<ApiKey> = {}): ApiKey => ({
   ...overrides,
 });
 
-const GROUP_STATE: PublicGroupState = { name: 'Group One', usable: true, groupRateLimitPerMinute: 120, groupDailyQuota: 20_000 };
+const GROUP_STATE: PublicGroupState = { name: 'Group One', usable: true, groupRateLimitPerMinute: 120, groupDailyQuota: 20_000, access: { availability: 'available', group: { _id: GROUP_ID, dataCluster: 'cluster0' } } };
 const decision = (overrides: Partial<RateLimitDecision> = {}): RateLimitDecision => ({ allowed: true, limit: 60, remaining: 59, resetSeconds: 30, firstExcess: false, ...overrides });
 
 /** The authentication over fakes, with what it did. */
@@ -97,6 +98,16 @@ function harness(options: { key?: ApiKey | null; group?: PublicGroupState | null
 const unauthenticated = (error: unknown): boolean => error instanceof AppError && error.code === 'UNAUTHENTICATED' && error.message === 'Authentication required' && error.details === undefined;
 
 describe('the authentication of an API key (units)', () => {
+  it('keeps the state of the group it has just read for the access check of the same request, for the group of the key alone, and nothing for a key that is refused', async () => {
+    const done = await harness().run();
+    assert.equal(done.passed, true);
+    assert.equal(recallGroupRead(done.res as never, GROUP_ID), GROUP_STATE.access);
+    assert.equal(recallGroupRead(done.res as never, new ObjectId('020000000000000000000002')), undefined);
+    const refused = await harness({ group: { ...GROUP_STATE, usable: false, access: { ...GROUP_STATE.access, availability: 'unavailable' } } }).run();
+    assert.equal(refused.passed, false);
+    assert.equal(refused.res.locals['groupRead'], undefined);
+  });
+
   it('lets a valid key in with a frozen principal that has the key, the group and the limits', async () => {
     const h = harness();
     const done = await h.run();

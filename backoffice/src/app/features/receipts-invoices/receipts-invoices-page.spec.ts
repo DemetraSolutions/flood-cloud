@@ -11,6 +11,7 @@ import { I18nService } from '../../core/i18n/i18n.service';
 import { ReferenceStore } from '../../core/reference/reference-store';
 import { ReceiptsInvoicesPage } from './receipts-invoices-page';
 import { ReceiptsInvoicesReport } from './receipts-invoices.types';
+import { mockReferencePages } from '../../../testing/reference';
 
 const GROUP = '665f1c2e9b1d4a0012ab34a1';
 const COMPANY = '665f1c2e9b1d4a0012ab34c1';
@@ -28,7 +29,7 @@ const routes: Route[] = [{ path: 'groups/:groupId/documents/receipts-invoices', 
 async function render(query = '', permissions: string[] = ['documents:read'], noApi = false) {
   TestBed.configureTestingModule({ providers: [...provideApiTesting(), ...(noApi ? [{ provide: AppConfig, useValue: { apiBaseUrl: signal(null) } }] : []), provideRouter(routes, withComponentInputBinding())] });
   vi.spyOn(TestBed.inject(I18nService), 't').mockImplementation((key, params) => (params === undefined ? key : `${key} ${JSON.stringify(params)}`));
-  vi.spyOn(TestBed.inject(ReferenceStore), 'page').mockImplementation((_group, kind) =>
+  mockReferencePages(((_group, kind) =>
     Promise.resolve({
       data:
         kind === 'places'
@@ -41,8 +42,7 @@ async function render(query = '', permissions: string[] = ['documents:read'], no
               { id: COMPANY_2, name: 'Azienda Due' },
             ],
       page: { limit: 100, next: null },
-    }),
-  );
+    })) as ReferenceStore['page']);
   signIn({ role: 'SA', groupId: GROUP, permissions });
   const harness = await RouterTestingHarness.create();
   await harness.navigateByUrl(`/groups/${GROUP}/documents/receipts-invoices${query}`);

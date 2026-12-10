@@ -13,6 +13,7 @@ import { ReferenceStore } from '../../core/reference/reference-store';
 import { Profile } from '../../core/session/session.types';
 import { DocumentDetailPage } from './document-detail';
 import { DOCUMENT_KINDS, DocumentDetail } from './documents.types';
+import { mockReferencePages } from '../../../testing/reference';
 
 const GROUP = '665f1c2e9b1d4a0012ab34a1';
 const DOC = '665f1c2e9b1d4a0012ab3401';
@@ -45,9 +46,8 @@ async function render(options: Options = {}) {
   vi.spyOn(TestBed.inject(I18nService), 't').mockImplementation((key, params) =>
     params === undefined ? key : `${key} ${JSON.stringify(params)}`,
   );
-  vi.spyOn(TestBed.inject(ReferenceStore), 'page').mockImplementation(() =>
-    Promise.resolve({ data: [{ id: 'p1', name: 'Farina del mulino' }], page: { limit: 100, next: null } }),
-  );
+  mockReferencePages((() =>
+    Promise.resolve({ data: [{ id: 'p1', name: 'Farina del mulino' }], page: { limit: 100, next: null } })) as ReferenceStore['page']);
   signIn({ role: 'SA', groupId: GROUP, permissions: options.permissions ?? READ, groupFeatures: fakeFeatureFlags(false), ...options.profile });
   const harness = await RouterTestingHarness.create();
   await harness.navigateByUrl(`/groups/${GROUP}/documents/${options.slug ?? 'invoices'}/${DOC}`);

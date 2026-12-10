@@ -6,7 +6,9 @@ import { closeClusters, createClusterClients } from '../../db/clusters.ts';
 import type { ClusterRegistry } from '../../db/clusters.ts';
 import { createDatabases } from '../../db/databases.ts';
 import { GROUP_ID_PATTERN } from '../../db/names.ts';
+import { createSalesIndexes } from '../../modules/sales/sales.indexes.ts';
 import { createStatsIndexes } from '../../modules/stats/stats.indexes.ts';
+import { createWarehouseIndexes } from '../../modules/warehouse/warehouse.indexes.ts';
 import type { Logger } from '../../shared/logging/logger.ts';
 import { safeMessage } from '../profile-legacy/main.ts';
 import { planGroups } from '../sync-copies/plan.ts';
@@ -66,6 +68,10 @@ function parseArgs(argv: readonly string[]): Args | undefined {
  * first statistics request of a group does not have to wait for a slow build. The backend creates them by itself on the first request of a group and at the onboarding: this command only anticipates that, and is safe to run again (an
  * index that exists is left as it is).
  *
+ * Since December 2026 it anticipates, with the same functions the backend runs at run time, the other indexes whose first build on a large group is slow too: the ones of the reads of the sales (`createSalesIndexes`: the purchases of a customer and the list,
+ * `sales { date: -1, _id: -1 }`) and the ones of the `warehouse` collection (`createWarehouseIndexes`: the list, the costs, the inventory and the two partial ones on `saleId` and `documentId`; like the backend, it drops the indexes of the warehouse those replaced, each only
+ * when its replacement exists). The three sets are always all tried for a group, and the group counts as done only when all are in place.
+ *
  * It refuses to run unless `APP_ENV` equals `--env` (`development` by default), before any connection. The groups are read from the common database and worked on one at a time, in `_id` order; a group with no database is skipped, one on
  * a cluster that is not configured is counted as such, and a group whose indexes could not be created is counted and reported (the group id, the name of the index and the name and code of the error: never the text of a message of the server, never a
  * connection string) while the others go on. The summary is made of counts only.
@@ -101,7 +107,7 @@ export async function main(argv: readonly string[], deps: MainDeps): Promise<num
     return 1;
   }
   const secrets = [...config.clusters.values()].flatMap((cluster) => [cluster.uri.reveal(), ...(cluster.analyticsUri === null ? [] : [cluster.analyticsUri.reveal()])]);
-  // `createStatsIndexes` logs with the group, the index and the name and code of the error, never a message of the server: an index that is there already goes to the standard output, a failure to the standard error.
+  // The functions that create the indexes log with the group, the index and the name and code of the error, never a message of the server: an index that is there already goes to the standard output, a failure to the standard error.
   const say = (write: (line: string) => void) => (message: string, fields?: Readonly<Record<string, unknown>>) => write(`${message} ${JSON.stringify(fields)}`);
   const note = say(deps.info);
   const logger: Logger = { debug: note, info: note, warn: note, error: say(deps.error) };
@@ -127,7 +133,10 @@ export async function main(argv: readonly string[], deps: MainDeps): Promise<num
         counts.noDatabase += 1;
       } else {
         try {
-          if (await createStatsIndexes(databases.group(group.id, group.cluster), group.id, logger)) {
+          const db = databases.group(group.id, group.cluster);
+          // The three sets are all tried, whatever happens to the previous ones.
+          const created = [await createStatsIndexes(db, group.id, logger), await createSalesIndexes(db, group.id, logger), await createWarehouseIndexes(db, group.id, logger)];
+          if (created.every((done) => done)) {
             counts.done += 1;
           } else {
             counts.failed += 1;

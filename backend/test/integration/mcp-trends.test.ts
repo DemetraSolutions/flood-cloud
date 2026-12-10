@@ -391,7 +391,7 @@ describe('customer_trends: the credential is asked about again before the answer
 
 describe('customer_trends: the limits', () => {
   it('counts every call in the limit of the trends of the user (a minute and a day), over it the call is not made', async () => {
-    const { id, token } = await session();
+    const { token } = await session();
     reset();
     w.setStats(answer(OVERVIEW([])));
     // The ten a minute of the tool (a counter of its own, not the twenty of the CRM pages) stop the eleventh call, which is never made.

@@ -107,6 +107,19 @@ describe('brands', () => {
     assert.equal(failure(await call(sa(), 'GET', one('not-an-id'))).status, 422);
   });
 
+  it('gives its places to a brand of the legacy that has no list of them, and writes nothing when it is given none', async () => {
+    const legacy = await db.brands.insertOne(legacyBrand({ name: { it: 'Senza punti vendita' }, placesAvailability: undefined }));
+    const read = await call(sa(), 'GET', one(hex(legacy.insertedId)));
+    assert.deepEqual(read.body.data.placeIds, []);
+    const none = await call(sa(), 'PATCH', one(hex(legacy.insertedId)), { placeIds: [] }, { 'if-match': tag(read) });
+    assert.equal(tag(none), tag(read));
+    assert.equal((await db.brands.findOne({ _id: legacy.insertedId }))!['placesAvailability'], null, 'not written');
+    const own = world.group(0).ownPlaceId;
+    const given = await call(sa(), 'PATCH', one(hex(legacy.insertedId)), { placeIds: [hex(own)] }, { 'if-match': tag(read) });
+    assert.deepEqual([given.status, given.body.data.placeIds], [200, [hex(own)]]);
+    assert.equal(((await db.brands.findOne({ _id: legacy.insertedId }))!['placesAvailability'] as unknown[]).length, 1);
+  });
+
   it('refuses to delete a brand some product has, listing the products that are not in the trash, and deletes any other', async () => {
     const used = await create({ name: { it: 'Usata' } });
     const id = new ObjectId(used.body.data.id as string);

@@ -24,9 +24,9 @@ import type { StoreCaller } from '../product-catalog/caller.ts';
 import type { StockAnomaly, StockLine } from '../stock/stock.resolve.ts';
 import type { StockRow } from '../stock/stock.repository.ts';
 import type { StockService, StockTarget } from '../stock/stock.service.ts';
+import type { WarehouseIndexGuard } from '../warehouse/warehouse.indexes.ts';
 import { serverCheckOf } from './sales.check.ts';
 import { isNonFiscalSale, salesPerimeter } from './sales.filters.ts';
-import type { LineIssue } from './sales.lines.ts';
 import { productIdsOf, stockEntriesOf } from './sales.lines.ts';
 import {
   FLOOD_CLOUD_VERSION,
@@ -252,6 +252,11 @@ export interface SalesWriteDeps {
   readonly stock: Pick<StockService, 'ensureIndex'>;
   /** Builds the stock service joined to a transaction (`nested`). */
   readonly stockOver: (databases: Databases) => StockService;
+  /**
+   * The guard of the indexes of the `warehouse` collection: asked for, **never waited for and never inside a transaction**, before an operation that may read the movements the legacy wrote for a sale (the partial indexes on `saleId` and `documentId`).
+   * The read goes on with the plan it has until they are built.
+   */
+  readonly warehouseIndexes: Pick<WarehouseIndexGuard, 'ensure'>;
   /** Builds the loyalty service joined to a transaction (`nested`). */
   readonly loyaltyOver: (databases: Databases) => LoyaltyService;
   /** The numbering service that holds no transaction, to ask for its indexes before one opens (the sales of type `invoice`). */
@@ -325,6 +330,14 @@ export function createSalesWriteService(deps: SalesWriteDeps): SalesWriteService
       const dbs = sessionDatabases(databases, session, ctx.access.groupId);
       return work({ repo: repositoryOver(dbs), stock: deps.stockOver(dbs), loyalty: deps.loyaltyOver(dbs), invoices: invoicesOver(dbs), numbering: deps.numberingOver(dbs), databases: dbs });
     });
+
+  /**
+   * Before an operation on a sale that exists (the first one on a sale of the legacy adopts it, and reads the movements the legacy wrote for it by `saleId`): asks for the indexes of the warehouse, outside any transaction and without waiting for them
+   * (the promise never rejects; the composition tracks it and waits for it at shutdown).
+   */
+  const prepareAdoption = (ctx: SalesWriteContext): void => {
+    void deps.warehouseIndexes.ensure(ctx.caller, ctx.access);
+  };
 
   /** The indexes a write needs, outside any transaction: the unique key of the sales (no sale is saved without it) and the origins of the warehouse. */
   const prepare = async (ctx: SalesWriteContext, invoice = false): Promise<void> => {
@@ -417,7 +430,8 @@ export function createSalesWriteService(deps: SalesWriteDeps): SalesWriteService
       found.push(invoiceAnomaly(at, 'invoiceDateOutOfRange'));
       return { sale: withFound(), invoice: null };
     }
-    const requested = [...new Map((body.unpaidSaleIds ?? []).map((id) => [id.toHexString(), id])).values()];
+    const unpaidSaleIds = body.unpaidSaleIds ?? [];
+    const requested = [...new Map(unpaidSaleIds.map((id) => [id.toHexString(), id])).values()];
     const type = invoiceTypeOf(body.invoice?.type, requested.length > 0);
     if (type === 'TD24' && requested.length === 0 && extras.deferred !== true) {
       problems.push({ field: 'invoice.type', issue: 'incorrect' });
@@ -453,7 +467,7 @@ export function createSalesWriteService(deps: SalesWriteDeps): SalesWriteService
       if (invalid.length > 0) {
         const invalidHex = new Set(invalid.map((id) => id.toHexString()));
         if (!store) {
-          throw new AppError('CONFLICT', { details: (body.unpaidSaleIds ?? []).flatMap((id, index) => (invalidHex.has(id.toHexString()) ? [{ field: `unpaidSaleIds.${String(index)}`, issue: 'invalid' }] : [])) });
+          throw new AppError('CONFLICT', { details: unpaidSaleIds.flatMap((id, index) => (invalidHex.has(id.toHexString()) ? [{ field: `unpaidSaleIds.${String(index)}`, issue: 'invalid' }] : [])) });
         }
         found.push(invoiceAnomaly(at, 'unpaidSaleInvalid', { ids: invalid.map((id) => id.toHexString()) }));
       }
@@ -876,6 +890,7 @@ export function createSalesWriteService(deps: SalesWriteDeps): SalesWriteService
     },
 
     amend: async (ctx, id, body, expected) => {
+      prepareAdoption(ctx);
       await prepare(ctx);
       const outcome = await run(ctx, async (tx) => {
         const at = nowDate();
@@ -945,6 +960,7 @@ export function createSalesWriteService(deps: SalesWriteDeps): SalesWriteService
     },
 
     reviseInvoice: async (ctx, id, revision) => {
+      prepareAdoption(ctx);
       await prepare(ctx, true);
       const outcome = await run(ctx, async (tx) => {
         const at = nowDate();
@@ -996,6 +1012,7 @@ export function createSalesWriteService(deps: SalesWriteDeps): SalesWriteService
     },
 
     refund: async (ctx, id, body, expected) => {
+      prepareAdoption(ctx);
       await prepare(ctx);
       const outcome = await run(ctx, async (tx) => {
         const at = nowDate();
@@ -1039,6 +1056,7 @@ export function createSalesWriteService(deps: SalesWriteDeps): SalesWriteService
     },
 
     cancel: async (ctx, id, body, expected) => {
+      prepareAdoption(ctx);
       await prepare(ctx);
       const outcome = await run(ctx, async (tx) => {
         const at = nowDate();
@@ -1070,6 +1088,7 @@ export function createSalesWriteService(deps: SalesWriteDeps): SalesWriteService
     },
 
     remove: async (ctx, id, expected) => {
+      prepareAdoption(ctx);
       await prepare(ctx);
       const sale = await run(ctx, async (tx) => {
         const at = nowDate();

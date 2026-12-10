@@ -1,6 +1,5 @@
 import { afterNextRender, computed, inject, Injector, Signal } from '@angular/core';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { DEFAULT_LANGUAGE } from '../../core/i18n/language';
 import { currencySymbol, saleReference, saleSummary } from './sale-labels';
 import { SaleDetail } from './sale.types';
 
@@ -23,7 +22,7 @@ export interface SaleDialogText {
  */
 export function saleDialogText(sale: Signal<SaleDetail>, currency: Signal<string>): SaleDialogText {
   const i18n = inject(I18nService);
-  const language = computed(() => i18n.language() ?? DEFAULT_LANGUAGE);
+  const language = i18n.locale;
   const t = (key: string, params?: Readonly<Record<string, string | number>>): string => i18n.t(key, params);
   return {
     reference: computed(() => saleReference(t, language(), sale())),

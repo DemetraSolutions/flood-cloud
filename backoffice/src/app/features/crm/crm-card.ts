@@ -10,7 +10,6 @@ import {
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { DEFAULT_LANGUAGE } from '../../core/i18n/language';
 import { TPipe } from '../../core/i18n/t-pipe';
 import { SessionService } from '../../core/session/session.service';
 import { failureMessage } from '../../shared/forms/form-errors';
@@ -167,7 +166,6 @@ export class CrmCard {
     }
   }
 
-  private readonly language = computed(() => this.i18n.language() ?? DEFAULT_LANGUAGE);
 
   /** The purchases are in the contact page: for who may read contacts and sales. */
   protected readonly purchases = computed(
@@ -195,15 +193,15 @@ export class CrmCard {
       ? ''
       : this.i18n.t('CRM.CUSTOMERS.WINDOW_NOTE', {
           months: meta.window.months,
-          from: formatDay(meta.window.from, this.language()),
-          to: formatDay(meta.window.to, this.language()),
+          from: formatDay(meta.window.from, this.i18n.locale()),
+          to: formatDay(meta.window.to, this.i18n.locale()),
         });
   });
 
   /** The figures of the card, in order. */
   protected readonly figures = computed(() => {
     const customer = this.customer()!;
-    const day = (value: string) => formatDay(value, this.language());
+    const day = (value: string) => formatDay(value, this.i18n.locale());
     const margin = customer.margin;
     const figures: { id: string; value: string; note: string | null }[] = [
       { id: 'visits', value: this.format.quantity(customer.visits), note: null },
@@ -282,7 +280,7 @@ export class CrmCard {
   protected readonly monthsChart = computed<ChartData>(() => {
     const months = this.customer()!.visitsByMonth;
     return {
-      categories: months.map((month) => formatMonth(month.month, this.language())),
+      categories: months.map((month) => formatMonth(month.month, this.i18n.locale())),
       series: [
         {
           name: this.i18n.t('CRM.CARD.COLUMN.VISITS'),
@@ -297,7 +295,7 @@ export class CrmCard {
   );
   protected readonly monthRows = computed(() =>
     this.customer()!.visitsByMonth.map((month) => [
-      formatMonth(month.month, this.language()),
+      formatMonth(month.month, this.i18n.locale()),
       this.format.quantity(month.visits),
       this.format.money(month.revenue),
     ]),
@@ -316,7 +314,7 @@ export class CrmCard {
         value:
           contact.birthday === null
             ? '–'
-            : formatBirthday(contact.birthday.month, contact.birthday.day, this.language()),
+            : formatBirthday(contact.birthday.month, contact.birthday.day, this.i18n.locale()),
       },
       { id: 'hasEmail', value: yes(contact.hasEmail) },
       { id: 'hasPhone', value: yes(contact.hasPhone) },

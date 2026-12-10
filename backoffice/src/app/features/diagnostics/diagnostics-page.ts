@@ -1,12 +1,10 @@
 import { httpResource } from '@angular/common/http';
 import { Component, computed, inject, input, linkedSignal, resource, signal } from '@angular/core';
-import { ActivatedRoute, Router } from '@angular/router';
 import { ApiPage } from '../../core/api/api.types';
 import { ApiError, apiErrorMessageKey } from '../../core/api/api-error';
 import { GroupContext } from '../../core/groups/group-context';
 import { formatDate } from '../../core/i18n/format';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { DEFAULT_LANGUAGE } from '../../core/i18n/language';
 import { TPipe } from '../../core/i18n/t-pipe';
 import { ReferenceStore } from '../../core/reference/reference-store';
 import { SessionService } from '../../core/session/session.service';
@@ -24,6 +22,7 @@ import { loadAll } from '../places/lookup-loader';
 import { apiErrorOf } from '../profile/sessions';
 import { DiagnosticsApi, saveFile } from './diagnostics-api';
 import { DEVICE_TYPES, deviceTypeKey, DiagnosticRow, isDeviceType } from './diagnostics.types';
+import { createListNavigation } from '../../shared/util/list-navigation';
 
 /** Page sizes offered by the table. */
 export const DIAGNOSTICS_PAGE_SIZES = [10, 25, 50, 100] as const;
@@ -33,8 +32,6 @@ const MAX_SEARCH = 64;
 /** Shown for a missing value. */
 const DASH = '—';
 
-/** Query parameters of the page as kept in the URL (`null` removes one). */
-type QueryChange = Record<string, string | null>;
 
 /**
  * Diagnostics of the devices of the places (`/tools/diagnostics`): one table whose perimeter the
@@ -59,8 +56,6 @@ type QueryChange = Record<string, string | null>;
   styleUrl: './diagnostics-page.css',
 })
 export class DiagnosticsPage {
-  private readonly router = inject(Router);
-  private readonly route = inject(ActivatedRoute);
   private readonly session = inject(SessionService);
   private readonly groups = inject(GroupContext);
   private readonly store = inject(ReferenceStore);
@@ -112,7 +107,7 @@ export class DiagnosticsPage {
   });
 
   protected readonly searchText = linkedSignal(() => this.q() ?? '');
-  protected readonly cursorStack = signal<readonly (string | null)[]>([]);
+  protected readonly listNav = createListNavigation(() => this.cursor());
 
   /** Filters shared by the table and the export; the ones of a group only apply with a group. */
   private readonly filters = computed(() => {
@@ -255,30 +250,19 @@ export class DiagnosticsPage {
 
   protected onSearch(text: string): void {
     this.searchText.set(text);
-    this.debouncer.schedule(() => this.change({ q: text.trim() === '' ? null : text.trim() }));
+    this.debouncer.schedule(() => void this.listNav.change({ q: text.trim() === '' ? null : text.trim() }));
   }
 
   protected onFilter(name: 'companyId' | 'placeId' | 'type', value: string): void {
     // A different company makes the chosen place meaningless.
-    this.change({
+    void this.listNav.change({
       [name]: value === '' ? null : value,
       ...(name === 'companyId' ? { placeId: null } : {}),
     });
   }
 
   protected onLimit(limit: number): void {
-    this.change({ limit: String(limit) });
-  }
-
-  protected onNext(cursor: string): void {
-    this.cursorStack.update((stack) => [...stack, this.cursor() ?? null]);
-    void this.navigate({ cursor });
-  }
-
-  protected onPrevious(): void {
-    const stack = this.cursorStack();
-    this.cursorStack.set(stack.slice(0, -1));
-    void this.navigate({ cursor: stack[stack.length - 1] });
+    void this.listNav.change({ limit: String(limit) });
   }
 
   /** Downloads the CSV with the filters of the table (never the page or the cursor); its button is disabled while it runs. */
@@ -294,20 +278,6 @@ export class DiagnosticsPage {
     }
   }
 
-  /** Changes a filter: the first page is shown again. */
-  private change(change: QueryChange): void {
-    this.cursorStack.set([]);
-    void this.navigate({ ...change, cursor: null });
-  }
-
-  private navigate(change: QueryChange): Promise<boolean> {
-    return this.router.navigate([], {
-      relativeTo: this.route,
-      queryParams: change,
-      queryParamsHandling: 'merge',
-    });
-  }
-
   private typeLabel(type: string | null): string {
     if (type === null) {
       return DASH;
@@ -318,7 +288,7 @@ export class DiagnosticsPage {
   private date(value: string | null): string {
     return value === null
       ? DASH
-      : formatDate(value, this.i18n.language() ?? DEFAULT_LANGUAGE, {
+      : formatDate(value, this.i18n.locale(), {
           dateStyle: 'medium',
           timeStyle: 'short',
         });

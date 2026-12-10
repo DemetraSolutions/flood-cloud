@@ -113,6 +113,15 @@ describe('the preparation of an invoice', () => {
   });
 });
 
+describe('the documents that need a customer', () => {
+  it('refuses an invoice and a free credit note without a customer by itself, whatever the schema of the route let through', async () => {
+    const { preparer } = deps();
+    for (const type of ['invoice', 'credit-note']) {
+      assert.deepEqual(await refused(preparer.prepare(principal, access, body({ type }))), [{ field: 'contactId', issue: 'required' }], type);
+    }
+  });
+});
+
 describe('the sources of a document', () => {
   it('reads a product tolerantly: a component without an id is left out, odd availability and bundle values are ignored', () => {
     const odd = calcProductOf({ _id: PRODUCT, availability: 'yes', bundleProducts: 'no', prices: 'none' });

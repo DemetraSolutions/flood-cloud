@@ -12,6 +12,7 @@ import { ReferenceStore } from '../../core/reference/reference-store';
 import { DeferredInvoicesPage } from './deferred-invoices-page';
 import { CandidateGroup, CandidateOrphans, CandidatesResult, DeferredSource } from './deferred-invoices.types';
 import { signal } from '@angular/core';
+import { mockReferencePages } from '../../../testing/reference';
 
 const GROUP = '665f1c2e9b1d4a0012ab34a1';
 const COMPANY = '665f1c2e9b1d4a0012ab34c1';
@@ -76,7 +77,7 @@ async function render(url = '', options: Options = {}) {
     ],
   });
   vi.spyOn(TestBed.inject(I18nService), 't').mockImplementation((key, params) => (params === undefined ? key : `${key} ${JSON.stringify(params)}`));
-  vi.spyOn(TestBed.inject(ReferenceStore), 'page').mockImplementation((_group, kind) =>
+  mockReferencePages(((_group, kind) =>
     options.placesPending === true ? new Promise(() => undefined) : Promise.resolve({
       data:
         kind === 'places'
@@ -89,8 +90,7 @@ async function render(url = '', options: Options = {}) {
               { id: COMPANY_2, name: 'Azienda Due' },
             ],
       page: { limit: 100, next: null },
-    }),
-  );
+    })) as ReferenceStore['page']);
   const lookup = vi.spyOn(TestBed.inject(ReferenceApi), 'lookup').mockResolvedValue({ data: options.contacts ?? [{ id: CONTACT, name: 'Mario Rossi' }], page: { limit: 25, next: null } });
   signIn({ role: 'SA', groupId: GROUP, permissions: options.permissions ?? READ, groupFeatures: fakeFeatureFlags(false) });
   const harness = await RouterTestingHarness.create();

@@ -139,7 +139,7 @@ describe('a route that requires a feature', () => {
   it('checks the group and the permission first', async () => {
     assert.deepEqual(failure(await as.call(office.cluster.dealerB, 'GET', path(0, '/probe'))), notFound);
     const noPlaces = await addUser(ctx, office, { permissions: { status: false, groups: { r: true, w: true } } });
-    const reply = await send(office, 'GET', path(0, '/probe'), (await office.tokens(noPlaces.name)).accessToken);
+    const reply = await send(office, 'GET', path(0, '/probe'), (await office.session(noPlaces.name)).accessToken);
     assert.deepEqual(as.failure(reply), denied);
   });
 
@@ -264,7 +264,7 @@ describe('PATCH /v1/groups/{groupId}', () => {
     assert.deepEqual(failure(await as.call(office.cluster.dealerB, 'PATCH', path(0), { name: 'X' })), notFound);
     assert.deepEqual(failure(await as.call(g(1).sa, 'PATCH', path(0), { name: 'X' })), notFound);
     const readOnly = await addUser(ctx, office, { permissions: { status: false, groups: { r: true, w: false } } });
-    assert.deepEqual(as.failure(await send(office, 'PATCH', path(0), (await office.tokens(readOnly.name)).accessToken, { name: 'X' })), denied);
+    assert.deepEqual(as.failure(await send(office, 'PATCH', path(0), (await office.session(readOnly.name)).accessToken, { name: 'X' })), denied);
     assert.notEqual((await stored(0))['name'], 'X');
   });
 
@@ -286,9 +286,9 @@ describe('PATCH /v1/groups/{groupId}', () => {
 
 describe('suspension and reactivation', () => {
   it('ends the sessions and the legacy tokens of every user of the group and not of the others, then refuses the group to its users', async () => {
-    const sa = await office.tokens(userName(g(2).sa));
-    const ca = await office.tokens(userName(g(2).ca));
-    const other = await office.tokens(userName(g(3).sa));
+    const sa = await office.session(userName(g(2).sa));
+    const ca = await office.session(userName(g(2).ca));
+    const other = await office.session(userName(g(3).sa));
     const psa = await as.tokenOf(office.cluster.psa);
     assert.equal((await users().findOne({ _id: g(2).sa }))!['tokens'].length > 0, true);
     const mark = office.activity.entries.length;
@@ -338,7 +338,7 @@ describe('suspension and reactivation', () => {
     }
     // A PSA holds the whole ceiling of his role whatever his matrix (D-10): one without groups.w is not refused, here on a group that does not exist.
     const reader = await addUser(ctx, office, { role: 'PSA', groupId: null, dealerId: null, permissions: { status: false, groups: { r: true, w: false } } });
-    assert.equal((await send(office, 'POST', `/groups/${new ObjectId().toHexString()}/suspension`, (await office.tokens(reader.name)).accessToken)).status, 404);
+    assert.equal((await send(office, 'POST', `/groups/${new ObjectId().toHexString()}/suspension`, (await office.session(reader.name)).accessToken)).status, 404);
     assert.equal((await stored(0))['status'], true);
   });
 
@@ -372,14 +372,14 @@ describe('suspension and reactivation', () => {
     const left = (await sessions().findOne({ _id: insertedId }))!;
     assert.deepEqual([left['revokedAt'] instanceof Date, left['revokeReason']], [true, 'groupSuspended']);
     assert.deepEqual(entriesSince(mark).filter((e) => e.action === 'session.revoked').map((e) => e.metadata), [{ reason: 'groupSuspended' }]);
-    const fresh = await office.tokens(userName(g(2).sa));
+    const fresh = await office.session(userName(g(2).sa));
     assert.equal((await send(office, 'GET', '/me', fresh.accessToken)).status, 200);
   });
 });
 
 describe('trash and restore', () => {
   it('trashes a group with the same revocation, two events, and the PSA still reaches it', async () => {
-    const token = await office.tokens(userName(g(2).pa));
+    const token = await office.session(userName(g(2).pa));
     const mark = office.activity.entries.length;
     const reply = await as.call(office.cluster.psa, 'POST', path(2, '/trash'));
     assert.deepEqual([reply.status, reply.body.data.trashed], [200, true]);

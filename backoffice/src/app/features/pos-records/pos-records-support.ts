@@ -1,6 +1,5 @@
-import { HttpClient, httpResource } from '@angular/common/http';
+import { HttpClient } from '@angular/common/http';
 import { computed, inject, resource, Signal } from '@angular/core';
-import { ApiData } from '../../core/api/api.types';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { ReferenceApi } from '../../core/reference/reference-api';
 import { ReferenceStore } from '../../core/reference/reference-store';
@@ -13,6 +12,7 @@ import { loadAll } from '../places/lookup-loader';
 import { loadSaleNames, SaleNames } from '../sales/sale-names';
 import { loadOperators } from '../stats/operators/operators-users';
 import { CashDesk, RecordOperator } from './pos-records.types';
+import { groupLookup } from '../../core/reference/group-lookup';
 
 /**
  * The currency of the group (the first one of its lookup), `EUR` while it is read or when it is
@@ -21,7 +21,7 @@ import { CashDesk, RecordOperator } from './pos-records.types';
  * @param groupId The group.
  */
 export function groupCurrency(groupId: () => string): Signal<string> {
-  const currencies = httpResource<ApiData<{ code: string }[]>>(() => `/v1/groups/${encodeURIComponent(groupId())}/lookup/currencies`);
+  const currencies = groupLookup<{ code: string }>('currencies', () => groupId());
   return computed(() => (currencies.hasValue() ? (currencies.value().data[0]?.code ?? 'EUR') : 'EUR'));
 }
 

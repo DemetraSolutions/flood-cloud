@@ -95,7 +95,7 @@ beforeEach(async () => {
 describe('the contacts and the cards of the public API: who may call them', () => {
   it('answers 401 to every wrong credential and to a key that is revoked, expired or of a group without the public API', async () => {
     const storeKey = await world.activate(world.group(0).ownPlaceId);
-    const tokens = await world.office.tokens('user-001');
+    const tokens = await world.office.session('user-001');
     const id = hex(new ObjectId());
     const paths = ['/contacts', `/contacts/${id}`, '/contact-groups', `/contact-groups/${id}`, '/fidelity-cards', `/fidelity-cards/${id}`, `/fidelity-cards/${id}/movements`];
     for (const path of paths) {

@@ -10,7 +10,6 @@ import { openTestDatabases } from '../helpers/mongo.ts';
 import type { TestDatabases } from '../helpers/mongo.ts';
 import { startStoreWorld } from '../helpers/store-keys.ts';
 import type { StoreWorld } from '../helpers/store-keys.ts';
-import { actors } from '../helpers/users.ts';
 
 const VAT = '12345678903';
 const OTHER_VAT = '01234567897';
@@ -167,7 +166,7 @@ describe('GET /v1/vat-lookups/{vatNumber}: the provider is not available', () =>
   };
 
   it('answers 503 without asking anything when there is no key, and logs it as unavailable', async () => {
-    const tokens = await bare.tokens(`user-${String(parseInt(bare.cluster.psa.toHexString().slice(2), 16)).padStart(3, '0')}`);
+    const tokens = await bare.session(`user-${String(parseInt(bare.cluster.psa.toHexString().slice(2), 16)).padStart(3, '0')}`);
     const reply = await bare.call('GET', `/vat-lookups/${VAT}`, tokens.accessToken);
     assert.deepEqual([reply.status, ((await reply.json()) as { error: { code: string } }).error.code], [503, 'SERVICE_UNAVAILABLE']);
     assert.equal(fake.requests.length, 0);
@@ -176,7 +175,7 @@ describe('GET /v1/vat-lookups/{vatNumber}: the provider is not available', () =>
   });
 
   it('still answers 422 before it says there is no key', async () => {
-    const tokens = await bare.tokens(`user-${String(parseInt(bare.cluster.psa.toHexString().slice(2), 16)).padStart(3, '0')}`);
+    const tokens = await bare.session(`user-${String(parseInt(bare.cluster.psa.toHexString().slice(2), 16)).padStart(3, '0')}`);
     assert.equal((await bare.call('GET', '/vat-lookups/123', tokens.accessToken)).status, 422);
   });
 
@@ -270,7 +269,7 @@ describe('the daily cap', () => {
     const capped = await startBackoffice(own, { rateLimiter: daily, env: { CERVED_API_KEY: KEY, CERVED_BASE_URL: fake.baseUrl, RATE_LIMIT_CERVED_LOOKUP_PER_USER: '100', RATE_LIMIT_CERVED_LOOKUP_PER_USER_DAILY: '3' } });
     try {
       fake.reset();
-      const token = (await capped.tokens(`user-${String(parseInt(capped.cluster.psa.toHexString().slice(2), 16)).padStart(3, '0')}`)).accessToken;
+      const token = (await capped.session(`user-${String(parseInt(capped.cluster.psa.toHexString().slice(2), 16)).padStart(3, '0')}`)).accessToken;
       for (let index = 0; index < 3; index += 1) {
         assert.equal((await capped.call('GET', `/vat-lookups/${VAT}`, token)).status, 404);
       }

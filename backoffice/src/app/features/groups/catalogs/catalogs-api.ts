@@ -8,6 +8,8 @@ import { CatalogSegment } from './catalog.types';
 /** Catalogs whose compact list the reference store keeps: a write on them invalidates it. */
 const REFERENCE_OF: Partial<Record<CatalogSegment, ReferenceKind>> = {
   'price-lists': 'price-lists',
+  taxes: 'taxes',
+  currencies: 'currencies',
 };
 
 /**

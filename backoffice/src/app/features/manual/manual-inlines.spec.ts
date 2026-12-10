@@ -17,7 +17,7 @@ async function render(
   const { http, world } = manualWorld(options, [
     provideRouter([{ path: '**', component: ManualInlines }]),
   ]);
-  TestBed.inject(ManualService);
+  TestBed.inject(ManualService).request();
   (await vi.waitFor(() => http.expectOne('/manual/index.json'))).flush(MANUAL_INDEX);
   const fixture = TestBed.createComponent(ManualInlines);
   fixture.componentRef.setInput('inlines', inlines);

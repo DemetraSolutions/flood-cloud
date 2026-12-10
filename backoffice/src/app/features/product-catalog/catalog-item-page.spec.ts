@@ -19,9 +19,9 @@ import { LogoModel } from '../companies/company-model';
 import { LogoSlot } from '../companies/logo-slot';
 import { languageName } from '../groups/languages';
 import { CatalogItemPage } from './catalog-item-page';
-import { leaveCatalogItem } from './catalog-item-leave';
 import { ProductCatalogApi } from './product-catalog-api';
 import { CatalogKind, GroupTax } from './product-catalog.types';
+import { confirmLeaveGuard } from '../../shared/util/leave-confirmation';
 
 const GROUP = '665f1c2e9b1d4a0012ab34a1';
 const ID = '665f1c2e9b1d4a0012ab34c1';
@@ -124,10 +124,10 @@ async function render(
       ...extra,
       provideRouter(
         [
-          { path: 'groups/:groupId/product-departments/new', component: CatalogItemPage, data: { kind: 'departments' }, canDeactivate: [leaveCatalogItem] },
-          { path: 'groups/:groupId/product-departments/:itemId', component: CatalogItemPage, data: { kind: 'departments' }, canDeactivate: [leaveCatalogItem] },
-          { path: 'groups/:groupId/product-brands/new', component: CatalogItemPage, data: { kind: 'brands' }, canDeactivate: [leaveCatalogItem] },
-          { path: 'groups/:groupId/product-brands/:itemId', component: CatalogItemPage, data: { kind: 'brands' }, canDeactivate: [leaveCatalogItem] },
+          { path: 'groups/:groupId/product-departments/new', component: CatalogItemPage, data: { kind: 'departments' }, canDeactivate: [confirmLeaveGuard] },
+          { path: 'groups/:groupId/product-departments/:itemId', component: CatalogItemPage, data: { kind: 'departments' }, canDeactivate: [confirmLeaveGuard] },
+          { path: 'groups/:groupId/product-brands/new', component: CatalogItemPage, data: { kind: 'brands' }, canDeactivate: [confirmLeaveGuard] },
+          { path: 'groups/:groupId/product-brands/:itemId', component: CatalogItemPage, data: { kind: 'brands' }, canDeactivate: [confirmLeaveGuard] },
           { path: '**', children: [] },
         ],
         withComponentInputBinding(),
@@ -158,16 +158,16 @@ async function render(
     await settle();
     harness.detectChanges();
     await settle();
-    {
-      const request = backend().expectOne(LANGS);
+    // The languages and the tax rates are read once per group: a page that opens after a save
+    // finds them in memory.
+    for (const request of backend().match(LANGS)) {
       if (o.languages === 'fail') {
         request.flush(...fail('INTERNAL_ERROR'));
       } else {
         request.flush({ data: (o.languages ?? ['it', 'en']).map((code) => ({ code })) });
       }
     }
-    if (kind === 'departments') {
-      const request = backend().expectOne(TAXES_URL);
+    for (const request of backend().match(TAXES_URL)) {
       if (o.taxes === 'fail') {
         request.flush(...fail('INTERNAL_ERROR'));
       } else {

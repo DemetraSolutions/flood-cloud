@@ -1,4 +1,5 @@
 import type { Collection } from 'mongodb';
+import { MAX_TIME_MS } from './db/timeouts.ts';
 
 /** Name of the collection (in the common database) that holds the lease. */
 export const LEASE_COLLECTION = 'einvoicingWorkerLeases';
@@ -64,6 +65,8 @@ function isDuplicateKey(error: unknown): boolean {
  * single active pod with NTP-synchronised clocks (a skew far below the TTL is harmless, it only shifts expiry).
  * The `epoch` grows whenever the lease is taken after expiry or from another holder, so later steps can fence
  * their writes with it. The collection has no index other than `_id` and no `$jsonSchema` validator (D-32).
+ * Every operation is bounded by `maxTimeMS` ({@link MAX_TIME_MS}): one that runs out rejects like any other database
+ * error, so the runner logs it and applies its usual rules (a failed renewal is tolerated until the lease is about to end).
  *
  * @param options Collection, instance id and TTL.
  * @returns The lease.
@@ -96,7 +99,7 @@ export function createLease(options: LeaseOptions): Lease {
               },
             },
           ],
-          { upsert: true, returnDocument: 'after' },
+          { upsert: true, returnDocument: 'after', maxTimeMS: MAX_TIME_MS },
         );
         // With `upsert` and `returnDocument: 'after'` the driver always returns the document.
         heldEpoch = (doc as LeaseDocument).epoch;
@@ -117,6 +120,7 @@ export function createLease(options: LeaseOptions): Lease {
       const result = await collection.updateOne(
         { _id: LEASE_ID, holder: instanceId, epoch: heldEpoch },
         { $set: { renewedAt: new Date(now), expiresAt: new Date(now + ttlMs) } },
+        { maxTimeMS: MAX_TIME_MS },
       );
       if (result.matchedCount === 0) {
         heldEpoch = null;
@@ -131,7 +135,7 @@ export function createLease(options: LeaseOptions): Lease {
       }
       const epoch = heldEpoch;
       heldEpoch = null;
-      const result = await collection.updateOne({ _id: LEASE_ID, holder: instanceId, epoch }, { $set: { expiresAt: new Date(now) } });
+      const result = await collection.updateOne({ _id: LEASE_ID, holder: instanceId, epoch }, { $set: { expiresAt: new Date(now) } }, { maxTimeMS: MAX_TIME_MS });
       return result.matchedCount === 1;
     },
   };

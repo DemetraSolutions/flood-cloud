@@ -75,6 +75,7 @@ async function render(language: 'it' | null = null) {
   const i18n = TestBed.inject(I18nService);
   vi.spyOn(i18n, 't').mockImplementation((key, params) => (params === undefined ? key : `${key} ${JSON.stringify(params)}`));
   vi.spyOn(i18n, 'language').mockReturnValue(language);
+  vi.spyOn(i18n, 'locale').mockReturnValue((language ?? 'it') as never);
   const fixture = TestBed.createComponent(Host);
   document.body.appendChild(fixture.nativeElement);
   await fixture.whenStable();

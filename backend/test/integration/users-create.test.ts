@@ -55,7 +55,7 @@ const denied = { status: 403, code: 'FORBIDDEN', details: undefined };
 before(async () => {
   ctx = await openTestDatabases();
   office = await startBackoffice(ctx);
-  as = actors(office);
+  as = actors(office, 'login');
 });
 after(async () => {
   await office.close();

@@ -1,7 +1,6 @@
 import { Component, computed, inject, resource } from '@angular/core';
 import { formatDate } from '../../core/i18n/format';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { DEFAULT_LANGUAGE } from '../../core/i18n/language';
 import { TPipe } from '../../core/i18n/t-pipe';
 import { ReferenceStore } from '../../core/reference/reference-store';
 import { Button } from '../../shared/ui/button/button';
@@ -52,7 +51,7 @@ export class StatsFilterBar {
     if (days === null || this.filters.preset() === 'custom') {
       return '';
     }
-    const language = this.i18n.language() ?? DEFAULT_LANGUAGE;
+    const language = this.i18n.locale();
     const [from, to] = [days.from, days.to].map((day) =>
       formatDate(`${day}T00:00:00Z`, language, { dateStyle: 'medium', timeZone: 'UTC' }),
     );

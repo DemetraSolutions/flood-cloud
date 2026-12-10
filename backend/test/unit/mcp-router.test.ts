@@ -5,7 +5,6 @@ import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import express from 'express';
 import type { RequestHandler } from 'express';
-import { ObjectId } from 'mongodb';
 import { AppError } from '../../src/shared/http/errors.ts';
 import { errorHandler } from '../../src/shared/http/error-handler.ts';
 import { MCP_CHALLENGE } from '../../src/modules/mcp/mcp.authenticate.ts';
@@ -14,7 +13,7 @@ import type { McpHandlerDeps } from '../../src/modules/mcp/mcp.handler.ts';
 import { createMcpRouter } from '../../src/modules/mcp/mcp.router.ts';
 import type { McpTools, McpToolResult } from '../../src/modules/mcp/mcp.tools.ts';
 import { createRateLimitRules } from '../../src/shared/security/rate-limit/rules.ts';
-import { memoryActivityLog, memoryRateLimiter, recordingErrorReporter } from '../helpers/activity.ts';
+import { memoryRateLimiter, recordingErrorReporter } from '../helpers/activity.ts';
 import { memoryLogger, testConfig } from '../helpers/app.ts';
 import { principalOf } from '../helpers/principal.ts';
 import { fixtureId } from '../helpers/legacy-fixtures.ts';
@@ -73,8 +72,8 @@ async function start(options: Partial<McpHandlerDeps> = {}, allowedOrigins: read
   });
   const app = express();
   app.set('env', 'production');
-  app.use((req, _res, next) => {
-    Object.assign(_res.locals, { requestId: 'req-1' });
+  app.use((_req, res, next) => {
+    Object.assign(res.locals, { requestId: 'req-1' });
     next();
   });
   app.use(

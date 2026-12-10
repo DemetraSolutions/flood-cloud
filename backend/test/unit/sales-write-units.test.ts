@@ -302,6 +302,26 @@ describe('the document of a sale', () => {
     const nulls = validate(createSaleBody, { ...JSON.parse(JSON.stringify({ timestampId: 'T-3', date: '2026-11-27T10:00:00.000Z', receiptType: 'receipt', products: [{ qt: 1 }], totals: { taxable: 1, tax: 0.22, total: 1.22 }, payments: {} })), fidelityCardCode: null, table: null, appointment: null, delivery: null, reservation: null, hotel: null, fullMeal: null, cashDesk: null, customer: null, note: null, fiscalReceiptInfo: null }, '(body)');
     assert.equal(buildSale({ body: nulls, id: id(), companyId: id(), placeId, userId: null, now: NOW, catalog: new Map(), contact: { copy: {}, trashed: true }, customerNamed: true, createdBy: { kind: 'user', userId: id() }, operatorAnomalies: ['operatorUnknown'] }).anomalies.map((anomaly) => anomaly.code).join(), 'operatorUnknown,customerTrashed');
   });
+
+  it('builds every optional part that is sent empty with its fields at null, the legacy shape', () => {
+    const appointmentId = id();
+    const body = validate(
+      createSaleBody,
+      { timestampId: 'T-4', date: '2026-11-27T10:00:00.000Z', receiptType: 'receipt', products: [{ qt: 1 }], totals: { taxable: 1, tax: 0.22, total: 1.22 }, payments: {}, cashDesk: {}, table: {}, delivery: {}, reservation: {}, appointment: { appointmentId: appointmentId.toHexString() }, hotel: {}, fullMeal: {} },
+      '(body)',
+    );
+    const companyId = id();
+    const placeId = id();
+    const { sale, anomalies } = buildSale({ body, id: id(), companyId, placeId, userId: null, now: NOW, catalog: new Map(), contact: null, customerNamed: false, createdBy: { kind: 'user', userId: id() }, operatorAnomalies: [] });
+    assert.deepEqual(sale['device'], { settings: { id: null, name: null, serialNumber: null, driver: null }, companyId: companyId.toHexString(), placeId: placeId.toHexString() });
+    assert.deepEqual(sale['table'], { originalTable: { id: null, name: null, roomId: null }, startDate: null, covers: null, partition: null });
+    assert.deepEqual(sale['appointment'], { _id: appointmentId, customerId: null, services: [] });
+    assert.deepEqual(sale['fullMeal'], { status: null, quantity: null });
+    assert.deepEqual(sale['delivery'], { type: null, date: null, userId: null, sentAt: null });
+    assert.deepEqual(sale['reservation'], { date: null });
+    assert.deepEqual(sale['hotel'], { roomId: null, roomName: null });
+    assert.deepEqual(anomalies, []);
+  });
 });
 
 describe('the view of a sale for the store', () => {

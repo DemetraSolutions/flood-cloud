@@ -2,7 +2,6 @@ import { Component, computed, effect, inject, input, model, output, signal, untr
 import { RouterLink } from '@angular/router';
 import { ApiError } from '../../core/api/api-error';
 import { formatDate } from '../../core/i18n/format';
-import { DEFAULT_LANGUAGE } from '../../core/i18n/language';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { TPipe } from '../../core/i18n/t-pipe';
 import { failureMessage } from '../../shared/forms/form-errors';
@@ -112,7 +111,7 @@ export class DeferredCreateDialog {
 
   /** The type and the date of a created invoice, after its number. */
   protected invoiceLine(invoice: InvoiceOutcome): string {
-    const date = invoice.date === null ? DASH : formatDate(invoice.date, this.i18n.language() ?? DEFAULT_LANGUAGE, { dateStyle: 'medium' });
+    const date = invoice.date === null ? DASH : formatDate(invoice.date, this.i18n.locale(), { dateStyle: 'medium' });
     return `· ${invoice.documentType ?? 'TD24'} · ${date}`;
   }
 

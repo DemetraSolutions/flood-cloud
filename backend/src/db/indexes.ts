@@ -1,4 +1,4 @@
-import { COLLECTIONS, validateRegistry } from './collections.ts';
+import { validateRegistry } from './collections.ts';
 import type { CollectionRegistry } from './collections.ts';
 import type { Databases } from './databases.ts';
 
@@ -32,9 +32,12 @@ export async function ensureIndexes(databases: Databases, registry: CollectionRe
         ...(partialFilterExpression !== undefined ? { partialFilterExpression: { ...partialFilterExpression } } : {}),
       })),
     );
+    if (spec.obsoleteIndexes === undefined || spec.obsoleteIndexes.length === 0) {
+      continue;
+    }
     // Only after the replacements exist, so queries are never left without an index.
     const existing = new Set((await collection.indexes()).map((index) => index.name));
-    for (const obsolete of spec.obsoleteIndexes ?? []) {
+    for (const obsolete of spec.obsoleteIndexes) {
       if (existing.has(obsolete)) {
         await collection.dropIndex(obsolete);
       }

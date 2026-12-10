@@ -267,6 +267,8 @@ export function createStoreKeysRepository(databases: Databases): StoreKeysReposi
       await keys().updateOne(
         { _id: id, status: 'active', lastSeenAt: { $lte: new Date(seen.at.getTime() - LAST_SEEN_RESOLUTION_MS) } },
         { $set: { lastSeenAt: seen.at, lastSeenIp: seen.ip, lastSeenUserAgent: seen.userAgent } },
+        // Acknowledged by the primary alone: the last contact is informative, written off the response path and rewritten a minute later.
+        { writeConcern: { w: 1 } },
       );
     },
   };

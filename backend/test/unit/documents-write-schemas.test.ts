@@ -165,6 +165,8 @@ describe('the body of a credit note', () => {
     assert.deepEqual(problems(credit({ fromDocumentId: ID, creditLines: [{ index: 1, qt: -0.0000001 }] })).map(([field]) => field), ['creditLines.0.qt']);
     assert.deepEqual(problems(credit({ fromDocumentId: ID, creditLines: [{ index: 0, qt: 1 }, { index: 0, qt: 2 }] })), [['creditLines.1.index', 'incorrect']]);
     assert.deepEqual(problems(credit({ fromDocumentId: ID, lines: [{ productId: ID, qt: 1 }], contactId: ID, discountPercentage: 5 })).map(([field]) => field), ['contactId', 'lines', 'discountPercentage']);
+    assert.deepEqual(problems(credit({ fromDocumentId: ID, surchargePercentage: 5 })), [['surchargePercentage', 'notAllowed']], 'the surcharge is the one of the invoice, as the discount is');
+    assert.deepEqual(problems(credit({ fromDocumentId: ID, discountPercentage: 0, surchargePercentage: 0 })), []);
     assert.deepEqual(problems(credit({ contactId: ID, lines: [{ productId: ID, qt: 1 }], creditLines: [{ index: 0, qt: 1 }] })), [['creditLines', 'notAllowed']]);
     assert.deepEqual(problems(credit({ lines: [{ productId: ID, qt: 1 }] })), [['contactId', 'required']]);
     assert.deepEqual(problems(credit({ contactId: ID, lines: [{ productId: ID, qt: 1 }], payments: { conditions: 'TP01' } })), []);

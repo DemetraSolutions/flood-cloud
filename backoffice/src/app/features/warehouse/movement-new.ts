@@ -1,7 +1,5 @@
-import { httpResource } from '@angular/common/http';
 import { Component, computed, inject, input, linkedSignal, resource, viewChildren } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { ApiData } from '../../core/api/api.types';
 import { apiErrorMessageKey } from '../../core/api/api-error';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { TPipe } from '../../core/i18n/t-pipe';
@@ -11,12 +9,13 @@ import { PageHeader } from '../../shared/ui/page-header/page-header';
 import { TabItem, TabList } from '../../shared/ui/tab-list/tab-list';
 import { apiErrorOf } from '../profile/sessions';
 import { AdjustForm } from './adjust-form';
-import { LeaveAware, LeaveConfirm } from './leave-confirm';
+import { ConfirmsLeave, createLeaveConfirmation } from '../../shared/util/leave-confirmation';
 import { ProductionForm } from './production-form';
 import { StockForm } from './stock-form';
 import { TransferForm } from './transfer-form';
 import { WarehouseApi } from './warehouse-api';
 import { warehouseRoute } from './warehouse.types';
+import { groupLookup } from '../../core/reference/group-lookup';
 
 /** The five kinds of movement the user writes by hand, one tab each. */
 export const NEW_TABS = ['load', 'unload', 'adjust', 'transfer', 'production'] as const;
@@ -37,7 +36,7 @@ export type NewTab = (typeof NEW_TABS)[number];
   templateUrl: './movement-new.html',
   styleUrl: './movement-new.css',
 })
-export class MovementNew implements LeaveAware {
+export class MovementNew implements ConfirmsLeave {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly api = inject(WarehouseApi);
@@ -60,7 +59,7 @@ export class MovementNew implements LeaveAware {
     params: () => this.groupId(),
     loader: ({ params }) => this.api.setup(params),
   });
-  private readonly currencies = httpResource<ApiData<{ code: string }[]>>(() => `/v1/groups/${encodeURIComponent(this.groupId())}/lookup/currencies`);
+  private readonly currencies = groupLookup<{ code: string }>('currencies', () => this.groupId());
   protected readonly places = computed(() => (this.setupRead.hasValue() ? this.setupRead.value().places : []));
   protected readonly rules = computed(() => (this.setupRead.hasValue() ? this.setupRead.value().rules : []));
   protected readonly currency = computed(() => (this.currencies.hasValue() ? (this.currencies.value().data[0]?.code ?? 'EUR') : 'EUR'));
@@ -80,7 +79,7 @@ export class MovementNew implements LeaveAware {
   private readonly forms = viewChildren<{ dirty(): boolean }>('form');
   /** Whether any form of any tab has work in it that leaving would lose (derived from the forms, never copied). */
   protected readonly unsaved = computed(() => this.forms().some((form) => form.dirty()));
-  protected readonly leave = new LeaveConfirm();
+  protected readonly leave = createLeaveConfirmation();
 
   /**
    * Asked by the route guard when the user leaves the page: immediate when no form has work in it, otherwise the user

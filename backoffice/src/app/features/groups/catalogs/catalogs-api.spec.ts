@@ -54,14 +54,16 @@ describe('CatalogsApi', () => {
   describe('reference store', () => {
     const NO_CONTENT = { status: 204, statusText: 'No Content' };
 
-    it('invalidates the price lists after a create, a change, a replace or a delete', async () => {
+    it.each(['price-lists', 'taxes', 'currencies'] as const)(
+      'invalidates the list of %s after a create, a change, a replace or a delete',
+      async (segment) => {
       const service = api();
       const invalidate = vi.spyOn(TestBed.inject(ReferenceStore), 'invalidate');
       const writes = [
-        service.create('g1', 'price-lists', {}),
-        service.patch('g1', 'price-lists', 'p1', {}),
-        service.put('g1', 'price-lists', 'p1', {}),
-        service.remove('g1', 'price-lists', 'p1'),
+        service.create('g1', segment, {}),
+        service.patch('g1', segment, 'p1', {}),
+        service.put('g1', segment, 'p1', {}),
+        service.remove('g1', segment, 'p1'),
       ];
       const requests = backend().match(() => true);
       expect(requests).toHaveLength(4);
@@ -71,14 +73,15 @@ describe('CatalogsApi', () => {
           : request.flush({ data: {} }),
       );
       await Promise.all(writes);
-      expect(invalidate.mock.calls).toEqual(Array(4).fill(['g1', 'price-lists']));
-    });
+      expect(invalidate.mock.calls).toEqual(Array(4).fill(['g1', segment]));
+    },
+    );
 
     it('does not invalidate on the catalogs it does not keep, nor when the write fails', async () => {
       const service = api();
       const invalidate = vi.spyOn(TestBed.inject(ReferenceStore), 'invalidate');
-      const done = service.create('g1', 'taxes', {});
-      backend().expectOne(`${API}/v1/groups/g1/taxes`).flush({ data: {} });
+      const done = service.create('g1', 'measure-units', {});
+      backend().expectOne(`${API}/v1/groups/g1/measure-units`).flush({ data: {} });
       await done;
       const failed = service.remove('g1', 'price-lists', 'p1').catch(() => 'failed');
       backend()

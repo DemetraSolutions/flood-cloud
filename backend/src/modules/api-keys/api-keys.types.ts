@@ -1,5 +1,6 @@
 import type { ObjectId } from 'mongodb';
 import type { PublicPermission } from '../../shared/security/rbac/public-permissions.ts';
+import type { GroupAccessInfo } from '../../shared/security/scope/groups.repository.ts';
 import type { ApiKeyRestrictions } from '../../shared/security/scope/principal.ts';
 
 /** Roles that create, change and revoke public API keys: the PSA and the dealers. */
@@ -46,6 +47,8 @@ export interface PublicGroupState {
   readonly groupRateLimitPerMinute: number;
   /** Requests per UTC day all the keys of the group may make together. */
   readonly groupDailyQuota: number;
+  /** The state of the group as the group access check reads it (availability, unresolved `dataCluster`, feature flags), from the same document: the authentication keeps it for that check of the same request. */
+  readonly access: GroupAccessInfo;
 }
 
 /** One row of the daily usage of a key: the calls of one UTC day to one route, as the consultation shows them. */

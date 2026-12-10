@@ -9,14 +9,12 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { ActivatedRoute, Router } from '@angular/router';
 import { SecurityAlerts } from '../../core/activity/security-alerts';
 import { ApiPage } from '../../core/api/api.types';
 import { apiErrorMessageKey } from '../../core/api/api-error';
 import { GroupContext } from '../../core/groups/group-context';
 import { formatDate } from '../../core/i18n/format';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { DEFAULT_LANGUAGE } from '../../core/i18n/language';
 import { TPipe } from '../../core/i18n/t-pipe';
 import { SessionService } from '../../core/session/session.service';
 import { Icon } from '../../shared/ui/icon/icon';
@@ -47,6 +45,7 @@ import {
   otherActorLabel,
   alertSummary,
 } from './activity-log.types';
+import { createListNavigation } from '../../shared/util/list-navigation';
 
 /** Page sizes offered by the list. */
 export const ACTIVITY_PAGE_SIZES = [10, 25, 50, 100] as const;
@@ -70,8 +69,6 @@ const OUTCOME_TONES: Record<ActivityOutcome, BadgeTone> = {
   denied: 'warning',
 };
 
-/** Query parameters of the list as kept in the URL (`null` removes one). */
-type QueryChange = Record<string, string | null>;
 
 /** The calendar day (`YYYY-MM-DD`, local time) of an ISO date-time. */
 function localDay(iso: string): string {
@@ -117,8 +114,6 @@ function validDay(value: string | undefined): string | null {
   styleUrl: './activity-log.css',
 })
 export class ActivityLogPage {
-  private readonly router = inject(Router);
-  private readonly route = inject(ActivatedRoute);
   private readonly session = inject(SessionService);
   protected readonly groups = inject(GroupContext);
   private readonly debouncer = createDebouncer();
@@ -231,7 +226,7 @@ export class ActivityLogPage {
   });
 
   protected readonly requestText = linkedSignal(() => this.requestId() ?? '');
-  protected readonly cursorStack = signal<readonly (string | null)[]>([]);
+  protected readonly listNav = createListNavigation(() => this.cursor());
 
   protected readonly entries = httpResource<ApiPage<ActivityEntry>>(() => {
     if (this.periodError() !== null) {
@@ -341,7 +336,7 @@ export class ActivityLogPage {
   protected showAlerts(): void {
     const day = localDay(this.securityAlerts.since());
     this.securityAlerts.markSeen();
-    this.change({ alerts: 'true', action: null, from: day });
+    void this.listNav.change({ alerts: 'true', action: null, from: day });
     this.heading().nativeElement.focus();
   }
 
@@ -378,67 +373,42 @@ export class ActivityLogPage {
   }
 
   protected filterByActor(row: ActivityEntry): void {
-    this.change({ actorId: row.actor.id });
+    void this.listNav.change({ actorId: row.actor.id });
   }
 
   protected clearAlerts(): void {
-    this.change({ alerts: null });
+    void this.listNav.change({ alerts: null });
   }
 
   protected clearActor(): void {
-    this.change({ actorId: null });
+    void this.listNav.change({ actorId: null });
   }
 
   protected onSelect(name: 'category' | 'outcome' | 'action', value: string): void {
-    this.change({ [name]: value === '' ? null : value });
+    void this.listNav.change({ [name]: value === '' ? null : value });
   }
 
   protected onDate(name: 'from' | 'to', value: string): void {
-    this.change({ [name]: value === '' ? null : value });
+    void this.listNav.change({ [name]: value === '' ? null : value });
   }
 
   protected onRequestId(text: string): void {
     this.requestText.set(text);
     this.debouncer.schedule(() =>
-      this.change({ requestId: text.trim() === '' ? null : text.trim() }),
+      void this.listNav.change({ requestId: text.trim() === '' ? null : text.trim() }),
     );
   }
 
   protected onGroupFilter(checked: boolean): void {
-    this.change({ groupId: checked ? this.groups.groupId() : null });
+    void this.listNav.change({ groupId: checked ? this.groups.groupId() : null });
   }
 
   protected onLimit(limit: number): void {
-    this.change({ limit: String(limit) });
-  }
-
-  protected onNext(cursor: string): void {
-    this.cursorStack.update((stack) => [...stack, this.cursor() ?? null]);
-    void this.navigate({ cursor });
-  }
-
-  protected onPrevious(): void {
-    const stack = this.cursorStack();
-    this.cursorStack.set(stack.slice(0, -1));
-    void this.navigate({ cursor: stack[stack.length - 1] });
-  }
-
-  /** Changes a filter: the first page is shown again. */
-  private change(change: QueryChange): void {
-    this.cursorStack.set([]);
-    void this.navigate({ ...change, cursor: null });
-  }
-
-  private navigate(change: QueryChange): Promise<boolean> {
-    return this.router.navigate([], {
-      relativeTo: this.route,
-      queryParams: change,
-      queryParamsHandling: 'merge',
-    });
+    void this.listNav.change({ limit: String(limit) });
   }
 
   private date(value: string): string {
-    return formatDate(value, this.i18n.language() ?? DEFAULT_LANGUAGE, {
+    return formatDate(value, this.i18n.locale(), {
       dateStyle: 'short',
       timeStyle: 'medium',
     });

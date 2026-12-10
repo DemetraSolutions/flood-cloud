@@ -19,9 +19,6 @@ export const MAX_REPORTED_PRODUCTS = 20;
 /** Most products read to look for the other products that use a code, a PLU or a barcode. */
 export const MAX_DUPLICATE_SCAN = 100;
 
-/** Most products one read of the bills of materials looks at (the walk that looks for a cycle). */
-export const MAX_BUNDLE_READ = 2000;
-
 /** The fields a row of the list reads: never the whole document. */
 const ROW_PROJECTION = Object.freeze({
   type: 1,
@@ -97,7 +94,7 @@ export interface ProductsRepository extends EntityRepository, FullListing {
    *
    * @param principal The authenticated caller.
    * @param access Verified access to the group.
-   * @param ids The products, hexadecimal (at most {@link MAX_BUNDLE_READ}).
+   * @param ids The products, hexadecimal (a bounded list: the caller caps its walk of the bills of materials).
    * @returns The components of each product that exists, hexadecimal.
    */
   componentsOf(principal: CatalogCaller, access: GroupAccess, ids: readonly string[]): Promise<Map<string, string[]>>;

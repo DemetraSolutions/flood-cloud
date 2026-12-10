@@ -32,6 +32,7 @@ import {
   typeKey,
 } from './integration-order.types';
 import { IntegrationOrdersApi } from './integration-orders-api';
+import { groupLookup } from '../../core/reference/group-lookup';
 
 /** A line of the order as the table shows it (lines have no identity: the key is their place). */
 interface LineRow {
@@ -107,9 +108,7 @@ export class IntegrationOrderDetailPage {
   protected readonly read = httpResource<ApiData<IntegrationOrderDetail>>(() =>
     this.api.detailUrl(this.groupId(), this.orderId()),
   );
-  private readonly currencies = httpResource<ApiData<{ code: string }[]>>(
-    () => `/v1/groups/${encodeURIComponent(this.groupId())}/lookup/currencies`,
-  );
+  private readonly currencies = groupLookup<{ code: string }>('currencies', () => this.groupId());
 
   protected readonly detail = computed(() =>
     this.read.hasValue() ? this.read.value().data : null,

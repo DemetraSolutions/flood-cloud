@@ -9,7 +9,7 @@ import type { Named } from '../catalog-xlsx/catalog-xlsx.rules.ts';
 import { cardBalance, cardTypeIdOf } from '../fidelity-cards/fidelity-cards.document.ts';
 import { createCardBody, patchCardBody } from '../fidelity-cards/fidelity-cards.schemas.ts';
 import type { CardsService } from '../fidelity-cards/fidelity-cards.service.ts';
-import { isRecord, numberOf, textOf } from '../groups/catalogs/kit.ts';
+import { isRecord, numberOf } from '../groups/catalogs/kit.ts';
 import { RecordErrorCollector } from '../records-xlsx/records-xlsx.errors.ts';
 import { RecordRowReader, refuse, reportHeaderProblems, resolved } from '../records-xlsx/records-xlsx.sheet.ts';
 import type { RecordsImportInput, RecordsReport } from '../records-xlsx/records-xlsx.service.ts';

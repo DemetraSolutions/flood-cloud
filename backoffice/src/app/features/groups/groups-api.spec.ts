@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { API, backend, provideApiTesting, settle } from '../../../testing/api';
 import { fakeGroup } from '../../../testing/groups';
+import { ReferenceStore } from '../../core/reference/reference-store';
 import { GroupsApi } from './groups-api';
 
 const ID = '665f1c2e9b1d4a0012ab34a1';
@@ -19,6 +20,30 @@ describe('GroupsApi', () => {
     expect(request.request.body).toEqual({ name: 'Nuovo' });
     request.flush({ data: group });
     expect(await result).toEqual(group);
+  });
+
+  it('invalidates the languages of the group in the reference store when they change', async () => {
+    const invalidate = vi.spyOn(TestBed.inject(ReferenceStore), 'invalidate');
+    const api = TestBed.inject(GroupsApi);
+    const renamed = api.update(ID, { name: 'Nuovo' });
+    await settle();
+    backend().expectOne(`${API}/v1/groups/${ID}`).flush({ data: fakeGroup() });
+    await renamed;
+    expect(invalidate).not.toHaveBeenCalled();
+
+    const refused = api.update(ID, { languages: ['it'] }).catch(() => 'failed');
+    await settle();
+    backend()
+      .expectOne(`${API}/v1/groups/${ID}`)
+      .flush(null, { status: 409, statusText: 'Conflict' });
+    expect(await refused).toBe('failed');
+    expect(invalidate).not.toHaveBeenCalled();
+
+    const changed = api.update(ID, { languages: ['it', 'en'] });
+    await settle();
+    backend().expectOne(`${API}/v1/groups/${ID}`).flush({ data: fakeGroup() });
+    await changed;
+    expect(invalidate.mock.calls).toEqual([[ID, 'languages']]);
   });
 
   it.each([

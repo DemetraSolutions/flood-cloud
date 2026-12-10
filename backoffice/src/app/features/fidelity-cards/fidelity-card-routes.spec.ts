@@ -4,8 +4,8 @@ import { provideApiTesting } from '../../../testing/api';
 import { signIn } from '../../../testing/session';
 import { routes } from '../../app.routes';
 import { FidelityCardList } from './fidelity-card-list';
-import { leaveFidelityCard } from './fidelity-card-leave';
 import { FidelityCardPage } from './fidelity-card-page';
+import { confirmLeaveGuard } from '../../shared/util/leave-confirmation';
 
 const GROUP = '665f1c2e9b1d4a0012ab34a2';
 
@@ -61,8 +61,8 @@ describe('fidelity card routes', () => {
   });
 
   it('asks to confirm leaving a form, not the list', () => {
-    expect(route(NEW).canDeactivate).toEqual([leaveFidelityCard]);
-    expect(route(EDIT).canDeactivate).toEqual([leaveFidelityCard]);
+    expect(route(NEW).canDeactivate).toEqual([confirmLeaveGuard]);
+    expect(route(EDIT).canDeactivate).toEqual([confirmLeaveGuard]);
     expect(route(LIST).canDeactivate).toBeUndefined();
   });
 

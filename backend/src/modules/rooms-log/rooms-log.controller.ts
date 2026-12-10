@@ -2,12 +2,12 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { RequestHandler, Response } from 'express';
 import { sendPage } from '../../shared/http/envelope.ts';
-import { AppError } from '../../shared/http/errors.ts';
 import { inputOf } from '../../shared/validation/middleware.ts';
 import { EXPORT_TIMEOUT_MS } from '../diagnostics/diagnostics.controller.ts';
 import { CSV_BOM, csvHeader, csvLines } from './rooms-log.csv.ts';
 import type { RoomsLogExportQuery, RoomsLogQuery } from './rooms-log.schemas.ts';
 import type { RoomsLogService } from './rooms-log.service.ts';
+import { createOnePerUser } from '../../shared/http/download.ts';
 
 /** HTTP handlers of the rooms log. */
 export interface RoomsLogController {
@@ -39,23 +39,16 @@ function isClientGone(error: unknown): boolean {
  * @param exportTimeoutMs Longest an export may take (tests lower it).
  */
 export function createRoomsLogController(service: RoomsLogService, now: () => number, exportTimeoutMs = EXPORT_TIMEOUT_MS): RoomsLogController {
-  const running = new Set<string>();
+  const onePerUser = createOnePerUser();
   return {
     list: async (_req, res) => {
       const { items, page } = await service.list(res.locals.auth!, res.locals.groupAccess!, inputOf<RoomsLogQuery>(res, 'query'));
       sendPage(res, items, page);
     },
     csv: async (_req, res) => {
-      const user = res.locals.auth!.userId.toHexString();
-      if (running.has(user)) {
-        throw new AppError('RATE_LIMITED');
-      }
-      running.add(user);
-      try {
+      await onePerUser(res, async () => {
         await sendCsv(res);
-      } finally {
-        running.delete(user);
-      }
+      });
     },
   };
 

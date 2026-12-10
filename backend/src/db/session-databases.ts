@@ -2,10 +2,8 @@ import type { ClientSession, Collection, Db, Document, ObjectId } from 'mongodb'
 import { groupDatabaseFor } from '../shared/security/scope/group-access.ts';
 import type { GroupAccess } from '../shared/security/scope/group-access.ts';
 import type { ScopeHolder } from '../shared/security/scope/principal.ts';
+import { TRANSACTION_OPTIONS } from './databases.ts';
 import type { Databases } from './databases.ts';
-
-/** Options of every transaction: a consistent snapshot for the reads and a majority acknowledgement for the commit. */
-const TRANSACTION_OPTIONS = { readConcern: { level: 'snapshot' }, writeConcern: { w: 'majority' } } as const;
 
 /** The position of the `options` argument of each collection operation a group repository may use: the session is added there. */
 const OPTIONS_INDEX: Readonly<Record<string, number>> = Object.freeze({

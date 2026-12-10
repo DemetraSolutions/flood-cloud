@@ -153,9 +153,9 @@
   [message]="'CONTACTS.LEAVE.MESSAGE' | t"
   [confirmLabel]="'CONTACTS.LEAVE.CONFIRM' | t"
   [danger]="true"
-  [open]="leaveOpen()"
-  (openChange)="onLeaveClosed()"
-  (confirmed)="onLeave()"
+  [open]="leave.open()"
+  (openChange)="leave.dismiss()"
+  (confirmed)="leave.confirm()"
 />
 <fc-confirm-dialog
   [heading]="'CONTACTS.TRASH.TITLE' | t"

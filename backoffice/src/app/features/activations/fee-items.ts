@@ -1,6 +1,5 @@
 import { Component, computed, inject, input } from '@angular/core';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { DEFAULT_LANGUAGE } from '../../core/i18n/language';
 import { TPipe } from '../../core/i18n/t-pipe';
 import { FeeItem, feeItemName, formatCents, PlaceDevices } from './activations.types';
 
@@ -25,7 +24,6 @@ export class FeeItems {
   /** Devices of the place, when the backend knows them. */
   readonly devices = input<PlaceDevices>();
 
-  private readonly language = computed(() => this.i18n.language() ?? DEFAULT_LANGUAGE);
   protected readonly rows = computed(() =>
     this.items().map((item) => ({
       name: feeItemName((key, params) => this.i18n.t(key, params), item),
@@ -40,6 +38,6 @@ export class FeeItems {
   protected readonly total = computed(() => this.money(this.monthlyCents()));
 
   private money(cents: number): string {
-    return formatCents(cents, this.language());
+    return formatCents(cents, this.i18n.locale());
   }
 }

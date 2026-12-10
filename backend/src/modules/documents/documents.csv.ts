@@ -1,11 +1,11 @@
 import { ObjectId } from 'mongodb';
 import type { Document } from 'mongodb';
-import { csvCell } from '../diagnostics/diagnostics.csv.ts';
+import { csvCell } from '../../shared/http/csv.ts';
 import { clearText, displayNameOf } from '../contacts/contacts.document.ts';
 import { displayNumber } from '../error-documents/error-documents.mapper.ts';
 import { amountOf, idOf, listOf, localizedOf, objectOf, textOf } from '../sales/sales.mapper.ts';
 
-export { CSV_BOM } from '../diagnostics/diagnostics.csv.ts';
+export { CSV_BOM } from '../../shared/http/csv.ts';
 
 /** The columns of the CSV, in order: the ones of the legacy file, with the column of the products starting after the empty one. */
 export const CSV_COLUMNS: readonly string[] = Object.freeze([

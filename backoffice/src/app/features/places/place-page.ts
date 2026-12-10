@@ -8,7 +8,6 @@ import {
   effect,
   inject,
   input,
-  signal,
   untracked,
 } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
@@ -28,6 +27,7 @@ import { ToastService } from '../../shared/ui/toast/toast.service';
 import { PlaceState } from './place-state';
 import { exportSettings, importSettings, MAX_IMPORT_BYTES } from './settings-transfer';
 import { LinkButton } from '../../shared/ui/button/link-button';
+import { createLeaveConfirmation } from '../../shared/util/leave-confirmation';
 
 /**
  * Page of a place (`groups/:groupId/places/:placeId`) and of a new one
@@ -75,8 +75,7 @@ export class PlacePage {
   readonly groupId = input.required<string>();
   readonly placeId = input<string>();
 
-  protected readonly leaveOpen = signal(false);
-  private pendingLeave: ((leave: boolean) => void) | null = null;
+  protected readonly leave = createLeaveConfirmation();
 
   constructor() {
     this.state.attach(this.groupId, this.placeId);
@@ -97,21 +96,7 @@ export class PlacePage {
     if (!this.state.anyDirty()) {
       return true;
     }
-    this.leaveOpen.set(true);
-    return new Promise<boolean>((resolve) => {
-      this.pendingLeave = resolve;
-    });
-  }
-
-  protected onLeave(): void {
-    this.settle(true);
-    this.leaveOpen.set(false);
-  }
-
-  /** The dialog was closed without confirming (cancel, Esc or the close button): stay. */
-  protected onLeaveClosed(): void {
-    this.leaveOpen.set(false);
-    this.settle(false);
+    return this.leave.ask();
   }
 
   /** Downloads the settings of the form as a JSON file (the file the old backoffice makes). */
@@ -165,10 +150,5 @@ export class PlacePage {
   protected errorKey(): string {
     const error = this.state.loadError();
     return error === null ? 'ERRORS.GENERIC.MESSAGE' : apiErrorMessageKey(error);
-  }
-
-  private settle(leave: boolean): void {
-    this.pendingLeave?.(leave);
-    this.pendingLeave = null;
   }
 }

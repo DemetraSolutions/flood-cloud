@@ -21,7 +21,7 @@ data:
   LEASE_TTL_MS: ""
   # Optional. Lease renewal interval in milliseconds, below LEASE_TTL_MS / 2. Default: 10000
   LEASE_RENEW_MS: ""
-  # Optional. Pause between two ticks of the run loop in milliseconds (1000-600000). Default: 5000
+  # Optional. Pause between two rounds of jobs while there is work, in milliseconds (1000-600000); on an idle queue it grows up to 30 seconds. Default: 5000
   LOOP_INTERVAL_MS: ""
   # Optional. Port of the liveness server (1-65535). Default: 8080. Must match containerPort in
   # deployment.yaml.

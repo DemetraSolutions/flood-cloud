@@ -9,7 +9,6 @@ import type { StoreWorld } from '../helpers/store-keys.ts';
 import { createRateLimiter } from '../../src/shared/security/rate-limit/rate-limiter.ts';
 
 const URL = '/settings/security-policy';
-const HOUR = 3_600_000;
 // Tomorrow (UTC), so no counter is born already expired for the TTL index, whatever the time the suite runs at.
 const BASE = (Math.floor(Date.now() / 86_400_000) + 1) * 86_400_000 + 5000;
 const cleanups: Array<() => Promise<void>> = [];

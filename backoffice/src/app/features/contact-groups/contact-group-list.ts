@@ -1,13 +1,12 @@
 import { LinkButton } from '../../shared/ui/button/link-button';
 import { httpResource } from '@angular/common/http';
-import { Component, computed, inject, input, linkedSignal, signal } from '@angular/core';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { ApiData, ApiPage } from '../../core/api/api.types';
+import { Component, computed, inject, input, linkedSignal } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { ApiPage } from '../../core/api/api.types';
 import { apiErrorMessageKey } from '../../core/api/api-error';
 import { Can } from '../../core/auth/can';
 import { formatNumber } from '../../core/i18n/format';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { DEFAULT_LANGUAGE } from '../../core/i18n/language';
 import { TPipe } from '../../core/i18n/t-pipe';
 import { CursorPaginator } from '../../shared/ui/cursor-paginator/cursor-paginator';
 import { DataTable } from '../../shared/ui/data-table/data-table';
@@ -19,6 +18,8 @@ import { createDebouncer } from '../../shared/util/debouncer';
 import { apiErrorOf } from '../profile/sessions';
 import { ContactGroupApi } from './contact-group-api';
 import { ContactGroup, contactGroupRoute } from './contact-group.types';
+import { groupLookup } from '../../core/reference/group-lookup';
+import { createListNavigation, sortParam } from '../../shared/util/list-navigation';
 
 const PAGE_SIZES = [10, 25, 50, 100];
 const DEFAULT_LIMIT = 25;
@@ -37,8 +38,6 @@ const DEFAULT_SORT = 'name';
   styleUrl: './contact-group-list.css',
 })
 export class ContactGroupList {
-  private readonly router = inject(Router);
-  private readonly route = inject(ActivatedRoute);
   private readonly api = inject(ContactGroupApi);
   private readonly debouncer = createDebouncer();
   protected readonly i18n = inject(I18nService);
@@ -63,7 +62,7 @@ export class ContactGroupList {
     return PAGE_SIZES.includes(value) ? value : DEFAULT_LIMIT;
   });
   protected readonly searchText = linkedSignal(() => this.q() ?? '');
-  protected readonly cursorStack = signal<readonly (string | null)[]>([]);
+  protected readonly listNav = createListNavigation(() => this.cursor());
   protected readonly newRoute = computed(() => contactGroupRoute(this.groupId(), null));
 
   protected readonly entries = httpResource<ApiPage<ContactGroup>>(() => {
@@ -78,9 +77,7 @@ export class ContactGroupList {
     return { url: this.api.baseUrl(this.groupId()), params };
   });
   /** The names of the price lists (a failure only leaves the column showing the ids). */
-  private readonly priceLists = httpResource<ApiData<{ id: string; name: string }[]>>(
-    () => `/v1/groups/${encodeURIComponent(this.groupId())}/lookup/price-lists`,
-  );
+  private readonly priceLists = groupLookup<{ id: string; name: string }>('price-lists', () => this.groupId());
   private readonly priceListNames = computed(
     () => new Map((this.priceLists.hasValue() ? this.priceLists.value().data : []).map((list) => [list.id, list.name])),
   );
@@ -92,7 +89,6 @@ export class ContactGroupList {
     const error = this.loadError();
     return this.i18n.t(error === null ? 'ERRORS.GENERIC.MESSAGE' : apiErrorMessageKey(error));
   });
-  private readonly language = computed(() => this.i18n.language() ?? DEFAULT_LANGUAGE);
 
   protected readonly columns = computed<TableColumn<ContactGroup>[]>(() => {
     const col = (key: string) => this.i18n.t(`CONTACT_GROUPS.COLUMN.${key}`);
@@ -107,7 +103,7 @@ export class ContactGroupList {
         key: 'discount',
         header: col('DISCOUNT'),
         align: 'end',
-        cell: (row) => (row.discountPercent === null ? '' : formatNumber(row.discountPercent, this.language(), { maximumFractionDigits: 2 })),
+        cell: (row) => (row.discountPercent === null ? '' : formatNumber(row.discountPercent, this.i18n.locale(), { maximumFractionDigits: 2 })),
       },
     ];
   });
@@ -123,34 +119,14 @@ export class ContactGroupList {
 
   protected onSearch(text: string): void {
     this.searchText.set(text);
-    this.debouncer.schedule(() => this.change({ q: text.trim() === '' ? null : text.trim() }));
+    this.debouncer.schedule(() => void this.listNav.change({ q: text.trim() === '' ? null : text.trim() }));
   }
 
   protected onSort(sort: TableSort): void {
-    this.change({ sort: sort.direction === 'desc' ? `-${sort.key}` : sort.key });
+    void this.listNav.change({ sort: sortParam(sort) });
   }
 
   protected onLimit(limit: number): void {
-    this.change({ limit: String(limit) });
-  }
-
-  protected onNext(cursor: string): void {
-    this.cursorStack.update((stack) => [...stack, this.cursor() ?? null]);
-    void this.navigate({ cursor });
-  }
-
-  protected onPrevious(): void {
-    const stack = this.cursorStack();
-    this.cursorStack.set(stack.slice(0, -1));
-    void this.navigate({ cursor: stack[stack.length - 1] });
-  }
-
-  private change(change: Record<string, string | null>): void {
-    this.cursorStack.set([]);
-    void this.navigate({ ...change, cursor: null });
-  }
-
-  private navigate(change: Record<string, string | null | undefined>): Promise<boolean> {
-    return this.router.navigate([], { relativeTo: this.route, queryParams: change, queryParamsHandling: 'merge' });
+    void this.listNav.change({ limit: String(limit) });
   }
 }

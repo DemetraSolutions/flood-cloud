@@ -352,7 +352,10 @@ describe('the executor', () => {
       repository: (repository) => ({ ...repository, renew: (...args: Parameters<ResetRepository['renew']>) => ((renewals += 1), repository.renew(...args)) }),
     });
     const done = waiting.handler(refOf(id), running);
-    await new Promise((resolve) => setTimeout(resolve, 120));
+    // Waits for the renewals themselves and not for a fixed time: on a busy machine two leases may take longer than any fixed pause.
+    for (let tries = 0; tries < 500 && renewals < 2; tries += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
     assert.ok(renewals >= 2, `renewed ${String(renewals)} times`);
     assert.equal((await jobs().findOne({ _id: id }))!['state'], 'queued');
     release();

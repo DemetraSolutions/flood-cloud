@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { ObjectId } from 'mongodb';
 import type { Document } from 'mongodb';
-import { TEST_PASSWORD, addUser as addBackofficeUser, hashWithTestPepper, startBackoffice, userName } from '../helpers/backoffice.ts';
+import { addUser as addBackofficeUser, startBackoffice, userName } from '../helpers/backoffice.ts';
 import type { Backoffice, Tokens } from '../helpers/backoffice.ts';
 import { openTestDatabases } from '../helpers/mongo.ts';
 import type { TestDatabases } from '../helpers/mongo.ts';

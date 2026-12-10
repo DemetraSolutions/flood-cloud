@@ -90,7 +90,10 @@ describe('the stream of server-sent events', () => {
     const { res, written } = fakeResponse();
     const session = createSseSession(res, { progressToken: 'p', heartbeatMs: 5, now: Date.now, onStalled: () => undefined });
     session.open();
-    await new Promise((resolve) => setTimeout(resolve, 40));
+    // Waits for the second heartbeat instead of a fixed time: under the load of the whole suite a timer of 5 ms may fire late.
+    for (const deadline = Date.now() + 5_000; written.length < 2 && Date.now() < deadline; ) {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
     assert.ok(written.length >= 2);
     assert.ok(written.every((chunk) => chunk === ': keepalive\n\n'));
     await session.finish({ jsonrpc: '2.0', id: 1, result: {} });

@@ -2,7 +2,6 @@ import { Component, computed, DestroyRef, inject, input } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Can } from '../../core/auth/can';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { DEFAULT_LANGUAGE } from '../../core/i18n/language';
 import { TPipe } from '../../core/i18n/t-pipe';
 import { Select, SelectOption } from '../../shared/ui/select/select';
 import { StatsExport } from '../stats/stats-export';
@@ -50,7 +49,6 @@ export class CrmBirthdays {
     })),
   );
 
-  private readonly language = computed(() => this.i18n.language() ?? DEFAULT_LANGUAGE);
   private readonly body = computed(() => {
     const places = this.filters.placeIds();
     return { ...(places.length === 0 ? {} : { places }), days: this.daysValue() };
@@ -65,7 +63,7 @@ export class CrmBirthdays {
   );
   protected readonly today = computed(() => {
     const answer = this.answer();
-    return answer === null ? '' : formatDay(answer.today, this.language());
+    return answer === null ? '' : formatDay(answer.today, this.i18n.locale());
   });
 
   constructor() {
@@ -75,7 +73,7 @@ export class CrmBirthdays {
   }
 
   protected whenOf(row: CrmBirthday): string {
-    return formatBirthday(row.month, row.day, this.language());
+    return formatBirthday(row.month, row.day, this.i18n.locale());
   }
 
   protected inOf(row: CrmBirthday): string {

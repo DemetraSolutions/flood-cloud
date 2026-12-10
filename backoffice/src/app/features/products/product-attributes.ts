@@ -1,6 +1,5 @@
 import { booleanAttribute, Component, ElementRef, inject, input, model } from '@angular/core';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { DEFAULT_LANGUAGE } from '../../core/i18n/language';
 import { TPipe } from '../../core/i18n/t-pipe';
 import { Checkbox } from '../../shared/ui/checkbox/checkbox';
 import { uniqueId } from '../../shared/ui/unique-id';
@@ -38,7 +37,7 @@ export class ProductAttributes {
   }
 
   protected nameOf(texts: AttributeGroup['name']): string {
-    return textOf(texts, this.i18n.language() ?? DEFAULT_LANGUAGE);
+    return textOf(texts, this.i18n.locale());
   }
 
   protected has(id: string): boolean {

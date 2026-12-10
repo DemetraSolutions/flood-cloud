@@ -1,9 +1,8 @@
-import { isDeepStrictEqual } from 'node:util';
 import type { Db, ObjectId } from 'mongodb';
 import type { Databases } from '../../db/databases.ts';
 import type { Logger } from '../../shared/logging/logger.ts';
-import { groupDatabaseFor } from '../../shared/security/scope/group-access.ts';
 import type { GroupAccess } from '../../shared/security/scope/group-access.ts';
+import { createKeyIndexGuard, hasUniqueKeyIndex, indexFailureFields, isIndexAlreadyThere } from '../../shared/security/scope/key-index-guard.ts';
 import type { ScopeHolder } from '../../shared/security/scope/principal.ts';
 import { POS_RECORD_KINDS, POS_RECORD_SPECS } from './pos-records.kinds.ts';
 
@@ -14,19 +13,12 @@ import { POS_RECORD_KINDS, POS_RECORD_SPECS } from './pos-records.kinds.ts';
  */
 export const POS_RECORD_KEY_INDEX_NAME = 'floodCloud.key_1';
 
-/** The `codeName` of the answers that say an index is, or is being, there already: they are not a failure. */
-const ALREADY_THERE: readonly string[] = ['IndexBuildAlreadyInProgress', 'IndexOptionsConflict', 'IndexKeySpecsConflict'];
-
 /** The shortest time before a failed creation of the indexes is tried again (a failure is not repeated on every request). */
 export const POS_RECORD_INDEX_RETRY_MS = 10 * 60 * 1000;
 
-/** Whether the partial filter is the one of the index, with the type as the name or as the number (2) the server may give back. */
-const isKeyFilter = (filter: unknown): boolean => [{ 'floodCloud.key': { $type: 'string' } }, { 'floodCloud.key': { $type: 2 } }].some((expected) => isDeepStrictEqual(filter, expected));
-
 /** Whether the unique index of the key is there as it must be on a collection: the right name, on the right key, unique and partial on the text keys. */
 async function uniquenessIsThere(db: Db, collection: string, groupId: ObjectId, logger: Logger): Promise<boolean> {
-  const found = (await db.collection(collection).listIndexes().toArray()).find((index) => index['name'] === POS_RECORD_KEY_INDEX_NAME);
-  if (found?.['unique'] === true && isDeepStrictEqual(found['key'], { 'floodCloud.key': 1 }) && isKeyFilter(found['partialFilterExpression'])) {
+  if (await hasUniqueKeyIndex(db.collection(collection), POS_RECORD_KEY_INDEX_NAME)) {
     return true;
   }
   logger.error('the unique index of a closure, shift or work shift collection is not there as it must be', { groupId: groupId.toHexString(), collection });
@@ -51,9 +43,9 @@ export async function createPosRecordIndexes(db: Db, groupId: ObjectId, logger: 
       await db.collection(collection).createIndex({ [dateField]: -1 }, { name: `${dateField}_-1` });
       all = (await uniquenessIsThere(db, collection, groupId, logger)) && all;
     } catch (error) {
-      const failure = error as { readonly name?: unknown; readonly code?: unknown; readonly codeName?: unknown };
-      const fields = { groupId: groupId.toHexString(), collection, errorName: String(failure.name), errorCode: typeof failure.code === 'number' ? failure.code : null };
-      if (typeof failure.codeName === 'string' && ALREADY_THERE.includes(failure.codeName)) {
+      const { groupId: group, ...rest } = indexFailureFields(error, groupId);
+      const fields = { groupId: group, collection, ...rest };
+      if (isIndexAlreadyThere(error)) {
         logger.info('an index of a closure, shift or work shift collection exists already or is being built', fields);
         all = (await uniquenessIsThere(db, collection, groupId, logger)) && all;
       } else {
@@ -84,30 +76,12 @@ export interface PosRecordIndexGuard {
  * @param now Clock in epoch milliseconds (tests move it).
  */
 export function createPosRecordIndexGuard(databases: Databases, logger: Logger, now: () => number = Date.now): PosRecordIndexGuard {
-  const checked = new Map<string, { done: Promise<boolean>; retryAt: number | null }>();
-  return {
-    ensure: (principal, access) => {
-      const key = access.groupId.toHexString();
-      const known = checked.get(key);
-      if (known !== undefined && (known.retryAt === null || now() < known.retryAt)) {
-        return known.done;
-      }
-      const entry: { done: Promise<boolean>; retryAt: number | null } = { done: Promise.resolve(false), retryAt: null };
-      entry.done = createPosRecordIndexes(groupDatabaseFor(principal, access, databases), access.groupId, logger).then(
-        (created) => {
-          entry.retryAt = created ? null : now() + POS_RECORD_INDEX_RETRY_MS;
-          return created;
-        },
-        // A failure the creation could not absorb (the listing of the indexes after a conflict) is a failure like the others: logged without the server's message, tried again after the pause. Never a rejection: a read does not wait for it, and a
-        // rejected promise kept here would refuse every write of the group until a restart.
-        (error: unknown) => {
-          logger.error('checking the indexes of the closures, shifts and work shifts failed', { groupId: key, errorName: String((error as { readonly name?: unknown } | null)?.name) });
-          entry.retryAt = now() + POS_RECORD_INDEX_RETRY_MS;
-          return false;
-        },
-      );
-      checked.set(key, entry);
-      return entry.done;
-    },
-  };
+  return createKeyIndexGuard({
+    databases,
+    now,
+    retryMs: POS_RECORD_INDEX_RETRY_MS,
+    create: (db, groupId) => createPosRecordIndexes(db, groupId, logger),
+    // A failure the creation could not absorb (the listing of the indexes after a conflict) is a failure like the others: logged without the server's message, tried again after the pause.
+    failed: (error, groupId) => logger.error('checking the indexes of the closures, shifts and work shifts failed', { groupId: groupId.toHexString(), errorName: String((error as { readonly name?: unknown } | null)?.name) }),
+  });
 }

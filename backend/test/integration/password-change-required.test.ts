@@ -26,7 +26,7 @@ const blocked = { status: 403, code: 'PASSWORD_CHANGE_REQUIRED' };
 before(async () => {
   ctx = await openTestDatabases();
   office = await startBackoffice(ctx);
-  as = actors(office);
+  as = actors(office, 'login');
 });
 after(async () => {
   await office.close();
@@ -129,7 +129,7 @@ describe('the refusal comes after the rate limit', () => {
     const limited = await startBackoffice(own, { rateLimiter: limiter });
     try {
       const group = limited.cluster.groups[0]!;
-      const tools = actors(limited);
+      const tools = actors(limited, 'login');
       const created = await tools.call(group.sa, 'POST', `/groups/${hex(group.groupId)}/users`, { username: 'pending.counted', password: PROVISIONAL, role: 'PA', placeIds: [hex(fixtureId('place', 1))] });
       const login = ((await (await limited.login('pending.counted', PROVISIONAL)).json()) as { data: { accessToken: string } }).data;
       const before = limiter.calls.filter((call) => call.bucket === 'api:user').length;

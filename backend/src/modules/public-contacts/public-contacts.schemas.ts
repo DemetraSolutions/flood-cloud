@@ -11,8 +11,7 @@ import { hexId } from '../products/products.schemas.ts';
 export const PUBLIC_CONTACTS_DEFAULT_PAGE = 25;
 export const PUBLIC_CONTACTS_MAX_PAGE = 50;
 
-/** Page of the groups of contacts a public key reads when it asks for none, and the largest it may ask for. */
-export const PUBLIC_CONTACT_GROUPS_DEFAULT_PAGE = 50;
+/** The largest page of the groups of contacts a public key may ask for. */
 export const PUBLIC_CONTACT_GROUPS_MAX_PAGE = 100;
 
 /**

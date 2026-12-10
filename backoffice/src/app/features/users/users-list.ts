@@ -1,12 +1,11 @@
 import { httpResource } from '@angular/common/http';
-import { Component, computed, inject, input, linkedSignal, signal } from '@angular/core';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { Component, computed, inject, input, linkedSignal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { ApiPage } from '../../core/api/api.types';
 import { apiErrorMessageKey } from '../../core/api/api-error';
 import { Can } from '../../core/auth/can';
 import { formatDate } from '../../core/i18n/format';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { DEFAULT_LANGUAGE } from '../../core/i18n/language';
 import { TPipe } from '../../core/i18n/t-pipe';
 import { SessionService } from '../../core/session/session.service';
 import { Role } from '../../core/session/session.types';
@@ -28,6 +27,7 @@ import { GroupCell, groupCell } from '../groups/group-cell';
 import { apiErrorOf } from '../profile/sessions';
 import { fullName, userRoute, UserRecord } from './user.types';
 import { UserActions } from './user-actions';
+import { createListNavigation, sortParam, tableSortOf } from '../../shared/util/list-navigation';
 
 /** Page sizes offered by the list. */
 export const USER_PAGE_SIZES = [10, 25, 50, 100] as const;
@@ -37,8 +37,6 @@ const SORT_KEYS = ['username', 'lastName', 'createdAt'] as const;
 const GROUP_ROLES: readonly Role[] = ['SA', 'CA', 'PA', 'E'];
 const PLATFORM_FILTER_ROLES: readonly Role[] = ['PSA', 'D', 'SA', 'CA', 'PA', 'E'];
 
-/** Query parameters of the list as kept in the URL (`null` removes one). */
-type QueryChange = Record<string, string | null>;
 
 /**
  * The one list of users, filtered by what the user selected: the users of a group
@@ -73,8 +71,6 @@ type QueryChange = Record<string, string | null>;
   styleUrl: './users-list.css',
 })
 export class UsersList {
-  private readonly router = inject(Router);
-  private readonly route = inject(ActivatedRoute);
   private readonly session = inject(SessionService);
   private readonly debouncer = createDebouncer();
   protected readonly i18n = inject(I18nService);
@@ -119,12 +115,7 @@ export class UsersList {
     const value = this.sort() ?? '';
     return SORT_KEYS.some((key) => value === key || value === `-${key}`) ? value : 'username';
   });
-  protected readonly tableSort = computed<TableSort>(() => {
-    const value = this.sortValue();
-    return value.startsWith('-')
-      ? { key: value.slice(1), direction: 'desc' }
-      : { key: value, direction: 'asc' };
-  });
+  protected readonly tableSort = computed<TableSort>(() => tableSortOf(this.sortValue()));
   protected readonly pageSize = computed(() => {
     const value = Number(this.limit());
     return (USER_PAGE_SIZES as readonly number[]).includes(value) ? value : DEFAULT_LIMIT;
@@ -143,7 +134,7 @@ export class UsersList {
   ]);
 
   protected readonly searchText = linkedSignal(() => this.q() ?? '');
-  protected readonly cursorStack = signal<readonly (string | null)[]>([]);
+  protected readonly listNav = createListNavigation(() => this.cursor());
 
   protected readonly users = httpResource<ApiPage<UserRecord>>(() => {
     const groupId = this.mode() === 'group' ? this.groupId() : undefined;
@@ -283,51 +274,26 @@ export class UsersList {
 
   protected onSearch(text: string): void {
     this.searchText.set(text);
-    this.debouncer.schedule(() => this.change({ q: text.trim() === '' ? null : text.trim() }));
+    this.debouncer.schedule(() => void this.listNav.change({ q: text.trim() === '' ? null : text.trim() }));
   }
 
   protected onFilter(name: 'role' | 'status', value: string): void {
-    this.change({ [name]: value === '' ? null : value });
+    void this.listNav.change({ [name]: value === '' ? null : value });
   }
 
   protected onTrashed(checked: boolean): void {
-    this.change({ trashed: checked ? 'true' : null });
+    void this.listNav.change({ trashed: checked ? 'true' : null });
   }
 
   protected onSort(sort: TableSort): void {
-    this.change({ sort: `${sort.direction === 'desc' ? '-' : ''}${sort.key}` });
+    void this.listNav.change({ sort: sortParam(sort) });
   }
 
   protected onLimit(limit: number): void {
-    this.change({ limit: String(limit) });
-  }
-
-  protected onNext(cursor: string): void {
-    this.cursorStack.update((stack) => [...stack, this.cursor() ?? null]);
-    void this.navigate({ cursor });
-  }
-
-  protected onPrevious(): void {
-    const stack = this.cursorStack();
-    this.cursorStack.set(stack.slice(0, -1));
-    void this.navigate({ cursor: stack[stack.length - 1] });
-  }
-
-  /** Changes a filter: the first page is shown again. */
-  private change(change: QueryChange): void {
-    this.cursorStack.set([]);
-    void this.navigate({ ...change, cursor: null });
-  }
-
-  private navigate(change: QueryChange): Promise<boolean> {
-    return this.router.navigate([], {
-      relativeTo: this.route,
-      queryParams: change,
-      queryParamsHandling: 'merge',
-    });
+    void this.listNav.change({ limit: String(limit) });
   }
 
   private date(value: string | null): string {
-    return value === null ? '' : formatDate(value, this.i18n.language() ?? DEFAULT_LANGUAGE);
+    return value === null ? '' : formatDate(value, this.i18n.locale());
   }
 }

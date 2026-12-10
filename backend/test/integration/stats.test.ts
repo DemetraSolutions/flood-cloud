@@ -308,7 +308,7 @@ describe('POST /v1/groups/{groupId}/stats/query: what the service answers', () =
 
 describe('the UM modality of the statistics', () => {
   const PIN = String(randomInt(100_000, 999_999));
-  const tokensOf = async (name: string): Promise<Tokens> => main.world.office.tokens(name);
+  const tokensOf = async (name: string): Promise<Tokens> => main.world.office.session(name);
   const profile = async (token: string) => (await main.req(token, 'GET', '/me')).body.data;
 
   it('starts off, is granted with the PIN of the user for the session of the request, and is in the token only then', async () => {
@@ -571,7 +571,7 @@ describe('the limits and the failures of the service', () => {
   it('limits the attempts at the PIN with a counter of its own, the threshold of the login', async () => {
     const group = limited.world.group(0);
     const user = await limited.userWith({ role: 'SA', groupId: group.groupId }, '123456');
-    const token = (await limited.world.office.tokens(user.name)).accessToken;
+    const token = (await limited.world.office.session(user.name)).accessToken;
     for (let n = 0; n < 4; n += 1) {
       assert.equal((await limited.req(token, 'PUT', '/me/stats-um', { pin: '000' })).body.error.code, 'UM_PIN_INVALID');
     }
@@ -615,7 +615,7 @@ describe('without the statistics service configured', () => {
     assert.equal((await off.world.as.call(group.sa, 'POST', off.query(1), BODY)).status, 404);
     assert.equal(off.fake.seen.length, 0);
     const user = await off.userWith({ role: 'SA', groupId: group.groupId }, '654321');
-    const token = (await off.world.office.tokens(user.name)).accessToken;
+    const token = (await off.world.office.session(user.name)).accessToken;
     assert.equal((await off.req(token, 'PUT', '/me/stats-um', { pin: '654321' })).status, 200);
     assert.equal((await off.req(token, 'GET', '/me')).status, 200);
   });
@@ -782,7 +782,7 @@ describe('the export with the UM modality, and the public surface', () => {
   it('tells the service um only while the session has the elevation, and names the file the same either way', async () => {
     const PIN = String(randomInt(100_000, 999_999));
     const user = await main.userWith({ role: 'SA', groupId: main.world.group(0).groupId }, PIN);
-    const { accessToken } = await main.world.office.tokens(user.name);
+    const { accessToken } = await main.world.office.session(user.name);
     main.fake.reply({ binary: Buffer.from('x'), contentType: CONTENT_TYPES['csv']! });
     main.fake.seen.length = 0;
     const plain = await download(main, accessToken, main.exportPath(), EXPORT);
@@ -1097,7 +1097,7 @@ describe('a long request is asked again before its answer goes out', () => {
   async function held(role: 'SA' | 'PA', spec: Document, startPath: string, body: unknown, prepare?: (token: string) => Promise<void>, final: unknown = { type: 'result', data: { rows: [1] } }) {
     const group = main.world.group(0);
     const user = await main.userWith({ role, groupId: group.groupId, ...spec }, '654321');
-    const session = await main.world.office.tokens(user.name);
+    const session = await main.world.office.session(user.name);
     let release!: () => void;
     const gate = new Promise<void>((resolve) => (release = resolve));
     await prepare?.(session.accessToken);
@@ -1184,7 +1184,7 @@ describe('a long request is asked again before its answer goes out', () => {
   it('answers 401 to a query or an export that is not streamed when the caller lost his rights while it ran', async () => {
     for (const [path, body] of [[main.query(), BODY], [main.exportPath(), EXPORT]] as const) {
       const user = await main.userWith({ role: 'SA', groupId: main.world.group(0).groupId }, '654321');
-      const session = await main.world.office.tokens(user.name);
+      const session = await main.world.office.session(user.name);
       let release!: () => void;
       const gate = new Promise<void>((resolve) => (release = resolve));
       main.fake.reply({ stream: { lines: [{ type: 'progress', done: 0, total: 1 }, ...(path === main.query() ? [{ type: 'result', data: 1 }] : [{ type: 'fileStart', contentType: CONTENT_TYPES['csv'] }, { type: 'fileChunk', base64: 'QQ==' }, { type: 'fileEnd', bytes: 1 }])], gate } });

@@ -50,6 +50,7 @@ async function render(options: Options = {}) {
   );
   if (options.language !== undefined) {
     vi.spyOn(i18n, 'language').mockReturnValue(options.language);
+    vi.spyOn(i18n, 'locale').mockReturnValue((options.language ?? 'it') as never);
   }
   const fixture: ComponentFixture<AttributeGroupSection> = TestBed.createComponent(AttributeGroupSection);
   fixture.componentRef.setInput('groupId', GROUP);

@@ -348,7 +348,7 @@ describe('the definitions service: refusals before a write', () => {
 
 describe('the libraries: the same save-time checks as a normal create', () => {
   const product = new ObjectId();
-  const withProduct = (code: string, window: string) => ({ match: 'all', groups: [{ match: 'all', conditions: [{ measure: 'productQuantity', operator: 'gte', value: 1, window, param: hex(product) }] }] });
+  const withProduct = (_code: string, window: string) => ({ match: 'all', groups: [{ match: 'all', conditions: [{ measure: 'productQuantity', operator: 'gte', value: 1, window, param: hex(product) }] }] });
   const tagTemplate = (code: string, window = 'window') => ({ code, name: code, color: 'blue', description: code, kind: 'automatic' as const, rule: { mode: 'dynamic' as const, filter: withProduct(code, window) as never } });
   const segmentTemplate = (code: string, window = 'window') => ({ code, name: code, description: code, filter: withProduct(code, window) as never });
 

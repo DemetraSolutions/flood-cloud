@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { ObjectId } from 'mongodb';
 import type { Document } from 'mongodb';
 import { after, before, beforeEach, describe, it } from 'node:test';
-import { createQueueStore } from '../../src/engine/queue.ts';
+import { createQueueStore, QUEUE_INDEXES } from '../../src/engine/queue.ts';
 import type { QueueStore } from '../../src/engine/queue.ts';
 import { FencedError } from '../../src/limits/limiters.ts';
 import { createWorld, T0 } from '../helpers/world.ts';
@@ -32,29 +32,71 @@ describe('queue store (real MongoDB)', () => {
   const date = (offsetMs: number): Date => new Date(T0 + offsetMs);
 
   describe('indexes', () => {
-    it('are created idempotently, with stable names, and the claims use them', async () => {
+    it('are created idempotently, non-unique, with stable names and keys', async () => {
       await store.ensureIndexes();
       await store.ensureIndexes();
-      const indexes = await world.queue.indexes();
-      assert.deepEqual(indexes.find((index) => index.name === 'einvoicingWorker_upload')?.key, { 'company.fattura_elettronica.hub': 1, _id: 1 });
-      assert.deepEqual(indexes.find((index) => index.name === 'einvoicingWorker_status')?.key, { 'worker.state': 1, 'worker.nextStatusAt': 1 });
-      for (let i = 0; i < 400; i += 1) {
-        await insert({ company: { code: 'IT1', fattura_elettronica: { hub: i % 4 === 0 ? 'h' : 'other' } }, ...(i % 2 === 0 ? { hubId: 'f.xml', worker: { state: 'uploaded', epoch: 1, nextStatusAt: date(-i) } } : {}) });
-      }
-      const at = date(0);
-      const plan = async (filter: Document, sort: Document): Promise<string> => JSON.stringify(((await world.queue.find(filter).sort(sort).explain('queryPlanner')) as Document)['queryPlanner'].winningPlan);
-      const upload = await plan(
-        { 'company.fattura_elettronica.hub': 'h', sent: { $exists: false }, hubId: { $exists: false }, error: { $exists: false }, $or: [{ worker: { $exists: false } }, { 'worker.state': { $in: ['claimed'] }, 'worker.leaseUntil': { $lte: at } }] },
-        { _id: 1 },
+      const indexes = (await world.queue.indexes()).filter((index) => index.name !== '_id_');
+      assert.deepEqual(
+        indexes.map(({ name, key, partialFilterExpression }) => ({ name, key, ...(partialFilterExpression === undefined ? {} : { partialFilterExpression }) })).sort((a, b) => String(a.name).localeCompare(String(b.name))),
+        [...QUEUE_INDEXES].sort((a, b) => a.name.localeCompare(b.name)),
       );
-      assert.match(upload, /"stage":"IXSCAN".*"indexName":"einvoicingWorker_upload"/);
-      assert.doesNotMatch(upload, /COLLSCAN/);
-      const status = await plan({ hubId: { $exists: true }, 'company.fattura_elettronica.hub': { $in: ['h'] }, 'worker.state': 'uploaded', 'worker.epoch': { $lte: 1 }, 'worker.nextStatusAt': { $lte: at } }, { 'worker.nextStatusAt': 1, _id: 1 });
-      assert.match(status, /"stage":"IXSCAN"/, 'an index serves the status claim: the planner picks the hub index when the hub is selective');
-      assert.doesNotMatch(status, /COLLSCAN/);
-      const hinted = JSON.stringify(((await world.queue.find({ 'worker.state': 'uploaded', 'worker.nextStatusAt': { $lte: at } }).sort({ 'worker.nextStatusAt': 1 }).explain('queryPlanner')) as Document)['queryPlanner'].winningPlan);
-      assert.match(hinted, /"indexName":"einvoicingWorker_status"/, 'without a hub filter the status index is the one used, with no sort stage');
-      assert.doesNotMatch(hinted, /"stage":"SORT"/);
+      assert.deepEqual(QUEUE_INDEXES.map((index) => index.name), ['einvoicingWorker_upload', 'einvoicingWorker_uploadDue', 'einvoicingWorker_status', 'einvoicingWorker_adopt']);
+      assert.equal(indexes.some((index) => index.unique === true), false, 'the collection is shared with the legacy: no unique index');
+    });
+
+    it('an idle claim reads next to nothing however many finished records the hub has (profiled on the real commands)', async () => {
+      await store.ensureIndexes();
+      const finished: Document[] = [];
+      for (let i = 0; i < 3000; i += 1) {
+        const _id = ObjectId.createFromTime(Math.floor(T0 / 1000) - 200_000 + i);
+        const base = { _id, company: { code: `IT${i % 20}`, fattura_elettronica: { hub: i % 6 === 5 ? 'other' : 'h' } } };
+        const spent = { epoch: 1, leaseUntil: date(-1), attempts: 1, nextAttemptAt: date(-1) };
+        if (i % 4 === 0) {
+          finished.push({ ...base, sent: true, hubId: `f${i}.xml`, error: { errorCode: 'SDI_REJECTED' }, worker: { ...spent, state: 'done' } });
+        } else if (i % 4 === 1) {
+          finished.push({ ...base, sent: true, hubId: `f${i}.xml`, worker: { ...spent, state: 'review' } });
+        } else if (i % 4 === 2) {
+          finished.push({ ...base, error: { errorCode: 'LEGACY' } });
+        } else {
+          finished.push({ ...base, error: { errorCode: 'VALIDATION' }, worker: { ...spent, state: 'failed' } });
+        }
+      }
+      await world.queue.insertMany(finished);
+      const db = world.client.db(world.queue.dbName);
+      /** Runs the claims with the profiler on and returns what each `findAndModify` examined. */
+      const profiled = async (claims: () => Promise<void>): Promise<Array<{ keys: number; docs: number; plan: string }>> => {
+        await db.collection('system.profile').drop();
+        await db.command({ profile: 2 });
+        try {
+          await claims();
+        } finally {
+          await db.command({ profile: 0 });
+        }
+        const entries = await db.collection('system.profile').find({ 'command.findAndModify': 'documents' }).sort({ ts: 1 }).limit(10).toArray();
+        return entries.map((entry) => ({ keys: entry['keysExamined'] as number, docs: entry['docsExamined'] as number, plan: String(entry['planSummary']) }));
+      };
+
+      const idle = await profiled(async () => {
+        assert.equal(await store.claimForUpload('h', ['COOL'], 5, T0), null);
+        assert.equal(await store.claimForStatus(['h', 'other'], 5, T0), null);
+      });
+      assert.equal(idle.length, 3, 'the upload claim, the due status claim and the adoption claim');
+      for (const { keys, docs, plan } of idle) {
+        assert.ok(keys <= 3 && docs === 0, `an idle claim examined ${keys} keys and ${docs} documents (${plan})`);
+        assert.doesNotMatch(plan, /COLLSCAN/);
+      }
+      assert.match((idle[0] as { plan: string }).plan, /hubId: 1, error: 1, _id: 1/, 'the upload claim uses einvoicingWorker_uploadDue');
+
+      // With work present each claim still goes straight to its record.
+      const toUpload = await insert();
+      const legacyUploaded = await insert({ sent: true, hubId: 'legacy.xml' });
+      const busy = await profiled(async () => {
+        assert.deepEqual((await store.claimForUpload('h', ['COOL'], 5, T0))?.record['_id'], toUpload);
+        assert.deepEqual((await store.claimForStatus(['h', 'other'], 5, T0))?.['_id'], legacyUploaded);
+      });
+      for (const { keys, docs, plan } of busy) {
+        assert.ok(keys <= 10 && docs <= 5, `a claim with work examined ${keys} keys and ${docs} documents (${plan})`);
+      }
     });
   });
 

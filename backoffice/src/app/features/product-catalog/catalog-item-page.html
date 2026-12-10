@@ -169,7 +169,7 @@
   [message]="'PRODUCT_CATALOG.LEAVE.MESSAGE' | t"
   [confirmLabel]="'PRODUCT_CATALOG.LEAVE.CONFIRM' | t"
   [danger]="true"
-  [open]="leaveOpen()"
-  (openChange)="onLeaveClosed()"
-  (confirmed)="onLeave()"
+  [open]="leave.open()"
+  (openChange)="leave.dismiss()"
+  (confirmed)="leave.confirm()"
 />

@@ -60,10 +60,12 @@ const routes: RouteDefinition[] = [
   defineRoute({ method: 'GET', path: '/store-only', auth: { kind: 'store' }, handler: who }),
   defineRoute({ method: 'GET', path: '/store-grouped', auth: { kind: 'store', group: true }, handler: (_req, res) => void res.json({ data: { group: (res.locals.groupAccess as { groupId: { toHexString(): string } } | undefined)?.groupId.toHexString() ?? null } }) }),
   defineRoute({ method: 'GET', path: '/public', auth: { kind: 'anonymous', reason: 'test route' }, rateLimit: testIpLimit, handler: who }),
+  defineRoute({ method: 'GET', path: `${one}/cash`, auth: { kind: 'user', permission: 'places:read', group: true, store: true, feature: 'cash' }, handler: who }),
+  defineRoute({ method: 'GET', path: `${one}/warehouse`, auth: { kind: 'user', permission: 'places:read', group: true, store: true, feature: 'warehouse' }, handler: who }),
 ];
 
 const groups = {
-  findAccess: async (id: unknown) => ({ availability: 'available' as const, group: { _id: id as never } }),
+  findAccess: async (id: unknown) => ({ availability: 'available' as const, group: { _id: id as never, settings: { cash: true } } }),
   resolveCluster: () => 'cluster0',
 };
 
@@ -87,6 +89,19 @@ describe('the route builder and the store key', () => {
     assert.deepEqual([store.status, await store.json()], [200, { data: { caller: 'store' } }]);
     const user = await asUser(place(fixtureId('place', 99)));
     assert.deepEqual([user.status, await user.json()], [200, { data: { caller: 'user' } }]);
+  });
+
+  it('holds a store key to the features of its group as it holds a user: 403 FEATURE_DISABLED on a route of a feature the group does not have', async () => {
+    for (const caller of [asStore, asUser]) {
+      limiter.reset();
+      const on = await caller(`${place()}/cash`);
+      assert.deepEqual([on.status, ((await on.json()) as { data: { caller: string } }).data.caller], [200, caller === asStore ? 'store' : 'user']);
+      const off = await caller(`${place()}/warehouse`);
+      assert.deepEqual([off.status, ((await off.json()) as { error: { code: string } }).error.code], [403, 'FEATURE_DISABLED']);
+    }
+    // The place comes before the feature: a store key learns nothing of the features of another place or group.
+    limiter.reset();
+    assert.equal((await asStore(`${place(fixtureId('place', 2))}/warehouse`)).status, 404);
   });
 
   it('is 404, and the same 404, for any other place or group, an invalid id and a place that does not exist', async () => {

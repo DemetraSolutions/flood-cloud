@@ -24,7 +24,7 @@ import { memoryActivityLog, memoryRateLimiter } from '../helpers/activity.ts';
 import { memoryLogger } from '../helpers/app.ts';
 import { addUser } from '../helpers/backoffice.ts';
 import { downloadWorkbook, uploadWorkbook } from '../helpers/catalog-xlsx.ts';
-import { legacyCompany, legacyContact } from '../helpers/contacts.ts';
+import { legacyContact } from '../helpers/contacts.ts';
 import { accessFor } from '../helpers/group-access.ts';
 import { legacyPermissions } from '../helpers/legacy-fixtures.ts';
 import { openTestDatabases } from '../helpers/mongo.ts';

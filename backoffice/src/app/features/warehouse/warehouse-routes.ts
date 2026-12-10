@@ -1,11 +1,11 @@
 import { inject } from '@angular/core';
 import { ActivatedRouteSnapshot, CanActivateFn, Router, Routes } from '@angular/router';
 import { feature, permission } from '../../core/auth/guards';
-import { leaveWarehouse } from './leave-confirm';
 import { inventoryRoutes } from './inventory-routes';
 import { reorderRoutes } from './reorder-routes';
 import { resetRoutes } from './reset-routes';
 import { stockRoutes } from './stock-routes';
+import { confirmLeaveGuard } from '../../shared/util/leave-confirmation';
 
 /** Sends who reads the warehouse but cannot write from the new movement back to the list (never to a "not found"). */
 export const backToMovements: CanActivateFn = (route: ActivatedRouteSnapshot) =>
@@ -28,7 +28,7 @@ export const warehouseRoutes: Routes = [
     path: 'groups/:groupId/warehouse/movements/new',
     canMatch: [permission('warehouse:read'), permission('warehouse:write'), feature('warehouse')],
     title: 'WAREHOUSE.NEW.PAGE_TITLE',
-    canDeactivate: [leaveWarehouse],
+    canDeactivate: [confirmLeaveGuard],
     loadComponent: () => import('./movement-new').then((m) => m.MovementNew),
   },
   {

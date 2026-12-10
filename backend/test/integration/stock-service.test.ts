@@ -252,6 +252,13 @@ describe('the stock service on a real database', () => {
     assert.equal(await wrongSign.stock(c), 10);
     assert.deepEqual(await wrongSign.movements(), []);
 
+    // A rule that is named and has the wrong sign for its type is no rule either, and the cash rule does not stand in for it.
+    const named = await world({ rules: { ...DEFAULT_RULES, l2: { ...DEFAULT_RULES.l1, id: 'l2', quantity: '-', cashL: false } } });
+    const e = await named.product();
+    const refused = await named.reconcile(named.origin('manual'), named.target([], [{ productId: e.toHexString(), quantity: 1, unit: 'load' }], { ruleId: 'l2' }));
+    assert.deepEqual(refused, { movementIds: [], anomalies: [{ code: 'ruleMissing', type: 'L' }] });
+    assert.equal(await named.stock(e), 10);
+
     // Without any rule, and with rules that are not rules; the missing movement is tried again when the rule is there.
     const bare = await world({ rules: null });
     const d = await bare.product();
@@ -319,6 +326,16 @@ describe('the stock service on a real database', () => {
     assert.deepEqual((reversal!['records'] as Document[])[0]!['product'], { _id: item });
     assert.equal((reversal!['records'] as Document[])[0]!['code'], '');
     assert.equal((reversal!['records'] as Document[])[0]!['price'], 0);
+    // The same with what a manual movement says of the product: the record keeps it, with the id of the product alone, no code of its own and one load unit for each unit.
+    blind = false;
+    const manual = w.origin('manual');
+    await service.reconcileOrigin(w.principal, w.access, manual, w.target([], [{ productId: item.toHexString(), quantity: 2, unit: 'load' }]), w.actor);
+    blind = true;
+    const detail = { barcode: '800', listId: 'sl', supplierCode: null, supplierName: 'Supplier name', price: 10, tax: 22, discount1: 0, discount2: 0, discount3: 0, discountedPrice: 10 };
+    const emptied = await service.reconcileOrigin(w.principal, w.access, manual, w.target([], [], { details: new Map([[item.toHexString(), detail]]) }), w.actor);
+    assert.deepEqual([emptied.anomalies, emptied.movementIds.length], [[], 1]);
+    const [record] = (await w.movements({ _id: emptied.movementIds[0]! }))[0]!['records'] as Document[];
+    assert.deepEqual([record!['product'], record!['barcode'], record!['code'], record!['name'], record!['price'], record!['value'], record!['qtLoad']], [{ _id: item }, '800', '', 'Supplier name', 10, -2, 1]);
   });
 
   it('records the operator and the store key, and the document or the sale the movement is for', async () => {

@@ -2,7 +2,6 @@ import { Component, computed, inject, input } from '@angular/core';
 import { FieldTree, FormField, ReadonlyFieldTree } from '@angular/forms/signals';
 import { formatNumber } from '../../core/i18n/format';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { DEFAULT_LANGUAGE } from '../../core/i18n/language';
 import { TPipe } from '../../core/i18n/t-pipe';
 import { fieldErrorMessage } from '../../shared/forms/form-errors';
 import { TextField } from '../../shared/ui/text-field/text-field';
@@ -100,6 +99,6 @@ export class ProductMargin {
 
   /** A number with two decimals in the language of the user (`''` for none). */
   protected number(value: number | null): string {
-    return value === null ? '' : formatNumber(value, this.i18n.language() ?? DEFAULT_LANGUAGE, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return value === null ? '' : formatNumber(value, this.i18n.locale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
 }

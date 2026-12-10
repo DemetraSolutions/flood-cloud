@@ -1,12 +1,12 @@
 import { ObjectId } from 'mongodb';
 import type { Document } from 'mongodb';
-import { csvCell } from '../diagnostics/diagnostics.csv.ts';
+import { csvCell } from '../../shared/http/csv.ts';
 import { clearText, displayNameOf } from '../contacts/contacts.document.ts';
 import { isNonFiscalSale } from './sales.filters.ts';
 import { amountOf, fiscalNumberOf, idOf, listOf, localizedOf, objectOf, refundsOf, textOf } from './sales.mapper.ts';
 import type { FiscalNumber } from './sales.mapper.ts';
 
-export { CSV_BOM } from '../diagnostics/diagnostics.csv.ts';
+export { CSV_BOM } from '../../shared/http/csv.ts';
 
 /**
  * The columns of the CSV of the sales (step DOC9a), in order: the ones of the legacy files of the receipts and of the charges, merged into one (the room of a charge, what is still to be paid), with the column of the products starting after the empty one. A file of receipts

@@ -97,8 +97,62 @@ export function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-function malformedCursor(): AppError {
+/**
+ * The refusal of a cursor this server did not issue, the same for every list.
+ *
+ * @returns `VALIDATION_ERROR` on `cursor`/`format`.
+ */
+export function malformedCursor(): AppError {
   return new AppError('VALIDATION_ERROR', { details: [{ field: 'cursor', issue: 'format' }] });
+}
+
+/**
+ * Opens a cursor: base64url of a JSON object. The first step of every decoder of a cursor, which then checks the keys, the version and the values it expects.
+ *
+ * @param raw The cursor of the request.
+ * @returns The object the cursor holds, with nothing checked about its keys.
+ * @throws {AppError} `VALIDATION_ERROR` on `cursor`/`format` for a bad alphabet, bad JSON or anything that is not an object.
+ */
+export function decodeCursorObject(raw: string): Record<string, unknown> {
+  if (!/^[A-Za-z0-9_-]+$/.test(raw)) {
+    throw malformedCursor();
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(Buffer.from(raw, 'base64url').toString('utf8'));
+  } catch {
+    throw malformedCursor();
+  }
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+    throw malformedCursor();
+  }
+  return parsed as Record<string, unknown>;
+}
+
+/**
+ * Encodes the position of a list read in the order of an id: base64url of `{ ver, i }` (the id of the last item of the page), nothing else.
+ *
+ * @param id The id of the last item of the page.
+ * @returns The opaque cursor.
+ */
+export function encodeIdCursor(id: ObjectId): string {
+  return Buffer.from(JSON.stringify({ ver: CURSOR_VERSION, i: id.toHexString() })).toString('base64url');
+}
+
+/**
+ * Decodes a cursor of {@link encodeIdCursor}.
+ *
+ * @param raw The cursor of the request.
+ * @returns The id the next page continues after.
+ * @throws {AppError} `VALIDATION_ERROR` on `cursor`/`format` for anything this server did not issue: bad alphabet, bad JSON, other keys or version, an id that is not 24 lowercase hexadecimal characters.
+ */
+export function decodeIdCursor(raw: string): ObjectId {
+  const cursor = decodeCursorObject(raw);
+  const { ver, i } = cursor;
+  if (Object.keys(cursor).sort().join() !== 'i,ver' || ver !== CURSOR_VERSION || typeof i !== 'string' || !/^[0-9a-f]{24}$/.test(i)) {
+    throw malformedCursor();
+  }
+  return ObjectId.createFromHexString(i);
 }
 
 /** The field and direction a sort token stands for. */
@@ -122,19 +176,7 @@ function encodeCursor(token: string, value: string | number | null, id: ObjectId
  * issued for this sort: bad alphabet, bad JSON, other keys, another version, another sort, a value of the wrong type.
  */
 function decodeCursor(raw: string, token: string, spec: SortField): ListCursor {
-  if (!/^[A-Za-z0-9_-]+$/.test(raw)) {
-    throw malformedCursor();
-  }
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(Buffer.from(raw, 'base64url').toString('utf8'));
-  } catch {
-    throw malformedCursor();
-  }
-  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-    throw malformedCursor();
-  }
-  const cursor = parsed as Record<string, unknown>;
+  const cursor = decodeCursorObject(raw);
   const keys = Object.keys(cursor).sort();
   const { ver, s, v, id } = cursor;
   const valueFits =

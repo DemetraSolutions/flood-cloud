@@ -64,7 +64,6 @@ async function seed(groups = [1, 2, 3]): Promise<void> {
 
 const copies = (collection: 'companies' | 'places', n: number): Promise<Document[]> => common().collection(collection).find({ groupId: G(n) }).sort({ _id: 1 }).toArray();
 const originals = (collection: 'companies' | 'places', n: number): Promise<Document[]> => groupDb(n).collection(collection).find({}).sort({ _id: 1 }).toArray();
-const allCopies = async (collection: 'companies' | 'places'): Promise<Document[]> => common().collection(collection).find({}).sort({ _id: 1 }).toArray();
 const issues = (): Promise<Document[]> => common().collection('syncIssues').find({}).sort({ _id: 1 }).toArray();
 const kinds = async (): Promise<string[]> => (await issues()).map((issue) => `${String(issue['kind'])}${issue['repaired'] === true ? '+' : ''}`).sort();
 const collectionNames = async (): Promise<string[]> => (await common().listCollections({}, { nameOnly: true }).toArray()).map((entry) => entry.name).sort();

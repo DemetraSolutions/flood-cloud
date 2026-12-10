@@ -6,8 +6,8 @@ import { signIn } from '../../../testing/session';
 import { routes } from '../../app.routes';
 import { AttributeGroupsPage } from './attribute-groups-page';
 import { CatalogItemPage } from './catalog-item-page';
-import { leaveCatalogItem } from './catalog-item-leave';
 import { CatalogList } from './catalog-list';
+import { confirmLeaveGuard } from '../../shared/util/leave-confirmation';
 
 const GROUP = '665f1c2e9b1d4a0012ab34a2';
 
@@ -76,8 +76,8 @@ describe('product catalog routes', () => {
     });
 
     it('asks to confirm leaving the form, not the list', () => {
-      expect(route(create).canDeactivate).toEqual([leaveCatalogItem]);
-      expect(route(edit).canDeactivate).toEqual([leaveCatalogItem]);
+      expect(route(create).canDeactivate).toEqual([confirmLeaveGuard]);
+      expect(route(edit).canDeactivate).toEqual([confirmLeaveGuard]);
       expect(route(list).canDeactivate).toBeUndefined();
     });
 

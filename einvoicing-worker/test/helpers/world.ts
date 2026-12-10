@@ -221,8 +221,8 @@ export interface Rig {
   readonly limiters: Limiters;
   readonly context: EngineContext;
   readonly engine: Engine;
-  /** Runs one round: every job in order with the given lease epoch. Returns the signal controller to abort. */
-  round(epoch?: number, signal?: AbortSignal): Promise<void>;
+  /** Runs one round: every job in order with the given lease epoch. Resolves whether a job reported work to the runner. */
+  round(epoch?: number, signal?: AbortSignal): Promise<boolean>;
 }
 
 export interface RigOptions {
@@ -292,10 +292,12 @@ export function createRig(world: World, options: RigOptions): Rig {
     limiters,
     context,
     engine,
-    round: async (epoch = 1, signal = new AbortController().signal) => {
+    round: async (epoch = 1, signal = new AbortController().signal): Promise<boolean> => {
+      let worked = false;
       for (const job of engine.jobs as readonly Job[]) {
-        await job.run({ epoch, signal });
+        await job.run({ epoch, signal, worked: () => void (worked = true) });
       }
+      return worked;
     },
   };
 }

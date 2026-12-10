@@ -268,7 +268,7 @@ describe('the tax rates and the departments that hold a copy of them', () => {
   const groupAccess = { ...access, features: {} } as unknown as GroupAccess;
 
   /** A catalogs service over a fake group document that holds one tax rate, with a port to the departments that records what it is asked. */
-  function build(options: { atomic: boolean; apply?: 'updated' | 'conflict' | 'notFound'; usedBy?: string[]; productsUsing?: string[]; realignFails?: boolean; incomplete?: boolean }) {
+  function build(options: { atomic: boolean; apply?: 'updated' | 'conflict' | 'notFound'; usedBy?: string[]; productsUsing?: string[]; realignFails?: boolean | 'notAnError'; incomplete?: boolean }) {
     const events: string[] = [];
     const entries: Array<Record<string, unknown>> = [];
     const logger = memoryLogger();
@@ -294,6 +294,9 @@ describe('the tax rates and the departments that hold a copy of them', () => {
           assert.deepEqual({ ...copy, value: 0 }, { id: 't1', value: 0, department: 1, description: null, natura: null });
           if (options.realignFails === true) {
             throw new Error('database down');
+          }
+          if (options.realignFails === 'notAnError') {
+            throw 'a secret of the database';
           }
           return options.incomplete === true ? { complete: false, remainingBlocks: 3 } : { complete: true, remainingBlocks: 0 };
         },
@@ -330,6 +333,15 @@ describe('the tax rates and the departments that hold a copy of them', () => {
     assert.deepEqual([trace['outcome'], trace['category']], ['failure', 'data']);
     assert.deepEqual(trace['metadata'], { taxId: 't1', remainingBlocks: null, skipped: false });
     assert.equal(broken.logger.events.filter((entry) => entry['level'] === 'error').length, 1);
+    assert.equal(broken.logger.events.find((entry) => entry['level'] === 'error')!['error'], 'Error');
+    assert.equal('ip' in trace, false);
+    // What is thrown and is no error is logged as unknown, never as it is; the trace carries the address of the client when the request has one.
+    const odd = build({ atomic: false, realignFails: 'notAnError' });
+    const oddAnswer = (await odd.service.patch(sa, groupAccess, taxes, 't1', { rate: 5 }, { ...client, ip: '203.0.113.7' })) as unknown as { realignment: unknown };
+    assert.deepEqual(oddAnswer.realignment, { complete: false, remainingBlocks: null });
+    assert.equal(odd.logger.events.find((entry) => entry['level'] === 'error')!['error'], 'unknown');
+    assert.equal(odd.logger.lines.some((line) => line.includes('a secret of the database')), false);
+    assert.equal(odd.entries.find((entry) => entry['action'] === 'group.tax.realignmentIncomplete')!['ip'], '203.0.113.7');
     const partial = build({ atomic: false, incomplete: true });
     assert.deepEqual(((await partial.service.patch(sa, groupAccess, taxes, 't1', { rate: 5 }, client)) as unknown as { realignment: unknown }).realignment, { complete: false, remainingBlocks: 3 });
     // A repeated request that changes nothing goes on with the realignment, and says so too.

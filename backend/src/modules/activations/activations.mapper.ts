@@ -1,13 +1,10 @@
 import type { Document, ObjectId } from 'mongodb';
 import type { DetailKey } from './activations.cursor.ts';
 import type { PriceList } from '../settings/price-list.ts';
-import type { ActivationTotals, Closure, DealerRef, FeeItem, Line, LineDevices, LineFlag, RenewalTotals } from './activations.types.ts';
+import type { ActivationTotals, Closure, DealerRef, FeeItem, Line, LineFlag, RenewalTotals } from './activations.types.ts';
 
 /** The name the groups with no dealer are collected under. */
 export const NO_DEALER_NAME = 'Senza rivenditore';
-
-/** The `dealerId` of the path and the query that stands for the groups with no dealer. */
-export const NO_DEALER = 'none';
 
 /** The totals of nothing. */
 export const NO_ACTIVATIONS: ActivationTotals = Object.freeze({ places: 0, monthlyCents: 0, amountCents: 0, projection12Cents: 0, anomalies: 0 });

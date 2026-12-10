@@ -65,6 +65,10 @@ describe('static server', () => {
     await writeFile(join(root, 'main-ABCDEF12.js'), 'console.log(1)');
     await writeFile(join(root, 'styles-ZZZZ9999.css'), 'a{}');
     await writeFile(join(root, 'plain.js'), 'x');
+    await writeFile(join(root, 'chunk-D-mVm7Oe.js'), 'x');
+    await writeFile(join(root, 'chunk-03R08dwE.js'), 'x');
+    await writeFile(join(root, 'vendor-ABCDEF12.js'), 'x');
+    await writeFile(join(root, 'main-ABCDEF123.js'), 'x');
     await writeFile(join(root, 'email-preview.html'), '<html>preview</html>');
     await writeFile(join(root, 'email-preview.js'), 'void 0');
     await writeFile(join(root, 'i18n', 'it.json'), '{"a":1}');
@@ -167,7 +171,14 @@ describe('static server', () => {
     assert.equal(js.headers['x-content-type-options'], 'nosniff');
     const css = await raw(port, '/styles-ZZZZ9999.css');
     assert.equal(css.headers['cache-control'], 'public, max-age=31536000, immutable');
-    assert.equal((await raw(port, '/plain.js')).headers['cache-control'], 'no-cache');
+    // The builder's hashes mix both cases, digits, `_` and `-`.
+    for (const hashed of ['/chunk-D-mVm7Oe.js', '/chunk-03R08dwE.js']) {
+      assert.equal((await raw(port, hashed)).headers['cache-control'], 'public, max-age=31536000, immutable', hashed);
+    }
+    // Not a name of the builder: another prefix, a hash of another length, a plain file with a dash.
+    for (const plain of ['/plain.js', '/vendor-ABCDEF12.js', '/main-ABCDEF123.js', '/email-preview.js']) {
+      assert.equal((await raw(port, plain)).headers['cache-control'], 'no-cache', plain);
+    }
     const json = await raw(port, '/i18n/it.json');
     assert.equal(json.headers['cache-control'], 'no-cache');
     assert.equal(json.body, '{"a":1}');

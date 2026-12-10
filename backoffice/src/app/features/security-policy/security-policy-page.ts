@@ -2,7 +2,6 @@ import { Component, computed, inject, linkedSignal, resource, signal } from '@an
 import { apiErrorMessageKey, ApiError } from '../../core/api/api-error';
 import { formatNumber } from '../../core/i18n/format';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { DEFAULT_LANGUAGE } from '../../core/i18n/language';
 import { TPipe } from '../../core/i18n/t-pipe';
 import { failureMessage } from '../../shared/forms/form-errors';
 import { Button } from '../../shared/ui/button/button';
@@ -148,7 +147,7 @@ export class SecurityPolicyPage {
 
   /** A threshold as the user reads it. */
   protected number(value: number): string {
-    return formatNumber(value, this.i18n.language() ?? DEFAULT_LANGUAGE);
+    return formatNumber(value, this.i18n.locale());
   }
 
   protected sourceKey(source: PolicySource): string {

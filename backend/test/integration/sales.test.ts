@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { ObjectId } from 'mongodb';
 import type { Document } from 'mongodb';
 import { addUser, userName } from '../helpers/backoffice.ts';
-import { fixtureId, legacyPermissions, LEGACY_MODULE_NAMES } from '../helpers/legacy-fixtures.ts';
+import { fixtureId, legacyPermissions } from '../helpers/legacy-fixtures.ts';
 import { openTestDatabases } from '../helpers/mongo.ts';
 import type { TestDatabases } from '../helpers/mongo.ts';
 import { createUmControl, UM_EXPIRED } from '../helpers/um.ts';
@@ -573,26 +573,30 @@ describe('GET /v1/groups/{groupId}/sales/{saleId}', () => {
   });
 });
 
-describe('sales: the index of the purchases of a customer', () => {
-  const named = async (index = 0) => (await db(index).collection('sales').indexes()).find((entry) => entry.name === 'customer._id_1_date_-1');
+describe('sales: the indexes of the reads (the list and the purchases of a customer)', () => {
+  const wanted = ['customer._id_1_date_1', 'date_-1__id_-1'];
+  const named = async (index = 0) => (await db(index).collection('sales').indexes()).filter((entry) => wanted.includes(String(entry.name))).sort((one, other) => String(one.name).localeCompare(String(other.name)));
   const waitFor = async (index = 0) => {
-    for (let attempt = 0; attempt < 100 && (await named(index)) === undefined; attempt += 1) {
+    for (let attempt = 0; attempt < 100 && (await named(index)).length < wanted.length; attempt += 1) {
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
     return named(index);
   };
 
-  it('is created by the first read for a customer of a group, without that read waiting for it, and not by a read without a customer', async () => {
+  it('are created by the first list, summary or export of a group, with or without a customer, without that read waiting for them', async () => {
     await db(2).collection('sales').insertOne(sale(30, { date: day('10T10:00:00.000') }));
-    assert.equal(await named(2), undefined);
-    okay(await call(g(2).sa, 'GET', `${base(2)}?from=2026-05-01T00:00:00Z&to=2026-05-31T00:00:00Z`));
-    okay(await call(g(2).sa, 'GET', `${base(2)}/summary?from=2026-05-01T00:00:00Z&to=2026-05-31T00:00:00Z`));
-    assert.equal(await named(2), undefined);
-    const reply = await call(g(2).sa, 'GET', `${base(2)}/summary?contactId=${hex(contactA)}`);
+    assert.deepEqual(await named(2), []);
+    // A read with no customer is enough.
+    const reply = await call(g(2).sa, 'GET', `${base(2)}?from=2026-05-01T00:00:00Z&to=2026-05-31T00:00:00Z`);
     okay(reply);
-    assert.equal(reply.body.data.count, 1);
-    const index = await waitFor(2);
-    assert.deepEqual([index?.key, index?.unique], [{ 'customer._id': 1, date: -1 }, undefined]);
+    assert.equal(ids(reply).length, 1);
+    const indexes = await waitFor(2);
+    assert.deepEqual(indexes.map((index) => [index.name, Object.entries(index.key), index.unique, index.partialFilterExpression]), [
+      ['customer._id_1_date_1', [['customer._id', 1], ['date', 1]], undefined, { 'customer._id': { $exists: true } }],
+      ['date_-1__id_-1', [['date', -1], ['_id', -1]], undefined, undefined],
+    ]);
+    // The reads that follow, by customer too, find them and answer the same.
+    assert.equal((await call(g(2).sa, 'GET', `${base(2)}/summary?contactId=${hex(contactA)}`)).body.data.count, 1);
   });
 });
 
@@ -635,7 +639,7 @@ describe('sales: the sales that are not fiscal need the UM elevation of the sess
   it('does not take the elevation of another session of the same user, nor give his own to it', async () => {
     const actor = g().sa;
     await world.as.tokenOf(actor);
-    const second = await world.office.tokens(userName(actor));
+    const second = await world.office.session(userName(actor));
     const secondId = new ObjectId(second.sessionId);
     const forever = new Date('2100-01-01T00:00:00.000Z');
     const grant = async (first: Date | null, other: Date | null) => {

@@ -1,7 +1,7 @@
 import { LinkButton } from '../../shared/ui/button/link-button';
 import { httpResource } from '@angular/common/http';
-import { Component, computed, inject, input, linkedSignal, signal } from '@angular/core';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { Component, computed, inject, input, linkedSignal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { ApiPage } from '../../core/api/api.types';
 import { apiErrorMessageKey } from '../../core/api/api-error';
 import { I18nService } from '../../core/i18n/i18n.service';
@@ -17,6 +17,7 @@ import { TextField } from '../../shared/ui/text-field/text-field';
 import { createDebouncer } from '../../shared/util/debouncer';
 import { apiErrorOf } from '../profile/sessions';
 import { DealerRecord } from './dealer.types';
+import { createListNavigation } from '../../shared/util/list-navigation';
 
 const PAGE_SIZES = [10, 25, 50, 100];
 const DEFAULT_LIMIT = 25;
@@ -42,8 +43,6 @@ const DEFAULT_LIMIT = 25;
   styleUrl: './dealers-list.css',
 })
 export class DealersList {
-  private readonly router = inject(Router);
-  private readonly route = inject(ActivatedRoute);
   private readonly session = inject(SessionService);
   private readonly debouncer = createDebouncer();
   protected readonly i18n = inject(I18nService);
@@ -74,7 +73,7 @@ export class DealersList {
     return PAGE_SIZES.includes(value) ? value : DEFAULT_LIMIT;
   });
   protected readonly searchText = linkedSignal(() => this.q() ?? '');
-  protected readonly cursorStack = signal<readonly (string | null)[]>([]);
+  protected readonly listNav = createListNavigation(() => this.cursor());
 
   protected readonly dealers = httpResource<ApiPage<DealerRecord>>(() => {
     const params: Record<string, string | number> = {
@@ -126,38 +125,14 @@ export class DealersList {
 
   protected onSearch(text: string): void {
     this.searchText.set(text);
-    this.debouncer.schedule(() => this.change({ q: text.trim() === '' ? null : text.trim() }));
+    this.debouncer.schedule(() => void this.listNav.change({ q: text.trim() === '' ? null : text.trim() }));
   }
 
   protected onSort(sort: TableSort): void {
-    this.change({ sort: sort.direction === 'desc' ? '-businessName' : 'businessName' });
+    void this.listNav.change({ sort: sort.direction === 'desc' ? '-businessName' : 'businessName' });
   }
 
   protected onLimit(limit: number): void {
-    this.change({ limit: String(limit) });
-  }
-
-  protected onNext(cursor: string): void {
-    this.cursorStack.update((stack) => [...stack, this.cursor() ?? null]);
-    void this.navigate({ cursor });
-  }
-
-  protected onPrevious(): void {
-    const stack = this.cursorStack();
-    this.cursorStack.set(stack.slice(0, -1));
-    void this.navigate({ cursor: stack[stack.length - 1] });
-  }
-
-  private change(change: Record<string, string | null>): void {
-    this.cursorStack.set([]);
-    void this.navigate({ ...change, cursor: null });
-  }
-
-  private navigate(change: Record<string, string | null | undefined>): Promise<boolean> {
-    return this.router.navigate([], {
-      relativeTo: this.route,
-      queryParams: change,
-      queryParamsHandling: 'merge',
-    });
+    void this.listNav.change({ limit: String(limit) });
   }
 }

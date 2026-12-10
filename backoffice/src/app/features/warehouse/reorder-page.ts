@@ -1,5 +1,5 @@
 import { Component, computed, effect, inject, input, linkedSignal, resource, signal, untracked } from '@angular/core';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { RouterLink } from '@angular/router';
 import { ApiPage } from '../../core/api/api.types';
 import { apiErrorMessageKey } from '../../core/api/api-error';
 import { I18nService } from '../../core/i18n/i18n.service';
@@ -23,6 +23,7 @@ import { ReorderApi } from './reorder-api';
 import { CreatedOrder, groupBySupplier, parseOrderQuantity, quantityText, ReorderGroup, ReorderRow } from './reorder.types';
 import { StorageSelect } from './storage-select';
 import { WarehouseApi } from './warehouse-api';
+import { createListNavigation } from '../../shared/util/list-navigation';
 
 /** Page sizes offered by the paginator. */
 export const REORDER_PAGE_SIZES = [25, 50, 100] as const;
@@ -50,8 +51,6 @@ export interface OrderMade {
   styleUrl: './reorder-page.css',
 })
 export class ReorderPage {
-  private readonly router = inject(Router);
-  private readonly route = inject(ActivatedRoute);
   private readonly api = inject(ReorderApi);
   private readonly inventory = inject(InventoryApi);
   private readonly warehouse = inject(WarehouseApi);
@@ -120,7 +119,10 @@ export class ReorderPage {
   // ---- The proposals ----------------------------------------------------------------------------------
 
   /** Cursors of the pages visited; another filter starts again from the first page. */
-  protected readonly cursorStack = linkedSignal<string, readonly (string | null)[]>({ source: () => JSON.stringify([this.groupId(), this.filters()]), computation: () => [] });
+  protected readonly listNav = createListNavigation(
+    () => this.cursor(),
+    () => JSON.stringify([this.groupId(), this.filters()]),
+  );
 
   protected readonly proposals = resource({
     params: () => (this.chosen() ? { group: this.groupId(), filters: this.filters(), limit: this.pageSize(), cursor: this.cursor() ?? null } : undefined),
@@ -259,34 +261,23 @@ export class ReorderPage {
   // ---- What the user does ----------------------------------------------------------------------------------
 
   protected onPlace(placeId: string): void {
-    void this.navigate({ placeId: placeId === '' ? null : placeId, storageId: null, cursor: null });
+    void this.listNav.navigate({ placeId: placeId === '' ? null : placeId, storageId: null, cursor: null });
   }
 
   protected onStorage(storageId: string): void {
-    void this.navigate({ storageId: storageId === '' ? null : storageId, cursor: null });
+    void this.listNav.navigate({ storageId: storageId === '' ? null : storageId, cursor: null });
   }
 
   protected onSupplier(option: SearchOption | null): void {
-    void this.navigate({ supplierId: option?.value ?? null, cursor: null });
+    void this.listNav.navigate({ supplierId: option?.value ?? null, cursor: null });
   }
 
   protected onCategory(option: SearchOption | null): void {
-    void this.navigate({ categoryId: option?.value ?? null, cursor: null });
+    void this.listNav.navigate({ categoryId: option?.value ?? null, cursor: null });
   }
 
   protected onLimit(limit: number): void {
-    void this.navigate({ limit: String(limit), cursor: null });
-  }
-
-  protected onNext(cursor: string): void {
-    this.cursorStack.update((stack) => [...stack, this.cursor() ?? null]);
-    void this.navigate({ cursor });
-  }
-
-  protected onPrevious(): void {
-    const stack = this.cursorStack();
-    this.cursorStack.set(stack.slice(0, -1));
-    void this.navigate({ cursor: stack[stack.length - 1] });
+    void this.listNav.navigate({ limit: String(limit), cursor: null });
   }
 
   protected refresh(): void {
@@ -323,9 +314,5 @@ export class ReorderPage {
     } finally {
       this.busy.set(null);
     }
-  }
-
-  private navigate(change: Record<string, string | null>): Promise<boolean> {
-    return this.router.navigate([], { relativeTo: this.route, queryParams: change, queryParamsHandling: 'merge' });
   }
 }

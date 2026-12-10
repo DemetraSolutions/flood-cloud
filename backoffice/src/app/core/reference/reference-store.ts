@@ -11,7 +11,9 @@ import { referenceParams } from './reference-params';
 /**
  * Compact lists of a group kept in memory, with the endpoint that serves each (below
  * `/v1/groups/{groupId}/`). To keep another entity in the store, add it here: the backend must
- * serve it as a cursor page with `ETag` and `304` like the others.
+ * serve it as a cursor page (or as a short list that is not paginated, like the lists of the
+ * group record: price lists, currencies, tax rates, languages) with `ETag` and `304` like the
+ * others.
  */
 export const REFERENCE_ENDPOINTS = {
   companies: 'companies',
@@ -22,11 +24,23 @@ export const REFERENCE_ENDPOINTS = {
   suppliers: 'lookup/suppliers',
   'contact-groups': 'lookup/contact-groups',
   'price-lists': 'lookup/price-lists',
+  currencies: 'lookup/currencies',
+  taxes: 'lookup/taxes',
+  languages: 'lookup/languages',
   'email-templates': 'lookup/email-templates',
 } as const;
 
 /** A list the store keeps. */
 export type ReferenceKind = keyof typeof REFERENCE_ENDPOINTS;
+
+/**
+ * The short lists of the group record. Each is open to its own permissions and is read by pages
+ * that do not require them, so a `403` on one of them says nothing about the group.
+ */
+export const GROUP_LOOKUP_KINDS = ['price-lists', 'currencies', 'taxes', 'languages'] as const;
+
+/** A short list of the group record. */
+export type GroupLookupKind = (typeof GROUP_LOOKUP_KINDS)[number];
 
 /** Most groups whose lists the store remembers (the oldest visited are forgotten first). */
 export const MAX_REMEMBERED_GROUPS = 5;
@@ -59,7 +73,9 @@ interface Pending {
  *   last {@link MAX_REMEMBERED_GROUPS} groups are remembered (to revalidate them cheaply when the
  *   user comes back); everything is dropped on sign-out.
  * - A failed read keeps the data in memory (and the page stays stale); `403` and `404` mean the
- *   group is no longer reachable and its data is dropped.
+ *   group is no longer reachable and its data is dropped. The short lists of the group record
+ *   ({@link GROUP_LOOKUP_KINDS}) are the exception for `403`: they are read by pages that do not
+ *   require their permission, so a refusal drops only that list.
  * - Concurrent equal reads share one request.
  */
 @Service()
@@ -98,7 +114,7 @@ export class ReferenceStore {
    * @returns The page.
    * @throws ApiError When the read fails (data already in memory is kept, except on `403`/`404`).
    */
-  page<T extends ReferenceItem = ReferenceItem>(
+  page<T extends object = ReferenceItem>(
     groupId: string,
     kind: ReferenceKind,
     query: ReferenceQuery = {},
@@ -212,7 +228,10 @@ export class ReferenceStore {
         entry.stale = started !== this.version;
         return entry.page;
       }
-      if (error.status === 403 || error.status === 404) {
+      if (error.status === 403 && (GROUP_LOOKUP_KINDS as readonly ReferenceKind[]).includes(kind)) {
+        // The user may not read this list (any more): only what was kept of it is dropped.
+        this.groups.get(groupId)?.delete(key);
+      } else if (error.status === 403 || error.status === 404) {
         // The group is no longer reachable for this user: nothing of it may stay visible.
         this.groups.delete(groupId);
         if (this.current === groupId) {

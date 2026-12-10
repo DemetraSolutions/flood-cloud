@@ -27,7 +27,6 @@ import { apiErrorMessageKey } from '../../core/api/api-error';
 import { GroupFeatures } from '../../core/groups/group-features';
 import { formatDate } from '../../core/i18n/format';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { DEFAULT_LANGUAGE } from '../../core/i18n/language';
 import { TPipe } from '../../core/i18n/t-pipe';
 import { SessionService } from '../../core/session/session.service';
 import {
@@ -61,6 +60,7 @@ import {
   VersionedTemplate,
 } from './email-template.types';
 import { TEMPLATE_MODELS, TemplateModels } from './template-models';
+import { createLeaveConfirmation } from '../../shared/util/leave-confirmation';
 
 /** The form of a template. */
 interface TemplateModel {
@@ -209,8 +209,7 @@ export class EmailTemplatePage {
   protected readonly previewLabel = computed(() => this.i18n.t('EMAIL_TEMPLATES.PREVIEW.LABEL'));
 
   // Leaving with unsaved changes.
-  protected readonly leaveOpen = signal(false);
-  private pendingLeave: ((leave: boolean) => void) | null = null;
+  protected readonly leave = createLeaveConfirmation();
 
   constructor() {
     // Platform administrators and dealers: the features of the group decide which models exist.
@@ -230,21 +229,7 @@ export class EmailTemplatePage {
     if (!this.canWrite() || !this.hasChanges()) {
       return true;
     }
-    this.leaveOpen.set(true);
-    return new Promise<boolean>((resolve) => {
-      this.pendingLeave = resolve;
-    });
-  }
-
-  protected onLeave(): void {
-    this.settle(true);
-    this.leaveOpen.set(false);
-  }
-
-  /** The dialog was closed without confirming: stay. */
-  protected onLeaveClosed(): void {
-    this.leaveOpen.set(false);
-    this.settle(false);
+    return this.leave.ask();
   }
 
   protected error(field: ReadonlyFieldTree<unknown>): string | null {
@@ -254,7 +239,7 @@ export class EmailTemplatePage {
   protected date(value: string | null): string {
     return value === null
       ? ''
-      : formatDate(value, this.i18n.language() ?? DEFAULT_LANGUAGE, {
+      : formatDate(value, this.i18n.locale(), {
           dateStyle: 'medium',
           timeStyle: 'short',
         });
@@ -370,11 +355,6 @@ export class EmailTemplatePage {
     }
     this.failure.set(failureMessage(this.i18n, error));
     return undefined;
-  }
-
-  private settle(leave: boolean): void {
-    this.pendingLeave?.(leave);
-    this.pendingLeave = null;
   }
 }
 

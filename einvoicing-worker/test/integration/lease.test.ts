@@ -4,6 +4,9 @@ import type { Collection } from 'mongodb';
 import { createLease, LEASE_COLLECTION, LEASE_ID } from '../../src/lease.ts';
 import type { LeaseDocument } from '../../src/lease.ts';
 import { connectAndPing } from '../../src/db/client.ts';
+import { MAX_TIME_MS } from '../../src/db/timeouts.ts';
+import type { Logger } from '../../src/logger.ts';
+import { createRunner } from '../../src/runner.ts';
 import { openTestDatabase } from '../helpers/mongo.ts';
 import type { TestDatabase } from '../helpers/mongo.ts';
 
@@ -109,6 +112,73 @@ describe('lease on MongoDB', () => {
       },
     } as unknown as Collection<LeaseDocument>;
     await assert.rejects(createLease({ collection: plain, instanceId: 'a', ttlMs: TTL }).tryAcquire(T0));
+  });
+
+  it('bounds every operation with maxTimeMS', async () => {
+    const options: Array<{ maxTimeMS?: number } | undefined> = [];
+    const spied = new Proxy(collection, {
+      get(target, property) {
+        const value = Reflect.get(target, property) as unknown;
+        if (property !== 'findOneAndUpdate' && property !== 'updateOne') {
+          return value;
+        }
+        return (...args: unknown[]) => {
+          options.push(args.at(-1) as { maxTimeMS?: number } | undefined);
+          return (value as (...all: unknown[]) => unknown).apply(target, args);
+        };
+      },
+    });
+    const a = createLease({ collection: spied, instanceId: 'a', ttlMs: TTL });
+    assert.equal(await a.tryAcquire(T0), 1);
+    assert.equal(await a.renew(T0 + 1000), true);
+    assert.equal(await a.release(T0 + 2000), true);
+    assert.deepEqual(options.map((each) => each?.maxTimeMS), [MAX_TIME_MS, MAX_TIME_MS, MAX_TIME_MS]);
+  });
+
+  it('a renewal that runs out of time goes through the runner as a failed renewal, tolerated until the lease is about to end', async () => {
+    let timeouts = false;
+    const expiring = new Proxy(collection, {
+      get(target, property) {
+        const value = Reflect.get(target, property) as unknown;
+        if (property === 'updateOne' && timeouts) {
+          // What the driver raises when the server gives up after `maxTimeMS`.
+          return async () => {
+            throw Object.assign(new Error('operation exceeded time limit'), { name: 'MongoServerError', code: 50, codeName: 'MaxTimeMSExpired' });
+          };
+        }
+        return typeof value === 'function' ? (value as (...all: unknown[]) => unknown).bind(target) : value;
+      },
+    });
+    const clock = { now: T0 };
+    const messages: string[] = [];
+    const logger: Logger = { debug: () => undefined, info: (message) => void messages.push(message), warn: (message) => void messages.push(message), error: (message) => void messages.push(message) };
+    const ran: number[] = [];
+    const runner = createRunner({
+      lease: createLease({ collection: expiring, instanceId: 'a', ttlMs: TTL }),
+      jobs: [{ name: 'probe', run: async ({ epoch }) => void ran.push(epoch) }],
+      clock: () => clock.now,
+      sleep: async () => undefined,
+      logger,
+      intervalMs: 5_000,
+      leaseRenewMs: 10_000,
+      leaseTtlMs: TTL,
+      staleMs: 180_000,
+    });
+    await runner.leaseStep();
+    await runner.jobsStep();
+    timeouts = true;
+    clock.now += 10_000;
+    await runner.leaseStep();
+    assert.equal(messages.at(-1), 'lease renewal failed');
+    await runner.jobsStep();
+    assert.deepEqual(ran, [1, 1], 'one timed-out renewal does not give the lease up');
+    clock.now += 20_000;
+    await runner.leaseStep();
+    assert.equal(messages.at(-1), 'lease renewal failing for too long: giving the lease up');
+    await runner.jobsStep();
+    assert.deepEqual(ran, [1, 1], 'no job runs after the lease was given up');
+    await runner.stop(0);
+    assert.equal(messages.at(-1), 'lease release failed', 'a release that runs out of time is logged, never thrown');
   });
 
   it('declares no index besides _id and no validator', async () => {

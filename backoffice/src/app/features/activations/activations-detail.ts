@@ -1,11 +1,10 @@
 import { httpResource } from '@angular/common/http';
 import { Component, computed, inject, input, linkedSignal, signal } from '@angular/core';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { RouterLink } from '@angular/router';
 import { ApiPage } from '../../core/api/api.types';
 import { ApiError, apiErrorMessageKey } from '../../core/api/api-error';
 import { formatDate, formatNumber } from '../../core/i18n/format';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { DEFAULT_LANGUAGE } from '../../core/i18n/language';
 import { TPipe } from '../../core/i18n/t-pipe';
 import { SessionService } from '../../core/session/session.service';
 import { Button } from '../../shared/ui/button/button';
@@ -31,6 +30,7 @@ import {
   NO_DEALER,
   WARNING_FLAGS,
 } from './activations.types';
+import { createListNavigation } from '../../shared/util/list-navigation';
 
 /** Page sizes offered by the paginator. */
 export const DETAIL_PAGE_SIZES = [10, 25, 50, 100] as const;
@@ -51,8 +51,6 @@ const EMPTY_DETAIL: DetailResponse = {
   referenceYear: 0,
 };
 
-/** Query parameters of the page as kept in the URL (`null` removes one). */
-type QueryChange = Record<string, string | null>;
 
 /**
  * The detail of all the activations of a period (tab "Dettaglio attivazioni" of
@@ -83,8 +81,6 @@ type QueryChange = Record<string, string | null>;
   styleUrl: './activations-detail.css',
 })
 export class ActivationsDetail {
-  private readonly router = inject(Router);
-  private readonly route = inject(ActivatedRoute);
   private readonly session = inject(SessionService);
   private readonly api = inject(ActivationsApi);
   protected readonly i18n = inject(I18nService);
@@ -96,13 +92,12 @@ export class ActivationsDetail {
   readonly limit = input<string>();
   readonly cursor = input<string>();
 
-  private readonly language = computed(() => this.i18n.language() ?? DEFAULT_LANGUAGE);
   protected readonly pageSizes = DETAIL_PAGE_SIZES;
   protected readonly pageSize = computed(() => {
     const value = Number(this.limit());
     return (DETAIL_PAGE_SIZES as readonly number[]).includes(value) ? value : DEFAULT_LIMIT;
   });
-  protected readonly cursorStack = signal<readonly (string | null)[]>([]);
+  protected readonly listNav = createListNavigation(() => this.cursor());
 
   /**
    * What the month fields show: the URL. With no `from` the start is empty (everything from the
@@ -233,22 +228,11 @@ export class ActivationsDetail {
   }
 
   protected onDealer(value: string): void {
-    this.change({ dealerId: value === '' ? null : value });
+    void this.listNav.change({ dealerId: value === '' ? null : value });
   }
 
   protected onLimit(limit: number): void {
-    this.change({ limit: String(limit) });
-  }
-
-  protected onNext(cursor: string): void {
-    this.cursorStack.update((stack) => [...stack, this.cursor() ?? null]);
-    void this.navigate({ cursor });
-  }
-
-  protected onPrevious(): void {
-    const stack = this.cursorStack();
-    this.cursorStack.set(stack.slice(0, -1));
-    void this.navigate({ cursor: stack[stack.length - 1] });
+    void this.listNav.change({ limit: String(limit) });
   }
 
   protected print(): void {
@@ -274,18 +258,18 @@ export class ActivationsDetail {
   }
 
   protected money(cents: number): string {
-    return formatCents(cents, this.language());
+    return formatCents(cents, this.i18n.locale());
   }
 
   protected number(value: number): string {
-    return formatNumber(value, this.language());
+    return formatNumber(value, this.i18n.locale());
   }
 
   /** The activation date in Italy, or a dash when the backend sent something that is not a date. */
   protected day(value: string): string {
     return Number.isNaN(Date.parse(value))
       ? DASH
-      : formatDate(value, this.language(), { dateStyle: 'medium', timeZone: 'Europe/Rome' });
+      : formatDate(value, this.i18n.locale(), { dateStyle: 'medium', timeZone: 'Europe/Rome' });
   }
 
   protected flags(line: DetailLine): { text: string; warning: boolean }[] {
@@ -299,22 +283,8 @@ export class ActivationsDetail {
   private syncUrl(): void {
     const period = this.period();
     if (period !== null) {
-      this.change({ from: period['from'] ?? null, to: period['to'] });
+      void this.listNav.change({ from: period['from'] ?? null, to: period['to'] });
     }
-  }
-
-  /** Changes a filter: the first page is shown again. */
-  private change(change: QueryChange): void {
-    this.cursorStack.set([]);
-    void this.navigate({ ...change, cursor: null });
-  }
-
-  private navigate(change: QueryChange): Promise<boolean> {
-    return this.router.navigate([], {
-      relativeTo: this.route,
-      queryParams: change,
-      queryParamsHandling: 'merge',
-    });
   }
 }
 

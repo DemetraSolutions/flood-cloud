@@ -95,8 +95,14 @@ export interface StockRepository {
   hasDocumentMovements(principal: ScopeHolder, access: GroupAccess, documentId: ObjectId): Promise<boolean>;
   /** How many movements an origin has. */
   countMovements(principal: ScopeHolder, access: GroupAccess, origin: StockOrigin): Promise<number>;
-  /** Adds a signed quantity to the stock of a product in a storage of a place (`$inc` of `quantity.__<place>.__<storage>.value`, nothing else of the product); `false` when the product is not there. */
-  addToStock(principal: ScopeHolder, access: GroupAccess, productId: ObjectId, placeId: ObjectId, storageId: ObjectId, delta: number): Promise<boolean>;
+  /**
+   * Adds signed quantities to the stock of some products, each in a storage of a place (`$inc` of `quantity.__<place>.__<storage>.value`, nothing else of the product), with **one** `bulkWrite` instead of one update per product. The caller runs it
+   * in its transaction, so the writes are all there or none is.
+   *
+   * @param rows The product, the storage and the signed quantity of each addition; none is the same as nothing to write.
+   * @returns The ids (hexadecimal) of the products that are not there, whose stock was therefore not written: empty when every product was found (the usual case, which costs no read).
+   */
+  addToStock(principal: ScopeHolder, access: GroupAccess, rows: ReadonlyArray<{ readonly productId: ObjectId; readonly placeId: ObjectId; readonly storageId: ObjectId; readonly delta: number }>): Promise<ReadonlySet<string>>;
   /**
    * Whether a job that resets one of the storages is active (`warehouse_storage_resets`, `active: true`): the manual writes on such a storage are refused while it runs.
    *
@@ -257,11 +263,20 @@ export function createStockRepository(databases: Databases, options: { readonly 
     countMovements: (principal, access, origin) =>
       bounded(() => groupDatabaseFor(principal, access, databases).collection('warehouse').countDocuments({ 'origin.kind': origin.kind, 'origin.id': origin.id }, { maxTimeMS: LIST_MAX_TIME_MS })),
 
-    addToStock: async (principal, access, productId, placeId, storageId, delta) => {
-      const result = await groupDatabaseFor(principal, access, databases)
-        .collection('products')
-        .updateOne({ _id: productId }, { $inc: { [`quantity.__${placeId.toHexString()}.__${storageId.toHexString()}.value`]: delta } });
-      return result.matchedCount === 1;
+    addToStock: async (principal, access, rows) => {
+      if (rows.length === 0) {
+        return new Set();
+      }
+      const products = groupDatabaseFor(principal, access, databases).collection('products');
+      const result = await products.bulkWrite(rows.map((row) => ({ updateOne: { filter: { _id: row.productId }, update: { $inc: { [`quantity.__${row.placeId.toHexString()}.__${row.storageId.toHexString()}.value`]: row.delta } } } })), { ordered: true });
+      if (result.matchedCount === rows.length) {
+        return new Set();
+      }
+      // Some product is not there: a bulk write counts the matches but does not say which, so the ones that exist are read (in the transaction of the caller, where nothing else can remove one meanwhile).
+      const ids = rows.map((row) => row.productId);
+      const found = await bounded(() => products.find({ _id: { $in: ids } }, { projection: { _id: 1 }, limit: ids.length, maxTimeMS: LIST_MAX_TIME_MS }).toArray());
+      const existing = new Set(found.map((product) => (product['_id'] as ObjectId).toHexString()));
+      return new Set(ids.map((id) => id.toHexString()).filter((id) => !existing.has(id)));
     },
 
     hasActiveStorageReset: async (principal, access, storages) =>

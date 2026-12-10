@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { AppError } from '../../src/shared/http/errors.ts';
 import { cardCodesOf, recognizeBirthDate } from '../../src/modules/contacts-xlsx/contacts-xlsx.import.ts';
 import { RecordErrorCollector } from '../../src/modules/records-xlsx/records-xlsx.errors.ts';
-import { RecordRowReader, columnOfField, identityOf, normalizeRecordHeader, parseRecordHeader, refuse } from '../../src/modules/records-xlsx/records-xlsx.sheet.ts';
+import { RecordRowReader, columnOfField, identityOf, normalizeRecordHeader, parseRecordHeader, parseRecordWorkbook, refuse } from '../../src/modules/records-xlsx/records-xlsx.sheet.ts';
 import type { ParsedRecordSheet, RecordSheet } from '../../src/modules/records-xlsx/records-xlsx.sheet.ts';
 
 const SHEET: RecordSheet = { name: 'S', columns: [{ key: 'id', header: 'ID' }, { key: 'name', header: 'NOME' }, { key: 'delete', header: 'CANCELLAZIONE (X)' }, { key: 'first', header: 'CF' }, { key: 'company', header: 'AZIENDA' }, { key: 'second', header: 'CF' }], splitAfter: 'company' };
@@ -28,6 +28,20 @@ describe('the header of a one-sheet workbook', () => {
     assert.deepEqual(parseRecordHeader(SHEET, ['CF', 'CF']).problems, [{ code: 'duplicateColumn', column: 'CF' }]);
     assert.deepEqual(parseRecordHeader(SHEET, ['CF', 'AZIENDA', 'CF', 'CF']).problems, [{ code: 'duplicateColumn', column: 'CF' }]);
     assert.deepEqual(parseRecordHeader(SHEET, [null, true, 'X', 5]).problems.map((problem) => problem.code), ['unknownColumn', 'unknownColumn']);
+  });
+});
+
+describe('the reading of the workbook', () => {
+  it('refuses with 422 a file that is no workbook, and rethrows anything that is not a refusal of the reader, as it is', () => {
+    assert.throws(() => parseRecordWorkbook(Buffer.from('not a workbook'), SHEET), (error: unknown) => error instanceof AppError && error.code === 'VALIDATION_ERROR' && JSON.stringify(error.details) === JSON.stringify([{ field: 'file', issue: 'incorrect' }]));
+    const boom = new RangeError('unexpected');
+    const hostile = {
+      name: SHEET.name,
+      get columns(): RecordSheet['columns'] {
+        throw boom;
+      },
+    } as RecordSheet;
+    assert.throws(() => parseRecordWorkbook(Buffer.alloc(0), hostile), (error: unknown) => error === boom);
   });
 });
 

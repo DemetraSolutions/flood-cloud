@@ -1,7 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { ObjectId } from 'mongodb';
-import type { Document } from 'mongodb';
 import { AppError } from '../../src/shared/http/errors.ts';
 import type { AuthPrincipal } from '../../src/shared/security/scope/principal.ts';
 import type { GroupAccess } from '../../src/shared/security/scope/group-access.ts';

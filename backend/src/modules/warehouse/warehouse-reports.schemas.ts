@@ -20,9 +20,6 @@ export const MOVEMENT_LINES_MAX_LIMIT = 100;
 /** Default page of the movements with their lines. */
 export const MOVEMENT_LINES_DEFAULT_LIMIT = 50;
 
-/** Default page of the stock reports (one row for each product). */
-export const STOCK_DEFAULT_LIMIT = 50;
-
 /** Longest period the printed movements may cover, in days. */
 export const MOVEMENT_LINES_MAX_DAYS = 366;
 

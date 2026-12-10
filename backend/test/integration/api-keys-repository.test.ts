@@ -8,6 +8,7 @@ import { createApiKeysRepository } from '../../src/modules/api-keys/api-keys.rep
 import type { ApiKeysRepository, NewApiKey } from '../../src/modules/api-keys/api-keys.repository.ts';
 import type { UsageIncrement } from '../../src/modules/api-keys/api-keys.types.ts';
 import { hashSecret } from '../../src/shared/security/secrets.ts';
+import { createGroupsRepository } from '../../src/shared/security/scope/groups.repository.ts';
 import { openTestDatabases } from '../helpers/mongo.ts';
 import type { TestDatabases } from '../helpers/mongo.ts';
 
@@ -132,7 +133,10 @@ describe('the repository of the keys (real MongoDB)', () => {
     const state = async (document: Document) => {
       const _id = new ObjectId();
       await groups.insertOne({ _id, ...document });
-      return repository.groupState(_id);
+      const read = await repository.groupState(_id);
+      assert.ok(read !== null && read.access.group._id.equals(_id), 'the access state is the one of the group that was asked for');
+      const { access: _access, ...publicState } = read;
+      return publicState;
     };
     assert.deepEqual(await state({ name: 'G', status: true, trash: false, publicApi: { enabled: true } }), { name: 'G', usable: true, ...caps });
     assert.deepEqual(await state({ name: 'G', status: true, publicApi: { enabled: true } }), { name: 'G', usable: true, ...caps });
@@ -154,6 +158,24 @@ describe('the repository of the keys (real MongoDB)', () => {
     }
     assert.deepEqual(await state({ name: 7, status: true, publicApi: { enabled: true } }), { name: '', usable: true, ...caps });
     assert.equal(await repository.groupState(new ObjectId()), null);
+  });
+
+  it('returns, from the same read, exactly what the group access check reads: availability, raw cluster and feature flags', async () => {
+    const groups = ctx.databases.common().collection('groups');
+    const reference = createGroupsRepository(ctx.databases);
+    for (const document of [
+      { name: 'G', status: true, publicApi: { enabled: true }, dataCluster: 'cluster0', settings: { reservations: true, unknownSetting: 'x' } },
+      { name: 'G', status: true, publicApi: { enabled: false } },
+      { name: 'G', status: false, publicApi: { enabled: true }, dataCluster: 7 },
+      { name: 'G', status: true, trash: true, settings: 'broken' },
+    ] as Document[]) {
+      const _id = new ObjectId();
+      await groups.insertOne({ _id, ...document });
+      const expected = (await reference.findAccess(_id))!;
+      const { access } = (await repository.groupState(_id))!;
+      assert.equal(access.availability, expected.availability, JSON.stringify(document));
+      assert.deepEqual([access.group._id, access.group.dataCluster, access.group.settings], [expected.group._id, expected.group.dataCluster, expected.group.settings], JSON.stringify(document));
+    }
   });
 
   it('adds the counters of the metering to the rows of key, day and route, and gives back only the rows that could not be written', async () => {

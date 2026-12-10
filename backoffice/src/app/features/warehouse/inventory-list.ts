@@ -1,5 +1,5 @@
-import { Component, computed, inject, input, linkedSignal, resource } from '@angular/core';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { Component, computed, inject, input, resource } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { apiErrorMessageKey } from '../../core/api/api-error';
 import { Can } from '../../core/auth/can';
 import { I18nService } from '../../core/i18n/i18n.service';
@@ -21,6 +21,7 @@ import { InventorySession, inventoryRoute, INVENTORY_STATES, isInventoryState, s
 import { formatDateTime } from './warehouse-format';
 import { WarehouseApi } from './warehouse-api';
 import { SetupPlace } from './warehouse.types';
+import { createListNavigation } from '../../shared/util/list-navigation';
 
 /** Page sizes offered by the table. */
 export const INVENTORY_PAGE_SIZES = [10, 25, 50, 100] as const;
@@ -39,8 +40,6 @@ const DEFAULT_LIMIT = 25;
   styleUrl: './inventory-list.css',
 })
 export class InventoryList {
-  private readonly router = inject(Router);
-  private readonly route = inject(ActivatedRoute);
   private readonly api = inject(InventoryApi);
   private readonly warehouse = inject(WarehouseApi);
   protected readonly i18n = inject(I18nService);
@@ -72,10 +71,10 @@ export class InventoryList {
   });
 
   /** Cursors of the pages already visited; another filter starts again from the first page. */
-  protected readonly cursorStack = linkedSignal<string, readonly (string | null)[]>({
-    source: () => JSON.stringify([this.groupId(), this.filters()]),
-    computation: () => [],
-  });
+  protected readonly listNav = createListNavigation(
+    () => this.cursor(),
+    () => JSON.stringify([this.groupId(), this.filters()]),
+  );
 
   protected readonly entries = resource({
     params: () => ({ group: this.groupId(), filters: this.filters(), limit: this.pageSize(), cursor: this.cursor() ?? null }),
@@ -133,22 +132,11 @@ export class InventoryList {
   }
 
   protected onFilter(name: 'state' | 'placeId' | 'storageId', value: string): void {
-    void this.navigate({ [name]: value === '' ? null : value, ...(name === 'placeId' ? { storageId: null } : {}), cursor: null });
+    void this.listNav.navigate({ [name]: value === '' ? null : value, ...(name === 'placeId' ? { storageId: null } : {}), cursor: null });
   }
 
   protected onLimit(limit: number): void {
-    void this.navigate({ limit: String(limit), cursor: null });
-  }
-
-  protected onNext(cursor: string): void {
-    this.cursorStack.update((stack) => [...stack, this.cursor() ?? null]);
-    void this.navigate({ cursor });
-  }
-
-  protected onPrevious(): void {
-    const stack = this.cursorStack();
-    this.cursorStack.set(stack.slice(0, -1));
-    void this.navigate({ cursor: stack[stack.length - 1] });
+    void this.listNav.navigate({ limit: String(limit), cursor: null });
   }
 
   private placeOf(row: InventorySession): SetupPlace | undefined {
@@ -160,9 +148,5 @@ export class InventoryList {
     const { counted, perimeter } = row.progress;
     const show = (value: number | null): string => (value === null ? DASH : formatQuantity(this.i18n, value));
     return `${show(counted)} / ${show(perimeter)}`;
-  }
-
-  private navigate(change: Record<string, string | null>): Promise<boolean> {
-    return this.router.navigate([], { relativeTo: this.route, queryParams: change, queryParamsHandling: 'merge' });
   }
 }

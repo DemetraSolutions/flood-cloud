@@ -40,7 +40,6 @@ type Reply = Awaited<ReturnType<typeof call>>;
 const failure = (reply: Reply) => [reply.status, reply.body?.error?.code, reply.body?.error?.details] as const;
 const invalid = (...details: Array<[string, string]>) => [422, 'VALIDATION_ERROR', details.map(([field, issue]) => ({ field, issue }))] as const;
 const create = (actor: ObjectId, payload: unknown, key: string = randomUUID(), path = base()) => call(actor, 'POST', path, payload, { 'idempotency-key': key });
-const preview = (actor: ObjectId, payload: unknown, path = base()) => call(actor, 'POST', `${path}/preview`, payload);
 const tagOf = (reply: Reply): string => reply.headers.get('etag')!;
 const IBAN = 'IT60X0542811101000000123456';
 
@@ -60,8 +59,6 @@ let productZero: ObjectId;
 let productGeneric: ObjectId;
 let buyer: ObjectId;
 let publicBody: ObjectId;
-let privateBuyer: ObjectId;
-let supplier: ObjectId;
 
 const price = (listId: string, net: number, taxData: Document): Document => ({ id: `r-${listId}-${String(taxData['value'])}`, listId, currency: 'EUR', price: net, taxed: Math.round(net * (1 + (taxData['value'] as number) / 100) * 100) / 100, discount: 0, taxData, fromQt: 1 });
 const T22 = { id: 't22', value: 22, department: 1, description: null, natura: null };
@@ -170,8 +167,6 @@ before(async () => {
   const supplierDoc = legacyCompany({ customer: false, supplier: true });
   buyer = buyerDoc['_id'] as ObjectId;
   publicBody = publicDoc['_id'] as ObjectId;
-  privateBuyer = privateDoc['_id'] as ObjectId;
-  supplier = supplierDoc['_id'] as ObjectId;
   await db().collection('contacts').insertMany([buyerDoc, publicDoc, privateDoc, supplierDoc]);
 });
 after(async () => {
@@ -180,13 +175,7 @@ after(async () => {
 });
 beforeEach(resetData);
 
-const sortedDetails = (reply: Reply) => [...(reply.body?.error?.details ?? [])].map((detail: Document) => `${detail['field']}:${detail['issue']}`).sort();
 const saleOf = async (id: string): Promise<Document> => (await sales().findOne({ _id: new ObjectId((await stored(id))['saleId']) }))!;
-const counters = async (): Promise<unknown[]> => db().collection('document_counters').find({}).toArray();
-
-const forgetKeys = async (): Promise<void> => {
-  await common().collection('idempotencyKeys').deleteMany({});
-};
 
 async function useHub(hub: string | null = 'aruba'): Promise<ObjectId> {
   const dealerId = new ObjectId();

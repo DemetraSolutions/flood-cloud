@@ -80,8 +80,5 @@ export const OAUTH_MAX_STATE_LENGTH = 512;
 /** Longest `client_id` a request may carry. */
 export const OAUTH_MAX_CLIENT_ID_LENGTH = 200;
 
-/** Reasons an access token of an existing grant is refused, most `mcp.oauthGrantRejected` events an hour per grant. */
-export const OAUTH_REJECTION_EVENTS_PER_HOUR = 10;
-
 /** Most refresh requests of one grant a minute. */
 export const OAUTH_TOKEN_REQUESTS_PER_GRANT = 30;

@@ -3,7 +3,7 @@ import { I18nService } from '../../core/i18n/i18n.service';
 import { documentText, formatDateTime } from './warehouse-format';
 
 function i18n(language: string | null): I18nService {
-  return { language: signal(language).asReadonly() } as unknown as I18nService;
+  return { locale: signal(language ?? 'it').asReadonly() } as unknown as I18nService;
 }
 
 describe('formatDateTime', () => {

@@ -8,9 +8,6 @@ export const TABLE_RESERVATIONS_MAX_LIMIT = 100;
 /** The states of a reservation the API knows (`refused`, which some providers write, is read as `rejected`). */
 export const TABLE_RESERVATION_STATUSES = Object.freeze(['confirmed', 'unconfirmed', 'rejected', 'arrived', 'notArrived', 'deleted', 'ended', 'waitingCard', 'tableReady', 'onQueue', 'waitingList'] as const);
 
-/** A state of a reservation. */
-export type TableReservationStatus = (typeof TABLE_RESERVATION_STATUSES)[number];
-
 /** The orders of the list: by date (the default is the newest first) or by seats, each in the descending form with a leading `-`. */
 export const TABLE_RESERVATION_SORTS = Object.freeze(['date', '-date', 'seats', '-seats'] as const);
 

@@ -114,7 +114,7 @@
   [message]="'PLACES.LEAVE.MESSAGE' | t"
   [confirmLabel]="'PLACES.LEAVE.CONFIRM' | t"
   [danger]="true"
-  [open]="leaveOpen()"
-  (openChange)="onLeaveClosed()"
-  (confirmed)="onLeave()"
+  [open]="leave.open()"
+  (openChange)="leave.dismiss()"
+  (confirmed)="leave.confirm()"
 />

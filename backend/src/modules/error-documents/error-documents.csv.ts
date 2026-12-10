@@ -1,7 +1,7 @@
-import { csvCell } from '../diagnostics/diagnostics.csv.ts';
+import { csvCell } from '../../shared/http/csv.ts';
 import type { ErrorDocumentView } from './error-documents.mapper.ts';
 
-export { CSV_BOM } from '../diagnostics/diagnostics.csv.ts';
+export { CSV_BOM } from '../../shared/http/csv.ts';
 
 /** The columns of the CSV, in order: the ones of the table, then the status of the send and the description of the error. */
 export const CSV_COLUMNS: readonly string[] = Object.freeze([

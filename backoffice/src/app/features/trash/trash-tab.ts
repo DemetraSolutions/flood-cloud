@@ -1,11 +1,10 @@
 import { httpResource } from '@angular/common/http';
 import { Component, computed, inject, input, linkedSignal, resource, signal } from '@angular/core';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { RouterLink } from '@angular/router';
 import { ApiPage } from '../../core/api/api.types';
 import { apiErrorMessageKey } from '../../core/api/api-error';
 import { formatDate } from '../../core/i18n/format';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { DEFAULT_LANGUAGE } from '../../core/i18n/language';
 import { TPipe } from '../../core/i18n/t-pipe';
 import { ReferenceStore } from '../../core/reference/reference-store';
 import { SessionService } from '../../core/session/session.service';
@@ -52,6 +51,7 @@ import {
   trashRowRoute,
   TrashSummary,
 } from './trash.types';
+import { createListNavigation } from '../../shared/util/list-navigation';
 
 /** Page sizes offered by the tabs (a page never exceeds the 100 ids of a bulk call). */
 export const TRASH_PAGE_SIZES = [10, 25, 50, 100] as const;
@@ -77,8 +77,6 @@ const NAME_COLUMN: Readonly<Record<TrashKind, string>> = {
   groups: 'name',
 };
 
-/** Query parameters of the page as kept in the URL (`null` removes one). */
-type QueryChange = Record<string, string | null>;
 
 /**
  * One tab of the trash page: the trashed items of a kind in a table with search and cursor
@@ -106,8 +104,6 @@ type QueryChange = Record<string, string | null>;
   styleUrl: './trash-tab.css',
 })
 export class TrashTab {
-  private readonly router = inject(Router);
-  private readonly route = inject(ActivatedRoute);
   private readonly session = inject(SessionService);
   private readonly store = inject(ReferenceStore);
   private readonly api = inject(TrashApi);
@@ -136,7 +132,7 @@ export class TrashTab {
     return (TRASH_PAGE_SIZES as readonly number[]).includes(value) ? value : DEFAULT_LIMIT;
   });
   protected readonly searchText = linkedSignal(() => this.q() ?? '');
-  protected readonly cursorStack = signal<readonly (string | null)[]>([]);
+  protected readonly listNav = createListNavigation(() => this.cursor());
 
   protected readonly items = httpResource<ApiPage<TrashRow>>(() => {
     const kind = this.kind();
@@ -484,22 +480,11 @@ export class TrashTab {
 
   protected onSearch(text: string): void {
     this.searchText.set(text);
-    this.debouncer.schedule(() => this.change({ q: text.trim() === '' ? null : text.trim() }));
+    this.debouncer.schedule(() => void this.listNav.change({ q: text.trim() === '' ? null : text.trim() }));
   }
 
   protected onLimit(limit: number): void {
-    this.change({ limit: String(limit) });
-  }
-
-  protected onNext(cursor: string): void {
-    this.cursorStack.update((stack) => [...stack, this.cursor() ?? null]);
-    void this.navigate({ cursor });
-  }
-
-  protected onPrevious(): void {
-    const stack = this.cursorStack();
-    this.cursorStack.set(stack.slice(0, -1));
-    void this.navigate({ cursor: stack[stack.length - 1] });
+    void this.listNav.change({ limit: String(limit) });
   }
 
   /**
@@ -582,7 +567,7 @@ export class TrashTab {
   }
 
   private date(value: string | null): string {
-    return !value ? '—' : formatDate(value, this.i18n.language() ?? DEFAULT_LANGUAGE);
+    return !value ? '—' : formatDate(value, this.i18n.locale());
   }
 
   private companyName(row: TrashRow): string {
@@ -594,19 +579,5 @@ export class TrashTab {
     const dealerId = (row as TrashedGroup).dealerId;
     const dealers = this.dealersResource.hasValue() ? this.dealersResource.value().data : [];
     return dealers.find((dealer) => dealer.id === dealerId)?.businessName ?? '';
-  }
-
-  /** Changes the search or the page size: the first page is shown again. */
-  private change(change: QueryChange): void {
-    this.cursorStack.set([]);
-    void this.navigate({ ...change, cursor: null });
-  }
-
-  private navigate(change: QueryChange): Promise<boolean> {
-    return this.router.navigate([], {
-      relativeTo: this.route,
-      queryParams: change,
-      queryParamsHandling: 'merge',
-    });
   }
 }

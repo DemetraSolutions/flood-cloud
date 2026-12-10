@@ -15,7 +15,7 @@
     "ensure:stats-indexes": "node src/tools/ensure-stats-indexes/cli.ts",
     "purge:trashed-groups": "node src/tools/purge-trashed-groups/cli.ts",
     "typecheck": "tsc --noEmit",
-    "test": "node --env-file-if-exists=.env.test --test --experimental-test-coverage --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 --test-coverage-include=src/** \"test/**/*.test.ts\""
+    "test": "node --env-file-if-exists=.env.test --import ./test/helpers/mongo-watchdog.ts --test --test-timeout=300000 --experimental-test-coverage --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 --test-coverage-include=src/** \"test/**/*.test.ts\""
   },
   "dependencies": {
     "compression": "1.8.2",

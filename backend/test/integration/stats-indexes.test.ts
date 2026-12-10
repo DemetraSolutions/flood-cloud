@@ -9,6 +9,7 @@ import { MongoServerError, ObjectId } from 'mongodb';
 import type { Db, Document } from 'mongodb';
 import { loadDatabaseConfig } from '../../src/config.ts';
 import { createMongoClient } from '../../src/db/client.ts';
+import { WAREHOUSE_INDEXES } from '../../src/modules/warehouse/warehouse.indexes.ts';
 import { createStatsIndexGuard, createStatsIndexes, STATS_CUSTOMER_SALES_INDEX, STATS_DOCUMENTS_INDEX, STATS_GAMESWIN_INDEX, STATS_INDEX_RETRY_MS, STATS_SALES_INDEX } from '../../src/modules/stats/stats.indexes.ts';
 import { main } from '../../src/tools/ensure-stats-indexes/main.ts';
 import { memoryLogger } from '../helpers/app.ts';
@@ -221,7 +222,9 @@ describe('npm run ensure:stats-indexes', () => {
     assert.deepEqual(first.info, ['Statistics indexes (development): 4 groups, 2 with the indexes in place, 1 without a database, 1 on a cluster that is not configured, 0 failed']);
     assert.deepEqual(first.error, [`Group ${hex(G(4))}: its cluster is not configured`]);
     for (const n of [1, 2]) {
-      assert.deepEqual((await names(groupDb(n), 'sales')).sort(), ['_id_', 'customer._id_1_date_1', 'placeId_1_date_1']);
+      // The indexes of the reads of the sales (the list) and the ones of the warehouse are anticipated with them.
+      assert.deepEqual((await names(groupDb(n), 'sales')).sort(), ['_id_', 'customer._id_1_date_1', 'date_-1__id_-1', 'placeId_1_date_1']);
+      assert.deepEqual((await names(groupDb(n), 'warehouse')).sort(), ['_id_', ...WAREHOUSE_INDEXES.map((index) => index.name)].sort());
       assert.deepEqual((await names(groupDb(n), 'documents')).sort(), ['_id_', 'type_1_placeId_1_date_1']);
       assert.deepEqual((await names(groupDb(n), 'pos_gameswin')).sort(), ['_id_', 'placeId_1_date_1']);
       assert.deepEqual((await names(groupDb(n), 'logs_rooms')).sort(), ['_id_', 'placeId_1_date_1']);
@@ -254,6 +257,9 @@ describe('npm run ensure:stats-indexes', () => {
     assert.match(result.info.join(), /4 groups, 0 with the indexes in place, 1 without a database, 1 on a cluster that is not configured, 2 failed/);
     const errors = result.error.join('\n');
     assert.match(errors, /an index of the statistics could not be created/);
+    // The other sets of the group whose statistics failed were tried all the same.
+    assert.deepEqual((await names(groupDb(1), 'sales')).sort(), ['_id_', 'customer._id_1_date_1', 'date_-1__id_-1', 'placeId_1_date_1']);
+    assert.equal((await names(groupDb(1), 'warehouse')).length, 1 + WAREHOUSE_INDEXES.length);
     assert.match(errors, new RegExp(`Group ${hex(G(2))} failed: Error: cannot open`));
     assert.equal(errors.includes(uri), false);
     assert.equal(errors.includes('mongodb://'), false);
@@ -353,7 +359,7 @@ describe('npm run ensure:stats-indexes', () => {
     const outcome = await program(['--group', hex(G(1))], dotEnv());
     assert.equal(outcome.code, 0, outcome.stderr);
     assert.match(outcome.stdout, /1 groups, 1 with the indexes in place/);
-    assert.deepEqual((await names(groupDb(1), 'sales')).sort(), ['_id_', 'customer._id_1_date_1', 'placeId_1_date_1']);
+    assert.deepEqual((await names(groupDb(1), 'sales')).sort(), ['_id_', 'customer._id_1_date_1', 'date_-1__id_-1', 'placeId_1_date_1']);
     const bad = await program(['--bogus'], dotEnv());
     assert.equal(bad.code, 1);
     assert.match(bad.stderr, /Usage/);

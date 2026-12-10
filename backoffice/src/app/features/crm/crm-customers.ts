@@ -11,7 +11,6 @@ import {
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Can } from '../../core/auth/can';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { DEFAULT_LANGUAGE } from '../../core/i18n/language';
 import { TPipe } from '../../core/i18n/t-pipe';
 import { SessionService } from '../../core/session/session.service';
 import { CursorPaginator } from '../../shared/ui/cursor-paginator/cursor-paginator';
@@ -340,7 +339,6 @@ export class CrmCustomers {
     return query === null || this.answer() === null ? null : { query };
   });
 
-  private readonly language = computed(() => this.i18n.language() ?? DEFAULT_LANGUAGE);
 
   protected readonly statusOptions = computed<SelectOption[]>(() => [
     { value: '', label: this.i18n.t('CRM.CUSTOMERS.ALL') },
@@ -360,7 +358,7 @@ export class CrmCustomers {
   protected readonly columns = computed<TableColumn<CrmCustomerRow>[]>(() => {
     const col = (key: string) => this.i18n.t(`CRM.CUSTOMERS.COLUMN.${key}`);
     const number = (value: number) => this.format.quantity(value);
-    const day = (value: string) => formatDay(value, this.language());
+    const day = (value: string) => formatDay(value, this.i18n.locale());
     const columns: TableColumn<CrmCustomerRow>[] = [
       ...(this.definitions.canTag()
         ? [{ key: 'select', header: col('SELECT'), narrow: true }]
@@ -464,7 +462,7 @@ export class CrmCustomers {
     if (answer === null) {
       return null;
     }
-    const day = (value: string) => formatDay(value, this.language());
+    const day = (value: string) => formatDay(value, this.i18n.locale());
     const { window } = answer.meta;
     const blunt = (['recency', 'frequency', 'monetary'] as const)
       .filter((name) => !answer.rfm.discriminating[name])

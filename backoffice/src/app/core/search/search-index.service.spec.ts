@@ -160,7 +160,7 @@ describe('SearchIndexService', () => {
     expect(ids(sa, 'Fatturazione elettronica')).not.toContain('e-invoicing');
   });
 
-  it('never finds an entry the context hides, by its label or by any of its keywords', () => {
+  describe('the entries the context hides', () => {
     const worlds: [string, WorldOptions][] = [
       ['PSA', { role: 'PSA' }],
       ['D', { role: 'D' }],
@@ -174,31 +174,51 @@ describe('SearchIndexService', () => {
       ['PSA without a group', { role: 'PSA', groupId: null }],
       ['D without a group', { role: 'D', groupId: null }],
     ];
-    const leaks: string[] = [];
-    let checked = 0;
-    for (const [name, options] of worlds) {
-      TestBed.resetTestingModule();
+
+    /** The texts (label and keywords) of the entries a context hides, each with the entries it is a text of. */
+    function hiddenTexts(options: WorldOptions) {
       const world = searchWorld(options);
       const shown = new Set(visible(world));
-      const hidden = SEARCH_ENTRIES.filter((candidate) => !shown.has(candidate.id));
-      // Each distinct text is searched once (many entries share their words), and NO hidden entry may be among its results.
       const texts = new Map<string, string[]>();
-      for (const entry of hidden) {
+      let count = 0;
+      for (const entry of SEARCH_ENTRIES.filter((candidate) => !shown.has(candidate.id))) {
         for (const text of [IT.get(entry.labelKey)!, ...entry.keywords]) {
-          checked++;
+          count++;
           texts.set(text, [...(texts.get(text) ?? []), entry.id]);
         }
       }
-      for (const [text, owners] of texts) {
-        for (const result of world.service.search(text, 1000)) {
-          if (!shown.has(result.id)) {
-            leaks.push(`${name}: "${text}" finds ${result.id} (a text of ${owners.join(', ')})`);
+      return { world, shown, texts, count };
+    }
+
+    // One test per context: each runs a full search of the index for every distinct text (hundreds
+    // to more than a thousand), so all the contexts in a single test took seconds and ran out of
+    // the time of a test on a busy machine.
+    it.each(worlds)(
+      'are never found by their label or by any of their keywords: %s',
+      (_name, options) => {
+        const { world, shown, texts } = hiddenTexts(options);
+        expect(texts.size).toBeGreaterThan(0);
+        const leaks: string[] = [];
+        // Each distinct text is searched once (many entries share their words), and NO hidden entry may be among its results.
+        for (const [text, owners] of texts) {
+          for (const result of world.service.search(text, 1000)) {
+            if (!shown.has(result.id)) {
+              leaks.push(`"${text}" finds ${result.id} (a text of ${owners.join(', ')})`);
+            }
           }
         }
+        expect(leaks).toEqual([]);
+      },
+    );
+
+    it('are checked on thousands of texts over the contexts', () => {
+      let checked = 0;
+      for (const [, options] of worlds) {
+        TestBed.resetTestingModule();
+        checked += hiddenTexts(options).count;
       }
-    }
-    expect(checked).toBeGreaterThan(5000);
-    expect(leaks).toEqual([]);
+      expect(checked).toBeGreaterThan(5000);
+    });
   });
 
   describe('the conditions of the manual only', () => {
@@ -231,14 +251,14 @@ describe('SearchIndexService', () => {
       expect(world.service.manualEntryIds().has('users-update')).toBe(false);
     });
 
-    it('are never found, not even by their label or by the words of the page they stand for', () => {
-      const leaks: string[] = [];
-      for (const options of [
-        { role: 'PSA' },
-        { role: 'SA' },
-        { role: 'PSA', groupId: null },
-      ] as const) {
-        TestBed.resetTestingModule();
+    // One test per context, as for the hidden entries: each searches the whole index hundreds of times.
+    it.each<[string, WorldOptions]>([
+      ['PSA', { role: 'PSA' }],
+      ['SA', { role: 'SA' }],
+      ['PSA without a group', { role: 'PSA', groupId: null }],
+    ])(
+      'are never found, not even by their label or by the words of the page they stand for: %s',
+      (_name, options) => {
         const world = searchWorld(options);
         const manualIds = new Set(manualOnly.map((entry) => entry.id));
         // The words of the manual-only entries and of the pages they stand for, each searched once: none of the entries may be found.
@@ -246,22 +266,27 @@ describe('SearchIndexService', () => {
         for (const entry of manualOnly) {
           texts.add(IT.get(entry.labelKey)!);
           for (const candidate of SEARCH_ENTRIES) {
-            if (candidate.manualOnly !== true && candidate.groupPath !== undefined && candidate.groupPath === entry.groupPath) {
+            if (
+              candidate.manualOnly !== true &&
+              candidate.groupPath !== undefined &&
+              candidate.groupPath === entry.groupPath
+            ) {
               texts.add(IT.get(candidate.labelKey)!);
               candidate.keywords.forEach((keyword) => texts.add(keyword));
             }
           }
         }
+        const leaks: string[] = [];
         for (const text of texts) {
           for (const result of world.service.search(text, 1000)) {
             if (manualIds.has(result.id)) {
-              leaks.push(`${options.role}: "${text}" finds ${result.id}`);
+              leaks.push(`"${text}" finds ${result.id}`);
             }
           }
         }
-      }
-      expect(leaks).toEqual([]);
-    });
+        expect(leaks).toEqual([]);
+      },
+    );
   });
 
   it('shows nothing to a user who is not signed in', () => {

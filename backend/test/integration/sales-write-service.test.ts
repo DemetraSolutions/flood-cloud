@@ -54,6 +54,7 @@ describe('the service of the sales writes', () => {
       keyIndex: createSalesKeyIndexGuard(ctx.databases, logs.logger),
       stock: createStockService({ databases: ctx.databases, indexes: stockIndexes, now: () => NOW }),
       stockOver: (joined) => createStockService({ databases: joined, nested: true, indexes: stockIndexes, now: () => NOW }),
+      warehouseIndexes: { ensure: async () => undefined },
       loyaltyOver: (joined) => createLoyaltyService({ databases: joined, nested: true }),
       invoiceGuard: createInvoiceGuard({ rateLimiter: memoryRateLimiter(), activityLog: activity, logger: logs.logger, limits: { perMinute: 1000, perDay: 1000 } }),
       numbering: createNumberingService({ databases: ctx.databases, indexes: numberingIndexes, now: () => NOW }),
@@ -99,6 +100,33 @@ describe('the service of the sales writes', () => {
     await w.service.remove(w.context, new ObjectId((quote.result as SaleCreated).id), null);
     assert.equal(await w.stock(item), 10);
     await assert.rejects(() => w.service.get(w.context, new ObjectId((quote.result as SaleCreated).id)), { code: 'NOT_FOUND' });
+  });
+
+  it('asks for the indexes of the warehouse before every operation on a sale that exists, never for a creation, outside the transaction and without waiting for them', async () => {
+    const trail: string[] = [];
+    // The guard never answers: an operation that waited for it would never end.
+    const w = await world({
+      warehouseIndexes: { ensure: (principal, access) => (trail.push(`indexes:${String(principal === w.caller)}:${access.groupId.toHexString()}`), new Promise<void>(() => undefined)) },
+      repositoryOver: (databases) => (trail.push('transaction'), createSalesWriteRepository(databases)),
+    });
+    const asked = `indexes:true:${w.groupId.toHexString()}`;
+    const item = await w.product();
+    const created = await w.service.create(w.context, w.body(item));
+    assert.ok(!trail.includes(asked), 'a creation reads no movement of the legacy');
+    const id = new ObjectId((created.result as SaleCreated).id);
+    const operations: Array<[string, () => Promise<unknown>]> = [
+      ['amend', () => w.service.amend(w.context, id, validate(patchSaleBody, { lotteryCode: 'ABCD1234' }, '(body)'), null)],
+      ['refund', () => w.service.refund(w.context, id, validate(refundSaleBody, { timestampId: 'R-1', date: '2026-11-28T09:00:00.000Z', products: [{ index: 0, quantity: 1 }] }, '(body)'), null)],
+      ['cancel', () => w.service.cancel(w.context, id, validate(cancelSaleBody, { date: '2026-11-28T10:00:00.000Z' }, '(body)'), null)],
+      // Not an invoice: refused inside the transaction, after the indexes were asked for.
+      ['reviseInvoice', () => w.service.reviseInvoice(w.context, id, {} as never).catch(() => undefined)],
+      ['remove', () => w.service.remove(w.context, id, null).catch(() => undefined)],
+    ];
+    for (const [name, operation] of operations) {
+      trail.length = 0;
+      await operation();
+      assert.deepEqual([trail[0], trail.filter((entry) => entry === asked).length, trail.includes('transaction')], [asked, 1, true], name);
+    }
   });
 
   it('answers 503 and saves nothing when the unique index of the key could not be created', async () => {

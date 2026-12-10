@@ -9,7 +9,6 @@ import { ReferenceStore } from '../app/core/reference/reference-store';
 import { Profile } from '../app/core/session/session.types';
 import { PlacesApi } from '../app/features/places/places-api';
 import { languageName } from '../app/features/groups/languages';
-import { leaveProduct } from '../app/features/products/product-leave';
 import { ProductModel } from '../app/features/products/product-model';
 import { ProductPage } from '../app/features/products/product-page';
 import { FAMILIES, Product } from '../app/features/products/product.types';
@@ -19,6 +18,8 @@ import { emulateNativeDialog } from './dialog';
 import { errorOf, findControl } from './forms';
 import { fakeFeatureFlags } from './groups';
 import { signIn } from './session';
+import { withGroupLookups } from './reference';
+import { confirmLeaveGuard } from '../app/shared/util/leave-confirmation';
 
 export const GROUP = '665f1c2e9b1d4a0012ab34a1';
 export const ID = '665f1c2e9b1d4a0012ab3801';
@@ -288,7 +289,7 @@ export interface Options {
 export async function renderProduct(url: string, options: Options = {}) {
   emulateNativeDialog();
   const referenceStore = {
-    page: vi.fn(async (_group: string, kind: string, query: { ids?: string[] }) => {
+    page: vi.fn(withGroupLookups(async (_group: string, kind: string, query: { ids?: string[] }) => {
       if (kind === 'places') {
         if (options.placesFail) {
           throw new Error('stores down');
@@ -312,7 +313,7 @@ export async function renderProduct(url: string, options: Options = {}) {
         data: ids.filter((id) => id in source).map((id) => ({ id, name: source[id] })),
         page: { limit: 25, next: null },
       };
-    }),
+    })),
     invalidate: vi.fn(),
   };
   const placesApi = {
@@ -338,7 +339,7 @@ export async function renderProduct(url: string, options: Options = {}) {
   const page = (path: string, family?: string): Route => ({
     path,
     component: ProductPage,
-    canDeactivate: [leaveProduct],
+    canDeactivate: [confirmLeaveGuard],
     ...(family === undefined ? {} : { data: { family } }),
   });
   TestBed.configureTestingModule({

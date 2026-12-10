@@ -2,7 +2,6 @@ import type { Document, Filter, ObjectId } from 'mongodb';
 import type { Databases } from '../../db/databases.ts';
 import { LIST_MAX_TIME_MS, listPipeline, listSearch, pageOf } from '../../shared/http/list.ts';
 import type { ListPage, ListParams } from '../../shared/http/list.ts';
-import type { GroupAccess } from '../../shared/security/scope/group-access.ts';
 import { countByGroupPipeline, assertCountedGroups, countsByGroup } from '../../shared/security/scope/group-counts.ts';
 import { countMirrorByGroups } from '../../shared/security/scope/group-mirror.ts';
 import type { AuthPrincipal } from '../../shared/security/scope/principal.ts';

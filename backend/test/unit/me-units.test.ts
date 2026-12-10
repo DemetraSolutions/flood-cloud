@@ -77,6 +77,15 @@ describe('MeService: requests without a client address', () => {
 });
 
 describe('MeService: password change without a client address', () => {
+  it('refuses a wrong current password of a user with no group, and records the failed check with neither a group nor an address', async () => {
+    const record = { ...mapped(), legacyPasswordHash: legacyPasswordHash('the current passphrase', new Secret('unit-test-pepper')) };
+    const { service, activityLog } = build({ findLoginRecordById: () => Promise.resolve(record as never) });
+    const psa = principalOf('PSA');
+    await assert.rejects(service.changePassword(psa, new ObjectId(), { currentPassword: 'not the passphrase', newPassword: 'a new long passphrase' }, CLIENT), (error: unknown) => (error as { code?: string }).code === 'VALIDATION_ERROR' && JSON.stringify((error as { details?: unknown }).details) === JSON.stringify([{ field: 'currentPassword', issue: 'incorrect' }]));
+    assert.deepEqual(activityLog.entries.map((entry) => [entry.category, entry.action, entry.outcome, entry.resource?.id, 'groupId' in entry, 'ip' in entry]), [['security', 'auth.passwordCheckFailed', 'failure', psa.userId.toHexString(), false, false]]);
+    assert.equal(JSON.stringify(activityLog.entries).includes('not the passphrase'), false);
+  });
+
   it('records the change without an address and logs no revocation when nothing was revoked', async () => {
     const pepper = new Secret('unit-test-pepper');
     const record = { ...mapped(), legacyPasswordHash: legacyPasswordHash('the current passphrase', pepper) };

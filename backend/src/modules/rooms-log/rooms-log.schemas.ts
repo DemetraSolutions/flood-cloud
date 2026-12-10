@@ -29,9 +29,6 @@ export const ROOMS_LOG_OPERATIONS = Object.freeze([
   'table_reservation_delete',
 ] as const);
 
-/** An operation of the log. */
-export type RoomsLogOperation = (typeof ROOMS_LOG_OPERATIONS)[number];
-
 /**
  * What the `operation` filter accepts: the operations themselves and two pseudo-values that split `delete_product` by the state of the deleted line: `sent_delete_product` (the line had been sent to the kitchen) and
  * `notsent_delete_product` (it had not).

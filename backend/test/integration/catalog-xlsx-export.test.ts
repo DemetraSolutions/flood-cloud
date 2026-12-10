@@ -64,7 +64,8 @@ interface Table {
 
 /** The three sheets of a workbook; every cell of the file must be a text. */
 function tablesOf(bytes: Buffer): Record<'Prodotti' | 'Varianti' | 'Categorie', Table> {
-  const sheets = readXlsxSheets(bytes, ['Prodotti', 'Varianti', 'Categorie'], CATALOG_IMPORT_LIMITS);
+  // An export may hold more rows than an import accepts (the long catalog of the batches): the limits of the import, with room for the rows.
+  const sheets = readXlsxSheets(bytes, ['Prodotti', 'Varianti', 'Categorie'], { ...CATALOG_IMPORT_LIMITS, maxRows: 5000 });
   assert.deepEqual([...sheets.keys()].sort(), ['Categorie', 'Prodotti', 'Varianti']);
   const table = (name: string): Table => {
     const [head, ...data] = sheets.get(name)!.rows;
@@ -483,13 +484,14 @@ describe('catalog export: what is in the file', () => {
   });
 
   it('writes a long catalog in several batches, in the order of the names', async () => {
-    const names = Array.from({ length: 205 }, (_, index) => `P${String(index).padStart(3, '0')}`);
+    // A batch is 1000 rows: two batches and a part of the third for the products, one and a part of the second for the categories.
+    const names = Array.from({ length: 2005 }, (_, index) => `P${String(index).padStart(4, '0')}`);
     await db.products.insertMany([...names].reverse().map((name) => legacyFullProduct({ name: { it: name } })));
-    await db.categories.insertMany(Array.from({ length: 103 }, (_, index) => legacyCategory({ name: { it: `C${String(index).padStart(3, '0')}` } })));
+    await db.categories.insertMany(Array.from({ length: 1003 }, (_, index) => legacyCategory({ name: { it: `C${String(index).padStart(4, '0')}` } })));
     const { Prodotti, Categorie } = await fetchTables();
     assert.deepEqual(Prodotti.rows.map((row) => row['NOME']), names);
-    assert.equal(Categorie.rows.length, 103);
-    assert.equal(Categorie.rows[102]!['NOME'], 'C102');
+    assert.equal(Categorie.rows.length, 1003);
+    assert.equal(Categorie.rows[1002]!['NOME'], 'C1002');
   });
 });
 

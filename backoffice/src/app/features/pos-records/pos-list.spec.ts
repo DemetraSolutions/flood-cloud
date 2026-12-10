@@ -12,6 +12,7 @@ import { ReferenceApi } from '../../core/reference/reference-api';
 import { ReferenceStore } from '../../core/reference/reference-store';
 import { PosList } from './pos-list';
 import { ClosureRow, ShiftRow, WorkshiftRow } from './pos-records.types';
+import { mockReferencePages } from '../../../testing/reference';
 
 const GROUP = '665f1c2e9b1d4a0012ab34a1';
 const COMPANY = '665f1c2e9b1d4a0012ab34c1';
@@ -106,7 +107,7 @@ async function render(url = 'closures', options: Options = {}) {
   if (options.noLanguage !== true) {
     vi.spyOn(i18n, 'language').mockReturnValue('it');
   }
-  vi.spyOn(TestBed.inject(ReferenceStore), 'page').mockImplementation((_group, kind) =>
+  mockReferencePages(((_group, kind) =>
     Promise.resolve({
       data:
         kind === 'places'
@@ -119,8 +120,7 @@ async function render(url = 'closures', options: Options = {}) {
               { id: COMPANY_2, name: 'Azienda Due' },
             ],
       page: { limit: 100, next: null },
-    }),
-  );
+    })) as ReferenceStore['page']);
   const reference = TestBed.inject(ReferenceApi);
   vi.spyOn(reference, 'companyNames').mockResolvedValue({ [COMPANY]: 'Azienda Uno' });
   vi.spyOn(reference, 'placeNames').mockResolvedValue({ [BAR]: 'Bar Centrale' });

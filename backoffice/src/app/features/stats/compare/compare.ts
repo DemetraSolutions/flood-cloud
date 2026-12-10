@@ -3,7 +3,6 @@ import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, DestroyRef, inject, resource } from '@angular/core';
 import { formatDate } from '../../../core/i18n/format';
 import { I18nService } from '../../../core/i18n/i18n.service';
-import { DEFAULT_LANGUAGE } from '../../../core/i18n/language';
 import { TPipe } from '../../../core/i18n/t-pipe';
 import { ChartSeries } from '../../../shared/ui/chart/chart.types';
 import { Chart } from '../../../shared/ui/chart/chart';
@@ -232,7 +231,7 @@ export class Compare {
     if (meta === undefined) {
       return '';
     }
-    const language = this.i18n.language() ?? DEFAULT_LANGUAGE;
+    const language = this.i18n.locale();
     const range = (side: 'a' | 'b') => {
       const [from, to] = [meta[side].period.from, meta[side].period.to].map((day) =>
         formatDate(`${day}T00:00:00Z`, language, { dateStyle: 'medium', timeZone: 'UTC' }),

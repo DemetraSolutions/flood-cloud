@@ -15,8 +15,9 @@ import { ReferenceStore } from '../app/core/reference/reference-store';
 import { Profile } from '../app/core/session/session.types';
 import { DOCUMENT_KINDS, DocumentDetail } from '../app/features/documents/documents.types';
 import { DocumentEditor, PREVIEW_DEBOUNCE_MS } from '../app/features/documents/editor/document-editor';
-import { leaveDocumentEditor } from '../app/features/documents/editor/document-editor-leave';
 import { DocumentPreview, GroupTaxRate } from '../app/features/documents/editor/editor.types';
+import { mockReferencePages } from './reference';
+import { confirmLeaveGuard } from '../app/shared/util/leave-confirmation';
 
 export const GROUP = '665f1c2e9b1d4a0012ab34a1';
 export const COMPANY = '665f1c2e9b1d4a0012ab34c1';
@@ -40,8 +41,8 @@ export const TAXES: GroupTaxRate[] = [
 ];
 
 const routes: Route[] = DOCUMENT_KINDS.flatMap((kind) => [
-  { path: `groups/:groupId/documents/${kind.slug}/new`, component: DocumentEditor, data: { kind: kind.slug }, canDeactivate: [leaveDocumentEditor] },
-  { path: `groups/:groupId/documents/${kind.slug}/:documentId/edit`, component: DocumentEditor, data: { kind: kind.slug }, canDeactivate: [leaveDocumentEditor] },
+  { path: `groups/:groupId/documents/${kind.slug}/new`, component: DocumentEditor, data: { kind: kind.slug }, canDeactivate: [confirmLeaveGuard] },
+  { path: `groups/:groupId/documents/${kind.slug}/:documentId/edit`, component: DocumentEditor, data: { kind: kind.slug }, canDeactivate: [confirmLeaveGuard] },
   { path: `groups/:groupId/documents/${kind.slug}/:documentId`, children: [] },
   { path: `groups/:groupId/documents/${kind.slug}`, children: [] },
 ]);
@@ -101,7 +102,7 @@ export async function renderEditor(options: EditorOptions = {}) {
     { id: COMPANY, name: 'Azienda Uno' },
     { id: COMPANY_2, name: 'Azienda Due' },
   ];
-  vi.spyOn(TestBed.inject(ReferenceStore), 'page').mockImplementation((_group, kind) => Promise.resolve({ data: kind === 'places' ? places : companies, page: { limit: 100, next: null } }));
+  mockReferencePages(((_group, kind) => Promise.resolve({ data: kind === 'places' ? places : companies, page: { limit: 100, next: null } })) as ReferenceStore['page']);
   const lookup = vi.spyOn(TestBed.inject(ReferenceApi), 'lookup').mockResolvedValue({ data: [{ id: CONTACT, name: 'Mario Rossi' }], page: { limit: 25, next: null } });
   signIn({ role: 'SA', groupId: GROUP, permissions: options.permissions ?? EDITOR_PERMISSIONS, groupFeatures: fakeFeatureFlags(false, { warehouse: options.warehouse === true }), ...options.profile });
   const harness = await RouterTestingHarness.create();

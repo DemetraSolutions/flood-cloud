@@ -73,7 +73,12 @@ describe('the shadow mode', () => {
       clock: clock.now,
       ...overrides,
     });
-    const run = async (signal = new AbortController().signal): Promise<void> => await job.run({ epoch: 1, signal });
+    /** Runs one round; resolves whether the job reported work to the runner. */
+    const run = async (signal = new AbortController().signal): Promise<boolean> => {
+      let worked = false;
+      await job.run({ epoch: 1, signal, worked: () => void (worked = true) });
+      return worked;
+    };
     return { job, run, log, clock, reads };
   }
 
@@ -183,10 +188,10 @@ describe('the shadow mode', () => {
     await seedRecord(world, ARUBA);
     await seedRecord(world, ARUBA);
     const first = build();
-    await first.run();
+    assert.equal(await first.run(), true, 'analysed records are reported to the runner');
     assert.equal(first.reads.length, 2);
     const again = build();
-    await again.run();
+    assert.equal(await again.run(), false, 'nothing new: no work reported, the runner may back off');
     assert.deepEqual(again.reads, [], 'already reported records are not read');
     assert.equal((await reportsOf()).length, 2);
     await first.run();
@@ -339,7 +344,7 @@ describe('the shadow mode', () => {
       logger: log.logger,
       clock: Date.now,
     });
-    await vanishing.run({ epoch: 1, signal: new AbortController().signal });
+    await vanishing.run({ epoch: 1, signal: new AbortController().signal, worked: () => assert.fail('nothing was analysed') });
     assert.equal((await reportsOf()).length, 0);
     assert.ok(job.name === 'shadow' && record !== undefined);
   });

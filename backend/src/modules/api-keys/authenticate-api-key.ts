@@ -6,6 +6,7 @@ import type { Logger } from '../../shared/logging/logger.ts';
 import type { RateLimitDecision, RateLimiter } from '../../shared/security/rate-limit/rate-limiter.ts';
 import { frozenSet } from '../../shared/security/frozen.ts';
 import { safeEqual } from '../../shared/security/compare.ts';
+import { rememberGroupRead } from '../../shared/security/scope/group-read.ts';
 import { hashSecret, parseSecret } from '../../shared/security/secrets.ts';
 import type { ApiKeysRepository } from './api-keys.repository.ts';
 import type { UsageMeter } from './usage-meter.ts';
@@ -143,6 +144,8 @@ export function createAuthenticateApiKey(deps: AuthenticateApiKeyDeps): RequestH
     if (key.lastUsedAt === null || now.getTime() - key.lastUsedAt.getTime() >= LAST_USED_RESOLUTION_MS) {
       repository.touch(key.id, now, new Date(now.getTime() - LAST_USED_RESOLUTION_MS)).catch((error: unknown) => logger.error('updating the last use of a public API key failed', { errorName: error instanceof Error ? error.name : typeof error }));
     }
+    // The group was read a moment ago to authenticate the key: the group access check of this request reuses that read (for this group id only) instead of reading the document again.
+    rememberGroupRead(res, key.groupId, group.access);
     res.locals.apiKey = Object.freeze({
       kind: 'apiKey' as const,
       keyId: key.id,

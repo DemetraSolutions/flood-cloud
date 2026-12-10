@@ -30,7 +30,7 @@ describe('engine: upload (real MongoDB, fake provider)', () => {
     it('claims, validates, marks uploading, calls the provider with the account and the XML, and records the outcome', async () => {
       const rig = await setup();
       const record = await seedRecord(world, 'fake');
-      await rig.round();
+      assert.equal(await rig.round(), true, 'a claimed record is reported to the runner');
 
       assert.equal(rig.adapter.uploads.length, 1);
       const { account, file } = rig.adapter.uploads[0] as (typeof rig.adapter.uploads)[number];
@@ -62,8 +62,9 @@ describe('engine: upload (real MongoDB, fake provider)', () => {
       assert.equal(history?.released, false);
       assert.deepEqual(await world.limits.find({}).project({ _id: 1 }).sort({ _id: 1 }).toArray().then((docs) => docs.map((doc) => doc._id)), ['account:fake:upload', 'ip:fake:upload']);
       assert.equal(rig.adapter.statuses.length, 0, 'the first status check is two minutes away');
+      assert.equal(await rig.round(), false, 'a round that claims nothing reports no work: the runner may back off');
       const names = (await world.queue.indexes()).map((index) => index.name);
-      assert.ok(names.includes('einvoicingWorker_upload') && names.includes('einvoicingWorker_status'), 'the queue indexes exist once a hub is enabled');
+      assert.deepEqual(names.filter((name) => name?.startsWith('einvoicingWorker_') === true).sort(), ['einvoicingWorker_adopt', 'einvoicingWorker_status', 'einvoicingWorker_upload', 'einvoicingWorker_uploadDue'], 'the queue indexes exist once a hub is enabled');
     });
 
     it('never writes the password, the XML or a personal datum in the log', async () => {

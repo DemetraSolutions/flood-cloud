@@ -1,6 +1,6 @@
 import type { ObjectId } from 'mongodb';
 import { AppError } from '../../shared/http/errors.ts';
-import type { ErrorCode, ErrorDetail } from '../../shared/http/errors.ts';
+import type { ErrorDetail } from '../../shared/http/errors.ts';
 import type { Logger } from '../../shared/logging/logger.ts';
 import { groupAccessFor } from '../../shared/security/scope/group-access.ts';
 import type { GroupAccess } from '../../shared/security/scope/group-access.ts';

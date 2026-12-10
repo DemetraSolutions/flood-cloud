@@ -259,9 +259,9 @@
   [message]="'FIDELITY_CARDS.LEAVE.MESSAGE' | t"
   [confirmLabel]="'FIDELITY_CARDS.LEAVE.CONFIRM' | t"
   [danger]="true"
-  [open]="leaveOpen()"
-  (openChange)="onLeaveClosed()"
-  (confirmed)="onLeave()"
+  [open]="leave.open()"
+  (openChange)="leave.dismiss()"
+  (confirmed)="leave.confirm()"
 />
 <fc-confirm-dialog
   [heading]="'FIDELITY_CARDS.DELETE.TITLE' | t"

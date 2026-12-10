@@ -1,7 +1,7 @@
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { ObjectId } from 'mongodb';
+import { MongoServerError, ObjectId } from 'mongodb';
 import { TEST_PASSWORD } from '../helpers/backoffice.ts';
 import { fixtureId, legacyPermissions } from '../helpers/legacy-fixtures.ts';
 import { startMcpWorld } from '../helpers/mcp.ts';
@@ -105,6 +105,18 @@ describe('POST /v1/me/mcp-tokens', () => {
     }
     assert.deepEqual(await w.stored({ userId: { $in: others.map(([, id]) => id) } }), []);
     assert.equal(w.entries('auth.passwordCheckFailed').length >= 1, true);
+  });
+
+  it('verifies the password against the scrypt credentials of a user who has signed in: the right one creates, a wrong one is the fixed 403', async () => {
+    // The sessions of the world are stored without a login, so its users have the legacy hash alone: a real login is what writes the scrypt credentials.
+    const user = await w.newUser();
+    await w.world.office.tokens(user.name);
+    assert.match(String((await w.ctx.databases.common().collection('userCredentials').findOne({ _id: user.id }))!['passwordHash']), /^scrypt\$/);
+    const wrong = await w.create(user.id, { password: 'not the password' });
+    assert.deepEqual([wrong.status, wrong.body.error.code], [403, 'FORBIDDEN']);
+    assert.deepEqual(await w.stored({ userId: user.id }), []);
+    assert.equal((await w.create(user.id)).status, 201);
+    assert.equal((await w.stored({ userId: user.id })).length, 1);
   });
 
   it('answers 403 FEATURE_DISABLED while the policy is off, whatever the password, and nothing changes in the tokens already issued', async () => {
@@ -321,6 +333,14 @@ describe('the repository of the tokens', () => {
     await w.ctx.databases.common().collection('users').updateOne({ _id: user.id }, { $unset: { password: '' } });
     assert.equal(await users.findLegacyPasswordHash(user.id), null);
     assert.equal(await users.findLegacyPasswordHash(new ObjectId()), null);
+  });
+
+  it('lets through a failure of the write that is not a slot taken: a hash that exists is an error, not a slot to look for again', async () => {
+    const first = input(new ObjectId(), 1);
+    assert.notEqual(await repository().create(first), null);
+    const other = new ObjectId();
+    await assert.rejects(repository().create({ ...input(other, 1), hash: first.hash }), (error: unknown) => error instanceof MongoServerError && error.code === 11000 && /hash_1/.test(error.message));
+    assert.equal((await w.stored({ userId: other })).length, 0);
   });
 
   it('has the indexes of the design, with the TTL on purgeAt', async () => {

@@ -1,7 +1,7 @@
 import { I18nService } from '../../core/i18n/i18n.service';
 import { DASH, formatAmount, formatDay, formatQuantity, textOrDash } from './documents-format';
 
-const i18n = (language: string | null) => ({ language: () => language }) as unknown as I18nService;
+const i18n = (language: string | null) => ({ locale: () => language ?? 'it' }) as unknown as I18nService;
 const plain = (text: string) => text.replace(/ /g, ' ');
 
 describe('documents format', () => {

@@ -14,7 +14,7 @@ import { requireStoreGroupAccess } from '../../src/shared/security/scope/group-a
 import type { GroupAccess } from '../../src/shared/security/scope/group-access.ts';
 import type { StorePrincipal } from '../../src/shared/security/scope/principal.ts';
 import { toStoreUser } from '../../src/modules/store-context/store-context.mapper.ts';
-import { storeUsersFilter, storeUsersQuery } from '../../src/modules/store-context/store-context.users.ts';
+import { storeUsersFilter } from '../../src/modules/store-context/store-context.users.ts';
 import type { UserResponse } from '../../src/modules/users/user.types.ts';
 import { fromLegacy } from '../../src/modules/users/user.mapper.ts';
 import { createConfigurationReadAudit } from '../../src/modules/store-context/store-context.audit.ts';

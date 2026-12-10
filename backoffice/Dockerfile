@@ -8,8 +8,10 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --ignore-scripts
 COPY . .
-# `npm run build` first builds the user manual (manual/*.md -> public/manual/*.json), then the app.
+# `npm run build` first builds the user manual (manual/*.md -> public/manual/*.json), then the app;
+# `build:compress` writes the .br and .gz variants the static server serves.
 RUN npm run build \
+ && npm run build:compress \
  && rm -rf server/test
 
 # ---- runtime: dependency-free Node static server, non root ---------------

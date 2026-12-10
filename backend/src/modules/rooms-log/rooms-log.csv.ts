@@ -1,8 +1,8 @@
-import { csvCell } from '../diagnostics/diagnostics.csv.ts';
+import { csvCell } from '../../shared/http/csv.ts';
 import type { RoomsLogMoveTable, RoomsLogRow } from './rooms-log.mapper.ts';
 import type { RoomsLogExportRow } from './rooms-log.service.ts';
 
-export { CSV_BOM } from '../diagnostics/diagnostics.csv.ts';
+export { CSV_BOM } from '../../shared/http/csv.ts';
 
 /** The columns of the CSV, in order, with the headings of the legacy file. */
 export const ROOMS_LOG_CSV_COLUMNS: readonly string[] = Object.freeze(['Data', 'Azienda', 'Punto vendita', 'Operatore', 'Evento', 'Sala', 'Tavolo', 'Stato tavolo', 'Dettagli', 'Totale', 'Cliente', 'Motivazione']);

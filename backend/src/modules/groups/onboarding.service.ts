@@ -160,7 +160,7 @@ export function createOnboardingService(deps: OnboardingServiceDeps): Onboarding
   };
 
   /** The rules on the data of the form; the fiscal code the company will have (upper case for an Italian one) is the second value. */
-  const checkData = async (principal: AuthPrincipal, body: CreateGroupBody): Promise<{ readonly issues: ErrorDetail[]; readonly fiscalCode: string | null }> => {
+  const checkData = async (body: CreateGroupBody): Promise<{ readonly issues: ErrorDetail[]; readonly fiscalCode: string | null }> => {
     const issues: ErrorDetail[] = [];
     const issue = (field: string, kind: string): void => void issues.push({ field, issue: kind });
     const { company, place } = body;
@@ -209,7 +209,7 @@ export function createOnboardingService(deps: OnboardingServiceDeps): Onboarding
         throw new AppError('FORBIDDEN', { details: refused.map((field) => ({ field, issue: 'notAllowed' })) });
       }
       const dealerId = await dealerOf(principal, body);
-      const { issues, fiscalCode } = await checkData(principal, body);
+      const { issues, fiscalCode } = await checkData(body);
       if (issues.length > 0) {
         throw new AppError('VALIDATION_ERROR', { details: issues });
       }
@@ -247,7 +247,7 @@ export function createOnboardingService(deps: OnboardingServiceDeps): Onboarding
 
       // The database of the group exists now: it gets the unique index on the code of the loyalty cards the legacy gives every group.
       await repository.createCardIndex(principal, access);
-      // The collection of the sales gets the index of the purchases of a customer too (step V1), so the first read for a customer finds it.
+      // The collection of the sales gets the indexes of its reads too (the purchases of a customer, step V1, and the list), so the first read finds them.
       await repository.createSalesIndex(principal, access);
       // And the unique index of the origins of the warehouse movements (step VS1), so the first sale of the customer finds it.
       await repository.createStockIndex(principal, access);

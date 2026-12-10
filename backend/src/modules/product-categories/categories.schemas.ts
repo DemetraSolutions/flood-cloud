@@ -178,7 +178,6 @@ export const patchFields = <S extends Parameters<typeof object>[0]>(shape: S) =>
 });
 
 /** The common fields without the ones the server of a point of sale never writes: `image` and `icon` (the library of images is not its to use). Such a key is `422` `unknown` and nothing is written. */
-export const STORE_EXCLUDED_CATEGORY_FIELDS = Object.freeze(['image', 'icon'] as const);
 function storeShape() {
   const { image: _image, icon: _icon, ...rest } = commonShape();
   return rest;
@@ -193,10 +192,10 @@ export type CreateCategoryBody = Infer<typeof createCategoryBody>;
 /** Body of `PATCH /v1/groups/{groupId}/product-categories/{id}`: any of the fields, at least one (`required` on the body otherwise). */
 export const patchCategoryBody = atLeastOne(object(patchFields(commonShape())));
 
-/** Body of `POST /v1/store-context/catalog/categories`: the one of the backoffice without {@link STORE_EXCLUDED_CATEGORY_FIELDS}. */
+/** Body of `POST /v1/store-context/catalog/categories`: the one of the backoffice without `image` and `icon`. */
 export const storeCreateCategoryBody = object(createFields(storeShape())) as unknown as typeof createCategoryBody;
 
-/** Body of `PATCH /v1/store-context/catalog/categories/{id}`: the one of the backoffice without {@link STORE_EXCLUDED_CATEGORY_FIELDS}. */
+/** Body of `PATCH /v1/store-context/catalog/categories/{id}`: the one of the backoffice without `image` and `icon`. */
 export const storePatchCategoryBody = atLeastOne(object(patchFields(storeShape()))) as unknown as typeof patchCategoryBody;
 
 /** Validated body of a modification. */

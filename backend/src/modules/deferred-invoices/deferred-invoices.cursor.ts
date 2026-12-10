@@ -1,4 +1,4 @@
-import { AppError } from '../../shared/http/errors.ts';
+import { decodeCursorObject, malformedCursor } from '../../shared/http/list.ts';
 
 /** Version written in every cursor of the candidates; a cursor of another version is refused. */
 const CURSOR_VERSION = 1;
@@ -21,8 +21,6 @@ export function encodeGroupCursor(last: GroupCursor): string {
   return Buffer.from(JSON.stringify({ ver: CURSOR_VERSION, c: last.company, u: last.customer })).toString('base64url');
 }
 
-const malformed = (): AppError => new AppError('VALIDATION_ERROR', { details: [{ field: 'cursor', issue: 'format' }] });
-
 /**
  * Decodes a cursor of the candidates.
  *
@@ -31,21 +29,10 @@ const malformed = (): AppError => new AppError('VALIDATION_ERROR', { details: [{
  * @throws {AppError} `VALIDATION_ERROR` on `cursor`/`format` for anything this server did not issue: bad alphabet, bad JSON, other keys or version, an id that is not 24 lowercase hexadecimal characters.
  */
 export function decodeGroupCursor(raw: string): GroupCursor {
-  if (!/^[A-Za-z0-9_-]+$/.test(raw)) {
-    throw malformed();
-  }
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(Buffer.from(raw, 'base64url').toString('utf8'));
-  } catch {
-    throw malformed();
-  }
-  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-    throw malformed();
-  }
-  const { ver, c, u } = parsed as Record<string, unknown>;
-  if (Object.keys(parsed).sort().join() !== 'c,u,ver' || ver !== CURSOR_VERSION || typeof c !== 'string' || typeof u !== 'string' || !HEX_ID.test(c) || !HEX_ID.test(u)) {
-    throw malformed();
+  const cursor = decodeCursorObject(raw);
+  const { ver, c, u } = cursor;
+  if (Object.keys(cursor).sort().join() !== 'c,u,ver' || ver !== CURSOR_VERSION || typeof c !== 'string' || typeof u !== 'string' || !HEX_ID.test(c) || !HEX_ID.test(u)) {
+    throw malformedCursor();
   }
   return { company: c, customer: u };
 }

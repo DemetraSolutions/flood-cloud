@@ -17,6 +17,7 @@ import { apiErrorOf } from '../profile/sessions';
 import { loadSaleNames } from './sale-names';
 import { SaleView } from './sale-view';
 import { SaleDetail } from './sale.types';
+import { groupLookup } from '../../core/reference/group-lookup';
 
 /**
  * One sale of a group (`GET …/sales/{saleId}`, opened from the purchases of a contact): it reads
@@ -50,9 +51,7 @@ export class SalePage {
     url: `/v1/groups/${encodeURIComponent(this.groupId())}/sales/${encodeURIComponent(this.saleId())}`,
     ...(this.mode.active() ? { params: { nonFiscal: 'include' } } : {}),
   }));
-  private readonly currencies = httpResource<ApiData<{ code: string }[]>>(
-    () => `/v1/groups/${encodeURIComponent(this.groupId())}/lookup/currencies`,
-  );
+  private readonly currencies = groupLookup<{ code: string }>('currencies', () => this.groupId());
   /** The sale read last (of this page: another sale never stands in for it while it loads). */
   protected readonly sale = linkedSignal<SaleDetail | null, SaleDetail | null>({
     source: () => (this.read.hasValue() ? this.read.value().data : null),

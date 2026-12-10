@@ -5,7 +5,6 @@ import { ApiData } from '../../core/api/api.types';
 import { ApiError, apiErrorMessageKey } from '../../core/api/api-error';
 import { formatDate } from '../../core/i18n/format';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { DEFAULT_LANGUAGE } from '../../core/i18n/language';
 import { TPipe } from '../../core/i18n/t-pipe';
 import { SessionService } from '../../core/session/session.service';
 import { SessionInfo } from '../../core/session/session.types';
@@ -136,7 +135,7 @@ export class Sessions {
   }
 
   private date(value: string): string {
-    return formatDate(value, this.i18n.language() ?? DEFAULT_LANGUAGE, {
+    return formatDate(value, this.i18n.locale(), {
       dateStyle: 'medium',
       timeStyle: 'short',
     });

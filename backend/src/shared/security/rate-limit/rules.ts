@@ -3,6 +3,7 @@ import { clientIpKey } from '../client-ip.ts';
 import { normalizeUsername } from '../username.ts';
 import type { Config } from '../../../config.ts';
 import type { RateLimitRule } from './rate-limit.ts';
+import { STATS_UM_FAILURES_DAILY_BUCKET } from './rate-limiter.ts';
 
 /** The rate limit rules of the platform (`doc/Security-Model.md` section 7). */
 export interface RateLimitRules {
@@ -283,7 +284,7 @@ export function createRateLimitRules(config: Config): RateLimitRules {
     crmWritePerUser: Object.freeze({ bucket: 'crm-write:user', limit: CRM_WRITES_PER_MINUTE, key: perUser }),
     searchPerUser: Object.freeze({ bucket: 'search:user', limit: SEARCH_REQUESTS_PER_MINUTE, key: perUser }),
     statsUmPerUser: Object.freeze({ bucket: 'stats-um:user', limit: config.rateLimitLoginPerUsername, key: perUser }),
-    statsUmFailuresPerUserDaily: Object.freeze({ bucket: 'stats-um-fail-day:user', limit: STATS_UM_FAILURES_PER_DAY, windowSeconds: DAY_SECONDS, key: perUser }),
+    statsUmFailuresPerUserDaily: Object.freeze({ bucket: STATS_UM_FAILURES_DAILY_BUCKET, limit: STATS_UM_FAILURES_PER_DAY, windowSeconds: DAY_SECONDS, key: perUser }),
     mcpUnauthenticatedPerIp: Object.freeze({ bucket: 'auth-fail:mcp:ip', limit: config.rateLimitUnauthenticatedPerIp, key: ip }),
     mcpPerToken: Object.freeze({ bucket: 'mcp:token', limit: MCP_REQUESTS_PER_MINUTE, key: (_req: Request, res: Response) => res.locals.mcp?.tokenId.toHexString() ?? null }),
     mcpTokenCreatePerUser: Object.freeze({ bucket: 'mcp-token-create:user', limit: MCP_TOKEN_CREATIONS_PER_HOUR, windowSeconds: HOUR_SECONDS, key: perUser }),

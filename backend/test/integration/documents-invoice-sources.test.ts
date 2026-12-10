@@ -36,8 +36,6 @@ let otherCompany: ObjectId;
 let otherPlace: ObjectId;
 let caOther: ObjectId;
 let paOther: ObjectId;
-let reader: ObjectId;
-let writer: ObjectId;
 let cashStorage: ObjectId;
 let secondStorage: ObjectId;
 let productA: ObjectId;
@@ -46,8 +44,6 @@ let productZero: ObjectId;
 let productGeneric: ObjectId;
 let buyer: ObjectId;
 let publicBody: ObjectId;
-let privateBuyer: ObjectId;
-let supplier: ObjectId;
 
 const price = (listId: string, net: number, taxData: Document): Document => ({ id: `r-${listId}-${String(taxData['value'])}`, listId, currency: 'EUR', price: net, taxed: Math.round(net * (1 + (taxData['value'] as number) / 100) * 100) / 100, discount: 0, taxData, fromQt: 1 });
 const T22 = { id: 't22', value: 22, department: 1, description: null, natura: null };
@@ -62,7 +58,6 @@ const stockOf = async (productId: ObjectId, storage = cashStorage): Promise<numb
 const documents = () => db().collection('documents');
 const sales = () => db().collection('sales');
 const stored = async (id: string): Promise<Document> => (await documents().findOne({ _id: new ObjectId(id) }))!;
-const events = (mark: number) => world.office.activity.entries.slice(mark);
 
 /** A body that is valid: an invoice of a product line and a free line, to a company customer. */
 function invoiceBody(overrides: Document = {}): Document {
@@ -143,8 +138,8 @@ before(async () => {
   const writes = matrix({ documents: { r: true, w: true } });
   caOther = (await addUser(ctx, world.office, { role: 'CA', groupId: g().groupId, companyId: otherCompany, permissions: writes })).id;
   paOther = (await addUser(ctx, world.office, { role: 'PA', groupId: g().groupId, companyId: otherCompany, placeId: otherPlace, placesId: [otherPlace], permissions: writes })).id;
-  reader = (await addUser(ctx, world.office, { permissions: matrix({ documents: { r: true, w: false } }) })).id;
-  writer = (await addUser(ctx, world.office, { permissions: matrix({ documents: { r: false, w: true } }) })).id;
+  await addUser(ctx, world.office, { permissions: matrix({ documents: { r: true, w: false } }) });
+  await addUser(ctx, world.office, { permissions: matrix({ documents: { r: false, w: true } }) });
   productA = new ObjectId();
   productB = new ObjectId();
   productZero = new ObjectId();
@@ -156,8 +151,6 @@ before(async () => {
   const supplierDoc = legacyCompany({ customer: false, supplier: true });
   buyer = buyerDoc['_id'] as ObjectId;
   publicBody = publicDoc['_id'] as ObjectId;
-  privateBuyer = privateDoc['_id'] as ObjectId;
-  supplier = supplierDoc['_id'] as ObjectId;
   await db().collection('contacts').insertMany([buyerDoc, publicDoc, privateDoc, supplierDoc]);
 });
 after(async () => {

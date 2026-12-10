@@ -34,7 +34,11 @@ interface ResolvedFile {
   readonly mtimeMs: number;
 }
 
-const HASHED_ASSET = /-[A-Z0-9]{8,}\.(js|css)$/;
+/**
+ * Files the Angular builder names after a hash of their content (`main-XYTCGRRC.js`, `chunk-D-mVm7Oe.js`, `styles-6VLN6LRH.css`): the hash is eight characters of the URL-safe base64 alphabet, in either case. Anchored on the prefixes of the builder, so a
+ * plain file with a dash in its name (`email-preview.js`) is never taken for one.
+ */
+const HASHED_ASSET = /^(?:chunk|main|polyfills|styles)-[A-Za-z0-9_-]{8}\.(?:js|css)$/;
 const IMMUTABLE = 'public, max-age=31536000, immutable';
 const INDEX = 'index.html';
 

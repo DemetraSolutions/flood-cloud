@@ -100,7 +100,7 @@ describe('who reaches the dealer registry', () => {
 
   it('lets a PSA whose matrix lacks groups.w or users.w work on the registry: he holds the whole ceiling of his role (D-10)', async () => {
     const reader = await addUser(ctx, office, { role: 'PSA', groupId: null, dealerId: null, permissions: { status: false, groups: { r: true, w: false }, users: { r: true, w: false } } });
-    const asReader = (await office.tokens(reader.name)).accessToken;
+    const asReader = (await office.session(reader.name)).accessToken;
     assert.equal((await send(office, 'GET', '/dealers', asReader)).status, 200);
     assert.equal((await send(office, 'PATCH', `/dealers/${hex(new ObjectId())}`, asReader, { businessName: 'X' })).status, 404);
     assert.equal((await send(office, 'POST', '/dealers', asReader, body())).status, 201);

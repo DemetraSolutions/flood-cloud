@@ -1,9 +1,8 @@
-import { isDeepStrictEqual } from 'node:util';
 import type { Db, ObjectId } from 'mongodb';
 import type { Databases } from '../../db/databases.ts';
 import type { Logger } from '../../shared/logging/logger.ts';
-import { groupDatabaseFor } from '../../shared/security/scope/group-access.ts';
 import type { GroupAccess } from '../../shared/security/scope/group-access.ts';
+import { createKeyIndexGuard, hasUniqueKeyIndex, indexFailureFields, isIndexAlreadyThere } from '../../shared/security/scope/key-index-guard.ts';
 import type { ScopeHolder } from '../../shared/security/scope/principal.ts';
 
 /**
@@ -19,19 +18,12 @@ export const TABLE_STATES_KEY_INDEX = Object.freeze({
 /** The supporting index of the reads and deletions of the bills of a point of sale and a table (not unique: the legacy may hold several bills of a table). */
 export const TABLE_STATES_PLACE_INDEX = Object.freeze({ key: Object.freeze({ placeId: 1 as const, 'table.originalTable.id': 1 as const }), options: Object.freeze({ name: 'placeId_1_table.originalTable.id_1' }) });
 
-/** The `codeName` of the answers that say the index is, or is being, there already: they are not a failure. */
-const ALREADY_THERE: readonly string[] = ['IndexBuildAlreadyInProgress', 'IndexOptionsConflict', 'IndexKeySpecsConflict'];
-
 /** The shortest time before a failed creation of the indexes is tried again (a failure is not repeated on every write). */
 export const TABLE_STATES_INDEX_RETRY_MS = 10 * 60 * 1000;
 
-/** Whether the partial filter is the one of the index: `{ 'floodCloud.key': { $type: 'string' } }`, with the type as the name or as the number (2) the server may give back. */
-const isKeyFilter = (filter: unknown): boolean => [{ 'floodCloud.key': { $type: 'string' } }, { 'floodCloud.key': { $type: 2 } }].some((expected) => isDeepStrictEqual(filter, expected));
-
 /** Whether the unique index of the key is really there as it must be: the right name, on the key `floodCloud.key`, unique and partial on the text keys (an index with the right name that is something else, left by someone else, would not make a write a replacement). */
 async function uniquenessIsThere(db: Db, groupId: ObjectId, logger: Logger): Promise<boolean> {
-  const found = (await db.collection('rooms').listIndexes().toArray()).find((index) => index['name'] === TABLE_STATES_KEY_INDEX.options.name);
-  if (found?.['unique'] === true && isDeepStrictEqual(found['key'], TABLE_STATES_KEY_INDEX.key) && isKeyFilter(found['partialFilterExpression'])) {
+  if (await hasUniqueKeyIndex(db.collection('rooms'), TABLE_STATES_KEY_INDEX.options.name)) {
     return true;
   }
   logger.error('the unique index of the state of the tables is not there as it must be', { groupId: groupId.toHexString() });
@@ -53,9 +45,8 @@ export async function createTableStatesIndexes(db: Db, groupId: ObjectId, logger
     await db.collection('rooms').createIndex({ ...TABLE_STATES_PLACE_INDEX.key }, { name: TABLE_STATES_PLACE_INDEX.options.name });
     return await uniquenessIsThere(db, groupId, logger);
   } catch (error) {
-    const failure = error as { readonly name?: unknown; readonly code?: unknown; readonly codeName?: unknown };
-    const fields = { groupId: groupId.toHexString(), errorName: String(failure.name), errorCode: typeof failure.code === 'number' ? failure.code : null };
-    if (typeof failure.codeName === 'string' && ALREADY_THERE.includes(failure.codeName)) {
+    const fields = indexFailureFields(error, groupId);
+    if (isIndexAlreadyThere(error)) {
       logger.info('the unique index of the state of the tables exists already or is being built', fields);
       return uniquenessIsThere(db, groupId, logger);
     }
@@ -81,29 +72,12 @@ export interface TableStatesIndexGuard {
  * @param now Clock in epoch milliseconds (tests move it).
  */
 export function createTableStatesIndexGuard(databases: Databases, logger: Logger, now: () => number = Date.now): TableStatesIndexGuard {
-  const checked = new Map<string, { done: Promise<boolean>; retryAt: number | null }>();
-  return {
-    ensure: (principal, access) => {
-      const key = access.groupId.toHexString();
-      const known = checked.get(key);
-      if (known !== undefined && (known.retryAt === null || now() < known.retryAt)) {
-        return known.done;
-      }
-      const entry: { done: Promise<boolean>; retryAt: number | null } = { done: Promise.resolve(false), retryAt: null };
-      entry.done = createTableStatesIndexes(groupDatabaseFor(principal, access, databases), access.groupId, logger).then(
-        (created) => {
-          entry.retryAt = created ? null : now() + TABLE_STATES_INDEX_RETRY_MS;
-          return created;
-        },
-        // A failure the creation could not absorb (the listing of the indexes after a conflict) is a failure like the others: logged without the server's message, tried again after the pause. Never a rejection: a rejected promise kept here would refuse every write of the group until a restart.
-        (error: unknown) => {
-          logger.error('checking the indexes of the state of the tables failed', { groupId: key, errorName: String((error as { readonly name?: unknown } | null)?.name) });
-          entry.retryAt = now() + TABLE_STATES_INDEX_RETRY_MS;
-          return false;
-        },
-      );
-      checked.set(key, entry);
-      return entry.done;
-    },
-  };
+  return createKeyIndexGuard({
+    databases,
+    now,
+    retryMs: TABLE_STATES_INDEX_RETRY_MS,
+    create: (db, groupId) => createTableStatesIndexes(db, groupId, logger),
+    // A failure the creation could not absorb (the listing of the indexes after a conflict) is a failure like the others: logged without the server's message, tried again after the pause.
+    failed: (error, groupId) => logger.error('checking the indexes of the state of the tables failed', { groupId: groupId.toHexString(), errorName: String((error as { readonly name?: unknown } | null)?.name) }),
+  });
 }

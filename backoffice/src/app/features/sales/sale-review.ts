@@ -1,7 +1,6 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, inject, input } from '@angular/core';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { DEFAULT_LANGUAGE } from '../../core/i18n/language';
 import { TPipe } from '../../core/i18n/t-pipe';
 import { DataTable } from '../../shared/ui/data-table/data-table';
 import { TableColumn } from '../../shared/ui/data-table/data-table.types';
@@ -74,7 +73,6 @@ export class SaleReview {
   /** Currency of the amounts. */
   readonly currency = input.required<string>();
 
-  private readonly language = computed(() => this.i18n.language() ?? DEFAULT_LANGUAGE);
 
   protected readonly check = computed<CheckView | null>(() => {
     const check = this.sale().serverCheck;
@@ -198,10 +196,10 @@ export class SaleReview {
 
   /** An amount formatted, `null` when it is not available. */
   private amount(value: number | null): string | null {
-    return value === null ? null : moneyText(this.language(), this.currency(), value);
+    return value === null ? null : moneyText(this.i18n.locale(), this.currency(), value);
   }
 
   private dateTime(date: string | null): string {
-    return dateTimeText(this.language(), date);
+    return dateTimeText(this.i18n.locale(), date);
   }
 }

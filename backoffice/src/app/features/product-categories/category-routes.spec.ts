@@ -5,8 +5,8 @@ import { fakeFeatureFlags } from '../../../testing/groups';
 import { signIn } from '../../../testing/session';
 import { routes } from '../../app.routes';
 import { CategoryList } from './category-list';
-import { leaveCategory } from './category-leave';
 import { CategoryPage } from './category-page';
+import { confirmLeaveGuard } from '../../shared/util/leave-confirmation';
 
 const GROUP = '665f1c2e9b1d4a0012ab34a2';
 const LIST = 'groups/:groupId/product-categories';
@@ -58,8 +58,8 @@ describe('product category routes', () => {
   });
 
   it('asks to confirm leaving the form, not the list', () => {
-    expect(route(CREATE).canDeactivate).toEqual([leaveCategory]);
-    expect(route(EDIT).canDeactivate).toEqual([leaveCategory]);
+    expect(route(CREATE).canDeactivate).toEqual([confirmLeaveGuard]);
+    expect(route(EDIT).canDeactivate).toEqual([confirmLeaveGuard]);
     expect(route(LIST).canDeactivate).toBeUndefined();
   });
 

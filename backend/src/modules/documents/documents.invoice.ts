@@ -5,7 +5,7 @@ import { AppError } from '../../shared/http/errors.ts';
 import type { ErrorDetail } from '../../shared/http/errors.ts';
 import { round2 } from '../loyalty/loyalty.compute.ts';
 import type { CreateSaleBody, LooseObject } from '../sales/sales.write.schemas.ts';
-import type { CalcLine, CalcProblem, CalcTotals } from './documents.calc.ts';
+import type { CalcLine, CalcTotals } from './documents.calc.ts';
 import type { PreparedDocument, PreparedInvoice } from './documents.prepare.ts';
 import type { InvoiceSources } from './documents.sources.service.ts';
 import type { DocumentBody, InvoiceDocumentType } from './documents.write.schemas.ts';

@@ -6,6 +6,7 @@ import type { EngineContext } from '../../src/engine/context.ts';
 import { rotate } from '../../src/engine/context.ts';
 import type { Limiters } from '../../src/limits/limiters.ts';
 import type { ProviderAdapter } from '../../src/providers/types.ts';
+import type { Job } from '../../src/runner.ts';
 import { createFakeAdapter, createLogSink, T0 } from '../helpers/world.ts';
 
 /** A context made of stubs that record what the preparation job does. */
@@ -39,8 +40,8 @@ function stubContext(options: { hubs?: string[]; adapters?: Map<string, Provider
   return { context, calls, log, advance: (ms: number) => void (now += ms) };
 }
 
-const run = async (job: { run(context: { epoch: number; signal: AbortSignal }): Promise<void> }, epoch = 1): Promise<void> => {
-  await job.run({ epoch, signal: new AbortController().signal });
+const run = async (job: Job, epoch = 1): Promise<void> => {
+  await job.run({ epoch, signal: new AbortController().signal, worked: () => undefined });
 };
 
 describe('rotate', () => {

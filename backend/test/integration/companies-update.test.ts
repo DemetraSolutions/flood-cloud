@@ -4,7 +4,7 @@ import { Double, Int32, ObjectId } from 'mongodb';
 import type { Document } from 'mongodb';
 import { expectedCopy, sameDocument } from '../../src/shared/legacy-write/copy-rule.ts';
 import { versionOf } from '../../src/shared/legacy-write/version.ts';
-import { IBAN, VAT } from '../helpers/company-fixtures.ts';
+import { IBAN } from '../helpers/company-fixtures.ts';
 import { startCompaniesWorld } from '../helpers/companies.ts';
 import type { CompaniesWorld } from '../helpers/companies.ts';
 import { fixtureId } from '../helpers/legacy-fixtures.ts';

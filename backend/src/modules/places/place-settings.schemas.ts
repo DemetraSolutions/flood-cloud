@@ -100,7 +100,7 @@ function kindSchema(field: SettingField): Schema<unknown> {
     case 'secret':
       // A credential: absent keeps it, `null` or `''` clears it, a text sets it (in the form the provider gives it).
       // Not trimmed: a credential is never changed silently, one with spaces at the ends is refused by the pattern.
-      return optional(emptyAsNull(nullable(string({ max: kind.max, ...(kind.pattern === undefined ? {} : { pattern: kind.pattern }) }))));
+      return optional(emptyAsNull(nullable(string({ max: kind.max, pattern: kind.pattern }))));
     case 'secretFlag':
       // The flag a response carries: a request may send it back, it is ignored.
       return optional(boolean());

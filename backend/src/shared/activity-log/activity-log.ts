@@ -1,4 +1,4 @@
-import { ObjectId } from 'mongodb';
+import { MongoBulkWriteError, ObjectId } from 'mongodb';
 import type { Databases } from '../../db/databases.ts';
 import { isPersonalDataKey, isSecretKey, redact } from '../logging/logger.ts';
 import type { Logger } from '../logging/logger.ts';
@@ -89,6 +89,36 @@ export interface ActivityLog {
    * @param entry What happened.
    */
   record(entry: ActivityEntry): Promise<void>;
+  /**
+   * Validates, redacts and stores many entries with one write per block of {@link ACTIVITY_WRITE_BLOCK} (an unordered `insertMany`) instead of one write per entry: what an import of a workbook uses for the changes of its rows. Each entry
+   * is treated exactly as {@link ActivityLog.record} treats it: the same stored document, in the same order; a malformed one is logged as `activity log entry rejected` and left out; one that could not be written is logged as
+   * `activity log write failed` with its redacted document, and the others of the block are written all the same. It never rejects.
+   *
+   * It is optional so that a log that only knows how to record one entry (a wrapper, a test double) stays a valid log: callers go through {@link recordEntries}, which falls back to {@link ActivityLog.record}.
+   *
+   * @param entries What happened, in order.
+   */
+  recordMany?(entries: readonly ActivityEntry[]): Promise<void>;
+}
+
+/** Entries one `insertMany` of {@link ActivityLog.recordMany} writes. */
+export const ACTIVITY_WRITE_BLOCK = 500;
+
+/**
+ * Records many entries with the fewest writes the log can do: one per block when it has {@link ActivityLog.recordMany}, one per entry (in order, each awaited) otherwise.
+ *
+ * @param log The activity log.
+ * @param entries What happened, in order; none is nothing to do.
+ * @returns When every entry was handed to the log (which never rejects by contract; a log that does reject makes this reject, as a loop over `record` would).
+ */
+export async function recordEntries(log: ActivityLog, entries: readonly ActivityEntry[]): Promise<void> {
+  if (log.recordMany !== undefined) {
+    await log.recordMany(entries);
+    return;
+  }
+  for (const entry of entries) {
+    await log.record(entry);
+  }
 }
 
 /** Collaborators of {@link createActivityLog}. */
@@ -273,24 +303,55 @@ function loggable(document: ActivityLogDocument): Record<string, unknown> {
  */
 export function createActivityLog(deps: ActivityLogDeps): ActivityLog {
   const now = deps.now ?? Date.now;
+  /** The document of an entry, or `null` after logging why a malformed entry was rejected. */
+  const documentOf = (entry: ActivityEntry): ActivityLogDocument | null => {
+    try {
+      const days = entry.category === 'error' ? deps.errorRetentionDays : deps.retentionDays;
+      return buildActivityDocument(entry, new Date(now()), days);
+    } catch (error) {
+      deps.logger.error('activity log entry rejected', {
+        action: String(entry.action),
+        category: String(entry.category),
+        reason: error instanceof Error ? error.message : 'unknown',
+      });
+      return null;
+    }
+  };
   return {
     record: async (entry) => {
-      let document: ActivityLogDocument;
-      try {
-        const days = entry.category === 'error' ? deps.errorRetentionDays : deps.retentionDays;
-        document = buildActivityDocument(entry, new Date(now()), days);
-      } catch (error) {
-        deps.logger.error('activity log entry rejected', {
-          action: String(entry.action),
-          category: String(entry.category),
-          reason: error instanceof Error ? error.message : 'unknown',
-        });
+      const document = documentOf(entry);
+      if (document === null) {
         return;
       }
       try {
         await deps.databases.common().collection<ActivityLogDocument>('activityEvents').insertOne(document);
       } catch (error) {
         deps.logger.error('activity log write failed', { entry: loggable(document), error });
+      }
+    },
+
+    recordMany: async (entries) => {
+      const documents = entries.flatMap((entry) => {
+        const document = documentOf(entry);
+        return document === null ? [] : [document];
+      });
+      for (let start = 0; start < documents.length; start += ACTIVITY_WRITE_BLOCK) {
+        const block = documents.slice(start, start + ACTIVITY_WRITE_BLOCK);
+        try {
+          await deps.databases.common().collection<ActivityLogDocument>('activityEvents').insertMany(block, { ordered: false });
+        } catch (error) {
+          // An unordered write goes on after a document that fails: the server names the ones it refused, and only those were not written. Any other failure (the connection, the whole command) leaves the block unwritten as far as it is known.
+          const refused = error instanceof MongoBulkWriteError ? [error.writeErrors].flat() : [];
+          if (refused.length > 0) {
+            for (const failure of refused) {
+              deps.logger.error('activity log write failed', { entry: loggable(block[failure.index]!), error: failure });
+            }
+          } else {
+            for (const document of block) {
+              deps.logger.error('activity log write failed', { entry: loggable(document), error });
+            }
+          }
+        }
       }
     },
   };

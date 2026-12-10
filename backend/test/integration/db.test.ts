@@ -96,6 +96,17 @@ describe('ensureIndexes (real MongoDB)', () => {
     assert.deepEqual((await things.indexes()).map((index) => index.name).sort(), ['_id_', 'a_1_b_1']);
   });
 
+  it('lists the indexes of a collection only when it declares obsolete ones', async () => {
+    const calls: string[] = [];
+    const collection = (name: string) => ({ createIndexes: async () => void calls.push(`create ${name}`), indexes: async () => (calls.push(`list ${name}`), []) });
+    const registry: CollectionRegistry = {
+      common: { plain: { ownership: 'new', indexes: [{ name: 'a_1', key: { a: 1 } }] }, empty: { ownership: 'new', indexes: [{ name: 'a_1', key: { a: 1 } }], obsoleteIndexes: [] }, cleaned: { ownership: 'new', indexes: [{ name: 'a_1', key: { a: 1 } }], obsoleteIndexes: ['b_1'] } },
+      group: {},
+    };
+    await ensureIndexes({ common: () => ({ collection }) } as never, registry);
+    assert.deepEqual(calls, ['create plain', 'create empty', 'create cleaned', 'list cleaned']);
+  });
+
   it('refuses a registry that breaks the coexistence rules, before touching the database', async () => {
     const legacyUnique: CollectionRegistry = {
       common: { legacyProbe: { ownership: 'legacy-read', indexes: [{ name: 'u', key: { userName: 1 }, unique: true }] } },

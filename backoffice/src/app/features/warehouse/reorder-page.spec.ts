@@ -11,6 +11,7 @@ import { ReorderApi } from './reorder-api';
 import { ReorderPage } from './reorder-page';
 import { ReorderRow } from './reorder.types';
 import { WarehouseApi } from './warehouse-api';
+import { ListNavigation } from '../../shared/util/list-navigation';
 
 const GROUP = '665f1c2e9b1d4a0012ab34a1';
 const PLACE = '665f1c2e9b1d4a0012ab3a01';
@@ -314,9 +315,10 @@ describe('ReorderPage', () => {
       call('onCategory', null);
       call('onLimit', 100);
       expect(navigate).toHaveBeenLastCalledWith([], expect.objectContaining({ queryParams: { limit: '100', cursor: null } }));
-      call('onNext', 'n2');
+      const listNav = page['listNav'] as unknown as ListNavigation;
+      listNav.next('n2');
       expect(navigate).toHaveBeenLastCalledWith([], expect.objectContaining({ queryParams: { cursor: 'n2' } }));
-      call('onPrevious');
+      listNav.previous();
       expect(navigate).toHaveBeenLastCalledWith([], expect.objectContaining({ queryParams: { cursor: null } }));
     });
 

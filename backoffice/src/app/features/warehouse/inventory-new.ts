@@ -25,6 +25,7 @@ import { inventoryRoute, MAX_INVENTORY_CATEGORIES } from './inventory.types';
 import { StorageSelect } from './storage-select';
 import { SubmitRun } from './movement-submit';
 import { WarehouseApi } from './warehouse-api';
+import { createLeaveConfirmation } from '../../shared/util/leave-confirmation';
 
 /** Longest name and note of a session, as the server accepts them. */
 export const NAME_MAX = 120;
@@ -106,8 +107,7 @@ export class InventoryNew {
 
   // ---- Leaving with what was typed ---------------------------------------------------------------
 
-  protected readonly leaveOpen = signal(false);
-  private pendingLeave: ((leave: boolean) => void) | null = null;
+  protected readonly leave = createLeaveConfirmation();
   private readonly unsaved = computed(() => {
     const model = this.model();
     return model.name.trim() !== '' || model.note.trim() !== '' || model.blind || this.categories().length > 0;
@@ -123,25 +123,7 @@ export class InventoryNew {
     if (this.saved || !this.unsaved()) {
       return true;
     }
-    this.leaveOpen.set(true);
-    return new Promise<boolean>((resolve) => {
-      this.pendingLeave = resolve;
-    });
-  }
-
-  protected onLeave(): void {
-    this.settle(true);
-    this.leaveOpen.set(false);
-  }
-
-  protected onLeaveClosed(): void {
-    this.leaveOpen.set(false);
-    this.settle(false);
-  }
-
-  private settle(leave: boolean): void {
-    this.pendingLeave?.(leave);
-    this.pendingLeave = null;
+    return this.leave.ask();
   }
 
   // ---- What the user changes -----------------------------------------------------------------------

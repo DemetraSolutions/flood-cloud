@@ -1,8 +1,8 @@
 import type { Db, ObjectId } from 'mongodb';
 import type { Databases } from '../../db/databases.ts';
 import type { Logger } from '../../shared/logging/logger.ts';
-import { groupDatabaseFor } from '../../shared/security/scope/group-access.ts';
 import type { GroupAccess } from '../../shared/security/scope/group-access.ts';
+import { createKeyIndexGuard, indexFailureFields, isIndexAlreadyThere } from '../../shared/security/scope/key-index-guard.ts';
 import type { ScopeHolder } from '../../shared/security/scope/principal.ts';
 
 /**
@@ -20,9 +20,6 @@ export const SALES_TIMESTAMP_INDEX = Object.freeze({ key: Object.freeze({ timest
 
 /** The unique index of the key of the tombstones of deleted sales (a collection of this backend). */
 export const SALES_TOMBSTONE_INDEX = Object.freeze({ key: Object.freeze({ key: 1 as const }), options: Object.freeze({ name: 'key_1' }) });
-
-/** The `codeName` of the answers that say the index is, or is being, there already: they are not a failure. */
-const ALREADY_THERE: readonly string[] = ['IndexBuildAlreadyInProgress', 'IndexOptionsConflict', 'IndexKeySpecsConflict'];
 
 /** The shortest time before a failed creation of the index is tried again (a failure is not repeated on every write). */
 export const SALES_KEY_INDEX_RETRY_MS = 10 * 60 * 1000;
@@ -56,9 +53,8 @@ export async function createSalesKeyIndex(db: Db, groupId: ObjectId, logger: Log
     await db.collection('sales_tombstones').createIndex({ ...SALES_TOMBSTONE_INDEX.key }, { name: SALES_TOMBSTONE_INDEX.options.name, unique: true });
     return await uniquenessIsThere(db, groupId, logger);
   } catch (error) {
-    const failure = error as { readonly name?: unknown; readonly code?: unknown; readonly codeName?: unknown };
-    const fields = { groupId: groupId.toHexString(), errorName: String(failure.name), errorCode: typeof failure.code === 'number' ? failure.code : null };
-    if (typeof failure.codeName === 'string' && ALREADY_THERE.includes(failure.codeName)) {
+    const fields = indexFailureFields(error, groupId);
+    if (isIndexAlreadyThere(error)) {
       logger.info('the unique index on the key of the sales exists already or is being built', fields);
       return uniquenessIsThere(db, groupId, logger);
     }
@@ -84,29 +80,12 @@ export interface SalesKeyIndexGuard {
  * @param now Clock in epoch milliseconds (tests move it).
  */
 export function createSalesKeyIndexGuard(databases: Databases, logger: Logger, now: () => number = Date.now): SalesKeyIndexGuard {
-  const checked = new Map<string, { done: Promise<boolean>; retryAt: number | null }>();
-  return {
-    ensure: (principal, access) => {
-      const key = access.groupId.toHexString();
-      const known = checked.get(key);
-      if (known !== undefined && (known.retryAt === null || now() < known.retryAt)) {
-        return known.done;
-      }
-      const entry: { done: Promise<boolean>; retryAt: number | null } = { done: Promise.resolve(false), retryAt: null };
-      entry.done = createSalesKeyIndex(groupDatabaseFor(principal, access, databases), access.groupId, logger).then(
-        (created) => {
-          entry.retryAt = created ? null : now() + SALES_KEY_INDEX_RETRY_MS;
-          return created;
-        },
-        // A failure the creation could not absorb (the listing of the indexes after a conflict) is a failure like the others: logged without the server's message, tried again after the pause. Never a rejection: a rejected promise kept here would refuse every write of the group until a restart.
-        (error: unknown) => {
-          logger.error('checking the unique indexes of the sales failed', { groupId: key, errorName: String((error as { readonly name?: unknown } | null)?.name) });
-          entry.retryAt = now() + SALES_KEY_INDEX_RETRY_MS;
-          return false;
-        },
-      );
-      checked.set(key, entry);
-      return entry.done;
-    },
-  };
+  return createKeyIndexGuard({
+    databases,
+    now,
+    retryMs: SALES_KEY_INDEX_RETRY_MS,
+    create: (db, groupId) => createSalesKeyIndex(db, groupId, logger),
+    // A failure the creation could not absorb (the listing of the indexes after a conflict) is a failure like the others: logged without the server's message, tried again after the pause.
+    failed: (error, groupId) => logger.error('checking the unique indexes of the sales failed', { groupId: groupId.toHexString(), errorName: String((error as { readonly name?: unknown } | null)?.name) }),
+  });
 }

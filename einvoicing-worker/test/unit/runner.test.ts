@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { Lease } from '../../src/lease.ts';
 import type { LogFields, Logger } from '../../src/logger.ts';
-import { createRunner } from '../../src/runner.ts';
+import { createRunner, IDLE_MAX_INTERVAL_MS } from '../../src/runner.ts';
 import type { Job, JobContext } from '../../src/runner.ts';
 
 const TTL = 30_000;
@@ -14,7 +14,7 @@ interface Entry {
   readonly fields: LogFields | undefined;
 }
 
-function setup(options: { jobs?: readonly Job[]; lease?: Partial<Lease>; sleep?: (ms: number, signal?: AbortSignal) => Promise<void> } = {}) {
+function setup(options: { jobs?: readonly Job[]; lease?: Partial<Lease>; sleep?: (ms: number, signal?: AbortSignal) => Promise<void>; intervalMs?: number; staleMs?: number } = {}) {
   const clock = { now: 1_000_000 };
   const log: Entry[] = [];
   const logger: Logger = {
@@ -53,10 +53,10 @@ function setup(options: { jobs?: readonly Job[]; lease?: Partial<Lease>; sleep?:
     clock: () => clock.now,
     sleep: options.sleep ?? waitForAbort,
     logger,
-    intervalMs: 5_000,
+    intervalMs: options.intervalMs ?? 5_000,
     leaseRenewMs: RENEW,
     leaseTtlMs: TTL,
-    staleMs: 60_000,
+    staleMs: options.staleMs ?? 60_000,
   });
   return { runner, clock, log, calls, lease };
 }
@@ -215,6 +215,123 @@ describe('runner jobs loop', () => {
     assert.equal(runner.isAlive(), false);
     await runner.jobsStep();
     assert.equal(runner.isAlive(), true);
+  });
+});
+
+describe('runner idle backoff', () => {
+  /** A job that reports work, fails or stays idle as told. */
+  const scripted = () => {
+    const next = { mode: 'idle' as 'idle' | 'work' | 'fail' };
+    const job: Job = {
+      name: 'scripted',
+      run: async (ctx) => {
+        if (next.mode === 'work') {
+          ctx.worked();
+          ctx.worked();
+        }
+        if (next.mode === 'fail') {
+          throw new Error('boom');
+        }
+      },
+    };
+    return { next, job };
+  };
+
+  it('doubles the pause after every idle round up to the ceiling and resets it on the first round that works', async () => {
+    const { next, job } = scripted();
+    const { runner } = setup({ jobs: [job], staleMs: 180_000 });
+    assert.equal(runner.jobsPauseMs(), 5_000);
+    await runner.leaseStep();
+    const pauses: number[] = [];
+    for (let i = 0; i < 5; i += 1) {
+      await runner.jobsStep();
+      pauses.push(runner.jobsPauseMs());
+    }
+    assert.deepEqual(pauses, [10_000, 20_000, IDLE_MAX_INTERVAL_MS, IDLE_MAX_INTERVAL_MS, IDLE_MAX_INTERVAL_MS]);
+    assert.equal(IDLE_MAX_INTERVAL_MS, 30_000);
+    next.mode = 'work';
+    await runner.jobsStep();
+    assert.equal(runner.jobsPauseMs(), 5_000, 'work brings the base interval back');
+    next.mode = 'idle';
+    await runner.jobsStep();
+    assert.equal(runner.jobsPauseMs(), 10_000, 'and the backoff starts over');
+  });
+
+  it('keeps the base interval after a failed job and in standby', async () => {
+    const { next, job } = scripted();
+    let renewed = true;
+    const { runner } = setup({ jobs: [job], lease: { renew: async () => renewed }, staleMs: 180_000 });
+    await runner.jobsStep();
+    await runner.jobsStep();
+    assert.equal(runner.jobsPauseMs(), 5_000, 'standby rounds never back off');
+    await runner.leaseStep();
+    await runner.jobsStep();
+    await runner.jobsStep();
+    assert.equal(runner.jobsPauseMs(), 20_000);
+    next.mode = 'fail';
+    await runner.jobsStep();
+    assert.equal(runner.jobsPauseMs(), 5_000, 'a failure is retried at the base interval');
+    next.mode = 'idle';
+    await runner.jobsStep();
+    assert.equal(runner.jobsPauseMs(), 10_000);
+    renewed = false;
+    await runner.leaseStep();
+    await runner.jobsStep();
+    assert.equal(runner.jobsPauseMs(), 5_000, 'losing the lease resets the pause');
+  });
+
+  it('never pauses longer than a quarter of the liveness window, nor shorter than the configured interval', async () => {
+    const tight = setup({ jobs: [], staleMs: 60_000 });
+    await tight.runner.leaseStep();
+    for (let i = 0; i < 4; i += 1) {
+      await tight.runner.jobsStep();
+    }
+    assert.equal(tight.runner.jobsPauseMs(), 15_000, 'staleMs / 4');
+    const slow = setup({ jobs: [], intervalMs: 45_000, staleMs: 180_000 });
+    await slow.runner.leaseStep();
+    await slow.runner.jobsStep();
+    await slow.runner.jobsStep();
+    assert.equal(slow.runner.jobsPauseMs(), 45_000, 'an interval above the ceiling is used as it is');
+    const narrow = setup({ jobs: [], intervalMs: 5_000, staleMs: 6_000 });
+    await narrow.runner.leaseStep();
+    await narrow.runner.jobsStep();
+    assert.equal(narrow.runner.jobsPauseMs(), 5_000, 'a window too small for any backoff leaves the interval alone');
+  });
+
+  it('sleeps the backed-off pause in the loop, still woken at once by the shutdown', async () => {
+    const slept: number[] = [];
+    let wake: (() => void) | undefined;
+    const { runner, calls, clock } = setup({
+      jobs: [],
+      intervalMs: 4_000,
+      staleMs: 180_000,
+      sleep: (ms, signal) =>
+        new Promise((resolve) => {
+          if (ms === RENEW) {
+            // The lease loop (no pause of the jobs loop is 10 seconds here): park it until the shutdown.
+            wake = resolve;
+            signal?.addEventListener('abort', () => resolve(), { once: true });
+            return;
+          }
+          slept.push(ms);
+          if (slept.length < 4) {
+            clock.now += ms;
+            resolve();
+            return;
+          }
+          signal?.addEventListener('abort', () => resolve(), { once: true });
+        }),
+    });
+    runner.start();
+    for (let i = 0; i < 20 && slept.length < 4; i += 1) {
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    // The first round ran in standby (the lease loop had not acquired yet): base interval, then the backoff.
+    assert.deepEqual(slept, [4_000, 8_000, 16_000, 30_000]);
+    assert.equal(runner.isAlive(), true, 'the heartbeat stays well inside the liveness window');
+    await runner.stop(1000);
+    assert.equal(calls.at(-1), 'release');
+    wake?.();
   });
 });
 

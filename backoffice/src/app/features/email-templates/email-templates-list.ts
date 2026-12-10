@@ -1,12 +1,11 @@
 import { httpResource } from '@angular/common/http';
 import { Component, computed, inject, input, linkedSignal, signal } from '@angular/core';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { RouterLink } from '@angular/router';
 import { ApiPage } from '../../core/api/api.types';
 import { ApiError, apiErrorMessageKey } from '../../core/api/api-error';
 import { Can } from '../../core/auth/can';
 import { formatDate } from '../../core/i18n/format';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { DEFAULT_LANGUAGE } from '../../core/i18n/language';
 import { TPipe } from '../../core/i18n/t-pipe';
 import { ReferenceStore } from '../../core/reference/reference-store';
 import { Button } from '../../shared/ui/button/button';
@@ -24,6 +23,7 @@ import { failureMessage } from '../../shared/forms/form-errors';
 import { apiErrorOf } from '../profile/sessions';
 import { EmailTemplatesApi } from './email-templates-api';
 import { EmailTemplateSummary, templateRoute } from './email-template.types';
+import { createListNavigation, sortParam, tableSortOf } from '../../shared/util/list-navigation';
 
 const PAGE_SIZES = [10, 25, 50, 100];
 const DEFAULT_LIMIT = 25;
@@ -61,8 +61,6 @@ interface Blocked {
   styleUrl: './email-templates-list.css',
 })
 export class EmailTemplatesList {
-  private readonly router = inject(Router);
-  private readonly route = inject(ActivatedRoute);
   private readonly api = inject(EmailTemplatesApi);
   private readonly store = inject(ReferenceStore);
   private readonly toast = inject(ToastService);
@@ -80,18 +78,13 @@ export class EmailTemplatesList {
     const value = this.sort() ?? '';
     return SORT_KEYS.some((key) => value === key || value === `-${key}`) ? value : 'name';
   });
-  protected readonly tableSort = computed<TableSort>(() => {
-    const value = this.sortValue();
-    return value.startsWith('-')
-      ? { key: value.slice(1), direction: 'desc' }
-      : { key: value, direction: 'asc' };
-  });
+  protected readonly tableSort = computed<TableSort>(() => tableSortOf(this.sortValue()));
   protected readonly pageSize = computed(() => {
     const value = Number(this.limit());
     return PAGE_SIZES.includes(value) ? value : DEFAULT_LIMIT;
   });
   protected readonly searchText = linkedSignal(() => this.q() ?? '');
-  protected readonly cursorStack = signal<readonly (string | null)[]>([]);
+  protected readonly listNav = createListNavigation(() => this.cursor());
   protected readonly newRoute = computed(() => templateRoute(this.groupId(), null));
 
   protected readonly templates = httpResource<ApiPage<EmailTemplateSummary>>(() => {
@@ -149,7 +142,7 @@ export class EmailTemplatesList {
   protected date(value: string | null): string {
     return value === null
       ? ''
-      : formatDate(value, this.i18n.language() ?? DEFAULT_LANGUAGE, {
+      : formatDate(value, this.i18n.locale(), {
           dateStyle: 'medium',
           timeStyle: 'short',
         });
@@ -203,38 +196,14 @@ export class EmailTemplatesList {
 
   protected onSearch(text: string): void {
     this.searchText.set(text);
-    this.debouncer.schedule(() => this.change({ q: text.trim() === '' ? null : text.trim() }));
+    this.debouncer.schedule(() => void this.listNav.change({ q: text.trim() === '' ? null : text.trim() }));
   }
 
   protected onSort(sort: TableSort): void {
-    this.change({ sort: sort.direction === 'desc' ? `-${sort.key}` : sort.key });
+    void this.listNav.change({ sort: sortParam(sort) });
   }
 
   protected onLimit(limit: number): void {
-    this.change({ limit: String(limit) });
-  }
-
-  protected onNext(cursor: string): void {
-    this.cursorStack.update((stack) => [...stack, this.cursor() ?? null]);
-    void this.navigate({ cursor });
-  }
-
-  protected onPrevious(): void {
-    const stack = this.cursorStack();
-    this.cursorStack.set(stack.slice(0, -1));
-    void this.navigate({ cursor: stack[stack.length - 1] });
-  }
-
-  private change(change: Record<string, string | null>): void {
-    this.cursorStack.set([]);
-    void this.navigate({ ...change, cursor: null });
-  }
-
-  private navigate(change: Record<string, string | null | undefined>): Promise<boolean> {
-    return this.router.navigate([], {
-      relativeTo: this.route,
-      queryParams: change,
-      queryParamsHandling: 'merge',
-    });
+    void this.listNav.change({ limit: String(limit) });
   }
 }

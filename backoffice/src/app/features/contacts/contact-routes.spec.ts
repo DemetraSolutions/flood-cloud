@@ -4,11 +4,10 @@ import { provideApiTesting } from '../../../testing/api';
 import { signIn } from '../../../testing/session';
 import { routes } from '../../app.routes';
 import { ContactGroupList } from '../contact-groups/contact-group-list';
-import { leaveContactGroup } from '../contact-groups/contact-group-leave';
 import { ContactGroupPage } from '../contact-groups/contact-group-page';
 import { ContactList } from './contact-list';
-import { leaveContact } from './contact-leave';
 import { ContactPage } from './contact-page';
+import { confirmLeaveGuard } from '../../shared/util/leave-confirmation';
 
 const GROUP = '665f1c2e9b1d4a0012ab34a2';
 
@@ -73,11 +72,11 @@ describe('contact routes', () => {
   });
 
   it('asks to confirm leaving a form, not a list', () => {
-    expect(route(CONTACT_NEW).canDeactivate).toEqual([leaveContact]);
-    expect(route(CONTACT_EDIT).canDeactivate).toEqual([leaveContact]);
+    expect(route(CONTACT_NEW).canDeactivate).toEqual([confirmLeaveGuard]);
+    expect(route(CONTACT_EDIT).canDeactivate).toEqual([confirmLeaveGuard]);
     expect(route(CONTACT_LIST).canDeactivate).toBeUndefined();
-    expect(route(GROUP_NEW).canDeactivate).toEqual([leaveContactGroup]);
-    expect(route(GROUP_EDIT).canDeactivate).toEqual([leaveContactGroup]);
+    expect(route(GROUP_NEW).canDeactivate).toEqual([confirmLeaveGuard]);
+    expect(route(GROUP_EDIT).canDeactivate).toEqual([confirmLeaveGuard]);
     expect(route(GROUP_LIST).canDeactivate).toBeUndefined();
   });
 

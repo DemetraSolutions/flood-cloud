@@ -393,7 +393,7 @@ describe('rooms log: export', () => {
     const first = rows[1]!;
     assert.deepEqual(first, [at(1).toISOString(), await companyName(c1), await placeName(p1), 'Mario Bianchi', 'Cancellazione prodotto', 'Sala', 'T1', 'BUSY', 'Pizza x2 a 4,00, inviato | Sconto: 16,67% 2,00 | Consegna: 2026-12-04T19:00:00.000Z, ordine 7', '10,00', 'Mario Rossi', 'Errore di battitura']);
     assert.ok(rows[2]![8]!.startsWith('Birra x1 a 5,00, non inviato | Sconto'));
-    assert.deepEqual(rows[5]!.slice(4, 9), ['Spostamento prodotti', 'Sala', 'T1', '', `Da T1 (Sala) a T2 (Terrazza) | Prodotti (60): ${moved.slice(0, 50).map((line, index) => `Prodotto ${String(index)} x${String(index + 1)}`).join(', ')}`.slice(0, 2000)]);
+    assert.deepEqual(rows[5]!.slice(4, 9), ['Spostamento prodotti', 'Sala', 'T1', '', `Da T1 (Sala) a T2 (Terrazza) | Prodotti (60): ${moved.slice(0, 50).map((_line, index) => `Prodotto ${String(index)} x${String(index + 1)}`).join(', ')}`.slice(0, 2000)]);
     assert.equal(rows[6]![4], 'Cancellazione prenotazione');
     assert.equal(rows[6]![8], 'Prenotazione: 2026-12-05T20:00:00.000Z, 4 coperti');
     // A company the copies do not know, a user that is not of the group and a malformed log leave their cells empty.

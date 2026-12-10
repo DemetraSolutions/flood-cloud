@@ -12,9 +12,9 @@ import { ReferenceStore } from '../../core/reference/reference-store';
 import { Profile } from '../../core/session/session.types';
 import { ActionOutcome } from '../../shared/ui/action-bar/action-outcome';
 import { ToastService } from '../../shared/ui/toast/toast.service';
-import { leaveContactGroup } from './contact-group-leave';
 import { ContactGroupPage } from './contact-group-page';
 import { CONTACT_GROUP_LIMITS, ContactGroup } from './contact-group.types';
+import { confirmLeaveGuard } from '../../shared/util/leave-confirmation';
 
 const GROUP = '665f1c2e9b1d4a0012ab34a1';
 const ID = '665f1c2e9b1d4a0012ab34c1';
@@ -80,12 +80,12 @@ async function render(
           {
             path: 'groups/:groupId/contact-groups/new',
             component: ContactGroupPage,
-            canDeactivate: [leaveContactGroup],
+            canDeactivate: [confirmLeaveGuard],
           },
           {
             path: 'groups/:groupId/contact-groups/:contactGroupId',
             component: ContactGroupPage,
-            canDeactivate: [leaveContactGroup],
+            canDeactivate: [confirmLeaveGuard],
           },
           { path: 'groups/:groupId/contact-groups', children: [] },
           { path: '**', children: [] },
@@ -117,11 +117,13 @@ async function render(
     await settle();
     harness.detectChanges();
     await settle();
-    const lookup = backend().expectOne(LOOKUP);
-    if (o.lists === 'fail') {
-      lookup.flush(...fail('INTERNAL_ERROR'));
-    } else {
-      lookup.flush({ data: o.lists ?? LISTS });
+    // The price lists are read once per group: a page that opens after a save finds them in memory.
+    for (const lookup of backend().match(LOOKUP)) {
+      if (o.lists === 'fail') {
+        lookup.flush(...fail('INTERNAL_ERROR'));
+      } else {
+        lookup.flush({ data: o.lists ?? LISTS });
+      }
     }
     if ((o.edit ?? !url.endsWith('/new')) && o.item !== 'skip') {
       backend()

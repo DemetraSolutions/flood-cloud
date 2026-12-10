@@ -49,6 +49,7 @@ async function render(options: Options = {}) {
   vi.spyOn(i18n, 't').mockImplementation((key, params) => (params === undefined ? key : `${key} ${JSON.stringify(params)}`));
   if (options.language !== undefined) {
     vi.spyOn(i18n, 'language').mockReturnValue(options.language);
+    vi.spyOn(i18n, 'locale').mockReturnValue((options.language ?? 'it') as never);
   }
   if (options.profile !== null) {
     signIn({ role: 'SA', permissions: WRITE, ...options.profile });

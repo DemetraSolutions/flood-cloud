@@ -2,7 +2,6 @@ import { Component, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Can } from '../../core/auth/can';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { DEFAULT_LANGUAGE } from '../../core/i18n/language';
 import { TPipe } from '../../core/i18n/t-pipe';
 import { Chart } from '../../shared/ui/chart/chart';
 import { ChartData } from '../../shared/ui/chart/chart.types';
@@ -49,7 +48,6 @@ export class CrmOverview {
   protected readonly answer = this.stats.response;
   protected readonly loading = this.stats.loading;
 
-  private readonly language = computed(() => this.i18n.language() ?? DEFAULT_LANGUAGE);
   protected readonly exportSource = computed(() => {
     const query = this.filters.body();
     return query === null || this.answer() === null ? null : { query };
@@ -63,7 +61,7 @@ export class CrmOverview {
   /** The horizons of the numbers, in words. */
   protected readonly horizons = computed(() => {
     const { meta } = this.answer()!;
-    const day = (value: string) => formatDay(value, this.language());
+    const day = (value: string) => formatDay(value, this.i18n.locale());
     return {
       window: this.i18n.t('CRM.OVERVIEW.HORIZON_WINDOW', {
         months: meta.window.months,
@@ -79,7 +77,7 @@ export class CrmOverview {
 
   protected readonly figures = computed(() => {
     const { customers } = this.answer()!;
-    const day = formatDay(customers.dormant.asOf, this.language());
+    const day = formatDay(customers.dormant.asOf, this.i18n.locale());
     return FIGURES.map((id) => {
       switch (id) {
         case 'active':
@@ -170,7 +168,7 @@ export class CrmOverview {
   protected readonly identificationChart = computed<ChartData>(() => {
     const { months } = this.answer()!.identification;
     return {
-      categories: months.map((month) => formatMonth(month.month, this.language())),
+      categories: months.map((month) => formatMonth(month.month, this.i18n.locale())),
       series: [
         {
           name: this.i18n.t('CRM.OVERVIEW.COLUMN.SALES_SHARE'),
@@ -190,7 +188,7 @@ export class CrmOverview {
   );
   protected readonly identificationRows = computed(() =>
     this.answer()!.identification.months.map((month) => [
-      formatMonth(month.month, this.language()),
+      formatMonth(month.month, this.i18n.locale()),
       this.format.quantity(month.sales),
       this.format.quantity(month.identifiedSales),
       this.percent(month.salesShare),
@@ -219,7 +217,7 @@ export class CrmOverview {
   ]);
   protected readonly cohortRows = computed(() =>
     this.answer()!.cohorts.map((cohort) => ({
-      month: formatMonth(cohort.month, this.language()),
+      month: formatMonth(cohort.month, this.i18n.locale()),
       customers: this.format.quantity(cohort.customers),
       returns: cohort.returns.map((one) => ({
         months: one.months,

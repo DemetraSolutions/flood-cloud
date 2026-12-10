@@ -157,10 +157,10 @@
         [limit]="pageSize()"
         [limits]="pageSizes"
         [nextCursor]="nextCursor()"
-        [hasPrevious]="cursorStack().length > 0"
+        [hasPrevious]="listNav.hasPrevious()"
         [loading]="candidates.isLoading()"
-        (previousPage)="onPrevious()"
-        (nextPage)="onNext($event)"
+        (previousPage)="listNav.previous()"
+        (nextPage)="listNav.next($event)"
         (limitChange)="onLimit($event)"
       />
     }

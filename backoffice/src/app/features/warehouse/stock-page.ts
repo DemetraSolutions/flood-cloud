@@ -1,6 +1,6 @@
 import { httpResource } from '@angular/common/http';
-import { Component, computed, inject, input, linkedSignal, resource } from '@angular/core';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { Component, computed, inject, input, resource } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { ApiData, ApiPage } from '../../core/api/api.types';
 import { apiErrorMessageKey } from '../../core/api/api-error';
 import { I18nService } from '../../core/i18n/i18n.service';
@@ -28,6 +28,8 @@ import { ScopeChoice, scopeNames, StockScope } from './stock-scope';
 import { alertTone, productLabel, StockAlert, stockAlert, StockRow, StockSummary } from './stock.types';
 import { WarehouseApi } from './warehouse-api';
 import { warehouseRoute } from './warehouse.types';
+import { groupLookup } from '../../core/reference/group-lookup';
+import { createListNavigation } from '../../shared/util/list-navigation';
 
 /** Page sizes offered by the table (the server takes at most 100). */
 export const STOCK_PAGE_SIZES = [25, 50, 100] as const;
@@ -47,8 +49,6 @@ const DEFAULT_LIMIT = 50;
   styleUrl: './stock-page.css',
 })
 export class StockPage {
-  private readonly router = inject(Router);
-  private readonly route = inject(ActivatedRoute);
   private readonly api = inject(StockApi);
   private readonly warehouse = inject(WarehouseApi);
   private readonly reference = inject(ReferenceApi);
@@ -85,10 +85,10 @@ export class StockPage {
   });
 
   /** Cursors of the pages already visited; another filter starts again from the first page. */
-  protected readonly cursorStack = linkedSignal<string, readonly (string | null)[]>({
-    source: () => JSON.stringify([this.groupId(), this.request()]),
-    computation: () => [],
-  });
+  protected readonly listNav = createListNavigation(
+    () => this.cursor(),
+    () => JSON.stringify([this.groupId(), this.request()]),
+  );
 
   protected readonly entries = httpResource<ApiPage<StockRow>>(() => {
     const query = this.request();
@@ -106,7 +106,7 @@ export class StockPage {
     const query = this.request();
     return query === null ? undefined : { url: this.api.url(this.groupId(), 'stock/summary'), params: query };
   });
-  private readonly currencies = httpResource<ApiData<{ code: string }[]>>(() => `/v1/groups/${encodeURIComponent(this.groupId())}/lookup/currencies`);
+  private readonly currencies = groupLookup<{ code: string }>('currencies', () => this.groupId());
   private readonly setupRead = resource({ params: () => this.groupId(), loader: ({ params }) => this.warehouse.setup(params) });
 
   protected readonly rows = computed(() => (this.entries.hasValue() ? this.entries.value().data : []));
@@ -198,33 +198,18 @@ export class StockPage {
   }
 
   protected onScope(choice: ScopeChoice): void {
-    void this.navigate({ placeId: choice.placeId === '' ? null : choice.placeId, storageId: choice.storageId === '' ? null : choice.storageId, cursor: null });
+    void this.listNav.navigate({ placeId: choice.placeId === '' ? null : choice.placeId, storageId: choice.storageId === '' ? null : choice.storageId, cursor: null });
   }
 
   protected onFilter(change: StockFilterChange): void {
-    void this.navigate({ ...change, cursor: null });
+    void this.listNav.navigate({ ...change, cursor: null });
   }
 
   protected onLimit(limit: number): void {
-    void this.navigate({ limit: String(limit), cursor: null });
-  }
-
-  protected onNext(cursor: string): void {
-    this.cursorStack.update((stack) => [...stack, this.cursor() ?? null]);
-    void this.navigate({ cursor });
-  }
-
-  protected onPrevious(): void {
-    const stack = this.cursorStack();
-    this.cursorStack.set(stack.slice(0, -1));
-    void this.navigate({ cursor: stack[stack.length - 1] });
+    void this.listNav.navigate({ limit: String(limit), cursor: null });
   }
 
   private quantityText(value: number | null, unit: string | null): string {
     return value === null ? DASH : [formatQuantity(this.i18n, value), unit].filter((part) => part !== null && part !== '').join(' ');
-  }
-
-  private navigate(change: Record<string, string | null>): Promise<boolean> {
-    return this.router.navigate([], { relativeTo: this.route, queryParams: change, queryParamsHandling: 'merge' });
   }
 }

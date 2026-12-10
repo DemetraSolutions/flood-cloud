@@ -1,12 +1,11 @@
-import { httpResource } from '@angular/common/http';
 import { computed, inject, Injectable } from '@angular/core';
-import { ApiData } from '../../core/api/api.types';
 import { formatDate, formatNumber } from '../../core/i18n/format';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { DEFAULT_LANGUAGE, Language } from '../../core/i18n/language';
+import { Language } from '../../core/i18n/language';
 import { StatsFilters } from './stats-filters';
 import { DayRange } from './stats-period';
 import { OTHERS, StatsDimension, StatsMeasure, StatsRow } from './stats.types';
+import { groupLookup } from '../../core/reference/group-lookup';
 
 /** Currency used until the one of the group is known. */
 const DEFAULT_CURRENCY = 'EUR';
@@ -185,14 +184,8 @@ export const COVERAGE_TOLERANCE = 0.005;
 export class StatsFormat {
   private readonly i18n = inject(I18nService);
   private readonly filters = inject(StatsFilters);
-  private readonly currencies = httpResource<ApiData<{ code: string }[]>>(() => {
-    const groupId = this.filters.groupId();
-    return groupId === null
-      ? undefined
-      : `/v1/groups/${encodeURIComponent(groupId)}/lookup/currencies`;
-  });
+  private readonly currencies = groupLookup<{ code: string }>('currencies', () => this.filters.groupId());
 
-  private readonly language = computed(() => this.i18n.language() ?? DEFAULT_LANGUAGE);
   /** Currency of the group (the first of its list), euros until it is known. */
   readonly currency = computed(() =>
     this.currencies.hasValue()
@@ -202,17 +195,17 @@ export class StatsFormat {
 
   /** An amount, in the currency of the group. */
   readonly money = (value: number): string =>
-    formatStatsMoney(value, this.currency(), this.language());
+    formatStatsMoney(value, this.currency(), this.i18n.locale());
   /** A quantity. */
-  readonly quantity = (value: number): string => formatStatsQuantity(value, this.language());
+  readonly quantity = (value: number): string => formatStatsQuantity(value, this.i18n.locale());
   /** A ratio between two shares (the lift of a pair), always with two decimals. */
   readonly ratio = (value: number): string =>
-    formatNumber(value, this.language(), { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    formatNumber(value, this.i18n.locale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   /** A ratio as a percentage. */
-  readonly percent = (ratio: number): string => formatStatsPercent(ratio, this.language());
+  readonly percent = (ratio: number): string => formatStatsPercent(ratio, this.i18n.locale());
   /** The decimal separator of the language of the user (the one a CSV of the page writes numbers with). */
   readonly decimalSeparator = computed(() =>
-    formatNumber(1.5, this.language(), { minimumFractionDigits: 1 }).replace(/\d/g, ''),
+    formatNumber(1.5, this.i18n.locale(), { minimumFractionDigits: 1 }).replace(/\d/g, ''),
   );
 
   /**
@@ -302,7 +295,7 @@ export class StatsFormat {
    * @param day The day.
    */
   dayMonth(day: string): string {
-    return formatDate(`${day}T00:00:00Z`, this.language(), {
+    return formatDate(`${day}T00:00:00Z`, this.i18n.locale(), {
       day: '2-digit',
       month: '2-digit',
       timeZone: 'UTC',
@@ -329,7 +322,7 @@ export class StatsFormat {
     if (range.from.slice(0, 4) === range.to.slice(0, 4)) {
       return this.dayMonth(day);
     }
-    return formatDate(`${day}T00:00:00Z`, this.language(), {
+    return formatDate(`${day}T00:00:00Z`, this.i18n.locale(), {
       day: '2-digit',
       month: '2-digit',
       year: 'numeric',
@@ -339,7 +332,7 @@ export class StatsFormat {
 
   /** A month `YYYY-MM` as its short name and year ("Nov 2026"). */
   private month(value: string): string {
-    const text = formatDate(`${value}-01T00:00:00Z`, this.language(), {
+    const text = formatDate(`${value}-01T00:00:00Z`, this.i18n.locale(), {
       month: 'short',
       year: 'numeric',
       timeZone: 'UTC',
@@ -354,7 +347,7 @@ export class StatsFormat {
    * @param day The day.
    */
   weekdayDay(day: string): string {
-    return formatDate(`${day}T00:00:00Z`, this.language(), {
+    return formatDate(`${day}T00:00:00Z`, this.i18n.locale(), {
       weekday: 'short',
       day: '2-digit',
       month: '2-digit',
@@ -369,7 +362,7 @@ export class StatsFormat {
    * @param timeZone IANA time zone of the store.
    */
   time(instant: string, timeZone: string): string {
-    return formatDate(instant, this.language(), { hour: '2-digit', minute: '2-digit', timeZone });
+    return formatDate(instant, this.i18n.locale(), { hour: '2-digit', minute: '2-digit', timeZone });
   }
 
   /** The text of the type of a specific payment: cash and electronic are translated, any other type shows as it is. */
@@ -491,7 +484,7 @@ export class StatsFormat {
       case 'month':
         return this.month(String(value));
       case 'day':
-        return formatDate(`${String(value)}T00:00:00Z`, this.language(), {
+        return formatDate(`${String(value)}T00:00:00Z`, this.i18n.locale(), {
           dateStyle: 'medium',
           timeZone: 'UTC',
         });

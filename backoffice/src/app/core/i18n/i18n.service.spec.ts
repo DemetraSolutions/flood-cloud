@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { I18nService } from './i18n.service';
-import { LANGUAGE_STORAGE_KEY } from './language';
+import { DEFAULT_LANGUAGE, LANGUAGE_STORAGE_KEY } from './language';
 
 const DICTIONARY = { COMMON: { RETRY: 'Riprova' }, GREETING: 'Ciao {name}' };
 
@@ -22,6 +22,16 @@ describe('I18nService', () => {
     const { service } = setup();
     expect(service.ready()).toBe(false);
     expect(service.language()).toBeNull();
+  });
+
+  it('formats with the default language until a dictionary is loaded, then with the current one', async () => {
+    const { service, backend } = setup();
+    expect(service.language()).toBeNull();
+    expect(service.locale()).toBe(DEFAULT_LANGUAGE);
+    const loading = service.use('it');
+    backend.expectOne('/i18n/it.json').flush(DICTIONARY);
+    await loading;
+    expect(service.locale()).toBe(service.language());
   });
 
   it('loads the dictionary, sets the language and the document lang', async () => {

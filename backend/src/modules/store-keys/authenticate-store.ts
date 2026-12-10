@@ -6,6 +6,7 @@ import type { Logger } from '../../shared/logging/logger.ts';
 import type { RateLimitRule } from '../../shared/security/rate-limit/rate-limit.ts';
 import type { RateLimiter } from '../../shared/security/rate-limit/rate-limiter.ts';
 import { STORE_PROFILE } from '../../shared/security/rbac/policy.ts';
+import { rememberGroupRead } from '../../shared/security/scope/group-read.ts';
 import type { StorePrincipal } from '../../shared/security/scope/principal.ts';
 import { hashSecret, parseSecret } from '../../shared/security/secrets.ts';
 import { auditKeyRevoked } from './store-keys.audit.ts';
@@ -38,7 +39,7 @@ export interface AuthenticateStoreDeps {
  * that is unknown or revoked is the same `401`; a revoked one still in use records `store.revokedKeyPresented` (an old server left on, or a stolen key), once an hour for a key. Then the stored
  * state is read again, after the per-key rate limit (`api:store`, counted here so that a refused or blocked request is counted too): a group that does not exist is `401`; a place that is in the trash or no longer exists **revokes** the key (`placeTrashed`, `placeDeleted`: this also catches what the legacy
  * did) and is `401`; a group suspended or in the trash, a place disabled, a license that is over and a company in the trash **block** with `403 STORE_DISABLED` and revoke nothing, so the store
- * resumes by itself. Otherwise the frozen {@link StorePrincipal} goes in `res.locals.store`, never in `res.locals.auth`. `lastSeenAt` (with address and user agent) is refreshed at most once a
+ * resumes by itself. Otherwise the frozen {@link StorePrincipal} goes in `res.locals.store`, never in `res.locals.auth`, and the state of the group just read is kept for the group access check of the same request (`rememberGroupRead`). `lastSeenAt` (with address and user agent) is refreshed at most once a
  * minute, off the response path: a failure is logged and never fails the request.
  *
  * @param deps Repository, state reader, activity log, rate limiter, logger and clock.
@@ -104,6 +105,8 @@ export function createAuthenticateStore(deps: AuthenticateStoreDeps): RequestHan
     if (assessment.kind === 'blocked') {
       throw new AppError('STORE_DISABLED');
     }
+    // The group was read a moment ago to assess the key: the group access check of this request reuses that read (for this group id only) instead of reading the document again.
+    rememberGroupRead(res, key.groupId, assessment.group);
     res.locals.store = Object.freeze({
       kind: 'store' as const,
       keyId: key.id,

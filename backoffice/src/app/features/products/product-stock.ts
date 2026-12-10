@@ -2,7 +2,6 @@ import { booleanAttribute, Component, computed, effect, ElementRef, inject, inpu
 import { issueMessageKey } from '../../core/api/field-issues';
 import { formatNumber } from '../../core/i18n/format';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { DEFAULT_LANGUAGE } from '../../core/i18n/language';
 import { TPipe } from '../../core/i18n/t-pipe';
 import { ReferenceItem } from '../../core/reference/reference-api';
 import { Button } from '../../shared/ui/button/button';
@@ -54,7 +53,6 @@ export class ProductStock {
   protected readonly states = this.reader.states;
   /** The stores whose section is open. */
   protected readonly opened = signal<ReadonlySet<string>>(new Set());
-  private readonly language = computed(() => this.i18n.language() ?? DEFAULT_LANGUAGE);
   /** The total quantity of the stores listed (the ones the user reaches). */
   protected readonly total = computed(() => {
     const quantities = Object.values(this.quantities()).flatMap((storages) =>
@@ -97,7 +95,7 @@ export class ProductStock {
   }
 
   protected numberText(value: number | null): string {
-    return value === null ? '' : formatNumber(value, this.language(), { maximumFractionDigits: 6 });
+    return value === null ? '' : formatNumber(value, this.i18n.locale(), { maximumFractionDigits: 6 });
   }
 
   protected quantityOf(placeId: string, storageId: string): string {

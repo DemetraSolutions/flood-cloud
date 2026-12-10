@@ -6,10 +6,12 @@ import { expectedCopy, sameDocument } from '../../src/shared/legacy-write/copy-r
 import { documentSize, hasCorrectGroupId } from '../../src/tools/sync-copies/documents.ts';
 import { ISSUE_KINDS, createIssueSink, emptyIssueCounts } from '../../src/tools/sync-copies/issues.ts';
 import { mergeById } from '../../src/tools/sync-copies/merge.ts';
+import { planGroups } from '../../src/tools/sync-copies/plan.ts';
 import { assertSupportedServer, checkClusters } from '../../src/tools/sync-copies/prerequisites.ts';
 import { MAX_DETAIL_LINES, exitCodeOf, formatReport } from '../../src/tools/sync-copies/report.ts';
 import { emptyStats } from '../../src/tools/sync-copies/reconcile.ts';
 import type { GroupSummary, SyncResult } from '../../src/tools/sync-copies/sync.ts';
+import { UnknownClusterError } from '../../src/db/databases.ts';
 import type { Databases } from '../../src/db/databases.ts';
 
 const id = (n: number): ObjectId => ObjectId.createFromHexString(n.toString(16).padStart(24, '0'));
@@ -259,5 +261,30 @@ describe('report', () => {
     const lines = formatReport(await result(summaries), { apply: true, appEnv: 'development' });
     assert.equal(lines.filter((line) => line.startsWith('  group ')).length, MAX_DETAIL_LINES);
     assert.equal(lines.at(-1), '  ... and 3 more');
+  });
+});
+
+describe('the plan of the groups', () => {
+  const [usable, unusable] = [new ObjectId(), new ObjectId()];
+  /** A database accessor over two group documents, whose cluster resolution is the one given. */
+  const over = (resolveGroupCluster: Databases['resolveGroupCluster']): Databases => {
+    const cursor = { sort: () => [{ _id: usable }, { _id: unusable, dataCluster: 'nowhere' }] };
+    return { common: () => ({ collection: () => ({ find: () => cursor }) }), commonCluster: 'cluster0', clusterIds: ['cluster0', 'cluster1'], resolveGroupCluster } as unknown as Databases;
+  };
+
+  it('plans a group whose cluster is not configured with no cluster, and lets any other failure of the resolution through', async () => {
+    const plan = await planGroups(
+      over((group) => {
+        if (group.dataCluster !== undefined) {
+          throw new UnknownClusterError(group.dataCluster, group._id);
+        }
+        return 'cluster1';
+      }),
+      null,
+    );
+    assert.deepEqual(plan.groups, [{ id: usable, cluster: 'cluster1' }, { id: unusable, cluster: null }]);
+    assert.deepEqual([[...plan.knownGroupHexes], plan.clusters], [[usable.toHexString(), unusable.toHexString()], ['cluster0', 'cluster1']]);
+    const boom = new RangeError('unexpected');
+    await assert.rejects(planGroups(over(() => { throw boom; }), null), (error: unknown) => error === boom);
   });
 });

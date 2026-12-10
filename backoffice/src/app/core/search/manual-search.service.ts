@@ -98,8 +98,12 @@ export class ManualSearchService {
     });
   }
 
-  /** Starts reading the corpus (once: later calls do nothing). */
+  /**
+   * Starts reading the corpus and the index of the manual that says what of it the user may read
+   * (once: later calls do nothing).
+   */
   request(): void {
+    this.manual.request();
     this.requested.set(true);
   }
 

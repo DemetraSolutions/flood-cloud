@@ -54,7 +54,6 @@ const list = () => ctx.databases.common().collection('tobaccos');
 const settings = () => ctx.databases.common().collection('settings');
 const path = (query = '', segment = 'tobacco-sync') => `/groups/${gid().toHexString()}/${segment}${query}`;
 const hex = (id: ObjectId) => id.toHexString();
-let listIds: string[] = [];
 let originalGroup: Document;
 
 type Reply = Awaited<ReturnType<StoreWorld['as']['call']>>;
@@ -183,7 +182,6 @@ beforeEach(async () => {
   });
   await placeCopies().updateMany({ _id: { $in: [own(), other()] } }, { $set: { 'tgm.status': false, trash: false } });
   await placeCopies().updateOne({ _id: own() }, { $set: { 'tgm.status': true } });
-  listIds = [];
 });
 
 describe('who may synchronize', () => {

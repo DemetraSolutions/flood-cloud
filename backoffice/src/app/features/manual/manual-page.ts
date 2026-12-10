@@ -108,6 +108,8 @@ export class ManualPage {
   );
 
   constructor() {
+    // The index is read on the first visit of the manual (or by the search), not at startup.
+    this.manual.request();
     // Scrolls to the section of the URL fragment (or to the top of a new chapter) once drawn, and
     // again on a click on a link to a section, also when the URL stays the same.
     afterRenderEffect(() => {

@@ -1,6 +1,5 @@
 import { formatDate, formatNumber } from '../../core/i18n/format';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { DEFAULT_LANGUAGE } from '../../core/i18n/language';
 
 /** Shown for a missing value. */
 export const DASH = '—';
@@ -13,7 +12,7 @@ export const DASH = '—';
  * @param currency ISO 4217 code of the currency of the group.
  */
 export function formatAmount(i18n: I18nService, value: number | null, currency: string): string {
-  return value === null ? DASH : formatNumber(value, i18n.language() ?? DEFAULT_LANGUAGE, { style: 'currency', currency });
+  return value === null ? DASH : formatNumber(value, i18n.locale(), { style: 'currency', currency });
 }
 
 /**
@@ -23,7 +22,7 @@ export function formatAmount(i18n: I18nService, value: number | null, currency: 
  * @param value The number, `null` when unknown.
  */
 export function formatQuantity(i18n: I18nService, value: number | null): string {
-  return value === null ? DASH : formatNumber(value, i18n.language() ?? DEFAULT_LANGUAGE, { maximumFractionDigits: 3 });
+  return value === null ? DASH : formatNumber(value, i18n.locale(), { maximumFractionDigits: 3 });
 }
 
 /**
@@ -37,7 +36,7 @@ export function formatDay(i18n: I18nService, value: string | null): string {
   if (value === null || Number.isNaN(Date.parse(value))) {
     return DASH;
   }
-  return formatDate(value, i18n.language() ?? DEFAULT_LANGUAGE, { dateStyle: 'medium' });
+  return formatDate(value, i18n.locale(), { dateStyle: 'medium' });
 }
 
 /**

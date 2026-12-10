@@ -2,7 +2,6 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { CRM_CATALOG, CRM_MEASURE_IDS, CRM_TAG_COLORS, windowFits } from '../../src/modules/crm/crm.catalog.ts';
 import { checkFilter, traitsOf } from '../../src/modules/crm/crm.conditions.ts';
-import type { CrmFilter } from '../../src/modules/crm/crm.conditions.ts';
 import { SEGMENT_LIBRARY, TAG_LIBRARY } from '../../src/modules/crm/crm.library.ts';
 
 const ID = 'aaaaaaaaaaaaaaaaaaaaaaaa';

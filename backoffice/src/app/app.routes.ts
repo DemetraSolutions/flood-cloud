@@ -17,19 +17,10 @@ import {
   usersLanding,
 } from './core/auth/guards';
 import { Shell } from './core/layout/shell';
-import { leaveCompany } from './features/companies/company-leave';
-import { leaveEmailTemplate } from './features/email-templates/email-template-leave';
-import { leaveFidelityCard } from './features/fidelity-cards/fidelity-card-leave';
-import { leaveContactGroup } from './features/contact-groups/contact-group-leave';
 import { POS_KINDS } from './features/pos-records/pos-records.types';
 import { RECEIPT_KINDS } from './features/sales/receipts/receipts-query';
-import { leaveDocumentEditor } from './features/documents/editor/document-editor-leave';
-import { leaveContact } from './features/contacts/contact-leave';
-import { leaveCatalogItem } from './features/product-catalog/catalog-item-leave';
-import { leavePlace } from './features/places/place-leave';
-import { leaveCategory } from './features/product-categories/category-leave';
-import { leaveProduct } from './features/products/product-leave';
 import { FAMILIES, FAMILY_ORDER, ProductFamily } from './features/products/product.types';
+import { confirmLeaveGuard } from './shared/util/leave-confirmation';
 
 /**
  * Creation and detail of users under a path prefix (the group area and the platform area; the
@@ -139,7 +130,7 @@ const groupCatalogRoutes: Routes = [
   {
     path: 'groups/:groupId/fidelity/cards/new',
     canMatch: [permission('fidelity:update')],
-    canDeactivate: [leaveFidelityCard],
+    canDeactivate: [confirmLeaveGuard],
     title: 'FIDELITY_CARDS.FORM.NEW_TITLE',
     loadComponent: () =>
       import('./features/fidelity-cards/fidelity-card-page').then((m) => m.FidelityCardPage),
@@ -147,7 +138,7 @@ const groupCatalogRoutes: Routes = [
   {
     path: 'groups/:groupId/fidelity/cards/:cardId',
     canMatch: [permission('fidelity:read')],
-    canDeactivate: [leaveFidelityCard],
+    canDeactivate: [confirmLeaveGuard],
     title: 'FIDELITY_CARDS.FORM.EDIT_TITLE',
     loadComponent: () =>
       import('./features/fidelity-cards/fidelity-card-page').then((m) => m.FidelityCardPage),
@@ -262,14 +253,14 @@ const companyRoutes: Routes = [
   {
     path: 'groups/:groupId/companies/new',
     canMatch: [permission('companies:read'), permission('companies:create')],
-    canDeactivate: [leaveCompany],
+    canDeactivate: [confirmLeaveGuard],
     loadComponent: () => import('./features/companies/company-page').then((m) => m.CompanyPage),
     children: [companyTabs[0]],
   },
   {
     path: 'groups/:groupId/companies/:companyId',
     canMatch: [permission('companies:read')],
-    canDeactivate: [leaveCompany],
+    canDeactivate: [confirmLeaveGuard],
     loadComponent: () => import('./features/companies/company-page').then((m) => m.CompanyPage),
     children: companyTabs,
   },
@@ -292,7 +283,7 @@ const emailTemplateRoutes: Routes = [
   {
     path: 'groups/:groupId/email-templates/new',
     canMatch: [permission('places:update'), feature('email')],
-    canDeactivate: [leaveEmailTemplate],
+    canDeactivate: [confirmLeaveGuard],
     title: 'EMAIL_TEMPLATES.FORM.NEW_TITLE',
     loadComponent: () =>
       import('./features/email-templates/email-template-page').then((m) => m.EmailTemplatePage),
@@ -300,7 +291,7 @@ const emailTemplateRoutes: Routes = [
   {
     path: 'groups/:groupId/email-templates/:templateId',
     canMatch: [permission('places:read'), feature('email')],
-    canDeactivate: [leaveEmailTemplate],
+    canDeactivate: [confirmLeaveGuard],
     title: 'EMAIL_TEMPLATES.FORM.EDIT_TITLE',
     loadComponent: () =>
       import('./features/email-templates/email-template-page').then((m) => m.EmailTemplatePage),
@@ -335,7 +326,7 @@ function catalogItemRoutes(
     {
       path: `groups/:groupId/${segment}/new`,
       canMatch: [permission('products:update'), ...guards],
-      canDeactivate: [leaveCatalogItem],
+      canDeactivate: [confirmLeaveGuard],
       title: `PRODUCT_CATALOG.${text}.FORM.NEW_TITLE`,
       data,
       loadComponent: page,
@@ -343,7 +334,7 @@ function catalogItemRoutes(
     {
       path: `groups/:groupId/${segment}/:itemId`,
       canMatch: [permission('products:read'), ...guards],
-      canDeactivate: [leaveCatalogItem],
+      canDeactivate: [confirmLeaveGuard],
       title: `PRODUCT_CATALOG.${text}.FORM.EDIT_TITLE`,
       data,
       loadComponent: page,
@@ -401,7 +392,7 @@ const productCatalogRoutes: Routes = [
   {
     path: 'groups/:groupId/product-categories/new',
     canMatch: [permission('products:update')],
-    canDeactivate: [leaveCategory],
+    canDeactivate: [confirmLeaveGuard],
     title: 'PRODUCT_CATEGORIES.FORM.NEW_TITLE',
     loadComponent: () =>
       import('./features/product-categories/category-page').then((m) => m.CategoryPage),
@@ -409,7 +400,7 @@ const productCatalogRoutes: Routes = [
   {
     path: 'groups/:groupId/product-categories/:categoryId',
     canMatch: [permission('products:read')],
-    canDeactivate: [leaveCategory],
+    canDeactivate: [confirmLeaveGuard],
     title: 'PRODUCT_CATEGORIES.FORM.EDIT_TITLE',
     loadComponent: () =>
       import('./features/product-categories/category-page').then((m) => m.CategoryPage),
@@ -449,7 +440,7 @@ function productFamilyRoutes(family: ProductFamily): Routes {
     {
       path: `groups/:groupId/${segment}/new`,
       canMatch: [permission('products:update'), ...guards],
-      canDeactivate: [leaveProduct],
+      canDeactivate: [confirmLeaveGuard],
       title: `PRODUCTS.FAMILY.${text}.NEW_TITLE`,
       data,
       loadComponent: page,
@@ -457,7 +448,7 @@ function productFamilyRoutes(family: ProductFamily): Routes {
     {
       path: `groups/:groupId/${segment}/:productId`,
       canMatch: [permission('products:read'), ...guards],
-      canDeactivate: [leaveProduct],
+      canDeactivate: [confirmLeaveGuard],
       title: `PRODUCTS.FAMILY.${text}.EDIT_TITLE`,
       data,
       loadComponent: page,
@@ -483,14 +474,14 @@ const contactRoutes: Routes = [
   {
     path: 'groups/:groupId/contacts/new',
     canMatch: [permission('contacts:write')],
-    canDeactivate: [leaveContact],
+    canDeactivate: [confirmLeaveGuard],
     title: 'CONTACTS.FORM.NEW_TITLE',
     loadComponent: () => import('./features/contacts/contact-page').then((m) => m.ContactPage),
   },
   {
     path: 'groups/:groupId/contacts/:contactId',
     canMatch: [permission('contacts:read')],
-    canDeactivate: [leaveContact],
+    canDeactivate: [confirmLeaveGuard],
     title: 'CONTACTS.FORM.EDIT_TITLE',
     loadComponent: () => import('./features/contacts/contact-page').then((m) => m.ContactPage),
   },
@@ -504,7 +495,7 @@ const contactRoutes: Routes = [
   {
     path: 'groups/:groupId/contact-groups/new',
     canMatch: [permission('contacts:write')],
-    canDeactivate: [leaveContactGroup],
+    canDeactivate: [confirmLeaveGuard],
     title: 'CONTACT_GROUPS.FORM.NEW_TITLE',
     loadComponent: () =>
       import('./features/contact-groups/contact-group-page').then((m) => m.ContactGroupPage),
@@ -512,7 +503,7 @@ const contactRoutes: Routes = [
   {
     path: 'groups/:groupId/contact-groups/:contactGroupId',
     canMatch: [permission('contacts:read')],
-    canDeactivate: [leaveContactGroup],
+    canDeactivate: [confirmLeaveGuard],
     title: 'CONTACT_GROUPS.FORM.EDIT_TITLE',
     loadComponent: () =>
       import('./features/contact-groups/contact-group-page').then((m) => m.ContactGroupPage),
@@ -554,7 +545,7 @@ const documentRoutes: Routes = DOCUMENT_KINDS.flatMap((kind) => [
         {
           path: `groups/:groupId/documents/${kind.slug}/new`,
           canMatch: [permission('documents:write')],
-          canDeactivate: [leaveDocumentEditor],
+          canDeactivate: [confirmLeaveGuard],
           title: 'DOCUMENTS.EDITOR.NEW_PAGE_TITLE',
           data: { kind: kind.slug },
           loadComponent: () => import('./features/documents/editor/document-editor').then((m) => m.DocumentEditor),
@@ -562,7 +553,7 @@ const documentRoutes: Routes = DOCUMENT_KINDS.flatMap((kind) => [
         {
           path: `groups/:groupId/documents/${kind.slug}/:documentId/edit`,
           canMatch: [permission('documents:write')],
-          canDeactivate: [leaveDocumentEditor],
+          canDeactivate: [confirmLeaveGuard],
           title: 'DOCUMENTS.EDITOR.EDIT_PAGE_TITLE',
           data: { kind: kind.slug },
           loadComponent: () => import('./features/documents/editor/document-editor').then((m) => m.DocumentEditor),
@@ -1067,14 +1058,14 @@ const placeRoutes: Routes = [
   {
     path: 'groups/:groupId/places/new',
     canMatch: [permission('places:read'), permission('places:create')],
-    canDeactivate: [leavePlace],
+    canDeactivate: [confirmLeaveGuard],
     loadComponent: () => import('./features/places/place-page').then((m) => m.PlacePage),
     children: [placeTabs[0]],
   },
   {
     path: 'groups/:groupId/places/:placeId',
     canMatch: [permission('places:read')],
-    canDeactivate: [leavePlace],
+    canDeactivate: [confirmLeaveGuard],
     loadComponent: () => import('./features/places/place-page').then((m) => m.PlacePage),
     children: placeTabs,
   },

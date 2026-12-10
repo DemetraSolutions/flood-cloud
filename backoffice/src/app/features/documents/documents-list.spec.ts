@@ -16,6 +16,7 @@ import { Profile } from '../../core/session/session.types';
 import { DocumentsList } from './documents-list';
 import { DOCUMENT_KINDS, DocumentKind, DocumentRow } from './documents.types';
 import { PassiveUploadDialog } from './passive-upload-dialog';
+import { mockReferencePages } from '../../../testing/reference';
 
 const GROUP = '665f1c2e9b1d4a0012ab34a1';
 const COMPANY = '665f1c2e9b1d4a0012ab34c1';
@@ -59,7 +60,7 @@ async function render(url = 'invoices', options: Options = {}) {
   vi.spyOn(TestBed.inject(I18nService), 't').mockImplementation((key, params) =>
     params === undefined ? key : `${key} ${JSON.stringify(params)}`,
   );
-  vi.spyOn(TestBed.inject(ReferenceStore), 'page').mockImplementation((_group, kind) =>
+  mockReferencePages(((_group, kind) =>
     Promise.resolve({
       data:
         kind === 'places'
@@ -72,8 +73,7 @@ async function render(url = 'invoices', options: Options = {}) {
               { id: COMPANY_2, name: 'Azienda Due' },
             ],
       page: { limit: 100, next: null },
-    }),
-  );
+    })) as ReferenceStore['page']);
   const lookup = vi.spyOn(TestBed.inject(ReferenceApi), 'lookup').mockResolvedValue({
     data: options.contacts ?? [{ id: CONTACT, name: 'Mario Rossi' }],
     page: { limit: 25, next: null },

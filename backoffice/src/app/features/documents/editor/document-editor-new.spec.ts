@@ -17,6 +17,7 @@ import {
 } from '../../../../testing/document-editor-page';
 import { ToastService } from '../../../shared/ui/toast/toast.service';
 import { DocumentEditorApi } from './editor-api';
+import { LeaveConfirmation } from '../../../shared/util/leave-confirmation';
 
 type Page = Awaited<ReturnType<typeof renderEditor>>;
 
@@ -593,7 +594,7 @@ describe('DocumentEditor, a new document', () => {
       cancel.click();
       expect(await leaving).toBe(false);
       expect(page.router.url).toContain('/new');
-      expect(page.internals()['leaveOpen']()).toBe(false);
+      expect((page.internals()['leave'] as unknown as LeaveConfirmation).open()).toBe(false);
     });
 
     it('leaves when the user confirms', async () => {

@@ -1,6 +1,6 @@
 import { httpResource } from '@angular/common/http';
 import { Component, computed, effect, inject, input, linkedSignal, signal, untracked } from '@angular/core';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { catalogXlsxRoute } from '../catalog-xlsx/catalog-xlsx.types';
 import { ApiData, ApiPage } from '../../core/api/api.types';
 import { apiErrorMessageKey } from '../../core/api/api-error';
@@ -8,7 +8,6 @@ import { Can } from '../../core/auth/can';
 import { GroupFeatures } from '../../core/groups/group-features';
 import { formatDate } from '../../core/i18n/format';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { DEFAULT_LANGUAGE } from '../../core/i18n/language';
 import { TPipe } from '../../core/i18n/t-pipe';
 import { ReferenceApi } from '../../core/reference/reference-api';
 import { ReferenceStore } from '../../core/reference/reference-store';
@@ -41,6 +40,7 @@ import {
   hasHiddenParent,
   isCategoryEditable,
 } from './category.types';
+import { createListNavigation, sortParam, tableSortOf } from '../../shared/util/list-navigation';
 
 const PAGE_SIZES = [10, 25, 50, 100];
 const DEFAULT_LIMIT = 25;
@@ -83,7 +83,6 @@ type View = 'table' | 'tree';
 })
 export class CategoryList {
   private readonly router = inject(Router);
-  private readonly route = inject(ActivatedRoute);
   private readonly api = inject(ProductCatalogApi);
   private readonly reference = inject(ReferenceApi);
   private readonly store = inject(ReferenceStore);
@@ -106,12 +105,7 @@ export class CategoryList {
     const value = this.sort() ?? '';
     return SORT_KEYS.some((key) => value === key || value === `-${key}`) ? value : 'name';
   });
-  protected readonly tableSort = computed<TableSort>(() => {
-    const value = this.sortValue();
-    return value.startsWith('-')
-      ? { key: value.slice(1), direction: 'desc' }
-      : { key: value, direction: 'asc' };
-  });
+  protected readonly tableSort = computed<TableSort>(() => tableSortOf(this.sortValue()));
   protected readonly pageSize = computed(() => {
     const value = Number(this.limit());
     return PAGE_SIZES.includes(value) ? value : DEFAULT_LIMIT;
@@ -121,7 +115,7 @@ export class CategoryList {
     return value === 'true' || value === 'false' ? value : '';
   });
   protected readonly searchText = linkedSignal(() => this.q() ?? '');
-  protected readonly cursorStack = signal<readonly (string | null)[]>([]);
+  protected readonly listNav = createListNavigation(() => this.cursor());
   protected readonly importExportRoute = computed(() => catalogXlsxRoute(this.groupId()));
   protected readonly newRoute = computed(() => categoryRoute(this.groupId(), null));
   protected readonly hasCash = computed(() => this.features.enabledFor(this.groupId(), 'cash'));
@@ -171,7 +165,7 @@ export class CategoryList {
 
   protected readonly columns = computed<TableColumn<Category>[]>(() => {
     const col = (key: string) => this.i18n.t(`PRODUCT_CATEGORIES.COLUMN.${key}`);
-    const language = this.i18n.language() ?? DEFAULT_LANGUAGE;
+    const language = this.i18n.locale();
     const columns: TableColumn<Category>[] = [
       { key: 'name', header: col('NAME'), sortable: true },
       {
@@ -234,7 +228,7 @@ export class CategoryList {
 
   /** The name of a category in the language of the user (empty for none). */
   protected nameOf(category: Category | null): string {
-    return category === null ? '' : textOf(category.name, this.i18n.language() ?? DEFAULT_LANGUAGE);
+    return category === null ? '' : textOf(category.name, this.i18n.locale());
   }
 
   /** The name of the parent of a row, the notice when the user cannot see it. */
@@ -306,36 +300,24 @@ export class CategoryList {
   }
 
   protected onView(view: View): void {
-    this.cursorStack.set([]);
-    void this.navigate({ view: view === 'tree' ? 'tree' : null, cursor: null });
+    void this.listNav.change({ view: view === 'tree' ? 'tree' : null });
   }
 
   protected onSearch(text: string): void {
     this.searchText.set(text);
-    this.debouncer.schedule(() => this.change({ q: text.trim() === '' ? null : text.trim() }));
+    this.debouncer.schedule(() => void this.listNav.change({ q: text.trim() === '' ? null : text.trim() }));
   }
 
   protected onState(value: string): void {
-    this.change({ enabled: value === '' ? null : value });
+    void this.listNav.change({ enabled: value === '' ? null : value });
   }
 
   protected onSort(sort: TableSort): void {
-    this.change({ sort: sort.direction === 'desc' ? `-${sort.key}` : sort.key });
+    void this.listNav.change({ sort: sortParam(sort) });
   }
 
   protected onLimit(limit: number): void {
-    this.change({ limit: String(limit) });
-  }
-
-  protected onNext(cursor: string): void {
-    this.cursorStack.update((stack) => [...stack, this.cursor() ?? null]);
-    void this.navigate({ cursor });
-  }
-
-  protected onPrevious(): void {
-    const stack = this.cursorStack();
-    this.cursorStack.set(stack.slice(0, -1));
-    void this.navigate({ cursor: stack[stack.length - 1] });
+    void this.listNav.change({ limit: String(limit) });
   }
 
   /** The lists of the group that show categories are read again after a deletion. */
@@ -347,18 +329,5 @@ export class CategoryList {
 
   private messageOf(error: ReturnType<typeof apiErrorOf>): string {
     return this.i18n.t(error === null ? 'ERRORS.GENERIC.MESSAGE' : apiErrorMessageKey(error));
-  }
-
-  private change(change: Record<string, string | null>): void {
-    this.cursorStack.set([]);
-    void this.navigate({ ...change, cursor: null });
-  }
-
-  private navigate(change: Record<string, string | null | undefined>): Promise<boolean> {
-    return this.router.navigate([], {
-      relativeTo: this.route,
-      queryParams: change,
-      queryParamsHandling: 'merge',
-    });
   }
 }

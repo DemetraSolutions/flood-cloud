@@ -127,6 +127,7 @@ describe('ManualSearchService', () => {
   it('reads nothing until the first request, and then the corpus only once', async () => {
     setup();
     TestBed.tick();
+    http.expectNone('/manual/index.json');
     http.expectNone('/manual/search.json');
     expect(titles('sistema')).toEqual([]);
     service.request();

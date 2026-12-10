@@ -19,14 +19,6 @@ import type { LeanSale } from './receipts-invoices.sales.ts';
 /** Longest a read of the report may run on the server, in milliseconds (the report adds up a month of a whole group). */
 export const REPORT_MAX_TIME_MS = 30_000;
 
-/** The receipts of a place on a printer: a fiscal receipt is of a place and a printer, with a number and the report it belongs to. */
-export const FISCAL_RECEIPT: Filter<Document> = {
-  receiptType: { $in: ['receipt', 'charge'] },
-  sType: { $in: [false, null] },
-  'fiscalReceiptInfo.number': { $ne: null },
-  'fiscalReceiptInfo.reportNumber': { $ne: null },
-};
-
 /** Places in the two forms the legacy stores them in (an `ObjectId`, and text in the old documents). */
 export const placeVariants = (ids: readonly string[]): (ObjectId | string)[] => ids.flatMap((id) => [ObjectId.createFromHexString(id), id]);
 

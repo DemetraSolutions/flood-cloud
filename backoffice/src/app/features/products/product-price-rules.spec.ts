@@ -57,6 +57,7 @@ class Host {
 async function render(language?: string) {
   if (language !== undefined) {
     Object.defineProperty(TestBed.inject(I18nService), 'language', { value: signal(language).asReadonly() });
+    Object.defineProperty(TestBed.inject(I18nService), 'locale', { value: signal(language ?? 'it').asReadonly() });
   }
   vi.spyOn(TestBed.inject(I18nService), 't').mockImplementation((key, params) =>
     params === undefined ? key : `${key} ${JSON.stringify(params)}`,

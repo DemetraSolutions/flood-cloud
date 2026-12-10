@@ -166,7 +166,6 @@ after(async () => {
 });
 beforeEach(resetData);
 
-const sortedDetails = (reply: Reply) => [...(reply.body?.error?.details ?? [])].map((detail: Document) => `${detail['field']}:${detail['issue']}`).sort();
 const saleOf = async (id: string): Promise<Document> => (await sales().findOne({ _id: new ObjectId((await stored(id))['saleId']) }))!;
 const counters = async (): Promise<unknown[]> => db().collection('document_counters').find({}).toArray();
 

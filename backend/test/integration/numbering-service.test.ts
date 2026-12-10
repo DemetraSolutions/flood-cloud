@@ -375,7 +375,7 @@ describe('the indexes of the numbering', () => {
   const fakeDb = (fails: Record<string, unknown>, created: string[] = []) =>
     ({
       collection: (name: string) => ({
-        createIndex: (key: object, options: { name: string }) => {
+        createIndex: (_key: object, options: { name: string }) => {
           created.push(`${name}:${options.name}`);
           return fails[name] === undefined ? Promise.resolve('name') : Promise.reject(fails[name]);
         },

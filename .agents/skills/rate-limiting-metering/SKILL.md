@@ -53,6 +53,8 @@ export async function hit(rateLimits: Collection<RateLimitDocument>, { key, limi
 ```
 Indice TTL su `expiresAt`. In caso di due upsert concorrenti sulla stessa chiave il driver può restituire un errore di chiave duplicata: ritenta una volta.
 
+**Write concern.** I contatori si incrementano con `w: 1` (opzione del driver sulla collection `rateLimits`): hanno vita breve e la decisione si prende sul documento restituito dal primario. Restano a `majority` solo i bucket di `DURABLE_RATE_LIMIT_BUCKETS` (`rate-limiter.ts`): quelli che bloccano dopo tentativi falliti o limitano una somma di denaro. Un bucket nuovo di quel tipo va aggiunto all'insieme, con la sua costante.
+
 ## Middleware
 - Risponde sempre con `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset` (secondi al reset).
 - Oltre il limite: `429`, `Retry-After`, codice `RATE_LIMITED`; il controller non viene eseguito.

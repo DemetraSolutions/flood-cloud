@@ -4,7 +4,12 @@ import { DOCUMENT } from '@angular/common';
 import { firstValueFrom } from 'rxjs';
 import { readStorage, writeStorage } from '../storage';
 import { flattenDictionary, interpolate, TranslateParams } from './dictionary';
-import { Language, LANGUAGE_STORAGE_KEY, resolveInitialLanguage } from './language';
+import {
+  DEFAULT_LANGUAGE,
+  Language,
+  LANGUAGE_STORAGE_KEY,
+  resolveInitialLanguage,
+} from './language';
 
 /**
  * Runtime translation service: one JSON dictionary per language, downloaded from
@@ -20,6 +25,12 @@ export class I18nService {
 
   /** Current language; `null` until a dictionary has been loaded. */
   readonly language = this.languageState.asReadonly();
+
+  /**
+   * The language to format dates, numbers and names with: the current one, the default one
+   * until a dictionary has been loaded.
+   */
+  readonly locale = computed<Language>(() => this.languageState() ?? DEFAULT_LANGUAGE);
 
   /** `true` once a dictionary is loaded and {@link t} can be relied upon. */
   readonly ready = computed(() => this.dictionary().size > 0);

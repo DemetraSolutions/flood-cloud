@@ -78,6 +78,7 @@ import {
   PLANS,
   DEALER_PLANS,
 } from './place.types';
+import { groupLookup } from '../../core/reference/group-lookup';
 
 /** The route parameters of the page. */
 interface Source {
@@ -501,10 +502,10 @@ export class PlaceState {
       ? `/v1/groups/${encodeURIComponent(this.groupId())}/currencies`
       : undefined,
   );
-  private readonly languagesResource = httpResource<ApiData<{ code: string }[]>>(() =>
+  private readonly languagesResource = groupLookup<{ code: string }>('languages', () =>
     this.needs().has('languages') &&
     (this.session.can('places:update') || this.session.can('groups:read'))
-      ? `/v1/groups/${encodeURIComponent(this.groupId())}/lookup/languages`
+      ? this.groupId()
       : undefined,
   );
   private readonly priceListsResource = resource({

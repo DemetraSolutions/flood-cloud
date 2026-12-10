@@ -100,7 +100,7 @@
   [message]="'WAREHOUSE.INVENTORY.LEAVE.MESSAGE' | t"
   [confirmLabel]="'WAREHOUSE.INVENTORY.LEAVE.CONFIRM' | t"
   [danger]="true"
-  [open]="leaveOpen()"
-  (openChange)="onLeaveClosed()"
-  (confirmed)="onLeave()"
+  [open]="leave.open()"
+  (openChange)="leave.dismiss()"
+  (confirmed)="leave.confirm()"
 />

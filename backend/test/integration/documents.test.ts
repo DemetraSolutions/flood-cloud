@@ -6,7 +6,7 @@ import type { Document } from 'mongodb';
 import { addUser } from '../helpers/backoffice.ts';
 import { memoryRateLimiter } from '../helpers/activity.ts';
 import { productId, readZip } from '../helpers/documents.ts';
-import { c1, c2, categoryId, contactA, day, did, documentOf, groupDocuments, insertNames, p1, p2, p3, queued, unknownOperator } from '../helpers/documents-world.ts';
+import { c1, c2, contactA, day, did, documentOf, groupDocuments, insertNames, p1, p2, p3, queued, unknownOperator } from '../helpers/documents-world.ts';
 import { legacyPermissions } from '../helpers/legacy-fixtures.ts';
 import { openTestDatabases } from '../helpers/mongo.ts';
 import type { TestDatabases } from '../helpers/mongo.ts';
