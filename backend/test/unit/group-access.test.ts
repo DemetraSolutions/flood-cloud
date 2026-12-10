@@ -14,7 +14,7 @@ import type { GroupAvailability } from '../../src/shared/security/scope/groups.r
 import type { AuthPrincipal } from '../../src/shared/security/scope/principal.ts';
 import { accessFor } from '../helpers/group-access.ts';
 import { fixtureId } from '../helpers/legacy-fixtures.ts';
-import { memoryRateLimitMount, recordingErrorReporter } from '../helpers/activity.ts';
+import { recordingErrorReporter } from '../helpers/activity.ts';
 import { memoryLogger } from '../helpers/app.ts';
 import { principalOf } from '../helpers/principal.ts';
 

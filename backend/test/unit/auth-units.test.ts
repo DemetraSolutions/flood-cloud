@@ -12,11 +12,12 @@ import type { Session, SessionsRepository } from '../../src/modules/sessions/ses
 import type { CredentialsRepository } from '../../src/modules/users/credentials.repository.ts';
 import type { UsersRepository } from '../../src/modules/users/users.repository.ts';
 import type { AuthRecord, User } from '../../src/modules/users/user.types.ts';
+import { AppError } from '../../src/shared/http/errors.ts';
 import { clientContextOf, MAX_USER_AGENT_LENGTH } from '../../src/shared/http/client-context.ts';
 import { hashSecret } from '../../src/shared/security/secrets.ts';
-import type { GroupAvailability } from '../../src/shared/security/scope/groups.repository.ts';
+import { recallGroupRead } from '../../src/shared/security/scope/group-read.ts';
+import type { GroupAccessInfo, GroupAvailability } from '../../src/shared/security/scope/groups.repository.ts';
 import { Secret } from '../../src/shared/security/secret.ts';
-import { createDpopRejectedAudit } from '../../src/shared/security/dpop-audit.ts';
 import type { DpopRejectedEvent } from '../../src/shared/security/dpop-audit.ts';
 import { TEST_API_PUBLIC_BASE_URL, newBrowserKey, signProof } from '../helpers/dpop.ts';
 import { memoryActivityLog } from '../helpers/activity.ts';
@@ -107,7 +108,10 @@ const authRecord = (overrides: Partial<User> = {}): AuthRecord => {
   };
 };
 
-const available = { findAvailability: () => Promise.resolve<GroupAvailability | null>('available') };
+const available = {
+  findAvailability: () => Promise.resolve<GroupAvailability | null>('available'),
+  findAccess: (id: ObjectId) => Promise.resolve<GroupAccessInfo | null>({ availability: 'available', group: { _id: id } }),
+};
 
 describe('checkAccount', () => {
   const denial = (u: User | null, availability: GroupAvailability | null = 'available') => checkAccount(u, { findAvailability: () => Promise.resolve(availability) });
@@ -471,6 +475,115 @@ describe('DPoP authentication: paths a race or an incident can reach', () => {
     await assert.rejects(run(), { code: 'TOKEN_EXPIRED' });
     await assert.rejects(run({ dpop: 'junk' }), { code: 'INVALID_DPOP_PROOF' });
     await assert.rejects(run({}, OTHER_KEY), { code: 'UNAUTHENTICATED' });
+  });
+
+  describe('the group of the user, read once', () => {
+    const live = () => fakeSessions({ findByAccessHash: () => Promise.resolve(session()), touch: () => Promise.resolve(), revoke: () => Promise.resolve(true) });
+    const OTHER_GROUP = new ObjectId();
+
+    it('keeps the state of the group of a SA for the access check of the same request, and gives it back for that group id alone', async () => {
+      const asked: ObjectId[] = [];
+      const info: GroupAccessInfo = { availability: 'available', group: { _id: GROUP_ID, dataCluster: 'cluster0' } };
+      const groups = fake<AuthenticateDeps['groups']>({ findAccess: (id) => (asked.push(id), Promise.resolve(info)) });
+      const { run } = build({ sessions: live(), users: fakeUsers({ findAuthRecord: () => Promise.resolve(authRecord()) }), groups });
+      const { res, proceeded } = await run();
+      assert.equal(proceeded, true);
+      assert.deepEqual(asked, [GROUP_ID], 'one read, of the group of the stored user');
+      assert.equal(recallGroupRead(res as never, GROUP_ID), info);
+      assert.equal(recallGroupRead(res as never, new ObjectId(GROUP_ID.toHexString())), info, 'an equal id, whatever the instance');
+      assert.equal(recallGroupRead(res as never, OTHER_GROUP), undefined, 'never for another group');
+    });
+
+    it('reads no group and keeps nothing for a PSA and a dealer, whose group access check reads the group itself', async () => {
+      for (const role of ['PSA', 'D'] as const) {
+        const record = { ...authRecord({ role, groupId: null }), stored: { ...authRecord().stored, role, groupId: null } };
+        const { run } = build({
+          sessions: live(),
+          users: fakeUsers({ findAuthRecord: () => Promise.resolve(record) }),
+          groups: fake<AuthenticateDeps['groups']>({}),
+          scope: fake<AuthenticateDeps['scope']>({ listDealerGroupIds: () => Promise.resolve([GROUP_ID]) }),
+        });
+        const { res, proceeded } = await run();
+        assert.equal(proceeded, true, role);
+        assert.equal((res.locals as { groupRead?: unknown }).groupRead, undefined, role);
+        assert.equal(recallGroupRead(res as never, GROUP_ID), undefined, role);
+      }
+    });
+
+    it('refuses and revokes when the group is gone or not available, keeping nothing of a group that is gone', async () => {
+      for (const [found, reason] of [[null, 'groupMissing'], [{ availability: 'unavailable', group: { _id: GROUP_ID } }, 'groupUnavailable']] as const) {
+        const reasons: string[] = [];
+        const { run, activityLog } = build({
+          sessions: fakeSessions({ findByAccessHash: () => Promise.resolve(session()), revoke: (_id, why) => (reasons.push(why), Promise.resolve(true)) }),
+          users: fakeUsers({ findAuthRecord: () => Promise.resolve(authRecord()) }),
+          groups: fake<AuthenticateDeps['groups']>({ findAccess: () => Promise.resolve(found) }),
+        });
+        await assert.rejects(run(), { code: 'UNAUTHENTICATED' });
+        assert.deepEqual(reasons, [reason]);
+        assert.deepEqual(activityLog.entries.map((entry) => entry.action), ['session.revoked']);
+      }
+    });
+  });
+
+  describe('the reads that run together keep the order of their outcomes', () => {
+    const dealerRecord = (overrides: Partial<User> = {}): AuthRecord => ({ ...authRecord({ role: 'D', groupId: null, ...overrides }), stored: { ...authRecord().stored, role: 'D', groupId: null } });
+    const scopeDown = () => fake<AuthenticateDeps['scope']>({ listDealerGroupIds: () => Promise.reject(new Error('scope down')) });
+    const flagDown = () => fakeCredentials({ isPasswordChangeRequired: () => Promise.reject(new Error('credentials down')) });
+
+    it('answers 401 and revokes a denied account even when the principal and the password flag cannot be read (never a 500)', async () => {
+      const revoked: string[] = [];
+      const { run, activityLog } = build({
+        sessions: fakeSessions({ findByAccessHash: () => Promise.resolve(session()), revoke: (_id, why) => (revoked.push(why), Promise.resolve(true)) }),
+        users: fakeUsers({ findAuthRecord: () => Promise.resolve(dealerRecord({ status: 'disabled' })) }),
+        scope: scopeDown(),
+        credentials: flagDown(),
+      });
+      await assert.rejects(run(), (error: unknown) => error instanceof AppError && error.code === 'UNAUTHENTICATED');
+      assert.deepEqual(revoked, ['userDisabled']);
+      assert.deepEqual(activityLog.entries.map((entry) => entry.action), ['session.revoked']);
+    });
+
+    it('answers 401 for a user who no longer exists without attempting a principal', async () => {
+      let scopeCalls = 0;
+      const { run } = build({
+        sessions: fakeSessions({ findByAccessHash: () => Promise.resolve(session()), revoke: () => Promise.resolve(true) }),
+        users: fakeUsers({ findAuthRecord: () => Promise.resolve(null) }),
+        scope: new Proxy({}, { get: () => () => ((scopeCalls += 1), Promise.reject(new Error('unexpected'))) }) as never,
+        credentials: flagDown(),
+      });
+      await assert.rejects(run(), { code: 'UNAUTHENTICATED' });
+      assert.equal(scopeCalls, 0);
+    });
+
+    it('answers TOKEN_EXPIRED to an expired token of an account in good standing, whatever the other reads did, and revokes nothing', async () => {
+      let revocations = 0;
+      const { run } = build({
+        sessions: fakeSessions({ findByAccessHash: () => Promise.resolve(session({ accessExpiresAt: new Date(NOW) })), revoke: () => ((revocations += 1), Promise.resolve(true)) }),
+        users: fakeUsers({ findAuthRecord: () => Promise.resolve(dealerRecord()) }),
+        scope: scopeDown(),
+        credentials: flagDown(),
+      });
+      await assert.rejects(run(), (error: unknown) => error instanceof AppError && error.code === 'TOKEN_EXPIRED');
+      assert.equal(revocations, 0);
+    });
+
+    it('lets a failure of the principal, then of the password flag, propagate unchanged once the account and the expiry have passed', async () => {
+      const sessions = () => fakeSessions({ findByAccessHash: () => Promise.resolve(session()), touch: () => Promise.reject(new Error('must not be touched')) });
+      const both = build({ sessions: sessions(), users: fakeUsers({ findAuthRecord: () => Promise.resolve(dealerRecord()) }), scope: scopeDown(), credentials: flagDown() });
+      await assert.rejects(both.run(), (error: unknown) => error instanceof Error && !(error instanceof AppError) && error.message === 'scope down');
+      const flag = build({ sessions: sessions(), users: fakeUsers({ findAuthRecord: () => Promise.resolve(authRecord()) }), credentials: flagDown() });
+      await assert.rejects(flag.run(), (error: unknown) => error instanceof Error && error.message === 'credentials down');
+    });
+
+    it('marks a user who must change a provisional password', async () => {
+      const { run } = build({
+        sessions: fakeSessions({ findByAccessHash: () => Promise.resolve(session()), touch: () => Promise.resolve() }),
+        users: fakeUsers({ findAuthRecord: () => Promise.resolve(authRecord()) }),
+        credentials: fakeCredentials({ isPasswordChangeRequired: () => Promise.resolve(true) }),
+      });
+      const { res, proceeded } = await run();
+      assert.deepEqual([proceeded, (res.locals as { passwordChangeRequired?: true }).passwordChangeRequired], [true, true]);
+    });
   });
 
   it('hashes the presented token before looking it up', async () => {

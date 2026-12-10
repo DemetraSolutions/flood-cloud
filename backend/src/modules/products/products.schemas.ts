@@ -318,7 +318,6 @@ export const patchFields = <S extends Parameters<typeof object>[0]>(shape: S) =>
  * The common fields without the ones the server of a point of sale never writes: `simpleCost` and `suppliers` (costs and suppliers of the whole group, which it cannot read either) and `image` and
  * `gallery` (the library of images is not its to use). A key that is not here is `422` `unknown`, like any unknown key, and nothing is written.
  */
-export const STORE_EXCLUDED_WRITE_FIELDS = Object.freeze(['simpleCost', 'suppliers', 'image', 'gallery'] as const);
 function storeShape() {
   const { simpleCost: _cost, suppliers: _suppliers, image: _image, gallery: _gallery, ...rest } = commonShape();
   return rest;
@@ -333,14 +332,12 @@ export type CreateProductBody = Infer<typeof createProductBody>;
 /** Body of `PATCH /v1/groups/{groupId}/products/{id}`: any of the fields, at least one (`required` on the body otherwise). `isModifier` can only be repeated as it is. */
 export const patchProductBody = atLeastOne(object(patchFields(commonShape())));
 
-/** Body of `POST /v1/store-context/catalog/products`: the one of the backoffice without {@link STORE_EXCLUDED_WRITE_FIELDS}. */
+/** Body of `POST /v1/store-context/catalog/products`: the one of the backoffice without `simpleCost`, `suppliers`, `image` and `gallery`. */
 export const storeCreateProductBody = object(createFields(storeShape())) as unknown as typeof createProductBody;
 
-/** Body of `PATCH /v1/store-context/catalog/products/{id}`: the one of the backoffice without {@link STORE_EXCLUDED_WRITE_FIELDS}. */
+/** Body of `PATCH /v1/store-context/catalog/products/{id}`: the one of the backoffice without `simpleCost`, `suppliers`, `image` and `gallery`. */
 export const storePatchProductBody = atLeastOne(object(patchFields(storeShape()))) as unknown as typeof patchProductBody;
 
 /** Validated body of a modification. */
 export type PatchProductBody = Infer<typeof patchProductBody>;
 
-/** The fields every write has, for the code that reads them without caring whether it is a creation or a modification. */
-export type ProductBody = CreateProductBody | PatchProductBody;

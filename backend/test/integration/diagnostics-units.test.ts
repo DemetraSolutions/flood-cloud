@@ -9,7 +9,8 @@ import { countMirrorDevices, readMirrorDevices, trashedCompanyIds } from '../../
 import { deviceCountPipeline, deviceRowsPipeline } from '../../src/shared/security/scope/mirror-devices.ts';
 import type { DeviceRowsQuery } from '../../src/shared/security/scope/mirror-devices.ts';
 import { csvFileName, createDiagnosticsController } from '../../src/modules/diagnostics/diagnostics.controller.ts';
-import { CSV_BOM, csvCell, csvLines } from '../../src/modules/diagnostics/diagnostics.csv.ts';
+import { CSV_BOM, csvLines } from '../../src/modules/diagnostics/diagnostics.csv.ts';
+import { csvCell } from '../../src/shared/http/csv.ts';
 import { decodeDeviceCursor, encodeDeviceCursor } from '../../src/modules/diagnostics/diagnostics.cursor.ts';
 import { toDeviceRow } from '../../src/modules/diagnostics/diagnostics.mapper.ts';
 import type { DeviceRowView } from '../../src/modules/diagnostics/diagnostics.mapper.ts';

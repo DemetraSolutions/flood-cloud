@@ -14,6 +14,8 @@ import type { StoreKey } from '../../src/modules/store-keys/store-keys.types.ts'
 import type { StoreAssessment, StoreStateReader } from '../../src/modules/store-keys/store-state.ts';
 import { actorOf, responseActorOf } from '../../src/shared/activity-log/actor.ts';
 import { AppError } from '../../src/shared/http/errors.ts';
+import { recallGroupRead } from '../../src/shared/security/scope/group-read.ts';
+import type { GroupAccessInfo } from '../../src/shared/security/scope/groups.repository.ts';
 import { requireStorePermission, requireStorePlace } from '../../src/shared/security/scope/store-guards.ts';
 import { generateSecret, hashSecret } from '../../src/shared/security/secrets.ts';
 import { memoryActivityLog, memoryRateLimiter } from '../helpers/activity.ts';
@@ -26,6 +28,7 @@ const PLACE = fixtureId('place', 1);
 const COMPANY = fixtureId('company', 1);
 const NOW = Date.parse('2026-11-13T10:00:00.000Z');
 const client = { requestId: 'req-1', ip: null, userAgent: null };
+const GROUP_INFO: GroupAccessInfo = { availability: 'available', group: { _id: GROUP, dataCluster: 'cluster0' } };
 
 const keyOf = (overrides: Partial<StoreKey> = {}): StoreKey => ({
   id: fixtureId('user', 70),
@@ -77,7 +80,7 @@ describe('the authentication of a store key, with its collaborators scripted', (
           return scripted.touch === undefined ? undefined : scripted.touch();
         },
       } as unknown as StoreKeysRepository,
-      state: { assess: async () => scripted.assessment ?? { kind: 'ok', companyId: COMPANY } } as unknown as StoreStateReader,
+      state: { assess: async () => scripted.assessment ?? { kind: 'ok', companyId: COMPANY, group: GROUP_INFO } } as unknown as StoreStateReader,
       activityLog: activity,
       rateLimiter: memoryRateLimiter(),
       logger: logs.logger,
@@ -107,6 +110,19 @@ describe('the authentication of a store key, with its collaborators scripted', (
     assert.ok(Object.isFrozen(store) && Object.isFrozen(store.scope));
     assert.deepEqual([store.kind, store.keyId, store.groupId, store.companyId, store.placeId, [...store.permissions]], ['store', keyOf().id, GROUP, COMPANY, PLACE, ['places:read']]);
     assert.deepEqual(touched, [[keyOf().id, { at: new Date(NOW), ip: null, userAgent: null }]]);
+  });
+
+  it('keeps the state of the group it has just read for the access check of the same request, for the group of the key alone, and nothing when the store is refused', async () => {
+    const { handler } = build({});
+    const { req, res } = exchangeOf(`Bearer ${secret}`);
+    assert.equal(await run(handler, req, res), 'next');
+    assert.equal(recallGroupRead(res, GROUP), GROUP_INFO);
+    assert.equal(recallGroupRead(res, fixtureId('group', 2)), undefined);
+    for (const assessment of [{ kind: 'blocked' }, { kind: 'unauthenticated' }, { kind: 'revoke', reason: 'placeDeleted' }] as const) {
+      const refused = exchangeOf(`Bearer ${secret}`);
+      assert.ok((await run(build({ assessment }).handler, refused.req, refused.res)) instanceof AppError);
+      assert.equal(refused.res.locals.groupRead, undefined, assessment.kind);
+    }
   });
 
   it('touches the key with the address and the user agent, cut at 200 characters', async () => {
@@ -311,7 +327,7 @@ describe('the service of the store keys with a client that has no address', () =
   }
 
   it('activates and records it with no address, and records a failure with no address', async () => {
-    const ok = scripted({ kind: 'ok', companyId: COMPANY });
+    const ok = scripted({ kind: 'ok', companyId: COMPANY, group: GROUP_INFO });
     const done = await ok.service.exchange({ activationCode: '0123-4567-89AB-CDEF' }, client);
     assert.deepEqual([done.groupId, done.placeId, done.companyId], [GROUP, PLACE, COMPANY]);
     assert.deepEqual(ok.activity.entries.map((entry) => [entry.action, 'ip' in entry]), [['store.activated', false]]);

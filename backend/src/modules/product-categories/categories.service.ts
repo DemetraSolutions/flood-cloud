@@ -25,7 +25,6 @@ import { perimeterOf } from '../product-catalog/availability.ts';
 import { entityVersion } from '../product-catalog/entity.service.ts';
 import type { EntityPage, EntityService } from '../product-catalog/entity.service.ts';
 import type { GroupLanguages } from '../product-catalog/group-languages.ts';
-import { imageOf } from '../product-catalog/image.ts';
 import type { ProductReferences } from '../product-catalog/product-references.ts';
 import { languageIssues, mergeTexts, nameSearch, requiredLanguage, textsOf } from '../product-catalog/texts.ts';
 import { assertPlacesInPerimeter, assertWritableCategory, modernPlaces, placesDocument, placesOf } from './categories.availability.ts';

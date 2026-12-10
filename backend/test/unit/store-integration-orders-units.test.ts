@@ -105,6 +105,38 @@ describe('the indexes of the orders of the integrations', () => {
     assert.equal(calls.length, 4);
     assert.equal(await createIntegrationOrdersIndexGuard(databases, memoryLogger().logger).ensure(principal, access), true, 'the clock defaults to the system one');
   });
+
+  it('never rejects when the listing of the indexes fails after a conflict: the failure is logged without the message of the server and tried again after the pause', async () => {
+    const principal = principalOf('SA', { groupId });
+    const access = (await accessFor(principal, groupId))!;
+    let now = 1_000;
+    let broken = true;
+    const db = {
+      collection: () => ({
+        createIndex: () => Promise.reject(Object.assign(new Error('secret message'), { codeName: 'IndexOptionsConflict', code: 85 })),
+        listIndexes: () => ({ toArray: () => (broken ? Promise.reject(Object.assign(new Error('secret message'), { name: 'MongoNetworkError' })) : Promise.resolve([right])) }),
+      }),
+    };
+    const logs = memoryLogger();
+    const guard = createIntegrationOrdersIndexGuard({ group: () => db } as never, logs.logger, () => now);
+    assert.equal(await guard.ensure(principal, access), false);
+    assert.ok(logs.lines.some((line) => /could not be checked/.test(line) && line.includes('MongoNetworkError')));
+    assert.ok(!logs.lines.some((line) => line.includes('secret message')));
+    broken = false;
+    assert.equal(await guard.ensure(principal, access), false, 'inside the pause');
+    now += INTEGRATION_ORDERS_INDEX_RETRY_MS;
+    assert.equal(await guard.ensure(principal, access), true);
+    const nameless = createIntegrationOrdersIndexGuard({ group: () => ({ collection: () => ({ ...db.collection(), listIndexes: () => ({ toArray: () => Promise.reject(null) }) }) }) } as never, logs.logger, () => now);
+    assert.equal(await nameless.ensure(principal, access), false, 'a failure without a name');
+    // The same when the indexes were created and only the listing fails (the path of the onboarding, which calls the creation directly).
+    const created = { collection: () => ({ createIndex: async () => 'ok', listIndexes: () => ({ toArray: () => Promise.reject(new Error('secret message')) }) }) };
+    assert.equal(await createIntegrationOrdersIndexes(created as never, groupId, logs.logger), false);
+    // And when the database of the group cannot be opened at all: reported by the guard, never a rejection.
+    const closed = createIntegrationOrdersIndexGuard({ group: () => { throw Object.assign(new Error('secret message'), { name: 'MongoNotConnectedError' }); } } as never, logs.logger, () => now);
+    assert.equal(await closed.ensure(principal, access), false);
+    assert.ok(logs.lines.some((line) => /checking the indexes of the orders of the integrations failed/.test(line) && line.includes('MongoNotConnectedError')));
+    assert.ok(!logs.lines.some((line) => line.includes('secret message')));
+  });
 });
 
 describe('the repository of the orders of the integrations', () => {

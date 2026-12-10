@@ -58,7 +58,8 @@ export interface CardsRepository {
   findById(principal: ScopeHolder, access: GroupAccess, id: ObjectId): Promise<Document | null>;
   /**
    * The cards that have some codes, with every owned field. The comparison ignores the spaces around a stored code (the legacy may have left some; `cardHolders` does the same), so a code of the file finds `' ABC '`.
-   * The unique index is on the exact text, so more than one card may match a code: at most `codes.length + 1` are read, and the caller treats more than one as ambiguous.
+   * The unique index is on the exact text, so more than one card may match a code: at most `codes.length + 1` are read, the first ones in the order of the code (the order of the index the read goes through, {@link looseCode}), and the caller
+   * treats more than one as ambiguous.
    */
   findByCodes(principal: ScopeHolder, access: GroupAccess, codes: readonly string[]): Promise<Document[]>;
   /** Whether a card has a code, ignoring the spaces around a stored one. */
@@ -108,6 +109,24 @@ export interface CardsRepository {
   collectionUsers(principal: ScopeHolder, access: GroupAccess, collectionId: string): Promise<string[]>;
 }
 
+/**
+ * The conditions (to be joined with `$or`) a stored code meets when it is `code` but for the spaces around it: exactly the codes `^\\s*code\\s*$` matches, written so that each one is a **seek** on the unique index `code_1` instead of a scan of
+ * the whole index (a regular expression that does not start with a literal has no bounds). The three cases are disjoint and together are all of them:
+ * - the code itself (a point of the index);
+ * - the code followed by spaces: every such text is between `code + '\t'` and `code + '!'`;
+ * - spaces, the code and maybe more spaces: every such text is between `'\t'` and `'!'`, the few stored codes that start with a space.
+ *
+ * The bounds hold because `\s` of the server is the six ASCII spaces only (tab, line feed, vertical tab, form feed, carriage return and the space, `0x09`–`0x0D` and `0x20`: no Unicode space), all of them below `'!'` (`0x21`) and none below the tab,
+ * and because the collection compares texts by their bytes (it has no collation). The regular expression stays in each range condition, so it alone decides what matches: the range only says where to look.
+ *
+ * @param code The code looked for.
+ * @returns The three conditions on `code`.
+ */
+export function looseCode(code: string): Filter<Document>[] {
+  const escaped = escapeRegExp(code);
+  return [{ code }, { code: { $gte: `${code}\t`, $lt: `${code}!`, $regex: `^${escaped}\\s+$` } }, { code: { $gte: '\t', $lt: '!', $regex: `^\\s+${escaped}\\s*$` } }];
+}
+
 /** `409 taken` on the code for the duplicate key of the unique index of the legacy; any other failure as it is. */
 function takenCode(error: unknown): unknown {
   const key = error instanceof MongoServerError && error.code === 11000 ? Object.keys((error.keyPattern as Record<string, unknown> | undefined) ?? {})[0] : undefined;
@@ -136,9 +155,9 @@ export function createCardsRepository(databases: Databases): CardsRepository {
     findById: (principal, access, id) => bounded(() => cards(principal, access).findOne({ _id: id }, { projection: PROJECTION, maxTimeMS: LIST_MAX_TIME_MS })),
 
     findByCodes: (principal, access, codes) =>
-      bounded(() => cards(principal, access).find({ $or: codes.map((code) => ({ code: { $regex: `^\\s*${escapeRegExp(code)}\\s*$` } })) }, { projection: PROJECTION, limit: codes.length + 1, maxTimeMS: LIST_MAX_TIME_MS }).toArray()),
+      bounded(() => cards(principal, access).find({ $or: codes.flatMap(looseCode) }, { projection: PROJECTION, sort: { code: 1 }, limit: codes.length + 1, maxTimeMS: LIST_MAX_TIME_MS }).toArray()),
 
-    codeTaken: async (principal, access, code) => (await bounded(() => cards(principal, access).findOne({ code: { $regex: `^\\s*${escapeRegExp(code)}\\s*$` } }, { projection: { _id: 1 }, maxTimeMS: LIST_MAX_TIME_MS }))) !== null,
+    codeTaken: async (principal, access, code) => (await bounded(() => cards(principal, access).findOne({ $or: looseCode(code) }, { projection: { _id: 1 }, maxTimeMS: LIST_MAX_TIME_MS }))) !== null,
 
     insert: async (principal, access, card, movements) => {
       try {

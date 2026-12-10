@@ -95,12 +95,38 @@ describe('the closures when something happens meanwhile', () => {
   });
 });
 
+describe('a closed month for who has no closure in it', () => {
+  it('shows the groups with no dealer an empty closed row and an empty closed statement at the prices of the list', async () => {
+    await build().freezeBase(psa, { year: 2026 }, client);
+    await build().closeMonth(psa, { month: '2026-06' }, client);
+    assert.deepEqual((await createActivationsRepository(ctx.databases).readClosures({ kind: 'month', period: '2026-06' }, false, 10)).map((closure) => closure.dealerId?.toHexString()), [dealer.toHexString()]);
+    const summary = await build().summary(psa, { month: '2026-06', dealerId: 'none' });
+    assert.deepEqual(summary.rows.map((row) => [row.dealer.id, row.status, row.activations.places, row.activations.amountCents]), [[null, 'closed', 0, 0]]);
+    const statement = await build().statement(psa, 'none', { month: '2026-06', section: 'activations' });
+    assert.deepEqual([statement.status, statement.dealer.id, statement.lines], ['closed', null, []]);
+    assert.deepEqual(statement.totals, { places: 0, monthlyCents: 0, amountCents: 0, projection12Cents: 0, anomalies: 0 });
+    assert.deepEqual(statement.prices, DEFAULT_PRICE_LIST);
+  });
+
+  it('closes under his id the dealer of a group who is nowhere: neither in the registry, nor among the users, nor in the frozen base', async () => {
+    await build().freezeBase(psa, { year: 2026 }, client);
+    const ghost = fixtureId('user', 909);
+    await ctx.databases.common().collection('groups').insertOne(legacyGroup(2, { dealerId: ghost }));
+    const company = { _id: fixtureId('company', 2), groupId: fixtureId('group', 2), name: 'C2', trash: false };
+    await insertCopies(ctx.databases, 'companies', [company]);
+    await insertCopies(ctx.databases, 'places', [{ _id: fixtureId('place', 21), groupId: fixtureId('group', 2), companyId: company._id, name: 'P21', plan: 'basic', insertDate: may(5), trash: false }]);
+    await build().closeMonth(psa, { month: '2026-06' }, client);
+    const closures = await createActivationsRepository(ctx.databases).readClosures({ kind: 'month', period: '2026-06', dealerId: ghost }, true, 1);
+    assert.deepEqual(closures.map((closure) => [closure.dealerName, closure.activations.totals.places, closure.activations.lines.length]), [[ghost.toHexString(), 1, 1]]);
+  });
+});
+
 describe('the repository', () => {
   const expired = new MongoServerError({ message: 'operation exceeded time limit', code: 50, codeName: 'MaxTimeMSExpired' });
   const failing = (error: Error): Databases => {
     const reject = () => Promise.reject(error);
     const cursor = { toArray: reject, [Symbol.asyncIterator]: () => ({ next: reject }) };
-    return { common: () => ({ collection: () => ({ find: () => cursor, countDocuments: reject, insertMany: reject }) }) } as unknown as Databases;
+    return { common: () => ({ collection: () => ({ find: () => cursor, countDocuments: reject, insertMany: reject, updateOne: reject }) }) } as unknown as Databases;
   };
   const aborted = {} as ClientSession;
 
@@ -114,6 +140,9 @@ describe('the repository', () => {
     await assert.rejects(other.insertClosures([], aborted), /network/);
     const duplicate = createActivationsRepository(failing(Object.assign(new Error('dup'), { code: 11000 })));
     assert.equal(await duplicate.insertClosures([], aborted), false);
+    // The lock of a year another transaction created first is a lock not taken, any other failure of its write is a failure.
+    assert.equal(await duplicate.lockYear(2026, dealer, new Date(), aborted), false);
+    await assert.rejects(other.lockYear(2026, dealer, new Date(), aborted), /network/);
   });
 
   it('fails closed on more groups or closure documents than the limit, rather than truncating', async () => {
@@ -148,6 +177,22 @@ describe('the repository', () => {
     const found = await repository.readDealers([dealer, fixtureId('user', 5)]);
     assert.deepEqual([...found], [[dealer.toHexString(), { name: 'Ragione Sociale', overrides: { plans: { basic: 1 } } }]]);
     assert.equal((await repository.readDealers([])).size, 0);
+  });
+
+  it('names a dealer user with no document in the registry by his user name, and by his id when he has none', async () => {
+    const repository = createActivationsRepository(ctx.databases);
+    const [named, nameless, notDealer] = [fixtureId('user', 501), fixtureId('user', 502), fixtureId('user', 503)];
+    await ctx.databases.common().collection('users').deleteMany({ _id: { $in: [named, nameless, notDealer] } });
+    await ctx.databases.common().collection('users').insertMany([
+      { _id: named, role: 'D', userName: 'mario' },
+      { _id: nameless, role: 'D', userName: '' },
+      { _id: notDealer, role: 'SA', userName: 'admin' },
+    ]);
+    const found = await repository.readDealers([named, nameless, notDealer]);
+    assert.deepEqual([...found].sort(([a], [b]) => (a < b ? -1 : 1)), [
+      [named.toHexString(), { name: 'mario', overrides: {} }],
+      [nameless.toHexString(), { name: nameless.toHexString(), overrides: {} }],
+    ]);
   });
 
   it('refuses a read of the places it cannot make safely', async () => {

@@ -29,7 +29,7 @@ export type SettingKind =
   /** A text that is `''` when empty, in the domain too (the media names, the address of the Connector); `url` is a web address (always checked), `pattern` the form it must have (checked where the value changes). */
   | { readonly t: 'plain'; readonly max: number; readonly url?: true; readonly pattern?: RegExp }
   /** A credential: write-only (never read back), `null` clears it, an absent key keeps it. `pattern` is the form the provider gives it. */
-  | { readonly t: 'secret'; readonly max: number; readonly pattern?: RegExp }
+  | { readonly t: 'secret'; readonly max: number; readonly pattern: RegExp }
   /** Whether a credential is set: read-only, at the stored path of the credential. */
   | { readonly t: 'secretFlag' }
   /** One of a closed list; `def` is the value of the form when it is empty (`null` for none). */

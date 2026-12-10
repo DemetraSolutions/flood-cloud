@@ -1,9 +1,9 @@
 import { ObjectId } from 'mongodb';
 import type { Document } from 'mongodb';
-import { csvCell } from '../diagnostics/diagnostics.csv.ts';
+import { csvCell } from '../../shared/http/csv.ts';
 import { idOf, numberOf, textOf } from '../sales/sales.mapper.ts';
 
-export { CSV_BOM } from '../diagnostics/diagnostics.csv.ts';
+export { CSV_BOM } from '../../shared/http/csv.ts';
 
 /** The columns of the CSV of the closures (step DOC10a), in order: the ones of the legacy file. */
 export const CLOSURES_CSV_COLUMNS: readonly string[] = Object.freeze(['ID', 'DATA', 'IMPORTO', 'AZIENDA', 'PUNTO VENDITA', 'DISPOSITIVO', 'UTENTE']);

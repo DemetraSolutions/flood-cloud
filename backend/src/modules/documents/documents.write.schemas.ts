@@ -22,9 +22,6 @@ import {
 /** The types of document the backoffice writes by hand in this step: the ones that are not fiscal (the invoice and the credit note come in steps DOC4 and DOC5). The name is the `type` of the document in the `documents` collection. */
 export const MANUAL_DOCUMENT_TYPES = ['delivery', 'estimate', 'proforma', 'customer-order', 'order'] as const;
 
-/** A type of document written by hand. */
-export type ManualDocumentType = (typeof MANUAL_DOCUMENT_TYPES)[number];
-
 /** The invoice made by hand (step DOC4a): it is both a sale and a document, and goes through the road of the invoice of a sale (`doc/Tasks.md` 9-terdecies decision 3). */
 export const INVOICE_DOCUMENT_TYPE = 'invoice';
 

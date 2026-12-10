@@ -144,8 +144,12 @@ export interface WarehouseRepository {
    * @throws {Error} When a block has more than {@link MAX_COST_GROUPS} groups (a bug or a corrupted collection, never a business case).
    */
   loadCostGroups(principal: ScopeHolder, access: GroupAccess, productIds: readonly string[]): Promise<CostGroup[]>;
-  /** Replaces the cost record of a product (`lastAveragePrice`): the warehouse owns it. */
-  writeCosts(principal: ScopeHolder, access: GroupAccess, productId: ObjectId, costs: Document): Promise<void>;
+  /**
+   * Replaces the cost record (`lastAveragePrice`, which the warehouse owns) of some products with **one** `bulkWrite` instead of one update per product, in the transaction of the caller. A product that is not there is left alone.
+   *
+   * @param costs The cost record of each product; none is the same as nothing to write.
+   */
+  writeCosts(principal: ScopeHolder, access: GroupAccess, costs: ReadonlyArray<{ readonly productId: ObjectId; readonly costs: Document }>): Promise<void>;
   /**
    * Keeps the supplier of a load in the suppliers of the product (`products.suppliers[]`), with a targeted update and nothing else of the product: a supplier the product has not is added (the favourite one when it is the first); one it has gets the code and the name the line says
    * (only the ones it says) and, if the line names a price list the supplier has, the price and the discounts of that list. A product that is not there is left alone.
@@ -308,8 +312,16 @@ export function createWarehouseRepository(databases: Databases, options: { reado
       return groups;
     },
 
-    writeCosts: async (principal, access, productId, costs) => {
-      await groupDatabaseFor(principal, access, databases).collection('products').updateOne({ _id: productId }, { $set: { lastAveragePrice: costs } });
+    writeCosts: async (principal, access, costs) => {
+      if (costs.length === 0) {
+        return;
+      }
+      await groupDatabaseFor(principal, access, databases)
+        .collection('products')
+        .bulkWrite(
+          costs.map((entry) => ({ updateOne: { filter: { _id: entry.productId }, update: { $set: { lastAveragePrice: entry.costs } } } })),
+          { ordered: true },
+        );
     },
 
     registerSupplier: async (principal, access, productId, supplierId, line) => {

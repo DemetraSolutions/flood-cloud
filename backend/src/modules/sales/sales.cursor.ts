@@ -1,5 +1,5 @@
 import { ObjectId } from 'mongodb';
-import { AppError } from '../../shared/http/errors.ts';
+import { decodeCursorObject, malformedCursor } from '../../shared/http/list.ts';
 
 /** Version written in every cursor of the sales table; a cursor of another version is refused. */
 const CURSOR_VERSION = 1;
@@ -20,10 +20,6 @@ export function encodeSalesCursor(last: SalesCursor): string {
   return Buffer.from(JSON.stringify({ ver: CURSOR_VERSION, d: last.date.getTime(), i: last.id.toHexString() })).toString('base64url');
 }
 
-function malformed(): AppError {
-  return new AppError('VALIDATION_ERROR', { details: [{ field: 'cursor', issue: 'format' }] });
-}
-
 /**
  * Decodes a cursor of the sales table.
  *
@@ -32,21 +28,10 @@ function malformed(): AppError {
  * @throws {AppError} `VALIDATION_ERROR` on `cursor`/`format` for anything this server did not issue: bad alphabet, bad JSON, other keys or version, a date that is not a safe epoch, an id that is not 24 lowercase hexadecimal characters.
  */
 export function decodeSalesCursor(raw: string): SalesCursor {
-  if (!/^[A-Za-z0-9_-]+$/.test(raw)) {
-    throw malformed();
-  }
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(Buffer.from(raw, 'base64url').toString('utf8'));
-  } catch {
-    throw malformed();
-  }
-  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-    throw malformed();
-  }
-  const { ver, d, i } = parsed as Record<string, unknown>;
-  if (Object.keys(parsed).sort().join() !== 'd,i,ver' || ver !== CURSOR_VERSION || typeof d !== 'number' || !Number.isSafeInteger(d) || Number.isNaN(new Date(d).getTime()) || typeof i !== 'string' || !/^[0-9a-f]{24}$/.test(i)) {
-    throw malformed();
+  const cursor = decodeCursorObject(raw);
+  const { ver, d, i } = cursor;
+  if (Object.keys(cursor).sort().join() !== 'd,i,ver' || ver !== CURSOR_VERSION || typeof d !== 'number' || !Number.isSafeInteger(d) || Number.isNaN(new Date(d).getTime()) || typeof i !== 'string' || !/^[0-9a-f]{24}$/.test(i)) {
+    throw malformedCursor();
   }
   return { date: new Date(d), id: ObjectId.createFromHexString(i) };
 }

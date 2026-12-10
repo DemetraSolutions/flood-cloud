@@ -104,6 +104,8 @@ export function createApp(deps: AppDeps): Express {
     onExceeded: createRateLimitAudit(activityLog),
     sustained: { hour: rules.apiPerUserHour, day: rules.apiPerUserDay, mode: sustainedMode, onExceeded: createSustainedRateLimitAudit(activityLog) },
   };
+  // One auditor for the two surfaces: one memory of the accesses already recorded, not one per surface.
+  const onCrossGroupAccess = createCrossGroupAuditor({ activityLog, now });
   const app = express();
   // Never let Express render its development error page (stack traces).
   app.set('env', 'production');
@@ -129,7 +131,7 @@ export function createApp(deps: AppDeps): Express {
     ...(deps.authenticate?.store === undefined ? {} : { storeKeys: true as const }),
     ...(deps.groupAccess === undefined
       ? {}
-      : { groupAccess: { groups: deps.groupAccess.groups, onCrossGroupAccess: createCrossGroupAuditor({ activityLog, now }) } }),
+      : { groupAccess: { groups: deps.groupAccess.groups, onCrossGroupAccess } }),
     rateLimit: rateLimitMount,
     ...(deps.nonBrowserGuard === undefined || config.requestOriginSignal === 'off' ? {} : { nonBrowserSignal: createNonBrowserSignal(deps.nonBrowserGuard) }),
   });
@@ -142,7 +144,7 @@ export function createApp(deps: AppDeps): Express {
     ...(deps.authenticate?.public === undefined ? {} : { authenticate: deps.authenticate.public }),
     ...(deps.groupAccess === undefined
       ? {}
-      : { groupAccess: { groups: deps.groupAccess.groups, onCrossGroupAccess: createCrossGroupAuditor({ activityLog, now }) } }),
+      : { groupAccess: { groups: deps.groupAccess.groups, onCrossGroupAccess } }),
     rateLimit: rateLimitMount,
   });
   app.use(API_PREFIXES.public, publicApi);

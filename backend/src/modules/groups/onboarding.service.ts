@@ -160,7 +160,7 @@ export function createOnboardingService(deps: OnboardingServiceDeps): Onboarding
   };
 
   /** The rules on the data of the form; the fiscal code the company will have (upper case for an Italian one) is the second value. */
-  const checkData = async (principal: AuthPrincipal, body: CreateGroupBody): Promise<{ readonly issues: ErrorDetail[]; readonly fiscalCode: string | null }> => {
+  const checkData = async (body: CreateGroupBody): Promise<{ readonly issues: ErrorDetail[]; readonly fiscalCode: string | null }> => {
     const issues: ErrorDetail[] = [];
     const issue = (field: string, kind: string): void => void issues.push({ field, issue: kind });
     const { company, place } = body;
@@ -209,7 +209,7 @@ export function createOnboardingService(deps: OnboardingServiceDeps): Onboarding
         throw new AppError('FORBIDDEN', { details: refused.map((field) => ({ field, issue: 'notAllowed' })) });
       }
       const dealerId = await dealerOf(principal, body);
-      const { issues, fiscalCode } = await checkData(principal, body);
+      const { issues, fiscalCode } = await checkData(body);
       if (issues.length > 0) {
         throw new AppError('VALIDATION_ERROR', { details: issues });
       }

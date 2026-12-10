@@ -498,6 +498,14 @@ describe('the cancellation of an operation', () => {
     assert.equal((await cancel(other)).status, 201);
     assert.deepEqual([(await detail(other)).body.data.operation.kind, await stockAt(productA)], ['weird', 50]);
     assert.equal(events(mark).at(-1)!.metadata!['operationKind'], 'weird');
+    // An operation that lost its kind: the movement is cancelled alone, and the activity has the id of the operation and no kind.
+    const third = await post(sa(), 'adjustments', adjustment([[productA, 57]]));
+    const kindless = byType(third)['LC']!.id as string;
+    const operationId = third.body.data.operation.id as string;
+    await w.db().collection('warehouse').updateOne({ _id: new ObjectId(kindless) }, { $unset: { 'floodCloud.operation.kind': '' } });
+    assert.equal((await cancel(kindless)).status, 201);
+    assert.deepEqual([(await detail(kindless)).body.data.operation, await stockAt(productA)], [{ id: operationId, kind: null }, 50]);
+    assert.deepEqual([events(mark).at(-1)!.metadata!['operationKind'], events(mark).at(-1)!.metadata!['operationId']], ['', operationId]);
   });
 
   it('keeps cancelling a movement of no operation as before, and its siblings are none', async () => {

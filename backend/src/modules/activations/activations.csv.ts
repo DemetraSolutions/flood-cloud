@@ -1,4 +1,4 @@
-import { CSV_BOM, csvCell } from '../diagnostics/diagnostics.csv.ts';
+import { CSV_BOM, csvCell } from '../../shared/http/csv.ts';
 import type { LineFlag, Line } from './activations.types.ts';
 
 export { CSV_BOM };

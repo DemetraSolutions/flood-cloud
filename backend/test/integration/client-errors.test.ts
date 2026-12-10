@@ -59,7 +59,7 @@ describe('POST /v1/client-errors', () => {
   });
 
   it('keeps the user agent abbreviated to 120 characters and accepts an empty message and no stack', async () => {
-    const reply = await office.call('POST', '/client-errors', (await office.tokens('user-001')).accessToken, { name: 'E', message: '', route: '/', appVersion: '1' }, { 'user-agent': 'U'.repeat(200) });
+    const reply = await office.call('POST', '/client-errors', (await office.session('user-001')).accessToken, { name: 'E', message: '', route: '/', appVersion: '1' }, { 'user-agent': 'U'.repeat(200) });
     assert.equal(reply.status, 202);
     assert.equal((last().metadata?.['userAgent'] as string).length, 120);
     assert.deepEqual(last().error, { name: 'E', message: '' });
@@ -121,7 +121,7 @@ describe('POST /v1/client-errors', () => {
   });
 
   it('refuses a body over 8 KB (413) and a body that is not JSON (415)', async () => {
-    const token = (await office.tokens('user-001')).accessToken;
+    const token = (await office.session('user-001')).accessToken;
     const big = await office.call('POST', '/client-errors', token, { ...report, stack: 'x'.repeat(9000) });
     assert.equal(big.status, 413);
     const wrongType = await fetch(`${office.app.baseUrl}/v1/client-errors`, { method: 'POST', headers: { ...office.userHeaders('POST', '/client-errors', token), 'content-type': 'text/plain' }, body: 'x' });
@@ -129,8 +129,8 @@ describe('POST /v1/client-errors', () => {
   });
 
   it('limits the reports per user (429 with Retry-After) without touching other users', async () => {
-    const user = (await office.tokens((await addUser(ctx, office)).name)).accessToken;
-    const other = (await office.tokens((await addUser(ctx, office)).name)).accessToken;
+    const user = (await office.session((await addUser(ctx, office)).name)).accessToken;
+    const other = (await office.session((await addUser(ctx, office)).name)).accessToken;
     for (let i = 0; i < 100; i += 1) {
       assert.equal((await office.call('POST', '/client-errors', user, report)).status, 202);
     }
@@ -180,9 +180,9 @@ describe('what is stored of a report (real activity log)', () => {
 describe('credentials of the reporter', () => {
   it('needs a live credential: expired, revoked and public API keys are refused', async () => {
     const { name } = await addUser(ctx, office);
-    const revoked = await office.tokens(name);
+    const revoked = await office.session(name);
     assert.equal((await office.call('POST', '/auth/logout', revoked.accessToken)).status, 204);
-    const expired = await office.tokens((await addUser(ctx, office)).name);
+    const expired = await office.session((await addUser(ctx, office)).name);
     for (const credential of [revoked.accessToken, `fc_pk_${randomBytes(24).toString('hex')}`]) {
       const reply = await office.call('POST', '/client-errors', credential, report);
       assert.equal(reply.status, 401);

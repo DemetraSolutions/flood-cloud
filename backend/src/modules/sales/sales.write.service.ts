@@ -26,7 +26,6 @@ import type { StockRow } from '../stock/stock.repository.ts';
 import type { StockService, StockTarget } from '../stock/stock.service.ts';
 import { serverCheckOf } from './sales.check.ts';
 import { isNonFiscalSale, salesPerimeter } from './sales.filters.ts';
-import type { LineIssue } from './sales.lines.ts';
 import { productIdsOf, stockEntriesOf } from './sales.lines.ts';
 import {
   FLOOD_CLOUD_VERSION,
@@ -417,7 +416,8 @@ export function createSalesWriteService(deps: SalesWriteDeps): SalesWriteService
       found.push(invoiceAnomaly(at, 'invoiceDateOutOfRange'));
       return { sale: withFound(), invoice: null };
     }
-    const requested = [...new Map((body.unpaidSaleIds ?? []).map((id) => [id.toHexString(), id])).values()];
+    const unpaidSaleIds = body.unpaidSaleIds ?? [];
+    const requested = [...new Map(unpaidSaleIds.map((id) => [id.toHexString(), id])).values()];
     const type = invoiceTypeOf(body.invoice?.type, requested.length > 0);
     if (type === 'TD24' && requested.length === 0 && extras.deferred !== true) {
       problems.push({ field: 'invoice.type', issue: 'incorrect' });
@@ -453,7 +453,7 @@ export function createSalesWriteService(deps: SalesWriteDeps): SalesWriteService
       if (invalid.length > 0) {
         const invalidHex = new Set(invalid.map((id) => id.toHexString()));
         if (!store) {
-          throw new AppError('CONFLICT', { details: (body.unpaidSaleIds ?? []).flatMap((id, index) => (invalidHex.has(id.toHexString()) ? [{ field: `unpaidSaleIds.${String(index)}`, issue: 'invalid' }] : [])) });
+          throw new AppError('CONFLICT', { details: unpaidSaleIds.flatMap((id, index) => (invalidHex.has(id.toHexString()) ? [{ field: `unpaidSaleIds.${String(index)}`, issue: 'invalid' }] : [])) });
         }
         found.push(invoiceAnomaly(at, 'unpaidSaleInvalid', { ids: invalid.map((id) => id.toHexString()) }));
       }

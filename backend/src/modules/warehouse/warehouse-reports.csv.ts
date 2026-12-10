@@ -1,8 +1,8 @@
-import { csvCell } from '../diagnostics/diagnostics.csv.ts';
+import { csvCell } from '../../shared/http/csv.ts';
 import type { StockAtDateRow, StockRow } from './warehouse-reports.mapper.ts';
 import type { MovementDetail, MovementLine } from './warehouse.mapper.ts';
 
-export { CSV_BOM } from '../diagnostics/diagnostics.csv.ts';
+export { CSV_BOM } from '../../shared/http/csv.ts';
 
 /** The columns of the CSV of the current stock, in order: the ones of the legacy file (name, code, barcode, units, ratio, point of sale, storage, minimum, maximum, stock in the two units, cost, value). */
 export const STOCK_CSV_COLUMNS: readonly string[] = Object.freeze(['NOME', 'CODICE', 'BARCODE', 'UMC', 'UMS', 'RAPPORTO', 'PUNTO VENDITA', 'DEPOSITO', 'QT MIN', 'QT MAX', 'QT UMC', 'QT UMS', 'COSTO', 'VALORE']);

@@ -541,11 +541,16 @@ describe('collection registry', () => {
     const repository = code(await readFile(join(SRC, 'modules', 'stock', 'stock.repository.ts'), 'utf8'));
     assert.ok(repository.includes('$inc: { [`quantity.__'));
     // The one exception is the reset of a storage (step MG6): the single `bulkWrite` that sets the `.value` of the stock of a storage to the sum of the movements that remain (`recomputeStorageStock`), of the leaf that exists and nothing else.
-    const sets = [...repository.matchAll(/^.*bulkWrite\(.*$/gm)].map((match) => match[0]);
+    // The movement of the stock is one `bulkWrite` of `$inc` by product id (one write for all the products of a movement), and nothing else in it.
+    const writes = [...repository.matchAll(/^.*bulkWrite\(.*$/gm)].map((match) => match[0]);
+    const increments = writes.filter((line) => line.includes('$inc'));
+    assert.equal(increments.length, 1, 'the stock is incremented by one bulk write');
+    assert.ok(increments[0]!.includes('updateOne: { filter: { _id: row.productId }, update: { $inc: { [`quantity.__') && !/\$set|\$unset|upsert|deleteOne|replaceOne/.test(increments[0]!), 'only the increment of the value of a storage');
+    const sets = writes.filter((line) => !line.includes('$inc'));
     assert.equal(sets.length, 1, 'the stock is set only by the recomputation of the reset of a storage');
     assert.ok(/update: \{ \$set: \{ \[`\$\{leaf\}\.value`\]: roundStock\(/.test(sets[0]!) && /\{ \$exists: true \}/.test(sets[0]!), 'only the value of a leaf that exists');
-    assert.ok(!/\$set|\$unset|replaceOne|findOneAnd|deleteOne|deleteMany|bulkWrite|\.drop\(/.test(repository.replace(sets[0]!, '')), 'the stock repository only increments the stock and inserts the movements');
-    assert.deepEqual([...repository.matchAll(/\.(insert\w*|update\w*)\(/g)].map((match) => match[1]), ['updateOne', 'insertOne']);
+    assert.ok(!/\$set|\$unset|replaceOne|findOneAnd|deleteOne|deleteMany|bulkWrite|\.drop\(/.test(repository.replace(sets[0]!, '').replace(increments[0]!, '')), 'the stock repository only increments the stock and inserts the movements');
+    assert.deepEqual([...repository.matchAll(/\.(insert\w*|update\w*)\(/g)].map((match) => match[1]), ['insertOne']);
   });
 
   it('no module outside src/db/databases.ts selects a database directly', async () => {

@@ -560,4 +560,13 @@ describe('the settings blocks: the images of the media block', () => {
     assert.deepEqual(failure(await patch(pa(), mine, { media: { logoLight: { imageId: hex(foreign) } } })), issues(['media.logoLight', 'incorrect']));
     assert.equal((await patch(sa(), P(101), { media: { logoKiosk: { imageId: hex(foreign) } } })).status, 200);
   });
+
+  it('sets a slot of a place that has no company from an image of the group, and refuses one that is not of the group', async () => {
+    await world.seedPlace(0, 104, 1, { companyId: null });
+    const picked = await image({ companyId: fixtureId('company', 2) });
+    const reply = await patch(psa(), P(104), { media: { logoLight: { imageId: hex(picked) } } });
+    assert.equal(reply.status, 200, JSON.stringify(reply.body));
+    assert.equal(((((await stored(P(104)))['medias'] as { images: Document }).images)['logoLight'] as Document)['basename'], 'cover-1a2b3c4d.png');
+    assert.deepEqual(failure(await patch(psa(), P(104), { media: { logoKiosk: { imageId: hex(new ObjectId()) } } })), issues(['media.logoKiosk', 'incorrect']));
+  });
 });

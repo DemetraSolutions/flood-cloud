@@ -58,7 +58,7 @@ const works = async (token: string): Promise<boolean> => (await send(office, 'GE
 before(async () => {
   ctx = await openTestDatabases();
   office = await startBackoffice(ctx);
-  as = actors(office);
+  as = actors(office, 'login');
 });
 after(async () => {
   await office.close();
@@ -654,7 +654,7 @@ describe('the limits of the second instance: legacy coexistence off, low rate li
   before(async () => {
     ctx2 = await openTestDatabases();
     office2 = await startBackoffice(ctx2, { env: { LEGACY_PASSWORD_COEXISTENCE: 'false', RATE_LIMIT_USERNAME_CHECK_PER_USER: '2', RATE_LIMIT_USER_CREDENTIALS_PER_USER: '4' } });
-    as2 = actors(office2);
+    as2 = actors(office2, 'login');
   });
   after(async () => {
     await office2.close();

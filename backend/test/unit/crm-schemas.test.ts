@@ -97,7 +97,7 @@ describe('validateCrmExportBody', () => {
 describe('validateCrmBody: the tags and the segments of a request', () => {
   const ID1 = ID(1);
   const withFilters = (filters: unknown) => ({ filters });
-  const tagIssues = (filters: unknown, middleware: RequestHandler = query, prefix = '') => issues(middleware, middleware === exporting ? { format: 'csv', query: withFilters(filters) } : withFilters(filters));
+  const tagIssues = (filters: unknown, middleware: RequestHandler = query) => issues(middleware, middleware === exporting ? { format: 'csv', query: withFilters(filters) } : withFilters(filters));
 
   it('refuses the members only the backend writes, whatever they hold', () => {
     for (const key of ['tagging', 'earned', 'ruleScopes', 'stale']) {

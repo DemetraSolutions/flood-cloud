@@ -85,4 +85,15 @@ describe('the order of the detail view', () => {
     assert.ok(compareDetailKeys({ ...key, placeId: 'c'.repeat(24) }, key) > 0);
     assert.equal(compareDetailKeys(key, { ...key }), 0);
   });
+
+  it('orders the lines of a statement by group, company and place name in the Italian collation, then by the id of the place, and a key is equal to itself', async () => {
+    const { compareKeys } = await import('../../src/modules/activations/activations.mapper.ts');
+    const line = { groupName: 'Gruppo', companyName: 'Azienda', placeName: 'Negozio', placeId: 'b'.repeat(24) };
+    assert.ok(compareKeys({ ...line, groupName: 'alfa' }, { ...line, groupName: 'Zeta' }) < 0);
+    assert.ok(compareKeys({ ...line, companyName: 'Zeta' }, line) > 0);
+    assert.ok(compareKeys({ ...line, placeName: 'Negozio 2' }, { ...line, placeName: 'Negozio 10' }) < 0);
+    assert.equal(compareKeys({ ...line, placeId: 'a'.repeat(24) }, line), -1);
+    assert.equal(compareKeys({ ...line, placeId: 'c'.repeat(24) }, line), 1);
+    assert.equal(compareKeys(line, { ...line }), 0);
+  });
 });

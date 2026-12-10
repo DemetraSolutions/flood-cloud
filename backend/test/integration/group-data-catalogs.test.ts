@@ -9,7 +9,6 @@ import { insertCopies } from '../helpers/mirror.ts';
 import { send } from '../helpers/users.ts';
 
 let t: CatalogOffice;
-const denied = { status: 403, code: 'FORBIDDEN', details: undefined };
 const notFound = { status: 404, code: 'NOT_FOUND', details: undefined };
 const conflict = (...details: Array<[string, string]>) => ({ status: 409, code: 'CONFLICT', details: details.map(([field, issue]) => ({ field, issue })) });
 const invalid = (...details: Array<[string, string]>) => ({ status: 422, code: 'VALIDATION_ERROR', details: details.map(([field, issue]) => ({ field, issue })) });
@@ -49,7 +48,7 @@ const place2 = () => t.group(0).otherPlaceId.toHexString();
 describe('permissions of the loyalty, favorites and promotions catalogs', () => {
   const asUser = async (permissions: Document) => {
     const { name } = await addUser(t.ctx, t.office, { permissions: { status: false, ...permissions } });
-    const token = (await t.office.tokens(name)).accessToken;
+    const token = (await t.office.session(name)).accessToken;
     return (method: string, rest: string, body?: unknown) => send(t.office, method, t.path(0, rest), token, body);
   };
 

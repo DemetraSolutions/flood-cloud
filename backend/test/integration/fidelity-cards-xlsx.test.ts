@@ -215,9 +215,9 @@ describe('cards workbook: the model and the export', () => {
   });
 
   it('pages through more cards than a batch, refuses more than the limit with 413 and records a failure when the client leaves', async () => {
-    await cards().insertMany(Array.from({ length: 230 }, (_, index) => ({ _id: new ObjectId(), code: `C-${String(index).padStart(3, '0')}`, cardTypeId: ids.plain, status: true, balance: new Double(0), pointsCollections: {}, insertDate: new Date(), updateDate: new Date() })));
+    await cards().insertMany(Array.from({ length: 1230 }, (_, index) => ({ _id: new ObjectId(), code: `C-${String(index).padStart(4, '0')}`, cardTypeId: ids.plain, status: true, balance: new Double(0), pointsCollections: {}, insertDate: new Date(), updateDate: new Date() })));
     const table = tableOf((await downloadWorkbook(world, exportPath(), sa())).bytes);
-    assert.deepEqual([table.rows.length, table.rows[0]![0], table.rows[229]![0]], [230, 'C-000', 'C-229']);
+    assert.deepEqual([table.rows.length, table.rows[0]![0], table.rows[999]![0], table.rows[1000]![0], table.rows[1229]![0]], [1230, 'C-0000', 'C-0999', 'C-1000', 'C-1229']);
     const refused = await downloadWorkbook(world, exportPath(0, 'x-small-export'), sa());
     assert.deepEqual([refused.status, JSON.parse(refused.bytes.toString()).error.code], [413, 'PAYLOAD_TOO_LARGE']);
     const principal = principalOf('SA', { groupId: gid(), userId: sa() });

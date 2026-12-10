@@ -24,16 +24,18 @@ function withKey(method: string, path: string, headers: Record<string, string> |
 }
 
 /**
- * Acting as the users of the seeded cluster: one login per user, then plain requests.
+ * Acting as the users of the seeded cluster: one session per user, then plain requests.
  *
  * @param office The running backoffice.
+ * @param via How the session of an actor is opened: `'session'` (the default) stores it straight in the database ({@link Backoffice.session}: no password is verified, no scrypt runs), `'login'` goes through `POST /v1/auth/login`
+ * (for the tests about the login, the sessions and the passwords, and for those that read what a login leaves behind).
  */
-export function actors(office: Backoffice) {
+export function actors(office: Backoffice, via: 'session' | 'login' = 'session') {
   const tokens = new Map<string, string>();
   const tokenOf = async (actor: ObjectId): Promise<string> => {
     const key = actor.toHexString();
     if (!tokens.has(key)) {
-      tokens.set(key, (await office.tokens(userName(actor))).accessToken);
+      tokens.set(key, (await (via === 'login' ? office.tokens(userName(actor)) : office.session(userName(actor)))).accessToken);
     }
     return tokens.get(key)!;
   };

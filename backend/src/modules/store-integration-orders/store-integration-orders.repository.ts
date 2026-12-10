@@ -7,7 +7,7 @@ import { groupDatabaseFor } from '../../shared/security/scope/group-access.ts';
 import type { GroupAccess } from '../../shared/security/scope/group-access.ts';
 import type { ScopeHolder } from '../../shared/security/scope/principal.ts';
 import { either } from '../sales/sales.filters.ts';
-import { STORE_PROJECTION, keyFilter, orderKey, providerFilter, providerIdOf } from './store-integration-orders.document.ts';
+import { DEFAULT_PROVIDER, STORE_PROJECTION, keyFilter, orderKey, providerFilter, providerIdOf } from './store-integration-orders.document.ts';
 import type { OrderChanges } from './store-integration-orders.document.ts';
 import type { ReceiptOutcome, StoreOrdersQuery } from './store-integration-orders.schemas.ts';
 
@@ -85,7 +85,7 @@ export function createStoreIntegrationOrdersRepository(databases: Databases): St
       const { set, unset } = changes;
       const unsets = unset.length === 0 ? {} : { $unset: Object.fromEntries(unset.map((name) => [name, ''])) };
       const replace = { $set: set, ...unsets };
-      const created = { ...replace, $setOnInsert: { insertDate: now, placeId, 'floodCloud.key': orderKey(placeId, orderId), 'floodCloud.storeOrderId': orderId, ...(set['provider'] === undefined ? { provider: 'flood' } : {}) } };
+      const created = { ...replace, $setOnInsert: { insertDate: now, placeId, 'floodCloud.key': orderKey(placeId, orderId), 'floodCloud.storeOrderId': orderId, ...(set['provider'] === undefined ? { provider: DEFAULT_PROVIDER } : {}) } };
       assertOwned(set, Object.fromEntries(unset.map((name) => [name, 1])), created.$setOnInsert);
       const options = { returnDocument: 'after' as const, projection: { ...STORE_PROJECTION }, includeResultMetadata: true as const, maxTimeMS: LIST_MAX_TIME_MS };
       const own = await bounded(() => orders(caller, access).findOneAndUpdate(keyFilter(placeId, orderId), replace, options));

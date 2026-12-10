@@ -3,12 +3,20 @@ import type { Databases } from '../../db/databases.ts';
 import type { Logger } from '../../shared/logging/logger.ts';
 import { GROUP_INDEX_RETRY_MS, createGroupIndexGuard } from '../../shared/security/scope/group-index-guard.ts';
 import type { GroupIndexGuard } from '../../shared/security/scope/group-index-guard.ts';
+import { STATS_CUSTOMER_SALES_INDEX } from '../stats/stats.indexes.ts';
 
 /**
- * The index the purchases of a customer are read with: the customer, then the date, newest first. The legacy has no index on `customer._id`, and the legacy creates its own indexes on the sales only at every sale, so this one is the first the new backend creates
- * on a collection the legacy owns (an exception to the rule "no index on the legacy collections of the sales", decided by the user at step V1). The index is not unique and holds no data of its own.
+ * The index the purchases of a customer are read with: the customer, then the date. It is **the same index** the CRM reads the history of the customers with (`STATS_CUSTOMER_SALES_INDEX` of `stats.indexes.ts`: the same key, name and partial
+ * condition, so creating it here or there is the same idempotent `createIndex`): partial on the sales whose copy of the customer has an id, which are a few percent of the sales, so it stays small. Every read of this backend by customer is an equality
+ * or an `$in` of ids on `customer._id`, which implies the partial condition, so the planner uses it (verified with `explain`: the list, the summary and the search of the point of sale).
+ *
+ * Until December 2026 this module created another index for the same reads, `customer._id_1_date_-1` (`{ 'customer._id': 1, date: -1 }`, not partial: it held one key for every sale, with or without a customer). It is no longer created;
+ * where it exists it is left alone (nothing drops it automatically: it is to be dropped by hand, out of hours, see `doc/Technical-Guide.md`).
+ *
+ * The legacy has no index on `customer._id`, and creates its own indexes on the sales only at every sale, so this is an index the new backend creates on a collection the legacy owns (an exception to the rule "no index on the legacy
+ * collections of the sales", decided by the user at step V1). The index is not unique and holds no data of its own.
  */
-export const SALES_CUSTOMER_INDEX = Object.freeze({ key: Object.freeze({ 'customer._id': 1 as const, date: -1 as const }), options: Object.freeze({ name: 'customer._id_1_date_-1' }) });
+export const SALES_CUSTOMER_INDEX = STATS_CUSTOMER_SALES_INDEX;
 
 /** The `codeName` of the answers that say the index is, or is being, there already: they are not a failure. */
 const ALREADY_THERE: readonly string[] = ['IndexBuildAlreadyInProgress', 'IndexOptionsConflict', 'IndexKeySpecsConflict'];

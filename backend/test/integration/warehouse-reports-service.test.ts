@@ -26,7 +26,7 @@ import { movementsFilter, movementsPerimeter } from '../../src/modules/warehouse
 let w: WarehouseWorld;
 let ctx: TestDatabases;
 const hex = (id: ObjectId) => id.toHexString();
-const products = Array.from({ length: 5 }, (_, index) => new ObjectId());
+const products = Array.from({ length: 5 }, () => new ObjectId());
 
 before(async () => {
   ctx = await openTestDatabases();
@@ -107,6 +107,18 @@ describe('the exports of the reports', () => {
     assert.deepEqual(await collect(empty), []);
     const refused = build({ limits: { maxExportRows: 2 } });
     await assert.rejects(refused.service.movementLinesExport(refused.owner, access, { dateFrom: new Date('2026-01-01'), dateTo: new Date('2026-02-01') } as never), (error: unknown) => error instanceof AppError && error.code === 'PAYLOAD_TOO_LARGE');
+  });
+
+  it('write a movement that has no point of sale with its line and an empty point of sale, and read the storages of no place for it', async () => {
+    const plain = build();
+    const access = await plain.access();
+    const record = { product: { _id: products[0], code: 'P-0', name: { it: 'Prodotto 0' } }, quantity: 1, value: 1 };
+    await w.db().collection('warehouse').insertOne({ _id: new ObjectId(), date: new Date(Date.UTC(2026, 2, 1, 10)), type: 'L', rule: { id: 'l2', name: 'Load', type: 'L', quantity: '+' }, companyId: w.company, placeId: null, storageId: null, records: [record] });
+    const exported = await plain.service.movementLinesExport(plain.owner, access, { dateFrom: new Date('2026-03-01'), dateTo: new Date('2026-04-01') } as never);
+    assert.equal(exported.total, 1);
+    const lines = linesIn(await collect(exported));
+    assert.deepEqual(lines.map((line) => line.split(';')[4]), ['']);
+    assert.ok(lines[0]!.includes('P-0'));
   });
 
   it('write a point of sale that has no name as an empty cell, and ask for no name when there is no point of sale to name', async () => {

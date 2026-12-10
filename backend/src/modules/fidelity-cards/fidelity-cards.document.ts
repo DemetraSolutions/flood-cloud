@@ -1,5 +1,4 @@
 import type { Document, ObjectId } from 'mongodb';
-import { FIDELITY_CARDS_OWNED_FIELDS } from '../../db/collections.ts';
 import type { CardType } from '../groups/catalogs/card-types.ts';
 import { dateOf, flagOf, isRecord, numberOf, textOf } from '../groups/catalogs/kit.ts';
 import type { PointsCollection } from '../groups/catalogs/points-collections.ts';
@@ -188,5 +187,3 @@ export function cardRow(document: Document, catalogs: CardCatalogs, contacts: { 
   };
 }
 
-/** The fields the repository projects for a card. */
-export const CARD_FIELDS: readonly string[] = FIDELITY_CARDS_OWNED_FIELDS;

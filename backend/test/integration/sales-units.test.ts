@@ -9,6 +9,8 @@ import type { TestDatabases } from '../helpers/mongo.ts';
 import { principalOf } from '../helpers/principal.ts';
 import { AppError } from '../../src/shared/http/errors.ts';
 import { createSalesCustomerIndex, createSalesIndexGuard, SALES_CUSTOMER_INDEX, SALES_INDEX_RETRY_MS } from '../../src/modules/sales/sales.indexes.ts';
+import { salesFilter } from '../../src/modules/sales/sales.filters.ts';
+import { createStatsIndexes, STATS_CUSTOMER_SALES_INDEX } from '../../src/modules/stats/stats.indexes.ts';
 import { createSalesRepository } from '../../src/modules/sales/sales.repository.ts';
 import { createSalesService } from '../../src/modules/sales/sales.service.ts';
 import type { SalesRepository } from '../../src/modules/sales/sales.repository.ts';
@@ -25,8 +27,64 @@ describe('the index of the purchases of a customer', () => {
   });
   after(async () => ctx.cleanup());
 
-  it('is the one index this backend creates on the sales, not unique, named after its keys', () => {
-    assert.deepEqual([SALES_CUSTOMER_INDEX.key, SALES_CUSTOMER_INDEX.options], [{ 'customer._id': 1, date: -1 }, { name: 'customer._id_1_date_-1' }]);
+  it('is the partial index of the CRM (the same key, name and condition), not unique: the sales module no longer creates a second one on the customer', () => {
+    assert.equal(SALES_CUSTOMER_INDEX, STATS_CUSTOMER_SALES_INDEX);
+    assert.deepEqual([SALES_CUSTOMER_INDEX.key, SALES_CUSTOMER_INDEX.options], [{ 'customer._id': 1, date: 1 }, { name: 'customer._id_1_date_1', partialFilterExpression: { 'customer._id': { $exists: true } } }]);
+  });
+
+  it('is created partial, is the same index the statistics create, and leaves the index of before where it is', async () => {
+    const group = new ObjectId();
+    const db = ctx.databases.group(group, 'cluster0');
+    const sales = db.collection('sales');
+    // A group that was read by customer before: it has the index this module used to create.
+    await sales.createIndex({ 'customer._id': 1, date: -1 }, { name: 'customer._id_1_date_-1' });
+    const logs = memoryLogger();
+    assert.equal(await createSalesCustomerIndex(db, group, logs.logger), true);
+    assert.equal(await createStatsIndexes(db, group, logs.logger), true);
+    assert.equal(await createSalesCustomerIndex(db, group, logs.logger), true);
+    assert.equal(logs.events.length, 0);
+    const indexes = await sales.indexes();
+    assert.deepEqual(indexes.map((index) => index.name).sort(), ['_id_', 'customer._id_1_date_-1', 'customer._id_1_date_1', 'placeId_1_date_1']);
+    assert.deepEqual(indexes.find((index) => index.name === 'customer._id_1_date_1')!.partialFilterExpression, { 'customer._id': { $exists: true } });
+  });
+
+  it('serves the reads by customer (the list, the summary and the search of a point of sale) although it is partial', async () => {
+    const group = new ObjectId();
+    const db = ctx.databases.group(group, 'cluster0');
+    const sales = db.collection('sales');
+    const customer = new ObjectId();
+    const place = new ObjectId();
+    await sales.insertMany(
+      Array.from({ length: 400 }, (_, index) => ({
+        date: new Date(Date.UTC(2026, 0, 1) + index * 60_000),
+        placeId: place,
+        receiptType: 'receipt',
+        sType: false,
+        ...(index % 40 === 0 ? { customer: { _id: index % 80 === 0 ? customer : customer.toHexString() } } : index % 2 === 0 ? { customer: {} } : {}),
+      })),
+    );
+    await createSalesCustomerIndex(db, group, memoryLogger().logger);
+    const scope = principalOf('SA', { groupId: group }).scope;
+    const stagesOf = (plan: Document): string[] => {
+      const stages: string[] = [];
+      const walk = (stage: Document | undefined): void => {
+        if (stage !== undefined) {
+          stages.push(typeof stage['indexName'] === 'string' ? `${String(stage['stage'])}:${stage['indexName']}` : String(stage['stage']));
+          walk(stage['inputStage'] as Document | undefined);
+          for (const child of (stage['inputStages'] as Document[] | undefined) ?? []) {
+            walk(child);
+          }
+        }
+      };
+      walk(plan);
+      return stages;
+    };
+    const list = await sales.find(salesFilter(scope, { contactId: customer }), { sort: { date: -1, _id: -1 }, limit: 51 }).explain('executionStats');
+    assert.ok(stagesOf(list['queryPlanner'].winningPlan).includes('IXSCAN:customer._id_1_date_1'));
+    assert.deepEqual([list['executionStats'].nReturned, list['executionStats'].totalDocsExamined], [10, 10]);
+    const search = await sales.find({ $and: [{ placeId: { $in: [place, place.toHexString()] } }, { 'customer._id': customer }] }, { limit: 10 }).explain('executionStats');
+    assert.ok(stagesOf(search['queryPlanner'].winningPlan).includes('IXSCAN:customer._id_1_date_1'));
+    assert.equal(search['executionStats'].totalDocsExamined, 5);
   });
 
   it('is created once per group and process, and a second creation next to it changes nothing and logs nothing', async () => {
@@ -41,7 +99,7 @@ describe('the index of the purchases of a customer', () => {
     await guard.ensure(owner, access);
     assert.equal(opened, 1);
     const sales = ctx.databases.group(group, 'cluster0').collection('sales');
-    assert.deepEqual((await sales.indexes()).map((index) => index.name), ['_id_', 'customer._id_1_date_-1']);
+    assert.deepEqual((await sales.indexes()).map((index) => index.name), ['_id_', 'customer._id_1_date_1']);
     // Another process (a new guard) finds it there and says nothing.
     await createSalesIndexGuard(ctx.databases, logs.logger).ensure(owner, access);
     await createSalesCustomerIndex(ctx.databases.group(group, 'cluster0'), group, logs.logger);
@@ -57,7 +115,7 @@ describe('the index of the purchases of a customer', () => {
   it('says in the log, as information, that an index with the same keys under another name is there, and goes on', async () => {
     const group = new ObjectId();
     const sales = ctx.databases.group(group, 'cluster0').collection('sales');
-    await sales.createIndex({ 'customer._id': 1, date: -1 }, { name: 'made_by_an_administrator' });
+    await sales.createIndex({ 'customer._id': 1, date: 1 }, { name: 'made_by_an_administrator', partialFilterExpression: { 'customer._id': { $exists: true } } });
     const logs = memoryLogger();
     await createSalesCustomerIndex(ctx.databases.group(group, 'cluster0'), group, logs.logger);
     assert.deepEqual(logs.events.map((event) => [event['level'], event['groupId'], event['errorCode']]), [['info', hex(group), 85]]);

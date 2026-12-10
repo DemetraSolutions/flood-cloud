@@ -122,8 +122,12 @@ export async function openTestDatabase(): Promise<TestDatabase> {
     db,
     name,
     drop: async () => {
-      await db.dropDatabase();
-      await client.close();
+      // The client is closed even when the drop fails (MongoDB gone in the middle of a run): the monitor of a client left open keeps the process of the test file alive for ever.
+      try {
+        await db.dropDatabase();
+      } finally {
+        await client.close();
+      }
     },
   };
 }
@@ -155,8 +159,12 @@ export async function openTestDatabases(appEnv: AppEnv = 'development'): Promise
     prefix,
     appEnv,
     cleanup: async () => {
-      await dropDatabasesWithPrefix(client, prefix);
-      await client.close();
+      // As in `drop`: never leave the client open, whatever happens to the drop.
+      try {
+        await dropDatabasesWithPrefix(client, prefix);
+      } finally {
+        await client.close();
+      }
     },
   };
 }
@@ -271,8 +279,12 @@ export async function openTestClusters(env: Record<string, string | undefined> =
     prefix,
     opened,
     cleanup: async () => {
-      await dropDatabasesWithPrefix((registry.clusters.get('cluster0') as { main: MongoClient }).main, prefix);
-      await closeClusters(registry, () => undefined);
+      // As in `drop`: never leave the clients open, whatever happens to the drop.
+      try {
+        await dropDatabasesWithPrefix((registry.clusters.get('cluster0') as { main: MongoClient }).main, prefix);
+      } finally {
+        await closeClusters(registry, () => undefined);
+      }
     },
   };
 }

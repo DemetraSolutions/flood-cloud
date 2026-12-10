@@ -20,7 +20,7 @@ export const MAX_DATABASE_NAME_BYTES = 63;
 const ADMIN_MAX_TIME_MS = 30_000;
 
 /** Options of every transaction: a consistent snapshot for the reads and a majority acknowledgement for the commit. */
-const TRANSACTION_OPTIONS = { readConcern: { level: 'snapshot' }, writeConcern: { w: 'majority' } } as const;
+export const TRANSACTION_OPTIONS = { readConcern: { level: 'snapshot' }, writeConcern: { w: 'majority' } } as const;
 
 /**
  * Environment guard: accepts only `^<prefix><appEnv>_(common|queue|<24 hex>)$`, at most 63 bytes long.

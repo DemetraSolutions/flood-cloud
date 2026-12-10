@@ -10,6 +10,25 @@ const RETENTION_AFTER_WINDOW_SECONDS = 60;
 /** Longest a counter read or write may take: a slow primary must not leave a request hanging (the error then propagates like any other failure of the store, so the request fails closed). */
 export const RATE_LIMIT_MAX_TIME_MS = 2000;
 
+/** The bucket of the wrong PINs of the UM elevation of a user in a day. Defined here, next to {@link DURABLE_RATE_LIMIT_BUCKETS}, and used by its rule: a rename cannot leave the set behind. */
+export const STATS_UM_FAILURES_DAILY_BUCKET = 'stats-um-fail-day:user';
+
+/** The bucket of the credit a store key (or a user) added in a day, in cents. Defined here, next to {@link DURABLE_RATE_LIMIT_BUCKETS}, and used by the audit of the contacts of the stores: a rename cannot leave the set behind. */
+export const STORE_CREDIT_DAILY_BUCKET = 'storeCreditDaily:key';
+
+/**
+ * The counters whose increments wait for the majority of the replica set, like every other write of the backend: the ones that lock something after failed attempts or cap a sum of money, where an
+ * increment lost in a failover would give back attempts or credit. `stats-um-fail-day:user` locks the UM elevation after the wrong PINs of a day (a 3-digit PIN); `storeCreditDaily:key` is the credit
+ * a store key (or a user) added in a day, in cents. None of them is counted on every request.
+ */
+export const DURABLE_RATE_LIMIT_BUCKETS: ReadonlySet<string> = new Set([STATS_UM_FAILURES_DAILY_BUCKET, STORE_CREDIT_DAILY_BUCKET]);
+
+/**
+ * Write concern of every other counter: acknowledged by the primary alone. A counter is short lived, is rebuilt by the next requests and is counted several times on every request: waiting for the
+ * majority on each increment costs a round trip between the nodes and buys nothing, since what a failover can lose is the increments of its last instants, never a decision already taken.
+ */
+const FAST_WRITE_CONCERN = { w: 1 } as const;
+
 /** MongoDB duplicate key error code, raised when two upserts of the same counter race. */
 const DUPLICATE_KEY = 11000;
 
@@ -69,7 +88,9 @@ function isDuplicateKey(error: unknown): boolean {
 /**
  * Creates the rate limiter over `common.rateLimits`. One atomic `findOneAndUpdate` (`$inc` plus
  * `$setOnInsert`, upsert) per request; a duplicate key error from two concurrent upserts of the
- * same new counter is retried once.
+ * same new counter is retried once. The increment is acknowledged by the primary alone (`w: 1`, set on the collection
+ * handle with the option of the driver), except for the buckets of {@link DURABLE_RATE_LIMIT_BUCKETS}, which keep the
+ * majority of the client. The decision is always taken on the document the primary returns, so the limit applied is the same.
  *
  * @param databases Database accessor.
  * @param now Clock in epoch milliseconds (injected for tests).
@@ -95,7 +116,7 @@ export function createRateLimiter(databases: Databases, now: () => number = Date
         $setOnInsert: { expiresAt: new Date((windowEnd + RETENTION_AFTER_WINDOW_SECONDS) * 1000) },
       };
       const options = { upsert: true, returnDocument: 'after', maxTimeMS: RATE_LIMIT_MAX_TIME_MS } as const;
-      const counters = databases.common().collection<RateLimitDocument>('rateLimits');
+      const counters = databases.common().collection<RateLimitDocument>('rateLimits', DURABLE_RATE_LIMIT_BUCKETS.has(bucket) ? {} : { writeConcern: FAST_WRITE_CONCERN });
       let counter: RateLimitDocument | null;
       try {
         counter = await counters.findOneAndUpdate(filter, update, options);

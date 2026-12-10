@@ -426,8 +426,11 @@ export function createStockService(deps: StockServiceDeps): StockService {
           anomalies.push({ code: 'ruleMissing', type });
         }
         const records: Document[] = [];
-        for (const row of rule === null ? [] : rows) {
-          if (await repository.addToStock(principal, access, row.productId, row.placeId, row.storageId, row.value)) {
+        const moved = rule === null ? [] : rows;
+        // One write for the stock of all the products of the movement; the ones that are not there come back, each to become its own anomaly.
+        const missing = await repository.addToStock(principal, access, moved.map((row) => ({ productId: row.productId, placeId: row.placeId, storageId: row.storageId, delta: row.value })));
+        for (const row of moved) {
+          if (!missing.has(row.productId.toHexString())) {
             records.push(recordOf(products.get(row.productId.toHexString()), row.productId, row.value, input.details?.get(row.productId.toHexString()), input.extras?.get(row.productId.toHexString())));
           } else {
             anomalies.push({ code: 'productMissing', productId: row.productId.toHexString() });

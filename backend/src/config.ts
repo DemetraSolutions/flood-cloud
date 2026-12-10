@@ -656,7 +656,7 @@ function readSatispayPublicKey(env: Env, issues: ConfigIssue[]): string | null |
     // Not a key at all: the issue below says so (the message of the parser may echo a part of the value).
     key = undefined;
   }
-  if (key?.asymmetricKeyType === 'rsa' && (key.asymmetricKeyDetails?.modulusLength ?? 0) >= 2048) {
+  if (key?.asymmetricKeyType === 'rsa' && Number(key.asymmetricKeyDetails?.modulusLength) >= 2048) {
     return key.export({ type: 'spki', format: 'pem' }).toString();
   }
   issues.push({ variable: 'SATISPAY_PUBLIC_KEY', reason: 'must be a PEM RSA public key of at least 2048 bits' });

@@ -6,12 +6,6 @@ import type { ReplacedIndex } from './warehouse.index-migration.ts';
 import { GROUP_INDEX_RETRY_MS, createGroupIndexGuard } from '../../shared/security/scope/group-index-guard.ts';
 import type { GroupIndexGuard } from '../../shared/security/scope/group-index-guard.ts';
 
-/** The collection of the inventory sessions. */
-export const INVENTORIES_COLLECTION = 'warehouse_inventories';
-
-/** The collection of the counts: one document per product counted in a session (a session may have thousands, so they are never inside the session). */
-export const INVENTORY_COUNTS_COLLECTION = 'warehouse_inventory_counts';
-
 /**
  * The indexes of the inventory (step MG5), created at run time: the **unique partial** one on `(placeId, storageId)` (a storage is the pair: a duplicated point of sale has storages with the same ids) while the session is `active` (open or being confirmed: a storage has one at a time, so the second `POST` is a `409` whatever the instance), and the unique one on `(inventoryId, productId)` of the counts (a product is counted once in a session: the upsert is atomic on it). Both are on small collections of their own, so the writes that depend on them wait for them. The index of the movements of a confirmation (`floodCloud.inventory.id`) is on the large `warehouse` collection and belongs to the one guard of `warehouse.indexes.ts`.
  */

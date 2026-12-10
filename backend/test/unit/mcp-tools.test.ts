@@ -232,6 +232,17 @@ describe('describe_catalog', () => {
     const bad = build({ catalog: () => 'x' });
     assert.equal((await bad.tools.run('describe_catalog', undefined, bad.call())).content[0]!.text, 'The request failed: PROVIDER_ERROR.');
   });
+
+  it('says nothing of the details of an error of the service: the tool takes no argument, so no field the service names is a path of its schema', async () => {
+    const refusing = build({
+      catalog: () => {
+        throw new AppError('VALIDATION_ERROR', { details: [{ field: 'queries.0.measures', issue: 'enum' }, { field: 'a secret value with spaces', issue: 'unknown' }] });
+      },
+    });
+    const out = await refusing.tools.run('describe_catalog', undefined, refusing.call());
+    assert.equal(out.isError, true);
+    assert.equal(out.content[0]!.text, 'The request failed: VALIDATION_ERROR.');
+  });
 });
 
 describe('describe_catalog and the guides', () => {

@@ -1,4 +1,5 @@
 import type { GroupAccess } from '../security/scope/group-access.ts';
+import type { GroupRead } from '../security/scope/group-read.ts';
 import type { ValidatedInput } from '../validation/middleware.ts';
 import type { ObjectId } from 'mongodb';
 import type { McpPrincipal } from '../../modules/mcp/mcp.types.ts';
@@ -38,6 +39,8 @@ declare global {
       input?: ValidatedInput;
       /** The version of the `If-Match` header (without quotes), set by `requireIfMatch`. */
       ifMatch?: string;
+      /** What the authentication of this request read about the group of its credential, set by `rememberGroupRead` and read only through `recallGroupRead` (which gives it back for that exact group id alone). */
+      groupRead?: GroupRead;
       /** Verified group of the path, set by `requireGroupAccess`. */
       groupAccess?: GroupAccess;
       /** Verified groups named in the body of a bulk platform route, by hexadecimal id (`null` for a group the caller cannot reach), set by the middleware of the bulk restore of groups. */

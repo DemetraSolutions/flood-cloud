@@ -1,16 +1,14 @@
-import { Readable } from 'node:stream';
-import { pipeline } from 'node:stream/promises';
 import type { RequestHandler, Response } from 'express';
 import type { ObjectId } from 'mongodb';
 import { clientContextOf } from '../../shared/http/client-context.ts';
 import { sendData } from '../../shared/http/envelope.ts';
-import { AppError } from '../../shared/http/errors.ts';
 import { inputOf } from '../../shared/validation/middleware.ts';
 import { EXPORT_TIMEOUT_MS } from '../diagnostics/diagnostics.controller.ts';
 import { CSV_BOM, csvEntries, csvHeader } from './activations.csv.ts';
 import type { DetailCsvQuery, DetailQuery, MonthParams, StatementCsvQuery, StatementParams, StatementQuery, SummaryQuery, YearParams } from './activations.schemas.ts';
 import type { Line } from './activations.types.ts';
 import type { ActivationsService } from './activations.service.ts';
+import { CSV_CONTENT_TYPE, createOnePerUser, sendAttachment } from '../../shared/http/download.ts';
 
 /** HTTP handlers of the activations. */
 export interface ActivationsController {
@@ -35,11 +33,6 @@ export function detailFileName(from: string | undefined, to: string): string {
   return `attivazioni-dettaglio_${from ?? 'inizio'}_${to}.csv`;
 }
 
-/** `ERR_STREAM_PREMATURE_CLOSE`: the client went away while the file was being written. */
-function isClientGone(error: unknown): boolean {
-  return (error as { code?: unknown } | null)?.code === 'ERR_STREAM_PREMATURE_CLOSE';
-}
-
 /**
  * Translates HTTP into {@link ActivationsService} calls. The CSV is checked (perimeter and size) before the first byte, then streamed through `pipeline`, which honours the backpressure of the connection. At most one export
  * runs at a time for a user (in this process): another is `429 RATE_LIMITED`; the whole export is limited to the time of the other exports.
@@ -48,7 +41,8 @@ function isClientGone(error: unknown): boolean {
  * @param exportTimeoutMs Longest an export may take (tests lower it).
  */
 export function createActivationsController(service: ActivationsService, exportTimeoutMs = EXPORT_TIMEOUT_MS): ActivationsController {
-  const running = new Set<string>();
+  /** Runs an export if the user has none running (in this process): another is `429`. */
+  const exclusive = createOnePerUser();
   return {
     summary: async (_req, res) => {
       const { rows, ...rest } = await service.summary(res.locals.auth!, inputOf<SummaryQuery>(res, 'query'));
@@ -92,37 +86,13 @@ export function createActivationsController(service: ActivationsService, exportT
     },
   };
 
-  /** Runs an export if the user has none running (in this process): another is `429`. */
-  async function exclusive(res: Response, work: () => Promise<void>): Promise<void> {
-    const user = res.locals.auth!.userId.toHexString();
-    if (running.has(user)) {
-      throw new AppError('RATE_LIMITED');
-    }
-    running.add(user);
-    try {
-      await work();
-    } finally {
-      running.delete(user);
-    }
-  }
-
   async function sendCsv(res: Response, fileName: string, entries: readonly { readonly dealerName: string; readonly line: Line }[]): Promise<void> {
-    res.status(200);
-    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-    res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
-    res.setHeader('Cache-Control', 'no-store');
     const chunks = function* (): Generator<string> {
       yield `${CSV_BOM}${csvHeader()}`;
       for (let start = 0; start < entries.length; start += 500) {
         yield csvEntries(entries.slice(start, start + 500));
       }
     };
-    try {
-      await pipeline(Readable.from(chunks()), res, { signal: AbortSignal.timeout(exportTimeoutMs) });
-    } catch (error) {
-      if (!isClientGone(error)) {
-        throw error;
-      }
-    }
+    await sendAttachment(res, { contentType: CSV_CONTENT_TYPE, fileName }, chunks(), exportTimeoutMs);
   }
 }

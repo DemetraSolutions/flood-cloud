@@ -71,7 +71,6 @@ after(async () => {
   await ctx.cleanup();
 });
 
-const issues = (...details: Array<[string, string]>) => ({ status: 422, code: 'VALIDATION_ERROR', details: details.map(([field, issue]) => ({ field, issue })) });
 const log = (action: string, mark: number) => world.office.activity.entries.slice(mark).filter((entry) => entry.action === action);
 const post = (body: Document, actor = sa()) => call(actor, 'POST', base(), body, { 'idempotency-key': randomUUID() });
 const patch = async (id: string, body: Document, actor = sa(), reference?: Awaited<ReturnType<typeof call>>) =>
@@ -233,7 +232,7 @@ describe('products: validation and references', () => {
       ['prices', [{ priceListId: 'l', currency: 'EUR', taxId: 't', gross: 1, weekDays: [7] }], 'maximum'],
       ['prices', [{ priceListId: 'l', currency: 'EUR', taxId: 't', gross: 1, dailyFrom: '09:0x' }], 'pattern'],
       ['prices', [{ priceListId: 'l', currency: 'EUR', taxId: 't', gross: 1, discount: 101 }], 'maximum'],
-      ['suppliers', [{ contactId: hex(new ObjectId()) }, { contactId: hex(new ObjectId()) }].map((item, _index, list) => list[0]!), 'incorrect'],
+      ['suppliers', [{ contactId: hex(new ObjectId()) }, { contactId: hex(new ObjectId()) }].map((_item, _index, list) => list[0]!), 'incorrect'],
       ['components', [{ productId: hex(new ObjectId()), quantity: 0 }], 'minimum'],
       ['menu', [{ categoryId: hex(new ObjectId()), quantity: 0 }], 'minimum'],
       ['modifierChoices', [{ categoryId: hex(new ObjectId()), freeQuantity: 1, priceRule: 'middle' }], 'enum'],
@@ -620,7 +619,7 @@ describe('products: list', () => {
       lastAveragePrice: { lastSupplierId: supplier },
     });
     const idle = await seed({ availability: { pos: true, warehouse: false }, quantity: { [`__${hex(own())}`]: { __aaaaaaaaaaaaaaaaaaaaaaaa: { value: 9 } } }, prices: [legacyPrice({ listId: 'other-list' })] });
-    const service = await seed({ type: 'service', availability: { warehouse: true }, prices: [legacyPrice({ listId, price: Number.NaN, taxed: 5, tax: 22 }), legacyPrice({ listId, startDate: '2026-01-01T00:00:00Z' })] });
+    await seed({ type: 'service', availability: { warehouse: true }, prices: [legacyPrice({ listId, price: Number.NaN, taxed: 5, tax: 22 }), legacyPrice({ listId, startDate: '2026-01-01T00:00:00Z' })] });
     const empty = await seed({ availability: { warehouse: true }, quantity: {}, prices: [legacyPrice({ listId, price: 10, tax: Number.NaN, taxData: { value: 10 }, discount: undefined })] });
     const none = await seed({ availability: { warehouse: true }, quantity: undefined, prices: undefined });
     const byId = new Map((await rows()).map((row: unknown[]) => [row[0], row]));

@@ -2,6 +2,7 @@ import { ObjectId } from 'mongodb';
 import type { Document, Filter } from 'mongodb';
 import type { Databases } from '../../db/databases.ts';
 import { inGroupTransaction, sessionDatabases } from '../../db/session-databases.ts';
+import { recordEntries } from '../../shared/activity-log/activity-log.ts';
 import type { ActivityLog } from '../../shared/activity-log/activity-log.ts';
 import type { ActivityEntry } from '../../shared/activity-log/activity-log.ts';
 import { createCatalogLock } from '../../shared/locks/catalog-lock.ts';
@@ -44,10 +45,9 @@ import { ImportRefusal } from './catalog-xlsx.errors.ts';
 import { categoryRow, productRow, sheetHeaders } from './catalog-xlsx.export.ts';
 import type { ReferenceMode, Refs } from './catalog-xlsx.export.ts';
 import { runImport } from './catalog-xlsx.import.ts';
-import type { ImportGraph, ImportRefs, ImportReport, SheetCounts } from './catalog-xlsx.import.ts';
+import type { ImportGraph, ImportReport, SheetCounts } from './catalog-xlsx.import.ts';
 import { parseWorkbook } from './catalog-xlsx.parse.ts';
 import { createCatalogXlsxRepository } from './catalog-xlsx.repository.ts';
-import type { CatalogXlsxRepository } from './catalog-xlsx.repository.ts';
 import type { SheetKind } from './catalog-xlsx.columns.ts';
 import { SHEET_NAMES } from './catalog-xlsx.columns.ts';
 
@@ -57,8 +57,11 @@ export const MAX_EXPORT_PRODUCTS = 20_000;
 /** Longest an import may run, in milliseconds: well below the lifetime MongoDB gives a transaction (60 seconds). */
 export const MAX_IMPORT_MS = 15_000;
 
-/** Rows read at a time while the workbook is written. */
-const EXPORT_BATCH = 100;
+/**
+ * Rows read at a time while the workbook is written. Every batch is one aggregation that orders the whole set again before it cuts its page, so the cost of an export grows with the number of batches: 1000 rows (as the contacts export reads)
+ * make a tenth of the reads of the 100 of before. A batch is in memory only while its rows are written: the biggest products of the real data are about 28 KB, so about 28 MB at most.
+ */
+const EXPORT_BATCH = 1000;
 
 /** The file an export or the model answers with: the bytes, written as they are read. */
 export interface WorkbookFile {
@@ -337,9 +340,7 @@ export function createCatalogXlsxService(deps: CatalogXlsxDeps): CatalogXlsxServ
         }
         // After the commit: the changes of the services, then the summary. The import is valid whatever happens to the log, which never rejects (a failed write goes to the logger).
         try {
-          for (const entry of committed?.entries ?? []) {
-            await activityLog.record(entry);
-          }
+          await recordEntries(activityLog, committed?.entries ?? []);
           await record('success', totalOf(report.sheets) as unknown as Record<string, number>);
         } catch (error) {
           deps.logger.error('the activity entries of a committed catalog import could not be written', { groupId: group, requestId: client.requestId, error });

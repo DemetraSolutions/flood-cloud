@@ -247,9 +247,7 @@ export function createWarehouseService(deps: WarehouseDeps): WarehouseService {
    */
   const refreshCosts = async (writer: WarehouseRepository, principal: WarehouseCaller, access: GroupAccess, productIds: readonly string[]): Promise<void> => {
     const unique = [...new Set(productIds)];
-    for (const [productId, costs] of costsOf(unique, await writer.loadCostGroups(principal, access, unique))) {
-      await writer.writeCosts(principal, access, ObjectId.createFromHexString(productId), costs);
-    }
+    await writer.writeCosts(principal, access, [...costsOf(unique, await writer.loadCostGroups(principal, access, unique))].map(([productId, costs]) => ({ productId: ObjectId.createFromHexString(productId), costs })));
   };
 
   const operations = createWarehouseOperations({ deps, storageOf, read, record: (principal, access, client, detail, extra) => recordAs(principal, access, client, 'warehouseMovement.created', detail, extra), newId });

@@ -207,7 +207,6 @@ describe('the indexes of the movements of the warehouse', () => {
       await createWarehouseIndexes(db, group, memoryLogger().logger);
     });
     const movements = () => db.collection('warehouse');
-    const id = new ObjectId();
     const scope = { kind: 'group', groupId: group } as const;
 
     it('the list: every filter reads its own index, never the collection and never a sort in memory', async () => {

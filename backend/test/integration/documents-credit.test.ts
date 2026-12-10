@@ -437,6 +437,26 @@ describe('the free credit note', () => {
     assert.equal((await create(g().sa, freeBody({ storageId: hex(new ObjectId()) }))).status, 422);
   });
 
+  it('follows the split payment of its customer as an invoice does: written in the XML by default, left out when the request says no', async () => {
+    const publicBody = legacyCompany({ customer: true, supplier: false, companyName: 'Comune di Prova', companyCode: 'IT12345678903', companyAddress: 'Via Verdi 2', companyPostcode: '10100', companyCity: 'Torino', companyCountryCode: 'IT', companyCountryAreaCode: 'TO', fattura_elettronica: { formato_trasmissione: 'FPA12', codice_destinatario: 'UFABCD', split_payment: true } });
+    await db().collection('contacts').insertOne(publicBody);
+    const contactId = hex(publicBody['_id'] as ObjectId);
+    for (const explicit of [{}, { splitPayment: true }]) {
+      const followed = await create(g().sa, freeBody({ contactId, loadStock: false, ...explicit }));
+      assert.equal(followed.status, 201, JSON.stringify(followed.body));
+      assert.equal((await stored(followed.body.data.id))['XML'].FatturaElettronicaBody.DatiBeniServizi.DatiRiepilogo.EsigibilitaIVA, 'S');
+    }
+    const refused = await create(g().sa, freeBody({ contactId, loadStock: false, splitPayment: false }));
+    assert.equal(refused.status, 201, JSON.stringify(refused.body));
+    assert.equal((await stored(refused.body.data.id))['XML']?.FatturaElettronicaBody?.DatiBeniServizi?.DatiRiepilogo?.EsigibilitaIVA, undefined);
+  });
+
+  it('says what is wrong in its lines with a 422 and writes nothing: a product that does not exist has no total to judge', async () => {
+    const before = await documents().countDocuments({ type: 'credit-note' });
+    assert.deepEqual(failure(await create(g().sa, freeBody({ lines: [{ productId: hex(new ObjectId()), qt: 1 }] }))), invalid(['lines.0.productId', 'incorrect']));
+    assert.equal(await documents().countDocuments({ type: 'credit-note' }), before);
+  });
+
   it('numbers in its own series, apart from the invoices', async () => {
     const invoice = await madeInvoice();
     const first = await create(g().sa, freeBody());

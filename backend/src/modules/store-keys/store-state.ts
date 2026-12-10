@@ -2,14 +2,14 @@ import { ObjectId } from 'mongodb';
 import type { Databases } from '../../db/databases.ts';
 import type { GroupAccess } from '../../shared/security/scope/group-access.ts';
 import { groupMirror, trustedGroupMirror } from '../../shared/security/scope/group-mirror.ts';
-import type { GroupsRepository } from '../../shared/security/scope/groups.repository.ts';
+import type { GroupAccessInfo, GroupsRepository } from '../../shared/security/scope/groups.repository.ts';
 import type { ScopeHolder } from '../../shared/security/scope/principal.ts';
 import { placesScopeFilter, withScope } from '../../shared/security/scope/scope-filters.ts';
 
 /** What the state of a store key's place says about the request. */
 export type StoreAssessment =
-  /** The place is operational: the company it belongs to now. */
-  | { readonly kind: 'ok'; readonly companyId: ObjectId }
+  /** The place is operational: the company it belongs to now, and the state of the group as it was just read (the authentication of the key keeps it for the group access check of the same request). */
+  | { readonly kind: 'ok'; readonly companyId: ObjectId; readonly group: GroupAccessInfo }
   /** The group does not exist: the key is as good as unknown. */
   | { readonly kind: 'unauthenticated' }
   /** The key is good, the store is not operational for now (group suspended or trashed, place disabled, license over, company in the trash): `403 STORE_DISABLED`, nothing is revoked, it resumes by itself. */
@@ -89,7 +89,7 @@ export function createStoreStateReader(deps: { readonly groups: Pick<GroupsRepos
       if (!placeUsable(place, now) || (await companyBlocked(groupId, place['companyId'] as ObjectId))) {
         return { kind: 'blocked' };
       }
-      return { kind: 'ok', companyId: place['companyId'] as ObjectId };
+      return { kind: 'ok', companyId: place['companyId'] as ObjectId, group };
     },
 
     managedPlace: async (principal, access, placeId, now) => {

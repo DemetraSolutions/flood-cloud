@@ -428,9 +428,9 @@ describe('GET /v1/activity-log and the sales that are not fiscal', () => {
 
 describe('GET /v1/activity-log credentials', () => {
   it('refuses revoked tokens, public API keys and, last, expired tokens', async () => {
-    const revoked = await office.tokens(userName(group(0).sa));
+    const revoked = await office.session(userName(group(0).sa));
     assert.equal((await office.call('POST', '/auth/logout', revoked.accessToken)).status, 204);
-    const expired = await office.tokens(userName(group(1).sa));
+    const expired = await office.session(userName(group(1).sa));
     assert.equal((await office.call('GET', '/activity-log', expired.accessToken)).status, 200);
     for (const credential of [revoked.accessToken, `fc_pk_${'a'.repeat(48)}`]) {
       const reply = await office.call('GET', '/activity-log', credential);

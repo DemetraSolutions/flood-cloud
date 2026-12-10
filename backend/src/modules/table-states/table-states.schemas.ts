@@ -63,5 +63,3 @@ export type ClearParams = Infer<typeof clearParams>;
 /** Query of the cleaning: `confirm=true` is mandatory, nothing else is accepted. */
 export const clearQuery = object({ confirm: enumOf(['true'] as const) });
 
-/** Validated query of the cleaning. */
-export type ClearQuery = Infer<typeof clearQuery>;

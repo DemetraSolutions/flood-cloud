@@ -37,9 +37,6 @@ export const MAX_INVOICE_SERIES = 50;
 /** Most currencies a minimum order can name (a group has at most ten). */
 export const MAX_MINIMUM_ORDER_CURRENCIES = 10;
 
-/** Longest text of a free field of the e-invoicing data and of the general data. */
-const MAX_FREE_TEXT = 100;
-
 /** `''` is the same as `null`: the documents keep an empty text for none, and a client may send it back. */
 export function emptyAsNull<T>(inner: Schema<T | null>): Schema<T | null> {
   return { optional: inner.optional, parse: (value, path, context, depth) => inner.parse(value === '' ? null : value, path, context, depth) };

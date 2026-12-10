@@ -3,7 +3,7 @@ import type { Document } from 'mongodb';
 import { MAX_CLOSURE_LINES } from '../../db/billing-closures-schema.ts';
 import { monthOf, monthsLeft } from './activations.period.ts';
 import { feeFactsOf, monthlyFee } from './activations.pricing.ts';
-import type { ActivationsRepository, GroupFacts, PlaceRecord } from './activations.repository.ts';
+import type { ActivationsRepository, GroupFacts } from './activations.repository.ts';
 import { cleanName } from './activations.names.ts';
 import type { ActivationTotals, Line, LineFlag, RenewalTotals, Section } from './activations.types.ts';
 import type { ActivationWindow } from '../../shared/security/scope/mirror-activations.ts';

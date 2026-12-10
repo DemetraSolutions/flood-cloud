@@ -17,7 +17,6 @@ const failure = (reply: Awaited<ReturnType<typeof call>>) => world.as.failure(re
 const hex = (id: ObjectId) => id.toHexString();
 const P = (n: number): ObjectId => fixtureId('place', n);
 const psa = () => world.office.cluster.psa;
-const dealer = () => world.office.cluster.dealerA;
 const sa = () => world.group(0).sa;
 const ca = () => world.group(0).ca;
 const pa = () => world.group(0).pa;
@@ -517,6 +516,16 @@ describe('lists: users of the tables and forbidden keys', () => {
     assert.deepEqual(failure(await put(psa(), P(242), 'rooms', withUser('not-an-id'))), issues(['rooms.items.0.tables.0.userId', 'incorrect']));
     assert.equal((await put(psa(), P(242), 'rooms', withUser(hex(sa())))).status, 200, 'a group administrator reaches every place');
     assert.equal((await put(psa(), P(242), 'rooms', withUser(''))).status, 200);
+  });
+
+  it('assigns a table of a place that has no company to who has the place or administers the group, never to a user of a company', async () => {
+    await seed(244, { companyId: null, rooms: [{ id: 'r1', name: 'Sala', tables: [{ id: 't1', name: '1', userId: '' }] }] });
+    const read = (await current(P(244))).rooms;
+    const withUser = (userId: string) => ({ items: [{ ...read.items[0], tables: [{ ...read.items[0].tables[0], userId }] }] });
+    assert.deepEqual(failure(await put(psa(), P(244), 'rooms', withUser(hex(ca())))), issues(['rooms.items.0.tables.0.userId', 'incorrect']));
+    const reply = await put(psa(), P(244), 'rooms', withUser(hex(sa())));
+    assert.equal(reply.status, 200, JSON.stringify(reply.body));
+    assert.equal((((await stored(P(244)))['rooms'] as Document[])[0]!['tables'] as Document[])[0]!['userId'], hex(sa()));
   });
 
   it('refuses keys that are operators, paths or prototype names inside an item and inside the layout of a room or a table', async () => {

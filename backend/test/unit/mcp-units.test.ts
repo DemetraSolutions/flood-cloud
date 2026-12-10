@@ -183,6 +183,11 @@ describe('the authentication of /mcp on its own', () => {
     const none = build({ legacy: 'x', revoked: 0, record: record({}, { groupId: null }) });
     await assert.rejects(none.run());
     assert.deepEqual(none.activityLog.entries.map((entry) => entry.action), ['mcp.tokenRejected']);
+    // A user with no group (a platform administrator, a dealer): the revocation is recorded with no group.
+    const groupless = build({ legacy: 'x', record: record({}, { groupId: null }) });
+    await assert.rejects(groupless.run(), (error) => error instanceof AppError && error.code === 'UNAUTHENTICATED');
+    assert.deepEqual(groupless.revokedFor, ['passwordChanged']);
+    assert.deepEqual(groupless.activityLog.entries.map((entry) => [entry.action, 'groupId' in entry, entry.metadata!['reason']]), [['mcp.tokensRevoked', false, 'passwordChanged'], ['mcp.tokenRejected', false, 'passwordChanged']]);
   });
 
   it('is the same 401 for a token with the right shape that is not stored, and for a hash that does not match', async () => {

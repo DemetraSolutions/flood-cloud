@@ -638,7 +638,7 @@ describe('the CRM routes: the question asked again before the answer goes out', 
   /** A user of group 0 with a session of his own, and a stream of his that waits for `release` before its final line. */
   async function held(spec: Document, startPath: string, body: unknown, prepare?: () => Promise<void>, final: unknown = { type: 'result', data: { rows: [1] } }) {
     const user = await userWith({ pin: '654321', ...spec });
-    const session = await main.world.office.tokens((await users().findOne({ _id: user }))!['userName'] as string);
+    const session = await main.world.office.session((await users().findOne({ _id: user }))!['userName'] as string);
     let release!: () => void;
     const gate = new Promise<void>((resolve) => (release = resolve));
     await prepare?.();
@@ -740,7 +740,7 @@ describe('the CRM routes: the question asked again before the answer goes out', 
     assert.deepEqual((await exporting.finish()).lines.at(-1), UNAUTHENTICATED);
     for (const [path, body] of [[base('customers'), BODY], [base('customers', '/export'), EXPORT]] as const) {
       const user = await userWith({ pin: '654321' });
-      const session = await main.world.office.tokens((await users().findOne({ _id: user }))!['userName'] as string);
+      const session = await main.world.office.session((await users().findOne({ _id: user }))!['userName'] as string);
       let release!: () => void;
       const gate = new Promise<void>((resolve) => (release = resolve));
       main.fake.reply({ stream: { lines: [{ type: 'progress', done: 0, total: 1 }, ...(path === base('customers') ? [{ type: 'result', data: 1 }] : FILE_LINES('QQ'))], gate } });

@@ -362,7 +362,8 @@ export function createSessionsRepository(databases: Databases): SessionsReposito
     },
 
     touch: async (id, now) => {
-      await sessions().updateOne({ _id: id, lastUsedAt: { $lte: new Date(now.getTime() - LAST_USED_RESOLUTION_MS) } }, { $set: { lastUsedAt: now } });
+      // Acknowledged by the primary alone: the last use is informative, written off the response path and rewritten a minute later.
+      await sessions().updateOne({ _id: id, lastUsedAt: { $lte: new Date(now.getTime() - LAST_USED_RESOLUTION_MS) } }, { $set: { lastUsedAt: now } }, { writeConcern: { w: 1 } });
     },
   };
 }

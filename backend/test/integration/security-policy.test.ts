@@ -13,7 +13,6 @@ import { startStoreWorld } from '../helpers/store-keys.ts';
 import type { StoreWorld } from '../helpers/store-keys.ts';
 
 const APP = 'https://backoffice.example.com';
-const BROWSER = { origin: APP, 'sec-fetch-site': 'cross-site' };
 // `fetch` of Node owns the names `Sec-Fetch-*`: a valid `Origin` alone already looks like a browser's.
 const FROM_BROWSER = { origin: APP };
 const URL = '/settings/security-policy';

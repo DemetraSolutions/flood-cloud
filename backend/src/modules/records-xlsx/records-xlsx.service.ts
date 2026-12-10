@@ -1,5 +1,6 @@
 import type { Databases } from '../../db/databases.ts';
 import { inGroupTransaction, sessionDatabases } from '../../db/session-databases.ts';
+import { recordEntries } from '../../shared/activity-log/activity-log.ts';
 import type { ActivityLog } from '../../shared/activity-log/activity-log.ts';
 import type { ActivityEntry } from '../../shared/activity-log/activity-log.ts';
 import { actorOf } from '../../shared/activity-log/actor.ts';
@@ -26,8 +27,11 @@ export const MAX_EXPORT_RECORDS = 20_000;
 /** Longest an import may run, in milliseconds: well below the lifetime MongoDB gives a transaction (60 seconds). */
 export const MAX_RECORDS_IMPORT_MS = 15_000;
 
-/** Rows read at a time while the workbook is written. */
-export const RECORDS_EXPORT_BATCH = 100;
+/**
+ * Rows read at a time while the workbook is written. Every batch is one aggregation that orders the whole set again before it cuts its page, so the cost of an export grows with the number of batches: 1000 rows (as the contacts export reads)
+ * make a tenth of the reads of the 100 of before. The records these exports read (the loyalty cards) are small documents.
+ */
+export const RECORDS_EXPORT_BATCH = 1000;
 
 /** What an import did (or, with `dryRun`, would do) and the problems it found. */
 export interface RecordsReport {
@@ -208,9 +212,7 @@ export function createRecordsXlsxService<Graph>(domain: RecordsDomain<Graph>, de
         }
         // After the commit: the changes of the services, then the summary. The import is valid whatever happens to the log, which never rejects (a failed write goes to the logger).
         try {
-          for (const entry of committed?.entries ?? []) {
-            await activityLog.record(entry);
-          }
+          await recordEntries(activityLog, committed?.entries ?? []);
           await record('success', { ...report.counts });
         } catch (error) {
           deps.logger.error('the activity entries of a committed import could not be written', { groupId: access.groupId.toHexString(), requestId: client.requestId, error });

@@ -1,9 +1,8 @@
-import { isDeepStrictEqual } from 'node:util';
 import type { Db, ObjectId } from 'mongodb';
 import type { Databases } from '../../db/databases.ts';
 import type { Logger } from '../../shared/logging/logger.ts';
-import { groupDatabaseFor } from '../../shared/security/scope/group-access.ts';
 import type { GroupAccess } from '../../shared/security/scope/group-access.ts';
+import { createKeyIndexGuard, hasUniqueKeyIndex, indexFailureFields, isIndexAlreadyThere } from '../../shared/security/scope/key-index-guard.ts';
 import type { ScopeHolder } from '../../shared/security/scope/principal.ts';
 
 /**
@@ -21,19 +20,22 @@ export const INTEGRATION_ORDERS_PLACE_INDEX = Object.freeze({ key: Object.freeze
 /** The supporting index of the list of a point of sale, which reads its orders in the order of their `_id` (not unique). */
 export const INTEGRATION_ORDERS_LIST_INDEX = Object.freeze({ key: Object.freeze({ placeId: 1 as const, _id: 1 as const }), options: Object.freeze({ name: 'placeId_1__id_1' }) });
 
-/** The `codeName` of the answers that say the index is, or is being, there already: they are not a failure. */
-const ALREADY_THERE: readonly string[] = ['IndexBuildAlreadyInProgress', 'IndexOptionsConflict', 'IndexKeySpecsConflict'];
-
 /** The shortest time before a failed creation of the indexes is tried again. */
 export const INTEGRATION_ORDERS_INDEX_RETRY_MS = 10 * 60 * 1000;
 
-/** Whether the partial filter is the one of the index, with the type as the name or as the number (2) the server may give back. */
-const isKeyFilter = (filter: unknown): boolean => [{ 'floodCloud.key': { $type: 'string' } }, { 'floodCloud.key': { $type: 2 } }].some((expected) => isDeepStrictEqual(filter, expected));
-
-/** Whether the unique index of the key is really there as it must be (the right name, key, unique and partial on the text keys). */
+/**
+ * Whether the unique index of the key is really there as it must be (the right name, key, unique and partial on the text keys). It never rejects: a listing that fails is logged without the server's message and counts as "not there", so the guard tries
+ * again after its pause instead of keeping a rejected promise that would refuse every write of the group until a restart.
+ */
 async function uniquenessIsThere(db: Db, groupId: ObjectId, logger: Logger): Promise<boolean> {
-  const found = (await db.collection('integration_orders').listIndexes().toArray()).find((index) => index['name'] === INTEGRATION_ORDERS_KEY_INDEX.options.name);
-  if (found?.['unique'] === true && isDeepStrictEqual(found['key'], INTEGRATION_ORDERS_KEY_INDEX.key) && isKeyFilter(found['partialFilterExpression'])) {
+  let there: boolean;
+  try {
+    there = await hasUniqueKeyIndex(db.collection('integration_orders'), INTEGRATION_ORDERS_KEY_INDEX.options.name);
+  } catch (error) {
+    logger.error('the unique index of the orders of the integrations could not be checked', { groupId: groupId.toHexString(), errorName: String((error as { readonly name?: unknown } | null)?.name) });
+    return false;
+  }
+  if (there) {
     return true;
   }
   logger.error('the unique index of the orders of the integrations is not there as it must be', { groupId: groupId.toHexString() });
@@ -56,9 +58,8 @@ export async function createIntegrationOrdersIndexes(db: Db, groupId: ObjectId, 
     await db.collection('integration_orders').createIndex({ ...INTEGRATION_ORDERS_LIST_INDEX.key }, { name: INTEGRATION_ORDERS_LIST_INDEX.options.name });
     return await uniquenessIsThere(db, groupId, logger);
   } catch (error) {
-    const failure = error as { readonly name?: unknown; readonly code?: unknown; readonly codeName?: unknown };
-    const fields = { groupId: groupId.toHexString(), errorName: String(failure.name), errorCode: typeof failure.code === 'number' ? failure.code : null };
-    if (typeof failure.codeName === 'string' && ALREADY_THERE.includes(failure.codeName)) {
+    const fields = indexFailureFields(error, groupId);
+    if (isIndexAlreadyThere(error)) {
       logger.info('the unique index of the orders of the integrations exists already or is being built', fields);
       return uniquenessIsThere(db, groupId, logger);
     }
@@ -83,21 +84,12 @@ export interface IntegrationOrdersIndexGuard {
  * @param now Clock in epoch milliseconds (tests move it).
  */
 export function createIntegrationOrdersIndexGuard(databases: Databases, logger: Logger, now: () => number = Date.now): IntegrationOrdersIndexGuard {
-  const checked = new Map<string, { done: Promise<boolean>; retryAt: number | null }>();
-  return {
-    ensure: (principal, access) => {
-      const key = access.groupId.toHexString();
-      const known = checked.get(key);
-      if (known !== undefined && (known.retryAt === null || now() < known.retryAt)) {
-        return known.done;
-      }
-      const entry: { done: Promise<boolean>; retryAt: number | null } = { done: Promise.resolve(false), retryAt: null };
-      entry.done = createIntegrationOrdersIndexes(groupDatabaseFor(principal, access, databases), access.groupId, logger).then((created) => {
-        entry.retryAt = created ? null : now() + INTEGRATION_ORDERS_INDEX_RETRY_MS;
-        return created;
-      });
-      checked.set(key, entry);
-      return entry.done;
-    },
-  };
+  return createKeyIndexGuard({
+    databases,
+    now,
+    retryMs: INTEGRATION_ORDERS_INDEX_RETRY_MS,
+    create: (db, groupId) => createIntegrationOrdersIndexes(db, groupId, logger),
+    // The creation absorbs its own failures; what is left (the database of the group that cannot be opened) is logged the same way and tried again after the pause.
+    failed: (error, groupId) => logger.error('checking the indexes of the orders of the integrations failed', { groupId: groupId.toHexString(), errorName: String((error as { readonly name?: unknown } | null)?.name) }),
+  });
 }

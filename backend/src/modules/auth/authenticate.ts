@@ -8,6 +8,7 @@ import { expectedHtu, invalidDpopProof, verifyDpopProof } from '../../shared/sec
 import type { DpopEventReason, DpopRejectedAudit } from '../../shared/security/dpop-audit.ts';
 import type { Logger } from '../../shared/logging/logger.ts';
 import { hashSecret, parseSecret } from '../../shared/security/secrets.ts';
+import { rememberGroupRead } from '../../shared/security/scope/group-read.ts';
 import type { GroupsRepository } from '../../shared/security/scope/groups.repository.ts';
 import { buildPrincipal } from '../../shared/security/scope/principal.ts';
 import type { ComputeScopeDeps } from '../../shared/security/scope/scope.ts';
@@ -20,6 +21,25 @@ import type { Session, SessionsRepository } from '../sessions/sessions.repositor
 import { checkAccount } from './account-state.ts';
 
 const DPOP_SCHEME = /^DPoP (\S+)$/i;
+
+/** The outcome of a read that ran next to others: its value, or the failure it ended with, kept until its turn comes. */
+type Settled<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: unknown };
+
+/** Waits for a read without letting its failure reject: the failure is returned, to be thrown by {@link unwrap} only when the checks that come before it have passed. */
+function settled<T>(read: Promise<T>): Promise<Settled<T>> {
+  return read.then(
+    (value) => ({ ok: true, value }),
+    (error: unknown) => ({ ok: false, error }),
+  );
+}
+
+/** The value of a settled read, or its failure thrown unchanged (so the central handler treats it exactly as if the read had been awaited in place). */
+function unwrap<T>(outcome: Settled<T>): T {
+  if (!outcome.ok) {
+    throw outcome.error;
+  }
+  return outcome.value;
+}
 
 /** Collaborators of {@link createAuthenticate}. */
 export interface AuthenticateDeps {
@@ -55,7 +75,8 @@ export interface AuthenticateDeps {
  * 6. The user and his group are checked (`checkAccount`); a denial revokes the session and answers `401 UNAUTHENTICATED`, also when the token is expired.
  * 7. An expired token is `401 TOKEN_EXPIRED`, so it is only ever said to a valid proof bound to the session of an account still in good standing.
  *
- * Then, on every request, the user and his group are read (once): a disabled or trashed user, a role that may not use the backoffice, a suspended or trashed group revoke the session at once
+ * Then, on every request, the user and his group are read (once: the state of the group read here is also the one the group access check of the same request uses, see `rememberGroupRead`); the account check,
+ * the principal and the provisional password flag are read together and examined in the order above, so no outcome changes: a disabled or trashed user, a role that may not use the backoffice, a suspended or trashed group revoke the session at once
  * (`401 UNAUTHENTICATED`). Permissions and scope are recomputed from the stored user on every request and stored, with the session id, in `res.locals`; a user who still has to replace a provisional
  * password gets `res.locals.passwordChangeRequired`, which the route builder turns into `403 PASSWORD_CHANGE_REQUIRED` on every route not declared to allow it. `lastUsedAt` is refreshed at most once a minute, off
  * the response path: a failure is logged and never fails the request.
@@ -114,7 +135,24 @@ export function createAuthenticate(deps: AuthenticateDeps): RequestHandler {
       throw new AppError('UNAUTHENTICATED');
     }
     const record = await users.findAuthRecord(session.userId);
-    const denial = await checkAccount(record?.user ?? null, groups);
+    // The group of a SA, CA or PA is read once: the state read here is kept for the group access check of this request (`rememberGroupRead`: it is given back for this exact group id only).
+    const groupOfUser: Pick<GroupsRepository, 'findAvailability'> = {
+      findAvailability: async (groupId) => {
+        const info = await groups.findAccess(groupId);
+        if (info === null) {
+          return null;
+        }
+        rememberGroupRead(res, groupId, info);
+        return info.availability;
+      },
+    };
+    // The three reads depend on the stored user alone and write nothing, so they run together; their outcomes are then examined in the order of the sequence they replace (account, expiry, principal,
+    // provisional password). A failure of the last two is held back until the account and the expiry have had their say: a denied account is `401` and revokes, whatever else failed.
+    const [denial, built, mustChange] = await Promise.all([
+      checkAccount(record?.user ?? null, groupOfUser),
+      record === null ? null : settled(buildPrincipal(record.stored, scope)),
+      settled(credentials.isPasswordChangeRequired(session.userId)),
+    ]);
     if (denial !== null) {
       if (await sessions.revoke(session.id, denial, now)) {
         await auditSessionsRevoked(activityLog, {
@@ -130,16 +168,18 @@ export function createAuthenticate(deps: AuthenticateDeps): RequestHandler {
     if (session.accessExpiresAt.getTime() <= now.getTime()) {
       throw new AppError('TOKEN_EXPIRED');
     }
-    const { principal, anomalies } = await buildPrincipal(record!.stored, scope);
+    // An allowed account has a stored user, so the principal was attempted.
+    const { principal, anomalies } = unwrap(built!);
     if (anomalies.length > 0) {
       logger.warn('scope anomaly', { userId: session.userId.toHexString(), anomalies });
     }
+    const passwordChangeRequired = unwrap(mustChange);
     res.locals.auth = principal;
     res.locals.sessionId = session.id;
     if (isUmActive(session.statsUmUntil, now.getTime())) {
       res.locals.statsUmUntil = session.statsUmUntil;
     }
-    if (await credentials.isPasswordChangeRequired(session.userId)) {
+    if (passwordChangeRequired) {
       res.locals.passwordChangeRequired = true;
     }
     if (now.getTime() - session.lastUsedAt.getTime() >= LAST_USED_RESOLUTION_MS) {

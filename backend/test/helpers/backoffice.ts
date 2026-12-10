@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
-import type { Document, ObjectId } from 'mongodb';
+import { ObjectId } from 'mongodb';
+import type { Document } from 'mongodb';
 import { createBackofficeModules, createPublicApiModules } from '../../src/composition.ts';
 import type { GroupJobRunner } from '../../src/shared/jobs/group-jobs.ts';
 import type { UsageMeter } from '../../src/modules/api-keys/usage-meter.ts';
@@ -9,6 +10,11 @@ import type { MediaStorage } from '../../src/infrastructure/gcs/index.ts';
 import { ensureIndexes } from '../../src/db/indexes.ts';
 import { legacyPasswordHash } from '../../src/shared/security/legacy-password.ts';
 import { Secret } from '../../src/shared/security/secret.ts';
+import { generateSecret, hashSecret } from '../../src/shared/security/secrets.ts';
+import { createSessionsRepository } from '../../src/modules/sessions/sessions.repository.ts';
+import { createUsersRepository } from '../../src/modules/users/users.repository.ts';
+import { checkAccount } from '../../src/modules/auth/account-state.ts';
+import { createGroupsRepository } from '../../src/shared/security/scope/groups.repository.ts';
 import type { RateLimiter } from '../../src/shared/security/rate-limit/rate-limiter.ts';
 import type { RouteDefinition } from '../../src/shared/http/routes.ts';
 import { newBrowserKey, signProof } from './dpop.ts';
@@ -71,8 +77,19 @@ export interface Backoffice {
   readonly clock: Clock;
   /** `POST /v1/auth/login` with the given user name and password (the shared test password by default). */
   login(userName: string, password?: string, headers?: Record<string, string>): Promise<Response>;
-  /** Logs in and returns the tokens (the response must be a 200). */
+  /** Logs in and returns the tokens (the response must be a 200). For the tests about the login, the sessions, the refresh and the passwords; every other test takes its tokens from {@link Backoffice.session}. */
   tokens(userName: string, headers?: Record<string, string>): Promise<Tokens>;
+  /**
+   * The tokens of a new session of a user, stored straight in the database with the repository of the sessions: the document a login would store (hashes of the tokens, expiries capped by the family, DPoP key bound as `jkt`), without the
+   * login itself. The user is found as the login finds it and the state of the account is checked with the check of the login (`checkAccount`): who cannot sign in gets no session here either. No password is verified or hashed (a login of
+   * a seeded user costs a full scrypt for the rehash of its legacy hash) and nothing of what a login leaves behind is written: no `auth.loginSucceeded` event, no `userCredentials` document, no login counter, no signal of the non-browser
+   * guard. A test that needs any of those logs in with {@link Backoffice.tokens}.
+   *
+   * @param userName The user name, as typed at the login.
+   * @returns The tokens, as the login returns them; the helper remembers their browser key.
+   * @throws Error When the login would refuse the account (unknown user, employee, disabled or trashed user, missing or unavailable group): the message is the one of a refused {@link Backoffice.tokens}.
+   */
+  session(userName: string): Promise<Tokens>;
   /**
    * The `Authorization: DPoP` and `DPoP` headers of a request to `/v1` made with `accessToken`, signed with the key of the login that issued it (a token the helper does not know gets a fresh key).
    * For the requests a test builds by hand (uploads, wrong content types); `path` is relative to `/v1`.
@@ -93,7 +110,7 @@ export interface Backoffice {
   readonly jobs: GroupJobRunner;
   /** Events of the application logger (parsed lines). */
   readonly logEvents: Array<Record<string, unknown>>;
-  /** Stops the server. */
+  /** Stops the server and waits for the index creations the requests started without waiting for them, so that the databases can be dropped. */
   close(): Promise<void>;
 }
 
@@ -221,6 +238,38 @@ export async function startBackoffice(ctx: TestDatabases, options: BackofficeOpt
       headers: { ...(apiKey === undefined ? {} : { 'x-api-key': apiKey }), ...(body === undefined ? {} : { 'content-type': 'application/json' }), ...headers },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
+  const sessions = createSessionsRepository(ctx.databases);
+  const users = createUsersRepository(ctx.databases);
+  const groups = createGroupsRepository(ctx.databases);
+  const session: Backoffice['session'] = async (name) => {
+    const record = await users.findByUsernameForLogin(name);
+    const denial = await checkAccount(record?.user ?? null, groups);
+    if (record === null || denial !== null) {
+      throw new Error(`login of ${name} answered 401 (${String(denial)}, no session stored)`);
+    }
+    // The same pair the login issues (`issue` of the authentication service): no expiry goes beyond the family.
+    const now = new Date(clock.now());
+    const familyExpiresAt = new Date(now.getTime() + config.sessionMaxTtlSeconds * 1000);
+    const cap = (seconds: number): Date => new Date(Math.min(now.getTime() + seconds * 1000, familyExpiresAt.getTime()));
+    const accessToken = generateSecret('fc_at_');
+    const refreshToken = generateSecret('fc_rt_');
+    const key = newBrowserKey();
+    const stored = await sessions.create({
+      userId: ObjectId.createFromHexString(record.user.id),
+      accessTokenHash: hashSecret(accessToken),
+      accessExpiresAt: cap(config.accessTokenTtlSeconds),
+      refreshTokenHash: hashSecret(refreshToken),
+      refreshExpiresAt: cap(config.refreshIdleTtlSeconds),
+      familyExpiresAt,
+      userAgent: 'node',
+      ip: '127.0.0.1',
+      jkt: key.jkt,
+      now,
+    });
+    keys.set(accessToken, key);
+    keys.set(refreshToken, key);
+    return { accessToken, accessTokenExpiresAt: stored.accessExpiresAt.toISOString(), refreshToken, refreshTokenExpiresAt: stored.refreshExpiresAt.toISOString(), sessionId: stored.id.toHexString() };
+  };
   const login: Backoffice['login'] = (name, password = TEST_PASSWORD, headers) =>
     call('POST', '/auth/login', undefined, { username: name, password }, headers);
   return {
@@ -230,6 +279,7 @@ export async function startBackoffice(ctx: TestDatabases, options: BackofficeOpt
     clock,
     logEvents: logs.events,
     login,
+    session,
     call,
     userHeaders,
     keyOf,
@@ -243,7 +293,11 @@ export async function startBackoffice(ctx: TestDatabases, options: BackofficeOpt
       }
       return ((await response.json()) as { data: Tokens }).data;
     },
-    close: () => app.close(),
+    close: async () => {
+      await app.close();
+      // The index creations the requests did not wait for: one that ends after the test dropped its databases would create them again and leave them behind.
+      await modules.indexWork.idle();
+    },
   };
 }
 

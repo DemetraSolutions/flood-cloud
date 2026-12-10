@@ -6,6 +6,9 @@ import type { IntegrationsConfig, IntegrationsDeps } from './integrations/index.
 import type { MediaStorage } from './infrastructure/gcs/index.ts';
 import type { Databases } from './db/databases.ts';
 import type { GroupAccess } from './shared/security/scope/group-access.ts';
+import type { ScopeHolder } from './shared/security/scope/principal.ts';
+import { createPendingWork } from './shared/jobs/pending-work.ts';
+import type { PendingWork } from './shared/jobs/pending-work.ts';
 import type { AuthPrincipal } from './shared/security/scope/principal.ts';
 import type { ActivityLog } from './shared/activity-log/activity-log.ts';
 import type { RouteDefinition } from './shared/http/routes.ts';
@@ -447,6 +450,8 @@ export interface BackofficeModules {
   readonly crm: CrmServices;
   /** The executor of the background jobs of the groups (the reset of a storage, the confirmation of an inventory): the server starts it with the process and stops it before the database is closed. */
   readonly jobs: GroupJobRunner;
+  /** The creations of the indexes of the group databases the requests started without waiting for them: the server waits for `idle` before the database is closed, and a test before it drops its databases. */
+  readonly indexWork: Pick<PendingWork, 'idle'>;
 }
 
 /** The services of the contacts, of their groups and of the advanced loyalty cards of a group, shared by the backoffice and the public API. */
@@ -492,6 +497,9 @@ export interface BackofficeDeps {
 export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules {
   const { config, databases, activityLog, logger, rateLimiter } = deps;
   const now = deps.now ?? Date.now;
+  // Several requests start the creation of the indexes of their group and do not wait for it: every guard is wrapped so that the shutdown (and a test, before it drops its databases) can wait for what is still running.
+  const indexWork = createPendingWork();
+  const tracked = <G extends { ensure(principal: ScopeHolder, access: GroupAccess): Promise<unknown> }>(guard: G): G => ({ ...guard, ensure: (principal: ScopeHolder, access: GroupAccess) => indexWork.track(guard.ensure(principal, access)) });
   const versionKey = Buffer.from(config.versionHmacKey.reveal(), 'base64');
   const users = createUsersRepository(databases);
   const credentials = createCredentialsRepository(databases);
@@ -688,7 +696,7 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
   // The contacts of the group and their groups (step K1): shared by every place, so they take no rule of the single place.
   const contactsRepository = createContactsRepository(databases, logger);
   const contactsService = createContactsService({ repository: contactsRepository, catalogs: catalogsService, findCountry: (code) => companiesRepository.findCountry(code), activityLog, rateLimiter, deleteRule: rules.contactDeletePerUser, versionKey, now });
-  const cardIndexes = createCardIndexGuard(databases, logger);
+  const cardIndexes = tracked(createCardIndexGuard(databases, logger));
   const cardsService = createCardsService({ repository: cardsRepository, contacts: contactsRepository, catalogs: catalogsService, activityLog, databases, indexes: cardIndexes, versionKey, now });
   const contactGroupsService = createContactGroupsService({ repository: createContactGroupsRepository(databases), catalogs: catalogsService, activityLog, versionKey, now });
   // The trash page: bulk operations that call the single-item operations of the domains above.
@@ -715,18 +723,23 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
   const storeContacts = createStoreContactsController(createStoreContactsService({ contacts: contactsService, contactGroups: contactGroupsService, cards: cardsService, logger, audit: storeContactsAudit }));
   const requireContactsOperator = createRequireOperator(operatorDeps, 'contacts');
   // The sales of the server of a point of sale (step VS4a): one transaction of the group for the sale, the warehouse and the loyalty cards (the stock and the loyalty services join it); the operator is in the body, so no check of one runs before it.
-  const stockIndexes = createStockIndexGuard(databases, logger);
+  const stockIndexes = tracked(createStockIndexGuard(databases, logger));
   // The numbering of the invoices of the sales (step VS5): the same guard of the indexes for the service that holds no transaction and for the one that joins the transaction of the sale.
-  const numberingIndexes = createNumberingIndexGuard(databases, logger);
+  const numberingIndexes = tracked(createNumberingIndexGuard(databases, logger));
+  // The stock and the numbering services are stateless: one of each for every module that holds no transaction, and one builder of each for the modules that make them join their own (`nested`).
+  const stockService = createStockService({ databases, indexes: stockIndexes, now });
+  const stockServiceOver = (joined: Databases) => createStockService({ databases: joined, nested: true, indexes: stockIndexes, now });
+  const numberingService = createNumberingService({ databases, indexes: numberingIndexes, now });
+  const numberingServiceOver = (joined: Databases) => createNumberingService({ databases: joined, nested: true, indexes: numberingIndexes, now });
   const salesWrite = createSalesWriteService({
     databases,
-    keyIndex: createSalesKeyIndexGuard(databases, logger),
-    stock: createStockService({ databases, indexes: stockIndexes, now }),
-    stockOver: (joined) => createStockService({ databases: joined, nested: true, indexes: stockIndexes, now }),
+    keyIndex: tracked(createSalesKeyIndexGuard(databases, logger)),
+    stock: stockService,
+    stockOver: stockServiceOver,
     loyaltyOver: (joined) => createLoyaltyService({ databases: joined, nested: true }),
     invoiceGuard: createInvoiceGuard({ rateLimiter, activityLog, logger, limits: { perMinute: config.rateLimitStoreInvoicesPerStore, perDay: config.storeInvoiceAlertPerDay } }),
-    numbering: createNumberingService({ databases, indexes: numberingIndexes, now }),
-    numberingOver: (joined) => createNumberingService({ databases: joined, nested: true, indexes: numberingIndexes, now }),
+    numbering: numberingService,
+    numberingOver: numberingServiceOver,
     activityLog,
     audit: storeContactsAudit,
     storeUsers: storeContextService,
@@ -739,13 +752,13 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
   // The writes of the sales from the backoffice (step VS4b): the same service, with the user as the operator and the perimeter of his role.
   const salesAdmin = createSalesAdminController(createSalesAdminService({ writer: salesWrite, repository: createSalesRepository(databases), directory: createGroupDirectoryRepository(databases) }), now);
   // The documents written by hand (steps DOC3a and DOC3b): the preview and the writes share one preparer, so a document is judged and calculated the same way whether it is shown or saved; the writes are one transaction of the group for the number, the document and the warehouse.
-  const documentsService = createDocumentsService({ repository: createDocumentsRepository(databases), queue: createDocumentsQueue(databases), operators: createSalesRepository(databases), users, indexes: createDocumentsIndexGuard(databases, logger, now), now });
+  const documentsService = createDocumentsService({ repository: createDocumentsRepository(databases), queue: createDocumentsQueue(databases), operators: createSalesRepository(databases), users, indexes: tracked(createDocumentsIndexGuard(databases, logger, now)), now });
   const documentPreparer = createDocumentPreparer({
     source: createDocumentsSourceRepository(databases),
     directory: createGroupDirectoryRepository(databases),
     catalogs: catalogsService,
-    numbering: createNumberingService({ databases, indexes: numberingIndexes, now }),
-    stock: createStockService({ databases, indexes: stockIndexes, now }),
+    numbering: numberingService,
+    stock: stockService,
     users,
     now,
   });
@@ -756,8 +769,8 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
     databases,
     reader: documentsService,
     sales: createDocumentsRepository(databases),
-    numbering: createNumberingService({ databases, indexes: numberingIndexes, now }),
-    numberingOver: (joined) => createNumberingService({ databases: joined, nested: true, indexes: numberingIndexes, now }),
+    numbering: numberingService,
+    numberingOver: numberingServiceOver,
     preparer: documentPreparer,
     salesWrite,
     activityLog,
@@ -771,10 +784,10 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
     preparer: documentPreparer,
     repository: createDocumentsRepository(databases),
     users,
-    numbering: createNumberingService({ databases, indexes: numberingIndexes, now }),
-    numberingOver: (joined) => createNumberingService({ databases: joined, nested: true, indexes: numberingIndexes, now }),
-    stock: createStockService({ databases, indexes: stockIndexes, now }),
-    stockOver: (joined) => createStockService({ databases: joined, nested: true, indexes: stockIndexes, now }),
+    numbering: numberingService,
+    numberingOver: numberingServiceOver,
+    stock: stockService,
+    stockOver: stockServiceOver,
     activityLog,
     logger,
     now,
@@ -788,10 +801,10 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
     credit: documentsCreditService,
     // The invoice made by hand (step DOC4a) is written by the service of the sales: it is a sale and a document.
     invoices: createDocumentsInvoiceService({ sales: salesWrite, now }),
-    numbering: createNumberingService({ databases, indexes: numberingIndexes, now }),
-    numberingOver: (joined) => createNumberingService({ databases: joined, nested: true, indexes: numberingIndexes, now }),
-    stock: createStockService({ databases, indexes: stockIndexes, now }),
-    stockOver: (joined) => createStockService({ databases: joined, nested: true, indexes: stockIndexes, now }),
+    numbering: numberingService,
+    numberingOver: numberingServiceOver,
+    stock: stockService,
+    stockOver: stockServiceOver,
     activityLog,
     logger,
     now,
@@ -807,8 +820,8 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
     reader: documentsService,
     contactsOver: (joined) => createContactsService({ repository: createContactsRepository(joined, logger), catalogs: catalogsService, findCountry: (code) => companiesRepository.findCountry(code), activityLog, rateLimiter, deleteRule: rules.contactDeletePerUser, versionKey, now }),
     findCountry: (code) => companiesRepository.findCountry(code),
-    stock: createStockService({ databases, indexes: stockIndexes, now }),
-    stockOver: (joined) => createStockService({ databases: joined, nested: true, indexes: stockIndexes, now }),
+    stock: stockService,
+    stockOver: stockServiceOver,
     activityLog,
     logger,
     now,
@@ -820,8 +833,8 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
       databases,
       reader: documentsService,
       source: createDocumentsSourceRepository(databases),
-      stock: createStockService({ databases, indexes: stockIndexes, now }),
-      stockOver: (joined) => createStockService({ databases: joined, nested: true, indexes: stockIndexes, now }),
+      stock: stockService,
+      stockOver: stockServiceOver,
       activityLog,
       logger,
       now,
@@ -830,15 +843,15 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
   // The movements of the warehouse (step MG1): the list and the detail of every origin, the manual loads and unloads (through the stock service) and their cancellation.
   const warehouseSetupRepository = createWarehouseSetupRepository(databases);
   // The one guard of the indexes of the `warehouse` collection, shared by the list, the reports, the inventory, the reset and the reset job; no request waits for it.
-  const warehouseIndexes = createWarehouseIndexGuard(databases, logger, now);
+  const warehouseIndexes = tracked(createWarehouseIndexGuard(databases, logger, now));
   const warehouseDeps: WarehouseDeps = {
       databases,
       repository: createWarehouseRepository(databases),
       repositoryOver: createWarehouseRepository,
       directory: createGroupDirectoryRepository(databases),
       source: createDocumentsSourceRepository(databases),
-      stock: createStockService({ databases, indexes: stockIndexes, now }),
-      stockOver: (joined) => createStockService({ databases: joined, nested: true, indexes: stockIndexes, now }),
+      stock: stockService,
+      stockOver: stockServiceOver,
       indexes: warehouseIndexes,
       authors: warehouseSetupRepository,
       activityLog,
@@ -848,13 +861,13 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
   const warehouseService = createWarehouseService(warehouseDeps);
   const warehouse = createWarehouseController(warehouseService);
   // What the form of a movement needs (the rules, the points of sale of the perimeter with their storages), for whoever reads the warehouse.
-  const warehouseSetup = createWarehouseSetupController(createWarehouseSetupService({ repository: warehouseSetupRepository, stock: createStockService({ databases, indexes: stockIndexes, now }) }));
+  const warehouseSetup = createWarehouseSetupController(createWarehouseSetupService({ repository: warehouseSetupRepository, stock: stockService }));
   // The supply side of the warehouse (step MG7): the load prefilled from the invoice of a supplier (the preview of the passive invoices does the reading) and the proposal of what to reorder, whose order is made by the service of the documents.
   const warehouseSupply = createWarehouseSupplyController(
     createWarehouseSupplyService({
       passive: documentsPassiveService,
       documents: documentsWriteService,
-      stock: createStockService({ databases, indexes: stockIndexes, now }),
+      stock: stockService,
       repository: createWarehouseSupplyRepository(databases),
       directory: createGroupDirectoryRepository(databases),
       source: createDocumentsSourceRepository(databases),
@@ -876,7 +889,7 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
   const inventoryJob = createInventoryJob({ databases, repository: inventoryRepository, repositoryOver: createInventoryRepository, warehouse: warehouseDeps, groups, activityLog, logger, options: { ...DEFAULT_INVENTORY_JOB_OPTIONS, leaseMs, pauseMs: config.warehouseResetPauseMs, maxAttempts: config.warehouseInventoryMaxAttempts }, sleep });
   const resetJob = createResetJob({
     repository: resetRepository,
-    stock: createStockService({ databases, indexes: stockIndexes, now }),
+    stock: stockService,
     groups,
     inventoryActive: (principal, access, storage) => inventoryRepository.hasActive(principal, access, storage),
     warehouseIndexes,
@@ -895,7 +908,7 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
       repositoryOver: createInventoryRepository,
       directory: createGroupDirectoryRepository(databases),
       source: createDocumentsSourceRepository(databases),
-      indexes: createWarehouseInventoryIndexGuard(databases, logger, now),
+      indexes: tracked(createWarehouseInventoryIndexGuard(databases, logger, now)),
       warehouseIndexes,
       resetActive: async (principal, access, storage) => (await resetRepository.findActive(principal, access, storage)) !== null,
       jobs: jobControl,
@@ -910,7 +923,7 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
       repository: resetRepository,
       directory: createGroupDirectoryRepository(databases),
       source: createDocumentsSourceRepository(databases),
-      indexes: createWarehouseResetIndexGuard(databases, logger, now),
+      indexes: tracked(createWarehouseResetIndexGuard(databases, logger, now)),
       warehouseIndexes,
       authors: warehouseSetupRepository,
       inventoryActive: (principal, access, storage) => inventoryRepository.hasActive(principal, access, storage),
@@ -932,7 +945,9 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
     now,
   );
   // The credit notes of the server of a point of sale (step DOC5): the credit note of an invoice of its own point of sale, by the same service; the operator holds the write flag of the documents.
-  const posRecordIndexes = createPosRecordIndexGuard(databases, logger, now);
+  const posRecordIndexes = tracked(createPosRecordIndexGuard(databases, logger, now));
+  // One guard of the indexes of the table reservations for the reads of the backoffice and the writes of the stores: a group is checked once per process, not once per module.
+  const tableReservationsIndexes = tracked(createTableReservationsIndexGuard(databases, logger, now));
   const storeDocuments = createStoreDocumentsController(createStoreDocumentsService({ credit: documentsCreditService, now }));
   const requireDocumentsOperator = createRequireOperator(operatorDeps, 'documents');
   const productAttributeGroups = createEntityController(attributeGroupsService);
@@ -962,8 +977,8 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
   const scopeDeps = { ...createDealerGroupsRepository(databases), ...createCompanyPlacesRepository(databases) };
   // The same service answers the sessions of `/v1` and the tokens of `/mcp`: the perimeter, the limits and the slots are one.
   const crmRepository = createCrmRepository(databases);
-  const crmIndexes = createCrmIndexGuard(databases, logger);
-  const statsService = createStatsService({ client: statsClient, users, indexes: createStatsIndexGuard(databases, logger), revalidate: createStatsRevalidate({ sessions, mcpTokens: mcpTokensRepository, oauthGrants, policy: securityPolicy, users, credentials, groups, managedGroups, scope: scopeDeps, now }), now });
+  const crmIndexes = tracked(createCrmIndexGuard(databases, logger));
+  const statsService = createStatsService({ client: statsClient, users, indexes: tracked(createStatsIndexGuard(databases, logger)), revalidate: createStatsRevalidate({ sessions, mcpTokens: mcpTokensRepository, oauthGrants, policy: securityPolicy, users, credentials, groups, managedGroups, scope: scopeDeps, now }), now });
   const mcpTokensController = createMcpTokensController(createMcpTokensService({ config, tokens: mcpTokensRepository, sessions, users, credentials, policy: securityPolicy, activityLog, now }));
   // The OAuth 2.1 server of the MCP surface (step ST13): only when `BACKOFFICE_PUBLIC_URL` is configured; otherwise `/oauth` and the discovery documents answer 404 and `/mcp` takes the personal tokens alone.
   const oauthClients = createOAuthClientsRepository(databases);
@@ -1014,7 +1029,7 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
       ...createActivityLogRoutes(activity),
       ...createDiagnosticsRoutes(diagnostics, rules),
       ...createDocumentsRoutes(createDocumentsController(documentsService, now), rules),
-      ...createDocumentsPreviewRoutes(createDocumentsPreviewController(createDocumentsPreviewService({ preparer: documentPreparer, credit: documentsCreditService, sources: documentSources, numbering: createNumberingService({ databases, indexes: numberingIndexes, now }), now })), rules),
+      ...createDocumentsPreviewRoutes(createDocumentsPreviewController(createDocumentsPreviewService({ preparer: documentPreparer, credit: documentsCreditService, sources: documentSources, numbering: numberingService, now })), rules),
       ...createDocumentsWriteRoutes(documentsWrite, idempotency),
       ...createDeferredInvoicesRoutes(deferredInvoices, idempotency, rules),
       ...createDocumentsPassiveRoutes(documentsPassive, idempotency),
@@ -1035,7 +1050,7 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
       ...createContactsRoutes(createContactsController(contactsService), idempotency),
       ...createCardsRoutes(createCardsController(cardsService), idempotency),
       // The sales of the group, read only (step V1): the legacy point of sale writes them.
-      ...createSalesRoutes(createSalesController(createSalesService({ repository: createSalesRepository(databases), users, indexes: createSalesIndexGuard(databases, logger) }), now), now, rules),
+      ...createSalesRoutes(createSalesController(createSalesService({ repository: createSalesRepository(databases), users, indexes: tracked(createSalesIndexGuard(databases, logger)) }), now), now, rules),
       ...createSalesAdminRoutes(salesAdmin, idempotency, now),
       ...createSalesInvoicingRoutes(salesInvoicing),
       // The state of the tables (step TV2): the open bills of the point of sale, read only, and the cleaning of the bills of one place.
@@ -1045,7 +1060,7 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
       // The orders of the integrations (step OI), read only.
       ...createIntegrationOrdersRoutes(createIntegrationOrdersController(createIntegrationOrdersService({ repository: createIntegrationOrdersRepository(databases), users }))),
       // The table reservations (step PT): the reservations of the point of sale and of the booking providers, read only.
-      ...createTableReservationsRoutes(createTableReservationsController(createTableReservationsService({ repository: createTableReservationsRepository(databases), indexes: createTableReservationsIndexGuard(databases, logger, now) }))),
+      ...createTableReservationsRoutes(createTableReservationsController(createTableReservationsService({ repository: createTableReservationsRepository(databases), indexes: tableReservationsIndexes }))),
       // The statistics (step ST4): the proxy to the statistics service and the UM elevation of the session.
       ...createStatsRoutes(
         createStatsController(statsService, logger),
@@ -1072,7 +1087,7 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
       ...createStoreDocumentsRoutes(storeDocuments, requireDocumentsOperator, rules.storeSalesWritePerStore),
       ...createStoreWarehouseRoutes(storeWarehouse, idempotency, requireWarehouseOperator, rules.storeWarehouseWritePerStore),
       // The state of the tables of the server of a point of sale (step TV3): the bill of a table, its recovery and its deletion; the operator is passed through (no `X-Operator-Id`), and the group needs no feature.
-      ...createStoreTableStatesRoutes(createStoreTableStatesController(createStoreTableStatesService({ databases, indexes: createTableStatesIndexGuard(databases, logger, now), now })), rules.storeTableStatesWritePerStore),
+      ...createStoreTableStatesRoutes(createStoreTableStatesController(createStoreTableStatesService({ databases, indexes: tracked(createTableStatesIndexGuard(databases, logger, now)), now })), rules.storeTableStatesWritePerStore),
       // The closures, cash shifts and work shifts of the points of sale and the report of the meal vouchers (step DOC10a): read only for the backoffice, and written by the server of a point of sale with its key, which creates the unique indexes of the keys of its requests.
       ...createPosRecordsRoutes(createPosRecordsController(createPosRecordsService({ repository: createPosRecordsRepository(databases), indexes: posRecordIndexes }), now), rules),
       ...createTicketsRoutes(createTicketsController(createTicketsService(createTicketsRepository(databases)))),
@@ -1080,9 +1095,9 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
       ...createReceiptsInvoicesRoutes(createReceiptsInvoicesController(createReceiptsInvoicesService({ repository: createReceiptsInvoicesRepository(databases) })), rules),
       ...createStorePosRecordsRoutes(createStorePosRecordsController(createStorePosRecordsService({ databases, indexes: posRecordIndexes, activityLog, logger, storeUsers: storeContextService, now })), rules.storeSalesWritePerStore),
       // The orders of the integrations of the server of a point of sale (step OI): read, create or replace, take in charge and delete the orders of its place.
-      ...createStoreIntegrationOrdersRoutes(createStoreIntegrationOrdersController(createStoreIntegrationOrdersService({ databases, indexes: createIntegrationOrdersIndexGuard(databases, logger, now), now })), rules.storeIntegrationOrdersWritePerStore),
+      ...createStoreIntegrationOrdersRoutes(createStoreIntegrationOrdersController(createStoreIntegrationOrdersService({ databases, indexes: tracked(createIntegrationOrdersIndexGuard(databases, logger, now)), now })), rules.storeIntegrationOrdersWritePerStore),
       // The table reservations of the server of a point of sale (step PT2): write, read and delete by `timestampId`; no operator, no feature, a write budget of its own.
-      ...createStoreTableReservationsRoutes(createStoreTableReservationsController(createStoreTableReservationsService({ databases, indexes: createTableReservationsIndexGuard(databases, logger, now), now })), rules.storeTableReservationsWritePerStore),
+      ...createStoreTableReservationsRoutes(createStoreTableReservationsController(createStoreTableReservationsService({ databases, indexes: tableReservationsIndexes, now })), rules.storeTableReservationsWritePerStore),
       ...createTobaccosRoutes(tobaccos, rules, idempotency),
       ...createCatalogXlsxRoutes(catalogXlsx, idempotency),
       ...createWorkbookRoutes({ exportSegment: CONTACTS_EXPORT_SEGMENT, importSegment: CONTACTS_IMPORT_SEGMENT, bucket: 'contacts', read: 'contacts:export', write: 'contacts:import', exportsPerHour: 5 }, contactsXlsx, idempotency),
@@ -1111,6 +1126,7 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
     catalog: { products: productsService, categories: categoriesService, brands: brandsService, attributeGroups: attributeGroupsService, departments: departmentsService },
     crm: { contacts: contactsService, contactGroups: contactGroupsService, cards: cardsService },
     jobs: groupJobs,
+    indexWork,
   };
 }
 

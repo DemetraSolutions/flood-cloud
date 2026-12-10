@@ -1,6 +1,7 @@
 import type { ActivityLog } from '../../shared/activity-log/activity-log.ts';
 import type { ClientContext } from '../../shared/http/client-context.ts';
 import type { Logger } from '../../shared/logging/logger.ts';
+import { STORE_CREDIT_DAILY_BUCKET } from '../../shared/security/rate-limit/rate-limiter.ts';
 import type { RateLimiter } from '../../shared/security/rate-limit/rate-limiter.ts';
 import type { ObjectId } from 'mongodb';
 import type { AuthPrincipal, StorePrincipal } from '../../shared/security/scope/principal.ts';
@@ -116,7 +117,7 @@ export function createStoreContactsAudit(deps: { readonly activityLog: ActivityL
         if (amount > limits.perOperation) {
           await record(store, client, 'store.creditAlert', { reason: 'operation', threshold: limits.perOperation, ...base });
         }
-        const day = await rateLimiter.consume('storeCreditDaily:key', store.keyId.toHexString(), limits.perDay * 100, DAY_SECONDS, Math.round(amount * 100));
+        const day = await rateLimiter.consume(STORE_CREDIT_DAILY_BUCKET, store.keyId.toHexString(), limits.perDay * 100, DAY_SECONDS, Math.round(amount * 100));
         if (day.firstExcess) {
           await record(store, client, 'store.creditAlert', { reason: 'daily', threshold: limits.perDay, ...base });
         }
@@ -131,7 +132,7 @@ export function createStoreContactsAudit(deps: { readonly activityLog: ActivityL
         if (amount > limits.perOperation) {
           await recordByUser(user.userId, groupId, client, cardId, { reason: 'operation', threshold: limits.perOperation, ...base });
         }
-        const day = await rateLimiter.consume('storeCreditDaily:key', `user:${user.userId.toHexString()}`, limits.perDay * 100, DAY_SECONDS, Math.round(amount * 100));
+        const day = await rateLimiter.consume(STORE_CREDIT_DAILY_BUCKET, `user:${user.userId.toHexString()}`, limits.perDay * 100, DAY_SECONDS, Math.round(amount * 100));
         if (day.firstExcess) {
           await recordByUser(user.userId, groupId, client, cardId, { reason: 'daily', threshold: limits.perDay, ...base });
         }

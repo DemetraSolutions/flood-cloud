@@ -1,13 +1,11 @@
-import { Readable } from 'node:stream';
-import { pipeline } from 'node:stream/promises';
 import type { RequestHandler } from 'express';
-import { AppError } from '../../shared/http/errors.ts';
 import { sendData, sendPage } from '../../shared/http/envelope.ts';
 import { inputOf } from '../../shared/validation/middleware.ts';
 import { EXPORT_TIMEOUT_MS } from '../diagnostics/diagnostics.controller.ts';
 import { CSV_BOM, closuresCsvHeader } from './pos-records.csv.ts';
 import type { ClosuresCsvQuery, RecordParams } from './pos-records.schemas.ts';
 import type { PosRecordReads, PosRecordsService } from './pos-records.service.ts';
+import { CSV_CONTENT_TYPE, createOnePerUser, sendAttachment } from '../../shared/http/download.ts';
 
 /** HTTP handlers of the reads of one kind of record. */
 export interface PosRecordReadsController {
@@ -42,11 +40,6 @@ export function closuresCsvFileName(now: Date): string {
   return `closures_${now.toISOString().slice(0, 10)}.csv`;
 }
 
-/** `ERR_STREAM_PREMATURE_CLOSE`: the client went away while the file was being written. */
-function isClientGone(error: unknown): boolean {
-  return (error as { code?: unknown } | null)?.code === 'ERR_STREAM_PREMATURE_CLOSE';
-}
-
 /**
  * Translates HTTP into {@link PosRecordsService} calls. The CSV of the closures is checked before the first byte, then streamed batch by batch through `pipeline`; at most one CSV runs at a time for a user in this process (another is `429 RATE_LIMITED`), and the whole
  * export is limited to `exportTimeoutMs`.
@@ -56,33 +49,16 @@ function isClientGone(error: unknown): boolean {
  * @param exportTimeoutMs Longest a CSV export may take (tests lower it).
  */
 export function createPosRecordsController(service: PosRecordsService, now: () => number = Date.now, exportTimeoutMs = EXPORT_TIMEOUT_MS): PosRecordsController {
-  const running = new Set<string>();
+  const onePerUser = createOnePerUser();
   const closuresCsv: RequestHandler = async (_req, res) => {
-    const user = res.locals.auth!.userId.toHexString();
-    if (running.has(user)) {
-      throw new AppError('RATE_LIMITED');
-    }
-    running.add(user);
-    try {
+    await onePerUser(res, async () => {
       const exported = await service.exportClosures(res.locals.auth!, res.locals.groupAccess!, inputOf<ClosuresCsvQuery>(res, 'query'));
-      res.status(200);
-      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-      res.setHeader('Content-Disposition', `attachment; filename="${closuresCsvFileName(new Date(now()))}"`);
-      res.setHeader('Cache-Control', 'no-store');
       const lines = async function* (): AsyncGenerator<string> {
         yield `${CSV_BOM}${closuresCsvHeader()}`;
         yield* exported.batches();
       };
-      try {
-        await pipeline(Readable.from(lines()), res, { signal: AbortSignal.timeout(exportTimeoutMs) });
-      } catch (error) {
-        if (!isClientGone(error)) {
-          throw error;
-        }
-      }
-    } finally {
-      running.delete(user);
-    }
+      await sendAttachment(res, { contentType: CSV_CONTENT_TYPE, fileName: closuresCsvFileName(new Date(now())) }, lines(), exportTimeoutMs);
+    });
   };
   return { closuresCsv, closures: controllerOf(service.closures), shifts: controllerOf(service.shifts), workshifts: controllerOf(service.workshifts) };
 }

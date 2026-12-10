@@ -553,7 +553,7 @@ describe('the writes on the sales that are not fiscal need the UM elevation of t
 
   it('does not take the elevation of another session of the same user', async () => {
     const quote = await create(g().sa, body([saleLine(null)], { nonFiscal: true, fiscalReceiptInfo: null }));
-    const second = await world.office.tokens(userName(g().sa));
+    const second = await world.office.session(userName(g().sa));
     // The first session has the elevation (every call of the helper gives it), the second has none: the deletion is refused to it.
     const reply = await world.office.call('DELETE', `${base()}/${quote.body.data.id}?nonFiscal=include`, second.accessToken, undefined, match(quote));
     assert.deepEqual([reply.status, JSON.parse(await reply.text()).error.code], [403, 'UM_REQUIRED']);

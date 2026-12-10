@@ -1,4 +1,4 @@
-import { AppError } from '../../shared/http/errors.ts';
+import { decodeCursorObject, malformedCursor } from '../../shared/http/list.ts';
 import type { LineKey } from './activations.mapper.ts';
 
 /** Version written in every cursor of a statement; a cursor of another version is refused. */
@@ -15,10 +15,6 @@ export function encodeStatementCursor(key: LineKey): string {
   return Buffer.from(JSON.stringify({ ver: CURSOR_VERSION, g: key.groupName, c: key.companyName, p: key.placeName, i: key.placeId })).toString('base64url');
 }
 
-function malformed(): AppError {
-  return new AppError('VALIDATION_ERROR', { details: [{ field: 'cursor', issue: 'format' }] });
-}
-
 /**
  * Decodes a cursor of a statement.
  *
@@ -27,21 +23,10 @@ function malformed(): AppError {
  * @throws {AppError} `VALIDATION_ERROR` on `cursor`/`format` for anything this server did not issue: bad alphabet, bad JSON, other keys or version, names that are not text, an id that is not 24 hexadecimal characters.
  */
 export function decodeStatementCursor(raw: string): LineKey {
-  if (!/^[A-Za-z0-9_-]+$/.test(raw)) {
-    throw malformed();
-  }
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(Buffer.from(raw, 'base64url').toString('utf8'));
-  } catch {
-    throw malformed();
-  }
-  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-    throw malformed();
-  }
-  const { ver, g, c, p, i } = parsed as Record<string, unknown>;
-  if (Object.keys(parsed).sort().join() !== 'c,g,i,p,ver' || ver !== CURSOR_VERSION || typeof g !== 'string' || typeof c !== 'string' || typeof p !== 'string' || typeof i !== 'string' || !/^[0-9a-f]{24}$/.test(i)) {
-    throw malformed();
+  const cursor = decodeCursorObject(raw);
+  const { ver, g, c, p, i } = cursor;
+  if (Object.keys(cursor).sort().join() !== 'c,g,i,p,ver' || ver !== CURSOR_VERSION || typeof g !== 'string' || typeof c !== 'string' || typeof p !== 'string' || typeof i !== 'string' || !/^[0-9a-f]{24}$/.test(i)) {
+    throw malformedCursor();
   }
   return { groupName: g, companyName: c, placeName: p, placeId: i };
 }
@@ -80,21 +65,10 @@ export function encodeDetailCursor(key: DetailKey, bounded: boolean): string {
  * @throws {AppError} `VALIDATION_ERROR` on `cursor`/`format` for anything this server did not issue.
  */
 export function decodeDetailCursor(raw: string): DetailCursor {
-  if (!/^[A-Za-z0-9_-]+$/.test(raw)) {
-    throw malformed();
-  }
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(Buffer.from(raw, 'base64url').toString('utf8'));
-  } catch {
-    throw malformed();
-  }
-  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-    throw malformed();
-  }
-  const { ver, t, d, g, p, i, b } = parsed as Record<string, unknown>;
-  if (Object.keys(parsed).sort().join() !== 'b,d,g,i,p,t,ver' || ver !== CURSOR_VERSION || typeof b !== 'boolean' || typeof t !== 'number' || !Number.isSafeInteger(t) || typeof d !== 'string' || typeof g !== 'string' || typeof p !== 'string' || typeof i !== 'string' || !/^[0-9a-f]{24}$/.test(i)) {
-    throw malformed();
+  const cursor = decodeCursorObject(raw);
+  const { ver, t, d, g, p, i, b } = cursor;
+  if (Object.keys(cursor).sort().join() !== 'b,d,g,i,p,t,ver' || ver !== CURSOR_VERSION || typeof b !== 'boolean' || typeof t !== 'number' || !Number.isSafeInteger(t) || typeof d !== 'string' || typeof g !== 'string' || typeof p !== 'string' || typeof i !== 'string' || !/^[0-9a-f]{24}$/.test(i)) {
+    throw malformedCursor();
   }
   return { key: { at: t, dealerName: d, groupName: g, placeName: p, placeId: i }, bounded: b };
 }

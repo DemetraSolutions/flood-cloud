@@ -259,6 +259,7 @@ export interface UsersRepository {
    *
    * @param username Username as typed by the client.
    * @returns The login record, or `null` for no match or an ambiguous one.
+   * @throws {AppError} `SERVICE_UNAVAILABLE` when either read exceeds its time limit (`LIST_MAX_TIME_MS`): the answer is unknown, never "no such user".
    */
   findByUsernameForLogin(username: string): Promise<LoginRecord | null>;
   /**
@@ -450,7 +451,7 @@ export function createUsersRepository(databases: Databases): UsersRepository {
     },
 
     findByUsernameForLogin: async (username) => {
-      const exact = await users().findOne({ userName: username }, { projection: LOGIN_PROJECTION });
+      const exact = await bounded(() => users().findOne({ userName: username }, { projection: LOGIN_PROJECTION, maxTimeMS: LIST_MAX_TIME_MS }));
       if (exact !== null) {
         return toLoginRecord(exact);
       }
@@ -458,9 +459,11 @@ export function createUsersRepository(databases: Databases): UsersRepository {
       if (normalized === '') {
         return null;
       }
-      const candidates = await users()
-        .find({ userName: { $regex: `^${escapeRegExp(normalized)}$`, $options: 'i' } }, { projection: LOGIN_PROJECTION, limit: MAX_USERNAME_CANDIDATES })
-        .toArray();
+      const candidates = await bounded(() =>
+        users()
+          .find({ userName: { $regex: `^${escapeRegExp(normalized)}$`, $options: 'i' } }, { projection: LOGIN_PROJECTION, limit: MAX_USERNAME_CANDIDATES, maxTimeMS: LIST_MAX_TIME_MS })
+          .toArray(),
+      );
       const matches = candidates.filter((candidate) => typeof candidate['userName'] === 'string' && normalizeUsername(candidate['userName']) === normalized);
       return matches.length === 1 ? toLoginRecord(matches[0]!) : null;
     },

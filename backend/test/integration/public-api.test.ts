@@ -5,7 +5,7 @@ import { fixtureId } from '../helpers/legacy-fixtures.ts';
 import { openTestDatabases } from '../helpers/mongo.ts';
 import type { TestDatabases } from '../helpers/mongo.ts';
 import { sha256, startKeysWorld, unknownKey } from '../helpers/api-keys.ts';
-import type { KeysWorld, MadeKey } from '../helpers/api-keys.ts';
+import type { KeysWorld } from '../helpers/api-keys.ts';
 import { memoryRateLimiter } from '../helpers/activity.ts';
 import { createRateLimiter } from '../../src/shared/security/rate-limit/rate-limiter.ts';
 
@@ -20,7 +20,6 @@ const company = (n: number) => fixtureId('company', n);
 const place = (n: number) => fixtureId('place', n);
 const asKey = (...args: Parameters<KeysWorld['asKey']>) => world.asKey(...args);
 const unauthenticated = { error: { code: 'UNAUTHENTICATED', message: 'Authentication required' } };
-const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 before(async () => {
   ctx = await openTestDatabases();
@@ -125,7 +124,7 @@ describe('the authentication of the public surface', () => {
   });
 
   it('never accepts a user token or a store key, whatever the header', async () => {
-    const { accessToken } = await world.office.tokens('user-002');
+    const { accessToken } = await world.office.session('user-002');
     const store = await world.activate(g().ownPlaceId);
     for (const credential of [accessToken, store.key]) {
       for (const headers of [{ authorization: `Bearer ${credential}` }, { 'x-api-key': credential }, { authorization: credential, 'x-api-key': credential }]) {

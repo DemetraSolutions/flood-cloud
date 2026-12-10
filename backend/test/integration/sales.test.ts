@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { ObjectId } from 'mongodb';
 import type { Document } from 'mongodb';
 import { addUser, userName } from '../helpers/backoffice.ts';
-import { fixtureId, legacyPermissions, LEGACY_MODULE_NAMES } from '../helpers/legacy-fixtures.ts';
+import { fixtureId, legacyPermissions } from '../helpers/legacy-fixtures.ts';
 import { openTestDatabases } from '../helpers/mongo.ts';
 import type { TestDatabases } from '../helpers/mongo.ts';
 import { createUmControl, UM_EXPIRED } from '../helpers/um.ts';
@@ -574,7 +574,7 @@ describe('GET /v1/groups/{groupId}/sales/{saleId}', () => {
 });
 
 describe('sales: the index of the purchases of a customer', () => {
-  const named = async (index = 0) => (await db(index).collection('sales').indexes()).find((entry) => entry.name === 'customer._id_1_date_-1');
+  const named = async (index = 0) => (await db(index).collection('sales').indexes()).find((entry) => entry.name === 'customer._id_1_date_1');
   const waitFor = async (index = 0) => {
     for (let attempt = 0; attempt < 100 && (await named(index)) === undefined; attempt += 1) {
       await new Promise((resolve) => setTimeout(resolve, 50));
@@ -592,7 +592,7 @@ describe('sales: the index of the purchases of a customer', () => {
     okay(reply);
     assert.equal(reply.body.data.count, 1);
     const index = await waitFor(2);
-    assert.deepEqual([index?.key, index?.unique], [{ 'customer._id': 1, date: -1 }, undefined]);
+    assert.deepEqual([index?.key, index?.unique, index?.partialFilterExpression], [{ 'customer._id': 1, date: 1 }, undefined, { 'customer._id': { $exists: true } }]);
   });
 });
 
@@ -635,7 +635,7 @@ describe('sales: the sales that are not fiscal need the UM elevation of the sess
   it('does not take the elevation of another session of the same user, nor give his own to it', async () => {
     const actor = g().sa;
     await world.as.tokenOf(actor);
-    const second = await world.office.tokens(userName(actor));
+    const second = await world.office.session(userName(actor));
     const secondId = new ObjectId(second.sessionId);
     const forever = new Date('2100-01-01T00:00:00.000Z');
     const grant = async (first: Date | null, other: Date | null) => {

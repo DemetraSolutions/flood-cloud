@@ -108,7 +108,6 @@ const counts = (reply: Reply, dryRun = false) => {
   return reply.body.data.sheets as Record<'products' | 'variants' | 'categories', { inserted: number; updated: number; removed: number; unchanged: number }>;
 };
 const ZERO = { inserted: 0, updated: 0, removed: 0, unchanged: 0 };
-const only = (sheet: 'products' | 'variants' | 'categories', value: Partial<typeof ZERO>) => ({ products: ZERO, variants: ZERO, categories: ZERO, [sheet]: { ...ZERO, ...value } });
 
 const seed = async (overrides: Document = {}): Promise<ObjectId> => {
   const document = legacyFullProduct(overrides);

@@ -9,6 +9,9 @@ import { ObjectId } from 'mongodb';
 import type { Db, Document } from 'mongodb';
 import { loadDatabaseConfig } from '../../src/config.ts';
 import { createMongoClient } from '../../src/db/client.ts';
+import { UnknownClusterError } from '../../src/db/databases.ts';
+import type { Databases } from '../../src/db/databases.ts';
+import { clusterOf } from '../../src/tools/purge-trashed-groups/audit.ts';
 import { main } from '../../src/tools/purge-trashed-groups/main.ts';
 import type { MainDeps } from '../../src/tools/purge-trashed-groups/main.ts';
 import { MAX_GROUP_LINES } from '../../src/tools/purge-trashed-groups/report.ts';
@@ -814,6 +817,35 @@ describe('purge-trashed-groups --apply: concurrent changes and failures', () => 
     assert.ok(![...result.info, ...result.error].join().includes(uri));
   });
 
+  it('reports as unknown a failure of the group.purged event that is no error at all, never as it is', async () => {
+    await seedGroup(1);
+    const uri = testMongoUri();
+    const result = await applyRun([], {
+      createClient: (config, options) => {
+        const client = createMongoClient(config, options);
+        const open = client.db.bind(client);
+        client.db = ((name?: string) => {
+          const db = open(name);
+          const collection = db.collection.bind(db);
+          db.collection = ((collectionName: string) => {
+            const handle = collection(collectionName);
+            if (collectionName === 'activityEvents') {
+              handle.insertOne = (() => Promise.reject(`refused ${uri}`)) as typeof handle.insertOne;
+            }
+            return handle;
+          }) as typeof db.collection;
+          return db;
+        }) as typeof client.db;
+        return client;
+      },
+    });
+    assert.equal(result.code, 1);
+    assert.deepEqual(result.error, [`Group ${hex(1)}: the group.purged event could not be written: unknown`]);
+    assert.match(result.info.at(-1)!, /purged 1, skipped 0, skippedExternalHost 0, restoredDuringPurge 0, failed 0, events not written 1/);
+    assert.deepEqual(await remaining(1), PURGED);
+    assert.ok(![...result.info, ...result.error].join().includes(uri));
+  });
+
   it('reports anything that is not an Error as an unknown failure', async () => {
     await seedGroup(1);
     await seedGroup(2);
@@ -1143,5 +1175,16 @@ describe('node src/tools/purge-trashed-groups/cli.ts', () => {
     const none = await runCli([], undefined);
     assert.equal(none.code, 1);
     assert.match(none.stderr, /APP_ENV: is required/);
+  });
+});
+
+describe('the cluster of a group to purge', () => {
+  it('is none when the cluster the group declares is not configured, and any other failure of the resolution is let through', () => {
+    const over = (resolveGroupCluster: Databases['resolveGroupCluster']): Databases => ({ resolveGroupCluster }) as unknown as Databases;
+    const group = { id: G(1), dataCluster: 'nowhere' };
+    assert.equal(clusterOf(over(() => 'cluster0'), group), 'cluster0');
+    assert.equal(clusterOf(over((found) => { throw new UnknownClusterError(found.dataCluster, found._id); }), group), null);
+    const boom = new RangeError('unexpected');
+    assert.throws(() => clusterOf(over(() => { throw boom; }), group), (error: unknown) => error === boom);
   });
 });

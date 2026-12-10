@@ -7,7 +7,7 @@ import { createBackofficeModules, createPublicApiModules } from '../../src/compo
 import { ACTION_CATALOG } from '../../src/shared/activity-log/catalog.ts';
 import { netOf } from '../../src/modules/products/products.pricing.ts';
 import { PRODUCT_BODY_LIMIT } from '../../src/modules/products/products.schemas.ts';
-import { sha256, startKeysWorld } from '../helpers/api-keys.ts';
+import { startKeysWorld } from '../helpers/api-keys.ts';
 import type { KeysWorld, MadeKey } from '../helpers/api-keys.ts';
 import { memoryActivityLog, memoryRateLimiter } from '../helpers/activity.ts';
 import { memoryLogger, testConfig } from '../helpers/app.ts';
@@ -103,7 +103,7 @@ beforeEach(async () => {
 describe('the catalog of the public API: who may call it', () => {
   it('answers 401 to every wrong credential, whatever the route, and 403 to a key without the permission', async () => {
     const storeKey = await world.activate(own());
-    const tokens = await world.office.tokens('user-001');
+    const tokens = await world.office.session('user-001');
     const paths = ['/products', '/categories', '/brands', '/attribute-groups', '/departments', '/stock'];
     for (const path of paths) {
       assert.equal((await call(undefined, 'GET', path)).status, 401, path);

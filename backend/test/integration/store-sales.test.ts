@@ -1,6 +1,5 @@
 import { after, before, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
 import { Double, ObjectId } from 'mongodb';
 import type { Document } from 'mongodb';
 import { memoryRateLimiter } from '../helpers/activity.ts';

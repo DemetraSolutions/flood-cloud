@@ -130,6 +130,12 @@ describe('completing a modification with what the key does not see', () => {
     assert.deepEqual(preserveProduct(sent as never, stored, none, { rooms: false, warehouse: true }).menu, sent.menu);
   });
 
+  it('keeps in a menu choice the products the key does not reach, and has none to keep in a choice of a category the menu did not have', () => {
+    const stored = { barcodes: [], places: [], prices: [], menu: [{ categoryId: 'c', quantity: 1, course: null, productIds: ['hidden', 'seen'] }] } as unknown as ProductSource;
+    const sent = { menu: [{ categoryId: 'c', quantity: 1, productIds: ['seen'] }, { categoryId: 'new', quantity: 1, productIds: ['a'] }] };
+    assert.deepEqual(preserveProduct(sent as never, stored, new Set(['seen']), features).menu, [{ categoryId: 'c', quantity: 1, productIds: ['hidden', 'seen'] }, { categoryId: 'new', quantity: 1, productIds: ['a'] }]);
+  });
+
   it('completes a category that has no modifiers and a place that has no production center', () => {
     const stored = { places: [{ placeId: 'p1', position: 1, productionCenterId: 'pc' }, { placeId: 'p2', position: 1, productionCenterId: null }], modifierIds: undefined } as never;
     const body = { places: [{ placeId: 'p1' }, { placeId: 'p2' }, { placeId: 'p3' }, { placeId: 'p1', productionCenterId: 'other' }], modifierIds: ['m'] };

@@ -271,7 +271,7 @@ describe('POST /v1/tobaccos/import: hostile files and what is left of them', () 
 
   it('is held by the whole ceiling of the PSA: with groups.w off in his own matrix he still imports (D-28)', async () => {
     await ctx.databases.common().collection('users').updateOne({ _id: psa() }, { $set: { 'permissions.groups.w': false, 'permissions.groups.r': false } });
-    const fresh = await office.tokens((await import('../helpers/backoffice.ts')).userName(psa()));
+    const fresh = await office.session((await import('../helpers/backoffice.ts')).userName(psa()));
     const call = (method: string, path: string) => office.call(method, path, fresh.accessToken);
     assert.equal((await call('GET', '/tobaccos')).status, 200);
     assert.equal((await upload(file(product(1)))).status, 200);

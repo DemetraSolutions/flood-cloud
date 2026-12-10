@@ -11,7 +11,7 @@ import type { AppError } from '../../src/shared/http/errors.ts';
 import { memoryActivityLog } from '../helpers/activity.ts';
 import { memoryLogger } from '../helpers/app.ts';
 import { fixtureId, legacyGroup } from '../helpers/legacy-fixtures.ts';
-import { TEST_CLUSTER, openTestDatabases } from '../helpers/mongo.ts';
+import { openTestDatabases } from '../helpers/mongo.ts';
 import type { TestDatabases } from '../helpers/mongo.ts';
 import { principalOf } from '../helpers/principal.ts';
 

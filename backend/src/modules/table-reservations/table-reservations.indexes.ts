@@ -1,9 +1,8 @@
-import { isDeepStrictEqual } from 'node:util';
 import type { CreateIndexesOptions, Db, ObjectId } from 'mongodb';
 import type { Databases } from '../../db/databases.ts';
 import type { Logger } from '../../shared/logging/logger.ts';
-import { groupDatabaseFor } from '../../shared/security/scope/group-access.ts';
 import type { GroupAccess } from '../../shared/security/scope/group-access.ts';
+import { createKeyIndexGuard, hasUniqueKeyIndex, indexFailureFields, isIndexAlreadyThere } from '../../shared/security/scope/key-index-guard.ts';
 import type { ScopeHolder } from '../../shared/security/scope/principal.ts';
 
 /**
@@ -30,14 +29,8 @@ export const TABLE_RESERVATIONS_TIMESTAMP_INDEX = Object.freeze({
   options: Object.freeze({ name: 'placeId_1_timestampId_1' }),
 });
 
-/** The `codeName` of the answers that say the index is, or is being, there already: they are not a failure. */
-const ALREADY_THERE: readonly string[] = ['IndexBuildAlreadyInProgress', 'IndexOptionsConflict', 'IndexKeySpecsConflict'];
-
 /** The shortest time before a failed creation of the indexes is tried again (a failure is not repeated on every request). */
 export const TABLE_RESERVATIONS_INDEX_RETRY_MS = 10 * 60 * 1000;
-
-/** Whether the partial filter is the one of the key index: `{ 'floodCloud.key': { $type: 'string' } }`, with the type as the name or as the number (2) the server may give back. */
-const isKeyFilter = (filter: unknown): boolean => [{ 'floodCloud.key': { $type: 'string' } }, { 'floodCloud.key': { $type: 2 } }].some((expected) => isDeepStrictEqual(filter, expected));
 
 /** Creates one index: `true` when it is there (made now, before, with another name, or being built), `false` after logging the failure (the name and code of the error, never the text of the server's message). */
 async function createOne(db: Db, spec: { readonly key: Readonly<Record<string, 1 | -1>>; readonly options: CreateIndexesOptions & { readonly name: string } }, groupId: ObjectId, logger: Logger): Promise<boolean> {
@@ -45,9 +38,9 @@ async function createOne(db: Db, spec: { readonly key: Readonly<Record<string, 1
     await db.collection('table_reservation').createIndex({ ...spec.key }, { ...spec.options });
     return true;
   } catch (error) {
-    const failure = error as { readonly name?: unknown; readonly code?: unknown; readonly codeName?: unknown };
-    const fields = { groupId: groupId.toHexString(), index: spec.options.name, errorName: String(failure.name), errorCode: typeof failure.code === 'number' ? failure.code : null };
-    if (typeof failure.codeName === 'string' && ALREADY_THERE.includes(failure.codeName)) {
+    const { groupId: group, ...rest } = indexFailureFields(error, groupId);
+    const fields = { groupId: group, index: spec.options.name, ...rest };
+    if (isIndexAlreadyThere(error)) {
       logger.info('an index of the table reservations exists already or is being built', fields);
       return true;
     }
@@ -56,23 +49,16 @@ async function createOne(db: Db, spec: { readonly key: Readonly<Record<string, 1
   }
 }
 
-/** The fields of the log of a failure: the group, the name and the code of the error, never the text of the server's message. */
-function failureFields(error: unknown, groupId: ObjectId): { readonly groupId: string; readonly errorName: string; readonly errorCode: number | null } {
-  const failure = error as { readonly name?: unknown; readonly code?: unknown };
-  return { groupId: groupId.toHexString(), errorName: String(failure.name), errorCode: typeof failure.code === 'number' ? failure.code : null };
-}
-
 /** Whether the unique index of the key is really there as it must be: the right name, on the key `floodCloud.key`, unique and partial on the text keys (an index with the right name that is something else would not make a write a replacement). A failure to list the indexes is logged and means `false`, never a rejection. */
 async function uniquenessIsThere(db: Db, groupId: ObjectId, logger: Logger): Promise<boolean> {
   try {
-    const found = (await db.collection('table_reservation').listIndexes().toArray()).find((index) => index['name'] === TABLE_RESERVATIONS_KEY_INDEX.options.name);
-    if (found?.['unique'] === true && isDeepStrictEqual(found['key'], TABLE_RESERVATIONS_KEY_INDEX.key) && isKeyFilter(found['partialFilterExpression'])) {
+    if (await hasUniqueKeyIndex(db.collection('table_reservation'), TABLE_RESERVATIONS_KEY_INDEX.options.name)) {
       return true;
     }
     logger.error('the unique index of the table reservations is not there as it must be', { groupId: groupId.toHexString() });
     return false;
   } catch (error) {
-    logger.error('the indexes of the table reservations could not be listed', failureFields(error, groupId));
+    logger.error('the indexes of the table reservations could not be listed', indexFailureFields(error, groupId));
     return false;
   }
 }
@@ -110,30 +96,12 @@ export interface TableReservationsIndexGuard {
  * @param now Clock in epoch milliseconds (tests move it).
  */
 export function createTableReservationsIndexGuard(databases: Databases, logger: Logger, now: () => number = Date.now): TableReservationsIndexGuard {
-  const checked = new Map<string, { done: Promise<boolean>; retryAt: number | null }>();
-  /** The creation of the indexes of a group, which never rejects: whatever fails (the database of the group included) is logged and is `false`, so the guard tries again after the pause and no rejected promise is kept or left unhandled. */
-  const createdSafely = async (principal: ScopeHolder, access: GroupAccess): Promise<boolean> => {
-    try {
-      return await createTableReservationsIndexes(groupDatabaseFor(principal, access, databases), access.groupId, logger);
-    } catch (error) {
-      logger.error('the indexes of the table reservations could not be checked', failureFields(error, access.groupId));
-      return false;
-    }
-  };
-  return {
-    ensure: (principal, access) => {
-      const key = access.groupId.toHexString();
-      const known = checked.get(key);
-      if (known !== undefined && (known.retryAt === null || now() < known.retryAt)) {
-        return known.done;
-      }
-      const entry: { done: Promise<boolean>; retryAt: number | null } = { done: Promise.resolve(false), retryAt: null };
-      entry.done = createdSafely(principal, access).then((created) => {
-        entry.retryAt = created ? null : now() + TABLE_RESERVATIONS_INDEX_RETRY_MS;
-        return created;
-      });
-      checked.set(key, entry);
-      return entry.done;
-    },
-  };
+  return createKeyIndexGuard({
+    databases,
+    now,
+    retryMs: TABLE_RESERVATIONS_INDEX_RETRY_MS,
+    create: (db, groupId) => createTableReservationsIndexes(db, groupId, logger),
+    // Whatever fails (the database of the group included) is logged and is `false`, so the guard tries again after the pause and no rejected promise is kept or left unhandled.
+    failed: (error, groupId) => logger.error('the indexes of the table reservations could not be checked', indexFailureFields(error, groupId)),
+  });
 }

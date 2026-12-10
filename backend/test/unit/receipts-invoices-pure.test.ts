@@ -50,6 +50,7 @@ describe('vat', () => {
     lines.sort(compareVat);
     assert.deepEqual(lines.map((line) => line.nature ?? line.rate), [22, 4, 'N6', 'N6', 'N7', null]);
     assert.equal(compareVat({ rate: 0, nature: 'N6' }, { rate: 1, nature: 'N6' }), 0);
+    assert.deepEqual([compareVat({ rate: null, nature: 'N7' }, { rate: null, nature: 'N6' }), compareVat({ rate: null, nature: 'N6' }, { rate: null, nature: 'N7' })], [1, -1]);
     assert.equal(compareVat({ rate: null, nature: null }, { rate: null, nature: null }), 0);
   });
 });
@@ -241,6 +242,18 @@ describe('sales', () => {
     assert.equal(z.voidCents, 800);
     assert.equal(z.refundCents, 500 + 0 + 500 + 500 + 500);
   });
+  it('dates a refund that has no date of its own, or one that is no date, with the date of its sale', () => {
+    for (const d of [null, undefined, 42, 'x']) {
+      const store: ZStore = new Map();
+      addSaleRefunds(store, sale({ d: new Date('2026-11-10T10:00:00Z'), refunds: [{ num: 2, r: 5, d, a: 5, lines: [{ q: 1, t: 5, v: 22 }] }] }), period);
+      const z = store.get(reportKey(hex(2), 'S1', '5'))!;
+      assert.deepEqual([z.refundCount, z.refundCents, zTime(z)], [1, 500, new Date('2026-11-10T10:00:00Z').getTime()], String(d));
+    }
+    // A sale outside the period takes such a refund out with it.
+    const outside: ZStore = new Map();
+    addSaleRefunds(outside, sale({ d: new Date('2025-01-01T10:00:00Z'), refunds: [{ num: 2, r: 5, d: null, a: 5, lines: [] }] }), period);
+    assert.equal(outside.size, 0);
+  });
   const closureAt = (id: number, iso: string, serial = 'S1', place = 2): ClassifiedClosure => classifyClosure(parseClosure(stored({ _id: oid(id), placeId: oid(place), settings: { serialNumber: serial }, date: new Date(iso), amount: 0, taxDetails: [] }))!);
   it('finds the closure of a moment and assigns the highest report', () => {
     const closures = [closureAt(1, '2026-11-10T22:00:00Z'), closureAt(2, '2026-11-11T22:00:00Z'), closureAt(3, '2026-11-10T22:00:00Z', ''), closureAt(4, '2026-11-10T22:00:00Z', 'S9', 7), closureAt(5, '2026-11-11T22:00:00Z', 'S8', 7), closureAt(6, '2026-11-12T22:00:00Z', 'S7', 7), closureAt(7, '2026-11-12T23:00:00Z', 'S6', 7)];
@@ -253,6 +266,7 @@ describe('sales', () => {
     assert.equal(locate(hex(2), 'S5', at('2026-11-10T10:00:00Z'))!.id, hex(3));
     assert.equal(locate(hex(7), '', at('2026-11-10T10:00:00Z')), undefined);
     assert.equal(locate(hex(9), 'S1', at('2026-11-10T10:00:00Z')), undefined);
+    assert.equal(locate(hex(9), '', at('2026-11-10T10:00:00Z')), undefined, 'a place with no closure at all, and a receipt with no printer');
     const empty = closureLocator([closureAt(1, '2026-11-10T22:00:00Z')]);
     assert.equal(empty(hex(2), '', at('2026-11-10T10:00:00Z'))!.id, hex(1));
     const store: ZStore = new Map();

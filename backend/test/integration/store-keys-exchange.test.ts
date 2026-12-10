@@ -10,7 +10,6 @@ import type { StoreWorld } from '../helpers/store-keys.ts';
 let ctx: TestDatabases;
 let world: StoreWorld;
 const limiter = memoryRateLimiter();
-const call = (...args: Parameters<StoreWorld['as']['call']>) => world.as.call(...args);
 const common = () => ctx.databases.common();
 const own = () => world.group(0).ownPlaceId;
 const other = () => world.group(0).otherPlaceId;

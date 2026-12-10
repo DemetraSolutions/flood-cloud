@@ -10,9 +10,6 @@ export const MCP_PROTOCOL_VERSIONS = Object.freeze(['2025-06-18', '2025-03-26'] 
 /** The revision the server answers `initialize` with when the client asks for one it does not know. */
 export const MCP_LATEST_PROTOCOL_VERSION = MCP_PROTOCOL_VERSIONS[0];
 
-/** The revision assumed when a request carries no `MCP-Protocol-Version` header (the previous revision, as the transport says). */
-export const MCP_DEFAULT_PROTOCOL_VERSION = '2025-03-26';
-
 /** Name and version the server presents in `initialize`. */
 export const MCP_SERVER_INFO = Object.freeze({ name: 'flood-cloud-statistics', title: 'Flood Cloud statistics', version: '1.0.0' } as const);
 

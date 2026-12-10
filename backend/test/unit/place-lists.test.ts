@@ -50,7 +50,7 @@ describe('place lists: codecs', () => {
 
 describe('place settings: the codecs of the credentials and of the provider data', () => {
   it('never reads a credential, reads its flag, and reads and writes the maps and lists of TS Hospitality', () => {
-    const secret = codecOf({ t: 'secret', max: 5 });
+    const secret = codecOf({ t: 'secret', max: 5, pattern: /^[ -~]+$/ });
     assert.deepEqual([secret.read('x'), secret.write('y', undefined), secret.write(null, 'x')], [undefined, 'y', null]);
     const flag = codecOf({ t: 'secretFlag' });
     assert.deepEqual([flag.read('x'), flag.read(''), flag.read(null), flag.write(true, undefined)], [true, false, false, true]);

@@ -91,6 +91,10 @@ describe('the CSV of the sales', () => {
     assert.equal(odd.split('\r\n').filter((line) => line !== '').length, 6);
     assert.ok(odd.includes(';Plain;0,00;0,00;0,00;'));
     assert.ok(odd.includes(';Annullo;'));
+    // The name of a product is its text, or the one of the language of the user: a blank text is an empty cell, not a cell of spaces.
+    const nameCell = SALES_CSV_COLUMNS.indexOf('NOME');
+    const named = salesCsvLines([{ _id: new ObjectId(), date: new Date('2026-05-01T10:00:00Z'), products: [{ name: '  Pane  ', qt: 1 }, { name: '   ', qt: 1 }, { name: { it: 'Latte' }, qt: 1 }] }], noNames, 'it');
+    assert.deepEqual(named.split('\r\n').slice(1, -1).map((line) => line.split(';')[nameCell]), ['Pane', '', 'Latte']);
   });
 
   it('collects the companies, places and categories of a batch, without repeats and without what is not an id', () => {

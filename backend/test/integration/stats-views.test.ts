@@ -255,10 +255,10 @@ describe('the views: who may ask', () => {
       const group = world.world.group(0);
       const place = group.ownPlaceId;
       const companyId = (await world.ctx.databases.common().collection('places').findOne({ _id: place }))!['companyId'];
-      const sessionOf = async (spec: Document) => world.world.office.tokens((await addUser(world.ctx, world.world.office, { role: 'SA', groupId: group.groupId, ...spec })).name);
+      const sessionOf = async (spec: Document) => world.world.office.session((await addUser(world.ctx, world.world.office, { role: 'SA', groupId: group.groupId, ...spec })).name);
       const out = await sessionOf({});
       const demoted = await addUser(world.ctx, world.world.office, { role: 'PA', placeId: place, companyId });
-      const demotedSession = await world.world.office.tokens(demoted.name);
+      const demotedSession = await world.world.office.session(demoted.name);
       const live = await sessionOf({});
       for (const tail of ['', '/stream']) {
         assert.equal((await world.req(live.accessToken, 'POST', world.path(tail), ONE)).status, 200, tail);
@@ -303,7 +303,7 @@ describe('the views: the failures of the service and the limits', () => {
   it('ends the stream with an UNAUTHENTICATED line, and no result, when the session is revoked before the end', async () => {
     const group = main.world.group(0);
     const user = await addUser(main.ctx, main.world.office, { role: 'SA', groupId: group.groupId } as Document);
-    const session = await main.world.office.tokens(user.name);
+    const session = await main.world.office.session(user.name);
     let release!: () => void;
     const gate = new Promise<void>((resolve) => (release = resolve));
     main.fake.seen.length = 0;

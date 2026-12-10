@@ -87,6 +87,14 @@ describe('migrate-crm-permission: dry run (the default)', () => {
     assert.deepEqual(await everything(), before);
   });
 
+  it('says that nobody has crm.w on when no user has it', async () => {
+    await users().deleteMany({});
+    await users().insertMany([legacyUser(11, { role: 'SA' }), legacyUser(13, { role: 'CA' })]);
+    const result = await run([]);
+    assert.equal(result.code, 0, result.error.join());
+    assert.deepEqual(result.info, ['Dry run on development, nothing written: group administrators 1, already present 0, skipped (matrix is not an object) 0, skipped (no stats.r) 0, to grant 1, crm.w to give 0. Users that have crm.w on already, by role (it becomes effective with step ST13c): none. Run again with --apply to write them']);
+  });
+
   it('prints no user name, no id and no connection string', async () => {
     const result = await run([]);
     const output = [...result.info, ...result.error].join('\n');

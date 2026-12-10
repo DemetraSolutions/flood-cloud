@@ -9,6 +9,7 @@ import { indexUnion, listIndexInfo } from '../../src/tools/profile-legacy/indexe
 import type { IndexInfo } from '../../src/tools/profile-legacy/indexes.ts';
 import { countDuplicates } from '../../src/tools/profile-legacy/duplicates.ts';
 import { hasCollection } from '../../src/tools/profile-legacy/read.ts';
+import { profileGroups } from '../../src/tools/profile-legacy/groups.ts';
 import { profileLegacy } from '../../src/tools/profile-legacy/profile.ts';
 import type { LegacyProfile } from '../../src/tools/profile-legacy/profile.ts';
 import { fixtureId, legacyCompany, legacyGroup, legacyUser, seedLegacyCluster } from '../helpers/legacy-fixtures.ts';
@@ -217,6 +218,22 @@ describe('read helpers (real MongoDB)', () => {
       const union = indexUnion();
       union.add(await listIndexInfo(db, db.collection('users')));
       assert.equal(union.result()[0]?.name, '_id_');
+    } finally {
+      await ctx.cleanup();
+    }
+  });
+});
+
+describe('the clusters of the groups (real MongoDB)', () => {
+  it('marks as unusable a group whose cluster is not configured, and lets any other failure of the resolution through', async () => {
+    const ctx = await openTestDatabases();
+    try {
+      const db = ctx.databases.common();
+      await db.collection('groups').insertMany([legacyGroup(1), legacyGroup(2, { dataCluster: 'nowhere' })]);
+      const profile = await profileGroups(db, new Set(), (group) => ctx.databases.resolveGroupCluster(group));
+      assert.deepEqual([...profile.expectedClusters].sort(([a], [b]) => (a < b ? -1 : 1)), [[fixtureId('group', 1).toHexString(), 'cluster0'], [fixtureId('group', 2).toHexString(), null]]);
+      const boom = new RangeError('unexpected');
+      await assert.rejects(profileGroups(db, new Set(), () => { throw boom; }), (error: unknown) => error === boom);
     } finally {
       await ctx.cleanup();
     }

@@ -4,6 +4,7 @@ import { ObjectId } from 'mongodb';
 import { createStoreContactsAudit } from '../../src/modules/store-contacts/store-contacts.audit.ts';
 import { createStoreContactsService } from '../../src/modules/store-contacts/store-contacts.service.ts';
 import type { StoreContactsAudit } from '../../src/modules/store-contacts/store-contacts.audit.ts';
+import { DURABLE_RATE_LIMIT_BUCKETS } from '../../src/shared/security/rate-limit/rate-limiter.ts';
 import type { StorePrincipal } from '../../src/shared/security/scope/principal.ts';
 import { memoryActivityLog, memoryRateLimiter } from '../helpers/activity.ts';
 import { memoryLogger } from '../helpers/app.ts';
@@ -57,6 +58,13 @@ describe('the audit of the contacts and loyalty cards of a store', () => {
       ['store.creditAlert', 'user', { type: 'fidelityCard', id: 'c1' }, 'operation', groupId],
       ['store.creditAlert', 'user', { type: 'fidelityCard', id: 'c1' }, 'daily', groupId],
     ]);
+    // The counter of the day of both is one of the durable ones (majority write concern): the name is the one the rate limiter knows.
+    const buckets: string[] = [];
+    const counting = audited(undefined, { consume: async (bucket: string) => (buckets.push(bucket), { allowed: true, limit: 1, remaining: 1, resetSeconds: 1, firstExcess: false }) } as never);
+    await counting.audit.creditAdded(store, operator, client, 'c1', 10);
+    await counting.audit.creditAddedByUser(user, groupId, client, 'c1', 10);
+    assert.deepEqual(buckets, ['storeCreditDaily:key', 'storeCreditDaily:key']);
+    assert.ok(buckets.every((bucket) => DURABLE_RATE_LIMIT_BUCKETS.has(bucket)));
     const broken = audited(undefined, { consume: () => Promise.reject(new Error('down')), peek: () => Promise.reject(new Error('down')) } as never);
     await broken.audit.creditAddedByUser(user, groupId, client, 'c1', 10);
     assert.equal(broken.log.events.filter((event) => event['level'] === 'error').length, 1);

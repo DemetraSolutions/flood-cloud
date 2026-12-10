@@ -12,10 +12,11 @@ import type { TestDatabases } from '../helpers/mongo.ts';
 import { principalOf } from '../helpers/principal.ts';
 import { createContactsRepository } from '../../src/modules/contacts/contacts.repository.ts';
 import { cardBalance, isCollectionActive } from '../../src/modules/fidelity-cards/fidelity-cards.document.ts';
-import { createCardsRepository } from '../../src/modules/fidelity-cards/fidelity-cards.repository.ts';
+import { createCardsRepository, looseCode } from '../../src/modules/fidelity-cards/fidelity-cards.repository.ts';
 import { createCardIndexGuard, createCardCodeIndex } from '../../src/modules/fidelity-cards/fidelity-cards.indexes.ts';
 import { createCardsService } from '../../src/modules/fidelity-cards/fidelity-cards.service.ts';
 import { AppError } from '../../src/shared/http/errors.ts';
+import { escapeRegExp } from '../../src/shared/http/list.ts';
 import type { ClientContext } from '../../src/shared/http/client-context.ts';
 import type { GroupAccess } from '../../src/shared/security/scope/group-access.ts';
 
@@ -46,9 +47,7 @@ describe('the cards on a real database', () => {
   const principal = principalOf('SA', { groupId });
   let access: GroupAccess;
   const cards = () => ctx.databases.group(groupId, 'cluster0').collection('fidelity_cards');
-  const history = () => ctx.databases.group(groupId, 'cluster0').collection('fidelity_cards_movements');
   const contacts = () => ctx.databases.group(groupId, 'cluster0').collection('contacts');
-  const movement = (cardId: ObjectId, code: string) => ({ userId: principal.userId, cardId, cardCode: code, date: new Date(), type: 'manually' as const, balance: 1, pointsCollectionId: null, points: 0 });
 
   before(async () => {
     ctx = await openTestDatabases();
@@ -143,6 +142,64 @@ describe('the cards on a real database', () => {
   });
 });
 
+describe('a card looked for by its code, whatever the spaces around the stored one', () => {
+  let ctx: TestDatabases;
+  const groupId = new ObjectId();
+  const principal = principalOf('SA', { groupId });
+  let access: GroupAccess;
+  const cards = () => ctx.databases.group(groupId, 'cluster0').collection('fidelity_cards');
+  /** What the lookup was before it became three seeks: one regular expression over the whole index. It is the definition of what must be found. */
+  const reference = (code: string) => ({ code: { $regex: `^\\s*${escapeRegExp(code)}\\s*$` } });
+  const ODD = [' C0000100', 'C0000100 ', '\tC0000200  ', 'C0000300\n', '\u000bC0000400', '\fC0000400\r', 'A.B*C', ' A.B*C', 'A.B*C \t', 'AxB*C', '12', '12 ', ' 12', '  12', '', '  ', 'C0000500\u00a0', '\u00a0C0000500', '\u2003C0000500', 'C00005000', ' x C0000600', 'C0000600 x'];
+  const PROBES = ['C0000100', 'C0000200', 'C0000300', 'C0000400', 'C0000500', 'C0000600', 'C0000700', 'A.B*C', '12', ' 12', '12 ', '1', '', ' ', 'ZZZ', '\u00a0C0000500', '(', '^$', 'C00005'];
+
+  before(async () => {
+    ctx = await openTestDatabases();
+    access = (await accessFor(principal, groupId))!;
+    await cards().insertMany([...Array.from({ length: 3000 }, (_, index) => ({ code: `C${String(index).padStart(7, '0')}`, cardTypeId: 't' })), ...ODD.map((code) => ({ code, cardTypeId: 't' }))]);
+    await createCardCodeIndex(ctx.databases.group(groupId, 'cluster0'), groupId, memoryLogger().logger);
+  });
+  after(async () => ctx.cleanup());
+
+  it('finds exactly the cards the regular expression on the whole code finds, the first ones in the order of the code', async () => {
+    const repository = createCardsRepository(ctx.databases);
+    for (const code of PROBES) {
+      const all = (await cards().find(reference(code)).sort({ code: 1 }).toArray()).map((card) => card['code'] as string);
+      assert.deepEqual((await cards().find({ $or: looseCode(code) }).sort({ code: 1 }).toArray()).map((card) => card['code']), all, JSON.stringify(code));
+      // What the old read returned through the index (the first two in the order of the code) is what the new one returns.
+      const before = (await cards().find(reference(code), { limit: 2, hint: 'code_1' }).toArray()).map((card) => card['code']);
+      assert.deepEqual((await repository.findByCodes(principal, access, [code])).map((card) => card['code']), before, JSON.stringify(code));
+      assert.equal(await repository.codeTaken(principal, access, code), all.length > 0, JSON.stringify(code));
+    }
+    // The cases the callers tell apart: the exact code with a variant next to it, a variant alone, more variants and no exact one, nothing.
+    assert.deepEqual((await repository.findByCodes(principal, access, ['C0000100'])).map((card) => card['code']), [' C0000100', 'C0000100']);
+    assert.deepEqual((await repository.findByCodes(principal, access, ['C0000700'])).map((card) => card['code']), ['C0000700']);
+    assert.deepEqual((await repository.findByCodes(principal, access, ['12'])).map((card) => card['code']), ['  12', ' 12']);
+    assert.deepEqual(await repository.findByCodes(principal, access, ['ZZZ']), []);
+    // A space that is not ASCII is part of the code, for the server as for the bounds of the seeks.
+    assert.deepEqual((await repository.findByCodes(principal, access, ['C0000500'])).map((card) => card['code']), ['C0000500']);
+    // More codes at once: one more card than the codes, with the owned fields only.
+    const many = await repository.findByCodes(principal, access, ['C0000001', 'C0000002', 'C0000100']);
+    assert.deepEqual(many.map((card) => card['code']), [' C0000100', 'C0000001', 'C0000002', 'C0000100']);
+    assert.deepEqual(Object.keys(many[0]!).sort(), ['_id', 'cardTypeId', 'code']);
+  });
+
+  it('reads a handful of keys of the unique index instead of all of them', async () => {
+    const stats = async (filter: Document, options: Document): Promise<{ readonly keys: number; readonly plan: string }> => {
+      const plan = await cards().find(filter, options).explain('executionStats');
+      return { keys: plan['executionStats'].totalKeysExamined as number, plan: JSON.stringify(plan['queryPlanner'].winningPlan) };
+    };
+    const before = await stats(reference('C0001000'), { limit: 2 });
+    assert.ok(before.keys > 3000, 'the regular expression alone walks the whole index');
+    for (const code of ['C0001000', 'C0000100', '12', 'A.B*C', 'C00005']) {
+      const now = await stats({ $or: looseCode(code) }, { limit: 2, sort: { code: 1 } });
+      assert.ok(now.keys <= 12, `${JSON.stringify(code)}: ${String(now.keys)} keys`);
+      assert.ok(!now.plan.includes('COLLSCAN') && now.plan.includes('code_1'), now.plan);
+    }
+    assert.ok((await stats({ $or: looseCode('C0001000') }, { limit: 1, projection: { _id: 1 } })).keys <= 12);
+  });
+});
+
 describe('the service of the cards on a real database', () => {
   let ctx: TestDatabases;
   const groupId = new ObjectId();
@@ -183,6 +240,19 @@ describe('the service of the cards on a real database', () => {
     const updated = await service.update(principal, access, id, created.version, { enabled: false }, client);
     await service.remove(principal, access, id, updated.version, client).catch((error: unknown) => assert.ok(reject('CONFLICT')(error)));
     assert.ok(log.entries.length >= 3 && log.entries.every((entry) => entry.ip === undefined));
+  });
+
+  it('writes the movements of a store under its key, with the operator of the write when there is one and no user when there is none', async () => {
+    const { service } = build();
+    const movements = () => ctx.databases.group(groupId, 'cluster0').collection('fidelity_cards_movements');
+    const keyId = new ObjectId();
+    const operatorId = new ObjectId();
+    const store = (operator: { id: ObjectId; language: string } | null) => Object.freeze({ kind: 'store' as const, keyId, scope: { kind: 'store' as const, groupId, companyId: new ObjectId(), placeId: new ObjectId() }, operator });
+    const withOperator = await service.create(store({ id: operatorId, language: 'it' }), access, { code: 'STORE-OP', cardTypeId: 't1', initialBalance: 2 }, client);
+    const withoutOperator = await service.create(store(null), access, { code: 'STORE-NOOP', cardTypeId: 't1', initialBalance: 3 }, client);
+    const written = async (id: string) => (await movements().find({ cardId: ObjectId.createFromHexString(id) }, { limit: 5 }).toArray()).map((movement) => [movement['userId'], movement['storeKeyId'], num(movement['balance']), 'apiKeyId' in movement]);
+    assert.deepEqual(await written(withOperator.entity.id), [[operatorId, keyId, 2, false]]);
+    assert.deepEqual(await written(withoutOperator.entity.id), [[null, keyId, 3, false]]);
   });
 
   it('writes a card, its movements and its contacts, or an adjustment and its movements, all or nothing', async () => {

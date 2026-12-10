@@ -1,4 +1,4 @@
-import { after, afterEach, before, beforeEach, describe, it } from 'node:test';
+import { after, before, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { PassThrough, Writable } from 'node:stream';
 import { MongoServerError, ObjectId } from 'mongodb';
@@ -429,6 +429,10 @@ describe('the CSV', () => {
     const text = csvLines(junk, names, null);
     assert.ok(text.split('\r\n').slice(0, -1).every((line) => line.split(';').length === 21));
     assert.equal(csvLines([], names, null), '');
+    // The name of a product is its text, or the one of the language of the user: a blank text is an empty cell, not a cell of spaces.
+    const nameCell = CSV_COLUMNS.indexOf('NOME');
+    const named = csvLines([{ _id: did(1), type: 'delivery', date: new Date('2026-11-01T10:00:00.000Z'), records: [{ name: '  Pane  ', qt: 1 }, { name: '   ', qt: 1 }, { name: { it: 'Latte' }, qt: 1 }] }], names, 'it');
+    assert.deepEqual(named.split('\r\n').slice(1, -1).map((line) => line.split(';')[nameCell]), ['Pane', '', 'Latte']);
   });
 
   it('names the ids of the places and of the categories a batch has, as ids or as text, once', () => {
