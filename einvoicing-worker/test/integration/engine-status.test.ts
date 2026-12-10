@@ -47,7 +47,7 @@ describe('engine: status (real MongoDB, fake provider)', () => {
       const rig = await setup();
       const record = await uploaded('fake');
       answer(rig, 'takingCharge');
-      await rig.round();
+      assert.equal(await rig.round(), true, 'a claimed status check is reported to the runner');
       assert.deepEqual(rig.adapter.statuses.map((call) => call.providerId), ['file-1.xml']);
       assert.equal(rig.adapter.statuses[0]?.account.password.reveal(), 'platform-secret');
       const after = await stored(record);
@@ -63,7 +63,7 @@ describe('engine: status (real MongoDB, fake provider)', () => {
         statusChecks: 1,
         lastCode: 'takingCharge',
       });
-      await rig.round();
+      assert.equal(await rig.round(), false, 'nothing due: no work reported');
       assert.equal(rig.adapter.statuses.length, 1, 'not due yet');
     });
 

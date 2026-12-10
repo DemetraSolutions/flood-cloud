@@ -146,7 +146,7 @@ export function createStatusJob(ctx: EngineContext, round: RoundState, budgetMs:
   };
 
   /** Claims and handles one record of a provider. Returns whether the record was dealt with (`false`: nothing claimed, or given back unprocessed: do not come back this round). */
-  const checkOne = async (provider: string, epoch: number, signal: AbortSignal, deadline: number): Promise<boolean> => {
+  const checkOne = async (provider: string, epoch: number, signal: AbortSignal, deadline: number, worked: () => void): Promise<boolean> => {
     const adapter = ctx.adapters.get(provider) as ProviderAdapter;
     if (!ipFreeBefore(ctx, adapter, 'status', deadline)) {
       return false;
@@ -160,6 +160,7 @@ export function createStatusJob(ctx: EngineContext, round: RoundState, budgetMs:
     if (record === null) {
       return false;
     }
+    worked();
     const id = record['_id'] as ObjectId;
     const hub = ((record['company'] as Document)['fattura_elettronica'] as Document)['hub'] as string;
     const work: Work = { hub, adapter, record, id, queueId: id.toHexString(), epoch, signal, deadline };
@@ -177,7 +178,7 @@ export function createStatusJob(ctx: EngineContext, round: RoundState, budgetMs:
 
   return {
     name: 'status',
-    async run({ epoch, signal }) {
+    async run({ epoch, signal, worked }) {
       const deadline = round.startedAt + budgetMs;
       const providers = rotate([...new Set(round.activeHubs.map((hub) => parseHub(hub).provider))], round.rotation);
       let progressed = providers.length > 0;
@@ -188,7 +189,7 @@ export function createStatusJob(ctx: EngineContext, round: RoundState, budgetMs:
             if (signal.aborted || clock() >= deadline) {
               break;
             }
-            progressed = (await checkOne(provider, epoch, signal, deadline)) || progressed;
+            progressed = (await checkOne(provider, epoch, signal, deadline, worked)) || progressed;
           }
         }
       } catch (error) {

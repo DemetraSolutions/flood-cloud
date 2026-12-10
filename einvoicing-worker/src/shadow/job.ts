@@ -101,7 +101,7 @@ export function createShadowJob(options: ShadowJobOptions): Job {
 
   return {
     name: 'shadow',
-    async run({ signal }) {
+    async run({ signal, worked }) {
       if (options.hubs.length === 0) {
         if (!announced) {
           announced = true;
@@ -148,6 +148,7 @@ export function createShadowJob(options: ShadowJobOptions): Job {
         }
       }
       if (analysed > 0 || skipped > 0) {
+        worked();
         logger.info('shadow round', { analysed, skipped, ...counts });
       }
     },

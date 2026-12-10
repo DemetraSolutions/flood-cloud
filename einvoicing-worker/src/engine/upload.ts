@@ -246,7 +246,7 @@ export function createUploadJob(ctx: EngineContext, round: RoundState, budgetMs:
   };
 
   /** Claims and handles one record of a hub. Returns whether the record was dealt with (`false`: nothing claimed, or given back unprocessed: do not come back this round). */
-  const uploadOne = async (hub: string, epoch: number, signal: AbortSignal, deadline: number): Promise<boolean> => {
+  const uploadOne = async (hub: string, epoch: number, signal: AbortSignal, deadline: number, worked: () => void): Promise<boolean> => {
     const adapter = adapterOf(hub);
     const cached = await registry.get(hub);
     if (cached === undefined) {
@@ -268,6 +268,7 @@ export function createUploadJob(ctx: EngineContext, round: RoundState, budgetMs:
     if (claim === null) {
       return false;
     }
+    worked();
     const id = claim.record['_id'] as ObjectId;
     const work: Work = { hub, adapter, record: claim.record, id, queueId: id.toHexString(), previousState: claim.previousState, epoch, signal, deadline };
     try {
@@ -284,7 +285,7 @@ export function createUploadJob(ctx: EngineContext, round: RoundState, budgetMs:
 
   return {
     name: 'upload',
-    async run({ epoch, signal }) {
+    async run({ epoch, signal, worked }) {
       const deadline = round.startedAt + Math.floor(budgetMs / 2);
       const hubs = rotate(round.activeHubs, round.rotation);
       let progressed = hubs.length > 0;
@@ -295,7 +296,7 @@ export function createUploadJob(ctx: EngineContext, round: RoundState, budgetMs:
             if (signal.aborted || clock() >= deadline) {
               break;
             }
-            progressed = (await uploadOne(hub, epoch, signal, deadline)) || progressed;
+            progressed = (await uploadOne(hub, epoch, signal, deadline, worked)) || progressed;
           }
         }
       } catch (error) {
