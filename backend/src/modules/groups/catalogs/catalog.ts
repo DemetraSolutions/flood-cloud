@@ -1,6 +1,7 @@
 import type { GroupCatalogName } from '../../../shared/activity-log/catalog.ts';
 import type { Permission } from '../../../shared/security/rbac/permissions.ts';
 import type { Schema } from '../../../shared/validation/schema.ts';
+import type { MediaLogo } from '../../companies/company.types.ts';
 import { SAFE_ID, conflict, equal, invalid, isRecord, mergePatch, notFound } from './kit.ts';
 import type { CatalogAnomaly, Raw } from './kit.ts';
 
@@ -37,6 +38,14 @@ export interface CatalogState {
   raw(path: string): unknown;
   /** A new element id. */
   newId(): string;
+  /** The images of the media library the request names, resolved by the service (absent when the catalog names none), by their hexadecimal id. */
+  readonly images?: ReadonlyMap<string, MediaLogo>;
+}
+
+/** An image of the media library a request names: the field of the request (for the error) and the hexadecimal id. */
+export interface ImageReference {
+  readonly field: string;
+  readonly imageId: string;
 }
 
 /** One stored element of a container: its id (the key of a map, the `id` of an array element; `null` when it has none) and what is stored. */
@@ -125,6 +134,13 @@ export interface CatalogConfig<E extends object, C extends object, P extends obj
   places?(element: E): ElementPlaces;
   /** Replaces the whole modification (the loyalty rules, whose elements exist because the currencies do). */
   patchOverride?(id: string, body: P, state: CatalogState): Outcome<E>;
+  /**
+   * The images of the media library a body names (for the catalogs whose elements have one): the service checks that each exists in the group (and that the group has
+   * the media feature) and hands the resolved descriptors to the operations in `state.images`.
+   */
+  imageIds?(body: C | P): readonly ImageReference[];
+  /** The element as a group without the media feature shows it: with no image. */
+  withoutMedia?(element: E): E;
 }
 
 /** A catalog ready to use: its identity, the schemas of its bodies and the operations on the stored containers (bodies are `unknown` here: the schemas validated them). */
@@ -143,6 +159,10 @@ export interface Catalog<E extends object = object> {
   readonly paths: readonly string[];
   /** The places an element applies to, for the catalogs whose elements are limited to some places; absent for the others. */
   places?(element: E): ElementPlaces;
+  /** The images of the media library a body names; absent for the catalogs whose elements have none. */
+  imageIds?(body: unknown): readonly ImageReference[];
+  /** The element as a group without the media feature shows it; absent for the catalogs whose elements have no image. */
+  withoutMedia?(element: E): E;
   /** The elements stored, each read tolerantly. */
   /** The id of an element in the URL. */
   idOf(element: E): string;
@@ -210,6 +230,8 @@ export function defineCatalog<E extends object, C extends object, P extends obje
     patchSchema: config.patchSchema,
     paths,
     ...(config.places === undefined ? {} : { places: config.places }),
+    ...(config.imageIds === undefined ? {} : { imageIds: config.imageIds as (body: unknown) => readonly ImageReference[] }),
+    ...(config.withoutMedia === undefined ? {} : { withoutMedia: config.withoutMedia }),
     idOf: (element) => String(element[config.idKey]),
 
     list: (state, anomalies) => {

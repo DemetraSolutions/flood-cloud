@@ -75,6 +75,8 @@ export interface Served {
   sourceError?: 'NOT_FOUND' | 'INTERNAL_ERROR';
   etag?: string | null;
   taxes?: GroupTaxRate[];
+  /** The price lists of the group (`GET …/lookup/price-lists`). */
+  priceLists?: { id: string; name: string; enabled: boolean }[];
   currencies?: { code: string }[];
   company?: object;
   place?: object;
@@ -143,6 +145,8 @@ export async function renderEditor(options: EditorOptions = {}) {
           read.flush({ data: current.currencies ?? [{ code: 'EUR' }] });
         } else if (path === '/lookup/taxes') {
           read.flush({ data: current.taxes ?? TAXES });
+        } else if (path === '/lookup/price-lists') {
+          read.flush({ data: current.priceLists ?? [] });
         } else if (path.startsWith('/documents/')) {
           if (current.sourceError !== undefined) {
             read.flush(errorBody(current.sourceError), { status: current.sourceError === 'NOT_FOUND' ? 404 : 500, statusText: current.sourceError });

@@ -79,6 +79,8 @@ export interface RateLimitRules {
   readonly storeKeyAdminPerUser: RateLimitRule;
   /** Creations, changes and revocations of public API keys per authenticated user. */
   readonly apiKeyAdminPerUser: RateLimitRule;
+  /** Reads, in clear, of the keys of the integrations of a group per authenticated user per minute (the PSA and the dealers). */
+  readonly integrationKeyReadPerUser: RateLimitRule;
   /** Creations, changes and deletions of countries and provinces per authenticated user per minute (the PSA only). */
   readonly countriesAdminPerUser: RateLimitRule;
   /** Bulk restores, deletions and emptying of the trash per authenticated user per minute: one call is one request, whatever the number of items. */
@@ -268,6 +270,7 @@ export function createRateLimitRules(config: Config): RateLimitRules {
     storeActivationPerIp: Object.freeze({ bucket: 'storeActivation:ip', limit: config.rateLimitStoreActivationPerIp, key: ip }),
     storeKeyAdminPerUser: Object.freeze({ bucket: 'storeKeyAdmin:user', limit: config.rateLimitStoreKeyAdminPerUser, key: perUser }),
     apiKeyAdminPerUser: Object.freeze({ bucket: 'apiKeyAdmin:user', limit: config.rateLimitApiKeyAdminPerUser, key: perUser }),
+    integrationKeyReadPerUser: Object.freeze({ bucket: 'integrationKeyRead:user', limit: config.rateLimitIntegrationKeyReadPerUser, key: perUser }),
     countriesAdminPerUser: Object.freeze({ bucket: 'countriesAdmin:user', limit: config.rateLimitCountriesAdminPerUser, key: perUser }),
     trashAdminPerUser: Object.freeze({ bucket: 'trashAdmin:user', limit: config.rateLimitTrashAdminPerUser, key: perUser }),
     contactDeletePerUser: Object.freeze({ bucket: 'contact-delete:user', limit: CONTACT_DELETE_PER_HOUR, windowSeconds: HOUR_SECONDS, key: perUser }),

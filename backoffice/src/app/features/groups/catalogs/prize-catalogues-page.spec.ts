@@ -1,3 +1,5 @@
+import { getDebugNode } from '@angular/core';
+import { Role } from '../../../core/session/session.types';
 import { backend } from '../../../../testing/api';
 import { cleanUpPage, renderCatalogPage } from '../../../../testing/catalog-page';
 import { aPrizeCatalogue } from '../../../../testing/fidelity';
@@ -5,10 +7,10 @@ import { PrizeCataloguesPage } from './prize-catalogues-page';
 
 const GIFTS = aPrizeCatalogue({ id: 'c1', name: 'Gifts' });
 const EMPTY = aPrizeCatalogue({ id: 'c2', name: 'Empty', enabled: false, prizes: [] });
-const render = (permissions = ['fidelity:read', 'fidelity:update']) =>
+const render = (permissions = ['fidelity:read', 'fidelity:update'], role: Role = 'SA') =>
   renderCatalogPage(PrizeCataloguesPage, 'fidelity/prize-catalogues', true, {
     inputs: { groupId: 'g1' },
-    user: { role: 'SA', permissions },
+    user: { role, permissions },
   });
 
 afterEach(cleanUpPage);
@@ -62,6 +64,20 @@ describe('PrizeCataloguesPage', () => {
     request.flush({ data: GIFTS });
     await view();
     await load([GIFTS]);
+  });
+
+  it.each<[Role, boolean]>([
+    ['SA', true],
+    ['CA', false],
+    ['PA', false],
+  ])('lets a %s upload the image of a prize: %s', async (role, expected) => {
+    const { load, click, button, root } = await render(undefined, role);
+    await load([]);
+    await click(button('CATALOG.PRIZE_CATALOGUES.NEW'));
+    const editor = getDebugNode(root.querySelector('fc-prize-catalogue-editor')!) as unknown as {
+      componentInstance: { canUpload: () => boolean };
+    };
+    expect(editor.componentInstance.canUpload()).toBe(expected);
   });
 
   it('closes the editor when the user gives up', async () => {

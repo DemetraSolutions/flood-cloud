@@ -95,6 +95,29 @@ describe('WarehouseApi', () => {
     });
   });
 
+  describe('productInfo', () => {
+    const COSTS = { last: 1, average: 2, weightedAverage: 3, lastSupplierId: null, bySupplier: {} };
+
+    it('reads the stock and the costs, with the sale price the search listed', async () => {
+      const search = api.products(GROUP, 'al', false);
+      backend().expectOne((r) => r.url === `${API}/v1/groups/${GROUP}/products`).flush({ data: [{ id: 'p1', code: null, name: 'Alfa', stock: { composite: false }, price: 4.5 }, { id: 'p2', code: null, name: 'Beta', stock: { composite: false } }], page: { nextCursor: null } });
+      await search;
+      const stock = { pl: { st: { quantity: 3, min: null, max: null, location: null } } };
+      const done = api.productInfo(GROUP, 'p1');
+      backend().expectOne(`${API}/v1/groups/${GROUP}/products/p1`).flush({ data: { stock, costs: COSTS } });
+      expect(await done).toEqual({ stock, costs: COSTS, price: 4.5 });
+      const other = api.productInfo(GROUP, 'p2');
+      backend().expectOne(`${API}/v1/groups/${GROUP}/products/p2`).flush({ data: { stock: {} } });
+      expect(await other).toEqual({ stock: {}, costs: null, price: null });
+    });
+
+    it('has no price for a product the search did not list, and empty stock and costs when the group has no warehouse', async () => {
+      const done = api.productInfo(GROUP, 'p9');
+      backend().expectOne(`${API}/v1/groups/${GROUP}/products/p9`).flush({ data: {} });
+      expect(await done).toEqual({ stock: {}, costs: null, price: null });
+    });
+  });
+
   describe('components', () => {
     it('reads the bill of materials, empty when there is none', async () => {
       const done = api.components(GROUP, 'p1');

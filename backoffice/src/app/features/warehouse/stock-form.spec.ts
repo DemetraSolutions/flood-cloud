@@ -80,6 +80,7 @@ async function render(options: Options = {}) {
   signIn({ role: 'SA', groupId: GROUP, permissions });
   const api = TestBed.inject(WarehouseApi);
   const products = vi.spyOn(api, 'products').mockResolvedValue([{ value: 'p1', label: 'Birra' }]);
+  vi.spyOn(api, 'productInfo').mockResolvedValue({ stock: {}, costs: null, price: null });
   const create = vi.spyOn(api, 'createMovement').mockResolvedValue(fakeMovementDetail({ id: NEW_ID }) as MovementDetail);
   const lookup = vi.spyOn(TestBed.inject(ReferenceApi), 'lookup').mockImplementation((_group, kind) =>
     Promise.resolve({

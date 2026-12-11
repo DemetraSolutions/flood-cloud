@@ -166,7 +166,7 @@ describe('reading the stored catalogs', () => {
     const rules = read(warehouseRules, { warehouseRules: { a: { type: 'L' }, b: { type: 'D', name: 'N', cashD: true, cashL: true, quantity: '+', value: '-', counterpart: 'indoor', useLoadUnit: true, default: true } } });
     assert.deepEqual(rules.elements.map((rule) => [rule.type, rule.name, rule.cashLoad, rule.cashUnload, rule.useLoadUnit, rule.isDefault]), [['load', '', false, false, false, false], ['unload', 'N', true, true, true, true]]);
     const prizes = read(prizeCatalogues, { 'fidelity.prizeCatalogues': [{ id: 'c', prizes: [{ name: 'no id' }, { id: 'p', medias: { images: { main: {} } } }, { id: 'q', medias: 'x' }, { id: 'r', medias: { images: { main: null } } }] }] });
-    assert.deepEqual([prizes.elements[0]!.prizes.map((prize) => [prize.id, prize.imageSet]), prizes.anomalies], [[['p', true], ['q', false], ['r', false]], ['invalidElement:fidelity.prizeCatalogues.c.prizes']]);
+    assert.deepEqual([prizes.elements[0]!.prizes.map((prize) => [prize.id, prize.image === null ? null : prize.image._id]), prizes.anomalies], [[['p', null], ['q', null], ['r', null]], ['invalidElement:fidelity.prizeCatalogues.c.prizes']]);
     const favorites = read(productFavorites, { productsFavorites: [{ id: 'f' }, { id: 'g', name: 'G', favorites: [{ _id: 'x' }] }] });
     assert.deepEqual([favorites.elements.map((favorite) => [favorite.name, favorite.products.length]), favorites.anomalies], [[['', 0], ['G', 0]], ['invalidElement:productsFavorites.g.favorites']]);
   });

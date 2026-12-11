@@ -16,6 +16,7 @@ import { accessFor } from '../helpers/group-access.ts';
 import { principalOf } from '../helpers/principal.ts';
 import { createTaxProducts } from '../../src/modules/products/products.tax.ts';
 import { EXACT_TYPES } from '../../src/shared/legacy-write/copy-rule.ts';
+import { INERT_INTEGRATION_KEY } from '../../src/shared/legacy-write/inert-integration.ts';
 
 let ctx: TestDatabases;
 let world: PlacesWorld;
@@ -176,7 +177,7 @@ describe('products: creation', () => {
     assert.deepEqual(plain(document['lastAveragePrice']), { lastSupplierId: null, total: { year: null, lastPrice: 0, totalN: 0, totalCost: 0, averagePrice: 0, totalQuantity: 0, totalCostQt: 0, weightedAveragePrice: 0 }, suppliers: {} });
     assert.deepEqual(plain(document['colors']), { pos: { text: '#ffffff', background: '#aa00bb' } });
     assert.deepEqual([document['tags'], document['related'], document['parentId'], document['trash'], document['modularBundle']], [[], [], null, false, { priceRule: null }]);
-    assert.deepEqual(plain(document['integrations']), { floodOrders: true, easyappear: false, yellgo: false, leggimenu: true });
+    assert.deepEqual(plain(document['integrations']), { floodOrders: true, [INERT_INTEGRATION_KEY]: false, yellgo: false, leggimenu: true });
     assert.equal(log('product.created', mark).length, 1);
     assert.equal((await call(sa(), 'POST', base(), body, { 'idempotency-key': key })).body.data.id, data.id);
     assert.equal(failure(await call(sa(), 'POST', base(), { name: { it: 'altro' } }, { 'idempotency-key': key })).status, 409);
@@ -664,7 +665,7 @@ describe('products: modification', () => {
 
   it('changes only the fields it owns and keeps every other key of the document', async () => {
     await reset();
-    const id = await seed({ measureLoad: 'zz', localQuantity: 4, customKey: { a: 1 }, integrations: { floodOrders: false, easyappear: true, yellgo: false, leggimenu: false, other: 1 }, lastAveragePrice: { lastSupplierId: null, total: { lastPrice: 7 }, suppliers: {} }, quantity: { [`__${hex(own())}`]: { __aaaaaaaaaaaaaaaaaaaaaaaa: { value: 9, min: 1, max: 5, location: 'A' } } }, tags: ['x'], related: [1], parentId: null, roomsSettings: { halfPortion: false, other: 'k' } });
+    const id = await seed({ measureLoad: 'zz', localQuantity: 4, customKey: { a: 1 }, integrations: { floodOrders: false, [INERT_INTEGRATION_KEY]: true, yellgo: false, leggimenu: false, other: 1 }, lastAveragePrice: { lastSupplierId: null, total: { lastPrice: 7 }, suppliers: {} }, quantity: { [`__${hex(own())}`]: { __aaaaaaaaaaaaaaaaaaaaaaaa: { value: 9, min: 1, max: 5, location: 'A' } } }, tags: ['x'], related: [1], parentId: null, roomsSettings: { halfPortion: false, other: 'k' } });
     const before = (await stored(id))!;
     const mark = world.office.activity.entries.length;
     const reply = await patch(hex(id), {
@@ -697,7 +698,7 @@ describe('products: modification', () => {
     const after = (await stored(id))!;
     assert.deepEqual(changed(before, after), ['availability', 'code', 'colors', 'enabled', 'favorite', 'favoriteHandheld', 'featured', 'generic', 'integrations', 'measureConversionRatio', 'measureLoad', 'noDiscount', 'plu', 'position', 'productionValue', 'roomsSettings', 'scaleType', 'shippingInfo', 'simpleCost', 'startDate', 'status', 'time', 'toCheck', 'updateDate', 'max'].filter((key) => key !== 'enabled').sort());
     assert.deepEqual(plain([after['localQuantity'], after['customKey'], after['tags'], after['related']]), [4, { a: 1 }, ['x'], [1]]);
-    assert.deepEqual(plain(after['integrations']), { floodOrders: false, easyappear: true, yellgo: true, leggimenu: false, other: 1 });
+    assert.deepEqual(plain(after['integrations']), { floodOrders: false, [INERT_INTEGRATION_KEY]: true, yellgo: true, leggimenu: false, other: 1 });
     assert.deepEqual(plain(after['roomsSettings']), { halfPortion: true, other: 'k', percentageFee: 7.5 });
     assert.deepEqual(plain(after['availability']), { pos: true, warehouse: true, scales: false, ecommerce: true });
     assert.deepEqual(plain(after['quantity']), plain(before['quantity']));
@@ -1165,7 +1166,7 @@ describe('products: trash, restore, deletion and duplication', () => {
       medias: { images: { main: { _id: hex(image), basename: 'a.png' } } },
       tags: ['t'],
       parentId: new ObjectId(),
-      integrations: { floodOrders: true, easyappear: true, yellgo: false, leggimenu: true },
+      integrations: { floodOrders: true, [INERT_INTEGRATION_KEY]: true, yellgo: false, leggimenu: true },
       customKey: 'not copied',
     });
     const key = randomUUID();
@@ -1179,7 +1180,7 @@ describe('products: trash, restore, deletion and duplication', () => {
     assert.deepEqual(plain([document['name'], document['code'], document['plu'], document['barcode'], document['status'], document['favorite'], document['trash']]), [{ it: 'Birra (Copy)', en: 'Beer (Copy)' }, '', '', [], false, true, false]);
     assert.deepEqual(plain(document['quantity']), { [`__${hex(own())}`]: { __aaaaaaaaaaaaaaaaaaaaaaaa: { value: 0, min: 2, max: 20, location: 'X' } } });
     assert.deepEqual(plain(document['lastAveragePrice']), { lastSupplierId: null, total: { year: null, lastPrice: 0, totalN: 0, totalCost: 0, averagePrice: 0, totalQuantity: 0, totalCostQt: 0, weightedAveragePrice: 0 }, suppliers: {} });
-    assert.deepEqual(plain([document['tags'], document['related'], document['parentId'], document['integrations'], 'customKey' in document]), [[], [], null, { floodOrders: true, easyappear: false, yellgo: false, leggimenu: true }, false]);
+    assert.deepEqual(plain([document['tags'], document['related'], document['parentId'], document['integrations'], 'customKey' in document]), [[], [], null, { floodOrders: true, [INERT_INTEGRATION_KEY]: false, yellgo: false, leggimenu: true }, false]);
     assert.deepEqual(plain([document['suppliers'], document['medias'], document['placesAvailability']]), [[{ id: hex(supplier), code: 'S' }], { images: { main: { _id: hex(image), basename: 'a.png' } } }, [{ id: hex(own()), favorite: false, favoriteHandheld: false, position: 3, productionCenterId: null }]]);
     assert.ok(document['insertDate'] instanceof Date && !('trashDate' in document));
     assert.equal(copy.body.data.name.it, 'Birra (Copy)');

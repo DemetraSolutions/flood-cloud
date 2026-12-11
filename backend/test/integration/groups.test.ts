@@ -177,7 +177,11 @@ describe('PATCH /v1/groups/{groupId}', () => {
     assert.deepEqual([after['name'], after['demo'], after['settings'].languages, after['settings'].rooms, after['settings'].cash], ['Renamed', true, 'it;fr', true, false]);
     assert.deepEqual(after['settings'].stats, { daily: true, openingTime: '05:00', compressProductsCategories: true, timeSlots: [{ start: 6, end: 11 }, { start: 12, end: 23 }, { start: 0, end: 5 }], crmProfilingMonths: 24 });
     assert.equal(data.statsSettings.crmProfilingMonths, 24);
-    assert.deepEqual(after['settings'].integrations.cooperto, { status: true });
+    // Turned on with no key: the server generated one (and the answer says only that one is set).
+    assert.deepEqual(Object.keys(after['settings'].integrations.cooperto).sort(), ['apiKey', 'status']);
+    assert.equal(after['settings'].integrations.cooperto.status, true);
+    assert.match(after['settings'].integrations.cooperto.apiKey, /^[A-Za-z0-9_-]{43}$/);
+    assert.equal(data.integrations.cooperto.apiKeySet, true);
     // Untouched: keys and everything of the legacy or of later domains.
     assert.deepEqual(after['settings'].integrations.satispay, before['settings'].integrations.satispay);
     for (const field of ['apiKey', 'databaseHost', 'filesHost', 'type', 'plan', 'dealerId', 'status', 'trash', 'priceLists', 'taxes', 'places', 'warehouseRules', 'insertDate']) {
@@ -189,6 +193,7 @@ describe('PATCH /v1/groups/{groupId}', () => {
     assert.deepEqual([events[0]!.category, events[0]!.groupId?.toHexString(), events[0]!.resource, events[0]!.actor.role], ['data', hex(g(1).groupId), { type: 'group', id: hex(g(1).groupId) }, 'PSA']);
     assert.ok(events[0]!.changes!.some((change) => change.field === 'name' && change.after === 'Renamed'));
     assert.ok(!JSON.stringify(events).includes('integration-key'));
+    assert.ok(!JSON.stringify([reply.body, events, office.logEvents]).includes(after['settings'].integrations.cooperto.apiKey));
   });
 
   it('writes the integration state without touching the provider key that is already there', async () => {
@@ -477,7 +482,7 @@ describe('the groups service on its own', () => {
     const gone = new ObjectId();
     const { logger } = memoryLogger();
     const service = createGroupsService({
-      groups: { findById: () => Promise.resolve(null), updateOwned: () => Promise.resolve('notFound') },
+      groups: { findById: () => Promise.resolve(null), updateOwned: () => Promise.resolve('notFound'), findIntegrationKey: () => Promise.resolve(undefined) },
       users: { findIdsOfGroup: () => Promise.resolve([]), clearLegacyTokensOfMany: () => Promise.resolve(0) },
       sessions: { revokeAllOfUsers: () => Promise.resolve(0) },
       mcpTokens: { revokeAllOfUsers: () => Promise.resolve(0) },
@@ -494,7 +499,7 @@ describe('the groups service on its own', () => {
     await assert.rejects(service.suspend(principalOf('PSA'), access, client), { code: 'NOT_FOUND' });
     const present = createManagedGroupsRepository(ctx.databases);
     const raced = createGroupsService({
-      groups: { findById: present.findById, updateOwned: () => Promise.resolve('notFound') },
+      groups: { findById: present.findById, updateOwned: () => Promise.resolve('notFound'), findIntegrationKey: present.findIntegrationKey },
       users: { findIdsOfGroup: () => Promise.resolve([]), clearLegacyTokensOfMany: () => Promise.resolve(0) },
       sessions: { revokeAllOfUsers: () => Promise.resolve(0) },
       mcpTokens: { revokeAllOfUsers: () => Promise.resolve(0) },

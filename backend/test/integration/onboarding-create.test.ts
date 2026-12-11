@@ -16,6 +16,7 @@ import { openTestDatabases } from '../helpers/mongo.ts';
 import type { TestDatabases } from '../helpers/mongo.ts';
 import { ONBOARDING_VAT, freshUsername, onboardingBody, onboardingPassword } from '../helpers/onboarding.ts';
 import { userName } from '../helpers/backoffice.ts';
+import { INERT_INTEGRATION_KEY } from '../../src/shared/legacy-write/inert-integration.ts';
 
 let ctx: TestDatabases;
 let world: CompaniesWorld;
@@ -83,7 +84,7 @@ describe('POST /v1/groups: the customer', () => {
         databaseHost: '',
         filesHost: '',
         type: null,
-        settings: { languages: null, ...settings, stats: { openingTime: null }, integrations: Object.fromEntries(PROVIDERS.map((provider) => [provider, { status: false, apiKey: null }])) },
+        settings: { languages: null, ...settings, stats: { openingTime: null }, integrations: { [INERT_INTEGRATION_KEY]: { status: false, apiKey: null }, ...Object.fromEntries(PROVIDERS.map((provider) => [provider, { status: false, apiKey: null }])) } },
         status: true,
         demo: false,
         dealerId: null,

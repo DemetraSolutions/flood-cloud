@@ -84,13 +84,14 @@ const CASES: readonly Case[] = [
       b.receipt.noFiscalBottomText = 'Grazie';
       b.prebilling.titleFontSize = '2-2';
       b.ordering.numberFontSize = '3-3';
+      b.ordering.notesFontSize = '2-3';
       b.ordering.productsSorting = 'alphabetical';
       b.ordering.tableText = 'Tavolo';
       b.ordering.productsCode = true;
     },
     check: (d) => {
       const [receipt, prebilling, ordering] = ['receipt', 'prebilling', 'ordering'].map((key) => d[key] as Document);
-      assert.deepEqual([receipt!['noFiscalTaxes'], receipt!['noFiscalBottomText'], receipt!['unknownReceipt'], prebilling!['titleFontSize'], ordering!['numberFontSize'], ordering!['productsSorting'], ordering!['tableText'], ordering!['productsCode']], [true, 'Grazie', 'keep', '2-2', '3-3', 'alphabetical', 'Tavolo', true]);
+      assert.deepEqual([receipt!['noFiscalTaxes'], receipt!['noFiscalBottomText'], receipt!['unknownReceipt'], prebilling!['titleFontSize'], ordering!['numberFontSize'], ordering!['notesFontSize'], ordering!['productsSorting'], ordering!['tableText'], ordering!['productsCode']], [true, 'Grazie', 'keep', '2-2', '3-3', '2-3', 'alphabetical', 'Tavolo', true]);
       assert.ok(receipt!['invoiceQt'] instanceof Int32 && receipt!['invoiceQt'].value === 2);
       // The historical keys of the ordering stay.
       assert.deepEqual([ordering!['fontSize'], ordering!['sequentialNumber']], ['1-1', true]);
@@ -102,15 +103,17 @@ const CASES: readonly Case[] = [
     change: (b) => {
       b.defaultType = 'electronic';
       b.cheque = true;
-      b.paymentTypes.push({ name: 'Carta', cash: false, electronic: true, cheque: false, tickets: false, electronicInvoiceMode: 'MP08' });
+      b.paymentTypes.push({ name: 'Carta', cash: false, electronic: true, cheque: false, tickets: false, specificPayment: true, electronicInvoiceMode: 'MP08' });
+      b.paymentDiscountAuto = true;
     },
     check: (d) => {
       const payments = d['payments'] as Document;
-      assert.deepEqual([payments['defaultType'], payments['cheque'], payments['paymentDiscountAuto']], ['electronic', true, false]);
+      assert.deepEqual([payments['defaultType'], payments['cheque'], payments['paymentDiscountAuto']], ['electronic', true, true]);
       const types = d['paymentTypes'] as Document[];
       assert.equal(types.length, 2);
       assert.equal(types[0]!['id'], 'pt1');
       assert.match(types[1]!['id'] as string, /^[0-9a-z]{7}\d+$/);
+      assert.deepEqual([types[1]!['specificPayment'], types[0]!['specificPayment']], [true, false]);
       assert.deepEqual(types[1]!['fattura_elettronica'], { ModalitaPagamento: 'MP08' });
       assert.deepEqual(types[0]!['fattura_elettronica'], { ModalitaPagamento: 'MP01' });
     },
@@ -331,7 +334,7 @@ describe('the settings blocks: the creation', () => {
       delivery: { takeAway: { status: true, autoOrderingTime: 20 }, minAmount: { EUR: 5 } },
       printing: { ordering: { mergeProductsPrint: true } },
       tables: { tableGroups: { status: true, name: true, autoCreateFirst: false } },
-      payments: { paymentTypes: [{ name: 'Contanti', cash: true, electronic: false, cheque: false, tickets: false, electronicInvoiceMode: 'MP01' }] },
+      payments: { paymentTypes: [{ name: 'Contanti', cash: true, electronic: false, cheque: false, tickets: false, specificPayment: false, electronicInvoiceMode: 'MP01' }] },
     });
     assert.equal(reply.status, 201, JSON.stringify(reply.body));
     const document = await stored(ObjectId.createFromHexString(reply.body.data.id));
@@ -343,7 +346,7 @@ describe('the settings blocks: the creation', () => {
     assert.equal((document['ordering'] as Document)['mergeProductsPrint'], true);
     // Everything else is still the complete template.
     assert.equal(Object.keys(document['general'] as object).length, 31);
-    assert.equal(Object.keys(document['ordering'] as object).length, 74);
+    assert.equal(Object.keys(document['ordering'] as object).length, 75);
   });
 });
 
@@ -428,9 +431,9 @@ describe('the settings blocks: the rules of each', () => {
     const read = await current(P(101));
     const types = read.payments.paymentTypes;
     assert.equal(types[0].id, 'pt1');
-    assert.deepEqual(failure(await patch(psa(), P(101), { payments: { paymentTypes: [...types, { id: 'forged', name: 'X', cash: true, electronic: false, cheque: false, tickets: false, electronicInvoiceMode: null }] } })), issues([`payments.paymentTypes.${String(types.length)}.id`, 'incorrect']));
+    assert.deepEqual(failure(await patch(psa(), P(101), { payments: { paymentTypes: [...types, { id: 'forged', name: 'X', cash: true, electronic: false, cheque: false, tickets: false, specificPayment: false, electronicInvoiceMode: null }] } })), issues([`payments.paymentTypes.${String(types.length)}.id`, 'incorrect']));
     assert.deepEqual(failure(await patch(psa(), P(101), { payments: { paymentTypes: [types[0], types[0]] } })), issues(['payments.paymentTypes.1.id', 'incorrect']));
-    const added = await patch(psa(), P(101), { payments: { paymentTypes: [{ ...types[0], name: 'Contanti 2' }, { name: 'Buoni', cash: false, electronic: false, cheque: false, tickets: true, electronicInvoiceMode: null }] } });
+    const added = await patch(psa(), P(101), { payments: { paymentTypes: [{ ...types[0], name: 'Contanti 2' }, { name: 'Buoni', cash: false, electronic: false, cheque: false, tickets: true, specificPayment: false, electronicInvoiceMode: null }] } });
     assert.equal(added.status, 200, JSON.stringify(added.body));
     assert.deepEqual(added.body.data.payments.paymentTypes.map((type: { id: string }) => type.id).slice(0, 1), ['pt1']);
     assert.match(added.body.data.payments.paymentTypes[1].id, /^[0-9a-z]{7}\d+$/);

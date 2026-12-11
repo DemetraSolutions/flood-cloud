@@ -48,7 +48,7 @@ export function aPrize(overrides: Partial<Prize> = {}): Prize {
     pointsValue: 100,
     extraPrice: null,
     redemptionConditions: null,
-    imageSet: false,
+    image: null,
     ...overrides,
   };
 }

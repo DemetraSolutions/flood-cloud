@@ -9,7 +9,12 @@ import {
   emptyModel,
   formPath,
   isDay,
+  isLocalInstant,
   lineReady,
+  loadQuantityOf,
+  localInstant,
+  quantityOfLoad,
+  textIssue,
   modelFromDetail,
   newLine,
   newPayment,
@@ -462,5 +467,106 @@ describe('formPath', () => {
     expect(formPath('purchaseOrder.cig', [])).toBe('poCig');
     expect(formPath('transport.unknown', [])).toBeNull();
     expect(formPath('xml.header', [])).toBeNull();
+  });
+});
+
+describe('textIssue', () => {
+  it('accepts an empty text and a right one, and says what is wrong with the other', () => {
+    expect(textIssue(' ', { max: 3, min: 2 })).toBeUndefined();
+    expect(textIssue('ab', { max: 3, min: 2, pattern: /^[a-z]+$/ })).toBeUndefined();
+    expect(textIssue('a', { max: 3, min: 2 })).toBe('minLength');
+    expect(textIssue('abcd', { max: 3 })).toBe('maxLength');
+    expect(textIssue('a1', { max: 3, pattern: /^[a-z]+$/ })).toBe('pattern');
+    expect(textIssue('abc', { max: 3 })).toBeUndefined();
+  });
+});
+
+describe('instants of the transport', () => {
+  it('knows a local date and time', () => {
+    expect(isLocalInstant('2026-12-02T08:30')).toBe(true);
+    for (const text of ['', '2026-12-02', '2026-02-30T08:30', '2026-12-02T24:00', '2026-12-02T08:30:00']) {
+      expect(isLocalInstant(text), text).toBe(false);
+    }
+  });
+
+  it('shows an instant in the time zone of the user, empty for an invalid one', () => {
+    const text = localInstant('2026-12-02T07:05:00.000Z');
+    expect(isLocalInstant(text)).toBe(true);
+    expect(new Date(text).toISOString()).toBe('2026-12-02T07:05:00.000Z');
+    expect(localInstant('')).toBe('');
+    expect(localInstant('nope')).toBe('');
+  });
+});
+
+describe('the quantity of load', () => {
+  it('goes from quantity to load and back with six decimals', () => {
+    expect(loadQuantityOf('10', 4)).toBe('2.5');
+    expect(loadQuantityOf('1', 3)).toBe('0.333333');
+    expect(loadQuantityOf('x', 3)).toBe('');
+    expect(quantityOfLoad('2,5', 4)).toBe('10');
+    expect(quantityOfLoad('0.333333', 3)).toBe('0.999999');
+    expect(quantityOfLoad('', 3)).toBeNull();
+  });
+});
+
+describe('the whole transport of the form', () => {
+  const full = {
+    carrier: ' Corriere ',
+    carrierCountry: 'it',
+    carrierVat: '0123',
+    carrierTaxCode: 'abcdefghijk',
+    carrierFirstName: 'Mario',
+    carrierLastName: 'Rossi',
+    carrierTitle: 'Sig.',
+    carrierEori: 'IT12345678901',
+    carrierLicense: 'AB1',
+    weightUnit: 'KG',
+    deliveryStreet: 'Via Roma',
+    deliveryStreetNumber: '1',
+    deliveryPostcode: '20100',
+    deliveryCity: 'Milano',
+    deliveryProvince: 'mi',
+    deliveryCountry: 'it',
+  };
+
+  it('writes the carrier, the unit, the instants and the delivery address', () => {
+    const body = buildBody(ready({ ...full, pickupAt: '2026-12-02T08:30', deliveredAt: '2026-12-03T09:00' }), ctxOf('invoice'), false)['transport'] as Record<string, unknown>;
+    expect(body).toEqual({
+      carrier: { countryCode: 'IT', vatNumber: '0123', taxCode: 'ABCDEFGHIJK', companyName: 'Corriere', firstName: 'Mario', lastName: 'Rossi', title: 'Sig.', eori: 'IT12345678901', licenseNumber: 'AB1' },
+      weightUnit: 'KG',
+      pickupAt: new Date('2026-12-02T08:30').toISOString(),
+      deliveryAddress: { street: 'Via Roma', streetNumber: '1', postcode: '20100', city: 'Milano', province: 'MI', country: 'IT' },
+      deliveredAt: new Date('2026-12-03T09:00').toISOString(),
+    });
+  });
+
+  it('sends back the stored instant when the user did not change it, and leaves out one that is not valid', () => {
+    const stored = '2026-12-02T07:05:00.000Z';
+    const same = buildBody(ready({ pickupAt: localInstant(stored), transportKept: { pickupAt: stored } }), ctxOf('invoice'), false)['transport'] as Record<string, unknown>;
+    expect(same['pickupAt']).toBe(stored);
+    const changed = buildBody(ready({ pickupAt: '2026-12-09T10:00', transportKept: { pickupAt: stored } }), ctxOf('invoice'), false)['transport'] as Record<string, unknown>;
+    expect(changed['pickupAt']).toBe(new Date('2026-12-09T10:00').toISOString());
+    expect(buildBody(ready({ pickupAt: 'bad' }), ctxOf('invoice'), false)['transport']).toBeUndefined();
+  });
+
+  it('is restored from a document and finds the fields of the server in the form', () => {
+    const detail = fakeDocument({
+      xml: {
+        ...fakeDocument().xml,
+        transport: {
+          carrier: 'C', means: null, reason: null, packages: null, description: null, grossWeight: null, netWeight: null, startedAt: null, deliveredAt: null, deliveryTerms: null,
+          body: { carrier: { countryCode: 'IT', vatNumber: '1', taxCode: 'T', companyName: 'C', firstName: 'F', lastName: 'L', title: 'Sig', eori: 'E', licenseNumber: 'N' }, weightUnit: 'KG', pickupAt: '2026-12-02T07:05:00.000Z', deliveryAddress: { street: 'S', streetNumber: '2', postcode: '20100', city: 'M', province: 'MI', country: 'IT' }, deliveredAt: '2026-12-03T07:05:00.000Z' },
+        },
+      },
+    });
+    const model = modelFromDetail(detail, 'edit', '2026-12-04', [], rulesOf('invoice'), () => 1);
+    expect(model).toMatchObject({ carrier: 'C', carrierCountry: 'IT', carrierVat: '1', carrierTaxCode: 'T', carrierFirstName: 'F', carrierLastName: 'L', carrierTitle: 'Sig', carrierEori: 'E', carrierLicense: 'N', weightUnit: 'KG', deliveryStreet: 'S', deliveryStreetNumber: '2', deliveryPostcode: '20100', deliveryCity: 'M', deliveryProvince: 'MI', deliveryCountry: 'IT' });
+    expect(model.transportKept).toEqual({ pickupAt: '2026-12-02T07:05:00.000Z', deliveredAt: '2026-12-03T07:05:00.000Z' });
+    const paths: Record<string, string> = {
+      'transport.carrier.countryCode': 'carrierCountry', 'transport.carrier.vatNumber': 'carrierVat', 'transport.carrier.taxCode': 'carrierTaxCode', 'transport.carrier.firstName': 'carrierFirstName', 'transport.carrier.lastName': 'carrierLastName', 'transport.carrier.title': 'carrierTitle', 'transport.carrier.eori': 'carrierEori', 'transport.carrier.licenseNumber': 'carrierLicense', 'transport.weightUnit': 'weightUnit', 'transport.pickupAt': 'pickupAt', 'transport.deliveredAt': 'deliveredAt', 'transport.deliveryAddress.street': 'deliveryStreet', 'transport.deliveryAddress.streetNumber': 'deliveryStreetNumber', 'transport.deliveryAddress.postcode': 'deliveryPostcode', 'transport.deliveryAddress.city': 'deliveryCity', 'transport.deliveryAddress.province': 'deliveryProvince', 'transport.deliveryAddress.country': 'deliveryCountry',
+    };
+    for (const [field, path] of Object.entries(paths)) {
+      expect(formPath(field, []), field).toBe(path);
+    }
   });
 });

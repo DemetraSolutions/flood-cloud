@@ -119,7 +119,7 @@ La scheda **Postazioni comanda** (presente se il gruppo ha le ordinazioni) dice 
 ## Giacenza
 <!-- entries: product-tab-stock -->
 
-La scheda **Giacenza** (presente se il gruppo ha il magazzino) mostra in alto la **Giacenza totale** e i costi: **Ultimo costo**, **Costo medio**, **Costo medio ponderato** e l'**Ultimo fornitore**. Sono dati in sola lettura, calcolati dal magazzino.
+La scheda **Giacenza** (presente se il gruppo ha il magazzino) mostra in alto la **Giacenza totale** e i costi: **Ultimo costo**, **Costo medio**, **Costo medio ponderato** e l'**Ultimo fornitore** (con il suo nome). Sono dati in sola lettura, calcolati dal magazzino.
 
 Sotto, per ogni punto vendita e per ogni deposito, vedi la **Quantità** (in sola lettura: la muovono i documenti di magazzino), la **Giacenza minima**, la **Giacenza massima** e l'**Ubicazione**. I depositi si leggono quando apri il punto vendita; se non ci riesce, premi **Riprova**.
 
@@ -166,6 +166,8 @@ La scheda **Marginalità** ha il **Costo semplificato**: il costo da usare per c
 <!-- entries: product-tab-suppliers -->
 
 La scheda **Fornitori** elenca i fornitori del prodotto, fino a 50. Per ognuno ci sono il codice e il nome che il fornitore dà al prodotto, la **Quantità minima ordinabile**, il **Tempo di consegna** (in giorni, mesi o anni) e se è il fornitore **preferito**: ce ne può essere uno solo. Per ogni listino del fornitore ci sono il **Prezzo costo** e fino a tre sconti percentuali. Lo stesso fornitore non si può inserire due volte.
+
+In alto, quando almeno un listino ha un prezzo, compaiono in sola lettura il **Miglior fornitore** e il **Miglior costo**: sono il fornitore e il prezzo più bassi tra i listini inseriti (prima degli sconti) e si aggiornano mentre scrivi.
 
 ## Spedizione
 <!-- entries: product-tab-shipping -->

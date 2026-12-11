@@ -7,6 +7,7 @@ import { flagOf, isRecord, textOf, valueAt } from '../groups/catalogs/kit.ts';
 import { perimeterOf } from '../product-catalog/availability.ts';
 import { imageOf } from '../product-catalog/image.ts';
 import { textsOf } from '../product-catalog/texts.ts';
+import { INERT_CATALOG_INTEGRATION_FLAG, INERT_INTEGRATION_KEY } from '../../shared/legacy-write/inert-integration.ts';
 import { stationsOf } from '../product-categories/categories.mapper.ts';
 import { shownProductPlaces } from './products.availability.ts';
 import {
@@ -142,7 +143,7 @@ export function blankProduct(input: BlankProduct): Document {
     position: null,
     productionValue: null,
     roomsSettings: { halfPortion: false, percentageFee: null, handheldHidden: false, affiliatedMenu: false, reversePrint: false },
-    integrations: { floodOrders: false, easyappear: false, yellgo: false, leggimenu: false },
+    integrations: { floodOrders: false, [INERT_INTEGRATION_KEY]: INERT_CATALOG_INTEGRATION_FLAG, yellgo: false, leggimenu: false },
     featured: false,
     status: true,
     trash: false,
@@ -191,7 +192,7 @@ export function duplicateProduct(stored: Document, id: ObjectId, now: Date): Doc
     barcode: [],
     quantity: emptiedStock(stored['quantity']),
     lastAveragePrice: zeroCosts(),
-    integrations: { floodOrders: flagOf(valueAt(stored, 'integrations.floodOrders')), easyappear: false, yellgo: flagOf(valueAt(stored, 'integrations.yellgo')), leggimenu: flagOf(valueAt(stored, 'integrations.leggimenu')) },
+    integrations: { floodOrders: flagOf(valueAt(stored, 'integrations.floodOrders')), [INERT_INTEGRATION_KEY]: INERT_CATALOG_INTEGRATION_FLAG, yellgo: flagOf(valueAt(stored, 'integrations.yellgo')), leggimenu: flagOf(valueAt(stored, 'integrations.leggimenu')) },
     tags: [],
     related: [],
     parentId: null,

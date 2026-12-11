@@ -1,4 +1,13 @@
-import { Component, computed, inject, input, linkedSignal, output } from '@angular/core';
+import {
+  Component,
+  computed,
+  effect,
+  inject,
+  input,
+  linkedSignal,
+  output,
+  untracked,
+} from '@angular/core';
 import {
   applyEach,
   form,
@@ -12,6 +21,7 @@ import {
 import { ApiError } from '../../../core/api/api-error';
 import { issueMessageKey } from '../../../core/api/field-issues';
 import { I18nService } from '../../../core/i18n/i18n.service';
+import { GroupFeatures } from '../../../core/groups/group-features';
 import { TPipe } from '../../../core/i18n/t-pipe';
 import { fieldErrorMessage, focusFirstError } from '../../../shared/forms/form-errors';
 import { Button } from '../../../shared/ui/button/button';
@@ -19,11 +29,17 @@ import { Checkbox } from '../../../shared/ui/checkbox/checkbox';
 import { FormError } from '../../../shared/ui/form-error/form-error';
 import { Textarea } from '../../../shared/ui/textarea/textarea';
 import { TextField } from '../../../shared/ui/text-field/text-field';
+import { LogoModel } from '../../companies/company-model';
+import { LogoSlot } from '../../companies/logo-slot';
+import { logoOf } from '../../product-catalog/catalog-item-model';
 import { MAX_PRIZES, Prize, PrizeCatalogue } from './catalog.types';
 import { editorErrors } from './catalog-errors';
 import { numberIssue, numberOrNull, numberText, textOrNull } from './catalog-fields';
 
-/** A prize as sent: without `id` it is a new one; the image is never part of the body. */
+/**
+ * A prize as sent: without `id` it is a new one. `image` is `{ imageId }` for an image picked from
+ * the library, `null` to remove the stored one, and absent to leave the image as it is.
+ */
 export interface PrizeBody {
   id?: string;
   enabled: boolean;
@@ -32,6 +48,7 @@ export interface PrizeBody {
   pointsValue: number | null;
   extraPrice: number | null;
   redemptionConditions: string | null;
+  image?: { imageId: string } | null;
 }
 
 /** Body of a prize catalogue write (`prizes` is always the whole new list). */
@@ -50,7 +67,9 @@ interface PrizeModel {
   pointsValue: string;
   extraPrice: string;
   redemptionConditions: string;
-  imageSet: boolean;
+  image: LogoModel | null;
+  /** Whether the prize had an image when the form was filled. */
+  hadImage: boolean;
 }
 
 const emptyPrize = (): PrizeModel => ({
@@ -61,7 +80,8 @@ const emptyPrize = (): PrizeModel => ({
   pointsValue: '',
   extraPrice: '',
   redemptionConditions: '',
-  imageSet: false,
+  image: null,
+  hadImage: false,
 });
 
 const prizeModel = (prize: Prize): PrizeModel => ({
@@ -72,7 +92,8 @@ const prizeModel = (prize: Prize): PrizeModel => ({
   pointsValue: numberText(prize.pointsValue),
   extraPrice: numberText(prize.extraPrice),
   redemptionConditions: prize.redemptionConditions ?? '',
-  imageSet: prize.imageSet,
+  image: logoOf(prize.image),
+  hadImage: prize.image !== null,
 });
 
 /** The body of a prize of the form. */
@@ -85,24 +106,39 @@ export function prizeBody(prize: PrizeModel): PrizeBody {
     pointsValue: numberOrNull(prize.pointsValue),
     extraPrice: numberOrNull(prize.extraPrice),
     redemptionConditions: textOrNull(prize.redemptionConditions),
+    ...imagePart(prize),
   };
+}
+
+/** The `image` of the body of a prize: the image picked, `null` when the stored one was removed, nothing otherwise. */
+function imagePart(prize: PrizeModel): Pick<PrizeBody, 'image'> {
+  if (prize.image?.imageId) {
+    return { image: { imageId: prize.image.imageId } };
+  }
+  return prize.image === null && prize.hadImage ? { image: null } : {};
 }
 
 /**
  * Form of a prize catalogue with its prizes. On modification the prizes are sent as the whole new
  * list: a prize keeps its `id` (so its image stays), a prize removed from the form is deleted by
- * the server, a prize added has no `id`. The image of a prize cannot be changed here: the form
- * only says whether there is one.
+ * the server, a prize added has no `id`. The image of a prize is chosen from the media library of
+ * the group (preview, choose, replace, remove), only when the group has the media feature; a prize
+ * whose image was not touched is sent without `image`, and the server keeps it.
  */
 @Component({
   selector: 'fc-prize-catalogue-editor',
-  imports: [Button, Checkbox, FormError, FormField, Textarea, TextField, TPipe],
+  imports: [Button, Checkbox, FormError, FormField, LogoSlot, Textarea, TextField, TPipe],
   templateUrl: './prize-catalogue-editor.html',
   styleUrl: './catalog-editor.css',
 })
 export class PrizeCatalogueEditor {
   protected readonly i18n = inject(I18nService);
+  private readonly groupFeatures = inject(GroupFeatures);
 
+  /** The group of the catalogue (its media library holds the images of the prizes). */
+  readonly groupId = input.required<string>();
+  /** Whether the user may upload a new image, besides picking one of the library (company and store administrators may not). */
+  readonly canUpload = input(true);
   /** The catalogue being changed; `null` to create one. */
   readonly item = input<PrizeCatalogue | null>(null);
   /** Error of the last save. */
@@ -115,6 +151,8 @@ export class PrizeCatalogueEditor {
   readonly cancelled = output<void>();
 
   protected readonly maxPrizes = MAX_PRIZES;
+  /** Whether the group has the media feature: without it the prizes have no image. */
+  protected readonly media = computed(() => this.groupFeatures.enabledFor(this.groupId(), 'media'));
   protected readonly model = linkedSignal(() => {
     const item = this.item();
     return {
@@ -185,6 +223,22 @@ export class PrizeCatalogueEditor {
     name: string,
   ): string | null {
     return fieldErrorMessage(this.i18n, field()) ?? this.prizeMessage(index, name);
+  }
+
+  constructor() {
+    effect(() => {
+      const groupId = this.groupId();
+      untracked(() => void this.groupFeatures.ensure(groupId));
+    });
+  }
+
+  protected setImage(index: number, logo: LogoModel | null): void {
+    this.model.update((model) => ({
+      ...model,
+      prizes: model.prizes.map((prize, position) =>
+        position === index ? { ...prize, image: logo } : prize,
+      ),
+    }));
   }
 
   protected addPrize(): void {

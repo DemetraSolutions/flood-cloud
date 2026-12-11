@@ -45,9 +45,11 @@ import { GroupsApi } from './groups-api';
 
 /**
  * Integrations section of the group record: for each provider the switch and the state of its
- * key. A key is only ever set or removed, never shown: the dialog that sets it takes a password
- * field, the typed value is cleared as soon as the dialog closes and it is never logged.
- * Platform administrators and dealers can change integrations; the others see them read-only.
+ * key. The server generates a key when an integration is switched on without one. A key is set
+ * through a password field, regenerated (on a switched-on integration) or removed; it is shown
+ * only on request, in a dialog that reads it from the server and forgets it when it closes. The
+ * value lives only in a signal of the open dialog: never in a resource, a storage, the URL or a
+ * log. Platform administrators and dealers can change integrations; the others see them read-only.
  */
 @Component({
   selector: 'fc-group-integrations',
@@ -83,6 +85,10 @@ export class GroupIntegrations {
     this.state.group()?.integrations[provider].apiKeySet ?? false;
   protected readonly actionLabel = (key: string, provider: IntegrationProvider): string =>
     this.i18n.t(key, { provider: this.label(provider) });
+
+  /** A switched-on integration regenerates its key instead of dropping it (the server does). */
+  protected readonly regenerates = (provider: IntegrationProvider): boolean =>
+    this.state.group()?.integrations[provider].enabled ?? false;
 
   private readonly draft = linkedSignal<Record<IntegrationProvider, boolean>>(
     () =>
@@ -122,7 +128,19 @@ export class GroupIntegrations {
   protected readonly keyIssue = signal<string | null>(null);
   protected readonly removeProvider = signal<IntegrationProvider | null>(null);
   protected readonly removeOpen = signal(false);
+  /** Whether the open confirmation regenerates the key (integration on) instead of removing it. */
+  protected readonly removeRegenerates = signal(false);
   protected readonly busy = signal(false);
+
+  // Dialog that shows the key of a provider, on request.
+  protected readonly revealProvider = signal<IntegrationProvider | null>(null);
+  protected readonly revealOpen = signal(false);
+  protected readonly revealValue = signal<string | null>(null);
+  protected readonly revealLoading = signal(false);
+  protected readonly revealFailure = signal<string | null>(null);
+  protected readonly revealAnnouncement = signal('');
+  /** Identifies the read in progress: a read whose dialog was closed meanwhile is dropped. */
+  private revealRequest = 0;
 
   protected error(field: ReadonlyFieldTree<unknown>): string | null {
     return fieldErrorMessage(this.i18n, field());
@@ -238,9 +256,10 @@ export class GroupIntegrations {
     this.toast.error(groupFailureMessage(this.i18n, error));
   }
 
-  /** Opens the confirmation that removes the key of a provider. */
+  /** Opens the confirmation that removes (or regenerates) the key of a provider. */
   protected askRemove(provider: IntegrationProvider): void {
     this.removeProvider.set(provider);
+    this.removeRegenerates.set(this.regenerates(provider));
     this.removeOpen.set(true);
   }
 
@@ -253,11 +272,72 @@ export class GroupIntegrations {
           integrations: { [provider]: { apiKey: null } },
         }),
       );
-      this.toast.success(this.actionLabel('GROUP_SETTINGS.INTEGRATIONS.KEY_REMOVED', provider));
+      this.toast.success(
+        this.actionLabel(
+          this.removeRegenerates()
+            ? 'GROUP_SETTINGS.INTEGRATIONS.KEY_REGENERATED'
+            : 'GROUP_SETTINGS.INTEGRATIONS.KEY_REMOVED',
+          provider,
+        ),
+      );
     } catch (error) {
       this.toast.error(groupFailureMessage(this.i18n, error));
     }
     this.busy.set(false);
     this.removeOpen.set(false);
+  }
+
+  /** Opens the dialog that shows the key of a provider, reading it from the server. */
+  protected async showKey(provider: IntegrationProvider): Promise<void> {
+    const request = ++this.revealRequest;
+    this.revealProvider.set(provider);
+    this.revealValue.set(null);
+    this.revealFailure.set(null);
+    this.revealAnnouncement.set('');
+    this.revealLoading.set(true);
+    this.revealOpen.set(true);
+    try {
+      const key = await this.api.integrationKey(this.state.groupId() as string, provider);
+      if (request !== this.revealRequest) {
+        return;
+      }
+      if (key === null) {
+        this.revealFailure.set(this.i18n.t('GROUP_SETTINGS.INTEGRATIONS.REVEAL_NO_KEY'));
+      } else {
+        this.revealValue.set(key);
+      }
+    } catch (error) {
+      if (request === this.revealRequest) {
+        this.revealFailure.set(groupFailureMessage(this.i18n, error));
+      }
+    }
+    if (request === this.revealRequest) {
+      this.revealLoading.set(false);
+    }
+  }
+
+  /** The dialog closed, however it was closed: the key is forgotten and a late answer dropped. */
+  protected forgetKey(): void {
+    this.revealRequest++;
+    this.revealValue.set(null);
+    this.revealFailure.set(null);
+    this.revealAnnouncement.set('');
+    this.revealLoading.set(false);
+    this.revealOpen.set(false);
+  }
+
+  /** Copies the shown key to the clipboard and announces the outcome. */
+  protected async copyKey(): Promise<void> {
+    const value = this.revealValue();
+    if (value === null) {
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(value);
+      this.revealAnnouncement.set(this.i18n.t('GROUP_SETTINGS.INTEGRATIONS.REVEAL_COPIED'));
+    } catch {
+      // The clipboard can be refused (permissions, insecure context): the key can still be selected.
+      this.revealAnnouncement.set(this.i18n.t('GROUP_SETTINGS.INTEGRATIONS.REVEAL_COPY_FAILED'));
+    }
   }
 }

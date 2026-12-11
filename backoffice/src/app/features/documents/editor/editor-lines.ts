@@ -8,7 +8,7 @@ import { SearchCombobox, SearchOption } from '../../../shared/ui/search-combobox
 import { Select, SelectOption } from '../../../shared/ui/select/select';
 import { TextField } from '../../../shared/ui/text-field/text-field';
 import { formatAmount, formatQuantity, textOrDash } from '../documents-format';
-import { LineModel } from './editor-model';
+import { LineModel, loadQuantityOf } from './editor-model';
 import { MAX_LINES } from './editor-rules';
 import { PreviewLine } from './editor.types';
 
@@ -18,6 +18,13 @@ export interface LinePick {
   readonly index: number;
   /** The product chosen, `null` when the choice was cleared (the line becomes a free line). */
   readonly option: SearchOption | null;
+}
+
+/** A quantity of load typed for a line. */
+export interface LoadChange {
+  /** The position of the line. */
+  readonly index: number;
+  readonly text: string;
 }
 
 /**
@@ -48,10 +55,16 @@ export class EditorLines {
   /** The lines are the server's (an invoice of delivery notes): shown, not written. */
   readonly readOnly = input(false);
   readonly currency = input.required<string>();
+  /** The order counts in the unit of load: a line of a product also shows its quantity in that unit. */
+  readonly loadUnit = input(false);
+  /** The ratio of conversion of each product of the lines (`null`: it has none), by id. */
+  readonly ratios = input<ReadonlyMap<string, number | null>>(new Map());
 
   readonly add = output<void>();
   readonly remove = output<number>();
   readonly pick = output<LinePick>();
+  /** The user typed a quantity of load for a line. */
+  readonly loadChange = output<LoadChange>();
 
   protected readonly canAdd = computed(() => this.values().length < MAX_LINES);
   protected readonly canRemove = computed(() => this.values().length > 1);
@@ -83,6 +96,15 @@ export class EditorLines {
 
   protected taxText(line: PreviewLine): string {
     return line.taxNature === null ? `${formatQuantity(this.i18n, line.taxRate)}%` : `${formatQuantity(this.i18n, line.taxRate)}% ${line.taxNature}`;
+  }
+
+  /** The ratio of the product of a line, `undefined` while it is not read, `null` when the product has none. */
+  protected ratioOf(line: LineModel): number | null | undefined {
+    return this.ratios().get(line.productId);
+  }
+
+  protected loadText(line: LineModel, ratio: number): string {
+    return loadQuantityOf(line.qt, ratio);
   }
 
   protected text(value: string | null): string {

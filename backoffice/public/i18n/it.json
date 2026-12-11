@@ -1516,7 +1516,6 @@
     }
   },
   "INTEGRATION": {
-    "EASYAPPEAR": "EasyAppear",
     "YELLGO": "Yellgo",
     "LEGGIMENU": "LeggiMenu",
     "PLATEFORM": "Plateform",
@@ -1673,6 +1672,20 @@
       "SET_KEY_LABEL": "Imposta la chiave di {provider}",
       "REMOVE_KEY": "Rimuovi chiave",
       "REMOVE_KEY_LABEL": "Rimuovi la chiave di {provider}",
+      "SHOW_KEY": "Mostra chiave",
+      "SHOW_KEY_LABEL": "Mostra la chiave di {provider}",
+      "REGENERATE_KEY": "Rigenera chiave",
+      "REGENERATE_KEY_LABEL": "Rigenera la chiave di {provider}",
+      "AUTO_KEY_HELP": "Accendendo un’integrazione senza chiave, il sistema ne genera una da sé: la chiave va poi comunicata al provider. Puoi vederla con «Mostra chiave».",
+      "REVEAL_TITLE": "Chiave dell’integrazione",
+      "REVEAL_INTRO": "Chiave di {provider}. Comunicala solo al provider: chiunque la conosca può usare l’integrazione.",
+      "REVEAL_NO_KEY": "L’integrazione non ha una chiave.",
+      "REVEAL_COPY": "Copia",
+      "REVEAL_COPIED": "Chiave copiata negli appunti.",
+      "REVEAL_COPY_FAILED": "Non è stato possibile copiare la chiave: selezionala e copiala a mano.",
+      "KEY_REGENERATED": "Chiave di {provider} rigenerata.",
+      "REGENERATE_TITLE": "Rigenera la chiave",
+      "REGENERATE_CONFIRM": "Rigenerare la chiave di «{provider}»? La chiave attuale smette di funzionare subito: comunica la nuova al provider.",
       "KEY_DIALOG": "Imposta la chiave",
       "KEY_INTRO": "La chiave non viene mai mostrata dopo il salvataggio: per cambiarla se ne imposta una nuova.",
       "KEY": "Chiave",
@@ -1978,9 +1991,9 @@
         "DESCRIPTION": "Descrizione del premio {n}",
         "POINTS": "Punti del premio {n}",
         "EXTRA_PRICE": "Prezzo extra del premio {n}",
-        "CONDITIONS": "Condizioni di riscatto del premio {n}"
+        "CONDITIONS": "Condizioni di riscatto del premio {n}",
+        "IMAGE": "Immagine del premio {n}"
       },
-      "IMAGE_SET": "Immagine presente (non modificabile da qui).",
       "ADD": "Aggiungi un premio",
       "REMOVE": "Rimuovi",
       "REMOVE_LABEL": "Rimuovi il premio {n}"
@@ -2608,6 +2621,7 @@
       "ELECTRONIC": "Elettronico",
       "CHEQUE": "Assegno",
       "TICKETS": "Buoni",
+      "SPECIFIC_PAYMENT": "Pagamento specifico",
       "INVOICE_MODE": "Modalità di pagamento della fattura elettronica",
       "ADD": "Aggiungi un tipo di pagamento"
     },
@@ -2781,6 +2795,7 @@
           "TABLE_FONT_SIZE": "Grandezza font tavolo",
           "EXITS_FONT_SIZE": "Grandezza font uscita",
           "CATEGORIES_GROPUS_FONT_SIZE": "Grandezza font nome categoria",
+          "NOTES_FONT_SIZE": "Grandezza font note",
           "NUMBER_FONT_SIZE": "Grandezza font numero ordine",
           "TABLE_TEXT": "Testo \"Tavolo\"",
           "DESK_TEXT": "Testo \"Banco\"",
@@ -2843,7 +2858,8 @@
         "DEFAULT_TYPE": "Tipo pagamento di default",
         "CHEQUE": "Assegno",
         "TICKETS": "Tickets",
-        "PAYMENT_DISCOUNT": "Prepagata"
+        "PAYMENT_DISCOUNT": "Prepagata",
+        "PAYMENT_DISCOUNT_AUTO": "Pagamento prepagata automatico se disponibile"
       },
       "TABLES": {
         "EXITS": "Abilita uscite con procedi",
@@ -3090,10 +3106,6 @@
             }
           }
         },
-        "EASYAPPEAR": {
-          "STATUS": "Attiva",
-          "APP_TOKEN": "App Token"
-        },
         "YELLGO": {
           "STATUS": "Attiva",
           "API_KEY": "Api Key"
@@ -3251,7 +3263,6 @@
         "BIZERBA": "Bizerba Retail Connector",
         "GOOGLE_MAPS": "Google Maps API",
         "RESERVE_WITH_GOOGLE": "Reserve With Google",
-        "EASY_APPEAR": "Easy Appear",
         "YELLGO": "YellGO",
         "LEGGIMENU": "leggimenu",
         "PLATEFORM": "Plateform",
@@ -4846,7 +4857,7 @@
       "TITLE": "Nuovo movimento",
       "P1": "Scegli la scheda: carico, scarico, rettifica, trasferimento o produzione.",
       "P2": "La rettifica prende la giacenza contata e il cloud calcola la differenza al momento. Il trasferimento è possibile solo tra punti vendita della stessa azienda.",
-      "P3": "Con un carico da fornitore i costi del prodotto si aggiornano; il carico si può precompilare da una fattura elettronica.",
+      "P3": "Con un carico da fornitore i costi del prodotto si aggiornano; il carico si può precompilare da una fattura elettronica. Sotto ogni riga vedi giacenza nel deposito, prezzo di vendita e costi del prodotto.",
       "P4": "Un movimento registrato non si modifica: si annulla e si reinserisce."
     },
     "WAREHOUSE_STOCK": {
@@ -6450,6 +6461,8 @@
       "BASIS_WEIGHTED_AVERAGE": "Costo medio ponderato"
     },
     "SUPPLIERS": {
+      "BEST_SUPPLIER": "Miglior fornitore",
+      "BEST_COST": "Miglior costo",
       "HINT": "Il fornitore si sceglie cercandolo per nome. Per ogni listino del fornitore si indicano costo e sconti.",
       "SUPPLIER": "Fornitore {number}",
       "CONTACT": "Fornitore {number}",
@@ -9515,6 +9528,9 @@
         "UNDERTOTAL": "Ai pagamenti mancano {amount}."
       },
       "LINE": {
+        "LOAD_QUANTITY": "Quantità di carico",
+        "LOAD_HINT": "Quantità = quantità di carico × {ratio}.",
+        "LOAD_NO_RATIO": "Il prodotto non ha un rapporto di conversione.",
         "TITLE": "Riga {position}",
         "REMOVE": "Togli la riga",
         "REMOVE_NAMED": "Togli la riga {position}",
@@ -9614,8 +9630,39 @@
       "TRANSPORT": {
         "DESCRIPTION": "Descrizione dei beni",
         "NET_WEIGHT": "Peso netto",
-        "TERMS_HINT": "Resa"
+        "TERMS_HINT": "Resa",
+        "CARRIER_TITLE_GROUP": "Vettore",
+        "CARRIER_COUNTRY": "Paese dell'identificativo fiscale",
+        "CARRIER_VAT": "Codice dell'identificativo fiscale",
+        "CARRIER_TAX_CODE": "Codice fiscale del vettore",
+        "CARRIER_FIRST_NAME": "Nome del vettore",
+        "CARRIER_LAST_NAME": "Cognome del vettore",
+        "CARRIER_TITLE": "Titolo",
+        "CARRIER_EORI": "Codice EORI",
+        "CARRIER_LICENSE": "Numero di licenza di guida",
+        "COUNTRY_HINT": "Due lettere, per esempio IT.",
+        "WEIGHT_UNIT": "Unità di misura del peso",
+        "WEIGHT_UNIT_HINT": "Per esempio KG.",
+        "PICKUP": "Data e ora del ritiro",
+        "DELIVERED": "Data e ora della consegna",
+        "ADDRESS_GROUP": "Indirizzo di resa",
+        "ADDRESS_STREET": "Indirizzo",
+        "ADDRESS_NUMBER": "Numero civico",
+        "ADDRESS_POSTCODE": "CAP",
+        "ADDRESS_CITY": "Comune",
+        "ADDRESS_PROVINCE": "Provincia",
+        "ADDRESS_COUNTRY": "Paese"
       },
+      "CUSTOMER_TYPE": {
+        "LABEL": "Il cliente è trattato come",
+        "HINT": "Vuoto: lo decide il sistema dal cliente.",
+        "AUTO": "Come da anagrafica",
+        "COMPANY": "Azienda",
+        "PRIVATE": "Privato"
+      },
+      "PRICE_LIST": "Listino",
+      "PRICE_LIST_HINT": "Le righe senza prezzo scritto seguono il listino.",
+      "PRICE_LIST_DEFAULT": "Listino del cliente o predefinito",
       "ORDER": {
         "TITLE": "Ordine di acquisto",
         "REFERENCE": "Riferimento",
@@ -9845,7 +9892,8 @@
       "OPEN_REVERSAL": "Apri lo storno",
       "NO_LINES": "Il movimento non ha righe",
       "TOTAL_QUANTITY": "Quantità totale",
-      "TOTAL_VALUE": "Valore totale"
+      "TOTAL_VALUE": "Valore totale",
+      "TOTAL_VALUE_WITH_TAX": "Valore totale IVA inclusa"
     },
     "LINE": {
       "PRODUCT": "Prodotto",
@@ -9953,6 +10001,16 @@
       "PREVIEW_HINT": "Anteprima: quantità × dose × (1 + scarto). Il server ricalcola i consumi.",
       "TOO_MANY_PLACES": "I punti vendita del tuo perimetro sono più di 500: sono troppi per compilare un movimento da qui."
     },
+    "INFO": {
+      "TITLE": "Informazioni sul prodotto",
+      "LOADING": "Lettura delle informazioni sul prodotto…",
+      "ERROR": "Le informazioni sul prodotto non sono disponibili.",
+      "STOCK": "Giacenza nel deposito",
+      "PRICE": "Prezzo di vendita",
+      "COST_LAST": "Ultimo costo",
+      "COST_AVERAGE": "Costo medio",
+      "COST_WEIGHTED": "Costo medio ponderato"
+    },
     "LINES": {
       "LEGEND": "Righe",
       "TITLE": "Riga {position}",
@@ -9976,7 +10034,8 @@
       "MERGE": "Somma le quantità",
       "CLEAR_PRODUCT": "Togli il prodotto da questa riga",
       "TOTAL_QUANTITY": "Quantità totale: {quantity}",
-      "TOTAL_VALUE": "valore totale: {value}"
+      "TOTAL_VALUE": "valore totale: {value}",
+      "TOTAL_VALUE_WITH_TAX": "valore totale IVA inclusa: {value}"
     },
     "STOCK": {
       "PAGE_TITLE": "Giacenze di magazzino",

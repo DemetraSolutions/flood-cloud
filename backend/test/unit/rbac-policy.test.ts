@@ -83,6 +83,7 @@ const EXPECTED: Record<Permission, Role[]> = {
   'storeKeys:manage': FROM_D,
   'apiKeys:read': FROM_D,
   'apiKeys:manage': FROM_D,
+  'integrationKeys:read': FROM_D,
 };
 
 describe('permission catalog', () => {

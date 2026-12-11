@@ -173,7 +173,6 @@ Tutta la configurazione del gruppo del punto vendita, comprese le chiavi delle i
       "languages": ["it", "en"],
       "statsSettings": { "openingTime": "06:30", "compressProductsCategories": false, "timeSlots": [{ "from": "00:00", "to": "06:00" }] },
       "integrations": {
-        "easyappear": { "enabled": false, "apiKey": null },
         "yellgo": { "enabled": true, "apiKey": "…" }
       },
       "legacyApiKey": "…",
@@ -992,7 +991,7 @@ Le tre scritture richiedono `Idempotency-Key` (UUID) e `X-Operator-Id`: l'operat
 
 ### 4.16 Ordini delle integrazioni — `/v1/store-context/integration-orders`
 
-Gli **ordini delle integrazioni** sono gli ordini di consegna, asporto e ordinazione al tavolo (self-ordering) che i provider (`flood`, `yellgo`, `leggimenu`, `easyappear`…) consegnano al punto vendita. Il server di negozio, con la **chiave di negozio**, può **leggere** gli ordini del proprio punto vendita, **crearne o sostituirne** uno, **prenderlo in carico** ed **eliminarlo**. Il punto vendita è **sempre quello della chiave** (nessun parametro o campo del corpo lo sceglie): il negozio non vede né tocca gli ordini di altri punti vendita o gruppi (`404`). Nessuna funzione del gruppo richiesta, nessun `X-Operator-Id` (la sincronizzazione è automatica), nessun evento nel registro attività (conterrebbe dati dei clienti).
+Gli **ordini delle integrazioni** sono gli ordini di consegna, asporto e ordinazione al tavolo (self-ordering) che i provider (`flood`, `yellgo`, `leggimenu`…) consegnano al punto vendita. Il server di negozio, con la **chiave di negozio**, può **leggere** gli ordini del proprio punto vendita, **crearne o sostituirne** uno, **prenderlo in carico** ed **eliminarlo**. Il punto vendita è **sempre quello della chiave** (nessun parametro o campo del corpo lo sceglie): il negozio non vede né tocca gli ordini di altri punti vendita o gruppi (`404`). Nessuna funzione del gruppo richiesta, nessun `X-Operator-Id` (la sincronizzazione è automatica), nessun evento nel registro attività (conterrebbe dati dei clienti).
 
 | Chiamata | Corpo o query | Risposta |
 |---|---|---|
@@ -1366,3 +1365,5 @@ Queste operazioni **non** sono e non saranno aperte alla chiave di negozio: risp
 | 2026-12-09 | Magazzino (§4.15): giacenza e movimenti del proprio punto vendita in lettura; carico, scarico, rettifica e trasferimento tra i propri depositi con operatore e `Idempotency-Key`; limite di 120 scritture al minuto per chiave (`RATE_LIMIT_STORE_WAREHOUSE_WRITE_PER_STORE`); nessun costo, fornitore o prezzo. |
 | 2026-12-09 | Ordini delle integrazioni (§4.16), passo OI: `GET` (elenco a pagine e singolo), `PUT` (crea o sostituisce, 256 KB, `received` predefinito `true`), `PUT …/receipt` (presa in carico idempotente con `outcome` e `reason`) e `DELETE` di `/v1/store-context/integration-orders`; solo gli ordini del proprio punto vendita, quelli scritti dai provider compresi; limite proprio di 300 scritture al minuto. Limiti dichiarati: nessuna ricezione dai provider, nessuna notifica, nessun WebSocket; il servizio di integrazione rimuove gli ordini ricevuti dopo circa 3 giorni. |
 | 2026-12-09 | Prenotazioni dei tavoli (§4.17), passo PT2: `PUT`, `GET` e `DELETE` di `/v1/store-context/table-reservations`: prenotazione identificata da punto vendita della chiave e `timestampId` (adozione di quella del vecchio sistema con lo stesso `timestampId`, duplicati eliminati), corpo ad allowlist (`provider` e `reference` rifiutati), `201`/`200`/`204`, ripristino a pagine di 100 per `id`, limite proprio di 120 scritture al minuto, `409` `tableReservationConflict`. Limiti dichiarati: solo dati, nessuna e-mail, nessuna notifica, nessun provider, nessun websocket, nessuna regola dei 3 giorni, nessun tetto. |
+| 2026-12-11 | Configurazione del punto vendita (§4.5): tre impostazioni nuove, nella stessa rappresentazione del backoffice: `payments.paymentDiscountAuto`, `payments.paymentTypes[].specificPayment` e `printing.ordering.notesFontSize`. |
+| 2026-12-11 | Configurazione del gruppo (§4.3): `integrations` non contiene più `easyappear` (integrazione eliminata dal prodotto); restano sei voci (`yellgo`, `leggimenu`, `plateform`, `cooperto`, `qodeup`, `statmanager`). La configurazione del punto vendita (§4.5) non ha più `easyappear`. |

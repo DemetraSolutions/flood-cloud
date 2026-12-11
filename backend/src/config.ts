@@ -174,6 +174,8 @@ export interface Config {
   readonly rateLimitPublicCatalogWritePerKey: number;
   /** Creations, changes and revocations of public API keys per minute allowed to a user (`RATE_LIMIT_API_KEY_ADMIN_PER_USER`). */
   readonly rateLimitApiKeyAdminPerUser: number;
+  /** Reads, in clear, of the keys of the integrations of a group per minute allowed to a user (`RATE_LIMIT_INTEGRATION_KEY_READ_PER_USER`). */
+  readonly rateLimitIntegrationKeyReadPerUser: number;
   /** Creations, changes and deletions of countries and provinces per minute allowed to a user (`RATE_LIMIT_COUNTRIES_ADMIN_PER_USER`). */
   readonly rateLimitCountriesAdminPerUser: number;
   /** Bulk restores, deletions and emptying of the trash per minute allowed to a user (`RATE_LIMIT_TRASH_ADMIN_PER_USER`): one call counts as one request. */
@@ -1139,6 +1141,7 @@ export function loadConfig(env: Env): Config {
   const storeCreditAlertPerDay = readInteger(env, issues, 'STORE_CREDIT_ALERT_PER_DAY', 5000, 1, 1_000_000_000);
   const rateLimitPublicCatalogWritePerKey = readInteger(env, issues, 'RATE_LIMIT_PUBLIC_CATALOG_WRITE_PER_KEY', 60, 1, 1_000_000);
   const rateLimitApiKeyAdminPerUser = readInteger(env, issues, 'RATE_LIMIT_API_KEY_ADMIN_PER_USER', 20, 1, 100000);
+  const rateLimitIntegrationKeyReadPerUser = readInteger(env, issues, 'RATE_LIMIT_INTEGRATION_KEY_READ_PER_USER', 30, 1, 100000);
   const rateLimitCountriesAdminPerUser = readInteger(env, issues, 'RATE_LIMIT_COUNTRIES_ADMIN_PER_USER', 30, 1, 100000);
   const rateLimitTrashAdminPerUser = readInteger(env, issues, 'RATE_LIMIT_TRASH_ADMIN_PER_USER', 30, 1, 100000);
   const rateLimitActivationsAdminPerUser = readInteger(env, issues, 'RATE_LIMIT_ACTIVATIONS_ADMIN_PER_USER', 30, 1, 100000);
@@ -1276,6 +1279,7 @@ export function loadConfig(env: Env): Config {
     storeCreditAlertPerDay === undefined ||
     rateLimitPublicCatalogWritePerKey === undefined ||
     rateLimitApiKeyAdminPerUser === undefined ||
+    rateLimitIntegrationKeyReadPerUser === undefined ||
     rateLimitCountriesAdminPerUser === undefined ||
     rateLimitTrashAdminPerUser === undefined ||
     rateLimitActivationsAdminPerUser === undefined ||
@@ -1383,6 +1387,7 @@ export function loadConfig(env: Env): Config {
     storeCreditAlertPerDay,
     rateLimitPublicCatalogWritePerKey,
     rateLimitApiKeyAdminPerUser,
+    rateLimitIntegrationKeyReadPerUser,
     rateLimitCountriesAdminPerUser,
     rateLimitTrashAdminPerUser,
     rateLimitActivationsAdminPerUser,

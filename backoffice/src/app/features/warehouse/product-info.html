@@ -1,0 +1,14 @@
+@if (failed()) {
+  <p class="note" role="status">{{ 'WAREHOUSE.INFO.ERROR' | t }}</p>
+} @else if (facts(); as list) {
+  <dl class="info" [attr.aria-label]="'WAREHOUSE.INFO.TITLE' | t">
+    @for (fact of list; track fact.key) {
+      <div>
+        <dt>{{ 'WAREHOUSE.INFO.' + fact.key | t }}</dt>
+        <dd>{{ fact.value }}</dd>
+      </div>
+    }
+  </dl>
+} @else if (loading()) {
+  <p class="note" role="status">{{ 'WAREHOUSE.INFO.LOADING' | t }}</p>
+}

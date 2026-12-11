@@ -6,7 +6,6 @@ export type GroupStatus = 'active' | 'suspended';
 
 /** Providers whose integration a group may switch on. */
 export const INTEGRATION_PROVIDERS = [
-  'easyappear',
   'yellgo',
   'leggimenu',
   'plateform',

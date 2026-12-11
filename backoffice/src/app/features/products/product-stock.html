@@ -7,7 +7,7 @@
   }
   @if (costs(); as shown) {
     <dt>{{ 'PRODUCTS.STOCK.LAST_SUPPLIER' | t }}</dt>
-    <dd>{{ shown.lastSupplierId ?? ('PRODUCTS.STOCK.NONE' | t) }}</dd>
+    <dd>{{ lastSupplierText() ?? ('PRODUCTS.STOCK.NONE' | t) }}</dd>
   }
 </dl>
 <div class="stores" [attr.aria-describedby]="error() ? errorId : null">

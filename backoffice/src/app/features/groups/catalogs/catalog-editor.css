@@ -39,3 +39,8 @@ form > button {
 fieldset > button {
   justify-self: start;
 }
+
+.problem {
+  margin: 0;
+  color: var(--color-danger);
+}

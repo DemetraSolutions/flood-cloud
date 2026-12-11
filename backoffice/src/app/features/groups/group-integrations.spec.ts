@@ -50,7 +50,7 @@ async function render(profile: Partial<Profile> = {}) {
   const keyError = () =>
     view.root.querySelector('#integration-key-form .error')?.textContent?.trim() ?? '';
   const keyDialogButtons = () => dialogs()[0].querySelectorAll<HTMLButtonElement>('footer button');
-  const confirmButtons = () => dialogs()[1].querySelectorAll<HTMLButtonElement>('footer button');
+  const confirmButtons = () => dialogs()[2].querySelectorAll<HTMLButtonElement>('footer button');
   const badge = (name: string) =>
     view.root
       .querySelectorAll('fieldset li')
@@ -82,13 +82,13 @@ afterEach(() => {
 
 describe('GroupIntegrations', () => {
   describe('display', () => {
-    it('lists the seven providers with their switch and the state of the key', async () => {
+    it('lists the six providers with their switch and the state of the key', async () => {
       const { root, box, badge } = await render();
-      expect(root.querySelectorAll('fieldset li fc-checkbox')).toHaveLength(7);
+      expect(root.querySelectorAll('fieldset li fc-checkbox')).toHaveLength(6);
       expect(box(YELLGO).checked).toBe(true);
-      expect(box('INTEGRATION.EASYAPPEAR').checked).toBe(false);
+      expect(box('INTEGRATION.LEGGIMENU').checked).toBe(false);
       expect(badge('yellgo')).toBe('GROUP_SETTINGS.INTEGRATIONS.KEY_SET');
-      expect(badge('easyappear')).toBe('GROUP_SETTINGS.INTEGRATIONS.KEY_NOT_SET');
+      expect(badge('leggimenu')).toBe('GROUP_SETTINGS.INTEGRATIONS.KEY_NOT_SET');
       expect(badge('cooperto')).toBe('GROUP_SETTINGS.INTEGRATIONS.KEY_SET');
     });
 
@@ -97,12 +97,27 @@ describe('GroupIntegrations', () => {
       const names = [...root.querySelectorAll('.key')].map((k) =>
         [...k.querySelectorAll('button')].map((b) => b.textContent?.trim()),
       );
-      expect(names.filter((n) => n.length === 2)).toHaveLength(2);
-      expect(names.filter((n) => n.length === 1)).toHaveLength(5);
+      expect(names.filter((n) => n.length === 3)).toHaveLength(2);
+      expect(names.filter((n) => n.length === 1)).toHaveLength(4);
       expect(byLabel(label('GROUP_SETTINGS.INTEGRATIONS.SET_KEY_LABEL', 'yellgo'))).not.toBeNull();
       expect(
-        byLabel(label('GROUP_SETTINGS.INTEGRATIONS.REMOVE_KEY_LABEL', 'yellgo')),
+        byLabel(label('GROUP_SETTINGS.INTEGRATIONS.SHOW_KEY_LABEL', 'yellgo')),
       ).not.toBeNull();
+      // A switched-on integration regenerates its key; a switched-off one drops it.
+      expect(
+        byLabel(label('GROUP_SETTINGS.INTEGRATIONS.REGENERATE_KEY_LABEL', 'yellgo')),
+      ).not.toBeNull();
+      expect(byLabel(label('GROUP_SETTINGS.INTEGRATIONS.REMOVE_KEY_LABEL', 'yellgo'))).toBeNull();
+      expect(
+        byLabel(label('GROUP_SETTINGS.INTEGRATIONS.REMOVE_KEY_LABEL', 'cooperto')),
+      ).not.toBeNull();
+      expect(
+        byLabel(label('GROUP_SETTINGS.INTEGRATIONS.REGENERATE_KEY_LABEL', 'cooperto')),
+      ).toBeNull();
+      expect(byLabel(label('GROUP_SETTINGS.INTEGRATIONS.SHOW_KEY_LABEL', 'plateform'))).toBeNull();
+      expect(root.querySelector('p.note')?.textContent).toContain(
+        'GROUP_SETTINGS.INTEGRATIONS.AUTO_KEY_HELP',
+      );
       expect(
         byLabel(label('GROUP_SETTINGS.INTEGRATIONS.REMOVE_KEY_LABEL', 'plateform')),
       ).toBeNull();
@@ -408,27 +423,27 @@ describe('GroupIntegrations', () => {
   });
 
   describe('removing a key', () => {
-    it('asks to confirm and removes the key', async () => {
+    it('asks to confirm and removes the key of a switched-off integration', async () => {
       const view = await render();
-      view.byLabel(label('GROUP_SETTINGS.INTEGRATIONS.REMOVE_KEY_LABEL', 'yellgo')).click();
+      view.byLabel(label('GROUP_SETTINGS.INTEGRATIONS.REMOVE_KEY_LABEL', 'cooperto')).click();
       await view.view();
-      expect(view.isOpen(1)).toBe(true);
-      expect(view.dialogs()[1].textContent).toContain(
-        label('GROUP_SETTINGS.INTEGRATIONS.REMOVE_CONFIRM', 'yellgo'),
+      expect(view.isOpen(2)).toBe(true);
+      expect(view.dialogs()[2].textContent).toContain(
+        label('GROUP_SETTINGS.INTEGRATIONS.REMOVE_CONFIRM', 'cooperto'),
       );
       view.confirmButtons()[1].click();
       await settle();
       const request = view.patch();
-      expect(request.request.body).toEqual({ integrations: { yellgo: { apiKey: null } } });
+      expect(request.request.body).toEqual({ integrations: { cooperto: { apiKey: null } } });
       request.flush({
         data: fakeGroup({
-          integrations: fakeIntegrations({ yellgo: { enabled: true, apiKeySet: false } }),
+          integrations: fakeIntegrations({ cooperto: { enabled: false, apiKeySet: false } }),
         }),
       });
       await view.view();
-      expect(view.isOpen(1)).toBe(false);
-      expect(view.toasts()).toEqual([label('GROUP_SETTINGS.INTEGRATIONS.KEY_REMOVED', 'yellgo')]);
-      expect(view.badge('yellgo')).toBe('GROUP_SETTINGS.INTEGRATIONS.KEY_NOT_SET');
+      expect(view.isOpen(2)).toBe(false);
+      expect(view.toasts()).toEqual([label('GROUP_SETTINGS.INTEGRATIONS.KEY_REMOVED', 'cooperto')]);
+      expect(view.badge('cooperto')).toBe('GROUP_SETTINGS.INTEGRATIONS.KEY_NOT_SET');
       expect(view.refresh).toHaveBeenCalledTimes(1);
     });
 
@@ -438,21 +453,225 @@ describe('GroupIntegrations', () => {
       await view.view();
       view.confirmButtons()[0].click();
       await view.view();
-      expect(view.isOpen(1)).toBe(false);
+      expect(view.isOpen(2)).toBe(false);
       expect(view.toasts()).toEqual([]);
     });
 
     it('reports a failure in a toast and closes', async () => {
       const view = await render();
-      view.byLabel(label('GROUP_SETTINGS.INTEGRATIONS.REMOVE_KEY_LABEL', 'yellgo')).click();
+      view.byLabel(label('GROUP_SETTINGS.INTEGRATIONS.REMOVE_KEY_LABEL', 'cooperto')).click();
       await view.view();
       view.confirmButtons()[1].click();
       await settle();
       view.patch().flush(errorBody('FORBIDDEN'), { status: 403, statusText: 'x' });
       await view.view();
-      expect(view.isOpen(1)).toBe(false);
+      expect(view.isOpen(2)).toBe(false);
       expect(view.toasts()).toEqual(['ERRORS.API.FORBIDDEN']);
+      expect(view.badge('cooperto')).toBe('GROUP_SETTINGS.INTEGRATIONS.KEY_SET');
+    });
+  });
+
+  describe('regenerating a key', () => {
+    it('explains that the current key stops working and asks the server for a new one', async () => {
+      const view = await render();
+      view.byLabel(label('GROUP_SETTINGS.INTEGRATIONS.REGENERATE_KEY_LABEL', 'yellgo')).click();
+      await view.view();
+      expect(view.isOpen(2)).toBe(true);
+      expect(view.dialogs()[2].textContent).toContain('GROUP_SETTINGS.INTEGRATIONS.REGENERATE_TITLE');
+      expect(view.dialogs()[2].textContent).toContain(
+        label('GROUP_SETTINGS.INTEGRATIONS.REGENERATE_CONFIRM', 'yellgo'),
+      );
+      view.confirmButtons()[1].click();
+      await settle();
+      const request = view.patch();
+      expect(request.request.body).toEqual({ integrations: { yellgo: { apiKey: null } } });
+      // The server generated a new key: the integration is on and has a key.
+      request.flush({ data: GROUP });
+      await view.view();
+      expect(view.isOpen(2)).toBe(false);
+      expect(view.toasts()).toEqual([
+        label('GROUP_SETTINGS.INTEGRATIONS.KEY_REGENERATED', 'yellgo'),
+      ]);
       expect(view.badge('yellgo')).toBe('GROUP_SETTINGS.INTEGRATIONS.KEY_SET');
+      expect(view.refresh).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('showing a key', () => {
+    const spyConsole = () =>
+      (['log', 'info', 'warn', 'error', 'debug'] as const).map((m) =>
+        vi.spyOn(console, m).mockImplementation(() => undefined),
+      );
+    const show = async (view: Awaited<ReturnType<typeof render>>, name = 'yellgo') => {
+      view.byLabel(label('GROUP_SETTINGS.INTEGRATIONS.SHOW_KEY_LABEL', name)).click();
+      await view.view();
+    };
+    const keyRequest = (view: Awaited<ReturnType<typeof render>>, name = 'yellgo') =>
+      backend().expectOne(`${view.url}/integrations/${name}/key`);
+    const shown = (view: Awaited<ReturnType<typeof render>>) =>
+      view.dialogs()[1].querySelector<HTMLInputElement>('input');
+    const copyButton = (view: Awaited<ReturnType<typeof render>>) =>
+      view.dialogs()[1].querySelectorAll<HTMLButtonElement>('footer button')[0];
+    const closeButton = (view: Awaited<ReturnType<typeof render>>) =>
+      view.dialogs()[1].querySelectorAll<HTMLButtonElement>('footer button')[1];
+    const status = (view: Awaited<ReturnType<typeof render>>) =>
+      view.dialogs()[1].querySelector('[role=status][aria-live=polite]')?.textContent?.trim();
+
+    it('loads the key on request, shows it read-only and forgets it on close', async () => {
+      const spies = spyConsole();
+      const view = await render();
+      expect(view.isOpen(1)).toBe(false);
+      await show(view);
+      expect(view.isOpen(1)).toBe(true);
+      expect(view.dialogs()[1].textContent).toContain('COMMON.LOADING');
+      expect(copyButton(view).disabled).toBe(true);
+      const request = keyRequest(view);
+      expect(request.request.method).toBe('GET');
+      expect(request.request.url).toBe(`${view.url}/integrations/yellgo/key`);
+      request.flush({ data: { provider: 'yellgo', apiKey: KEY } });
+      await view.view();
+      expect(view.dialogs()[1].textContent).toContain(
+        label('GROUP_SETTINGS.INTEGRATIONS.REVEAL_INTRO', 'yellgo'),
+      );
+      expect(shown(view)?.value).toBe(KEY);
+      expect(shown(view)?.readOnly).toBe(true);
+      expect(copyButton(view).disabled).toBe(false);
+      closeButton(view).click();
+      await view.view();
+      expect(view.isOpen(1)).toBe(false);
+      expect(document.body.innerHTML).not.toContain(KEY);
+      expect(JSON.stringify(sessionStorage) + JSON.stringify(localStorage)).not.toContain(KEY);
+      for (const spy of spies) {
+        expect(spy).not.toHaveBeenCalled();
+      }
+      // Opening it again asks the server again: nothing was kept.
+      await show(view);
+      expect(shown(view)).toBeNull();
+      keyRequest(view).flush({ data: { provider: 'yellgo', apiKey: KEY } });
+      await view.view();
+    });
+
+    it('forgets the key when the dialog is closed from its own close button', async () => {
+      const view = await render();
+      await show(view);
+      keyRequest(view).flush({ data: { provider: 'yellgo', apiKey: KEY } });
+      await view.view();
+      view.dialogs()[1].querySelector<HTMLButtonElement>('header button')!.click();
+      await view.view();
+      expect(view.isOpen(1)).toBe(false);
+      expect(view.root.innerHTML).not.toContain(KEY);
+    });
+
+    it('copies the key and announces it', async () => {
+      const writeText = vi.fn().mockResolvedValue(undefined);
+      vi.stubGlobal('navigator', { clipboard: { writeText } });
+      try {
+        const view = await render();
+        await show(view);
+        keyRequest(view).flush({ data: { provider: 'yellgo', apiKey: KEY } });
+        await view.view();
+        copyButton(view).click();
+        await view.view();
+        expect(writeText).toHaveBeenCalledWith(KEY);
+        expect(status(view)).toBe('GROUP_SETTINGS.INTEGRATIONS.REVEAL_COPIED');
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+
+    it('says so when the clipboard refuses', async () => {
+      vi.stubGlobal('navigator', {
+        clipboard: { writeText: vi.fn().mockRejectedValue(new Error('denied')) },
+      });
+      try {
+        const view = await render();
+        await show(view);
+        keyRequest(view).flush({ data: { provider: 'yellgo', apiKey: KEY } });
+        await view.view();
+        copyButton(view).click();
+        await view.view();
+        expect(status(view)).toBe('GROUP_SETTINGS.INTEGRATIONS.REVEAL_COPY_FAILED');
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+
+    it('does not copy when there is no key to copy', async () => {
+      const writeText = vi.fn();
+      vi.stubGlobal('navigator', { clipboard: { writeText } });
+      try {
+        const view = await render();
+        await show(view);
+        // A click that reaches the disabled button anyway (a synthetic event) copies nothing.
+        copyButton(view).dispatchEvent(new MouseEvent('click'));
+        await view.view();
+        expect(writeText).not.toHaveBeenCalled();
+        keyRequest(view).flush({ data: { provider: 'yellgo', apiKey: KEY } });
+        await view.view();
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+
+    it('says the integration has no key when the server returns none', async () => {
+      const view = await render();
+      await show(view);
+      keyRequest(view).flush({ data: { provider: 'yellgo', apiKey: null } });
+      await view.view();
+      expect(view.dialogs()[1].textContent).toContain('GROUP_SETTINGS.INTEGRATIONS.REVEAL_NO_KEY');
+      expect(shown(view)).toBeNull();
+      expect(copyButton(view).disabled).toBe(true);
+    });
+
+    it.each([
+      [403, 'FORBIDDEN', 'ERRORS.API.FORBIDDEN'],
+      [404, 'NOT_FOUND', 'ERRORS.API.NOT_FOUND'],
+      [429, 'RATE_LIMITED', 'ERRORS.API.RATE_LIMITED'],
+    ] as const)('reports a %s inside the dialog', async (status, code, message) => {
+      const view = await render();
+      await show(view);
+      keyRequest(view).flush(errorBody(code), { status, statusText: 'x' });
+      await view.view();
+      expect(view.isOpen(1)).toBe(true);
+      expect(view.dialogs()[1].textContent).toContain(message);
+      expect(shown(view)).toBeNull();
+    });
+
+    it('reports a network failure', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const view = await render();
+      await show(view);
+      keyRequest(view).error(new ProgressEvent('error'));
+      await view.view();
+      expect(view.dialogs()[1].querySelector('fc-form-error')).not.toBeNull();
+    });
+
+    it('drops the answer that arrives after the dialog was closed', async () => {
+      const view = await render();
+      await show(view);
+      const request = keyRequest(view);
+      closeButton(view).click();
+      await view.view();
+      request.flush({ data: { provider: 'yellgo', apiKey: KEY } });
+      await view.view();
+      expect(view.isOpen(1)).toBe(false);
+      expect(view.root.innerHTML).not.toContain(KEY);
+    });
+
+    it('drops the failure that arrives after the dialog was closed', async () => {
+      const view = await render();
+      await show(view);
+      const request = keyRequest(view);
+      closeButton(view).click();
+      await view.view();
+      request.flush(errorBody('FORBIDDEN'), { status: 403, statusText: 'x' });
+      await view.view();
+      expect(view.dialogs()[1].textContent).not.toContain('ERRORS.API.FORBIDDEN');
+    });
+
+    it('is not offered to the others', async () => {
+      const view = await render({ role: 'SA', groupId: GROUP.id });
+      expect(view.root.querySelectorAll('.key button')).toHaveLength(0);
     });
   });
 
@@ -469,11 +688,13 @@ describe('GroupIntegrations', () => {
       const instance = fixture.componentInstance as unknown as {
         patch(): unknown;
         keySet(provider: string): boolean;
+        regenerates(provider: string): boolean;
       };
       expect((fixture.nativeElement as HTMLElement).querySelector('form')).toBeNull();
       // Never shown in this state (the form is not rendered); computing it must not throw.
       expect(() => instance.patch()).not.toThrow();
       expect(instance.keySet('yellgo')).toBe(false);
+      expect(instance.regenerates('yellgo')).toBe(false);
     });
   });
 });

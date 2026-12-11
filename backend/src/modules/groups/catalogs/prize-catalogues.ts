@@ -1,7 +1,11 @@
 import { array, boolean, nullable, number, object, optional, personName, string } from '../../../shared/validation/schema.ts';
 import type { Infer } from '../../../shared/validation/schema.ts';
+import { legacyLogoDescriptor, logo } from '../../companies/company.mapper.ts';
+import type { MediaLogo } from '../../companies/company.types.ts';
+import { imageSchema } from '../../product-catalog/entity.schemas.ts';
 import { defineCatalog } from './catalog.ts';
-import { flagOf, invalid, mergePatch, nestedOf, numberOf, recordsOf, referenced, textOf } from './kit.ts';
+import type { ImageReference } from './catalog.ts';
+import { flagOf, invalid, isRecord, mergePatch, nestedOf, numberOf, recordsOf, referenced, textOf } from './kit.ts';
 
 /** Most prize catalogues a group may have. */
 export const MAX_PRIZE_CATALOGUES = 20;
@@ -10,8 +14,8 @@ export const MAX_PRIZE_CATALOGUES = 20;
 export const MAX_PRIZES = 200;
 
 /**
- * A prize of a prize catalogue (legacy `fidelity.prizeCatalogues[].prizes[]`). `status` is `enabled`; `medias.images.main` (the descriptor of the
- * image, kept as it is) is shown only as `imageSet`: the media of the prizes are managed by the media domain.
+ * A prize of a prize catalogue (legacy `fidelity.prizeCatalogues[].prizes[]`). `status` is `enabled`; `medias.images.main` is the `image`, chosen from the media
+ * library of the group (`null` for none; always `null` in a group without the media feature).
  */
 export interface Prize {
   readonly id: string;
@@ -21,7 +25,8 @@ export interface Prize {
   readonly pointsValue: number | null;
   readonly extraPrice: number | null;
   readonly redemptionConditions: string | null;
-  readonly imageSet: boolean;
+  /** The image of the prize, in the domain form of a logo. */
+  readonly image: MediaLogo | null;
 }
 
 /** A prize catalogue (legacy `fidelity.prizeCatalogues[]`): the prizes a points collection gives access to. `status` is `enabled`. */
@@ -40,6 +45,7 @@ const prizeBody = object({
   pointsValue: optional(nullable(number({ min: 0 }))),
   extraPrice: optional(nullable(number({ min: 0 }))),
   redemptionConditions: optional(nullable(string({ min: 1, max: 1000, trim: true }))),
+  image: optional(imageSchema()),
 });
 const shape = { enabled: optional(boolean()), prizes: optional(array(prizeBody, { max: MAX_PRIZES })) };
 
@@ -57,7 +63,25 @@ export const patchPrizeCatalogueBody = object({ name: optional(personName(200)),
 type CreateBody = Infer<typeof createPrizeCatalogueBody>;
 type PatchBody = Infer<typeof patchPrizeCatalogueBody>;
 
-const newPrize = (id: string): Prize => ({ id, enabled: true, name: null, description: null, pointsValue: null, extraPrice: null, redemptionConditions: null, imageSet: false });
+const newPrize = (id: string): Prize => ({ id, enabled: true, name: null, description: null, pointsValue: null, extraPrice: null, redemptionConditions: null, image: null });
+
+/**
+ * The stored `medias` of a prize: the stored value as it is when the image is the one stored (a legacy descriptor is never rewritten), otherwise the
+ * descriptor of the new image in the form of the legacy (`null` for none) at `medias.images.main`, with every other key kept.
+ */
+function mediasOf(image: MediaLogo | null, stored: unknown): unknown {
+  const images = isRecord(stored) && isRecord(stored['images']) ? stored['images'] : {};
+  const current = logo.read(images['main']) as MediaLogo | null;
+  if (stored !== undefined && image?._id === current?._id) {
+    return stored;
+  }
+  return { ...(isRecord(stored) ? stored : {}), images: { ...images, main: image === null ? null : legacyLogoDescriptor(image) } };
+}
+
+/** The images of the library a body of a prize catalogue names, with the field of each (`prizes.<index>.image`). */
+function imagesOf(body: { readonly prizes?: ReadonlyArray<{ readonly image?: { readonly imageId: string } | null }> | undefined }): ImageReference[] {
+  return (body.prizes ?? []).flatMap((prize, index) => (prize.image == null ? [] : [{ field: `prizes.${String(index)}.image`, imageId: prize.image.imageId }]));
+}
 
 /** The prize catalogues (`/fidelity/prize-catalogues`, the prizes are part of the catalogue). Deleting one a points collection uses is refused (`409 referenced`). */
 export const prizeCatalogues = defineCatalog<PrizeCatalogue, CreateBody, PatchBody>({
@@ -82,7 +106,6 @@ export const prizeCatalogues = defineCatalog<PrizeCatalogue, CreateBody, PatchBo
         anomalies.push({ kind: 'invalidElement', field: `fidelity.prizeCatalogues.${id}.prizes` });
         continue;
       }
-      const main = nestedOf(nestedOf(prize['medias'], '', [])['images'], '', [])['main'];
       prizes.push({
         id: prize['id'],
         enabled: flagOf(prize['status']),
@@ -91,7 +114,7 @@ export const prizeCatalogues = defineCatalog<PrizeCatalogue, CreateBody, PatchBo
         pointsValue: numberOf(prize['pointsValue']),
         extraPrice: numberOf(prize['extraPrice']),
         redemptionConditions: textOf(prize['redemptionConditions']),
-        imageSet: main !== null && main !== undefined,
+        image: logo.read(nestedOf(nestedOf(prize['medias'], '', [])['images'], '', [])['main']) as MediaLogo | null,
       });
     }
     return { id, enabled: flagOf(raw['status']), name: textOf(raw['name']), prizes };
@@ -115,7 +138,10 @@ export const prizeCatalogues = defineCatalog<PrizeCatalogue, CreateBody, PatchBo
         if (stored === undefined && fields.name === undefined) {
           throw invalid(`prizes.${String(index)}.name`, 'required');
         }
-        const prize = mergePatch(stored ?? newPrize(state.newId()), fields);
+        const { image, ...rest } = fields;
+        const merged = mergePatch(stored ?? newPrize(state.newId()), rest);
+        // The image of the library the service resolved from the id (`null` removes it); a prize that does not carry `image` keeps its own.
+        const prize = image === undefined ? merged : { ...merged, image: image === null ? null : state.images!.get(image.imageId)! };
         seen.add(prize.id);
         return prize;
       }),
@@ -137,10 +163,12 @@ export const prizeCatalogues = defineCatalog<PrizeCatalogue, CreateBody, PatchBo
         pointsValue: prize.pointsValue,
         extraPrice: prize.extraPrice,
         redemptionConditions: prize.redemptionConditions,
-        medias: stored?.['medias'] ?? { images: { main: null } },
+        medias: mediasOf(prize.image, stored?.['medias']),
       };
     }),
   }),
+  imageIds: imagesOf,
+  withoutMedia: (element) => ({ ...element, prizes: element.prizes.map((prize) => ({ ...prize, image: null })) }),
   guardRemove: (element, _others, state) => {
     const users = recordsOf(state.raw('fidelity.pointsCollections'))
       .filter((collection) => collection['prizesCatalogId'] === element.id)

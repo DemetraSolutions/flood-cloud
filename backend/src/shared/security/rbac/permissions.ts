@@ -79,6 +79,7 @@ export const PERMISSIONS = Object.freeze({
   STORE_KEYS_MANAGE: 'storeKeys:manage',
   API_KEYS_READ: 'apiKeys:read',
   API_KEYS_MANAGE: 'apiKeys:manage',
+  INTEGRATION_KEYS_READ: 'integrationKeys:read',
   TOBACCOS_READ: 'tobaccos:read',
   TOBACCOS_IMPORT: 'tobaccos:import',
   TOBACCOS_SYNC: 'tobaccos:sync',

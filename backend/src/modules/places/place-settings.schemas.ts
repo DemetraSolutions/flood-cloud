@@ -47,6 +47,7 @@ function wholeSchema(name: WholeName): Schema<unknown> {
           electronic: boolean(),
           cheque: boolean(),
           tickets: boolean(),
+          specificPayment: boolean(),
           electronicInvoiceMode: emptyAsNull(nullable(string({ max: 4, pattern: /^MP(?:0[1-9]|1\d|2[0-3])$/ }))),
         }),
         { max: MAX_PAYMENT_TYPES },

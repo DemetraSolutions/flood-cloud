@@ -18,7 +18,7 @@ export function fakeFeatureFlags(
   return { ...flags, ...overrides };
 }
 
-/** The seven integrations, all off and without a key. */
+/** The six integrations, all off and without a key. */
 export function fakeIntegrations(
   overrides: Partial<Record<IntegrationProvider, Integration>> = {},
 ): Record<IntegrationProvider, Integration> {

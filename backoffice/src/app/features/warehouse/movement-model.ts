@@ -105,12 +105,25 @@ export function lineValue(line: LineModel): number | null {
 }
 
 /**
- * The totals of the lines: the quantity (what is typed) and the value (what has a price).
+ * The value of a line with the tax added: the value of the line increased by its tax rate (none typed is no tax).
+ *
+ * @param line The line.
+ * @returns The value; `null` while the quantity or the price is missing.
+ */
+export function lineValueWithTax(line: LineModel): number | null {
+  const quantity = parseDecimal(line.quantity);
+  const price = discountedPrice(line);
+  return quantity === null || price === null ? null : quantity * price * (1 + (parseDecimal(line.tax) ?? 0) / 100);
+}
+
+/**
+ * The totals of the lines: the quantity (what is typed), the value (what has a price) and the value with the tax added.
  *
  * @param lines The lines.
  */
-export function totals(lines: readonly LineModel[]): { readonly quantity: number; readonly value: number } {
+export function totals(lines: readonly LineModel[]): { readonly quantity: number; readonly value: number; readonly valueWithTax: number } {
   return {
+    valueWithTax: Math.round(lines.reduce((sum, line) => sum + (lineValueWithTax(line) ?? 0), 0) * 100) / 100,
     quantity: Math.round(lines.reduce((sum, line) => sum + (parseDecimal(line.quantity) ?? 0), 0) * 1e6) / 1e6,
     value: Math.round(lines.reduce((sum, line) => sum + (lineValue(line) ?? 0), 0) * 100) / 100,
   };

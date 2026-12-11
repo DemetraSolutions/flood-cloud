@@ -75,7 +75,7 @@ describe('POST /v1/groups/{groupId}/places', () => {
       assert.ok(block in document, block);
     }
     assert.deepEqual([document['platform'], document['server'], document['connectorAddress']], [{ sentry: false }, { ip: null }, '']);
-    assert.ok((document['ordering'] as Document)['numberFontSize'] === '2-1' && !('notesFontSize' in (document['ordering'] as Document)));
+    assert.ok((document['ordering'] as Document)['numberFontSize'] === '2-1' && (document['ordering'] as Document)['notesFontSize'] === '1-1');
     const receipt = document['receipt'] as Document;
     assert.deepEqual([receipt['noFiscalTaxes'], receipt['noFiscalTaxesTotal']], [false, false]);
     assert.ok(receipt['invoiceQt'] instanceof Int32 && receipt['invoiceQt'].value === 1);

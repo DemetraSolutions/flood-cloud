@@ -924,6 +924,10 @@ const GROUP_SETTINGS_KEYWORDS: Readonly<Record<string, readonly string[]>> = {
     'dojo',
     'aruba',
     'chiavi dei provider',
+    'chiave integrazione',
+    'mostra chiave',
+    'rigenerare chiave',
+    'copiare la chiave',
   ],
   'public-api': [
     'api key',
@@ -1091,7 +1095,7 @@ const CREATE_PAGES: SearchEntry[] = [
     'WAREHOUSE.NEW.ACTION',
     group('warehouse/movements/new'),
     withWrite(inGroup('warehouse:read', { feature: 'warehouse' }), 'warehouse:write'),
-    ['nuovo movimento di magazzino', 'registrare un carico', 'fare uno scarico', 'rettifica di giacenza', 'trasferire merce', 'registrare una produzione'],
+    ['nuovo movimento di magazzino', 'registrare un carico', 'fare uno scarico', 'rettifica di giacenza', 'trasferire merce', 'registrare una produzione', 'valore totale iva inclusa', 'giacenza e costi del prodotto nel movimento'],
     'MENU.WAREHOUSE',
   ),
   make(
@@ -1791,12 +1795,15 @@ const PRODUCT_TAB_KEYWORDS: Readonly<Record<string, readonly string[]>> = {
     'quantità in magazzino',
     'disponibilità a magazzino',
     'scorta minima',
+    'ultimo fornitore',
+    'ultimo costo',
+    'costo medio ponderato',
   ],
   attributes: ['allergeni', 'caratteristiche del prodotto', 'attributi del prodotto'],
   composition: ['distinta base', 'ingredienti', 'menu composto', 'componenti', 'ricetta'],
   media: ['foto del prodotto', 'immagine', 'galleria', 'caricare una foto'],
   margin: ['costo del prodotto', 'margine', 'quanto guadagno sul prodotto', 'prezzo di acquisto'],
-  suppliers: ['fornitori del prodotto', 'da chi lo compro', 'codice fornitore'],
+  suppliers: ['fornitori del prodotto', 'da chi lo compro', 'codice fornitore', 'miglior fornitore', 'miglior costo', 'fornitore più economico'],
   shipping: ['dimensioni', 'peso', 'misure per la spedizione', 'ecommerce spedizione'],
 };
 const PRODUCT_TAB_ENTRIES: SearchEntry[] = PRODUCT_SECTIONS.filter((id) => id !== 'general').map(
@@ -2085,6 +2092,7 @@ const PLACE_SETTINGS_KEYWORDS: Readonly<Record<string, readonly string[]>> = {
     'intestazione dello scontrino',
     'logo sullo scontrino',
     'stampante',
+    'grandezza del carattere delle note della comanda',
   ],
   other: ['annullo scontrini', 'altre opzioni', 'annullamento ricevute'],
   payments: [
@@ -2093,6 +2101,8 @@ const PLACE_SETTINGS_KEYWORDS: Readonly<Record<string, readonly string[]>> = {
     'pos del negozio',
     'satispay',
     'dojo',
+    'pagamento specifico',
+    'prepagata automatica',
   ],
 };
 const PLACE_SETTINGS_ENTRIES: SearchEntry[] = SETTINGS_ENTRIES.map((entry) =>
@@ -2160,7 +2170,7 @@ const DOCUMENT_ENTRIES: SearchEntry[] = [
     'DOCUMENTS.KIND.INVOICE.NEW',
     group('documents/invoices/new'),
     DOCUMENTS_WRITE,
-    ['emettere una fattura', 'fare una fattura', 'creare una fattura', 'fattura riepilogativa', 'fattura differita'],
+    ['emettere una fattura', 'fare una fattura', 'creare una fattura', 'fattura riepilogativa', 'fattura differita', 'listino della fattura', 'fattura a privato o azienda'],
     'MENU.DOCUMENTS',
   ),
   create(
@@ -2176,7 +2186,7 @@ const DOCUMENT_ENTRIES: SearchEntry[] = [
     'DOCUMENTS.KIND.DELIVERY.NEW',
     group('documents/delivery-notes/new'),
     DOCUMENTS_WRITE,
-    ['emettere un ddt', 'fare un ddt', 'creare una bolla', 'documento di trasporto nuovo'],
+    ['emettere un ddt', 'fare un ddt', 'creare una bolla', 'documento di trasporto nuovo', 'vettore del ddt', 'indirizzo di resa', 'data di ritiro della merce', 'codice eori', 'unità di misura del peso'],
     'MENU.DOCUMENTS',
   ),
   create(

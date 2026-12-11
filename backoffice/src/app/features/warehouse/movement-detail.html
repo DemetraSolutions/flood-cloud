@@ -164,6 +164,12 @@
           <dt>{{ 'WAREHOUSE.DETAIL.TOTAL_VALUE' | t }}</dt>
           <dd class="grand">{{ totalValueText() }}</dd>
         </div>
+        @if (totalValueWithTaxText(); as withTax) {
+          <div>
+            <dt>{{ 'WAREHOUSE.DETAIL.TOTAL_VALUE_WITH_TAX' | t }}</dt>
+            <dd class="grand">{{ withTax }}</dd>
+          </div>
+        }
       </dl>
     </section>
 

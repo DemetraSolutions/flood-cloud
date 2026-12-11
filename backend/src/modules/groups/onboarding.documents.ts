@@ -3,6 +3,7 @@ import { ObjectId } from 'mongodb';
 import type { Document } from 'mongodb';
 import { FEATURES } from './features.ts';
 import type { Feature } from './features.ts';
+import { INERT_GROUP_INTEGRATION, INERT_INTEGRATION_KEY } from '../../shared/legacy-write/inert-integration.ts';
 import { PROVIDERS } from './group.types.ts';
 
 /** The tax rate of a new group, as the form chose it: a percentage and the fiscal department of the cash register it is sold under. */
@@ -62,7 +63,7 @@ export function legacyTax(tax: NewTax): Document {
 
 /**
  * The document of a new group in the format of the legacy (`groups/generate`, `doc/Tasks.md` area 8): every key the readers of the legacy and the POS use without a guard.
- * Every feature is present (`cash` and `productsVariants` on, the others as the form chose), `settings.integrations` has the seven providers off with no key, and the group has one default price list,
+ * Every feature is present (`cash` and `productsVariants` on, the others as the form chose), `settings.integrations` has the six providers (and the inert placeholder of the legacy POS) off with no key, and the group has one default price list,
  * the currency EUR, the unit `pz`, the three standard warehouse rules, the tax rates, the rules of the fidelity cards for EUR and no fidelity data. `type` is `null` (the type of customer is a
  * preset of the form and is not stored), `plan` and `expirationDate` are not written (they belong to the place, D-13), and `places` starts empty (the creation of the place recalculates it).
  *
@@ -76,7 +77,8 @@ export function newGroupDocument(input: NewGroupInput): Document {
     settings[feature] = input.features[feature] ?? DEFAULT_FEATURES.has(feature);
   }
   settings['stats'] = { openingTime: null };
-  settings['integrations'] = Object.fromEntries(PROVIDERS.map((provider) => [provider, { status: false, apiKey: null }]));
+  // The legacy POS reads the inert integration without a guard: a new group has it switched off (see `inert-integration.ts`).
+  settings['integrations'] = { [INERT_INTEGRATION_KEY]: { ...INERT_GROUP_INTEGRATION }, ...Object.fromEntries(PROVIDERS.map((provider) => [provider, { status: false, apiKey: null }])) };
   return {
     _id: input.id,
     name: input.name,

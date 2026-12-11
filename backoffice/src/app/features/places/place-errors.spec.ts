@@ -51,14 +51,14 @@ describe('resolvePlaceField', () => {
   });
 
   it('finds the typed value of a credential, also when the key has dots', () => {
-    expect(resolvePlaceField(root, 'integrations.easyappear.appToken')).toBe(
-      root.integrations.secrets['easyappear.appToken'].value,
+    expect(resolvePlaceField(root, 'integrations.leggimenu.apiKey')).toBe(
+      root.integrations.secrets['leggimenu.apiKey'].value,
     );
     expect(resolvePlaceField(root, 'integrations.floodPay.stripe.privateKey')).toBe(
       root.integrations.secrets['floodPay.stripe.privateKey'].value,
     );
-    expect(resolvePlaceField(root, 'integrations.easyappear.status')).toBe(
-      root.integrations.f['easyappear.status'],
+    expect(resolvePlaceField(root, 'integrations.leggimenu.status')).toBe(
+      root.integrations.f['leggimenu.status'],
     );
     expect(resolvePlaceField(root, 'dealerSettings.serverIp')).toBe(
       root.dealerSettings.f['serverIp'],

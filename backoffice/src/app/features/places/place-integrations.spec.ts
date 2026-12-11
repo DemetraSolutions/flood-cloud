@@ -18,7 +18,7 @@ const STRIPE_WEBHOOK = f('FLOOD_PAY.STRIPE.WEBHOOK_PRIVATE_KEY');
 const DOJO = f('DOJO.API_KEY');
 const SATISPAY_KEY = f('SATISPAY.KEY_ID');
 const QODEUP = f('QODEUP.API_KEY');
-const APP_TOKEN = f('EASYAPPEAR.APP_TOKEN');
+const LEGGIMENU_KEY = f('LEGGIMENU.API_KEY');
 const SWITCH = f('DOJO.STATUS');
 const CHANGE = 'PLACES.CREDENTIAL.CHANGE';
 const SET_NEW = 'PLACES.CREDENTIAL.SET_NEW';
@@ -43,7 +43,7 @@ function withCredentials() {
     'floodPay.stripe.privateKeySet',
     'floodPay.stripe.webhookPrivateKeySet',
     'satispay.keyIdSet',
-    'easyappear.appTokenSet',
+    'leggimenu.apiKeySet',
   ]) {
     block = withValue(block, key, true);
   }
@@ -230,10 +230,10 @@ describe('PlaceIntegrations', () => {
       place: withCredentials(),
       profile: { role: 'CA', groupId: GROUP },
     });
-    expect(buttonsOf(view, APP_TOKEN)).toEqual([CHANGE, REMOVE]);
-    await press(view, APP_TOKEN, CHANGE);
-    await typeSecret(view, APP_TOKEN, 'token');
-    await savePatch(view, sentBlock({ easyappear: { appToken: 'token' } }));
+    expect(buttonsOf(view, LEGGIMENU_KEY)).toEqual([CHANGE, REMOVE]);
+    await press(view, LEGGIMENU_KEY, CHANGE);
+    await typeSecret(view, LEGGIMENU_KEY, 'token');
+    await savePatch(view, sentBlock({ leggimenu: { apiKey: 'token' } }));
   });
 
   it.each(['PSA', 'D'] as const)('lets a %s switch the integrations on', async (role) => {
@@ -277,7 +277,7 @@ describe('PlaceIntegrations', () => {
     expect(view.control(SWITCH).disabled).toBe(true);
     expect(view.button('COMMON.SAVE')).toBeUndefined();
     expect(buttonsOf(view, DOJO)).toEqual([]);
-    expect(buttonsOf(view, APP_TOKEN)).toEqual([]);
+    expect(buttonsOf(view, LEGGIMENU_KEY)).toEqual([]);
     expect(stateOf(view, DOJO)).toBe('PLACES.CREDENTIAL.SET');
   });
 

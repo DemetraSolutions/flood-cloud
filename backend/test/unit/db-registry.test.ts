@@ -9,6 +9,7 @@ import { CHECKOUT_KEYS } from '../../src/modules/store-table-states/store-table-
 import { SESSIONS_INDEXES } from '../../src/db/sessions-schema.ts';
 import { DEALERS_INDEXES } from '../../src/db/dealers-schema.ts';
 import type { CollectionRegistry } from '../../src/db/collections.ts';
+import { INERT_CATALOG_INTEGRATION_PATH } from '../../src/shared/legacy-write/inert-integration.ts';
 
 const SRC = fileURLToPath(new URL('../../src', import.meta.url));
 
@@ -56,7 +57,7 @@ describe('collection registry', () => {
       assert.ok(COLLECTIONS.group.products_categories.ownedFields.includes(tree), tree);
     }
     // The containers are owned leaf by leaf, `medias` below its images, `trash` never.
-    for (const field of ['integrations', 'roomsSettings', 'availability', 'tgm', 'trash', 'integrations.easyAppear']) {
+    for (const field of ['integrations', 'roomsSettings', 'availability', 'tgm', 'trash', INERT_CATALOG_INTEGRATION_PATH]) {
       assert.equal(COLLECTIONS.group.products_categories.ownedFields.includes(field), false, field);
     }
     assert.deepEqual([...COLLECTIONS.group.products_attributes.ownedFields].sort(), ['attributes', 'insertDate', 'name', 'updateDate']);

@@ -30,6 +30,8 @@ import { PrizeCatalogueEditor } from './prize-catalogue-editor';
       let-cancel="cancel"
     >
       <fc-prize-catalogue-editor
+        [groupId]="groupId()"
+        [canUpload]="canUpload()"
         [item]="item"
         [error]="error"
         [busy]="busy"
@@ -47,6 +49,11 @@ export class PrizeCataloguesPage {
   readonly groupId = input.required<string>();
 
   protected readonly canWrite = computed(() => this.session.can('fidelity:update'));
+  /** Company and store administrators pick the image of a prize from the library and cannot upload one, as in the products. */
+  protected readonly canUpload = computed(() => {
+    const role = this.session.me()?.role;
+    return role !== 'CA' && role !== 'PA';
+  });
   protected readonly max = MAX_PRIZE_CATALOGUES;
   protected readonly idOf = (row: PrizeCatalogue): string => row.id;
   protected readonly nameOf = (row: PrizeCatalogue): string => row.name;

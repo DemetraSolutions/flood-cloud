@@ -15,6 +15,9 @@
     }
     <fieldset>
       <legend>{{ 'GROUP_SETTINGS.INTEGRATIONS.LEGEND' | t }}</legend>
+      @if (state.canManage()) {
+        <p class="note">{{ 'GROUP_SETTINGS.INTEGRATIONS.AUTO_KEY_HELP' | t }}</p>
+      }
       <ul>
         @for (provider of providers; track provider) {
           <li>
@@ -35,6 +38,18 @@
                 }}</fc-status-badge>
               }
               @if (state.canManage()) {
+                @if (keySet(provider)) {
+                  <button
+                    fc-button
+                    variant="secondary"
+                    [attr.aria-label]="
+                      actionLabel('GROUP_SETTINGS.INTEGRATIONS.SHOW_KEY_LABEL', provider)
+                    "
+                    (click)="showKey(provider)"
+                  >
+                    {{ 'GROUP_SETTINGS.INTEGRATIONS.SHOW_KEY' | t }}
+                  </button>
+                }
                 <button
                   fc-button
                   variant="secondary"
@@ -46,16 +61,29 @@
                   {{ 'GROUP_SETTINGS.INTEGRATIONS.SET_KEY' | t }}
                 </button>
                 @if (keySet(provider)) {
-                  <button
-                    fc-button
-                    variant="ghost"
-                    [attr.aria-label]="
-                      actionLabel('GROUP_SETTINGS.INTEGRATIONS.REMOVE_KEY_LABEL', provider)
-                    "
-                    (click)="askRemove(provider)"
-                  >
-                    {{ 'GROUP_SETTINGS.INTEGRATIONS.REMOVE_KEY' | t }}
-                  </button>
+                  @if (regenerates(provider)) {
+                    <button
+                      fc-button
+                      variant="ghost"
+                      [attr.aria-label]="
+                        actionLabel('GROUP_SETTINGS.INTEGRATIONS.REGENERATE_KEY_LABEL', provider)
+                      "
+                      (click)="askRemove(provider)"
+                    >
+                      {{ 'GROUP_SETTINGS.INTEGRATIONS.REGENERATE_KEY' | t }}
+                    </button>
+                  } @else {
+                    <button
+                      fc-button
+                      variant="ghost"
+                      [attr.aria-label]="
+                        actionLabel('GROUP_SETTINGS.INTEGRATIONS.REMOVE_KEY_LABEL', provider)
+                      "
+                      (click)="askRemove(provider)"
+                    >
+                      {{ 'GROUP_SETTINGS.INTEGRATIONS.REMOVE_KEY' | t }}
+                    </button>
+                  }
                 }
               }
             </div>
@@ -101,14 +129,67 @@
     </button>
   </fc-dialog>
 
+  <fc-dialog
+    [heading]="'GROUP_SETTINGS.INTEGRATIONS.REVEAL_TITLE' | t"
+    [open]="revealOpen()"
+    (openChange)="revealOpen.set($event)"
+    (closed)="forgetKey()"
+  >
+    @if (revealProvider(); as shown) {
+      <p>{{ actionLabel('GROUP_SETTINGS.INTEGRATIONS.REVEAL_INTRO', shown) }}</p>
+    }
+    @if (revealLoading()) {
+      <p role="status">{{ 'COMMON.LOADING' | t }}</p>
+    } @else if (revealFailure(); as message) {
+      <fc-form-error [message]="message" />
+    } @else if (revealValue(); as value) {
+      <fc-text-field
+        autocomplete="off"
+        autocapitalize="none"
+        spellcheck="false"
+        [readonly]="true"
+        [label]="'GROUP_SETTINGS.INTEGRATIONS.KEY' | t"
+        [value]="value"
+      />
+    }
+    <p class="status" role="status" aria-live="polite">{{ revealAnnouncement() }}</p>
+    <button
+      fcDialogActions
+      fc-button
+      variant="secondary"
+      [disabled]="revealValue() === null"
+      (click)="copyKey()"
+    >
+      {{ 'GROUP_SETTINGS.INTEGRATIONS.REVEAL_COPY' | t }}
+    </button>
+    <button fcDialogActions fc-button (click)="revealOpen.set(false)">
+      {{ 'COMMON.CLOSE' | t }}
+    </button>
+  </fc-dialog>
+
   <fc-confirm-dialog
-    [heading]="'GROUP_SETTINGS.INTEGRATIONS.REMOVE_TITLE' | t"
+    [heading]="
+      (removeRegenerates()
+        ? 'GROUP_SETTINGS.INTEGRATIONS.REGENERATE_TITLE'
+        : 'GROUP_SETTINGS.INTEGRATIONS.REMOVE_TITLE'
+      ) | t
+    "
     [message]="
       removeProvider() === null
         ? ''
-        : actionLabel('GROUP_SETTINGS.INTEGRATIONS.REMOVE_CONFIRM', removeProvider()!)
+        : actionLabel(
+            removeRegenerates()
+              ? 'GROUP_SETTINGS.INTEGRATIONS.REGENERATE_CONFIRM'
+              : 'GROUP_SETTINGS.INTEGRATIONS.REMOVE_CONFIRM',
+            removeProvider()!
+          )
     "
-    [confirmLabel]="'GROUP_SETTINGS.INTEGRATIONS.REMOVE_KEY' | t"
+    [confirmLabel]="
+      (removeRegenerates()
+        ? 'GROUP_SETTINGS.INTEGRATIONS.REGENERATE_KEY'
+        : 'GROUP_SETTINGS.INTEGRATIONS.REMOVE_KEY'
+      ) | t
+    "
     [danger]="true"
     [busy]="busy()"
     [open]="removeOpen()"

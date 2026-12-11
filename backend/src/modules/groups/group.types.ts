@@ -8,7 +8,7 @@ import type { WarehouseRule } from './catalogs/warehouse-rules.ts';
 import type { FeatureFlags } from './features.ts';
 
 /** The integration providers a group can switch on. A provider found in a document and not in this list is kept in the database and never shown. */
-export const PROVIDERS = Object.freeze(['easyappear', 'yellgo', 'leggimenu', 'plateform', 'cooperto', 'qodeup', 'statmanager'] as const);
+export const PROVIDERS = Object.freeze(['yellgo', 'leggimenu', 'plateform', 'cooperto', 'qodeup', 'statmanager'] as const);
 
 /** An integration provider of a group. */
 export type Provider = (typeof PROVIDERS)[number];
@@ -137,6 +137,12 @@ export interface GroupAnomaly {
   readonly field: string;
 }
 
+/** What `GET /v1/groups/{groupId}/integrations/{provider}/key` returns: the key in clear, or `null` when the integration has none (or a stored value that is not a valid key). */
+export interface IntegrationKeyResponse {
+  readonly provider: Provider;
+  readonly apiKey: string | null;
+}
+
 /** A group with the problems of its stored document, to be logged by the caller. */
 export interface MappedGroup {
   readonly group: Group;
@@ -197,6 +203,21 @@ export interface GroupChanges {
 /** An update of a legacy group document: `$set` of owned fields only. */
 export interface LegacyGroupUpdate {
   readonly $set: Readonly<Record<string, unknown>>;
+  /**
+   * Owned paths that must still hold no key (absent, `null`, empty or not a text) for the update to apply: the integration keys the server generated are written only if nobody wrote one since
+   * the group was read, so two concurrent requests never leave two different keys behind.
+   */
+  readonly requireAbsent?: readonly string[];
+  /**
+   * Owned key paths that must still hold a key (a non-empty text) for the update to apply: an integration switched on without generating a key relies on the key it had when the group was read, so a
+   * request that removes it meanwhile never leaves an integration on without a key.
+   */
+  readonly requirePresent?: readonly string[];
+  /**
+   * Owned status paths that must not be on (`true`) for the update to apply: a key removed from an integration that is off, without generating another, relies on the integration still being off, so a request that
+   * switches it on meanwhile never leaves an integration on without a key.
+   */
+  readonly requireOff?: readonly string[];
   /** Owned fields to remove (`trashDate` when the group is restored). */
   readonly $unset?: Readonly<Record<string, ''>>;
 }

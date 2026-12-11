@@ -3,11 +3,13 @@ import { GROUPS_OWNED_FIELDS } from '../../db/collections.ts';
 import type { Databases } from '../../db/databases.ts';
 import { LIST_MAX_TIME_MS } from '../../shared/http/list.ts';
 import type { PublicApiLimits } from '../../shared/security/public-api-limits.ts';
-import { API_KEY_SET_PROJECTION, BUILT_IN_PUBLIC_API_LIMITS, GROUP_PROJECTION, fromLegacy } from './group.mapper.ts';
-import type { LegacyGroupDocument, LegacyGroupUpdate, MappedGroup } from './group.types.ts';
+import { API_KEY_SET_PROJECTION, BUILT_IN_PUBLIC_API_LIMITS, GROUP_PROJECTION, fromLegacy, readIntegrationKey } from './group.mapper.ts';
+import { PROVIDERS } from './group.types.ts';
+import type { LegacyGroupDocument, LegacyGroupUpdate, MappedGroup, Provider } from './group.types.ts';
 
 /** The result of {@link ManagedGroupsRepository.updateOwned}. */
-export type GroupUpdateOutcome = 'updated' | 'notFound' | 'malformed';
+/** `raced`: a guard of the keys of the update (written only if absent, still present, still off) no longer holds because of a request made since the group was read (nothing was changed). */
+export type GroupUpdateOutcome = 'updated' | 'notFound' | 'malformed' | 'raced';
 
 /** Reads and updates the shared legacy `common.groups` collection, translating it to the domain model. The state used to authorize access lives in the scope repositories. */
 export interface ManagedGroupsRepository {
@@ -25,10 +27,21 @@ export interface ManagedGroupsRepository {
    *
    * @param id Id of the group.
    * @param update `$set` update.
-   * @returns `updated`, `notFound` when the group does not exist, `malformed` when a container of the document is not an object.
+   * Paths in `update.requireAbsent` are added to the filter as "no key stored there": the generated integration keys are thereby written by the first request only, in the same atomic update as the rest.
+   * Paths in `update.requirePresent` must hold a key and paths in `update.requireOff` must not be on: an integration is thereby never left on without a key by two concurrent requests.
+   *
+   * @returns `updated`, `notFound` when the group does not exist, `malformed` when a container of the document is not an object, `raced` when a guard of the keys (written only if absent, still present, still off) no longer holds.
    * @throws {Error} If the update contains a field outside the owned fields.
    */
   updateOwned(id: ObjectId, update: LegacyGroupUpdate): Promise<GroupUpdateOutcome>;
+  /**
+   * Reads the key of one integration of a group, in clear, with a projection on that single field: the only read of a key in the backend, behind a permission of its own.
+   *
+   * @param id Id of the group.
+   * @param provider The integration.
+   * @returns The key, `null` when the integration has no valid key; `undefined` when the group does not exist.
+   */
+  findIntegrationKey(id: ObjectId, provider: Provider): Promise<string | null | undefined>;
 }
 
 /** The containers a dotted path is written into: `a.b.c` needs `a` and `a.b`. */
@@ -62,24 +75,39 @@ export function createManagedGroupsRepository(databases: Databases, publicApiDef
     },
 
     updateOwned: async (id, update) => {
-      const operators = Object.keys(update).filter((key) => key !== '$set' && key !== '$unset');
+      const operators = Object.keys(update).filter((key) => key !== '$set' && key !== '$unset' && key !== 'requireAbsent' && key !== 'requirePresent' && key !== 'requireOff');
       if (operators.length > 0) {
         throw new Error('Refusing an update with operators other than $set');
       }
       const fields = [...Object.keys(update.$set), ...Object.keys(update.$unset ?? {})];
-      const foreign = fields.filter((field) => !owned.has(field));
+      const foreign = [...fields, ...(update.requireAbsent ?? []), ...(update.requirePresent ?? []), ...(update.requireOff ?? [])].filter((field) => !owned.has(field));
       if (foreign.length > 0) {
         throw new Error(`Refusing to write fields the backend does not own: ${foreign.join(', ')}`);
       }
       const intact: Filter<Document>[] = containersOf(fields).map((path) => ({ $or: [{ [path]: { $exists: false } }, { [path]: { $type: 'object' } }] }));
-      const result = await groups().updateOne(
-        { _id: id, ...(intact.length === 0 ? {} : { $and: intact }) },
-        { $set: { ...update.$set }, ...(update.$unset === undefined ? {} : { $unset: { ...update.$unset } }) },
-      );
+      // A key is "absent" when it is not a non-empty text: the same rule that decides `apiKeySet`.
+      const absent: Filter<Document>[] = (update.requireAbsent ?? []).map((path) => ({ [path]: { $not: { $type: 'string', $ne: '' } } }));
+      const present: Filter<Document>[] = (update.requirePresent ?? []).map((path) => ({ [path]: { $type: 'string', $ne: '' } }));
+      const off: Filter<Document>[] = (update.requireOff ?? []).map((path) => ({ [path]: { $ne: true } }));
+      const guards = [...absent, ...present, ...off];
+      const only = (conditions: Filter<Document>[]): Filter<Document> => (conditions.length === 0 ? { _id: id } : { _id: id, $and: conditions });
+      const result = await groups().updateOne(only([...intact, ...guards]), { $set: { ...update.$set }, ...(update.$unset === undefined ? {} : { $unset: { ...update.$unset } }) });
       if (result.matchedCount === 1) {
         return 'updated';
       }
-      return (await groups().countDocuments({ _id: id }, { limit: 1 })) === 0 ? 'notFound' : 'malformed';
+      if ((await groups().countDocuments({ _id: id }, { limit: 1 })) === 0) {
+        return 'notFound';
+      }
+      // The containers are fine and the group exists: the update was refused only by the guard of a key written meanwhile.
+      return guards.length > 0 && (await groups().countDocuments(only(intact), { limit: 1 })) === 1 ? 'raced' : 'malformed';
+    },
+
+    findIntegrationKey: async (id, provider) => {
+      if (!(PROVIDERS as readonly string[]).includes(provider)) {
+        throw new Error(`Refusing to read the key of "${provider}": not in the list of providers`);
+      }
+      const document = await groups().findOne({ _id: id }, { projection: { _id: 0, [`settings.integrations.${provider}.apiKey`]: 1 }, maxTimeMS: LIST_MAX_TIME_MS });
+      return document === null ? undefined : readIntegrationKey(document, provider);
     },
   };
 }

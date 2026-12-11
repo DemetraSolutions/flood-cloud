@@ -21,6 +21,7 @@ import { memoryLogger } from '../helpers/app.ts';
 import { fixtureId } from '../helpers/legacy-fixtures.ts';
 import { principalOf } from '../helpers/principal.ts';
 import { legacyFullProduct, legacyPrice, placeEntry } from '../helpers/products.ts';
+import { INERT_CATALOG_INTEGRATION_FLAG, INERT_CATALOG_INTEGRATION_PATH, INERT_INTEGRATION_KEY } from '../../src/shared/legacy-write/inert-integration.ts';
 
 const groupId = fixtureId('group', 1);
 const own = fixtureId('place', 1);
@@ -73,7 +74,7 @@ describe('the documents of the products', () => {
   it('copies a product without what must not be copied, whatever the stock and the names look like', () => {
     const id = new ObjectId();
     const copy = duplicateProduct(legacyFullProduct({ quantity: 'no', name: 'text', integrations: undefined }), id, new Date(5));
-    assert.deepEqual([copy['quantity'], copy['name'], copy['integrations']], [{}, {}, { floodOrders: false, easyappear: false, yellgo: false, leggimenu: false }]);
+    assert.deepEqual([copy['quantity'], copy['name'], copy['integrations']], [{}, {}, { floodOrders: false, [INERT_INTEGRATION_KEY]: INERT_CATALOG_INTEGRATION_FLAG, yellgo: false, leggimenu: false }]);
     const stocked = duplicateProduct(legacyFullProduct({ quantity: { __a: { __b: { value: 4 }, __c: 5 }, __d: 'x' } }), id, new Date(5));
     assert.deepEqual(stocked['quantity'], { __a: { __b: { value: 0, min: null, max: null, location: null } } });
     const blank = blankProduct({ id, type: 'service', isModifier: true, now: new Date(7) });
@@ -201,7 +202,7 @@ describe('the planner of the writes, with collaborators that fail in the ways a 
     const before = productVersion(document, key);
     assert.equal(productVersion({ ...document, quantity: { __a: { __b: { value: 99, min: 2 } } }, lastAveragePrice: { total: { lastPrice: 9 } }, tags: ['x'] }, key), before);
     assert.notEqual(productVersion({ ...document, quantity: { __a: { __b: { value: 1, min: 3 } } } }, key), before);
-    assert.ok(!PRODUCTS_OWNED_FIELDS.includes('integrations.easyappear') === false);
+    assert.ok(!PRODUCTS_OWNED_FIELDS.includes(INERT_CATALOG_INTEGRATION_PATH));
     assert.equal(productVersion({ ...document, quantity: 'junk' }, key).length, 43);
     assert.equal(productVersion({ ...document, quantity: { x: 5, __a: [] } }, key).length, 43);
   });
@@ -314,7 +315,7 @@ describe('the last barrier of the writes to the products', () => {
     const repository = createProductsRepository({} as never);
     const id = new ObjectId();
     const place = `quantity.__${hex(own)}`;
-    for (const path of ['quantity', 'quantity.__a', place, `${place}.__${'a'.repeat(24)}`, `${place}.__${'a'.repeat(24)}.value`, 'lastAveragePrice', 'lastAveragePrice.total.lastPrice', 'tags', 'parentId', 'integrations.easyappear']) {
+    for (const path of ['quantity', 'quantity.__a', place, `${place}.__${'a'.repeat(24)}`, `${place}.__${'a'.repeat(24)}.value`, 'lastAveragePrice', 'lastAveragePrice.total.lastPrice', 'tags', 'parentId', INERT_CATALOG_INTEGRATION_PATH]) {
       await assert.rejects(repository.update({} as never, {} as never, id, { set: { [path]: 1 }, unset: {}, updateDate: new Date(), readPlaces: undefined }, undefined), /not an owned field/, path);
       await assert.rejects(repository.update({} as never, {} as never, id, { set: {}, unset: { [path]: '' }, updateDate: new Date(), readPlaces: undefined }, undefined), /not an owned field/, path);
     }

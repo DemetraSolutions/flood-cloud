@@ -51,6 +51,7 @@ export interface PaymentTypeRow {
   electronic: boolean;
   cheque: boolean;
   tickets: boolean;
+  specificPayment: boolean;
   electronicInvoiceMode: string;
 }
 
@@ -822,6 +823,7 @@ export function toModel(record: PlaceRecord | null): PlaceModel {
           electronic: flag(type['electronic']),
           cheque: flag(type['cheque']),
           tickets: flag(type['tickets']),
+          specificPayment: flag(type['specificPayment']),
           electronicInvoiceMode: text(type['electronicInvoiceMode']),
         };
       }),
@@ -1255,6 +1257,7 @@ export function blockBody(
           electronic: row.electronic,
           cheque: row.cheque,
           tickets: row.tickets,
+          specificPayment: row.specificPayment,
           electronicInvoiceMode: orNull(row.electronicInvoiceMode),
         })),
       };

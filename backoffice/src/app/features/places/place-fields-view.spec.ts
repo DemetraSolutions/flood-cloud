@@ -264,7 +264,7 @@ describe('PlaceFieldsView visibility', () => {
 });
 
 describe('PlaceFieldsView credentials', () => {
-  const EASY = 'PLACES.F.INTEGRATIONS.EASYAPPEAR.APP_TOKEN';
+  const EASY = 'PLACES.F.INTEGRATIONS.LEGGIMENU.API_KEY';
   const STRIPE = 'PLACES.F.INTEGRATIONS.FLOOD_PAY.STRIPE.PRIVATE_KEY';
   const credential = (view: Awaited<ReturnType<typeof renderPlace>>, label: string) =>
     view.root.querySelector(`[role="group"][aria-label="${label}"]`) as HTMLElement;
@@ -283,7 +283,7 @@ describe('PlaceFieldsView credentials', () => {
   it('shows whether a credential is set, never its value', async () => {
     const stored = fakePlace();
     const place = fakePlace({
-      integrations: { ...stored.integrations, easyappear: { status: false, appTokenSet: true } },
+      integrations: { ...stored.integrations, leggimenu: { status: false, apiKeySet: true } },
     });
     const view = await renderPlace({ path: 'integrations', place });
     expect(credential(view, EASY).textContent).toContain('PLACES.CREDENTIAL.SET');
@@ -294,7 +294,7 @@ describe('PlaceFieldsView credentials', () => {
   it('sets, clears and keeps a credential, sending it only when typed or cleared', async () => {
     const stored = fakePlace();
     const place = fakePlace({
-      integrations: { ...stored.integrations, easyappear: { status: false, appTokenSet: true } },
+      integrations: { ...stored.integrations, leggimenu: { status: false, apiKeySet: true } },
     });
     const view = await renderPlace({ path: 'integrations', place });
     await press(view, EASY, 'PLACES.CREDENTIAL.CHANGE');
@@ -311,7 +311,7 @@ describe('PlaceFieldsView credentials', () => {
     await view.click('COMMON.SAVE');
     const request = backend().expectOne(PLACE_URL);
     const body = (request.request.body as { integrations: Record<string, any> }).integrations;
-    expect(body['easyappear']).toEqual({ status: false, appToken: null });
+    expect(body['leggimenu']).toEqual({ status: false, apiKey: null });
     expect(body['floodPay'].stripe.privateKey).toBe('sk_test_x');
     expect(body['floodPay'].stripe).not.toHaveProperty('webhookPrivateKey');
     request.flush({ data: place }, { headers: { ETag: '"v2"' } });

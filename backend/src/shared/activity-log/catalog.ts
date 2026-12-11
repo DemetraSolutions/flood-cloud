@@ -39,6 +39,7 @@ export const SECURITY_ACTIONS = Object.freeze([
   'group.reactivated',
   'group.trashed',
   'group.restored',
+  'group.integrationKeyRead',
   'rateLimit.exceeded',
   'rateLimit.sustainedExceeded',
   'request.nonBrowser',
@@ -158,6 +159,8 @@ const SECURITY_METADATA: Readonly<Record<(typeof SECURITY_ACTIONS)[number], read
   'group.reactivated': [],
   'group.trashed': [],
   'group.restored': [],
+  // A PSA or a dealer read, in clear, the key of an integration of a group: which one (`provider`). The key is never in the log, and every read is written before the key is returned. Resource: the group.
+  'group.integrationKeyRead': ['provider'],
   'rateLimit.exceeded': ['bucket'],
   // A user went over the hourly or daily limit on `/v1` (once per user and window): the bucket, the window (`hour` or `day`), the limit and the mode that applied to this user (`report`: the request passed; `enforce`: it was refused).
   'rateLimit.sustainedExceeded': ['bucket', 'window', 'limit', 'mode'],

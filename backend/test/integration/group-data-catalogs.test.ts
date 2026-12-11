@@ -6,6 +6,8 @@ import { addUser } from '../helpers/backoffice.ts';
 import { newHex, openCatalogOffice } from '../helpers/catalogs.ts';
 import type { CatalogOffice } from '../helpers/catalogs.ts';
 import { insertCopies } from '../helpers/mirror.ts';
+import { TEST_CLUSTER } from '../helpers/mongo.ts';
+import { seedImage } from '../helpers/product-catalog.ts';
 import { send } from '../helpers/users.ts';
 
 let t: CatalogOffice;
@@ -90,7 +92,7 @@ describe('/fidelity/prize-catalogues', () => {
     assert.equal(reply.status, 201, JSON.stringify(reply.body));
     const { id, prizes } = reply.body.data;
     assert.match(id, /^[A-Za-z0-9_-]{22}$/);
-    assert.deepEqual(prizes[0], { id: prizes[0].id, enabled: true, name: 'Caffè', description: null, pointsValue: 50, extraPrice: null, redemptionConditions: null, imageSet: false });
+    assert.deepEqual(prizes[0], { id: prizes[0].id, enabled: true, name: 'Caffè', description: null, pointsValue: 50, extraPrice: null, redemptionConditions: null, image: null });
     assert.equal(reply.headers.get('location'), `/v1${t.path(0, `/fidelity/prize-catalogues/${id}`)}`);
     const stored = ((await t.stored(0))['fidelity'] as Document)['prizeCatalogues'] as Document[];
     assert.deepEqual(stored.find((item) => item['id'] === id), {
@@ -111,7 +113,7 @@ describe('/fidelity/prize-catalogues', () => {
     const stored = ((await t.stored(0))['fidelity'] as Document)['prizeCatalogues'] as Document[];
     const withImage = stored.map((item) => (item['id'] === created.id ? { ...item, extra: 1, prizes: (item['prizes'] as Document[]).map((prize) => (prize['id'] === a.id ? { ...prize, medias: { images: { main: { file: 'x' } } }, legacy: true } : prize)) } : item));
     await t.set(0, { 'fidelity.prizeCatalogues': withImage });
-    assert.equal((await call('GET', '/fidelity/prize-catalogues')).body.data.find((item: Document) => item['id'] === created.id).prizes[0].imageSet, true);
+    assert.equal((await call('GET', '/fidelity/prize-catalogues')).body.data.find((item: Document) => item['id'] === created.id).prizes[0].image, null);
     const reply = await call('PATCH', `/fidelity/prize-catalogues/${created.id}`, { name: 'Rinominato', prizes: [{ id: a.id, pointsValue: 10 }, { name: 'C', description: null }] });
     assert.equal(reply.status, 200, JSON.stringify(reply.body));
     const after = (((await t.stored(0))['fidelity'] as Document)['prizeCatalogues'] as Document[]).find((item) => item['id'] === created.id)!;
@@ -119,7 +121,7 @@ describe('/fidelity/prize-catalogues', () => {
     assert.deepEqual((after['prizes'] as Document[])[0], { id: a.id, status: true, name: 'A', description: null, pointsValue: 10, extraPrice: null, redemptionConditions: null, medias: { images: { main: { file: 'x' } } }, legacy: true });
     assert.equal(((after['prizes'] as Document[])[1] as Document)['name'], 'C');
     assert.notEqual(((after['prizes'] as Document[])[1] as Document)['id'], b.id);
-    assert.deepEqual(reply.body.data.prizes.map((prize: Document) => prize['imageSet']), [true, false]);
+    assert.deepEqual(reply.body.data.prizes.map((prize: Document) => prize['image']), [null, null]);
     // Only the catalogue fields: prizes untouched.
     assert.equal((await call('PATCH', `/fidelity/prize-catalogues/${created.id}`, { enabled: false })).body.data.prizes.length, 2);
   });
@@ -132,6 +134,50 @@ describe('/fidelity/prize-catalogues', () => {
     assert.deepEqual(failure(await call('PATCH', url, { prizes: [{ description: 'no name' }] })), invalid(['prizes.0.name', 'required']));
     assert.deepEqual(failure(await call('POST', '/fidelity/prize-catalogues', { name: 'x', prizes: [{ name: 'a', medias: {} }] })), invalid(['prizes.0.medias', 'unknown']));
     assert.deepEqual(failure(await call('POST', '/fidelity/prize-catalogues', { name: 'x', prizes: Array.from({ length: 201 }, () => ({ name: 'a' })) })), invalid(['prizes', 'tooMany']));
+  });
+
+  it('takes the image of a prize from the media library of the group, only with the media feature, and removes it with null', async () => {
+    const files = (index: number) => t.ctx.databases.group(t.group(index).groupId, TEST_CLUSTER).collection('files');
+    const image = await seedImage({ files: files(0) }, t.group(0).groupId);
+    const foreign = await seedImage({ files: files(1) }, t.group(1).groupId);
+    const url = '/fidelity/prize-catalogues';
+    assert.deepEqual(failure(await call('POST', url, { name: 'Senza media', prizes: [{ name: 'A', image: { imageId: image.toHexString() } }] })), invalid(['prizes.0.image', 'notAllowed']));
+    await t.set(0, { 'settings.media': true });
+    assert.deepEqual(failure(await call('POST', url, { name: 'Altro gruppo', prizes: [{ name: 'A' }, { name: 'B', image: { imageId: foreign.toHexString() } }, { name: 'C', image: { imageId: missing } }] })), invalid(['prizes.1.image', 'incorrect'], ['prizes.2.image', 'incorrect']));
+    const created = await call('POST', url, { name: 'Con immagine', prizes: [{ name: 'A', image: { imageId: image.toHexString() } }, { name: 'B', image: { imageId: image.toHexString() } }, { name: 'C' }] });
+    assert.equal(created.status, 201);
+    const { id, prizes } = created.body.data;
+    assert.deepEqual([prizes[0].image._id, prizes[0].image.basename, prizes[1].image._id, prizes[2].image], [image.toHexString(), 'insegna-1a2b3c4d.png', image.toHexString(), null]);
+    const main = (await t.stored(0))['fidelity']['prizeCatalogues'].find((item: Document) => item['id'] === id).prizes[0].medias.images.main as Document;
+    assert.deepEqual([main['_id'], main['type'], main['mmThumb'], main['basename']], [image.toHexString(), 'image', {}, 'insegna-1a2b3c4d.png']);
+    // The same image again, or no image in the request, changes nothing; null removes it (the legacy form is `main: null`).
+    const same = await call('PATCH', `${url}/${id}`, { prizes: [{ id: prizes[0].id, image: { imageId: image.toHexString() } }, { id: prizes[1].id }, { id: prizes[2].id }] });
+    assert.deepEqual(same.body.data.prizes.map((prize: Document) => prize['image'] === null), [false, false, true]);
+    const removed = await call('PATCH', `${url}/${id}`, { prizes: [{ id: prizes[0].id, image: null }, { id: prizes[1].id }, { id: prizes[2].id, image: { imageId: image.toHexString() } }] });
+    assert.deepEqual(removed.body.data.prizes.map((prize: Document) => prize['image'] === null), [true, false, false]);
+    const stored = (await t.stored(0))['fidelity']['prizeCatalogues'].find((item: Document) => item['id'] === id).prizes as Document[];
+    assert.deepEqual([stored[0]!['medias'], (stored[2]!['medias'] as Document)['images']['main']['_id']], [{ images: { main: null } }, image.toHexString()]);
+    // Without the media feature the prizes show no image, and the stored one is kept.
+    await t.set(0, { 'settings.media': false });
+    assert.deepEqual((await call('GET', url)).body.data.find((item: Document) => item['id'] === id).prizes.map((prize: Document) => prize['image']), [null, null, null]);
+    assert.deepEqual((await call('PATCH', `${url}/${id}`, { name: 'Senza media 2' })).body.data.prizes.map((prize: Document) => prize['image']), [null, null, null]);
+    assert.equal(((await t.stored(0))['fidelity']['prizeCatalogues'].find((item: Document) => item['id'] === id).prizes[1].medias.images.main as Document)['_id'], image.toHexString());
+  });
+
+  it('refuses an image of a prize when the service has no media library wired', async () => {
+    const { createCatalogsService } = await import('../../src/modules/groups/catalogs/catalogs.service.ts');
+    const { createCatalogsRepository } = await import('../../src/modules/groups/catalogs/catalogs.repository.ts');
+    const { createReferencesRepository } = await import('../../src/modules/groups/catalogs/references.repository.ts');
+    const { CATALOGS } = await import('../../src/modules/groups/catalogs/registry.ts');
+    const { memoryLogger } = await import('../helpers/app.ts');
+    const { principalOf } = await import('../helpers/principal.ts');
+    const service = createCatalogsService({ catalogs: createCatalogsRepository(t.ctx.databases), references: createReferencesRepository(t.ctx.databases), activityLog: t.office.activity, logger: memoryLogger().logger, newId: () => 'fixed-id', now: () => Date.now() });
+    const access = { groupId: t.group(3).groupId, features: { media: true } } as never;
+    const prizes = CATALOGS.find((catalog) => catalog.name === 'prizeCatalogue')!;
+    await assert.rejects(
+      service.create(principalOf('PSA', { matrix: undefined as never }), access, prizes, { name: 'x', prizes: [{ name: 'a', image: { imageId: missing } }] }, { requestId: 'r', ip: null } as never),
+      (error: Document) => error['code'] === 'VALIDATION_ERROR' && JSON.stringify(error['details']) === JSON.stringify([{ field: 'prizes.0.image', issue: 'incorrect' }]),
+    );
   });
 
   it('accepts a body of a few hundred kilobytes (200 prizes) and refuses one beyond the limit of the route', async () => {

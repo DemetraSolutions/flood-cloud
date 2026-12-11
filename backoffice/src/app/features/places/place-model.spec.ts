@@ -103,6 +103,7 @@ describe('toModel', () => {
       electronic: false,
       cheque: false,
       tickets: false,
+      specificPayment: false,
       electronicInvoiceMode: 'MP01',
     });
     expect(model.tables.tipValues).toEqual([{ type: 'p', value: '10' }]);
@@ -241,6 +242,7 @@ describe('toModel', () => {
         electronic: false,
         cheque: false,
         tickets: false,
+        specificPayment: false,
         electronicInvoiceMode: '',
       },
       {
@@ -250,6 +252,7 @@ describe('toModel', () => {
         electronic: false,
         cheque: false,
         tickets: false,
+        specificPayment: false,
         electronicInvoiceMode: '',
       },
     ]);
@@ -429,6 +432,7 @@ describe('blockBody', () => {
       electronic: false,
       cheque: false,
       tickets: true,
+      specificPayment: false,
       electronicInvoiceMode: '',
     });
     const body = blockBody(model, 'payments', record) as {
@@ -444,6 +448,7 @@ describe('blockBody', () => {
         electronic: false,
         cheque: false,
         tickets: false,
+        specificPayment: false,
         electronicInvoiceMode: 'MP01',
       },
       {
@@ -452,6 +457,7 @@ describe('blockBody', () => {
         electronic: false,
         cheque: false,
         tickets: true,
+        specificPayment: false,
         electronicInvoiceMode: null,
       },
     ]);
@@ -916,17 +922,17 @@ describe('integrations and dealer settings', () => {
     const record = fakePlace({
       integrations: {
         ...base.integrations,
-        easyappear: { status: true, appTokenSet: true },
+        leggimenu: { status: true, apiKeySet: true },
         tsh: { status: false, testMode: true, idSet: false, secretSet: true, propertyId: 'P1' },
         keenon: { status: false, storeId: 'S1' },
       },
     });
     const model = toModel(record);
-    expect(model.integrations.f['easyappear.status']).toBe(true);
+    expect(model.integrations.f['leggimenu.status']).toBe(true);
     expect(model.integrations.f['tsh.propertyId']).toBe('P1');
     expect(model.integrations.f['tsh.testMode']).toBe(true);
-    expect(Object.keys(model.integrations.f)).not.toContain('easyappear.appToken');
-    expect(model.integrations.secrets['easyappear.appToken']).toEqual({
+    expect(Object.keys(model.integrations.f)).not.toContain('leggimenu.apiKey');
+    expect(model.integrations.secrets['leggimenu.apiKey']).toEqual({
       set: true,
       value: '',
       clear: false,
@@ -948,17 +954,17 @@ describe('integrations and dealer settings', () => {
   it('writes only the credentials that were typed or cleared, nested by key', () => {
     const model = modelOf();
     const body = blockBody(model, 'integrations', fakePlace()) as Record<string, any>;
-    expect(body['easyappear']).toEqual({ status: false });
+    expect(body['leggimenu']).toEqual({ status: false });
     expect(body['plateform']).toEqual({ status: false });
-    model.integrations.f['easyappear.status'] = true;
-    model.integrations.secrets['easyappear.appToken'].value = 'tok';
+    model.integrations.f['leggimenu.status'] = true;
+    model.integrations.secrets['leggimenu.apiKey'].value = 'tok';
     model.integrations.secrets['plateform.username'].clear = true;
     model.integrations.secrets['plateform.password'].value = 'ignored';
     model.integrations.secrets['plateform.password'].clear = true;
     model.integrations.secrets['tsh.id'].value = 'id1';
     model.integrations.secrets['tsh.secret'].value = 'sec1';
     const changed = blockBody(model, 'integrations', fakePlace()) as Record<string, any>;
-    expect(changed['easyappear']).toEqual({ status: true, appToken: 'tok' });
+    expect(changed['leggimenu']).toEqual({ status: true, apiKey: 'tok' });
     expect(changed['plateform']).toEqual({ status: false, username: null, password: null });
     expect(changed['tsh']).toMatchObject({ id: 'id1', secret: 'sec1', testMode: false });
     expect(changed['yellgo']).toEqual({ status: false });
@@ -993,9 +999,9 @@ describe('integrations and dealer settings', () => {
 
   it('nests a credential below the key of its switch', () => {
     const model = modelOf();
-    model.integrations.secrets['easyappear.appToken'].value = 't';
+    model.integrations.secrets['leggimenu.apiKey'].value = 't';
     const body = blockBody(model, 'integrations', fakePlace()) as Record<string, any>;
-    expect(body['easyappear'].appToken).toBe('t');
+    expect(body['leggimenu'].apiKey).toBe('t');
   });
 });
 

@@ -287,7 +287,7 @@ export const PRODUCTS_CATEGORIES_OWNED_TREES: readonly string[] = Object.freeze(
 /**
  * Fields of the legacy `products_categories` documents of a group database, the product categories (step C2), this backend writes: whole new documents inserted by
  * `POST /v1/groups/{groupId}/product-categories` in the shape the legacy writes, and `$set`/`$unset` of the fields below from the category routes. The containers `availability`,
- * `integrations`, `roomsSettings` and `tgm` are owned leaf by leaf (`integrations.easyappear` is written, as `false`, only in a new document: the key `easyAppear` some documents have and any other
+ * `integrations`, `roomsSettings` and `tgm` are owned leaf by leaf (the inert placeholder key of the legacy POS is written, as `false`, only in a new document, see `inert-integration.ts`: it, the variants of it some documents have and any other
  * key the legacy or a later release adds stay untouched), `medias` is written only at `medias.images.main|icon|internalFileName|externalUrl` (or, when it is missing or has no `images`, as the smallest container that holds the
  * path: `medias.images` or `medias`, which is why those two are listed), and only the {@link PRODUCTS_CATEGORIES_OWNED_TREES} are owned with everything below them: every other field is owned by exact equality. `trash`, which 22 real documents have and nothing reads, is never read nor written. No index.
  */
@@ -306,7 +306,6 @@ export const PRODUCTS_CATEGORIES_OWNED_FIELDS: readonly string[] = Object.freeze
   'backgroundColor',
   'textColor',
   'integrations.floodOrders',
-  'integrations.easyappear',
   'integrations.yellgo',
   'integrations.leggimenu',
   'roomsSettings.endMeal',
@@ -346,10 +345,10 @@ export const PRODUCTS_STOCK_LEAVES: readonly string[] = Object.freeze(['min', 'm
 
 /**
  * Keys of a legacy `products` document that a new document has and a modification never writes (`quantity` is the empty stock of a new document, of which a modification writes only the {@link PRODUCTS_STOCK_LEAVES} leaves; `lastAveragePrice` is the zeroed cost the legacy writes in an insert and the warehouse then maintains;
- * `tags`, `related` and `parentId` are always empty and nothing reads them; `integrations.easyappear` is written as `false` and never touched again). Apart from `quantity` and `lastAveragePrice`, which are shown but never written as a whole, they are never read, and none of them is part of the
+ * `tags`, `related` and `parentId` are always empty and nothing reads them). Apart from `quantity` and `lastAveragePrice`, which are shown but never written as a whole, they are never read, and none of them is part of the
  * version of a product.
  */
-export const PRODUCTS_INSERT_ONLY_FIELDS: readonly string[] = Object.freeze(['quantity', 'lastAveragePrice', 'tags', 'related', 'parentId', 'integrations.easyappear']);
+export const PRODUCTS_INSERT_ONLY_FIELDS: readonly string[] = Object.freeze(['quantity', 'lastAveragePrice', 'tags', 'related', 'parentId']);
 
 /**
  * Fields of the legacy `products` documents of a group database (step C3) this backend writes: whole new documents inserted by `POST /v1/groups/{groupId}/products` in the shape the legacy writes, and

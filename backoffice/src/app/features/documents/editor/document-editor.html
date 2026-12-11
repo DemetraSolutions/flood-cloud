@@ -117,6 +117,16 @@
               [error]="error(editorForm.documentType)"
             />
           }
+          @if (priceListOptions().length > 0 && !gathers() && creditFrom() === null) {
+            <fc-select
+              [formField]="editorForm.priceListId"
+              [label]="'DOCUMENTS.EDITOR.PRICE_LIST' | t"
+              [hint]="'DOCUMENTS.EDITOR.PRICE_LIST_HINT' | t"
+              [placeholder]="'DOCUMENTS.EDITOR.PRICE_LIST_DEFAULT' | t"
+              [options]="priceListOptions()"
+              [error]="error(editorForm.priceListId)"
+            />
+          }
           @if (editor().orderStatus) {
             <fc-select [formField]="editorForm.orderStatus" [label]="'DOCUMENTS.EDITOR.ORDER_STATUS' | t" [options]="orderStatusOptions()" [error]="error(editorForm.orderStatus)" />
           }
@@ -146,6 +156,15 @@
           } @else {
             <p class="hint">{{ 'DOCUMENTS.EDITOR.CONTACT_NEEDS_PRODUCTS' | t }}</p>
           }
+          @if (rules().counterpart !== 'supplier') {
+            <fc-select
+              [formField]="editorForm.customerType"
+              [label]="'DOCUMENTS.EDITOR.CUSTOMER_TYPE.LABEL' | t"
+              [hint]="'DOCUMENTS.EDITOR.CUSTOMER_TYPE.HINT' | t"
+              [options]="customerTypeOptions()"
+              [error]="error(editorForm.customerType)"
+            />
+          }
         </fieldset>
       }
 
@@ -166,6 +185,9 @@
           [search]="productSearch()"
           [readOnly]="gathers()"
           [currency]="currency()"
+          [loadUnit]="editor().loadUnit && model().useLoadMeasureUnit"
+          [ratios]="ratios()"
+          (loadChange)="changeLoad($event)"
           (add)="addLine()"
           (remove)="removeLine($event)"
           (pick)="pickProduct($event)"

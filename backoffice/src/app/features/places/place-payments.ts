@@ -37,6 +37,11 @@ export class PlacePayments {
     { key: 'cheque', type: 'flag', label: this.i18n.t('PLACES.PAYMENTS.CHEQUE') },
     { key: 'tickets', type: 'flag', label: this.i18n.t('PLACES.PAYMENTS.TICKETS') },
     {
+      key: 'specificPayment',
+      type: 'flag',
+      label: this.i18n.t('PLACES.PAYMENTS.SPECIFIC_PAYMENT'),
+    },
+    {
       key: 'electronicInvoiceMode',
       type: 'select',
       label: this.i18n.t('PLACES.PAYMENTS.INVOICE_MODE'),
@@ -59,6 +64,7 @@ export class PlacePayments {
           electronic: false,
           cheque: false,
           tickets: false,
+          specificPayment: false,
           electronicInvoiceMode: '',
         },
       ],

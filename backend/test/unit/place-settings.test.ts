@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { Double, Int32, ObjectId } from 'mongodb';
 import type { Document } from 'mongodb';
 import { newPlaceDocument } from '../../src/shared/legacy-write/defaults.ts';
+import { INERT_INTEGRATION_KEY } from '../../src/shared/legacy-write/inert-integration.ts';
 import { PLACE_FIELD_KINDS, checkFields } from '../../src/shared/legacy-write/fields.ts';
 import { DEPRECATED_ROOMS_PATHS, SETTING_BLOCKS, SETTING_CONTAINERS, SETTING_FIELDS } from '../../src/shared/legacy-write/place-settings.ts';
 import { valueAt } from '../../src/modules/companies/company.mapper.ts';
@@ -16,7 +17,7 @@ import { fixtureId } from '../helpers/legacy-fixtures.ts';
 const template = (): Document => newPlaceDocument(new ObjectId(), fixtureId('group', 1), { name: 'x', companyId: fixtureId('company', 1) }, new Date());
 
 /** The stored keys of the template that are not settings of a block: the ones of other tabs, of the POS and of the integrations. */
-const NOT_SETTINGS = ['general.priceLists', 'platform.sentry', 'delivery.time', 'roomsSettings.reservation'];
+const NOT_SETTINGS = ['general.priceLists', 'platform.sentry', 'delivery.time', 'roomsSettings.reservation', `integrations.${INERT_INTEGRATION_KEY}`];
 
 function leafPaths(value: unknown, prefix: string, wholes: ReadonlySet<string>): string[] {
   if (typeof value === 'object' && value !== null && !Array.isArray(value) && !(value instanceof ObjectId) && !wholes.has(prefix)) {
@@ -116,9 +117,9 @@ describe('place settings: the codecs read tolerantly', () => {
     assert.deepEqual(read('roomsSettings.tableGroups', { status: true, name: true, autoCreateFirst: false, mergeProductsPrint: true }), { status: true, name: true, autoCreateFirst: false });
     assert.deepEqual(read('roomsSettings.reservation.timeBlocks', [{ weekDays: [1, 'x', new Int32(2)], start: '09:00', end: 5 }, 7]), [{ weekDays: [1, 2], start: '09:00', end: '' }]);
     assert.deepEqual(read('roomsSettings.reservation.timeBlocks', [{ start: '09:00' }]), [{ weekDays: [], start: '09:00', end: '' }]);
-    assert.deepEqual(read('paymentTypes', [{ id: 'a', name: 'Cash', cash: true, fattura_elettronica: { ModalitaPagamento: 'MP01' } }, { id: 5, fattura_elettronica: 3 }]), [
-      { id: 'a', name: 'Cash', cash: true, electronic: false, cheque: false, tickets: false, electronicInvoiceMode: 'MP01' },
-      { id: '', name: '', cash: false, electronic: false, cheque: false, tickets: false, electronicInvoiceMode: null },
+    assert.deepEqual(read('paymentTypes', [{ id: 'a', name: 'Cash', cash: true, specificPayment: true, fattura_elettronica: { ModalitaPagamento: 'MP01' } }, { id: 5, specificPayment: 'x', fattura_elettronica: 3 }]), [
+      { id: 'a', name: 'Cash', cash: true, electronic: false, cheque: false, tickets: false, specificPayment: true, electronicInvoiceMode: 'MP01' },
+      { id: '', name: '', cash: false, electronic: false, cheque: false, tickets: false, specificPayment: false, electronicInvoiceMode: null },
     ]);
     assert.deepEqual(read('deliveryTakeAway.shippingCosts', [{ taxed: 1, toKm: new Int32(2) }, { taxed: 1 }]), [{ taxed: 1, toKm: 2 }]);
     assert.deepEqual(read('kiosk.productsCategories', [{ _id: 'a', position: 2 }, { _id: 7 }]), [{ _id: 'a', position: 2 }]);
@@ -136,8 +137,8 @@ describe('place settings: the codecs read tolerantly', () => {
     assert.deepEqual(codec('kiosk.titleText').write({ it: 'a' }, 'x'), { it: 'a' });
     assert.deepEqual(codec('roomsSettings.tableGroups').write({ status: true, name: false, autoCreateFirst: true }, { mergeProductsPrint: true }), { status: true, name: false, autoCreateFirst: true, mergeProductsPrint: true });
     assert.deepEqual(codec('roomsSettings.tableGroups').write({ status: true, name: false, autoCreateFirst: true }, true), { status: true, name: false, autoCreateFirst: true, mergeProductsPrint: false });
-    assert.deepEqual(codec('paymentTypes').write([{ id: 'a', name: 'n', cash: true, electronic: false, cheque: false, tickets: false, electronicInvoiceMode: null }], []), [
-      { id: 'a', name: 'n', cash: true, electronic: false, cheque: false, tickets: false, fattura_elettronica: { ModalitaPagamento: '' } },
+    assert.deepEqual(codec('paymentTypes').write([{ id: 'a', name: 'n', cash: true, electronic: false, cheque: false, tickets: false, specificPayment: true, electronicInvoiceMode: null }], []), [
+      { id: 'a', name: 'n', cash: true, electronic: false, cheque: false, tickets: false, specificPayment: true, fattura_elettronica: { ModalitaPagamento: '' } },
     ]);
     assert.equal(codec('roomsSettings.reservation.emailNotification.templateId').write(null, undefined), null);
     assert.deepEqual(codec('roomsSettings.reservation.emailNotification.templateId').write(fixtureId('group', 5).toHexString(), undefined), fixtureId('group', 5));
@@ -193,8 +194,8 @@ describe('place settings: the schemas', () => {
     assert.deepEqual(issues('kiosk', { titleText: Object.fromEntries(Array.from({ length: 21 }, (_unused, index) => [`a${String.fromCharCode(97 + (index % 26))}`, 'x'])) }).map((item) => item.issue), ['tooMany']);
     assert.deepEqual(issues('selfOrdering', { priceListsConfig: { 'a.b': {}, __proto__x: 1 } }).length > 0, true);
     assert.deepEqual(issues('reservations', { timeBlocks: [{ weekDays: [1, 1, 8], start: '9:00', end: '10:00' }] }).map((item) => item.field), ['timeBlocks.0.weekDays.1', 'timeBlocks.0.weekDays.2']);
-    assert.deepEqual(issues('payments', { paymentTypes: [{ id: 'a b', name: '', cash: true, electronic: false, cheque: false, tickets: false, electronicInvoiceMode: 'MP99' }] }).map((item) => item.field), ['paymentTypes.0.id', 'paymentTypes.0.name', 'paymentTypes.0.electronicInvoiceMode']);
-    assert.deepEqual(run('payments', { paymentTypes: [{ name: 'Cash', cash: true, electronic: false, cheque: false, tickets: false, electronicInvoiceMode: '' }] }), { paymentTypes: [{ name: 'Cash', cash: true, electronic: false, cheque: false, tickets: false, electronicInvoiceMode: null }] });
+    assert.deepEqual(issues('payments', { paymentTypes: [{ id: 'a b', name: '', cash: true, electronic: false, cheque: false, tickets: false, specificPayment: false, electronicInvoiceMode: 'MP99' }] }).map((item) => item.field), ['paymentTypes.0.id', 'paymentTypes.0.name', 'paymentTypes.0.electronicInvoiceMode']);
+    assert.deepEqual(run('payments', { paymentTypes: [{ name: 'Cash', cash: true, electronic: false, cheque: false, tickets: false, specificPayment: false, electronicInvoiceMode: '' }] }), { paymentTypes: [{ name: 'Cash', cash: true, electronic: false, cheque: false, tickets: false, specificPayment: false, electronicInvoiceMode: null }] });
   });
 
   it('makes the ids of the payment types in the form of the legacy', () => {

@@ -11,6 +11,7 @@ import type { PlacesWorld } from '../helpers/places.ts';
 import { catalogCollections, legacyCategory, legacyProduct, seedImage } from '../helpers/product-catalog.ts';
 import type { CatalogCollections } from '../helpers/product-catalog.ts';
 import { EXACT_TYPES } from '../../src/shared/legacy-write/copy-rule.ts';
+import { INERT_INTEGRATION_KEY, INERT_INTEGRATION_VARIANT_KEY } from '../../src/shared/legacy-write/inert-integration.ts';
 
 let ctx: TestDatabases;
 let world: PlacesWorld;
@@ -124,7 +125,7 @@ describe('categories: creation', () => {
     assert.deepEqual(Object.keys(document), ['_id', 'parentId', 'name', 'description', 'position', 'productionValue', 'availability', 'noDiscount', 'requiresGreaterAge', 'secondaryFiscalPrinter', 'featured', 'backgroundColor', 'textColor', 'medias', 'placesAvailability', 'variants', 'variantsCategories', 'printStations', 'printStationsNoRooms', 'roomsSettings', 'tgm', 'integrations', 'status', 'insertDate', 'updateDate']);
     assert.ok(document['position'] instanceof Int32 && document['productionValue'] instanceof Int32);
     assert.ok((document['roomsSettings'] as Document)['percentageFee'] instanceof Double);
-    assert.deepEqual(document['integrations'], { floodOrders: true, easyappear: false, yellgo: false, leggimenu: true });
+    assert.deepEqual(document['integrations'], { floodOrders: true, [INERT_INTEGRATION_KEY]: false, yellgo: false, leggimenu: true });
     assert.deepEqual(plain(document['medias']), { images: { internalFileName: 'pizze.png', externalUrl: 'https://example.test/pizze.png' } });
     assert.equal(log('productCategory.created', mark).length, 1);
     assert.equal((await call(sa(), 'POST', base(), body, { 'idempotency-key': key })).body.data.id, data.id);
@@ -418,7 +419,7 @@ describe('categories: reads', () => {
 
 describe('categories: modification', () => {
   it('changes the given fields with If-Match, merges the texts, keeps every other key and records before and after', async () => {
-    const id = await seed({ name: { it: 'Vecchia', en: 'Old' }, extra: { keep: 1 }, integrations: { easyappear: true, easyAppear: true, other: 1 }, roomsSettings: { endMeal: false, other: 1 }, availability: { pos: false, foreign: 1 } });
+    const id = await seed({ name: { it: 'Vecchia', en: 'Old' }, extra: { keep: 1 }, integrations: { [INERT_INTEGRATION_KEY]: true, [INERT_INTEGRATION_VARIANT_KEY]: true, other: 1 }, roomsSettings: { endMeal: false, other: 1 }, availability: { pos: false, foreign: 1 } });
     const current = await call(sa(), 'GET', one(id));
     const mark = world.office.activity.entries.length;
     const changed = await call(
@@ -449,7 +450,7 @@ describe('categories: modification', () => {
     assert.equal(tag(await call(sa(), 'GET', one(id))), tag(changed));
     const document = (await stored(id))!;
     assert.deepEqual(document['name'], { it: 'Nuova' });
-    assert.deepEqual(plain(document['integrations']), { easyappear: true, easyAppear: true, other: 1, floodOrders: true, yellgo: true, leggimenu: true });
+    assert.deepEqual(plain(document['integrations']), { [INERT_INTEGRATION_KEY]: true, [INERT_INTEGRATION_VARIANT_KEY]: true, other: 1, floodOrders: true, yellgo: true, leggimenu: true });
     assert.equal(plain((document['roomsSettings'] as Document)['other']), 1);
     assert.deepEqual(plain((document['availability'] as Document)['foreign']), 1);
     assert.deepEqual(plain(document['extra']), { keep: 1 });

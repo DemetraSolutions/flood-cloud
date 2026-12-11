@@ -2,6 +2,8 @@ import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import type { Document } from 'mongodb';
+import { PROVIDERS } from '../../src/modules/groups/group.types.ts';
+import { INERT_INTEGRATION_KEY, INERT_INTEGRATION_VARIANT_KEY } from '../../src/shared/legacy-write/inert-integration.ts';
 import { openCatalogOffice } from '../helpers/catalogs.ts';
 import type { CatalogOffice } from '../helpers/catalogs.ts';
 
@@ -51,9 +53,10 @@ describe('the integration keys of a group', () => {
     assert.deepEqual(replaced.changes!.map((change) => [change.field, change.before, change.after]), [['integrationKeysChanged.yellgo', undefined, true]]);
     const logged = JSON.stringify([replaced, t.office.logEvents]);
     assert.ok(!logged.includes(other) && !logged.includes(createHash('sha256').update(other).digest('hex')));
-    const removed = await patch(t.office.cluster.psa, { integrations: { yellgo: { apiKey: null } } });
-    assert.deepEqual(removed.body.data.integrations.yellgo, { enabled: true, apiKeySet: false });
-    assert.deepEqual((await t.stored(0))['settings'].integrations.yellgo, { status: true, apiKey: null });
+    // Removing the key of an integration that is turned off is a removal (on an integration that stays on it asks for a new key).
+    const removed = await patch(t.office.cluster.psa, { integrations: { yellgo: { enabled: false, apiKey: null } } });
+    assert.deepEqual(removed.body.data.integrations.yellgo, { enabled: false, apiKeySet: false });
+    assert.deepEqual((await t.stored(0))['settings'].integrations.yellgo, { status: false, apiKey: null });
     const mark = t.office.activity.entries.length;
     const again = await patch(t.office.cluster.psa, { integrations: { yellgo: { apiKey: null }, qodeup: { apiKey: null } } });
     assert.equal(again.status, 200);
@@ -83,21 +86,27 @@ describe('the integration keys of a group', () => {
 });
 
 describe('the detail of a group with the stored variants of the legacy', () => {
-  it('reads easyAppear only when easyappear is missing, the symbol as a character, the taxes object as an empty list', async () => {
-    await t.set(1, { 'settings.integrations.easyAppear': { status: true, apiKey: KEY }, taxes: {}, 'currencies.EUR.symbol': '&euro;' });
-    let data = await get(t.office.cluster.psa, 1);
-    assert.deepEqual([data.integrations.easyappear, data.taxes, data.currencies], [{ enabled: true, apiKeySet: false }, [], [{ code: 'EUR', symbol: '€' }]]);
-    await t.set(1, { 'settings.integrations.easyappear': { status: false, apiKey: null } });
-    data = await get(t.office.cluster.psa, 1);
-    assert.deepEqual(data.integrations.easyappear, { enabled: false, apiKeySet: false });
-    await t.set(1, { 'settings.integrations.easyappear': null });
-    assert.equal((await get(t.office.cluster.psa, 1)).integrations.easyappear.enabled, true);
-    // A container that is null cannot take the write (409); once removed, the write goes to the right key and never to the capitalized variant.
-    assert.equal((await patch(t.office.cluster.psa, { integrations: { easyappear: { enabled: false } } }, 1)).status, 409);
-    await t.ctx.databases.common().collection('groups').updateOne({ _id: t.group(1).groupId }, { $unset: { 'settings.integrations.easyappear': '' } });
-    assert.equal((await patch(t.office.cluster.psa, { integrations: { easyappear: { enabled: false } } }, 1)).status, 200);
+  it('never reads the inert placeholder of the legacy POS, in any spelling, and reads the symbol as a character and the taxes object as an empty list', async () => {
+    await t.set(1, { [`settings.integrations.${INERT_INTEGRATION_KEY}`]: { status: true, apiKey: KEY }, [`settings.integrations.${INERT_INTEGRATION_VARIANT_KEY}`]: { status: true, apiKey: KEY }, taxes: {}, 'currencies.EUR.symbol': '&euro;' });
+    const data = await get(t.office.cluster.psa, 1);
+    assert.deepEqual([Object.keys(data.integrations).sort(), data.taxes, data.currencies], [[...PROVIDERS].sort(), [], [{ code: 'EUR', symbol: '€' }]]);
+    assert.ok(!JSON.stringify(data).includes(KEY));
+  });
+
+  it('refuses a request that names the placeholder as any unknown property and leaves its stored values, and the variant, exactly as they are through every change of the group', async () => {
+    const placeholder = { status: true, apiKey: KEY };
+    const variant = { status: true, apiKey: 'variant-key-0123456789' };
+    await t.set(1, { [`settings.integrations.${INERT_INTEGRATION_KEY}`]: placeholder, [`settings.integrations.${INERT_INTEGRATION_VARIANT_KEY}`]: variant });
+    const refused = await patch(t.office.cluster.psa, { integrations: { [INERT_INTEGRATION_KEY]: { enabled: false } } }, 1);
+    assert.equal(refused.status, 422, JSON.stringify(refused.body));
+    assert.deepEqual(refused.body.error.details.map((detail: { field: string }) => detail.field), [`integrations.${INERT_INTEGRATION_KEY}`]);
+    assert.equal((await patch(t.office.cluster.psa, { name: 'Renamed group', integrations: { yellgo: { enabled: true }, cooperto: { enabled: true, apiKey: null } }, features: { rooms: true } }, 1)).status, 200);
     const integrations = (await t.stored(1))['settings'].integrations;
-    assert.deepEqual([integrations.easyappear, integrations.easyAppear], [{ status: false }, { status: true, apiKey: KEY }]);
+    assert.deepEqual([integrations[INERT_INTEGRATION_KEY], integrations[INERT_INTEGRATION_VARIANT_KEY]], [placeholder, variant]);
+    // A container that is null cannot take the write (409) and the placeholder is never repaired by it.
+    await t.set(1, { 'settings.integrations.yellgo': null });
+    assert.equal((await patch(t.office.cluster.psa, { integrations: { yellgo: { enabled: true } } }, 1)).status, 409);
+    assert.deepEqual((await t.stored(1))['settings'].integrations[INERT_INTEGRATION_KEY], placeholder);
   });
 
   it('shows the six catalogs of the group form and nothing of fidelity, favorites or promotions', async () => {

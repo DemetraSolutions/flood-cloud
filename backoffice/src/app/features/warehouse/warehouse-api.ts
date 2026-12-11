@@ -3,6 +3,7 @@ import { inject, Service } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { ApiData, ApiPage } from '../../core/api/api.types';
 import { SearchOption } from '../../shared/ui/search-combobox/search-combobox';
+import { Costs, StockByPlace } from '../products/product.types';
 import { LoadPreview } from './load-preview';
 import { MovementDetail, OperationResult, WarehouseSetup } from './warehouse.types';
 
@@ -27,6 +28,18 @@ interface ProductHit {
   readonly name: string | null;
   /** `null` for a product that does not move the stock; `composite` for one with a bill of materials. */
   readonly stock: { readonly composite: boolean } | null;
+  /** The price of the default price list, with tax and discount. */
+  readonly price?: number | null;
+}
+
+/** What the warehouse shows of a product while a line is written: its stock by storage, its costs and its sale price. */
+export interface ProductInfo {
+  /** The stock by store and storage (what the caller reaches). */
+  readonly stock: StockByPlace;
+  /** The last, average and weighted average costs, `null` when the product has none. */
+  readonly costs: Costs | null;
+  /** The sale price of the default price list, `null` when it is not known (the product was not found by the search). */
+  readonly price: number | null;
 }
 
 /**
@@ -38,6 +51,8 @@ interface ProductHit {
 @Service()
 export class WarehouseApi {
   private readonly http = inject(HttpClient);
+  /** The sale price the search saw for each product (the detail of a product does not say which price list is the default). */
+  private readonly prices = new Map<string, number | null>();
 
   /**
    * Base path of the warehouse of a group.
@@ -133,6 +148,9 @@ export class WarehouseApi {
       params['q'] = text;
     }
     const page = await firstValueFrom(this.http.get<ApiPage<ProductHit>>(`/v1/groups/${encodeURIComponent(groupId)}/products`, { params }));
+    for (const hit of page.data) {
+      this.prices.set(hit.id, hit.price ?? null);
+    }
     return page.data
       .filter((hit) => hit.stock !== null && (!composite || hit.stock.composite))
       .map((hit) => ({ value: hit.id, label: hit.code === null || hit.code === '' ? (hit.name ?? hit.id) : `${hit.name ?? hit.id} (${hit.code})` }));
@@ -146,5 +164,17 @@ export class WarehouseApi {
   async components(groupId: string, productId: string): Promise<readonly BillComponent[]> {
     const response = await firstValueFrom(this.http.get<ApiData<{ components?: readonly BillComponent[] }>>(`/v1/groups/${encodeURIComponent(groupId)}/products/${encodeURIComponent(productId)}`));
     return response.data.components ?? [];
+  }
+
+  /**
+   * What a line shows of its product: the stock by storage, the costs and the sale price (`GET …/products/{id}`).
+   * The sale price is the one the search of the products listed; a product that was not searched has none.
+   *
+   * @param productId The product.
+   * @throws ApiError `403`, `404`.
+   */
+  async productInfo(groupId: string, productId: string): Promise<ProductInfo> {
+    const response = await firstValueFrom(this.http.get<ApiData<{ stock?: StockByPlace; costs?: Costs }>>(`/v1/groups/${encodeURIComponent(groupId)}/products/${encodeURIComponent(productId)}`));
+    return { stock: response.data.stock ?? {}, costs: response.data.costs ?? null, price: this.prices.get(productId) ?? null };
   }
 }

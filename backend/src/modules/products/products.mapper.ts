@@ -223,7 +223,7 @@ export interface ProductView {
   readonly availability?: { readonly pos?: boolean; readonly warehouse?: boolean; readonly scales?: boolean; readonly ecommerce?: boolean };
   /** Only with `customersApp`. */
   readonly featured?: boolean;
-  /** The switches of the publication on the integrations; `easyappear` is kept and never shown. */
+  /** The switches of the publication on the integrations. */
   readonly integrations: { readonly floodOrders: boolean; readonly yellgo: boolean; readonly leggimenu: boolean };
   /** The start and the end of the period the product is available in. */
   readonly validFrom: string | null;

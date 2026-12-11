@@ -7,6 +7,7 @@ import { flagOf, isRecord, textOf, valueAt } from '../groups/catalogs/kit.ts';
 import { perimeterOf } from '../product-catalog/availability.ts';
 import { imageOf } from '../product-catalog/image.ts';
 import { textsOf } from '../product-catalog/texts.ts';
+import { INERT_CATALOG_INTEGRATION_FLAG, INERT_INTEGRATION_KEY } from '../../shared/legacy-write/inert-integration.ts';
 import { shownPlaces } from './categories.availability.ts';
 import { PLACE_KEY_PREFIX, diningOf, objectIdsValue, plainOf, stationsOf, wholeValue } from './categories.mapper.ts';
 import type { CreateCategoryBody } from './categories.schemas.ts';
@@ -95,7 +96,7 @@ export function newCategoryDocument(input: NewCategory): Document {
       type: dining.type ?? 'other',
     },
     tgm: { type: body.tobacco ?? false },
-    integrations: { floodOrders: body.integrations?.floodOrders ?? false, easyappear: false, yellgo: body.integrations?.yellgo ?? false, leggimenu: body.integrations?.leggimenu ?? false },
+    integrations: { floodOrders: body.integrations?.floodOrders ?? false, [INERT_INTEGRATION_KEY]: INERT_CATALOG_INTEGRATION_FLAG, yellgo: body.integrations?.yellgo ?? false, leggimenu: body.integrations?.leggimenu ?? false },
     status: body.enabled ?? true,
     insertDate: input.now,
     updateDate: input.now,

@@ -58,7 +58,7 @@ export interface CategoryView {
   readonly secondaryFiscalPrinter?: boolean;
   /** Only with `customersApp`. */
   readonly featured?: boolean;
-  /** The switches of the publication on the integrations the group has not to be asked about (`floodOrders`, `yellgo`, `leggimenu`); `easyappear` is kept and never shown. */
+  /** The switches of the publication on the integrations the group has not to be asked about (`floodOrders`, `yellgo`, `leggimenu`). */
   readonly integrations: { readonly floodOrders: boolean; readonly yellgo: boolean; readonly leggimenu: boolean };
   /** Only with `rooms`. */
   readonly dining?: Dining;

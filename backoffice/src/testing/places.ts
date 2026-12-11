@@ -258,6 +258,7 @@ export function fakePlace(overrides: Partial<PlaceRecord> = {}): PlaceRecord {
       electronic: false,
       cheque: false,
       tickets: false,
+      specificPayment: false,
       electronicInvoiceMode: 'MP01',
     },
   ];

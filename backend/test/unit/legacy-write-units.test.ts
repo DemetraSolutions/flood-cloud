@@ -12,6 +12,7 @@ import { reserveWithGoogleRecord } from '../../src/shared/legacy-write/reserve-w
 import { normalizeVatNumber, vatNumberFilter } from '../../src/shared/legacy-write/vat.ts';
 import { versionOf } from '../../src/shared/legacy-write/version.ts';
 import { TEST_VERSION_KEY } from '../helpers/version-key.ts';
+import { INERT_INTEGRATION_KEY } from '../../src/shared/legacy-write/inert-integration.ts';
 
 const GROUP = ObjectId.createFromHexString('0200000000000000000000aa');
 const COMPANY = ObjectId.createFromHexString('0300000000000000000000bb');
@@ -208,7 +209,7 @@ describe('legacy write: defaults of a new place', () => {
     ]) {
       assert.ok(block in document, block);
     }
-    for (const [block, size] of [['general', 31], ['receipt', 26], ['prebilling', 12], ['ordering', 74], ['roomsSettings', 37], ['kiosk', 40], ['deliveryTakeAway', 19], ['delivery', 8], ['appointment', 8], ['selfOrdering', 5], ['payments', 4], ['fidelity', 5], ['tgm', 5], ['externalDisplay', 5]] as const) {
+    for (const [block, size] of [['general', 31], ['receipt', 26], ['prebilling', 12], ['ordering', 75], ['roomsSettings', 37], ['kiosk', 40], ['deliveryTakeAway', 19], ['delivery', 8], ['appointment', 8], ['selfOrdering', 5], ['payments', 5], ['fidelity', 5], ['tgm', 5], ['externalDisplay', 5]] as const) {
       assert.equal(Object.keys(document[block] as object).length, size, block);
     }
     assert.equal(Object.keys((document['medias'] as { images: object }).images).length, 9);
@@ -220,10 +221,10 @@ describe('legacy write: defaults of a new place', () => {
     assert.equal(Object.keys(document).length, 49);
   });
 
-  it('takes the differences between the insert of the legacy and the form of the backoffice from the form: numberFontSize, the non-fiscal taxes, one invoice copy, five exits, the deprecated keys', () => {
+  it('takes the differences between the insert of the legacy and the form of the backoffice from the form: numberFontSize, notesFontSize, the non-fiscal taxes, one invoice copy, five exits, the deprecated keys', () => {
     const document = place();
     const ordering = document['ordering'] as Record<string, unknown>;
-    assert.deepEqual([ordering['numberFontSize'], 'notesFontSize' in ordering], ['2-1', false]);
+    assert.deepEqual([ordering['numberFontSize'], ordering['notesFontSize']], ['2-1', '1-1']);
     const receipt = document['receipt'] as Record<string, unknown>;
     assert.deepEqual([receipt['noFiscalTaxes'], receipt['noFiscalTaxesTotal'], receipt['invoiceQt']], [false, false, 1]);
     const rooms = document['roomsSettings'] as Record<string, unknown>;
@@ -231,7 +232,7 @@ describe('legacy write: defaults of a new place', () => {
     // The deprecated keys are computed from the blocks that replaced them, as the form does.
     assert.deepEqual([rooms['delivery'], rooms['deliveryAutoOrderingTime'], rooms['deliverySendPrebillingOnSave'], rooms['tableGroupName'], rooms['tableGroups']], [false, null, false, false, { status: false, name: false, autoCreateFirst: false, mergeProductsPrint: false }]);
     assert.equal((document['kiosk'] as Record<string, unknown>)['mode'], 'sale');
-    assert.deepEqual(document['payments'], { defaultType: 'cash', cheque: false, tickets: false, paymentDiscount: false });
+    assert.deepEqual(document['payments'], { defaultType: 'cash', cheque: false, tickets: false, paymentDiscount: false, paymentDiscountAuto: false });
     assert.deepEqual(document['connectorAddress'], '');
     assert.equal(((document['prebilling'] as Record<string, unknown>)['sequentialNumberFontSize']), '1-1');
     assert.deepEqual((document['deliveryTakeAway'] as Record<string, unknown>)['deliveryListId'], '');
@@ -266,7 +267,7 @@ describe('legacy write: defaults of a new place', () => {
     }
     assert.equal((document['appointment'] as { email: { templateId: unknown } }).email.templateId, null);
     const integrations = document['integrations'] as Record<string, Record<string, unknown>>;
-    for (const name of ['floodPay', 'bizerba', 'googleMaps', 'reserveWithGoogle', 'easyappear', 'leggimenu', 'yellgo', 'plateform', 'cooperto', 'dojo', 'satispay', 'qodeup', 'tomatoai', 'keenon', 'tsh', 'phlex']) {
+    for (const name of ['floodPay', 'bizerba', 'googleMaps', 'reserveWithGoogle', INERT_INTEGRATION_KEY, 'leggimenu', 'yellgo', 'plateform', 'cooperto', 'dojo', 'satispay', 'qodeup', 'tomatoai', 'keenon', 'tsh', 'phlex']) {
       assert.equal(integrations[name]!['status'], false, name);
     }
     assert.deepEqual(Object.keys(integrations['floodPay']!), ['status', 'stripe', 'qrCodePayment', 'tapToPay']);

@@ -572,19 +572,6 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
   const groupServices = createGroupServicesController(createGroupServicesService({ services, users }));
   const referencesRepository = createReferencesRepository(databases);
   const cardsRepository = createCardsRepository(databases);
-  const catalogsService = createCatalogsService({
-    catalogs: catalogsRepository,
-    references: referencesRepository,
-    activityLog,
-    logger,
-    newId: newElementId,
-    now,
-    taxDepartments: createTaxDepartments(databases),
-    fidelityCards: cardsRepository,
-  });
-  const lookup = createLookupController(createLookupService({ lookup: createLookupRepository(databases), users, catalogs: catalogsService }));
-  const referenceService = createReferenceService(createReferenceRepository(databases));
-  const reference = createReferenceController(referenceService);
   const companiesRepository = createCompaniesRepository(databases, catalogsRepository);
   const mediaService = createMediaService({
     repository: createMediaRepository(databases),
@@ -595,6 +582,20 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
     companyUsable: async (principal, access, companyId) =>
       (await companiesRepository.list(principal, access, { _id: companyId, trash: { $ne: true } }, { limit: 1, sort: 'name', q: null, cursor: null })).items.length === 1,
   });
+  const catalogsService = createCatalogsService({
+    catalogs: catalogsRepository,
+    references: referencesRepository,
+    activityLog,
+    logger,
+    newId: newElementId,
+    now,
+    taxDepartments: createTaxDepartments(databases),
+    fidelityCards: cardsRepository,
+    images: mediaService,
+  });
+  const lookup = createLookupController(createLookupService({ lookup: createLookupRepository(databases), users, catalogs: catalogsService }));
+  const referenceService = createReferenceService(createReferenceRepository(databases));
+  const reference = createReferenceController(referenceService);
   const media = createMediaController(mediaService);
   const companiesService = createCompaniesService({
     repository: companiesRepository,
@@ -1007,7 +1008,7 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
     }),
   };
   return {
-    routes: [...createAuthRoutes(auth, rules), ...createMcpTokensRoutes(mcpTokensController, rules), ...createOAuthGrantsRoutes(oauthGrantsController), ...(mcpOAuth === null ? [] : mcpOAuth.routes), ...createMeRoutes(me, rules), ...createUsersRoutes(usersController, rules), ...createDealersRoutes(dealersController, rules), ...createReferenceRoutes(reference), ...createCompaniesRoutes(companies, idempotency), ...createPlacesRoutes(places, idempotency), ...createStoreKeysRoutes(storeKeys, rules), ...createStoreContextRoutes(storeContext), ...createApiKeysRoutes(apiKeys, rules), ...createMediaRoutes(media, rules, () => mediaService.available), ...createGroupsRoutes(groupsController), ...createOnboardingRoutes(onboarding, idempotency, rules),
+    routes: [...createAuthRoutes(auth, rules), ...createMcpTokensRoutes(mcpTokensController, rules), ...createOAuthGrantsRoutes(oauthGrantsController), ...(mcpOAuth === null ? [] : mcpOAuth.routes), ...createMeRoutes(me, rules), ...createUsersRoutes(usersController, rules), ...createDealersRoutes(dealersController, rules), ...createReferenceRoutes(reference), ...createCompaniesRoutes(companies, idempotency), ...createPlacesRoutes(places, idempotency), ...createStoreKeysRoutes(storeKeys, rules), ...createStoreContextRoutes(storeContext), ...createApiKeysRoutes(apiKeys, rules), ...createMediaRoutes(media, rules, () => mediaService.available), ...createGroupsRoutes(groupsController, rules), ...createOnboardingRoutes(onboarding, idempotency, rules),
       ...createCatalogRoutes(catalogsService, CATALOGS),
       ...createGroupServicesRoutes(groupServices),
       ...createLookupRoutes(lookup),

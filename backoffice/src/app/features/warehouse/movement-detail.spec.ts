@@ -98,7 +98,7 @@ describe('MovementDetailPage', () => {
       expect(page['typeTone']()).toBe('neutral');
       expect(page['originText']()).toBe('');
       expect(page['documentText']()).toBe('—');
-      expect(page['totals']()).toEqual({ quantity: 0, amount: 0 });
+      expect(page['totals']()).toEqual({ quantity: 0, amount: 0, withTax: null });
     });
 
     it('says a movement that is not there is not found, without a retry', async () => {
@@ -160,6 +160,20 @@ describe('MovementDetailPage', () => {
       expect(rows[1]).toContain('—');
       expect(text()).toContain('12,5');
       expect(text().replace(/\u00a0/g, ' ')).toContain('20,25 USD');
+      expect(text()).toContain('WAREHOUSE.DETAIL.TOTAL_VALUE_WITH_TAX');
+      expect(text().replace(/\u00a0/g, ' ')).toContain('21,96 USD');
+    });
+
+    it('does not show the total with the tax when no line has a tax rate', async () => {
+      const { answer, text } = await render();
+      await answer(fakeMovementDetail({ lines: [fakeMovementLine({ tax: null })] }));
+      expect(text()).not.toContain('WAREHOUSE.DETAIL.TOTAL_VALUE_WITH_TAX');
+    });
+
+    it('counts a line without an amount as nothing and one without a rate as untaxed in the total with the tax', async () => {
+      const { answer, text } = await render();
+      await answer(fakeMovementDetail({ lines: [fakeMovementLine({ tax: 10, amount: null }), fakeMovementLine({ tax: null, amount: 100 })] }));
+      expect(text().replace(/\u00a0/g, ' ')).toContain('100,00');
     });
 
     it('shows dashes for what is not known and uses euros without a currency', async () => {

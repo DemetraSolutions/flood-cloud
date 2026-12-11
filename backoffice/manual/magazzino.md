@@ -19,7 +19,7 @@ Ogni variazione della giacenza è un **movimento**. I movimenti nascono da tre f
 ## Leggere l'elenco e il dettaglio dei movimenti
 <!-- entries: warehouse-movements -->
 
-L'elenco mostra i movimenti degli ultimi 14 giorni. Cambia il **periodo** e usa i filtri (tipo, causale, punto vendita, deposito, fornitore, prodotto, origine): la scelta resta nell'indirizzo della pagina, quindi puoi salvarla tra i preferiti. Se il punto vendita non è scelto il filtro del deposito è spento: un deposito si indica sempre insieme al suo punto vendita. Una riga apre il **dettaglio**, con le righe (prodotto, quantità, prezzo, sconti, valore), il documento collegato, gli altri movimenti della stessa operazione, **chi lo ha scritto** e, se è stato annullato, lo storno.
+L'elenco mostra i movimenti degli ultimi 14 giorni. Cambia il **periodo** e usa i filtri (tipo, causale, punto vendita, deposito, fornitore, prodotto, origine): la scelta resta nell'indirizzo della pagina, quindi puoi salvarla tra i preferiti. Se il punto vendita non è scelto il filtro del deposito è spento: un deposito si indica sempre insieme al suo punto vendita. Una riga apre il **dettaglio**, con le righe (prodotto, quantità, prezzo, sconti, valore), il **Valore totale** e, se le righe hanno l'IVA, il **Valore totale IVA inclusa**, il documento collegato, gli altri movimenti della stessa operazione, **chi lo ha scritto** e, se è stato annullato, lo storno.
 
 Dal dettaglio di un inventario confermato, **Vedi tutti i movimenti generati** apre questo elenco **filtrato su quell'inventario**: in alto una riga dice di quale inventario si tratta e, per non nascondere nulla, il periodo non è limitato ai 14 giorni (puoi comunque sceglierne uno). **Togli il filtro dell'inventario** riporta l'elenco normale.
 
@@ -33,6 +33,8 @@ Dal dettaglio di un inventario confermato, **Vedi tutti i movimenti generati** a
 - **Rettifica**: indichi la giacenza **contata** di ogni prodotto; il cloud calcola la differenza sulla giacenza del momento e scrive un carico o uno scarico di rettifica. Se non c'è alcuna differenza non scrive nulla.
 - **Trasferimento**: sposta merce da un deposito a un altro, solo tra punti vendita della **stessa azienda**.
 - **Produzione**: carica un prodotto finito con distinta base e scarica i componenti (quantità, dose e scarto della distinta).
+
+Sotto ogni riga con un prodotto scelto (in carico, scarico e rettifica) un riquadro in sola lettura mostra la **Giacenza nel deposito** del movimento, il **Prezzo di vendita**, l'**Ultimo costo**, il **Costo medio** e il **Costo medio ponderato**; nella rettifica la giacenza attuale ti aiuta a controllare la quantità contata. Dove un dato non c'è vedi un trattino (il prezzo di vendita manca per un prodotto che non hai cercato per nome, per esempio uno precompilato da una fattura). In fondo alle righe, con un fornitore, trovi la **quantità totale**, il **valore totale** e il **valore totale IVA inclusa**.
 
 Compila i campi, aggiungi le righe e premi il pulsante della scheda. Se il movimento riesce si apre il suo dettaglio. Se esci dalla pagina con dati non registrati ti viene chiesta conferma. Se per un problema di rete non sai se il movimento è stato scritto, controlla l'elenco prima di riprovare: premendo di nuovo non si crea un doppione.
 

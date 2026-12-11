@@ -2,6 +2,7 @@ import { Double, ObjectId } from 'mongodb';
 import type { Collection, Document } from 'mongodb';
 import type { PlacesWorld } from './places.ts';
 import type { TestDatabases } from './mongo.ts';
+import { INERT_CATALOG_INTEGRATION_FLAG, INERT_INTEGRATION_KEY } from '../../src/shared/legacy-write/inert-integration.ts';
 
 /** The date of the documents the legacy wrote. */
 export const LEGACY_DATE = new Date('2024-03-01T09:00:00.000Z');
@@ -123,7 +124,7 @@ export function legacyCategory(overrides: Document = {}): Document {
     printStationsNoRooms: {},
     roomsSettings: { endMeal: false, handheldHidden: false, percentageFee: null, printGroup: null, alwaysFirstExit: false, notAffiliatedMenu: false, type: 'other' },
     tgm: { type: false },
-    integrations: { floodOrders: false, easyappear: false, yellgo: false, leggimenu: false },
+    integrations: { floodOrders: false, [INERT_INTEGRATION_KEY]: INERT_CATALOG_INTEGRATION_FLAG, yellgo: false, leggimenu: false },
     status: true,
     insertDate: LEGACY_DATE,
     updateDate: LEGACY_DATE,

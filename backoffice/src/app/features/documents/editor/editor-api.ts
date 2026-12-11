@@ -60,4 +60,15 @@ export class DocumentEditorApi {
     const page = await firstValueFrom(this.http.get<ApiPage<ProductHit>>(`/v1/groups/${encodeURIComponent(groupId)}/products`, { params }));
     return page.data;
   }
+
+  /**
+   * The ratio of conversion of a product (how many sale units make one load unit), read from its detail (`GET …/products/{id}`).
+   *
+   * @returns The ratio, `null` when the product has none (or the group has no warehouse).
+   */
+  async conversionRatio(groupId: string, productId: string): Promise<number | null> {
+    const response = await firstValueFrom(this.http.get<ApiData<{ conversionRatio?: number | null }>>(`/v1/groups/${encodeURIComponent(groupId)}/products/${encodeURIComponent(productId)}`));
+    const ratio = response.data.conversionRatio;
+    return typeof ratio === 'number' && ratio > 0 ? ratio : null;
+  }
 }

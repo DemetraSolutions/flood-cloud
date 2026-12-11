@@ -21,6 +21,7 @@ import { createConfigurationReadAudit } from '../../src/modules/store-context/st
 import { fixtureId } from '../helpers/legacy-fixtures.ts';
 import { toPlace, toStorePlace } from '../../src/modules/places/place.mapper.ts';
 import type { Place } from '../../src/modules/places/place.types.ts';
+import { INERT_INTEGRATION_KEY, INERT_INTEGRATION_VARIANT_KEY } from '../../src/shared/legacy-write/inert-integration.ts';
 
 const GROUP = fixtureId('group', 1);
 const COMPANY = fixtureId('company', 1);
@@ -50,11 +51,12 @@ describe('the credentials of a stored group', () => {
     assert.ok(!('unknownProvider' in credentials.integrationKeys));
   });
 
-  it('reads the capitalized variant of easyappear only when the right one is missing', () => {
-    const variant = { settings: { integrations: { easyAppear: { apiKey: 'variant-key' } } } };
-    assert.equal(toGroupCredentials(variant).integrationKeys.easyappear, 'variant-key');
-    assert.equal(toGroupCredentials({ settings: { integrations: { easyappear: null, easyAppear: { apiKey: 'variant-key' } } } }).integrationKeys.easyappear, 'variant-key');
-    assert.equal(toGroupCredentials({ settings: { integrations: { easyappear: { status: true }, easyAppear: { apiKey: 'variant-key' } } } }).integrationKeys.easyappear, null);
+  it('never reads the inert placeholder of the legacy POS, in any spelling', () => {
+    for (const name of [INERT_INTEGRATION_KEY, INERT_INTEGRATION_VARIANT_KEY]) {
+      const credentials = toGroupCredentials({ settings: { integrations: { [name]: { apiKey: 'placeholder-key' } } } });
+      assert.deepEqual(Object.keys(credentials.integrationKeys).sort(), [...PROVIDERS].sort());
+      assert.ok(!Object.values(credentials.integrationKeys).includes('placeholder-key'));
+    }
   });
 
   it('turns every junk value into null, never an error', () => {
@@ -76,7 +78,7 @@ describe('the credentials of a stored group', () => {
   });
 
   it('projects exactly the paths of the credentials', () => {
-    assert.deepEqual(Object.keys(GROUP_CREDENTIAL_PROJECTION).sort(), ['apiKey', 'settings.integrations.easyAppear.apiKey', ...PROVIDERS.map((provider) => `settings.integrations.${provider}.apiKey`)].sort());
+    assert.deepEqual(Object.keys(GROUP_CREDENTIAL_PROJECTION).sort(), ['apiKey', ...PROVIDERS.map((provider) => `settings.integrations.${provider}.apiKey`)].sort());
   });
 });
 
