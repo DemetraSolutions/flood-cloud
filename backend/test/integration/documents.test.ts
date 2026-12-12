@@ -68,7 +68,12 @@ const as = async (role: 'CA' | 'PA' | 'E', scope: Document, modules: Record<stri
 describe('documents: access', () => {
   it('follows documents:read (documents.r), keeps the groups apart, and is closed to a store key and to a public API key', async () => {
     const paths = [`${base()}?type=invoice&${PERIOD}`, `${base()}/${hex(did(1))}`, `${base()}/${hex(did(1))}/xml`, `${base()}.zip?ids=${hex(did(1))}`, `${base()}.csv?type=invoice&${PERIOD}`, `${base()}.xlsx?type=invoice&${PERIOD}`];
-    const status = async (actor: ObjectId, path: string) => (await world.office.call('GET', path, await world.as.tokenOf(actor))).status;
+    // The body is read to its end: one export at a time runs for a user, and the next one would be refused (429) while a file is still being sent.
+    const status = async (actor: ObjectId, path: string) => {
+      const response = await world.office.call('GET', path, await world.as.tokenOf(actor));
+      await response.arrayBuffer();
+      return response.status;
+    };
     for (const actor of [psa(), world.office.cluster.dealerA, g().sa, g().ca, g().pa]) {
       for (const path of paths) {
         assert.equal(await status(actor, path), 200, path);

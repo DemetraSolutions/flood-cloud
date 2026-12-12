@@ -78,7 +78,12 @@ describe('access', () => {
     const reader = (await addUser(ctx, world.office, { permissions: legacyPermissions({ status: false, modules: { documents: { r: true, w: false } } }) })).id;
     const blind = (await addUser(ctx, world.office, { permissions: legacyPermissions({ status: true, modules: { documents: { r: false, w: true } } }) })).id;
     const key = await world.activate(g().ownPlaceId);
-    const status = async (actor: ObjectId, path: string): Promise<number> => (await world.office.call('GET', path, await world.as.tokenOf(actor))).status;
+    // The body is read to its end: a user has one report or workbook at a time, and the next one would be refused (429) while a file is still being sent.
+    const status = async (actor: ObjectId, path: string): Promise<number> => {
+      const response = await world.office.call('GET', path, await world.as.tokenOf(actor));
+      await response.arrayBuffer();
+      return response.status;
+    };
     for (const path of [`${base()}${M}`, `${base()}.xlsx${M}`]) {
       for (const actor of [world.office.cluster.psa, g().sa, g().ca, g().pa, reader]) {
         assert.equal(await status(actor, path), 200, path);
