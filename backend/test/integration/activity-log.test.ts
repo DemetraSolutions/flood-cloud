@@ -183,7 +183,7 @@ describe('ActivityLog.record (real MongoDB)', () => {
         category: 'data',
         changes: [
           { field: 'email', before: 'old@x.it', after: 'new@x.it' },
-          { field: 'contact.phone', after: '555' },
+          { field: 'contact.phone', after: 'phone-in-clear' }, // not digits: an id or a time in the same line could hold them by chance
           { field: 'password', redacted: true },
           { field: 'role', before: 'CA', after: 'SA' },
         ],
@@ -196,7 +196,7 @@ describe('ActivityLog.record (real MongoDB)', () => {
       { field: 'password', redacted: true },
       { field: 'role', before: 'CA', after: 'SA' },
     ]);
-    assert.ok(!lines.join('').match(/old@x\.it|new@x\.it|555/));
+    assert.ok(!lines.join('').match(/old@x\.it|new@x\.it|phone-in-clear/));
   });
 
   it('accepts the events of the store keys (the actor is the store, identified by its key) and nothing else in their metadata', async () => {
