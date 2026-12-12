@@ -673,6 +673,30 @@ describe('the rate limits of the activations', () => {
   });
 });
 
+describe('the rate limits of the bulk writes and of the computed sorts of the large lists', () => {
+  it('allows 20 bulk writes and 30 computed sorts a minute per user by default, reads the variables and refuses what is out of 1 to 100000', () => {
+    const defaults = loadConfig(validEnv());
+    assert.deepEqual([defaults.rateLimitBulkWritePerUser, defaults.rateLimitComputedSortPerUser], [20, 30]);
+    const custom = loadConfig(validEnv({ RATE_LIMIT_BULK_WRITE_PER_USER: '4', RATE_LIMIT_COMPUTED_SORT_PER_USER: '6' }));
+    assert.deepEqual([custom.rateLimitBulkWritePerUser, custom.rateLimitComputedSortPerUser], [4, 6]);
+    for (const variable of ['RATE_LIMIT_BULK_WRITE_PER_USER', 'RATE_LIMIT_COMPUTED_SORT_PER_USER']) {
+      for (const bad of ['0', '100001', 'many']) {
+        assert.throws(() => loadConfig(validEnv({ [variable]: bad })), (error: unknown) => error instanceof ConfigError && error.issues.some((issue) => issue.variable === variable));
+      }
+    }
+  });
+});
+
+describe('the rate limit of the home page', () => {
+  it('allows 60 reads a minute per user by default, reads the variable and refuses what is out of 1 to 100000', () => {
+    assert.equal(loadConfig(validEnv()).rateLimitHomePerUser, 60);
+    assert.equal(loadConfig(validEnv({ RATE_LIMIT_HOME_PER_USER: '7' })).rateLimitHomePerUser, 7);
+    for (const bad of ['0', '100001', 'many']) {
+      assert.throws(() => loadConfig(validEnv({ RATE_LIMIT_HOME_PER_USER: bad })), (error: unknown) => error instanceof ConfigError && error.issues.some((issue) => issue.variable === 'RATE_LIMIT_HOME_PER_USER'));
+    }
+  });
+});
+
 describe('the rate limit of the bulk trash operations (step P2)', () => {
   it('allows 30 calls a minute per user by default, reads the variable and refuses what is out of 1 to 100000', () => {
     assert.equal(loadConfig(validEnv()).rateLimitTrashAdminPerUser, 30);

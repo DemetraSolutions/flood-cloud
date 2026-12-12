@@ -6,6 +6,7 @@ import { echoTranslations } from '../../../testing/document-editor';
 import { SearchCombobox } from '../../shared/ui/search-combobox/search-combobox';
 import { TextField } from '../../shared/ui/text-field/text-field';
 import { emptyLine, LineModel, MAX_LINES } from './movement-model';
+import { WarehouseApi } from './warehouse-api';
 import { LineMerge, LinePick, MovementLines } from './movement-lines';
 
 const line = (key: number, overrides: Partial<LineModel> = {}): LineModel => ({ ...emptyLine(key), ...overrides });
@@ -15,10 +16,11 @@ interface Options {
   search?: ((text: string) => Promise<never[]>) | null;
   pricing?: boolean;
   counting?: boolean;
+  groupId?: string;
 }
 
 function render(options: Options = {}) {
-  TestBed.configureTestingModule({});
+  TestBed.configureTestingModule({ providers: [{ provide: WarehouseApi, useValue: { productInfo: () => new Promise(() => undefined) } }] });
   echoTranslations();
   const lines = signal(options.lines ?? [line(1)]);
   const fields = TestBed.runInInjectionContext(() =>
@@ -34,6 +36,7 @@ function render(options: Options = {}) {
   fixture.componentRef.setInput('counting', options.counting ?? false);
   fixture.componentRef.setInput('quantityLabel', 'Quantità');
   fixture.componentRef.setInput('currency', 'EUR');
+  fixture.componentRef.setInput('groupId', options.groupId ?? '');
   fixture.detectChanges();
   const root = fixture.nativeElement as HTMLElement;
   const emitted = {
@@ -69,6 +72,18 @@ describe('MovementLines', () => {
     expect(root.querySelector('.calculated')).toBeNull();
   });
 
+  it('shows the information of the product under a line that has one, when the group is known and the products can be read', () => {
+    expect(render({ lines: [line(1, { productId: 'p1' }), line(2)], groupId: 'g1' }).root.querySelectorAll('fc-product-info')).toHaveLength(1);
+  });
+
+  it('shows no information of the product without a group', () => {
+    expect(render({ lines: [line(1, { productId: 'p1' })] }).root.querySelector('fc-product-info')).toBeNull();
+  });
+
+  it('shows no information of the product to who cannot read the products', () => {
+    expect(render({ lines: [line(1, { productId: 'p1' })], groupId: 'g1', search: null }).root.querySelector('fc-product-info')).toBeNull();
+  });
+
   it('offers no search to who cannot read the products', () => {
     const { root } = render({ search: null });
     expect(root.querySelector('fc-search-combobox')).toBeNull();
@@ -84,6 +99,12 @@ describe('MovementLines', () => {
     expect(root.querySelector('.calculated')?.textContent).toContain('WAREHOUSE.LINES.DISCOUNTED');
     expect(root.querySelector('.calculated')?.textContent).not.toContain('"value":"—"');
     expect(root.querySelector('.totals')?.textContent).toContain('WAREHOUSE.LINES.TOTAL_VALUE');
+    expect(root.querySelector('.totals')?.textContent).toContain('WAREHOUSE.LINES.TOTAL_VALUE_WITH_TAX');
+  });
+
+  it('shows the total with the tax added', () => {
+    const { root } = render({ pricing: true, lines: [line(1, { quantity: '2', price: '10', tax: '22' })] });
+    expect(root.querySelector('.totals')?.textContent?.replace(/\u00a0/g, ' ')).toContain('"value":"24,40');
   });
 
   it('shows a dash for the value while the quantity is missing, and nothing while there is no price', () => {

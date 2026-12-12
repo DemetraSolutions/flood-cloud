@@ -5,7 +5,8 @@ import type { Infer } from '../../shared/validation/schema.ts';
 import { alpha2, checkedText, emptyAsNull, upperIf } from '../companies/companies.schemas.ts';
 import { TAX_REGIMES, isValidCalendarDate, isValidRecipientCode } from '../companies/validators.ts';
 import { SAFE_ID } from '../groups/catalogs/kit.ts';
-import { contactName } from '../group-lookup/lookup.repository.ts';
+import { clearText, contactName } from '../group-lookup/lookup.repository.ts';
+import { contactEmail } from './contacts.email.ts';
 import { atLeastOne } from '../product-catalog/entity.schemas.ts';
 import { hexId } from '../products/products.schemas.ts';
 import { DURATION, E_INVOICE_CHANNELS, MAX_ADMINISTRATION_REFERENCE, PAYMENT_METHODS, PAYMENT_TERMS, TRANSMISSION_FORMATS } from './contacts.document.ts';
@@ -29,14 +30,16 @@ export const CONTACT_KINDS = Object.freeze(['customers', 'suppliers', 'others', 
 export const MAX_POINTS_DELTA = 1_000_000;
 
 /**
- * How the contacts are sorted: by the display name (the company name, else name and surname: the default), by surname, by company name or by the date of the last change. The search `q` is not a list search: the service
+ * How the contacts are sorted: by the display name (the company name, else name and surname: the default), by surname, by company name, by the e-mail the row shows (the first in clear of the person, else of the company) or by the date of the last change. Every
+ * personal text is sorted as the row shows it (trimmed, a text in the legacy encrypted format as none), so a ciphertext never reaches a cursor, on `/v1` as on the surfaces of the integrations and of the store. The search `q` is not a list search: the service
  * looks for it in the names and as the exact code, tax code, VAT number, card or e-mail, so there are no search fields.
  */
 export const CONTACTS_LIST: ListConfig = Object.freeze({
   sorts: Object.freeze({
     displayName: Object.freeze({ field: 'companyName', kind: 'string' as const, expression: contactName() }),
-    lastName: Object.freeze({ field: 'surname', kind: 'string' as const }),
-    companyName: Object.freeze({ field: 'companyName', kind: 'string' as const }),
+    lastName: Object.freeze({ field: 'surname', kind: 'string' as const, expression: clearText('$surname') }),
+    companyName: Object.freeze({ field: 'companyName', kind: 'string' as const, expression: clearText('$companyName') }),
+    email: Object.freeze({ field: 'email', kind: 'string' as const, expression: contactEmail() }),
     updatedAt: Object.freeze({ field: 'updateDate', kind: 'date' as const }),
   }),
   defaultSort: 'displayName',

@@ -34,6 +34,57 @@ export function forbiddenFields(role: string, patch: PatchGroupBody): PatchField
 }
 
 /**
+ * The providers named in a request whose integration, once the request is applied, is on and has no key: the server generates one for each. A key stored stays: it is never regenerated on its own. The only way to
+ * ask for a new key is to remove the current one (`apiKey: null`) while the integration is, or becomes, on.
+ *
+ * @param before The group as it is.
+ * @param patch The validated body.
+ * @returns The providers that need a generated key, in the order of the request.
+ */
+export function providersNeedingKey(before: Group, patch: PatchGroupBody): Provider[] {
+  return (Object.entries(patch.integrations ?? {}) as Array<[Provider, { enabled?: boolean; apiKey?: string | null }]>)
+    .filter(([provider, state]) => {
+      const stored = before.integrations[provider];
+      const keySet = state.apiKey === undefined ? stored.apiKeySet : state.apiKey !== null;
+      return (state.enabled ?? stored.enabled) && !keySet;
+    })
+    .map(([provider]) => provider);
+}
+
+type IntegrationsBody = NonNullable<PatchGroupBody['integrations']>;
+type IntegrationBody = NonNullable<IntegrationsBody[Provider]>;
+
+/** Rebuilds the `integrations` of a body, applying `change` to the state of each of the given providers (the other providers and fields are untouched). */
+function mapIntegrations(patch: PatchGroupBody, providers: readonly Provider[], change: (state: IntegrationBody) => IntegrationBody): PatchGroupBody {
+  if (providers.length === 0) {
+    return patch;
+  }
+  const integrations = Object.fromEntries(Object.entries(patch.integrations ?? {}).map(([provider, state]) => [provider, providers.includes(provider as Provider) ? change(state as IntegrationBody) : state])) as IntegrationsBody;
+  return { ...patch, integrations };
+}
+
+/**
+ * The body with a new key set on each of the given integrations, which replaces any `apiKey` the request had for them (a `null`: the request removed the key and wanted a new one).
+ *
+ * @param patch The validated body.
+ * @param providers The providers that need a key ({@link providersNeedingKey}).
+ * @param generate Generator of a key.
+ */
+export function withGeneratedKeys(patch: PatchGroupBody, providers: readonly Provider[], generate: () => string): PatchGroupBody {
+  return mapIntegrations(patch, providers, (state) => ({ ...state, apiKey: generate() }));
+}
+
+/**
+ * The body without the `apiKey` of the given integrations: what is left of a request whose generated keys lost the race to a key written meanwhile.
+ *
+ * @param patch The validated body.
+ * @param providers The providers whose key the request must not touch.
+ */
+export function withoutKeys(patch: PatchGroupBody, providers: readonly Provider[]): PatchGroupBody {
+  return mapIntegrations(patch, providers, ({ apiKey: _apiKey, ...state }) => state);
+}
+
+/**
  * What a request really changes: the fields whose new value differs from the stored one. A request that
  * repeats the current values gives an empty result, so nothing is written and nothing is logged.
  *

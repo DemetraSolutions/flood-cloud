@@ -60,6 +60,17 @@
     (retry)="companies.reload()"
   />
 } @else {
+  <fc-bulk-bar
+    [total]="selection.selectable().length"
+    [selected]="selection.selectedRows().length"
+    [allSelected]="selection.allSelected()"
+    (toggleAll)="selection.toggleAll($event)"
+  >
+    <button *fcCan="'companies:trash'" fc-button variant="danger" (click)="trashSelected(trashBulk)">
+      {{ 'COMPANIES.BULK.TRASH.LABEL' | t }}
+    </button>
+  </fc-bulk-bar>
+
   <fc-data-table
     [caption]="'COMPANIES.TITLE' | t"
     [columns]="columns()"
@@ -82,6 +93,16 @@
         {{ 'CROSS_GROUP.NO_NAME' | t }}
       } @else {
         <a [routerLink]="groupRoute(row)">{{ row.groupName || ('CROSS_GROUP.NO_NAME' | t) }}</a>
+      }
+    </ng-template>
+    <ng-template fcCell="select" let-row>
+      @if (!row.trashed) {
+        <input
+          type="checkbox"
+          [checked]="selection.isSelected(row)"
+          [attr.aria-label]="selectLabel(row)"
+          (change)="toggleRow(row, $event)"
+        />
       }
     </ng-template>
     <ng-template fcCell="name" let-row>
@@ -149,3 +170,4 @@
 }
 
 <fc-company-actions #actions [groupId]="actionGroup()" (done)="companies.reload()" />
+<fc-bulk-action #trashBulk [config]="bulkTrash()" (done)="companies.reload()" />

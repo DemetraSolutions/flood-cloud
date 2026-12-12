@@ -932,7 +932,7 @@ describe('measure units and the conversion ratio', () => {
     assert.deepEqual(counts(reply).measureUnits, { inserted: 1 });
     const units = await unitsOf();
     assert.deepEqual(units.map((unit) => unit.value), ['pz', 'kg']);
-    assert.match(units[1]!.id, /^[A-Za-z0-9_-]{22}$/);
+    assert.match(units[1]!.id, /^[0-9a-f]{32}$/);
     const group = (await groups().findOne({ _id: gid() }))!;
     assert.ok((group['updateDate'] as Date).getTime() > new Date('2026-01-01T00:00:00Z').getTime());
     assert.deepEqual((await products()).map((product) => [product['measureLoad'], product['measureDownload'], product['measureConversionRatio']]), [

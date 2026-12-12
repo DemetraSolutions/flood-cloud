@@ -44,14 +44,14 @@ Un trattino (—) significa che il dato non è disponibile. Le date sono nel tuo
 > [!TIP]
 > Un **Ultimo download** molto vecchio, o una **Versione Flood** più bassa delle altre casse dello stesso punto vendita, sono i segnali tipici di un dispositivo che va controllato.
 
-## Scaricare l'elenco in CSV
+## Esportare l'elenco
 
-Con **Scarica CSV** salvi un file con le stesse colonne, da aprire con un foglio di calcolo. Il file rispetta i **filtri** che hai scelto, non la pagina in cui sei: contiene tutte le righe filtrate.
+Con **Esporta** salvi un file con le stesse colonne, da aprire con un foglio di calcolo: scegli **CSV** oppure **Excel (XLSX)** dal menu. Il file rispetta i **filtri** che hai scelto, non la pagina in cui sei: contiene tutte le righe filtrate.
 
-- Mentre il file si prepara il pulsante resta occupato e vedi **Download del CSV in corso…**.
-- Se i dati sono troppi vedi **Troppi dati: restringi i filtri e riprova**: restringi per azienda, punto vendita o tipo.
-- Se hai chiesto più file in pochi istanti vedi **Troppe richieste, riprova tra poco**.
-- Per ogni altro problema: **Impossibile scaricare il CSV. Riprova.**
+- Mentre il file si prepara il pulsante resta occupato e la pagina annuncia **Esportazione in corso…**.
+- Se i dati sono troppi vedi **Troppe righe da esportare: restringi i filtri e riprova.**: restringi per azienda, punto vendita o tipo.
+- Se hai chiesto più file in pochi istanti vedi **Un'esportazione è già in corso o hai raggiunto il limite: riprova tra poco.**
+- Se i filtri non sono accettati vedi **I filtri scelti non permettono l'esportazione: controllali e riprova.** Per ogni altro problema vedi il messaggio generico di errore.
 
 ## Se la pagina non carica
 

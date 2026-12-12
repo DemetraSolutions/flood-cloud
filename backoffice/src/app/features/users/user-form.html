@@ -1,8 +1,16 @@
-<fc-page-header [heading]="(state.isNew() ? 'USERS.FORM.NEW_TITLE' : 'USERS.FORM.EDIT_TITLE') | t">
+<fc-page-header
+  [heading]="(state.isCopy() ? 'USERS.FORM.COPY_TITLE' : state.isNew() ? 'USERS.FORM.NEW_TITLE' : 'USERS.FORM.EDIT_TITLE') | t"
+>
   @if (showForm()) {
     <ng-container fcPageActions>
+      <fc-user-permissions-transfer (report)="transferNotes.set($event)" />
       @if (!state.canWrite()) {
         <a fc-button variant="secondary" [routerLink]="listRoute()">{{ 'USERS.FORM.BACK' | t }}</a>
+      }
+      @if (state.user(); as person) {
+        <a *fcCan="'users:read'" fc-button variant="secondary" [routerLink]="printRoute(person.id)">
+          {{ 'USERS.PRINT_CODE' | t }}
+        </a>
       }
     </ng-container>
   }
@@ -57,6 +65,17 @@
               {{ 'USERS.ACTION.DELETE' | t }}
             </button>
           } @else {
+            @if (copyLink(); as link) {
+              <a
+                *fcCan="'users:create'"
+                fc-button
+                variant="secondary"
+                [routerLink]="link.commands"
+                [queryParams]="link.queryParams"
+              >
+                {{ 'USERS.ACTION.DUPLICATE' | t }}
+              </a>
+            }
             <button
               *fcCan="'users:update'"
               fc-button
@@ -92,6 +111,18 @@
   @if (state.isNew() || current) {
     @if (!state.canWrite() && !state.isSelf()) {
       <p class="note">{{ 'USERS.FORM.READ_ONLY' | t }}</p>
+    }
+    @if (state.copyUser(); as original) {
+      <p class="note">{{ 'USERS.FORM.COPY_NOTE' | t: { username: original.username } }}</p>
+    }
+    @if (notes().length > 0) {
+      <div class="glass-panel" role="status">
+        <ul>
+          @for (note of notes(); track note) {
+            <li>{{ note }}</li>
+          }
+        </ul>
+      </div>
     }
     <form id="user-form" novalidate (submit)="onSubmit($event)" (input)="outcome.clear()" (change)="outcome.clear()">
       @if (failure(); as message) {

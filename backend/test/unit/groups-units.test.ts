@@ -3,16 +3,18 @@ import assert from 'node:assert/strict';
 import type { Request, Response } from 'express';
 import { GROUPS_OWNED_CATALOGS, GROUPS_OWNED_FIELDS } from '../../src/db/collections.ts';
 import { FEATURES, FEATURE_CATALOG, FEATURE_PROJECTION, featuresOf, isFeature } from '../../src/modules/groups/features.ts';
-import { changesOf, forbiddenFields } from '../../src/modules/groups/group-changes.ts';
-import { API_KEY_PATTERN, API_KEY_SET_PROJECTION, GROUP_PROJECTION, changeSnapshot, fromLegacy, toLegacyUpdate, toResponse } from '../../src/modules/groups/group.mapper.ts';
+import { changesOf, forbiddenFields, providersNeedingKey, withGeneratedKeys, withoutKeys } from '../../src/modules/groups/group-changes.ts';
+import { API_KEY_PATTERN, API_KEY_SET_PROJECTION, GROUP_PROJECTION, changeSnapshot, fromLegacy, readIntegrationKey, toLegacyUpdate, toResponse } from '../../src/modules/groups/group.mapper.ts';
 import { PROVIDERS } from '../../src/modules/groups/group.types.ts';
 import type { GroupChanges, LegacyGroupDocument } from '../../src/modules/groups/group.types.ts';
-import { patchGroupBody } from '../../src/modules/groups/groups.schemas.ts';
+import { integrationKeyParams, patchGroupBody } from '../../src/modules/groups/groups.schemas.ts';
+import { generateIntegrationKey } from '../../src/modules/groups/groups.service.ts';
 import { isLanguageCode } from '../../src/modules/groups/languages.ts';
 import { AppError } from '../../src/shared/http/errors.ts';
 import { requireFeature } from '../../src/shared/security/scope/require-feature.ts';
 import { validate } from '../../src/shared/validation/schema.ts';
 import { fixtureId, legacyGroup } from '../helpers/legacy-fixtures.ts';
+import { INERT_INTEGRATION_KEY, INERT_INTEGRATION_VARIANT_KEY } from '../../src/shared/legacy-write/inert-integration.ts';
 
 const NOW = new Date('2026-11-06T10:00:00.000Z');
 const read = (overrides = {}) => fromLegacy(legacyGroup(1, overrides) as LegacyGroupDocument);
@@ -62,7 +64,7 @@ describe('reading a legacy group', () => {
     assert.deepEqual(group.statsSettings, { openingTime: '06:30', compressProductsCategories: true, timeSlots: [{ from: '00:00', to: '06:00' }, { from: '22:00', to: '24:00' }], crmProfilingMonths: 24 });
     assert.equal(toResponse(group, false).statsSettings.crmProfilingMonths, 24);
     assert.equal(group.features.cash && group.features.email && !group.features.rooms, true);
-    assert.deepEqual([group.integrations.yellgo, group.integrations.qodeup, group.integrations.easyappear], [{ enabled: true, apiKeySet: false }, { enabled: false, apiKeySet: false }, { enabled: false, apiKeySet: false }]);
+    assert.deepEqual([group.integrations.yellgo, group.integrations.qodeup], [{ enabled: true, apiKeySet: false }, { enabled: false, apiKeySet: false }]);
     assert.deepEqual(group.createdAt, new Date('2024-01-15T10:00:00.000Z'));
     for (const includeCluster of [true, false]) {
       const text = JSON.stringify(toResponse(group, includeCluster));
@@ -289,12 +291,15 @@ describe('the modification body', () => {
 });
 
 describe('integrations in the reading and in the changes', () => {
-  it('reads the capitalized easyAppear only when easyappear is missing or null, and the keys set from what the database computed', () => {
+  it('never reads the inert placeholder of the legacy POS, in any spelling, and reads the keys set from what the database computed', () => {
     const states = (integrations: unknown, apiKeySet?: unknown) => read({ settings: { integrations }, apiKeySet }).group.integrations;
-    assert.deepEqual(states({ easyAppear: { status: true } }).easyappear, { enabled: true, apiKeySet: false });
-    assert.deepEqual(states({ easyappear: null, easyAppear: { status: true } }).easyappear.enabled, true);
-    assert.deepEqual(states({ easyappear: { status: false }, easyAppear: { status: true } }).easyappear.enabled, false);
-    assert.deepEqual(states({ easyAppear: { status: true } }).yellgo, { enabled: false, apiKeySet: false });
+    for (const name of [INERT_INTEGRATION_KEY, INERT_INTEGRATION_VARIANT_KEY]) {
+      const shown = states({ [name]: { status: true, apiKey: 'k'.repeat(20) } }, { [name]: true });
+      assert.deepEqual(Object.keys(shown).sort(), [...PROVIDERS].sort());
+      assert.deepEqual(shown.yellgo, { enabled: false, apiKeySet: false });
+      assert.deepEqual(Object.keys(toResponse(read({ settings: { integrations: { [name]: { status: true } } } }).group, false).integrations).sort(), [...PROVIDERS].sort());
+    }
+    assert.deepEqual([...PROVIDERS], ['yellgo', 'leggimenu', 'plateform', 'cooperto', 'qodeup', 'statmanager']);
     const keys = states({ yellgo: { status: true } }, { yellgo: true, qodeup: 'yes', cooperto: false });
     assert.deepEqual([keys.yellgo.apiKeySet, keys.qodeup.apiKeySet, keys.cooperto.apiKeySet], [true, false, false]);
     assert.deepEqual(states({}, 'nope').yellgo.apiKeySet, false);
@@ -303,7 +308,7 @@ describe('integrations in the reading and in the changes', () => {
   it('computes in the database whether each key is set, and never projects a key', () => {
     assert.deepEqual(Object.keys(API_KEY_SET_PROJECTION).sort(), PROVIDERS.map((provider) => `apiKeySet.${provider}`).sort());
     assert.ok(!Object.keys(GROUP_PROJECTION).some((key) => key.endsWith('apiKey')));
-    assert.ok('settings.integrations.easyAppear.status' in GROUP_PROJECTION);
+    assert.ok(!Object.keys(GROUP_PROJECTION).some((key) => key.toLowerCase().includes(INERT_INTEGRATION_KEY)));
     assert.ok(API_KEY_PATTERN.test('x'.repeat(16)) && !API_KEY_PATTERN.test('x y'.repeat(8)));
   });
 
@@ -321,6 +326,103 @@ describe('integrations in the reading and in the changes', () => {
     assert.deepEqual(changesOf(without, body(undefined)), {});
     assert.deepEqual(changesOf(without, body(undefined, false)), {});
     assert.deepEqual(changeSnapshot(withKey)['integrationKeysConfigured'], Object.fromEntries(PROVIDERS.map((provider) => [provider, provider === 'yellgo'])));
+  });
+});
+
+describe('the keys of the integrations the server generates', () => {
+  const body = (integrations: unknown) => validate(patchGroupBody, { integrations }, '(body)');
+  const states = (integrations: Record<string, unknown>, keys: Record<string, boolean> = {}) => read({ settings: { integrations }, apiKeySet: keys }).group;
+  const sequence = () => {
+    let next = 0;
+    return () => `generated-key-${String(next++).padStart(4, '0')}`;
+  };
+
+  it('needs a key where the integration is on after the change and has none, and only for the providers the request names', () => {
+    const group = states({ yellgo: { status: true }, leggimenu: { status: true }, cooperto: { status: false }, qodeup: { status: true } }, { qodeup: true });
+    const needing = (integrations: unknown) => providersNeedingKey(group, body(integrations));
+    assert.deepEqual(needing({ yellgo: {} }), ['yellgo'], 'on, no key, named');
+    assert.deepEqual(needing({ yellgo: { enabled: true } }), ['yellgo']);
+    assert.deepEqual(needing({ cooperto: { enabled: true } }), ['cooperto'], 'turned on');
+    assert.deepEqual(needing({ cooperto: {} }), [], 'off and stays off');
+    assert.deepEqual(needing({ cooperto: { enabled: false } }), []);
+    assert.deepEqual(needing({ yellgo: { enabled: false } }), [], 'turned off');
+    assert.deepEqual(needing({ qodeup: {} }), [], 'a key that is stored is never regenerated on its own');
+    assert.deepEqual(needing({ qodeup: { enabled: true } }), []);
+    assert.deepEqual(needing({ qodeup: { apiKey: null } }), ['qodeup'], 'removing the key of an integration that stays on asks for a new one');
+    assert.deepEqual(needing({ qodeup: { enabled: true, apiKey: null } }), ['qodeup']);
+    assert.deepEqual(needing({ qodeup: { enabled: false, apiKey: null } }), [], 'removing the key of an integration turned off is a removal');
+    assert.deepEqual(needing({ cooperto: { enabled: true, apiKey: null } }), ['cooperto']);
+    assert.deepEqual(needing({ yellgo: { apiKey: 'k'.repeat(16) } }), [], 'a key set by hand stays');
+    assert.deepEqual(needing({ cooperto: { enabled: true, apiKey: 'k'.repeat(16) } }), []);
+    assert.deepEqual(needing({ leggimenu: {}, yellgo: {}, qodeup: {} }), ['yellgo', 'leggimenu'], 'in the order of the list of providers');
+    assert.deepEqual(providersNeedingKey(group, validate(patchGroupBody, { name: 'N' }, '(body)')), [], 'a request with no integration');
+  });
+
+  it('puts a generated key in the body in place of whatever the request had for those providers, and leaves the others alone', () => {
+    const request = body({ yellgo: { enabled: true, apiKey: null }, leggimenu: { enabled: true }, cooperto: { apiKey: 'k'.repeat(16) } });
+    const next = sequence();
+    const generated = withGeneratedKeys(request, ['yellgo', 'leggimenu'], next);
+    assert.deepEqual(generated.integrations, { yellgo: { enabled: true, apiKey: 'generated-key-0000' }, leggimenu: { enabled: true, apiKey: 'generated-key-0001' }, cooperto: { apiKey: 'k'.repeat(16) } });
+    assert.deepEqual(request.integrations?.yellgo, { enabled: true, apiKey: null }, 'the request is not changed');
+    assert.equal(withGeneratedKeys(request, [], next), request);
+    assert.deepEqual(withGeneratedKeys(validate(patchGroupBody, { name: 'N' }, '(body)'), ['yellgo'], next).integrations, {});
+  });
+
+  it('takes the key out of the body for the providers that lost the race, and nothing else', () => {
+    const request = body({ yellgo: { enabled: true, apiKey: null }, cooperto: { apiKey: 'k'.repeat(16) } });
+    assert.deepEqual(withoutKeys(request, ['yellgo']).integrations, { yellgo: { enabled: true }, cooperto: { apiKey: 'k'.repeat(16) } });
+    assert.equal(withoutKeys(request, []), request);
+  });
+
+  it('writes a generated key only if the stored one is still absent, and refuses to guard what the change does not carry', () => {
+    const key = 'g'.repeat(43);
+    const now = new Date(1);
+    assert.deepEqual(toLegacyUpdate({ integrations: { yellgo: { apiKey: key } } }, now, ['yellgo']), { $set: { 'settings.integrations.yellgo.apiKey': key, updateDate: now }, requireAbsent: ['settings.integrations.yellgo.apiKey'] });
+    assert.deepEqual(toLegacyUpdate({ integrations: { yellgo: { apiKey: key } } }, now), { $set: { 'settings.integrations.yellgo.apiKey': key, updateDate: now } });
+    // Switched on with no key in the change: the stored key must still be there. Key removed with no change of status: the integration must still be off.
+    assert.deepEqual(toLegacyUpdate({ integrations: { yellgo: { enabled: true } } }, now), { $set: { 'settings.integrations.yellgo.status': true, updateDate: now }, requirePresent: ['settings.integrations.yellgo.apiKey'] });
+    assert.deepEqual(toLegacyUpdate({ integrations: { yellgo: { apiKey: null } } }, now), { $set: { 'settings.integrations.yellgo.apiKey': null, updateDate: now }, requireOff: ['settings.integrations.yellgo.status'] });
+    assert.equal(toLegacyUpdate({ integrations: { yellgo: { enabled: false, apiKey: null } } }, now).requireOff, undefined);
+    assert.equal(toLegacyUpdate({ integrations: { yellgo: { enabled: true, apiKey: key } } }, now).requirePresent, undefined);
+    assert.throws(() => toLegacyUpdate({ integrations: { yellgo: { enabled: true } } }, now, ['yellgo']), /carries no key/);
+    assert.throws(() => toLegacyUpdate({ integrations: { yellgo: { apiKey: null } } }, now, ['yellgo']), /carries no key/);
+    assert.throws(() => toLegacyUpdate({}, now, ['yellgo']), /carries no key/);
+    assert.deepEqual(toLegacyUpdate({ trashed: false }, now).$unset, { trashDate: '' });
+  });
+
+  it('generates 256 random bits as 43 URL-safe characters that satisfy the pattern of the keys, never twice the same', () => {
+    const keys = new Set(Array.from({ length: 50 }, generateIntegrationKey));
+    assert.equal(keys.size, 50);
+    for (const key of keys) {
+      assert.match(key, /^[A-Za-z0-9_-]{43}$/);
+      assert.ok(API_KEY_PATTERN.test(key));
+    }
+  });
+
+  it('reads a key only from the projected path, and only if it is a valid key', () => {
+    const valid = 'v'.repeat(20);
+    const document = (integrations: unknown) => ({ settings: { integrations } });
+    assert.equal(readIntegrationKey(document({ yellgo: { apiKey: valid } }), 'yellgo'), valid);
+    assert.equal(readIntegrationKey(document({ yellgo: { apiKey: valid } }), 'qodeup'), null);
+    for (const junk of ['', 'short', 'has a space in the middle', 5, null, ['x'], { a: 1 }, undefined]) {
+      assert.equal(readIntegrationKey(document({ yellgo: { apiKey: junk } }), 'yellgo'), null, String(junk));
+    }
+    for (const container of [undefined, null, 'x', [], { yellgo: null }, { yellgo: 'x' }]) {
+      assert.equal(readIntegrationKey(document(container), 'yellgo'), null);
+    }
+    for (const settings of [undefined, null, 'x', []]) {
+      assert.equal(readIntegrationKey({ settings }, 'yellgo'), null);
+    }
+    assert.equal(readIntegrationKey({}, 'yellgo'), null);
+  });
+
+  it('accepts as the provider of the read only one of the list, anything else is a validation error', () => {
+    for (const provider of PROVIDERS) {
+      assert.deepEqual(validate(integrationKeyParams, { groupId: 'x', provider }, 'params').provider, provider);
+    }
+    for (const provider of [INERT_INTEGRATION_KEY, INERT_INTEGRATION_VARIANT_KEY, 'nope', '', 'YELLGO', 'yellgo ', 5, null, undefined, ['yellgo'], { a: 1 }, '__proto__', 'constructor']) {
+      assert.throws(() => validate(integrationKeyParams, { groupId: 'x', provider }, 'params'), (error: unknown) => error instanceof AppError && error.code === 'VALIDATION_ERROR');
+    }
   });
 });
 

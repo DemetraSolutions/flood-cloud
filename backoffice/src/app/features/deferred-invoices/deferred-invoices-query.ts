@@ -79,14 +79,35 @@ export function candidatesRequest(
   limit: number,
   cursor: string | undefined,
 ): Record<string, string | number> | null {
-  if (period.problem !== null) {
+  const base = candidatesFileQuery(source, filters, period);
+  if (base === null) {
     return null;
   }
-  const query: Record<string, string | number> = { ...filters, source, from: period.from, to: addDays(period.to, 1), limit };
+  const query: Record<string, string | number> = { ...base, limit };
   if (cursor !== undefined && cursor !== '') {
     query['cursor'] = cursor;
   }
   return query;
+}
+
+/**
+ * The query of the files of the candidates (`candidates.csv` and `candidates.xlsx`): the one of
+ * the list without the page (`limit` and `cursor` are refused by the server).
+ *
+ * @param source The tab.
+ * @param filters The valid filters.
+ * @param period The period of {@link deferredPeriod}.
+ * @returns The query, `null` while the period is not valid (nothing is asked).
+ */
+export function candidatesFileQuery(
+  source: DeferredSource,
+  filters: FilterValues,
+  period: DeferredPeriod,
+): Record<string, string> | null {
+  if (period.problem !== null) {
+    return null;
+  }
+  return { ...filters, source, from: period.from, to: addDays(period.to, 1) };
 }
 
 /**

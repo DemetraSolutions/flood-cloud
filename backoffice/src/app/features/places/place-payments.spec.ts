@@ -21,6 +21,7 @@ const STORED = {
   electronic: false,
   cheque: false,
   tickets: false,
+  specificPayment: false,
   electronicInvoiceMode: 'MP01',
 };
 const NEW_TYPE = {
@@ -29,6 +30,7 @@ const NEW_TYPE = {
   electronic: false,
   cheque: false,
   tickets: true,
+  specificPayment: true,
   electronicInvoiceMode: null,
 };
 
@@ -42,6 +44,7 @@ describe('PlacePayments', () => {
     expect(view.control(col('NAME', 1)).value).toBe('Contanti');
     expect(isChecked(view, col('CASH', 1))).toBe(true);
     expect(isChecked(view, col('ELECTRONIC', 1))).toBe(false);
+    expect(isChecked(view, col('SPECIFIC_PAYMENT', 1))).toBe(false);
     expect(view.control(col('INVOICE_MODE', 1)).value).toBe('MP01');
     expect(view.control(col('INVOICE_MODE', 1)).querySelectorAll('option')).toHaveLength(24);
   });
@@ -50,12 +53,13 @@ describe('PlacePayments', () => {
     const view = await renderPlace({ path: 'settings/payments' });
     await view.type(f('DEFAULT_TYPE'), 'electronic');
     await view.toggle(f('CHEQUE'), true);
+    await view.toggle(f('PAYMENT_DISCOUNT_AUTO'), true);
     await view.type(col('NAME', 1), 'Cassa');
     await view.toggle(col('ELECTRONIC', 1), true);
     await view.type(col('INVOICE_MODE', 1), 'MP05');
     const block = withValue(
-      withValue(storedBlock('payments'), 'defaultType', 'electronic'),
-      'cheque',
+      withValue(withValue(storedBlock('payments'), 'defaultType', 'electronic'), 'cheque', true),
+      'paymentDiscountAuto',
       true,
     );
     await savePut(view, 'settings/payments', {
@@ -73,6 +77,8 @@ describe('PlacePayments', () => {
     expect(view.control(col('INVOICE_MODE', 2)).value).toBe('');
     await view.type(col('NAME', 2), 'Buoni');
     await view.toggle(col('TICKETS', 2), true);
+    expect(isChecked(view, col('SPECIFIC_PAYMENT', 2))).toBe(false);
+    await view.toggle(col('SPECIFIC_PAYMENT', 2), true);
     const body = (await savePut(view, 'settings/payments', {
       ...storedBlock('payments'),
       paymentTypes: [STORED, NEW_TYPE],

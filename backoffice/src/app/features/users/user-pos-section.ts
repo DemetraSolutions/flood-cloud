@@ -38,7 +38,7 @@ export class UserPosSection {
   protected readonly pos = this.state.userForm.pos;
   protected readonly options = this.pos.options as FieldTree<PosOptionsModel>;
 
-  protected readonly showDetails = computed(() => !this.state.isNew());
+  protected readonly showDetails = computed(() => this.state.detailsShown());
   protected readonly priceListChoices = computed(() =>
     this.state.priceLists().map((list) => ({ id: list.id, name: list.name })),
   );

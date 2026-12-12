@@ -16,7 +16,7 @@
     <article class="payment" [attr.aria-label]="title(i)">
       <div class="head">
         <strong>{{ title(i) }}</strong>
-        <button fc-button variant="ghost" type="button" [attr.aria-label]="'DOCUMENTS.EDITOR.PAYMENT.REMOVE_NAMED' | t: { position: i + 1 }" (click)="remove.emit(i)">
+        <button fc-button variant="ghost" type="button" [attr.aria-label]="'DOCUMENTS.EDITOR.PAYMENT.REMOVE_NAMED' | t: { position: i + 1 }" (click)="remove.emit(i); edited.emit()">
           {{ 'DOCUMENTS.EDITOR.PAYMENT.REMOVE' | t }}
         </button>
       </div>
@@ -53,7 +53,7 @@
   }
   @if (canAdd()) {
     <div>
-      <button fc-button variant="secondary" type="button" (click)="add.emit()">{{ 'DOCUMENTS.EDITOR.PAYMENT.ADD' | t }}</button>
+      <button fc-button variant="secondary" type="button" (click)="add.emit(); edited.emit()">{{ 'DOCUMENTS.EDITOR.PAYMENT.ADD' | t }}</button>
     </div>
   }
 </fieldset>

@@ -9,27 +9,10 @@
     >
       {{ 'ROOMS_LOG.REFRESH' | t }}
     </button>
-    <button
-      fc-button
-      variant="secondary"
-      type="button"
-      [loading]="downloading()"
-      [disabled]="problem() !== null"
-      (click)="download()"
-    >
-      {{ 'ROOMS_LOG.EXPORT' | t }}
-    </button>
+    <fc-export-menu [choices]="exportChoices()" [disabled]="problem() !== null" [failureText]="failureText" />
   </ng-container>
 </fc-page-header>
 <p class="hint">{{ 'ROOMS_LOG.HINT' | t }}</p>
-<p
-  class="download-status"
-  role="status"
-  [class.visually-hidden]="downloadStatus() === ''"
-  [class.failed]="downloadError() !== null"
->
-  {{ downloadStatus() }}
-</p>
 
 <form class="filters" role="search" novalidate (submit)="$event.preventDefault()">
   <fc-text-field

@@ -4,11 +4,16 @@ import { RouterLink } from '@angular/router';
 import { ApiPage } from '../../core/api/api.types';
 import { apiErrorMessageKey } from '../../core/api/api-error';
 import { Can } from '../../core/auth/can';
+import { formatDate } from '../../core/i18n/format';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { TPipe } from '../../core/i18n/t-pipe';
 import { Countries } from '../../core/reference/countries';
 import { SessionService } from '../../core/session/session.service';
 import { ActionsMenu } from '../../shared/ui/actions-menu/actions-menu';
+import { createBulkSelection } from '../../shared/bulk/bulk-selection';
+import { BulkActionConfig } from '../../shared/bulk/bulk.types';
+import { BulkAction } from '../../shared/ui/bulk-action/bulk-action';
+import { BulkBar } from '../../shared/ui/bulk-bar/bulk-bar';
 import { Button } from '../../shared/ui/button/button';
 import { LinkButton } from '../../shared/ui/button/link-button';
 import { Checkbox } from '../../shared/ui/checkbox/checkbox';
@@ -30,7 +35,7 @@ import { createListNavigation, sortParam, tableSortOf } from '../../shared/util/
 /** Page sizes offered by the list. */
 export const COMPANY_PAGE_SIZES = [10, 25, 50, 100] as const;
 const DEFAULT_LIMIT = 25;
-const SORT_KEYS = ['name'] as const;
+const SORT_KEYS = ['name', 'vatNumber', 'city', 'expirationDate'] as const;
 const COUNTRY = /^[A-Z]{2}$/;
 const PROVINCE = /^.{1,10}$/;
 const OBJECT_ID = /^[0-9a-f]{24}$/;
@@ -49,6 +54,8 @@ const OBJECT_ID = /^[0-9a-f]{24}$/;
   selector: 'fc-companies-list',
   imports: [LinkButton, 
     ActionsMenu,
+    BulkAction,
+    BulkBar,
     Button,
     Can,
     CellTemplate,
@@ -187,6 +194,9 @@ export class CompaniesList {
   });
 
   protected readonly columns = computed<TableColumn<CompanyListItem>[]>(() => [
+    ...(this.canBulk()
+      ? [{ key: 'select', header: this.i18n.t('COMPANIES.COLUMN.SELECT'), narrow: true }]
+      : []),
     ...(this.isAll()
       ? [
           {
@@ -200,11 +210,13 @@ export class CompaniesList {
     {
       key: 'vatNumber',
       header: this.i18n.t('COMPANIES.COLUMN.VAT_NUMBER'),
+      sortable: true,
       cell: (row) => row.vatNumber ?? '',
     },
     {
       key: 'city',
       header: this.i18n.t('COMPANIES.COLUMN.CITY'),
+      sortable: true,
       hideNarrow: true,
       cell: (row) => row.city ?? '',
     },
@@ -219,6 +231,13 @@ export class CompaniesList {
       header: this.i18n.t('COMPANIES.COLUMN.COUNTRY'),
       hideNarrow: true,
       cell: (row) => row.country ?? '',
+    },
+    {
+      key: 'expirationDate',
+      header: this.i18n.t('COMPANIES.COLUMN.EXPIRATION'),
+      sortable: true,
+      hideNarrow: true,
+      cell: (row) => this.date(row.expirationDate),
     },
     { key: 'status', header: this.i18n.t('COMPANIES.COLUMN.STATUS') },
   ]);
@@ -239,8 +258,45 @@ export class CompaniesList {
       (this.session.can('companies:trash') || this.session.can('companies:delete')),
   );
 
+  // Bulk move to the trash: the active companies of a group, for who may trash them.
+  protected readonly canBulk = computed(
+    () => !this.isAll() && !this.showTrashed() && this.session.can('companies:trash'),
+  );
+  protected readonly selection = createBulkSelection(
+    this.rows,
+    (row) => row.id,
+    () => this.canBulk(),
+  );
+  protected readonly bulkTrash = computed<BulkActionConfig>(() => ({
+    url: `${this.companiesUrl()}/trash`,
+    limit: 100,
+    text: 'COMPANIES.BULK.TRASH',
+    okOutcome: 'trashed',
+    note: true,
+  }));
+
   constructor() {
     this.countries.need();
+  }
+
+  private companiesUrl(): string {
+    return `/v1/groups/${encodeURIComponent(this.ownGroupId() ?? '')}/companies`;
+  }
+
+  protected selectLabel(row: CompanyListItem): string {
+    return this.i18n.t('COMPANIES.SELECT_ROW', { name: row.name });
+  }
+
+  protected toggleRow(row: CompanyListItem, event: Event): void {
+    this.selection.toggle(row, (event.target as HTMLInputElement).checked);
+  }
+
+  protected trashSelected(bulk: BulkAction): void {
+    bulk.start(this.selection.selectedRows().map((row) => ({ id: row.id, label: row.name })));
+  }
+
+  private date(value: string | null | undefined): string {
+    return value == null ? '' : formatDate(value, this.i18n.locale());
   }
 
   protected onCrossGroup(change: CrossGroupFilterChange): void {

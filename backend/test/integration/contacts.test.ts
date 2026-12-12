@@ -201,7 +201,7 @@ describe('contacts: creation and reading', () => {
     });
     assert.equal(data.company.vatNumber, 'IT01234567890');
     assert.deepEqual([data.company.faxes, data.company.discountPercent, data.company.supplierPriceLists.length, data.company.supplierPriceLists[0].favorite, data.company.supplierPriceLists[1]], [['06 5678'], 5, 2, true, { id: 'old-list', name: 'Vecchio', favorite: false }]);
-    assert.match(data.company.supplierPriceLists[0].id, /^[A-Za-z0-9_-]{22}$/);
+    assert.match(data.company.supplierPriceLists[0].id, /^[0-9a-f]{32}$/);
     assert.deepEqual(data.eInvoicing, { transmissionFormat: 'FPA12', channel: 'PEC', recipientCode: 'ABC1234', pec: 'rossi@pec.test', paymentTerms: 'TP02', paymentMethod: 'MP05', taxRegime: 'RF04', administrationReference: 'REF-1', splitPayment: true, requirePurchaseOrderData: true });
     assert.deepEqual([data.account, data.fidelityCards, data.services, data.displayName, data.trashed, data.trashedAt, data.warnings], [{ email: 'mario@account.test', phone: '+39 333 0000000' }, [{ code: 'CARD-A', points: 0, advanced: null }, { code: 'CARD-B', points: 0, advanced: null }], [], 'Rossi Srl', false, null, []]);
     assert.ok(data.createdAt === data.updatedAt && typeof data.createdAt === 'string');
@@ -211,7 +211,7 @@ describe('contacts: creation and reading', () => {
       'companyPostcode', 'companyTelephone', 'contactCode', 'countryAreaCode', 'countryCode', 'customer', 'discount', 'email', 'fattura_elettronica', 'fidelities', 'insertDate', 'listId', 'name', 'note', 'postcode', 'profilingOptOut', 'services', 'supplier', 'surname', 'telephone', 'trash', 'updateDate',
     ]);
     assert.deepEqual(plain(document['fattura_elettronica']), { formato_trasmissione: 'FPA12', identificativo: 'PEC', codice_destinatario: 'ABC1234', pec: 'rossi@pec.test', condizioni_pagamento: 'TP02', modalita_pagamento: 'MP05', regime_fiscale: 'RF04', riferimento_amministrazione: 'REF-1', split_payment: true, richiedi_dati_ordine_acquisto: true });
-    assert.deepEqual(plain(document['account']), { email: 'mario@account.test', telephone: '+39 333 0000000' });
+    assert.deepEqual(plain(document['account']), { email: 'mario@account.test', telephone: '+39 333 0000000', password: null });
     assert.deepEqual(plain(document['fidelities']), [{ code: 'CARD-A', points: 0 }, { code: 'CARD-B', points: 0 }]);
     assert.ok(document['birthDate'] instanceof Date && document['insertDate'] instanceof Date && document['discount'] instanceof Double);
     assert.equal(document['trash'], false);
@@ -233,18 +233,39 @@ describe('contacts: creation and reading', () => {
     assert.equal((await detail(data.id)).headers.get('etag'), tag(first));
   });
 
-  it('writes the defaults of the legacy form, with no account key, and shows no services in a group without the function', async () => {
+  it('writes the defaults of the legacy form, with the account as the legacy writes it (three nulls), and shows no services in a group without the function', async () => {
     const created = await create();
     const document = (await stored(created.body.data.id))!;
     assert.deepEqual([document['customer'], document['supplier'], document['contactCode'], document['name'], document['surname'], document['code'], document['note'], document['listId'], document['cGroupId'], document['birthDate'], document['discount'], document['companyDiscount'], document['associatedCompanyId']], [false, false, '', 'Mario', '', '', null, null, null, null, null, null, null]);
     assert.deepEqual(plain(document['fattura_elettronica']), { formato_trasmissione: 'FPR12', identificativo: 'CD', codice_destinatario: '', pec: '', condizioni_pagamento: '', modalita_pagamento: '', regime_fiscale: '', riferimento_amministrazione: '', split_payment: false, richiedi_dati_ordine_acquisto: false });
-    assert.deepEqual([document['telephone'], document['email'], document['companyLists'], document['fidelities'], document['services'], 'account' in document], [[], [], [], [], [], false]);
+    assert.deepEqual([document['telephone'], document['email'], document['companyLists'], document['fidelities'], document['services'], plain(document['account'])], [[], [], [], [], [], { email: null, telephone: null, password: null }]);
     assert.deepEqual([created.body.data.person.address, created.body.data.account, created.body.data.eInvoicing.recipientCode, created.body.data.notes], [{ street: '', postcode: '', city: '', countryCode: null, areaCode: null }, { email: null, phone: null }, null, null]);
     await groups().updateOne({ _id: gid() }, { $set: { 'settings.services': false } });
     assert.ok(!('services' in (await detail(created.body.data.id)).body.data));
     assert.equal(failure(await post({ services: [] })).status, 422);
     await groups().updateOne({ _id: gid() }, { $set: { 'settings.services': true } });
     assert.deepEqual((await detail(created.body.data.id)).body.data.services, []);
+  });
+
+  it('lets contacts without an account coexist under the partial unique indexes of the legacy, and keeps taken accounts a 409', async () => {
+    await reset();
+    await contacts().createIndex({ 'account.email': 1 }, { name: 'legacy_email', unique: true, partialFilterExpression: { 'account.email': { $type: 'string' } } });
+    await contacts().createIndex({ 'account.telephone': 1 }, { name: 'legacy_telephone', unique: true, partialFilterExpression: { 'account.telephone': { $type: 'string' } } });
+    try {
+      const first = await create();
+      const second = await create();
+      for (const created of [first, second]) {
+        assert.deepEqual(plain((await stored(created.body.data.id))!['account']), { email: null, telephone: null, password: null });
+      }
+      const given = await create({ account: { email: 'one@example.test', phone: '+39 5' } });
+      assert.deepEqual(plain((await stored(given.body.data.id))!['account']), { email: 'one@example.test', telephone: '+39 5', password: null });
+      assert.deepEqual(failure(await post({ person: { firstName: 'x' }, account: { email: 'one@example.test' } })), taken('account.email'));
+      // Clearing a leaf writes null, so a second contact may clear it too.
+      okay(await patch(given.body.data.id, { account: { email: null, phone: null } }));
+      assert.deepEqual(plain((await stored(given.body.data.id))!['account']), { email: null, telephone: null, password: null });
+    } finally {
+      await contacts().dropIndexes();
+    }
   });
 
   it('reads a legacy contact tolerantly and never shows what the backend does not own', async () => {
@@ -419,7 +440,7 @@ describe('contacts: validation and references', () => {
     // Renaming, adding and removing a list nobody uses is fine; a list without an id is a new one.
     const added = await patch(supplier.body.data.id, { company: { supplierPriceLists: [{ id: 'sl-1', name: 'Uno rinominato' }, { name: 'Nuovo' }] } });
     okay(added);
-    assert.match(added.body.data.company.supplierPriceLists[1].id, /^[A-Za-z0-9_-]{22}$/);
+    assert.match(added.body.data.company.supplierPriceLists[1].id, /^[0-9a-f]{32}$/);
     const fine = await patch(supplier.body.data.id, { company: { supplierPriceLists: [{ id: 'sl-1', name: 'Uno rinominato', favorite: true }, { id: 'sl-3', name: 'Nuovo' }] } });
     okay(fine);
     assert.deepEqual(fine.body.data.company.supplierPriceLists, [{ id: 'sl-1', name: 'Uno rinominato', favorite: true }, { id: 'sl-3', name: 'Nuovo', favorite: false }]);
@@ -507,10 +528,10 @@ describe('contacts: modification', () => {
     assert.deepEqual(entry.changes!.map((change) => change.field).sort(), ['account.phone', 'company.vatNumber', 'eInvoicing.pec', 'person.address.city', 'person.emails']);
     assert.ok(entry.changes!.every((change) => change.redacted === true && !('before' in change) && !('after' in change)));
     assert.ok(!JSON.stringify(entry).includes('example.test') && !JSON.stringify(entry).includes('Roma'));
-    // The account leaf goes away with null, the other stays; a request that changes nothing writes and records nothing.
+    // The account leaf is written as null (never unset), the other stays; a request that changes nothing writes and records nothing.
     const removed = await patch(hex(id), { account: { email: null } });
     okay(removed);
-    assert.deepEqual([removed.body.data.account, ((await stored(id))!['account'] as Document)['email'], ((await stored(id))!['account'] as Document)['password']], [{ email: null, phone: '+39 999' }, undefined, 'legacy-dead-password-hash']);
+    assert.deepEqual([removed.body.data.account, ((await stored(id))!['account'] as Document)['email'], ((await stored(id))!['account'] as Document)['password']], [{ email: null, phone: '+39 999' }, null, 'legacy-dead-password-hash']);
     const stamp = log('contact.updated', 0).length;
     const same = await patch(hex(id), { person: { address: { city: 'Roma' } }, account: { email: null }, notes: null, eInvoicing: { channel: 'CD' } }, sa(), removed);
     okay(same);
@@ -583,17 +604,17 @@ describe('contacts: modification', () => {
     const reply = await patch(hex(id), { account: { email: 'new@example.test' }, eInvoicing: { pec: 'new@pec.test', splitPayment: true } });
     okay(reply);
     const document = (await stored(id))!;
-    assert.deepEqual(plain(document['account']), { email: 'new@example.test' });
+    assert.deepEqual(plain(document['account']), { email: 'new@example.test', telephone: null });
     assert.deepEqual(plain(document['fattura_elettronica']), { formato_trasmissione: 'FPR12', identificativo: 'CD', codice_destinatario: '', pec: 'new@pec.test', condizioni_pagamento: '', modalita_pagamento: '', regime_fiscale: '', riferimento_amministrazione: '', split_payment: true, richiedi_dati_ordine_acquisto: false });
     assert.deepEqual(plain(document['fidelities']), [{ code: 'K', points: 4 }]);
     assert.deepEqual([reply.body.data.account, reply.body.data.eInvoicing.splitPayment], [{ email: 'new@example.test', phone: null }, true]);
-    // A leaf that is unset in a container that is not an object leaves the container empty.
+    // A leaf the request does not change takes null in a container that is not an object.
     const other = await seed({ account: 'x' });
     okay(await patch(hex(other), { account: { phone: '+39 1' } }));
-    assert.deepEqual(plain((await stored(other))!['account']), { telephone: '+39 1' });
+    assert.deepEqual(plain((await stored(other))!['account']), { email: null, telephone: '+39 1' });
     const third = await seed({ account: 5 });
     okay(await patch(hex(third), { account: { email: null, phone: '+39 2' } }));
-    assert.deepEqual(plain((await stored(third))!['account']), { telephone: '+39 2' });
+    assert.deepEqual(plain((await stored(third))!['account']), { email: null, telephone: '+39 2' });
   });
 });
 
@@ -689,6 +710,51 @@ describe('contacts: lists', () => {
       assert.equal(failure(await call(sa(), 'GET', `${base()}?${query}`)).status, 422, query);
     }
     okay(await call(sa(), 'GET', `${base()}?limit=100&q=${'a'.repeat(100)}`));
+  });
+
+  it('sorts by the e-mail the row shows: the first in clear of the person, else of the company, never a text in the legacy encrypted format, with ties and missing values', async () => {
+    await reset();
+    const encrypted = `${'a1'.repeat(16)}$${'b2'.repeat(16)}`;
+    const ids = [
+      await seed({ name: 'P1', email: ['zed@x.test', 'aaa@x.test'] }),
+      await seed({ name: 'P2', email: ['mid@x.test'] }),
+      await seed({ name: 'P3', email: ['mid@x.test'] }),
+      await seedCompany({ companyName: 'C1', email: [], companyEmail: ['company@x.test'] }),
+      await seed({ name: 'P4', email: [encrypted, '  '], companyEmail: [encrypted] }),
+      await seed({ name: 'P5', email: [] }),
+      await seed({ name: 'P6', email: 'not-a-list' }),
+      await seed({ name: 'P7', email: [7, 'late@x.test'] }),
+    ].map(hex);
+    const emails = ['zed@x.test', 'mid@x.test', 'mid@x.test', 'company@x.test', null, null, null, 'late@x.test'];
+    const expected = (descending: boolean) => {
+      const entries = ids.map((id, index) => ({ id, email: emails[index]! ?? null }));
+      const compare = (a: (typeof entries)[number], b: (typeof entries)[number]) => (a.email === b.email ? (a.id < b.id ? -1 : 1) : a.email === null ? -1 : b.email === null ? 1 : a.email < b.email ? -1 : 1);
+      return entries.sort((a, b) => (descending ? compare(b, a) : compare(a, b))).map((entry) => entry.id);
+    };
+    for (const descending of [false, true]) {
+      for (const limit of [1, 3, 100]) {
+        const seen: string[] = [];
+        let cursor: string | null = null;
+        for (let page = 0; page < 20; page += 1) {
+          const reply = await call(sa(), 'GET', `${base()}?limit=${String(limit)}&sort=${descending ? '-' : ''}email${cursor === null ? '' : `&cursor=${cursor}`}`);
+          okay(reply);
+          seen.push(...rows(reply).map((row) => row['id'] as string));
+          cursor = reply.body.page.next;
+          if (cursor === null) {
+            break;
+          }
+          // The value the cursor carries is a text the row shows, never the ciphertext.
+          assert.ok(!Buffer.from(cursor, 'base64url').toString('utf8').includes(encrypted));
+        }
+        assert.deepEqual(seen, expected(descending), `${descending ? '-' : ''}email/${String(limit)}`);
+      }
+    }
+    const first = await call(sa(), 'GET', `${base()}?limit=2&sort=email`);
+    for (const other of ['-email', 'lastName', 'displayName']) {
+      assert.equal(failure(await call(sa(), 'GET', `${base()}?limit=2&sort=${other}&cursor=${first.body.page.next as string}`)).status, 422, other);
+    }
+    // The perimeter is the same: another group's SA reaches nothing here.
+    assert.equal((await call(world.group(1).sa, 'GET', `${base()}?sort=email`)).status, 404);
   });
 
   it('answers 503 and never an empty list when the search runs out of time', async () => {

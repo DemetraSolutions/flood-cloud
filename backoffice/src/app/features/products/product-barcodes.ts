@@ -1,8 +1,10 @@
 import { booleanAttribute, Component, computed, ElementRef, inject, input, model } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { issueMessageKey } from '../../core/api/field-issues';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { TPipe } from '../../core/i18n/t-pipe';
 import { Button } from '../../shared/ui/button/button';
+import { LinkButton } from '../../shared/ui/button/link-button';
 import { TextField } from '../../shared/ui/text-field/text-field';
 import { uniqueId } from '../../shared/ui/unique-id';
 import { BarcodeRow, barcodeIssues } from './product-model';
@@ -23,7 +25,7 @@ export function stripScannerPrefix(text: string): string {
  */
 @Component({
   selector: 'fc-product-barcodes',
-  imports: [Button, ProductWarningNote, TextField, TPipe],
+  imports: [Button, LinkButton, ProductWarningNote, RouterLink, TextField, TPipe],
   templateUrl: './product-barcodes.html',
   styleUrl: './product-section.css',
 })
@@ -32,6 +34,10 @@ export class ProductBarcodes {
   private readonly i18n = inject(I18nService);
 
   readonly groupId = input.required<string>();
+  /** Id of the product when it is saved (the price tag is read from the server by it). */
+  readonly productId = input<string>();
+  /** The saved product has at least one price with tax, so there is something to print on a price tag. */
+  readonly hasPrices = input(false);
   /** The rows (two-way). */
   readonly value = model<BarcodeRow[]>([]);
   /** The group has `warehouse`: the quantity a reading loads is part of the barcode. */
@@ -47,10 +53,20 @@ export class ProductBarcodes {
   protected readonly errorId = `${this.id}-error`;
   protected readonly limit = PRODUCT_LIMITS.barcodes;
   protected readonly strip = stripScannerPrefix;
+  /** The print of the code of a row (the code travels in the query, never as markup). */
+  protected readonly codeRoute = computed(() => ['/groups', this.groupId(), 'print', 'product-code']);
+  /** The print of the price tag: only for a saved product that has a price, `null` otherwise. */
+  protected readonly tagRoute = computed(() => {
+    const productId = this.productId();
+    return productId === undefined || !this.hasPrices()
+      ? null
+      : ['/groups', this.groupId(), 'print', 'product-label', productId];
+  });
   protected readonly rows = computed(() =>
     this.value().map((row, index) => ({
       row,
       index,
+      printable: row.value.trim() !== '',
       issues: barcodeIssues(row),
       unload: this.unloaded(row),
       warning: this.warnings().find((warning) => warning.field === `barcodes.${index}`),

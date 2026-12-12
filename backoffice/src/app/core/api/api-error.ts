@@ -80,9 +80,23 @@ function parseDetails(value: unknown): ApiErrorDetail[] | null {
     if (!isRecord(item) || typeof item['field'] !== 'string' || typeof item['issue'] !== 'string') {
       return null;
     }
-    details.push({ field: item['field'], issue: item['issue'] });
+    const meta = parseMeta(item['meta']);
+    details.push({
+      field: item['field'],
+      issue: item['issue'],
+      ...(meta === null ? {} : { meta }),
+    });
   }
   return details;
+}
+
+/** Keeps the `name` and `code` of the `meta` of a detail when they are text; anything else is dropped. */
+function parseMeta(value: unknown): { name: string | null; code: string | null } | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+  const text = (item: unknown): string | null => (typeof item === 'string' ? item : null);
+  return { name: text(value['name']), code: text(value['code']) };
 }
 
 /** Keeps the well-formed problems of a workbook; anything else in the list is dropped. */

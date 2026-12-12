@@ -24,6 +24,8 @@ import { TabItem, TabList } from '../../shared/ui/tab-list/tab-list';
 import { TextField } from '../../shared/ui/text-field/text-field';
 import { abbreviateId } from '../activity-log/activity-log.types';
 import { DASH, formatAmount } from '../documents/documents-format';
+import { formatChoices } from '../../shared/ui/export-menu/export-file';
+import { ExportMenu } from '../../shared/ui/export-menu/export-menu';
 import { dayOf } from '../documents/documents-query';
 import { DocumentKind, documentsRoute, kindOfType } from '../documents/documents.types';
 import { selectionNames } from '../groups/catalogs/reference-loaders';
@@ -32,7 +34,8 @@ import { groupCurrency } from '../pos-records/pos-records-support';
 import { apiErrorOf } from '../profile/sessions';
 import { saleRoute } from '../sales/sale.types';
 import { DeferredCreateDialog } from './deferred-create-dialog';
-import { candidatesRequest, deferredPeriod, isDeferredSource, pageSizeOf, validDeferredFilters } from './deferred-invoices-query';
+import { DeferredInvoicesApi } from './deferred-invoices-api';
+import { candidatesFileQuery, candidatesRequest, deferredPeriod, isDeferredSource, pageSizeOf, validDeferredFilters } from './deferred-invoices-query';
 import { editorQuery } from './deferred-invoices-support';
 import {
   CandidateGroup,
@@ -67,6 +70,7 @@ import { createListNavigation } from '../../shared/util/list-navigation';
     DeferredCreateDialog,
     EmptyState,
     ErrorState,
+    ExportMenu,
     PageHeader,
     RouterLink,
     SearchCombobox,
@@ -81,6 +85,7 @@ import { createListNavigation } from '../../shared/util/list-navigation';
   styleUrl: './deferred-invoices-page.css',
 })
 export class DeferredInvoicesPage {
+  private readonly api = inject(DeferredInvoicesApi);
   private readonly session = inject(SessionService);
   private readonly clock = inject(ServerClock);
   private readonly reference = inject(ReferenceApi);
@@ -119,6 +124,11 @@ export class DeferredInvoicesPage {
     return problem === null ? null : this.i18n.t(problem);
   });
   protected readonly pageSize = computed(() => pageSizeOf(this.limit()));
+  /** The query of the files of the tab: the filters and the period of the list, without the page (`null` while the period is not valid). */
+  protected readonly fileQuery = computed(() => candidatesFileQuery(this.active(), this.filters(), this.period()));
+  protected readonly exportChoices = computed(() =>
+    formatChoices((format) => this.api.file(this.groupId(), this.fileQuery() as Record<string, string>, format), `fatture-differite-${this.active()}`),
+  );
   private readonly request = computed(() => candidatesRequest(this.active(), this.filters(), this.period(), this.pageSize(), this.cursor()));
   /** What the page of cursors belongs to: another group, tab, period, filter or size starts again from the first page (a text, so the cursor alone does not change it). */
   private readonly listKey = computed(() => JSON.stringify([this.groupId(), candidatesRequest(this.active(), this.filters(), this.period(), this.pageSize(), undefined)]));

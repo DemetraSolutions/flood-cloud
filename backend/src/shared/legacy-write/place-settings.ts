@@ -139,6 +139,7 @@ const PRINTING: SettingField[] = [
     ...fonts('printStationFontSize deviceFontSize piecesFontSize seatsFontSize customerNameFontSize callerFontSize involvedStationsFontSize productsFontSize variantsFontSize summaryProductsFontSize summaryVariantsFontSize', '1-1'),
     ...fonts('titleFontSize tableFontSize exitsFontSize categoriesGropusFontSize', '1-2'),
     ['numberFontSize', font('2-1')],
+    ['notesFontSize', font('1-1')],
     ['productsSorting', enumOf('cart alphabetical position', 'cart')],
     ['startReturnNumber', { t: 'int', def: 0, min: 0, max: 2_147_483_647 }],
     ['endReturnNumber', { t: 'int', def: 0, min: 0, max: 2_147_483_647 }],
@@ -155,7 +156,7 @@ const PRINTING: SettingField[] = [
 ];
 
 const PAYMENTS: SettingField[] = [
-  ...block('payments', 'payments', [['defaultType', enumOf('cash electronic', 'cash')], ...flags('cheque tickets paymentDiscount')]),
+  ...block('payments', 'payments', [['defaultType', enumOf('cash electronic', 'cash')], ...flags('cheque tickets paymentDiscount paymentDiscountAuto')]),
   { domain: 'payments.paymentTypes', legacy: 'paymentTypes', kind: whole('paymentTypes') },
 ];
 
@@ -310,8 +311,6 @@ const INTEGRATION_ENTRIES: ReadonlyArray<readonly [string, SettingKind]> = [
   ['reserveWithGoogle.geo.address.locality', TEXT],
   ['reserveWithGoogle.geo.address.postalCode', { t: 'text', max: 20 }],
   ['reserveWithGoogle.geo.address.country', { t: 'text', max: 2, pattern: /^[A-Z]{2}$/ }],
-  ['easyappear.status', FLAG],
-  ['easyappear.appToken', secretOf()],
   ['yellgo.status', FLAG],
   ['yellgo.apiKey', secretOf()],
   ['leggimenu.status', FLAG],

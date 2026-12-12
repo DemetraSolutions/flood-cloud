@@ -5,7 +5,7 @@ import { createActivationsRepository } from '../../src/modules/activations/activ
 import { cleanName } from '../../src/modules/activations/activations.names.ts';
 import { createActivationsService } from '../../src/modules/activations/activations.service.ts';
 import { DEFAULT_LIMITS, activationTotalsOf, compute, renewalTotalsOf } from '../../src/modules/activations/activations.engine.ts';
-import { csvLines } from '../../src/modules/activations/activations.csv.ts';
+import { CSV_COLUMNS, csvHeader, csvLines } from '../../src/modules/activations/activations.csv.ts';
 import { createDealersService } from '../../src/modules/dealers/dealers.service.ts';
 import { createDealersRepository } from '../../src/modules/dealers/dealers.repository.ts';
 import { minimalCompany, toNewDocument } from '../../src/modules/dealers/dealer.mapper.ts';
@@ -67,7 +67,7 @@ describe('the billing of dealers that are not in the registry or have no dealer'
     // A dealer with a base but no document in the month, and a statement of a dealer that has nothing.
     await ctx.databases.common().collection('billingClosures').deleteMany({ kind: 'month', dealerId: null });
     const none = await billing.statementPage(psa, 'none', { month: '2026-06', section: 'renewals' });
-    assert.deepEqual([none.lines.length, none.totals], [1, { places: 1, annualCents: 24000, instalmentCents: 2000, anomalies: 0 }]);
+    assert.deepEqual([none.lines.length, none.totals], [1, { places: 1, annualCents: 24000, instalmentCents: 2000, anomalies: 0, flite: { accounts: 0, annualCents: 0, instalmentCents: 0 } }]);
     await ctx.databases.common().collection('billingClosures').deleteMany({ kind: 'renewalBase', dealerId: null });
     const missing = await billing.statementPage(psa, 'none', { month: '2026-06', section: 'renewals' });
     assert.deepEqual([missing.lines.length, missing.totals.places, missing.prices.plans.basic], [0, 0, 2000]);
@@ -83,24 +83,26 @@ describe('the billing of dealers that are not in the registry or have no dealer'
 
 describe('the pure parts', () => {
   it('totals the buckets, with nothing for a dealer that has none', () => {
-    const bucket = { dealerId: null, lines: [], overflow: false, places: 2, monthlyCents: 100, amountCents: 300, anomalies: 1 };
-    assert.deepEqual(activationTotalsOf(bucket), { places: 2, monthlyCents: 100, amountCents: 300, projection12Cents: 1200, anomalies: 1 });
-    assert.deepEqual(renewalTotalsOf(bucket), { places: 2, annualCents: 1200, instalmentCents: 100, anomalies: 1 });
-    assert.deepEqual(activationTotalsOf(undefined), { places: 0, monthlyCents: 0, amountCents: 0, projection12Cents: 0, anomalies: 0 });
-    assert.deepEqual(renewalTotalsOf(undefined), { places: 0, annualCents: 0, instalmentCents: 0, anomalies: 0 });
+    const bucket = { dealerId: null, lines: [], overflow: false, places: 2, monthlyCents: 100, amountCents: 300, anomalies: 1, fliteAccounts: 1, fliteMonthlyCents: 40, fliteAmountCents: 120 };
+    assert.deepEqual(activationTotalsOf(bucket), { places: 2, monthlyCents: 100, amountCents: 300, projection12Cents: 1200, anomalies: 1, flite: { accounts: 1, monthlyCents: 40, amountCents: 120 } });
+    assert.deepEqual(renewalTotalsOf(bucket), { places: 2, annualCents: 1200, instalmentCents: 100, anomalies: 1, flite: { accounts: 1, annualCents: 480, instalmentCents: 40 } });
+    assert.deepEqual(activationTotalsOf(undefined), { places: 0, monthlyCents: 0, amountCents: 0, projection12Cents: 0, anomalies: 0, flite: { accounts: 0, monthlyCents: 0, amountCents: 0 } });
+    assert.deepEqual(renewalTotalsOf(undefined), { places: 0, annualCents: 0, instalmentCents: 0, anomalies: 0, flite: { accounts: 0, annualCents: 0, instalmentCents: 0 } });
   });
 
   it('drops a place whose group is not an id, and cleans names', async () => {
     const place = { _id: fixtureId('place', 9), groupId: 'not an id', companyId: fixtureId('company', 1), name: 'x' };
-    const buckets = await compute({ repository: { readPlaces: async () => [{ place, company: null }] }, groups: new Map(), groupIds: null, window: { from: null, to: new Date() }, section: 'renewals', pricesOf: () => DEFAULT_PRICE_LIST, now: new Date(), keepLines: false, limits: DEFAULT_LIMITS });
+    const buckets = await compute({ repository: { readPlaces: async () => [{ place, company: null }], readFliteAccounts: async () => [] }, groups: new Map(), groupIds: null, window: { from: null, to: new Date() }, section: 'renewals', pricesOf: () => DEFAULT_PRICE_LIST, now: new Date(), keepLines: false, limits: DEFAULT_LIMITS });
     assert.equal(buckets.size, 0);
     assert.equal(cleanName(7), '');
     assert.equal(cleanName(' a\u0000b '), 'a b');
   });
 
   it('writes the quantity of an item, and no plan, in the CSV', () => {
+    assert.equal(csvHeader(), `${CSV_COLUMNS.join(';')}\r\n`);
+    assert.equal(CSV_COLUMNS.length, 13);
     const line = { groupId: group, groupName: 'G', companyId: group, companyName: 'C', placeId: group, placeName: 'P', activatedAt: new Date('2026-05-10T10:00:00Z'), plan: null, items: [{ key: 'plan:', quantity: 1, unitCents: null, amountCents: 0 }, { key: 'extraDesk', quantity: 3, unitCents: 500, amountCents: 1500 }], monthlyCents: 1500, months: 7, amountCents: 10500, flags: ['unpricedPlan', 'activationDateFromId', 'expired', 'groupSuspended', 'companyDisabled'] as const };
-    assert.equal(csvLines('D', [line]), 'D;G;C;P;10-05-2026;;plan: -, extraDesk x3 15,00;15,00;7;105,00;180,00;Piano senza prezzo, Data di attivazione dall’id, Scaduto, Gruppo sospeso, Azienda disattivata\r\n');
+    assert.equal(csvLines('D', [line]), 'D;G;C;P;10-05-2026;;plan: -, extraDesk x3 15,00;15,00;7;105,00;180,00;Piano senza prezzo, Data di attivazione dall’id, Scaduto, Gruppo sospeso, Azienda disattivata;Flood Cloud\r\n');
   });
 });
 

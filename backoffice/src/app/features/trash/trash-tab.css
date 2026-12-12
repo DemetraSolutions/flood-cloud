@@ -29,3 +29,10 @@
   margin: 0;
   color: var(--color-text-muted);
 }
+
+.thumb {
+  display: block;
+  inline-size: 3rem;
+  block-size: 3rem;
+  object-fit: contain;
+}

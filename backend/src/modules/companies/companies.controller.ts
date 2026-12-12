@@ -7,6 +7,7 @@ import { entityTag } from '../../shared/http/if-match.ts';
 import { inputOf } from '../../shared/validation/middleware.ts';
 import type { AllCompaniesQuery, CompaniesQuery } from './companies.schemas.ts';
 import type { CompanyResult, CompaniesService } from './companies.service.ts';
+import type { IdsBody } from '../trash/trash.schemas.ts';
 import type { CompanyCreation, CompanyPatch } from './company.types.ts';
 
 /** HTTP handlers of the company routes. */
@@ -22,6 +23,8 @@ export interface CompaniesController {
   /** `PUT …/e-invoicing`, `…/invoice-numbering`, `…/bank-accounts`, `…/meal-voucher-issuers`, `…/customer-app` and `…/media`: each replaces its block through the same write as the modification. */
   replace: Readonly<Record<'eInvoicing' | 'invoiceNumbering' | 'bankAccounts' | 'mealVoucherIssuers' | 'customerApp' | 'media', RequestHandler>>;
   trash: RequestHandler;
+  /** `POST …/companies/trash`, the bulk trash. */
+  trashMany: RequestHandler;
   restore: RequestHandler;
   remove: RequestHandler;
 }
@@ -80,6 +83,9 @@ export function createCompaniesController(service: CompaniesService): CompaniesC
     },
     trash: async (req, res) => {
       sendCompany(res, await service.trash(res.locals.auth!, res.locals.groupAccess!, companyIdOf(res), res.locals.ifMatch!, clientContextOf(req, res)));
+    },
+    trashMany: async (req, res) => {
+      sendData(res, await service.trashMany(res.locals.auth!, res.locals.groupAccess!, inputOf<IdsBody>(res, 'body').ids, clientContextOf(req, res)));
     },
     restore: async (req, res) => {
       sendCompany(res, await service.restore(res.locals.auth!, res.locals.groupAccess!, companyIdOf(res), res.locals.ifMatch!, clientContextOf(req, res)));

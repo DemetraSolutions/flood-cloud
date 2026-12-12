@@ -3,7 +3,7 @@ import { inject, Service } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { ApiData } from '../../core/api/api.types';
 import { ReferenceStore } from '../../core/reference/reference-store';
-import { Group, GroupPatch } from './group.types';
+import { Group, GroupPatch, IntegrationProvider } from './group.types';
 
 /** An action on the state of a group (platform administrators only). */
 export type GroupStateAction = 'suspend' | 'reactivate' | 'trash' | 'restore';
@@ -31,6 +31,22 @@ export class GroupsApi {
       this.store.invalidate(groupId, 'languages');
     }
     return response.data;
+  }
+
+  /**
+   * Reads the key of an integration (platform administrators and dealers only). The value is
+   * returned to the caller and kept nowhere else: it is not cached and goes through no resource.
+   *
+   * @returns The key, or `null` when the integration has none.
+   * @throws ApiError `FORBIDDEN`, `NOT_FOUND` or `RATE_LIMITED`.
+   */
+  async integrationKey(groupId: string, provider: IntegrationProvider): Promise<string | null> {
+    const response = await firstValueFrom(
+      this.http.get<ApiData<{ provider: IntegrationProvider; apiKey: string | null }>>(
+        this.url(groupId, `/integrations/${encodeURIComponent(provider)}/key`),
+      ),
+    );
+    return response.data.apiKey;
   }
 
   /**

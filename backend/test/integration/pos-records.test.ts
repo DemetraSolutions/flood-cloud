@@ -4,8 +4,10 @@ import { ObjectId } from 'mongodb';
 import type { Document } from 'mongodb';
 import { addUser } from '../helpers/backoffice.ts';
 import { fixtureId, legacyPermissions } from '../helpers/legacy-fixtures.ts';
+import { assertSorts } from '../helpers/sort-order.ts';
 import { openTestDatabases } from '../helpers/mongo.ts';
 import type { TestDatabases } from '../helpers/mongo.ts';
+import { sheetsOf } from '../helpers/export-file.ts';
 import { startStoreWorld } from '../helpers/store-keys.ts';
 import type { StoreWorld } from '../helpers/store-keys.ts';
 
@@ -50,7 +52,7 @@ const workshifts = (): Document[] => [
 
 before(async () => {
   ctx = await openTestDatabases();
-  world = await startStoreWorld(ctx, { env: { RATE_LIMIT_DOCUMENTS_EXPORT_PER_USER: '40' } });
+  world = await startStoreWorld(ctx, { env: { RATE_LIMIT_DOCUMENTS_EXPORT_PER_USER: '80' } });
   await db().collection('pos_clousures').insertMany(closures());
   await db().collection('pos_shift').insertMany(shifts());
   await db().collection('pos_workshift').insertMany(workshifts());
@@ -218,11 +220,127 @@ describe('GET /v1/groups/{groupId}/closures.csv', () => {
 
   it('has the rate limit of the exports of the documents, per user', async () => {
     const user = (await addUser(ctx, world.office, { permissions: legacyPermissions({ status: false, modules: { documents: { r: true, w: false } } }) })).id;
-    for (let attempt = 0; attempt < 40; attempt += 1) {
-      assert.equal((await csv(PERIOD, user)).status, 200, String(attempt));
+    // The two formats of the closures share the bucket.
+    for (let attempt = 0; attempt < 80; attempt += 1) {
+      assert.equal((attempt % 2 === 0 ? await csv(PERIOD, user) : await file(`closures.xlsx?${PERIOD}`, user)).status, 200, String(attempt));
     }
     assert.equal((await csv(PERIOD, user)).status, 429);
     assert.equal((await call(user, 'GET', `${base('closures')}${Q}`)).status, 200);
+  });
+});
+
+/** A file of the exports: the status, the headers and the bytes. */
+const file = async (path: string, actor = g().sa) => {
+  const response = await world.office.call('GET', `${base(path)}`, await world.as.tokenOf(actor));
+  return { status: response.status, headers: response.headers, bytes: Buffer.from(await response.arrayBuffer()) };
+};
+const csvRows = (bytes: Buffer): string[][] => bytes.toString('utf8').slice(1).split('\r\n').slice(0, -1).map((line) => line.split(';'));
+
+describe('GET /v1/groups/{groupId}/closures.xlsx', () => {
+  it('has the same table as the CSV, with the amount as a number', async () => {
+    const xlsx = await file(`closures.xlsx${Q}`);
+    assert.equal(xlsx.status, 200);
+    assert.deepEqual([xlsx.headers.get('content-type'), xlsx.headers.get('cache-control')], ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'no-store']);
+    assert.match(xlsx.headers.get('content-disposition')!, /^attachment; filename="closures_\d{4}-\d{2}-\d{2}\.xlsx"$/);
+    const rows = sheetsOf(xlsx.bytes, ['Chiusure'])['Chiusure']!;
+    const text = csvRows((await file(`closures.csv${Q}`)).bytes);
+    assert.deepEqual(rows[0], text[0]);
+    assert.deepEqual(rows.slice(1).map((row) => row[0]), nums(1, 2, 3, 4));
+    assert.deepEqual([rows[1]![1], rows[1]![2], rows[1]![5]], ['10-05-2026 22:00:00', 100, 'Cassa 1']);
+    assert.equal(rows[3]![2], 0);
+  });
+
+  it('refuses what the CSV refuses', async () => {
+    assert.equal((await file('closures.xlsx')).status, 422);
+    assert.equal((await file(`closures.xlsx${Q}`, g(1).sa)).status, 404);
+    assert.equal((await world.office.call('GET', `${base('closures')}.xlsx${Q}`, undefined)).status, 401);
+    assert.equal((await world.asStore((await world.activate(g().ownPlaceId)).key, 'GET', `${base('closures')}.xlsx${Q}`)).status, 403);
+    assert.deepEqual(sheetsOf((await file(`closures.xlsx${Q}&companyId=${hex(c2)}`, g().ca)).bytes, ['Chiusure'])['Chiusure']!.length, 1);
+  });
+});
+
+describe('the exports of the cash shifts', () => {
+  const [FROM, TO] = ['2026-05-01T00:00:00.000Z', '2026-05-31T23:59:59.999Z'];
+  const DENOMINATIONS = ['500', '200', '100', '50', '20', '10', '5', '2', '1', '0,50', '0,20', '0,10', '0,05', '0,02', '0,01'];
+
+  it('writes the shifts as a CSV with the figures, where and who, and the pieces counted of each denomination', async () => {
+    const reply = await file(`shifts.csv${Q}`);
+    assert.equal(reply.status, 200);
+    assert.deepEqual([reply.headers.get('content-type'), reply.headers.get('content-disposition')], ['text/csv; charset=utf-8', 'attachment; filename="distinte-turni-2026-05-01_2026-05-31.csv"']);
+    assert.ok(reply.bytes.toString('utf8').startsWith('\uFEFFID;Data inizio;Data fine;Cassa iniziale;Cassa attuale;Cassa finale;Uscite;Entrate;Azienda;Punto vendita;Dispositivo;Utente;'));
+    const rows = csvRows(reply.bytes);
+    assert.deepEqual(rows[0]!.slice(12), DENOMINATIONS.map((value) => `Taglio ${value.includes(',') ? value : `${value},00`}`));
+    assert.deepEqual(rows.slice(1).map((row) => row[0]), nums(11, 12, 13, 14));
+    assert.ok(rows.every((row) => row.length === 27));
+    const closure = csvRows((await file(`closures.csv${Q}`)).bytes)[1]!;
+    assert.deepEqual(rows[1]!.slice(1, 8), ['10-05-2026 10:00:00', '10-05-2026 18:00:00', '100,00', '150,00', '140,10', '0,20', '10,10']);
+    assert.deepEqual(rows[1]!.slice(8, 12), [closure[3], closure[4], 'Cassa 1', closure[6]]);
+    assert.deepEqual(rows[1]!.slice(12), ['0', '0', '0', '2', '2', '0', '0', '0', '0', '3', '0', '0', '0', '0', '0']);
+    assert.deepEqual(rows[2]!.slice(1, 3), ['09-05-2026 10:00:00', '']);
+    assert.deepEqual(rows[2]!.slice(12), Array(15).fill(''), 'a shift with no count has no pieces');
+  });
+
+  it('writes the cash movements as a CSV, a row for each movement', async () => {
+    const reply = await file(`shifts/movements.csv${Q}`);
+    assert.equal(reply.status, 200);
+    assert.equal(reply.headers.get('content-disposition'), 'attachment; filename="movimenti-turni-2026-05-01_2026-05-31.csv"');
+    const rows = csvRows(reply.bytes);
+    assert.equal(rows[0]!.join(';'), 'ID distinta;Data inizio distinta;Punto vendita;Utente;Data movimento;Descrizione;Tipo;Importo');
+    // The database drops what is not a document from a projected list (the junk entry of the fixture).
+    assert.equal(rows.length, 6);
+    assert.ok(rows.slice(1).every((row) => row[0] === hex(rid(11)) && row.length === 8));
+    assert.deepEqual(rows.slice(1).map((row) => row.slice(4)), [['10-05-2026 11:00:00', 'In', 'Entrata', '10,10'], ['', '', 'Uscita', '0,20'], ['', '', 'Altro', '3,00'], ['', '', 'Entrata', '0,00'], ['', '', 'Entrata', '0,00']]);
+  });
+
+  it('writes the XLSX with a worksheet for the shifts and one for the movements, the numbers as numbers', async () => {
+    const reply = await file(`shifts.xlsx${Q}`);
+    assert.equal(reply.status, 200);
+    assert.equal(reply.headers.get('content-disposition'), 'attachment; filename="distinte-turni-2026-05-01_2026-05-31.xlsx"');
+    const sheets = sheetsOf(reply.bytes, ['Distinte', 'Movimenti']);
+    const shiftLines = csvRows((await file(`shifts.csv${Q}`)).bytes);
+    assert.deepEqual(sheets['Distinte']![0], shiftLines[0]);
+    assert.deepEqual(sheets['Distinte']!.slice(1).map((row) => row[0]), nums(11, 12, 13, 14));
+    assert.deepEqual(sheets['Distinte']![1]!.slice(3, 8), [100, 150, 140.1, 0.2, 10.1]);
+    assert.deepEqual(sheets['Distinte']![1]!.slice(12), [0, 0, 0, 2, 2, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0]);
+    assert.equal(sheets['Movimenti']!.length, 6);
+    assert.deepEqual(sheets['Movimenti']![1]!.slice(4), ['10-05-2026 11:00:00', 'In', 'Entrata', 10.1]);
+    assert.deepEqual(sheets['Movimenti']![0], csvRows((await file(`shifts/movements.csv${Q}`)).bytes)[0]);
+  });
+
+  it('keeps the perimeter of the role and the filters of the list', async () => {
+    const ids = async (path: string, actor = g().sa) => csvRows((await file(path, actor)).bytes).slice(1).map((row) => row[0]);
+    assert.deepEqual(await ids(`shifts.csv${Q}`, g().ca), nums(11, 12, 14));
+    assert.deepEqual(await ids(`shifts.csv${Q}`, g().pa), nums(11, 14));
+    assert.deepEqual(await ids(`shifts.csv${Q}&closed=true`), nums(11));
+    assert.deepEqual(await ids(`shifts.csv${Q}&closed=false`), nums(12, 13, 14));
+    assert.deepEqual(await ids(`shifts.csv${Q}&userId=${hex(g().pa)}`), nums(12, 13));
+    assert.deepEqual(await ids(`shifts.csv${Q}&placeId=${hex(p2)}`), nums(13));
+    assert.deepEqual(await ids(`shifts.csv${Q}&companyId=${hex(c2)}`, g().ca), []);
+    assert.deepEqual(await ids(`shifts/movements.csv${Q}`, g().pa), Array(5).fill(hex(rid(11))));
+  });
+
+  it('refuses what the list refuses, a caller without the permission, another group and a store key', async () => {
+    for (const path of ['shifts.csv', 'shifts.xlsx', 'shifts/movements.csv']) {
+      for (const query of ['', `?from=2024-01-01T00:00:00.000Z&to=2026-01-01T00:00:00.000Z`, `${Q}&limit=5`, `${Q}&cursor=x`, `${Q}&closed=maybe`, `${Q}&$where=1`, `${Q}&userId=x`]) {
+        assert.equal((await file(`${path}${query}`)).status, 422, `${path}${query}`);
+      }
+      assert.equal((await file(`${path}${Q}`, g(1).sa)).status, 404);
+      assert.equal((await file(`${path}${Q}`, world.office.cluster.dealerB)).status, 404);
+      assert.equal((await world.office.call('GET', `${base(path)}${Q}`, undefined)).status, 401);
+      assert.equal((await world.asStore((await world.activate(g().ownPlaceId)).key, 'GET', `${base(path)}${Q}`)).status, 403);
+    }
+    const blind = (await addUser(ctx, world.office, { permissions: legacyPermissions({ status: true, modules: { documents: { r: false, w: true }, stats: { r: true, w: true } } }) })).id;
+    assert.equal((await file(`shifts.xlsx${Q}`, blind)).status, 403);
+    assert.equal((await file(`shifts.csv?from=${FROM}&to=${TO}`, blind)).status, 403);
+  });
+
+  it('has the rate limit of the exports of the documents, shared by all the files', async () => {
+    const user = (await addUser(ctx, world.office, { permissions: legacyPermissions({ status: false, modules: { documents: { r: true, w: false } } }) })).id;
+    const paths = ['shifts.csv', 'shifts.xlsx', 'shifts/movements.csv', 'closures.xlsx'];
+    for (let attempt = 0; attempt < 80; attempt += 1) {
+      assert.equal((await file(`${paths[attempt % paths.length]}${Q}`, user)).status, 200, String(attempt));
+    }
+    assert.equal((await file(`shifts.xlsx${Q}`, user)).status, 429);
   });
 });
 
@@ -274,4 +392,72 @@ describe('work shifts', () => {
     assert.equal((await call(g().pa, 'GET', `${base('workshifts')}/${hex(rid(22))}`)).status, 404);
     assert.equal((await call(g().sa, 'GET', `${base('workshifts')}/${hex(rid(92))}`)).status, 404);
   });
+});
+
+describe('the sorts of the lists', () => {
+  const plans = [
+    {
+      kind: 'closures',
+      collection: 'pos_clousures',
+      numbers: [1, 2, 3, 4],
+      defaultSort: '-date',
+      sorts: [
+        { name: 'date', field: 'date', kind: 'date' },
+        { name: 'amount', field: 'amount', kind: 'number' },
+        { name: 'receiptsNumber', field: 'receiptsNumber', kind: 'number' },
+        { name: 'receiptsTotal', field: 'receiptsTotal', kind: 'number' },
+        { name: 'refundedReceiptsTotal', field: 'refoundedReceiptsTotal', kind: 'number' },
+        { name: 'canceledReceiptsNumber', field: 'canceledReceiptsNumber', kind: 'number' },
+        { name: 'canceledReceiptsTotal', field: 'canceledReceiptsTotal', kind: 'number' },
+        { name: 'cashDesk', field: 'settings.name', kind: 'string' },
+      ],
+    },
+    {
+      kind: 'shifts',
+      collection: 'pos_shift',
+      numbers: [11, 12, 13, 14],
+      defaultSort: '-start',
+      sorts: [
+        { name: 'start', field: 'start', kind: 'date' },
+        { name: 'end', field: 'end', kind: 'date' },
+        { name: 'startCashFound', field: 'startCashFound', kind: 'number' },
+        { name: 'cashFound', field: 'cashFound', kind: 'number' },
+        { name: 'endCashFound', field: 'endCashFound', kind: 'number' },
+        { name: 'cashDesk', field: 'settings.name', kind: 'string' },
+      ],
+    },
+    {
+      kind: 'workshifts',
+      collection: 'pos_workshift',
+      numbers: [21, 22, 23, 24],
+      defaultSort: '-start',
+      sorts: [
+        { name: 'start', field: 'start', kind: 'date' },
+        { name: 'end', field: 'end', kind: 'date' },
+        { name: 'name', field: 'name', kind: 'string' },
+      ],
+    },
+  ] as const;
+
+  for (const plan of plans) {
+    it(`sorts the ${plan.kind} by every column both ways, with a stable cursor, missing and malformed values as none, and the perimeter of the role unchanged`, async () => {
+      const stored = await db().collection(plan.collection).find({ _id: { $in: plan.numbers.map(rid) } }).toArray();
+      await assertSorts({
+        documents: stored,
+        read: async (extra) => {
+          const reply = await call(g().sa, 'GET', `${base(plan.kind)}${Q}${extra}`);
+          return { status: reply.status, ids: reply.status === 200 ? ids(reply) : [], next: reply.status === 200 ? reply.body.page.next : null };
+        },
+        sorts: plan.sorts,
+        defaultSort: plan.defaultSort,
+      });
+      for (const sort of plan.sorts.map((entry) => `-${entry.name}`)) {
+        assert.deepEqual([...ids(await call(g().pa, 'GET', `${base(plan.kind)}${Q}&sort=${sort}`))].sort(), [...ids(await call(g().pa, 'GET', `${base(plan.kind)}${Q}`))].sort(), sort);
+      }
+      // The company, the place and the operator are shown by name but stored as ids: they are not sorts.
+      for (const sort of ['placeId', 'operator', 'companyId']) {
+        assert.equal((await call(g().sa, 'GET', `${base(plan.kind)}${Q}&sort=${sort}`)).status, 422, sort);
+      }
+    });
+  }
 });

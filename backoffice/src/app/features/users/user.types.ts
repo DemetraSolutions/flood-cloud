@@ -203,6 +203,19 @@ export function userRoute(user: Pick<UserRecord, 'id' | 'groupId'>): string[] {
     : ['/groups', user.groupId, 'users', user.id];
 }
 
+/**
+ * Router link that opens the creation form pre-filled from a stored user ("duplicate"): the
+ * `new` route of the area of the user, with the id of the original in the `from` query
+ * parameter.
+ */
+export function userCopyLink(user: Pick<UserRecord, 'id' | 'groupId'>): {
+  commands: string[];
+  queryParams: { from: string };
+} {
+  const commands = userRoute(user);
+  return { commands: [...commands.slice(0, -1), 'new'], queryParams: { from: user.id } };
+}
+
 /** Display name of a user: "First Last", or `null` when neither is set. */
 export function fullName(user: Pick<UserRecord, 'firstName' | 'lastName'>): string | null {
   const name = [user.firstName, user.lastName].filter((part) => part).join(' ');

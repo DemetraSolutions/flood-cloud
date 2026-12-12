@@ -46,6 +46,8 @@ export const FIELD_ISSUES = [
   'precision',
   'beforeValue',
   'size',
+  'forbiddenCharacters',
+  'tooFar',
 ] as const;
 
 /** Name of a known field issue. */

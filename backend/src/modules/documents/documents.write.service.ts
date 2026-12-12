@@ -5,8 +5,11 @@ import type { Databases } from '../../db/databases.ts';
 import type { ActivityLog } from '../../shared/activity-log/activity-log.ts';
 import { recordDataChange } from '../../shared/activity-log/data-change.ts';
 import type { DataAction } from '../../shared/activity-log/catalog.ts';
+import { bulkEach } from '../../shared/bulk/bulk.ts';
+import type { BulkResults } from '../../shared/bulk/bulk.ts';
 import type { ClientContext } from '../../shared/http/client-context.ts';
 import { AppError } from '../../shared/http/errors.ts';
+import { versionOfContentTag } from '../../shared/http/if-match.ts';
 import type { Logger } from '../../shared/logging/logger.ts';
 import type { GroupAccess } from '../../shared/security/scope/group-access.ts';
 import type { AuthPrincipal } from '../../shared/security/scope/principal.ts';
@@ -83,6 +86,15 @@ export interface DocumentsWriteService {
    */
   remove(principal: AuthPrincipal, access: GroupAccess, id: ObjectId, expected: string, client: ClientContext): Promise<void>;
   /**
+   * Deletes several documents that are not fiscal, each exactly as {@link DocumentsWriteService.remove} does (perimeter, type, "invoiced" state, loaded supplier orders, reversal of the warehouse, activity entry), with the version read just now instead of an
+   * `If-Match` (the deletion still checks it atomically). A refusal skips the item and never aborts the others; invoices, credit notes, passive invoices and every other fiscal or sent document are never deleted.
+   *
+   * @param ids 1 to 50 documents (`MAX_DELETE_MANY`); repeated ids are processed once.
+   * @returns One result per distinct id, in order: `deleted`, or `skipped` with an issue ({@link DocumentDeleteIssue}).
+   * @throws {AppError} `SERVICE_UNAVAILABLE` when the indexes of the warehouse are not available (a fault, not a refusal of one item).
+   */
+  removeMany(principal: AuthPrincipal, access: GroupAccess, ids: readonly ObjectId[], client: ClientContext): Promise<BulkResults<'deleted', DocumentDeleteIssue>>;
+  /**
    * Takes a delivery note, an estimate or a pro forma invoice back from "invoiced" (`status` becomes `null`, as the legacy does; an estimate or a pro forma invoice also forgets the invoice it was converted into, `toDocumentId`) so it can be changed, deleted or invoiced again. The operation is kept in the document (`floodCloud.operations`) and in the activity log.
    *
    * @throws {AppError} `NOT_FOUND`, `PRECONDITION_FAILED`, `CONFLICT` (`type`/`notAllowed` for any type but the delivery note, the estimate and the pro forma invoice, `status`/`notInvoiced`).
@@ -144,6 +156,35 @@ const sourcesOf = (sources: InvoiceSources): Readonly<Record<string, string | nu
 const conflict = (field: string, issue: string): AppError => new AppError('CONFLICT', { details: [{ field, issue }] });
 /** A document that is not written by hand is not changed here: a fiscal one by its own road, a passive invoice (step DOC6) by `/documents/passive/{documentId}`. */
 const notByHand = (type: unknown): AppError => conflict('type', type === 'passive-invoice' ? 'passive' : 'fiscal');
+
+/** Why a document of the bulk deletion was skipped. */
+export type DocumentDeleteIssue = 'notFound' | 'forbidden' | 'fiscal' | 'passive' | 'invoiced' | 'loaded' | 'conflict';
+
+/**
+ * The reason an error of the single deletion means that a document is skipped, or `null` for a fault.
+ *
+ * @param error What the single deletion threw.
+ */
+export function deleteIssueOf(error: unknown): DocumentDeleteIssue | null {
+  if (!(error instanceof AppError)) {
+    return null;
+  }
+  switch (error.code) {
+    case 'NOT_FOUND':
+      return 'notFound';
+    case 'FORBIDDEN':
+      return 'forbidden';
+    case 'PRECONDITION_FAILED':
+      return 'conflict';
+    case 'CONFLICT': {
+      const { field, issue } = error.details?.[0] ?? {};
+      return field === 'type' && issue === 'fiscal' ? 'fiscal' : field === 'type' && issue === 'passive' ? 'passive' : field === 'status' ? 'invoiced' : field === 'movementCreated' ? 'loaded' : null;
+    }
+    default:
+      return null;
+  }
+}
+
 const immutable = (field: string): AppError => new AppError('VALIDATION_ERROR', { details: [{ field, issue: 'immutable' }] });
 
 /** The types of document an invoice gathers or converts, and that are marked as invoiced when it does (the reset of that state is for them). */
@@ -243,7 +284,7 @@ export function createDocumentsWriteService(deps: DocumentsWriteDeps): Documents
     }
   };
 
-  return {
+  const service: DocumentsWriteService = {
     create: async (principal, access, body, client, key) => {
       if (body.type === CREDIT_NOTE_DOCUMENT_TYPE) {
         // The credit note is a document only (never a sale): its own service numbers it, checks the electronic invoice, loads the goods back and tells the invoice it corrects.
@@ -266,6 +307,8 @@ export function createDocumentsWriteService(deps: DocumentsWriteDeps): Documents
       const at = nowDate();
       const document = await run(principal, access, async (tx) => {
         const reservation = await tx.numbering.reserveNumber(principal, access, { companyId: body.companyId, placeId: body.placeId, series: body.type, date: body.date, ...(body.prefixSuffix === undefined ? {} : { prefixSuffix: body.prefixSuffix }) });
+        // Read after the reservation, in the same transaction: the counter it wrote is the lock of the series, so the last document read here is the last one of the series.
+        const progressive = await tx.numbering.nextSeriesProgressive(principal, access, { companyId: body.companyId, placeId: body.placeId, series: body.type, date: body.date, prefixSuffix: reservation.prefixSuffix });
         const printed = displayNumber(reservation.number, reservation.prefixSuffix, prepared.company['invoicesPS'])!;
         const found = anomaliesOf('create', at, 'numbering', reservation.anomalies);
         if (movesStock(body, prepared)) {
@@ -281,6 +324,9 @@ export function createDocumentsWriteService(deps: DocumentsWriteDeps): Documents
           prefixSuffix: reservation.prefixSuffix,
           ...documentFields(body, prepared, body.orderStatus ?? FIRST_ORDER_STATUS),
           ...(body.type === 'customer-order' ? {} : { status: null }),
+          // The two fields the legacy reads with no guard when it creates the next document of the series (`fattura_elettronica.progressivo_invio`, the one of the last document plus one) and prints (`totalLastPrices`, `0` unless a client sent one).
+          totalLastPrices: 0,
+          fattura_elettronica: { tipo: '', progressivo_invio: progressive },
           insertDate: at,
           updateDate: at,
           floodCloud: floodCloudOf(undefined, operationOf(principal, 'create', at), found, ruleOf(prepared)),
@@ -344,7 +390,8 @@ export function createDocumentsWriteService(deps: DocumentsWriteDeps): Documents
           found.push(...anomaliesOf('update', at, 'stock', [...legacyStockAnomaly(baseline), ...outcome.anomalies]));
         }
         const content: Document = { ...documentFields(body, prepared, body.orderStatus), ...(number === null ? {} : { number }), ...(moved ? { prefixSuffix: sectional } : {}) };
-        const set: Document = { ...content, updateDate: at, floodCloud: floodCloudOf(stored['floodCloud'], operationOf(principal, 'update', at), found, ruleOf(prepared)) };
+        // A document written before these fields were always there gets the one that is not a counter; the stored `fattura_elettronica` is never rewritten.
+        const set: Document = { ...content, ...(typeof stored['totalLastPrices'] === 'number' ? {} : { totalLastPrices: 0 }), updateDate: at, floodCloud: floodCloudOf(stored['floodCloud'], operationOf(principal, 'update', at), found, ruleOf(prepared)) };
         if (!(await tx.repo.update(principal, access, id, guardOf(stored), set))) {
           throw new AppError('PRECONDITION_FAILED');
         }
@@ -377,6 +424,17 @@ export function createDocumentsWriteService(deps: DocumentsWriteDeps): Documents
       await record(principal, access, client, 'document.deleted', stored);
     },
 
+    removeMany: (principal, access, ids, client) =>
+      bulkEach(
+        ids,
+        'deleted',
+        async (id) => {
+          const found = await reader.versioned(principal, access, id);
+          await service.remove(principal, access, id, versionOfContentTag(found.etag), client);
+        },
+        deleteIssueOf,
+      ),
+
     resetInvoicing: async (principal, access, id, expected, client) => {
       const { document: stored } = await current(principal, access, id, expected);
       if (!INVOICEABLE_TYPES.includes(stored['type'] as string)) {
@@ -396,4 +454,5 @@ export function createDocumentsWriteService(deps: DocumentsWriteDeps): Documents
       return reader.versioned(principal, access, id);
     },
   };
+  return service;
 }

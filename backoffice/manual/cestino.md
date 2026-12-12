@@ -2,7 +2,7 @@
 id: cestino
 title: Cestino
 order: 78
-entries: [trash, trash-companies, trash-places, trash-users, trash-products, trash-contacts, trash-groups]
+entries: [trash, trash-companies, trash-places, trash-users, trash-products, trash-contacts, trash-images, trash-groups]
 ---
 
 Il **Cestino** raccoglie gli elementi eliminati: restano qui finché qualcuno non li **ripristina** o li **elimina definitivamente**. Non c'è nessuna eliminazione automatica: un elemento nel cestino ci resta anche per anni.
@@ -25,7 +25,7 @@ Se la scheda è vuota leggi *Nessun elemento nel cestino*.
 Se lavori su un gruppo vedi il cestino di quel gruppo; se non hai scelto un gruppo vedi gli elementi di tutti i gruppi e compaiono i filtri per **Gruppo** e per dealer. Nel cestino di tutti i gruppi puoi selezionare solo gli elementi che appartengono a un gruppo.
 
 ## Ripristinare uno o più elementi
-<!-- entries: trash-restore-companies, trash-restore-places, trash-restore-users, trash-restore-products, trash-restore-contacts, trash-groups -->
+<!-- entries: trash-restore-companies, trash-restore-places, trash-restore-users, trash-restore-products, trash-restore-contacts, trash-restore-images, trash-groups -->
 
 1. Spunta gli elementi nella colonna **Seleziona**. La spunta in alto (**Seleziona tutti gli elementi della pagina**) li seleziona tutti.
 2. Compare il numero di elementi scelti (per esempio *3 selezionati*) e i pulsanti disponibili.
@@ -36,7 +36,7 @@ Gli elementi tornano tra gli elementi normali. Al termine si apre la finestra **
 Il pulsante **Ripristina** compare solo nelle schede in cui il tuo profilo può ripristinare.
 
 ## Eliminare definitivamente
-<!-- entries: trash-delete-companies, trash-delete-places, trash-delete-users, trash-delete-products, trash-delete-contacts -->
+<!-- entries: trash-delete-companies, trash-delete-places, trash-delete-users, trash-delete-products, trash-delete-contacts, trash-delete-images -->
 
 1. Seleziona gli elementi come sopra.
 2. Premi **Elimina definitivamente**.
@@ -63,7 +63,7 @@ Durante l'operazione vedi l'avanzamento (*Eliminati ..., ancora nel cestino ...*
 > Lo svuotamento è irreversibile e non si può annullare, nemmeno interrompendolo.
 
 ## Perché un elemento non viene ripristinato o eliminato
-<!-- entries: trash-restore-companies, trash-restore-places, trash-restore-users, trash-restore-products, trash-restore-contacts, trash-groups, trash-delete-companies, trash-delete-places, trash-delete-users, trash-delete-products, trash-delete-contacts -->
+<!-- entries: trash-restore-companies, trash-restore-places, trash-restore-users, trash-restore-products, trash-restore-contacts, trash-restore-images, trash-groups, trash-delete-companies, trash-delete-places, trash-delete-users, trash-delete-products, trash-delete-contacts, trash-delete-images -->
 
 Nella finestra **Esito dell'operazione** gli elementi **Non elaborati** restano dove sono e sono raggruppati per motivo. I motivi che valgono per ogni tipo di elemento:
 
@@ -109,6 +109,13 @@ I motivi propri di ciascun tipo sono spiegati qui sotto.
 | Messaggio | Cosa fare |
 |---|---|
 | *Il contatto è ancora usato ...* | Il contatto è collegato a prodotti (come fornitore), promozioni, vendite, documenti, appuntamenti o altri contatti. |
+
+### Immagini che non si eliminano
+<!-- entries: trash-delete-images -->
+
+| Messaggio | Cosa fare |
+|---|---|
+| *L'immagine è ancora usata da schede …* | Apri l'immagine dai [Media](manual:media), premi **Elimina definitivamente** e leggi l'elenco di dove è ancora usata: togli l'immagine da quelle schede, poi riprova. |
 
 ### Contatti che non si ripristinano
 <!-- entries: trash-restore-contacts -->
@@ -160,7 +167,17 @@ La scheda **Contatti** contiene i contatti eliminati.
 ### Vincoli dei contatti
 <!-- entries: trash-restore-contacts, trash-delete-contacts -->
 
-Un contatto non si elimina definitivamente finché è ancora usato (come fornitore di un prodotto, in promozioni, vendite, documenti, appuntamenti o altri contatti). Per **ripristinarlo** l'e-mail o il telefono del suo account non devono essere già usati da un altro contatto. Si eliminano al massimo **10 contatti alla volta**: se ne selezioni di più il pulsante si spegne e leggi *Si possono eliminare al massimo 10 contatti alla volta*.
+Un contatto non si elimina definitivamente finché è ancora usato (come fornitore di un prodotto, in promozioni, vendite, documenti, appuntamenti o altri contatti). Per **ripristinarlo** l'e-mail o il telefono del suo account non devono essere già usati da un altro contatto. Si eliminano al massimo **10 contatti alla volta**: se ne selezioni di più il pulsante si spegne e leggi *Si possono eliminare al massimo 10 elementi alla volta*.
+
+## Il cestino dei media
+<!-- entries: trash-images -->
+
+La scheda **Media** contiene le immagini eliminate della libreria, con **Anteprima**, **Nome**, **Appartiene a** (l'azienda, oppure *Condivisa nel gruppo*) e la data. Compare a chi può leggere prodotti o aziende. Gli amministratori di azienda e di punto vendita vedono solo le immagini delle proprie aziende: le immagini condivise sono gestite dagli amministratori del gruppo. Un'immagine eliminata dal sistema precedente può non avere la data. Il nome apre la pagina dell'immagine (vedi [Media](manual:media)).
+
+### Vincoli dei media
+<!-- entries: trash-restore-images, trash-delete-images -->
+
+Si eliminano al massimo **10 immagini alla volta**: se ne selezioni di più il pulsante si spegne e leggi *Si possono eliminare al massimo 10 elementi alla volta*. Un'immagine si **ripristina** con il permesso di modificare prodotti o aziende. Si **elimina definitivamente** solo con il permesso di eliminare i media (amministratori della piattaforma, dealer e amministratori del gruppo) e solo se nessuna scheda la usa più, anche tra quelle nel cestino. **Svuota cestino** è riservato agli amministratori della piattaforma.
 
 ## Il cestino dei gruppi
 <!-- entries: trash-groups -->

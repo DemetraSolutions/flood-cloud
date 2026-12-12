@@ -6,12 +6,14 @@ import { hasPermission } from '../../shared/security/rbac/policy.ts';
 import type { GroupAccess } from '../../shared/security/scope/group-access.ts';
 import type { AuthPrincipal } from '../../shared/security/scope/principal.ts';
 import type { UsersRepository } from '../users/users.repository.ts';
-import { decodeSalesCursor, encodeSalesCursor } from './sales.cursor.ts';
+import { orderedParams, readOrdered } from '../../shared/http/ordered-list.ts';
 import type { SalesCursor } from './sales.cursor.ts';
-import { salesCsvLines, salesReferencedIds } from './sales.csv.ts';
+import type { ExportRow } from '../../shared/export/export-table.ts';
+import { salesExportRows, salesReferencedIds } from './sales.csv.ts';
 import type { SalesCsvNames } from './sales.csv.ts';
 import { salesFilter, salesPerimeter } from './sales.filters.ts';
-import { invoiceFilterOf, localizedOf, operatorIdsOf, saleDetail, saleRow } from './sales.mapper.ts';
+import { SALES_INDEXED_SORT, SALES_LIST } from './sales.list.ts';
+import { ROW_PROJECTION, invoiceFilterOf, localizedOf, operatorIdsOf, saleDetail, saleRow } from './sales.mapper.ts';
 import type { SaleDetail, SaleRow } from './sales.mapper.ts';
 import type { SalesRepository } from './sales.repository.ts';
 import type { SalesIndexGuard } from './sales.indexes.ts';
@@ -27,7 +29,7 @@ export const EXPORT_BATCH_SALES = 200;
 /** An export that passed its checks: how many sales it has and the generator of its batches of lines, which reads the database as it is consumed. */
 export interface SalesExport {
   readonly total: number;
-  batches(): AsyncGenerator<string>;
+  batches(): AsyncGenerator<ExportRow[]>;
 }
 
 /** One page of sales. */
@@ -80,7 +82,7 @@ export interface SalesService {
    */
   get(principal: AuthPrincipal, access: GroupAccess, id: ObjectId, nonFiscal: 'exclude' | 'include'): Promise<SaleDetail>;
   /**
-   * The CSV export (step DOC9a): the same sales in the same order as the table, without pagination, a line for each sale, one for each of its products and, for a sale canceled or returned, one for each of its refunds. The perimeter of the role is applied
+   * The CSV and XLSX export (step DOC9a), as rows of typed cells: the same sales in the same order as the table, without pagination, a line for each sale, one for each of its products and, for a sale canceled or returned, one for each of its refunds. The perimeter of the role is applied
    * by the server, as for the table.
    *
    * @param principal The authenticated caller.
@@ -122,16 +124,14 @@ export function createSalesService(deps: SalesDeps): SalesService {
 
   return {
     list: async (principal, access, query) => {
-      const limit = query.limit ?? SALES_DEFAULT_LIMIT;
-      const after = query.cursor === undefined ? null : decodeSalesCursor(query.cursor);
+      const params = orderedParams(query, SALES_LIST, SALES_DEFAULT_LIMIT);
       prepare(principal, access);
-      // One more than asked is read, to know whether another page follows.
-      const documents = await repository.find(principal, access, salesFilter(principal.scope, query, after), limit + 1);
-      const kept = documents.slice(0, limit);
+      const { items: kept, page } = await readOrdered(params, SALES_LIST, SALES_INDEXED_SORT, salesFilter(principal.scope, query), ROW_PROJECTION, {
+        find: (filter, sort, size) => repository.find(principal, access, filter, size, sort),
+        aggregate: (pipeline) => repository.aggregate(principal, access, pipeline),
+      });
       const operators = await repository.operators(access, operatorIdsOf(kept));
-      const final = kept[kept.length - 1];
-      const next = documents.length > limit ? encodeSalesCursor({ date: final!['date'] as Date, id: final!['_id'] as ObjectId }) : null;
-      return { items: kept.map((document) => saleRow(document, operators)), page: { limit, next } };
+      return { items: kept.map((document) => saleRow(document, operators)), page };
     },
 
     summary: async (principal, access, query) => {
@@ -179,7 +179,7 @@ export function createSalesService(deps: SalesDeps): SalesService {
               operators,
               categories: new Map([...named.categories].flatMap(([id, category]) => { const name = localizedOf(category['name'], language); return name === null ? [] : [[id, name] as [string, string]]; })),
             };
-            yield salesCsvLines(kept, names, language);
+            yield salesExportRows(kept, names, language);
             emitted += kept.length;
             const last = kept[kept.length - 1]!;
             if (sales.length <= size || emitted >= maxExportSales) {

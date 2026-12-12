@@ -4,6 +4,7 @@ import { ObjectId } from 'mongodb';
 import type { Document } from 'mongodb';
 import { addUser } from '../helpers/backoffice.ts';
 import { fixtureId, legacyPermissions } from '../helpers/legacy-fixtures.ts';
+import { sheetsOf } from '../helpers/export-file.ts';
 import { openTestDatabases } from '../helpers/mongo.ts';
 import type { TestDatabases } from '../helpers/mongo.ts';
 import { createUmControl, UM_EXPIRED } from '../helpers/um.ts';
@@ -309,6 +310,96 @@ describe('GET /v1/groups/{groupId}/sales.csv', () => {
   });
 });
 
+describe('GET /v1/groups/{groupId}/sales.xlsx', () => {
+  const csv = async (query: string, actor = g().sa) => {
+    await um.apply(actor);
+    const response = await world.office.call('GET', `${base()}.csv?${query}`, await world.as.tokenOf(actor));
+    return { status: response.status, text: new TextDecoder('utf-8', { ignoreBOM: true }).decode(await response.arrayBuffer()) };
+  };
+  const xlsx = async (query: string, actor = g().sa) => {
+    await um.apply(actor);
+    const response = await world.office.call('GET', `${base()}.xlsx?${query}`, await world.as.tokenOf(actor));
+    const bytes = Buffer.from(await response.arrayBuffer());
+    return { status: response.status, headers: response.headers, rows: response.status === 200 ? sheetsOf(bytes, ['Vendite'])['Vendite']! : [] };
+  };
+  /** The cells of a line of a CSV (the quoted ones read back). */
+  const cellsOf = (line: string): string[] => [...line.matchAll(/("(?:[^"]|"")*"|[^;]*)(;|$)/g)].slice(0, -1).map((match) => (match[1]!.startsWith('"') ? match[1]!.slice(1, -1).replaceAll('""', '"') : match[1]!));
+  /** The columns of the amounts and of the quantity: numbers in the worksheet, a decimal comma in the CSV. */
+  const NUMERIC = new Set([11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 24, 26, 27, 28]);
+
+  it('is the same table of the CSV, a row for each line, with the amounts and the quantities as numbers', async () => {
+    const query = `${PERIOD}&receiptType=receipt&userId=${hex(g().sa)}&totalMin=10&totalMax=10`;
+    const reply = await xlsx(query);
+    assert.equal(reply.status, 200);
+    assert.deepEqual([reply.headers.get('content-type'), reply.headers.get('cache-control')], ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'no-store']);
+    assert.match(reply.headers.get('content-disposition')!, /^attachment; filename="sales_\d{4}-\d{2}-\d{2}\.xlsx"$/);
+    const lines = (await csv(query)).text.slice(1).split('\r\n');
+    assert.equal(lines.pop(), '');
+    assert.equal(reply.rows.length, lines.length);
+    assert.deepEqual(reply.rows[0]!.map((cell) => cell ?? ''), cellsOf(lines[0]!));
+    let numbers = 0;
+    for (const [index, row] of reply.rows.slice(1).entries()) {
+      const expected = cellsOf(lines[index + 1]!);
+      for (const [column, cell] of row.entries()) {
+        if (NUMERIC.has(column) && expected[column] !== '') {
+          assert.equal(cell, Number(expected[column]!.replace(',', '.')), `${String(index)}:${String(column)}`);
+          numbers += 1;
+        } else {
+          assert.equal(cell ?? '', expected[column], `${String(index)}:${String(column)}`);
+        }
+      }
+    }
+    assert.ok(numbers > 10);
+    assert.equal(reply.rows[1]![11], 10);
+    assert.equal(reply.rows[1]![8], '0112-0012');
+  });
+
+  it('writes the charges with their room and the same filters as the table, and the header alone when there is nothing', async () => {
+    const charges = await xlsx(`${PERIOD}&receiptType=charge&room=Room 12`);
+    assert.deepEqual(charges.rows.filter((row) => /^0a/.test(String(row[0]))).map((row) => [row[0], row[7], row[9], row[16], row[20]]), [
+      [hex(sid(7)), 'Addebito', 'Room 12', 40, 40],
+      [hex(sid(9)), 'Addebito', 'Room 12', 40, 20],
+    ]);
+    const product = charges.rows.find((row) => row[25] === 'Cena')!;
+    assert.deepEqual(product.slice(23), [hex(productA), 1.5, 'Cena', 26, 39, 0, 'Bevande']);
+    const empty = await xlsx(`${PERIOD}&receiptType=receipt&payment=cheque`);
+    assert.deepEqual([empty.status, empty.rows.length], [200, 1]);
+  });
+
+  it('applies the perimeter of the role, keeps the groups apart and refuses what the CSV refuses', async () => {
+    const own = (reply: { rows: readonly (readonly unknown[])[] }) => reply.rows.filter((row) => /^0a/.test(String(row[0]))).map((row) => row[0]);
+    assert.deepEqual(own(await xlsx(`${PERIOD}&receiptType=receipt&unpaid=true&nonFiscal=include`, g().sa)), nums(3, 4, 5, 6, 11));
+    assert.deepEqual(own(await xlsx(`${PERIOD}&receiptType=receipt&unpaid=true`, g().ca)), nums(3, 4, 5));
+    assert.deepEqual(own(await xlsx(`${PERIOD}&receiptType=receipt&unpaid=true&companyId=${hex(c2)}`, g().ca)), []);
+    assert.equal((await xlsx(PERIOD, g(1).sa)).status, 404);
+    assert.equal((await xlsx(PERIOD, world.office.cluster.dealerB)).status, 404);
+    assert.equal((await world.office.call('GET', `${base()}.xlsx?${PERIOD}`, undefined)).status, 401);
+    const blind = (await addUser(ctx, world.office, { permissions: legacyPermissions({ status: false, modules: { documents: { r: false, w: true } } }) })).id;
+    assert.equal((await xlsx(PERIOD, blind)).status, 403);
+    const key = await world.activate(g().ownPlaceId);
+    assert.equal((await world.asStore(key.key, 'GET', `${base()}.xlsx?${PERIOD}`)).status, 403);
+    for (const query of [`${PERIOD}&limit=5`, `${PERIOD}&cursor=abc`, `${PERIOD}&nope=1`, 'receiptType=receipt', 'from=2024-01-01T00:00:00Z&to=2026-01-01T00:00:00Z', `${PERIOD}&room=Room 12`, `${PERIOD}&totalMin=5&totalMax=1`]) {
+      assert.equal((await xlsx(query)).status, 422, query);
+    }
+    um.set(g().sa, UM_EXPIRED);
+    assert.equal((await xlsx(`${PERIOD}&nonFiscal=include`)).status, 403);
+    assert.equal((await xlsx(PERIOD)).status, 200);
+    um.reset();
+  });
+
+  it('shares the rate limit of the exports with the CSV, per user', async () => {
+    const user = (await addUser(ctx, world.office, { permissions: legacyPermissions({ status: false, modules: { documents: { r: true, w: false } } }) })).id;
+    const query = `${PERIOD}&payment=cheque`;
+    for (let attempt = 0; attempt < 40; attempt += 1) {
+      assert.equal((attempt % 2 === 0 ? await xlsx(query, user) : await csv(query, user)).status, 200, String(attempt));
+    }
+    const refused = await xlsx(query, user);
+    assert.deepEqual([refused.status, refused.headers.get('retry-after') === null], [429, false]);
+    assert.equal((await csv(query, user)).status, 429);
+    assert.equal((await xlsx(query)).status, 200);
+  });
+});
+
 describe('POST /v1/groups/{groupId}/sales/{saleId}/invoicing-reset', () => {
   const reset = (actor: ObjectId, n: number | string, headers: Record<string, string>, index = 0) => call(actor, 'POST', `${base(index)}/${typeof n === 'number' ? hex(sid(n)) : n}/invoicing-reset`, undefined, headers);
   const versionOf = async (n: number, actor = g().sa) => (await call(actor, 'GET', `${base()}/${hex(sid(n))}`)).body.data.version as string;
@@ -396,5 +487,59 @@ describe('POST /v1/groups/{groupId}/sales/{saleId}/invoicing-reset', () => {
     assert.equal((await stored(9))['status'], null);
     // A sale is never deleted from here.
     assert.equal(await db().collection('sales').countDocuments({ _id: sid(9) }), 1);
+  });
+});
+
+describe('POST /v1/groups/{groupId}/sales/invoicing-reset', () => {
+  const resetMany = (actor: ObjectId, list: string[], index = 0) => call(actor, 'POST', `${base(index)}/invoicing-reset`, { ids: list });
+  const stored = async (n: number) => (await db().collection('sales').findOne({ _id: sid(n) }))!;
+
+  it('clears the invoiced state of several sales, each as the single route does, and says what became of each', async () => {
+    await db()
+      .collection('sales')
+      .insertMany([
+        sale(60, { unpaid: 5, status: 'invoiced' }),
+        sale(61, { receiptType: 'charge', unpaid: 5, status: 'invoiced' }),
+        sale(62, { unpaid: 5 }),
+        sale(63, { receiptType: 'invoice', status: 'invoiced' }),
+        sale(64, { sType: true, status: 'invoiced' }),
+        sale(65, { companyId: c2, placeId: p2, unpaid: 5, status: 'invoiced' }),
+      ]);
+    const missing = hex(new ObjectId());
+    const mark = world.office.activity.entries.length;
+    const reply = await resetMany(g().sa, [...nums(60, 61, 60, 62, 63, 64), missing]);
+    assert.equal(reply.status, 200, JSON.stringify(reply.body));
+    assert.deepEqual(reply.body.data.results, [
+      { id: hex(sid(60)), outcome: 'reset' },
+      { id: hex(sid(61)), outcome: 'reset' },
+      { id: hex(sid(62)), outcome: 'skipped', issue: 'notInvoiced' },
+      { id: hex(sid(63)), outcome: 'skipped', issue: 'notAllowed' },
+      { id: hex(sid(64)), outcome: 'skipped', issue: 'notFound' },
+      { id: missing, outcome: 'skipped', issue: 'notFound' },
+    ]);
+    assert.deepEqual([(await stored(60))['status'], (await stored(61))['status'], (await stored(63))['status'], (await stored(64))['status']], [null, null, 'invoiced', 'invoiced']);
+    assert.deepEqual(world.office.activity.entries.slice(mark).filter((entry) => entry.action === 'sale.invoicingReset').map((entry) => entry.resource!.id).sort(), nums(60, 61).sort());
+  });
+
+  it('stays inside the perimeter, and closes the route to who cannot write documents, to the anonymous, to a store key and to another group', async () => {
+    const caOther = (await addUser(ctx, world.office, { role: 'CA', groupId: g().groupId, companyId: c2, permissions: legacyPermissions({ status: false, modules: { documents: { r: true, w: true } } }) })).id;
+    assert.deepEqual((await resetMany(caOther, nums(65, 60))).body.data.results.map((item: { outcome: string; issue?: string }) => [item.outcome, item.issue]), [['reset', undefined], ['skipped', 'notFound']]);
+    await db().collection('sales').updateOne({ _id: sid(65) }, { $set: { status: 'invoiced' } });
+    assert.deepEqual((await resetMany(g().ca, nums(65))).body.data.results, [{ id: hex(sid(65)), outcome: 'skipped', issue: 'notFound' }]);
+    const reader = (await addUser(ctx, world.office, { permissions: legacyPermissions({ status: false, modules: { documents: { r: true, w: false } } }) })).id;
+    assert.equal((await resetMany(reader, nums(65))).status, 403);
+    assert.equal((await world.office.call('POST', `${base()}/invoicing-reset`, undefined, { ids: nums(65) })).status, 401);
+    assert.equal((await resetMany(g(1).sa, nums(65))).status, 404);
+    assert.equal((await resetMany(world.office.cluster.dealerB, nums(65))).status, 404);
+    const key = await world.activate(g().ownPlaceId);
+    assert.equal((await world.asStore(key.key, 'POST', `${base()}/invoicing-reset`, { ids: nums(65) })).status, 403);
+    assert.equal((await stored(65))['status'], 'invoiced');
+  });
+
+  it('refuses a body that is not 1 to 100 valid ids', async () => {
+    assert.deepEqual(issues(await resetMany(g().sa, [])), [422, 'VALIDATION_ERROR', [{ field: 'ids', issue: 'minLength' }]]);
+    assert.equal((await resetMany(g().sa, Array.from({ length: 101 }, () => hex(new ObjectId())))).status, 422);
+    assert.equal((await resetMany(g().sa, ['x'])).status, 422);
+    assert.equal((await call(g().sa, 'POST', `${base()}/invoicing-reset`, { ids: nums(65), extra: 1 })).status, 422);
   });
 });

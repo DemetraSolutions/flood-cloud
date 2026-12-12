@@ -53,6 +53,7 @@ async function render(permissions = ['products:read']) {
   signIn({ role: 'SA', groupId: GROUP, permissions });
   const api = TestBed.inject(WarehouseApi);
   const products = vi.spyOn(api, 'products').mockResolvedValue([{ value: 'p1', label: 'Birra' }]);
+  vi.spyOn(api, 'productInfo').mockResolvedValue({ stock: {}, costs: null, price: null });
   const create = vi.spyOn(api, 'createOperation').mockResolvedValue(result());
   const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
   const success = vi.spyOn(TestBed.inject(ToastService), 'success');

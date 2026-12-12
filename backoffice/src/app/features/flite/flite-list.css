@@ -1,0 +1,22 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: var(--page-gap);
+  min-inline-size: 0;
+}
+
+.filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  align-items: start;
+  gap: var(--space-3);
+}
+
+.total {
+  margin: 0;
+  color: var(--color-text-muted);
+}
+
+td fc-status-badge {
+  margin-inline-start: var(--space-2);
+}

@@ -1,0 +1,73 @@
+<fc-dialog
+  [heading]="'CALENDAR.MOVE.TITLE' | t"
+  [wide]="true"
+  [locked]="busy()"
+  [open]="open()"
+  (openChange)="open.set($event)"
+  (closed)="closed.emit()"
+>
+  @if (loadFailure(); as message) {
+    <fc-form-error [message]="message" />
+    <button fc-button variant="secondary" type="button" (click)="read.reload()">
+      {{ 'COMMON.RETRY' | t }}
+    </button>
+  } @else if (event() === null) {
+    <p role="status">{{ 'COMMON.LOADING' | t }}</p>
+  } @else {
+    @if (failure(); as message) {
+      <fc-form-error [message]="message" />
+      @if (staleVersion()) {
+        <button fc-button variant="secondary" type="button" (click)="reload()">
+          {{ 'CALENDAR.MOVE.RELOAD' | t }}
+        </button>
+      }
+    }
+    <p class="summary">
+      <strong>{{ title() }}</strong>
+      @if (customer() !== '') {
+        <span>{{ customer() }}</span>
+      }
+      <span>{{ 'CALENDAR.MOVE.CURRENT' | t: { when: currentText() } }}</span>
+    </p>
+    @if (event()!.services.length === 0) {
+      <p class="note">{{ 'CALENDAR.MOVE.NO_SERVICES' | t }}</p>
+    } @else {
+      <fc-text-field
+        type="date"
+        [label]="'CALENDAR.MOVE.DATE' | t"
+        [value]="date()"
+        [error]="dateError()"
+        (valueChange)="setDate($event)"
+      />
+      @if (targetTaken()) {
+        <p class="note" role="status">{{ 'CALENDAR.MOVE.TARGET_TAKEN' | t: { time: target()!.time! } }}</p>
+      }
+      <fc-calendar-slot-picker
+        [groupId]="groupId()"
+        [placeId]="event()!.placeId"
+        [availability]="availability()"
+        [loading]="slotsRead.isLoading()"
+        [failure]="slotsFailure()"
+        [ready]="query() !== null"
+        [selected]="time()"
+        (choose)="pick($event)"
+        (retry)="slotsRead.reload()"
+      />
+      @if (newText() !== '') {
+        <p class="note" role="status">{{ 'CALENDAR.MOVE.NEW' | t: { when: newText() } }}</p>
+      }
+    }
+  }
+  <button fcDialogActions fc-button variant="secondary" [disabled]="busy()" (click)="open.set(false)">
+    {{ 'COMMON.CANCEL' | t }}
+  </button>
+  <button
+    fcDialogActions
+    fc-button
+    [loading]="busy()"
+    [disabled]="time() === ''"
+    (click)="confirm()"
+  >
+    {{ 'CALENDAR.MOVE.CONFIRM' | t }}
+  </button>
+</fc-dialog>

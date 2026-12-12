@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Document } from 'mongodb';
-import { reduceInvoiceXml, withDeliveryNotes } from '../../src/modules/sales/sales.invoice.xml.ts';
+import { reduceInvoiceXml, withDeliveryNotes, withPaymentBlock } from '../../src/modules/sales/sales.invoice.xml.ts';
 
 /** The domain checks of the partial FatturaPA object of the till (step VS5). */
 const BANK = { id: 'b1', name: 'Banca Uno', iban: 'IT60X0542811101000000123456', abi: '05428', cab: '11101', bic: 'BPBAIT3B', default: true };
@@ -188,5 +188,22 @@ describe('the delivery notes of a deferred invoice', () => {
     assert.equal(withDeliveryNotes(null, undefined), null);
     assert.equal(withDeliveryNotes(null, []), null);
     assert.deepEqual(reduce({ DatiGenerali: { DatiDDT: notes } }).xml, null);
+  });
+});
+
+describe('the payment block the legacy reads with no guard', () => {
+  const empty = { CondizioniPagamento: null, DettaglioPagamento: [] };
+
+  it('is there whatever the block has: no block, no payment block, or half of one', () => {
+    assert.deepEqual(withPaymentBlock(null), { FatturaElettronicaBody: { DatiPagamento: empty } });
+    assert.deepEqual(withPaymentBlock({ FatturaElettronicaBody: { DatiGenerali: { DatiOrdineAcquisto: { IdDocumento: 'A' } } } }), { FatturaElettronicaBody: { DatiGenerali: { DatiOrdineAcquisto: { IdDocumento: 'A' } }, DatiPagamento: empty } });
+    assert.deepEqual(withPaymentBlock({ FatturaElettronicaBody: { DatiPagamento: { CondizioniPagamento: 'TP02' } } }), { FatturaElettronicaBody: { DatiPagamento: { CondizioniPagamento: 'TP02', DettaglioPagamento: [] } } });
+    assert.deepEqual(withPaymentBlock({ FatturaElettronicaBody: { DatiPagamento: { DettaglioPagamento: 'x' } } }), { FatturaElettronicaBody: { DatiPagamento: empty } });
+  });
+
+  it('keeps what the block already has, and the other keys of the block', () => {
+    const detail = [{ ModalitaPagamento: 'MP05', ImportoPagamento: 10 }];
+    const xml = { FatturaElettronicaHeader: {}, FatturaElettronicaBody: { DatiPagamento: { CondizioniPagamento: 'TP02', DettaglioPagamento: detail } } };
+    assert.deepEqual(withPaymentBlock(xml), xml);
   });
 });

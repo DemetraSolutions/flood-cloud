@@ -374,6 +374,9 @@ describe('DocumentEditor, a new document', () => {
       const request = await page.previewAnswer(fakePreview());
       expect(request.request.body).toEqual({ ...INVOICE_BODY, lines: [{ name: 'Caffe', taxId: 't22', qt: 1, net: 3 }] });
       expect(page.text()).toContain('DOCUMENTS.EDITOR.SUMMARY.NUMBER {"number":"FT 13"}');
+      // The total starts the payment of the invoice, which is asked once more with it.
+      const again = await page.previewAnswer(fakePreview());
+      expect(again.request.body).toMatchObject({ payments: { conditions: 'TP02', details: [{ method: 'MP05', amount: 2.44 }] } });
       expect(page.text()).not.toContain('DOCUMENTS.EDITOR.SUMMARY.CALCULATING');
       expect(page.root().querySelector('.calculated')).not.toBeNull();
     });

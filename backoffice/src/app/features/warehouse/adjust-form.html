@@ -41,6 +41,9 @@
   </fieldset>
 
   <fc-movement-lines
+    [groupId]="groupId()"
+    [placeId]="model().placeId"
+    [storageId]="model().storageId"
     [fields]="adjustForm.lines"
     [values]="model().lines"
     [search]="productSearch()"

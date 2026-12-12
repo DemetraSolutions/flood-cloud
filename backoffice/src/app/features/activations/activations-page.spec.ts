@@ -222,6 +222,52 @@ describe('ActivationsPage', () => {
       ]);
     });
 
+    it('says how many of the activations and of the renewals are fLite accounts', async () => {
+      const { root, flush } = await render();
+      const flite = row({
+        activations: {
+          activityMonth: '2026-05',
+          places: 3,
+          monthlyCents: 6000,
+          amountCents: 42000,
+          projection12Cents: 72000,
+          flite: { accounts: 1, monthlyCents: 1000, amountCents: 7000 },
+        },
+        renewals: {
+          year: 2026,
+          places: 10,
+          annualCents: 240000,
+          instalmentCents: 20000,
+          frozen: false,
+          flite: { accounts: 2, annualCents: 24000, instalmentCents: 2000 },
+        },
+      });
+      const body = summary([flite, row({ dealer: { id: null, name: 'Senza rivenditore' } })]);
+      await flush({
+        ...body,
+        totals: {
+          ...body.totals,
+          activations: {
+            ...body.totals.activations,
+            flite: { accounts: 1, monthlyCents: 1000, amountCents: 7000 },
+          },
+          renewals: {
+            instalmentCents: 25000,
+            flite: { accounts: 2, annualCents: 24000, instalmentCents: 2000 },
+          },
+        },
+      });
+      const notes = [...root.querySelectorAll('.flite')].map((n) => n.textContent?.trim());
+      expect(notes).toEqual([
+        'ACTIVATIONS.FLITE.NOTE {"count":1,"amount":"70,00\u00a0€"}',
+        'ACTIVATIONS.FLITE.NOTE {"count":2,"amount":"20,00\u00a0€"}',
+        'ACTIVATIONS.FLITE.NOTE {"count":1,"amount":"70,00\u00a0€"}',
+        'ACTIVATIONS.FLITE.NOTE {"count":2,"amount":"20,00\u00a0€"}',
+      ]);
+      expect(root.querySelectorAll('tbody .flite')).toHaveLength(2);
+      expect(root.querySelectorAll('tfoot .flite')).toHaveLength(2);
+    });
+
     it('shows a closed month and no anomalies in the totals', async () => {
       const { rows, flush } = await render();
       await flush(summary([row({ status: 'closed' })]));
@@ -266,6 +312,16 @@ describe('ActivationsPage', () => {
     });
   });
 
+  describe('statistics link', () => {
+    it('links to the statistics page', async () => {
+      const { root, flush } = await render();
+      await flush();
+      const link = root.querySelector<HTMLAnchorElement>('header a[fc-button]');
+      expect(link?.getAttribute('href')).toBe('/activations/stats');
+      expect(link?.textContent?.trim()).toBe('ACTIVATIONS.STATS.LINK');
+    });
+  });
+
   describe('tabs', () => {
     it('shows the invoices by default and the detail on the tab of the URL', async () => {
       const { root, view, flush, request, router } = await render();
@@ -281,7 +337,14 @@ describe('ActivationsPage', () => {
       lines.flush({
         data: [],
         page: { limit: 50, next: null },
-        totals: { places: 0, monthlyCents: 0, amountCents: 0, projection12Cents: 0, anomalies: 0 },
+        totals: {
+          places: 0,
+          monthlyCents: 0,
+          amountCents: 0,
+          projection12Cents: 0,
+          anomalies: 0,
+          flite: { accounts: 0, monthlyCents: 0, amountCents: 0 },
+        },
         from: '',
         to: '',
       });

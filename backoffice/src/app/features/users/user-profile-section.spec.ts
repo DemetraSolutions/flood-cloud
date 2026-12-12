@@ -120,6 +120,8 @@ describe('UserProfileSection', () => {
       profile: { role: 'SA', permissions: ['users:read'] },
     });
     expect(findControl(fixture, 'PROFILE.FIRST_NAME').disabled).toBe(true);
-    expect(root.querySelector<HTMLFieldSetElement>('fc-avatar-field fieldset')?.disabled).toBe(true);
+    expect(root.querySelector<HTMLFieldSetElement>('fc-avatar-field fieldset')?.disabled).toBe(
+      true,
+    );
   });
 });

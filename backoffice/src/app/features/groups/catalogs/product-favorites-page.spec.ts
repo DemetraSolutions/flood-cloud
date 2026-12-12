@@ -72,3 +72,34 @@ describe('ProductFavoritesPage', () => {
     await view();
   });
 });
+
+describe('ProductFavoritesPage: duplicate', () => {
+  it('opens the creation form pre-filled and creates a new list', async () => {
+    const { load, click, byLabel, control, submit, url, view, toasts } = await render();
+    await load([BAR]);
+    await click(byLabel('CATALOG.DUPLICATE_LABEL', 'Bar'));
+    expect((control('CATALOG.PRODUCT_FAVORITES.FIELD.NAME') as HTMLInputElement).value).toBe(
+      'Bar CATALOG.COPY_SUFFIX',
+    );
+    await submit();
+    const request = backend().expectOne(url);
+    expect(request.request.method).toBe('POST');
+    expect(request.request.body).toEqual({
+      name: 'Bar CATALOG.COPY_SUFFIX',
+      products: [
+        { productId: 'prod1', position: 0 },
+        { productId: 'prod2', position: 1 },
+      ],
+    });
+    request.flush({ data: BAR }, { status: 201, statusText: 'Created' });
+    await view();
+    expect(toasts()).toEqual([['success', 'CATALOG.CREATED']]);
+    await load([BAR]);
+  });
+
+  it('is not offered without products:update', async () => {
+    const { load, byLabel } = await render(['products:read']);
+    await load([BAR]);
+    expect(byLabel('CATALOG.DUPLICATE_LABEL', 'Bar')).toBeNull();
+  });
+});

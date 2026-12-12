@@ -346,6 +346,7 @@ export function toCompanySummary(document: Document): CompanySummary {
     status: document['status'] === true ? 'active' : 'disabled',
     trashed: document['trash'] === true,
     trashedAt: instant.read(document['trashDate']) as string | null,
+    expirationDate: instant.read(document['expirationDate']) as string | null,
   };
 }
 
@@ -361,4 +362,4 @@ export function toCrossGroupCompany(document: Document, groupNames: ReadonlyMap<
 }
 
 /** The fields the list reads from the copies, the only ones ever loaded for it. */
-export const COMPANY_SUMMARY_PROJECTION = Object.freeze({ name: 1, trash: 1, trashDate: 1, code: 1, city: 1, countryAreaCode: 1, countryCode: 1, status: 1 } as const);
+export const COMPANY_SUMMARY_PROJECTION = Object.freeze({ name: 1, trash: 1, trashDate: 1, code: 1, city: 1, countryAreaCode: 1, countryCode: 1, status: 1, expirationDate: 1 } as const);

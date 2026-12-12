@@ -17,9 +17,11 @@ import { TPipe } from '../../core/i18n/t-pipe';
 import { Button } from '../../shared/ui/button/button';
 import { Dialog } from '../../shared/ui/dialog/dialog';
 import { ErrorState } from '../../shared/ui/error-state/error-state';
+import { Select } from '../../shared/ui/select/select';
 import { TextField } from '../../shared/ui/text-field/text-field';
 import { ToastService } from '../../shared/ui/toast/toast.service';
 import { createDebouncer } from '../../shared/util/debouncer';
+import { createUploadTarget } from '../media/media-companies';
 import { apiErrorOf } from '../profile/sessions';
 import { MediaImage } from './company.types';
 import { checkUpload, MediaApi, UPLOAD_TYPES, uploadErrorMessage } from './media-upload';
@@ -31,11 +33,14 @@ export const PICKER_PAGE_SIZE = 12;
  * Picker of an image of the media library of a group, in a dialog: search, thumbnails, cursor
  * pagination and upload of a new image (JPEG, PNG or WebP up to 10 MB, checked here only to
  * spare the round trip). Choosing an image emits `picked` and closes the dialog. The images are
- * read only while the dialog is open.
+ * read only while the dialog is open. The server decides which images the user sees (company and
+ * store administrators also see the ones shared by the whole group). An upload belongs to the
+ * company of the page; when the page has none the dialog asks for it (company and store
+ * administrators must give one, the others may leave the image to the whole group).
  */
 @Component({
   selector: 'fc-media-picker',
-  imports: [Button, Dialog, ErrorState, TextField, TPipe],
+  imports: [Button, Dialog, ErrorState, Select, TextField, TPipe],
   templateUrl: './media-picker.html',
   styleUrl: './media-picker.css',
 })
@@ -48,7 +53,7 @@ export class MediaPicker {
 
   /** Group of the library. */
   readonly groupId = input.required<string>();
-  /** Company the page is about: uploads belong to it (a company administrator must give it). */
+  /** Company the page is about: uploads belong to it; without it the dialog asks for one when it has to. */
   readonly companyId = input<string>();
   /** Whether the user may upload a new image (the server refuses it to who has no company to give). */
   readonly canUpload = input(true);
@@ -57,6 +62,11 @@ export class MediaPicker {
   /** Emitted with the image the user chose. */
   readonly picked = output<MediaImage>();
 
+  protected readonly target = createUploadTarget(
+    () => this.groupId(),
+    () => this.companyId(),
+    () => this.open() && this.canUpload(),
+  );
   protected readonly accept = UPLOAD_TYPES.join(',');
   protected readonly searchText = signal('');
   protected readonly query = signal('');
@@ -138,7 +148,7 @@ export class MediaPicker {
     }
     this.uploading.set(true);
     try {
-      await this.api.upload(this.groupId(), file, this.companyId());
+      await this.api.upload(this.groupId(), file, this.target.companyId());
     } catch (error) {
       this.problem.set(uploadErrorMessage(this.i18n, error));
       return;

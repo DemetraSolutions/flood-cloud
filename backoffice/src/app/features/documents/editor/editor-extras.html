@@ -1,17 +1,44 @@
 @if (transport()) {
   <fieldset>
     <legend>{{ 'DOCUMENTS.SECTION.TRANSPORT' | t }}</legend>
+    <fieldset class="bare nested">
+      <legend>{{ 'DOCUMENTS.EDITOR.TRANSPORT.CARRIER_TITLE_GROUP' | t }}</legend>
+      <div class="grid">
+        <fc-text-field [formField]="form().carrier" autocomplete="off" [label]="'DOCUMENTS.TRANSPORT.CARRIER' | t" [error]="error(form().carrier)" (blurred)="form().carrier().markAsTouched()" />
+        <fc-text-field [formField]="form().carrierCountry" autocomplete="off" [hint]="'DOCUMENTS.EDITOR.TRANSPORT.COUNTRY_HINT' | t" [label]="'DOCUMENTS.EDITOR.TRANSPORT.CARRIER_COUNTRY' | t" [error]="error(form().carrierCountry)" (blurred)="form().carrierCountry().markAsTouched()" />
+        <fc-text-field [formField]="form().carrierVat" autocomplete="off" [label]="'DOCUMENTS.EDITOR.TRANSPORT.CARRIER_VAT' | t" [error]="error(form().carrierVat)" (blurred)="form().carrierVat().markAsTouched()" />
+        <fc-text-field [formField]="form().carrierTaxCode" autocomplete="off" [label]="'DOCUMENTS.EDITOR.TRANSPORT.CARRIER_TAX_CODE' | t" [error]="error(form().carrierTaxCode)" (blurred)="form().carrierTaxCode().markAsTouched()" />
+        <fc-text-field [formField]="form().carrierFirstName" autocomplete="off" [label]="'DOCUMENTS.EDITOR.TRANSPORT.CARRIER_FIRST_NAME' | t" [error]="error(form().carrierFirstName)" (blurred)="form().carrierFirstName().markAsTouched()" />
+        <fc-text-field [formField]="form().carrierLastName" autocomplete="off" [label]="'DOCUMENTS.EDITOR.TRANSPORT.CARRIER_LAST_NAME' | t" [error]="error(form().carrierLastName)" (blurred)="form().carrierLastName().markAsTouched()" />
+        <fc-text-field [formField]="form().carrierTitle" autocomplete="off" [label]="'DOCUMENTS.EDITOR.TRANSPORT.CARRIER_TITLE' | t" [error]="error(form().carrierTitle)" (blurred)="form().carrierTitle().markAsTouched()" />
+        <fc-text-field [formField]="form().carrierEori" autocomplete="off" [label]="'DOCUMENTS.EDITOR.TRANSPORT.CARRIER_EORI' | t" [error]="error(form().carrierEori)" (blurred)="form().carrierEori().markAsTouched()" />
+        <fc-text-field [formField]="form().carrierLicense" autocomplete="off" [label]="'DOCUMENTS.EDITOR.TRANSPORT.CARRIER_LICENSE' | t" [error]="error(form().carrierLicense)" (blurred)="form().carrierLicense().markAsTouched()" />
+      </div>
+    </fieldset>
     <div class="grid">
-      <fc-text-field [formField]="form().carrier" autocomplete="off" [label]="'DOCUMENTS.TRANSPORT.CARRIER' | t" [error]="error(form().carrier)" (blurred)="form().carrier().markAsTouched()" />
       <fc-text-field [formField]="form().means" autocomplete="off" [label]="'DOCUMENTS.TRANSPORT.MEANS' | t" [error]="error(form().means)" (blurred)="form().means().markAsTouched()" />
       <fc-text-field [formField]="form().reason" autocomplete="off" [label]="'DOCUMENTS.TRANSPORT.REASON' | t" [error]="error(form().reason)" (blurred)="form().reason().markAsTouched()" />
       <fc-text-field [formField]="form().packages" inputmode="numeric" autocomplete="off" [label]="'DOCUMENTS.TRANSPORT.PACKAGES' | t" [error]="error(form().packages)" (blurred)="form().packages().markAsTouched()" />
       <fc-text-field [formField]="form().transportDescription" autocomplete="off" [label]="'DOCUMENTS.EDITOR.TRANSPORT.DESCRIPTION' | t" [error]="error(form().transportDescription)" (blurred)="form().transportDescription().markAsTouched()" />
+      <fc-text-field [formField]="form().weightUnit" autocomplete="off" [label]="'DOCUMENTS.EDITOR.TRANSPORT.WEIGHT_UNIT' | t" [hint]="'DOCUMENTS.EDITOR.TRANSPORT.WEIGHT_UNIT_HINT' | t" [error]="error(form().weightUnit)" (blurred)="form().weightUnit().markAsTouched()" />
       <fc-text-field [formField]="form().grossWeight" inputmode="decimal" autocomplete="off" [label]="'DOCUMENTS.TRANSPORT.GROSS_WEIGHT' | t" [error]="error(form().grossWeight)" (blurred)="form().grossWeight().markAsTouched()" />
       <fc-text-field [formField]="form().netWeight" inputmode="decimal" autocomplete="off" [label]="'DOCUMENTS.EDITOR.TRANSPORT.NET_WEIGHT' | t" [error]="error(form().netWeight)" (blurred)="form().netWeight().markAsTouched()" />
+      <fc-text-field type="datetime-local" [formField]="form().pickupAt" [label]="'DOCUMENTS.EDITOR.TRANSPORT.PICKUP' | t" [error]="error(form().pickupAt)" (blurred)="form().pickupAt().markAsTouched()" />
       <fc-text-field type="date" [formField]="form().startDate" [label]="'DOCUMENTS.TRANSPORT.STARTED' | t" [error]="error(form().startDate)" (blurred)="form().startDate().markAsTouched()" />
       <fc-text-field [formField]="form().deliveryTerms" autocomplete="off" [label]="'DOCUMENTS.TRANSPORT.TERMS' | t" [hint]="'DOCUMENTS.EDITOR.TRANSPORT.TERMS_HINT' | t" [error]="error(form().deliveryTerms)" (blurred)="form().deliveryTerms().markAsTouched()" />
+      <fc-text-field type="datetime-local" [formField]="form().deliveredAt" [label]="'DOCUMENTS.EDITOR.TRANSPORT.DELIVERED' | t" [error]="error(form().deliveredAt)" (blurred)="form().deliveredAt().markAsTouched()" />
     </div>
+    <fieldset class="bare nested">
+      <legend>{{ 'DOCUMENTS.EDITOR.TRANSPORT.ADDRESS_GROUP' | t }}</legend>
+      <div class="grid">
+        <fc-text-field [formField]="form().deliveryStreet" autocomplete="off" [label]="'DOCUMENTS.EDITOR.TRANSPORT.ADDRESS_STREET' | t" [error]="error(form().deliveryStreet)" (blurred)="form().deliveryStreet().markAsTouched()" />
+        <fc-text-field [formField]="form().deliveryStreetNumber" autocomplete="off" [label]="'DOCUMENTS.EDITOR.TRANSPORT.ADDRESS_NUMBER' | t" [error]="error(form().deliveryStreetNumber)" (blurred)="form().deliveryStreetNumber().markAsTouched()" />
+        <fc-text-field [formField]="form().deliveryPostcode" autocomplete="off" inputmode="numeric" [label]="'DOCUMENTS.EDITOR.TRANSPORT.ADDRESS_POSTCODE' | t" [error]="error(form().deliveryPostcode)" (blurred)="form().deliveryPostcode().markAsTouched()" />
+        <fc-text-field [formField]="form().deliveryCity" autocomplete="off" [label]="'DOCUMENTS.EDITOR.TRANSPORT.ADDRESS_CITY' | t" [error]="error(form().deliveryCity)" (blurred)="form().deliveryCity().markAsTouched()" />
+        <fc-text-field [formField]="form().deliveryProvince" autocomplete="off" [label]="'DOCUMENTS.EDITOR.TRANSPORT.ADDRESS_PROVINCE' | t" [error]="error(form().deliveryProvince)" (blurred)="form().deliveryProvince().markAsTouched()" />
+        <fc-text-field [formField]="form().deliveryCountry" autocomplete="off" [hint]="'DOCUMENTS.EDITOR.TRANSPORT.COUNTRY_HINT' | t" [label]="'DOCUMENTS.EDITOR.TRANSPORT.ADDRESS_COUNTRY' | t" [error]="error(form().deliveryCountry)" (blurred)="form().deliveryCountry().markAsTouched()" />
+      </div>
+    </fieldset>
   </fieldset>
 }
 @if (purchaseOrder()) {

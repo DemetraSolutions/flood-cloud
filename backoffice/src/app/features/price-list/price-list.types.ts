@@ -9,6 +9,7 @@ export const SERVICE_KEYS = [
   'arubaEInvoicing',
   'reserveWithGoogle',
   'bizerba',
+  'fliteAccount',
 ] as const;
 
 /** A service of the price list. */
@@ -149,4 +150,5 @@ export const SERVICE_LABEL_KEYS: Readonly<Record<ServiceKey, string>> = {
   arubaEInvoicing: 'PRICE_SERVICE.ARUBA_E_INVOICING',
   reserveWithGoogle: 'PRICE_SERVICE.RESERVE_WITH_GOOGLE',
   bizerba: 'PRICE_SERVICE.BIZERBA',
+  fliteAccount: 'PRICE_SERVICE.FLITE_ACCOUNT',
 };

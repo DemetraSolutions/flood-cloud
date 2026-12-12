@@ -1,0 +1,91 @@
+<fc-dialog
+  [heading]="(editing() ? 'CALENDAR.EVENT.EDIT_TITLE' : 'CALENDAR.EVENT.NEW_TITLE') | t"
+  [locked]="submitting()"
+  [open]="open()"
+  (openChange)="open.set($event)"
+  (closed)="closed.emit()"
+>
+  <form id="calendar-event-form" novalidate (submit)="onSubmit($event)">
+    @if (failure(); as message) {
+      <fc-form-error [message]="message" />
+      @if (staleVersion()) {
+        <button fc-button variant="secondary" type="button" (click)="stale.emit()">
+          {{ 'CALENDAR.EVENT.RELOAD' | t }}
+        </button>
+      }
+    }
+    <p class="note">{{ 'CALENDAR.EVENT.HINT' | t }}</p>
+    <fc-text-field
+      [formField]="eventForm.title"
+      autocomplete="off"
+      [label]="'CALENDAR.EVENT.TITLE' | t"
+      [error]="fieldError('title')"
+      (blurred)="eventForm.title().markAsTouched()"
+    />
+    <div class="row">
+      <fc-text-field
+        type="date"
+        [formField]="eventForm.startDate"
+        [label]="'CALENDAR.EVENT.START_DATE' | t"
+        [error]="fieldError('startDate')"
+        (blurred)="eventForm.startDate().markAsTouched()"
+      />
+      <fc-text-field
+        type="time"
+        [formField]="eventForm.startTime"
+        [label]="'CALENDAR.EVENT.START_TIME' | t"
+        [error]="fieldError('startTime')"
+        (blurred)="eventForm.startTime().markAsTouched()"
+      />
+    </div>
+    <div class="row">
+      <fc-text-field
+        type="date"
+        [formField]="eventForm.endDate"
+        [label]="'CALENDAR.EVENT.END_DATE' | t"
+        [error]="fieldError('endDate')"
+        (blurred)="eventForm.endDate().markAsTouched()"
+      />
+      <fc-text-field
+        type="time"
+        [formField]="eventForm.endTime"
+        [label]="'CALENDAR.EVENT.END_TIME' | t"
+        [error]="fieldError('endTime')"
+        (blurred)="eventForm.endTime().markAsTouched()"
+      />
+    </div>
+    <fc-textarea
+      [formField]="eventForm.description"
+      [label]="'CALENDAR.EVENT.DESCRIPTION' | t"
+      [error]="fieldError('description')"
+    />
+    <div class="row">
+      <fc-text-field
+        type="color"
+        [formField]="eventForm.background"
+        [label]="'CALENDAR.EVENT.BACKGROUND' | t"
+        [error]="fieldError('background')"
+      />
+      <fc-text-field
+        type="color"
+        [formField]="eventForm.text"
+        [label]="'CALENDAR.EVENT.TEXT_COLOR' | t"
+        [error]="fieldError('text')"
+      />
+    </div>
+  </form>
+
+  <button fcDialogActions fc-button variant="secondary" [disabled]="submitting()" (click)="open.set(false)">
+    {{ 'COMMON.CANCEL' | t }}
+  </button>
+  <button
+    fcDialogActions
+    fc-button
+    type="submit"
+    form="calendar-event-form"
+    [loading]="submitting()"
+    [disabled]="unchanged()"
+  >
+    {{ 'COMMON.SAVE' | t }}
+  </button>
+</fc-dialog>

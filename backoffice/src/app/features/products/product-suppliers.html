@@ -1,4 +1,12 @@
 <p class="hint">{{ 'PRODUCTS.SUPPLIERS.HINT' | t }}</p>
+@if (best(); as cheapest) {
+  <dl class="facts">
+    <dt>{{ 'PRODUCTS.SUPPLIERS.BEST_SUPPLIER' | t }}</dt>
+    <dd>{{ cheapest.name ?? ('PRODUCTS.STOCK.NONE' | t) }}</dd>
+    <dt>{{ 'PRODUCTS.SUPPLIERS.BEST_COST' | t }}</dt>
+    <dd>{{ cheapest.cost }}</dd>
+  </dl>
+}
 <ul class="rows" [attr.aria-describedby]="error() ? errorId : null">
   @for (entry of rows(); track $index) {
     <li>

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { ObjectId } from 'mongodb';
 import type { Document, Filter } from 'mongodb';
+import type { ExportFormat, ExportRow, ExportSheet } from '../../shared/export/export-table.ts';
 import type { ClientContext } from '../../shared/http/client-context.ts';
 import { AppError } from '../../shared/http/errors.ts';
 import type { ErrorCode, ErrorDetail } from '../../shared/http/errors.ts';
@@ -14,12 +15,13 @@ import { PAYMENT_CONDITIONS, PAYMENT_METHODS } from '../documents/documents.writ
 import type { DocumentBody } from '../documents/documents.write.schemas.ts';
 import type { DocumentsWriteService } from '../documents/documents.write.service.ts';
 import type { SalesRepository } from '../sales/sales.repository.ts';
-import { either, salesConditions, salesPerimeter } from '../sales/sales.filters.ts';
+import { INVOICEABLE_RECEIPT_TYPES, either, salesConditions, salesPerimeter } from '../sales/sales.filters.ts';
 import { idOf } from '../sales/sales.mapper.ts';
+import { CANDIDATES_EXPORT_COLUMNS, CUSTOMERS_SHEET, NO_CUSTOMER_LABEL, candidateExportRow } from './deferred-invoices.export.ts';
 import { decodeGroupCursor, encodeGroupCursor } from './deferred-invoices.cursor.ts';
 import type { CandidateRow, DeferredInvoicesRepository, SourceHead } from './deferred-invoices.repository.ts';
-import { CANDIDATES_DEFAULT_LIMIT } from './deferred-invoices.schemas.ts';
-import type { CandidatesQuery, DeferredInvoiceGroup, DeferredInvoicesBody, DeferredSource } from './deferred-invoices.schemas.ts';
+import { CANDIDATES_DEFAULT_LIMIT, MAX_BATCH_GROUPS } from './deferred-invoices.schemas.ts';
+import type { CandidatesExportQuery, CandidatesQuery, DeferredInvoiceGroup, DeferredInvoicesBody, DeferredSource, FromSalesBody } from './deferred-invoices.schemas.ts';
 
 /**
  * The tool of the deferred and summary invoices (`doc/Tasks.md` step DOC12a, the legacy "Strumenti > Fatture riepilogative"): the receipts and the charges that were not collected and the delivery notes still to be invoiced, grouped by company and customer, and the creation in one request of one `TD24`
@@ -114,6 +116,37 @@ export interface BatchResult {
   readonly summary: { readonly requested: number; readonly created: number; readonly existing: number; readonly failed: number };
 }
 
+/** Why a sale of a selection was not invoiced: it is not there for the caller (`notFound`, also another group, outside the perimeter or not fiscal), it is not a receipt or a charge (`notInvoiceable`), it was canceled or returned (`canceled`), it is already gathered in an invoice (`alreadyInvoiced`), it is paid (`collected`), it has no customer (`noCustomer`), or the invoice of its group could not be made (`failed`, the reason is in the group). */
+export type SelectionIssue = 'notFound' | 'notInvoiceable' | 'canceled' | 'alreadyInvoiced' | 'collected' | 'noCustomer' | 'failed';
+
+/** What became of one sale of a selection. */
+export type SelectionResultItem = { readonly id: string; readonly outcome: 'invoiced'; readonly invoiceId: string } | { readonly id: string; readonly outcome: 'skipped'; readonly issue: SelectionIssue };
+
+/** The invoice of one group of a selection: the outcome of the creation plus the kind of source and the sales it gathers. */
+export interface SelectionGroupOutcome extends Omit<GroupOutcome, 'index'> {
+  readonly source: Exclude<DeferredSource, 'deliveries'>;
+  readonly saleIds: readonly string[];
+}
+
+/** The outcome of the creation from a selection: one result for each sale, in order, and one entry for each invoice attempted. */
+export interface SelectionResult {
+  readonly results: readonly SelectionResultItem[];
+  readonly groups: readonly SelectionGroupOutcome[];
+  readonly summary: { readonly requested: number; readonly invoiced: number; readonly skipped: number; readonly invoices: number };
+}
+
+/** Most customer rows one export holds; more is `413`. */
+export const MAX_EXPORT_GROUPS = 20_000;
+
+/** Groups read by the database at a time while an export is written. */
+export const EXPORT_BATCH_GROUPS = 200;
+
+/** An export that passed its checks: how many customer rows it has and its tables (one for the CSV, with the rows without a customer at the end; two for the XLSX), which read the database as they are consumed. */
+export interface CandidatesExport {
+  readonly total: number;
+  readonly sheets: readonly ExportSheet[];
+}
+
 /** The tool of the deferred invoices. */
 export interface DeferredInvoicesService {
   /**
@@ -127,6 +160,17 @@ export interface DeferredInvoicesService {
    */
   candidates(principal: AuthPrincipal, access: GroupAccess, query: CandidatesQuery): Promise<CandidatesResult>;
   /**
+   * The table of the candidates as a file: the same groups, in the same order and inside the same perimeter as {@link DeferredInvoicesService.candidates}, without pagination, a row for each customer and company. The CSV is one table with the sales without a customer at the end (customer
+   * "Senza cliente", one row for each company); the XLSX has the worksheet "Clienti" and the worksheet "Senza cliente" with the same columns. The count and the perimeter are checked here, before the first byte.
+   *
+   * @param principal The authenticated caller.
+   * @param access The verified group access.
+   * @param query The validated query.
+   * @param format The format of the file: it only decides how the tables are cut.
+   * @throws {AppError} `PAYLOAD_TOO_LARGE` when there are more than {@link MAX_EXPORT_GROUPS} customer rows; `SERVICE_UNAVAILABLE` on a read that exceeds its time limit.
+   */
+  exportCandidates(principal: AuthPrincipal, access: GroupAccess, query: CandidatesExportQuery, format: ExportFormat): Promise<CandidatesExport>;
+  /**
    * Makes one `TD24` invoice for each group, one after the other, each by the creation of the documents (its own transaction: a group that fails changes nothing and never stops the others). The point of sale is the one of the group, else the only one its sources have; the date is now unless
    * the group has one; the payments are the ones of the group, else a single payment with the conditions and the way of payment of the customer, for the whole amount due. A group whose invoice cannot be made is reported with the code and the details of the error.
    *
@@ -139,6 +183,20 @@ export interface DeferredInvoicesService {
    * @throws {AppError} `FORBIDDEN` without `sales:write` (an invoice is also a sale); nothing else: what goes wrong for a group is in its outcome.
    */
   create(principal: AuthPrincipal, access: GroupAccess, body: DeferredInvoicesBody, client: ClientContext, key: string): Promise<BatchResult>;
+  /**
+   * Makes the `TD24` invoices of a selection of receipts and charges: the sales are read inside the perimeter of the caller and judged one by one by the rules of the candidates (fiscal, a receipt or a charge, not canceled or returned, still to be paid, not gathered
+   * yet, with a customer), the ones that pass are grouped by company, customer and kind, and each group is made by {@link DeferredInvoicesService.create} (one transaction each, a group that fails changes nothing and never stops the others). A sale that does not
+   * pass is skipped with its reason; nothing about it is written. A selection that makes more than {@link MAX_BATCH_GROUPS} invoices is refused whole before anything is written.
+   *
+   * @param principal The authenticated caller.
+   * @param access The verified group access.
+   * @param body The validated body.
+   * @param client The client of the request.
+   * @param key The `Idempotency-Key` of the request: each group is made with a key derived from it, the kind and the position of the group, so a repetition finds the invoices already made.
+   * @returns What became of each sale and of each group.
+   * @throws {AppError} `FORBIDDEN` without `sales:write`; `VALIDATION_ERROR` (`ids`/`maximum`) when the sales that pass make more than {@link MAX_BATCH_GROUPS} invoices; `SERVICE_UNAVAILABLE` on a read that exceeds its time limit.
+   */
+  createFromSales(principal: AuthPrincipal, access: GroupAccess, body: FromSalesBody, client: ClientContext, key: string): Promise<SelectionResult>;
 }
 
 /** Collaborators of {@link createDeferredInvoicesService}. */
@@ -151,6 +209,8 @@ export interface DeferredInvoicesDeps {
   readonly logger: Logger;
   /** Clock in epoch milliseconds: the date of an invoice whose group has none. */
   readonly now: () => number;
+  /** Limits of the export (tests lower them). */
+  readonly limits?: { readonly maxExportGroups?: number; readonly batchGroups?: number };
 }
 
 /** The kind each source is read as: the `receiptType` of a sale, the `type` of a delivery note. */
@@ -202,6 +262,8 @@ const invalid = (...details: ErrorDetail[]): AppError => new AppError('VALIDATIO
  */
 export function createDeferredInvoicesService(deps: DeferredInvoicesDeps): DeferredInvoicesService {
   const { repository, sales, documents, logger } = deps;
+  const maxExport = deps.limits?.maxExportGroups ?? MAX_EXPORT_GROUPS;
+  const batchSize = deps.limits?.batchGroups ?? EXPORT_BATCH_GROUPS;
 
   const companyNames = async (principal: AuthPrincipal, access: GroupAccess, rows: readonly CandidateRow[]): Promise<Map<string, string>> => {
     const ids = [...new Set(rows.map((row) => row.company))].map((id) => ObjectId.createFromHexString(id));
@@ -268,7 +330,7 @@ export function createDeferredInvoicesService(deps: DeferredInvoicesDeps): Defer
     return { created: made.created, invoice: { id: detail.id, number: detail.number, displayNumber: detail.displayNumber, documentType: detail.documentType, date: detail.date, total: detail.totals.total } };
   };
 
-  return {
+  const service: DeferredInvoicesService = {
     candidates: async (principal, access, query) => {
       const limit = query.limit ?? CANDIDATES_DEFAULT_LIMIT;
       const after = query.cursor === undefined ? null : decodeGroupCursor(query.cursor);
@@ -307,6 +369,51 @@ export function createDeferredInvoicesService(deps: DeferredInvoicesDeps): Defer
       };
     },
 
+    exportCandidates: async (principal, access, query, format) => {
+      const filter = candidatesFilter(principal.scope, query);
+      const total = await repository.countGroups(principal, access, query.source, filter, maxExport);
+      if (total > maxExport) {
+        throw new AppError('PAYLOAD_TOO_LARGE', { message: `The export has more than ${String(maxExport)} customers: narrow the filters` });
+      }
+      /** The rows of a batch, with the names of its companies and points of sale read together. */
+      const rowsOf = async (rows: readonly CandidateRow[], label: (row: CandidateRow) => string | null): Promise<ExportRow[]> => {
+        const companies = [...new Set(rows.map((row) => row.company))].map((id) => ObjectId.createFromHexString(id));
+        const places = [...new Set(rows.flatMap((row) => row.placeIds))].map((id) => ObjectId.createFromHexString(id));
+        const names = await sales.names(principal, access, { companies, places, categories: [] });
+        return rows.map((row) => candidateExportRow(row, query.source, label(row), names));
+      };
+      // One aggregation read as the file is written (the count was made before: groups added since then must not make the file larger than the limit).
+      const customers = async function* (): AsyncGenerator<ExportRow[]> {
+        for await (const kept of repository.streamGroups(principal, access, query.source, filter, maxExport, batchSize)) {
+          yield await rowsOf(kept, (row) => customerNameOf(row.customerCopy));
+        }
+      };
+      /** The sales without a customer: one row for each company (the read gives them with any page, so one group is asked for). */
+      const orphans = async function* (): AsyncGenerator<ExportRow[]> {
+        const { withoutCustomer } = await repository.candidates(principal, access, query.source, filter, null, 1);
+        if (withoutCustomer.length > 0) {
+          yield await rowsOf(withoutCustomer, () => NO_CUSTOMER_LABEL);
+        }
+      };
+      const columns = CANDIDATES_EXPORT_COLUMNS;
+      if (format === 'xlsx') {
+        return { total, sheets: [{ name: CUSTOMERS_SHEET, columns, batches: customers }, { name: NO_CUSTOMER_LABEL, columns, batches: orphans }] };
+      }
+      return {
+        total,
+        sheets: [
+          {
+            name: CUSTOMERS_SHEET,
+            columns,
+            batches: async function* () {
+              yield* customers();
+              yield* orphans();
+            },
+          },
+        ],
+      };
+    },
+
     create: async (principal, access, body, client, key) => {
       if (!hasPermission(principal, 'sales:write')) {
         throw new AppError('FORBIDDEN');
@@ -329,5 +436,93 @@ export function createDeferredInvoicesService(deps: DeferredInvoicesDeps): Defer
       const count = (status: GroupOutcome['status']): number => results.filter((result) => result.status === status).length;
       return { source: body.source, results, summary: { requested: results.length, created: count('created'), existing: count('existing'), failed: count('failed') } };
     },
+
+    createFromSales: async (principal, access, body, client, key) => {
+      if (!hasPermission(principal, 'sales:write')) {
+        throw new AppError('FORBIDDEN');
+      }
+      const ids = [...new Map(body.ids.map((id) => [id.toHexString(), id])).values()];
+      // The same filter the reset of the sales and the creation use: a sale that is not fiscal or the parent bill of a split table is never found, whatever its state.
+      const found = new Map((await repository.selection(principal, access, { $and: [salesPerimeter(principal.scope), { _id: { $in: ids }, receiptType: { $ne: 'partitioned' }, sType: { $in: [false, null] } }] }, ids.length)).map((sale) => [sale.id.toHexString(), sale]));
+      const issues = new Map<string, SelectionIssue>();
+      const groups = new Map<string, { source: Exclude<DeferredSource, 'deliveries'>; company: string; customer: string; ids: ObjectId[] }>();
+      for (const id of ids) {
+        const sale = found.get(id.toHexString());
+        const company = sale === undefined ? null : idOf(sale.company);
+        const customer = sale === undefined ? null : idOf(sale.customer);
+        const issue: SelectionIssue | null =
+          sale === undefined
+            ? 'notFound'
+            : !(INVOICEABLE_RECEIPT_TYPES as readonly unknown[]).includes(sale.receiptType) || company === null
+              ? 'notInvoiceable'
+              : sale.fiscalState === 'canceled' || sale.fiscalState === 'refunded'
+                ? 'canceled'
+                : sale.status === 'invoiced'
+                  ? 'alreadyInvoiced'
+                  : typeof sale.unpaid !== 'number' || !(sale.unpaid > 0)
+                    ? 'collected'
+                    : customer === null
+                      ? 'noCustomer'
+                      : null;
+        if (issue !== null) {
+          issues.set(id.toHexString(), issue);
+          continue;
+        }
+        const source = sale!.receiptType === 'charge' ? 'charges' : 'receipts';
+        const groupKey = `${source}|${company!}|${customer!}`;
+        const group = groups.get(groupKey) ?? { source, company: company!, customer: customer!, ids: [] };
+        group.ids.push(id);
+        groups.set(groupKey, group);
+      }
+      if (groups.size > MAX_BATCH_GROUPS) {
+        throw invalid({ field: 'ids', issue: 'maximum' });
+      }
+      const outcomes: SelectionGroupOutcome[] = [];
+      for (const source of ['receipts', 'charges'] as const) {
+        const ofSource = [...groups.values()].filter((group) => group.source === source);
+        if (ofSource.length === 0) {
+          continue;
+        }
+        const made = await service.create(
+          principal,
+          access,
+          {
+            source,
+            groups: ofSource.map((group) => ({
+              companyId: ObjectId.createFromHexString(group.company),
+              contactId: ObjectId.createFromHexString(group.customer),
+              ids: group.ids,
+              ...(body.placeId === undefined ? {} : { placeId: body.placeId }),
+              ...(body.prefixSuffix === undefined ? {} : { prefixSuffix: body.prefixSuffix }),
+              ...(body.date === undefined ? {} : { date: body.date }),
+            })),
+          },
+          client,
+          `${key}|${source}`,
+        );
+        for (const [position, result] of made.results.entries()) {
+          const { index: _index, ...rest } = result;
+          outcomes.push({ ...rest, source, saleIds: ofSource[position]!.ids.map((id) => id.toHexString()) });
+        }
+      }
+      const invoiceOfSale = new Map<string, string>();
+      for (const outcome of outcomes) {
+        for (const id of outcome.saleIds) {
+          if (outcome.invoice === null) {
+            issues.set(id, 'failed');
+          } else {
+            invoiceOfSale.set(id, outcome.invoice.id);
+          }
+        }
+      }
+      const results: SelectionResultItem[] = ids.map((id) => {
+        const hex = id.toHexString();
+        const invoiceId = invoiceOfSale.get(hex);
+        return invoiceId === undefined ? { id: hex, outcome: 'skipped', issue: issues.get(hex)! } : { id: hex, outcome: 'invoiced', invoiceId };
+      });
+      const invoiced = invoiceOfSale.size;
+      return { results, groups: outcomes, summary: { requested: ids.length, invoiced, skipped: ids.length - invoiced, invoices: outcomes.filter((outcome) => outcome.invoice !== null).length } };
+    },
   };
+  return service;
 }

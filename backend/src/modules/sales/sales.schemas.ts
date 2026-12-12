@@ -1,6 +1,8 @@
 import type { ObjectId } from 'mongodb';
-import { enumOf, integerString, isoDate, object, objectId, optional, refine, string, transform } from '../../shared/validation/schema.ts';
+import { array, enumOf, integerString, isoDate, object, objectId, optional, refine, string, transform } from '../../shared/validation/schema.ts';
 import type { Infer, Schema } from '../../shared/validation/schema.ts';
+import { orderedQueryShape } from '../../shared/http/ordered-list.ts';
+import { SALES_LIST } from './sales.list.ts';
 
 /** Largest page of the sales table. */
 export const SALES_MAX_LIMIT = 100;
@@ -121,7 +123,7 @@ function withSalesRules<T extends Ruled>(schema: Schema<T, false>): Schema<T, fa
 export const salesQuery = withSalesRules(
   object({
     limit: optional(integerString({ min: 1, max: SALES_MAX_LIMIT })),
-    cursor: optional(string({ min: 1, max: 100, normalize: false })),
+    ...orderedQueryShape(SALES_LIST),
     ...filters,
   }),
 );
@@ -155,3 +157,15 @@ export const saleParams = object({ saleId: objectId() }, { allowUnknown: true })
 
 /** Validated path of one sale. */
 export type SaleParams = Infer<typeof saleParams>;
+
+/** Most sales one bulk reset of the "invoiced" state names. */
+export const MAX_RESET_MANY = 100;
+
+/** Body of `POST /v1/groups/{groupId}/sales/invoicing-reset`: 1 to {@link MAX_RESET_MANY} ids, nothing else; repeated ids are processed once. */
+export const resetManyBody = object({ ids: array(objectId(), { min: 1, max: MAX_RESET_MANY }) });
+
+/** Validated body of the bulk reset. */
+export type ResetManyBody = Infer<typeof resetManyBody>;
+
+/** Largest body of the bulk reset: 100 ids of 24 characters. */
+export const RESET_MANY_BODY_LIMIT = '8kb';

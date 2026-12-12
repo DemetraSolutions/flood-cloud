@@ -25,9 +25,14 @@ export const MAX_REFERENCES = 500;
 /** The ids of the elements of a catalog: what a path segment of the database and of the URL can safely carry. */
 export const SAFE_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
-/** A random id for a new element: 128 bits from the CSPRNG in base64url (22 characters). The legacy treats ids as opaque strings. */
+/**
+ * A random id for a new element of a catalog: 128 bits from the CSPRNG as 32 lowercase hexadecimal characters. Only letters and digits on purpose: the legacy backoffice joins two ids with `-` (`attributeGroup-attribute`) and splits them back on that
+ * character, so an id with a `-` (or `_`) would break it. The ids already stored (base64url ones of an earlier version, free text of the legacy) stay valid: {@link SAFE_ID} still accepts them.
+ *
+ * @returns A new id of 32 hexadecimal characters.
+ */
 export function newElementId(): string {
-  return randomBytes(16).toString('base64url');
+  return randomBytes(16).toString('hex');
 }
 
 /**

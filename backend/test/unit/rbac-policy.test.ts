@@ -32,6 +32,8 @@ const EXPECTED: Record<Permission, Role[]> = {
   'errorDocuments:read': FROM_D,
   'activations:read': FROM_D,
   'activations:manage': ['PSA'],
+  'flite:read': ['PSA', 'D'],
+  'flite:write': ['PSA', 'D'],
   'securityPolicy:manage': ['PSA'],
   'eInvoicingAccounts:manage': ['PSA'],
   'companies:read': FROM_CA,
@@ -62,10 +64,13 @@ const EXPECTED: Record<Permission, Role[]> = {
   'sales:read': FROM_PA,
   'sales:write': FROM_PA,
   'sales:delete': FROM_SA,
+  'media:delete': FROM_SA,
   'documents:read': FROM_PA,
   'documents:write': FROM_PA,
   'stats:read': FROM_PA,
   'warehouse:read': FROM_PA,
+  'calendar:read': FROM_PA,
+  'calendar:write': FROM_PA,
   'warehouse:write': FROM_PA,
   'warehouse:reset': FROM_SA,
   'crm:read': ['SA', 'CA', 'PA'],
@@ -83,6 +88,7 @@ const EXPECTED: Record<Permission, Role[]> = {
   'storeKeys:manage': FROM_D,
   'apiKeys:read': FROM_D,
   'apiKeys:manage': FROM_D,
+  'integrationKeys:read': FROM_D,
 };
 
 describe('permission catalog', () => {

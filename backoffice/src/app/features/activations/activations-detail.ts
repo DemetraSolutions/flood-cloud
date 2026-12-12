@@ -2,7 +2,7 @@ import { httpResource } from '@angular/common/http';
 import { Component, computed, inject, input, linkedSignal, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ApiPage } from '../../core/api/api.types';
-import { ApiError, apiErrorMessageKey } from '../../core/api/api-error';
+import { apiErrorMessageKey } from '../../core/api/api-error';
 import { formatDate, formatNumber } from '../../core/i18n/format';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { TPipe } from '../../core/i18n/t-pipe';
@@ -11,10 +11,11 @@ import { Button } from '../../shared/ui/button/button';
 import { CursorPaginator } from '../../shared/ui/cursor-paginator/cursor-paginator';
 import { EmptyState } from '../../shared/ui/empty-state/empty-state';
 import { ErrorState } from '../../shared/ui/error-state/error-state';
+import { formatChoices } from '../../shared/ui/export-menu/export-file';
+import { ExportMenu } from '../../shared/ui/export-menu/export-menu';
 import { Select } from '../../shared/ui/select/select';
 import { StatusBadge } from '../../shared/ui/status-badge/status-badge';
 import { TextField } from '../../shared/ui/text-field/text-field';
-import { saveFile } from '../diagnostics/diagnostics-api';
 import { DealerRecord } from '../dealers/dealer.types';
 import { apiErrorOf } from '../profile/sessions';
 import { ActivationsApi } from './activations-api';
@@ -24,10 +25,13 @@ import {
   DetailLine,
   DetailResponse,
   flagText,
+  fliteNote,
   formatCents,
+  isFlite,
   isMonth,
   isPeriodInOrder,
   NO_DEALER,
+  productText,
   WARNING_FLAGS,
 } from './activations.types';
 import { createListNavigation } from '../../shared/util/list-navigation';
@@ -45,7 +49,14 @@ const DASH = '—';
 const EMPTY_DETAIL: DetailResponse = {
   data: [],
   page: { limit: DEFAULT_LIMIT, next: null },
-  totals: { places: 0, monthlyCents: 0, amountCents: 0, projection12Cents: 0, anomalies: 0 },
+  totals: {
+    places: 0,
+    monthlyCents: 0,
+    amountCents: 0,
+    projection12Cents: 0,
+    anomalies: 0,
+    flite: { accounts: 0, monthlyCents: 0, amountCents: 0 },
+  },
   from: null,
   to: '',
   referenceYear: 0,
@@ -70,6 +81,7 @@ const EMPTY_DETAIL: DetailResponse = {
     CursorPaginator,
     EmptyState,
     ErrorState,
+    ExportMenu,
     FeeItems,
     RouterLink,
     Select,
@@ -185,6 +197,11 @@ export class ActivationsDetail {
   );
   protected readonly lines = computed(() => this.body().data);
   protected readonly totals = computed(() => this.body().totals);
+  /** The share of the fLite accounts in the totals, `null` when there is none. */
+  protected readonly fliteTotal = computed(() => {
+    const flite = this.totals().flite;
+    return fliteNote(this.t, this.i18n.locale(), flite, flite.amountCents, 'ACTIVATIONS.FLITE.VALUE');
+  });
   protected readonly referenceYear = computed(() => this.body().referenceYear);
   protected readonly nextCursor = computed(() => this.body().page.next);
   protected readonly loadError = computed(() => apiErrorOf(this.detail.error()));
@@ -204,18 +221,16 @@ export class ActivationsDetail {
   protected readonly canGroup = computed(() => this.session.can('groups:read'));
   protected readonly canCompany = computed(() => this.session.can('companies:read'));
   protected readonly canPlace = computed(() => this.session.can('places:read'));
+  protected readonly canFlite = computed(() => this.session.can('flite:read'));
 
-  /** `true` while the CSV is being downloaded. */
-  protected readonly downloading = signal(false);
-  /** Dictionary key of the message of the last failed download, `null` when none. */
-  protected readonly downloadError = signal<string | null>(null);
-  protected readonly downloadStatus = computed(() => {
-    const key = this.downloadError();
-    if (key !== null) {
-      return this.i18n.t(key);
-    }
-    return this.downloading() ? this.i18n.t('ACTIVATIONS.DOWNLOADING') : '';
-  });
+  /** The files of the menu follow the filters of the view, never the page or the cursor. */
+  protected readonly exportChoices = computed(() =>
+    // The menu is disabled while the period is not valid (`filters()` is `null`).
+    formatChoices((format) => this.api.linesFile(this.filters() as Record<string, string>, format), 'attivazioni-dettaglio'),
+  );
+
+  private readonly t = (key: string, params?: Record<string, string | number>): string =>
+    this.i18n.t(key, params);
 
   protected onFrom(value: string): void {
     this.fromText.set(value);
@@ -239,24 +254,6 @@ export class ActivationsDetail {
     window.print();
   }
 
-  /** Downloads the CSV with the filters of the view (never the page or the cursor). */
-  protected async download(): Promise<void> {
-    this.downloading.set(true);
-    this.downloadError.set(null);
-    try {
-      const filters = this.filters() as Record<string, string>;
-      // Same name as the one the server proposes.
-      saveFile(
-        await this.api.downloadLines(filters),
-        `attivazioni-dettaglio_${filters['from'] ?? 'inizio'}_${filters['to']}.csv`,
-      );
-    } catch (error) {
-      this.downloadError.set(downloadErrorKey(error));
-    } finally {
-      this.downloading.set(false);
-    }
-  }
-
   protected money(cents: number): string {
     return formatCents(cents, this.i18n.locale());
   }
@@ -270,6 +267,21 @@ export class ActivationsDetail {
     return Number.isNaN(Date.parse(value))
       ? DASH
       : formatDate(value, this.i18n.locale(), { dateStyle: 'medium', timeZone: 'Europe/Rome' });
+  }
+
+  /** Whether the line is an fLite account (otherwise a place of Flood Cloud). */
+  protected flite(line: DetailLine): boolean {
+    return isFlite(line);
+  }
+
+  /** The id of the fLite account of a line (the id of the line itself when the account is not given). */
+  protected fliteId(line: DetailLine): string {
+    return line.fliteAccount?.id ?? line.placeId;
+  }
+
+  /** The name of the product of a line. */
+  protected product(line: DetailLine): string {
+    return productText(this.t, line);
   }
 
   protected flags(line: DetailLine): { text: string; warning: boolean }[] {
@@ -286,15 +298,4 @@ export class ActivationsDetail {
       void this.listNav.change({ from: period['from'] ?? null, to: period['to'] });
     }
   }
-}
-
-/** Dictionary key of the message for a failed download, by HTTP status (the body is a blob). */
-function downloadErrorKey(error: unknown): string {
-  const status = error instanceof ApiError ? error.status : 0;
-  if (status === 409) {
-    return 'ACTIVATIONS.DETAIL.DOWNLOAD_ERROR.TOO_MANY_LINES';
-  }
-  return status === 429
-    ? 'ACTIVATIONS.DOWNLOAD_ERROR.TOO_MANY'
-    : 'ACTIVATIONS.DOWNLOAD_ERROR.GENERIC';
 }

@@ -68,7 +68,7 @@ export function legacyRecords(lines: readonly CalcLine[]): Document[] {
 
 /**
  * The totals of the document in the names of the legacy (`totalTaxableWithoutDiscount`, `totalTaxable`, `totalTax`, `totalWithoutDiscount`, `total`, `adjustmentType`, `discountPercentage`, `discountValue`), as numbers. The legacy field `totalLastPrices` is not
- * written: nothing reads it for the documents of the backoffice.
+ * one of them: it is a number the legacy always writes (`0` unless a client sends one, and nothing of the legacy computes it) and the print of a supplier order shows `NaN` without it, so the creation of every document writes `0` (the replacement keeps the stored one).
  *
  * @param totals The totals the engine calculated.
  */
@@ -126,7 +126,7 @@ export type LegacyXmlResult = { readonly ok: true; readonly xml: Document | null
 /**
  * The `XML` block of the document (`XML.FatturaElettronicaBody`) from the optional blocks of the body: `DatiGenerali.DatiTrasporto` of a delivery note, `DatiGenerali.DatiOrdineAcquisto` of a pro forma invoice, `DatiPagamento` of an estimate, a pro forma invoice or a customer order,
  * and the type of the discount or surcharge on the document (`SC` or `MG`). The bank data of a payment are **never** the client's: the IBAN must be one of the banks of the company, and the institute, the ABI, the CAB and the BIC are the ones of that bank, the beneficiary
- * the name of the company.
+ * the name of the company. The block is `null` when the body has nothing for it: the writers of the documents add the payment block the legacy reads with no guard (`withPaymentBlock`).
  *
  * @param body The validated body.
  * @param company The copy of the company, as read from the database (its `name` and `banks`).

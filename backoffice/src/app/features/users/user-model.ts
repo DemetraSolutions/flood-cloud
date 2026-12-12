@@ -201,6 +201,31 @@ export function toUserFormModel(user: UserRecord | null, role: string): UserForm
   };
 }
 
+/**
+ * Form values of a new user that duplicates a stored one: role, perimeter, services, the
+ * permission matrix, the POS data and the shifts are copied, together with the name and the
+ * description. The username and the password are left to choose, the e-mail, the phone, the PIN
+ * and the avatar are not copied, the "PIN only" sign-in is off and the user starts active.
+ *
+ * @param source The user to duplicate.
+ * @param roles Roles the current user may assign: when the role of the original is not among
+ *   them the first one is proposed (the form then shows it, as for a creation).
+ */
+export function toUserCopyModel(source: UserRecord, roles: readonly string[]): UserFormModel {
+  return {
+    ...toUserFormModel(source, ''),
+    username: '',
+    password: '',
+    email: '',
+    phone: '',
+    avatar: '',
+    pin: '',
+    pinOnlyLogin: false,
+    status: 'active',
+    role: roles.includes(source.role) ? source.role : (roles[0] ?? ''),
+  };
+}
+
 /** Roles that can have services and the point of sale (the others never see those sections). */
 export function hasGroupDuties(role: Role | string): boolean {
   return role === 'SA' || role === 'CA' || role === 'PA';

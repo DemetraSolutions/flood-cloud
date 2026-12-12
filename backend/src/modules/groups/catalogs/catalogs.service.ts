@@ -1,4 +1,4 @@
-import { BSON } from 'mongodb';
+import { BSON, ObjectId } from 'mongodb';
 import type { Document } from 'mongodb';
 import { actorOf } from '../../../shared/activity-log/actor.ts';
 import type { ActivityLog } from '../../../shared/activity-log/activity-log.ts';
@@ -10,6 +10,7 @@ import type { Logger } from '../../../shared/logging/logger.ts';
 import type { GroupAccess } from '../../../shared/security/scope/group-access.ts';
 import type { AuthPrincipal } from '../../../shared/security/scope/principal.ts';
 import type { Catalog, CatalogState, Outcome } from './catalog.ts';
+import type { MediaLogo } from '../../companies/company.types.ts';
 import type { CatalogsRepository } from './catalogs.repository.ts';
 import { invalid, notFound, referenced } from './kit.ts';
 import type { CatalogAnomaly } from './kit.ts';
@@ -127,6 +128,8 @@ export interface CatalogsServiceDeps {
   readonly taxDepartments?: TaxDepartments;
   /** The advanced loyalty cards of the group: a card type a card has, and a points collection a card has points on, are never deleted. */
   readonly fidelityCards?: CardUsage;
+  /** The media library of the group, for the catalogs whose elements have an image (the prizes): an image a request names must be one the caller may use. Without it no image is usable. */
+  readonly images?: { imageSource(principal: AuthPrincipal, access: GroupAccess, imageId: ObjectId): Promise<MediaLogo | null> };
 }
 
 /** What the loyalty cards of a group say about the card types and the points collections in use (`fidelity_cards`, read only). */
@@ -153,6 +156,38 @@ export function createCatalogsService(deps: CatalogsServiceDeps): CatalogsServic
     }
     return { updateDate: stored.updateDate, size: stored.size, state: { raw: (path) => stored.values[path], newId: deps.newId } };
   };
+
+  /**
+   * The state of a write with the images the body names resolved from the media library: refused (`422`) with `notAllowed` when the group has no media feature, and with
+   * `incorrect` for an image that does not exist in the group (or in the trash, or is not the caller's to use). A body that names no image leaves the state as it is.
+   */
+  const withImages = async (principal: AuthPrincipal, access: GroupAccess, catalog: Catalog, body: unknown, state: CatalogState): Promise<CatalogState> => {
+    const named = catalog.imageIds?.(body) ?? [];
+    if (named.length === 0) {
+      return state;
+    }
+    if (!access.features.media) {
+      throw new AppError('VALIDATION_ERROR', { details: named.slice(0, MAX_REPORTED_REFERENCES).map(({ field }) => ({ field, issue: 'notAllowed' })) });
+    }
+    const images = new Map<string, MediaLogo>();
+    for (const { imageId } of named) {
+      if (!images.has(imageId)) {
+        const source = (await deps.images?.imageSource(principal, access, ObjectId.createFromHexString(imageId))) ?? null;
+        if (source !== null) {
+          images.set(imageId, source);
+        }
+      }
+    }
+    const missing = named.filter(({ imageId }) => !images.has(imageId));
+    if (missing.length > 0) {
+      throw new AppError('VALIDATION_ERROR', { details: missing.slice(0, MAX_REPORTED_REFERENCES).map(({ field }) => ({ field, issue: 'incorrect' })) });
+    }
+    return { ...state, images };
+  };
+
+  /** An element as the caller is shown it: without its image when the group has no media feature. */
+  const shown = <T extends object>(catalog: Catalog, access: GroupAccess, element: T): T =>
+    catalog.withoutMedia === undefined || access.features.media ? element : (catalog.withoutMedia(element) as T);
 
   /** Refuses a write that makes the document grow beyond {@link MAX_GROUP_DOCUMENT_BYTES}. */
   const checkSize = (loaded: { size: number }, outcome: Outcome<object>): void => {
@@ -269,15 +304,15 @@ export function createCatalogsService(deps: CatalogsServiceDeps): CatalogsServic
       if (anomalies.length > 0) {
         logger.warn('group catalog anomalies', { groupId: access.groupId.toHexString(), catalog: catalog.name, anomalies });
       }
-      return elements;
+      return elements.map((element) => shown(catalog, access, element));
     },
 
     create: async (principal, access, catalog, body, client) => {
       const loaded = await load(catalog, access);
-      const outcome = catalog.create(body, loaded.state);
+      const outcome = catalog.create(body, await withImages(principal, access, catalog, body, loaded.state));
       guardResultPlaces(principal, catalog, outcome.after);
       await commit(principal, access, catalog, loaded, outcome, client, 'created');
-      return outcome.after!;
+      return shown(catalog, access, outcome.after!);
     },
 
     patch: async (principal, access, catalog, id, body, client) => {
@@ -285,12 +320,12 @@ export function createCatalogsService(deps: CatalogsServiceDeps): CatalogsServic
         throw invalid('(body)', 'required');
       }
       const loaded = await load(catalog, access);
-      const outcome = catalog.patch(id, body, loaded.state);
+      const outcome = catalog.patch(id, body, await withImages(principal, access, catalog, body, loaded.state));
       guardStoredPlaces(principal, catalog, outcome.before);
       guardResultPlaces(principal, catalog, outcome.after);
       const realignment = await commit(principal, access, catalog, loaded, outcome, client, 'updated');
       // A tax rate whose copies could not all be realigned is written: the answer says how far the realignment went, and repeating the request goes on.
-      return realignment === null ? outcome.after! : { ...outcome.after!, realignment };
+      return realignment === null ? shown(catalog, access, outcome.after!) : { ...shown(catalog, access, outcome.after!), realignment };
     },
 
     remove: async (principal, access, catalog, id, client) => {

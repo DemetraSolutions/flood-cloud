@@ -63,6 +63,7 @@ export const ICONS = {
   share:
     'M18 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18 22a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM8.6 13.5l6.8 4M15.4 6.5l-6.8 4',
   clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2',
+  calendar: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4',
   pie: 'M21 12A9 9 0 1 1 12 3v9zM15 3.5A9 9 0 0 1 20.5 9H15z',
   'user-check': 'M10 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2.5 20c0-3.3 3.4-6 7.5-6M15 17l2 2 4-4',
   table: 'M3 5h18v14H3zM3 10h18M3 15h18M9 5v14',
@@ -71,6 +72,7 @@ export const ICONS = {
   pulse: 'M3 12h4l3-8 4 16 3-8h4',
   receipt: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6',
   refresh: 'M20 11a8 8 0 0 0-14-4L4 9M4 4v5h5M4 13a8 8 0 0 0 14 4l2-2M20 20v-5h-5',
+  image: 'M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 5M8.5 9.5h.01',
   globe: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18',
 } as const;
 

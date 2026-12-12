@@ -105,6 +105,7 @@ export const productsQuery = object({
   supplierId: optional(hexId()),
   placeId: optional(hexId()),
   favorite: optional(flag()),
+  favoriteHandheld: optional(flag()),
   enabled: optional(flag()),
   trashed: optional(flag()),
 });

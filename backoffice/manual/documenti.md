@@ -21,6 +21,8 @@ Ogni tipo ha il suo elenco, con lo stesso schema. Vedi **numero**, **data**, **c
 
 L'elenco mostra **25 documenti per volta**: sotto la tabella scegli quanti vederne e vai alla pagina successiva o precedente. Se non c'è nulla vedi **Nessun documento**; se la lettura non riesce, il pulsante **Riprova** legge di nuovo.
 
+Per cambiare l'ordine clicca sull'intestazione di **Numero**, **Data** o **Totale**: un secondo clic inverte il verso. Senza una scelta i documenti sono dal più recente. Cambiando l'ordine l'elenco riparte dalla prima pagina; l'esportazione resta sempre in ordine di data.
+
 ### Il periodo
 
 Il periodo parte da **Dal** e arriva fino a **Al** (compreso). Se non lo scegli sono gli **ultimi 30 giorni**. Il periodo può durare **al massimo un anno**, e la data iniziale non può essere dopo quella finale: altrimenti la pagina lo segnala e non carica nulla. Se filtri per **cliente** o **fornitore** il periodo non è obbligatorio.
@@ -47,9 +49,9 @@ Sopra l'elenco, la scheda **Errori** mostra solo i documenti il cui invio **non 
 
 Dalla riga premi **Scarica XML** per salvare la fattura elettronica di quel documento. Per più documenti insieme spunta le righe (da 1 a 100) e premi **Scarica XML selezionati (zip)**: ottieni un unico archivio. Se la dimensione supera 20 MB o nessun documento ha una fattura da scaricare, la pagina te lo dice.
 
-### Scaricare l'elenco in CSV
+### Esportare l'elenco
 
-**Scarica CSV** salva tutti i documenti che corrispondono ai filtri, **non solo la pagina** che stai guardando (fino a un massimo di 20.000). Se sono troppi, restringi i filtri e riprova.
+**Esporta** salva tutti i documenti che corrispondono ai filtri, **non solo la pagina** che stai guardando (fino a un massimo di 20.000), in **CSV** oppure in **Excel (XLSX)**: scegli il formato nel menu. Se sono troppi, restringi i filtri e riprova.
 
 ## Aprire un documento
 
@@ -73,11 +75,13 @@ In alto, **Torna all'elenco** riporta alla lista; **Scarica XML** salva la fattu
 Se il tuo profilo può modificare i documenti, in ogni elenco (tranne le fatture passive) trovi **Nuovo**. La pagina cambia secondo il tipo: ogni tipo mostra solo le sezioni che gli servono.
 
 - **Dati del documento**: **azienda**, **punto vendita**, **sezionale**, **numero** (lascialo vuoto per usare il prossimo), **data** e, per le fatture, il **tipo di documento** elettronico.
-- **Cliente** (o **fornitore** per gli ordini ai fornitori): cercalo per nome. Per cercarlo serve il permesso di lettura dei prodotti.
+- **Listino**: se il gruppo ha più listini, scegli quello dei prezzi del documento (vuoto: il listino del cliente o quello predefinito). Le righe con il prezzo lasciato vuoto seguono il listino; un prezzo scritto da te resta quello che hai scritto. Non compare nelle fatture di DDT o di scontrini né nelle note di credito di una fattura.
+- **Cliente** (o **fornitore** per gli ordini ai fornitori): cercalo per nome. Per cercarlo serve il permesso di lettura dei prodotti. Per i clienti puoi dire se il documento lo tratta come **azienda** o **privato** ("Come da anagrafica": lo decide il sistema).
 - **Righe**: cerca un prodotto per **nome**, **codice** o **barcode**, oppure scrivi una **riga libera** con descrizione, IVA e prezzo. Se il prodotto trovato è **generico**, compare il campo per scrivere la **descrizione** della riga (anche scegliendolo dalla ricerca, non solo quando il documento già lo contiene); cambiando prodotto la descrizione si azzera. Per ogni riga indichi quantità, prezzo (**netto** o **lordo**) e **sconto**. Sotto il documento puoi mettere uno **sconto** o una **maggiorazione**.
-- **Pagamenti**: in una **fattura** sono **obbligatori** e devono coprire **esattamente** l'importo dovuto. Per gli altri tipi che li prevedono sono facoltativi.
-- **Trasporto**, **ordine di acquisto** (CUP, CIG) e **note**, dove il tipo li prevede; **pagamento frazionato** per le fatture e le note di credito.
+- **Pagamenti**: in una **fattura** sono **obbligatori** e devono coprire **esattamente** l'importo dovuto. Per gli altri tipi che li prevedono sono facoltativi. In un documento **nuovo** partono già compilati: la **condizione** e la **modalità** di pagamento sono quelle del cliente (senza dati, **TP02** e **MP05**), l'**IBAN** è quello della banca predefinita dell'azienda e, con la condizione **TP02** e un totale da pagare, c'è un pagamento dell'intero importo senza scadenza. Scegliendo un altro cliente o un'altra azienda si ricompilano, e l'importo segue il totale, **finché non tocchi i pagamenti**; da quel momento restano come li hai messi. Nelle modifiche e nei documenti fatti da un altro documento i pagamenti non si precompilano.
+- **Trasporto** (nelle fatture e nei DDT): **vettore** (denominazione, paese e codice dell'identificativo fiscale, codice fiscale, nome, cognome, titolo, codice EORI, numero di licenza di guida), mezzo, causale, colli, descrizione dei beni, **unità di misura del peso** (per esempio KG), pesi, **data e ora del ritiro**, inizio del trasporto, resa, **data e ora della consegna** e **indirizzo di resa**. Tutti i campi sono facoltativi; paese e codice dell'identificativo fiscale vanno insieme. **Ordine di acquisto** (CUP, CIG) e **note**, dove il tipo li prevede; **pagamento frazionato** per le fatture e le note di credito.
 - **Magazzino**: **deposito** e **regola** da cui prendere la merce, solo se il gruppo usa il magazzino.
+- **Ordine a fornitore con l'unità di carico**: se spunti **Usa l'unità di carico**, ogni riga di prodotto con un rapporto di conversione mostra anche la **quantità di carico**. Cambiandone una, l'altra si ricalcola (quantità = quantità di carico × rapporto, fino a sei decimali). Senza rapporto compare un trattino. È solo un aiuto: il documento salva la quantità, e la quantità di carico la calcola il sistema.
 
 A destra vedi sempre il **riepilogo**: numero previsto, riepilogo IVA, totali, importo da pagare e le **anomalie** della fattura elettronica. Sono calcolati dal server mentre scrivi, quindi coincidono con il documento che emetti; se una cosa non va, il riepilogo lo dice prima che tu salvi.
 
@@ -86,7 +90,7 @@ A destra vedi sempre il **riepilogo**: numero previsto, riepilogo IVA, totali, i
 ### Modificare un documento
 <!-- entries: documents-write -->
 
-**Modifica** dal dettaglio riapre il documento nello stesso modulo, con la sua azienda, il suo punto vendita e il suo cliente (che non cambiano). Il documento si riapre **con tutto quello che aveva**, così salvandolo non perdi nulla: la descrizione delle righe di un prodotto **generico**, l'identificativo delle righe, i dati completi del **trasporto** (vettore, unità di peso, ritiro, indirizzo e giorno di consegna anche se il modulo non li mostra), il tipo di cliente, il listino, il magazzino e la regola di movimento e, per un ordine a fornitore, l'unità di carico. Anche una **nota di credito nata da una fattura** si modifica: si riapre sulle righe e sulle quantità che aveva riaccreditato. Non compare per le fatture che non si possono più cambiare, per i documenti già fatturati, per le note di credito di una fattura emesse prima di questo sistema (non ricordano cosa avevano riaccreditato: emettine una nuova dalla fattura) e per gli **ordini a fornitore** la cui merce è già stata caricata in magazzino.
+**Modifica** dal dettaglio riapre il documento nello stesso modulo, con la sua azienda, il suo punto vendita e il suo cliente (che non cambiano). Il documento si riapre **con tutto quello che aveva**, così salvandolo non perdi nulla: la descrizione delle righe di un prodotto **generico**, l'identificativo delle righe, i dati completi del **trasporto** (tutti i campi sono nel modulo), il tipo di cliente, il listino, il magazzino e la regola di movimento e, per un ordine a fornitore, l'unità di carico. Anche una **nota di credito nata da una fattura** si modifica: si riapre sulle righe e sulle quantità che aveva riaccreditato. Non compare per le fatture che non si possono più cambiare, per i documenti già fatturati, per le note di credito di una fattura emesse prima di questo sistema (non ricordano cosa avevano riaccreditato: emettine una nuova dalla fattura) e per gli **ordini a fornitore** la cui merce è già stata caricata in magazzino.
 
 ### Dal preventivo, dalla proforma o dal DDT alla fattura
 
@@ -125,3 +129,13 @@ Se il tuo profilo può modificare i documenti, in alto nel dettaglio trovi i pul
 ### Se il documento è cambiato nel frattempo
 
 Se mentre lavori un'altra persona (o l'invio) cambia il documento, la pagina mostra *Il documento è stato modificato da qualcun altro dopo che l'hai aperto*, rilegge la versione nuova e ti lascia riprovare. Se non si sa come è finita l'operazione (per esempio per un problema di rete), il messaggio dice di **controllare lo stato** prima di ripetere. Altri messaggi spiegano perché l'azione non è possibile: la fattura è in corso di invio, il documento è già fatturato, la merce è già stata caricata in magazzino, l'azienda non ha un account di fatturazione elettronica.
+
+## Eliminare più documenti in una volta
+<!-- entries: documents-delivery-notes, documents-estimates, documents-proforma, documents-customer-orders, documents-supplier-orders -->
+
+Negli elenchi dei documenti scritti a mano (DDT, preventivi, proforma, ordini cliente e a fornitore) chi può scrivere i documenti trova le **caselle di selezione** e il pulsante **Elimina documenti**. La conferma dice quanti sono. Fino a 50 per volta (a blocchi se di più).
+
+> [!WARNING]
+> Fatture, note di credito, fatture passive e ogni altro documento fiscale o già inviato **non si eliminano mai**: negli elenchi delle fatture non c'è il pulsante. Restano anche saltati i DDT, i preventivi e le proforma già **fatturati** (prima azzera lo stato) e gli ordini a fornitore con la merce già **caricata**.
+
+Dopo l'azione il **riepilogo** dice quanti documenti sono stati eliminati e, per ogni documento saltato, il motivo. I movimenti di magazzino dei documenti eliminati vengono stornati.

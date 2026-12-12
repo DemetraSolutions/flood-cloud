@@ -49,3 +49,14 @@ export const requireIfMatch: RequestHandler = ifMatchOf(STRONG_TAG);
  * @throws {AppError} `VALIDATION_ERROR` (through Express).
  */
 export const requireContentIfMatch: RequestHandler = ifMatchOf(CONTENT_TAG);
+
+/**
+ * The 43 characters of the version inside a content tag (`W/"..."`, as the documents and the warehouse movements send it): the value `If-Match` carries once the route has parsed it. It is what a bulk operation passes to
+ * the single-item operation after it has read the item just now.
+ *
+ * @param tag A content tag produced by this server (`etagOf`).
+ * @returns The version.
+ */
+export function versionOfContentTag(tag: string): string {
+  return tag.replace(/^W\//, '').slice(1, -1);
+}

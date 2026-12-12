@@ -99,9 +99,11 @@ Le funzioni disponibili sono:
 ## Collegare le integrazioni con servizi esterni
 <!-- entries: group-settings-integrations -->
 
-La sezione **Integrazioni** collega il gruppo a servizi esterni: **EasyAppear**, **Yellgo**, **LeggiMenu**, **Plateform**, **Cooperto**, **QodeUp** e **StatManager**. Se il tuo profilo non può cambiarle, la sezione è in sola lettura.
+La sezione **Integrazioni** collega il gruppo a servizi esterni: **Yellgo**, **LeggiMenu**, **Plateform**, **Cooperto**, **QodeUp** e **StatManager**. Se il tuo profilo non può cambiarle, la sezione è in sola lettura.
 
 Per ogni servizio c'è una spunta (acceso o spento) e lo stato della chiave: **Chiave impostata** oppure **Chiave non impostata**.
+
+Quando accendi un'integrazione che non ha una chiave, **il sistema ne genera una da sé** al salvataggio: non devi inventarla. La chiave va poi comunicata al provider.
 
 ### Gestire le integrazioni
 <!-- entries: groups -->
@@ -111,17 +113,45 @@ Per ogni servizio c'è una spunta (acceso o spento) e lo stato della chiave: **C
 1. Spunta o togli la spunta al servizio.
 2. Premi **Salva**.
 
+Se accendi un servizio senza chiave, dopo il salvataggio lo stato diventa **Chiave impostata**: la chiave è quella generata dal sistema.
+
+#### Vedere e copiare la chiave di un servizio
+
+Solo l'amministratore di piattaforma e il rivenditore (dealer) possono vedere le chiavi.
+
+1. Accanto al servizio premi **Mostra chiave** (compare solo se la chiave è impostata).
+2. Nella finestra *Chiave dell'integrazione* leggi la chiave, in un campo di sola lettura.
+3. Premi **Copia** per copiarla negli appunti: compare il messaggio *Chiave copiata negli appunti.*
+4. Premi **Chiudi**.
+
+Alla chiusura la chiave sparisce dalla pagina: per rivederla premi di nuovo **Mostra chiave**. Se la chiave non si può leggere (per esempio perché non hai il permesso, o per troppe richieste ravvicinate) la finestra mostra il motivo.
+
+> [!WARNING]
+> Comunica la chiave solo al provider del servizio: chiunque la conosca può usare l'integrazione.
+
 #### Impostare la chiave di un servizio
 
 1. Accanto al servizio premi **Imposta chiave**.
 2. Nella finestra scrivi la **Chiave**: da 16 a 256 caratteri, senza spazi. Mentre scrivi il testo è nascosto.
 3. Premi **Salva**.
 
-La chiave si salva subito, senza bisogno di premere **Salva** nella pagina, e compare il messaggio *Chiave di … salvata.* Dopo il salvataggio la chiave **non viene più mostrata**: per cambiarla imposti una chiave nuova, che sostituisce la vecchia. Una chiave troppo corta, troppo lunga o con caratteri non ammessi mostra l'errore nel campo.
+La chiave si salva subito, senza bisogno di premere **Salva** nella pagina, e compare il messaggio *Chiave di … salvata.* La chiave nuova sostituisce la vecchia. Una chiave troppo corta, troppo lunga o con caratteri non ammessi mostra l'errore nel campo.
 
-#### Rimuovere la chiave di un servizio
+#### Rigenerare la chiave di un servizio acceso
 
-1. Premi **Rimuovi chiave** accanto al servizio (compare solo se la chiave è impostata).
+Su un servizio **acceso** il pulsante si chiama **Rigenera chiave**.
+
+1. Premi **Rigenera chiave** accanto al servizio.
+2. Leggi l'avviso e conferma con **Rigenera chiave** nella finestra *Rigenera la chiave*.
+
+Il sistema genera subito una chiave nuova e compare il messaggio *Chiave di … rigenerata.*
+
+> [!WARNING]
+> La chiave attuale smette di funzionare subito: comunica la nuova al provider con **Mostra chiave**.
+
+#### Rimuovere la chiave di un servizio spento
+
+1. Premi **Rimuovi chiave** accanto al servizio (compare solo se il servizio è spento e la chiave è impostata).
 2. Conferma con **Rimuovi chiave** nella finestra *Rimuovi la chiave*.
 
 > [!WARNING]

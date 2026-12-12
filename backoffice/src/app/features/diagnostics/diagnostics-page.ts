@@ -1,26 +1,27 @@
 import { httpResource } from '@angular/common/http';
 import { Component, computed, inject, input, linkedSignal, resource, signal } from '@angular/core';
 import { ApiPage } from '../../core/api/api.types';
-import { ApiError, apiErrorMessageKey } from '../../core/api/api-error';
+import { apiErrorMessageKey } from '../../core/api/api-error';
 import { GroupContext } from '../../core/groups/group-context';
 import { formatDate } from '../../core/i18n/format';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { TPipe } from '../../core/i18n/t-pipe';
 import { ReferenceStore } from '../../core/reference/reference-store';
 import { SessionService } from '../../core/session/session.service';
-import { Button } from '../../shared/ui/button/button';
 import { CursorPaginator } from '../../shared/ui/cursor-paginator/cursor-paginator';
 import { DataTable } from '../../shared/ui/data-table/data-table';
 import { TableColumn } from '../../shared/ui/data-table/data-table.types';
 import { CellTemplate } from '../../shared/ui/data-table/table-templates';
 import { ErrorState } from '../../shared/ui/error-state/error-state';
+import { formatChoices } from '../../shared/ui/export-menu/export-file';
+import { ExportMenu } from '../../shared/ui/export-menu/export-menu';
 import { Select } from '../../shared/ui/select/select';
 import { StatusBadge } from '../../shared/ui/status-badge/status-badge';
 import { TextField } from '../../shared/ui/text-field/text-field';
 import { createDebouncer } from '../../shared/util/debouncer';
 import { loadAll } from '../places/lookup-loader';
 import { apiErrorOf } from '../profile/sessions';
-import { DiagnosticsApi, saveFile } from './diagnostics-api';
+import { DiagnosticsApi } from './diagnostics-api';
 import { DEVICE_TYPES, deviceTypeKey, DiagnosticRow, isDeviceType } from './diagnostics.types';
 import { createListNavigation } from '../../shared/util/list-navigation';
 
@@ -42,11 +43,11 @@ const DASH = '—';
 @Component({
   selector: 'fc-diagnostics-page',
   imports: [
-    Button,
     CellTemplate,
     CursorPaginator,
     DataTable,
     ErrorState,
+    ExportMenu,
     Select,
     StatusBadge,
     TextField,
@@ -236,17 +237,10 @@ export class DiagnosticsPage {
   ]);
   protected readonly rowKey = (row: DiagnosticRow): string => row.id;
 
-  /** `true` while the CSV is being downloaded. */
-  protected readonly downloading = signal(false);
-  /** Dictionary key of the message of the last failed download, `null` when none. */
-  protected readonly downloadError = signal<string | null>(null);
-  protected readonly downloadStatus = computed(() => {
-    const key = this.downloadError();
-    if (key !== null) {
-      return this.i18n.t(key);
-    }
-    return this.downloading() ? this.i18n.t('DIAGNOSTICS.DOWNLOADING') : '';
-  });
+  /** The files of the menu follow the filters of the table, never the page or the cursor. */
+  protected readonly exportChoices = computed(() =>
+    formatChoices((format) => this.api.file(this.filters(), format), 'devices-diagnostic'),
+  );
 
   protected onSearch(text: string): void {
     this.searchText.set(text);
@@ -265,19 +259,6 @@ export class DiagnosticsPage {
     void this.listNav.change({ limit: String(limit) });
   }
 
-  /** Downloads the CSV with the filters of the table (never the page or the cursor); its button is disabled while it runs. */
-  protected async download(): Promise<void> {
-    this.downloading.set(true);
-    this.downloadError.set(null);
-    try {
-      saveFile(await this.api.download(this.filters()), `devices-diagnostic_${today()}.csv`);
-    } catch (error) {
-      this.downloadError.set(downloadErrorKey(error));
-    } finally {
-      this.downloading.set(false);
-    }
-  }
-
   private typeLabel(type: string | null): string {
     if (type === null) {
       return DASH;
@@ -293,20 +274,4 @@ export class DiagnosticsPage {
           timeStyle: 'short',
         });
   }
-}
-
-/** Today as `YYYY-MM-DD`. */
-function today(): string {
-  return new Date().toISOString().slice(0, 10);
-}
-
-/** Dictionary key of the message for a failed download, by HTTP status (the body is a blob). */
-function downloadErrorKey(error: unknown): string {
-  const status = error instanceof ApiError ? error.status : 0;
-  if (status === 413) {
-    return 'DIAGNOSTICS.DOWNLOAD_ERROR.TOO_LARGE';
-  }
-  return status === 429
-    ? 'DIAGNOSTICS.DOWNLOAD_ERROR.TOO_MANY'
-    : 'DIAGNOSTICS.DOWNLOAD_ERROR.GENERIC';
 }

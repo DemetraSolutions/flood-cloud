@@ -405,6 +405,12 @@ export const FIELDS: Readonly<Record<SettingsBlockName, readonly FieldDef[]>> = 
       needs: 'ordering',
     },
     {
+      key: 'ordering.notesFontSize',
+      type: 'font',
+      group: 'ORDERING_LAYOUT_BODY',
+      needs: 'ordering',
+    },
+    {
       key: 'ordering.startReturnNumber',
       type: 'int',
       group: 'ORDERING_HEADER_FOOTER',
@@ -454,6 +460,7 @@ export const FIELDS: Readonly<Record<SettingsBlockName, readonly FieldDef[]>> = 
     { key: 'cheque', type: 'flag', group: 'DEFAULTS' },
     { key: 'tickets', type: 'flag', group: 'DEFAULTS' },
     { key: 'paymentDiscount', type: 'flag', group: 'DEFAULTS' },
+    { key: 'paymentDiscountAuto', type: 'flag', group: 'DEFAULTS' },
   ],
   tables: [
     { key: 'exits', type: 'flag', group: 'GENERAL' },
@@ -744,8 +751,6 @@ export const FIELDS: Readonly<Record<SettingsBlockName, readonly FieldDef[]>> = 
     { key: 'reserveWithGoogle.geo.address.locality', type: 'text', group: 'RESERVE_WITH_GOOGLE' },
     { key: 'reserveWithGoogle.geo.address.postalCode', type: 'text', group: 'RESERVE_WITH_GOOGLE' },
     { key: 'reserveWithGoogle.geo.address.country', type: 'text', group: 'RESERVE_WITH_GOOGLE' },
-    { key: 'easyappear.status', type: 'flag', group: 'EASY_APPEAR', reserved: true },
-    { key: 'easyappear.appToken', type: 'secret', group: 'EASY_APPEAR' },
     { key: 'yellgo.status', type: 'flag', group: 'YELLGO', reserved: true },
     { key: 'yellgo.apiKey', type: 'secret', group: 'YELLGO' },
     { key: 'leggimenu.status', type: 'flag', group: 'LEGGIMENU', reserved: true },

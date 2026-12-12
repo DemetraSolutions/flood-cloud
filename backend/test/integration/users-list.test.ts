@@ -28,6 +28,7 @@ const hex = (id: ObjectId) => id.toHexString();
 const users = () => ctx.databases.common().collection('users');
 
 const D1 = new Date('2025-03-01T10:00:00.000Z');
+const ENCRYPTED_EMAIL = 'a1'.repeat(16) + '$' + 'b2'.repeat(16);
 const D2 = new Date('2025-04-01T10:00:00.000Z');
 
 /** Extra users of group 2 (`a2`), with the awkward values a list has to sort: equal, empty and missing. */
@@ -41,11 +42,11 @@ function extras(): Document[] {
     return document;
   };
   return [
-    make(1000, { surname: 'Same', insertDate: D1 }),
-    make(1001, { surname: 'Same', insertDate: D1 }),
-    make(1002, { surname: 'Same', insertDate: D1 }),
-    make(1003, {}, ['surname']),
-    make(1004, { surname: 'Alpha' }, ['insertDate']),
+    make(1000, { surname: 'Same', insertDate: D1, email: 'dup@example.test' }),
+    make(1001, { surname: 'Same', insertDate: D1, email: 'dup@example.test' }),
+    make(1002, { surname: 'Same', insertDate: D1, email: '' }),
+    make(1003, {}, ['surname', 'email', 'role']),
+    make(1004, { surname: 'Alpha', email: ENCRYPTED_EMAIL }, ['insertDate']),
     make(1005, { surname: 'Same', insertDate: D2 }),
     make(1006, { surname: '', insertDate: D2 }),
     make(1007, { surname: 'zeta', insertDate: D2 }),
@@ -71,16 +72,25 @@ const SORTS = {
   username: { field: 'userName', kind: 'string' },
   lastName: { field: 'surname', kind: 'string' },
   createdAt: { field: 'insertDate', kind: 'date' },
+  role: { field: 'role', kind: 'string' },
+  email: { field: 'email', kind: 'string' },
 } as const;
+
+/** The value a document sorts by in a list: the role defaults to `E`, an empty or encrypted e-mail is missing. */
+function sortValue(document: Document, token: string): string | number | null {
+  const name = token.replace('-', '');
+  const { field, kind } = SORTS[name as keyof typeof SORTS];
+  const raw: unknown = name === 'role' ? (document[field] ?? 'E') : document[field];
+  if (kind === 'date') {
+    return raw instanceof Date ? raw.getTime() : null;
+  }
+  return typeof raw === 'string' && raw !== '' && raw !== ENCRYPTED_EMAIL && Buffer.byteLength(raw) <= 256 ? raw : null;
+}
 
 /** The order the list must have, computed here from the stored documents with plain code. */
 function expectedOrder(documents: Document[], token: string): string[] {
   const descending = token.startsWith('-');
-  const { field, kind } = SORTS[(descending ? token.slice(1) : token) as keyof typeof SORTS];
-  const value = (document: Document): string | number | null => {
-    const raw: unknown = document[field];
-    return kind === 'date' ? (raw instanceof Date ? raw.getTime() : null) : typeof raw === 'string' ? raw : null;
-  };
+  const value = (document: Document): string | number | null => sortValue(document, token);
   const compare = (a: Document, b: Document): number => {
     const [x, y] = [value(a), value(b)];
     const byValue = x === y ? 0 : x === null ? -1 : y === null ? 1 : x < y ? -1 : 1;
@@ -187,7 +197,7 @@ describe('GET /v1/groups/{groupId}/users: pagination', () => {
   const inGroup = async (): Promise<Document[]> =>
     users().find({ groupId: group(a2).groupId, role: { $in: ['SA', 'CA', 'PA', 'E', null] }, trash: { $ne: true } }).toArray();
 
-  for (const sort of ['username', '-username', 'lastName', '-lastName', 'createdAt', '-createdAt']) {
+  for (const sort of ['username', '-username', 'lastName', '-lastName', 'createdAt', '-createdAt', 'role', '-role', 'email', '-email']) {
     it(`walks every user exactly once in the stable order of sort=${sort}, with ties, empty and missing values`, async () => {
       const expected = expectedOrder(await inGroup(), sort);
       assert.ok(expected.length >= 14);
@@ -300,6 +310,12 @@ describe('GET /v1/groups/{groupId}/users: the request is validated', () => {
     // The cursor of one sort is refused by another.
     assert.deepEqual(await problem(`sort=-username&cursor=${cursor}`), invalid('cursor', 'format'));
     assert.deepEqual(await problem(`sort=lastName&cursor=${cursor}`), invalid('cursor', 'format'));
+    for (const other of ['role', '-role', 'email', '-email']) {
+      assert.deepEqual(await problem(`sort=${other}&cursor=${cursor}`), invalid('cursor', 'format'), other);
+    }
+    const byRole = (await listed(`${gpath(a2)}?sort=role&limit=2`)).page.next!;
+    assert.deepEqual(await problem(`sort=email&cursor=${byRole}`), invalid('cursor', 'format'));
+    assert.deepEqual(await problem(`sort=-role&cursor=${byRole}`), invalid('cursor', 'format'));
     // A cursor holds the sort token, a value the client already sees and an id: nothing else.
     assert.deepEqual(Object.keys(json).sort(), ['id', 's', 'v', 'ver']);
     // The first page ends on user 1000-ish; a hand-made cursor for another user still works only as a position.
@@ -372,11 +388,26 @@ describe('GET /v1/groups/{groupId}/users: filters and search', () => {
     const names = (await listed(`${gpath(a1)}?q=user&limit=200&role=SA`, g.ca)).data.map((user) => user.username);
     assert.deepEqual(names, []);
     assert.deepEqual((await listed(`${gpath(a1)}?sort=-username&limit=1`, g.ca)).data.map((user) => user.username), ['user-005']);
+    for (const sort of ['role', '-role', 'email', '-email']) {
+      const roles = (await listed(`${gpath(a1)}?sort=${sort}&limit=200`, g.ca)).data.map((user) => user.role);
+      assert.ok(!roles.includes('SA'), sort);
+    }
   });
 });
 
 describe('GET /v1/users: the transversal list', () => {
   const all = (query = '', actor: ObjectId = office.cluster.psa) => listed(`/users?limit=200${query}`, actor);
+
+  it('sorts the transversal list by role and by e-mail', async () => {
+    for (const sort of ['role', 'email']) {
+      const ascending = (await all(`&sort=${sort}`)).data.map((user) => String(user[sort] ?? ''));
+      const descending = (await all(`&sort=-${sort}`)).data.map((user) => String(user[sort] ?? ''));
+      assert.equal(ascending.length, descending.length);
+      assert.ok(ascending.length > 5);
+      assert.deepEqual(ascending.filter((value) => value !== ''), [...ascending.filter((value) => value !== '')].sort(), sort);
+      assert.deepEqual(descending.filter((value) => value !== ''), [...descending.filter((value) => value !== '')].sort().reverse(), sort);
+    }
+  });
 
   it('gives the PSA every user, platform users included', async () => {
     const body = await all();
@@ -489,11 +520,11 @@ describe('GET /v1/groups/{groupId}/users: values of an unexpected type', () => {
     const g = group(a1);
     const odd = (n: number, overrides: Document): Document => legacyUser(n, { role: 'E', groupId: g.groupId, dealerId: g.dealerId, placeId: g.ownPlaceId, placesId: [g.ownPlaceId], ...overrides });
     const added = [
-      odd(1300, { surname: 42, insertDate: 'yesterday' }),
+      odd(1300, { surname: 42, insertDate: 'yesterday', email: 42 }),
       odd(1301, { surname: 7.5, insertDate: 12345 }),
-      odd(1302, { surname: 'x'.repeat(300), insertDate: D1 }),
+      odd(1302, { surname: 'x'.repeat(300), insertDate: D1, email: `${'y'.repeat(300)}@example.test` }),
       odd(1303, { surname: 'ö'.repeat(129), insertDate: D2 }),
-      odd(1304, { surname: { nested: true }, insertDate: ['a'] }),
+      odd(1304, { surname: { nested: true }, insertDate: ['a'], email: ['a@example.test'] }),
       odd(1305, { surname: 'Normal', insertDate: D1 }),
       odd(1306, { surname: 'ö'.repeat(128), insertDate: D1 }),
     ];
@@ -502,13 +533,13 @@ describe('GET /v1/groups/{groupId}/users: values of an unexpected type', () => {
       const stored: Document[] = await users().find({ groupId: g.groupId, role: { $in: ['SA', 'CA', 'PA', 'E', null] }, trash: { $ne: true } }).toArray();
       const expected = (token: string): string[] => {
         const descending = token.startsWith('-');
-        const field = token.replace('-', '') === 'username' ? 'userName' : token.replace('-', '') === 'lastName' ? 'surname' : 'insertDate';
+        const field = ({ username: 'userName', lastName: 'surname', createdAt: 'insertDate', email: 'email' } as Record<string, string>)[token.replace('-', '')]!;
         const key = (document: Document): string | number | null => {
           const raw: unknown = document[field];
           if (field === 'insertDate') {
             return raw instanceof Date ? raw.getTime() : null;
           }
-          return typeof raw === 'string' && Buffer.byteLength(raw) <= 256 ? raw : null;
+          return typeof raw === 'string' && raw !== '' && raw !== ENCRYPTED_EMAIL && Buffer.byteLength(raw) <= 256 ? raw : null;
         };
         const compare = (a: Document, b: Document): number => {
           const [x, y] = [key(a), key(b)];
@@ -528,7 +559,7 @@ describe('GET /v1/groups/{groupId}/users: values of an unexpected type', () => {
         } while (cursor !== null);
         return ids;
       };
-      for (const sort of ['lastName', '-lastName', 'createdAt', '-createdAt', 'username']) {
+      for (const sort of ['lastName', '-lastName', 'createdAt', '-createdAt', 'username', 'email', '-email']) {
         for (const limit of [1, 2, 3]) {
           const ids = await walkAs(`sort=${sort}&limit=${String(limit)}`);
           assert.equal(new Set(ids).size, ids.length, `${sort}/${String(limit)} repeats nothing`);

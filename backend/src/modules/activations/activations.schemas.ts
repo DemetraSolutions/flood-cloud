@@ -27,6 +27,12 @@ export const summaryQuery = object({ month: month(), dealerId: optional(dealerRe
 /** Validated query of the summary. */
 export type SummaryQuery = Infer<typeof summaryQuery>;
 
+/** Query of `GET /v1/activations/stats`: optionally one dealer. Unknown parameters are refused. */
+export const statsQuery = object({ dealerId: optional(dealerRef()) });
+
+/** Validated query of the statistics. */
+export type StatsQuery = Infer<typeof statsQuery>;
+
 /** Query of `GET /v1/activations/statements/{dealerId}`: the invoice month, the section and the cursor pagination. */
 export const statementQuery = object({
   month: month(),

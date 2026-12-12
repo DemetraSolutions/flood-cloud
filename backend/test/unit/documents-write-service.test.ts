@@ -58,6 +58,12 @@ describe('the builders', () => {
   it('names the fields that changed, grouping the totals, and nothing of their values', () => {
     const stored = { note: 'a', records: [1], total: 1, totalTax: 1, XML: { a: 1, b: 2 }, counterpart: { x: 1 } };
     assert.deepEqual(changedFieldsOf(stored, { note: 'a', records: [1], total: 1, XML: { b: 2, a: 1 } }), []);
+    // A document written before the empty customer and the payment block were always there is the same as one that has them.
+    const skeleton = { FatturaElettronicaBody: { DatiPagamento: { CondizioniPagamento: null, DettaglioPagamento: [] } } };
+    assert.deepEqual(changedFieldsOf({ counterpart: null, XML: null }, { counterpart: {}, XML: skeleton }), []);
+    assert.deepEqual(changedFieldsOf({ counterpart: {}, XML: skeleton }, { counterpart: null, XML: null }), []);
+    assert.deepEqual(changedFieldsOf({ XML: [] }, { XML: skeleton }), []);
+    assert.deepEqual(changedFieldsOf({ counterpart: 'x', XML: [] }, { counterpart: { _id: 1 }, XML: { FatturaElettronicaBody: { DatiGenerali: { a: 1 } } } }).sort(), ['blocks', 'contact']);
     assert.deepEqual(changedFieldsOf(stored, { note: 'b', records: [2], total: 2, totalTax: 2, XML: { a: 2 }, counterpart: null, date: at }).sort(), ['blocks', 'contact', 'date', 'lines', 'note', 'totals']);
   });
 
@@ -67,6 +73,10 @@ describe('the builders', () => {
     const fields = documentFields(body, prepared, undefined);
     const withLines = { ...prepared, calculated: { totals: {}, lines: [{ product: null, quantity: 1 }, { product: { id: new ObjectId() }, quantity: 2 }] } } as unknown as PreparedDocument;
     assert.deepEqual(['storageId' in fields, 'status' in fields, fields['customerType']], [false, false, null]);
+    // No customer is an empty object and no blocks is the empty payment block: the legacy reads both with no guard.
+    assert.deepEqual([fields['counterpart'], fields['XML']], [{}, { FatturaElettronicaBody: { DatiPagamento: { CondizioniPagamento: null, DettaglioPagamento: [] } } }]);
+    const filled = documentFields(body, { ...prepared, counterpart: { _id: 1 }, xml: { FatturaElettronicaBody: { DatiPagamento: { CondizioniPagamento: 'TP02' }, DatiGenerali: { a: 1 } } } } as unknown as PreparedDocument, undefined);
+    assert.deepEqual([filled['counterpart'], filled['XML']], [{ _id: 1 }, { FatturaElettronicaBody: { DatiPagamento: { CondizioniPagamento: 'TP02', DettaglioPagamento: [] }, DatiGenerali: { a: 1 } } }]);
     const target = stockTargetOf({ ...body, type: 'delivery' } as DocumentBody, withLines, '7');
     assert.deepEqual([target.unload.length, 'storageId' in target, 'ruleId' in target, target.reference], [1, false, false, { type: 'delivery', date: at, number: '7' }]);
     assert.equal(documentFields({ ...body, type: 'delivery' } as DocumentBody, prepared, undefined)['storageId'], null);

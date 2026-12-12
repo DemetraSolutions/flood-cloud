@@ -1,0 +1,9 @@
+<div class="code">
+  <fc-barcode [value]="code()" [height]="format().barHeight" [moduleWidth]="0.33" />
+</div>
+@if (kind() === 'product-label') {
+  <div class="info">
+    <p class="name">{{ name() }}</p>
+    <p class="price">{{ price() }}</p>
+  </div>
+}

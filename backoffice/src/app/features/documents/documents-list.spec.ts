@@ -13,6 +13,7 @@ import { I18nService } from '../../core/i18n/i18n.service';
 import { ReferenceApi } from '../../core/reference/reference-api';
 import { ReferenceStore } from '../../core/reference/reference-store';
 import { Profile } from '../../core/session/session.types';
+import { ToastService } from '../../shared/ui/toast/toast.service';
 import { DocumentsList } from './documents-list';
 import { DOCUMENT_KINDS, DocumentKind, DocumentRow } from './documents.types';
 import { PassiveUploadDialog } from './passive-upload-dialog';
@@ -144,6 +145,15 @@ describe('DocumentsList', () => {
       expect(rowsOf()).toHaveLength(2);
     });
 
+    it('asks to narrow the filters or sort by date when the sort selects too many elements', async () => {
+      const { view, root, listRead } = await render();
+      await view();
+      listRead().flush(errorBody('VALIDATION_ERROR', [{ field: 'sort', issue: 'tooMany' }]), { status: 422, statusText: 'x' });
+      backend().match((r) => r.url === CURRENCIES).forEach((r) => r.flush({ data: [] }));
+      await view();
+      expect(root.querySelector('fc-error-state')?.textContent).toContain('ERRORS.SORT_TOO_MANY');
+    });
+
     it('shows the error with the request identifier, and reads again on retry', async () => {
       const { view, root, listRead, button, rowsOf } = await render();
       await view();
@@ -185,7 +195,7 @@ describe('DocumentsList', () => {
       await view();
       const request = listRead();
       expect(request.request.method).toBe('GET');
-      expect(params(request)).toEqual({ type: 'invoice', from: '2026-11-05', to: '2026-12-05', limit: '25' });
+      expect(params(request)).toEqual({ type: 'invoice', from: '2026-11-05', to: '2026-12-05', limit: '25', sort: '-date' });
       request.flush(page([]));
       backend().match((r) => r.url === CURRENCIES).forEach((r) => r.flush({ data: [] }));
     });
@@ -293,6 +303,7 @@ describe('DocumentsList', () => {
         placeId: BAR,
         type: 'invoice',
         limit: '50',
+        sort: '-date',
       });
       request.flush(page([]));
       backend().match((r) => r.url === CURRENCIES).forEach((r) => r.flush({ data: [] }));
@@ -302,7 +313,7 @@ describe('DocumentsList', () => {
       const { view, listRead, params } = await render('invoices?number=abc&sendStatus=nope&limit=7&cursor=c1');
       await view();
       const request = listRead();
-      expect(params(request)).toEqual({ type: 'invoice', from: '2026-11-05', to: '2026-12-05', limit: '25', cursor: 'c1' });
+      expect(params(request)).toEqual({ type: 'invoice', from: '2026-11-05', to: '2026-12-05', limit: '25', sort: '-date', cursor: 'c1' });
       request.flush(page([]));
       backend().match((r) => r.url === CURRENCIES).forEach((r) => r.flush({ data: [] }));
     });
@@ -312,7 +323,7 @@ describe('DocumentsList', () => {
       await view();
       backend().expectNone((r) => r.url === LIST);
       expect(text()).toContain('DOCUMENTS.PERIOD.ORDER');
-      expect(button('DOCUMENTS.DOWNLOAD_CSV').disabled).toBe(true);
+      expect(button('SHARED.EXPORT.LABEL').disabled).toBe(true);
       expect(root.querySelector('fc-error-state')).toBeNull();
       backend().match((r) => r.url === CURRENCIES).forEach((r) => r.flush({ data: [] }));
     });
@@ -338,7 +349,7 @@ describe('DocumentsList', () => {
       const { view, listRead, params } = await render(`invoices?contactId=${CONTACT}`);
       await view();
       const request = listRead();
-      expect(params(request)).toEqual({ contactId: CONTACT, type: 'invoice', limit: '25' });
+      expect(params(request)).toEqual({ contactId: CONTACT, type: 'invoice', limit: '25', sort: '-date' });
       request.flush(page([]));
       backend().match((r) => r.url === CURRENCIES).forEach((r) => r.flush({ data: [] }));
     });
@@ -606,10 +617,127 @@ describe('DocumentsList', () => {
       expect(link(root)).toBeUndefined();
     });
 
-    it('has no selection in the other types that are not fiscal', async () => {
-      const { answer, root } = await render('estimates', { permissions: WRITE });
-      await answer([fakeRow({ type: 'estimate' })]);
+    it('offers no selection and no deletion for the passive invoices', async () => {
+      const { answer, root } = await render('passive-invoices', { permissions: WRITE });
+      await answer([fakeRow({ type: 'passive-invoice' })]);
       expect(root.querySelector('.bulk')).toBeNull();
+      expect(root.querySelector('tbody input[type="checkbox"]')).toBeNull();
+    });
+
+    it('offers no summary invoice for the other types that are not fiscal', async () => {
+      const { answer, root, rowsOf, view } = await render('estimates', { permissions: WRITE });
+      await answer([fakeRow({ type: 'estimate' })]);
+      rowsOf()[0].querySelector<HTMLInputElement>('input[type="checkbox"]')!.click();
+      await view();
+      expect(link(root)).toBeUndefined();
+    });
+  });
+
+  describe('bulk deletion', () => {
+    const WRITE = [...READ, 'documents:write'];
+    const DELETE = `${LIST}/delete`;
+    const estimates = (count: number) =>
+      Array.from({ length: count }, (_, index) =>
+        fakeRow({ id: `e${String(index + 1).padStart(3, '0')}`, type: 'estimate', displayNumber: `PRV ${String(index + 1)}`, customer: index === 1 ? null : fakeRow().customer }),
+      );
+    const deleteButton = (root: HTMLElement) =>
+      [...root.querySelectorAll<HTMLButtonElement>('.bulk button')].find((b) => b.textContent?.trim() === 'DOCUMENTS.BULK.DELETE.LABEL');
+    const confirmButton = (root: HTMLElement) =>
+      [...root.querySelectorAll<HTMLButtonElement>('dialog[open] button')].find((b) => b.textContent?.trim() === 'DOCUMENTS.BULK.DELETE.LABEL')!;
+    const selectAll = async (ctx: { control: (label: string) => HTMLInputElement | HTMLSelectElement; view: () => Promise<void> }) => {
+      const all = ctx.control('DOCUMENTS.SELECT_ALL') as HTMLInputElement;
+      all.checked = true;
+      all.dispatchEvent(new Event('change'));
+      await ctx.view();
+    };
+
+    it.each(['estimates', 'proforma-invoices', 'customer-orders', 'delivery-notes'])('offers the deletion of the selected %s to who may write', async (slug) => {
+      const ctx = await render(slug, { permissions: WRITE });
+      await ctx.answer(estimates(2));
+      expect(deleteButton(ctx.root)).toBeUndefined();
+      await selectAll(ctx);
+      expect(deleteButton(ctx.root)).toBeDefined();
+      expect(ctx.button('DOCUMENTS.DOWNLOAD_ZIP')).toBeUndefined();
+    });
+
+    it('does not offer the deletion without the permission to write', async () => {
+      const ctx = await render('estimates');
+      await ctx.answer(estimates(2));
+      await selectAll(ctx);
+      expect(ctx.root.querySelector('.bulk')?.textContent).toContain('DOCUMENTS.SELECTED');
+      expect(deleteButton(ctx.root)).toBeUndefined();
+    });
+
+    it.each(['invoices', 'credit-notes'])('offers no deletion for the fiscal %s, only the zip of the XML', async (slug) => {
+      const ctx = await render(slug, { permissions: WRITE });
+      await ctx.answer([fakeRow()]);
+      await selectAll(ctx);
+      expect(deleteButton(ctx.root)).toBeUndefined();
+      expect(ctx.button('DOCUMENTS.DOWNLOAD_ZIP')).toBeDefined();
+    });
+
+    it('asks to confirm, deletes the selected documents, tells what it skipped and reads the list again', async () => {
+      const ctx = await render('estimates', { permissions: WRITE });
+      await ctx.answer(estimates(3));
+      const first = ctx.rowsOf()[0].querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+      first.checked = true;
+      first.dispatchEvent(new Event('change'));
+      const second = ctx.rowsOf()[1].querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+      second.checked = true;
+      second.dispatchEvent(new Event('change'));
+      await ctx.view();
+      deleteButton(ctx.root)!.click();
+      await ctx.view();
+      const dialog = ctx.root.querySelector('dialog[open]')!;
+      expect(dialog.textContent).toContain('DOCUMENTS.BULK.DELETE.CONFIRM {"count":2}');
+      expect(dialog.textContent).toContain('DOCUMENTS.BULK.DELETE.NOTE');
+      confirmButton(ctx.root).click();
+      await settle();
+      const post = backend().expectOne(DELETE);
+      expect(post.request.method).toBe('POST');
+      expect(post.request.body).toEqual({ ids: ['e001', 'e002'] });
+      post.flush({
+        data: {
+          results: [
+            { id: 'e001', outcome: 'deleted' },
+            { id: 'e002', outcome: 'skipped', issue: 'invoiced' },
+          ],
+        },
+      });
+      await ctx.view();
+      // The skipped one is named by its number and its customer (a dash when it has none).
+      const summary = ctx.root.querySelector('dialog[open]')!.textContent!;
+      expect(summary).toContain('BULK.SUMMARY.SKIPPED {"count":1}');
+      expect(summary).toContain('BULK.ISSUE.INVOICED');
+      expect(summary).toContain('PRV 2 · —');
+      ctx.listRead().flush(page(estimates(3).slice(1)));
+      await ctx.view();
+      expect(ctx.text()).not.toContain('DOCUMENTS.SELECTED');
+      expect(ctx.rowsOf().map((row) => row.querySelector<HTMLInputElement>('input[type="checkbox"]')!.checked)).toEqual([false, false]);
+    });
+
+    it('shows a toast when everything was deleted, in blocks of 50 documents', async () => {
+      const rows = Array.from({ length: 51 }, (_, index) => fakeRow({ id: `e${String(index).padStart(3, '0')}`, type: 'estimate', displayNumber: `PRV ${String(index)}` }));
+      const ctx = await render('estimates', { permissions: WRITE });
+      await ctx.answer(rows);
+      await selectAll(ctx);
+      deleteButton(ctx.root)!.click();
+      await ctx.view();
+      expect(ctx.root.querySelector('dialog[open]')!.textContent).toContain('BULK.BLOCKS {"count":51,"blocks":2,"limit":50}');
+      confirmButton(ctx.root).click();
+      await settle();
+      const ids = rows.map((row) => row.id);
+      const one = backend().expectOne(DELETE);
+      expect(one.request.body.ids).toEqual(ids.slice(0, 50));
+      one.flush({ data: { results: ids.slice(0, 50).map((id) => ({ id, outcome: 'deleted' })) } });
+      await settle();
+      const two = backend().expectOne(DELETE);
+      expect(two.request.body.ids).toEqual(ids.slice(50));
+      two.flush({ data: { results: [{ id: ids[50], outcome: 'deleted' }] } });
+      await ctx.view();
+      expect(TestBed.inject(ToastService).toasts().map((toast) => toast.message)).toEqual(['DOCUMENTS.BULK.DELETE.DONE {"count":51}']);
+      ctx.listRead().flush(page([]));
+      await ctx.view();
     });
   });
 
@@ -729,53 +857,54 @@ describe('DocumentsList', () => {
     });
   });
 
-  describe('CSV', () => {
+  describe('export', () => {
+    /** Opens the menu and chooses an entry. */
+    const choose = async (ctx: { button: (text: string) => HTMLButtonElement; view: () => Promise<void> }, label: string) => {
+      ctx.button('SHARED.EXPORT.LABEL').click();
+      await ctx.view();
+      ctx.button(label).click();
+      await ctx.view();
+    };
+
     it('downloads the whole result with the filters of the list and without the page', async () => {
       const saved = spyOnDownloads();
-      const { answer, button, view } = await render('invoices?q=rossi&cursor=c1&limit=50');
-      await answer([fakeRow()]);
-      button('DOCUMENTS.DOWNLOAD_CSV').click();
-      await view();
+      const ctx = await render('invoices?q=rossi&cursor=c1&limit=50');
+      await ctx.answer([fakeRow()]);
+      await choose(ctx, 'SHARED.EXPORT.CSV');
       const request = backend().expectOne((r) => r.url === `${LIST}.csv`);
       expect(request.request.params.keys().sort()).toEqual(['from', 'q', 'to', 'type']);
       expect(request.request.params.get('type')).toBe('invoice');
-      expect(button('DOCUMENTS.DOWNLOAD_CSV').disabled).toBe(true);
+      expect(ctx.button('SHARED.EXPORT.LABEL').disabled).toBe(true);
       request.flush(new Blob(['a;b']), { headers: { 'Content-Disposition': 'attachment; filename="documents.csv"' } });
-      await view();
+      await ctx.view();
       expect(saved.names).toEqual(['documents.csv']);
     });
 
-    it('uses a name of its own when the server proposes none', async () => {
+    it('downloads the Excel from the twin route, with a name of its own when the server proposes none', async () => {
       const saved = spyOnDownloads();
-      const { answer, button, view } = await render('delivery-notes');
-      await answer([]);
-      button('DOCUMENTS.DOWNLOAD_CSV').click();
-      await view();
-      backend().expectOne((r) => r.url === `${LIST}.csv`).flush(new Blob(['a']));
-      await view();
-      expect(saved.names).toEqual(['documenti.csv']);
+      const ctx = await render('delivery-notes');
+      await ctx.answer([]);
+      await choose(ctx, 'SHARED.EXPORT.XLSX');
+      backend().expectOne((r) => r.url === `${LIST}.xlsx`).flush(new Blob(['a']));
+      await ctx.view();
+      expect(saved.names).toEqual(['documenti.xlsx']);
     });
 
-    it.each([
-      [413, 'PAYLOAD_TOO_LARGE', 'DOCUMENTS.DOWNLOAD.TOO_LARGE'],
-      [429, 'RATE_LIMITED', 'DOCUMENTS.DOWNLOAD.TOO_MANY'],
-    ])('tells why the CSV failed (%i)', async (status, code, message) => {
-      const { answer, button, view, root } = await render();
-      await answer([]);
-      button('DOCUMENTS.DOWNLOAD_CSV').click();
-      await view();
+    it('tells why the export failed (429)', async () => {
+      const ctx = await render();
+      await ctx.answer([]);
+      await choose(ctx, 'SHARED.EXPORT.CSV');
       backend()
         .expectOne((r) => r.url === `${LIST}.csv`)
-        .flush(new Blob([JSON.stringify(errorBody(code))], { type: 'application/json' }), { status, statusText: 'x' });
-      await view();
-      expect(root.querySelector('p.failure[role="alert"]')?.textContent).toBe(message);
+        .flush(new Blob([JSON.stringify(errorBody('RATE_LIMITED'))], { type: 'application/json' }), { status: 429, statusText: 'x' });
+      await ctx.view();
+      expect(TestBed.inject(ToastService).toasts().map((toast) => toast.message)).toEqual(['SHARED.EXPORT.IN_PROGRESS']);
     });
 
-    it('does nothing while the period is not valid', async () => {
-      const { view, fixtureOf } = await renderWithPage('invoices?from=2026-03-01&to=2026-01-01');
+    it('is disabled while the period is not valid', async () => {
+      const { view, button } = await render('invoices?from=2026-03-01&to=2026-01-01');
       await view();
-      await (fixtureOf() as unknown as { downloadCsv(): Promise<void> }).downloadCsv();
-      backend().expectNone((r) => r.url === `${LIST}.csv`);
+      expect(button('SHARED.EXPORT.LABEL').disabled).toBe(true);
       backend().match((r) => r.url === CURRENCIES).forEach((r) => r.flush({ data: [] }));
     });
   });
@@ -817,6 +946,52 @@ describe('DocumentsList', () => {
       const resized = listRead();
       expect(params(resized)['limit']).toBe('50');
       resized.flush(page([]));
+      await view();
+    });
+  });
+
+  describe('sorting', () => {
+    it('sorts by the newest document by default and asks the backend for the order of the URL', async () => {
+      const first = await render('invoices?sort=total');
+      await first.view();
+      const request = first.listRead();
+      expect(first.params(request)['sort']).toBe('total');
+      request.flush(page([]));
+      backend().match((r) => r.url === CURRENCIES).forEach((r) => r.flush({ data: [] }));
+    });
+
+    it('ignores an order the backend does not have', async () => {
+      const ctx = await render('invoices?sort=-customer');
+      await ctx.view();
+      const request = ctx.listRead();
+      expect(ctx.params(request)['sort']).toBe('-date');
+      request.flush(page([]));
+      backend().match((r) => r.url === CURRENCIES).forEach((r) => r.flush({ data: [] }));
+    });
+
+    it('sorts by a column, reverses on the second click and starts again from the first page', async () => {
+      const { answer, root, router, view, listRead } = await render('invoices?cursor=c1');
+      await answer([fakeRow()], 'c2');
+      const header = (text: string) => [...root.querySelectorAll<HTMLButtonElement>('th button.sort')].find((b) => b.textContent?.includes(text))!;
+      expect(root.querySelector('th[aria-sort=descending]')?.textContent).toContain('DOCUMENTS.COLUMN.DATE');
+      header('DOCUMENTS.COLUMN.TOTAL').click();
+      await view();
+      expect(router.url).toContain('sort=total');
+      expect(router.url).not.toContain('cursor');
+      const asc = listRead();
+      expect(asc.request.params.get('sort')).toBe('total');
+      expect(asc.request.params.has('cursor')).toBe(false);
+      asc.flush(page([fakeRow()]));
+      await view();
+      header('DOCUMENTS.COLUMN.TOTAL').click();
+      await view();
+      expect(router.url).toContain('sort=-total');
+      listRead().flush(page([fakeRow()]));
+      await view();
+      header('DOCUMENTS.COLUMN.NUMBER').click();
+      await view();
+      expect(router.url).toContain('sort=number');
+      listRead().flush(page([fakeRow()]));
       await view();
     });
   });

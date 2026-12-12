@@ -1,3 +1,5 @@
+import { bulkEach } from '../bulk/bulk.ts';
+import type { BulkResultItem, BulkResults, HexId } from '../bulk/bulk.ts';
 import { AppError, DEFAULT_MESSAGES } from '../http/errors.ts';
 
 /**
@@ -82,5 +84,50 @@ export async function settleItem(work: () => Promise<unknown>): Promise<TrashIte
       throw error;
     }
     return { done: false, issue };
+  }
+}
+
+/** Why an item of a bulk move to the trash was skipped: the same words the bulk trash of products, contacts and images uses. */
+export type TrashManyIssue = 'notFound' | 'alreadyTrashed' | 'conflict' | 'forbidden';
+
+/** What became of one item of a bulk move to the trash. `issue` is present only when it was skipped. */
+export type TrashManyResultItem = BulkResultItem<'trashed', TrashManyIssue>;
+
+/**
+ * Moves several items to the trash, one after the other, each through the same service function as the single-item route (so the permission, the perimeter, the state and the activity entry are the
+ * single route's own). A refusal of one item becomes a skipped result and never aborts the others; anything else (a fault) is thrown. The ids are de-duplicated, keeping the first occurrence.
+ *
+ * The refusals of the single route read as: `NOT_FOUND` is `notFound` (also an id outside the perimeter or in another group), `FORBIDDEN` is `forbidden`, a plain `CONFLICT` is `alreadyTrashed`, and
+ * `PRECONDITION_FAILED` (the item changed between the read and the write) is `conflict`.
+ *
+ * @param ids The ids to move (1 to 100).
+ * @param trashOne The single-item move to the trash, with the version read just now.
+ * @returns One result per distinct id, in the order of the request.
+ * @throws {unknown} Whatever is not a refusal of the item operation.
+ */
+export function trashEach<T extends HexId>(ids: readonly T[], trashOne: (id: T) => Promise<unknown>): Promise<BulkResults<'trashed', TrashManyIssue>> {
+  return bulkEach(ids, 'trashed', trashOne, trashManyIssueOf);
+}
+
+/**
+ * The skipped-item reason of an error of a single move to the trash, or `null` when the error is a fault.
+ *
+ * @param error What the single move to the trash threw.
+ */
+export function trashManyIssueOf(error: unknown): TrashManyIssue | null {
+  if (!(error instanceof AppError)) {
+    return null;
+  }
+  switch (error.code) {
+    case 'NOT_FOUND':
+      return 'notFound';
+    case 'FORBIDDEN':
+      return 'forbidden';
+    case 'PRECONDITION_FAILED':
+      return 'conflict';
+    case 'CONFLICT':
+      return error.details === undefined && error.message === DEFAULT_MESSAGES.CONFLICT ? 'alreadyTrashed' : null;
+    default:
+      return null;
   }
 }

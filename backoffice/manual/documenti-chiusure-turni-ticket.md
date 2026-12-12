@@ -22,29 +22,40 @@ Puoi restringere per **azienda** (se puoi leggere le aziende) e **punto vendita*
 - **Turni di lavoro**: **stato** (**Chiusi** o **Aperti**).
 - **Ticket**: **fornitore**, con il codice dell'emittente dei buoni come lo scrive la cassa.
 
-I filtri restano nell'indirizzo della pagina: puoi copiarlo e condividerlo. Vedi solo ciò che rientra nel tuo perimetro: un amministratore di gruppo tutto il gruppo, un amministratore di azienda le sue aziende, un responsabile di punto vendita i suoi punti vendita.
+I filtri restano nell'indirizzo della pagina: puoi copiarlo e condividerlo. Le colonne di chiusure, turni di cassa e turni di lavoro si possono ordinare cliccando sull'intestazione (un secondo clic inverte il verso; senza una scelta si parte dal più recente) e cambiando ordine si torna alla prima pagina. Vedi solo ciò che rientra nel tuo perimetro: un amministratore di gruppo tutto il gruppo, un amministratore di azienda le sue aziende, un responsabile di punto vendita i suoi punti vendita.
 
 ## Le chiusure
 <!-- entries: documents-closures -->
 
-Una **chiusura** è la chiusura fiscale di una giornata di una cassa. L'elenco mostra **data**, **punto vendita**, **azienda**, **cassa**, **operatore**, **scontrini** contati, **incasso degli scontrini**, **resi**, **annullati** e l'**importo della stampante** (quello che la stampante fiscale ha riportato per la giornata, che può differire dall'incasso). Cliccando la data apri la chiusura.
+Una **chiusura** è la chiusura fiscale di una giornata di una cassa. L'elenco mostra **data**, **punto vendita**, **azienda**, **cassa**, **operatore**, **scontrini** contati, **incasso degli scontrini**, **resi**, il **numero** e l'importo degli **annullati** e l'**importo della stampante** (quello che la stampante fiscale ha riportato per la giornata, che può differire dall'incasso). Cliccando la data apri la chiusura.
 
 Il **dettaglio** mostra anche la matricola e il modello della stampante e tre tabelle dell'**IVA per aliquota**: delle **vendite**, dei **resi** e degli **annullati**, ognuna con **aliquota**, **natura** (per le operazioni esenti), **imponibile** e **imposta**. Sotto le vendite vedi i **totali** di imponibile e imposta.
 
-### Scaricare le chiusure in CSV
+### Esportare le chiusure
 <!-- entries: documents-closures -->
 
-**Scarica CSV** salva **tutte** le chiusure che passano i filtri, non solo la pagina che vedi, in un file da aprire con un foglio di calcolo. Il file contiene **al più 20 000 chiusure**: se sono di più la pagina ti chiede di restringere i filtri. Si può scaricare **un file per volta** e non troppo spesso: se ricevi un avviso di troppe richieste, riprova tra poco. Il pulsante è spento finché il periodo non è valido.
+**Esporta** salva **tutte** le chiusure che passano i filtri, non solo la pagina che vedi, in un file da aprire con un foglio di calcolo. Scegli il formato nel menu: **CSV** oppure **Excel (XLSX)**, con le stesse colonne. Il file contiene **al più 20 000 chiusure**: se sono di più la pagina ti chiede di restringere i filtri. Si può scaricare **un file per volta** e non troppo spesso: se ricevi un avviso di troppe richieste, riprova tra poco. Il pulsante è spento finché il periodo non è valido.
 
 ## I turni di cassa
 <!-- entries: documents-shifts -->
 
-Un **turno** è il periodo in cui un operatore ha lavorato su una cassa. L'elenco mostra **inizio**, **fine**, lo **stato** (**Chiuso** o **Aperto**: un turno senza fine è ancora aperto), **punto vendita**, **cassa**, **operatore**, il **contante iniziale**, le **entrate**, le **uscite** e il **contante finale**.
+Un **turno** è il periodo in cui un operatore ha lavorato su una cassa. L'elenco mostra **inizio**, **fine**, lo **stato** (**Chiuso** o **Aperto**: un turno senza fine è ancora aperto), **punto vendita**, **cassa**, **operatore**, il **contante iniziale**, le **entrate**, le **uscite**, la **cassa attuale** e il **contante finale**.
 
 Il **dettaglio** aggiunge il **contante trovato**, gli **altri movimenti** e il **contante contato** a fine turno, con:
 
 - il **conteggio per taglio**: per ogni taglio (banconote e monete) quanti pezzi e quanto valgono;
 - i **movimenti di cassa**, uno per uno: data, tipo (**Entrata**, **Uscita**, **Altro**), descrizione, importo e se è stato stampato. Se i movimenti sono più di quelli mostrabili (200) la pagina lo dice; le somme contano comunque tutti quelli letti.
+
+### Esportare le distinte dei turni
+<!-- entries: documents-shifts -->
+
+**Esporta** salva **tutti** i turni che passano i filtri (non solo la pagina che vedi), con le tre scelte del menu:
+
+- **Distinte (CSV)**: una riga per turno, con le date, il contante iniziale, attuale e finale, le entrate e le uscite, l'azienda, il punto vendita, il dispositivo, l'operatore e i **pezzi contati per ogni taglio** (vuoti se il turno non ha un conteggio);
+- **Movimenti (CSV)**: una riga per ogni movimento di cassa, turno dopo turno (descrizione, tipo **Uscita**, **Entrata** o **Altro**, importo);
+- **Distinte e movimenti (Excel)**: **un solo file** con i due fogli, **Distinte** e **Movimenti**, con gli importi come numeri.
+
+Il periodo è obbligatorio e dura **al massimo un anno**; il file contiene **al più 20 000 turni** (oltre, restringi i filtri). Si può esportare **un file per volta**: se ricevi l'avviso che un'esportazione è già in corso, riprova tra poco.
 
 ## I turni di lavoro
 <!-- entries: documents-workshifts -->

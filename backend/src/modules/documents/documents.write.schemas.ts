@@ -391,3 +391,15 @@ export type DocumentBody = Infer<typeof documentBody>;
 
 /** Largest body of a preview or of a creation of a document: 500 lines with their fields and the blocks fit well within it. */
 export const DOCUMENT_BODY_LIMIT = '256kb';
+
+/** Most documents one bulk deletion names: each deletion reverses the warehouse in its own transaction. */
+export const MAX_DELETE_MANY = 50;
+
+/** Body of `POST /v1/groups/{groupId}/documents/delete`: 1 to {@link MAX_DELETE_MANY} ids, nothing else; repeated ids are processed once. */
+export const deleteManyBody = object({ ids: array(objectId(), { min: 1, max: MAX_DELETE_MANY }) });
+
+/** Validated body of the bulk deletion. */
+export type DeleteManyBody = Infer<typeof deleteManyBody>;
+
+/** Largest body of the bulk deletion: 50 ids of 24 characters. */
+export const DELETE_MANY_BODY_LIMIT = '4kb';

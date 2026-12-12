@@ -4,10 +4,15 @@ import { RouterLink } from '@angular/router';
 import { ApiPage } from '../../core/api/api.types';
 import { apiErrorMessageKey } from '../../core/api/api-error';
 import { Can } from '../../core/auth/can';
+import { SessionService } from '../../core/session/session.service';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { TPipe } from '../../core/i18n/t-pipe';
 import { ReferenceApi } from '../../core/reference/reference-api';
 import { failureMessage } from '../../shared/forms/form-errors';
+import { createBulkSelection } from '../../shared/bulk/bulk-selection';
+import { BulkActionConfig } from '../../shared/bulk/bulk.types';
+import { BulkAction } from '../../shared/ui/bulk-action/bulk-action';
+import { BulkBar } from '../../shared/ui/bulk-bar/bulk-bar';
 import { Button } from '../../shared/ui/button/button';
 import { LinkButton } from '../../shared/ui/button/link-button';
 import { ConfirmDialog } from '../../shared/ui/confirm-dialog/confirm-dialog';
@@ -55,6 +60,8 @@ const DEFAULT_LIMIT = 25;
 @Component({
   selector: 'fc-catalog-list',
   imports: [LinkButton, 
+    BulkAction,
+    BulkBar,
     Button,
     Can,
     CellTemplate,
@@ -76,6 +83,7 @@ export class CatalogList {
   private readonly api = inject(ProductCatalogApi);
   private readonly reference = inject(ReferenceApi);
   private readonly toast = inject(ToastService);
+  private readonly session = inject(SessionService);
   private readonly debouncer = createDebouncer();
   protected readonly i18n = inject(I18nService);
 
@@ -140,7 +148,24 @@ export class CatalogList {
     return this.i18n.t(error === null ? 'ERRORS.GENERIC.MESSAGE' : apiErrorMessageKey(error));
   });
 
+  // Bulk deletion: the entries of the group the user may change.
+  protected readonly selection = createBulkSelection(
+    this.rows,
+    (row) => row.id,
+    (row) => this.session.can('products:update') && isEditable(row),
+  );
+  protected readonly bulkDelete = computed<BulkActionConfig>(() => ({
+    url: `${this.api.baseUrl(this.groupId(), this.settings().segment)}/delete`,
+    limit: 20,
+    text: `PRODUCT_CATALOG.${this.settings().text}.BULK.DELETE`,
+    okOutcome: 'deleted',
+    note: true,
+  }));
+
   protected readonly columns = computed<TableColumn<CatalogEntry>[]>(() => {
+    const select: TableColumn<CatalogEntry>[] = this.session.can('products:update')
+      ? [{ key: 'select', header: this.i18n.t('PRODUCT_CATALOG.COLUMN.SELECT'), narrow: true }]
+      : [];
     const name: TableColumn<CatalogEntry> = {
       key: 'name',
       header: this.i18n.t('PRODUCT_CATALOG.COLUMN.NAME'),
@@ -151,9 +176,10 @@ export class CatalogList {
       header: this.i18n.t('PRODUCT_CATALOG.COLUMN.STATE'),
     };
     if (!this.isDepartments()) {
-      return [name, state];
+      return [...select, name, state];
     }
     return [
+      ...select,
       {
         key: 'code',
         header: this.i18n.t('PRODUCT_CATALOG.COLUMN.CODE'),
@@ -193,6 +219,18 @@ export class CatalogList {
   /** The name of an entry in the language of the user (empty for none). */
   protected nameOf(entry: CatalogEntry | null): string {
     return entry === null ? '' : textOf(entry.name, this.i18n.locale());
+  }
+
+  protected selectLabel(row: CatalogEntry): string {
+    return this.i18n.t('PRODUCT_CATALOG.SELECT_ROW', { name: this.nameOf(row) });
+  }
+
+  protected toggleRow(row: CatalogEntry, event: Event): void {
+    this.selection.toggle(row, (event.target as HTMLInputElement).checked);
+  }
+
+  protected deleteSelected(bulk: BulkAction): void {
+    bulk.start(this.selection.selectedRows().map((row) => ({ id: row.id, label: this.nameOf(row) })));
   }
 
   protected editable(row: CatalogEntry): boolean {

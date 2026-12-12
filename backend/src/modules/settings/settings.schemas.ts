@@ -4,7 +4,7 @@ import { MCP_TOKENS_POLICIES, NON_BROWSER_POLICIES, SUSTAINED_POLICIES } from '.
 import { MAX_PLANS, MAX_PRICE_CENTS, PLAN_KEY_FORMAT, SERVICE_KEYS } from './price-list.ts';
 import type { ServiceKey } from './price-list.ts';
 
-/** Body limit of the writes of prices: at most 30 plans and 9 services. */
+/** Body limit of the writes of prices: at most 30 plans and 10 services. */
 export const PRICES_BODY_LIMIT = '8kb';
 
 /** Body limit of the write of the security policy. */

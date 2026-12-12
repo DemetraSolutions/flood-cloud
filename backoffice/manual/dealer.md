@@ -32,9 +32,14 @@ Se un campo non è valido, il messaggio compare sotto il campo (per esempio *For
 La scheda si apre dal nome nell'elenco. Contiene:
 
 - **Riepilogo**: l'**Utente collegato** con il suo stato, l'**Origine** del dealer (*Inserito a mano*, *Migrazione* o *Creato da un utente*), la data di creazione e l'ultima modifica;
-- **Ragione sociale**: i dati anagrafici, che puoi modificare.
+- **Ragione sociale**: i dati anagrafici, che puoi modificare;
+- **Prezzi personalizzati**: i prezzi del dealer al posto di quelli del listino (vedi sotto).
 
 Per modificare cambia i campi e premi **Salva**; il pulsante resta disattivato finché non cambi qualcosa. Vedi *Dealer aggiornato*. Se non hai il permesso di scrivere la scheda è di sola lettura (*Non hai il permesso di modificare questo dealer*).
+
+## Prezzi personalizzati
+
+Nella scheda **Prezzi personalizzati** del dealer puoi dare al rivenditore dei prezzi diversi dal listino: un prezzo scritto in un campo vale per quel dealer al posto di quello del **Listino**, che compare come *Predefinito*; un campo vuoto usa il prezzo predefinito (**Ripristina predefinito** svuota il campo). I campi sono i piani e i servizi del listino, compreso **Account fLite**: il canone mensile per ogni account fLite dei clienti del dealer, **10,00 €** di base. Il prezzo personalizzato conta nelle fatture delle [Attivazioni](manual:strumenti-attivazioni).
 
 ## Eliminare un dealer
 

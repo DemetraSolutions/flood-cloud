@@ -6,9 +6,7 @@
     <button fc-button variant="secondary" (click)="print()">
       {{ 'ACTIVATIONS.PRINT' | t }}
     </button>
-    <button fc-button variant="secondary" [loading]="downloading()" (click)="download()">
-      {{ 'ACTIVATIONS.DOWNLOAD' | t }}
-    </button>
+    <fc-export-menu [choices]="exportChoices()" />
   </div>
 </header>
 <p class="back no-print">
@@ -25,9 +23,6 @@
       <fc-status-badge tone="info">{{ 'ACTIVATIONS.STATUS.OPEN' | t }}</fc-status-badge>
     }
   }
-</p>
-<p class="download-status no-print" role="status" [class.failed]="downloadError() !== null">
-  {{ downloadStatus() }}
 </p>
 
 <div class="no-print">
@@ -73,6 +68,12 @@
           <div>
             <dt>{{ 'ACTIVATIONS.COLUMN.PROJECTION' | t }}</dt>
             <dd>{{ money(sum.projection12Cents) }}</dd>
+          </div>
+        }
+        @if (fliteTotal(); as note) {
+          <div>
+            <dt>{{ 'ACTIVATIONS.FLITE.TOTAL' | t }}</dt>
+            <dd>{{ note }}</dd>
           </div>
         }
       </dl>
@@ -154,6 +155,68 @@
               </table>
             </div>
           }
+        </section>
+      }
+      @if (fliteLines().length > 0) {
+        <section class="group" [attr.aria-label]="'ACTIVATIONS.FLITE.SECTION' | t">
+          <h2>{{ 'ACTIVATIONS.FLITE.SECTION' | t }}</h2>
+          <div class="scroll">
+            <table>
+              <caption class="visually-hidden">
+                {{
+                  'ACTIVATIONS.FLITE.SECTION' | t
+                }}
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">{{ 'ACTIVATIONS.FLITE.ACCOUNT' | t }}</th>
+                  <th scope="col">{{ 'ACTIVATIONS.FLITE.COMPANY' | t }}</th>
+                  <th scope="col">{{ 'ACTIVATIONS.FLITE.STORE' | t }}</th>
+                  <th scope="col">{{ 'ACTIVATIONS.COLUMN.ACTIVATED_ON' | t }}</th>
+                  <th scope="col">{{ 'ACTIVATIONS.COLUMN.ITEMS' | t }}</th>
+                  @if (tab === 'activations') {
+                    <th scope="col" class="num">{{ 'ACTIVATIONS.COLUMN.MONTHS' | t }}</th>
+                  }
+                  <th scope="col" class="num">{{ 'ACTIVATIONS.COLUMN.AMOUNT' | t }}</th>
+                  @if (tab === 'activations') {
+                    <th scope="col" class="num">{{ 'ACTIVATIONS.COLUMN.PROJECTION' | t }}</th>
+                  }
+                  <th scope="col">{{ 'ACTIVATIONS.COLUMN.NOTES' | t }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (line of fliteLines(); track line.placeId) {
+                  <tr>
+                    <th scope="row">{{ line.groupName }}</th>
+                    <td>{{ line.companyName }}</td>
+                    <td>{{ line.placeName }}</td>
+                    <td>{{ day(line.activatedAt) }}</td>
+                    <td>
+                      <fc-fee-items
+                        [items]="line.items"
+                        [monthlyCents]="line.monthlyCents"
+                        [devices]="line.devices"
+                      />
+                    </td>
+                    @if (tab === 'activations') {
+                      <td class="num">{{ number(line.months) }}</td>
+                    }
+                    <td class="num">{{ money(line.amountCents) }}</td>
+                    @if (tab === 'activations') {
+                      <td class="num">{{ money(line.projection12Cents) }}</td>
+                    }
+                    <td>
+                      @for (flag of flags(line); track $index) {
+                        <fc-status-badge [tone]="flag.warning ? 'warning' : 'neutral'">{{
+                          flag.text
+                        }}</fc-status-badge>
+                      }
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
         </section>
       }
     }

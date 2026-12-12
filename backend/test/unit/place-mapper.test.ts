@@ -70,7 +70,7 @@ describe('place mapper: reading', () => {
       invoicePS: true,
       general: { priceLists: [5, { id: 7 }, { id: 'a', allYouCanEat: 'yes', ayceCode1: '', ayceCode2: 5 }] },
       openingTime: {
-        weekGeneric: { '0': 'x', '1': { active: 'yes', values: 'no' }, '2': { active: true, values: [5, { start: '09:00' }, { start: 3, end: 4 }, { start: '10:00', end: '12:00', extra: 1 }] } },
+        weekGeneric: { '0': 'x', '1': { active: 'yes', values: 'no' }, '2': { active: true, values: [5, { start: '09:00' }, { start: 3, end: 4 }, { start: '', end: '' }, { start: '10:00', end: '12:00', extra: 1 }] }, '3': { active: false, values: [{ start: '', end: '' }] }, '4': { active: true, values: [{ start: '08:00', end: '' }] } },
         daySpecial: { '2026-01-01': 'closed', '2026-01-02': { closed: 'yes', values: [] }, 'not a date': { closed: true, values: [] } },
       },
       delivery: 'none',
@@ -80,6 +80,8 @@ describe('place mapper: reading', () => {
     assert.deepEqual(odd.openingHours.week['0'], CLOSED);
     assert.deepEqual(odd.openingHours.week['1'], CLOSED);
     assert.deepEqual(odd.openingHours.week['2'], { active: true, values: [{ start: '10:00', end: '12:00' }] });
+    assert.deepEqual(odd.openingHours.week['3'], CLOSED, 'the empty slot the legacy backoffice writes on a day without hours is not a slot');
+    assert.deepEqual(odd.openingHours.week['4'], { active: true, values: [{ start: '08:00', end: '' }] }, 'a half-filled slot is kept, for the user to complete');
     assert.deepEqual(odd.openingHours.special, { '2026-01-02': { closed: false, values: [] } });
     assert.deepEqual(odd.openingHours.deliveryTime, { week: closedWeek, special: {} });
     assert.equal(place(fullLegacyPlace(1, GROUP, COMPANY, { invoicePS: false })).invoiceSeries, false);
@@ -153,7 +155,7 @@ describe('place mapper: the table of keys', () => {
     assert.ok(flags.every((leaf) => leaf.readOnly === true && leaf.codec.write(true, undefined) === true));
     // The credentials are write-only leaves: never in a representation.
     const secrets = PLACE_LEAVES.filter((leaf) => leaf.writeOnly === true);
-    assert.equal(secrets.length, 18);
+    assert.equal(secrets.length, 17);
     assert.ok(secrets.every((leaf) => leaf.legacy.startsWith('integrations.') && PLACE_LEAVES.some((flag) => flag.legacy === leaf.legacy && flag.domain === `${leaf.domain}Set`)));
     assert.equal(new Set(PLACE_LEAVES.map((leaf) => leaf.domain)).size, PLACE_LEAVES.length);
   });

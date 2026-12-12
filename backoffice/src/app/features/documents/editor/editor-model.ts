@@ -43,14 +43,13 @@ export interface CreditRow {
   qt: string;
 }
 
-/** The parts of a transport the form keeps but does not show. */
+/**
+ * The instants of a transport as the document being changed has them. The form shows them in the
+ * time zone of the user (minutes); when the user does not change one, the stored instant is sent back as it was.
+ */
 export interface TransportKept {
-  /** The carrier without its company name (the form has it). */
-  carrier?: Record<string, unknown>;
-  weightUnit?: unknown;
-  pickupAt?: unknown;
-  deliveryAddress?: unknown;
-  deliveredAt?: unknown;
+  pickupAt?: string;
+  deliveredAt?: string;
 }
 
 /** The whole form of a document: flat, one text (or flag) per field, so each is a control of the Signal Form. */
@@ -81,8 +80,30 @@ export interface EditorModel {
   customerType: '' | 'private' | 'company';
   /** The price list of the document being changed (`''` for the default one). */
   priceListId: string;
+  /** The company name of the carrier. */
   carrier: string;
-  /** What the transport of the document being changed has and the form has no field for (the rest of the carrier, the unit of the weight, the pickup, the delivery address and day), sent back with the fields. */
+  /** Country code of the VAT identification of the carrier (two capital letters). */
+  carrierCountry: string;
+  /** Number of the VAT identification of the carrier (needs the country code). */
+  carrierVat: string;
+  carrierTaxCode: string;
+  carrierFirstName: string;
+  carrierLastName: string;
+  carrierTitle: string;
+  carrierEori: string;
+  carrierLicense: string;
+  weightUnit: string;
+  /** `YYYY-MM-DDTHH:mm` in the time zone of the user. */
+  pickupAt: string;
+  /** `YYYY-MM-DDTHH:mm` in the time zone of the user. */
+  deliveredAt: string;
+  deliveryStreet: string;
+  deliveryStreetNumber: string;
+  deliveryPostcode: string;
+  deliveryCity: string;
+  deliveryProvince: string;
+  deliveryCountry: string;
+  /** The instants the transport of the document being changed has, sent back when the form does not change them. */
   transportKept: TransportKept;
   means: string;
   reason: string;
@@ -143,6 +164,21 @@ export function numberIssue(text: string, limits: { readonly min: number; readon
   return value > limits.max ? 'maximum' : undefined;
 }
 
+/** The problem of an optional text field: `minLength`, `maxLength` or `pattern` (empty is fine), `undefined` when it is right. */
+export function textIssue(text: string, limits: { readonly min?: number; readonly max: number; readonly pattern?: RegExp }): string | undefined {
+  const value = text.trim();
+  if (value === '') {
+    return undefined;
+  }
+  if (limits.min !== undefined && value.length < limits.min) {
+    return 'minLength';
+  }
+  if (value.length > limits.max) {
+    return 'maxLength';
+  }
+  return limits.pattern !== undefined && !limits.pattern.test(value) ? 'pattern' : undefined;
+}
+
 /** Whether a text is a calendar day `YYYY-MM-DD`. */
 export function isDay(text: string): boolean {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
@@ -166,6 +202,66 @@ export function dayOfInstant(value: string | null): string {
   const date = new Date(value);
   const pad = (n: number): string => String(n).padStart(2, '0');
   return `${String(date.getFullYear())}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+/** Whether a text is a local date and time `YYYY-MM-DDTHH:mm` (the value of a `datetime-local` field). */
+export function isLocalInstant(text: string): boolean {
+  return /^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$/.test(text) && isDay(text.slice(0, 10));
+}
+
+/**
+ * An instant as the form shows it: date and time (minutes) in the time zone of the browser.
+ *
+ * @param value ISO instant, `''` for none.
+ * @returns `YYYY-MM-DDTHH:mm`, `''` for a missing or invalid value.
+ */
+export function localInstant(value: string): string {
+  if (value === '' || Number.isNaN(Date.parse(value))) {
+    return '';
+  }
+  const date = new Date(value);
+  const pad = (n: number): string => String(n).padStart(2, '0');
+  return `${dayOfInstant(value)}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+/** The instant a local date and time of the form stands for: the stored one when the user did not change it, else the ISO instant. */
+function instantBody(text: string, kept: string | undefined): string | undefined {
+  if (!isLocalInstant(text)) {
+    return undefined;
+  }
+  return kept !== undefined && localInstant(kept) === text ? kept : new Date(text).toISOString();
+}
+
+/** Decimals of a quantity (the server keeps six). */
+const QUANTITY_DECIMALS = 6;
+
+/** A number as text with at most six decimals and no trailing zeros. */
+function quantityText(value: number): string {
+  return String(Number(value.toFixed(QUANTITY_DECIMALS)));
+}
+
+/**
+ * The quantity in the unit of load of a quantity in sale units (an aid of the form: the server calculates the one it keeps).
+ *
+ * @param quantity What the user typed.
+ * @param ratio How many sale units make one load unit.
+ * @returns The text of the quantity of load, `''` when `quantity` is not a number.
+ */
+export function loadQuantityOf(quantity: string, ratio: number): string {
+  const value = parseDecimal(quantity);
+  return value === null ? '' : quantityText(value / ratio);
+}
+
+/**
+ * The quantity in sale units of a quantity in the unit of load.
+ *
+ * @param load What the user typed.
+ * @param ratio How many sale units make one load unit.
+ * @returns The text of the quantity, `null` when `load` is not a number (the quantity is left as it is).
+ */
+export function quantityOfLoad(load: string, ratio: number): string | null {
+  const value = parseDecimal(load);
+  return value === null ? null : quantityText(value * ratio);
 }
 
 /** A line with nothing in it. */
@@ -209,6 +305,23 @@ export function emptyModel(rules: EditorRules, today: string, key: number): Edit
     customerType: '',
     priceListId: '',
     carrier: '',
+    carrierCountry: '',
+    carrierVat: '',
+    carrierTaxCode: '',
+    carrierFirstName: '',
+    carrierLastName: '',
+    carrierTitle: '',
+    carrierEori: '',
+    carrierLicense: '',
+    weightUnit: '',
+    pickupAt: '',
+    deliveredAt: '',
+    deliveryStreet: '',
+    deliveryStreetNumber: '',
+    deliveryPostcode: '',
+    deliveryCity: '',
+    deliveryProvince: '',
+    deliveryCountry: '',
     transportKept: {},
     means: '',
     reason: '',
@@ -263,7 +376,9 @@ export function modelFromDetail(
   const base = emptyModel(rules, today, 0);
   const transport = detail.xml.transport?.body ?? null;
   const carrier = objectOf(transport?.['carrier']);
-  const { companyName, ...carrierKept } = carrier ?? {};
+  const address = objectOf(transport?.['deliveryAddress']);
+  const pickupAt = textOf(transport?.['pickupAt']);
+  const deliveredAt = textOf(transport?.['deliveredAt']);
   const order = detail.xml.purchaseOrders[0];
   const adjusted = detail.totals.adjustmentType !== null && detail.totals.discountPercentage > 0;
   const edit = mode === 'edit';
@@ -304,14 +419,25 @@ export function modelFromDetail(
     notes: detail.note ?? '',
     customerType: edit ? (detail.edit.customerType ?? '') : '',
     priceListId: edit ? (detail.edit.priceListId ?? '') : '',
-    carrier: typeof companyName === 'string' ? companyName : '',
-    transportKept: {
-      ...(Object.keys(carrierKept).length === 0 ? {} : { carrier: carrierKept }),
-      ...(transport?.['weightUnit'] === undefined ? {} : { weightUnit: transport['weightUnit'] }),
-      ...(transport?.['pickupAt'] === undefined ? {} : { pickupAt: transport['pickupAt'] }),
-      ...(transport?.['deliveryAddress'] === undefined ? {} : { deliveryAddress: transport['deliveryAddress'] }),
-      ...(transport?.['deliveredAt'] === undefined ? {} : { deliveredAt: transport['deliveredAt'] }),
-    },
+    carrier: textOf(carrier?.['companyName']),
+    carrierCountry: textOf(carrier?.['countryCode']),
+    carrierVat: textOf(carrier?.['vatNumber']),
+    carrierTaxCode: textOf(carrier?.['taxCode']),
+    carrierFirstName: textOf(carrier?.['firstName']),
+    carrierLastName: textOf(carrier?.['lastName']),
+    carrierTitle: textOf(carrier?.['title']),
+    carrierEori: textOf(carrier?.['eori']),
+    carrierLicense: textOf(carrier?.['licenseNumber']),
+    weightUnit: textOf(transport?.['weightUnit']),
+    pickupAt: localInstant(pickupAt),
+    deliveredAt: localInstant(deliveredAt),
+    deliveryStreet: textOf(address?.['street']),
+    deliveryStreetNumber: textOf(address?.['streetNumber']),
+    deliveryPostcode: textOf(address?.['postcode']),
+    deliveryCity: textOf(address?.['city']),
+    deliveryProvince: textOf(address?.['province']),
+    deliveryCountry: textOf(address?.['country']),
+    transportKept: { ...(pickupAt === '' ? {} : { pickupAt }), ...(deliveredAt === '' ? {} : { deliveredAt }) },
     means: textOf(transport?.['means']),
     reason: textOf(transport?.['reason']),
     packages: textOf(transport?.['packages']),
@@ -377,19 +503,44 @@ function lineBody(line: LineModel): Record<string, unknown> {
 /** The transport block of a request, `null` when nothing is filled in. */
 function transportBody(model: EditorModel): Record<string, unknown> | null {
   const text = (value: string): string | undefined => (value.trim() === '' ? undefined : value.trim());
+  const upper = (value: string): string | undefined => text(value)?.toUpperCase();
   const decimal = (value: string): number | undefined => parseDecimal(value) ?? undefined;
-  const carrier = { ...model.transportKept.carrier, ...(text(model.carrier) === undefined ? {} : { companyName: text(model.carrier) }) };
+  /** The object of the given fields, `undefined` when none is filled in. */
+  const group = (fields: Record<string, string | undefined>): Record<string, unknown> | undefined => {
+    const filled = Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined));
+    return Object.keys(filled).length === 0 ? undefined : filled;
+  };
   const fields: Record<string, unknown> = {
-    ...model.transportKept,
-    carrier: Object.keys(carrier).length === 0 ? undefined : carrier,
+    carrier: group({
+      countryCode: upper(model.carrierCountry),
+      vatNumber: text(model.carrierVat),
+      taxCode: upper(model.carrierTaxCode),
+      companyName: text(model.carrier),
+      firstName: text(model.carrierFirstName),
+      lastName: text(model.carrierLastName),
+      title: text(model.carrierTitle),
+      eori: text(model.carrierEori),
+      licenseNumber: text(model.carrierLicense),
+    }),
     means: text(model.means),
     reason: text(model.reason),
     packages: parseDecimal(model.packages) ?? undefined,
     description: text(model.transportDescription),
+    weightUnit: text(model.weightUnit),
     grossWeight: decimal(model.grossWeight),
     netWeight: decimal(model.netWeight),
+    pickupAt: instantBody(model.pickupAt, model.transportKept.pickupAt),
     startDate: text(model.startDate),
     deliveryTerms: text(model.deliveryTerms),
+    deliveryAddress: group({
+      street: text(model.deliveryStreet),
+      streetNumber: text(model.deliveryStreetNumber),
+      postcode: text(model.deliveryPostcode),
+      city: text(model.deliveryCity),
+      province: upper(model.deliveryProvince),
+      country: upper(model.deliveryCountry),
+    }),
+    deliveredAt: instantBody(model.deliveredAt, model.transportKept.deliveredAt),
   };
   const filled = Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined));
   return Object.keys(filled).length === 0 ? null : filled;
@@ -548,7 +699,34 @@ export function formPath(field: string, selected: readonly number[]): string | n
     return direct[field];
   }
   const blocks: Record<string, Record<string, string>> = {
-    transport: { 'carrier.companyName': 'carrier', means: 'means', reason: 'reason', packages: 'packages', description: 'transportDescription', grossWeight: 'grossWeight', netWeight: 'netWeight', startDate: 'startDate', deliveryTerms: 'deliveryTerms' },
+    transport: {
+      'carrier.companyName': 'carrier',
+      'carrier.countryCode': 'carrierCountry',
+      'carrier.vatNumber': 'carrierVat',
+      'carrier.taxCode': 'carrierTaxCode',
+      'carrier.firstName': 'carrierFirstName',
+      'carrier.lastName': 'carrierLastName',
+      'carrier.title': 'carrierTitle',
+      'carrier.eori': 'carrierEori',
+      'carrier.licenseNumber': 'carrierLicense',
+      means: 'means',
+      reason: 'reason',
+      packages: 'packages',
+      description: 'transportDescription',
+      weightUnit: 'weightUnit',
+      grossWeight: 'grossWeight',
+      netWeight: 'netWeight',
+      pickupAt: 'pickupAt',
+      startDate: 'startDate',
+      deliveryTerms: 'deliveryTerms',
+      'deliveryAddress.street': 'deliveryStreet',
+      'deliveryAddress.streetNumber': 'deliveryStreetNumber',
+      'deliveryAddress.postcode': 'deliveryPostcode',
+      'deliveryAddress.city': 'deliveryCity',
+      'deliveryAddress.province': 'deliveryProvince',
+      'deliveryAddress.country': 'deliveryCountry',
+      deliveredAt: 'deliveredAt',
+    },
     purchaseOrder: { reference: 'poReference', date: 'poDate', cup: 'poCup', cig: 'poCig' },
   };
   const block = blocks[head];

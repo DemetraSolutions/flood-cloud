@@ -28,8 +28,8 @@ describe('EditorExtras', () => {
 
   it('shows the transport data of a delivery note or an invoice', () => {
     const { legends, labels } = render(true, false);
-    expect(legends()).toEqual(['DOCUMENTS.SECTION.TRANSPORT']);
-    expect(labels()).toHaveLength(9);
+    expect(legends()).toEqual(['DOCUMENTS.SECTION.TRANSPORT', 'DOCUMENTS.EDITOR.TRANSPORT.CARRIER_TITLE_GROUP', 'DOCUMENTS.EDITOR.TRANSPORT.ADDRESS_GROUP']);
+    expect(labels()).toHaveLength(26);
   });
 
   it('shows the purchase order of a pro forma invoice or an invoice', () => {
@@ -43,6 +43,9 @@ describe('EditorExtras', () => {
     root.querySelectorAll('input').forEach((input) => input.dispatchEvent(new Event('blur')));
     expect(fields.carrier().touched()).toBe(true);
     expect(fields.deliveryTerms().touched()).toBe(true);
+    expect(fields.carrierEori().touched()).toBe(true);
+    expect(fields.pickupAt().touched()).toBe(true);
+    expect(fields.deliveryCountry().touched()).toBe(true);
     expect(fields.poCig().touched()).toBe(true);
   });
 

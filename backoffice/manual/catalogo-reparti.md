@@ -33,3 +33,8 @@ Sulla riga premi **Elimina** e conferma: *Eliminare definitivamente il reparto �
 > L'eliminazione è **definitiva** e non si può annullare.
 
 Il reparto **non si può eliminare** se è l'ultimo reparto attivo della sua aliquota ed è ancora usato dai prodotti elencati: compare **Il reparto «Nome» è in uso**. Cambia il reparto di quei prodotti o attiva un altro reparto con la stessa aliquota, poi riprova.
+
+## Eliminare più reparti in una volta
+<!-- entries: product-departments -->
+
+Con il permesso di modificare i prodotti, seleziona i reparti (casella a sinistra, o **Seleziona tutti**) e premi **Elimina**; fino a 20 per volta. Un reparto in uso dai prodotti, o ultimo reparto attivo della sua aliquota, non si elimina e resta: il **riepilogo** dice quali e perché.

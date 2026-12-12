@@ -101,4 +101,19 @@ describe('EditorPayments', () => {
     amount.dispatchEvent(new Event('input'));
     expect(fields.payments[0].amount().value()).toBe('10');
   });
+
+  it('says the user worked on the payments when something is typed, chosen, added or removed', () => {
+    const { fixture, root } = render();
+    const edited = vi.fn();
+    fixture.componentInstance.edited.subscribe(edited);
+    const amount = root.querySelector<HTMLInputElement>('input')!;
+    amount.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(edited).toHaveBeenCalledTimes(1);
+    root.querySelector('select')!.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(edited).toHaveBeenCalledTimes(2);
+    root.querySelector<HTMLButtonElement>('button[aria-label]')!.click();
+    expect(edited).toHaveBeenCalledTimes(3);
+    [...root.querySelectorAll<HTMLButtonElement>('button')].find((button) => button.textContent?.trim() === 'DOCUMENTS.EDITOR.PAYMENT.ADD')!.click();
+    expect(edited).toHaveBeenCalledTimes(4);
+  });
 });

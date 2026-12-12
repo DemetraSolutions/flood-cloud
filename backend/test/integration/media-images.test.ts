@@ -22,6 +22,10 @@ const sa = () => group(0).sa;
 const failure = (reply: Awaited<ReturnType<MediaWorld['upload']>>) => world.as.failure(reply);
 const issues = (...details: Array<[string, string]>) => ({ status: 422, code: 'VALIDATION_ERROR', details: details.map(([field, issue]) => ({ field, issue })) });
 const plain = (status: number, code: string) => ({ status, code, details: undefined });
+/** Takes the permissions that open the media library from a user (the legacy matrix: no read and no write of the products and of the companies). */
+const withoutMediaPermissions = async (databases: TestDatabases, user: ObjectId) => {
+  await databases.databases.common().collection('users').updateOne({ _id: user }, { $set: { 'permissions.products': { r: false, w: false }, 'permissions.companies': { r: false, w: false } } });
+};
 const filesCollection = (index: number) => ctx.databases.group(group(index).groupId, 'cluster0').collection('files');
 
 before(async () => {
@@ -63,7 +67,7 @@ describe('POST /v1/groups/{groupId}/media/images', () => {
 
     // The representation and the Location.
     assert.equal(reply.headers.get('location'), `/v1${world.path(0, `/${created.id}`)}`);
-    assert.deepEqual(Object.keys(created), ['id', 'name', 'title', 'alt', 'companyId', 'extension', 'mimetype', 'createdAt', 'urls']);
+    assert.deepEqual(Object.keys(created), ['id', 'name', 'title', 'alt', 'companyId', 'extension', 'mimetype', 'createdAt', 'trashed', 'trashedAt', 'editable', 'urls']);
     assert.equal(created.companyId, null);
     assert.deepEqual([created.name, created.title, created.alt, created.extension, created.mimetype], ['Caffè Società', 'Caffè Società', 'Caffè Società', 'png', 'image/png']);
     assert.match(created.createdAt, /^\d{4}-\d{2}-\d{2}T/);
@@ -135,9 +139,11 @@ describe('POST /v1/groups/{groupId}/media/images', () => {
     const mark = world.fake.requests.length;
     const filesBefore = (await world.files(0)).length;
     const bytes = await image('png');
+    await withoutMediaPermissions(ctx, group(1).pa);
     const anonymous = await fetch(`${world.office.app.baseUrl}/v1${world.path(0)}`, { method: 'POST', body: new FormData() });
     assert.equal(anonymous.status, 401);
-    assert.equal(failure(await world.upload(group(0).pa, 0, [filePart(bytes)])).status, 403, 'a place administrator may not');
+    assert.equal(failure(await world.upload(group(1).pa, 1, [filePart(bytes)])).status, 403, 'without the permission');
+    assert.deepEqual(failure(await world.upload(group(0).pa, 0, [filePart(bytes)])), issues(['companyId', 'required']), 'a place administrator names a company, as a company administrator does');
     assert.deepEqual(failure(await world.upload(group(0).sa, 2, [filePart(bytes)])), plain(404, 'NOT_FOUND'), 'another dealer\'s group does not exist for an SA of group 0');
     assert.deepEqual(failure(await world.upload(world.office.cluster.dealerB, 0, [filePart(bytes)])), plain(404, 'NOT_FOUND'));
     assert.deepEqual(failure(await world.upload(group(2).sa, 0, [filePart(bytes)])), plain(404, 'NOT_FOUND'));
@@ -242,6 +248,9 @@ describe('GET /v1/groups/{groupId}/media/images', () => {
       extension: 'png',
       mimetype: 'image/png',
       createdAt: '2023-01-05T00:00:00.000Z',
+      trashed: false,
+      trashedAt: null,
+      editable: true,
       urls: Object.fromEntries(IMAGE_SIZE_NAMES.map((size) => [size, `https://cdn.example.test/${hex(group(3).groupId)}/media/image/${size}/seed-5.png`])),
     });
     assert.equal(reply.body.data[0].urls.s.endsWith('/weird%20.*.png'), true, 'the file name is encoded in the URL');
@@ -249,7 +258,7 @@ describe('GET /v1/groups/{groupId}/media/images', () => {
 
   it('reads a legacy document that lacks fields without failing', async () => {
     const reply = await list(group(3).sa, 3, '?sort=createdAt&limit=1');
-    assert.deepEqual(reply.body.data[0], { id: reply.body.data[0].id, name: '', title: '', alt: '', companyId: null, extension: '', mimetype: null, createdAt: null, urls: null });
+    assert.deepEqual(reply.body.data[0], { id: reply.body.data[0].id, name: '', title: '', alt: '', companyId: null, extension: '', mimetype: null, createdAt: null, trashed: false, trashedAt: null, editable: true, urls: null });
   });
 
   it('pages with a cursor of at most 50 and sorts by name', async () => {
@@ -278,19 +287,23 @@ describe('GET /v1/groups/{groupId}/media/images', () => {
   it('is limited to the group of the URL and to who has the permission', async () => {
     assert.deepEqual((await list(group(0).sa, 0)).body.data.every((item: { urls: { s: string } | null }) => item.urls === null || item.urls.s.includes(hex(group(0).groupId))), true);
     assert.deepEqual(world.as.failure(await list(group(0).sa, 3)), plain(404, 'NOT_FOUND'));
+    await withoutMediaPermissions(ctx, group(3).pa);
     assert.deepEqual(world.as.failure(await list(group(3).pa, 3)), plain(403, 'FORBIDDEN'));
+    
     assert.equal((await list(group(3).ca, 3)).status, 200, 'a company administrator lists the images of his companies (none here)');
     assert.equal((await list(world.office.cluster.psa, 3)).status, 200);
   });
 
-  it('reads one image and answers 404 for a trashed, a missing, a non image and another group\'s one', async () => {
+  it('reads one image, in the trash too, and answers 404 for a missing, a non image and another group\'s one', async () => {
     const seed = (await filesCollection(3).findOne({ name: 'Seed 1' }))!;
     const one = await world.as.call(group(3).sa, 'GET', world.path(3, `/${hex(seed['_id'])}`));
     assert.equal(one.status, 200);
     assert.equal(one.body.data.name, 'Seed 1');
     const trashed = (await filesCollection(3).findOne({ name: 'Trashed' }))!;
     const video = (await filesCollection(3).findOne({ name: 'A video' }))!;
-    for (const id of [hex(trashed['_id']), hex(video['_id']), hex(new ObjectId())]) {
+    const inTrash = await world.as.call(group(3).sa, 'GET', world.path(3, `/${hex(trashed['_id'])}`));
+    assert.deepEqual([inTrash.status, inTrash.body.data.trashed, inTrash.body.data.trashedAt, typeof inTrash.headers.get('etag')], [200, true, null, 'string'], 'an image in the trash is read by who manages it (the legacy has no date)');
+    for (const id of [hex(video['_id']), hex(new ObjectId())]) {
       assert.deepEqual(world.as.failure(await world.as.call(group(3).sa, 'GET', world.path(3, `/${id}`))), plain(404, 'NOT_FOUND'));
     }
     // The same id read through another group is a different database: not found.
@@ -322,7 +335,7 @@ describe('who an image belongs to', () => {
     assert.equal((await filesCollection(0).findOne({ _id: ObjectId.createFromHexString(own.body.data.id) }))!['companyId'].toHexString(), hex(C2));
   });
 
-  it('shows a company administrator only the images of his companies; the others see all, and everybody can filter by company', async () => {
+  it('shows a company or place administrator the images of the whole group and of his companies; the others see all, and everybody can filter by company', async () => {
     await filesCollection(0).deleteMany({});
     const seed = (name: string, extra: Document) => filesCollection(0).insertOne({ _id: new ObjectId(), groupId: group(0).groupId, basename: `${name}.png`, name, type: 'image', extension: 'png', mimetype: 'image/png', trash: false, insertDate: new Date(), ...extra });
     await seed('mine', { companyId: C1 });
@@ -330,16 +343,18 @@ describe('who an image belongs to', () => {
     await seed('legacy', {});
     await seed('whole-group', { companyId: null });
     const names = async (actor: ObjectId, rest = '') => ((await world.as.call(actor, 'GET', world.path(0, rest))).body.data as Array<{ name: string }>).map((item) => item.name).sort();
-    assert.deepEqual(await names(group(0).ca), ['mine']);
+    assert.deepEqual(await names(group(0).ca), ['legacy', 'mine', 'whole-group'], 'the shared images and his own');
+    assert.deepEqual(await names(group(0).pa), ['legacy', 'mine', 'whole-group'], 'a place administrator: the company of his point of sale');
     assert.deepEqual(await names(sa()), ['legacy', 'mine', 'theirs', 'whole-group']);
     assert.deepEqual(await names(world.office.cluster.psa), ['legacy', 'mine', 'theirs', 'whole-group']);
     assert.deepEqual(await names(sa(), query(C2)), ['theirs']);
     assert.deepEqual(await names(group(0).ca, query(C1)), ['mine']);
     assert.deepEqual(await names(group(0).ca, query(C2)), [], 'a company that is not his gives nothing, not an error');
-    assert.deepEqual(await names(group(0).ca, '?q=legacy'), []);
+    assert.deepEqual(await names(group(0).ca, '?q=legacy'), ['legacy']);
     const ids = new Map((await filesCollection(0).find({}).toArray()).map((file) => [file['name'] as string, hex(file['_id'])]));
     const read = async (actor: ObjectId, name: string) => (await world.as.call(actor, 'GET', world.path(0, `/${ids.get(name)!}`))).status;
-    assert.deepEqual([await read(group(0).ca, 'mine'), await read(group(0).ca, 'theirs'), await read(group(0).ca, 'legacy'), await read(group(0).ca, 'whole-group')], [200, 404, 404, 404]);
+    assert.deepEqual([await read(group(0).ca, 'mine'), await read(group(0).ca, 'theirs'), await read(group(0).ca, 'legacy'), await read(group(0).ca, 'whole-group')], [200, 404, 200, 200]);
+    assert.deepEqual([await read(group(0).pa, 'mine'), await read(group(0).pa, 'theirs'), await read(group(0).pa, 'legacy')], [200, 404, 200]);
     assert.deepEqual([await read(sa(), 'theirs'), await read(sa(), 'legacy')], [200, 200]);
     assert.equal((await world.as.call(sa(), 'GET', world.path(0, `/${ids.get('mine')!}`))).body.data.companyId, hex(C1));
   });
@@ -418,9 +433,10 @@ describe('daily quotas', () => {
   });
 
   it('answers 429 when a group passes its daily quota, counting only the requests that reached the group: a user without the permission, or in another group, never consumes it', async () => {
-    await withWorld({ env: { RATE_LIMIT_MEDIA_UPLOAD_PER_GROUP_DAILY: '2' } }, async (limited) => {
+    await withWorld({ env: { RATE_LIMIT_MEDIA_UPLOAD_PER_GROUP_DAILY: '2' } }, async (limited, databases) => {
       const groups = limited.office.cluster.groups;
       const bytes = await image('png');
+      await withoutMediaPermissions(databases, groups[0]!.pa);
       for (let i = 0; i < 3; i += 1) {
         assert.equal((await limited.upload(groups[0]!.pa, 0, [filePart(bytes)])).status, 403);
         assert.equal((await limited.upload(groups[1]!.sa, 0, [filePart(bytes)])).status, 404);

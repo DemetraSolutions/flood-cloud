@@ -6,6 +6,7 @@ import { addUser, userName } from '../helpers/backoffice.ts';
 import { fixtureId, legacyPermissions } from '../helpers/legacy-fixtures.ts';
 import { openTestDatabases } from '../helpers/mongo.ts';
 import type { TestDatabases } from '../helpers/mongo.ts';
+import { assertSorts } from '../helpers/sort-order.ts';
 import { createUmControl, UM_EXPIRED } from '../helpers/um.ts';
 import type { UmControl } from '../helpers/um.ts';
 import { startStoreWorld } from '../helpers/store-keys.ts';
@@ -249,6 +250,42 @@ describe('GET /v1/groups/{groupId}/sales', () => {
     assert.equal((await call(g().sa, 'GET', `${base()}${period}`)).body.page.limit, 20);
     // Nothing in the period: an empty page, without a cursor.
     assert.deepEqual((await call(g().sa, 'GET', `${base()}?from=2024-01-01T00:00:00Z&to=2024-02-01T00:00:00Z`)).body, { data: [], page: { limit: 20, next: null } });
+  });
+
+  it('sorts by date, number and total, both ways, with a stable cursor across equal values and sales that lack the value', async () => {
+    const period = '?from=2026-05-01T00:00:00Z&to=2026-05-31T00:00:00Z';
+    // Two more sales in the period: one with no fiscal receipt and no total, one with the same total and the same number as another (a tie).
+    const lacking = sale(60, { date: day('12T10:00:00.000'), fiscalReceiptInfo: null });
+    delete lacking['finalTotalCheckout'];
+    const tie = sale(61, { date: day('12T10:00:00.000'), finalTotalCheckout: 10, fiscalReceiptInfo: { number: 1, reportNumber: 101 } });
+    await db().collection('sales').insertMany([lacking, tie]);
+    try {
+      const stored = await db()
+        .collection('sales')
+        .find({ _id: { $in: ids(await call(g().sa, 'GET', `${base()}${period}&limit=100`)).map((id) => ObjectId.createFromHexString(id)) } })
+        .toArray();
+      assert.ok(stored.length >= 11);
+      await assertSorts({
+        documents: stored,
+        read: async (extra) => {
+          const reply = await call(g().sa, 'GET', `${base()}${period}${extra}`);
+          return { status: reply.status, ids: reply.status === 200 ? ids(reply) : [], next: reply.status === 200 ? reply.body.page.next : null };
+        },
+        sorts: [
+          { name: 'date', field: 'date', kind: 'date' },
+          { name: 'number', field: 'fiscalReceiptInfo.number', kind: 'number' },
+          { name: 'total', field: 'finalTotalCheckout', kind: 'number' },
+        ],
+        defaultSort: '-date',
+      });
+      // The sales without a numeric total (the broken one and the one that has none) come first ascending, by id.
+      assert.deepEqual(ids(await call(g().sa, 'GET', `${base()}${period}&sort=total&limit=2`)), nums(10, 60));
+      // The perimeter of a place administrator does not change with the sort.
+      const own = ids(await call(g().pa, 'GET', `${base()}${period}&sort=-total&limit=100`));
+      assert.deepEqual([...own].sort(), [...ids(await call(g().pa, 'GET', `${base()}${period}&limit=100`))].sort());
+    } finally {
+      await db().collection('sales').deleteMany({ _id: { $in: [sid(60), sid(61)] } });
+    }
   });
 
   it('asks for a bound: a customer or a whole period of at most one year', async () => {

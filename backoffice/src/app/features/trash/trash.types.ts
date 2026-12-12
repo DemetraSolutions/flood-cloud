@@ -1,8 +1,9 @@
 import { ApiError } from '../../core/api/api-error';
-import { CompanyListItem } from '../companies/company.types';
+import { CompanyListItem, MediaImage } from '../companies/company.types';
 import { GroupListItem } from '../groups/group.types';
 import { PlaceListItem, placeRoute } from '../places/place.types';
 import { ContactRow, contactLabel, contactRoute } from '../contacts/contact.types';
+import { mediaRoute } from '../media/media.types';
 import { ProductRow, productRoute } from '../products/product.types';
 import { userRoute, UserRecord } from '../users/user.types';
 
@@ -13,6 +14,7 @@ export const TRASH_KINDS = [
   'users',
   'products',
   'contacts',
+  'images',
   'groups',
 ] as const;
 
@@ -22,33 +24,39 @@ export type TrashKind = (typeof TRASH_KINDS)[number];
 /** The kinds of the group (their trash is bulk-managed under `/v1/groups/{groupId}/trash/{kind}`). */
 export type GroupTrashKind = Exclude<TrashKind, 'groups'>;
 
-/** Permission that shows the tab of a kind. */
-export const READ_PERMISSION: Readonly<Record<TrashKind, string>> = {
-  companies: 'companies:read',
-  places: 'places:read',
-  users: 'users:read',
-  products: 'products:read',
-  contacts: 'contacts:read',
-  groups: 'groups:trash',
+/**
+ * Permissions that show the tab of a kind: holding any of them is enough (the images of the
+ * library are read with `products:read` or `companies:read`).
+ */
+export const READ_PERMISSION: Readonly<Record<TrashKind, readonly string[]>> = {
+  companies: ['companies:read'],
+  places: ['places:read'],
+  users: ['users:read'],
+  products: ['products:read'],
+  contacts: ['contacts:read'],
+  images: ['products:read', 'companies:read'],
+  groups: ['groups:trash'],
 };
 
-/** Permission to restore the items of a kind (the same as the `trash` action of its list). */
-export const RESTORE_PERMISSION: Readonly<Record<TrashKind, string>> = {
-  companies: 'companies:trash',
-  places: 'places:trash',
-  users: 'users:trash',
-  products: 'products:update',
-  contacts: 'contacts:write',
-  groups: 'groups:trash',
+/** Permissions to restore the items of a kind, any of them (the same as the `trash` action of its list). */
+export const RESTORE_PERMISSION: Readonly<Record<TrashKind, readonly string[]>> = {
+  companies: ['companies:trash'],
+  places: ['places:trash'],
+  users: ['users:trash'],
+  products: ['products:update'],
+  contacts: ['contacts:write'],
+  images: ['products:update', 'companies:update'],
+  groups: ['groups:trash'],
 };
 
-/** Permission to delete the items of a group kind for good (groups are never deleted). */
-export const DELETE_PERMISSION: Readonly<Record<GroupTrashKind, string>> = {
-  companies: 'companies:delete',
-  places: 'places:delete',
-  users: 'users:delete',
-  products: 'products:update',
-  contacts: 'contacts:write',
+/** Permissions to delete the items of a group kind for good, any of them (groups are never deleted). */
+export const DELETE_PERMISSION: Readonly<Record<GroupTrashKind, readonly string[]>> = {
+  companies: ['companies:delete'],
+  places: ['places:delete'],
+  users: ['users:delete'],
+  products: ['products:update'],
+  contacts: ['contacts:write'],
+  images: ['media:delete'],
 };
 
 /** Permission to empty the trash of a kind (platform administrators only). */
@@ -59,10 +67,13 @@ export const MAX_BULK_IDS = 100;
 
 /**
  * Most items of a kind a deletion for good takes in one call, when it is fewer than
- * {@link MAX_BULK_IDS}: the server checks what still refers to a contact one at a time, so it takes
- * at most ten.
+ * {@link MAX_BULK_IDS}: the server checks what still refers to a contact or an image one at a time,
+ * so it takes at most ten.
  */
-export const MAX_DELETE_IDS: Readonly<Partial<Record<GroupTrashKind, number>>> = { contacts: 10 };
+export const MAX_DELETE_IDS: Readonly<Partial<Record<GroupTrashKind, number>>> = {
+  contacts: 10,
+  images: 10,
+};
 
 /** What happened to an item of a bulk call. */
 export type TrashOutcome = 'restored' | 'deleted' | 'skipped';
@@ -114,10 +125,18 @@ export type TrashedGroup = GroupListItem & Trashed;
 export type TrashedProduct = ProductRow;
 /** A trashed contact (of any kind) as the list returns it with `trashed=true`. */
 export type TrashedContact = ContactRow;
+/** A trashed image of the media library as its list returns it with `trashed=true`. */
+export type TrashedImage = MediaImage;
 
 /** A row of any tab. */
 export type TrashRow =
-  TrashedCompany | TrashedPlace | TrashedUser | TrashedProduct | TrashedContact | TrashedGroup;
+  | TrashedCompany
+  | TrashedPlace
+  | TrashedUser
+  | TrashedProduct
+  | TrashedContact
+  | TrashedImage
+  | TrashedGroup;
 
 /** The totals a bulk operation reports to the user. */
 export interface TrashSummary {
@@ -172,6 +191,8 @@ export function trashRowRoute(kind: TrashKind, groupId: string, row: TrashRow): 
       return productRoute(groupId, (row as TrashedProduct).family, row.id);
     case 'contacts':
       return contactRoute(groupId, row.id);
+    case 'images':
+      return mediaRoute(groupId, row.id);
     case 'groups':
       return ['/groups', row.id, 'settings'];
   }

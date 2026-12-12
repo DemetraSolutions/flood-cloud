@@ -11,6 +11,7 @@ import { fakeMovementDetail, fakeMovementLine, fakeSetup } from '../../../testin
 import { AppConfig } from '../../core/config/app-config';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { ReferenceApi } from '../../core/reference/reference-api';
+import { ToastService } from '../../shared/ui/toast/toast.service';
 import { MovementsPrint } from './movements-print';
 import { StockApi } from './stock-api';
 import { PagePrinter } from './page-printer';
@@ -74,7 +75,7 @@ async function render(url = '', options: Options = {}) {
     await view();
   };
   const button = (text: string) => [...root.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === text)!;
-  const instance = () => harness.routeDebugElement!.componentInstance as { downloadCsv(): Promise<void>; loadMore(): Promise<void> };
+  const instance = () => harness.routeDebugElement!.componentInstance as { loadMore(): Promise<void> };
   const filters = () => harness.routeDebugElement!.query(By.directive(PrintFilters)).componentInstance as PrintFilters;
   return { harness, root, router, view, answer, listRead, params, button, instance, filters, lookup, lookupNames, print, currencies };
 }
@@ -92,7 +93,7 @@ describe('MovementsPrint', () => {
       await view();
       backend().expectNone((r) => r.url === LINES);
       expect(root.textContent).toContain('WAREHOUSE.PRINT.CHOOSE_PERIOD');
-      expect(button('WAREHOUSE.STOCK.DOWNLOAD_CSV').disabled).toBe(true);
+      expect(button('SHARED.EXPORT.LABEL').disabled).toBe(true);
       expect(button('WAREHOUSE.STOCK.PRINT').disabled).toBe(true);
     });
 
@@ -107,12 +108,11 @@ describe('MovementsPrint', () => {
       expect(root.querySelector('.movement')).toBeNull();
     });
 
-    it('does nothing when the CSV or more movements are asked for without a valid period', async () => {
-      const { view, instance } = await render();
+    it('has the export disabled and reads no more movements without a valid period', async () => {
+      const { view, instance, button } = await render();
       await view();
-      await instance().downloadCsv();
+      expect(button('SHARED.EXPORT.LABEL').disabled).toBe(true);
       await instance().loadMore();
-      backend().expectNone((r) => r.url === `${LINES}.csv`);
       backend().expectNone((r) => r.url === LINES);
     });
   });
@@ -399,7 +399,9 @@ describe('MovementsPrint', () => {
       const saved = spyOnDownloads();
       const { answer, button, view } = await render(`${PERIOD}&type=L`);
       await answer([fakeMovementDetail()], 'c1');
-      button('WAREHOUSE.STOCK.DOWNLOAD_CSV').click();
+      button('SHARED.EXPORT.LABEL').click();
+      await view();
+      button('SHARED.EXPORT.CSV').click();
       await view();
       const request = backend().expectOne((r) => r.url === `${LINES}.csv`);
       expect(request.request.params.keys().sort()).toEqual(['dateFrom', 'dateTo', 'type']);
@@ -410,20 +412,39 @@ describe('MovementsPrint', () => {
 
     it('uses a name of its own when the server proposes none, and says why a CSV failed', async () => {
       const saved = spyOnDownloads();
-      const { answer, button, view, root } = await render(PERIOD);
+      const { answer, button, view } = await render(PERIOD);
       await answer([]);
-      button('WAREHOUSE.STOCK.DOWNLOAD_CSV').click();
+      button('SHARED.EXPORT.LABEL').click();
+      await view();
+      button('SHARED.EXPORT.CSV').click();
       await view();
       backend().expectOne((r) => r.url === `${LINES}.csv`).flush(new Blob(['a']));
       await view();
       expect(saved.names).toEqual(['warehouse_movements.csv']);
-      button('WAREHOUSE.STOCK.DOWNLOAD_CSV').click();
+      button('SHARED.EXPORT.LABEL').click();
+      await view();
+      button('SHARED.EXPORT.CSV').click();
       await view();
       backend()
         .expectOne((r) => r.url === `${LINES}.csv`)
         .flush(new Blob([JSON.stringify(errorBody('PAYLOAD_TOO_LARGE'))], { type: 'application/json' }), { status: 413, statusText: 'x' });
       await view();
-      expect(root.querySelector('p.failure[role="alert"]')?.textContent).toBe('DOCUMENTS.DOWNLOAD.TOO_LARGE');
+      expect(TestBed.inject(ToastService).toasts().map((toast) => toast.message)).toEqual(['SHARED.EXPORT.TOO_MANY_ROWS']);
+    });
+
+    it('downloads the Excel from the twin route', async () => {
+      const saved = spyOnDownloads();
+      const { answer, button, view } = await render(PERIOD);
+      await answer([]);
+      button('SHARED.EXPORT.LABEL').click();
+      await view();
+      button('SHARED.EXPORT.XLSX').click();
+      await view();
+      const request = backend().expectOne((r) => r.url === `${LINES}.xlsx`);
+      expect(request.request.params.keys().sort()).toEqual(['dateFrom', 'dateTo']);
+      request.flush(new Blob(['a']));
+      await view();
+      expect(saved.names).toEqual(['warehouse_movements.xlsx']);
     });
 
     it('opens the print dialog of the browser', async () => {

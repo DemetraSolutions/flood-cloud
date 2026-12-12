@@ -154,6 +154,18 @@
               {{ 'USERS.ACTION.DELETE' | t }}
             </button>
           } @else {
+            @if (copyLink(row); as link) {
+              <a
+                *fcCan="'users:create'"
+                fc-button
+                variant="ghost"
+                [attr.aria-label]="rowLabel('USERS.ACTION.DUPLICATE_LABEL', row)"
+                [routerLink]="link.commands"
+                [queryParams]="link.queryParams"
+              >
+                {{ 'USERS.ACTION.DUPLICATE' | t }}
+              </a>
+            }
             <button
               *fcCan="'users:update'"
               fc-button

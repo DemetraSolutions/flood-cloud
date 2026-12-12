@@ -5,9 +5,21 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { API, backend, errorBody, provideApiTesting, settle } from '../../../testing/api';
 import { COMPANY, COUNTRIES, ETAG, GROUP, fakeCompany } from '../../../testing/companies';
 import { emulateNativeDialog } from '../../../testing/dialog';
+import {
+  dialogButton,
+  dialogText,
+  manyIds,
+  pageButton,
+  rowBoxes,
+  selectAllBox,
+  selectedText,
+  setChecked,
+  toastMessages,
+} from '../../../testing/bulk-page';
 import { signIn } from '../../../testing/session';
 import { AppConfig } from '../../core/config/app-config';
 import { GroupContext } from '../../core/groups/group-context';
+import { formatDate } from '../../core/i18n/format';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { Profile } from '../../core/session/session.types';
 import { CompaniesList } from './companies-list';
@@ -32,6 +44,7 @@ const ONE: CompanyListItem = {
   country: 'IT',
   status: 'active',
   trashed: false,
+  expirationDate: '2027-03-15T00:00:00.000Z',
 };
 const TWO: CompanyListItem = {
   id: '665f1c2e9b1d4a0012ab34b9',
@@ -42,6 +55,7 @@ const TWO: CompanyListItem = {
   country: null,
   status: 'disabled',
   trashed: false,
+  expirationDate: null,
 };
 const TRASHED: CompanyListItem = {
   ...ONE,
@@ -103,7 +117,7 @@ async function render(
   };
   const rows = () => [...root.querySelectorAll('tbody tr')];
   const cells = (index: number) =>
-    [...rows()[index].querySelectorAll('th, td')].map((c) => c.textContent?.trim()).slice(0, 6);
+    [...rows()[index].querySelectorAll('th, td')].map((c) => c.textContent?.trim()).slice(0, 8);
   const field = (label: string) =>
     root.querySelector<HTMLInputElement | HTMLSelectElement>(
       `#${([...root.querySelectorAll('label')].find((l) => l.textContent?.trim() === label) as HTMLLabelElement).htmlFor}`,
@@ -157,16 +171,20 @@ describe('CompaniesList', () => {
       await countries();
       await flush([ONE, TWO, TRASHED]);
       expect(root.querySelector('h1')?.textContent).toBe('COMPANIES.TITLE');
+      const expiration = formatDate(ONE.expirationDate!, TestBed.inject(I18nService).locale());
       expect(cells(0)).toEqual([
+        '',
         'Alfa Srl',
         '01114601006',
         'Milano',
         'MI',
         'IT',
+        expiration,
         'COMPANIES.STATUS.ACTIVE',
       ]);
-      expect(cells(1)).toEqual(['Beta Srl', '', '', '', '', 'COMPANIES.STATUS.DISABLED']);
-      expect(cells(2)[5]).toBe('COMPANIES.STATUS.TRASHED');
+      // No expiration date (`null` or missing) is an empty cell.
+      expect(cells(1)).toEqual(['', 'Beta Srl', '', '', '', '', '', 'COMPANIES.STATUS.DISABLED']);
+      expect(cells(2)[7]).toBe('COMPANIES.STATUS.TRASHED');
       expect(root.querySelector('tbody a')?.getAttribute('href')).toBe(
         `/groups/${GROUP}/companies/${COMPANY}`,
       );
@@ -324,6 +342,31 @@ describe('CompaniesList', () => {
       await view();
     });
 
+    it.each([
+      ['COMPANIES.COLUMN.VAT_NUMBER', 'vatNumber'],
+      ['COMPANIES.COLUMN.CITY', 'city'],
+      ['COMPANIES.COLUMN.EXPIRATION', 'expirationDate'],
+    ])('sorts by the column %s, descending on the second click, from the first page', async (name, sort) => {
+      const { flush, countries, root, search, request, view } = await render(`/groups/${GROUP}/companies?cursor=c1`);
+      await countries();
+      await flush([ONE]);
+      const header = () =>
+        [...root.querySelectorAll<HTMLButtonElement>('th button.sort')].find((b) => b.textContent?.includes(name))!;
+      header().click();
+      await view();
+      expect(search().get('sort')).toBe(sort);
+      expect(search().has('cursor')).toBe(false);
+      const first = request();
+      expect(first.request.params.get('sort')).toBe(sort);
+      first.flush(page([ONE]));
+      await view();
+      header().click();
+      await view();
+      expect(search().get('sort')).toBe(`-${sort}`);
+      request().flush(page([ONE]));
+      await view();
+    });
+
     it('sorts, changes the page size and pages with the cursor', async () => {
       const { flush, countries, root, search, request, view } = await render();
       await countries();
@@ -464,6 +507,131 @@ describe('CompaniesList', () => {
       await view();
       request().flush(page([]));
       await view();
+    });
+  });
+
+  describe('bulk trash', () => {
+    const TRASH = `${LIST}/trash`;
+
+    it('offers a box per active company, none on a company in the trash, and select all', async () => {
+      const { flush, countries, root, view } = await render();
+      await countries();
+      await flush([ONE, TWO, TRASHED]);
+      expect(rowBoxes(root)).toHaveLength(2);
+      expect(selectAllBox(root)).not.toBeNull();
+      expect(selectedText(root)).toBeUndefined();
+      expect(pageButton(root, 'COMPANIES.BULK.TRASH.LABEL')).toBeUndefined();
+      setChecked(rowBoxes(root)[0]);
+      await view();
+      expect(selectedText(root)).toBe('BULK.SELECTED {"count":1}');
+      expect(pageButton(root, 'COMPANIES.BULK.TRASH.LABEL')).toBeDefined();
+      expect(rowBoxes(root)[0].getAttribute('aria-label')).toBe(
+        'COMPANIES.SELECT_ROW {"name":"Alfa Srl"}',
+      );
+      setChecked(rowBoxes(root)[0], false);
+      await view();
+      expect(selectedText(root)).toBeUndefined();
+      setChecked(selectAllBox(root)!);
+      await view();
+      expect(rowBoxes(root).map((box) => box.checked)).toEqual([true, true]);
+      setChecked(selectAllBox(root)!, false);
+      await view();
+      expect(rowBoxes(root).map((box) => box.checked)).toEqual([false, false]);
+    });
+
+    it('offers no selection without the permission to trash', async () => {
+      const { flush, countries, root } = await render(undefined, {
+        permissions: ['companies:read', 'companies:delete'],
+      });
+      await countries();
+      await flush([ONE]);
+      expect(rowBoxes(root)).toHaveLength(0);
+      expect(root.querySelector('fc-bulk-bar')?.children.length ?? 0).toBe(0);
+      expect(root.querySelector('thead input')).toBeNull();
+    });
+
+    it('offers no selection on the trash', async () => {
+      const { flush, countries, root } = await render(`/groups/${GROUP}/companies?trashed=true`);
+      await countries();
+      await flush([TRASHED]);
+      expect(rowBoxes(root)).toHaveLength(0);
+      expect(selectAllBox(root)).toBeNull();
+    });
+
+    it('confirms, trashes the selected companies, summarises what it skipped and reloads', async () => {
+      const { flush, countries, root, view, request } = await render();
+      await countries();
+      await flush([ONE, TWO]);
+      setChecked(selectAllBox(root)!);
+      await view();
+      pageButton(root, 'COMPANIES.BULK.TRASH.LABEL')!.click();
+      await view();
+      expect(dialogText(root)).toContain('COMPANIES.BULK.TRASH.CONFIRM {"count":2}');
+      expect(dialogText(root)).toContain('COMPANIES.BULK.TRASH.NOTE');
+      expect(dialogText(root)).not.toContain('BULK.BLOCKS');
+      dialogButton(root, 'COMPANIES.BULK.TRASH.LABEL')!.click();
+      await settle();
+      const post = backend().expectOne(TRASH);
+      expect(post.request.method).toBe('POST');
+      expect(post.request.body).toEqual({ ids: [ONE.id, TWO.id] });
+      post.flush({
+        data: {
+          results: [
+            { id: ONE.id, outcome: 'trashed' },
+            { id: TWO.id, outcome: 'skipped', issue: 'alreadyTrashed' },
+          ],
+        },
+      });
+      await view();
+      expect(dialogText(root)).toContain('BULK.SUMMARY.SKIPPED {"count":1}');
+      expect(dialogText(root)).toContain('BULK.ISSUE.ALREADY_TRASHED');
+      expect(dialogText(root)).toContain('Beta Srl');
+      request().flush(page([TWO]));
+      await view();
+      // The selection starts again from nothing after the reload.
+      expect(selectedText(root)).toBeUndefined();
+      expect(rowBoxes(root).map((box) => box.checked)).toEqual([false]);
+    });
+
+    it('shows a toast when everything was trashed, and sends the selection in blocks of 100', async () => {
+      const ids = manyIds(101);
+      const many = ids.map((id, index) => ({ ...ONE, id, name: `Company ${index}` }));
+      const { flush, countries, root, view, request } = await render();
+      await countries();
+      await flush(many);
+      setChecked(selectAllBox(root)!);
+      await view();
+      pageButton(root, 'COMPANIES.BULK.TRASH.LABEL')!.click();
+      await view();
+      expect(dialogText(root)).toContain('BULK.BLOCKS {"count":101,"blocks":2,"limit":100}');
+      dialogButton(root, 'COMPANIES.BULK.TRASH.LABEL')!.click();
+      await settle();
+      const first = backend().expectOne(TRASH);
+      expect(first.request.body.ids).toEqual(ids.slice(0, 100));
+      first.flush({ data: { results: ids.slice(0, 100).map((id) => ({ id, outcome: 'trashed' })) } });
+      await settle();
+      const second = backend().expectOne(TRASH);
+      expect(second.request.body.ids).toEqual(ids.slice(100));
+      second.flush({ data: { results: [{ id: ids[100], outcome: 'trashed' }] } });
+      await view();
+      expect(toastMessages()).toEqual(['COMPANIES.BULK.TRASH.DONE {"count":101}']);
+      expect(root.querySelector('dialog[open]')).toBeNull();
+      request().flush(page([]));
+      await view();
+    });
+
+    it('cancels the confirmation without calling the server', async () => {
+      const { flush, countries, root, view } = await render();
+      await countries();
+      await flush([ONE]);
+      setChecked(rowBoxes(root)[0]);
+      await view();
+      pageButton(root, 'COMPANIES.BULK.TRASH.LABEL')!.click();
+      await view();
+      dialogButton(root, 'COMMON.CANCEL')!.click();
+      await view();
+      expect(root.querySelector('dialog[open]')).toBeNull();
+      expect(selectedText(root)).toBe('BULK.SELECTED {"count":1}');
     });
   });
 

@@ -1,0 +1,41 @@
+:host {
+  display: block;
+}
+
+fc-calendar-toolbar {
+  margin-block: var(--space-4);
+}
+
+.view {
+  margin-block-start: var(--space-3);
+}
+
+.warning {
+  margin: var(--space-3) 0 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-warning);
+  border-radius: var(--radius-md);
+  background: var(--color-warning-soft);
+  color: var(--color-on-warning-soft);
+}
+
+.note {
+  margin: var(--space-2) 0 0;
+  color: var(--color-text-muted);
+}
+
+.print-only {
+  display: none;
+  margin: 0 0 var(--space-3);
+  font-weight: var(--font-weight-bold);
+}
+
+@media print {
+  .print-only {
+    display: block;
+  }
+
+  fc-calendar-toolbar {
+    display: none;
+  }
+}

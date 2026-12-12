@@ -9,6 +9,7 @@ import type { TestDatabases } from '../helpers/mongo.ts';
 import { PRICE_LIST, SLOT } from '../helpers/place-fixtures.ts';
 import { startPlacesWorld } from '../helpers/places.ts';
 import type { PlacesWorld } from '../helpers/places.ts';
+import { expectedIds, walkIds } from '../helpers/sort-order.ts';
 import { TEST_VERSION_KEY } from '../helpers/version-key.ts';
 
 let ctx: TestDatabases;
@@ -135,7 +136,7 @@ describe('GET /v1/groups/{groupId}/places', () => {
     }
     assert.deepEqual(names(await call(world.office.cluster.dealerA, 'GET', world.placePath(1))), ['place-003', 'place-004']);
     assert.equal((await world.office.call('GET', world.placePath(0), undefined)).status, 401);
-    for (const query of ['?status=on', '?plan=a%20b', '?country=it', '?sort=city', '?companyId=nope', '?unknown=1', '?limit=0']) {
+    for (const query of ['?status=on', '?plan=a%20b', '?country=it', '?sort=name,city', '?sort=insertDate', '?companyId=nope', '?unknown=1', '?limit=0']) {
       assert.equal(failure(await call(sa(), 'GET', world.placePath(0, query))).status, 422, query);
     }
   });
@@ -214,5 +215,45 @@ describe('GET /v1/groups/{groupId}/places/{placeId}', () => {
     }
     assert.equal(failure(await call(sa(), 'GET', world.placePath(0, '/not-an-id'))).status, 422);
     assert.equal((await world.office.call('GET', world.placePath(0, `/${hex(P(100))}`), undefined)).status, 401);
+  });
+});
+
+describe('GET /v1/groups/{groupId}/places: the sorts by city and plan', () => {
+  it('sorts by city and plan, with ties, missing and irregular values, and pages without gaps or repeats', async () => {
+    await world.seedPlace(0, 300, 1, { name: 'Tie One', city: 'Milano', plan: 'advanced' });
+    await world.seedPlace(0, 301, 2, { name: 'Tie Two', city: 'Milano', plan: 'advanced' });
+    await world.seedPlace(0, 302, 1, { name: 'Empty', city: '', plan: '' });
+    try {
+      const listed = (await call(sa(), 'GET', world.placePath(0, '?limit=200'))).body.data.map((item: { id: string }) => item.id);
+      const stored = (await ctx.databases.common().collection('places').find({ groupId: world.group(0).groupId }).toArray()).filter((document) => listed.includes(hex(document['_id'] as ObjectId)));
+      assert.ok(stored.length >= 9);
+      for (const [name, field] of [['city', 'city'], ['plan', 'plan']] as const) {
+        for (const descending of [false, true]) {
+          const sort = `${descending ? '-' : ''}${name}`;
+          const expected = expectedIds(stored, field, 'string', descending);
+          for (const limit of [1, 2, 200]) {
+            const walked = await walkIds(async (cursorQuery) => {
+              const reply = await call(sa(), 'GET', world.placePath(0, `?sort=${sort}&limit=${String(limit)}${cursorQuery}`));
+              assert.equal(reply.status, 200, JSON.stringify(reply.body));
+              return { ids: reply.body.data.map((item: { id: string }) => item.id), next: reply.body.page.next };
+            });
+            assert.deepEqual(walked.ids, expected, `${sort}/${String(limit)}`);
+          }
+        }
+      }
+      // A cursor made for one sort is refused by the others, and the perimeter stays the one of the role.
+      const first = await call(sa(), 'GET', world.placePath(0, '?sort=city&limit=1'));
+      for (const other of ['plan', '-city', 'name', 'expirationDate']) {
+        assert.deepEqual(failure(await call(sa(), 'GET', world.placePath(0, `?sort=${other}&cursor=${first.body.page.next as string}`))), { status: 422, code: 'VALIDATION_ERROR', details: [{ field: 'cursor', issue: 'format' }] }, other);
+      }
+      const own = await call(world.group(0).ca, 'GET', world.placePath(0, '?sort=-plan'));
+      assert.equal(own.status, 200);
+      assert.ok(!names(own).includes('Tie Two'));
+    } finally {
+      for (const n of [300, 301, 302]) {
+        await ctx.databases.group(world.group(0).groupId, 'cluster0').collection('places').deleteOne({ _id: P(n) });
+        await ctx.databases.common().collection('places').deleteOne({ _id: P(n) });
+      }
+    }
   });
 });

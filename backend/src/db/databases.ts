@@ -5,7 +5,7 @@ import type { ClusterClients, ClusterRegistry } from './clusters.ts';
 import { QUEUE_DOCUMENTS_OWNED_FIELDS } from './collections.ts';
 import { withdrawFilter } from './queue-record-rules.ts';
 import type { QueueWithdrawMode } from './queue-record-rules.ts';
-import { commonDatabaseName, groupDatabaseName, parseGroupDatabaseName, queueDatabaseName } from './names.ts';
+import { commonDatabaseName, fliteDatabaseName, groupDatabaseName, parseGroupDatabaseName, queueDatabaseName } from './names.ts';
 import type { DatabaseNameContext } from './names.ts';
 
 /** Escapes a string for literal use inside a regular expression. */
@@ -23,7 +23,7 @@ const ADMIN_MAX_TIME_MS = 30_000;
 export const TRANSACTION_OPTIONS = { readConcern: { level: 'snapshot' }, writeConcern: { w: 'majority' } } as const;
 
 /**
- * Environment guard: accepts only `^<prefix><appEnv>_(common|queue|<24 hex>)$`, at most 63 bytes long.
+ * Environment guard: accepts only `^<prefix><appEnv>_(common|queue|flite_common|<24 hex>)$`, at most 63 bytes long.
  * It keeps `production_*` databases out of reach when `APP_ENV=development` and vice versa.
  *
  * @param name Database name to check.
@@ -31,7 +31,7 @@ export const TRANSACTION_OPTIONS = { readConcern: { level: 'snapshot' }, writeCo
  * @throws {Error} If the name does not belong to this environment (the message never contains the URI).
  */
 export function assertAllowedDatabaseName(name: string, context: DatabaseNameContext): void {
-  const allowed = new RegExp(`^${escapeRegExp(context.prefix)}${escapeRegExp(context.appEnv)}_(common|queue|[0-9a-f]{24})$`);
+  const allowed = new RegExp(`^${escapeRegExp(context.prefix)}${escapeRegExp(context.appEnv)}_(common|queue|flite_common|[0-9a-f]{24})$`);
   if (!allowed.test(name) || Buffer.byteLength(name) > MAX_DATABASE_NAME_BYTES) {
     throw new Error(`Database "${name}" is not allowed in environment "${context.appEnv}"`);
   }
@@ -161,6 +161,10 @@ export interface Databases {
    * The legacy send queue database (`<prefix><appEnv>_queue`, on the common cluster) through the analytics connection: reads only. Only the error documents repository may call it; the one write this backend makes there is {@link Databases.queueInbox}.
    */
   queue(): ReadOnlyDb;
+  /**
+   * The database of the fLite accounts (`<prefix><appEnv>_flite_common`, on the common cluster): the fLite app and its legacy server share it. Only the fLite module and the billing of the dealers may call it.
+   */
+  flite(): Db;
   /**
    * The way to hand a record to the legacy send queue (`<prefix><appEnv>_queue`, on the common cluster): the single write this backend makes there. Only the sales module (the invoice of a sale) may call it; the consumer of the queue is the e-invoicing worker.
    */
@@ -299,6 +303,7 @@ export function createDatabases(registry: ClusterRegistry, context: DatabaseName
     common: () => open(clientsOf(registry.commonCluster).main, commonName),
     group: (groupId, clusterId) => open(clientsOf(clusterId, groupId).main, groupDatabaseName(context, groupId)),
     analyticsCommon: () => readOnly(open(clientsOf(registry.commonCluster).analytics, commonName)),
+    flite: () => open(clientsOf(registry.commonCluster).main, fliteDatabaseName(context)),
     queue: () => readOnly(open(clientsOf(registry.commonCluster).analytics, queueDatabaseName(context))),
     queueInbox: () => ({
       enqueue: async (record) => {

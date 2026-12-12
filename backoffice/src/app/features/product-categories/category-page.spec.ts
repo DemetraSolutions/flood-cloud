@@ -326,10 +326,9 @@ describe('CategoryPage: a new category', () => {
     expect(error(descriptionLabel('it'))).toBe('FORM.ISSUE.MAX_LENGTH');
   });
 
-  it('asks the stores of a company administrator, and only from there, and cannot upload an image', async () => {
+  it('asks the stores of a company administrator, and only from there, ', async () => {
     const { el, type, submit, error, visible, view, tab, slots } = await renderCategory(NEW, { profile: { role: 'CA' } });
     expect(el().querySelector('#category-panel-availability [role=note]')?.textContent).toContain('PRODUCT_CATEGORIES.AVAILABILITY.RESTRICTED');
-    expect(slots().map((s) => s.canUpload())).toEqual([false, false]);
     await type(nameLabel('it'), 'A');
     await submit();
     expect(visible()).toEqual(['category-panel-availability']);
@@ -353,7 +352,6 @@ describe('CategoryPage: a new category', () => {
     const sa = await renderCategory(NEW);
     expect(sa.el().querySelector('#category-panel-availability .note')?.textContent).toContain('PRODUCT_CATEGORIES.AVAILABILITY.HINT');
     expect(sa.el().querySelector('#category-panel-availability [role=note]')).toBeNull();
-    expect(sa.slots().map((s) => s.canUpload())).toEqual([true, true]);
   });
 
   it('shows the quick colors and each one sets the background', async () => {

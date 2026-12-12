@@ -96,7 +96,7 @@ La voce **Tabacchi e giochi** raccoglie le **Impostazioni tabacchi - giochi - mo
 ## Stampa e layout
 <!-- entries: place-settings-print -->
 
-La voce **Stampa e layout** configura le stampe di **Scontrino**, **Preconto** e **Comanda** (preconto e comanda solo se il gruppo usa il servizio al tavolo). Per ogni stampa trovi sezioni come **Generale**, **Layout**, **Titoli e testi** e le grandezze dei caratteri.
+La voce **Stampa e layout** configura le stampe di **Scontrino**, **Preconto** e **Comanda** (preconto e comanda solo se il gruppo usa il servizio al tavolo). Per ogni stampa trovi sezioni come **Generale**, **Layout**, **Titoli e testi** e le grandezze dei caratteri; nella comanda c'è anche la **Grandezza font note** (da 1 × 1 a 3 × 3, in origine 1 × 1).
 
 Con **Esporta in JSON** salvi la configurazione di stampa in un file.
 
@@ -108,12 +108,12 @@ Con **Importa da JSON** carichi una configurazione salvata in un file, per esemp
 ## Impostazioni pagamenti
 <!-- entries: place-settings-payments -->
 
-La voce **Impostazioni pagamenti** contiene il tipo di pagamento predefinito e l'elenco dei **Tipi di pagamento** che la cassa offre, ognuno con il **Nome**, la categoria (**Contanti**, **Elettronico**, **Assegno** o **Buoni**) e la **Modalità di pagamento della fattura elettronica**.
+La voce **Impostazioni pagamenti** contiene il tipo di pagamento predefinito e l'elenco dei **Tipi di pagamento** che la cassa offre, ognuno con il **Nome**, la categoria (**Contanti**, **Elettronico**, **Assegno** o **Buoni**), l'interruttore **Pagamento specifico** e la **Modalità di pagamento della fattura elettronica**. L'interruttore **Pagamento prepagata automatico se disponibile** (spento in origine) accanto a **Prepagata** fa applicare il pagamento con la prepagata in automatico quando è disponibile.
 
 ### Aggiungere un tipo di pagamento
 <!-- entries: places-update -->
 
-Aggiungine uno con **Aggiungi un tipo di pagamento**: scrivi il **Nome** (obbligatorio, massimo 100 caratteri), scegli la categoria e la **Modalità di pagamento della fattura elettronica**.
+Aggiungine uno con **Aggiungi un tipo di pagamento**: scrivi il **Nome** (obbligatorio, massimo 100 caratteri), scegli la categoria, attiva se serve **Pagamento specifico** (spento per un tipo nuovo) e scegli la **Modalità di pagamento della fattura elettronica**.
 
 > [!TIP]
 > Un tipo di pagamento già usato nelle vendite mantiene il proprio identificativo anche se ne cambi il nome: le vendite passate restano collegate.

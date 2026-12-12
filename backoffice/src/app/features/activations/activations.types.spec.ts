@@ -8,14 +8,19 @@ import {
   currentMonth,
   FeeItem,
   flagText,
+  fliteNote,
+  fliteSectionCents,
   formatCents,
   groupLines,
+  isFlite,
   isMonth,
   isSection,
   itemText,
   monthLabel,
   monthName,
   previousMonth,
+  productText,
+  WARNING_FLAGS,
   StatementLine,
   yearOf,
 } from './activations.types';
@@ -105,6 +110,37 @@ describe('texts', () => {
     expect(flagText(t, 'constructor')).toBe('constructor');
   });
 
+  it('names the fLite flags and asks to check them', () => {
+    expect(flagText(t, 'fliteDisabled')).toBe('ACTIVATIONS.FLAG.FLITE_DISABLED');
+    expect(flagText(t, 'fliteExpired')).toBe('ACTIVATIONS.FLAG.FLITE_EXPIRED');
+    expect(WARNING_FLAGS.has('fliteDisabled')).toBe(true);
+    expect(WARNING_FLAGS.has('fliteExpired')).toBe(true);
+  });
+
+  it('names the product of a line; a line with no product is a place of Flood Cloud', () => {
+    expect(productText(t, { product: 'flite' })).toBe('ACTIVATIONS.PRODUCT.FLITE');
+    expect(productText(t, { product: 'cloud' })).toBe('ACTIVATIONS.PRODUCT.CLOUD');
+    expect(productText(t, {})).toBe('ACTIVATIONS.PRODUCT.CLOUD');
+    expect(isFlite({ product: 'flite' })).toBe(true);
+    expect(isFlite({})).toBe(false);
+  });
+
+  it('writes the note of the fLite accounts, nothing when there are none', () => {
+    expect(fliteNote(t, 'it', { accounts: 2 }, 1400)).toBe(
+      'ACTIVATIONS.FLITE.NOTE {"count":2,"amount":"14,00\u00a0€"}',
+    );
+    expect(fliteNote(t, 'it', { accounts: 1 }, 100, 'K')).toContain('K {"count":1');
+    expect(fliteNote(t, 'it', { accounts: 0 }, 0)).toBeNull();
+    expect(fliteNote(t, 'it', undefined, 0)).toBeNull();
+  });
+
+  it('takes the invoice or the instalment of the fLite share', () => {
+    expect(fliteSectionCents({ accounts: 1, monthlyCents: 1000, amountCents: 7000 })).toBe(7000);
+    expect(fliteSectionCents({ accounts: 1, annualCents: 12000, instalmentCents: 1000 })).toBe(
+      1000,
+    );
+  });
+
   it('names the items of a fee', () => {
     expect(itemText(t, item('plan:basic'))).toBe('ACTIVATIONS.ITEM.PLAN {"plan":"basic"}');
     expect(itemText(t, item('extraDesk'))).toBe('PRICE_SERVICE.EXTRA_DESK');
@@ -112,6 +148,7 @@ describe('texts', () => {
     expect(itemText(t, item('plan:'))).toBe('ACTIVATIONS.ITEM.NO_PLAN');
     expect(itemText(t, item('kiosk'))).toBe('PRICE_SERVICE.KIOSK');
     expect(itemText(t, item('api'))).toBe('PRICE_SERVICE.API');
+    expect(itemText(t, item('fliteAccount'))).toBe('PRICE_SERVICE.FLITE_ACCOUNT');
     expect(itemText(t, item('somethingNew'))).toBe('somethingNew');
   });
 
@@ -137,6 +174,7 @@ describe('groupLines', () => {
       amountCents: 14000,
       flags: [],
       projection12Cents: 24000,
+      product: 'cloud',
     };
   }
 

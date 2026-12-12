@@ -3,7 +3,7 @@ id: raccolte-punti
 title: Raccolte punti
 order: 55
 parent: carte-fedelta
-entries: [points-collections, points-collections-new]
+entries: [points-collections, points-collections-new, points-collections-duplicate]
 ---
 
 Una **raccolta punti** stabilisce come i clienti guadagnano punti con le carte fedeltà: quanto denaro serve per un punto, da quale importo minimo si guadagna, in quale periodo vale la raccolta, quando i punti scadono e a quale catalogo premi si possono spendere. Trovi le raccolte nel menu **Fidelity**, alla voce **Raccolte punti**.
@@ -38,6 +38,11 @@ Puoi avere al massimo 50 raccolte.
 
 > [!TIP]
 > Per sospendere una raccolta senza perdere i punti già raccolti, togli la spunta da **Raccolta attiva** invece di eliminarla.
+
+## Duplicare una raccolta punti
+<!-- entries: points-collections-duplicate -->
+
+Dal menu **Azioni** della riga premi **Duplica**: la finestra di creazione si apre con i dati della raccolta (importo per punto, minimo, date, scadenza dei punti e catalogo premi) e il nome seguito da **(copia)**; la raccolta nasce attiva o no come l'originale. Controlla e premi **Salva**.
 
 ## Eliminare una raccolta punti
 <!-- entries: points-collections-new -->

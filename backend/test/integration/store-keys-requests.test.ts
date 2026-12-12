@@ -98,6 +98,7 @@ describe('the requests of a store key', () => {
       // The tools of the platform (steps T1, T2, T3) are not opened to a store key either; the import is refused before its body is read.
       ['GET', '/diagnostics/devices'],
       ['GET', '/diagnostics/devices.csv'],
+      ['GET', '/diagnostics/devices.xlsx'],
       ['GET', `/groups/${g}/email-templates`],
       ['POST', `/groups/${g}/email-templates`, { name: 'x' }],
       ['GET', `/groups/${g}/email-templates/${hex(own())}`],

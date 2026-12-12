@@ -2,6 +2,40 @@
   "APP": {
     "NAME": "Flood Cloud"
   },
+  "BULK": {
+    "SELECT_ALL": "Seleziona tutti",
+    "SELECTED": "{count} selezionati",
+    "MORE": "e altri {count}",
+    "BLOCKS": "Sono {count} elementi: l'azione parte in {blocks} richieste da {limit} al massimo, una dopo l'altra.",
+    "SUMMARY": {
+      "TITLE": "Esito dell'azione",
+      "SKIPPED": "Non eseguita su {count}. Restano come sono per questi motivi:",
+      "INTERRUPTED": "L'azione si è fermata prima della fine."
+    },
+    "ISSUE": {
+      "NOT_FOUND": "Non esiste più, è di un altro gruppo o non rientra nel tuo perimetro.",
+      "FORBIDDEN": "Il tuo ruolo non può agire su questo elemento.",
+      "ALREADY_TRASHED": "È già nel cestino.",
+      "CONFLICT": "È cambiato nel frattempo: riprova.",
+      "FISCAL": "È una fattura, una nota di credito o un altro documento fiscale: non si elimina.",
+      "PASSIVE": "È una fattura passiva: ha una sua eliminazione.",
+      "INVOICED": "È già stato fatturato: prima azzera lo stato «fatturato».",
+      "LOADED": "È un ordine a fornitore con la merce già caricata.",
+      "NOT_MANUAL": "Non è un movimento manuale (è di una vendita, di un documento o del vecchio sistema).",
+      "ALREADY_CANCELED": "È già annullato.",
+      "IMPOSSIBLE": "È uno storno, oppure lo storno non si può scrivere per intero.",
+      "REFERENCED": "È ancora in uso: prima togli i riferimenti.",
+      "NOT_ALLOWED": "È una fattura: non si azzera.",
+      "NOT_INVOICED": "Non risulta fatturata.",
+      "NOT_INVOICEABLE": "Non è uno scontrino né un addebito, oppure manca l'azienda.",
+      "CANCELED": "È annullata o resa.",
+      "ALREADY_INVOICED": "È già stata fatturata.",
+      "COLLECTED": "Non c'è nulla da riscuotere.",
+      "NO_CUSTOMER": "Non ha un cliente.",
+      "FAILED": "La fattura del suo gruppo non si è potuta fare: vedi il motivo nell'elenco delle fatture.",
+      "UNKNOWN": "Motivo non previsto ({issue})."
+    }
+  },
   "COMMON": {
     "RETRY": "Riprova",
     "CLOSE": "Chiudi",
@@ -19,7 +53,44 @@
     "COPIED": "Copiato",
     "COPY_FAILED": "Copia non riuscita"
   },
+  "BARCODE": {
+    "LABEL": "Codice a barre {value}",
+    "ERROR": {
+      "EMPTY": "Non c'è nessun codice da disegnare.",
+      "TOO_LONG": "Il codice è troppo lungo per un codice a barre: al massimo {max} caratteri.",
+      "UNSUPPORTED": "Il carattere «{character}» non si può scrivere in un codice a barre: usa solo lettere senza accento, cifre e simboli comuni."
+    }
+  },
+  "BARCODE_PRINT": {
+    "TITLE": {
+      "PRODUCT_CODE": "Stampa del codice a barre del prodotto",
+      "PRODUCT_LABEL": "Stampa del cartellino del prodotto",
+      "USER_CODE": "Stampa del codice a barre dell'utente"
+    },
+    "BACK": "Indietro",
+    "PRINT": "Stampa",
+    "LOAD_ERROR": "Impossibile leggere il prodotto",
+    "COPIES": "Numero di copie",
+    "COPIES_HINT": "Da {min} a {max}: ogni copia esce su una pagina della stampante.",
+    "COPIES_ERROR": "Scrivi un numero intero da {min} a {max}.",
+    "PRICE": "Prezzo da stampare",
+    "PRICE_OPTION": "{list} - {amount}",
+    "NO_PRICES": "Il prodotto non ha prezzi con IVA: aggiungine uno e salva per stampare il cartellino.",
+    "FORMAT": "Formato della carta: {width} × {height} mm. Nella finestra di stampa del browser scegli la stampante delle etichette e lascia i margini a «Nessuno».",
+    "PREVIEW": "Anteprima",
+    "PAGES": "Pagine da stampare: {count} (una per copia)."
+  },
   "SHARED": {
+    "EXPORT": {
+      "LABEL": "Esporta",
+      "MENU": "Formato dell'esportazione",
+      "CSV": "CSV",
+      "XLSX": "Excel (XLSX)",
+      "WORKING": "Esportazione in corso…",
+      "TOO_MANY_ROWS": "Troppe righe da esportare: restringi i filtri e riprova.",
+      "IN_PROGRESS": "Un'esportazione è già in corso o hai raggiunto il limite: riprova tra poco.",
+      "NOT_VALID": "I filtri scelti non permettono l'esportazione: controllali e riprova."
+    },
     "WIDGET_CARD": {
       "EXPORT_CSV": "Esporta CSV",
       "EMPTY": "Nessun dato da mostrare"
@@ -55,6 +126,7 @@
     "ACTIVITY_LOG": "Registro attività",
     "MANUAL": "Manuale",
     "DEALERS": "Dealer",
+    "FLITE": "Account fLite",
     "GROUPS": "Gruppi",
     "ACCOUNT": "Account",
     "ACCOUNT_GROUP": "Gruppo",
@@ -84,10 +156,12 @@
     "SECURITY": "Sicurezza",
     "E_INVOICING": "Fatturazione elettronica",
     "ACTIVATIONS": "Attivazioni",
+    "ACTIVATIONS_STATS": "Statistiche attivazioni",
     "PRICE_LIST": "Listino",
     "PRODUCT_DEPARTMENTS": "Reparti",
     "PRODUCT_BRANDS": "Marche",
     "PRODUCT_ATTRIBUTES": "Attributi",
+    "MEDIA": "Media",
     "PRODUCT_CATEGORIES": "Categorie",
     "PRODUCTS_LIST": "Prodotti",
     "SERVICES_LIST": "Servizi",
@@ -127,7 +201,8 @@
     "WAREHOUSE_MOVEMENTS_PRINT": "Stampa movimenti",
     "ROOMS_LOG": "Registro sale",
     "INTEGRATION_ORDERS": "Ordini delle integrazioni",
-    "TABLE_RESERVATIONS": "Prenotazioni tavoli"
+    "TABLE_RESERVATIONS": "Prenotazioni tavoli",
+    "CALENDAR": "Calendario"
   },
   "THEME": {
     "SYSTEM": "Automatico (segue il sistema)",
@@ -147,9 +222,76 @@
   },
   "HOME": {
     "TITLE": "Home",
-    "WELCOME": "Benvenuto nel backoffice di Flood Cloud."
+    "WELCOME": "Benvenuto nel backoffice di Flood Cloud.",
+    "COUNTERS": {
+      "TITLE": "Contatori",
+      "PLATFORM": "La piattaforma",
+      "PORTFOLIO": "I tuoi gruppi",
+      "GROUP": "Il tuo gruppo",
+      "GROUP_SUBTITLE": "Contatori del gruppo",
+      "EMPTY": "Nessun contatore da mostrare",
+      "GROUPS": "Gruppi",
+      "COMPANIES": "Aziende",
+      "PLACES": "Punti vendita",
+      "USERS": "Utenti",
+      "FLITE": "Account fLite",
+      "DEALERS": "Rivenditori",
+      "PRODUCTS": "Prodotti",
+      "CONTACTS": "Contatti",
+      "DEMO": "di cui {count} demo",
+      "OVER": "oltre {value}"
+    },
+    "CHANGE": {
+      "NONE": "Nessuna variazione",
+      "FROM_ZERO": "{value} (da zero)"
+    },
+    "ACTIVATIONS": {
+      "TITLE": "Andamento delle attivazioni",
+      "INTRO": "Punti vendita e account fLite attivati, con il canone mensile che portano.",
+      "INTRO_DEALER": "Sono le tue attivazioni: punti vendita e account fLite dei tuoi gruppi, con il canone mensile che portano.",
+      "GENERATED": "Dati calcolati il {date}",
+      "EMPTY": "Nessuna attivazione da mostrare",
+      "EMPTY_MESSAGE": "Non risultano attivazioni dall'inizio dello scorso anno.",
+      "CURRENT_MONTH": "Mese in corso",
+      "LAST_MONTH": "Mese scorso",
+      "CURRENT_YEAR": "Anno in corso",
+      "TO_DAY": "{period}, fino al {day}",
+      "TO_DATE": "{period}, fino al {date}",
+      "SAME_PERIOD": "stesso periodo di {period}",
+      "SAME_PERIOD_YEAR": "stesso periodo del {period}",
+      "COMPARED_WITH": "Variazione rispetto allo {reference}.",
+      "ACTIVATIONS": "Attivazioni",
+      "SPLIT": "{places} punti vendita, {flite} account fLite",
+      "FEE": "Canone mensile attivato",
+      "DAILY": "Attivazioni giorno per giorno",
+      "DAILY_NOTE": "Il mese in corso a confronto con il precedente; i giorni che non sono ancora arrivati restano vuoti.",
+      "MONTHLY": "Attivazioni mese per mese",
+      "MEASURE": "Che cosa mostrare",
+      "MEASURE_COUNT": "Attivazioni",
+      "MEASURE_FEE": "Canone",
+      "MONTHLY_NOTE": "L'anno in corso a confronto con il precedente; i mesi che non sono ancora arrivati restano vuoti.",
+      "MONTHLY_COUNT": "Attivazioni mese per mese",
+      "MONTHLY_FEE": "Canone mensile attivato mese per mese",
+      "PLANS": "Punti vendita attivati nel {year} per piano",
+      "PLANS_NOTE": "Accanto a ogni barra c'è il canone mensile dei punti vendita attivati nell'anno con quel piano.",
+      "PLACES": "Punti vendita",
+      "DEALERS": "Rivenditori nel {year}",
+      "DEALERS_NOTE": "Punti vendita e account fLite attivati nell'anno; accanto a ogni barra c'è il loro canone mensile.",
+      "LATEST": "Ultime attivazioni",
+      "LATEST_NONE": "Nessuna attivazione recente.",
+      "ALL_STATS": "Vai alle statistiche delle attivazioni",
+      "KIND_PLACE": "Punto vendita",
+      "KIND_FLITE": "Account fLite",
+      "DEALER": "Rivenditore: {name}",
+      "PER_MONTH": "{amount} al mese"
+    },
+    "RECENT": {
+      "TITLE": "Attività recenti",
+      "ALL": "Vai al registro delle attività"
+    }
   },
   "ERRORS": {
+    "SORT_TOO_MANY": "I filtri scelti selezionano troppi elementi per ordinarli in questo modo: restringi i filtri oppure ordina per data.",
     "NOT_FOUND": {
       "TITLE": "Pagina non trovata",
       "MESSAGE": "La pagina richiesta non esiste."
@@ -195,7 +337,8 @@
       "BUSY": "Il servizio è occupato: riprova tra qualche istante.",
       "STATS_TOO_HEAVY": "Il periodo scelto è troppo ampio: riduci il periodo.",
       "STATS_UNAVAILABLE": "Le statistiche non sono al momento disponibili.",
-      "STATS_TIMEOUT": "Il calcolo ha richiesto troppo tempo."
+      "STATS_TIMEOUT": "Il calcolo ha richiesto troppo tempo.",
+      "FLITE_PASSWORD_UNAVAILABLE": "Il cambio della password non è disponibile su questo server."
     },
     "WAIT": {
       "SECOND": "{count} secondo",
@@ -560,7 +703,9 @@
       "RANGE": "Valore fuori dall'intervallo ammesso.",
       "PRECISION": "Troppi decimali per questa misura.",
       "BEFORE_VALUE": "Il valore finale deve essere almeno quello iniziale.",
-      "SIZE": "Troppo lungo."
+      "SIZE": "Troppo lungo.",
+      "FORBIDDEN_CHARACTERS": "Non usare i caratteri < e >.",
+      "TOO_FAR": "Non oltre 24 mesi da oggi."
     }
   },
   "GROUP_SELECTOR": {
@@ -652,6 +797,7 @@
   "USERS": {
     "TITLE": "Utenti",
     "NEW": "Nuovo utente",
+    "PRINT_CODE": "Stampa codice a barre",
     "CHOOSE_GROUP_TO_CREATE": "Scegli un gruppo con il selettore in alto per creare un utente.",
     "LOAD_ERROR": "Impossibile caricare gli utenti",
     "EMPTY": "Nessun utente",
@@ -679,12 +825,15 @@
       "SELECT": "Seleziona",
       "USERNAME": "Nome utente",
       "NAME": "Nome e cognome",
+      "EMAIL": "E-mail",
       "ROLE": "Ruolo",
       "STATUS": "Stato",
       "CREATED": "Creato il",
       "GROUP": "Gruppo"
     },
     "ACTION": {
+      "DUPLICATE": "Duplica",
+      "DUPLICATE_LABEL": "Duplica {username}",
       "RESET_PASSWORD": "Reimposta password",
       "RESET_PASSWORD_LABEL": "Reimposta la password di {username}",
       "ENABLE": "Attiva",
@@ -714,8 +863,32 @@
       "STATS": "Statistiche",
       "CRM": "CRM"
     },
+    "TRANSFER": {
+      "MENU": "Permessi",
+      "MENU_LABEL": "Esporta o importa i permessi dell’utente",
+      "EXPORT": "Esporta permessi (JSON)",
+      "IMPORT": "Importa permessi (JSON)",
+      "IMPORTED": "Permessi letti dal file: {count} valori cambiati nel modulo. Controlla e salva.",
+      "FAILURE": {
+        "TOOLARGE": "Il file è troppo grande (massimo 256 KB).",
+        "NOTJSON": "Il file non è un JSON valido.",
+        "NOTPERMISSIONS": "Il file non contiene i permessi di un utente di Flood Cloud.",
+        "VERSION": "La versione del file non è supportata."
+      },
+      "NOTICE": {
+        "ROLEDIFFERS": "Il file è di un utente con ruolo diverso ({items}): è stato applicato ciò che vale per il ruolo di questo utente.",
+        "IGNORED": "Voci ignorate (sconosciute o con un valore non valido): {items}.",
+        "DROPPED": "Riferimenti tolti perché non esistono in questo gruppo: {items}.",
+        "NOTGRANTABLE": "Non puoi concedere questi permessi, restano come erano: {items}.",
+        "MATRIXNOTAPPLIED": "I permessi dei moduli non sono stati applicati: per questo utente non si possono modificare.",
+        "POSNOTAPPLIED": "I dati della cassa non sono stati applicati: per questo utente non si possono modificare."
+      }
+    },
     "FORM": {
       "NEW_TITLE": "Nuovo utente",
+      "COPY_TITLE": "Duplica utente",
+      "COPY_NOTE": "Copia di {username}: scegli username e password; e-mail, telefono, PIN e immagine non sono copiati. Controlla i dati e crea l’utente.",
+      "COPY_NOT_GRANTABLE": "Non puoi concedere questi permessi, quindi non sono stati copiati dall’originale: {items}.",
       "EDIT_TITLE": "Utente",
       "BACK": "Torna all'elenco",
       "CREATE": "Crea utente",
@@ -1374,6 +1547,107 @@
       "ABORTED": "Interrotte"
     }
   },
+  "FLITE": {
+    "TITLE": "Account fLite",
+    "NEW": "Nuovo account fLite",
+    "SEARCH": "Cerca per e-mail, nome, azienda, P.IVA o negozio",
+    "NO_DEALER": "Senza rivenditore",
+    "NO_EMAIL": "Senza e-mail",
+    "DEMO": "Demo",
+    "EXPIRED": "Scaduto",
+    "LOAD_ERROR": "Impossibile caricare gli account fLite",
+    "LOAD_ERROR_ONE": "Impossibile caricare l'account fLite",
+    "EMPTY": "Nessun account fLite",
+    "EMPTY_MESSAGE": "Nessun account corrisponde alla ricerca e ai filtri scelti.",
+    "TOTAL": "{count} account",
+    "TOTAL_CAPPED": "Oltre {count} account",
+    "COLUMN": {
+      "DEALER": "Rivenditore",
+      "EMAIL": "E-mail",
+      "NAME": "Nome",
+      "SURNAME": "Cognome",
+      "COMPANY": "Azienda",
+      "VAT": "Partita IVA",
+      "STORE": "Negozio",
+      "EXPIRATION": "Scadenza",
+      "STATUS": "Stato"
+    },
+    "STATUS": {
+      "ACTIVE": "Attivo",
+      "DISABLED": "Disattivato"
+    },
+    "FILTER": {
+      "DEALER": "Rivenditore",
+      "ALL_DEALERS": "Tutti i rivenditori",
+      "STATUS": "Stato",
+      "DEMO": "Demo",
+      "EXPIRED": "Abbonamento scaduto",
+      "ALL": "Tutti"
+    },
+    "FIELD": {
+      "CHOOSE": "Scegli",
+      "ACTIVE": "Account attivo",
+      "ACTIVE_HINT": "Un account disattivato non può usare l'app, ma resta in fattura.",
+      "DEMO": "Account demo",
+      "DEMO_HINT": "Un account demo non si fattura.",
+      "EXPIRATION": "Scadenza dell'abbonamento",
+      "EXPIRATION_HINT": "L'ultimo giorno in cui l'abbonamento è valido.",
+      "DEALER": "Rivenditore",
+      "DEALER_HINT": "Lascia vuoto per un account senza rivenditore.",
+      "COMPANY_NAME": "Ragione sociale",
+      "VAT": "Partita IVA",
+      "FISCAL_CODE": "Codice fiscale",
+      "COMPANY_ADDRESS": "Indirizzo",
+      "COMPANY_ZIP": "CAP",
+      "COMPANY_CITY": "Comune",
+      "COMPANY_PROVINCE": "Provincia",
+      "STORE_NAME": "Insegna",
+      "STORE_ADDRESS": "Indirizzo del negozio",
+      "STORE_ZIP": "CAP del negozio",
+      "STORE_CITY": "Comune del negozio",
+      "STORE_PROVINCE": "Provincia del negozio",
+      "PHONE": "Telefono",
+      "STORE_EMAIL": "E-mail del negozio",
+      "SECTORS": "Settori",
+      "SECTORS_HINT": "Scegli almeno un settore.",
+      "NAME": "Nome",
+      "SURNAME": "Cognome",
+      "EMAIL": "E-mail",
+      "EMAIL_REPEAT": "Ripeti l'e-mail",
+      "PASSWORD": "Password",
+      "NEW_PASSWORD": "Nuova password",
+      "PASSWORD_HINT": "Almeno 8 caratteri, con una maiuscola, una minuscola, una cifra e un carattere speciale.",
+      "PASSWORD_HINT_EDIT": "Lasciala vuota per non cambiarla. Altrimenti almeno 8 caratteri, con una maiuscola, una minuscola, una cifra e un carattere speciale."
+    },
+    "FORM": {
+      "NEW_TITLE": "Nuovo account fLite",
+      "EDIT_TITLE": "Account fLite",
+      "BACK": "Torna all'elenco",
+      "CREATE": "Crea account",
+      "CREATED": "Account fLite creato.",
+      "SAVED": "Account fLite aggiornato.",
+      "READ_ONLY": "Non hai il permesso di modificare questo account.",
+      "META": "Creato il {created}. Ultima modifica: {updated}.",
+      "META_CREATED": "Creato il {created}.",
+      "STALE": "L'account è stato modificato nel frattempo: ricaricalo prima di salvare.",
+      "RELOAD": "Ricarica l'account",
+      "EMAIL_MISMATCH": "Le due e-mail non coincidono.",
+      "PASSWORD_UNAVAILABLE": "Il cambio della password non è disponibile su questo server. Non è stato salvato nulla: la password è stata svuotata, premi di nuovo Salva per salvare gli altri campi.",
+      "PASSWORD_UNAVAILABLE_NEW": "La creazione di un account non è disponibile su questo server perché non si può impostare la password. I dati che hai scritto sono ancora nel modulo.",
+      "SECTORS_SECTION": "Settori",
+      "STATUS_SECTION": "Stato e abbonamento",
+      "DEALER_SECTION": "Rivenditore",
+      "COMPANY_SECTION": "Azienda",
+      "STORE_SECTION": "Negozio",
+      "ACCOUNT_SECTION": "Account",
+      "COPY_FROM_COMPANY": "Copia i dati dall'azienda"
+    },
+    "LEAVE": {
+      "TITLE": "Uscire senza salvare?",
+      "MESSAGE": "Ci sono modifiche non salvate: se esci andranno perse.",
+      "CONFIRM": "Esci senza salvare"
+    }
+  },
   "DEALERS": {
     "TITLE": "Dealer",
     "INTEGRATIONS": "Integrazioni",
@@ -1516,7 +1790,6 @@
     }
   },
   "INTEGRATION": {
-    "EASYAPPEAR": "EasyAppear",
     "YELLGO": "Yellgo",
     "LEGGIMENU": "LeggiMenu",
     "PLATEFORM": "Plateform",
@@ -1552,8 +1825,22 @@
       "DEALER": "Dealer",
       "TRASHED": "Mostra il cestino"
     },
+    "SELECT_ROW": "Seleziona il gruppo {name}",
+    "BULK": {
+      "TRASH": {
+        "TITLE": "Mettere i gruppi nel cestino?",
+        "CONFIRM": "Stai per mettere nel cestino {count} gruppi. Li potrai ripristinare dal cestino.",
+        "NOTE": "Le sessioni e le chiavi di ogni gruppo vengono revocate: i suoi utenti non possono più accedere finché il gruppo non viene ripristinato. I gruppi già nel cestino vengono saltati.",
+        "LABEL": "Metti nel cestino",
+        "DONE": "Gruppi messi nel cestino: {count}."
+      }
+    },
     "COLUMN": {
+      "SELECT": "Seleziona",
       "NAME": "Nome",
+      "CREATED": "Inserito il",
+      "PLAN": "Piano",
+      "EXPIRATION": "Scadenza",
       "DEALER": "Dealer",
       "STATUS": "Stato",
       "DEMO": "Demo",
@@ -1673,6 +1960,20 @@
       "SET_KEY_LABEL": "Imposta la chiave di {provider}",
       "REMOVE_KEY": "Rimuovi chiave",
       "REMOVE_KEY_LABEL": "Rimuovi la chiave di {provider}",
+      "SHOW_KEY": "Mostra chiave",
+      "SHOW_KEY_LABEL": "Mostra la chiave di {provider}",
+      "REGENERATE_KEY": "Rigenera chiave",
+      "REGENERATE_KEY_LABEL": "Rigenera la chiave di {provider}",
+      "AUTO_KEY_HELP": "Accendendo un’integrazione senza chiave, il sistema ne genera una da sé: la chiave va poi comunicata al provider. Puoi vederla con «Mostra chiave».",
+      "REVEAL_TITLE": "Chiave dell’integrazione",
+      "REVEAL_INTRO": "Chiave di {provider}. Comunicala solo al provider: chiunque la conosca può usare l’integrazione.",
+      "REVEAL_NO_KEY": "L’integrazione non ha una chiave.",
+      "REVEAL_COPY": "Copia",
+      "REVEAL_COPIED": "Chiave copiata negli appunti.",
+      "REVEAL_COPY_FAILED": "Non è stato possibile copiare la chiave: selezionala e copiala a mano.",
+      "KEY_REGENERATED": "Chiave di {provider} rigenerata.",
+      "REGENERATE_TITLE": "Rigenera la chiave",
+      "REGENERATE_CONFIRM": "Rigenerare la chiave di «{provider}»? La chiave attuale smette di funzionare subito: comunica la nuova al provider.",
       "KEY_DIALOG": "Imposta la chiave",
       "KEY_INTRO": "La chiave non viene mai mostrata dopo il salvataggio: per cambiarla se ne imposta una nuova.",
       "KEY": "Chiave",
@@ -1694,6 +1995,9 @@
     "ACTIONS_LABEL": "Azioni per {name}",
     "EDIT": "Modifica",
     "EDIT_LABEL": "Modifica {name}",
+    "DUPLICATE": "Duplica",
+    "DUPLICATE_LABEL": "Duplica {name}",
+    "COPY_SUFFIX": "(copia)",
     "DELETE": "Elimina",
     "DELETE_LABEL": "Elimina {name}",
     "DELETE_TITLE": "Elimina elemento",
@@ -1978,9 +2282,9 @@
         "DESCRIPTION": "Descrizione del premio {n}",
         "POINTS": "Punti del premio {n}",
         "EXTRA_PRICE": "Prezzo extra del premio {n}",
-        "CONDITIONS": "Condizioni di riscatto del premio {n}"
+        "CONDITIONS": "Condizioni di riscatto del premio {n}",
+        "IMAGE": "Immagine del premio {n}"
       },
-      "IMAGE_SET": "Immagine presente (non modificabile da qui).",
       "ADD": "Aggiungi un premio",
       "REMOVE": "Rimuovi",
       "REMOVE_LABEL": "Rimuovi il premio {n}"
@@ -1995,6 +2299,12 @@
       "EMPTY": "Nessun gruppo preferiti",
       "EMPTY_MESSAGE": "Non ci sono ancora gruppi di prodotti preferiti.",
       "ORDER_HINT": "Cerca e scegli i prodotti; poi ordinali con i pulsanti «Sposta in alto» e «Sposta in basso» dell’elenco dei prodotti scelti.",
+      "IMPORT": {
+        "FAVORITE": "Importa preferiti",
+        "HANDHELD": "Importa preferiti palmare",
+        "DONE": "Aggiunti {added} prodotti in fondo all’elenco, {present} già presenti, {over} oltre il limite di {max}. Salva per confermare.",
+        "DONE_MORE": "Aggiunti {added} prodotti in fondo all’elenco, {present} già presenti, {over} oltre il limite di {max}; ce ne sono altri non letti. Salva per confermare."
+      },
       "COLUMN": {
         "NAME": "Nome",
         "PRODUCTS": "Prodotti"
@@ -2169,12 +2479,24 @@
       "TRASHED": "Nel cestino"
     },
     "COLUMN": {
+      "SELECT": "Seleziona",
       "NAME": "Ragione sociale",
       "VAT_NUMBER": "Partita IVA",
       "CITY": "Città",
       "PROVINCE": "Provincia",
       "COUNTRY": "Paese",
+      "EXPIRATION": "Scadenza licenza",
       "STATUS": "Stato"
+    },
+    "SELECT_ROW": "Seleziona l’azienda {name}",
+    "BULK": {
+      "TRASH": {
+        "TITLE": "Mettere le aziende nel cestino?",
+        "CONFIRM": "Stai per mettere nel cestino {count} aziende. Le potrai ripristinare dal cestino.",
+        "NOTE": "I punti vendita di un’azienda mantengono il riferimento. Le aziende già nel cestino o non più raggiungibili vengono saltate.",
+        "LABEL": "Metti nel cestino",
+        "DONE": "Aziende messe nel cestino: {count}."
+      }
     },
     "FILTER": {
       "SEARCH": "Cerca",
@@ -2381,6 +2703,11 @@
       "SEARCH": "Cerca un’immagine",
       "UPLOAD": "Carica immagine",
       "UPLOAD_HINT": "JPEG, PNG o WebP, fino a 10 MB.",
+      "SHARED": "Condivisa nel gruppo",
+      "UPLOAD_COMPANY": "Azienda",
+      "UPLOAD_COMPANY_CHOOSE": "Scegli l'azienda",
+      "UPLOAD_COMPANY_REQUIRED": "L'immagine appartiene all'azienda che scegli: serve per caricarla.",
+      "UPLOAD_COMPANY_HINT": "L'azienda a cui appartiene l'immagine. Senza azienda l'immagine è condivisa da tutto il gruppo.",
       "LOAD_ERROR": "Impossibile caricare le immagini",
       "EMPTY": "Nessuna immagine.",
       "CHOOSE_LABEL": "Scegli {name}",
@@ -2434,12 +2761,23 @@
       "TRASHED": "Nel cestino"
     },
     "COLUMN": {
+      "SELECT": "Seleziona",
       "NAME": "Insegna",
       "COMPANY": "Azienda",
       "CITY": "Città",
       "PLAN": "Piano",
       "EXPIRATION": "Scadenza",
       "STATUS": "Stato"
+    },
+    "SELECT_ROW": "Seleziona il punto vendita {name}",
+    "BULK": {
+      "TRASH": {
+        "TITLE": "Mettere i punti vendita nel cestino?",
+        "CONFIRM": "Stai per mettere nel cestino {count} punti vendita. Li potrai ripristinare dal cestino.",
+        "NOTE": "La chiave di negozio di ogni punto vendita viene revocata e il ripristino non la restituisce: servirà una nuova attivazione. Escono anche dal feed di Reserve with Google. I punti vendita già nel cestino o non più raggiungibili vengono saltati.",
+        "LABEL": "Metti nel cestino",
+        "DONE": "Punti vendita messi nel cestino: {count}."
+      }
     },
     "FILTER": {
       "SEARCH": "Cerca",
@@ -2608,6 +2946,7 @@
       "ELECTRONIC": "Elettronico",
       "CHEQUE": "Assegno",
       "TICKETS": "Buoni",
+      "SPECIFIC_PAYMENT": "Pagamento specifico",
       "INVOICE_MODE": "Modalità di pagamento della fattura elettronica",
       "ADD": "Aggiungi un tipo di pagamento"
     },
@@ -2781,6 +3120,7 @@
           "TABLE_FONT_SIZE": "Grandezza font tavolo",
           "EXITS_FONT_SIZE": "Grandezza font uscita",
           "CATEGORIES_GROPUS_FONT_SIZE": "Grandezza font nome categoria",
+          "NOTES_FONT_SIZE": "Grandezza font note",
           "NUMBER_FONT_SIZE": "Grandezza font numero ordine",
           "TABLE_TEXT": "Testo \"Tavolo\"",
           "DESK_TEXT": "Testo \"Banco\"",
@@ -2843,7 +3183,8 @@
         "DEFAULT_TYPE": "Tipo pagamento di default",
         "CHEQUE": "Assegno",
         "TICKETS": "Tickets",
-        "PAYMENT_DISCOUNT": "Prepagata"
+        "PAYMENT_DISCOUNT": "Prepagata",
+        "PAYMENT_DISCOUNT_AUTO": "Pagamento prepagata automatico se disponibile"
       },
       "TABLES": {
         "EXITS": "Abilita uscite con procedi",
@@ -3090,10 +3431,6 @@
             }
           }
         },
-        "EASYAPPEAR": {
-          "STATUS": "Attiva",
-          "APP_TOKEN": "App Token"
-        },
         "YELLGO": {
           "STATUS": "Attiva",
           "API_KEY": "Api Key"
@@ -3251,7 +3588,6 @@
         "BIZERBA": "Bizerba Retail Connector",
         "GOOGLE_MAPS": "Google Maps API",
         "RESERVE_WITH_GOOGLE": "Reserve With Google",
-        "EASY_APPEAR": "Easy Appear",
         "YELLGO": "YellGO",
         "LEGGIMENU": "leggimenu",
         "PLATEFORM": "Plateform",
@@ -3671,13 +4007,6 @@
   "DIAGNOSTICS": {
     "TITLE": "Diagnostica",
     "HINT": "Dispositivi dei punti vendita con versioni, ultimo scaricamento dati e stato della chiave di negozio.",
-    "DOWNLOAD": "Scarica CSV",
-    "DOWNLOADING": "Download del CSV in corso…",
-    "DOWNLOAD_ERROR": {
-      "TOO_LARGE": "Troppi dati: restringi i filtri e riprova",
-      "TOO_MANY": "Troppe richieste, riprova tra poco",
-      "GENERIC": "Impossibile scaricare il CSV. Riprova."
-    },
     "LOAD_ERROR": "Impossibile caricare la diagnostica",
     "EMPTY": "Nessun dispositivo",
     "EMPTY_MESSAGE": "Nessun dispositivo corrisponde ai filtri scelti.",
@@ -3729,13 +4058,6 @@
   "ERROR_DOCUMENTS": {
     "TITLE": "Documenti in errore",
     "HINT": "Fatture e note di credito elettroniche rifiutate o con un errore di invio. Elenco di sola lettura.",
-    "DOWNLOAD": "Scarica CSV",
-    "DOWNLOADING": "Download del CSV in corso…",
-    "DOWNLOAD_ERROR": {
-      "TOO_LARGE": "Troppi dati: restringi i filtri e riprova",
-      "TOO_MANY": "Troppe richieste, riprova tra poco",
-      "GENERIC": "Impossibile scaricare il CSV. Riprova."
-    },
     "LOAD_ERROR": "Impossibile caricare i documenti in errore",
     "EMPTY": "Nessun documento in errore",
     "EMPTY_MESSAGE": "Nessun documento in errore corrisponde ai filtri scelti.",
@@ -4608,7 +4930,123 @@
       "BACK": "Torna al manuale"
     }
   },
+  "MEDIA": {
+    "TITLE": "Media",
+    "HINT": "La libreria delle immagini del gruppo: i file che puoi scegliere per prodotti, categorie, marche, reparti, aziende, punti vendita e cataloghi premi.",
+    "SEARCH": "Cerca un'immagine",
+    "SEARCH_HINT": "Cerca nel nome, nel titolo e nel nome del file.",
+    "FILTER": {
+      "SORT": "Ordina per",
+      "COMPANY": "Azienda",
+      "ALL_COMPANIES": "Tutte le aziende",
+      "VIEW": "Mostra"
+    },
+    "SORT": {
+      "CREATED_DESC": "Più recenti",
+      "CREATED_ASC": "Meno recenti",
+      "NAME_ASC": "Nome (A-Z)",
+      "NAME_DESC": "Nome (Z-A)"
+    },
+    "VIEW": {
+      "ACTIVE": "Immagini",
+      "TRASH": "Cestino"
+    },
+    "TRASH_HINT": "Qui vedi le immagini nel cestino che puoi gestire. Apri un'immagine per ripristinarla o eliminarla definitivamente; dal Cestino generale ne ripristini molte insieme.",
+    "LOAD_ERROR": "Impossibile caricare le immagini",
+    "EMPTY": "Nessuna immagine",
+    "EMPTY_MESSAGE": "Le immagini che carichi compaiono qui.",
+    "EMPTY_FILTERED": "Nessuna immagine trovata",
+    "EMPTY_FILTERED_MESSAGE": "Prova a cambiare la ricerca o i filtri.",
+    "SHARED": "Condivisa nel gruppo",
+    "READ_ONLY": "Sola lettura",
+    "TRASHED_ON": "Nel cestino dal {date}",
+    "TRASHED_UNKNOWN": "Nel cestino",
+    "SELECT_ALL": "Seleziona tutte le immagini della pagina",
+    "SELECT_ROW": "Seleziona {name}",
+    "SELECTED": "{count} selezionate",
+    "TRASH": "Sposta nel cestino",
+    "UPLOAD": {
+      "OPEN": "Carica immagine",
+      "TITLE": "Carica un'immagine",
+      "FILE": "File",
+      "ACTION": "Carica"
+    },
+    "SUMMARY": {
+      "TITLE": "Esito dello spostamento nel cestino",
+      "TRASHED": "Spostate nel cestino: {count}.",
+      "SKIPPED": "Non spostate: {count}. Restano dove sono per questi motivi:"
+    },
+    "TRASH_ISSUE": {
+      "FORBIDDEN": "L'immagine è condivisa da tutto il gruppo: non puoi gestirla",
+      "ALREADY_TRASHED": "L'immagine è già nel cestino",
+      "CONFLICT": "L'immagine è stata modificata nel frattempo: riprova",
+      "NOT_FOUND": "L'immagine non esiste più o non è accessibile"
+    },
+    "USE": {
+      "PRODUCTS": "Prodotto",
+      "CATEGORIES": "Categoria",
+      "BRANDS": "Marca",
+      "DEPARTMENTS": "Reparto",
+      "COMPANIES": "Azienda",
+      "PLACES": "Punto vendita",
+      "PRIZE_CATALOGUES": "Catalogo premi"
+    },
+    "DETAIL": {
+      "TITLE": "Immagine",
+      "BACK": "Torna ai media",
+      "LOAD_ERROR": "Impossibile caricare l'immagine",
+      "PREVIEW": "Anteprima",
+      "TYPE": "Tipo di file",
+      "EXTENSION": "Estensione",
+      "CREATED": "Caricata il",
+      "COMPANY": "Azienda",
+      "COMPANY_HINT": "L'azienda a cui appartiene l'immagine: la gestiscono gli amministratori di quell'azienda. Con «Condivisa nel gruppo» l'immagine è di tutto il gruppo.",
+      "OTHER_COMPANY": "Un'altra azienda",
+      "NAME": "Nome",
+      "TITLE_FIELD": "Titolo",
+      "TITLE_HINT": "Facoltativo.",
+      "ALT": "Testo alternativo",
+      "ALT_HINT": "Descrive l'immagine a chi non può vederla (lettori di schermo, motori di ricerca). Facoltativo.",
+      "COPIES_NOTE": "Le modifiche valgono per la libreria: le schede che già usano l'immagine (prodotti, categorie, aziende…) tengono la copia di quando l'hai scelta e non vengono aggiornate.",
+      "READ_ONLY_TRASHED": "L'immagine è nel cestino: ripristinala per modificarla.",
+      "READ_ONLY_SHARED": "Quest'immagine è condivisa da tutto il gruppo: puoi sceglierla ma non modificarla né spostarla nel cestino. La gestiscono gli amministratori del gruppo e della piattaforma.",
+      "READ_ONLY_PERMISSION": "Non hai il permesso di modificare le immagini.",
+      "SAVED": "Immagine salvata.",
+      "TRASHED": "Immagine spostata nel cestino.",
+      "RESTORED": "Immagine ripristinata.",
+      "DELETED": "Immagine eliminata definitivamente.",
+      "RESTORE": "Ripristina",
+      "STALE": "L'immagine è stata modificata da qualcun altro dopo che l'hai aperta. Ricaricala e riprova.",
+      "RELOAD": "Ricarica l'immagine",
+      "DELETING": "L'eliminazione definitiva è in corso o si è interrotta a metà: l'immagine non si può ripristinare né modificare. Ricarica l'immagine e ripeti l'eliminazione definitiva.",
+      "IN_USE": "L'immagine è ancora usata: non si può eliminare definitivamente.",
+      "USES_TITLE": "Dove è ancora usata",
+      "USES_MESSAGE": "Togli l'immagine da queste schede (anche da quelle nel cestino), poi riprova a eliminarla.",
+      "UNAVAILABLE": "L'eliminazione non è disponibile in questo momento: riprova tra poco.",
+      "DELETE_MESSAGE": "Eliminare definitivamente l'immagine «{name}»? L'operazione è irreversibile."
+    }
+  },
   "HELP": {
+    "PRODUCTS_PRINT_BARCODE": {
+      "TITLE": "Stampa dei codici a barre",
+      "P1": "Dalla scheda **Barcode** di un prodotto stampi il **codice** (carta di 62 × 30 mm: il codice a barre con il suo testo) e il **cartellino** (124 × 30 mm: codice, nome del prodotto e prezzo con IVA).",
+      "P2": "Per il cartellino scegli il **prezzo** tra quelli del prodotto salvato: listino e importo, già scontato. Senza un prezzo con IVA il pulsante è spento.",
+      "P3": "Scegli le **copie** (da 1 a 100): ogni copia esce su una pagina, grande come l'etichetta. Nella finestra di stampa scegli la stampante delle etichette e lascia i margini a «Nessuno».",
+      "P4": "Un codice di 13 o 8 cifre con la cifra di controllo giusta si stampa come EAN; ogni altro codice si stampa come Code 128. Un carattere con l'accento non si può stampare."
+    },
+    "USERS_PRINT_CODE": {
+      "TITLE": "Codice a barre dell'utente",
+      "P1": "Stampa su un'etichetta di 90 × 36 mm il codice a barre dell'**identificativo** dell'utente, per usarlo come badge o tessera.",
+      "P2": "Scegli le **copie** (da 1 a 100): ogni copia esce su una pagina. Nella finestra di stampa scegli la stampante delle etichette e lascia i margini a «Nessuno».",
+      "P3": "Il pulsante c'è se il tuo profilo può leggere gli utenti."
+    },
+    "MEDIA": {
+      "TITLE": "Media",
+      "P1": "È la libreria delle immagini del gruppo: da qui carichi, cerchi e ordini le immagini che poi scegli per prodotti, categorie, marche, reparti, aziende, punti vendita e cataloghi premi.",
+      "P2": "Ogni immagine appartiene a un'azienda oppure è condivisa da tutto il gruppo. Gli amministratori di azienda e di punto vendita vedono anche le immagini condivise, ma gestiscono solo quelle delle loro aziende.",
+      "P3": "Cambiare nome, titolo o testo alternativo non aggiorna le schede che usano già l'immagine: ognuna tiene la copia di quando l'hai scelta.",
+      "P4": "Un'immagine spostata nel cestino esce dalle scelte. Per eliminarla definitivamente (solo amministratori del gruppo e della piattaforma) deve essere nel cestino e non più usata da nessuna scheda."
+    },
     "TRIGGER": "Aiuto: {title}",
     "MANUAL_LINK": "Approfondisci nel manuale",
     "GLOBAL_SEARCH": {
@@ -4616,6 +5054,25 @@
       "P1": "Scrivi dove vuoi andare, cosa vuoi fare o il nome o il codice di un dato: la ricerca trova le **funzioni**, le sezioni del **manuale** e i **dati** che il tuo profilo può vedere.",
       "P2": "Per i dati servono almeno 2 caratteri. Scegli il risultato con le frecce e Invio, oppure apri tutto l'elenco con **Vedi tutti**. Aggiungi il nome di una scheda per aprirla subito, per esempio «bar centrale depositi».",
       "P3": "Il testo che scrivi non viene salvato: si cancella quando chiudi la finestra con Esc."
+    },
+    "FLITE": {
+      "TITLE": "Gli account fLite",
+      "P1": "Gli **account fLite** sono i clienti dell'app fLite. Da qui li **elenchi**, li **crei** e li **modifichi**; non si cancellano: si **disattivano**.",
+      "P2": "Il rivenditore vede solo i propri account; il PSA li vede tutti e può cambiare il rivenditore e segnare un account come **demo**. Filtra per stato, demo e abbonamento scaduto.",
+      "P3": "Ogni account fLite è in fattura al rivenditore: **10 €** al mese (o il prezzo del suo listino) dal mese dopo la creazione. I demo non si fatturano; i disattivati e gli scaduti sì, con una segnalazione."
+    },
+    "FLITE_NEW": {
+      "TITLE": "Creare un account fLite",
+      "P1": "Scegli almeno un **settore**, poi compila **azienda**, **negozio** e **account**. Con **Copia i dati dall'azienda** il negozio riprende nome, indirizzo e provincia dell'azienda.",
+      "P2": "L'**e-mail** e la **partita IVA** devono essere uniche: se esistono già l'errore compare sul campo. L'e-mail va scritta due volte; la password ha almeno 8 caratteri con maiuscola, minuscola, cifra e carattere speciale.",
+      "P3": "L'abbonamento dura fino al **31 dicembre** dell'anno corrente. Il rivenditore lo sceglie solo il PSA: per un dealer è sempre il suo."
+    },
+    "ACTIVATIONS_STATS": {
+      "TITLE": "Statistiche delle attivazioni",
+      "P1": "Una **fotografia di tutto il parco** di adesso, senza un periodo: punti vendita, utenti, dispositivi, piani, servizi e integrazioni attivi, con il canone mensile e la proiezione sull’anno.",
+      "P2": "Usala per capire come è fatto il parco e quanto vale. Ogni grafico ha la sua tabella accanto; il PSA può filtrare per rivenditore, il dealer vede solo i propri gruppi.",
+      "P3": "Gli importi sono quelli esatti dei prospetti, calcolati ora con i prezzi attuali; **Aggiorna** ricalcola e **Stampa** prepara la pagina per la carta.",
+      "P4": "Attenzione: i punti vendita senza azienda, di un altro gruppo o nel cestino non sono contati; la nota sotto i riquadri dice quanti."
     },
     "COMPANY_TAB_E_INVOICING": {
       "TITLE": "Fatturazione elettronica",
@@ -4649,7 +5106,7 @@
       "P1": "La matrice dei permessi stabilisce, per ogni area del backoffice, se l'utente può **leggere** e se può **scrivere** (creare, modificare, eliminare). Un'ulteriore casella decide se può gestire i permessi degli altri utenti.",
       "P2": "Alla creazione di un utente si applicano i permessi predefiniti del suo ruolo; si possono modificare dopo il salvataggio.",
       "P3": "La matrice si modifica solo se il tuo profilo gestisce i permessi, e mai oltre i permessi che hai tu stesso.",
-      "P4": "Attenzione: cambiare i permessi disconnette l'utente da tutte le sessioni, che dovrà accedere di nuovo."
+      "P4": "Attenzione: cambiare i permessi disconnette l'utente da tutte le sessioni, che dovrà accedere di nuovo. Dal menu **Permessi** in alto (amministratori di piattaforma, dealer e amministratori di gruppo) esporti i permessi del modulo in un file JSON e li importi in un altro utente, anche di un altro gruppo: i riferimenti che non esistono nel gruppo si tolgono con un avviso, e il file riempie solo il modulo (poi salvi tu)."
     },
     "USER_TAB_POS": {
       "TITLE": "Permessi delle app di vendita",
@@ -4680,7 +5137,7 @@
       "TITLE": "Raccolte punti",
       "P1": "Una raccolta punti stabilisce come i clienti guadagnano punti con le carte fedeltà: quanto denaro serve per un punto (**importo per punto**), un importo minimo e il periodo in cui la raccolta vale (inizio e fine).",
       "P2": "Puoi anche fissare una data di **scadenza** dei punti raccolti e collegare un **catalogo premi**, cioè i premi che i punti permettono di ottenere.",
-      "P3": "Una raccolta può essere attiva o no. La data di scadenza dei punti è letta nel fuso orario del tuo browser.",
+      "P3": "Una raccolta può essere attiva o no. La data di scadenza dei punti è letta nel fuso orario del tuo browser. Con **Duplica**, nel menu delle azioni di una riga, si apre il modulo di creazione già compilato con i dati della raccolta e il nome «… (copia)»: controlla e salva.",
       "P4": "Le operazioni sulle raccolte punti sono spiegate nel manuale."
     },
     "TABLE_STATES": {
@@ -4703,6 +5160,13 @@
       "P2": "Senza date la pagina apre su **oggi**; scegli un periodo con **Dal giorno** e **Al giorno**. Puoi filtrare anche per azienda, punto vendita e stato. Sopra la tabella vedi il **numero** di prenotazioni e i **coperti** del periodo filtrato.",
       "P3": "Aprendo una prenotazione vedi tavoli, cliente, note, preferenze e riferimento. Se la prenotazione è legata a un contatto e puoi leggere i contatti, trovi il collegamento alla sua scheda.",
       "P4": "Lo **storico può essere parziale**: le prenotazioni più vecchie possono non essere più presenti. La pagina si vede solo con la funzione «Sale e tavoli» attiva."
+    },
+    "CALENDAR": {
+      "TITLE": "Calendario e appuntamenti",
+      "P1": "Qui gestisci le **prenotazioni** dei clienti e gli **eventi** del calendario di un punto vendita. Scegli il punto vendita e la vista: giorno, settimana, mese, anno oppure **Operatori**. Date e ore sono quelle del punto vendita, non del tuo browser.",
+      "P2": "**Nuova prenotazione**: scegli il cliente (facoltativo), i servizi e il giorno, poi un **orario libero** e conferma con **Prenota**. Se l'orario nel frattempo è stato occupato la pagina te lo dice e ricalcola gli orari liberi.",
+      "P3": "Aprendo una prenotazione puoi **stamparla**, **modificarla**, **spostarla** (nuovo giorno e orario tra i liberi) o **eliminarla**. Nelle viste giorno, settimana e Operatori puoi anche **trascinarla**: prima di spostarla la pagina chiede conferma.",
+      "P4": "Gli **eventi** del calendario non occupano orari. Le festività sono solo etichette sul giorno. Serve la funzione Appuntamenti del gruppo e, per prenotare, il passo degli appuntamenti impostato nel punto vendita."
     },
     "PROMOTIONS": {
       "TITLE": "Promozioni",
@@ -4775,7 +5239,7 @@
       "TITLE": "Emettere un documento",
       "P1": "Scegli **azienda**, **punto vendita**, data e cliente, poi aggiungi le **righe**: cerca un prodotto per nome, codice o barcode, oppure scrivi una riga libera.",
       "P2": "I totali, l'IVA e le anomalie a destra sono calcolati dal server mentre scrivi: sono quelli del documento che emetti.",
-      "P3": "In una fattura i **pagamenti** sono obbligatori e devono coprire esattamente il dovuto. **Emetti** salva il documento: se esci prima, le modifiche si perdono.",
+      "P3": "In una fattura i **pagamenti** sono obbligatori e devono coprire esattamente il dovuto. **Emetti** salva il documento: se esci prima, le modifiche si perdono. In un documento nuovo i pagamenti partono già compilati: condizioni e modalità del cliente (altrimenti **TP02** e **MP05**), l'IBAN della banca predefinita dell'azienda e, con **TP02**, un pagamento dell'intero totale. Finché non li tocchi seguono il cliente, l'azienda e il totale.",
       "P4": "Dal dettaglio puoi **stampare** il documento o **modificarlo**, se il suo stato lo permette."
     },
     "DOCUMENTS_CREDIT_NOTES_NEW": {
@@ -4787,27 +5251,29 @@
     },
     "DOCUMENTS_RECEIPTS": {
       "TITLE": "Scontrini",
-      "P1": "Qui trovi gli **scontrini** del gruppo nel periodo scelto (gli ultimi 30 giorni se non scegli nulla). Filtra per punto vendita, operatore, pagamento, numeri, importo e tavolo; **Scarica CSV** salva tutto il risultato.",
+      "P1": "Qui trovi gli **scontrini** del gruppo nel periodo scelto (gli ultimi 30 giorni se non scegli nulla). Filtra per punto vendita, operatore, pagamento, numeri, importo e tavolo; ordina con un clic sull'intestazione di **Numero**, **Data** o **Importo**; **Esporta** salva tutto il risultato in CSV o in Excel (XLSX).",
       "P2": "Con il permesso di modificare i documenti spunti gli scontrini **fatturabili** (non annullati né resi, da incassare e non ancora fatturati) e premi **Fattura riepilogativa**: si apre l'editor con le righe già scritte dal programma.",
-      "P3": "**Azzera fatturato** toglie il segno da uno scontrino già raccolto, per correggere un errore o rifatturarlo. Non cambia lo scontrino né la fattura che l'aveva raccolto."
+      "P3": "**Azzera fatturato** toglie il segno da uno scontrino già raccolto, per correggere un errore o rifatturarlo. Non cambia lo scontrino né la fattura che l'aveva raccolto.",
+      "P4": "Spuntando più righe compaiono **Crea fattura riepilogativa** (una fattura TD24 per azienda, cliente e tipo, fino a 20 per volta, con data, sezionale e punto vendita a scelta) e **Azzera stato** (fino a 100 vendite). Il riepilogo dice cosa è stato fatto e perché le altre sono state saltate."
     },
     "DOCUMENTS_CHARGES": {
       "TITLE": "Addebiti",
-      "P1": "Qui trovi gli **addebiti alle camere** del gruppo nel periodo scelto (gli ultimi 30 giorni se non scegli nulla). Oltre ai filtri degli scontrini puoi cercare per **camera**; **Scarica CSV** salva tutto il risultato.",
+      "P1": "Qui trovi gli **addebiti alle camere** del gruppo nel periodo scelto (gli ultimi 30 giorni se non scegli nulla). Oltre ai filtri degli scontrini puoi cercare per **camera**; **Esporta** salva tutto il risultato in CSV o in Excel (XLSX).",
       "P2": "Con il permesso di modificare i documenti spunti gli addebiti **fatturabili** e premi **Fattura riepilogativa**: si apre l'editor con le righe già scritte dal programma.",
-      "P3": "**Azzera fatturato** toglie il segno da un addebito già raccolto, per correggere un errore o rifatturarlo. Non cambia l'addebito né la fattura che l'aveva raccolto."
+      "P3": "**Azzera fatturato** toglie il segno da un addebito già raccolto, per correggere un errore o rifatturarlo. Non cambia l'addebito né la fattura che l'aveva raccolto.",
+      "P4": "Spuntando più righe compaiono **Crea fattura riepilogativa** (una fattura TD24 per azienda e cliente, fino a 20 per volta) e **Azzera stato** (fino a 100 addebiti). Il riepilogo dice cosa è stato fatto e perché le altre sono state saltate."
     },
     "DOCUMENTS_CLOSURES": {
       "TITLE": "Chiusure",
       "P1": "Una **chiusura** è la chiusura fiscale di una giornata di una cassa: dice quanti scontrini ha contato, quanto hanno incassato, quanto è stato reso e annullato e l'importo riportato dalla stampante.",
-      "P2": "Il periodo è quello scelto (gli ultimi 30 giorni se non scegli nulla, al massimo un anno). Apri una chiusura per vedere il dettaglio dell'IVA per aliquota. **Scarica CSV** salva tutte le chiusure che passano i filtri.",
+      "P2": "Il periodo è quello scelto (gli ultimi 30 giorni se non scegli nulla, al massimo un anno). Apri una chiusura per vedere il dettaglio dell'IVA per aliquota. **Esporta** salva tutte le chiusure che passano i filtri, in CSV o in Excel (XLSX).",
       "P3": "Le chiusure le scrive il punto vendita: qui si leggono soltanto."
     },
     "DOCUMENTS_SHIFTS": {
       "TITLE": "Turni",
       "P1": "Un **turno** è il periodo in cui un operatore ha lavorato su una cassa: il contante trovato all'inizio e alla fine e ciò che è entrato e uscito dal cassetto.",
       "P2": "Apri un turno per vedere i **movimenti di cassa** uno per uno e il **conteggio del contante per taglio**. Un turno senza fine è ancora **aperto**.",
-      "P3": "I turni li scrive il punto vendita: qui si leggono soltanto."
+      "P3": "I turni li scrive il punto vendita: qui si leggono soltanto. **Esporta** salva le distinte dei turni e i loro movimenti di cassa in CSV (due file), oppure in un solo file Excel con i fogli Distinte e Movimenti."
     },
     "DOCUMENTS_WORKSHIFTS": {
       "TITLE": "Turni di lavoro",
@@ -4831,39 +5297,39 @@
     "DEFERRED_INVOICES": {
       "TITLE": "Fatture differite",
       "P1": "Qui trovi gli **scontrini non riscossi**, i **DDT** e gli **addebiti** non riscossi ancora da fatturare, **raggruppati per azienda e cliente**. Ogni gruppo diventa **una fattura differita (TD24)**.",
-      "P2": "Scegli la scheda, il **periodo** (al massimo un anno) ed eventualmente azienda, punto vendita e cliente; seleziona **fino a 20 gruppi** e premi **Crea fatture**. Prima di creare vedi l'elenco di quello che verrà fatto.",
+      "P2": "Scegli la scheda, il **periodo** (al massimo un anno) ed eventualmente azienda, punto vendita e cliente; seleziona **fino a 20 gruppi** e premi **Crea fatture**. Prima di creare vedi l'elenco di quello che verrà fatto. **Esporta** salva in CSV o in Excel (XLSX) le candidate della scheda aperta, con gli stessi filtri.",
       "P3": "I **pagamenti** della fattura sono quelli del cliente (condizioni e modalità): se mancano, quel gruppo non viene creato e puoi aprire la fattura nell'editor. Un gruppo con più di **100 sorgenti** fattura le 100 più vecchie: poi rileggi l'elenco per le altre.",
       "P4": "Le sorgenti **senza cliente** sono elencate a parte: uno scontrino o un addebito si fattura scegliendo il cliente dall'editor, un DDT senza cliente è un'anomalia dei dati."
     },
     "WAREHOUSE_MOVEMENTS": {
       "TITLE": "Movimenti di magazzino",
-      "P1": "Qui vedi ogni variazione della giacenza: vendite e documenti (scritti dal cloud) e operazioni manuali. Il periodo e i filtri restano nell'indirizzo della pagina.",
+      "P1": "Qui vedi ogni variazione della giacenza: vendite e documenti (scritti dal cloud) e operazioni manuali. Il periodo, i filtri e l'ordine (clic sull'intestazione di una colonna) restano nell'indirizzo della pagina: per ordinare per un campo diverso dalla data imposta il periodo.",
       "P2": "Un movimento non si modifica: se è manuale e sbagliato lo annulli dal dettaglio e ne inserisci uno corretto.",
-      "P3": "I movimenti di vendite e documenti si correggono solo dal documento d'origine.",
+      "P3": "I movimenti di vendite e documenti si correggono solo dal documento d'origine. Con il permesso di scrivere puoi spuntare più movimenti manuali e premere **Annulla movimenti** (fino a 20 per volta): il riepilogo dice quali sono stati saltati e perché.",
       "P4": "Dal dettaglio di un inventario confermato, «Vedi tutti i movimenti generati» apre qui l'elenco dei suoi movimenti, senza limite di periodo: il filtro si toglie dalla riga in alto."
     },
     "WAREHOUSE_MOVEMENTS_NEW": {
       "TITLE": "Nuovo movimento",
       "P1": "Scegli la scheda: carico, scarico, rettifica, trasferimento o produzione.",
       "P2": "La rettifica prende la giacenza contata e il cloud calcola la differenza al momento. Il trasferimento è possibile solo tra punti vendita della stessa azienda.",
-      "P3": "Con un carico da fornitore i costi del prodotto si aggiornano; il carico si può precompilare da una fattura elettronica.",
+      "P3": "Con un carico da fornitore i costi del prodotto si aggiornano; il carico si può precompilare da una fattura elettronica. Sotto ogni riga vedi giacenza nel deposito, prezzo di vendita e costi del prodotto.",
       "P4": "Un movimento registrato non si modifica: si annulla e si reinserisce."
     },
     "WAREHOUSE_STOCK": {
       "TITLE": "Giacenze attuali",
       "P1": "Mostra la giacenza di un deposito adesso, in unità di carico e di vendita, con minimo, massimo, costo e valore.",
       "P2": "Le giacenze sotto scorta e negative sono evidenziate; una giacenza anomala non entra nei totali.",
-      "P3": "Il CSV e la stampa usano i filtri scelti."
+      "P3": "Il file (CSV o Excel) e la stampa usano i filtri scelti."
     },
     "WAREHOUSE_STOCK_AT_DATE": {
       "TITLE": "Giacenza a una data",
       "P1": "Ricostruisce la giacenza di un deposito alla fine del giorno scelto, sommando i movimenti.",
       "P2": "Se il deposito è stato azzerato dopo quella data, i dati precedenti non esistono più e la pagina lo segnala.",
-      "P3": "Il valore è al costo medio ponderato dei carichi con fornitore."
+      "P3": "Il valore è al costo medio ponderato dei carichi con fornitore. Il file (CSV o Excel) e la stampa usano i filtri scelti."
     },
     "WAREHOUSE_MOVEMENTS_PRINT": {
       "TITLE": "Stampa dei movimenti",
-      "P1": "Le righe dei movimenti di un periodo, per la stampa o il CSV.",
+      "P1": "Le righe dei movimenti di un periodo, per la stampa o per il file (CSV o Excel).",
       "P2": "Il periodo è obbligatorio e dura al massimo 366 giorni.",
       "P3": "Con un prodotto vedi solo le sue righe."
     },
@@ -4896,9 +5362,16 @@
     "ROOMS_LOG": {
       "TITLE": "Registro sale",
       "P1": "Qui vedi **che cosa hanno fatto gli operatori ai tavoli**: cancellazioni di tavoli e prodotti, cambi di prezzo e di quantità, sconti sul totale, richieste di preconto, spostamenti di prodotti. È di sola lettura.",
-      "P2": "Scegli il **periodo** (di solito oggi; al massimo 31 giorni per ricerca) e, se serve, azienda, punto vendita, sala, tavolo, operatore ed evento. I filtri restano nell'indirizzo della pagina. Con **Esporta CSV** scarichi le righe con gli stessi filtri.",
+      "P2": "Scegli il **periodo** (di solito oggi; al massimo 31 giorni per ricerca) e, se serve, azienda, punto vendita, sala, tavolo, operatore ed evento. I filtri restano nell'indirizzo della pagina. Con **Esporta** scarichi, in CSV o in Excel (XLSX), le righe con gli stessi filtri.",
       "P3": "Il registro lo scrivono le casse, **solo se il punto vendita ha i log attivi**, e si conserva circa 30 giorni: un periodo vuoto non significa che non sia successo nulla.",
       "P4": "La pagina non si aggiorna da sola: usa **Aggiorna**. Gli orari sono nel fuso del tuo browser. Il significato di ogni evento è nel manuale."
+    },
+    "HOME_ACTIVATIONS_OVERVIEW": {
+      "TITLE": "Come si leggono le attivazioni",
+      "P1": "Ogni riquadro mette a confronto un periodo con quello che lo precede: il **mese in corso** con lo stesso periodo del mese scorso (fino allo stesso giorno e alla stessa ora) e l'**anno in corso** con lo stesso periodo dell'anno scorso. Il **mese scorso** è il mese intero e non ha confronto.",
+      "P2": "La variazione si legge con la freccia, la percentuale e le parole. Se nel periodo di confronto non c'era nessuna attivazione la percentuale non avrebbe senso, quindi vedi la differenza in numero.",
+      "P3": "Non vengono contate le attivazioni con una data futura e i gruppi demo. I grafici lasciano vuoti i giorni e i mesi che non sono ancora arrivati: vuoto non vuol dire zero.",
+      "P4": "Un rivenditore vede soltanto le proprie attivazioni."
     }
   },
   "DEFERRED_INVOICES": {
@@ -5154,8 +5627,10 @@
       "RECEIPTS_TOTAL": "Incasso scontrini",
       "REFUNDED": "Resi",
       "CANCELED": "Annullati",
+      "CANCELED_NUMBER": "N. annullati",
       "AMOUNT": "Importo della stampante",
       "START_CASH": "Contante iniziale",
+      "CASH_FOUND": "Cassa attuale",
       "ENTRIES": "Entrate",
       "EXITS": "Uscite",
       "END_CASH": "Contante finale",
@@ -5254,6 +5729,11 @@
       "OPEN_LABEL": "Apri la vendita del {date}, {place}",
       "REFUNDED": "Reso",
       "UNLISTED": "Senza elenco dei buoni"
+    },
+    "EXPORT": {
+      "SHEETS_CSV": "Distinte (CSV)",
+      "MOVEMENTS_CSV": "Movimenti (CSV)",
+      "WORKBOOK_XLSX": "Distinte e movimenti (Excel)"
     }
   },
   "INTEGRATIONS": {
@@ -5432,7 +5912,8 @@
       "USERS": "Utenti",
       "GROUPS": "Gruppi",
       "PRODUCTS": "Prodotti",
-      "CONTACTS": "Contatti"
+      "CONTACTS": "Contatti",
+      "IMAGES": "Media"
     },
     "SEARCH": "Cerca nel cestino",
     "LOAD_ERROR": "Impossibile caricare il cestino",
@@ -5457,7 +5938,9 @@
       "FAMILY": "Tipo",
       "DISPLAY_NAME": "Nome visualizzato",
       "COMPANY_NAME": "Ragione sociale",
-      "PHONE": "Telefono"
+      "PHONE": "Telefono",
+      "PREVIEW": "Anteprima",
+      "OWNER": "Appartiene a"
     },
     "SELECT_ALL": "Seleziona tutti gli elementi della pagina",
     "SELECT_ROW": "Seleziona {name}",
@@ -5467,7 +5950,7 @@
       "ACTION": "Elimina definitivamente",
       "TITLE": "Eliminare definitivamente?",
       "MESSAGE": "Eliminare definitivamente {count} elementi? L'operazione è irreversibile: gli elementi non si potranno più ripristinare.",
-      "LIMIT": "Si possono eliminare al massimo {max} contatti alla volta: ne hai selezionati {count}."
+      "LIMIT": "Si possono eliminare al massimo {max} elementi alla volta: ne hai selezionati {count}."
     },
     "EMPTY": {
       "ACTION": "Svuota cestino",
@@ -5504,6 +5987,7 @@
       "NOT_FOUND": "L'elemento non esiste più o non è accessibile",
       "REFERENCED_PRODUCTS": "Il prodotto è ancora usato da distinte, menu, varianti, servizi di un utente, preferiti o promozioni",
       "REFERENCED_CONTACTS": "Il contatto è ancora usato (fornitore di un prodotto, promozioni, vendite, documenti, appuntamenti o altri contatti)",
+      "REFERENCED_IMAGES": "L'immagine è ancora usata da schede (prodotti, categorie, marche, reparti, aziende, punti vendita o cataloghi premi): aprila dai Media e premi Elimina definitivamente per vedere dove",
       "TAKEN_CONTACTS": "L'e-mail o il telefono del suo account sono già usati da un altro contatto"
     }
   },
@@ -5516,7 +6000,8 @@
     "FLOOD_PAY": "Flood Pay",
     "ARUBA_E_INVOICING": "Fatturazione elettronica Aruba",
     "RESERVE_WITH_GOOGLE": "Prenota con Google",
-    "BIZERBA": "Bizerba"
+    "BIZERBA": "Bizerba",
+    "FLITE_ACCOUNT": "Account fLite"
   },
   "EINVOICING": {
     "TITLE": "Fatturazione elettronica",
@@ -5606,7 +6091,7 @@
   },
   "PRICE_LIST": {
     "TITLE": "Listino",
-    "HINT": "Canone mensile in euro, IVA esclusa, di ogni piano e servizio. Vale per tutti i rivenditori, salvo i prezzi personalizzati nella loro scheda. I mesi già chiusi non cambiano.",
+    "HINT": "Canone mensile in euro, IVA esclusa, di ogni piano e servizio. Vale per tutti i rivenditori, salvo i prezzi personalizzati nella loro scheda. Il canone fLite è mensile per ogni account. I mesi già chiusi non cambiano.",
     "LOAD_ERROR": "Impossibile caricare il listino",
     "STALE": "Il listino è stato modificato nel frattempo: ricaricalo prima di salvare.",
     "RELOAD": "Ricarica",
@@ -5633,15 +6118,21 @@
     "EMPTY_MESSAGE": "Non ci sono attivazioni né rinnovi da fatturare per questo mese.",
     "TABLE": "Riepilogo per rivenditore: fatture di {invoice} (attivazioni di {activity})",
     "TOTALS": "Totale",
+    "PRODUCT": {
+      "CLOUD": "Flood Cloud",
+      "FLITE": "fLite"
+    },
+    "FLITE": {
+      "SECTION": "Account fLite",
+      "ACCOUNT": "Account (e-mail)",
+      "COMPANY": "Azienda",
+      "STORE": "Negozio",
+      "NOTE": "di cui fLite: {count} account, {amount}",
+      "TOTAL": "Di cui account fLite",
+      "VALUE": "{count} account, {amount}"
+    },
     "ANOMALIES": "{count} segnalazioni",
     "PRINT": "Stampa",
-    "DOWNLOAD": "Scarica CSV",
-    "DOWNLOADING": "Download del CSV in corso…",
-    "DOWNLOAD_ERROR": {
-      "TOO_LARGE": "Troppi dati per un solo file CSV",
-      "TOO_MANY": "Troppe richieste, riprova tra poco",
-      "GENERIC": "Impossibile scaricare il CSV. Riprova."
-    },
     "STATUS": {
       "OPEN": "Aperto",
       "CLOSED": "Chiuso"
@@ -5662,14 +6153,17 @@
       "MONTHLY": "Canone mensile",
       "MONTHS": "Mesi",
       "AMOUNT": "Importo",
-      "NOTES": "Segnalazioni"
+      "NOTES": "Segnalazioni",
+      "PRODUCT": "Prodotto"
     },
     "FLAG": {
       "UNPRICED_PLAN": "Piano senza prezzo",
       "EXPIRED": "Scaduto",
       "GROUP_SUSPENDED": "Gruppo sospeso",
       "COMPANY_DISABLED": "Azienda disabilitata",
-      "DATE_FROM_ID": "Data di attivazione stimata"
+      "DATE_FROM_ID": "Data di attivazione stimata",
+      "FLITE_DISABLED": "Account fLite disattivato",
+      "FLITE_EXPIRED": "Abbonamento fLite scaduto"
     },
     "ITEM": {
       "PLAN": "Piano {plan}",
@@ -5738,11 +6232,11 @@
         "RENEWALS": "Rinnovi"
       },
       "INTRO": {
-        "ACTIVATIONS": "Punti vendita attivati a {activity}: ognuno paga il canone mensile per i mesi che mancano a dicembre, escluso il mese di attivazione.",
+        "ACTIVATIONS": "Punti vendita attivati e account fLite creati a {activity}: ognuno paga il canone mensile per i mesi che mancano a dicembre, escluso il mese di attivazione.",
         "RENEWALS": "Rata di {month} dei rinnovi {year}: un dodicesimo del canone annuo dei punti vendita attivati entro il 31 dicembre dell’anno precedente."
       },
       "LOAD_ERROR": "Impossibile caricare il prospetto",
-      "TOTAL_PLACES": "Punti vendita",
+      "TOTAL_PLACES": "Punti vendita e account fLite",
       "TOTAL_AMOUNT": "Importo da fatturare",
       "PRICES": "Listino applicato",
       "EMPTY": "Nessun punto vendita",
@@ -5760,6 +6254,73 @@
       "PHLEX": "Phlex",
       "STATMANAGER": "StatManager"
     },
+    "STATS": {
+      "TITLE": "Statistiche attivazioni",
+      "LINK": "Statistiche",
+      "BACK": "Torna alle attivazioni",
+      "REFRESH": "Aggiorna",
+      "HINT": "La fotografia di tutti i punti vendita attivi di adesso, senza un periodo: quanti sono, che piani e servizi usano, quanto valgono i canoni. Importi in euro, IVA esclusa, calcolati ora con i prezzi attuali di ogni rivenditore.",
+      "ALL_DEALERS": "Tutti i rivenditori",
+      "NO_DEALER": "Senza rivenditore",
+      "LOAD_ERROR": "Impossibile caricare le statistiche delle attivazioni",
+      "EMPTY": "Nessun punto vendita",
+      "EMPTY_MESSAGE": "Non ci sono punti vendita da contare nel perimetro scelto.",
+      "GENERATED": "Calcolate il {date}",
+      "SUMMARY": "Riepilogo",
+      "GROUPS": "Gruppi",
+      "COMPANIES": "Aziende",
+      "PLACES": "Punti vendita",
+      "USERS": "Utenti",
+      "MONTHLY_FEE": "Canone mensile",
+      "ANNUAL_PROJECTION": "Proiezione annua",
+      "EXCLUDED": "{count} punti vendita non sono contati perché hanno l’azienda mancante, sono di un altro gruppo o sono nel cestino.",
+      "FLITE_ACCOUNTS": "Account fLite",
+      "FLITE_MONTHLY": "Canone fLite al mese",
+      "FLITE_DEMO": "{count} account fLite demo non sono contati in nessuna cifra.",
+      "NO_DATA": "Nessun dato.",
+      "MONTHLY": "Canone mensile",
+      "ANNUAL": "Canone annuo",
+      "SHARE": "Quota",
+      "REVENUE": "Ricavi per categoria",
+      "REVENUE_NOTE": "Il canone mensile diviso in piani, dispositivi aggiuntivi, API, altri moduli e account fLite; il canone annuo è il mensile per 12.",
+      "CATEGORY_COLUMN": "Categoria",
+      "CATEGORY": {
+        "PLANS": "Piani",
+        "DEVICES": "Dispositivi aggiuntivi",
+        "API": "API",
+        "MODULES": "Moduli",
+        "FLITE": "Account fLite"
+      },
+      "PLANS": "Punti vendita per piano",
+      "PLANS_NOTE": "Quanti punti vendita hanno ogni piano e quanto valgono i soli piani; gli altri servizi sono nelle voci del canone.",
+      "PLAN_MONTHLY": "Canone del piano al mese",
+      "PLAN_ANNUAL": "Canone del piano all’anno",
+      "FEE_ITEMS": "Voci del canone e moduli attivi",
+      "FEE_ITEMS_NOTE": "Ogni voce sommata sui punti vendita, dalla più alta per importo, anche i servizi gratuiti. Il grafico mostra le prime {count}.",
+      "INTEGRATIONS": "Integrazioni attive",
+      "INTEGRATIONS_NOTE": "Quanti punti vendita hanno ogni integrazione attiva, anche quelle gratuite.",
+      "INTEGRATION": "Integrazione",
+      "DEVICES": "Dispositivi per tipo",
+      "DEVICES_NOTE": "Quanti dispositivi ci sono per tipo nei punti vendita.",
+      "DEVICE_TYPE": "Tipo",
+      "DEVICE_COUNT": "Dispositivi",
+      "DEVICE_UNKNOWN": "Tipo non riconosciuto",
+      "ROLES": "Utenti per ruolo",
+      "ROLES_NOTE": "Gli utenti dei gruppi, esclusi gli amministratori di piattaforma.",
+      "ROLE": "Ruolo",
+      "TREND": "Andamento degli ultimi 24 mesi",
+      "TREND_NOTE": "Punti vendita attivati e account fLite creati in ogni mese, con il loro canone mensile attuale. Le attivazioni più vecchie non compaiono.",
+      "MONTH": "Mese",
+      "NEW_PLACES": "Nuovi punti vendita",
+      "NEW_MONTHLY": "Canone mensile dei nuovi punti vendita",
+      "NEW_FLITE": "Nuovi account fLite",
+      "NEW_FLITE_MONTHLY": "Canone mensile dei nuovi account fLite",
+      "DEALERS": "Per rivenditore",
+      "DEALERS_NOTE": "Il canone comprende gli account fLite, che non sono tra i punti vendita. Dal canone più alto, al massimo 100 rivenditori; il grafico mostra i primi {count}. Il nome apre il prospetto del rivenditore.",
+      "ANOMALIES": "Segnalazioni",
+      "ANOMALIES_NOTE": "Quanti punti vendita e account fLite portano ogni segnalazione dei prospetti: sono informazioni da controllare, non errori della pagina.",
+      "ANOMALIES_LINK": "Vai alle attivazioni"
+    },
     "DETAIL": {
       "HINT": "Tutte le attivazioni del periodo con le voci attive e come si compone il prezzo. È un’analisi calcolata ora con i dati e i prezzi attuali, non una fattura.",
       "FROM": "Dal mese",
@@ -5768,7 +6329,7 @@
       "ALL_DEALERS": "Tutti i rivenditori",
       "NO_DEALER": "Senza rivenditore",
       "LOAD_ERROR": "Impossibile caricare il dettaglio delle attivazioni",
-      "TOTAL_PLACES": "Punti vendita attivati",
+      "TOTAL_PLACES": "Punti vendita e account fLite attivati",
       "TOTAL_MONTHLY": "Canone mensile totale",
       "TOTAL_AMOUNT": "Importo anno {year}",
       "TOTAL_AMOUNT_HINT": "Attivazioni dell’anno riproporzionate dal mese successivo all’attivazione; anni precedenti per intero",
@@ -5779,9 +6340,6 @@
         "MONTH": "Indica un mese valido (AAAA-MM, dal 2020 al 2100).",
         "ORDER": "Il mese finale non può precedere quello iniziale.",
         "SPAN": "Il periodo può durare al massimo 24 mesi."
-      },
-      "DOWNLOAD_ERROR": {
-        "TOO_MANY_LINES": "Troppi punti vendita per un solo file CSV: restringi il periodo o filtra per rivenditore"
       }
     },
     "TAB": {
@@ -5808,11 +6366,13 @@
       "DISABLED": "Non attivo"
     },
     "COLUMN": {
+      "SELECT": "Seleziona",
       "CODE": "Codice",
       "NAME": "Nome",
       "TAX": "Aliquota",
       "STATE": "Stato"
     },
+    "SELECT_ROW": "Seleziona {name}",
     "DELETE": {
       "ACTION": "Elimina"
     },
@@ -5860,6 +6420,15 @@
       "HINT": "I reparti del registratore di cassa: codice, aliquota e disponibilità per punto vendita.",
       "NEW": "Nuovo reparto",
       "EMPTY": "Nessun reparto",
+      "BULK": {
+        "DELETE": {
+          "TITLE": "Eliminare i reparti?",
+          "CONFIRM": "Stai per eliminare per sempre {count} reparti. L’operazione non si può annullare.",
+          "NOTE": "Un reparto in uso (dai prodotti, o ultimo reparto attivo della sua aliquota) non si elimina: resta dov’è. I reparti condivisi con altri punti vendita non si possono eliminare da chi non li gestisce tutti.",
+          "LABEL": "Elimina",
+          "DONE": "Reparti eliminati: {count}."
+        }
+      },
       "DELETE": {
         "TITLE": "Elimina reparto",
         "LABEL": "Elimina il reparto {name}",
@@ -5882,6 +6451,15 @@
       "HINT": "Le marche dei prodotti: nome, descrizione e disponibilità per punto vendita.",
       "NEW": "Nuova marca",
       "EMPTY": "Nessuna marca",
+      "BULK": {
+        "DELETE": {
+          "TITLE": "Eliminare le marche?",
+          "CONFIRM": "Stai per eliminare per sempre {count} marche. L’operazione non si può annullare.",
+          "NOTE": "Una marca usata dai prodotti non si elimina: resta dov’è. Le marche condivise con altri punti vendita non si possono eliminare da chi non le gestisce tutte.",
+          "LABEL": "Elimina",
+          "DONE": "Marche eliminate: {count}."
+        }
+      },
       "DELETE": {
         "TITLE": "Elimina marca",
         "LABEL": "Elimina la marca {name}",
@@ -5957,7 +6535,18 @@
       "EXPAND": "Apri {name}",
       "COLLAPSE": "Chiudi {name}"
     },
+    "SELECT_ROW": "Seleziona la categoria {name}",
+    "BULK": {
+      "DELETE": {
+        "TITLE": "Eliminare le categorie?",
+        "CONFIRM": "Stai per eliminare per sempre {count} categorie. L’operazione non si può annullare.",
+        "NOTE": "Una categoria ancora in uso (da prodotti o da sottocategorie) non si elimina: resta dov’è. Le categorie si trattano nell’ordine dell’elenco, quindi un genitore scelto insieme ai suoi figli resta.",
+        "LABEL": "Elimina",
+        "DONE": "Categorie eliminate: {count}."
+      }
+    },
     "COLUMN": {
+      "SELECT": "Seleziona",
       "NAME": "Nome",
       "PARENT": "Genitore",
       "POSITION": "Posizione",
@@ -6310,7 +6899,12 @@
       "SALE_QUANTITY": "Quantità di vendita (UMS) del barcode {number}",
       "ADD": "Aggiungi barcode",
       "REMOVE_LABEL": "Rimuovi il barcode {number}",
-      "EMPTY": "Nessun barcode."
+      "EMPTY": "Nessun barcode.",
+      "PRINT_CODE": "Stampa codice",
+      "PRINT_CODE_LABEL": "Stampa il codice del barcode {number}",
+      "PRINT_TAG": "Stampa cartellino",
+      "PRINT_TAG_LABEL": "Stampa il cartellino del barcode {number}",
+      "TAG_UNAVAILABLE": "Il cartellino si stampa da un prodotto salvato che ha almeno un prezzo con IVA."
     },
     "PRICES": {
       "SCALES_NOTE": "Il prezzo dei prodotti a peso è sempre considerato al kg.",
@@ -6450,6 +7044,8 @@
       "BASIS_WEIGHTED_AVERAGE": "Costo medio ponderato"
     },
     "SUPPLIERS": {
+      "BEST_SUPPLIER": "Miglior fornitore",
+      "BEST_COST": "Miglior costo",
       "HINT": "Il fornitore si sceglie cercandolo per nome. Per ogni listino del fornitore si indicano costo e sconti.",
       "SUPPLIER": "Fornitore {number}",
       "CONTACT": "Fornitore {number}",
@@ -6520,7 +7116,8 @@
       "VAT_NUMBER": "P.IVA",
       "EMAIL": "E-mail",
       "PHONE": "Telefono",
-      "TYPE": "Tipo"
+      "TYPE": "Tipo",
+      "UPDATED": "Modificato il"
     },
     "EDIT": "Apri",
     "EDIT_LABEL": "Apri {name}",
@@ -7000,6 +7597,15 @@
     }
   },
   "SALES": {
+    "BULK": {
+      "RESET": {
+        "TITLE": "Azzerare lo stato «fatturato»?",
+        "CONFIRM": "Stai per togliere il segno «fatturato» da {count} vendite: potranno essere raccolte di nuovo in una fattura riepilogativa.",
+        "NOTE": "Non cambia nient’altro: né le vendite né le fatture che le avevano raccolte. Si saltano le fatture e le vendite che non risultano fatturate.",
+        "LABEL": "Azzera stato",
+        "DONE": "Vendite azzerate: {count}."
+      }
+    },
     "TITLE": "Acquisti",
     "PAGE_TITLE": "Vendita",
     "LOAD_ERROR": "Impossibile caricare gli acquisti",
@@ -7362,20 +7968,35 @@
       "REVIEW": "Controlli e fattura"
     },
     "RECEIPTS": {
+      "INVOICE": {
+        "OPEN": "Crea fattura riepilogativa",
+        "TITLE": "Creare la fattura riepilogativa?",
+        "RESULT_TITLE": "Esito della fattura riepilogativa",
+        "MESSAGE": "Il server raggruppa le {count} vendite scelte per azienda, cliente e tipo (scontrini e addebiti non si mescolano) e fa una fattura TD24 per ogni gruppo.",
+        "NOTE": "Ogni fattura porta i pagamenti delle sue vendite. Se le vendite fanno più di 20 fatture la richiesta non parte: scegline meno. Le vendite che non si possono fatturare restano com’erano e il riepilogo dice perché.",
+        "PLACE": "Punto vendita delle fatture",
+        "PLACE_HINT": "Le vendite sono di più punti vendita: sceglierne uno, che vale per tutte le fatture.",
+        "CHOOSE_PLACE": "Scegli il punto vendita",
+        "CONFIRM": "Crea le fatture",
+        "SUMMARY": "Richieste {requested} vendite: fatturate {invoiced}, saltate {skipped}. Fatture: {invoices}.",
+        "OF_SALES": "Vendite: {sales}",
+        "SKIPPED": "Vendite non fatturate: {count}. Restano come sono per questi motivi:",
+        "TOO_MANY": "Le vendite scelte fanno più di 20 fatture: selezionane meno e riprova."
+      },
       "RECEIPT": {
         "TITLE": "Scontrini",
-        "HINT": "Gli scontrini del gruppo: cerca uno scontrino, scarica l'elenco in CSV, raccogline alcuni in una fattura riepilogativa e, se serve, azzera il segno «fatturato»."
+        "HINT": "Gli scontrini del gruppo: cerca uno scontrino, scarica l'elenco in CSV o Excel, raccogline alcuni in una fattura riepilogativa e, se serve, azzera il segno «fatturato»."
       },
       "CHARGE": {
         "TITLE": "Addebiti",
-        "HINT": "Gli addebiti alle camere del gruppo: cerca un addebito, scarica l'elenco in CSV, raccogline alcuni in una fattura riepilogativa e, se serve, azzera il segno «fatturato»."
+        "HINT": "Gli addebiti alle camere del gruppo: cerca un addebito, scarica l'elenco in CSV o Excel, raccogline alcuni in una fattura riepilogativa e, se serve, azzera il segno «fatturato»."
       },
       "LOAD_ERROR": "Impossibile caricare le vendite",
       "EMPTY": "Nessuna vendita",
       "EMPTY_MESSAGE": "Non ci sono vendite con i filtri e il periodo scelti.",
       "OPEN_LABEL": "Apri la vendita {number}, cliente {customer}",
       "SELECT_ROW": "Seleziona la vendita {number}",
-      "SELECT_ALL": "Seleziona le vendite fatturabili della pagina",
+      "SELECT_ALL": "Seleziona le vendite della pagina da fatturare o da azzerare",
       "TO_INVOICE": "Fattura riepilogativa",
       "AMOUNT_ORDER": "L'importo massimo è sotto il minimo.",
       "PAYMENT": {
@@ -9059,7 +9680,16 @@
       "PLACES_TRASH": "Mettere nel cestino o eliminare un punto vendita",
       "CATALOG_IMPORT": "Importare il catalogo",
       "CONTACTS_IMPORT": "Importare i contatti",
-      "CARDS_IMPORT": "Importare le carte fedeltà"
+      "CARDS_IMPORT": "Importare le carte fedeltà",
+      "PRODUCTS_PRINT_BARCODE": "Stampare il codice a barre o il cartellino di un prodotto",
+      "USERS_PRINT_CODE": "Stampare il codice a barre di un utente",
+      "USERS_DUPLICATE": "Duplicare un utente",
+      "USERS_PERMISSIONS_TRANSFER": "Esportare o importare i permessi (file JSON)",
+      "CARD_TYPES_DUPLICATE": "Duplicare un tipo di carta",
+      "POINTS_COLLECTIONS_DUPLICATE": "Duplicare una raccolta punti",
+      "PRIZE_CATALOGUES_DUPLICATE": "Duplicare un catalogo premi",
+      "PRODUCT_FAVORITES_DUPLICATE": "Duplicare un elenco di preferiti",
+      "PRODUCT_FAVORITES_IMPORT": "Importare i prodotti preferiti in un gruppo"
     },
     "PARENT": {
       "GROUP_SETTINGS": "Impostazioni del gruppo"
@@ -9079,10 +9709,26 @@
       "IMPORT_PART": "Si trova nella parte «Importa» della pagina",
       "DOCUMENTS_PASSIVE_UPLOAD": "Apri l'elenco e usa il pulsante «Carica fattura»",
       "WAREHOUSE_LOAD_XML": "Apri il nuovo movimento, scheda «Carico», e usa «Importa da fattura elettronica»",
-      "ROOMS_LOG_EXPORT": "Apri il registro e usa il pulsante «Esporta CSV»"
+      "ROOMS_LOG_EXPORT": "Apri il registro e usa il pulsante «Esporta»",
+      "PRODUCTS_PRINT_BARCODE": "Si trova nella scheda «Barcode» di un prodotto, accanto a ogni codice",
+      "USERS_PRINT_CODE": "Si trova nella scheda di un utente: pulsante «Stampa codice a barre»",
+      "USERS_DUPLICATE": "Si trova nel menu «Azioni» di un utente e nella sua scheda: pulsante «Duplica»",
+      "USERS_PERMISSIONS_TRANSFER": "Si trova nella scheda di un utente: menu «Permessi»",
+      "CATALOG_DUPLICATE": "Si trova nel menu «Azioni» di una riga: «Duplica»",
+      "PRODUCT_FAVORITES_IMPORT": "Apri un gruppo di preferiti: pulsanti «Importa preferiti» e «Importa preferiti palmare»",
+      "HOME_BOX": "Si trova nella Home, sotto il benvenuto"
     }
   },
   "DOCUMENTS": {
+    "BULK": {
+      "DELETE": {
+        "TITLE": "Eliminare i documenti?",
+        "CONFIRM": "Stai per eliminare per sempre {count} documenti. L’operazione non si può annullare.",
+        "NOTE": "Fatture, note di credito, fatture passive e ogni altro documento fiscale o già inviato non si eliminano mai: vengono saltati. Si saltano anche DDT, preventivi e proforma già fatturati (prima azzera lo stato «fatturato» della vendita o del documento) e gli ordini a fornitore con la merce già caricata. I movimenti di magazzino dei documenti eliminati vengono stornati.",
+        "LABEL": "Elimina documenti",
+        "DONE": "Documenti eliminati: {count}."
+      }
+    },
     "BACK": "Torna all'elenco",
     "REFRESH": "Aggiorna",
     "LOADING": "Caricamento del documento…",
@@ -9099,7 +9745,6 @@
     "SELECT_ROW": "Seleziona il documento {number}",
     "SELECTED": "{count} selezionati",
     "DOWNLOADING": "Download in corso…",
-    "DOWNLOAD_CSV": "Scarica CSV",
     "DOWNLOAD_ZIP": "Scarica XML selezionati (zip)",
     "DOWNLOAD_XML": "Scarica XML",
     "DOWNLOAD_FILE": "Scarica il file originale",
@@ -9515,6 +10160,9 @@
         "UNDERTOTAL": "Ai pagamenti mancano {amount}."
       },
       "LINE": {
+        "LOAD_QUANTITY": "Quantità di carico",
+        "LOAD_HINT": "Quantità = quantità di carico × {ratio}.",
+        "LOAD_NO_RATIO": "Il prodotto non ha un rapporto di conversione.",
         "TITLE": "Riga {position}",
         "REMOVE": "Togli la riga",
         "REMOVE_NAMED": "Togli la riga {position}",
@@ -9614,8 +10262,39 @@
       "TRANSPORT": {
         "DESCRIPTION": "Descrizione dei beni",
         "NET_WEIGHT": "Peso netto",
-        "TERMS_HINT": "Resa"
+        "TERMS_HINT": "Resa",
+        "CARRIER_TITLE_GROUP": "Vettore",
+        "CARRIER_COUNTRY": "Paese dell'identificativo fiscale",
+        "CARRIER_VAT": "Codice dell'identificativo fiscale",
+        "CARRIER_TAX_CODE": "Codice fiscale del vettore",
+        "CARRIER_FIRST_NAME": "Nome del vettore",
+        "CARRIER_LAST_NAME": "Cognome del vettore",
+        "CARRIER_TITLE": "Titolo",
+        "CARRIER_EORI": "Codice EORI",
+        "CARRIER_LICENSE": "Numero di licenza di guida",
+        "COUNTRY_HINT": "Due lettere, per esempio IT.",
+        "WEIGHT_UNIT": "Unità di misura del peso",
+        "WEIGHT_UNIT_HINT": "Per esempio KG.",
+        "PICKUP": "Data e ora del ritiro",
+        "DELIVERED": "Data e ora della consegna",
+        "ADDRESS_GROUP": "Indirizzo di resa",
+        "ADDRESS_STREET": "Indirizzo",
+        "ADDRESS_NUMBER": "Numero civico",
+        "ADDRESS_POSTCODE": "CAP",
+        "ADDRESS_CITY": "Comune",
+        "ADDRESS_PROVINCE": "Provincia",
+        "ADDRESS_COUNTRY": "Paese"
       },
+      "CUSTOMER_TYPE": {
+        "LABEL": "Il cliente è trattato come",
+        "HINT": "Vuoto: lo decide il sistema dal cliente.",
+        "AUTO": "Come da anagrafica",
+        "COMPANY": "Azienda",
+        "PRIVATE": "Privato"
+      },
+      "PRICE_LIST": "Listino",
+      "PRICE_LIST_HINT": "Le righe senza prezzo scritto seguono il listino.",
+      "PRICE_LIST_DEFAULT": "Listino del cliente o predefinito",
       "ORDER": {
         "TITLE": "Ordine di acquisto",
         "REFERENCE": "Riferimento",
@@ -9669,6 +10348,15 @@
     }
   },
   "WAREHOUSE": {
+    "BULK": {
+      "CANCEL": {
+        "TITLE": "Annullare i movimenti?",
+        "CONFIRM": "Stai per annullare {count} movimenti di magazzino, ciascuno con l’intera operazione di cui fa parte.",
+        "NOTE": "Un movimento non si cancella: si scrive uno storno e la giacenza torna com’era. Una correzione, un trasferimento o una produzione si annullano per intero, con i movimenti fratelli. Restano esclusi i movimenti di una vendita, di un documento o del vecchio sistema, gli storni e quelli già annullati.",
+        "LABEL": "Annulla movimenti",
+        "DONE": "Movimenti annullati: {count}."
+      }
+    },
     "RESET": {
       "PAGE_TITLE": "Azzera deposito",
       "PERCENT": "{value}%",
@@ -9766,6 +10454,7 @@
       "REVERSAL": "Storno"
     },
     "COLUMN": {
+      "SELECT": "Seleziona",
       "DATE": "Data e ora",
       "RULE": "Causale",
       "TYPE": "Tipo",
@@ -9773,6 +10462,7 @@
       "PLACE": "Punto vendita",
       "STORAGE": "Deposito",
       "DOCUMENT": "Documento",
+      "DOCUMENT_DATE": "Data documento",
       "SUPPLIER": "Fornitore",
       "CUSTOMER": "Cliente",
       "ORIGIN": "Origine",
@@ -9803,11 +10493,14 @@
       "ALL_ORIGINS": "Tutte le origini"
     },
     "MOVEMENTS": {
+      "SELECT_ROW": "Seleziona il movimento {rule} del {date}",
       "TITLE": "Movimenti di magazzino",
       "HINT": "Carichi, scarichi, rettifiche, trasferimenti e produzioni del gruppo, di qualsiasi origine. Per impostazione si vedono gli ultimi 14 giorni.",
       "EMPTY": "Nessun movimento",
       "EMPTY_MESSAGE": "Nel periodo e con i filtri scelti non ci sono movimenti.",
       "LOAD_ERROR": "Non è stato possibile leggere i movimenti",
+      "TOO_SLOW": "La lettura richiede troppo tempo: imposta un periodo più breve e riprova.",
+      "SORT_PERIOD_HINT": "Per ordinare per un campo diverso dalla data imposta il periodo (Dal e Al): senza periodo la lettura può essere troppo lenta.",
       "OPEN_LABEL": "Apri il movimento {rule} del {date}",
       "FILTER_INVENTORY": "Movimenti dell'inventario «{name}»",
       "FILTER_INVENTORY_UNNAMED": "Movimenti di un inventario",
@@ -9845,7 +10538,8 @@
       "OPEN_REVERSAL": "Apri lo storno",
       "NO_LINES": "Il movimento non ha righe",
       "TOTAL_QUANTITY": "Quantità totale",
-      "TOTAL_VALUE": "Valore totale"
+      "TOTAL_VALUE": "Valore totale",
+      "TOTAL_VALUE_WITH_TAX": "Valore totale IVA inclusa"
     },
     "LINE": {
       "PRODUCT": "Prodotto",
@@ -9953,6 +10647,16 @@
       "PREVIEW_HINT": "Anteprima: quantità × dose × (1 + scarto). Il server ricalcola i consumi.",
       "TOO_MANY_PLACES": "I punti vendita del tuo perimetro sono più di 500: sono troppi per compilare un movimento da qui."
     },
+    "INFO": {
+      "TITLE": "Informazioni sul prodotto",
+      "LOADING": "Lettura delle informazioni sul prodotto…",
+      "ERROR": "Le informazioni sul prodotto non sono disponibili.",
+      "STOCK": "Giacenza nel deposito",
+      "PRICE": "Prezzo di vendita",
+      "COST_LAST": "Ultimo costo",
+      "COST_AVERAGE": "Costo medio",
+      "COST_WEIGHTED": "Costo medio ponderato"
+    },
     "LINES": {
       "LEGEND": "Righe",
       "TITLE": "Riga {position}",
@@ -9976,7 +10680,8 @@
       "MERGE": "Somma le quantità",
       "CLEAR_PRODUCT": "Togli il prodotto da questa riga",
       "TOTAL_QUANTITY": "Quantità totale: {quantity}",
-      "TOTAL_VALUE": "valore totale: {value}"
+      "TOTAL_VALUE": "valore totale: {value}",
+      "TOTAL_VALUE_WITH_TAX": "valore totale IVA inclusa: {value}"
     },
     "STOCK": {
       "PAGE_TITLE": "Giacenze di magazzino",
@@ -9988,7 +10693,6 @@
       "CHOOSE_STORAGE": "Scegli un punto vendita e un deposito per vedere la giacenza.",
       "NO_PLACES": "Non ci sono punti vendita di cui vedere il magazzino.",
       "TOO_MANY_PLACES": "I punti vendita sono troppi per essere elencati (più di 500). Chiedi di restringere il tuo perimetro.",
-      "DOWNLOAD_CSV": "Scarica CSV",
       "PRINT": "Stampa",
       "PRINT_HEADER": "Giacenze attuali · {place} · {storage}",
       "CATEGORY": "Categoria",
@@ -10058,7 +10762,7 @@
     "PRINT": {
       "PAGE_TITLE": "Stampa dei movimenti",
       "TITLE": "Stampa dei movimenti",
-      "HINT": "Le righe dei movimenti di un periodo (al massimo 366 giorni), pronte per la stampa o per il CSV. Scegli il primo e l'ultimo giorno.",
+      "HINT": "Le righe dei movimenti di un periodo (al massimo 366 giorni), pronte per la stampa o per un file CSV o Excel. Scegli il primo e l'ultimo giorno.",
       "LINK_LIST": "Elenco dei movimenti",
       "LINK_STOCK": "Giacenze attuali",
       "CHOOSE_PERIOD": "Scegli il periodo da stampare: servono il primo e l'ultimo giorno.",
@@ -10317,9 +11021,7 @@
     "TITLE": "Registro sale",
     "HINT": "Che cosa hanno fatto gli operatori ai tavoli, come le casse lo hanno scritto: cancellazioni, cambi di prezzo e di quantità, sconti, spostamenti. Gli orari sono nel fuso del tuo browser. L'elenco non si aggiorna da solo: usa «Aggiorna».",
     "REFRESH": "Aggiorna",
-    "EXPORT": "Esporta CSV",
     "EXPORT_ACTION": "Esporta registro sale",
-    "DOWNLOADING": "Download del CSV in corso…",
     "LOAD_ERROR": "Impossibile caricare il registro sale",
     "TOO_SLOW": "Il server non ha risposto in tempo. Riprova tra poco o restringi i filtri.",
     "EMPTY": "Nessun evento",
@@ -10397,5 +11099,195 @@
       "DELIVERY": "Consegna del {date}, ordine {order}"
     },
     "TOO_MANY_ROWS": "Troppe righe da esportare (più di 50.000): restringi il periodo o i filtri."
+  },
+  "CALENDAR": {
+    "TITLE": "Calendario e appuntamenti",
+    "PRINT_VIEW": "Stampa il calendario",
+    "NEW_EVENT": "Nuovo evento",
+    "NEW_APPOINTMENT": "Nuova prenotazione",
+    "LOAD_ERROR": "Impossibile caricare il calendario",
+    "EVENTS_ERROR": "Impossibile caricare gli appuntamenti del periodo",
+    "TOO_SLOW": "Il server non ha risposto in tempo. Riprova tra poco o scegli un periodo più breve.",
+    "NO_PLACES": "Nessun punto vendita",
+    "NO_PLACES_MESSAGE": "Il tuo profilo non ha punti vendita di cui vedere il calendario.",
+    "CHOOSE_PLACE": "Scegli un punto vendita",
+    "CHOOSE_PLACE_MESSAGE": "Il calendario è quello di un punto vendita: sceglilo qui sopra per vederlo.",
+    "FEATURE_OFF": "Appuntamenti non attivi",
+    "FEATURE_OFF_MESSAGE": "La funzione Appuntamenti non è attiva per questo gruppo: si attiva dalle impostazioni del gruppo.",
+    "TRUNCATED": "Troppi eventi nel periodo: se ne mostrano solo i primi 500. Scegli un periodo più breve per vederli tutti.",
+    "READ_ONLY": "Puoi consultare il calendario ma non modificarlo.",
+    "TOOLBAR": {
+      "COMPANY": "Azienda",
+      "ALL_COMPANIES": "Tutte le aziende",
+      "PLACE": "Punto vendita",
+      "CHOOSE_PLACE": "Scegli un punto vendita",
+      "NAVIGATION": "Spostamento nel calendario",
+      "TODAY": "Oggi",
+      "MONTH": "Mese",
+      "YEAR": "Anno",
+      "VIEWS": "Vista del calendario"
+    },
+    "VIEW": {
+      "day": "Giorno",
+      "week": "Settimana",
+      "month": "Mese",
+      "year": "Anno",
+      "staff": "Operatori"
+    },
+    "NAV": {
+      "PREVIOUS": {
+        "DAY": "Giorno precedente",
+        "WEEK": "Settimana precedente",
+        "MONTH": "Mese precedente",
+        "YEAR": "Anno precedente"
+      },
+      "NEXT": {
+        "DAY": "Giorno successivo",
+        "WEEK": "Settimana successiva",
+        "MONTH": "Mese successivo",
+        "YEAR": "Anno successivo"
+      }
+    },
+    "ANNOUNCE": {
+      "PERIOD": "Vista {view}: {period}"
+    },
+    "GRID": {
+      "LABEL": "Calendario {place}, {period}"
+    },
+    "KIND": {
+      "APPOINTMENT": "Prenotazione",
+      "EVENT": "Evento"
+    },
+    "STAFF": {
+      "UNASSIGNED": "Non assegnati"
+    },
+    "MONTH": {
+      "MORE": "+{count} altri"
+    },
+    "HOLIDAY": {
+      "NEW_YEAR": "Capodanno",
+      "EPIPHANY": "Epifania",
+      "LIBERATION": "Festa della Liberazione",
+      "LABOUR": "Festa del Lavoro",
+      "REPUBLIC": "Festa della Repubblica",
+      "ASSUMPTION": "Ferragosto",
+      "ALL_SAINTS": "Ognissanti",
+      "IMMACULATE": "Immacolata",
+      "CHRISTMAS": "Natale",
+      "ST_STEPHEN": "Santo Stefano",
+      "NEW_YEARS_EVE": "San Silvestro",
+      "GOOD_FRIDAY": "Venerdì santo",
+      "EASTER": "Pasqua",
+      "EASTER_MONDAY": "Lunedì dell'Angelo"
+    },
+    "SLOTS": {
+      "TITLE": "Orari liberi",
+      "IDLE": "Scegli almeno un servizio e un giorno per vedere gli orari liberi.",
+      "LOADING": "Calcolo degli orari liberi in corso"
+    },
+    "REASON": {
+      "stepMissing": "Il passo degli appuntamenti non è impostato per questo punto vendita.",
+      "STEP_LINK": "Apri le impostazioni degli appuntamenti del punto vendita",
+      "closed": "Il punto vendita è chiuso in questo giorno.",
+      "staffOff": "L'operatore scelto non lavora in questo giorno.",
+      "maxDailyReached": "È stato raggiunto il numero massimo di appuntamenti del giorno.",
+      "past": "Il giorno è passato o l'orario è già trascorso.",
+      "full": "Non ci sono orari liberi in questo giorno."
+    },
+    "APPOINTMENT": {
+      "NEW_TITLE": "Nuova prenotazione",
+      "EDIT_TITLE": "Modifica la prenotazione",
+      "CUSTOMER": "Cliente (facoltativo)",
+      "CUSTOMER_PLACEHOLDER": "Cerca un cliente (almeno 3 caratteri)",
+      "CUSTOMER_CLEAR": "Togli il cliente",
+      "CUSTOMER_NO_ACCESS": "Il tuo profilo non può cercare tra i clienti: la prenotazione si fa senza cliente.",
+      "TITLE": "Titolo",
+      "TITLE_HINT": "Se lo lasci vuoto il titolo è «Appuntamento» seguito dal nome del cliente.",
+      "AUTO_TITLE": "Appuntamento {name}",
+      "DESCRIPTION": "Descrizione",
+      "BACKGROUND": "Colore di sfondo",
+      "TEXT_COLOR": "Colore del testo",
+      "STACKABLE": "Sovrapponibile",
+      "STACKABLE_HINT": "Non occupa gli orari e non è bloccata dagli altri appuntamenti.",
+      "PAID": "Pagato",
+      "DATE": "Giorno",
+      "SERVICES": "Servizi",
+      "NO_SERVICES": "Questo punto vendita non ha servizi prenotabili.",
+      "SERVICE_LABEL": "{name} ({minutes} min)",
+      "SERVICE_LABEL_MAX": "{name} ({minutes} min, max {max} per volta)",
+      "ORDER": "Servizio n. {position}",
+      "STAFF": "Operatore per {service}",
+      "ANY_STAFF": "Qualsiasi operatore",
+      "TOTAL": "Durata totale: {minutes} min",
+      "CHOOSE_TIME": "Scegli un orario tra quelli liberi.",
+      "BOOK": "Prenota",
+      "BOOKED": "Prenotazione registrata.",
+      "SAVED": "Prenotazione salvata.",
+      "TAKEN": "L'orario scelto non è più disponibile: scegline un altro.",
+      "STALE": "La prenotazione è stata modificata da un altro utente. Ricarica per vedere i dati aggiornati.",
+      "RELOAD": "Ricarica la prenotazione"
+    },
+    "EVENT": {
+      "NEW_TITLE": "Nuovo evento",
+      "EDIT_TITLE": "Modifica l'evento",
+      "HINT": "Un evento non occupa gli orari delle prenotazioni.",
+      "TITLE": "Titolo",
+      "START_DATE": "Giorno di inizio",
+      "START_TIME": "Ora di inizio",
+      "END_DATE": "Giorno di fine",
+      "END_TIME": "Ora di fine",
+      "DESCRIPTION": "Descrizione",
+      "BACKGROUND": "Colore di sfondo",
+      "TEXT_COLOR": "Colore del testo",
+      "CREATED": "Evento creato.",
+      "SAVED": "Evento salvato.",
+      "STALE": "L'evento è stato modificato da un altro utente. Ricarica per vedere i dati aggiornati.",
+      "RELOAD": "Ricarica l'evento"
+    },
+    "DETAILS": {
+      "TITLE": "Dettaglio",
+      "START": "Inizio",
+      "END": "Fine",
+      "CUSTOMER": "Cliente",
+      "DESCRIPTION": "Descrizione",
+      "COLORS": "Colori",
+      "SAMPLE": "Esempio",
+      "SERVICES": "Servizi",
+      "WITH_STAFF": "con {name}",
+      "STACKABLE": "Sovrapponibile",
+      "PAID": "Pagato",
+      "PRINT": "Stampa",
+      "EDIT": "Modifica",
+      "MOVE": "Sposta",
+      "DELETE": "Elimina",
+      "STALE": "Questo elemento è stato modificato da un altro utente: l'ho ricaricato, controlla i dati e riprova a eliminarlo."
+    },
+    "DELETE": {
+      "TITLE": "Eliminare dal calendario",
+      "MESSAGE": "Eliminare «{title}» dal calendario? L'operazione non si può annullare.",
+      "CONFIRM": "Elimina",
+      "DONE": "Eliminato dal calendario."
+    },
+    "MOVE": {
+      "TITLE": "Sposta la prenotazione",
+      "CURRENT": "Ora: {when}",
+      "NO_SERVICES": "Questa prenotazione non ha servizi: modificala per darle dei servizi prima di spostarla.",
+      "DATE": "Nuovo giorno",
+      "NEW": "Nuovo orario: {when}",
+      "TARGET_TAKEN": "L'orario {time} non è libero: scegline uno tra quelli proposti.",
+      "CONFIRM": "Sposta",
+      "DONE": "Prenotazione spostata.",
+      "TAKEN": "L'orario scelto non è più disponibile: scegline un altro.",
+      "STALE": "La prenotazione è stata modificata da un altro utente. Ricarica per vedere i dati aggiornati.",
+      "RELOAD": "Ricarica",
+      "STAFF_NOT_ALLOWED": "Questo operatore non può essere assegnato a questa prenotazione: si cambia operatore solo se ha un unico servizio e l'operatore è abilitato."
+    },
+    "PRINT": {
+      "TITLE": "Stampa della prenotazione",
+      "BACK": "Torna al calendario",
+      "PRINT": "Stampa",
+      "LOAD_ERROR": "Impossibile caricare la prenotazione",
+      "PAID": "PAGATO"
+    }
   }
 }

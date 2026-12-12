@@ -5,7 +5,7 @@ import type { Databases } from '../../src/db/databases.ts';
 import { AppError } from '../../src/shared/http/errors.ts';
 import { listParamsOf } from '../../src/shared/http/list.ts';
 import { assertCrossGroupAccess, readCrossGroupPage, resolveCrossGroups } from '../../src/shared/security/scope/cross-group.ts';
-import { MAX_LIST_GROUPS, readMirrorList } from '../../src/shared/security/scope/group-mirror.ts';
+import { MAX_LIST_GROUPS, countMirrorList, readMirrorList } from '../../src/shared/security/scope/group-mirror.ts';
 import { COMPANIES_LIST } from '../../src/modules/companies/companies.list.ts';
 import { COMPANY_SUMMARY_PROJECTION } from '../../src/modules/companies/company.mapper.ts';
 import { fixtureId, legacyCompany, legacyGroup, legacyPlace } from '../helpers/legacy-fixtures.ts';
@@ -136,5 +136,38 @@ describe('the groups of a cross-group list', () => {
     assert.deepEqual([none.items, none.page, none.groupNames.size], [[], { limit: 50, next: null }, 0]);
     const empty = await readCrossGroupPage(databases, psa, resource, {}, { name: 'nothing' }, listParamsOf({}, COMPANIES_LIST));
     assert.deepEqual([empty.items, empty.groupNames.size], [[], 0]);
+  });
+});
+
+describe('countMirrorList: the count of the copies of several groups', () => {
+  it('counts every group, or exactly the listed ones, leaving out the groups to exclude and never a copy whose group is an array, a text or missing', async () => {
+    assert.equal(await countMirrorList(databases, 'companies', { kind: 'all' }, [], {}), 3);
+    assert.equal(await countMirrorList(databases, 'companies', { kind: 'include', ids: [g1, g3] }, [], {}), 2);
+    assert.equal(await countMirrorList(databases, 'companies', { kind: 'all' }, [g2], {}), 2);
+    assert.equal(await countMirrorList(databases, 'companies', { kind: 'all' }, [g1, g2, g3], {}), 0);
+    assert.equal(await countMirrorList(databases, 'places', { kind: 'all' }, [], {}), 1);
+  });
+
+  it('cannot be widened by its filter: a groupId or an $or only narrow the groups', async () => {
+    const count = (filter: object) => countMirrorList(databases, 'companies', { kind: 'include', ids: [g1] }, [], filter);
+    assert.equal(await count({ name: 'a' }), 1);
+    assert.equal(await count({ groupId: g2 }), 0);
+    assert.equal(await count({ $or: [{ groupId: g2 }, { name: 'b' }] }), 0);
+  });
+
+  it('refuses what is not a copy, a group list that is empty or too long, a list to exclude that is too long or not ids, and a filter on a field that is not readable', async () => {
+    await assert.rejects(countMirrorList(databases, 'users' as 'places', { kind: 'all' }, [], {}), /Not a copy collection/);
+    await assert.rejects(countMirrorList(databases, 'companies', { kind: 'include', ids: [] }, [], {}), /group ids/);
+    await assert.rejects(countMirrorList(databases, 'companies', { kind: 'include', ids: ['x' as unknown as ObjectId] }, [], {}), /group ids/);
+    await assert.rejects(countMirrorList(databases, 'companies', { kind: 'all' }, Array.from({ length: MAX_LIST_GROUPS + 1 }, () => g1), {}), /leaves out/);
+    await assert.rejects(countMirrorList(databases, 'companies', { kind: 'all' }, ['x' as unknown as ObjectId], {}), /leaves out/);
+    await assert.rejects(countMirrorList(databases, 'companies', { kind: 'all' }, [], { fattura_elettronica: 1 }), /not readable/);
+  });
+
+  it('answers 503 when the count exceeds its time limit and lets any other failure through', async () => {
+    const failing = (error: Error): Databases => ({ common: () => ({ collection: () => ({ countDocuments: () => Promise.reject(error) }) }) }) as unknown as Databases;
+    const expired = new MongoServerError({ message: 'operation exceeded time limit', code: 50, codeName: 'MaxTimeMSExpired' });
+    await assert.rejects(countMirrorList(failing(expired), 'places', { kind: 'all' }, [], {}), (error: unknown) => error instanceof AppError && error.status === 503);
+    await assert.rejects(countMirrorList(failing(new Error('network')), 'places', { kind: 'all' }, [], {}), /network/);
   });
 });

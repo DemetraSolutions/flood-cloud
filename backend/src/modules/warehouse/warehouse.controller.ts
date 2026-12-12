@@ -5,7 +5,7 @@ import { sendRevalidatedWith } from '../../shared/http/etag.ts';
 import { inputOf } from '../../shared/validation/middleware.ts';
 import type { OperationResult } from './warehouse.operations.ts';
 import { WAREHOUSE_MOVEMENTS_SEGMENT } from './warehouse.schemas.ts';
-import type { AdjustmentBody, ManualMovementBody, MovementParams, MovementsQuery, ProductionBody, TransferBody } from './warehouse.schemas.ts';
+import type { AdjustmentBody, CancelManyBody, ManualMovementBody, MovementParams, MovementsQuery, ProductionBody, TransferBody } from './warehouse.schemas.ts';
 import type { VersionedMovement, WarehouseService } from './warehouse.service.ts';
 
 /** HTTP handlers of the movements of the warehouse. */
@@ -14,6 +14,8 @@ export interface WarehouseController {
   get: RequestHandler;
   create: RequestHandler;
   cancel: RequestHandler;
+  /** `POST …/movements/cancellation`, the bulk cancellation. */
+  cancelMany: RequestHandler;
   adjust: RequestHandler;
   transfer: RequestHandler;
   produce: RequestHandler;
@@ -66,6 +68,9 @@ export function createWarehouseController(service: WarehouseService): WarehouseC
       const cancelled = await service.cancel(principalOf(res), accessOf(res), movementIdOf(res), res.locals.ifMatch as string, clientContextOf(req, res));
       res.setHeader('Location', locationOf(req, res, cancelled.reversalId));
       sendMovement(res, cancelled, 201);
+    },
+    cancelMany: async (req, res) => {
+      sendData(res, await service.cancelMany(principalOf(res), accessOf(res), inputOf<CancelManyBody>(res, 'body').ids, clientContextOf(req, res)));
     },
     adjust: async (req, res) => {
       sendOperation(req, res, await service.adjust(principalOf(res), accessOf(res), inputOf<AdjustmentBody>(res, 'body'), clientContextOf(req, res)));

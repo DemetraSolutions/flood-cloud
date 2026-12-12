@@ -1,3 +1,5 @@
+import { CatalogImage } from '../../product-catalog/product-catalog.types';
+
 /** Segment of a catalog under `/v1/groups/{groupId}/…` (the six of the group record, then fidelity, favorites and promotions). */
 export type CatalogSegment =
   | 'price-lists'
@@ -187,7 +189,7 @@ export interface PointsCollection {
   readonly prizeCatalogueId: string | null;
 }
 
-/** A prize of a catalogue. The image is not managed here: only whether there is one. */
+/** A prize of a catalogue; `image` is the descriptor of the library image (`null` for none, and for a group without the media feature). */
 export interface Prize {
   readonly id: string;
   readonly enabled: boolean;
@@ -196,7 +198,7 @@ export interface Prize {
   readonly pointsValue: number | null;
   readonly extraPrice: number | null;
   readonly redemptionConditions: string | null;
-  readonly imageSet: boolean;
+  readonly image: CatalogImage | null;
 }
 
 /** A prize catalogue with its prizes. */

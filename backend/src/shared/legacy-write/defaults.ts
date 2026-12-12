@@ -5,6 +5,7 @@ import { WEEK_DAYS } from './place-paths.ts';
 import { COMPANY_FIELD_KINDS, PLACE_FIELD_KINDS, checkFields, requireFields } from './fields.ts';
 import type { NewCompanyFields, NewPlaceFields } from './fields.ts';
 import { InvalidWriteInputError } from './errors.ts';
+import { INERT_INTEGRATION_KEY, INERT_PLACE_INTEGRATION } from './inert-integration.ts';
 
 /** Name of the first storage of a new place when the caller gives none. */
 export const DEFAULT_STORAGE_NAME = 'Deposito 1';
@@ -218,6 +219,7 @@ function placeBlocks(): Document {
     variantsFontSize: '1-1',
     summaryProductsFontSize: '1-1',
     summaryVariantsFontSize: '1-1',
+    notesFontSize: '1-1',
     startReturnNumber: 0,
     endReturnNumber: 0,
     tableText: null,
@@ -419,7 +421,7 @@ function placeBlocks(): Document {
       },
     },
     selfOrdering: { status: false, fixedMessage: null, additionalInfoLabel: null, additionalInfo: null, priceListsConfig: {} },
-    payments: { defaultType: 'cash', cheque: false, tickets: false, paymentDiscount: false },
+    payments: { defaultType: 'cash', cheque: false, tickets: false, paymentDiscount: false, paymentDiscountAuto: false },
     externalDisplay: { tips: false, receiptType: false, fidelity: false, backgroundColor: '#8936F7', textColor: '#F8F9FA' },
     advancedReport: { logs: false },
     appointment: {
@@ -495,7 +497,7 @@ function placeBlocks(): Document {
         url: null,
         geo: { latitude: null, longitude: null, address: { streetAddress: null, locality: null, postalCode: null, country: 'IT' } },
       },
-      easyappear: { status: false, appToken: null },
+      [INERT_INTEGRATION_KEY]: { ...INERT_PLACE_INTEGRATION },
       yellgo: { status: false, apiKey: null },
       leggimenu: { status: false, apiKey: null },
       plateform: { status: false, username: null, password: null },

@@ -319,6 +319,31 @@ describe('ProductSuppliers', () => {
     });
   });
 
+  describe('best supplier and cost', () => {
+    const best = (root: HTMLElement) => [...root.querySelectorAll('dl.facts')[0]?.children ?? []].map((c) => c.textContent);
+
+    it('shows nothing when no list has a valid price', async () => {
+      const { root } = await render([supplier({ priceLists: [list({ price: '' }), list({ id: 'L2', price: 'x' })] })]);
+      expect(root.querySelector('dl')).toBeNull();
+    });
+
+    it('shows the supplier and the cost of the cheapest list', async () => {
+      const { root } = await render([
+        supplier({ priceLists: [list({ price: '5' }), list({ id: 'L2', price: '7' })] }),
+        supplier({ contactId: ID_C, priceLists: [list({ price: '4,5'.replace(',', '.') }), list({ id: 'L2', price: '9' })] }),
+      ]);
+      expect(best(root)).toEqual(['PRODUCTS.SUPPLIERS.BEST_SUPPLIER', 'Cantina', 'PRODUCTS.SUPPLIERS.BEST_COST', '4,5']);
+    });
+
+    it('names a supplier without a name with a text', async () => {
+      expect(best((await render([supplier({ contactId: ID_B, priceLists: [list()] })])).root)[1]).toBe('PRODUCTS.SUPPLIERS.NO_NAME');
+    });
+
+    it('shows the none text for a supplier that is unknown', async () => {
+      expect(best((await render([supplier({ contactId: 'zz', priceLists: [list()] })])).root)[1]).toBe('PRODUCTS.STOCK.NONE');
+    });
+  });
+
   it('is read only when disabled: no remove and add buttons and a disabled fieldset', async () => {
     const { host, root, add, view } = await render([supplier()]);
     expect(add()).toBeDefined();

@@ -40,7 +40,7 @@ import { EditorCredit } from './editor-credit';
 import { DocumentEditorApi } from './editor-api';
 import { problemText, issueText } from './editor-errors';
 import { EditorExtras } from './editor-extras';
-import { EditorLines, LinePick } from './editor-lines';
+import { EditorLines, LinePick, LoadChange } from './editor-lines';
 import {
   BodyContext,
   buildBody,
@@ -57,8 +57,12 @@ import {
   newPayment,
   numberIssue,
   previewReady,
+  quantityOfLoad,
+  isLocalInstant,
+  textIssue,
 } from './editor-model';
 import { EditorPayments } from './editor-payments';
+import { suggestPayment, withSuggestedPayments } from './editor-payment-defaults';
 import { EDITOR_RULES, EditorRules, INVOICE_DOCUMENT_TYPES } from './editor-rules';
 import { EditorSummary, SummaryProblem } from './editor-summary';
 import { DocumentPreview, GroupTaxRate, WarehouseRuleRef } from './editor.types';
@@ -74,7 +78,12 @@ const MAX_SOURCES = 100;
 /** What the form needs of the company of the document (`GET …/companies/{id}`). */
 interface CompanyRead {
   readonly invoiceNumbering: { readonly values: readonly { readonly name: string }[] };
-  readonly bankAccounts: readonly { readonly iban: string; readonly name: string | null }[];
+  readonly bankAccounts: readonly { readonly iban: string; readonly name: string | null; readonly default: boolean }[];
+}
+
+/** What the form needs of the customer or supplier of the document (`GET …/contacts/{id}`): how it pays. */
+interface ContactRead {
+  readonly eInvoicing: { readonly paymentTerms: string | null; readonly paymentMethod: string | null };
 }
 
 /** What the form needs of the store of the document (`GET …/places/{id}`): its warehouses. */
@@ -283,6 +292,13 @@ export class DocumentEditor {
       label: [`${String(tax.rate)}%`, tax.vatNature, tax.description].filter((part) => part !== null && part !== '').join(' - '),
     })),
   );
+  private readonly priceListsRead = groupLookup<{ id: string; name: string; enabled: boolean }>('price-lists', () => this.groupId());
+  /** The price lists of the group the document can use (the one it has already is kept even if it was disabled since). */
+  protected readonly priceListOptions = computed<SelectOption[]>(() =>
+    (this.priceListsRead.hasValue() ? this.priceListsRead.value().data : [])
+      .filter((list) => list.enabled || list.id === this.model().priceListId)
+      .map((list) => ({ value: list.id, label: list.name })),
+  );
   private readonly placesRead = resource({ params: () => this.groupId(), loader: ({ params }) => loadAll(this.store, params, 'places') });
   private readonly companiesRead = resource({
     params: () => (this.session.can('companies:read') ? this.groupId() : undefined),
@@ -380,6 +396,35 @@ export class DocumentEditor {
     validate(path.packages, ({ value }) => numberKind(value(), { min: 1, max: 9999, required: false }));
     validate(path.grossWeight, ({ value }) => numberKind(value(), { min: 0, max: 9999.99, required: false }));
     validate(path.netWeight, ({ value }) => numberKind(value(), { min: 0, max: 9999.99, required: false }));
+    const textKind = (text: string, limits: Parameters<typeof textIssue>[1]) => {
+      const issue = textIssue(text, limits);
+      return issue === undefined ? undefined : { kind: issue };
+    };
+    const printable = /^[ -~]+$/;
+    const alphanumeric = /^[A-Za-z0-9]+$/;
+    const instantKind = (text: string) => (text === '' || isLocalInstant(text) ? undefined : { kind: 'format' });
+    validate(path.carrier, ({ value }) => textKind(value(), { max: 80 }));
+    validate(path.carrierCountry, ({ value, valueOf }) =>
+      value().trim() === '' && valueOf(path.carrierVat).trim() !== '' ? { kind: 'required' } : textKind(value(), { max: 2, min: 2, pattern: /^[A-Za-z]{2}$/ }),
+    );
+    validate(path.carrierVat, ({ value, valueOf }) =>
+      value().trim() === '' && valueOf(path.carrierCountry).trim() !== '' ? { kind: 'required' } : textKind(value(), { max: 28, pattern: alphanumeric }),
+    );
+    validate(path.carrierTaxCode, ({ value }) => textKind(value(), { min: 11, max: 16, pattern: alphanumeric }));
+    validate(path.carrierFirstName, ({ value }) => textKind(value(), { max: 60 }));
+    validate(path.carrierLastName, ({ value }) => textKind(value(), { max: 60 }));
+    validate(path.carrierTitle, ({ value }) => textKind(value(), { min: 2, max: 10, pattern: printable }));
+    validate(path.carrierEori, ({ value }) => textKind(value(), { min: 13, max: 17, pattern: alphanumeric }));
+    validate(path.carrierLicense, ({ value }) => textKind(value(), { max: 20, pattern: printable }));
+    validate(path.weightUnit, ({ value }) => textKind(value(), { max: 10, pattern: printable }));
+    validate(path.pickupAt, ({ value }) => instantKind(value()));
+    validate(path.deliveredAt, ({ value }) => instantKind(value()));
+    validate(path.deliveryStreet, ({ value }) => textKind(value(), { max: 60 }));
+    validate(path.deliveryStreetNumber, ({ value }) => textKind(value(), { max: 8, pattern: printable }));
+    validate(path.deliveryPostcode, ({ value }) => textKind(value(), { max: 5, min: 5, pattern: /^\d{5}$/ }));
+    validate(path.deliveryCity, ({ value }) => textKind(value(), { max: 60 }));
+    validate(path.deliveryProvince, ({ value }) => textKind(value(), { max: 2, min: 2, pattern: /^[A-Za-z]{2}$/ }));
+    validate(path.deliveryCountry, ({ value }) => textKind(value(), { max: 2, min: 2, pattern: /^[A-Za-z]{2}$/ }));
     validate(path.poReference, ({ value, valueOf }) => (value().trim() === '' && [valueOf(path.poDate), valueOf(path.poCup), valueOf(path.poCig)].some((text) => text.trim() !== '') ? { kind: 'required' } : undefined));
     applyEach(path.lines, (line) => {
       validate(line.qt, ({ value }) => numberKind(value(), { min: 0, max: 1_000_000, required: true, exclusiveMin: true }));
@@ -444,6 +489,30 @@ export class DocumentEditor {
         return { value: hit.id, label: hit.code === null || hit.code === '' ? hit.name : `${hit.name} (${hit.code})` };
       });
   });
+  /** The ratios of conversion of the products of an order that counts in the unit of load (read once per product). */
+  private readonly ratioCache = new Map<string, Promise<number | null>>();
+  private readonly ratioIds = computed(() => {
+    if (!this.editor().loadUnit || !this.model().useLoadMeasureUnit || !this.session.can('products:read')) {
+      return undefined;
+    }
+    const ids = [...new Set(this.model().lines.map((line) => line.productId).filter((id) => id !== ''))].sort();
+    return ids.length === 0 ? undefined : ids.join(',');
+  });
+  private readonly ratiosRead = resource({
+    params: () => this.ratioIds(),
+    loader: async ({ params }): Promise<ReadonlyMap<string, number | null>> => {
+      const ids = params.split(',');
+      const ratios = await Promise.all(
+        ids.map((id) => {
+          const known = this.ratioCache.get(id) ?? this.api.conversionRatio(this.groupId(), id);
+          this.ratioCache.set(id, known);
+          return known;
+        }),
+      );
+      return new Map(ids.map((id, at) => [id, ratios[at]]));
+    },
+  });
+  protected readonly ratios = computed<ReadonlyMap<string, number | null>>(() => (this.ratiosRead.hasValue() ? this.ratiosRead.value() : new Map()));
   /** Whether each product found by the search is a generic one (`generic` of the hit), by id. */
   private readonly genericHits = new Map<string, boolean>();
   /** The name of the customer chosen, until the form is read again. */
@@ -471,6 +540,28 @@ export class DocumentEditor {
   protected readonly bankOptions = computed<SelectOption[]>(() =>
     this.companyRead.hasValue() ? this.companyRead.value().data.bankAccounts.map((bank) => ({ value: bank.iban, label: bank.name === null || bank.name === '' ? bank.iban : `${bank.name} - ${bank.iban}` })) : [],
   );
+  // ---- The payments a new document starts from -------------------------------------------------
+
+  /** Whether the user has worked on the payments: from then on the form leaves them alone. */
+  private readonly paymentsTouched = signal(false);
+  /** A new document of a type with payments (not a change, not made from another document). */
+  private readonly freshPayments = computed(() => !this.isEdit() && this.editor().payments !== null && this.sourceId() === undefined && this.sales() === null && !this.invalidSource());
+  private readonly chosenContact = computed(() => this.model().contactId);
+  private readonly contactRead = httpResource<ApiData<ContactRead>>(() => {
+    const id = this.chosenContact();
+    return this.freshPayments() && id !== '' && this.session.can('contacts:read') ? `/v1/groups/${encodeURIComponent(this.groupId())}/contacts/${encodeURIComponent(id)}` : undefined;
+  });
+  /** What the payments start from, once the customer and the company are read; `null` when the form does not follow them. */
+  private readonly paymentSuggestion = computed(() => {
+    if (!this.freshPayments() || this.contactRead.isLoading() || this.companyRead.isLoading()) {
+      return null;
+    }
+    const invoicing = this.contactRead.hasValue() ? this.contactRead.value().data.eInvoicing : null;
+    const bank = this.companyRead.hasValue() ? this.companyRead.value().data.bankAccounts.find((account) => account.default) : undefined;
+    const preview = this.preview();
+    return suggestPayment(invoicing?.paymentTerms, invoicing?.paymentMethod, bank?.iban ?? null, preview?.invoice?.amountDue ?? preview?.totals.total ?? null);
+  });
+
   private readonly placeRead = httpResource<ApiData<PlaceRead>>(() => {
     const id = this.chosenPlace();
     return this.warehouse() && id !== '' && this.session.can('places:read') ? `/v1/groups/${encodeURIComponent(this.groupId())}/places/${encodeURIComponent(id)}` : undefined;
@@ -483,6 +574,11 @@ export class DocumentEditor {
   });
   protected readonly documentTypeOptions = computed<SelectOption[]>(() => INVOICE_DOCUMENT_TYPES.map((code) => ({ value: code, label: this.i18n.t(`DOCUMENTS.EDITOR.DOCUMENT_TYPE.${code}`) })));
   protected readonly orderStatusOptions = computed<SelectOption[]>(() => Array.from({ length: 12 }, (_, index) => ({ value: String(index + 1), label: this.i18n.t('DOCUMENTS.INDICATOR.ORDER_STATUS', { status: index + 1 }) })));
+  protected readonly customerTypeOptions = computed<SelectOption[]>(() => [
+    { value: '', label: this.i18n.t('DOCUMENTS.EDITOR.CUSTOMER_TYPE.AUTO') },
+    { value: 'company', label: this.i18n.t('DOCUMENTS.EDITOR.CUSTOMER_TYPE.COMPANY') },
+    { value: 'private', label: this.i18n.t('DOCUMENTS.EDITOR.CUSTOMER_TYPE.PRIVATE') },
+  ]);
   protected readonly splitOptions = computed<SelectOption[]>(() => [
     { value: '', label: this.i18n.t('DOCUMENTS.EDITOR.SPLIT.AUTO') },
     { value: 'yes', label: this.i18n.t('DOCUMENTS.EDITOR.SPLIT.YES') },
@@ -515,6 +611,13 @@ export class DocumentEditor {
   protected readonly leave = createLeaveConfirmation();
 
   constructor() {
+    // The payments follow the customer, the company and the total until the user works on them: the form model is set from the outside.
+    effect(() => {
+      const suggestion = this.paymentSuggestion();
+      if (suggestion !== null && !this.paymentsTouched()) {
+        untracked(() => this.model.update((model) => withSuggestedPayments(model, suggestion, this.nextKey)));
+      }
+    });
     // The preview follows the form, after a pause in the typing: a timer is the one effect here, it derives no state.
     effect(() => {
       const body = this.previewBody();
@@ -574,16 +677,34 @@ export class DocumentEditor {
     this.updateLine(pick.index, (line) => ({ ...line, productId: pick.option?.value ?? '', label: pick.option?.label ?? '', generic: this.genericHits.get(pick.option?.value ?? '') ?? false }));
   }
 
+  /** The user typed a quantity of load: the quantity in sale units follows (quantity = load × ratio). */
+  protected changeLoad(change: LoadChange): void {
+    const line = this.model().lines[change.index];
+    const ratio = this.ratios().get(line.productId);
+    const qt = typeof ratio === 'number' ? quantityOfLoad(change.text, ratio) : null;
+    if (qt !== null) {
+      this.updateLine(change.index, (current) => ({ ...current, qt }));
+    }
+  }
+
   private updateLine(index: number, change: (line: LineModel) => LineModel): void {
     this.model.update((model) => ({ ...model, lines: model.lines.map((line, at) => (at === index ? change(line) : line)) }));
   }
 
   protected addPayment(): void {
-    this.model.update((model) => ({ ...model, payments: [...model.payments, newPayment(this.nextKey())] }));
+    // A new document adds a payment with the mode of the customer and the bank of the company.
+    const base = newPayment(this.nextKey());
+    const suggestion = this.paymentSuggestion();
+    this.model.update((model) => ({ ...model, payments: [...model.payments, suggestion === null ? base : { ...base, method: suggestion.method, iban: suggestion.iban }] }));
   }
 
   protected removePayment(index: number): void {
     this.model.update((model) => ({ ...model, payments: model.payments.filter((_, at) => at !== index) }));
+  }
+
+  /** The user worked on the payments: the form stops following the customer, the company and the total. */
+  protected touchPayments(): void {
+    this.paymentsTouched.set(true);
   }
 
   /** The rows of a credit note the user may choose from. */

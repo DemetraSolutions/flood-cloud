@@ -1,5 +1,5 @@
 import { ObjectId } from 'mongodb';
-import type { Document, Filter } from 'mongodb';
+import type { Document, Filter, Sort } from 'mongodb';
 import type { Databases } from '../../db/databases.ts';
 import { LIST_MAX_TIME_MS } from '../../shared/http/list.ts';
 import { bounded } from '../../shared/security/scope/bounded.ts';
@@ -29,9 +29,19 @@ export interface SalesRepository {
    * @param access Verified access to the group.
    * @param filter The perimeter, the filters and the position of the page, from `salesFilter`.
    * @param limit How many sales to read.
+   * @param sort The order, in the keys of the index of the list; the newest first when omitted.
    * @throws {AppError} `SERVICE_UNAVAILABLE` when the read exceeds its time limit.
    */
-  find(principal: AuthPrincipal, access: GroupAccess, filter: Filter<Document>, limit: number): Promise<Document[]>;
+  find(principal: AuthPrincipal, access: GroupAccess, filter: Filter<Document>, limit: number, sort?: Sort): Promise<Document[]>;
+  /**
+   * Runs the aggregation of a page of the list in the order of a field the index does not serve (`number`, `total`), with the time limit of the lists and never spilling to disk.
+   *
+   * @param principal The authenticated caller.
+   * @param access Verified access to the group.
+   * @param pipeline The pipeline of `listPipeline`.
+   * @throws {AppError} `SERVICE_UNAVAILABLE` when the read exceeds its time limit.
+   */
+  aggregate(principal: AuthPrincipal, access: GroupAccess, pipeline: Document[]): Promise<Document[]>;
   /**
    * What the sales of a query add up to, in one aggregation; the canceled sales are not counted.
    *
@@ -126,7 +136,9 @@ const REFUNDED_OF_SALE: Document = {
 export function createSalesRepository(databases: Databases): SalesRepository {
   const sales = (principal: AuthPrincipal, access: GroupAccess) => groupDatabaseFor(principal, access, databases).collection('sales');
   return {
-    find: (principal, access, filter, limit) => bounded(() => sales(principal, access).find(filter, { projection: { ...ROW_PROJECTION }, sort: { date: -1, _id: -1 }, limit, maxTimeMS: LIST_MAX_TIME_MS }).toArray()),
+    find: (principal, access, filter, limit, sort = { date: -1, _id: -1 }) => bounded(() => sales(principal, access).find(filter, { projection: { ...ROW_PROJECTION }, sort, limit, maxTimeMS: LIST_MAX_TIME_MS }).toArray()),
+
+    aggregate: (principal, access, pipeline) => bounded(() => sales(principal, access).aggregate(pipeline, { maxTimeMS: LIST_MAX_TIME_MS, allowDiskUse: false }).toArray()),
 
     totals: async (principal, access, filter) => {
       const [found] = await bounded(() =>

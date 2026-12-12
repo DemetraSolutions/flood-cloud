@@ -1,0 +1,27 @@
+@let shape = drawing();
+@if (shape.ok) {
+  @let drawn = shape.symbol;
+  <figure
+    class="barcode"
+    role="img"
+    [attr.aria-label]="'BARCODE.LABEL' | t: { value: drawn.text }"
+    [attr.data-symbology]="drawn.symbology"
+  >
+    <svg
+      aria-hidden="true"
+      focusable="false"
+      preserveAspectRatio="none"
+      shape-rendering="crispEdges"
+      [attr.viewBox]="'0 0 ' + drawn.width + ' 1'"
+      [style.width.mm]="drawn.width * moduleWidth()"
+      [style.height.mm]="height()"
+    >
+      <path [attr.d]="shape.path" />
+    </svg>
+    @if (showText()) {
+      <figcaption>{{ drawn.text }}</figcaption>
+    }
+  </figure>
+} @else {
+  <p class="problem" role="alert">{{ shape.message }}</p>
+}

@@ -25,7 +25,7 @@ import { TextField } from '../../shared/ui/text-field/text-field';
 import { createDebouncer } from '../../shared/util/debouncer';
 import { GroupCell, groupCell } from '../groups/group-cell';
 import { apiErrorOf } from '../profile/sessions';
-import { fullName, userRoute, UserRecord } from './user.types';
+import { fullName, userCopyLink, userRoute, UserRecord } from './user.types';
 import { UserActions } from './user-actions';
 import { createListNavigation, sortParam, tableSortOf } from '../../shared/util/list-navigation';
 
@@ -33,10 +33,9 @@ import { createListNavigation, sortParam, tableSortOf } from '../../shared/util/
 export const USER_PAGE_SIZES = [10, 25, 50, 100] as const;
 const DEFAULT_LIMIT = 25;
 const OBJECT_ID = /^[0-9a-f]{24}$/;
-const SORT_KEYS = ['username', 'lastName', 'createdAt'] as const;
+const SORT_KEYS = ['username', 'lastName', 'createdAt', 'role', 'email'] as const;
 const GROUP_ROLES: readonly Role[] = ['SA', 'CA', 'PA', 'E'];
 const PLATFORM_FILTER_ROLES: readonly Role[] = ['PSA', 'D', 'SA', 'CA', 'PA', 'E'];
-
 
 /**
  * The one list of users, filtered by what the user selected: the users of a group
@@ -49,7 +48,8 @@ const PLATFORM_FILTER_ROLES: readonly Role[] = ['PSA', 'D', 'SA', 'CA', 'PA', 'E
  */
 @Component({
   selector: 'fc-users-list',
-  imports: [LinkButton, 
+  imports: [
+    LinkButton,
     ActionsMenu,
     Avatar,
     Button,
@@ -210,8 +210,16 @@ export class UsersList {
       cell: (row) => fullName(row) ?? '',
     },
     {
+      key: 'email',
+      header: this.i18n.t('USERS.COLUMN.EMAIL'),
+      sortable: true,
+      hideNarrow: true,
+      cell: (row) => row.email ?? '',
+    },
+    {
       key: 'role',
       header: this.i18n.t('USERS.COLUMN.ROLE'),
+      sortable: true,
       cell: (row) => this.i18n.t(`ROLE_SHORT.${row.role}`),
     },
     { key: 'status', header: this.i18n.t('USERS.COLUMN.STATUS') },
@@ -233,10 +241,16 @@ export class UsersList {
   /** Whether the user may do anything to a row (otherwise the actions menu is not offered). */
   protected readonly canAct = computed(
     () =>
+      this.session.can('users:create') ||
       this.session.can('users:update') ||
       this.session.can('users:trash') ||
       this.session.can('users:delete'),
   );
+
+  /** Where "duplicate" leads from a row: not offered for a platform user unless the user is a PSA. */
+  protected copyLink(row: UserRecord): ReturnType<typeof userCopyLink> | null {
+    return row.groupId !== null || this.session.me()?.role === 'PSA' ? userCopyLink(row) : null;
+  }
 
   constructor() {}
 
@@ -274,7 +288,9 @@ export class UsersList {
 
   protected onSearch(text: string): void {
     this.searchText.set(text);
-    this.debouncer.schedule(() => void this.listNav.change({ q: text.trim() === '' ? null : text.trim() }));
+    this.debouncer.schedule(
+      () => void this.listNav.change({ q: text.trim() === '' ? null : text.trim() }),
+    );
   }
 
   protected onFilter(name: 'role' | 'status', value: string): void {

@@ -115,6 +115,9 @@
           />
         }
       </div>
+      @if (groupId() !== '' && line.productId !== '' && search() !== null) {
+        <fc-product-info [groupId]="groupId()" [productId]="line.productId" [placeId]="placeId()" [storageId]="storageId()" [currency]="currency()" />
+      }
       @if (pricing()) {
         @if (discounted(line); as text) {
           <p class="calculated" role="status">{{ text }}</p>
@@ -128,6 +131,7 @@
       {{ 'WAREHOUSE.LINES.TOTAL_QUANTITY' | t: { quantity: sumQuantity() } }}
       @if (pricing()) {
         {{ '·' }} {{ 'WAREHOUSE.LINES.TOTAL_VALUE' | t: { value: sumValue() } }}
+        {{ '·' }} {{ 'WAREHOUSE.LINES.TOTAL_VALUE_WITH_TAX' | t: { value: sumValueWithTax() } }}
       }
     </p>
   </div>

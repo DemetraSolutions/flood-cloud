@@ -26,20 +26,21 @@ export interface CoreModule {
 
 /** Core modules of the legacy matrix and what they map to. Other modules are kept as data only. */
 export const CORE_MODULES: Readonly<Record<string, CoreModule>> = Object.freeze({
-  // The dealer registry (`dealers:*`), the tobacco price list (`tobaccos:*`) the management of the countries (`countries:manage`), the emptying of the trash (`trash:empty`), the read of the electronic documents in error (`errorDocuments:read`, the legacy page of the PSA and the dealers, whose default matrix has `groups` and not `documents`) and the activations and the billing of the dealers (`activations:read`, `activations:manage`), the security policy (`securityPolicy:manage`) and the Aruba accounts of the e-invoicing (`eInvoicingAccounts:manage`) ride on the `groups` module: only the PSA's ceiling contains most of those permissions (`errorDocuments:read` and `activations:read` are in the PSA and D ceilings), so for the other roles they never become effective.
+  // The dealer registry (`dealers:*`), the tobacco price list (`tobaccos:*`) the management of the countries (`countries:manage`), the emptying of the trash (`trash:empty`), the read of the electronic documents in error (`errorDocuments:read`, the legacy page of the PSA and the dealers, whose default matrix has `groups` and not `documents`) and the activations and the billing of the dealers (`activations:read`, `activations:manage`), the security policy (`securityPolicy:manage`) and the Aruba accounts of the e-invoicing (`eInvoicingAccounts:manage`) and the fLite accounts (`flite:read`, `flite:write`, in the ceiling of the PSA and the D only, as the legacy page asked `groups.r` of them) ride on the `groups` module: only the PSA's ceiling contains most of those permissions (`errorDocuments:read` and `activations:read` are in the PSA and D ceilings), so for the other roles they never become effective.
   groups: {
-    read: [P.GROUPS_READ, P.DEALERS_READ, P.TOBACCOS_READ, P.ERROR_DOCUMENTS_READ, P.ACTIVATIONS_READ],
-    write: [P.GROUPS_CREATE, P.GROUPS_UPDATE, P.GROUPS_SUSPEND, P.GROUPS_TRASH, P.DEALERS_CREATE, P.DEALERS_UPDATE, P.TOBACCOS_IMPORT, P.COUNTRIES_MANAGE, P.TRASH_EMPTY, P.ACTIVATIONS_MANAGE, P.SECURITY_POLICY_MANAGE, P.E_INVOICING_ACCOUNTS_MANAGE],
+    read: [P.GROUPS_READ, P.DEALERS_READ, P.TOBACCOS_READ, P.ERROR_DOCUMENTS_READ, P.ACTIVATIONS_READ, P.FLITE_READ],
+    write: [P.GROUPS_CREATE, P.GROUPS_UPDATE, P.GROUPS_SUSPEND, P.GROUPS_TRASH, P.DEALERS_CREATE, P.DEALERS_UPDATE, P.TOBACCOS_IMPORT, P.COUNTRIES_MANAGE, P.TRASH_EMPTY, P.ACTIVATIONS_MANAGE, P.SECURITY_POLICY_MANAGE, P.E_INVOICING_ACCOUNTS_MANAGE, P.FLITE_WRITE],
   },
   users: { read: [P.USERS_READ], write: [P.USERS_CREATE, P.USERS_UPDATE, P.USERS_TRASH, P.USERS_DELETE] },
-  companies: { read: [P.COMPANIES_READ], write: [P.COMPANIES_CREATE, P.COMPANIES_UPDATE, P.COMPANIES_TRASH, P.COMPANIES_DELETE] },
+  companies: { read: [P.COMPANIES_READ], write: [P.COMPANIES_CREATE, P.COMPANIES_UPDATE, P.COMPANIES_TRASH, P.COMPANIES_DELETE, P.MEDIA_DELETE] },
   // The state of the tables (step TV2, `doc/Tasks.md` 9-quindecies): `places.r` grants `tableStates:read` and `places.w` grants `tableStates:clear` (the cleaning of the open bills of a place), inside the ceiling of PSA, D, SA, CA and PA; never the employee, never the store key. `places.r` also grants `tableReservations:read` (step PT, the read only table reservations), with the same ceiling.
   places: { read: [P.PLACES_READ, P.TABLE_STATES_READ, P.INTEGRATION_ORDERS_READ, P.TABLE_RESERVATIONS_READ], write: [P.PLACES_CREATE, P.PLACES_UPDATE, P.PLACES_TRASH, P.PLACES_DELETE, P.TABLE_STATES_CLEAR] },
   // Group-wide loyalty and catalog data kept in the group document (card types, points collections, prize catalogues; favorites and promotions): the legacy menus are governed by these two modules.
   // `fidelityCards:export` and `fidelityCards:import` (step K3, the XLSX workbook of the advanced cards) follow `fidelity.r` and `fidelity.w`, inside the ceiling of PSA, D and SA only.
   fidelity: { read: [P.FIDELITY_READ, P.FIDELITY_CARDS_EXPORT], write: [P.FIDELITY_UPDATE, P.FIDELITY_CARDS_IMPORT] },
+  // `media:delete` (the definitive deletion of an image of the media library, inside the ceiling of PSA, D and SA only) follows `products.w` and `companies.w`: the library serves both, as the permissions that open it do.
   // `tobaccos:sync` (step C7, the synchronization of the tobacco price list into the products of the group): it follows `products.w`, inside the ceiling of the roles that have it (PSA, D, SA).
-  products: { read: [P.PRODUCTS_READ], write: [P.PRODUCTS_UPDATE, P.TOBACCOS_SYNC] },
+  products: { read: [P.PRODUCTS_READ], write: [P.PRODUCTS_UPDATE, P.TOBACCOS_SYNC, P.MEDIA_DELETE] },
   // The contacts of the group and their groups (step K1): the contacts are of the whole group, shared by every place, so the module is not limited to a perimeter.
   // `contacts:export` and `contacts:import` (step K3, the XLSX workbook of the contacts) follow `contacts.r` and `contacts.w`, inside the ceiling of PSA, D and SA only.
   contacts: { read: [P.CONTACTS_READ, P.CONTACTS_EXPORT], write: [P.CONTACTS_WRITE, P.CONTACTS_IMPORT] },
@@ -51,6 +52,8 @@ export const CORE_MODULES: Readonly<Record<string, CoreModule>> = Object.freeze(
   logs: { read: [P.ACTIVITY_LOG_READ, P.ROOMS_LOG_READ], write: [] },
   // The warehouse of the group (step MG1, `doc/Tasks.md` 9-octodecies): `warehouse.r` grants `warehouse:read` (the movements of the stock) and `warehouse.w` grants `warehouse:write` (the manual loads and unloads and their cancellation), both limited to the perimeter of the role and only in a group with the warehouse module on. `warehouse:reset` (step MG6, the reset of a storage) follows `warehouse.w` too, inside the ceiling of PSA, D and SA only.
   warehouse: { read: [P.WAREHOUSE_READ], write: [P.WAREHOUSE_WRITE, P.WAREHOUSE_RESET] },
+  // The calendar and the appointments of a group (`doc/Technical-Guide.md`, calendar module): `calendar.r` grants `calendar:read` (the events and the bookings of the places of the perimeter, the options and the free slots) and `calendar.w` grants `calendar:write` (create, move, change and delete them), both limited to the perimeter of the role and only in a group with the appointments module on.
+  calendar: { read: [P.CALENDAR_READ], write: [P.CALENDAR_WRITE] },
   // The CRM of a group (step ST13b, decision of the user): `crm.r` grants `crm:read` (the directory of the customers, the card, the overview, the birthdays) and `crm:export` (the export of the personal lists, inside the ceiling of the SA only); `crm.w` grants `crm:manage` (the definitions of tags, rules and segments, with their previews and libraries: inside the ceiling of the SA only) and `crm:tag` (the manual tags on the customers: inside the ceiling of the SA, CA and PA), step ST13c.
   // A module that is not in the matrix of a user gives nothing: there is no implicit default for a user stored before the module existed (the migration tool `migrate:crm` gives `crm.r` to the existing SA users).
   crm: { read: [P.CRM_READ, P.CRM_EXPORT], write: [P.CRM_MANAGE, P.CRM_TAG] },
@@ -139,7 +142,7 @@ const NONE: ModuleFlags = { r: false, w: false };
 
 /**
  * Every module of the legacy matrix, in the order of the legacy form: the core ones (see {@link CORE_MODULES}) produce permissions, the others
- * (`calendar`, `settings`) are data of the matrix that this backend stores and shows but that no
+ * (`settings`) are data of the matrix that this backend stores and shows but that no
  * permission of the catalog follows yet. `logs` has only the read flag in the legacy documents.
  */
 export const LEGACY_MODULES: readonly string[] = Object.freeze([

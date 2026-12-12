@@ -129,19 +129,33 @@ describe('UsersList', () => {
     it('shows one row per user with name, role, status badge and dates', async () => {
       const { flush, cells, root } = await render();
       await flush([ONE, TWO, TRASHED]);
-      expect(cells(0).slice(1, 5)).toEqual([
+      expect(cells(0).slice(1, 6)).toEqual([
         'AVone',
         'Anna Verdi',
+        'luca@example.com',
         'ROLE_SHORT.CA',
         'USERS.STATUS.ACTIVE',
       ]);
-      expect(cells(1).slice(1, 5)).toEqual(['TWtwo', '', 'ROLE_SHORT.CA', 'USERS.STATUS.DISABLED']);
-      expect(cells(1)[5]).toBe('');
-      expect(cells(0)[5]).toMatch(/2026/);
-      expect(cells(2)[4]).toBe('USERS.STATUS.TRASHED');
+      expect(cells(1).slice(1, 6)).toEqual([
+        'TWtwo',
+        '',
+        'luca@example.com',
+        'ROLE_SHORT.CA',
+        'USERS.STATUS.DISABLED',
+      ]);
+      expect(cells(1)[6]).toBe('');
+      expect(cells(0)[6]).toMatch(/2026/);
+      expect(cells(2)[5]).toBe('USERS.STATUS.TRASHED');
       expect(root.querySelector('tbody a')?.getAttribute('href')).toBe(
         `/groups/${GROUP}/users/${ONE.id}`,
       );
+    });
+
+    it('shows the e-mail of a user, and nothing for one that has none', async () => {
+      const { flush, cells } = await render();
+      await flush([ONE, fakeUser({ id: '665f1c2e9b1d4a0012ab3499', username: 'noemail', email: null })]);
+      expect(cells(0)[3]).toBe('luca@example.com');
+      expect(cells(1)[3]).toBe('');
     });
 
     it('shows the initials of each user and marks, without loading it, an existing image', async () => {
@@ -171,7 +185,10 @@ describe('UsersList', () => {
       const platformUser = fakeUser({ id: '665f1c2e9b1d4a0012ab3499', groupId: null, role: 'D' });
       await flush([platformUser, { ...ONE, groupName: 'Gruppo Uno' }]);
       expect(root.querySelector('h1')?.textContent).toBe('USERS.TITLE');
-      expect([...root.querySelectorAll('tbody a')].map((a) => a.getAttribute('href'))).toEqual([
+      const links = [...root.querySelectorAll('tbody a')].filter(
+        (a) => !a.closest('fc-actions-menu'),
+      );
+      expect(links.map((a) => a.getAttribute('href'))).toEqual([
         `/platform/users/${platformUser.id}`,
         `/groups/${GROUP}/settings`,
         `/groups/${GROUP}/users/${ONE.id}`,
@@ -238,7 +255,9 @@ describe('UsersList', () => {
         `/groups/${GROUP}/settings`,
       );
       expect(cells(1)[1]).toBe('CROSS_GROUP.NO_NAME');
-      expect(root.querySelectorAll('tbody td a')).toHaveLength(1);
+      expect(
+        [...root.querySelectorAll('tbody td a')].filter((a) => !a.closest('fc-actions-menu')),
+      ).toHaveLength(1);
       expect(TestBed.inject(GroupContext).groupId()).toBeNull();
     });
 
@@ -327,7 +346,7 @@ describe('UsersList', () => {
         expect(root.querySelector('h1')?.textContent).toBe('USERS.TITLE');
         expect(root.querySelector('.hint')).toBeNull();
         expect(cells(0)[1]).toBe('AVone');
-        expect(root.querySelectorAll('thead th')).toHaveLength(7);
+        expect(root.querySelectorAll('thead th')).toHaveLength(8);
         expect(field('USERS.FILTER.ROLE').querySelectorAll('option')).toHaveLength(5);
       },
     );
@@ -537,6 +556,30 @@ describe('UsersList', () => {
       expect(root.querySelector('table')).not.toBeNull();
     });
 
+    it.each([
+      ['USERS.COLUMN.USERNAME', 'username'],
+      ['USERS.COLUMN.EMAIL', 'email'],
+      ['USERS.COLUMN.ROLE', 'role'],
+      ['USERS.COLUMN.CREATED', 'createdAt'],
+    ])('sorts by the column %s', async (name, sort) => {
+      const { flush, root, search, view, request } = await render(`/groups/${GROUP}/users?cursor=c1`);
+      await flush([ONE]);
+      const header = () =>
+        [...root.querySelectorAll<HTMLButtonElement>('th button.sort')].find((b) =>
+          b.textContent?.includes(name),
+        )!;
+      header().click();
+      await view();
+      // The default (username) turns descending on its own column; the others start ascending.
+      const first = sort === 'username' ? '-username' : sort;
+      expect(search().get('sort')).toBe(first);
+      expect(search().has('cursor')).toBe(false);
+      const read = request();
+      expect(read.request.params.get('sort')).toBe(first);
+      read.flush(page([ONE]));
+      await view();
+    });
+
     it('sorts by a column and reverses on the second click', async () => {
       const { flush, root, search, view } = await render();
       await flush([ONE]);
@@ -647,6 +690,59 @@ describe('UsersList', () => {
       await flush([ONE, TRASHED]);
       expect(buttonsOf(0)).toEqual(['USERS.ACTION.TRASH']);
       expect(buttonsOf(1)).toEqual(['USERS.ACTION.RESTORE']);
+    });
+
+    describe('duplicate', () => {
+      const duplicates = (root: HTMLElement, index: number) =>
+        [...root.querySelectorAll('tbody tr')[index].querySelectorAll('td.actions .panel a')].map(
+          (a) => [a.textContent?.trim(), a.getAttribute('href'), a.getAttribute('aria-label')],
+        );
+
+      it('opens the creation of the area of the user, pre-filled from the row', async () => {
+        const { flush, root } = await render();
+        await flush([ONE, TRASHED]);
+        expect(duplicates(root, 0)).toEqual([
+          [
+            'USERS.ACTION.DUPLICATE',
+            `/groups/${GROUP}/users/new?from=${ONE.id}`,
+            expect.stringContaining('USERS.ACTION.DUPLICATE_LABEL'),
+          ],
+        ]);
+        expect(duplicates(root, 1)).toEqual([]);
+      });
+
+      it('is offered for a platform user only to a PSA', async () => {
+        const platformUser = fakeUser({ id: '665f1c2e9b1d4a0012ab3499', groupId: null, role: 'D' });
+        const psa = await render('/users', { role: 'PSA', groupId: null, group: null });
+        await psa.flush([platformUser]);
+        expect(duplicates(psa.root, 0).map((a) => a[1])).toEqual([
+          `/platform/users/new?from=${platformUser.id}`,
+        ]);
+      });
+
+      it('is not offered for a platform user to who is not a PSA', async () => {
+        const platformUser = fakeUser({ id: '665f1c2e9b1d4a0012ab3499', groupId: null, role: 'D' });
+        const dealer = await render('/users', { role: 'D', groupId: null, group: null });
+        await dealer.flush([platformUser]);
+        expect(duplicates(dealer.root, 0)).toEqual([]);
+      });
+
+      it('is the only action, and the menu is offered, with just users:create', async () => {
+        const { flush, root, buttonsOf } = await render(undefined, {
+          permissions: ['users:read', 'users:create'],
+        });
+        await flush([ONE]);
+        expect(duplicates(root, 0)).toHaveLength(1);
+        expect(buttonsOf(0)).toEqual([]);
+      });
+
+      it('is not offered without users:create', async () => {
+        const { flush, root } = await render(undefined, {
+          permissions: ['users:read', 'users:trash'],
+        });
+        await flush([ONE]);
+        expect(duplicates(root, 0)).toEqual([]);
+      });
     });
 
     it('has no selection or actions on the row of the signed-in user', async () => {

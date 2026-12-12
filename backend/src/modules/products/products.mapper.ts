@@ -223,7 +223,7 @@ export interface ProductView {
   readonly availability?: { readonly pos?: boolean; readonly warehouse?: boolean; readonly scales?: boolean; readonly ecommerce?: boolean };
   /** Only with `customersApp`. */
   readonly featured?: boolean;
-  /** The switches of the publication on the integrations; `easyappear` is kept and never shown. */
+  /** The switches of the publication on the integrations. */
   readonly integrations: { readonly floodOrders: boolean; readonly yellgo: boolean; readonly leggimenu: boolean };
   /** The start and the end of the period the product is available in. */
   readonly validFrom: string | null;
@@ -297,10 +297,13 @@ export function withoutCosts(view: ProductView): ProductWithoutCosts {
   return rest;
 }
 
-/** The barcodes of a stored document, read tolerantly. */
+/**
+ * The barcodes of a stored document, read tolerantly: an element without a text is left out, and so is the one with an empty text, which is the blank row the legacy
+ * backoffice saves on every product that has no barcode.
+ */
 export function barcodesOf(raw: unknown, features: Pick<FeatureFlags, 'warehouse'>): Barcode[] {
   return recordsOf(raw).flatMap((item) =>
-    typeof item['value'] === 'string'
+    typeof item['value'] === 'string' && item['value'] !== ''
       ? [{ value: item['value'], ...(features.warehouse ? { loadQuantity: numberValue(item['qtLoad']) } : {}), saleQuantity: numberValue(item['qtSale']) }]
       : [],
   );

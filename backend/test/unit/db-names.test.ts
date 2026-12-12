@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { ObjectId } from 'mongodb';
-import { commonDatabaseName, groupDatabaseName, parseGroupDatabaseName, queueDatabaseName } from '../../src/db/names.ts';
+import { commonDatabaseName, groupDatabaseName, parseGroupDatabaseName, queueDatabaseName, fliteDatabaseName } from '../../src/db/names.ts';
 import { assertAllowedDatabaseName } from '../../src/db/databases.ts';
 
 const HEX = '0123456789abcdef01234567';
@@ -46,11 +46,17 @@ describe('assertAllowedDatabaseName', () => {
     assert.equal(queueDatabaseName(prefixed), 'my.pre-production_queue');
   });
 
+  it('accepts the fLite accounts database of this environment (read through Databases.flite() only)', () => {
+    assertAllowedDatabaseName('development_flite_common', ctx);
+    assertAllowedDatabaseName('my.pre-production_flite_common', prefixed);
+    assert.equal(fliteDatabaseName(ctx), 'development_flite_common');
+    assert.throws(() => assertAllowedDatabaseName('production_flite_common', ctx), /not allowed in environment/);
+  });
+
   it('refuses other environments, prefixes, and malformed names', () => {
     for (const name of [
       'production_common',
       `production_${HEX}`,
-      'development_flite_common',
       'production_queue',
       'development_queue_extra',
       'development_QUEUE',

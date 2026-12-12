@@ -12,6 +12,9 @@ import { principalOf } from '../helpers/principal.ts';
 import { startWarehouseWorld } from '../helpers/warehouse-world.ts';
 import type { WarehouseWorld } from '../helpers/warehouse-world.ts';
 import { AppError } from '../../src/shared/http/errors.ts';
+import { csvHeaderOf, csvLinesOf } from '../../src/shared/export/export-table.ts';
+import type { ExportRow } from '../../src/shared/export/export-table.ts';
+import { sheetsOf, sinkResponse as exportSink } from '../helpers/export-file.ts';
 import { createDocumentsSourceRepository } from '../../src/modules/documents/documents.source.repository.ts';
 import { createGroupDirectoryRepository } from '../../src/modules/users/group-directory.repository.ts';
 import { createWarehouseReportsController, reportFileName } from '../../src/modules/warehouse/warehouse-reports.controller.ts';
@@ -62,8 +65,8 @@ function build(overrides: { readonly repository?: (repository: WarehouseReportsR
 const filters = (extra: Document = {}) => ({ placeId: w.place, storageId: w.cashStorage, ...extra }) as never;
 const collect = async (exported: ReportExport): Promise<string[]> => {
   const batches: string[] = [];
-  for await (const batch of exported.batches()) {
-    batches.push(batch);
+  for await (const batch of exported.sheet.batches()) {
+    batches.push(csvLinesOf(exported.sheet.columns, batch));
   }
   return batches;
 };
@@ -79,7 +82,7 @@ describe('the exports of the reports', () => {
     assert.equal(exported.total, 4);
     const batches = await collect(exported);
     assert.deepEqual([batches.length, linesIn(batches).length], [2, 4]);
-    assert.ok(exported.header.startsWith('NOME;CODICE;'));
+    assert.ok(csvHeaderOf(exported.sheet.columns).startsWith('NOME;CODICE;'));
     const nothing = await small.service.stockExport(small.owner, access, filters({ q: 'zzz' }));
     assert.deepEqual([nothing.total, await collect(nothing)], [0, []]);
   });
@@ -211,29 +214,56 @@ describe('the controller of the CSV of the reports', () => {
     sink.resume();
     return Object.assign(sink, { ...body, status: () => sink, setHeader: () => sink }) as unknown as Response;
   };
+  const table = (batches: () => AsyncGenerator<ExportRow[]>) => ({ name: 'Tabella', columns: [{ header: 'H' }], batches });
   const nothing = {
     stock: async () => ({ items: [], page: { limit: 1, next: null } }),
     stockSummary: async () => ({ products: 0, anomalies: 0, quantityLoad: 0, quantitySale: 0, value: 0, belowMin: 0, negative: 0 }),
     stockAtDate: async () => ({ items: [], page: { limit: 1, next: null }, complete: true, resetAt: null }),
     movementLines: async () => ({ items: [], page: { limit: 1, next: null } }),
-    stockExport: async () => ({ total: 0, header: 'H\r\n', batches: async function* () {} }),
-    stockAtDateExport: async () => ({ total: 0, header: 'H\r\n', batches: async function* () {} }),
-    movementLinesExport: async () => ({ total: 0, header: 'H\r\n', batches: async function* () {} }),
+    stockExport: async () => ({ total: 0, sheet: table(async function* () {}) }),
+    stockAtDateExport: async () => ({ total: 0, sheet: table(async function* () {}) }),
+    movementLinesExport: async () => ({ total: 0, sheet: table(async function* () {}) }),
   } satisfies WarehouseReportsService;
-  const exporting = (batches: () => AsyncGenerator<string>): WarehouseReportsService => ({ ...nothing, stockExport: async () => ({ total: 1, header: 'H\r\n', batches }) });
+  const exporting = (batches: () => AsyncGenerator<ExportRow[]>): WarehouseReportsService => ({ ...nothing, stockExport: async () => ({ total: 1, sheet: table(batches) }) });
 
   it('names the file after the report and the day, writes the header and the batches, and stops quietly when the client goes away', async () => {
     assert.equal(reportFileName('warehouse_stock', new Date(Date.UTC(2026, 10, 17, 23, 0, 0))), 'warehouse_stock_2026-11-17.csv');
-    const controller = createWarehouseReportsController(exporting(async function* () { yield 'a\r\n'; yield 'b\r\n'; }), () => Date.UTC(2026, 10, 17));
+    const controller = createWarehouseReportsController(exporting(async function* () { yield [['a']]; yield [['b']]; }), () => Date.UTC(2026, 10, 17));
     await controller.stockCsv({} as never, leavingResponse(), () => undefined);
     const chunks: string[] = [];
     const sink = new Writable({ write(chunk, _encoding, callback) { chunks.push(String(chunk)); callback(); } });
     await controller.stockCsv({} as never, Object.assign(sink, { ...body, status: () => sink, setHeader: () => sink }) as unknown as Response, () => undefined);
     assert.equal(chunks.join(''), '﻿H\r\na\r\nb\r\n');
     for (const [name, report] of [['stockAtDateCsv', 'stockAtDateExport'], ['movementLinesCsv', 'movementLinesExport']] as const) {
-      const other = createWarehouseReportsController({ ...nothing, [report]: async () => ({ total: 1, header: 'X\r\n', batches: async function* () { yield 'y\r\n'; } }) });
+      const other = createWarehouseReportsController({ ...nothing, [report]: async () => ({ total: 1, sheet: table(async function* () { yield [['y']]; }) }) });
       await (other[name]({} as never, sinkResponse(), () => undefined) as Promise<void>);
     }
+  });
+
+  it('writes the same table as an XLSX named after the report and the day, with the three reports, and shares the one-at-a-time gate of the CSV', async () => {
+    const table2 = (rows: ExportRow[][]) => table(async function* () { yield* rows; });
+    const service: WarehouseReportsService = {
+      ...nothing,
+      stockExport: async () => ({ total: 1, sheet: table2([[['a', 1.5]], [['b', 2]]].map((rows) => rows.map((row) => row as ExportRow)) as ExportRow[][]) }),
+      stockAtDateExport: async () => ({ total: 1, sheet: table2([[['d']]]) }),
+      movementLinesExport: async () => ({ total: 1, sheet: table2([[['m']]]) }),
+    };
+    const controller = createWarehouseReportsController(service, () => Date.UTC(2026, 10, 17));
+    const names: Record<string, string> = { stockXlsx: 'warehouse_stock', stockAtDateXlsx: 'warehouse_stock_at_date', movementLinesXlsx: 'warehouse_movements' };
+    for (const handler of ['stockXlsx', 'stockAtDateXlsx', 'movementLinesXlsx'] as const) {
+      const out = exportSink(body.locals);
+      await (controller[handler]({} as never, out.res, () => undefined) as Promise<void>);
+      assert.equal(out.headers['Content-Disposition'], `attachment; filename="${names[handler]}_2026-11-17.xlsx"`);
+      assert.match(out.headers['Content-Type']!, /spreadsheetml\.sheet/);
+      assert.equal(sheetsOf(out.bytes(), ['Tabella'])['Tabella']![0]![0], 'H');
+    }
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const slow = createWarehouseReportsController(exporting(async function* () { await gate; yield [['x']]; }));
+    const first = slow.stockCsv({} as never, sinkResponse(), () => undefined) as Promise<void>;
+    await assert.rejects(slow.stockXlsx({} as never, exportSink(body.locals).res, () => undefined) as Promise<void>, (error: unknown) => error instanceof AppError && error.code === 'RATE_LIMITED');
+    release();
+    await first;
   });
 
   it('lets any other failure through, allows one export at a time to a user, frees the place when it ends or fails, and stops one that takes too long', async () => {
@@ -241,7 +271,7 @@ describe('the controller of the CSV of the reports', () => {
     await assert.rejects(failing.stockCsv({} as never, sinkResponse(), () => undefined) as Promise<void>, /database down/);
     let release!: () => void;
     const gate = new Promise<void>((resolve) => (release = resolve));
-    const slow = createWarehouseReportsController(exporting(async function* () { await gate; yield 'x\r\n'; }));
+    const slow = createWarehouseReportsController(exporting(async function* () { await gate; yield [['x']]; }));
     const first = slow.stockCsv({} as never, sinkResponse(), () => undefined) as Promise<void>;
     await assert.rejects(slow.stockCsv({} as never, sinkResponse(), () => undefined) as Promise<void>, (error: unknown) => error instanceof AppError && error.code === 'RATE_LIMITED');
     release();

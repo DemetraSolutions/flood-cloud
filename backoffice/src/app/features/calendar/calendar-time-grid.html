@@ -1,0 +1,80 @@
+<div class="scroller">
+  <div class="grid" role="grid" [attr.aria-label]="label()" [attr.aria-colcount]="columns().length">
+    <div class="head" role="row" [style.grid-template-columns]="template()">
+      <div class="corner" role="presentation"></div>
+      @for (cell of cells(); track cell.column.key) {
+        <div class="col-head" role="columnheader" [class.today]="cell.column.today">
+          <span class="name">{{ cell.column.heading }}</span>
+          @if (cell.column.subheading !== null) {
+            <span class="sub">{{ cell.column.subheading }}</span>
+          }
+        </div>
+      }
+    </div>
+    <div class="body" [style.grid-template-columns]="template()">
+      <div class="axis" aria-hidden="true">
+        @for (hour of hours; track hour) {
+          <span class="hour">{{ hour }}</span>
+        }
+      </div>
+      @for (cell of cells(); track cell.column.key; let columnIndex = $index) {
+        <div
+          class="col-body"
+          role="row"
+          [class.today]="cell.column.today"
+          [attr.aria-label]="cell.column.heading"
+          (click)="onColumnClick($event, cell.column)"
+          (dragover)="onDragOver($event)"
+          (drop)="onDrop($event, cell.column)"
+        >
+          @for (item of cell.blocks; track item.block.key) {
+            <div
+              role="gridcell"
+              class="cell"
+              [style.top.%]="item.top"
+              [style.height.%]="item.height"
+              [style.left.%]="item.left"
+              [style.width.%]="item.width"
+              [attr.draggable]="canMove() && item.draggable ? 'true' : null"
+              (dragstart)="onDragStart($event, item.block)"
+              (dragend)="onDragEnd()"
+            >
+              <button
+                type="button"
+                class="block"
+                [class.generic]="item.kind === 'event'"
+                [attr.data-key]="item.block.key"
+                [attr.tabindex]="item.tabbable ? 0 : -1"
+                [attr.aria-label]="
+                  ariaLabel(
+                    item.kind === 'event' ? 'CALENDAR.KIND.EVENT' : 'CALENDAR.KIND.APPOINTMENT',
+                    item.time,
+                    item.title,
+                    item.detail
+                  )
+                "
+                [style.background-color]="item.colors.background"
+                [style.color]="item.colors.text"
+                (focus)="onFocus(item.block.key)"
+                (click)="open.emit(item.block.event.id)"
+                (keydown)="onKeydown($event, columnIndex, item.block.key)"
+              >
+                @if (item.kind === 'event') {
+                  <span class="tag">{{ 'CALENDAR.KIND.EVENT' | t }}</span>
+                }
+                <span class="time">{{ item.time }}</span>
+                <span class="title">{{ item.title }}</span>
+                @if (item.detail !== '') {
+                  <span class="detail">{{ item.detail }}</span>
+                }
+              </button>
+            </div>
+          }
+          @if (cell.column.today) {
+            <div class="now-line" aria-hidden="true" [style.top.%]="nowPercent()"></div>
+          }
+        </div>
+      }
+    </div>
+  </div>
+</div>

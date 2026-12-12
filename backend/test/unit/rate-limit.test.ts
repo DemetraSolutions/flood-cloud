@@ -6,18 +6,18 @@ import { defineRoute, mountRoutes } from '../../src/shared/http/routes.ts';
 import { rateLimit } from '../../src/shared/security/rate-limit/rate-limit.ts';
 import type { RateLimitRule } from '../../src/shared/security/rate-limit/rate-limit.ts';
 import type { RateLimiter } from '../../src/shared/security/rate-limit/rate-limiter.ts';
-import { SEARCH_REQUESTS_PER_MINUTE, createRateLimitRules } from '../../src/shared/security/rate-limit/rules.ts';
+import { SEARCH_REQUESTS_PER_MINUTE, createRateLimitRules, isIndexedSort } from '../../src/shared/security/rate-limit/rules.ts';
 import { memoryRateLimitMount, memoryRateLimiter } from '../helpers/activity.ts';
 import { testConfig } from '../helpers/app.ts';
 
 const rules = createRateLimitRules(testConfig());
 
 describe('createRateLimitRules', () => {
-  it('builds the sixty-four rules from the thresholds', () => {
+  it('builds the seventy rules from the thresholds', () => {
     assert.deepEqual(
       Object.values(rules).map(({ bucket, limit }) => [bucket, limit]),
       [['login:username', 5], ['login:ip', 15], ['auth-fail:ip', 300], ['auth-fail:public:ip', 300], ['refresh:ip', 30], ['usernameCheck:user', 15], ['user-credentials:user', 20], ['password-change:user', 5], ['client-errors:user', 30], ['media-upload:user', 30], ['media-upload-day:user', 300], ['media-upload-day:group', 2000], ['diagnostics-export:user', 5],
-      ['error-documents-export:user', 5], ['rooms-log:user', 60], ['rooms-log-export:user', 5], ['documents-export:user', 5], ['documents-preview:user', 60], ['warehouse-write:user', 60], ['tobaccos-import:user', 5], ['cerved-lookup:user', 10], ['cerved-lookup-day:user', 200], ['api:user', 300], ['api-hour:user', 2000], ['api-day:user', 10000], ['api:store', 600], ['store-catalog-write:store', 120], ['store-sales-write:store', 600], ['store-table-reservations-write:store', 120], ['store-table-states-write:store', 300], ['store-warehouse-write:store', 120], ['store-integration-orders-write:store', 300], ['public-catalog-write:key', 60], ['storeActivation:ip', 10], ['storeKeyAdmin:user', 20], ['apiKeyAdmin:user', 20], ['countriesAdmin:user', 30], ['trashAdmin:user', 30], ['contact-delete:user', 60], ['table-states-clear:user', 10], ['activationsAdmin:user', 30], ['activations-export:user', 5], ['stats:user', 30], ['stats-export:user', 6], ['crm:user', 20], ['mcp-trends:user', 10], ['mcp-trends-day:user', 200], ['deferred-invoices:user', 6], ['crm-export:user', 6], ['crm-write:user', 30], ['search:user', 60], ['stats-um:user', 5], ['stats-um-fail-day:user', 10], ['auth-fail:mcp:ip', 300], ['mcp:token', 60], ['mcp-token-create:user', 10], ['mcp-token-password:user', 5], ['oauth-register:ip', 300], ['oauth-register-day:all', 5000], ['oauth-authorize:ip', 60], ['oauth-token:client', 120], ['oauth-revoke:client', 120], ['auth-fail:oauth:ip', 300], ['oauth-consent:user', 20]],
+      ['error-documents-export:user', 5], ['rooms-log:user', 60], ['rooms-log-export:user', 5], ['documents-export:user', 5], ['documents-preview:user', 60], ['warehouse-write:user', 60], ['tobaccos-import:user', 5], ['cerved-lookup:user', 10], ['cerved-lookup-day:user', 200], ['api:user', 300], ['api-hour:user', 2000], ['api-day:user', 10000], ['api:store', 600], ['store-catalog-write:store', 120], ['store-sales-write:store', 600], ['store-table-reservations-write:store', 120], ['store-table-states-write:store', 300], ['store-warehouse-write:store', 120], ['store-integration-orders-write:store', 300], ['public-catalog-write:key', 60], ['storeActivation:ip', 10], ['storeKeyAdmin:user', 20], ['apiKeyAdmin:user', 20], ['integrationKeyRead:user', 30], ['countriesAdmin:user', 30], ['trashAdmin:user', 30], ['contact-delete:user', 60], ['table-states-clear:user', 10], ['activationsAdmin:user', 30], ['activations-export:user', 5], ['stats:user', 30], ['stats-export:user', 6], ['crm:user', 20], ['mcp-trends:user', 10], ['mcp-trends-day:user', 200], ['deferred-invoices:user', 6], ['crm-export:user', 6], ['crm-write:user', 30], ['search:user', 60], ['bulk-write:user', 20], ['computed-sort:user', 30], ['home:user', 60], ['flite-write:user', 30], ['calendar-availability:user', 120], ['calendar-write:user', 60], ['stats-um:user', 5], ['stats-um-fail-day:user', 10], ['auth-fail:mcp:ip', 300], ['mcp:token', 60], ['mcp-token-create:user', 10], ['mcp-token-password:user', 5], ['oauth-register:ip', 300], ['oauth-register-day:all', 5000], ['oauth-authorize:ip', 60], ['oauth-token:client', 120], ['oauth-revoke:client', 120], ['auth-fail:oauth:ip', 300], ['oauth-consent:user', 20]],
     );
     const custom = createRateLimitRules(testConfig({ RATE_LIMIT_LOGIN_PER_USERNAME: '7', RATE_LIMIT_API_PER_USER: '9', RATE_LIMIT_MEDIA_UPLOAD_PER_USER: '4', RATE_LIMIT_MEDIA_UPLOAD_PER_USER_DAILY: '8', RATE_LIMIT_MEDIA_UPLOAD_PER_GROUP_DAILY: '9' }));
     assert.deepEqual([custom.loginPerUsername.limit, custom.apiPerUser.limit, custom.mediaUploadPerUser.limit], [7, 9, 4]);
@@ -30,6 +30,16 @@ describe('createRateLimitRules', () => {
     assert.deepEqual([rules.deferredInvoicesPerUser.bucket, rules.deferredInvoicesPerUser.limit, rules.deferredInvoicesPerUser.key({} as never, crmCaller), rules.deferredInvoicesPerUser.key({} as never, { locals: {} } as never)], ['deferred-invoices:user', 6, 'u1', null]);
     assert.deepEqual([rules.crmWritePerUser.bucket, rules.crmWritePerUser.limit, rules.crmWritePerUser.key({} as never, crmCaller), rules.crmWritePerUser.key({} as never, { locals: {} } as never)], ['crm-write:user', 30, 'u1', null]);
     assert.deepEqual([rules.searchPerUser.bucket, rules.searchPerUser.limit, rules.searchPerUser.key({} as never, crmCaller), rules.searchPerUser.key({} as never, { locals: {} } as never)], ['search:user', SEARCH_REQUESTS_PER_MINUTE, 'u1', null]);
+    assert.deepEqual([rules.calendarAvailabilityPerUser.bucket, rules.calendarAvailabilityPerUser.limit, rules.calendarAvailabilityPerUser.key({} as never, crmCaller), rules.calendarAvailabilityPerUser.key({} as never, { locals: {} } as never)], ['calendar-availability:user', 120, 'u1', null]);
+    assert.deepEqual([rules.bulkWritePerUser.bucket, rules.bulkWritePerUser.limit, rules.bulkWritePerUser.key({} as never, crmCaller), rules.bulkWritePerUser.key({} as never, { locals: {} } as never)], ['bulk-write:user', 20, 'u1', null]);
+    assert.deepEqual([rules.homePerUser.bucket, rules.homePerUser.limit, rules.homePerUser.key({} as never, crmCaller), rules.homePerUser.key({} as never, { locals: {} } as never)], ['home:user', 60, 'u1', null]);
+    // The pages of the large lists count only when they are sorted by anything but the indexed date (a repeated or unknown `sort` counts too: it is read before the validation).
+    const sorted = (sort: unknown, res: never = crmCaller) => rules.computedSortPerUser.key({ query: sort === undefined ? {} : { sort } } as never, res);
+    assert.deepEqual([rules.computedSortPerUser.bucket, rules.computedSortPerUser.limit], ['computed-sort:user', 30]);
+    assert.deepEqual([sorted(undefined), sorted('date'), sorted('-date'), sorted('start'), sorted('-start')], [null, null, null, null, null]);
+    assert.deepEqual([sorted('total'), sorted('-number'), sorted('dates'), sorted(['date', 'date']), sorted('total', { locals: {} } as never)], ['u1', 'u1', 'u1', 'u1', null]);
+    assert.deepEqual([isIndexedSort(undefined), isIndexedSort('-start'), isIndexedSort('lineCount'), isIndexedSort(1)], [true, true, false, false]);
+    assert.deepEqual([rules.calendarWritePerUser.bucket, rules.calendarWritePerUser.limit, rules.calendarWritePerUser.key({} as never, crmCaller), rules.calendarWritePerUser.key({} as never, { locals: {} } as never)], ['calendar-write:user', 60, 'u1', null]);
     assert.equal(rules.storeCatalogWritePerStore.key({} as never, { locals: { store: { keyId: { toHexString: () => 'k1' } } } } as never), 'k1');
     assert.equal(rules.storeCatalogWritePerStore.key({} as never, { locals: {} } as never), null);
     assert.equal(rules.storeSalesWritePerStore.key({} as never, { locals: { store: { keyId: { toHexString: () => 'k2' } } } } as never), 'k2');
@@ -58,6 +68,7 @@ describe('createRateLimitRules', () => {
     assert.deepEqual([tuned.apiPerStore.limit, tuned.storeActivationPerIp.limit, tuned.storeKeyAdminPerUser.limit], [11, 3, 4]);
     assert.equal(createRateLimitRules(testConfig({ RATE_LIMIT_API_KEY_ADMIN_PER_USER: '6' })).apiKeyAdminPerUser.limit, 6);
     assert.equal(createRateLimitRules(testConfig({ RATE_LIMIT_COUNTRIES_ADMIN_PER_USER: '7' })).countriesAdminPerUser.limit, 7);
+    assert.equal(createRateLimitRules(testConfig({ RATE_LIMIT_INTEGRATION_KEY_READ_PER_USER: '3' })).integrationKeyReadPerUser.limit, 3);
     assert.equal(createRateLimitRules(testConfig({ RATE_LIMIT_TRASH_ADMIN_PER_USER: '8' })).trashAdminPerUser.limit, 8);
     const billing = createRateLimitRules(testConfig({ RATE_LIMIT_ACTIVATIONS_ADMIN_PER_USER: '9', RATE_LIMIT_ACTIVATIONS_EXPORT_PER_USER: '3' }));
     assert.deepEqual([billing.activationsAdminPerUser.limit, billing.activationsExportPerUser.limit], [9, 3]);
@@ -80,6 +91,8 @@ describe('createRateLimitRules', () => {
     assert.equal(rules.storeActivationPerIp.key({ ip: '203.0.113.9' } as never, { locals: {} } as never), '203.0.113.9');
     assert.equal(rules.storeKeyAdminPerUser.key({} as never, user), '0123456789abcdef01234567');
     assert.equal(rules.apiKeyAdminPerUser.key({} as never, user), '0123456789abcdef01234567');
+    assert.equal(rules.integrationKeyReadPerUser.key({} as never, user), '0123456789abcdef01234567');
+    assert.equal(rules.integrationKeyReadPerUser.key({} as never, store), null);
     assert.equal(rules.diagnosticsExportPerUser.key({} as never, user), '0123456789abcdef01234567');
     assert.equal(rules.diagnosticsExportPerUser.limit, 5);
     assert.equal(rules.errorDocumentsExportPerUser.key({} as never, user), '0123456789abcdef01234567');

@@ -3,10 +3,12 @@ import { sendRevalidated, sendRevalidatedPage } from '../../shared/http/etag.ts'
 import { inputOf } from '../../shared/validation/middleware.ts';
 import { umModeOf } from '../sales/sales.um-guard.ts';
 import { EXPORT_TIMEOUT_MS } from '../diagnostics/diagnostics.controller.ts';
-import { CSV_BOM, csvHeader } from './documents.csv.ts';
+import { sendExport } from '../../shared/export/export-table.ts';
+import type { ExportFormat } from '../../shared/export/export-table.ts';
+import { EXPORT_COLUMNS } from './documents.csv.ts';
 import type { DocumentParams, DocumentsCsvQuery, DocumentsQuery, DocumentsZipQuery } from './documents.schemas.ts';
 import type { DocumentsService } from './documents.service.ts';
-import { CSV_CONTENT_TYPE, createOnePerUser, sendAttachment } from '../../shared/http/download.ts';
+import { createOnePerUser } from '../../shared/http/download.ts';
 
 /** HTTP handlers of the documents routes. */
 export interface DocumentsController {
@@ -15,16 +17,22 @@ export interface DocumentsController {
   xml: RequestHandler;
   zip: RequestHandler;
   csv: RequestHandler;
+  xlsx: RequestHandler;
+}
+
+/** The name of the exported file without the extension: `documents_<date>`. */
+export function exportBaseName(now: Date): string {
+  return `documents_${now.toISOString().slice(0, 10)}`;
 }
 
 /** The name of the exported CSV: `documents_<date>.csv`. */
 export function csvFileName(now: Date): string {
-  return `documents_${now.toISOString().slice(0, 10)}.csv`;
+  return `${exportBaseName(now)}.csv`;
 }
 
 /**
  * Translates HTTP into {@link DocumentsService} calls. The list and the detail revalidate with an `ETag`; the XML and the archive are downloads (`Cache-Control: no-store`), the XML telling in `X-Xml-Issues` how many anomalies of each severity the
- * validator found. The CSV is checked before the first byte, then streamed batch by batch through `pipeline`. At most one export (the CSV or the archive, which is built in memory) runs at a time for a user in this process: another is `429 RATE_LIMITED`.
+ * validator found. The CSV and the XLSX (the same table in two formats) are checked before the first byte, then streamed batch by batch through `pipeline`. At most one export (the CSV, the XLSX or the archive, which is built in memory) runs at a time for a user in this process: another is `429 RATE_LIMITED`.
  *
  * @param service The service.
  * @param now Clock in epoch milliseconds, for the names of the files.
@@ -61,16 +69,15 @@ export function createDocumentsController(service: Omit<DocumentsService, 'versi
       });
     },
     csv: async (_req, res) => {
-      await oneAtATime(res, () => sendCsv(res));
+      await oneAtATime(res, () => sendTable(res, 'csv'));
+    },
+    xlsx: async (_req, res) => {
+      await oneAtATime(res, () => sendTable(res, 'xlsx'));
     },
   };
 
-  async function sendCsv(res: Response): Promise<void> {
+  async function sendTable(res: Response, format: ExportFormat): Promise<void> {
     const exported = await service.export(res.locals.auth!, res.locals.groupAccess!, inputOf<DocumentsCsvQuery>(res, 'query'));
-    const lines = async function* (): AsyncGenerator<string> {
-      yield `${CSV_BOM}${csvHeader()}`;
-      yield* exported.batches();
-    };
-    await sendAttachment(res, { contentType: CSV_CONTENT_TYPE, fileName: csvFileName(new Date(now())) }, lines(), exportTimeoutMs);
+    await sendExport(res, format, exportBaseName(new Date(now())), [{ name: 'Documenti', columns: EXPORT_COLUMNS, batches: () => exported.batches() }], exportTimeoutMs);
   }
 }

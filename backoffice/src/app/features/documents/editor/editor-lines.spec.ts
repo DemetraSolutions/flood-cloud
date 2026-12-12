@@ -14,6 +14,8 @@ interface Inputs {
   calculated?: PreviewLine[];
   search?: ((text: string) => Promise<never[]>) | null;
   readOnly?: boolean;
+  loadUnit?: boolean;
+  ratios?: Map<string, number | null>;
 }
 
 function render(inputs: Inputs = {}) {
@@ -28,12 +30,14 @@ function render(inputs: Inputs = {}) {
   fixture.componentRef.setInput('calculated', inputs.calculated ?? []);
   fixture.componentRef.setInput('search', inputs.search === undefined ? async () => [] : inputs.search);
   fixture.componentRef.setInput('readOnly', inputs.readOnly ?? false);
+  fixture.componentRef.setInput('loadUnit', inputs.loadUnit ?? false);
+  fixture.componentRef.setInput('ratios', inputs.ratios ?? new Map());
   fixture.componentRef.setInput('taxOptions', [{ value: 't1', label: '22%' }]);
   fixture.detectChanges();
   const root = fixture.nativeElement as HTMLElement;
   const labels = () => [...root.querySelectorAll('label')].map((label) => label.textContent?.trim());
   const buttons = () => [...root.querySelectorAll('button')].map((button) => button.textContent?.trim());
-  return { fixture, root, labels, buttons };
+  return { fixture, root, labels, buttons, emitted: (() => { const seen: unknown[] = []; fixture.componentInstance.loadChange.subscribe((change) => seen.push(change)); return seen; })() };
 }
 
 describe('EditorLines', () => {
@@ -148,6 +152,38 @@ describe('EditorLines', () => {
       expect(items[1]).toContain('"tax":"22% N2.2"');
       expect(items[2]).toContain('"name":"—"');
       expect(root.textContent).toContain('DOCUMENTS.EDITOR.LINES_COPIED');
+    });
+  });
+
+  describe('the quantity of load of an order', () => {
+    const product = [{ ...newLine(1), productId: 'p1', label: 'Caffe', qt: '10' }];
+    const loadInput = (root: HTMLElement) => [...root.querySelectorAll<HTMLInputElement>('input')].find((input) => root.querySelector(`label[for="${input.id}"]`)?.textContent?.trim() === 'DOCUMENTS.EDITOR.LINE.LOAD_QUANTITY');
+
+    it('shows nothing when the order does not count in the unit of load', () => {
+      expect(loadInput(render({ lines: product, ratios: new Map([['p1', 4]]) }).root)).toBeUndefined();
+    });
+
+    it('shows nothing for a free line', () => {
+      expect(loadInput(render({ loadUnit: true }).root)).toBeUndefined();
+    });
+
+    it('shows the quantity over the ratio and tells what the user typed', () => {
+      const { root, emitted } = render({ lines: product, loadUnit: true, ratios: new Map([['p1', 4]]) });
+      const input = loadInput(root)!;
+      expect(input.value).toBe('2.5');
+      input.value = '3';
+      input.dispatchEvent(new Event('input'));
+      expect(emitted).toEqual([{ index: 0, text: '3' }]);
+    });
+
+    it('shows a dash for a product without a ratio', () => {
+      const input = loadInput(render({ lines: product, loadUnit: true, ratios: new Map([['p1', null]]) }).root)!;
+      expect(input.value).toBe('—');
+      expect(input.readOnly).toBe(true);
+    });
+
+    it('shows a dash for a product whose ratio is not read yet', () => {
+      expect(loadInput(render({ lines: product, loadUnit: true }).root)!.value).toBe('—');
     });
   });
 });

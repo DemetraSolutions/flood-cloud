@@ -1,0 +1,90 @@
+/* The sheet of each print: the paper is as big as the label, with no margin of the printer. */
+@page product-code {
+  size: 62mm 30mm;
+  margin: 0;
+}
+
+@page product-label {
+  size: 124mm 30mm;
+  margin: 0;
+}
+
+@page user-code {
+  size: 90mm 36mm;
+  margin: 0;
+}
+
+:host {
+  display: flex;
+  box-sizing: border-box;
+  align-items: center;
+  justify-content: center;
+  gap: 2mm;
+  padding: 2mm;
+  overflow: hidden;
+  background: #fff;
+  color: #000;
+  page: product-code;
+}
+
+:host(.product-label) {
+  page: product-label;
+  justify-content: space-between;
+}
+
+:host(.user-code) {
+  page: user-code;
+}
+
+.code {
+  display: flex;
+  min-inline-size: 0;
+  justify-content: center;
+}
+
+:host(.product-label) .code {
+  flex: 0 1 58mm;
+}
+
+.info {
+  display: flex;
+  min-inline-size: 0;
+  flex: 1;
+  flex-direction: column;
+  justify-content: space-between;
+  align-self: stretch;
+  text-align: end;
+}
+
+.name,
+.price {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.name {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  font-size: 4.5mm;
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+.price {
+  font-size: 8mm;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* Each copy is a page of its own; the last one does not leave a blank page behind. */
+@media print {
+  :host {
+    break-after: page;
+  }
+
+  :host(:last-child) {
+    break-after: auto;
+  }
+}

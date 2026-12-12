@@ -1,5 +1,5 @@
-/** The services of the price list, in the order the pages show them. */
-export const SERVICE_KEYS = Object.freeze(['extraDesk', 'kiosk', 'api', 'tobaccos', 'reservationWidget', 'floodPay', 'arubaEInvoicing', 'reserveWithGoogle', 'bizerba'] as const);
+/** The services of the price list, in the order the pages show them. `fliteAccount` is the monthly fee of one fLite account, not of a place: the billing prices the accounts with it. */
+export const SERVICE_KEYS = Object.freeze(['extraDesk', 'kiosk', 'api', 'tobaccos', 'reservationWidget', 'floodPay', 'arubaEInvoicing', 'reserveWithGoogle', 'bizerba', 'fliteAccount'] as const);
 
 /** A service of the price list. */
 export type ServiceKey = (typeof SERVICE_KEYS)[number];
@@ -27,11 +27,11 @@ export interface PriceOverrides {
 
 /**
  * The prices in force while the PSA has set none (the values of the legacy page): `basic` 20, `advanced` 30, `enterprice` 40 (the historical spelling of the value), `tgm-secondary` 0 and `desk-secondary` 5 EUR;
- * an extra desk 5, the kiosk 15, the API 5, the tobacconist 13, the reservation widget 10 and Flood Pay 15 EUR; the other services are free. Deeply frozen.
+ * an extra desk 5, the kiosk 15, the API 5, the tobacconist 13, the reservation widget 10, Flood Pay 15 and an fLite account 10 EUR; the other services are free. Deeply frozen.
  */
 export const DEFAULT_PRICE_LIST: PriceList = Object.freeze({
   plans: Object.freeze({ basic: 2000, advanced: 3000, enterprice: 4000, 'tgm-secondary': 0, 'desk-secondary': 500 }),
-  services: Object.freeze({ extraDesk: 500, kiosk: 1500, api: 500, tobaccos: 1300, reservationWidget: 1000, floodPay: 1500, arubaEInvoicing: 0, reserveWithGoogle: 0, bizerba: 0 }),
+  services: Object.freeze({ extraDesk: 500, kiosk: 1500, api: 500, tobaccos: 1300, reservationWidget: 1000, floodPay: 1500, arubaEInvoicing: 0, reserveWithGoogle: 0, bizerba: 0, fliteAccount: 1000 }),
 });
 
 /** Whether a value is a price: an integer number of cents from 0 to {@link MAX_PRICE_CENTS}. */

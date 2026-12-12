@@ -11,6 +11,7 @@ import { openTestDatabases } from '../helpers/mongo.ts';
 import type { TestDatabases } from '../helpers/mongo.ts';
 import { startStoreWorld } from '../helpers/store-keys.ts';
 import type { ActivatedKey, StoreWorld } from '../helpers/store-keys.ts';
+import { PROVIDERS } from '../../src/modules/groups/group.types.ts';
 
 // Fake values planted in the stored documents, to find them (or their absence) in the responses, logs and activity events.
 const LEGACY_KEY = 'LEGACY-GROUP-KEY-SENTINEL'; // gitleaks:allow (fake test value)
@@ -240,7 +241,7 @@ describe('GET /v1/store-context/group', () => {
     const { dealerId: _dealer, publicApi: _public, dataCluster: _cluster, integrations: _flags, ...shared } = detail;
     assert.deepEqual(Object.fromEntries(Object.keys(shared).map((key) => [key, group[key]])), shared);
     assert.deepEqual(Object.keys(group).sort(), [...Object.keys(shared), 'integrations', 'legacyApiKey', 'cardTypes', 'pointsCollections', 'prizeCatalogues', 'productFavorites', 'promotions'].sort());
-    assert.ok(compareCredentials({ integrations: detail.integrations }, { integrations: group.integrations }).length >= 7, 'every integration key of the detail flag has its key');
+    assert.ok(compareCredentials({ integrations: detail.integrations }, { integrations: group.integrations }).length >= PROVIDERS.length, 'every integration key of the detail flag has its key');
     const text = JSON.stringify(reply.body);
     for (const secret of [...NEVER, store.key]) {
       assert.ok(!text.includes(secret), secret);

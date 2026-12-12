@@ -189,6 +189,8 @@ export interface CompanySummary {
   readonly trashed: boolean;
   /** When the company went to the trash (ISO 8601), `null` when unknown. */
   readonly trashedAt: string | null;
+  /** The end of the license (ISO 8601), `null` when missing or not a valid date. */
+  readonly expirationDate: string | null;
 }
 
 /** A company of the list across groups: the compact item plus the group it belongs to. */

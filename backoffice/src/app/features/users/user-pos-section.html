@@ -1,6 +1,6 @@
 <fc-quick-help entryId="user-tab-pos" />
 <div class="stack glass-panel">
-  @if (state.isNew()) {
+  @if (!state.detailsShown()) {
     <p class="note">{{ 'USERS.FORM.DEFAULTS_NOTE' | t }}</p>
   } @else {
     <p class="note">{{ 'USERS.FORM.RELOGIN_WARNING' | t }}</p>

@@ -1,3 +1,5 @@
+import { TestBed } from '@angular/core/testing';
+import { GroupFeatures } from '../../../core/groups/group-features';
 import { apiError, cleanUpEditor, renderEditor } from '../../../../testing/catalog-editor';
 import { aPrize, aPrizeCatalogue } from '../../../../testing/fidelity';
 import { MAX_PRIZES } from './catalog.types';
@@ -7,13 +9,30 @@ const NAME = 'CATALOG.PRIZE_CATALOGUES.FIELD.NAME';
 const ENABLED = 'CATALOG.PRIZE_CATALOGUES.FIELD.ENABLED';
 const PRIZE = 'CATALOG.PRIZE_CATALOGUES.PRIZE_FIELD';
 
-async function render(inputs: Record<string, unknown> = {}) {
+const IMAGE = {
+  _id: 'not-an-object-id',
+  basename: 'mug',
+  extension: 'png',
+  filename: 'mug.png',
+  mimetype: 'image/png',
+  title: null,
+  alt: null,
+  dirname: '/',
+  type: 'image',
+  filectime: 1,
+};
+const ensure = vi.fn(async () => undefined);
+
+async function render(inputs: Record<string, unknown> = {}, media = true) {
+  TestBed.configureTestingModule({
+    providers: [{ provide: GroupFeatures, useValue: { enabledFor: () => media, ensure } }],
+  });
   const rendered = await renderEditor<PrizeCatalogueBody, PrizeCatalogueEditor>(
     PrizeCatalogueEditor,
-    inputs,
+    { groupId: 'g1', ...inputs },
   );
   const { root, fixture } = rendered;
-  const prizes = () => [...root.querySelectorAll('fieldset')];
+  const prizes = () => [...root.querySelectorAll('.prizes > fieldset')];
   const field = (index: number, label: string) => {
     const element = [...prizes()[index].querySelectorAll('label')].find(
       (l) => l.textContent?.trim() === `${PRIZE}.${label}`,
@@ -159,13 +178,16 @@ describe('PrizeCatalogueEditor: creation', () => {
 
 describe('PrizeCatalogueEditor: modification', () => {
   const item = aPrizeCatalogue({
-    prizes: [aPrize({ id: 'a', name: 'Mug', imageSet: true }), aPrize({ id: 'b', name: 'Pen' })],
+    prizes: [aPrize({ id: 'a', name: 'Mug', image: IMAGE }), aPrize({ id: 'b', name: 'Pen' })],
   });
 
-  it('cannot be saved without changes, and says which prizes have an image', async () => {
+  it('cannot be saved without changes, and shows the image of the prizes that have one', async () => {
     const { save, root } = await render({ item });
     expect(save().disabled).toBe(true);
-    expect(root.textContent?.match(/CATALOG\.PRIZE_CATALOGUES\.IMAGE_SET/g)).toHaveLength(1);
+    expect(ensure).toHaveBeenCalledWith('g1');
+    const slots = [...root.querySelectorAll('fc-logo-slot')];
+    expect(slots).toHaveLength(2);
+    expect(slots[0].textContent).toContain('mug.png');
   });
 
   it('sends only the name or the flag when the prizes are untouched', async () => {
@@ -220,6 +242,56 @@ describe('PrizeCatalogueEditor: modification', () => {
   });
 });
 
+describe('PrizeCatalogueEditor: image', () => {
+  const item = aPrizeCatalogue({
+    prizes: [aPrize({ id: 'a', name: 'Mug', image: IMAGE }), aPrize({ id: 'b', name: 'Pen' })],
+  });
+  const removeButton = (root: HTMLElement) =>
+    [...root.querySelectorAll<HTMLButtonElement>('fc-logo-slot button')].find(
+      (b) => b.textContent?.trim() === 'COMPANIES.MEDIA.REMOVE',
+    )!;
+
+  it('removes the image with `image: null` and leaves the other prizes without the key', async () => {
+    const { root, fixture, submit, saved } = await render({ item });
+    removeButton(root).click();
+    await fixture.whenStable();
+    await submit();
+    expect(saved[0].prizes?.map((prize) => prize.image)).toEqual([null, undefined]);
+    expect(saved[0].prizes?.[1]).not.toHaveProperty('image');
+  });
+
+  it('sends the id of an image picked from the library, and nothing for one left as it is', async () => {
+    const { fixture, submit, saved } = await render({ item });
+    const editor = fixture.componentInstance as unknown as {
+      setImage: (
+        index: number,
+        logo: { descriptor: null; imageId: string; label: string; previewUrl: null },
+      ) => void;
+    };
+    editor.setImage(1, { descriptor: null, imageId: 'img1', label: 'pen.png', previewUrl: null });
+    await fixture.whenStable();
+    await submit();
+    expect(saved[0].prizes?.map((prize) => prize.image)).toEqual([undefined, { imageId: 'img1' }]);
+  });
+
+  it('is not offered by a group without the media feature', async () => {
+    const { root, press } = await render({ item: aPrizeCatalogue() }, false);
+    expect(root.querySelector('fc-logo-slot')).toBeNull();
+    await press('CATALOG.PRIZE_CATALOGUES.ADD');
+    expect(root.querySelector('fc-logo-slot')).toBeNull();
+  });
+
+  it('shows the rejection of the image under it', async () => {
+    const { root } = await render({
+      item,
+      error: apiError('VALIDATION_ERROR', [{ field: 'prizes.1.image', issue: 'incorrect' }]),
+    });
+    expect(root.querySelector('.prizes > fieldset > .problem')?.textContent?.trim()).toBe(
+      'FORM.ISSUE.INCORRECT',
+    );
+  });
+});
+
 describe('PrizeCatalogueEditor: server errors', () => {
   const item = aPrizeCatalogue();
 
@@ -271,5 +343,49 @@ describe('PrizeCatalogueEditor: server errors', () => {
     expect(prizes()[0].querySelector('.error span')?.textContent?.trim()).toBe(
       'FORM.ISSUE.REQUIRED',
     );
+  });
+});
+
+describe('PrizeCatalogueEditor: copy', () => {
+  const libraryImage = { ...IMAGE, _id: '65f0000000000000000000a1' };
+  const original = aPrizeCatalogue({
+    name: 'Gifts',
+    enabled: false,
+    prizes: [
+      aPrize({ id: 'a', name: 'Mug', image: libraryImage }),
+      aPrize({ id: 'b', name: 'Pen' }),
+      aPrize({ id: 'c', name: 'Cap', image: { ...IMAGE, _id: '' } }),
+    ],
+  });
+
+  it('opens pre-filled with the suffix on the name and the same flag', async () => {
+    const { control, prizes } = await render({ copyOf: original });
+    expect((control(NAME) as HTMLInputElement).value).toBe('Gifts CATALOG.COPY_SUFFIX');
+    expect((control(ENABLED) as HTMLInputElement).checked).toBe(false);
+    expect(prizes()).toHaveLength(3);
+  });
+
+  it('creates new prizes (no id) that keep the image of the library by its id', async () => {
+    const { submit, saved, root } = await render({ copyOf: original });
+    expect(root.querySelectorAll('fc-logo-slot')).toHaveLength(3);
+    await submit();
+    expect(saved).toHaveLength(1);
+    const prizes = saved[0].prizes!;
+    expect(saved[0].name).toBe('Gifts CATALOG.COPY_SUFFIX');
+    expect(prizes.map((p) => 'id' in p)).toEqual([false, false, false]);
+    expect(prizes[0]).toMatchObject({
+      name: 'Mug',
+      image: { imageId: '65f0000000000000000000a1' },
+    });
+    expect('image' in prizes[1]).toBe(false);
+    expect('image' in prizes[2]).toBe(false);
+  });
+
+  it('ignores the copy when a catalogue is being changed', async () => {
+    const { control } = await render({
+      item: aPrizeCatalogue({ name: 'Other' }),
+      copyOf: original,
+    });
+    expect((control(NAME) as HTMLInputElement).value).toBe('Other');
   });
 });

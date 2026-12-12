@@ -1,7 +1,7 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { ReferenceItem } from '../../core/reference/reference-api';
+import { ReferenceApi, ReferenceItem } from '../../core/reference/reference-api';
 import { settle } from '../../../testing/api';
 import { PlaceSetupReader, SetupState } from '../product-categories/category-place-setup';
 import { StockRow } from './product-model';
@@ -47,10 +47,18 @@ class Host {
   readonly disabled = signal(false);
 }
 
-async function render(setup: { value?: StockRow[]; quantities?: StockByPlace; costs?: Costs; language?: 'it' | null } = {}) {
+async function render(setup: { value?: StockRow[]; quantities?: StockByPlace; costs?: Costs; language?: 'it' | null; suppliers?: ReferenceItem[]; failLookup?: boolean } = {}) {
   const states = signal<ReadonlyMap<string, SetupState>>(new Map());
   const load = vi.fn();
-  TestBed.configureTestingModule({ providers: [{ provide: PlaceSetupReader, useValue: { states, load } }] });
+  const lookup = vi.fn(() =>
+    setup.failLookup ? Promise.reject(new Error('down')) : Promise.resolve({ data: setup.suppliers ?? [], page: { limit: 1, next: null } }),
+  );
+  TestBed.configureTestingModule({
+    providers: [
+      { provide: PlaceSetupReader, useValue: { states, load } },
+      { provide: ReferenceApi, useValue: { lookup } },
+    ],
+  });
   const i18n = TestBed.inject(I18nService);
   vi.spyOn(i18n, 't').mockImplementation((key, params) => (params === undefined ? key : `${key} ${JSON.stringify(params)}`));
   vi.spyOn(i18n, 'language').mockReturnValue(setup.language ?? null);
@@ -83,7 +91,7 @@ async function render(setup: { value?: StockRow[]; quantities?: StockByPlace; co
   };
   const facts = () => [...root.querySelectorAll('dl dt')].map((dt) => [dt.textContent, dt.nextElementSibling?.textContent] as const);
   const control = fixture.debugElement.children[0].componentInstance as ProductStock;
-  return { fixture, host, root, view, details, field, type, put, load, facts, control };
+  return { fixture, host, root, view, details, field, type, put, load, facts, control, lookup };
 }
 
 afterEach(() => {
@@ -127,14 +135,32 @@ describe('ProductStock', () => {
     });
 
     it('shows the costs and the last supplier, with the text for the ones that are unknown', async () => {
-      const { facts } = await render({ costs: COSTS });
+      const { facts, lookup } = await render({ costs: COSTS, suppliers: [{ id: 'sup1', name: 'Mulino' }] });
+      expect(lookup).toHaveBeenCalledWith('g1', 'suppliers', { ids: ['sup1'], limit: 1 });
       expect(facts()).toEqual([
         ['PRODUCTS.STOCK.TOTAL', 'PRODUCTS.STOCK.NONE'],
         ['PRODUCTS.STOCK.COST_LAST', '1,5'],
         ['PRODUCTS.STOCK.COST_AVERAGE', 'PRODUCTS.STOCK.NONE'],
         ['PRODUCTS.STOCK.COST_WEIGHTED_AVERAGE', '2'],
-        ['PRODUCTS.STOCK.LAST_SUPPLIER', 'sup1'],
+        ['PRODUCTS.STOCK.LAST_SUPPLIER', 'Mulino'],
       ]);
+    });
+
+    it('falls back to the id when the supplier is not found', async () => {
+      expect((await render({ costs: COSTS, suppliers: [] })).facts().at(-1)).toEqual(['PRODUCTS.STOCK.LAST_SUPPLIER', 'sup1']);
+    });
+
+    it('falls back to the id when the supplier has no name', async () => {
+      expect((await render({ costs: COSTS, suppliers: [{ id: 'sup1', name: '' }] })).facts().at(-1)).toEqual(['PRODUCTS.STOCK.LAST_SUPPLIER', 'sup1']);
+    });
+
+    it('shows the id when the supplier cannot be read', async () => {
+      expect((await render({ costs: COSTS, failLookup: true })).facts().at(-1)).toEqual(['PRODUCTS.STOCK.LAST_SUPPLIER', 'sup1']);
+    });
+
+    it('does not read the supplier when there is none', async () => {
+      const { lookup } = await render({ costs: { ...COSTS, lastSupplierId: null } });
+      expect(lookup).not.toHaveBeenCalled();
     });
 
     it('says there is no last supplier', async () => {

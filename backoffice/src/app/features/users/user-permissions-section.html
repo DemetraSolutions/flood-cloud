@@ -2,14 +2,14 @@
 <div class="stack glass-panel">
   @if (state.fixedPermissions()) {
     <p class="note">{{ 'USERS.FORM.PERMISSIONS_FIXED' | t }}</p>
-  } @else if (state.isNew()) {
+  } @else if (!state.detailsShown()) {
     <p class="note">{{ 'USERS.FORM.DEFAULTS_NOTE' | t }}</p>
   } @else if (!state.matrixEditable()) {
     <p class="note">{{ 'USERS.FORM.PERMISSIONS_READONLY' | t }}</p>
   } @else {
     <p class="note">{{ 'USERS.FORM.RELOGIN_WARNING' | t }}</p>
   }
-  @if (!state.isNew()) {
+  @if (state.detailsShown()) {
     <div class="grid wide">
       @for (module of modules; track module) {
         <fieldset class="module">

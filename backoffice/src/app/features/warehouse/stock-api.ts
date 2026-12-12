@@ -2,10 +2,11 @@ import { HttpClient } from '@angular/common/http';
 import { inject, Service } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { ApiPage } from '../../core/api/api.types';
-import { Download, fileNameOf } from '../documents/documents-api';
+import { ExportFormat, getFile } from '../../shared/ui/export-menu/export-file';
+import { Download } from '../documents/documents-api';
 import { MovementDetail } from './warehouse.types';
 
-/** The reports that can be exported to CSV, by the path of their route under `warehouse`. */
+/** The reports that can be exported to CSV or XLSX, by the path of their route under `warehouse`. */
 export type ReportPath = 'stock' | 'stock-at-date' | 'movements/lines';
 
 /**
@@ -38,15 +39,15 @@ export class StockApi {
   }
 
   /**
-   * A report as CSV (`GET …/{path}.csv`), with the filters of the page and never the page or the cursor.
+   * A report as a file (`GET …/{path}.csv` or `…/{path}.xlsx`, the same table), with the filters of the page and never the page or the cursor.
    *
    * @param groupId The group.
    * @param path Which report.
    * @param query The filters.
+   * @param format `csv` or `xlsx`.
    * @throws ApiError `413` (too many rows), `429` (one export at a time), `422`.
    */
-  async csv(groupId: string, path: ReportPath, query: Readonly<Record<string, string>>): Promise<Download> {
-    const response = await firstValueFrom(this.http.get(`${this.url(groupId, path)}.csv`, { params: query, responseType: 'blob', observe: 'response' }));
-    return { blob: response.body as Blob, fileName: fileNameOf(response.headers.get('Content-Disposition')) };
+  file(groupId: string, path: ReportPath, query: Readonly<Record<string, string>>, format: ExportFormat): Promise<Download> {
+    return getFile(this.http, `${this.url(groupId, path)}.${format}`, query);
   }
 }

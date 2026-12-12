@@ -5,6 +5,7 @@ import type { Document } from 'mongodb';
 import { addUser } from '../helpers/backoffice.ts';
 import { memoryRateLimiter } from '../helpers/activity.ts';
 import { LEGACY_MODULE_NAMES, legacyPermissions } from '../helpers/legacy-fixtures.ts';
+import { sheetsOf } from '../helpers/export-file.ts';
 import { openTestDatabases } from '../helpers/mongo.ts';
 import type { TestDatabases } from '../helpers/mongo.ts';
 import { startStoreWorld } from '../helpers/store-keys.ts';
@@ -26,6 +27,13 @@ async function csv(actor: ObjectId, query = ''): Promise<{ status: number; heade
   const response = await world.office.call('GET', `/error-documents.csv${query}`, await world.as.tokenOf(actor));
   // `Response.text()` drops the byte order mark: it is part of what is checked.
   return { status: response.status, headers: response.headers, text: new TextDecoder('utf-8', { ignoreBOM: true }).decode(await response.arrayBuffer()) };
+}
+
+/** The XLSX of a request as a user: status, headers and the rows of its worksheet. */
+async function xlsx(actor: ObjectId, query = ''): Promise<{ status: number; headers: Headers; rows: readonly (readonly unknown[])[] }> {
+  const response = await world.office.call('GET', `/error-documents.xlsx${query}`, await world.as.tokenOf(actor));
+  const bytes = Buffer.from(await response.arrayBuffer());
+  return { status: response.status, headers: response.headers, rows: response.status === 200 ? sheetsOf(bytes, ['Documenti in errore'])['Documenti in errore']! : [] };
 }
 
 const SECRETS = ['SECRET-XML', 'HUB-SECRET', 'IT01234567890', 'RSSMRA80A01H501U', 'Via Segreta', 'hub-internal', 'secret-counterpart'];
@@ -199,7 +207,7 @@ describe('with a queue', () => {
       // A group administrator whose own matrix allows everything: the role ceiling is what refuses him.
       const modules = Object.fromEntries(LEGACY_MODULE_NAMES.map((name) => [name, { r: true, w: true }]));
       const greedy = await addUser(ctx, world.office, { permissions: legacyPermissions({ status: true, modules }) });
-      for (const path of ['/error-documents', '/error-documents.csv']) {
+      for (const path of ['/error-documents', '/error-documents.csv', '/error-documents.xlsx']) {
         for (const actor of [g(0).sa, g(0).ca, g(0).pa, greedy.id]) {
           const reply = await call(actor, 'GET', path);
           assert.deepEqual([reply.status, reply.body?.error?.code], [403, 'FORBIDDEN'], `${path} ${hex(actor)}`);
@@ -215,7 +223,7 @@ describe('with a queue', () => {
     });
 
     it('is not on the public surface', async () => {
-      for (const path of ['/error-documents', '/error-documents.csv']) {
+      for (const path of ['/error-documents', '/error-documents.csv', '/error-documents.xlsx']) {
         assert.ok([401, 404].includes((await world.office.publicCall('GET', path, undefined)).status), path);
       }
     });
@@ -274,6 +282,53 @@ describe('with a queue', () => {
       assert.deepEqual(statuses, [200, 200, 200, 200, 429, 429]);
       assert.equal((await csv(world.office.cluster.dealerA)).status, 200);
       assert.equal((await call(psa(), 'GET', '/error-documents')).status, 200);
+    });
+  });
+
+  describe('GET /v1/error-documents.xlsx', () => {
+    it('is the same table of the CSV in a worksheet, with the amount as a number and the headers of a download', async () => {
+      const query = `?groupId=${hex(g(0).groupId)}&documentType=invoice&errorCode=0034`;
+      const reply = await xlsx(psa(), query);
+      assert.equal(reply.status, 200);
+      assert.equal(reply.headers.get('content-type'), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      assert.match(reply.headers.get('content-disposition')!, /^attachment; filename="error-documents_\d{4}-\d{2}-\d{2}\.xlsx"$/);
+      assert.equal(reply.headers.get('cache-control'), 'no-store');
+      const lines = (await csv(psa(), query)).text.split('\r\n').slice(0, -1);
+      assert.equal(reply.rows.length, lines.length);
+      assert.deepEqual(reply.rows[0], lines[0]!.replace('\ufeff', '').split(';'));
+      assert.deepEqual(reply.rows[2], ['105 M', '25-09-2026', 'Fattura', 'TD01', 'FABIOLA FREZZA', 33.8, 'SUSHINISI SRL', 'group-001', 'queued', '0034', 'File gia inviato <b>da poco</b>']);
+      assert.equal(reply.rows[1]![5], 10);
+      for (const [index, row] of reply.rows.slice(1).entries()) {
+        assert.equal(row.length, 11);
+        assert.equal(String(row[0]), lines[index + 1]!.split(';')[0]);
+      }
+    });
+
+    it('exports the perimeter of the caller only and the header alone when there is nothing', async () => {
+      const dealer = await xlsx(world.office.cluster.dealerB);
+      assert.deepEqual(dealer.rows.slice(1).map((row) => row[0]), ['12', '4']);
+      assert.equal((await xlsx(psa())).rows.length - 1, (await call(psa(), 'GET', '/error-documents?limit=100')).body.data.length);
+      const nothing = await xlsx(world.office.cluster.dealerA, `?groupId=${hex(g(2).groupId)}`);
+      assert.deepEqual([nothing.status, nothing.rows.length], [200, 1]);
+    });
+
+    it('neutralises a cell a spreadsheet would run, as the CSV', async () => {
+      await queue().insertOne(queued(21, g(1).groupId, { number: '=1+1', prefixSuffix: '', customerType: 2, counterpart: { companyName: '@SUM(A1)' }, company: { name: '+cmd|calc', invoicesPS: 'suffix' }, error: { errorCode: '0034', errorDescription: '-2+3;"x"' } }));
+      const reply = await xlsx(psa(), `?groupId=${hex(g(1).groupId)}&errorCode=0034`);
+      assert.deepEqual(reply.rows[1]!.slice(0, 5), ["'=1+1", '25-09-2026', 'Fattura', 'TD01', "'@SUM(A1)"]);
+      assert.equal(reply.rows[1]![10], `'-2+3;"x"`);
+      await queue().deleteOne({ _id: queueId(21) });
+    });
+
+    it('is rate limited per user together with the CSV and refuses invalid filters', async () => {
+      assert.deepEqual([(await call(psa(), 'GET', '/error-documents.xlsx?limit=5')).status, (await call(psa(), 'GET', '/error-documents.xlsx?documentType=x')).status], [422, 422]);
+      limiter.reset();
+      const statuses: number[] = [];
+      for (let i = 0; i < 6; i += 1) {
+        statuses.push(i % 2 === 0 ? (await xlsx(psa())).status : (await csv(psa())).status);
+      }
+      assert.deepEqual(statuses, [200, 200, 200, 200, 429, 429]);
+      assert.equal((await xlsx(world.office.cluster.dealerA)).status, 200);
     });
   });
 });

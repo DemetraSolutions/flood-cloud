@@ -1,3 +1,4 @@
+import { Role } from '../../../core/session/session.types';
 import { backend } from '../../../../testing/api';
 import { cleanUpPage, renderCatalogPage } from '../../../../testing/catalog-page';
 import { aPrizeCatalogue } from '../../../../testing/fidelity';
@@ -5,10 +6,10 @@ import { PrizeCataloguesPage } from './prize-catalogues-page';
 
 const GIFTS = aPrizeCatalogue({ id: 'c1', name: 'Gifts' });
 const EMPTY = aPrizeCatalogue({ id: 'c2', name: 'Empty', enabled: false, prizes: [] });
-const render = (permissions = ['fidelity:read', 'fidelity:update']) =>
+const render = (permissions = ['fidelity:read', 'fidelity:update'], role: Role = 'SA') =>
   renderCatalogPage(PrizeCataloguesPage, 'fidelity/prize-catalogues', true, {
     inputs: { groupId: 'g1' },
-    user: { role: 'SA', permissions },
+    user: { role, permissions },
   });
 
 afterEach(cleanUpPage);
@@ -72,5 +73,35 @@ describe('PrizeCataloguesPage', () => {
     await click(dialogs()[0].querySelector('form .actions button'));
     expect(dialogs()[0].hasAttribute('open')).toBe(false);
     await view();
+  });
+});
+
+describe('PrizeCataloguesPage: duplicate', () => {
+  it('opens the creation form pre-filled and creates a new catalogue with new prizes', async () => {
+    const { load, click, byLabel, control, submit, url, view, toasts } = await render();
+    await load([GIFTS]);
+    await click(byLabel('CATALOG.DUPLICATE_LABEL', 'Gifts'));
+    expect((control('CATALOG.PRIZE_CATALOGUES.FIELD.NAME') as HTMLInputElement).value).toBe(
+      'Gifts CATALOG.COPY_SUFFIX',
+    );
+    await submit();
+    const request = backend().expectOne(url);
+    expect(request.request.method).toBe('POST');
+    expect(request.request.body).toMatchObject({
+      name: 'Gifts CATALOG.COPY_SUFFIX',
+      enabled: true,
+      prizes: [{ name: 'Mug' }],
+    });
+    expect(request.request.body.prizes[0]).not.toHaveProperty('id');
+    request.flush({ data: GIFTS }, { status: 201, statusText: 'Created' });
+    await view();
+    expect(toasts()).toEqual([['success', 'CATALOG.CREATED']]);
+    await load([GIFTS]);
+  });
+
+  it('is not offered to whoever cannot update fidelity', async () => {
+    const { load, byLabel } = await render(['fidelity:read']);
+    await load([GIFTS]);
+    expect(byLabel('CATALOG.DUPLICATE_LABEL', 'Gifts')).toBeNull();
   });
 });

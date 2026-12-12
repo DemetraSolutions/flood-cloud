@@ -113,5 +113,11 @@ export const patchGroupBody = object({
   ),
 });
 
+/** Path parameters of `GET /v1/groups/{groupId}/integrations/{provider}/key`: the provider is one of the list of providers (allowlist), anything else is a `422`. The group is verified by the route. */
+export const integrationKeyParams = object({ provider: enumOf([...PROVIDERS]) }, { allowUnknown: true });
+
+/** Validated parameters of the read of an integration key. */
+export type IntegrationKeyParams = Infer<typeof integrationKeyParams>;
+
 /** Validated body of the modification of a group. */
 export type PatchGroupBody = Infer<typeof patchGroupBody>;

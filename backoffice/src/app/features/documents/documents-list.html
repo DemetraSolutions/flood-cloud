@@ -3,15 +3,7 @@
     <button fc-button variant="secondary" type="button" [loading]="entries.isLoading()" (click)="refresh()">
       {{ 'DOCUMENTS.REFRESH' | t }}
     </button>
-    <button
-      fc-button
-      variant="secondary"
-      type="button"
-      [disabled]="request() === null || downloads.busy()"
-      (click)="downloadCsv()"
-    >
-      {{ 'DOCUMENTS.DOWNLOAD_CSV' | t }}
-    </button>
+    <fc-export-menu [choices]="exportChoices()" [disabled]="request() === null" />
     @if (rules().type === 'passive-invoice') {
       <button *fcCan="'documents:write'" fc-button variant="primary" type="button" (click)="uploadOpen.set(true)">
         {{ 'DOCUMENTS.PASSIVE.UPLOAD' | t }}
@@ -80,10 +72,17 @@
             <button fc-button variant="secondary" type="button" [disabled]="downloads.busy()" (click)="downloadZip()">
               {{ 'DOCUMENTS.DOWNLOAD_ZIP' | t }}
             </button>
-          } @else if (invoiceQuery(); as query) {
-            <a *fcCan="'documents:write'" fc-button variant="secondary" [routerLink]="invoiceLink()" [queryParams]="query">
-              {{ 'DOCUMENTS.EDITOR.CONVERT.DELIVERIES_TO_INVOICE' | t }}
-            </a>
+          } @else {
+            @if (rules().type === 'delivery' && invoiceQuery(); as query) {
+              <a *fcCan="'documents:write'" fc-button variant="secondary" [routerLink]="invoiceLink()" [queryParams]="query">
+                {{ 'DOCUMENTS.EDITOR.CONVERT.DELIVERIES_TO_INVOICE' | t }}
+              </a>
+            }
+            @if (canDelete()) {
+              <button fc-button variant="danger" type="button" (click)="deleteSelected(deleteBulk)">
+                {{ 'DOCUMENTS.BULK.DELETE.LABEL' | t }}
+              </button>
+            }
           }
         }
       </div>
@@ -95,7 +94,9 @@
       [rows]="rows()"
       [rowKey]="rowKey"
       [rowHeader]="'number'"
+      [sort]="tableSort()"
       [loading]="entries.isLoading()"
+      (sortChange)="onSort($event)"
       [emptyTitle]="'DOCUMENTS.EMPTY' | t"
       [emptyMessage]="'DOCUMENTS.EMPTY_MESSAGE' | t"
     >
@@ -146,3 +147,5 @@
     (registered)="onRegistered($event)"
   />
 }
+
+<fc-bulk-action #deleteBulk [config]="bulkDelete()" (done)="refresh()" />

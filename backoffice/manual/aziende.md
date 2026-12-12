@@ -15,7 +15,7 @@ L'elenco mostra, per ogni azienda, la **Ragione sociale**, la **Partita IVA**, l
 - **Disabilitata**: l'azienda esiste ma non è operativa;
 - **Nel cestino**: l'azienda è stata messa nel cestino (la vedi solo se attivi il filtro del cestino).
 
-Clicca sulla ragione sociale per aprire l'azienda. Puoi ordinare l'elenco per ragione sociale cliccando sull'intestazione della colonna. Sotto la tabella scegli quante aziende vedere per pagina (10, 25, 50 o 100) e usa i pulsanti per andare avanti e indietro.
+Clicca sulla ragione sociale per aprire l'azienda. Puoi ordinare l'elenco per ragione sociale, partita IVA o città cliccando sull'intestazione della colonna (un secondo clic inverte il verso). Sotto la tabella scegli quante aziende vedere per pagina (10, 25, 50 o 100) e usa i pulsanti per andare avanti e indietro.
 
 Se nessuna azienda corrisponde ai filtri vedi il messaggio **Nessuna azienda**.
 
@@ -142,3 +142,10 @@ Alcuni campi sono riservati a chi gestisce la piattaforma o i rivenditori: se se
 - **Ricerca Cerved** della scheda Numerazione fatture.
 
 Se provi a cambiare un campo riservato senza averne il diritto, il salvataggio è rifiutato con il messaggio **Non puoi modificare i campi riservati alla piattaforma e ai dealer.** Alla creazione di una nuova azienda questi campi hanno i valori standard (azienda **Attiva**, senza scadenza, senza hub).
+
+## Mettere più aziende nel cestino in una volta
+<!-- entries: companies -->
+
+Chi può mettere le aziende nel cestino vede nell'elenco di un gruppo una colonna di **caselle di selezione** (non nell'elenco di tutti i gruppi e non nel cestino). Seleziona le aziende, oppure **Seleziona tutti** per l'intera pagina, e premi **Metti nel cestino**: una finestra dice quante sono e che le potrai ripristinare dal cestino. Fino a 100 aziende per volta; se ne scegli di più l'azione parte a blocchi. Alla fine un **riepilogo** dice quante sono state spostate e, per ognuna saltata, il **motivo**: già nel cestino, non più raggiungibile, non permessa al tuo ruolo o cambiata nel frattempo. Le saltate restano dove sono e l'elenco si aggiorna da solo.
+
+La colonna **Scadenza licenza** mostra la fine della licenza dell'azienda; clicca l'intestazione per ordinare l'elenco per scadenza.

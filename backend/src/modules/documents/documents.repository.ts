@@ -1,4 +1,4 @@
-import type { Collection, Db, Document, Filter, ObjectId } from 'mongodb';
+import type { Collection, Db, Document, Filter, ObjectId, Sort } from 'mongodb';
 import type { Databases } from '../../db/databases.ts';
 import { LIST_MAX_TIME_MS } from '../../shared/http/list.ts';
 import { bounded } from '../../shared/security/scope/bounded.ts';
@@ -40,9 +40,19 @@ export interface DocumentsRepository {
    * @param filter The perimeter, the filters and the position of the page, from `documentsFilter`.
    * @param limit How many documents to read.
    * @param projection The fields to read (`ROW_PROJECTION`, `CSV_PROJECTION`).
+   * @param sort The order, in the keys of the index of the table; the newest first when omitted.
    * @throws {AppError} `SERVICE_UNAVAILABLE` when the read exceeds its time limit.
    */
-  page(principal: ScopeHolder, access: GroupAccess, filter: Filter<Document>, limit: number, projection: Readonly<Record<string, 1>>): Promise<Document[]>;
+  page(principal: ScopeHolder, access: GroupAccess, filter: Filter<Document>, limit: number, projection: Readonly<Record<string, 1>>, sort?: Sort): Promise<Document[]>;
+  /**
+   * Runs the aggregation of a page of the table in the order of a field the index does not serve (`number`, `total`), with the time limit of the lists and never spilling to disk.
+   *
+   * @param principal The authenticated caller.
+   * @param access Verified access to the group.
+   * @param pipeline The pipeline of `listPipeline`.
+   * @throws {AppError} `SERVICE_UNAVAILABLE` when the read exceeds its time limit.
+   */
+  aggregate(principal: ScopeHolder, access: GroupAccess, pipeline: Document[]): Promise<Document[]>;
   /**
    * How many documents a query has, counted up to `cap + 1`.
    *
@@ -193,7 +203,9 @@ export function createDocumentsRepository(databases: Databases): DocumentsReposi
     return new Map(found.map((entry): [string, Document] => [(entry['_id'] as ObjectId).toHexString(), entry]));
   };
   return {
-    page: (principal, access, filter, limit, projection) => bounded(() => documents(principal, access).find(filter, { projection: { ...projection }, sort: { date: -1, _id: -1 }, limit, maxTimeMS: LIST_MAX_TIME_MS }).toArray()),
+    page: (principal, access, filter, limit, projection, sort = { date: -1, _id: -1 }) => bounded(() => documents(principal, access).find(filter, { projection: { ...projection }, sort, limit, maxTimeMS: LIST_MAX_TIME_MS }).toArray()),
+
+    aggregate: (principal, access, pipeline) => bounded(() => documents(principal, access).aggregate(pipeline, { maxTimeMS: LIST_MAX_TIME_MS, allowDiskUse: false }).toArray()),
 
     count: (principal, access, filter, cap) => bounded(() => documents(principal, access).countDocuments(filter, { limit: cap + 1, maxTimeMS: LIST_MAX_TIME_MS })),
 

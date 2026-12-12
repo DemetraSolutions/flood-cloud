@@ -21,18 +21,21 @@ import { PointsCollectionEditor } from './points-collection-editor';
     [nameOf]="nameOf"
     [canWrite]="canWrite()"
     [limit]="max"
+    [duplicable]="true"
   >
     <ng-template
       #editor
       let-item
       let-error="error"
       let-busy="busy"
+      let-copyOf="copyOf"
       let-save="save"
       let-cancel="cancel"
     >
       <fc-points-collection-editor
         [groupId]="groupId()"
         [item]="item"
+        [copyOf]="copyOf"
         [error]="error"
         [busy]="busy"
         (save)="save($event)"

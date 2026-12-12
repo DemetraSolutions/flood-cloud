@@ -15,8 +15,8 @@ import { PRODUCT_LIMITS } from './product.types';
 /**
  * The media of a product: the main image and, outside the quick view, the gallery (up to twenty
  * images of the library, each can be removed), the internal file name and the external link
- * (`https` only). An image is chosen from the media library of the group; uploading a new one is
- * offered only when `canUpload` is set (store administrators cannot attach images). The main
+ * (`https` only). An image is chosen from the media library of the group or uploaded from the
+ * picker (company and store administrators give the company of the upload there). The main
  * image alone is shown with `imageOnly`, which the quick view uses.
  */
 @Component({
@@ -30,8 +30,6 @@ export class ProductMedia {
 
   readonly form = input.required<FieldTree<CoreModel>>();
   readonly groupId = input.required<string>();
-  /** Whether the picker offers the upload of a new image. */
-  readonly canUpload = input(true);
   /** Only the main image (the quick view). */
   readonly imageOnly = input(false);
 

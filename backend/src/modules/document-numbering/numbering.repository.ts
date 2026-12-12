@@ -38,7 +38,12 @@ export interface NumberingRepository {
   ): Promise<boolean>;
   /** The highest `number` of the documents of a company with a type and a sectional (`''` also stands for none stored) dated in `[start, end)`; `null` when there is none. */
   maxNumber(principal: ScopeHolder, access: GroupAccess, query: { readonly companyId: ObjectId; readonly type: NumberingSeries; readonly prefixSuffix: string; readonly start: Date; readonly end: Date }): Promise<number | null>;
-  /** The highest `fattura_elettronica.progressivo_invio` of the documents of a company, of any type and sectional, dated in `[start, end)`; `null` when there is none. */
+  /**
+   * The `fattura_elettronica.progressivo_invio` of the last document of a company with a type and a sectional (`''` also stands for none stored) dated in `[start, end)`, the last being the one with the highest `number` (then the latest date), as the legacy picks it to
+   * number the next one; `0` when there is no such document or it has no whole `progressivo_invio` (a `null` or a missing one count as `0`).
+   */
+  lastSeriesProgressive(principal: ScopeHolder, access: GroupAccess, query: { readonly companyId: ObjectId; readonly type: NumberingSeries; readonly prefixSuffix: string; readonly start: Date; readonly end: Date }): Promise<number>;
+  /** The highest `fattura_elettronica.progressivo_invio` of the electronic invoices (`invoice` and `credit-note`) of a company, of any sectional, dated in `[start, end)`; `null` when there is none. The other types keep a progressive of their own series, which is not a sending one. */
   maxSendProgressive(principal: ScopeHolder, access: GroupAccess, query: { readonly companyId: ObjectId; readonly start: Date; readonly end: Date }): Promise<number | null>;
   /**
    * Whether the company has numbered, with no sectional, before the year of the query: a counter of the same series of another year, or a document of the same type dated before the start of the year. The last invoice number issued outside Flood is a base
@@ -91,6 +96,20 @@ export function createNumberingRepository(databases: Databases): NumberingReposi
       return found.length === 0 ? null : wholeNumber(found[0]!['number']);
     },
 
+    lastSeriesProgressive: async (principal, access, query) => {
+      const found = await bounded(() =>
+        groupDatabaseFor(principal, access, databases)
+          .collection('documents')
+          .find(
+            { companyId: query.companyId, type: query.type, prefixSuffix: query.prefixSuffix === '' ? { $in: ['', null] } : query.prefixSuffix, number: { $type: 'number' }, date: { $gte: query.start, $lt: query.end } },
+            { projection: { _id: 0, 'fattura_elettronica.progressivo_invio': 1 }, sort: { number: -1, date: -1 }, limit: 1, maxTimeMS: LIST_MAX_TIME_MS },
+          )
+          .toArray(),
+      );
+      const progressive: unknown = (found[0]?.['fattura_elettronica'] as { readonly progressivo_invio?: unknown } | undefined)?.progressivo_invio;
+      return typeof progressive === 'number' && Number.isFinite(progressive) ? wholeNumber(progressive) : 0;
+    },
+
     numberTaken: async (principal, access, query) => {
       const found = await bounded(() =>
         groupDatabaseFor(principal, access, databases)
@@ -136,7 +155,7 @@ export function createNumberingRepository(databases: Databases): NumberingReposi
         groupDatabaseFor(principal, access, databases)
           .collection('documents')
           .find(
-            { companyId: query.companyId, date: { $gte: query.start, $lt: query.end }, 'fattura_elettronica.progressivo_invio': { $type: 'number' } },
+            { companyId: query.companyId, type: { $in: ['invoice', 'credit-note'] }, date: { $gte: query.start, $lt: query.end }, 'fattura_elettronica.progressivo_invio': { $type: 'number' } },
             { projection: { _id: 0, 'fattura_elettronica.progressivo_invio': 1 }, sort: { 'fattura_elettronica.progressivo_invio': -1 }, limit: 1, maxTimeMS: LIST_MAX_TIME_MS },
           )
           .toArray(),

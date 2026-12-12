@@ -8,8 +8,8 @@ import { AppError } from '../../src/shared/http/errors.ts';
 import { countMirrorDevices, readMirrorDevices, trashedCompanyIds } from '../../src/shared/security/scope/group-mirror.ts';
 import { deviceCountPipeline, deviceRowsPipeline } from '../../src/shared/security/scope/mirror-devices.ts';
 import type { DeviceRowsQuery } from '../../src/shared/security/scope/mirror-devices.ts';
-import { csvFileName, createDiagnosticsController } from '../../src/modules/diagnostics/diagnostics.controller.ts';
-import { CSV_BOM, csvLines } from '../../src/modules/diagnostics/diagnostics.csv.ts';
+import { csvFileName, createDiagnosticsController, exportBaseName } from '../../src/modules/diagnostics/diagnostics.controller.ts';
+import { CSV_BOM, csvHeader, csvLines, deviceRows } from '../../src/modules/diagnostics/diagnostics.csv.ts';
 import { csvCell } from '../../src/shared/http/csv.ts';
 import { decodeDeviceCursor, encodeDeviceCursor } from '../../src/modules/diagnostics/diagnostics.cursor.ts';
 import { toDeviceRow } from '../../src/modules/diagnostics/diagnostics.mapper.ts';
@@ -17,6 +17,7 @@ import type { DeviceRowView } from '../../src/modules/diagnostics/diagnostics.ma
 import { createDiagnosticsRepository } from '../../src/modules/diagnostics/diagnostics.repository.ts';
 import { createDiagnosticsService } from '../../src/modules/diagnostics/diagnostics.service.ts';
 import { createStoreKeysRepository, MAX_KEY_SUMMARY_PLACES } from '../../src/modules/store-keys/store-keys.repository.ts';
+import { sheetsOf, sinkResponse as exportSink } from '../helpers/export-file.ts';
 import { fixtureId } from '../helpers/legacy-fixtures.ts';
 import { openTestDatabases } from '../helpers/mongo.ts';
 import type { TestDatabases } from '../helpers/mongo.ts';
@@ -76,6 +77,9 @@ describe('the CSV', () => {
     assert.equal(line, 'G;;_0123;P;D;;;Sì;;;;01-07-2026 12:00:00;01-01-2027 00:30:00;Attiva;02-01-2026 04:04:05;1.0');
     assert.equal(csvLines([row()]), 'G;;;P;D;;;No;;;;;;Nessuna;;\r\n');
     assert.equal(csvLines([]), '');
+    assert.deepEqual(deviceRows([row({ companyCode: '0123' })])[0]!.slice(0, 5), ['G', '', '_0123', 'P', 'D']);
+    assert.deepEqual(deviceRows([]), []);
+    assert.ok(csvHeader().startsWith('GRUPPO;AZIENDA;P.IVA;') && csvHeader().endsWith(';VERSIONE APP NEGOZIO\r\n'));
   });
 });
 
@@ -298,6 +302,7 @@ describe('the controller', () => {
     const failing = createDiagnosticsController({ list: service.list, export: async () => ({ total: 1, batches: async function* () { throw new Error('database down'); } }) }, () => 0);
     await assert.rejects(failing.devicesCsv({} as never, sinkResponse(), () => undefined) as Promise<void>, /database down/);
     assert.equal(csvFileName(new Date(Date.UTC(2026, 10, 16, 23, 0, 0))), 'devices-diagnostic_2026-11-16.csv');
+    assert.equal(exportBaseName(new Date(Date.UTC(2026, 10, 16, 23, 0, 0))), 'devices-diagnostic_2026-11-16');
   });
 
   it('allows one export at a time to a user, and frees the place when it ends or fails', async () => {
@@ -306,9 +311,23 @@ describe('the controller', () => {
     const slow = createDiagnosticsController({ ...noRows, export: async () => ({ total: 1, batches: async function* () { await gate; yield []; } }) }, () => 0);
     const first = slow.devicesCsv({} as never, sinkResponse(), () => undefined) as Promise<void>;
     await assert.rejects(slow.devicesCsv({} as never, sinkResponse(), () => undefined) as Promise<void>, (error: unknown) => error instanceof AppError && error.code === 'RATE_LIMITED');
+    await assert.rejects(slow.devicesXlsx({} as never, sinkResponse(), () => undefined) as Promise<void>, (error: unknown) => error instanceof AppError && error.code === 'RATE_LIMITED');
     release();
     await first;
     await (slow.devicesCsv({} as never, sinkResponse(), () => undefined) as Promise<void>);
+  });
+
+  it('writes the XLSX of the same rows, named after the day, and lets a refusal and a failure through', async () => {
+    const rows = [row({ deviceName: 'Cassa' }), row({ deviceName: 'Palmare' })];
+    const controller = createDiagnosticsController({ list: noRows.list, export: async () => ({ total: 2, batches: async function* () { yield rows; } }) }, () => Date.UTC(2026, 10, 16));
+    const out = exportSink(body.locals);
+    await (controller.devicesXlsx({} as never, out.res, () => undefined) as Promise<void>);
+    assert.equal(out.headers['Content-Disposition'], 'attachment; filename="devices-diagnostic_2026-11-16.xlsx"');
+    assert.match(out.headers['Content-Type']!, /spreadsheetml\.sheet/);
+    const sheet = sheetsOf(out.bytes(), ['Dispositivi'])['Dispositivi']!;
+    assert.deepEqual([sheet.length, sheet[0]![4], sheet[1]![4], sheet[2]![4]], [3, 'DISPOSITIVO', 'Cassa', 'Palmare']);
+    const refused = createDiagnosticsController({ list: noRows.list, export: async () => { throw new AppError('PAYLOAD_TOO_LARGE'); } }, () => 0);
+    await assert.rejects(refused.devicesXlsx({} as never, exportSink(body.locals).res, () => undefined) as Promise<void>, (error: unknown) => error instanceof AppError && error.code === 'PAYLOAD_TOO_LARGE');
   });
 
   it('stops an export that takes longer than its limit', async () => {

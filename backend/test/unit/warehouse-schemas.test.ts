@@ -33,7 +33,9 @@ describe('the query of the list of the movements', () => {
   });
 
   it('refuses an unknown parameter, a type or an origin out of the lists, a page out of the bounds, and a period that does not run forward', () => {
-    assert.deepEqual(details(movementsQuery, { sort: 'x' }), [['sort', 'unknown']]);
+    assert.deepEqual(details(movementsQuery, { other: 'x' }), [['other', 'unknown']]);
+    assert.deepEqual(details(movementsQuery, { sort: 'total' }), [['sort', 'enum']]);
+    assert.deepEqual(validate(movementsQuery, { sort: '-lineCount' }, '(query)'), { sort: '-lineCount' });
     assert.deepEqual(details(movementsQuery, { type: 'X', origin: 'web', limit: '201' }), [['limit', 'maximum'], ['type', 'enum'], ['origin', 'enum']]);
     assert.deepEqual(details(movementsQuery, { limit: '0' }), [['limit', 'minimum']]);
     assert.deepEqual(details(movementsQuery, { ruleId: '$ne' }), [['ruleId', 'pattern']]);

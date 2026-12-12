@@ -18,11 +18,13 @@ import { AppConfig } from '../../core/config/app-config';
 import { LAST_GROUP_ID_KEY } from '../../core/groups/group-context';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { Profile } from '../../core/session/session.types';
+import { ToastService } from '../../shared/ui/toast/toast.service';
 import { ErrorDocumentsPage } from './error-documents-page';
 import { ErrorDocumentRow } from './error-documents.types';
 
 const LIST = `${API}/v1/error-documents`;
 const CSV = `${API}/v1/error-documents.csv`;
+const XLSX = `${API}/v1/error-documents.xlsx`;
 const DEALERS = `${API}/v1/dealers`;
 const DEALER = '665f1c2e9b1d4a0012ab34d1';
 const DEALER_2 = '665f1c2e9b1d4a0012ab34d2';
@@ -479,90 +481,100 @@ describe('ErrorDocumentsPage', () => {
       });
     });
 
+    /** Opens the menu and chooses a format. */
+    async function exportAs(
+      ctx: { button: (text: string) => HTMLButtonElement; view: () => Promise<void> },
+      format: 'CSV' | 'XLSX',
+    ) {
+      ctx.button('SHARED.EXPORT.LABEL').click();
+      await ctx.view();
+      ctx.button(`SHARED.EXPORT.${format}`).click();
+      await ctx.view();
+    }
+    const toasts = () => TestBed.inject(ToastService).toasts().map((toast) => toast.message);
+
     it('downloads the file with the filters of the table and without the page', async () => {
-      vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-17T10:00:00Z') });
-      try {
-        const { request, button, view, root, dealers } = await render(
-          '/tools/error-documents?documentType=invoice&errorCode=0099&cursor=c1&limit=25',
-          {},
-          GROUP,
-        );
-        request().flush(page([row()]));
-        await dealers();
-        button('ERROR_DOCUMENTS.DOWNLOAD').click();
-        await view();
-        const req = backend().expectOne((r) => r.url === CSV);
-        expect(req.request.responseType).toBe('blob');
-        expect(req.request.params.keys().sort()).toEqual(['documentType', 'errorCode', 'groupId']);
-        expect(button('ERROR_DOCUMENTS.DOWNLOAD').disabled).toBe(true);
-        expect(root.querySelector('[role="status"]')?.textContent?.trim()).toBe(
-          'ERROR_DOCUMENTS.DOWNLOADING',
-        );
-        req.flush(new Blob(['a;b']));
-        await view();
-        expect(created).toHaveLength(1);
-        expect(clicked[0].download).toBe('error-documents_2026-11-17.csv');
-        await new Promise((resolve) => setTimeout(resolve, 0));
-        expect(revoked).toEqual(['blob:test']);
-        expect(button('ERROR_DOCUMENTS.DOWNLOAD').disabled).toBe(false);
-        expect(root.querySelector('[role="status"]')?.textContent?.trim()).toBe('');
-      } finally {
-        vi.useRealTimers();
-      }
+      const ctx = await render(
+        '/tools/error-documents?documentType=invoice&errorCode=0099&cursor=c1&limit=25',
+        {},
+        GROUP,
+      );
+      ctx.request().flush(page([row()]));
+      await ctx.dealers();
+      await exportAs(ctx, 'CSV');
+      const req = backend().expectOne((r) => r.url === CSV);
+      expect(req.request.responseType).toBe('blob');
+      expect(req.request.params.keys().sort()).toEqual(['documentType', 'errorCode', 'groupId']);
+      expect(ctx.button('SHARED.EXPORT.LABEL').disabled).toBe(true);
+      expect(ctx.root.querySelector('[role="status"]')?.textContent?.trim()).toBe('SHARED.EXPORT.WORKING');
+      req.flush(new Blob(['a;b']), { headers: { 'Content-Disposition': 'attachment; filename="error-documents_2026-11-17.csv"' } });
+      await ctx.view();
+      expect(created).toHaveLength(1);
+      expect(clicked[0].download).toBe('error-documents_2026-11-17.csv');
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(revoked).toEqual(['blob:test']);
+      expect(ctx.button('SHARED.EXPORT.LABEL').disabled).toBe(false);
+      expect(ctx.root.querySelector('[role="status"]')?.textContent?.trim()).toBe('');
+    });
+
+    it('downloads the Excel from the twin route, with a name of its own when the server proposes none', async () => {
+      const ctx = await render('/tools/error-documents?errorCode=0099', {}, GROUP);
+      ctx.request().flush(page([row()]));
+      await ctx.dealers();
+      await exportAs(ctx, 'XLSX');
+      const req = backend().expectOne((r) => r.url === XLSX);
+      expect(req.request.params.keys().sort()).toEqual(['errorCode', 'groupId']);
+      req.flush(new Blob(['x']));
+      await ctx.view();
+      expect(clicked[0].download).toBe('error-documents.xlsx');
     });
 
     it.each([
-      [413, 'PAYLOAD_TOO_LARGE', 'ERROR_DOCUMENTS.DOWNLOAD_ERROR.TOO_LARGE'],
-      [429, 'RATE_LIMITED', 'ERROR_DOCUMENTS.DOWNLOAD_ERROR.TOO_MANY'],
-      [500, 'INTERNAL_ERROR', 'ERROR_DOCUMENTS.DOWNLOAD_ERROR.GENERIC'],
+      [413, 'PAYLOAD_TOO_LARGE', 'SHARED.EXPORT.TOO_MANY_ROWS'],
+      [429, 'RATE_LIMITED', 'SHARED.EXPORT.IN_PROGRESS'],
+      [500, 'INTERNAL_ERROR', 'ERRORS.API.INTERNAL_ERROR'],
     ])('maps a %i failure to its message', async (status, code, key) => {
-      const { flush, button, view, root, dealers } = await render();
-      await flush([row()]);
-      await dealers();
-      button('ERROR_DOCUMENTS.DOWNLOAD').click();
-      await view();
+      const ctx = await render();
+      await ctx.flush([row()]);
+      await ctx.dealers();
+      await exportAs(ctx, 'CSV');
       backend()
         .expectOne((r) => r.url === CSV)
         .flush(new Blob([JSON.stringify(errorBody(code))]), { status, statusText: code });
-      await view();
-      expect(root.querySelector('[role="status"]')?.textContent?.trim()).toBe(key);
-      expect(button('ERROR_DOCUMENTS.DOWNLOAD').disabled).toBe(false);
+      await ctx.view();
+      expect(toasts()).toEqual([key]);
+      expect(ctx.button('SHARED.EXPORT.LABEL').disabled).toBe(false);
       expect(created).toHaveLength(0);
     });
 
     it('reports a failure to save as generic', async () => {
-      const { flush, button, view, root, dealers } = await render();
-      await flush([row()]);
-      await dealers();
+      const ctx = await render();
+      await ctx.flush([row()]);
+      await ctx.dealers();
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
       vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {
         throw new Error('blocked');
       });
-      button('ERROR_DOCUMENTS.DOWNLOAD').click();
-      await view();
+      await exportAs(ctx, 'CSV');
       backend()
         .expectOne((r) => r.url === CSV)
         .flush(new Blob(['x']));
-      await view();
-      expect(root.querySelector('[role="status"]')?.textContent?.trim()).toBe(
-        'ERROR_DOCUMENTS.DOWNLOAD_ERROR.GENERIC',
-      );
+      await ctx.view();
+      expect(toasts()).toEqual(['ERRORS.GENERIC.MESSAGE']);
       await new Promise((resolve) => setTimeout(resolve, 0));
       expect(revoked).toEqual(['blob:test']);
     });
 
-    it('reports a network failure as generic', async () => {
-      const { flush, button, view, root, dealers } = await render();
-      await flush([row()]);
-      await dealers();
-      button('ERROR_DOCUMENTS.DOWNLOAD').click();
-      await view();
+    it('reports a network failure', async () => {
+      const ctx = await render();
+      await ctx.flush([row()]);
+      await ctx.dealers();
+      await exportAs(ctx, 'CSV');
       backend()
         .expectOne((r) => r.url === CSV)
         .error(new ProgressEvent('error'));
-      await view();
-      expect(root.querySelector('[role="status"]')?.textContent?.trim()).toBe(
-        'ERROR_DOCUMENTS.DOWNLOAD_ERROR.GENERIC',
-      );
+      await ctx.view();
+      expect(toasts()).toEqual(['ERRORS.API.NETWORK_ERROR']);
     });
   });
 });

@@ -19,11 +19,10 @@ const logo = (label: string): LogoModel => ({ descriptor: null, imageId: null, l
 
 @Component({
   imports: [ProductMedia],
-  template: `<fc-product-media [form]="f" [groupId]="groupId" [canUpload]="canUpload()" [imageOnly]="imageOnly()" />`,
+  template: `<fc-product-media [form]="f" [groupId]="groupId" [imageOnly]="imageOnly()" />`,
 })
 class Host {
   readonly groupId = GROUP;
-  readonly canUpload = signal(true);
   readonly imageOnly = signal(false);
   readonly locked = signal(false);
   readonly model = signal<CoreModel>(coreModelOf());
@@ -133,15 +132,6 @@ describe('ProductMedia', () => {
     picker.picked.emit(fakeImage());
     await view();
     expect(host.model().gallery).toHaveLength(PRODUCT_LIMITS.gallery);
-  });
-
-  it('passes the permission to upload to the pickers', async () => {
-    const { fixture, host, view } = await render();
-    const uploads = () => fixture.debugElement.queryAll(By.directive(MediaPicker)).map((p) => p.componentInstance.canUpload());
-    expect(uploads()).toEqual([true, true]);
-    host.canUpload.set(false);
-    await view();
-    expect(uploads()).toEqual([false, false]);
   });
 
   it('shows only the main image with imageOnly', async () => {

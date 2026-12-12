@@ -341,10 +341,10 @@ describe('database access cannot be bypassed outside src/db', () => {
       assert.ok(!/places: new Set\(\[[^\]]*(?:appointment|roomsSettings)/.test(fields));
     });
 
-    it('exposes from group-mirror.ts only the two per-group openers, the fixed count of the page groups, the cross-group list of the copies, the three fixed reads of the diagnostics and the fixed read of the places that use a template, the two fixed reads of the places the categories refer to (step C2) the fixed read of the companies and places that use a country the fixed read of the tables of the places of the table reservations (step PT) and the fixed read of the cash storages of a place (step VS1) and the fixed read of the company of an invoice (step VS5) and the fixed read of the places of the setup of the warehouse (step MG)', async () => {
+    it('exposes from group-mirror.ts only the two per-group openers, the fixed count of the page groups, the cross-group list of the copies, the three fixed reads of the diagnostics and the fixed read of the places that use a template, the two fixed reads of the places the categories refer to (step C2) the fixed read of the companies and places that use a country the fixed read of the tables of the places of the table reservations (step PT) and the fixed read of the cash storages of a place (step VS1) and the fixed read of the company of an invoice (step VS5) and the fixed read of the places of the setup of the warehouse (step MG) and the fixed read of the companies and places that hold an image of the media library', async () => {
       const text = await readFile(join(SRC, MIRROR), 'utf8');
       const exported = [...text.matchAll(/^export (?:async )?function (\w+)/gm)].map((match) => match[1]);
-      assert.deepEqual(exported, ['groupMirror', 'trustedGroupMirror', 'countMirrorByGroups', 'readMirrorList', 'readMirrorDevices', 'countMirrorDevices', 'trashedCompanyIds', 'readMirrorActivationPlaces', 'readMirrorActivationCompanies', 'findPlacesUsingTemplate', 'readPlaceSetups', 'readPlaceCashStorages', 'readPlaceRooms', 'readWarehousePlaces', 'readPlaceRoomTables', 'readNumberingSetup', 'readInvoiceCompany', 'readCatalogPlaces', 'findPlacesUsingCategory', 'readCountryUsage']);
+      assert.deepEqual(exported, ['groupMirror', 'trustedGroupMirror', 'countMirrorByGroups', 'readMirrorList', 'countMirrorList', 'readMirrorDevices', 'countMirrorDevices', 'trashedCompanyIds', 'readMirrorActivationPlaces', 'readMirrorActivationCompanies', 'findPlacesUsingTemplate', 'readPlaceSetups', 'readPlaceCashStorages', 'readPlaceRooms', 'readWarehousePlaces', 'readPlaceRoomTables', 'readNumberingSetup', 'readCalendarSetup', 'readInvoiceCompany', 'readCatalogPlaces', 'findPlacesUsingCategory', 'readCountryUsage', 'findMirrorCardsUsingImage']);
       // The count builds its own pipeline from the fixed builder: no caller-supplied stage, and no other multi-group read.
       assert.equal([...text.matchAll(/countByGroupPipeline\(/g)].length, 1);
       // The diagnostics (T1) add two more, each running a pipeline made by `mirror-devices.ts` (the whole of what leaves the copies: an allowlist of the fields of a device).
@@ -379,7 +379,8 @@ describe('database access cannot be bypassed outside src/db', () => {
       // The state of the tables service (step TV3) is the tenth, by decision of the user (doc/Tasks.md §9-quindecies, spec of the server of a point of sale): the replacement of the bill of a table and the deletion of the bills of the legacy of the same table are all-or-nothing.
       // The table reservations service of a point of sale (step PT2): the adoption of a reservation of the legacy, the deletion of its duplicates and the write are all-or-nothing, like the state of the tables.
       // The warehouse service (step MG1): a manual movement and its stock, and a cancellation with its reversal, are all-or-nothing, in one transaction that the stock service joins.
-      const allowed = ['modules/catalog-xlsx/catalog-xlsx.service.ts', 'modules/document-numbering/numbering.service.ts', 'modules/documents/documents.credit.service.ts', 'modules/documents/documents.order.service.ts', 'modules/documents/documents.passive.service.ts', 'modules/documents/documents.send.service.ts', 'modules/documents/documents.write.service.ts', 'modules/fidelity-cards/fidelity-cards.service.ts', 'modules/loyalty/loyalty.service.ts', 'modules/records-xlsx/records-xlsx.service.ts', 'modules/sales/sales.write.service.ts', 'modules/stock/stock.service.ts', 'modules/store-table-reservations/store-table-reservations.service.ts', 'modules/store-table-states/store-table-states.service.ts', 'modules/tobacco-sync/tobacco-sync.service.ts', 'modules/warehouse/warehouse-inventory.job.ts', 'modules/warehouse/warehouse-inventory.service.ts', 'modules/warehouse/warehouse.operations.ts', 'modules/warehouse/warehouse.service.ts'];
+      // The calendar service (the calendar module): a booking is checked again against the committed state and written in one transaction that first touches the lock documents of the place and the operators, so two concurrent bookings of the same hour cannot both pass.
+      const allowed = ['modules/calendar/calendar.service.ts', 'modules/catalog-xlsx/catalog-xlsx.service.ts', 'modules/document-numbering/numbering.service.ts', 'modules/documents/documents.credit.service.ts', 'modules/documents/documents.order.service.ts', 'modules/documents/documents.passive.service.ts', 'modules/documents/documents.send.service.ts', 'modules/documents/documents.write.service.ts', 'modules/fidelity-cards/fidelity-cards.service.ts', 'modules/loyalty/loyalty.service.ts', 'modules/records-xlsx/records-xlsx.service.ts', 'modules/sales/sales.write.service.ts', 'modules/stock/stock.service.ts', 'modules/store-table-reservations/store-table-reservations.service.ts', 'modules/store-table-states/store-table-states.service.ts', 'modules/tobacco-sync/tobacco-sync.service.ts', 'modules/warehouse/warehouse-inventory.job.ts', 'modules/warehouse/warehouse-inventory.service.ts', 'modules/warehouse/warehouse.operations.ts', 'modules/warehouse/warehouse.service.ts'];
       assert.deepEqual(await importersOf('sessionDatabases', SESSION), [...allowed, 'modules/crm/crm.repository.ts'].sort());
       assert.deepEqual(await importersOf('inGroupTransaction', SESSION), [...allowed, 'modules/crm/crm.repository.ts'].sort());
     });
@@ -484,7 +485,7 @@ describe('database access cannot be bypassed outside src/db', () => {
       assert.deepEqual(issuers.sort(), ['composition.ts', 'shared/security/scope/group-access.ts']);
       assert.deepEqual(openers.sort(), ['modules/groups/onboarding.repository.ts', 'shared/legacy-write/companies-places.writer.ts', 'shared/security/scope/group-access.ts']);
       // The onboarding inserts the departments of a new customer; the department routes (step C1) and the realignment of the tax copies are the other readers and writers.
-      assert.deepEqual(departments.filter((path) => !path.startsWith('tools/')), ['modules/groups/onboarding.repository.ts', 'modules/product-departments/product-departments.repository.ts']);
+      assert.deepEqual(departments.filter((path) => !path.startsWith('tools/')), ['modules/groups/onboarding.repository.ts', 'modules/media/media.usages.ts', 'modules/product-departments/product-departments.repository.ts']);
     });
 
     it('opens the products of a group only in the product repository, the tax copies, the lookups, the services of the users and the reads of the catalog and the tobacco synchronization (step C3)', async () => {
@@ -494,7 +495,7 @@ describe('database access cannot be bypassed outside src/db', () => {
           openers.push(posix(file));
         }
       }
-      assert.deepEqual(openers.sort(), ['modules/catalog-xlsx/catalog-xlsx.repository.ts', 'modules/contacts/contacts.repository.ts', 'modules/crm/crm.repository.ts', 'modules/documents/documents.passive.repository.ts', 'modules/documents/documents.repository.ts', 'modules/documents/documents.source.repository.ts', 'modules/group-lookup/lookup.repository.ts', 'modules/group-services/services.repository.ts', 'modules/integration-orders/integration-orders.repository.ts', 'modules/product-catalog/product-references.ts', 'modules/products/products.repository.ts', 'modules/products/products.search.ts', 'modules/products/products.tax.ts', 'modules/sales/sales.write.repository.ts', 'modules/stock/stock.repository.ts', 'modules/store-warehouse/store-warehouse.repository.ts', 'modules/tobacco-sync/tobacco-sync.repository.ts', 'modules/warehouse/warehouse-inventory.repository.ts', 'modules/warehouse/warehouse-reports.repository.ts', 'modules/warehouse/warehouse-reset.repository.ts', 'modules/warehouse/warehouse-supply.repository.ts', 'modules/warehouse/warehouse.repository.ts']);
+      assert.deepEqual(openers.sort(), ['modules/calendar/calendar.repository.ts', 'modules/catalog-xlsx/catalog-xlsx.repository.ts', 'modules/contacts/contacts.repository.ts', 'modules/crm/crm.repository.ts', 'modules/documents/documents.passive.repository.ts', 'modules/documents/documents.repository.ts', 'modules/documents/documents.source.repository.ts', 'modules/group-lookup/lookup.repository.ts', 'modules/group-services/services.repository.ts', 'modules/home/home.repository.ts', 'modules/integration-orders/integration-orders.repository.ts', 'modules/media/media.usages.ts', 'modules/product-catalog/product-references.ts', 'modules/products/products.repository.ts', 'modules/products/products.search.ts', 'modules/products/products.tax.ts', 'modules/sales/sales.write.repository.ts', 'modules/stock/stock.repository.ts', 'modules/store-warehouse/store-warehouse.repository.ts', 'modules/tobacco-sync/tobacco-sync.repository.ts', 'modules/warehouse/warehouse-inventory.repository.ts', 'modules/warehouse/warehouse-reports.repository.ts', 'modules/warehouse/warehouse-reset.repository.ts', 'modules/warehouse/warehouse-supply.repository.ts', 'modules/warehouse/warehouse.repository.ts']);
     });
 
     it('lets the contacts repository read the products (the services and the supplier price lists it checks) and never write them', async () => {
@@ -724,5 +725,30 @@ describe('the service of the cards joins a transaction only for the workbook of 
     }
     // The composition root also builds the stock and loyalty services joined to the transaction of the sales service (step VS4a), which opens it and hands it over.
     assert.deepEqual(found, ['composition.ts', 'modules/fidelity-cards-xlsx/fidelity-cards-xlsx.service.ts']);
+  });
+});
+
+describe('the database of the fLite accounts', () => {
+  it('is reached only by the fLite repository and by the billing of the dealers, which only reads it', async () => {
+    const posix = (file: string): string => relative(SRC, file).split('\\').join('/');
+    const callers: string[] = [];
+    for (const file of await filesUnder(SRC)) {
+      const path = posix(file);
+      if (!path.startsWith('db/') && /\.flite\(\)/.test(await readFile(file, 'utf8'))) {
+        callers.push(path);
+      }
+    }
+    assert.deepEqual(callers.sort(), ['modules/activations/activations.repository.ts', 'modules/flite/flite.repository.ts', 'modules/home/home.repository.ts']);
+    // The billing reads the accounts: every use of the database in its repository is a find, an aggregation or a count, never a write.
+    const billing = await readFile(join(SRC, 'modules/activations/activations.repository.ts'), 'utf8');
+    const uses = [...billing.matchAll(/\.flite\(\)\s*\.collection\('accounts'\)\s*\.(\w+)\(/g)].map((match) => match[1]);
+    assert.equal(uses.length, [...billing.matchAll(/\.flite\(\)/g)].length, 'every use names the accounts collection');
+    assert.deepEqual([...new Set(uses)].sort(), ['aggregate', 'countDocuments', 'find']);
+    // The fLite repository writes the accounts with one insertion and one `$set` only (never a replacement, a deletion or an operator other than `$set`), and the code never names the sessions of the app.
+    const repository = await readFile(join(SRC, 'modules/flite/flite.repository.ts'), 'utf8');
+    const code = repository.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+    assert.equal([...code.matchAll(/\.flite\(\)/g)].length, 1, 'one accessor of the accounts collection');
+    assert.deepEqual([...new Set([...code.matchAll(/accounts\(\)\s*\.(\w+)\(/g)].map((match) => match[1]))].sort(), ['aggregate', 'countDocuments', 'findOne', 'insertOne', 'updateOne']);
+    assert.ok(!/sessions/.test(code));
   });
 });

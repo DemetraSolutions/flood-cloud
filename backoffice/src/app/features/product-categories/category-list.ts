@@ -5,12 +5,17 @@ import { catalogXlsxRoute } from '../catalog-xlsx/catalog-xlsx.types';
 import { ApiData, ApiPage } from '../../core/api/api.types';
 import { apiErrorMessageKey } from '../../core/api/api-error';
 import { Can } from '../../core/auth/can';
+import { SessionService } from '../../core/session/session.service';
 import { GroupFeatures } from '../../core/groups/group-features';
 import { formatDate } from '../../core/i18n/format';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { TPipe } from '../../core/i18n/t-pipe';
 import { ReferenceApi } from '../../core/reference/reference-api';
 import { ReferenceStore } from '../../core/reference/reference-store';
+import { createBulkSelection } from '../../shared/bulk/bulk-selection';
+import { BulkActionConfig } from '../../shared/bulk/bulk.types';
+import { BulkAction } from '../../shared/ui/bulk-action/bulk-action';
+import { BulkBar } from '../../shared/ui/bulk-bar/bulk-bar';
 import { Button } from '../../shared/ui/button/button';
 import { LinkButton } from '../../shared/ui/button/link-button';
 import { ConfirmDialog } from '../../shared/ui/confirm-dialog/confirm-dialog';
@@ -62,6 +67,8 @@ type View = 'table' | 'tree';
 @Component({
   selector: 'fc-category-list',
   imports: [LinkButton, 
+    BulkAction,
+    BulkBar,
     Button,
     Can,
     CategoryTreeView,
@@ -88,6 +95,7 @@ export class CategoryList {
   private readonly store = inject(ReferenceStore);
   private readonly features = inject(GroupFeatures);
   private readonly toast = inject(ToastService);
+  private readonly session = inject(SessionService);
   private readonly debouncer = createDebouncer();
   protected readonly i18n = inject(I18nService);
 
@@ -163,10 +171,25 @@ export class CategoryList {
   protected readonly errorMessage = computed(() => this.messageOf(this.loadError()));
   protected readonly treeErrorMessage = computed(() => this.messageOf(this.treeError()));
 
+  // Bulk deletion: the categories of the group the user may change.
+  protected readonly selection = createBulkSelection(
+    this.rows,
+    (row) => row.id,
+    (row) => this.session.can('products:update') && isCategoryEditable(row),
+  );
+  protected readonly bulkDelete = computed<BulkActionConfig>(() => ({
+    url: `${this.api.baseUrl(this.groupId(), CATEGORIES_SEGMENT)}/delete`,
+    limit: 20,
+    text: 'PRODUCT_CATEGORIES.BULK.DELETE',
+    okOutcome: 'deleted',
+    note: true,
+  }));
+
   protected readonly columns = computed<TableColumn<Category>[]>(() => {
     const col = (key: string) => this.i18n.t(`PRODUCT_CATEGORIES.COLUMN.${key}`);
     const language = this.i18n.locale();
     const columns: TableColumn<Category>[] = [
+      ...(this.session.can('products:update') ? [{ key: 'select', header: col('SELECT'), narrow: true }] : []),
       { key: 'name', header: col('NAME'), sortable: true },
       {
         key: 'parent',
@@ -242,6 +265,19 @@ export class CategoryList {
   /** The text of the kind of reference of a deletion that is refused. */
   protected kindLabel(kind: string): string {
     return this.i18n.t(`PRODUCT_CATEGORIES.REFERENCE.${kind}`);
+  }
+
+  protected selectLabel(row: Category): string {
+    return this.i18n.t('PRODUCT_CATEGORIES.SELECT_ROW', { name: this.nameOf(row) });
+  }
+
+  protected toggleRow(row: Category, event: Event): void {
+    this.selection.toggle(row, (event.target as HTMLInputElement).checked);
+  }
+
+  /** Asks to delete the selected categories, in the order of the list (a parent before its child stays). */
+  protected deleteSelected(bulk: BulkAction): void {
+    bulk.start(this.selection.selectedRows().map((row) => ({ id: row.id, label: this.nameOf(row) })));
   }
 
   protected indent(row: Category): number {

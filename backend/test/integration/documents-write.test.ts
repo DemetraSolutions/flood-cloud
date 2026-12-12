@@ -250,10 +250,60 @@ describe('the creation of a document', () => {
     assert.equal((await create(g().sa, deliveryBody({ type: 'estimate', contactId: undefined }))).body.data.number, 10);
   });
 
+  it('writes what the legacy reads with no guard: an empty customer, the payment block, the electronic invoice block with the progressive of the series, and the last prices', async () => {
+    const skeleton = { CondizioniPagamento: null, DettaglioPagamento: [] };
+    const electronic = async (made: Reply) => (await stored(made.body.data.id))['fattura_elettronica'];
+    const first = await create(g().sa, deliveryBody({ type: 'estimate', contactId: undefined }));
+    assert.equal(first.status, 201, JSON.stringify(first.body));
+    const document = await stored(first.body.data.id);
+    assert.deepEqual([document['counterpart'], document['XML'], document['fattura_elettronica'], document['totalLastPrices']], [{}, { FatturaElettronicaBody: { DatiPagamento: skeleton } }, { tipo: '', progressivo_invio: 1 }, 0]);
+    // A document with no customer reads as one with none, in the detail and in the list.
+    assert.deepEqual([first.body.data.counterpart, first.body.data.xml.paymentConditions, first.body.data.xml.payments], [null, null, []]);
+    const listed = await call(g().sa, 'GET', `${base()}?type=estimate&from=2026-01-01&to=2026-12-31`);
+    assert.equal(listed.status, 200, JSON.stringify(listed.body));
+    assert.deepEqual(listed.body.data.map((row: Document) => row['customer']), [null]);
+    // The progressive is the one of the last document of the type, sectional and year plus one: the legacy ones are followed (a null counts as zero), the series are apart.
+    await db().collection('documents').insertMany([
+      { companyId: company, type: 'estimate', prefixSuffix: '', number: 9, date: new Date('2026-03-01T10:00:00Z'), fattura_elettronica: { tipo: '', progressivo_invio: 41 } },
+      { companyId: company, type: 'order', prefixSuffix: '', number: 4, date: new Date('2026-03-01T10:00:00Z'), fattura_elettronica: { tipo: '', progressivo_invio: null } },
+      { companyId: company, type: 'proforma', prefixSuffix: '', number: 4, date: new Date('2026-03-01T10:00:00Z') },
+    ]);
+    const second = await create(g().sa, deliveryBody({ type: 'estimate', contactId: undefined }));
+    assert.deepEqual([second.body.data.number, await electronic(second)], [10, { tipo: '', progressivo_invio: 42 }]);
+    assert.deepEqual([await electronic(await create(g().sa, deliveryBody({ type: 'estimate', contactId: undefined, prefixSuffix: 'B' }))), await electronic(await create(g().sa, deliveryBody()))], [{ tipo: '', progressivo_invio: 1 }, { tipo: '', progressivo_invio: 1 }]);
+    assert.deepEqual([await electronic(await create(g().sa, deliveryBody({ type: 'order', contactId: hex(supplier) }))), await electronic(await create(g().sa, deliveryBody({ type: 'proforma' }))), await electronic(await create(g().sa, deliveryBody({ type: 'customer-order' })))], [{ tipo: '', progressivo_invio: 1 }, { tipo: '', progressivo_invio: 1 }, { tipo: '', progressivo_invio: 1 }]);
+    // It is the one of a series of its own: the progressive of the sending of the invoices does not move for it.
+    assert.equal(await db().collection('document_counters').countDocuments({ series: '_sendProgressive' }), 0);
+    // A change keeps the stored block and writes the blocks of the body.
+    const changed = await replace(g().sa, second.body.data.id, deliveryBody({ type: 'estimate', contactId: undefined, payments: { conditions: 'TP02', details: [{ method: 'MP05', dueDate: '2026-07-15', amount: 10 }] } }), tagOf(second));
+    assert.equal(changed.status, 200, JSON.stringify(changed.body));
+    const kept = await stored(second.body.data.id);
+    assert.deepEqual([kept['fattura_elettronica'], kept['counterpart'], kept['totalLastPrices'], kept['XML'].FatturaElettronicaBody.DatiPagamento.CondizioniPagamento], [{ tipo: '', progressivo_invio: 42 }, {}, 0, 'TP02']);
+  });
+
+  it('changes a document written before those fields were there without rewriting its block, completing the last prices, and without naming the customer or the blocks as changed', async () => {
+    const made = await create(g().sa, deliveryBody({ type: 'estimate', contactId: undefined }));
+    const id = new ObjectId(made.body.data.id);
+    // As an earlier version wrote it: no customer (`null`), no blocks, no last prices, no block of the electronic invoice.
+    await db().collection('documents').updateOne({ _id: id }, { $set: { counterpart: null, XML: null }, $unset: { totalLastPrices: 1, fattura_elettronica: 1 } });
+    const detail = await call(g().sa, 'GET', `${base()}/${made.body.data.id}`);
+    assert.deepEqual([detail.body.data.counterpart, detail.body.data.xml.payments], [null, []]);
+    const mark = world.office.activity.entries.length;
+    const changed = await replace(g().sa, made.body.data.id, deliveryBody({ type: 'estimate', contactId: undefined, notes: 'Nuova' }), tagOf(detail));
+    assert.equal(changed.status, 200, JSON.stringify(changed.body));
+    const document = await stored(made.body.data.id);
+    assert.deepEqual([document['totalLastPrices'], 'fattura_elettronica' in document, document['counterpart'], document['XML']], [0, false, {}, { FatturaElettronicaBody: { DatiPagamento: { CondizioniPagamento: null, DettaglioPagamento: [] } } }]);
+    const entry = events(mark).find((candidate) => candidate.action === 'document.updated')!;
+    assert.deepEqual(String(entry.metadata!['fields']).split(',').sort(), ['note']);
+  });
+
   it('numbers without gaps or repeats when several documents are made at the same moment', async () => {
     const replies = await Promise.all(Array.from({ length: 6 }, () => create(g().sa, deliveryBody({ type: 'estimate', contactId: undefined }))));
     assert.deepEqual(replies.map((reply) => reply.status), [201, 201, 201, 201, 201, 201]);
     assert.deepEqual(replies.map((reply) => reply.body.data.number).sort(), [1, 2, 3, 4, 5, 6]);
+    // The progressive of the series the legacy reads without a guard follows the number: concurrent creations get different, consecutive ones.
+    const progressives = await Promise.all(replies.map(async (reply) => ((await stored(reply.body.data.id))['fattura_elettronica'] as Document)['progressivo_invio']));
+    assert.deepEqual([...progressives].sort(), [1, 2, 3, 4, 5, 6]);
   });
 
   it('refuses what the engine and the catalog refuse, writes nothing and consumes no number', async () => {
@@ -594,6 +644,66 @@ describe('the deletion of a document', () => {
     assert.deepEqual(failure(await replace(g().sa, hex(invoice), deliveryBody(), tagOf(readInvoice))), [422, 'VALIDATION_ERROR', [{ field: 'type', issue: 'immutable' }]]);
     assert.deepEqual(failure(await replace(g().sa, hex(invoice), deliveryBody({ type: 'invoice' }), tagOf(readInvoice))), conflict('saleId', 'missing'));
     assert.equal(await db().collection('documents').countDocuments(), 3);
+  });
+});
+
+describe('the bulk deletion of documents', () => {
+  const removeMany = (actor: ObjectId, ids: string[], path = base()) => call(actor, 'POST', `${path}/delete`, { ids });
+
+  it('deletes the documents that are not fiscal, each as the single route does, and skips the others with their reason', async () => {
+    const plain = await create(g().sa, deliveryBody());
+    const estimate = await create(g().sa, deliveryBody({ type: 'estimate', contactId: undefined }));
+    const flagged = await create(g().sa, deliveryBody({ type: 'order', contactId: hex(supplier) }));
+    await db().collection('documents').updateOne({ _id: new ObjectId(flagged.body.data.id) }, { $set: { movementCreated: true } });
+    const invoiced = await create(g().sa, deliveryBody());
+    await db().collection('documents').updateOne({ _id: new ObjectId(invoiced.body.data.id) }, { $set: { status: 'invoiced' } });
+    const fiscal = new ObjectId();
+    const note = new ObjectId();
+    const passive = new ObjectId();
+    const head = { companyId: company, placeId: place, number: 1, prefixSuffix: '', date: new Date('2026-06-01T10:00:00Z'), total: 1 };
+    await db().collection('documents').insertMany([{ _id: fiscal, type: 'invoice', ...head }, { _id: note, type: 'credit-note', ...head }, { _id: passive, type: 'passive-invoice', ...head }]);
+    const missing = new ObjectId();
+    const mark = world.office.activity.entries.length;
+    const reply = await removeMany(g().sa, [plain.body.data.id, plain.body.data.id, estimate.body.data.id, flagged.body.data.id, invoiced.body.data.id, hex(fiscal), hex(note), hex(passive), hex(missing)]);
+    assert.equal(reply.status, 200, JSON.stringify(reply.body));
+    assert.deepEqual(reply.body.data.results, [
+      { id: plain.body.data.id, outcome: 'deleted' },
+      { id: estimate.body.data.id, outcome: 'deleted' },
+      { id: flagged.body.data.id, outcome: 'skipped', issue: 'loaded' },
+      { id: invoiced.body.data.id, outcome: 'skipped', issue: 'invoiced' },
+      { id: hex(fiscal), outcome: 'skipped', issue: 'fiscal' },
+      { id: hex(note), outcome: 'skipped', issue: 'fiscal' },
+      { id: hex(passive), outcome: 'skipped', issue: 'passive' },
+      { id: hex(missing), outcome: 'skipped', issue: 'notFound' },
+    ]);
+    assert.equal(await stockOf(productA), 48, 'the deleted delivery note gave its stock back; the invoiced one still holds its two');
+    assert.deepEqual(
+      (await db().collection('documents').find({}, { projection: { _id: 1 } }).toArray()).map((document) => hex(document._id)).sort(),
+      [flagged.body.data.id, invoiced.body.data.id, hex(fiscal), hex(note), hex(passive)].sort(),
+    );
+    assert.deepEqual(events(mark).filter((entry) => entry.action === 'document.deleted').map((entry) => entry.resource!.id).sort(), [plain.body.data.id, estimate.body.data.id].sort());
+  });
+
+  it('stays inside the perimeter of the caller, and closes the route to who cannot write, to the anonymous and to another group', async () => {
+    const own = await create(g().sa, deliveryBody());
+    for (const actor of [caOther, paOther]) {
+      assert.deepEqual((await removeMany(actor, [own.body.data.id])).body.data.results, [{ id: own.body.data.id, outcome: 'skipped', issue: 'notFound' }]);
+    }
+    assert.equal((await removeMany(reader, [own.body.data.id])).status, 403);
+    assert.equal((await world.office.call('POST', `${base()}/delete`, undefined, { ids: [own.body.data.id] })).status, 401);
+    assert.equal((await removeMany(g(1).sa, [own.body.data.id])).status, 404);
+    assert.equal((await removeMany(world.office.cluster.dealerB, [own.body.data.id])).status, 404);
+    const key = await world.activate(place);
+    assert.equal((await world.asStore(key.key, 'POST', `${base()}/delete`, { ids: [own.body.data.id] })).status, 403);
+    assert.equal(await db().collection('documents').countDocuments(), 1);
+    assert.equal((await removeMany(caOther, [])).status, 422);
+  });
+
+  it('refuses a body that is not 1 to 50 valid ids', async () => {
+    assert.deepEqual(failure(await removeMany(g().sa, [])), invalid(['ids', 'minLength']));
+    assert.equal(failure(await removeMany(g().sa, Array.from({ length: 51 }, () => hex(new ObjectId())))).at(0), 422);
+    assert.equal(failure(await removeMany(g().sa, ['x'])).at(0), 422);
+    assert.equal(failure(await call(g().sa, 'POST', `${base()}/delete`, { ids: [hex(new ObjectId())], extra: 1 })).at(0), 422);
   });
 });
 

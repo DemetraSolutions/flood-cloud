@@ -22,7 +22,24 @@
         (change)="onFile($event)"
       />
       @if (canUpload()) {
-        <button fc-button variant="secondary" [loading]="uploading()" (click)="browse()">
+        @if (target.asks()) {
+          <fc-select
+            [label]="'COMPANIES.MEDIA.UPLOAD_COMPANY' | t"
+            [hint]="(target.mustChoose() ? 'COMPANIES.MEDIA.UPLOAD_COMPANY_REQUIRED' : 'COMPANIES.MEDIA.UPLOAD_COMPANY_HINT') | t"
+            [placeholder]="target.mustChoose() ? ('COMPANIES.MEDIA.UPLOAD_COMPANY_CHOOSE' | t) : ('COMPANIES.MEDIA.SHARED' | t)"
+            [options]="target.options()"
+            [required]="target.mustChoose()"
+            [value]="target.chosen()"
+            (valueChange)="target.chosen.set($event)"
+          />
+        }
+        <button
+          fc-button
+          variant="secondary"
+          [loading]="uploading()"
+          [disabled]="!target.ready()"
+          (click)="browse()"
+        >
           {{ 'COMPANIES.MEDIA.UPLOAD' | t }}
         </button>
         <p class="hint">{{ 'COMPANIES.MEDIA.UPLOAD_HINT' | t }}</p>

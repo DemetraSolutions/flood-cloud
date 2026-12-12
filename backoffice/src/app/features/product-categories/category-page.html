@@ -348,7 +348,7 @@
           [label]="'PRODUCT_CATEGORIES.MEDIA.IMAGE' | t"
           [logo]="model().image"
           [groupId]="groupId()"
-          [canUpload]="!restricted()"
+         
           [disabled]="!canWrite()"
           (logoChange)="setImage('image', $event)"
         />
@@ -359,7 +359,7 @@
           [label]="'PRODUCT_CATEGORIES.MEDIA.ICON' | t"
           [logo]="model().icon"
           [groupId]="groupId()"
-          [canUpload]="!restricted()"
+         
           [disabled]="!canWrite()"
           (logoChange)="setImage('icon', $event)"
         />

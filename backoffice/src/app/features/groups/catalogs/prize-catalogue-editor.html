@@ -68,8 +68,16 @@
           [error]="fieldMessage(prize.redemptionConditions, $index, 'redemptionConditions')"
           (blurred)="prize.redemptionConditions().markAsTouched()"
         />
-        @if (prize().value().imageSet) {
-          <p class="note">{{ 'CATALOG.PRIZE_CATALOGUES.IMAGE_SET' | t }}</p>
+        @if (media()) {
+          <fc-logo-slot
+            [label]="'CATALOG.PRIZE_CATALOGUES.PRIZE_FIELD.IMAGE' | t: { n: $index + 1 }"
+            [logo]="prize().value().image"
+            [groupId]="groupId()"
+            (logoChange)="setImage($index, $event)"
+          />
+          @if (prizeMessage($index, 'image'); as problem) {
+            <p class="problem" role="alert">{{ problem }}</p>
+          }
         }
         <button
           fc-button

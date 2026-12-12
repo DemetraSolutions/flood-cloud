@@ -32,12 +32,13 @@ import { UserAccessSection } from './user-access-section';
 import { UserAction, UserActions } from './user-actions';
 import { UserFormState } from './user-form-state';
 import { UserPermissionsSection } from './user-permissions-section';
+import { UserPermissionsTransfer } from './user-permissions-transfer';
 import { UserPosSection } from './user-pos-section';
 import { UserProfileSection } from './user-profile-section';
 import { UserScopeSection } from './user-scope-section';
 import { UserShiftsSection } from './user-shifts-section';
 import { buildCreateBody } from './user-payload';
-import { USER_SECTIONS, userRoute, UserSection } from './user.types';
+import { USER_SECTIONS, userCopyLink, userRoute, UserSection } from './user.types';
 import { UsersApi } from './users-api';
 import { fieldAt, normalizeField, userFailureMessage } from './users-errors';
 import { focusFirstError } from '../../shared/forms/form-errors';
@@ -71,6 +72,7 @@ export type { UserSection };
     UserAccessSection,
     UserActions,
     UserPermissionsSection,
+    UserPermissionsTransfer,
     UserPosSection,
     UserProfileSection,
     UserScopeSection,
@@ -94,6 +96,8 @@ export class UserForm {
   readonly userId = input<string>();
   /** Query parameter: the section to open on (a link of the global search); any other value opens the first. */
   readonly tab = input<string>();
+  /** Query parameter of a creation: the id of the user to duplicate (the form opens pre-filled). */
+  readonly from = input<string>();
 
   protected readonly userForm = this.state.userForm;
   protected readonly listRoute = computed(() =>
@@ -101,6 +105,12 @@ export class UserForm {
       ? ['/users']
       : this.groups.listRoute(this.groupId() as string, 'users'),
   );
+  /** The print of the barcode of a user (their id), in the area the page is in. */
+  protected printRoute(userId: string): string[] {
+    return this.state.area().kind === 'platform'
+      ? ['/platform', 'print', 'user-code', userId]
+      : ['/groups', this.groupId() as string, 'print', 'user-code', userId];
+  }
   /** Whether the form is on the page (loaded, or a new user): the header offers its actions. */
   protected readonly showForm = computed(
     () =>
@@ -109,6 +119,19 @@ export class UserForm {
       (this.state.isNew() || this.state.user() !== null),
   );
   protected readonly failure = signal<string | null>(null);
+  /** What the last import of a permission file left out or changed (translated lines). */
+  protected readonly transferNotes = signal<readonly string[]>([]);
+  /** Everything the page tells about permissions: what a duplicate left out, then what an import changed. */
+  protected readonly notes = computed(() => [...this.state.copyNotes(), ...this.transferNotes()]);
+  /** Where "duplicate" leads from the open user, or `null` when it is not offered. */
+  protected readonly copyLink = computed(() => {
+    const user = this.state.user();
+    return user !== null &&
+      !user.trashed &&
+      (user.groupId !== null || this.state.actorRole() === 'PSA')
+      ? userCopyLink(user)
+      : null;
+  });
   protected readonly submitting = computed(() => this.userForm().submitting());
 
   private readonly requested = linkedSignal<UserSection>(
@@ -171,7 +194,7 @@ export class UserForm {
   );
 
   constructor() {
-    this.state.attach(this.groupId, this.userId);
+    this.state.attach(this.groupId, this.userId, this.from);
     // Platform administrators and dealers: the modules of the group of the record decide which
     // sections exist (the working group is not involved).
     effect(() => {
@@ -199,6 +222,7 @@ export class UserForm {
     await submit(this.userForm, {
       action: async () => {
         this.failure.set(null);
+        this.transferNotes.set([]);
         this.outcome.clear();
         const wasNew = this.state.isNew();
         let saved;
@@ -206,7 +230,7 @@ export class UserForm {
           saved = wasNew
             ? await this.api.create(
                 this.state.area(),
-                buildCreateBody(this.state.model(), this.state.writeScope()),
+                buildCreateBody(this.state.model(), this.state.writeScope(), this.state.isCopy()),
               )
             : await this.api.update(
                 this.state.area(),

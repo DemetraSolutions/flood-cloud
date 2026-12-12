@@ -15,6 +15,17 @@ import {
   fakeListItem,
   fakePlace,
 } from '../../../testing/places';
+import {
+  dialogButton,
+  dialogText,
+  manyIds,
+  pageButton,
+  rowBoxes,
+  selectAllBox,
+  selectedText,
+  setChecked,
+  toastMessages,
+} from '../../../testing/bulk-page';
 import { signIn } from '../../../testing/session';
 import { AppConfig } from '../../core/config/app-config';
 import { GroupContext } from '../../core/groups/group-context';
@@ -126,8 +137,13 @@ async function render(
     return flush(data, next);
   };
   const rows = () => [...root.querySelectorAll('tbody tr')];
-  const cells = (index: number) =>
-    [...rows()[index].querySelectorAll('th, td')].map((c) => c.textContent?.trim()).slice(0, 6);
+  // The cells of a row without the selection column (shown to who may trash).
+  const cells = (index: number) => {
+    const skip = root.querySelector('thead th')?.textContent?.trim() === 'PLACES.COLUMN.SELECT' ? 1 : 0;
+    return [...rows()[index].querySelectorAll('th, td')]
+      .map((c) => c.textContent?.trim())
+      .slice(skip, skip + 6);
+  };
   const fieldOrNull = (label: string) => {
     const found = [...root.querySelectorAll('label')].find((l) => l.textContent?.trim() === label);
     return found === undefined
@@ -224,6 +240,16 @@ describe('PlacesList', () => {
       expect(root.querySelector('tbody a')?.getAttribute('href')).toBe(
         `/groups/${GROUP}/places/${PLACE}`,
       );
+    });
+
+    it.each([
+      ['a historical plan', 'legacy-plan', 'legacy-plan'],
+      ['an empty plan', '', ''],
+      ['no plan', null, ''],
+    ])('shows %s as it is stored', async (_name, plan, text) => {
+      const { load, cells } = await render();
+      await load([fakeListItem({ plan })]);
+      expect(cells(0)[3]).toBe(text);
     });
 
     it('labels the plan of a hyphenated plan name', async () => {
@@ -344,7 +370,7 @@ describe('PlacesList', () => {
 
     it('ignores the invalid filters of the URL', async () => {
       const { request } = await render(
-        `/groups/${GROUP}/places?companyId=xyz&status=nope&plan=bad%20plan&trashed=maybe&country=it&province=12345678901&limit=7&sort=city`,
+        `/groups/${GROUP}/places?companyId=xyz&status=nope&plan=bad%20plan&trashed=maybe&country=it&province=12345678901&limit=7&sort=status`,
       );
       expect(request().request.params.keys().sort()).toEqual(['limit', 'sort']);
     });
@@ -523,13 +549,26 @@ describe('PlacesList', () => {
       await view();
     });
 
-    it('sorts by expiration date and keeps the direction toggle', async () => {
-      const { load, root, search, request, view } = await render();
+    it.each([
+      ['PLACES.COLUMN.CITY', 'city'],
+      ['PLACES.COLUMN.PLAN', 'plan'],
+      ['PLACES.COLUMN.EXPIRATION', 'expirationDate'],
+    ])('sorts by the column %s, descending on the second click, from the first page', async (header, sort) => {
+      const { load, root, search, request, view } = await render(`/groups/${GROUP}/places?cursor=c1`);
       await load([ONE]);
-      const buttons = [...root.querySelectorAll<HTMLButtonElement>('th button')];
-      buttons[1].click();
+      const button = () =>
+        [...root.querySelectorAll<HTMLButtonElement>('th button')].find((b) => b.textContent?.includes(header))!;
+      button().click();
       await view();
-      expect(search().get('sort')).toBe('expirationDate');
+      expect(search().get('sort')).toBe(sort);
+      expect(search().has('cursor')).toBe(false);
+      const first = request();
+      expect(first.request.params.get('sort')).toBe(sort);
+      first.flush(page([ONE]));
+      await view();
+      button().click();
+      await view();
+      expect(search().get('sort')).toBe(`-${sort}`);
       request().flush(page([ONE]));
       await view();
     });
@@ -594,6 +633,107 @@ describe('PlacesList', () => {
       put.flush({ data: fakePlace() });
       await view();
       request().flush(page([ONE]));
+      await view();
+    });
+  });
+
+  describe('bulk trash', () => {
+    const TRASH = `${LIST}/trash`;
+
+    it('offers a box per active place, none on a place in the trash, and select all', async () => {
+      const { load, root, view } = await render();
+      await load([ONE, TWO, TRASHED]);
+      expect(rowBoxes(root)).toHaveLength(2);
+      expect(selectedText(root)).toBeUndefined();
+      expect(pageButton(root, 'PLACES.BULK.TRASH.LABEL')).toBeUndefined();
+      setChecked(rowBoxes(root)[1]);
+      await view();
+      expect(selectedText(root)).toBe('BULK.SELECTED {"count":1}');
+      expect(rowBoxes(root)[1].getAttribute('aria-label')).toBe(
+        'PLACES.SELECT_ROW {"name":"Bar Milano"}',
+      );
+      setChecked(rowBoxes(root)[1], false);
+      await view();
+      expect(selectedText(root)).toBeUndefined();
+      setChecked(selectAllBox(root)!);
+      await view();
+      expect(rowBoxes(root).map((box) => box.checked)).toEqual([true, true]);
+      setChecked(selectAllBox(root)!, false);
+      await view();
+      expect(rowBoxes(root).map((box) => box.checked)).toEqual([false, false]);
+    });
+
+    it('offers no selection without the permission to trash', async () => {
+      const { countries, flush, root } = await render(undefined, {
+        permissions: ['places:read', 'places:delete'],
+      });
+      await countries();
+      await flush([ONE]);
+      expect(rowBoxes(root)).toHaveLength(0);
+      expect(selectAllBox(root)).toBeNull();
+    });
+
+    it('offers no selection on the trash', async () => {
+      const { load, root } = await render(`/groups/${GROUP}/places?trashed=true`);
+      await load([TRASHED]);
+      expect(rowBoxes(root)).toHaveLength(0);
+      expect(selectAllBox(root)).toBeNull();
+    });
+
+    it('confirms, trashes the selected places, summarises what it skipped and reloads', async () => {
+      const { load, root, view, request } = await render();
+      await load([ONE, TWO]);
+      setChecked(selectAllBox(root)!);
+      await view();
+      pageButton(root, 'PLACES.BULK.TRASH.LABEL')!.click();
+      await view();
+      expect(dialogText(root)).toContain('PLACES.BULK.TRASH.CONFIRM {"count":2}');
+      expect(dialogText(root)).toContain('PLACES.BULK.TRASH.NOTE');
+      dialogButton(root, 'PLACES.BULK.TRASH.LABEL')!.click();
+      await settle();
+      const post = backend().expectOne(TRASH);
+      expect(post.request.method).toBe('POST');
+      expect(post.request.body).toEqual({ ids: [PLACE, PLACE_2] });
+      post.flush({
+        data: {
+          results: [
+            { id: PLACE, outcome: 'trashed' },
+            { id: PLACE_2, outcome: 'skipped', issue: 'forbidden' },
+          ],
+        },
+      });
+      await view();
+      expect(dialogText(root)).toContain('BULK.SUMMARY.SKIPPED {"count":1}');
+      expect(dialogText(root)).toContain('BULK.ISSUE.FORBIDDEN');
+      expect(dialogText(root)).toContain('Bar Milano');
+      request().flush(page([TWO]));
+      await view();
+      expect(selectedText(root)).toBeUndefined();
+      expect(rowBoxes(root).map((box) => box.checked)).toEqual([false]);
+    });
+
+    it('shows a toast when everything was trashed, and sends the selection in blocks of 100', async () => {
+      const ids = manyIds(101);
+      const many = ids.map((id, index) => fakeListItem({ id, name: `Place ${index}` }));
+      const { load, root, view, request } = await render();
+      await load(many);
+      setChecked(selectAllBox(root)!);
+      await view();
+      pageButton(root, 'PLACES.BULK.TRASH.LABEL')!.click();
+      await view();
+      expect(dialogText(root)).toContain('BULK.BLOCKS {"count":101,"blocks":2,"limit":100}');
+      dialogButton(root, 'PLACES.BULK.TRASH.LABEL')!.click();
+      await settle();
+      const first = backend().expectOne(TRASH);
+      expect(first.request.body.ids).toEqual(ids.slice(0, 100));
+      first.flush({ data: { results: ids.slice(0, 100).map((id) => ({ id, outcome: 'trashed' })) } });
+      await settle();
+      const second = backend().expectOne(TRASH);
+      expect(second.request.body.ids).toEqual(ids.slice(100));
+      second.flush({ data: { results: [{ id: ids[100], outcome: 'trashed' }] } });
+      await view();
+      expect(toastMessages()).toEqual(['PLACES.BULK.TRASH.DONE {"count":101}']);
+      request().flush(page([]));
       await view();
     });
   });

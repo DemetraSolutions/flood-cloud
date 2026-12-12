@@ -1,16 +1,16 @@
 import type { Document, ObjectId } from 'mongodb';
 import type { DetailKey } from './activations.cursor.ts';
 import type { PriceList } from '../settings/price-list.ts';
-import type { ActivationTotals, Closure, DealerRef, FeeItem, Line, LineFlag, RenewalTotals } from './activations.types.ts';
+import type { ActivationTotals, Closure, DealerRef, FeeItem, FliteActivationTotals, FliteRenewalTotals, Line, LineFlag, Product, RenewalTotals } from './activations.types.ts';
 
 /** The name the groups with no dealer are collected under. */
 export const NO_DEALER_NAME = 'Senza rivenditore';
 
 /** The totals of nothing. */
-export const NO_ACTIVATIONS: ActivationTotals = Object.freeze({ places: 0, monthlyCents: 0, amountCents: 0, projection12Cents: 0, anomalies: 0 });
+export const NO_ACTIVATIONS: ActivationTotals = Object.freeze({ places: 0, monthlyCents: 0, amountCents: 0, projection12Cents: 0, anomalies: 0, flite: Object.freeze({ accounts: 0, monthlyCents: 0, amountCents: 0 }) });
 
 /** The renewals of nothing. */
-export const NO_RENEWALS: RenewalTotals = Object.freeze({ places: 0, annualCents: 0, instalmentCents: 0, anomalies: 0 });
+export const NO_RENEWALS: RenewalTotals = Object.freeze({ places: 0, annualCents: 0, instalmentCents: 0, anomalies: 0, flite: Object.freeze({ accounts: 0, annualCents: 0, instalmentCents: 0 }) });
 
 /** The order of the lines of a statement: group, company and place by name (in the Italian collation, so `alfa` is before `Zeta`), then by id, so that the order is total and stable. */
 const COLLATOR = new Intl.Collator('it', { numeric: true });
@@ -104,6 +104,10 @@ export interface LineView {
   readonly amountCents: number;
   readonly projection12Cents: number;
   readonly flags: readonly LineFlag[];
+  /** `cloud` for a place of Flood Cloud (and for a line stored before fLite was billed), `flite` for an account of the fLite app. */
+  readonly product: Product;
+  /** Only for an fLite line: the account (its id is also `groupId`, `companyId` and `placeId`; its e-mail is `groupName`). */
+  readonly fliteAccount?: { readonly id: string; readonly email: string };
 }
 
 /**
@@ -127,6 +131,8 @@ export function toLineView(line: Line): LineView {
     amountCents: line.amountCents,
     projection12Cents: line.monthlyCents * 12,
     flags: [...line.flags],
+    product: line.product ?? 'cloud',
+    ...(line.product === 'flite' ? { fliteAccount: { id: line.placeId.toHexString(), email: line.email ?? line.groupName } } : {}),
     ...(line.devices === undefined ? {} : { devices: { desks: line.devices.desks, kiosks: line.devices.kiosks, handhelds: line.devices.handhelds } }),
   };
 }
@@ -142,6 +148,8 @@ export interface ActivationsView {
   readonly monthlyCents: number;
   readonly amountCents: number;
   readonly projection12Cents: number;
+  /** The share of the fLite accounts (`places`, `monthlyCents`, `amountCents` and `projection12Cents` include them). */
+  readonly flite: FliteActivationTotals;
 }
 
 /** What the renewals of a row show. */
@@ -151,6 +159,8 @@ export interface RenewalsView {
   readonly annualCents: number;
   readonly instalmentCents: number;
   readonly frozen: boolean;
+  /** The share of the fLite accounts (`places`, `annualCents` and `instalmentCents` include them). */
+  readonly flite: FliteRenewalTotals;
 }
 
 /** One row of the summary: a dealer with its two invoices. */
@@ -184,8 +194,8 @@ export function toRowView(parts: RowParts): RowView {
   return {
     dealer: toDealerView(parts.dealer),
     status: parts.status,
-    activations: { activityMonth: parts.activityMonth, places: activations.places, monthlyCents: activations.monthlyCents, amountCents: activations.amountCents, projection12Cents: activations.projection12Cents },
-    renewals: { year: parts.year, places: renewals.places, annualCents: renewals.annualCents, instalmentCents: renewals.instalmentCents, frozen: parts.frozen },
+    activations: { activityMonth: parts.activityMonth, places: activations.places, monthlyCents: activations.monthlyCents, amountCents: activations.amountCents, projection12Cents: activations.projection12Cents, flite: { ...activations.flite } },
+    renewals: { year: parts.year, places: renewals.places, annualCents: renewals.annualCents, instalmentCents: renewals.instalmentCents, frozen: parts.frozen, flite: { ...renewals.flite } },
     totalCents: activations.amountCents + renewals.instalmentCents,
     anomalies: activations.anomalies + renewals.anomalies,
   };
@@ -207,8 +217,19 @@ export interface TotalsView {
 export function totalsOf(rows: readonly RowView[]): TotalsView {
   const sum = (pick: (row: RowView) => number): number => rows.reduce((total, row) => total + pick(row), 0);
   return {
-    activations: { places: sum((row) => row.activations.places), monthlyCents: sum((row) => row.activations.monthlyCents), amountCents: sum((row) => row.activations.amountCents), projection12Cents: sum((row) => row.activations.projection12Cents) },
-    renewals: { places: sum((row) => row.renewals.places), annualCents: sum((row) => row.renewals.annualCents), instalmentCents: sum((row) => row.renewals.instalmentCents) },
+    activations: {
+      places: sum((row) => row.activations.places),
+      monthlyCents: sum((row) => row.activations.monthlyCents),
+      amountCents: sum((row) => row.activations.amountCents),
+      projection12Cents: sum((row) => row.activations.projection12Cents),
+      flite: { accounts: sum((row) => row.activations.flite.accounts), monthlyCents: sum((row) => row.activations.flite.monthlyCents), amountCents: sum((row) => row.activations.flite.amountCents) },
+    },
+    renewals: {
+      places: sum((row) => row.renewals.places),
+      annualCents: sum((row) => row.renewals.annualCents),
+      instalmentCents: sum((row) => row.renewals.instalmentCents),
+      flite: { accounts: sum((row) => row.renewals.flite.accounts), annualCents: sum((row) => row.renewals.flite.annualCents), instalmentCents: sum((row) => row.renewals.flite.instalmentCents) },
+    },
     totalCents: sum((row) => row.totalCents),
     anomalies: sum((row) => row.anomalies),
   };
@@ -220,16 +241,17 @@ export function totalsOf(rows: readonly RowView[]): TotalsView {
  * @param document The stored document (this backend is the only writer of the collection, so the stored types are trusted).
  */
 export function closureOf(document: Document): Closure {
-  const activations = document['activations'] as { lines?: Line[]; totals: ActivationTotals };
-  const renewals = document['renewals'] as { lines?: Line[]; totals: RenewalTotals };
+  const activations = document['activations'] as { lines?: Line[]; totals: Omit<ActivationTotals, 'flite'> & { flite?: FliteActivationTotals } };
+  const renewals = document['renewals'] as { lines?: Line[]; totals: Omit<RenewalTotals, 'flite'> & { flite?: FliteRenewalTotals } };
   return {
     kind: document['kind'] as Closure['kind'],
     period: document['period'] as string,
     dealerId: document['dealerId'] as ObjectId | null,
     dealerName: document['dealerName'] as string,
     prices: document['prices'] as PriceList,
-    activations: { lines: activations.lines ?? [], totals: activations.totals },
-    renewals: { ...(renewals.lines === undefined ? {} : { lines: renewals.lines }), totals: renewals.totals },
+    // A closure stored before fLite was billed has no share of fLite accounts: it is none.
+    activations: { lines: activations.lines ?? [], totals: { ...activations.totals, flite: activations.totals.flite ?? NO_ACTIVATIONS.flite } },
+    renewals: { ...(renewals.lines === undefined ? {} : { lines: renewals.lines }), totals: { ...renewals.totals, flite: renewals.totals.flite ?? NO_RENEWALS.flite } },
     closedAt: document['closedAt'] as Date,
     closedBy: document['closedBy'] as ObjectId,
   };

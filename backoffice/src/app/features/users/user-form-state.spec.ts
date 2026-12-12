@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
@@ -891,5 +891,261 @@ describe('UserFormState: messages', () => {
       model.lastName = 'Rossi';
     });
     expect(state.initials()).toBe('MR');
+  });
+});
+
+describe('UserFormState: duplicating a user', () => {
+  const FROM = '665f1c2e9b1d4a0012ab3490';
+  const FROM_URL = `${API}/v1/groups/${GROUP}/users/${FROM}`;
+  const source = () =>
+    storedUser({
+      id: FROM,
+      username: 'anna',
+      role: 'CA',
+      companyIds: ['c1'],
+      email: 'anna@example.com',
+      serviceIds: ['s1'],
+    });
+
+  function copySetup(options: StateOptions = {}) {
+    configureForState(options);
+    const created = createWithState(Host, options);
+    const from = signal<string | undefined>(FROM);
+    created.state.attach(created.groupId, created.userId, from);
+    return { ...created, from };
+  }
+
+  it('reads the original and fills the form from it, leaving the credentials empty', async () => {
+    const { state } = copySetup();
+    TestBed.tick();
+    expect(state.loading()).toBe(true);
+    expect(state.isCopy()).toBe(false);
+    backend().expectOne(FROM_URL).flush({ data: source() });
+    await settle();
+    TestBed.tick();
+    expect(state.loading()).toBe(false);
+    expect(state.isNew()).toBe(true);
+    expect(state.isCopy()).toBe(true);
+    expect(state.copyUser()?.username).toBe('anna');
+    expect(state.detailsShown()).toBe(true);
+    expect(state.model()).toMatchObject({
+      username: '',
+      email: '',
+      role: 'CA',
+      companyIds: ['c1'],
+      serviceIds: ['s1'],
+    });
+    expect(state.matrixEditable()).toBe(true);
+    expect(state.posGrantsEditable()).toBe(true);
+    expect(state.posOptionsEditable()).toBe(true);
+    expect(state.user()).toBeNull();
+    // The catalogs of the POS section and the names of the services are read for the copy too.
+    backend().expectOne(`${API}/v1/groups/${GROUP}/lookup/price-lists`);
+    backend().expectOne(`${API}/v1/groups/${GROUP}/product-favorites`);
+    backend().expectOne((r) => r.url === `${API}/v1/groups/${GROUP}/services`);
+  });
+
+  describe('what the actor cannot give', () => {
+    const rich = () =>
+      fakePos({
+        enabled: true,
+        options: {
+          ...fakePos().options,
+          defaultPriceListId: 'p1',
+          priceLists: [{ priceListId: 'p1', enabled: true, isDefault: true }],
+        },
+        grants: {
+          ...fakePos().grants,
+          rider: true,
+          discount: true,
+          discountMaxPercentage: 50,
+          automaticCash: {
+            ...fakePos().grants.automaticCash,
+            glory: { ...fakePos().grants.automaticCash.glory, archive: true, deposit: true },
+          },
+        },
+      });
+
+    async function copyOf(user: UserRecord, options: StateOptions = {}) {
+      const created = copySetup(options);
+      TestBed.tick();
+      backend().expectOne(FROM_URL).flush({ data: user });
+      await settle();
+      TestBed.tick();
+      TestBed.tick();
+      return created.state;
+    }
+
+    it('takes the modules the actor cannot give out of the copy and tells which', async () => {
+      const state = await copyOf({
+        ...source(),
+        permissions: {
+          modules: {
+            ...source().permissions.modules,
+            groups: { r: true, w: true },
+            users: { r: true, w: false },
+            products: { r: false, w: true },
+          },
+          canManagePermissions: true,
+        },
+      });
+      const modules = state.model().permissions.modules;
+      expect(modules.groups).toEqual({ r: true, w: false });
+      expect(modules.users.r).toBe(true);
+      expect(modules.products.w).toBe(false);
+      expect(state.copyNotes()).toEqual(['USERS.FORM.COPY_NOT_GRANTABLE']);
+      expect(state.model().username).toBe('');
+    });
+
+    it('takes out the POS permissions, the devices and the discount above the ceiling', async () => {
+      const actorPos = fakePos({
+        enabled: false,
+        grants: {
+          ...fakePos().grants,
+          discount: true,
+          discountMaxPercentage: 20,
+          automaticCash: {
+            ...fakePos().grants.automaticCash,
+            glory: { ...fakePos().grants.automaticCash.glory, deposit: true },
+          },
+        },
+      });
+      const state = await copyOf(
+        { ...source(), pos: rich() },
+        { profile: adminProfile({ role: 'CA', pos: actorPos }) },
+      );
+      const { grants, enabled } = state.model().pos;
+      expect(enabled).toBe(false);
+      expect(grants.rider).toBe(false);
+      expect(grants.discount).toBe(true);
+      expect(grants.discountMaxPercentage).toBe('');
+      expect(grants.automaticCash.glory.archive).toBe(false);
+      expect(grants.automaticCash.glory.deposit).toBe(true);
+      expect(state.copyNotes()).toHaveLength(1);
+      const translate = vi.mocked(TestBed.inject(I18nService).t);
+      const items = translate.mock.calls.find(
+        ([key]) => key === 'USERS.FORM.COPY_NOT_GRANTABLE',
+      )?.[1]?.['items'] as string;
+      expect(items).toContain('grants.rider');
+      expect(items).toContain('pos.enabled');
+      expect(items).toContain('grants.discountMaxPercentage');
+      expect(items).toContain('automaticCash.glory.archive');
+    });
+
+    it('leaves the copy as it is when the actor can give everything', async () => {
+      const state = await copyOf({
+        ...source(),
+        pos: rich(),
+        permissions: { modules: { users: { r: true, w: false } }, canManagePermissions: true },
+      });
+      expect(state.model().pos.grants.rider).toBe(true);
+      expect(state.model().pos.grants.discountMaxPercentage).toBe('50');
+      expect(state.copyNotes()).toEqual([]);
+    });
+
+    it('keeps what the form cannot edit and says nothing about it', async () => {
+      const state = await copyOf(
+        {
+          ...source(),
+          pos: rich(),
+          permissions: { modules: { groups: { r: true, w: true } }, canManagePermissions: true },
+        },
+        { profile: adminProfile({ canManagePermissions: false }) },
+      );
+      expect(state.model().permissions.modules.groups.w).toBe(true);
+      expect(state.model().pos.grants.rider).toBe(true);
+      expect(state.copyNotes()).toEqual([]);
+    });
+
+    it('keeps the POS data of a group without the cash module', async () => {
+      const state = await copyOf(
+        {
+          ...source(),
+          pos: rich(),
+          permissions: { modules: { groups: { r: true, w: true } }, canManagePermissions: true },
+        },
+        { profile: adminProfile({ groupFeatures: fakeFeatureFlags(false, { services: true }) }) },
+      );
+      expect(state.posApplies()).toBe(false);
+      expect(state.model().pos.grants.rider).toBe(true);
+      expect(state.model().permissions.modules.groups.w).toBe(false);
+      expect(state.copyNotes()).toHaveLength(1);
+    });
+
+    it('checks again, without losing what was removed, when the role changes', async () => {
+      const state = await copyOf({
+        ...source(),
+        permissions: { modules: { groups: { r: true, w: true } }, canManagePermissions: true },
+      });
+      expect(state.copyNotes()).toHaveLength(1);
+      update(state, (model) => {
+        model.role = 'PSA';
+      });
+      TestBed.tick();
+      expect(state.matrixEditable()).toBe(false);
+      expect(state.model().permissions.modules.groups.w).toBe(false);
+      expect(state.copyNotes()).toHaveLength(1);
+    });
+
+    it('keeps the preferences when only the permissions of the cash cannot be edited', async () => {
+      const state = await copyOf(
+        { ...source(), pos: rich() },
+        { profile: adminProfile({ canManagePermissions: false, role: 'CA', pos: fakePos() }) },
+      );
+      expect(state.posGrantsEditable()).toBe(false);
+      expect(state.posOptionsEditable()).toBe(true);
+      expect(state.model().pos.grants.rider).toBe(true);
+      expect(state.model().pos.enabled).toBe(true);
+    });
+  });
+
+  it('proposes a role of the actor when the one of the original cannot be assigned', async () => {
+    const { state } = copySetup();
+    TestBed.tick();
+    backend()
+      .expectOne(FROM_URL)
+      .flush({ data: { ...source(), role: 'SA', companyIds: [], serviceIds: [] } });
+    await settle();
+    TestBed.tick();
+    expect(state.roles()).toContain(state.model().role);
+  });
+
+  it('reports a failed read of the original and reads it again', async () => {
+    const { state } = copySetup();
+    TestBed.tick();
+    backend().expectOne(FROM_URL).flush(errorBody('NOT_FOUND'), { status: 404, statusText: 'x' });
+    await settle();
+    TestBed.tick();
+    expect(state.failed()).toBe(true);
+    expect(state.isCopy()).toBe(false);
+    expect(state.loadErrorMessage()).toBe('ERRORS.API.NOT_FOUND');
+    state.reload();
+    TestBed.tick();
+    backend().expectOne(FROM_URL).flush({ data: source() });
+    await settle();
+    TestBed.tick();
+    expect(state.failed()).toBe(false);
+    expect(state.isCopy()).toBe(true);
+  });
+
+  it.each([undefined, ''])('is not a copy without an original (%j)', async (value) => {
+    const { state, from } = copySetup();
+    from.set(value);
+    TestBed.tick();
+    expect(state.copyUser()).toBeNull();
+    expect(state.isCopy()).toBe(false);
+    expect(state.detailsShown()).toBe(false);
+    backend().expectNone(FROM_URL);
+  });
+
+  it('ignores the original when a stored user is edited', async () => {
+    const { state } = copySetup({ userId: USER_ID });
+    TestBed.tick();
+    backend().expectOne(USER_URL).flush({ data: storedUser() });
+    await settle();
+    TestBed.tick();
+    backend().expectNone(FROM_URL);
+    expect(state.isCopy()).toBe(false);
+    expect(state.detailsShown()).toBe(true);
   });
 });

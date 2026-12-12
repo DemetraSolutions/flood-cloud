@@ -3,10 +3,10 @@ id: strumenti-attivazioni
 title: Attivazioni
 order: 62
 parent: strumenti
-entries: [activations, activations-invoices, activations-detail, dealers]
+entries: [activations, activations-invoices, activations-detail, activations-stats, dealers]
 ---
 
-La pagina **Attivazioni** ti dice **quanto Flood deve fatturare a ogni rivenditore**: le attivazioni dei punti vendita del mese precedente e la rata dei rinnovi dell'anno. Gli importi sono in euro, **IVA esclusa**. Ha due viste, scelte con le schede **Fatture del mese** e **Dettaglio attivazioni**.
+La pagina **Attivazioni** ti dice **quanto Flood deve fatturare a ogni rivenditore**: le attivazioni dei punti vendita del mese precedente e la rata dei rinnovi dell'anno. Gli importi sono in euro, **IVA esclusa**. Ha due viste, scelte con le schede **Fatture del mese** e **Dettaglio attivazioni**, e una pagina di **Statistiche** raggiungibile con il pulsante in alto o dalla voce **Statistiche attivazioni** del menu.
 
 ## Fatture del mese
 <!-- entries: activations-invoices -->
@@ -37,12 +37,26 @@ In fondo c'è la riga **Totale**. Se il mese non ha nulla da fatturare vedi **Ne
 
 ### Il prospetto di un rivenditore
 
-Clicca sul nome di un rivenditore per aprire il suo prospetto. In alto trovi **Stampa**, **Scarica CSV** e **Torna al riepilogo**. Il prospetto ha due schede:
+Clicca sul nome di un rivenditore per aprire il suo prospetto. In alto trovi **Stampa**, **Esporta** e **Torna al riepilogo**. Il prospetto ha due schede:
 
 - **Attivazioni del mese**: i punti vendita attivati nel mese precedente. Ognuno paga il canone mensile per i mesi che mancano a dicembre, escluso il mese di attivazione.
 - **Rinnovi**: la rata del mese dei rinnovi, cioè un dodicesimo del canone annuo dei punti vendita attivati entro il 31 dicembre dell'anno prima.
 
 Ogni scheda mostra i totali (**Punti vendita**, **Importo da fatturare**), un elenco **Listino applicato** da aprire se vuoi vedere i prezzi usati, e le tabelle per gruppo e azienda con punto vendita, data di attivazione, piano, le voci del canone e le eventuali segnalazioni. Se ci sono molte righe, usa la paginazione in fondo.
+
+### Gli account fLite in fattura
+<!-- entries: activations-invoices -->
+
+Oltre ai punti vendita di Flood Cloud, in fattura al rivenditore entrano anche gli **account fLite** dei suoi clienti. Ogni account fLite vale come un punto vendita, con un solo canone: **10 € al mese** per account, salvo un prezzo diverso nel **Listino** o nei **Prezzi personalizzati** del rivenditore (voce **Account fLite**).
+
+Le regole sono quelle delle attivazioni:
+
+- Un account creato nel mese **M** non paga il mese di creazione: entra nella fattura delle attivazioni di **M+1** e paga il canone per i mesi che mancano a dicembre, cioè **canone × (12 − mese di creazione)**. Un account creato a maggio paga quindi 7 mensilità.
+- Dall'anno dopo l'account rientra nella **rata dei rinnovi**, come i punti vendita.
+- Gli account **demo** non si fatturano e non compaiono in nessuna cifra: le **Statistiche attivazioni** li contano a parte.
+- Gli account **disattivati** o con l'abbonamento **scaduto** si fatturano lo stesso, ma portano una segnalazione da controllare (vedi sotto).
+
+Nel **Riepilogo per rivenditore** i conteggi e gli importi comprendono gli account fLite; sotto l'importo di **Fattura attivazioni** e di **Rata rinnovi** (e nella riga **Totale**) leggi la nota **di cui fLite: N account** con la loro parte. Nel prospetto del rivenditore gli account fLite stanno in una tabella **Account fLite** separata, con **Account (e-mail)**, **Azienda**, **Negozio**, data di creazione (**Attivato il**), voci, mesi, importo e segnalazioni; nei totali compare **Di cui account fLite**. Nel CSV c'è la colonna **Prodotto** (**Flood Cloud** o **fLite**).
 
 ### Segnalazioni
 
@@ -51,12 +65,13 @@ Sotto **Segnalazioni** (o nelle note di ogni riga) trovi dei bollini che dicono 
 - **Piano senza prezzo**: il piano del punto vendita non ha un prezzo, quindi vale zero. Controlla il listino.
 - **Data di attivazione stimata**: la data non è registrata e viene ricavata in modo approssimato.
 - **Scaduto**, **Gruppo sospeso**, **Azienda disabilitata**: informazioni sul punto vendita, non errori della pagina.
+- **Account fLite disattivato** e **Abbonamento fLite scaduto**: l'account fLite è stato fatturato lo stesso. Verifica con il cliente se deve restare attivo; per cambiare lo stato o la scadenza apri la scheda dell'account fLite.
 
-I due controlli **Piano senza prezzo** e **Data di attivazione stimata** sono quelli evidenziati in giallo.
+I controlli **Piano senza prezzo**, **Data di attivazione stimata**, **Account fLite disattivato** e **Abbonamento fLite scaduto** sono quelli evidenziati in giallo.
 
 ### Stampare e scaricare
 
-Con **Stampa** stampi la pagina (i comandi non compaiono sulla carta). Con **Scarica CSV** scarichi il prospetto del rivenditore in un file da aprire con un foglio di calcolo. Se il file è troppo grande o hai fatto troppe richieste, vedi un messaggio e riprovi dopo qualche istante.
+Con **Stampa** stampi la pagina (i comandi non compaiono sulla carta). Con **Esporta** scarichi il prospetto del rivenditore in un file da aprire con un foglio di calcolo, in **CSV** oppure in **Excel (XLSX)** (nel file Excel gli importi e i mesi sono numeri). Se il file è troppo grande o hai fatto troppe richieste, vedi un messaggio e riprovi dopo qualche istante.
 
 ## Chiudere il mese e congelare i rinnovi
 <!-- entries: dealers -->
@@ -88,8 +103,10 @@ Cosa succede dopo, e cosa non puoi fare:
 Il **Dettaglio attivazioni** elenca **tutti i punti vendita attivati nel periodo**, con le voci attive e come si compone il prezzo. È un'analisi calcolata **adesso** con i dati e i prezzi di adesso: **non è una fattura**.
 
 1. Scegli il periodo con **Dal mese** e **Al mese**. Se lasci **Dal mese** vuoto vedi tutte le attivazioni dall'inizio fino al mese finale.
-2. Leggi i totali in cima: **Punti vendita attivati**, **Canone mensile totale**, **Importo anno AAAA**, **Proiezione a 12 mesi** e, se ci sono, le **Segnalazioni**.
+2. Leggi i totali in cima: **Punti vendita e account fLite attivati**, **Canone mensile totale**, **Importo anno AAAA**, **Proiezione a 12 mesi**, **Di cui account fLite** (se ce ne sono) e, se ci sono, le **Segnalazioni**.
 3. Scorri le schede dei punti vendita: ognuna indica gruppo, azienda e punto vendita, **Attivato il**, **Piano**, **Mesi**, **Importo**, **Proiezione a 12 mesi** e la tabella **Composizione del canone mensile** con voce, quantità, prezzo unitario e importo.
+
+Gli **account fLite** compaiono tra le schede con il bollino **fLite** e il campo **Prodotto** (**Flood Cloud** o **fLite**): il titolo mostra l'e-mail dell'account, la ragione sociale e il negozio, e l'e-mail apre la scheda dell'account fLite se hai il permesso di vederla. Il **Piano** è vuoto e la composizione del canone ha la sola voce **Account fLite**. Non c'è un filtro per prodotto: per vedere solo gli account fLite scorri l'elenco o usa il CSV.
 
 L'**Importo anno AAAA** tiene conto del mese di attivazione: i mesi pesano solo per le attivazioni dell'anno in corso (le attivazioni degli anni precedenti valgono per intero).
 
@@ -100,9 +117,45 @@ Errori nei campi del periodo:
 - **Impossibile caricare il dettaglio delle attivazioni**: usa **Riprova**.
 - **Troppi punti vendita per mostrarli in un solo elenco: restringi il periodo o filtra per rivenditore.**
 
-Con **Stampa** stampi la pagina e con **Scarica CSV** scarichi il file del periodo scelto (se i punti vendita sono troppi per un solo file, restringi il periodo). Sotto l'elenco puoi scegliere quante schede vedere per pagina.
+Con **Stampa** stampi la pagina e con **Esporta** scarichi il file del periodo scelto, in CSV o in Excel (se i punti vendita sono troppi per un solo file, restringi il periodo). Sotto l'elenco puoi scegliere quante schede vedere per pagina.
 
 ### Filtrare per rivenditore
 <!-- entries: dealers -->
 
 Nel dettaglio puoi restringere l'elenco a un solo rivenditore con il filtro **Rivenditore** (la scelta **Tutti i rivenditori** toglie il filtro; **Senza rivenditore** mostra i gruppi che non ne hanno uno). Nelle schede, il nome del rivenditore compare davanti al gruppo. Se vedi il messaggio che ci sono troppi punti vendita, il filtro è il modo più rapido per restringere l'elenco.
+
+## Statistiche attivazioni
+<!-- entries: activations-stats -->
+
+La pagina **Statistiche attivazioni** è una **fotografia di tutti i punti vendita di adesso**: non ha un periodo da scegliere. Si apre dal pulsante **Statistiche** della pagina Attivazioni o dalla voce **Statistiche attivazioni** del menu, ed è per amministratori di piattaforma e rivenditori. Il rivenditore vede solo i propri gruppi.
+
+In alto, accanto al titolo, trovi **Torna alle attivazioni**, **Aggiorna** e **Stampa**, e l'indicazione di quando i dati sono stati calcolati. Gli importi sono in euro, **IVA esclusa**, e sono gli stessi dei prospetti: li calcola il sistema con i prezzi attuali di ogni rivenditore.
+
+I riquadri in alto riassumono **Gruppi**, **Aziende**, **Punti vendita**, **Account fLite**, **Utenti**, **Canone mensile** e **Proiezione annua** (il canone mensile per 12). Gli account fLite non sono tra i punti vendita ma il loro canone è dentro il canone mensile. Se compare una nota sui punti vendita non contati, sono quelli con l'azienda mancante, di un altro gruppo o nel cestino; una seconda nota dice quanti account fLite **demo** sono lasciati fuori da ogni cifra.
+
+Sotto trovi, per ogni argomento, un grafico e la **tabella con gli stessi numeri**: leggi pure solo la tabella, il dato c'è sempre.
+
+| Sezione | Che cosa mostra |
+|---|---|
+| **Ricavi per categoria** | Il canone diviso in piani, dispositivi aggiuntivi, API, moduli e account fLite, con il valore annuo e la quota |
+| **Punti vendita per piano** | Quanti punti vendita hanno ogni piano e quanto valgono i soli piani |
+| **Voci del canone e moduli attivi** | Ogni voce sommata sui punti vendita (compresa la voce **Account fLite**), con quantità, punti vendita, importo mensile e annuo; il grafico mostra le prime dieci |
+| **Integrazioni attive** | Quanti punti vendita hanno ogni integrazione attiva |
+| **Dispositivi per tipo** e **Utenti per ruolo** | Quanti ce ne sono e che quota hanno |
+| **Andamento degli ultimi 24 mesi** | I nuovi punti vendita e i nuovi account fLite di ogni mese e il loro canone mensile |
+| **Per rivenditore** | Dal canone più alto (account fLite compresi), con le colonne **Account fLite** e **Canone fLite al mese**: il nome apre il prospetto del rivenditore |
+| **Segnalazioni** | Quanti punti vendita e account fLite portano ogni segnalazione dei prospetti, comprese **Account fLite disattivato** e **Abbonamento fLite scaduto** |
+
+Se non ci sono né punti vendita né account fLite da contare vedi **Nessun punto vendita**; se il caricamento non riesce, **Riprova**.
+
+### Filtrare le statistiche per rivenditore
+<!-- entries: dealers -->
+
+L'amministratore di piattaforma può restringere le statistiche con il filtro **Rivenditore**: **Tutti i rivenditori** toglie il filtro, **Senza rivenditore** conta i gruppi che non ne hanno uno. Con un rivenditore scelto la sezione **Per rivenditore** non compare. La scelta resta nell'indirizzo della pagina, quindi puoi salvarlo o condividerlo.
+
+### Stampare
+
+**Stampa** prepara la pagina per la carta: restano i riquadri, i grafici e le tabelle, mentre menu e pulsanti non compaiono.
+
+> [!NOTE]
+> Le statistiche sono ricalcolate a ogni apertura e con **Aggiorna**: non cambiano i prospetti, le chiusure dei mesi né le basi dei rinnovi.

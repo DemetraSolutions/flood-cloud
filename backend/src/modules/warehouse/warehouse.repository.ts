@@ -1,5 +1,5 @@
 import { ObjectId } from 'mongodb';
-import type { Document, Filter } from 'mongodb';
+import type { Document, Filter, Sort } from 'mongodb';
 import type { Databases } from '../../db/databases.ts';
 import { LIST_MAX_TIME_MS } from '../../shared/http/list.ts';
 import { bounded } from '../../shared/security/scope/bounded.ts';
@@ -12,7 +12,7 @@ import type { StockProduct } from '../stock/stock.resolve.ts';
 import type { CostGroup } from './warehouse.costs.ts';
 
 /** The fields of a movement the list reads: the movement without its records (only counted) and without the copy of the rule beyond what it shows. */
-const ROW_PROJECTION: Document = Object.freeze({
+export const ROW_PROJECTION: Readonly<Record<string, 1 | Document>> = Object.freeze({
   type: 1,
   date: 1,
   'rule.id': 1,
@@ -103,9 +103,17 @@ export interface WarehouseRepository {
    *
    * @param filter The whole condition (the perimeter included).
    * @param limit How many movements, one more than the page to know whether there is a next one.
+   * @param sort The order, in the keys of the indexes of the list; the newest first when omitted.
    * @throws {AppError} `SERVICE_UNAVAILABLE` when the read exceeds its time limit.
    */
-  list(principal: ScopeHolder, access: GroupAccess, filter: Filter<Document>, limit: number): Promise<Document[]>;
+  list(principal: ScopeHolder, access: GroupAccess, filter: Filter<Document>, limit: number, sort?: Sort): Promise<Document[]>;
+  /**
+   * Runs the aggregation of a page of the list in the order of a field the indexes do not serve (`documentDate`, `documentNumber`, `lineCount`), with the time limit of the lists and never spilling to disk.
+   *
+   * @param pipeline The pipeline of `listPipeline`.
+   * @throws {AppError} `SERVICE_UNAVAILABLE` when the read exceeds its time limit.
+   */
+  aggregate(principal: ScopeHolder, access: GroupAccess, pipeline: Document[]): Promise<Document[]>;
   /**
    * One movement with its records reduced to what the detail shows.
    *
@@ -208,12 +216,14 @@ export function createWarehouseRepository(databases: Databases, options: { reado
   const maxCostGroups = options.maxCostGroups ?? MAX_COST_GROUPS;
   const movements = (principal: ScopeHolder, access: GroupAccess) => groupDatabaseFor(principal, access, databases).collection('warehouse');
   return {
-    list: (principal, access, filter, limit) =>
+    list: (principal, access, filter, limit, sort = { date: -1, _id: -1 }) =>
       bounded(() =>
         movements(principal, access)
-          .aggregate([{ $match: filter }, { $sort: { date: -1, _id: -1 } }, { $limit: limit }, { $project: { ...ROW_PROJECTION } }], { maxTimeMS: LIST_MAX_TIME_MS })
+          .aggregate([{ $match: filter }, { $sort: sort }, { $limit: limit }, { $project: { ...ROW_PROJECTION } }], { maxTimeMS: LIST_MAX_TIME_MS })
           .toArray(),
       ),
+
+    aggregate: (principal, access, pipeline) => bounded(() => movements(principal, access).aggregate(pipeline, { maxTimeMS: LIST_MAX_TIME_MS, allowDiskUse: false }).toArray()),
 
     findOne: (principal, access, filter) => bounded(() => movements(principal, access).findOne(filter, { projection: { ...DETAIL_PROJECTION }, maxTimeMS: LIST_MAX_TIME_MS })),
 

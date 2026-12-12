@@ -195,3 +195,45 @@ describe('PointsCollectionEditor: server errors', () => {
     expect(root.querySelectorAll('.error span').length).toBeGreaterThan(0);
   });
 });
+
+describe('PointsCollectionEditor: copy', () => {
+  const original = aPointsCollection({
+    name: 'Spring',
+    pointConversion: 10,
+    minAmount: 5,
+    prizeCatalogueId: 'cat1',
+    dateFrom: ISO,
+  });
+
+  it('opens pre-filled, with the suffix on the name, and creates a new collection', async () => {
+    const { control, submit, saved } = await render({ copyOf: original });
+    expect((control(NAME) as HTMLInputElement).value).toBe('Spring CATALOG.COPY_SUFFIX');
+    expect((control(CATALOGUE) as HTMLSelectElement).value).toBe('cat1');
+    await submit();
+    expect(saved).toEqual([
+      expect.objectContaining({
+        name: 'Spring CATALOG.COPY_SUFFIX',
+        enabled: true,
+        pointConversion: 10,
+        minAmount: 5,
+        dateFrom: ISO,
+        prizeCatalogueId: 'cat1',
+      }),
+    ]);
+  });
+
+  it('keeps visible a catalogue that is gone', async () => {
+    const { control } = await render({ copyOf: aPointsCollection({ prizeCatalogueId: 'gone' }) });
+    expect([...(control(CATALOGUE) as HTMLSelectElement).options].map((o) => o.value)).toContain(
+      'gone',
+    );
+  });
+
+  it('ignores the copy when a collection is being changed', async () => {
+    const { control } = await render({
+      item: aPointsCollection({ name: 'Winter' }),
+      copyOf: original,
+    });
+    expect((control(NAME) as HTMLInputElement).value).toBe('Winter');
+  });
+});

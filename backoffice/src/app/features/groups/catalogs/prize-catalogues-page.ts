@@ -19,6 +19,7 @@ import { PrizeCatalogueEditor } from './prize-catalogue-editor';
     [nameOf]="nameOf"
     [canWrite]="canWrite()"
     [limit]="max"
+    [duplicable]="true"
     [wide]="true"
   >
     <ng-template
@@ -26,11 +27,14 @@ import { PrizeCatalogueEditor } from './prize-catalogue-editor';
       let-item
       let-error="error"
       let-busy="busy"
+      let-copyOf="copyOf"
       let-save="save"
       let-cancel="cancel"
     >
       <fc-prize-catalogue-editor
+        [groupId]="groupId()"
         [item]="item"
+        [copyOf]="copyOf"
         [error]="error"
         [busy]="busy"
         (save)="save($event)"

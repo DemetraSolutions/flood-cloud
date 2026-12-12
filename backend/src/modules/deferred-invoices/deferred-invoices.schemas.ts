@@ -26,31 +26,44 @@ export const MAX_BATCH_GROUPS = 20;
 /** Longest period the candidates cover, in years: the whole collection is never read. */
 const MAX_PERIOD_YEARS = 1;
 
+/** The filters shared by the candidates and by their exports. */
+const candidatesFilters = {
+  source: enumOf(DEFERRED_SOURCES),
+  from: isoDate(),
+  to: isoDate(),
+  companyId: optional(objectId()),
+  placeId: optional(objectId()),
+  contactId: optional(objectId()),
+};
+
+/** `to` must be after `from`. */
+const toAfterFrom = (query: { readonly from: Date; readonly to: Date }): string[] => (query.to.getTime() <= query.from.getTime() ? ['to'] : []);
+
+/** The period is at most {@link MAX_PERIOD_YEARS} year. */
+const withinMaxPeriod = (query: { readonly from: Date; readonly to: Date }): string[] => {
+  const limit = new Date(query.from);
+  limit.setUTCFullYear(limit.getUTCFullYear() + MAX_PERIOD_YEARS);
+  return query.to.getTime() > limit.getTime() ? ['to'] : [];
+};
+
 /**
  * Query of `GET /v1/groups/{groupId}/deferred-invoices/candidates`: the source, a bounded period (`from` inclusive, `to` exclusive, both required, at most one year), the optional narrowing by company, point of sale and customer, and the pagination by group. Unknown parameters are refused.
  */
 export const candidatesQuery = refine(
   refine(
-    object({
-      source: enumOf(DEFERRED_SOURCES),
-      from: isoDate(),
-      to: isoDate(),
-      companyId: optional(objectId()),
-      placeId: optional(objectId()),
-      contactId: optional(objectId()),
-      limit: optional(integerString({ min: 1, max: CANDIDATES_MAX_LIMIT })),
-      cursor: optional(string({ min: 1, max: 200, normalize: false })),
-    }),
-    (query) => (query.to.getTime() <= query.from.getTime() ? ['to'] : []),
+    object({ ...candidatesFilters, limit: optional(integerString({ min: 1, max: CANDIDATES_MAX_LIMIT })), cursor: optional(string({ min: 1, max: 200, normalize: false })) }),
+    toAfterFrom,
     'incorrect',
   ),
-  (query) => {
-    const limit = new Date(query.from);
-    limit.setUTCFullYear(limit.getUTCFullYear() + MAX_PERIOD_YEARS);
-    return query.to.getTime() > limit.getTime() ? ['to'] : [];
-  },
+  withinMaxPeriod,
   'maximum',
 );
+
+/** Query of `GET /v1/groups/{groupId}/deferred-invoices/candidates.csv` and `.xlsx`: the same filters and period as the candidates, without the pagination (the file has every group). */
+export const candidatesExportQuery = refine(refine(object(candidatesFilters), toAfterFrom, 'incorrect'), withinMaxPeriod, 'maximum');
+
+/** Validated query of the export of the candidates. */
+export type CandidatesExportQuery = Infer<typeof candidatesExportQuery>;
 
 /** Validated query of the candidates. */
 export type CandidatesQuery = Infer<typeof candidatesQuery>;
@@ -88,3 +101,23 @@ export type DeferredInvoiceGroup = DeferredInvoicesBody['groups'][number];
 
 /** Largest body of the creation: 20 groups of 100 ids with their payments. */
 export const DEFERRED_BODY_LIMIT = '128kb';
+
+/** Most sales one selection names. */
+export const MAX_SELECTION_IDS = 100;
+
+/**
+ * Body of `POST /v1/groups/{groupId}/deferred-invoices/from-sales`: 1 to {@link MAX_SELECTION_IDS} receipts and charges (repeated ids are processed once) and, optionally, what the invoices have in common: the point of sale, the sectional and the date. Unknown fields are
+ * refused.
+ */
+export const fromSalesBody = object({
+  ids: array(objectId(), { min: 1, max: MAX_SELECTION_IDS }),
+  placeId: optional(objectId()),
+  prefixSuffix: optional(string({ min: 1, max: 50, normalize: false })),
+  date: optional(isoDate()),
+});
+
+/** Validated body of the creation from a selection of sales. */
+export type FromSalesBody = Infer<typeof fromSalesBody>;
+
+/** Largest body of the creation from a selection: 100 ids with three short fields. */
+export const FROM_SALES_BODY_LIMIT = '16kb';

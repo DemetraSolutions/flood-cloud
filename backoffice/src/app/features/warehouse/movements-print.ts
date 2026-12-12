@@ -11,7 +11,8 @@ import { ErrorState } from '../../shared/ui/error-state/error-state';
 import { PageHeader } from '../../shared/ui/page-header/page-header';
 import { SearchOption } from '../../shared/ui/search-combobox/search-combobox';
 import { StatusBadge } from '../../shared/ui/status-badge/status-badge';
-import { DownloadRun } from '../documents/documents-download';
+import { formatChoices } from '../../shared/ui/export-menu/export-file';
+import { ExportMenu } from '../../shared/ui/export-menu/export-menu';
 import { DASH, formatAmount, formatDay, formatQuantity, textOrDash } from '../documents/documents-format';
 import { selectionNames } from '../groups/catalogs/reference-loaders';
 import { apiErrorOf } from '../profile/sessions';
@@ -43,7 +44,7 @@ interface MorePages {
  */
 @Component({
   selector: 'fc-movements-print',
-  imports: [Button, ErrorState, PageHeader, PrintFilters, RouterLink, StatusBadge, TPipe],
+  imports: [Button, ExportMenu, ErrorState, PageHeader, PrintFilters, RouterLink, StatusBadge, TPipe],
   templateUrl: './movements-print.html',
   styleUrl: './movements-print.css',
 })
@@ -56,7 +57,6 @@ export class MovementsPrint {
   private readonly session = inject(SessionService);
   private readonly printer = inject(PagePrinter);
   protected readonly i18n = inject(I18nService);
-  protected readonly downloads = new DownloadRun();
 
   /** Route parameter and query parameters (bound by the router). */
   readonly groupId = input.required<string>();
@@ -230,12 +230,10 @@ export class MovementsPrint {
     }
   }
 
-  protected async downloadCsv(): Promise<void> {
-    const query = this.request();
-    if (query !== null) {
-      await this.downloads.run(() => this.api.csv(this.groupId(), 'movements/lines', query), 'warehouse_movements.csv');
-    }
-  }
+  /** The file follows the filters of the page, never the page or the cursor. */
+  protected readonly exportChoices = computed(() =>
+    formatChoices((format) => this.api.file(this.groupId(), 'movements/lines', this.request() as Readonly<Record<string, string>>, format), 'warehouse_movements'),
+  );
 
   protected print(): void {
     this.printer.print();

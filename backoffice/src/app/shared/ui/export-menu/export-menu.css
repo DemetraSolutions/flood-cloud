@@ -1,0 +1,46 @@
+:host {
+  position: relative;
+  display: inline-block;
+}
+
+.entries {
+  position: absolute;
+  inset-block-start: 100%;
+  inset-inline-end: 0;
+  z-index: var(--z-drawer);
+  min-inline-size: 12rem;
+  margin: var(--space-1) 0 0;
+  padding: var(--space-1);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--glass-bg-strong);
+  -webkit-backdrop-filter: var(--glass-blur-strong);
+  backdrop-filter: var(--glass-blur-strong);
+  box-shadow: var(--shadow-lg);
+  list-style: none;
+}
+
+.entries button {
+  display: flex;
+  align-items: center;
+  inline-size: 100%;
+  min-block-size: var(--control-height);
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--color-text);
+  text-align: start;
+  cursor: pointer;
+}
+
+.entries button:hover {
+  background: var(--color-surface-muted);
+}
+
+/* The export is a control: it does not appear on paper. */
+@media print {
+  :host {
+    display: none;
+  }
+}

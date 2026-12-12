@@ -7,7 +7,7 @@ import type { MediaStorage } from '../../src/infrastructure/gcs/index.ts';
 import { IMAGE_SIZE_NAMES } from '../../src/modules/media/image.types.ts';
 import { filesHostOf, imageUrls, newFileDocument, toImage, toLogoSource } from '../../src/modules/media/media.mapper.ts';
 import type { MediaRepository } from '../../src/modules/media/media.repository.ts';
-import { createMediaService } from '../../src/modules/media/media.service.ts';
+import { createMediaService, imageVersion } from '../../src/modules/media/media.service.ts';
 import type { MediaService } from '../../src/modules/media/media.service.ts';
 import type { AuthPrincipal } from '../../src/shared/security/scope/principal.ts';
 import { AppError } from '../../src/shared/http/errors.ts';
@@ -16,6 +16,9 @@ import { memoryLogger } from '../helpers/app.ts';
 import { image } from '../helpers/images.ts';
 import { fixtureId } from '../helpers/legacy-fixtures.ts';
 import { principalOf } from '../helpers/principal.ts';
+import type { ActivityLog } from '../../src/shared/activity-log/activity-log.ts';
+
+const VERSION_KEY = Buffer.alloc(32, 7);
 
 const GROUP = fixtureId('group', 1);
 const HEX = GROUP.toHexString();
@@ -49,9 +52,14 @@ describe('image URLs and representation', () => {
   it('reads a complete document and a poor one without failing', () => {
     const id = new ObjectId();
     const full: Document = { _id: id, basename: 'a.png', name: 'N', title: 'T', alt: 'A', companyId: new ObjectId('0123456789abcdef01234567'), extension: 'png', mimetype: 'image/png', insertDate: new Date('2024-01-02T03:04:05.000Z') };
-    assert.deepEqual(toImage(full, 'https://cdn.test', HEX), { id: id.toHexString(), name: 'N', title: 'T', alt: 'A', companyId: '0123456789abcdef01234567', extension: 'png', mimetype: 'image/png', createdAt: '2024-01-02T03:04:05.000Z', urls: imageUrls('https://cdn.test', HEX, 'a.png') });
-    assert.deepEqual(toImage({ _id: id, name: 'Only name', insertDate: new Date(Number.NaN) }, null, HEX), { id: id.toHexString(), name: 'Only name', title: 'Only name', alt: '', companyId: null, extension: '', mimetype: null, createdAt: null, urls: null });
-    assert.deepEqual(toImage({ name: 5, title: 5, insertDate: 'x' }, null, HEX), { id: '', name: '', title: '', alt: '', companyId: null, extension: '', mimetype: null, createdAt: null, urls: null });
+    assert.deepEqual(toImage(full, 'https://cdn.test', HEX, true), { id: id.toHexString(), name: 'N', title: 'T', alt: 'A', companyId: '0123456789abcdef01234567', extension: 'png', mimetype: 'image/png', createdAt: '2024-01-02T03:04:05.000Z', trashed: false, trashedAt: null, editable: true, urls: imageUrls('https://cdn.test', HEX, 'a.png') });
+    assert.deepEqual(toImage({ _id: id, name: 'Only name', insertDate: new Date(Number.NaN) }, null, HEX, false), { id: id.toHexString(), name: 'Only name', title: 'Only name', alt: '', companyId: null, extension: '', mimetype: null, createdAt: null, trashed: false, trashedAt: null, editable: false, urls: null });
+    // A document the legacy trashed has no date: it is trashed all the same.
+    assert.deepEqual(toImage({ _id: id, trash: true }, null, HEX, false).trashedAt, null);
+    assert.equal(toImage({ _id: id, trash: true }, null, HEX, false).trashed, true);
+    assert.equal(toImage({ _id: id, trash: true, trashDate: new Date('2026-12-01T10:00:00.000Z') }, null, HEX, false).trashedAt, '2026-12-01T10:00:00.000Z');
+    assert.equal(toImage({ _id: id, trash: false, trashDate: new Date('2026-12-01T10:00:00.000Z') }, null, HEX, false).trashedAt, null, 'a date left on a document that is not trashed is never shown');
+    assert.deepEqual(toImage({ name: 5, title: 5, insertDate: 'x' }, null, HEX, false), { id: '', name: '', title: '', alt: '', companyId: null, extension: '', mimetype: null, createdAt: null, trashed: false, trashedAt: null, editable: false, urls: null });
   });
 
   it('builds the descriptor of a logo from a stored image, with the defaults of the legacy for what it lacks, and refuses a document that cannot be a logo', () => {
@@ -115,10 +123,20 @@ describe('media service', () => {
     let generation = 0;
     const repository: MediaRepository = {
       insert: async (_p, _a, document) => void inserted.push(document),
-      list: async (_p, _a, _params, visible) => (filters.push(visible), { items: [stored], page: { limit: 50, next: null } }),
+      list: async (_p, _a, _params, visible, _trashed) => (filters.push(visible), { items: [stored], page: { limit: 50, next: null } }),
       findImage: async (_p, _a, _id, visible) => (filters.push(visible), stored),
       hasFile: async () => false,
       filesHost: async () => 'https://cdn.test',
+      findAny: async (_p, _a, _id, visible) => (filters.push(visible), stored),
+      update: async () => true,
+      setTrash: async () => true,
+      markDeleting: async () => true,
+      removeTrashed: async () => true,
+      trashedIds: async () => [],
+      countTrashed: async () => 0,
+      companiesOfPlaces: async () => [],
+      usages: async () => [],
+      sharesFile: async () => false,
       ...overrides.repository,
     };
     const storage: MediaStorage | null =
@@ -128,19 +146,23 @@ describe('media service', () => {
             upload: async (name) => (calls.push(`upload ${name}`), { generation: String(++generation) }),
             remove: async (name, gen) => void calls.push(`remove ${name} ${gen}`),
             removeIfSame: async (name) => void calls.push(`removeIfSame ${name}`),
+            removeByName: async (name) => void calls.push(`removeByName ${name}`),
             ...overrides.storage,
           };
     const { logger, events } = memoryLogger();
+    const logged: Array<Record<string, unknown>> = [];
     const suffixes = [...(overrides.suffixes ?? [])];
     const service = createMediaService({
       repository,
       storage,
       logger,
+      activityLog: { record: async (event: Record<string, unknown>) => void logged.push(event) } as unknown as ActivityLog,
+      versionKey: VERSION_KEY,
       now: () => 1_731_490_000_000,
       randomSuffix: () => suffixes.shift() ?? 'deadbeef',
       companyUsable: async () => overrides.usable ?? true,
     });
-    return { service, calls, inserted, events, filters };
+    return { service, calls, inserted, events, filters, logged, repository };
   }
 
   const upload = async (service: MediaService, principal = sa(), companyId: ObjectId | null = null, name = 'a.png') => service.upload(principal, access, { buffer: await image('png', 400, 200), originalName: name }, companyId);
@@ -167,15 +189,15 @@ describe('media service', () => {
     assert.equal(inserted.length, 1);
     assert.equal(inserted[0]!['basename'], 'logo-cafe-deadbeef.png');
     assert.deepEqual([inserted[0]!['createdBy'], inserted[0]!['companyId']], [principalOf('SA').userId, COMPANY]);
-    assert.deepEqual([result.name, result.title, result.extension, result.companyId, result.urls?.s], ['Logo Café', 'Logo Café', 'png', COMPANY.toHexString(), `https://cdn.test/${HEX}/media/image/s/logo-cafe-deadbeef.png`]);
-    assert.equal((await upload(service)).companyId, null, 'an image of the whole group');
+    assert.deepEqual([result.entity.name, result.entity.title, result.entity.extension, result.entity.companyId, result.entity.urls?.s], ['Logo Café', 'Logo Café', 'png', COMPANY.toHexString(), `https://cdn.test/${HEX}/media/image/s/logo-cafe-deadbeef.png`]);
+    assert.equal((await upload(service)).entity.companyId, null, 'an image of the whole group');
   });
 
   it('asks a company administrator for his company, and checks the company for everybody', async () => {
     const { service, calls } = setup();
     await assert.rejects(() => upload(service, ca(), null), refusal('VALIDATION_ERROR', [{ field: 'companyId', issue: 'required' }]));
     await assert.rejects(() => upload(service, ca(), OTHER), refusal('NOT_FOUND'));
-    assert.equal((await upload(service, ca(), COMPANY)).companyId, COMPANY.toHexString());
+    assert.equal((await upload(service, ca(), COMPANY)).entity.companyId, COMPANY.toHexString());
     const unusable = setup({ usable: false });
     await assert.rejects(() => upload(unusable.service, sa(), COMPANY), refusal('VALIDATION_ERROR', [{ field: 'companyId', issue: 'incorrect' }]));
     await assert.rejects(() => upload(unusable.service, ca(), COMPANY), refusal('VALIDATION_ERROR', [{ field: 'companyId', issue: 'incorrect' }]));
@@ -268,7 +290,7 @@ describe('media service', () => {
     const failure = new Error('lost answer');
     const present = setup({ repository: { insert: async () => Promise.reject(failure), hasFile: async () => true } });
     const result = await upload(present.service);
-    assert.equal(result.name, 'a');
+    assert.equal(result.entity.name, 'a');
     assert.equal(present.calls.filter((call) => !call.startsWith('upload')).length, 0);
     const unknown = setup({ repository: { insert: async () => Promise.reject(failure), hasFile: async () => Promise.reject(new Error('down')) } });
     await assert.rejects(() => upload(unknown.service), (error: unknown) => error === failure);
@@ -276,42 +298,149 @@ describe('media service', () => {
     assert.equal(unknown.events.at(-1)?.['msg'], 'the result of a failed image insert could not be checked, the uploaded objects are kept');
   });
 
-  it('shows a company administrator only the images of his companies, and gives the logo source with the owner rule', async () => {
+  it('shows a company administrator the images of the whole group and of his companies, and gives the logo source with the owner rule', async () => {
     const { service, filters } = setup();
     await service.list(ca(), access, {} as never);
     await service.list(sa(), access, { companyId: COMPANY } as never);
+    await service.list(sa(), access, { trashed: true } as never);
+    await service.list(ca(), access, { trashed: true } as never);
     await service.get(ca(), access, new ObjectId());
     await service.get(sa(), access, new ObjectId());
-    assert.deepEqual(filters[0], { $and: [{ companyId: { $in: [COMPANY] } }] });
+    const shared = { $or: [{ companyId: null }, { companyId: { $in: [COMPANY] } }] };
+    assert.deepEqual(filters[0], { $and: [shared] });
     assert.deepEqual(filters[1], { $and: [{}, { companyId: COMPANY }] });
-    assert.deepEqual(filters[2], { companyId: { $in: [COMPANY] } });
-    assert.deepEqual(filters[3], {});
-    assert.equal((await service.logoSource(ca(), access, new ObjectId(), COMPANY))?.basename, 'a.png');
-    assert.deepEqual(filters[4], { companyId: COMPANY });
-    assert.equal(await service.logoSource(ca(), access, new ObjectId(), null), null);
-    assert.equal(filters.length, 5, 'no read for a creation by a company administrator');
-    assert.equal((await service.logoSource(sa(), access, new ObjectId(), null))?.basename, 'a.png');
+    assert.deepEqual(filters[2], { $and: [{}] });
+    assert.deepEqual(filters[3], { $and: [{ companyId: { $in: [COMPANY] } }] }, 'the trash is the one of what he manages');
+    assert.deepEqual(filters[4], shared);
     assert.deepEqual(filters[5], {});
+    assert.equal((await service.logoSource(ca(), access, new ObjectId(), COMPANY))?.basename, 'a.png');
+    assert.deepEqual(filters[6], { $or: [{ companyId: COMPANY }, { companyId: null }] });
+    assert.equal((await service.logoSource(ca(), access, new ObjectId(), null))?.basename, 'a.png');
+    assert.deepEqual(filters[7], { companyId: null }, 'on a creation only the images of the whole group');
+    assert.equal((await service.logoSource(sa(), access, new ObjectId(), null))?.basename, 'a.png');
+    assert.deepEqual(filters[8], {});
   });
 
   it('lists, reads one and gives the logo source', async () => {
     const { service } = setup();
     const listing = await service.list(sa(), access, {} as never);
     assert.equal(listing.items[0]?.name, 'N');
+    assert.equal(listing.items[0]?.editable, true);
     assert.deepEqual(listing.page, { limit: 50, next: null });
-    assert.equal((await service.get(sa(), access, new ObjectId())).name, 'N');
-    const missing = setup({ repository: { findImage: async () => null } }).service;
+    assert.equal((await service.get(sa(), access, new ObjectId())).entity.name, 'N');
+    const missing = setup({ repository: { findImage: async () => null, findAny: async () => null } }).service;
     await assert.rejects(() => missing.get(sa(), access, new ObjectId()), refusal('NOT_FOUND'));
     assert.equal(await missing.logoSource(sa(), access, new ObjectId(), COMPANY), null);
+  });
+
+  describe('the paths that the routes cannot reach, and the races', () => {
+    const CLIENT = { requestId: 'req-1', ip: null } as never;
+    const own: Document = { _id: new ObjectId(), basename: 'own.png', name: 'Own', extension: 'png', mimetype: 'image/png', filectime: 1_700_000_000_000, companyId: COMPANY, updateDate: new Date(1000), trash: false };
+    const trashedOwn: Document = { ...own, trash: true, trashDate: new Date(900) };
+    const tagOf = (document: Document): string => imageVersion(document, VERSION_KEY);
+    const storeFor = (): AuthPrincipal => ({ ...sa(), scope: { kind: 'store', groupId: GROUP, companyId: COMPANY, placeId: new ObjectId() } }) as unknown as AuthPrincipal;
+    const noneFor = (): AuthPrincipal => principalOf('E', { groupId: GROUP });
+
+    it('gives nothing to a scope without a perimeter (a store, an employee) and chooses no image for a store', async () => {
+      for (const [principal, source] of [[storeFor(), null], [noneFor(), toLogoSource(stored)]] as const) {
+        const { service, filters } = setup();
+        await service.list(principal, access, {} as never);
+        await service.trashedIds(principal, access, 10, null);
+        await service.countTrashed(principal, access);
+        assert.ok(filters.length >= 1);
+        assert.deepEqual(await service.imageSource(principal, access, new ObjectId()), source);
+      }
+      const seen: Array<Filter<Document>> = [];
+      const { service } = setup({ repository: { list: async (_p, _a, _params, visible) => (seen.push(visible), { items: [], page: { limit: 50, next: null } }), trashedIds: async (_p, _a, _l, _after, manageable) => (seen.push(manageable), []), countTrashed: async (_p, _a, manageable) => (seen.push(manageable), 0) } });
+      await service.list(noneFor(), access, {} as never);
+      await service.trashedIds(noneFor(), access, 10, null);
+      await service.countTrashed(noneFor(), access);
+      assert.deepEqual(seen, [{ $and: [{ _id: { $in: [] } }] }, { _id: { $in: [] } }, { _id: { $in: [] } }], 'the filter matches nothing');
+    });
+
+    it('reports a write that lost a race as a 409, and tells it from the wrong state in the bulk trash', async () => {
+      const racing = (overrides: Partial<MediaRepository>) => setup({ repository: { findAny: async () => own, ...overrides } }).service;
+      await assert.rejects(() => racing({ setTrash: async () => false }).trash(sa(), access, own['_id'] as ObjectId, tagOf(own), CLIENT), refusal('CONFLICT'));
+      await assert.rejects(() => racing({ update: async () => false }).update(sa(), access, own['_id'] as ObjectId, tagOf(own), { name: 'Other' }, CLIENT), refusal('CONFLICT'));
+      const bulk = await racing({ setTrash: async () => false }).trashMany(sa(), access, [own['_id'] as ObjectId], CLIENT);
+      assert.deepEqual(bulk.results, [{ id: (own['_id'] as ObjectId).toHexString(), outcome: 'skipped', issue: 'conflict' }]);
+      const gone = setup({ repository: { findAny: async () => trashedOwn, removeTrashed: async () => false } }).service;
+      await assert.rejects(() => gone.remove(sa(), access, own['_id'] as ObjectId, tagOf(trashedOwn), CLIENT), refusal('CONFLICT'));
+    });
+
+    it('leaves the deletion for good to who sees every image, even when the permission was given to someone else', async () => {
+      const { service, calls } = setup({ repository: { findAny: async () => trashedOwn } });
+      await assert.rejects(() => service.remove(ca(), access, own['_id'] as ObjectId, tagOf(trashedOwn), CLIENT), refusal('FORBIDDEN'));
+      const bulk = await service.deleteFromTrash(ca(), access, own['_id'] as ObjectId, CLIENT);
+      assert.deepEqual(bulk, { done: false, issue: 'forbidden' });
+      assert.deepEqual(calls, []);
+    });
+
+    it('marks the image as being deleted before it touches the storage, deletes it by the new version, and refuses when a restore came first', async () => {
+      const marks: unknown[] = [];
+      const deletes: unknown[] = [];
+      const { service, calls } = setup({ repository: { findAny: async () => trashedOwn, markDeleting: async (_p, _a, _id, now, read) => (marks.push([now, read]), true), removeTrashed: async (_p, _a, _id, read) => (deletes.push(read), true) } });
+      await service.remove(sa(), access, own['_id'] as ObjectId, tagOf(trashedOwn), CLIENT);
+      assert.deepEqual(marks, [[new Date(1_731_490_000_000), { updateDate: new Date(1000) }]]);
+      assert.deepEqual(deletes, [{ updateDate: new Date(1_731_490_000_000) }]);
+      assert.equal(calls.length, 5);
+      const lost = setup({ repository: { findAny: async () => trashedOwn, markDeleting: async () => false } });
+      await assert.rejects(() => lost.service.remove(sa(), access, own['_id'] as ObjectId, tagOf(trashedOwn), CLIENT), refusal('CONFLICT'));
+      assert.deepEqual(lost.calls, [], 'no object is removed');
+    });
+
+    it('refuses to restore or change an image whose deletion has started, tells the trash page it is not restorable, and trashes again without the mark', async () => {
+      const deleting: Document = { ...trashedOwn, deletingAt: new Date(1500), updateDate: new Date(1500) };
+      const { service, calls } = setup({ repository: { findAny: async () => deleting } });
+      const details = [{ field: 'trash', issue: 'deleting' }];
+      await assert.rejects(() => service.restore(sa(), access, own['_id'] as ObjectId, tagOf(deleting), CLIENT), refusal('CONFLICT', details));
+      await assert.rejects(() => service.update(sa(), access, own['_id'] as ObjectId, tagOf(deleting), { name: 'X' }, CLIENT), refusal('CONFLICT', details));
+      assert.deepEqual(await service.restoreFromTrash(sa(), access, own['_id'] as ObjectId, CLIENT), { done: false, issue: 'notTrashed' });
+      assert.deepEqual(calls, []);
+      const live = setup({ repository: { findAny: async () => ({ ...own, deletingAt: new Date(500) }) } });
+      const result = await live.service.trash(sa(), access, own['_id'] as ObjectId, tagOf({ ...own, deletingAt: new Date(500) }), CLIENT);
+      assert.equal(result.entity.trashed, true);
+    });
+
+    it('shows an image as editable only to who manages it and also holds a permission that changes images', async () => {
+      const permissions = (...held: string[]) => new Set(held) as never;
+      const readOnly = principalOf('SA', { groupId: GROUP, permissions: permissions('products:read', 'companies:read') });
+      const byProducts = principalOf('SA', { groupId: GROUP, permissions: permissions('products:read', 'products:update') });
+      const byCompanies = principalOf('SA', { groupId: GROUP, permissions: permissions('companies:read', 'companies:update') });
+      const { service } = setup({ repository: { findAny: async () => own } });
+      const flags = async (principal: AuthPrincipal) => [(await service.list(principal, access, {} as never)).items[0]!.editable, (await service.get(principal, access, new ObjectId())).entity.editable];
+      assert.deepEqual(await flags(readOnly), [false, false]);
+      assert.deepEqual(await flags(byProducts), [true, true]);
+      assert.deepEqual(await flags(byCompanies), [true, true]);
+      const caWrites = principalOf('CA', { groupId: GROUP, companyIds: [COMPANY], permissions: permissions('companies:update') });
+      assert.equal((await service.get(caWrites, access, new ObjectId())).entity.editable, true);
+      assert.equal((await setup({ repository: { findAny: async () => ({ ...own, companyId: null }) } }).service.get(caWrites, access, new ObjectId())).entity.editable, false, 'the whole group is not his to manage');
+    });
+
+    it('records the address of the client in the activity log only when there is one', async () => {
+      const { service, logged } = setup({ repository: { findAny: async () => own } });
+      await service.trash(sa(), access, own['_id'] as ObjectId, tagOf(own), { requestId: 'req-2', ip: '203.0.113.7' } as never);
+      assert.equal(logged[0]!['ip'], '203.0.113.7');
+      const quiet = setup({ repository: { findAny: async () => own } });
+      await quiet.service.trash(sa(), access, own['_id'] as ObjectId, tagOf(own), CLIENT);
+      assert.equal('ip' in quiet.logged[0]!, false, 'no address, no key');
+    });
+
+    it('refuses to delete for good without the storage, after the checks', async () => {
+      const { service } = setup({ storage: null, repository: { findAny: async () => trashedOwn } });
+      await assert.rejects(() => service.remove(sa(), access, own['_id'] as ObjectId, tagOf(trashedOwn), CLIENT), refusal('SERVICE_UNAVAILABLE'));
+    });
   });
 
   it('stops an upload at its deadline and builds the random suffix from the system by default', async () => {
     const calls: string[] = [];
     const { logger } = memoryLogger();
     const service = createMediaService({
-      repository: { insert: async () => {}, list: async () => ({ items: [], page: { limit: 1, next: null } }), findImage: async () => null, hasFile: async () => false, filesHost: async () => null },
-      storage: { upload: async (name, _b, _t, options) => (calls.push(name), options?.signal?.aborted === false ? { generation: '1' } : { generation: '0' }), remove: async () => {}, removeIfSame: async () => {} },
+      repository: setup().repository,
+      storage: { upload: async (name, _b, _t, options) => (calls.push(name), options?.signal?.aborted === false ? { generation: '1' } : { generation: '0' }), remove: async () => {}, removeIfSame: async () => {}, removeByName: async () => {} },
       logger,
+      activityLog: { record: async () => {} } as unknown as ActivityLog,
+      versionKey: VERSION_KEY,
       now: Date.now,
       companyUsable: async () => true,
       uploadDeadlineMs: 5000,

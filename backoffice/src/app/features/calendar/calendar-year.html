@@ -1,0 +1,42 @@
+<div class="year" role="group" [attr.aria-label]="label()">
+  @for (month of months(); track month.month) {
+    <section class="month">
+      <h3>
+        <button type="button" class="name" (click)="pickMonth.emit(month.month)">{{ month.name }}</button>
+      </h3>
+      <div class="grid" role="grid" [attr.aria-label]="month.name + ' ' + year()">
+        <div class="row" role="row">
+          @for (weekday of weekdays(); track $index) {
+            <div role="columnheader" aria-hidden="true">{{ weekday }}</div>
+          }
+        </div>
+        @for (week of month.weeks; track week[0].date) {
+          <div class="row" role="row">
+            @for (cell of week; track cell.date) {
+              <div role="gridcell">
+                @if (cell.inside) {
+                  <button
+                    type="button"
+                    class="day"
+                    [class.today]="cell.today"
+                    [class.selected]="cell.selected"
+                    [class.holiday]="cell.holiday !== null"
+                    [attr.data-date]="cell.date"
+                    [attr.tabindex]="cell.tabbable ? 0 : -1"
+                    [attr.title]="cell.holiday"
+                    [attr.aria-label]="cell.label + (cell.holiday !== null ? ', ' + cell.holiday : '')"
+                    [attr.aria-current]="cell.today ? 'date' : null"
+                    (click)="pickDay.emit(cell.date)"
+                    (keydown)="onKeydown($event, cell.date)"
+                  >
+                    {{ cell.day }}
+                  </button>
+                }
+              </div>
+            }
+          </div>
+        }
+      </div>
+    </section>
+  }
+</div>

@@ -1,0 +1,15 @@
+<fc-dialog [heading]="'MEDIA.SUMMARY.TITLE' | t" [open]="open()" (openChange)="open.set($event)">
+  <p>{{ 'MEDIA.SUMMARY.TRASHED' | t: { count: trashed() } }}</p>
+  @if (skipped() > 0) {
+    <p>{{ 'MEDIA.SUMMARY.SKIPPED' | t: { count: skipped() } }}</p>
+    <ul class="reasons">
+      @for (group of groups(); track group.issue) {
+        <li>
+          <strong>{{ group.reason }}</strong>
+          <span class="names">{{ group.names.join(', ') }}</span>
+        </li>
+      }
+    </ul>
+  }
+  <button fcDialogActions fc-button (click)="open.set(false)">{{ 'COMMON.CLOSE' | t }}</button>
+</fc-dialog>

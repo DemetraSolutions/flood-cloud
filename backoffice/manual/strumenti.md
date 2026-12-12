@@ -2,7 +2,7 @@
 id: strumenti
 title: Strumenti
 order: 60
-entries: [new-customer, activations, activations-invoices, activations-detail, diagnostics, error-documents, deferred-invoices, tobaccos, e-invoicing, catalog-import-export, contacts-import-export, cards-import-export, tobacco-sync, email-templates, email-templates-new, dealers]
+entries: [new-customer, activations, activations-invoices, activations-detail, activations-stats, diagnostics, error-documents, deferred-invoices, tobaccos, e-invoicing, catalog-import-export, contacts-import-export, cards-import-export, tobacco-sync, email-templates, email-templates-new, dealers]
 ---
 
 Il menu **Strumenti** raccoglie funzioni di servizio che non fanno parte della gestione quotidiana. Vedi nel menu solo gli strumenti che il tuo profilo può usare; in questo capitolo trovi solo quelli.
@@ -15,9 +15,9 @@ Ogni strumento ha il suo capitolo, qui sotto.
 Apre un nuovo cliente con gruppo, super amministratore, azienda e punto vendita in un solo passaggio. Vedi [Nuovo cliente](manual:strumenti-nuovo-cliente).
 
 ## Attivazioni
-<!-- entries: activations, activations-invoices, activations-detail -->
+<!-- entries: activations, activations-invoices, activations-detail, activations-stats -->
 
-Mostra quanto va fatturato ai rivenditori per le attivazioni e i rinnovi. Vedi [Attivazioni](manual:strumenti-attivazioni).
+Mostra quanto va fatturato ai rivenditori per le attivazioni e i rinnovi, con le statistiche del parco. Vedi [Attivazioni](manual:strumenti-attivazioni).
 
 ## Diagnostica
 <!-- entries: diagnostics -->

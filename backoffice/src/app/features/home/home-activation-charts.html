@@ -1,0 +1,81 @@
+<div class="charts">
+  <section class="block" aria-labelledby="home-chart-daily">
+    <h3 id="home-chart-daily">{{ 'HOME.ACTIVATIONS.DAILY' | t }}</h3>
+    <p class="note">{{ 'HOME.ACTIVATIONS.DAILY_NOTE' | t }}</p>
+    <fc-chart
+      kind="line"
+      height="16rem"
+      [categories]="daily().categories"
+      [series]="daily().series"
+      [label]="'HOME.ACTIVATIONS.DAILY' | t"
+      [wholeNumbers]="true"
+      [format]="countFormat"
+    />
+  </section>
+
+  <section class="block" aria-labelledby="home-chart-monthly">
+    <div class="block-head">
+      <h3 id="home-chart-monthly">{{ 'HOME.ACTIVATIONS.MONTHLY' | t }}</h3>
+      <div class="switch" role="group" [attr.aria-label]="'HOME.ACTIVATIONS.MEASURE' | t">
+        <button
+          fc-button
+          type="button"
+          class="compact"
+          [variant]="measure() === 'count' ? 'primary' : 'secondary'"
+          [attr.aria-pressed]="measure() === 'count'"
+          (click)="choose('count')"
+        >
+          {{ 'HOME.ACTIVATIONS.MEASURE_COUNT' | t }}
+        </button>
+        <button
+          fc-button
+          type="button"
+          class="compact"
+          [variant]="measure() === 'fee' ? 'primary' : 'secondary'"
+          [attr.aria-pressed]="measure() === 'fee'"
+          (click)="choose('fee')"
+        >
+          {{ 'HOME.ACTIVATIONS.MEASURE_FEE' | t }}
+        </button>
+      </div>
+    </div>
+    <p class="note">{{ 'HOME.ACTIVATIONS.MONTHLY_NOTE' | t }}</p>
+    <fc-chart
+      kind="bar"
+      height="16rem"
+      [categories]="monthly().categories"
+      [series]="monthly().series"
+      [label]="monthlyLabel()"
+      [wholeNumbers]="measure() === 'count'"
+      [format]="monthlyFormat()"
+    />
+  </section>
+
+  <section class="block" aria-labelledby="home-chart-plans">
+    <h3 id="home-chart-plans">{{ 'HOME.ACTIVATIONS.PLANS' | t: { year: year() } }}</h3>
+    <p class="note">{{ 'HOME.ACTIVATIONS.PLANS_NOTE' | t }}</p>
+    <fc-chart
+      kind="bar-horizontal"
+      [categories]="plans().categories"
+      [series]="plans().series"
+      [label]="'HOME.ACTIVATIONS.PLANS' | t: { year: year() }"
+      [wholeNumbers]="true"
+      [format]="countFormat"
+    />
+  </section>
+
+  @if (overview().byDealer) {
+    <section class="block" aria-labelledby="home-chart-dealers">
+      <h3 id="home-chart-dealers">{{ 'HOME.ACTIVATIONS.DEALERS' | t: { year: year() } }}</h3>
+      <p class="note">{{ 'HOME.ACTIVATIONS.DEALERS_NOTE' | t }}</p>
+      <fc-chart
+        kind="bar-horizontal"
+        [categories]="dealers().categories"
+        [series]="dealers().series"
+        [label]="'HOME.ACTIVATIONS.DEALERS' | t: { year: year() }"
+        [wholeNumbers]="true"
+        [format]="countFormat"
+      />
+    </section>
+  }
+</div>

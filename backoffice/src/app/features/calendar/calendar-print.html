@@ -1,0 +1,57 @@
+<div class="actions no-print">
+  @if (sheet(); as shown) {
+    <a fc-button variant="secondary" [routerLink]="backRoute()" [queryParams]="shown.calendarQuery">
+      {{ 'CALENDAR.PRINT.BACK' | t }}
+    </a>
+  } @else {
+    <a fc-button variant="secondary" [routerLink]="backRoute()">{{ 'CALENDAR.PRINT.BACK' | t }}</a>
+  }
+  <button fc-button type="button" [disabled]="sheet() === null" (click)="print()">
+    {{ 'CALENDAR.PRINT.PRINT' | t }}
+  </button>
+</div>
+
+@if (failure(); as error) {
+  <fc-error-state
+    [title]="'CALENDAR.PRINT.LOAD_ERROR' | t"
+    [message]="message()"
+    [requestId]="error.requestId"
+    (retry)="reload()"
+  />
+} @else if (sheet(); as shown) {
+  <article class="sheet">
+    <h1>{{ shown.event.title }}</h1>
+    <h2>{{ shown.start }}</h2>
+    @if (shown.event.customer; as customer) {
+      <p class="customer">
+        <strong>{{ shown.customer }}</strong>
+        @if (customer.telephone) {
+          <br />{{ customer.telephone }}
+        }
+        @if (customer.email) {
+          <br />{{ customer.email }}
+        }
+      </p>
+    }
+    @if (shown.event.paid) {
+      <p class="paid">{{ 'CALENDAR.PRINT.PAID' | t }}</p>
+    }
+    @if (shown.event.description !== '') {
+      <p class="description">{{ shown.event.description }}</p>
+    }
+    @if (shown.services.length > 0) {
+      <ul>
+        @for (service of shown.services; track $index) {
+          <li>
+            <strong>{{ service.name }}</strong>
+            @if (service.staff !== null) {
+              <span>{{ ' - ' + service.staff }}</span>
+            }
+          </li>
+        }
+      </ul>
+    }
+  </article>
+} @else {
+  <p role="status">{{ 'COMMON.LOADING' | t }}</p>
+}

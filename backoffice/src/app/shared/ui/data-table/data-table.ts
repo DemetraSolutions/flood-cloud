@@ -52,7 +52,7 @@ export class DataTable<T> {
 
   protected ariaSort(column: TableColumn<T>): 'ascending' | 'descending' | null {
     const sort = this.sort();
-    if (sort?.key !== column.key) {
+    if (sort?.key !== (column.sortKey ?? column.key)) {
       return null;
     }
     return sort.direction === 'asc' ? 'ascending' : 'descending';
@@ -68,6 +68,6 @@ export class DataTable<T> {
 
   protected toggleSort(column: TableColumn<T>): void {
     const direction = this.ariaSort(column) === 'ascending' ? 'desc' : 'asc';
-    this.sortChange.emit({ key: column.key, direction });
+    this.sortChange.emit({ key: column.sortKey ?? column.key, direction });
   }
 }

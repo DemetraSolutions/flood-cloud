@@ -70,4 +70,13 @@ describe('DocumentEditorApi', () => {
     second.flush({ data: [], page: { limit: 15, next: null } });
     expect(await all).toEqual([]);
   });
+
+  it('reads the ratio of conversion of a product, or none', async () => {
+    for (const [stored, expected] of [[4, 4], [0, null], [null, null], [undefined, null]] as const) {
+      const done = api.conversionRatio(GROUP, 'p/1');
+      await settle();
+      backend().expectOne(`${API}/v1/groups/${GROUP}/products/p%2F1`).flush({ data: stored === undefined ? {} : { conversionRatio: stored } });
+      expect(await done).toBe(expected);
+    }
+  });
 });

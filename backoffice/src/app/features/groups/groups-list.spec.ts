@@ -6,9 +6,21 @@ import { API, backend, errorBody, provideApiTesting, settle } from '../../../tes
 import { fakeDealer } from '../../../testing/dealers';
 import { emulateNativeDialog } from '../../../testing/dialog';
 import { fakeGroupListItem } from '../../../testing/groups';
+import {
+  dialogButton,
+  dialogText,
+  manyIds,
+  pageButton,
+  rowBoxes,
+  selectAllBox,
+  selectedText,
+  setChecked,
+  toastMessages,
+} from '../../../testing/bulk-page';
 import { signIn } from '../../../testing/session';
 import { AppConfig } from '../../core/config/app-config';
 import { GroupContext } from '../../core/groups/group-context';
+import { formatDate } from '../../core/i18n/format';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { Profile } from '../../core/session/session.types';
 import { ToastService } from '../../shared/ui/toast/toast.service';
@@ -21,6 +33,9 @@ const DEALER = fakeDealer({ id: '665f1c2e9b1d4a0012ab34d1', businessName: 'Deale
 const ONE = fakeGroupListItem({
   dealerId: DEALER.id,
   demo: true,
+  createdAt: '2024-05-06T10:00:00.000Z',
+  plan: 'advanced',
+  expirationDate: '2030-01-01T10:30:00.000Z',
   counts: {
     companies: { active: 2, trashed: 1 },
     places: { active: 5, trashed: 0 },
@@ -33,9 +48,15 @@ const TWO = fakeGroupListItem({
   status: 'suspended',
   trashed: true,
   dealerId: '665f1c2e9b1d4a0012ab34ff',
+  createdAt: null,
+  plan: 'legacy-plan',
+  expirationDate: null,
 });
 const THREE = fakeGroupListItem({ id: '665f1c2e9b1d4a0012ab34a3', name: 'Orfano' });
 const PSA_PERMISSIONS = ['groups:read', 'groups:suspend', 'groups:trash', 'dealers:read'];
+
+/** A date as the list shows it. */
+const day = (value: string) => formatDate(value, TestBed.inject(I18nService).locale());
 
 const page = <T>(data: T[], next: string | null = null) => ({ data, page: { limit: 25, next } });
 
@@ -152,20 +173,45 @@ describe('GroupsList', () => {
       await flushDealers();
       await flush([ONE, TWO, THREE]);
       expect(cells(0)).toEqual([
+        '',
         'Gruppo Esempio',
         'Dealer Nord Srl',
         '2GROUPS.COUNT.TRASHED {"count":1}',
         '5',
         '12GROUPS.COUNT.TRASHED {"count":3}',
+        day('2024-05-06T10:00:00.000Z'),
+        'PLACES.PLAN.ADVANCED',
+        day('2030-01-01T10:30:00.000Z'),
         'GROUPS.STATUS.ACTIVE',
         'GROUPS.DEMO',
         '',
       ]);
-      expect(cells(1)[0]).toBe('Zeta');
-      expect(cells(1).slice(5)).toEqual(['GROUPS.STATUS.SUSPENDED', '', 'GROUPS.TRASHED']);
-      expect(cells(1)[1]).not.toBe('');
-      expect(cells(1)[1]).not.toBe('Dealer Nord Srl');
-      expect(cells(2)).toEqual(['Orfano', '', '0', '0', '0', 'GROUPS.STATUS.ACTIVE', '', '']);
+      expect(cells(1)[1]).toBe('Zeta');
+      // A historical plan is shown as stored, a missing date as an empty cell.
+      expect(cells(1).slice(6)).toEqual([
+        '',
+        'legacy-plan',
+        '',
+        'GROUPS.STATUS.SUSPENDED',
+        '',
+        'GROUPS.TRASHED',
+      ]);
+      expect(cells(1)[2]).not.toBe('');
+      expect(cells(1)[2]).not.toBe('Dealer Nord Srl');
+      expect(cells(2)).toEqual([
+        '',
+        'Orfano',
+        '',
+        '0',
+        '0',
+        '0',
+        '',
+        '',
+        '',
+        'GROUPS.STATUS.ACTIVE',
+        '',
+        '',
+      ]);
       expect(root.querySelector('tbody a')?.getAttribute('href')).toBe(
         `/groups/${ONE.id}/settings`,
       );
@@ -296,12 +342,18 @@ describe('GroupsList', () => {
         '2GROUPS.COUNT.TRASHED {"count":1}',
         '5',
         '12GROUPS.COUNT.TRASHED {"count":3}',
+        day('2024-05-06T10:00:00.000Z'),
+        'PLACES.PLAN.ADVANCED',
+        day('2030-01-01T10:30:00.000Z'),
         'GROUPS.STATUS.ACTIVE',
         'GROUPS.DEMO',
       ]);
       expect(root.querySelector('fc-checkbox')).toBeNull();
       expect(root.querySelectorAll('form fc-select')).toHaveLength(1);
-      expect(root.querySelectorAll('thead th')).toHaveLength(7);
+      expect(root.querySelectorAll('thead th')).toHaveLength(10);
+      // A dealer cannot trash: no selection and no bar.
+      expect(rowBoxes(root)).toHaveLength(0);
+      expect(selectAllBox(root)).toBeNull();
     });
 
     it('offers only the action to open the record', async () => {
@@ -399,6 +451,149 @@ describe('GroupsList', () => {
     ]);
     await view();
     expect(root.querySelector('fc-error-state')?.textContent).toContain('ERRORS.GENERIC.MESSAGE');
+  });
+
+  it.each([
+    ['GROUPS.COLUMN.CREATED', 'createdAt'],
+    ['GROUPS.COLUMN.PLAN', 'plan'],
+    ['GROUPS.COLUMN.EXPIRATION', 'expirationDate'],
+  ])('sorts by the column %s, descending on the second click, from the first page', async (header, sort) => {
+    const { flush, flushDealers, root, view, search } = await render('/groups/list?cursor=c0');
+    await flushDealers();
+    await flush([ONE]);
+    const button = () =>
+      [...root.querySelectorAll<HTMLButtonElement>('th button.sort')].find((b) =>
+        b.textContent?.includes(header),
+      )!;
+    button().click();
+    await view();
+    expect(search().get('sort')).toBe(sort);
+    expect(search().has('cursor')).toBe(false);
+    expect(params(await flush([ONE]))['sort']).toBe(sort);
+    button().click();
+    await view();
+    expect(search().get('sort')).toBe(`-${sort}`);
+    expect(params(await flush([ONE]))['sort']).toBe(`-${sort}`);
+  });
+
+  it.each(['name', '-name', 'createdAt', '-plan', 'expirationDate'])(
+    'accepts the sort %s from the URL',
+    async (sort) => {
+      const { request, flushDealers } = await render(`/groups/list?sort=${sort}`);
+      await flushDealers();
+      expect(params(request())['sort']).toBe(sort);
+    },
+  );
+
+  it('shows a plan stored as an empty string as an empty cell', async () => {
+    const { flush, flushDealers, cells } = await render();
+    await flushDealers();
+    await flush([fakeGroupListItem({ plan: '' })]);
+    expect(cells(0)[7]).toBe('');
+  });
+
+  describe('bulk trash', () => {
+    const TRASH = `${LIST}/trash`;
+    const GROUP_2 = fakeGroupListItem({ id: '665f1c2e9b1d4a0012ab34a4', name: 'Secondo' });
+
+    it('offers a box per active group, none on a group in the trash, and select all', async () => {
+      const { flush, flushDealers, root, view } = await render();
+      await flushDealers();
+      await flush([ONE, TWO, GROUP_2]);
+      expect(rowBoxes(root)).toHaveLength(2);
+      expect(selectedText(root)).toBeUndefined();
+      expect(pageButton(root, 'GROUPS.BULK.TRASH.LABEL')).toBeUndefined();
+      setChecked(rowBoxes(root)[0]);
+      await view();
+      expect(selectedText(root)).toBe('BULK.SELECTED {"count":1}');
+      expect(rowBoxes(root)[0].getAttribute('aria-label')).toBe(
+        'GROUPS.SELECT_ROW {"name":"Gruppo Esempio"}',
+      );
+      setChecked(rowBoxes(root)[0], false);
+      await view();
+      expect(selectedText(root)).toBeUndefined();
+      setChecked(selectAllBox(root)!);
+      await view();
+      expect(rowBoxes(root).map((box) => box.checked)).toEqual([true, true]);
+      setChecked(selectAllBox(root)!, false);
+      await view();
+      expect(rowBoxes(root).map((box) => box.checked)).toEqual([false, false]);
+    });
+
+    it('offers no selection without the permission to trash', async () => {
+      const { flush, flushDealers, root } = await render('/groups/list', {
+        permissions: ['groups:read', 'groups:suspend'],
+      });
+      await flushDealers();
+      await flush([ONE]);
+      expect(rowBoxes(root)).toHaveLength(0);
+      expect(selectAllBox(root)).toBeNull();
+    });
+
+    it('offers no selection on the trash', async () => {
+      const { flush, flushDealers, root } = await render('/groups/list?trashed=true');
+      await flushDealers();
+      await flush([TWO]);
+      expect(rowBoxes(root)).toHaveLength(0);
+      expect(selectAllBox(root)).toBeNull();
+    });
+
+    it('confirms, trashes the selected groups, summarises what it skipped and reloads', async () => {
+      const { flush, flushDealers, root, view } = await render();
+      await flushDealers();
+      await flush([ONE, GROUP_2]);
+      setChecked(selectAllBox(root)!);
+      await view();
+      pageButton(root, 'GROUPS.BULK.TRASH.LABEL')!.click();
+      await view();
+      expect(dialogText(root)).toContain('GROUPS.BULK.TRASH.CONFIRM {"count":2}');
+      expect(dialogText(root)).toContain('GROUPS.BULK.TRASH.NOTE');
+      dialogButton(root, 'GROUPS.BULK.TRASH.LABEL')!.click();
+      await settle();
+      const post = backend().expectOne(TRASH);
+      expect(post.request.method).toBe('POST');
+      expect(post.request.body).toEqual({ ids: [ONE.id, GROUP_2.id] });
+      post.flush({
+        data: {
+          results: [
+            { id: ONE.id, outcome: 'trashed' },
+            { id: GROUP_2.id, outcome: 'skipped', issue: 'alreadyTrashed' },
+          ],
+        },
+      });
+      await view();
+      expect(dialogText(root)).toContain('BULK.SUMMARY.SKIPPED {"count":1}');
+      expect(dialogText(root)).toContain('BULK.ISSUE.ALREADY_TRASHED');
+      expect(dialogText(root)).toContain('Secondo');
+      await flush([GROUP_2]);
+      expect(selectedText(root)).toBeUndefined();
+      expect(rowBoxes(root).map((box) => box.checked)).toEqual([false]);
+    });
+
+    it('shows a toast when everything was trashed, and sends the selection in blocks of 100', async () => {
+      const ids = manyIds(101);
+      const many = ids.map((id, index) => fakeGroupListItem({ id, name: `Group ${index}` }));
+      const { flush, flushDealers, root, view } = await render();
+      await flushDealers();
+      await flush(many);
+      setChecked(selectAllBox(root)!);
+      await view();
+      pageButton(root, 'GROUPS.BULK.TRASH.LABEL')!.click();
+      await view();
+      expect(dialogText(root)).toContain('BULK.BLOCKS {"count":101,"blocks":2,"limit":100}');
+      dialogButton(root, 'GROUPS.BULK.TRASH.LABEL')!.click();
+      await settle();
+      const first = backend().expectOne(TRASH);
+      expect(first.request.body.ids).toEqual(ids.slice(0, 100));
+      first.flush({ data: { results: ids.slice(0, 100).map((id) => ({ id, outcome: 'trashed' })) } });
+      await settle();
+      const second = backend().expectOne(TRASH);
+      expect(second.request.body.ids).toEqual(ids.slice(100));
+      second.flush({ data: { results: [{ id: ids[100], outcome: 'trashed' }] } });
+      await view();
+      expect(toastMessages()).toEqual(['GROUPS.BULK.TRASH.DONE {"count":101}']);
+      await flush([]);
+    });
   });
 
   describe('row actions', () => {

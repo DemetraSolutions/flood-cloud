@@ -129,8 +129,8 @@ export const QUICK_HELP: Readonly<Record<string, QuickHelp>> = {
   'documents-passive-invoices': quickHelp('documents-passive-invoices', 4, {
     chapter: 'documenti-fatture-passive',
   }),
-  'documents-receipts': quickHelp('documents-receipts', 3, { chapter: 'documenti-scontrini-addebiti' }),
-  'documents-charges': quickHelp('documents-charges', 3, { chapter: 'documenti-scontrini-addebiti' }),
+  'documents-receipts': quickHelp('documents-receipts', 4, { chapter: 'documenti-scontrini-addebiti' }),
+  'documents-charges': quickHelp('documents-charges', 4, { chapter: 'documenti-scontrini-addebiti' }),
   'documents-closures': quickHelp('documents-closures', 3, { chapter: 'documenti-chiusure-turni-ticket', section: 'le-chiusure' }),
   'documents-shifts': quickHelp('documents-shifts', 3, { chapter: 'documenti-chiusure-turni-ticket', section: 'i-turni-di-cassa' }),
   'documents-workshifts': quickHelp('documents-workshifts', 3, { chapter: 'documenti-chiusure-turni-ticket', section: 'i-turni-di-lavoro' }),
@@ -139,6 +139,7 @@ export const QUICK_HELP: Readonly<Record<string, QuickHelp>> = {
   'rooms-log': quickHelp('rooms-log', 4, { chapter: 'registro-sale' }),
   'integration-orders': quickHelp('integration-orders', 4, { chapter: 'ordini-integrazioni' }),
   'table-reservations': quickHelp('table-reservations', 4, { chapter: 'prenotazioni-tavoli' }),
+  calendar: quickHelp('calendar', 4, { chapter: 'calendario' }),
   'catalog-import-export': quickHelp('catalog-import-export', 4, {
     chapter: 'strumenti-importazione-esportazione',
     section: 'catalogo-prodotti',
@@ -160,6 +161,16 @@ export const QUICK_HELP: Readonly<Record<string, QuickHelp>> = {
     chapter: 'cestino',
     section: 'aprire-il-cestino-e-cercare-un-elemento',
   }),
+  media: quickHelp('media', 4, { chapter: 'media' }),
+  'activations-stats': quickHelp('activations-stats', 4, {
+    chapter: 'strumenti-attivazioni',
+    section: 'statistiche-attivazioni',
+  }),
+  flite: quickHelp('flite', 3, { chapter: 'flite' }),
+  'flite-new': quickHelp('flite-new', 3, {
+    chapter: 'flite',
+    section: 'creare-un-account-flite',
+  }),
   'place-tab-devices': quickHelp('place-tab-devices', 3, {
     chapter: 'punti-vendita-schede',
     section: 'configurare-i-dispositivi',
@@ -167,6 +178,17 @@ export const QUICK_HELP: Readonly<Record<string, QuickHelp>> = {
   'place-tab-storages': quickHelp('place-tab-storages', 3, {
     chapter: 'punti-vendita-schede',
     section: 'gestire-i-depositi',
+  }),  'products-print-barcode': quickHelp('products-print-barcode', 4, {
+    chapter: 'catalogo-scheda-prodotto',
+    section: 'stampare-i-codici-a-barre',
+  }),
+  'users-print-code': quickHelp('users-print-code', 3, {
+    chapter: 'utenti',
+    section: 'stampare-il-codice-a-barre-di-un-utente',
+  }),
+  'home-activations-overview': quickHelp('home-activations-overview', 4, {
+    chapter: 'home',
+    section: 'leggere-l-andamento-delle-attivazioni',
   }),
 };
 
@@ -199,9 +221,17 @@ export const REQUIRES_QUICK_HELP: ReadonlySet<string> = new Set([
   'deferred-invoices',
   'tobacco-sync',
   'trash',
+  'media',
+  'activations-stats',
+  'flite',
+  'flite-new',
+  'calendar',
   'place-tab-devices',
   'place-tab-storages',
   'warehouse-inventories',
   'warehouse-reorder',
   'warehouse-tools',
+  'products-print-barcode',
+  'users-print-code',
+  'home-activations-overview',
 ]);

@@ -6,6 +6,7 @@ import {
   firstDuplicate,
   instantOf,
   lineValue,
+  lineValueWithTax,
   LineModel,
   mergeLines,
   optionalIssue,
@@ -55,9 +56,17 @@ describe('prices and totals', () => {
     expect(lineValue(line(1, { quantity: '3', price: '' }))).toBeNull();
   });
 
+  it('adds the tax to the value of a line, none meaning no tax', () => {
+    expect(lineValueWithTax(line(1, { quantity: '2', price: '10', tax: '22' }))).toBeCloseTo(24.4);
+    expect(lineValueWithTax(line(1, { quantity: '2', price: '10' }))).toBe(20);
+    expect(lineValueWithTax(line(1, { quantity: '', price: '10' }))).toBeNull();
+    expect(lineValueWithTax(line(1, { quantity: '2', price: '' }))).toBeNull();
+    expect(totals([line(1, { quantity: '2', price: '10', tax: '22' })]).valueWithTax).toBe(24.4);
+  });
+
   it('totals the quantities and the values', () => {
-    expect(totals([line(1, { quantity: '1', price: '2' }), line(2, { quantity: '2' }), line(3)])).toEqual({ quantity: 3, value: 2 });
-    expect(totals([])).toEqual({ quantity: 0, value: 0 });
+    expect(totals([line(1, { quantity: '1', price: '2' }), line(2, { quantity: '2' }), line(3)])).toEqual({ quantity: 3, value: 2, valueWithTax: 2 });
+    expect(totals([])).toEqual({ quantity: 0, value: 0, valueWithTax: 0 });
   });
 });
 

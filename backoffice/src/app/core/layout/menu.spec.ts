@@ -96,6 +96,7 @@ describe('visibleMenu', () => {
       'rooms-log',
       'integration-orders',
       'table-reservations',
+      'calendar',
       'crm',
       'promotions',
       'tools',
@@ -279,6 +280,24 @@ describe('visibleMenu', () => {
     expect(GROUP_TARGETS.has('table-reservations')).toBe(true);
   });
 
+  it('shows the calendar only with calendar:read, the appointments feature and a working group', () => {
+    const idsFor = (
+      can: (p: string) => boolean,
+      feature: (f: string) => boolean,
+      hasGroup: boolean,
+    ) => ids(visibleMenu(MENU, can, feature, undefined, hasGroup));
+    expect(MENU.find((i) => i.id === 'calendar')).toMatchObject({
+      groupPath: 'calendar',
+      permission: 'calendar:read',
+      feature: 'appointments',
+    });
+    expect(idsFor((p) => p === 'calendar:read', allowAll, true)).toContain('calendar');
+    expect(idsFor((p) => p !== 'calendar:read', allowAll, true)).not.toContain('calendar');
+    expect(idsFor(allowAll, (f) => f !== 'appointments', true)).not.toContain('calendar');
+    expect(idsFor(allowAll, allowAll, false)).not.toContain('calendar');
+    expect(GROUP_TARGETS.has('calendar')).toBe(true);
+  });
+
   it('shows the statistics only with stats:read and a working group, with a child per page', () => {
     const stats = MENU.find((i) => i.id === 'stats')!;
     expect(stats).toMatchObject({
@@ -392,6 +411,7 @@ describe('visibleMenu', () => {
       'product-departments',
       'product-brands',
       'product-attribute-groups',
+      'media',
     ]);
   });
 
@@ -465,6 +485,7 @@ describe('visibleMenu', () => {
       'product-departments',
       'product-brands',
       'product-attribute-groups',
+      'media',
     ]);
     expect(productChildren(allowAll, (f) => f !== 'cash')).toEqual([
       'product-favorites',
@@ -475,6 +496,7 @@ describe('visibleMenu', () => {
       'product-categories',
       'product-brands',
       'product-attribute-groups',
+      'media',
     ]);
     expect(productChildren((p) => p === 'places:read', allowAll)).toBeUndefined();
     expect(
@@ -497,6 +519,7 @@ describe('visibleMenu', () => {
       { id: 'product-departments', groupPath: 'product-departments', feature: 'cash' },
       { id: 'product-brands', groupPath: 'product-brands' },
       { id: 'product-attribute-groups', groupPath: 'product-attribute-groups' },
+      { id: 'media', groupPath: 'media' },
     ]);
   });
 
@@ -760,6 +783,17 @@ describe('visibleMenu', () => {
     });
   });
 
+  it('shows "Account fLite" to platform administrators and dealers that read the accounts', () => {
+    const top = (role: Role | undefined, permission: string) =>
+      visibleMenu(MENU, (p) => p === permission, allowAll, role).map((i) => i.id);
+    expect(top('PSA', 'flite:read')).toContain('flite');
+    expect(top('D', 'flite:read')).toContain('flite');
+    expect(top('PSA', 'dealers:read')).not.toContain('flite');
+    for (const role of ['SA', 'CA', 'PA', 'E', undefined] as const) {
+      expect(top(role, 'flite:read')).not.toContain('flite');
+    }
+  });
+
   it('shows "Attivazioni" before "Strumenti" to platform administrators and dealers, and "Listino" under Strumenti to platform administrators only', () => {
     const top = (role: Role | undefined, permission: string) =>
       visibleMenu(MENU, (p) => p === permission, allowAll, role).map((i) => i.id);
@@ -767,18 +801,27 @@ describe('visibleMenu', () => {
       visibleMenu(MENU, (p) => p === permission, allowAll, role)
         .find((i) => i.id === 'tools')
         ?.children?.map((i) => i.id);
-    expect(top('PSA', 'activations:read')).toEqual(['home', 'activations', 'releases', 'manual']);
-    expect(top('D', 'activations:read')).toEqual(['home', 'activations', 'releases', 'manual']);
+    const both = ['home', 'activations', 'activations-stats', 'releases', 'manual'];
+    expect(top('PSA', 'activations:read')).toEqual(both);
+    expect(top('D', 'activations:read')).toEqual(both);
     for (const role of ['SA', 'CA', 'PA', 'E', undefined] as const) {
       expect(top(role, 'activations:read')).not.toContain('activations');
+      expect(top(role, 'activations:read')).not.toContain('activations-stats');
     }
     expect(children('PSA', 'activations:read')).toBeUndefined();
     expect(children('PSA', 'activations:manage')).toBeUndefined();
     const order = MENU.map((i) => i.id);
-    expect(order.indexOf('activations')).toBe(order.indexOf('tools') - 1);
+    expect(order.indexOf('activations')).toBe(order.indexOf('tools') - 2);
+    expect(order.indexOf('activations-stats')).toBe(order.indexOf('tools') - 1);
     expect(MENU.find((i) => i.id === 'activations')).toMatchObject({
       route: '/activations',
       labelKey: 'MENU.ACTIVATIONS',
+      permission: 'activations:read',
+      roles: ['PSA', 'D'],
+    });
+    expect(MENU.find((i) => i.id === 'activations-stats')).toMatchObject({
+      route: '/activations/stats',
+      labelKey: 'MENU.ACTIVATIONS_STATS',
       permission: 'activations:read',
       roles: ['PSA', 'D'],
     });
@@ -997,6 +1040,7 @@ describe('visibleMenu', () => {
       'rooms-log',
       'integration-orders',
       'table-reservations',
+      'calendar',
       'crm',
       'promotions',
     ];

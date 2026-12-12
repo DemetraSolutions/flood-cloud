@@ -63,6 +63,8 @@ export class Chart {
   readonly label = input.required<string>();
   /** Stacks the series of a line or bar chart. */
   readonly stacked = input(false);
+  /** The values are counts: the value axis has no tick between two whole numbers. */
+  readonly wholeNumbers = input(false);
   /** Formats a value for axes, tooltips and the data table. */
   readonly format = input<(value: number) => string>((value) => String(value));
   /** Reference lines across the drawing (thresholds, medians); they are not in the data table. */
@@ -139,6 +141,7 @@ export class Chart {
         kind: this.kind(),
         data: { categories: this.categories(), series: this.series() },
         stacked: this.stacked(),
+        wholeNumbers: this.wholeNumbers(),
         format: this.format(),
         guides: this.guides(),
         ...(this.titles() === null ? {} : { titles: this.titles()! }),

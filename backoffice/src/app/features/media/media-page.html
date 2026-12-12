@@ -1,0 +1,136 @@
+<fc-page-header [heading]="'MEDIA.TITLE' | t" helpId="media">
+  @if (canWrite()) {
+    <button fcPageActions fc-button (click)="uploadOpen.set(true)">{{ 'MEDIA.UPLOAD.OPEN' | t }}</button>
+  }
+</fc-page-header>
+<p class="hint">{{ 'MEDIA.HINT' | t }}</p>
+
+<form class="filters" role="search" novalidate (submit)="$event.preventDefault()">
+  <fc-text-field
+    type="search"
+    [label]="'MEDIA.SEARCH' | t"
+    [hint]="'MEDIA.SEARCH_HINT' | t"
+    [value]="searchText()"
+    (valueChange)="onSearch($event)"
+  />
+  <fc-select
+    [label]="'MEDIA.FILTER.SORT' | t"
+    [options]="sortOptions()"
+    [value]="sortValue()"
+    (valueChange)="onSort($event)"
+  />
+  @if (showCompanyFilter()) {
+    <fc-select
+      [label]="'MEDIA.FILTER.COMPANY' | t"
+      [placeholder]="'MEDIA.FILTER.ALL_COMPANIES' | t"
+      [options]="companies.options()"
+      [value]="companyFilter()"
+      (valueChange)="onCompany($event)"
+    />
+  }
+  <fc-select
+    [label]="'MEDIA.FILTER.VIEW' | t"
+    [options]="viewOptions()"
+    [value]="inTrash() ? 'trash' : 'active'"
+    (valueChange)="onView($event)"
+  />
+</form>
+
+@if (inTrash()) {
+  <p class="hint">{{ 'MEDIA.TRASH_HINT' | t }}</p>
+}
+
+@if (images.error()) {
+  <fc-error-state
+    [title]="'MEDIA.LOAD_ERROR' | t"
+    [message]="errorMessage()"
+    [requestId]="loadError()?.requestId ?? null"
+    (retry)="images.reload()"
+  />
+} @else {
+  @if (canWrite() && selectable().length > 0) {
+    <div class="bulk">
+      <fc-checkbox
+        [label]="'MEDIA.SELECT_ALL' | t"
+        [checked]="allSelected()"
+        (checkedChange)="toggleAll($event)"
+      />
+      @if (selectedRows().length > 0) {
+        <span role="status">{{ 'MEDIA.SELECTED' | t: { count: selectedRows().length } }}</span>
+        <button fc-button variant="secondary" [loading]="busy()" (click)="trashSelected()">
+          {{ 'MEDIA.TRASH' | t }}
+        </button>
+      }
+    </div>
+  }
+
+  @if (images.isLoading() && rows().length === 0) {
+    <fc-skeleton [lines]="6" />
+  } @else if (rows().length === 0) {
+    <fc-empty-state
+      [title]="(filtered() ? 'MEDIA.EMPTY_FILTERED' : 'MEDIA.EMPTY') | t"
+      [message]="(filtered() ? 'MEDIA.EMPTY_FILTERED_MESSAGE' : 'MEDIA.EMPTY_MESSAGE') | t"
+    />
+  } @else {
+    <ul class="grid" [attr.aria-busy]="images.isLoading()" [attr.aria-label]="'MEDIA.TITLE' | t">
+      @for (image of rows(); track image.id) {
+        <li class="card">
+          @if (canSelect(image)) {
+            <input
+              class="pick"
+              type="checkbox"
+              [checked]="isSelected(image)"
+              [attr.aria-label]="selectLabel(image)"
+              (change)="toggle(image, $any($event.target).checked)"
+            />
+          }
+          <a class="thumb" [routerLink]="imageRoute(image)" [attr.aria-label]="image.name">
+            @if (image.urls) {
+              <img [src]="image.urls.s" alt="" loading="lazy" />
+            } @else {
+              <span class="no-preview">{{ 'COMPANIES.MEDIA.NO_PREVIEW' | t }}</span>
+            }
+          </a>
+          <a class="name" [routerLink]="imageRoute(image)">{{ image.name }}</a>
+          <span class="meta">{{ createdOn(image) }}</span>
+          <span class="meta">{{ companyName(image) }}</span>
+          <span class="badges">
+            @if (image.trashed) {
+              <fc-status-badge tone="warning">{{ trashedOn(image) }}</fc-status-badge>
+            }
+            @if (!image.editable) {
+              <fc-status-badge>{{ 'MEDIA.READ_ONLY' | t }}</fc-status-badge>
+            }
+          </span>
+        </li>
+      }
+    </ul>
+  }
+
+  <fc-cursor-paginator
+    [limit]="pageSize()"
+    [limits]="pageSizes"
+    [nextCursor]="nextCursor()"
+    [hasPrevious]="listNav.hasPrevious()"
+    [loading]="images.isLoading()"
+    (previousPage)="listNav.previous()"
+    (nextPage)="listNav.next($event)"
+    (limitChange)="onLimit($event)"
+  />
+}
+
+@if (canWrite()) {
+  <fc-media-upload-dialog
+    [groupId]="groupId()"
+    [open]="uploadOpen()"
+    (openChange)="uploadOpen.set($event)"
+    (uploaded)="onUploaded()"
+  />
+}
+
+<fc-media-trash-summary
+  [results]="results()"
+  [names]="names()"
+  [open]="summaryOpen()"
+  (openChange)="summaryOpen.set($event)"
+/>

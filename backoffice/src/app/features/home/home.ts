@@ -4,18 +4,23 @@ import { TPipe } from '../../core/i18n/t-pipe';
 import { SessionService } from '../../core/session/session.service';
 import { LatestRelease } from '../releases/latest-release';
 import { Dashboard } from '../stats/dashboard/dashboard';
+import { HomeActivations } from './home-activations';
+import { HomeCounters } from './home-counters';
+import { HomeRecentActivity } from './home-recent-activity';
 import { HomeStatsFilters } from './home-stats-filters';
 import { StatsFilters } from '../stats/stats-filters';
 import { StatsFormat } from '../stats/stats-format';
 
 /**
- * Home page: users who can read the statistics and work on a group see the statistics dashboard
- * (opened on today; the tab is in the URL, `?tab=`); platform administrators and dealers also see
- * the latest release.
+ * Home page, in this order: the welcome, the counters, the trend of the activations (platform
+ * administrators and dealers), the statistics dashboard (users who can read the statistics and
+ * work on a group, opened on today; the tab is in the URL, `?tab=`), the recent activity (users
+ * who can read the activity log) and, for platform administrators and dealers, the latest
+ * release. Every box loads, fails and is empty on its own.
  */
 @Component({
   selector: 'fc-home',
-  imports: [Dashboard, LatestRelease, TPipe],
+  imports: [Dashboard, HomeActivations, HomeCounters, HomeRecentActivity, LatestRelease, TPipe],
   providers: [{ provide: StatsFilters, useClass: HomeStatsFilters }, StatsFormat],
   templateUrl: './home.html',
   styleUrl: './home.css',

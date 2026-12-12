@@ -22,7 +22,10 @@ function deps(create: DeferredInvoicesDeps['documents']['create'], errors: unkno
   return {
     repository: {
       candidates: async () => ({ groups: [], withoutCustomer: [] }),
+      countGroups: async () => 0,
+      streamGroups: async function* () {},
       heads: async () => [{ id, placeId: fixtureId('place', 1), kind: 'receipt' }],
+      selection: async () => [],
       paymentTerms: async () => ({ conditions: 'TP02', method: 'MP05' }),
     },
     sales: { names: async () => ({ companies: new Map(), places: new Map(), categories: new Map() }) },
@@ -97,5 +100,14 @@ describe('the candidates of a service', () => {
     const query = { source: 'receipts', from: new Date(0), to: new Date(1) } as never;
     const result = await service.candidates(principalOf('SA'), access, query);
     assert.deepEqual(result.withoutCustomer.map((entry) => [entry.company, entry.total]), [[{ id: 'a'.repeat(24), name: null }, 1.01]]);
+  });
+});
+
+describe('the creation from a selection of sales of a service', () => {
+  it('is refused without the permission to write sales, before anything is read', async () => {
+    const permissions = new Set<Permission>(['documents:write', 'documents:read']) as ReadOnlySet<Permission>;
+    const caller = principalOf('SA', { permissions });
+    const service = createDeferredInvoicesService({ ...deps(async () => assert.fail('nothing is made')), repository: { ...deps(async () => assert.fail('no')).repository, selection: async () => assert.fail('nothing is read') } });
+    await assert.rejects(service.createFromSales(caller, access, { ids: [id] }, client, 'k'), (error) => error instanceof AppError && error.code === 'FORBIDDEN');
   });
 });

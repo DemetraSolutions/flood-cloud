@@ -11,6 +11,8 @@ export interface TrashController {
   remove: RequestHandler;
   empty: RequestHandler;
   restoreGroups: RequestHandler;
+  /** `POST /groups/trash`, the bulk trash of groups. */
+  trashGroups: RequestHandler;
 }
 
 /**
@@ -29,6 +31,9 @@ export function createTrashController(service: TrashService): TrashController {
     },
     empty: async (req, res) => {
       sendData(res, await service.empty(res.locals.auth!, res.locals.groupAccess!, kindOf(res), inputOf<EmptyBody>(res, 'body').after ?? null, clientContextOf(req, res)));
+    },
+    trashGroups: async (req, res) => {
+      sendData(res, await service.trashGroups(res.locals.auth!, inputOf<IdsBody>(res, 'body').ids, res.locals.groupAccesses!, clientContextOf(req, res)));
     },
     restoreGroups: async (req, res) => {
       sendData(res, await service.restoreGroups(res.locals.auth!, inputOf<IdsBody>(res, 'body').ids, res.locals.groupAccesses!, clientContextOf(req, res)));

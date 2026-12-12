@@ -49,6 +49,7 @@ export const SYNONYM_GROUPS: readonly (readonly string[])[] = [
   ['gruppo', 'cliente cloud', 'tenant'],
   ['nuovo', 'creare', 'crea', 'creo', 'aggiungere', 'inserire'],
   ['modificare', 'cambiare', 'cambio'],
+  ['duplicare', 'copiare', 'clonare'],
   ['importare', 'import', 'caricare'],
   ['esportare', 'export', 'scaricare'],
   ['excel', 'xlsx', 'csv', 'foglio di calcolo'],

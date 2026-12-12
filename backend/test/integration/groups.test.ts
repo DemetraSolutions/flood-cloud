@@ -177,7 +177,11 @@ describe('PATCH /v1/groups/{groupId}', () => {
     assert.deepEqual([after['name'], after['demo'], after['settings'].languages, after['settings'].rooms, after['settings'].cash], ['Renamed', true, 'it;fr', true, false]);
     assert.deepEqual(after['settings'].stats, { daily: true, openingTime: '05:00', compressProductsCategories: true, timeSlots: [{ start: 6, end: 11 }, { start: 12, end: 23 }, { start: 0, end: 5 }], crmProfilingMonths: 24 });
     assert.equal(data.statsSettings.crmProfilingMonths, 24);
-    assert.deepEqual(after['settings'].integrations.cooperto, { status: true });
+    // Turned on with no key: the server generated one (and the answer says only that one is set).
+    assert.deepEqual(Object.keys(after['settings'].integrations.cooperto).sort(), ['apiKey', 'status']);
+    assert.equal(after['settings'].integrations.cooperto.status, true);
+    assert.match(after['settings'].integrations.cooperto.apiKey, /^[A-Za-z0-9_-]{43}$/);
+    assert.equal(data.integrations.cooperto.apiKeySet, true);
     // Untouched: keys and everything of the legacy or of later domains.
     assert.deepEqual(after['settings'].integrations.satispay, before['settings'].integrations.satispay);
     for (const field of ['apiKey', 'databaseHost', 'filesHost', 'type', 'plan', 'dealerId', 'status', 'trash', 'priceLists', 'taxes', 'places', 'warehouseRules', 'insertDate']) {
@@ -189,6 +193,7 @@ describe('PATCH /v1/groups/{groupId}', () => {
     assert.deepEqual([events[0]!.category, events[0]!.groupId?.toHexString(), events[0]!.resource, events[0]!.actor.role], ['data', hex(g(1).groupId), { type: 'group', id: hex(g(1).groupId) }, 'PSA']);
     assert.ok(events[0]!.changes!.some((change) => change.field === 'name' && change.after === 'Renamed'));
     assert.ok(!JSON.stringify(events).includes('integration-key'));
+    assert.ok(!JSON.stringify([reply.body, events, office.logEvents]).includes(after['settings'].integrations.cooperto.apiKey));
   });
 
   it('writes the integration state without touching the provider key that is already there', async () => {
@@ -418,6 +423,42 @@ describe('trash and restore', () => {
   });
 });
 
+describe('POST /v1/groups/trash', () => {
+  const bulk = (actor: ObjectId, ids: ObjectId[]) => as.call(actor, 'POST', '/groups/trash', { ids: ids.map(hex) });
+
+  it('trashes several groups, each as the single route does (revocation, two events), and says what became of each', async () => {
+    const first = legacyGroup(80, { dealerId: g(0).dealerId });
+    const second = legacyGroup(81, { dealerId: g(0).dealerId });
+    const already = legacyGroup(82, { dealerId: g(0).dealerId, trash: true });
+    await groups().insertMany([first, second, already]);
+    const missing = new ObjectId();
+    const mark = office.activity.entries.length;
+    const reply = await bulk(office.cluster.psa, [first['_id'], second['_id'], first['_id'], already['_id'], missing]);
+    assert.equal(reply.status, 200, JSON.stringify(reply.body));
+    assert.deepEqual(reply.body.data.results, [
+      { id: hex(first['_id']), outcome: 'trashed' },
+      { id: hex(second['_id']), outcome: 'trashed' },
+      { id: hex(already['_id']), outcome: 'skipped', issue: 'alreadyTrashed' },
+      { id: hex(missing), outcome: 'skipped', issue: 'notFound' },
+    ]);
+    assert.equal((await groups().findOne({ _id: first['_id'] }))!['trash'], true);
+    assert.equal((await groups().findOne({ _id: second['_id'] }))!['trash'], true);
+    assert.deepEqual(entriesSince(mark).filter((e) => e.action === 'group.trashed' && e.category === 'data').map((e) => e.groupId && hex(e.groupId as ObjectId)).sort(), [hex(first['_id']), hex(second['_id'])].sort());
+  });
+
+  it('is for the PSA alone, and refuses a body that is not 1 to 100 valid ids', async () => {
+    for (const actor of [g(0).dealerId, g(0).sa, g(0).ca, g(0).pa]) {
+      assert.deepEqual(failure(await bulk(actor, [g(0).groupId])), denied);
+    }
+    assert.equal((await send(office, 'POST', '/groups/trash', undefined, { ids: [hex(g(0).groupId)] })).status, 401);
+    assert.equal((await stored(0))['trash'], false);
+    assert.equal(failure(await bulk(office.cluster.psa, [])).status, 422);
+    assert.equal(failure(await as.call(office.cluster.psa, 'POST', '/groups/trash', { ids: Array.from({ length: 101 }, () => hex(new ObjectId())) })).status, 422);
+    assert.equal(failure(await as.call(office.cluster.psa, 'POST', '/groups/trash', { ids: ['x'] })).status, 422);
+    assert.equal(failure(await as.call(office.cluster.psa, 'POST', '/groups/trash', { ids: [hex(g(0).groupId)], extra: 1 })).status, 422);
+  });
+});
+
 describe('a group with more users than one batch', () => {
   it('ends the sessions and the legacy tokens of every one of them, batch after batch, and of nobody else', async () => {
     const target = g(3).groupId;
@@ -477,7 +518,7 @@ describe('the groups service on its own', () => {
     const gone = new ObjectId();
     const { logger } = memoryLogger();
     const service = createGroupsService({
-      groups: { findById: () => Promise.resolve(null), updateOwned: () => Promise.resolve('notFound') },
+      groups: { findById: () => Promise.resolve(null), updateOwned: () => Promise.resolve('notFound'), findIntegrationKey: () => Promise.resolve(undefined) },
       users: { findIdsOfGroup: () => Promise.resolve([]), clearLegacyTokensOfMany: () => Promise.resolve(0) },
       sessions: { revokeAllOfUsers: () => Promise.resolve(0) },
       mcpTokens: { revokeAllOfUsers: () => Promise.resolve(0) },
@@ -494,7 +535,7 @@ describe('the groups service on its own', () => {
     await assert.rejects(service.suspend(principalOf('PSA'), access, client), { code: 'NOT_FOUND' });
     const present = createManagedGroupsRepository(ctx.databases);
     const raced = createGroupsService({
-      groups: { findById: present.findById, updateOwned: () => Promise.resolve('notFound') },
+      groups: { findById: present.findById, updateOwned: () => Promise.resolve('notFound'), findIntegrationKey: present.findIntegrationKey },
       users: { findIdsOfGroup: () => Promise.resolve([]), clearLegacyTokensOfMany: () => Promise.resolve(0) },
       sessions: { revokeAllOfUsers: () => Promise.resolve(0) },
       mcpTokens: { revokeAllOfUsers: () => Promise.resolve(0) },

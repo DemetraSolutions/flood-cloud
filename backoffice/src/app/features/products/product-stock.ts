@@ -1,9 +1,9 @@
-import { booleanAttribute, Component, computed, effect, ElementRef, inject, input, model, signal, untracked } from '@angular/core';
+import { booleanAttribute, Component, computed, effect, ElementRef, inject, input, model, resource, signal, untracked } from '@angular/core';
 import { issueMessageKey } from '../../core/api/field-issues';
 import { formatNumber } from '../../core/i18n/format';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { TPipe } from '../../core/i18n/t-pipe';
-import { ReferenceItem } from '../../core/reference/reference-api';
+import { ReferenceApi, ReferenceItem } from '../../core/reference/reference-api';
 import { Button } from '../../shared/ui/button/button';
 import { TextField } from '../../shared/ui/text-field/text-field';
 import { uniqueId } from '../../shared/ui/unique-id';
@@ -35,6 +35,7 @@ export class ProductStock {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly reader = inject(PlaceSetupReader);
   private readonly i18n = inject(I18nService);
+  private readonly reference = inject(ReferenceApi);
 
   readonly groupId = input.required<string>();
   /** The stores to choose from. */
@@ -53,6 +54,22 @@ export class ProductStock {
   protected readonly states = this.reader.states;
   /** The stores whose section is open. */
   protected readonly opened = signal<ReadonlySet<string>>(new Set());
+  /** The supplier of the last purchase, read by id to show its name. */
+  private readonly lastSupplier = resource({
+    params: () => {
+      const id = this.costs()?.lastSupplierId;
+      return id ? { groupId: this.groupId(), id } : undefined;
+    },
+    loader: async ({ params }) => {
+      const page = await this.reference.lookup(params.groupId, 'suppliers', { ids: [params.id], limit: 1 });
+      return page.data[0]?.name || null;
+    },
+  });
+  /** The name of the last supplier, or its id while the name is not read (or when the supplier is not readable); `null` for none. */
+  protected readonly lastSupplierText = computed(() => {
+    const id = this.costs()?.lastSupplierId ?? null;
+    return id === null ? null : ((this.lastSupplier.hasValue() ? this.lastSupplier.value() : null) ?? id);
+  });
   /** The total quantity of the stores listed (the ones the user reaches). */
   protected readonly total = computed(() => {
     const quantities = Object.values(this.quantities()).flatMap((storages) =>

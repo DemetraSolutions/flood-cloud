@@ -1,0 +1,37 @@
+<div class="picker" role="group" [attr.aria-labelledby]="'slot-title'" [attr.aria-busy]="loading()">
+  <h3 id="slot-title">{{ 'CALENDAR.SLOTS.TITLE' | t }}</h3>
+  @if (!ready()) {
+    <p class="note">{{ 'CALENDAR.SLOTS.IDLE' | t }}</p>
+  } @else if (failure(); as message) {
+    <p class="problem" role="alert">{{ message }}</p>
+    <button fc-button variant="secondary" type="button" (click)="retry.emit()">
+      {{ 'COMMON.RETRY' | t }}
+    </button>
+  } @else if (loading()) {
+    <p class="note" role="status">{{ 'CALENDAR.SLOTS.LOADING' | t }}</p>
+  } @else if (availability() !== null) {
+    @if (slots().length > 0) {
+      <div class="slots" role="radiogroup" [attr.aria-label]="'CALENDAR.SLOTS.TITLE' | t">
+        @for (slot of slots(); track slot) {
+          <button
+            type="button"
+            role="radio"
+            class="slot"
+            [attr.aria-checked]="slot === selected()"
+            [class.chosen]="slot === selected()"
+            (click)="choose.emit(slot)"
+          >
+            {{ slot }}
+          </button>
+        }
+      </div>
+    } @else {
+      <p class="note" role="status">
+        {{ 'CALENDAR.REASON.' + reason() | t }}
+        @if (reason() === 'stepMissing') {
+          <a [routerLink]="settingsRoute()">{{ 'CALENDAR.REASON.STEP_LINK' | t }}</a>
+        }
+      </p>
+    }
+  }
+</div>

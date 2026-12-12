@@ -7,7 +7,7 @@ import type { Response } from 'express';
 import type { Databases } from '../../src/db/databases.ts';
 import { AppError } from '../../src/shared/http/errors.ts';
 import { csvFileName, createErrorDocumentsController } from '../../src/modules/error-documents/error-documents.controller.ts';
-import { CSV_BOM, CSV_COLUMNS, csvHeader, csvLines } from '../../src/modules/error-documents/error-documents.csv.ts';
+import { CSV_BOM, CSV_COLUMNS, csvHeader, csvLines, exportRows } from '../../src/modules/error-documents/error-documents.csv.ts';
 import { decodeErrorDocumentCursor, encodeErrorDocumentCursor } from '../../src/modules/error-documents/error-documents.cursor.ts';
 import { MAX_DESCRIPTION, displayNumber, toErrorDocument } from '../../src/modules/error-documents/error-documents.mapper.ts';
 import type { ErrorDocumentView } from '../../src/modules/error-documents/error-documents.mapper.ts';
@@ -18,6 +18,7 @@ import { fixtureId } from '../helpers/legacy-fixtures.ts';
 import { openTestDatabases } from '../helpers/mongo.ts';
 import type { TestDatabases } from '../helpers/mongo.ts';
 import { principalOf } from '../helpers/principal.ts';
+import { sheetsOf, sinkResponse as collectingResponse } from '../helpers/export-file.ts';
 
 const g1 = fixtureId('group', 1);
 const g2 = fixtureId('group', 2);
@@ -172,6 +173,13 @@ describe('the CSV', () => {
     assert.equal(csvLines([view({ documentType: 'creditNote', total: -1234.5 })]), ';;Nota di credito;;;-1234,50;;;;;\r\n');
     assert.equal(csvLines([view(), view()]), ';;;;;;;;;;\r\n;;;;;;;;;;\r\n');
     assert.equal(csvLines([]), '');
+  });
+
+  it('has the rows of the table with the amount as a number, or empty when there is none', () => {
+    assert.deepEqual(exportRows([view({ number: '105 M', date: '2026-09-24T22:30:00.000Z', documentType: 'creditNote', total: -1234.5, error: { code: '0034', description: 'x' } }), view()]), [
+      ['105 M', '25-09-2026', 'Nota di credito', '', '', -1234.5, '', '', '', '0034', 'x'],
+      ['', '', '', '', '', '', '', '', '', '', ''],
+    ]);
   });
 
   it('neutralises what a spreadsheet would run in every text cell, and quotes separators, quotation marks and line breaks', () => {
@@ -367,6 +375,34 @@ describe('the controller', () => {
     const failing = createErrorDocumentsController({ ...noRows, export: async () => ({ total: 1, batches: async function* () { throw new Error('database down'); } }) }, () => 0);
     await assert.rejects(failing.csv({} as never, sinkResponse(), () => undefined) as Promise<void>, /database down/);
     assert.equal(csvFileName(new Date(Date.UTC(2026, 10, 17, 23, 0, 0))), 'error-documents_2026-11-17.csv');
+  });
+
+  it('sends the XLSX of the same table, and the same refusals and failures as the CSV', async () => {
+    const controller = createErrorDocumentsController({ ...noRows, export: async () => ({ total: 2, batches: async function* () { yield [view({ total: 1 })]; yield [view()]; } }) }, () => Date.UTC(2026, 10, 17));
+    const sent = collectingResponse(body.locals);
+    await controller.xlsx({} as never, sent.res, () => undefined);
+    assert.equal(sent.headers['Content-Disposition'], 'attachment; filename="error-documents_2026-11-17.xlsx"');
+    assert.deepEqual(sheetsOf(sent.bytes(), ['Documenti in errore'])['Documenti in errore']!.map((row) => row[5] ?? null), ['IMPORTO', 1]);
+    await controller.xlsx({} as never, leavingResponse(), () => undefined);
+    const failing = createErrorDocumentsController({ ...noRows, export: async () => ({ total: 1, batches: async function* () { throw new Error('database down'); } }) }, () => 0);
+    await assert.rejects(failing.xlsx({} as never, sinkResponse(), () => undefined) as Promise<void>, /database down/);
+    const refused = createErrorDocumentsController({ ...noRows, export: async () => { throw new AppError('PAYLOAD_TOO_LARGE'); } }, () => 0);
+    await assert.rejects(refused.xlsx({} as never, sinkResponse(), () => undefined) as Promise<void>, (error: unknown) => error instanceof AppError && error.code === 'PAYLOAD_TOO_LARGE');
+    const stuck = createErrorDocumentsController({ ...noRows, export: async () => ({ total: 1, batches: async function* () { await new Promise((resolve) => setTimeout(resolve, 200)); } }) }, () => 0, 20);
+    await assert.rejects(stuck.xlsx({} as never, sinkResponse(), () => undefined) as Promise<void>, (error: unknown) => (error as Error).name === 'TimeoutError' || (error as Error).name === 'AbortError');
+  });
+
+  it('shares the one-export-at-a-time place between the CSV and the XLSX', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const slow = createErrorDocumentsController({ ...noRows, export: async () => ({ total: 1, batches: async function* () { await gate; yield []; } }) }, () => 0);
+    const first = slow.csv({} as never, sinkResponse(), () => undefined) as Promise<void>;
+    await assert.rejects(slow.xlsx({} as never, sinkResponse(), () => undefined) as Promise<void>, (error: unknown) => error instanceof AppError && error.code === 'RATE_LIMITED');
+    release();
+    await first;
+    const second = slow.xlsx({} as never, sinkResponse(), () => undefined) as Promise<void>;
+    await assert.rejects(slow.csv({} as never, sinkResponse(), () => undefined) as Promise<void>, (error: unknown) => error instanceof AppError && error.code === 'RATE_LIMITED');
+    await second;
   });
 
   it('allows one export at a time to a user, and frees the place when it ends or fails', async () => {

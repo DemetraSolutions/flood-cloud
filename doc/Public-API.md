@@ -727,7 +727,7 @@ Elenca i contatti, **interi**. **Permesso:** `contacts:read`. Parametri (nessun 
 |---|---|
 | `limit` | 1–50, default 25 |
 | `cursor` | il valore `page.next` ricevuto, senza modificarlo |
-| `sort` | `displayName` (default), `lastName`, `companyName`, `updatedAt`; con `-` davanti l'ordine è inverso |
+| `sort` | `displayName` (default), `lastName`, `companyName`, `email`, `updatedAt`; con `-` davanti l'ordine è inverso. I testi si ordinano come la risposta li mostra; un contatto senza il valore viene prima in ordine crescente e ultimo in ordine decrescente |
 | `q` | ricerca: testo contenuto in nome, cognome o ragione sociale, oppure codice, codice fiscale, partita IVA, codice carta o e-mail uguali |
 | `kind` | `customers`, `suppliers`, `others` o `all` (default) |
 | `contactGroupId` | solo i contatti di quel gruppo |

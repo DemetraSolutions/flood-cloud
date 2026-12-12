@@ -4,6 +4,7 @@ import { formatNumber } from '../../core/i18n/format';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { TPipe } from '../../core/i18n/t-pipe';
 import { ReferenceApi, ReferenceItem } from '../../core/reference/reference-api';
+import { numberOrNull } from '../groups/catalogs/catalog-fields';
 import { Button } from '../../shared/ui/button/button';
 import { Checkbox } from '../../shared/ui/checkbox/checkbox';
 import { SearchCombobox, SearchOption } from '../../shared/ui/search-combobox/search-combobox';
@@ -17,7 +18,8 @@ import { Costs, DELIVERY_UNITS, PRODUCT_LIMITS } from './product.types';
  * The suppliers of a product: for each, the contact (chosen with a search the server runs), the code and the name the supplier gives the product, the minimum quantity, the
  * delivery time and its unit, whether it is the favorite one (only one is) and the cost and
  * discounts of each of its price lists; with the warehouse the last, average and weighted average
- * costs of the supplier are shown read only. It implements the Signal Forms value control
+ * costs of the supplier are shown read only; the best supplier and the best cost (the lowest price of the
+ * price lists) are shown read only. It implements the Signal Forms value control
  * contract (`value`, `disabled`), so it binds to the `SupplierRow[]` of the form model.
  */
 @Component({
@@ -92,6 +94,27 @@ export class ProductSuppliers {
       };
     }),
   );
+
+  /**
+   * The cheapest supplier: the lowest price among the price lists of the rows (the cost before the
+   * discounts, as the legacy did), with the name of its supplier; `null` when no list has a price.
+   */
+  protected readonly best = computed(() => {
+    let found: { id: string; cost: number } | null = null;
+    for (const row of this.value()) {
+      for (const list of row.priceLists) {
+        const cost = numberOrNull(list.price);
+        if (cost !== null && Number.isFinite(cost) && (found === null || cost < found.cost)) {
+          found = { id: row.contactId, cost };
+        }
+      }
+    }
+    if (found === null) {
+      return null;
+    }
+    const supplier = this.known.hasValue() ? this.known.value().get(found.id) : undefined;
+    return { name: supplier === undefined ? null : supplier.name || this.i18n.t('PRODUCTS.SUPPLIERS.NO_NAME'), cost: this.number(found.cost) };
+  });
 
   /** Focuses the first field (used by Signal Forms to focus an invalid field). */
   focus(): void {

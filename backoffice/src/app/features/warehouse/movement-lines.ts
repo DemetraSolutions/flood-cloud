@@ -7,6 +7,7 @@ import { Button } from '../../shared/ui/button/button';
 import { SearchCombobox, SearchOption } from '../../shared/ui/search-combobox/search-combobox';
 import { TextField } from '../../shared/ui/text-field/text-field';
 import { formatAmount, formatQuantity } from '../documents/documents-format';
+import { ProductInfo } from './product-info';
 import { discountedPrice, firstDuplicate, LineModel, lineValue, MAX_LINES, totals } from './movement-model';
 
 /** A choice of the search of the products for a line. */
@@ -31,7 +32,7 @@ export interface LineMerge {
  */
 @Component({
   selector: 'fc-movement-lines',
-  imports: [Button, FormField, SearchCombobox, TextField, TPipe],
+  imports: [Button, FormField, ProductInfo, SearchCombobox, TextField, TPipe],
   templateUrl: './movement-lines.html',
   styleUrl: './movement-lines.css',
 })
@@ -51,6 +52,15 @@ export class MovementLines {
   /** The text of the quantity field, already translated. */
   readonly quantityLabel = input.required<string>();
   readonly currency = input.required<string>();
+  /**
+   * The group, to show under each line what is known of its product (stock in the storage, sale price and costs); empty for
+   * no information box.
+   */
+  readonly groupId = input('');
+  /** The store of the movement (for the stock shown in the information box). */
+  readonly placeId = input('');
+  /** The storage of the movement (for the stock shown in the information box). */
+  readonly storageId = input('');
 
   readonly add = output<void>();
   readonly remove = output<number>();
@@ -65,6 +75,7 @@ export class MovementLines {
   protected readonly sum = computed(() => totals(this.values()));
   protected readonly sumQuantity = computed(() => formatQuantity(this.i18n, this.sum().quantity));
   protected readonly sumValue = computed(() => formatAmount(this.i18n, this.sum().value, this.currency()));
+  protected readonly sumValueWithTax = computed(() => formatAmount(this.i18n, this.sum().valueWithTax, this.currency()));
 
   /**
    * Removes a line after moving the focus onto the quantity of a neighbour (the previous line, the next one for the

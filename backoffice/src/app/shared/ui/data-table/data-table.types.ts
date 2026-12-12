@@ -17,6 +17,8 @@ export interface TableColumn<T> {
   readonly cell?: (row: T) => string;
   /** Adds a sort button to the header. */
   readonly sortable?: boolean;
+  /** The sort key when it differs from `key` (a column whose cell template has another name). */
+  readonly sortKey?: string;
   /** Shrinks the column to its content (checkbox and similar narrow columns). */
   readonly narrow?: boolean;
   /** Hides the column when the table container is narrow (it stays available elsewhere). */

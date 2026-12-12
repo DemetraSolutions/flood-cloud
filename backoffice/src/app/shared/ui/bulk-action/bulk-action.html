@@ -1,0 +1,33 @@
+<fc-dialog
+  [heading]="config().text + '.TITLE' | t"
+  [alert]="true"
+  [locked]="busy()"
+  [open]="confirmOpen()"
+  (openChange)="confirmOpen.set($event)"
+>
+  <p>{{ config().text + '.CONFIRM' | t: { count: count() } }}</p>
+  @if (config().note) {
+    <p class="note">{{ config().text + '.NOTE' | t }}</p>
+  }
+  @if (blocks() > 1) {
+    <p class="note">{{ 'BULK.BLOCKS' | t: { count: count(), blocks: blocks(), limit: config().limit } }}</p>
+  }
+  <ng-container fcDialogActions>
+    <button fc-button variant="secondary" autofocus [disabled]="busy()" (click)="confirmOpen.set(false)">
+      {{ 'COMMON.CANCEL' | t }}
+    </button>
+    <button fc-button variant="danger" [loading]="busy()" (click)="confirm()">
+      {{ config().text + '.LABEL' | t }}
+    </button>
+  </ng-container>
+</fc-dialog>
+
+<fc-bulk-summary
+  [results]="results()"
+  [okOutcome]="config().okOutcome"
+  [text]="config().text"
+  [names]="names()"
+  [failure]="failure()"
+  [open]="summaryOpen()"
+  (openChange)="summaryOpen.set($event)"
+/>

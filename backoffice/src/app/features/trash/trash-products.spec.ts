@@ -33,6 +33,7 @@ describe('TrashTab: products', () => {
       'TRASH.KIND.PLACES',
       'TRASH.KIND.USERS',
       'TRASH.KIND.PRODUCTS',
+      'TRASH.KIND.IMAGES',
     ]);
     expect(root.querySelector('[role=tab][aria-selected=true]')?.id).toBe('trash-tab-products');
   });
@@ -218,7 +219,7 @@ describe('TrashTab: products', () => {
       await flush('products', [TRASHED_PRODUCT]);
       expect(
         [...root.querySelectorAll('[role=tab]')].map((tab) => tab.textContent?.trim()),
-      ).toEqual(['TRASH.KIND.PRODUCTS']);
+      ).toEqual(['TRASH.KIND.PRODUCTS', 'TRASH.KIND.IMAGES']);
       await tick(checkboxes()[0]);
       expect(button('TRASH.RESTORE')).toBeUndefined();
       expect(button('TRASH.DELETE.ACTION')).toBeUndefined();

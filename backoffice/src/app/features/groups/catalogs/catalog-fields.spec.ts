@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { I18nService } from '../../../core/i18n/i18n.service';
 import {
+  copyName,
   dateIssue,
   datesReversed,
   dateTimeText,
@@ -149,5 +150,24 @@ describe('lists and texts of catalog tables', () => {
     expect(validityText(service, null, null)).toBe('CATALOG.ALWAYS');
     expect(validityText(service, null, 'soon')).toBe('CATALOG.VALIDITY {"from":"…","to":"soon"}');
     expect(validityText(service, 'later', null)).toBe('CATALOG.VALIDITY {"from":"later","to":"…"}');
+  });
+});
+
+describe('copyName', () => {
+  it('appends the suffix to the name', () => {
+    expect(copyName('Gold', '(copy)')).toBe('Gold (copy)');
+  });
+
+  it('keeps a name that fits exactly', () => {
+    const name = 'a'.repeat(200 - '(copy)'.length - 1);
+    expect(copyName(name, '(copy)')).toBe(`${name} (copy)`);
+    expect(copyName(name, '(copy)')).toHaveLength(200);
+  });
+
+  it('cuts a long name so that the result keeps within the limit', () => {
+    const copy = copyName('a'.repeat(300), '(copy)');
+    expect(copy).toHaveLength(200);
+    expect(copy.endsWith(' (copy)')).toBe(true);
+    expect(copyName('abcdefghij', '(c)', 8)).toBe('abcd (c)');
   });
 });

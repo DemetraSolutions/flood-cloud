@@ -71,6 +71,21 @@
             [error]="error(f.qt)"
             (blurred)="f.qt().markAsTouched()"
           />
+          @if (loadUnit() && line.productId !== '') {
+            @let ratio = ratioOf(line);
+            @if (ratio) {
+              <fc-text-field
+                [value]="loadText(line, ratio)"
+                (valueChange)="loadChange.emit({ index: i, text: $event })"
+                inputmode="decimal"
+                autocomplete="off"
+                [label]="'DOCUMENTS.EDITOR.LINE.LOAD_QUANTITY' | t"
+                [hint]="'DOCUMENTS.EDITOR.LINE.LOAD_HINT' | t: { ratio: quantity(ratio) }"
+              />
+            } @else {
+              <fc-text-field [value]="'—'" [readonly]="true" [label]="'DOCUMENTS.EDITOR.LINE.LOAD_QUANTITY' | t" [hint]="'DOCUMENTS.EDITOR.LINE.LOAD_NO_RATIO' | t" />
+            }
+          }
           <fc-text-field
             [formField]="f.price"
             inputmode="decimal"

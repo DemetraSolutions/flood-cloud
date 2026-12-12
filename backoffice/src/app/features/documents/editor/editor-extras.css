@@ -10,3 +10,19 @@
   grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
   gap: var(--space-3);
 }
+
+.nested {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-inline-size: 0;
+}
+
+.nested legend {
+  font-weight: 600;
+  padding: 0;
+  margin-block-end: var(--space-2);
+}

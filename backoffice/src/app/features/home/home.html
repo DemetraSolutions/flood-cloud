@@ -1,8 +1,11 @@
 <h1>{{ 'HOME.TITLE' | t }}</h1>
 <p>{{ 'HOME.WELCOME' | t }}</p>
+<fc-home-counters />
+<fc-home-activations />
 @if (showStats()) {
   <fc-stats-dashboard [tab]="tab()" defaultTab="today" />
 }
+<fc-home-recent-activity />
 @if (showRelease()) {
   <fc-latest-release />
 }

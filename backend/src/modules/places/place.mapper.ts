@@ -23,9 +23,12 @@ const companyRef: Codec = { read: idOrNull, write: (value) => ObjectId.createFro
  */
 const invoiceSeries: Codec = { read: (value) => (value === false ? false : nonEmptyOrNull(value)), write: (value) => value };
 
-/** The time slots of a day, read item by item: what is not an object with a start and an end of text is left out. */
+/**
+ * The time slots of a day, read item by item: what is not an object with a start and an end of text is left out, and so is the slot with both of them empty, which the
+ * legacy backoffice writes on every day without hours when it saves a place.
+ */
 const slotsOf = (value: unknown): Array<{ start: string; end: string }> =>
-  (Array.isArray(value) ? (value as unknown[]) : []).filter(isPlain).flatMap((slot) => (typeof slot['start'] === 'string' && typeof slot['end'] === 'string' ? [{ start: slot['start'], end: slot['end'] }] : []));
+  (Array.isArray(value) ? (value as unknown[]) : []).filter(isPlain).flatMap((slot) => (typeof slot['start'] === 'string' && typeof slot['end'] === 'string' && (slot['start'] !== '' || slot['end'] !== '') ? [{ start: slot['start'], end: slot['end'] }] : []));
 
 /** The slots of a day in the form the document holds them. */
 const storedSlots = (slots: ReadonlyArray<{ readonly start: string; readonly end: string }>): Array<{ start: string; end: string }> => slots.map(({ start, end }) => ({ start, end }));

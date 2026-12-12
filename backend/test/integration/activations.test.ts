@@ -20,6 +20,7 @@ import { createActivationsRepository } from '../../src/modules/activations/activ
 import { DEFAULT_LIMITS } from '../../src/modules/activations/activations.engine.ts';
 import { DEFAULT_PRICE_LIST } from '../../src/modules/settings/price-list.ts';
 import { principalOf } from '../helpers/principal.ts';
+import { sheetsOf } from '../helpers/export-file.ts';
 import { minimalCompany, toNewDocument } from '../../src/modules/dealers/dealer.mapper.ts';
 
 let ctx: TestDatabases;
@@ -130,8 +131,8 @@ describe('GET /v1/activations of an open month', () => {
     assert.deepEqual(reply.body.data.map((row: { dealer: { name: string } }) => row.dealer.name), ['Beta Distribuzione', 'Rivenditore Alfa', 'Senza rivenditore']);
     // Dealer A: p1 (basic 2000 + desk 500 + kiosk 1500 + aruba 0 + floodPay 1500 + api 500 = 6000, 7 months), p4 (professional, unpriced: 0), p15 of the suspended group (2000 x 7), p10/p11 anomalies.
     const alfa = rowOf(reply, 'Rivenditore Alfa');
-    assert.deepEqual(alfa.activations, { activityMonth: '2026-05', places: 3, monthlyCents: 8000, amountCents: 56000, projection12Cents: 96000 });
-    assert.deepEqual(alfa.renewals, { year: 2026, places: 2, annualCents: 60000, instalmentCents: 5000, frozen: false });
+    assert.deepEqual(alfa.activations, { activityMonth: '2026-05', places: 3, monthlyCents: 8000, amountCents: 56000, projection12Cents: 96000, flite: { accounts: 0, monthlyCents: 0, amountCents: 0 } });
+    assert.deepEqual(alfa.renewals, { year: 2026, places: 2, annualCents: 60000, instalmentCents: 5000, frozen: false, flite: { accounts: 0, annualCents: 0, instalmentCents: 0 } });
     assert.equal(alfa.totalCents, 56000 + 5000);
     assert.equal(alfa.anomalies, 3, 'the place with no company, the one with a trashed company, and the one with a company of another group');
     assert.equal(alfa.status, 'open');
@@ -143,7 +144,7 @@ describe('GET /v1/activations of an open month', () => {
     assert.deepEqual(reply.body.renewalBase, { year: 2026, frozen: false });
     assert.equal(reply.body.status, 'open');
     assert.equal(reply.body.totals.totalCents, reply.body.data.reduce((sum: number, row: { totalCents: number }) => sum + row.totalCents, 0));
-    assert.deepEqual(Object.keys(reply.body.totals.activations).sort(), ['amountCents', 'monthlyCents', 'places', 'projection12Cents']);
+    assert.deepEqual(Object.keys(reply.body.totals.activations).sort(), ['amountCents', 'flite', 'monthlyCents', 'places', 'projection12Cents']);
   });
 
   it('reads January from the December before: the activation month of the year before pays nothing, and the park includes it', async () => {
@@ -188,7 +189,7 @@ describe('who may read', () => {
     }
     const empty = await summary(dealerB(), '2026-03');
     assert.equal(empty.body.data.length, 1);
-    for (const path of [`/activations/statements/${dealerB().toHexString()}?month=2026-06&section=activations`, '/activations/statements/none?month=2026-06&section=renewals', `/activations/statements/${dealerB().toHexString()}.csv?month=2026-06&section=activations`]) {
+    for (const path of [`/activations/statements/${dealerB().toHexString()}?month=2026-06&section=activations`, '/activations/statements/none?month=2026-06&section=renewals', `/activations/statements/${dealerB().toHexString()}.csv?month=2026-06&section=activations`, `/activations/statements/${dealerB().toHexString()}.xlsx?month=2026-06&section=activations`]) {
       assert.equal((await call(dealerA(), 'GET', path)).status, 403, path);
     }
     assert.equal((await call(dealerA(), 'GET', `/activations/statements/${dealerA().toHexString()}?month=2026-06&section=activations`)).status, 200);
@@ -218,7 +219,7 @@ describe('the statements', () => {
     assert.deepEqual([first.monthlyCents, first.months, first.amountCents, first.projection12Cents, first.flags, first.activatedAt], [6000, 7, 42000, 72000, [], MAY(10).toISOString()]);
     assert.deepEqual([second.plan, second.flags, second.items[0], second.amountCents], ['professional', ['unpricedPlan'], { key: 'plan:professional', quantity: 1, unitCents: null, amountCents: 0 }, 0]);
     assert.deepEqual(third.flags, ['groupSuspended']);
-    assert.deepEqual(reply.body.totals, { places: 3, monthlyCents: 8000, amountCents: 56000, projection12Cents: 96000, anomalies: 3 });
+    assert.deepEqual(reply.body.totals, { places: 3, monthlyCents: 8000, amountCents: 56000, projection12Cents: 96000, anomalies: 3, flite: { accounts: 0, monthlyCents: 0, amountCents: 0 } });
     assert.deepEqual(reply.body.prices.plans.basic, 2000);
     assert.deepEqual(reply.body.dealer, { id: dealerA().toHexString(), name: 'Rivenditore Alfa' });
     assert.deepEqual([reply.body.status, reply.body.renewalBase, reply.body.page], ['open', { year: 2026, frozen: false }, { limit: 50, next: null }]);
@@ -228,7 +229,7 @@ describe('the statements', () => {
   it('lists the park for the renewals with the instalment as the amount, flags of expiry, disabled company, date from the id', async () => {
     const renewals = await call(psa(), 'GET', path(dealerB(), '?month=2026-06&section=renewals'));
     assert.deepEqual(renewals.body.data.map((line: { placeName: string; flags: string[]; months: number; amountCents: number }) => [line.placeName, line.flags, line.months, line.amountCents]), [['Negozio 7', ['expired'], 1, 2000]]);
-    assert.deepEqual(renewals.body.totals, { places: 1, annualCents: 24000, instalmentCents: 2000, anomalies: 0, amountCents: 2000, projection12Cents: 24000 });
+    assert.deepEqual(renewals.body.totals, { places: 1, annualCents: 24000, instalmentCents: 2000, anomalies: 0, flite: { accounts: 0, annualCents: 0, instalmentCents: 0 }, amountCents: 2000, projection12Cents: 24000 });
     const disabled = await call(psa(), 'GET', path(dealerB(), '?month=2026-06&section=activations'));
     assert.deepEqual(disabled.body.data.map((line: { flags: string[] }) => line.flags), [[], [], ['companyDisabled']]);
     const none = await call(psa(), 'GET', path('none', '?month=2026-06&section=activations'));
@@ -258,17 +259,41 @@ describe('the statements', () => {
     assert.match(response.headers.get('content-type')!, /^text\/csv/);
     assert.match(response.headers.get('content-disposition')!, /^attachment; filename="attivazioni_2026-06_activations_[0-9a-f]{24}\.csv"$/);
     const text = await response.text();
-    assert.ok(text.startsWith('Rivenditore;Gruppo;Azienda;Punto vendita;Attivato il;Piano;Dettaglio voci;Canone mensile;Mesi;Importo;Proiezione 12 mesi;Segnalazioni\r\n'));
+    assert.ok(text.startsWith('Rivenditore;Gruppo;Azienda;Punto vendita;Attivato il;Piano;Dettaglio voci;Canone mensile;Mesi;Importo;Proiezione 12 mesi;Segnalazioni;Prodotto\r\n'));
     const lines = text.trim().split('\r\n');
     assert.equal(lines.length, 5);
     const first = lines.find((line) => line.includes(';Negozio 1;'))!;
     assert.ok(first.startsWith('Rivenditore Alfa;Gruppo A1;Azienda A1;Negozio 1;10-05-2026;basic;'));
     assert.ok(first.includes('plan:basic 20,00, extraDesk 5,00, kiosk 15,00, arubaEInvoicing 0,00, floodPay 15,00, api (qodeup) 5,00;60,00;7;420,00;720,00;'));
-    assert.ok(lines.some((line) => line.endsWith(';Piano senza prezzo')));
+    assert.ok(lines.some((line) => line.endsWith(';Piano senza prezzo;Flood Cloud')));
     assert.ok(lines.some((line) => line.includes("'=SUM(A1)")), 'a name that starts like a formula is made text');
     const empty = await office.call('GET', `/activations/statements/${dealerA().toHexString()}.csv?month=2026-02&section=activations`, await as.tokenOf(psa()));
     assert.equal((await empty.text()).trim().split('\r\n').length, 1);
     assert.equal((await office.call('GET', `/activations/statements/${dealerA().toHexString()}.csv?month=2026-02`, await as.tokenOf(psa()))).status, 422);
+  });
+
+  it('exports the same lines as XLSX, with the amounts as numbers and the same rows of the CSV', async () => {
+    await place0();
+    const query = `month=2026-06&section=activations`;
+    const csv = await office.call('GET', `/activations/statements/${dealerA().toHexString()}.csv?${query}`, await as.tokenOf(psa()));
+    const csvRows = (await csv.text()).trim().split('\r\n').map((line) => line.split(';'));
+    const response = await office.call('GET', `/activations/statements/${dealerA().toHexString()}.xlsx?${query}`, await as.tokenOf(psa()));
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get('content-type')!, /^application\/vnd\.openxmlformats-officedocument\.spreadsheetml\.sheet/);
+    assert.match(response.headers.get('content-disposition')!, /^attachment; filename="attivazioni_2026-06_activations_[0-9a-f]{24}\.xlsx"$/);
+    const rows = sheetsOf(Buffer.from(await response.arrayBuffer()), ['Prospetto'])['Prospetto']!;
+    assert.deepEqual(rows[0], csvRows[0]);
+    assert.equal(rows.length, csvRows.length);
+    const first = rows.find((row) => row[3] === 'Negozio 1')!;
+    assert.deepEqual([first[0], first[4], first[5], first[7], first[8], first[9], first[10], first[12]], ['Rivenditore Alfa', '10-05-2026', 'basic', 60, 7, 420, 720, 'Flood Cloud']);
+    const csvFirst = csvRows.find((row) => row[3] === 'Negozio 1')!;
+    assert.deepEqual([csvFirst[7], csvFirst[9], csvFirst[10]], ['60,00', '420,00', '720,00']);
+    assert.ok(rows.some((row) => row[3] === "'=SUM(A1)"), 'a name that starts like a formula is the same text as in the CSV');
+    const empty = await office.call('GET', `/activations/statements/${dealerA().toHexString()}.xlsx?month=2026-02&section=activations`, await as.tokenOf(psa()));
+    assert.equal(sheetsOf(Buffer.from(await empty.arrayBuffer()), ['Prospetto'])['Prospetto']!.length, 1);
+    assert.equal((await office.call('GET', `/activations/statements/${dealerA().toHexString()}.xlsx?month=2026-02`, await as.tokenOf(psa()))).status, 422);
+    assert.equal((await office.call('GET', `/activations/statements/${dealerA().toHexString()}.xlsx?${query}`, undefined)).status, 401);
+    assert.equal((await call(psa(), 'GET', path(fixtureId('user', 9998), '?month=2026-06&section=activations').replace('?', '.xlsx?'))).status, 404);
   });
 });
 
@@ -365,7 +390,7 @@ describe('the price list and the overrides', () => {
     const read = await call(psa(), 'GET', '/settings/price-list');
     assert.equal(read.status, 200);
     assert.match(read.headers.get('etag')!, strongTag);
-    assert.deepEqual(read.body.data.services, { extraDesk: 500, kiosk: 1500, api: 500, tobaccos: 1300, reservationWidget: 1000, floodPay: 1500, arubaEInvoicing: 0, reserveWithGoogle: 0, bizerba: 0 });
+    assert.deepEqual(read.body.data.services, { extraDesk: 500, kiosk: 1500, api: 500, tobaccos: 1300, reservationWidget: 1000, floodPay: 1500, arubaEInvoicing: 0, reserveWithGoogle: 0, bizerba: 0, fliteAccount: 1000 });
     const body = { plans: { basic: 2500, professional: 2700 }, services: read.body.data.services };
     const written = await call(psa(), 'PUT', '/settings/price-list', body, { 'if-match': read.headers.get('etag')! });
     assert.equal(written.status, 200);
@@ -384,7 +409,7 @@ describe('the price list and the overrides', () => {
 
   it('refuses a bad list with 422 on the fields, a missing or malformed If-Match, and a concurrent first save with 412', async () => {
     const etag = (await call(psa(), 'GET', '/settings/price-list')).headers.get('etag')!;
-    const ok = { plans: {}, services: { extraDesk: 0, kiosk: 0, api: 0, tobaccos: 0, reservationWidget: 0, floodPay: 0, arubaEInvoicing: 0, reserveWithGoogle: 0, bizerba: 0 } };
+    const ok = { plans: {}, services: { extraDesk: 0, kiosk: 0, api: 0, tobaccos: 0, reservationWidget: 0, floodPay: 0, arubaEInvoicing: 0, reserveWithGoogle: 0, bizerba: 0, fliteAccount: 1000 } };
     const put = (body: unknown, headers: Record<string, string> = { 'if-match': etag }) => call(psa(), 'PUT', '/settings/price-list', body, headers);
     const fields = async (body: unknown) => (failure(await put(body)).details as Array<{ field: string }>).map((detail) => detail.field);
     assert.deepEqual(await fields({ ...ok, plans: { 'bad key': 1 } }), ['plans.(key)']);
@@ -392,7 +417,7 @@ describe('the price list and the overrides', () => {
     assert.deepEqual(await fields({ ...ok, plans: { basic: 10_000_001 } }), ['plans.basic']);
     assert.deepEqual(await fields({ ...ok, plans: { basic: 1.5 } }), ['plans.basic']);
     assert.deepEqual(await fields({ ...ok, services: { ...ok.services, kiosk: '5' } }), ['services.kiosk']);
-    assert.deepEqual(await fields({ ...ok, services: { extraDesk: 0 } }).then((list) => list.length), 8);
+    assert.deepEqual(await fields({ ...ok, services: { extraDesk: 0 } }).then((list) => list.length), 9);
     assert.deepEqual(await fields({ ...ok, services: { ...ok.services, gold: 1 } }), ['services.gold']);
     assert.deepEqual(await fields({ ...ok, extra: 1 }), ['extra']);
     assert.equal((await fields({ ...ok, plans: Object.fromEntries(Array.from({ length: 31 }, (_v, index) => [`p${String(index)}`, 1])) })).length, 1);
@@ -433,7 +458,7 @@ describe('the price list and the overrides', () => {
 
 describe('the refusals of the new routes', () => {
   const overrides = () => `/dealers/${dealerA().toHexString()}/price-overrides`;
-  const noServices = { plans: {}, services: { extraDesk: 0, kiosk: 0, api: 0, tobaccos: 0, reservationWidget: 0, floodPay: 0, arubaEInvoicing: 0, reserveWithGoogle: 0, bizerba: 0 } };
+  const noServices = { plans: {}, services: { extraDesk: 0, kiosk: 0, api: 0, tobaccos: 0, reservationWidget: 0, floodPay: 0, arubaEInvoicing: 0, reserveWithGoogle: 0, bizerba: 0, fliteAccount: 1000 } };
 
   it('refuses every write and read of the price list, the overrides, the bases and the closures to a dealer, an SA, a CA and a PA, and changes nothing', async () => {
     const [g] = office.cluster.groups;
@@ -486,6 +511,10 @@ describe('the refusals of the new routes', () => {
       const second = await limited.call('GET', path, await mine.tokenOf(limited.cluster.psa));
       assert.deepEqual([first.status, second.status], [200, 429]);
       assert.ok(second.headers.get('retry-after') !== null);
+      // The twins share the counter of the user: the XLSX of the statement and of the detail are refused after the CSV.
+      const twin = await limited.call('GET', path.replace('.csv?', '.xlsx?'), await mine.tokenOf(limited.cluster.psa));
+      const detailTwin = await limited.call('GET', '/activations/lines.xlsx?to=2026-05', await mine.tokenOf(limited.cluster.psa));
+      assert.deepEqual([twin.status, detailTwin.status], [429, 429]);
     } finally {
       await limited.close();
       await other.cleanup();
@@ -495,6 +524,7 @@ describe('the refusals of the new routes', () => {
   it('keeps a dealer to his own data in every statement and CSV: none is refused, and a closed month, a frozen base and an open month show no other dealer', async () => {
     const own = dealerA().toHexString();
     assert.equal((await call(dealerA(), 'GET', '/activations/statements/none.csv?month=2026-06&section=activations')).status, 403);
+    assert.equal((await call(dealerA(), 'GET', '/activations/statements/none.xlsx?month=2026-06&section=activations')).status, 403);
     await call(psa(), 'PUT', '/activations/renewal-bases/2026');
     const names = (reply: Awaited<ReturnType<typeof call>>) => JSON.stringify(reply.body);
     // A frozen base with the month still open.
@@ -522,8 +552,8 @@ describe('the refusals of the new routes', () => {
     const rules = createRateLimitRules(testConfig());
     const stub = new Proxy({}, { get: () => () => undefined }) as never;
     const routes = [...createActivationsRoutes(stub, rules), ...createSettingsRoutes(stub, rules), ...createDealersRoutes(stub, rules).filter((route) => route.path.endsWith('/price-overrides'))];
-    // 13 routes of the activations, plus the two of the security policy that the settings module also declares.
-    assert.equal(routes.length, 15);
+    // 17 routes of the activations (the two exports have a twin), plus the two of the security policy that the settings module also declares.
+    assert.equal(routes.length, 19);
     for (const route of routes) {
       assert.equal(route.auth.kind, 'user', route.path);
       assert.ok(!('store' in route.auth), route.path);
@@ -590,7 +620,7 @@ describe('GET /v1/activations/lines, the detail of all the activations of a span
     assert.equal(reply.status, 200);
     assert.deepEqual(names(reply), ['Negozio 4', 'Negozio 8', 'Cross', 'Negozio sospeso', 'Negozio 9', 'Negozio 1', 'Negozio 6']);
     assert.deepEqual([reply.body.from, reply.body.to, reply.body.page], ['2026-05', '2026-05', { limit: 50, next: null }]);
-    assert.deepEqual(reply.body.totals, { places: 7, monthlyCents: 17800, amountCents: 124600, projection12Cents: 213600, anomalies: 3 });
+    assert.deepEqual(reply.body.totals, { places: 7, monthlyCents: 17800, amountCents: 124600, projection12Cents: 213600, anomalies: 3, flite: { accounts: 0, monthlyCents: 0, amountCents: 0 } });
     const first = reply.body.data.find((line: { placeName: string }) => line.placeName === 'Negozio 1');
     assert.deepEqual(first.dealer, { id: dealerA().toHexString(), name: 'Rivenditore Alfa' });
     assert.deepEqual([first.months, first.amountCents, first.projection12Cents, first.devices], [7, 42000, 72000, { desks: 2, kiosks: 1, handhelds: 0 }]);
@@ -780,6 +810,25 @@ describe('GET /v1/activations/lines, the detail of all the activations of a span
     assert.equal(response.headers.get('content-disposition'), 'attachment; filename="attivazioni-dettaglio_inizio_2026-05.csv"');
     assert.equal((await response.text()).trim().split('\r\n').length, 11);
     assert.equal((await office.call('GET', '/activations/lines.csv?from=&to=2026-05', await as.tokenOf(psa()))).status, 422);
+  });
+
+  it('exports the detail as XLSX with the dealer of each line and the same rows of the CSV', async () => {
+    const csv = (await (await office.call('GET', '/activations/lines.csv?from=2026-05&to=2026-05', await as.tokenOf(psa()))).text()).trim().split('\r\n').map((line) => line.split(';'));
+    const response = await office.call('GET', '/activations/lines.xlsx?from=2026-05&to=2026-05', await as.tokenOf(psa()));
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('content-disposition'), 'attachment; filename="attivazioni-dettaglio_2026-05_2026-05.xlsx"');
+    const rows = sheetsOf(Buffer.from(await response.arrayBuffer()), ['Dettaglio'])['Dettaglio']!;
+    assert.deepEqual(rows[0], csv[0]);
+    assert.equal(rows.length, 8);
+    assert.deepEqual(new Set(rows.slice(1).map((row) => row[0])), new Set(['Rivenditore Alfa', 'Beta Distribuzione', 'Senza rivenditore']));
+    assert.ok(rows.slice(1).every((row) => typeof row[7] === 'number' && typeof row[8] === 'number' && typeof row[9] === 'number' && typeof row[10] === 'number'));
+    assert.deepEqual(rows.slice(1).map((row) => [row[0], row[3], String(row[9]).replace('.', ',')]).sort(), csv.slice(1).map((row) => [row[0], row[3], String(Number(row[9]!.replace(',', '.'))).replace('.', ',')]).sort());
+    const named = await office.call('GET', '/activations/lines.xlsx?to=2026-05', await as.tokenOf(psa()));
+    assert.equal(named.headers.get('content-disposition'), 'attachment; filename="attivazioni-dettaglio_inizio_2026-05.xlsx"');
+    assert.equal((await office.call('GET', '/activations/lines.xlsx?from=&to=2026-05', await as.tokenOf(psa()))).status, 422);
+    assert.equal((await office.call('GET', '/activations/lines.xlsx?to=2026-05', undefined)).status, 401);
+    assert.equal((await call(dealerA(), 'GET', '/activations/lines.xlsx?from=2026-05&to=2026-05&dealerId=none')).status, 403);
+    assert.equal((await call(office.cluster.groups[0]!.sa, 'GET', '/activations/lines.xlsx?to=2026-05')).status, 403);
   });
 
   it('exports the same lines as CSV with the dealer of each line, and refuses more lines than the view holds', async () => {

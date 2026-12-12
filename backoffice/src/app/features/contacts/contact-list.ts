@@ -4,6 +4,7 @@ import { RouterLink } from '@angular/router';
 import { ApiPage } from '../../core/api/api.types';
 import { apiErrorMessageKey } from '../../core/api/api-error';
 import { Can } from '../../core/auth/can';
+import { formatDate } from '../../core/i18n/format';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { TPipe } from '../../core/i18n/t-pipe';
 import { ReferenceStore } from '../../core/reference/reference-store';
@@ -40,7 +41,7 @@ import { createListNavigation, sortParam } from '../../shared/util/list-navigati
 
 const PAGE_SIZES = [10, 25, 50, 100];
 const DEFAULT_LIMIT = 25;
-const SORT_KEYS = ['displayName', 'lastName', 'companyName', 'updatedAt'];
+const SORT_KEYS = ['displayName', 'lastName', 'companyName', 'updatedAt', 'email'];
 const DEFAULT_SORT = 'displayName';
 const OBJECT_ID = /^[0-9a-f]{24}$/;
 
@@ -170,7 +171,14 @@ export class ContactList {
     const select: TableColumn<ContactRow>[] = this.session.can('contacts:write')
       ? [{ key: 'select', header: col('SELECT'), narrow: true }]
       : [];
-    const email: TableColumn<ContactRow> = { key: 'email', header: col('EMAIL'), cell: (row) => row.email ?? '' };
+    const email: TableColumn<ContactRow> = { key: 'email', header: col('EMAIL'), sortable: true, cell: (row) => row.email ?? '' };
+    const updated: TableColumn<ContactRow> = {
+      key: 'updatedAt',
+      header: col('UPDATED'),
+      sortable: true,
+      hideNarrow: true,
+      cell: (row) => (row.updatedAt === null ? '' : formatDate(row.updatedAt, this.i18n.locale())),
+    };
     const phone: TableColumn<ContactRow> = { key: 'phone', header: col('PHONE'), hideNarrow: true, cell: (row) => row.phone ?? '' };
     const company: TableColumn<ContactRow> = { key: 'companyName', header: col('COMPANY_NAME'), sortable: true };
     const displayName: TableColumn<ContactRow> = { key: 'displayName', header: col('DISPLAY_NAME'), sortable: true };
@@ -182,9 +190,10 @@ export class ContactList {
           { key: 'vatNumber', header: col('VAT_NUMBER'), cell: (row) => row.company.vatNumber },
           email,
           phone,
+          updated,
         ];
       case 'all':
-        return [...select, displayName, { key: 'type', header: col('TYPE') }, email, phone];
+        return [...select, displayName, { key: 'type', header: col('TYPE') }, email, phone, updated];
       default:
         return [
           ...select,
@@ -194,6 +203,7 @@ export class ContactList {
           { ...company, hideNarrow: true },
           email,
           phone,
+          updated,
         ];
     }
   });

@@ -1,39 +1,49 @@
 import { ObjectId } from 'mongodb';
 import type { Document } from 'mongodb';
-import { csvCell } from '../../shared/http/csv.ts';
+import { csvHeaderOf, csvLinesOf, decimalFormat } from '../../shared/export/export-table.ts';
+import type { ExportColumn, ExportRow } from '../../shared/export/export-table.ts';
 import { clearText, displayNameOf } from '../contacts/contacts.document.ts';
 import { displayNumber } from '../error-documents/error-documents.mapper.ts';
 import { amountOf, idOf, listOf, localizedOf, objectOf, textOf } from '../sales/sales.mapper.ts';
 
 export { CSV_BOM } from '../../shared/http/csv.ts';
 
-/** The columns of the CSV, in order: the ones of the legacy file, with the column of the products starting after the empty one. */
-export const CSV_COLUMNS: readonly string[] = Object.freeze([
-  'ID',
-  'DATA',
-  'ORA',
-  'AZIENDA',
-  'PUNTO VENDITA',
-  'UTENTE',
-  'TIPO',
-  'NUMERO',
-  'CLIENTE',
-  'IMPONIBILE',
-  'TASSE',
-  'SCONTO',
-  'TOTALE',
-  '',
-  'ID PRODOTTO',
-  'QUANTITÀ',
-  'NOME',
-  'PREZZO UNITARIO',
-  'PREZZO x QT',
-  'SCONTO %',
-  'CATEGORIE',
+/** An amount column: two decimals with a comma in the CSV, a real number in the XLSX. */
+const AMOUNT_FORMAT = decimalFormat(2);
+
+/** A text column. */
+const text = (header: string): ExportColumn => ({ header });
+
+/** An amount column. */
+const amount = (header: string): ExportColumn => ({ header, format: AMOUNT_FORMAT });
+
+/** The columns of the table of the documents export, in order: the ones of the legacy file, with the column of the products starting after the empty one. The CSV and the XLSX are both made from it: the amounts and the quantities are numbers. */
+export const EXPORT_COLUMNS: readonly ExportColumn[] = Object.freeze([
+  text('ID'),
+  text('DATA'),
+  text('ORA'),
+  text('AZIENDA'),
+  text('PUNTO VENDITA'),
+  text('UTENTE'),
+  text('TIPO'),
+  text('NUMERO'),
+  text('CLIENTE'),
+  amount('IMPONIBILE'),
+  amount('TASSE'),
+  amount('SCONTO'),
+  amount('TOTALE'),
+  text(''),
+  text('ID PRODOTTO'),
+  { header: 'QUANTITÀ', format: decimalFormat(0, 3) },
+  text('NOME'),
+  amount('PREZZO UNITARIO'),
+  amount('PREZZO x QT'),
+  amount('SCONTO %'),
+  text('CATEGORIE'),
 ]);
 
-/** The separator of the file (the Italian Excel), as the other exports. */
-const SEPARATOR = ';';
+/** The headers of {@link EXPORT_COLUMNS}. */
+export const CSV_COLUMNS: readonly string[] = Object.freeze(EXPORT_COLUMNS.map((column) => column.header));
 
 /** The name of each type of document in the file. */
 const TYPE_NAMES: Readonly<Record<string, string>> = Object.freeze({
@@ -75,12 +85,6 @@ export const CSV_PROJECTION: Readonly<Record<string, 1>> = Object.freeze({
 /** The date and the time in the Italian time zone, as the legacy file (`dd-mm-yyyy` and `HH:MM:SS`). */
 const ITALY = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Rome', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
 
-/** An amount as the Italian Excel reads it: two decimals with a comma, no thousands separator. It is made from a number, so it holds nothing a spreadsheet could run (a `-` is a sign). */
-const AMOUNT = new Intl.NumberFormat('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: false });
-
-/** A quantity: up to three decimals, with a comma. */
-const QUANTITY = new Intl.NumberFormat('it-IT', { minimumFractionDigits: 0, maximumFractionDigits: 3, useGrouping: false });
-
 /** The names a batch of documents needs from the rest of the group, by hexadecimal id. */
 export interface CsvNames {
   readonly places: ReadonlyMap<string, string>;
@@ -118,11 +122,11 @@ export function referencedIds(documents: readonly Document[]): { readonly places
 
 /** The header line, with its line end. */
 export function csvHeader(): string {
-  return `${CSV_COLUMNS.map(csvCell).join(SEPARATOR)}\r\n`;
+  return csvHeaderOf(EXPORT_COLUMNS);
 }
 
-/** The line of one document: the cells of the document, then the empty ones of the products. */
-function documentLine(document: Document, names: CsvNames): string {
+/** The row of one document: the cells of the document, then the empty ones of the products. */
+function documentRow(document: Document, names: CsvNames): ExportRow {
   const stamp = Object.fromEntries(ITALY.formatToParts(new Date(document['date'] as Date)).map((part) => [part.type, part.value]));
   const company = objectOf(document['company']);
   const counterpart = objectOf(document['counterpart']);
@@ -130,25 +134,25 @@ function documentLine(document: Document, names: CsvNames): string {
   const place = idOf(document['placeId']);
   const type = String(document['type']);
   const cells = [
-    csvCell((document['_id'] as ObjectId).toHexString()),
+    (document['_id'] as ObjectId).toHexString(),
     `${stamp['day']!}-${stamp['month']!}-${stamp['year']!}`,
     `${stamp['hour']!}:${stamp['minute']!}:${stamp['second']!}`,
-    csvCell(textOf(company?.['name']) ?? ''),
-    csvCell((place === null ? undefined : names.places.get(place)) ?? ''),
-    csvCell((operator === null ? undefined : names.operators.get(operator)) ?? ''),
+    textOf(company?.['name']) ?? '',
+    (place === null ? undefined : names.places.get(place)) ?? '',
+    (operator === null ? undefined : names.operators.get(operator)) ?? '',
     TYPE_NAMES[type]!,
-    csvCell(displayNumber(document['number'], document['prefixSuffix'], company?.['invoicesPS']) ?? ''),
-    csvCell(displayNameOf(clearText(counterpart?.['companyName']), clearText(counterpart?.['name']), clearText(counterpart?.['surname'])) ?? ''),
-    AMOUNT.format(amountOf(document['totalTaxable'])),
-    AMOUNT.format(amountOf(document['totalTax'])),
-    AMOUNT.format(amountOf(document['discountValue'])),
-    AMOUNT.format(amountOf(document['total'])),
+    displayNumber(document['number'], document['prefixSuffix'], company?.['invoicesPS']) ?? '',
+    displayNameOf(clearText(counterpart?.['companyName']), clearText(counterpart?.['name']), clearText(counterpart?.['surname'])) ?? '',
+    amountOf(document['totalTaxable']),
+    amountOf(document['totalTax']),
+    amountOf(document['discountValue']),
+    amountOf(document['total']),
   ];
-  return `${[...cells, ...Array.from({ length: CSV_COLUMNS.length - cells.length }, () => '')].join(SEPARATOR)}\r\n`;
+  return [...cells, ...Array.from({ length: CSV_COLUMNS.length - cells.length }, () => '')];
 }
 
-/** The line of one product of a document: empty cells where the document has its own, then the product. */
-function productLine(raw: unknown, names: CsvNames, language: string | null): string {
+/** The row of one product of a document: empty cells where the document has its own, then the product. */
+function productRow(raw: unknown, names: CsvNames, language: string | null): ExportRow {
   const line = objectOf(raw);
   const price = objectOf(line?.['price']);
   const quantity = amountOf(line?.['qt']);
@@ -159,26 +163,38 @@ function productLine(raw: unknown, names: CsvNames, language: string | null): st
     return id === null || !names.categories.has(id) ? [] : [names.categories.get(id)!];
   });
   const cells = [
-    csvCell(idOf(line?.['_id']) ?? ''),
-    QUANTITY.format(quantity),
-    csvCell(typeof name === 'string' ? (textOf(name) ?? '') : (localizedOf(name, language) ?? '')),
-    AMOUNT.format(gross),
-    AMOUNT.format(Math.round(gross * quantity * 100) / 100),
-    AMOUNT.format(amountOf(price?.['discount'])),
-    csvCell(categories.join(' | ')),
+    idOf(line?.['_id']) ?? '',
+    quantity,
+    typeof name === 'string' ? (textOf(name) ?? '') : (localizedOf(name, language) ?? ''),
+    gross,
+    Math.round(gross * quantity * 100) / 100,
+    amountOf(price?.['discount']),
+    categories.join(' | '),
   ];
   const leading = CSV_COLUMNS.indexOf('ID PRODOTTO');
-  return `${[...Array.from({ length: leading }, () => ''), ...cells].join(SEPARATOR)}\r\n`;
+  return [...Array.from({ length: leading }, () => ''), ...cells];
 }
 
 /**
- * The lines of some documents, each with its line end (CRLF): a line for the document and one for each of its products, every line with the same number of cells as the header. Every text cell goes through `csvCell`: a cell that could be read as a formula gets a
- * leading apostrophe and a cell that holds the separator, a quotation mark or a line break is quoted; the amounts are made from numbers. The name of the operator, of the place and of the categories come from `names`.
+ * The rows of some documents: a row for the document and one for each of its products, every row with the same number of cells as the columns. The amounts and the quantities are numbers; the texts are written as they are (the CSV makes them safe with `csvCell`). The
+ * name of the operator, of the place and of the categories come from `names`.
+ *
+ * @param documents The documents, read with {@link CSV_PROJECTION}.
+ * @param names The names of the places, operators and categories they reference.
+ * @param language The language of the user: the names of the products are written in it.
+ */
+export function exportRows(documents: readonly Document[], names: CsvNames, language: string | null): ExportRow[] {
+  return documents.flatMap((document) => [documentRow(document, names), ...listOf(document['records']).map((line) => productRow(line, names, language))]);
+}
+
+/**
+ * The lines of some documents as a CSV, each with its line end (CRLF): the rows of {@link exportRows}, with every text cell through `csvCell` (a cell that could be read as a formula gets a leading apostrophe and a cell that holds the separator, a quotation mark or a
+ * line break is quoted) and the amounts with their decimal comma.
  *
  * @param documents The documents, read with {@link CSV_PROJECTION}.
  * @param names The names of the places, operators and categories they reference.
  * @param language The language of the user: the names of the products are written in it.
  */
 export function csvLines(documents: readonly Document[], names: CsvNames, language: string | null): string {
-  return documents.map((document) => documentLine(document, names) + listOf(document['records']).map((line) => productLine(line, names, language)).join('')).join('');
+  return csvLinesOf(EXPORT_COLUMNS, exportRows(documents, names, language));
 }

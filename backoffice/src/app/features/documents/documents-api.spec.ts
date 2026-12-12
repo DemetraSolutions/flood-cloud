@@ -88,8 +88,12 @@ describe('DocumentsApi', () => {
       expect((await done).fileName).toBe('documenti.zip');
     });
 
-    it('reads the CSV with the filters of the list', async () => {
-      const done = api.csv(GROUP, { type: 'invoice', q: 'x' });
+    it('reads the CSV and the Excel with the filters of the list', async () => {
+      const xlsx = api.listFile(GROUP, { type: 'invoice' }, 'xlsx');
+      await settle();
+      request(`${BASE}.xlsx`).flush(new Blob(['x']), { headers: { 'Content-Disposition': 'attachment; filename="documents_2026-12-04.xlsx"' } });
+      expect((await xlsx).fileName).toBe('documents_2026-12-04.xlsx');
+      const done = api.listFile(GROUP, { type: 'invoice', q: 'x' }, 'csv');
       await settle();
       const req = request(`${BASE}.csv`);
       expect(req.request.params.get('type')).toBe('invoice');

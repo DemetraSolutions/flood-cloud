@@ -234,6 +234,8 @@ describe('the numbering of the fiscal documents on a real database', () => {
       { number: 3, companyId: new ObjectId(), fattura_elettronica: { progressivo_invio: 901 } },
       { number: 4, fattura_elettronica: { progressivo_invio: '902' } },
       { number: 5, fattura_elettronica: {} },
+      // Not counted either: the progressive of a series that is not an electronic invoice (a delivery note) is not a sending one.
+      { number: 7, type: 'delivery', fattura_elettronica: { tipo: '', progressivo_invio: 5000 } },
     ]);
     assert.equal((await w.progressive()).progressive, 21);
     // It is not the number of the invoice, and the number of the invoice is not consumed by it.
@@ -247,6 +249,46 @@ describe('the numbering of the fiscal documents on a real database', () => {
     // And it follows the time zone of the point of sale.
     await ctx.databases.common().collection('places').updateOne({ _id: w.placeId }, { $set: { timezone: 'Mars/Phobos' } });
     assert.deepEqual((await w.progressive(new Date('2026-12-31T23:30:00Z'))).anomalies, [{ code: 'timezoneInvalid' }]);
+  });
+
+  it('gives the progressive of a series the way the legacy does: the one of the last document (highest number) of the type, sectional and year, plus one', async () => {
+    const w = await world();
+    const next = (extra: Partial<ReserveNumberInput> = {}) => w.service.nextSeriesProgressive(w.principal, w.access, { companyId: w.companyId, placeId: w.placeId, series: 'delivery', date: D2026, prefixSuffix: '', ...extra } as never);
+    assert.equal(await next(), 1);
+    await w.documents([
+      // The last of the series is the one with the highest number, not the one with the highest progressive; the sectional stored as an empty text, missing or null is none.
+      { type: 'delivery', number: 3, fattura_elettronica: { tipo: '', progressivo_invio: 3 } },
+      { type: 'delivery', number: 5, prefixSuffix: null, date: new Date('2026-06-16T10:00:00Z'), fattura_elettronica: { tipo: '', progressivo_invio: 9 } },
+      { type: 'delivery', number: 4, fattura_elettronica: { tipo: '', progressivo_invio: 40 } },
+      // Not of the series: another sectional, year, company or type.
+      { type: 'delivery', number: 8, prefixSuffix: 'A', fattura_elettronica: { tipo: '', progressivo_invio: 800 } },
+      { type: 'delivery', number: 9, date: D2025, fattura_elettronica: { tipo: '', progressivo_invio: 900 } },
+      { type: 'delivery', number: 10, companyId: new ObjectId(), fattura_elettronica: { tipo: '', progressivo_invio: 1000 } },
+      { type: 'estimate', number: 11, fattura_elettronica: { tipo: '', progressivo_invio: 1100 } },
+    ]);
+    assert.equal(await next(), 10);
+    assert.equal(await next({ prefixSuffix: 'A' }), 801);
+    assert.equal(await next({ date: D2025 }), 901);
+    assert.equal(await next({ prefixSuffix: 'B' }), 1);
+    // A last document with a `null`, a missing or an invalid progressive counts as zero.
+    await w.documents([
+      { type: 'estimate', number: 12, fattura_elettronica: { tipo: '', progressivo_invio: null } },
+      { type: 'order', number: 1 },
+      { type: 'proforma', number: 1, fattura_elettronica: { tipo: '', progressivo_invio: '7' } },
+      { type: 'customer-order', number: 1, fattura_elettronica: { tipo: '', progressivo_invio: Number.NaN } },
+    ]);
+    assert.deepEqual(await Promise.all((['estimate', 'order', 'proforma', 'customer-order'] as const).map((series) => next({ series }))), [1, 1, 1, 1]);
+    // It is read in the transaction of the caller (after the reservation, which is its lock).
+    await w.service.ensureIndexes(w.principal, w.access);
+    const nested = await inGroupTransaction(w.principal, w.access, ctx.databases, async (session) => {
+      const dbs = sessionDatabases(ctx.databases, session, w.groupId);
+      const service = createNumberingService({ databases: dbs, nested: true, indexes: w.indexes, now: () => NOW });
+      await service.reserveNumber(w.principal, w.access, w.input({ series: 'delivery' }));
+      return service.nextSeriesProgressive(w.principal, w.access, { companyId: w.companyId, placeId: w.placeId, series: 'delivery', date: D2026, prefixSuffix: '' });
+    });
+    assert.equal(nested, 10);
+    await assert.rejects(w.service.nextSeriesProgressive(w.principal, w.access, { companyId: 'x' as never, placeId: w.placeId, series: 'delivery', date: D2026, prefixSuffix: '' }), RangeError);
+    await assert.rejects(w.service.nextSeriesProgressive(w.principal, w.access, { companyId: new ObjectId(), placeId: w.placeId, series: 'delivery', date: D2026, prefixSuffix: '' }), /not of the group/);
   });
 
   it('joins the transaction of the caller when nested, and the number is not consumed when the caller aborts', async () => {

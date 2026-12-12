@@ -361,6 +361,9 @@ export function createProductsService(deps: ProductsServiceDeps): ProductsServic
       if (query.favorite !== undefined) {
         conditions.push({ favorite: query.favorite ? true : { $ne: true } });
       }
+      if (query.favoriteHandheld !== undefined) {
+        conditions.push({ favoriteHandheld: query.favoriteHandheld ? true : { $ne: true } });
+      }
       if (query.enabled !== undefined) {
         conditions.push({ status: query.enabled ? true : { $ne: true } });
       }

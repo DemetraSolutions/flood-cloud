@@ -52,6 +52,17 @@ export interface SourceHead {
   readonly kind: unknown;
 }
 
+/** A sale of a selection as the check of what an invoice can gather needs it: the state fields as stored (the service judges them) and the references as stored (company and customer). */
+export interface SelectedSale {
+  readonly id: ObjectId;
+  readonly company: unknown;
+  readonly customer: unknown;
+  readonly receiptType: unknown;
+  readonly fiscalState: unknown;
+  readonly status: unknown;
+  readonly unpaid: unknown;
+}
+
 /** What the customer says about how he pays (the e-invoicing section of the contact). */
 export interface PaymentTerms {
   readonly conditions: unknown;
@@ -73,6 +84,30 @@ export interface DeferredInvoicesRepository {
    */
   candidates(principal: AuthPrincipal, access: GroupAccess, source: DeferredSource, filter: Filter<Document>, after: GroupCursor | null, limit: number): Promise<CandidatesRead>;
   /**
+   * How many groups with a customer the sources that match the filter make, counting no more than `max + 1` (enough to tell that an export is too large).
+   *
+   * @param principal The authenticated caller.
+   * @param access The verified group access.
+   * @param source The kind of source.
+   * @param filter The perimeter of the caller and what an invoice can gather, already built.
+   * @param max The most groups an export holds.
+   * @throws {AppError} `SERVICE_UNAVAILABLE` when the read exceeds its time limit.
+   */
+  countGroups(principal: AuthPrincipal, access: GroupAccess, source: DeferredSource, filter: Filter<Document>, max: number): Promise<number>;
+  /**
+   * The groups with a customer of the sources that match the filter, in the order of the candidates (company, then customer), at most `limit`, in batches of `batchSize`: one aggregation whose cursor is read as the batches are consumed, so an export reads the sources once whatever its size.
+   * The rows carry no ids of the sources (`ids` is empty): an export does not need them.
+   *
+   * @param principal The authenticated caller.
+   * @param access The verified group access.
+   * @param source The kind of source.
+   * @param filter The perimeter of the caller and what an invoice can gather, already built.
+   * @param limit The most groups to read.
+   * @param batchSize The groups of each batch.
+   * @throws {AppError} `SERVICE_UNAVAILABLE` when the read exceeds its time limit ({@link EXPORT_GROUPS_MAX_TIME_MS}).
+   */
+  streamGroups(principal: AuthPrincipal, access: GroupAccess, source: DeferredSource, filter: Filter<Document>, limit: number, batchSize: number): AsyncGenerator<CandidateRow[]>;
+  /**
    * The point of sale and the kind of the sources a group names, inside the perimeter of the caller; a source that does not exist, is of another group or is outside the perimeter is simply missing.
    *
    * @param principal The authenticated caller.
@@ -83,6 +118,16 @@ export interface DeferredInvoicesRepository {
    * @throws {AppError} `SERVICE_UNAVAILABLE` when the read exceeds its time limit.
    */
   heads(principal: AuthPrincipal, access: GroupAccess, source: DeferredSource, filter: Filter<Document>, limit: number): Promise<SourceHead[]>;
+  /**
+   * The sales of a selection that match the filter, with what the check of an invoice needs; a sale that does not exist, is of another group, is outside the perimeter or is not fiscal is simply missing.
+   *
+   * @param principal The authenticated caller.
+   * @param access The verified group access.
+   * @param filter The perimeter of the caller, the ids and the fiscal sales, already built.
+   * @param limit How many sales the selection names.
+   * @throws {AppError} `SERVICE_UNAVAILABLE` when the read exceeds its time limit.
+   */
+  selection(principal: AuthPrincipal, access: GroupAccess, filter: Filter<Document>, limit: number): Promise<SelectedSale[]>;
   /**
    * How a customer pays, from his contact (never one in the trash).
    *
@@ -120,6 +165,36 @@ function hexOf(expression: string): Document {
   return { $let: { vars: { text: { $toString: expression } }, in: { $cond: [{ $regexMatch: { input: '$$text', regex: '^[0-9a-f]{24}$' } }, '$$text', null] } } };
 }
 
+/** Time limit of the aggregation an export of the candidates reads: it groups a whole period once, so it has more time than a page of the list. */
+export const EXPORT_GROUPS_MAX_TIME_MS = 30_000;
+
+/**
+ * The `$group` of the candidates: the sources by company and customer (both as hexadecimal ids, `null` when not valid), with their count, totals, points of sale, dates and the copy of the customer of the first one.
+ *
+ * @param source The kind of source.
+ * @param withIds Whether each group keeps the ids of its oldest sources (the list does, an export does not).
+ */
+function groupStage(source: DeferredSource, withIds: boolean): Document {
+  const layout = LAYOUT[source];
+  const customer = `$${layout.customer}`;
+  return {
+    $group: {
+      _id: { company: hexOf('$companyId'), customer: hexOf(`${customer}._id`) },
+      count: { $sum: 1 },
+      total: { $sum: finite(`$${layout.total}`) },
+      unpaid: { $sum: layout.unpaid ? finite('$unpaid') : 0 },
+      places: { $addToSet: hexOf('$placeId') },
+      firstDate: { $min: '$date' },
+      lastDate: { $max: '$date' },
+      ...(withIds ? { ids: { $topN: { n: MAX_SOURCES, sortBy: { date: 1, _id: 1 }, output: '$_id' } } } : {}),
+      companyName: { $first: `${customer}.companyName` },
+      name: { $first: `${customer}.name` },
+      surname: { $first: `${customer}.surname` },
+      customerType: { $first: '$customerType' },
+    },
+  };
+}
+
 /** The most companies without a customer one page reports. */
 const WITHOUT_CUSTOMER_MAX = 50;
 
@@ -135,7 +210,7 @@ function rowOf(raw: Document): CandidateRow {
     placeIds: (raw['places'] as (string | null)[]).filter((id): id is string => id !== null),
     firstDate: raw['firstDate'] as Date,
     lastDate: raw['lastDate'] as Date,
-    ids: raw['ids'] as ObjectId[],
+    ids: (raw['ids'] as ObjectId[] | undefined) ?? [],
     customerCopy: { companyName: raw['companyName'], name: raw['name'], surname: raw['surname'], type: raw['customerType'] },
   };
 }
@@ -148,29 +223,12 @@ function rowOf(raw: Document): CandidateRow {
 export function createDeferredInvoicesRepository(databases: Databases): DeferredInvoicesRepository {
   return {
     candidates: async (principal, access, source, filter, after, limit) => {
-      const layout = LAYOUT[source];
-      const customer = `$${layout.customer}`;
       const [found] = await bounded(() =>
         collectionOf(groupDatabaseFor(principal, access, databases), source)
           .aggregate(
             [
               { $match: filter },
-              {
-                $group: {
-                  _id: { company: hexOf('$companyId'), customer: hexOf(`${customer}._id`) },
-                  count: { $sum: 1 },
-                  total: { $sum: finite(`$${layout.total}`) },
-                  unpaid: { $sum: layout.unpaid ? finite('$unpaid') : 0 },
-                  places: { $addToSet: hexOf('$placeId') },
-                  firstDate: { $min: '$date' },
-                  lastDate: { $max: '$date' },
-                  ids: { $topN: { n: MAX_SOURCES, sortBy: { date: 1, _id: 1 }, output: '$_id' } },
-                  companyName: { $first: `${customer}.companyName` },
-                  name: { $first: `${customer}.name` },
-                  surname: { $first: `${customer}.surname` },
-                  customerType: { $first: '$customerType' },
-                },
-              },
+              groupStage(source, true),
               // A source with no valid company can never be invoiced: it is not listed.
               { $match: { '_id.company': { $ne: null } } },
               {
@@ -192,6 +250,52 @@ export function createDeferredInvoicesRepository(databases: Databases): Deferred
       return { groups: facets.groups.map(rowOf), withoutCustomer: facets.withoutCustomer.map(rowOf) };
     },
 
+    countGroups: async (principal, access, source, filter, max) => {
+      const layout = LAYOUT[source];
+      const [found] = await bounded(() =>
+        collectionOf(groupDatabaseFor(principal, access, databases), source)
+          .aggregate(
+            [
+              { $match: filter },
+              { $group: { _id: { company: hexOf('$companyId'), customer: hexOf(`$${layout.customer}._id`) } } },
+              { $match: { '_id.company': { $ne: null }, '_id.customer': { $ne: null } } },
+              { $limit: max + 1 },
+              { $count: 'groups' },
+            ],
+            { maxTimeMS: LIST_MAX_TIME_MS },
+          )
+          .toArray(),
+      );
+      return (found?.['groups'] as number | undefined) ?? 0;
+    },
+
+    streamGroups: async function* (principal, access, source, filter, limit, batchSize) {
+      const cursor = collectionOf(groupDatabaseFor(principal, access, databases), source).aggregate(
+        [{ $match: filter }, groupStage(source, false), { $match: { '_id.company': { $ne: null }, '_id.customer': { $ne: null } } }, { $sort: { '_id.company': 1, '_id.customer': 1 } }, { $limit: limit }],
+        { batchSize, allowDiskUse: true, maxTimeMS: EXPORT_GROUPS_MAX_TIME_MS },
+      );
+      const iterator = cursor[Symbol.asyncIterator]();
+      try {
+        let batch: CandidateRow[] = [];
+        for (;;) {
+          const step = await bounded(() => iterator.next());
+          if (step.done === true) {
+            break;
+          }
+          batch.push(rowOf(step.value as Document));
+          if (batch.length >= batchSize) {
+            yield batch;
+            batch = [];
+          }
+        }
+        if (batch.length > 0) {
+          yield batch;
+        }
+      } finally {
+        await cursor.close();
+      }
+    },
+
     heads: async (principal, access, source, filter, limit) => {
       const found = await bounded(() =>
         collectionOf(groupDatabaseFor(principal, access, databases), source)
@@ -199,6 +303,23 @@ export function createDeferredInvoicesRepository(databases: Databases): Deferred
           .toArray(),
       );
       return found.map((document) => ({ id: document['_id'] as ObjectId, placeId: document['placeId'], kind: source === 'deliveries' ? document['type'] : document['receiptType'] }));
+    },
+
+    selection: async (principal, access, filter, limit) => {
+      const found = await bounded(() =>
+        collectionOf(groupDatabaseFor(principal, access, databases), 'receipts')
+          .find(filter, { projection: { companyId: 1, 'customer._id': 1, receiptType: 1, fiscalState: 1, status: 1, unpaid: 1 }, limit, maxTimeMS: LIST_MAX_TIME_MS })
+          .toArray(),
+      );
+      return found.map((document) => ({
+        id: document['_id'] as ObjectId,
+        company: document['companyId'],
+        customer: (document['customer'] as Document | undefined)?.['_id'],
+        receiptType: document['receiptType'],
+        fiscalState: document['fiscalState'],
+        status: document['status'],
+        unpaid: document['unpaid'],
+      }));
     },
 
     paymentTerms: async (principal, access, contactId) => {

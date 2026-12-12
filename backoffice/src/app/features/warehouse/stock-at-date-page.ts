@@ -16,7 +16,8 @@ import { ErrorState } from '../../shared/ui/error-state/error-state';
 import { PageHeader } from '../../shared/ui/page-header/page-header';
 import { SearchOption } from '../../shared/ui/search-combobox/search-combobox';
 import { dayOf } from '../documents/documents-query';
-import { DownloadRun } from '../documents/documents-download';
+import { formatChoices } from '../../shared/ui/export-menu/export-file';
+import { ExportMenu } from '../../shared/ui/export-menu/export-menu';
 import { DASH, formatAmount, formatDay, formatQuantity } from '../documents/documents-format';
 import { selectionNames } from '../groups/catalogs/reference-loaders';
 import { apiErrorOf } from '../profile/sessions';
@@ -44,7 +45,7 @@ const DEFAULT_LIMIT = 50;
  */
 @Component({
   selector: 'fc-stock-at-date-page',
-  imports: [Button, CellTemplate, CursorPaginator, DataTable, ErrorState, PageHeader, RouterLink, StockFiltersForm, StockScope, TPipe],
+  imports: [Button, ExportMenu, CellTemplate, CursorPaginator, DataTable, ErrorState, PageHeader, RouterLink, StockFiltersForm, StockScope, TPipe],
   templateUrl: './stock-at-date-page.html',
   styleUrl: './stock-at-date-page.css',
 })
@@ -56,7 +57,6 @@ export class StockAtDatePage {
   private readonly printer = inject(PagePrinter);
   private readonly clock = inject(ServerClock);
   protected readonly i18n = inject(I18nService);
-  protected readonly downloads = new DownloadRun();
 
   /** Route parameter and query parameters (bound by the router). */
   readonly groupId = input.required<string>();
@@ -156,12 +156,10 @@ export class StockAtDatePage {
     this.entries.reload();
   }
 
-  protected async downloadCsv(): Promise<void> {
-    const query = this.request();
-    if (query !== null) {
-      await this.downloads.run(() => this.api.csv(this.groupId(), 'stock-at-date', query), 'warehouse_stock_at_date.csv');
-    }
-  }
+  /** The file follows the filters of the page, never the page or the cursor. */
+  protected readonly exportChoices = computed(() =>
+    formatChoices((format) => this.api.file(this.groupId(), 'stock-at-date', this.request() as Readonly<Record<string, string>>, format), 'warehouse_stock_at_date'),
+  );
 
   protected print(): void {
     this.printer.print();

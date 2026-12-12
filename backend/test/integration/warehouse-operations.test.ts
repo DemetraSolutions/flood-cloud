@@ -404,6 +404,18 @@ describe('a production', () => {
 });
 
 describe('the cancellation of an operation', () => {
+  it('cancels the whole operation once in a bulk cancellation: its second movement is already cancelled by the first', async () => {
+    const reply = await post(sa(), 'transfers', transfer([[productA, 10]]));
+    const movement = byType(reply);
+    const answer = await w.call(sa(), 'POST', `${root()}/movements/cancellation`, { ids: [movement['LT']!.id, movement['DT']!.id] });
+    assert.equal(answer.status, 200, JSON.stringify(answer.body));
+    assert.deepEqual(answer.body.data.results, [
+      { id: movement['LT']!.id, outcome: 'canceled' },
+      { id: movement['DT']!.id, outcome: 'skipped', issue: 'alreadyCanceled' },
+    ]);
+    assert.deepEqual([await stockAt(productA), await stockAt(productA, w.place, w.secondStorage)], [50, 0]);
+  });
+
   it('cancels all the movements of a transfer from any one of them, each reversed with its own rule inverted, and links every pair', async () => {
     const reply = await post(sa(), 'transfers', transfer([[productA, 10]]));
     const movement = byType(reply);

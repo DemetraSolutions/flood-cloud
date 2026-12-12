@@ -4,11 +4,10 @@ import type { StoreUserRecord } from '../users/users.repository.ts';
 import type { GroupResponse, Provider } from '../groups/group.types.ts';
 import type { ExtraGroupCatalogs, GroupCredentials, StoreGroup, StoreIntegrationState, StoreUser } from './store-context.types.ts';
 
-/** The stored paths of the credentials of a group: the legacy key and the key of every provider (and the capitalized variant of `easyappear` the legacy has on some groups). */
+/** The stored paths of the credentials of a group: the legacy key and the key of every provider. */
 export const GROUP_CREDENTIAL_PROJECTION: Readonly<Record<string, 1>> = Object.freeze({
   apiKey: 1,
   ...Object.fromEntries(PROVIDERS.map((provider) => [`settings.integrations.${provider}.apiKey`, 1 as const])),
-  'settings.integrations.easyAppear.apiKey': 1,
 });
 
 const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> => typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -18,7 +17,7 @@ const keyOrNull = (value: unknown): string | null => (typeof value === 'string' 
 
 /**
  * Reads the credentials of a stored group document (projected with {@link GROUP_CREDENTIAL_PROJECTION}), tolerantly: a container that is not an object, a key that is not a text and a
- * provider the backend does not know are `null` or left out, never an error. The key of `easyappear` is read from the capitalized variant when the right one is missing, as the group detail does.
+ * provider the backend does not know are `null` or left out, never an error.
  *
  * @param document The projected document.
  */
@@ -27,8 +26,8 @@ export function toGroupCredentials(document: Readonly<Record<string, unknown>>):
   const stored = isRecord(settings) && isRecord(settings['integrations']) ? settings['integrations'] : {};
   const keys = Object.fromEntries(
     PROVIDERS.map((provider) => {
-      const variant = provider === 'easyappear' && (stored[provider] === undefined || stored[provider] === null) ? stored['easyAppear'] : stored[provider];
-      return [provider, isRecord(variant) ? keyOrNull(variant['apiKey']) : null];
+      const entry = stored[provider];
+      return [provider, isRecord(entry) ? keyOrNull(entry['apiKey']) : null];
     }),
   ) as Record<Provider, string | null>;
   return { legacyApiKey: keyOrNull(document['apiKey']), integrationKeys: keys };

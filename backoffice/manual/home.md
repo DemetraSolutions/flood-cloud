@@ -2,7 +2,7 @@
 id: home
 title: Home, accesso e uscita
 order: 10
-entries: [home]
+entries: [home, home-activations-overview]
 ---
 
 Questo capitolo spiega come entrare nel backoffice, che cosa trovi nella pagina **Home** e come uscire in sicurezza.
@@ -46,10 +46,53 @@ La **Home** è la prima pagina dopo l'accesso. Mostra un messaggio di benvenuto 
 > [!TIP]
 > Se non trovi una pagina o una funzione, scrivi il suo nome nella casella di ricerca in alto: ti porta direttamente nel posto giusto. Come funziona è spiegato in [La casella di ricerca](manual:ricerca).
 
+### I contatori
+<!-- entries: home-counters -->
+
+In alto trovi una fila di riquadri con i numeri che ti interessano. Ogni riquadro porta all'elenco corrispondente, ma solo se il tuo profilo può aprirlo: negli altri casi il numero è mostrato senza collegamento.
+
+- Se sei un amministratore della piattaforma o un rivenditore vedi i **contatori della piattaforma**: gruppi (con quanti sono di prova, *di cui N demo*), aziende, punti vendita, utenti e account fLite. L'amministratore della piattaforma vede anche i rivenditori. Un rivenditore conta solo i propri gruppi e i propri account fLite.
+- Quando lavori su un gruppo, sotto il nome del gruppo trovi i **contatori del gruppo**: aziende, punti vendita, utenti, prodotti e contatti. Un numero compare solo se puoi aprire l'elenco corrispondente, e conta le righe che quell'elenco ti mostra senza filtri.
+- Per i prodotti e i contatti il conteggio si ferma a 100.000: vedi allora *oltre 100.000*.
+
+Se i contatori non si caricano, il riquadro lo dice e offre **Riprova**; il resto della Home continua a funzionare.
+
+### Leggere l'andamento delle attivazioni
+<!-- entries: home-activations-overview -->
+
+Se sei un amministratore della piattaforma o un rivenditore e puoi leggere le attivazioni, la Home mostra **Andamento delle attivazioni**. Un rivenditore vede soltanto le proprie attivazioni.
+
+Tre riquadri riassumono i periodi. In ognuno trovi le **attivazioni** (divise tra punti vendita e account fLite) e il **canone mensile attivato**:
+
+- **Mese in corso**, confrontato con lo stesso periodo del mese scorso, cioè fino allo stesso giorno e alla stessa ora;
+- **Mese scorso**, il mese intero, senza confronto;
+- **Anno in corso**, confrontato con lo stesso periodo dell'anno scorso.
+
+La variazione si legge con una freccia, la percentuale e le parole: il colore non è l'unico segno. Quando nel periodo di confronto non c'era nessuna attivazione la percentuale non avrebbe senso, e vedi la differenza in numero (*+5 (da zero)*).
+
+Sotto i riquadri ci sono i grafici. Ognuno ha la sua tabella dei dati, che puoi aprire con **Mostra la tabella dei dati**.
+
+- **Giorno per giorno**: il mese in corso e il mese scorso, giorno dopo giorno.
+- **Mese per mese**: l'anno in corso e l'anno scorso. Con i pulsanti **Attivazioni** e **Canone** scegli che cosa misurare.
+- **Per piano**: i punti vendita attivati quest'anno, un piano per volta, con il canone mensile accanto a ogni barra.
+- **Rivenditori** (solo per l'amministratore della piattaforma): le attivazioni dell'anno di ogni rivenditore.
+
+I giorni e i mesi che non sono ancora arrivati restano **vuoti**: vuoto non vuol dire zero. Non sono contate le attivazioni con una data futura e quelle dei gruppi demo.
+
+In fondo trovi le **ultime cinque attivazioni**, con il collegamento al gruppo, e il collegamento alle [statistiche delle attivazioni](entry:activations-stats).
+
+> [!NOTE]
+> Il punto interrogativo **?** accanto al titolo ripete in breve come si legge il confronto.
+
 ### Le statistiche di oggi
 <!-- entries: stats-dashboard -->
 
-Se hai un gruppo di lavoro e puoi leggere le statistiche, sotto il benvenuto trovi il riepilogo della dashboard. Come leggerlo è spiegato nelle pagine delle [statistiche](entry:stats-dashboard).
+Se hai un gruppo di lavoro e puoi leggere le statistiche, sotto l'andamento delle attivazioni trovi il riepilogo della dashboard. Come leggerlo è spiegato nelle pagine delle [statistiche](entry:stats-dashboard).
+
+### Le attività recenti
+<!-- entries: home-recent-activity -->
+
+Se puoi leggere il registro delle attività, sotto la dashboard trovi le **ultime dieci attività**: che cosa è stato fatto, da chi, quando e con quale esito (riuscita, fallita o negata). Se l'autore è un utente di livello superiore al tuo, vedi solo il suo ruolo. Il collegamento **Vai al registro delle attività** apre l'elenco completo, descritto nel capitolo [Registro delle attività](entry:activity-log).
 
 ### L'ultima versione
 <!-- entries: releases -->

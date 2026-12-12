@@ -27,14 +27,14 @@ const MIRROR_COLLECTIONS: readonly string[] = ['companies', 'places'];
 /**
  * The fields of each copy collection an application read may name, return or compute from: the one central allowlist.
  * The copies hold the credentials of the integrations of the places and the bank data of the companies, so nothing else is ever readable:
- * the companies expose, besides the compact reference (`name`, `trash`, `trashDate`), the fields of the list of companies (`code`, `city`, `countryAreaCode`, `countryCode`, `status`);
+ * the companies expose, besides the compact reference (`name`, `trash`, `trashDate`), the fields of the list of companies (`code`, `city`, `countryAreaCode`, `countryCode`, `status`), and `expirationDate` (a date, read only to sort that list);
  * the places the compact reference (`name`, `trash`, `trashDate`, `companyId`) and the fields of the list of places (`plan`, `status`, `city`, `countryAreaCode`, `countryCode`, `expirationDate`).
  * The public API (step 9A) adds the registry data it shows, and nothing else: of a company the fiscal code and the contact data (`code2`, `address`, `postcode`, `email`, `telephone`), of a place the contact data and the time zone
  * (`address`, `postcode`, `email`, `telephone`, `timezone`). The activations (billing of the dealers) add the date of the activation of a place (`insertDate`). No bank, invoicing, credential or setting field is ever in this list:
  * the few leaves of the containers that hold them are in {@link MIRROR_LEAVES}.
  */
 export const MIRROR_FIELDS: Readonly<Record<MirrorCollection, ReadonlySet<string>>> = Object.freeze({
-  companies: new Set(['_id', 'name', 'trash', 'trashDate', 'code', 'city', 'countryAreaCode', 'countryCode', 'status', 'code2', 'address', 'postcode', 'email', 'telephone']),
+  companies: new Set(['_id', 'name', 'trash', 'trashDate', 'code', 'city', 'countryAreaCode', 'countryCode', 'status', 'expirationDate', 'code2', 'address', 'postcode', 'email', 'telephone']),
   places: new Set(['_id', 'name', 'trash', 'trashDate', 'companyId', 'plan', 'status', 'city', 'countryAreaCode', 'countryCode', 'expirationDate', 'address', 'postcode', 'email', 'telephone', 'timezone', 'insertDate']),
 });
 
@@ -383,6 +383,37 @@ export async function readMirrorList(databases: Databases, name: MirrorCollectio
 }
 
 /**
+ * Counts the copies of several groups at once, without reading them (the counters of the home page): the same group condition as {@link readMirrorList} (a real `ObjectId`, never an array), minus the groups
+ * in `excluding`, and a filter that passes the same checks as every filter on the copies. A read that exceeds its time limit is a `503`.
+ *
+ * @param databases Database accessor.
+ * @param name `companies` or `places`.
+ * @param groups Every group, or the listed ones (a non-empty list of at most {@link MAX_LIST_GROUPS} `ObjectId`s).
+ * @param excluding Groups to leave out of `every group` (the trashed ones): at most {@link MAX_LIST_GROUPS} `ObjectId`s, empty for none.
+ * @param filter Filter on the copies (the trash, the scope of the caller), combined with the group condition so it can only narrow it.
+ * @param maxTimeMS Server-side time limit in milliseconds, {@link LIST_MAX_TIME_MS} by default.
+ * @returns How many copies match.
+ * @throws {Error} If `name` is not a copy collection, the groups are not valid, or the filter is not allowed.
+ * @throws {AppError} `SERVICE_UNAVAILABLE` when the read exceeds its time limit.
+ */
+export async function countMirrorList(databases: Databases, name: MirrorCollection, groups: MirrorListGroups, excluding: readonly ObjectId[], filter: Filter<Document>, maxTimeMS: number = LIST_MAX_TIME_MS): Promise<number> {
+  if (!MIRROR_COLLECTIONS.includes(name)) {
+    throw new Error('Not a copy collection');
+  }
+  if (groups.kind === 'include' && (groups.ids.length === 0 || groups.ids.length > MAX_LIST_GROUPS || groups.ids.some((id: unknown) => !(id instanceof ObjectId)))) {
+    throw new Error(`A cross-group read needs between 1 and ${MAX_LIST_GROUPS} group ids`);
+  }
+  if (excluding.length > MAX_LIST_GROUPS || excluding.some((id: unknown) => !(id instanceof ObjectId))) {
+    throw new Error(`A cross-group count leaves out at most ${MAX_LIST_GROUPS} group ids`);
+  }
+  assertFilter(filter, name);
+  // Literal names: the collection registry check requires every collection name to be a string literal.
+  const collection = name === 'companies' ? databases.common().collection('companies') : databases.common().collection('places');
+  const match: Filter<Document> = { $and: [listGroupsCondition(groups), ...(excluding.length === 0 ? [] : [{ groupId: { $nin: [...excluding] } }]), filter] };
+  return bounded(() => collection.countDocuments(match, { maxTimeMS }));
+}
+
+/**
  * Reads a page of device rows from the copies of the places of several groups (the diagnostics): the only multi-group read of the places that returns data of the places. The pipeline is
  * built by {@link deviceRowsPipeline}, so nothing but the allowed fields of the devices leaves the database, and the groups and the perimeter must come from the caller's verified scope.
  *
@@ -706,6 +737,51 @@ export async function readNumberingSetup(principal: ScopeHolder, access: GroupAc
 }
 
 /**
+ * Reads what the calendar needs of one point of sale, and nothing else: its company and trash flag (the perimeter and the existence), its time zone, its opening hours (`openingTime`) and the settings of its appointments (`appointment`: step, type, how many at
+ * the same time and in a day, whether the customer chooses the operator). It looks the place up in the copies of the group, so a place of another group is simply not found; the copy is the one the legacy keeps, written by the places module.
+ *
+ * @param principal The authenticated caller.
+ * @param access A verified group access.
+ * @param databases Database accessor (the one of a transaction too: the common database is never part of it).
+ * @param placeId The point of sale.
+ * @returns The place, or `null` when the group has no such document.
+ * @throws {Error} If the access was not issued by `requireGroupAccess` for the principal, or the id is not an `ObjectId`.
+ * @throws {AppError} `SERVICE_UNAVAILABLE` when the read exceeds its time limit.
+ */
+export async function readCalendarSetup(principal: ScopeHolder, access: GroupAccess, databases: Databases, placeId: ObjectId): Promise<Document | null> {
+  assertVerifiedGroupAccess(principal, access);
+  if (!(placeId instanceof ObjectId)) {
+    throw new Error('A read of the calendar setup needs the id of the place');
+  }
+  return bounded(() =>
+    databases
+      .common()
+      .collection('places')
+      .findOne(
+        { $and: [groupCondition(access.groupId), { _id: placeId }] },
+        {
+          projection: {
+            _id: 1,
+            name: 1,
+            companyId: 1,
+            trash: 1,
+            timezone: 1,
+            'openingTime.weekGeneric': 1,
+            'openingTime.daySpecial': 1,
+            'appointment.staffChoice': 1,
+            'appointment.staffChoiceRequired': 1,
+            'appointment.step': 1,
+            'appointment.maxContemporary': 1,
+            'appointment.maxDaily': 1,
+            'appointment.type': 1,
+          },
+          maxTimeMS: LIST_MAX_TIME_MS,
+        },
+      ),
+  );
+}
+
+/**
  * The fields of a company the invoice of a sale copies (step VS5): what the XML of the electronic invoice and its print read of the supplier, and the hub it sends through. Never the settings of the company other than the discount of the lines, never
  * the integrations, the keys or the logos.
  */
@@ -887,4 +963,35 @@ export async function readCountryUsage(databases: Databases, countryCode: string
   } catch (error) {
     throw error instanceof MongoServerError && error.code === MAX_TIME_EXPIRED ? new AppError('SERVICE_UNAVAILABLE') : error;
   }
+}
+
+/** The only shape of a path the media library may look for inside the copies: `medias.images.<slot>._id`. */
+const IMAGE_ID_PATH = /^medias\.images\.[A-Za-z]+\._id$/;
+
+/**
+ * Finds the companies or the points of sale of a group, trashed ones included, that hold an image of the media library in one of the given slots (step of the media library: an image still in use is never deleted for good). It is the
+ * only read of the copies that looks inside `medias`, and it returns nothing but the id and the name. The paths are fixed by the caller (and checked here against one shape); the image id is the only thing it supplies.
+ *
+ * @param principal The authenticated caller.
+ * @param access A verified group access.
+ * @param databases Database accessor.
+ * @param collection Which copy to read.
+ * @param paths The paths of the descriptors, each `medias.images.<slot>._id`.
+ * @param imageIds The forms of the image id the descriptors may hold (its hexadecimal text, its `ObjectId`).
+ * @param limit How many documents to return at most, a positive integer.
+ * @returns The documents (`_id`, `name`), by id, at most `limit`.
+ * @throws {Error} If the access was not issued by `requireGroupAccess` for the principal, a path has another shape, there is no image id, or the limit is not a positive integer.
+ * @throws {MongoServerError} `MaxTimeMSExpired` when the read exceeds its time limit.
+ */
+export async function findMirrorCardsUsingImage(principal: ScopeHolder, access: GroupAccess, databases: Databases, collection: MirrorCollection, paths: readonly string[], imageIds: ReadonlyArray<string | ObjectId>, limit: number): Promise<Document[]> {
+  assertVerifiedGroupAccess(principal, access);
+  if (paths.length === 0 || !paths.every((path) => IMAGE_ID_PATH.test(path)) || imageIds.length === 0) {
+    throw new Error('A read of the cards that use an image needs the paths of its descriptors and its id');
+  }
+  if (!Number.isInteger(limit) || limit < 1) {
+    throw new Error('A read of the cards that use an image needs a positive limit');
+  }
+  const filter: Filter<Document> = { $and: [groupCondition(access.groupId), { $or: paths.map((path) => ({ [path]: { $in: [...imageIds] } })) }] };
+  const options = { projection: { _id: 1, name: 1 }, limit, sort: { _id: 1 }, maxTimeMS: LIST_MAX_TIME_MS } as const;
+  return collection === 'companies' ? databases.common().collection('companies').find(filter, options).toArray() : databases.common().collection('places').find(filter, options).toArray();
 }

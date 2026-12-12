@@ -157,10 +157,20 @@ export class MovementDetailPage {
 
   protected readonly totals = computed(() => {
     const detail = this.detail();
-    return { quantity: (detail?.lines ?? []).reduce((sum, line) => sum + (line.quantity ?? 0), 0), amount: detail?.totalAmount ?? 0 };
+    const lines = detail?.lines ?? [];
+    return {
+      quantity: lines.reduce((sum, line) => sum + (line.quantity ?? 0), 0),
+      amount: detail?.totalAmount ?? 0,
+      // `null` while no line has a tax rate (the total with the tax would be the same).
+      withTax: lines.some((line) => line.tax !== null) ? Math.round(lines.reduce((sum, line) => sum + (line.amount ?? 0) * (1 + (line.tax ?? 0) / 100), 0) * 100) / 100 : null,
+    };
   });
   protected readonly totalQuantityText = computed(() => formatQuantity(this.i18n, this.totals().quantity));
   protected readonly totalValueText = computed(() => this.money(this.totals().amount));
+  protected readonly totalValueWithTaxText = computed(() => {
+    const value = this.totals().withTax;
+    return value === null ? null : this.money(value);
+  });
 
   protected readonly lineColumns = computed<TableColumn<MovementLine>[]>(() => {
     const col = (key: string): string => this.i18n.t(`WAREHOUSE.LINE.${key}`);

@@ -1,4 +1,5 @@
-import { csvCell } from '../../shared/http/csv.ts';
+import { csvHeaderOf, csvLinesOf, decimalFormat } from '../../shared/export/export-table.ts';
+import type { ExportColumn, ExportRow } from '../../shared/export/export-table.ts';
 import type { RoomsLogMoveTable, RoomsLogRow } from './rooms-log.mapper.ts';
 import type { RoomsLogExportRow } from './rooms-log.service.ts';
 
@@ -31,18 +32,18 @@ export const ROOMS_LOG_OPERATION_LABELS: Readonly<Record<string, string>> = Obje
 /** Longest text of the `Dettagli` column. */
 const MAX_DETAILS_LENGTH = 2000;
 
-/** The separator of the file (the Italian Excel), as the other exports. */
-const SEPARATOR = ';';
-
 /** An amount as the Italian Excel reads it: two decimals with a comma, no thousands separator. */
 const AMOUNT = new Intl.NumberFormat('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: false });
+
+/** The columns of the table (CSV and XLSX): the headings of the legacy file; the total is a number, written in the CSV with two decimals. */
+export const ROOMS_LOG_TABLE_COLUMNS: readonly ExportColumn[] = Object.freeze(ROOMS_LOG_CSV_COLUMNS.map((header) => (header === 'Totale' ? { header, format: decimalFormat(2) } : { header })));
 
 /** A quantity or a percentage: up to three decimals with a comma, no thousands separator. */
 const QUANTITY = new Intl.NumberFormat('it-IT', { maximumFractionDigits: 3, useGrouping: false });
 
 /** The header line, with its line end. */
 export function csvHeader(): string {
-  return `${ROOMS_LOG_CSV_COLUMNS.map(csvCell).join(SEPARATOR)}\r\n`;
+  return csvHeaderOf(ROOMS_LOG_TABLE_COLUMNS);
 }
 
 /** A table as the details name it: its name (else its id) and, in brackets, its room. */
@@ -83,30 +84,36 @@ function detailsOf(row: RoomsLogRow): string {
 }
 
 /**
- * The lines of some rows, each with its line end (CRLF). Every text cell goes through `csvCell`: a cell that could be read as a formula gets a leading apostrophe and a cell that holds the separator, a quotation mark or a line break is
+ * The rows of the table of the export. The total is a number (an empty cell when there is none); the dates and the details are texts.
+ *
+ * @param rows The rows of the export.
+ */
+export function roomsLogRows(rows: readonly RoomsLogExportRow[]): ExportRow[] {
+  return rows.map(({ row, companyName }) => {
+    const table = row.table ?? (row.move?.from === null || row.move === null ? null : { ...row.move.from, status: null });
+    return [
+      row.date ?? '',
+      companyName ?? '',
+      row.placeName ?? '',
+      row.operator?.name ?? '',
+      row.operation === null ? '' : (ROOMS_LOG_OPERATION_LABELS[row.operation] ?? row.operation),
+      table?.roomName ?? '',
+      table?.name ?? '',
+      row.table?.status ?? '',
+      detailsOf(row),
+      row.total ?? '',
+      row.customerName ?? '',
+      row.message ?? '',
+    ];
+  });
+}
+
+/**
+ * The CSV lines of some rows, each with its line end (CRLF). Every text cell goes through `csvCell`: a cell that could be read as a formula gets a leading apostrophe and a cell that holds the separator, a quotation mark or a line break is
  * quoted. The total is built from a number, so it holds nothing a spreadsheet could run.
  *
  * @param rows The rows of the export.
  */
 export function csvLines(rows: readonly RoomsLogExportRow[]): string {
-  return rows
-    .map(({ row, companyName }) => {
-      const table = row.table ?? (row.move?.from === null || row.move === null ? null : { ...row.move.from, status: null });
-      const cells = [
-        csvCell(row.date ?? ''),
-        csvCell(companyName ?? ''),
-        csvCell(row.placeName ?? ''),
-        csvCell(row.operator?.name ?? ''),
-        csvCell(row.operation === null ? '' : (ROOMS_LOG_OPERATION_LABELS[row.operation] ?? row.operation)),
-        csvCell(table?.roomName ?? ''),
-        csvCell(table?.name ?? ''),
-        csvCell(row.table?.status ?? ''),
-        csvCell(detailsOf(row)),
-        row.total === null ? '' : AMOUNT.format(row.total),
-        csvCell(row.customerName ?? ''),
-        csvCell(row.message ?? ''),
-      ];
-      return `${cells.join(SEPARATOR)}\r\n`;
-    })
-    .join('');
+  return csvLinesOf(ROOMS_LOG_TABLE_COLUMNS, roomsLogRows(rows));
 }

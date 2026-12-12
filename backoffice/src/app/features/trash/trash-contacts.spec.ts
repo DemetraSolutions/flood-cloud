@@ -37,6 +37,7 @@ describe('TrashTab: contacts', () => {
       'TRASH.KIND.PLACES',
       'TRASH.KIND.USERS',
       'TRASH.KIND.CONTACTS',
+      'TRASH.KIND.IMAGES',
     ]);
     expect(root.querySelector('[role=tab][aria-selected=true]')?.id).toBe('trash-tab-contacts');
   });

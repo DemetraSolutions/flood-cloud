@@ -118,3 +118,48 @@ export interface BatchResult {
 export function groupKey(group: CandidateGroup): string {
   return `${group.company.id}:${group.customer.id}`;
 }
+
+/** Body of `POST …/deferred-invoices/from-sales`: the sales picked from the lists of receipts and charges. */
+export interface FromSalesBody {
+  /** From 1 to 100 sales (receipts and charges, also mixed). */
+  readonly ids: readonly string[];
+  /** The point of sale of all the invoices (needed when the sales are of several). */
+  readonly placeId?: string;
+  /** The sectional of all the invoices. */
+  readonly prefixSuffix?: string;
+  /** The day of all the invoices (`YYYY-MM-DD`). */
+  readonly date?: string;
+}
+
+/** What happened to one sale of a `from-sales` request. */
+export interface FromSalesSale {
+  readonly id: string;
+  readonly outcome: 'invoiced' | 'skipped';
+  /** The invoice of an invoiced sale. */
+  readonly invoiceId?: string;
+  /** Why a sale was skipped. */
+  readonly issue?: string;
+}
+
+/** One invoice the server tried to make from the sales: the sales of a company and a customer of a kind. */
+export interface FromSalesGroup {
+  readonly companyId: string;
+  readonly contactId: string;
+  readonly source: DeferredSource;
+  readonly saleIds: readonly string[];
+  readonly status: 'created' | 'existing' | 'failed';
+  readonly invoice: InvoiceOutcome | null;
+  readonly error: GroupFailure | null;
+}
+
+/** The answer of `from-sales` (`data` of the response): a result for each sale and for each invoice. */
+export interface FromSalesResult {
+  readonly results: readonly FromSalesSale[];
+  readonly groups: readonly FromSalesGroup[];
+  readonly summary: {
+    readonly requested: number;
+    readonly invoiced: number;
+    readonly skipped: number;
+    readonly invoices: number;
+  };
+}

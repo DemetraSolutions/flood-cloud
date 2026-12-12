@@ -1,6 +1,8 @@
 import type { ObjectId } from 'mongodb';
 import { recordDataChange } from '../../shared/activity-log/data-change.ts';
 import type { ActivityLog } from '../../shared/activity-log/activity-log.ts';
+import { bulkEach } from '../../shared/bulk/bulk.ts';
+import type { BulkResults } from '../../shared/bulk/bulk.ts';
 import type { ClientContext } from '../../shared/http/client-context.ts';
 import { AppError } from '../../shared/http/errors.ts';
 import type { Logger } from '../../shared/logging/logger.ts';
@@ -36,6 +38,41 @@ export interface SalesInvoicingService {
    * sale changed while it was being reset); `CONFLICT` (`receiptType`/`notAllowed` for an invoice, `status`/`notInvoiced` for a sale that is not gathered); `SERVICE_UNAVAILABLE` on a read that exceeds its time limit.
    */
   reset(principal: AuthPrincipal, access: GroupAccess, id: ObjectId, expected: string, client: ClientContext): Promise<SaleInvoicingReset>;
+  /**
+   * Resets the "invoiced" state of several sales, each exactly as {@link SalesInvoicingService.reset} does (perimeter, kind, state, conditional write, activity entry), with the version read just now instead of an `If-Match` (the write still checks it
+   * atomically, so a sale changed in between is `conflict`). A refusal skips the item and never aborts the others.
+   *
+   * @param ids 1 to 100 sales; repeated ids are processed once.
+   * @returns One result per distinct id, in order: `reset`, or `skipped` with an issue ({@link SaleResetIssue}).
+   * @throws {AppError} `SERVICE_UNAVAILABLE` on a read that exceeds its time limit (a fault, not a refusal of one item).
+   */
+  resetMany(principal: AuthPrincipal, access: GroupAccess, ids: readonly ObjectId[], client: ClientContext): Promise<BulkResults<'reset', SaleResetIssue>>;
+}
+
+/** Why a sale of the bulk reset was skipped. */
+export type SaleResetIssue = 'notFound' | 'forbidden' | 'notAllowed' | 'notInvoiced' | 'conflict';
+
+/**
+ * The reason an error of the single reset means that a sale is skipped, or `null` for a fault.
+ *
+ * @param error What the single reset threw.
+ */
+export function resetIssueOf(error: unknown): SaleResetIssue | null {
+  if (!(error instanceof AppError)) {
+    return null;
+  }
+  switch (error.code) {
+    case 'NOT_FOUND':
+      return 'notFound';
+    case 'FORBIDDEN':
+      return 'forbidden';
+    case 'PRECONDITION_FAILED':
+      return 'conflict';
+    case 'CONFLICT':
+      return error.details?.[0]?.field === 'receiptType' ? 'notAllowed' : error.details?.[0]?.field === 'status' ? 'notInvoiced' : null;
+    default:
+      return null;
+  }
 }
 
 /** Collaborators of {@link createSalesInvoicingService}. */
@@ -57,10 +94,13 @@ export interface SalesInvoicingDeps {
  */
 export function createSalesInvoicingService(deps: SalesInvoicingDeps): SalesInvoicingService {
   const { repository, writer, activityLog, logger, now } = deps;
-  return {
+  /** The sale as the single reset reads it (same filter, so the same `404` for what it never finds). */
+  const findSale = async (principal: AuthPrincipal, access: GroupAccess, id: ObjectId) =>
+    repository.findOne(principal, access, { $and: [salesPerimeter(principal.scope), { _id: id, receiptType: { $ne: 'partitioned' }, sType: { $in: [false, null] } }] });
+  const service: SalesInvoicingService = {
     reset: async (principal, access, id, expected, client) => {
       const perimeter = salesPerimeter(principal.scope);
-      const sale = await repository.findOne(principal, access, { $and: [perimeter, { _id: id, receiptType: { $ne: 'partitioned' }, sType: { $in: [false, null] } }] });
+      const sale = await findSale(principal, access, id);
       if (sale === null) {
         throw new AppError('NOT_FOUND');
       }
@@ -73,7 +113,9 @@ export function createSalesInvoicingService(deps: SalesInvoicingDeps): SalesInvo
       if (sale['status'] !== 'invoiced') {
         throw new AppError('CONFLICT', { details: [{ field: 'status', issue: 'notInvoiced' }] });
       }
-      const at = new Date(now());
+      // The version follows `updateDate`: a reset in the same millisecond as the last write must still give a new one.
+      const previous = sale['updateDate'] instanceof Date ? sale['updateDate'].getTime() : Number.NEGATIVE_INFINITY;
+      const at = new Date(Math.max(now(), previous + 1));
       if (!(await writer.resetInvoiced(principal, access, perimeter, id, sale['updateDate'], at))) {
         throw new AppError('PRECONDITION_FAILED');
       }
@@ -94,5 +136,20 @@ export function createSalesInvoicingService(deps: SalesInvoicingDeps): SalesInvo
       }
       return { id: id.toHexString(), invoiced: false, version: versionOf({ ...sale, updateDate: at }) };
     },
+
+    resetMany: (principal, access, ids, client) =>
+      bulkEach(
+        ids,
+        'reset',
+        async (id) => {
+          const sale = await findSale(principal, access, id);
+          if (sale === null) {
+            throw new AppError('NOT_FOUND');
+          }
+          await service.reset(principal, access, id, versionOf(sale), client);
+        },
+        resetIssueOf,
+      ),
   };
+  return service;
 }

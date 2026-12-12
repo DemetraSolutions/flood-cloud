@@ -1,0 +1,179 @@
+<fc-page-header [heading]="'CALENDAR.TITLE' | t" helpId="calendar">
+  <ng-container fcPageActions>
+    <button fc-button variant="secondary" type="button" class="no-print" (click)="print()">
+      {{ 'CALENDAR.PRINT_VIEW' | t }}
+    </button>
+    @if (canWrite() && options() !== null) {
+      <button fc-button variant="secondary" type="button" (click)="newEvent()">
+        {{ 'CALENDAR.NEW_EVENT' | t }}
+      </button>
+      <button fc-button type="button" (click)="newAppointment()">
+        {{ 'CALENDAR.NEW_APPOINTMENT' | t }}
+      </button>
+    }
+  </ng-container>
+</fc-page-header>
+
+<fc-calendar-toolbar
+  [view]="activeView()"
+  [title]="title()"
+  [year]="year()"
+  [month]="month()"
+  [places]="placeOptions()"
+  [placeId]="activePlaceId()"
+  [companies]="companyOptions()"
+  [companyId]="company()"
+  [showCompany]="showCompany()"
+  [ready]="timeZone() !== null"
+  (previous)="step(-1)"
+  (next)="step(1)"
+  (today)="goToday()"
+  (viewChange)="setView($event)"
+  (monthChange)="setMonth($event)"
+  (yearChange)="setYear($event)"
+  (placeChange)="onPlace($event)"
+  (companyChange)="onCompany($event)"
+/>
+
+<p class="visually-hidden" role="status">{{ announcement() }}</p>
+<p class="print-only">{{ placeName() + ' · ' + title() }}</p>
+
+@if (placesFailure(); as failure) {
+  <fc-error-state
+    [title]="'CALENDAR.LOAD_ERROR' | t"
+    [message]="placesMessage()"
+    [requestId]="failure.requestId"
+    (retry)="reload()"
+  />
+} @else if (placesRead.isLoading()) {
+  <p role="status">{{ 'COMMON.LOADING' | t }}</p>
+} @else if (placeOptions().length === 0) {
+  <fc-empty-state
+    [title]="'CALENDAR.NO_PLACES' | t"
+    [message]="'CALENDAR.NO_PLACES_MESSAGE' | t"
+  />
+} @else if (activePlaceId() === '') {
+  <fc-empty-state
+    [title]="'CALENDAR.CHOOSE_PLACE' | t"
+    [message]="'CALENDAR.CHOOSE_PLACE_MESSAGE' | t"
+  />
+} @else if (featureOff()) {
+  <fc-empty-state
+    [title]="'CALENDAR.FEATURE_OFF' | t"
+    [message]="'CALENDAR.FEATURE_OFF_MESSAGE' | t"
+  />
+} @else if (optionsError(); as failure) {
+  <fc-error-state
+    [title]="'CALENDAR.LOAD_ERROR' | t"
+    [message]="optionsMessage()"
+    [requestId]="failure.requestId"
+    (retry)="optionsRead.reload()"
+  />
+} @else if (options(); as opts) {
+  @if (eventsError(); as failure) {
+    <fc-error-state
+      [title]="'CALENDAR.EVENTS_ERROR' | t"
+      [message]="eventsMessage()"
+      [requestId]="failure.requestId"
+      (retry)="eventsRead.reload()"
+    />
+  } @else {
+    @if (truncated()) {
+      <p class="warning" role="status">{{ 'CALENDAR.TRUNCATED' | t }}</p>
+    }
+    @if (!canWrite()) {
+      <p class="note no-print">{{ 'CALENDAR.READ_ONLY' | t }}</p>
+    }
+    <div class="view" [attr.aria-busy]="eventsRead.isLoading()">
+      @switch (activeView()) {
+        @case ('month') {
+          <fc-calendar-month
+            [label]="gridLabel()"
+            [weeks]="weeks()"
+            [month]="activeDate().slice(0, 7)"
+            [days]="monthDays()"
+            [today]="today()"
+            [timeZone]="opts.timeZone"
+            (openEvent)="openEvent($event)"
+            (openDay)="showDay($event)"
+            (create)="createOn($event)"
+          />
+        }
+        @case ('year') {
+          <fc-calendar-year
+            [label]="gridLabel()"
+            [year]="year()"
+            [today]="today()"
+            [date]="activeDate()"
+            (pickDay)="showDay($event)"
+            (pickMonth)="showMonth($event)"
+          />
+        }
+        @default {
+          <fc-calendar-time-grid
+            [label]="gridLabel()"
+            [columns]="columns()"
+            [timeZone]="opts.timeZone"
+            [now]="now()"
+            [stepMinutes]="opts.appointment.stepMinutes"
+            [canMove]="canMove()"
+            (open)="openEvent($event)"
+            (create)="createAt($event)"
+            (drop)="dropped($event)"
+          />
+        }
+      }
+    </div>
+
+    @if (detailsId(); as eventId) {
+      <fc-event-details
+        [groupId]="groupId()"
+        [eventId]="eventId"
+        [options]="opts"
+        [canWrite]="canWrite()"
+        (edit)="edit($event)"
+        (move)="startMove($event)"
+        (deleted)="saved('CALENDAR.DELETE.DONE')"
+        (closed)="closeDialog()"
+      />
+    }
+    @if (appointmentDialog(); as form) {
+      <fc-appointment-form
+        [groupId]="groupId()"
+        [placeId]="opts.placeId"
+        [options]="opts"
+        [today]="today()"
+        [initialDate]="activeDate()"
+        [current]="form.current"
+        (saved)="saved(form.current === null ? 'CALENDAR.APPOINTMENT.BOOKED' : 'CALENDAR.APPOINTMENT.SAVED')"
+        (stale)="stale(form.current!.item.id)"
+        (closed)="closeDialog()"
+      />
+    }
+    @if (eventDialog(); as form) {
+      <fc-event-form
+        [groupId]="groupId()"
+        [placeId]="opts.placeId"
+        [timeZone]="opts.timeZone"
+        [today]="today()"
+        [initialDate]="form.date"
+        [initialTime]="form.time"
+        [current]="form.current"
+        (saved)="saved(form.current === null ? 'CALENDAR.EVENT.CREATED' : 'CALENDAR.EVENT.SAVED')"
+        (stale)="stale(form.current!.item.id)"
+        (closed)="closeDialog()"
+      />
+    }
+    @if (moveDialog(); as move) {
+      <fc-appointment-move
+        [groupId]="groupId()"
+        [eventId]="move.eventId"
+        [today]="today()"
+        [options]="opts"
+        [target]="move.target"
+        (moved)="saved('CALENDAR.MOVE.DONE')"
+        (closed)="closeDialog()"
+      />
+    }
+  }
+}

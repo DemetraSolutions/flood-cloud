@@ -1,24 +1,24 @@
 import { httpResource } from '@angular/common/http';
 import { Component, computed, inject, input, linkedSignal, signal } from '@angular/core';
 import { ApiPage } from '../../core/api/api.types';
-import { ApiError, apiErrorMessageKey } from '../../core/api/api-error';
+import { apiErrorMessageKey } from '../../core/api/api-error';
 import { GroupContext } from '../../core/groups/group-context';
 import { formatNumber } from '../../core/i18n/format';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { TPipe } from '../../core/i18n/t-pipe';
 import { SessionService } from '../../core/session/session.service';
-import { Button } from '../../shared/ui/button/button';
 import { CursorPaginator } from '../../shared/ui/cursor-paginator/cursor-paginator';
 import { DataTable } from '../../shared/ui/data-table/data-table';
 import { TableColumn } from '../../shared/ui/data-table/data-table.types';
 import { CellTemplate } from '../../shared/ui/data-table/table-templates';
 import { Dialog } from '../../shared/ui/dialog/dialog';
 import { ErrorState } from '../../shared/ui/error-state/error-state';
+import { formatChoices } from '../../shared/ui/export-menu/export-file';
+import { ExportMenu } from '../../shared/ui/export-menu/export-menu';
 import { IconButton } from '../../shared/ui/icon-button/icon-button';
 import { Select } from '../../shared/ui/select/select';
 import { TextField } from '../../shared/ui/text-field/text-field';
 import { createDebouncer } from '../../shared/util/debouncer';
-import { saveFile } from '../diagnostics/diagnostics-api';
 import { DealerRecord } from '../dealers/dealer.types';
 import { apiErrorOf } from '../profile/sessions';
 import { ErrorDocumentsApi } from './error-documents-api';
@@ -53,12 +53,12 @@ const DASH = '—';
 @Component({
   selector: 'fc-error-documents-page',
   imports: [
-    Button,
     CellTemplate,
     CursorPaginator,
     DataTable,
     Dialog,
     ErrorState,
+    ExportMenu,
     IconButton,
     Select,
     TextField,
@@ -207,17 +207,10 @@ export class ErrorDocumentsPage {
   /** The row whose error is shown in the dialog, `null` when closed. */
   protected readonly detail = signal<ErrorDocumentRow | null>(null);
 
-  /** `true` while the CSV is being downloaded. */
-  protected readonly downloading = signal(false);
-  /** Dictionary key of the message of the last failed download, `null` when none. */
-  protected readonly downloadError = signal<string | null>(null);
-  protected readonly downloadStatus = computed(() => {
-    const key = this.downloadError();
-    if (key !== null) {
-      return this.i18n.t(key);
-    }
-    return this.downloading() ? this.i18n.t('ERROR_DOCUMENTS.DOWNLOADING') : '';
-  });
+  /** The files of the menu follow the filters of the table, never the page or the cursor. */
+  protected readonly exportChoices = computed(() =>
+    formatChoices((format) => this.api.file(this.filters(), format), 'error-documents'),
+  );
 
   protected onFilter(name: 'dealerId' | 'documentType', value: string): void {
     void this.listNav.change({ [name]: value === '' ? null : value });
@@ -242,19 +235,6 @@ export class ErrorDocumentsPage {
     this.detail.set(null);
   }
 
-  /** Downloads the CSV with the filters of the table (never the page or the cursor); its button is disabled while it runs. */
-  protected async download(): Promise<void> {
-    this.downloading.set(true);
-    this.downloadError.set(null);
-    try {
-      saveFile(await this.api.download(this.filters()), `error-documents_${today()}.csv`);
-    } catch (error) {
-      this.downloadError.set(downloadErrorKey(error));
-    } finally {
-      this.downloading.set(false);
-    }
-  }
-
   /** The document type and, when known, the electronic invoice type (e.g. `Fattura TD01`). */
   private typeText(row: ErrorDocumentRow): string {
     const parts = [
@@ -272,20 +252,4 @@ export class ErrorDocumentsPage {
           currency: 'EUR',
         });
   }
-}
-
-/** Today as `YYYY-MM-DD`. */
-function today(): string {
-  return new Date().toISOString().slice(0, 10);
-}
-
-/** Dictionary key of the message for a failed download, by HTTP status (the body is a blob). */
-function downloadErrorKey(error: unknown): string {
-  const status = error instanceof ApiError ? error.status : 0;
-  if (status === 413) {
-    return 'ERROR_DOCUMENTS.DOWNLOAD_ERROR.TOO_LARGE';
-  }
-  return status === 429
-    ? 'ERROR_DOCUMENTS.DOWNLOAD_ERROR.TOO_MANY'
-    : 'ERROR_DOCUMENTS.DOWNLOAD_ERROR.GENERIC';
 }

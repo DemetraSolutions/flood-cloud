@@ -4,6 +4,7 @@ import { fiscalYearOf } from '../document-numbering/numbering.resolve.ts';
 import type { NumberReservation } from '../document-numbering/numbering.service.ts';
 import { FUTURE_TOLERANCE_MS, amountOf, listOf, recordOf, textOrNull } from './sales.document.ts';
 import { isNonFiscalSale } from './sales.filters.ts';
+import { withPaymentBlock } from './sales.invoice.xml.ts';
 
 /** The refusal of the common points that make or send a document: a sale that is not fiscal never has an invoice (rule of 2026-11-30). A programming error, since the entry points of the writes stop it first. */
 function assertFiscal(sale: Document): void {
@@ -109,7 +110,7 @@ export function buildInvoiceDocument(input: InvoiceInput): Document {
     saleId: sale['_id'],
     saleTimestampId: sale['timestampId'],
     fattura_elettronica: { tipo: input.type, progressivo_invio: input.progressive },
-    XML: input.xml,
+    XML: withPaymentBlock(input.xml),
     ...(input.unpaidIds.length === 0 && input.gathered === undefined ? {} : { metadata: { ...(input.unpaidIds.length === 0 ? {} : { unpaidIds: [...input.unpaidIds] }), ...input.gathered } }),
     sendStatus: input.sendStatus,
     ...(input.groupId === null ? {} : { groupId: input.groupId }),

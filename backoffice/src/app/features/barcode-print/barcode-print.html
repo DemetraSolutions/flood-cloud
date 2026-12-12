@@ -1,0 +1,68 @@
+<fc-page-header class="no-print" [heading]="title() | t" [helpId]="helpId()">
+  <ng-container fcPageActions>
+    <button fc-button variant="secondary" type="button" (click)="back()">
+      {{ 'BARCODE_PRINT.BACK' | t }}
+    </button>
+    <button fc-button type="button" [disabled]="!canPrint()" (click)="print()">
+      {{ 'BARCODE_PRINT.PRINT' | t }}
+    </button>
+  </ng-container>
+</fc-page-header>
+
+@if (failed()) {
+  <fc-error-state
+    class="no-print"
+    [title]="'BARCODE_PRINT.LOAD_ERROR' | t"
+    [message]="failureMessage()"
+    [requestId]="failure()?.requestId ?? null"
+    (retry)="reload()"
+  />
+} @else if (loading()) {
+  <p class="no-print" role="status">{{ 'COMMON.LOADING' | t }}</p>
+} @else {
+  <section class="options glass-panel no-print">
+    <fc-text-field
+      type="number"
+      inputmode="numeric"
+      autocomplete="off"
+      [label]="'BARCODE_PRINT.COPIES' | t"
+      [hint]="'BARCODE_PRINT.COPIES_HINT' | t: { min: limits.min, max: limits.max }"
+      [error]="copiesError()"
+      [value]="copiesText()"
+      (valueChange)="copiesText.set($event)"
+    />
+    @if (kind() === 'product-label') {
+      @if (priceOptions().length === 0) {
+        <p class="note" role="note">{{ 'BARCODE_PRINT.NO_PRICES' | t }}</p>
+      } @else {
+        <fc-select
+          [label]="'BARCODE_PRINT.PRICE' | t"
+          [options]="priceOptions()"
+          [value]="chosen()!.value"
+          (valueChange)="picked.set($event)"
+        />
+      }
+    }
+    <p class="format">{{ 'BARCODE_PRINT.FORMAT' | t: { width: format().width, height: format().height } }}</p>
+  </section>
+
+  @if (ready()) {
+    <section aria-labelledby="barcode-preview">
+      <h2 id="barcode-preview" class="no-print">{{ 'BARCODE_PRINT.PREVIEW' | t }}</h2>
+      <div class="sheets">
+        @for (sheet of sheets(); track sheet) {
+          <fc-barcode-label
+            [class.extra]="sheet > 0"
+            [kind]="kind()"
+            [code]="value()"
+            [name]="name()"
+            [price]="chosen()?.amount ?? null"
+          />
+        }
+      </div>
+      @if (copies(); as count) {
+        <p class="no-print note">{{ 'BARCODE_PRINT.PAGES' | t: { count } }}</p>
+      }
+    </section>
+  }
+}

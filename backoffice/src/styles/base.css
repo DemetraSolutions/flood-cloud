@@ -206,6 +206,21 @@ dialog .body > p {
 }
 
 /*
+ * The barcode labels (`fc-barcode-print`) are one printed page each: the shell, which scrolls
+ * inside the viewport, must not cut them to the first page nor add its padding to the paper.
+ */
+@media print {
+  fc-shell:has(fc-barcode-print),
+  fc-shell:has(fc-barcode-print) .body,
+  fc-shell:has(fc-barcode-print) main {
+    display: block !important;
+    block-size: auto !important;
+    overflow: visible !important;
+    padding: 0 !important;
+  }
+}
+
+/*
  * Anchoring of the action bar (`fc-action-bar`), ported from flood-ai's layout.css.
  *
  * The bar sits at the bottom of the visible area even on a short page, and sticks to the bottom

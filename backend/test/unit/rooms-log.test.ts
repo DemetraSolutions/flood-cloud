@@ -10,8 +10,9 @@ import type { Databases } from '../../src/db/databases.ts';
 import { AppError } from '../../src/shared/http/errors.ts';
 import { validate } from '../../src/shared/validation/schema.ts';
 import { ROOMS_LOG_LIST, roomsLogFilter } from '../../src/modules/rooms-log/rooms-log.filters.ts';
-import { createRoomsLogController, roomsLogFileName } from '../../src/modules/rooms-log/rooms-log.controller.ts';
-import { CSV_BOM, ROOMS_LOG_CSV_COLUMNS, ROOMS_LOG_OPERATION_LABELS, csvHeader, csvLines } from '../../src/modules/rooms-log/rooms-log.csv.ts';
+import { sheetsOf, sinkResponse as exportSink } from '../helpers/export-file.ts';
+import { createRoomsLogController, roomsLogBaseName, roomsLogFileName } from '../../src/modules/rooms-log/rooms-log.controller.ts';
+import { CSV_BOM, ROOMS_LOG_CSV_COLUMNS, ROOMS_LOG_OPERATION_LABELS, csvHeader, csvLines, roomsLogRows } from '../../src/modules/rooms-log/rooms-log.csv.ts';
 import { ROOMS_LOG_MAX_MESSAGE_LENGTH, ROOMS_LOG_MAX_NAME_LENGTH, companyIdsOf, operatorIdsOf, roomsLogRow } from '../../src/modules/rooms-log/rooms-log.mapper.ts';
 import type { RoomsLogRow } from '../../src/modules/rooms-log/rooms-log.mapper.ts';
 import { MOVED_PRODUCTS_COUNT_FIELD, MOVED_PRODUCTS_FIELD, ROOMS_LOG_MAX_MOVED_PRODUCTS, ROOMS_LOG_PROJECTION } from '../../src/modules/rooms-log/rooms-log.projection.ts';
@@ -643,6 +644,38 @@ describe('the controller of the rooms log', () => {
     release();
     await first;
     await (slow.csv({} as never, sinkResponse().res, () => undefined) as Promise<void>);
+  });
+
+  it('streams the same table as an XLSX, named by date, with the total as a number, and closes the source', async () => {
+    let closed = 0;
+    const { res, headers, bytes } = exportSink(body.locals);
+    const controller = createRoomsLogController({ ...noRows, export: async () => ({ total: 1, close: async () => void (closed += 1), batches: async function* () { yield [row()]; } }) }, () => Date.UTC(2026, 11, 4, 23, 0));
+    await controller.xlsx({} as never, res, () => undefined);
+    assert.deepEqual([headers['Content-Disposition'], closed], ['attachment; filename="registro-sale-2026-12-04.xlsx"', 1]);
+    assert.equal(roomsLogBaseName(new Date(Date.UTC(2026, 10, 17, 23, 0, 0))), 'registro-sale-2026-11-17');
+    const sheet = sheetsOf(bytes(), ['Registro sale'])['Registro sale']!;
+    assert.deepEqual([sheet.length, sheet[0]![0], sheet[1]![0], sheet[1]![9]], [2, 'Data', '2026-12-04T10:00:00.000Z', 1]);
+    assert.deepEqual(roomsLogRows([row()])[0]!.slice(9, 10), [1]);
+    assert.equal(roomsLogRows([{ ...row(), row: { ...row().row, total: null } }])[0]![9], '');
+  });
+
+  it('shares the one-at-a-time gate between the CSV and the XLSX, treats a client that left or cannot be piped to as gone, and lets a failure through', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const slow = createRoomsLogController({ ...noRows, export: async () => ({ total: 1, close: async () => undefined, batches: async function* () { await gate; yield []; } }) }, () => 0);
+    const first = slow.csv({} as never, sinkResponse().res, () => undefined) as Promise<void>;
+    await assert.rejects(slow.xlsx({} as never, exportSink(body.locals).res, () => undefined) as Promise<void>, (error: unknown) => error instanceof AppError && error.code === 'RATE_LIMITED');
+    release();
+    await first;
+    let closed = 0;
+    const exporting = (batches: () => AsyncGenerator<RoomsLogExportRow[]>) => createRoomsLogController({ ...noRows, export: async () => ({ total: 1, close: async () => void (closed += 1), batches }) }, () => 0);
+    await exporting(async function* () { yield [row()]; yield [row()]; }).xlsx({} as never, leavingResponse(), () => undefined);
+    const gone = sinkResponse();
+    gone.res.destroy();
+    await exporting(async function* () { yield [row()]; }).xlsx({} as never, gone.res, () => undefined);
+    await exporting(async function* () { throw Object.assign(new Error('Cannot pipe'), { code: 'ERR_STREAM_UNABLE_TO_PIPE' }); }).xlsx({} as never, exportSink(body.locals).res, () => undefined);
+    await assert.rejects(exporting(async function* () { throw new Error('database down'); }).xlsx({} as never, exportSink(body.locals).res, () => undefined) as Promise<void>, /database down/);
+    assert.equal(closed, 4);
   });
 
   it('stops an export that takes longer than its limit', async () => {

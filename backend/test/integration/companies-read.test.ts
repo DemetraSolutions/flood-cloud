@@ -10,6 +10,7 @@ import { insertCopies } from '../helpers/mirror.ts';
 import { openTestDatabases } from '../helpers/mongo.ts';
 import type { TestDatabases } from '../helpers/mongo.ts';
 import { EXACT_TYPES } from '../../src/shared/legacy-write/copy-rule.ts';
+import { expectedIds, walkIds } from '../helpers/sort-order.ts';
 import { TEST_VERSION_KEY } from '../helpers/version-key.ts';
 
 let ctx: TestDatabases;
@@ -51,8 +52,9 @@ describe('GET /v1/groups/{groupId}/companies', () => {
       status: 'active',
       trashed: false,
       trashedAt: null,
+      expirationDate: '2030-01-01T00:00:00.000Z',
     });
-    assert.deepEqual(reply.body.data[0], { id: hex(C(103)), name: '', vatNumber: null, city: null, province: null, country: null, status: 'disabled', trashed: false, trashedAt: null });
+    assert.deepEqual(reply.body.data[0], { id: hex(C(103)), name: '', vatNumber: null, city: null, province: null, country: null, status: 'disabled', trashed: false, trashedAt: null, expirationDate: null });
     assert.deepEqual(reply.body.page, { limit: 50, next: null });
     const text = JSON.stringify(reply.body);
     for (const secret of ['fattura_elettronica', IBAN, 'banks', 'Via Roma', 'info@acme', 'pec@acme']) {
@@ -96,7 +98,7 @@ describe('GET /v1/groups/{groupId}/companies', () => {
   });
 
   it('rejects what the list does not accept with 422', async () => {
-    for (const query of ['status=x', 'country=ITA', 'country=it', 'province=', 'trashed=maybe', 'sort=vatNumber', 'limit=0', 'unknown=1', 'ids=x']) {
+    for (const query of ['status=x', 'country=ITA', 'country=it', 'province=', 'trashed=maybe', 'sort=code', 'sort=password', 'limit=0', 'unknown=1', 'ids=x']) {
       assert.equal((await call(world.group(0).sa, 'GET', world.path(0, `?${query}`))).status, 422, query);
     }
   });
@@ -142,7 +144,7 @@ describe('GET /v1/groups/{groupId}/companies/{companyId}', () => {
   });
 
   it('reads the document of the group database, not its copy: a company the copy lacks is found, one only the copy has is not', async () => {
-    const original = await world.seed(0, 110, { name: 'Original only' });
+    const original = await world.seed(0, 200, { name: 'Original only' });
     await ctx.databases.common().collection('companies').deleteOne({ _id: original });
     assert.equal((await call(world.group(0).sa, 'GET', world.path(0, `/${hex(original)}`))).body.data.name, 'Original only');
     await insertCopies(ctx.databases, 'companies', [legacyCompany(111, world.group(0).groupId, { name: 'Copy only' })]);
@@ -151,7 +153,7 @@ describe('GET /v1/groups/{groupId}/companies/{companyId}', () => {
 
   it('reads a trashed company, and a company whose data is wrong, without failing', async () => {
     assert.equal((await call(world.group(0).sa, 'GET', world.path(0, `/${hex(C(101))}`))).body.data.trashed, true);
-    const odd = await world.seed(0, 112, { name: 5, code: null, address: [], settings: null, fattura_elettronica: 'x', medias: [], banks: 'x', ticketsSuppliers: null, invoicesPSValues: 4, status: 'x', expirationDate: 'x' });
+    const odd = await world.seed(0, 202, { name: 5, code: null, address: [], settings: null, fattura_elettronica: 'x', medias: [], banks: 'x', ticketsSuppliers: null, invoicesPSValues: 4, status: 'x', expirationDate: 'x' });
     const reply = await call(world.group(0).sa, 'GET', world.path(0, `/${hex(odd)}`));
     assert.equal(reply.status, 200);
     assert.deepEqual([reply.body.data.name, reply.body.data.vatNumber, reply.body.data.status, reply.body.data.bankAccounts, reply.body.data.expirationDate], [null, null, 'disabled', [], null]);
@@ -187,5 +189,53 @@ describe('GET /v1/groups/{groupId}/companies/{companyId}', () => {
     const document = (await ctx.databases.group(world.group(0).groupId, 'cluster0').collection('companies').findOne({ _id: full }, { ...EXACT_TYPES }))!;
     const reply = await call(world.office.cluster.psa, 'GET', world.path(0, `/${hex(full)}`));
     assert.equal(reply.headers.get('etag'), `"${versionOf('companies', document, TEST_VERSION_KEY)}"`);
+  });
+});
+
+describe('GET /v1/groups/{groupId}/companies: the other sorts', () => {
+  const SORTS = [
+    { name: 'vatNumber', field: 'code', kind: 'string' },
+    { name: 'city', field: 'city', kind: 'string' },
+    { name: 'expirationDate', field: 'expirationDate', kind: 'date' },
+  ] as const;
+  const extra = [300, 301, 302, 303];
+
+  it('sorts by VAT number, city and expiration date, with ties, missing and irregular values, and pages without gaps or repeats', async () => {
+    const day = new Date('2030-05-05T00:00:00.000Z');
+    await world.seed(0, 300, { name: 'Tie A', code: 'IT0001', city: 'Milano', expirationDate: day });
+    await world.seed(0, 301, { name: 'Tie B', code: 'IT0001', city: 'Milano', expirationDate: day });
+    await world.seed(0, 302, { name: 'Empty', code: '', city: '', expirationDate: null });
+    await insertCopies(ctx.databases, 'companies', [legacyCompany(303, world.group(0).groupId, { name: 'Odd', code: 7, city: 5, expirationDate: 'soon' })]);
+    try {
+      const listed = (await call(world.group(0).sa, 'GET', world.path(0, '?limit=200'))).body.data.map((item: { id: string }) => item.id);
+      const stored = (await ctx.databases.common().collection('companies').find({ groupId: world.group(0).groupId }).toArray()).filter((document) => listed.includes(hex(document['_id'] as ObjectId)));
+      assert.ok(stored.length >= 9);
+      for (const { name, field, kind } of SORTS) {
+        for (const descending of [false, true]) {
+          const sort = `${descending ? '-' : ''}${name}`;
+          const expected = expectedIds(stored, field, kind, descending);
+          for (const limit of [1, 2, 200]) {
+            const walked = await walkIds(async (cursorQuery) => {
+              const reply = await call(world.group(0).sa, 'GET', world.path(0, `?sort=${sort}&limit=${String(limit)}${cursorQuery}`));
+              assert.equal(reply.status, 200, `${sort}: ${JSON.stringify(reply.body)}`);
+              return { ids: reply.body.data.map((item: { id: string }) => item.id), next: reply.body.page.next };
+            });
+            assert.deepEqual(walked.ids, expected, `${sort}/${String(limit)}`);
+          }
+        }
+      }
+      // A cursor made for one sort does not work for another, or for the same one reversed.
+      const first = await call(world.group(0).sa, 'GET', world.path(0, '?sort=city&limit=1'));
+      for (const other of ['vatNumber', '-city', 'expirationDate', 'name']) {
+        assert.deepEqual(failure(await call(world.group(0).sa, 'GET', world.path(0, `?sort=${other}&cursor=${first.body.page.next as string}`))), { status: 422, code: 'VALIDATION_ERROR', details: [{ field: 'cursor', issue: 'format' }] }, other);
+      }
+      // The perimeter does not change: a CA still sees only his company, whatever the sort.
+      assert.deepEqual(names(await call(world.group(0).ca, 'GET', world.path(0, '?sort=-expirationDate'))), ['company-001']);
+    } finally {
+      for (const n of extra) {
+        await ctx.databases.group(world.group(0).groupId, 'cluster0').collection('companies').deleteOne({ _id: C(n) });
+        await ctx.databases.common().collection('companies').deleteOne({ _id: C(n) });
+      }
+    }
   });
 });

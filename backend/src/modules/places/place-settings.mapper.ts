@@ -47,16 +47,18 @@ const WHOLE: Readonly<Record<WholeName, Codec>> = {
         electronic: type['electronic'] === true,
         cheque: type['cheque'] === true,
         tickets: type['tickets'] === true,
+        specificPayment: type['specificPayment'] === true,
         electronicInvoiceMode: isPlain(type['fattura_elettronica']) ? nonEmptyOrNull(type['fattura_elettronica']['ModalitaPagamento']) : null,
       })),
     write: (value) =>
-      (value as Array<{ id: string; name: string; cash: boolean; electronic: boolean; cheque: boolean; tickets: boolean; electronicInvoiceMode: string | null }>).map((type) => ({
+      (value as Array<{ id: string; name: string; cash: boolean; electronic: boolean; cheque: boolean; tickets: boolean; specificPayment: boolean; electronicInvoiceMode: string | null }>).map((type) => ({
         id: type.id,
         name: type.name,
         cash: type.cash,
         electronic: type.electronic,
         cheque: type.cheque,
         tickets: type.tickets,
+        specificPayment: type.specificPayment,
         fattura_elettronica: { ModalitaPagamento: type.electronicInvoiceMode ?? '' },
       })),
   },

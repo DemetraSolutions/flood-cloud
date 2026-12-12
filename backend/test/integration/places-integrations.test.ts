@@ -4,6 +4,7 @@ import { Double, ObjectId } from 'mongodb';
 import type { Document } from 'mongodb';
 import { sameDocument } from '../../src/shared/legacy-write/copy-rule.ts';
 import { PLACE_LEAVES } from '../../src/modules/places/place.mapper.ts';
+import { INERT_INTEGRATION_KEY } from '../../src/shared/legacy-write/inert-integration.ts';
 import { fixtureId } from '../helpers/legacy-fixtures.ts';
 import { openTestDatabases } from '../helpers/mongo.ts';
 import type { TestDatabases } from '../helpers/mongo.ts';
@@ -37,7 +38,6 @@ const js = (value: unknown): unknown => JSON.parse(JSON.stringify(value));
 const SECRETS: ReadonlyArray<readonly [string, string]> = [
   ['floodPay.stripe.privateKey', 'sk_test_fakeprivatekey123'], // gitleaks:allow (fake test value)
   ['floodPay.stripe.webhookPrivateKey', 'whsec_fakewebhooksecret123'], // gitleaks:allow (fake test value)
-  ['easyappear.appToken', 'fake-app-token-1'],
   ['yellgo.apiKey', 'fake-yellgo-key-1'],
   ['leggimenu.apiKey', 'fake-leggimenu-key-1'],
   ['plateform.username', 'fake-plateform-user'],
@@ -75,6 +75,28 @@ after(async () => {
   await ctx.cleanup();
 });
 
+describe('the inert placeholder of the legacy POS in a place', () => {
+  it('is born switched off, is never shown, never written (not even by a request that names it) and never touched by a change of the place', async () => {
+    const id = await world.seedPlace(0, 395, 1);
+    const fresh = await call(psa(), 'POST', world.placePath(0), { name: 'Placeholder place', companyId: hex(fixtureId('company', 1)), address: { street: 'Via Roma 1', postcode: '20100', city: 'Milano', province: 'MI', country: 'IT' } });
+    assert.equal(fresh.status, 201, JSON.stringify(fresh.body));
+    assert.deepEqual((await integrationsOf(new ObjectId(fresh.body.data.id)))[INERT_INTEGRATION_KEY], { status: false, appToken: null });
+    // A place the legacy filled in: its values stay whatever the backend writes.
+    const legacy = { status: true, appToken: 'legacy-app-token-1' };
+    await ctx.databases.group(world.group(0).groupId, 'cluster0').collection('places').updateOne({ _id: id }, { $set: { [`integrations.${INERT_INTEGRATION_KEY}`]: legacy } });
+    assert.equal((await patch(psa(), id, { name: 'Renamed', integrations: { qodeup: { status: true, apiKey: 'fake-qodeup-key-1' } } })).status, 200);
+    const read = (await current(id)).integrations;
+    assert.equal((await put(psa(), id, 'integrations', read)).status, 200);
+    assert.deepEqual((await integrationsOf(id))[INERT_INTEGRATION_KEY], legacy);
+    assert.ok(!JSON.stringify([read, (await current(id))]).includes('legacy-app-token-1'));
+    assert.ok(!(INERT_INTEGRATION_KEY in read));
+    // Naming it is refused as any unknown property.
+    const named = await patch(psa(), id, { integrations: { [INERT_INTEGRATION_KEY]: { status: false } } });
+    assert.equal(named.status, 422, JSON.stringify(named.body));
+    assert.deepEqual((await integrationsOf(id))[INERT_INTEGRATION_KEY], legacy);
+  });
+});
+
 describe('PUT …/integrations: the credentials', () => {
   it('has a credential for every secret key of the table, and no secret is ever read', () => {
     const writeOnly = PLACE_LEAVES.filter((leaf) => leaf.writeOnly === true).map((leaf) => leaf.domain.replace(/^integrations\./, ''));
@@ -97,8 +119,8 @@ describe('PUT …/integrations: the credentials', () => {
       assert.equal(at(reply.body.data.integrations, `${key}Set`), true, key);
       assert.equal(at(reply.body.data.integrations, key), undefined, key);
     }
-    // What the integration service reads: Stripe, Satispay, Qodeup, Easy Appear.
-    assert.deepEqual([after['qodeup']!['apiKey'], after['satispay']!['keyId'], after['easyappear']!['appToken']], ['fake-qodeup-key-1', 'fake-satispay-key-id', 'fake-app-token-1']);
+    // What the integration service reads: Stripe, Satispay, Qodeup.
+    assert.deepEqual([after['qodeup']!['apiKey'], after['satispay']!['keyId']], ['fake-qodeup-key-1', 'fake-satispay-key-id']);
     const everything = JSON.stringify([reply.body, world.office.activity.entries.slice(mark), world.office.logEvents]);
     for (const [, value] of SECRETS) {
       assert.ok(!everything.includes(value), value);

@@ -5,6 +5,7 @@ import type { Document } from 'mongodb';
 import { FEATURES } from '../../src/modules/groups/features.ts';
 import { PROVIDERS } from '../../src/modules/groups/group.types.ts';
 import { endOfDayInRome, endOfYearInRome, legacyTax, newDepartmentDocuments, newGroupApiKey, newGroupDocument } from '../../src/modules/groups/onboarding.documents.ts';
+import { INERT_GROUP_INTEGRATION, INERT_INTEGRATION_KEY } from '../../src/shared/legacy-write/inert-integration.ts';
 import { ConfigError, loadConfig } from '../../src/config.ts';
 import { groupCreationDatabase, groupDatabaseFor, issueGroupCreationAccess } from '../../src/shared/security/scope/group-access.ts';
 import { fixtureId } from '../helpers/legacy-fixtures.ts';
@@ -66,7 +67,8 @@ describe('the documents of a new customer', () => {
       ['rooms', 'productsVariants'],
     );
     assert.equal(FEATURES.every((feature) => typeof settings[feature] === 'boolean'), true);
-    assert.deepEqual(Object.keys(settings['integrations'] as Document), [...PROVIDERS]);
+    assert.deepEqual(Object.keys(settings['integrations'] as Document), [INERT_INTEGRATION_KEY, ...PROVIDERS]);
+    assert.deepEqual((settings['integrations'] as Document)[INERT_INTEGRATION_KEY], INERT_GROUP_INTEGRATION);
     assert.deepEqual([document['filesHost'], document['apiKey'], document['dealerId'], document['type'], document['places']], ['https://files.example.test', 'k', null, null, []]);
     assert.deepEqual(document['taxes'], taxes.map(legacyTax));
     assert.deepEqual(Object.keys(document['warehouseRules'] as Document), ['r1', 'r2', 'r3']);

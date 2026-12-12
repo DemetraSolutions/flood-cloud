@@ -1,7 +1,8 @@
 import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { inject, Service } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { Download, fileNameOf } from '../documents/documents-api';
+import { Download } from '../documents/documents-api';
+import { ExportFormat, getFile } from '../../shared/ui/export-menu/export-file';
 
 /** The fiscal receipt of a refund, of a cancellation or of an amendment (decimal amounts, the currency of the group). */
 export interface FiscalReceiptBody {
@@ -108,16 +109,15 @@ export class SaleApi {
   }
 
   /**
-   * The CSV of the sales with the filters of the list (`GET …/sales.csv`), the lines of each sale included.
+   * The file of the sales with the filters of the list (`GET …/sales.csv` or `…/sales.xlsx`, the same table), the lines of each sale included.
    *
+   * @param groupId The group.
    * @param filters The filters and the period of the list, without the page.
+   * @param format `csv` or `xlsx`.
    * @throws ApiError `413` over 20 000 sales, `429` while another export runs or over the quota.
    */
-  async csv(groupId: string, filters: Readonly<Record<string, string>>): Promise<Download> {
-    const response = await firstValueFrom(
-      this.http.get(`/v1/groups/${encodeURIComponent(groupId)}/sales.csv`, { params: filters, responseType: 'blob', observe: 'response' }),
-    );
-    return { blob: response.body as Blob, fileName: fileNameOf(response.headers.get('Content-Disposition')) };
+  file(groupId: string, filters: Readonly<Record<string, string>>, format: ExportFormat): Promise<Download> {
+    return getFile(this.http, `/v1/groups/${encodeURIComponent(groupId)}/sales.${format}`, filters);
   }
 
   private url(groupId: string, saleId: string): string {

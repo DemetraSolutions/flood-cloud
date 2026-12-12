@@ -5,11 +5,14 @@ import type { Databases } from '../../db/databases.ts';
 import type { ActivityLog } from '../../shared/activity-log/activity-log.ts';
 import type { DataAction } from '../../shared/activity-log/catalog.ts';
 import { recordDataChange } from '../../shared/activity-log/data-change.ts';
+import { bulkEach } from '../../shared/bulk/bulk.ts';
+import type { BulkResults } from '../../shared/bulk/bulk.ts';
 import type { ClientContext } from '../../shared/http/client-context.ts';
 import type { PageInfo } from '../../shared/http/envelope.ts';
 import { AppError } from '../../shared/http/errors.ts';
 import type { ErrorDetail } from '../../shared/http/errors.ts';
 import { etagOf } from '../../shared/http/etag.ts';
+import { versionOfContentTag } from '../../shared/http/if-match.ts';
 import type { Logger } from '../../shared/logging/logger.ts';
 import type { GroupAccess } from '../../shared/security/scope/group-access.ts';
 import type { AuthPrincipal } from '../../shared/security/scope/principal.ts';
@@ -17,7 +20,7 @@ import { stockActorOf } from './warehouse.caller.ts';
 import type { WarehouseCaller } from './warehouse.caller.ts';
 import { actorOfCaller, operatorMetadata } from '../product-catalog/caller.ts';
 import type { DocumentsSourceRepository } from '../documents/documents.source.repository.ts';
-import { decodeSalesCursor, encodeSalesCursor } from '../sales/sales.cursor.ts';
+import { orderedParams, readOrdered } from '../../shared/http/ordered-list.ts';
 import type { StockService, StockTarget } from '../stock/stock.service.ts';
 import type { GroupDirectoryRepository } from '../users/group-directory.repository.ts';
 import { costsOf } from './warehouse.costs.ts';
@@ -30,6 +33,8 @@ import { createWarehouseOperations, movementTypesOf } from './warehouse.operatio
 import type { OperationKind, WarehouseOperations } from './warehouse.operations.ts';
 import { MAX_OPERATION_MOVEMENTS } from './warehouse.repository.ts';
 import type { OperationMovement, WarehouseRepository } from './warehouse.repository.ts';
+import { MOVEMENTS_INDEXED_SORT, MOVEMENTS_LIST } from './warehouse.list.ts';
+import { ROW_PROJECTION } from './warehouse.repository.ts';
 import { WAREHOUSE_DEFAULT_LIMIT } from './warehouse.schemas.ts';
 import type { ManualMovementBody, MovementsQuery, StorageRef } from './warehouse.schemas.ts';
 
@@ -104,6 +109,44 @@ export interface WarehouseService extends WarehouseOperations {
    * `PRECONDITION_FAILED` when the movement is not the one that was read.
    */
   cancel(principal: AuthPrincipal, access: GroupAccess, id: ObjectId, expected: string, client: ClientContext): Promise<CancelledMovement>;
+  /**
+   * Cancels several manual movements, each exactly as {@link WarehouseService.cancel} does (perimeter, manual origin, the whole operation with its siblings, reversal of the stock, costs, activity entry), with the version read just now instead of an
+   * `If-Match` (the cancellation still checks it atomically). A movement is never deleted: cancelling is the only way to undo one, and it leaves the reversal movement. A refusal skips the item and never aborts the others; two ids of the same operation
+   * cancel it once, and the second is `alreadyCanceled`.
+   *
+   * @param ids 1 to 20 movements; repeated ids are processed once.
+   * @returns One result per distinct id, in order: `canceled`, or `skipped` with an issue ({@link MovementCancelIssue}).
+   * @throws {AppError} `SERVICE_UNAVAILABLE` when the index of the warehouse is not available (a fault, not a refusal of one item).
+   */
+  cancelMany(principal: AuthPrincipal, access: GroupAccess, ids: readonly ObjectId[], client: ClientContext): Promise<BulkResults<'canceled', MovementCancelIssue>>;
+}
+
+/** Why a movement of the bulk cancellation was skipped. */
+export type MovementCancelIssue = 'notFound' | 'forbidden' | 'notManual' | 'alreadyCanceled' | 'impossible' | 'conflict';
+
+/**
+ * The reason an error of the single cancellation means that a movement is skipped, or `null` for a fault.
+ *
+ * @param error What the single cancellation threw.
+ */
+export function cancelIssueOf(error: unknown): MovementCancelIssue | null {
+  if (!(error instanceof AppError)) {
+    return null;
+  }
+  switch (error.code) {
+    case 'NOT_FOUND':
+      return 'notFound';
+    case 'FORBIDDEN':
+      return 'forbidden';
+    case 'PRECONDITION_FAILED':
+      return 'conflict';
+    case 'CONFLICT': {
+      const field = error.details?.[0]?.field;
+      return field === 'origin' ? 'notManual' : field === 'canceled' ? 'alreadyCanceled' : field === 'reversal' ? 'impossible' : null;
+    }
+    default:
+      return null;
+  }
 }
 
 /** Collaborators of {@link createWarehouseService}. */
@@ -252,18 +295,17 @@ export function createWarehouseService(deps: WarehouseDeps): WarehouseService {
 
   const operations = createWarehouseOperations({ deps, storageOf, read, record: (principal, access, client, detail, extra) => recordAs(principal, access, client, 'warehouseMovement.created', detail, extra), newId });
 
-  return {
+  const service: WarehouseService = {
     ...operations,
 
     list: async (principal, access, query) => {
-      const limit = query.limit ?? WAREHOUSE_DEFAULT_LIMIT;
-      const after = query.cursor === undefined ? null : decodeSalesCursor(query.cursor);
+      const params = orderedParams(query, MOVEMENTS_LIST, WAREHOUSE_DEFAULT_LIMIT);
       void deps.indexes.ensure(principal, access);
-      // One more than asked is read, to know whether another page follows.
-      const stored = await repository.list(principal, access, movementsFilter(principal.scope, query, after), limit + 1);
-      const kept = stored.slice(0, limit);
-      const final = kept[kept.length - 1];
-      return { items: kept.map(movementRow), page: { limit, next: stored.length > limit ? encodeSalesCursor({ date: final!['date'] as Date, id: final!['_id'] as ObjectId }) : null } };
+      const { items, page } = await readOrdered(params, MOVEMENTS_LIST, MOVEMENTS_INDEXED_SORT, movementsFilter(principal.scope, query, null), ROW_PROJECTION, {
+        find: (filter, sort, size) => repository.list(principal, access, filter, size, sort),
+        aggregate: (pipeline) => repository.aggregate(principal, access, pipeline),
+      });
+      return { items: items.map(movementRow), page };
     },
 
     get: async (principal, access, id) => {
@@ -401,7 +443,19 @@ export function createWarehouseService(deps: WarehouseDeps): WarehouseService {
       await recordAs(principal, access, client, 'warehouseMovement.canceled', detail, { reversalId, ...(detail.operation === null ? {} : { operationKind: detail.operation.kind ?? '', operationId: detail.operation.id ?? '', movements: reversals.length }) });
       return { detail: { ...detail, siblings: await siblingsOf(principal, access, stored, detail) }, etag: etagOf(detail), reversalId, reversalIds: reversals.map(([, reversal]) => reversal.toHexString()) };
     },
+
+    cancelMany: (principal, access, ids, client) =>
+      bulkEach(
+        ids,
+        'canceled',
+        async (id) => {
+          const { detail } = await read(repository, principal, access, id);
+          await service.cancel(principal, access, id, versionOfContentTag(etagOf(detail)), client);
+        },
+        cancelIssueOf,
+      ),
   };
+  return service;
 
   /** The other movements of the operation a movement belongs to, in the perimeter of the caller, as the list shows them. */
   async function siblingsOf(principal: WarehouseCaller, access: GroupAccess, stored: Document, detail: MovementDetail): Promise<MovementRow[]> {
