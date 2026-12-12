@@ -3,6 +3,7 @@ import { provideRouter } from '@angular/router';
 import { API, backend, errorBody, provideApiTesting, settle } from '../../../testing/api';
 import { fakeEntry } from '../../../testing/activity';
 import { signIn } from '../../../testing/session';
+import { formatDate } from '../../core/i18n/format';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { Profile } from '../../core/session/session.types';
 import { HomeRecentActivity } from './home-recent-activity';
@@ -57,7 +58,10 @@ describe('HomeRecentActivity', () => {
     expect(items).toHaveLength(3);
     expect(items[0].querySelector('.action')!.textContent).toBe('ACTIVITY.ACTION.USER_UPDATED');
     expect(items[0].querySelector('.meta span')!.textContent).toBe('mario');
-    expect(items[0].querySelector('time')!.textContent!.replace(/\s/g, ' ')).toBe('05/11/26, 10:30:00');
+    // The time is in the time zone of the browser: the expected text is built in the one of the test run.
+    expect(items[0].querySelector('time')!.textContent).toBe(
+      formatDate(fakeEntry().at, 'it', { dateStyle: 'short', timeStyle: 'medium' }),
+    );
     expect(items[0].querySelector('fc-status-badge')!.textContent!.trim()).toBe('ACTIVITY.OUTCOME.SUCCESS');
     expect(items[0].querySelector('fc-status-badge')!.getAttribute('data-tone')).toBe('success');
     // A hidden actor is only a role, an unknown action is shown as it is.
