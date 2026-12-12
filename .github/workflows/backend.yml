@@ -159,8 +159,25 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
+      # pipefail: the exit code is the one of the tests, not of tee.
       - name: Test (coverage thresholds at 100%)
-        run: npm test
+        run: |
+          set -euo pipefail
+          npm test 2>&1 | tee "${RUNNER_TEMP}/test.log"
+
+      # Only when the job failed: the failing tests and the unmet thresholds as an annotation of the run, which is
+      # readable without digging in a log of 13,000 lines. The tests run on throw-away data: nothing secret in it.
+      - name: Show the failing tests
+        if: failure()
+        run: |
+          log="${RUNNER_TEMP}/test.log"
+          [ -f "${log}" ] || exit 0
+          summary="$(sed -n '/failing tests:/,$p' "${log}" | head -c 3000)"
+          coverage="$(grep -E 'does not meet|^ℹ (tests|pass|fail|cancelled|all files) ' "${log}" | tail -8 || true)"
+          partial="$(grep -E '^ℹ .*[.]ts +[|]' "${log}" | grep -vE '100[.]00 [|] +100[.]00 [|] +100[.]00' | head -10 || true)"
+          text="$(printf '%s\n%s\n%s' "${coverage}" "${partial}" "${summary}")"
+          text="${text//'%'/'%25'}"; text="${text//$'\r'/'%0D'}"; text="${text//$'\n'/'%0A'}"
+          echo "::error title=Failing tests::${text}"
 
       - name: Audit dependencies
         run: npm audit --audit-level=moderate
