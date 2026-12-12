@@ -825,6 +825,7 @@ describe('GET /v1/activations/lines, the detail of all the activations of a span
     assert.deepEqual(rows.slice(1).map((row) => [row[0], row[3], String(row[9]).replace('.', ',')]).sort(), csv.slice(1).map((row) => [row[0], row[3], String(Number(row[9]!.replace(',', '.'))).replace('.', ',')]).sort());
     const named = await office.call('GET', '/activations/lines.xlsx?to=2026-05', await as.tokenOf(psa()));
     assert.equal(named.headers.get('content-disposition'), 'attachment; filename="attivazioni-dettaglio_inizio_2026-05.xlsx"');
+    await named.arrayBuffer(); // to its end: one export at a time runs for a user, and the next test asks for another
     assert.equal((await office.call('GET', '/activations/lines.xlsx?from=&to=2026-05', await as.tokenOf(psa()))).status, 422);
     assert.equal((await office.call('GET', '/activations/lines.xlsx?to=2026-05', undefined)).status, 401);
     assert.equal((await call(dealerA(), 'GET', '/activations/lines.xlsx?from=2026-05&to=2026-05&dealerId=none')).status, 403);
