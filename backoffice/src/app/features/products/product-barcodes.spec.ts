@@ -12,6 +12,8 @@ import { ProductWarning } from './product.types';
   imports: [ProductBarcodes],
   template: `<fc-product-barcodes
     groupId="g1"
+    [productId]="productId()"
+    [hasPrices]="hasPrices()"
     [(value)]="value"
     [warehouse]="warehouse()"
     [ratio]="ratio()"
@@ -22,6 +24,8 @@ import { ProductWarning } from './product.types';
 })
 class Host {
   readonly value = signal<BarcodeRow[]>([{ value: '8001', loadQuantity: '2', saleQuantity: '1' }]);
+  readonly productId = signal<string | undefined>('p1');
+  readonly hasPrices = signal(true);
   readonly warehouse = signal(true);
   readonly ratio = signal<number | null>(1.5);
   readonly warnings = signal<readonly ProductWarning[]>([]);
@@ -70,6 +74,51 @@ describe('stripScannerPrefix', () => {
 });
 
 describe('ProductBarcodes', () => {
+  it('links each barcode with a value to the print of its code and of its price tag', async () => {
+    const { host, root, view } = await render();
+    host.value.set([
+      { value: '8001', loadQuantity: '', saleQuantity: '' },
+      { value: '  ', loadQuantity: '', saleQuantity: '' },
+      { value: 'A&B 1', loadQuantity: '', saleQuantity: '' },
+    ]);
+    await view();
+    const links = [...root.querySelectorAll<HTMLAnchorElement>('a[fc-button]')];
+    expect(links.map((link) => link.getAttribute('href'))).toEqual([
+      '/groups/g1/print/product-code?code=8001',
+      '/groups/g1/print/product-label/p1?code=8001',
+      '/groups/g1/print/product-code?code=A%26B%201',
+      '/groups/g1/print/product-label/p1?code=A%26B%201',
+    ]);
+    expect(links[0].getAttribute('aria-label')).toBe('PRODUCTS.BARCODES.PRINT_CODE_LABEL {"number":1}');
+    expect(links[1].getAttribute('aria-label')).toBe('PRODUCTS.BARCODES.PRINT_TAG_LABEL {"number":1}');
+    expect(root.querySelector('.note[id$="tag-note-0"]')).toBeNull();
+  });
+
+  it('still prints the codes of a product that is read only', async () => {
+    const { host, root, view } = await render();
+    host.disabled.set(true);
+    await view();
+    expect(root.querySelectorAll('a[fc-button]')).toHaveLength(2);
+  });
+
+  it('turns the price tag off, and says why, for a product that is not saved or has no price', async () => {
+    const { host, root, view } = await render();
+    for (const change of [() => host.hasPrices.set(false), () => { host.hasPrices.set(true); host.productId.set(undefined); }]) {
+      change();
+      await view();
+      const links = root.querySelectorAll('a[fc-button]');
+      expect(links).toHaveLength(1);
+      expect(links[0].getAttribute('href')).toBe('/groups/g1/print/product-code?code=8001');
+      const disabled = [...root.querySelectorAll<HTMLButtonElement>('button')].find(
+        (button) => button.textContent?.trim() === 'PRODUCTS.BARCODES.PRINT_TAG',
+      )!;
+      expect(disabled.disabled).toBe(true);
+      const note = root.querySelector('.note[id$="tag-note-0"]')!;
+      expect(note.textContent).toBe('PRODUCTS.BARCODES.TAG_UNAVAILABLE');
+      expect(disabled.getAttribute('aria-describedby')).toBe(note.id);
+    }
+  });
+
   it('says there are no barcodes when none is set', async () => {
     const { host, root, view } = await render();
     host.value.set([]);

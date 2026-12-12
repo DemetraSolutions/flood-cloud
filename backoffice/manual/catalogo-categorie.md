@@ -71,3 +71,8 @@ Compare *Categoria «Nome» eliminata*.
 ### Quando non si può eliminare
 
 Se la categoria è ancora usata compare **La categoria «Nome» è in uso** con l'elenco di ciò che la usa: sottocategorie, prodotti, prodotti che la usano come categoria di varianti, prodotti composti, altre categorie, promozioni e punti vendita. Togli la categoria da lì (o elimina prima le sottocategorie) e riprova. Il controllo mostra un tipo di riferimento per volta: dopo aver tolto quelli elencati ne possono comparire altri.
+
+## Eliminare più categorie in una volta
+<!-- entries: product-categories -->
+
+Chi può modificare i prodotti vede le **caselle di selezione** sulle categorie che può modificare. Seleziona e premi **Elimina**: la conferma indica quante sono; fino a 20 per volta. Le categorie si trattano nell'ordine dell'elenco, quindi un **genitore scelto insieme ai suoi figli resta**. Il **riepilogo** elenca le categorie eliminate e quelle ancora **in uso**, che restano dove sono.

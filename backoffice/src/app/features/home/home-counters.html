@@ -1,0 +1,31 @@
+@if (showPlatform()) {
+  <fc-widget-card
+    span="full"
+    [headingLevel]="2"
+    [title]="platformTitle()"
+    [state]="platformState()"
+    [skeletonLines]="1"
+    [emptyTitle]="'HOME.COUNTERS.EMPTY' | t"
+    [errorMessage]="platformError().message"
+    [requestId]="platformError().requestId"
+    (retry)="platform.reload()"
+  >
+    <fc-home-counter-list [tiles]="platformTiles()" />
+  </fc-widget-card>
+}
+@if (showGroup()) {
+  <fc-widget-card
+    span="full"
+    [headingLevel]="2"
+    [title]="groupTitle()"
+    [subtitle]="'HOME.COUNTERS.GROUP_SUBTITLE' | t"
+    [state]="groupState()"
+    [skeletonLines]="1"
+    [emptyTitle]="'HOME.COUNTERS.EMPTY' | t"
+    [errorMessage]="groupError().message"
+    [requestId]="groupError().requestId"
+    (retry)="group.reload()"
+  >
+    <fc-home-counter-list [tiles]="groupTiles()" />
+  </fc-widget-card>
+}

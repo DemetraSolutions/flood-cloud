@@ -10,6 +10,10 @@ import { Countries } from '../../core/reference/countries';
 import { ReferenceStore } from '../../core/reference/reference-store';
 import { SessionService } from '../../core/session/session.service';
 import { ActionsMenu } from '../../shared/ui/actions-menu/actions-menu';
+import { createBulkSelection } from '../../shared/bulk/bulk-selection';
+import { BulkActionConfig } from '../../shared/bulk/bulk.types';
+import { BulkAction } from '../../shared/ui/bulk-action/bulk-action';
+import { BulkBar } from '../../shared/ui/bulk-bar/bulk-bar';
 import { Button } from '../../shared/ui/button/button';
 import { LinkButton } from '../../shared/ui/button/link-button';
 import { Checkbox } from '../../shared/ui/checkbox/checkbox';
@@ -27,13 +31,14 @@ import { CrossGroupFilterChange, CrossGroupFilters } from '../groups/cross-group
 import { loadAll } from './lookup-loader';
 import { PlaceActionResult, PlaceActions } from './place-actions';
 import { PlaceRenewal } from './place-renewal';
+import { planText } from './plan-text';
 import { PlaceListItem, placeRoute, PLANS } from './place.types';
 import { createListNavigation, sortParam, tableSortOf } from '../../shared/util/list-navigation';
 
 /** Page sizes offered by the list. */
 export const PLACE_PAGE_SIZES = [10, 25, 50, 100] as const;
 const DEFAULT_LIMIT = 25;
-const SORT_KEYS = ['name', 'expirationDate'] as const;
+const SORT_KEYS = ['name', 'expirationDate', 'city', 'plan'] as const;
 const COUNTRY = /^[A-Z]{2}$/;
 const PROVINCE = /^.{1,10}$/;
 const PLAN = /^[A-Za-z0-9_-]{1,30}$/;
@@ -55,6 +60,8 @@ const OBJECT_ID = /^[0-9a-f]{24}$/;
   imports: [
     LinkButton,
     ActionsMenu,
+    BulkAction,
+    BulkBar,
     Button,
     Can,
     CellTemplate,
@@ -218,6 +225,9 @@ export class PlacesList {
   });
 
   protected readonly columns = computed<TableColumn<PlaceListItem>[]>(() => [
+    ...(this.canBulk()
+      ? [{ key: 'select', header: this.i18n.t('PLACES.COLUMN.SELECT'), narrow: true }]
+      : []),
     ...(this.isAll()
       ? [
           {
@@ -243,12 +253,14 @@ export class PlacesList {
     {
       key: 'city',
       header: this.i18n.t('PLACES.COLUMN.CITY'),
+      sortable: true,
       hideNarrow: true,
       cell: (row) => row.city ?? '',
     },
     {
       key: 'plan',
       header: this.i18n.t('PLACES.COLUMN.PLAN'),
+      sortable: true,
       hideNarrow: true,
       cell: (row) => (row.plan === null ? '' : this.planLabel(row.plan)),
     },
@@ -288,8 +300,37 @@ export class PlacesList {
         this.canDuplicate()),
   );
 
+  // Bulk move to the trash: the active places of a group, for who may trash them.
+  protected readonly canBulk = computed(
+    () => !this.isAll() && !this.showTrashed() && this.session.can('places:trash'),
+  );
+  protected readonly selection = createBulkSelection(
+    this.rows,
+    (row) => row.id,
+    () => this.canBulk(),
+  );
+  protected readonly bulkTrash = computed<BulkActionConfig>(() => ({
+    url: `/v1/groups/${encodeURIComponent(this.ownGroupId() ?? '')}/places/trash`,
+    limit: 100,
+    text: 'PLACES.BULK.TRASH',
+    okOutcome: 'trashed',
+    note: true,
+  }));
+
   constructor() {
     this.countries.need();
+  }
+
+  protected selectLabel(row: PlaceListItem): string {
+    return this.i18n.t('PLACES.SELECT_ROW', { name: row.name });
+  }
+
+  protected toggleRow(row: PlaceListItem, event: Event): void {
+    this.selection.toggle(row, (event.target as HTMLInputElement).checked);
+  }
+
+  protected trashSelected(bulk: BulkAction): void {
+    bulk.start(this.selection.selectedRows().map((row) => ({ id: row.id, label: row.name })));
   }
 
   /** A group change drops the company filter, which belongs to the previous group. */
@@ -306,9 +347,7 @@ export class PlacesList {
 
   /** The label of a plan, the stored value itself when the interface does not know it. */
   protected planLabel(plan: string): string {
-    return (PLANS as readonly string[]).includes(plan)
-      ? this.i18n.t(`PLACES.PLAN.${plan.toUpperCase().replace('-', '_')}`)
-      : plan;
+    return planText(this.i18n, plan);
   }
 
   private companyName(row: PlaceListItem): string {

@@ -641,6 +641,41 @@ describe('categories: deletion', () => {
   });
 });
 
+describe('categories: bulk deletion', () => {
+  it('deletes each category through the single deletion: the order of the ids decides a parent with its child, references and perimeter are skipped with their reason', async () => {
+    const path = `${base()}/delete`;
+    await db.categories.deleteMany({});
+    const parent = await seed({ name: { it: 'Genitore' } });
+    const child = await seed({ name: { it: 'Figlia' }, parentId: parent });
+    const inUse = await seed({ name: { it: 'In uso' } });
+    await db.products.insertOne(legacyProduct({ categories: [inUse] }));
+    const everywhere = await seed({ name: { it: 'Ovunque' }, placesAvailability: [] });
+    const free = await seed({ name: { it: 'Libera' }, placesAvailability: [{ id: own(), position: null, productionCenterId: null }] });
+    const ghost = new ObjectId();
+    const mark = world.office.activity.entries.length;
+    // The parent first: it still has the child, so it is skipped; then the child goes, and the parent would go on a second call.
+    const first = await call(sa(), 'POST', path, { ids: [parent, child, inUse, ghost, parent].map(hex) });
+    assert.equal(first.status, 200, JSON.stringify(first.body));
+    assert.deepEqual(first.body.data.results, [
+      { id: hex(parent), outcome: 'skipped', issue: 'referenced' },
+      { id: hex(child), outcome: 'deleted' },
+      { id: hex(inUse), outcome: 'skipped', issue: 'referenced' },
+      { id: hex(ghost), outcome: 'skipped', issue: 'notFound' },
+    ]);
+    assert.deepEqual((await call(sa(), 'POST', path, { ids: [hex(parent)] })).body.data.results, [{ id: hex(parent), outcome: 'deleted' }]);
+    assert.deepEqual(log('productCategory.deleted', mark).map((entry) => entry.resource?.id), [hex(child), hex(parent)]);
+    const scoped = await call(pa(), 'POST', path, { ids: [hex(everywhere), hex(free)] });
+    assert.deepEqual(scoped.body.data.results, [{ id: hex(everywhere), outcome: 'skipped', issue: 'forbidden' }, { id: hex(free), outcome: 'deleted' }]);
+    assert.equal(await db.categories.countDocuments({ _id: { $in: [parent, child, free] } }), 0);
+    assert.equal(await db.categories.countDocuments({ _id: { $in: [inUse, everywhere] } }), 2);
+    const reader = await addUser(ctx, world.office, { permissions: { status: true, products: { r: true, w: false } } });
+    assert.equal(failure(await call(reader.id, 'POST', path, { ids: [hex(inUse)] })).status, 403);
+    assert.equal(failure(await call(sa(), 'POST', path, { ids: [] })).status, 422);
+    // `tree` and `delete` are no category ids.
+    assert.equal((await call(sa(), 'GET', `${base()}/tree`)).status, 200);
+  });
+});
+
 describe('categories: the perimeter of the company and place administrators', () => {
   const place = (id: ObjectId) => ({ id, position: null, productionCenterId: null });
   for (const [role, actor] of [['company administrator', ca], ['place administrator', pa]] as const) {
@@ -754,7 +789,9 @@ describe('categories: the images of the library', () => {
       assert.deepEqual(failure(await bad({ imageId: id })), issues(['image', 'incorrect']));
     }
     assert.deepEqual(failure(await call(sa(), 'PATCH', one(old), { icon: { imageId: hex(new ObjectId()) } }, { 'if-match': tag(removed) })), issues(['icon', 'incorrect']));
-    assert.deepEqual(failure(await call(pa(), 'POST', base(), { name: { it: 'x' }, places: [{ placeId: hex(own()) }], image: { imageId: hex(image) } })), issues(['image', 'incorrect']));
+    const ofOther = await seedImage(db, gid(), { companyId: new ObjectId() });
+    assert.deepEqual(failure(await call(pa(), 'POST', base(), { name: { it: 'x' }, places: [{ placeId: hex(own()) }], image: { imageId: hex(ofOther) } })), issues(['image', 'incorrect']));
+    assert.equal((await call(pa(), 'POST', base(), { name: { it: 'x' }, places: [{ placeId: hex(own()) }], image: { imageId: hex(image) } })).status, 201, 'a shared image');
   });
 });
 

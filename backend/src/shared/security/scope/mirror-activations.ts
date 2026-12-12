@@ -51,14 +51,15 @@ function idAt(date: Date): ObjectId {
 }
 
 /**
- * The condition on the date of the activation of a place: its `insertDate` when that is a date, otherwise the time of its `_id`.
+ * The condition on the date of the activation of a place (or of the creation of an fLite account): its date field (`insertDate` for a place, `createdAt` for an account) when that is a date, otherwise the time of its `_id`.
  *
  * @param window The window.
+ * @param field The date field, `insertDate` by default.
  */
-export function windowCondition(window: ActivationWindow): Filter<Document> {
+export function windowCondition(window: ActivationWindow, field: 'insertDate' | 'createdAt' = 'insertDate'): Filter<Document> {
   const dated: Document = { $type: 'date', ...(window.from === null ? {} : { $gte: window.from }), $lt: window.to };
   const identified: Document = { ...(window.from === null ? {} : { $gte: idAt(window.from) }), $lt: idAt(window.to) };
-  return { $or: [{ insertDate: dated }, { insertDate: { $not: { $type: 'date' } }, _id: identified }] };
+  return { $or: [{ [field]: dated }, { [field]: { $not: { $type: 'date' } }, _id: identified }] };
 }
 
 /**

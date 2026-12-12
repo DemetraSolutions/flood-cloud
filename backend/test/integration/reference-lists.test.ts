@@ -8,6 +8,7 @@ import { startBackoffice } from '../helpers/backoffice.ts';
 import type { Backoffice } from '../helpers/backoffice.ts';
 import { fixtureId, legacyCompany, legacyGroup, legacyPlace } from '../helpers/legacy-fixtures.ts';
 import { insertCopies } from '../helpers/mirror.ts';
+import { expectedIds, walkIds } from '../helpers/sort-order.ts';
 import { openTestDatabases } from '../helpers/mongo.ts';
 import type { TestDatabases } from '../helpers/mongo.ts';
 import { actors } from '../helpers/users.ts';
@@ -60,6 +61,11 @@ after(async () => {
 
 const names = (reply: { body: { data: Array<{ name: string }> } }) => reply.body.data.map((item) => item.name);
 
+const pick = (row: unknown) => {
+  const { createdAt, plan, expirationDate } = row as { createdAt: string | null; plan: string | null; expirationDate: string | null };
+  return { createdAt, plan, expirationDate };
+};
+
 describe('GET /v1/groups', () => {
   it('lists every active group to the PSA, with the contract fields only', async () => {
     const reply = await as.call(office.cluster.psa, 'GET', '/groups?limit=200');
@@ -67,7 +73,7 @@ describe('GET /v1/groups', () => {
     assert.deepEqual(reply.body.page, { limit: 200, next: null });
     const byId = new Map(reply.body.data.map((item: { id: string }) => [item.id, item]));
     for (const g of office.cluster.groups) {
-      assert.deepEqual(Object.keys(byId.get(hex(g.groupId)) as object).sort(), ['counts', 'dealerId', 'demo', 'id', 'name', 'status', 'trashed', 'trashedAt']);
+      assert.deepEqual(Object.keys(byId.get(hex(g.groupId)) as object).sort(), ['counts', 'createdAt', 'dealerId', 'demo', 'expirationDate', 'id', 'name', 'plan', 'status', 'trashed', 'trashedAt']);
     }
     assert.ok(!byId.has(hex(fixtureId('group', 101))), 'trashed groups are hidden by default');
     assert.equal((byId.get(hex(fixtureId('group', 100))) as { status: string }).status, 'suspended');
@@ -117,6 +123,49 @@ describe('GET /v1/groups', () => {
     }
     const ascending = names(await as.call(office.cluster.psa, 'GET', '/groups?limit=200'));
     assert.equal(ascending[0], '');
+  });
+
+  it('sorts by creation date, plan and expiration date, with ties, missing and irregular values, and pages without gaps or repeats', async () => {
+    const groups = ctx.databases.common().collection('groups');
+    const day = new Date('2026-03-01T00:00:00.000Z');
+    const later = new Date('2026-09-01T00:00:00.000Z');
+    const set = (n: number, values: Record<string, unknown>) => groups.updateOne({ _id: fixtureId('group', n) }, { $set: values });
+    await set(100, { insertDate: day, plan: 'advanced', expirationDate: later });
+    await set(102, { insertDate: day, plan: 'advanced', expirationDate: later });
+    await set(103, { insertDate: later, plan: '', expirationDate: null });
+    await set(104, { insertDate: 'yesterday', plan: 5, expirationDate: 'soon' });
+    await groups.updateOne({ _id: group(0).groupId }, { $unset: { plan: '', insertDate: '' } });
+    const psa = office.cluster.psa;
+    const listed = (await as.call(psa, 'GET', '/groups?limit=200')).body.data.map((item: { id: string }) => item.id);
+    // The rows carry the three fields the sorts use: ISO dates or none, the plan as stored (a non-string is none).
+    const rows = new Map((await as.call(psa, 'GET', '/groups?limit=200')).body.data.map((item: { id: string }) => [item.id, item]));
+    assert.deepEqual(pick(rows.get(hex(fixtureId('group', 100)))), { createdAt: day.toISOString(), plan: 'advanced', expirationDate: later.toISOString() });
+    assert.deepEqual(pick(rows.get(hex(fixtureId('group', 103)))), { createdAt: later.toISOString(), plan: '', expirationDate: null });
+    assert.deepEqual(pick(rows.get(hex(fixtureId('group', 104)))), { createdAt: null, plan: null, expirationDate: null });
+    assert.deepEqual(pick(rows.get(hex(group(0).groupId))), { createdAt: null, plan: null, expirationDate: null });
+    const stored = (await groups.find({}).toArray()).filter((document) => listed.includes(hex(document['_id'] as ObjectId)));
+    assert.ok(stored.length >= 7);
+    for (const [name, field, kind] of [['createdAt', 'insertDate', 'date'], ['plan', 'plan', 'string'], ['expirationDate', 'expirationDate', 'date']] as const) {
+      for (const descending of [false, true]) {
+        const sort = `${descending ? '-' : ''}${name}`;
+        for (const limit of [1, 2, 200]) {
+          const walked = await walkIds(async (cursorQuery) => {
+            const reply = await as.call(psa, 'GET', `/groups?sort=${sort}&limit=${String(limit)}${cursorQuery}`);
+            assert.equal(reply.status, 200, JSON.stringify(reply.body));
+            return { ids: reply.body.data.map((item: { id: string }) => item.id), next: reply.body.page.next };
+          });
+          assert.deepEqual(walked.ids, expectedIds(stored, field, kind, descending), `${sort}/${String(limit)}`);
+        }
+      }
+    }
+    // A cursor made for one sort is refused by the others; a dealer sorts only his own groups.
+    const first = await as.call(psa, 'GET', '/groups?sort=plan&limit=1');
+    for (const other of ['-plan', 'createdAt', 'expirationDate', 'name']) {
+      assert.equal((await as.call(psa, 'GET', `/groups?sort=${other}&cursor=${first.body.page.next as string}`)).status, 422, other);
+    }
+    const dealer = await as.call(office.cluster.dealerB, 'GET', '/groups?sort=-createdAt');
+    assert.equal(dealer.status, 200);
+    assert.deepEqual(names(dealer).sort(), ['group-003', 'group-004']);
   });
 
   it('shows a dealer only his own active groups and refuses the platform filters', async () => {
@@ -176,7 +225,7 @@ describe('GET /v1/groups', () => {
   });
 
   it('rejects unknown parameters, other sorts and malformed values', async () => {
-    for (const query of ['sort=status', 'status=maybe', 'trashed=1', 'limit=0', 'limit=201', 'foo=bar', 'cursor=!!']) {
+    for (const query of ['sort=status', 'sort=insertDate', 'sort=trash', 'status=maybe', 'trashed=1', 'limit=0', 'limit=201', 'foo=bar', 'cursor=!!']) {
       assert.equal((await as.call(office.cluster.psa, 'GET', `/groups?${query}`)).status, 422, query);
     }
   });
@@ -187,7 +236,7 @@ describe('GET /v1/groups/{groupId}/companies (the compact fields the reference s
     const reply = await as.call(group(0).sa, 'GET', gpath(0, 'companies'));
     assert.equal(reply.status, 200);
     assert.deepEqual(names(reply), ['', 'Reg.Ex (b+', 'company-001', 'company-002']);
-    assert.deepEqual(Object.keys(reply.body.data[0]).sort(), ['city', 'country', 'id', 'name', 'province', 'status', 'trashed', 'trashedAt', 'vatNumber']);
+    assert.deepEqual(Object.keys(reply.body.data[0]).sort(), ['city', 'country', 'expirationDate', 'id', 'name', 'province', 'status', 'trashed', 'trashedAt', 'vatNumber']);
     const text = JSON.stringify(reply.body);
     for (const secret of ['fattura_elettronica', 'fixture-secret', 'fixture-user', 'Via Fixture', 'banks']) {
       assert.ok(!text.includes(secret), secret);

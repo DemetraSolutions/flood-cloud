@@ -1,4 +1,3 @@
-import { getDebugNode } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { GroupFeatures } from '../../../core/groups/group-features';
 import { apiError, cleanUpEditor, renderEditor } from '../../../../testing/catalog-editor';
@@ -191,19 +190,6 @@ describe('PrizeCatalogueEditor: modification', () => {
     expect(slots[0].textContent).toContain('mug.png');
   });
 
-  it('lets upload a new image unless told otherwise', async () => {
-    const { root, set } = await render({ item });
-    const uploads = () =>
-      (
-        getDebugNode(root.querySelector('fc-logo-slot')!) as unknown as {
-          componentInstance: { canUpload: () => boolean };
-        }
-      ).componentInstance.canUpload();
-    expect(uploads()).toBe(true);
-    await set({ canUpload: false });
-    expect(uploads()).toBe(false);
-  });
-
   it('sends only the name or the flag when the prizes are untouched', async () => {
     const { type, check, submit, saved } = await render({ item });
     await type(NAME, 'Other');
@@ -357,5 +343,49 @@ describe('PrizeCatalogueEditor: server errors', () => {
     expect(prizes()[0].querySelector('.error span')?.textContent?.trim()).toBe(
       'FORM.ISSUE.REQUIRED',
     );
+  });
+});
+
+describe('PrizeCatalogueEditor: copy', () => {
+  const libraryImage = { ...IMAGE, _id: '65f0000000000000000000a1' };
+  const original = aPrizeCatalogue({
+    name: 'Gifts',
+    enabled: false,
+    prizes: [
+      aPrize({ id: 'a', name: 'Mug', image: libraryImage }),
+      aPrize({ id: 'b', name: 'Pen' }),
+      aPrize({ id: 'c', name: 'Cap', image: { ...IMAGE, _id: '' } }),
+    ],
+  });
+
+  it('opens pre-filled with the suffix on the name and the same flag', async () => {
+    const { control, prizes } = await render({ copyOf: original });
+    expect((control(NAME) as HTMLInputElement).value).toBe('Gifts CATALOG.COPY_SUFFIX');
+    expect((control(ENABLED) as HTMLInputElement).checked).toBe(false);
+    expect(prizes()).toHaveLength(3);
+  });
+
+  it('creates new prizes (no id) that keep the image of the library by its id', async () => {
+    const { submit, saved, root } = await render({ copyOf: original });
+    expect(root.querySelectorAll('fc-logo-slot')).toHaveLength(3);
+    await submit();
+    expect(saved).toHaveLength(1);
+    const prizes = saved[0].prizes!;
+    expect(saved[0].name).toBe('Gifts CATALOG.COPY_SUFFIX');
+    expect(prizes.map((p) => 'id' in p)).toEqual([false, false, false]);
+    expect(prizes[0]).toMatchObject({
+      name: 'Mug',
+      image: { imageId: '65f0000000000000000000a1' },
+    });
+    expect('image' in prizes[1]).toBe(false);
+    expect('image' in prizes[2]).toBe(false);
+  });
+
+  it('ignores the copy when a catalogue is being changed', async () => {
+    const { control } = await render({
+      item: aPrizeCatalogue({ name: 'Other' }),
+      copyOf: original,
+    });
+    expect((control(NAME) as HTMLInputElement).value).toBe('Other');
   });
 });

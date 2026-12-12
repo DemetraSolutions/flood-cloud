@@ -1,0 +1,23 @@
+<ul class="tiles">
+  @for (tile of tiles(); track tile.id) {
+    <li>
+      @if (tile.link; as link) {
+        <a class="tile" [routerLink]="link">
+          <ng-container [ngTemplateOutlet]="content" [ngTemplateOutletContext]="{ $implicit: tile }" />
+        </a>
+      } @else {
+        <div class="tile">
+          <ng-container [ngTemplateOutlet]="content" [ngTemplateOutletContext]="{ $implicit: tile }" />
+        </div>
+      }
+    </li>
+  }
+</ul>
+
+<ng-template #content let-tile>
+  <span class="label">{{ tile.label }}</span>
+  <span class="value">{{ tile.value }}</span>
+  @if (tile.note) {
+    <span class="note">{{ tile.note }}</span>
+  }
+</ng-template>

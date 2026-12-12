@@ -1,0 +1,127 @@
+:host {
+  display: block;
+  min-inline-size: 0;
+}
+
+.month {
+  overflow-x: auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.weekdays,
+.week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(6rem, 1fr));
+}
+
+.weekdays > div {
+  padding: var(--space-2);
+  border-block-end: 1px solid var(--color-border);
+  font-weight: var(--font-weight-medium);
+  text-align: center;
+  text-transform: capitalize;
+}
+
+.day {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-block-size: 6.5rem;
+  padding: var(--space-1);
+  border-block-end: 1px solid var(--color-border);
+  border-inline-start: 1px solid var(--color-border);
+  cursor: cell;
+}
+
+.day.outside {
+  background: var(--color-surface-muted);
+}
+
+.day.outside .number {
+  color: var(--color-text-muted);
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.number {
+  min-inline-size: var(--target-min);
+  min-block-size: var(--target-min);
+  padding: 0 var(--space-1);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  font-weight: var(--font-weight-medium);
+  cursor: pointer;
+}
+
+.day.today .number {
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+.holiday-name {
+  overflow: hidden;
+  color: var(--color-danger);
+  font-size: var(--font-size-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.item {
+  display: block;
+  inline-size: 100%;
+  padding: 1px var(--space-2);
+  overflow: hidden;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  font: inherit;
+  font-size: var(--font-size-xs);
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.item.generic {
+  border-style: dashed;
+  border-color: currentColor;
+}
+
+.time {
+  font-variant-numeric: tabular-nums;
+}
+
+.more {
+  padding: 0 var(--space-1);
+  border: 0;
+  background: transparent;
+  color: var(--color-primary);
+  font: inherit;
+  font-size: var(--font-size-xs);
+  text-align: start;
+  cursor: pointer;
+}
+
+button:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus);
+  outline-offset: var(--focus-ring-offset);
+}
+
+@media print {
+  .month {
+    overflow: visible;
+  }
+
+  .item {
+    border-color: #000;
+    print-color-adjust: exact;
+  }
+}

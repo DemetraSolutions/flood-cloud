@@ -78,6 +78,12 @@ export interface GroupListItem {
   readonly trashed: boolean;
   readonly dealerId: string | null;
   readonly demo: boolean;
+  /** When the group was inserted (ISO 8601 instant), `null` when missing or not a valid date. */
+  readonly createdAt?: string | null;
+  /** The plan as the legacy system stored it (also a historical one, even empty), `null` when missing. */
+  readonly plan?: string | null;
+  /** End of the license (ISO 8601 instant), `null` when missing or not a valid date. */
+  readonly expirationDate?: string | null;
   readonly counts: GroupCounts;
 }
 

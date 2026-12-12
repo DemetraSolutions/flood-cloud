@@ -4,7 +4,9 @@ import type { Databases } from '../../db/databases.ts';
 import { AppError } from '../../shared/http/errors.ts';
 import { LIST_MAX_TIME_MS } from '../../shared/http/list.ts';
 import { readMirrorActivationCompanies, readMirrorActivationPlaces } from '../../shared/security/scope/group-mirror.ts';
+import { windowCondition } from '../../shared/security/scope/mirror-activations.ts';
 import type { ActivationWindow } from '../../shared/security/scope/mirror-activations.ts';
+import { dealerFilter, dealerIdOf } from '../flite/flite.scope.ts';
 import { cleanName } from './activations.names.ts';
 import type { GroupSwitches } from './activations.pricing.ts';
 import type { Closure } from './activations.types.ts';
@@ -20,6 +22,9 @@ const DUPLICATE_KEY = 11000;
 
 /** Prefix of the key of the lock document of a year in `common.settings`. */
 export const LOCK_KEY_PREFIX = 'BILLING_LOCK:';
+
+/** Most distinct roles one count of users returns (the roles are a handful: the limit only bounds a corrupt collection). */
+const MAX_ROLES = 50;
 
 /** Most ids of dealers read with one query. */
 const DEALERS_CHUNK = 1000;
@@ -76,6 +81,13 @@ export interface ActivationsRepository {
    */
   readDealers(ids: readonly ObjectId[]): Promise<Map<string, DealerInfo>>;
   /**
+   * How many users, by role, belong to some groups: the ones not in the trash, the platform administrators left out. One aggregation on the common database, with a time limit.
+   *
+   * @param groupIds The groups (a non-empty list).
+   * @throws {AppError} `SERVICE_UNAVAILABLE` when the read exceeds its time limit.
+   */
+  countUsersByRole(groupIds: readonly ObjectId[]): Promise<Array<{ readonly role: string; readonly count: number }>>;
+  /**
    * A batch of the places activated in a window, with their companies.
    *
    * @param window The window of the activation date.
@@ -85,6 +97,32 @@ export interface ActivationsRepository {
    * @throws {AppError} `SERVICE_UNAVAILABLE` when a read exceeds its time limit.
    */
   readPlaces(window: ActivationWindow, groupIds: readonly ObjectId[] | null, after: ObjectId | null, limit: number): Promise<PlaceRecord[]>;
+  /**
+   * A batch of the fLite accounts created in a window, the demo ones left out (they are never billed): from the database of the fLite accounts, with a fixed projection (the id, the dealer, the dates, the state, the e-mail, the company name and the store
+   * name: never the password or the sessions). An environment with no fLite database has none.
+   *
+   * @param window The window of the creation date (`createdAt`, or the time of the `_id` for an account that has none).
+   * @param target Which dealers' accounts.
+   * @param after The `_id` of the last account of the previous batch, or `null`.
+   * @param limit How many accounts at most.
+   * @throws {AppError} `SERVICE_UNAVAILABLE` when a read exceeds its time limit.
+   */
+  readFliteAccounts(window: ActivationWindow, target: DealerTarget, after: ObjectId | null, limit: number): Promise<Document[]>;
+  /**
+   * The dealers the (billable) fLite accounts are assigned to, as ids, for the names of the summary: at most `max` of them.
+   *
+   * @param max Most dealers; more is an error (a data problem).
+   * @throws {AppError} `SERVICE_UNAVAILABLE` when the read exceeds its time limit.
+   * @throws {Error} When there are more dealers than `max`.
+   */
+  readFliteDealers(max: number): Promise<ObjectId[]>;
+  /**
+   * How many demo fLite accounts there are (the ones the billing leaves out), for a dealer, for the accounts with no dealer, or for all.
+   *
+   * @param target Which dealers' accounts.
+   * @throws {AppError} `SERVICE_UNAVAILABLE` when the read exceeds its time limit.
+   */
+  countFliteDemo(target: DealerTarget): Promise<number>;
   /**
    * The closure documents of a kind and a period.
    *
@@ -145,6 +183,9 @@ async function limited<T>(read: () => Promise<T>): Promise<T> {
     throw error instanceof MongoServerError && error.code === MAX_TIME_EXPIRED ? new AppError('SERVICE_UNAVAILABLE') : error;
   }
 }
+
+/** What the billing reads of an fLite account: never `password`, `sessions` or the rest of the company and the stores. */
+export const FLITE_BILLING_PROJECTION: Readonly<Record<string, 1>> = Object.freeze({ dealerId: 1, createdAt: 1, subscriptionExpiration: 1, status: 1, email: 1, 'companies.companyName': 1, 'companies.stores.name': 1 });
 
 /** What the billing reads of a group: never `apiKey`, `databaseHost`, the settings as a whole or the integrations of the group but the `status` of StatManager. */
 export const GROUP_PROJECTION: Readonly<Record<string, 1>> = Object.freeze({ name: 1, dealerId: 1, status: 1, 'settings.tobaccosGamesMonopoly': 1, 'settings.integrations.statmanager.status': 1 });
@@ -212,6 +253,16 @@ export function createActivationsRepository(databases: Databases): ActivationsRe
         return found;
       }),
 
+    countUsersByRole: (groupIds) =>
+      limited(async () => {
+        const rows = await databases
+          .common()
+          .collection('users')
+          .aggregate([{ $match: { groupId: { $in: [...groupIds] }, trash: { $ne: true }, role: { $type: 'string', $ne: 'PSA' } } }, { $group: { _id: '$role', count: { $sum: 1 } } }, { $limit: MAX_ROLES }], { maxTimeMS: LIST_MAX_TIME_MS })
+          .toArray();
+        return rows.map((row) => ({ role: row['_id'] as string, count: row['count'] as number }));
+      }),
+
     readPlaces: async (window, groupIds, after, limit) => {
       const places = await readMirrorActivationPlaces(databases, window, groupIds, after, limit);
       const companyIds = [...new Map(places.flatMap((place) => (place['companyId'] instanceof ObjectId ? [[place['companyId'].toHexString(), place['companyId']] as const] : []))).values()];
@@ -224,6 +275,33 @@ export function createActivationsRepository(databases: Databases): ActivationsRe
         return { place, company: sameGroup ? company : null };
       });
     },
+
+    readFliteAccounts: (window, target, after, limit) =>
+      limited(() =>
+        databases
+          .flite()
+          .collection('accounts')
+          .find(
+            { $and: [{ demo: { $ne: true } }, after === null ? { _id: { $type: 'objectId' } } : { _id: { $gt: after } }, dealerFilter(target), windowCondition(window, 'createdAt')] },
+            { projection: { ...FLITE_BILLING_PROJECTION }, sort: { _id: 1 }, limit, maxTimeMS: LIST_MAX_TIME_MS },
+          )
+          .toArray(),
+      ),
+
+    readFliteDealers: (max) =>
+      limited(async () => {
+        const rows = await databases
+          .flite()
+          .collection('accounts')
+          .aggregate([{ $match: { demo: { $ne: true } } }, { $group: { _id: '$dealerId' } }, { $limit: max + 1 }], { maxTimeMS: LIST_MAX_TIME_MS })
+          .toArray();
+        if (rows.length > max) {
+          throw new Error(`The billing reads more than ${String(max)} fLite dealers`);
+        }
+        return [...new Map(rows.flatMap((row) => { const id = dealerIdOf(row['_id']); return id === null ? [] : [[id.toHexString(), id] as const]; })).values()];
+      }),
+
+    countFliteDemo: (target) => limited(() => databases.flite().collection('accounts').countDocuments({ $and: [{ demo: true }, dealerFilter(target)] }, { maxTimeMS: LIST_MAX_TIME_MS })),
 
     readClosures: (query, withLines, max, session) =>
       limited(async () => {

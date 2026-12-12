@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { ObjectId } from 'mongodb';
 import { assertPurgeableGroupDatabase } from '../../src/db/group-database-purger.ts';
-import { commonDatabaseName, groupDatabaseName, queueDatabaseName } from '../../src/db/names.ts';
+import { commonDatabaseName, fliteDatabaseName, groupDatabaseName, queueDatabaseName } from '../../src/db/names.ts';
 
 const CONTEXT = { prefix: 'p_', appEnv: 'production' } as const;
 const GROUP = ObjectId.createFromHexString('0123456789abcdef01234567');
@@ -13,8 +13,8 @@ describe('assertPurgeableGroupDatabase', () => {
     assert.doesNotThrow(() => assertPurgeableGroupDatabase(groupDatabaseName(CONTEXT, GROUP), GROUP, CONTEXT));
   });
 
-  it('refuses the common and the queue databases, whatever the group', () => {
-    for (const name of [commonDatabaseName(CONTEXT), queueDatabaseName(CONTEXT)]) {
+  it('refuses the common, the queue and the fLite databases, whatever the group', () => {
+    for (const name of [commonDatabaseName(CONTEXT), queueDatabaseName(CONTEXT), fliteDatabaseName(CONTEXT)]) {
       assert.throws(() => assertPurgeableGroupDatabase(name, GROUP, CONTEXT), /is not a group database/);
     }
   });

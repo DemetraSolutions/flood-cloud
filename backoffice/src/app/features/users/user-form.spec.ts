@@ -1,6 +1,7 @@
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router, withComponentInputBinding } from '@angular/router';
+import { By } from '@angular/platform-browser';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { API, backend, errorBody, provideApiTesting, settle } from '../../../testing/api';
 import { emulateNativeDialog } from '../../../testing/dialog';
@@ -15,6 +16,7 @@ import { Profile } from '../../core/session/session.types';
 import { AvatarEncoder } from '../../shared/util/avatar-encoder';
 import { ActionOutcome } from '../../shared/ui/action-bar/action-outcome';
 import { UserForm } from './user-form';
+import { UserPermissionsTransfer } from './user-permissions-transfer';
 import { UsersApi } from './users-api';
 import { UserRecord } from './user.types';
 
@@ -293,6 +295,30 @@ describe('UserForm: summary actions', () => {
     }
   });
 
+  it('links to the print of the barcode of the user, in the group area and in the platform area', async () => {
+    const { root, loadUser } = await render(EDIT);
+    await loadUser();
+    const link = root.querySelector('a[href*="/print/user-code/"]')!;
+    expect(link.getAttribute('href')).toBe(`/groups/${GROUP}/print/user-code/${TARGET.id}`);
+    expect(link.textContent?.trim()).toBe('USERS.PRINT_CODE');
+    document.body.replaceChildren();
+    TestBed.resetTestingModule();
+    const platform = await render(`/platform/users/${TARGET.id}`, {
+      profile: { role: 'PSA', groupId: null, groupFeatures: null },
+    });
+    backend().expectOne(`${API}/v1/users/${TARGET.id}`).flush({ data: TARGET });
+    await platform.view();
+    expect(platform.root.querySelector('a[href*="/print/user-code/"]')?.getAttribute('href')).toBe(
+      `/platform/print/user-code/${TARGET.id}`,
+    );
+  });
+
+  it('offers the print of the barcode only to who can read users', async () => {
+    const { root, loadUser } = await render(EDIT, { profile: { permissions: ['profile:read'] } });
+    await loadUser();
+    expect(root.querySelector('a[href*="/print/user-code/"]')).toBeNull();
+  });
+
   it('hides each action the user lacks the permission for', async () => {
     const update = await render(EDIT, { profile: { permissions: ['users:read', 'users:update'] } });
     await update.loadUser();
@@ -375,6 +401,133 @@ describe('UserForm: summary actions', () => {
     expect((control('PROFILE.FIRST_NAME') as HTMLInputElement).disabled).toBe(true);
     expect(root.querySelector('.actions-bar button')).toBeNull();
     expect(root.querySelector('.page-actions a')?.textContent).toBe('USERS.FORM.BACK');
+  });
+});
+
+describe('UserForm: duplicating', () => {
+  const COPY = `${NEW}?from=${TARGET.id}`;
+  const COPY_SOURCE = fakeUser({
+    ...TARGET,
+    role: 'CA',
+    companyIds: ['c1'],
+    permissions: { modules: { users: { r: true, w: false } }, canManagePermissions: true },
+  });
+
+  it('offers Duplica to who can create, towards the creation naming the original', async () => {
+    const { loadUser, root } = await render(EDIT);
+    await loadUser();
+    const link = [...root.querySelectorAll('.actions-bar a')].find(
+      (a) => a.textContent?.trim() === 'USERS.ACTION.DUPLICATE',
+    );
+    expect(link?.getAttribute('href')).toBe(`${NEW}?from=${TARGET.id}`);
+  });
+
+  it('does not offer Duplica to a trashed user, without users:create or for a platform user of a D', async () => {
+    const trashed = await render(EDIT);
+    await trashed.loadUser(fakeUser({ ...TARGET, trashed: true }));
+    expect(trashed.root.textContent).not.toContain('USERS.ACTION.DUPLICATE');
+  });
+
+  it('does not offer Duplica without users:create', async () => {
+    const { loadUser, root } = await render(EDIT, {
+      profile: { permissions: WRITE.filter((p) => p !== 'users:create') },
+    });
+    await loadUser();
+    expect(root.textContent).not.toContain('USERS.ACTION.DUPLICATE');
+  });
+
+  it('offers Duplica for a platform user only to a PSA', async () => {
+    const platform = fakeUser({ ...TARGET, groupId: null, role: 'D' });
+    const psa = await render(`/platform/users/${TARGET.id}`, {
+      profile: { role: 'PSA', groupId: null, groupFeatures: null },
+    });
+    backend().expectOne(`${API}/v1/users/${TARGET.id}`).flush({ data: platform });
+    await psa.view();
+    expect(psa.root.textContent).toContain('USERS.ACTION.DUPLICATE');
+  });
+
+  it('does not offer Duplica for a platform user to a D', async () => {
+    const platform = fakeUser({ ...TARGET, groupId: null, role: 'D' });
+    const dealer = await render(`/platform/users/${TARGET.id}`, {
+      profile: { role: 'D', groupId: null, groupFeatures: null },
+    });
+    backend().expectOne(`${API}/v1/users/${TARGET.id}`).flush({ data: platform });
+    await dealer.view();
+    expect(dealer.root.textContent).not.toContain('USERS.ACTION.DUPLICATE');
+  });
+
+  it('opens the creation pre-filled, with the title and the note of a copy', async () => {
+    const { root, control, view } = await render(COPY);
+    backend().expectOne(`${LIST}/${TARGET.id}`).flush({ data: COPY_SOURCE });
+    await view();
+    expect(root.querySelector('h1')?.textContent).toBe('USERS.FORM.COPY_TITLE');
+    expect(root.querySelector('.note')?.textContent).toContain('USERS.FORM.COPY_NOTE');
+    expect(root.querySelector('.note')?.textContent).toContain(TARGET.username);
+    expect((control('USERS.FORM.USERNAME') as HTMLInputElement).value).toBe('');
+    expect((control('PROFILE.FIRST_NAME') as HTMLInputElement).value).toBe(TARGET.firstName);
+  });
+
+  it('lists in a status panel what the copy leaves out because it cannot be given', async () => {
+    const { root, view } = await render(COPY, { profile: { canManagePermissions: true } });
+    backend()
+      .expectOne(`${LIST}/${TARGET.id}`)
+      .flush({
+        data: {
+          ...COPY_SOURCE,
+          permissions: { modules: { groups: { r: true, w: true } }, canManagePermissions: true },
+        },
+      });
+    await view();
+    expect(root.querySelector('[role=status] li')?.textContent).toContain(
+      'USERS.FORM.COPY_NOT_GRANTABLE',
+    );
+  });
+
+  it('creates the copy sending the permissions and the POS data too', async () => {
+    const { submit, type, view } = await render(COPY, {
+      profile: { canManagePermissions: true },
+    });
+    backend().expectOne(`${LIST}/${TARGET.id}`).flush({ data: COPY_SOURCE });
+    await view();
+    await type('USERS.FORM.USERNAME', 'luca.copia');
+    await type('USERS.FORM.PASSWORD', 'Temp-Password-9');
+    await submit();
+    await settle();
+    const request = backend().expectOne(LIST);
+    expect(request.request.method).toBe('POST');
+    expect(request.request.body.role).toBe('CA');
+    expect(request.request.body.permissions.modules.users).toEqual({ r: true, w: false });
+    expect(request.request.body.pos).toBeDefined();
+    request.flush(
+      { data: fakeUser({ id: '665f1c2e9b1d4a0012ab3498' }) },
+      { status: 201, statusText: 'Created' },
+    );
+    await view();
+    await settle();
+    backend().expectOne(`${LIST}/665f1c2e9b1d4a0012ab3498`).flush({ data: TARGET });
+  });
+});
+
+describe('UserForm: permission file notes', () => {
+  it('shows what the import left out in a status panel, and clears it on submit', async () => {
+    const { harness, loadUser, root, view, submit } = await render(EDIT);
+    await loadUser();
+    expect(root.querySelector('[role=status] ul')).toBeNull();
+    const transfer = harness.fixture.debugElement.query(By.directive(UserPermissionsTransfer))
+      .componentInstance as UserPermissionsTransfer;
+    transfer.report.emit(['uno', 'due']);
+    await view();
+    expect([...root.querySelectorAll('[role=status] li')].map((li) => li.textContent)).toEqual([
+      'uno',
+      'due',
+    ]);
+    await submit();
+    await settle();
+    backend()
+      .match(`${LIST}/${TARGET.id}`)
+      .forEach((r) => r.flush({ data: TARGET }));
+    await view();
+    expect(root.querySelector('[role=status] ul')).toBeNull();
   });
 });
 
@@ -797,7 +950,7 @@ describe('UserForm: editing', () => {
   it('sends a new avatar and applies the saved user', async () => {
     const { loadUser, root, submit, view, control } = await render(EDIT);
     await loadUser();
-    const picker = root.querySelector<HTMLInputElement>('input[type=file]')!;
+    const picker = root.querySelector<HTMLInputElement>('input[type=file]:not(.file-input)')!;
     Object.defineProperty(picker, 'files', {
       configurable: true,
       value: { item: () => new File(['x'], 'a.png', { type: 'image/png' }) },

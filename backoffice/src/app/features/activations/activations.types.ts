@@ -91,6 +91,29 @@ export interface DealerRef {
   readonly name: string;
 }
 
+/** What a line of a statement bills: a place of Flood Cloud or an fLite account. */
+export type Product = 'cloud' | 'flite';
+
+/** Share of the fLite accounts in the activations section of a summary, a statement or the detail. */
+export interface FliteActivationsTotals {
+  readonly accounts: number;
+  readonly monthlyCents: number;
+  readonly amountCents: number;
+}
+
+/** Share of the fLite accounts in the renewals section of a summary or a statement. */
+export interface FliteRenewalsTotals {
+  readonly accounts: number;
+  readonly annualCents: number;
+  readonly instalmentCents: number;
+}
+
+/** The fLite account behind a line of product `flite`. */
+export interface FliteAccountRef {
+  readonly id: string;
+  readonly email: string;
+}
+
 /** Whether the invoices of a dealer for the month are computed live or stored. */
 export type ClosureStatus = 'open' | 'closed';
 
@@ -105,6 +128,8 @@ export interface ActivationRow {
     readonly monthlyCents: number;
     readonly amountCents: number;
     readonly projection12Cents: number;
+    /** Of the places, the fLite accounts (absent in closures written before fLite). */
+    readonly flite?: FliteActivationsTotals;
   };
   readonly renewals: {
     readonly year: number;
@@ -112,6 +137,8 @@ export interface ActivationRow {
     readonly annualCents: number;
     readonly instalmentCents: number;
     readonly frozen: boolean;
+    /** Of the places, the fLite accounts (absent in closures written before fLite). */
+    readonly flite?: FliteRenewalsTotals;
   };
   readonly totalCents: number;
   /** Places left out of the count (a count). */
@@ -124,8 +151,12 @@ export interface ActivationTotals {
     readonly places: number;
     readonly amountCents: number;
     readonly projection12Cents: number;
+    readonly flite?: FliteActivationsTotals;
   };
-  readonly renewals: { readonly instalmentCents: number };
+  readonly renewals: {
+    readonly instalmentCents: number;
+    readonly flite?: FliteRenewalsTotals;
+  };
   readonly totalCents: number;
   readonly anomalies: number;
 }
@@ -165,7 +196,11 @@ export interface PlaceDevices {
   readonly handhelds: number;
 }
 
-/** One place of a statement. */
+/**
+ * One place of a statement, or one fLite account: for the latter `groupName` is the e-mail of
+ * the account, `companyName` its business name, `placeName` its shop, `plan` is `null` and the
+ * three ids are the id of the account.
+ */
 export interface StatementLine {
   readonly groupId: string;
   readonly groupName: string;
@@ -185,6 +220,15 @@ export interface StatementLine {
   /** Expected revenue of the next 12 months. */
   readonly projection12Cents: number;
   readonly devices?: PlaceDevices;
+  /** `cloud` for a place, `flite` for an account (lines of older closures have none: they are places). */
+  readonly product: Product;
+  /** Only for the lines of product `flite`. */
+  readonly fliteAccount?: FliteAccountRef;
+}
+
+/** Whether a line is an fLite account (anything else is a place of Flood Cloud). */
+export function isFlite(line: { readonly product?: Product }): boolean {
+  return line.product === 'flite';
 }
 
 /** Totals of a section of a statement. */
@@ -193,6 +237,8 @@ export interface SectionTotals {
   readonly amountCents: number;
   /** Expected revenue of the next 12 months (activations only). */
   readonly projection12Cents?: number;
+  /** Of the places, the fLite accounts (absent in closures written before fLite). */
+  readonly flite?: FliteActivationsTotals | FliteRenewalsTotals;
 }
 
 /** `GET /v1/activations/statements/{dealerId}`: a page of lines, the section totals and the prices applied. */
@@ -214,10 +260,17 @@ export const FLAG_KEYS: Readonly<Record<string, string>> = {
   groupSuspended: 'ACTIVATIONS.FLAG.GROUP_SUSPENDED',
   companyDisabled: 'ACTIVATIONS.FLAG.COMPANY_DISABLED',
   activationDateFromId: 'ACTIVATIONS.FLAG.DATE_FROM_ID',
+  fliteDisabled: 'ACTIVATIONS.FLAG.FLITE_DISABLED',
+  fliteExpired: 'ACTIVATIONS.FLAG.FLITE_EXPIRED',
 };
 
 /** Flags that call for a check by who prepares the invoice (the others only describe the place). */
-export const WARNING_FLAGS: ReadonlySet<string> = new Set(['unpricedPlan', 'activationDateFromId']);
+export const WARNING_FLAGS: ReadonlySet<string> = new Set([
+  'unpricedPlan',
+  'activationDateFromId',
+  'fliteDisabled',
+  'fliteExpired',
+]);
 
 /** Translates a key (the signature of `I18nService.t`). */
 export type Translate = (key: string, params?: Record<string, string | number>) => string;
@@ -230,6 +283,44 @@ export type Translate = (key: string, params?: Record<string, string | number>) 
  */
 export function flagText(t: Translate, flag: string): string {
   return Object.hasOwn(FLAG_KEYS, flag) ? t(FLAG_KEYS[flag]) : flag;
+}
+
+/** Dictionary key of the name of each product. */
+export const PRODUCT_KEYS: Readonly<Record<Product, string>> = {
+  cloud: 'ACTIVATIONS.PRODUCT.CLOUD',
+  flite: 'ACTIVATIONS.PRODUCT.FLITE',
+};
+
+/** The name of the product of a line (a line with no product is a place of Flood Cloud). */
+export function productText(t: Translate, line: { readonly product?: Product }): string {
+  return t(PRODUCT_KEYS[isFlite(line) ? 'flite' : 'cloud']);
+}
+
+/**
+ * The note "of which fLite accounts: N, amount" under an amount of a summary or a statement.
+ *
+ * @param t Translation function.
+ * @param language Language of the amount.
+ * @param flite The fLite share, absent when the response has none.
+ * @param cents The amount of the fLite accounts in the section (invoice or instalment).
+ * @param key Dictionary key of the text; the default is the note of a table cell.
+ * @returns The text, or `null` when there are no fLite accounts.
+ */
+export function fliteNote(
+  t: Translate,
+  language: Language,
+  flite: { readonly accounts: number } | undefined,
+  cents: number,
+  key = 'ACTIVATIONS.FLITE.NOTE',
+): string | null {
+  return flite === undefined || flite.accounts === 0
+    ? null
+    : t(key, { count: flite.accounts, amount: formatCents(cents, language) });
+}
+
+/** The invoiced amount of the fLite share of a section: the invoice or the instalment. */
+export function fliteSectionCents(flite: FliteActivationsTotals | FliteRenewalsTotals): number {
+  return 'instalmentCents' in flite ? flite.instalmentCents : flite.amountCents;
 }
 
 const PLAN_PREFIX = 'plan:';
@@ -398,6 +489,8 @@ export interface DetailTotals {
   readonly amountCents: number;
   readonly projection12Cents: number;
   readonly anomalies: number;
+  /** Of the places, the fLite accounts. */
+  readonly flite: FliteActivationsTotals;
 }
 
 /**

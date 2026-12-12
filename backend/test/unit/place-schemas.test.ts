@@ -160,10 +160,10 @@ describe('place query and parameters', () => {
       sort: '-expirationDate',
       q: 'bar',
     });
-    for (const sort of ['name', '-name', 'expirationDate', '-expirationDate']) {
+    for (const sort of ['name', '-name', 'expirationDate', '-expirationDate', 'city', '-city', 'plan', '-plan']) {
       assert.deepEqual(parse(placesQuery, { sort }), { sort });
     }
-    issues(placesQuery, { sort: 'city', status: 'on', plan: 'a b', country: 'it', companyId: 'x', ids: 'nope' }, ['sort', 'enum'], ['companyId', 'format'], ['ids', 'minLength'], ['status', 'enum'], ['plan', 'pattern'], ['country', 'pattern']);
+    issues(placesQuery, { sort: 'insertDate', status: 'on', plan: 'a b', country: 'it', companyId: 'x', ids: 'nope' }, ['sort', 'enum'], ['companyId', 'format'], ['ids', 'minLength'], ['status', 'enum'], ['plan', 'pattern'], ['country', 'pattern']);
   });
 
   it('takes the id of the place of the path', () => {

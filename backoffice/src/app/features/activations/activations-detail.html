@@ -29,20 +29,9 @@
     <button fc-button variant="secondary" (click)="print()">
       {{ 'ACTIVATIONS.PRINT' | t }}
     </button>
-    <button
-      fc-button
-      variant="secondary"
-      [disabled]="period() === null"
-      [loading]="downloading()"
-      (click)="download()"
-    >
-      {{ 'ACTIVATIONS.DOWNLOAD' | t }}
-    </button>
+    <fc-export-menu [choices]="exportChoices()" [disabled]="period() === null" />
   </div>
 </form>
-<p class="download-status no-print" role="status" [class.failed]="downloadError() !== null">
-  {{ downloadStatus() }}
-</p>
 
 @if (detail.error()) {
   <fc-error-state
@@ -75,6 +64,12 @@
       <dt>{{ 'ACTIVATIONS.COLUMN.PROJECTION' | t }}</dt>
       <dd>{{ money(sum.projection12Cents) }}</dd>
     </div>
+    @if (fliteTotal(); as note) {
+      <div>
+        <dt>{{ 'ACTIVATIONS.FLITE.TOTAL' | t }}</dt>
+        <dd>{{ note }}</dd>
+      </div>
+    }
     @if (sum.anomalies > 0) {
       <div>
         <dt>{{ 'ACTIVATIONS.COLUMN.ANOMALIES' | t }}</dt>
@@ -98,29 +93,44 @@
               @if (showDealerFilter()) {
                 <span class="dealer">{{ line.dealer.name }}</span>
               }
-              @if (canGroup()) {
-                <a [routerLink]="['/groups', line.groupId, 'settings']">{{ line.groupName }}</a>
-              } @else {
-                {{ line.groupName }}
-              }
-              {{ separator }}
-              @if (canCompany()) {
-                <a [routerLink]="['/groups', line.groupId, 'companies', line.companyId]">{{
-                  line.companyName
-                }}</a>
-              } @else {
+              @if (flite(line)) {
+                @if (canFlite()) {
+                  <a [routerLink]="['/flite', fliteId(line)]">{{ line.groupName }}</a>
+                } @else {
+                  {{ line.groupName }}
+                }
+                {{ separator }}
                 {{ line.companyName }}
-              }
-              {{ separator }}
-              @if (canPlace()) {
-                <a [routerLink]="['/groups', line.groupId, 'places', line.placeId]">{{
-                  line.placeName
-                }}</a>
-              } @else {
+                {{ separator }}
                 {{ line.placeName }}
+              } @else {
+                @if (canGroup()) {
+                  <a [routerLink]="['/groups', line.groupId, 'settings']">{{ line.groupName }}</a>
+                } @else {
+                  {{ line.groupName }}
+                }
+                {{ separator }}
+                @if (canCompany()) {
+                  <a [routerLink]="['/groups', line.groupId, 'companies', line.companyId]">{{
+                    line.companyName
+                  }}</a>
+                } @else {
+                  {{ line.companyName }}
+                }
+                {{ separator }}
+                @if (canPlace()) {
+                  <a [routerLink]="['/groups', line.groupId, 'places', line.placeId]">{{
+                    line.placeName
+                  }}</a>
+                } @else {
+                  {{ line.placeName }}
+                }
               }
             </h3>
             <div class="flags">
+              @if (flite(line)) {
+                <fc-status-badge tone="info">{{ product(line) }}</fc-status-badge>
+              }
               @for (flag of flags(line); track $index) {
                 <fc-status-badge [tone]="flag.warning ? 'warning' : 'neutral'">{{
                   flag.text
@@ -148,6 +158,10 @@
             <div>
               <dt>{{ 'ACTIVATIONS.COLUMN.PROJECTION' | t }}</dt>
               <dd>{{ money(line.projection12Cents) }}</dd>
+            </div>
+            <div>
+              <dt>{{ 'ACTIVATIONS.COLUMN.PRODUCT' | t }}</dt>
+              <dd>{{ product(line) }}</dd>
             </div>
           </dl>
           <fc-fee-items

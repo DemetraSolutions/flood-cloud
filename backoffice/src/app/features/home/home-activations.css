@@ -1,0 +1,38 @@
+:host {
+  display: block;
+  min-inline-size: 0;
+}
+
+.content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  min-inline-size: 0;
+}
+
+p {
+  margin: 0;
+}
+
+.intro,
+.generated,
+.none {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.generated {
+  white-space: nowrap;
+}
+
+.periods {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: var(--space-3);
+}
+
+h3 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-medium);
+}

@@ -4,9 +4,11 @@ import { PassThrough, Writable } from 'node:stream';
 import { MongoServerError, ObjectId } from 'mongodb';
 import type { Db, Document } from 'mongodb';
 import type { Response } from 'express';
+import { csvLinesOf } from '../../src/shared/export/export-table.ts';
+import { sheetsOf, sinkResponse as collectingResponse } from '../helpers/export-file.ts';
 import { AppError } from '../../src/shared/http/errors.ts';
-import { csvFileName, createDocumentsController } from '../../src/modules/documents/documents.controller.ts';
-import { CSV_BOM, CSV_COLUMNS, csvHeader, csvLines, referencedIds } from '../../src/modules/documents/documents.csv.ts';
+import { csvFileName, createDocumentsController, exportBaseName } from '../../src/modules/documents/documents.controller.ts';
+import { CSV_BOM, CSV_COLUMNS, EXPORT_COLUMNS, csvHeader, csvLines, exportRows, referencedIds } from '../../src/modules/documents/documents.csv.ts';
 import { documentsConditions, documentsFilter, isFiscalType } from '../../src/modules/documents/documents.filters.ts';
 import { DOCUMENTS_CUSTOMER_INDEX, DOCUMENTS_IDEMPOTENCY_INDEX, DOCUMENTS_INDEX_RETRY_MS, DOCUMENTS_LIST_INDEX, createDocumentsIndexGuard, createDocumentsIndexes, createIdempotencyIndex } from '../../src/modules/documents/documents.indexes.ts';
 import { DOCUMENT_MAX_LINES, documentDetail, documentRow, linkOf, operatorIdsOf, productIdsOf } from '../../src/modules/documents/documents.mapper.ts';
@@ -67,7 +69,7 @@ describe('the controller', () => {
 
   it('names the file after the day and stops quietly when the client goes away, and lets any other failure through', async () => {
     assert.equal(csvFileName(new Date(Date.UTC(2026, 10, 17, 23, 0, 0))), 'documents_2026-11-17.csv');
-    const controller = createDocumentsController({ ...noRows, export: async () => ({ total: 2, batches: async function* () { yield 'a\r\n'; yield 'b\r\n'; } }) }, () => Date.UTC(2026, 10, 17));
+    const controller = createDocumentsController({ ...noRows, export: async () => ({ total: 2, batches: async function* () { yield [['a', 1]]; yield [['b', 2]]; } }) }, () => Date.UTC(2026, 10, 17));
     await controller.csv({} as never, leavingResponse(), () => undefined);
     const failing = createDocumentsController({ ...noRows, export: async () => ({ total: 1, batches: async function* () { throw new Error('database down'); } }) }, () => 0);
     await assert.rejects(failing.csv({} as never, sinkResponse(), () => undefined) as Promise<void>, /database down/);
@@ -76,12 +78,42 @@ describe('the controller', () => {
   it('allows one export at a time to a user, and frees the place when it ends or fails', async () => {
     let release!: () => void;
     const gate = new Promise<void>((resolve) => (release = resolve));
-    const slow = createDocumentsController({ ...noRows, export: async () => ({ total: 1, batches: async function* () { await gate; yield 'x\r\n'; } }) }, () => 0);
+    const slow = createDocumentsController({ ...noRows, export: async () => ({ total: 1, batches: async function* () { await gate; yield [['x']]; } }) }, () => 0);
     const first = slow.csv({} as never, sinkResponse(), () => undefined) as Promise<void>;
     await assert.rejects(slow.csv({} as never, sinkResponse(), () => undefined) as Promise<void>, (error: unknown) => error instanceof AppError && error.code === 'RATE_LIMITED');
     release();
     await first;
     await (slow.csv({} as never, sinkResponse(), () => undefined) as Promise<void>);
+  });
+
+  it('sends the XLSX of the same table, and the same refusals and failures as the CSV', async () => {
+    assert.equal(exportBaseName(new Date(Date.UTC(2026, 10, 17, 23, 0, 0))), 'documents_2026-11-17');
+    const controller = createDocumentsController({ ...noRows, export: async () => ({ total: 2, batches: async function* () { yield [['a', 1]]; yield [['b', 2.5]]; } }) }, () => Date.UTC(2026, 10, 17));
+    const sent = collectingResponse(body.locals);
+    await controller.xlsx({} as never, sent.res, () => undefined);
+    assert.equal(sent.headers['Content-Disposition'], 'attachment; filename="documents_2026-11-17.xlsx"');
+    assert.deepEqual(sheetsOf(sent.bytes(), ['Documenti'])['Documenti']!.slice(1), [['a', 1], ['b', 2.5]]);
+    await controller.xlsx({} as never, leavingResponse(), () => undefined);
+    const failing = createDocumentsController({ ...noRows, export: async () => ({ total: 1, batches: async function* () { throw new Error('database down'); } }) }, () => 0);
+    await assert.rejects(failing.xlsx({} as never, sinkResponse(), () => undefined) as Promise<void>, /database down/);
+    const refused = createDocumentsController({ ...noRows, export: async () => { throw new AppError('PAYLOAD_TOO_LARGE'); } }, () => 0);
+    await assert.rejects(refused.xlsx({} as never, sinkResponse(), () => undefined) as Promise<void>, (error: unknown) => error instanceof AppError && error.code === 'PAYLOAD_TOO_LARGE');
+    const stuck = createDocumentsController({ ...noRows, export: async () => ({ total: 1, batches: async function* () { await new Promise((resolve) => setTimeout(resolve, 200)); } }) }, () => 0, 20);
+    await assert.rejects(stuck.xlsx({} as never, sinkResponse(), () => undefined) as Promise<void>, (error: unknown) => (error as Error).name === 'TimeoutError' || (error as Error).name === 'AbortError');
+  });
+
+  it('shares the one-export-at-a-time place between the CSV, the XLSX and the archive', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const slow = createDocumentsController({ ...noRows, export: async () => ({ total: 1, batches: async function* () { await gate; yield [['x']]; } }) }, () => 0);
+    const first = slow.csv({} as never, sinkResponse(), () => undefined) as Promise<void>;
+    await assert.rejects(slow.xlsx({} as never, sinkResponse(), () => undefined) as Promise<void>, (error: unknown) => error instanceof AppError && error.code === 'RATE_LIMITED');
+    await assert.rejects(slow.zip({} as never, sinkResponse(), () => undefined) as Promise<void>, (error: unknown) => error instanceof AppError && error.code === 'RATE_LIMITED');
+    release();
+    await first;
+    const second = slow.xlsx({} as never, sinkResponse(), () => undefined) as Promise<void>;
+    await assert.rejects(slow.csv({} as never, sinkResponse(), () => undefined) as Promise<void>, (error: unknown) => error instanceof AppError && error.code === 'RATE_LIMITED');
+    await second;
   });
 
   it('counts the archive as an export: one at a time with the CSV, the place freed when it ends or fails', async () => {
@@ -224,7 +256,7 @@ describe('the service', () => {
     const exported = await service.export(principal(), await accessOf(), query(extra));
     const chunks: string[] = [];
     for await (const chunk of exported.batches()) {
-      chunks.push(chunk);
+      chunks.push(csvLinesOf(EXPORT_COLUMNS, chunk));
     }
     return { total: exported.total, chunks };
   };
@@ -433,6 +465,14 @@ describe('the CSV', () => {
     const nameCell = CSV_COLUMNS.indexOf('NOME');
     const named = csvLines([{ _id: did(1), type: 'delivery', date: new Date('2026-11-01T10:00:00.000Z'), records: [{ name: '  Pane  ', qt: 1 }, { name: '   ', qt: 1 }, { name: { it: 'Latte' }, qt: 1 }] }], names, 'it');
     assert.deepEqual(named.split('\r\n').slice(1, -1).map((line) => line.split(';')[nameCell]), ['Pane', '', 'Latte']);
+  });
+
+  it('has the rows of the table: amounts and quantities as numbers, the texts as they are, as wide as the columns', () => {
+    const names = { places: new Map(), operators: new Map(), categories: new Map() };
+    const rows = exportRows([{ _id: did(1), type: 'delivery', date: new Date('2026-11-01T10:00:00.000Z'), total: 12.5, records: [{ name: '=x', qt: 1.5, price: { taxed: 2, discount: 10 } }] }], names, null);
+    assert.ok(rows.every((row) => row.length === EXPORT_COLUMNS.length));
+    assert.equal(rows[0]![CSV_COLUMNS.indexOf('TOTALE')], 12.5);
+    assert.deepEqual(rows[1]!.slice(CSV_COLUMNS.indexOf('QUANTITÀ')), [1.5, '=x', 2, 3, 10, '']);
   });
 
   it('names the ids of the places and of the categories a batch has, as ids or as text, once', () => {

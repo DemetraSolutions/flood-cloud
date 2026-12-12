@@ -93,3 +93,33 @@ describe('PointsCollectionsPage', () => {
     await view();
   });
 });
+
+describe('PointsCollectionsPage: duplicate', () => {
+  it('opens the creation form pre-filled and creates a new collection', async () => {
+    const { load, click, byLabel, control, submit, url, view, toasts } = await render();
+    await load([OPEN]);
+    await click(byLabel('CATALOG.DUPLICATE_LABEL', 'Open'));
+    backend().expectOne(`${API}/v1/groups/g1/fidelity/prize-catalogues`).flush({ data: [] });
+    await view();
+    expect((control('CATALOG.POINTS_COLLECTIONS.FIELD.NAME') as HTMLInputElement).value).toBe(
+      'Open CATALOG.COPY_SUFFIX',
+    );
+    await submit();
+    const request = backend().expectOne(url);
+    expect(request.request.method).toBe('POST');
+    expect(request.request.body).toMatchObject({
+      name: 'Open CATALOG.COPY_SUFFIX',
+      pointConversion: 10,
+    });
+    request.flush({ data: OPEN }, { status: 201, statusText: 'Created' });
+    await view();
+    expect(toasts()).toEqual([['success', 'CATALOG.CREATED']]);
+    await load([OPEN]);
+  });
+
+  it('is not offered to whoever cannot update fidelity', async () => {
+    const { load, byLabel } = await render(['fidelity:read']);
+    await load([OPEN]);
+    expect(byLabel('CATALOG.DUPLICATE_LABEL', 'Open')).toBeNull();
+  });
+});

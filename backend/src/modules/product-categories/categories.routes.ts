@@ -1,3 +1,4 @@
+import type { RateLimitRules } from '../../shared/security/rate-limit/rules.ts';
 import type { IdempotencyStore } from '../../shared/http/idempotency.ts';
 import { defineRoute } from '../../shared/http/routes.ts';
 import type { RouteDefinition } from '../../shared/http/routes.ts';
@@ -16,9 +17,10 @@ export const CATEGORIES_SEGMENT = 'product-categories';
  *
  * @param controller Handlers.
  * @param idempotency The record of the idempotency keys.
+ * @param rules Rate limit rules: the bulk deletion (`POST …/delete`, 1 to 20 ids) counts against `trashAdminPerUser`.
  * @returns The route definitions to mount on `/v1`.
  */
-export function createProductCategoriesRoutes(controller: CategoriesController, idempotency: IdempotencyStore): RouteDefinition[] {
+export function createProductCategoriesRoutes(controller: CategoriesController, idempotency: IdempotencyStore, rules: Pick<RateLimitRules, 'trashAdminPerUser'>): RouteDefinition[] {
   return [
     defineRoute({
       method: 'GET',
@@ -27,6 +29,6 @@ export function createProductCategoriesRoutes(controller: CategoriesController, 
       middleware: [validateQuery(object({}))],
       handler: controller.tree,
     }),
-    ...createEntityRoutes(controller, idempotency, { segment: CATEGORIES_SEGMENT, query: categoriesQuery, create: createCategoryBody, patch: patchCategoryBody, bodyLimit: CATEGORY_BODY_LIMIT }),
+    ...createEntityRoutes(controller, idempotency, { bulkDelete: rules, segment: CATEGORIES_SEGMENT, query: categoriesQuery, create: createCategoryBody, patch: patchCategoryBody, bodyLimit: CATEGORY_BODY_LIMIT }),
   ];
 }

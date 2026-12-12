@@ -9,6 +9,8 @@ export interface ChartSpec {
   readonly data: ChartData;
   /** Stacks the series of a line or bar chart. */
   readonly stacked: boolean;
+  /** The values are counts: the value axis has no tick between two whole numbers. */
+  readonly wholeNumbers?: boolean;
   /** Formats a value for axes, tooltips and labels. */
   readonly format: (value: number) => string;
   /** Whether the chart animates (not when the user asks for reduced motion). */
@@ -180,6 +182,7 @@ function formatOf(spec: ChartSpec, series: ChartSeries | undefined): (value: num
 function valueAxis(spec: ChartSpec, format = spec.format) {
   return {
     type: 'value' as const,
+    ...(spec.wholeNumbers ? { minInterval: 1 } : {}),
     axisLabel: {
       ...axisText(spec.theme),
       formatter: (value: number) => format(value),

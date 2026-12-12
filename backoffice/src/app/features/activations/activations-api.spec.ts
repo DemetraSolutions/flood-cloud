@@ -11,7 +11,7 @@ function api(): ActivationsApi {
 
 describe('ActivationsApi', () => {
   it('downloads the CSV of a dealer, month and section', async () => {
-    const result = api().downloadStatement('665f1c2e9b1d4a0012ab34d1', '2026-06', 'renewals');
+    const result = api().statementFile('665f1c2e9b1d4a0012ab34d1', '2026-06', 'renewals', 'csv');
     const request = backend().expectOne(
       (r) => r.url === `${API}/v1/activations/statements/665f1c2e9b1d4a0012ab34d1.csv`,
     );
@@ -19,11 +19,11 @@ describe('ActivationsApi', () => {
     expect(request.request.params.get('section')).toBe('renewals');
     expect(request.request.responseType).toBe('blob');
     request.flush(new Blob(['a;b']));
-    expect(await (await result).text()).toBe('a;b');
+    expect(await (await result).blob.text()).toBe('a;b');
   });
 
   it('downloads the CSV of the groups without a dealer', async () => {
-    const result = api().downloadStatement('none', '2026-06', 'activations');
+    const result = api().statementFile('none', '2026-06', 'activations', 'csv');
     backend()
       .expectOne((r) => r.url === `${API}/v1/activations/statements/none.csv`)
       .flush(new Blob(['x']));
@@ -31,7 +31,7 @@ describe('ActivationsApi', () => {
   });
 
   it('downloads the CSV of the detail with the filters given', async () => {
-    const result = api().downloadLines({ from: '2026-05', to: '2026-06', dealerId: 'none' });
+    const result = api().linesFile({ from: '2026-05', to: '2026-06', dealerId: 'none' }, 'csv');
     const request = backend().expectOne((r) => r.url === `${API}/v1/activations/lines.csv`);
     expect(request.request.params.keys().sort()).toEqual(['dealerId', 'from', 'to']);
     expect(request.request.responseType).toBe('blob');
@@ -40,11 +40,25 @@ describe('ActivationsApi', () => {
   });
 
   it('downloads the CSV of the detail without a start month', async () => {
-    const result = api().downloadLines({ to: '2026-06' });
+    const result = api().linesFile({ to: '2026-06' }, 'csv');
     const request = backend().expectOne((r) => r.url === `${API}/v1/activations/lines.csv`);
     expect(request.request.params.keys()).toEqual(['to']);
     request.flush(new Blob(['x']));
     await result;
+  });
+
+  it('downloads the Excel of a statement and of the detail', async () => {
+    const service = api();
+    const statement = service.statementFile('none', '2026-06', 'activations', 'xlsx');
+    backend()
+      .expectOne((r) => r.url === `${API}/v1/activations/statements/none.xlsx`)
+      .flush(new Blob(['x']), { headers: { 'Content-Disposition': 'attachment; filename="attivazioni_2026-06_activations_none.xlsx"' } });
+    expect((await statement).fileName).toBe('attivazioni_2026-06_activations_none.xlsx');
+    const lines = service.linesFile({ to: '2026-06' }, 'xlsx');
+    backend()
+      .expectOne((r) => r.url === `${API}/v1/activations/lines.xlsx`)
+      .flush(new Blob(['x']));
+    expect((await lines).fileName).toBeNull();
   });
 
   it('freezes and unfreezes the renewal base of a year', async () => {

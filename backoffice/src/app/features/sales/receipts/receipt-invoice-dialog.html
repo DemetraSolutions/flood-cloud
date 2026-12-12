@@ -1,0 +1,77 @@
+<fc-dialog
+  [heading]="(result() === null ? 'SALES.RECEIPTS.INVOICE.TITLE' : 'SALES.RECEIPTS.INVOICE.RESULT_TITLE') | t"
+  [alert]="result() === null"
+  [wide]="true"
+  [locked]="busy()"
+  [open]="open()"
+  (openChange)="open.set($event)"
+>
+  @if (failure(); as message) {
+    <fc-form-error [message]="message" />
+  }
+  @if (result(); as done) {
+    <p role="status">{{ 'SALES.RECEIPTS.INVOICE.SUMMARY' | t: done.summary }}</p>
+    <ul class="outcomes">
+      @for (row of invoices(); track $index) {
+        <li>
+          @switch (row.group.status) {
+            @case ('created') {
+              <fc-status-badge tone="success">{{ 'DEFERRED_INVOICES.STATUS.CREATED' | t }}</fc-status-badge>
+            }
+            @case ('existing') {
+              <fc-status-badge tone="info">{{ 'DEFERRED_INVOICES.STATUS.EXISTING' | t }}</fc-status-badge>
+            }
+            @default {
+              <fc-status-badge tone="danger">{{ 'DEFERRED_INVOICES.STATUS.FAILED' | t }}</fc-status-badge>
+            }
+          }
+          @if (row.number; as number) {
+            <span>
+              <a [routerLink]="row.invoiceLink" [attr.aria-label]="'DEFERRED_INVOICES.DIALOG.OPEN_INVOICE_LABEL' | t: { number: number }">{{ number }}</a>
+              {{ invoiceLine(row) }}
+            </span>
+          }
+          <span class="sales">{{ 'SALES.RECEIPTS.INVOICE.OF_SALES' | t: { sales: row.sales } }}</span>
+          @if (row.failure; as reason) {
+            <p class="reason" role="note">{{ reason }}</p>
+          }
+        </li>
+      }
+    </ul>
+    @if (done.summary.skipped > 0) {
+      <p>{{ 'SALES.RECEIPTS.INVOICE.SKIPPED' | t: { count: done.summary.skipped } }}</p>
+      <fc-bulk-reasons [results]="done.results" [names]="names()" />
+    }
+  } @else {
+    <p>{{ 'SALES.RECEIPTS.INVOICE.MESSAGE' | t: { count: sales().length } }}</p>
+    <p class="note">{{ 'SALES.RECEIPTS.INVOICE.NOTE' | t }}</p>
+    @if (severalPlaces()) {
+      <fc-select
+        [label]="'SALES.RECEIPTS.INVOICE.PLACE' | t"
+        [hint]="'SALES.RECEIPTS.INVOICE.PLACE_HINT' | t"
+        [placeholder]="'SALES.RECEIPTS.INVOICE.CHOOSE_PLACE' | t"
+        [options]="placeOptions()"
+        [value]="placeId()"
+        (valueChange)="placeId.set($event)"
+      />
+    }
+    <div class="options">
+      <fc-text-field type="date" [label]="'DEFERRED_INVOICES.DIALOG.DATE' | t" [hint]="'DEFERRED_INVOICES.DIALOG.DATE_HINT' | t" [value]="date()" (valueChange)="date.set($event)" />
+      <fc-text-field [label]="'DEFERRED_INVOICES.DIALOG.SECTIONAL' | t" [hint]="'DEFERRED_INVOICES.DIALOG.SECTIONAL_HINT' | t" [value]="prefixSuffix()" (valueChange)="prefixSuffix.set($event)" />
+    </div>
+  }
+  <ng-container fcDialogActions>
+    @if (result() === null) {
+      <button fc-button variant="secondary" autofocus [disabled]="busy()" (click)="open.set(false)">
+        {{ 'DOCUMENTS.ACTION.GO_BACK' | t }}
+      </button>
+      <button fc-button variant="primary" [loading]="busy()" [disabled]="blocked()" (click)="confirm()">
+        {{ 'SALES.RECEIPTS.INVOICE.CONFIRM' | t }}
+      </button>
+    } @else {
+      <button fc-button variant="primary" autofocus (click)="open.set(false)">
+        {{ 'DEFERRED_INVOICES.DIALOG.CLOSE' | t }}
+      </button>
+    }
+  </ng-container>
+</fc-dialog>

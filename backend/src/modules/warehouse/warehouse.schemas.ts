@@ -1,6 +1,8 @@
 import type { ObjectId } from 'mongodb';
 import { HIDDEN_CHARACTERS, array, enumOf, integerString, isoDate, number, object, objectId, optional, refine, string } from '../../shared/validation/schema.ts';
 import type { Infer, Schema } from '../../shared/validation/schema.ts';
+import { orderedQueryShape } from '../../shared/http/ordered-list.ts';
+import { MOVEMENTS_LIST } from './warehouse.list.ts';
 import { LINE_DISCOUNT_DECIMALS, MAX_DOCUMENT_LINES, MAX_DOCUMENT_YEAR, MAX_LINE_QUANTITY, MAX_NOTE_LENGTH, MAX_UNIT_PRICE, MIN_DOCUMENT_YEAR, PRICE_DECIMALS, QUANTITY_DECIMALS } from '../documents/documents.limits.ts';
 
 /** The URL segment of the movements of the warehouse under `/groups/{groupId}`. */
@@ -53,7 +55,7 @@ export const identifier = (): Schema<string, false> => string({ min: 1, max: 64,
 /** The filters of the movements and the cursor pagination. Unknown parameters are refused. */
 const listShape = {
   limit: optional(integerString({ min: 1, max: WAREHOUSE_MAX_LIMIT })),
-  cursor: optional(string({ min: 1, max: 100, normalize: false })),
+  ...orderedQueryShape(MOVEMENTS_LIST),
   dateFrom: optional(isoDate()),
   dateTo: optional(isoDate()),
   type: optional(enumOf(MOVEMENT_TYPES)),
@@ -80,7 +82,7 @@ export const movementsQuery = refine(object(listShape), (value) => [...periodOrd
 export type MovementsQuery = Infer<typeof movementsQuery>;
 
 /** The filters of the movements, after validation. */
-export type MovementFilters = Omit<MovementsQuery, 'limit' | 'cursor'>;
+export type MovementFilters = Omit<MovementsQuery, 'limit' | 'cursor' | 'sort'>;
 
 /** Path of a movement; the group was already verified by the route. */
 export const movementParams = object({ movementId: objectId() }, { allowUnknown: true });
@@ -219,3 +221,15 @@ export const productionBody = refine(
 
 /** A validated body of a production. */
 export type ProductionBody = Infer<typeof productionBody>;
+
+/** Most movements one bulk cancellation names: a movement of an operation cancels the whole operation, each reversal in the same transaction. */
+export const MAX_CANCEL_MANY = 20;
+
+/** Body of `POST /v1/groups/{groupId}/warehouse/movements/cancellation`: 1 to {@link MAX_CANCEL_MANY} ids, nothing else; repeated ids are processed once. */
+export const cancelManyBody = object({ ids: array(objectId(), { min: 1, max: MAX_CANCEL_MANY }) });
+
+/** Validated body of the bulk cancellation. */
+export type CancelManyBody = Infer<typeof cancelManyBody>;
+
+/** Largest body of the bulk cancellation: 20 ids of 24 characters. */
+export const CANCEL_MANY_BODY_LIMIT = '2kb';

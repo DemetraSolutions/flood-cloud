@@ -12,6 +12,8 @@ export interface CompanyListItem {
   readonly country: string | null;
   readonly status: CompanyStatus;
   readonly trashed: boolean;
+  /** End of the license (ISO 8601 instant), `null` when missing or not a valid date. */
+  readonly expirationDate?: string | null;
   /** Group of the company: only in the cross-group list (`GET /v1/companies`). */
   readonly groupId?: string;
   /** ISO instant the company was trashed, `null` otherwise (cross-group list). */
@@ -184,6 +186,16 @@ export interface MediaImage {
   readonly extension: string;
   readonly mimetype: string;
   readonly createdAt: string | null;
+  /** Whether the image is in the trash of the library. */
+  readonly trashed: boolean;
+  /** When it was trashed; `null` when it is not, or when the legacy trashed it without a date. */
+  readonly trashedAt: string | null;
+  /**
+   * Whether the user may change, trash and restore it: always for platform administrators,
+   * dealers and group administrators; company and store administrators only for the images of
+   * their own companies (the shared ones of the group are read only for them).
+   */
+  readonly editable: boolean;
   /** URLs by size; `null` when the group has no valid files host. */
   readonly urls: Readonly<Record<'xs' | 's' | 'm' | 'l' | 'xl', string>> | null;
 }

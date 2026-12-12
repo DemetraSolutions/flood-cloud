@@ -95,6 +95,59 @@ export function parseMonth(text: string): YearMonth | null {
   return match !== null && year >= MIN_YEAR && year <= MAX_YEAR ? { year, month: Number(match[2]) } : null;
 }
 
+const ROME_CLOCK = new Intl.DateTimeFormat('en-GB', {
+  timeZone: BILLING_TIME_ZONE,
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hourCycle: 'h23',
+});
+
+/** The clock on the wall in Rome at an instant, down to the millisecond. */
+export interface RomeClock {
+  readonly year: number;
+  /** From 1 to 12. */
+  readonly month: number;
+  /** From 1 to 31. */
+  readonly day: number;
+  readonly hour: number;
+  readonly minute: number;
+  readonly second: number;
+  readonly millisecond: number;
+}
+
+/**
+ * The date and the time on the wall in Rome at an instant. Two instants are compared through these parts (never by subtracting milliseconds), so a change of the clocks never shifts a comparison "up to the same day and time".
+ *
+ * @param date The instant.
+ * @returns For example `{ year: 2026, month: 3, day: 29, hour: 3, ... }` for `2026-03-29T01:00:00Z`, when the clocks of Rome have just gone forward.
+ */
+export function romeClock(date: Date): RomeClock {
+  const part = Object.fromEntries(ROME_CLOCK.formatToParts(date).map((entry) => [entry.type, entry.value]));
+  return {
+    year: Number(part['year']),
+    month: Number(part['month']),
+    day: Number(part['day']),
+    hour: Number(part['hour']),
+    minute: Number(part['minute']),
+    second: Number(part['second']),
+    millisecond: ((date.getTime() % 1000) + 1000) % 1000,
+  };
+}
+
+/**
+ * The number of days of a month.
+ *
+ * @param value The month.
+ * @returns 28 to 31 (29 for a February of a leap year).
+ */
+export function daysInMonth(value: YearMonth): number {
+  return new Date(Date.UTC(value.year, value.month, 0)).getUTCDate();
+}
+
 /**
  * Tells whether a month is after the month of an instant, in Rome.
  *

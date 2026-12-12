@@ -5,6 +5,7 @@ import { ObjectId } from 'mongodb';
 import type { Document } from 'mongodb';
 import { addUser } from '../helpers/backoffice.ts';
 import { fixtureId, legacyPermissions } from '../helpers/legacy-fixtures.ts';
+import { assertSorts } from '../helpers/sort-order.ts';
 import { openTestDatabases } from '../helpers/mongo.ts';
 import type { TestDatabases } from '../helpers/mongo.ts';
 import { memoryActivityLog } from '../helpers/activity.ts';
@@ -433,6 +434,92 @@ describe('the list and the detail of the movements', () => {
     assert.equal(cached.status, 304);
     assert.equal((await detail(hex(new ObjectId()))).status, 404);
     assert.equal((await detail('nope')).status, 422);
+  });
+});
+
+describe('the sorts of the list of the movements', () => {
+  it('sorts by date, document date, document number and number of lines, both ways, with a stable cursor and the values that are missing or of another type sorting as none', async () => {
+    const lonely = new ObjectId();
+    const at = (day: string) => new Date(`2026-07-${day}T10:00:00Z`);
+    const make = (n: number, extra: Document, lines: number): Document => ({ _id: ObjectId.createFromHexString(`0b${n.toString(16).padStart(22, '0')}`), type: 'L', date: at('10'), companyId: company, placeId: lonely, storageId: cashStorage, records: Array.from({ length: lines }, () => ({ product: { _id: productA } })), ...extra });
+    const movements = [
+      make(1, { date: at('12'), documentDate: at('03'), documentNumber: 'B-2' }, 2),
+      make(2, { date: at('12'), documentDate: at('03'), documentNumber: 'A-10' }, 0),
+      make(3, { date: at('11'), documentDate: at('01'), documentNumber: 'B-2' }, 1),
+      make(4, { documentNumber: 7, documentDate: 'yesterday' }, 3),
+      make(5, { records: undefined }, 0),
+      make(6, { date: at('13'), documentNumber: '' }, 1),
+    ];
+    await db().collection('warehouse').insertMany(movements.map((movement) => Object.fromEntries(Object.entries(movement).filter(([, value]) => value !== undefined))));
+    const stored = movements.map((movement) => ({ ...movement, lineCount: Array.isArray(movement['records']) ? movement['records'].length : 0 }));
+    await assertSorts({
+      documents: stored,
+      read: async (extra) => {
+        const reply = await list(`placeId=${hex(lonely)}${extra}`);
+        return { status: reply.status, ids: reply.status === 200 ? reply.body.data.map((item: Document) => item.id) : [], next: reply.status === 200 ? reply.body.page.next : null };
+      },
+      sorts: [
+        { name: 'date', field: 'date', kind: 'date' },
+        { name: 'documentDate', field: 'documentDate', kind: 'date' },
+        { name: 'documentNumber', field: 'documentNumber', kind: 'string' },
+        { name: 'lineCount', field: 'lineCount', kind: 'number' },
+      ],
+      defaultSort: '-date',
+    });
+    // The perimeter of the role does not change with the sort, and the amount of a movement is not a sort.
+    assert.equal((await list(`placeId=${hex(lonely)}&sort=-lineCount`, g().ca)).body.data.length, 6);
+    assert.equal((await list(`placeId=${hex(lonely)}&sort=-lineCount`, g().pa)).body.data.length, 0);
+    assert.deepEqual(failure(await list(`placeId=${hex(lonely)}&sort=total`)), [422, 'VALIDATION_ERROR', [{ field: 'sort', issue: 'enum' }]]);
+  });
+});
+
+describe('the bulk cancellation of manual movements', () => {
+  const cancelMany = (actor: ObjectId, ids: string[], path = base()) => call(actor, 'POST', `${path}/cancellation`, { ids });
+
+  it('cancels several movements, each as the single route does, and says what became of each', async () => {
+    const first = await madeId();
+    const second = await madeId({ lines: [{ productId: hex(productC), quantity: 1 }] });
+    const done = await madeId();
+    assert.equal((await cancel(g().sa, done, tagOf(await detail(done)))).status, 201);
+    const sale = new ObjectId();
+    const fromSale = new ObjectId();
+    await db().collection('warehouse').insertOne({ _id: fromSale, type: 'D', date: new Date('2026-06-10'), companyId: company, placeId: place, storageId: cashStorage, records: [], rule: { id: 'd1', type: 'D', quantity: '-' }, origin: { kind: 'sale', id: sale, seq: 0 } });
+    const missing = hex(new ObjectId());
+    assert.equal(await stockOf(productA), 54);
+    const mark = world.office.activity.entries.length;
+    const reply = await cancelMany(g().sa, [first, first, second, done, hex(fromSale), missing]);
+    assert.equal(reply.status, 200, JSON.stringify(reply.body));
+    assert.deepEqual(reply.body.data.results, [
+      { id: first, outcome: 'canceled' },
+      { id: second, outcome: 'canceled' },
+      { id: done, outcome: 'skipped', issue: 'alreadyCanceled' },
+      { id: hex(fromSale), outcome: 'skipped', issue: 'notManual' },
+      { id: missing, outcome: 'skipped', issue: 'notFound' },
+    ]);
+    assert.equal(await stockOf(productA), 50, 'the reversal of the first movement gave its units back, once');
+    assert.equal((await detail(first)).body.data.canceled, true);
+    assert.deepEqual(events(mark).filter((event) => event.action === 'warehouseMovement.canceled').map((event) => event.resource!.id).sort(), [first, second].sort());
+  });
+
+  it('stays inside the perimeter of the caller, and closes the route to who cannot write, to the anonymous and to another group', async () => {
+    const own = await madeId();
+    for (const actor of [caOther, paOther]) {
+      assert.deepEqual((await cancelMany(actor, [own])).body.data.results, [{ id: own, outcome: 'skipped', issue: 'notFound' }]);
+    }
+    assert.equal((await cancelMany(reader, [own])).status, 403);
+    assert.equal((await world.office.call('POST', `${base()}/cancellation`, undefined, { ids: [own] })).status, 401);
+    assert.equal((await cancelMany(g(1).sa, [own])).status, 404);
+    assert.equal((await cancelMany(world.office.cluster.dealerB, [own])).status, 404);
+    const key = await world.activate(place);
+    assert.equal((await world.asStore(key.key, 'POST', `${base()}/cancellation`, { ids: [own] })).status, 403);
+    assert.equal((await detail(own)).body.data.canceled, false);
+  });
+
+  it('refuses a body that is not 1 to 20 valid ids', async () => {
+    assert.deepEqual(failure(await cancelMany(g().sa, [])), invalid(['ids', 'minLength']));
+    assert.equal(failure(await cancelMany(g().sa, Array.from({ length: 21 }, () => hex(new ObjectId())))).at(0), 422);
+    assert.equal(failure(await cancelMany(g().sa, ['x'])).at(0), 422);
+    assert.equal(failure(await call(g().sa, 'POST', `${base()}/cancellation`, { ids: [hex(new ObjectId())], extra: 1 })).at(0), 422);
   });
 });
 

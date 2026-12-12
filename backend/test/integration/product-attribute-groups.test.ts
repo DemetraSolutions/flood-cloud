@@ -84,7 +84,7 @@ describe('groups of attributes: creation', () => {
     assert.equal(first.status, 201, JSON.stringify(first.body));
     assert.equal(first.headers.get('location'), `/v1${base()}/${first.body.data.id as string}`);
     const [s, m] = first.body.data.attributes as Array<{ id: string; name: Record<string, string> }>;
-    assert.match(s!.id, /^[A-Za-z0-9_-]{22}$/);
+    assert.match(s!.id, /^[0-9a-f]{32}$/);
     assert.notEqual(s!.id, m!.id);
     assert.deepEqual(first.body.data, { id: first.body.data.id, name: { it: 'Taglie' }, editable: true, attributes: [{ id: s!.id, name: { it: 'S' } }, { id: m!.id, name: { it: 'M' } }], createdAt: first.body.data.createdAt, updatedAt: first.body.data.updatedAt });
     const document = (await db.attributes.findOne({ _id: new ObjectId(first.body.data.id as string) }))!;
@@ -168,7 +168,7 @@ describe('groups of attributes: modification', () => {
     const attributes = changed.body.data.attributes as Array<{ id: string; name: Record<string, string> }>;
     assert.deepEqual(attributes.map((attribute) => attribute.name.it), ['Azzurro', 'Rosso', 'Giallo']);
     assert.deepEqual([attributes[0]!.id, attributes[1]!.id], [blue!.id, red!.id]);
-    assert.ok(attributes[2]!.id !== green!.id && /^[A-Za-z0-9_-]{22}$/.test(attributes[2]!.id));
+    assert.ok(attributes[2]!.id !== green!.id && /^[0-9a-f]{32}$/.test(attributes[2]!.id));
     const document = (await db.attributes.findOne({ _id: new ObjectId(id) }))!;
     // An attribute whose name does not change is kept as stored, with the keys the backend does not manage.
     assert.deepEqual((document['attributes'] as Document[])[1], { id: red!.id, name: { it: 'Rosso' }, legacyKey: 'keep' });

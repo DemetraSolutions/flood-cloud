@@ -4,6 +4,8 @@ import { clientContextOf } from '../../shared/http/client-context.ts';
 import { sendData, sendPage } from '../../shared/http/envelope.ts';
 import { entityTag } from '../../shared/http/if-match.ts';
 import { inputOf } from '../../shared/validation/middleware.ts';
+import { removeEach } from './entity.bulk.ts';
+import type { DeleteManyBody } from './entity.bulk.ts';
 import type { EntityQuery, EntityResult, EntityService } from './entity.service.ts';
 
 /** HTTP handlers of the routes of a catalog collection (the departments or the brands). */
@@ -13,6 +15,8 @@ export interface EntityController {
   create: RequestHandler;
   update: RequestHandler;
   remove: RequestHandler;
+  /** `POST …/delete`: the bulk deletion, one result per entry. */
+  removeMany: RequestHandler;
 }
 
 /** Name of the path parameter that holds the id of an entry. */
@@ -52,6 +56,10 @@ export function createEntityController<V extends { readonly id: string }, C exte
     remove: async (req, res) => {
       await service.remove(res.locals.auth!, res.locals.groupAccess!, entryIdOf(res), clientContextOf(req, res));
       res.status(204).end();
+    },
+    removeMany: async (req, res) => {
+      const client = clientContextOf(req, res);
+      sendData(res, await removeEach(inputOf<DeleteManyBody>(res, 'body').ids, (id) => service.remove(res.locals.auth!, res.locals.groupAccess!, id, client)));
     },
   };
 }

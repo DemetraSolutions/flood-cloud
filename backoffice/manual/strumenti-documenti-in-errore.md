@@ -22,7 +22,7 @@ Clicca sul pulsante **Dettaglio errore** all'inizio della riga. Si apre una fine
 
 ## Filtrare i documenti
 
-I filtri restano nell'indirizzo della pagina e valgono anche per il file CSV.
+I filtri restano nell'indirizzo della pagina e valgono anche per il file esportato.
 
 - **Tipo documento**: **Fattura** o **Nota di credito** (con **Tutti i tipi** togli il filtro).
 - **Codice errore**: scrivi il codice esatto che compare nella colonna (per esempio quello di un errore ricorrente) per trovare tutti i documenti con lo stesso problema.
@@ -32,13 +32,13 @@ I filtri restano nell'indirizzo della pagina e valgono anche per il file CSV.
 
 Con il filtro **Dealer** vedi solo i documenti dei gruppi di quel dealer. **Tutti i dealer** toglie il filtro.
 
-## Scaricare l'elenco in CSV
+## Esportare l'elenco
 
-Con **Scarica CSV** salvi tutti i documenti che corrispondono ai filtri (non solo la pagina che stai guardando).
+Con **Esporta** salvi tutti i documenti che corrispondono ai filtri (non solo la pagina che stai guardando), in **CSV** oppure in **Excel (XLSX)**: scegli il formato nel menu.
 
-- **Download del CSV in corso…**: il file si sta preparando.
-- **Troppi dati: restringi i filtri e riprova**: aggiungi un filtro.
-- **Troppe richieste, riprova tra poco**: aspetta un momento.
-- **Impossibile scaricare il CSV. Riprova.**: qualsiasi altro problema.
+- **Esportazione in corso…**: il file si sta preparando.
+- **Troppe righe da esportare: restringi i filtri e riprova.**: aggiungi un filtro.
+- **Un'esportazione è già in corso o hai raggiunto il limite: riprova tra poco.**: aspetta un momento.
+- **I filtri scelti non permettono l'esportazione: controllali e riprova.**: correggi i filtri; per ogni altro problema vedi il messaggio generico di errore.
 
 Se la lettura dell'elenco non riesce vedi **Impossibile caricare i documenti in errore**: usa il pulsante per riprovare.

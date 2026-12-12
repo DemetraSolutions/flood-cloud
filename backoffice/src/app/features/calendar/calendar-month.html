@@ -1,0 +1,56 @@
+<div class="month" role="grid" [attr.aria-label]="label()">
+  <div class="weekdays" role="row">
+    @for (weekday of weekdays(); track weekday.long) {
+      <div role="columnheader" [attr.aria-label]="weekday.long">{{ weekday.short }}</div>
+    }
+  </div>
+  @for (week of rows(); track week[0].date) {
+    <div class="week" role="row">
+      @for (cell of week; track cell.date) {
+        <div
+          class="day"
+          role="gridcell"
+          [class.outside]="cell.outside"
+          [class.today]="cell.today"
+          [class.holiday]="cell.holiday !== null"
+          (click)="onCellClick($event, cell.date)"
+        >
+          <div class="top">
+            <button
+              type="button"
+              class="number"
+              [attr.data-date]="cell.date"
+              [attr.tabindex]="cell.tabbable ? 0 : -1"
+              [attr.aria-label]="cell.label + (cell.holiday !== null ? ', ' + cell.holiday : '')"
+              [attr.aria-current]="cell.today ? 'date' : null"
+              (click)="openDay.emit(cell.date)"
+              (keydown)="onDayKeydown($event, cell.date)"
+            >
+              {{ cell.day }}
+            </button>
+            @if (cell.holiday !== null) {
+              <span class="holiday-name">{{ cell.holiday }}</span>
+            }
+          </div>
+          @for (item of cell.events; track item.id) {
+            <button
+              type="button"
+              class="item"
+              [class.generic]="item.kind === 'event'"
+              [style.background-color]="item.colors.background"
+              [style.color]="item.colors.text"
+              (click)="openEvent.emit(item.id)"
+            >
+              <span class="time">{{ item.time }}</span> {{ item.title }}
+            </button>
+          }
+          @if (cell.more > 0) {
+            <button type="button" class="more" (click)="openDay.emit(cell.date)">
+              {{ 'CALENDAR.MONTH.MORE' | t: { count: cell.more } }}
+            </button>
+          }
+        </div>
+      }
+    </div>
+  }
+</div>

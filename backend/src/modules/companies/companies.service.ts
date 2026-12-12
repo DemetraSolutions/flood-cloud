@@ -16,8 +16,8 @@ import type { GroupAccess } from '../../shared/security/scope/group-access.ts';
 import type { AuthPrincipal } from '../../shared/security/scope/principal.ts';
 import { assertCrossGroupAccess } from '../../shared/security/scope/cross-group.ts';
 import { companyInScope } from '../../shared/security/scope/scope-filters.ts';
-import { settleItem } from '../../shared/trash/trash.ts';
-import type { TrashItemOutcome, VersionCheck } from '../../shared/trash/trash.ts';
+import { settleItem, trashEach } from '../../shared/trash/trash.ts';
+import type { TrashItemOutcome, TrashManyResultItem, VersionCheck } from '../../shared/trash/trash.ts';
 import { parseIds } from '../group-lookup/lookup.schemas.ts';
 import type { MediaService } from '../media/media.service.ts';
 import { addressProblem } from './address.ts';
@@ -110,6 +110,14 @@ export interface CompaniesService {
    * @throws {AppError} `NOT_FOUND`, `PRECONDITION_FAILED`, `CONFLICT` when it is already there.
    */
   trash(principal: AuthPrincipal, access: GroupAccess, companyId: ObjectId, expected: string, client: ClientContext): Promise<CompanyResult>;
+  /**
+   * Moves several companies to the trash, each exactly as {@link CompaniesService.trash} does (perimeter, state, activity entry), with the version read just now instead of an `If-Match` (the write
+   * still checks it atomically). A refusal skips the item and never aborts the others.
+   *
+   * @param ids 1 to 100 companies; repeated ids are processed once.
+   * @returns One result per distinct id, in order: `trashed`, or `skipped` with `notFound` (also outside the perimeter), `alreadyTrashed` or `conflict` (changed meanwhile).
+   */
+  trashMany(principal: AuthPrincipal, access: GroupAccess, ids: readonly ObjectId[], client: ClientContext): Promise<{ readonly results: readonly TrashManyResultItem[] }>;
   /**
    * Takes a company out of the trash.
    *
@@ -525,6 +533,8 @@ export function createCompaniesService(deps: CompaniesServiceDeps): CompaniesSer
     restore: (principal, access, companyId, expected, client) => changeState(principal, access, companyId, { kind: 'ifMatch', version: expected }, client, 'restored'),
 
     remove: (principal, access, companyId, expected, client) => deleteTrashed(principal, access, companyId, { kind: 'ifMatch', version: expected }, client),
+
+    trashMany: (principal, access, ids, client) => trashEach(ids, (companyId) => changeState(principal, access, companyId, { kind: 'bulk' }, client, 'trashed')),
 
     restoreFromTrash: (principal, access, companyId, client) => settleItem(() => changeState(principal, access, companyId, { kind: 'bulk' }, client, 'restored')),
 

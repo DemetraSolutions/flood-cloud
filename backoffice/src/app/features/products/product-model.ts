@@ -441,11 +441,18 @@ export function anyIssue<T>(rows: readonly T[], issues: (row: T) => object): boo
 
 // ---- Bodies ----
 
-/** The body of a barcode. */
-function barcodeBody(row: BarcodeRow): Record<string, unknown> {
+/**
+ * The body of a barcode.
+ *
+ * The pieces one reading loads belong to the warehouse: without that feature the backend refuses the field, even empty.
+ *
+ * @param row - The barcode as typed.
+ * @param warehouse - Whether the group has the warehouse.
+ */
+function barcodeBody(row: BarcodeRow, warehouse: boolean): Record<string, unknown> {
   return {
     value: row.value.trim(),
-    loadQuantity: numberOrNull(row.loadQuantity),
+    ...(warehouse ? { loadQuantity: numberOrNull(row.loadQuantity) } : {}),
     saleQuantity: numberOrNull(row.saleQuantity),
   };
 }
@@ -501,7 +508,7 @@ function payload(model: ProductModel, ctx: BodyContext): Record<string, unknown>
     validTo: fromLocalInput(c.validTo),
     categoryIds: c.categoryIds,
     attributeIds: c.attributeIds,
-    barcodes: c.barcodes.map(barcodeBody),
+    barcodes: c.barcodes.map((row) => barcodeBody(row, f.warehouse)),
     prices: c.prices.map(priceBody),
     simpleCost: numberOrNull(c.simpleCost),
     suppliers: c.suppliers.map(supplierBody),

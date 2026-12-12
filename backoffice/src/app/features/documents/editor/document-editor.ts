@@ -62,6 +62,7 @@ import {
   textIssue,
 } from './editor-model';
 import { EditorPayments } from './editor-payments';
+import { suggestPayment, withSuggestedPayments } from './editor-payment-defaults';
 import { EDITOR_RULES, EditorRules, INVOICE_DOCUMENT_TYPES } from './editor-rules';
 import { EditorSummary, SummaryProblem } from './editor-summary';
 import { DocumentPreview, GroupTaxRate, WarehouseRuleRef } from './editor.types';
@@ -77,7 +78,12 @@ const MAX_SOURCES = 100;
 /** What the form needs of the company of the document (`GET …/companies/{id}`). */
 interface CompanyRead {
   readonly invoiceNumbering: { readonly values: readonly { readonly name: string }[] };
-  readonly bankAccounts: readonly { readonly iban: string; readonly name: string | null }[];
+  readonly bankAccounts: readonly { readonly iban: string; readonly name: string | null; readonly default: boolean }[];
+}
+
+/** What the form needs of the customer or supplier of the document (`GET …/contacts/{id}`): how it pays. */
+interface ContactRead {
+  readonly eInvoicing: { readonly paymentTerms: string | null; readonly paymentMethod: string | null };
 }
 
 /** What the form needs of the store of the document (`GET …/places/{id}`): its warehouses. */
@@ -534,6 +540,28 @@ export class DocumentEditor {
   protected readonly bankOptions = computed<SelectOption[]>(() =>
     this.companyRead.hasValue() ? this.companyRead.value().data.bankAccounts.map((bank) => ({ value: bank.iban, label: bank.name === null || bank.name === '' ? bank.iban : `${bank.name} - ${bank.iban}` })) : [],
   );
+  // ---- The payments a new document starts from -------------------------------------------------
+
+  /** Whether the user has worked on the payments: from then on the form leaves them alone. */
+  private readonly paymentsTouched = signal(false);
+  /** A new document of a type with payments (not a change, not made from another document). */
+  private readonly freshPayments = computed(() => !this.isEdit() && this.editor().payments !== null && this.sourceId() === undefined && this.sales() === null && !this.invalidSource());
+  private readonly chosenContact = computed(() => this.model().contactId);
+  private readonly contactRead = httpResource<ApiData<ContactRead>>(() => {
+    const id = this.chosenContact();
+    return this.freshPayments() && id !== '' && this.session.can('contacts:read') ? `/v1/groups/${encodeURIComponent(this.groupId())}/contacts/${encodeURIComponent(id)}` : undefined;
+  });
+  /** What the payments start from, once the customer and the company are read; `null` when the form does not follow them. */
+  private readonly paymentSuggestion = computed(() => {
+    if (!this.freshPayments() || this.contactRead.isLoading() || this.companyRead.isLoading()) {
+      return null;
+    }
+    const invoicing = this.contactRead.hasValue() ? this.contactRead.value().data.eInvoicing : null;
+    const bank = this.companyRead.hasValue() ? this.companyRead.value().data.bankAccounts.find((account) => account.default) : undefined;
+    const preview = this.preview();
+    return suggestPayment(invoicing?.paymentTerms, invoicing?.paymentMethod, bank?.iban ?? null, preview?.invoice?.amountDue ?? preview?.totals.total ?? null);
+  });
+
   private readonly placeRead = httpResource<ApiData<PlaceRead>>(() => {
     const id = this.chosenPlace();
     return this.warehouse() && id !== '' && this.session.can('places:read') ? `/v1/groups/${encodeURIComponent(this.groupId())}/places/${encodeURIComponent(id)}` : undefined;
@@ -583,6 +611,13 @@ export class DocumentEditor {
   protected readonly leave = createLeaveConfirmation();
 
   constructor() {
+    // The payments follow the customer, the company and the total until the user works on them: the form model is set from the outside.
+    effect(() => {
+      const suggestion = this.paymentSuggestion();
+      if (suggestion !== null && !this.paymentsTouched()) {
+        untracked(() => this.model.update((model) => withSuggestedPayments(model, suggestion, this.nextKey)));
+      }
+    });
     // The preview follows the form, after a pause in the typing: a timer is the one effect here, it derives no state.
     effect(() => {
       const body = this.previewBody();
@@ -657,11 +692,19 @@ export class DocumentEditor {
   }
 
   protected addPayment(): void {
-    this.model.update((model) => ({ ...model, payments: [...model.payments, newPayment(this.nextKey())] }));
+    // A new document adds a payment with the mode of the customer and the bank of the company.
+    const base = newPayment(this.nextKey());
+    const suggestion = this.paymentSuggestion();
+    this.model.update((model) => ({ ...model, payments: [...model.payments, suggestion === null ? base : { ...base, method: suggestion.method, iban: suggestion.iban }] }));
   }
 
   protected removePayment(index: number): void {
     this.model.update((model) => ({ ...model, payments: model.payments.filter((_, at) => at !== index) }));
+  }
+
+  /** The user worked on the payments: the form stops following the customer, the company and the total. */
+  protected touchPayments(): void {
+    this.paymentsTouched.set(true);
   }
 
   /** The rows of a credit note the user may choose from. */

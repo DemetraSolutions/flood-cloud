@@ -171,7 +171,7 @@ describe('the monthly fee of a place', () => {
 describe('the price list', () => {
   it('has the prices of the legacy page as its default', () => {
     assert.deepEqual(DEFAULT_PRICE_LIST.plans, { basic: 2000, advanced: 3000, enterprice: 4000, 'tgm-secondary': 0, 'desk-secondary': 500 });
-    assert.deepEqual(DEFAULT_PRICE_LIST.services, { extraDesk: 500, kiosk: 1500, api: 500, tobaccos: 1300, reservationWidget: 1000, floodPay: 1500, arubaEInvoicing: 0, reserveWithGoogle: 0, bizerba: 0 });
+    assert.deepEqual(DEFAULT_PRICE_LIST.services, { extraDesk: 500, kiosk: 1500, api: 500, tobaccos: 1300, reservationWidget: 1000, floodPay: 1500, arubaEInvoicing: 0, reserveWithGoogle: 0, bizerba: 0, fliteAccount: 1000 });
     assert.ok(Object.isFrozen(DEFAULT_PRICE_LIST) && Object.isFrozen(DEFAULT_PRICE_LIST.plans) && Object.isFrozen(DEFAULT_PRICE_LIST.services));
   });
 

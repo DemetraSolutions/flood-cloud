@@ -1,0 +1,34 @@
+<fc-dialog [heading]="'MEDIA.UPLOAD.TITLE' | t" [open]="open()" (openChange)="open.set($event)">
+  <form class="form" novalidate (submit)="$event.preventDefault()">
+    <div class="file-field">
+      <label for="media-upload-file">{{ 'MEDIA.UPLOAD.FILE' | t }}</label>
+      <input
+        #chooser
+        id="media-upload-file"
+        type="file"
+        aria-describedby="media-upload-hint"
+        [accept]="accept"
+        (change)="onFile($event)"
+      />
+      <p id="media-upload-hint" class="hint">{{ 'COMPANIES.MEDIA.UPLOAD_HINT' | t }}</p>
+    </div>
+    @if (target.asks()) {
+      <fc-select
+        [label]="'COMPANIES.MEDIA.UPLOAD_COMPANY' | t"
+        [hint]="(target.mustChoose() ? 'COMPANIES.MEDIA.UPLOAD_COMPANY_REQUIRED' : 'COMPANIES.MEDIA.UPLOAD_COMPANY_HINT') | t"
+        [placeholder]="target.mustChoose() ? ('COMPANIES.MEDIA.UPLOAD_COMPANY_CHOOSE' | t) : ('COMPANIES.MEDIA.SHARED' | t)"
+        [options]="target.options()"
+        [required]="target.mustChoose()"
+        [value]="target.chosen()"
+        (valueChange)="target.chosen.set($event)"
+      />
+    }
+    <p class="problem" role="alert">{{ problem() }}</p>
+  </form>
+  <button fcDialogActions fc-button variant="secondary" (click)="open.set(false)">
+    {{ 'COMMON.CANCEL' | t }}
+  </button>
+  <button fcDialogActions fc-button [loading]="uploading()" [disabled]="!canSend()" (click)="send()">
+    {{ 'MEDIA.UPLOAD.ACTION' | t }}
+  </button>
+</fc-dialog>

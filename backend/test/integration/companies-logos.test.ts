@@ -206,11 +206,12 @@ describe('a company logo set from an image of the group', () => {
     const own = fixtureId('company', 1);
     const ownEtag = etagOf(await call(world.group(0).ca, 'GET', sub(own)));
     const incorrect = issues(['media.customersAppLogoLight', 'incorrect']);
-    assert.deepEqual(failure(await call(world.group(0).ca, 'PATCH', sub(own), logo, { 'if-match': ownEtag })), incorrect, 'an image of the whole group (or a legacy one) is not his');
+    assert.equal((await call(world.group(0).ca, 'PATCH', sub(own), logo, { 'if-match': ownEtag })).status, 200, 'an image of the whole group (or a legacy one) is shared: he may choose it');
+    const ownEtagAfter = etagOf(await call(world.group(0).ca, 'GET', sub(own)));
     const ofOther = { media: { customersAppLogoLight: { imageId: hex(await image(0, { companyId: fixtureId('company', 2) })) } } };
-    assert.deepEqual(failure(await call(world.group(0).ca, 'PATCH', sub(own), ofOther, { 'if-match': ownEtag })), incorrect, 'an image of another company');
+    assert.deepEqual(failure(await call(world.group(0).ca, 'PATCH', sub(own), ofOther, { 'if-match': ownEtagAfter })), incorrect, 'an image of another company');
     const ofOwn = { media: { customersAppLogoLight: { imageId: hex(await image(0, { companyId: own })) } } };
-    assert.equal((await call(world.group(0).ca, 'PATCH', sub(own), ofOwn, { 'if-match': ownEtag })).status, 200);
+    assert.equal((await call(world.group(0).ca, 'PATCH', sub(own), ofOwn, { 'if-match': ownEtagAfter })).status, 200);
     assert.equal(failure(await call(world.group(0).pa, 'PATCH', sub(own), logo, { 'if-match': ownEtag })).status, 403);
     // The others may use any image of the group, whoever it belongs to.
     assert.equal((await patch(id, etag, { media: { customersAppLogoLight: { imageId: hex(await image(0, { companyId: own })) } } })).status, 200);

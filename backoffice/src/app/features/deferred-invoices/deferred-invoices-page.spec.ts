@@ -9,6 +9,8 @@ import { AppConfig } from '../../core/config/app-config';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { ReferenceApi } from '../../core/reference/reference-api';
 import { ReferenceStore } from '../../core/reference/reference-store';
+import { spyOnDownloads } from '../../../testing/documents';
+import { ToastService } from '../../shared/ui/toast/toast.service';
 import { DeferredInvoicesPage } from './deferred-invoices-page';
 import { CandidateGroup, CandidateOrphans, CandidatesResult, DeferredSource } from './deferred-invoices.types';
 import { signal } from '@angular/core';
@@ -531,6 +533,57 @@ describe('DeferredInvoicesPage', () => {
       const { answer, root } = await render('?source=deliveries', { permissions: WRITE });
       await answer(result([group(1, { unpaid: null })]));
       expect(root.querySelector<HTMLAnchorElement>('tbody a')?.getAttribute('href')).toBe(`/groups/${GROUP}/documents/invoices/new?deliveryIds=s1a,s1b,s1c`);
+    });
+  });
+
+  describe('the export', () => {
+    const exportAs = async (ctx: Awaited<ReturnType<typeof render>>, format: 'CSV' | 'XLSX') => {
+      ctx.button('SHARED.EXPORT.LABEL').click();
+      await ctx.view();
+      ctx.button(`SHARED.EXPORT.${format}`).click();
+      await ctx.view();
+    };
+
+    it('downloads the open tab with the filters of the list and without the page', async () => {
+      const saved = spyOnDownloads();
+      const ctx = await render('?source=deliveries&companyId=' + COMPANY + '&limit=10&cursor=c1');
+      await ctx.answer(result([group(1)], { source: 'deliveries' }));
+      await exportAs(ctx, 'CSV');
+      const request = backend().expectOne((r) => r.url === `${LIST}.csv`);
+      expect(request.request.params.keys().sort()).toEqual(['companyId', 'from', 'source', 'to']);
+      expect(request.request.params.get('source')).toBe('deliveries');
+      expect(ctx.button('SHARED.EXPORT.LABEL').disabled).toBe(true);
+      request.flush(new Blob(['a;b']), { headers: { 'Content-Disposition': 'attachment; filename="fatture-differite-deliveries_2026-11-05_2026-12-04.csv"' } });
+      await ctx.view();
+      expect(saved.names).toEqual(['fatture-differite-deliveries_2026-11-05_2026-12-04.csv']);
+    });
+
+    it('downloads the Excel from the twin route, with a name of its own when the server proposes none', async () => {
+      const saved = spyOnDownloads();
+      const ctx = await render();
+      await ctx.answer(result([group(1)]));
+      await exportAs(ctx, 'XLSX');
+      backend().expectOne((r) => r.url === `${LIST}.xlsx`).flush(new Blob(['a']));
+      await ctx.view();
+      expect(saved.names).toEqual(['fatture-differite-receipts.xlsx']);
+    });
+
+    it('tells that there are too many rows', async () => {
+      const ctx = await render();
+      await ctx.answer(result([group(1)]));
+      await exportAs(ctx, 'CSV');
+      backend()
+        .expectOne((r) => r.url === `${LIST}.csv`)
+        .flush(new Blob([JSON.stringify(errorBody('PAYLOAD_TOO_LARGE'))], { type: 'application/json' }), { status: 413, statusText: 'x' });
+      await ctx.view();
+      expect(TestBed.inject(ToastService).toasts().map((toast) => toast.message)).toEqual(['SHARED.EXPORT.TOO_MANY_ROWS']);
+    });
+
+    it('is disabled while the period is not valid', async () => {
+      const ctx = await render('?from=2026-11-10&to=2026-11-01');
+      await ctx.view();
+      expect(ctx.button('SHARED.EXPORT.LABEL').disabled).toBe(true);
+      backend().match((r) => r.url === CURRENCIES).forEach((r) => r.flush({ data: [] }));
     });
   });
 

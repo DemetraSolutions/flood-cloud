@@ -3,15 +3,7 @@
     <button fc-button variant="secondary" type="button" [loading]="entries.isLoading()" (click)="refresh()">
       {{ 'DOCUMENTS.REFRESH' | t }}
     </button>
-    <button
-      fc-button
-      variant="secondary"
-      type="button"
-      [disabled]="request() === null || downloads.busy()"
-      (click)="downloadCsv()"
-    >
-      {{ 'DOCUMENTS.DOWNLOAD_CSV' | t }}
-    </button>
+    <fc-export-menu [choices]="exportChoices()" [disabled]="request() === null" />
   </ng-container>
 </fc-page-header>
 <p class="hint">{{ (isCharge() ? 'SALES.RECEIPTS.CHARGE.HINT' : 'SALES.RECEIPTS.RECEIPT.HINT') | t }}</p>
@@ -30,13 +22,6 @@
     (change)="onFilter($event)"
   />
 
-  @if (downloads.failure(); as message) {
-    <p class="failure" role="alert">{{ message }}</p>
-  }
-  @if (downloads.busy()) {
-    <p class="hint" role="status">{{ 'DOCUMENTS.DOWNLOADING' | t }}</p>
-  }
-
   @if (entries.error()) {
     <fc-error-state
       [title]="'SALES.RECEIPTS.LOAD_ERROR' | t"
@@ -45,14 +30,24 @@
       (retry)="refresh()"
     />
   } @else {
-    @if (canWrite() && gatherable().length > 0) {
+    @if (canWrite() && selectable().length > 0) {
       <div class="bulk">
         <fc-checkbox [label]="'SALES.RECEIPTS.SELECT_ALL' | t" [checked]="allSelected()" (checkedChange)="toggleAll($event)" />
         @if (selected().size > 0) {
           <span role="status">{{ 'DOCUMENTS.SELECTED' | t: { count: selected().size } }}</span>
-          <a fc-button variant="secondary" [routerLink]="invoiceLink()" [queryParams]="invoiceQuery()">
-            {{ 'SALES.RECEIPTS.TO_INVOICE' | t }}
-          </a>
+          @if (selectedInvoiceable().length > 0) {
+            <button fc-button variant="primary" type="button" (click)="invoiceOpen.set(true)">
+              {{ 'SALES.RECEIPTS.INVOICE.OPEN' | t }}
+            </button>
+            <a fc-button variant="secondary" [routerLink]="invoiceLink()" [queryParams]="invoiceQuery()">
+              {{ 'SALES.RECEIPTS.TO_INVOICE' | t }}
+            </a>
+          }
+          @if (selectedInvoiced().length > 0) {
+            <button fc-button variant="danger" type="button" (click)="resetSelected(resetBulk)">
+              {{ 'SALES.BULK.RESET.LABEL' | t }}
+            </button>
+          }
         }
       </div>
     }
@@ -63,12 +58,14 @@
       [rows]="rows()"
       [rowKey]="rowKey"
       [rowHeader]="'number'"
+      [sort]="tableSort()"
       [loading]="entries.isLoading()"
+      (sortChange)="onSort($event)"
       [emptyTitle]="'SALES.RECEIPTS.EMPTY' | t"
       [emptyMessage]="'SALES.RECEIPTS.EMPTY_MESSAGE' | t"
     >
       <ng-template fcCell="select" let-row>
-        @if (row.invoiceable) {
+        @if (row.invoiceable || row.invoiced) {
           <input
             type="checkbox"
             [checked]="isSelected(row)"
@@ -117,3 +114,13 @@
     (reread)="refresh()"
   />
 }
+
+<fc-receipt-invoice-dialog
+  [groupId]="groupId()"
+  [sales]="selectedInvoiceable()"
+  [placeNames]="placeNames()"
+  [open]="invoiceOpen()"
+  (openChange)="invoiceOpen.set($event)"
+  (finished)="refresh()"
+/>
+<fc-bulk-action #resetBulk [config]="bulkReset()" (done)="refresh()" />

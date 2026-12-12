@@ -34,7 +34,7 @@ import { LogoSlot } from '../../companies/logo-slot';
 import { logoOf } from '../../product-catalog/catalog-item-model';
 import { MAX_PRIZES, Prize, PrizeCatalogue } from './catalog.types';
 import { editorErrors } from './catalog-errors';
-import { numberIssue, numberOrNull, numberText, textOrNull } from './catalog-fields';
+import { copyName, numberIssue, numberOrNull, numberText, textOrNull } from './catalog-fields';
 
 /**
  * A prize as sent: without `id` it is a new one. `image` is `{ imageId }` for an image picked from
@@ -96,6 +96,23 @@ const prizeModel = (prize: Prize): PrizeModel => ({
   hadImage: prize.image !== null,
 });
 
+/**
+ * A prize of a copy: a new prize (no `id`) with the same texts and the same image, which is
+ * picked again from the media library by the id the stored descriptor carries (the descriptor of
+ * a library image holds the id of the image).
+ */
+const prizeCopy = (prize: Prize): PrizeModel => {
+  const model = prizeModel(prize);
+  const imageId = prize.image?._id ?? '';
+  return {
+    ...model,
+    id: '',
+    hadImage: false,
+    // The descriptor stays (it draws the preview); `imageId` is what the body sends.
+    image: model.image === null || imageId === '' ? null : { ...model.image, imageId },
+  };
+};
+
 /** The body of a prize of the form. */
 export function prizeBody(prize: PrizeModel): PrizeBody {
   return {
@@ -137,10 +154,13 @@ export class PrizeCatalogueEditor {
 
   /** The group of the catalogue (its media library holds the images of the prizes). */
   readonly groupId = input.required<string>();
-  /** Whether the user may upload a new image, besides picking one of the library (company and store administrators may not). */
-  readonly canUpload = input(true);
   /** The catalogue being changed; `null` to create one. */
   readonly item = input<PrizeCatalogue | null>(null);
+  /**
+   * The catalogue a new one copies: the form opens pre-filled, the prizes are new ones with the
+   * same images (only when `item` is `null`).
+   */
+  readonly copyOf = input<PrizeCatalogue | null>(null);
   /** Error of the last save. */
   readonly error = input<ApiError | null>(null);
   /** A save is in progress. */
@@ -155,10 +175,14 @@ export class PrizeCatalogueEditor {
   protected readonly media = computed(() => this.groupFeatures.enabledFor(this.groupId(), 'media'));
   protected readonly model = linkedSignal(() => {
     const item = this.item();
+    const copy = item === null ? this.copyOf() : null;
     return {
-      name: item?.name ?? '',
-      enabled: item?.enabled ?? true,
-      prizes: (item?.prizes ?? []).map(prizeModel),
+      name:
+        copy === null
+          ? (item?.name ?? '')
+          : copyName(copy.name, this.i18n.t('CATALOG.COPY_SUFFIX')),
+      enabled: (item ?? copy)?.enabled ?? true,
+      prizes: copy === null ? (item?.prizes ?? []).map(prizeModel) : copy.prizes.map(prizeCopy),
     };
   });
   protected readonly catalogueForm = form(this.model, (path) => {

@@ -104,6 +104,8 @@
             <fc-product-barcodes
               [formField]="productForm.core.barcodes"
               [groupId]="groupId()"
+              [productId]="productId()"
+              [hasPrices]="hasLabelPrices()"
               [warehouse]="features().warehouse"
               [ratio]="model().core.conversionRatio === '' ? null : +model().core.conversionRatio"
               [warnings]="warnings()"
@@ -124,7 +126,7 @@
         @if (features().media) {
           <div class="glass-panel">
             <h2>{{ 'PRODUCTS.SECTION.MEDIA' | t }}</h2>
-            <fc-product-media [form]="productForm.core" [groupId]="groupId()" [canUpload]="!restricted()" [imageOnly]="true" />
+            <fc-product-media [form]="productForm.core" [groupId]="groupId()" [imageOnly]="true" />
           </div>
         }
       }
@@ -135,6 +137,8 @@
         <fc-product-barcodes
           [formField]="productForm.core.barcodes"
           [groupId]="groupId()"
+          [productId]="productId()"
+          [hasPrices]="hasLabelPrices()"
           [warehouse]="features().warehouse"
           [ratio]="model().core.conversionRatio === '' ? null : +model().core.conversionRatio"
           [warnings]="warnings()"
@@ -292,7 +296,7 @@
 
     @if (shown().media) {
       <section id="product-panel-media" role="tabpanel" aria-labelledby="product-tab-media" [hidden]="activeSection() !== 'media'">
-        <fc-product-media [form]="productForm.core" [groupId]="groupId()" [canUpload]="!restricted()" />
+        <fc-product-media [form]="productForm.core" [groupId]="groupId()" />
       </section>
     }
 

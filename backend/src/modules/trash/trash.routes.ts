@@ -6,7 +6,7 @@ import { requireGroupAccesses } from '../../shared/security/scope/group-access.t
 import type { CrossGroupAccessHandler } from '../../shared/security/scope/group-access.ts';
 import type { GroupsRepository } from '../../shared/security/scope/groups.repository.ts';
 import { inputOf, validateBody, validateParams } from '../../shared/validation/middleware.ts';
-import { KIND_PERMISSIONS, TRASH_BODY_LIMIT, TRASH_KINDS, contactsDeleteBody, fixedKind, idsBody, parseEmptyBody, trashParams } from './trash.schemas.ts';
+import { KIND_PERMISSIONS, authOfKind, TRASH_BODY_LIMIT, TRASH_KINDS, deleteBodyOf, fixedKind, idsBody, parseEmptyBody, trashParams } from './trash.schemas.ts';
 import type { IdsBody } from './trash.schemas.ts';
 import type { TrashController } from './trash.controller.ts';
 
@@ -38,7 +38,7 @@ export function createTrashRoutes(
     defineRoute({
       method: 'POST',
       path: `${base}/${kind}/restore`,
-      auth: { kind: 'user', permission: KIND_PERMISSIONS.restore[kind], group: true },
+      auth: authOfKind(KIND_PERMISSIONS.restore[kind]),
       ...common,
       middleware: [fixedKind(kind), validateBody(idsBody)],
       handler: controller.restore,
@@ -46,10 +46,10 @@ export function createTrashRoutes(
     defineRoute({
       method: 'POST',
       path: `${base}/${kind}/delete`,
-      auth: { kind: 'user', permission: KIND_PERMISSIONS.delete[kind], group: true },
+      auth: authOfKind(KIND_PERMISSIONS.delete[kind]),
       ...common,
-      // The deletion of a contact searches collections without an index: a call names at most 10.
-      middleware: [fixedKind(kind), validateBody(kind === 'contacts' ? contactsDeleteBody : idsBody)],
+      // The deletion of a contact or of an image searches collections without an index: a call names at most 10.
+      middleware: [fixedKind(kind), validateBody(deleteBodyOf(kind))],
       handler: controller.remove,
     }),
   ]);
@@ -66,8 +66,8 @@ export function createTrashRoutes(
     });
   return [
     ...perKind,
-    unknownKind('restore', Object.values(KIND_PERMISSIONS.restore), controller.restore),
-    unknownKind('delete', Object.values(KIND_PERMISSIONS.delete), controller.remove),
+    unknownKind('restore', Object.values(KIND_PERMISSIONS.restore).flat(), controller.restore),
+    unknownKind('delete', Object.values(KIND_PERMISSIONS.delete).flat(), controller.remove),
     defineRoute({
       method: 'POST',
       path: `${base}/:kind/empty`,
@@ -75,6 +75,15 @@ export function createTrashRoutes(
       ...common,
       middleware: [validateParams(trashParams), parseEmptyBody],
       handler: controller.empty,
+    }),
+    // Moves groups to the trash: the same verification of the groups of the body as the restore. `/groups/trash` is not the trash of one group (`/groups/:groupId/trash`).
+    defineRoute({
+      method: 'POST',
+      path: '/groups/trash',
+      auth: { kind: 'user', permission: 'groups:trash' },
+      ...common,
+      middleware: [validateBody(idsBody), requireGroupAccesses(groups, (res) => inputOf<IdsBody>(res, 'body').ids, onCrossGroupAccess)],
+      handler: controller.trashGroups,
     }),
     defineRoute({
       method: 'POST',

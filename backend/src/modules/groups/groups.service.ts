@@ -8,8 +8,8 @@ import { AppError } from '../../shared/http/errors.ts';
 import type { Logger } from '../../shared/logging/logger.ts';
 import type { GroupAccess } from '../../shared/security/scope/group-access.ts';
 import type { AuthPrincipal } from '../../shared/security/scope/principal.ts';
-import { settleItem } from '../../shared/trash/trash.ts';
-import type { TrashItemOutcome } from '../../shared/trash/trash.ts';
+import { settleItem, trashEach } from '../../shared/trash/trash.ts';
+import type { TrashItemOutcome, TrashManyResultItem } from '../../shared/trash/trash.ts';
 import { auditSessionsRevoked } from '../sessions/session-audit.ts';
 import type { SessionsRepository } from '../sessions/sessions.repository.ts';
 import { auditMcpTokensRevoked } from '../mcp-tokens/mcp-tokens.audit.ts';
@@ -85,6 +85,15 @@ export interface GroupsService {
    * @throws {AppError} `NOT_FOUND`; `CONFLICT` when the group is already in the trash.
    */
   trash(principal: AuthPrincipal, access: GroupAccess, client: ClientContext): Promise<GroupResponse>;
+  /**
+   * Moves several groups to the trash, each exactly as {@link GroupsService.trash} does (same revocation of sessions and keys, same activity entry). A group the caller cannot reach (`null`
+   * access) is `notFound`; a refusal skips the item and never aborts the others.
+   *
+   * @param ids 1 to 100 groups; repeated ids are processed once.
+   * @param accesses The verified access of each id, `null` for a group the caller cannot reach (read by the route).
+   * @returns One result per distinct id, in order: `trashed`, or `skipped` with `notFound` or `alreadyTrashed`.
+   */
+  trashMany(principal: AuthPrincipal, ids: readonly ObjectId[], accesses: ReadonlyMap<string, GroupAccess | null>, client: ClientContext): Promise<{ readonly results: readonly TrashManyResultItem[] }>;
   /**
    * Takes a group out of the trash, ending first any session of its users still open, as the reactivation does.
    *
@@ -345,6 +354,15 @@ export function createGroupsService(deps: GroupsServiceDeps): GroupsService {
       await changeState(principal, access, client, { changes: { trashed: false }, applies: (group) => group.trashed, action: 'group.restored', data: { action: 'group.restored', trashed: false }, revocation: 'groupTrashed', revokes: false });
       return respond(principal, access.groupId);
     },
+
+    trashMany: (principal, ids, accesses, client) =>
+      trashEach(ids, async (id) => {
+        const access = accesses.get(id.toHexString()) ?? null;
+        if (access === null) {
+          throw new AppError('NOT_FOUND');
+        }
+        await service.trash(principal, access, client);
+      }),
 
     restoreFromTrash: (principal, access, client) => settleItem(() => service.restore(principal, access, client)),
   };

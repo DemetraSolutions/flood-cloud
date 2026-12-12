@@ -362,6 +362,14 @@ export const MENU: readonly MenuItem[] = [
         groupPath: 'product-attribute-groups',
         permission: 'products:read',
       },
+      {
+        id: 'media',
+        labelKey: 'MENU.MEDIA',
+        icon: 'image',
+        route: '/groups',
+        groupPath: 'media',
+        anyPermission: ['products:read', 'companies:read'],
+      },
     ],
   },
   {
@@ -759,6 +767,17 @@ export const MENU: readonly MenuItem[] = [
     feature: 'rooms',
   },
   {
+    // The calendar and the appointments of a point of sale.
+    id: 'calendar',
+    requiresGroup: true,
+    labelKey: 'MENU.CALENDAR',
+    icon: 'calendar',
+    route: '/groups',
+    groupPath: 'calendar',
+    permission: 'calendar:read',
+    feature: 'appointments',
+  },
+  {
     id: 'crm',
     requiresGroup: true,
     labelKey: 'MENU.CRM',
@@ -777,10 +796,26 @@ export const MENU: readonly MenuItem[] = [
     permission: 'products:read',
   },
   {
+    id: 'flite',
+    labelKey: 'MENU.FLITE',
+    icon: 'users',
+    route: '/flite',
+    permission: 'flite:read',
+    roles: ['PSA', 'D'],
+  },
+  {
     id: 'activations',
     labelKey: 'MENU.ACTIVATIONS',
     icon: 'log',
     route: '/activations',
+    permission: 'activations:read',
+    roles: ['PSA', 'D'],
+  },
+  {
+    id: 'activations-stats',
+    labelKey: 'MENU.ACTIVATIONS_STATS',
+    icon: 'chart',
+    route: '/activations/stats',
     permission: 'activations:read',
     roles: ['PSA', 'D'],
   },
@@ -935,7 +970,8 @@ export const MENU: readonly MenuItem[] = [
     groupPath: 'trash',
     allRoute: '/trash',
     alsoActiveFor: ['/trash'],
-    // The pages of the group: the kinds of its trash (companies, places, users, products, contacts).
+    // The pages of the group: the kinds of its trash (companies, places, users, products, contacts,
+    // images; the images of the library are read with the products or the companies permission).
     anyPermission: [
       'companies:read',
       'places:read',

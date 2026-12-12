@@ -221,6 +221,7 @@
             [currency]="currency()"
             (add)="addPayment()"
             (remove)="removePayment($event)"
+            (edited)="touchPayments()"
           />
         }
         @if (editor().splitPayment) {

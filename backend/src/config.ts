@@ -107,6 +107,11 @@ export interface Config {
   /** Pepper of the legacy password hashes (`LEGACY_PASSWORD_PEPPER`), a secret. */
   readonly legacyPasswordPepper: Secret;
   /**
+   * Pepper of the password hashes of the fLite accounts (`FLITE_PASSWORD_PEPPER`), a secret: the one the legacy fLite server verifies the logins of the fLite app with. `null` when not configured: creating an account and changing its
+   * password then answer `503 FLITE_PASSWORD_UNAVAILABLE`, and everything else of the fLite accounts works.
+   */
+  readonly flitePasswordPepper: Secret | null;
+  /**
    * Key of the HMAC-SHA256 that signs the version (`ETag`) of the companies and places of a group (`VERSION_HMAC_KEY`), a secret: base64 or base64url of at least 32 bytes
    * (for example `openssl rand -base64 32`). Without it the version would be a plain hash of data (credentials included) that anyone who reads the `ETag` could check offline.
    */
@@ -180,6 +185,12 @@ export interface Config {
   readonly rateLimitCountriesAdminPerUser: number;
   /** Bulk restores, deletions and emptying of the trash per minute allowed to a user (`RATE_LIMIT_TRASH_ADMIN_PER_USER`): one call counts as one request. */
   readonly rateLimitTrashAdminPerUser: number;
+  /** Bulk writes with no rule of their own (the deletion of many documents, the reset of the invoiced state of many sales) per minute allowed to a user (`RATE_LIMIT_BULK_WRITE_PER_USER`): one call counts as one request. */
+  readonly rateLimitBulkWritePerUser: number;
+  /** Pages of the large lists (sales, documents, warehouse movements, closures and shifts) sorted by anything but their indexed date per minute allowed to a user (`RATE_LIMIT_COMPUTED_SORT_PER_USER`): each one aggregates the whole filtered set. */
+  readonly rateLimitComputedSortPerUser: number;
+  /** Reads of the figures of the home page (the two counters and the overview of the activations, together) per minute allowed to a user (`RATE_LIMIT_HOME_PER_USER`): they count live, up to 100000 documents, and run the billing engine. */
+  readonly rateLimitHomePerUser: number;
   /** Writes of the price list, of the price overrides of a dealer, of the renewal bases and of the month closures per minute allowed to a user (`RATE_LIMIT_ACTIVATIONS_ADMIN_PER_USER`, the PSA only). */
   readonly rateLimitActivationsAdminPerUser: number;
   /** CSV exports of the statements of the activations per minute allowed to a user (`RATE_LIMIT_ACTIVATIONS_EXPORT_PER_USER`). */
@@ -1144,6 +1155,9 @@ export function loadConfig(env: Env): Config {
   const rateLimitIntegrationKeyReadPerUser = readInteger(env, issues, 'RATE_LIMIT_INTEGRATION_KEY_READ_PER_USER', 30, 1, 100000);
   const rateLimitCountriesAdminPerUser = readInteger(env, issues, 'RATE_LIMIT_COUNTRIES_ADMIN_PER_USER', 30, 1, 100000);
   const rateLimitTrashAdminPerUser = readInteger(env, issues, 'RATE_LIMIT_TRASH_ADMIN_PER_USER', 30, 1, 100000);
+  const rateLimitBulkWritePerUser = readInteger(env, issues, 'RATE_LIMIT_BULK_WRITE_PER_USER', 20, 1, 100000);
+  const rateLimitComputedSortPerUser = readInteger(env, issues, 'RATE_LIMIT_COMPUTED_SORT_PER_USER', 30, 1, 100000);
+  const rateLimitHomePerUser = readInteger(env, issues, 'RATE_LIMIT_HOME_PER_USER', 60, 1, 100000);
   const rateLimitActivationsAdminPerUser = readInteger(env, issues, 'RATE_LIMIT_ACTIVATIONS_ADMIN_PER_USER', 30, 1, 100000);
   const rateLimitActivationsExportPerUser = readInteger(env, issues, 'RATE_LIMIT_ACTIVATIONS_EXPORT_PER_USER', 5, 1, 100000);
   const publicApiDefaultRateLimitPerMinute = readInteger(env, issues, 'PUBLIC_API_DEFAULT_RATE_LIMIT_PER_MINUTE', 60, PUBLIC_API_MIN_LIMIT, PUBLIC_API_MAX_RATE_LIMIT_PER_MINUTE);
@@ -1211,6 +1225,17 @@ export function loadConfig(env: Env): Config {
     legacyPasswordPepper = new Secret(pepperRaw);
   }
 
+  const flitePepperRaw = optionalVariable(env, 'FLITE_PASSWORD_PEPPER');
+  let flitePasswordPepper: Secret | null | undefined = null;
+  if (flitePepperRaw !== undefined) {
+    if (flitePepperRaw !== flitePepperRaw.trim() || flitePepperRaw.length > 512) {
+      issues.push({ variable: 'FLITE_PASSWORD_PEPPER', reason: 'must be at most 512 characters, with no leading or trailing whitespace' });
+      flitePasswordPepper = undefined;
+    } else {
+      flitePasswordPepper = new Secret(flitePepperRaw);
+    }
+  }
+
   const versionKeyRaw = env['VERSION_HMAC_KEY'];
   let versionHmacKey: Secret | undefined;
   if (versionKeyRaw === undefined || versionKeyRaw === '') {
@@ -1245,6 +1270,7 @@ export function loadConfig(env: Env): Config {
     requestTimeoutMs === undefined ||
     shutdownDrainMs === undefined ||
     legacyPasswordPepper === undefined ||
+    flitePasswordPepper === undefined ||
     versionHmacKey === undefined ||
     apiPublicBaseUrl === undefined ||
     legacyPasswordCoexistence === undefined ||
@@ -1282,6 +1308,9 @@ export function loadConfig(env: Env): Config {
     rateLimitIntegrationKeyReadPerUser === undefined ||
     rateLimitCountriesAdminPerUser === undefined ||
     rateLimitTrashAdminPerUser === undefined ||
+    rateLimitBulkWritePerUser === undefined ||
+    rateLimitComputedSortPerUser === undefined ||
+    rateLimitHomePerUser === undefined ||
     rateLimitActivationsAdminPerUser === undefined ||
     rateLimitActivationsExportPerUser === undefined ||
     publicApiDefaultRateLimitPerMinute === undefined ||
@@ -1353,6 +1382,7 @@ export function loadConfig(env: Env): Config {
     shutdownDrainMs,
     requestTimeoutMs,
     legacyPasswordPepper,
+    flitePasswordPepper,
     versionHmacKey,
     apiPublicBaseUrl,
     legacyPasswordCoexistence,
@@ -1390,6 +1420,9 @@ export function loadConfig(env: Env): Config {
     rateLimitIntegrationKeyReadPerUser,
     rateLimitCountriesAdminPerUser,
     rateLimitTrashAdminPerUser,
+    rateLimitBulkWritePerUser,
+    rateLimitComputedSortPerUser,
+    rateLimitHomePerUser,
     rateLimitActivationsAdminPerUser,
     rateLimitActivationsExportPerUser,
     publicApiDefaultRateLimitPerMinute,

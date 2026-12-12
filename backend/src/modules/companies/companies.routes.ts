@@ -1,8 +1,10 @@
 import { defineRoute } from '../../shared/http/routes.ts';
 import type { RouteDefinition } from '../../shared/http/routes.ts';
+import type { RateLimitRules } from '../../shared/security/rate-limit/rules.ts';
 import { idempotent } from '../../shared/http/idempotency.ts';
 import type { IdempotencyStore } from '../../shared/http/idempotency.ts';
 import { requireIfMatch } from '../../shared/http/if-match.ts';
+import { TRASH_BODY_LIMIT, idsBody } from '../trash/trash.schemas.ts';
 import { validateBody, validateParams, validateQuery } from '../../shared/validation/middleware.ts';
 import {
   COMPANIES_BODY_LIMIT,
@@ -29,9 +31,10 @@ import type { CompaniesController } from './companies.controller.ts';
  *
  * @param controller Handlers.
  * @param idempotency The record of the idempotency keys.
+ * @param rules Rate limit rules: the bulk move to the trash (`POST …/companies/trash`, 1 to 100 ids) counts against `trashAdminPerUser`, like the bulk operations of the trash.
  * @returns The route definitions to mount on `/v1`.
  */
-export function createCompaniesRoutes(controller: CompaniesController, idempotency: IdempotencyStore): RouteDefinition[] {
+export function createCompaniesRoutes(controller: CompaniesController, idempotency: IdempotencyStore, rules: Pick<RateLimitRules, 'trashAdminPerUser'>): RouteDefinition[] {
   const group = (permission: 'companies:read' | 'companies:create' | 'companies:update' | 'companies:trash' | 'companies:delete') => ({ kind: 'user' as const, permission, group: true });
   const one = '/groups/:groupId/companies/:companyId';
   const put = (segment: string, handler: CompaniesController['replace'][keyof CompaniesController['replace']], body: Parameters<typeof validateBody>[0]): RouteDefinition =>
@@ -65,6 +68,8 @@ export function createCompaniesRoutes(controller: CompaniesController, idempoten
     put('meal-voucher-issuers', controller.replace.mealVoucherIssuers, putMealVoucherIssuersBody),
     put('customer-app', controller.replace.customerApp, putCustomerAppBody),
     put('media', controller.replace.media, putMediaBody),
+    // Before the routes of one company: `trash` is not an id. Each id goes through the same permission, perimeter and state rules as the single route; the answer says what became of each.
+    defineRoute({ method: 'POST', path: '/groups/:groupId/companies/trash', auth: group('companies:trash'), rateLimit: [rules.trashAdminPerUser], bodyLimit: TRASH_BODY_LIMIT, middleware: [validateBody(idsBody)], handler: controller.trashMany }),
     defineRoute({ method: 'POST', path: `${one}/trash`, auth: group('companies:trash'), middleware: [validateParams(companyParams), requireIfMatch], handler: controller.trash }),
     defineRoute({ method: 'POST', path: `${one}/restore`, auth: group('companies:trash'), middleware: [validateParams(companyParams), requireIfMatch], handler: controller.restore }),
     defineRoute({ method: 'DELETE', path: one, auth: group('companies:delete'), middleware: [validateParams(companyParams), requireIfMatch], handler: controller.remove }),

@@ -15,6 +15,12 @@ form {
   gap: var(--space-3);
 }
 
+.import-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
 .note {
   margin: 0;
   color: var(--color-text-muted);

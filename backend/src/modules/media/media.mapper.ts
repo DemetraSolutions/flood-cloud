@@ -2,8 +2,9 @@ import { Double, ObjectId } from 'mongodb';
 import type { Document } from 'mongodb';
 import { numberOf } from '../companies/company.mapper.ts';
 import type { MediaLogo } from '../companies/company.types.ts';
+import { trashedAtOf } from '../../shared/trash/trash.ts';
 import { IMAGE_SIZE_NAMES } from './image.types.ts';
-import type { Image, ImageUrls } from './image.types.ts';
+import type { Image, ImageSize, ImageUrls } from './image.types.ts';
 
 const stringOr = (value: unknown, fallback: string): string => (typeof value === 'string' ? value : fallback);
 
@@ -54,8 +55,9 @@ export function imageUrls(filesHost: string | null, groupHex: string, basename: 
  * @param document The stored document (default read types).
  * @param filesHost The trusted files host of the group, or `null`.
  * @param groupHex The group id in hexadecimal.
+ * @param editable Whether the caller may manage the image (see {@link Image.editable}).
  */
-export function toImage(document: Document, filesHost: string | null, groupHex: string): Image {
+export function toImage(document: Document, filesHost: string | null, groupHex: string, editable: boolean): Image {
   const name = stringOr(document['name'], '');
   const inserted: unknown = document['insertDate'];
   return {
@@ -67,18 +69,47 @@ export function toImage(document: Document, filesHost: string | null, groupHex: 
     extension: stringOr(document['extension'], ''),
     mimetype: typeof document['mimetype'] === 'string' ? document['mimetype'] : null,
     createdAt: inserted instanceof Date && !Number.isNaN(inserted.getTime()) ? inserted.toISOString() : null,
+    trashed: document['trash'] === true,
+    trashedAt: document['trash'] === true ? trashedAtOf(document['trashDate']) : null,
+    editable,
     urls: imageUrls(filesHost, groupHex, document['basename']),
   };
 }
 
-/** A file name that is safe to put in a URL path without encoding: one segment, no separator, no `?`, `#` or `%`, no control character, not hidden. */
-const SIMPLE_BASENAME = /^(?!\.)[^/\\?#%\u0000-\u001f\u007f]{1,255}$/;
+/**
+ * A file name that is safe to put in a URL path without encoding and to name an object of the storage: one segment, no separator, no `?`, `#` or `%`, no control character (C0 and C1), no format character
+ * (bidirectional overrides, zero-width) and no line or paragraph separator, not hidden.
+ */
+const SIMPLE_BASENAME = /^(?!\.)[^/\\?#%\u0000-\u001f\u007f-\u009f\u2028\u2029\p{Cf}]{1,255}$/u;
 
 /** An extension: letters and digits. */
 const SIMPLE_EXTENSION = /^[A-Za-z0-9]{1,10}$/;
 
 /** A media type of an image. */
 const IMAGE_MIMETYPE = /^image\/[A-Za-z0-9][A-Za-z0-9.+-]{0,60}$/;
+
+/**
+ * The file name of a stored image when it can be trusted to name an object of the storage: a simple one (see `SIMPLE_BASENAME`), without `..`.
+ *
+ * @param basename The stored `basename`, of any type.
+ * @returns The name, or `null` when the document has none or it holds something that could make a path.
+ */
+export function safeBasename(basename: unknown): string | null {
+  return typeof basename === 'string' && SIMPLE_BASENAME.test(basename) && !basename.includes('..') ? basename : null;
+}
+
+/**
+ * The names of the five objects of an image in the bucket, `<groupHex>/media/image/<size>/<basename>`, built from the group of the verified access and the stored file name, never from the client. The
+ * directory is always {@link IMAGE_DIRNAME} (the stored `dirname` is never read) and the file name must be a simple one.
+ *
+ * @param groupHex The group id in hexadecimal (from a verified access).
+ * @param basename The stored `basename`, of any type.
+ * @returns The five names in the order of the sizes, or `null` when the file name cannot be trusted (no object is then named).
+ */
+export function objectNamesOf(groupHex: string, basename: unknown): string[] | null {
+  const safe = safeBasename(basename);
+  return safe === null ? null : IMAGE_SIZE_NAMES.map((size: ImageSize) => `${groupHex}${IMAGE_DIRNAME}/${size}/${safe}`);
+}
 
 /**
  * The descriptor of a stored image as a company logo holds it, in the domain form. The legacy lets any user change `basename`, `dirname` and `mimetype` of a `files`
@@ -90,13 +121,12 @@ const IMAGE_MIMETYPE = /^image\/[A-Za-z0-9][A-Za-z0-9.+-]{0,60}$/;
  * @returns The descriptor, or `null` when the document lacks what a logo needs or holds something that is not acceptable.
  */
 export function toLogoSource(document: Document): MediaLogo | null {
-  const { basename, extension, mimetype } = document as Record<string, unknown>;
+  const { extension, mimetype } = document as Record<string, unknown>;
+  const basename = safeBasename(document['basename']);
   const created = numberOf(document['filectime']);
   if (
     !(document['_id'] instanceof ObjectId) ||
-    typeof basename !== 'string' ||
-    !SIMPLE_BASENAME.test(basename) ||
-    basename.includes('..') ||
+    basename === null ||
     typeof extension !== 'string' ||
     !SIMPLE_EXTENSION.test(extension) ||
     typeof mimetype !== 'string' ||

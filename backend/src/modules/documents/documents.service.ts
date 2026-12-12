@@ -6,12 +6,13 @@ import { AppError } from '../../shared/http/errors.ts';
 import type { GroupAccess } from '../../shared/security/scope/group-access.ts';
 import type { AuthPrincipal } from '../../shared/security/scope/principal.ts';
 import { idOf, localizedOf } from '../sales/sales.mapper.ts';
-import { decodeSalesCursor, encodeSalesCursor } from '../sales/sales.cursor.ts';
+import { orderedParams, readOrdered } from '../../shared/http/ordered-list.ts';
 import { isNonFiscalSale, salesPerimeter } from '../sales/sales.filters.ts';
 import type { NonFiscalMode } from '../sales/sales.admin.service.ts';
 import type { SalesRepository } from '../sales/sales.repository.ts';
 import type { UsersRepository } from '../users/users.repository.ts';
-import { CSV_PROJECTION, csvLines, referencedIds } from './documents.csv.ts';
+import type { ExportRow } from '../../shared/export/export-table.ts';
+import { CSV_PROJECTION, exportRows, referencedIds } from './documents.csv.ts';
 import type { CsvNames } from './documents.csv.ts';
 import { HANDLED_TYPES, documentsFilter, isFiscalType } from './documents.filters.ts';
 import { either } from '../sales/sales.filters.ts';
@@ -21,6 +22,7 @@ import type { DocumentDetail, DocumentRow } from './documents.mapper.ts';
 import type { DocumentsQueue } from './documents.queue.ts';
 import type { DocumentsRepository } from './documents.repository.ts';
 import { documentActionsOf } from './documents.send.rules.ts';
+import { DOCUMENTS_INDEXED_SORT, DOCUMENTS_LIST } from './documents.list.ts';
 import { DOCUMENTS_DEFAULT_LIMIT, FISCAL_TYPES } from './documents.schemas.ts';
 import type { DocumentsCsvQuery, DocumentsQuery } from './documents.schemas.ts';
 import { buildInvoice, romeDay } from './documents.xml.ts';
@@ -75,10 +77,10 @@ export interface DocumentsArchive {
   readonly skipped: number;
 }
 
-/** An export that passed its checks: how many documents it has and the generator of its batches of lines, which reads the database as it is consumed. */
+/** An export that passed its checks: how many documents it has and the generator of its batches of rows, which reads the database as it is consumed. */
 export interface DocumentsExport {
   readonly total: number;
-  batches(): AsyncGenerator<string>;
+  batches(): AsyncGenerator<ExportRow[]>;
 }
 
 /** Business rules of the documents: a read only view of what the legacy and the sales module wrote. */
@@ -132,7 +134,7 @@ export interface DocumentsService {
    */
   archive(principal: AuthPrincipal, access: GroupAccess, ids: readonly string[]): Promise<DocumentsArchive>;
   /**
-   * The CSV export: the same documents in the same order, without pagination, a line for each document and one for each of its products.
+   * The CSV and XLSX export: the same documents in the same order, without pagination, a line for each document and one for each of its products.
    *
    * @param principal The authenticated caller.
    * @param access Verified access to the group.
@@ -251,17 +253,16 @@ export function createDocumentsService(deps: DocumentsDeps): DocumentsService {
 
   return {
     list: async (principal, access, query) => {
-      const limit = query.limit ?? DOCUMENTS_DEFAULT_LIMIT;
-      const after = query.cursor === undefined ? null : decodeSalesCursor(query.cursor);
+      const params = orderedParams(query, DOCUMENTS_LIST, DOCUMENTS_DEFAULT_LIMIT);
       void indexes.ensure(principal, access);
       const errorIds = await errorIdsOf(principal, access, query);
       // One more than asked is read, to know whether another page follows.
-      const documents = await repository.page(principal, access, documentsFilter(principal.scope, query, errorIds, after), limit + 1, ROW_PROJECTION);
-      const kept = documents.slice(0, limit);
+      const { items: kept, page } = await readOrdered(params, DOCUMENTS_LIST, DOCUMENTS_INDEXED_SORT, documentsFilter(principal.scope, query, errorIds, null), ROW_PROJECTION, {
+        find: (filter, sort, size) => repository.page(principal, access, filter, size, ROW_PROJECTION, sort),
+        aggregate: (pipeline) => repository.aggregate(principal, access, pipeline),
+      });
       const [names, withError] = await Promise.all([operators.operators(access, operatorIdsOf(kept)), isFiscalType(query.type) ? queue.withError(principal, access, kept.map((document) => document['_id'] as ObjectId)) : Promise.resolve(new Set<string>())]);
-      const final = kept[kept.length - 1];
-      const next = documents.length > limit ? encodeSalesCursor({ date: final!['date'] as Date, id: final!['_id'] as ObjectId }) : null;
-      return { items: kept.map((document) => documentRow(document, names, withError)), page: { limit, next } };
+      return { items: kept.map((document) => documentRow(document, names, withError)), page };
     },
 
     get: async (principal, access, id, nonFiscal) => (await load(principal, access, id, nonFiscal)).detail,
@@ -351,7 +352,7 @@ export function createDocumentsService(deps: DocumentsDeps): DocumentsService {
             const { places, categories } = referencedIds(kept);
             const [placeNames, operatorNames, categoryDocuments] = await Promise.all([repository.placeNames(principal, access, places), operators.operators(access, operatorIdsOf(kept)), repository.categoryNames(principal, access, categories)]);
             const csvNames: CsvNames = { places: placeNames, operators: operatorNames, categories: new Map([...categoryDocuments].flatMap(([id, category]) => { const name = localizedOf(category['name'], language); return name === null ? [] : [[id, name] as [string, string]]; })) };
-            yield csvLines(kept, csvNames, language);
+            yield exportRows(kept, csvNames, language);
             emitted += kept.length;
             const last = kept[kept.length - 1]!;
             if (documents.length <= size || emitted >= maxExportDocuments) {

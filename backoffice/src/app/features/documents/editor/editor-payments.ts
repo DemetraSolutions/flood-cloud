@@ -23,6 +23,7 @@ import { PreviewInvoice } from './editor.types';
   imports: [Button, FormField, Select, TextField, TPipe],
   templateUrl: './editor-payments.html',
   styleUrl: './editor-payments.css',
+  host: { '(input)': 'edited.emit()', '(change)': 'edited.emit()' },
 })
 export class EditorPayments {
   private readonly i18n = inject(I18nService);
@@ -39,6 +40,8 @@ export class EditorPayments {
   readonly currency = input.required<string>();
 
   readonly add = output<void>();
+  /** The user changed something in the payments (a field, a detail added or removed). */
+  readonly edited = output<void>();
   readonly remove = output<number>();
 
   protected readonly canAdd = computed(() => this.values().length < MAX_PAYMENTS);

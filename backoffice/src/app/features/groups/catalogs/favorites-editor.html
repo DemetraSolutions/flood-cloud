@@ -9,6 +9,31 @@
     (blurred)="favoritesForm.name().markAsTouched()"
   />
   <p class="note">{{ 'CATALOG.PRODUCT_FAVORITES.ORDER_HINT' | t }}</p>
+  <div class="import-actions">
+    <button
+      fc-button
+      variant="secondary"
+      [loading]="importing() === 'favorite'"
+      [disabled]="importing() !== null || full()"
+      (click)="importFlagged('favorite')"
+    >
+      {{ 'CATALOG.PRODUCT_FAVORITES.IMPORT.FAVORITE' | t }}
+    </button>
+    @if (handheld()) {
+      <button
+        fc-button
+        variant="secondary"
+        [loading]="importing() === 'favoriteHandheld'"
+        [disabled]="importing() !== null || full()"
+        (click)="importFlagged('favoriteHandheld')"
+      >
+        {{ 'CATALOG.PRODUCT_FAVORITES.IMPORT.HANDHELD' | t }}
+      </button>
+    }
+  </div>
+  @if (importSummary(); as summary) {
+    <p class="note" [attr.role]="summary.failed ? 'alert' : 'status'">{{ summary.text }}</p>
+  }
   <fc-reference-picker
     [formField]="favoritesForm.productIds"
     [label]="'CATALOG.PRODUCT_FAVORITES.FIELD.PRODUCTS' | t"

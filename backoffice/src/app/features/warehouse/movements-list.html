@@ -34,6 +34,10 @@
     (filtersChange)="onFilter($event)"
   />
 
+  @if (periodHint()) {
+    <p class="hint" role="note">{{ 'WAREHOUSE.MOVEMENTS.SORT_PERIOD_HINT' | t }}</p>
+  }
+
   @if (entries.error()) {
     <fc-error-state
       [title]="'WAREHOUSE.MOVEMENTS.LOAD_ERROR' | t"
@@ -42,16 +46,39 @@
       (retry)="refresh()"
     />
   } @else {
+    <fc-bulk-bar
+      [total]="selection.selectable().length"
+      [selected]="selection.selectedRows().length"
+      [allSelected]="selection.allSelected()"
+      (toggleAll)="selection.toggleAll($event)"
+    >
+      <button fc-button variant="danger" type="button" (click)="cancelSelected(cancelBulk)">
+        {{ 'WAREHOUSE.BULK.CANCEL.LABEL' | t }}
+      </button>
+    </fc-bulk-bar>
+
     <fc-data-table
       [caption]="'WAREHOUSE.MOVEMENTS.TITLE' | t"
       [columns]="columns()"
       [rows]="rows()"
       [rowKey]="rowKey"
       [rowHeader]="'date'"
+      [sort]="tableSort()"
       [loading]="entries.isLoading()"
+      (sortChange)="onSort($event)"
       [emptyTitle]="'WAREHOUSE.MOVEMENTS.EMPTY' | t"
       [emptyMessage]="'WAREHOUSE.MOVEMENTS.EMPTY_MESSAGE' | t"
     >
+      <ng-template fcCell="select" let-row>
+        @if (selection.selectable().includes(row)) {
+          <input
+            type="checkbox"
+            [checked]="selection.isSelected(row)"
+            [attr.aria-label]="selectLabel(row)"
+            (change)="toggleRow(row, $event)"
+          />
+        }
+      </ng-template>
       <ng-template fcCell="date" let-row>
         <a [routerLink]="detailRoute(row)" [attr.aria-label]="openLabel(row)">{{ dateText(row) }}</a>
       </ng-template>
@@ -85,3 +112,5 @@
     />
   }
 </section>
+
+<fc-bulk-action #cancelBulk [config]="bulkCancel()" (done)="refresh()" />

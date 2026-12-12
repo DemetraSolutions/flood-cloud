@@ -1,4 +1,4 @@
-import { candidatesRequest, deferredPeriod, isDeferredSource, pageSizeOf, validDeferredFilters } from './deferred-invoices-query';
+import { candidatesFileQuery, candidatesRequest, deferredPeriod, isDeferredSource, pageSizeOf, validDeferredFilters } from './deferred-invoices-query';
 
 const ID = '665f1c2e9b1d4a0012ab34a1';
 
@@ -54,6 +54,12 @@ describe('deferred invoices query', () => {
   it('asks for nothing while the period is wrong', () => {
     const period = deferredPeriod({ from: '2026-05-02', to: '2026-05-01' }, '2026-12-04');
     expect(candidatesRequest('receipts', {}, period, 20, undefined)).toBeNull();
+    expect(candidatesFileQuery('receipts', {}, period)).toBeNull();
+  });
+
+  it('asks for the files with the query of the list and without the page', () => {
+    const period = deferredPeriod({ from: '2026-11-01', to: '2026-11-30' }, '2026-12-04');
+    expect(candidatesFileQuery('deliveries', { companyId: ID }, period)).toEqual({ companyId: ID, source: 'deliveries', from: '2026-11-01', to: '2026-12-01' });
   });
 
   it('takes the page size offered or the default one', () => {

@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { ObjectId } from 'mongodb';
 import type { Document } from 'mongodb';
+import { actors } from '../helpers/users.ts';
+import { addUser, startBackoffice } from '../helpers/backoffice.ts';
 import { openTestDatabases } from '../helpers/mongo.ts';
 import type { TestDatabases } from '../helpers/mongo.ts';
 import { startPlacesWorld } from '../helpers/places.ts';
@@ -173,3 +175,79 @@ describe('brands', () => {
     assert.ok(!('image' in (await call(sa(), 'GET', one(created.body.data.id))).body.data));
   });
 });
+
+describe('brands: bulk deletion', () => {
+  const path = (index = 0) => `${base(index)}/delete`;
+  const brand = async (name: string) => new ObjectId((await create({ name: { it: name } })).body.data.id as string);
+
+  it('deletes each distinct brand through the single deletion, says what became of each in order, and records every one', async () => {
+    const [a, b, c, used, shared] = [await brand('A'), await brand('B'), await brand('C'), await brand('Usata'), await brand('Condivisa')];
+    await db.products.insertOne(legacyProduct({ brandId: used }));
+    await db.brands.updateOne({ _id: shared }, { $set: { placesAvailability: [] } });
+    const ghost = new ObjectId();
+    const mark = world.office.activity.entries.length;
+    const reply = await call(sa(), 'POST', path(), { ids: [hex(a), hex(ghost), hex(used), hex(a), hex(b)] });
+    assert.equal(reply.status, 200, JSON.stringify(reply.body));
+    assert.deepEqual(reply.body.data, {
+      results: [
+        { id: hex(a), outcome: 'deleted' },
+        { id: hex(ghost), outcome: 'skipped', issue: 'notFound' },
+        { id: hex(used), outcome: 'skipped', issue: 'referenced' },
+        { id: hex(b), outcome: 'deleted' },
+      ],
+    });
+    assert.equal(await db.brands.countDocuments({ _id: { $in: [a, b] } }), 0);
+    assert.equal(await db.brands.countDocuments({ _id: { $in: [c, used] } }), 2);
+    assert.deepEqual(log('productBrand.deleted', mark).map((entry) => entry.resource), [{ type: 'productBrand', id: hex(a) }, { type: 'productBrand', id: hex(b) }]);
+    // The company and place administrators delete only what the single deletion lets them: an entry that is for every place is refused, one of their place goes.
+    const mine = await db.brands.insertOne(legacyBrand({ name: { it: 'Mia' }, placesAvailability: [world.group(0).ownPlaceId] }));
+    const others = await db.brands.insertOne(legacyBrand({ name: { it: 'Altrove' }, placesAvailability: [world.group(0).otherPlaceId] }));
+    const answer = await call(pa(), 'POST', path(), { ids: [hex(shared), hex(others.insertedId), hex(mine.insertedId)] });
+    assert.deepEqual(answer.body.data.results, [
+      { id: hex(shared), outcome: 'skipped', issue: 'forbidden' },
+      { id: hex(others.insertedId), outcome: 'skipped', issue: 'notFound' },
+      { id: hex(mine.insertedId), outcome: 'deleted' },
+    ]);
+  });
+
+  it('keeps the groups apart, refuses what the single deletion refuses and validates the body', async () => {
+    const mine = await brand('Del gruppo 0');
+    await ctx.databases.common().collection('groups').updateOne({ _id: world.group(1).groupId }, { $set: { 'settings.cash': true } });
+    const foreign = await call(world.group(1).sa, 'POST', path(1), { ids: [hex(mine)] });
+    assert.deepEqual(foreign.body.data.results, [{ id: hex(mine), outcome: 'skipped', issue: 'notFound' }]);
+    assert.equal(await db.brands.countDocuments({ _id: mine }), 1);
+    assert.equal(failure(await call(world.group(1).sa, 'POST', path(0), { ids: [hex(mine)] })).status, 404);
+    assert.equal((await world.office.call('POST', path(), undefined, { ids: [hex(mine)] })).status, 401);
+    const reader = await addUser(ctx, world.office, { permissions: { status: true, products: { r: true, w: false } } });
+    assert.equal(failure(await call(reader.id, 'POST', path(), { ids: [hex(mine)] })).status, 403);
+    assert.equal(await db.brands.countDocuments({ _id: mine }), 1);
+    const ids = (count: number) => Array.from({ length: count }, () => hex(new ObjectId()));
+    assert.deepEqual(failure(await call(sa(), 'POST', path(), { ids: ids(21) })), issues(['ids', 'tooMany']));
+    assert.equal(failure(await call(sa(), 'POST', path(), { ids: [] })).status, 422);
+    assert.equal(failure(await call(sa(), 'POST', path(), { ids: ['nope'] })).status, 422);
+    assert.deepEqual(failure(await call(sa(), 'POST', path(), { ids: ids(1), force: true })).details, [{ field: 'force', issue: 'unknown' }]);
+    assert.equal(failure(await call(sa(), 'POST', path(), {})).status, 422);
+    assert.equal((await call(sa(), 'POST', path(), { ids: ids(20) })).body.data.results.length, 20);
+    // A brand is still read, changed and deleted one by one: `delete` is no entry id.
+    assert.equal(failure(await call(sa(), 'GET', one('delete'))).status, 422);
+  });
+
+  it('counts a call as one request of the rate limit of the definitive deletions', async () => {
+    const other = await openTestDatabases();
+    const limited = await startBackoffice(other, { env: { RATE_LIMIT_TRASH_ADMIN_PER_USER: '2' } });
+    try {
+      const as = actors(limited);
+      const target = `/groups/${hex(limited.cluster.groups[0]!.groupId)}/product-brands/delete`;
+      const ids = Array.from({ length: 20 }, () => hex(new ObjectId()));
+      const statuses: number[] = [];
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        statuses.push((await as.call(limited.cluster.psa, 'POST', target, { ids })).status);
+      }
+      assert.deepEqual(statuses, [200, 200, 429]);
+    } finally {
+      await limited.close();
+      await other.cleanup();
+    }
+  });
+});
+

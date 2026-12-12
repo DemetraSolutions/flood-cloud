@@ -79,7 +79,7 @@ Un campo che la cassa non ha scritto si mostra come un trattino (—). Nomi, cli
 ## Esportare il registro
 <!-- entries: rooms-log-export -->
 
-Il pulsante **Esporta CSV** scarica un file con le righe del periodo e dei filtri che stai guardando, **tutte**, non solo quelle della pagina. Durante il download il pulsante è disabilitato e la pagina avvisa quando il file è pronto o se qualcosa è andato storto.
+Il pulsante **Esporta** scarica un file con le righe del periodo e dei filtri che stai guardando, **tutte**, non solo quelle della pagina: scegli **CSV** oppure **Excel (XLSX)** dal menu (la stessa tabella, con il totale come numero nel file Excel). Durante il download il pulsante è disabilitato e la pagina avvisa quando il file è pronto o se qualcosa è andato storto.
 
 Il file ha le righe **dalla più vecchia alla più recente**, con le date in **UTC** (formato ISO 8601).
 

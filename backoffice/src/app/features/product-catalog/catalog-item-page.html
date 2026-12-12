@@ -144,7 +144,7 @@
           [label]="'PRODUCT_CATALOG.MEDIA.IMAGE' | t"
           [logo]="model().image"
           [groupId]="groupId()"
-          [canUpload]="!restricted()"
+         
           [disabled]="!canWrite()"
           (logoChange)="setImage($event)"
         />

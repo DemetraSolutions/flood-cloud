@@ -8,6 +8,7 @@ import { signIn } from '../../../testing/session';
 import { AppConfig } from '../../core/config/app-config';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { Profile } from '../../core/session/session.types';
+import { ToastService } from '../../shared/ui/toast/toast.service';
 import { ActivationsDetail } from './activations-detail';
 import { currentMonth, DetailLine, DetailResponse } from './activations.types';
 
@@ -37,11 +38,17 @@ function line(overrides: Partial<DetailLine> = {}): DetailLine {
     amountCents: 17500,
     projection12Cents: 30000,
     flags: ['unpricedPlan', 'expired'],
+    product: 'cloud',
     ...overrides,
   };
 }
 
-function detail(data: DetailLine[], next: string | null = null, anomalies = 0): DetailResponse {
+function detail(
+  data: DetailLine[],
+  next: string | null = null,
+  anomalies = 0,
+  flite = { accounts: 0, monthlyCents: 0, amountCents: 0 },
+): DetailResponse {
   return {
     data,
     page: { limit: 50, next },
@@ -51,6 +58,7 @@ function detail(data: DetailLine[], next: string | null = null, anomalies = 0): 
       amountCents: 35000,
       projection12Cents: 60000,
       anomalies,
+      flite,
     },
     from: '2026-05',
     to: '2026-06',
@@ -220,7 +228,13 @@ describe('ActivationsDetail', () => {
       const facts = [...first.querySelectorAll('.facts dd')].map((d) =>
         d.textContent?.trim().replace(NBSP, ' '),
       );
-      expect(facts.slice(1)).toEqual(['basic', '7', '175,00 €', '300,00 €']);
+      expect(facts.slice(1)).toEqual([
+        'basic',
+        '7',
+        '175,00 €',
+        '300,00 €',
+        'ACTIVATIONS.PRODUCT.CLOUD',
+      ]);
       expect(
         [...first.querySelectorAll('.flags fc-status-badge')].map((b) =>
           b.getAttribute('data-tone'),
@@ -235,6 +249,85 @@ describe('ActivationsDetail', () => {
       expect(second.querySelector('fc-fee-items tbody')?.textContent).toContain(
         'ACTIVATIONS.ITEM.UNPRICED',
       );
+    });
+
+    describe('fLite accounts', () => {
+      const account = (overrides: Partial<DetailLine> = {}) =>
+        line({
+          groupId: 'a1',
+          companyId: 'a1',
+          placeId: 'a1',
+          groupName: 'mario@example.com',
+          companyName: 'Azienda fLite',
+          placeName: 'Negozio fLite',
+          plan: null,
+          items: [{ key: 'fliteAccount', quantity: 1, unitCents: 1000, amountCents: 1000 }],
+          monthlyCents: 1000,
+          months: 7,
+          amountCents: 7000,
+          projection12Cents: 12000,
+          flags: ['fliteDisabled', 'fliteExpired'],
+          product: 'flite',
+          fliteAccount: { id: 'a1', email: 'mario@example.com' },
+          ...overrides,
+        });
+
+      it('shows the product, links the account and flags what to check', async () => {
+        const { root, flush } = await render('/activations?from=2026-05&to=2026-06', {
+          permissions: ['activations:read', 'dealers:read', 'flite:read'],
+        });
+        await flush(
+          detail([line(), account()], null, 0, { accounts: 1, monthlyCents: 1000, amountCents: 7000 }),
+        );
+        const cards = [...root.querySelectorAll('.place')];
+        const product = (card: Element) =>
+          card.querySelectorAll('.facts dd')[5].textContent?.trim();
+        expect(product(cards[0])).toBe('ACTIVATIONS.PRODUCT.CLOUD');
+        expect(product(cards[1])).toBe('ACTIVATIONS.PRODUCT.FLITE');
+        expect(cards[0].querySelector('.flags')?.textContent).not.toContain('PRODUCT');
+        const heading = cards[1].querySelector('h3')!;
+        expect([...heading.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual([
+          '/flite/a1',
+        ]);
+        expect(heading.textContent?.replace(/\s+/g, ' ')).toContain(
+          'mario@example.com › Azienda fLite › Negozio fLite',
+        );
+        expect(
+          [...cards[1].querySelectorAll('.flags fc-status-badge')].map((b) => [
+            b.textContent?.trim(),
+            b.getAttribute('data-tone'),
+          ]),
+        ).toEqual([
+          ['ACTIVATIONS.PRODUCT.FLITE', 'info'],
+          ['ACTIVATIONS.FLAG.FLITE_DISABLED', 'warning'],
+          ['ACTIVATIONS.FLAG.FLITE_EXPIRED', 'warning'],
+        ]);
+        expect(cards[1].querySelector('fc-fee-items tbody')?.textContent).toContain(
+          'PRICE_SERVICE.FLITE_ACCOUNT',
+        );
+        expect(root.querySelector('.totals')?.textContent?.replace(NBSP, ' ')).toContain(
+          'ACTIVATIONS.FLITE.VALUE {"count":1,"amount":"70,00 €"}',
+        );
+      });
+
+      it('shows the account without a link to who cannot open fLite, and falls back on the line id', async () => {
+        const { root, flush } = await render('/activations?from=2026-05&to=2026-06', {
+          role: 'D',
+          permissions: ['activations:read'],
+        });
+        await flush(detail([account()]));
+        expect(root.querySelector('h3 a')).toBeNull();
+        expect(root.querySelector('h3')?.textContent).toContain('mario@example.com');
+        expect(root.querySelector('.totals')?.textContent).not.toContain('FLITE');
+      });
+
+      it('links by the id of the line when the account is not given', async () => {
+        const { root, flush } = await render('/activations?from=2026-05&to=2026-06', {
+          permissions: ['activations:read', 'dealers:read', 'flite:read'],
+        });
+        await flush(detail([account({ fliteAccount: undefined, placeId: 'p9' })]));
+        expect(root.querySelector('h3 a')?.getAttribute('href')).toBe('/flite/p9');
+      });
     });
 
     it('shows no dealer and no links to a user who cannot open them', async () => {
@@ -449,7 +542,7 @@ describe('ActivationsDetail', () => {
     });
   });
 
-  describe('print and CSV', () => {
+  describe('print and export', () => {
     let created: Blob[];
     let clicked: HTMLAnchorElement[];
 
@@ -476,70 +569,82 @@ describe('ActivationsDetail', () => {
       expect(print).toHaveBeenCalledOnce();
     });
 
+    /** Opens the menu and chooses a format. */
+    async function exportAs(
+      ctx: { button: (text: string) => HTMLButtonElement; view: () => Promise<void> },
+      format: 'CSV' | 'XLSX',
+    ) {
+      ctx.button('SHARED.EXPORT.LABEL').click();
+      await ctx.view();
+      ctx.button(`SHARED.EXPORT.${format}`).click();
+      await ctx.view();
+    }
+    const toasts = () => TestBed.inject(ToastService).toasts().map((toast) => toast.message);
+
     it('downloads the lines of the period with the dealer, whatever the page', async () => {
-      const { flush, button, view, root } = await render(
+      const ctx = await render(
         `/activations?from=2026-05&to=2026-06&dealerId=${DEALER}&cursor=c1&limit=25`,
       );
-      await flush();
-      button('ACTIVATIONS.DOWNLOAD').click();
-      await view();
+      await ctx.flush();
+      await exportAs(ctx, 'CSV');
       const req = backend().expectOne((r) => r.url === CSV);
       expect(req.request.responseType).toBe('blob');
       expect(req.request.params.keys().sort()).toEqual(['dealerId', 'from', 'to']);
-      expect(root.querySelector('.download-status')?.textContent?.trim()).toBe(
-        'ACTIVATIONS.DOWNLOADING',
-      );
-      req.flush(new Blob(['a;b']));
-      await view();
+      expect(ctx.root.querySelector('[role="status"]')?.textContent?.trim()).toBe('SHARED.EXPORT.WORKING');
+      req.flush(new Blob(['a;b']), { headers: { 'Content-Disposition': 'attachment; filename="attivazioni-dettaglio_2026-05_2026-06.csv"' } });
+      await ctx.view();
       expect(created).toHaveLength(1);
       expect(clicked[0].download).toBe('attivazioni-dettaglio_2026-05_2026-06.csv');
-      expect(root.querySelector('.download-status')?.textContent?.trim()).toBe('');
     });
 
-    it('downloads the CSV with no start: no from, and the file name says so', async () => {
-      const { flush, button, view } = await render('/activations?to=2026-06');
-      await flush({ ...detail([line()]), from: null });
-      button('ACTIVATIONS.DOWNLOAD').click();
-      await view();
-      const req = backend().expectOne((r) => r.url === CSV);
+    it('downloads the Excel with no start: no from', async () => {
+      const ctx = await render('/activations?to=2026-06');
+      await ctx.flush({ ...detail([line()]), from: null });
+      await exportAs(ctx, 'XLSX');
+      const req = backend().expectOne((r) => r.url === `${API}/v1/activations/lines.xlsx`);
       expect(req.request.params.keys()).toEqual(['to']);
       req.flush(new Blob(['a;b']));
-      await view();
-      expect(clicked[0].download).toBe('attivazioni-dettaglio_inizio_2026-06.csv');
+      await ctx.view();
+      expect(clicked[0].download).toBe('attivazioni-dettaglio.xlsx');
+    });
+
+    it('has the export disabled while the period is wrong', async () => {
+      const ctx = await render();
+      await ctx.flush();
+      await ctx.type('ACTIVATIONS.DETAIL.FROM', '2026-12');
+      await ctx.type('ACTIVATIONS.DETAIL.TO', '2026-01');
+      expect(ctx.button('SHARED.EXPORT.LABEL').disabled).toBe(true);
     });
 
     it.each([
-      [409, 'CONFLICT', 'ACTIVATIONS.DETAIL.DOWNLOAD_ERROR.TOO_MANY_LINES'],
-      [429, 'RATE_LIMITED', 'ACTIVATIONS.DOWNLOAD_ERROR.TOO_MANY'],
-      [500, 'INTERNAL_ERROR', 'ACTIVATIONS.DOWNLOAD_ERROR.GENERIC'],
+      [409, 'CONFLICT', 'SHARED.EXPORT.TOO_MANY_ROWS'],
+      [429, 'RATE_LIMITED', 'SHARED.EXPORT.IN_PROGRESS'],
+      [500, 'INTERNAL_ERROR', 'ERRORS.API.INTERNAL_ERROR'],
     ])('maps a %i failure to its message', async (status, code, key) => {
-      const { flush, button, view, root } = await render();
-      await flush();
-      button('ACTIVATIONS.DOWNLOAD').click();
-      await view();
+      const ctx = await render();
+      await ctx.flush();
+      await exportAs(ctx, 'CSV');
       backend()
         .expectOne((r) => r.url === CSV)
         .flush(new Blob([JSON.stringify(errorBody(code))]), { status, statusText: code });
-      await view();
-      expect(root.querySelector('.download-status')?.textContent?.trim()).toBe(key);
+      await ctx.view();
+      expect(toasts()).toEqual([key]);
       expect(created).toHaveLength(0);
     });
 
     it('reports a failure to save as generic', async () => {
-      const { flush, button, view, root } = await render();
-      await flush();
+      const ctx = await render();
+      await ctx.flush();
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
       vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {
         throw new Error('blocked');
       });
-      button('ACTIVATIONS.DOWNLOAD').click();
-      await view();
+      await exportAs(ctx, 'CSV');
       backend()
         .expectOne((r) => r.url === CSV)
         .flush(new Blob(['x']));
-      await view();
-      expect(root.querySelector('.download-status')?.textContent?.trim()).toBe(
-        'ACTIVATIONS.DOWNLOAD_ERROR.GENERIC',
-      );
+      await ctx.view();
+      expect(toasts()).toEqual(['ERRORS.GENERIC.MESSAGE']);
     });
   });
 });

@@ -1,4 +1,3 @@
-import { getDebugNode } from '@angular/core';
 import { Role } from '../../../core/session/session.types';
 import { backend } from '../../../../testing/api';
 import { cleanUpPage, renderCatalogPage } from '../../../../testing/catalog-page';
@@ -66,20 +65,6 @@ describe('PrizeCataloguesPage', () => {
     await load([GIFTS]);
   });
 
-  it.each<[Role, boolean]>([
-    ['SA', true],
-    ['CA', false],
-    ['PA', false],
-  ])('lets a %s upload the image of a prize: %s', async (role, expected) => {
-    const { load, click, button, root } = await render(undefined, role);
-    await load([]);
-    await click(button('CATALOG.PRIZE_CATALOGUES.NEW'));
-    const editor = getDebugNode(root.querySelector('fc-prize-catalogue-editor')!) as unknown as {
-      componentInstance: { canUpload: () => boolean };
-    };
-    expect(editor.componentInstance.canUpload()).toBe(expected);
-  });
-
   it('closes the editor when the user gives up', async () => {
     const { load, click, button, view, dialogs } = await render();
     await load([]);
@@ -88,5 +73,35 @@ describe('PrizeCataloguesPage', () => {
     await click(dialogs()[0].querySelector('form .actions button'));
     expect(dialogs()[0].hasAttribute('open')).toBe(false);
     await view();
+  });
+});
+
+describe('PrizeCataloguesPage: duplicate', () => {
+  it('opens the creation form pre-filled and creates a new catalogue with new prizes', async () => {
+    const { load, click, byLabel, control, submit, url, view, toasts } = await render();
+    await load([GIFTS]);
+    await click(byLabel('CATALOG.DUPLICATE_LABEL', 'Gifts'));
+    expect((control('CATALOG.PRIZE_CATALOGUES.FIELD.NAME') as HTMLInputElement).value).toBe(
+      'Gifts CATALOG.COPY_SUFFIX',
+    );
+    await submit();
+    const request = backend().expectOne(url);
+    expect(request.request.method).toBe('POST');
+    expect(request.request.body).toMatchObject({
+      name: 'Gifts CATALOG.COPY_SUFFIX',
+      enabled: true,
+      prizes: [{ name: 'Mug' }],
+    });
+    expect(request.request.body.prizes[0]).not.toHaveProperty('id');
+    request.flush({ data: GIFTS }, { status: 201, statusText: 'Created' });
+    await view();
+    expect(toasts()).toEqual([['success', 'CATALOG.CREATED']]);
+    await load([GIFTS]);
+  });
+
+  it('is not offered to whoever cannot update fidelity', async () => {
+    const { load, byLabel } = await render(['fidelity:read']);
+    await load([GIFTS]);
+    expect(byLabel('CATALOG.DUPLICATE_LABEL', 'Gifts')).toBeNull();
   });
 });

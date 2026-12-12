@@ -34,7 +34,11 @@ Il codice è il piano memorizzato sui punti vendita (per esempio *basic*): usa l
 
 ## I servizi
 
-Nel riquadro **Servizi** c'è un prezzo mensile per ognuno di questi servizi: **Cassa aggiuntiva**, **Kiosk**, **API**, **Tabacchi**, **Widget prenotazioni**, **Flood Pay**, **Fatturazione elettronica Aruba**, **Prenota con Google** e **Bizerba**. Non si aggiungono né si tolgono: puoi solo cambiarne il prezzo.
+Nel riquadro **Servizi** c'è un prezzo mensile per ognuno di questi servizi: **Cassa aggiuntiva**, **Kiosk**, **API**, **Tabacchi**, **Widget prenotazioni**, **Flood Pay**, **Fatturazione elettronica Aruba**, **Prenota con Google**, **Bizerba** e **Account fLite**. Non si aggiungono né si tolgono: puoi solo cambiarne il prezzo.
+
+### Account fLite
+
+**Account fLite** è il canone **mensile di ogni account fLite** dei clienti di un rivenditore. Il valore predefinito è **10,00 €** al mese. Ogni account paga dal mese dopo la creazione fino a dicembre (canone × (12 − mese di creazione)) e dall'anno dopo rientra nella rata dei rinnovi; gli account demo non si fatturano. Come per gli altri servizi, un rivenditore può avere un prezzo diverso nei suoi **Prezzi personalizzati**.
 
 ## Se un altro utente ha modificato il listino
 

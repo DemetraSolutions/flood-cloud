@@ -561,7 +561,7 @@ describe('products: list', () => {
     const category = new ObjectId();
     const supplier = new ObjectId();
     const zeta = await seed({ name: { it: 'Zeta' }, code: 'Z-1', categories: [category], favorite: true, updateDate: new Date('2026-01-03T00:00:00Z'), barcode: [{ value: '111', qtSale: 1 }], suppliers: [{ id: supplier }] });
-    const alfa = await seed({ name: { en: 'Alfa (50%)' }, code: undefined, status: false, updateDate: new Date('2026-01-02T00:00:00Z'), type: 'exempt' });
+    const alfa = await seed({ name: { en: 'Alfa (50%)' }, code: undefined, status: false, favoriteHandheld: true, updateDate: new Date('2026-01-02T00:00:00Z'), type: 'exempt' });
     const beta = await seed({ name: { it: 'Beta' }, code: 'B-2', updateDate: new Date('2026-01-01T00:00:00Z'), type: undefined, placesAvailability: [placeEntry(own())] });
     const service = await seed({ name: { it: 'Taglio' }, type: 'service' });
     const sigaretta = await seed({ name: { it: 'Marlboro' }, type: 'tobaccos' });
@@ -593,6 +593,10 @@ describe('products: list', () => {
     assert.deepEqual(ids(await listed(`?placeId=${hex(other())}`)), [zeta, alfa].map(hex));
     assert.deepEqual(ids(await listed('?favorite=true')), [hex(zeta)]);
     assert.deepEqual(ids(await listed('?favorite=false')), [alfa, beta].map(hex));
+    assert.deepEqual(ids(await listed('?favoriteHandheld=true')), [hex(alfa)]);
+    assert.deepEqual(ids(await listed('?favoriteHandheld=false')), [zeta, beta].map(hex));
+    assert.deepEqual(ids(await listed(`?favoriteHandheld=true&placeId=${hex(other())}`)), [hex(alfa)]);
+    assert.equal(failure(await listed('?favoriteHandheld=1')).status, 422);
     assert.deepEqual(ids(await listed('?enabled=false')), [hex(alfa)]);
     assert.deepEqual(ids(await listed('?enabled=true')), [zeta, beta].map(hex));
     const first = await listed('?limit=2');
@@ -948,9 +952,11 @@ describe('products: images and bill of materials', () => {
       const kept = await patch(hex(nothing), { image: null, internalFileName: null, gallery: [] });
       assert.equal(kept.status, 200);
     }
-    // A place administrator has no image of the library; a group without media accepts none (see the functions test).
+    // A place administrator chooses the shared images and the ones of his company, not those of another; a group without media accepts none (see the functions test).
     const own1 = await seed({ placesAvailability: [placeEntry(own())] });
-    assert.deepEqual(failure(await patch(hex(own1), { image: { imageId: hex(first) } }, pa())).details, [{ field: 'image', issue: 'incorrect' }]);
+    const ofOther = await seedImage(db, gid(), { companyId: fixtureId('company', 2) });
+    assert.deepEqual(failure(await patch(hex(own1), { image: { imageId: hex(ofOther) } }, pa())).details, [{ field: 'image', issue: 'incorrect' }]);
+    okay(await patch(hex(own1), { image: { imageId: hex(first) } }, pa()));
     const companyImage = await seedImage(db, gid(), { companyId: fixtureId('company', 1) });
     okay(await patch(hex(own1), { image: { imageId: hex(companyImage) } }, ca()));
   });

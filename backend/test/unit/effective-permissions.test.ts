@@ -17,7 +17,7 @@ describe('effectivePermissions (D-06)', () => {
       [
         'groups:read', 'groups:update',
         'users:read',
-        'companies:create', 'companies:update', 'companies:trash', 'companies:delete',
+        'companies:create', 'companies:update', 'companies:trash', 'companies:delete', 'media:delete',
         'places:read', 'tableStates:read', 'integrationOrders:read', 'tableReservations:read',
         'activityLog:read', 'roomsLog:read',
         ...SESSIONS,
@@ -64,9 +64,10 @@ describe('effectivePermissions (D-06)', () => {
     }
   });
 
-  it('keeps the modules as data it does not turn into permissions', () => {
+  it('keeps the modules as data it does not turn into permissions (settings), and turns the calendar into its two permissions', () => {
     const result = effectivePermissions('SA', { settings: { r: true, w: true }, calendar: { r: true, w: true }, documents: { w: true } });
-    assert.deepEqual(sorted(result.permissions), [...SESSIONS, 'documents:write', 'sales:delete', 'sales:write'].sort());
+    assert.deepEqual(sorted(result.permissions), [...SESSIONS, 'calendar:read', 'calendar:write', 'documents:write', 'sales:delete', 'sales:write'].sort());
+    assert.equal(effectivePermissions('SA', { settings: { r: true, w: true } }).permissions.has('calendar:read'), false);
   });
 
   it('turns the read flag of the stats module into the read of the statistics, within the ceiling of the role, and its write flag into nothing', () => {

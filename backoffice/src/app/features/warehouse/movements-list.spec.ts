@@ -3,6 +3,18 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter, Route, Router, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { API, backend, errorBody, provideApiTesting, settle } from '../../../testing/api';
+import {
+  dialogButton,
+  dialogText,
+  manyIds,
+  pageButton,
+  rowBoxes,
+  selectAllBox,
+  selectedText,
+  setChecked,
+  toastMessages,
+} from '../../../testing/bulk-page';
+import { emulateNativeDialog } from '../../../testing/dialog';
 import { fakeFeatureFlags } from '../../../testing/groups';
 import { signIn } from '../../../testing/session';
 import { fakeMovementRow, fakeSetup } from '../../../testing/warehouse';
@@ -44,6 +56,7 @@ interface Options {
 }
 
 async function render(url = '', options: Options = {}) {
+  emulateNativeDialog();
   TestBed.configureTestingModule({
     providers: [
       ...provideApiTesting(),
@@ -151,7 +164,7 @@ describe('MovementsList', () => {
       await view();
       const request = listRead();
       expect(request.request.method).toBe('GET');
-      expect(params(request)).toEqual({ dateFrom: instant('2026-11-21'), dateTo: instant('2026-12-05'), limit: '25' });
+      expect(params(request)).toEqual({ dateFrom: instant('2026-11-21'), dateTo: instant('2026-12-05'), limit: '25', sort: '-date' });
       request.flush(page([]));
     });
 
@@ -173,6 +186,7 @@ describe('MovementsList', () => {
         productId: PRODUCT,
         origin: 'manual',
         limit: '50',
+        sort: '-date',
         cursor: 'c1',
       });
       request.flush(page([]));
@@ -182,7 +196,7 @@ describe('MovementsList', () => {
       const { view, listRead, params } = await render('?type=ZZ&origin=nope&companyId=x&limit=7');
       await view();
       const request = listRead();
-      expect(params(request)).toEqual({ dateFrom: instant('2026-11-21'), dateTo: instant('2026-12-05'), limit: '25' });
+      expect(params(request)).toEqual({ dateFrom: instant('2026-11-21'), dateTo: instant('2026-12-05'), limit: '25', sort: '-date' });
       request.flush(page([]));
     });
 
@@ -206,6 +220,7 @@ describe('MovementsList', () => {
         'WAREHOUSE.COLUMN.PLACE',
         'WAREHOUSE.COLUMN.STORAGE',
         'WAREHOUSE.COLUMN.DOCUMENT',
+        'WAREHOUSE.COLUMN.DOCUMENT_DATE',
         'WAREHOUSE.COLUMN.SUPPLIER',
         'WAREHOUSE.COLUMN.ORIGIN',
         'WAREHOUSE.COLUMN.STATUS',
@@ -219,6 +234,7 @@ describe('MovementsList', () => {
       expect(row.textContent).toContain('WAREHOUSE.TYPE.L');
       expect(row.textContent).toContain('WAREHOUSE.ORIGIN.MANUAL');
       expect(row.textContent).toContain('DDT 123');
+      expect(row.textContent).not.toContain('DDT 123 ·');
       expect(row.textContent).toContain('Fornitore Uno');
       expect(row.querySelectorAll('.badges fc-status-badge')).toHaveLength(0);
     });
@@ -427,6 +443,226 @@ describe('MovementsList', () => {
     });
   });
 
+  describe('bulk cancellation', () => {
+    const WRITE = [...READ, 'warehouse:write'];
+    const CANCEL = `${LIST}/cancellation`;
+    const row = (index: number, overrides: Partial<MovementRow> = {}) =>
+      fakeMovementRow({ id: `665f1c2e9b1d4a0012ab35${String(index).padStart(2, '0')}`, ...overrides });
+    const MANUAL = row(1);
+    const SECOND = row(2, { rule: { id: 'unload', name: 'Scarico', type: 'unload', quantity: '-' } });
+    const CANCELED = row(3, { canceled: true });
+    const REVERSAL = row(4, { reversalOf: MANUAL.id });
+    const FROM_SALE = row(5, { origin: { kind: 'sale', saleId: '665f1c2e9b1d4a0012ab3801', documentId: null } });
+    const ALL = [MANUAL, SECOND, CANCELED, REVERSAL, FROM_SALE];
+
+    it('offers a box only on the manual movements that are not canceled or reversals', async () => {
+      const { answer, root, rowsOf, view } = await render('', { permissions: WRITE });
+      await answer(ALL);
+      expect(rowBoxes(root)).toHaveLength(2);
+      expect(rowsOf().map((r) => r.querySelector('input[type="checkbox"]') !== null)).toEqual([true, true, false, false, false]);
+      expect(rowBoxes(root)[0].getAttribute('aria-label')).toContain('WAREHOUSE.MOVEMENTS.SELECT_ROW');
+      expect(selectedText(root)).toBeUndefined();
+      expect(pageButton(root, 'WAREHOUSE.BULK.CANCEL.LABEL')).toBeUndefined();
+      setChecked(rowBoxes(root)[1]);
+      await view();
+      expect(selectedText(root)).toBe('BULK.SELECTED {"count":1}');
+      expect(pageButton(root, 'WAREHOUSE.BULK.CANCEL.LABEL')).toBeDefined();
+      setChecked(rowBoxes(root)[1], false);
+      await view();
+      expect(selectedText(root)).toBeUndefined();
+      setChecked(selectAllBox(root)!);
+      await view();
+      expect(rowBoxes(root).map((box) => box.checked)).toEqual([true, true]);
+      expect(selectedText(root)).toBe('BULK.SELECTED {"count":2}');
+      setChecked(selectAllBox(root)!, false);
+      await view();
+      expect(rowBoxes(root).map((box) => box.checked)).toEqual([false, false]);
+    });
+
+    it('offers no selection without the permission to write', async () => {
+      const { answer, root } = await render('', { permissions: READ });
+      await answer(ALL);
+      expect(rowBoxes(root)).toHaveLength(0);
+      expect(selectAllBox(root)).toBeNull();
+      expect([...root.querySelectorAll('thead th')].map((th) => th.textContent?.trim())).not.toContain('WAREHOUSE.COLUMN.SELECT');
+    });
+
+    it('offers no selection when no movement can be canceled', async () => {
+      const { answer, root } = await render('', { permissions: WRITE });
+      await answer([CANCELED, REVERSAL, FROM_SALE]);
+      expect(rowBoxes(root)).toHaveLength(0);
+      expect(selectAllBox(root)).toBeNull();
+    });
+
+    it('confirms, cancels the selected movements, tells what it skipped and reads the list again', async () => {
+      const { answer, root, view, listRead } = await render('', { permissions: WRITE });
+      await answer(ALL);
+      setChecked(selectAllBox(root)!);
+      await view();
+      pageButton(root, 'WAREHOUSE.BULK.CANCEL.LABEL')!.click();
+      await view();
+      expect(dialogText(root)).toContain('WAREHOUSE.BULK.CANCEL.CONFIRM {"count":2}');
+      expect(dialogText(root)).toContain('WAREHOUSE.BULK.CANCEL.NOTE');
+      dialogButton(root, 'WAREHOUSE.BULK.CANCEL.LABEL')!.click();
+      await settle();
+      const post = backend().expectOne(CANCEL);
+      expect(post.request.method).toBe('POST');
+      expect(post.request.body).toEqual({ ids: [MANUAL.id, SECOND.id] });
+      post.flush({
+        data: {
+          results: [
+            { id: MANUAL.id, outcome: 'canceled' },
+            { id: SECOND.id, outcome: 'skipped', issue: 'impossible' },
+          ],
+        },
+      });
+      await view();
+      const summary = dialogText(root);
+      expect(summary).toContain('BULK.SUMMARY.SKIPPED {"count":1}');
+      expect(summary).toContain('BULK.ISSUE.IMPOSSIBLE');
+      expect(summary).toContain(' · ');
+      listRead().flush(page([SECOND, CANCELED]));
+      await view();
+      expect(selectedText(root)).toBeUndefined();
+      expect(rowBoxes(root).map((box) => box.checked)).toEqual([false]);
+    });
+
+    it.each([
+      ['notManual', 'BULK.ISSUE.NOT_MANUAL'],
+      ['alreadyCanceled', 'BULK.ISSUE.ALREADY_CANCELED'],
+    ])('names the movements skipped as %s', async (issue, text) => {
+      const { answer, root, view } = await render('', { permissions: WRITE });
+      await answer([MANUAL]);
+      setChecked(rowBoxes(root)[0]);
+      await view();
+      pageButton(root, 'WAREHOUSE.BULK.CANCEL.LABEL')!.click();
+      await view();
+      dialogButton(root, 'WAREHOUSE.BULK.CANCEL.LABEL')!.click();
+      await settle();
+      backend().expectOne(CANCEL).flush({ data: { results: [{ id: MANUAL.id, outcome: 'skipped', issue }] } });
+      await view();
+      expect(dialogText(root)).toContain(text);
+      // Nothing was canceled: the list is not read again.
+      backend().expectNone((r) => r.url === LIST);
+    });
+
+    it('shows a toast when everything was canceled, in blocks of 20 movements', async () => {
+      const ids = manyIds(21);
+      const many = ids.map((id, index) => row(index, { id }));
+      const { answer, root, view, listRead } = await render('', { permissions: WRITE });
+      await answer(many);
+      setChecked(selectAllBox(root)!);
+      await view();
+      pageButton(root, 'WAREHOUSE.BULK.CANCEL.LABEL')!.click();
+      await view();
+      expect(dialogText(root)).toContain('BULK.BLOCKS {"count":21,"blocks":2,"limit":20}');
+      dialogButton(root, 'WAREHOUSE.BULK.CANCEL.LABEL')!.click();
+      await settle();
+      const first = backend().expectOne(CANCEL);
+      expect(first.request.body.ids).toEqual(ids.slice(0, 20));
+      first.flush({ data: { results: ids.slice(0, 20).map((id) => ({ id, outcome: 'canceled' })) } });
+      await settle();
+      const second = backend().expectOne(CANCEL);
+      expect(second.request.body.ids).toEqual(ids.slice(20));
+      second.flush({ data: { results: [{ id: ids[20], outcome: 'canceled' }] } });
+      await view();
+      expect(toastMessages()).toEqual(['WAREHOUSE.BULK.CANCEL.DONE {"count":21}']);
+      listRead().flush(page([]));
+      await view();
+    });
+  });
+
+  describe('sorting', () => {
+    it('asks for the order of the URL when the backend has it', async () => {
+      const first = await render('?sort=-lineCount');
+      await first.view();
+      const request = first.listRead();
+      expect(first.params(request)['sort']).toBe('-lineCount');
+      request.flush(page([]));
+    });
+
+    it('ignores an order the backend does not have', async () => {
+      const ctx = await render('?sort=origin');
+      await ctx.view();
+      const request = ctx.listRead();
+      expect(ctx.params(request)['sort']).toBe('-date');
+      request.flush(page([]));
+    });
+
+    it('sorts by a column, reverses on the second click and starts again from the first page', async () => {
+      const { answer, root, router, view, listRead } = await render('?cursor=c1');
+      await answer([fakeMovementRow()], 'c2');
+      const header = (text: string) => [...root.querySelectorAll<HTMLButtonElement>('th button.sort')].find((b) => b.textContent?.includes(text))!;
+      expect(root.querySelector('th[aria-sort=descending]')?.textContent).toContain('WAREHOUSE.COLUMN.DATE');
+      header('WAREHOUSE.COLUMN.LINES').click();
+      await view();
+      expect(router.url).toContain('sort=lineCount');
+      expect(router.url).not.toContain('cursor');
+      const asc = listRead();
+      expect(asc.request.params.get('sort')).toBe('lineCount');
+      expect(asc.request.params.has('cursor')).toBe(false);
+      asc.flush(page([fakeMovementRow()]));
+      await view();
+      header('WAREHOUSE.COLUMN.LINES').click();
+      await view();
+      expect(router.url).toContain('sort=-lineCount');
+      listRead().flush(page([fakeMovementRow()]));
+      await view();
+      header('WAREHOUSE.COLUMN.DOCUMENT_DATE').click();
+      await view();
+      expect(router.url).toContain('sort=documentDate');
+      listRead().flush(page([fakeMovementRow()]));
+      await view();
+      header('WAREHOUSE.COLUMN.DOCUMENT').click();
+      await view();
+      expect(router.url).toContain('sort=documentNumber');
+      listRead().flush(page([fakeMovementRow()]));
+      await view();
+    });
+
+    it('does not suggest a period while it is bounded or the order is the date', async () => {
+      const { answer, root } = await render('?sort=lineCount');
+      await answer([fakeMovementRow()]);
+      expect(root.querySelector('.hint[role=note]')).toBeNull();
+    });
+
+    it('suggests to set the period when another order than the date has no period', async () => {
+      const INVENTORY = fakeSession().id;
+      const { view, root, listRead } = await render(`?inventoryId=${INVENTORY}&sort=documentNumber`);
+      await view();
+      listRead().flush(page([fakeMovementRow()]));
+      backend().expectOne(`${BASE}/warehouse/inventories/${INVENTORY}`).flush({ data: fakeSession() });
+      await view();
+      expect(root.querySelector('.hint[role=note]')?.textContent).toContain('WAREHOUSE.MOVEMENTS.SORT_PERIOD_HINT');
+    });
+
+    it('does not suggest it for the date, even with no period', async () => {
+      const INVENTORY = fakeSession().id;
+      const { view, root, listRead } = await render(`?inventoryId=${INVENTORY}`);
+      await view();
+      listRead().flush(page([fakeMovementRow()]));
+      backend().expectOne(`${BASE}/warehouse/inventories/${INVENTORY}`).flush({ data: fakeSession() });
+      await view();
+      expect(root.querySelector('.hint[role=note]')).toBeNull();
+    });
+
+    it('asks to narrow the filters or sort by date when the sort selects too many elements', async () => {
+      const { view, root, listRead } = await render();
+      await view();
+      listRead().flush(errorBody('VALIDATION_ERROR', [{ field: 'sort', issue: 'tooMany' }]), { status: 422, statusText: 'x' });
+      await view();
+      expect(root.querySelector('fc-error-state')?.textContent).toContain('ERRORS.SORT_TOO_MANY');
+    });
+
+    it('says to shorten the period when the server is too slow', async () => {
+      const { view, root, listRead } = await render('?sort=lineCount');
+      await view();
+      listRead().flush(errorBody('SERVICE_UNAVAILABLE'), { status: 503, statusText: 'x' });
+      await view();
+      expect(root.querySelector('fc-error-state')?.textContent).toContain('WAREHOUSE.MOVEMENTS.TOO_SLOW');
+    });
+  });
+
   describe('the movements of an inventory', () => {
     const INVENTORY = fakeSession().id;
     const DETAIL = `${BASE}/warehouse/inventories/${INVENTORY}`;
@@ -435,7 +671,7 @@ describe('MovementsList', () => {
       const { view, listRead, params, root } = await render(`?inventoryId=${INVENTORY}`);
       await view();
       const request = listRead();
-      expect(params(request)).toEqual({ inventoryId: INVENTORY, limit: '25' });
+      expect(params(request)).toEqual({ inventoryId: INVENTORY, limit: '25', sort: '-date' });
       request.flush(page([fakeMovementRow()]));
       backend().expectOne(DETAIL).flush({ data: fakeSession({ name: 'Inventario di dicembre' }) });
       await view();

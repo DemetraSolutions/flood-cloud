@@ -1,0 +1,7 @@
+p {
+  margin: 0;
+}
+
+.failure {
+  color: var(--color-danger);
+}

@@ -64,7 +64,7 @@ describe('the document of a contact', () => {
     assert.equal(contactVersion(document, key), contactVersion({ ...document, account: { ...(document['account'] as Document), password: 'changed', tokens: [] }, legacyExtra: 1, cGroup: 2 }, key));
     assert.equal(contactVersion(document, key).length, 43);
     assert.deepEqual(contactComparable(document)['fidelityCards'], ['CARD-1']);
-    assert.deepEqual(Object.keys(blankContact({ id: new ObjectId(), now: new Date() })).includes('account'), false);
+    assert.deepEqual(blankContact({ id: new ObjectId(), now: new Date() })['account'], { email: null, telephone: null, password: null });
   });
 
   it('shows a legacy contact without anything the backend does not own', () => {
@@ -113,7 +113,7 @@ describe('the repositories on a real database', () => {
   const principal = principalOf('SA', { groupId });
   let access: GroupAccess;
   const contacts = () => ctx.databases.group(groupId, 'cluster0').collection('contacts');
-  const change = (overrides: Partial<ContactChange> = {}): ContactChange => ({ set: {}, unset: {}, containers: [], updateDate: new Date('2025-01-01T00:00:00Z'), readValues: {}, added: [], removed: [], ...overrides });
+  const change = (overrides: Partial<ContactChange> = {}): ContactChange => ({ set: {}, containers: [], updateDate: new Date('2025-01-01T00:00:00Z'), readValues: {}, added: [], removed: [], ...overrides });
 
   before(async () => {
     ctx = await openTestDatabases();
@@ -130,7 +130,7 @@ describe('the repositories on a real database', () => {
     for (const set of [{ cGroup: 1 }, { fidelities: [] }, { 'fidelities.0.points': 1 }, { account: { email: 'x' } }, { 'account.password': 'x' }, { associatedCompany: 1 }]) {
       await assert.rejects(repository.update(principal, access, id, change({ set }), undefined), /not an owned field/, JSON.stringify(set));
     }
-    await assert.rejects(repository.update(principal, access, id, change({ unset: { tokens: '' } }), undefined), /not an owned field/);
+    await assert.rejects(repository.update(principal, access, id, change({ set: { tokens: '' } }), undefined), /not an owned field/);
     // A container is accepted as a whole only when the write names it.
     assert.equal(await repository.update(principal, access, id, change({ set: { account: { email: 'a@x.test' } }, containers: ['account'] }), LEGACY_DATE_OF(await contacts().findOne({ _id: id }))), 'conflict');
   });
@@ -172,11 +172,11 @@ describe('the repositories on a real database', () => {
         },
       }),
     );
-    const outcome = await sale.update(principal, access, id, change({ set: { city: 'Roma', 'fattura_elettronica.pec': '$literal@x.test' }, unset: { note: '' }, readValues: { city: 'Milano' }, removed: ['OLD'], added: ['NEW'] }), date);
+    const outcome = await sale.update(principal, access, id, change({ set: { city: 'Roma', 'fattura_elettronica.pec': '$literal@x.test' }, readValues: { city: 'Milano' }, removed: ['OLD'], added: ['NEW'] }), date);
     assert.equal(outcome, 'updated');
     const after = (await contacts().findOne({ _id: id }))!;
     assert.deepEqual(after['fidelities'], [{ code: ' KEEP ', points: 14 }, 'x', { code: 'NEW', points: 0 }]);
-    assert.deepEqual([after['city'], (after['fattura_elettronica'] as Document)['pec'], 'note' in after], ['Roma', '$literal@x.test', false]);
+    assert.deepEqual([after['city'], (after['fattura_elettronica'] as Document)['pec']], ['Roma', '$literal@x.test']);
     const repository = createContactsRepository(ctx.databases);
     assert.equal(await repository.update(principal, access, id, change({ set: { city: 'Altra' } }), date), 'conflict');
     // The guard on the container: a container that became an object is not replaced.

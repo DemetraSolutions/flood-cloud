@@ -140,6 +140,9 @@ export function fakeImage(overrides: Partial<MediaImage> = {}): MediaImage {
     extension: 'png',
     mimetype: 'image/png',
     createdAt: '2026-11-13T10:00:00.123Z',
+    trashed: false,
+    trashedAt: null,
+    editable: true,
     urls: {
       xs: 'https://files.test/xs/logo.png',
       s: 'https://files.test/s/logo.png',

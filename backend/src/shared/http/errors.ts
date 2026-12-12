@@ -32,6 +32,8 @@ export const ERROR_STATUS = {
   /** An external provider failed (unreachable, timed out, rate limited us or answered in an unexpected form); the response says nothing of why. */
   PROVIDER_ERROR: 502,
   SERVICE_UNAVAILABLE: 503,
+  /** The pepper of the fLite password hashes is not configured on this server: an fLite account cannot be created and its password cannot be changed (everything else of the fLite accounts works). */
+  FLITE_PASSWORD_UNAVAILABLE: 503,
   /** The statistics service is not configured, or the data of the group are not reachable by it right now. */
   STATS_UNAVAILABLE: 503,
   /** The query is too heavy for the statistics service: ask for a shorter period or fewer places. */
@@ -75,6 +77,7 @@ export const DEFAULT_MESSAGES: Readonly<Record<ErrorCode, string>> = {
   INTERNAL_ERROR: 'Internal server error',
   PROVIDER_ERROR: 'The provider could not complete the request',
   SERVICE_UNAVAILABLE: 'Service unavailable',
+  FLITE_PASSWORD_UNAVAILABLE: 'The password of an fLite account cannot be set on this server',
   STATS_UNAVAILABLE: 'The statistics are not available',
   STATS_TOO_HEAVY: 'The request is too heavy: reduce the period or the number of places',
   BUSY: 'The service is busy, retry shortly',
@@ -85,6 +88,8 @@ export const DEFAULT_MESSAGES: Readonly<Record<ErrorCode, string>> = {
 export interface ErrorDetail {
   readonly field: string;
   readonly issue: string;
+  /** What the detail is about, for the few errors that say it (a `referenced` conflict names the card that still uses the item): short texts, never personal data, `null` where there is none. */
+  readonly meta?: Readonly<Record<string, string | null>>;
 }
 
 /** Optional parts of an {@link AppError}. */

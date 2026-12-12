@@ -17,11 +17,15 @@ import type { Bucket, EngineLimits } from './activations.engine.ts';
 import { decodeDetailCursor, decodeStatementCursor, encodeDetailCursor, encodeStatementCursor } from './activations.cursor.ts';
 import { NO_ACTIVATIONS, NO_DEALER_NAME, NO_RENEWALS, compareDetailKeys, compareKeys, detailKeyOf, keyOf, sortDetail, sortLines, toDealerView, toLineView, toRowView, totalsOf } from './activations.mapper.ts';
 import type { DealerView, DetailEntry, DetailLineView, LineView, RowView, TotalsView } from './activations.mapper.ts';
-import { isFuture, monthOf, monthStart, parseMonth, periodOf, previousMonth, yearPeriodOf } from './activations.period.ts';
+import { MAX_YEAR, isFuture, monthOf, monthStart, parseMonth, periodOf, previousMonth, yearPeriodOf } from './activations.period.ts';
 import type { YearMonth } from './activations.period.ts';
 import type { ActivationsRepository, DealerTarget, GroupFacts } from './activations.repository.ts';
-import type { DetailCsvQuery, DetailQuery, MonthParams, StatementCsvQuery, StatementQuery, SummaryQuery, YearParams } from './activations.schemas.ts';
+import type { DetailCsvQuery, DetailQuery, MonthParams, StatementCsvQuery, StatementQuery, StatsQuery, SummaryQuery, YearParams } from './activations.schemas.ts';
 import { STATEMENT_DEFAULT_LIMIT } from './activations.schemas.ts';
+import { createOverviewAccumulator } from './activations.overview.ts';
+import type { ActivationOverview } from './activations.overview.ts';
+import { createStatsAccumulator, trendMonths } from './activations.stats.ts';
+import type { ActivationStats } from './activations.stats.ts';
 import type { ActivationTotals, Closure, DealerRef, Line, RenewalTotals, Section } from './activations.types.ts';
 
 /** Most groups, dealers and closure documents one read holds; more is a data problem and an error. */
@@ -102,6 +106,24 @@ export interface ActivationsService {
    * @throws {AppError} `FORBIDDEN` when a dealer asks for another dealer or for `none`; `NOT_FOUND` for a dealer that does not exist; `SERVICE_UNAVAILABLE` on a read that exceeds its time limit.
    */
   summary(principal: AuthPrincipal, query: SummaryQuery): Promise<SummaryResult>;
+  /**
+   * The statistics of the whole park of the perimeter (every place that counts, whenever activated), live, with the prices of the billing: the totals, the users, the devices, the places by plan, the fee items, the
+   * integrations, the revenue and its split, the trend of the last 24 months of activations, the ranking of the dealers and the anomalies. It reads the copies of the common database only, never a group database.
+   *
+   * @param principal The authenticated caller (the route requires `activations:read`).
+   * @param query Validated query.
+   * @throws {AppError} `FORBIDDEN`, `NOT_FOUND` as {@link summary}; `SERVICE_UNAVAILABLE` on a read that exceeds its time limit.
+   */
+  stats(principal: AuthPrincipal, query: StatsQuery): Promise<ActivationStats>;
+  /**
+   * The overview of the home page: the activations (places and fLite accounts) of this month, of this year and of the same spans of the previous month and year, by day and by month, the plans of the year, the ranking of the dealers
+   * and the latest five. Same perimeter, rules and prices as {@link stats}; the window is January of the previous year to now (Rome), and an activation dated after now is not counted. One pass of the engine, counters only.
+   *
+   * @param principal The authenticated caller (the route requires `activations:read`).
+   * @param query Validated query (the same as the statistics').
+   * @throws {AppError} `FORBIDDEN`, `NOT_FOUND` as {@link summary}; `SERVICE_UNAVAILABLE` on a read that exceeds its time limit.
+   */
+  overview(principal: AuthPrincipal, query: StatsQuery): Promise<ActivationOverview>;
   /**
    * One section of the statement of a dealer for an invoice month, a page of lines.
    *
@@ -237,24 +259,22 @@ export function createActivationsService(deps: ActivationsServiceDeps): Activati
     const groupList = await repository.readGroups(target, MAX_GROUPS);
     const groups = new Map<string, GroupFacts>(groupList.map((group) => [group.id.toHexString(), group]));
     const ids = new Map<string, ObjectId>();
-    for (const id of [...groupList.flatMap((group) => (group.dealerId === null ? [] : [group.dealerId])), ...extraDealers, ...(target.kind === 'dealer' ? [target.id] : [])]) {
+    // The dealers that have only fLite accounts (no group) still need their names: they are read with the others when the whole perimeter is asked for.
+    const fliteDealers = target.kind === 'all' ? await repository.readFliteDealers(MAX_GROUPS) : [];
+    for (const id of [...groupList.flatMap((group) => (group.dealerId === null ? [] : [group.dealerId])), ...fliteDealers, ...extraDealers, ...(target.kind === 'dealer' ? [target.id] : [])]) {
       ids.set(id.toHexString(), id);
     }
     const dealers = await repository.readDealers([...ids.values()]);
     const list = (await deps.priceLists.getPriceList()).list;
     const pricesOf = (key: string): PriceList => effectivePrices(list, key === 'none' ? {} : (dealers.get(key)?.overrides ?? {}));
     const nameOf = (key: string, id: ObjectId | null): string => (id === null ? NO_DEALER_NAME : (dealers.get(key)?.name ?? key));
-    return { groups, groupIds: target.kind === 'all' ? null : groupList.map((group) => group.id), dealers, pricesOf, nameOf, empty: groupList.length === 0 };
+    return { target, groups, groupIds: target.kind === 'all' ? null : groupList.map((group) => group.id), dealers, pricesOf, nameOf, empty: groupList.length === 0 };
   };
   type Context = Awaited<ReturnType<typeof context>>;
 
-  /** The lines of a section activated in a window for the groups of a context. With no group to read there is nothing, and nothing is read. */
-  const run = async (ctx: Context, window: ActivationWindow, section: Section, keepLines: boolean, referenceYear: number | null = null): Promise<Map<string, Bucket>> => {
-    if (ctx.empty) {
-      return new Map();
-    }
-    return compute({ repository, groups: ctx.groups, groupIds: ctx.groupIds, window, section, pricesOf: ctx.pricesOf, now: now(), keepLines, limits, referenceYear });
-  };
+  /** The lines of a section activated in a window for the groups of a context, and the fLite accounts created in it for the same dealers. With no group there is no place to read (the engine reads none). */
+  const run = (ctx: Context, window: ActivationWindow, section: Section, keepLines: boolean, referenceYear: number | null = null): Promise<Map<string, Bucket>> =>
+    compute({ repository, groups: ctx.groups, groupIds: ctx.groupIds, fliteTarget: ctx.target, window, section, pricesOf: ctx.pricesOf, now: now(), keepLines, limits, referenceYear });
   /** The lines of a section of an invoice month. */
   const live = (ctx: Context, months: Months, section: Section, keepLines: boolean): Promise<Map<string, Bucket>> =>
     run(ctx, section === 'activations' ? { from: monthStart(months.activity.year, months.activity.month), to: monthStart(months.invoice.year, months.invoice.month) } : { from: null, to: monthStart(months.invoice.year, 1) }, section, keepLines);
@@ -302,6 +322,59 @@ export function createActivationsService(deps: ActivationsServiceDeps): Activati
       }
       rows.sort((a, b) => a.dealer.name.localeCompare(b.dealer.name, 'it'));
       return { month: period, activityMonth, status: closed ? 'closed' : 'open', rows, totals: totalsOf(rows), renewalBase: { year, frozen: baseFrozen } };
+    },
+
+    stats: async (principal, query) => {
+      const target = await targetOf(principal, query.dealerId);
+      const ctx = await context(target);
+      const at = now();
+      const accumulator = createStatsAccumulator(trendMonths(at));
+      let usersByRole: Array<{ role: string; count: number }> = [];
+      // Every place, whenever it was activated, and every fLite account: the window is open at the start and ends after the last year a period may name.
+      const buckets = await compute({
+        repository,
+        groups: ctx.groups,
+        groupIds: ctx.groupIds,
+        fliteTarget: ctx.target,
+        window: { from: null, to: monthStart(MAX_YEAR + 1, 1) },
+        section: 'activations',
+        pricesOf: ctx.pricesOf,
+        now: at,
+        keepLines: false,
+        limits,
+        observe: accumulator.add,
+        observeFlite: accumulator.addFlite,
+      });
+      const excluded = [...buckets.values()].reduce((sum, bucket) => sum + bucket.anomalies, 0);
+      if (!ctx.empty) {
+        usersByRole = (await repository.countUsersByRole([...ctx.groups.values()].map((group) => group.id))).map((entry) => ({ ...entry }));
+      }
+      accumulator.fliteExcluded(await repository.countFliteDemo(ctx.target));
+      accumulator.excluded(excluded);
+      return accumulator.finish({ groups: [...ctx.groups.values()], usersByRole, dealerName: (key) => ctx.nameOf(key, dealerIdOfKey(key)), ranking: principal.scope.kind === 'platform' && target.kind === 'all', now: at });
+    },
+
+    overview: async (principal, query) => {
+      const target = await targetOf(principal, query.dealerId);
+      const ctx = await context(target);
+      const at = now();
+      const accumulator = createOverviewAccumulator(at);
+      // From January of the previous year to the instant of the request, the last millisecond included: what is dated later is not an activation yet.
+      await compute({
+        repository,
+        groups: ctx.groups,
+        groupIds: ctx.groupIds,
+        fliteTarget: ctx.target,
+        window: { from: monthStart(monthOf(at).year - 1, 1), to: new Date(at.getTime() + 1) },
+        section: 'activations',
+        pricesOf: ctx.pricesOf,
+        now: at,
+        keepLines: false,
+        limits,
+        observe: (line, _place, _group, dealerKey) => accumulator.add(line, dealerKey),
+        observeFlite: accumulator.addFlite,
+      });
+      return accumulator.finish({ dealerName: (key) => ctx.nameOf(key, dealerIdOfKey(key)), ranking: principal.scope.kind === 'platform' && target.kind === 'all' });
     },
 
     statementPage: async (principal, dealer, query) => {
@@ -476,7 +549,14 @@ export function createActivationsService(deps: ActivationsServiceDeps): Activati
       from: query.from ?? null,
       to: query.to,
       referenceYear,
-      totals: { places: total((bucket) => bucket.places), monthlyCents, amountCents: total((bucket) => bucket.amountCents), projection12Cents: monthlyCents * 12, anomalies: total((bucket) => bucket.anomalies) },
+      totals: {
+        places: total((bucket) => bucket.places),
+        monthlyCents,
+        amountCents: total((bucket) => bucket.amountCents),
+        projection12Cents: monthlyCents * 12,
+        anomalies: total((bucket) => bucket.anomalies),
+        flite: { accounts: total((bucket) => bucket.fliteAccounts), monthlyCents: total((bucket) => bucket.fliteMonthlyCents), amountCents: total((bucket) => bucket.fliteAmountCents) },
+      },
       entries: sortDetail(entries),
     };
   }

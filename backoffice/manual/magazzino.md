@@ -19,7 +19,7 @@ Ogni variazione della giacenza è un **movimento**. I movimenti nascono da tre f
 ## Leggere l'elenco e il dettaglio dei movimenti
 <!-- entries: warehouse-movements -->
 
-L'elenco mostra i movimenti degli ultimi 14 giorni. Cambia il **periodo** e usa i filtri (tipo, causale, punto vendita, deposito, fornitore, prodotto, origine): la scelta resta nell'indirizzo della pagina, quindi puoi salvarla tra i preferiti. Se il punto vendita non è scelto il filtro del deposito è spento: un deposito si indica sempre insieme al suo punto vendita. Una riga apre il **dettaglio**, con le righe (prodotto, quantità, prezzo, sconti, valore), il **Valore totale** e, se le righe hanno l'IVA, il **Valore totale IVA inclusa**, il documento collegato, gli altri movimenti della stessa operazione, **chi lo ha scritto** e, se è stato annullato, lo storno.
+L'elenco mostra i movimenti degli ultimi 14 giorni. Cambia il **periodo** e usa i filtri (tipo, causale, punto vendita, deposito, fornitore, prodotto, origine): la scelta resta nell'indirizzo della pagina, quindi puoi salvarla tra i preferiti. Per cambiare l'ordine clicca sull'intestazione di **Data e ora**, **Documento**, **Data documento** o **Righe** (un secondo clic inverte il verso; senza una scelta i movimenti sono dal più recente). Ordinare per un campo diverso dalla data richiede più tempo: imposta il **periodo** (Dal e Al), altrimenti la lettura può essere troppo lenta e la pagina te lo ricorda. Se il punto vendita non è scelto il filtro del deposito è spento: un deposito si indica sempre insieme al suo punto vendita. Una riga apre il **dettaglio**, con le righe (prodotto, quantità, prezzo, sconti, valore), il **Valore totale** e, se le righe hanno l'IVA, il **Valore totale IVA inclusa**, il documento collegato, gli altri movimenti della stessa operazione, **chi lo ha scritto** e, se è stato annullato, lo storno.
 
 Dal dettaglio di un inventario confermato, **Vedi tutti i movimenti generati** apre questo elenco **filtrato su quell'inventario**: in alto una riga dice di quale inventario si tratta e, per non nascondere nulla, il periodo non è limitato ai 14 giorni (puoi comunque sceglierne uno). **Togli il filtro dell'inventario** riporta l'elenco normale.
 
@@ -70,7 +70,7 @@ Nella scheda **Carico**, **Importa da fattura elettronica** legge il file della 
 - **Quantità**: tutte, positive, negative, zero, zero o positive, **sotto scorta**;
 - **Valorizzazione**: media ponderata, media, ultimo prezzo oppure nessuna (senza costo e valore).
 
-Le giacenze **sotto il minimo** e quelle **negative** sono evidenziate con un'etichetta (non solo con il colore). Una giacenza **anomala** (non numerica, per esempio per dati del vecchio sistema) è segnata e non entra nei totali. Il riquadro dei **totali** vale per tutto il filtro, non solo per la pagina visibile. **Scarica CSV** salva l'elenco filtrato (il cloud rifiuta esportazioni troppo grandi: stringi i filtri); **Stampa** apre la stampa del browser.
+Le giacenze **sotto il minimo** e quelle **negative** sono evidenziate con un'etichetta (non solo con il colore). Una giacenza **anomala** (non numerica, per esempio per dati del vecchio sistema) è segnata e non entra nei totali. Il riquadro dei **totali** vale per tutto il filtro, non solo per la pagina visibile. **Esporta** salva l'elenco filtrato in **CSV** o in **Excel (XLSX)** (il cloud rifiuta esportazioni troppo grandi: stringi i filtri); **Stampa** apre la stampa del browser.
 
 ## La giacenza a una data
 <!-- entries: warehouse-stock-at-date -->
@@ -80,10 +80,12 @@ Le giacenze **sotto il minimo** e quelle **negative** sono evidenziate con un'et
 > [!WARNING]
 > Se il deposito è stato **azzerato dopo** la data scelta, i movimenti di prima non esistono più: la pagina lo segnala in un avviso ben visibile e le quantità **non sono la giacenza di quel giorno**.
 
+**Esporta** salva la giacenza filtrata in **CSV** o in **Excel (XLSX)**, con gli stessi filtri e la stessa data della pagina; **Stampa** apre la stampa del browser.
+
 ## Stampare i movimenti
 <!-- entries: warehouse-movements-print -->
 
-**Stampa movimenti** (nel menu; la pagina si intitola **Stampa dei movimenti**) mostra le **righe** dei movimenti di un periodo, pronte per la stampa o per il CSV. Il periodo è obbligatorio (primo e ultimo giorno) e dura **al massimo 366 giorni**. Puoi filtrare per tipo, causale, punto vendita, deposito, fornitore, prodotto e origine; con un prodotto vedi solo le sue righe. I movimenti si caricano a pagine: usa **Carica altri movimenti** per aggiungerne.
+**Stampa movimenti** (nel menu; la pagina si intitola **Stampa dei movimenti**) mostra le **righe** dei movimenti di un periodo, pronte per la stampa o per l'esportazione (**Esporta**, in CSV o in Excel). Il periodo è obbligatorio (primo e ultimo giorno) e dura **al massimo 366 giorni**. Puoi filtrare per tipo, causale, punto vendita, deposito, fornitore, prodotto e origine; con un prodotto vedi solo le sue righe. I movimenti si caricano a pagine: usa **Carica altri movimenti** per aggiungerne.
 
 ## Gli inventari
 <!-- entries: warehouse-inventories -->
@@ -135,3 +137,8 @@ Finché dura, le **scritture manuali** su quel deposito (movimenti, rettifiche, 
 - **modulo Magazzino disattivato** per il gruppo mentre il lavoro andava avanti: riattivalo e, se serve, riavvia l'azzeramento;
 - **punto vendita o deposito non più esistenti** (o nel cestino): il lavoro si è fermato;
 - **errore nel ricalcolo delle giacenze**: i movimenti erano già stati cancellati. Avvia di nuovo l'azzeramento **dello stesso deposito**: il nuovo lavoro **completa l'operazione**.
+
+## Annullare più movimenti in una volta
+<!-- entries: warehouse-movements -->
+
+Chi può scrivere nel magazzino trova nell'elenco dei movimenti le **caselle di selezione**, attive solo sui movimenti **manuali** non ancora annullati e che non siano storni. Seleziona i movimenti e premi **Annulla movimenti**: la conferma spiega che si scrive uno **storno** per ognuno e che una rettifica, un trasferimento o una produzione si annullano **per intero**, con i movimenti fratelli. Fino a 20 per volta, a blocchi se di più. Il **riepilogo** indica quanti movimenti sono stati annullati e, per i saltati, il motivo: non manuale (vendita, documento o storico), già annullato, storno non scrivibile per intero o cambiato nel frattempo. Se i filtri selezionano troppi movimenti per ordinare per un campo diverso dalla data, la pagina chiede di restringere i filtri o di ordinare per data.

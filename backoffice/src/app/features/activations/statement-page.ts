@@ -1,7 +1,7 @@
 import { httpResource } from '@angular/common/http';
 import { Component, computed, inject, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { ApiError, apiErrorMessageKey } from '../../core/api/api-error';
+import { apiErrorMessageKey } from '../../core/api/api-error';
 import { formatDate, formatNumber } from '../../core/i18n/format';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { TPipe } from '../../core/i18n/t-pipe';
@@ -9,9 +9,10 @@ import { Button } from '../../shared/ui/button/button';
 import { CursorPaginator } from '../../shared/ui/cursor-paginator/cursor-paginator';
 import { EmptyState } from '../../shared/ui/empty-state/empty-state';
 import { ErrorState } from '../../shared/ui/error-state/error-state';
+import { formatChoices } from '../../shared/ui/export-menu/export-file';
+import { ExportMenu } from '../../shared/ui/export-menu/export-menu';
 import { StatusBadge } from '../../shared/ui/status-badge/status-badge';
 import { TabItem, TabList } from '../../shared/ui/tab-list/tab-list';
-import { saveFile } from '../diagnostics/diagnostics-api';
 import { SERVICE_KEYS, SERVICE_LABEL_KEYS } from '../price-list/price-list.types';
 import { apiErrorOf } from '../profile/sessions';
 import { ActivationsApi } from './activations-api';
@@ -19,8 +20,11 @@ import { FeeItems } from './fee-items';
 import {
   currentMonth,
   flagText,
+  fliteNote,
+  fliteSectionCents,
   formatCents,
   groupLines,
+  isFlite,
   isMonth,
   isSection,
   monthLabel,
@@ -69,6 +73,7 @@ const DASH = '—';
     CursorPaginator,
     EmptyState,
     ErrorState,
+    ExportMenu,
     FeeItems,
     RouterLink,
     StatusBadge,
@@ -150,8 +155,24 @@ export class StatementPage {
   );
   protected readonly status = computed(() => this.body().status);
   protected readonly lines = computed(() => this.body().data);
-  protected readonly blocks = computed(() => groupLines(this.lines()));
+  /** The places of Flood Cloud, grouped by group and company (the fLite accounts have their own table). */
+  protected readonly blocks = computed(() => groupLines(this.lines().filter((line) => !isFlite(line))));
+  /** The fLite accounts of the page. */
+  protected readonly fliteLines = computed(() => this.lines().filter((line) => isFlite(line)));
   protected readonly totals = computed(() => this.body().totals);
+  /** The share of the fLite accounts in the totals of the section, `null` when there is none. */
+  protected readonly fliteTotal = computed(() => {
+    const flite = this.totals().flite;
+    return flite === undefined
+      ? null
+      : fliteNote(
+          this.t,
+          this.i18n.locale(),
+          flite,
+          fliteSectionCents(flite),
+          'ACTIVATIONS.FLITE.VALUE',
+        );
+  });
   protected readonly nextCursor = computed(() => this.body().page.next);
   /** The prices applied, as the lines to show. */
   protected readonly prices = computed(() => {
@@ -173,17 +194,16 @@ export class StatementPage {
     return this.i18n.t(error === null ? 'ERRORS.GENERIC.MESSAGE' : apiErrorMessageKey(error));
   });
 
-  /** `true` while the CSV is being downloaded. */
-  protected readonly downloading = signal(false);
-  /** Dictionary key of the message of the last failed download, `null` when none. */
-  protected readonly downloadError = signal<string | null>(null);
-  protected readonly downloadStatus = computed(() => {
-    const key = this.downloadError();
-    if (key !== null) {
-      return this.i18n.t(key);
-    }
-    return this.downloading() ? this.i18n.t('ACTIVATIONS.DOWNLOADING') : '';
-  });
+  /** The files of the menu are the lines of the tab, never the page or the cursor. */
+  protected readonly exportChoices = computed(() =>
+    formatChoices(
+      (format) => this.api.statementFile(this.dealerId(), this.selected(), this.active(), format),
+      `activations_${this.dealerId()}_${this.selected()}_${this.active()}`,
+    ),
+  );
+
+  private readonly t = (key: string, params?: Record<string, string | number>): string =>
+    this.i18n.t(key, params);
 
   protected select(section: string): void {
     void this.listNav.change({ section });
@@ -195,22 +215,6 @@ export class StatementPage {
 
   protected print(): void {
     window.print();
-  }
-
-  /** Downloads the CSV of the lines of the tab (never the page or the cursor). */
-  protected async download(): Promise<void> {
-    this.downloading.set(true);
-    this.downloadError.set(null);
-    try {
-      saveFile(
-        await this.api.downloadStatement(this.dealerId(), this.selected(), this.active()),
-        `activations_${this.dealerId()}_${this.selected()}_${this.active()}.csv`,
-      );
-    } catch (error) {
-      this.downloadError.set(downloadErrorKey(error));
-    } finally {
-      this.downloading.set(false);
-    }
   }
 
   protected money(cents: number): string {
@@ -238,15 +242,4 @@ export class StatementPage {
   protected priceText(price: { name: string; cents: number }): string {
     return `${price.name}: ${this.money(price.cents)}`;
   }
-}
-
-/** Dictionary key of the message for a failed download, by HTTP status (the body is a blob). */
-function downloadErrorKey(error: unknown): string {
-  const status = error instanceof ApiError ? error.status : 0;
-  if (status === 413) {
-    return 'ACTIVATIONS.DOWNLOAD_ERROR.TOO_LARGE';
-  }
-  return status === 429
-    ? 'ACTIVATIONS.DOWNLOAD_ERROR.TOO_MANY'
-    : 'ACTIVATIONS.DOWNLOAD_ERROR.GENERIC';
 }

@@ -1,18 +1,8 @@
 <header class="page-header">
   <h1>{{ 'ERROR_DOCUMENTS.TITLE' | t }}</h1>
-  <button fc-button variant="secondary" [loading]="downloading()" (click)="download()">
-    {{ 'ERROR_DOCUMENTS.DOWNLOAD' | t }}
-  </button>
+  <fc-export-menu [choices]="exportChoices()" />
 </header>
 <p class="hint">{{ 'ERROR_DOCUMENTS.HINT' | t }}</p>
-<p
-  class="download-status"
-  role="status"
-  [class.visually-hidden]="downloadStatus() === ''"
-  [class.failed]="downloadError() !== null"
->
-  {{ downloadStatus() }}
-</p>
 
 <form class="filters" role="search" novalidate (submit)="$event.preventDefault()">
   @if (showDealerFilter()) {

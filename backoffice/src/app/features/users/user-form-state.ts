@@ -8,6 +8,7 @@ import {
   Service,
   Signal,
   signal,
+  untracked,
 } from '@angular/core';
 import {
   apply,
@@ -44,9 +45,15 @@ import { fieldErrorMessage } from '../../shared/forms/form-errors';
 import { apiErrorOf } from '../profile/sessions';
 import { PriceList } from '../groups/catalogs/catalog.types';
 import { shiftTimeSchema } from './shift-time-schema';
-import { hasGroupDuties, toUserFormModel } from './user-model';
+import { hasGroupDuties, toUserCopyModel, toUserFormModel } from './user-model';
 import { percentIssue } from './percent';
 import { buildPatch, WriteScope } from './user-payload';
+import {
+  exportPermissions,
+  ImportContext,
+  importPermissions,
+  ImportResult,
+} from './user-permissions-file';
 import {
   assignableRoles,
   canGrantFlag,
@@ -92,15 +99,31 @@ export class UserFormState {
   private readonly source = signal<{
     groupId: Signal<string | undefined>;
     userId: Signal<string | undefined>;
+    from: Signal<string | undefined>;
   } | null>(null);
 
-  /** Binds the state to the route parameters of the page (called once by the page). */
-  attach(groupId: Signal<string | undefined>, userId: Signal<string | undefined>): void {
-    this.source.set({ groupId, userId });
+  /**
+   * Binds the state to the route parameters of the page (called once by the page).
+   *
+   * @param groupId Group of the user, absent in the platform area.
+   * @param userId The user being edited, absent when creating.
+   * @param from The user to duplicate (query parameter of the creation), absent otherwise.
+   */
+  attach(
+    groupId: Signal<string | undefined>,
+    userId: Signal<string | undefined>,
+    from: Signal<string | undefined> = signal(undefined),
+  ): void {
+    this.source.set({ groupId, userId, from });
   }
 
   readonly groupId = computed(() => this.source()?.groupId());
   readonly userId = computed(() => this.source()?.userId());
+  /** Id of the user to duplicate: only a creation can be a copy. */
+  private readonly copySourceId = computed(() => {
+    const from = this.source()?.from();
+    return this.userId() === undefined && from !== undefined && from !== '' ? from : undefined;
+  });
   readonly area = computed<UserArea>(() => {
     const groupId = this.groupId();
     return groupId === undefined ? { kind: 'platform' } : { kind: 'group', groupId };
@@ -119,17 +142,37 @@ export class UserFormState {
   });
   /** The stored user; `null` while loading, on error and when creating. */
   readonly user = this.saved.asReadonly();
-  readonly failed = computed(() => this.userResource.error() !== undefined);
-  readonly loadError = computed(() => apiErrorOf(this.userResource.error()));
+  // The user a creation duplicates (read from the same area as the new one).
+  private readonly copyResource = httpResource<ApiData<UserRecord>>(() => {
+    const from = this.copySourceId();
+    return from === undefined ? undefined : this.api.userUrl(this.area(), from);
+  });
+  /** The user being duplicated; `null` while loading, on error and when this is not a copy. */
+  readonly copyUser = computed(() =>
+    this.copyResource.hasValue() ? this.copyResource.value().data : null,
+  );
+  /** Whether the page creates a duplicate of a stored user. */
+  readonly isCopy = computed(() => this.isNew() && this.copyUser() !== null);
+  /** Whether the permission matrix and the POS data are shown (edited users and copies). */
+  readonly detailsShown = computed(() => !this.isNew() || this.isCopy());
+  readonly failed = computed(
+    () => this.userResource.error() !== undefined || this.copyResource.error() !== undefined,
+  );
+  readonly loadError = computed(() =>
+    apiErrorOf(this.userResource.error() ?? this.copyResource.error()),
+  );
   readonly loadErrorMessage = computed(() => {
     const error = this.loadError();
     return this.i18n.t(error === null ? 'ERRORS.GENERIC.MESSAGE' : apiErrorMessageKey(error));
   });
-  readonly loading = computed(() => !this.isNew() && this.userResource.isLoading());
+  readonly loading = computed(
+    () => (!this.isNew() && this.userResource.isLoading()) || this.copyResource.isLoading(),
+  );
 
-  /** Reads the user again. */
+  /** Reads the user again (and the one being duplicated). */
   reload(): void {
     this.userResource.reload();
+    this.copyResource.reload();
   }
 
   /** Takes a user returned by the server as the stored one (the form shows its values). */
@@ -175,9 +218,25 @@ export class UserFormState {
   }));
 
   // The form.
-  readonly model = linkedSignal(() => toUserFormModel(this.user(), this.roles()[0] ?? ''));
+  readonly model = linkedSignal(() => {
+    const copy = this.copyUser();
+    return this.user() === null && copy !== null
+      ? toUserCopyModel(copy, this.roles())
+      : toUserFormModel(this.user(), this.roles()[0] ?? '');
+  });
   /** Form model of the stored user (blank when creating): the baseline of every comparison. */
   readonly baseline = computed(() => toUserFormModel(this.user(), ''));
+
+  /** What a duplicate left out because the actor cannot give it (accumulated for the same copy). */
+  private readonly copyRemoved = signal<readonly string[]>([]);
+  private copyChecked: UserRecord | null = null;
+  /** Lines (translated) that tell what the duplicate does not take from the original; empty when nothing. */
+  readonly copyNotes = computed<readonly string[]>(() => {
+    const items = this.copyRemoved();
+    return items.length === 0
+      ? []
+      : [this.i18n.t('USERS.FORM.COPY_NOT_GRANTABLE', { items: items.join(', ') })];
+  });
   readonly role = computed(() => this.model().role as Role);
   readonly scopeKind = computed(() => scopeKindOf(this.role()));
 
@@ -185,7 +244,10 @@ export class UserFormState {
   readonly fixedPermissions = computed(() => this.role() === 'PSA' || this.role() === 'D');
   readonly matrixEditable = computed(
     () =>
-      this.canWrite() && this.canManagePermissions() && !this.fixedPermissions() && !this.isNew(),
+      this.canWrite() &&
+      this.canManagePermissions() &&
+      !this.fixedPermissions() &&
+      this.detailsShown(),
   );
 
   // Sections that depend on the group.
@@ -211,10 +273,11 @@ export class UserFormState {
     return groupId !== undefined && this.features.enabledFor(groupId, 'rooms');
   });
   readonly posGrantsEditable = computed(
-    () => this.posApplies() && this.canWrite() && this.canManagePermissions() && !this.isNew(),
+    () =>
+      this.posApplies() && this.canWrite() && this.canManagePermissions() && this.detailsShown(),
   );
   readonly posOptionsEditable = computed(
-    () => this.posApplies() && this.canWrite() && !this.isNew(),
+    () => this.posApplies() && this.canWrite() && this.detailsShown(),
   );
 
   /** Sections of the form, in order. */
@@ -367,7 +430,7 @@ export class UserFormState {
   private readonly priceListsResource = resource({
     params: () => {
       const groupId = this.groupId();
-      return this.user() !== null && this.posApplies() && groupId !== undefined
+      return (this.user() !== null || this.isCopy()) && this.posApplies() && groupId !== undefined
         ? groupId
         : undefined;
     },
@@ -375,7 +438,7 @@ export class UserFormState {
   });
   private readonly favoritesResource = httpResource<ApiData<FavoritesRef[]>>(() => {
     const groupId = this.groupId();
-    return this.user() !== null &&
+    return (this.user() !== null || this.isCopy()) &&
       this.posApplies() &&
       this.canReadFavorites() &&
       groupId !== undefined
@@ -401,13 +464,72 @@ export class UserFormState {
   readonly serviceLabels = signal<Readonly<Record<string, string>>>({});
 
   constructor() {
+    // A duplicate copies the permissions as they are: what the actor cannot give is taken out
+    // here (the same rules as the import of a permission file), instead of failing the creation.
+    effect(() => {
+      const copy = this.copyUser();
+      // The values read here only make the check run again when the sections that decide it change.
+      this.posApplies();
+      this.matrixEditable();
+      if (copy !== null) {
+        untracked(() => this.dropUngrantable(copy));
+      }
+    });
     effect(() => {
       const groupId = this.groupId();
-      const ids = this.user()?.serviceIds ?? [];
+      const ids = (this.user() ?? this.copyUser())?.serviceIds ?? [];
       if (groupId !== undefined && this.servicesApply() && ids.length > 0) {
         void this.resolveServiceNames(groupId, ids);
       }
     });
+  }
+
+  /** Takes out of the copy form the permissions and POS data the actor cannot give (idempotent). */
+  private dropUngrantable(copy: UserRecord): void {
+    if (copy !== this.copyChecked) {
+      this.copyChecked = copy;
+      this.copyRemoved.set([]);
+    }
+    const model = this.model();
+    const options = model.pos.options;
+    const context: ImportContext = {
+      role: model.role,
+      matrix: this.matrixEditable(),
+      posApplies: this.posApplies(),
+      grants: this.posGrantsEditable(),
+      options: this.posOptionsEditable(),
+      canGiveModule: (module, flag) => this.canGiveModule(module, flag),
+      canGiveFlag: (flag) => this.canGiveFlag(flag),
+      canGiveAutomatic: (device, key) => this.canGiveAutomatic(device, key),
+      canEnablePos: () => this.canEnablePos(),
+      discountCap: this.discountCap(),
+      // The lists of the copy belong to the same group as the new user: they exist.
+      favoriteIds: new Set([options.favoritesId]),
+      priceListIds: new Set([
+        options.defaultPriceListId,
+        ...options.priceLists.map((list) => list.priceListId),
+      ]),
+    };
+    // The file is built here: it is always valid.
+    const result = importPermissions(
+      exportPermissions(model, true),
+      this.baseline(),
+      context,
+    ) as Extract<ImportResult, { ok: true }>;
+    // Without the permission to edit the POS grants the switch stays as copied (not an omission).
+    const items = (
+      result.notices.find((notice) => notice.code === 'notGrantable')?.items ?? []
+    ).filter((item) => context.grants || item !== 'pos.enabled');
+    if (items.length === 0) {
+      return;
+    }
+    // Items only exist for parts the form edits (the POS grants imply the matrix and the POS data).
+    this.model.update((current) => ({
+      ...current,
+      permissions: result.permissions,
+      pos: context.posApplies ? result.pos : current.pos,
+    }));
+    this.copyRemoved.update((current) => [...current, ...items]);
   }
 
   private async resolveServiceNames(groupId: string, ids: readonly string[]): Promise<void> {

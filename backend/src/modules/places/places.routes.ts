@@ -1,8 +1,10 @@
 import { defineRoute } from '../../shared/http/routes.ts';
 import type { RouteDefinition } from '../../shared/http/routes.ts';
+import type { RateLimitRules } from '../../shared/security/rate-limit/rules.ts';
 import { idempotent } from '../../shared/http/idempotency.ts';
 import type { IdempotencyStore } from '../../shared/http/idempotency.ts';
 import { requireIfMatch } from '../../shared/http/if-match.ts';
+import { TRASH_BODY_LIMIT, idsBody } from '../trash/trash.schemas.ts';
 import { validateBody, validateParams, validateQuery } from '../../shared/validation/middleware.ts';
 import { PLACES_BODY_LIMIT, PLACES_LARGE_BODY_LIMIT, allPlacesQuery, createPlaceBody, patchPlaceBody, placeParams, placesQuery, putLicenseBody, putOpeningHoursBody } from './places.schemas.ts';
 import { SETTING_BLOCKS } from '../../shared/legacy-write/place-settings.ts';
@@ -20,9 +22,10 @@ import type { PlacesController } from './places.controller.ts';
  *
  * @param controller Handlers.
  * @param idempotency The record of the idempotency keys.
+ * @param rules Rate limit rules: the bulk move to the trash (`POST …/places/trash`, 1 to 100 ids) counts against `trashAdminPerUser`, like the bulk operations of the trash.
  * @returns The route definitions to mount on `/v1`.
  */
-export function createPlacesRoutes(controller: PlacesController, idempotency: IdempotencyStore): RouteDefinition[] {
+export function createPlacesRoutes(controller: PlacesController, idempotency: IdempotencyStore, rules: Pick<RateLimitRules, 'trashAdminPerUser'>): RouteDefinition[] {
   const group = (permission: 'places:read' | 'places:create' | 'places:update' | 'places:trash' | 'places:delete') => ({ kind: 'user' as const, permission, group: true });
   const one = '/groups/:groupId/places/:placeId';
   const put = (segment: string, handler: PlacesController['replace'][string], body: Parameters<typeof validateBody>[0], bodyLimit = PLACES_BODY_LIMIT): RouteDefinition =>
@@ -55,6 +58,8 @@ export function createPlacesRoutes(controller: PlacesController, idempotency: Id
     ...Object.keys(SETTING_BLOCKS).map((name) => put(SETTING_SEGMENTS[name]!, controller.replace[name]!, settingsSchema(name, required))),
     // The lists of items (step 7F): the rooms can carry up to a thousand tables, so their `PUT` has the larger limit.
     ...Object.keys(LIST_SEGMENTS).map((name) => put(LIST_SEGMENTS[name]!, controller.replace[name]!, listBlockSchema(name, required), name === 'rooms' ? PLACES_LARGE_BODY_LIMIT : PLACES_BODY_LIMIT)),
+    // Before the routes of one place: `trash` is not an id. Each id goes through the same permission, perimeter and state rules as the single route; the answer says what became of each.
+    defineRoute({ method: 'POST', path: '/groups/:groupId/places/trash', auth: group('places:trash'), rateLimit: [rules.trashAdminPerUser], bodyLimit: TRASH_BODY_LIMIT, middleware: [validateBody(idsBody)], handler: controller.trashMany }),
     defineRoute({ method: 'POST', path: `${one}/trash`, auth: group('places:trash'), middleware: [validateParams(placeParams), requireIfMatch], handler: controller.trash }),
     defineRoute({ method: 'POST', path: `${one}/restore`, auth: group('places:trash'), middleware: [validateParams(placeParams), requireIfMatch], handler: controller.restore }),
     defineRoute({ method: 'POST', path: `${one}/duplicate`, auth: group('places:create'), middleware: [validateParams(placeParams)], handler: idempotent(idempotency, controller.duplicate) }),

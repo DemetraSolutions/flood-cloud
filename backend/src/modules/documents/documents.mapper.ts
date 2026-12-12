@@ -488,7 +488,8 @@ const isoOf = (raw: unknown): string | null => dateOf(raw) ?? (typeof raw === 's
 
 function counterpartOf(raw: unknown): DocumentCounterpart | null {
   const counterpart = objectOf(raw);
-  if (counterpart === null) {
+  // `null` (a document written before) and `{}` (what the legacy and this backend write) both mean no customer.
+  if (counterpart === null || Object.keys(counterpart).length === 0) {
     return null;
   }
   const electronic = objectOf(counterpart['fattura_elettronica']);

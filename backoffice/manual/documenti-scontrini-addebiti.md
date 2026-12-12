@@ -15,7 +15,7 @@ Gli **scontrini** sono le vendite chiuse con lo scontrino. Gli **addebiti** sono
 
 Vedi **numero** (chiusura e scontrino), **data e ora**, **cliente**, **importo**, **punto vendita**, **operatore** e, per un gruppo con i tavoli, il **tavolo**. Il numero è un collegamento: cliccalo per aprire la vendita, con le sue righe, i pagamenti e le azioni.
 
-L'elenco mostra **25 vendite per volta**: sotto la tabella scegli quante vederne e vai alla pagina successiva o precedente. Se non c'è nulla vedi **Nessuna vendita**; se la lettura non riesce, il pulsante **Riprova** legge di nuovo, e se è troppo lenta ti chiede di restringere il periodo. **Aggiorna** legge l'elenco un'altra volta.
+L'elenco mostra **25 vendite per volta**: sotto la tabella scegli quante vederne e vai alla pagina successiva o precedente. Se non c'è nulla vedi **Nessuna vendita**; se la lettura non riesce, il pulsante **Riprova** legge di nuovo, e se è troppo lenta ti chiede di restringere il periodo. **Aggiorna** legge l'elenco un'altra volta. Per cambiare l'ordine clicca sull'intestazione di **Numero**, **Data** o **Importo**: un secondo clic inverte il verso; senza una scelta le vendite sono dalla più recente, e cambiando ordine l'elenco riparte dalla prima pagina.
 
 ### Il periodo
 
@@ -29,10 +29,10 @@ Puoi restringere l'elenco per **azienda**, **punto vendita**, **operatore** (se 
 
 Accanto al numero, una riga può mostrare dei **segni**: **Non pagato** (resta da incassare), **Fatturato** (è già stato raccolto in una fattura), **Annullato** e **Reso** (con i numeri degli scontrini di reso). Le parole contano più del colore.
 
-## Scaricare l'elenco in CSV
+## Esportare l'elenco
 <!-- entries: documents-receipts, documents-charges -->
 
-**Scarica CSV** salva **tutte** le vendite che passano i filtri, non solo la pagina che vedi, in un file da aprire con un foglio di calcolo. Per ogni vendita il file ha una riga con i suoi dati e una riga per ogni suo prodotto.
+**Esporta** salva **tutte** le vendite che passano i filtri, non solo la pagina che vedi, in un file da aprire con un foglio di calcolo. Scegli il formato nel menu: **CSV** oppure **Excel (XLSX)**, con la stessa tabella (nel file Excel importi e quantità sono numeri). Per ogni vendita il file ha una riga con i suoi dati e una riga per ogni suo prodotto.
 
 Il file contiene **al più 20 000 vendite**: se sono di più il pulsante ti dice di restringere i filtri. Si può scaricare **un file per volta** e non troppo spesso: se ricevi un avviso di troppe richieste, riprova tra poco. Il pulsante è spento finché il periodo o gli importi non sono validi.
 
@@ -58,3 +58,12 @@ Una **fattura riepilogativa** raccoglie più scontrini o addebiti in una sola fa
 Le **righe** della fattura le scrive il programma: una per ogni vendita e aliquota IVA, con il riferimento allo scontrino. Le vendite raccolte passano a **Fatturato**; **pagamenti e importi non pagati non cambiano** e il magazzino non si muove (la vendita lo aveva già scaricato).
 
 Il programma rifiuta la fattura se le vendite sono di **aziende diverse** o di **clienti diversi** (una vendita senza cliente va bene con qualunque cliente) e se una è stata raccolta da qualcun altro nel frattempo. Per cambiare il cliente scegline un altro nell'editor. Per fatturare in una volta molti clienti (e anche i DDT) usa lo strumento [Fatture differite](manual:strumenti-fatture-differite).
+
+## Azioni sulla selezione
+<!-- entries: receipts-write, documents-receipts, documents-charges -->
+
+Chi può scrivere i documenti seleziona le righe (scontrini e addebiti da fatturare e quelli già fatturati) e trova nella barra della selezione:
+
+- **Crea fattura riepilogativa**: apre una finestra in cui puoi indicare **data** e **sezionale** delle fatture e, se le vendite sono di più punti vendita, il **punto vendita**. Il cloud raggruppa le vendite per azienda, cliente e tipo (scontrini e addebiti non si mescolano) e crea **una fattura TD24 per gruppo**. Se le vendite fanno più di **20 fatture** la richiesta viene rifiutata per intero: selezionane meno. Il riepilogo mostra le fatture create, con il **collegamento a ciascuna**, quelle non riuscite con il motivo e le vendite escluse (già fatturate, annullate o rese, nulla da riscuotere, senza cliente). Ripetere la richiesta subito dopo non duplica le fatture.
+- **Fattura riepilogativa**: apre l'editor della fattura con le vendite scelte, per rivederla prima di emetterla.
+- **Azzera stato**: toglie il segno «fatturato» dalle vendite fatturate selezionate (fino a 100 per volta), dopo una conferma. Il riepilogo dice quali sono state azzerate e quali no (per esempio le fatture, o le vendite non fatturate).

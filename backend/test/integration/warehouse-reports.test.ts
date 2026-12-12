@@ -6,10 +6,13 @@ import { openTestDatabases } from '../helpers/mongo.ts';
 import type { TestDatabases } from '../helpers/mongo.ts';
 import { startWarehouseWorld } from '../helpers/warehouse-world.ts';
 import type { WarehouseWorld } from '../helpers/warehouse-world.ts';
+import { sheetsOf } from '../helpers/export-file.ts';
 
 /** The reports of the warehouse (step MG4) over a real MongoDB: the current stock, its totals and its CSV, the stock at a date and the movements with their lines, with the roles, the perimeter and the numbers of a small, fully known warehouse. */
 let w: WarehouseWorld;
 let ctx: TestDatabases;
+/** The exports a user may make in a minute (the CSV and the XLSX share it): the tests make many, so it is higher than the default. */
+const EXPORTS_PER_MINUTE = 12;
 const hex = (id: ObjectId) => id.toHexString();
 const root = () => `/groups/${hex(w.world.group(0).groupId)}/warehouse`;
 const sa = () => w.world.group(0).sa;
@@ -27,6 +30,12 @@ const exporters = () => [sa(), w.world.office.cluster.psa, w.world.office.cluste
 async function csv(path: string, actor = exporters()[exports++ % 4]!): Promise<{ status: number; headers: Headers; text: string }> {
   const response = await w.world.office.call('GET', `${root()}/${path}`, await w.world.as.tokenOf(actor));
   return { status: response.status, headers: response.headers, text: new TextDecoder('utf-8', { ignoreBOM: true }).decode(await response.arrayBuffer()) };
+}
+/** The worksheet of an XLSX export: the rows as the file holds them (header first, numbers as numbers). */
+async function xlsx(path: string, sheet: string, actor = exporters()[exports++ % 4]!): Promise<{ status: number; headers: Headers; rows: readonly (readonly unknown[])[] }> {
+  const response = await w.world.office.call('GET', `${root()}/${path}`, await w.world.as.tokenOf(actor));
+  const bytes = Buffer.from(await response.arrayBuffer());
+  return { status: response.status, headers: response.headers, rows: response.status === 200 ? sheetsOf(bytes, [sheet])[sheet]! : [] };
 }
 const linesOf = (text: string): string[][] => text.slice(1).split('\r\n').filter((line) => line !== '').map((line) => line.split(';'));
 
@@ -49,7 +58,7 @@ const record = (product: ObjectId | string, name: string, fields: Document): Doc
 
 before(async () => {
   ctx = await openTestDatabases();
-  w = await startWarehouseWorld(ctx);
+  w = await startWarehouseWorld(ctx, { RATE_LIMIT_DOCUMENTS_EXPORT_PER_USER: String(EXPORTS_PER_MINUTE) });
 });
 after(async () => {
   await w.close();
@@ -259,6 +268,27 @@ describe('the CSV of the current stock', () => {
   });
 });
 
+describe('the XLSX of the current stock', () => {
+  it('holds the same table as the CSV, with the numbers as numbers, and the headers of an attachment', async () => {
+    const reply = await xlsx(`stock.xlsx?${stockQuery()}`, 'Giacenze');
+    assert.equal(reply.status, 200);
+    assert.deepEqual([reply.headers.get('content-type'), reply.headers.get('cache-control')], ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'no-store']);
+    assert.match(reply.headers.get('content-disposition')!, /^attachment; filename="warehouse_stock_\d{4}-\d{2}-\d{2}\.xlsx"$/);
+    const place = await placeName();
+    assert.deepEqual(reply.rows[0], ['NOME', 'CODICE', 'BARCODE', 'UMC', 'UMS', 'RAPPORTO', 'PUNTO VENDITA', 'DEPOSITO', 'QT MIN', 'QT MAX', 'QT UMC', 'QT UMS', 'COSTO', 'VALORE']);
+    assert.equal(reply.rows.length, 8);
+    assert.deepEqual(reply.rows[1], ['Acqua', 'B-1', null, 'cs', 'pz', 1, place, 'Shop', 1, null, -3, -3, 1.2, -3.6]);
+    assert.deepEqual(reply.rows[3], ['Birra', 'A-1', '800', 'cs', 'pz', 24, place, 'Shop', 60, 100, 50, 1200, 2.5, 125]);
+    assert.deepEqual(reply.rows[4], ['Cola', 'C-1', null, 'cs', 'pz', 1, place, 'Shop', 2, 5, null, null, 1]);
+    const text = (await csv(`stock.csv?${stockQuery()}`)).text;
+    assert.equal(linesOf(text).length, reply.rows.length);
+  });
+
+  it('refuses a query that is not valid', async () => {
+    assert.equal((await csv(`stock.xlsx?${stockQuery('&nope=1')}`)).status, 422);
+  });
+});
+
 describe('the stock at a date', () => {
   const at = (date: string, extra = '') => get(`stock-at-date?${stockQuery(`&date=${date}${extra}`)}`);
   const of = (reply: { body: { data: Document[] } }, product: ObjectId): Document => reply.body.data.find((entry) => entry['id'] === hex(product))!;
@@ -446,6 +476,33 @@ describe('the movements with their lines', () => {
   });
 });
 
+describe('the XLSX of the stock at a date and of the movements', () => {
+  beforeEach(async () => {
+    await seed();
+  });
+
+  it('hold the same tables as their CSV', async () => {
+    const period = 'dateFrom=2026-01-01&dateTo=2026-05-01';
+    const atDate = await xlsx(`stock-at-date.xlsx?${stockQuery('&date=2026-12-31&q=bir')}`, 'Giacenze alla data');
+    assert.equal(atDate.status, 200);
+    assert.match(atDate.headers.get('content-disposition')!, /^attachment; filename="warehouse_stock_at_date_\d{4}-\d{2}-\d{2}\.xlsx"$/);
+    assert.deepEqual(atDate.rows[0], ['NOME', 'CODICE', 'BARCODE', 'UMC', 'UMS', 'RAPPORTO', 'PUNTO VENDITA', 'DEPOSITO', 'DATA', 'QT UMC', 'QT UMS', 'COSTO', 'VALORE']);
+    assert.deepEqual(atDate.rows.slice(1), [['Birra', 'A-1', '800', 'cs', 'pz', 24, await placeName(), 'Shop', '31-12-2026 23:59:59', 178, 4272, 2.23, 396.94]]);
+    const query = `${period}&placeId=${hex(w.place)}&storageId=${hex(w.cashStorage)}&type=D&productId=${hex(pA)}`;
+    const lines = await xlsx(`movements/lines.xlsx?${query}`, 'Movimenti');
+    assert.equal(lines.status, 200);
+    assert.match(lines.headers.get('content-disposition')!, /^attachment; filename="warehouse_movements_\d{4}-\d{2}-\d{2}\.xlsx"$/);
+    assert.equal(lines.rows[0]!.length, 19);
+    assert.deepEqual(lines.rows[1], ['01-04-2026', '12:00:00', 'D', 'Unload to customers', await placeName(), 'Shop', 'DDT 12', 'uno; due', 'BIR', 'Birra', null, 20, 3, 10, null, null, 2.7, -20, 54]);
+    assert.equal(lines.rows.length, linesOf((await csv(`movements/lines.csv?${query}`)).text).length);
+  });
+
+  it('refuse a query that is not valid', async () => {
+    assert.equal((await csv(`stock-at-date.xlsx?${stockQuery()}`)).status, 422);
+    assert.equal((await csv('movements/lines.xlsx?dateFrom=2026-01-01')).status, 422);
+  });
+});
+
 describe('who reads the reports', () => {
   const paths = (): string[] => [
     `stock?${stockQuery()}`,
@@ -453,23 +510,27 @@ describe('who reads the reports', () => {
     `stock-at-date?${stockQuery('&date=2026-12-31')}`,
     'movements/lines?dateFrom=2026-01-01&dateTo=2026-05-01',
   ];
-  const csvPaths = (): string[] => [`stock.csv?${stockQuery()}`, `stock-at-date.csv?${stockQuery('&date=2026-12-31')}`, 'movements/lines.csv?dateFrom=2026-01-01&dateTo=2026-05-01'];
-  const as = (actor: ObjectId) => async (path: string) => (path.includes('.csv') ? csv(path, actor) : get(path, actor));
+  const exportPaths = (extension: 'csv' | 'xlsx'): string[] => [`stock.${extension}?${stockQuery()}`, `stock-at-date.${extension}?${stockQuery('&date=2026-12-31')}`, `movements/lines.${extension}?dateFrom=2026-01-01&dateTo=2026-05-01`];
+  const csvPaths = (): string[] => exportPaths('csv');
+  const isExport = (path: string): boolean => path.includes('.csv') || path.includes('.xlsx');
+  const as = (actor: ObjectId) => async (path: string) => (isExport(path) ? csv(path, actor) : get(path, actor));
   beforeEach(async () => {
     await seed();
   });
 
-  it('need warehouse:read, are closed to the anonymous, to another group and to a store key, and are not reachable with the id of a movement', async () => {
-    for (const path of [...paths(), ...csvPaths()]) {
-      assert.equal((await as(w.reader)(path)).status, 200, path);
-      assert.equal((await as(w.writer)(path)).status, 403, path);
-      assert.equal((await w.world.office.call('GET', `${root()}/${path}`, undefined)).status, 401, path);
-      assert.equal((await as(w.world.office.cluster.dealerB)(path)).status, 404, path);
-      assert.equal((await as(w.world.group(1).sa)(path)).status, 404, path);
-      const key = await w.world.activate(w.place);
-      assert.equal((await w.world.asStore(key.key, 'GET', `${root()}/${path}`)).status, 403, path);
-    }
-  });
+  for (const extension of ['csv', 'xlsx'] as const) {
+    it(`${extension}: need warehouse:read, are closed to the anonymous, to another group and to a store key, and are not reachable with the id of a movement`, async () => {
+      for (const path of [...paths(), ...exportPaths(extension)]) {
+        assert.equal((await as(w.reader)(path)).status, 200, path);
+        assert.equal((await as(w.writer)(path)).status, 403, path);
+        assert.equal((await w.world.office.call('GET', `${root()}/${path}`, undefined)).status, 401, path);
+        assert.equal((await as(w.world.office.cluster.dealerB)(path)).status, 404, path);
+        assert.equal((await as(w.world.group(1).sa)(path)).status, 404, path);
+        const key = await w.world.activate(w.place);
+        assert.equal((await w.world.asStore(key.key, 'GET', `${root()}/${path}`)).status, 403, path);
+      }
+    });
+  }
 
   it('are open to the platform, a dealer, the administrators of the group, of the company and of the point of sale', async () => {
     for (const actor of [w.world.office.cluster.psa, w.world.office.cluster.dealerA, sa(), w.world.group(0).ca, w.world.group(0).pa]) {
@@ -495,23 +556,26 @@ describe('who reads the reports', () => {
     assert.deepEqual((await get(`movements/lines?dateFrom=2026-01-01&dateTo=2026-05-01&placeId=${hex(w.sisterPlace)}`, pa)).body.data, []);
   });
 
-  it('are refused with 403 FEATURE_DISABLED whatever the role when the group has not the module', async () => {
-    await w.ctx.databases.common().collection('groups').updateOne({ _id: w.world.group(0).groupId }, { $set: { 'settings.warehouse': false } });
-    for (const path of [...paths(), ...csvPaths()]) {
-      for (const actor of [w.world.office.cluster.psa, sa()]) {
-        const reply = await as(actor)(path);
-        assert.equal(reply.status, 403, path);
-        assert.equal((path.includes('.csv') ? JSON.parse((reply as { text: string }).text) : (reply as { body: unknown }).body).error.code, 'FEATURE_DISABLED', path);
+  for (const extension of ['csv', 'xlsx'] as const) {
+    it(`${extension}: are refused with 403 FEATURE_DISABLED whatever the role when the group has not the module`, async () => {
+      await w.ctx.databases.common().collection('groups').updateOne({ _id: w.world.group(0).groupId }, { $set: { 'settings.warehouse': false } });
+      for (const path of [...paths(), ...exportPaths(extension)]) {
+        for (const actor of [w.world.office.cluster.psa, sa()]) {
+          const reply = await as(actor)(path);
+          assert.equal(reply.status, 403, path);
+          assert.equal((isExport(path) ? JSON.parse((reply as { text: string }).text) : (reply as { body: unknown }).body).error.code, 'FEATURE_DISABLED', path);
+        }
       }
-    }
-  });
+    });
+  }
 
-  it('give the CSV exports the rate limit of the exports of the documents, per user', async () => {
+  it('give the CSV and XLSX exports, which share it, the rate limit of the exports of the documents, per user', async () => {
     const path = csvPaths()[0]!;
-    for (let attempt = 0; attempt < 5; attempt += 1) {
+    for (let attempt = 0; attempt < EXPORTS_PER_MINUTE; attempt += 1) {
       assert.equal((await csv(path, w.world.group(0).pa)).status, 200);
     }
     assert.equal((await csv(path, w.world.group(0).pa)).status, 429);
+    assert.equal((await csv(exportPaths('xlsx')[0]!, w.world.group(0).pa)).status, 429);
     assert.equal((await get(`stock?${stockQuery()}`, w.world.group(0).pa)).status, 200);
   });
 });

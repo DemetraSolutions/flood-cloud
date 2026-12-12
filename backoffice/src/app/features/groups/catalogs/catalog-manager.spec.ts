@@ -38,6 +38,7 @@ interface Row {
     [lockedNote]="lockedNote()"
     [wide]="wide()"
     [viewable]="viewable()"
+    [duplicable]="duplicable()"
   >
     <ng-template
       #editor
@@ -45,6 +46,7 @@ interface Row {
       let-error="error"
       let-busy="busy"
       let-readonly="readonly"
+      let-copyOf="copyOf"
       let-save="save"
       let-cancel="cancel"
     >
@@ -52,6 +54,7 @@ interface Row {
       <p class="failure">{{ error === null ? '' : error.code }}</p>
       <p class="busy">{{ busy }}</p>
       <p class="readonly">{{ readonly }}</p>
+      <p class="copy">{{ copyOf === null ? 'none' : copyOf.name }}</p>
       <button type="button" class="do-save" (click)="save({ name: 'body' })">go</button>
       <button type="button" class="do-cancel" (click)="cancel()">stop</button>
     </ng-template>
@@ -66,6 +69,7 @@ class Host {
   readonly lockedNote = signal<string | null>(null);
   readonly wide = signal(false);
   readonly viewable = signal(false);
+  readonly duplicable = signal(true);
   readonly columns = [{ key: 'name', header: 'Name', cell: (row: Row) => row.name }];
   readonly idOf = (row: Row) => row.id;
   readonly nameOf = (row: Row) => row.name;
@@ -548,5 +552,77 @@ describe('CatalogManager: deleting', () => {
       await view();
       expect(byLabel('CATALOG.VIEW_LABEL', 'Gamma')).not.toBeNull();
     });
+  });
+});
+
+describe('CatalogManager: duplicate', () => {
+  const copyOf = (root: HTMLElement) => root.querySelector('dialog .copy')?.textContent;
+
+  it('opens the creation form with the element to copy and creates on saving', async () => {
+    const { root, load, byLabel, press, editor, dialogs, view, toasts } = await render();
+    await load();
+    await press(byLabel('CATALOG.DUPLICATE_LABEL', 'Alpha'));
+    expect(dialogs()[0].hasAttribute('open')).toBe(true);
+    expect(editor().editing).toBe('new');
+    expect(copyOf(root)).toBe('Alpha');
+    await press(editor().save);
+    const request = backend().expectOne(LIST);
+    expect(request.request.method).toBe('POST');
+    request.flush({ data: ALPHA }, { status: 201, statusText: 'Created' });
+    await view();
+    expect(toasts()).toEqual([['success', 'CATALOG.CREATED']]);
+    await load();
+  });
+
+  it('forgets the copy when another form is opened', async () => {
+    const { root, load, byLabel, press, newButton, editor } = await render();
+    await load();
+    await press(byLabel('CATALOG.DUPLICATE_LABEL', 'Alpha'));
+    await press(editor().cancel);
+    await press(newButton());
+    expect(copyOf(root)).toBe('none');
+    await press(editor().cancel);
+    await press(byLabel('CATALOG.DUPLICATE_LABEL', 'Beta'));
+    expect(copyOf(root)).toBe('Beta');
+    await press(editor().cancel);
+    await press(byLabel('CATALOG.EDIT_LABEL', 'Alpha'));
+    expect(copyOf(root)).toBe('none');
+  });
+
+  it('is not offered when the catalog is not duplicable', async () => {
+    const { host, load, byLabel, view } = await render();
+    host.duplicable.set(false);
+    await view();
+    await load();
+    expect(byLabel('CATALOG.DUPLICATE_LABEL', 'Alpha')).toBeNull();
+  });
+
+  it('is not offered where a new element cannot be created', async () => {
+    const { host, load, byLabel, view } = await render();
+    host.allowCreate.set(false);
+    await view();
+    await load();
+    expect(byLabel('CATALOG.EDIT_LABEL', 'Alpha')).not.toBeNull();
+    expect(byLabel('CATALOG.DUPLICATE_LABEL', 'Alpha')).toBeNull();
+  });
+
+  it('is not offered at the limit, nor on locked rows', async () => {
+    const { host, load, byLabel, view } = await render();
+    host.limit.set(3);
+    await view();
+    await load([ALPHA, BETA, { id: 'l', name: 'Locked', locked: true }]);
+    expect(byLabel('CATALOG.DUPLICATE_LABEL', 'Alpha')).toBeNull();
+    host.limit.set(10);
+    await view();
+    expect(byLabel('CATALOG.DUPLICATE_LABEL', 'Alpha')).not.toBeNull();
+    expect(byLabel('CATALOG.DUPLICATE_LABEL', 'Locked')).toBeNull();
+  });
+
+  it('is not offered to whoever cannot write', async () => {
+    const { host, load, byLabel, view } = await render();
+    host.canWrite.set(false);
+    await view();
+    await load();
+    expect(byLabel('CATALOG.DUPLICATE_LABEL', 'Alpha')).toBeNull();
   });
 });

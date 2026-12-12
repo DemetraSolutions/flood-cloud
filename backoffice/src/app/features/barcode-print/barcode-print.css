@@ -1,0 +1,43 @@
+:host {
+  display: block;
+}
+
+.options {
+  display: grid;
+  max-inline-size: 32rem;
+  gap: var(--space-4);
+  margin-block-end: var(--space-5);
+}
+
+.format,
+.note {
+  margin: 0;
+  color: var(--color-text-muted);
+}
+
+h2 {
+  margin: 0 0 var(--space-3);
+  font-size: var(--font-size-lg);
+}
+
+.sheets {
+  display: grid;
+  justify-content: start;
+}
+
+/* On screen the preview is one label, with its edge drawn; the printer gets every copy. */
+@media screen {
+  .extra {
+    display: none;
+  }
+
+  .sheets > fc-barcode-label {
+    outline: 1px dashed var(--color-border);
+  }
+}
+
+@media print {
+  .sheets {
+    display: block;
+  }
+}

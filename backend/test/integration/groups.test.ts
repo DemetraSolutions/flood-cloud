@@ -423,6 +423,42 @@ describe('trash and restore', () => {
   });
 });
 
+describe('POST /v1/groups/trash', () => {
+  const bulk = (actor: ObjectId, ids: ObjectId[]) => as.call(actor, 'POST', '/groups/trash', { ids: ids.map(hex) });
+
+  it('trashes several groups, each as the single route does (revocation, two events), and says what became of each', async () => {
+    const first = legacyGroup(80, { dealerId: g(0).dealerId });
+    const second = legacyGroup(81, { dealerId: g(0).dealerId });
+    const already = legacyGroup(82, { dealerId: g(0).dealerId, trash: true });
+    await groups().insertMany([first, second, already]);
+    const missing = new ObjectId();
+    const mark = office.activity.entries.length;
+    const reply = await bulk(office.cluster.psa, [first['_id'], second['_id'], first['_id'], already['_id'], missing]);
+    assert.equal(reply.status, 200, JSON.stringify(reply.body));
+    assert.deepEqual(reply.body.data.results, [
+      { id: hex(first['_id']), outcome: 'trashed' },
+      { id: hex(second['_id']), outcome: 'trashed' },
+      { id: hex(already['_id']), outcome: 'skipped', issue: 'alreadyTrashed' },
+      { id: hex(missing), outcome: 'skipped', issue: 'notFound' },
+    ]);
+    assert.equal((await groups().findOne({ _id: first['_id'] }))!['trash'], true);
+    assert.equal((await groups().findOne({ _id: second['_id'] }))!['trash'], true);
+    assert.deepEqual(entriesSince(mark).filter((e) => e.action === 'group.trashed' && e.category === 'data').map((e) => e.groupId && hex(e.groupId as ObjectId)).sort(), [hex(first['_id']), hex(second['_id'])].sort());
+  });
+
+  it('is for the PSA alone, and refuses a body that is not 1 to 100 valid ids', async () => {
+    for (const actor of [g(0).dealerId, g(0).sa, g(0).ca, g(0).pa]) {
+      assert.deepEqual(failure(await bulk(actor, [g(0).groupId])), denied);
+    }
+    assert.equal((await send(office, 'POST', '/groups/trash', undefined, { ids: [hex(g(0).groupId)] })).status, 401);
+    assert.equal((await stored(0))['trash'], false);
+    assert.equal(failure(await bulk(office.cluster.psa, [])).status, 422);
+    assert.equal(failure(await as.call(office.cluster.psa, 'POST', '/groups/trash', { ids: Array.from({ length: 101 }, () => hex(new ObjectId())) })).status, 422);
+    assert.equal(failure(await as.call(office.cluster.psa, 'POST', '/groups/trash', { ids: ['x'] })).status, 422);
+    assert.equal(failure(await as.call(office.cluster.psa, 'POST', '/groups/trash', { ids: [hex(g(0).groupId)], extra: 1 })).status, 422);
+  });
+});
+
 describe('a group with more users than one batch', () => {
   it('ends the sessions and the legacy tokens of every one of them, batch after batch, and of nobody else', async () => {
     const target = g(3).groupId;

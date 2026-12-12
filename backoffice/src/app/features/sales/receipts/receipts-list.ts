@@ -11,37 +11,44 @@ import { ReferenceApi } from '../../../core/reference/reference-api';
 import { ReferenceStore } from '../../../core/reference/reference-store';
 import { ServerClock } from '../../../core/session/server-clock';
 import { SessionService } from '../../../core/session/session.service';
+import { BulkActionConfig } from '../../../shared/bulk/bulk.types';
+import { BulkAction } from '../../../shared/ui/bulk-action/bulk-action';
 import { Button } from '../../../shared/ui/button/button';
 import { Checkbox } from '../../../shared/ui/checkbox/checkbox';
 import { CursorPaginator } from '../../../shared/ui/cursor-paginator/cursor-paginator';
 import { DataTable } from '../../../shared/ui/data-table/data-table';
-import { TableColumn } from '../../../shared/ui/data-table/data-table.types';
+import { TableColumn, TableSort } from '../../../shared/ui/data-table/data-table.types';
 import { CellTemplate } from '../../../shared/ui/data-table/table-templates';
 import { ErrorState } from '../../../shared/ui/error-state/error-state';
+import { ExportMenu } from '../../../shared/ui/export-menu/export-menu';
+import { formatChoices } from '../../../shared/ui/export-menu/export-file';
 import { PageHeader } from '../../../shared/ui/page-header/page-header';
 import { SelectOption } from '../../../shared/ui/select/select';
 import { StatusBadge } from '../../../shared/ui/status-badge/status-badge';
 import { ToastService } from '../../../shared/ui/toast/toast.service';
 import { abbreviateId } from '../../activity-log/activity-log.types';
-import { DownloadRun } from '../../documents/documents-download';
 import { dayOf, periodOf } from '../../documents/documents-query';
 import { DASH, formatAmount, textOrDash } from '../../documents/documents-format';
 import { documentsRoute, kindOfType } from '../../documents/documents.types';
 import { loadAll } from '../../places/lookup-loader';
+import { isSortTooMany } from '../../../shared/util/sort-too-many';
 import { apiErrorOf } from '../../profile/sessions';
 import { loadOperators } from '../../stats/operators/operators-users';
 import { SaleApi } from '../sale-api';
 import { loadSaleNames, SaleNames } from '../sale-names';
 import { badgeText, receiptLabel, SaleBadge, saleBadges, SaleRow, saleRoute } from '../sale.types';
+import { ReceiptInvoiceDialog } from './receipt-invoice-dialog';
 import { ReceiptResetDialog } from './receipt-reset-dialog';
 import { ReceiptFilterChange, ReceiptsFilters } from './receipts-filters';
 import { amountProblem, ReceiptKind, receiptRequest, RECEIPT_KINDS, validReceiptFilters } from './receipts-query';
 import { groupLookup } from '../../../core/reference/group-lookup';
-import { createListNavigation } from '../../../shared/util/list-navigation';
+import { createListNavigation, sortParam, tableSortOf, validSort } from '../../../shared/util/list-navigation';
 
 /** Page sizes offered by the table. */
 export const RECEIPTS_PAGE_SIZES = [10, 25, 50, 100] as const;
 const DEFAULT_LIMIT = 25;
+/** The orders the backend offers for the sales (the CSV always follows the date). */
+const SALE_SORT_KEYS = ['date', 'number', 'total'] as const;
 
 
 /**
@@ -56,13 +63,16 @@ const DEFAULT_LIMIT = 25;
 @Component({
   selector: 'fc-receipts-list',
   imports: [
+    BulkAction,
     Button,
     CellTemplate,
     Checkbox,
     CursorPaginator,
     DataTable,
     ErrorState,
+    ExportMenu,
     PageHeader,
+    ReceiptInvoiceDialog,
     ReceiptResetDialog,
     ReceiptsFilters,
     RouterLink,
@@ -82,7 +92,6 @@ export class ReceiptsList {
   private readonly clock = inject(ServerClock);
   private readonly toast = inject(ToastService);
   protected readonly i18n = inject(I18nService);
-  protected readonly downloads = new DownloadRun();
 
   /** Route parameter and data (bound by the router). */
   readonly groupId = input.required<string>();
@@ -102,6 +111,7 @@ export class ReceiptsList {
   readonly room = input<string>();
   readonly invoiced = input<string>();
   readonly invoiceable = input<string>();
+  readonly sort = input<string>();
   readonly limit = input<string>();
   readonly cursor = input<string>();
 
@@ -153,12 +163,16 @@ export class ReceiptsList {
   });
   protected readonly request = computed(() => receiptRequest(this.receiptKind(), this.filters(), this.period()));
 
+  /** The order of the list: the date (newest first) unless the URL asks for another one the backend has. */
+  protected readonly sortValue = computed(() => validSort(this.sort(), SALE_SORT_KEYS, '-date'));
+  protected readonly tableSort = computed<TableSort>(() => tableSortOf(this.sortValue()));
+
   protected readonly entries = httpResource<ApiPage<SaleRow>>(() => {
     const query = this.request();
     if (query === null) {
       return undefined;
     }
-    const params: Record<string, string | number> = { ...query, limit: this.pageSize() };
+    const params: Record<string, string | number> = { ...query, limit: this.pageSize(), sort: this.sortValue() };
     const cursor = this.cursor();
     if (cursor) {
       params['cursor'] = cursor;
@@ -203,29 +217,50 @@ export class ReceiptsList {
   protected readonly loadError = computed(() => apiErrorOf(this.entries.error()));
   protected readonly errorMessage = computed(() => {
     const error = this.loadError();
+    if (isSortTooMany(error)) {
+      return this.i18n.t('ERRORS.SORT_TOO_MANY');
+    }
     if (error?.code === 'SERVICE_UNAVAILABLE') {
       return this.i18n.t('SALES.TOO_SLOW');
     }
     return this.i18n.t(error === null ? 'ERRORS.GENERIC.MESSAGE' : apiErrorMessageKey(error));
   });
 
-  // ---- Selection for the summary invoice -------------------------------------------------------
+  // ---- Selection: to make summary invoices and to reset "invoiced" ------------------------------
 
   /** The rows a summary invoice can gather, as far as the sale itself says. */
   protected readonly gatherable = computed(() => this.rows().filter((row) => row.invoiceable));
-  /** The ids selected (only rows of the page that can be gathered). */
+  /** The rows that can be selected: the ones to invoice and the invoiced ones, whose mark can be reset. */
+  protected readonly selectable = computed(() => this.rows().filter((row) => row.invoiceable || row.invoiced));
+  /** The ids selected (only rows of the page that can be gathered or reset). */
   protected readonly selected = linkedSignal<readonly SaleRow[], ReadonlySet<string>>({
     source: this.rows,
     computation: () => new Set<string>(),
   });
-  protected readonly allSelected = computed(() => this.gatherable().length > 0 && this.selected().size === this.gatherable().length);
+  protected readonly allSelected = computed(() => this.selectable().length > 0 && this.selected().size === this.selectable().length);
+  /** The selected sales a summary invoice can gather. */
+  protected readonly selectedInvoiceable = computed(() => this.gatherable().filter((row) => this.selected().has(row.id)));
+  /** The selected sales that are invoiced: their mark can be reset. */
+  protected readonly selectedInvoiced = computed(() => this.rows().filter((row) => row.invoiced && this.selected().has(row.id)));
   /** The query of the page of the new invoice: the ids of the selected sales (a page has at most 100 rows, the most one invoice gathers). */
-  protected readonly invoiceQuery = computed(() => ({ saleIds: [...this.selected()].join(',') }));
+  protected readonly invoiceQuery = computed(() => ({ saleIds: this.selectedInvoiceable().map((row) => row.id).join(',') }));
   /** Where the editor opens the summary invoice (`TD24`) of the selected sales. */
   protected readonly invoiceLink = computed(() => {
     const invoices = kindOfType('invoice');
     return invoices === null ? [] : [...documentsRoute(this.groupId(), invoices), 'new'];
   });
+  /** The summary invoices of the selection are made at once, from a dialog. */
+  protected readonly invoiceOpen = signal(false);
+  protected readonly placeNames = computed<Readonly<Record<string, string>>>(() =>
+    Object.fromEntries((this.placesRead.hasValue() ? this.placesRead.value() : []).map((place) => [place.id, place.name])),
+  );
+  protected readonly bulkReset = computed<BulkActionConfig>(() => ({
+    url: `/v1/groups/${encodeURIComponent(this.groupId())}/sales/invoicing-reset`,
+    limit: 100,
+    text: 'SALES.BULK.RESET',
+    okOutcome: 'reset',
+    note: true,
+  }));
 
   // ---- Reset of "invoiced" ---------------------------------------------------------------------
 
@@ -240,10 +275,10 @@ export class ReceiptsList {
       columns.push({ key: 'select', header: this.i18n.t('DOCUMENTS.COLUMN.SELECT'), narrow: true });
     }
     columns.push(
-      { key: 'number', header: col('NUMBER') },
-      { key: 'date', header: col('DATE'), cell: (row) => this.dateText(row) },
+      { key: 'number', header: col('NUMBER'), sortable: true },
+      { key: 'date', header: col('DATE'), sortable: true, cell: (row) => this.dateText(row) },
       { key: 'customer', header: this.i18n.t('DOCUMENTS.COLUMN.CUSTOMER'), hideNarrow: true, cell: (row) => textOrDash(row.customer?.displayName) },
-      { key: 'total', header: col('TOTAL'), align: 'end', cell: (row) => formatAmount(this.i18n, row.total, this.currency()) },
+      { key: 'total', header: col('TOTAL'), sortable: true, align: 'end', cell: (row) => formatAmount(this.i18n, row.total, this.currency()) },
       { key: 'place', header: col('PLACE'), hideNarrow: true, cell: (row) => this.nameOf('places', row.placeId) },
       { key: 'operator', header: col('OPERATOR'), hideNarrow: true, cell: (row) => textOrDash(row.operator?.name) },
     );
@@ -304,19 +339,21 @@ export class ReceiptsList {
   }
 
   protected toggleAll(on: boolean): void {
-    this.selected.set(on ? new Set(this.gatherable().map((row) => row.id)) : new Set());
+    this.selected.set(on ? new Set(this.selectable().map((row) => row.id)) : new Set());
   }
 
   protected refresh(): void {
     this.entries.reload();
   }
 
-  /** The CSV follows the filters of the list, never the page or the cursor. */
-  protected async downloadCsv(): Promise<void> {
-    const query = this.request();
-    if (query !== null) {
-      await this.downloads.run(() => this.sales.csv(this.groupId(), query), 'sales.csv');
-    }
+  /** The file follows the filters of the list, never the page or the cursor. */
+  protected readonly exportChoices = computed(() =>
+    formatChoices((format) => this.sales.file(this.groupId(), this.request() as Readonly<Record<string, string>>, format), 'sales'),
+  );
+
+  /** Asks to reset the "invoiced" mark of the selected invoiced sales. */
+  protected resetSelected(bulk: BulkAction): void {
+    bulk.start(this.selectedInvoiced().map((row) => ({ id: row.id, label: this.numberText(row) })));
   }
 
   protected askReset(row: SaleRow): void {
@@ -336,6 +373,10 @@ export class ReceiptsList {
 
   protected onFilter(change: ReceiptFilterChange): void {
     void this.listNav.navigate({ ...change, cursor: null });
+  }
+
+  protected onSort(sort: TableSort): void {
+    void this.listNav.change({ sort: sortParam(sort) });
   }
 
   protected onLimit(limit: number): void {

@@ -4,6 +4,17 @@ import { provideRouter, Router, withComponentInputBinding } from '@angular/route
 import { RouterTestingHarness } from '@angular/router/testing';
 import { API, backend, errorBody, provideApiTesting, settle } from '../../../testing/api';
 import { emulateNativeDialog } from '../../../testing/dialog';
+import {
+  dialogButton as bulkDialogButton,
+  dialogText,
+  manyIds,
+  pageButton,
+  rowBoxes,
+  selectAllBox,
+  selectedText,
+  setChecked,
+  toastMessages,
+} from '../../../testing/bulk-page';
 import { signIn } from '../../../testing/session';
 import { AppConfig } from '../../core/config/app-config';
 import { I18nService } from '../../core/i18n/i18n.service';
@@ -140,19 +151,21 @@ describe('CatalogList', () => {
       await view();
       expect(root.querySelector('h1')?.textContent).toBe('PRODUCT_CATALOG.DEPARTMENTS.TITLE');
       expect(root.querySelector('.hint')?.textContent).toBe('PRODUCT_CATALOG.DEPARTMENTS.HINT');
-      expect(headers().slice(0, 4)).toEqual([
+      expect(headers().slice(0, 5)).toEqual([
+        'PRODUCT_CATALOG.COLUMN.SELECT',
         'PRODUCT_CATALOG.COLUMN.CODE',
         'PRODUCT_CATALOG.COLUMN.NAME',
         'PRODUCT_CATALOG.COLUMN.TAX',
         'PRODUCT_CATALOG.COLUMN.STATE',
       ]);
-      expect(cells(0).slice(0, 4)).toEqual([
+      expect(cells(0).slice(0, 5)).toEqual([
+        '',
         '12',
         'Bibite',
         '22% - Rep.3 | Ordinaria',
         'PRODUCT_CATALOG.STATE.ENABLED',
       ]);
-      expect(cells(1).slice(0, 4)).toEqual(['', 'Food', '', 'PRODUCT_CATALOG.STATE.DISABLED']);
+      expect(cells(1).slice(0, 5)).toEqual(['', '', 'Food', '', 'PRODUCT_CATALOG.STATE.DISABLED']);
       expect([...root.querySelectorAll('tbody a')].map((a) => a.getAttribute('href'))).toEqual([
         `/groups/${GROUP}/product-departments/${DRINKS.id}`,
         `/groups/${GROUP}/product-departments/${FOOD.id}`,
@@ -213,11 +226,12 @@ describe('CatalogList', () => {
       req.flush(page([BRAND]));
       await view();
       expect(root.querySelector('h1')?.textContent).toBe('PRODUCT_CATALOG.BRANDS.TITLE');
-      expect(headers().slice(0, 2)).toEqual([
+      expect(headers().slice(0, 3)).toEqual([
+        'PRODUCT_CATALOG.COLUMN.SELECT',
         'PRODUCT_CATALOG.COLUMN.NAME',
         'PRODUCT_CATALOG.COLUMN.STATE',
       ]);
-      expect(cells(0).slice(0, 2)).toEqual(['Acme', 'PRODUCT_CATALOG.STATE.ENABLED']);
+      expect(cells(0).slice(0, 3)).toEqual(['', 'Acme', 'PRODUCT_CATALOG.STATE.ENABLED']);
       expect(root.querySelector('tbody a')?.getAttribute('href')).toBe(
         `/groups/${GROUP}/product-brands/${BRAND.id}`,
       );
@@ -388,6 +402,105 @@ describe('CatalogList', () => {
       ]);
       await view();
       expect(root.querySelector('fc-error-state')?.textContent).toContain('ERRORS.GENERIC.MESSAGE');
+    });
+
+    describe('bulk deletion', () => {
+      const SECOND: CatalogEntry = { ...ENTRY, id: '665f1c2e9b1d4a0012ab34c9', name: { it: 'Beta' } };
+      const LOCKED: CatalogEntry = { ...ENTRY, id: '665f1c2e9b1d4a0012ab34ca', name: { it: 'Fissa' }, editable: false };
+      const LABEL = `PRODUCT_CATALOG.${text}.BULK.DELETE.LABEL`;
+
+      it('offers a box only on the entries the user may change, and select all', async () => {
+        const { flush, root, view } = await render(kind);
+        await flush([ENTRY, LOCKED, SECOND]);
+        expect(rowBoxes(root)).toHaveLength(2);
+        expect(rowBoxes(root)[0]!.getAttribute('aria-label')).toBe('PRODUCT_CATALOG.SELECT_ROW {"name":"Acme"}');
+        expect(selectedText(root)).toBeUndefined();
+        expect(pageButton(root, LABEL)).toBeUndefined();
+        setChecked(rowBoxes(root)[0]!);
+        await view();
+        expect(selectedText(root)).toBe('BULK.SELECTED {"count":1}');
+        expect(pageButton(root, LABEL)).toBeDefined();
+        setChecked(rowBoxes(root)[0]!, false);
+        await view();
+        expect(selectedText(root)).toBeUndefined();
+        setChecked(selectAllBox(root)!);
+        await view();
+        expect(rowBoxes(root).map((box) => box.checked)).toEqual([true, true]);
+        setChecked(selectAllBox(root)!, false);
+        await view();
+        expect(rowBoxes(root).map((box) => box.checked)).toEqual([false, false]);
+      });
+
+      it('offers no selection without products:update', async () => {
+        const { flush, root, headers } = await render(kind, '', { permissions: ['products:read', 'profile:read'] });
+        await flush([ENTRY, SECOND]);
+        expect(rowBoxes(root)).toHaveLength(0);
+        expect(selectAllBox(root)).toBeNull();
+        expect(headers()).not.toContain('PRODUCT_CATALOG.COLUMN.SELECT');
+      });
+
+      it('offers no selection when no entry can be changed', async () => {
+        const { flush, root } = await render(kind);
+        await flush([LOCKED]);
+        expect(selectAllBox(root)).toBeNull();
+      });
+
+      it('confirms, deletes the selected entries, tells what it skipped and reads the list again', async () => {
+        const { flush, root, view, list, request } = await render(kind);
+        await flush([ENTRY, SECOND]);
+        setChecked(selectAllBox(root)!);
+        await view();
+        pageButton(root, LABEL)!.click();
+        await view();
+        expect(dialogText(root)).toContain(`PRODUCT_CATALOG.${text}.BULK.DELETE.CONFIRM {"count":2}`);
+        expect(dialogText(root)).toContain(`PRODUCT_CATALOG.${text}.BULK.DELETE.NOTE`);
+        bulkDialogButton(root, LABEL)!.click();
+        await settle();
+        const post = backend().expectOne(`${list}/delete`);
+        expect(post.request.method).toBe('POST');
+        expect(post.request.body).toEqual({ ids: [ENTRY.id, SECOND.id] });
+        post.flush({
+          data: {
+            results: [
+              { id: ENTRY.id, outcome: 'deleted' },
+              { id: SECOND.id, outcome: 'skipped', issue: 'referenced' },
+            ],
+          },
+        });
+        await view();
+        expect(dialogText(root)).toContain('BULK.SUMMARY.SKIPPED {"count":1}');
+        expect(dialogText(root)).toContain('BULK.ISSUE.REFERENCED');
+        expect(dialogText(root)).toContain('Beta');
+        request().flush(page([SECOND]));
+        await view();
+        expect(selectedText(root)).toBeUndefined();
+        expect(rowBoxes(root).map((box) => box.checked)).toEqual([false]);
+      });
+
+      it('shows a toast when everything was deleted, in blocks of 20 entries', async () => {
+        const ids = manyIds(21);
+        const many = ids.map((id, index) => ({ ...ENTRY, id, name: { it: `Voce ${String(index)}` } }));
+        const { flush, root, view, list, request } = await render(kind);
+        await flush(many);
+        setChecked(selectAllBox(root)!);
+        await view();
+        pageButton(root, LABEL)!.click();
+        await view();
+        expect(dialogText(root)).toContain('BULK.BLOCKS {"count":21,"blocks":2,"limit":20}');
+        bulkDialogButton(root, LABEL)!.click();
+        await settle();
+        const first = backend().expectOne(`${list}/delete`);
+        expect(first.request.body.ids).toEqual(ids.slice(0, 20));
+        first.flush({ data: { results: ids.slice(0, 20).map((id) => ({ id, outcome: 'deleted' })) } });
+        await settle();
+        const second = backend().expectOne(`${list}/delete`);
+        expect(second.request.body.ids).toEqual(ids.slice(20));
+        second.flush({ data: { results: [{ id: ids[20], outcome: 'deleted' }] } });
+        await view();
+        expect(toastMessages()).toEqual([`PRODUCT_CATALOG.${text}.BULK.DELETE.DONE {"count":21}`]);
+        request().flush(page([]));
+        await view();
+      });
     });
 
     describe('deletion', () => {

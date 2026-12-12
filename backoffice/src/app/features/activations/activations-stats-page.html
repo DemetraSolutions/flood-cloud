@@ -1,0 +1,509 @@
+<fc-page-header [heading]="'ACTIVATIONS.STATS.TITLE' | t" helpId="activations-stats">
+  <ng-container fcPageActions>
+    <span class="no-print actions">
+      <a fc-button variant="secondary" routerLink="/activations">{{
+        'ACTIVATIONS.STATS.BACK' | t
+      }}</a>
+      <button fc-button variant="secondary" [loading]="stats.isLoading()" (click)="stats.reload()">
+        {{ 'ACTIVATIONS.STATS.REFRESH' | t }}
+      </button>
+      <button fc-button variant="secondary" (click)="print()">
+        {{ 'ACTIVATIONS.PRINT' | t }}
+      </button>
+    </span>
+  </ng-container>
+</fc-page-header>
+<p class="hint">{{ 'ACTIVATIONS.STATS.HINT' | t }}</p>
+
+@if (showDealerFilter()) {
+  <form class="filters no-print" role="search" novalidate (submit)="$event.preventDefault()">
+    <fc-select
+      [label]="'ACTIVATIONS.COLUMN.DEALER' | t"
+      [placeholder]="'ACTIVATIONS.STATS.ALL_DEALERS' | t"
+      [options]="dealerOptions()"
+      [value]="dealerId() ?? ''"
+      (valueChange)="onDealer($event)"
+    />
+  </form>
+}
+
+@if (stats.error()) {
+  <fc-error-state
+    [title]="'ACTIVATIONS.STATS.LOAD_ERROR' | t"
+    [message]="errorMessage()"
+    [requestId]="loadError()?.requestId ?? null"
+    (retry)="stats.reload()"
+  />
+} @else if (loaded()) {
+  @let stat = body();
+  @if (stat.totals.places === 0 && stat.totals.fliteAccounts === 0) {
+    <fc-empty-state
+      [title]="'ACTIVATIONS.STATS.EMPTY' | t"
+      [message]="'ACTIVATIONS.STATS.EMPTY_MESSAGE' | t"
+    />
+  } @else {
+    <p class="generated" role="status">
+      {{ 'ACTIVATIONS.STATS.GENERATED' | t: { date: generated() } }}
+    </p>
+
+    <dl class="figures" [attr.aria-label]="'ACTIVATIONS.STATS.SUMMARY' | t">
+      <div class="figure">
+        <dt>{{ 'ACTIVATIONS.STATS.GROUPS' | t }}</dt>
+        <dd>{{ number(stat.totals.groups) }}</dd>
+      </div>
+      <div class="figure">
+        <dt>{{ 'ACTIVATIONS.STATS.COMPANIES' | t }}</dt>
+        <dd>{{ number(stat.totals.companies) }}</dd>
+      </div>
+      <div class="figure">
+        <dt>{{ 'ACTIVATIONS.STATS.PLACES' | t }}</dt>
+        <dd>{{ number(stat.totals.places) }}</dd>
+      </div>
+      <div class="figure">
+        <dt>{{ 'ACTIVATIONS.STATS.FLITE_ACCOUNTS' | t }}</dt>
+        <dd>{{ number(stat.totals.fliteAccounts) }}</dd>
+      </div>
+      <div class="figure">
+        <dt>{{ 'ACTIVATIONS.STATS.USERS' | t }}</dt>
+        <dd>{{ number(stat.totals.users) }}</dd>
+      </div>
+      <div class="figure">
+        <dt>{{ 'ACTIVATIONS.STATS.MONTHLY_FEE' | t }}</dt>
+        <dd>{{ money(stat.revenue.monthlyCents) }}</dd>
+      </div>
+      <div class="figure">
+        <dt>{{ 'ACTIVATIONS.STATS.ANNUAL_PROJECTION' | t }}</dt>
+        <dd>{{ money(stat.revenue.annualCents) }}</dd>
+      </div>
+    </dl>
+    @if (stat.totals.excludedPlaces > 0) {
+      <p class="note" role="note">
+        {{ 'ACTIVATIONS.STATS.EXCLUDED' | t: { count: stat.totals.excludedPlaces } }}
+      </p>
+    }
+
+    @if (stat.totals.fliteDemoExcluded > 0) {
+      <p class="note" role="note">
+        {{ 'ACTIVATIONS.STATS.FLITE_DEMO' | t: { count: stat.totals.fliteDemoExcluded } }}
+      </p>
+    }
+
+    <div class="blocks">
+      <section class="block glass-panel" aria-labelledby="stats-revenue">
+        <h2 id="stats-revenue">{{ 'ACTIVATIONS.STATS.REVENUE' | t }}</h2>
+        <p class="note">{{ 'ACTIVATIONS.STATS.REVENUE_NOTE' | t }}</p>
+        <fc-chart
+          kind="bar"
+          height="16rem"
+          [categories]="categoryChart().categories"
+          [series]="categoryChart().series"
+          [label]="'ACTIVATIONS.STATS.REVENUE' | t"
+          [format]="moneyChart"
+          [dataToggle]="false"
+        />
+        <div class="scroll">
+          <table>
+            <caption class="visually-hidden">
+              {{
+                'ACTIVATIONS.STATS.REVENUE' | t
+              }}
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">{{ 'ACTIVATIONS.STATS.CATEGORY_COLUMN' | t }}</th>
+                <th scope="col" class="num">{{ 'ACTIVATIONS.STATS.MONTHLY' | t }}</th>
+                <th scope="col" class="num">{{ 'ACTIVATIONS.STATS.ANNUAL' | t }}</th>
+                <th scope="col" class="num">{{ 'ACTIVATIONS.STATS.SHARE' | t }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of categoryRows(); track row.name) {
+                <tr>
+                  <th scope="row">{{ row.name }}</th>
+                  <td class="num">{{ money(row.monthlyCents) }}</td>
+                  <td class="num">{{ money(row.annualCents) }}</td>
+                  <td class="num">{{ row.share }}</td>
+                </tr>
+              }
+            </tbody>
+            <tfoot>
+              <tr>
+                <th scope="row">{{ 'ACTIVATIONS.TOTALS' | t }}</th>
+                <td class="num">{{ money(stat.revenue.monthlyCents) }}</td>
+                <td class="num">{{ money(stat.revenue.annualCents) }}</td>
+                <td></td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </section>
+
+      <section class="block glass-panel" aria-labelledby="stats-plans">
+        <h2 id="stats-plans">{{ 'ACTIVATIONS.STATS.PLANS' | t }}</h2>
+        <p class="note">{{ 'ACTIVATIONS.STATS.PLANS_NOTE' | t }}</p>
+        @if (planRows().length === 0) {
+          <p class="none">{{ 'ACTIVATIONS.STATS.NO_DATA' | t }}</p>
+        } @else {
+          <fc-chart
+            kind="bar-horizontal"
+            [categories]="planChart().categories"
+            [series]="planChart().series"
+            [label]="'ACTIVATIONS.STATS.PLANS' | t"
+            [format]="countChart"
+            [dataToggle]="false"
+          />
+          <div class="scroll">
+            <table>
+              <caption class="visually-hidden">
+                {{
+                  'ACTIVATIONS.STATS.PLANS' | t
+                }}
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">{{ 'ACTIVATIONS.COLUMN.PLAN' | t }}</th>
+                  <th scope="col" class="num">{{ 'ACTIVATIONS.STATS.PLACES' | t }}</th>
+                  <th scope="col" class="num">{{ 'ACTIVATIONS.STATS.SHARE' | t }}</th>
+                  <th scope="col" class="num">{{ 'ACTIVATIONS.STATS.PLAN_MONTHLY' | t }}</th>
+                  <th scope="col" class="num">{{ 'ACTIVATIONS.STATS.PLAN_ANNUAL' | t }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of planRows(); track $index) {
+                  <tr>
+                    <th scope="row">{{ row.name }}</th>
+                    <td class="num">{{ number(row.count) }}</td>
+                    <td class="num">{{ row.share }}</td>
+                    <td class="num">{{ money(row.monthlyCents) }}</td>
+                    <td class="num">{{ money(row.annualCents) }}</td>
+                  </tr>
+                }
+              </tbody>
+              @let plans = planTotals();
+              <tfoot>
+                <tr>
+                  <th scope="row">{{ 'ACTIVATIONS.TOTALS' | t }}</th>
+                  <td class="num">{{ number(plans.count) }}</td>
+                  <td></td>
+                  <td class="num">{{ money(plans.monthlyCents) }}</td>
+                  <td class="num">{{ money(plans.annualCents) }}</td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        }
+      </section>
+
+      <section class="block glass-panel" aria-labelledby="stats-fee">
+        <h2 id="stats-fee">{{ 'ACTIVATIONS.STATS.FEE_ITEMS' | t }}</h2>
+        <p class="note">{{ 'ACTIVATIONS.STATS.FEE_ITEMS_NOTE' | t: { count: 10 } }}</p>
+        @if (feeRows().length === 0) {
+          <p class="none">{{ 'ACTIVATIONS.STATS.NO_DATA' | t }}</p>
+        } @else {
+          <fc-chart
+            kind="bar-horizontal"
+            [categories]="feeChart().categories"
+            [series]="feeChart().series"
+            [label]="'ACTIVATIONS.STATS.FEE_ITEMS' | t"
+            [format]="moneyChart"
+            [dataToggle]="false"
+          />
+          <div class="scroll">
+            <table>
+              <caption class="visually-hidden">
+                {{
+                  'ACTIVATIONS.STATS.FEE_ITEMS' | t
+                }}
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">{{ 'ACTIVATIONS.ITEM.NAME' | t }}</th>
+                  <th scope="col" class="num">{{ 'ACTIVATIONS.ITEM.QUANTITY' | t }}</th>
+                  <th scope="col" class="num">{{ 'ACTIVATIONS.STATS.PLACES' | t }}</th>
+                  <th scope="col" class="num">{{ 'ACTIVATIONS.STATS.MONTHLY' | t }}</th>
+                  <th scope="col" class="num">{{ 'ACTIVATIONS.STATS.ANNUAL' | t }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of feeRows(); track $index) {
+                  <tr>
+                    <th scope="row">{{ row.name }}</th>
+                    <td class="num">{{ number(row.quantity) }}</td>
+                    <td class="num">{{ number(row.places) }}</td>
+                    <td class="num">{{ money(row.monthlyCents) }}</td>
+                    <td class="num">{{ money(row.annualCents) }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </section>
+
+      <section class="block glass-panel" aria-labelledby="stats-integrations">
+        <h2 id="stats-integrations">{{ 'ACTIVATIONS.STATS.INTEGRATIONS' | t }}</h2>
+        <p class="note">{{ 'ACTIVATIONS.STATS.INTEGRATIONS_NOTE' | t }}</p>
+        @if (integrationRows().length === 0) {
+          <p class="none">{{ 'ACTIVATIONS.STATS.NO_DATA' | t }}</p>
+        } @else {
+          <fc-chart
+            kind="bar-horizontal"
+            [categories]="integrationChart().categories"
+            [series]="integrationChart().series"
+            [label]="'ACTIVATIONS.STATS.INTEGRATIONS' | t"
+            [format]="countChart"
+            [dataToggle]="false"
+          />
+          <div class="scroll">
+            <table>
+              <caption class="visually-hidden">
+                {{
+                  'ACTIVATIONS.STATS.INTEGRATIONS' | t
+                }}
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">{{ 'ACTIVATIONS.STATS.INTEGRATION' | t }}</th>
+                  <th scope="col" class="num">{{ 'ACTIVATIONS.STATS.PLACES' | t }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of integrationRows(); track $index) {
+                  <tr>
+                    <th scope="row">{{ row.name }}</th>
+                    <td class="num">{{ number(row.places) }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </section>
+
+      <section class="block glass-panel" aria-labelledby="stats-devices">
+        <h2 id="stats-devices">{{ 'ACTIVATIONS.STATS.DEVICES' | t }}</h2>
+        <p class="note">{{ 'ACTIVATIONS.STATS.DEVICES_NOTE' | t }}</p>
+        @if (deviceRows().length === 0) {
+          <p class="none">{{ 'ACTIVATIONS.STATS.NO_DATA' | t }}</p>
+        } @else {
+          <fc-chart
+            kind="bar-horizontal"
+            [categories]="deviceChart().categories"
+            [series]="deviceChart().series"
+            [label]="'ACTIVATIONS.STATS.DEVICES' | t"
+            [format]="countChart"
+            [dataToggle]="false"
+          />
+          <div class="scroll">
+            <table>
+              <caption class="visually-hidden">
+                {{
+                  'ACTIVATIONS.STATS.DEVICES' | t
+                }}
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">{{ 'ACTIVATIONS.STATS.DEVICE_TYPE' | t }}</th>
+                  <th scope="col" class="num">{{ 'ACTIVATIONS.STATS.DEVICE_COUNT' | t }}</th>
+                  <th scope="col" class="num">{{ 'ACTIVATIONS.STATS.SHARE' | t }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of deviceRows(); track $index) {
+                  <tr>
+                    <th scope="row">{{ row.name }}</th>
+                    <td class="num">{{ number(row.count) }}</td>
+                    <td class="num">{{ row.share }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </section>
+
+      <section class="block glass-panel" aria-labelledby="stats-roles">
+        <h2 id="stats-roles">{{ 'ACTIVATIONS.STATS.ROLES' | t }}</h2>
+        <p class="note">{{ 'ACTIVATIONS.STATS.ROLES_NOTE' | t }}</p>
+        @if (roleRows().length === 0) {
+          <p class="none">{{ 'ACTIVATIONS.STATS.NO_DATA' | t }}</p>
+        } @else {
+          <fc-chart
+            kind="bar-horizontal"
+            [categories]="roleChart().categories"
+            [series]="roleChart().series"
+            [label]="'ACTIVATIONS.STATS.ROLES' | t"
+            [format]="countChart"
+            [dataToggle]="false"
+          />
+          <div class="scroll">
+            <table>
+              <caption class="visually-hidden">
+                {{
+                  'ACTIVATIONS.STATS.ROLES' | t
+                }}
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">{{ 'ACTIVATIONS.STATS.ROLE' | t }}</th>
+                  <th scope="col" class="num">{{ 'ACTIVATIONS.STATS.USERS' | t }}</th>
+                  <th scope="col" class="num">{{ 'ACTIVATIONS.STATS.SHARE' | t }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of roleRows(); track $index) {
+                  <tr>
+                    <th scope="row">{{ row.name }}</th>
+                    <td class="num">{{ number(row.count) }}</td>
+                    <td class="num">{{ row.share }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </section>
+
+      <section class="block wide glass-panel" aria-labelledby="stats-trend">
+        <h2 id="stats-trend">{{ 'ACTIVATIONS.STATS.TREND' | t }}</h2>
+        <p class="note">{{ 'ACTIVATIONS.STATS.TREND_NOTE' | t }}</p>
+        <div class="pair">
+          <fc-chart
+            kind="bar"
+            height="16rem"
+            [categories]="trendPlacesChart().categories"
+            [series]="trendPlacesChart().series"
+            [label]="'ACTIVATIONS.STATS.NEW_PLACES' | t"
+            [format]="countChart"
+            [dataToggle]="false"
+          />
+          <fc-chart
+            kind="line"
+            height="16rem"
+            [categories]="trendMonthlyChart().categories"
+            [series]="trendMonthlyChart().series"
+            [label]="'ACTIVATIONS.STATS.NEW_MONTHLY' | t"
+            [format]="moneyChart"
+            [dataToggle]="false"
+          />
+        </div>
+        <div class="scroll tall">
+          <table>
+            <caption class="visually-hidden">
+              {{
+                'ACTIVATIONS.STATS.TREND' | t
+              }}
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">{{ 'ACTIVATIONS.STATS.MONTH' | t }}</th>
+                <th scope="col" class="num">{{ 'ACTIVATIONS.STATS.NEW_PLACES' | t }}</th>
+                <th scope="col" class="num">{{ 'ACTIVATIONS.STATS.NEW_MONTHLY' | t }}</th>
+                <th scope="col" class="num">{{ 'ACTIVATIONS.STATS.NEW_FLITE' | t }}</th>
+                <th scope="col" class="num">{{ 'ACTIVATIONS.STATS.NEW_FLITE_MONTHLY' | t }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of trendRows(); track $index) {
+                <tr>
+                  <th scope="row">{{ row.month }}</th>
+                  <td class="num">{{ number(row.places) }}</td>
+                  <td class="num">{{ money(row.monthlyCents) }}</td>
+                  <td class="num">{{ number(row.fliteAccounts) }}</td>
+                  <td class="num">{{ money(row.fliteMonthlyCents) }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      @if (stat.byDealer !== null) {
+        <section class="block wide glass-panel" aria-labelledby="stats-dealers">
+          <h2 id="stats-dealers">{{ 'ACTIVATIONS.STATS.DEALERS' | t }}</h2>
+          <p class="note">{{ 'ACTIVATIONS.STATS.DEALERS_NOTE' | t: { count: 10 } }}</p>
+          @if (dealerRows().length === 0) {
+            <p class="none">{{ 'ACTIVATIONS.STATS.NO_DATA' | t }}</p>
+          } @else {
+            <fc-chart
+              kind="bar-horizontal"
+              [categories]="dealerChart().categories"
+              [series]="dealerChart().series"
+              [label]="'ACTIVATIONS.STATS.DEALERS' | t"
+              [format]="moneyChart"
+              [dataToggle]="false"
+            />
+            <div class="scroll">
+              <table>
+                <caption class="visually-hidden">
+                  {{
+                    'ACTIVATIONS.STATS.DEALERS' | t
+                  }}
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">{{ 'ACTIVATIONS.COLUMN.DEALER' | t }}</th>
+                    <th scope="col" class="num">{{ 'ACTIVATIONS.STATS.GROUPS' | t }}</th>
+                    <th scope="col" class="num">{{ 'ACTIVATIONS.STATS.PLACES' | t }}</th>
+                    <th scope="col" class="num">{{ 'ACTIVATIONS.STATS.FLITE_ACCOUNTS' | t }}</th>
+                    <th scope="col" class="num">{{ 'ACTIVATIONS.STATS.FLITE_MONTHLY' | t }}</th>
+                    <th scope="col" class="num">{{ 'ACTIVATIONS.STATS.MONTHLY' | t }}</th>
+                    <th scope="col" class="num">{{ 'ACTIVATIONS.STATS.ANNUAL' | t }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (row of dealerRows(); track $index) {
+                    <tr>
+                      <th scope="row">
+                        <a [routerLink]="['/activations', row.segment]">{{ row.name }}</a>
+                      </th>
+                      <td class="num">{{ number(row.groups) }}</td>
+                      <td class="num">{{ number(row.places) }}</td>
+                      <td class="num">{{ number(row.fliteAccounts) }}</td>
+                      <td class="num">{{ money(row.fliteMonthlyCents) }}</td>
+                      <td class="num">{{ money(row.monthlyCents) }}</td>
+                      <td class="num">{{ money(row.annualCents) }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+        </section>
+      }
+
+      <section class="block wide glass-panel" aria-labelledby="stats-anomalies">
+        <h2 id="stats-anomalies">{{ 'ACTIVATIONS.STATS.ANOMALIES' | t }}</h2>
+        <p class="note">{{ 'ACTIVATIONS.STATS.ANOMALIES_NOTE' | t }}</p>
+        <div class="scroll">
+          <table>
+            <caption class="visually-hidden">
+              {{
+                'ACTIVATIONS.STATS.ANOMALIES' | t
+              }}
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">{{ 'ACTIVATIONS.COLUMN.ANOMALIES' | t }}</th>
+                <th scope="col" class="num">{{ 'ACTIVATIONS.STATS.PLACES' | t }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of anomalyRows(); track $index) {
+                <tr>
+                  <th scope="row">{{ row.name }}</th>
+                  <td class="num">{{ number(row.count) }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        <p class="no-print">
+          <a routerLink="/activations">{{ 'ACTIVATIONS.STATS.ANOMALIES_LINK' | t }}</a>
+        </p>
+      </section>
+    </div>
+  }
+} @else {
+  <p role="status">{{ 'COMMON.LOADING' | t }}</p>
+}

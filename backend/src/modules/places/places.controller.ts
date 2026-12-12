@@ -6,6 +6,7 @@ import { sendData } from '../../shared/http/envelope.ts';
 import { entityTag } from '../../shared/http/if-match.ts';
 import { inputOf } from '../../shared/validation/middleware.ts';
 import { SETTING_BLOCKS } from '../../shared/legacy-write/place-settings.ts';
+import type { IdsBody } from '../trash/trash.schemas.ts';
 import { LIST_SEGMENTS } from './place-lists.schemas.ts';
 import type { PlaceCreation, PlacePatch } from './place.types.ts';
 import type { AllPlacesQuery, PlacesQuery } from './places.schemas.ts';
@@ -22,6 +23,8 @@ export interface PlacesController {
   /** `PUT …/license`, `…/opening-hours`, `…/settings/*`, `…/media`, `…/integrations` and the lists (`…/devices`, `…/print-stations`, `…/rooms`, `…/storages`): each replaces its block (by its domain name) through the same write as the modification. */
   replace: Readonly<Record<string, RequestHandler>>;
   trash: RequestHandler;
+  /** `POST …/places/trash`, the bulk trash. */
+  trashMany: RequestHandler;
   restore: RequestHandler;
   remove: RequestHandler;
   duplicate: RequestHandler;
@@ -78,6 +81,9 @@ export function createPlacesController(service: PlacesService): PlacesController
     replace: Object.fromEntries(['license', 'openingHours', ...Object.keys(SETTING_BLOCKS), ...Object.keys(LIST_SEGMENTS)].map((name) => [name, block(name)])),
     trash: async (req, res) => {
       sendPlace(res, await service.trash(res.locals.auth!, res.locals.groupAccess!, placeIdOf(res), res.locals.ifMatch!, clientContextOf(req, res)));
+    },
+    trashMany: async (req, res) => {
+      sendData(res, await service.trashMany(res.locals.auth!, res.locals.groupAccess!, inputOf<IdsBody>(res, 'body').ids, clientContextOf(req, res)));
     },
     restore: async (req, res) => {
       sendPlace(res, await service.restore(res.locals.auth!, res.locals.groupAccess!, placeIdOf(res), res.locals.ifMatch!, clientContextOf(req, res)));

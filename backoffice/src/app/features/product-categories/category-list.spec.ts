@@ -4,6 +4,17 @@ import { provideRouter, Router, withComponentInputBinding } from '@angular/route
 import { RouterTestingHarness } from '@angular/router/testing';
 import { API, backend, errorBody, provideApiTesting, settle } from '../../../testing/api';
 import { emulateNativeDialog } from '../../../testing/dialog';
+import {
+  dialogButton as bulkDialogButton,
+  dialogText,
+  manyIds,
+  pageButton,
+  rowBoxes,
+  selectAllBox,
+  selectedText,
+  setChecked,
+  toastMessages,
+} from '../../../testing/bulk-page';
 import { signIn } from '../../../testing/session';
 import { AppConfig } from '../../core/config/app-config';
 import { FeatureFlags } from '../../core/groups/feature-catalog';
@@ -147,19 +158,21 @@ describe('CategoryList', () => {
       await flushTree();
       await view();
       expect(root.querySelector('h1')?.textContent).toBe('PRODUCT_CATEGORIES.TITLE');
-      expect(headers().slice(0, 5)).toEqual([
+      expect(headers().slice(0, 6)).toEqual([
+        'PRODUCT_CATEGORIES.COLUMN.SELECT',
         'PRODUCT_CATEGORIES.COLUMN.NAME',
         'PRODUCT_CATEGORIES.COLUMN.PARENT',
         'PRODUCT_CATEGORIES.COLUMN.POSITION',
         'PRODUCT_CATEGORIES.COLUMN.STATE',
         'PRODUCT_CATEGORIES.COLUMN.UPDATED',
       ]);
-      expect(cells(0)[0]).toBe('Bibite');
+      expect(cells(0)[0]).toBe('');
       expect(cells(0)[1]).toBe('Bibite');
-      expect(cells(0)[2]).toBe('3');
-      expect(cells(0)[3]).toContain('PRODUCT_CATALOG.STATE.ENABLED');
-      expect(cells(0)[4]).toContain('2026');
-      expect(cells(1).slice(0, 5)).toEqual(['Food', '', '', 'PRODUCT_CATALOG.STATE.DISABLED', '']);
+      expect(cells(0)[2]).toBe('Bibite');
+      expect(cells(0)[3]).toBe('3');
+      expect(cells(0)[4]).toContain('PRODUCT_CATALOG.STATE.ENABLED');
+      expect(cells(0)[5]).toContain('2026');
+      expect(cells(1).slice(0, 6)).toEqual(['', 'Food', '', '', 'PRODUCT_CATALOG.STATE.DISABLED', '']);
       expect(root.querySelector('a.new')?.getAttribute('href')).toBe(`/groups/${GROUP}/product-categories/new`);
       const link = root.querySelector('a.import-export');
       expect(link?.textContent?.trim()).toBe('CATALOG_XLSX.LINK');
@@ -175,10 +188,10 @@ describe('CategoryList', () => {
         category(P2, { parentId: null }),
       ]);
       await flushTree();
-      expect(cells(0)[1]).toBe('Bibite');
-      expect(cells(1)[1]).toBe('PRODUCT_CATEGORIES.PARENT_HIDDEN');
-      expect(cells(2)[1]).toBe('');
-      expect(cells(3)[1]).toBe('');
+      expect(cells(0)[2]).toBe('Bibite');
+      expect(cells(1)[2]).toBe('PRODUCT_CATEGORIES.PARENT_HIDDEN');
+      expect(cells(2)[2]).toBe('');
+      expect(cells(3)[2]).toBe('');
     });
 
     it('shows the cash column only with the feature, empty when the value is missing', async () => {
@@ -190,7 +203,8 @@ describe('CategoryList', () => {
         category(P1, { availability: {} }),
       ]);
       await flushTree();
-      expect(headers().slice(0, 6)).toEqual([
+      expect(headers().slice(0, 7)).toEqual([
+        'PRODUCT_CATEGORIES.COLUMN.SELECT',
         'PRODUCT_CATEGORIES.COLUMN.NAME',
         'PRODUCT_CATEGORIES.COLUMN.PARENT',
         'PRODUCT_CATEGORIES.COLUMN.POSITION',
@@ -198,7 +212,7 @@ describe('CategoryList', () => {
         'PRODUCT_CATEGORIES.COLUMN.STATE',
         'PRODUCT_CATEGORIES.COLUMN.UPDATED',
       ]);
-      expect([0, 1, 2, 3].map((i) => cells(i)[3])).toEqual(['COMMON.YES', 'COMMON.NO', '', '']);
+      expect([0, 1, 2, 3].map((i) => cells(i)[4])).toEqual(['COMMON.YES', 'COMMON.NO', '', '']);
     });
 
     it('indents the name by level, nothing when the level is unknown', async () => {
@@ -489,6 +503,114 @@ describe('CategoryList', () => {
       await view();
       expect(search().has('view')).toBe(false);
       expect(root.querySelector('fc-data-table')).not.toBeNull();
+    });
+  });
+
+  describe('bulk deletion', () => {
+    const LABEL = 'PRODUCT_CATEGORIES.BULK.DELETE.LABEL';
+    const BETA = category(CHILD, { name: { it: 'Beta' } });
+    const LOCKED = category(OTHER, { name: { it: 'Fissa' }, editable: false });
+    const FIRST = category(ROOT, { name: { it: 'Acqua' } });
+
+    it('offers a box only on the categories the user may change, and select all', async () => {
+      const { flush, flushTree, root, view } = await render();
+      await flush([FIRST, LOCKED, BETA]);
+      await flushTree();
+      expect(rowBoxes(root)).toHaveLength(2);
+      expect(rowBoxes(root)[0]!.getAttribute('aria-label')).toBe('PRODUCT_CATEGORIES.SELECT_ROW {"name":"Acqua"}');
+      expect(selectedText(root)).toBeUndefined();
+      expect(pageButton(root, LABEL)).toBeUndefined();
+      setChecked(rowBoxes(root)[0]!);
+      await view();
+      expect(selectedText(root)).toBe('BULK.SELECTED {"count":1}');
+      expect(pageButton(root, LABEL)).toBeDefined();
+      setChecked(rowBoxes(root)[0]!, false);
+      await view();
+      expect(selectedText(root)).toBeUndefined();
+      setChecked(selectAllBox(root)!);
+      await view();
+      expect(rowBoxes(root).map((box) => box.checked)).toEqual([true, true]);
+      setChecked(selectAllBox(root)!, false);
+      await view();
+      expect(rowBoxes(root).map((box) => box.checked)).toEqual([false, false]);
+    });
+
+    it('offers no selection without products:update', async () => {
+      const { flush, flushTree, root, headers } = await render('', readOnly);
+      await flush([FIRST, BETA]);
+      await flushTree();
+      expect(rowBoxes(root)).toHaveLength(0);
+      expect(selectAllBox(root)).toBeNull();
+      expect(headers()).not.toContain('PRODUCT_CATEGORIES.COLUMN.SELECT');
+    });
+
+    it('offers no selection when no category can be changed', async () => {
+      const { flush, flushTree, root } = await render();
+      await flush([LOCKED]);
+      await flushTree();
+      expect(selectAllBox(root)).toBeNull();
+    });
+
+    it('confirms, deletes the selected categories, tells what it skipped and reads the lists again', async () => {
+      const { flush, flushTree, root, view, request } = await render();
+      await flush([FIRST, BETA]);
+      await flushTree();
+      const invalidate = vi.spyOn(TestBed.inject(ReferenceStore), 'invalidate');
+      setChecked(selectAllBox(root)!);
+      await view();
+      pageButton(root, LABEL)!.click();
+      await view();
+      expect(dialogText(root)).toContain('PRODUCT_CATEGORIES.BULK.DELETE.CONFIRM {"count":2}');
+      expect(dialogText(root)).toContain('PRODUCT_CATEGORIES.BULK.DELETE.NOTE');
+      bulkDialogButton(root, LABEL)!.click();
+      await settle();
+      const post = backend().expectOne(`${LIST}/delete`);
+      expect(post.request.method).toBe('POST');
+      expect(post.request.body).toEqual({ ids: [ROOT, CHILD] });
+      post.flush({
+        data: {
+          results: [
+            { id: ROOT, outcome: 'deleted' },
+            { id: CHILD, outcome: 'skipped', issue: 'referenced' },
+          ],
+        },
+      });
+      await view();
+      expect(dialogText(root)).toContain('BULK.SUMMARY.SKIPPED {"count":1}');
+      expect(dialogText(root)).toContain('BULK.ISSUE.REFERENCED');
+      expect(dialogText(root)).toContain('Beta');
+      // Both lists are read again and the reference cache is dropped.
+      expect(invalidate).toHaveBeenCalledWith(GROUP, 'product-categories');
+      request().flush(page([BETA]));
+      await flushTree();
+      expect(selectedText(root)).toBeUndefined();
+      expect(rowBoxes(root).map((box) => box.checked)).toEqual([false]);
+    });
+
+    it('shows a toast when everything was deleted, in blocks of 20 categories', async () => {
+      const ids = manyIds(21);
+      const many = ids.map((id, index) => category(id, { name: { it: `Categoria ${String(index)}` } }));
+      const { flush, flushTree, root, view, request } = await render();
+      await flush(many);
+      await flushTree();
+      setChecked(selectAllBox(root)!);
+      await view();
+      pageButton(root, LABEL)!.click();
+      await view();
+      expect(dialogText(root)).toContain('BULK.BLOCKS {"count":21,"blocks":2,"limit":20}');
+      bulkDialogButton(root, LABEL)!.click();
+      await settle();
+      const first = backend().expectOne(`${LIST}/delete`);
+      expect(first.request.body.ids).toEqual(ids.slice(0, 20));
+      first.flush({ data: { results: ids.slice(0, 20).map((id) => ({ id, outcome: 'deleted' })) } });
+      await settle();
+      const second = backend().expectOne(`${LIST}/delete`);
+      expect(second.request.body.ids).toEqual(ids.slice(20));
+      second.flush({ data: { results: [{ id: ids[20], outcome: 'deleted' }] } });
+      await view();
+      expect(toastMessages()).toEqual(['PRODUCT_CATEGORIES.BULK.DELETE.DONE {"count":21}']);
+      request().flush(page([]));
+      await flushTree([]);
     });
   });
 

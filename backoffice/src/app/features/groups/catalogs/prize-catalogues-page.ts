@@ -19,6 +19,7 @@ import { PrizeCatalogueEditor } from './prize-catalogue-editor';
     [nameOf]="nameOf"
     [canWrite]="canWrite()"
     [limit]="max"
+    [duplicable]="true"
     [wide]="true"
   >
     <ng-template
@@ -26,13 +27,14 @@ import { PrizeCatalogueEditor } from './prize-catalogue-editor';
       let-item
       let-error="error"
       let-busy="busy"
+      let-copyOf="copyOf"
       let-save="save"
       let-cancel="cancel"
     >
       <fc-prize-catalogue-editor
         [groupId]="groupId()"
-        [canUpload]="canUpload()"
         [item]="item"
+        [copyOf]="copyOf"
         [error]="error"
         [busy]="busy"
         (save)="save($event)"
@@ -49,11 +51,6 @@ export class PrizeCataloguesPage {
   readonly groupId = input.required<string>();
 
   protected readonly canWrite = computed(() => this.session.can('fidelity:update'));
-  /** Company and store administrators pick the image of a prize from the library and cannot upload one, as in the products. */
-  protected readonly canUpload = computed(() => {
-    const role = this.session.me()?.role;
-    return role !== 'CA' && role !== 'PA';
-  });
   protected readonly max = MAX_PRIZE_CATALOGUES;
   protected readonly idOf = (row: PrizeCatalogue): string => row.id;
   protected readonly nameOf = (row: PrizeCatalogue): string => row.name;

@@ -78,17 +78,15 @@ export const CONTACT_REFERENCE_KINDS = Object.freeze(['contactAssociations', 'pr
 /** A kind of document that names a contact. */
 export type ContactReferenceKind = (typeof CONTACT_REFERENCE_KINDS)[number];
 
-/** What a modification of a contact changes: the fields to set and to unset, the cards to add and to remove, the new date and what the document had when it was read. */
+/** What a modification of a contact changes: the fields to set, the cards to add and to remove, the new date and what the document had when it was read. */
 export interface ContactChange {
   /** The `$set`: owned paths (and the containers of {@link ContactChange.containers}), never `fidelities`. */
   readonly set: Document;
-  /** The `$unset`: owned paths. */
-  readonly unset: Document;
   /** The containers (`account`, `fattura_elettronica`) that are in `set` as a whole because the stored one was not an object (the write requires it to still be one that is not). */
   readonly containers: readonly string[];
   /** The new `updateDate`, strictly after the one read. */
   readonly updateDate: Date;
-  /** What the document had at each path of `set` and `unset` (but the containers) when it was read (`undefined` when it had nothing): the write requires it to still be that, so a field another writer changed meanwhile is never overwritten. */
+  /** What the document had at each path of `set` (but the containers) when it was read (`undefined` when it had nothing): the write requires it to still be that, so a field another writer changed meanwhile is never overwritten. */
   readonly readValues: Readonly<Record<string, unknown>>;
   /** The codes of the cards to add, each with zero points. */
   readonly added: readonly string[];
@@ -310,13 +308,10 @@ export function createContactsRepository(databases: Databases, logger?: Pick<Log
     },
 
     update: async (principal, access, id, change, readDate) => {
-      assertOwned([...Object.keys(change.set), ...Object.keys(change.unset)], change.containers);
+      assertOwned(Object.keys(change.set), change.containers);
       const touchesCards = change.removed.length > 0 || change.added.length > 0;
       // One update with a pipeline, so the cards are one atomic step with the fields: the cards that stay are the ones the server has at the moment of the write (balance included), never a copy the client read.
       const stages: Document[] = [{ $set: Object.fromEntries(Object.entries({ ...change.set, updateDate: change.updateDate }).map(([path, value]) => [path, { $literal: value }])) }];
-      if (Object.keys(change.unset).length > 0) {
-        stages.push({ $unset: Object.keys(change.unset) });
-      }
       if (touchesCards) {
         const kept = { $filter: { input: { $ifNull: ['$fidelities', []] }, cond: { $not: { $in: ['$$this.code', { $literal: [...change.removed] }] } } } };
         stages.push({ $set: { fidelities: { $concatArrays: [kept, { $literal: change.added.map((code) => ({ code, points: 0 })) }] } } });

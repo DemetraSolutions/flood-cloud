@@ -42,7 +42,7 @@ async function readObject(response: Response): Promise<Record<string, unknown> |
  * Every call has a timeout and is retried, with backoff and jitter, up to three attempts on connection errors, timeouts, `429` and `5xx`; a `401` invalidates the cached token
  * and is retried once with a new one. That makes an upload safe to repeat; the one doubtful case is a `412` after a retry (the first attempt may have been stored while its answer was
  * lost): it counts as a success only when the object exists with the same MD5 as the bytes being uploaded. A `412` at the first attempt is `exists`: the name is taken by another object.
- * Redirects are never followed. A removal is always conditional on the generation of the object this process stored.
+ * Redirects are never followed. A rollback removal is always conditional on the generation of the object this process stored; the deletion of an image for good removes by name (an object already gone is a success).
  *
  * @param options Bucket, token provider and collaborators.
  * @returns The storage.
@@ -119,6 +119,15 @@ export function createGcsStorage(options: GcsStorageOptions): MediaStorage {
     },
 
     remove,
+
+    removeByName: async (objectName, call_ = {}) => {
+      const { response } = await call('delete', objectUrl(objectName), { method: 'DELETE' }, call_);
+      await response.body?.cancel();
+      // 404: already gone, which is what was asked for.
+      if (!response.ok && response.status !== 404) {
+        throw new StorageError('delete', 'status', response.status);
+      }
+    },
 
     removeIfSame: async (objectName, body, call_ = {}) => {
       const existing = await describe(objectName, call_);

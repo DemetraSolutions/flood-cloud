@@ -66,6 +66,11 @@ describe('buildChartOption', () => {
       expect(option['tooltip'].trigger).toBe('axis');
     });
 
+    it('keeps the ticks on whole numbers only when the values are counts', () => {
+      expect(build({ wholeNumbers: true })['yAxis'].minInterval).toBe(1);
+      expect(build()['yAxis'].minInterval).toBeUndefined();
+    });
+
     it('draws line series with symbols, without stack by default', () => {
       const [series] = build()['series'];
       expect(series).toMatchObject({

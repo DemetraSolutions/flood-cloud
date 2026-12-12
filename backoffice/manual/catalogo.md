@@ -2,7 +2,7 @@
 id: catalogo
 title: Catalogo
 order: 30
-entries: [products-list, services-list, modifiers-list, tobacco-products-list, product-categories, product-departments, product-brands, product-attribute-groups, product-favorites, catalog-import-export, product-tab-barcodes, product-tab-prices, product-tab-categories, product-tab-availability, product-tab-variants, product-tab-stations, product-tab-stock, product-tab-attributes, product-tab-composition, product-tab-media, product-tab-margin, product-tab-suppliers, product-tab-shipping, category-tab-variants, category-tab-stations, category-tab-availability, category-tab-media]
+entries: [products-list, services-list, modifiers-list, tobacco-products-list, product-categories, product-departments, product-brands, product-attribute-groups, product-favorites, catalog-import-export, product-tab-barcodes, product-tab-prices, product-tab-categories, product-tab-availability, product-tab-variants, product-tab-stations, product-tab-stock, product-tab-attributes, product-tab-composition, product-tab-media, product-tab-margin, product-tab-suppliers, product-tab-shipping, category-tab-variants, category-tab-stations, category-tab-availability, category-tab-media, media, products-print-barcode]
 ---
 
 Il **Catalogo** è l'elenco di tutto ciò che vendi: i prodotti con i loro prezzi e le loro giacenze, le categorie che li organizzano e le altre anagrafiche che li descrivono. Si trova nel menu **Catalogo** ed è sempre riferito al **gruppo di lavoro** che hai scelto: ciò che inserisci qui vale per quel gruppo e, dove lo decidi tu, solo per alcuni dei suoi punti vendita.
@@ -44,6 +44,11 @@ I **reparti** sono quelli del registratore di cassa: ognuno ha un numero, un'ali
 <!-- entries: product-brands -->
 
 Le **marche** descrivono chi produce un prodotto e si scelgono nella scheda del prodotto. Vedi [Marche](manual:catalogo-marche).
+
+## Media
+<!-- entries: media -->
+
+I **Media** sono la libreria delle immagini del gruppo, da cui scegli le immagini di prodotti, categorie, marche, reparti, aziende e punti vendita. Vedi [Media](manual:media).
 
 ## Attributi
 <!-- entries: product-attribute-groups -->

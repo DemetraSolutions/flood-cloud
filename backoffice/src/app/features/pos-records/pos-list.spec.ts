@@ -10,6 +10,7 @@ import { AppConfig } from '../../core/config/app-config';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { ReferenceApi } from '../../core/reference/reference-api';
 import { ReferenceStore } from '../../core/reference/reference-store';
+import { ToastService } from '../../shared/ui/toast/toast.service';
 import { PosList } from './pos-list';
 import { ClosureRow, ShiftRow, WorkshiftRow } from './pos-records.types';
 import { mockReferencePages } from '../../../testing/reference';
@@ -170,8 +171,7 @@ async function render(url = 'closures', options: Options = {}) {
     return root.querySelector<HTMLInputElement | HTMLSelectElement>(`#${(element as HTMLLabelElement).htmlFor}`)!;
   };
   const text = () => plain(root.textContent ?? '');
-  const instance = () => harness.routeDebugElement!.componentInstance as unknown as { downloadCsv(): Promise<void> };
-  return { harness, root, router, view, answer, auxiliary, listRead, params, button, rowsOf, cellsOf, headers, control, text, instance, list };
+    return { harness, root, router, view, answer, auxiliary, listRead, params, button, rowsOf, cellsOf, headers, control, text, list };
 }
 
 describe('PosList', () => {
@@ -206,6 +206,15 @@ describe('PosList', () => {
       const { answer, rowsOf } = await render();
       await answer([closure(), closure({ id: 'c2' })]);
       expect(rowsOf()).toHaveLength(2);
+    });
+
+    it('asks to narrow the filters or sort by date when the sort selects too many elements', async () => {
+      const { view, root, listRead, auxiliary } = await render();
+      await view();
+      listRead().flush(errorBody('VALIDATION_ERROR', [{ field: 'sort', issue: 'tooMany' }]), { status: 422, statusText: 'x' });
+      auxiliary();
+      await view();
+      expect(root.querySelector('fc-error-state')?.textContent).toContain('ERRORS.SORT_TOO_MANY');
     });
 
     it('shows the error with the request identifier, and reads again on retry', async () => {
@@ -256,12 +265,13 @@ describe('PosList', () => {
         'POS.COLUMN.RECEIPTS',
         'POS.COLUMN.RECEIPTS_TOTAL',
         'POS.COLUMN.REFUNDED',
+        'POS.COLUMN.CANCELED_NUMBER',
         'POS.COLUMN.CANCELED',
         'POS.COLUMN.AMOUNT',
       ]);
       const cells = cellsOf(rowsOf()[0]);
       expect(cells[0]).toContain('2026');
-      expect(cells.slice(1)).toEqual(['Bar Centrale', 'Azienda Uno', 'Cassa 1', 'Mario Verdi', '7', '90,00 €', '5,00 €', '3,00 €', '100,00 €']);
+      expect(cells.slice(1)).toEqual(['Bar Centrale', 'Azienda Uno', 'Cassa 1', 'Mario Verdi', '7', '90,00 €', '5,00 €', '1', '3,00 €', '100,00 €']);
       expect(root.querySelector('p.hint')?.textContent).toBe('POS.CLOSURES.HINT');
     });
 
@@ -334,13 +344,14 @@ describe('PosList', () => {
         'POS.COLUMN.START_CASH',
         'POS.COLUMN.ENTRIES',
         'POS.COLUMN.EXITS',
+        'POS.COLUMN.CASH_FOUND',
         'POS.COLUMN.END_CASH',
       ]);
       const cells = cellsOf(rowsOf()[0]);
       expect(cells[0]).toContain('2026');
       expect(cells[1]).toContain('2026');
       expect(cells[2]).toBe('POS.STATUS.CLOSED');
-      expect(cells.slice(3)).toEqual(['Bar Centrale', 'SN9', `…${USER.slice(-6)}`, '50,00 €', '30,00 €', '10,00 €', '120,00 €']);
+      expect(cells.slice(3)).toEqual(['Bar Centrale', 'SN9', `…${USER.slice(-6)}`, '50,00 €', '30,00 €', '10,00 €', '80,00 €', '120,00 €']);
     });
 
     it('shows an open shift with a dash for the end', async () => {
@@ -365,14 +376,23 @@ describe('PosList', () => {
       expect(cellsOf(rowsOf()[0])[0]).toBe('—');
     });
 
-    it('has no CSV button', async () => {
-      const { answer, text } = await render('shifts');
+    it('offers the sheets, the movements and the workbook of the cash shifts', async () => {
+      const { answer, button, view } = await render('shifts');
       await answer([]);
-      expect(text()).not.toContain('DOCUMENTS.DOWNLOAD_CSV');
+      button('SHARED.EXPORT.LABEL').click();
+      await view();
+      const labels = [...document.body.querySelectorAll('.entries button')].map((item) => item.textContent?.trim());
+      expect(labels).toEqual(['POS.EXPORT.SHEETS_CSV', 'POS.EXPORT.MOVEMENTS_CSV', 'POS.EXPORT.WORKBOOK_XLSX']);
     });
   });
 
   describe('work shifts', () => {
+    it('has no export', async () => {
+      const { answer, root } = await render('workshifts');
+      await answer([]);
+      expect(root.querySelector('fc-export-menu')).toBeNull();
+    });
+
     it('shows the columns and the cells of a closed work shift, without a link', async () => {
       const { answer, headers, rowsOf, cellsOf, root } = await render('workshifts', { permissions: ['companies:read'] });
       await answer([workshift()]);
@@ -441,6 +461,7 @@ describe('PosList', () => {
         from: new Date(2026, 10, 1).toISOString(),
         to: new Date(2026, 11, 1).toISOString(),
         limit: '25',
+        sort: '-date',
       });
       request.flush(page([]));
       auxiliary();
@@ -460,7 +481,7 @@ describe('PosList', () => {
       const { view, listRead, params, auxiliary } = await render('shifts?companyId=zzz&closed=maybe&userId=nope&limit=7&cursor=c1');
       await view();
       const request = listRead();
-      expect(Object.keys(params(request)).sort()).toEqual(['cursor', 'from', 'limit', 'to']);
+      expect(Object.keys(params(request)).sort()).toEqual(['cursor', 'from', 'limit', 'sort', 'to']);
       expect(params(request)['limit']).toBe('25');
       expect(params(request)['cursor']).toBe('c1');
       request.flush(page([]));
@@ -560,47 +581,147 @@ describe('PosList', () => {
     });
   });
 
-  describe('CSV', () => {
+  describe('export', () => {
+    /** Opens the menu and chooses an entry. */
+    const choose = async (ctx: { button: (text: string) => HTMLButtonElement; view: () => Promise<void> }, label: string) => {
+      ctx.button('SHARED.EXPORT.LABEL').click();
+      await ctx.view();
+      ctx.button(label).click();
+      await ctx.view();
+    };
+
     it('downloads the whole result with the filters of the list and without the page', async () => {
       const saved = spyOnDownloads();
-      const { answer, button, view } = await render(`closures?placeId=${BAR}&cursor=c1&limit=50`);
-      await answer([closure()]);
-      button('DOCUMENTS.DOWNLOAD_CSV').click();
-      await view();
+      const ctx = await render(`closures?placeId=${BAR}&cursor=c1&limit=50`);
+      await ctx.answer([closure()]);
+      await choose(ctx, 'SHARED.EXPORT.CSV');
       const request = backend().expectOne((r) => r.url === `${BASE}/closures.csv`);
       expect(request.request.method).toBe('GET');
       expect(request.request.params.keys().sort()).toEqual(['from', 'placeId', 'to']);
       expect(request.request.params.get('placeId')).toBe(BAR);
-      expect(button('DOCUMENTS.DOWNLOAD_CSV').disabled).toBe(true);
-      expect(plain(document.body.textContent ?? '')).toContain('DOCUMENTS.DOWNLOADING');
+      expect(ctx.button('SHARED.EXPORT.LABEL').disabled).toBe(true);
       request.flush(new Blob(['a;b']), { headers: { 'Content-Disposition': 'attachment; filename="closures_2026-12-04.csv"' } });
-      await view();
+      await ctx.view();
       expect(saved.names).toEqual(['closures_2026-12-04.csv']);
-      expect(button('DOCUMENTS.DOWNLOAD_CSV').disabled).toBe(false);
+      expect(ctx.button('SHARED.EXPORT.LABEL').disabled).toBe(false);
+    });
+
+    it('downloads the closures in Excel', async () => {
+      const saved = spyOnDownloads();
+      const ctx = await render();
+      await ctx.answer([]);
+      await choose(ctx, 'SHARED.EXPORT.XLSX');
+      backend().expectOne((r) => r.url === `${BASE}/closures.xlsx`).flush(new Blob(['a']));
+      await ctx.view();
+      expect(saved.names).toEqual(['closures.xlsx']);
     });
 
     it.each([
-      [413, 'PAYLOAD_TOO_LARGE', 'DOCUMENTS.DOWNLOAD.TOO_LARGE'],
-      [429, 'RATE_LIMITED', 'DOCUMENTS.DOWNLOAD.TOO_MANY'],
-    ])('tells why the CSV failed (%i)', async (status, code, message) => {
-      const { answer, button, view, root } = await render();
-      await answer([]);
-      button('DOCUMENTS.DOWNLOAD_CSV').click();
-      await view();
+      ['POS.EXPORT.SHEETS_CSV', 'shifts.csv', 'distinte-turni.csv'],
+      ['POS.EXPORT.MOVEMENTS_CSV', 'shifts/movements.csv', 'movimenti-turni.csv'],
+      ['POS.EXPORT.WORKBOOK_XLSX', 'shifts.xlsx', 'distinte-turni.xlsx'],
+    ])('downloads %s from %s with the filters of the list', async (label, path, name) => {
+      const saved = spyOnDownloads();
+      const ctx = await render(`shifts?placeId=${BAR}&cursor=c1&limit=50`);
+      await ctx.answer([]);
+      await choose(ctx, label);
+      const request = backend().expectOne((r) => r.url === `${BASE}/${path}`);
+      expect(request.request.params.keys().sort()).toEqual(['from', 'placeId', 'to']);
+      request.flush(new Blob(['a']));
+      await ctx.view();
+      expect(saved.names).toEqual([name]);
+    });
+
+    it.each([
+      [413, 'PAYLOAD_TOO_LARGE', 'SHARED.EXPORT.TOO_MANY_ROWS'],
+      [429, 'RATE_LIMITED', 'SHARED.EXPORT.IN_PROGRESS'],
+    ])('tells why the export failed (%i)', async (status, code, message) => {
+      const ctx = await render();
+      await ctx.answer([]);
+      await choose(ctx, 'SHARED.EXPORT.CSV');
       backend()
         .expectOne((r) => r.url === `${BASE}/closures.csv`)
         .flush(new Blob([JSON.stringify(errorBody(code))], { type: 'application/json' }), { status, statusText: 'x' });
-      await view();
-      expect(root.querySelector('p.failure[role="alert"]')?.textContent).toBe(message);
+      await ctx.view();
+      expect(TestBed.inject(ToastService).toasts().map((toast) => toast.message)).toEqual([message]);
     });
 
-    it('is disabled while the period is not valid, and does nothing when called', async () => {
-      const { view, button, instance, auxiliary } = await render('closures?from=2026-03-01&to=2026-01-01');
+    it('is disabled while the period is not valid', async () => {
+      const { view, button, auxiliary } = await render('closures?from=2026-03-01&to=2026-01-01');
       await view();
-      expect(button('DOCUMENTS.DOWNLOAD_CSV').disabled).toBe(true);
-      await instance().downloadCsv();
-      backend().expectNone((r) => r.url === `${BASE}/closures.csv`);
+      expect(button('SHARED.EXPORT.LABEL').disabled).toBe(true);
       auxiliary();
+    });
+  });
+
+  describe('sorting', () => {
+    it.each([
+      ['closures', 'date'],
+      ['shifts', 'start'],
+      ['workshifts', 'start'],
+    ])('sorts the %s by the newest first', async (kind, key) => {
+      const { view, listRead, params, auxiliary } = await render(kind);
+      await view();
+      const request = listRead();
+      expect(params(request)['sort']).toBe(`-${key}`);
+      request.flush(page([]));
+      auxiliary();
+    });
+
+    it('asks for the order of the URL when the kind has it, and ignores the one it has not', async () => {
+      const closures = await render('closures?sort=-canceledReceiptsNumber');
+      await closures.view();
+      const request = closures.listRead();
+      expect(closures.params(request)['sort']).toBe('-canceledReceiptsNumber');
+      request.flush(page([]));
+      closures.auxiliary();
+    });
+
+    it('does not take the order of another kind', async () => {
+      const { view, listRead, params, auxiliary } = await render('workshifts?sort=cashDesk');
+      await view();
+      const request = listRead();
+      expect(params(request)['sort']).toBe('-start');
+      request.flush(page([]));
+      auxiliary();
+    });
+
+    it.each([
+      ['closures', 'POS.COLUMN.DATE', 'date', closure],
+      ['closures', 'POS.COLUMN.RECEIPTS', 'receiptsNumber', closure],
+      ['closures', 'POS.COLUMN.RECEIPTS_TOTAL', 'receiptsTotal', closure],
+      ['closures', 'POS.COLUMN.REFUNDED', 'refundedReceiptsTotal', closure],
+      ['closures', 'POS.COLUMN.CANCELED_NUMBER', 'canceledReceiptsNumber', closure],
+      ['closures', 'POS.COLUMN.CANCELED', 'canceledReceiptsTotal', closure],
+      ['closures', 'POS.COLUMN.AMOUNT', 'amount', closure],
+      ['closures', 'POS.COLUMN.CASH_DESK', 'cashDesk', closure],
+      ['shifts', 'POS.COLUMN.START', 'start', shift],
+      ['shifts', 'POS.COLUMN.END', 'end', shift],
+      ['shifts', 'POS.COLUMN.START_CASH', 'startCashFound', shift],
+      ['shifts', 'POS.COLUMN.CASH_FOUND', 'cashFound', shift],
+      ['shifts', 'POS.COLUMN.END_CASH', 'endCashFound', shift],
+      ['shifts', 'POS.COLUMN.CASH_DESK', 'cashDesk', shift],
+      ['workshifts', 'POS.COLUMN.START', 'start', workshift],
+      ['workshifts', 'POS.COLUMN.END', 'end', workshift],
+      ['workshifts', 'POS.COLUMN.SHIFT_NAME', 'name', workshift],
+    ])('sorts the %s by the column %s (%s): reverses on the second click and starts from the first page', async (kind, header, key, make) => {
+      const { answer, root, router, view, listRead } = await render(`${kind}?cursor=c1`);
+      await answer([make()], 'c2');
+      const click = () => [...root.querySelectorAll<HTMLButtonElement>('th button.sort')].find((b) => b.textContent?.trim() === header)!.click();
+      click();
+      await view();
+      expect(router.url).toContain(`sort=${key}`);
+      expect(router.url).not.toContain('cursor');
+      const first = listRead();
+      expect(first.request.params.get('sort')).toBe(key);
+      expect(first.request.params.has('cursor')).toBe(false);
+      first.flush(page([make()]));
+      await view();
+      click();
+      await view();
+      expect(router.url).toContain(`sort=-${key}`);
+      listRead().flush(page([make()]));
+      await view();
     });
   });
 

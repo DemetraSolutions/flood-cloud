@@ -1,0 +1,10 @@
+.summary {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0 0 var(--space-3);
+}
+
+.note {
+  margin: var(--space-2) 0;
+  color: var(--color-text-muted);
+}

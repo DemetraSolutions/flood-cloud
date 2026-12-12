@@ -64,7 +64,9 @@ describe('the helpers that read a stored value', () => {
     assert.deepEqual([isRecord({}), isRecord([]), isRecord(null), isRecord(new Date()), isRecord(new ObjectId())], [true, false, false, false, false]);
     assert.equal(SAFE_ID.test('a-B_9'), true);
     assert.equal(SAFE_ID.test('a.b'), false);
-    assert.match(newElementId(), /^[A-Za-z0-9_-]{22}$/);
+    assert.match(newElementId(), /^[0-9a-f]{32}$/);
+    assert.equal(SAFE_ID.test(newElementId()), true);
+    assert.equal(SAFE_ID.test('Ab-_9xYz0123456789abcd'), true);
     assert.notEqual(newElementId(), newElementId());
     assert.equal(sameName('Kg', 'kG'), true);
   });

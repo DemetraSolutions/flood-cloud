@@ -1,0 +1,39 @@
+p {
+  margin: 0 0 var(--space-3);
+}
+
+.outcomes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  list-style: none;
+}
+
+.outcomes li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.sales {
+  color: var(--color-text-muted);
+}
+
+.reason {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--color-danger);
+}
+
+.note {
+  color: var(--color-text-muted);
+}
+
+.options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: var(--space-3);
+}

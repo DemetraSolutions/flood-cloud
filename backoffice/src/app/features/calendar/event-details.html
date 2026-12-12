@@ -1,0 +1,120 @@
+<fc-dialog
+  [heading]="(event()?.title ?? ('CALENDAR.DETAILS.TITLE' | t))"
+  [wide]="true"
+  [open]="open()"
+  (openChange)="open.set($event)"
+  (closed)="closed.emit()"
+>
+  @if (loadFailure(); as message) {
+    <fc-form-error [message]="message" />
+    <button fc-button variant="secondary" type="button" (click)="read.reload()">
+      {{ 'COMMON.RETRY' | t }}
+    </button>
+  } @else if (view(); as shown) {
+    @if (failure(); as message) {
+      <fc-form-error [message]="message" />
+    }
+    <p class="kind">
+      {{ (isAppointment() ? 'CALENDAR.KIND.APPOINTMENT' : 'CALENDAR.KIND.EVENT') | t }}
+      @if (event()!.stackable) {
+        <span class="flag">{{ 'CALENDAR.DETAILS.STACKABLE' | t }}</span>
+      }
+      @if (event()!.paid) {
+        <span class="flag">{{ 'CALENDAR.DETAILS.PAID' | t }}</span>
+      }
+    </p>
+    <dl>
+      <div>
+        <dt>{{ 'CALENDAR.DETAILS.START' | t }}</dt>
+        <dd>{{ shown.start }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'CALENDAR.DETAILS.END' | t }}</dt>
+        <dd>{{ shown.end }}</dd>
+      </div>
+      @if (event()!.customer; as customer) {
+        <div>
+          <dt>{{ 'CALENDAR.DETAILS.CUSTOMER' | t }}</dt>
+          <dd>
+            {{ shown.customer }}
+            @if (customer.telephone) {
+              <br />{{ customer.telephone }}
+            }
+            @if (customer.email) {
+              <br />{{ customer.email }}
+            }
+          </dd>
+        </div>
+      }
+      @if (event()!.description !== '') {
+        <div>
+          <dt>{{ 'CALENDAR.DETAILS.DESCRIPTION' | t }}</dt>
+          <dd class="description">{{ event()!.description }}</dd>
+        </div>
+      }
+      <div>
+        <dt>{{ 'CALENDAR.DETAILS.COLORS' | t }}</dt>
+        <dd>
+          <span
+            class="swatch"
+            [style.background-color]="shown.colors.background"
+            [style.color]="shown.colors.text"
+            >{{ 'CALENDAR.DETAILS.SAMPLE' | t }}</span
+          >
+        </dd>
+      </div>
+    </dl>
+    @if (shown.services.length > 0) {
+      <h3>{{ 'CALENDAR.DETAILS.SERVICES' | t }}</h3>
+      <ul class="services">
+        @for (service of shown.services; track $index) {
+          <li>
+            <strong>{{ service.name }}</strong>
+            <span>{{ service.time }}</span>
+            @if (service.staff !== null) {
+              <span>{{ 'CALENDAR.DETAILS.WITH_STAFF' | t: { name: service.staff } }}</span>
+            }
+          </li>
+        }
+      </ul>
+    }
+  } @else {
+    <p role="status">{{ 'COMMON.LOADING' | t }}</p>
+  }
+
+  <button fcDialogActions fc-button variant="secondary" (click)="open.set(false)">
+    {{ 'COMMON.CLOSE' | t }}
+  </button>
+  @if (event() !== null) {
+    @if (isAppointment()) {
+      <a fcDialogActions fc-button variant="secondary" [routerLink]="printRoute()">
+        {{ 'CALENDAR.DETAILS.PRINT' | t }}
+      </a>
+    }
+    @if (canWrite()) {
+      @if (isAppointment()) {
+        <button fcDialogActions fc-button variant="secondary" (click)="move.emit(eventId())">
+          {{ 'CALENDAR.DETAILS.MOVE' | t }}
+        </button>
+      }
+      <button fcDialogActions fc-button variant="secondary" (click)="startEdit()">
+        {{ 'CALENDAR.DETAILS.EDIT' | t }}
+      </button>
+      <button fcDialogActions fc-button variant="danger" (click)="deleteOpen.set(true)">
+        {{ 'CALENDAR.DETAILS.DELETE' | t }}
+      </button>
+    }
+  }
+</fc-dialog>
+
+<fc-confirm-dialog
+  [heading]="'CALENDAR.DELETE.TITLE' | t"
+  [message]="'CALENDAR.DELETE.MESSAGE' | t: { title: event()?.title ?? '' }"
+  [confirmLabel]="'CALENDAR.DELETE.CONFIRM' | t"
+  [danger]="true"
+  [alert]="true"
+  [busy]="busy()"
+  [open]="deleteOpen()"
+  (openChange)="deleteOpen.set($event)"
+  (confirmed)="remove()"
+/>

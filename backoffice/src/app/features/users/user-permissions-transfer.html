@@ -1,0 +1,24 @@
+@if (available()) {
+  <fc-actions-menu
+    [text]="'USERS.TRANSFER.MENU' | t"
+    [label]="'USERS.TRANSFER.MENU_LABEL' | t"
+  >
+    <button fc-button variant="ghost" (click)="download()">
+      {{ 'USERS.TRANSFER.EXPORT' | t }}
+    </button>
+    @if (canImport()) {
+      <button fc-button variant="ghost" (click)="fileChooser.click()">
+        {{ 'USERS.TRANSFER.IMPORT' | t }}
+      </button>
+    }
+  </fc-actions-menu>
+  <input
+    #fileChooser
+    class="file-input"
+    type="file"
+    accept=".json,application/json"
+    tabindex="-1"
+    [attr.aria-label]="'USERS.TRANSFER.IMPORT' | t"
+    (change)="upload($event)"
+  />
+}

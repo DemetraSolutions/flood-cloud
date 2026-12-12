@@ -1,0 +1,30 @@
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.file-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.file-field label {
+  font-weight: var(--font-weight-medium, 500);
+}
+
+.hint {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.problem {
+  margin: 0;
+  color: var(--color-danger);
+}
+
+.problem:empty {
+  display: none;
+}

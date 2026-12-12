@@ -3,7 +3,7 @@ id: cataloghi-premi
 title: Cataloghi premi
 order: 56
 parent: carte-fedelta
-entries: [prize-catalogues, prize-catalogues-new]
+entries: [prize-catalogues, prize-catalogues-new, prize-catalogues-duplicate]
 ---
 
 Un **catalogo premi** è l'elenco dei premi che i clienti possono ottenere con i punti. Si collega a una [raccolta punti](manual:raccolte-punti). Lo trovi nel menu **Fidelity**, alla voce **Cataloghi premi**.
@@ -37,6 +37,11 @@ Un catalogo può avere al massimo 200 premi e puoi avere al massimo 20 cataloghi
 <!-- entries: prize-catalogues-new -->
 
 Dal menu **Azioni** premi **Modifica**, cambia nome, stato e premi, poi **Salva**. Compare *Modifiche salvate*.
+
+## Duplicare un catalogo premi
+<!-- entries: prize-catalogues-duplicate -->
+
+Dal menu **Azioni** della riga premi **Duplica**: si apre la finestra di creazione con il nome seguito da **(copia)**, lo stato e tutti i premi, che diventano premi nuovi con gli stessi testi, punti, prezzo e condizioni. Le **immagini** dei premi si riusano scegliendole di nuovo dalla libreria **Media** (la stessa immagine): se una non si può usare, il salvataggio la segnala sul premio e puoi toglierla o sceglierne un'altra. Il catalogo si crea solo quando premi **Salva**.
 
 ## Eliminare un catalogo premi
 <!-- entries: prize-catalogues-new -->

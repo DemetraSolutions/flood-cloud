@@ -159,3 +159,44 @@ describe('DELETE /v1/groups/{groupId}/places/{placeId}', () => {
     assert.equal(await world.storedPlace(0, own), null);
   });
 });
+
+describe('POST /v1/groups/{groupId}/places/trash', () => {
+  const bulk = (who: Parameters<typeof call>[0], ids: ObjectId[], groupIndex = 0) => call(who, 'POST', world.placePath(groupIndex, '/trash'), { ids: ids.map(hex) });
+
+  it('moves several places to the trash, each as the single route does (store key, feed, activity), and says what became of each', async () => {
+    const a = await world.seedPlace(0, 300, 1);
+    const b = await world.seedPlace(0, 301, 1);
+    const already = await world.seedPlace(0, 302, 1, { trash: true });
+    const missing = new ObjectId();
+    const mark = world.office.activity.entries.length;
+    const reply = await bulk(sa(), [a, b, a, already, missing]);
+    assert.equal(reply.status, 200, JSON.stringify(reply.body));
+    assert.deepEqual(reply.body.data.results, [
+      { id: hex(a), outcome: 'trashed' },
+      { id: hex(b), outcome: 'trashed' },
+      { id: hex(already), outcome: 'skipped', issue: 'alreadyTrashed' },
+      { id: hex(missing), outcome: 'skipped', issue: 'notFound' },
+    ]);
+    assert.equal((await world.storedPlace(0, a))!['trash'], true);
+    assert.ok(sameDocument(expectedCopy((await world.storedPlace(0, b))!, world.group(0).groupId), (await world.copyOfPlace(b))!));
+    assert.deepEqual(world.office.activity.entries.slice(mark).filter((item) => item.action === 'place.trashed').map((item) => item.resource!.id).sort(), [hex(a), hex(b)].sort());
+  });
+
+  it('hides a place of another group, and refuses the roles that cannot trash one', async () => {
+    const foreign = await world.seedPlace(1, 303, 3);
+    assert.deepEqual((await bulk(sa(), [foreign])).body.data.results, [{ id: hex(foreign), outcome: 'skipped', issue: 'notFound' }]);
+    assert.equal((await world.storedPlace(1, foreign))!['trash'], false);
+    const own = await world.seedPlace(0, 304, 1);
+    assert.deepEqual(failure(await bulk(world.group(0).ca, [own])), { status: 403, code: 'FORBIDDEN', details: undefined });
+    assert.equal((await bulk(world.group(1).sa, [own])).status, 404);
+    assert.equal((await world.office.call('POST', world.placePath(0, '/trash'), undefined, { ids: [hex(own)] })).status, 401);
+    assert.equal((await world.storedPlace(0, own))!['trash'], false);
+  });
+
+  it('refuses a body that is not 1 to 100 valid ids', async () => {
+    assert.equal(failure(await bulk(sa(), [])).status, 422);
+    assert.equal(failure(await bulk(sa(), Array.from({ length: 101 }, () => new ObjectId()))).status, 422);
+    assert.equal(failure(await call(sa(), 'POST', world.placePath(0, '/trash'), { ids: ['x'] })).status, 422);
+    assert.equal(failure(await call(sa(), 'POST', world.placePath(0, '/trash'), { ids: [hex(new ObjectId())], extra: 1 })).status, 422);
+  });
+});

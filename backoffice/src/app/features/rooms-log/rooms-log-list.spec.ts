@@ -5,6 +5,7 @@ import { API, backend, errorBody, provideApiTesting, settle } from '../../../tes
 import { signIn } from '../../../testing/session';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { Profile } from '../../core/session/session.types';
+import { ToastService } from '../../shared/ui/toast/toast.service';
 import { RoomsLogList } from './rooms-log-list';
 import { defaultPeriod } from './rooms-log-period';
 import { RoomsLogRow } from './rooms-log.types';
@@ -253,7 +254,14 @@ async function render(query = '', profile: Partial<Profile> = {}, options: Optio
     [...root.querySelectorAll<HTMLButtonElement>('button')].find(
       (b) => b.textContent?.trim() === text,
     )!;
-  const status = () => root.querySelector('[role="status"].download-status');
+  /** Chooses a format of the export menu. */
+  const exportAs = async (format: 'CSV' | 'XLSX') => {
+    button('SHARED.EXPORT.LABEL').click();
+    await view();
+    button(`SHARED.EXPORT.${format}`).click();
+    await view();
+  };
+  const toasts = () => TestBed.inject(ToastService).toasts().map((toast) => toast.message);
   return {
     root,
     router,
@@ -272,7 +280,8 @@ async function render(query = '', profile: Partial<Profile> = {}, options: Optio
     choose,
     type,
     button,
-    status,
+    exportAs,
+    toasts,
   };
 }
 
@@ -705,24 +714,14 @@ describe('RoomsLogList', () => {
       await view();
     });
 
-    it('forgets the visited pages and the state of the export when the group changes', async () => {
-      const { flush, root, view, router, list, button, status } = await render(`?${PERIOD}`);
+    it('forgets the visited pages when the group changes', async () => {
+      const { flush, root, view, router, list, } = await render(`?${PERIOD}`);
       await flush([row()], 'next-1');
       named(root, 'PAGINATION.NEXT').click();
       await view();
       list().flush(page([row()], null));
       await view();
       expect(named(root, 'PAGINATION.PREVIOUS').disabled).toBe(false);
-      button('ROOMS_LOG.EXPORT').click();
-      await view();
-      backend()
-        .expectOne((r) => r.url === EXPORT)
-        .flush(new Blob([JSON.stringify(errorBody('INTERNAL_ERROR'))]), {
-          status: 500,
-          statusText: 'x',
-        });
-      await view();
-      expect(status()?.textContent?.trim()).toBe('ERRORS.API.INTERNAL_ERROR');
       await router.navigateByUrl(`/groups/${OTHER_GROUP}/rooms-log?${PERIOD}`);
       await view();
       for (const request of backend().match((r) =>
@@ -732,7 +731,6 @@ describe('RoomsLogList', () => {
       }
       await view();
       expect(named(root, 'PAGINATION.PREVIOUS').disabled).toBe(true);
-      expect(status()?.textContent?.trim()).toBe('');
     });
   });
 
@@ -827,11 +825,13 @@ describe('RoomsLogList', () => {
     it('downloads the file with the filters and without the page, disabled while it runs', async () => {
       vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-09T10:00:00Z') });
       try {
-        const { flush, button, view, status } = await render(
+        const { flush, button, view } = await render(
           `?${PERIOD}&placeId=${BAR}&operation=delete_product&cursor=c1&limit=25`,
         );
         await flush([row()]);
-        button('ROOMS_LOG.EXPORT').click();
+        button('SHARED.EXPORT.LABEL').click();
+        await view();
+        button('SHARED.EXPORT.CSV').click();
         await view();
         const request = backend().expectOne((r) => r.url === EXPORT);
         expect(request.request.responseType).toBe('blob');
@@ -841,19 +841,28 @@ describe('RoomsLogList', () => {
           'placeId',
           'to',
         ]);
-        expect(button('ROOMS_LOG.EXPORT').disabled).toBe(true);
-        expect(status()?.textContent?.trim()).toBe('ROOMS_LOG.DOWNLOADING');
-        request.flush(new Blob(['a;b']));
+        expect(button('SHARED.EXPORT.LABEL').disabled).toBe(true);
+        request.flush(new Blob(['a;b']), { headers: { 'Content-Disposition': 'attachment; filename="registro-sale-2026-12-09.csv"' } });
         await view();
         expect(created).toHaveLength(1);
-        expect(clicked[0].download).toBe('rooms-log_2026-12-09.csv');
+        expect(clicked[0].download).toBe('registro-sale-2026-12-09.csv');
         await new Promise((resolve) => setTimeout(resolve, 0));
         expect(revoked).toEqual(['blob:test']);
-        expect(button('ROOMS_LOG.EXPORT').disabled).toBe(false);
-        expect(status()?.textContent?.trim()).toBe('');
+        expect(button('SHARED.EXPORT.LABEL').disabled).toBe(false);
       } finally {
         vi.useRealTimers();
       }
+    });
+
+    it('downloads the Excel from the twin route, with the same filters', async () => {
+      const { flush, view, exportAs } = await render(`?${PERIOD}&placeId=${BAR}&cursor=c1&limit=25`);
+      await flush([row()]);
+      await exportAs('XLSX');
+      const request = backend().expectOne((r) => r.url === `${EXPORT}.xlsx`);
+      expect(request.request.params.keys().sort()).toEqual(['from', 'placeId', 'to']);
+      request.flush(new Blob(['x']));
+      await view();
+      expect(clicked[0].download).toBe('rooms-log.xlsx');
     });
 
     it.each([
@@ -863,10 +872,9 @@ describe('RoomsLogList', () => {
       [422, 'VALIDATION_ERROR', 'ROOMS_LOG.PERIOD.REFUSED', {}],
       [403, 'FORBIDDEN', 'ERRORS.API.FORBIDDEN', {}],
     ])('maps a %i of the export to its message', async (httpStatus, code, text, headers) => {
-      const { flush, button, view, status } = await render(`?${PERIOD}`);
+      const { flush, button, view, exportAs, toasts } = await render(`?${PERIOD}`);
       await flush([row()]);
-      button('ROOMS_LOG.EXPORT').click();
-      await view();
+      await exportAs('CSV');
       backend()
         .expectOne((r) => r.url === EXPORT)
         .flush(new Blob([JSON.stringify(errorBody(code))]), {
@@ -875,34 +883,32 @@ describe('RoomsLogList', () => {
           headers,
         });
       await view();
-      expect(status()?.textContent).toContain(text);
-      expect(status()?.classList.contains('failed')).toBe(true);
-      expect(button('ROOMS_LOG.EXPORT').disabled).toBe(false);
+      expect(toasts()).toHaveLength(1);
+      expect(toasts()[0]).toContain(text);
+      expect(button('SHARED.EXPORT.LABEL').disabled).toBe(false);
       expect(created).toHaveLength(0);
     });
 
     it('reports a network failure and a failure to save as generic', async () => {
-      const { flush, button, view, status } = await render(`?${PERIOD}`);
+      const { flush, view, exportAs, toasts } = await render(`?${PERIOD}`);
       await flush([row()]);
-      button('ROOMS_LOG.EXPORT').click();
-      await view();
+      await exportAs('CSV');
       backend()
         .expectOne((r) => r.url === EXPORT)
         .error(new ProgressEvent('error'));
       await view();
-      expect(status()?.textContent?.trim()).toBe('ERRORS.API.NETWORK_ERROR');
+      expect(toasts()).toEqual(['ERRORS.API.NETWORK_ERROR']);
 
       vi.spyOn(console, 'error').mockImplementation(() => undefined);
       vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {
         throw new Error('blocked');
       });
-      button('ROOMS_LOG.EXPORT').click();
-      await view();
+      await exportAs('CSV');
       backend()
         .expectOne((r) => r.url === EXPORT)
         .flush(new Blob(['x']));
       await view();
-      expect(status()?.textContent?.trim()).toBe('ERRORS.GENERIC.MESSAGE');
+      expect(toasts()).toEqual(['ERRORS.API.NETWORK_ERROR', 'ERRORS.GENERIC.MESSAGE']);
       await new Promise((resolve) => setTimeout(resolve, 0));
       expect(revoked).toEqual(['blob:test']);
     });
@@ -910,7 +916,7 @@ describe('RoomsLogList', () => {
     it('cannot be asked for a period that cannot be searched', async () => {
       const { lookups, button } = await render(`?from=${TO}&to=${FROM}`);
       await lookups();
-      expect(button('ROOMS_LOG.EXPORT').disabled).toBe(true);
+      expect(button('SHARED.EXPORT.LABEL').disabled).toBe(true);
     });
   });
 });

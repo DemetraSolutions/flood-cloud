@@ -8,16 +8,8 @@
     <button fc-button variant="secondary" type="button" [loading]="entries.isLoading()" (click)="refresh()">
       {{ 'DOCUMENTS.REFRESH' | t }}
     </button>
-    @if (canCsv()) {
-      <button
-        fc-button
-        variant="secondary"
-        type="button"
-        [disabled]="request() === null || downloads.busy()"
-        (click)="downloadCsv()"
-      >
-        {{ 'DOCUMENTS.DOWNLOAD_CSV' | t }}
-      </button>
+    @if (canExport()) {
+      <fc-export-menu [choices]="exportChoices()" [disabled]="request() === null" />
     }
   </ng-container>
 </fc-page-header>
@@ -36,13 +28,6 @@
     (change)="onFilter($event)"
   />
 
-  @if (downloads.failure(); as message) {
-    <p class="failure" role="alert">{{ message }}</p>
-  }
-  @if (downloads.busy()) {
-    <p class="hint" role="status">{{ 'DOCUMENTS.DOWNLOADING' | t }}</p>
-  }
-
   @if (entries.error()) {
     <fc-error-state
       [title]="'POS.LOAD_ERROR' | t"
@@ -57,7 +42,9 @@
       [rows]="rows()"
       [rowKey]="rowKey"
       [rowHeader]="'main'"
+      [sort]="tableSort()"
       [loading]="entries.isLoading()"
+      (sortChange)="onSort($event)"
       [emptyTitle]="'POS.EMPTY' | t"
       [emptyMessage]="'POS.EMPTY_MESSAGE' | t"
     >

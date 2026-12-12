@@ -5,7 +5,8 @@ import type { Response } from 'express';
 import { MongoServerError, ObjectId } from 'mongodb';
 import type { ClientSession } from 'mongodb';
 import type { Databases } from '../../src/db/databases.ts';
-import { createActivationsController, csvFileName } from '../../src/modules/activations/activations.controller.ts';
+import { sheetsOf, sinkResponse } from '../helpers/export-file.ts';
+import { createActivationsController, csvFileName, detailBaseName, detailFileName, statementBaseName } from '../../src/modules/activations/activations.controller.ts';
 import { createActivationsRepository } from '../../src/modules/activations/activations.repository.ts';
 import type { ActivationsRepository } from '../../src/modules/activations/activations.repository.ts';
 import { createActivationsService } from '../../src/modules/activations/activations.service.ts';
@@ -104,7 +105,7 @@ describe('a closed month for who has no closure in it', () => {
     assert.deepEqual(summary.rows.map((row) => [row.dealer.id, row.status, row.activations.places, row.activations.amountCents]), [[null, 'closed', 0, 0]]);
     const statement = await build().statement(psa, 'none', { month: '2026-06', section: 'activations' });
     assert.deepEqual([statement.status, statement.dealer.id, statement.lines], ['closed', null, []]);
-    assert.deepEqual(statement.totals, { places: 0, monthlyCents: 0, amountCents: 0, projection12Cents: 0, anomalies: 0 });
+    assert.deepEqual(statement.totals, { places: 0, monthlyCents: 0, amountCents: 0, projection12Cents: 0, anomalies: 0, flite: { accounts: 0, monthlyCents: 0, amountCents: 0 } });
     assert.deepEqual(statement.prices, DEFAULT_PRICE_LIST);
   });
 
@@ -233,7 +234,7 @@ describe('the settings repository', () => {
 
 describe('the controller', () => {
   const line = { groupId: group, groupName: 'G', companyId: group, companyName: 'C', placeId: group, placeName: 'P', activatedAt: new Date(), plan: null, items: [], monthlyCents: 0, months: 0, amountCents: 0, flags: [] };
-  const statement: Statement = { dealer: { id: null, name: 'D' }, month: '2026-06', activityMonth: '2026-05', section: 'activations', status: 'open', renewalBase: { year: 2026, frozen: false }, totals: { places: 0, monthlyCents: 0, amountCents: 0, projection12Cents: 0, anomalies: 0 }, prices: DEFAULT_PRICE_LIST, lines: [line] };
+  const statement: Statement = { dealer: { id: null, name: 'D' }, month: '2026-06', activityMonth: '2026-05', section: 'activations', status: 'open', renewalBase: { year: 2026, frozen: false }, totals: { places: 0, monthlyCents: 0, amountCents: 0, projection12Cents: 0, anomalies: 0, flite: { accounts: 0, monthlyCents: 0, amountCents: 0 } }, prices: DEFAULT_PRICE_LIST, lines: [line] };
   const locals = { auth: principalOf('PSA'), input: { params: { dealerId: 'none' }, query: { month: '2026-06', section: 'activations' } } };
   const leaving = (): Response => {
     const out = new Writable({ write(_chunk, _encoding, callback) { callback(); this.destroy(); } });
@@ -261,5 +262,30 @@ describe('the controller', () => {
     await (slow.statementCsv({} as never, sink(), () => undefined) as Promise<void>);
     assert.equal(csvFileName('2026-06', 'renewals', 'none'), 'attivazioni_2026-06_renewals_none.csv');
     assert.equal(csvFileName('2026-06', 'renewals', dealer), `attivazioni_2026-06_renewals_${dealer.toHexString()}.csv`);
+    assert.equal(statementBaseName('2026-06', 'renewals', dealer), `attivazioni_2026-06_renewals_${dealer.toHexString()}`);
+    assert.equal(detailFileName(undefined, '2026-05'), 'attivazioni-dettaglio_inizio_2026-05.csv');
+    assert.equal(detailBaseName('2026-04', '2026-05'), 'attivazioni-dettaglio_2026-04_2026-05');
+  });
+
+  it('serves the XLSX twins with the same gate: one export at a time for the user, whatever the format', async () => {
+    const detail = { entries: [{ dealer: { id: null, name: 'D' }, line }] } as unknown as Awaited<ReturnType<ActivationsService['detail']>>;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const slow = createActivationsController({ statement: async () => { await gate; return statement; }, detail: async () => detail } as unknown as ActivationsService);
+    const first = slow.statementXlsx({} as never, sink(), () => undefined) as Promise<void>;
+    for (const handler of [slow.statementCsv, slow.statementXlsx, slow.detailCsv, slow.detailXlsx]) {
+      await assert.rejects(handler({} as never, sink(), () => undefined) as Promise<void>, (error: unknown) => error instanceof AppError && error.code === 'RATE_LIMITED');
+    }
+    release();
+    await first;
+    const out = sinkResponse(locals);
+    await (slow.statementXlsx({} as never, out.res, () => undefined) as Promise<void>);
+    const sheet = sheetsOf(out.bytes(), ['Prospetto'])['Prospetto']!;
+    assert.equal(sheet.length, 2);
+    assert.deepEqual(sheet[1]!.slice(0, 1), ['D']);
+    const detailOut = sinkResponse({ ...locals, input: { query: { to: '2026-05' } } });
+    await (slow.detailXlsx({} as never, detailOut.res, () => undefined) as Promise<void>);
+    assert.ok(Object.values(detailOut.headers).some((value) => value.includes('attivazioni-dettaglio_inizio_2026-05.xlsx')));
+    assert.equal(sheetsOf(detailOut.bytes(), ['Dettaglio'])['Dettaglio']!.length, 2);
   });
 });

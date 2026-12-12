@@ -63,6 +63,16 @@
             >
               {{ 'CATALOG.EDIT' | t }}
             </button>
+            @if (canDuplicate(row)) {
+              <button
+                fc-button
+                variant="ghost"
+                [attr.aria-label]="rowLabel('CATALOG.DUPLICATE_LABEL', row)"
+                (click)="duplicate(row)"
+              >
+                {{ 'CATALOG.DUPLICATE' | t }}
+              </button>
+            }
             @if (canRemove(row)) {
               <button
                 fc-button

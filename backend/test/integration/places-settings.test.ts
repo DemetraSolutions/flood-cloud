@@ -555,9 +555,8 @@ describe('the settings blocks: the images of the media block', () => {
     const foreign = await image({ companyId: fixtureId('company', 2) });
     const none = await image();
     assert.equal((await patch(ca(), P(101), { media: { productPlaceholderKiosk: { imageId: hex(own) } } })).status, 200);
-    for (const imageId of [foreign, none]) {
-      assert.deepEqual(failure(await patch(ca(), P(101), { media: { logoKiosk: { imageId: hex(imageId) } } })), issues(['media.logoKiosk', 'incorrect']));
-    }
+    assert.deepEqual(failure(await patch(ca(), P(101), { media: { logoKiosk: { imageId: hex(foreign) } } })), issues(['media.logoKiosk', 'incorrect']));
+    assert.equal((await patch(ca(), P(101), { media: { logoKiosk: { imageId: hex(none) } } })).status, 200, 'an image of the whole group is shared: he may choose it');
     const mine = world.group(0).ownPlaceId;
     assert.equal((await patch(pa(), mine, { media: { logoLight: { imageId: hex(own) } } })).status, 200);
     assert.deepEqual(failure(await patch(pa(), mine, { media: { logoLight: { imageId: hex(foreign) } } })), issues(['media.logoLight', 'incorrect']));

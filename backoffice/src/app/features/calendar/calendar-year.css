@@ -1,0 +1,80 @@
+:host {
+  display: block;
+}
+
+.year {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  gap: var(--space-4);
+}
+
+.month {
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+h3 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--font-size-md);
+  text-transform: capitalize;
+}
+
+.name {
+  padding: 0 var(--space-1);
+  border: 0;
+  background: transparent;
+  color: var(--color-primary);
+  font: inherit;
+  font-weight: var(--font-weight-bold);
+  cursor: pointer;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  text-align: center;
+}
+
+[role='columnheader'] {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+  text-transform: uppercase;
+}
+
+.day {
+  inline-size: 100%;
+  min-block-size: var(--target-min);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+}
+
+.day:hover {
+  background: var(--color-surface-muted);
+}
+
+.day.holiday {
+  color: var(--color-danger);
+  font-weight: var(--font-weight-bold);
+}
+
+.day.selected {
+  outline: 2px solid var(--color-primary);
+}
+
+.day.today {
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+button:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus);
+  outline-offset: var(--focus-ring-offset);
+}

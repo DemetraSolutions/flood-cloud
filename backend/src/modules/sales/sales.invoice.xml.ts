@@ -166,6 +166,19 @@ export function withDeliveryNotes(xml: Document | null, notes: readonly Document
   return { ...xml, FatturaElettronicaBody: { ...body, DatiGenerali: { ...recordOf(body['DatiGenerali']), DatiDDT: notes } } };
 }
 
+/**
+ * Makes sure the `XML` block has the payment block the legacy reads without a guard: `FatturaElettronicaBody.DatiPagamento` with `CondizioniPagamento` (`null` when there are none, as the legacy form writes it) and `DettaglioPagamento` (a list, empty when there are no
+ * payments). The legacy backoffice prints `...DatiPagamento.CondizioniPagamento` and edits `...DatiPagamento.DettaglioPagamento` with no `?.`, so a document with no `XML`, or with none of the payment block, would break its print or its change. What the block already has is kept as it is.
+ *
+ * @param xml The `XML` block of the document (`null` when it has none).
+ * @returns The block, never `null`.
+ */
+export function withPaymentBlock(xml: Document | null): Document {
+  const body = recordOf(xml?.['FatturaElettronicaBody']);
+  const payment = recordOf(body['DatiPagamento']);
+  return { ...xml, FatturaElettronicaBody: { ...body, DatiPagamento: { ...payment, CondizioniPagamento: payment['CondizioniPagamento'] ?? null, DettaglioPagamento: Array.isArray(payment['DettaglioPagamento']) ? payment['DettaglioPagamento'] : [] } } };
+}
+
 /** An IBAN as compared: without spaces, in capitals. */
 export const normalIban = (value: unknown): string => (typeof value === 'string' ? value.replace(/\s/g, '').toUpperCase() : '');
 

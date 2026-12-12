@@ -4,9 +4,7 @@
       <button fc-button variant="secondary" type="button" [loading]="loading()" [disabled]="request() === null" (click)="refresh()">
         {{ 'WAREHOUSE.REFRESH' | t }}
       </button>
-      <button fc-button variant="secondary" type="button" [disabled]="request() === null || downloads.busy()" (click)="downloadCsv()">
-        {{ 'WAREHOUSE.STOCK.DOWNLOAD_CSV' | t }}
-      </button>
+      <fc-export-menu [choices]="exportChoices()" [disabled]="request() === null" />
       <button fc-button variant="secondary" type="button" [disabled]="request() === null" (click)="print()">{{ 'WAREHOUSE.STOCK.PRINT' | t }}</button>
     </span>
   </ng-container>
@@ -31,13 +29,6 @@
       (filtersChange)="onFilter($event)"
     />
   </div>
-
-  @if (downloads.failure(); as message) {
-    <p class="failure no-print" role="alert">{{ message }}</p>
-  }
-  @if (downloads.busy()) {
-    <p class="hint no-print" role="status">{{ 'DOCUMENTS.DOWNLOADING' | t }}</p>
-  }
 
   @if (period() === null) {
     <p class="hint" role="status">{{ 'WAREHOUSE.PRINT.CHOOSE_PERIOD' | t }}</p>

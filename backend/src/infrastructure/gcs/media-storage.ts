@@ -46,4 +46,13 @@ export interface MediaStorage {
    * @throws {StorageError} When the provider cannot be reached or refuses.
    */
   removeIfSame(objectName: string, body: Buffer, options?: StorageCallOptions): Promise<void>;
+  /**
+   * Removes an object by its name, whatever its generation: the deletion of an image for good, which is never a rollback of this process. The name is always built by the server from a stored
+   * document, never from the client. An object that does not exist (`404`) is already removed, which is a success.
+   *
+   * @param objectName Path of the object in the bucket (`<groupHex>/media/image/<size>/<basename>`).
+   * @param options Deadline.
+   * @throws {StorageError} When the provider cannot be reached or refuses (any status but `404`).
+   */
+  removeByName(objectName: string, options?: StorageCallOptions): Promise<void>;
 }

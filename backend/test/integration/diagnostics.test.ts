@@ -7,6 +7,7 @@ import { memoryRateLimiter } from '../helpers/activity.ts';
 import { LEGACY_MODULE_NAMES, fixtureId, legacyCompany, legacyPermissions } from '../helpers/legacy-fixtures.ts';
 import { openTestDatabases } from '../helpers/mongo.ts';
 import type { TestDatabases } from '../helpers/mongo.ts';
+import { sheetsOf } from '../helpers/export-file.ts';
 import { startStoreWorld } from '../helpers/store-keys.ts';
 import type { StoreWorld } from '../helpers/store-keys.ts';
 
@@ -132,11 +133,11 @@ describe('GET /v1/diagnostics/devices', () => {
     assert.deepEqual(names(await call(g(3).sa, 'GET', '/diagnostics/devices')), ['Bar/Cassa demo', 'Bar/Cassa demo 2']);
   });
 
-  it('refuses a caller without the permission (403), a store key (403), and an anonymous caller (401), on both routes', async () => {
+  it('refuses a caller without the permission (403), a store key (403), and an anonymous caller (401), on all the routes', async () => {
     // A group administrator whose own permissions leave out the places.
     const modules = Object.fromEntries(LEGACY_MODULE_NAMES.map((name) => [name, { r: name !== 'places', w: false }]));
     const blind = await addUser(ctx, world.office, { permissions: legacyPermissions({ status: true, modules }) });
-    for (const path of ['/diagnostics/devices', '/diagnostics/devices.csv']) {
+    for (const path of ['/diagnostics/devices', '/diagnostics/devices.csv', '/diagnostics/devices.xlsx']) {
       assert.deepEqual((await call(blind.id, 'GET', path)).status, 403, path);
       assert.equal((await world.office.call('GET', path, undefined)).status, 401, path);
       const key = await world.activate(g(0).ownPlaceId);
@@ -300,6 +301,48 @@ describe('GET /v1/diagnostics/devices.csv', () => {
     // The rule is the user's: another one still downloads, and the table has no such limit.
     assert.equal((await csv(g(0).sa)).status, 200);
     assert.equal((await call(psa(), 'GET', '/diagnostics/devices')).status, 200);
+  });
+});
+
+describe('GET /v1/diagnostics/devices.xlsx', () => {
+  /** The XLSX of a request as a user: status, headers and the rows of the worksheet. */
+  async function xlsx(actor: ObjectId, query = '') {
+    const response = await world.office.call('GET', `/diagnostics/devices.xlsx${query}`, await world.as.tokenOf(actor));
+    const bytes = Buffer.from(await response.arrayBuffer());
+    return { status: response.status, headers: response.headers, rows: response.status === 200 ? sheetsOf(bytes, ['Dispositivi'])['Dispositivi']! : [] };
+  }
+
+  it('holds the same table as the CSV, with the headers of a download', async () => {
+    limiter.reset();
+    const query = `?groupId=${hex(g(0).groupId)}&placeId=${hex(g(0).ownPlaceId)}`;
+    const reply = await xlsx(psa(), query);
+    assert.equal(reply.status, 200);
+    assert.equal(reply.headers.get('content-type'), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    assert.match(reply.headers.get('content-disposition')!, /^attachment; filename="devices-diagnostic_\d{4}-\d{2}-\d{2}\.xlsx"$/);
+    assert.equal(reply.headers.get('cache-control'), 'no-store');
+    assert.equal(reply.rows[0]!.length, 16);
+    assert.equal(reply.rows[0]![0], 'GRUPPO');
+    assert.deepEqual(reply.rows[1]!.slice(0, 5), ['group-001', 'company-001', '_01234567890', 'Bar', 'Cassa 1']);
+    assert.deepEqual(reply.rows[1]!.slice(7, 14), ['Sì', 'android', '13', 'Pixel 7', '05-03-2026 23:30:15', '06-03-2026 09:00:00', 'Nessuna']);
+    const file = (await csv(psa(), query)).text.split('\r\n').slice(0, -1);
+    assert.equal(reply.rows.length, file.length);
+    // The writer of the XLSX neutralises a formula by itself, as the CSV does.
+    assert.equal(reply.rows[2]![4], "'=cmd|calc;\"x\"");
+  });
+
+  it('exports the perimeter of the caller only, refuses invalid filters, and shares the rate limit of the CSV', async () => {
+    limiter.reset();
+    assert.equal((await xlsx(g(2).sa)).rows.length, 2);
+    assert.deepEqual([(await xlsx(g(0).sa, `?groupId=${hex(g(1).groupId)}`)).rows.length], [1]);
+    assert.equal((await call(psa(), 'GET', '/diagnostics/devices.xlsx?limit=5')).status, 422);
+    limiter.reset();
+    const statuses: number[] = [];
+    for (let i = 0; i < 3; i += 1) {
+      statuses.push((await xlsx(psa())).status);
+    }
+    statuses.push((await csv(psa())).status, (await csv(psa())).status, (await xlsx(psa())).status);
+    assert.deepEqual(statuses, [200, 200, 200, 200, 429, 429]);
+    assert.equal((await xlsx(g(0).sa)).status, 200);
   });
 });
 

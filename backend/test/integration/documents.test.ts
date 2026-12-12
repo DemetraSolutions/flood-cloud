@@ -6,10 +6,12 @@ import type { Document } from 'mongodb';
 import { addUser } from '../helpers/backoffice.ts';
 import { memoryRateLimiter } from '../helpers/activity.ts';
 import { productId, readZip } from '../helpers/documents.ts';
+import { sheetsOf } from '../helpers/export-file.ts';
 import { c1, c2, contactA, day, did, documentOf, groupDocuments, insertNames, p1, p2, p3, queued, unknownOperator } from '../helpers/documents-world.ts';
 import { legacyPermissions } from '../helpers/legacy-fixtures.ts';
 import { openTestDatabases } from '../helpers/mongo.ts';
 import type { TestDatabases } from '../helpers/mongo.ts';
+import { assertSorts } from '../helpers/sort-order.ts';
 import { createUmControl, UM_EXPIRED, UM_FOREVER } from '../helpers/um.ts';
 import { startStoreWorld } from '../helpers/store-keys.ts';
 import type { StoreWorld } from '../helpers/store-keys.ts';
@@ -65,7 +67,7 @@ const as = async (role: 'CA' | 'PA' | 'E', scope: Document, modules: Record<stri
 
 describe('documents: access', () => {
   it('follows documents:read (documents.r), keeps the groups apart, and is closed to a store key and to a public API key', async () => {
-    const paths = [`${base()}?type=invoice&${PERIOD}`, `${base()}/${hex(did(1))}`, `${base()}/${hex(did(1))}/xml`, `${base()}.zip?ids=${hex(did(1))}`, `${base()}.csv?type=invoice&${PERIOD}`];
+    const paths = [`${base()}?type=invoice&${PERIOD}`, `${base()}/${hex(did(1))}`, `${base()}/${hex(did(1))}/xml`, `${base()}.zip?ids=${hex(did(1))}`, `${base()}.csv?type=invoice&${PERIOD}`, `${base()}.xlsx?type=invoice&${PERIOD}`];
     const status = async (actor: ObjectId, path: string) => (await world.office.call('GET', path, await world.as.tokenOf(actor))).status;
     for (const actor of [psa(), world.office.cluster.dealerA, g().sa, g().ca, g().pa]) {
       for (const path of paths) {
@@ -165,6 +167,34 @@ describe('GET /v1/groups/{groupId}/documents', () => {
     const third = await list(g().sa, `type=invoice&${PERIOD}&limit=2&cursor=${encodeURIComponent(second.body.page.next)}`);
     assert.deepEqual([ids(third), third.body.page.next], [nums(6), null]);
     assert.deepEqual(failure(await list(g().sa, `type=invoice&${PERIOD}&cursor=garbage`)), { ...issues(['cursor', 'format']), details: [{ field: 'cursor', issue: 'format' }] });
+  });
+
+  it('sorts by date, number and total, both ways, with a stable cursor, a text number or a missing total sorting as no value, and the perimeter of the role unchanged', async () => {
+    const query = `type=invoice&${PERIOD}`;
+    const stored = await groupDb()
+      .collection('documents')
+      .find({ _id: { $in: (await idsOf(g().sa, query)).map((id) => ObjectId.createFromHexString(id)) } })
+      .toArray();
+    assert.equal(stored.length, 5);
+    // The invoice 2 has its number as a text: it sorts as one with no number.
+    assert.ok(stored.some((document) => typeof document['number'] !== 'number'));
+    await assertSorts({
+      documents: stored,
+      read: async (extra) => {
+        const reply = await list(g().sa, `${query}${extra}`);
+        return { status: reply.status, ids: reply.status === 200 ? ids(reply) : [], next: reply.status === 200 ? reply.body.page.next : null };
+      },
+      sorts: [
+        { name: 'date', field: 'date', kind: 'date' },
+        { name: 'number', field: 'number', kind: 'number' },
+        { name: 'total', field: 'total', kind: 'number' },
+      ],
+      defaultSort: '-date',
+    });
+    // The sort never widens the perimeter: a place administrator sees the same documents as without a sort.
+    for (const sort of ['total', '-number', '-date']) {
+      assert.deepEqual([...(await idsOf(g().pa, `${query}&sort=${sort}`))].sort(), [...(await idsOf(g().pa, query))].sort(), sort);
+    }
   });
 
   it('filters by company, place, operator and customer, whether the ids are stored as ids or as text', async () => {
@@ -726,6 +756,82 @@ describe('GET /v1/groups/{groupId}/documents.csv', () => {
     // Another user has his own count, and the table is not limited by it.
     assert.equal((await csv(query, psa())).status, 200);
     assert.equal((await list(g().sa, `type=invoice&${PERIOD}`)).status, 200);
+  });
+});
+
+describe('GET /v1/groups/{groupId}/documents.xlsx', () => {
+  const csv = async (query: string, actor = g().sa) => {
+    const response = await world.office.call('GET', `${base()}.csv?${query}`, await world.as.tokenOf(actor));
+    return { status: response.status, text: new TextDecoder('utf-8', { ignoreBOM: true }).decode(await response.arrayBuffer()) };
+  };
+  const xlsx = async (query: string, actor = g().sa) => {
+    const response = await world.office.call('GET', `${base()}.xlsx?${query}`, await world.as.tokenOf(actor));
+    const bytes = Buffer.from(await response.arrayBuffer());
+    return { status: response.status, headers: response.headers, rows: response.status === 200 ? sheetsOf(bytes, ['Documenti'])['Documenti']! : [] };
+  };
+  /** The cells of a line of a CSV (the quoted ones read back). */
+  const cellsOf = (line: string): string[] => [...line.matchAll(/("(?:[^"]|"")*"|[^;]*)(;|$)/g)].slice(0, -1).map((match) => (match[1]!.startsWith('"') ? match[1]!.slice(1, -1).replaceAll('""', '"') : match[1]!));
+  /** The columns of the amounts and of the quantity: numbers in the worksheet, a decimal comma in the CSV. */
+  const NUMERIC = new Set([9, 10, 11, 12, 15, 17, 18, 19]);
+
+  it('is the same table of the CSV, a row for each line, with the amounts and the quantities as numbers', async () => {
+    const reply = await xlsx(`type=invoice&${PERIOD}`);
+    assert.equal(reply.status, 200);
+    assert.deepEqual([reply.headers.get('content-type'), reply.headers.get('cache-control')], ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'no-store']);
+    assert.match(reply.headers.get('content-disposition')!, /^attachment; filename="documents_\d{4}-\d{2}-\d{2}\.xlsx"$/);
+    const lines = (await csv(`type=invoice&${PERIOD}`)).text.slice(1).split('\r\n');
+    assert.equal(lines.pop(), '');
+    assert.equal(reply.rows.length, lines.length);
+    assert.deepEqual(reply.rows[0]!.map((cell) => cell ?? ''), cellsOf(lines[0]!));
+    let numbers = 0;
+    for (const [index, row] of reply.rows.slice(1).entries()) {
+      const expected = cellsOf(lines[index + 1]!);
+      for (const [column, cell] of row.entries()) {
+        if (NUMERIC.has(column) && expected[column] !== '') {
+          assert.equal(cell, Number(expected[column]!.replace(',', '.')), `${String(index)}:${String(column)}`);
+          numbers += 1;
+        } else {
+          assert.equal(cell ?? '', expected[column], `${String(index)}:${String(column)}`);
+        }
+      }
+    }
+    assert.ok(numbers > 10);
+    assert.deepEqual(reply.rows[1]!.slice(0, 13), [hex(did(4)), '27-11-2026', '11:15:00', 'Bar Esempio S.r.l.', null, null, 'Fattura', '43', 'Mario Rossi', 2.54, 0.46, 0, 50].map((cell) => cell ?? null));
+    assert.deepEqual(reply.rows[2]!.slice(14), [hex(productId(1)), 2, 'Caffè espresso', 1, 2, 0]);
+  });
+
+  it('writes the other types with their name, neutralises a text a spreadsheet would run, and exports the header alone when nothing matches', async () => {
+    const reply = await xlsx(`type=delivery&${PERIOD}`);
+    assert.deepEqual(reply.rows.filter((row) => /^0d/.test(String(row[0]))).map((row) => [row[6], row[7], row[8]]), [['DDT', '1', 'Mario Rossi'], ['DDT', '2', `'=HYPERLINK("http://example.test")`], ['DDT', '3', 'Mario Rossi']]);
+    assert.deepEqual(reply.rows.filter((row) => row[0] === null && row[16] !== null).map((row) => row[16]).slice(2, 5), ['\'@evil', "'-2+3", 'Only english']);
+    const empty = await xlsx(`type=invoice&${PERIOD}&q=nobody`);
+    assert.deepEqual([empty.status, empty.rows.length], [200, 1]);
+    const ofIds = async (query: string) => (await xlsx(query)).rows.filter((row) => /^0d/.test(String(row[0]))).map((row) => row[0]);
+    assert.deepEqual(await ofIds(`type=invoice&${PERIOD}&sendState=error`), nums(4, 2));
+  });
+
+  it('keeps the groups apart, applies the perimeter of the role and refuses what the CSV refuses', async () => {
+    assert.equal((await xlsx(`type=invoice&${PERIOD}`, g(1).sa)).status, 404);
+    assert.equal((await world.office.call('GET', `${base()}.xlsx?type=invoice&${PERIOD}`, undefined)).status, 401);
+    const blind = await as('PA', { groupId: g().groupId, companyId: c1, placeId: p1, placesId: [p1] }, { documents: { r: false, w: false } });
+    assert.equal((await xlsx(`type=invoice&${PERIOD}`, blind)).status, 403);
+    const own = await as('PA', { groupId: g().groupId, companyId: c1, placeId: p1, placesId: [p1] });
+    assert.equal((await xlsx(`type=invoice&${PERIOD}`, own)).rows.filter((row) => /^0d/.test(String(row[0]))).length > 0, true);
+    for (const query of [`${PERIOD}`, `type=invoice`, `type=delivery&${PERIOD}&sendStatus=sent`, `type=invoice&${PERIOD}&limit=5`, `type=invoice&${PERIOD}&cursor=abc`, 'type=invoice&from=2024-01-01T00:00:00Z&to=2026-01-01T00:00:00Z']) {
+      assert.equal((await xlsx(query)).status, 422, query);
+    }
+  });
+
+  it('shares the rate limit of the exports with the CSV and the download of the XML files, per user', async () => {
+    const query = `type=invoice&${PERIOD}&q=nobody`;
+    for (let attempt = 0; attempt < 40; attempt += 1) {
+      assert.equal((attempt % 2 === 0 ? await xlsx(query) : await csv(query)).status, 200);
+    }
+    const refused = await xlsx(query);
+    assert.deepEqual([refused.status, refused.headers.get('retry-after') === null], [429, false]);
+    assert.equal((await csv(query)).status, 429);
+    assert.equal((await world.office.call('GET', `${base()}.zip?ids=${hex(did(1))}`, await world.as.tokenOf(g().sa))).status, 429);
+    assert.equal((await xlsx(query, psa())).status, 200);
   });
 });
 

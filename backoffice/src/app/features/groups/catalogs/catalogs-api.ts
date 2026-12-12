@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Service } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { ApiData } from '../../../core/api/api.types';
+import { ApiData, ApiPage } from '../../../core/api/api.types';
 import { ReferenceKind, ReferenceStore } from '../../../core/reference/reference-store';
 import { CatalogSegment } from './catalog.types';
 
@@ -11,6 +11,19 @@ const REFERENCE_OF: Partial<Record<CatalogSegment, ReferenceKind>> = {
   taxes: 'taxes',
   currencies: 'currencies',
 };
+
+/** Which flag of the products the favorites import reads: the till favorite or the handheld one. */
+export type FavoriteFlag = 'favorite' | 'favoriteHandheld';
+
+/** A product of the list of the flagged ones (the few fields the favorites import needs). */
+export interface FlaggedProduct {
+  readonly id: string;
+  readonly code: string | null;
+  readonly name: string | null;
+}
+
+/** Products per page the favorites import reads (the most the server gives). */
+export const FLAGGED_PAGE_SIZE = 100;
 
 /**
  * Writes on the catalogs of a group (`/v1/groups/{groupId}/{segment}`). Reads use `httpResource`
@@ -26,6 +39,33 @@ export class CatalogsApi {
   url(groupId: string, segment: CatalogSegment, id?: string): string {
     const base = `/v1/groups/${encodeURIComponent(groupId)}/${segment}`;
     return id === undefined ? base : `${base}/${encodeURIComponent(id)}`;
+  }
+
+  /**
+   * One page of the products flagged as favorite (`favorite=true` or `favoriteHandheld=true` of
+   * the product list, whatever the store), ordered by code so that the pages are stable.
+   *
+   * @param groupId Group of the products.
+   * @param flag The flag to filter by.
+   * @param cursor Cursor of the page, `null` for the first.
+   */
+  flaggedProducts(
+    groupId: string,
+    flag: FavoriteFlag,
+    cursor: string | null,
+  ): Promise<ApiPage<FlaggedProduct>> {
+    const params: Record<string, string | number> = {
+      [flag]: 'true',
+      sort: 'code',
+      limit: FLAGGED_PAGE_SIZE,
+      ...(cursor === null ? {} : { cursor }),
+    };
+    return firstValueFrom(
+      this.http.get<ApiPage<FlaggedProduct>>(
+        `/v1/groups/${encodeURIComponent(groupId)}/products`,
+        { params },
+      ),
+    );
   }
 
   /** Creates an element (`201`). */

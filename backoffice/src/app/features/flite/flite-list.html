@@ -1,0 +1,107 @@
+<fc-page-header [heading]="'FLITE.TITLE' | t" helpId="flite">
+  @if (canCreate()) {
+    <ng-container fcPageActions>
+      <a fc-button variant="primary" routerLink="/flite/new">{{ 'FLITE.NEW' | t }}</a>
+    </ng-container>
+  }
+</fc-page-header>
+
+<form class="filters" role="search" novalidate (submit)="$event.preventDefault()">
+  <fc-text-field
+    type="search"
+    [label]="'FLITE.SEARCH' | t"
+    [value]="searchText()"
+    (valueChange)="onSearch($event)"
+  />
+  @if (isPsa()) {
+    <fc-select
+      [label]="'FLITE.FILTER.DEALER' | t"
+      [placeholder]="'FLITE.FILTER.ALL_DEALERS' | t"
+      [options]="dealerOptions()"
+      [value]="filters()['dealerId'] ?? ''"
+      (valueChange)="onFilter('dealerId', $event)"
+    />
+  }
+  <fc-select
+    [label]="'FLITE.FILTER.STATUS' | t"
+    [placeholder]="'FLITE.FILTER.ALL' | t"
+    [options]="statusOptions()"
+    [value]="filters()['status'] ?? ''"
+    (valueChange)="onFilter('status', $event)"
+  />
+  <fc-select
+    [label]="'FLITE.FILTER.DEMO' | t"
+    [placeholder]="'FLITE.FILTER.ALL' | t"
+    [options]="yesNoOptions()"
+    [value]="filters()['demo'] ?? ''"
+    (valueChange)="onFilter('demo', $event)"
+  />
+  <fc-select
+    [label]="'FLITE.FILTER.EXPIRED' | t"
+    [placeholder]="'FLITE.FILTER.ALL' | t"
+    [options]="yesNoOptions()"
+    [value]="filters()['expired'] ?? ''"
+    (valueChange)="onFilter('expired', $event)"
+  />
+</form>
+
+@if (totalText(); as total) {
+  <p class="total" role="status">{{ total }}</p>
+}
+
+@if (accounts.error()) {
+  <fc-error-state
+    [title]="'FLITE.LOAD_ERROR' | t"
+    [message]="errorMessage()"
+    [requestId]="loadError()?.requestId ?? null"
+    (retry)="accounts.reload()"
+  />
+} @else {
+  <fc-data-table
+    [caption]="'FLITE.TITLE' | t"
+    [columns]="columns()"
+    [rows]="rows()"
+    [rowKey]="rowKey"
+    [loading]="accounts.isLoading()"
+    [sort]="tableSort()"
+    [emptyTitle]="'FLITE.EMPTY' | t"
+    [emptyMessage]="'FLITE.EMPTY_MESSAGE' | t"
+    (sortChange)="onSort($event)"
+  >
+    @if (canCreate()) {
+      <a fcEmptyAction routerLink="/flite/new">{{ 'FLITE.NEW' | t }}</a>
+    }
+    <ng-template fcCell="dealer" let-row>
+      {{ row.dealer?.name ?? ('FLITE.NO_DEALER' | t) }}
+    </ng-template>
+    <ng-template fcCell="email" let-row>
+      <a [routerLink]="['/flite', row.id]">{{ row.email ?? ('FLITE.NO_EMAIL' | t) }}</a>
+      @if (row.demo) {
+        <fc-status-badge tone="info">{{ 'FLITE.DEMO' | t }}</fc-status-badge>
+      }
+    </ng-template>
+    <ng-template fcCell="subscriptionExpiration" let-row>
+      {{ date(row.subscriptionExpiration) }}
+      @if (row.expired) {
+        <fc-status-badge tone="danger">{{ 'FLITE.EXPIRED' | t }}</fc-status-badge>
+      }
+    </ng-template>
+    <ng-template fcCell="status" let-row>
+      @if (row.status) {
+        <fc-status-badge tone="success">{{ 'FLITE.STATUS.ACTIVE' | t }}</fc-status-badge>
+      } @else {
+        <fc-status-badge tone="warning">{{ 'FLITE.STATUS.DISABLED' | t }}</fc-status-badge>
+      }
+    </ng-template>
+  </fc-data-table>
+
+  <fc-cursor-paginator
+    [limit]="pageSize()"
+    [nextCursor]="nextCursor()"
+    [hasPrevious]="listNav.hasPrevious()"
+    [loading]="accounts.isLoading()"
+    (previousPage)="listNav.previous()"
+    (nextPage)="listNav.next($event)"
+    (limitChange)="onLimit($event)"
+  />
+}

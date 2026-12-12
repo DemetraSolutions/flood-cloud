@@ -41,6 +41,27 @@ describe('toApiError', () => {
     expect(error.requestId).toBeNull();
   });
 
+  it('keeps the text of the meta of a detail and drops what is not a text or not an object', () => {
+    const error = toApiError(
+      failure(409, {
+        error: {
+          code: 'CONFLICT',
+          message: 'In use',
+          details: [
+            { field: 'products.1', issue: 'referenced', meta: { name: 'Caffè', code: 'CAF-1' } },
+            { field: 'brands.2', issue: 'referenced', meta: { name: 7, code: null } },
+            { field: 'places.3', issue: 'referenced', meta: 'x' },
+          ],
+        },
+      }),
+    );
+    expect(error.details).toEqual([
+      { field: 'products.1', issue: 'referenced', meta: { name: 'Caffè', code: 'CAF-1' } },
+      { field: 'brands.2', issue: 'referenced', meta: { name: null, code: null } },
+      { field: 'places.3', issue: 'referenced' },
+    ]);
+  });
+
   it('maps status 0 to a client NETWORK_ERROR', () => {
     const error = toApiError(failure(0, new ProgressEvent('error'), 'req-2'));
     expect(error.code).toBe('NETWORK_ERROR');

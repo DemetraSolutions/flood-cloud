@@ -1,5 +1,8 @@
 <header class="page-header">
   <h1>{{ 'ACTIVATIONS.TITLE' | t }}</h1>
+  <a fc-button variant="secondary" class="no-print" routerLink="/activations/stats">{{
+    'ACTIVATIONS.STATS.LINK' | t
+  }}</a>
 </header>
 <p class="hint">{{ 'ACTIVATIONS.HINT' | t }}</p>
 
@@ -126,8 +129,18 @@
                   >
                 </th>
                 <td class="num">{{ number(row.activations.places) }}</td>
-                <td class="num">{{ money(row.activations.amountCents) }}</td>
-                <td class="num">{{ money(row.renewals.instalmentCents) }}</td>
+                <td class="num">
+                  {{ money(row.activations.amountCents) }}
+                  @if (activationsFlite(row.activations.flite); as note) {
+                    <small class="flite">{{ note }}</small>
+                  }
+                </td>
+                <td class="num">
+                  {{ money(row.renewals.instalmentCents) }}
+                  @if (renewalsFlite(row.renewals.flite); as note) {
+                    <small class="flite">{{ note }}</small>
+                  }
+                </td>
                 <td class="num">{{ money(row.totalCents) }}</td>
                 <td class="num">{{ money(row.activations.projection12Cents) }}</td>
                 <td>
@@ -158,8 +171,18 @@
             <tr>
               <th scope="row">{{ 'ACTIVATIONS.TOTALS' | t }}</th>
               <td class="num">{{ number(sum.activations.places) }}</td>
-              <td class="num">{{ money(sum.activations.amountCents) }}</td>
-              <td class="num">{{ money(sum.renewals.instalmentCents) }}</td>
+              <td class="num">
+                {{ money(sum.activations.amountCents) }}
+                @if (activationsFlite(sum.activations.flite); as note) {
+                  <small class="flite">{{ note }}</small>
+                }
+              </td>
+              <td class="num">
+                {{ money(sum.renewals.instalmentCents) }}
+                @if (renewalsFlite(sum.renewals.flite); as note) {
+                  <small class="flite">{{ note }}</small>
+                }
+              </td>
               <td class="num">{{ money(sum.totalCents) }}</td>
               <td class="num">{{ money(sum.activations.projection12Cents) }}</td>
               <td></td>

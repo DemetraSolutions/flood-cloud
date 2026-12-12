@@ -222,6 +222,12 @@ describe('ContactList', () => {
       expect(cells(1).slice(5, 7)).toEqual(['', '']);
     });
 
+    it('shows the date of the last change, and nothing for a contact that has none', async () => {
+      const { cells } = await open([contactRow(CONTACT_ID_1), contactRow(CONTACT_ID_2, { updatedAt: null })]);
+      expect(cells(0).at(-2)).toMatch(/2026/);
+      expect(cells(1).at(-2)).toBe('');
+    });
+
     it('names a contact without a display name by its code', async () => {
       const { cells } = await open([contactRow(CONTACT_ID_1, { displayName: null })]);
       expect(cells(0)[1]).toBe('K-001');
@@ -508,6 +514,9 @@ describe('ContactList', () => {
       await click(2, 'companyName');
       await click(0, 'displayName');
       await click(0, '-displayName');
+      await click(3, 'email');
+      await click(3, '-email');
+      await click(4, 'updatedAt');
     });
 
     it('changes the page size and walks the pages back and forth', async () => {

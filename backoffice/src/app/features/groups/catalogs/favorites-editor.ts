@@ -1,4 +1,14 @@
-import { Component, computed, inject, input, linkedSignal, output } from '@angular/core';
+import {
+  Component,
+  computed,
+  effect,
+  inject,
+  input,
+  linkedSignal,
+  output,
+  signal,
+  untracked,
+} from '@angular/core';
 import {
   form,
   FormField,
@@ -9,6 +19,7 @@ import {
   validate,
 } from '@angular/forms/signals';
 import { ApiError } from '../../../core/api/api-error';
+import { GroupFeatures } from '../../../core/groups/group-features';
 import { I18nService } from '../../../core/i18n/i18n.service';
 import { TPipe } from '../../../core/i18n/t-pipe';
 import { ReferenceApi } from '../../../core/reference/reference-api';
@@ -18,8 +29,9 @@ import { FormError } from '../../../shared/ui/form-error/form-error';
 import { TextField } from '../../../shared/ui/text-field/text-field';
 import { ReferencePicker } from '../../users/reference-picker';
 import { FavoriteProduct, MAX_FAVORITE_PRODUCTS, ProductFavorites } from './catalog.types';
-import { editorErrors } from './catalog-errors';
-import { sameList } from './catalog-fields';
+import { catalogFailureMessage, editorErrors } from './catalog-errors';
+import { CatalogsApi, FavoriteFlag } from './catalogs-api';
+import { copyName, sameList } from './catalog-fields';
 import { lookupLoader, selectionNames } from './reference-loaders';
 
 /** Body of a favorites list write (`products` is always the whole new list, in order). */
@@ -54,11 +66,15 @@ export function orderedProductIds(products: readonly FavoriteProduct[]): string[
 export class FavoritesEditor {
   protected readonly i18n = inject(I18nService);
   private readonly reference = inject(ReferenceApi);
+  private readonly api = inject(CatalogsApi);
+  private readonly groupFeatures = inject(GroupFeatures);
 
   /** Group the list belongs to. */
   readonly groupId = input.required<string>();
   /** The list being changed; `null` to create one. */
   readonly item = input<ProductFavorites | null>(null);
+  /** The list a new one copies: the form opens pre-filled (only when `item` is `null`). */
+  readonly copyOf = input<ProductFavorites | null>(null);
   /** Error of the last save. */
   readonly error = input<ApiError | null>(null);
   /** A save is in progress. */
@@ -70,9 +86,13 @@ export class FavoritesEditor {
 
   protected readonly model = linkedSignal(() => {
     const item = this.item();
+    const copy = item === null ? this.copyOf() : null;
     return {
-      name: item?.name ?? '',
-      productIds: item === null ? [] : orderedProductIds(item.products),
+      name:
+        copy === null
+          ? (item?.name ?? '')
+          : copyName(copy.name, this.i18n.t('CATALOG.COPY_SUFFIX')),
+      productIds: (item ?? copy) === null ? [] : orderedProductIds((item ?? copy)!.products),
     };
   });
   protected readonly favoritesForm = form(this.model, (path) => {
@@ -86,10 +106,90 @@ export class FavoritesEditor {
   protected readonly productLoader = computed(() =>
     lookupLoader(this.reference, this.groupId(), 'products'),
   );
-  protected readonly productLabels = selectionNames(
-    () => this.item()?.products.map((product) => product.productId) ?? [],
+  private readonly storedNames = selectionNames(
+    () => (this.item() ?? this.copyOf())?.products.map((product) => product.productId) ?? [],
     (ids) => this.reference.lookupNames(this.groupId(), 'products', ids),
   );
+  /** Names of the products brought in by an import (the lookup does not know them yet). */
+  private readonly importedNames = signal<Readonly<Record<string, string>>>({});
+  protected readonly productLabels = computed(() => ({
+    ...this.importedNames(),
+    ...this.storedNames(),
+  }));
+
+  /** Whether the group has the rooms feature: only then the handheld favorites exist. */
+  protected readonly handheld = computed(() =>
+    this.groupFeatures.enabledFor(this.groupId(), 'rooms'),
+  );
+  /** The import in progress, if any. */
+  protected readonly importing = signal<FavoriteFlag | null>(null);
+  /** Outcome of the last import (a summary, or the reason it failed). */
+  protected readonly importSummary = signal<{ text: string; failed: boolean } | null>(null);
+  protected readonly full = computed(() => this.model().productIds.length >= MAX_FAVORITE_PRODUCTS);
+  protected readonly maxProducts = MAX_FAVORITE_PRODUCTS;
+
+  constructor() {
+    effect(() => {
+      const groupId = this.groupId();
+      untracked(() => void this.groupFeatures.ensure(groupId));
+    });
+  }
+
+  /**
+   * Adds to the list the products that carry the favorite flag (till or handheld), page after
+   * page, up to the limit of the list: the ones already in the list keep their place, none is
+   * added twice, and nothing is saved. The summary tells how many were added, how many were
+   * already there and how many did not fit.
+   *
+   * @param flag Which flag to read.
+   */
+  protected async importFlagged(flag: FavoriteFlag): Promise<void> {
+    this.importing.set(flag);
+    this.importSummary.set(null);
+    const seen = new Set(this.model().productIds);
+    const room = MAX_FAVORITE_PRODUCTS - seen.size;
+    const added: string[] = [];
+    const names: Record<string, string> = {};
+    let present = 0;
+    let over = 0;
+    let more = false;
+    try {
+      let cursor: string | null = null;
+      do {
+        const page = await this.api.flaggedProducts(this.groupId(), flag, cursor);
+        for (const product of page.data) {
+          if (seen.has(product.id)) {
+            present += 1;
+          } else if (added.length >= room) {
+            over += 1;
+          } else {
+            seen.add(product.id);
+            added.push(product.id);
+            names[product.id] = product.name ?? product.code ?? '';
+          }
+        }
+        cursor = page.page.next;
+        // With the list full the rest is not read: it only would be counted.
+        more = cursor !== null && added.length >= room;
+      } while (cursor !== null && !more);
+    } catch (error) {
+      this.importSummary.set({ text: catalogFailureMessage(this.i18n, error), failed: true });
+      this.importing.set(null);
+      return;
+    }
+    this.importedNames.update((current) => ({ ...current, ...names }));
+    this.model.update((model) => ({ ...model, productIds: [...model.productIds, ...added] }));
+    this.importSummary.set({
+      text: this.i18n.t(more ? 'CATALOG.PRODUCT_FAVORITES.IMPORT.DONE_MORE' : 'CATALOG.PRODUCT_FAVORITES.IMPORT.DONE', {
+        added: added.length,
+        present,
+        over,
+        max: MAX_FAVORITE_PRODUCTS,
+      }),
+      failed: false,
+    });
+    this.importing.set(null);
+  }
 
   protected readonly errors = computed(() =>
     editorErrors(this.i18n, this.error(), ['name', 'products']),

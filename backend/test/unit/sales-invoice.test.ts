@@ -101,7 +101,7 @@ describe('the document of the invoice', () => {
     assert.deepEqual([document['_id'], document['number'], document['prefixSuffix'], document['type'], document['saleId'], document['saleTimestampId'], document['customerType'], document['note'], document['adjustmentType']], [base.documentId, 7, 'A', 'invoice', base.sale['_id'], 'T-1', 2, 'Note', 'discount']);
     assert.deepEqual([document['total'], document['totalTaxable'], document['totalTax'], document['totalWithoutDiscount'], document['totalTaxableWithoutDiscount'], document['totalLastPrices'], document['discountPercentage'], document['discountValue']], [21.96, 18, 3.96, 24.4, 20, 0, 10, 2]);
     assert.deepEqual(document['records'], [{ qt: 1 }]);
-    assert.deepEqual([document['fattura_elettronica'], document['XML'], document['sendStatus'], document['groupId'], document['insertDate'], document['updateDate'], 'metadata' in document], [{ tipo: 'TD01', progressivo_invio: 3 }, null, 'notQueued', base.groupId, NOW, NOW, false]);
+    assert.deepEqual([document['fattura_elettronica'], document['XML'], document['sendStatus'], document['groupId'], document['insertDate'], document['updateDate'], 'metadata' in document], [{ tipo: 'TD01', progressivo_invio: 3 }, { FatturaElettronicaBody: { DatiPagamento: { CondizioniPagamento: null, DettaglioPagamento: [] } } }, 'notQueued', base.groupId, NOW, NOW, false]);
     assert.deepEqual(buildInvoiceDocument(input({ unpaidIds: ['a', 'b'], type: 'TD24' }))['metadata'], { unpaidIds: ['a', 'b'] });
     assert.equal(document['company'], base.company);
     assert.equal(document['counterpart'], base.counterpart);

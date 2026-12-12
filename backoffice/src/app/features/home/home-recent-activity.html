@@ -1,0 +1,32 @@
+@if (visible()) {
+  <fc-widget-card
+    span="full"
+    [headingLevel]="2"
+    [title]="'HOME.RECENT.TITLE' | t"
+    [state]="state()"
+    [skeletonLines]="5"
+    [emptyTitle]="'ACTIVITY.EMPTY' | t"
+    [emptyMessage]="'ACTIVITY.EMPTY_MESSAGE' | t"
+    [errorMessage]="error().message"
+    [requestId]="error().requestId"
+    (retry)="resource.reload()"
+  >
+    <ul class="list">
+      @for (row of rows(); track row.id) {
+        <li class="item">
+          <div class="what">
+            <p class="action">{{ row.action }}</p>
+            <p class="meta">
+              <span>{{ row.actor }}</span>
+              <time [attr.datetime]="row.at">{{ row.when }}</time>
+            </p>
+          </div>
+          <fc-status-badge [tone]="row.tone">{{ row.outcome }}</fc-status-badge>
+        </li>
+      }
+    </ul>
+    <p class="all">
+      <a routerLink="/activity-log">{{ 'HOME.RECENT.ALL' | t }}</a>
+    </p>
+  </fc-widget-card>
+}

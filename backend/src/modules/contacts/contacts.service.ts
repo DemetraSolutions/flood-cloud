@@ -453,7 +453,7 @@ export function createContactsService(deps: ContactsServiceDeps): ContactsServic
       const plan = await planContact(planDeps, { principal, access, id, stored: blank, body, creating: true });
       refuse(plan);
       await guardAdvancedCodes(principal, access, plan);
-      const document: Document = { ...applyChange(blank, plan.set, plan.unset), fidelities: plan.added.map((code) => ({ code, points: 0 })) };
+      const document: Document = { ...applyChange(blank, plan.set, {}), fidelities: plan.added.map((code) => ({ code, points: 0 })) };
       await repository.insert(principal, access, document);
       await recordFields(principal, access, client, id, 'contact.created', blank, document);
       return resultOf(principal, access, document);
@@ -473,13 +473,13 @@ export function createContactsService(deps: ContactsServiceDeps): ContactsServic
       }
       const readDate: unknown = stored['updateDate'];
       const updateDate = dateAfter(readDate);
-      const outcome = await repository.update(principal, access, id, { set: plan.set, unset: plan.unset, containers: plan.containers, updateDate, readValues: plan.readValues, added: plan.added, removed: plan.removed }, readDate);
+      const outcome = await repository.update(principal, access, id, { set: plan.set, containers: plan.containers, updateDate, readValues: plan.readValues, added: plan.added, removed: plan.removed }, readDate);
       if (outcome !== 'updated') {
         throw new AppError('CONFLICT');
       }
       // The cards of the document after the write: the others are as they were (balance included), the removed ones are gone and the added ones start at zero.
       const cards = (Array.isArray(stored['fidelities']) ? (stored['fidelities'] as unknown[]) : []).filter((card) => !(isRecord(card) && plan.removed.includes(card['code'] as string)));
-      const next: Document = { ...applyChange(stored, plan.set, plan.unset), fidelities: [...cards, ...plan.added.map((code) => ({ code, points: 0 }))], updateDate };
+      const next: Document = { ...applyChange(stored, plan.set, {}), fidelities: [...cards, ...plan.added.map((code) => ({ code, points: 0 }))], updateDate };
       await recordFields(principal, access, client, id, 'contact.updated', stored, next);
       return resultOf(principal, access, next);
     },

@@ -369,6 +369,35 @@ describe('Google Cloud Storage adapter: remove', () => {
   });
 });
 
+describe('Google Cloud Storage adapter: removeByName', () => {
+  it('deletes an object by its encoded name whatever its generation, without any generation condition; an object that is already gone is a success', async () => {
+    await withFake(async (fake) => {
+      const storage = storageOf(fake);
+      await storage.upload('g/a b.png', BYTES, 'image/png');
+      await storage.upload('g/other.png', BYTES, 'image/png');
+      await storage.removeByName('g/a b.png');
+      const deletes = fake.requests.filter((request) => request.method === 'DELETE');
+      assert.equal(deletes.length, 1);
+      assert.equal(deletes[0]?.path, '/storage/v1/b/media-bucket/o/g%2Fa%20b.png');
+      assert.equal(deletes[0]?.query.has('ifGenerationMatch'), false);
+      assert.deepEqual([...fake.objects.keys()], ['g/other.png']);
+      await storage.removeByName('g/a b.png');
+      assert.equal(fake.requests.filter((request) => request.method === 'DELETE').length, 2, 'a missing object (404) is not an error');
+    });
+  });
+
+  it('fails on any other status, after retrying the transient ones, with a deadline that stops it', async () => {
+    await withFake(async (fake) => {
+      fake.intercept = () => ({ status: 403 });
+      await assert.rejects(() => storageOf(fake).removeByName('g/a.png'), (error: unknown) => error instanceof StorageError && error.operation === 'delete' && error.status === 403);
+      fake.intercept = () => ({ status: 503 });
+      await assert.rejects(() => storageOf(fake).removeByName('g/a.png'), (error: unknown) => error instanceof StorageError && error.status === 503);
+      fake.intercept = () => ({ hang: true });
+      await assert.rejects(() => storageOf(fake).removeByName('g/a.png', { signal: AbortSignal.timeout(50) }), (error: unknown) => error instanceof StorageError);
+    });
+  });
+});
+
 describe('createMediaStorage', () => {
   it('is null when the storage is disabled', async () => {
     assert.equal(await createMediaStorage({ kind: 'disabled' }), null);

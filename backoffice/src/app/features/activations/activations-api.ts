@@ -1,10 +1,12 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Service } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
+import { ExportFormat, getFile } from '../../shared/ui/export-menu/export-file';
+import { Download } from '../documents/documents-api';
 import { StatementSection } from './activations.types';
 
 /**
- * The CSV export of a statement and the writes of the activations (`/v1/activations/...`, the
+ * The CSV and XLSX exports of a statement and the writes of the activations (`/v1/activations/...`, the
  * writes for platform administrators). The reads of the summary and of the statements use
  * `httpResource` in the pages.
  */
@@ -13,33 +15,29 @@ export class ActivationsApi {
   private readonly http = inject(HttpClient);
 
   /**
-   * Downloads the CSV of the lines of one dealer for an invoice month and section.
+   * Downloads the file of the lines of one dealer for an invoice month and section.
    *
    * @param dealer Dealer id, or `none` for the groups without a dealer.
    * @param month Invoice month (`YYYY-MM`).
    * @param section The section to export.
-   * @returns The CSV file.
-   * @throws ApiError When the request fails (`413` too many rows, `429` too many requests…).
+   * @param format `csv` or `xlsx` (the same table).
+   * @returns The file and the name the server proposes.
+   * @throws ApiError When the request fails (`409` too many lines, `429` too many requests…).
    */
-  downloadStatement(dealer: string, month: string, section: StatementSection): Promise<Blob> {
-    return firstValueFrom(
-      this.http.get(`/v1/activations/statements/${encodeURIComponent(dealer)}.csv`, {
-        params: { month, section },
-        responseType: 'blob',
-      }),
-    );
+  statementFile(dealer: string, month: string, section: StatementSection, format: ExportFormat): Promise<Download> {
+    return getFile(this.http, `/v1/activations/statements/${encodeURIComponent(dealer)}.${format}`, { month, section });
   }
 
   /**
-   * Downloads the CSV of the detail of the activations of a period.
+   * Downloads the file of the detail of the activations of a period.
    *
    * @param filters `from`, `to` and, when set, `dealerId` (no limit, no cursor).
+   * @param format `csv` or `xlsx` (the same table).
+   * @returns The file and the name the server proposes.
    * @throws ApiError When the request fails (`409` too many lines, `429` too many requests…).
    */
-  downloadLines(filters: Readonly<Record<string, string>>): Promise<Blob> {
-    return firstValueFrom(
-      this.http.get('/v1/activations/lines.csv', { params: filters, responseType: 'blob' }),
-    );
+  linesFile(filters: Readonly<Record<string, string>>, format: ExportFormat): Promise<Download> {
+    return getFile(this.http, `/v1/activations/lines.${format}`, filters);
   }
 
   /** Freezes the renewal base of a year. */

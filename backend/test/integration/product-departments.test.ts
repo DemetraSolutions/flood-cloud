@@ -672,13 +672,17 @@ describe('departments: the image of the library', () => {
     const legacyImage = await seedImage(db, world.group(0).groupId);
     const mine = await seedImage(db, world.group(0).groupId, { companyId: (await ctx.databases.group(world.group(0).groupId, 'cluster0').collection('places').findOne({ _id: ownPlace() }))!['companyId'] });
     const created = await create({ placeIds: [hex(ownPlace())] }, ca());
-    assert.deepEqual(failure(await call(ca(), 'PATCH', one(created.body.data.id), { image: { imageId: hex(legacyImage) } }, { 'if-match': tag(created) })), issues(['image', 'incorrect']));
-    assert.equal((await call(ca(), 'PATCH', one(created.body.data.id), { image: { imageId: hex(mine) } }, { 'if-match': tag(created) })).status, 200);
-    // A place administrator has no company in his scope that the server can derive: he gets no image, not every image of the group.
+    const other = await seedImage(db, world.group(0).groupId, { companyId: new ObjectId() });
+    assert.deepEqual(failure(await call(ca(), 'PATCH', one(created.body.data.id), { image: { imageId: hex(other) } }, { 'if-match': tag(created) })), issues(['image', 'incorrect']));
+    const shared = await call(ca(), 'PATCH', one(created.body.data.id), { image: { imageId: hex(legacyImage) } }, { 'if-match': tag(created) });
+    assert.equal(shared.status, 200, 'an image of the whole group is shared: he may choose it');
+    assert.equal((await call(ca(), 'PATCH', one(created.body.data.id), { image: { imageId: hex(mine) } }, { 'if-match': tag(shared) })).status, 200);
+    // A place administrator chooses the shared images and those of the company of his place.
     const withPlace = await create({ placeIds: [hex(ownPlace())] }, pa());
-    for (const image of [legacyImage, mine]) {
-      assert.deepEqual(failure(await call(pa(), 'PATCH', one(withPlace.body.data.id), { image: { imageId: hex(image) } }, { 'if-match': tag(withPlace) })), issues(['image', 'incorrect']));
-    }
+    assert.deepEqual(failure(await call(pa(), 'PATCH', one(withPlace.body.data.id), { image: { imageId: hex(other) } }, { 'if-match': tag(withPlace) })), issues(['image', 'incorrect']));
+    const paShared = await call(pa(), 'PATCH', one(withPlace.body.data.id), { image: { imageId: hex(legacyImage) } }, { 'if-match': tag(withPlace) });
+    assert.equal(paShared.status, 200);
+    assert.equal((await call(pa(), 'PATCH', one(withPlace.body.data.id), { image: { imageId: hex(mine) } }, { 'if-match': tag(paShared) })).status, 200);
   });
 
   it('does not show the image and refuses it when the group has no media feature', async () => {
@@ -735,3 +739,28 @@ describe('departments: the tax rates of the group', () => {
     assert.equal((await call(sa(), 'DELETE', `${taxes()}/${used.body.data.id as string}`)).status, 204);
   });
 });
+
+describe('departments: bulk deletion', () => {
+  const path = (index = 0) => `${base(index)}/delete`;
+
+  it('answers 403 FEATURE_DISABLED in a group without the cash feature, deletes the others one by one and skips what is referenced', async () => {
+    await ctx.databases.common().collection('groups').updateOne({ _id: world.group(1).groupId }, { $set: { 'settings.cash': false } });
+    assert.deepEqual(failure(await call(world.group(1).sa, 'POST', path(1), { ids: [hex(new ObjectId())] })), { status: 403, code: 'FEATURE_DISABLED', details: undefined });
+    const free = (await create()).body.data.id as string;
+    const used = hex((await db.departments.insertOne(legacyDepartment({ code: 151, tax: { id: 'x', value: 22, department: 61, description: null, natura: null } }))).insertedId);
+    await db.products.insertOne(legacyProduct({ prices: [priceWithDepartment(61)] }));
+    const ghost = hex(new ObjectId());
+    const mark = world.office.activity.entries.length;
+    const reply = await call(sa(), 'POST', path(), { ids: [free, used, ghost, free] });
+    assert.equal(reply.status, 200, JSON.stringify(reply.body));
+    assert.deepEqual(reply.body.data.results, [
+      { id: free, outcome: 'deleted' },
+      { id: used, outcome: 'skipped', issue: 'referenced' },
+      { id: ghost, outcome: 'skipped', issue: 'notFound' },
+    ]);
+    assert.equal(world.office.activity.entries.slice(mark).filter((entry) => entry.action === 'productDepartment.deleted').length, 1);
+    const reader = await addUser(ctx, world.office, { permissions: { status: true, products: { r: true, w: false } } });
+    assert.equal(failure(await call(reader.id, 'POST', path(), { ids: [used] })).status, 403);
+  });
+});
+

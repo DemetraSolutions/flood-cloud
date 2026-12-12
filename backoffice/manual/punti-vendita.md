@@ -15,7 +15,7 @@ Per ogni punto vendita l'elenco mostra l'**Insegna**, l'**Azienda**, la **Città
 - **Disabilitato**: esiste ma non è operativo;
 - **Nel cestino**: è stato messo nel cestino.
 
-Il **Piano** può essere **Basic**, **Advanced**, **Enterprise**, **Secondario Tabacchi** o **Secondario Cassa**. Clicca l'insegna per aprire il punto vendita. Puoi ordinare l'elenco cliccando sulle intestazioni delle colonne ordinabili. Sotto la tabella scegli quanti punti vendita vedere per pagina e passa da una pagina all'altra con i pulsanti.
+Il **Piano** può essere **Basic**, **Advanced**, **Enterprise**, **Secondario Tabacchi** o **Secondario Cassa**. Clicca l'insegna per aprire il punto vendita. Puoi ordinare l'elenco per insegna, città, piano o scadenza cliccando sull'intestazione della colonna (un secondo clic inverte il verso). Sotto la tabella scegli quanti punti vendita vedere per pagina e passa da una pagina all'altra con i pulsanti.
 
 Se nessun punto vendita corrisponde ai filtri vedi **Nessun punto vendita**.
 
@@ -138,3 +138,8 @@ Nella scheda **Generale** compaiono anche i campi di licenza:
 Il piano influisce sulle schede e sui tipi di dispositivo disponibili. Alla creazione la scadenza e lo stato hanno i valori standard.
 
 Dal menu **Altre azioni** in alto nella pagina del punto vendita puoi anche **Scaricare impostazioni JSON** (un file con le impostazioni del punto vendita) e **Caricare impostazioni JSON**: il caricamento compila i campi del modulo e mostra **Impostazioni caricate nel modulo: N valori applicati, M ignorati. Salva per confermarle.** Nulla è modificato finché non clicchi **Salva**.
+
+## Mettere più punti vendita nel cestino in una volta
+<!-- entries: places -->
+
+Con il permesso di mettere i punti vendita nel cestino, nell'elenco di un gruppo compaiono le **caselle di selezione**. Seleziona i punti vendita (o **Seleziona tutti**) e premi **Metti nel cestino**. La finestra di conferma ricorda che per ogni punto vendita la **chiave di negozio viene revocata** (e non torna con il ripristino: serve una nuova attivazione) e che esce dal feed di Reserve with Google. Fino a 100 per volta, a blocchi se sono di più. Il **riepilogo** finale elenca i punti vendita spostati e quelli saltati con il motivo (già nel cestino, non più raggiungibile, non permesso, cambiato nel frattempo).

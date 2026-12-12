@@ -34,15 +34,20 @@ import { createDebouncer } from '../../shared/util/debouncer';
 import { apiErrorOf } from '../profile/sessions';
 import { ActivityDetail } from './activity-detail';
 import {
+  activityActionLabel,
+  activityActorName,
+  activityCategoryLabel,
+  activityOutcomeLabel,
+  CATEGORY_TONES,
+  OUTCOME_TONES,
+} from './activity-labels';
+import {
   abbreviateId,
   actionLabelKey,
   ACTIVITY_ACTIONS,
   ACTIVITY_CATEGORIES,
   ACTIVITY_OUTCOMES,
-  ActivityCategory,
   ActivityEntry,
-  ActivityOutcome,
-  otherActorLabel,
   alertSummary,
 } from './activity-log.types';
 import { createListNavigation } from '../../shared/util/list-navigation';
@@ -57,17 +62,6 @@ const OBJECT_ID = /^[0-9a-f]{24}$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_REQUEST_ID_LENGTH = 128;
 const ERROR_ACTIONS = ['client.error', 'request.failed'];
-
-const CATEGORY_TONES: Record<ActivityCategory, BadgeTone> = {
-  data: 'info',
-  security: 'warning',
-  error: 'danger',
-};
-const OUTCOME_TONES: Record<ActivityOutcome, BadgeTone> = {
-  success: 'success',
-  failure: 'danger',
-  denied: 'warning',
-};
 
 
 /** The calendar day (`YYYY-MM-DD`, local time) of an ISO date-time. */
@@ -311,17 +305,15 @@ export class ActivityLogPage {
   }
 
   protected categoryLabel(row: ActivityEntry): string {
-    return this.i18n.t(`ACTIVITY.CATEGORY.${row.category.toUpperCase()}`);
+    return activityCategoryLabel(this.i18n, row.category);
   }
 
   protected outcomeLabel(row: ActivityEntry): string {
-    return this.i18n.t(`ACTIVITY.OUTCOME.${row.outcome.toUpperCase()}`);
+    return activityOutcomeLabel(this.i18n, row.outcome);
   }
 
   protected actionLabel(row: ActivityEntry): string {
-    return ACTIVITY_ACTIONS.includes(row.action)
-      ? this.i18n.t(actionLabelKey(row.action))
-      : row.action;
+    return activityActionLabel(this.i18n, row.action);
   }
 
   /** Readable detail of the entry shown under its action (the exceeded limit), `null` when it has none. */
@@ -348,15 +340,7 @@ export class ActivityLogPage {
   }
 
   protected actorName(row: ActivityEntry): string {
-    const { kind, username, id, role } = row.actor;
-    if (kind === 'user') {
-      // A higher-ranked actor is hidden by the server: only the role is left.
-      return (
-        username ??
-        (id === null ? (role === null ? '' : this.i18n.t(`ROLE.${role}`)) : abbreviateId(id))
-      );
-    }
-    return otherActorLabel(this.i18n, row.actor);
+    return activityActorName(this.i18n, row.actor);
   }
 
   protected canFilterActor(row: ActivityEntry): boolean {

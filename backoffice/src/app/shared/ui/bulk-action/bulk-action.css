@@ -1,0 +1,7 @@
+p {
+  margin: 0 0 var(--space-3);
+}
+
+.note {
+  color: var(--color-text-muted);
+}

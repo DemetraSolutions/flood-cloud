@@ -2,7 +2,7 @@
 id: utenti
 title: Utenti
 order: 12
-entries: [users, users-new, platform-users-new, user-tab-access, user-tab-scope, user-tab-permissions, user-tab-pos, user-tab-shifts]
+entries: [users, users-new, platform-users-new, user-tab-access, user-tab-scope, user-tab-permissions, user-tab-pos, user-tab-shifts, users-print-code, users-duplicate, users-permissions-transfer]
 ---
 
 Gli **Utenti** sono le persone che hanno un accesso: chi usa il backoffice e chi usa le app di vendita. In questa pagina li cerchi, ne controlli lo stato e apri la scheda di ciascuno per vederne i dati, il ruolo, il perimetro e i permessi. Vedi solo gli utenti del tuo perimetro e di rango uguale o inferiore al tuo.
@@ -10,7 +10,7 @@ Gli **Utenti** sono le persone che hanno un accesso: chi usa il backoffice e chi
 ## L'elenco degli utenti
 <!-- entries: users -->
 
-L'elenco mostra, per ogni utente, **Nome utente**, **Nome e cognome**, **Ruolo**, **Stato** e **Creato il**. Il nome utente apre la scheda.
+L'elenco mostra, per ogni utente, **Nome utente**, **Nome e cognome**, **E-mail**, **Ruolo**, **Stato** e **Creato il**. Il nome utente apre la scheda.
 
 Per restringere l'elenco usa i filtri in alto:
 
@@ -19,7 +19,7 @@ Per restringere l'elenco usa i filtri in alto:
 - **Stato**: **Attivo** o **Disattivato**;
 - **Mostra il cestino**: mostra gli utenti nel cestino (stato **Nel cestino**) invece di quelli normali.
 
-I filtri e l'ordine restano nell'indirizzo della pagina, quindi puoi copiarlo e condividerlo. Per ordinare clicca sull'intestazione di una colonna. Le pagine lunghe si scorrono con i pulsanti della paginazione in fondo.
+I filtri e l'ordine restano nell'indirizzo della pagina, quindi puoi copiarlo e condividerlo. Per ordinare clicca sull'intestazione di **Nome utente**, **Nome e cognome**, **E-mail**, **Ruolo** o **Creato il** (un secondo clic inverte il verso). Le pagine lunghe si scorrono con i pulsanti della paginazione in fondo.
 
 > [!NOTE]
 > Il tuo utente compare nell'elenco ma non ha azioni di riga: i tuoi dati si modificano dal [Profilo](manual:profilo).
@@ -71,7 +71,7 @@ Dopo il salvataggio vedi *Utente creato* e si apre la scheda del nuovo utente.
 **Ruoli che puoi assegnare.** Nell'elenco **Ruolo** vedi solo i ruoli che ti è permesso dare: il tuo stesso livello e quelli sotto di te, tra amministratore di gruppo, di azienda, di punto vendita e operatore.
 
 > [!NOTE]
-> Alla creazione i **Permessi** (e i **Permessi app**, se compaiono) non si compilano: l'utente riceve i valori predefiniti del suo ruolo. Si cambiano poi dalla sua scheda.
+> Alla creazione i **Permessi** (e i **Permessi app**, se compaiono) non si compilano: l'utente riceve i valori predefiniti del suo ruolo. Si cambiano poi dalla sua scheda. Con **Duplica** invece vengono copiati dall'utente originale.
 
 Errori frequenti:
 
@@ -87,6 +87,15 @@ Errori frequenti:
 <!-- entries: groups -->
 
 L'amministratore di piattaforma e il dealer assegnano, in un gruppo, amministratore di gruppo, di azienda, di punto vendita e operatore.
+
+## Duplicare un utente
+<!-- entries: users-duplicate -->
+
+Per creare un utente simile a uno che esiste già, nel menu **Azioni** della riga (o in testa alla scheda dell'utente) premi **Duplica**. Si apre il modulo di **creazione**, già compilato con i dati dell'utente: **ruolo**, **perimetro** (aziende, punti vendita, servizi), **permessi**, **abilitazioni e preferenze delle app di vendita**, **turni**, nome, cognome e descrizione. Non si copiano il **nome utente** e la **password** (li scegli tu), l'**e-mail**, il **telefono**, il **PIN** e l'immagine; **Solo login** resta spento e lo stato è **Attivo**.
+
+Controlla i dati, scegli nome utente e password provvisoria e premi **Crea utente**: nulla viene creato prima. Il server controlla come per ogni nuovo utente: se il ruolo, il perimetro o i permessi copiati superano i tuoi, il modulo te lo segnala sui campi e li correggi prima di salvare. Il pulsante **Duplica** compare se puoi creare utenti.
+
+Se l'originale ha permessi che tu stesso non puoi concedere (moduli, permessi della cassa, tetto dello sconto, dispositivi), nella copia vengono **tolti** e un riquadro in alto al modulo li elenca: così la creazione non viene rifiutata per intero e, se serve, li assegna poi chi può.
 
 ## Creare un utente della piattaforma
 <!-- entries: platform-users-new -->
@@ -150,6 +159,13 @@ Si può eliminare solo un utente che è già nel cestino, con **Elimina**. Per c
 
 Spunta gli utenti nella prima colonna (o **Seleziona tutti gli utenti della pagina**) e usa **Sposta nel cestino** oppure, se stai guardando il cestino, **Ripristina**. Al termine vedi *Operazione completata su N utenti*; se per alcuni non è riuscita, una finestra elenca quali e perché.
 
+## Stampare il codice a barre di un utente
+<!-- entries: users-print-code -->
+
+Nella scheda di un utente, il pulsante **Stampa codice a barre** apre la pagina di stampa di un'etichetta di **90 × 36 mm** con il codice a barre dell'**identificativo** dell'utente (per esempio per un badge). Il pulsante c'è se il tuo profilo può leggere gli utenti; la stampa non modifica l'utente.
+
+Scegli il **Numero di copie** (da 1 a 100): ogni copia esce su una pagina grande come l'etichetta. Vedi l'**Anteprima**; **Stampa** apre la finestra di stampa del browser, dove scegli la stampante delle etichette e lasci i margini a **Nessuno**.
+
 ## Le schede dell'utente
 
 La scheda utente ha sei sezioni, in alto: **Anagrafica**, **Accesso**, **Perimetro**, **Permessi**, **Permessi app** e **Turni**. Le schede con errori mostrano il numero di errori; all'invio apri quella con il problema.
@@ -188,6 +204,20 @@ Scegli le aziende o i punti vendita adatti al ruolo. Se puoi leggere le aziende,
 La matrice dei permessi stabilisce, per ogni area del backoffice, se l'utente può **leggere** (casella **Lettura**) e se può **scrivere** (casella **Scrittura**: creare, modificare, eliminare). Le aree sono: **Gruppi**, **Utenti**, **Aziende**, **Punti vendita**, **Documenti**, **Prodotti**, **Calendario**, **Magazzino**, **Contatti**, **Fidelity**, **Impostazioni**, **Statistiche**, **CRM** e **Registro attività** (solo lettura). La casella **Gestisce i permessi degli altri utenti** dice se l'utente può a sua volta cambiare i permessi.
 
 Alla creazione si applicano i permessi predefiniti del ruolo.
+
+#### Esportare e importare i permessi
+<!-- entries: users-permissions-transfer -->
+
+Gli amministratori di piattaforma, i dealer e gli amministratori di gruppo trovano in testa alla scheda il menu **Permessi**, per portare i permessi di un utente su un altro, anche di un altro gruppo.
+
+1. **Esporta permessi (JSON)** scarica il file `<ruolo>-permessi.json` con la matrice dei permessi e i dati della cassa **come li vedi nel modulo** (anche se non li hai ancora salvati).
+2. Apri l'altro utente e scegli **Importa permessi (JSON)**: indica il file (al massimo 256 KB).
+3. Il file **riempie solo il modulo**: controlla, poi premi **Salva**.
+
+L'importazione accetta solo le voci che conosce: quelle sconosciute o con un valore non valido si ignorano. Gli **elenchi** dei preferiti e i **listini** di un altro gruppo, che qui non esistono, si tolgono. Se il file è di un utente con un ruolo diverso, si applica ciò che vale per il ruolo di questo utente. Un permesso che non puoi concedere resta com'era. Un riquadro sopra il modulo elenca tutto ciò che è stato ignorato o tolto. Se il file non è valido compare un messaggio (*Il file non è un JSON valido*, *Il file è troppo grande*, *Il file non contiene i permessi di un utente di Flood Cloud*).
+
+> [!WARNING]
+> Salvare permessi diversi disconnette l'utente da tutte le sessioni.
 
 #### Gli utenti della piattaforma e i permessi
 <!-- entries: groups -->

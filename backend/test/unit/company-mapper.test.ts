@@ -162,8 +162,14 @@ describe('company mapper: reading', () => {
       status: 'active',
       trashed: false,
       trashedAt: null,
+      expirationDate: null,
     });
-    assert.deepEqual(toCompanySummary({ _id, name: 5, code: 6, status: 'true', trash: true }), { id: _id.toHexString(), name: '', vatNumber: null, city: null, province: null, country: null, status: 'disabled', trashed: true, trashedAt: null });
+    assert.deepEqual(toCompanySummary({ _id, name: 5, code: 6, status: 'true', trash: true }), { id: _id.toHexString(), name: '', vatNumber: null, city: null, province: null, country: null, status: 'disabled', trashed: true, trashedAt: null, expirationDate: null });
+    // The end of the license: a valid date is an ISO string; anything else is none.
+    assert.equal(toCompanySummary({ _id, expirationDate: new Date('2027-03-01T00:00:00.000Z') }).expirationDate, '2027-03-01T00:00:00.000Z');
+    for (const junk of [undefined, null, '2027-03-01', new Date('nope')]) {
+      assert.equal(toCompanySummary({ _id, expirationDate: junk }).expirationDate, null);
+    }
     // The date of the trash: a valid date is an ISO string; anything else (absent, a string, an invalid date) is none.
     const at = new Date('2026-11-17T09:30:00.000Z');
     assert.equal(toCompanySummary({ _id, trash: true, trashDate: at }).trashedAt, '2026-11-17T09:30:00.000Z');

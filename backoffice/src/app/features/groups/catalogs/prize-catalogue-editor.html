@@ -73,7 +73,6 @@
             [label]="'CATALOG.PRIZE_CATALOGUES.PRIZE_FIELD.IMAGE' | t: { n: $index + 1 }"
             [logo]="prize().value().image"
             [groupId]="groupId()"
-            [canUpload]="canUpload()"
             (logoChange)="setImage($index, $event)"
           />
           @if (prizeMessage($index, 'image'); as problem) {

@@ -34,6 +34,7 @@ export const API_ERROR_CODES = [
   'STATS_TOO_HEAVY',
   'STATS_UNAVAILABLE',
   'STATS_TIMEOUT',
+  'FLITE_PASSWORD_UNAVAILABLE',
 ] as const;
 
 /** Union of the error codes returned by the backend. */
@@ -51,8 +52,15 @@ export type ApiData<T> = { data: T };
 /** Cursor-paginated collection response envelope. */
 export type ApiPage<T> = { data: T[]; page: { limit: number; next: string | null } };
 
-/** Per-field validation detail carried by `422` responses. */
-export type ApiErrorDetail = { field: string; issue: string };
+/**
+ * Per-field validation detail carried by `422` responses. A `409` that lists what still uses a
+ * record (`issue: 'referenced'`) adds `meta`: the name and, for a product, the code of the user.
+ */
+export type ApiErrorDetail = {
+  field: string;
+  issue: string;
+  meta?: { name: string | null; code: string | null };
+};
 
 /** A problem of one row (or of one sheet) of an imported workbook, as a `422` of an import lists it. */
 export type ApiErrorRow = {

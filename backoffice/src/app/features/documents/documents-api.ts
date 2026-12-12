@@ -2,6 +2,7 @@ import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { inject, Service } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { ApiData } from '../../core/api/api.types';
+import type { ExportFormat } from '../../shared/ui/export-menu/export-file';
 import { DocumentDetail } from './documents.types';
 import { PassiveChoices, PassiveCreateData, PassivePreview } from './passive.types';
 
@@ -92,13 +93,15 @@ export class DocumentsApi {
   }
 
   /**
-   * The CSV of the documents with the filters of the list (`GET …/documents.csv`).
+   * The file of the documents with the filters of the list (`GET …/documents.csv` or `…/documents.xlsx`, the same table).
    *
+   * @param groupId The group.
    * @param filters The type and the filters of the list, without the page.
+   * @param format `csv` or `xlsx`.
    * @throws ApiError `413` over 20 000 documents, `429` while another export runs.
    */
-  csv(groupId: string, filters: Readonly<Record<string, string>>): Promise<Download> {
-    return this.download(`${this.baseUrl(groupId)}.csv`, filters);
+  listFile(groupId: string, filters: Readonly<Record<string, string>>, format: ExportFormat): Promise<Download> {
+    return this.download(`${this.baseUrl(groupId)}.${format}`, filters);
   }
 
   /** Sends the invoice again as it is (`POST …/{id}/resend`). */

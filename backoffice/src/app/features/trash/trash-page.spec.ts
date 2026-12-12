@@ -43,6 +43,7 @@ describe('TrashPage', () => {
       'TRASH.KIND.PLACES',
       'TRASH.KIND.USERS',
       'TRASH.KIND.PRODUCTS',
+      'TRASH.KIND.IMAGES',
     ]);
   });
 

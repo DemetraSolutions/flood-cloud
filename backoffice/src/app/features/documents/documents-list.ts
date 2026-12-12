@@ -10,13 +10,17 @@ import { ReferenceApi } from '../../core/reference/reference-api';
 import { ReferenceStore } from '../../core/reference/reference-store';
 import { ServerClock } from '../../core/session/server-clock';
 import { SessionService } from '../../core/session/session.service';
+import { BulkActionConfig } from '../../shared/bulk/bulk.types';
+import { BulkAction } from '../../shared/ui/bulk-action/bulk-action';
 import { Button } from '../../shared/ui/button/button';
 import { Checkbox } from '../../shared/ui/checkbox/checkbox';
 import { CursorPaginator } from '../../shared/ui/cursor-paginator/cursor-paginator';
 import { DataTable } from '../../shared/ui/data-table/data-table';
-import { TableColumn } from '../../shared/ui/data-table/data-table.types';
+import { TableColumn, TableSort } from '../../shared/ui/data-table/data-table.types';
 import { CellTemplate } from '../../shared/ui/data-table/table-templates';
 import { ErrorState } from '../../shared/ui/error-state/error-state';
+import { formatChoices } from '../../shared/ui/export-menu/export-file';
+import { ExportMenu } from '../../shared/ui/export-menu/export-menu';
 import { PageHeader } from '../../shared/ui/page-header/page-header';
 import { SelectOption } from '../../shared/ui/select/select';
 import { SearchOption } from '../../shared/ui/search-combobox/search-combobox';
@@ -24,6 +28,7 @@ import { StatusBadge } from '../../shared/ui/status-badge/status-badge';
 import { TabItem, TabList } from '../../shared/ui/tab-list/tab-list';
 import { selectionNames } from '../groups/catalogs/reference-loaders';
 import { loadAll } from '../places/lookup-loader';
+import { isSortTooMany } from '../../shared/util/sort-too-many';
 import { apiErrorOf } from '../profile/sessions';
 import { DocumentsApi } from './documents-api';
 import { DownloadRun } from './documents-download';
@@ -34,11 +39,13 @@ import { dayOf, periodOf, requestFilters, validFilters } from './documents-query
 import { DocumentKind, documentsRoute, DocumentRow, kindOfSlug, kindOfType, sendStatusKey, sendStatusTone } from './documents.types';
 import { PassiveUploadDialog } from './passive-upload-dialog';
 import { groupLookup } from '../../core/reference/group-lookup';
-import { createListNavigation } from '../../shared/util/list-navigation';
+import { createListNavigation, sortParam, tableSortOf, validSort } from '../../shared/util/list-navigation';
 
 /** Page sizes offered by the table. */
 export const DOCUMENTS_PAGE_SIZES = [10, 25, 50, 100] as const;
 const DEFAULT_LIMIT = 25;
+/** The orders the backend offers for the documents (the CSV always follows the date). */
+const DOCUMENT_SORT_KEYS = ['date', 'number', 'total'] as const;
 /** Most delivery notes one invoice gathers. */
 const MAX_GATHERED = 100;
 
@@ -54,6 +61,7 @@ const MAX_GATHERED = 100;
 @Component({
   selector: 'fc-documents-list',
   imports: [
+    BulkAction,
     Button,
     Can,
     CellTemplate,
@@ -62,6 +70,7 @@ const MAX_GATHERED = 100;
     DataTable,
     DocumentsFilters,
     ErrorState,
+    ExportMenu,
     PageHeader,
     PassiveUploadDialog,
     RouterLink,
@@ -102,6 +111,7 @@ export class DocumentsList {
   readonly invoiced = input<string>();
   readonly orderStatus = input<string>();
   readonly tab = input<string>();
+  readonly sort = input<string>();
   readonly limit = input<string>();
   readonly cursor = input<string>();
 
@@ -109,8 +119,17 @@ export class DocumentsList {
   protected readonly titleKey = computed(() => kindTitleKey(this.rules()));
   /** Where the editor opens a new document of the type (the passive invoices are registered from a file instead). */
   protected readonly newLink = computed(() => (this.rules().type === 'passive-invoice' ? null : [...documentsRoute(this.groupId(), this.rules()), 'new']));
-  /** The rows can be selected: to download the XML (fiscal types) or to invoice delivery notes together. */
-  protected readonly selectable = computed(() => this.rules().fiscal || this.rules().type === 'delivery');
+  /** The rows can be selected: to download the XML (fiscal types), to invoice delivery notes together or to delete (the other types but the passive invoices). */
+  protected readonly selectable = computed(() => this.rules().type !== 'passive-invoice');
+  /** The documents written by hand (no invoices, credit notes or passive invoices) can be deleted, in bulk, by who may write. */
+  protected readonly canDelete = computed(() => this.selectable() && !this.rules().fiscal && this.session.can('documents:write'));
+  protected readonly bulkDelete = computed<BulkActionConfig>(() => ({
+    url: `${this.api.baseUrl(this.groupId())}/delete`,
+    limit: 50,
+    text: 'DOCUMENTS.BULK.DELETE',
+    okOutcome: 'deleted',
+    note: true,
+  }));
   /** The selected delivery notes (at most the 100 an invoice gathers) as the query of the page of the new invoice. */
   protected readonly invoiceQuery = computed(() => (this.selected().size > 0 && this.selected().size <= MAX_GATHERED ? { deliveryIds: [...this.selected()].join(',') } : null));
   /** Where the editor opens the deferred invoice (`TD24`) of the selected delivery notes. */
@@ -157,12 +176,16 @@ export class DocumentsList {
   protected readonly errorsTab = computed(() => this.rules().fiscal && this.tab() === 'errors');
   private readonly request = computed(() => requestFilters(this.rules(), this.filters(), this.period(), this.errorsTab()));
 
+  /** The order of the list: the date (newest first) unless the URL asks for another one the backend has. */
+  protected readonly sortValue = computed(() => validSort(this.sort(), DOCUMENT_SORT_KEYS, '-date'));
+  protected readonly tableSort = computed<TableSort>(() => tableSortOf(this.sortValue()));
+
   protected readonly entries = httpResource<ApiPage<DocumentRow>>(() => {
     const query = this.request();
     if (query === null) {
       return undefined;
     }
-    const params: Record<string, string | number> = { ...query, limit: this.pageSize() };
+    const params: Record<string, string | number> = { ...query, limit: this.pageSize(), sort: this.sortValue() };
     const cursor = this.cursor();
     if (cursor) {
       params['cursor'] = cursor;
@@ -215,6 +238,9 @@ export class DocumentsList {
   protected readonly loadError = computed(() => apiErrorOf(this.entries.error()));
   protected readonly errorMessage = computed(() => {
     const error = this.loadError();
+    if (isSortTooMany(error)) {
+      return this.i18n.t('ERRORS.SORT_TOO_MANY');
+    }
     return this.i18n.t(error === null ? 'ERRORS.GENERIC.MESSAGE' : apiErrorMessageKey(error));
   });
 
@@ -242,8 +268,8 @@ export class DocumentsList {
       columns.push({ key: 'select', header: col('SELECT'), narrow: true });
     }
     columns.push(
-      { key: 'number', header: col('NUMBER') },
-      { key: 'date', header: col('DATE'), cell: (row) => formatDay(this.i18n, row.date) },
+      { key: 'number', header: col('NUMBER'), sortable: true },
+      { key: 'date', header: col('DATE'), sortable: true, cell: (row) => formatDay(this.i18n, row.date) },
     );
     if (kind.type === 'invoice' || kind.type === 'passive-invoice') {
       columns.push({ key: 'documentType', header: col('DOCUMENT_TYPE'), hideNarrow: true, cell: (row) => textOrDash(row.documentType) });
@@ -251,7 +277,7 @@ export class DocumentsList {
     columns.push(
       { key: 'customer', header: col(kind.counterpart === 'supplier' ? 'SUPPLIER' : 'CUSTOMER'), cell: (row) => textOrDash(row.customer?.displayName) },
       { key: 'company', header: col('COMPANY'), hideNarrow: true, cell: (row) => textOrDash(row.company.name) },
-      { key: 'total', header: col('TOTAL'), align: 'end', cell: (row) => formatAmount(this.i18n, row.total, this.currency()) },
+      { key: 'total', header: col('TOTAL'), sortable: true, align: 'end', cell: (row) => formatAmount(this.i18n, row.total, this.currency()) },
       { key: 'status', header: col('STATUS') },
     );
     if (kind.fiscal) {
@@ -311,6 +337,14 @@ export class DocumentsList {
     this.entries.reload();
   }
 
+  /** Asks to delete the selected documents (the server skips what is not deletable and says why). */
+  protected deleteSelected(bulk: BulkAction): void {
+    const items = this.rows()
+      .filter((row) => this.selected().has(row.id))
+      .map((row) => ({ id: row.id, label: `${this.numberText(row)} · ${textOrDash(row.customer?.displayName)}` }));
+    bulk.start(items);
+  }
+
   protected async downloadXml(row: DocumentRow): Promise<void> {
     await this.downloads.run(() => this.api.xml(this.groupId(), row.id), `${this.numberText(row)}.xml`);
   }
@@ -319,13 +353,10 @@ export class DocumentsList {
     await this.downloads.run(() => this.api.zip(this.groupId(), [...this.selected()]), 'documenti.zip');
   }
 
-  /** The CSV follows the filters of the list, never the page or the cursor. */
-  protected async downloadCsv(): Promise<void> {
-    const query = this.request();
-    if (query !== null) {
-      await this.downloads.run(() => this.api.csv(this.groupId(), query), 'documenti.csv');
-    }
-  }
+  /** The file follows the filters of the list, never the page or the cursor. */
+  protected readonly exportChoices = computed(() =>
+    formatChoices((format) => this.api.listFile(this.groupId(), this.request() as Readonly<Record<string, string>>, format), 'documenti'),
+  );
 
   protected onFilter(change: FilterChange): void {
     void this.listNav.navigate({ ...change, cursor: null });
@@ -333,6 +364,10 @@ export class DocumentsList {
 
   protected onTab(tab: string): void {
     void this.listNav.navigate({ tab: tab === 'errors' ? 'errors' : null, cursor: null });
+  }
+
+  protected onSort(sort: TableSort): void {
+    void this.listNav.change({ sort: sortParam(sort) });
   }
 
   protected onLimit(limit: number): void {

@@ -35,6 +35,11 @@ Ogni riga è un **gruppo**: la coppia di **azienda** e **cliente**. Vedi quante 
 
 Con **Apri nell'editor** apri la fattura di quel solo gruppo nell'editor delle fatture, con le sue sorgenti già scelte: serve quando vuoi controllare la fattura prima di emetterla o compilare tu i pagamenti.
 
+## Esportare le candidate
+<!-- entries: deferred-invoices -->
+
+**Esporta** salva le candidate della **scheda aperta**, con gli stessi **filtri e lo stesso periodo** della pagina (ma tutte, non solo la pagina che vedi), in **CSV** oppure in **Excel (XLSX)**: scegli il formato nel menu. Una riga per ogni coppia cliente e azienda, con numero di documenti, totale, non riscosso, primo e ultimo documento e punti vendita. Le vendite senza cliente sono in fondo al CSV (riga **Senza cliente** per azienda) e in un foglio a parte, **Senza cliente**, nel file Excel. Il file contiene **al più 20 000 righe**: se sono di più, restringi per azienda, punto vendita, cliente o periodo. Il pulsante è spento finché il periodo non è valido.
+
 ## Le sorgenti senza cliente
 <!-- entries: deferred-invoices -->
 

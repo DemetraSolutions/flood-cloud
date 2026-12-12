@@ -1,0 +1,315 @@
+<fc-page-header
+  [heading]="(isNew() ? 'FLITE.FORM.NEW_TITLE' : 'FLITE.FORM.EDIT_TITLE') | t"
+  [helpId]="isNew() ? 'flite-new' : undefined"
+>
+  @if (account(); as current) {
+    @if (current.demo) {
+      <fc-status-badge tone="info">{{ 'FLITE.DEMO' | t }}</fc-status-badge>
+    }
+    @if (current.status) {
+      <fc-status-badge tone="success">{{ 'FLITE.STATUS.ACTIVE' | t }}</fc-status-badge>
+    } @else {
+      <fc-status-badge tone="warning">{{ 'FLITE.STATUS.DISABLED' | t }}</fc-status-badge>
+    }
+    @if (current.expired) {
+      <fc-status-badge tone="danger">{{ 'FLITE.EXPIRED' | t }}</fc-status-badge>
+    }
+  }
+  <ng-container fcPageActions>
+    <a fc-button variant="secondary" routerLink="/flite">{{ 'FLITE.FORM.BACK' | t }}</a>
+  </ng-container>
+</fc-page-header>
+
+@if (failed()) {
+  <fc-error-state
+    [title]="'FLITE.LOAD_ERROR_ONE' | t"
+    [message]="loadErrorMessage()"
+    [requestId]="loadError()?.requestId ?? null"
+    (retry)="reload()"
+  />
+} @else if (loading()) {
+  <p role="status">{{ 'COMMON.LOADING' | t }}</p>
+} @else {
+  @if (!canWrite()) {
+    <p class="note" role="note">{{ 'FLITE.FORM.READ_ONLY' | t }}</p>
+  }
+  @if (account(); as current) {
+    <p class="note">
+      @if (current.updatedAt) {
+        {{ 'FLITE.FORM.META' | t: { created: date(current.createdAt), updated: date(current.updatedAt) } }}
+      } @else {
+        {{ 'FLITE.FORM.META_CREATED' | t: { created: date(current.createdAt) } }}
+      }
+    </p>
+  }
+  @if (failure(); as message) {
+    <fc-form-error [message]="message" />
+    @if (stale()) {
+      <p>
+        <button fc-button variant="secondary" type="button" (click)="reload()">
+          {{ 'FLITE.FORM.RELOAD' | t }}
+        </button>
+      </p>
+    }
+  }
+
+  <form
+    id="flite-form"
+    novalidate
+    (submit)="onSubmit($event)"
+    (input)="outcome.clear()"
+    (change)="outcome.clear()"
+  >
+    @if (isNew()) {
+      <section class="glass-panel" aria-labelledby="flite-sectors-title">
+        <h2 id="flite-sectors-title">{{ 'FLITE.FORM.SECTORS_SECTION' | t }}</h2>
+        <ng-container *ngTemplateOutlet="sectorsBlock" />
+      </section>
+    } @else {
+      <section class="glass-panel" aria-labelledby="flite-status-title">
+        <h2 id="flite-status-title">{{ 'FLITE.FORM.STATUS_SECTION' | t }}</h2>
+        <fc-checkbox
+          [formField]="flite.active"
+          [label]="'FLITE.FIELD.ACTIVE' | t"
+          [hint]="'FLITE.FIELD.ACTIVE_HINT' | t"
+          [error]="error(flite.active)"
+        />
+        @if (isPsa()) {
+          <fc-checkbox
+            [formField]="flite.demo"
+            [label]="'FLITE.FIELD.DEMO' | t"
+            [hint]="'FLITE.FIELD.DEMO_HINT' | t"
+            [error]="error(flite.demo)"
+          />
+        }
+        <fc-text-field
+          [formField]="flite.expiration"
+          type="date"
+          [label]="'FLITE.FIELD.EXPIRATION' | t"
+          [hint]="'FLITE.FIELD.EXPIRATION_HINT' | t"
+          [error]="error(flite.expiration)"
+          (blurred)="flite.expiration().markAsTouched()"
+        />
+      </section>
+    }
+
+    @if (isPsa()) {
+      <section class="glass-panel" aria-labelledby="flite-dealer-title">
+        <h2 id="flite-dealer-title">{{ 'FLITE.FORM.DEALER_SECTION' | t }}</h2>
+        <fc-select
+          [formField]="flite.dealerId"
+          [label]="'FLITE.FIELD.DEALER' | t"
+          [placeholder]="'FLITE.NO_DEALER' | t"
+          [options]="dealerOptions()"
+          [hint]="'FLITE.FIELD.DEALER_HINT' | t"
+          [error]="error(flite.dealerId)"
+          (blurred)="flite.dealerId().markAsTouched()"
+        />
+      </section>
+    }
+
+    <section class="glass-panel" aria-labelledby="flite-company-title">
+      <h2 id="flite-company-title">{{ 'FLITE.FORM.COMPANY_SECTION' | t }}</h2>
+      <fc-text-field
+        [formField]="flite.companyName"
+        [label]="'FLITE.FIELD.COMPANY_NAME' | t"
+        [error]="error(flite.companyName)"
+        (blurred)="flite.companyName().markAsTouched()"
+      />
+      <fc-text-field
+        [formField]="flite.vatNumber"
+        inputmode="numeric"
+        [label]="'FLITE.FIELD.VAT' | t"
+        [error]="error(flite.vatNumber)"
+        (blurred)="flite.vatNumber().markAsTouched()"
+      />
+      <fc-text-field
+        [formField]="flite.fiscalCode"
+        autocapitalize="characters"
+        [label]="'FLITE.FIELD.FISCAL_CODE' | t"
+        [error]="error(flite.fiscalCode)"
+        (blurred)="flite.fiscalCode().markAsTouched()"
+      />
+      <fc-text-field
+        [formField]="flite.companyAddress"
+        autocomplete="street-address"
+        [label]="'FLITE.FIELD.COMPANY_ADDRESS' | t"
+        [error]="error(flite.companyAddress)"
+        (blurred)="flite.companyAddress().markAsTouched()"
+      />
+      <fc-text-field
+        [formField]="flite.companyZip"
+        autocomplete="postal-code"
+        [label]="'FLITE.FIELD.COMPANY_ZIP' | t"
+        [error]="error(flite.companyZip)"
+        (blurred)="flite.companyZip().markAsTouched()"
+      />
+      <fc-text-field
+        [formField]="flite.companyCity"
+        [label]="'FLITE.FIELD.COMPANY_CITY' | t"
+        [error]="error(flite.companyCity)"
+        (blurred)="flite.companyCity().markAsTouched()"
+      />
+      <fc-select
+        [formField]="flite.companyProvince"
+        [label]="'FLITE.FIELD.COMPANY_PROVINCE' | t"
+        [placeholder]="'FLITE.FIELD.CHOOSE' | t"
+        [options]="companyProvinces()"
+        [error]="error(flite.companyProvince)"
+        (blurred)="flite.companyProvince().markAsTouched()"
+      />
+    </section>
+
+    <section class="glass-panel" aria-labelledby="flite-store-title">
+      <h2 id="flite-store-title">{{ 'FLITE.FORM.STORE_SECTION' | t }}</h2>
+      @if (canWrite()) {
+        <p>
+          <button fc-button variant="secondary" type="button" (click)="copyFromCompany()">
+            {{ 'FLITE.FORM.COPY_FROM_COMPANY' | t }}
+          </button>
+        </p>
+      }
+      <fc-text-field
+        [formField]="flite.storeName"
+        [label]="'FLITE.FIELD.STORE_NAME' | t"
+        [error]="error(flite.storeName)"
+        (blurred)="flite.storeName().markAsTouched()"
+      />
+      <fc-text-field
+        [formField]="flite.storeAddress"
+        [label]="'FLITE.FIELD.STORE_ADDRESS' | t"
+        [error]="error(flite.storeAddress)"
+        (blurred)="flite.storeAddress().markAsTouched()"
+      />
+      <fc-text-field
+        [formField]="flite.storeZip"
+        [label]="'FLITE.FIELD.STORE_ZIP' | t"
+        [error]="error(flite.storeZip)"
+        (blurred)="flite.storeZip().markAsTouched()"
+      />
+      <fc-text-field
+        [formField]="flite.storeCity"
+        [label]="'FLITE.FIELD.STORE_CITY' | t"
+        [error]="error(flite.storeCity)"
+        (blurred)="flite.storeCity().markAsTouched()"
+      />
+      <fc-select
+        [formField]="flite.storeProvince"
+        [label]="'FLITE.FIELD.STORE_PROVINCE' | t"
+        [placeholder]="'FLITE.FIELD.CHOOSE' | t"
+        [options]="storeProvinces()"
+        [error]="error(flite.storeProvince)"
+        (blurred)="flite.storeProvince().markAsTouched()"
+      />
+      <fc-text-field
+        [formField]="flite.storePhone"
+        type="tel"
+        [label]="'FLITE.FIELD.PHONE' | t"
+        [error]="error(flite.storePhone)"
+        (blurred)="flite.storePhone().markAsTouched()"
+      />
+      <fc-text-field
+        [formField]="flite.storeEmail"
+        type="email"
+        [label]="'FLITE.FIELD.STORE_EMAIL' | t"
+        [error]="error(flite.storeEmail)"
+        (blurred)="flite.storeEmail().markAsTouched()"
+      />
+      @if (!isNew()) {
+        <ng-container *ngTemplateOutlet="sectorsBlock" />
+      }
+    </section>
+
+    <section class="glass-panel" aria-labelledby="flite-account-title">
+      <h2 id="flite-account-title">{{ 'FLITE.FORM.ACCOUNT_SECTION' | t }}</h2>
+      <fc-text-field
+        [formField]="flite.name"
+        autocomplete="off"
+        [label]="'FLITE.FIELD.NAME' | t"
+        [error]="error(flite.name)"
+        (blurred)="flite.name().markAsTouched()"
+      />
+      <fc-text-field
+        [formField]="flite.surname"
+        autocomplete="off"
+        [label]="'FLITE.FIELD.SURNAME' | t"
+        [error]="error(flite.surname)"
+        (blurred)="flite.surname().markAsTouched()"
+      />
+      <fc-text-field
+        [formField]="flite.email"
+        type="email"
+        autocomplete="off"
+        autocapitalize="none"
+        [label]="'FLITE.FIELD.EMAIL' | t"
+        [error]="error(flite.email)"
+        (blurred)="flite.email().markAsTouched()"
+      />
+      @if (isNew()) {
+        <fc-text-field
+          [formField]="flite.emailRepeat"
+          type="email"
+          autocomplete="off"
+          autocapitalize="none"
+          [label]="'FLITE.FIELD.EMAIL_REPEAT' | t"
+          [error]="repeatError()"
+          (blurred)="flite.emailRepeat().markAsTouched()"
+        />
+      }
+      <fc-text-field
+        [formField]="flite.password"
+        type="password"
+        autocomplete="new-password"
+        [label]="(isNew() ? 'FLITE.FIELD.PASSWORD' : 'FLITE.FIELD.NEW_PASSWORD') | t"
+        [hint]="(isNew() ? 'FLITE.FIELD.PASSWORD_HINT' : 'FLITE.FIELD.PASSWORD_HINT_EDIT') | t"
+        [error]="error(flite.password)"
+        (blurred)="flite.password().markAsTouched()"
+      />
+    </section>
+  </form>
+
+  @if (canWrite()) {
+    <fc-action-bar [message]="outcome.message()" [messageKind]="outcome.kind()">
+      <button
+        fc-button
+        type="submit"
+        form="flite-form"
+        [loading]="submitting()"
+        [disabled]="!unsaved()"
+      >
+        {{ isNew() ? ('FLITE.FORM.CREATE' | t) : ('COMMON.SAVE' | t) }}
+      </button>
+    </fc-action-bar>
+  }
+}
+
+<ng-template #sectorsBlock>
+  <fieldset
+    class="sectors"
+    [attr.aria-describedby]="error(flite.sectors) ? 'flite-sectors-error' : null"
+  >
+    <legend>{{ 'FLITE.FIELD.SECTORS' | t }}</legend>
+    <p class="note">{{ 'FLITE.FIELD.SECTORS_HINT' | t }}</p>
+    @for (sector of sectors; track sector) {
+      <fc-checkbox
+        [label]="sector"
+        [checked]="sectorChecked(sector)"
+        [disabled]="!canWrite()"
+        (checkedChange)="toggleSector(sector, $event)"
+      />
+    }
+    @if (error(flite.sectors); as message) {
+      <p class="field-error" id="flite-sectors-error" role="alert">{{ message }}</p>
+    }
+  </fieldset>
+</ng-template>
+
+<fc-confirm-dialog
+  [heading]="'FLITE.LEAVE.TITLE' | t"
+  [message]="'FLITE.LEAVE.MESSAGE' | t"
+  [confirmLabel]="'FLITE.LEAVE.CONFIRM' | t"
+  [danger]="true"
+  [open]="leave.open()"
+  (openChange)="leave.dismiss()"
+  (confirmed)="leave.confirm()"
+/>

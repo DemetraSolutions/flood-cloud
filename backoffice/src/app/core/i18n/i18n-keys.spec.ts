@@ -61,6 +61,8 @@ import {
 import { COMPARE_QUERIES } from '../../features/stats/compare/compare-views';
 import { PERIOD_PRESETS } from '../../features/stats/stats-period';
 import { CALLOUT_KEYS } from '../../features/manual/manual-blocks';
+import { issueKey } from '../../shared/bulk/bulk-reasons';
+import { BULK_ISSUES } from '../../shared/bulk/bulk.types';
 import { flattenDictionary } from './dictionary';
 import { SUPPORTED_LANGUAGES } from './language';
 
@@ -631,6 +633,42 @@ describe('dictionaries', () => {
     for (const role of ['PSA', 'D', 'SA', 'CA', 'PA', 'E']) {
       expect(dictionary('it').has(`ROLE.${role}`)).toBe(true);
     }
+  });
+
+  it('defines the texts of the bulk actions, whose keys are built at run time', () => {
+    const keys = dictionary('it');
+    const expected = [
+      ...BULK_ISSUES.map((issue) => issueKey(issue)),
+      'BULK.ISSUE.UNKNOWN',
+      'BULK.SELECT_ALL',
+      'BULK.SELECTED',
+      'BULK.MORE',
+      'BULK.BLOCKS',
+      'BULK.SUMMARY.TITLE',
+      'BULK.SUMMARY.SKIPPED',
+      'BULK.SUMMARY.INTERRUPTED',
+    ];
+    for (const issue of BULK_ISSUES) {
+      expect(issueKey(issue)).toBe(
+        `BULK.ISSUE.${issue.replace(/([a-z])([A-Z])/g, '$1_$2').toUpperCase()}`,
+      );
+    }
+    for (const prefix of [
+      'COMPANIES.BULK.TRASH',
+      'PLACES.BULK.TRASH',
+      'GROUPS.BULK.TRASH',
+      'DOCUMENTS.BULK.DELETE',
+      'WAREHOUSE.BULK.CANCEL',
+      'SALES.BULK.RESET',
+      'PRODUCT_CATEGORIES.BULK.DELETE',
+      'PRODUCT_CATALOG.DEPARTMENTS.BULK.DELETE',
+      'PRODUCT_CATALOG.BRANDS.BULK.DELETE',
+    ]) {
+      for (const part of ['TITLE', 'CONFIRM', 'NOTE', 'LABEL', 'DONE']) {
+        expected.push(`${prefix}.${part}`);
+      }
+    }
+    expect(expected.filter((key) => !keys.has(key))).toEqual([]);
   });
 });
 

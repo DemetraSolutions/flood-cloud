@@ -299,6 +299,26 @@ const emailTemplateRoutes: Routes = [
 ];
 
 /**
+ * The media library of a group: the grid of the images and the page of one. Both need
+ * `products:read` or `companies:read` (changing, `products:update` or `companies:update`, and
+ * deleting for good, `media:delete`, are checked by the pages and the server).
+ */
+const mediaRoutes: Routes = [
+  {
+    path: 'groups/:groupId/media',
+    canMatch: [anyPermission('products:read', 'companies:read')],
+    title: 'MEDIA.TITLE',
+    loadComponent: () => import('./features/media/media-page').then((m) => m.MediaPage),
+  },
+  {
+    path: 'groups/:groupId/media/:imageId',
+    canMatch: [anyPermission('products:read', 'companies:read')],
+    title: 'MEDIA.DETAIL.TITLE',
+    loadComponent: () => import('./features/media/media-detail').then((m) => m.MediaDetail),
+  },
+];
+
+/**
  * Departments, brands and attribute groups of the products of a group (`doc/Tasks.md` step C1).
  * Reading needs `products:read`, writing (`products:update`) is checked by the pages and the
  * server; the departments also need the `cash` feature of the group. The departments and the
@@ -650,6 +670,63 @@ const tableReservationRoutes: Routes = [
 ];
 
 /**
+ * The calendar and the appointments of a point of sale (`doc/Tasks.md` step CAL): the calendar
+ * and the print sheet of an appointment. They need `calendar:read` and the group's `appointments`
+ * feature (the server checks the group, the perimeter of the user, the feature and, for the
+ * writes, `calendar:write` as well).
+ */
+const calendarRoutes: Routes = [
+  {
+    path: 'groups/:groupId/calendar',
+    canMatch: [permission('calendar:read'), feature('appointments')],
+    title: 'CALENDAR.TITLE',
+    loadComponent: () => import('./features/calendar/calendar-page').then((m) => m.CalendarPage),
+  },
+  {
+    path: 'groups/:groupId/calendar/print/:eventId',
+    canMatch: [permission('calendar:read'), feature('appointments')],
+    title: 'CALENDAR.PRINT.TITLE',
+    loadComponent: () => import('./features/calendar/calendar-print').then((m) => m.CalendarPrint),
+  },
+];
+
+/**
+ * The prints of barcodes: the code and the price tag of a product (they need `products:read`) and
+ * the code of a user, in a group or in the platform area (they need `users:read`). Nothing is
+ * written: the pages only read what they print.
+ */
+const barcodePrintRoutes: Routes = [
+  {
+    path: 'groups/:groupId/print/product-code',
+    canMatch: [permission('products:read')],
+    title: 'BARCODE_PRINT.TITLE.PRODUCT_CODE',
+    data: { kind: 'product-code' },
+    loadComponent: () => import('./features/barcode-print/barcode-print').then((m) => m.BarcodePrint),
+  },
+  {
+    path: 'groups/:groupId/print/product-label/:productId',
+    canMatch: [permission('products:read')],
+    title: 'BARCODE_PRINT.TITLE.PRODUCT_LABEL',
+    data: { kind: 'product-label' },
+    loadComponent: () => import('./features/barcode-print/barcode-print').then((m) => m.BarcodePrint),
+  },
+  {
+    path: 'groups/:groupId/print/user-code/:userId',
+    canMatch: [permission('users:read')],
+    title: 'BARCODE_PRINT.TITLE.USER_CODE',
+    data: { kind: 'user-code' },
+    loadComponent: () => import('./features/barcode-print/barcode-print').then((m) => m.BarcodePrint),
+  },
+  {
+    path: 'platform/print/user-code/:userId',
+    canMatch: [role('PSA'), permission('users:read')],
+    title: 'BARCODE_PRINT.TITLE.USER_CODE',
+    data: { kind: 'user-code' },
+    loadComponent: () => import('./features/barcode-print/barcode-print').then((m) => m.BarcodePrint),
+  },
+];
+
+/**
  * The open checks of the tables of a group (`doc/Tasks.md` step TV4), read only: the list and the
  * detail of one check. They need `tableStates:read` and the group's `rooms` feature (the server
  * checks the group, the perimeter of the user and the feature as well).
@@ -876,9 +953,10 @@ const statsRoutes: Routes = [
 
 /**
  * Trash of a group (`groups/:groupId/trash`): one page with a tab per kind of item. It needs the
- * read permission of at least one of companies, places, users, products and contacts (the
- * cross-group `/trash`: companies, places, users or `groups:trash`); the page shows only the tabs the
- * user may read, and the server checks the group against the perimeter of the user.
+ * read permission of at least one of companies, places, users, products and contacts (the images
+ * of the library are read with the products or the companies permission); the cross-group `/trash`
+ * needs companies, places, users or `groups:trash`. The page shows only the tabs the user may read,
+ * and the server checks the group against the perimeter of the user.
  */
 const trashRoutes: Routes = [
   // The trash of every group in the scope of a PSA or dealer (no working group).
@@ -1228,10 +1306,13 @@ export const routes: Routes = [
           ...roomsLogRoutes,
           ...integrationOrderRoutes,
           ...tableReservationRoutes,
+          ...calendarRoutes,
+          ...barcodePrintRoutes,
           ...companyRoutes,
           ...placeRoutes,
           ...trashRoutes,
           ...emailTemplateRoutes,
+          ...mediaRoutes,
           // The one list of users: `/users` (cross-group, PSA and dealers, while no group is
           // chosen) or the list of a group; both load the same page.
           {
@@ -1276,6 +1357,27 @@ export const routes: Routes = [
               ),
           },
           { path: 'tools/price-list', pathMatch: 'full', redirectTo: 'settings/price-list' },
+          {
+            path: 'flite',
+            canMatch: [role('PSA', 'D'), permission('flite:read')],
+            title: 'FLITE.TITLE',
+            loadComponent: () => import('./features/flite/flite-list').then((m) => m.FliteList),
+          },
+          {
+            // Before `flite/:accountId`, or "new" would be taken for an account.
+            path: 'flite/new',
+            canMatch: [role('PSA', 'D'), permission('flite:read'), permission('flite:write')],
+            canDeactivate: [confirmLeaveGuard],
+            title: 'FLITE.FORM.NEW_TITLE',
+            loadComponent: () => import('./features/flite/flite-form').then((m) => m.FliteForm),
+          },
+          {
+            path: 'flite/:accountId',
+            canMatch: [role('PSA', 'D'), permission('flite:read')],
+            canDeactivate: [confirmLeaveGuard],
+            title: 'FLITE.FORM.EDIT_TITLE',
+            loadComponent: () => import('./features/flite/flite-form').then((m) => m.FliteForm),
+          },
           // Old addresses of the activations (bookmarks); the query parameters are kept.
           { path: 'tools/activations', pathMatch: 'full', redirectTo: 'activations' },
           {
@@ -1289,6 +1391,16 @@ export const routes: Routes = [
             title: 'ACTIVATIONS.TITLE',
             loadComponent: () =>
               import('./features/activations/activations-page').then((m) => m.ActivationsPage),
+          },
+          {
+            // Before `activations/:dealerId`, or "stats" would be taken for a dealer.
+            path: 'activations/stats',
+            canMatch: [permission('activations:read')],
+            title: 'ACTIVATIONS.STATS.TITLE',
+            loadComponent: () =>
+              import('./features/activations/activations-stats-page').then(
+                (m) => m.ActivationsStatsPage,
+              ),
           },
           {
             path: 'activations/:dealerId',

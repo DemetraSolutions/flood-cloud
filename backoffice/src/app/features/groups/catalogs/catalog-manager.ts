@@ -55,6 +55,11 @@ export interface EditorContext<T> {
   readonly busy: boolean;
   /** The element is shown for reading only: no field changes and nothing is saved. */
   readonly readonly: boolean;
+  /**
+   * The element a new one is a copy of (the editor pre-fills its form, the name gets the
+   * "(copy)" suffix, and a new element is created on saving); `null` when it is not a copy.
+   */
+  readonly copyOf: T | null;
   /** Sends the body (the whole element to create, the changes to modify). */
   readonly save: (body: object) => void;
   /** Closes the dialog without saving. */
@@ -108,6 +113,8 @@ export class CatalogManager<T> {
   readonly allowCreate = input(true);
   /** Whether elements can be deleted. */
   readonly allowDelete = input(true);
+  /** Offers "Duplicate" on the elements the user can modify: the creation form opens pre-filled. */
+  readonly duplicable = input(false);
   /** How an element is modified: `PUT` replaces it (loyalty-card rules). */
   readonly updateMethod = input<'PATCH' | 'PUT'>('PATCH');
   /** Id of the search entry whose quick help ("?") is shown next to the title; none by default. */
@@ -161,6 +168,7 @@ export class CatalogManager<T> {
   protected readonly editing = signal<T | null>(null);
   protected readonly editorOpen = signal(false);
   protected readonly viewing = signal(false);
+  protected readonly copying = signal<T | null>(null);
   protected readonly saveError = signal<ApiError | null>(null);
   protected readonly saving = signal(false);
   protected readonly context = computed<EditorContext<T>>(() => ({
@@ -168,6 +176,7 @@ export class CatalogManager<T> {
     error: this.saveError(),
     busy: this.saving(),
     readonly: this.viewing(),
+    copyOf: this.copying(),
     save: (body) => void this.save(body),
     cancel: () => this.editorOpen.set(false),
   }));
@@ -197,6 +206,10 @@ export class CatalogManager<T> {
     return this.canEdit(row) && this.allowDelete() && !this.kept()(row);
   }
 
+  protected canDuplicate(row: T): boolean {
+    return this.duplicable() && this.canCreate() && !this.atLimit() && this.canEdit(row);
+  }
+
   protected create(): void {
     this.open(null, false);
   }
@@ -209,8 +222,15 @@ export class CatalogManager<T> {
     this.open(row, true);
   }
 
+  /** Opens the creation form pre-filled with the element (nothing is created until it is saved). */
+  protected duplicate(row: T): void {
+    this.open(null, false);
+    this.copying.set(row);
+  }
+
   private open(row: T | null, viewOnly: boolean): void {
     this.viewing.set(viewOnly);
+    this.copying.set(null);
     this.editing.set(row);
     this.saveError.set(null);
     this.editorOpen.set(true);

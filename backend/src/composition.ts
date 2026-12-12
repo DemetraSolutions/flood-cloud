@@ -135,6 +135,11 @@ import { createActivationsController } from './modules/activations/activations.c
 import { createActivationsRepository } from './modules/activations/activations.repository.ts';
 import { createActivationsRoutes } from './modules/activations/activations.routes.ts';
 import { createActivationsService } from './modules/activations/activations.service.ts';
+import { createFliteController } from './modules/flite/flite.controller.ts';
+import { createProvinceReader } from './modules/flite/flite.provinces.ts';
+import { createFliteRepository } from './modules/flite/flite.repository.ts';
+import { createFliteRoutes } from './modules/flite/flite.routes.ts';
+import { createFliteService } from './modules/flite/flite.service.ts';
 import { createSettingsController } from './modules/settings/settings.controller.ts';
 import { createSettingsRepository } from './modules/settings/settings.repository.ts';
 import { createSettingsRoutes } from './modules/settings/settings.routes.ts';
@@ -337,6 +342,10 @@ import { createProductsService } from './modules/products/products.service.ts';
 import { createGroupsController } from './modules/groups/groups.controller.ts';
 import { createManagedGroupsRepository } from './modules/groups/groups.repository.ts';
 import { createGroupsRoutes } from './modules/groups/groups.routes.ts';
+import { createHomeController } from './modules/home/home.controller.ts';
+import { createHomeRepository } from './modules/home/home.repository.ts';
+import { createHomeRoutes } from './modules/home/home.routes.ts';
+import { createHomeService } from './modules/home/home.service.ts';
 import { createGroupsService } from './modules/groups/groups.service.ts';
 import { createCompaniesController } from './modules/companies/companies.controller.ts';
 import { createCompaniesRepository } from './modules/companies/companies.repository.ts';
@@ -387,6 +396,11 @@ import { createRoomsLogService } from './modules/rooms-log/rooms-log.service.ts'
 import { createStoreTableReservationsController } from './modules/store-table-reservations/store-table-reservations.controller.ts';
 import { createStoreTableReservationsRoutes } from './modules/store-table-reservations/store-table-reservations.routes.ts';
 import { createStoreTableReservationsService } from './modules/store-table-reservations/store-table-reservations.service.ts';
+import { createCalendarController } from './modules/calendar/calendar.controller.ts';
+import { createCalendarIndexGuard } from './modules/calendar/calendar.indexes.ts';
+import { createCalendarRepository } from './modules/calendar/calendar.repository.ts';
+import { createCalendarRoutes } from './modules/calendar/calendar.routes.ts';
+import { createCalendarService } from './modules/calendar/calendar.service.ts';
 import { createTableReservationsController } from './modules/table-reservations/table-reservations.controller.ts';
 import { createTableReservationsIndexGuard } from './modules/table-reservations/table-reservations.indexes.ts';
 import { createTableReservationsRepository } from './modules/table-reservations/table-reservations.repository.ts';
@@ -577,6 +591,8 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
     repository: createMediaRepository(databases),
     storage: deps.mediaStorage ?? null,
     logger,
+    activityLog,
+    versionKey,
     now,
     // The company of an image: one of the group, inside the caller's perimeter, not in the trash (read from the copies, scoped like every company read).
     companyUsable: async (principal, access, companyId) =>
@@ -702,7 +718,7 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
   const contactGroupsService = createContactGroupsService({ repository: createContactGroupsRepository(databases), catalogs: catalogsService, activityLog, versionKey, now });
   // The trash page: bulk operations that call the single-item operations of the domains above.
   const trash = createTrashController(
-    createTrashService({ companies: companiesService, places: placesService, users: usersService, groups: groupsService, products: productsService, contacts: contactsService, activityLog }),
+    createTrashService({ companies: companiesService, places: placesService, users: usersService, groups: groupsService, products: productsService, contacts: contactsService, images: mediaService, activityLog }),
   );
   const activity = createActivityLogController(createActivityLogService(createActivityLogRepository(databases), now));
   const diagnostics = createDiagnosticsController(createDiagnosticsService({ repository: createDiagnosticsRepository(databases), storeKeys: storeKeysRepository }), now);
@@ -952,13 +968,29 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
   const posRecordIndexes = tracked(createPosRecordIndexGuard(databases, logger, now));
   // One guard of the indexes of the table reservations for the reads of the backoffice and the writes of the stores: a group is checked once per process, not once per module.
   const tableReservationsIndexes = tracked(createTableReservationsIndexGuard(databases, logger, now));
+  // The calendar and the appointments (the calendar module): the indexes of the events by place and start, of the operators and the expiry of the locks, created in the background once per group and process.
+  const calendarIndexes = tracked(createCalendarIndexGuard(databases, logger, now));
   const storeDocuments = createStoreDocumentsController(createStoreDocumentsService({ credit: documentsCreditService, now }));
   const requireDocumentsOperator = createRequireOperator(operatorDeps, 'documents');
   const productAttributeGroups = createEntityController(attributeGroupsService);
   const countries = createCountriesController(createCountriesService({ repository: createCountriesRepository(databases, logger), activityLog, versionKey, now }));
   const tobaccos = createTobaccosController(createTobaccosService({ repository: createTobaccosRepository(databases), activityLog, now }));
   const settings = createSettingsController(settingsService);
-  const activations = createActivationsController(createActivationsService({ repository: createActivationsRepository(databases), priceLists: settingsService, activityLog, now }));
+  const home = createHomeController(createHomeService(createHomeRepository(databases)));
+  const activationsRepository = createActivationsRepository(databases);
+  const activations = createActivationsController(createActivationsService({ repository: activationsRepository, priceLists: settingsService, activityLog, now }));
+  // The accounts of the fLite app (the fLite module): the documents of the legacy fLite server's database; the dealers' names are read as the billing reads them; the provinces are the areas of the country of the platform.
+  const flite = createFliteController(
+    createFliteService({
+      repository: createFliteRepository(databases),
+      dealers: activationsRepository,
+      provinces: createProvinceReader((code) => createCountriesRepository(databases, logger).findByCode(code)),
+      pepper: config.flitePasswordPepper,
+      activityLog,
+      versionKey,
+      now,
+    }),
+  );
   const apiKeys = createApiKeysController(createApiKeysService({ repository: createApiKeysRepository(databases, publicApiLimitsOf(config)), groups: managedGroups, activityLog, now }));
   // The workbook of the catalog (step C6): the import builds the services of the catalog again over its transaction, so it takes the collaborators, not the instances.
   const catalogXlsx = createCatalogXlsxController(createCatalogXlsxService({ databases, catalogs: catalogsService, images: mediaService, users, activityLog, logger, versionKey, now }));
@@ -1008,7 +1040,7 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
     }),
   };
   return {
-    routes: [...createAuthRoutes(auth, rules), ...createMcpTokensRoutes(mcpTokensController, rules), ...createOAuthGrantsRoutes(oauthGrantsController), ...(mcpOAuth === null ? [] : mcpOAuth.routes), ...createMeRoutes(me, rules), ...createUsersRoutes(usersController, rules), ...createDealersRoutes(dealersController, rules), ...createReferenceRoutes(reference), ...createCompaniesRoutes(companies, idempotency), ...createPlacesRoutes(places, idempotency), ...createStoreKeysRoutes(storeKeys, rules), ...createStoreContextRoutes(storeContext), ...createApiKeysRoutes(apiKeys, rules), ...createMediaRoutes(media, rules, () => mediaService.available), ...createGroupsRoutes(groupsController, rules), ...createOnboardingRoutes(onboarding, idempotency, rules),
+    routes: [...createAuthRoutes(auth, rules), ...createMcpTokensRoutes(mcpTokensController, rules), ...createOAuthGrantsRoutes(oauthGrantsController), ...(mcpOAuth === null ? [] : mcpOAuth.routes), ...createMeRoutes(me, rules), ...createUsersRoutes(usersController, rules), ...createDealersRoutes(dealersController, rules), ...createReferenceRoutes(reference), ...createCompaniesRoutes(companies, idempotency, rules), ...createPlacesRoutes(places, idempotency, rules), ...createStoreKeysRoutes(storeKeys, rules), ...createStoreContextRoutes(storeContext), ...createApiKeysRoutes(apiKeys, rules), ...createMediaRoutes(media, rules, () => mediaService.available), ...createGroupsRoutes(groupsController, rules), ...createOnboardingRoutes(onboarding, idempotency, rules),
       ...createCatalogRoutes(catalogsService, CATALOGS),
       ...createGroupServicesRoutes(groupServices),
       ...createLookupRoutes(lookup),
@@ -1034,7 +1066,7 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
       ...createDiagnosticsRoutes(diagnostics, rules),
       ...createDocumentsRoutes(createDocumentsController(documentsService, now), rules),
       ...createDocumentsPreviewRoutes(createDocumentsPreviewController(createDocumentsPreviewService({ preparer: documentPreparer, credit: documentsCreditService, sources: documentSources, numbering: numberingService, now })), rules),
-      ...createDocumentsWriteRoutes(documentsWrite, idempotency),
+      ...createDocumentsWriteRoutes(documentsWrite, idempotency, rules),
       ...createDeferredInvoicesRoutes(deferredInvoices, idempotency, rules),
       ...createDocumentsPassiveRoutes(documentsPassive, idempotency),
       ...createDocumentsOrderRoutes(documentsOrder, idempotency),
@@ -1047,22 +1079,24 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
       ...createDocumentsSendRoutes(documentsSend),
       ...createErrorDocumentsRoutes(errorDocuments, rules),
       ...createEmailTemplatesRoutes(emailTemplates, idempotency),
-      ...createProductDepartmentsRoutes(productDepartments, idempotency),
-      ...createProductBrandsRoutes(productBrands, idempotency),
-      ...createProductCategoriesRoutes(productCategories, idempotency),
+      ...createProductDepartmentsRoutes(productDepartments, idempotency, rules),
+      ...createProductBrandsRoutes(productBrands, idempotency, rules),
+      ...createProductCategoriesRoutes(productCategories, idempotency, rules),
       ...createProductsRoutes(createProductsController(productsService), idempotency),
       ...createContactsRoutes(createContactsController(contactsService), idempotency),
       ...createCardsRoutes(createCardsController(cardsService), idempotency),
       // The sales of the group, read only (step V1): the legacy point of sale writes them.
       ...createSalesRoutes(createSalesController(createSalesService({ repository: createSalesRepository(databases), users, indexes: tracked(createSalesIndexGuard(databases, logger)) }), now), now, rules),
       ...createSalesAdminRoutes(salesAdmin, idempotency, now),
-      ...createSalesInvoicingRoutes(salesInvoicing),
+      ...createSalesInvoicingRoutes(salesInvoicing, rules),
       // The state of the tables (step TV2): the open bills of the point of sale, read only, and the cleaning of the bills of one place.
       ...createTableStatesRoutes(createTableStatesController(createTableStatesService({ repository: createTableStatesRepository(databases), activityLog })), rules),
       // The rooms log (read only): the legacy log of the operations on the tables, its list and its CSV export.
       ...createRoomsLogRoutes(createRoomsLogController(createRoomsLogService({ repository: createRoomsLogRepository(databases) }), now), rules),
       // The orders of the integrations (step OI), read only.
       ...createIntegrationOrdersRoutes(createIntegrationOrdersController(createIntegrationOrdersService({ repository: createIntegrationOrdersRepository(databases), users }))),
+      // The calendar and the appointments of the places: events, bookings, the options of a place and the free slots; the bookings are checked again in a transaction.
+      ...createCalendarRoutes(createCalendarController(createCalendarService({ databases, repository: createCalendarRepository(databases), bind: createCalendarRepository, users, indexes: calendarIndexes, activityLog, versionKey, now })), rules, idempotency),
       // The table reservations (step PT): the reservations of the point of sale and of the booking providers, read only.
       ...createTableReservationsRoutes(createTableReservationsController(createTableReservationsService({ repository: createTableReservationsRepository(databases), indexes: tableReservationsIndexes }))),
       // The statistics (step ST4): the proxy to the statistics service and the UM elevation of the session.
@@ -1111,6 +1145,10 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
       ...createSettingsRoutes(settings, rules),
       ...createEInvoicingAccountsRoutes(eInvoicingAccounts, rules),
       ...createActivationsRoutes(activations, rules),
+      // The counters of the home page: the size of the perimeter of the PSA and the dealers, and of one group.
+      ...createHomeRoutes(home, rules),
+      // The accounts of the fLite app: list, count, detail, creation and modification, for the PSA and the dealers.
+      ...createFliteRoutes(flite, rules, idempotency),
       ...createTrashRoutes(trash, rules, groups, createCrossGroupAuditor({ activityLog, now })),
       ...integrations.routes,
       ...createClientErrorsRoutes(clientErrors, rules),

@@ -4,10 +4,15 @@ import { Router, RouterLink } from '@angular/router';
 import { ApiPage } from '../../core/api/api.types';
 import { apiErrorMessageKey } from '../../core/api/api-error';
 import { Can } from '../../core/auth/can';
+import { formatDate } from '../../core/i18n/format';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { TPipe } from '../../core/i18n/t-pipe';
 import { SessionService } from '../../core/session/session.service';
 import { ActionsMenu } from '../../shared/ui/actions-menu/actions-menu';
+import { createBulkSelection } from '../../shared/bulk/bulk-selection';
+import { BulkActionConfig } from '../../shared/bulk/bulk.types';
+import { BulkAction } from '../../shared/ui/bulk-action/bulk-action';
+import { BulkBar } from '../../shared/ui/bulk-bar/bulk-bar';
 import { Button } from '../../shared/ui/button/button';
 import { Checkbox } from '../../shared/ui/checkbox/checkbox';
 import { CursorPaginator } from '../../shared/ui/cursor-paginator/cursor-paginator';
@@ -25,9 +30,11 @@ import { apiErrorOf } from '../profile/sessions';
 import { GroupActions } from './group-actions';
 import { GroupCount } from './group-count';
 import { GroupListItem } from './group.types';
-import { createListNavigation } from '../../shared/util/list-navigation';
+import { createListNavigation, sortParam, tableSortOf } from '../../shared/util/list-navigation';
+import { planText } from '../places/plan-text';
 
 const PAGE_SIZES = [10, 25, 50, 100];
+const SORT_KEYS = ['name', 'createdAt', 'plan', 'expirationDate'] as const;
 const DEFAULT_LIMIT = 25;
 const OBJECT_ID = /^[0-9a-f]{24}$/;
 /** Most dealers read to name the dealer of each group (the API limit of a page). */
@@ -44,6 +51,8 @@ const DEALERS_LIMIT = 200;
   selector: 'fc-groups-list',
   imports: [
     ActionsMenu,
+    BulkAction,
+    BulkBar,
     Button,
     Can,
     CellTemplate,
@@ -81,11 +90,11 @@ export class GroupsList {
 
   /** Status, trash and dealer filters (and the dealer column) are for the platform administrator. */
   protected readonly isPlatform = computed(() => this.session.me()?.role === 'PSA');
-  protected readonly sortValue = computed(() => (this.sort() === '-name' ? '-name' : 'name'));
-  protected readonly tableSort = computed<TableSort>(() => ({
-    key: 'name',
-    direction: this.sortValue() === '-name' ? 'desc' : 'asc',
-  }));
+  protected readonly sortValue = computed(() => {
+    const value = this.sort() ?? '';
+    return SORT_KEYS.some((key) => value === key || value === `-${key}`) ? value : 'name';
+  });
+  protected readonly tableSort = computed<TableSort>(() => tableSortOf(this.sortValue()));
   protected readonly pageSize = computed(() => {
     const value = Number(this.limit());
     return PAGE_SIZES.includes(value) ? value : DEFAULT_LIMIT;
@@ -154,6 +163,9 @@ export class GroupsList {
   protected readonly showTrashed = computed(() => this.trashed() === 'true');
 
   protected readonly columns = computed<TableColumn<GroupListItem>[]>(() => [
+    ...(this.canBulk()
+      ? [{ key: 'select', header: this.i18n.t('GROUPS.COLUMN.SELECT'), narrow: true }]
+      : []),
     { key: 'name', header: this.i18n.t('GROUPS.COLUMN.NAME'), sortable: true },
     ...(this.isPlatform()
       ? [
@@ -171,6 +183,27 @@ export class GroupsList {
       align: 'end' as const,
       hideNarrow: true,
     })),
+    {
+      key: 'createdAt',
+      header: this.i18n.t('GROUPS.COLUMN.CREATED'),
+      sortable: true,
+      hideNarrow: true,
+      cell: (row) => this.date(row.createdAt),
+    },
+    {
+      key: 'plan',
+      header: this.i18n.t('GROUPS.COLUMN.PLAN'),
+      sortable: true,
+      hideNarrow: true,
+      cell: (row) => (row.plan == null ? '' : planText(this.i18n, row.plan)),
+    },
+    {
+      key: 'expirationDate',
+      header: this.i18n.t('GROUPS.COLUMN.EXPIRATION'),
+      sortable: true,
+      hideNarrow: true,
+      cell: (row) => this.date(row.expirationDate),
+    },
     { key: 'status', header: this.i18n.t('GROUPS.COLUMN.STATUS') },
     { key: 'demo', header: this.i18n.t('GROUPS.COLUMN.DEMO'), hideNarrow: true },
     ...(this.isPlatform()
@@ -178,6 +211,39 @@ export class GroupsList {
       : []),
   ]);
   protected readonly rowKey = (row: GroupListItem): string => row.id;
+
+  // Bulk move to the trash: the active groups, for the platform administrator.
+  protected readonly canBulk = computed(
+    () => this.isPlatform() && !this.showTrashed() && this.session.can('groups:trash'),
+  );
+  protected readonly selection = createBulkSelection(
+    this.rows,
+    (row) => row.id,
+    () => this.canBulk(),
+  );
+  protected readonly bulkTrash: BulkActionConfig = {
+    url: '/v1/groups/trash',
+    limit: 100,
+    text: 'GROUPS.BULK.TRASH',
+    okOutcome: 'trashed',
+    note: true,
+  };
+
+  protected selectLabel(row: GroupListItem): string {
+    return this.i18n.t('GROUPS.SELECT_ROW', { name: row.name });
+  }
+
+  protected toggleRow(row: GroupListItem, event: Event): void {
+    this.selection.toggle(row, (event.target as HTMLInputElement).checked);
+  }
+
+  protected trashSelected(bulk: BulkAction): void {
+    bulk.start(this.selection.selectedRows().map((row) => ({ id: row.id, label: row.name })));
+  }
+
+  private date(value: string | null | undefined): string {
+    return value == null ? '' : formatDate(value, this.i18n.locale());
+  }
 
   private dealerName(row: GroupListItem): string {
     if (row.dealerId === null) {
@@ -212,7 +278,7 @@ export class GroupsList {
   }
 
   protected onSort(sort: TableSort): void {
-    void this.listNav.change({ sort: sort.direction === 'desc' ? '-name' : 'name' });
+    void this.listNav.change({ sort: sortParam(sort) });
   }
 
   protected onLimit(limit: number): void {

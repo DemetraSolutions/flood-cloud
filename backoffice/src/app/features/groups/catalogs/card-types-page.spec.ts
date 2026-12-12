@@ -139,3 +139,44 @@ describe('CardTypesPage', () => {
     expect(root.querySelector('dialog [role=note]')).not.toBeNull();
   });
 });
+
+describe('CardTypesPage: duplicate', () => {
+  const answerReferences = async (view: () => Promise<void>) => {
+    backend().expectOne(`${API}/v1/groups/g1/lookup/price-lists`).flush({ data: [] });
+    backend().expectOne(`${API}/v1/groups/g1/fidelity/points-collections`).flush({ data: [] });
+    await view();
+  };
+
+  it('opens the creation form pre-filled and creates a new card type', async () => {
+    const { load, click, byLabel, control, submit, url, view, toasts, dialogs } = await render();
+    await load([GOLD]);
+    await click(byLabel('CATALOG.DUPLICATE_LABEL', 'Gold'));
+    await answerReferences(view);
+    expect(dialogs()[0].hasAttribute('open')).toBe(true);
+    expect((control('CATALOG.CARD_TYPES.FIELD.NAME') as HTMLInputElement).value).toBe(
+      'Gold CATALOG.COPY_SUFFIX',
+    );
+    await submit();
+    const request = backend().expectOne(url);
+    expect(request.request.method).toBe('POST');
+    expect(request.request.body).toMatchObject({ name: 'Gold CATALOG.COPY_SUFFIX' });
+    request.flush({ data: GOLD }, { status: 201, statusText: 'Created' });
+    await view();
+    expect(toasts()).toEqual([['success', 'CATALOG.CREATED']]);
+    await load([GOLD]);
+  });
+
+  it('is not offered on the rows outside the perimeter, nor without the permission to update', async () => {
+    const { load, byLabel } = await render('CA');
+    await load([GOLD, SILVER, FAR]);
+    expect(byLabel('CATALOG.DUPLICATE_LABEL', 'Gold')).toBeNull();
+    expect(byLabel('CATALOG.DUPLICATE_LABEL', 'Far')).toBeNull();
+    expect(byLabel('CATALOG.DUPLICATE_LABEL', 'Silver')).not.toBeNull();
+  });
+
+  it('is not offered to whoever cannot update fidelity', async () => {
+    const { load, byLabel } = await render('SA', ['fidelity:read']);
+    await load([GOLD]);
+    expect(byLabel('CATALOG.DUPLICATE_LABEL', 'Gold')).toBeNull();
+  });
+});

@@ -297,10 +297,13 @@ export function withoutCosts(view: ProductView): ProductWithoutCosts {
   return rest;
 }
 
-/** The barcodes of a stored document, read tolerantly. */
+/**
+ * The barcodes of a stored document, read tolerantly: an element without a text is left out, and so is the one with an empty text, which is the blank row the legacy
+ * backoffice saves on every product that has no barcode.
+ */
 export function barcodesOf(raw: unknown, features: Pick<FeatureFlags, 'warehouse'>): Barcode[] {
   return recordsOf(raw).flatMap((item) =>
-    typeof item['value'] === 'string'
+    typeof item['value'] === 'string' && item['value'] !== ''
       ? [{ value: item['value'], ...(features.warehouse ? { loadQuantity: numberValue(item['qtLoad']) } : {}), saleQuantity: numberValue(item['qtSale']) }]
       : [],
   );

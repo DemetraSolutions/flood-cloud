@@ -4,10 +4,14 @@ import { randomUUID } from 'node:crypto';
 import { ObjectId } from 'mongodb';
 import type { Document } from 'mongodb';
 import { addUser } from '../helpers/backoffice.ts';
+import { accessFor } from '../helpers/group-access.ts';
+import { principalOf } from '../helpers/principal.ts';
+import { createDeferredInvoicesRepository } from '../../src/modules/deferred-invoices/deferred-invoices.repository.ts';
 import { legacyCompany } from '../helpers/contacts.ts';
 import { fixtureId, legacyPermissions } from '../helpers/legacy-fixtures.ts';
 import { openTestDatabases } from '../helpers/mongo.ts';
 import type { TestDatabases } from '../helpers/mongo.ts';
+import { sheetsOf } from '../helpers/export-file.ts';
 import { startStoreWorld } from '../helpers/store-keys.ts';
 import type { StoreWorld } from '../helpers/store-keys.ts';
 
@@ -62,7 +66,7 @@ async function resetData(): Promise<void> {
 
 before(async () => {
   ctx = await openTestDatabases();
-  world = await startStoreWorld(ctx, {});
+  world = await startStoreWorld(ctx, { env: { RATE_LIMIT_DOCUMENTS_EXPORT_PER_USER: '40' } });
   place = g().ownPlaceId;
   company = (await common().collection('places').findOne({ _id: place }))!['companyId'] as ObjectId;
   await common().collection('companies').updateOne(
@@ -150,6 +154,7 @@ const PERIOD = { from: '2026-11-01', to: '2026-12-01' };
 const group = (overrides: Document = {}): Document => ({ companyId: hex(company), contactId: hex(buyer), ids: [], date: '2026-12-01T10:00:00.000Z', ...overrides });
 
 
+const place_ = (): ObjectId => place;
 const keyOf = (row: Document): string => `${row['company'].id as string}:${row['customer'].id as string}`;
 
 describe('the candidates', () => {
@@ -517,5 +522,233 @@ describe('the creation of the invoices', () => {
     assert.match(over.headers.get('retry-after') ?? '', /^\d+$/);
     assert.deepEqual(world.office.activity.entries.slice(mark).filter((entry) => entry.action === 'rateLimit.exceeded').map((entry) => entry.metadata?.['bucket']), ['deferred-invoices:user']);
     assert.equal((await batch(other, body)).status, 200);
+  });
+});
+
+describe('the creation of the invoices of a selection of sales', () => {
+  const fromSales = (actor: ObjectId, payload: unknown, key: string = randomUUID(), index = 0) => call(actor, 'POST', `${base(index)}/from-sales`, payload, { 'idempotency-key': key });
+  const outcomes = (reply: Reply): Array<[string, string | undefined]> => reply.body.data.results.map((item: Document) => [item['outcome'], item['outcome'] === 'invoiced' ? 'ok' : item['issue']]);
+
+  it('groups the sales that pass by company, customer and kind, makes one TD24 invoice for each, and skips the others with their reason', async () => {
+    const [a, b] = [await unpaidSale(), await unpaidSale()];
+    const c = await unpaidSale({ customer: { _id: buyer2, companyName: 'Beta Srl' } });
+    const d = await unpaidSale({ receiptType: 'charge' });
+    const collected = await unpaidSale({ unpaid: 0 });
+    const noAmount = await unpaidSale({ unpaid: 'x' });
+    const done = await unpaidSale({ status: 'invoiced' });
+    const canceled = await unpaidSale({ fiscalState: 'canceled' });
+    const refunded = await unpaidSale({ fiscalState: 'refunded' });
+    const anonymous = await unpaidSale({ customer: null });
+    const invoiceSale = await unpaidSale({ receiptType: 'invoice' });
+    const noCompany = await unpaidSale({ companyId: null });
+    const hidden = await unpaidSale({ sType: true });
+    const split = await unpaidSale({ receiptType: 'partitioned' });
+    const missing = new ObjectId();
+    const actor = await fresh();
+    const mark = world.office.activity.entries.length;
+    const reply = await fromSales(actor, { ids: [a, b, a, c, d, collected, noAmount, done, canceled, refunded, anonymous, invoiceSale, noCompany, hidden, split, missing].map(hex), date: '2026-12-01T10:00:00.000Z' });
+    assert.equal(reply.status, 200, JSON.stringify(reply.body));
+    const data = reply.body.data;
+    assert.deepEqual(outcomes(reply), [
+      ['invoiced', 'ok'], ['invoiced', 'ok'], ['invoiced', 'ok'], ['invoiced', 'ok'],
+      ['skipped', 'collected'], ['skipped', 'collected'], ['skipped', 'alreadyInvoiced'], ['skipped', 'canceled'], ['skipped', 'canceled'], ['skipped', 'noCustomer'],
+      ['skipped', 'notInvoiceable'], ['skipped', 'notInvoiceable'], ['skipped', 'notFound'], ['skipped', 'notFound'], ['skipped', 'notFound'],
+    ]);
+    assert.deepEqual(data.results.slice(0, 4).map((item: Document) => item['id']), [a, b, c, d].map(hex));
+    assert.equal(data.results[0].invoiceId, data.results[1].invoiceId);
+    assert.notEqual(data.results[0].invoiceId, data.results[2].invoiceId);
+    assert.deepEqual(data.summary, { requested: 15, invoiced: 4, skipped: 11, invoices: 3 });
+    assert.deepEqual(data.groups.map((entry: Document) => [entry['source'], entry['status'], entry['saleIds'].length, entry['invoice'].documentType, entry['index']]), [['receipts', 'created', 2, 'TD24', undefined], ['receipts', 'created', 1, 'TD24', undefined], ['charges', 'created', 1, 'TD24', undefined]]);
+    for (const id of [a, b, c, d]) {
+      assert.equal((await sales().findOne({ _id: id }))!['status'], 'invoiced');
+    }
+    for (const id of [collected, canceled, anonymous, invoiceSale]) {
+      assert.notEqual((await sales().findOne({ _id: id }))!['status'], 'invoiced');
+    }
+    assert.equal(world.office.activity.entries.slice(mark).filter((entry) => entry.action === 'document.created').length, 3);
+    assert.equal(await documents().countDocuments({ 'fattura_elettronica.tipo': 'TD24' }), 3);
+  });
+
+  it('reports the sales of a group whose invoice could not be made as failed, and still makes the other groups', async () => {
+    const [here, there] = [await unpaidSale(), await unpaidSale({ placeId: new ObjectId() })];
+    const other = await unpaidSale({ customer: { _id: buyer2, companyName: 'Beta Srl' } });
+    const actor = await fresh();
+    const reply = await fromSales(actor, { ids: [hex(here), hex(there), hex(other)] });
+    assert.deepEqual(outcomes(reply), [['skipped', 'failed'], ['skipped', 'failed'], ['invoiced', 'ok']]);
+    assert.deepEqual(reply.body.data.groups.map((entry: Document) => [entry['status'], entry['error']?.details]), [['failed', [{ field: 'placeId', issue: 'required' }]], ['created', undefined]]);
+    assert.deepEqual(reply.body.data.summary, { requested: 3, invoiced: 1, skipped: 2, invoices: 1 });
+    const named = await fromSales(actor, { ids: [hex(here), hex(there)], placeId: hex(place), prefixSuffix: 'A' });
+    assert.deepEqual(outcomes(named), [['invoiced', 'ok'], ['invoiced', 'ok']]);
+    assert.deepEqual(await stored(named.body.data.groups[0].invoice.id).then((document) => [document['placeId'], document['prefixSuffix']]), [place, 'A']);
+  });
+
+  it('answers the same for a sale outside the perimeter of the caller as for one that does not exist', async () => {
+    const mine = await unpaidSale();
+    const outside = await fromSales(caOther, { ids: [hex(mine), hex(new ObjectId())] });
+    assert.deepEqual(outcomes(outside), [['skipped', 'notFound'], ['skipped', 'notFound']]);
+    assert.equal(outside.body.data.groups.length, 0);
+    assert.notEqual((await sales().findOne({ _id: mine }))!['status'], 'invoiced');
+    const abroad = await unpaidSale({ companyId: otherCompany, placeId: otherPlace, customer: { _id: buyer2, companyName: 'Beta Srl' } });
+    const made = await fromSales(paOther, { ids: [hex(abroad)] });
+    assert.deepEqual(outcomes(made), [['invoiced', 'ok']], JSON.stringify(made.body));
+  });
+
+  it('refuses a selection that makes more invoices than a request may, whole, before anything is written', async () => {
+    const many = await Promise.all(Array.from({ length: 21 }, () => unpaidSale({ customer: { _id: new ObjectId(), companyName: 'Cliente' } })));
+    const actor = await fresh();
+    assert.deepEqual(failure(await fromSales(actor, { ids: many.map(hex) })), invalid(['ids', 'maximum']));
+    assert.equal(await documents().countDocuments(), 0);
+    assert.equal(await sales().countDocuments({ status: 'invoiced' }), 0);
+    const twenty = await fromSales(actor, { ids: many.slice(0, 20).map(hex), placeId: hex(place) });
+    assert.equal(twenty.status, 200);
+    assert.equal(twenty.body.data.summary.requested, 20);
+  });
+
+  it('repeats the answer for the same key and body, and refuses a malformed request', async () => {
+    const sale = await unpaidSale();
+    const actor = await fresh();
+    const key = randomUUID();
+    const first = await fromSales(actor, { ids: [hex(sale)] }, key);
+    const again = await fromSales(actor, { ids: [hex(sale)] }, key);
+    assert.deepEqual([again.status, again.body.data.results], [200, first.body.data.results]);
+    assert.equal(await documents().countDocuments(), 1);
+    // Every request counts against the limit of the user, a refused one too: each of these has its own user.
+    assert.deepEqual(failure(await fromSales(await fresh(), { ids: [] })), invalid(['ids', 'minLength']));
+    assert.equal(failure(await fromSales(await fresh(), { ids: Array.from({ length: 101 }, () => hex(new ObjectId())) })).at(0), 422);
+    assert.equal(failure(await fromSales(await fresh(), { ids: ['x'] })).at(0), 422);
+    assert.equal(failure(await fromSales(await fresh(), { ids: [hex(sale)], extra: 1 })).at(0), 422);
+    assert.equal(failure(await fromSales(await fresh(), { ids: [hex(sale)], date: 'yesterday' })).at(0), 422);
+    assert.equal((await call(await fresh(), 'POST', `${base()}/from-sales`, { ids: [hex(sale)] })).status, 422, 'the Idempotency-Key is required');
+  });
+
+  it('is closed to a user that cannot write documents, without a token, in another group and to a store key, and shares the limit of the creation', async () => {
+    const sale = await unpaidSale();
+    const body = { ids: [hex(sale)] };
+    assert.equal((await world.office.call('POST', `${base()}/from-sales`, undefined, body, { 'idempotency-key': randomUUID() })).status, 401);
+    assert.equal((await fromSales(reader, body)).status, 403);
+    assert.equal((await fromSales(g().sa, body, randomUUID(), 1)).status, 404);
+    assert.equal((await world.asStore((await world.activate(place)).key, 'POST', `${base()}/from-sales`, body, { 'idempotency-key': randomUUID() })).status, 403);
+    assert.notEqual((await sales().findOne({ _id: sale }))!['status'], 'invoiced');
+    const user = await fresh();
+    for (let n = 0; n < 6; n += 1) {
+      assert.equal((await fromSales(user, { ids: [hex(new ObjectId())] })).status, 200, String(n));
+    }
+    assert.equal((await fromSales(user, { ids: [hex(new ObjectId())] })).status, 429);
+  });
+});
+
+describe('the files of the candidates', () => {
+  const file = async (format: 'csv' | 'xlsx', params: Record<string, string>, actor: ObjectId = g().sa, index = 0) => {
+    const response = await world.office.call('GET', `${base(index)}/candidates.${format}?${new URLSearchParams(params).toString()}`, await world.as.tokenOf(actor));
+    return { response, bytes: Buffer.from(await response.arrayBuffer()) };
+  };
+  const csvLines = (bytes: Buffer): string[] => new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes).slice(1).split('\r\n').slice(0, -1);
+  const HEADER = 'Cliente;Azienda;Numero documenti;Totale;Non riscosso;Primo documento;Ultimo documento;Punti vendita';
+
+  it('writes the same table as the list in a CSV, with the sales without a customer at the end, and in an XLSX with a worksheet for them', async () => {
+    await unpaidSale({ date: new Date('2026-11-01T00:00:00.000Z') });
+    await unpaidSale({ unpaid: 10, finalTotalCheckout: 12.2 });
+    await unpaidSale({ customer: { _id: privateBuyer, name: 'Mario', surname: 'Rossi' }, customerType: 1, placeId: otherPlace });
+    await unpaidSale({ customer: null, unpaid: 5, finalTotalCheckout: 6 });
+    const params = { source: 'receipts', ...PERIOD };
+    const csv = await file('csv', params);
+    assert.equal(csv.response.status, 200);
+    assert.equal(csv.response.headers.get('content-type'), 'text/csv; charset=utf-8');
+    assert.equal(csv.response.headers.get('content-disposition'), 'attachment; filename="fatture-differite-receipts_2026-11-01_2026-12-01.csv"');
+    assert.equal(csv.response.headers.get('cache-control'), 'no-store');
+    const lines = csvLines(csv.bytes);
+    const list = (await candidates(g().sa, params)).body.data;
+    assert.equal(lines.length, 1 + list.groups.length + list.withoutCustomer.length);
+    assert.equal(lines[0], HEADER);
+    const place = (await common().collection('places').findOne({ _id: place_() }))!['name'] as string;
+    assert.ok(lines.includes(`Acme Srl;Bar Esempio S.r.l.;2;36,60;34,40;01-11-2026;27-11-2026;${place}`), lines.join('\n'));
+    assert.ok(lines.some((line) => line.startsWith('Rossi Mario;')));
+    assert.equal(lines.at(-1), `Senza cliente;Bar Esempio S.r.l.;1;6,00;5,00;27-11-2026;27-11-2026;${place}`);
+    const xlsx = await file('xlsx', params);
+    assert.equal(xlsx.response.status, 200);
+    assert.equal(xlsx.response.headers.get('content-disposition'), 'attachment; filename="fatture-differite-receipts_2026-11-01_2026-12-01.xlsx"');
+    const sheets = sheetsOf(xlsx.bytes, ['Clienti', 'Senza cliente']);
+    assert.equal(sheets['Clienti']!.length, 1 + list.groups.length);
+    assert.deepEqual(sheets['Clienti']![0], HEADER.split(';'));
+    assert.ok(sheets['Clienti']!.some((cells) => cells[0] === 'Acme Srl' && cells[2] === 2 && cells[3] === 36.6 && cells[4] === 34.4));
+    assert.deepEqual(sheets['Senza cliente'], [HEADER.split(';'), ['Senza cliente', 'Bar Esempio S.r.l.', 1, 6, 5, '27-11-2026', '27-11-2026', place]]);
+  });
+
+  it('leaves the amount to collect of the delivery notes empty and gives the customers alone when no sale is without a customer', async () => {
+    await delivery();
+    const csv = csvLines((await file('csv', { source: 'deliveries', ...PERIOD })).bytes);
+    assert.equal(csv.length, 2);
+    assert.match(csv[1]!, /^Acme Srl;Bar Esempio S\.r\.l\.;1;\d+,\d\d;;10-11-2026;10-11-2026;/);
+    const sheets = sheetsOf((await file('xlsx', { source: 'deliveries', ...PERIOD })).bytes, ['Clienti', 'Senza cliente']);
+    assert.deepEqual([sheets['Clienti']!.length, sheets['Senza cliente']!.length], [2, 1]);
+  });
+
+  it('narrows like the list and shows a company administrator and a place administrator only what is in their perimeter', async () => {
+    const mine = await unpaidSale();
+    await unpaidSale({ companyId: otherCompany, placeId: new ObjectId() });
+    await unpaidSale({ companyId: otherCompany, placeId: otherPlace, customer: { _id: buyer2, companyName: 'Beta Srl' } });
+    const rows = async (actor: ObjectId, extra: Record<string, string> = {}) => csvLines((await file('csv', { source: 'receipts', ...PERIOD, ...extra }, actor)).bytes).length - 1;
+    assert.deepEqual([await rows(g().sa), await rows(caOther), await rows(paOther)], [3, 2, 1]);
+    assert.equal(await rows(g().sa, { companyId: hex(company), contactId: hex(buyer) }), 1);
+    assert.equal(await rows(g().sa, { placeId: hex(otherPlace) }), 1);
+    assert.ok(mine);
+  });
+
+  it('refuses what the list refuses and what is not allowed to the caller', async () => {
+    const bad = async (format: 'csv' | 'xlsx', params: Record<string, string>) => {
+      const { response, bytes } = await file(format, params);
+      return [response.status, (JSON.parse(bytes.toString()) as Document)['error']?.code, (JSON.parse(bytes.toString()) as Document)['error']?.details] as const;
+    };
+    for (const format of ['csv', 'xlsx'] as const) {
+      assert.deepEqual(await bad(format, { ...PERIOD }), invalid(['source', 'required']));
+      assert.deepEqual(await bad(format, { source: 'receipts', to: PERIOD.to }), invalid(['from', 'required']));
+      assert.deepEqual(await bad(format, { source: 'estimates', ...PERIOD }), invalid(['source', 'enum']));
+      assert.deepEqual(await bad(format, { source: 'receipts', from: '2026-12-01', to: '2026-11-01' }), invalid(['to', 'incorrect']));
+      assert.deepEqual(await bad(format, { source: 'receipts', from: '2025-11-01', to: '2026-11-02' }), invalid(['to', 'maximum']));
+      assert.deepEqual(await bad(format, { source: 'receipts', ...PERIOD, limit: '5' }), invalid(['limit', 'unknown']));
+      assert.deepEqual(await bad(format, { source: 'receipts', ...PERIOD, cursor: 'x' }), invalid(['cursor', 'unknown']));
+      assert.equal((await file(format, { source: 'receipts', ...PERIOD }, writer)).response.status, 403);
+      assert.equal((await file(format, { source: 'receipts', ...PERIOD }, reader)).response.status, 200);
+      assert.equal((await file(format, { source: 'receipts', ...PERIOD }, g().sa, 1)).response.status, 404);
+      assert.equal((await world.office.call('GET', `${base()}/candidates.${format}?source=receipts&from=2026-11-01&to=2026-12-01`, undefined)).status, 401);
+      const key = await world.activate(place_());
+      assert.equal((await world.asStore(key.key, 'GET', `${base()}/candidates.${format}?source=receipts&from=2026-11-01&to=2026-12-01`)).status, 403);
+    }
+  });
+
+  it('reads the customers of an export in one aggregation, in the order of the list, in batches and never beyond its limit', async () => {
+    await unpaidSale();
+    await unpaidSale({ customer: { _id: buyer2, companyName: 'Beta Srl' } });
+    await unpaidSale({ customer: { _id: privateBuyer, name: 'Mario', surname: 'Rossi' }, customerType: 1 });
+    await unpaidSale({ customer: null });
+    const principal = principalOf('SA', { groupId: g().groupId });
+    const access = (await accessFor(principal, g().groupId))!;
+    const repository = createDeferredInvoicesRepository(ctx.databases);
+    const read = async (limit: number, size: number): Promise<string[][]> => {
+      const batches: string[][] = [];
+      for await (const kept of repository.streamGroups(principal, access, 'receipts', {}, limit, size)) {
+        batches.push(kept.map((row) => row.customer!));
+      }
+      return batches;
+    };
+    const everything = await read(10, 2);
+    assert.deepEqual(everything.map((kept) => kept.length), [2, 1]);
+    assert.deepEqual(everything.flat(), [hex(buyer), hex(buyer2), hex(privateBuyer)].sort());
+    assert.deepEqual(await read(2, 5), [everything.flat().slice(0, 2)]);
+    const [first] = (await read(1, 1))[0]!;
+    assert.equal(first, everything[0]![0]);
+    assert.equal(await repository.countGroups(principal, access, 'receipts', {}, 1), 2, 'the count stops one past the limit');
+    assert.equal(await repository.countGroups(principal, access, 'receipts', {}, 10), 3);
+  });
+
+  it('has the rate limit of the exports of the documents, per user, shared by the two formats', async () => {
+    const user = await fresh();
+    const params = { source: 'receipts', ...PERIOD };
+    for (let attempt = 0; attempt < 40; attempt += 1) {
+      assert.equal((await file(attempt % 2 === 0 ? 'csv' : 'xlsx', params, user)).response.status, 200, String(attempt));
+    }
+    assert.equal((await file('csv', params, user)).response.status, 429);
+    assert.equal((await file('xlsx', params, user)).response.status, 429);
+    assert.equal((await candidates(user, params)).status, 200);
   });
 });

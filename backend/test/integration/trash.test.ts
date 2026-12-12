@@ -565,6 +565,36 @@ describe('the rate limit of the bulk calls', () => {
   });
 });
 
+describe('the rate limits of the other bulk calls and of the computed sorts', () => {
+  it('counts the bulk moves to the trash, the bulk writes and the pages of a computed sort per user, one call as one request; a page of the indexed date is not counted', async () => {
+    const other = await openTestDatabases();
+    const limited = await startBackoffice(other, { env: { RATE_LIMIT_TRASH_ADMIN_PER_USER: '2', RATE_LIMIT_BULK_WRITE_PER_USER: '2', RATE_LIMIT_COMPUTED_SORT_PER_USER: '2' } });
+    try {
+      const as = actors(limited);
+      const group = `/groups/${hex(limited.cluster.groups[0]!.groupId)}`;
+      const ids = Array.from({ length: 20 }, () => hex(new ObjectId()));
+      const three = async (method: string, path: string, body?: unknown): Promise<number[]> => {
+        const statuses: number[] = [];
+        for (let attempt = 0; attempt < 3; attempt += 1) {
+          statuses.push((await as.call(limited.cluster.psa, method, path, body)).status);
+        }
+        return statuses;
+      };
+      // The two moves to the trash share the counter of the bulk operations of the trash.
+      assert.deepEqual([...(await three('POST', `${group}/companies/trash`, { ids })).slice(0, 2), (await as.call(limited.cluster.psa, 'POST', `${group}/places/trash`, { ids })).status], [200, 200, 429]);
+      assert.deepEqual(await three('POST', `${group}/documents/delete`, { ids }), [200, 200, 429]);
+      assert.equal((await as.call(limited.cluster.psa, 'POST', `${group}/sales/invoicing-reset`, { ids })).status, 429, 'the bulk reset shares the counter of the bulk writes');
+      const period = '?from=2026-11-01&to=2026-12-01';
+      assert.deepEqual(await three('GET', `${group}/sales${period}&sort=-total`), [200, 200, 429]);
+      assert.equal((await as.call(limited.cluster.psa, 'GET', `${group}/documents${period}&sort=number`)).status, 429, 'every large list shares the counter');
+      assert.deepEqual([(await as.call(limited.cluster.psa, 'GET', `${group}/sales${period}`)).status, (await as.call(limited.cluster.psa, 'GET', `${group}/sales${period}&sort=date`)).status], [200, 200]);
+    } finally {
+      await limited.close();
+      await other.cleanup();
+    }
+  });
+});
+
 describe('a concurrent restore during a bulk delete', () => {
   const client = { requestId: 'req-12345678', ip: null, userAgent: null };
   const SA = () => principalOf('PSA');
@@ -620,7 +650,7 @@ describe('a concurrent restore during a bulk delete', () => {
       transaction: (work) => ctx.databases.transaction(work),
       now: () => Date.now(),
     });
-    const trash = createTrashService({ companies, places, users: usersService, groups: { restoreFromTrash: async () => ({ done: false, issue: 'notFound' }) }, products: { restoreFromTrash: async () => ({ done: false, issue: 'notFound' }), deleteFromTrash: async () => ({ done: false, issue: 'notFound' }), trashedIds: async () => [], countTrashed: async () => 0 }, contacts: { restoreFromTrash: async () => ({ done: false, issue: 'notFound' }), deleteFromTrash: async () => ({ done: false, issue: 'notFound' }), trashedIds: async () => [], countTrashed: async () => 0 }, activityLog });
+    const trash = createTrashService({ companies, places, users: usersService, groups: { restoreFromTrash: async () => ({ done: false, issue: 'notFound' }), trashMany: async () => ({ results: [] }) }, products: { restoreFromTrash: async () => ({ done: false, issue: 'notFound' }), deleteFromTrash: async () => ({ done: false, issue: 'notFound' }), trashedIds: async () => [], countTrashed: async () => 0 }, contacts: { restoreFromTrash: async () => ({ done: false, issue: 'notFound' }), deleteFromTrash: async () => ({ done: false, issue: 'notFound' }), trashedIds: async () => [], countTrashed: async () => 0 }, images: { restoreFromTrash: async () => ({ done: false, issue: 'notFound' }), deleteFromTrash: async () => ({ done: false, issue: 'notFound' }), trashedIds: async () => [], countTrashed: async () => 0 }, activityLog });
     return { trash, activityLog, principal, companies, places };
   };
   const accessOf = async () => (await accessFor(SA(), g0().groupId, TEST_CLUSTER))!;

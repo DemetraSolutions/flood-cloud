@@ -22,6 +22,7 @@ const SERVICES = {
   arubaEInvoicing: 0,
   reserveWithGoogle: 0,
   bizerba: 0,
+  fliteAccount: 1000,
 };
 const LIST: PriceList = { plans: { basic: 2000, advanced: 3000 }, services: SERVICES };
 const PRICES: DealerPrices = {
@@ -103,6 +104,7 @@ describe('DealerPriceOverrides: reading', () => {
     expect(value(PLAN('professional'))).toBe('45,00');
     expect(value('PRICE_SERVICE.KIOSK')).toBe('10,00');
     expect(value('PRICE_SERVICE.API')).toBe('');
+    expect(value('PRICE_SERVICE.FLITE_ACCOUNT')).toBe('');
     const hints = root.textContent as string;
     expect(hints).toContain('DEALERS.PRICES.DEFAULT');
     // A plan the list does not price has no default.
@@ -167,12 +169,13 @@ describe('DealerPriceOverrides: saving', () => {
     const { load, type, save, view } = await render();
     await load();
     await type(PLAN('advanced'), '29,9');
+    await type('PRICE_SERVICE.FLITE_ACCOUNT', '8');
     await save();
     const request = backend().expectOne({ method: 'PUT', url: OVERRIDES_URL });
     expect(request.request.headers.get('If-Match')).toBe('"o1"');
     expect(request.request.body).toEqual({
       plans: { advanced: 2990, basic: 1800, professional: 4500 },
-      services: { kiosk: 1000 },
+      services: { kiosk: 1000, fliteAccount: 800 },
     });
     request.flush({ data: PRICES }, { headers: { ETag: '"o2"' } });
     await view();

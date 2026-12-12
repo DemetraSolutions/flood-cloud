@@ -19,18 +19,21 @@ import { FavoritesEditor } from './favorites-editor';
     [nameOf]="nameOf"
     [canWrite]="canWrite()"
     [limit]="max"
+    [duplicable]="true"
   >
     <ng-template
       #editor
       let-item
       let-error="error"
       let-busy="busy"
+      let-copyOf="copyOf"
       let-save="save"
       let-cancel="cancel"
     >
       <fc-favorites-editor
         [groupId]="groupId()"
         [item]="item"
+        [copyOf]="copyOf"
         [error]="error"
         [busy]="busy"
         (save)="save($event)"

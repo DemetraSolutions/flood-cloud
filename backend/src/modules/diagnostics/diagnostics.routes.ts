@@ -7,7 +7,7 @@ import { devicesCsvQuery, devicesQuery } from './diagnostics.schemas.ts';
 
 /**
  * The diagnostics routes (`doc/Tasks.md` 9-bis, step T1), on `/v1`, both read-only and for the roles that read places (`places:read`); the server applies the perimeter of the role. The
- * routes are not open to a store key (the default), and the CSV has its own rate limit per user.
+ * routes are not open to a store key (the default), and the CSV and the XLSX have their own rate limit per user.
  *
  * @param controller Handlers.
  * @param rules Rate limit rules.
@@ -18,5 +18,6 @@ export function createDiagnosticsRoutes(controller: DiagnosticsController, rules
   return [
     defineRoute({ method: 'GET', path: '/diagnostics/devices', auth, middleware: [validateQuery(devicesQuery)], handler: controller.devices }),
     defineRoute({ method: 'GET', path: '/diagnostics/devices.csv', auth, rateLimit: [rules.diagnosticsExportPerUser], middleware: [validateQuery(devicesCsvQuery)], handler: controller.devicesCsv }),
+    defineRoute({ method: 'GET', path: '/diagnostics/devices.xlsx', auth, rateLimit: [rules.diagnosticsExportPerUser], middleware: [validateQuery(devicesCsvQuery)], handler: controller.devicesXlsx }),
   ];
 }

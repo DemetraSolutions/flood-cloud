@@ -22,6 +22,7 @@ const LIST: PriceList = {
     arubaEInvoicing: 0,
     reserveWithGoogle: 0,
     bizerba: 0,
+    fliteAccount: 1000,
   },
 };
 const KEY = (n: number) => `PRICE_LIST.PLAN_KEY ${JSON.stringify({ number: n })}`;
@@ -101,6 +102,7 @@ describe('PriceListPage: reading', () => {
     expect(value('PRICE_SERVICE.EXTRA_DESK')).toBe('5,00');
     expect(value('PRICE_SERVICE.KIOSK')).toBe('15,00');
     expect(value('PRICE_SERVICE.BIZERBA')).toBe('0,00');
+    expect(value('PRICE_SERVICE.FLITE_ACCOUNT')).toBe('10,00');
   });
 
   it('shows the failure of the read, and reads again on retry', async () => {
@@ -140,12 +142,13 @@ describe('PriceListPage: saving', () => {
     await load();
     await type(PRICE(2), '21,5');
     await type('PRICE_SERVICE.BIZERBA', '3');
+    await type('PRICE_SERVICE.FLITE_ACCOUNT', '12,5');
     await save();
     const request = backend().expectOne({ method: 'PUT', url: URL_ });
     expect(request.request.headers.get('If-Match')).toBe('"v1"');
     expect(request.request.body).toEqual({
       plans: { advanced: 3000, basic: 2150 },
-      services: { ...LIST.services, bizerba: 300 },
+      services: { ...LIST.services, bizerba: 300, fliteAccount: 1250 },
     });
     request.flush({ data: LIST }, { headers: { ETag: '"v2"' } });
     await view();

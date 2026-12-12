@@ -1,0 +1,29 @@
+<ol class="list">
+  @for (row of rows(); track row.key) {
+    <li class="item">
+      <fc-icon [name]="row.activation.kind === 'place' ? 'store' : 'users'" />
+      <div class="body">
+        <p class="name">
+          <span class="kind">{{ row.kind }}</span>
+          {{ row.activation.name }}
+        </p>
+        <p class="meta">
+          <time [attr.datetime]="row.activation.activatedAt">{{ row.when }}</time>
+          @if (row.activation.companyName; as company) {
+            <span>{{ company }}</span>
+          }
+          @if (row.activation.groupId; as groupId) {
+            <a [routerLink]="['/groups', groupId, 'settings']">{{ row.activation.groupName ?? groupId }}</a>
+          }
+          @if (showDealer()) {
+            <span>{{ 'HOME.ACTIVATIONS.DEALER' | t: { name: row.activation.dealerName } }}</span>
+          }
+          @if (row.plan; as plan) {
+            <span>{{ plan }}</span>
+          }
+        </p>
+      </div>
+      <p class="fee">{{ 'HOME.ACTIVATIONS.PER_MONTH' | t: { amount: row.fee } }}</p>
+    </li>
+  }
+</ol>

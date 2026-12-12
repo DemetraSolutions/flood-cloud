@@ -1,0 +1,57 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: var(--page-gap);
+  min-inline-size: 0;
+  max-inline-size: 48rem;
+}
+
+:host > p {
+  margin: 0;
+}
+
+form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+section > p {
+  margin: 0;
+}
+
+h2 {
+  margin: 0;
+  font-size: var(--font-size-lg, 1.125rem);
+}
+
+.note {
+  margin: 0;
+  color: var(--color-text-muted);
+}
+
+.sectors {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-inline-size: 0;
+}
+
+.sectors legend {
+  padding: 0;
+  font-weight: var(--font-weight-medium);
+}
+
+.field-error {
+  margin: 0;
+  color: var(--color-danger, #b00020);
+}

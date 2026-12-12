@@ -1,0 +1,161 @@
+<fc-dialog
+  [heading]="(editing() ? 'CALENDAR.APPOINTMENT.EDIT_TITLE' : 'CALENDAR.APPOINTMENT.NEW_TITLE') | t"
+  [wide]="true"
+  [locked]="submitting()"
+  [open]="open()"
+  (openChange)="open.set($event)"
+  (closed)="closed.emit()"
+>
+  <form id="calendar-appointment-form" novalidate (submit)="onSubmit($event)">
+    @if (failure(); as message) {
+      <fc-form-error [message]="message" />
+      @if (staleVersion()) {
+        <button fc-button variant="secondary" type="button" (click)="stale.emit()">
+          {{ 'CALENDAR.APPOINTMENT.RELOAD' | t }}
+        </button>
+      }
+    }
+
+    @if (canSearchContacts()) {
+      <fc-search-combobox
+        [label]="'CALENDAR.APPOINTMENT.CUSTOMER' | t"
+        [value]="customerId() ?? ''"
+        [valueLabel]="customerLabel()"
+        [search]="search"
+        [minChars]="3"
+        [placeholder]="'CALENDAR.APPOINTMENT.CUSTOMER_PLACEHOLDER' | t"
+        [clearLabel]="'CALENDAR.APPOINTMENT.CUSTOMER_CLEAR' | t"
+        [error]="extraErrors()['customerId'] ?? null"
+        (choice)="onCustomer($event)"
+      />
+    } @else {
+      <p class="note">{{ 'CALENDAR.APPOINTMENT.CUSTOMER_NO_ACCESS' | t }}</p>
+    }
+
+    <fc-text-field
+      [formField]="appointmentForm.title"
+      autocomplete="off"
+      [label]="'CALENDAR.APPOINTMENT.TITLE' | t"
+      [hint]="'CALENDAR.APPOINTMENT.TITLE_HINT' | t"
+      [error]="fieldError('title')"
+      (blurred)="appointmentForm.title().markAsTouched()"
+    />
+    <fc-textarea
+      [formField]="appointmentForm.description"
+      [label]="'CALENDAR.APPOINTMENT.DESCRIPTION' | t"
+      [error]="fieldError('description')"
+    />
+
+    <div class="row">
+      <fc-text-field
+        type="color"
+        [formField]="appointmentForm.background"
+        [label]="'CALENDAR.APPOINTMENT.BACKGROUND' | t"
+        [error]="fieldError('background')"
+      />
+      <fc-text-field
+        type="color"
+        [formField]="appointmentForm.text"
+        [label]="'CALENDAR.APPOINTMENT.TEXT_COLOR' | t"
+        [error]="fieldError('text')"
+      />
+    </div>
+    <div class="row">
+      <fc-checkbox
+        [label]="'CALENDAR.APPOINTMENT.STACKABLE' | t"
+        [hint]="'CALENDAR.APPOINTMENT.STACKABLE_HINT' | t"
+        [checked]="fields().stackable"
+        (checkedChange)="setStackable($event)"
+      />
+      <fc-checkbox
+        [label]="'CALENDAR.APPOINTMENT.PAID' | t"
+        [checked]="fields().paid"
+        (checkedChange)="setPaid($event)"
+      />
+    </div>
+
+    <fc-text-field
+      type="date"
+      [formField]="appointmentForm.date"
+      [label]="'CALENDAR.APPOINTMENT.DATE' | t"
+      [error]="fieldError('date')"
+      (blurred)="appointmentForm.date().markAsTouched()"
+    />
+
+    <fieldset class="services">
+      <legend>{{ 'CALENDAR.APPOINTMENT.SERVICES' | t }}</legend>
+      @if (serviceItems().length === 0) {
+        <p class="note">{{ 'CALENDAR.APPOINTMENT.NO_SERVICES' | t }}</p>
+      }
+      <ul>
+        @for (item of serviceItems(); track item.service.productId) {
+          <li>
+            <fc-checkbox
+              [label]="
+                (item.service.max === null
+                  ? 'CALENDAR.APPOINTMENT.SERVICE_LABEL'
+                  : 'CALENDAR.APPOINTMENT.SERVICE_LABEL_MAX')
+                  | t
+                    : {
+                        name: item.service.name,
+                        minutes: item.service.durationMinutes,
+                        max: item.service.max ?? 0,
+                      }
+              "
+              [checked]="item.row !== null"
+              (checkedChange)="toggleService(item.service.productId, $event)"
+            />
+            @if (item.row; as row) {
+              <span class="order">{{ 'CALENDAR.APPOINTMENT.ORDER' | t: { position: item.index + 1 } }}</span>
+              @if (staffChoice()) {
+                <fc-select
+                  [label]="'CALENDAR.APPOINTMENT.STAFF' | t: { service: item.service.name }"
+                  [placeholder]="staffRequired() ? null : ('CALENDAR.APPOINTMENT.ANY_STAFF' | t)"
+                  [options]="item.staffOptions"
+                  [required]="staffRequired()"
+                  [value]="row.staffId"
+                  (valueChange)="setStaff(item.service.productId, $event)"
+                />
+              }
+            }
+          </li>
+        }
+      </ul>
+      @if (extraErrors()['services']; as message) {
+        <p class="problem" role="alert">{{ message }}</p>
+      }
+      @if (total() > 0) {
+        <p class="note">{{ 'CALENDAR.APPOINTMENT.TOTAL' | t: { minutes: total() } }}</p>
+      }
+    </fieldset>
+
+    <fc-calendar-slot-picker
+      [groupId]="groupId()"
+      [placeId]="placeId()"
+      [availability]="availability()"
+      [loading]="slotsRead.isLoading()"
+      [failure]="slotsFailure()"
+      [ready]="query() !== null"
+      [selected]="time()"
+      (choose)="pickTime($event)"
+      (retry)="slotsRead.reload()"
+    />
+    @if (extraErrors()['time']; as message) {
+      <p class="problem" role="alert">{{ message }}</p>
+    }
+  </form>
+
+  <button fcDialogActions fc-button variant="secondary" [disabled]="submitting()" (click)="open.set(false)">
+    {{ 'COMMON.CANCEL' | t }}
+  </button>
+  <button
+    fcDialogActions
+    fc-button
+    type="submit"
+    form="calendar-appointment-form"
+    [loading]="submitting()"
+    [disabled]="!canSave()"
+  >
+    {{ (editing() ? 'COMMON.SAVE' : 'CALENDAR.APPOINTMENT.BOOK') | t }}
+  </button>
+</fc-dialog>

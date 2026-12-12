@@ -1,0 +1,13 @@
+@if (total() > 0) {
+  <div class="bulk">
+    <fc-checkbox
+      [label]="'BULK.SELECT_ALL' | t"
+      [checked]="allSelected()"
+      (checkedChange)="toggleAll.emit($event)"
+    />
+    @if (selected() > 0) {
+      <span role="status">{{ 'BULK.SELECTED' | t: { count: selected() } }}</span>
+      <ng-content />
+    }
+  </div>
+}

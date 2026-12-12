@@ -1,0 +1,92 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: var(--page-gap);
+  min-inline-size: 0;
+}
+
+p {
+  margin: 0;
+}
+
+.note {
+  color: var(--color-text-muted);
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+  align-items: start;
+  gap: var(--page-gap);
+}
+
+.editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-inline-size: 0;
+}
+
+.preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-inline-size: 0;
+}
+
+.preview h2 {
+  margin: 0;
+}
+
+.preview img {
+  max-inline-size: 100%;
+  max-block-size: 28rem;
+  object-fit: contain;
+  align-self: center;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: var(--space-2) var(--space-3);
+  margin: 0;
+}
+
+.facts dt {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.uses {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--color-danger);
+  border-radius: var(--radius-md);
+}
+
+.uses h2,
+.uses p {
+  margin: 0;
+}
+
+.uses ul {
+  margin: 0;
+  padding-inline-start: var(--space-5);
+}
+
+.kind {
+  margin-inline-end: var(--space-2);
+  color: var(--color-text-muted);
+}
+
+/* The confirm dialog renders in the top layer: its host must not take a slot in the page. */
+fc-confirm-dialog {
+  display: contents;
+}

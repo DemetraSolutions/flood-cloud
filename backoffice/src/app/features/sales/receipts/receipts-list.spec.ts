@@ -1,10 +1,17 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Route, Router, withComponentInputBinding } from '@angular/router';
+import { By } from '@angular/platform-browser';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { API, backend, errorBody, provideApiTesting, settle } from '../../../../testing/api';
 import { emulateNativeDialog } from '../../../../testing/dialog';
 import { spyOnDownloads } from '../../../../testing/documents';
+import {
+  dialogButton,
+  dialogText,
+  manyIds,
+  toastMessages,
+} from '../../../../testing/bulk-page';
 import { fakeFeatureFlags } from '../../../../testing/groups';
 import { signIn } from '../../../../testing/session';
 import { AppConfig } from '../../../core/config/app-config';
@@ -14,6 +21,7 @@ import { ReferenceStore } from '../../../core/reference/reference-store';
 import { ToastService } from '../../../shared/ui/toast/toast.service';
 import { DOCUMENT_KINDS, DocumentKind } from '../../documents/documents.types';
 import { SaleRow } from '../sale.types';
+import { ReceiptInvoiceDialog } from './receipt-invoice-dialog';
 import { ReceiptsList } from './receipts-list';
 import { mockReferencePages } from '../../../../testing/reference';
 
@@ -127,7 +135,7 @@ async function render(url = 'receipts', options: Options = {}) {
     return root.querySelector<HTMLInputElement | HTMLSelectElement>(`#${(element as HTMLLabelElement).htmlFor}`)!;
   };
   const text = () => plain(root.textContent ?? '');
-  const instance = () => harness.routeDebugElement!.componentInstance as unknown as { downloadCsv(): Promise<void>; invoiceLink(): string[] };
+  const instance = () => harness.routeDebugElement!.componentInstance as unknown as { invoiceLink(): string[] };
   return { harness, root, router, view, answer, listRead, params, button, rowsOf, control, text, instance };
 }
 
@@ -185,6 +193,15 @@ describe('ReceiptsList', () => {
       expect(rowsOf()).toHaveLength(1);
     });
 
+    it('asks to narrow the filters or sort by date when the sort selects too many elements', async () => {
+      const { view, root, listRead } = await render();
+      await view();
+      listRead().flush(errorBody('VALIDATION_ERROR', [{ field: 'sort', issue: 'tooMany' }]), { status: 422, statusText: 'x' });
+      backend().match((r) => r.url === CURRENCIES).forEach((r) => r.flush({ data: [] }));
+      await view();
+      expect(root.querySelector('fc-error-state')?.textContent).toContain('ERRORS.SORT_TOO_MANY');
+    });
+
     it('says the read is too slow when the server is', async () => {
       const { view, root, listRead } = await render();
       await view();
@@ -221,6 +238,7 @@ describe('ReceiptsList', () => {
         from: new Date(2026, 10, 5).toISOString(),
         to: new Date(2026, 11, 5).toISOString(),
         limit: '25',
+        sort: '-date',
       });
       request.flush(page([]));
       backend().match((r) => r.url === CURRENCIES).forEach((r) => r.flush({ data: [] }));
@@ -258,6 +276,7 @@ describe('ReceiptsList', () => {
         invoiced: 'true',
         invoiceable: 'true',
         limit: '50',
+        sort: '-date',
       });
       request.flush(page([]));
       backend().match((r) => r.url === CURRENCIES).forEach((r) => r.flush({ data: [] }));
@@ -267,7 +286,7 @@ describe('ReceiptsList', () => {
       const { view, listRead, params } = await render('receipts?reportNumber=abc&payment=nope&limit=7&cursor=c1');
       await view();
       const request = listRead();
-      expect(Object.keys(params(request)).sort()).toEqual(['cursor', 'from', 'limit', 'receiptType', 'to']);
+      expect(Object.keys(params(request)).sort()).toEqual(['cursor', 'from', 'limit', 'receiptType', 'sort', 'to']);
       expect(params(request)['limit']).toBe('25');
       request.flush(page([]));
       backend().match((r) => r.url === CURRENCIES).forEach((r) => r.flush({ data: [] }));
@@ -282,7 +301,7 @@ describe('ReceiptsList', () => {
       await view();
       backend().expectNone((r) => r.url === LIST);
       expect(text()).toContain(message);
-      expect(button('DOCUMENTS.DOWNLOAD_CSV').disabled).toBe(true);
+      expect(button('SHARED.EXPORT.LABEL').disabled).toBe(true);
       expect(root.querySelector('fc-error-state')).toBeNull();
       backend().match((r) => r.url === CURRENCIES).forEach((r) => r.flush({ data: [] }));
     });
@@ -526,6 +545,173 @@ describe('ReceiptsList', () => {
     });
   });
 
+  describe('the selection of invoiceable and invoiced sales', () => {
+    const invoiced = (id: string) => sale({ id, version: `v-${id}`, invoiced: true });
+    const inBar = (root: HTMLElement, text: string) =>
+      [...root.querySelectorAll<HTMLElement>('.bulk button, .bulk a')].find((element) => element.textContent?.trim() === text);
+    const boxOf = (rowsOf: () => HTMLTableRowElement[], index: number) => rowsOf()[index].querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+    const check = (box: HTMLInputElement, on = true) => {
+      box.checked = on;
+      box.dispatchEvent(new Event('change'));
+    };
+    const RESET = `${BASE}/sales/invoicing-reset`;
+
+    it('offers a box on the invoiceable and the invoiced sales, and nothing on the others', async () => {
+      const { answer, rowsOf } = await render('receipts', { permissions: WRITE });
+      await answer([invoiceable('a1'), invoiced('i1'), sale({ id: 'x1' })]);
+      expect(rowsOf().map((row) => row.querySelector('input[type="checkbox"]') !== null)).toEqual([true, true, false]);
+    });
+
+    it('offers only the invoice for the invoiceable sales selected', async () => {
+      const { answer, root, rowsOf, view } = await render('receipts', { permissions: WRITE });
+      await answer([invoiceable('a1'), invoiced('i1')]);
+      expect(inBar(root, 'SALES.RECEIPTS.INVOICE.OPEN')).toBeUndefined();
+      expect(inBar(root, 'SALES.BULK.RESET.LABEL')).toBeUndefined();
+      check(boxOf(rowsOf, 0));
+      await view();
+      expect(inBar(root, 'SALES.RECEIPTS.INVOICE.OPEN')).toBeDefined();
+      expect(inBar(root, 'SALES.RECEIPTS.TO_INVOICE')?.getAttribute('href')).toBe(`/groups/${GROUP}/documents/invoices/new?saleIds=a1`);
+      expect(inBar(root, 'SALES.BULK.RESET.LABEL')).toBeUndefined();
+    });
+
+    it('offers only the reset of the mark for the invoiced sales selected', async () => {
+      const { answer, root, rowsOf, view } = await render('receipts', { permissions: WRITE });
+      await answer([invoiceable('a1'), invoiced('i1')]);
+      check(boxOf(rowsOf, 1));
+      await view();
+      expect(inBar(root, 'SALES.BULK.RESET.LABEL')).toBeDefined();
+      expect(inBar(root, 'SALES.RECEIPTS.INVOICE.OPEN')).toBeUndefined();
+      expect(inBar(root, 'SALES.RECEIPTS.TO_INVOICE')).toBeUndefined();
+    });
+
+    it('offers both for a mixed selection, and the link names the invoiceable sales only', async () => {
+      const { answer, root, view, control } = await render('receipts', { permissions: WRITE });
+      await answer([invoiceable('a1'), invoiced('i1'), invoiceable('a2'), invoiced('i2')]);
+      check(control('SALES.RECEIPTS.SELECT_ALL') as HTMLInputElement);
+      await view();
+      expect(root.querySelector('.bulk')?.textContent).toContain('"count":4');
+      expect(inBar(root, 'SALES.RECEIPTS.INVOICE.OPEN')).toBeDefined();
+      expect(inBar(root, 'SALES.BULK.RESET.LABEL')).toBeDefined();
+      expect(inBar(root, 'SALES.RECEIPTS.TO_INVOICE')?.getAttribute('href')).toBe(`/groups/${GROUP}/documents/invoices/new?saleIds=a1,a2`);
+      expect((control('SALES.RECEIPTS.SELECT_ALL') as HTMLInputElement).checked).toBe(true);
+    });
+
+    it('offers a selection when the page has only invoiced sales', async () => {
+      const { answer, root } = await render('receipts', { permissions: WRITE });
+      await answer([invoiced('i1')]);
+      expect(root.querySelector('.bulk')).not.toBeNull();
+    });
+
+    it('opens the invoice dialog with the invoiceable sales selected and the names of the points of sale', async () => {
+      const { answer, root, rowsOf, view, harness } = await render('receipts', { permissions: WRITE });
+      await answer([invoiceable('a1'), invoiced('i1'), invoiceable('a2')]);
+      const dialog = () => harness.fixture.debugElement.query(By.directive(ReceiptInvoiceDialog)).componentInstance as ReceiptInvoiceDialog;
+      expect(dialog().open()).toBe(false);
+      check(boxOf(rowsOf, 0));
+      check(boxOf(rowsOf, 1));
+      await view();
+      inBar(root, 'SALES.RECEIPTS.INVOICE.OPEN')!.click();
+      await view();
+      expect(dialog().open()).toBe(true);
+      expect(dialog().groupId()).toBe(GROUP);
+      expect(dialog().sales().map((row) => row.id)).toEqual(['a1']);
+      expect(dialog().placeNames()).toEqual({ [BAR]: 'Bar Centrale', [PUB]: 'Pub Nord' });
+      dialog().open.set(false);
+      await view();
+      expect(dialog().open()).toBe(false);
+    });
+
+    it('reads the list again, with nothing selected, when the invoices were made', async () => {
+      const { answer, root, rowsOf, view, harness, listRead } = await render('receipts', { permissions: WRITE });
+      await answer([invoiceable('a1')]);
+      check(boxOf(rowsOf, 0));
+      await view();
+      harness.fixture.debugElement.query(By.directive(ReceiptInvoiceDialog)).componentInstance.finished.emit();
+      await view();
+      listRead().flush(page([sale({ id: 'a1', invoiced: true })]));
+      await view();
+      expect(root.querySelector('.bulk')?.textContent).not.toContain('DOCUMENTS.SELECTED');
+      expect(boxOf(rowsOf, 0).checked).toBe(false);
+    });
+
+    it('confirms, resets the mark of the invoiced sales selected, tells what it skipped and reads the list again', async () => {
+      const { answer, root, rowsOf, view, listRead } = await render('receipts', { permissions: WRITE });
+      await answer([invoiced('i1'), invoiced('i2'), invoiceable('a1')]);
+      check(boxOf(rowsOf, 0));
+      check(boxOf(rowsOf, 1));
+      check(boxOf(rowsOf, 2));
+      await view();
+      inBar(root, 'SALES.BULK.RESET.LABEL')!.click();
+      await view();
+      expect(dialogText(root)).toContain('SALES.BULK.RESET.CONFIRM {"count":2}');
+      expect(dialogText(root)).toContain('SALES.BULK.RESET.NOTE');
+      dialogButton(root, 'SALES.BULK.RESET.LABEL')!.click();
+      await settle();
+      const post = backend().expectOne(RESET);
+      expect(post.request.method).toBe('POST');
+      expect(post.request.body).toEqual({ ids: ['i1', 'i2'] });
+      post.flush({
+        data: {
+          results: [
+            { id: 'i1', outcome: 'reset' },
+            { id: 'i2', outcome: 'skipped', issue: 'notInvoiced' },
+          ],
+        },
+      });
+      await view();
+      expect(dialogText(root)).toContain('BULK.SUMMARY.SKIPPED {"count":1}');
+      expect(dialogText(root)).toContain('BULK.ISSUE.NOT_INVOICED');
+      expect(dialogText(root)).toContain('12-345');
+      listRead().flush(page([invoiced('i2'), invoiceable('a1')]));
+      await view();
+      expect(root.querySelector('.bulk')?.textContent).not.toContain('DOCUMENTS.SELECTED');
+      expect(rowsOf().map((row) => row.querySelector<HTMLInputElement>('input[type="checkbox"]')!.checked)).toEqual([false, false]);
+    });
+
+    it.each([
+      ['notAllowed', 'BULK.ISSUE.NOT_ALLOWED'],
+      ['conflict', 'BULK.ISSUE.CONFLICT'],
+    ])('names the sales skipped as %s and does not read the list again when nothing was reset', async (issue, text) => {
+      const { answer, root, rowsOf, view } = await render('receipts', { permissions: WRITE });
+      await answer([invoiced('i1')]);
+      check(boxOf(rowsOf, 0));
+      await view();
+      inBar(root, 'SALES.BULK.RESET.LABEL')!.click();
+      await view();
+      dialogButton(root, 'SALES.BULK.RESET.LABEL')!.click();
+      await settle();
+      backend().expectOne(RESET).flush({ data: { results: [{ id: 'i1', outcome: 'skipped', issue }] } });
+      await view();
+      expect(dialogText(root)).toContain(text);
+      backend().expectNone((r) => r.url === LIST);
+    });
+
+    it('shows a toast when every mark was reset, in blocks of 100 sales', async () => {
+      const ids = manyIds(101);
+      const rows = ids.map((id) => invoiced(id));
+      const { answer, root, view, control, listRead } = await render('receipts', { permissions: WRITE });
+      await answer(rows);
+      check(control('SALES.RECEIPTS.SELECT_ALL') as HTMLInputElement);
+      await view();
+      inBar(root, 'SALES.BULK.RESET.LABEL')!.click();
+      await view();
+      expect(dialogText(root)).toContain('BULK.BLOCKS {"count":101,"blocks":2,"limit":100}');
+      dialogButton(root, 'SALES.BULK.RESET.LABEL')!.click();
+      await settle();
+      const first = backend().expectOne(RESET);
+      expect(first.request.body.ids).toEqual(ids.slice(0, 100));
+      first.flush({ data: { results: ids.slice(0, 100).map((id) => ({ id, outcome: 'reset' })) } });
+      await settle();
+      const second = backend().expectOne(RESET);
+      expect(second.request.body.ids).toEqual(ids.slice(100));
+      second.flush({ data: { results: [{ id: ids[100], outcome: 'reset' }] } });
+      await view();
+      expect(toastMessages()).toEqual(['SALES.BULK.RESET.DONE {"count":101}']);
+      listRead().flush(page([]));
+      await view();
+    });
+  });
+
   describe('the reset of invoiced', () => {
     const resetButton = (root: HTMLElement) => [...root.querySelectorAll<HTMLButtonElement>('tbody button')].find((b) => b.textContent?.trim() === 'SALES.RECEIPTS.RESET.OPEN');
 
@@ -595,54 +781,103 @@ describe('ReceiptsList', () => {
     });
   });
 
-  describe('CSV', () => {
+  describe('export', () => {
+    /** Opens the menu and chooses an entry. */
+    const choose = async (ctx: Awaited<ReturnType<typeof render>>, label: string) => {
+      ctx.button('SHARED.EXPORT.LABEL').click();
+      await ctx.view();
+      ctx.button(label).click();
+      await ctx.view();
+    };
+
     it('downloads the whole result with the filters of the list and without the page', async () => {
       const saved = spyOnDownloads();
-      const { answer, button, view } = await render('charges?table=T1&cursor=c1&limit=50');
-      await answer([sale()]);
-      button('DOCUMENTS.DOWNLOAD_CSV').click();
-      await view();
+      const ctx = await render('charges?table=T1&cursor=c1&limit=50');
+      await ctx.answer([sale()]);
+      await choose(ctx, 'SHARED.EXPORT.CSV');
       const request = backend().expectOne((r) => r.url === `${LIST}.csv`);
       expect(request.request.params.keys().sort()).toEqual(['from', 'receiptType', 'table', 'to']);
       expect(request.request.params.get('receiptType')).toBe('charge');
-      expect(button('DOCUMENTS.DOWNLOAD_CSV').disabled).toBe(true);
+      expect(ctx.button('SHARED.EXPORT.LABEL').disabled).toBe(true);
       request.flush(new Blob(['a;b']), { headers: { 'Content-Disposition': 'attachment; filename="sales_2026-12-04.csv"' } });
-      await view();
+      await ctx.view();
       expect(saved.names).toEqual(['sales_2026-12-04.csv']);
     });
 
-    it('uses a name of its own when the server proposes none', async () => {
+    it('downloads the Excel of the same filters from the twin route', async () => {
       const saved = spyOnDownloads();
-      const { answer, button, view } = await render();
-      await answer([]);
-      button('DOCUMENTS.DOWNLOAD_CSV').click();
-      await view();
-      backend().expectOne((r) => r.url === `${LIST}.csv`).flush(new Blob(['a']));
-      await view();
-      expect(saved.names).toEqual(['sales.csv']);
+      const ctx = await render('receipts?table=T1');
+      await ctx.answer([]);
+      await choose(ctx, 'SHARED.EXPORT.XLSX');
+      const request = backend().expectOne((r) => r.url === `${LIST}.xlsx`);
+      expect(request.request.params.keys().sort()).toEqual(['from', 'receiptType', 'table', 'to']);
+      request.flush(new Blob(['a']));
+      await ctx.view();
+      expect(saved.names).toEqual(['sales.xlsx']);
     });
 
-    it.each([
-      [413, 'PAYLOAD_TOO_LARGE', 'DOCUMENTS.DOWNLOAD.TOO_LARGE'],
-      [429, 'RATE_LIMITED', 'DOCUMENTS.DOWNLOAD.TOO_MANY'],
-    ])('tells why the CSV failed (%i)', async (status, code, message) => {
-      const { answer, button, view, root } = await render();
-      await answer([]);
-      button('DOCUMENTS.DOWNLOAD_CSV').click();
-      await view();
+    it('tells why the export failed (413)', async () => {
+      const ctx = await render();
+      await ctx.answer([]);
+      await choose(ctx, 'SHARED.EXPORT.CSV');
       backend()
         .expectOne((r) => r.url === `${LIST}.csv`)
-        .flush(new Blob([JSON.stringify(errorBody(code))], { type: 'application/json' }), { status, statusText: 'x' });
-      await view();
-      expect(root.querySelector('p.failure[role="alert"]')?.textContent).toBe(message);
+        .flush(new Blob([JSON.stringify(errorBody('PAYLOAD_TOO_LARGE'))], { type: 'application/json' }), { status: 413, statusText: 'x' });
+      await ctx.view();
+      expect(TestBed.inject(ToastService).toasts().map((toast) => toast.message)).toEqual(['SHARED.EXPORT.TOO_MANY_ROWS']);
     });
 
-    it('does nothing while the filters are not valid', async () => {
-      const { view, instance } = await render('receipts?from=2026-03-01&to=2026-01-01');
+    it('is disabled while the filters are not valid', async () => {
+      const { view, button } = await render('receipts?from=2026-03-01&to=2026-01-01');
       await view();
-      await instance().downloadCsv();
-      backend().expectNone((r) => r.url === `${LIST}.csv`);
+      expect(button('SHARED.EXPORT.LABEL').disabled).toBe(true);
       backend().match((r) => r.url === CURRENCIES).forEach((r) => r.flush({ data: [] }));
+    });
+  });
+
+  describe('sorting', () => {
+    it('asks for the order of the URL when the backend has it', async () => {
+      const first = await render('charges?sort=-number');
+      await first.view();
+      const request = first.listRead();
+      expect(first.params(request)['sort']).toBe('-number');
+      request.flush(page([]));
+      backend().match((r) => r.url === CURRENCIES).forEach((r) => r.flush({ data: [] }));
+    });
+
+    it('ignores an order the backend does not have', async () => {
+      const ctx = await render('receipts?sort=table');
+      await ctx.view();
+      const request = ctx.listRead();
+      expect(ctx.params(request)['sort']).toBe('-date');
+      request.flush(page([]));
+      backend().match((r) => r.url === CURRENCIES).forEach((r) => r.flush({ data: [] }));
+    });
+
+    it('sorts by a column, reverses on the second click and starts again from the first page', async () => {
+      const { answer, root, router, view, listRead } = await render('charges?cursor=c1');
+      await answer([sale()], 'c2');
+      const header = (text: string) => [...root.querySelectorAll<HTMLButtonElement>('th button.sort')].find((b) => b.textContent?.includes(text))!;
+      expect(root.querySelector('th[aria-sort=descending]')?.textContent).toContain('SALES.COLUMN.DATE');
+      header('SALES.COLUMN.TOTAL').click();
+      await view();
+      expect(router.url).toContain('sort=total');
+      expect(router.url).not.toContain('cursor');
+      const asc = listRead();
+      expect(asc.request.params.get('sort')).toBe('total');
+      expect(asc.request.params.has('cursor')).toBe(false);
+      asc.flush(page([sale()]));
+      await view();
+      header('SALES.COLUMN.TOTAL').click();
+      await view();
+      expect(router.url).toContain('sort=-total');
+      listRead().flush(page([sale()]));
+      await view();
+      header('SALES.COLUMN.NUMBER').click();
+      await view();
+      expect(router.url).toContain('sort=number');
+      listRead().flush(page([sale()]));
+      await view();
     });
   });
 

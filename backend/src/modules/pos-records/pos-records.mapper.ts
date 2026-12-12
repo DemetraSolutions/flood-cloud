@@ -23,7 +23,7 @@ const centsOf = (raw: unknown): number => Math.round((numberOf(raw) ?? 0) * 100)
 const unitsOf = (cents: number): number => cents / 100 + 0;
 
 /** An amount rounded to two decimals, `0` for anything that is not a finite number. */
-const moneyOf = (raw: unknown): number => unitsOf(centsOf(raw));
+export const moneyOf = (raw: unknown): number => unitsOf(centsOf(raw));
 
 /** A count: a finite number rounded to a whole one, `0` for anything else. */
 const countOf = (raw: unknown): number => Math.round(numberOf(raw) ?? 0);
@@ -240,7 +240,7 @@ export interface ShiftDetail extends ShiftRow {
 }
 
 /** The type of a movement, `null` for anything but the three the till writes. */
-const movementTypeOf = (raw: unknown): 'entry' | 'exit' | 'other' | null => (raw === 'entry' || raw === 'exit' || raw === 'other' ? raw : null);
+export const movementTypeOf = (raw: unknown): 'entry' | 'exit' | 'other' | null => (raw === 'entry' || raw === 'exit' || raw === 'other' ? raw : null);
 
 /** What the movements of a stored list of one type add up to, in whole cents. */
 const movementsTotal = (details: readonly unknown[], type: 'entry' | 'exit' | 'other'): number => details.reduce<number>((sum, entry) => {

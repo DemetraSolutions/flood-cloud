@@ -1,0 +1,28 @@
+<article class="card" [attr.aria-labelledby]="headingId">
+  <h3 class="title" [id]="headingId">{{ title() }}</h3>
+  <p class="subtitle">{{ subtitle() }}</p>
+
+  <dl class="figures">
+    <div class="figure">
+      <dt>{{ 'HOME.ACTIVATIONS.ACTIVATIONS' | t }}</dt>
+      <dd class="value">{{ total() }}</dd>
+      @if (totalChange(); as change) {
+        <dd class="change" fc-stats-delta [change]="change"></dd>
+      }
+      <dd class="split">
+        {{ 'HOME.ACTIVATIONS.SPLIT' | t: { places: places(), flite: flite() } }}
+      </dd>
+    </div>
+    <div class="figure">
+      <dt>{{ 'HOME.ACTIVATIONS.FEE' | t }}</dt>
+      <dd class="value">{{ fee() }}</dd>
+      @if (feeChange(); as change) {
+        <dd class="change" fc-stats-delta [change]="change"></dd>
+      }
+    </div>
+  </dl>
+
+  @if (referenceName(); as name) {
+    <p class="reference">{{ 'HOME.ACTIVATIONS.COMPARED_WITH' | t: { reference: name } }}</p>
+  }
+</article>

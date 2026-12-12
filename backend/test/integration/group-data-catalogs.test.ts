@@ -91,7 +91,7 @@ describe('/fidelity/prize-catalogues', () => {
     const reply = await call('POST', '/fidelity/prize-catalogues', { name: 'Premi', prizes: [{ name: 'Caffè', pointsValue: 50 }, { name: 'Cena', enabled: false, description: 'Per due', extraPrice: 9.5, redemptionConditions: 'Solo sera' }] });
     assert.equal(reply.status, 201, JSON.stringify(reply.body));
     const { id, prizes } = reply.body.data;
-    assert.match(id, /^[A-Za-z0-9_-]{22}$/);
+    assert.match(id, /^[0-9a-f]{32}$/);
     assert.deepEqual(prizes[0], { id: prizes[0].id, enabled: true, name: 'Caffè', description: null, pointsValue: 50, extraPrice: null, redemptionConditions: null, image: null });
     assert.equal(reply.headers.get('location'), `/v1${t.path(0, `/fidelity/prize-catalogues/${id}`)}`);
     const stored = ((await t.stored(0))['fidelity'] as Document)['prizeCatalogues'] as Document[];

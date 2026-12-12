@@ -1,0 +1,70 @@
+<div class="toolbar no-print">
+  <div class="places">
+    @if (showCompany()) {
+      <fc-select
+        [label]="'CALENDAR.TOOLBAR.COMPANY' | t"
+        [placeholder]="'CALENDAR.TOOLBAR.ALL_COMPANIES' | t"
+        [options]="companies()"
+        [value]="companyId()"
+        (valueChange)="companyChange.emit($event)"
+      />
+    }
+    <fc-select
+      [label]="'CALENDAR.TOOLBAR.PLACE' | t"
+      [placeholder]="'CALENDAR.TOOLBAR.CHOOSE_PLACE' | t"
+      [options]="places()"
+      [value]="placeId()"
+      (valueChange)="placeChange.emit($event)"
+    />
+  </div>
+
+  <div class="way" role="group" [attr.aria-label]="'CALENDAR.TOOLBAR.NAVIGATION' | t">
+    <button
+      fc-icon-button
+      icon="chevron-left"
+      [disabled]="!ready()"
+      [label]="('CALENDAR.NAV.PREVIOUS.' + unit()) | t"
+      (click)="previous.emit()"
+    ></button>
+    <button fc-button variant="secondary" [disabled]="!ready()" (click)="today.emit()">
+      {{ 'CALENDAR.TOOLBAR.TODAY' | t }}
+    </button>
+    <button
+      fc-icon-button
+      icon="chevron-right"
+      [disabled]="!ready()"
+      [label]="('CALENDAR.NAV.NEXT.' + unit()) | t"
+      (click)="next.emit()"
+    ></button>
+    <h2 class="period">{{ title() }}</h2>
+    @if (view() !== 'year') {
+      <fc-select
+        [label]="'CALENDAR.TOOLBAR.MONTH' | t"
+        [options]="months()"
+        [disabled]="!ready()"
+        [value]="'' + month()"
+        (valueChange)="monthChange.emit(+$event)"
+      />
+    }
+    <fc-select
+      [label]="'CALENDAR.TOOLBAR.YEAR' | t"
+      [options]="years()"
+      [disabled]="!ready()"
+      [value]="'' + year()"
+      (valueChange)="yearChange.emit(+$event)"
+    />
+  </div>
+
+  <div class="views" role="group" [attr.aria-label]="'CALENDAR.TOOLBAR.VIEWS' | t">
+    @for (option of views; track option) {
+      <button
+        fc-button
+        [variant]="option === view() ? 'primary' : 'secondary'"
+        [attr.aria-pressed]="option === view()"
+        (click)="viewChange.emit(option)"
+      >
+        {{ ('CALENDAR.VIEW.' + option) | t }}
+      </button>
+    }
+  </div>
+</div>

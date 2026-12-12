@@ -28,6 +28,9 @@ import {
   BillingAction,
   conflictKey,
   currentMonth,
+  FliteActivationsTotals,
+  FliteRenewalsTotals,
+  fliteNote,
   formatCents,
   isMonth,
   monthLabel,
@@ -172,6 +175,9 @@ export class ActivationsPage {
   /** Shown where there is nothing to say. */
   protected readonly dash = '—';
 
+  private readonly t = (key: string, params?: Record<string, string | number>): string =>
+    this.i18n.t(key, params);
+
   protected select(tab: string): void {
     void this.router.navigate([], {
       relativeTo: this.route,
@@ -201,6 +207,16 @@ export class ActivationsPage {
 
   protected number(value: number): string {
     return formatNumber(value, this.i18n.locale());
+  }
+
+  /** "Of which fLite accounts" under the invoice of the activations; `null` when there are none. */
+  protected activationsFlite(flite: FliteActivationsTotals | undefined): string | null {
+    return fliteNote(this.t, this.i18n.locale(), flite, flite?.amountCents ?? 0);
+  }
+
+  /** "Of which fLite accounts" under the instalment of the renewals; `null` when there are none. */
+  protected renewalsFlite(flite: FliteRenewalsTotals | undefined): string | null {
+    return fliteNote(this.t, this.i18n.locale(), flite, flite?.instalmentCents ?? 0);
   }
 
   protected baseYear(): number {

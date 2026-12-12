@@ -96,3 +96,16 @@ export function tableSortOf(value: string): TableSort {
 export function sortParam(sort: TableSort): string {
   return sort.direction === 'desc' ? `-${sort.key}` : sort.key;
 }
+
+/**
+ * The `sort` of a list from the URL: the value when it is one of the keys the list sorts by (also
+ * with `-` in front for the descending order), the default otherwise.
+ *
+ * @param value The `sort` query parameter, as the URL has it.
+ * @param keys The sort keys the backend accepts for the list.
+ * @param fallback The default sort of the list (it may start with `-`).
+ */
+export function validSort(value: string | undefined, keys: readonly string[], fallback: string): string {
+  const key = value?.startsWith('-') ? value.slice(1) : value;
+  return value !== undefined && key !== undefined && keys.includes(key) ? value : fallback;
+}

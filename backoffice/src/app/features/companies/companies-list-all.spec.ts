@@ -102,6 +102,14 @@ afterEach(() => {
 });
 
 describe('CompaniesList across groups', () => {
+  it('offers no selection and no bulk trash across groups, even to who may trash', async () => {
+    const { flush, root } = await render();
+    await flush([ONE, TWO]);
+    expect(root.querySelector('fc-bulk-bar')?.children.length ?? 0).toBe(0);
+    expect(root.querySelector('tbody input[type="checkbox"]')).toBeNull();
+    expect(root.querySelector('thead th')?.textContent?.trim()).toBe('CROSS_GROUP.COLUMN.GROUP');
+  });
+
   it('reads GET /v1/companies without a group and shows the group column', async () => {
     const { flush, root } = await render();
     const request = await flush([ONE, TWO, THREE]);

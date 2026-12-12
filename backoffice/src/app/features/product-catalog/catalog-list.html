@@ -42,6 +42,17 @@
     (retry)="reload()"
   />
 } @else {
+  <fc-bulk-bar
+    [total]="selection.selectable().length"
+    [selected]="selection.selectedRows().length"
+    [allSelected]="selection.allSelected()"
+    (toggleAll)="selection.toggleAll($event)"
+  >
+    <button fc-button variant="danger" type="button" (click)="deleteSelected(deleteBulk)">
+      {{ text('BULK.DELETE.LABEL') }}
+    </button>
+  </fc-bulk-bar>
+
   <fc-data-table
     [caption]="text('TITLE')"
     [columns]="columns()"
@@ -54,6 +65,16 @@
     (sortChange)="onSort($event)"
   >
     <a *fcCan="'products:update'" fcEmptyAction [routerLink]="newRoute()">{{ text('NEW') }}</a>
+    <ng-template fcCell="select" let-row>
+      @if (editable(row)) {
+        <input
+          type="checkbox"
+          [checked]="selection.isSelected(row)"
+          [attr.aria-label]="selectLabel(row)"
+          (change)="toggleRow(row, $event)"
+        />
+      }
+    </ng-template>
     <ng-template fcCell="name" let-row>
       <a [routerLink]="detailRoute(row)">{{ nameOf(row) }}</a>
     </ng-template>
@@ -100,3 +121,5 @@
   (openChange)="confirmOpen.set($event)"
   (confirmed)="delete()"
 />
+
+<fc-bulk-action #deleteBulk [config]="bulkDelete()" (done)="reload()" />

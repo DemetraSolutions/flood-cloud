@@ -11,6 +11,7 @@ import {
   emptyAutomaticCash,
   hasGroupDuties,
   posModelOf,
+  toUserCopyModel,
   toUserFormModel,
 } from './user-model';
 
@@ -244,5 +245,56 @@ describe('hasGroupDuties', () => {
     ['', false],
   ])('%s -> %s', (role, expected) => {
     expect(hasGroupDuties(role)).toBe(expected);
+  });
+});
+
+describe('toUserCopyModel', () => {
+  const source = fakeUser({
+    username: 'anna',
+    firstName: 'Anna',
+    lastName: 'Verdi',
+    email: 'anna@example.com',
+    phone: '+39 02 1',
+    role: 'CA',
+    companyIds: ['c1'],
+    description: 'Descrizione',
+    avatar: 'data:image/png;base64,AAAA',
+    pinOnlyLogin: true,
+    status: 'disabled',
+    hiddenInStats: true,
+    serviceIds: ['s1'],
+  });
+
+  it('copies the role, the perimeter, the permissions, the POS data and the texts', () => {
+    const model = toUserCopyModel(source, ['SA', 'CA']);
+    expect(model).toMatchObject({
+      role: 'CA',
+      companyIds: ['c1'],
+      serviceIds: ['s1'],
+      firstName: 'Anna',
+      lastName: 'Verdi',
+      description: 'Descrizione',
+      hiddenInStats: true,
+    });
+    expect(model.permissions).toEqual(toUserFormModel(source, 'CA').permissions);
+    expect(model.pos).toEqual(posModelOf(source.pos));
+  });
+
+  it('leaves the credentials and the contacts to fill in', () => {
+    expect(toUserCopyModel(source, ['CA'])).toMatchObject({
+      username: '',
+      password: '',
+      email: '',
+      phone: '',
+      avatar: '',
+      pin: '',
+      pinOnlyLogin: false,
+      status: 'active',
+    });
+  });
+
+  it('proposes the first assignable role when the one of the original is not among them', () => {
+    expect(toUserCopyModel(source, ['PA', 'E']).role).toBe('PA');
+    expect(toUserCopyModel(source, []).role).toBe('');
   });
 });

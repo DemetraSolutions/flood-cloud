@@ -59,6 +59,25 @@ class Host {
   readonly rowKey = (row: Row) => row.id;
 }
 
+@Component({
+  imports: [DataTable],
+  template: `<fc-data-table
+    caption="Chiusure"
+    [columns]="columns"
+    [rows]="rows"
+    [rowKey]="rowKey"
+    [sort]="sort()"
+    (sortChange)="sorts.push($event)"
+  />`,
+})
+class SortKeyHost {
+  readonly columns: TableColumn<Row>[] = [{ key: 'main', header: 'Data', sortable: true, sortKey: 'date', cell: (r) => r.name }];
+  readonly rows = ROWS;
+  readonly sort = signal<TableSort | null>(null);
+  readonly sorts: TableSort[] = [];
+  readonly rowKey = (row: Row) => row.id;
+}
+
 async function render() {
   TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
   vi.spyOn(TestBed.inject(I18nService), 't').mockImplementation((key) => `[${key}]`);
@@ -167,5 +186,21 @@ describe('DataTable', () => {
     expect(root.querySelector('.title')?.textContent).toBe('Nessun prodotto');
     expect(root.querySelector('.message')?.textContent).toBe('Aggiungine uno');
     expect(root.querySelector('tbody td')?.getAttribute('colspan')).toBe('4');
+  });
+
+  it('sorts by the sort key of a column that has one instead of its own key', async () => {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    const fixture = TestBed.createComponent(SortKeyHost);
+    await fixture.whenStable();
+    const root = fixture.nativeElement as HTMLElement;
+    root.querySelector<HTMLButtonElement>('thead button')!.click();
+    fixture.componentInstance.sort.set({ key: 'date', direction: 'asc' });
+    await fixture.whenStable();
+    expect(root.querySelector('thead th')?.getAttribute('aria-sort')).toBe('ascending');
+    root.querySelector<HTMLButtonElement>('thead button')!.click();
+    expect(fixture.componentInstance.sorts).toEqual([
+      { key: 'date', direction: 'asc' },
+      { key: 'date', direction: 'desc' },
+    ]);
   });
 });

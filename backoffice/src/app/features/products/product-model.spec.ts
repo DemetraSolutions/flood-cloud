@@ -698,6 +698,7 @@ describe('createBody', () => {
     ]) {
       expect(body).not.toHaveProperty(key);
     }
+    expect(body['barcodes']).toEqual([{ value: '123', saleQuantity: 1 }]);
     expect(body['modularPriceRule']).toBeNull();
     expect(body['menu']).toEqual([{ categoryId: 'k1', quantity: 1, productIds: ['a', 'b'] }]);
   });

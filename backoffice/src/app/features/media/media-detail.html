@@ -1,0 +1,175 @@
+@if (failed()) {
+  <fc-error-state
+    [title]="'MEDIA.DETAIL.LOAD_ERROR' | t"
+    [message]="loadErrorMessage()"
+    [requestId]="loadError()?.requestId ?? null"
+    (retry)="reload()"
+  />
+  <p>
+    <a fc-button variant="secondary" [routerLink]="listRoute()">{{ 'MEDIA.DETAIL.BACK' | t }}</a>
+  </p>
+} @else if (loading() && image() === null) {
+  <p role="status">{{ 'COMMON.LOADING' | t }}</p>
+} @else if (image(); as current) {
+  <fc-page-header [heading]="current.name">
+    @if (current.trashed) {
+      <fc-status-badge tone="warning">{{ trashedOn() }}</fc-status-badge>
+    }
+    <ng-container fcPageActions>
+      <a fc-button variant="secondary" [routerLink]="listRoute()">{{ 'MEDIA.DETAIL.BACK' | t }}</a>
+      @if (canManage() && !current.trashed) {
+        <button fc-button variant="secondary" [loading]="busy()" (click)="trash()">
+          {{ 'MEDIA.TRASH' | t }}
+        </button>
+      }
+      @if (canManage() && current.trashed && !deleting()) {
+        <button fc-button variant="secondary" [loading]="busy()" (click)="restore()">
+          {{ 'MEDIA.DETAIL.RESTORE' | t }}
+        </button>
+      }
+      @if (canDelete()) {
+        <button fc-button variant="danger" [disabled]="busy()" (click)="deleteOpen.set(true)">
+          {{ 'TRASH.DELETE.ACTION' | t }}
+        </button>
+      }
+    </ng-container>
+  </fc-page-header>
+  <fc-record-group [groupId]="groupId()" />
+
+  @if (failure(); as message) {
+    <fc-form-error [message]="message" />
+    @if (stale() || deleting()) {
+      <p>
+        <button fc-button variant="secondary" (click)="reload()">
+          {{ 'MEDIA.DETAIL.RELOAD' | t }}
+        </button>
+      </p>
+    }
+  }
+
+  @if (uses().length > 0) {
+    <section class="uses" aria-labelledby="media-uses-heading">
+      <h2 id="media-uses-heading">{{ 'MEDIA.DETAIL.USES_TITLE' | t }}</h2>
+      <p>{{ 'MEDIA.DETAIL.USES_MESSAGE' | t }}</p>
+      <ul>
+        @for (use of uses(); track use.key) {
+          <li>
+            <span class="kind">{{ use.kind }}</span>
+            @if (use.route; as route) {
+              <a [routerLink]="route">{{ use.label }}</a>
+            } @else {
+              {{ use.label }}
+            }
+          </li>
+        }
+      </ul>
+    </section>
+  }
+
+  <div class="layout">
+    <section class="preview glass-panel" aria-labelledby="media-preview-heading">
+      <h2 id="media-preview-heading">{{ 'MEDIA.DETAIL.PREVIEW' | t }}</h2>
+      @if (previewUrl(); as url) {
+        <img [src]="url" [alt]="current.alt ?? ''" />
+      } @else {
+        <p class="note">{{ 'COMPANIES.MEDIA.NO_PREVIEW' | t }}</p>
+      }
+      <dl class="facts">
+        <div>
+          <dt>{{ 'MEDIA.DETAIL.TYPE' | t }}</dt>
+          <dd>{{ current.mimetype }}</dd>
+        </div>
+        <div>
+          <dt>{{ 'MEDIA.DETAIL.EXTENSION' | t }}</dt>
+          <dd>{{ current.extension }}</dd>
+        </div>
+        <div>
+          <dt>{{ 'MEDIA.DETAIL.CREATED' | t }}</dt>
+          <dd>{{ createdOn() }}</dd>
+        </div>
+        <div>
+          <dt>{{ 'MEDIA.DETAIL.COMPANY' | t }}</dt>
+          <dd>{{ owner() }}</dd>
+        </div>
+      </dl>
+    </section>
+
+    <form
+      id="media-form"
+      class="editor"
+      novalidate
+      (submit)="onSubmit($event)"
+      (input)="outcome.clear()"
+      (change)="outcome.clear()"
+    >
+      @if (readOnlyReason(); as reason) {
+        <p class="note" role="note">{{ reason | t }}</p>
+      }
+      <p class="note">{{ 'MEDIA.DETAIL.COPIES_NOTE' | t }}</p>
+      <fieldset>
+        <legend>{{ 'COMMON.MAIN_DATA' | t }}</legend>
+        <fc-text-field
+          [formField]="imageForm.name"
+          autocomplete="off"
+          [label]="'MEDIA.DETAIL.NAME' | t"
+          [error]="error(imageForm.name)"
+          (blurred)="imageForm.name().markAsTouched()"
+        />
+        <fc-text-field
+          [formField]="imageForm.title"
+          autocomplete="off"
+          [label]="'MEDIA.DETAIL.TITLE_FIELD' | t"
+          [hint]="'MEDIA.DETAIL.TITLE_HINT' | t"
+          [error]="error(imageForm.title)"
+          (blurred)="imageForm.title().markAsTouched()"
+        />
+        <fc-text-field
+          [formField]="imageForm.alt"
+          autocomplete="off"
+          [label]="'MEDIA.DETAIL.ALT' | t"
+          [hint]="'MEDIA.DETAIL.ALT_HINT' | t"
+          [error]="error(imageForm.alt)"
+          (blurred)="imageForm.alt().markAsTouched()"
+        />
+        @if (canAssign()) {
+          <fc-select
+            [formField]="imageForm.companyId"
+            [label]="'MEDIA.DETAIL.COMPANY' | t"
+            [hint]="'MEDIA.DETAIL.COMPANY_HINT' | t"
+            [placeholder]="'COMPANIES.MEDIA.SHARED' | t"
+            [options]="companyOptions()"
+            [error]="error(imageForm.companyId)"
+            (blurred)="imageForm.companyId().markAsTouched()"
+          />
+        }
+      </fieldset>
+    </form>
+  </div>
+
+  @if (canEdit()) {
+    <fc-action-bar [message]="outcome.message()" [messageKind]="outcome.kind()">
+      <button
+        fc-button
+        type="submit"
+        form="media-form"
+        [loading]="submitting()"
+        [disabled]="!hasChanges()"
+      >
+        {{ 'COMMON.SAVE' | t }}
+      </button>
+    </fc-action-bar>
+  } @else {
+    <fc-action-bar [message]="outcome.message()" [messageKind]="outcome.kind()" />
+  }
+
+  <fc-confirm-dialog
+    [heading]="'TRASH.DELETE.TITLE' | t"
+    [message]="'MEDIA.DETAIL.DELETE_MESSAGE' | t: { name: current.name }"
+    [confirmLabel]="'TRASH.DELETE.ACTION' | t"
+    [danger]="true"
+    [busy]="busy()"
+    [open]="deleteOpen()"
+    (openChange)="deleteOpen.set($event)"
+    (confirmed)="remove()"
+  />
+}

@@ -1,0 +1,61 @@
+@if (visible()) {
+  <fc-widget-card
+    span="full"
+    [headingLevel]="2"
+    [title]="'HOME.ACTIVATIONS.TITLE' | t"
+    [state]="state()"
+    [skeletonLines]="6"
+    [emptyTitle]="'HOME.ACTIVATIONS.EMPTY' | t"
+    [emptyMessage]="'HOME.ACTIVATIONS.EMPTY_MESSAGE' | t"
+    [errorMessage]="error().message"
+    [requestId]="error().requestId"
+    (retry)="resource.reload()"
+  >
+    <fc-quick-help cardInfo entryId="home-activations-overview" />
+
+    @if (state() === 'ready') {
+    <div class="content">
+      <p class="intro">
+        {{ (isDealer() ? 'HOME.ACTIVATIONS.INTRO_DEALER' : 'HOME.ACTIVATIONS.INTRO') | t }}
+        <span class="generated">{{ 'HOME.ACTIVATIONS.GENERATED' | t: { date: generated() } }}</span>
+      </p>
+
+      <div class="periods">
+        <fc-home-period-card
+          [title]="'HOME.ACTIVATIONS.CURRENT_MONTH' | t"
+          [subtitle]="periods().month"
+          [figure]="overview().month.current"
+          [reference]="overview().month.previousToDate"
+          [referenceName]="periods().monthReference"
+        />
+        <fc-home-period-card
+          [title]="'HOME.ACTIVATIONS.LAST_MONTH' | t"
+          [subtitle]="periods().previousMonth"
+          [figure]="overview().month.previous"
+        />
+        <fc-home-period-card
+          [title]="'HOME.ACTIVATIONS.CURRENT_YEAR' | t"
+          [subtitle]="periods().year"
+          [figure]="overview().year.current"
+          [reference]="overview().year.previousToDate"
+          [referenceName]="periods().yearReference"
+        />
+      </div>
+
+      <fc-home-activation-charts [overview]="overview()" />
+
+      <section aria-labelledby="home-latest-title">
+        <h3 id="home-latest-title">{{ 'HOME.ACTIVATIONS.LATEST' | t }}</h3>
+        @if (overview().latest.length === 0) {
+          <p class="none">{{ 'HOME.ACTIVATIONS.LATEST_NONE' | t }}</p>
+        } @else {
+          <fc-home-latest-activations [activations]="overview().latest" [showDealer]="!isDealer()" />
+        }
+        <p>
+          <a routerLink="/activations/stats">{{ 'HOME.ACTIVATIONS.ALL_STATS' | t }}</a>
+        </p>
+      </section>
+    </div>
+    }
+  </fc-widget-card>
+}

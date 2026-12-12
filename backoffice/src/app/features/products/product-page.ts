@@ -341,6 +341,10 @@ export class ProductPage {
   });
   protected readonly item = computed(() => this.saved()?.item ?? null);
   protected readonly warnings = computed(() => this.item()?.warnings ?? []);
+  /** The saved product has a price with tax: its price tag can be printed. */
+  protected readonly hasLabelPrices = computed(
+    () => this.item()?.prices.some((price) => price.gross !== null) ?? false,
+  );
   protected readonly loadingItem = computed(() => !this.isNew() && this.loaded.isLoading());
   protected readonly failed = computed(() => this.loaded.error() !== undefined);
   protected readonly loadError = computed(() => apiErrorOf(this.loaded.error()));

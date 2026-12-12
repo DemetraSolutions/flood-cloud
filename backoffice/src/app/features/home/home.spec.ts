@@ -57,6 +57,42 @@ describe('Home', () => {
     expect(root.textContent).not.toContain('RELEASES');
   });
 
+  describe('boxes', () => {
+    it('shows the boxes in order, each one only to who can read what it shows', async () => {
+      TestBed.configureTestingModule({ providers: [...provideApiTesting(), provideRouter([])] });
+      vi.spyOn(TestBed.inject(I18nService), 't').mockImplementation((key) => key);
+      signIn({
+        role: 'PSA',
+        groupId: null,
+        group: null,
+        permissions: ['groups:read', 'activations:read', 'activityLog:read'],
+      });
+      const fixture = TestBed.createComponent(Home);
+      fixture.detectChanges();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      fixture.detectChanges();
+      const order = [...(fixture.nativeElement as HTMLElement).children].map((el) =>
+        el.tagName.toLowerCase(),
+      );
+      expect(order).toEqual([
+        'h1',
+        'p',
+        'fc-home-counters',
+        'fc-home-activations',
+        'fc-home-recent-activity',
+        'fc-latest-release',
+      ]);
+      const urls = backend()
+        .match(() => true)
+        .map((request) => request.request.url.replace(/\?.*$/, ''));
+      expect(urls.sort()).toEqual([
+        'https://api.test/v1/activations/overview',
+        'https://api.test/v1/activity-log',
+        'https://api.test/v1/home/counters',
+      ]);
+    });
+  });
+
   describe('statistics dashboard', () => {
     async function open(url: string, role: Role, permissions: string[], groupId?: string | null) {
       TestBed.configureTestingModule({

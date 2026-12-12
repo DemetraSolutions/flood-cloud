@@ -39,6 +39,19 @@ export function numberText(value: number | null): string {
   return value === null ? '' : String(value);
 }
 
+/**
+ * Name of a copy: the name and the suffix ("(copia)"), with the name cut so that the result keeps
+ * within the length the server accepts.
+ *
+ * @param name Name of the original.
+ * @param suffix Text that marks the copy.
+ * @param max Longest name the server accepts.
+ */
+export function copyName(name: string, suffix: string, max = 200): string {
+  const room = max - suffix.length - 1;
+  return `${name.length > room ? name.slice(0, room) : name} ${suffix}`;
+}
+
 /** Trimmed text, or `null` when blank. */
 export function textOrNull(value: string): string | null {
   return value.trim() === '' ? null : value.trim();

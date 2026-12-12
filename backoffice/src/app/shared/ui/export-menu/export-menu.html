@@ -1,0 +1,23 @@
+<button
+  #trigger
+  fc-button
+  variant="secondary"
+  aria-haspopup="true"
+  [attr.aria-controls]="panelId"
+  [attr.aria-expanded]="open()"
+  [loading]="busy()"
+  [disabled]="disabled()"
+  (click)="toggle()"
+>
+  {{ 'SHARED.EXPORT.LABEL' | t }}
+</button>
+@if (open()) {
+  <ul class="entries" [id]="panelId" [attr.aria-label]="'SHARED.EXPORT.MENU' | t">
+    @for (choice of choices(); track choice.id) {
+      <li>
+        <button type="button" (click)="run(choice)">{{ choice.label | t }}</button>
+      </li>
+    }
+  </ul>
+}
+<span class="visually-hidden" role="status">{{ status() }}</span>

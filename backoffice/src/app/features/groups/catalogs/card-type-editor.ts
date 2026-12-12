@@ -31,7 +31,7 @@ import {
   PrepaidType,
 } from './catalog.types';
 import { editorErrors } from './catalog-errors';
-import { numberIssue, numberOrNull, numberText, sameList } from './catalog-fields';
+import { copyName, numberIssue, numberOrNull, numberText, sameList } from './catalog-fields';
 import { CatalogsApi } from './catalogs-api';
 import { PlacePerimeter } from './place-perimeter';
 import { placesLoader, selectionNames, staticLoader } from './reference-loaders';
@@ -92,6 +92,8 @@ export class CardTypeEditor {
   readonly groupId = input.required<string>();
   /** The card type being changed; `null` to create one. */
   readonly item = input<CardType | null>(null);
+  /** The card type a new one copies: the form opens pre-filled (only when `item` is `null`). */
+  readonly copyOf = input<CardType | null>(null);
   /** Error of the last save. */
   readonly error = input<ApiError | null>(null);
   /** A save is in progress. */
@@ -104,9 +106,13 @@ export class CardTypeEditor {
   readonly cancelled = output<void>();
 
   protected readonly model = linkedSignal(() => {
-    const item = this.item();
+    const copy = this.copyOf();
+    const item = this.item() ?? copy;
     return {
-      name: item?.name ?? '',
+      name:
+        copy !== null && this.item() === null
+          ? copyName(copy.name, this.i18n.t('CATALOG.COPY_SUFFIX'))
+          : (item?.name ?? ''),
       enabled: item?.enabled ?? true,
       discountPercentage: item === null ? '0' : numberText(item.discountPercentage),
       priceListId: item?.priceListId ?? '',
@@ -154,7 +160,7 @@ export class CardTypeEditor {
 
   protected readonly priceListOptions = computed<SelectOption[]>(() => {
     const lists = this.priceLists.hasValue() ? this.priceLists.value().data : [];
-    const stored = this.item()?.priceListId;
+    const stored = (this.item() ?? this.copyOf())?.priceListId;
     const options = lists.map((list) => ({ value: list.id, label: list.name }));
     // A price list that is not in the group any more is kept visible, so it can be replaced.
     return stored && !lists.some((list) => list.id === stored)
@@ -166,7 +172,7 @@ export class CardTypeEditor {
       value,
       label: this.i18n.t(`CATALOG.CARD_TYPES.PREPAID.${value.toUpperCase()}`),
     }));
-    return this.item()?.prepaid.type == null
+    return (this.item() ?? this.copyOf())?.prepaid.type == null
       ? [{ value: '', label: this.i18n.t('CATALOG.CARD_TYPES.PREPAID.NONE') }, ...options]
       : options;
   });
@@ -184,7 +190,7 @@ export class CardTypeEditor {
   );
   protected readonly placeLoader = computed(() => placesLoader(this.reference, this.groupId()));
   protected readonly placeLabels = selectionNames(
-    () => this.item()?.placeIds ?? [],
+    () => (this.item() ?? this.copyOf())?.placeIds ?? [],
     (ids) => this.reference.placeNames(this.groupId(), ids),
   );
 

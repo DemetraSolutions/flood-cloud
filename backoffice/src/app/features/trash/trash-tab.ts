@@ -39,6 +39,7 @@ import {
   summarize,
   TrashedContact,
   TrashedGroup,
+  TrashedImage,
   TrashedPlace,
   TrashedProduct,
   TrashedUser,
@@ -52,6 +53,7 @@ import {
   TrashSummary,
 } from './trash.types';
 import { createListNavigation } from '../../shared/util/list-navigation';
+import { createCompanyChoices } from '../media/media-companies';
 
 /** Page sizes offered by the tabs (a page never exceeds the 100 ids of a bulk call). */
 export const TRASH_PAGE_SIZES = [10, 25, 50, 100] as const;
@@ -65,6 +67,7 @@ const SORT: Readonly<Record<TrashKind, string>> = {
   users: 'username',
   products: 'name',
   contacts: 'displayName',
+  images: 'name',
   groups: 'name',
 };
 /** Column that names the row, links to its detail and is its row header. */
@@ -74,9 +77,12 @@ const NAME_COLUMN: Readonly<Record<TrashKind, string>> = {
   users: 'username',
   products: 'name',
   contacts: 'displayName',
+  images: 'name',
   groups: 'name',
 };
 
+/** Path of the list of a group kind, below `/v1/groups/{groupId}` (the images live in the media library). */
+const GROUP_PATH: Readonly<Partial<Record<TrashKind, string>>> = { images: 'media/images' };
 
 /**
  * One tab of the trash page: the trashed items of a kind in a table with search and cursor
@@ -159,7 +165,7 @@ export class TrashTab {
           ? '/v1/groups'
           : this.all()
             ? `/v1/${kind}`
-            : `/v1/groups/${encodeURIComponent(own as string)}/${kind}`,
+            : `/v1/groups/${encodeURIComponent(own as string)}/${GROUP_PATH[kind] ?? kind}`,
       params,
     };
   });
@@ -179,6 +185,12 @@ export class TrashTab {
     this.kind() === 'groups' && this.session.can('dealers:read')
       ? { url: '/v1/dealers', params: { limit: DEALERS_LIMIT, sort: 'businessName' } }
       : undefined,
+  );
+
+  /** Companies of the group, to name the owner of an image. */
+  private readonly imageCompanies = createCompanyChoices(
+    () => this.groupId(),
+    () => this.kind() === 'images',
   );
 
   protected readonly rows = computed(() => (this.items.hasValue() ? this.items.value().data : []));
@@ -307,6 +319,19 @@ export class TrashTab {
           },
           since,
         ];
+      case 'images':
+        return [
+          select,
+          { key: 'thumb', header: text('PREVIEW'), narrow: true },
+          { key: 'name', header: text('NAME') },
+          {
+            key: 'company',
+            header: text('OWNER'),
+            hideNarrow: true,
+            cell: (row) => this.imageOwner(row as TrashedImage),
+          },
+          since,
+        ];
       case 'groups':
         return [
           select,
@@ -340,10 +365,12 @@ export class TrashTab {
     () => this.selectable().length > 0 && this.selectedRows().length === this.selectable().length,
   );
 
-  protected readonly canRestore = computed(() => this.session.can(RESTORE_PERMISSION[this.kind()]));
+  protected readonly canRestore = computed(() =>
+    RESTORE_PERMISSION[this.kind()].some((permission) => this.session.can(permission)),
+  );
   protected readonly canDelete = computed(() => {
     const kind = this.kind();
-    return kind !== 'groups' && this.session.can(DELETE_PERMISSION[kind]);
+    return kind !== 'groups' && DELETE_PERMISSION[kind].some((permission) => this.session.can(permission));
   });
   /** "Svuota cestino" is per group: in the cross-group trash it needs a group filter. */
   protected readonly emptyGroup = computed(() => this.groupId() ?? this.groupFilter());
@@ -408,6 +435,10 @@ export class TrashTab {
   }
 
   protected isSelectable(row: TrashRow): boolean {
+    // The images the user does not manage (the shared ones, for company and store administrators) cannot be restored.
+    if (this.kind() === 'images' && !(row as TrashedImage).editable) {
+      return false;
+    }
     return (
       !this.all() ||
       this.kind() === 'groups' ||
@@ -568,6 +599,14 @@ export class TrashTab {
 
   private date(value: string | null): string {
     return !value ? '—' : formatDate(value, this.i18n.locale());
+  }
+
+  /** Name of the company an image belongs to, or the note that it is shared by the whole group. */
+  private imageOwner(image: TrashedImage): string {
+    if (image.companyId === null) {
+      return this.i18n.t('MEDIA.SHARED');
+    }
+    return this.imageCompanies.nameOf(image.companyId) ?? '';
   }
 
   private companyName(row: TrashRow): string {

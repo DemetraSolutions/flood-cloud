@@ -415,9 +415,21 @@ const ROLE_NOT_ENFORCED_BY_ROUTE: ReadonlySet<string> = new Set([
   'companies',
   'places',
   'activations',
+  'activations-stats',
   'error-documents',
   'activations-invoices',
   'activations-detail',
+]);
+
+/**
+ * The boxes of the Home: the page is open to every signed-in user and each box checks what the
+ * user may read (permission and role, the server decides what it returns), so the route has no
+ * guard that could refuse the entry.
+ */
+const ENFORCED_BY_THE_PAGE: ReadonlySet<string> = new Set([
+  'home-counters',
+  'home-activations-overview',
+  'home-recent-activity',
 ]);
 
 interface Form {
@@ -503,7 +515,7 @@ describe('search entries: coherence with the route guards', () => {
   it('the guards refuse every entry when one of the conditions of its route is missing', async () => {
     const failures: string[] = [];
     const lenient: string[] = [];
-    for (const entry of SEARCH_ENTRIES) {
+    for (const entry of SEARCH_ENTRIES.filter((e) => !ENFORCED_BY_THE_PAGE.has(e.id))) {
       for (const form of formsOf(entry)) {
         // What the route checks: the conditions of the page the entry opens (without a working
         // group, the ones that page has without it).
@@ -615,6 +627,8 @@ const NOT_INDEXED: Readonly<Record<string, string>> = {
   '/feature-disabled': 'error page',
   '/error': 'error page',
   '/oauth/consent': 'consent screen of an external app',
+  '/groups/:groupId/print/product-code':
+    'print opened by the barcode rows of a product, with the code in the query (products-print-barcode)',
 };
 
 const normalize = (path: string): string => path.replace(GROUP_ID, ':groupId');
@@ -679,6 +693,22 @@ describe('search entries: the stand-ins of the manual', () => {
     expect(visibleTo('dealers')).toEqual(['PSA']);
   });
 
+  it('shows the fLite accounts to the platform administrator and the dealers only, and the creation with the write permission', () => {
+    expect(visibleTo('flite')).toEqual(['PSA', 'D']);
+    const creation = SEARCH_ENTRIES.find((candidate) => candidate.id === 'flite-new')!;
+    const sees = (role: Role, permissions: string[]) =>
+      isAllowed(creation, {
+        can: (permission) => permissions.includes(permission),
+        hasFeature: () => true,
+        role,
+        hasGroup: false,
+      });
+    expect(sees('PSA', ['flite:read', 'flite:write'])).toBe(true);
+    expect(sees('D', ['flite:read', 'flite:write'])).toBe(true);
+    expect(sees('D', ['flite:read'])).toBe(false);
+    expect(sees('SA', ['flite:read', 'flite:write'])).toBe(false);
+  });
+
   it('shows `groups` to the platform administrator and the dealers only', () => {
     expect(visibleTo('groups')).toEqual(['PSA', 'D']);
   });
@@ -713,6 +743,8 @@ describe('search entries: the conditions of the manual only', () => {
 
   it('are the write conditions of the pages the manual explains', () => {
     expect(manualOnly.map((entry) => entry.id)).toEqual([
+      'media-write',
+      'media-delete',
       'documents-write',
       'receipts-write',
       'companies-update',
@@ -730,6 +762,8 @@ describe('search entries: the conditions of the manual only', () => {
       'trash-delete-products',
       'trash-restore-contacts',
       'trash-delete-contacts',
+      'trash-restore-images',
+      'trash-delete-images',
     ]);
   });
 
@@ -769,20 +803,20 @@ describe('search entries: the conditions of the manual only', () => {
   it('give the restore and the deletion of a kind of the trash with the permission of the tab', () => {
     for (const kind of ['companies', 'places', 'users', 'products', 'contacts'] as const) {
       for (const [action, permission] of [
-        ['restore', RESTORE_PERMISSION[kind]],
-        ['delete', DELETE_PERMISSION[kind]],
+        ['restore', RESTORE_PERMISSION[kind][0]],
+        ['delete', DELETE_PERMISSION[kind][0]],
       ] as const) {
         const id = `trash-${action}-${kind}`;
         const held = (list: readonly string[]) => (p: string) => list.includes(p);
-        expect(allowed(id, { can: held([READ_PERMISSION[kind], permission]) }), id).toBe(true);
-        expect(allowed(id, { can: held([READ_PERMISSION[kind]]) }), id).toBe(false);
+        expect(allowed(id, { can: held([READ_PERMISSION[kind][0], permission]) }), id).toBe(true);
+        expect(allowed(id, { can: held([READ_PERMISSION[kind][0]]) }), id).toBe(false);
         // Without a working group, the platform administrator needs the same permission.
         const cross = { role: 'PSA' as const, hasGroup: false };
         const crossGroup = kind !== 'products' && kind !== 'contacts';
-        expect(allowed(id, { ...cross, can: held([READ_PERMISSION[kind], permission]) }), id).toBe(
+        expect(allowed(id, { ...cross, can: held([READ_PERMISSION[kind][0], permission]) }), id).toBe(
           crossGroup,
         );
-        expect(allowed(id, { ...cross, can: held([READ_PERMISSION[kind]]) }), id).toBe(false);
+        expect(allowed(id, { ...cross, can: held([READ_PERMISSION[kind][0]]) }), id).toBe(false);
       }
     }
   });

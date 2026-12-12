@@ -1,7 +1,9 @@
 import type { ObjectId } from 'mongodb';
 import { enumOf, integerString, isoDate, object, objectId, optional, refine, string, transform } from '../../shared/validation/schema.ts';
 import type { Infer, Schema } from '../../shared/validation/schema.ts';
+import { orderedQueryShape } from '../../shared/http/ordered-list.ts';
 import { amountQuery, withPeriodRules } from '../sales/sales.schemas.ts';
+import { DOCUMENTS_LIST } from './documents.list.ts';
 
 /** Largest page of the documents table. */
 export const DOCUMENTS_MAX_LIMIT = 100;
@@ -76,11 +78,11 @@ const notAllowedForType = (value: Ruled): string[] => Object.entries(ONLY_FOR).f
 /** The rules between the filters: the period of the sales (required without a customer, at most a year) and the filters of a type only. */
 const withRules = <T extends Ruled>(schema: Schema<T, false>): Schema<T, false> => refine(withPeriodRules(schema), notAllowedForType, 'notAllowed');
 
-/** Query of `GET /v1/groups/{groupId}/documents`: the type, the filters and the cursor pagination. Unknown parameters are refused. */
+/** Query of `GET /v1/groups/{groupId}/documents`: the type, the filters, the `sort` (`date`, `number`, `total`, each with `-` for descending; default `-date`) and the cursor pagination. Unknown parameters are refused. */
 export const documentsQuery = withRules(
   object({
     limit: optional(integerString({ min: 1, max: DOCUMENTS_MAX_LIMIT })),
-    cursor: optional(string({ min: 1, max: 100, normalize: false })),
+    ...orderedQueryShape(DOCUMENTS_LIST),
     ...filters,
   }),
 );

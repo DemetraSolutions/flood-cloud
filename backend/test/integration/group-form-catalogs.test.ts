@@ -73,7 +73,7 @@ describe('/price-lists', () => {
     const reply = await t.as.call(t.group(0).sa, 'POST', t.path(0, '/price-lists'), { name: '  Asporto ', enabled: false });
     assert.equal(reply.status, 201, JSON.stringify(reply.body));
     const created = reply.body.data;
-    assert.match(created.id, /^[A-Za-z0-9_-]{22}$/);
+    assert.match(created.id, /^[0-9a-f]{32}$/);
     assert.deepEqual([created.name, created.enabled, created.isDefault], ['Asporto', false, false]);
     assert.equal(reply.headers.get('location'), `/v1${t.path(0, `/price-lists/${created.id}`)}`);
     const after = await t.stored(0);

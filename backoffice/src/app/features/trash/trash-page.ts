@@ -15,7 +15,7 @@ const OBJECT_ID = /^[0-9a-f]{24}$/;
  * Trash of a group (`/groups/:groupId/trash`) or, for a PSA or dealer with no working group, of
  * every group in their scope (`/trash`, route data `scope: 'all'`: `groupId` and `dealerId` are
  * then query filters shared by the tabs). A tab for the companies, places and users, one for the
- * products and contacts of the group and, in the cross-group trash only, with `groups:trash`, one
+ * products, contacts and images of the group and, in the cross-group trash only, with `groups:trash`, one
  * for the groups of the platform.
  * A tab is offered only with its read permission. The tab, the search and the pagination live
  * in the URL (changing tab starts from the first page without a search).
@@ -58,13 +58,15 @@ export class TrashPage {
       : undefined;
   });
 
-  // The products and the contacts are managed by group: the cross-group trash has no tab for them;
+  // The products, the contacts and the images are managed by group: the cross-group trash has no tab for them;
   // the deleted groups only make sense across groups: the trash of a group has no tab for them.
   private readonly kinds = computed(() =>
     TRASH_KINDS.filter(
       (kind) =>
-        this.session.can(READ_PERMISSION[kind]) &&
-        (this.isAll() ? kind !== 'products' && kind !== 'contacts' : kind !== 'groups'),
+        READ_PERMISSION[kind].some((permission) => this.session.can(permission)) &&
+        (this.isAll()
+          ? kind !== 'products' && kind !== 'contacts' && kind !== 'images'
+          : kind !== 'groups'),
     ),
   );
   protected readonly tabs = computed<TabItem[]>(() =>

@@ -6,6 +6,7 @@ import type { StockAnomaly, StockLine } from '../stock/stock.resolve.ts';
 import { CREDIT_NOTE_TYPE } from './documents.credit.ts';
 import type { StockTarget } from '../stock/stock.service.ts';
 import { FLOOD_CLOUD_VERSION, MAX_KEPT, listOf, recordOf } from '../sales/sales.document.ts';
+import { withPaymentBlock } from '../sales/sales.invoice.xml.ts';
 import { legacyRecords, legacyTotals } from './documents.legacy.ts';
 import type { PreparedDocument } from './documents.prepare.ts';
 import { WAREHOUSE_RULE_TYPES } from './documents.prepare.ts';
@@ -57,7 +58,7 @@ export const movesStock = (body: DocumentBody, prepared: PreparedDocument): bool
 
 /**
  * The fields of the document the body decides, in the legacy names: the date, the point of sale, the copies of the company and of the customer, the kind of customer, the note, the totals, the lines, the `XML` block and what is of the type (the `status` of a
- * customer order, the unit of load of a supplier order, the warehouse of a type that moves it). The creation and the replacement write exactly these, so a replaced document is the one the creation would have made. Never `number`, `prefixSuffix`, `userId`, `type`
+ * customer order, the unit of load of a supplier order, the warehouse of a type that moves it). The `counterpart` of a document with no customer is `{}` (as the legacy writes it) and the `XML` always has the payment block ({@link withPaymentBlock}), because the legacy reads both with no guard. The creation and the replacement write exactly these, so a replaced document is the one the creation would have made. Never `number`, `prefixSuffix`, `userId`, `type`
  * or `companyId`: those are decided by the caller.
  *
  * @param body The validated body.
@@ -69,12 +70,13 @@ export function documentFields(body: DocumentBody, prepared: PreparedDocument, s
     date: body.date,
     placeId: body.placeId,
     company: prepared.company,
-    counterpart: prepared.counterpart,
+    // A document with no customer keeps an empty object, as the legacy writes it: its lists read `counterpart._id` with no guard.
+    counterpart: prepared.counterpart ?? {},
     customerType: prepared.customerType === null ? null : LEGACY_CUSTOMER_TYPE[prepared.customerType],
     note: body.notes ?? null,
     ...legacyTotals(prepared.calculated.totals),
     records: prepared.mirror === undefined ? legacyRecords(prepared.calculated.lines) : [...prepared.mirror],
-    XML: prepared.xml,
+    XML: withPaymentBlock(prepared.xml),
     ...(body.type === 'customer-order' && status !== undefined ? { status } : {}),
     ...(body.type === 'order' ? { useLoadMeasureUnit: body.useLoadMeasureUnit === true } : {}),
     ...(WAREHOUSE_RULE_TYPES[body.type] === undefined ? {} : { storageId: prepared.warehouse?.storageId ?? null }),
@@ -86,6 +88,16 @@ const FIELD_NAMES: Readonly<Record<string, string>> = Object.freeze({ records: '
 
 /** The stored fields that are the totals: they change together, so they are one name. */
 const TOTAL_FIELDS: readonly string[] = ['totalTaxableWithoutDiscount', 'totalTaxable', 'totalTax', 'totalWithoutDiscount', 'total', 'adjustmentType', 'discountPercentage', 'discountValue'];
+
+/** A stored field as it is compared: the `counterpart` of no customer is `null` or `{}` (the same), and the `XML` of a document written before the payment block was always there is the same as one that has it empty. */
+function comparable(key: string, value: unknown): unknown {
+  const record = recordOf(value);
+  const object = record === value;
+  if (key === 'counterpart') {
+    return object && Object.keys(record).length > 0 ? value : null;
+  }
+  return key === 'XML' ? withPaymentBlock(object ? record : null) : value;
+}
 
 /** Whether two stored values are the same, ignoring the order of the keys (dates and ids by their text). */
 const same = (a: unknown, b: unknown): boolean => canonicalJson(JSON.parse(JSON.stringify(a ?? null))) === canonicalJson(JSON.parse(JSON.stringify(b ?? null)));
@@ -100,7 +112,7 @@ const same = (a: unknown, b: unknown): boolean => canonicalJson(JSON.parse(JSON.
 export function changedFieldsOf(stored: Document, next: Document): string[] {
   const names = new Set<string>();
   for (const key of Object.keys(next)) {
-    if (!same(stored[key], next[key])) {
+    if (!same(comparable(key, stored[key]), comparable(key, next[key]))) {
       names.add(TOTAL_FIELDS.includes(key) ? 'totals' : (FIELD_NAMES[key] ?? key));
     }
   }

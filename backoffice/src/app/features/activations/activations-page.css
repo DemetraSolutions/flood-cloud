@@ -131,3 +131,11 @@ tbody tr:hover {
 [role='tabpanel'] > p {
   margin: 0;
 }
+
+/* "Of which fLite accounts" under an amount. */
+.flite {
+  display: block;
+  color: var(--color-text-muted);
+  font-weight: var(--font-weight-regular);
+  white-space: normal;
+}

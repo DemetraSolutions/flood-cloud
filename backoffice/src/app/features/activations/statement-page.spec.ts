@@ -6,6 +6,7 @@ import { API, backend, errorBody, provideApiTesting, settle } from '../../../tes
 import { signIn } from '../../../testing/session';
 import { AppConfig } from '../../core/config/app-config';
 import { I18nService } from '../../core/i18n/i18n.service';
+import { ToastService } from '../../shared/ui/toast/toast.service';
 import { currentMonth, StatementLine, StatementResponse } from './activations.types';
 import { StatementPage } from './statement-page';
 
@@ -36,6 +37,7 @@ function line(overrides: Partial<StatementLine> = {}): StatementLine {
     flags: ['unpricedPlan', 'expired'],
     projection12Cents: 54000,
     devices: { desks: 3, kiosks: 1, handhelds: 2 },
+    product: 'cloud',
     ...overrides,
   };
 }
@@ -252,6 +254,107 @@ describe('StatementPage', () => {
       expect(text('.prices')).toContain('ACTIVATIONS.STATEMENT.PRICES');
     });
 
+    it('lists the fLite accounts in their own table, with their flags and the share in the totals', async () => {
+      const { root, flush } = await render();
+      const account = (id: string, overrides: Partial<StatementLine> = {}) =>
+        line({
+          groupId: id,
+          companyId: id,
+          placeId: id,
+          groupName: `${id}@example.com`,
+          companyName: 'Azienda fLite',
+          placeName: 'Negozio fLite',
+          plan: null,
+          items: [{ key: 'fliteAccount', quantity: 1, unitCents: 1000, amountCents: 1000 }],
+          monthlyCents: 1000,
+          months: 7,
+          amountCents: 7000,
+          projection12Cents: 12000,
+          devices: undefined,
+          flags: ['fliteDisabled', 'fliteExpired'],
+          product: 'flite',
+          fliteAccount: { id, email: `${id}@example.com` },
+          ...overrides,
+        });
+      await flush(
+        statement([line(), account('a1'), account('a2', { flags: [] })], null, {
+          totals: {
+            places: 3,
+            amountCents: 45500,
+            projection12Cents: 78000,
+            flite: { accounts: 2, monthlyCents: 2000, amountCents: 14000 },
+          },
+        }),
+      );
+      expect([...root.querySelectorAll('h2')].map((h) => h.textContent?.trim())).toEqual([
+        'Gruppo Alfa',
+        'ACTIVATIONS.FLITE.SECTION',
+      ]);
+      const rows = [...root.querySelectorAll('.group:last-of-type .scroll > table > tbody > tr')];
+      expect(rows).toHaveLength(2);
+      const cells = [...rows[0].querySelectorAll(':scope > th, :scope > td')].map((c) =>
+        c.textContent?.trim().replace(NBSP, ' '),
+      );
+      expect(cells[0]).toBe('a1@example.com');
+      expect(cells[1]).toBe('Azienda fLite');
+      expect(cells[2]).toBe('Negozio fLite');
+      expect(cells.slice(5, 8)).toEqual(['7', '70,00 €', '120,00 €']);
+      expect(rows[0].querySelector('fc-fee-items tbody')?.textContent).toContain(
+        'PRICE_SERVICE.FLITE_ACCOUNT',
+      );
+      expect(
+        [...rows[0].querySelectorAll('fc-status-badge')].map((b) => [
+          b.textContent?.trim(),
+          b.getAttribute('data-tone'),
+        ]),
+      ).toEqual([
+        ['ACTIVATIONS.FLAG.FLITE_DISABLED', 'warning'],
+        ['ACTIVATIONS.FLAG.FLITE_EXPIRED', 'warning'],
+      ]);
+      expect(root.querySelector('.totals')?.textContent?.replace(NBSP, ' ')).toContain(
+        'ACTIVATIONS.FLITE.TOTAL',
+      );
+      expect(root.querySelector('.totals')?.textContent?.replace(NBSP, ' ')).toContain(
+        'ACTIVATIONS.FLITE.VALUE {"count":2,"amount":"140,00 €"}',
+      );
+    });
+
+    it('shows no fLite table and no fLite share when there are no accounts', async () => {
+      const { root, flush } = await render();
+      await flush(
+        statement([line()], null, {
+          totals: {
+            places: 1,
+            amountCents: 31500,
+            flite: { accounts: 0, monthlyCents: 0, amountCents: 0 },
+          },
+        }),
+      );
+      expect(root.querySelectorAll('h2')).toHaveLength(1);
+      expect(root.querySelector('.totals')?.textContent).not.toContain('FLITE');
+    });
+
+    it('shows the instalment of the fLite accounts in the renewals', async () => {
+      const { root, flush } = await render(`/activations/${DEALER}?month=2026-06&section=renewals`);
+      await flush(
+        statement([line({ product: 'flite', plan: null, groupName: 'a@x.it' })], null, {
+          totals: {
+            places: 1,
+            amountCents: 1000,
+            flite: { accounts: 1, annualCents: 12000, instalmentCents: 1000 },
+          },
+        }),
+      );
+      expect(root.querySelector('.totals')?.textContent?.replace(NBSP, ' ')).toContain(
+        'ACTIVATIONS.FLITE.VALUE {"count":1,"amount":"10,00 €"}',
+      );
+      const head = [...root.querySelectorAll('.group:last-of-type thead th')].map((h) =>
+        h.textContent?.trim(),
+      );
+      expect(head).not.toContain('ACTIVATIONS.COLUMN.MONTHS');
+      expect(head).not.toContain('ACTIVATIONS.COLUMN.PROJECTION');
+    });
+
     it('lists the prices applied, plans first', async () => {
       const { root, flush } = await render();
       await flush();
@@ -363,7 +466,7 @@ describe('StatementPage', () => {
     });
   });
 
-  describe('CSV download', () => {
+  describe('export', () => {
     let created: Blob[];
     let revoked: string[];
     let clicked: HTMLAnchorElement[];
@@ -386,75 +489,89 @@ describe('StatementPage', () => {
       });
     });
 
+    /** Opens the menu and chooses a format. */
+    async function exportAs(
+      ctx: { button: (text: string) => HTMLButtonElement; view: () => Promise<void> },
+      format: 'CSV' | 'XLSX',
+    ) {
+      ctx.button('SHARED.EXPORT.LABEL').click();
+      await ctx.view();
+      ctx.button(`SHARED.EXPORT.${format}`).click();
+      await ctx.view();
+    }
+    const toasts = () => TestBed.inject(ToastService).toasts().map((toast) => toast.message);
+
     it('downloads the lines of the tab, whatever the page', async () => {
-      const { flush, button, view, root } = await render(
+      const ctx = await render(
         `/activations/${DEALER}?month=2026-06&section=renewals&cursor=c1&limit=25`,
       );
-      await flush();
-      button('ACTIVATIONS.DOWNLOAD').click();
-      await view();
+      await ctx.flush();
+      await exportAs(ctx, 'CSV');
       const req = backend().expectOne((r) => r.url === CSV);
       expect(req.request.responseType).toBe('blob');
       expect(req.request.params.keys().sort()).toEqual(['month', 'section']);
       expect(req.request.params.get('section')).toBe('renewals');
-      expect(root.querySelector('.download-status')?.textContent?.trim()).toBe(
-        'ACTIVATIONS.DOWNLOADING',
-      );
+      expect(ctx.root.querySelector('[role="status"]')?.textContent?.trim()).toBe('SHARED.EXPORT.WORKING');
       req.flush(new Blob(['a;b']));
-      await view();
+      await ctx.view();
       expect(created).toHaveLength(1);
       expect(clicked[0].download).toBe(`activations_${DEALER}_2026-06_renewals.csv`);
       await new Promise((resolve) => setTimeout(resolve, 0));
       expect(revoked).toEqual(['blob:test']);
-      expect(root.querySelector('.download-status')?.textContent?.trim()).toBe('');
+    });
+
+    it('downloads the Excel of the same lines, with the name of the server', async () => {
+      const ctx = await render(`/activations/${DEALER}?month=2026-06&section=renewals`);
+      await ctx.flush();
+      await exportAs(ctx, 'XLSX');
+      const req = backend().expectOne((r) => r.url === `${STATEMENT}.xlsx`);
+      expect(req.request.params.keys().sort()).toEqual(['month', 'section']);
+      req.flush(new Blob(['x']), { headers: { 'Content-Disposition': 'attachment; filename="attivazioni_2026-06_renewals_x.xlsx"' } });
+      await ctx.view();
+      expect(clicked[0].download).toBe('attivazioni_2026-06_renewals_x.xlsx');
     });
 
     it.each([
-      [413, 'PAYLOAD_TOO_LARGE', 'ACTIVATIONS.DOWNLOAD_ERROR.TOO_LARGE'],
-      [429, 'RATE_LIMITED', 'ACTIVATIONS.DOWNLOAD_ERROR.TOO_MANY'],
-      [500, 'INTERNAL_ERROR', 'ACTIVATIONS.DOWNLOAD_ERROR.GENERIC'],
+      [413, 'PAYLOAD_TOO_LARGE', 'SHARED.EXPORT.TOO_MANY_ROWS'],
+      [409, 'CONFLICT', 'SHARED.EXPORT.TOO_MANY_ROWS'],
+      [429, 'RATE_LIMITED', 'SHARED.EXPORT.IN_PROGRESS'],
+      [500, 'INTERNAL_ERROR', 'ERRORS.API.INTERNAL_ERROR'],
     ])('maps a %i failure to its message', async (status, code, key) => {
-      const { flush, button, view, root } = await render();
-      await flush();
-      button('ACTIVATIONS.DOWNLOAD').click();
-      await view();
+      const ctx = await render();
+      await ctx.flush();
+      await exportAs(ctx, 'CSV');
       backend()
         .expectOne((r) => r.url === CSV)
         .flush(new Blob([JSON.stringify(errorBody(code))]), { status, statusText: code });
-      await view();
-      expect(root.querySelector('.download-status')?.textContent?.trim()).toBe(key);
+      await ctx.view();
+      expect(toasts()).toEqual([key]);
       expect(created).toHaveLength(0);
     });
 
     it('reports a failure to save as generic', async () => {
-      const { flush, button, view, root } = await render();
-      await flush();
+      const ctx = await render();
+      await ctx.flush();
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
       vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {
         throw new Error('blocked');
       });
-      button('ACTIVATIONS.DOWNLOAD').click();
-      await view();
+      await exportAs(ctx, 'CSV');
       backend()
         .expectOne((r) => r.url === CSV)
         .flush(new Blob(['x']));
-      await view();
-      expect(root.querySelector('.download-status')?.textContent?.trim()).toBe(
-        'ACTIVATIONS.DOWNLOAD_ERROR.GENERIC',
-      );
+      await ctx.view();
+      expect(toasts()).toEqual(['ERRORS.GENERIC.MESSAGE']);
     });
 
-    it('reports a network failure as generic', async () => {
-      const { flush, button, view, root } = await render();
-      await flush();
-      button('ACTIVATIONS.DOWNLOAD').click();
-      await view();
+    it('reports a network failure', async () => {
+      const ctx = await render();
+      await ctx.flush();
+      await exportAs(ctx, 'CSV');
       backend()
         .expectOne((r) => r.url === CSV)
         .error(new ProgressEvent('error'));
-      await view();
-      expect(root.querySelector('.download-status')?.textContent?.trim()).toBe(
-        'ACTIVATIONS.DOWNLOAD_ERROR.GENERIC',
-      );
+      await ctx.view();
+      expect(toasts()).toEqual(['ERRORS.API.NETWORK_ERROR']);
     });
   });
 });

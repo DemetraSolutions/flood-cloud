@@ -3,7 +3,7 @@ id: tipi-di-carta
 title: Tipi di carta
 order: 54
 parent: carte-fedelta
-entries: [card-types, card-types-new]
+entries: [card-types, card-types-new, card-types-duplicate]
 ---
 
 Un **tipo di carta** è il "modello" a cui appartengono le carte fedeltà: decide lo sconto, il listino, se la carta è prepagata, se raccoglie punti e in quali punti vendita vale. Ogni carta ha un tipo. Trovi i tipi nel menu **Fidelity**, alla voce **Tipi di carta**.
@@ -41,6 +41,11 @@ Puoi creare al massimo 50 tipi di carta. Al limite compare *Raggiunto il numero 
 3. Premi **Salva**. Compare *Modifiche salvate*.
 
 Le modifiche valgono per tutte le carte di quel tipo. Se una riga ha solo **Visualizza**, il tipo vale per punti vendita fuori dal tuo perimetro o per tutto il gruppo: puoi leggerlo, ma non modificarlo né eliminarlo. Se devi scegliere i punti vendita, ne serve almeno uno tra quelli del tuo perimetro.
+
+## Duplicare un tipo di carta
+<!-- entries: card-types-duplicate -->
+
+Dal menu **Azioni** della riga premi **Duplica**: si apre la finestra di creazione già compilata con tutti i dati del tipo (sconto, listino, prepagato, raccolte punti e punti vendita) e il nome seguito da **(copia)**. Cambia ciò che serve e premi **Salva**: il nuovo tipo si crea solo allora. Il pulsante manca sulle righe che puoi solo visualizzare e quando hai raggiunto il massimo di 50 tipi.
 
 ## Eliminare un tipo di carta
 <!-- entries: card-types-new -->

@@ -21,6 +21,12 @@ export interface GroupReference {
   /** Id of the dealer's `D` user, `null` when the group has none (or the stored value is not an id). */
   readonly dealerId: string | null;
   readonly demo: boolean;
+  /** When the group was created (ISO 8601); `null` when unknown or not a valid date. */
+  readonly createdAt: string | null;
+  /** The plan as stored in the legacy (deprecated, read only: `basic`, `advanced`, …, or a historical value); `null` when the group has none. */
+  readonly plan: string | null;
+  /** The end of the license as stored in the legacy (ISO 8601, deprecated, read only); `null` when missing or not a valid date. */
+  readonly expirationDate: string | null;
   /** Counts of companies, places and users of the group (the list of groups only). */
   readonly counts: GroupCounts;
 }
@@ -29,7 +35,7 @@ export interface GroupReference {
 const nameOf = (document: Document): string => (typeof document['name'] === 'string' ? document['name'] : '');
 
 /** Projection of the group list: the only stored fields ever read. */
-export const GROUP_PROJECTION = Object.freeze({ name: 1, status: 1, trash: 1, trashDate: 1, dealerId: 1, demo: 1 } as const);
+export const GROUP_PROJECTION = Object.freeze({ name: 1, status: 1, trash: 1, trashDate: 1, dealerId: 1, demo: 1, insertDate: 1, plan: 1, expirationDate: 1 } as const);
 
 /**
  * Maps a stored group to its reference representation, field by field (allowlist): `status` is
@@ -47,6 +53,9 @@ export function toGroupReference(document: Document, counts: GroupCounts): Group
     trashedAt: trashedAtOf(document['trashDate']),
     dealerId: document['dealerId'] instanceof ObjectId ? document['dealerId'].toHexString() : null,
     demo: document['demo'] === true,
+    createdAt: trashedAtOf(document['insertDate']),
+    plan: typeof document['plan'] === 'string' ? document['plan'] : null,
+    expirationDate: trashedAtOf(document['expirationDate']),
     counts,
   };
 }

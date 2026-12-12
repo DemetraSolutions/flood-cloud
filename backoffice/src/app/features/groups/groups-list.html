@@ -47,6 +47,17 @@
     (retry)="groups.reload()"
   />
 } @else {
+  <fc-bulk-bar
+    [total]="selection.selectable().length"
+    [selected]="selection.selectedRows().length"
+    [allSelected]="selection.allSelected()"
+    (toggleAll)="selection.toggleAll($event)"
+  >
+    <button *fcCan="'groups:trash'" fc-button variant="danger" (click)="trashSelected(trashBulk)">
+      {{ 'GROUPS.BULK.TRASH.LABEL' | t }}
+    </button>
+  </fc-bulk-bar>
+
   <fc-data-table
     [caption]="'GROUPS.TITLE' | t"
     [columns]="columns()"
@@ -59,6 +70,16 @@
     [emptyMessage]="'GROUPS.EMPTY_MESSAGE' | t"
     (sortChange)="onSort($event)"
   >
+    <ng-template fcCell="select" let-row>
+      @if (!row.trashed) {
+        <input
+          type="checkbox"
+          [checked]="selection.isSelected(row)"
+          [attr.aria-label]="selectLabel(row)"
+          (change)="toggleRow(row, $event)"
+        />
+      }
+    </ng-template>
     <ng-template fcCell="name" let-row>
       <a [routerLink]="['/groups', row.id, 'settings']">{{ row.name }}</a>
     </ng-template>
@@ -159,3 +180,4 @@
 }
 
 <fc-group-actions #actions (done)="groups.reload()" />
+<fc-bulk-action #trashBulk [config]="bulkTrash" (done)="groups.reload()" />

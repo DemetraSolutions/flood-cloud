@@ -171,7 +171,7 @@ interface FieldSpec {
   readonly doc: string;
   /** The API value a stored value stands for (tolerant: it never throws). */
   readonly read: (raw: unknown) => unknown;
-  /** The stored value of an API value, `undefined` when the document has no such key (a null account). */
+  /** The stored value of an API value (never `undefined`: every key of an owned field is written, a missing value is `null` or empty). */
   readonly store: (value: never) => unknown;
   /** The API value a new contact has. */
   readonly empty: unknown;
@@ -180,15 +180,13 @@ interface FieldSpec {
 const spec = <V>(key: string, doc: string, read: (raw: unknown) => V, store: (value: V) => unknown, empty: V): FieldSpec => ({ key, doc, read, store: store as (value: never) => unknown, empty });
 const textField = (key: string, doc: string): FieldSpec => spec<string>(key, doc, clearText, (value) => value, '');
 const nullableText = (key: string, doc: string): FieldSpec => spec<string | null>(key, doc, (raw) => orNull(clearText(raw)), (value) => value ?? '', null);
-/** A text that is `null` when there is none (the price list, the note). */
+/** A text that is `null` when there is none (the price list, the note, the leaves of the account: the legacy writes `null`, never an empty text, and its unique indexes are partial on the strings). */
 const nullField = (key: string, doc: string): FieldSpec => spec<string | null>(key, doc, (raw) => orNull(clearText(raw)), (value) => value, null);
 const listField = (key: string, doc: string): FieldSpec => spec<readonly string[]>(key, doc, clearList, (value) => [...value], []);
 const flag = (key: string, doc: string): FieldSpec => spec<boolean>(key, doc, flagOf, (value) => value, false);
 const referenceField = (key: string, doc: string): FieldSpec => spec<string | null>(key, doc, idOf, (value) => (value === null ? null : ObjectId.createFromHexString(value)), null);
 const percentField = (key: string, doc: string): FieldSpec => spec<number | null>(key, doc, percentOf, (value) => (value === null ? null : new Double(value)), null);
 const choice = <T extends string>(key: string, doc: string, allowed: readonly T[], fallback: T | null): FieldSpec => spec<T | null>(key, doc, (raw) => choiceOf(raw, allowed, fallback), (value) => value ?? '', fallback);
-/** A leaf of the account: a text, or no key at all (the unique indexes of the legacy forbid an empty value twice). */
-const accountField = (key: string, doc: string): FieldSpec => spec<string | null>(key, doc, (raw) => orNull(clearText(raw)), (value) => value ?? undefined, null);
 
 const addressFields = (prefix: string, doc: { street: string; postcode: string; city: string; country: string; area: string }): FieldSpec[] => [
   textField(`${prefix}.street`, doc.street),
@@ -259,8 +257,8 @@ export const CONTACT_FIELDS: readonly FieldSpec[] = Object.freeze([
   flag('eInvoicing.splitPayment', 'fattura_elettronica.split_payment'),
   flag('eInvoicing.requirePurchaseOrderData', 'fattura_elettronica.richiedi_dati_ordine_acquisto'),
   SERVICES,
-  accountField('account.email', 'account.email'),
-  accountField('account.phone', 'account.telephone'),
+  nullField('account.email', 'account.email'),
+  nullField('account.phone', 'account.telephone'),
 ]);
 
 /** The containers of the document that are owned leaf by leaf: a write of a leaf below a container that is not an object replaces the whole container. */
@@ -314,22 +312,20 @@ export function displayNameOf(company: string, firstName: string, lastName: stri
 function blankValues(): Document {
   const document: Document = {};
   for (const field of CONTACT_FIELDS) {
-    const stored = field.store(field.empty as never);
-    if (stored !== undefined) {
-      putAt(document, field.doc, stored);
-    }
+    putAt(document, field.doc, field.store(field.empty as never));
   }
   return document;
 }
 
 /**
- * A new contact before the request is applied: every field empty or at its default (the e-invoice is `FPR12` on the recipient code channel), no card, no service, not in the trash. The account has no key until it is
- * given (the unique indexes of the legacy forbid an empty value twice).
+ * A new contact before the request is applied: every field empty or at its default (the e-invoice is `FPR12` on the recipient code channel), no card, no service, not in the trash. The account is `{ email: null, telephone: null, password: null }`
+ * like the legacy writes it (`password` is a key of the legacy this backend never reads nor changes: it is written, as `null`, only here; the unique indexes of the legacy on the account are partial on the strings, so `null` repeats).
  *
  * @param input The new id and the instant of the creation.
  */
 export function blankContact(input: { readonly id: ObjectId; readonly now: Date }): Document {
-  return { _id: input.id, ...blankValues(), fidelities: [], services: [], trash: false, insertDate: input.now, updateDate: input.now };
+  const values = blankValues();
+  return { _id: input.id, ...values, account: { ...(values['account'] as Document), password: null }, fidelities: [], services: [], trash: false, insertDate: input.now, updateDate: input.now };
 }
 
 /** The number a stored value is: the `Int32` and `Double` the writes use are the plain numbers a read gives. */

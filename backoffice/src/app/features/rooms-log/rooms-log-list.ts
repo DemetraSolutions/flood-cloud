@@ -1,7 +1,6 @@
 import { HttpClient, httpResource } from '@angular/common/http';
-import { Component, computed, inject, input, linkedSignal, resource, signal } from '@angular/core';
+import { Component, computed, inject, input, resource } from '@angular/core';
 import { ApiData, ApiPage } from '../../core/api/api.types';
-import { ApiError } from '../../core/api/api-error';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { TPipe } from '../../core/i18n/t-pipe';
 import { ReferenceStore } from '../../core/reference/reference-store';
@@ -12,6 +11,8 @@ import { DataTable } from '../../shared/ui/data-table/data-table';
 import { TableColumn } from '../../shared/ui/data-table/data-table.types';
 import { CellTemplate } from '../../shared/ui/data-table/table-templates';
 import { ErrorState } from '../../shared/ui/error-state/error-state';
+import { formatChoices } from '../../shared/ui/export-menu/export-file';
+import { ExportMenu } from '../../shared/ui/export-menu/export-menu';
 import { PageHeader } from '../../shared/ui/page-header/page-header';
 import { Select, SelectOption } from '../../shared/ui/select/select';
 import { StatusBadge } from '../../shared/ui/status-badge/status-badge';
@@ -19,7 +20,6 @@ import { TextField } from '../../shared/ui/text-field/text-field';
 import { loadAll } from '../places/lookup-loader';
 import { apiErrorOf } from '../profile/sessions';
 import { loadOperators } from '../stats/operators/operators-users';
-import { saveFile } from '../diagnostics/diagnostics-api';
 import { DASH, formatAmount, formatDateTime } from '../table-states/table-state-format';
 import { statusKey, statusTone } from '../table-states/table-state.types';
 import { RoomsLogApi } from './rooms-log-api';
@@ -73,6 +73,7 @@ type QueryChange = Record<string, string | null>;
     CursorPaginator,
     DataTable,
     ErrorState,
+    ExportMenu,
     PageHeader,
     Select,
     StatusBadge,
@@ -327,15 +328,12 @@ export class RoomsLogList {
   protected readonly dash = DASH;
   protected readonly rowKey = (row: RoomsLogRow): string => row.id;
 
-  /** `true` while the CSV is being downloaded. */
-  protected readonly downloading = signal(false);
-  /** Message of the last failed download, `null` when none; another group clears it. */
-  protected readonly downloadError = linkedSignal<string, string | null>({
-    source: this.groupId,
-    computation: () => null,
-  });
-  protected readonly downloadStatus = computed(
-    () => this.downloadError() ?? (this.downloading() ? this.i18n.t('ROOMS_LOG.DOWNLOADING') : ''),
+  /** The words of a failed export: the ones of the log (the period, the search too slow…). */
+  protected readonly failureText = (error: unknown): string =>
+    roomsLogErrorMessage(this.i18n, apiErrorOf(error));
+  /** The files of the menu follow the filters of the list, never the page or the cursor. */
+  protected readonly exportChoices = computed(() =>
+    formatChoices((format) => this.api.file(this.groupId(), this.filters(), format), 'rooms-log'),
   );
 
   protected operationLabel(row: RoomsLogRow): string {
@@ -393,23 +391,5 @@ export class RoomsLogList {
 
   protected onLimit(limit: number): void {
     this.onFilter({ limit: String(limit) });
-  }
-
-  /** Downloads the CSV with the filters of the list (never the page or the cursor). */
-  protected async download(): Promise<void> {
-    this.downloading.set(true);
-    this.downloadError.set(null);
-    try {
-      saveFile(
-        await this.api.export(this.groupId(), this.filters()),
-        `rooms-log_${new Date().toISOString().slice(0, 10)}.csv`,
-      );
-    } catch (error) {
-      this.downloadError.set(
-        roomsLogErrorMessage(this.i18n, error instanceof ApiError ? error : null),
-      );
-    } finally {
-      this.downloading.set(false);
-    }
   }
 }

@@ -485,7 +485,7 @@ Le anagrafiche dei clienti e le carte fedeltà che il server di negozio scarica 
 
 | Chiamata | Header richiesti | Corpo o query | Risposta |
 |---|---|---|---|
-| `GET /v1/store-context/contacts` | — | `limit` 1–**50** (default 25), `cursor`, `sort` (`displayName` predefinito, `lastName`, `companyName`, `updatedAt`, anche con `-`), `q`, `kind` (`customers`, `suppliers`, `others`, `all`), `contactGroupId`, `trashed` (`true`/`false`), `updatedSince` | `200`, pagina di contatti **interi** |
+| `GET /v1/store-context/contacts` | — | `limit` 1–**50** (default 25), `cursor`, `sort` (`displayName` predefinito, `lastName`, `companyName`, `email`, `updatedAt`, anche con `-`; i testi si ordinano come la risposta li mostra, un contatto senza il valore prima in crescente e ultimo in decrescente), `q`, `kind` (`customers`, `suppliers`, `others`, `all`), `contactGroupId`, `trashed` (`true`/`false`), `updatedSince` | `200`, pagina di contatti **interi** |
 | `GET /v1/store-context/contacts/{contactId}` | — | — | `200`, `ETag`, con `warnings` (codice, codici fiscali e P.IVA usati anche da altri contatti) |
 | `POST /v1/store-context/contacts` | `X-Operator-Id`, `Idempotency-Key` | il contatto (stesso corpo della creazione del backoffice: serve almeno `person.firstName` o `company.name`) | `201`, `Location`, `ETag` |
 | `PATCH /v1/store-context/contacts/{contactId}` | `X-Operator-Id`, `If-Match` | i campi da cambiare (gli oggetti si fondono campo per campo, le liste si mandano intere) | `200`, `ETag` |

@@ -165,7 +165,7 @@ Ci sono due logo: **Logo per il tema chiaro** e **Logo per il tema scuro**. Se u
 <!-- entries: companies-update -->
 
 1. Clicca **Scegli** sul logo che vuoi impostare.
-2. Nella finestra **Scegli un'immagine** cerca un'immagine già caricata con **Cerca un'immagine**, oppure, se il pulsante c'è, clicca **Carica immagine** per caricarne una nuova dal tuo computer (formati JPEG, PNG o WebP, fino a 10 MB). Dopo il caricamento compare **Immagine caricata.**
+2. Nella finestra **Scegli un'immagine** cerca un'immagine già caricata con **Cerca un'immagine**, oppure, se il pulsante c'è, clicca **Carica immagine** per caricarne una nuova dal tuo computer (formati JPEG, PNG o WebP, fino a 10 MB). Dopo il caricamento compare **Immagine caricata.** L'immagine caricata da qui appartiene all'azienda. Gli amministratori di azienda e di punto vendita vedono anche le immagini condivise da tutto il gruppo. Le immagini si gestiscono dai [Media](manual:media).
 3. Clicca l'immagine che vuoi usare: la finestra si chiude e il logo è scelto.
 4. Clicca **Salva** per confermare. Finché non salvi, il logo resta una bozza.
 

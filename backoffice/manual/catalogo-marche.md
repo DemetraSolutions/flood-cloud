@@ -27,3 +27,8 @@ Sulla riga premi **Elimina** e conferma. Compare *Marca «Nome» eliminata*.
 > L'eliminazione è **definitiva** e non si può annullare.
 
 Finché la usano dei prodotti la marca non si elimina: compare **La marca «Nome» è in uso** con l'elenco dei prodotti. Cambia la marca di quei prodotti e riprova.
+
+## Eliminare più marche in una volta
+<!-- entries: product-brands -->
+
+Con il permesso di modificare i prodotti, seleziona le marche (casella a sinistra, o **Seleziona tutti**) e premi **Elimina**; fino a 20 per volta. Una marca usata dai prodotti non si elimina e resta: il **riepilogo** dice quali e perché.

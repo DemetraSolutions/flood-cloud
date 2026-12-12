@@ -11,6 +11,7 @@ import { fakeSetup } from '../../../testing/warehouse';
 import { AppConfig } from '../../core/config/app-config';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { ReferenceApi } from '../../core/reference/reference-api';
+import { ToastService } from '../../shared/ui/toast/toast.service';
 import { CursorPaginator } from '../../shared/ui/cursor-paginator/cursor-paginator';
 import { PagePrinter } from './page-printer';
 import { StockFiltersForm } from './stock-filters';
@@ -89,7 +90,7 @@ async function render(url = '', options: Options = {}) {
   };
   const button = (text: string) => [...root.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === text)!;
   const rowsOf = () => [...root.querySelectorAll<HTMLTableRowElement>('tbody tr')];
-  const instance = () => harness.routeDebugElement!.componentInstance as { downloadCsv(): Promise<void> };
+  const instance = () => harness.routeDebugElement!.componentInstance as { x?: never };
   const scope = () => harness.routeDebugElement!.query(By.directive(StockScope)).componentInstance as StockScope;
   const filters = () => harness.routeDebugElement!.query(By.directive(StockFiltersForm)).componentInstance as StockFiltersForm;
   const paginator = () => harness.routeDebugElement!.query(By.directive(CursorPaginator)).componentInstance as CursorPaginator;
@@ -112,7 +113,7 @@ describe('StockAtDatePage', () => {
       await view();
       backend().expectNone((r) => r.url === AT_DATE);
       expect(root.textContent).toContain('WAREHOUSE.STOCK.CHOOSE_STORAGE');
-      expect(button('WAREHOUSE.STOCK.DOWNLOAD_CSV').disabled).toBe(true);
+      expect(button('SHARED.EXPORT.LABEL').disabled).toBe(true);
     });
 
     it('keeps both choices in the URL, and removes the empty ones', async () => {
@@ -127,11 +128,10 @@ describe('StockAtDatePage', () => {
       expect(router.url).not.toContain('placeId');
     });
 
-    it('does nothing when the CSV is asked for without a storage', async () => {
-      const { view, instance } = await render();
+    it('has the export disabled without a storage', async () => {
+      const { view, button } = await render();
       await view();
-      await instance().downloadCsv();
-      backend().expectNone((r) => r.url === `${AT_DATE}.csv`);
+      expect(button('SHARED.EXPORT.LABEL').disabled).toBe(true);
     });
   });
 
@@ -296,7 +296,9 @@ describe('StockAtDatePage', () => {
       const saved = spyOnDownloads();
       const { answer, button, view } = await render(`${SCOPE}&date=2026-03-31&limit=25&cursor=c1`);
       await answer(answerOf([row()]));
-      button('WAREHOUSE.STOCK.DOWNLOAD_CSV').click();
+      button('SHARED.EXPORT.LABEL').click();
+      await view();
+      button('SHARED.EXPORT.CSV').click();
       await view();
       const request = backend().expectOne((r) => r.url === `${AT_DATE}.csv`);
       expect(request.request.params.keys().sort()).toEqual(['date', 'placeId', 'storageId']);
@@ -307,20 +309,39 @@ describe('StockAtDatePage', () => {
 
     it('uses a name of its own when the server proposes none, and says why a CSV failed', async () => {
       const saved = spyOnDownloads();
-      const { answer, button, view, root } = await render(SCOPE);
+      const { answer, button, view } = await render(SCOPE);
       await answer(answerOf([]));
-      button('WAREHOUSE.STOCK.DOWNLOAD_CSV').click();
+      button('SHARED.EXPORT.LABEL').click();
+      await view();
+      button('SHARED.EXPORT.CSV').click();
       await view();
       backend().expectOne((r) => r.url === `${AT_DATE}.csv`).flush(new Blob(['a']));
       await view();
       expect(saved.names).toEqual(['warehouse_stock_at_date.csv']);
-      button('WAREHOUSE.STOCK.DOWNLOAD_CSV').click();
+      button('SHARED.EXPORT.LABEL').click();
+      await view();
+      button('SHARED.EXPORT.CSV').click();
       await view();
       backend()
         .expectOne((r) => r.url === `${AT_DATE}.csv`)
         .flush(new Blob([JSON.stringify(errorBody('PAYLOAD_TOO_LARGE'))], { type: 'application/json' }), { status: 413, statusText: 'x' });
       await view();
-      expect(root.querySelector('p.failure[role="alert"]')?.textContent).toBe('DOCUMENTS.DOWNLOAD.TOO_LARGE');
+      expect(TestBed.inject(ToastService).toasts().map((toast) => toast.message)).toEqual(['SHARED.EXPORT.TOO_MANY_ROWS']);
+    });
+
+    it('downloads the Excel from the twin route', async () => {
+      const saved = spyOnDownloads();
+      const { answer, button, view } = await render(`${SCOPE}&date=2026-03-31`);
+      await answer(answerOf([]));
+      button('SHARED.EXPORT.LABEL').click();
+      await view();
+      button('SHARED.EXPORT.XLSX').click();
+      await view();
+      const request = backend().expectOne((r) => r.url === `${AT_DATE}.xlsx`);
+      expect(request.request.params.keys().sort()).toEqual(['date', 'placeId', 'storageId']);
+      request.flush(new Blob(['a']));
+      await view();
+      expect(saved.names).toEqual(['warehouse_stock_at_date.xlsx']);
     });
 
     it('opens the print dialog of the browser', async () => {

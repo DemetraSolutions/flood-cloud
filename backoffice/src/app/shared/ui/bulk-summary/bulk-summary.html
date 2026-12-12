@@ -1,0 +1,11 @@
+<fc-dialog [heading]="'BULK.SUMMARY.TITLE' | t" [open]="open()" (openChange)="open.set($event)">
+  @if (failure(); as message) {
+    <p role="alert" class="failure">{{ 'BULK.SUMMARY.INTERRUPTED' | t }} {{ message }}</p>
+  }
+  <p>{{ doneKey() | t: { count: done() } }}</p>
+  @if (skipped() > 0) {
+    <p>{{ 'BULK.SUMMARY.SKIPPED' | t: { count: skipped() } }}</p>
+    <fc-bulk-reasons [results]="results()" [names]="names()" />
+  }
+  <button fcDialogActions fc-button (click)="open.set(false)">{{ 'COMMON.CLOSE' | t }}</button>
+</fc-dialog>

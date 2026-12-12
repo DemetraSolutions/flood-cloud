@@ -109,7 +109,7 @@ export const MENU_KEYWORDS: Readonly<Record<string, readonly string[]>> = {
   ],
   users: ['utenti', 'operatori', 'collaboratori', 'dipendenti', 'elenco utenti', 'personale'],
   dealers: ['rivenditori', 'partner', 'agenzie', 'distributori'],
-  groups: ['elenco gruppi', 'gruppi cliente', 'tenant', 'gestione gruppi', 'sospendere un gruppo'],
+  groups: ['elenco gruppi', 'gruppi cliente', 'tenant', 'gestione gruppi', 'sospendere un gruppo', 'selezione multipla', 'in blocco', 'mettere più gruppi nel cestino', 'piano del gruppo', 'scadenza del gruppo', 'data di inserimento del gruppo'],
   'account-group': ['il mio gruppo', 'impostazioni del gruppo', 'dati del gruppo', 'moduli attivi'],
   'account-companies': [
     'ragione sociale',
@@ -119,8 +119,8 @@ export const MENU_KEYWORDS: Readonly<Record<string, readonly string[]>> = {
     'intestatario',
   ],
   'account-places': ['negozi', 'locali', 'sedi', 'sede', 'ristoranti', 'bar', 'esercizi'],
-  companies: ['ragione sociale', 'partita iva', 'società', 'dati fiscali', 'intestatario'],
-  places: ['negozi', 'locali', 'sedi', 'sede', 'ristoranti', 'bar', 'esercizi'],
+  companies: ['ragione sociale', 'partita iva', 'società', 'dati fiscali', 'intestatario', 'selezione multipla', 'in blocco', 'mettere più aziende nel cestino', 'scadenza della licenza'],
+  places: ['negozi', 'locali', 'sedi', 'sede', 'ristoranti', 'bar', 'esercizi', 'selezione multipla', 'in blocco', 'mettere più punti vendita nel cestino'],
   'fidelity-cards': [
     'carte fedeltà',
     'tessere',
@@ -154,9 +154,24 @@ export const MENU_KEYWORDS: Readonly<Record<string, readonly string[]>> = {
     'lotto',
     'gratta e vinci',
   ],
-  'product-categories': ['categorie', 'famiglie', 'gruppi di prodotti', 'albero delle categorie'],
-  'product-departments': ['reparti', 'settori', 'reparti della cassa', 'iva del reparto'],
-  'product-brands': ['marche', 'marchi', 'produttori', 'brand'],
+  'product-categories': ['categorie', 'famiglie', 'gruppi di prodotti', 'albero delle categorie', 'selezione multipla', 'in blocco', 'elimina più categorie'],
+  'product-departments': ['reparti', 'settori', 'reparti della cassa', 'iva del reparto', 'selezione multipla', 'in blocco', 'elimina più reparti'],
+  'product-brands': ['marche', 'marchi', 'produttori', 'brand', 'selezione multipla', 'in blocco', 'elimina più marche'],
+  media: [
+    'media',
+    'immagini',
+    'foto',
+    'fotografie',
+    'libreria delle immagini',
+    'libreria media',
+    'galleria',
+    'loghi',
+    'caricare un immagine',
+    'caricare una foto',
+    'testo alternativo',
+    'immagini nel cestino',
+    'eliminare un immagine',
+  ],
   'product-attribute-groups': ['attributi', 'caratteristiche', 'allergeni', 'gruppi di attributi'],
   'contacts-list': ['clienti', 'fornitori', 'rubrica', 'clienti e fornitori', 'lista clienti'],
   'contact-groups': [
@@ -173,13 +188,15 @@ export const MENU_KEYWORDS: Readonly<Record<string, readonly string[]>> = {
     'documenti fiscali',
     'invio allo sdi',
     'xml della fattura',
+    'esportare le fatture in excel',
+    'csv delle fatture',
   ],
   'documents-credit-notes': ['note di credito', 'note credito', 'storno fattura', 'resi fatturati'],
-  'documents-delivery-notes': ['ddt', 'documenti di trasporto', 'bolle', 'bolle di consegna', 'documento di trasporto'],
-  'documents-estimates': ['preventivi', 'preventivo', 'preventivi ai clienti', 'offerte', 'offerte ai clienti', 'offerta al cliente'],
-  'documents-proforma': ['proforma', 'fatture proforma', 'fattura pro forma', 'pro forma'],
-  'documents-customer-orders': ['ordini cliente', 'ordini dei clienti', 'ordini ricevuti', 'ordini da evadere'],
-  'documents-supplier-orders': ['ordini fornitore', 'ordini ai fornitori', 'ordini di acquisto', 'riordino', 'file per Logista', 'esportare ordine per Logista', 'caricare ordine a magazzino', 'carico merce da ordine'],
+  'documents-delivery-notes': ['ddt', 'documenti di trasporto', 'bolle', 'bolle di consegna', 'documento di trasporto', 'selezione multipla', 'in blocco', 'elimina più documenti'],
+  'documents-estimates': ['preventivi', 'preventivo', 'preventivi ai clienti', 'offerte', 'offerte ai clienti', 'offerta al cliente', 'selezione multipla', 'in blocco', 'elimina più preventivi'],
+  'documents-proforma': ['proforma', 'fatture proforma', 'fattura pro forma', 'pro forma', 'selezione multipla', 'in blocco', 'elimina più proforma'],
+  'documents-customer-orders': ['ordini cliente', 'ordini dei clienti', 'ordini ricevuti', 'ordini da evadere', 'selezione multipla', 'in blocco', 'elimina più ordini'],
+  'documents-supplier-orders': ['ordini fornitore', 'ordini ai fornitori', 'ordini di acquisto', 'riordino', 'file per Logista', 'esportare ordine per Logista', 'caricare ordine a magazzino', 'carico merce da ordine', 'selezione multipla', 'in blocco', 'elimina più ordini'],
   'documents-passive-invoices': [
     'fatture passive',
     'fatture di acquisto',
@@ -196,10 +213,17 @@ export const MENU_KEYWORDS: Readonly<Record<string, readonly string[]>> = {
     'incassi per scontrino',
     'esportare gli scontrini',
     'csv degli scontrini',
+    'excel degli scontrini',
     'azzerare fatturato',
     'scontrini non fatturati',
     'fattura riepilogativa degli scontrini',
     'fattura differita da scontrini',
+    'selezione multipla',
+    'in blocco',
+    'azzera stato',
+    'azzerare lo stato fatturato',
+    'crea fatture dagli scontrini',
+    'fattura riepilogativa da scontrini',
   ],
   'documents-charges': [
     'addebiti',
@@ -210,6 +234,10 @@ export const MENU_KEYWORDS: Readonly<Record<string, readonly string[]>> = {
     'hotel',
     'addebiti non fatturati',
     'fattura riepilogativa degli addebiti',
+    'selezione multipla',
+    'in blocco',
+    'azzera stato',
+    'crea fatture dagli addebiti',
   ],
   'warehouse-movements': [
     'magazzino',
@@ -221,6 +249,10 @@ export const MENU_KEYWORDS: Readonly<Record<string, readonly string[]>> = {
     'produzione',
     'annullare un movimento',
     'movimenti generati da un inventario',
+    'selezione multipla',
+    'in blocco',
+    'annulla movimenti',
+    'annullare più movimenti',
   ],
   'warehouse-stock': [
     'giacenze',
@@ -235,6 +267,8 @@ export const MENU_KEYWORDS: Readonly<Record<string, readonly string[]>> = {
     'sottoscorta',
     'giacenze negative',
     'esportare le giacenze',
+    'excel delle giacenze',
+    'scaricare le giacenze',
   ],
   'warehouse-stock-at-date': [
     'inventario a data',
@@ -244,6 +278,7 @@ export const MENU_KEYWORDS: Readonly<Record<string, readonly string[]>> = {
     'valore del magazzino a fine anno',
     'inventario di fine anno',
     'esportare inventario',
+    'excel della giacenza alla data',
   ],
   'warehouse-movements-print': [
     'stampa dei movimenti',
@@ -252,6 +287,7 @@ export const MENU_KEYWORDS: Readonly<Record<string, readonly string[]>> = {
     'movimenti per prodotto',
     'esportare i movimenti',
     'csv dei movimenti',
+    'excel dei movimenti',
   ],
   'warehouse-inventories': [
     'inventari',
@@ -292,6 +328,7 @@ export const MENU_KEYWORDS: Readonly<Record<string, readonly string[]>> = {
     'iva per aliquota',
     'esportare le chiusure',
     'csv delle chiusure',
+    'excel delle chiusure',
   ],
   'documents-shifts': [
     'turni',
@@ -302,6 +339,9 @@ export const MENU_KEYWORDS: Readonly<Record<string, readonly string[]>> = {
     'conteggio del contante',
     'tagli del contante',
     'movimenti di cassa',
+    'esportare le distinte dei turni',
+    'distinte di cassa in excel',
+    'movimenti di cassa in csv',
   ],
   'documents-workshifts': [
     'turni di lavoro',
@@ -452,6 +492,24 @@ export const MENU_KEYWORDS: Readonly<Record<string, readonly string[]>> = {
     'lista di attesa',
     'ristorazione',
   ],
+  calendar: [
+    'calendario',
+    'agenda',
+    'appuntamenti',
+    'prenotazioni',
+    'prenotare un appuntamento',
+    'nuova prenotazione',
+    'disponibilità',
+    'orari liberi',
+    'operatori',
+    'turni degli operatori',
+    'festività',
+    'festivi',
+    'spostare un appuntamento',
+    'stampare un appuntamento',
+    'parrucchiere',
+    'estetista',
+  ],
   crm: [
     'crm',
     'fidelizzazione',
@@ -469,13 +527,35 @@ export const MENU_KEYWORDS: Readonly<Record<string, readonly string[]>> = {
     'happy hour',
     'coupon',
   ],
+  flite: [
+    'fLite',
+    'flite',
+    'f-lite',
+    'account lite',
+    'account fLite',
+    'clienti fLite',
+    'licenze fLite',
+    'abbonamenti fLite',
+    'app fLite',
+  ],
   activations: [
     'attivazioni',
     'licenze',
     'fatture dei rivenditori',
     'estratto conto dealer',
+    'esportare le attivazioni',
+    'excel del prospetto dealer',
     'canoni',
     'abbonamenti',
+  ],
+  'activations-stats': [
+    'statistiche delle attivazioni',
+    'ricavi dei canoni',
+    'proiezione annua',
+    'punti vendita per piano',
+    'andamento delle attivazioni',
+    'grafici dei canoni',
+    'ricavi per rivenditore',
   ],
   'new-customer': [
     'tenant',
@@ -492,6 +572,8 @@ export const MENU_KEYWORDS: Readonly<Record<string, readonly string[]>> = {
     'dispositivi offline',
     'problemi',
     'verifica connessione',
+    'esportare la diagnostica',
+    'excel dei dispositivi',
   ],
   'error-documents': [
     'documenti in errore',
@@ -499,6 +581,8 @@ export const MENU_KEYWORDS: Readonly<Record<string, readonly string[]>> = {
     'fatture rifiutate',
     'scontrini non inviati',
     'errori di invio',
+    'esportare i documenti in errore',
+    'excel dei documenti in errore',
   ],
   tobaccos: ['listino tabacchi', 'prezzi sigarette', 'monopoli', 'listino dei monopoli'],
   'e-invoicing': [
@@ -541,6 +625,8 @@ export const MENU_KEYWORDS: Readonly<Record<string, readonly string[]>> = {
     'td24',
     'fatturazione di fine mese',
     'fatture di fine mese',
+    'esportare le fatture differite',
+    'excel delle differite',
     'fatturare più scontrini in una fattura',
     'documenti di trasporto da fatturare',
     'ddt da fatturare',
@@ -1215,6 +1301,25 @@ const CREATE_PAGES: SearchEntry[] = [
     'MENU.DEALERS',
   ),
   create(
+    'flite-new',
+    'FLITE.NEW',
+    { route: '/flite/new' },
+    withWrite({ roles: ['PSA', 'D'], permission: 'flite:read' }, 'flite:write'),
+    [
+      'nuovo account fLite',
+      'creare un account fLite',
+      'nuovo cliente fLite',
+      'aggiungere un cliente fLite',
+      'nuova licenza fLite',
+      'nuova licenza f-lite',
+      'nuovo account f-lite',
+      'creazione cliente fLite',
+      'wizard fLite',
+      'new customer fLite',
+    ],
+    'MENU.FLITE',
+  ),
+  create(
     'crm-tags-new',
     'CRM.TAGS.NEW',
     group('crm/tags/new'),
@@ -1674,6 +1779,14 @@ const TRASH_KEYWORDS: Readonly<Record<TrashKind, readonly string[]>> = {
   users: ['utenti eliminati', 'ripristinare un utente', 'operatori cancellati'],
   products: ['prodotti eliminati', 'ripristinare un articolo', 'articoli cancellati'],
   contacts: ['clienti eliminati', 'ripristinare un contatto', 'contatti cancellati'],
+  images: [
+    'immagini eliminate',
+    'foto cancellate',
+    'ripristinare un immagine',
+    'media eliminati',
+    'loghi eliminati',
+    'cestino immagini',
+  ],
   groups: ['gruppi eliminati', 'ripristinare un gruppo', 'gruppi cancellati'],
 };
 
@@ -1683,7 +1796,8 @@ function trashTab(kind: TrashKind): {
   readonly access: AccessConditions;
 } {
   const query = { tab: kind };
-  const permission = READ_PERMISSION[kind];
+  const permissions = READ_PERMISSION[kind];
+  const permission = permissions[0];
   if (kind === 'groups') {
     // Only the cross-group trash (no working group) has the deleted groups.
     return {
@@ -1697,6 +1811,11 @@ function trashTab(kind: TrashKind): {
     allRoute: '/trash',
     queryParams: query,
   };
+  if (kind === 'images') {
+    // The images of the library are read with the products or the companies permission, and are
+    // managed by group: the cross-group trash has no tab for them.
+    return { link, access: { requiresGroup: true, anyPermission: permissions } };
+  }
   if (kind === 'products' || kind === 'contacts') {
     // The products and the contacts are managed by group: the cross-group trash has no tab for them.
     return { link, access: { requiresGroup: true, permission } };
@@ -2258,6 +2377,7 @@ const ROOMS_LOG_ENTRIES: SearchEntry[] = [
       'esportare il registro sale',
       'scaricare il log delle sale',
       'csv registro sale',
+    'excel registro sale',
       'esportare i log dei tavoli',
     ],
     {
@@ -2266,6 +2386,81 @@ const ROOMS_LOG_ENTRIES: SearchEntry[] = [
       hint: 'SEARCH.HINT.ROOMS_LOG_EXPORT',
       opens: ROOMS_LOG_READ,
     },
+  ),
+];
+
+// ---- Boxes of the Home -------------------------------------------------------------------------
+// The boxes of the Home page: the entry opens the Home and says where the box is. The page itself
+// is open to every user and each box checks what the user may read, so the route has no guard of
+// its own (`ENFORCED_BY_THE_PAGE` in the route-coherence test).
+
+const HOME_COUNTERS_ACCESS: AccessConditions = {
+  anyPermission: [
+    'groups:read',
+    'companies:read',
+    'places:read',
+    'users:read',
+    'products:read',
+    'contacts:read',
+  ],
+};
+const HOME_ACTIVATIONS_ACCESS: AccessConditions = ACTIVATIONS_ACCESS;
+const HOME_ACTIVITY_ACCESS: AccessConditions = { permission: 'activityLog:read' };
+
+const HOME_ENTRIES: SearchEntry[] = [
+  make(
+    'home-counters',
+    'HOME.COUNTERS.TITLE',
+    'page',
+    { route: '/' },
+    HOME_COUNTERS_ACCESS,
+    [
+      'contatori',
+      'quanti gruppi ho',
+      'quante aziende ho',
+      'quanti punti vendita ho',
+      'quanti utenti ho',
+      'numeri della piattaforma',
+      'totali del gruppo',
+    ],
+    { parent: 'MENU.HOME', icon: 'chart', hint: 'SEARCH.HINT.HOME_BOX', opens: HOME_COUNTERS_ACCESS },
+  ),
+  make(
+    'home-activations-overview',
+    'HOME.ACTIVATIONS.TITLE',
+    'page',
+    { route: '/' },
+    HOME_ACTIVATIONS_ACCESS,
+    [
+      'andamento delle attivazioni',
+      'nuove attivazioni del mese',
+      'attivazioni di questo anno',
+      'confronto con il mese scorso',
+      'ultime attivazioni',
+      'canone attivato',
+      'grafico delle attivazioni',
+    ],
+    {
+      parent: 'MENU.HOME',
+      icon: 'chart',
+      hint: 'SEARCH.HINT.HOME_BOX',
+      opens: HOME_ACTIVATIONS_ACCESS,
+    },
+  ),
+  make(
+    'home-recent-activity',
+    'HOME.RECENT.TITLE',
+    'page',
+    { route: '/' },
+    HOME_ACTIVITY_ACCESS,
+    [
+      'attività recenti',
+      'ultime attività',
+      'ultime operazioni',
+      'cosa è successo di recente',
+      'chi ha fatto cosa',
+    ],
+    { parent: 'MENU.HOME', icon: 'log', hint: 'SEARCH.HINT.HOME_BOX', opens: HOME_ACTIVITY_ACCESS },
   ),
 ];
 
@@ -2364,6 +2559,132 @@ const ACTION_ENTRIES: SearchEntry[] = [
     ],
     'MENU.CARDS_IMPORT_EXPORT',
   ),
+  // The prints of the barcodes are in the rows of the Barcode tab of a product
+  // (`product-barcodes.html`) and in the page of a user (`user-form.html`).
+  make(
+    'products-print-barcode',
+    'SEARCH.ACTION.PRODUCTS_PRINT_BARCODE',
+    'page',
+    group(FAMILIES.products.segment),
+    PRODUCT_LIST,
+    [
+      'stampare il codice a barre',
+      'stampa barcode',
+      'stampare un barcode',
+      'stampa etichetta',
+      'etichetta del prodotto',
+      'stampare il cartellino',
+      'cartellino prezzo',
+      'stampare etichetta con il prezzo',
+      'codice a barre con il prezzo',
+    ],
+    {
+      parent: 'MENU.PRODUCTS_LIST',
+      hint: 'SEARCH.HINT.PRODUCTS_PRINT_BARCODE',
+      opens: PRODUCT_LIST,
+    },
+  ),
+  // Duplicate (the creation form opens pre-filled) and the transfer of the permissions of a user,
+  // in `users-list.html` and `user-form.html`.
+  make(
+    'users-duplicate',
+    'SEARCH.ACTION.USERS_DUPLICATE',
+    'page',
+    group('users'),
+    withWrite(USER_LIST, 'users:create'),
+    [
+      'duplicare un utente',
+      'copiare un utente',
+      'clonare un operatore',
+      'nuovo utente uguale a un altro',
+      'utente con gli stessi permessi',
+    ],
+    { parent: 'MENU.USERS', hint: 'SEARCH.HINT.USERS_DUPLICATE', opens: USER_LIST },
+  ),
+  make(
+    'users-permissions-transfer',
+    'SEARCH.ACTION.USERS_PERMISSIONS_TRANSFER',
+    'page',
+    group('users'),
+    { ...withWrite(USER_LIST, 'users:update'), roles: ['PSA', 'D', 'SA'] },
+    [
+      'esportare i permessi',
+      'importare i permessi',
+      'trasferire i permessi tra due profili',
+      'permessi da file',
+      'salvare i permessi in un file json',
+      'copiare permessi tra gruppi',
+    ],
+    { parent: 'MENU.USERS', hint: 'SEARCH.HINT.USERS_PERMISSIONS_TRANSFER', opens: USER_LIST },
+  ),
+  // Duplicate in the actions of a row of the catalogs of the fidelity and of the favorites
+  // (`catalog-manager.html`), and the import of the favorites in the form of a list.
+  make(
+    'card-types-duplicate',
+    'SEARCH.ACTION.CARD_TYPES_DUPLICATE',
+    'page',
+    group('fidelity/card-types'),
+    withWrite(FIDELITY_READ, 'fidelity:update'),
+    ['duplicare un tipo di carta', 'copiare una tipologia di tessera', 'clonare tipo carta'],
+    { parent: 'MENU.FIDELITY', hint: 'SEARCH.HINT.CATALOG_DUPLICATE', opens: FIDELITY_READ },
+  ),
+  make(
+    'points-collections-duplicate',
+    'SEARCH.ACTION.POINTS_COLLECTIONS_DUPLICATE',
+    'page',
+    group('fidelity/points-collections'),
+    withWrite(FIDELITY_READ, 'fidelity:update'),
+    ['duplicare una raccolta punti', 'copiare una campagna punti', 'clonare raccolta'],
+    { parent: 'MENU.FIDELITY', hint: 'SEARCH.HINT.CATALOG_DUPLICATE', opens: FIDELITY_READ },
+  ),
+  make(
+    'prize-catalogues-duplicate',
+    'SEARCH.ACTION.PRIZE_CATALOGUES_DUPLICATE',
+    'page',
+    group('fidelity/prize-catalogues'),
+    withWrite(FIDELITY_READ, 'fidelity:update'),
+    ['duplicare un catalogo premi', 'copiare i premi', 'clonare catalogo di premi'],
+    { parent: 'MENU.FIDELITY', hint: 'SEARCH.HINT.CATALOG_DUPLICATE', opens: FIDELITY_READ },
+  ),
+  make(
+    'product-favorites-duplicate',
+    'SEARCH.ACTION.PRODUCT_FAVORITES_DUPLICATE',
+    'page',
+    group('product-favorites'),
+    withWrite(PRODUCTS_READ, 'products:update'),
+    ['duplicare un elenco di preferiti', 'copiare i preferiti', 'clonare pulsanti rapidi'],
+    { parent: CATALOG, hint: 'SEARCH.HINT.CATALOG_DUPLICATE', opens: PRODUCTS_READ },
+  ),
+  make(
+    'product-favorites-import',
+    'SEARCH.ACTION.PRODUCT_FAVORITES_IMPORT',
+    'page',
+    group('product-favorites'),
+    withWrite(PRODUCTS_READ, 'products:update'),
+    [
+      'importare i preferiti',
+      'importare preferiti palmare',
+      'riempire i preferiti con i prodotti preferiti',
+      'aggiungere i prodotti preferiti a un gruppo',
+    ],
+    { parent: CATALOG, hint: 'SEARCH.HINT.PRODUCT_FAVORITES_IMPORT', opens: PRODUCTS_READ },
+  ),
+  make(
+    'users-print-code',
+    'SEARCH.ACTION.USERS_PRINT_CODE',
+    'page',
+    group('users'),
+    USER_LIST,
+    [
+      'stampare il codice a barre di un utente',
+      'badge operatore',
+      'tessera operatore',
+      'barcode utente',
+      'codice a barre operatore',
+      'etichetta utente',
+    ],
+    { parent: 'MENU.USERS', hint: 'SEARCH.HINT.USERS_PRINT_CODE', opens: USER_LIST },
+  ),
 ];
 
 // ---- Conditions of the manual only -----------------------------------------------------------
@@ -2389,12 +2710,15 @@ function manualCondition(
  */
 function trashAction(kind: GroupTrashKind, action: 'restore' | 'delete'): SearchEntry {
   const { link, access } = trashTab(kind);
-  const permission = (action === 'restore' ? RESTORE_PERMISSION : DELETE_PERMISSION)[kind];
+  const permissions = (action === 'restore' ? RESTORE_PERMISSION : DELETE_PERMISSION)[kind];
+  // The action needs the permission together with the tab's; the images have two alternatives
+  // (products or companies), both granted with the module of the role: the first one stands for them.
+  const give = (page: AccessConditions): AccessConditions => withWrite(page, permissions[0]);
   const write: AccessConditions = {
-    ...withWrite(access, permission),
+    ...give(access),
     ...(access.allRouteConditions === undefined
       ? {}
-      : { allRouteConditions: withWrite(access.allRouteConditions, permission) }),
+      : { allRouteConditions: give(access.allRouteConditions) }),
   };
   return manualCondition(
     `trash-${action}-${kind}`,
@@ -2405,7 +2729,30 @@ function trashAction(kind: GroupTrashKind, action: 'restore' | 'delete'): Search
   );
 }
 
+/** The library of the media is read with the products or the companies permission (`media-page.ts`). */
+const MEDIA_READ: AccessConditions = {
+  requiresGroup: true,
+  anyPermission: ['products:read', 'companies:read'],
+};
+
 const MANUAL_CONDITIONS: SearchEntry[] = [
+  // Upload, edit, trash and restore an image (`media-page.ts` and `media-detail.ts`, `canWrite`).
+  manualCondition(
+    'media-write',
+    'MENU.MEDIA',
+    group('media'),
+    // Both permissions come with the module of the role; the entry asks for the products one.
+    { ...MEDIA_READ, permissions: ['products:update'] },
+    MEDIA_READ,
+  ),
+  // Delete an image from the trash for good (`media-detail.ts`, `canDelete`).
+  manualCondition(
+    'media-delete',
+    'MENU.MEDIA',
+    group('media'),
+    { ...MEDIA_READ, permissions: ['media:delete'] },
+    MEDIA_READ,
+  ),
   // Resend, mark as handled, reset the invoicing, delete and the matches of a passive invoice
   // (`document-detail.ts`, `actions`, `canEditMatches`).
   manualCondition(
@@ -2480,6 +2827,7 @@ const ENTRIES: readonly SearchEntry[] = [
   ...TABLE_STATE_ENTRIES,
   ...DOCUMENT_ENTRIES,
   ...ROOMS_LOG_ENTRIES,
+  ...HOME_ENTRIES,
   ...CREATE_PAGES,
   ...DIALOG_CREATES,
   ...STATS_TAB_ENTRIES,

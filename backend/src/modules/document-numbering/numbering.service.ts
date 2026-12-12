@@ -74,6 +74,9 @@ export interface NumberCheckInput extends Omit<ReserveNumberInput, 'prefixSuffix
   readonly excludeId?: ObjectId;
 }
 
+/** What a caller says to read the progressive of the series of a document: the series, the date and the sectional exactly as they are written in the document (as in {@link NumberCheckInput}, without the number). */
+export type SeriesProgressiveInput = Omit<NumberCheckInput, 'number' | 'excludeId'>;
+
 /** The single entry point of the numbering of the documents (fiscal and not). */
 export interface NumberingService {
   /**
@@ -97,8 +100,8 @@ export interface NumberingService {
    */
   reserveNumber(principal: ScopeHolder, access: GroupAccess, input: ReserveNumberInput): Promise<NumberReservation>;
   /**
-   * Reserves the next `progressivo_invio` of a company and a fiscal year, the same way as {@link NumberingService.reserveNumber}: one counter for all the types and sectionals, aligned with the highest `progressivo_invio` of the documents of the company in the year, with
-   * no base. It is separate from the number because only the documents sent as electronic invoices have it, so the others never consume one.
+   * Reserves the next `progressivo_invio` of a company and a fiscal year, the same way as {@link NumberingService.reserveNumber}: one counter for all the types and sectionals, aligned with the highest `progressivo_invio` of the invoices and credit notes of the company in the year (the other types keep a progressive of their
+   * own series, see {@link NumberingService.nextSeriesProgressive}, which is not a sending one), with no base. It is separate from the number because only the documents sent as electronic invoices consume one.
    *
    * @param principal The authenticated caller.
    * @param access The verified group access.
@@ -108,6 +111,19 @@ export interface NumberingService {
    * @throws {Error} As {@link NumberingService.reserveNumber}.
    */
   reserveSendProgressive(principal: ScopeHolder, access: GroupAccess, input: ReserveSendProgressiveInput): Promise<SendProgressiveReservation>;
+  /**
+   * The `progressivo_invio` the next document of a series gets in the legacy: the one of the last document of the same company, type, sectional and fiscal year (the one with the highest number) plus one, `1` when there is none and `0` standing for a last
+   * document that has none (`null` or missing). The legacy keeps it for every type, fiscal or not, and reads it without a guard when it creates the next document of the series. It is NOT the progressive of the electronic invoice sending ({@link NumberingService.reserveSendProgressive}).
+   * Call it after {@link NumberingService.reserveNumber} in the same (nested) transaction: the counter the reservation wrote is the lock, so a concurrent creation in the series conflicts, runs again and reads the document the other committed.
+   *
+   * @param principal The authenticated caller.
+   * @param access The verified group access.
+   * @param input The company, the point of sale, the series, the date and the sectional as written in the document.
+   * @returns The progressive, a whole number of at least 1.
+   * @throws {RangeError} As {@link NumberingService.reserveNumber}.
+   * @throws {Error} When the company or the point of sale is not of the group.
+   */
+  nextSeriesProgressive(principal: ScopeHolder, access: GroupAccess, input: SeriesProgressiveInput): Promise<number>;
   /**
    * The number {@link NumberingService.reserveNumber} would give now, WITHOUT consuming it: nothing is written, no transaction is opened and no index is required. It is only indicative, because another document may take the number before the caller saves.
    *
@@ -273,6 +289,12 @@ export function createNumberingService(deps: NumberingServiceDeps): NumberingSer
         await repository.touch(principal, access, { companyId: input.companyId, series: input.series, prefixSuffix: input.prefixSuffix, year: fiscal.year }, new Date(deps.now()));
         return true;
       });
+    },
+
+    nextSeriesProgressive: async (principal, access, input) => {
+      assertSeries(input);
+      const fiscal = fiscalYearOf(input.date, (await setupOf(repositoryOver(deps.databases), principal, access, input)).place.timezone);
+      return inTransaction(principal, access, async (repository) => (await repository.lastSeriesProgressive(principal, access, { companyId: input.companyId, type: input.series, prefixSuffix: input.prefixSuffix, start: fiscal.start, end: fiscal.end })) + 1);
     },
 
     reserveSendProgressive: async (principal, access, input) => {

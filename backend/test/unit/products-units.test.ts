@@ -271,6 +271,7 @@ describe('the service of the products, with collaborators that fail in the ways 
   it('warns about the values another product uses, whatever shape its barcodes have, and lists without a default price list', async () => {
     const reply = await fakes(stored).service.get(sa, access, id);
     assert.deepEqual(reply.entity.warnings!.map((warning) => [warning.field, warning.productIds.length, warning.others]), [['code', 2, 0], ['barcodes.0', 1, 0]]);
+    assert.deepEqual(reply.entity.barcodes.map((barcode) => barcode.value), ['B'], 'the blank row the legacy backoffice saves is not a barcode');
     const page = await fakes(stored, { lists: [{ id: 'l', isDefault: false }] }).service.list(sa, access, {});
     assert.deepEqual(page.items, []);
   });

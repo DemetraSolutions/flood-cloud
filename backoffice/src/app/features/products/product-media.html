@@ -2,7 +2,6 @@
   [label]="'PRODUCTS.MEDIA.IMAGE' | t"
   [logo]="form().image().value()"
   [groupId]="groupId()"
-  [canUpload]="canUpload()"
   [disabled]="readOnly()"
   (logoChange)="setImage($event)"
 />
@@ -19,7 +18,6 @@
         [label]="'PRODUCTS.MEDIA.GALLERY_IMAGE' | t: { number: $index + 1 }"
         [logo]="image"
         [groupId]="groupId()"
-        [canUpload]="canUpload()"
         [disabled]="readOnly()"
         (logoChange)="replace($index, $event)"
       />
@@ -38,7 +36,6 @@
     }
     <fc-media-picker
       [groupId]="groupId()"
-      [canUpload]="canUpload()"
       [open]="pickerOpen()"
       (openChange)="pickerOpen.set($event)"
       (picked)="addToGallery($event)"

@@ -21,7 +21,7 @@ Sopra la tabella puoi cercare e filtrare:
 - **Cerca contatto**: scrivi parte del nome, del cognome o della ragione sociale. Per codice, codice fiscale, P.IVA, codice di una carta o e-mail serve invece il valore **esatto**.
 - **Gruppo di contatti**: mostra solo i contatti di un gruppo. Con **Tutti i gruppi di contatti** togli il filtro.
 
-Puoi ordinare l'elenco cliccando sull'intestazione di una colonna (per esempio **Nome visualizzato**, **Cognome** o **Ragione sociale**). La ricerca, il filtro e l'ordine restano nell'indirizzo della pagina: puoi copiarlo e condividerlo. Sotto la tabella scegli quanti contatti vedere per pagina e passi da una pagina all'altra.
+Puoi ordinare l'elenco cliccando sull'intestazione di una colonna (**Nome visualizzato**, **Cognome**, **Ragione sociale**, **E-mail** o **Modificato il**; un secondo clic inverte il verso). La ricerca, il filtro e l'ordine restano nell'indirizzo della pagina: puoi copiarlo e condividerlo. Sotto la tabella scegli quanti contatti vedere per pagina e passi da una pagina all'altra.
 
 Per aprire un contatto clicca sul suo nome oppure su **Apri**.
 
@@ -31,12 +31,12 @@ Per aprire un contatto clicca sul suo nome oppure su **Apri**.
 ### Elenco dei clienti
 <!-- entries: contacts-kind-customers -->
 
-La scheda **Clienti** mostra i contatti segnati come cliente, con **Nome visualizzato**, **Nome**, **Cognome**, **Ragione sociale**, **E-mail** e **Telefono**. È la scheda aperta quando entri nella pagina.
+La scheda **Clienti** mostra i contatti segnati come cliente, con **Nome visualizzato**, **Nome**, **Cognome**, **Ragione sociale**, **E-mail**, **Telefono** e **Modificato il**. È la scheda aperta quando entri nella pagina.
 
 ### Elenco dei fornitori
 <!-- entries: contacts-kind-suppliers -->
 
-La scheda **Fornitori** mostra i contatti segnati come fornitore, con **Ragione sociale**, **P.IVA**, **E-mail** e **Telefono**.
+La scheda **Fornitori** mostra i contatti segnati come fornitore, con **Ragione sociale**, **P.IVA**, **E-mail**, **Telefono** e **Modificato il**.
 
 ### Contatti generici
 <!-- entries: contacts-kind-others -->

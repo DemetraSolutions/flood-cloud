@@ -14,6 +14,7 @@ import {
 } from '../../core/users/shift-time';
 import { percentOrNull } from './percent';
 import {
+  blankPos,
   PosModel,
   posModelOf,
   PosOptionsModel,
@@ -250,11 +251,47 @@ function shiftPatch(model: ShiftTimeModel, base: ShiftTimeModel): ShiftTimePatch
 }
 
 /**
- * Body of the creation. The matrix and the POS data are never sent: the server applies the
- * defaults of the role and they are changed afterwards on the record. Optional data are sent only
- * when filled in.
+ * POS data of a copy, whole: the permissions (every flag, so that a flag that is off in the
+ * original is not turned on by the server default of the role) when the actor may give them, and
+ * the preferences that differ from the blank ones plus the price lists.
  */
-export function buildCreateBody(model: UserFormModel, scope: WriteScope): UserCreate {
+function copyPos(model: PosModel, scope: WriteScope): PosPatch {
+  const pos: PosPatch = {};
+  if (scope.posPermissions) {
+    pos.enabled = model.enabled;
+    const grants: Record<string, unknown> = {};
+    for (const flag of POS_FLAGS) {
+      grants[flag] = model.grants[flag];
+    }
+    for (const field of PERCENT_FIELDS) {
+      grants[field] = percentOrNull(model.grants[field]);
+    }
+    grants['automaticCash'] = Object.fromEntries(
+      AUTOMATIC_CASH_DEVICES.map((device) => [device, { ...model.grants.automaticCash[device] }]),
+    );
+    pos.grants = grants;
+  }
+  const options = optionsPatch(model.options, blankPos().options) ?? {};
+  options['defaultPriceListId'] = optionBody(
+    'defaultPriceListId',
+    model.options.defaultPriceListId,
+  );
+  options['priceLists'] = model.options.priceLists.map((list) => ({ ...list }));
+  pos.options = options;
+  return pos;
+}
+
+/**
+ * Body of the creation. The matrix and the POS data are not sent for a new blank user: the server
+ * applies the defaults of the role and they are changed afterwards on the record. Optional data
+ * are sent only when filled in.
+ *
+ * @param model Values in the form.
+ * @param scope Which parts the actor can write.
+ * @param copy Whether the user is a duplicate: then the matrix and the POS data the form shows
+ *   (those the scope allows) are sent too, so that the copy is not left with the role defaults.
+ */
+export function buildCreateBody(model: UserFormModel, scope: WriteScope, copy = false): UserCreate {
   const body: UserCreate = {
     username: model.username.trim(),
     password: model.password,
@@ -291,6 +328,12 @@ export function buildCreateBody(model: UserFormModel, scope: WriteScope): UserCr
   const shift = shiftPatch(model.shiftTime, emptyShiftTime());
   if (shift !== undefined) {
     body.shiftTime = shift;
+  }
+  if (copy && scope.matrix) {
+    body.permissions = fullMatrix(model.permissions);
+  }
+  if (copy && scope.pos) {
+    body.pos = copyPos(model.pos, scope);
   }
   return body;
 }

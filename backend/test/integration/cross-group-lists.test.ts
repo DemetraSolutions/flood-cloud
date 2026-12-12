@@ -8,6 +8,7 @@ import { startKeysWorld } from '../helpers/api-keys.ts';
 import type { KeysWorld } from '../helpers/api-keys.ts';
 import { fixtureId, legacyCompany, legacyPlace } from '../helpers/legacy-fixtures.ts';
 import { insertCopies } from '../helpers/mirror.ts';
+import { expectedIds, walkIds } from '../helpers/sort-order.ts';
 import { openTestDatabases } from '../helpers/mongo.ts';
 import type { TestDatabases } from '../helpers/mongo.ts';
 
@@ -120,6 +121,7 @@ describe('GET /v1/companies', () => {
       status: 'active',
       trashed: false,
       trashedAt: null,
+      expirationDate: null,
       groupId: hex(g(0).groupId),
       groupName: 'group-001',
     });
@@ -226,7 +228,7 @@ describe('GET /v1/companies', () => {
   });
 
   it('rejects what the list does not accept with 422, a malformed cursor first among the rest but after the permission', async () => {
-    for (const query of ['unknown=1', 'ids=' + hex(C(1)), 'limit=101', 'limit=0', 'groupId=x', 'dealerId=', 'sort=code', 'status=x', 'country=it', 'trashed=maybe', 'plan=basic', 'companyId=' + hex(C(1)), 'cursor=x', 'groupId=' + hex(g(0).groupId) + '&groupId=' + hex(g(1).groupId)]) {
+    for (const query of ['unknown=1', 'ids=' + hex(C(1)), 'limit=101', 'limit=0', 'groupId=x', 'dealerId=', 'sort=insertDate', 'status=x', 'country=it', 'trashed=maybe', 'plan=basic', 'companyId=' + hex(C(1)), 'cursor=x', 'groupId=' + hex(g(0).groupId) + '&groupId=' + hex(g(1).groupId)]) {
       assert.equal((await call(psa(), 'GET', `/companies?${query}`)).status, 422, query);
     }
     assert.equal((await call(psa(), 'GET', `/companies?cursor=${Buffer.from('{}').toString('base64url')}`)).status, 422);
@@ -330,7 +332,7 @@ describe('GET /v1/places', () => {
   });
 
   it('rejects what the list does not accept with 422', async () => {
-    for (const query of ['unknown=1', 'ids=' + hex(P(1)), 'limit=101', 'groupId=x', 'dealerId=x', 'sort=city', 'plan=a%20b', 'companyId=x', 'country=ITA', 'cursor=x']) {
+    for (const query of ['unknown=1', 'ids=' + hex(P(1)), 'limit=101', 'groupId=x', 'dealerId=x', 'sort=insertDate', 'plan=a%20b', 'companyId=x', 'country=ITA', 'cursor=x']) {
       assert.equal((await call(psa(), 'GET', `/places?${query}`)).status, 422, query);
     }
     assert.equal((await call(g(0).sa, 'GET', '/places?cursor=x')).status, 403);
@@ -386,4 +388,36 @@ describe('what the cross-group lists refuse', () => {
     }
     assert.equal((await call(psa(), 'GET', '/companies')).status, 200);
   });
+});
+
+describe('the other sorts of the lists across groups', () => {
+  const cases = [
+    { path: '/companies', collection: 'companies', sorts: [['vatNumber', 'code', 'string'], ['city', 'city', 'string'], ['expirationDate', 'expirationDate', 'date']] },
+    { path: '/places', collection: 'places', sorts: [['city', 'city', 'string'], ['plan', 'plan', 'string']] },
+  ] as const;
+
+  for (const { path, collection, sorts } of cases) {
+    it(`pages ${path} across groups in the stable order of each new sort, both directions, and refuses the cursor of another sort`, async () => {
+      const all = (await call(psa(), 'GET', `${path}?limit=100`)).body.data.map((item: { id: string }) => item.id);
+      const stored = (await common().collection(collection).find({}).toArray()).filter((document) => all.includes(hex(document['_id'] as ObjectId)));
+      assert.ok(stored.length >= 5);
+      for (const [name, field, kind] of sorts) {
+        for (const descending of [false, true]) {
+          const sort = `${descending ? '-' : ''}${name}`;
+          for (const limit of [1, 3]) {
+            const walked = await walkIds(async (cursorQuery) => {
+              limiter.reset();
+              const reply = await call(psa(), 'GET', `${path}?sort=${sort}&limit=${String(limit)}${cursorQuery}`);
+              assert.equal(reply.status, 200, JSON.stringify(reply.body));
+              return { ids: reply.body.data.map((item: { id: string }) => item.id), next: reply.body.page.next };
+            });
+            assert.deepEqual(walked.ids, expectedIds(stored, field, kind, descending), `${path} ${sort}/${String(limit)}`);
+          }
+        }
+      }
+      const first = await call(psa(), 'GET', `${path}?sort=city&limit=1`);
+      assert.equal((await call(psa(), 'GET', `${path}?sort=-city&cursor=${first.body.page.next as string}`)).status, 422);
+      assert.equal((await call(psa(), 'GET', `${path}?sort=name&cursor=${first.body.page.next as string}`)).status, 422);
+    });
+  }
 });

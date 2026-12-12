@@ -57,10 +57,13 @@ export interface CollectionSpec {
 export type DatabaseKind = 'common' | 'group';
 
 /**
- * Registry shape: database kind, then collection name. `queue` is the legacy send queue database (never indexed):
- * optional, because only the real registry declares it.
+ * Registry shape: database kind, then collection name. `queue` is the legacy send queue database and `flite` the database of the fLite accounts, shared with the legacy fLite server (both never indexed by this backend):
+ * optional, because only the real registry declares them.
  */
-export type CollectionRegistry = Readonly<Record<DatabaseKind, Readonly<Record<string, CollectionSpec>>>> & { readonly queue?: Readonly<Record<string, CollectionSpec>> };
+export type CollectionRegistry = Readonly<Record<DatabaseKind, Readonly<Record<string, CollectionSpec>>>> & {
+  readonly queue?: Readonly<Record<string, CollectionSpec>>;
+  readonly flite?: Readonly<Record<string, CollectionSpec>>;
+};
 
 /**
  * Fields of the shared legacy `users` documents this backend may write (`$set`/`$unset` only): profile
@@ -214,9 +217,10 @@ export const COMPANIES_OWNED_FIELDS: readonly string[] = Object.freeze([
 export const PLACES_OWNED_FIELDS: readonly string[] = Object.freeze([...PLACE_TOP_KEYS, 'trash', 'trashDate', ...PLACE_BLOCK_PATHS, 'updateDate']);
 
 /**
- * Fields of the legacy `files` documents of a group database (the images of the media manager) this backend writes (`doc/Tasks.md` area 6, step 6B): only whole
- * new documents, inserted by the image upload (`createdBy` and `companyId` are keys of this backend, additive: the legacy ignores them); no field of an existing document is ever changed from here (editing, trash and deletion of files come with the media
- * domain). There is no copy of this collection in the common database (D-20 covers companies and places only). The legacy creates no index on it and neither does this backend.
+ * Fields of the legacy `files` documents of a group database (the images of the media manager) this backend writes (`doc/Tasks.md` area 6, step 6B, and the media domain): whole
+ * new documents inserted by the image upload (`createdBy` and `companyId` are keys of this backend, additive: the legacy ignores them), `$set` of `name`, `title`, `alt` and `companyId` by the modification, `trash`, `trashDate` and
+ * `trashedBy` (the user who moved it, additive too) by the trash and the restore (which removes the last two), `deletingAt` (additive too: the mark of a deletion for good in progress, set before the objects are removed and removed by a new trash), and the deletion of a document that is in the trash. The file name, the directory, the media type and the extension
+ * of an existing document are never written. There is no copy of this collection in the common database (D-20 covers companies and places only). The legacy creates no index on it and neither does this backend.
  */
 export const FILES_OWNED_FIELDS: readonly string[] = Object.freeze([
   'groupId',
@@ -230,6 +234,9 @@ export const FILES_OWNED_FIELDS: readonly string[] = Object.freeze([
   'alt',
   'title',
   'trash',
+  'trashDate',
+  'trashedBy',
+  'deletingAt',
   'insertDate',
   'updateDate',
   'createdBy',
@@ -574,6 +581,30 @@ export const INTEGRATION_ORDERS_OWNED_FIELDS: readonly string[] = Object.freeze(
 ]);
 
 /**
+ * Fields of the legacy `calendar` documents this backend writes (the calendar module): the appointments (`__custom__: 'custom-appointment'`, with their `services`) and the generic events of a place. A document is written whole on creation, in the shape the legacy
+ * backoffice and the point of sale read (`services` always an array, `description` always a text), and changed field by field afterwards. Any other field a legacy document has (`step`, `customer`, `staffAggregation` inside the services...) is kept as it is: a
+ * change replaces `services` as a whole only when the services themselves change. `channel` is written only on creation. No index is declared here: the supporting ones are created at run time (`modules/calendar/calendar.indexes.ts`).
+ */
+export const CALENDAR_OWNED_FIELDS: readonly string[] = Object.freeze([
+  'companyId',
+  'placeId',
+  'customerId',
+  'title',
+  'description',
+  'start',
+  'end',
+  'backgroundColor',
+  'textColor',
+  'stackable',
+  'paid',
+  'channel',
+  '__custom__',
+  'services',
+  'insertDate',
+  'updateDate',
+]);
+
+/**
  * Fields of the legacy `table_reservation` documents (step PT2) this backend writes with the store key: the identity (`placeId` from the key, `timestampId`), what the point of sale sends (`dateFrom`, `duration`, `seats`, `status`, `tables`, `customerId`, `notes`, `preferences`), five
  * leaves of the free form `contact` (`name`, `surname`, `aggregatedName`, `telephone`, `email`: the rest of `contact`, written by the point of sale or by anybody else, survives), `received` (always `true`), the two dates and `floodCloud`, the container of the fields of this backend (`v`, `key`,
  * `storeKeyId`). `provider` is written only when a document is created (`manually`) and never changed; `reference`, which only the booking providers write, and every other field are never touched. A reservation is changed field by field (never replaced), so what is not owned survives.
@@ -715,6 +746,30 @@ export const DOCUMENTS_OWNED_FIELDS: readonly string[] = Object.freeze([
  */
 export const QUEUE_DOCUMENTS_OWNED_FIELDS: readonly string[] = Object.freeze([...DOCUMENTS_OWNED_FIELDS, 'dealerId', 'sale']);
 
+/**
+ * Fields of the legacy fLite `accounts` documents (`<prefix><env>_flite_common.accounts`) this backend writes: the account (`name`, `surname`, `email`, the legacy `password` hash, `status`, `demo`, `dealerId`, `subscriptionExpiration`, the `id` and
+ * the dates), the whole `companies` list when an account is created, and afterwards only the leaves of the first company (`companies.0.*`) and of its first store (`companies.0.stores.0.*`), which are the only ones the fLite app reads and the ones
+ * the legacy backoffice edits: the arrays are never replaced as a whole by an update. `sessions` is written once, as the empty list of a new account, and never changed: the app owns it, and it is never read back.
+ */
+export const FLITE_ACCOUNTS_OWNED_FIELDS: readonly string[] = Object.freeze([
+  'dealerId',
+  'subscriptionExpiration',
+  'id',
+  'name',
+  'surname',
+  'email',
+  'password',
+  'status',
+  'demo',
+  'createdAt',
+  'updatedAt',
+  'updateDate',
+  'sessions',
+  'companies',
+  ...['id', 'companyName', 'vatNumber', 'fiscalCode', 'address', 'zipCode', 'city', 'provinceId'].map((field) => `companies.0.${field}`),
+  ...['id', 'companyId', 'name', 'address', 'zipCode', 'city', 'provinceId', 'email', 'phone', 'sectors'].map((field) => `companies.0.stores.0.${field}`),
+]);
+
 /** Fields of the legacy `contacts_groups` documents of a group database (the groups of contacts, step K1, which have no trash) this backend writes: the name, the price list and the discount of the group, and the dates. */
 export const CONTACTS_GROUPS_OWNED_FIELDS: readonly string[] = Object.freeze(['name', 'priceListId', 'discountPercentage', 'insertDate', 'updateDate']);
 
@@ -833,7 +888,10 @@ export const COLLECTIONS = {
     pos_gameswin: { ownership: 'legacy-read' },
     // The logs of the rooms (deleted products and tables, price and quantity changes): owned and written by the legacy, read by the statistics service (advanced report) and, read only, by the rooms log module (`modules/rooms-log`). This backend never writes it: it only creates, at run time, the non-unique index `{ placeId, date }` the report reads it with (`modules/stats/stats.indexes.ts`, same exception as `pos_gameswin`).
     logs_rooms: { ownership: 'legacy-read' },
-    calendar: { ownership: 'legacy-read' },
+    // The calendar and the appointments of the places (the calendar module): the legacy `ms-calendar-service` writes it and the legacy backoffice and point of sale read it; this backend reads and writes the same documents in the same shape (`CALENDAR_OWNED_FIELDS`). The supporting indexes are created at run time, never declared here.
+    calendar: { ownership: 'legacy-write', ownedFields: CALENDAR_OWNED_FIELDS },
+    // The locks of the bookings (the calendar module): one document per place and day, written only inside the transaction that checks and saves a booking, so two concurrent bookings of the same day conflict and the second runs again on the committed state. `{ _id: '<placeId>:<YYYY-MM-DD>', claims, updateDate }`, no index beyond `_id`.
+    calendar_locks: { ownership: 'new' },
     // The state of the tables (step TV): one document per table with an open bill, the complete bill as the point of sale keeps it (`table.originalTable.roomId` and `.id` point at `places.rooms[].id` and `.tables[].id`), with `companyId` and `placeId`. It is the operative state of the open bills (and the backup the point of sale restores them from), distinct from `places.rooms[]`, which is the configuration of the rooms and of their tables. The legacy `sync-status` rewrites it; this backend reads it and deletes the documents of one place (step TV2), and writes it with the store key (step TV3, `modules/store-table-states`). No index is declared here: the unique partial one on `floodCloud.key` and the supporting one are created at run time and at the onboarding (decision 7 of step TV).
     rooms: { ownership: 'legacy-write', ownedFields: ROOMS_OWNED_FIELDS },
     // The orders of the integrations (step OI): the orders of delivery, take-away and self-ordering that the providers hand to the point of sale; the legacy `ms-integration-service` writes and removes them. The backoffice reads them; the store's server (store key) reads, creates or replaces, takes in charge and deletes the ones of its place. `requestRaw` is never read. No index is declared here: the unique partial one on `floodCloud.key` and the supporting one are created at run time and at the onboarding.
@@ -864,6 +922,11 @@ export const COLLECTIONS = {
   queue: {
     documents: { ownership: 'legacy-write', ownedFields: QUEUE_DOCUMENTS_OWNED_FIELDS },
   },
+  // The fLite accounts (`<prefix><env>_flite_common`, fLite module): shared with the legacy fLite server, which the fLite app keeps using to log in, so the documents keep the legacy shape and only the fields of `FLITE_ACCOUNTS_OWNED_FIELDS` are
+  // written. Reached only through `Databases.flite()`. No index: this backend never creates anything in that database (the uniqueness of the e-mail and of the VAT number is kept by the service, inside a transaction).
+  flite: {
+    accounts: { ownership: 'legacy-write', ownedFields: FLITE_ACCOUNTS_OWNED_FIELDS },
+  },
 } as const satisfies CollectionRegistry;
 
 /**
@@ -872,7 +935,7 @@ export const COLLECTIONS = {
  * - `legacy-write` needs a non-empty `ownedFields`; the other kinds must not declare it.
  * - Legacy collections cannot have unique or TTL indexes.
  * - Every index has a non-empty explicit name.
- * - The `queue` database (legacy send queue) holds `legacy-read` collections, or `legacy-write` ones with their `ownedFields`, with no index.
+ * - The `queue` database (legacy send queue) and the `flite` database (the fLite accounts) hold `legacy-read` collections, or `legacy-write` ones with their `ownedFields`, with no index.
  * - `mirror` collections live in the common database only, take no `ownedFields` and only non-unique,
  *   non-TTL indexes: a copy must always be writable and never expire.
  *
@@ -881,10 +944,12 @@ export const COLLECTIONS = {
  */
 export function validateRegistry(registry: CollectionRegistry = COLLECTIONS): void {
   const problems: string[] = [];
-  for (const [name, spec] of Object.entries(registry.queue ?? {})) {
-    const written = spec.ownership === 'legacy-write' && spec.ownedFields !== undefined && spec.ownedFields.length > 0;
-    if ((spec.ownership !== 'legacy-read' && !written) || (spec.ownership === 'legacy-read' && spec.ownedFields !== undefined) || spec.indexes !== undefined) {
-      problems.push(`queue.${name}: the legacy send queue is legacy-read, or legacy-write with the fields it owns, and has no index`);
+  for (const database of ['queue', 'flite'] as const) {
+    for (const [name, spec] of Object.entries(registry[database] ?? {})) {
+      const written = spec.ownership === 'legacy-write' && spec.ownedFields !== undefined && spec.ownedFields.length > 0;
+      if ((spec.ownership !== 'legacy-read' && !written) || (spec.ownership === 'legacy-read' && spec.ownedFields !== undefined) || spec.indexes !== undefined) {
+        problems.push(`${database}.${name}: a database shared with a legacy service is legacy-read, or legacy-write with the fields it owns, and has no index`);
+      }
     }
   }
   for (const kind of ['common', 'group'] as const) {
@@ -927,5 +992,5 @@ export function validateRegistry(registry: CollectionRegistry = COLLECTIONS): vo
  * @returns Names without duplicates.
  */
 export function registeredCollectionNames(registry: CollectionRegistry = COLLECTIONS): ReadonlySet<string> {
-  return new Set([...Object.keys(registry.common), ...Object.keys(registry.group), ...Object.keys(registry.queue ?? {})]);
+  return new Set([...Object.keys(registry.common), ...Object.keys(registry.group), ...Object.keys(registry.queue ?? {}), ...Object.keys(registry.flite ?? {})]);
 }

@@ -145,7 +145,8 @@ export function listUrl(kind: TrashKind, all = false): string {
   if (kind === 'groups') {
     return `${API}/v1/groups`;
   }
-  return all ? `${API}/v1/${kind}` : `${API}/v1/groups/${GROUP}/${kind}`;
+  const path = kind === 'images' ? 'media/images' : kind;
+  return all ? `${API}/v1/${kind}` : `${API}/v1/groups/${GROUP}/${path}`;
 }
 
 /** Answers the reads that go with a tab: the companies of the places (not the list) and the dealers of the groups. */

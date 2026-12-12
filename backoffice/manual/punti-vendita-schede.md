@@ -167,7 +167,7 @@ La scheda **Media** contiene le **Immagini del punto vendita**: **Logo (tema chi
 ### Scegliere e caricare le immagini
 <!-- entries: places-update -->
 
-Per ognuna clicca **Scegli**, poi scegli un'immagine già presente nella libreria del gruppo o carica una nuova immagine (JPEG, PNG o WebP, fino a 10 MB), e infine clicca **Salva**. Con **Rimuovi** togli l'immagine. Se il caricamento non riesce, il messaggio dice il motivo: per esempio un file oltre i 10 MB, un formato non supportato, un'immagine non valida o troppi caricamenti in poco tempo.
+Per ognuna clicca **Scegli**, poi scegli un'immagine già presente nella libreria del gruppo o carica una nuova immagine (JPEG, PNG o WebP, fino a 10 MB; gli amministratori di azienda e di punto vendita scelgono l'**Azienda** a cui appartiene; vedi [Media](manual:media)), e infine clicca **Salva**. Con **Rimuovi** togli l'immagine. Se il caricamento non riesce, il messaggio dice il motivo: per esempio un file oltre i 10 MB, un formato non supportato, un'immagine non valida o troppi caricamenti in poco tempo.
 
 ## Collegare le integrazioni
 <!-- entries: place-tab-integrations -->

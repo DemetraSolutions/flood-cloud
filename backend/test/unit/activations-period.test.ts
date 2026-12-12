@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { isFuture, monthOf, monthStart, monthsLeft, parseMonth, periodOf, previousMonth, yearPeriodOf } from '../../src/modules/activations/activations.period.ts';
+import { daysInMonth, isFuture, monthOf, romeClock, monthStart, monthsLeft, parseMonth, periodOf, previousMonth, yearPeriodOf } from '../../src/modules/activations/activations.period.ts';
 
 describe('the months of the billing', () => {
   it('counts the months left of the activation year: the month of the activation is never paid, so May gives 7 and December gives 0', () => {
@@ -95,5 +95,22 @@ describe('the order of the detail view', () => {
     assert.equal(compareKeys({ ...line, placeId: 'a'.repeat(24) }, line), -1);
     assert.equal(compareKeys({ ...line, placeId: 'c'.repeat(24) }, line), 1);
     assert.equal(compareKeys(line, { ...line }), 0);
+  });
+});
+
+describe('the clock of Rome and the length of the months', () => {
+  it('reads the date and the time on the wall in Rome, down to the millisecond, in summer and winter time', () => {
+    assert.deepEqual(romeClock(new Date('2026-07-01T22:30:15.123Z')), { year: 2026, month: 7, day: 2, hour: 0, minute: 30, second: 15, millisecond: 123 });
+    assert.deepEqual(romeClock(new Date('2026-12-31T23:59:59.999Z')), { year: 2027, month: 1, day: 1, hour: 0, minute: 59, second: 59, millisecond: 999 });
+    // The hour that does not exist and the one that happens twice.
+    assert.deepEqual([romeClock(new Date('2026-03-29T00:59:59Z')).hour, romeClock(new Date('2026-03-29T01:00:00Z')).hour], [1, 3]);
+    assert.deepEqual([romeClock(new Date('2026-10-25T00:30:00Z')).hour, romeClock(new Date('2026-10-25T01:30:00Z')).hour], [2, 2]);
+    // The milliseconds of an instant before 1970 are still from 0 to 999.
+    assert.equal(romeClock(new Date(-1)).millisecond, 999);
+  });
+
+  it('counts the days of a month, the 29th of a leap February included', () => {
+    assert.deepEqual([1, 2, 4, 12].map((month) => daysInMonth({ year: 2027, month })), [31, 28, 30, 31]);
+    assert.deepEqual([2028, 2100, 2000].map((year) => daysInMonth({ year, month: 2 })), [29, 28, 29]);
   });
 });

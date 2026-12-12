@@ -133,8 +133,8 @@ describe('trashRowLabel: contacts', () => {
 });
 
 describe('MAX_DELETE_IDS', () => {
-  it('limits only the contacts, to ten', () => {
-    expect(MAX_DELETE_IDS).toEqual({ contacts: 10 });
+  it('limits the contacts and the images, to ten', () => {
+    expect(MAX_DELETE_IDS).toEqual({ contacts: 10, images: 10 });
   });
 });
 
@@ -158,12 +158,15 @@ describe('platformIssue', () => {
 
 describe('trash kinds', () => {
   it('has the products and then the contacts between the users and the groups, managed with products:read and products:update', () => {
-    expect(TRASH_KINDS).toEqual(['companies', 'places', 'users', 'products', 'contacts', 'groups']);
-    expect(READ_PERMISSION.products).toBe('products:read');
-    expect(RESTORE_PERMISSION.products).toBe('products:update');
-    expect(DELETE_PERMISSION.products).toBe('products:update');
-    expect(READ_PERMISSION.contacts).toBe('contacts:read');
-    expect(RESTORE_PERMISSION.contacts).toBe('contacts:write');
-    expect(DELETE_PERMISSION.contacts).toBe('contacts:write');
+    expect(TRASH_KINDS).toEqual(['companies', 'places', 'users', 'products', 'contacts', 'images', 'groups']);
+    expect(READ_PERMISSION.products).toEqual(['products:read']);
+    expect(RESTORE_PERMISSION.products).toEqual(['products:update']);
+    expect(DELETE_PERMISSION.products).toEqual(['products:update']);
+    expect(READ_PERMISSION.contacts).toEqual(['contacts:read']);
+    expect(RESTORE_PERMISSION.contacts).toEqual(['contacts:write']);
+    expect(DELETE_PERMISSION.contacts).toEqual(['contacts:write']);
+    expect(READ_PERMISSION.images).toEqual(['products:read', 'companies:read']);
+    expect(RESTORE_PERMISSION.images).toEqual(['products:update', 'companies:update']);
+    expect(DELETE_PERMISSION.images).toEqual(['media:delete']);
   });
 });

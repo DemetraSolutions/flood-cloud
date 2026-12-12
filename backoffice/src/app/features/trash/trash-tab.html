@@ -80,6 +80,11 @@
         (change)="toggleRow(row, $any($event.target).checked)"
       />
     </ng-template>
+    <ng-template fcCell="thumb" let-row>
+      @if (row.urls) {
+        <img class="thumb" [src]="row.urls.xs" alt="" loading="lazy" />
+      }
+    </ng-template>
     <ng-template fcCell="group" let-row>
       @let cell = groupCell(row);
       @if (cell.id) {

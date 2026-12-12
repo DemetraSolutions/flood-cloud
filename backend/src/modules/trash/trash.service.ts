@@ -4,11 +4,12 @@ import type { ActivityLog } from '../../shared/activity-log/activity-log.ts';
 import type { ClientContext } from '../../shared/http/client-context.ts';
 import type { GroupAccess } from '../../shared/security/scope/group-access.ts';
 import type { AuthPrincipal } from '../../shared/security/scope/principal.ts';
-import type { TrashIssue, TrashItemOutcome } from '../../shared/trash/trash.ts';
+import type { TrashIssue, TrashItemOutcome, TrashManyResultItem } from '../../shared/trash/trash.ts';
 import type { CompaniesService } from '../companies/companies.service.ts';
 import type { GroupsService } from '../groups/groups.service.ts';
 import type { PlacesService } from '../places/places.service.ts';
 import type { ContactsService } from '../contacts/contacts.service.ts';
+import type { MediaService } from '../media/media.service.ts';
 import type { ProductsService } from '../products/products.service.ts';
 import type { UsersService } from '../users/users.service.ts';
 import { EMPTY_BATCH_SIZE, emptyBatchSizeOf } from './trash.schemas.ts';
@@ -74,6 +75,16 @@ export interface TrashService {
    * @param client Request context for the activity log.
    */
   restoreGroups(principal: AuthPrincipal, ids: readonly ObjectId[], accesses: ReadonlyMap<string, GroupAccess | null>, client: ClientContext): Promise<TrashResults>;
+  /**
+   * Moves groups to the trash, platform-wide (a PSA): exactly {@link GroupsService.trashMany}, each group as the single route does (same revocation, same `group.trashed` entries). It is here, with the restore, because it is the one route that
+   * verifies the groups named in a body (the access check of the groups of a body). A group the caller cannot reach is `notFound`.
+   *
+   * @param principal The caller (already checked for `groups:trash`).
+   * @param ids The ids (1 to 100, duplicates allowed: they are removed).
+   * @param accesses The verified access of each id (verified by the route), `null` for a group the caller cannot reach.
+   * @param client Request context for the activity log.
+   */
+  trashGroups(principal: AuthPrincipal, ids: readonly ObjectId[], accesses: ReadonlyMap<string, GroupAccess | null>, client: ClientContext): Promise<{ readonly results: readonly TrashManyResultItem[] }>;
 }
 
 /** Collaborators of {@link createTrashService}. */
@@ -81,9 +92,10 @@ export interface TrashServiceDeps {
   readonly companies: Pick<CompaniesService, 'restoreFromTrash' | 'deleteFromTrash' | 'trashedIds' | 'countTrashed'>;
   readonly places: Pick<PlacesService, 'restoreFromTrash' | 'deleteFromTrash' | 'trashedIds' | 'countTrashed'>;
   readonly users: Pick<UsersService, 'restoreFromTrash' | 'deleteFromTrash' | 'trashedIds' | 'countTrashed'>;
-  readonly groups: Pick<GroupsService, 'restoreFromTrash'>;
+  readonly groups: Pick<GroupsService, 'restoreFromTrash' | 'trashMany'>;
   readonly products: Pick<ProductsService, 'restoreFromTrash' | 'deleteFromTrash' | 'trashedIds' | 'countTrashed'>;
   readonly contacts: Pick<ContactsService, 'restoreFromTrash' | 'deleteFromTrash' | 'trashedIds' | 'countTrashed'>;
+  readonly images: Pick<MediaService, 'restoreFromTrash' | 'deleteFromTrash' | 'trashedIds' | 'countTrashed'>;
   readonly activityLog: ActivityLog;
 }
 
@@ -111,7 +123,7 @@ function distinct(ids: readonly ObjectId[]): ObjectId[] {
  * @param deps The domain services, the group resolver and the activity log.
  */
 export function createTrashService(deps: TrashServiceDeps): TrashService {
-  const { companies, places, users, groups, products, contacts, activityLog } = deps;
+  const { companies, places, users, groups, products, contacts, images, activityLog } = deps;
   const domains: Readonly<Record<TrashKind, Domain>> = {
     companies: {
       restore: (principal, access, id, client) => companies.restoreFromTrash(principal, access, id, client),
@@ -142,6 +154,12 @@ export function createTrashService(deps: TrashServiceDeps): TrashService {
       remove: (principal, access, id, client) => contacts.deleteFromTrash(principal, access, id, client),
       ids: (principal, access, limit, after) => contacts.trashedIds(principal, access, limit, after),
       count: (principal, access) => contacts.countTrashed(principal, access),
+    },
+    images: {
+      restore: (principal, access, id, client) => images.restoreFromTrash(principal, access, id, client),
+      remove: (principal, access, id, client) => images.deleteFromTrash(principal, access, id, client),
+      ids: (principal, access, limit, after) => images.trashedIds(principal, access, limit, after),
+      count: (principal, access) => images.countTrashed(principal, access),
     },
   };
 
@@ -215,6 +233,8 @@ export function createTrashService(deps: TrashServiceDeps): TrashService {
         return { results, remaining: await domains[kind].count(principal, access), next: ids.length === size ? ids[ids.length - 1]!.toHexString() : null };
       });
     },
+
+    trashGroups: (principal, ids, accesses, client) => groups.trashMany(principal, ids, accesses, client),
 
     restoreGroups: async (principal, ids, accesses, client) => {
       const wanted = distinct(ids);

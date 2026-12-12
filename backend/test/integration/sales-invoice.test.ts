@@ -117,7 +117,7 @@ describe('the invoice of a sale', () => {
     assert.deepEqual(Object.keys(document).sort(), ['XML', '_id', 'adjustmentType', 'company', 'companyId', 'counterpart', 'customerType', 'date', 'discountPercentage', 'discountValue', 'fattura_elettronica', 'groupId', 'insertDate', 'note', 'number', 'placeId', 'prefixSuffix', 'records', 'saleId', 'saleTimestampId', 'sendStatus', 'storageId', 'total', 'totalLastPrices', 'totalTax', 'totalTaxable', 'totalTaxableWithoutDiscount', 'totalWithoutDiscount', 'type', 'updateDate', 'userId']);
     assert.deepEqual([document['type'], document['number'], document['prefixSuffix'], document['date'], document['companyId'], document['placeId'], document['storageId'], document['saleId'], document['saleTimestampId'], document['customerType'], document['note'], document['userId'], document['groupId']], ['invoice', 1, 'A', sale['date'], sale['companyId'], sale['placeId'], cashStorage, sale['_id'], sale['timestampId'], 2, 'Grazie', null, gid()]);
     assert.deepEqual(document['fattura_elettronica'], { tipo: 'TD02', progressivo_invio: 1 });
-    assert.deepEqual(document['XML'], { FatturaElettronicaBody: { DatiGenerali: { DatiOrdineAcquisto: { IdDocumento: 'ORD-1', CodiceCIG: 'CIG1' } } } });
+    assert.deepEqual(document['XML'], { FatturaElettronicaBody: { DatiGenerali: { DatiOrdineAcquisto: { IdDocumento: 'ORD-1', CodiceCIG: 'CIG1' } }, DatiPagamento: { CondizioniPagamento: null, DettaglioPagamento: [] } } });
     assert.deepEqual([document['insertDate'] instanceof Date, document['updateDate'] instanceof Date, document['sendStatus']], [true, true, 'queued']);
     // The lines are the ones of the sale, with the management data of the line by allowlist.
     assert.deepEqual(document['records'], sale['products']);
@@ -557,6 +557,7 @@ describe('the corrections of the security review', () => {
     assert.deepEqual((await documentOf(created.body.data.id))['XML'], {
       FatturaElettronicaBody: {
         DatiPagamento: {
+          CondizioniPagamento: null,
           DettaglioPagamento: [
             { Beneficiario: 'Acme Spa', ModalitaPagamento: 'MP05', DataScadenzaPagamento: '2026-12-31', ImportoPagamento: 24.4, IBAN: bank.iban, IstitutoFinanziario: 'Bank', ABI: '05428', CAB: '11101', BIC: 'BPBAIT3B' },
             { Beneficiario: 'Acme Spa', ModalitaPagamento: 'MP08' },
@@ -573,7 +574,7 @@ describe('the corrections of the security review', () => {
     // A customer with the split payment may have it.
     const split = await customer({ fattura_elettronica: { formato_trasmissione: 'FPR12', split_payment: true } });
     const allowed = await post(invoiceBody([saleLine(null)], { customer: { contactId: hex(split) }, invoice: { xml: { FatturaElettronicaBody: { DatiBeniServizi: { DatiRiepilogo: { EsigibilitaIVA: 'S' } } } } } }));
-    assert.deepEqual([(await documentOf(allowed.body.data.id))['XML'], anomalyCodes(await saleOf(allowed.body.data.id))], [{ FatturaElettronicaBody: { DatiBeniServizi: { DatiRiepilogo: { EsigibilitaIVA: 'S' } } } }, []]);
+    assert.deepEqual([(await documentOf(allowed.body.data.id))['XML'], anomalyCodes(await saleOf(allowed.body.data.id))], [{ FatturaElettronicaBody: { DatiBeniServizi: { DatiRiepilogo: { EsigibilitaIVA: 'S' } }, DatiPagamento: { CondizioniPagamento: null, DettaglioPagamento: [] } } }, []]);
     // The backoffice is refused instead, with every position, and nothing is written.
     const before = await documentsOf().countDocuments();
     const refused = await backoffice(world.group(0).sa, { ...invoiceBody([saleLine(null)], { customer: { contactId: hex(buyer) }, invoice: { xml } }), companyId: hex(companyId), placeId: hex(own()) });

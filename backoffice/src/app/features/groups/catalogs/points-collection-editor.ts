@@ -22,6 +22,7 @@ import { TextField } from '../../../shared/ui/text-field/text-field';
 import { PointsCollection, PrizeCatalogue } from './catalog.types';
 import { editorErrors } from './catalog-errors';
 import {
+  copyName,
   dateIssue,
   datesReversed,
   fromLocalInput,
@@ -67,6 +68,8 @@ export class PointsCollectionEditor {
   readonly groupId = input.required<string>();
   /** The collection being changed; `null` to create one. */
   readonly item = input<PointsCollection | null>(null);
+  /** The collection a new one copies: the form opens pre-filled (only when `item` is `null`). */
+  readonly copyOf = input<PointsCollection | null>(null);
   /** Error of the last save. */
   readonly error = input<ApiError | null>(null);
   /** A save is in progress. */
@@ -77,9 +80,13 @@ export class PointsCollectionEditor {
   readonly cancelled = output<void>();
 
   protected readonly model = linkedSignal(() => {
-    const item = this.item();
+    const copy = this.copyOf();
+    const item = this.item() ?? copy;
     return {
-      name: item?.name ?? '',
+      name:
+        copy !== null && this.item() === null
+          ? copyName(copy.name, this.i18n.t('CATALOG.COPY_SUFFIX'))
+          : (item?.name ?? ''),
       enabled: item?.enabled ?? true,
       pointConversion: numberText(item?.pointConversion ?? null),
       minAmount: numberText(item?.minAmount ?? null),
@@ -115,7 +122,7 @@ export class PointsCollectionEditor {
   protected readonly cataloguesFailed = computed(() => this.catalogues.error() !== undefined);
   protected readonly catalogueOptions = computed<SelectOption[]>(() => {
     const list = this.catalogues.hasValue() ? this.catalogues.value().data : [];
-    const stored = this.item()?.prizeCatalogueId;
+    const stored = (this.item() ?? this.copyOf())?.prizeCatalogueId;
     const options = list.map((catalogue) => ({ value: catalogue.id, label: catalogue.name }));
     // A catalogue that is not in the group any more is kept visible, so it can be replaced.
     return stored && !list.some((catalogue) => catalogue.id === stored)

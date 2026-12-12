@@ -39,6 +39,41 @@
         />
       </div>
       <fc-product-warning-note [groupId]="groupId()" [warning]="entry.warning" />
+      @if (entry.printable) {
+        <div class="actions">
+          <a
+            fc-button
+            variant="ghost"
+            [routerLink]="codeRoute()"
+            [queryParams]="{ code: entry.row.value }"
+            [attr.aria-label]="'PRODUCTS.BARCODES.PRINT_CODE_LABEL' | t: { number: entry.index + 1 }"
+          >
+            {{ 'PRODUCTS.BARCODES.PRINT_CODE' | t }}
+          </a>
+          @if (tagRoute(); as route) {
+            <a
+              fc-button
+              variant="ghost"
+              [routerLink]="route"
+              [queryParams]="{ code: entry.row.value }"
+              [attr.aria-label]="'PRODUCTS.BARCODES.PRINT_TAG_LABEL' | t: { number: entry.index + 1 }"
+            >
+              {{ 'PRODUCTS.BARCODES.PRINT_TAG' | t }}
+            </a>
+          } @else {
+            <button
+              fc-button
+              variant="ghost"
+              type="button"
+              disabled
+              [attr.aria-describedby]="id + '-tag-note-' + entry.index"
+            >
+              {{ 'PRODUCTS.BARCODES.PRINT_TAG' | t }}
+            </button>
+            <span class="note" [id]="id + '-tag-note-' + entry.index">{{ 'PRODUCTS.BARCODES.TAG_UNAVAILABLE' | t }}</span>
+          }
+        </div>
+      }
       @if (!disabled()) {
         <div class="actions">
           <button

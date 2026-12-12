@@ -5,6 +5,8 @@ import { API, backend, errorBody, provideApiTesting, settle } from '../../../tes
 import { fakeImage, GROUP } from '../../../testing/companies';
 import { emulateNativeDialog } from '../../../testing/dialog';
 import { I18nService } from '../../core/i18n/i18n.service';
+import { signIn } from '../../../testing/session';
+import { ReferenceStore } from '../../core/reference/reference-store';
 import { ToastService } from '../../shared/ui/toast/toast.service';
 import { MediaPicker } from './media-picker';
 import { UPLOAD_MAX_BYTES } from './media-upload';
@@ -12,9 +14,16 @@ import { UPLOAD_MAX_BYTES } from './media-upload';
 const LIST = `${API}/v1/groups/${GROUP}/media/images`;
 const COMPANY_ID = '665f1c2e9b1d4a0012ab34b2';
 
-async function render(companyId: string | null = COMPANY_ID, providers: Provider[] = []) {
+async function render(
+  companyId: string | null = COMPANY_ID,
+  providers: Provider[] = [],
+  profile: Parameters<typeof signIn>[0] | null = null,
+) {
   emulateNativeDialog();
   TestBed.configureTestingModule({ providers: [...provideApiTesting(), ...providers] });
+  if (profile !== null) {
+    signIn(profile);
+  }
   vi.spyOn(TestBed.inject(I18nService), 't').mockImplementation((key, params) =>
     params === undefined ? key : `${key} ${JSON.stringify(params)}`,
   );
@@ -249,6 +258,37 @@ describe('MediaPicker', () => {
       await view();
       expect(toast.toasts().map((t) => t.message)).toEqual(['COMPANIES.MEDIA.UPLOADED']);
       expect(problem()).toBe('');
+      list().flush({ data: [fakeImage()], page: { limit: 12, next: null } });
+      await view();
+    });
+
+    it('asks for the company when none is fixed, and uploads for the one chosen', async () => {
+      const companies = [
+        { id: COMPANY_ID, name: 'Uno' },
+        { id: '665f1c2e9b1d4a0012ab34b3', name: 'Due' },
+      ];
+      const { open, list, choose, view, root } = await render(
+        null,
+        [
+          {
+            provide: ReferenceStore,
+            useValue: { page: async () => ({ data: companies, page: { limit: 100, next: null } }) },
+          },
+        ],
+        { role: 'PSA', permissions: ['companies:read', 'products:update'] },
+      );
+      await open();
+      list().flush({ data: [], page: { limit: 12, next: null } });
+      await view();
+      const select = root.querySelector<HTMLSelectElement>('fc-select select')!;
+      select.value = COMPANY_ID;
+      select.dispatchEvent(new Event('change'));
+      await view();
+      await choose(imageFile());
+      backend()
+        .expectOne(`${LIST}?companyId=${COMPANY_ID}`)
+        .flush({ data: fakeImage() }, { status: 201, statusText: 'Created' });
+      await view();
       list().flush({ data: [fakeImage()], page: { limit: 12, next: null } });
       await view();
     });

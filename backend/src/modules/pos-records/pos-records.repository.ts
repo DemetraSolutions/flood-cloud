@@ -1,6 +1,5 @@
-import type { Document, Filter, ObjectId } from 'mongodb';
+import type { Document, Filter, ObjectId, Sort } from 'mongodb';
 import { groupMirror } from '../../shared/security/scope/group-mirror.ts';
-import { CLOSURES_CSV_PROJECTION } from './pos-records.csv.ts';
 import type { Databases } from '../../db/databases.ts';
 import { LIST_MAX_TIME_MS } from '../../shared/http/list.ts';
 import { bounded } from '../../shared/security/scope/bounded.ts';
@@ -21,9 +20,20 @@ export interface PosRecordsRepository {
    * @param filter The perimeter, the filters and the position of the page, from `recordsFilter`.
    * @param projection The fields to read.
    * @param limit How many records to read.
+   * @param sort The order, in the keys of the index of the list; the newest first when omitted.
    * @throws {AppError} `SERVICE_UNAVAILABLE` when the read exceeds its time limit.
    */
-  find(principal: AuthPrincipal, access: GroupAccess, spec: PosRecordSpec, filter: Filter<Document>, projection: Readonly<Record<string, 1>>, limit: number): Promise<Document[]>;
+  find(principal: AuthPrincipal, access: GroupAccess, spec: PosRecordSpec, filter: Filter<Document>, projection: Readonly<Record<string, 1>>, limit: number, sort?: Sort): Promise<Document[]>;
+  /**
+   * Runs the aggregation of a page of the list in the order of a field the index does not serve, with the time limit of the lists and never spilling to disk.
+   *
+   * @param principal The authenticated caller.
+   * @param access Verified access to the group.
+   * @param spec The kind of record.
+   * @param pipeline The pipeline of `listPipeline`.
+   * @throws {AppError} `SERVICE_UNAVAILABLE` when the read exceeds its time limit.
+   */
+  aggregate(principal: AuthPrincipal, access: GroupAccess, spec: PosRecordSpec, pipeline: Document[]): Promise<Document[]>;
   /**
    * One record.
    *
@@ -46,25 +56,16 @@ export interface PosRecordsRepository {
    */
   operators(access: GroupAccess, ids: readonly ObjectId[]): Promise<Map<string, string>>;
   /**
-   * A batch of closures for the CSV export, the newest first (by date, then by id), with the fields of the file only.
+   * How many records of a kind a filter matches, counting no more than `cap + 1`.
    *
    * @param principal The authenticated caller.
    * @param access Verified access to the group.
-   * @param filter The perimeter, the filters and the position of the batch, from `recordsFilter`.
-   * @param limit How many closures to read.
-   * @throws {AppError} `SERVICE_UNAVAILABLE` when the read exceeds its time limit.
-   */
-  exportClosures(principal: AuthPrincipal, access: GroupAccess, filter: Filter<Document>, limit: number): Promise<Document[]>;
-  /**
-   * How many closures a filter matches, counting no more than `cap + 1`.
-   *
-   * @param principal The authenticated caller.
-   * @param access Verified access to the group.
+   * @param spec The kind of record.
    * @param filter The perimeter and the filters.
    * @param cap The largest number the caller accepts.
    * @throws {AppError} `SERVICE_UNAVAILABLE` when the read exceeds its time limit.
    */
-  countClosures(principal: AuthPrincipal, access: GroupAccess, filter: Filter<Document>, cap: number): Promise<number>;
+  countRecords(principal: AuthPrincipal, access: GroupAccess, spec: PosRecordSpec, filter: Filter<Document>, cap: number): Promise<number>;
   /**
    * The names of the companies and places of a batch (the copies of the common database).
    *
@@ -83,18 +84,17 @@ export interface PosRecordsRepository {
  */
 export function createPosRecordsRepository(databases: Databases): PosRecordsRepository {
   return {
-    find: (principal, access, spec, filter, projection, limit) =>
-      bounded(() => groupDatabaseFor(principal, access, databases).collection(spec.collection).find(filter, { projection: { ...projection }, sort: { [spec.dateField]: -1, _id: -1 }, limit, maxTimeMS: LIST_MAX_TIME_MS }).toArray()),
+    find: (principal, access, spec, filter, projection, limit, sort = { [spec.dateField]: -1, _id: -1 }) =>
+      bounded(() => groupDatabaseFor(principal, access, databases).collection(spec.collection).find(filter, { projection: { ...projection }, sort, limit, maxTimeMS: LIST_MAX_TIME_MS }).toArray()),
+
+    aggregate: (principal, access, spec, pipeline) => bounded(() => groupDatabaseFor(principal, access, databases).collection(spec.collection).aggregate(pipeline, { maxTimeMS: LIST_MAX_TIME_MS, allowDiskUse: false }).toArray()),
 
     findOne: (principal, access, spec, filter, projection) =>
       bounded(() => groupDatabaseFor(principal, access, databases).collection(spec.collection).findOne(filter, { projection: { ...projection }, maxTimeMS: LIST_MAX_TIME_MS })),
 
     operators: (access, ids) => readOperatorNames(databases, access, ids),
 
-    exportClosures: (principal, access, filter, limit) =>
-      bounded(() => groupDatabaseFor(principal, access, databases).collection('pos_clousures').find(filter, { projection: { ...CLOSURES_CSV_PROJECTION }, sort: { date: -1, _id: -1 }, limit, maxTimeMS: LIST_MAX_TIME_MS }).toArray()),
-
-    countClosures: (principal, access, filter, cap) => bounded(() => groupDatabaseFor(principal, access, databases).collection('pos_clousures').countDocuments(filter, { limit: cap + 1, maxTimeMS: LIST_MAX_TIME_MS })),
+    countRecords: (principal, access, spec, filter, cap) => bounded(() => groupDatabaseFor(principal, access, databases).collection(spec.collection).countDocuments(filter, { limit: cap + 1, maxTimeMS: LIST_MAX_TIME_MS })),
 
     names: async (principal, access, ids) => {
       const mirrored = async (collection: 'companies' | 'places', wanted: readonly ObjectId[]): Promise<Map<string, string>> => {

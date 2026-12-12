@@ -18,8 +18,8 @@ import type { GroupAccess } from '../../shared/security/scope/group-access.ts';
 import type { AuthPrincipal } from '../../shared/security/scope/principal.ts';
 import { assertCrossGroupAccess } from '../../shared/security/scope/cross-group.ts';
 import { companyInScope } from '../../shared/security/scope/scope-filters.ts';
-import { settleItem } from '../../shared/trash/trash.ts';
-import type { TrashItemOutcome, VersionCheck } from '../../shared/trash/trash.ts';
+import { settleItem, trashEach } from '../../shared/trash/trash.ts';
+import type { TrashItemOutcome, TrashManyResultItem, VersionCheck } from '../../shared/trash/trash.ts';
 import { addressProblem } from '../companies/address.ts';
 import { leafWrites, setValueAt, valueAt } from '../companies/company.mapper.ts';
 import { isValidCalendarDate } from '../companies/validators.ts';
@@ -114,6 +114,14 @@ export interface PlacesService {
    * @throws {AppError} `NOT_FOUND`, `PRECONDITION_FAILED`, `CONFLICT` when it is already there.
    */
   trash(principal: AuthPrincipal, access: GroupAccess, placeId: ObjectId, expected: string, client: ClientContext): Promise<PlaceResult>;
+  /**
+   * Moves several places to the trash, each exactly as {@link PlacesService.trash} does (perimeter, state, store key revocation, feed, activity entry), with the version read just now instead of an
+   * `If-Match` (the write still checks it atomically). A refusal skips the item and never aborts the others.
+   *
+   * @param ids 1 to 100 places; repeated ids are processed once.
+   * @returns One result per distinct id, in order: `trashed`, or `skipped` with `notFound` (also outside the perimeter), `alreadyTrashed` or `conflict` (changed meanwhile).
+   */
+  trashMany(principal: AuthPrincipal, access: GroupAccess, ids: readonly ObjectId[], client: ClientContext): Promise<{ readonly results: readonly TrashManyResultItem[] }>;
   /**
    * Takes a place out of the trash.
    *
@@ -675,6 +683,8 @@ export function createPlacesService(deps: PlacesServiceDeps): PlacesService {
     restore: (principal, access, placeId, expected, client) => changeState(principal, access, placeId, { kind: 'ifMatch', version: expected }, client, 'restored'),
 
     remove: (principal, access, placeId, expected, client) => deleteTrashed(principal, access, placeId, { kind: 'ifMatch', version: expected }, client),
+
+    trashMany: (principal, access, ids, client) => trashEach(ids, (placeId) => changeState(principal, access, placeId, { kind: 'bulk' }, client, 'trashed')),
 
     restoreFromTrash: (principal, access, placeId, client) => settleItem(() => changeState(principal, access, placeId, { kind: 'bulk' }, client, 'restored')),
 

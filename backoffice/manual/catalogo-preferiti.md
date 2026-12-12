@@ -3,7 +3,7 @@ id: catalogo-preferiti
 title: Gruppi preferiti
 order: 37
 parent: catalogo
-entries: [product-favorites, product-favorites-new]
+entries: [product-favorites, product-favorites-new, product-favorites-duplicate, product-favorites-import]
 ---
 
 I **gruppi preferiti** sono elenchi di prodotti, nell'ordine che scegli tu, pensati per la cassa. Si aprono dal menu **Catalogo**, voce **Gruppi preferiti**. La tabella mostra il **Nome** e il numero di **Prodotti** di ogni gruppo.
@@ -25,6 +25,16 @@ Un prodotto non può comparire due volte nello stesso gruppo e non può essere n
 <!-- entries: product-favorites-new -->
 
 Nella riga apri il menu **Azioni**, scegli **Modifica**, cambia nome o prodotti e premi **Salva**: compare *Modifiche salvate.* L'ordine che vedi è quello che viene salvato. Se un altro utente ha modificato il gruppo nel frattempo, compare *Il gruppo è stato modificato nel frattempo. L'elenco è stato aggiornato: riprova.*
+
+## Duplicare un gruppo preferiti
+<!-- entries: product-favorites-duplicate -->
+
+Dal menu **Azioni** della riga premi **Duplica**: si apre la finestra di creazione con il nome seguito da **(copia)** e gli stessi prodotti, nello stesso ordine. Premi **Salva** per creare il nuovo gruppo.
+
+## Aggiungere i prodotti preferiti
+<!-- entries: product-favorites-import -->
+
+Nella finestra di un gruppo, **Importa preferiti** aggiunge in fondo i prodotti con la casella **Preferito** accesa. Se il gruppo ha le sale, **Importa preferiti palmare** fa lo stesso con i prodotti **Preferiti del palmare**. I prodotti già presenti restano dove sono e non si ripetono; il caricamento si ferma al limite di 500 prodotti. Un messaggio dice quanti prodotti sono stati aggiunti, quanti c'erano già e quanti non ci stavano. Nulla è salvato finché non premi **Salva**.
 
 ## Eliminare un gruppo preferiti
 <!-- entries: product-favorites-new -->

@@ -51,7 +51,7 @@ describe('the routes of the store keys', () => {
   });
 
   it('opens no route of the places to a store: the store reads its place only through /store-context/place', () => {
-    const places = createPlacesRoutes({ replace: {} } as never, {} as never);
+    const places = createPlacesRoutes({ replace: {} } as never, {} as never, { trashAdminPerUser: {} } as never);
     assert.deepEqual(places.filter((route) => (route.auth as { store?: unknown }).store !== undefined).map((route) => `${route.method} ${route.path}`), []);
   });
 });

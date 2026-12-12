@@ -8,6 +8,7 @@ import {
   fullName,
   matrixOf,
   scopeKindOf,
+  userCopyLink,
   userRoute,
 } from './user.types';
 import { fakeUser } from '../../../testing/users';
@@ -155,5 +156,18 @@ describe('canGrantFlag', () => {
 
   it('never allows write on logs to a non-PSA actor', () => {
     expect(canGrantFlag('SA', holds('activityLog:read'), 'logs', 'w')).toBe(false);
+  });
+});
+
+describe('userCopyLink', () => {
+  it('leads to the creation of the area of the user, naming the original', () => {
+    expect(userCopyLink({ id: 'u1', groupId: 'g1' })).toEqual({
+      commands: ['/groups', 'g1', 'users', 'new'],
+      queryParams: { from: 'u1' },
+    });
+    expect(userCopyLink({ id: 'u2', groupId: null })).toEqual({
+      commands: ['/platform', 'users', 'new'],
+      queryParams: { from: 'u2' },
+    });
   });
 });

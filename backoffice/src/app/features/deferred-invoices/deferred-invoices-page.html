@@ -3,6 +3,7 @@
     <button fc-button variant="secondary" type="button" [loading]="candidates.isLoading()" (click)="refresh()">
       {{ 'DOCUMENTS.REFRESH' | t }}
     </button>
+    <fc-export-menu [choices]="exportChoices()" [disabled]="fileQuery() === null" />
   </ng-container>
 </fc-page-header>
 <p class="hint">{{ 'DEFERRED_INVOICES.HINT' | t }}</p>

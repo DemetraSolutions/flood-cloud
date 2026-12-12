@@ -39,6 +39,19 @@ export function queueDatabaseName(context: DatabaseNameContext): string {
 }
 
 /**
+ * Name of the database of the fLite accounts (`flite_common`). It is the legacy fLite service's: the fLite app keeps logging in against the legacy server, so this backend writes the accounts there in the shape the legacy reads,
+ * only through `Databases.flite()`.
+ *
+ * @param context Prefix and environment.
+ * @returns `<prefix><appEnv>_flite_common`.
+ * @example
+ * fliteDatabaseName({ prefix: '', appEnv: 'development' }); // 'development_flite_common'
+ */
+export function fliteDatabaseName(context: DatabaseNameContext): string {
+  return `${context.prefix}${context.appEnv}_flite_common`;
+}
+
+/**
  * Name of the operational database of a group.
  *
  * @param context Prefix and environment.

@@ -12,7 +12,8 @@ import type { GroupDirectoryRepository } from '../users/group-directory.reposito
 import type { DocumentsSourceRepository } from '../documents/documents.source.repository.ts';
 import { decodeSalesCursor, encodeSalesCursor } from '../sales/sales.cursor.ts';
 import type { SalesCursor } from '../sales/sales.cursor.ts';
-import { movementLinesCsvHeader, movementLinesCsvLines, stockAtDateCsvHeader, stockAtDateCsvLines, stockCsvHeader, stockCsvLines } from './warehouse-reports.csv.ts';
+import { MOVEMENT_LINES_CSV_COLUMNS, STOCK_AT_DATE_CSV_COLUMNS, STOCK_CSV_COLUMNS, movementLinesRows, stockAtDateRows, stockRows } from './warehouse-reports.csv.ts';
+import type { ExportSheet } from '../../shared/export/export-table.ts';
 import type { StockPlace } from './warehouse-reports.csv.ts';
 import { productsListConfig } from './warehouse-reports.expressions.ts';
 import { printedMovement, stockAtDateRow, stockRow, totalMoney, totalQuantity } from './warehouse-reports.mapper.ts';
@@ -62,13 +63,10 @@ export interface StockSummary {
   readonly negative: number;
 }
 
-/** An export that passed its checks: how many rows it holds, its header and the generator of its batches of lines, which reads the database as it is consumed. */
+/** An export that passed its checks: how many rows it holds and its table (typed columns and the batches of rows, which read the database as they are consumed), the same for the CSV and the XLSX. */
 export interface ReportExport {
   readonly total: number;
-  /** The header line, with its line end. */
-  readonly header: string;
-  /** The lines, batch by batch, each with its line end. */
-  batches(): AsyncGenerator<string>;
+  readonly sheet: ExportSheet;
 }
 
 /** The reports of the warehouse: the stock of the products, the stock at a date and the movements with their lines. */
@@ -249,14 +247,17 @@ export function createWarehouseReportsService(deps: WarehouseReportsDeps): Wareh
       const valuation = filters.valuation ?? 'weighted';
       return {
         total,
-        header: stockCsvHeader(),
-        batches: async function* () {
-          for await (const products of productPages(principal, access, request)) {
-            yield stockCsvLines(
-              products.map((product) => stockRow(product, filters.placeId, filters.storageId, valuation)),
-              where,
-            );
-          }
+        sheet: {
+          name: 'Giacenze',
+          columns: STOCK_CSV_COLUMNS,
+          batches: async function* () {
+            for await (const products of productPages(principal, access, request)) {
+              yield stockRows(
+                products.map((product) => stockRow(product, filters.placeId, filters.storageId, valuation)),
+                where,
+              );
+            }
+          },
         },
       };
     },
@@ -282,11 +283,14 @@ export function createWarehouseReportsService(deps: WarehouseReportsDeps): Wareh
       const where = await placeOf(principal, access, filters.placeId, filters.storageId);
       return {
         total,
-        header: stockAtDateCsvHeader(),
-        batches: async function* () {
-          for await (const products of productPages(principal, access, request)) {
-            yield stockAtDateCsvLines(await atDateRows(principal, access, filters, products), where, filters.date.toISOString());
-          }
+        sheet: {
+          name: 'Giacenze alla data',
+          columns: STOCK_AT_DATE_CSV_COLUMNS,
+          batches: async function* () {
+            for await (const products of productPages(principal, access, request)) {
+              yield stockAtDateRows(await atDateRows(principal, access, filters, products), where, filters.date.toISOString());
+            }
+          },
         },
       };
     },
@@ -309,43 +313,48 @@ export function createWarehouseReportsService(deps: WarehouseReportsDeps): Wareh
       const language = await languageOf(principal);
       return {
         total,
-        header: movementLinesCsvHeader(),
-        batches: async function* () {
-          // The count was made before: movements added since then must not make the file larger than the limit.
-          let emitted = 0;
-          let after: SalesCursor | null = null;
-          // The names of the storages, read once for each point of sale the file names.
-          const storages = new Map<string, string>();
-          const read = new Set<string>();
-          for (;;) {
-            const size = Math.min(batchRows, maxExportRows - emitted);
-            const stored: Document[] = await repository.movements(principal, access, movementsFilter(principal.scope, filters, after), size + 1);
-            const kept = stored.slice(0, size);
-            if (kept.length === 0) {
-              return;
-            }
-            const places = await repository.placeNames(principal, access, [...new Map(kept.flatMap((movement) => (movement['placeId'] instanceof ObjectId ? [[movement['placeId'].toHexString(), movement['placeId']] as const] : []))).values()]);
-            for (const movement of kept) {
-              const placeId = movement['placeId'];
-              const key = placeId instanceof ObjectId ? placeId.toHexString() : typeof placeId === 'string' ? placeId : '';
-              if (key !== '' && ObjectId.isValid(key) && !read.has(key)) {
-                read.add(key);
-                (await repository.storageNames(principal, access, new ObjectId(key))).forEach((name, id) => storages.set(id, name));
+        sheet: {
+          name: 'Movimenti',
+          columns: MOVEMENT_LINES_CSV_COLUMNS,
+          batches: async function* () {
+            // The count was made before: movements added since then must not make the file larger than the limit.
+            let emitted = 0;
+            let after: SalesCursor | null = null;
+            // The names of the storages, read once for each point of sale the file names.
+            const storages = new Map<string, string>();
+            const read = new Set<string>();
+            for (;;) {
+              const size = Math.min(batchRows, maxExportRows - emitted);
+              const stored: Document[] = await repository.movements(principal, access, movementsFilter(principal.scope, filters, after), size + 1);
+              const kept = stored.slice(0, size);
+              if (kept.length === 0) {
+                return;
               }
+              const places = await repository.placeNames(principal, access, [
+                ...new Map(kept.flatMap((movement) => (movement['placeId'] instanceof ObjectId ? [[movement['placeId'].toHexString(), movement['placeId']] as const] : []))).values(),
+              ]);
+              for (const movement of kept) {
+                const placeId = movement['placeId'];
+                const key = placeId instanceof ObjectId ? placeId.toHexString() : typeof placeId === 'string' ? placeId : '';
+                if (key !== '' && ObjectId.isValid(key) && !read.has(key)) {
+                  read.add(key);
+                  (await repository.storageNames(principal, access, new ObjectId(key))).forEach((name, id) => storages.set(id, name));
+                }
+              }
+              yield movementLinesRows(
+                kept.map((movement) => printedMovement(movement, filters.productId)),
+                places,
+                storages,
+                language,
+              );
+              emitted += kept.length;
+              const last = kept[kept.length - 1]!;
+              if (stored.length <= size || emitted >= maxExportRows) {
+                return;
+              }
+              after = { date: last['date'] as Date, id: last['_id'] as ObjectId };
             }
-            yield movementLinesCsvLines(
-              kept.map((movement) => printedMovement(movement, filters.productId)),
-              places,
-              storages,
-              language,
-            );
-            emitted += kept.length;
-            const last = kept[kept.length - 1]!;
-            if (stored.length <= size || emitted >= maxExportRows) {
-              return;
-            }
-            after = { date: last['date'] as Date, id: last['_id'] as ObjectId };
-          }
+          },
         },
       };
     },

@@ -109,8 +109,26 @@ export interface RateLimitRules {
   readonly crmExportPerUser: RateLimitRule;
   /** Searches of the data per authenticated user per minute ({@link SEARCH_REQUESTS_PER_MINUTE}, `search:user`), on top of the global per-user limit: each one queries several collections. Runs before the query is read. */
   readonly searchPerUser: RateLimitRule;
+  /**
+   * Pages of the large lists (sales, documents, warehouse movements, closures, cash and work shifts) sorted by anything but their indexed date, per authenticated user per minute (`RATE_LIMIT_COMPUTED_SORT_PER_USER`, `computed-sort:user`), on top of the global per-user
+   * limit: each such page is an aggregation over the whole filtered set (up to `MAX_SORTED_ROWS` documents). The key is the raw `sort` of the query, read before it is validated: a request without `sort`, or with an indexed one ({@link isIndexedSort}), does not count.
+   */
+  readonly computedSortPerUser: RateLimitRule;
+  /**
+   * Reads of the figures of the home page (the counters of the platform, the counters of a group and the overview of the activations, one counter for the three) per authenticated user per minute (`RATE_LIMIT_HOME_PER_USER`, `home:user`), on top of the global per-user
+   * limit: nothing is cached, so each read counts live (up to 100000 products and contacts with no index) or runs the billing engine. The home page makes at most three of them, so the default allows twenty openings a minute.
+   */
+  readonly homePerUser: RateLimitRule;
+  /** Bulk writes with no rule of their own (the deletion of many documents, the reset of the invoiced state of many sales) per authenticated user per minute (`RATE_LIMIT_BULK_WRITE_PER_USER`, `bulk-write:user`), on top of the global per-user limit: one call is up to 100 writes, each with the rules of the single one. Runs before the body is read. */
+  readonly bulkWritePerUser: RateLimitRule;
   /** Writes of the CRM (tags, segments, manual tagging) per authenticated user per minute ({@link CRM_WRITES_PER_MINUTE}, `crm-write:user`), on top of {@link RateLimitRules.crmPerUser} for the bulk tagging. Runs before the body is read. */
   readonly crmWritePerUser: RateLimitRule;
+  /** Writes of the fLite accounts (create and change) per authenticated user per minute ({@link FLITE_WRITES_PER_MINUTE}, `flite-write:user`), on top of the global per-user limit: a creation hashes a password and runs a transaction. Runs before the body is read. */
+  readonly fliteWritePerUser: RateLimitRule;
+  /** Computations of the free slots of the calendar per authenticated user per minute ({@link CALENDAR_AVAILABILITY_PER_MINUTE}, `calendar-availability:user`), on top of the global per-user limit: each one reads the bookings of a day and runs the algorithm. Runs before the body is read. */
+  readonly calendarAvailabilityPerUser: RateLimitRule;
+  /** Writes of the calendar (bookings and events: create, change, move, delete) per authenticated user per minute ({@link CALENDAR_WRITES_PER_MINUTE}, `calendar-write:user`), on top of the global per-user limit: a booking is a transaction with locks. Runs before the body is read. */
+  readonly calendarWritePerUser: RateLimitRule;
   /** Attempts to turn on the UM modality of the statistics per authenticated user (the same threshold as the login per username and as the change of the PIN, a counter of its own). */
   readonly statsUmPerUser: RateLimitRule;
   /**
@@ -189,6 +207,25 @@ export const CRM_WRITES_PER_MINUTE = 30;
 
 /** Searches of the data a user may make per minute (`searchPerUser`): the global search box asks as the user types, and every search queries several collections, so it is a fixed protection of the database, not a setting. */
 export const SEARCH_REQUESTS_PER_MINUTE = 60;
+
+/**
+ * Whether the raw `sort` of a query is absent or names the indexed date of a large list (`date` or `start`, ascending or descending): such a page is a read in index order that stops at the page, never counted by {@link RateLimitRules.computedSortPerUser}.
+ * Anything else (another name, a repeated parameter) counts, even when the validation refuses it afterwards.
+ *
+ * @param sort `req.query.sort` as received.
+ */
+export function isIndexedSort(sort: unknown): boolean {
+  return sort === undefined || (typeof sort === 'string' && /^-?(?:date|start)$/.test(sort));
+}
+
+/** Writes of the fLite accounts a user may make per minute (`fliteWritePerUser`): a fixed protection of the accounts of the fLite app, not a setting. */
+export const FLITE_WRITES_PER_MINUTE = 30;
+
+/** Computations of the free slots of the calendar a user may ask for per minute (`calendarAvailabilityPerUser`): the booking screen asks again at every change of day or service, and each answer reads the bookings of the day in every place of the operators, so it is a fixed protection of the database, not a setting. */
+export const CALENDAR_AVAILABILITY_PER_MINUTE = 120;
+
+/** Writes of the calendar a user may make per minute (`calendarWritePerUser`): bookings and events created, changed, moved and deleted. A booking is a transaction that locks the day, so it is a fixed protection, not a setting. */
+export const CALENDAR_WRITES_PER_MINUTE = 60;
 
 /** Cleanings of the open bills of a place a user may make per hour (`tableStatesClearPerUser`): a fixed protection of the backup of the point of sale, not a setting. */
 export const TABLE_STATES_CLEAR_PER_HOUR = 10;
@@ -286,6 +323,12 @@ export function createRateLimitRules(config: Config): RateLimitRules {
     crmExportPerUser: Object.freeze({ bucket: 'crm-export:user', limit: CRM_EXPORTS_PER_MINUTE, key: perUser }),
     crmWritePerUser: Object.freeze({ bucket: 'crm-write:user', limit: CRM_WRITES_PER_MINUTE, key: perUser }),
     searchPerUser: Object.freeze({ bucket: 'search:user', limit: SEARCH_REQUESTS_PER_MINUTE, key: perUser }),
+    bulkWritePerUser: Object.freeze({ bucket: 'bulk-write:user', limit: config.rateLimitBulkWritePerUser, key: perUser }),
+    computedSortPerUser: Object.freeze({ bucket: 'computed-sort:user', limit: config.rateLimitComputedSortPerUser, key: (req: Request, res: Response) => (isIndexedSort((req.query as Record<string, unknown>)['sort']) ? null : perUser(req, res)) }),
+    homePerUser: Object.freeze({ bucket: 'home:user', limit: config.rateLimitHomePerUser, key: perUser }),
+    fliteWritePerUser: Object.freeze({ bucket: 'flite-write:user', limit: FLITE_WRITES_PER_MINUTE, key: perUser }),
+    calendarAvailabilityPerUser: Object.freeze({ bucket: 'calendar-availability:user', limit: CALENDAR_AVAILABILITY_PER_MINUTE, key: perUser }),
+    calendarWritePerUser: Object.freeze({ bucket: 'calendar-write:user', limit: CALENDAR_WRITES_PER_MINUTE, key: perUser }),
     statsUmPerUser: Object.freeze({ bucket: 'stats-um:user', limit: config.rateLimitLoginPerUsername, key: perUser }),
     statsUmFailuresPerUserDaily: Object.freeze({ bucket: STATS_UM_FAILURES_DAILY_BUCKET, limit: STATS_UM_FAILURES_PER_DAY, windowSeconds: DAY_SECONDS, key: perUser }),
     mcpUnauthenticatedPerIp: Object.freeze({ bucket: 'auth-fail:mcp:ip', limit: config.rateLimitUnauthenticatedPerIp, key: ip }),

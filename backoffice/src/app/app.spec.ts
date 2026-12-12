@@ -615,6 +615,45 @@ describe('routes', () => {
     });
   });
 
+  describe('media library', () => {
+    const GROUP = '665f1c2e9b1d4a0012ab34a1';
+    const IMAGE = '6734a1c2e9b1d4a0012ab3f2';
+
+    afterEach(() => sessionStorage.clear());
+
+    async function open(url: string, permissions: string[]) {
+      setup();
+      sessionStorage.clear();
+      signIn({ role: 'SA', permissions: [...permissions, 'profile:read'] });
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const harness = await RouterTestingHarness.create();
+      await harness.navigateByUrl(url);
+      return harness;
+    }
+
+    it.each([['products:read'], ['companies:read']])('lazy-loads the library for %s', async (permission) => {
+      const harness = await open(`/groups/${GROUP}/media`, [permission]);
+      expect(
+        (harness.routeNativeElement as HTMLElement).querySelector('fc-media-page'),
+      ).not.toBeNull();
+    });
+
+    it('lazy-loads the page of an image', async () => {
+      const harness = await open(`/groups/${GROUP}/media/${IMAGE}`, ['products:read']);
+      expect(
+        (harness.routeNativeElement as HTMLElement).querySelector('fc-media-detail'),
+      ).not.toBeNull();
+    });
+
+    it.each([`/groups/${GROUP}/media`, `/groups/${GROUP}/media/${IMAGE}`])(
+      'protects %s with the permission',
+      async (url) => {
+        await open(url, []);
+        expect(location()).toBe('/forbidden');
+      },
+    );
+  });
+
   describe('email templates', () => {
     const GROUP = '665f1c2e9b1d4a0012ab34a1';
     const TEMPLATE = '665f1c2e9b1d4a0012ab34c1';

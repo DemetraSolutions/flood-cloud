@@ -6,7 +6,7 @@ import { inputOf } from '../../shared/validation/middleware.ts';
 import type { DocumentParams } from './documents.schemas.ts';
 import type { VersionedDocument } from './documents.service.ts';
 import type { DocumentsWriteService } from './documents.write.service.ts';
-import type { DocumentBody, UpdateDocumentBody } from './documents.write.schemas.ts';
+import type { DeleteManyBody, DocumentBody, UpdateDocumentBody } from './documents.write.schemas.ts';
 
 /** HTTP handlers of the writes of the documents written by hand. */
 export interface DocumentsWriteController {
@@ -14,6 +14,8 @@ export interface DocumentsWriteController {
   replace: RequestHandler;
   remove: RequestHandler;
   resetInvoicing: RequestHandler;
+  /** `POST …/documents/delete`, the bulk deletion. */
+  removeMany: RequestHandler;
 }
 
 const principalOf = (res: Response) => res.locals.auth!;
@@ -47,6 +49,9 @@ export function createDocumentsWriteController(service: DocumentsWriteService): 
     remove: async (req, res) => {
       await service.remove(principalOf(res), accessOf(res), documentIdOf(res), expectedOf(res), clientContextOf(req, res));
       res.status(204).end();
+    },
+    removeMany: async (req, res) => {
+      sendData(res, await service.removeMany(principalOf(res), accessOf(res), inputOf<DeleteManyBody>(res, 'body').ids, clientContextOf(req, res)));
     },
     resetInvoicing: async (req, res) => {
       sendDocument(res, await service.resetInvoicing(principalOf(res), accessOf(res), documentIdOf(res), expectedOf(res), clientContextOf(req, res)), 200);

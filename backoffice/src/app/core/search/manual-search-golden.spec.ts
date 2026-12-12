@@ -32,6 +32,8 @@ describe('manual golden queries', () => {
     ['come cerco un cliente', 'ricerca', 'cercare-un-dato'],
     ['scorciatoia ricerca', 'ricerca', 'aprire-la-ricerca'],
     ['ctrl k', 'ricerca', 'aprire-la-ricerca'],
+    ['come stampo il cartellino con il prezzo', 'catalogo-scheda-prodotto', 'stampare-i-codici-a-barre'],
+    ['stampare il codice a barre di un utente', 'utenti', 'stampare-il-codice-a-barre-di-un-utente'],
     ['aprire tutti i risultati di un tipo di dato', 'ricerca', 'cercare-un-dato'],
     ['troppe ricerche', 'ricerca', 'i-messaggi-della-ricerca'],
     ['aprire una scheda dalla ricerca', 'ricerca', 'aprire-direttamente-una-scheda'],
@@ -114,6 +116,8 @@ describe('manual golden queries', () => {
       'prenotazioni-tavoli',
       'lo-storico-puo-essere-parziale',
     ],
+    ['spostare un appuntamento trascinandolo', 'calendario', 'spostare-trascinando'],
+    ['orario non più disponibile alla prenotazione', 'calendario', 'prenotare-un-appuntamento'],
     ['documenti rifiutati o con errore di invio', 'strumenti', 'documenti-in-errore'],
     ['come carico una fattura passiva', 'documenti-fatture-passive', 'caricare-una-fattura-passiva'],
   ])('«%s» opens %s %s first', async (query, chapter, section) => {

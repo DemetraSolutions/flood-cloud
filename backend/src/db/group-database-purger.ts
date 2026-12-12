@@ -3,7 +3,7 @@ import type { Db } from 'mongodb';
 import type { ClusterId } from '../config.ts';
 import type { Databases } from './databases.ts';
 import { assertAllowedDatabaseName } from './databases.ts';
-import { commonDatabaseName, groupDatabaseName, parseGroupDatabaseName, queueDatabaseName } from './names.ts';
+import { commonDatabaseName, fliteDatabaseName, groupDatabaseName, parseGroupDatabaseName, queueDatabaseName } from './names.ts';
 import type { DatabaseNameContext } from './names.ts';
 
 /** Upper bound for the administrative reads of the purge, in milliseconds. */
@@ -48,7 +48,7 @@ export interface GroupDatabasePurger {
 }
 
 /**
- * Environment and identity guard of the purge of a group database: the name must be allowed in this environment, must be neither the common nor the queue
+ * Environment and identity guard of the purge of a group database: the name must be allowed in this environment, must be neither the common, the queue nor the fLite
  * database, and must parse back to exactly this group id.
  *
  * @param name The database name about to be emptied.
@@ -58,7 +58,7 @@ export interface GroupDatabasePurger {
  */
 export function assertPurgeableGroupDatabase(name: string, groupId: ObjectId, context: DatabaseNameContext): void {
   assertAllowedDatabaseName(name, context);
-  if (name === commonDatabaseName(context) || name === queueDatabaseName(context)) {
+  if (name === commonDatabaseName(context) || name === queueDatabaseName(context) || name === fliteDatabaseName(context)) {
     throw new Error(`Database "${name}" is not a group database`);
   }
   const parsed = parseGroupDatabaseName(context, name);

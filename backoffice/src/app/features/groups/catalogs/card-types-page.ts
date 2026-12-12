@@ -26,6 +26,7 @@ import { PlacePerimeter } from './place-perimeter';
     [nameOf]="nameOf"
     [canWrite]="canWrite()"
     [limit]="max"
+    [duplicable]="true"
     [locked]="outOfPerimeter"
     [viewable]="true"
     lockedNote="CATALOG.CARD_TYPES.LOCKED_NOTE"
@@ -36,12 +37,14 @@ import { PlacePerimeter } from './place-perimeter';
       let-error="error"
       let-busy="busy"
       let-readonly="readonly"
+      let-copyOf="copyOf"
       let-save="save"
       let-cancel="cancel"
     >
       <fc-card-type-editor
         [groupId]="groupId()"
         [item]="item"
+        [copyOf]="copyOf"
         [error]="error"
         [busy]="busy"
         [readOnly]="readonly"

@@ -117,3 +117,10 @@ Per riportarlo in uso scegli **Ripristina**; gli utenti dovranno accedere di nuo
 <!-- entries: account-group, account-companies, account-places -->
 
 Se amministri un gruppo, un'azienda o un punto vendita, la voce **Account** del menu raccoglie le pagine del tuo gruppo, come **Aziende** e **Punti vendita**.
+
+## Mettere più gruppi nel cestino in una volta
+<!-- entries: groups -->
+
+Solo l'amministratore della piattaforma vede nell'elenco dei gruppi le **caselle di selezione**. Seleziona i gruppi (o **Seleziona tutti**) e premi **Metti nel cestino**: la conferma avverte che le **sessioni e le chiavi** di ogni gruppo vengono revocate, come per un gruppo solo. Fino a 100 per volta. Il **riepilogo** dice quanti sono finiti nel cestino e, per i saltati, perché (già nel cestino o non più raggiungibili).
+
+L'elenco mostra anche la **data di inserimento**, il **piano** e la **scadenza** di ogni gruppo: sono campi del vecchio sistema, solo in lettura, e si possono usare per ordinare l'elenco cliccando l'intestazione.

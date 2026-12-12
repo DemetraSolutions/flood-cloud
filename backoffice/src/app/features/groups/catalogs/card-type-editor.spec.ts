@@ -343,3 +343,59 @@ describe('CardTypeEditor: server errors', () => {
     expect(root.querySelectorAll('.error span').length).toBeGreaterThan(0);
   });
 });
+
+describe('CardTypeEditor: copy', () => {
+  const original = aCardType({
+    name: 'Gold',
+    discountPercentage: 5,
+    priceListId: 'pl1',
+    prepaid: { enabled: true, type: 'mono', taxPercentage: 22 },
+    pointsCollect: { enabled: true, collectionIds: ['co1'] },
+    placeIds: ['p1'],
+  });
+
+  it('opens pre-filled, with the suffix on the name, and creates a whole new card type', async () => {
+    const { control, submit, saved, save } = await render({ copyOf: original });
+    expect((control(NAME) as HTMLInputElement).value).toBe('Gold CATALOG.COPY_SUFFIX');
+    expect((control(DISCOUNT) as HTMLInputElement).value).toBe('5');
+    expect((control(PRICE_LIST) as HTMLSelectElement).value).toBe('pl1');
+    expect(save().disabled).toBe(false);
+    await submit();
+    expect(saved).toEqual([
+      {
+        name: 'Gold CATALOG.COPY_SUFFIX',
+        enabled: true,
+        discountPercentage: 5,
+        priceListId: 'pl1',
+        prepaid: { enabled: true, type: 'mono', taxPercentage: 22 },
+        pointsCollect: { enabled: true, collectionIds: ['co1'] },
+        placeIds: ['p1'],
+      },
+    ]);
+  });
+
+  it('reads the names of the stores of the copy', async () => {
+    const { reads } = await render({ copyOf: original }, { names: { p1: 'Centro' } });
+    expect(reads.placeNames).toHaveBeenCalledWith('g1', ['p1']);
+  });
+
+  it('keeps a price list that is gone, and offers no "none" prepaid type when the copy has one', async () => {
+    const { control } = await render({
+      copyOf: aCardType({
+        priceListId: 'gone',
+        prepaid: { enabled: true, type: 'multi', taxPercentage: null },
+      }),
+    });
+    expect([...(control(PRICE_LIST) as HTMLSelectElement).options].map((o) => o.value)).toContain(
+      'gone',
+    );
+    expect(
+      [...(control(PREPAID_TYPE) as HTMLSelectElement).options].map((o) => o.value),
+    ).not.toContain('');
+  });
+
+  it('ignores the copy when a card type is being changed', async () => {
+    const { control } = await render({ item: aCardType({ name: 'Silver' }), copyOf: original });
+    expect((control(NAME) as HTMLInputElement).value).toBe('Silver');
+  });
+});

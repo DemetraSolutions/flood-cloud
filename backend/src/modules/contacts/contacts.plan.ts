@@ -31,12 +31,11 @@ export interface ContactPlan {
   readonly issues: ErrorDetail[];
   /** The `409` problems (only worked out when there are no issues): an account another contact has, a price list a product still uses. A card code is never one: several contacts may share a card. */
   readonly conflicts: ErrorDetail[];
-  /** The fields to set and to unset, as dotted paths of the document (a container as a whole only when it was not an object). */
+  /** The fields to set, as dotted paths of the document (a container as a whole only when it was not an object). */
   readonly set: Document;
-  readonly unset: Document;
   /** The containers that are in `set` as a whole. */
   readonly containers: string[];
-  /** What the document had at each path of `set` and `unset` (not the containers), `undefined` when nothing. */
+  /** What the document had at each path of `set` (not the containers), `undefined` when nothing. */
   readonly readValues: Record<string, unknown>;
   /** The codes of the cards to add and to remove. */
   readonly added: string[];
@@ -75,7 +74,6 @@ export async function planContact(deps: PlanDeps, input: { readonly principal: S
   const { principal, access, id, stored, body, creating } = input;
   const { repository } = deps;
   const set: Document = {};
-  const unset: Document = {};
   const changed = new Set<string>();
   for (const field of CONTACT_FIELDS) {
     const value = valueAt(body, field.key);
@@ -90,11 +88,7 @@ export async function planContact(deps: PlanDeps, input: { readonly principal: S
       continue;
     }
     changed.add(field.key);
-    if (written === undefined) {
-      unset[field.doc] = '';
-    } else {
-      set[field.doc] = written;
-    }
+    set[field.doc] = written;
   }
   const readValues: Record<string, unknown> = {};
   const containers: string[] = [];
@@ -108,16 +102,14 @@ export async function planContact(deps: PlanDeps, input: { readonly principal: S
       for (const field of leaves) {
         // A leaf the request does not change takes its default: it cannot have a stored value, since the container is not an object.
         const written: unknown = field.doc in set ? set[field.doc] : field.store(field.empty as never);
-        if (written !== undefined) {
-          whole[field.doc.slice(container.length + 1)] = written;
-        }
+        whole[field.doc.slice(container.length + 1)] = written;
         delete set[field.doc];
       }
       set[container] = whole;
       containers.push(container);
     }
   }
-  for (const path of [...Object.keys(set), ...Object.keys(unset)].filter((key) => !containers.includes(key))) {
+  for (const path of Object.keys(set).filter((key) => !containers.includes(key))) {
     readValues[path] = valueAt(stored, path);
   }
 
@@ -127,7 +119,7 @@ export async function planContact(deps: PlanDeps, input: { readonly principal: S
   // A card is removed by the code it is stored with (`' ABC '` is shown, and asked for, as `ABC`).
   const removed = wantedCards === undefined ? [] : recordsOf(stored['fidelities']).flatMap((card) => (currentCards.includes(clearText(card['code'])) && !wantedCards.includes(clearText(card['code'])) ? [card['code'] as string] : []));
 
-  const after = contactData(applyChange(stored, set, unset));
+  const after = contactData(applyChange(stored, set, {}));
   const issues: ErrorDetail[] = [];
   if ((creating || changed.has('person.firstName') || changed.has('company.name')) && after.person.firstName === '' && after.company.name === '') {
     issues.push({ field: 'person.firstName', issue: 'required' }, { field: 'company.name', issue: 'required' });
@@ -169,5 +161,5 @@ export async function planContact(deps: PlanDeps, input: { readonly principal: S
       conflicts.push(...using.map((product) => ({ field: `products.${product}`, issue: 'referenced' })));
     }
   }
-  return { issues, conflicts, set, unset, containers, readValues, added, removed, changed: Object.keys(set).length > 0 || Object.keys(unset).length > 0 || added.length > 0 || removed.length > 0 };
+  return { issues, conflicts, set, containers, readValues, added, removed, changed: Object.keys(set).length > 0 || added.length > 0 || removed.length > 0 };
 }

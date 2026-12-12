@@ -2,7 +2,7 @@ import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { createListNavigation, sortParam, tableSortOf } from './list-navigation';
+import { createListNavigation, sortParam, tableSortOf, validSort } from './list-navigation';
 
 @Component({ selector: 'fc-host', template: '' })
 class Host {
@@ -82,5 +82,21 @@ describe('tableSortOf and sortParam', () => {
   ] as const)('reads %s and writes it back', (value, sort) => {
     expect(tableSortOf(value)).toEqual(sort);
     expect(sortParam(sort)).toBe(value);
+  });
+});
+
+describe('validSort', () => {
+  const keys = ['date', 'number'];
+
+  it('keeps a key of the list, also descending', () => {
+    expect(validSort('number', keys, '-date')).toBe('number');
+    expect(validSort('-number', keys, '-date')).toBe('-number');
+  });
+
+  it('falls back on the default for a missing, empty or unknown value', () => {
+    expect(validSort(undefined, keys, '-date')).toBe('-date');
+    expect(validSort('', keys, '-date')).toBe('-date');
+    expect(validSort('total', keys, '-date')).toBe('-date');
+    expect(validSort('--number', keys, '-date')).toBe('-date');
   });
 });

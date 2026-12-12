@@ -137,3 +137,50 @@ describe('DELETE /v1/groups/{groupId}/companies/{companyId}', () => {
     assert.equal((await call(world.office.cluster.dealerA, 'DELETE', sub(id), undefined, { 'if-match': version })).status, 204);
   });
 });
+
+describe('POST /v1/groups/{groupId}/companies/trash', () => {
+  const bulk = (who: Parameters<typeof call>[0], ids: ObjectId[], groupIndex = 0) => call(who, 'POST', world.path(groupIndex, '/trash'), { ids: ids.map(hex) });
+
+  it('moves several companies to the trash, each as the single route does, and says what became of each', async () => {
+    const a = (await fresh()).id;
+    const b = (await fresh()).id;
+    const already = (await fresh()).id;
+    await call(sa(), 'POST', sub(already, '/trash'), undefined, { 'if-match': etagOf(await call(psa(), 'GET', sub(already))) });
+    const missing = new ObjectId();
+    const mark = world.office.activity.entries.length;
+    const reply = await bulk(sa(), [a, a, b, already, missing]);
+    assert.equal(reply.status, 200, JSON.stringify(reply.body));
+    assert.deepEqual(reply.body.data.results, [
+      { id: hex(a), outcome: 'trashed' },
+      { id: hex(b), outcome: 'trashed' },
+      { id: hex(already), outcome: 'skipped', issue: 'alreadyTrashed' },
+      { id: hex(missing), outcome: 'skipped', issue: 'notFound' },
+    ]);
+    assert.equal((await world.stored(0, a))!['trash'], true);
+    assert.equal((await world.stored(0, b))!['trash'], true);
+    assert.ok(sameDocument(expectedCopy((await world.stored(0, a))!, world.group(0).groupId), (await world.copyOf(a))!));
+    const events = world.office.activity.entries.slice(mark).filter((entry) => entry.action === 'company.trashed');
+    assert.deepEqual(events.map((entry) => entry.resource!.id).sort(), [hex(a), hex(b)].sort());
+  });
+
+  it('hides a company of another group, and refuses the roles that cannot trash one', async () => {
+    const other = await world.seed(1, 470, { code: 'STATE-470' });
+    const reply = await bulk(psa(), [other]);
+    assert.deepEqual(reply.body.data.results, [{ id: hex(other), outcome: 'skipped', issue: 'notFound' }]);
+    assert.equal((await world.stored(1, other))!['trash'], false);
+    const own = (await fresh()).id;
+    assert.deepEqual(failure(await bulk(ca(), [own])), { status: 403, code: 'FORBIDDEN', details: undefined });
+    assert.equal((await bulk(world.group(0).pa, [own])).status, 403);
+    assert.equal((await bulk(world.group(1).sa, [own])).status, 404, 'the group of the path is not the one of the caller');
+    assert.equal((await world.stored(0, own))!['trash'], false);
+    assert.equal((await call(world.office.cluster.dealerB, 'POST', world.path(0, '/trash'), { ids: [hex(own)] })).status, 404);
+    assert.equal((await world.office.call('POST', world.path(0, '/trash'), undefined, { ids: [hex(own)] })).status, 401);
+  });
+
+  it('refuses a body that is not 1 to 100 distinct-or-repeated valid ids', async () => {
+    assert.equal(failure(await call(sa(), 'POST', world.path(0, '/trash'), { ids: [] })).status, 422);
+    assert.equal(failure(await call(sa(), 'POST', world.path(0, '/trash'), { ids: Array.from({ length: 101 }, () => hex(new ObjectId())) })).status, 422);
+    assert.equal(failure(await call(sa(), 'POST', world.path(0, '/trash'), { ids: ['x'] })).status, 422);
+    assert.equal(failure(await call(sa(), 'POST', world.path(0, '/trash'), { ids: [hex(new ObjectId())], extra: 1 })).status, 422);
+  });
+});

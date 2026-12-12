@@ -1,26 +1,23 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Service } from '@angular/core';
-import { firstValueFrom } from 'rxjs';
+import { ExportFormat, getFile } from '../../shared/ui/export-menu/export-file';
+import { Download } from '../documents/documents-api';
 
-/** The export of the diagnostic table (`GET /v1/diagnostics/devices.csv`). */
+/** The export of the diagnostic table (`GET /v1/diagnostics/devices.csv` and `.xlsx`). */
 @Service()
 export class DiagnosticsApi {
   private readonly http = inject(HttpClient);
 
   /**
-   * Downloads the CSV of the devices with the given filters (no limit, no cursor).
+   * Downloads the file of the devices with the given filters (no limit, no cursor).
    *
    * @param filters Filters of the table (`groupId`, `companyId`, `placeId`, `type`, `q`).
-   * @returns The CSV file.
+   * @param format `csv` or `xlsx` (`devices.csv` or `devices.xlsx`, the same table).
+   * @returns The file and the name the server proposes.
    * @throws ApiError When the request fails (`413` too many rows, `429` too many requests…).
    */
-  download(filters: Readonly<Record<string, string>>): Promise<Blob> {
-    return firstValueFrom(
-      this.http.get('/v1/diagnostics/devices.csv', {
-        params: filters,
-        responseType: 'blob',
-      }),
-    );
+  file(filters: Readonly<Record<string, string>>, format: ExportFormat): Promise<Download> {
+    return getFile(this.http, `/v1/diagnostics/devices.${format}`, filters);
   }
 }
 

@@ -8,6 +8,7 @@ import { fixtureId, legacyPermissions } from '../helpers/legacy-fixtures.ts';
 import { openTestDatabases } from '../helpers/mongo.ts';
 import type { TestDatabases } from '../helpers/mongo.ts';
 import { startPlacesWorld } from '../helpers/places.ts';
+import { sheetsOf } from '../helpers/export-file.ts';
 import type { PlacesWorld } from '../helpers/places.ts';
 
 let ctx: TestDatabases;
@@ -31,6 +32,7 @@ const PERIOD = `from=${FROM}&to=${TO}`;
 const at = (minutes: number): Date => new Date(Date.UTC(2026, 11, 4, 10, minutes));
 const list = (query = '', index = 0) => `${base(index)}?${PERIOD}${query === '' ? '' : `&${query}`}`;
 const exportPath = (query = '', index = 0) => `${base(index)}/export?${PERIOD}${query === '' ? '' : `&${query}`}`;
+const xlsxPath = (query = '', index = 0) => `${base(index)}/export.xlsx?${PERIOD}${query === '' ? '' : `&${query}`}`;
 
 const [c1, c2] = [fixtureId('company', 1), fixtureId('company', 2)];
 const [p1, p2, p3] = [fixtureId('place', 1), fixtureId('place', 2), fixtureId('place', 3)];
@@ -119,6 +121,13 @@ async function csv(actor: ObjectId, path = exportPath()): Promise<{ status: numb
   const response = await world.office.call('GET', path, await world.as.tokenOf(actor));
   const text = new TextDecoder('utf-8', { ignoreBOM: true }).decode(await response.arrayBuffer());
   return { status: response.status, headers: response.headers, text, lines: text.split('\r\n').slice(0, -1) };
+}
+
+/** The XLSX of a request as a user: status, headers and the rows of the worksheet. */
+async function xlsx(actor: ObjectId, path = xlsxPath()): Promise<{ status: number; headers: Headers; rows: readonly (readonly unknown[])[] }> {
+  const response = await world.office.call('GET', path, await world.as.tokenOf(actor));
+  const bytes = Buffer.from(await response.arrayBuffer());
+  return { status: response.status, headers: response.headers, rows: response.status === 200 ? sheetsOf(bytes, ['Registro sale'])['Registro sale']! : [] };
 }
 
 const userOf = async (role: 'CA' | 'PA', scope: Document, modules: Record<string, Document> = { logs: { r: true } }) => (await addUser(ctx, world.office, { role, ...scope, permissions: legacyPermissions({ status: false, modules }) })).id;
@@ -490,5 +499,64 @@ describe('rooms log: export', () => {
     assert.deepEqual(statuses, [200, 200, 200, 200, 200, 200, 429, 429]);
     assert.equal((await csv(world.office.cluster.psa)).status, 200);
     okay(await call(g().sa, 'GET', list()));
+  });
+});
+
+describe('rooms log: XLSX export', () => {
+  it('writes the same table as the CSV, with the total as a number, named by date, as a download', async () => {
+    const file = await xlsx(g().sa);
+    assert.equal(file.status, 200);
+    assert.equal(file.headers.get('content-type'), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    assert.match(file.headers.get('content-disposition')!, /^attachment; filename="registro-sale-\d{4}-\d{2}-\d{2}\.xlsx"$/);
+    assert.equal(file.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(file.rows[0], ['Data', 'Azienda', 'Punto vendita', 'Operatore', 'Evento', 'Sala', 'Tavolo', 'Stato tavolo', 'Dettagli', 'Totale', 'Cliente', 'Motivazione']);
+    const table = (await csv(g().sa)).lines.map((line) => line.split(';'));
+    assert.equal(file.rows.length, table.length);
+    assert.deepEqual(file.rows.map((row) => row[0]), table.map((row) => row[0]!.replace('\uFEFF', '')));
+    const first = file.rows[2]!;
+    assert.deepEqual(first.slice(0, 8), [at(1).toISOString(), await companyName(c1), await placeName(p1), 'Mario Bianchi', 'Cancellazione prodotto', 'Sala', 'T1', 'BUSY']);
+    assert.deepEqual(first.slice(9), [10, 'Mario Rossi', 'Errore di battitura']);
+    assert.equal(typeof first[9], 'number');
+  });
+
+  it('keeps the same access as the CSV: 401, 403 without logs.r, 404 in another group, FEATURE_DISABLED, a store key', async () => {
+    assert.equal((await world.office.call('GET', xlsxPath(), undefined)).status, 401);
+    const blind = await userOf('CA', { companyId: c1 }, { logs: { r: false }, places: { r: true, w: true }, documents: { r: true, w: true } });
+    assert.equal((await xlsx(blind)).status, 403);
+    for (const actor of [world.office.cluster.dealerB, g(1).sa]) {
+      assert.equal((await xlsx(actor)).status, 404);
+    }
+    for (const actor of [world.office.cluster.psa, g(2).sa]) {
+      assert.equal((await xlsx(actor, xlsxPath('', 2))).status, 403);
+    }
+    for (const actor of [world.office.cluster.psa, world.office.cluster.dealerA, g().ca, g().pa]) {
+      assert.equal((await xlsx(actor)).status, 200);
+    }
+    const code = (await world.as.call(world.office.cluster.psa, 'POST', `/groups/${hex(g().groupId)}/places/${hex(p1)}/store-key/activation-codes`, { confirmReplaceActiveKey: true })).body.data.code as string;
+    const key = ((await (await world.office.call('POST', '/store-activations', undefined, { activationCode: code })).json()) as { data: { key: string } }).data.key;
+    assert.equal((await world.office.call('GET', xlsxPath(), key)).status, 403);
+  });
+
+  it('refuses with 413 a result of more than 50000 events, before the first byte, and invalid filters with 422', async () => {
+    const lean = (index: number): Document => ({ _id: new ObjectId(), groupId: g().groupId, companyId: c1, placeId: p1, userId: g().sa, date: at(index % 600), log: { operation: 'closing_table' } });
+    await logs().insertMany(Array.from({ length: 50_000 }, (_, index) => lean(index)));
+    const reply = await world.office.call('GET', xlsxPath(), await world.as.tokenOf(g().sa));
+    assert.equal(reply.status, 413);
+    assert.match(reply.headers.get('content-type') ?? '', /json/);
+    assert.equal((await reply.json()).error.code, 'PAYLOAD_TOO_LARGE');
+    assert.equal((await xlsx(g().sa, `${base()}/export.xlsx?from=${FROM}&to=2026-12-04T10:02:00.000Z`)).status, 200);
+    limiter.reset();
+    assert.equal((await world.as.call(g().sa, 'GET', xlsxPath('limit=5'))).status, 422);
+    limiter.reset();
+    assert.equal((await world.as.call(g().sa, 'GET', `${base()}/export.xlsx`)).status, 422);
+  });
+
+  it('shares the budget of the CSV, per user', async () => {
+    const statuses: number[] = [];
+    for (let attempt = 0; attempt < 8; attempt += 1) {
+      statuses.push((attempt % 2 === 0 ? await csv(g().sa) : await xlsx(g().sa)).status);
+    }
+    assert.deepEqual(statuses, [200, 200, 200, 200, 200, 200, 429, 429]);
+    assert.equal((await xlsx(world.office.cluster.psa)).status, 200);
   });
 });

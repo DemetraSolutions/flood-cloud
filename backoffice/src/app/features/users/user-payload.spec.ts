@@ -1,6 +1,12 @@
 import { fakePos, fakeUser } from '../../../testing/users';
 import { emptyWeek } from '../../core/users/shift-time';
-import { blankPos, posModelOf, toUserFormModel, UserFormModel } from './user-model';
+import {
+  blankPos,
+  posModelOf,
+  toUserCopyModel,
+  toUserFormModel,
+  UserFormModel,
+} from './user-model';
 import { buildCreateBody, buildPatch, optionsPatch, sameData, WriteScope } from './user-payload';
 
 const ALL: WriteScope = { matrix: true, pos: true, posPermissions: true, services: true };
@@ -88,7 +94,12 @@ describe('buildCreateBody', () => {
       buildCreateBody(newModel('SA', { description: '   ' }), ALL).description,
     ).toBeUndefined();
     const body = buildCreateBody(
-      newModel('SA', { avatar: 'data:image/png;base64,AAAA', hiddenInStats: true, pin: '1234', pinOnlyLogin: true }),
+      newModel('SA', {
+        avatar: 'data:image/png;base64,AAAA',
+        hiddenInStats: true,
+        pin: '1234',
+        pinOnlyLogin: true,
+      }),
       ALL,
     );
     expect(body.avatar).toBe('data:image/png;base64,AAAA');
@@ -448,5 +459,64 @@ describe('optionsPatch', () => {
 
   it('works against a blank baseline', () => {
     expect(optionsPatch(blankPos().options, blankPos().options)).toBeNull();
+  });
+});
+
+describe('buildCreateBody of a copy', () => {
+  const pos = fakePos({ enabled: true });
+  const grants = pos.grants as unknown as Record<string, unknown>;
+  grants['discountMaxPercentage'] = 15;
+  const options = pos.options as unknown as Record<string, unknown>;
+  options['side'] = 'sx';
+  options['defaultPriceListId'] = 'pl1';
+  options['priceLists'] = [{ priceListId: 'pl1', enabled: true, isDefault: true }];
+  const source = fakeUser({ role: 'CA', companyIds: ['c1'], pos });
+  const model = {
+    ...toUserCopyModel(source, ['CA']),
+    username: 'copy',
+    password: 'Secret-1234', // gitleaks:allow (fake test value)
+  };
+
+  it('sends the whole matrix and the POS data the scope allows', () => {
+    const body = buildCreateBody(model, ALL, true) as Record<string, any>;
+    expect(body['permissions'].modules.users).toEqual({ r: true, w: false });
+    expect(body['permissions'].modules.places).toEqual({ r: true, w: true });
+    expect(body['pos'].enabled).toBe(true);
+    expect(body['pos'].grants).toMatchObject({
+      discountMaxPercentage: 15,
+      servicePercentage: null,
+    });
+    expect(body['pos'].options).toMatchObject({
+      side: 'sx',
+      defaultPriceListId: 'pl1',
+      priceLists: [{ priceListId: 'pl1', enabled: true, isDefault: true }],
+    });
+  });
+
+  it('sends the price lists as null and empty when the original has none', () => {
+    const body = buildCreateBody({ ...model, pos: blankPos() }, ALL, true) as Record<string, any>;
+    expect(body['pos'].options).toEqual({ defaultPriceListId: null, priceLists: [] });
+  });
+
+  it('leaves out the grants of the POS when the actor cannot give them', () => {
+    const body = buildCreateBody(model, { ...ALL, posPermissions: false }, true) as Record<
+      string,
+      any
+    >;
+    expect(body['pos']).not.toHaveProperty('enabled');
+    expect(body['pos']).not.toHaveProperty('grants');
+    expect(body['pos'].options).toBeDefined();
+  });
+
+  it('sends neither the matrix nor the POS data when the scope does not allow them', () => {
+    const body = buildCreateBody(model, NONE, true);
+    expect(body).not.toHaveProperty('permissions');
+    expect(body).not.toHaveProperty('pos');
+  });
+
+  it('does not send them for a plain creation', () => {
+    const body = buildCreateBody(model, ALL);
+    expect(body).not.toHaveProperty('permissions');
+    expect(body).not.toHaveProperty('pos');
   });
 });
