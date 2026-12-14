@@ -1,5 +1,6 @@
 import { MongoServerError } from 'mongodb';
 import type { ClientSession, Collection, ObjectId } from 'mongodb';
+import { indexedText } from '../../db/indexed-text.ts';
 import type { Databases } from '../../db/databases.ts';
 import { MAX_MCP_OAUTH_GRANTS_PER_USER, MAX_REFRESH_HASHES_PER_GRANT, MCP_OAUTH_GRANT_RETENTION_DAYS } from '../../db/mcp-oauth-schema.ts';
 
@@ -231,12 +232,12 @@ export function createOAuthGrantsRepository(databases: Databases): OAuthGrantsRe
     },
 
     findByAccessHash: async (hash) => {
-      const document = await grants().findOne({ accessHash: hash }, { projection: { previousRefreshHashes: 0 } });
+      const document = await grants().findOne({ accessHash: indexedText(hash) }, { projection: { previousRefreshHashes: 0 } });
       return document === null ? null : toGrant(document);
     },
 
     findByRefreshHash: async (hash) => {
-      const document = await grants().findOne({ $or: [{ refreshHash: hash }, { previousRefreshHashes: hash }] });
+      const document = await grants().findOne({ $or: [{ refreshHash: indexedText(hash) }, { previousRefreshHashes: hash }] });
       if (document === null) {
         return null;
       }

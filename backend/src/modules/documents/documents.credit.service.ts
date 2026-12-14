@@ -1,5 +1,6 @@
 import { MongoServerError, ObjectId } from 'mongodb';
 import type { Document, Filter } from 'mongodb';
+import { indexedText } from '../../db/indexed-text.ts';
 import { inGroupTransaction, sessionDatabases } from '../../db/session-databases.ts';
 import type { Databases } from '../../db/databases.ts';
 import type { ActivityLog } from '../../shared/activity-log/activity-log.ts';
@@ -281,7 +282,7 @@ export function createDocumentsCreditService(deps: DocumentsCreditDeps): Documen
 
   /** The credit note a request made before, when the key was used: the same request gives it back (`created: false`), another request with the same key is `409`. `null` when the key is new. */
   const replayOf = async (caller: CreditCaller, access: GroupAccess, idempotencyId: string, fingerprint: string, keyField: string): Promise<{ readonly created: false; readonly id: ObjectId; readonly creditNote: CreatedCreditNote } | null> => {
-    const made = await repository.findOne(caller, access, { $and: [perimeterOf(caller), { type: 'credit-note', 'floodCloud.idempotencyId': idempotencyId }] });
+    const made = await repository.findOne(caller, access, { $and: [perimeterOf(caller), { type: 'credit-note', 'floodCloud.idempotencyId': indexedText(idempotencyId) }] });
     if (made === null) {
       return null;
     }

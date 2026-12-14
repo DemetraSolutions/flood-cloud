@@ -1,4 +1,5 @@
 import type { ClientSession, Collection, Document, ObjectId } from 'mongodb';
+import { indexedText } from '../../db/indexed-text.ts';
 import type { Databases } from '../../db/databases.ts';
 import type { PageInfo } from '../../shared/http/envelope.ts';
 import { LIST_MAX_TIME_MS, listPipeline, listSearch, pageOf } from '../../shared/http/list.ts';
@@ -116,7 +117,7 @@ export function createDealersRepository(databases: Databases): DealersRepository
     },
 
     isVatTaken: async (vatNumber, excludeId) =>
-      (await dealers().findOne({ vatNumber, ...(excludeId === undefined ? {} : { _id: { $ne: excludeId } }) }, { projection: { _id: 1 }, maxTimeMS: LIST_MAX_TIME_MS })) !== null,
+      (await dealers().findOne({ vatNumber: indexedText(vatNumber), ...(excludeId === undefined ? {} : { _id: { $ne: excludeId } }) }, { projection: { _id: 1 }, maxTimeMS: LIST_MAX_TIME_MS })) !== null,
 
     update: async (id, company, now) => {
       const result = await dealers().updateOne({ _id: id }, { $set: { ...companyOf(company), updatedAt: now } });

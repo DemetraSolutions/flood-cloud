@@ -1,5 +1,6 @@
 import { ObjectId } from 'mongodb';
 import type { Document, Filter } from 'mongodb';
+import { indexedText } from '../../db/indexed-text.ts';
 import { SALES_OWNED_FIELDS } from '../../db/collections.ts';
 import type { Databases } from '../../db/databases.ts';
 import { AppError } from '../../shared/http/errors.ts';
@@ -193,7 +194,7 @@ export function createSalesWriteRepository(databases: Databases): SalesWriteRepo
     },
 
     findByKey: async (caller, access, placeId, timestampId) => {
-      const own = await bounded(() => sales(caller, access).findOne({ 'floodCloud.key': `${placeId.toHexString()}|${timestampId}` }, { maxTimeMS: LIST_MAX_TIME_MS }));
+      const own = await bounded(() => sales(caller, access).findOne({ 'floodCloud.key': indexedText(`${placeId.toHexString()}|${timestampId}`) }, { maxTimeMS: LIST_MAX_TIME_MS }));
       return own ?? bounded(() => sales(caller, access).findOne({ timestampId, ...placeFilter(placeId) }, { sort: { _id: 1 }, maxTimeMS: LIST_MAX_TIME_MS }));
     },
 

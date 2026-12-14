@@ -1,5 +1,6 @@
 import { ObjectId } from 'mongodb';
 import type { Document, Filter } from 'mongodb';
+import { indexedText } from '../../db/indexed-text.ts';
 import { either } from '../sales/sales.filters.ts';
 import { PAYMENTS_SLICE, PRODUCTS_SLICE } from '../integration-orders/integration-orders.projection.ts';
 import { NOT_PUBLIC_ORIGIN, PUBLIC_ORIGIN } from '../public-orders/public-orders.origin.ts';
@@ -36,7 +37,7 @@ function assertPlace(placeId: ObjectId): void {
  */
 export function keyFilter(placeId: ObjectId, orderId: string): Filter<Document> {
   assertPlace(placeId);
-  return { placeId: either(placeId), 'floodCloud.key': orderKey(placeId, orderId) };
+  return { placeId: either(placeId), 'floodCloud.key': indexedText(orderKey(placeId, orderId)) };
 }
 
 /**

@@ -1,4 +1,5 @@
 import { ObjectId } from 'mongodb';
+import { indexedText } from '../../db/indexed-text.ts';
 import type { ClientContext } from '../../shared/http/client-context.ts';
 import { AppError } from '../../shared/http/errors.ts';
 import type { GroupAccess } from '../../shared/security/scope/group-access.ts';
@@ -90,7 +91,7 @@ export function createSalesAdminService(deps: SalesAdminDeps): SalesAdminService
       }
       // Without the UM elevation the key of a sale that is not fiscal is answered as the key of a deleted quote, and nothing is written (not even the anomaly of a duplicate that differs): the sale stays invisible.
       if (timestampId !== undefined && nonFiscal !== 'include') {
-        const key = { $or: [{ 'floodCloud.key': `${placeId.toHexString()}|${timestampId}` }, { timestampId, placeId: { $in: [placeId, placeId.toHexString()] } }] };
+        const key = { $or: [{ 'floodCloud.key': indexedText(`${placeId.toHexString()}|${timestampId}`) }, { timestampId, placeId: { $in: [placeId, placeId.toHexString()] } }] };
         if ((await repository.findOne(principal, access, { $and: [salesPerimeter(principal.scope), key, { sType: { $nin: [false, null] } }] })) !== null) {
           throw deletedKey();
         }

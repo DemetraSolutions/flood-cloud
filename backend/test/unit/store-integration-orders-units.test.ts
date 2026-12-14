@@ -35,7 +35,7 @@ describe('the perimeter of the orders of the integrations', () => {
 describe('the filters of the orders of one point of sale', () => {
   it('always contain the point of sale, and refuse a value that is not an ObjectId', () => {
     const place = new ObjectId();
-    assert.deepEqual(keyFilter(place, 'o1'), { placeId: { $in: [place, place.toHexString()] }, 'floodCloud.key': `${place.toHexString()}|o1` });
+    assert.deepEqual(keyFilter(place, 'o1'), { placeId: { $in: [place, place.toHexString()] }, 'floodCloud.key': { $eq: `${place.toHexString()}|o1`, $type: 'string' } });
     const order = new ObjectId();
     assert.deepEqual(providerFilter(place, order), { _id: order, placeId: { $in: [place, place.toHexString()] }, 'floodCloud.key': { $not: { $type: 'string' } } });
     for (const bad of [undefined, null, 'abc', place.toHexString(), {}]) {

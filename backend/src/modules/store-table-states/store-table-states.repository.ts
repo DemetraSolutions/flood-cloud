@@ -1,5 +1,6 @@
 import { ObjectId } from 'mongodb';
 import type { Document, Filter } from 'mongodb';
+import { indexedText } from '../../db/indexed-text.ts';
 import { ROOMS_OWNED_FIELDS } from '../../db/collections.ts';
 import type { Databases } from '../../db/databases.ts';
 import { LIST_MAX_TIME_MS } from '../../shared/http/list.ts';
@@ -38,7 +39,7 @@ export function createStoreTableStatesRepository(databases: Databases): StoreTab
   const rooms = (caller: ScopeHolder, access: GroupAccess) => groupDatabaseFor(caller, access, databases).collection('rooms');
   return {
     findSavedAt: async (caller, access, placeId, key) => {
-      const found = await bounded(() => rooms(caller, access).findOne({ placeId: either(placeId), 'floodCloud.key': key }, { projection: { 'floodCloud.savedAt': 1 }, maxTimeMS: LIST_MAX_TIME_MS }));
+      const found = await bounded(() => rooms(caller, access).findOne({ placeId: either(placeId), 'floodCloud.key': indexedText(key) }, { projection: { 'floodCloud.savedAt': 1 }, maxTimeMS: LIST_MAX_TIME_MS }));
       const savedAt = (found?.['floodCloud'] as { readonly savedAt?: unknown } | undefined)?.savedAt;
       return typeof savedAt === 'number' ? savedAt : null;
     },
@@ -52,7 +53,7 @@ export function createStoreTableStatesRepository(databases: Databases): StoreTab
       if (stray.length > 0) {
         throw new Error(`The state of the tables does not own the field ${stray[0]!}`);
       }
-      await rooms(caller, access).replaceOne({ placeId: either(placeId), 'floodCloud.key': key }, document, { upsert: true });
+      await rooms(caller, access).replaceOne({ placeId: either(placeId), 'floodCloud.key': indexedText(key) }, document, { upsert: true });
     },
 
     list: (caller, access, placeId, after, limit) =>
@@ -62,6 +63,6 @@ export function createStoreTableStatesRepository(databases: Databases): StoreTab
           .toArray(),
       ),
 
-    remove: async (caller, access, placeId, tableId) => (await bounded(() => rooms(caller, access).deleteMany({ $or: [tableFilter(placeId, tableId), { 'floodCloud.key': tableStateKey(placeId, tableId) }] }, { maxTimeMS: LIST_MAX_TIME_MS }))).deletedCount,
+    remove: async (caller, access, placeId, tableId) => (await bounded(() => rooms(caller, access).deleteMany({ $or: [tableFilter(placeId, tableId), { 'floodCloud.key': indexedText(tableStateKey(placeId, tableId)) }] }, { maxTimeMS: LIST_MAX_TIME_MS }))).deletedCount,
   };
 }

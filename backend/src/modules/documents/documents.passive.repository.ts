@@ -1,5 +1,6 @@
 import { Binary, ObjectId } from 'mongodb';
 import type { Document, Filter } from 'mongodb';
+import { indexedText } from '../../db/indexed-text.ts';
 import type { Databases } from '../../db/databases.ts';
 import { LIST_MAX_TIME_MS } from '../../shared/http/list.ts';
 import { bounded } from '../../shared/security/scope/bounded.ts';
@@ -199,7 +200,7 @@ export function createPassiveRepository(databases: Databases): PassiveRepository
     },
 
     findDuplicate: async (principal, access, key) => {
-      const found = await bounded(() => documents(principal, access).findOne({ type: 'passive-invoice', 'floodCloud.passive.key': key }, { projection: { _id: 1 }, maxTimeMS: LIST_MAX_TIME_MS }));
+      const found = await bounded(() => documents(principal, access).findOne({ type: 'passive-invoice', 'floodCloud.passive.key': indexedText(key) }, { projection: { _id: 1 }, maxTimeMS: LIST_MAX_TIME_MS }));
       return found === null ? null : { id: found['_id'] as ObjectId };
     },
 
