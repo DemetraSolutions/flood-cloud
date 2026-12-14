@@ -181,6 +181,12 @@ export interface Config {
   readonly storeCreditAlertPerDay: number;
   /** Writes of the catalog allowed to a public API key per minute (`RATE_LIMIT_PUBLIC_CATALOG_WRITE_PER_KEY`). */
   readonly rateLimitPublicCatalogWritePerKey: number;
+  /** Creations and cancellations of orders allowed to a public API key per minute, together (`RATE_LIMIT_PUBLIC_ORDERS_WRITE_PER_KEY`): a budget of its own, apart from the one of the catalog. */
+  readonly rateLimitPublicOrdersWritePerKey: number;
+  /** Creations of orders allowed to a point of sale per minute, whatever the key that makes them (`RATE_LIMIT_PUBLIC_ORDERS_PER_PLACE`): it protects the place from a stolen key. */
+  readonly rateLimitPublicOrdersPerPlace: number;
+  /** Creations of orders one public API key may make in one point of sale per minute (`RATE_LIMIT_PUBLIC_ORDERS_PER_KEY_PLACE`): lower than the budget of the place, so one integrator never blocks the others. */
+  readonly rateLimitPublicOrdersPerKeyPlace: number;
   /** Creations, changes and revocations of public API keys per minute allowed to a user (`RATE_LIMIT_API_KEY_ADMIN_PER_USER`). */
   readonly rateLimitApiKeyAdminPerUser: number;
   /** Reads, in clear, of the keys of the integrations of a group per minute allowed to a user (`RATE_LIMIT_INTEGRATION_KEY_READ_PER_USER`). */
@@ -1157,6 +1163,9 @@ export function loadConfig(env: Env): Config {
   const storeCreditAlertPerOperation = readInteger(env, issues, 'STORE_CREDIT_ALERT_PER_OPERATION', 500, 1, 1_000_000_000);
   const storeCreditAlertPerDay = readInteger(env, issues, 'STORE_CREDIT_ALERT_PER_DAY', 5000, 1, 1_000_000_000);
   const rateLimitPublicCatalogWritePerKey = readInteger(env, issues, 'RATE_LIMIT_PUBLIC_CATALOG_WRITE_PER_KEY', 60, 1, 1_000_000);
+  const rateLimitPublicOrdersWritePerKey = readInteger(env, issues, 'RATE_LIMIT_PUBLIC_ORDERS_WRITE_PER_KEY', 120, 1, 1_000_000);
+  const rateLimitPublicOrdersPerPlace = readInteger(env, issues, 'RATE_LIMIT_PUBLIC_ORDERS_PER_PLACE', 60, 1, 1_000_000);
+  const rateLimitPublicOrdersPerKeyPlace = readInteger(env, issues, 'RATE_LIMIT_PUBLIC_ORDERS_PER_KEY_PLACE', 30, 1, 1_000_000);
   const rateLimitApiKeyAdminPerUser = readInteger(env, issues, 'RATE_LIMIT_API_KEY_ADMIN_PER_USER', 20, 1, 100000);
   const rateLimitIntegrationKeyReadPerUser = readInteger(env, issues, 'RATE_LIMIT_INTEGRATION_KEY_READ_PER_USER', 30, 1, 100000);
   const rateLimitCountriesAdminPerUser = readInteger(env, issues, 'RATE_LIMIT_COUNTRIES_ADMIN_PER_USER', 30, 1, 100000);
@@ -1312,6 +1321,9 @@ export function loadConfig(env: Env): Config {
     storeCreditAlertPerOperation === undefined ||
     storeCreditAlertPerDay === undefined ||
     rateLimitPublicCatalogWritePerKey === undefined ||
+    rateLimitPublicOrdersWritePerKey === undefined ||
+    rateLimitPublicOrdersPerPlace === undefined ||
+    rateLimitPublicOrdersPerKeyPlace === undefined ||
     rateLimitApiKeyAdminPerUser === undefined ||
     rateLimitIntegrationKeyReadPerUser === undefined ||
     rateLimitCountriesAdminPerUser === undefined ||
@@ -1426,6 +1438,9 @@ export function loadConfig(env: Env): Config {
     storeCreditAlertPerOperation,
     storeCreditAlertPerDay,
     rateLimitPublicCatalogWritePerKey,
+    rateLimitPublicOrdersWritePerKey,
+    rateLimitPublicOrdersPerPlace,
+    rateLimitPublicOrdersPerKeyPlace,
     rateLimitApiKeyAdminPerUser,
     rateLimitIntegrationKeyReadPerUser,
     rateLimitCountriesAdminPerUser,

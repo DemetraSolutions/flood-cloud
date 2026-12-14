@@ -2,6 +2,9 @@ import type { ObjectId } from 'mongodb';
 import type { Document } from 'mongodb';
 import { ORDER_MAX_PAYMENTS, ORDER_MAX_PRODUCTS, ORDER_MAX_VARIANTS, ORDER_NOTE_MAX, isoValue, listValue, momentValue, numberValue, textValue, variantTypeValue } from '../integration-orders/integration-orders.values.ts';
 import type { VariantType } from '../integration-orders/integration-orders.values.ts';
+import { isPublicOrder, isReceived } from '../public-orders/public-orders.origin.ts';
+import { publicAddressOf, publicCloudOf, publicLinesOf } from '../public-orders/public-orders.read.ts';
+import type { PublicOrderAddressItem, PublicOrderLineItem } from '../public-orders/public-orders.read.ts';
 import { idOf, objectOf } from '../sales/sales.mapper.ts';
 
 /** A variant of a line, as the store reads it. */
@@ -64,16 +67,39 @@ export interface StoreOrderItem {
   readonly reason: string | null;
   readonly insertDate: string | null;
   readonly updateDate: string | null;
+  /** Where the order comes from: `public` (the public API of Flood) or `integration` (a provider or the till). */
+  readonly origin: 'public' | 'integration';
+  /** The fields below are `null` for an order that did not come from the public API. The kind of order: `delivery`, `pickup` or `table`. */
+  readonly type: string | null;
+  /** The state of the order, changed by the store (`PUT .../status`) or by the integrator. */
+  readonly status: string | null;
+  /** The number of writes of the order, from 1. */
+  readonly version: number | null;
+  readonly seats: number | null;
+  /** The address in parts, with the coordinates when the integrator sent them. */
+  readonly addressDetails: PublicOrderAddressItem | null;
+  /** The lines in cents, with their notes and the modifiers per unit of the line. */
+  readonly lines: readonly PublicOrderLineItem[] | null;
+  readonly shippingCents: number | null;
+  readonly discountCents: number | null;
+  readonly totalCents: number | null;
+  readonly currency: string | null;
+  readonly priceMismatch: boolean | null;
+  /** The estimate of the store, in ISO 8601. */
+  readonly eta: string | null;
 }
 
 /**
- * An order as the store reads it, from an allowlist of fields. Every field is read tolerantly (the provider wrote the document): one that is missing or has the wrong type is `null` (a flag `false`, the discount `0`, a list empty) and never an error.
+ * An order as the store reads it, from an allowlist of fields. Every field is read tolerantly (the provider wrote the document): one that is missing or has the wrong type is `null` (a flag `false`, the discount `0`, a list empty) and never an error. An order of the
+ * public API is `received` when the store took it in charge (`floodCloud.receivedAt`), never by the legacy flag, which such an order never has; the fields only it has are `null` in the others.
  *
  * @param document The order, read with `STORE_PROJECTION`.
  */
 export function storeOrderItem(document: Document): StoreOrderItem {
   const cloud = objectOf(document['floodCloud']);
   const customer = objectOf(document['customer']);
+  const isPublic = isPublicOrder(document);
+  const fromPublic = isPublic ? publicCloudOf(document) : null;
   return {
     id: (document['_id'] as ObjectId).toHexString(),
     storeOrderId: textValue(cloud?.['storeOrderId'], 64),
@@ -128,12 +154,25 @@ export function storeOrderItem(document: Document): StoreOrderItem {
         metadata: { tip: numberValue(metadata?.['tip']), tipAmount: numberValue(metadata?.['tipAmount']) },
       };
     }),
-    received: document['received'] === true,
+    received: isReceived(document),
     canceled: document['canceled'] === true,
     receivedAt: isoValue(cloud?.['receivedAt']),
     outcome: textValue(cloud?.['outcome'], 20),
     reason: textValue(cloud?.['reason'], 200),
     insertDate: isoValue(document['insertDate']),
     updateDate: isoValue(document['updateDate']),
+    origin: isPublic ? 'public' : 'integration',
+    type: fromPublic?.type ?? null,
+    status: fromPublic?.status ?? null,
+    version: fromPublic?.version ?? null,
+    seats: fromPublic?.seats ?? null,
+    addressDetails: isPublic ? publicAddressOf(cloud?.['address']) : null,
+    lines: isPublic ? publicLinesOf(cloud?.['lines']) : null,
+    shippingCents: fromPublic?.shippingCents ?? null,
+    discountCents: fromPublic?.discountCents ?? null,
+    totalCents: fromPublic?.totalCents ?? null,
+    currency: fromPublic?.currency ?? null,
+    priceMismatch: fromPublic?.priceMismatch ?? null,
+    eta: fromPublic?.eta ?? null,
   };
 }

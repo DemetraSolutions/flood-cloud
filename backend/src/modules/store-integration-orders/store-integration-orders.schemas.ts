@@ -3,6 +3,7 @@ import { HIDDEN_CHARACTERS, array, boolean, enumOf, integerString, isoDate, null
 import type { Infer, Schema } from '../../shared/validation/schema.ts';
 import { validateBody } from '../../shared/validation/middleware.ts';
 import { ORDER_MAX_PAYMENTS, ORDER_MAX_PRODUCTS, ORDER_MAX_VARIANTS, ORDER_NOTE_MAX, VARIANT_TYPES } from '../integration-orders/integration-orders.values.ts';
+import { STORE_TARGET_STATUSES } from '../public-orders/public-orders.states.ts';
 import { PROVIDER_PATTERN } from '../integration-orders/integration-orders.schemas.ts';
 
 /** Largest body the write of an order may have (`413` above it). */
@@ -13,6 +14,9 @@ export const RECEIPT_BODY_LIMIT = '4kb';
 
 /** Largest page of the list of the orders of a point of sale, and the default one. */
 export const STORE_ORDERS_MAX_LIMIT = 100;
+
+/** Largest body the change of the state of an order may have (`413` above it): a state, a short reason and an instant. */
+export const STATUS_BODY_LIMIT = '4kb';
 
 /** The shape of the id of an order the store chooses (or of a provider's order: the hexadecimal `_id`). */
 export const ORDER_ID_PATTERN = /^[A-Za-z0-9_.:-]{1,64}$/;
@@ -32,12 +36,14 @@ export const RECEIPT_OUTCOMES = Object.freeze(['applied', 'discarded', 'error'] 
 /** How the store ended with an order. */
 export type ReceiptOutcome = (typeof RECEIPT_OUTCOMES)[number];
 
-/** The query of the list: the page size and where the previous page ended, the two flags and the period of the insertion. */
+/** The query of the list: the page size and where the previous page ended, the two flags, the origin, the open orders of the public API and the period of the insertion. */
 export const storeOrdersQuery = object({
   limit: optional(integerString({ min: 1, max: STORE_ORDERS_MAX_LIMIT })),
   cursor: optional(objectId()),
   received: optional(enumOf(['true', 'false'] as const)),
   canceled: optional(enumOf(['true', 'false'] as const)),
+  origin: optional(enumOf(['public'] as const)),
+  open: optional(enumOf(['true'] as const)),
   from: optional(isoDate()),
   to: optional(isoDate()),
 });
@@ -138,3 +144,16 @@ export const optionalReceiptBody: RequestHandler = (req, res, next) => {
   receiptValidator(req, res, next);
 };
 
+
+/**
+ * The body of the change of the state of an order of the public API: the state (never `pending`, where an order starts), a reason on one line (mandatory to reject) and the instant the store expects the order to be ready or delivered, optional. The instant must be in the future:
+ * the service judges it against its clock.
+ */
+export const statusBody = refine(
+  object({ status: enumOf(STORE_TARGET_STATUSES), reason: optional(text(200)), eta: optional(isoDate()) }),
+  (value) => (value.status === 'rejected' && value.reason === undefined ? ['reason'] : []),
+  'required',
+);
+
+/** The validated body of the change of the state. */
+export type StatusBody = Infer<typeof statusBody>;

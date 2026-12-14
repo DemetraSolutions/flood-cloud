@@ -32,7 +32,14 @@ export const publicProductsQuery = object({
   family: optional(enumOf(PRODUCT_FAMILIES)),
   updatedSince: optional(isoInstant()),
   ecommerce: optional(onlyTrue()),
+  onlineOrders: optional(onlyTrue()),
 });
+
+/** Query of `GET /public/v1/categories`: the page, `updatedSince` and `onlineOrders=true` (only the categories published for the orders of Flood). */
+export const publicCategoriesQuery = object({ limit: optional(integerString({ min: 1, max: PUBLIC_CATALOG_MAX_PAGE })), cursor: cursor(), updatedSince: optional(isoInstant()), onlineOrders: optional(onlyTrue()) });
+
+/** The validated query of the public list of categories. */
+export type PublicCategoriesQuery = Infer<typeof publicCategoriesQuery>;
 
 /** The validated query of the public list of products. */
 export type PublicProductsQuery = Infer<typeof publicProductsQuery>;

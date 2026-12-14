@@ -77,6 +77,12 @@ export interface RateLimitRules {
   readonly storeStreamPerStore: RateLimitRule;
   /** Writes per public API key per minute, declared by the write routes of `/public/v1` (the catalog, the contacts and the advanced loyalty cards share this one budget). */
   readonly publicCatalogWritePerKey: RateLimitRule;
+  /** Creations and cancellations of orders per public API key per minute (`POST /public/v1/orders` and its cancellation share this budget). */
+  readonly publicOrdersWritePerKey: RateLimitRule;
+  /** Creations of orders per point of sale per minute, over every key: it is not a route rule (the place is known after the validation), the service takes from it before it writes. */
+  readonly publicOrdersPerPlace: Readonly<{ bucket: string; limit: number }>;
+  /** Creations of orders of one public API key in one point of sale, consumed by the service before {@link RateLimitRules.publicOrdersPerPlace}. */
+  readonly publicOrdersPerKeyPlace: Readonly<{ bucket: string; limit: number }>;
   /** Creations and cancellations of activation codes and revocations of store keys per authenticated user. */
   readonly storeKeyAdminPerUser: RateLimitRule;
   /** Creations, changes and revocations of public API keys per authenticated user. */
@@ -307,6 +313,9 @@ export function createRateLimitRules(config: Config): RateLimitRules {
     storeStreamPerStore: Object.freeze({ bucket: 'store-stream:store', limit: config.rateLimitStoreStreamPerStore, key: (_req: Request, res: Response) => res.locals.store?.keyId.toHexString() ?? null }),
     storeIntegrationOrdersWritePerStore: Object.freeze({ bucket: 'store-integration-orders-write:store', limit: config.rateLimitStoreIntegrationOrdersWritePerStore, key: (_req: Request, res: Response) => res.locals.store?.keyId.toHexString() ?? null }),
     publicCatalogWritePerKey: Object.freeze({ bucket: 'public-catalog-write:key', limit: config.rateLimitPublicCatalogWritePerKey, key: (_req: Request, res: Response) => res.locals.apiKey?.keyId.toHexString() ?? null }),
+    publicOrdersWritePerKey: Object.freeze({ bucket: 'public-orders-write:key', limit: config.rateLimitPublicOrdersWritePerKey, key: (_req: Request, res: Response) => res.locals.apiKey?.keyId.toHexString() ?? null }),
+    publicOrdersPerPlace: Object.freeze({ bucket: 'public-orders:place', limit: config.rateLimitPublicOrdersPerPlace }),
+    publicOrdersPerKeyPlace: Object.freeze({ bucket: 'public-orders:key-place', limit: config.rateLimitPublicOrdersPerKeyPlace }),
     storeActivationPerIp: Object.freeze({ bucket: 'storeActivation:ip', limit: config.rateLimitStoreActivationPerIp, key: ip }),
     storeKeyAdminPerUser: Object.freeze({ bucket: 'storeKeyAdmin:user', limit: config.rateLimitStoreKeyAdminPerUser, key: perUser }),
     apiKeyAdminPerUser: Object.freeze({ bucket: 'apiKeyAdmin:user', limit: config.rateLimitApiKeyAdminPerUser, key: perUser }),

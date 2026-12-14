@@ -89,6 +89,8 @@ export interface ProductChangesQuery {
   readonly activeOnly?: boolean;
   /** Only the products available for the e-commerce. */
   readonly ecommerce?: boolean;
+  /** Only the products published for the orders of Flood (`integrations.floodOrders`) that an order can name by themselves: not the menus nor the ones with choices of modifiers. */
+  readonly onlineOrders?: boolean;
   /** Only the products that move the warehouse (the ones that have a stock). */
   readonly stockOnly?: boolean;
 }

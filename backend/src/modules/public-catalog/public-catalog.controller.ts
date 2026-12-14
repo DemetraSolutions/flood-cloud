@@ -6,7 +6,7 @@ import { sendRevalidated } from '../../shared/http/etag.ts';
 import { entityTag } from '../../shared/http/if-match.ts';
 import { inputOf } from '../../shared/validation/middleware.ts';
 import type { PublicEntry, PublicCatalogService } from './public-catalog.service.ts';
-import type { PublicChangesQuery, PublicCreateCategoryBody, PublicCreateProductBody, PublicPatchCategoryBody, PublicPatchProductBody, PublicProductsQuery, PublicStockQuery } from './public-catalog.schemas.ts';
+import type { PublicCategoriesQuery, PublicChangesQuery, PublicCreateCategoryBody, PublicCreateProductBody, PublicPatchCategoryBody, PublicPatchProductBody, PublicProductsQuery, PublicStockQuery } from './public-catalog.schemas.ts';
 
 /** HTTP handlers of the catalog routes of the public API. */
 export interface PublicCatalogController {
@@ -69,7 +69,7 @@ export function createPublicCatalogController(service: PublicCatalogService): Pu
     trashProduct: async (req, res) => sendEntry(res, await service.trashProduct(key(res), access(res), paramOf(res, 'productId'), res.locals.ifMatch!, clientContextOf(req, res))),
     restoreProduct: async (req, res) => sendEntry(res, await service.restoreProduct(key(res), access(res), paramOf(res, 'productId'), res.locals.ifMatch!, clientContextOf(req, res))),
     listCategories: async (_req, res) => {
-      const { items, page } = await service.listCategories(key(res), access(res), inputOf<PublicChangesQuery>(res, 'query'));
+      const { items, page } = await service.listCategories(key(res), access(res), inputOf<PublicCategoriesQuery>(res, 'query'));
       sendPage(res, items, page);
     },
     categoryTree: async (req, res) => sendRevalidated(req, res, await service.categoryTree(key(res), access(res))),

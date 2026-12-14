@@ -3427,14 +3427,15 @@ Il dettaglio legge solo una **allowlist** (proiezione fissa): **mai** `requestRa
 
 ### Route del server di punto vendita (`/v1/store-context/integration-orders`, passo OI)
 
-Il server di punto vendita legge, crea o sostituisce, prende in carico ed elimina gli ordini del **proprio** punto vendita con la **chiave di negozio** (D-24). Cinque route `auth: { kind: 'store', group: true }` della sola superficie `/v1` (mai `/public/v1`, mai un utente: `403 FORBIDDEN`). Contratto per chi sviluppa il negozio, con esempi completi, in `doc/Store-API.md` §4.14. **`placeId` e gruppo vengono dalla chiave**, mai dal corpo, dal percorso o dalla query; nessun `X-Operator-Id` (operatore passante: le scritture sono automatiche); nessuna funzione del gruppo richiesta; nessun evento nel registro attività (conterrebbe dati dei clienti). Catena di una scrittura: chiave di negozio (`api:store`, `STORE_DISABLED`) → accesso al gruppo → `orderId` (`422`) → limite delle scritture (`429`) → lettura del corpo (`413`, `415`, `422`).
+Il server di punto vendita legge, crea o sostituisce, prende in carico ed elimina gli ordini del **proprio** punto vendita con la **chiave di negozio** (D-24). Sei route `auth: { kind: 'store', group: true }` della sola superficie `/v1` (mai `/public/v1`, mai un utente: `403 FORBIDDEN`). Contratto per chi sviluppa il negozio, con esempi completi, in `doc/Store-API.md` §4.14. **`placeId` e gruppo vengono dalla chiave**, mai dal corpo, dal percorso o dalla query; nessun `X-Operator-Id` (operatore passante: le scritture sono automatiche); nessuna funzione del gruppo richiesta; nessun evento nel registro attività (conterrebbe dati dei clienti). Catena di una scrittura: chiave di negozio (`api:store`, `STORE_DISABLED`) → accesso al gruppo → `orderId` (`422`) → limite delle scritture (`429`) → lettura del corpo (`413`, `415`, `422`).
 
 | Route | Corpo / query | Risposta |
 |---|---|---|
-| `GET /v1/store-context/integration-orders` | `limit` 1–100 (predefinito 100), `cursor` (`ObjectId`), `received`, `canceled` (`true`/`false`), `from`, `to` | `200`, `data` `[ordine]`, `page` `{ limit, next }`, `no-store` |
+| `GET /v1/store-context/integration-orders` | `limit` 1–100 (predefinito 100), `cursor` (`ObjectId`), `received`, `canceled` (`true`/`false`), `origin` (`public`), `open` (`true`), `from`, `to` | `200`, `data` `[ordine]`, `page` `{ limit, next }`, `no-store` |
 | `GET /v1/store-context/integration-orders/{orderId}` | — | `200` `data` ordine; `404` |
 | `PUT /v1/store-context/integration-orders/{orderId}` | corpo sotto, `application/json`, al più **256 KB** | `201` alla creazione, `200` alla sostituzione, `data` ordine |
 | `PUT /v1/store-context/integration-orders/{orderId}/receipt` | `{ outcome?, reason? }`, al più 4 KB, anche senza corpo | `204`; `404` |
+| `PUT /v1/store-context/integration-orders/{orderId}/status` (passo OP3) | `{ status, reason?, eta? }`, al più 4 KB | `204`; `404`; `409` |
 | `DELETE /v1/store-context/integration-orders/{orderId}` | — | `204`, anche se non c'era |
 
 **`{orderId}` e risoluzione.** Testo `^[A-Za-z0-9_.:-]{1,64}$`, dichiarato in `text` della route e validato dal builder prima del corpo (`orderId` è in `STORE_TEXT_PATH_PARAMETERS`; `422` altrimenti). Si risolve **sempre dentro il punto vendita della chiave**: (1) il documento con `floodCloud.key = <placeId>|<orderId>` (ordine creato dal negozio); (2) altrimenti, se `orderId` è un `ObjectId` esadecimale di 24 caratteri, il documento con quell'`_id` e **senza** `floodCloud.key` (ordine scritto da un provider). Mai un documento di un altro punto vendita: `404` identico a "non esiste".
@@ -3482,7 +3483,12 @@ I testi a riga singola rifiutano (`422` `format`) i caratteri di controllo, i se
 
 **Eliminazione.** Elimina fisicamente il documento risolto (con la chiave o per `_id` di provider) **del punto vendita della chiave**; `204` sempre. Il filtro di cancellazione contiene sempre `placeId` (costruttore unico che rifiuta un filtro senza punto vendita).
 
-**Rate limit.** Scritture (`PUT`, `receipt`, `DELETE`): bucket `store-integration-orders-write:store`, **300 al minuto per chiave** (`RATE_LIMIT_STORE_INTEGRATION_ORDERS_WRITE_PER_STORE`, 1–1.000.000), dichiarato nella route e consumato prima del corpo; oltre `429 RATE_LIMITED` con `Retry-After`. Le letture hanno solo `api:store` (600 al minuto per chiave).
+**Ordini delle API pubbliche (passo OP3).** Si riconoscono da `floodCloud.origin: 'public'`; campi, tabella degli stati ed errori in `doc/Store-API.md` §4.16.
+- `…/status` fa una sola scrittura condizionata allo stato di partenza; se un'altra scrittura arriva prima, rilegge e decide sul nuovo stato. Imposta `floodCloud.receivedAt` alla prima chiamata e non genera eventi.
+- `PUT` e `receipt` rispondono `409` `orderId` / `publicOrder`; `DELETE` porta l'ordine a `canceled`, mai lo elimina.
+- **`received: true` non si scrive mai** su questi ordini, perché il servizio legacy elimina i documenti con quel flag. Presa in carico, filtro `received` e stato mostrato nel backoffice si basano su `floodCloud.receivedAt`.
+
+**Rate limit.** Scritture (`PUT`, `receipt`, `status`, `DELETE`): bucket `store-integration-orders-write:store`, **300 al minuto per chiave** (`RATE_LIMIT_STORE_INTEGRATION_ORDERS_WRITE_PER_STORE`, 1–1.000.000), dichiarato nella route e consumato prima del corpo; oltre `429 RATE_LIMITED` con `Retry-After`. Le letture hanno solo `api:store` (600 al minuto per chiave).
 
 **Errori.** `401`; `403 STORE_DISABLED` (punto vendita non operativo) e `403 FORBIDDEN` (un utente); `404` (lettura e presa in carico di un ordine non del punto vendita); `409` `orderConflict`; `413` (oltre 256 KB, 4 KB per la presa in carico); `415` (non JSON); `422`; `429`; `503`.
 
@@ -4986,6 +4992,31 @@ Il backoffice scrive le vendite con le **stesse regole e la stessa transazione**
 - **Restrizioni della chiave** (aziende e punti vendita) applicate come perimetro, per elenco e dettaglio (a differenza di contatti e carte, che sono del gruppo intero): le vendite fuori sono come inesistenti; una chiave le cui restrizioni non corrispondono a nessun punto vendita attivo del gruppo riceve `404`.
 - **Importi in centesimi interi** (arrotondati dopo aver tolto il rumore binario: `1.005` ⇒ `101`, `0.1 + 0.2` ⇒ `30`); del cliente solo `customerId`; mai operatore, codice carta, codice lotteria, note, consegna/prenotazione/hotel/appuntamento/tavolo, dispositivo (nemmeno il nome della cassa), `serverCheck`, anomalie, `floodCloud`, costi.
 - Budget e quote come le altre API pubbliche (limite al minuto e quota giornaliera della chiave e dell'attività; nessun limite di scrittura, non ce ne sono).
+
+## Ordini pubblici (`/public/v1`, passo OP3, D-39)
+
+Documento per gli integratori: `doc/Public-API.md` "Ordini". Progetto: `doc/Tasks.md` §9-duovicies. Tutte le route hanno `auth: { kind: 'apiKey', group: true }` e `Cache-Control: no-store`.
+
+| Route | Permesso | Corpo / query | Risposta |
+|---|---|---|---|
+| `GET /public/v1/places/{placeId}/ordering` | `places:read` | — | `200`; `404` fuori dalle restrizioni |
+| `POST /public/v1/orders` | `orders:write` | ordine, al più 128 KB, `Idempotency-Key` | `201`, `Location` |
+| `GET /public/v1/orders/{orderId}` | `orders:read` | — | `200`; `404` |
+| `GET /public/v1/orders` | `orders:read` | `limit` 1–50 (20), `cursor`, `placeId`, `type`, `status`, `reference`, `updatedSince` | `200` pagina, per `updateDate` e `_id` crescenti |
+| `POST /public/v1/orders/{orderId}/cancellation` | `orders:write` | `{ reason? }`, al più 4 KB, anche senza corpo | `200` ordine; `409` `status` / `notCancelable` |
+
+Inoltre `GET /public/v1/products` e `GET /public/v1/categories` accettano `onlineOrders=true` (`integrations.floodOrders`; per i prodotti anche l'esclusione di quelli componibili).
+
+- **Perimetro.** Solo gli ordini con `floodCloud.apiKeyId` uguale alla chiave **e** punto vendita nelle sue restrizioni attuali: il resto è `404`.
+- **Ordine dei controlli alla creazione.** (1) forma del corpo; (2) struttura, punto vendita, tavolo, date, orari, listino e minimo, tutti insieme in un `422`; (3) `409` `placeId` / `notAccepting` o `placeOffline`; (4) prodotti e modificatori, `422`; (5) indici disponibili, altrimenti `503`; (6) `reference` già usata, `409` `taken`, senza consumare i limiti; (7) limiti del punto vendita, `429`; (8) scrittura, di nuovo `409` `taken` se un invio parallelo è arrivato prima.
+- **Servizi attivi.** Consegna: funzione `delivery` del gruppo, `deliveryTakeAway.status` e `.delivery`. Asporto: funzione `delivery` e `deliveryTakeAway.status`. Tavolo: funzione `rooms` e `selfOrdering.status`.
+- **`accepting`** = punto vendita operativo, chiave di negozio attiva e posizione degli eventi confermata almeno una volta. **`online`** = server visto negli ultimi 150 secondi. `placeOffline` scatta oltre i 5 minuti, per i tavoli e per gli ordini da preparare entro 60 minuti.
+- **Orari** (solo consegna e asporto): `delivery.time` se configurato, altrimenti `openingTime`; senza nessuno dei due, nessun vincolo. Una fascia che supera la mezzanotte si legge fino a mezzanotte, come nel calendario: le ore dopo vanno configurate nel giorno successivo.
+- **`priceMismatch`.** Il prezzo atteso è la regola del listino in vigore adesso nel fuso del punto vendita: prima quelle con fascia oraria, poi con giorni, poi con periodo, poi la quantità minima più alta. Un modificatore con `pricePercentagePlus` vale quella percentuale del prodotto. Non rifiuta mai.
+- **Limiti.** `public-orders-write:key` (`RATE_LIMIT_PUBLIC_ORDERS_WRITE_PER_KEY`, 120 al minuto per chiave, creazioni e annulli) e `public-orders:place` (`RATE_LIMIT_PUBLIC_ORDERS_PER_PLACE`, 60 creazioni al minuto per punto vendita, tutte le chiavi insieme). Prima di quest'ultimo si consuma `public-orders:key-place` (`RATE_LIMIT_PUBLIC_ORDERS_PER_KEY_PLACE`, 30 al minuto per chiave in un punto vendita): un solo integratore non può bloccare il locale agli altri. Al più 500 prodotti e modificatori diversi per ordine.
+- **Ripetizione con la stessa `Idempotency-Key`.** Nel database common si conserva **solo l'id** dell'ordine, mai la risposta (contiene dati personali): la ripetizione rilegge l'ordine con il perimetro **attuale** della chiave (`404` se non vi rientra più).
+- **Annullo senza `orders:read`:** la risposta ha solo `id`, `status`, `canceledBy`, `updatedAt`.
+- **Registro attività:** nessuna voce per ordine. Nei log mai cliente, note o `reference`.
 
 ## Cestino (passo 9-ter/2)
 

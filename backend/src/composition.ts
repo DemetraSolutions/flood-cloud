@@ -19,6 +19,7 @@ import { createRateLimitRules } from './shared/security/rate-limit/rules.ts';
 import { createCompanyPlacesRepository } from './shared/security/scope/company-places.repository.ts';
 import { createDealerGroupsRepository } from './shared/security/scope/dealer-groups.repository.ts';
 import { createGroupsRepository } from './shared/security/scope/groups.repository.ts';
+import type { KeyIndexGuard } from './shared/security/scope/key-index-guard.ts';
 import type { GroupsRepository } from './shared/security/scope/groups.repository.ts';
 import { createActivityLogController } from './modules/activity-log/activity-log.controller.ts';
 import { createActivityLogRepository } from './modules/activity-log/activity-log.repository.ts';
@@ -37,6 +38,12 @@ import { createApiKeyCallers } from './modules/public-catalog/public-catalog.cal
 import { createPublicCatalogController } from './modules/public-catalog/public-catalog.controller.ts';
 import { createPublicCatalogRoutes } from './modules/public-catalog/public-catalog.routes.ts';
 import { createPublicCatalogService } from './modules/public-catalog/public-catalog.service.ts';
+import { createOrderingCatalogRepository } from './modules/public-orders/public-orders.catalog.ts';
+import { createPublicOrdersController } from './modules/public-orders/public-orders.controller.ts';
+import { createPublicOrdersIndexGuard } from './modules/public-orders/public-orders.indexes.ts';
+import { createPublicOrdersRepository } from './modules/public-orders/public-orders.repository.ts';
+import { createPublicOrdersRoutes } from './modules/public-orders/public-orders.routes.ts';
+import { createPublicOrdersService } from './modules/public-orders/public-orders.service.ts';
 import { createPublicContactsController } from './modules/public-contacts/public-contacts.controller.ts';
 import { createPublicContactsRoutes } from './modules/public-contacts/public-contacts.routes.ts';
 import { createPublicContactsService } from './modules/public-contacts/public-contacts.service.ts';
@@ -261,6 +268,7 @@ import { createIntegrationOrdersService } from './modules/integration-orders/int
 import { createStoreEventsController } from './modules/store-events/store-events.controller.ts';
 import { createStoreStreamHub } from './modules/store-events/store-events.hub.ts';
 import type { StoreStreamHub, StoreStreamTiming } from './modules/store-events/store-events.hub.ts';
+import { createStoreEventsIndexGuard } from './modules/store-events/store-events.indexes.ts';
 import { createStoreEventsRepository } from './modules/store-events/store-events.repository.ts';
 import { createStoreEventsRoutes } from './modules/store-events/store-events.routes.ts';
 import { createStoreEventsService } from './modules/store-events/store-events.service.ts';
@@ -1207,6 +1215,8 @@ export interface PublicApiModules {
   readonly authenticate: RequestHandler;
   /** The usage meter: the server starts it with the process and stops it (which writes what is left) before the database is closed. */
   readonly meter: UsageMeter;
+  /** The creation of the indexes the orders of the public API depend on, which may still be running: the server waits for it before it closes the database. */
+  readonly indexWork: Pick<PendingWork, 'idle'>;
 }
 
 /** Collaborators of {@link createPublicApiModules}. */
@@ -1242,11 +1252,32 @@ export function createPublicApiModules(deps: PublicApiDeps): PublicApiModules {
   const publicContacts = createPublicContactsController(createPublicContactsService({ contacts: deps.crm.contacts, contactGroups: deps.crm.contactGroups }));
   const publicCards = createPublicFidelityCardsController(createPublicFidelityCardsService({ cards: deps.crm.cards }));
   const publicSales = createPublicSalesController(createPublicSalesService({ repository: createPublicSalesRepository(databases), callers: createApiKeyCallers(databases) }));
-  const idempotency = createIdempotencyStore(databases, idempotencyBodyKey(Buffer.from(config.versionHmacKey.reveal(), 'base64')), now);
   const rules = createRateLimitRules(config);
+  const indexWork = createPendingWork();
+  const tracked = (guard: KeyIndexGuard): KeyIndexGuard => ({ ensure: (principal, access) => indexWork.track(guard.ensure(principal, access)) });
+  const storeEvents = createStoreEventsService({ databases, logger, now });
+  const publicOrders = createPublicOrdersController(
+    createPublicOrdersService({
+      databases,
+      callers: createApiKeyCallers(databases),
+      catalog: createOrderingCatalogRepository(databases),
+      orders: createPublicOrdersRepository(databases),
+      state: createStoreStateReader({ groups: createGroupsRepository(databases), databases }),
+      keys: createStoreKeysRepository(databases),
+      events: createStoreEventsRepository(databases),
+      announcer: storeEvents,
+      orderIndexes: tracked(createPublicOrdersIndexGuard(databases, logger, now)),
+      eventIndexes: tracked(createStoreEventsIndexGuard(databases, logger, now)),
+      limiter: rateLimiter,
+      placeBudget: rules.publicOrdersPerPlace,
+      keyPlaceBudget: rules.publicOrdersPerKeyPlace,
+      now,
+    }),
+  );
+  const idempotency = createIdempotencyStore(databases, idempotencyBodyKey(Buffer.from(config.versionHmacKey.reveal(), 'base64')), now);
   // One budget of writes per key for the whole public API: the catalog, the contacts and the cards share it.
   const writeLimit = rules.publicCatalogWritePerKey;
-  return { routes: [...createPublicRoutes(controller), ...createPublicCatalogRoutes(catalog, idempotency, writeLimit), ...createPublicContactsRoutes(publicContacts, idempotency, writeLimit), ...createPublicFidelityCardsRoutes(publicCards, idempotency, writeLimit), ...createPublicSalesRoutes(publicSales)], authenticate: createAuthenticateApiKey({ repository: keys, rateLimiter, activityLog, logger, meter, now }), meter };
+  return { routes: [...createPublicRoutes(controller), ...createPublicCatalogRoutes(catalog, idempotency, writeLimit), ...createPublicContactsRoutes(publicContacts, idempotency, writeLimit), ...createPublicOrdersRoutes(publicOrders, idempotency, rules.publicOrdersWritePerKey), ...createPublicFidelityCardsRoutes(publicCards, idempotency, writeLimit), ...createPublicSalesRoutes(publicSales)], authenticate: createAuthenticateApiKey({ repository: keys, rateLimiter, activityLog, logger, meter, now }), meter, indexWork };
 }
 
 /**

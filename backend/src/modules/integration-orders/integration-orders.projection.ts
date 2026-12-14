@@ -16,7 +16,7 @@ export const PRODUCTS_SLICE: Document = Object.freeze(sliceOf('products', ORDER_
 /** The payments of an order, at most {@link ORDER_MAX_PAYMENTS}. */
 export const PAYMENTS_SLICE: Document = Object.freeze(sliceOf('payments', ORDER_MAX_PAYMENTS));
 
-/** What the rows of the list read of an order, and nothing else: the place, the provider, the references, the dates, the name of the customer, the flags and what the total needs of the lines (never the request as the provider sent it, the contact data of the customer or the payments). */
+/** What the rows of the list read of an order, and nothing else: the place, the provider, the references, the dates, the name of the customer, the flags, the origin and the moment the store took the order in charge (an order of the public API has no `received` flag) and what the total needs of the lines (never the request as the provider sent it, the contact data of the customer or the payments). */
 export const ROW_PROJECTION: Readonly<Record<string, 1 | Document>> = Object.freeze({
   products: PRODUCTS_SLICE,
   placeId: 1,
@@ -30,6 +30,8 @@ export const ROW_PROJECTION: Readonly<Record<string, 1 | Document>> = Object.fre
   discountValue: 1,
   received: 1,
   canceled: 1,
+  'floodCloud.origin': 1,
+  'floodCloud.receivedAt': 1,
 });
 
 /**
@@ -52,7 +54,6 @@ export const DETAIL_PROJECTION: Readonly<Record<string, 1 | Document>> = Object.
   'customer.address': 1,
   'customer.fidelity.code': 1,
   'floodCloud.storeOrderId': 1,
-  'floodCloud.receivedAt': 1,
   'floodCloud.outcome': 1,
   'floodCloud.reason': 1,
 });

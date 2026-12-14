@@ -42,6 +42,13 @@ export interface StoreChannelWatcher {
   close(): Promise<void>;
 }
 
+/** What the channel of a point of sale says of its server: the position it confirmed and when it was last seen (`null` for what never happened). */
+export interface StoreChannelPresence {
+  readonly placeId: ObjectId;
+  readonly ackedSeq: number | null;
+  readonly seenAt: Date | null;
+}
+
 /** The reads and writes of the events of the stores: the registry and the counter in the group database, the channel (signal, presence and confirmed position) in the common one. Always bound to the point of sale. */
 export interface StoreEventsRepository {
   /** The last number given to an event of the point of sale (`0` when there is none), read with the `majority` read concern. */
@@ -54,6 +61,8 @@ export interface StoreEventsRepository {
   markSeen(groupId: ObjectId, placeId: ObjectId, at: Date): Promise<void>;
   /** The number the store has confirmed, `null` when it never did. */
   acknowledged(placeId: ObjectId): Promise<number | null>;
+  /** The confirmed position and the presence of some points of sale in ONE query (at most a few hundred ids at a time); a place whose channel does not exist is not in the answer. */
+  presences(placeIds: readonly ObjectId[]): Promise<StoreChannelPresence[]>;
   /**
    * Confirms a position in one atomic write. The confirmed number is set to `value`, and the instant of the confirmation to `now`, when the channel has none, or has a smaller one, or (restore of a database from a backup) has exactly `before` and `before` is greater than `last`, in which case the signal
    * goes back to `last` too. Otherwise nothing changes: a confirmation never moves back.
@@ -153,6 +162,11 @@ export function createStoreEventsRepository(databases: Databases): StoreEventsRe
     acknowledged: async (placeId) => {
       const found = await bounded(() => channels().findOne({ _id: placeId }, { projection: { ackedSeq: 1 }, ...options }));
       return (found?.['ackedSeq'] as number | undefined) ?? null;
+    },
+
+    presences: async (placeIds) => {
+      const found = await bounded(() => channels().find({ _id: { $in: [...placeIds] } }, { projection: { ackedSeq: 1, seenAt: 1 }, limit: placeIds.length, ...options }).toArray());
+      return found.map((channel) => ({ placeId: channel['_id'] as ObjectId, ackedSeq: typeof channel['ackedSeq'] === 'number' ? channel['ackedSeq'] : null, seenAt: channel['seenAt'] instanceof Date ? channel['seenAt'] : null }));
     },
 
     acknowledge: async (groupId, placeId, value, before, last, now) => {

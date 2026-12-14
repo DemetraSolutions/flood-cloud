@@ -9,6 +9,7 @@ import { createStatsIndexes } from '../stats/stats.indexes.ts';
 import { createTableReservationsIndexes } from '../table-reservations/table-reservations.indexes.ts';
 import { createTableStatesIndexes } from '../store-table-states/store-table-states.indexes.ts';
 import { createStoreEventsIndexes } from '../store-events/store-events.indexes.ts';
+import { createPublicOrdersIndexes } from '../public-orders/public-orders.indexes.ts';
 import { createIntegrationOrdersIndexes } from '../store-integration-orders/store-integration-orders.indexes.ts';
 import { createStockOriginIndex } from '../stock/stock.indexes.ts';
 import { createNumberingIndexes } from '../document-numbering/numbering.indexes.ts';
@@ -112,6 +113,8 @@ export interface OnboardingRepository {
   createTableReservationsIndexes(principal: AuthPrincipal, access: GroupAccess): Promise<void>;
   /** Creates the indexes of the events of the stores (the unique `{ placeId, seq }` and the TTL one, step OP1), so the first event of the customer finds them. A failure is logged and never stops the creation of the customer. */
   createStoreEventsIndexes(principal: AuthPrincipal, access: GroupAccess): Promise<void>;
+  /** Creates the indexes of the orders of the public API (the unique partial one on `floodCloud.publicKey` and the supporting one, step OP3), so the first order of the customer finds them. A failure is logged and never stops the creation of the customer. */
+  createPublicOrdersIndexes(principal: AuthPrincipal, access: GroupAccess): Promise<void>;
 }
 
 /**
@@ -173,6 +176,9 @@ export function createOnboardingRepository(databases: Databases, logger: Logger)
     },
     createStoreEventsIndexes: async (principal, access) => {
       await createStoreEventsIndexes(groupCreationDatabase(principal, access, databases), access.groupId, logger);
+    },
+    createPublicOrdersIndexes: async (principal, access) => {
+      await createPublicOrdersIndexes(groupCreationDatabase(principal, access, databases), access.groupId, logger);
     },
   };
 }

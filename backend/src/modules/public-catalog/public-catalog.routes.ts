@@ -13,6 +13,7 @@ import {
   publicAttributeGroupParams,
   publicBrandParams,
   publicCategoryParams,
+  publicCategoriesQuery,
   publicChangesQuery,
   publicCreateCategoryBody,
   publicCreateProductBody,
@@ -48,7 +49,7 @@ export function createPublicCatalogRoutes(controller: PublicCatalogController, i
     defineRoute({ method: 'PATCH', path: '/products/:productId', auth: write, rateLimit: limited, bodyLimit: PRODUCT_BODY_LIMIT, middleware: [validateParams(publicProductParams), requireIfMatch, validateBody(publicPatchProductBody)], handler: controller.updateProduct }),
     defineRoute({ method: 'POST', path: '/products/:productId/trash', auth: write, rateLimit: limited, middleware: [validateParams(publicProductParams), requireIfMatch], handler: controller.trashProduct }),
     defineRoute({ method: 'POST', path: '/products/:productId/restore', auth: write, rateLimit: limited, middleware: [validateParams(publicProductParams), requireIfMatch], handler: controller.restoreProduct }),
-    defineRoute({ method: 'GET', path: '/categories', auth: read, middleware: [validateQuery(publicChangesQuery)], handler: controller.listCategories }),
+    defineRoute({ method: 'GET', path: '/categories', auth: read, middleware: [validateQuery(publicCategoriesQuery)], handler: controller.listCategories }),
     // The tree comes before the detail: `/tree` would otherwise be read as the id of a category.
     defineRoute({ method: 'GET', path: '/categories/tree', auth: read, middleware: [validateQuery(object({}))], handler: controller.categoryTree }),
     defineRoute({ method: 'GET', path: '/categories/:categoryId', auth: read, middleware: [validateParams(publicCategoryParams), validateQuery(object({}))], handler: controller.getCategory }),

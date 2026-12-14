@@ -754,6 +754,26 @@ Collection del **legacy**, `legacy-write` (`INTEGRATION_ORDERS_OWNED_FIELDS`). S
 
 Le scritture che creano procedono **solo** se la guardia (una volta per gruppo e per processo, dopo 10 minuti si ritenta un guasto) ha creato gli indici e **verificato con `listIndexes`** che l'indice univoco esista con nome, chiave, `unique` e filtro parziale giusti; altrimenti `503` e nessun ordine salvato. Gli stessi indici si creano all'onboarding del gruppo.
 
+**Ordini delle API pubbliche (passo OP3).** Stessa collection e stessa forma del legacy (`provider: 'flood'`, importi decimali, `variants[].qt` = quantità della riga × quantità del modificatore), più questi campi di `floodCloud`:
+
+| Campo | Contenuto |
+|---|---|
+| `origin` | `'public'`: distingue questi ordini da tutti gli altri |
+| `apiKeyId`, `publicKey` | chiave API che lo ha creato; `<apiKeyId>\|<placeId>\|<reference>`, unico. Mai restituiti |
+| `type` | `delivery`, `pickup`, `table` |
+| `status`, `statusHistory` | stato; ultimi 20 passaggi `{ status, at, by ('integrator'\|'store'), reason? }` |
+| `version`, `eventSeq` | numero di scritture, da 1; ultimo evento dell'ordine in `store_events` |
+| `lines`, `shippingCents`, `discountCents`, `totalCents`, `currency` | l'ordine in centesimi, con note di riga e modificatori per unità |
+| `seats`, `address`, `eta`, `reason`, `canceledBy`, `priceMismatch` | coperti, indirizzo strutturato, stima del negozio, motivo, autore dell'annullo, prezzo diverso dal listino |
+| `receivedAt` | prima presa in carico del negozio |
+
+**`received: true` non si scrive mai su un ordine `origin: 'public'`**: il servizio legacy elimina i documenti con quel flag. Fa fede `receivedAt`.
+
+| Indice | Opzioni | Uso |
+|---|---|---|
+| `{ 'floodCloud.publicKey': 1 }` | **univoco e parziale** (`$type: 'string'`) | un solo ordine per chiave, punto vendita e `reference`; senza, la creazione risponde `503` |
+| `{ 'floodCloud.apiKeyId': 1, updateDate: 1, _id: 1 }` | parziale (`$type: 'objectId'`) | elenco dell'integratore |
+
 ## table_reservation — prenotazioni dei tavoli (database del gruppo, collection legacy condivisa, passi PT e PT2)
 Collection del **legacy**, `legacy-write` (`TABLE_RESERVATION_OWNED_FIELDS`). Le **prenotazioni dei tavoli** di un punto vendita: la fonte operativa è il server di punto vendita, il cloud ne tiene la copia. Le scrivono il POS (legacy `updateOne`/`deleteMany`, e dal passo PT2 il server di punto vendita con la chiave di negozio) e i provider di prenotazione (Flood online, Plateform, Cooperto) tramite il servizio integrazioni del legacy, **fuori dall'ambito di questo backend** (decisione dell'utente del 2026-12-09: né ricezione né modifica). Il nuovo backend **legge** (passo PT, backoffice) e **scrive** (passo PT2, negozio) solo i campi posseduti. Un documento per prenotazione, **senza `companyId`**: il perimetro del CA si ricava dai punti vendita delle sue aziende (copie `common.places`). Letture **tolleranti**: ogni campo può mancare o avere un tipo sbagliato (`null`, `0` o `[]`, mai un errore); gli importi non ci sono.
 

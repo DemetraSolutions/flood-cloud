@@ -28,7 +28,7 @@ import {
 } from './public-catalog.mapper.ts';
 import type { ProductSource, PublicAttributeGroup, PublicBrand, PublicCategory, PublicCategoryNode, PublicDepartment, PublicProduct, PublicStock } from './public-catalog.mapper.ts';
 import { PUBLIC_CATALOG_DEFAULT_PAGE, PUBLIC_PRODUCTS_DEFAULT_PAGE } from './public-catalog.schemas.ts';
-import type { PublicChangesQuery, PublicCreateCategoryBody, PublicCreateProductBody, PublicPatchCategoryBody, PublicPatchProductBody, PublicProductsQuery, PublicStockQuery } from './public-catalog.schemas.ts';
+import type { PublicCategoriesQuery, PublicChangesQuery, PublicCreateCategoryBody, PublicCreateProductBody, PublicPatchCategoryBody, PublicPatchProductBody, PublicProductsQuery, PublicStockQuery } from './public-catalog.schemas.ts';
 
 /** A page of public entries. */
 export interface PublicCatalogPage<T> {
@@ -55,7 +55,7 @@ export interface PublicCatalogService {
   updateProduct(principal: ApiKeyPrincipal, access: GroupAccess, id: ObjectId, expected: string, body: PublicPatchProductBody, client: ClientContext): Promise<PublicEntry<PublicProduct>>;
   trashProduct(principal: ApiKeyPrincipal, access: GroupAccess, id: ObjectId, expected: string, client: ClientContext): Promise<PublicEntry<PublicProduct>>;
   restoreProduct(principal: ApiKeyPrincipal, access: GroupAccess, id: ObjectId, expected: string, client: ClientContext): Promise<PublicEntry<PublicProduct>>;
-  listCategories(principal: ApiKeyPrincipal, access: GroupAccess, query: PublicChangesQuery): Promise<PublicCatalogPage<PublicCategory>>;
+  listCategories(principal: ApiKeyPrincipal, access: GroupAccess, query: PublicCategoriesQuery): Promise<PublicCatalogPage<PublicCategory>>;
   categoryTree(principal: ApiKeyPrincipal, access: GroupAccess): Promise<PublicCategoryNode[]>;
   getCategory(principal: ApiKeyPrincipal, access: GroupAccess, id: ObjectId): Promise<PublicEntry<PublicCategory>>;
   createCategory(principal: ApiKeyPrincipal, access: GroupAccess, body: PublicCreateCategoryBody, client: ClientContext): Promise<PublicEntry<PublicCategory>>;

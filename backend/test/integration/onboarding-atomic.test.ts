@@ -88,6 +88,7 @@ function serviceFailingAt(step: Step | null, extra: { readonly placeOutcome?: 'n
       createIntegrationOrdersIndexes: (principal, access) => repository.createIntegrationOrdersIndexes(principal, access),
       createTableReservationsIndexes: (principal, access) => repository.createTableReservationsIndexes(principal, access),
       createStoreEventsIndexes: (principal, access) => repository.createStoreEventsIndexes(principal, access),
+      createPublicOrdersIndexes: (principal, access) => repository.createPublicOrdersIndexes(principal, access),
     },
     users: { prepareGroupAdmin: async (principal, input) => {
       const prepared = await usersService.prepareGroupAdmin(principal, input);

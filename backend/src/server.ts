@@ -238,7 +238,7 @@ export async function run(
     forced.unref();
     setTimeout(() => {
       server.close((error) => {
-        void Promise.all([publicApi.meter.stop(), backoffice.jobs.stop(), backoffice.storeStream.stop(), backoffice.indexWork.idle()]).then(() => closeClients(openClusters)).then((clientClosed) => {
+        void Promise.all([publicApi.meter.stop(), backoffice.jobs.stop(), backoffice.storeStream.stop(), backoffice.indexWork.idle(), publicApi.indexWork.idle()]).then(() => closeClients(openClusters)).then((clientClosed) => {
           clearTimeout(forced);
           if (error === undefined && clientClosed) {
             logger.info('shutdown completed');

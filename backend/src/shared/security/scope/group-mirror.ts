@@ -820,6 +820,83 @@ const INVOICE_COMPANY_PROJECTION: Readonly<Record<string, 1>> = Object.freeze({
 });
 
 /**
+ * What the orders of the public API read of a point of sale, one allowlisted path at a time: the settings of the services, the price lists of the services and of the rooms, the tables, the hours and the minimum amount. Never `integrations`,
+ * `devices` or anything that is not a setting of the ordering.
+ */
+export const ORDERING_PLACE_PROJECTION: Readonly<Record<string, 1>> = Object.freeze({
+  companyId: 1,
+  timezone: 1,
+  listId: 1,
+  'general.priceLists.id': 1,
+  openingTime: 1,
+  'delivery.time': 1,
+  'delivery.minAmount': 1,
+  'deliveryTakeAway.status': 1,
+  'deliveryTakeAway.delivery': 1,
+  'deliveryTakeAway.deliveryListId': 1,
+  'deliveryTakeAway.takeAwayListId': 1,
+  'deliveryTakeAway.shippingCosts': 1,
+  'selfOrdering.status': 1,
+  'rooms.id': 1,
+  'rooms.name': 1,
+  'rooms.listId': 1,
+  'rooms.tables.id': 1,
+  'rooms.tables.name': 1,
+});
+
+/**
+ * Reads what the orders of the public API need of one point of sale ({@link ORDERING_PLACE_PROJECTION}, nothing else) from the copy of the group, only if the place is not in the trash and is inside the perimeter of the caller, so a place of another group, one
+ * outside the perimeter and one that does not exist are the same answer.
+ *
+ * @param principal The authenticated caller.
+ * @param access A verified group access.
+ * @param databases Database accessor.
+ * @param placeId The point of sale.
+ * @param perimeter The filter of the perimeter of the caller (`placesScopeFilter`).
+ * @returns The place reduced to the projection, or `null`.
+ * @throws {Error} If the access was not issued by `requireGroupAccess` for the principal, or the id is not an `ObjectId`.
+ * @throws {AppError} `SERVICE_UNAVAILABLE` when the read exceeds its time limit.
+ */
+export async function readOrderingPlace(principal: ScopeHolder, access: GroupAccess, databases: Databases, placeId: ObjectId, perimeter: Filter<Document>): Promise<Document | null> {
+  assertVerifiedGroupAccess(principal, access);
+  if (!(placeId instanceof ObjectId)) {
+    throw new Error('A read of the ordering of a place needs its id');
+  }
+  return bounded(() =>
+    databases
+      .common()
+      .collection('places')
+      .findOne({ $and: [groupCondition(access.groupId), { _id: placeId, trash: { $ne: true } }, perimeter] }, { projection: { ...ORDERING_PLACE_PROJECTION }, maxTimeMS: LIST_MAX_TIME_MS }),
+  );
+}
+
+/**
+ * Reads the currency code of a company of the group from its copy (`currencyCode`, nothing else).
+ *
+ * @param principal The authenticated caller.
+ * @param access A verified group access.
+ * @param databases Database accessor.
+ * @param companyId The company.
+ * @returns The code when it is a text, `null` when the company does not exist in the group or has none.
+ * @throws {Error} If the access was not issued by `requireGroupAccess` for the principal, or the id is not an `ObjectId`.
+ * @throws {AppError} `SERVICE_UNAVAILABLE` when the read exceeds its time limit.
+ */
+export async function readCompanyCurrency(principal: ScopeHolder, access: GroupAccess, databases: Databases, companyId: ObjectId): Promise<string | null> {
+  assertVerifiedGroupAccess(principal, access);
+  if (!(companyId instanceof ObjectId)) {
+    throw new Error('A read of the currency of a company needs its id');
+  }
+  const company = await bounded(() =>
+    databases
+      .common()
+      .collection('companies')
+      .findOne({ $and: [groupCondition(access.groupId), { _id: companyId }] }, { projection: { currencyCode: 1 }, maxTimeMS: LIST_MAX_TIME_MS }),
+  );
+  const code: unknown = company?.['currencyCode'];
+  return typeof code === 'string' ? code : null;
+}
+
+/**
  * Reads the company of an invoice (step VS5) with the fixed projection of the fields the invoice copies, from the copy of the company of the group in the common database, so a company of another group is simply not found.
  *
  * @param principal The authenticated caller.

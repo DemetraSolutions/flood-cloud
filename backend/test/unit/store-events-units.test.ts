@@ -114,6 +114,7 @@ describe('the service of the events, with the repositories replaced', () => {
     announce: async () => undefined,
     markSeen: async () => undefined,
     acknowledged: async () => null,
+    presences: async () => [],
     acknowledge: async () => undefined,
     openChannel: async () => 1,
     releaseChannel: async () => undefined,

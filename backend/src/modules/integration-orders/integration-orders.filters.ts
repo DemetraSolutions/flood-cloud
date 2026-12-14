@@ -1,6 +1,7 @@
 import type { Document, Filter, ObjectId } from 'mongodb';
 import type { ListConfig } from '../../shared/http/list.ts';
 import type { Scope } from '../../shared/security/scope/scope.ts';
+import { receivedCondition } from '../public-orders/public-orders.origin.ts';
 import { either } from '../sales/sales.filters.ts';
 import type { IntegrationOrdersFilters } from './integration-orders.schemas.ts';
 
@@ -64,9 +65,9 @@ export function integrationOrdersFilter(scope: Scope, filters: IntegrationOrders
   if (filters.status === 'canceled') {
     conditions.push({ canceled: true });
   } else if (filters.status === 'received') {
-    conditions.push({ received: true, canceled: { $ne: true } });
+    conditions.push(receivedCondition(true), { canceled: { $ne: true } });
   } else if (filters.status === 'new') {
-    conditions.push({ received: { $ne: true }, canceled: { $ne: true } });
+    conditions.push(receivedCondition(false), { canceled: { $ne: true } });
   }
   if (filters.type === 'table') {
     conditions.push(TABLE_ORDER);

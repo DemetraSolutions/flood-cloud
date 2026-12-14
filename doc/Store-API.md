@@ -995,10 +995,11 @@ Gli **ordini delle integrazioni** sono gli ordini di consegna, asporto e ordinaz
 
 | Chiamata | Corpo o query | Risposta |
 |---|---|---|
-| `GET /v1/store-context/integration-orders?limit=…&cursor=…&received=…&canceled=…&from=…&to=…` | `limit` 1–**100** (default 100), `cursor` (dalla pagina precedente), `received` e `canceled` (`true` o `false`), `from` e `to` (ISO 8601, sulla data di inserimento dell'ordine) | `200`, `data` lista di ordini in ordine di `id` crescente, `page` `{ limit, next }` |
+| `GET /v1/store-context/integration-orders?limit=…&cursor=…&received=…&canceled=…&origin=…&open=…&from=…&to=…` | `limit` 1–**100** (default 100), `cursor` (dalla pagina precedente), `received` e `canceled` (`true` o `false`), `origin` (solo `public`), `open` (solo `true`: ordini pubblici non finali), `from` e `to` (ISO 8601, sulla data di inserimento dell'ordine) | `200`, `data` lista di ordini in ordine di `id` crescente, `page` `{ limit, next }` |
 | `GET /v1/store-context/integration-orders/{orderId}` | — | `200`, `data` l'ordine; `404` se non c'è |
 | `PUT /v1/store-context/integration-orders/{orderId}` | l'ordine (sotto), `application/json`, al più **256 KB** | `201` se creato, `200` se sostituito, `data` l'ordine |
 | `PUT /v1/store-context/integration-orders/{orderId}/receipt` | `{ "outcome"?, "reason"? }` (anche senza corpo) | `204`; `404` se l'ordine non è del punto vendita |
+| `PUT /v1/store-context/integration-orders/{orderId}/status` | `{ "status", "reason"?, "eta"? }`, al più 4 KB: solo ordini delle API pubbliche (sotto) | `204`; `404`; `409` |
 | `DELETE /v1/store-context/integration-orders/{orderId}` | — | `204` anche se l'ordine non c'è |
 | altri metodi | — | `405` con `Allow` |
 
@@ -1154,9 +1155,64 @@ Content-Type: application/json
 
 `404` se l'ordine non è del punto vendita (inesistente, o già rimosso dal servizio di integrazione). Vale anche per un ordine scritto dal negozio stesso.
 
+#### Ordini delle API pubbliche (`origin: "public"`)
+
+Arrivano dalle API pubbliche di Flood (§4.18, evento `order.created`) e hanno uno **stato** che decide il negozio. Si riconoscono da `origin`; negli altri ordini `origin` è `integration` e i campi qui sotto sono `null`.
+
+| Campo | Contenuto |
+|---|---|
+| `type` | `table`, `delivery` o `pickup` |
+| `status`, `version` | stato attuale; numero di scritture, da 1 |
+| `seats` | coperti (solo al tavolo) |
+| `addressDetails` | `{ street, postcode, city, province, country, notes, latitude, longitude }`; `customer.address` è lo stesso indirizzo in un testo unico |
+| `lines` | le righe **in centesimi**: `{ productId, quantity, grossCents, note, modifiers: [{ productId, type, quantity, grossCents }] }`; `type` è `add`, `remove`, `info` |
+| `shippingCents`, `discountCents`, `totalCents`, `currency` | importi dell'ordine; il totale comprende la spedizione |
+| `priceMismatch` | `true` se un prezzo **unitario** non coincide con il listino in vigore: decide il negozio. Non riguarda sconto (`discountCents`), spedizione né la scelta del listino (`priceListId`): il negozio li controlla da sé |
+| `eta` | stima inviata dal negozio |
+
+**Usare `lines`, non `products`.** `products` resta nella forma del vecchio sistema, dove `variants[].qt` è la quantità **totale** della riga, mentre in `lines` quella del modificatore vale **per ogni unità**. La spedizione sta solo in `shippingCents`.
+
+#### Stato — `PUT …/integration-orders/{orderId}/status`
+
+```
+PUT /v1/store-context/integration-orders/6571a4f3c2b8e90012ab34cd/status
+Authorization: Bearer fc_sk_…
+Content-Type: application/json
+
+{ "status": "accepted", "eta": "2026-12-14T19:30:00.000Z" }
+```
+```
+204 No Content
+```
+
+| Campo | Regola |
+|---|---|
+| `status` | `accepted`, `rejected`, `preparing`, `ready`, `outForDelivery`, `completed`, `canceled` |
+| `reason` | testo a riga singola ≤ 200, **obbligatorio** per `rejected` (`422` `reason` / `required`); lo legge l'integratore |
+| `eta` | istante ISO 8601 futuro, facoltativo (`422` `eta` / `minimum` se passato) |
+
+| Da | A |
+|---|---|
+| `pending` | `accepted`, `rejected`, `canceled` |
+| `accepted` | `preparing`, `ready`, `completed`, `canceled` |
+| `preparing` | `ready`, `completed`, `canceled` |
+| `ready` | `outForDelivery` (solo `delivery`), `completed`, `canceled` |
+| `outForDelivery` | `completed`, `canceled` |
+
+- **Idempotente:** lo stato in cui l'ordine è già risponde `204`. Con una `eta` diversa, su un ordine aperto, aggiorna solo quella.
+- `409` `status` / `canceled`: l'ordine è stato **annullato** nel frattempo (se accettazione e annullo si incrociano ne vince uno solo): fermare la preparazione.
+- `409` `status` / `invalidTransition`: passaggio non ammesso, rileggere l'ordine. `409` `orderId` / `notPublic`: ordine di un provider, si usa `…/receipt`. `404`: ordine non del punto vendita.
+- La prima chiamata segna anche la presa in carico (`receivedAt`, `received: true`). **`PUT …/{orderId}` e `PUT …/receipt` su questi ordini rispondono `409` `orderId` / `publicOrder`.**
+- `DELETE` **non elimina** un ordine pubblico: se non è finale lo porta a `canceled`. Risponde sempre `204`.
+- Le scritture del negozio non generano eventi per il negozio stesso.
+
+**Accettazione automatica:** è un'impostazione del server di negozio, che manda subito `accepted` dopo aver salvato l'ordine. Il cloud non decide mai al posto del negozio.
+
+**Ordini aperti dopo un riallineamento:** `GET …/integration-orders?open=true` elenca gli ordini pubblici non finali.
+
 #### Eliminazione — `DELETE …/integration-orders/{orderId}`
 
-Elimina **fisicamente** l'ordine del proprio punto vendita (creato dal negozio o scritto da un provider). `204` senza corpo **anche se l'ordine non c'è**: ripetere la chiamata è sicuro. Non tocca mai gli ordini di altri punti vendita. Non avvisa il provider né il cliente.
+Elimina **fisicamente** l'ordine del proprio punto vendita (creato dal negozio o scritto da un provider; un ordine delle API pubbliche viene invece annullato, sopra). `204` senza corpo **anche se l'ordine non c'è**: ripetere la chiamata è sicuro. Non tocca mai gli ordini di altri punti vendita. Non avvisa il provider né il cliente.
 
 ```
 DELETE /v1/store-context/integration-orders/pos-2026-000123
@@ -1168,8 +1224,8 @@ Authorization: Bearer fc_sk_…
 
 #### Limiti e risposte specifiche
 
-- **Limite proprio sulle scritture: 300 al minuto per chiave** (`PUT`, presa in carico e `DELETE` insieme, `RATE_LIMIT_STORE_INTEGRATION_ORDERS_WRITE_PER_STORE`), separato da quelli del catalogo, delle vendite e dei tavoli e controllato **prima** di leggere il corpo. Le letture contano solo nel limite generale di 600 richieste al minuto. Su `429` si aspettano i secondi di `Retry-After` e si **rimanda la stessa chiamata** (è sicura).
-- `404` ordine non del punto vendita (lettura e presa in carico); `409` `orderConflict`; `413` corpo oltre 256 KB; `415` non JSON; `422` parametro o corpo non validi (`details` nomina i campi, mai il valore); `503` l'indice che garantisce un solo ordine per id non è disponibile, o la scrittura ha superato il tempo massimo: **nessun ordine viene salvato**, si riprova con attesa crescente.
+- **Limite proprio sulle scritture: 300 al minuto per chiave** (`PUT`, presa in carico, stato e `DELETE` insieme, `RATE_LIMIT_STORE_INTEGRATION_ORDERS_WRITE_PER_STORE`), separato da quelli del catalogo, delle vendite e dei tavoli e controllato **prima** di leggere il corpo. Le letture contano solo nel limite generale di 600 richieste al minuto. Su `429` si aspettano i secondi di `Retry-After` e si **rimanda la stessa chiamata** (è sicura).
+- `404` ordine non del punto vendita (lettura e presa in carico); `409` `orderConflict`, `publicOrder`, `notPublic`, `canceled` o `invalidTransition`; `413` corpo oltre 256 KB; `415` non JSON; `422` parametro o corpo non validi (`details` nomina i campi, mai il valore); `503` l'indice che garantisce un solo ordine per id non è disponibile, o la scrittura ha superato il tempo massimo: **nessun ordine viene salvato**, si riprova con attesa crescente.
 - `401` e `403 STORE_DISABLED` come ogni chiamata del negozio (§5); un utente del backoffice che le chiama ha `403 FORBIDDEN`.
 - Il cloud non conserva traccia di una scrittura se non l'ordine: nessun evento, nessuna lapide.
 
@@ -1304,7 +1360,9 @@ Authorization: Bearer fc_sk_…
 
 Il cloud tiene per ogni punto vendita un **registro numerato** di ciò che il negozio deve sapere: ordini e prenotazioni in arrivo dalle API pubbliche di Flood, e i loro annulli. Il negozio legge da dove era rimasto, salva, e conferma.
 
-> **Stato:** il registro e queste chiamate sono attivi, ma **oggi nessuna funzione produce ancora eventi** (ordini e prenotazioni pubbliche arrivano con i prossimi passi), quindi l'elenco è vuoto. Gli ordini e le prenotazioni dei **provider** non generano eventi: per quelli restano §4.16 e §4.17.
+> **Stato:** oggi gli eventi sono `order.created` e `order.canceled`, degli ordini delle API pubbliche (§4.16); le prenotazioni pubbliche arrivano con il prossimo passo. Gli ordini e le prenotazioni dei **provider** non generano eventi: per quelli restano §4.16 e §4.17.
+>
+> **Un locale riceve ordini solo dopo che il suo server ha confermato una posizione almeno una volta** (`PUT …/events/position`, anche con `0`): prima, l'integratore riceve un rifiuto.
 
 | Chiamata | Corpo o query | Risposta |
 |---|---|---|
@@ -1481,7 +1539,7 @@ Un punto vendita ripristinato dal cestino **non riottiene** la vecchia chiave: s
 
 Chiamate non ancora disponibili al server di negozio, previste con i prossimi passi:
 
-- **ordini e prenotazioni in tempo reale** (specifica nel piano, `doc/Tasks.md` §9-duovicies, **non ancora realizzata**: i percorsi nuovi non esistono ancora): `PUT /v1/store-context/integration-orders/{orderId}/status` (esito dell'ordine) e i campi `cloudId` e `version` nella scrittura di una prenotazione.
+- **prenotazioni in tempo reale** (specifica nel piano, `doc/Tasks.md` §9-duovicies, **non ancora realizzata**): i campi `cloudId` e `version` nella scrittura di una prenotazione.
 
 ### Non disponibile al server di negozio
 
@@ -1524,3 +1582,4 @@ Queste operazioni **non** sono e non saranno aperte alla chiave di negozio: risp
 | 2026-12-11 | Configurazione del gruppo (§4.3): `integrations` non contiene più `easyappear` (integrazione eliminata dal prodotto); restano sei voci (`yellgo`, `leggimenu`, `plateform`, `cooperto`, `qodeup`, `statmanager`). La configurazione del punto vendita (§4.5) non ha più `easyappear`. |
 | 2026-12-14 | Eventi del punto vendita (§4.18), passo OP1: `GET /v1/store-context/events`, `GET` e `PUT /v1/store-context/events/position`. Registro numerato senza buchi, conservato 14 giorni; per ora nessuna funzione produce eventi e non c'è lo stream. |
 | 2026-12-14 | Avviso in tempo reale (§4.18), passo OP2: `GET /v1/store-context/events/stream` (SSE, senza dati), motivi di chiusura, regole di riconnessione, schema in Dart e prove di accettazione. |
+| 2026-12-14 | Ordini delle API pubbliche (§4.16), passo OP3: `PUT …/integration-orders/{orderId}/status`, filtri `origin=public` e `open=true`, campi `origin`, `type`, `status`, `version`, `seats`, `addressDetails`, `lines`, importi in centesimi, `priceMismatch` ed `eta`. Su questi ordini `PUT` e `receipt` rispondono `409`, `DELETE` li annulla. Eventi `order.created` e `order.canceled` attivi (§4.18). |

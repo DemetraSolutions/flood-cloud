@@ -200,6 +200,12 @@ describe('POST /v1/groups: the customer', () => {
     // The events of the stores (step OP1): the unique index of the number inside a point of sale and the TTL one of 14 days, and nothing else but `_id`.
     const eventIndexes = await groupDb(groupId).collection('store_events').indexes();
     assert.deepEqual(eventIndexes.map((index) => [index.name, index.key, index.unique ?? false, index.expireAfterSeconds ?? null]), [['_id_', { _id: 1 }, false, null], ['placeId_1_seq_1', { placeId: 1, seq: 1 }, true, null], ['occurredAt_1', { occurredAt: 1 }, false, 1_209_600]]);
+    // The orders of the public API (step OP3): the unique partial index of the key of the integrator and the supporting one of the changes of a key.
+    const orderIndexes = await groupDb(groupId).collection('integration_orders').indexes();
+    assert.deepEqual(orderIndexes.filter((index) => index.name?.startsWith('floodCloud.publicKey') || index.name?.startsWith('floodCloud.apiKeyId')).map((index) => [index.name, index.key, index.unique ?? false, index.partialFilterExpression]), [
+      ['floodCloud.publicKey_1', { 'floodCloud.publicKey': 1 }, true, { 'floodCloud.publicKey': { $type: 'string' } }],
+      ['floodCloud.apiKeyId_1_updateDate_1__id_1', { 'floodCloud.apiKeyId': 1, updateDate: 1, _id: 1 }, false, { 'floodCloud.apiKeyId': { $type: 'objectId' } }],
+    ]);
     // The group gets the unique index on the code of the loyalty cards, the same one the legacy creates.
     const cardIndex = (await groupDb(groupId).collection('fidelity_cards').indexes()).find((index) => index.name === 'code_1')!;
     assert.deepEqual([cardIndex.key, cardIndex.unique], [{ code: 1 }, true]);

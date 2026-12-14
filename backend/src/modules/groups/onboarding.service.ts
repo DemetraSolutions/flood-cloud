@@ -267,6 +267,8 @@ export function createOnboardingService(deps: OnboardingServiceDeps): Onboarding
       await repository.createTableReservationsIndexes(principal, access);
       // And the indexes of the events of the stores (step OP1), so the first event of the customer finds them.
       await repository.createStoreEventsIndexes(principal, access);
+      // And the indexes of the orders of the public API (step OP3), so the first order of the customer finds them.
+      await repository.createPublicOrdersIndexes(principal, access);
 
       const context = { actor: actorOf(principal), groupId, requestId: client.requestId, ...(client.ip === null ? {} : { ip: client.ip }) };
       await recordDataChange(activityLog, {

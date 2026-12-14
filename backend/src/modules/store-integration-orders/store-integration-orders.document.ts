@@ -2,6 +2,7 @@ import { ObjectId } from 'mongodb';
 import type { Document, Filter } from 'mongodb';
 import { either } from '../sales/sales.filters.ts';
 import { PAYMENTS_SLICE, PRODUCTS_SLICE } from '../integration-orders/integration-orders.projection.ts';
+import { NOT_PUBLIC_ORIGIN, PUBLIC_ORIGIN } from '../public-orders/public-orders.origin.ts';
 import type { PutOrderBody } from './store-integration-orders.schemas.ts';
 
 /** The provider of an order the store writes when it names none. */
@@ -46,6 +47,25 @@ export function keyFilter(placeId: ObjectId, orderId: string): Filter<Document> 
 export function providerFilter(placeId: ObjectId, id: ObjectId): Filter<Document> {
   assertPlace(placeId);
   return { _id: id, placeId: either(placeId), 'floodCloud.key': { $not: { $type: 'string' } } };
+}
+
+/**
+ * The filter of an order a provider wrote that **a write may change**: the one of {@link providerFilter} that did not come from the public API. The orders of the public API change state through their own write, never through the replacement of the till, so the filter of a
+ * write (and of a deletion) never matches one: the guarantee is in the filter of the write itself, not in a read made before it.
+ *
+ * @throws {Error} If the point of sale is not an `ObjectId`.
+ */
+export function providerWriteFilter(placeId: ObjectId, id: ObjectId): Filter<Document> {
+  return { $and: [providerFilter(placeId, id), NOT_PUBLIC_ORIGIN] };
+}
+
+/**
+ * The filter of an order of the public API of the point of sale by its `_id`: the one of {@link providerFilter} (the orders of the public API have no key of ours) that came from the public API.
+ *
+ * @throws {Error} If the point of sale is not an `ObjectId`.
+ */
+export function publicOrderFilter(placeId: ObjectId, id: ObjectId): Filter<Document> {
+  return { $and: [providerFilter(placeId, id), PUBLIC_ORIGIN] };
 }
 
 /** The changes of a write: what is set, what is taken away. */
@@ -176,4 +196,17 @@ export const STORE_PROJECTION: Readonly<Record<string, 1 | Document>> = Object.f
   'floodCloud.receivedAt': 1,
   'floodCloud.outcome': 1,
   'floodCloud.reason': 1,
+  'floodCloud.origin': 1,
+  'floodCloud.type': 1,
+  'floodCloud.status': 1,
+  'floodCloud.version': 1,
+  'floodCloud.seats': 1,
+  'floodCloud.address': 1,
+  'floodCloud.lines': 1,
+  'floodCloud.shippingCents': 1,
+  'floodCloud.discountCents': 1,
+  'floodCloud.totalCents': 1,
+  'floodCloud.currency': 1,
+  'floodCloud.priceMismatch': 1,
+  'floodCloud.eta': 1,
 });

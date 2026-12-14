@@ -9,7 +9,7 @@ Le API pubbliche di Flood Cloud permettono ai sistemi di un'attività (per esemp
 - **URL di base:** `https://<host>/public/v1` *(host da definire)*
 - **Formato:** JSON (`Content-Type: application/json; charset=utf-8`), date ISO 8601 in UTC, importi in centesimi interi.
 - **Solo da server a server:** le chiavi non vanno mai inserite in pagine web, app distribuite o repository di codice. Le API non rispondono con alcuna intestazione CORS: una pagina web non può chiamarle.
-- **Lettura e scrittura:** gli endpoint sono `GET`, tranne quelli di scrittura del catalogo (`POST`, `PATCH`, `DELETE`), che richiedono il permesso `catalog:write` (vedi "Catalogo"), `contacts:write` (vedi "Contatti") o `fidelityCards:write` (vedi "Carte fedeltà").
+- **Lettura e scrittura:** gli endpoint sono `GET`, tranne quelli di scrittura del catalogo (`POST`, `PATCH`, `DELETE`), che richiedono il permesso `catalog:write` (vedi "Catalogo"), `contacts:write` (vedi "Contatti"), `fidelityCards:write` (vedi "Carte fedeltà") o `orders:write` (vedi "Ordini").
 
 ## Autenticazione
 Ogni richiesta include la propria API key nell'header `X-Api-Key`:
@@ -38,7 +38,7 @@ Ogni chiave ha uno o più permessi; una richiesta a un endpoint il cui permesso 
 | Permesso | Consente |
 |---|---|
 | *(nessuno)* | `GET /me`: sempre ammesso per una chiave valida |
-| `places:read` | `GET /places`, `GET /places/{placeId}` |
+| `places:read` | `GET /places`, `GET /places/{placeId}`, `GET /places/{placeId}/ordering` |
 | `companies:read` | `GET /companies`, `GET /companies/{companyId}` |
 | `catalog:read` | `GET /price-lists`, `GET /taxes`, `GET /currencies`, `GET /measure-units` (listini, aliquote, valute e unità di misura) e **tutte le letture del catalogo**: prodotti, categorie, marche, gruppi di attributi, reparti e giacenze |
 | `catalog:write` | **le scritture del catalogo**: creare, modificare, cestinare e ripristinare i prodotti; creare, modificare ed eliminare le categorie |
@@ -47,6 +47,8 @@ Ogni chiave ha uno o più permessi; una richiesta a un endpoint il cui permesso 
 | `fidelityCards:read` | `GET /fidelity-cards`, `GET /fidelity-cards/{cardId}`, `GET /fidelity-cards/{cardId}/movements` (credito e punti delle carte) |
 | `fidelityCards:write` | **muove credito prepagato**: creare carte (anche con credito e punti iniziali), cambiarne tipo e stato, rettificare credito e punti |
 | `sales:read` | `GET /sales`, `GET /sales/{saleId}`: gli scontrini e le fatture dei punti vendita (importi in centesimi, **nessun dato personale del cliente**) |
+| `orders:read` | **dati personali**: `GET /orders`, `GET /orders/{orderId}`, solo gli ordini creati dalla chiave |
+| `orders:write` | `POST /orders`, `POST /orders/{orderId}/cancellation`: inviare ordini ai locali e annullarli; **non include** `orders:read` |
 
 `catalog:write` si concede solo alle chiavi che devono scrivere e **non include** `catalog:read`: una chiave di sola scrittura riceve la voce che ha scritto, ma non legge il catalogo. Per scrivere e rileggere servono entrambi. Lo stesso vale per `contacts:write` e `fidelityCards:write`, che **non includono** `contacts:read` e `fidelityCards:read`. Concedi `contacts:read` e `fidelityCards:write` solo a sistemi fidati: il primo dà accesso a dati personali, il secondo permette di spendere o accreditare credito.
 
@@ -395,7 +397,7 @@ Procedura: scarica tutto a pagine fino a `page.next: null`; conserva il più gra
 **Attenzione:** una voce **eliminata per sempre** (categorie, marche, gruppi di attributi) o che esce dal perimetro della tua chiave non compare nell'aggiornamento incrementale. Fai una **rilettura completa periodica** (per esempio ogni notte): ricostruisci l'elenco e scarta gli identificativi non più presenti.
 
 ### GET /products
-Elenca i prodotti, **interi**. **Permesso:** `catalog:read`. Parametri: `limit` (1–50, default 25), `cursor`, `family` (`products`, `services`, `tgm` per tabacchi, giochi e monopoli, `modifiers` per le varianti; senza, tutte), `updatedSince`, `ecommerce=true` (solo i prodotti disponibili per l'e-commerce). Senza `updatedSince` ricevi i prodotti **attivi e non nel cestino**.
+Elenca i prodotti, **interi**. **Permesso:** `catalog:read`. Parametri: `limit` (1–50, default 25), `cursor`, `family` (`products`, `services`, `tgm` per tabacchi, giochi e monopoli, `modifiers` per le varianti; senza, tutte), `updatedSince`, `ecommerce=true` (solo i prodotti disponibili per l'e-commerce), `onlineOrders=true` (solo i prodotti ordinabili con `POST /orders`). Senza `updatedSince` ricevi i prodotti **attivi e non nel cestino**.
 
 **Richiesta**
 ```sh
@@ -545,7 +547,7 @@ Errori: `403` (campo non modificabile dalla chiave su una voce condivisa), `404`
 Sposta un prodotto nel cestino, o lo toglie dal cestino. **Permesso:** `catalog:write`. Richiedono `If-Match`; nessun corpo. Rispondono `200` con il prodotto (`status: "trashed"` oppure di nuovo `active`/`disabled`) e il nuovo `ETag`. `409` se il prodotto è già nel cestino (o non lo è), `412`, `403`, `404`. Un prodotto nel cestino non si modifica e non compare negli elenchi senza `updatedSince`. **Non esiste** l'eliminazione definitiva.
 
 ### GET /categories
-Elenca le categorie. **Permesso:** `catalog:read`. Parametri: `limit` (1–100, default 50), `cursor`, `updatedSince`. Senza `updatedSince`, solo le categorie attive.
+Elenca le categorie. **Permesso:** `catalog:read`. Parametri: `limit` (1–100, default 50), `cursor`, `updatedSince`, `onlineOrders=true` (solo le categorie del menu online). Senza `updatedSince`, solo le categorie attive.
 
 **Richiesta**
 ```sh
@@ -1009,6 +1011,202 @@ curl -H "X-Api-Key: $FLOOD_API_KEY" "https://<host>/public/v1/sales/665f1c2e9b1d
 ```
 **Risposta** `200`: `{ "data": { …come sopra… } }`.
 
+## Ordini
+Invii a un locale ordini di **consegna**, **asporto** e **al tavolo** (self-ordering) e ne segui lo stato. Il server del locale riceve l'ordine quasi in tempo reale.
+
+> **`201` non significa accettato.** Significa che Flood ha registrato l'ordine. È il locale a decidere: aspetta `status: "accepted"` prima di confermare al cliente.
+
+**Che cosa vede la chiave.** Solo gli ordini creati **da lei**, nei punti vendita delle sue restrizioni. Ogni altro ordine è `404`.
+
+**Percorso consigliato:**
+1. `GET /places/{placeId}/ordering`: servizi, listini, orari, minimi, tavoli.
+2. `GET /categories?onlineOrders=true` e `GET /products?onlineOrders=true`: il menu ordinabile (permesso `catalog:read`).
+3. `POST /orders`.
+4. `GET /orders?updatedSince=…` ogni 10–30 secondi finché hai ordini aperti, oppure `GET /orders/{orderId}`.
+
+### GET /places/{placeId}/ordering
+Che cosa accetta il locale. **Permesso:** `places:read`. `404` se il punto vendita non esiste o è fuori dalle restrizioni della chiave.
+
+**Risposta** `200`:
+```json
+{
+  "data": {
+    "placeId": "665f1c2e9b1d4a0012ab3421",
+    "timezone": "Europe/Rome",
+    "currency": "EUR",
+    "accepting": true,
+    "online": true,
+    "delivery": { "enabled": true, "priceListId": "Zk3vQ0aT9bX2mN7pLw4HcB", "minimumCents": 1500, "costs": [{ "upToKm": 3, "grossCents": 200 }, { "upToKm": 6, "grossCents": 300 }] },
+    "pickup": { "enabled": true, "priceListId": "Zk3vQ0aT9bX2mN7pLw4HcB", "minimumCents": 1500 },
+    "table": { "enabled": true, "rooms": [{ "id": "r1", "name": "Sala", "priceListId": "Zk3vQ0aT9bX2mN7pLw4HcB", "tables": [{ "id": "t12", "name": "12" }] }] },
+    "hours": { "week": { "0": [], "1": [{ "start": "18:00", "end": "23:00" }], "2": [], "3": [], "4": [], "5": [], "6": [] }, "special": { "2026-12-25": [] } }
+  }
+}
+```
+
+| Campo | Significato |
+|---|---|
+| `accepting` | il locale può ricevere ordini da Flood; con `false` ogni invio è `409` |
+| `online` | il server del locale è collegato in questo momento |
+| `enabled` | il servizio è attivo |
+| `minimumCents` | minimo d'ordine sulla merce, spedizione e sconto esclusi; `null` se non c'è |
+| `costs` | costi di consegna per distanza, indicativi: il costo da applicare lo calcoli tu e lo invii in `shippingCents` |
+| `hours` | orari di consegna e asporto nell'ora locale (`timezone`): `week` per giorno da `0` (domenica) a `6`, `special` per data, che sostituisce il giorno della settimana. Una lista vuota è un giorno chiuso; `null` significa nessun vincolo. Non valgono per gli ordini al tavolo |
+
+### POST /orders
+Crea un ordine. **Permesso:** `orders:write`. Richiede `Idempotency-Key`. Corpo al più 128 KB; ogni campo non previsto è `422`.
+
+**Il tipo dell'ordine dipende da `tableId`:**
+
+| `tableId` | `deliveryType` | Tipo (`type`) | Regole |
+|---|---|---|---|
+| presente | assente | `table` | il tavolo esiste nel locale; niente `deliveryDate`, `customer.address` e `shippingCents`; `seats` facoltativo |
+| assente | `delivery` | `delivery` | obbligatori `customer.name`, `customer.telephone`, `customer.address.street` e `customer.address.city` |
+| assente | `pickup` | `pickup` | obbligatori `customer.name` e `customer.telephone` |
+
+**Richiesta**
+```sh
+curl -X POST "https://<host>/public/v1/orders" \
+  -H "X-Api-Key: $FLOOD_API_KEY" \
+  -H "Idempotency-Key: <UUID generato dal tuo sistema>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "placeId": "665f1c2e9b1d4a0012ab3421",
+    "reference": "WEB-1042",
+    "deliveryType": "delivery",
+    "deliveryDate": "2026-12-14T19:30:00.000Z",
+    "customer": {
+      "name": "Mario Rossi", "telephone": "+39 333 1234567", "email": "mario@example.com",
+      "address": { "street": "Via Roma 1", "postcode": "20100", "city": "Milano", "province": "MI", "country": "IT", "notes": "Scala B" }
+    },
+    "note": "Citofono Rossi",
+    "products": [
+      { "productId": "665f1c2e9b1d4a0012ab3501", "quantity": 2, "grossCents": 850, "note": "Ben cotta",
+        "modifiers": [{ "productId": "665f1c2e9b1d4a0012ab3511", "type": "add", "quantity": 1, "grossCents": 50 }] }
+    ],
+    "shippingCents": 300, "discountCents": 0, "totalCents": 2100,
+    "payments": [{ "id": "pay-1", "method": "electronic", "amountCents": 2100, "paidAt": "2026-12-14T18:29:00.000Z" }]
+  }'
+```
+
+| Campo | Regola |
+|---|---|
+| `placeId`, `reference` | obbligatori. `reference` è il tuo numero d'ordine (1–100 caratteri), **unico per punto vendita** tra gli ordini della tua chiave |
+| `deliveryDate` | data **e ora** ISO 8601 in UTC; assente = il prima possibile. Entro 30 giorni e dentro gli orari |
+| `priceListId` | facoltativo; predefinito quello del servizio (o della sala) |
+| `products` | 1–200 righe: `productId`, `quantity` (1–999), `grossCents` **unitario IVA inclusa**, `note`, `modifiers` (al più 50) |
+| `modifiers` | `productId`, `type`, `quantity` (1–99) **per ogni unità della riga**, `grossCents` unitario. `type`: `add` (aggiunta), `remove` (rimozione), `info` (indicazione); per `remove` e `info` `grossCents` è `0` |
+| `shippingCents`, `discountCents` | predefinito `0`; lo sconto non supera la merce |
+| `totalCents` | obbligatorio, deve essere esatto (sotto) |
+| `payments` | al più 20, solo quelli **già incassati**: `id` (unico nell'ordine), `method`, `amountCents`, `paidAt`; la somma non supera il totale |
+| `seats` | coperti, 1–99, solo al tavolo |
+| `note` | al più 2000 caratteri, 300 per riga |
+
+**Totale:** `Σ quantità × (grossCents + Σ quantità × grossCents dei modificatori add) + shippingCents − discountCents`. Nell'esempio: `2 × (850 + 50) + 300 − 0 = 2100`.
+
+**Prezzi.** Se un prezzo non coincide con il listino in vigore l'ordine si accetta lo stesso, con `priceMismatch: true`, visibile anche al locale.
+
+**Menu componibili.** I prodotti che richiedono al cliente una scelta (menu, composizioni) non si possono ordinare: `422` `notOrderable`. Non compaiono in `GET /products?onlineOrders=true`.
+
+**Risposta** `201`, con `Location`:
+```json
+{
+  "data": {
+    "id": "6571a4f3c2b8e90012ab34cd",
+    "placeId": "665f1c2e9b1d4a0012ab3421",
+    "reference": "WEB-1042",
+    "type": "delivery",
+    "status": "pending",
+    "delivered": false,
+    "overdue": false,
+    "priceMismatch": false,
+    "tableId": null,
+    "seats": null,
+    "deliveryDate": "2026-12-14T19:30:00.000Z",
+    "priceListId": "Zk3vQ0aT9bX2mN7pLw4HcB",
+    "customer": { "name": "Mario Rossi", "telephone": "+39 333 1234567", "email": "mario@example.com", "address": { "street": "Via Roma 1", "postcode": "20100", "city": "Milano", "province": "MI", "country": "IT", "notes": "Scala B", "latitude": null, "longitude": null } },
+    "note": "Citofono Rossi",
+    "products": [{ "productId": "665f1c2e9b1d4a0012ab3501", "quantity": 2, "grossCents": 850, "note": "Ben cotta", "modifiers": [{ "productId": "665f1c2e9b1d4a0012ab3511", "type": "add", "quantity": 1, "grossCents": 50 }] }],
+    "currency": "EUR",
+    "shippingCents": 300,
+    "discountCents": 0,
+    "totalCents": 2100,
+    "payments": [{ "id": "pay-1", "method": "electronic", "amountCents": 2100, "paidAt": "2026-12-14T18:29:00.000Z" }],
+    "eta": null,
+    "reason": null,
+    "canceledBy": null,
+    "createdAt": "2026-12-14T18:30:00.000Z",
+    "updatedAt": "2026-12-14T18:30:00.000Z"
+  }
+}
+```
+
+| Campo | Significato |
+|---|---|
+| `delivered` | il server del locale ha ricevuto e salvato l'ultima novità dell'ordine (creazione o annullo). È diverso da `status`: ricevuto non vuol dire accettato |
+| `overdue` | il locale non ha ancora risposto dopo 2 minuti; per un ordine programmato oltre un'ora i 2 minuti partono da un'ora prima di `deliveryDate`. Nessun ordine viene rifiutato da solo |
+| `eta` | orario stimato dal locale, se lo indica |
+| `reason`, `canceledBy` | motivo di un rifiuto o di un annullo; chi ha annullato (`integrator` o `store`) |
+
+**Errori specifici:**
+
+| Stato | `field` / `issue` | Che cosa fare |
+|---|---|---|
+| `409` | `placeId` / `notAccepting` | il servizio è spento o il locale non è abilitato: non ripetere |
+| `409` | `placeId` / `placeOffline` | il locale non è collegato da oltre 5 minuti (ordini al tavolo e da preparare entro un'ora): riprova più tardi o avvisa il cliente |
+| `409` | `reference` / `taken` | hai già creato un ordine con questo numero: leggilo con `GET /orders?placeId=…&reference=…` |
+| `422` | `placeId` / `notFound` | punto vendita inesistente o fuori dalle restrizioni |
+| `422` | `tableId` / `notFound` | tavolo inesistente nel locale |
+| `422` | `deliveryDate` / `closed`, `range` | locale chiuso a quell'ora (anche per «il prima possibile»), oppure data passata o oltre 30 giorni |
+| `422` | `products.N.productId` / `notAvailable`, `notOrderable` | prodotto non in vendita online in quel locale, oppure componibile |
+| `422` | `products.N.modifiers.M.productId` / `notAvailable`, `notAllowed` | modificatore non in vendita online, oppure non previsto per quel prodotto |
+| `422` | `products.N.modifiers.M.type` / `incorrect` | il modificatore non ammette quel tipo |
+| `422` | `totalCents` / `incorrect`, `minimumOrder` | totale sbagliato o merce sotto il minimo |
+| `422` | `payments`, `discountCents` / `incorrect` | pagamenti oltre il totale, sconto oltre la merce |
+| `429` | — | troppi ordini: rispetta `Retry-After` |
+
+**Ripetizioni.** Se non conosci l'esito di un invio, ripetilo con la **stessa** `Idempotency-Key` e lo stesso corpo: ricevi di nuovo `201` con lo stesso ordine, **nel suo stato attuale**, senza crearne un secondo. Anche con una chiave diversa, la stessa `reference` non crea mai un doppione: ricevi `409` `taken`.
+
+### GET /orders/{orderId}
+Un ordine, con la forma qui sopra. **Permesso:** `orders:read`.
+
+### GET /orders
+Elenca i tuoi ordini dal meno recente per ultima modifica. **Permesso:** `orders:read`. Parametri: `limit` (1–50, default 20), `cursor`, `placeId`, `type` (`delivery`, `pickup`, `table`), `status`, `reference`, `updatedSince` (data e ora ISO 8601).
+
+**Seguire le modifiche:** passa in `updatedSince` l'`updatedAt` più recente già letto, meno due minuti di margine, e aggiorna gli ordini per `id` (rileggerne alcuni è normale). `updatedAt` cambia a ogni passaggio di stato.
+
+**Richiesta**
+```sh
+curl -H "X-Api-Key: $FLOOD_API_KEY" "https://<host>/public/v1/orders?updatedSince=2026-12-14T18:00:00.000Z"
+```
+**Risposta** `200`: `{ "data": [ …ordini… ], "page": { "limit": 20, "next": null } }`.
+
+### Stati di un ordine
+
+| `status` | Significato | Può diventare |
+|---|---|---|
+| `pending` | in attesa del locale | `accepted`, `rejected`, `canceled` |
+| `accepted` | accettato | `preparing`, `ready`, `completed`, `canceled` |
+| `preparing` | in preparazione | `ready`, `completed`, `canceled` |
+| `ready` | pronto | `outForDelivery` (solo consegna), `completed`, `canceled` |
+| `outForDelivery` | in consegna | `completed`, `canceled` |
+| `rejected`, `completed`, `canceled` | finali | — |
+
+Un locale può saltare dei passaggi: gestisci ogni stato in qualsiasi momento. Il locale può annullare ogni ordine non finale.
+
+### POST /orders/{orderId}/cancellation
+Annulla un ordine `pending` o `accepted`. **Permesso:** `orders:write`. Corpo facoltativo: `{ "reason": "…" }` (al più 200 caratteri). Non serve `Idempotency-Key`: ripeterlo è sicuro.
+
+**Richiesta**
+```sh
+curl -X POST -H "X-Api-Key: $FLOOD_API_KEY" -H "Content-Type: application/json" \
+  -d '{ "reason": "Richiesta del cliente" }' "https://<host>/public/v1/orders/6571a4f3c2b8e90012ab34cd/cancellation"
+```
+**Risposta** `200` con l'ordine (`status: "canceled"`, `canceledBy: "integrator"`), anche se era già annullato. Senza il permesso `orders:read` ricevi solo `id`, `status`, `canceledBy` e `updatedAt`. `409` `status` / `notCancelable` se il locale lo sta già preparando, l'ha rifiutato o l'ha concluso. Il rimborso di quanto incassato resta a tuo carico.
+
+### Limiti degli ordini
+Oltre ai limiti della chiave: 120 scritture al minuto per chiave (creazioni e annulli insieme) e, per punto vendita, 30 nuovi ordini al minuto per chiave e 60 in totale. Un ordine può citare al più 500 prodotti e modificatori diversi (`422` `products` / `maxItems`).
+
 ## Buone pratiche di integrazione
 - Conserva la chiave in un gestore di segreti e **non** inserirla in repository, log o richieste di assistenza; se sospetti che sia esposta, chiedi subito la revoca.
 - Usa una chiave per ogni sistema, con i soli permessi e le sole restrizioni che servono.
@@ -1019,4 +1217,5 @@ curl -H "X-Api-Key: $FLOOD_API_KEY" "https://<host>/public/v1/sales/665f1c2e9b1d
 - Per i contatti e le carte, genera un `Idempotency-Key` per ogni creazione e per ogni rettifica, e non ripeterle con una chiave nuova se non sai se la prima è andata a buon fine: leggi prima la carta.
 - Per le statistiche di vendita non contare i conti madre `partitioned` come scontrini né sommarne i totali, e non usare le righe "Pasto completo" degli scontrini delle parti per le statistiche sui prodotti.
 - Dai `contacts:read` e `fidelityCards:write` solo a chi ne ha davvero bisogno: i contatti sono dati personali e le rettifiche muovono credito.
+- Per gli ordini, conserva `id` e `reference`, non confermare al cliente prima di `accepted` e non leggere lo stato più di una volta ogni 10 secondi.
 - Registra l'header `X-Request-Id` delle risposte con errore.

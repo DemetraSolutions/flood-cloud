@@ -132,6 +132,9 @@ Lettura e validazione in `src/config.ts` (`loadConfig`, funzione pura). Tutti i 
 | `STORE_CREDIT_ALERT_PER_OPERATION` | no | intero 1–1000000000, soglia (unità di valuta) oltre la quale un credito aggiunto da una chiave di negozio a una carta in una sola operazione fa scattare un'allerta; non rifiuta nulla (passo K5) | `500` |
 | `STORE_CREDIT_ALERT_PER_DAY` | no | intero 1–1000000000, soglia (unità di valuta) della somma dei crediti positivi di una chiave di negozio nel giorno UTC oltre la quale scatta l'allerta, una volta al giorno (passo K5) | `5000` |
 | `RATE_LIMIT_PUBLIC_CATALOG_WRITE_PER_KEY` | no | intero 1–1000000, scritture al minuto per chiave API pubblica, un solo budget per catalogo, contatti e carte fedeltà (`public-catalog-write:key`) | `60` |
+| `RATE_LIMIT_PUBLIC_ORDERS_WRITE_PER_KEY` | no | intero 1–1000000, creazioni e annulli di ordini al minuto per chiave API pubblica (`public-orders-write:key`, passo OP3) | `120` |
+| `RATE_LIMIT_PUBLIC_ORDERS_PER_PLACE` | no | intero 1–1000000, ordini creati al minuto per punto vendita, tutte le chiavi insieme (`public-orders:place`, passo OP3) | `60` |
+| `RATE_LIMIT_PUBLIC_ORDERS_PER_KEY_PLACE` | no | intero 1–1000000, ordini creati al minuto da una chiave in un punto vendita (`public-orders:key-place`, passo OP3) | `30` |
 | `RATE_LIMIT_STORE_ACTIVATION_PER_IP` | no | intero 1–100000, scambi del codice di attivazione (`POST /v1/store-activations`) al minuto per IP | `10` |
 | `RATE_LIMIT_INTEGRATION_KEY_READ_PER_USER` | no | intero 1–100000, letture in chiaro della chiave di un'integrazione di un gruppo (`GET …/integrations/{provider}/key`) al minuto per utente (regola `integrationKeyReadPerUser`, bucket `integrationKeyRead:user`) | `30` |
 | `RATE_LIMIT_STORE_KEY_ADMIN_PER_USER` | no | intero 1–100000, generazioni e annullamenti di codici e revoche di chiavi di negozio al minuto per utente | `20` |
@@ -1203,6 +1206,7 @@ Proprietà possibili: `new` (collection del nuovo backend), `legacy-read`, `lega
 | 2026-12-09 | Prenotazioni dei tavoli (PT, backend; `doc/Tasks.md` §9-undeviginti) | `modules/table-reservations/`: `table_reservation` `legacy-write`, permesso `tableReservations:read` (`places.r`) nel tetto di PSA, D, SA, CA e PA (mai `E`, non in `STORE_PROFILE`), elenco, riepilogo e dettaglio con perimetro per punti vendita (il documento non ha `companyId`), `refused` letto come `rejected`, filtri per azienda, punto vendita, stato e periodo, ordine per data o coperti, totali nell'aggregazione, mapper tollerante con proiezione fissa, indice `{ placeId, dateFrom }` a runtime e all'onboarding |
 | 2026-12-09 | Prenotazioni dei tavoli per il server di punto vendita (PT2, backend; `doc/Tasks.md` §9-undeviginti) | `modules/store-table-reservations/`: `PUT`, `GET` e `DELETE` di `/v1/store-context/table-reservations` con la chiave di negozio; identità `placeId` + `timestampId`, indice univoco parziale su `floodCloud.key`, transazione con adozione e eliminazione dei duplicati del legacy, corpo ad allowlist (`provider` e `reference` rifiutati), scrittura campo per campo sui soli campi posseduti, `409` `tableReservationConflict`, limite proprio `RATE_LIMIT_STORE_TABLE_RESERVATIONS_WRITE_PER_STORE`; solo dati: nessuna e-mail, notifica, provider, websocket o regola dei 3 giorni |
 | 2026-12-09 | Prenotazioni dei tavoli (PT3 e PT4, backoffice; `doc/Tasks.md` §9-undeviginti) | `features/table-reservations/`: rotte lazy `groups/:groupId/table-reservations` e dettaglio con `tableReservations:read` e feature `rooms`, voce di menu dopo "Stato tavoli", elenco con filtri (giorni, azienda, punto vendita, stato), ordine e cursore nell'URL, riepilogo, dettaglio in sola lettura; voce di ricerca, info rapida "?" e capitolo `prenotazioni-tavoli` del manuale |
+| 2026-12-14 | Ordini delle API pubbliche (OP3, backend; `doc/Tasks.md` §9-duovicies) | `modules/public-orders/`: ordini di consegna, asporto e al tavolo con `orders:read` e `orders:write`, evento al negozio nella stessa transazione; lato negozio `PUT …/integration-orders/{orderId}/status`. Dettagli in §11.54-quindecies |
 
 ## 11. Backoffice
 SPA **Angular 22.2** in `backoffice/` (Tasks 1.7, 1.8), rilasciata separatamente dal backend. Realizzati: fondamenta (1.7, 1.8), sessione, login, guard, profilo e proprie sessioni (3.5.1–3.5.5), gestione degli utenti con selettore del gruppo (3.5.6–3.5.8), dealer (passo 4A), feature e scheda del gruppo (passo 4C-1: 4.3.2, 4.5.2, 4.5.4, 4.5.5), form utente completo e profilo (passo 4C-2), fidelity, preferiti e promozioni (passo 4C-3), store dei dati di riferimento (4.5.3).
@@ -2323,7 +2327,7 @@ Moduli `backend/src/modules/table-reservations/` (backoffice, passo PT) e `backe
 
 ### 11.54-quaterdecies Eventi per il server di punto vendita (passi OP1 e OP2, backend)
 
-Modulo `backend/src/modules/store-events/`; progetto in `doc/Tasks.md` §9-duovicies, contratto in `doc/API.md` ("Eventi del punto vendita") e `doc/Store-API.md` §4.18, collection in `doc/Data-Model.md`. È il registro su cui si appoggeranno gli ordini e le prenotazioni delle API pubbliche (OP3, OP4): **oggi nessun modulo registra eventi**.
+Modulo `backend/src/modules/store-events/`; progetto in `doc/Tasks.md` §9-duovicies, contratto in `doc/API.md` ("Eventi del punto vendita") e `doc/Store-API.md` §4.18, collection in `doc/Data-Model.md`. Lo usano gli ordini delle API pubbliche (OP3, §11.54-quindecies); le prenotazioni arrivano con OP4.
 
 - **Scrittura (per i passi successivi).** Chi crea o annulla una risorsa, nell'ordine: (1) chiama la guardia degli indici, fuori dalla transazione (senza esito positivo: `503`); (2) apre `inGroupTransaction`, scrive la risorsa e chiama `recordStoreEvent` con la stessa sessione (senza una transazione aperta rifiuta); (3) dopo il commit chiama `announce`. `recordStoreEvent` incrementa `store_event_counters.lastSeq` e inserisce l'evento con quel numero: il contatore è un documento solo per punto vendita, quindi due transazioni dello stesso negozio si serializzano (una va in conflitto e il driver la ripete) e una transazione annullata non lascia buchi.
 - **`announce`.** `$max` di `storeChannels.lastSeq`, una ripetizione, poi solo log: non rigetta mai, perché l'evento c'è già e il negozio lo trova alla rilettura.
@@ -2342,6 +2346,30 @@ Modulo `backend/src/modules/store-events/`; progetto in `doc/Tasks.md` §9-duovi
   - **Configurazione:** `RATE_LIMIT_STORE_STREAM_PER_STORE` (10 aperture al minuto per chiave), `STORE_STREAM_MAX_PER_INSTANCE` (2.000 stream per processo).
   - **Test:** `store-events-stream.test.ts` (più istanze sullo stesso database), `store-events-processes.test.ts` (due processi veri, il primo ucciso con `SIGKILL`), `store-events-hub.test.ts`, `store-channels-repository.test.ts`.
 - **Ripristino da backup.** Se il database di un gruppo torna a uno stato precedente, `last` può essere minore di `ackedSeq` e dei cursori locali: il negozio riceve `409 eventsExpired`, si riallinea e conferma `last`. Solo in questo caso (`ackedSeq` oltre `last`) la conferma può abbassare `ackedSeq` e il segnale `lastSeq`, altrimenti i nuovi eventi risulterebbero già consegnati. **Procedura obbligatoria:** il riconoscimento funziona solo finché `last` resta sotto il vecchio cursore; se nel frattempo nascono abbastanza eventi nuovi, il negozio ne salterebbe una parte senza accorgersene. Perciò, dopo il ripristino e **prima di riaprire il traffico**, si porta ogni `store_event_counters.lastSeq` del gruppo oltre ogni numero mai assegnato (per esempio `$inc` di 1.000.000): ogni vecchio cursore riceve `409` e si riallinea.
+
+### 11.54-quindecies Ordini delle API pubbliche (passo OP3, backend)
+
+Modulo `backend/src/modules/public-orders/`; contratto in `doc/API.md` ("Ordini pubblici"), `doc/Public-API.md` e `doc/Store-API.md` §4.16, campi e indici in `doc/Data-Model.md`.
+
+| File | Contenuto |
+|---|---|
+| `states.ts` | stati e **unica tabella dei passaggi**, usata dall'integratore e dal negozio |
+| `origin.ts` | riconosce un ordine pubblico e la sua presa in carico: lo usano anche `integration-orders` e `store-integration-orders` |
+| `document.ts`, `read.ts`, `mapper.ts` | scrittura nella forma legacy e in `floodCloud`, lettura tollerante, rappresentazione pubblica |
+| `ordering.ts`, `channel.ts` | regole del punto vendita e stato del suo server: funzioni pure, usate sia da `GET …/ordering` sia dalla creazione |
+| `checks.ts`, `pricing.ts` | controlli del corpo e del catalogo; prezzo atteso |
+| `catalog.ts`, `repository.ts`, `indexes.ts` | letture limitate a una proiezione fissa, scritture condizionate, indici e guardia |
+| `service.ts` | orchestrazione |
+
+- **Creazione.** Indici verificati fuori dalla transazione; poi `inGroupTransaction` con `recordStoreEvent` e inserimento, che salva il `seq` in `eventSeq`; dopo il commit `announce`. L'id nasce prima della transazione, quindi il corpo è ripetibile. Un duplicato di `publicKey` è `409`, ogni altro errore si propaga.
+- **Annullo e stato.** Un solo `findOneAndUpdate` con lo stato di partenza nel filtro: se annullo e accettazione si incrociano ne passa uno. L'evento `order.canceled` si registra solo se la scrittura è riuscita. I valori del client nella pipeline di aggiornamento sono sempre `$literal`.
+- **`delivered`** confronta `eventSeq` con la posizione confermata dal negozio, letta con una query per pagina (`presences`).
+- **Lettura del punto vendita.** Dalla copia del common con `readOrderingPlace` (`group-mirror.ts`): proiezione fissa, senza `integrations` né `devices`.
+- **Indici parziali su `$type`.** Il planner non li usa con la sola uguaglianza: ogni filtro su `floodCloud.apiKeyId` o `floodCloud.publicKey` ripete la condizione `$type`. Un test con `explain` lo verifica per l'elenco.
+- **Idempotenza con rilettura.** L'opzione `reread` di `idempotent` conserva solo un riferimento e rilegge la risorsa alla ripetizione: da usare per ogni risposta con dati personali.
+- **`updateDate`** non torna mai indietro (`$max`), anche con orologi dei pod diversi.
+- **Arresto.** `PublicApiModules.indexWork` attende la creazione degli indici in corso prima di chiudere i client MongoDB.
+- **Test.** `public-orders.test.ts`, `public-orders-limits.test.ts`, `store-public-orders.test.ts` (MongoDB reale), `public-orders-units.test.ts`, `public-orders-b-units.test.ts`. Coprono annullo e accettazione concorrenti, invii paralleli, isolamento tra chiavi e gruppi, pulizia del legacy dopo ogni route del negozio, transazione fallita e cambio d'ora.
 
 ### 11.55 Ricerca globale: motore (passo RG1, backoffice)
 Motore della ricerca delle funzioni (pagine, schede, azioni) della casella unica del backoffice (`doc/Tasks.md` §9-quattuordecies). Codice TypeScript puro in `core/search/`, senza dipendenze e senza Angular. L'indice delle voci reali (RG2) e la casella (RG3) sono passi successivi.

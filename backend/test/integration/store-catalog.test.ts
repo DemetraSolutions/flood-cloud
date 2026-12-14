@@ -746,6 +746,7 @@ describe('the catalog of the store: who may call it and when', () => {
       'PUT /store-context/events/position',
       'PUT /store-context/integration-orders/:orderId',
       'PUT /store-context/integration-orders/:orderId/receipt',
+      'PUT /store-context/integration-orders/:orderId/status',
       'PUT /store-context/shifts/:shiftId',
       'PUT /store-context/table-reservations/:timestampId',
       'PUT /store-context/table-states/:tableId',

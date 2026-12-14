@@ -11,6 +11,8 @@ import { INTEGRATION_ORDERS_INDEX_RETRY_MS, INTEGRATION_ORDERS_KEY_INDEX, INTEGR
 import { createStoreIntegrationOrdersRepository } from '../../src/modules/store-integration-orders/store-integration-orders.repository.ts';
 import { createStoreIntegrationOrdersService } from '../../src/modules/store-integration-orders/store-integration-orders.service.ts';
 import type { StoreIntegrationOrdersRepository } from '../../src/modules/store-integration-orders/store-integration-orders.repository.ts';
+import type { PublicOrderChange, PublicOrdersRepository } from '../../src/modules/public-orders/public-orders.repository.ts';
+import { STATUS_ATTEMPTS } from '../../src/modules/store-integration-orders/store-integration-orders.service.ts';
 import { optionalReceiptBody } from '../../src/modules/store-integration-orders/store-integration-orders.schemas.ts';
 
 describe('the perimeter of the orders of the integrations', () => {
@@ -160,20 +162,23 @@ describe('the time limit of the writes of the orders of the integrations', () =>
     const expired = () => Promise.reject(new MongoServerError({ message: 'exceeded time limit', code: 50 }));
     const unavailable = { code: 'SERVICE_UNAVAILABLE' };
     // A collection whose `method` answers `{ value: null }` (or no match) the first `ok` times and then exceeds its time limit.
-    const after = (method: 'findOneAndUpdate' | 'updateOne', ok: number) => {
+    const after = (method: 'findOneAndUpdate' | 'updateOne', ok: number, lookup: () => Promise<unknown> = async () => null) => {
       let calls = 0;
       const answer = method === 'updateOne' ? { matchedCount: 0 } : { value: null };
-      return createStoreIntegrationOrdersRepository({ group: () => ({ collection: () => ({ [method]: async () => (++calls <= ok ? answer : expired()) }) }) } as never);
+      return createStoreIntegrationOrdersRepository({ group: () => ({ collection: () => ({ [method]: async () => (++calls <= ok ? answer : expired()), findOne: lookup }) }) } as never);
     };
     const write = (repository: StoreIntegrationOrdersRepository, id: string) => repository.write(principal, access, place, id, { set: {}, unset: [] }, new Date());
     // The three steps of a write: the key, the order of a provider (a hexadecimal id) and the creation.
     await assert.rejects(write(after('findOneAndUpdate', 0), 'plain'), unavailable);
     await assert.rejects(write(after('findOneAndUpdate', 1), hexId), unavailable);
     await assert.rejects(write(after('findOneAndUpdate', 2), hexId), unavailable);
+    // And the lookup that tells whether the id is the one of an order of the public API, between the order of a provider and the creation.
+    await assert.rejects(write(after('findOneAndUpdate', 2, expired), hexId), unavailable);
     // The two steps of a receipt.
     const receipt = (repository: StoreIntegrationOrdersRepository, id: string) => repository.receipt(principal, access, place, id, undefined, undefined, new Date());
     await assert.rejects(receipt(after('updateOne', 0), 'plain'), unavailable);
     await assert.rejects(receipt(after('updateOne', 1), hexId), unavailable);
+    await assert.rejects(receipt(after('updateOne', 2, expired), hexId), unavailable);
     const broken = createStoreIntegrationOrdersRepository({ group: () => ({ collection: () => ({ findOneAndUpdate: () => Promise.reject(new MongoServerError({ message: 'x', code: 11000 })) }) }) } as never);
     await assert.rejects(broken.write(principal, access, place, 'plain', { set: {}, unset: [] }, new Date()), (error) => error instanceof MongoServerError && error.code === 11000);
   });
@@ -214,5 +219,101 @@ describe('the optional body of the receipt', () => {
     const other = { locals: {} as Record<string, unknown> };
     optionalReceiptBody({ body: { outcome: 'applied' } } as never, other as never, (() => nexts++) as never);
     assert.deepEqual([other.locals['input'], nexts], [{ body: { outcome: 'applied' } }, 2]);
+  });
+});
+
+describe('the orders of the public API in the service of the store, with the repositories replaced', () => {
+  const place = new ObjectId();
+  const store = { placeId: place, scope: { kind: 'store', groupId: new ObjectId(), companyId: new ObjectId(), placeId: place }, keyId: new ObjectId() };
+  const NOW = Date.parse('2026-12-14T18:00:00.000Z');
+  const orderId = new ObjectId();
+  const pub = (status: string | undefined, extra: Record<string, unknown> = {}, type: string | null = 'delivery') => ({ _id: orderId, floodCloud: { origin: 'public', ...(status === undefined ? {} : { status }), type, ...extra } });
+  const FUTURE = new Date(NOW + 60_000);
+
+  /** A service whose reads answer from `reads` in turn (the last one repeats) and whose changes answer from `changes` in turn (`null` is a lost race). */
+  function build(reads: Array<Record<string, unknown> | null>, changes: Array<Record<string, unknown> | null> = [{}], over: Partial<StoreIntegrationOrdersRepository> = {}) {
+    let read = 0;
+    let change = 0;
+    const made: PublicOrderChange[] = [];
+    const repository = { findOne: async () => reads[Math.min(read++, reads.length - 1)] ?? null, ...over } as unknown as StoreIntegrationOrdersRepository;
+    const publicOrders = { change: async (_c: unknown, _a: unknown, _s: unknown, _id: unknown, spec: PublicOrderChange) => (made.push(spec), changes[Math.min(change++, changes.length - 1)] ?? null) } as unknown as PublicOrdersRepository;
+    const service = createStoreIntegrationOrdersService({ databases: {} as never, indexes: { ensure: async () => true }, now: () => NOW, repositoryOver: () => repository, publicOrdersOver: () => publicOrders });
+    const status = (body: Record<string, unknown>, id = 'o') => (service.setStatus as (ctx: unknown, id: string, body: unknown) => Promise<void>)({ store, access: {} }, id, body);
+    return { service, status, made, reads: () => read };
+  }
+  const refuses = (promise: Promise<unknown>, code: string, detail?: string) => assert.rejects(promise, (error: { code: string; details?: unknown }) => error.code === code && (detail === undefined || JSON.stringify(error.details).includes(detail)));
+
+  it('moves an order as the store, on the state it was read in, and passes the reason and the estimate', async () => {
+    const { status, made } = build([pub('pending')]);
+    await status({ status: 'rejected', reason: 'closed', eta: FUTURE });
+    assert.deepEqual(made, [{ from: ['pending'], to: 'rejected', by: 'store', now: new Date(NOW), markReceived: true, reason: 'closed', eta: FUTURE }]);
+    const plain = build([pub('accepted')]);
+    await plain.status({ status: 'ready' });
+    assert.deepEqual(plain.made, [{ from: ['accepted'], to: 'ready', by: 'store', now: new Date(NOW), markReceived: true }]);
+  });
+
+  it('refuses an estimate that is not in the future, an order that does not exist, one of a provider, a broken one, a canceled one and a move the table does not allow', async () => {
+    await refuses(build([pub('pending')]).status({ status: 'accepted', eta: new Date(NOW) }), 'VALIDATION_ERROR', 'minimum');
+    await refuses(build([null]).status({ status: 'accepted' }), 'NOT_FOUND');
+    await refuses(build([{ _id: orderId, provider: 'glovo' }]).status({ status: 'accepted' }), 'CONFLICT', 'notPublic');
+    await refuses(build([pub(undefined)]).status({ status: 'accepted' }), 'CONFLICT', 'invalidTransition');
+    await refuses(build([pub('pending', {}, null)]).status({ status: 'accepted' }), 'CONFLICT', 'invalidTransition');
+    await refuses(build([pub('canceled')]).status({ status: 'accepted' }), 'CONFLICT', '"canceled"');
+    await refuses(build([pub('completed')]).status({ status: 'preparing' }), 'CONFLICT', 'invalidTransition');
+    await refuses(build([pub('ready', {}, 'pickup')]).status({ status: 'outForDelivery' }), 'CONFLICT', 'invalidTransition');
+    const never = build([pub('canceled')]);
+    await refuses(never.status({ status: 'accepted' }), 'CONFLICT');
+    assert.deepEqual(never.made, []);
+  });
+
+  it('writes nothing when the order is in the state already, except a new estimate of an order that is still open', async () => {
+    const same = build([pub('accepted', { eta: FUTURE })]);
+    await same.status({ status: 'accepted' });
+    await same.status({ status: 'accepted', eta: FUTURE });
+    await build([pub('canceled')]).status({ status: 'canceled' });
+    await build([pub('completed', { eta: FUTURE })]).status({ status: 'completed', eta: new Date(NOW + 120_000) });
+    assert.deepEqual(same.made, []);
+    const other = new Date(NOW + 120_000);
+    const moved = build([pub('accepted', { eta: FUTURE })]);
+    await moved.status({ status: 'accepted', eta: other });
+    assert.deepEqual(moved.made, [{ from: ['accepted'], to: 'accepted', by: 'store', now: new Date(NOW), markReceived: true, eta: other }]);
+    const first = build([pub('accepted')]);
+    await first.status({ status: 'accepted', eta: other });
+    assert.equal(first.made.length, 1);
+  });
+
+  it('decides again on the state the order has now when another write moved it first, and gives up after a few turns', async () => {
+    const lost = build([pub('pending'), pub('canceled')], [null]);
+    await refuses(lost.status({ status: 'accepted' }), 'CONFLICT', '"canceled"');
+    assert.equal(lost.made.length, 1);
+    const won = build([pub('accepted'), pub('preparing')], [null, {}]);
+    await won.status({ status: 'completed' });
+    assert.deepEqual(won.made.map((spec) => [spec.from, spec.to]), [[['accepted'], 'completed'], [['preparing'], 'completed']]);
+    const gone = build([pub('pending'), null], [null]);
+    await refuses(gone.status({ status: 'accepted' }), 'NOT_FOUND');
+    const always = build([pub('pending')], [null]);
+    await refuses(always.status({ status: 'accepted' }), 'CONFLICT', 'invalidTransition');
+    assert.equal(always.made.length, STATUS_ATTEMPTS);
+  });
+
+  it('refuses with 409 to replace or take in charge an order of the public API, and tells an order that is not there', async () => {
+    const put = (result: unknown) => build([], [], { write: async () => result, receipt: async () => result } as never);
+    const ctx = { store, access: {} };
+    const body = { products: [{ productId: new ObjectId(), price: 1, qt: 1 }] };
+    const writes = put(null).service;
+    await refuses(writes.put(ctx as never, 'x', body as never), 'CONFLICT', 'publicOrder');
+    await refuses(put('public').service.receipt(ctx as never, 'x', {}), 'CONFLICT', 'publicOrder');
+    await refuses(put('missing').service.receipt(ctx as never, 'x', {}), 'NOT_FOUND');
+    await put('done').service.receipt(ctx as never, 'x', {});
+  });
+
+  it('cancels, never deletes, an order of the public API on a deletion, by the id of an order, and does nothing else for another id', async () => {
+    const removed: string[] = [];
+    const { service, made } = build([], [{}], { remove: async (_c: unknown, _a: unknown, _p: unknown, id: string) => void removed.push(id) } as never);
+    const ctx = { store, access: {} } as never;
+    await service.remove(ctx, 'plain-id');
+    assert.deepEqual([removed, made], [['plain-id'], []]);
+    await service.remove(ctx, orderId.toHexString());
+    assert.deepEqual(made, [{ from: ['pending', 'accepted', 'preparing', 'ready', 'outForDelivery'], to: 'canceled', by: 'store', now: new Date(NOW), markReceived: true }]);
   });
 });

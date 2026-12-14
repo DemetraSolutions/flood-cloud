@@ -38,8 +38,8 @@ function mountError(routes: RouteDefinition[], options: Parameters<typeof mountR
 }
 
 describe('the public catalog of permissions', () => {
-  it('lists places, companies, the catalog, the contacts, the advanced cards (read and write) and the sales (read), and recognizes only them', () => {
-    assert.deepEqual([...PUBLIC_PERMISSIONS], ['places:read', 'companies:read', 'catalog:read', 'catalog:write', 'contacts:read', 'contacts:write', 'fidelityCards:read', 'fidelityCards:write', 'sales:read']);
+  it('lists places, companies, the catalog, the contacts, the advanced cards (read and write), the sales (read) and the orders (read and write), and recognizes only them', () => {
+    assert.deepEqual([...PUBLIC_PERMISSIONS], ['places:read', 'companies:read', 'catalog:read', 'catalog:write', 'contacts:read', 'contacts:write', 'fidelityCards:read', 'fidelityCards:write', 'sales:read', 'orders:read', 'orders:write']);
     for (const value of PUBLIC_PERMISSIONS) {
       assert.equal(isPublicPermission(value), true);
     }
