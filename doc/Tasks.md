@@ -1843,7 +1843,7 @@ POST /public/v1/orders ── pod qualsiasi
 | Dieci pod che avvisano lo stesso negozio | scrive solo il pod che ha la connessione in memoria; se fossero due, arriva un campanello in più | cloud |
 | Due connessioni dello stesso negozio | ogni connessione ha una *generazione* crescente: la più nuova vince e le altre si chiudono | cloud |
 | Pod morto senza chiudere | nessun byte per 45 s ⇒ il negozio chiude e si ricollega a un altro pod | negozio |
-| Negozio sparito senza chiudere | battito ogni 15 s; scrittura fallita o ferma da 30 s ⇒ il pod elimina la connessione | cloud |
+| Negozio sparito senza chiudere | battito ogni 15 s e durata massima di 14 minuti: il pod elimina la connessione; la presenza non ne dipende, perché la danno solo le letture del negozio | cloud |
 | Rilascio o riduzione dei pod | il pod avvisa, chiude gli stream e rifiuta i nuovi; riconnessione con attesa casuale | entrambi |
 | Chiamata dell'integratore ripetuta | `Idempotency-Key` (24 ore) più indice univoco su `reference` (per sempre) | cloud |
 
@@ -1874,12 +1874,12 @@ data: {"reason":"shutdown","retryAfterMs":1800}
 1. **Apertura:** `findOneAndUpdate` atomico che incrementa `generation` e scrive `connection`.
 2. **Segnale:** dopo il commit, `$max` su `lastSeq`, una sola ripetizione in caso di errore; un fallimento si registra nei log e **non** fa fallire la richiesta dell'integratore (ordine ed evento ci sono già).
 3. **Ascolto:** ogni pod apre **un solo** change stream sulla collection, filtrato sul server ai cambi di `lastSeq` e `generation`. Cambia `lastSeq` ⇒ `sync` alla propria connessione, se c'è. Cambia `generation` ⇒ si chiude quella propria con generazione inferiore (`replaced`).
-4. **Presenza:** `seenAt` si aggiorna al più ogni 30 s, dallo stream aperto (solo se la generazione è ancora la propria) **e da ogni lettura degli eventi**: un negozio la cui rete blocca lo stream, e che quindi interroga soltanto, risulta comunque in linea. Queste scritture sono escluse dal filtro del change stream.
+4. **Presenza:** `seenAt` si aggiorna al più ogni 30 s e **solo con le letture degli eventi**, obbligatorie ogni 60 s anche con lo stream aperto. Lo stream non la scrive: un socket mezzo aperto farebbe sembrare vivo un negozio morto, e un negozio che può solo interrogare risulta comunque in linea.
 5. **Chiusura:** `connection` torna `null` solo se `id` è ancora il proprio. Dopo un crash resta un valore vecchio, quindi non prova nulla: un negozio è *in linea* solo se `seenAt` è più recente di 150 s.
 
-**Interruzione del change stream:** si riapre con il resume token e attesa crescente; se il token non è più valido si riparte da adesso e si manda un `sync` a tutte le connessioni del pod, distribuito in 5 s. Durante l'interruzione lavora la rilettura dei 60 s. Errore nei log e nella metrica, la readiness non cambia: il resto delle API funziona.
+**Interruzione del change stream:** si riapre da adesso con attesa crescente e, a cursore stabilito, il pod **rilegge** `lastSeq` e `generation` delle proprie connessioni: così recupera ciò che è successo nell'intervallo senza dipendere dal resume token né svegliare negozi senza novità. Errore nei log, la readiness non cambia: il resto delle API funziona.
 
-**Chiave e stato:** la validità della chiave e l'operatività del negozio si riverificano ogni 60 s; una revoca o una sostituzione incrementa `generation` e chiude **subito** lo stream su qualsiasi pod.
+**Chiave e stato:** la validità della chiave, l'operatività del negozio e la generazione si riverificano ogni 60 s; una revoca o una sostituzione incrementa `generation` e chiude **subito** lo stream su qualsiasi pod.
 
 **Arresto del pod** (`SIGTERM`): alla prima fase del drain si rifiutano i nuovi stream (`503 SERVICE_UNAVAILABLE`, `Retry-After`) e si chiudono quelli aperti con `close: shutdown`, **prima** di `server.close()`, che altrimenti attenderebbe fino all'uscita forzata.
 
@@ -1918,7 +1918,7 @@ data: {"reason":"shutdown","retryAfterMs":1800}
 
 **Primo avvio, database locale perso o `eventsExpired`:** (a) leggere `position` e ricordare `last`; (b) leggere gli ordini aperti (`GET …/integration-orders?open=true`) e le prenotazioni da oggi; (c) salvare `last` come cursore; (d) **confermare la posizione, anche se è `0`**: è ciò che abilita il locale a ricevere ordini; (e) leggere gli eventi successivi. Leggere `last` **prima** dei dati garantisce che nulla cada nel mezzo.
 
-**Limite noto:** due macchine con la stessa chiave (disco clonato) lavorerebbero gli ordini due volte, perché il cursore è locale. Il cloud lo riconosce dalle connessioni `replaced` ripetute e registra l'evento di sicurezza `store.streamContended` (al più uno all'ora per chiave).
+**Limite noto:** due macchine con la stessa chiave (disco clonato) lavorerebbero gli ordini due volte, perché il cursore è locale. Il cloud lo riconosce dalle connessioni `replaced` ripetute e registra l'evento di sicurezza `store.streamContended` (oltre 20 sostituzioni in un'ora, al più uno all'ora per chiave).
 
 ### 9-duovicies.6 Dati
 | Collection | Database | Contenuto |
@@ -2060,7 +2060,7 @@ Permessi nuovi `tableReservations:read` e `tableReservations:write` delle API ke
 Ogni task: test al 100% e documentazione del proprio ambito; revisione del `security_expert` su OP1–OP4.
 - [x] **OP0** Conferma dei punti del §9-duovicies.11. *Confermati dall'utente il 2026-12-14.*
 - [x] **OP1** Registro degli eventi: `store_events`, `store_event_counters`, `storeChannels`, indici e guardie, `GET …/events`, `GET` e `PUT …/events/position`. Prove: 50 scritture concorrenti sullo stesso negozio ⇒ `seq` contigui e unici; transazione annullata ⇒ nessun buco; eventi scaduti. *Realizzato e confermato dall'utente il 2026-12-14: modulo `backend/src/modules/store-events/`, revisione del `security_expert` senza rilievi bloccanti e correzioni applicate.* Ripristino di un backup: procedura obbligatoria in `doc/Technical-Guide.md` §11.54-quaterdecies.
-- [ ] **OP2** Stream SSE e coordinamento tra pod, arresto ordinato. Prove con **più istanze reali dell'app sullo stesso MongoDB**: scrittura sul pod A e avviso dal pod B; due connessioni dello stesso negozio ⇒ resta la più nuova; istanza uccisa senza chiusura ⇒ riconnessione altrove senza eventi persi; change stream interrotto; revoca della chiave; `SIGTERM` con stream aperti; client fermo che non legge.
+- [x] **OP2** Stream SSE e coordinamento tra pod, arresto ordinato. Prove con **più istanze reali dell'app sullo stesso MongoDB**: scrittura sul pod A e avviso dal pod B; due connessioni dello stesso negozio ⇒ resta la più nuova; istanza uccisa senza chiusura ⇒ riconnessione altrove senza eventi persi; change stream interrotto; revoca della chiave; `SIGTERM` con stream aperti; client fermo che non legge. *Realizzato e confermato dall'utente il 2026-12-14: `store-events.hub.ts`, prove anche con due processi veri e `SIGKILL`; revisione del `security_expert` senza rilievi critici o alti e correzioni applicate. Il client fermo è provato solo con una connessione simulata: un socket mezzo aperto si libera al più tardi con la durata massima (14 minuti).*
 - [ ] **OP3** Ordini pubblici: `ordering`, filtro `onlineOrders`, creazione, lettura, annullo; `PUT …/status` e §4.16 lato negozio. Prove: i tre `type`, annullo e accettazione concorrenti, doppio invio con e senza la stessa `Idempotency-Key`, isolamento tra chiavi, pulizia del legacy simulata.
 - [ ] **OP4** Prenotazioni pubbliche: `reservation-settings`, creazione, modifica, annullo, lettura; `cloudId` e `version` lato negozio. Prove: nessun doppione all'associazione, modifica concorrente tra integratore e negozio.
 - [ ] **OP5** Backoffice, ricerca globale, manuale e info rapide.

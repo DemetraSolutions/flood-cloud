@@ -1304,11 +1304,12 @@ Authorization: Bearer fc_sk_…
 
 Il cloud tiene per ogni punto vendita un **registro numerato** di ciò che il negozio deve sapere: ordini e prenotazioni in arrivo dalle API pubbliche di Flood, e i loro annulli. Il negozio legge da dove era rimasto, salva, e conferma.
 
-> **Stato:** il registro e queste chiamate sono attivi, ma **oggi nessuna funzione produce ancora eventi** (ordini e prenotazioni pubbliche arrivano con i prossimi passi), quindi l'elenco è vuoto. Anche l'avviso in tempo reale (stream) non c'è ancora: si interroga ogni 60 secondi. Gli ordini e le prenotazioni dei **provider** non generano eventi: per quelli restano §4.16 e §4.17.
+> **Stato:** il registro e queste chiamate sono attivi, ma **oggi nessuna funzione produce ancora eventi** (ordini e prenotazioni pubbliche arrivano con i prossimi passi), quindi l'elenco è vuoto. Gli ordini e le prenotazioni dei **provider** non generano eventi: per quelli restano §4.16 e §4.17.
 
 | Chiamata | Corpo o query | Risposta |
 |---|---|---|
 | `GET /v1/store-context/events?after=…&limit=…` | `after` **obbligatorio**, intero da 0: l'ultimo `seq` già salvato; `limit` 1–**50** (predefinito 50) | `200`, `data` eventi in ordine di `seq`, `page` `{ limit, next }` |
+| `GET /v1/store-context/events/stream` | — | `200`, flusso `text/event-stream`: solo l'avviso che ci sono novità (sotto) |
 | `GET /v1/store-context/events/position` | — | `200`, `data` `{ last, acknowledged }` |
 | `PUT /v1/store-context/events/position` | `{ "acknowledged": intero da 0 }`, al più 1 KB | `204` |
 
@@ -1336,13 +1337,112 @@ Cache-Control: no-store
 
 **Posizione.** `last` è l'ultimo `seq` del punto vendita (`0` se non ce ne sono); `acknowledged` l'ultimo confermato dal negozio, `null` se non ha mai confermato. Confermare significa "ho **salvato** tutto fino a qui", non "ho accettato". Un valore minore di quello già confermato non cambia nulla (`204`); uno maggiore di `last` è `422` (`acknowledged` / `maximum`).
 
+#### Avviso in tempo reale — `GET …/events/stream`
+Una connessione HTTP che resta aperta (Server-Sent Events). **Non porta dati:** dice solo che ci sono eventi da leggere con `GET …/events`. Un avviso perso o doppio è quindi innocuo.
+
+```
+GET /v1/store-context/events/stream
+Authorization: Bearer fc_sk_…
+Accept: text/event-stream
+```
+```
+event: ready
+data: {"last":1042,"heartbeatSeconds":15}
+
+event: sync
+data: {"last":1043}
+
+: ping
+
+event: close
+data: {"reason":"renew","retryAfterMs":1200}
+```
+- `ready`: la connessione è attiva; `last` è l'ultimo `seq`. Se è maggiore del cursore, si legge subito.
+- `sync`: ci sono eventi fino a `last`. Più avvisi vicini arrivano come uno solo.
+- `: ping`: battito ogni 15 secondi, da ignorare. Serve a capire che la connessione è viva.
+- `close`: il cloud chiude e dice perché; dopo `retryAfterMs` ci si ricollega. **La connessione dura al massimo 14 minuti: la chiusura è normale.**
+
+| `reason` | Significato | Che cosa fare |
+|---|---|---|
+| `renew` | durata massima raggiunta | ricollegarsi dopo `retryAfterMs` |
+| `shutdown` | il server che teneva la connessione si ferma (aggiornamento) | ricollegarsi dopo `retryAfterMs`: risponderà un altro |
+| `replaced` | lo stesso negozio ha aperto una connessione più recente | se non è stato questo processo, **un altro usa la stessa chiave**: segnalarlo e attendere almeno 60 secondi |
+| `unauthorized` | chiave revocata o negozio bloccato | ricollegarsi: la risposta `401` o `403 STORE_DISABLED` dice quale dei due (§5) |
+
+Un evento o un `reason` sconosciuto si ignora (un `close` si tratta come `renew`). Una riga può arrivare spezzata in più blocchi: si accumula il testo e si elabora un evento solo alla riga vuota che lo chiude. Ogni punto vendita ha **una sola** connessione valida.
+
+Errori prima dell'apertura: `401`, `403 STORE_DISABLED`; `429` oltre **10 aperture al minuto** per chiave; `503` `BUSY` o `SERVICE_UNAVAILABLE` con `Retry-After`.
+
 #### Regole per il server di negozio
 1. Un solo processo legge gli eventi, una lettura alla volta.
 2. In **un'unica transazione locale** si applica l'evento alla risorsa `resource.id` e si salva `seq` come cursore. Un `seq` minore o uguale al cursore si scarta: lo stesso evento può arrivare più di una volta.
 3. Stampe, suoni e avvisi partono da una coda locale con chiave `resource.id` + azione, scritta nella stessa transazione: così una rilettura non stampa due volte.
 4. Si decide in base a `current`, non al tipo: un ordine già annullato non si stampa.
 5. Dopo il salvataggio si conferma la posizione. Se la conferma fallisce si ripete, senza fermare il lavoro.
-6. Si legge all'avvio e ogni 60 secondi. Dopo un errore di rete o un `5xx` si riprova con attesa crescente.
+6. Si legge all'avvio, a ogni `ready`, a ogni `sync` e comunque **ogni 60 secondi, anche con lo stream aperto**: è ciò che recupera un avviso perso e che fa risultare il negozio in linea. Se arrivano avvisi durante una lettura, se ne fa al massimo un'altra alla fine.
+7. Se non arriva **nessun byte per 45 secondi** la connessione è morta, anche se il socket sembra aperto: la si chiude e ci si ricollega. Prima di aprirne una nuova si chiude sempre la precedente.
+8. Dopo un `close` ci si ricollega dopo `retryAfterMs` (mai meno di 60 secondi se il motivo è `replaced`); dopo un `429` si attende `Retry-After`. Dopo un errore di rete o un `5xx` si riprova con un'attesa **casuale** crescente, da 1 a 30 secondi (o `Retry-After`, se c'è); si riparte da 1 dopo 60 secondi di connessione stabile.
+9. `401`: la chiave è persa, serve una nuova attivazione. `403 STORE_DISABLED`: la chiave si conserva e si riprova ogni 5 minuti.
+10. Senza internet il locale continua a lavorare; al ritorno si riparte dal cursore.
+
+#### Schema in Dart
+Solo `dart:io` e `dart:convert`; `sync()` e i log sono dell'applicazione. `listen` dice **quando** ricollegarsi: il ciclo che la richiama applica le regole 8 e 9.
+```dart
+/// Il cloud non ha aperto lo stream: 401, 403, 429 o 5xx, con l'eventuale attesa chiesta (regole 8 e 9).
+class StreamRefused implements Exception {
+  StreamRefused(this.status, this.retryAfter);
+  final int status;
+  final Duration? retryAfter;
+}
+
+/// Termina quando il cloud chiude; restituisce il motivo e l'attesa prima di ricollegarsi.
+Future<({String reason, Duration wait})> listen(Uri base, String key) async {
+  final client = HttpClient()..connectionTimeout = const Duration(seconds: 10);
+  try {
+    final request = await client.getUrl(base.resolve('/v1/store-context/events/stream'));
+    request.headers
+      ..set(HttpHeaders.authorizationHeader, 'Bearer $key')
+      ..set(HttpHeaders.acceptHeader, 'text/event-stream');
+    final response = await request.close().timeout(const Duration(seconds: 30));
+    if (response.statusCode != HttpStatus.ok) {
+      await response.drain<void>();
+      final seconds = int.tryParse(response.headers.value(HttpHeaders.retryAfterHeader) ?? '');
+      throw StreamRefused(response.statusCode, seconds == null ? null : Duration(seconds: seconds));
+    }
+    var event = '';
+    var data = '';
+    // Anche il ping è una riga: 45 secondi di silenzio chiudono la connessione con TimeoutException.
+    final lines = response.transform(utf8.decoder).transform(const LineSplitter());
+    await for (final line in lines.timeout(const Duration(seconds: 45))) {
+      if (line.startsWith('event: ')) {
+        event = line.substring(7);
+      } else if (line.startsWith('data: ')) {
+        data = line.substring(6);
+      } else if (line.isEmpty) {
+        if (event == 'ready' || event == 'sync') sync(); // non attende: al più una lettura in corso e una in coda
+        if (event == 'close') {
+          final close = jsonDecode(data) as Map<String, dynamic>;
+          return (reason: close['reason'] as String, wait: Duration(milliseconds: close['retryAfterMs'] as int));
+        }
+        event = '';
+      }
+    }
+    throw const HttpException('stream interrotto senza close');
+  } finally {
+    client.close(force: true); // chiude sempre il socket prima di ricollegarsi
+  }
+}
+```
+
+#### Prove di accettazione
+Prima di andare in produzione il server di negozio deve superare queste prove:
+1. rete staccata per 10 minuti mentre arrivano eventi: al ritorno arrivano tutti, una volta sola;
+2. processo ucciso tra la lettura e il salvataggio, e tra il salvataggio e la conferma: nessun evento perso, nessuna stampa doppia;
+3. connessione che resta aperta ma muta: entro 45 secondi ci si ricollega;
+4. `close` con ognuno dei quattro motivi;
+5. stesso evento ricevuto due volte: un solo effetto;
+6. `409 eventsExpired` e database locale cancellato: riallineamento completo senza ristampare gli ordini già lavorati;
+7. ordine annullato prima di essere letto: non si stampa.
 
 #### Primo avvio, dati locali persi, eventi scaduti
 `409 CONFLICT` con `details: [{ "field": "after", "issue": "eventsExpired" }]` dice che dal cursore non si può più continuare: gli eventi sono scaduti, oppure il cursore è più avanti di `last`. La procedura è la stessa del primo avvio:
@@ -1353,7 +1453,7 @@ Cache-Control: no-store
 5. leggere gli eventi successivi.
 
 #### Risposte specifiche
-`409` `eventsExpired` (sopra); `413` corpo oltre 1 KB; `415` corpo non JSON; `422` `after` mancante o non valido, `limit` fuori intervallo, parametro o campo non previsto, conferma oltre `last`; `401`, `403 STORE_DISABLED` e `429` come in §5. Nessun limite proprio: contano nelle 600 richieste al minuto. Queste chiamate non richiedono `X-Operator-Id`.
+`409` `eventsExpired` (sopra); `413` corpo oltre 1 KB; `415` corpo non JSON; `422` `after` mancante o non valido, `limit` fuori intervallo, parametro o campo non previsto, conferma oltre `last`; `401`, `403 STORE_DISABLED` e `429` come in §5. Solo lo stream ha un limite proprio (10 aperture al minuto); tutte contano nelle 600 richieste al minuto. Queste chiamate non richiedono `X-Operator-Id`.
 
 ## 5. Stati ed errori di ogni chiamata autenticata
 
@@ -1381,7 +1481,7 @@ Un punto vendita ripristinato dal cestino **non riottiene** la vecchia chiave: s
 
 Chiamate non ancora disponibili al server di negozio, previste con i prossimi passi:
 
-- **ordini e prenotazioni in tempo reale** (specifica nel piano, `doc/Tasks.md` §9-duovicies, **non ancora realizzata**: i percorsi nuovi non esistono ancora): `GET /v1/store-context/events/stream` (avviso SSE; gli eventi numerati e la posizione sono già attivi, §4.18), `PUT /v1/store-context/integration-orders/{orderId}/status` (esito dell'ordine) e i campi `cloudId` e `version` nella scrittura di una prenotazione.
+- **ordini e prenotazioni in tempo reale** (specifica nel piano, `doc/Tasks.md` §9-duovicies, **non ancora realizzata**: i percorsi nuovi non esistono ancora): `PUT /v1/store-context/integration-orders/{orderId}/status` (esito dell'ordine) e i campi `cloudId` e `version` nella scrittura di una prenotazione.
 
 ### Non disponibile al server di negozio
 
@@ -1423,3 +1523,4 @@ Queste operazioni **non** sono e non saranno aperte alla chiave di negozio: risp
 | 2026-12-11 | Configurazione del punto vendita (§4.5): tre impostazioni nuove, nella stessa rappresentazione del backoffice: `payments.paymentDiscountAuto`, `payments.paymentTypes[].specificPayment` e `printing.ordering.notesFontSize`. |
 | 2026-12-11 | Configurazione del gruppo (§4.3): `integrations` non contiene più `easyappear` (integrazione eliminata dal prodotto); restano sei voci (`yellgo`, `leggimenu`, `plateform`, `cooperto`, `qodeup`, `statmanager`). La configurazione del punto vendita (§4.5) non ha più `easyappear`. |
 | 2026-12-14 | Eventi del punto vendita (§4.18), passo OP1: `GET /v1/store-context/events`, `GET` e `PUT /v1/store-context/events/position`. Registro numerato senza buchi, conservato 14 giorni; per ora nessuna funzione produce eventi e non c'è lo stream. |
+| 2026-12-14 | Avviso in tempo reale (§4.18), passo OP2: `GET /v1/store-context/events/stream` (SSE, senza dati), motivi di chiusura, regole di riconnessione, schema in Dart e prove di accettazione. |

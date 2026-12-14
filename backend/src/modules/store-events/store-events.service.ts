@@ -57,6 +57,13 @@ export interface StoreEventsService {
    */
   announce(groupId: ObjectId, placeId: ObjectId, seq: number): Promise<void>;
   /**
+   * Ends the streams of the point of sale on every instance, after its store key was revoked: the generation of its channel is incremented and its connection cleared, which every instance holding a stream of it sees through its change stream (and in any case at its next check, within a minute).
+   * It is repeated once and never rejects: a second failure is logged (the id of the point of sale and the name of the error) and the revocation, which is already committed, stays.
+   *
+   * @param placeId The point of sale whose key ended.
+   */
+  invalidate(placeId: ObjectId): Promise<void>;
+  /**
    * A page of the events after a number, each with the current state of its resource. A successful read also marks the store as seen (a failure of that is logged and does not fail the read).
    *
    * @param ctx The store key and the verified access.
@@ -94,6 +101,25 @@ export interface StoreEventsServiceDeps {
 /** The fields of the log of a failure of the channel: the ids and the name of the error, never its message. */
 const failureFields = (groupId: ObjectId, placeId: ObjectId, error: unknown) => ({ groupId: groupId.toHexString(), placeId: placeId.toHexString(), errorName: String((error as { readonly name?: unknown } | null)?.name) });
 
+/**
+ * Runs a write of a channel, and once more when it fails: both writes can be repeated without harm.
+ *
+ * @param write The write.
+ * @returns `null` when it worked, otherwise the second failure (wrapped, because anything can be thrown).
+ */
+async function failureOfTwo(write: () => Promise<void>): Promise<{ readonly error: unknown } | null> {
+  let failure: { readonly error: unknown } | null = null;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      await write();
+      return null;
+    } catch (error) {
+      failure = { error };
+    }
+  }
+  return failure;
+}
+
 /** The `409` of a cursor the registry cannot continue from: the store must realign completely. */
 const eventsExpired = (): AppError => new AppError('CONFLICT', { details: [{ field: 'after', issue: 'eventsExpired' }] });
 
@@ -127,17 +153,19 @@ export function createStoreEventsService(deps: StoreEventsServiceDeps): StoreEve
 
   return {
     announce: async (groupId, placeId, seq) => {
-      // One repetition: a failure of the channel must never reach the writer of the event, whose data is already committed.
-      let failure: unknown;
-      for (let attempt = 0; attempt < 2; attempt += 1) {
-        try {
-          await repository.announce(groupId, placeId, seq);
-          return;
-        } catch (error) {
-          failure = error;
-        }
+      // A failure of the channel must never reach the writer of the event, whose data is already committed.
+      const failure = await failureOfTwo(() => repository.announce(groupId, placeId, seq));
+      if (failure === null) {
+        return;
       }
-      logger.error('the signal of a new event of a store could not be written', failureFields(groupId, placeId, failure));
+      logger.error('the signal of a new event of a store could not be written', failureFields(groupId, placeId, failure.error));
+    },
+
+    invalidate: async (placeId) => {
+      const failure = await failureOfTwo(() => repository.invalidateChannel(placeId));
+      if (failure !== null) {
+        logger.error('the streams of a store with a revoked key could not be closed', { placeId: placeId.toHexString(), errorName: String((failure.error as { readonly name?: unknown } | null)?.name) });
+      }
     },
 
     list: async (ctx, query) => {

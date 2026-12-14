@@ -53,6 +53,7 @@ export const SECURITY_ACTIONS = Object.freeze([
   'store.activeKeyReplaced',
   'store.activeKeyRevoked',
   'store.revokedKeyPresented',
+  'store.streamContended',
   'store.configurationRead',
   'store.operatorRejected',
   'store.creditAlert',
@@ -180,6 +181,8 @@ const SECURITY_METADATA: Readonly<Record<(typeof SECURITY_ACTIONS)[number], read
   // An administrator revoked the active key of a place by hand (the revocation because the place was trashed or deleted is not an alert): the hint and the id of the key, never a key. Actor: who revoked. Resource: the place.
   'store.activeKeyRevoked': ['keyHint', 'keyId'],
   'store.revokedKeyPresented': [],
+  // The events stream of a store key was replaced by a newer connection of the same key more than 20 times in an hour (two machines with the same key, a cloned disk): written once an hour for a key, no metadata. Actor: the key. Resource: the key.
+  'store.streamContended': [],
   // The server of a store read the configuration that carries credentials: which one (`group`, `place` or `users`) and the ids of its company and place, never a value.
   'store.configurationRead': ['resource', 'companyId', 'placeId'],
   // The server of a store sent a write of the catalog without a usable operator (`reason`: `missing`, `malformed`, `notFound`, `disabled` or `noPermission`) and the id it declared, when it was well formed; the response never says which.

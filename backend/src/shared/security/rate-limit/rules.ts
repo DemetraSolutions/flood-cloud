@@ -73,6 +73,8 @@ export interface RateLimitRules {
   readonly storeIntegrationOrdersWritePerStore: RateLimitRule;
   /** Writes of the table reservations (the write and the deletion of one) per store key per minute: the point of sale sends one after every change. Runs before the operator and the body. */
   readonly storeTableReservationsWritePerStore: RateLimitRule;
+  /** Openings of the events stream of the server of a point of sale per store key per minute (`GET /store-context/events/stream`): the server reconnects with a growing wait, so a loop is bounded here. Runs before the stream is opened. */
+  readonly storeStreamPerStore: RateLimitRule;
   /** Writes per public API key per minute, declared by the write routes of `/public/v1` (the catalog, the contacts and the advanced loyalty cards share this one budget). */
   readonly publicCatalogWritePerKey: RateLimitRule;
   /** Creations and cancellations of activation codes and revocations of store keys per authenticated user. */
@@ -302,6 +304,7 @@ export function createRateLimitRules(config: Config): RateLimitRules {
     storeTableReservationsWritePerStore: Object.freeze({ bucket: 'store-table-reservations-write:store', limit: config.rateLimitStoreTableReservationsWritePerStore, key: (_req: Request, res: Response) => res.locals.store?.keyId.toHexString() ?? null }),
     storeTableStatesWritePerStore: Object.freeze({ bucket: 'store-table-states-write:store', limit: config.rateLimitStoreTableStatesWritePerStore, key: (_req: Request, res: Response) => res.locals.store?.keyId.toHexString() ?? null }),
     storeWarehouseWritePerStore: Object.freeze({ bucket: 'store-warehouse-write:store', limit: config.rateLimitStoreWarehouseWritePerStore, key: (_req: Request, res: Response) => res.locals.store?.keyId.toHexString() ?? null }),
+    storeStreamPerStore: Object.freeze({ bucket: 'store-stream:store', limit: config.rateLimitStoreStreamPerStore, key: (_req: Request, res: Response) => res.locals.store?.keyId.toHexString() ?? null }),
     storeIntegrationOrdersWritePerStore: Object.freeze({ bucket: 'store-integration-orders-write:store', limit: config.rateLimitStoreIntegrationOrdersWritePerStore, key: (_req: Request, res: Response) => res.locals.store?.keyId.toHexString() ?? null }),
     publicCatalogWritePerKey: Object.freeze({ bucket: 'public-catalog-write:key', limit: config.rateLimitPublicCatalogWritePerKey, key: (_req: Request, res: Response) => res.locals.apiKey?.keyId.toHexString() ?? null }),
     storeActivationPerIp: Object.freeze({ bucket: 'storeActivation:ip', limit: config.rateLimitStoreActivationPerIp, key: ip }),

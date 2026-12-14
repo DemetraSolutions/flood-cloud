@@ -167,6 +167,10 @@ export interface Config {
   readonly rateLimitStoreIntegrationOrdersWritePerStore: number;
   /** Writes of the table reservations (the write and the deletion of one) allowed to a store key per minute (`RATE_LIMIT_STORE_TABLE_RESERVATIONS_WRITE_PER_STORE`): the point of sale sends one after every change. */
   readonly rateLimitStoreTableReservationsWritePerStore: number;
+  /** Openings of the events stream (`GET /v1/store-context/events/stream`) allowed to a store key per minute (`RATE_LIMIT_STORE_STREAM_PER_STORE`). */
+  readonly rateLimitStoreStreamPerStore: number;
+  /** Events streams one instance of the server keeps open at the same time, the ones being opened included (`STORE_STREAM_MAX_PER_INSTANCE`): beyond it a new stream is refused with `503 BUSY`. */
+  readonly storeStreamMaxPerInstance: number;
   /** Creations of invoices (sales of type `invoice`) allowed to a store key per minute (`RATE_LIMIT_STORE_INVOICES_PER_STORE`): every invoice takes a number and may go to the send queue. */
   readonly rateLimitStoreInvoicesPerStore: number;
   /** Invoices a store key may create in a UTC day before an alert is raised (`STORE_INVOICE_ALERT_PER_DAY`). Nothing is refused. */
@@ -1146,6 +1150,8 @@ export function loadConfig(env: Env): Config {
   const rateLimitStoreWarehouseWritePerStore = readInteger(env, issues, 'RATE_LIMIT_STORE_WAREHOUSE_WRITE_PER_STORE', 120, 1, 1_000_000);
   const rateLimitStoreIntegrationOrdersWritePerStore = readInteger(env, issues, 'RATE_LIMIT_STORE_INTEGRATION_ORDERS_WRITE_PER_STORE', 300, 1, 1_000_000);
   const rateLimitStoreTableReservationsWritePerStore = readInteger(env, issues, 'RATE_LIMIT_STORE_TABLE_RESERVATIONS_WRITE_PER_STORE', 120, 1, 1_000_000);
+  const rateLimitStoreStreamPerStore = readInteger(env, issues, 'RATE_LIMIT_STORE_STREAM_PER_STORE', 10, 1, 1_000_000);
+  const storeStreamMaxPerInstance = readInteger(env, issues, 'STORE_STREAM_MAX_PER_INSTANCE', 2000, 1, 100_000);
   const rateLimitStoreInvoicesPerStore = readInteger(env, issues, 'RATE_LIMIT_STORE_INVOICES_PER_STORE', 60, 1, 1_000_000);
   const storeInvoiceAlertPerDay = readInteger(env, issues, 'STORE_INVOICE_ALERT_PER_DAY', 500, 1, 1_000_000);
   const storeCreditAlertPerOperation = readInteger(env, issues, 'STORE_CREDIT_ALERT_PER_OPERATION', 500, 1, 1_000_000_000);
@@ -1299,6 +1305,8 @@ export function loadConfig(env: Env): Config {
     rateLimitStoreWarehouseWritePerStore === undefined ||
     rateLimitStoreIntegrationOrdersWritePerStore === undefined ||
     rateLimitStoreTableReservationsWritePerStore === undefined ||
+    rateLimitStoreStreamPerStore === undefined ||
+    storeStreamMaxPerInstance === undefined ||
     rateLimitStoreInvoicesPerStore === undefined ||
     storeInvoiceAlertPerDay === undefined ||
     storeCreditAlertPerOperation === undefined ||
@@ -1411,6 +1419,8 @@ export function loadConfig(env: Env): Config {
     rateLimitStoreWarehouseWritePerStore,
     rateLimitStoreIntegrationOrdersWritePerStore,
     rateLimitStoreTableReservationsWritePerStore,
+    rateLimitStoreStreamPerStore,
+    storeStreamMaxPerInstance,
     rateLimitStoreInvoicesPerStore,
     storeInvoiceAlertPerDay,
     storeCreditAlertPerOperation,

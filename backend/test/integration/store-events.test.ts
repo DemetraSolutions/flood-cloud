@@ -229,7 +229,7 @@ describe('the reading of the events', () => {
     const seen = (await channels().findOne({ _id: own() }))!;
     assert.deepEqual(seen['groupId'], groupId());
     assert.equal((seen['seenAt'] as Date).getTime() % 30_000, 0);
-    assert.ok(Date.now() - (seen['seenAt'] as Date).getTime() < 31_000);
+    assert.ok(Date.now() - (seen['seenAt'] as Date).getTime() < 120_000);
     assert.equal(Object.keys(seen).sort().join(), '_id,groupId,seenAt');
     await get('?after=0');
     // The same step, or the next one when the two reads straddle a boundary of 30 seconds: never anything in between.

@@ -259,6 +259,9 @@ import { createIntegrationOrdersRepository } from './modules/integration-orders/
 import { createIntegrationOrdersRoutes } from './modules/integration-orders/integration-orders.routes.ts';
 import { createIntegrationOrdersService } from './modules/integration-orders/integration-orders.service.ts';
 import { createStoreEventsController } from './modules/store-events/store-events.controller.ts';
+import { createStoreStreamHub } from './modules/store-events/store-events.hub.ts';
+import type { StoreStreamHub, StoreStreamTiming } from './modules/store-events/store-events.hub.ts';
+import { createStoreEventsRepository } from './modules/store-events/store-events.repository.ts';
 import { createStoreEventsRoutes } from './modules/store-events/store-events.routes.ts';
 import { createStoreEventsService } from './modules/store-events/store-events.service.ts';
 import { createStoreIntegrationOrdersController } from './modules/store-integration-orders/store-integration-orders.controller.ts';
@@ -467,6 +470,8 @@ export interface BackofficeModules {
   readonly crm: CrmServices;
   /** The executor of the background jobs of the groups (the reset of a storage, the confirmation of an inventory): the server starts it with the process and stops it before the database is closed. */
   readonly jobs: GroupJobRunner;
+  /** The events streams of the servers of the points of sale held by this instance: the server drains it at the first signal of the shutdown and stops it before the databases are closed. */
+  readonly storeStream: StoreStreamHub;
   /** The creations of the indexes of the group databases the requests started without waiting for them: the server waits for `idle` before the database is closed, and a test before it drops its databases. */
   readonly indexWork: Pick<PendingWork, 'idle'>;
 }
@@ -499,6 +504,8 @@ export interface BackofficeDeps {
   readonly mediaStorage?: MediaStorage | null;
   /** The `fetch`, the timeout and the size limit of the calls to each provider of the integrations module (Cerved, Dojo, Satispay, TS Hospitality, the geocoding); only a test sets them (the base URLs and the keys come from the configuration). */
   readonly integrationsHttp?: IntegrationsDeps['http'];
+  /** The times and the random numbers of the events streams of the servers of the points of sale; only a test sets them. */
+  readonly storeStream?: { readonly timing?: Partial<StoreStreamTiming>; readonly random?: () => number };
   /** Clock in epoch milliseconds; defaults to `Date.now`. */
   readonly now?: () => number;
 }
@@ -640,17 +647,31 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
   );
   const storeKeysState = createStoreStateReader({ groups, databases });
   const storeKeysRepository = createStoreKeysRepository(databases);
+  // The registry of events of the stores (step OP1) and the streams that tell their servers to read it (step OP2): the revocation of a key closes the streams of its place on every instance.
+  const storeEvents = createStoreEventsService({ databases, logger, now });
+  const storeStream = createStoreStreamHub({
+    repository: createStoreEventsRepository(databases),
+    keys: storeKeysRepository,
+    state: storeKeysState,
+    rateLimiter,
+    activityLog,
+    logger,
+    maxConnections: config.storeStreamMaxPerInstance,
+    now,
+    ...deps.storeStream,
+  });
   const storeKeysService = createStoreKeysService({
     repository: storeKeysRepository,
     state: storeKeysState,
     activityLog,
+    channels: storeEvents,
     rateLimiter,
     transaction: (work) => databases.transaction(work),
     failureRule: rules.unauthenticatedPerIp,
     activationCodeTtlMinutes: config.storeActivationCodeTtlMinutes,
     now,
   });
-  const authenticateStore = createAuthenticateStore({ repository: storeKeysRepository, state: storeKeysState, activityLog, rateLimiter, logger, apiRule: rules.apiPerStore, now });
+  const authenticateStore = createAuthenticateStore({ repository: storeKeysRepository, state: storeKeysState, activityLog, channels: storeEvents, rateLimiter, logger, apiRule: rules.apiPerStore, now });
   const storeKeys = createStoreKeysController(storeKeysService, now);
   const storeContextService = createStoreContextService({
     groups: managedGroups,
@@ -1139,8 +1160,8 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
       ...createStoreIntegrationOrdersRoutes(createStoreIntegrationOrdersController(createStoreIntegrationOrdersService({ databases, indexes: tracked(createIntegrationOrdersIndexGuard(databases, logger, now)), now })), rules.storeIntegrationOrdersWritePerStore),
       // The table reservations of the server of a point of sale (step PT2): write, read and delete by `timestampId`; no operator, no feature, a write budget of its own.
       ...createStoreTableReservationsRoutes(createStoreTableReservationsController(createStoreTableReservationsService({ databases, indexes: tableReservationsIndexes, now })), rules.storeTableReservationsWritePerStore),
-      // The registry of events of the server of a point of sale (step OP1): read the numbered events with the current state of their resources, and read and confirm the position; no budget of its own.
-      ...createStoreEventsRoutes(createStoreEventsController(createStoreEventsService({ databases, logger, now }))),
+      // The registry of events of the server of a point of sale (step OP1): read the numbered events with the current state of their resources, and read and confirm the position; no budget of its own. The stream that tells it when to read (step OP2) has one per key.
+      ...createStoreEventsRoutes(createStoreEventsController(storeEvents, storeStream), rules.storeStreamPerStore),
       ...createTobaccosRoutes(tobaccos, rules, idempotency),
       ...createCatalogXlsxRoutes(catalogXlsx, idempotency),
       ...createWorkbookRoutes({ exportSegment: CONTACTS_EXPORT_SEGMENT, importSegment: CONTACTS_IMPORT_SEGMENT, bucket: 'contacts', read: 'contacts:export', write: 'contacts:import', exportsPerHour: 5 }, contactsXlsx, idempotency),
@@ -1173,6 +1194,7 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
     catalog: { products: productsService, categories: categoriesService, brands: brandsService, attributeGroups: attributeGroupsService, departments: departmentsService },
     crm: { contacts: contactsService, contactGroups: contactGroupsService, cards: cardsService },
     jobs: groupJobs,
+    storeStream,
     indexWork,
   };
 }

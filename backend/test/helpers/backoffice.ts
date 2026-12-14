@@ -3,6 +3,7 @@ import { ObjectId } from 'mongodb';
 import type { Document } from 'mongodb';
 import { createBackofficeModules, createPublicApiModules } from '../../src/composition.ts';
 import type { GroupJobRunner } from '../../src/shared/jobs/group-jobs.ts';
+import type { StoreStreamHub, StoreStreamTiming } from '../../src/modules/store-events/store-events.hub.ts';
 import type { UsageMeter } from '../../src/modules/api-keys/usage-meter.ts';
 import type { IntegrationsDeps } from '../../src/integrations/index.ts';
 import type { CervedHttpOptions } from '../../src/integrations/cerved/index.ts';
@@ -108,6 +109,8 @@ export interface Backoffice {
   readonly meter: UsageMeter;
   /** The executor of the background jobs of the groups (never started here: a request that creates a job kicks it, and a test waits for it with `idle`). */
   readonly jobs: GroupJobRunner;
+  /** The events streams of the servers of the points of sale held by this app. */
+  readonly storeStream: StoreStreamHub;
   /** Events of the application logger (parsed lines). */
   readonly logEvents: Array<Record<string, unknown>>;
   /** Stops the server and waits for the index creations the requests started without waiting for them, so that the databases can be dropped. */
@@ -125,6 +128,8 @@ export interface BackofficeOptions {
   readonly rateLimiter?: RateLimiter;
   /** Extra routes mounted on `/v1` next to the real ones. */
   readonly extraRoutes?: readonly RouteDefinition[];
+  /** The times and the random numbers of the events streams; the real ones by default. */
+  readonly storeStream?: { readonly timing?: Partial<StoreStreamTiming>; readonly random?: () => number };
   /** The media storage; none (the upload answers 503) by default. */
   readonly mediaStorage?: MediaStorage | null;
   /** The `fetch`, timeout and size limit of the calls to Cerved (its base URL and key are set through `env`). */
@@ -175,7 +180,7 @@ export async function startBackoffice(ctx: TestDatabases, options: BackofficeOpt
   const config = testConfig(env);
   const logs = memoryLogger();
   const rateLimiter = options.rateLimiter ?? memoryRateLimiter();
-  const modules = createBackofficeModules({ config, databases: ctx.databases, activityLog: activity, logger: logs.logger, now: clock.now, rateLimiter, mediaStorage: options.mediaStorage ?? null, ...(options.cervedHttp === undefined && options.integrationsHttp === undefined ? {} : { integrationsHttp: { ...(options.cervedHttp === undefined ? {} : { cerved: options.cervedHttp }), ...options.integrationsHttp } }) });
+  const modules = createBackofficeModules({ config, databases: ctx.databases, activityLog: activity, logger: logs.logger, now: clock.now, rateLimiter, mediaStorage: options.mediaStorage ?? null, ...(options.storeStream === undefined ? {} : { storeStream: options.storeStream }), ...(options.cervedHttp === undefined && options.integrationsHttp === undefined ? {} : { integrationsHttp: { ...(options.cervedHttp === undefined ? {} : { cerved: options.cervedHttp }), ...options.integrationsHttp } }) });
   const publicApi = createPublicApiModules({ config, databases: ctx.databases, activityLog: activity, logger: logs.logger, rateLimiter, catalog: modules.catalog, crm: modules.crm, now: clock.now });
   const app = await startApp(
     {
@@ -290,6 +295,7 @@ export async function startBackoffice(ctx: TestDatabases, options: BackofficeOpt
     publicCall,
     meter: publicApi.meter,
     jobs: modules.jobs,
+    storeStream: modules.storeStream,
     tokens: async (name, headers) => {
       const response = await login(name, TEST_PASSWORD, headers);
       if (response.status !== 200) {
@@ -298,6 +304,8 @@ export async function startBackoffice(ctx: TestDatabases, options: BackofficeOpt
       return ((await response.json()) as { data: Tokens }).data;
     },
     close: async () => {
+      // The streams end with their last event before the server is closed, and the change stream is closed before the databases are dropped.
+      await modules.storeStream.stop();
       await app.close();
       // The index creations the requests did not wait for: one that ends after the test dropped its databases would create them again and leave them behind.
       await modules.indexWork.idle();

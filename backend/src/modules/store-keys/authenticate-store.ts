@@ -11,6 +11,7 @@ import type { StorePrincipal } from '../../shared/security/scope/principal.ts';
 import { hashSecret, parseSecret } from '../../shared/security/secrets.ts';
 import { auditKeyRevoked } from './store-keys.audit.ts';
 import { MAX_INSTALLATION_TEXT } from './store-keys.service.ts';
+import type { StoreEventsService } from '../store-events/store-events.service.ts';
 import type { StoreKeysRepository } from './store-keys.repository.ts';
 import type { StoreStateReader } from './store-state.ts';
 
@@ -23,6 +24,8 @@ export interface AuthenticateStoreDeps {
   readonly repository: StoreKeysRepository;
   readonly state: StoreStateReader;
   readonly activityLog: ActivityLog;
+  /** Ends the event streams of the place of a key the authentication revokes (it never rejects). */
+  readonly channels: Pick<StoreEventsService, 'invalidate'>;
   /** Bounds the `store.revokedKeyPresented` events to one an hour for a key. */
   readonly rateLimiter: Pick<RateLimiter, 'consume'>;
   readonly logger: Logger;
@@ -46,7 +49,7 @@ export interface AuthenticateStoreDeps {
  * @returns The middleware the `/v1` surface mounts for store keys.
  */
 export function createAuthenticateStore(deps: AuthenticateStoreDeps): RequestHandler {
-  const { repository, state, activityLog, rateLimiter, logger, apiRule } = deps;
+  const { repository, state, activityLog, channels, rateLimiter, logger, apiRule } = deps;
   return async (req, res, next) => {
     const secret = parseSecret(BEARER.exec(req.get('authorization') ?? '')?.[1], 'fc_sk_');
     const key = secret === null ? null : await repository.findByHash(hashSecret(secret));
@@ -96,6 +99,7 @@ export function createAuthenticateStore(deps: AuthenticateStoreDeps): RequestHan
       const revoked = await repository.revokeKey(key.id, { at: now, by: { kind: 'system' }, reason: assessment.reason });
       if (revoked !== null) {
         await auditKeyRevoked(activityLog, { key: revoked, reason: assessment.reason, actor: { kind: 'system' }, client });
+        await channels.invalidate(revoked.placeId);
       }
       throw new AppError('UNAUTHENTICATED');
     }

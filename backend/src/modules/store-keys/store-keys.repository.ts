@@ -1,6 +1,7 @@
 import type { ClientSession, Collection, ObjectId } from 'mongodb';
 import { REVOKED_STORE_KEY_RETENTION_DAYS } from '../../db/store-keys-schema.ts';
 import type { Databases } from '../../db/databases.ts';
+import { LIST_MAX_TIME_MS } from '../../shared/http/list.ts';
 import type {
   ActiveKeySummary,
   ConsumedActivation,
@@ -124,6 +125,11 @@ export interface StoreKeysRepository {
    */
   findByHash(keyHash: string): Promise<StoreKey | null>;
   /**
+   * @param id Id of the key.
+   * @returns The key, active or revoked, or `null` when there is none: a read only, for the streams that check their key every minute.
+   */
+  findById(id: ObjectId): Promise<StoreKey | null>;
+  /**
    * @param groupId Id of the group.
    * @param placeId Id of the place.
    * @returns Its active key, or `null`.
@@ -230,6 +236,11 @@ export function createStoreKeysRepository(databases: Databases): StoreKeysReposi
 
     findByHash: async (keyHash) => {
       const document = await keys().findOne({ keyHash });
+      return document === null ? null : toStoreKey(document);
+    },
+
+    findById: async (id) => {
+      const document = await keys().findOne({ _id: id }, { maxTimeMS: LIST_MAX_TIME_MS });
       return document === null ? null : toStoreKey(document);
     },
 

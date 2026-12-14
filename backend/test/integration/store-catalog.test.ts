@@ -701,6 +701,7 @@ describe('the catalog of the store: who may call it and when', () => {
       'GET /store-context/countries',
       'GET /store-context/events',
       'GET /store-context/events/position',
+      'GET /store-context/events/stream',
       'GET /store-context/fidelity-cards',
       'GET /store-context/fidelity-cards/:cardId',
       'GET /store-context/fidelity-cards/:cardId/movements',

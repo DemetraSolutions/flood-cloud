@@ -115,6 +115,13 @@ describe('the service of the events, with the repositories replaced', () => {
     markSeen: async () => undefined,
     acknowledged: async () => null,
     acknowledge: async () => undefined,
+    openChannel: async () => 1,
+    releaseChannel: async () => undefined,
+    invalidateChannel: async () => undefined,
+    channelStates: async () => [],
+    watchChannels: () => {
+      throw new Error('not watched here');
+    },
     ...overrides,
   });
   const build = (over: Partial<StoreEventsRepository>, logs = memoryLogger(), now = () => 1_000_000_000_123) => ({ logs, service: createStoreEventsService({ databases: {} as Databases, logger: logs.logger, now, repositoryOver: () => repository(over) }) });
@@ -137,6 +144,24 @@ describe('the service of the events, with the repositories replaced', () => {
     assert.equal(broken.logs.lines.join().includes('secret'), false);
     const nothing = build({ announce: () => Promise.reject(null) });
     await nothing.service.announce(groupId, placeId, 3);
+    assert.equal(nothing.logs.events[0]!['errorName'], 'undefined');
+  });
+
+  it('invalidates the channel of a place, and logs only the id and the name when it fails, never rejecting', async () => {
+    const seen: ObjectId[] = [];
+    const fine = build({ invalidateChannel: async (id) => void seen.push(id) });
+    await fine.service.invalidate(placeId);
+    assert.deepEqual([seen, fine.logs.events.length], [[placeId], 0]);
+    const broken = build({ invalidateChannel: async () => { throw failure('MongoNetworkError'); } });
+    await broken.service.invalidate(placeId);
+    assert.deepEqual([broken.logs.events[0]!['placeId'], broken.logs.events[0]!['errorName']], [placeId.toHexString(), 'MongoNetworkError']);
+    assert.equal(broken.logs.lines.join().includes('secret'), false);
+    let attempts = 0;
+    const second = build({ invalidateChannel: async () => { attempts += 1; if (attempts === 1) { throw failure('MongoNetworkError'); } } });
+    await second.service.invalidate(placeId);
+    assert.deepEqual([attempts, second.logs.events.length], [2, 0], 'a passing failure is repeated once and not logged');
+    const nothing = build({ invalidateChannel: () => Promise.reject(null) });
+    await nothing.service.invalidate(placeId);
     assert.equal(nothing.logs.events[0]!['errorName'], 'undefined');
   });
 
