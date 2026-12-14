@@ -120,6 +120,7 @@ Non si usa una migrazione automatica all'avvio dell'API: le repliche sono più d
 - [x] **D-36** Server MCP delle statistiche (decisione dell'utente del 2026-11-30): implementazione **nativa** del protocollo (Streamable HTTP senza stato, JSON-RPC 2.0, nessun SDK), strumenti sopra lo strato semantico (mai pipeline libere); autenticazione completa: **token personali** per i client che li accettano nell'header e **OAuth 2.1** (metadati, PKCE, registrazione dinamica, consenso) per Claude Desktop e claude.ai. Dettaglio in §9-duodecies.
 - [x] **D-37** Chiavi delle integrazioni del gruppo generate dal server e leggibili da PSA e D (decisione dell'utente dell'11 dicembre 2026, modifica la D-29). Come nel legacy, accendere Yellgo, LeggiMenu, Plateform, Cooperto, QodeUp o StatManager senza chiave ne genera una (`randomBytes(32)` in base64url; il servizio integrazioni del legacy la confronta per uguaglianza, quindi il formato è libero); una chiave esistente non si rigenera da sola, `apiKey: null` su un'integrazione accesa la rigenera. Lettura con `GET /v1/groups/{groupId}/integrations/{provider}/key` (permesso `integrationKeys:read`, solo PSA e D, rate limit per utente, evento `group.integrationKeyRead`); nel backoffice "Mostra chiave" con Copia e "Rigenera chiave". Rivista dal `security_expert` l'11 dicembre 2026, esito non bloccante: corrette la gara fra richieste che lasciava un'integrazione accesa senza chiave e l'allowlist del provider nella lettura. **Aperti:** nessuna bonifica delle integrazioni già accese senza chiave (la ricevono al primo `PATCH` che le nomina); le chiavi legacy fuori formato risultano impostate ma non si leggono, vanno rigenerate. Dettaglio in `doc/Security-Model.md` §10.
 - [x] **D-38** EasyAppear eliminato dal prodotto (decisione dell'utente dell'11 dicembre 2026): tolto dai provider del gruppo, dalle integrazioni del punto vendita, dal contesto del server di punto vendita, dagli interruttori di prodotti e categorie, dal backoffice, dal manuale e dalla documentazione mantenuta. Il POS legacy legge senza protezione `group.settings.integrations.easyappear.status` e `place.integrations.easyappear.status`: finché è in uso, i documenti nuovi nascono con il solo segnaposto spento (`backend/src/shared/legacy-write/inert-integration.ts`), da togliere alla dismissione del legacy (5.7). I valori esistenti non si leggono e non si toccano. Le menzioni di EasyAppear che restano in questo documento e in `doc/Legacy-Analysis.md` descrivono il legacy.
+- [x] **D-39** Ordini e prenotazioni dalle API pubbliche nel core, consegna al server di punto vendita (decisione dell'utente del 2026-12-14): `/public/v1/orders` (consegna, asporto, tavolo, distinti da `tableId` come nel legacy) e `/public/v1/table-reservations`; il server Dart locale è l'unico destinatario, avvisato con uno stream SSE su `/v1/store-context` e alimentato da un registro di eventi numerati, indipendente dal numero di pod. I provider esterni si affrontano dopo. Dettaglio e punti da confermare in §9-duovicies.
 - [x] **Campi del backoffice legacy riportati** (decisione dell'utente dell'11 dicembre 2026: "tutti i campi mancanti nei form vanno inseriti, tranne la scadenza gruppo e la scadenza azienda, quella resta solo nel punto vendita"). Punto vendita: `payments.paymentDiscountAuto`, `payments.paymentTypes[].specificPayment`, `ordering.notesFontSize`. Documento: listino, cliente azienda o privato, trasporto completo (vettore, unità di misura del peso, ritiro, consegna, indirizzo di resa); ordine fornitore: quantità di carico per riga, solo calcolo a video. Prodotto: miglior fornitore, miglior costo, nome dell'ultimo fornitore. Premio di un catalogo premi: immagine dalla libreria media (`prizes[].image` al posto di `imageSet`). Movimento di magazzino: valore totale IVA inclusa e riquadro informativo del prodotto. Non riportati: password dell'account del contatto (inerte già nel legacy), codice iframe e link del widget delle prenotazioni (usa la chiave API del gruppo nell'URL, resta rinviato alla superficie dedicata).
 
 ### 0.4.1 Esiti della profilazione (1.3.6, 2026-11-01)
@@ -1804,6 +1805,268 @@ Richiesta dell'utente del 2026-12-09: la pagina "Prenotazioni tavoli" del vecchi
 - **Revisione del `security_expert` (2026-12-09):** nessun rilievo bloccante su isolamento, autenticazione e injection. Corretti nello stesso passo: guardia degli indici che non rigetta mai, filtro di adozione con il punto vendita e scrittura limitata nel tempo, documenti del legacy con `contact` o `floodCloud` non oggetto, `timestampId` di soli punti rifiutato, test `429` delle letture. **Da decidere:** `customerId` scritto dal negozio non è verificato contro i contatti del gruppo (integrità, non isolamento); `PUT` e `DELETE` del negozio non lasciano traccia nel registro attività (come lo stato dei tavoli); la sezione dei rischi di PT in `doc/Security-Model.md` è stata aggiunta il 2026-12-09 (§11-novies, su richiesta dell'utente).
 - **Fuso del punto vendita:** il dettaglio non restituisce il fuso (il backoffice mostra l'orario nel fuso del browser e lo dichiara); da decidere se esporlo come nello stato dei tavoli.
 
+## 9-duovicies. Ordini e prenotazioni dalle API pubbliche, consegna al punto vendita (passo OP, D-39)
+
+Richiesta dell'utente del 2026-12-14: Flood deve offrire, **nel set delle proprie API pubbliche**, la ricezione di ordini di consegna, asporto e self-ordering dal tavolo (oggi `selfordering-delivery` di `ms-integration-service`) e di prenotazioni dei tavoli; il destinatario è il **nuovo server di punto vendita**, un server Dart locale, che deve riceverle quasi in tempo reale anche con dieci pod del backend, senza effetti doppi né connessioni morte. I provider esterni si affrontano solo quando questo nucleo è solido.
+
+Le scelte proposte nella specifica sono state **confermate dall'utente il 2026-12-14** (§9-duovicies.11).
+
+### 9-duovicies.1 Decisioni dell'utente del 2026-12-14
+1. **Tutto nel core** (`backend/`): nessun microservizio. `/public/v1` riceve, `/v1/store-context` consegna.
+2. **Destinatario unico il server di punto vendita** (Dart). Nessuna web app e nessuna cassa si collega al cloud per ricevere ordini o prenotazioni.
+3. **`tableId` resta la discriminante**, come nel legacy: presente = self-ordering da un tavolo del locale; assente = consegna o asporto. Si aggiungono solo campi utili, senza cambiare questa regola.
+4. **Provider esterni dopo**: Yellgo, LeggiMenu, Plateform, Cooperto, Qodeup, pagamenti e Reserve with Google restano su `ms-integration-service`. Diventeranno adattatori sopra lo stesso servizio di dominio.
+5. **Documentazione** di entrambe le superfici parte del passo: `doc/Public-API.md` per gli integratori e `doc/Store-API.md` per chi sviluppa il server Dart.
+
+### 9-duovicies.2 Analisi del legacy (riferimento funzionale, non da copiare)
+- `POST …/selfordering-delivery/order` scrive in `integration_orders` e avvisa il POS dal WebSocket **tenuto in memoria da un solo processo**: da qui il vincolo del nodo unico. `POST …/flood/reservation/insert` fa lo stesso con `table_reservation`.
+- Il POS guarda prima `tableId` (ordine al tavolo), altrimenti tratta l'ordine come consegna o asporto; `deliveryType` vale `delivery` o `pickup`.
+- **Da non ripetere:** WebSocket senza autenticazione; stessa chiave del gruppo per widget, POS e link di Google; aggiramento `email=cta`; annullo senza id che colpisce un ordine qualsiasi; annullo di un ordine già ricevuto trasmesso solo sul socket (se è giù si perde); risposta positiva al canale anche se il negozio è spento.
+- **Pulizia pericolosa:** a ogni nuovo ordine o prenotazione online il legacy cancella, per **tutto il gruppo**, i documenti con `received: true` inseriti da più di circa 3 giorni, comprese le prenotazioni **future**. I documenti di questo passo non devono caderci (§9-duovicies.6).
+
+### 9-duovicies.3 Architettura e garanzie
+```
+POST /public/v1/orders ── pod qualsiasi
+  └ transazione sul database del gruppo: ordine + contatore del negozio + evento n. 1042
+      └ dopo il commit: segnale in common.storeChannels (lastSeq = 1042)
+          └ change stream, UNO per pod → solo il pod con la connessione del negozio scrive "sync"
+              └ server Dart: GET …/events?after=1041 (pod qualsiasi) → salva → conferma la posizione
+```
+**Principio:** lo stream trasporta solo un *campanello*; i dati si leggono sempre via HTTP da un registro ordinato e durevole. Un campanello perso o doppio è quindi innocuo.
+
+| Rischio | Garanzia | Dove |
+|---|---|---|
+| Evento perso | ordine ed evento nascono nella stessa transazione; il negozio rilegge dal proprio cursore | cloud + negozio |
+| Campanello perso (crash tra commit e segnale, change stream interrotto) | rilettura ogni 60 s anche senza avvisi e a ogni nuova connessione | negozio |
+| Evento letto due volte | consegna **almeno una volta** con `seq` unico; effetto **una sola volta** perché il negozio applica evento e cursore nella stessa transazione locale | negozio |
+| Eventi fuori ordine | `seq` contiguo per punto vendita, assegnato nella transazione: un numero visibile implica che i precedenti lo sono già | cloud |
+| Dieci pod che avvisano lo stesso negozio | scrive solo il pod che ha la connessione in memoria; se fossero due, arriva un campanello in più | cloud |
+| Due connessioni dello stesso negozio | ogni connessione ha una *generazione* crescente: la più nuova vince e le altre si chiudono | cloud |
+| Pod morto senza chiudere | nessun byte per 45 s ⇒ il negozio chiude e si ricollega a un altro pod | negozio |
+| Negozio sparito senza chiudere | battito ogni 15 s; scrittura fallita o ferma da 30 s ⇒ il pod elimina la connessione | cloud |
+| Rilascio o riduzione dei pod | il pod avvisa, chiude gli stream e rifiuta i nuovi; riconnessione con attesa casuale | entrambi |
+| Chiamata dell'integratore ripetuta | `Idempotency-Key` (24 ore) più indice univoco su `reference` (per sempre) | cloud |
+
+**Limite dichiarato:** nessun sistema distribuito garantisce la consegna "esattamente una volta" sulla rete. L'effetto unico richiede le regole del §9-duovicies.5 nel server Dart, che sono **parte del contratto**.
+
+### 9-duovicies.4 Connessione del negozio (lato cloud)
+**`GET /v1/store-context/events/stream`** — `auth: { kind: 'store' }`, `Accept: text/event-stream`. SSE, non WebSocket: il canale serve in un solo verso, passa dal load balancer come HTTP normale, usa la chiave di negozio nell'header e non richiede dipendenze. Mai compressa, `Cache-Control: no-store`, `X-Accel-Buffering: no` (come lo stream di `/mcp`).
+
+```
+event: ready
+data: {"last":1042,"heartbeatSeconds":15}
+
+event: sync
+data: {"last":1043}
+
+: ping
+
+event: close
+data: {"reason":"shutdown","retryAfterMs":1800}
+```
+- `ready`: connessione registrata; `last` è l'ultimo `seq` del punto vendita. Il pod **prima** registra la connessione e **poi** legge `last`: nessun evento può cadere nel mezzo.
+- `sync`: ci sono novità fino a `last`. Più segnali ravvicinati si fondono in uno. Nessun dato di ordini, clienti o prenotazioni passa mai dallo stream.
+- `close.reason`: `shutdown` (il pod si ferma), `renew` (durata massima), `replaced` (connessione più recente dello stesso negozio), `unauthorized` (chiave revocata o negozio bloccato).
+- **Durata massima** casuale tra 10 e 14 minuti, sotto i 960 s del load balancer (`backend/k8s/backendpolicy.yaml`): le connessioni si ridistribuiscono da sole quando aumentano i pod.
+
+**Coordinamento tra pod — `common.storeChannels`** (nuova), un documento per punto vendita:
+`{ _id: placeId, groupId, lastSeq, ackedSeq, ackedAt, seenAt, generation, connection: { id, instanceId, openedAt } | null }`
+1. **Apertura:** `findOneAndUpdate` atomico che incrementa `generation` e scrive `connection`.
+2. **Segnale:** dopo il commit, `$max` su `lastSeq`, una sola ripetizione in caso di errore; un fallimento si registra nei log e **non** fa fallire la richiesta dell'integratore (ordine ed evento ci sono già).
+3. **Ascolto:** ogni pod apre **un solo** change stream sulla collection, filtrato sul server ai cambi di `lastSeq` e `generation`. Cambia `lastSeq` ⇒ `sync` alla propria connessione, se c'è. Cambia `generation` ⇒ si chiude quella propria con generazione inferiore (`replaced`).
+4. **Presenza:** `seenAt` si aggiorna al più ogni 30 s, dallo stream aperto (solo se la generazione è ancora la propria) **e da ogni lettura degli eventi**: un negozio la cui rete blocca lo stream, e che quindi interroga soltanto, risulta comunque in linea. Queste scritture sono escluse dal filtro del change stream.
+5. **Chiusura:** `connection` torna `null` solo se `id` è ancora il proprio. Dopo un crash resta un valore vecchio, quindi non prova nulla: un negozio è *in linea* solo se `seenAt` è più recente di 150 s.
+
+**Interruzione del change stream:** si riapre con il resume token e attesa crescente; se il token non è più valido si riparte da adesso e si manda un `sync` a tutte le connessioni del pod, distribuito in 5 s. Durante l'interruzione lavora la rilettura dei 60 s. Errore nei log e nella metrica, la readiness non cambia: il resto delle API funziona.
+
+**Chiave e stato:** la validità della chiave e l'operatività del negozio si riverificano ogni 60 s; una revoca o una sostituzione incrementa `generation` e chiude **subito** lo stream su qualsiasi pod.
+
+**Arresto del pod** (`SIGTERM`): alla prima fase del drain si rifiutano i nuovi stream (`503 SERVICE_UNAVAILABLE`, `Retry-After`) e si chiudono quelli aperti con `close: shutdown`, **prima** di `server.close()`, che altrimenti attenderebbe fino all'uscita forzata.
+
+**Limiti:** al più 10 aperture al minuto per chiave (`RATE_LIMIT_STORE_STREAM_PER_STORE`); al più 2 000 stream per pod (`STORE_STREAM_MAX_PER_INSTANCE`), oltre `503 BUSY` con `Retry-After`. Il change stream occupa stabilmente una connessione del pool MongoDB. In produzione servono almeno 2 repliche e un `PodDisruptionBudget`.
+
+### 9-duovicies.5 Contratto del server di punto vendita (Dart)
+**`GET /v1/store-context/events?after=1041&limit=50`** (`limit` 1–50): eventi in ordine di `seq`, ciascuno con la **rappresentazione attuale** della risorsa, così non servono altre letture.
+```json
+{
+  "data": [
+    { "seq": 1042, "type": "order.created", "occurredAt": "2026-12-14T18:30:00.000Z",
+      "resource": { "kind": "order", "id": "6571a4f3c2b8e90012ab34cd" }, "current": { "…": "ordine, come in §4.16" } }
+  ],
+  "page": { "limit": 50, "next": null }
+}
+```
+- `type`: `order.created`, `order.canceled`, `tableReservation.created`, `tableReservation.updated`, `tableReservation.canceled`. Un tipo sconosciuto va ignorato facendo avanzare il cursore.
+- `current` è lo stato **al momento della lettura**: un `order.created` letto tardi può mostrare un ordine già annullato. `null` = risorsa eliminata.
+- `page.next` = `seq` (testo) da passare come `after` per continuare, `null` se non c'è altro. Gli eventi si conservano **14 giorni**.
+- `after` troppo vecchio (il primo evento disponibile non è `after + 1`, oppure non ce ne sono ma `after` è minore di `last`, oppure `after` supera `last` perché il database è stato ripristinato): `409 CONFLICT`, `details: [{ "field": "after", "issue": "eventsExpired" }]` ⇒ riallineamento completo.
+
+**`GET /v1/store-context/events/position`** → `{ "last": 1042, "acknowledged": 1041 }`.
+**`PUT /v1/store-context/events/position`** `{ "acknowledged": 1042 }` → `204`: il negozio **ha salvato** tutto fino a quel `seq`. Non torna mai indietro (un valore minore non cambia nulla) e non supera `last` (`422`). Significa "consegnato", non "accettato". Con `last` a `0` si conferma `0`; finché non c'è mai stata una conferma `acknowledged` è `null`.
+
+**Regole obbligatorie del client:**
+1. **Un solo processo** consuma gli eventi e **una sola lettura** alla volta; più `sync` durante una lettura ne provocano al massimo un'altra.
+2. **Transazione locale unica:** applica l'evento alla risorsa individuata da `resource.id` **e** salva `seq` come cursore. Un `seq` minore o uguale al cursore si scarta.
+3. **Effetti esterni una volta sola:** stampa della comanda, suoni e avvisi partono da una coda locale con chiave `resource.id` + azione, scritta nella stessa transazione, mai direttamente dalla ricezione.
+4. **Guarda `current`, non il tipo:** se l'ordine è già `canceled` non si stampa.
+5. Dopo il salvataggio conferma la posizione. Se la conferma fallisce si ripete: non blocca la lavorazione.
+6. **Rilettura** all'avvio, a ogni `ready`, a ogni `sync` e comunque **ogni 60 s**.
+7. **Connessione morta:** nessun byte per **45 s** ⇒ chiudere il socket e ricollegarsi. Prima di aprirne una nuova si chiude sempre la precedente.
+8. **Riconnessione:** attesa casuale crescente da 1 a 30 s; dopo `close` si usa `retryAfterMs`; si azzera dopo 60 s di connessione stabile. Dopo `replaced` si attende almeno 60 s: un altro processo usa la stessa chiave.
+9. `401` ⇒ chiave persa, serve una nuova attivazione. `403 STORE_DISABLED` ⇒ la chiave si conserva e si riprova ogni 5 minuti.
+10. **Senza internet** il locale continua; al ritorno si riparte dal cursore.
+
+**Primo avvio, database locale perso o `eventsExpired`:** (a) leggere `position` e ricordare `last`; (b) leggere gli ordini aperti (`GET …/integration-orders?open=true`) e le prenotazioni da oggi; (c) salvare `last` come cursore; (d) **confermare la posizione, anche se è `0`**: è ciò che abilita il locale a ricevere ordini; (e) leggere gli eventi successivi. Leggere `last` **prima** dei dati garantisce che nulla cada nel mezzo.
+
+**Limite noto:** due macchine con la stessa chiave (disco clonato) lavorerebbero gli ordini due volte, perché il cursore è locale. Il cloud lo riconosce dalle connessioni `replaced` ripetute e registra l'evento di sicurezza `store.streamContended` (al più uno all'ora per chiave).
+
+### 9-duovicies.6 Dati
+| Collection | Database | Contenuto |
+|---|---|---|
+| `integration_orders`, `table_reservation` | gruppo (esistenti, `legacy-write`) | ordine e prenotazione; i campi nuovi stanno **solo** in `floodCloud` |
+| `store_event_counters` (nuova) | gruppo | `{ _id: placeId, lastSeq }`, incrementato nella transazione dell'evento |
+| `store_events` (nuova) | gruppo | `{ placeId, seq, type, resourceKind, resourceId, occurredAt }`, **nessun dato personale**; univoco `{ placeId, seq }`, TTL su `occurredAt` |
+| `storeChannels` (nuova) | common | segnale, posizione confermata e connessione (§9-duovicies.4) |
+
+- Ordine, contatore ed evento stanno nel database del gruppo, quindi la transazione vale anche con più cluster. Se due scritture dello stesso negozio si incrociano, MongoDB ne ripete una: nessun buco e nessun doppio `seq`.
+- Nuovi campi in `floodCloud`: `origin: 'public'`, `apiKeyId`, `publicKey` (`<apiKeyId>|<placeId>|<reference>`), `status`, `statusHistory` (al più 20 voci), `version`, `eventSeq`, `eta`, `canceledBy`, `priceMismatch` e i dati senza posto nel formato legacy (`seats`, indirizzo strutturato, note di riga, spedizione). Indice **univoco parziale** su `floodCloud.publicKey`, con guardia a runtime e all'onboarding come gli altri; senza indice `503` e nulla si salva.
+- **Protezione dalla pulizia del legacy:** un documento con `origin: 'public'` **non ha mai** `received: true`, qualunque route lo scriva; fa fede `floodCloud.receivedAt`. Letture, filtri `received` e backoffice ne tengono conto. Il vecchio POS potrebbe però ancora impostarlo: un locale si abilita a queste API **solo dopo** aver dismesso il vecchio POS.
+- Un `DELETE` del negozio su un documento `origin: 'public'` non lo elimina: lo porta a `canceled` (se non è già in uno stato finale), altrimenti l'integratore vedrebbe `404`.
+
+### 9-duovicies.7 API pubblica: ordini
+Permessi nuovi `orders:read` e `orders:write` (come gli altri, il secondo non include il primo). Solo chiamate da server a server, CORS chiuso. Una chiave vede **solo gli ordini creati da lei**, nei propri punti vendita: due integratori dello stesso gruppo non si leggono i clienti a vicenda; il resto è `404`.
+
+| Endpoint | Permesso | Uso |
+|---|---|---|
+| `GET /public/v1/places/{placeId}/ordering` | `places:read` | che cosa accetta il locale: consegna, asporto, tavoli, listini, orari, minimi, costi di consegna, sale e tavoli (`id`, nome), `accepting`, `online` |
+| `GET /public/v1/products?onlineOrders=true`, `GET /public/v1/categories?onlineOrders=true` | `catalog:read` | solo le voci abilitate agli ordini Flood (`integrations.floodOrders`) |
+| `POST /public/v1/orders` | `orders:write` | crea; `Idempotency-Key` obbligatoria; al più 128 KB |
+| `GET /public/v1/orders/{orderId}` | `orders:read` | dettaglio e stato |
+| `GET /public/v1/orders?placeId&type&status&reference&updatedSince&limit&cursor` | `orders:read` | elenco a cursore |
+| `POST /public/v1/orders/{orderId}/cancellation` | `orders:write` | annulla, con `reason` facoltativa; ripeterlo è sicuro |
+
+```json
+{
+  "placeId": "665f1c2e9b1d4a0012ab3421",
+  "reference": "WEB-1042",
+  "tableId": null,
+  "deliveryType": "delivery",
+  "deliveryDate": "2026-12-14T19:30:00.000Z",
+  "priceListId": "Zk3vQ0aT9bX2mN7pLw4HcB",
+  "customer": {
+    "name": "Mario Rossi", "telephone": "+39 333 1234567", "email": "mario@example.com",
+    "address": { "street": "Via Roma 1", "postcode": "20100", "city": "Milano", "province": "MI", "country": "IT", "notes": "Scala B", "latitude": 45.46, "longitude": 9.19 }
+  },
+  "note": "Citofono Rossi",
+  "products": [
+    { "productId": "665f1c2e9b1d4a0012ab3501", "quantity": 2, "grossCents": 850, "note": "Ben cotta",
+      "modifiers": [{ "productId": "665f1c2e9b1d4a0012ab3511", "type": "add", "quantity": 1, "grossCents": 50 }] }
+  ],
+  "shippingCents": 300, "discountCents": 0, "totalCents": 2100,
+  "payments": [{ "id": "pay-1", "method": "electronic", "amountCents": 2100, "paidAt": "2026-12-14T18:29:00.000Z" }]
+}
+```
+
+**Discriminante.** Il server calcola `type`, presente in ogni risposta e nei filtri:
+
+| `tableId` | `deliveryType` | `type` | Regole |
+|---|---|---|---|
+| presente | assente (altrimenti `422`) | `table` | il tavolo esiste nel locale; niente `deliveryDate`, indirizzo né spedizione; `seats` facoltativo |
+| assente | `delivery` | `delivery` | `customer.name`, `telephone` e `address` obbligatori |
+| assente | `pickup` | `pickup` | `customer.name` e `telephone` obbligatori |
+| assente | assente | — | `422` `deliveryType` / `required` |
+
+`deliveryDate` assente = il prima possibile. Gli ordini storici senza `deliveryType` continuano a leggersi come oggi (né tavolo né tipo noto: `type: null`).
+
+**Importi:** centesimi IVA inclusa; `grossCents` è **unitario**; i modificatori valgono per ogni unità della riga: `totale = Σ quantità × (grossCents + Σ modificatori add) + spedizione − sconto`. I modificatori `remove` e `info` non cambiano il totale e hanno `grossCents: 0`. `totalCents` deve coincidere (`422` `totalCents` / `incorrect`) e la somma dei pagamenti non lo supera. Nel documento del legacy si scrivono in unità decimali e con i tipi `p`, `m`, `i`.
+
+**Controlli alla creazione:** punto vendita nel perimetro della chiave, attivo e con licenza valida; servizio attivo nelle impostazioni (consegna, asporto o self-ordering); prodotti e modificatori esistenti, attivi, abilitati a `floodOrders`, disponibili in quel locale e ammessi sul prodotto; orari e minimo d'ordine per consegna e asporto. Prezzo diverso dal listino applicabile: l'ordine **si accetta** con `priceMismatch: true`, visibile a integratore e negozio.
+
+**Quando il locale non può ricevere** (`409 CONFLICT` sul campo `placeId`):
+- `notAccepting`: servizio spento, nessuna chiave di negozio attiva, oppure server che non ha **mai** confermato una posizione degli eventi (versione che non li supporta). Evita che un ordine finisca dove nessuno lo legge;
+- `placeOffline`: negozio non in linea da oltre 5 minuti, solo per gli ordini al tavolo e per quelli da preparare entro 60 minuti; gli altri si accettano.
+
+**Stati.** `delivered` (booleano) dice se il server del locale ha salvato l'ordine (`eventSeq` ≤ posizione confermata) ed è distinto da `status`:
+
+| Da | A | Chi |
+|---|---|---|
+| `pending` | `accepted`, `rejected` (con motivo) | negozio |
+| `accepted` | `preparing`, `ready`, `completed` | negozio |
+| `preparing` | `ready`, `completed` | negozio |
+| `ready` | `outForDelivery` (solo `delivery`), `completed` | negozio |
+| `outForDelivery` | `completed` | negozio |
+| `pending`, `accepted` | `canceled` | integratore |
+| ogni stato non finale | `canceled` | negozio |
+
+- `rejected`, `completed` e `canceled` sono finali. Il passaggio è un'unica scrittura condizionata allo stato di partenza: se annullo e accettazione si incrociano ne vince uno, l'altro riceve `409`.
+- L'accettazione automatica è un'impostazione **locale** del server Dart, che manda subito `accepted`: il cloud non decide per il negozio.
+- Dopo 2 minuti in `pending` (dall'orario utile, per gli ordini programmati oltre 60 minuti) la risposta ha `overdue: true` e il backoffice lo evidenzia. Nessun rifiuto automatico.
+- Alla creazione: `201`, `Location`, ordine con `status: "pending"`. La documentazione deve dire chiaramente che `201` **non** significa accettato dal locale.
+
+**Ripetizioni:** stessa `Idempotency-Key` ⇒ stessa risposta. Chiave diversa e `reference` già usata per quel locale ⇒ `409` `reference` / `taken`; si ritrova l'ordine con `GET /orders?reference=…`.
+
+### 9-duovicies.8 API pubblica: prenotazioni dei tavoli
+Permessi nuovi `tableReservations:read` e `tableReservations:write` delle API key, distinti dal permesso omonimo del backoffice; stessa regola di visibilità degli ordini. Funzione `rooms` obbligatoria.
+
+| Endpoint | Uso |
+|---|---|
+| `GET /public/v1/places/{placeId}/reservation-settings` (`places:read`) | attive o sospese oggi, fasce orarie, passo, durata predefinita, fuso |
+| `POST /public/v1/table-reservations` | crea; `Idempotency-Key` obbligatoria |
+| `GET /public/v1/table-reservations/{reservationId}`, `GET /public/v1/table-reservations?placeId&status&from&to&reference&updatedSince&limit&cursor` | dettaglio con `ETag`, elenco |
+| `PATCH /public/v1/table-reservations/{reservationId}` | cambia data, durata, coperti, contatto, note; `If-Match` obbligatorio |
+| `POST /public/v1/table-reservations/{reservationId}/cancellation` | annulla; ripeterlo è sicuro |
+
+```json
+{
+  "placeId": "665f1c2e9b1d4a0012ab3421", "reference": "RES-881",
+  "dateFrom": "2026-12-20T19:30:00.000Z", "durationMinutes": 90, "seats": 4,
+  "contact": { "name": "Mario", "surname": "Rossi", "telephone": "+39 333 1234567", "email": "mario@example.com" },
+  "notes": "Passeggino", "preferences": ["Vicino alla finestra"]
+}
+```
+- `dateFrom` è nel futuro, in una fascia del locale e allineata al passo; `durationMinutes` assente = quella del locale. Sospese, spente o negozio senza eventi: `409` come per gli ordini; **un negozio non in linea accetta** la prenotazione, che riceverà al ritorno.
+- **Nasce sempre `unconfirmed`:** decide il negozio. L'integratore non sceglie il tavolo.
+- Stati esposti: quelli già esistenti, con `deleted` restituito come `canceled`. Dopo `arrived`, `ended`, `rejected`, `canceled` o `notArrived` l'integratore non modifica né annulla (`409`).
+- Una modifica di data, durata o coperti riporta a `unconfirmed` e genera `tableReservation.updated`.
+- **Limite dichiarato:** il cloud controlla fasce e orari, **non la disponibilità dei tavoli**, che conosce solo il server del locale. Nessuna e-mail al cliente: la manda l'integratore.
+
+### 9-duovicies.9 API del negozio: integrazioni alle route esistenti
+- **`PUT /v1/store-context/integration-orders/{orderId}/status`** `{ "status": "accepted", "reason"?, "eta"? }` → `204`. Idempotente (stesso stato ⇒ `204` senza scrivere); passaggio non ammesso ⇒ `409` `status` / `invalidTransition`; già annullato ⇒ `409` `status` / `canceled`, e il negozio ferma la preparazione. Solo per ordini `origin: 'public'`; `PUT …/receipt` resta per quelli dei provider e su un ordine pubblico è `409`.
+- **`GET …/integration-orders`**: filtri nuovi `origin=public` e `open=true`; la rappresentazione aggiunge `origin`, `type`, `status`, `seats`, indirizzo strutturato, note di riga, spedizione, `totalCents`, `priceMismatch`.
+- **`PUT …/integration-orders/{orderId}`** su un ordine pubblico: `409` (il negozio cambia lo stato, non il contenuto ordinato dal cliente).
+- **`PUT /v1/store-context/table-reservations/{timestampId}`**: due campi facoltativi nuovi.
+  - `cloudId`: al primo salvataggio di una prenotazione arrivata dal cloud associa il `timestampId` del negozio al documento esistente **invece di crearne un doppione**. Ripetibile; `409` se il documento è già associato a un altro `timestampId`; `404` se non è di quel negozio.
+  - `version`: obbligatorio per le prenotazioni pubbliche. Se l'integratore l'ha cambiata nel frattempo ⇒ `409` `version` / `stale`: si rileggono gli eventi e si riprova. Evita che il negozio riscriva dati vecchi.
+- Le scritture fatte dal negozio **non** generano eventi verso lo stesso negozio; aggiornano `updatedAt`, letto dall'integratore con `updatedSince`.
+
+### 9-duovicies.10 Sicurezza, limiti, backoffice e documentazione
+- **Isolamento:** gruppo, punto vendita e chiave sempre dall'autenticazione; `404` identico per inesistente e fuori perimetro. Ogni testo validato per allowlist e lunghezza, senza caratteri di controllo (finisce su schermi e stampanti). Nei log e nel registro attività solo id, mai clienti, note o `reference`.
+- **Limiti:** creazioni e annulli di ordini 120 al minuto per chiave, prenotazioni 60 al minuto per chiave, più 60 creazioni al minuto per punto vendita sommando tutte le chiavi (protegge il locale da una chiave rubata). Il PSA alza i limiti generali della chiave per i canali con traffico alto.
+- **App e widget nel browser:** la chiave pubblica non va mai nel browser; chiama il server dell'integratore. I widget Flood richiedono una superficie propria, fuori da questo passo.
+- **Backoffice:** permessi nuovi nella scheda "API pubbliche"; origine, stato, consegna e ritardo in "Ordini delle integrazioni" e "Prenotazioni tavoli"; stato in linea del server nel punto vendita; ricerca, manuale e info rapide (`GEMINI.md` §17).
+- **`doc/Public-API.md`:** "Ordini" e "Prenotazioni dei tavoli" con guida per iniziare, un esempio completo per tavolo, consegna e asporto, tabella degli stati, errori con la reazione attesa, uso di `updatedSince` (un'interrogazione ogni 15–30 s per chiave, non per ordine). Mai stream, eventi, nomi di collection o `/v1`.
+- **`doc/Store-API.md`:** capitolo "Ricevere ordini e prenotazioni in tempo reale" con stream, eventi, posizione, regole obbligatorie, riallineamento, schema di codice Dart (`HttpClient` di `dart:io`, nessun pacchetto) ed elenco di prove di accettazione; aggiornamento di §4.16 e §4.17, che oggi dichiarano "nessun WebSocket, si interroga".
+- Si aggiornano nello stesso passo anche `doc/API.md`, `doc/Data-Model.md`, `doc/Technical-Guide.md`; con l'autorizzazione dell'utente `doc/Architecture.md`, `doc/Security-Model.md`, `doc/API-Guidelines.md` (SSE) e `doc/Cloud-Setup.md` (repliche, `PodDisruptionBudget`). I documenti pubblicati descrivono **solo ciò che è realizzato**: fino ad allora il contratto è questa sezione.
+
+**Fuori dal passo:** provider esterni, pagamenti online, e-mail, widget, webhook verso gli integratori (fase successiva: firmati, con coda e ripetizioni). **Da ricordare:** gli ordini e le prenotazioni scritti da `ms-integration-service` **non generano eventi**; un negozio con provider attivi li riceverà in tempo reale solo dopo la migrazione dei provider. Per gli ordini può interrogare `received=false`; per le prenotazioni questo filtro oggi non c'è.
+
+### 9-duovicies.11 Confermato dall'utente il 2026-12-14
+1. Negozio non in linea: rifiuto dopo 5 minuti per tavolo e ordini entro 60 minuti (§9-duovicies.7).
+2. Prezzo diverso dal listino: l'ordine si accetta e si segnala.
+3. Ordine senza risposta: segnalazione dopo 2 minuti, nessun rifiuto automatico; accettazione automatica decisa dal server locale.
+4. Conservazione: eventi 14 giorni; ordini conclusi senza scadenza, come oggi.
+
+### 9-duovicies.12 Task
+Ogni task: test al 100% e documentazione del proprio ambito; revisione del `security_expert` su OP1–OP4.
+- [x] **OP0** Conferma dei punti del §9-duovicies.11. *Confermati dall'utente il 2026-12-14.*
+- [x] **OP1** Registro degli eventi: `store_events`, `store_event_counters`, `storeChannels`, indici e guardie, `GET …/events`, `GET` e `PUT …/events/position`. Prove: 50 scritture concorrenti sullo stesso negozio ⇒ `seq` contigui e unici; transazione annullata ⇒ nessun buco; eventi scaduti. *Realizzato e confermato dall'utente il 2026-12-14: modulo `backend/src/modules/store-events/`, revisione del `security_expert` senza rilievi bloccanti e correzioni applicate.* Ripristino di un backup: procedura obbligatoria in `doc/Technical-Guide.md` §11.54-quaterdecies.
+- [ ] **OP2** Stream SSE e coordinamento tra pod, arresto ordinato. Prove con **più istanze reali dell'app sullo stesso MongoDB**: scrittura sul pod A e avviso dal pod B; due connessioni dello stesso negozio ⇒ resta la più nuova; istanza uccisa senza chiusura ⇒ riconnessione altrove senza eventi persi; change stream interrotto; revoca della chiave; `SIGTERM` con stream aperti; client fermo che non legge.
+- [ ] **OP3** Ordini pubblici: `ordering`, filtro `onlineOrders`, creazione, lettura, annullo; `PUT …/status` e §4.16 lato negozio. Prove: i tre `type`, annullo e accettazione concorrenti, doppio invio con e senza la stessa `Idempotency-Key`, isolamento tra chiavi, pulizia del legacy simulata.
+- [ ] **OP4** Prenotazioni pubbliche: `reservation-settings`, creazione, modifica, annullo, lettura; `cloudId` e `version` lato negozio. Prove: nessun doppione all'associazione, modifica concorrente tra integratore e negozio.
+- [ ] **OP5** Backoffice, ricerca globale, manuale e info rapide.
+- [ ] **OP6** Client Dart di riferimento per le prove (non prodotto): consumatore che segue le dieci regole, usato per la prova completa con pod uccisi a caso durante 1 000 ordini ⇒ 1 000 effetti, zero persi e zero doppi.
+- [ ] **OP7** Produzione: almeno 2 repliche, `PodDisruptionBudget`, prova di carico con 10 pod e il numero reale di negozi, metriche (connessioni per pod, ritardo evento→conferma, riaperture del change stream).
+
 ## 10. Aree successive (da dettagliare)
 Ogni area parte con l'analisi del `legacy_analyst` (skill `legacy-module-analysis`) e si dettaglia in task prima di iniziare. Il server di punto vendita è un'applicazione separata, fuori da questo progetto (D-22), e usa le API del backoffice (D-23).
 > Stato verificato il 2026-11-25 sul codice (`backend/src/modules`, `backoffice/src/app/features`) e sui passi chiusi: per ogni area si indica cosa è già realizzato e cosa resta.
@@ -1819,7 +2082,7 @@ Ogni area parte con l'analisi del `legacy_analyst` (skill `legacy-module-analysi
 - **Calendario e appuntamenti:** *realizzati* turni e servizi dell'utente nel suo modello e la lettura compatta dei servizi del gruppo (4U). **Resta:** calendario, algoritmo degli slot, appuntamenti.
 - **Media e file:** *realizzati* upload sicuro delle immagini con ridimensionamento e storage GCS (6B), avatar. **Resta:** eventuali altri tipi di file (documenti, allegati) quando un'area li richiederà.
 - **Statistiche e report:** *realizzati* registro delle attività con allerte, cestino unico, diagnostica dei dispositivi. **Resta:** statistiche e report delle vendite (aggregazioni, export, esecuzione su replica analitica), che dipendono da Vendite e cassa.
-- **Integrazioni:** *pianificato* il modulo separato dal core con Dojo, Satispay, TSH, geocoding e Cerved (passo IN, §9-octies). *Realizzati* ricerca Cerved per P.IVA (8.1.5), storage GCS, impostazione delle credenziali dei 16 provider del punto vendita (solo impostabili, 7F). **Resta:** le chiamate vere ai provider — pagamenti (Satispay, Dojo, Flood Pay, MultiSafepay), canali (Yellgo, LeggiMenu, Plateform, Cooperto, Qodeup; EasyAppear eliminato, D-38), Reserve with Google, gestionali alberghieri, invio e-mail (TurboSMTP), webhook in ingresso (`doc/Security-Model.md` §11).
+- **Integrazioni:** *pianificato* il modulo separato dal core con Dojo, Satispay, TSH, geocoding e Cerved (passo IN, §9-octies). *Realizzati* ricerca Cerved per P.IVA (8.1.5), storage GCS, impostazione delle credenziali dei 16 provider del punto vendita (solo impostabili, 7F). **Resta:** le chiamate vere ai provider — pagamenti (Satispay, Dojo, Flood Pay, MultiSafepay), canali (Yellgo, LeggiMenu, Plateform, Cooperto, Qodeup; EasyAppear eliminato, D-38), Reserve with Google, gestionali alberghieri, invio e-mail (TurboSMTP), webhook in ingresso (`doc/Security-Model.md` §11). *Pianificata* prima di questi la ricezione di ordini e prenotazioni dalle API pubbliche di Flood (passo OP, §9-duovicies): i canali diventeranno adattatori sopra lo stesso servizio.
 - **Piattaforma:** *realizzati* stati e province (9-ter/1), attivazioni e canoni con listino e fatture ai rivenditori (9-quater), release (pagina statica, decisione del 2026-11-16), onboarding di un nuovo cliente (area 8), API pubbliche (area 9). **Resta:** fLite (linea prodotto con propri account), app pubbliche (prenotazioni, Flood Pay), job periodici del legacy (pulizia di log, file temporanei e contatti).
 - **Ricerca globale dei dati** (seconda fonte della casella del passo RG, §9-quattuordecies): passo RD (§9-septdecies), decisioni prese il 2026-12-04.
   - Endpoint `/v1` sul database del gruppo, con il gruppo ricavato dall'autenticazione.

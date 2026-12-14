@@ -3703,6 +3703,20 @@ Tre route `auth: { kind: 'store', group: true }` della sola superficie `/v1` (ma
 
 **Errori.** `401`; `403 STORE_DISABLED` e `403 FORBIDDEN` (un utente); `409` `tableReservationConflict`; `413` (corpo oltre 64 KB); `415`; `422`; `429`; `503`. Nessuna route del negozio restituisce `404`.
 
+## Eventi del punto vendita (`/v1/store-context/events`, passo OP1)
+
+Registro numerato degli eventi (ordini e prenotazioni delle API pubbliche) che il server di punto vendita legge con la chiave di negozio. Tre route `auth: { kind: 'store', group: true }` della sola superficie `/v1` (un utente: `403 FORBIDDEN`); gruppo e punto vendita **sempre dalla chiave**. Modulo `backend/src/modules/store-events/`; contratto per chi sviluppa il negozio, con le regole del client, in `doc/Store-API.md` §4.18. **Oggi nessuna funzione produce eventi** (passi OP3 e OP4).
+
+| Metodo e percorso | Parametri o corpo | Risposta |
+|---|---|---|
+| `GET /v1/store-context/events` | `after` obbligatorio (intero da 0), `limit` 1–50 (predefinito 50) | `200`, `data` `[{ seq, type, occurredAt, resource: { kind, id }, current }]` in ordine di `seq`, `page` `{ limit, next }` (`next`: il `seq` da passare come `after`, o `null`), `no-store` |
+| `GET /v1/store-context/events/position` | — | `200`, `data` `{ last, acknowledged }` (`acknowledged` `null` se mai confermato), `no-store` |
+| `PUT /v1/store-context/events/position` | `{ "acknowledged": intero da 0 }`, al più 1 KB | `204` |
+
+`current` è la risorsa al momento della lettura, nella rappresentazione delle route del negozio (ordine: "Ordini delle integrazioni"; prenotazione: "Prenotazioni dei tavoli"), `null` se non esiste più o non è del punto vendita della chiave.
+
+**Errori.** `401`; `403 STORE_DISABLED` e `403 FORBIDDEN` (un utente); `409 CONFLICT` `after` / `eventsExpired` (eventi scaduti dopo 14 giorni, o cursore oltre l'ultimo evento); `413`; `415`; `422` (parametri o corpo non validi o non previsti; `acknowledged` / `maximum` se supera l'ultimo evento); `429` (solo il limite generale del negozio); `503`.
+
 ## Statistiche (`/v1`, passo ST4)
 
 Le statistiche sono calcolate dal servizio interno `stats-service` (sola lettura sul nodo analytics); il backend autentica, applica permesso e perimetro e inoltra. Route `user` della sola superficie `/v1` (DPoP come ogni route utente), **non aperte** alla chiave di negozio (`403`) né alle API pubbliche. Permesso `stats:read` (flag `stats.r` della matrice), nel tetto di PSA, D, SA, CA e PA. Risposte `Cache-Control: no-store`.

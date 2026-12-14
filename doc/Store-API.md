@@ -1300,6 +1300,61 @@ Authorization: Bearer fc_sk_…
 - `401` e `403 STORE_DISABLED` come ogni chiamata del negozio (§5); un utente del backoffice che le chiama ha `403 FORBIDDEN`.
 - Il cloud non conserva traccia di una scrittura se non la prenotazione: nessun evento, nessuna lapide.
 
+### 4.18 Eventi del punto vendita — `/v1/store-context/events`
+
+Il cloud tiene per ogni punto vendita un **registro numerato** di ciò che il negozio deve sapere: ordini e prenotazioni in arrivo dalle API pubbliche di Flood, e i loro annulli. Il negozio legge da dove era rimasto, salva, e conferma.
+
+> **Stato:** il registro e queste chiamate sono attivi, ma **oggi nessuna funzione produce ancora eventi** (ordini e prenotazioni pubbliche arrivano con i prossimi passi), quindi l'elenco è vuoto. Anche l'avviso in tempo reale (stream) non c'è ancora: si interroga ogni 60 secondi. Gli ordini e le prenotazioni dei **provider** non generano eventi: per quelli restano §4.16 e §4.17.
+
+| Chiamata | Corpo o query | Risposta |
+|---|---|---|
+| `GET /v1/store-context/events?after=…&limit=…` | `after` **obbligatorio**, intero da 0: l'ultimo `seq` già salvato; `limit` 1–**50** (predefinito 50) | `200`, `data` eventi in ordine di `seq`, `page` `{ limit, next }` |
+| `GET /v1/store-context/events/position` | — | `200`, `data` `{ last, acknowledged }` |
+| `PUT /v1/store-context/events/position` | `{ "acknowledged": intero da 0 }`, al più 1 KB | `204` |
+
+```
+GET /v1/store-context/events?after=1041
+Authorization: Bearer fc_sk_…
+```
+```
+200 OK
+Cache-Control: no-store
+
+{ "data": [ {
+    "seq": 1042, "type": "order.created", "occurredAt": "2026-12-14T18:30:00.000Z",
+    "resource": { "kind": "order", "id": "6571a4f3c2b8e90012ab34cd" },
+    "current": { "…": "l'ordine, come in §4.16" } } ],
+  "page": { "limit": 50, "next": null } }
+```
+
+- `seq` parte da 1 e cresce **senza buchi** per ogni punto vendita.
+- `type`: `order.created`, `order.canceled`, `tableReservation.created`, `tableReservation.updated`, `tableReservation.canceled`. **Un tipo sconosciuto si ignora**, facendo comunque avanzare il cursore: ne nasceranno altri.
+- `resource.kind`: `order` o `tableReservation`.
+- `current`: la risorsa **com'è al momento della lettura** (un ordine come in §4.16, una prenotazione come in §4.17), non com'era quando l'evento è nato. Un `order.created` letto tardi può quindi mostrare un ordine già annullato. `null` se non esiste più o non è di questo punto vendita.
+- `page.next`: il `seq` (testo) da passare come `after` per continuare; `null` se non c'è altro.
+- Gli eventi si conservano **14 giorni**.
+
+**Posizione.** `last` è l'ultimo `seq` del punto vendita (`0` se non ce ne sono); `acknowledged` l'ultimo confermato dal negozio, `null` se non ha mai confermato. Confermare significa "ho **salvato** tutto fino a qui", non "ho accettato". Un valore minore di quello già confermato non cambia nulla (`204`); uno maggiore di `last` è `422` (`acknowledged` / `maximum`).
+
+#### Regole per il server di negozio
+1. Un solo processo legge gli eventi, una lettura alla volta.
+2. In **un'unica transazione locale** si applica l'evento alla risorsa `resource.id` e si salva `seq` come cursore. Un `seq` minore o uguale al cursore si scarta: lo stesso evento può arrivare più di una volta.
+3. Stampe, suoni e avvisi partono da una coda locale con chiave `resource.id` + azione, scritta nella stessa transazione: così una rilettura non stampa due volte.
+4. Si decide in base a `current`, non al tipo: un ordine già annullato non si stampa.
+5. Dopo il salvataggio si conferma la posizione. Se la conferma fallisce si ripete, senza fermare il lavoro.
+6. Si legge all'avvio e ogni 60 secondi. Dopo un errore di rete o un `5xx` si riprova con attesa crescente.
+
+#### Primo avvio, dati locali persi, eventi scaduti
+`409 CONFLICT` con `details: [{ "field": "after", "issue": "eventsExpired" }]` dice che dal cursore non si può più continuare: gli eventi sono scaduti, oppure il cursore è più avanti di `last`. La procedura è la stessa del primo avvio:
+1. leggere `position` e ricordare `last`, **prima** dei dati;
+2. rileggere gli ordini (§4.16) e le prenotazioni (§4.17);
+3. salvare `last` come cursore locale;
+4. confermare la posizione con quel valore, **anche se è `0`**;
+5. leggere gli eventi successivi.
+
+#### Risposte specifiche
+`409` `eventsExpired` (sopra); `413` corpo oltre 1 KB; `415` corpo non JSON; `422` `after` mancante o non valido, `limit` fuori intervallo, parametro o campo non previsto, conferma oltre `last`; `401`, `403 STORE_DISABLED` e `429` come in §5. Nessun limite proprio: contano nelle 600 richieste al minuto. Queste chiamate non richiedono `X-Operator-Id`.
+
 ## 5. Stati ed errori di ogni chiamata autenticata
 
 | Stato | `code` | Quando | Cosa fa il server di negozio |
@@ -1324,9 +1379,9 @@ Un punto vendita ripristinato dal cestino **non riottiene** la vecchia chiave: s
 
 ## 6. In arrivo
 
-Chiamate non ancora aperte al server di negozio, previste con i prossimi passi (oggi rispondono `403 FORBIDDEN`):
+Chiamate non ancora disponibili al server di negozio, previste con i prossimi passi:
 
-- (nessuna chiamata prevista per ora).
+- **ordini e prenotazioni in tempo reale** (specifica nel piano, `doc/Tasks.md` §9-duovicies, **non ancora realizzata**: i percorsi nuovi non esistono ancora): `GET /v1/store-context/events/stream` (avviso SSE; gli eventi numerati e la posizione sono già attivi, §4.18), `PUT /v1/store-context/integration-orders/{orderId}/status` (esito dell'ordine) e i campi `cloudId` e `version` nella scrittura di una prenotazione.
 
 ### Non disponibile al server di negozio
 
@@ -1367,3 +1422,4 @@ Queste operazioni **non** sono e non saranno aperte alla chiave di negozio: risp
 | 2026-12-09 | Prenotazioni dei tavoli (§4.17), passo PT2: `PUT`, `GET` e `DELETE` di `/v1/store-context/table-reservations`: prenotazione identificata da punto vendita della chiave e `timestampId` (adozione di quella del vecchio sistema con lo stesso `timestampId`, duplicati eliminati), corpo ad allowlist (`provider` e `reference` rifiutati), `201`/`200`/`204`, ripristino a pagine di 100 per `id`, limite proprio di 120 scritture al minuto, `409` `tableReservationConflict`. Limiti dichiarati: solo dati, nessuna e-mail, nessuna notifica, nessun provider, nessun websocket, nessuna regola dei 3 giorni, nessun tetto. |
 | 2026-12-11 | Configurazione del punto vendita (§4.5): tre impostazioni nuove, nella stessa rappresentazione del backoffice: `payments.paymentDiscountAuto`, `payments.paymentTypes[].specificPayment` e `printing.ordering.notesFontSize`. |
 | 2026-12-11 | Configurazione del gruppo (§4.3): `integrations` non contiene più `easyappear` (integrazione eliminata dal prodotto); restano sei voci (`yellgo`, `leggimenu`, `plateform`, `cooperto`, `qodeup`, `statmanager`). La configurazione del punto vendita (§4.5) non ha più `easyappear`. |
+| 2026-12-14 | Eventi del punto vendita (§4.18), passo OP1: `GET /v1/store-context/events`, `GET` e `PUT /v1/store-context/events/position`. Registro numerato senza buchi, conservato 14 giorni; per ora nessuna funzione produce eventi e non c'è lo stream. |

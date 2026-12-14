@@ -40,6 +40,8 @@ export interface StoreTableReservationsRepository {
   save(caller: ScopeHolder, access: GroupAccess, placeId: ObjectId, key: string, target: ObjectId | null, changes: ReservationChanges): Promise<void>;
   /** The reservation of a point of sale with a key, read with the projection of the reading; `null` when there is none. */
   findByKey(caller: ScopeHolder, access: GroupAccess, placeId: ObjectId, key: string): Promise<Document | null>;
+  /** The reservations of a point of sale with the given `_id`s (none for an id of another point of sale or that does not exist), read with the projection of the reading in one query. @throws {Error} When the list is empty. */
+  findByIds(caller: ScopeHolder, access: GroupAccess, placeId: ObjectId, ids: readonly ObjectId[]): Promise<Document[]>;
   /** A page of the reservations of a point of sale in the order of their `_id`, after `after`, in a period, read with the projection of the reading: at most `limit` documents. */
   list(caller: ScopeHolder, access: GroupAccess, placeId: ObjectId, after: ObjectId | null, period: ReservationPeriod, limit: number): Promise<Document[]>;
   /** Deletes every reservation of a point of sale with a `timestampId`, written by this backend or by the legacy; returns how many. */
@@ -101,6 +103,13 @@ export function createStoreTableReservationsRepository(databases: Databases): St
 
     findByKey: (caller, access, placeId, key) =>
       bounded(() => collection(caller, access).findOne({ $and: [placeCondition(placeId), { 'floodCloud.key': key }] }, { projection: { ...RESERVATION_PROJECTION }, maxTimeMS: LIST_MAX_TIME_MS })),
+
+    findByIds: (caller, access, placeId, ids) => {
+      if (ids.length === 0) {
+        throw new Error('The read of table reservations by id needs their ids');
+      }
+      return bounded(() => collection(caller, access).find({ $and: [placeCondition(placeId), { _id: { $in: [...ids] } }] }, { projection: { ...RESERVATION_PROJECTION }, limit: ids.length, maxTimeMS: LIST_MAX_TIME_MS }).toArray());
+    },
 
     list: (caller, access, placeId, after, period, limit) =>
       bounded(() =>

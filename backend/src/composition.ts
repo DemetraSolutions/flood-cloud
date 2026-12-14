@@ -258,6 +258,9 @@ import { createIntegrationOrdersController } from './modules/integration-orders/
 import { createIntegrationOrdersRepository } from './modules/integration-orders/integration-orders.repository.ts';
 import { createIntegrationOrdersRoutes } from './modules/integration-orders/integration-orders.routes.ts';
 import { createIntegrationOrdersService } from './modules/integration-orders/integration-orders.service.ts';
+import { createStoreEventsController } from './modules/store-events/store-events.controller.ts';
+import { createStoreEventsRoutes } from './modules/store-events/store-events.routes.ts';
+import { createStoreEventsService } from './modules/store-events/store-events.service.ts';
 import { createStoreIntegrationOrdersController } from './modules/store-integration-orders/store-integration-orders.controller.ts';
 import { createIntegrationOrdersIndexGuard } from './modules/store-integration-orders/store-integration-orders.indexes.ts';
 import { createStoreIntegrationOrdersRoutes } from './modules/store-integration-orders/store-integration-orders.routes.ts';
@@ -1136,6 +1139,8 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
       ...createStoreIntegrationOrdersRoutes(createStoreIntegrationOrdersController(createStoreIntegrationOrdersService({ databases, indexes: tracked(createIntegrationOrdersIndexGuard(databases, logger, now)), now })), rules.storeIntegrationOrdersWritePerStore),
       // The table reservations of the server of a point of sale (step PT2): write, read and delete by `timestampId`; no operator, no feature, a write budget of its own.
       ...createStoreTableReservationsRoutes(createStoreTableReservationsController(createStoreTableReservationsService({ databases, indexes: tableReservationsIndexes, now })), rules.storeTableReservationsWritePerStore),
+      // The registry of events of the server of a point of sale (step OP1): read the numbered events with the current state of their resources, and read and confirm the position; no budget of its own.
+      ...createStoreEventsRoutes(createStoreEventsController(createStoreEventsService({ databases, logger, now }))),
       ...createTobaccosRoutes(tobaccos, rules, idempotency),
       ...createCatalogXlsxRoutes(catalogXlsx, idempotency),
       ...createWorkbookRoutes({ exportSegment: CONTACTS_EXPORT_SEGMENT, importSegment: CONTACTS_IMPORT_SEGMENT, bucket: 'contacts', read: 'contacts:export', write: 'contacts:import', exportsPerHour: 5 }, contactsXlsx, idempotency),

@@ -99,6 +99,7 @@ async function seedGroup(n: number, options: SeedOptions = {}): Promise<void> {
   ]);
   await common().collection('storeKeys').insertOne({ groupId: G(n), placeId: fixtureId('place', 2 * n), keyHash: `s-${n}` });
   await common().collection('storeActivationCodes').insertOne({ groupId: G(n), placeId: fixtureId('place', 2 * n - 1), codeHash: `c-${n}` });
+  await common().collection('storeChannels').insertOne({ _id: fixtureId('place', 2 * n), groupId: G(n), lastSeq: 3, ackedSeq: 2 });
   await common().collection('reserve_with_google').insertOne({ groupId: G(n), placeId: fixtureId('place', 2 * n), name: 'rwg' });
   await common().collection('activityEvents').insertOne({ at: NOW, action: 'user.created', groupId: G(n), category: 'data' });
   await common().collection('settings').insertMany([
@@ -133,6 +134,7 @@ async function remaining(n: number): Promise<Record<string, number>> {
     apiUsage: await byGroup('apiUsage'),
     storeKeys: await byGroup('storeKeys'),
     codes: await byGroup('storeActivationCodes'),
+    channels: await byGroup('storeChannels'),
     rwg: await byGroup('reserve_with_google'),
     jobs: await common().collection('settings').countDocuments({ key: { $regex: `^GROUP_JOB:[^:]+:${G(n).toHexString()}:` } }),
     dependants: await dependants(n),
@@ -140,8 +142,8 @@ async function remaining(n: number): Promise<Record<string, number>> {
   };
 }
 
-const FULL = { group: 1, users: 2, kept: 2, companies: 2, places: 2, apiKeys: 2, apiUsage: 3, storeKeys: 1, codes: 1, rwg: 1, jobs: 2, dependants: 10, database: 1 };
-const PURGED = { group: 0, users: 0, kept: 2, companies: 0, places: 0, apiKeys: 0, apiUsage: 0, storeKeys: 0, codes: 0, rwg: 0, jobs: 0, dependants: 0, database: 0 };
+const FULL = { group: 1, users: 2, kept: 2, companies: 2, places: 2, apiKeys: 2, apiUsage: 3, storeKeys: 1, codes: 1, channels: 1, rwg: 1, jobs: 2, dependants: 10, database: 1 };
+const PURGED = { group: 0, users: 0, kept: 2, companies: 0, places: 0, apiKeys: 0, apiUsage: 0, storeKeys: 0, codes: 0, channels: 0, rwg: 0, jobs: 0, dependants: 0, database: 0 };
 
 /** Every document of every database of the test prefix, to prove a run wrote nothing. */
 /** The settings without the pointers of the background jobs of some groups: the only rows of the settings a purge deletes. */
@@ -268,7 +270,7 @@ describe('purge-trashed-groups: selection', () => {
         assert.deepEqual(after[key], withoutJobsOf(before[key], [G(1)]), key);
         continue;
       }
-      if (/\.(users|companies|places|apiKeys|apiUsage|storeKeys|storeActivationCodes|reserve_with_google|sessions|mcpTokens|mcpOAuthGrants|userCredentials|idempotencyKeys)$/.test(key)) {
+      if (/\.(users|companies|places|apiKeys|apiUsage|storeKeys|storeActivationCodes|storeChannels|reserve_with_google|sessions|mcpTokens|mcpOAuthGrants|userCredentials|idempotencyKeys)$/.test(key)) {
         continue;
       }
       assert.deepEqual(after[key], before[key], key);
@@ -354,7 +356,7 @@ describe('purge-trashed-groups --apply: what is deleted and what is not', () => 
 
     // Everything else is byte for byte what it was: the other group, the kept collections, the stranger databases, the queue.
     const after = await snapshot();
-    const untouched = ['groups', 'users', 'companies', 'places', 'apiKeys', 'apiUsage', 'storeKeys', 'storeActivationCodes', 'reserve_with_google', 'sessions', 'mcpTokens', 'mcpOAuthGrants', 'userCredentials', 'idempotencyKeys', 'activityEvents'];
+    const untouched = ['groups', 'users', 'companies', 'places', 'apiKeys', 'apiUsage', 'storeKeys', 'storeActivationCodes', 'storeChannels', 'reserve_with_google', 'sessions', 'mcpTokens', 'mcpOAuthGrants', 'userCredentials', 'idempotencyKeys', 'activityEvents'];
     for (const key of Object.keys(before)) {
       const collection = key.slice(key.lastIndexOf('.') + 1);
       if (key.startsWith(`${ctx.prefix}development_common.`) && untouched.includes(collection)) {
@@ -371,7 +373,7 @@ describe('purge-trashed-groups --apply: what is deleted and what is not', () => 
       assert.deepEqual(after[key], before[key], key);
     }
     // Of the group collections that were touched, only the documents of the purged groups are missing.
-    for (const collection of ['groups', 'users', 'companies', 'places', 'apiKeys', 'apiUsage', 'storeKeys', 'storeActivationCodes', 'reserve_with_google', 'sessions', 'userCredentials', 'idempotencyKeys']) {
+    for (const collection of ['groups', 'users', 'companies', 'places', 'apiKeys', 'apiUsage', 'storeKeys', 'storeActivationCodes', 'storeChannels', 'reserve_with_google', 'sessions', 'userCredentials', 'idempotencyKeys']) {
       const key = `${ctx.prefix}development_common.${collection}`;
       const gone = (before[key] ?? []).filter((document) => !(after[key] ?? []).some((candidate) => String(candidate._id) === String(document._id)));
       for (const document of gone) {

@@ -176,6 +176,7 @@ describe('the service of the table reservations of a store, with the transaction
     deleteDuplicates: async () => 0,
     dropMalformedObjects: async () => undefined,
     save: async () => undefined,
+    findByIds: async () => [],
     findByKey: async () => saved(),
     list: async () => [],
     remove: async () => 0,

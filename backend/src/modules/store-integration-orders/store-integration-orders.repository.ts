@@ -21,6 +21,8 @@ export interface OrderWrite {
 export interface StoreIntegrationOrdersRepository {
   /** The order of a point of sale an id stands for: the one with its key, else (for 24 hexadecimal characters) a provider's order with that `_id` and no key of ours; `null` when none. Read with the projection of the store. */
   findOne(caller: ScopeHolder, access: GroupAccess, placeId: ObjectId, orderId: string): Promise<Document | null>;
+  /** The orders of a point of sale with the given `_id`s (at most one per id, none for an id of another point of sale or that does not exist), read with the projection of the store in one query. @throws {Error} When the list is empty. */
+  findByIds(caller: ScopeHolder, access: GroupAccess, placeId: ObjectId, ids: readonly ObjectId[]): Promise<Document[]>;
   /** A page of the orders of a point of sale in the order of their `_id`, at most `limit` documents. */
   list(caller: ScopeHolder, access: GroupAccess, placeId: ObjectId, query: StoreOrdersQuery, limit: number): Promise<Document[]>;
   /**
@@ -76,6 +78,13 @@ export function createStoreIntegrationOrdersRepository(databases: Databases): St
       const own = await bounded(() => orders(caller, access).findOne(keyFilter(placeId, orderId), options));
       const id = providerIdOf(orderId);
       return own ?? (id === null ? null : await bounded(() => orders(caller, access).findOne(providerFilter(placeId, id), options)));
+    },
+
+    findByIds: (caller, access, placeId, ids) => {
+      if (ids.length === 0) {
+        throw new Error('The read of orders by id needs their ids');
+      }
+      return bounded(() => orders(caller, access).find({ $and: [{ placeId: either(placeId) }, { _id: { $in: [...ids] } }] }, { projection: { ...STORE_PROJECTION }, limit: ids.length, maxTimeMS: LIST_MAX_TIME_MS }).toArray());
     },
 
     list: (caller, access, placeId, query, limit) =>
