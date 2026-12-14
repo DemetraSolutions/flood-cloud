@@ -11,11 +11,15 @@ export const TABLE_RESERVATION_STATUSES = Object.freeze(['confirmed', 'unconfirm
 /** The orders of the list: by date (the default is the newest first) or by seats, each in the descending form with a leading `-`. */
 export const TABLE_RESERVATION_SORTS = Object.freeze(['date', '-date', 'seats', '-seats'] as const);
 
+/** The origins a reservation can be filtered by: only the public API (the others are told apart by their provider). */
+export const TABLE_RESERVATION_ORIGINS = Object.freeze(['public'] as const);
+
 /** The filters the list and its totals share. */
 const filters = {
   companyId: optional(objectId()),
   placeId: optional(objectId()),
   status: optional(enumOf(TABLE_RESERVATION_STATUSES)),
+  origin: optional(enumOf(TABLE_RESERVATION_ORIGINS)),
   from: optional(isoDate()),
   to: optional(isoDate()),
 };

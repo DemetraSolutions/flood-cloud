@@ -1209,6 +1209,7 @@ Proprietà possibili: `new` (collection del nuovo backend), `legacy-read`, `lega
 | 2026-12-09 | Prenotazioni dei tavoli (PT3 e PT4, backoffice; `doc/Tasks.md` §9-undeviginti) | `features/table-reservations/`: rotte lazy `groups/:groupId/table-reservations` e dettaglio con `tableReservations:read` e feature `rooms`, voce di menu dopo "Stato tavoli", elenco con filtri (giorni, azienda, punto vendita, stato), ordine e cursore nell'URL, riepilogo, dettaglio in sola lettura; voce di ricerca, info rapida "?" e capitolo `prenotazioni-tavoli` del manuale |
 | 2026-12-14 | Ordini delle API pubbliche (OP3, backend; `doc/Tasks.md` §9-duovicies) | `modules/public-orders/`: ordini di consegna, asporto e al tavolo con `orders:read` e `orders:write`, evento al negozio nella stessa transazione; lato negozio `PUT …/integration-orders/{orderId}/status`. Dettagli in §11.54-quindecies |
 | 2026-12-14 | Prenotazioni delle API pubbliche (OP4, backend; `doc/Tasks.md` §9-duovicies) | `modules/public-reservations/`: creazione, modifica, annullo e lettura con `tableReservations:read` e `tableReservations:write`; lato negozio `cloudId` e `version`. Dettagli in §11.54-sexdecies |
+| 2026-12-14 | Ordini e prenotazioni pubbliche nel backoffice (OP5; `doc/Tasks.md` §9-duovicies) | permessi `orders:*` e `tableReservations:*` nelle chiavi API; origine, stato, consegna e ritardo nelle due pagine; `channel` nello stato della chiave di negozio; ricerca, manuale e info rapide. Dettagli in §11.54-septdecies |
 
 ## 11. Backoffice
 SPA **Angular 22.2** in `backoffice/` (Tasks 1.7, 1.8), rilasciata separatamente dal backend. Realizzati: fondamenta (1.7, 1.8), sessione, login, guard, profilo e proprie sessioni (3.5.1–3.5.5), gestione degli utenti con selettore del gruppo (3.5.6–3.5.8), dealer (passo 4A), feature e scheda del gruppo (passo 4C-1: 4.3.2, 4.5.2, 4.5.4, 4.5.5), form utente completo e profilo (passo 4C-2), fidelity, preferiti e promozioni (passo 4C-3), store dei dati di riferimento (4.5.3).
@@ -2391,6 +2392,22 @@ Condivisi con gli ordini: `shared/security/scope/public-key-index.ts` (indici e 
 - **Indici parziali su un testo.** Il planner li usa solo se il filtro ripete la condizione `$type`: con la sola uguaglianza legge tutta la collection. Ogni ricerca esatta su un campo con un indice `{ $type: 'string' }` passa da `indexedText` (`src/db/indexed-text.ts`): vendite, stato dei tavoli, chiusure e turni, ordini e prenotazioni del negozio, documenti, collegamenti MCP, dealer. `indexed-text.test.ts` lo verifica con il profiler di MongoDB contando i documenti esaminati; le API pubbliche ripetono la condizione nei propri filtri, verificati con `explain`.
 - **Data.** Giudicata nel fuso del locale, ora legale compresa: un orario saltato dal cambio d'ora non esiste, uno ripetuto vale entrambe le volte. Una fascia oltre la mezzanotte appartiene al giorno in cui inizia, per giorno della settimana, chiusure e "oggi".
 - **Test.** `public-reservations.test.ts`, `public-reservations-limits.test.ts`, `store-public-reservations.test.ts` (MongoDB reale), `public-reservations-units.test.ts`: invii paralleli, modifica contro `PUT` e annullo contro `PUT` ripetuti, associazione con `cloudId`, pulizia del legacy simulata, isolamento, uso dell'indice (`explain`).
+
+### 11.54-septdecies Ordini e prenotazioni pubbliche nel backoffice (passo OP5)
+
+Estende le viste in sola lettura di §11.54-undecies, §11.54-duodecies e §11.54-terdecies e la scheda della chiave di negozio; contratto in `doc/API.md`.
+
+- **Regole non duplicate.** Origine e presa in carico vengono da `public-orders.origin.ts`, la lettura tollerante di `floodCloud` da `public-orders.read.ts`, il ritardo da `isOverdue` (`public-orders.mapper.ts`), lo stato del server da `channelOf` (`public-orders.channel.ts`): il backoffice dice esattamente ciò che l'API pubblica dice all'integratore.
+- **Consegna (`delivered`).** `integration-orders.service.ts` e `table-reservations.service.ts` leggono `events.presences` **una volta per pagina**, solo se la pagina ha documenti pubblici e solo per i loro punti vendita, già dentro il perimetro.
+- **Filtri.** `origin` e `publicStatus` (enum chiusi) si aggiungono nel `$and` al perimetro, che resta invariato.
+- **Proiezioni.** Solo le foglie di `floodCloud` mostrate, più `eventSeq` usato nel calcolo: mai in risposta `eventSeq`, `version`, `apiKeyId` e `publicKey`.
+- **Preferenze.** L'aggregazione riduce `{ name, active }` al nome (prima si perdevano quelle delle prenotazioni pubbliche).
+- **Chiave di negozio.** `GET …/store-key` aggiunge `channel`; permesso (PSA e D) e perimetro invariati.
+- **Backoffice.** `PUBLIC_PERMISSIONS` con i quattro permessi nuovi e un avviso se una chiave può scrivere ordini o prenotazioni senza limiti di azienda o punto vendita; badge "API pubbliche" e "In ritardo", stato e consegna sempre scritti, filtri nell'URL; pannello "Server del punto vendita" in `place-store-key`.
+- **Ordine di rilascio.** Prima il **backend**, poi il backoffice: il backoffice nuovo si aspetta i campi nuovi (in particolare `channel` nello stato della chiave di negozio). Per tornare indietro, l'ordine inverso.
+- **Limite noto.** I filtri `origin` e `publicStatus` su tutto il gruppo, senza punto vendita né date, non hanno un indice dedicato (come `status` e `provider`): la lettura è limitata da `maxTimeMS`. Un indice parziale si valuta con le misure di OP7.
+- **Ricerca e guida (`GEMINI.md` §17).** Sinonimi e ricerche campione, quattro capitoli del manuale e info rapide aggiornati.
+- **Test.** `integration-orders.test.ts`, `table-reservations.test.ts` e `store-keys-management.test.ts` su MongoDB reale (tipi, consegna, ritardo, totali, filtri nei perimetri, nessun campo interno in risposta); spec del backoffice accanto ai file.
 
 ### 11.55 Ricerca globale: motore (passo RG1, backoffice)
 Motore della ricerca delle funzioni (pagine, schede, azioni) della casella unica del backoffice (`doc/Tasks.md` §9-quattuordecies). Codice TypeScript puro in `core/search/`, senza dipendenze e senza Angular. L'indice delle voci reali (RG2) e la casella (RG3) sono passi successivi.

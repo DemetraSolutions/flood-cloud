@@ -9,6 +9,10 @@ export const PUBLIC_PERMISSIONS = [
   'fidelityCards:read',
   'fidelityCards:write',
   'sales:read',
+  'orders:read',
+  'orders:write',
+  'tableReservations:read',
+  'tableReservations:write',
 ] as const;
 
 /** A permission of the public catalog. */

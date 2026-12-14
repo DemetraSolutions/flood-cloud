@@ -18,7 +18,7 @@ const SENTRY = f('SENTRY');
 const SERVER_IP = f('SERVER_IP');
 const CONNECTOR = f('CONNECTOR_ADDRESS');
 const STORE_KEY = `${PLACE_URL}/store-key`;
-const NONE = { status: 'none', key: null, pendingActivation: null, lastRevoked: null };
+const NONE = { status: 'none', key: null, pendingActivation: null, lastRevoked: null, channel: { online: false, accepting: false, lastSeenAt: null } };
 
 afterEach(cleanUp);
 

@@ -26,6 +26,12 @@
         <span>{{ 'PUBLIC_API.KEY.WRITE_UNRESTRICTED_WARNING' | t }}</span>
       </p>
     }
+    @if (unrestrictedStoreWrite()) {
+      <p class="warning" role="status">
+        <fc-icon name="alert" />
+        <span>{{ 'PUBLIC_API.KEY.STORE_WRITE_UNRESTRICTED_WARNING' | t }}</span>
+      </p>
+    }
     @if (readsSales()) {
       <p class="warning" role="status">
         <fc-icon name="alert" />

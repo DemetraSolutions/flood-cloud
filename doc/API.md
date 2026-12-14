@@ -1080,9 +1080,11 @@ La credenziale con cui il **server di punto vendita** (app separata, D-22) chiam
       "installation": { "userAgent": "…", "appVersion": "2.0.1", "platform": "windows" },
       "lastSeenAt": "2026-11-13T12:31:00.000Z", "lastSeenIp": "203.0.113.7" },
     "pendingActivation": { "createdAt": "…", "expiresAt": "…", "createdBy": { "id": "…", "role": "PSA" } },
-    "lastRevoked": { "revokedAt": "…", "reason": "replaced" }
+    "lastRevoked": { "revokedAt": "…", "reason": "replaced" },
+    "channel": { "online": true, "accepting": true, "lastSeenAt": "2026-12-14T12:31:00.000Z" }
   } }
   ```
+  `channel` (passo OP5) è lo stato del **server del punto vendita** visto dal registro degli eventi, calcolato con la stessa regola delle API pubbliche: `online` se visto negli ultimi **150 secondi**; `accepting` se può ricevere ordini (punto vendita operativo, chiave attiva e almeno una posizione degli eventi confermata); `lastSeenAt` ultima volta che il server ha seguito gli eventi (`null` se mai), diverso dal `lastSeenAt` della chiave, che conta ogni chiamata.
   `status` è `none` (mai attivata, o l'ultima è revocata: `key: null`) o `active` (**è il campo che dice se il punto vendita ha una chiave attiva**: `status === "active"`); `pendingActivation` è `null` senza un codice valido (un codice scaduto non si mostra); `lastRevoked` (`reason`: `revoked`, `replaced`, `placeTrashed`, `placeDeleted`) è `null` se nessuna chiave è mai stata revocata. Mai la chiave né il suo hash.
 - **Errori:** comuni; `403`; `404`; `422` (`placeId`)
 
@@ -3369,9 +3371,11 @@ Tutte `auth: { kind: 'user', group: true }` con il permesso **`integrationOrders
 | `provider` | `[a-z0-9_-]`, 1–40 caratteri | il provider, testo grezzo |
 | `status` | `new`, `received`, `canceled` | stato derivato (sotto) |
 | `type` | `table`, `delivery` | `table`: `tableId` testo non vuoto; `delivery`: tutto il resto (consegna e asporto) |
+| `origin` | `public` | solo gli ordini arrivati dalle API pubbliche (passo OP5) |
+| `publicStatus` | `pending`, `accepted`, `preparing`, `ready`, `outForDelivery`, `completed`, `rejected`, `canceled` | stato degli ordini delle API pubbliche; implica `origin=public` |
 | `from`, `to` | ISO 8601 | estremi inclusi su `insertDate`, `from` ≤ `to` (`422` altrimenti) |
 
-**Stato derivato dai flag.** `canceled` se `canceled === true`; altrimenti `received` se `received === true`; altrimenti `new`. I filtri corrispondono: `canceled` ⇒ `canceled: true`; `received` ⇒ `received: true` e `canceled` diverso da `true`; `new` ⇒ `received` e `canceled` diversi da `true`.
+**Stato derivato dai flag.** `canceled` se `canceled === true`; altrimenti `received` se `received === true` (per un ordine delle API pubbliche, se `floodCloud.receivedAt` è una data: il flag del legacy non è mai scritto); altrimenti `new`. I filtri corrispondono: `canceled` ⇒ `canceled: true`; `received` ⇒ `received: true` e `canceled` diverso da `true`; `new` ⇒ `received` e `canceled` diversi da `true`.
 
 Risposta `{ data: [riga], page: { limit, next } }`. La riga:
 
@@ -3380,7 +3384,8 @@ Risposta `{ data: [riga], page: { limit, next } }`. La riga:
   "id": "6571a4f3c2b8e90012ab34cd", "placeId": "6571a4f3c2b8e90012ab3401", "placeName": "Bar Centrale",
   "provider": "flood", "reference": "ORD-1042", "type": "table", "tableId": "t12",
   "status": "new", "insertedAt": "2026-12-09T11:30:00.000Z", "deliveryDate": null,
-  "customerName": "Mario Rossi", "prepaid": false, "itemsCount": 2, "total": 17.5
+  "customerName": "Mario Rossi", "prepaid": false, "itemsCount": 2, "total": 17.5,
+  "origin": null, "publicType": null, "publicStatus": null, "delivered": null, "overdue": false
 }
 ```
 
@@ -3396,8 +3401,14 @@ Risposta `{ data: [riga], page: { limit, next } }`. La riga:
 | `prepaid` | `true` solo se il flag è `true` |
 | `itemsCount` | numero di righe prodotto (senza le varianti; le righe scartate dalla regola del totale contano) |
 | `total` | **totale dichiarato** (sotto); `null` se non calcolabile |
+| `origin` | `public` per un ordine delle API pubbliche, altrimenti `null` (passo OP5) |
+| `publicType`, `publicStatus` | tipo (`delivery`, `pickup`, `table`) e stato (valori del filtro) dell'ordine pubblico; `null` per gli altri |
+| `delivered` | `true` se il server del punto vendita ha confermato l'ultimo evento dell'ordine, `false` se non ancora; `null` se l'ordine non è pubblico. Non è lo stato dell'ordine |
+| `overdue` | `true` se l'ordine pubblico è ancora `pending` dopo **2 minuti** (contati da 60 minuti prima della data di consegna per un ordine programmato più avanti); sempre `false` per gli altri |
 
 Letture **tolleranti**: un campo mancante o di tipo sbagliato è `null`, `false`, `0` o `[]`, mai `500`.
+
+**Totale di un ordine pubblico.** `total` è l'importo calcolato dal server alla creazione (`totalCents / 100`, **spedizione compresa**), non la somma delle righe; la regola qui sotto vale per gli altri ordini, e per un pubblico senza quell'importo.
 
 **Totale dichiarato.** È il totale **che l'ordine dichiara**, non quello che la cassa otterrà (sconto di listino, prodotti non in catalogo e sconto ricalcolato sull'intero tavolo possono dare un importo diverso): il client lo scrive nella pagina. Calcolo esatto in centesimi interi (decimale più breve del numero, mai `x * 100`), `r2(x)` = arrotondamento commerciale a 2 decimali, mezzo in su (lontano da zero):
 - riga prodotto = `r2(r2(price) × qt)`; un prodotto con `price < 0` è **scartato** (le sue varianti no);
@@ -3419,6 +3430,8 @@ Letture **tolleranti**: un campo mancante o di tipo sbagliato è `null`, `false`
 | `payments` | `[ { amount, type, channel, date } ]`, al più **20**; `date` testo, numero o ISO 8601 secondo come è stato scritto |
 | `paid` | somma degli `amount` numerici dei pagamenti, ognuno arrotondato a 2 decimali; `0` senza pagamenti; **`null`** se la somma non è rappresentabile |
 | `receivedAt`, `outcome`, `reason`, `updatedAt` | presa in carico del negozio (ISO 8601, `applied`/`discarded`/`error`, motivo) e ultima modifica; `null` se mancano |
+| `canceledBy`, `eta`, `seats`, `shipping`, `priceMismatch` | solo per gli ordini pubblici (passo OP5): chi ha annullato (`integrator`, `store`), ora prevista (ISO 8601), coperti, spedizione in unità di valuta, prezzo dichiarato diverso dal listino; negli altri `null` (`priceMismatch` `false`) |
+| `publicAddress` | `{ street, postcode, city, province, country, notes, latitude, longitude }` dell'ordine pubblico, ogni campo può essere `null`; `null` senza indirizzo |
 
 Il dettaglio legge solo una **allowlist** (proiezione fissa): **mai** `requestRaw` (la copia del corpo del provider), né la chiave `floodCloud.key`, né altri dati del provider. I dati personali (nome, telefono, e-mail, indirizzo, nota) **non finiscono mai nei log né nel registro attività**; le letture non producono eventi.
 
@@ -3607,6 +3620,7 @@ Le prenotazioni dei tavoli sono i documenti `table_reservation` del database del
 | `companyId` | id esadecimale | i punti vendita di quell'azienda **nel gruppo**, risolti dal server (al più 1.000) e intersecati con il perimetro |
 | `placeId` | id esadecimale | il punto vendita |
 | `status` | `confirmed`, `unconfirmed`, `rejected`, `arrived`, `notArrived`, `deleted`, `ended`, `waitingCard`, `tableReady`, `onQueue`, `waitingList` | lo stato; `rejected` trova **anche** `refused` (vedi sotto) |
+| `origin` | `public` | solo le prenotazioni arrivate dalle API pubbliche (passo OP5) |
 | `from`, `to` | data `2026-12-09` o istante UTC `2026-12-09T08:00:00.000Z` | estremi **inclusi** su `dateFrom`; `from` dopo `to` è `422` `to` / `incorrect` |
 
 Il server **non applica un periodo predefinito**: senza `from` e `to` legge tutto il perimetro. Il backoffice apre la pagina sul giorno di **oggi** e invia gli estremi del giorno del browser.
@@ -3621,7 +3635,8 @@ Il server **non applica un periodo predefinito**: senza `from` e `to` legge tutt
   "date": "2026-12-09T19:30:00.000Z", "durationMinutes": 90, "seats": 4, "status": "confirmed",
   "provider": "manually",
   "tables": [ { "id": "k3j9x2m1q8", "name": "T1", "roomName": "Sala" } ],
-  "customerName": "Mario Rossi", "phone": "+39 333 1234567", "notes": "Passeggino"
+  "customerName": "Mario Rossi", "phone": "+39 333 1234567", "notes": "Passeggino",
+  "origin": null, "delivered": null
 }
 ```
 
@@ -3638,6 +3653,7 @@ Il server **non applica un periodo predefinito**: senza `from` e `to` legge tutt
 | `customerName` | `contact.aggregatedName`, altrimenti `name surname`; `null` se vuoto o nel formato cifrato del legacy (testi di al più 200 caratteri) |
 | `phone` | `contact.telephone`, stesse regole |
 | `notes` | al più 2.000 caratteri |
+| `origin`, `delivered` | `public` per una prenotazione delle API pubbliche, altrimenti `null`; `delivered` dice se il server del punto vendita ha confermato l'ultimo evento (`null` se non è pubblica) |
 
 **`GET …/table-reservations/summary`.** Query: i soli filtri (`limit`, `cursor`, `sort`: `422`). Risposta `{ data: { count, seats } }`: quante prenotazioni e la somma dei coperti dell'**intero filtro nel perimetro**, non della pagina, in **una sola aggregazione** (`503` oltre `maxTimeMS`); senza prenotazioni `{ count: 0, seats: 0 }`. Un coperto che non è un numero finito vale `0`.
 
@@ -3647,7 +3663,8 @@ Il server **non applica un periodo predefinito**: senza `from` e `to` legge tutt
 |---|---|
 | `firstName`, `lastName`, `email` | `contact.name`, `contact.surname`, `contact.email` (testi in chiaro, `null` se mancano o cifrati) |
 | `customerId` | il contatto in anagrafica (id esadecimale), `null` senza |
-| `preferences` | solo le preferenze che sono **testi** (al più 50 di 200 caratteri) |
+| `preferences` | i testi delle preferenze, anche quando sono salvate come `{ name, active }` (se ne mostra il nome, non quelle con `active: false`); al più 50 di 200 caratteri |
+| `canceledBy` | chi ha annullato una prenotazione delle API pubbliche (`integrator`, `store`), altrimenti `null` (passo OP5) |
 | `reference` | il riferimento esterno, `null` se manca |
 | `received` | `true` se la prenotazione risulta consegnata al punto vendita |
 | `createdAt`, `updatedAt` | `insertDate` e `updateDate`, ISO 8601 UTC; `null` se mancano |

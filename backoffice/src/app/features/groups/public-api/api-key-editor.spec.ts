@@ -20,6 +20,11 @@ const COMPANIES_READ = 'PUBLIC_API.PERMISSION.COMPANIES_READ.LABEL';
 const CATALOG_READ = 'PUBLIC_API.PERMISSION.CATALOG_READ.LABEL';
 const CATALOG_WRITE = 'PUBLIC_API.PERMISSION.CATALOG_WRITE.LABEL';
 const WARNING = `${L}.WRITE_UNRESTRICTED_WARNING`;
+const ORDERS_READ = 'PUBLIC_API.PERMISSION.ORDERS_READ.LABEL';
+const ORDERS_WRITE = 'PUBLIC_API.PERMISSION.ORDERS_WRITE.LABEL';
+const RESERVATIONS_READ = 'PUBLIC_API.PERMISSION.TABLERESERVATIONS_READ.LABEL';
+const RESERVATIONS_WRITE = 'PUBLIC_API.PERMISSION.TABLERESERVATIONS_WRITE.LABEL';
+const STORE_WARNING = `${L}.STORE_WRITE_UNRESTRICTED_WARNING`;
 const SALES_READ = 'PUBLIC_API.PERMISSION.SALES_READ.LABEL';
 const SALES_WARNING = `${L}.SALES_WARNING`;
 const EXPIRES = `${L}.EXPIRES`;
@@ -136,6 +141,10 @@ describe('ApiKeyEditor: creation', () => {
       'FIDELITYCARDS_READ',
       'FIDELITYCARDS_WRITE',
       'SALES_READ',
+      'ORDERS_READ',
+      'ORDERS_WRITE',
+      'TABLERESERVATIONS_READ',
+      'TABLERESERVATIONS_WRITE',
     ]) {
       expect(root.textContent).toContain(`PUBLIC_API.PERMISSION.${key}.LABEL`);
       expect(root.textContent).toContain(`PUBLIC_API.PERMISSION.${key}.HINT`);
@@ -160,6 +169,23 @@ describe('ApiKeyEditor: creation', () => {
     expect(root.textContent).not.toContain(WARNING);
     await check(CATALOG_READ, true);
     expect(root.textContent).not.toContain(WARNING);
+  });
+
+  it('warns that the key reaches every point of sale only while orders or reservations are written without restrictions', async () => {
+    const { root, check, pick } = await render();
+    expect(root.textContent).not.toContain(STORE_WARNING);
+    await check(ORDERS_READ, true);
+    await check(RESERVATIONS_READ, true);
+    expect(root.textContent).not.toContain(STORE_WARNING);
+    await check(ORDERS_WRITE, true);
+    expect(root.textContent).toContain(STORE_WARNING);
+    expect(root.textContent).not.toContain(WARNING);
+    await check(ORDERS_WRITE, false);
+    expect(root.textContent).not.toContain(STORE_WARNING);
+    await check(RESERVATIONS_WRITE, true);
+    expect(root.textContent).toContain(STORE_WARNING);
+    await pick(PLACES, 'Centro');
+    expect(root.textContent).not.toContain(STORE_WARNING);
   });
 
   it('warns that the key reads the sales only while that permission is ticked', async () => {

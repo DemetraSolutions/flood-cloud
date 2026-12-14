@@ -26,6 +26,8 @@ const issues = (...details: Array<[string, string]>) => ({ status: 422, code: 'V
 
 const [p1, p2, p3] = [fixtureId('place', 1), fixtureId('place', 2), fixtureId('place', 3)];
 const SECRETS = ['SECRET-RAW', 'SECRET-KEY'];
+/** What an order that did not come from the public API says of it. */
+const NOT_PUBLIC = { origin: null, publicType: null, publicStatus: null, delivered: null, overdue: false };
 const day = (n: number, hour = 12) => new Date(Date.UTC(2026, 11, n, hour));
 
 /** An order as the legacy `ms-integration-service` writes it, with the request of the provider that must never be shown. */
@@ -81,6 +83,9 @@ after(async () => {
   await ctx.cleanup();
 });
 beforeEach(seed);
+beforeEach(async () => {
+  await ctx.databases.common().collection('storeChannels').deleteMany({ _id: { $in: [p1, p2, p3] } });
+});
 
 const userOf = async (role: 'CA' | 'PA', scope: Document, modules: Record<string, Document> = { places: { r: true, w: false } }) =>
   (await addUser(ctx, world.office, { role, ...scope, permissions: legacyPermissions({ status: false, modules }) })).id;
@@ -141,12 +146,13 @@ describe('integration orders: list', () => {
       prepaid: true,
       itemsCount: 1,
       total: 20,
+      ...NOT_PUBLIC,
     });
     assert.deepEqual([two.type, two.tableId, two.status, two.provider], ['table', 'T7', 'received', 'flood']);
     assert.deepEqual([three.status, three.placeId], ['canceled', hex(p2)]);
     assert.notEqual(three.placeName, one.placeName);
-    assert.deepEqual(four, { id: hex(oid(4)), placeId: hex(p1), placeName: one.placeName, provider: 'glovo', reference: 'REF-4', type: 'delivery', tableId: null, status: 'new', insertedAt: '2026-12-04T12:00:00.000Z', deliveryDate: '2026-12-04T20:00:00.000Z', customerName: null, prepaid: false, itemsCount: 0, total: null });
-    assert.deepEqual(five, { id: hex(oid(5)), placeId: hex(p1), placeName: one.placeName, provider: null, reference: null, type: 'delivery', tableId: null, status: 'new', insertedAt: null, deliveryDate: null, customerName: null, prepaid: true, itemsCount: 1, total: null });
+    assert.deepEqual(four, { id: hex(oid(4)), placeId: hex(p1), placeName: one.placeName, provider: 'glovo', reference: 'REF-4', type: 'delivery', tableId: null, status: 'new', insertedAt: '2026-12-04T12:00:00.000Z', deliveryDate: '2026-12-04T20:00:00.000Z', customerName: null, prepaid: false, itemsCount: 0, total: null, ...NOT_PUBLIC });
+    assert.deepEqual(five, { id: hex(oid(5)), placeId: hex(p1), placeName: one.placeName, provider: null, reference: null, type: 'delivery', tableId: null, status: 'new', insertedAt: null, deliveryDate: null, customerName: null, prepaid: true, itemsCount: 1, total: null, ...NOT_PUBLIC });
     const text = JSON.stringify(reply.body);
     for (const secret of [...SECRETS, 'mario@example.test', '+39 333 1', 'Via Roma', 'Senza cipolla', 'FC9']) {
       assert.ok(!text.includes(secret), secret);
@@ -265,6 +271,7 @@ describe('integration orders: detail', () => {
       assert.ok(!text.includes(secret), secret);
     }
     assert.ok(!Object.keys(one).some((key) => ['requestRaw', 'floodCloud', 'key'].includes(key)));
+    assert.deepEqual([one.canceledBy, one.eta, one.priceMismatch, one.seats, one.shipping, one.publicAddress], [null, null, false, null, null, null], 'an order of a provider has nothing of the public API');
   });
 
   it('reads tolerantly an order with the wrong types and shows the language of the user for the names', async () => {
@@ -317,5 +324,155 @@ describe('integration orders: detail', () => {
     assert.equal(failure(await call(g(1).sa, 'GET', `${base(1)}/${hex(oid(1))}`)).status, 404);
     assert.equal(failure(await call(g().sa, 'GET', `${base()}/text-id`)).status, 422);
     assert.deepEqual(failure(await call(g().sa, 'GET', `${base()}/${hex(oid(1))}?x=1`)), issues(['x', 'unknown']));
+  });
+});
+
+/** Orders of the public API as the backend stores them: the data of the integrator in the legacy shape and the contract in `floodCloud`. */
+const NOW_MS = Date.now();
+const ago = (minutes: number): Date => new Date(NOW_MS - minutes * 60_000);
+const ADDRESS = { street: 'Via Roma 1', postcode: '20100', city: 'Milano', province: 'MI', country: 'IT', notes: 'Citofono 3', latitude: 45.46, longitude: 9.19, internal: 'SECRET-ADDRESS' };
+function publicOrder(n: number, cloud: Document, overrides: Document = {}): Document {
+  return strip({
+    _id: oid(n),
+    placeId: p1,
+    reference: `PUB-${n}`,
+    insertDate: ago(1),
+    updateDate: ago(1),
+    customer: { name: 'Anna Verdi', telephone: '+39 333 2', email: 'anna@example.test' },
+    note: 'Citofonare',
+    discountValue: 2,
+    products: [{ _id: oid(900), price: 10, qt: 2 }],
+    floodCloud: { origin: 'public', apiKeyId: new ObjectId(), publicKey: 'SECRET-PUBLIC-KEY', version: 7, eventSeq: 1, status: 'pending', type: 'pickup', totalCents: 1850, shippingCents: 0, discountCents: 200, currency: 'EUR', ...cloud },
+    ...overrides,
+  });
+}
+const publicDocs = (): Document[] => [
+  publicOrder(40, { type: 'delivery', status: 'accepted', eventSeq: 1, totalCents: 2350, shippingCents: 500, discountCents: 200, eta: day(5, 21), seats: null, priceMismatch: true, address: ADDRESS }, { deliveryDate: day(5, 20) }),
+  publicOrder(41, { type: 'table', status: 'pending', eventSeq: 5, seats: 4 }, { tableId: 'T3', insertDate: ago(10) }),
+  publicOrder(42, { type: 'pickup', status: 'canceled', eventSeq: 2, canceledBy: 'integrator', reason: 'Cambio idea' }, { placeId: p2 }),
+  publicOrder(43, { type: 'pickup', status: 'completed', eventSeq: 3 }, { insertDate: ago(30) }),
+  publicOrder(44, { type: 'delivery', status: 'pending', eventSeq: 4, shippingCents: 300 }, { insertDate: ago(1), deliveryDate: new Date(NOW_MS + 3 * 3_600_000) }),
+  publicOrder(45, { type: 'x', status: 'weird', totalCents: 'x', canceledBy: 'someone', address: 'junk' }, { insertDate: ago(1) }),
+];
+const seedPublic = async () => {
+  await orders().insertMany(publicDocs());
+  await ctx.databases.common().collection('storeChannels').insertMany([
+    { _id: p1, groupId: g().groupId, ackedSeq: 3, seenAt: new Date(NOW_MS) },
+    { _id: p2, groupId: g().groupId, ackedSeq: 1, seenAt: ago(60) },
+  ]);
+};
+const rowOf = (reply: Awaited<ReturnType<typeof call>>, n: number) => reply.body.data.find((row: { id: string }) => row.id === hex(oid(n)));
+
+describe('integration orders: public API orders', () => {
+  beforeEach(seedPublic);
+
+  it('shows origin, kind, state, delivery, delay and the total the order carries, shipping included, never the sum of the lines', async () => {
+    const reply = await call(g().sa, 'GET', `${base()}?origin=public&limit=100`);
+    okay(reply);
+    assert.deepEqual(ids(reply).sort(), nums(40, 41, 42, 43, 44, 45).sort());
+    const brief = (n: number) => {
+      const row = rowOf(reply, n);
+      return [row.origin, row.publicType, row.publicStatus, row.delivered, row.overdue, row.total];
+    };
+    // 40: delivery, accepted, event 1 <= 3: delivered, total 23.50 (shipping 5 included), not pending so never late.
+    assert.deepEqual(brief(40), ['public', 'delivery', 'accepted', true, false, 23.5]);
+    // 41: table, pending for 10 minutes, event 5 > 3: not delivered and late.
+    assert.deepEqual(brief(41), ['public', 'table', 'pending', false, true, 18.5]);
+    // 42: canceled, event 2 > acked 1 of the place p2: not delivered.
+    assert.deepEqual(brief(42), ['public', 'pickup', 'canceled', false, false, 18.5]);
+    assert.deepEqual(brief(43), ['public', 'pickup', 'completed', true, false, 18.5]);
+    // 44: pending, event 4 > 3, only 1 minute old and scheduled in 3 hours: counted from 60 minutes before its date, so not late yet.
+    assert.deepEqual(brief(44), ['public', 'delivery', 'pending', false, false, 18.5]);
+    // 45: nothing it holds is valid: tolerated, with the total of the lines (20 - 2) of the legacy shape.
+    assert.deepEqual(brief(45), ['public', null, null, true, false, 18]);
+    assert.equal(rowOf(reply, 40).placeId, hex(p1));
+    assert.equal(rowOf(reply, 40).status, 'new', 'the legacy state keeps its meaning');
+    const text = JSON.stringify(reply.body);
+    for (const leaked of ['SECRET-PUBLIC-KEY', 'apiKeyId', 'publicKey', 'eventSeq', 'version', 'SECRET-ADDRESS', 'anna@example.test']) {
+      assert.ok(!text.includes(leaked), leaked);
+    }
+  });
+
+  it('reads an order of the public API with no place and no date without failing: not delivered, never late', async () => {
+    await orders().insertOne(publicOrder(46, { status: 'pending', eventSeq: 1 }, { placeId: undefined, insertDate: 'not a date', deliveryDate: 'x' }));
+    const row = rowOf(await call(g().sa, 'GET', `${base()}?origin=public&limit=100`), 46);
+    assert.deepEqual([row.placeId, row.publicStatus, row.delivered, row.overdue], [null, 'pending', false, false]);
+  });
+
+  it('says nothing is delivered when the server never confirmed a position, and nothing is late once the store answers', async () => {
+    await ctx.databases.common().collection('storeChannels').deleteMany({});
+    const never = await call(g().sa, 'GET', `${base()}?origin=public&limit=100`);
+    assert.deepEqual([40, 41, 43].map((n) => rowOf(never, n).delivered), [false, false, false]);
+    await ctx.databases.common().collection('storeChannels').insertOne({ _id: p1, groupId: g().groupId, seenAt: new Date(NOW_MS) });
+    assert.equal(rowOf(await call(g().sa, 'GET', `${base()}?origin=public&limit=100`), 40).delivered, false, 'a presence without a confirmed position');
+  });
+
+  it('shows every kind of delivery in the detail with the shipping in euros, the estimate, the seats, the price warning, who canceled and the address', async () => {
+    const delivery = (await call(g().sa, 'GET', `${base()}/${hex(oid(40))}`)).body.data;
+    assert.deepEqual(
+      [delivery.publicType, delivery.publicStatus, delivery.delivered, delivery.total, delivery.shipping, delivery.eta, delivery.priceMismatch, delivery.seats, delivery.canceledBy],
+      ['delivery', 'accepted', true, 23.5, 5, '2026-12-05T21:00:00.000Z', true, null, null],
+    );
+    assert.deepEqual(delivery.publicAddress, { street: 'Via Roma 1', postcode: '20100', city: 'Milano', province: 'MI', country: 'IT', notes: 'Citofono 3', latitude: 45.46, longitude: 9.19 });
+    const table = (await call(g().sa, 'GET', `${base()}/${hex(oid(41))}`)).body.data;
+    assert.deepEqual([table.publicType, table.seats, table.tableId, table.overdue, table.delivered, table.publicAddress, table.shipping], ['table', 4, 'T3', true, false, null, 0]);
+    const canceled = (await call(g().sa, 'GET', `${base()}/${hex(oid(42))}`)).body.data;
+    assert.deepEqual([canceled.publicType, canceled.canceledBy, canceled.reason, canceled.delivered], ['pickup', 'integrator', 'Cambio idea', false]);
+    const weird = (await call(g().sa, 'GET', `${base()}/${hex(oid(45))}`)).body.data;
+    assert.deepEqual([weird.canceledBy, weird.publicAddress, weird.eta, weird.shipping, weird.publicType, weird.publicStatus], [null, null, null, 0, null, null]);
+    const text = JSON.stringify([delivery, table, canceled, weird]);
+    for (const leaked of ['SECRET-PUBLIC-KEY', 'apiKeyId', 'publicKey', 'eventSeq', 'SECRET-ADDRESS', '"version"', 'floodCloud']) {
+      assert.ok(!text.includes(leaked), leaked);
+    }
+  });
+
+  it('filters by origin and by public state, the state implying the origin, and combines them with the other filters', async () => {
+    const list = async (query: string) => ids(await call(g().sa, 'GET', `${base()}?limit=100&${query}`)).sort();
+    assert.deepEqual(await list('origin=public'), nums(40, 41, 42, 43, 44, 45).sort());
+    assert.deepEqual(await list('publicStatus=pending'), nums(41, 44).sort());
+    assert.deepEqual(await list('publicStatus=pending&origin=public'), nums(41, 44).sort());
+    assert.deepEqual(await list('publicStatus=canceled'), nums(42));
+    assert.deepEqual(await list('publicStatus=completed'), nums(43));
+    assert.deepEqual(await list('publicStatus=rejected'), []);
+    for (const status of ['accepted', 'preparing', 'ready', 'outForDelivery']) {
+      assert.deepEqual(await list(`publicStatus=${status}`), status === 'accepted' ? nums(40) : [], status);
+    }
+    assert.deepEqual(await list(`origin=public&placeId=${hex(p2)}`), nums(42));
+    assert.deepEqual(await list('origin=public&type=table'), nums(41), 'the legacy kind keeps its meaning');
+    assert.deepEqual(await list('publicStatus=pending&status=new'), nums(41, 44).sort(), 'the legacy state keeps its meaning next to the public one');
+  });
+
+  it('refuses a public state or an origin that is not in the list', async () => {
+    assert.deepEqual(failure(await call(g().sa, 'GET', `${base()}?origin=provider`)), issues(['origin', 'enum']));
+    assert.deepEqual(failure(await call(g().sa, 'GET', `${base()}?publicStatus=new`)), issues(['publicStatus', 'enum']));
+    assert.deepEqual(failure(await call(g().sa, 'GET', `${base()}?publicStatus[$ne]=x`)), issues(['(key)', 'unknown']));
+  });
+
+  it('keeps the filters and the presences inside the perimeter of a company or place administrator and of another group', async () => {
+    const [c1, c2] = [await companyOf(p1), await companyOf(p2)];
+    const ca = await userOf('CA', { companyId: c1, companiesId: [c1] });
+    const pa = await userOf('PA', { companyId: c2, placeId: p2, placesId: [p2] });
+    const only = async (actor: ObjectId, query: string) => ids(await call(actor, 'GET', `${base()}?limit=100&${query}`)).sort();
+    assert.deepEqual(await only(ca, 'origin=public'), nums(40, 41, 43, 44, 45).sort());
+    assert.deepEqual(await only(ca, 'publicStatus=canceled'), []);
+    assert.deepEqual(await only(pa, 'origin=public'), nums(42));
+    assert.deepEqual(await only(pa, 'publicStatus=pending'), []);
+    const row = rowOf(await call(pa, 'GET', `${base()}?origin=public`), 42);
+    assert.deepEqual([row.delivered, row.publicStatus], [false, 'canceled']);
+    assert.equal((await call(ca, 'GET', `${base()}/${hex(oid(40))}`)).status, 200);
+    assert.deepEqual(failure(await call(ca, 'GET', `${base()}/${hex(oid(42))}`)), failure(await call(ca, 'GET', `${base()}/${hex(oid(999))}`)));
+    // Another group sees none of it, not even with the filters.
+    for (const query of ['origin=public', 'publicStatus=pending']) {
+      assert.deepEqual(ids(await call(g(1).sa, 'GET', `${base(1)}?${query}`)), [], query);
+    }
+    assert.equal(failure(await call(g(1).sa, 'GET', `${base(1)}/${hex(oid(40))}`)).status, 404);
+  });
+
+  it('reads the presences of the places of the page only, and none when the page has no order of the public API', async () => {
+    await orders().deleteMany({ 'floodCloud.origin': 'public' });
+    const channels = ctx.databases.common().collection('storeChannels');
+    await channels.deleteMany({});
+    assert.equal((await call(g().sa, 'GET', base())).status, 200);
+    assert.equal(await channels.countDocuments(), 0);
   });
 });

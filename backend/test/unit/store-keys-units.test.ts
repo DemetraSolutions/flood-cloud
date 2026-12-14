@@ -302,9 +302,12 @@ describe('the representation of the key of a place', () => {
       key: keyOf({ installation: { userAgent: 'UA', appVersion: '1', platform: 'p' }, lastSeenIp: '203.0.113.7' }),
       pendingActivation: { createdAt: new Date(NOW), expiresAt: new Date(NOW + 1000), createdBy: { userId: fixtureId('user', 3), role: 'D' } },
       lastRevoked: { revokedAt: new Date(NOW), reason: 'replaced' },
+      channel: { online: true, accepting: false, lastSeenAt: new Date(NOW) },
     });
     assert.deepEqual(Object.keys(view.key!).sort(), ['activatedAt', 'activatedBy', 'hint', 'id', 'installation', 'lastSeenAt', 'lastSeenIp']);
-    assert.deepEqual(Object.keys(view).sort(), ['key', 'lastRevoked', 'pendingActivation', 'status']);
+    assert.deepEqual(Object.keys(view).sort(), ['channel', 'key', 'lastRevoked', 'pendingActivation', 'status']);
+    assert.deepEqual(view.channel, { online: true, accepting: false, lastSeenAt: new Date(NOW).toISOString() });
+    assert.equal(toStoreKeyStatus({ status: 'none', key: null, pendingActivation: null, lastRevoked: null, channel: { online: false, accepting: false, lastSeenAt: null } }).channel.lastSeenAt, null);
     assert.ok(!JSON.stringify(view).includes('activationIp'));
   });
 });
@@ -322,6 +325,7 @@ describe('the service of the store keys with a client that has no address', () =
       state: { assess: async () => state } as unknown as StoreStateReader,
       activityLog: activity,
       channels: { invalidate: async () => undefined },
+      events: { presences: async () => [] },
       rateLimiter: memoryRateLimiter(),
       transaction: async (work) => work({} as never),
       failureRule: { bucket: 'auth-fail:ip', limit: 300 },

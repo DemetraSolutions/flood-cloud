@@ -19,6 +19,8 @@ const own = () => world.group(0).ownPlaceId;
 const other = () => world.group(0).otherPlaceId;
 const codes = () => common().collection('storeActivationCodes');
 const keyUrl = (placeId: ObjectId, rest = '', index = 0) => world.keyPath(index, placeId, rest);
+/** What the channel says of a place whose server was never seen. */
+const NEVER_SEEN = { online: false, accepting: false, lastSeenAt: null };
 const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
 
 before(async () => {
@@ -31,6 +33,7 @@ after(async () => {
 });
 beforeEach(async () => {
   await common().collection('storeKeys').deleteMany({});
+  await common().collection('storeChannels').deleteMany({});
   await codes().deleteMany({});
   await common().collection('places').updateMany({}, { $set: { status: true, trash: false, expirationDate: null } });
   await common().collection('companies').updateMany({}, { $set: { trash: false } });
@@ -41,7 +44,7 @@ describe('the status of the key of a place', () => {
   it('is none for a place that was never activated, for the PSA and for the dealer of the group', async () => {
     for (const actor of [psa(), dealer()]) {
       const reply = await call(actor, 'GET', keyUrl(own()));
-      assert.deepEqual([reply.status, reply.body], [200, { data: { status: 'none', key: null, pendingActivation: null, lastRevoked: null } }]);
+      assert.deepEqual([reply.status, reply.body], [200, { data: { status: 'none', key: null, pendingActivation: null, lastRevoked: null, channel: NEVER_SEEN } }]);
     }
   });
 
@@ -81,7 +84,58 @@ describe('the status of the key of a place', () => {
     await world.activate(own());
     assert.equal((await call(psa(), 'DELETE', keyUrl(own()))).status, 204);
     const reply = await call(psa(), 'GET', keyUrl(own()));
-    assert.deepEqual(reply.body.data, { status: 'none', key: null, pendingActivation: null, lastRevoked: { revokedAt: new Date(world.office.clock.now()).toISOString(), reason: 'revoked' } });
+    assert.deepEqual(reply.body.data, { status: 'none', key: null, pendingActivation: null, lastRevoked: { revokedAt: new Date(world.office.clock.now()).toISOString(), reason: 'revoked' }, channel: NEVER_SEEN });
+  });
+});
+
+describe('the channel of the server of a place, in the status of its key', () => {
+  const channelOf = async (placeId: ObjectId = own()) => (await call(psa(), 'GET', keyUrl(placeId))).body.data.channel;
+  const seen = (placeId: ObjectId, secondsAgo: number, ackedSeq?: number) =>
+    common().collection('storeChannels').updateOne({ _id: placeId }, { $set: { groupId: world.group(0).groupId, seenAt: new Date(world.office.clock.now() - secondsAgo * 1000), ...(ackedSeq === undefined ? {} : { ackedSeq }) } }, { upsert: true });
+
+  it('is offline and not accepting for a place whose server was never seen, with or without a key', async () => {
+    assert.deepEqual(await channelOf(), NEVER_SEEN);
+    await world.activate(own());
+    assert.deepEqual(await channelOf(), NEVER_SEEN);
+  });
+
+  it('is online and accepting once the server was seen and confirmed a position, and tells when it was seen', async () => {
+    await world.activate(own());
+    await seen(own(), 10, 0);
+    assert.deepEqual(await channelOf(), { online: true, accepting: true, lastSeenAt: new Date(world.office.clock.now() - 10_000).toISOString() });
+  });
+
+  it('is offline but still accepting when the server was seen a while ago, and online up to 150 seconds', async () => {
+    await world.activate(own());
+    await seen(own(), 200, 4);
+    assert.deepEqual(await channelOf(), { online: false, accepting: true, lastSeenAt: new Date(world.office.clock.now() - 200_000).toISOString() });
+    await seen(own(), 150, 4);
+    assert.equal((await channelOf()).online, true);
+    await seen(own(), 151, 4);
+    assert.equal((await channelOf()).online, false);
+  });
+
+  it('does not accept without a confirmed position, without a key, with a revoked key or when the place is not operational', async () => {
+    await world.activate(own());
+    await seen(own(), 5);
+    assert.deepEqual(await channelOf(), { online: true, accepting: false, lastSeenAt: new Date(world.office.clock.now() - 5000).toISOString() });
+    await seen(own(), 5, 2);
+    assert.equal((await channelOf()).accepting, true);
+    await common().collection('places').updateOne({ _id: own() }, { $set: { status: false } });
+    assert.equal((await channelOf()).accepting, false, 'a place that is not operational');
+    await common().collection('places').updateOne({ _id: own() }, { $set: { status: true } });
+    assert.equal((await channelOf()).accepting, true);
+    assert.equal((await call(psa(), 'DELETE', keyUrl(own()))).status, 204);
+    assert.deepEqual((await channelOf()).accepting, false, 'a revoked key');
+    await seen(other(), 5, 2);
+    assert.deepEqual(await channelOf(other()), { online: true, accepting: false, lastSeenAt: new Date(world.office.clock.now() - 5000).toISOString() });
+  });
+
+  it('keeps the places apart and shows the channel of the place of the path only', async () => {
+    await world.activate(own());
+    await seen(other(), 5, 2);
+    assert.deepEqual(await channelOf(), { online: false, accepting: false, lastSeenAt: null }, 'the key is active but the server of this place never came');
+    assert.equal(failure(await call(psa(), 'GET', keyUrl(world.group(1).ownPlaceId, '', 0))).status, 404);
   });
 });
 

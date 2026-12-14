@@ -89,6 +89,59 @@
     }
   </section>
 
+  @if (v.isPublic) {
+    <section class="card" aria-labelledby="public-title">
+      <h2 id="public-title">{{ 'INTEGRATION_ORDERS.DETAIL.PUBLIC' | t }}</h2>
+      <dl>
+        <div>
+          <dt>{{ 'INTEGRATION_ORDERS.DETAIL.DELIVERED' | t }}</dt>
+          <dd>{{ v.delivered }}</dd>
+        </div>
+        <div>
+          <dt>{{ 'INTEGRATION_ORDERS.OVERDUE' | t }}</dt>
+          <dd>{{ v.overdue }}</dd>
+        </div>
+        <div>
+          <dt>{{ 'INTEGRATION_ORDERS.DETAIL.CANCELED_BY' | t }}</dt>
+          <dd>{{ v.canceledBy }}</dd>
+        </div>
+        <div>
+          <dt>{{ 'INTEGRATION_ORDERS.DETAIL.ETA' | t }}</dt>
+          <dd>{{ v.eta }}</dd>
+        </div>
+        <div>
+          <dt>{{ 'INTEGRATION_ORDERS.DETAIL.SEATS' | t }}</dt>
+          <dd>{{ v.seats }}</dd>
+        </div>
+        <div>
+          <dt>{{ 'INTEGRATION_ORDERS.DETAIL.SHIPPING' | t }}</dt>
+          <dd>{{ v.shipping }}</dd>
+        </div>
+        <div>
+          <dt>{{ 'INTEGRATION_ORDERS.DETAIL.ADDRESS' | t }}</dt>
+          <dd>{{ v.address }}</dd>
+        </div>
+        <div>
+          <dt>{{ 'INTEGRATION_ORDERS.DETAIL.ADDRESS_NOTES' | t }}</dt>
+          <dd>{{ v.addressNotes }}</dd>
+        </div>
+        <div>
+          <dt>{{ 'INTEGRATION_ORDERS.DETAIL.COORDINATES' | t }}</dt>
+          <dd>{{ v.coordinates }}</dd>
+        </div>
+        <div>
+          <dt>{{ 'INTEGRATION_ORDERS.DETAIL.PRICE_MISMATCH' | t }}</dt>
+          <dd>{{ v.priceMismatch }}</dd>
+        </div>
+      </dl>
+      @if (v.order.priceMismatch) {
+        <p class="notice" role="status">
+          {{ 'INTEGRATION_ORDERS.DETAIL.PRICE_MISMATCH_NOTE' | t }}
+        </p>
+      }
+    </section>
+  }
+
   <section class="card" aria-labelledby="customer-title">
     <h2 id="customer-title">{{ 'INTEGRATION_ORDERS.DETAIL.CUSTOMER' | t }}</h2>
     @if (v.order.customer; as customer) {

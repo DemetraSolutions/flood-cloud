@@ -84,6 +84,13 @@ export class PlaceStoreKey {
     });
   }
 
+  /** When the server of the point of sale was last seen, or the text for "never". */
+  protected seen(lastSeenAt: string | null): string {
+    return lastSeenAt === null
+      ? this.i18n.t('PLACES.STORE_KEY.CHANNEL_NEVER')
+      : this.when(lastSeenAt);
+  }
+
   /** Generates a code; with an active key the confirmation comes first (the new code revokes it when used). */
   protected async generate(): Promise<void> {
     if (this.info()?.status === 'active') {

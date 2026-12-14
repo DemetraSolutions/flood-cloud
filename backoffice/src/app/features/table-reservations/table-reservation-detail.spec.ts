@@ -40,6 +40,9 @@ function detail(overrides: Partial<TableReservationDetail> = {}): TableReservati
     createdAt: '2026-12-01T10:00:00.000Z',
     updatedAt: '2026-12-02T10:00:00.000Z',
     placeTimeZone: 'Europe/Rome',
+    origin: null,
+    delivered: null,
+    canceledBy: null,
     ...overrides,
   };
 }
@@ -127,6 +130,39 @@ describe('TableReservationDetailPage', () => {
       expect(dd('TABLE_RESERVATIONS.DETAIL.LAST_NAME').textContent?.trim()).toBe('Rossi');
       expect(dd('TABLE_RESERVATIONS.COLUMN.PHONE').textContent?.trim()).toBe('+39 333 1234567');
       expect(dd('TABLE_RESERVATIONS.DETAIL.EMAIL').textContent?.trim()).toBe('mario@example.test');
+    });
+
+    it('shows nothing of the public API for a reservation of another origin', async () => {
+      const { flush, dd } = await render();
+      await flush(detail());
+      expect(dd('TABLE_RESERVATIONS.DETAIL.ORIGIN')).toBeUndefined();
+      expect(dd('TABLE_RESERVATIONS.DETAIL.DELIVERED')).toBeUndefined();
+      expect(dd('TABLE_RESERVATIONS.DETAIL.CANCELED_BY')).toBeUndefined();
+    });
+
+    it('shows the origin, the delivery to the point of sale and who canceled a public reservation', async () => {
+      const { flush, dd } = await render();
+      await flush(detail({ origin: 'public', delivered: false, canceledBy: 'integrator' }));
+      expect(dd('TABLE_RESERVATIONS.DETAIL.ORIGIN').textContent?.trim()).toBe(
+        'TABLE_RESERVATIONS.ORIGIN.public',
+      );
+      expect(dd('TABLE_RESERVATIONS.DETAIL.DELIVERED').textContent?.trim()).toBe(
+        'TABLE_RESERVATIONS.DELIVERED.NO',
+      );
+      expect(dd('TABLE_RESERVATIONS.DETAIL.CANCELED_BY').textContent?.trim()).toBe(
+        'TABLE_RESERVATIONS.CANCELED_BY.integrator',
+      );
+    });
+
+    it('says a public reservation was confirmed by the point of sale', async () => {
+      const { flush, dd } = await render();
+      await flush(detail({ origin: 'public', delivered: true, canceledBy: 'store' }));
+      expect(dd('TABLE_RESERVATIONS.DETAIL.DELIVERED').textContent?.trim()).toBe(
+        'TABLE_RESERVATIONS.DELIVERED.YES',
+      );
+      expect(dd('TABLE_RESERVATIONS.DETAIL.CANCELED_BY').textContent?.trim()).toBe(
+        'TABLE_RESERVATIONS.CANCELED_BY.store',
+      );
     });
 
     it('lists the tables with their room, and the ones without a name', async () => {

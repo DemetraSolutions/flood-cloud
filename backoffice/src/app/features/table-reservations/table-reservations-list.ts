@@ -31,9 +31,11 @@ import {
   dayInstants,
   effectiveDays,
   isKnownStatus,
+  isReservationOrigin,
   isReservationSort,
   NOTE_PREVIEW_LENGTH,
   preview,
+  RESERVATION_ORIGINS,
   RESERVATION_PAGE_SIZES,
   RESERVATION_STATUSES,
   ReservationSort,
@@ -90,6 +92,7 @@ export class TableReservationsList {
   readonly companyId = input<string>();
   readonly placeId = input<string>();
   readonly status = input<string>();
+  readonly origin = input<string>();
   readonly from = input<string>();
   readonly to = input<string>();
   readonly sort = input<string>();
@@ -105,6 +108,10 @@ export class TableReservationsList {
   protected readonly statusValue = computed(() => {
     const value = this.status();
     return isKnownStatus(value) ? value : '';
+  });
+  protected readonly originValue = computed(() => {
+    const value = this.origin();
+    return isReservationOrigin(value) ? value : '';
   });
   /** The days shown: the ones of the URL, or today when it has none. */
   protected readonly days = computed(() => effectiveDays(this.from(), this.to()));
@@ -147,6 +154,7 @@ export class TableReservationsList {
       companyId: this.companyValue(),
       placeId: this.placeValue(),
       status: this.statusValue(),
+      origin: this.originValue(),
     };
     for (const [name, value] of Object.entries(named)) {
       if (value !== '') {
@@ -209,6 +217,13 @@ export class TableReservationsList {
     })),
   );
 
+  protected readonly originOptions = computed<SelectOption[]>(() =>
+    RESERVATION_ORIGINS.map((origin) => ({
+      value: origin,
+      label: this.i18n.t(`TABLE_RESERVATIONS.ORIGIN.${origin}`),
+    })),
+  );
+
   protected readonly rows = computed(() =>
     this.entries.hasValue() ? this.entries.value().data : [],
   );
@@ -237,12 +252,7 @@ export class TableReservationsList {
   protected readonly columns = computed<TableColumn<TableReservationRow>[]>(() => {
     const col = (key: string) => this.i18n.t(`TABLE_RESERVATIONS.COLUMN.${key}`);
     return [
-      {
-        key: 'provider',
-        header: col('PROVIDER'),
-        hideNarrow: true,
-        cell: (row) => listProviderLabel(this.i18n, row.provider),
-      },
+      { key: 'provider', header: col('PROVIDER'), hideNarrow: true },
       { key: 'placeName', header: col('PLACE'), cell: (row) => row.placeName ?? DASH },
       { key: 'date', header: col('DATE'), sortable: true },
       {
@@ -289,6 +299,19 @@ export class TableReservationsList {
 
   protected statusText(row: TableReservationRow): string {
     return statusLabel(this.i18n, row.status);
+  }
+
+  protected providerText(row: TableReservationRow): string {
+    return listProviderLabel(this.i18n, row.provider);
+  }
+
+  /** Whether the point of sale confirmed a public reservation; `null` for any other. */
+  protected deliveredText(row: TableReservationRow): string | null {
+    return row.delivered === null
+      ? null
+      : this.i18n.t(
+          row.delivered ? 'TABLE_RESERVATIONS.DELIVERED.YES' : 'TABLE_RESERVATIONS.DELIVERED.NO',
+        );
   }
 
   protected tone(row: TableReservationRow) {

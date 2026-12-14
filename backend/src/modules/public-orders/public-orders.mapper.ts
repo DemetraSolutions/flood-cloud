@@ -58,8 +58,15 @@ function paymentsOf(raw: unknown): PublicPaymentItem[] {
   });
 }
 
-/** Whether a pending order is late: 2 minutes after it was made, or after 60 minutes before its date when that is more than 60 minutes after it was made. */
-function isOverdue(status: string | null, insertedMs: number | null, deliveryMs: number | null, nowMs: number): boolean {
+/**
+ * Whether a pending order is late: 2 minutes after it was made, or after 60 minutes before its date when that is more than 60 minutes after it was made. The one rule the public API and the backoffice share.
+ *
+ * @param status The state of the order.
+ * @param insertedMs When the order was made, `null` when unknown (never late then).
+ * @param deliveryMs The date of the order, `null` when it has none.
+ * @param nowMs The current instant.
+ */
+export function isOverdue(status: string | null, insertedMs: number | null, deliveryMs: number | null, nowMs: number): boolean {
   if (status !== 'pending' || insertedMs === null) {
     return false;
   }

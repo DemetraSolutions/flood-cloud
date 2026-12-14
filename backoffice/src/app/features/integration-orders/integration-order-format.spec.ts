@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { ApiError } from '../../core/api/api-error';
 import { I18nService } from '../../core/i18n/i18n.service';
 import {
+  addressText,
   formatAmount,
   formatCount,
   formatDateTime,
@@ -56,5 +57,45 @@ describe('integration order formats', () => {
       retryAfterSeconds: null,
     });
     expect(readErrorMessage(i18n, failed)).toBe('ERRORS.API.INTERNAL_ERROR');
+  });
+
+  describe('addressText', () => {
+    const none = {
+      street: null,
+      postcode: null,
+      city: null,
+      province: null,
+      country: null,
+      notes: null,
+      latitude: null,
+      longitude: null,
+    };
+
+    it('writes the whole address on one line', () => {
+      expect(
+        addressText({
+          ...none,
+          street: 'Via Roma 1',
+          postcode: '20100',
+          city: 'Milano',
+          province: 'MI',
+          country: 'IT',
+        }),
+      ).toBe('Via Roma 1, 20100 Milano (MI), IT');
+    });
+
+    it('skips the parts that are missing or empty', () => {
+      expect(addressText({ ...none, city: 'Milano' })).toBe('Milano');
+      expect(addressText({ ...none, street: 'Via Roma 1', postcode: '20100' })).toBe(
+        'Via Roma 1, 20100',
+      );
+      expect(addressText({ ...none, street: '', postcode: '', city: '', province: '' })).toBeNull();
+      expect(addressText({ ...none, province: 'MI', country: '' })).toBe('(MI)');
+    });
+
+    it('has nothing to write without an address or without any part of it', () => {
+      expect(addressText(null)).toBeNull();
+      expect(addressText({ ...none, notes: 'Citofono', latitude: 1, longitude: 2 })).toBeNull();
+    });
   });
 });

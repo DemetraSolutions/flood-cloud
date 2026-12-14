@@ -158,6 +158,7 @@ const GOLDEN: readonly Golden[] = [
   ['mostra chiave', 'group-settings-integrations'],
   ['api key', 'group-settings-public-api'],
   ['api pubbliche', 'group-settings-public-api'],
+  ['permessi della chiave', 'group-settings-public-api', 3],
   ['aliquote iva', 'group-settings-taxes'],
   ['valute', 'group-settings-currencies'],
   ['unità di misura', 'group-settings-measure-units'],
@@ -284,6 +285,7 @@ const GOLDEN: readonly Golden[] = [
   ['layout dello scontrino', 'place-settings-print'],
   ['display esterno', 'place-settings-external-display'],
   ['impostazioni rivenditore', 'place-settings-dealer'],
+  ['server in linea', 'place-settings-dealer', 3],
   ['self ordering', 'place-settings-self-ordering', 3],
 
   // Typos
@@ -388,6 +390,12 @@ const GOLDEN: readonly Golden[] = [
   ['ordini di yellgo', 'integration-orders', 3],
   ['consegne a domicilio', 'integration-orders', 3],
   ['ordini ricevuti dal punto vendita', 'integration-orders', 3],
+  ['ordini online', 'integration-orders', 3],
+  ['ordini api', 'integration-orders', 3],
+  ['ordini in ritardo', 'integration-orders', 3],
+  ['ordini non consegnati', 'integration-orders', 3],
+  ['prenotazioni online', 'table-reservations', 3],
+  ['prenotazioni dalle api pubbliche', 'table-reservations', 3],
   ['prenotazioni tavoli', 'table-reservations'],
   ['prenotazioni ristorante', 'table-reservations', 3],
   ['calendario', 'calendar'],

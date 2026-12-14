@@ -678,6 +678,7 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
     state: storeKeysState,
     activityLog,
     channels: storeEvents,
+    events: createStoreEventsRepository(databases),
     rateLimiter,
     transaction: (work) => databases.transaction(work),
     failureRule: rules.unauthenticatedPerIp,
@@ -1131,11 +1132,11 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
       // The rooms log (read only): the legacy log of the operations on the tables, its list and its CSV export.
       ...createRoomsLogRoutes(createRoomsLogController(createRoomsLogService({ repository: createRoomsLogRepository(databases) }), now), rules),
       // The orders of the integrations (step OI), read only.
-      ...createIntegrationOrdersRoutes(createIntegrationOrdersController(createIntegrationOrdersService({ repository: createIntegrationOrdersRepository(databases), users }))),
+      ...createIntegrationOrdersRoutes(createIntegrationOrdersController(createIntegrationOrdersService({ repository: createIntegrationOrdersRepository(databases), users, events: createStoreEventsRepository(databases), now }))),
       // The calendar and the appointments of the places: events, bookings, the options of a place and the free slots; the bookings are checked again in a transaction.
       ...createCalendarRoutes(createCalendarController(createCalendarService({ databases, repository: createCalendarRepository(databases), bind: createCalendarRepository, users, indexes: calendarIndexes, activityLog, versionKey, now })), rules, idempotency),
       // The table reservations (step PT): the reservations of the point of sale and of the booking providers, read only.
-      ...createTableReservationsRoutes(createTableReservationsController(createTableReservationsService({ repository: createTableReservationsRepository(databases), indexes: tableReservationsIndexes }))),
+      ...createTableReservationsRoutes(createTableReservationsController(createTableReservationsService({ repository: createTableReservationsRepository(databases), indexes: tableReservationsIndexes, events: createStoreEventsRepository(databases) }))),
       // The statistics (step ST4): the proxy to the statistics service and the UM elevation of the session.
       ...createStatsRoutes(
         createStatsController(statsService, logger),

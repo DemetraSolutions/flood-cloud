@@ -1,13 +1,15 @@
-import type { ObjectId } from 'mongodb';
+import type { Document, ObjectId } from 'mongodb';
 import type { PageInfo } from '../../shared/http/envelope.ts';
 import { AppError } from '../../shared/http/errors.ts';
 import { listParamsOf, pageOf } from '../../shared/http/list.ts';
 import type { GroupAccess } from '../../shared/security/scope/group-access.ts';
 import type { AuthPrincipal } from '../../shared/security/scope/principal.ts';
+import { isPublicOrder } from '../public-orders/public-orders.origin.ts';
+import type { StoreEventsRepository } from '../store-events/store-events.repository.ts';
 import { tableReservationFilter, tableReservationsFilter, TABLE_RESERVATIONS_LIST } from './table-reservations.filters.ts';
 import type { TableReservationsIndexGuard } from './table-reservations.indexes.ts';
 import { placeTablesIndex, reservationPlaceIdsOf, tableReservationDetail, tableReservationRow } from './table-reservations.mapper.ts';
-import type { TableReservationDetail, TableReservationRow } from './table-reservations.mapper.ts';
+import type { ReservationPublicContext, TableReservationDetail, TableReservationRow } from './table-reservations.mapper.ts';
 import type { TableReservationsRepository } from './table-reservations.repository.ts';
 import type { TableReservationsFilters, TableReservationsQuery, TableReservationsSummaryQuery } from './table-reservations.schemas.ts';
 
@@ -61,15 +63,23 @@ export interface TableReservationsDeps {
   readonly repository: TableReservationsRepository;
   /** Creates the index of the reservations the first time this process reads a group. */
   readonly indexes: TableReservationsIndexGuard;
+  /** The presence of the servers of the points of sale: what a reservation of the public API needs to say whether the store has it. */
+  readonly events: Pick<StoreEventsRepository, 'presences'>;
 }
 
 /**
  * Builds the service of the table reservations.
  *
- * @param deps Repository and index guard.
+ * @param deps Repository, index guard and presences of the servers.
  */
 export function createTableReservationsService(deps: TableReservationsDeps): TableReservationsService {
-  const { repository, indexes } = deps;
+  const { repository, indexes, events } = deps;
+  /** What the reservations of the public API among some documents need: one read of the presences, for the places of those reservations only (never for a page without one). */
+  const contextOf = async (documents: readonly Document[]): Promise<ReservationPublicContext> => {
+    const placeIds = reservationPlaceIdsOf(documents.filter(isPublicOrder));
+    const presences = placeIds.length === 0 ? [] : await events.presences(placeIds);
+    return { ackedSeqs: new Map(presences.map((presence) => [presence.placeId.toHexString(), presence.ackedSeq])) };
+  };
   /** The places of the company the filters ask for (a reservation has no company), none when no company is asked for. */
   const companyPlaces = (principal: AuthPrincipal, access: GroupAccess, filters: TableReservationsFilters): Promise<ObjectId[]> =>
     filters.companyId === undefined ? Promise.resolve([]) : repository.companyPlaceIds(principal, access, filters.companyId);
@@ -80,8 +90,9 @@ export function createTableReservationsService(deps: TableReservationsDeps): Tab
       void indexes.ensure(principal, access);
       const filter = tableReservationsFilter(principal.scope, query, await companyPlaces(principal, access, query));
       const { items, page } = pageOf(await repository.find(principal, access, filter, params), params);
-      const places = placeTablesIndex(await repository.places(principal, access, reservationPlaceIdsOf(items)));
-      return { items: items.map((document) => tableReservationRow(document, places)), page };
+      const [placeDocuments, context] = await Promise.all([repository.places(principal, access, reservationPlaceIdsOf(items)), contextOf(items)]);
+      const places = placeTablesIndex(placeDocuments);
+      return { items: items.map((document) => tableReservationRow(document, places, context)), page };
     },
 
     summary: async (principal, access, query) => repository.totals(principal, access, tableReservationsFilter(principal.scope, query, await companyPlaces(principal, access, query))),
@@ -91,7 +102,8 @@ export function createTableReservationsService(deps: TableReservationsDeps): Tab
       if (document === null) {
         throw new AppError('NOT_FOUND');
       }
-      return tableReservationDetail(document, placeTablesIndex(await repository.places(principal, access, reservationPlaceIdsOf([document]))));
+      const [placeDocuments, context] = await Promise.all([repository.places(principal, access, reservationPlaceIdsOf([document])), contextOf([document])]);
+      return tableReservationDetail(document, placeTablesIndex(placeDocuments), context);
     },
   };
 }

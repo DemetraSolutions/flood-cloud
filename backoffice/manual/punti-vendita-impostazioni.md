@@ -125,6 +125,14 @@ La voce **Impostazioni rivenditore** contiene le **Impostazioni tracciamento**, 
 
 **La chiave di negozio** è la chiave con cui il server del punto vendita parla con il cloud. C'è una sola chiave attiva, senza scadenza fino alla revoca. Il pannello mostra se è **attiva** (**Chiave attiva.** o **Nessuna chiave attiva.**), quando è stata attivata, l'ultimo contatto, l'ultimo indirizzo IP e la versione dell'app, e l'ultima chiave revocata con il motivo (revocata, sostituita da una nuova attivazione, punto vendita nel cestino o eliminato).
 
+Sotto la chiave c'è il riquadro **Server del punto vendita**, che dice come lo vedono le API pubbliche:
+
+- **Collegamento**: **In linea** se il server è stato visto negli ultimi due minuti e mezzo, altrimenti **Non in linea**;
+- **Ultima volta visto**: la data e l'ora dell'ultimo contatto del server, oppure **Mai visto**;
+- **Ordini e prenotazioni delle API pubbliche**: **Può riceverli** se il punto vendita è operativo, ha una chiave attiva e il server ha già confermato gli eventi; altrimenti **Non può riceverli**.
+
+Il testo è sempre scritto per esteso, non solo con un colore. Se un integratore non riesce a inviare ordini o prenotazioni, guarda qui per primo: un server **Non in linea**, o un punto vendita senza chiave attiva, è la causa più comune. Gli ordini da preparare subito richiedono anche un server visto negli ultimi 5 minuti. **Può riceverli** riguarda solo il collegamento: anche il servizio (consegna, asporto, ordini al tavolo, prenotazioni) deve essere attivo nelle impostazioni del punto vendita.
+
 **Attivare un negozio**
 
 1. Clicca **Genera codice di attivazione**.

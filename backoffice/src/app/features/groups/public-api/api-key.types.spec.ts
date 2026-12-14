@@ -29,11 +29,18 @@ describe('api key types', () => {
     expect(permissionTextKey('fidelityCards:write', 'HINT')).toBe(
       'PUBLIC_API.PERMISSION.FIDELITYCARDS_WRITE.HINT',
     );
-    expect(permissionTextKey('sales:read', 'LABEL')).toBe(
-      'PUBLIC_API.PERMISSION.SALES_READ.LABEL',
-    );
+    expect(permissionTextKey('sales:read', 'LABEL')).toBe('PUBLIC_API.PERMISSION.SALES_READ.LABEL');
     expect(permissionTextKey('catalog:write', 'LABEL')).toBe(
       'PUBLIC_API.PERMISSION.CATALOG_WRITE.LABEL',
+    );
+  });
+
+  it('builds the dictionary keys of the orders and reservations permissions', () => {
+    expect(permissionTextKey('orders:write', 'HINT')).toBe(
+      'PUBLIC_API.PERMISSION.ORDERS_WRITE.HINT',
+    );
+    expect(permissionTextKey('tableReservations:read', 'LABEL')).toBe(
+      'PUBLIC_API.PERMISSION.TABLERESERVATIONS_READ.LABEL',
     );
   });
 

@@ -70,6 +70,17 @@ function detail(overrides: Partial<IntegrationOrderDetail> = {}): IntegrationOrd
     outcome: 'applied',
     reason: 'ok',
     updatedAt: '2026-12-08T10:35:00.000Z',
+    origin: null,
+    publicType: null,
+    publicStatus: null,
+    delivered: null,
+    overdue: false,
+    canceledBy: null,
+    eta: null,
+    priceMismatch: false,
+    seats: null,
+    shipping: null,
+    publicAddress: null,
     ...overrides,
   };
 }
@@ -149,6 +160,118 @@ describe('IntegrationOrderDetailPage', () => {
     expect(dd('INTEGRATION_ORDERS.DETAIL.PRICE_LIST').textContent).toBe('PL1');
     expect(dd('INTEGRATION_ORDERS.COLUMN.DATE').textContent).toMatch(/2026/);
     expect(dd('INTEGRATION_ORDERS.DETAIL.PREPAID').textContent).toBe('COMMON.YES');
+  });
+
+  it('shows nothing of the public API for an order of a provider', async () => {
+    const { flush, root } = await render();
+    await flush(detail());
+    expect(root.querySelector('section[aria-labelledby=public-title]')).toBeNull();
+  });
+
+  describe('order of the public API', () => {
+    const PUBLIC_ORDER = detail({
+      origin: 'public',
+      publicType: 'delivery',
+      publicStatus: 'outForDelivery',
+      delivered: true,
+      overdue: true,
+      canceledBy: 'store',
+      eta: '2026-12-08T12:30:00.000Z',
+      priceMismatch: true,
+      seats: 4,
+      shipping: 3.5,
+      total: 43.5,
+      publicAddress: {
+        street: 'Via Roma 1',
+        postcode: '20100',
+        city: 'Milano',
+        province: 'MI',
+        country: 'IT',
+        notes: '<b>Citofono</b>',
+        latitude: 45.46,
+        longitude: 9.19,
+      },
+    });
+
+    it('shows the public state, the kind and all the fields of that API', async () => {
+      const { flush, root, dd } = await render();
+      await flush(PUBLIC_ORDER);
+      expect(dd('INTEGRATION_ORDERS.COLUMN.STATUS').textContent).toContain(
+        'INTEGRATION_ORDERS.PUBLIC_STATUS.outForDelivery',
+      );
+      expect(root.querySelector('fc-page-header fc-status-badge')?.textContent).toContain(
+        'INTEGRATION_ORDERS.PUBLIC_STATUS.outForDelivery',
+      );
+      expect(dd('INTEGRATION_ORDERS.COLUMN.TYPE').textContent).toBe(
+        'INTEGRATION_ORDERS.PUBLIC_TYPE.delivery',
+      );
+      expect(dd('INTEGRATION_ORDERS.DETAIL.DELIVERED').textContent).toBe(
+        'INTEGRATION_ORDERS.DELIVERED.YES',
+      );
+      expect(dd('INTEGRATION_ORDERS.OVERDUE').textContent).toBe('COMMON.YES');
+      expect(dd('INTEGRATION_ORDERS.DETAIL.CANCELED_BY').textContent).toBe(
+        'INTEGRATION_ORDERS.CANCELED_BY.store',
+      );
+      expect(dd('INTEGRATION_ORDERS.DETAIL.ETA').textContent).toMatch(/2026/);
+      expect(dd('INTEGRATION_ORDERS.DETAIL.SEATS').textContent).toBe('4');
+      expect(dd('INTEGRATION_ORDERS.DETAIL.SHIPPING').textContent).toMatch(/3,50\s€/);
+      expect(dd('INTEGRATION_ORDERS.DETAIL.ADDRESS').textContent).toBe(
+        'Via Roma 1, 20100 Milano (MI), IT',
+      );
+      expect(dd('INTEGRATION_ORDERS.DETAIL.ADDRESS_NOTES').textContent).toBe('<b>Citofono</b>');
+      expect(dd('INTEGRATION_ORDERS.DETAIL.COORDINATES').textContent).toBe('45.46, 9.19');
+      expect(dd('INTEGRATION_ORDERS.DETAIL.PRICE_MISMATCH').textContent).toBe('COMMON.YES');
+      expect(root.textContent).toContain('INTEGRATION_ORDERS.DETAIL.PRICE_MISMATCH_NOTE');
+      expect(dd('INTEGRATION_ORDERS.COLUMN.TOTAL').textContent).toMatch(/43,50\s€/);
+    });
+
+    it('shows dashes and no mismatch note for what the order does not have', async () => {
+      const { flush, root, dd } = await render();
+      await flush(
+        detail({
+          origin: 'public',
+          publicType: 'table',
+          publicStatus: 'pending',
+          delivered: false,
+          publicAddress: {
+            street: null,
+            postcode: null,
+            city: null,
+            province: null,
+            country: null,
+            notes: null,
+            latitude: 45.46,
+            longitude: null,
+          },
+        }),
+      );
+      expect(dd('INTEGRATION_ORDERS.DETAIL.DELIVERED').textContent).toBe(
+        'INTEGRATION_ORDERS.DELIVERED.NO',
+      );
+      expect(dd('INTEGRATION_ORDERS.OVERDUE').textContent).toBe('COMMON.NO');
+      for (const label of [
+        'CANCELED_BY',
+        'ETA',
+        'SEATS',
+        'SHIPPING',
+        'ADDRESS',
+        'ADDRESS_NOTES',
+        'COORDINATES',
+      ]) {
+        expect(dd(`INTEGRATION_ORDERS.DETAIL.${label}`).textContent, label).toBe('—');
+      }
+      expect(dd('INTEGRATION_ORDERS.DETAIL.PRICE_MISMATCH').textContent).toBe('COMMON.NO');
+      expect(root.textContent).not.toContain('INTEGRATION_ORDERS.DETAIL.PRICE_MISMATCH_NOTE');
+    });
+
+    it('shows a public order without a delivered flag or an address', async () => {
+      const { flush, dd } = await render();
+      await flush(detail({ origin: 'public', publicAddress: null }));
+      expect(dd('INTEGRATION_ORDERS.DETAIL.DELIVERED').textContent).toBe('—');
+      expect(dd('INTEGRATION_ORDERS.DETAIL.ADDRESS').textContent).toBe('—');
+      expect(dd('INTEGRATION_ORDERS.DETAIL.ADDRESS_NOTES').textContent).toBe('—');
+      expect(dd('INTEGRATION_ORDERS.DETAIL.COORDINATES').textContent).toBe('—');
+    });
   });
 
   it('shows the customer and the note as plain text', async () => {

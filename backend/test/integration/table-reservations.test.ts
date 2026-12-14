@@ -192,6 +192,8 @@ describe('table reservations: list', () => {
       customerName: 'Mario Rossi',
       phone: '+39 333 1234567',
       notes: 'Compleanno',
+      origin: null,
+      delivered: null,
     });
     assert.equal(typeof first.placeName, 'string');
     // A place stored as text, `refused` read as `rejected`, a table of the place (in another room) and one the place does not know.
@@ -199,14 +201,14 @@ describe('table reservations: list', () => {
     // The name of the contact when there is no aggregated name, and a table of another place.
     assert.deepEqual([third.customerName, third.placeId, third.tables, third.status], ['Luca Neri', hex(p2), [{ id: 'tabX', name: 'TX', roomName: 'Altra' }], 'unconfirmed']);
     // Everything is read tolerantly: nothing is a 500.
-    assert.deepEqual(junk, { id: hex(rid(4)), placeId: hex(p1), placeName: first.placeName, date: null, durationMinutes: null, seats: null, status: null, provider: null, tables: [], customerName: null, phone: null, notes: null });
+    assert.deepEqual(junk, { id: hex(rid(4)), placeId: hex(p1), placeName: first.placeName, date: null, durationMinutes: null, seats: null, status: null, provider: null, tables: [], customerName: null, phone: null, notes: null, origin: null, delivered: null });
     assert.equal(reply.body.data[4].status, 'weirdstatus');
     const text = JSON.stringify(reply.body);
     for (const secret of [...SECRETS, 'mario@example.test', 'Vegano', 'ref-1']) {
       assert.ok(!text.includes(secret), secret);
     }
     // Only the documented fields.
-    assert.deepEqual(Object.keys(first).sort(), ['customerName', 'date', 'durationMinutes', 'id', 'notes', 'phone', 'placeId', 'placeName', 'provider', 'seats', 'status', 'tables']);
+    assert.deepEqual(Object.keys(first).sort(), ['customerName', 'date', 'delivered', 'durationMinutes', 'id', 'notes', 'origin', 'phone', 'placeId', 'placeName', 'provider', 'seats', 'status', 'tables']);
   });
 
   it('orders by date or by seats, in both directions, and continues from a cursor without repeating or skipping a reservation', async () => {
@@ -340,7 +342,7 @@ describe('table reservations: detail', () => {
     const reply = await call(g().ca, 'GET', `${base()}/${hex(rid(1))}`);
     okay(reply);
     const { data } = reply.body;
-    assert.deepEqual(Object.keys(data).sort(), ['createdAt', 'customerId', 'customerName', 'date', 'durationMinutes', 'email', 'firstName', 'id', 'lastName', 'notes', 'phone', 'placeId', 'placeName', 'preferences', 'provider', 'received', 'reference', 'seats', 'status', 'tables', 'updatedAt']);
+    assert.deepEqual(Object.keys(data).sort(), ['canceledBy', 'createdAt', 'customerId', 'customerName', 'date', 'delivered', 'durationMinutes', 'email', 'firstName', 'id', 'lastName', 'notes', 'origin', 'phone', 'placeId', 'placeName', 'preferences', 'provider', 'received', 'reference', 'seats', 'status', 'tables', 'updatedAt']);
     assert.deepEqual([data.firstName, data.lastName, data.email, data.customerId, data.preferences, data.reference, data.received, data.createdAt, data.updatedAt], ['Mario', 'Rossi', 'mario@example.test', hex(customerId), ['Vegano', 'Seggiolone'], 'ref-1', true, '2026-12-01T10:00:00.000Z', '2026-12-02T10:00:00.000Z']);
     assert.deepEqual([data.customerName, data.tables.length, data.durationMinutes], ['Mario Rossi', 2, 90]);
     const text = JSON.stringify(reply.body);
@@ -396,5 +398,97 @@ describe('table reservations: the budget of the reads', () => {
       await limited.office.close();
       await other.cleanup();
     }
+  });
+});
+
+/** Reservations of the public API as the backend stores them: preferences as `{ name, active }` and the contract in `floodCloud`. */
+const publicReservation = (n: number, cloud: Document, overrides: Document = {}): Document => ({
+  _id: rid(n),
+  placeId: p1,
+  dateFrom: at('2026-12-06T20:00:00.000Z'),
+  duration: 5_400_000,
+  seats: 2,
+  status: 'confirmed',
+  contact: { name: 'Anna', surname: 'Verdi', telephone: '+39 333 2', email: 'anna@example.test' },
+  preferences: [{ name: 'Vegano', active: true }, { name: 'Spento', active: false }, { name: 'Senza stato' }, { name: 5, active: true }, { active: true }, 'Testo', { name: 'Seggiolone', active: true, secret: 'SECRET-PREFERENCE-FIELD' }],
+  reference: `PUB-${n}`,
+  insertDate: at('2026-12-01T10:00:00.000Z'),
+  floodCloud: { origin: 'public', apiKeyId: new ObjectId(), publicKey: 'SECRET-PUBLIC-KEY', version: 3, revision: 4, eventSeq: 1, ...cloud },
+  ...overrides,
+});
+
+describe('table reservations: public API reservations', () => {
+  beforeEach(async () => {
+    await reservations().insertMany([
+      publicReservation(40, { eventSeq: 2 }),
+      publicReservation(41, { eventSeq: 9, canceledBy: 'integrator' }, { status: 'deleted', placeId: p2 }),
+      publicReservation(42, { eventSeq: 1, canceledBy: 'store' }, { status: 'rejected' }),
+      publicReservation(43, { eventSeq: 'x', canceledBy: 'someone' }),
+      publicReservation(44, {}, { placeId: undefined, preferences: 'junk' }),
+    ].map((document) => Object.fromEntries(Object.entries(document).filter(([, value]) => value !== undefined))));
+    const channels = ctx.databases.common().collection('storeChannels');
+    await channels.deleteMany({ _id: { $in: [p1, p2, p3] } });
+    await channels.insertMany([{ _id: p1, groupId: g().groupId, ackedSeq: 2, seenAt: new Date() }, { _id: p2, groupId: g().groupId, ackedSeq: 5, seenAt: new Date() }]);
+  });
+
+  it('shows origin and delivery in the list, null for the reservations of the others', async () => {
+    const reply = await call(g().sa, 'GET', `${base()}?limit=100`);
+    okay(reply);
+    const of = (n: number) => reply.body.data.find((row: { id: string }) => row.id === hex(rid(n)));
+    assert.deepEqual([40, 41, 42, 43].map((n) => [of(n).origin, of(n).delivered]), [['public', true], ['public', false], ['public', true], ['public', false]]);
+    assert.deepEqual([of(1).origin, of(1).delivered, of(3).origin, of(3).delivered], [null, null, null, null]);
+    assert.deepEqual([of(44).origin, of(44).delivered], ['public', false], 'a reservation with no place has no position to be confirmed');
+    const text = JSON.stringify(reply.body);
+    for (const leaked of ['SECRET-PUBLIC-KEY', 'apiKeyId', 'publicKey', 'eventSeq', 'revision', 'anna@example.test']) {
+      assert.ok(!text.includes(leaked), leaked);
+    }
+  });
+
+  it('never delivered when the server never confirmed a position', async () => {
+    await ctx.databases.common().collection('storeChannels').deleteMany({});
+    const reply = await call(g().sa, 'GET', `${base()}?origin=public`);
+    assert.deepEqual(reply.body.data.map((row: { delivered: boolean }) => row.delivered), [false, false, false, false, false]);
+  });
+
+  it('shows who canceled and the preferences stored as objects as their names, without the ones switched off', async () => {
+    const detail = async (n: number) => (await call(g().sa, 'GET', `${base()}/${hex(rid(n))}`)).body.data;
+    const one = await detail(40);
+    assert.deepEqual(one.preferences, ['Vegano', 'Senza stato', 'Testo', 'Seggiolone']);
+    assert.deepEqual([one.origin, one.delivered, one.canceledBy], ['public', true, null]);
+    assert.deepEqual([(await detail(41)).canceledBy, (await detail(42)).canceledBy, (await detail(43)).canceledBy, (await detail(44)).preferences], ['integrator', 'store', null, []]);
+    const own = await detail(1);
+    assert.deepEqual([own.origin, own.delivered, own.canceledBy, own.preferences], [null, null, null, ['Vegano', 'Seggiolone']]);
+    const text = JSON.stringify(one);
+    for (const leaked of ['SECRET-PREFERENCE-FIELD', 'SECRET-PUBLIC-KEY', 'publicKey', 'apiKeyId', 'floodCloud']) {
+      assert.ok(!text.includes(leaked), leaked);
+    }
+    const many = Array.from({ length: 80 }, (_, index) => ({ name: `n${String(index)}`, active: true }));
+    await reservations().insertOne({ _id: rid(45), placeId: p1, preferences: many, floodCloud: { origin: 'public' } });
+    assert.equal((await detail(45)).preferences.length, 50);
+  });
+
+  it('filters the list and the totals by origin, always inside the perimeter', async () => {
+    const list = async (actor: ObjectId, query: string, index = 0) => ids(await call(actor, 'GET', `${base(index)}?limit=100&${query}`)).sort();
+    const summary = async (actor: ObjectId, query: string, index = 0) => (await call(actor, 'GET', `${base(index)}/summary?${query}`)).body.data;
+    assert.deepEqual(await list(g().sa, 'origin=public'), nums(40, 41, 42, 43, 44).sort());
+    assert.deepEqual(await list(g().sa, 'origin=public&status=rejected'), nums(42));
+    assert.deepEqual(await list(g().sa, `origin=public&placeId=${hex(p2)}`), nums(41));
+    assert.deepEqual(await summary(g().sa, 'origin=public'), { count: 5, seats: 10 });
+    assert.deepEqual(await summary(g().sa, 'origin=public&status=deleted'), { count: 1, seats: 2 });
+    assert.deepEqual(await summary(g().sa, ''), { count: 11, seats: 23 });
+    const [ca, pa] = [await userOf('CA', { companyId: c1, companiesId: [c1] }), await userOf('PA', { companyId: c2, placeId: p2, placesId: [p2] })];
+    assert.deepEqual(await list(ca, 'origin=public'), nums(40, 42, 43).sort());
+    assert.deepEqual(await list(pa, 'origin=public'), nums(41));
+    assert.deepEqual(await summary(pa, 'origin=public'), { count: 1, seats: 2 });
+    assert.deepEqual(await summary(ca, `origin=public&placeId=${hex(p2)}`), { count: 0, seats: 0 });
+    assert.deepEqual(await list(g(1).sa, 'origin=public', 1), []);
+    assert.deepEqual(await summary(g(1).sa, 'origin=public', 1), { count: 0, seats: 0 });
+    assert.equal(failure(await call(g(1).sa, 'GET', `${base(1)}/${hex(rid(40))}`)).status, 404);
+    assert.deepEqual(failure(await call(pa, 'GET', `${base()}/${hex(rid(40))}`)), notFound);
+  });
+
+  it('refuses an origin that is not in the list, in the list and in the totals', async () => {
+    assert.deepEqual(failure(await call(g().sa, 'GET', `${base()}?origin=provider`)), issues(['origin', 'enum']));
+    assert.deepEqual(failure(await call(g().sa, 'GET', `${base()}/summary?origin=provider`)), issues(['origin', 'enum']));
   });
 });

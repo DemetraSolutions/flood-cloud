@@ -22,6 +22,17 @@ export interface StoreKeyInfo {
 /** Why the last key of a store was revoked. */
 export type RevocationReason = 'revoked' | 'replaced' | 'placeTrashed' | 'placeDeleted';
 
+/**
+ * What the server of the point of sale says through its event channel, as the public API reads it:
+ * `online` is it being heard now, `accepting` can it receive orders and reservations of the public
+ * API, `lastSeenAt` when the channel was last seen (`null` if never; not the one of the key).
+ */
+export interface StoreChannel {
+  readonly online: boolean;
+  readonly accepting: boolean;
+  readonly lastSeenAt: string | null;
+}
+
 /** The state of the store key of a place (`GET …/store-key`). */
 export interface StoreKeyStatus {
   readonly status: 'none' | 'active';
@@ -32,6 +43,7 @@ export interface StoreKeyStatus {
     readonly createdBy: StoreKeyActor | null;
   } | null;
   readonly lastRevoked: { readonly revokedAt: string; readonly reason: RevocationReason } | null;
+  readonly channel: StoreChannel;
 }
 
 /** A new activation code; shown once, the server keeps only its hash. */

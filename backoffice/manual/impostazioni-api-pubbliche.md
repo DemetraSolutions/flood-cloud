@@ -62,8 +62,14 @@ I permessi:
 | **Lettura delle carte** | Legge le carte fedeltà avanzate, con saldi e movimenti. Per vedere i clienti associati serve anche la lettura dei contatti. |
 | **Scrittura delle carte** | Crea e modifica carte, registra movimenti e rettifiche. Permette di muovere credito prepagato e punti. |
 | **Lettura delle vendite** | Legge elenco e dettaglio delle vendite (importi, righe, pagamenti, resi); del cliente solo l'identificativo, mai i dati personali. |
+| **Lettura degli ordini** | Legge gli ordini creati dalla chiave stessa, con i dati personali del cliente. Non vede gli ordini di altri. |
+| **Scrittura degli ordini** | Crea e annulla ordini (consegna, asporto, tavolo) verso i punti vendita. Non include la lettura. |
+| **Lettura delle prenotazioni dei tavoli** | Legge le prenotazioni create dalla chiave stessa, con i dati personali del cliente. Non vede le prenotazioni di altri. |
+| **Scrittura delle prenotazioni dei tavoli** | Crea, modifica e annulla prenotazioni dei tavoli. Non include la lettura. |
 
-Quando scegli permessi delicati la finestra mostra un avviso: per la lettura delle vendite si consiglia di limitare la chiave ai punti vendita necessari; per la scrittura del catalogo senza restrizioni, la chiave potrà modificare l'intero catalogo del gruppo.
+Quando scegli permessi delicati la finestra mostra un avviso: per la lettura delle vendite si consiglia di limitare la chiave ai punti vendita necessari; per la scrittura del catalogo senza restrizioni, la chiave potrà modificare l'intero catalogo del gruppo; per la scrittura di ordini o prenotazioni senza restrizioni, la chiave potrà inviarli a tutti i punti vendita del gruppo.
+
+Gli ordini e le prenotazioni arrivati dalle API pubbliche si vedono nelle pagine **Ordini delle integrazioni** e **Prenotazioni tavoli**, con il badge **API pubbliche**.
 
 **Restrizioni.** Sono facoltative: senza una scelta la chiave vede tutto il gruppo. Puoi limitarla a certe **Aziende** o a certi **Punti vendita** (fino a 100 per tipo); scegliendo aziende e punti vendita insieme vale l'intersezione. Le restrizioni **non limitano contatti e carte**: per quelli la chiave vale per tutto il gruppo.
 

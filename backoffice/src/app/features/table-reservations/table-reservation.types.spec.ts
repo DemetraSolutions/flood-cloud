@@ -1,9 +1,11 @@
 import {
+  canceledByKey,
   dayInstants,
   dayOf,
   effectiveDays,
   isKnownProvider,
   isKnownStatus,
+  isReservationOrigin,
   isReservationSort,
   preview,
   RESERVATION_STATUSES,
@@ -28,6 +30,12 @@ describe('table reservation types', () => {
     expect(statusTone('rejected')).toBe('danger');
     expect(statusTone('something-new')).toBe('neutral');
     expect(statusTone(null)).toBe('neutral');
+  });
+
+  it('checks the origins and keys who canceled a reservation', () => {
+    expect(isReservationOrigin('public')).toBe(true);
+    expect(['other', '', null, undefined].some(isReservationOrigin)).toBe(false);
+    expect(canceledByKey('store')).toBe('TABLE_RESERVATIONS.CANCELED_BY.store');
   });
 
   it('checks the orders and the sources', () => {

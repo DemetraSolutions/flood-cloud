@@ -9,7 +9,7 @@ Le **Prenotazioni tavoli** mostrano le prenotazioni dei tavoli dei tuoi punti ve
 
 ## Da dove arrivano i dati
 
-Non li inserisci tu: la pagina si limita a mostrare le prenotazioni presenti nel cloud. La colonna **Origine** indica la provenienza di ogni prenotazione ed è una semplice etichetta: per le prenotazioni inserite a mano al punto vendita resta vuota (un trattino).
+Non li inserisci tu: la pagina si limita a mostrare le prenotazioni presenti nel cloud. La colonna **Origine** indica la provenienza di ogni prenotazione ed è una semplice etichetta: per le prenotazioni inserite a mano al punto vendita resta vuota (un trattino). Le prenotazioni arrivate dalle **API pubbliche** del gruppo (un integratore con una chiave API) hanno in più il badge **API pubbliche**.
 
 > [!NOTE]
 > La pagina **non si aggiorna da sola**. Usa il pulsante **Aggiorna** per leggere di nuovo l'elenco e i totali.
@@ -23,7 +23,7 @@ Aprendo la pagina vedi le prenotazioni di **oggi**. Per cambiare giorno usa **Da
 > [!TIP]
 > Se cancelli entrambe le date la pagina torna a mostrare **oggi**. Per vedere tutte le prenotazioni di un periodo lungo lascia vuota solo una delle due date.
 
-Puoi restringere l'elenco anche per **azienda** (se il tuo profilo può leggere le aziende), **punto vendita** e **stato**. Le date e i filtri restano nell'indirizzo della pagina: puoi copiarlo e condividerlo. L'elenco si può ordinare per **data e ora** (di default le più recenti per prime) e per **coperti** con un clic sull'intestazione.
+Puoi restringere l'elenco anche per **azienda** (se il tuo profilo può leggere le aziende), **punto vendita**, **stato** e **canale**: scegliendo **API pubbliche** vedi solo le prenotazioni arrivate dalle API pubbliche, sia nell'elenco sia nel riepilogo. Le date e i filtri restano nell'indirizzo della pagina: puoi copiarlo e condividerlo. L'elenco si può ordinare per **data e ora** (di default le più recenti per prime) e per **coperti** con un clic sull'intestazione.
 
 Sopra la tabella trovi il **riepilogo** delle prenotazioni che stai filtrando: il **numero** di prenotazioni e i **coperti** prenotati.
 
@@ -33,7 +33,7 @@ Ogni riga mostra:
 - **Punto vendita**;
 - **Data e ora**: cliccala per aprire il dettaglio;
 - **Coperti**;
-- **Stato**: scritto per esteso, con un colore che aiuta a colpo d'occhio (la parola è la cosa che conta);
+- **Stato**: scritto per esteso, con un colore che aiuta a colpo d'occhio (la parola è la cosa che conta). Per una prenotazione delle API pubbliche sotto lo stato leggi anche **Consegnata al negozio** oppure **Non ancora consegnata**: dice se il server del punto vendita ha confermato di averla ricevuta;
 - **Tavoli**: i nomi dei tavoli assegnati, oppure un trattino se non ce n'è nessuno;
 - **Nome** e **Telefono** del cliente;
 - **Note**: se sono lunghe, l'elenco ne mostra solo l'inizio; il testo intero è nel dettaglio.
@@ -44,7 +44,7 @@ Gli stati possibili sono **Confermata**, **Da confermare**, **Rifiutata**, **Arr
 
 ## Il dettaglio di una prenotazione
 
-Il dettaglio mostra data e ora, durata, coperti, stato, origine, punto vendita, i **tavoli** con la loro sala, il **cliente** (nome, cognome, telefono, email), le **note**, le **preferenze**, il **riferimento** della prenotazione, se è stata **ricevuta dal punto vendita** e quando è stata creata e aggiornata.
+Il dettaglio mostra data e ora, durata, coperti, stato, origine, punto vendita, i **tavoli** con la loro sala, il **cliente** (nome, cognome, telefono, email), le **note**, le **preferenze**, il **riferimento** della prenotazione, se è stata **ricevuta dal punto vendita** e quando è stata creata e aggiornata. Per una prenotazione delle API pubbliche il dettaglio aggiunge il **canale** (**API pubbliche**), la **consegna al punto vendita** e, se è stata annullata, **chi l'ha annullata** (l'integratore o il punto vendita). Le **preferenze** di queste prenotazioni sono mostrate con il loro nome; quelle spente non compaiono.
 
 - L'orario è nel fuso del punto vendita quando la pagina lo conosce; altrimenti è nel fuso del tuo browser, e la pagina lo dice.
 - Se la prenotazione è legata a un cliente e il tuo profilo può leggere i contatti, trovi il collegamento alla **scheda del contatto**.

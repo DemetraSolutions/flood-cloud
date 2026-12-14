@@ -17,7 +17,7 @@ describe('the service of the orders of the integrations', () => {
       placeNames: async () => new Map<string, string>(),
       productNames: async () => new Map<string, string | null>(),
     } as unknown as IntegrationOrdersRepository;
-    const service = createIntegrationOrdersService({ repository, users: { findById: async () => null } });
+    const service = createIntegrationOrdersService({ repository, users: { findById: async () => null }, events: { presences: async () => [] }, now: () => 0 });
     const detail = await service.get(principal, access, id);
     assert.equal(detail.id, id.toHexString());
   });

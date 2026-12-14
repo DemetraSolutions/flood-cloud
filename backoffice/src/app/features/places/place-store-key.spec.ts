@@ -19,6 +19,7 @@ const NONE: StoreKeyStatus = {
   key: null,
   pendingActivation: null,
   lastRevoked: null,
+  channel: { online: false, accepting: false, lastSeenAt: null },
 };
 const ACTIVE: StoreKeyStatus = {
   status: 'active',
@@ -37,6 +38,7 @@ const ACTIVE: StoreKeyStatus = {
     createdBy: null,
   },
   lastRevoked: { revokedAt: '2026-11-01T08:00:00.000Z', reason: 'replaced' },
+  channel: { online: true, accepting: true, lastSeenAt: '2026-11-13T12:30:00.000Z' },
 };
 
 afterEach(() => {
@@ -67,6 +69,37 @@ describe('PlaceStoreKey', () => {
     expect(view.text()).not.toContain('PLACES.STORE_KEY.LAST_REVOKED');
   });
 
+  it('says in words that the server is not online, never seen and cannot receive public orders', async () => {
+    const view = await render();
+    const text = view.text();
+    expect(text).toContain('PLACES.STORE_KEY.CHANNEL_TITLE');
+    expect(text).toContain('PLACES.STORE_KEY.CHANNEL_OFFLINE');
+    expect(text).toContain('PLACES.STORE_KEY.CHANNEL_NEVER');
+    expect(text).toContain('PLACES.STORE_KEY.CHANNEL_ACCEPTING_NO');
+    expect(text).not.toContain('PLACES.STORE_KEY.CHANNEL_ONLINE');
+    expect(text).not.toContain('PLACES.STORE_KEY.CHANNEL_ACCEPTING_YES');
+  });
+
+  it('says in words that the server is online, when it was seen and that it can receive public orders', async () => {
+    const view = await render(ACTIVE);
+    const text = view.text();
+    expect(text).toContain('PLACES.STORE_KEY.CHANNEL_ONLINE');
+    expect(text).toContain('PLACES.STORE_KEY.CHANNEL_ACCEPTING_YES');
+    expect(text).not.toContain('PLACES.STORE_KEY.CHANNEL_NEVER');
+    expect(text).not.toContain('PLACES.STORE_KEY.CHANNEL_OFFLINE');
+  });
+
+  it('tells a server that was seen long ago and still receives orders apart from an online one', async () => {
+    const view = await render({
+      ...ACTIVE,
+      channel: { online: false, accepting: true, lastSeenAt: '2026-11-13T10:00:00.000Z' },
+    });
+    const text = view.text();
+    expect(text).toContain('PLACES.STORE_KEY.CHANNEL_OFFLINE');
+    expect(text).toContain('PLACES.STORE_KEY.CHANNEL_ACCEPTING_YES');
+    expect(text).not.toContain('PLACES.STORE_KEY.CHANNEL_NEVER');
+  });
+
   it('shows the active key, the pending code and why the last key stopped', async () => {
     const view = await render(ACTIVE);
     const text = view.text();
@@ -91,6 +124,7 @@ describe('PlaceStoreKey', () => {
       },
       pendingActivation: null,
       lastRevoked: null,
+      channel: NONE.channel,
     });
     expect(view.text()).not.toContain('PLACES.STORE_KEY.LAST_SEEN');
     expect(view.text()).not.toContain('PLACES.STORE_KEY.LAST_IP');
