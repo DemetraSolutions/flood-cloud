@@ -11,6 +11,7 @@ import { startKeysWorld } from '../helpers/api-keys.ts';
 import type { KeysWorld, MadeKey } from '../helpers/api-keys.ts';
 import { memoryRateLimiter } from '../helpers/activity.ts';
 import { memoryLogger } from '../helpers/app.ts';
+import { finishedIdempotencyRecord } from '../helpers/idempotency.ts';
 import { openTestDatabases } from '../helpers/mongo.ts';
 import type { TestDatabases } from '../helpers/mongo.ts';
 import { catalogCollections, legacyCategory } from '../helpers/product-catalog.ts';
@@ -318,6 +319,7 @@ describe('the creation of an order', () => {
   it('repeats the same answer for the same Idempotency-Key, refuses a new key with the same reference, and writes one order and one event whatever the parallel calls', async () => {
     const keyed = { 'idempotency-key': randomUUID() };
     const first = await post(body(), key, keyed);
+    await finishedIdempotencyRecord(ctx.databases, keyed['idempotency-key']);
     const again = await post(body(), key, keyed);
     assert.deepEqual([first.status, again.status, again.body.data.id], [201, 201, first.body.data.id]);
     assert.equal(await orders().countDocuments({}), 1);
@@ -343,7 +345,7 @@ describe('the creation of an order', () => {
     const limited = await world.makeKey(0, { name: 'Moved', permissions: ['orders:read', 'orders:write'] });
     const keyed = { 'idempotency-key': randomUUID() };
     const first = await post(body({ reference: 'KEEP-1' }), limited, keyed);
-    const records = await ctx.databases.common().collection('idempotencyKeys').find({ key: keyed['idempotency-key'] }).toArray();
+    const records = [await finishedIdempotencyRecord(ctx.databases, keyed['idempotency-key'])];
     assert.deepEqual(records.map((record) => record['response'].body), [first.body.data.id]);
     assert.equal(/Mario|Via Roma|\+39/.test(JSON.stringify(records)), false);
     // The retry shows the order as it is now.
@@ -715,6 +717,8 @@ describe('the reads: one order, the list and its filters, the perimeter of the k
     assert.equal((await get('/orders')).body.data.length, 6);
     assert.deepEqual((await get('/orders?type=pickup')).body.data.map((item: { reference: string }) => item.reference), ['L-4']);
     assert.deepEqual((await get('/orders?reference=L-2')).body.data.map((item: { reference: string }) => item.reference), ['L-2']);
+    assert.deepEqual((await get(`/orders?placeId=${hex(own())}&reference=L-2`)).body.data.map((item: { reference: string }) => item.reference), ['L-2']);
+    assert.deepEqual((await get(`/orders?placeId=${hex(own())}&reference=NONE`)).body.data, []);
     assert.equal((await get(`/orders?placeId=${hex(own())}`)).body.data.length, 6);
     assert.equal((await get('/orders?status=accepted')).body.data.length, 0);
     clock().advance(1000);

@@ -4,12 +4,12 @@
 > Regole di redazione (`GEMINI.md` §3): nessun riferimento a superfici interne, dettagli implementativi, database o informazioni utili a un attaccante; esempi completi di richiesta e risposta; mantenuto a ogni passo che tocca `/public/v1`.
 
 ## Introduzione
-Le API pubbliche di Flood Cloud permettono ai sistemi di un'attività (per esempio un e-commerce o un gestionale) di leggere i propri dati in modo sicuro. La versione attuale offre: il profilo della propria chiave, i punti vendita, le aziende, i listini e le aliquote (sola lettura) e il **catalogo**: prodotti, categorie, marche, gruppi di attributi, reparti e giacenze in lettura; prodotti e categorie anche in scrittura; i **contatti** (clienti e fornitori) con i loro gruppi, e le **carte fedeltà** avanzate con credito e punti. Altri dati (vendite, ordini, prenotazioni) arriveranno in versioni successive di questo documento.
+Le API pubbliche di Flood Cloud permettono ai sistemi di un'attività (per esempio un e-commerce o un gestionale) di leggere i propri dati in modo sicuro. La versione attuale offre: il profilo della propria chiave, i punti vendita, le aziende, i listini e le aliquote (sola lettura) e il **catalogo**: prodotti, categorie, marche, gruppi di attributi, reparti e giacenze in lettura; prodotti e categorie anche in scrittura; i **contatti** (clienti e fornitori) con i loro gruppi, le **carte fedeltà** avanzate con credito e punti, gli scontrini di **vendita** in lettura, e l'invio ai locali di **ordini** e **prenotazioni dei tavoli**.
 
 - **URL di base:** `https://<host>/public/v1` *(host da definire)*
 - **Formato:** JSON (`Content-Type: application/json; charset=utf-8`), date ISO 8601 in UTC, importi in centesimi interi.
 - **Solo da server a server:** le chiavi non vanno mai inserite in pagine web, app distribuite o repository di codice. Le API non rispondono con alcuna intestazione CORS: una pagina web non può chiamarle.
-- **Lettura e scrittura:** gli endpoint sono `GET`, tranne quelli di scrittura del catalogo (`POST`, `PATCH`, `DELETE`), che richiedono il permesso `catalog:write` (vedi "Catalogo"), `contacts:write` (vedi "Contatti"), `fidelityCards:write` (vedi "Carte fedeltà") o `orders:write` (vedi "Ordini").
+- **Lettura e scrittura:** gli endpoint sono `GET`, tranne quelli di scrittura del catalogo (`POST`, `PATCH`, `DELETE`), che richiedono il permesso `catalog:write` (vedi "Catalogo"), `contacts:write` (vedi "Contatti"), `fidelityCards:write` (vedi "Carte fedeltà"), `orders:write` (vedi "Ordini") o `tableReservations:write` (vedi "Prenotazioni dei tavoli").
 
 ## Autenticazione
 Ogni richiesta include la propria API key nell'header `X-Api-Key`:
@@ -49,6 +49,8 @@ Ogni chiave ha uno o più permessi; una richiesta a un endpoint il cui permesso 
 | `sales:read` | `GET /sales`, `GET /sales/{saleId}`: gli scontrini e le fatture dei punti vendita (importi in centesimi, **nessun dato personale del cliente**) |
 | `orders:read` | **dati personali**: `GET /orders`, `GET /orders/{orderId}`, solo gli ordini creati dalla chiave |
 | `orders:write` | `POST /orders`, `POST /orders/{orderId}/cancellation`: inviare ordini ai locali e annullarli; **non include** `orders:read` |
+| `tableReservations:read` | **dati personali**: `GET /table-reservations`, `GET /table-reservations/{reservationId}`, solo le prenotazioni create dalla chiave |
+| `tableReservations:write` | `POST /table-reservations`, `PATCH /table-reservations/{reservationId}`, `POST /table-reservations/{reservationId}/cancellation`; **non include** `tableReservations:read` |
 
 `catalog:write` si concede solo alle chiavi che devono scrivere e **non include** `catalog:read`: una chiave di sola scrittura riceve la voce che ha scritto, ma non legge il catalogo. Per scrivere e rileggere servono entrambi. Lo stesso vale per `contacts:write` e `fidelityCards:write`, che **non includono** `contacts:read` e `fidelityCards:read`. Concedi `contacts:read` e `fidelityCards:write` solo a sistemi fidati: il primo dà accesso a dati personali, il secondo permette di spendere o accreditare credito.
 
@@ -1206,6 +1208,173 @@ curl -X POST -H "X-Api-Key: $FLOOD_API_KEY" -H "Content-Type: application/json" 
 
 ### Limiti degli ordini
 Oltre ai limiti della chiave: 120 scritture al minuto per chiave (creazioni e annulli insieme) e, per punto vendita, 30 nuovi ordini al minuto per chiave e 60 in totale. Un ordine può citare al più 500 prodotti e modificatori diversi (`422` `products` / `maxItems`).
+
+## Prenotazioni dei tavoli
+Invii a un locale la prenotazione di un tavolo, la modifichi, la annulli e ne segui lo stato. Il server del locale la riceve quasi in tempo reale.
+
+> **`201` non significa confermata.** Ogni prenotazione nasce `unconfirmed`: decide il locale. Aspetta `status: "confirmed"` prima di confermare al cliente.
+
+- **Che cosa vede la chiave.** Solo le prenotazioni create **da lei**, nei punti vendita delle sue restrizioni. Ogni altra è `404`.
+- **Disponibilità.** Flood controlla giorni, fasce e orari, **non i tavoli liberi**: li conosce solo il locale, che sceglie anche il tavolo.
+- **Nessuna e-mail** parte verso il cliente: avvisarlo spetta a te.
+
+### GET /places/{placeId}/reservation-settings
+Quando il locale accetta prenotazioni. **Permesso:** `places:read`. `404` se il punto vendita non esiste o è fuori dalle restrizioni della chiave.
+
+**Risposta** `200`:
+```json
+{
+  "data": {
+    "placeId": "665f1c2e9b1d4a0012ab3421",
+    "timezone": "Europe/Rome",
+    "enabled": true,
+    "accepting": true,
+    "online": true,
+    "suspendedToday": false,
+    "sameDayUntil": "18:00",
+    "stepMinutes": 15,
+    "defaultDurationMinutes": 90,
+    "timeBlocks": [{ "weekDays": [1, 2, 3, 4, 5, 6], "start": "19:00", "end": "22:30" }],
+    "closedWeekDays": [0],
+    "closedDates": ["2026-12-25"]
+  }
+}
+```
+
+| Campo | Significato |
+|---|---|
+| `enabled` | il locale ha attivato le prenotazioni |
+| `accepting` | il locale può riceverle da Flood; con `false` ogni invio è `409` |
+| `online` | il server del locale è collegato in questo momento. Anche se non lo è, la prenotazione si accetta e il locale la riceve al ritorno |
+| `suspendedToday` | nessuna prenotazione per oggi, comprese le ore dopo mezzanotte di una fascia iniziata ieri |
+| `sameDayUntil` | ora locale fino a cui si prenota per il giorno stesso; `null` se non c'è limite. Passata la mezzanotte, le ultime ore di una fascia iniziata ieri non si prenotano più |
+| `timeBlocks` | fasce nell'ora locale (`timezone`); `weekDays` da `0` (domenica) a `6` |
+| `closedWeekDays`, `closedDates` | giorni della settimana e date di chiusura. Una data con orario speciale aperto prevale sul giorno di chiusura settimanale |
+
+**Orari prenotabili:** `start`, poi uno ogni `stepMinutes`, fino a `end` **compreso**. Se `end` viene prima di `start` la fascia supera la mezzanotte e gli orari dopo mezzanotte appartengono al giorno in cui è iniziata. Nessuna fascia = nessun orario prenotabile.
+
+### POST /table-reservations
+Crea una prenotazione. **Permesso:** `tableReservations:write`. Richiede `Idempotency-Key`. Corpo al più 32 KB; ogni campo non previsto è `422`.
+
+**Richiesta**
+```sh
+curl -X POST "https://<host>/public/v1/table-reservations" \
+  -H "X-Api-Key: $FLOOD_API_KEY" \
+  -H "Idempotency-Key: <UUID generato dal tuo sistema>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "placeId": "665f1c2e9b1d4a0012ab3421",
+    "reference": "RES-881",
+    "dateFrom": "2026-12-21T18:30:00.000Z",
+    "durationMinutes": 90,
+    "seats": 4,
+    "contact": { "name": "Mario", "surname": "Rossi", "telephone": "+39 333 1234567", "email": "mario@example.com" },
+    "notes": "Passeggino",
+    "preferences": ["Vicino alla finestra"]
+  }'
+```
+
+| Campo | Regola |
+|---|---|
+| `placeId`, `reference` | obbligatori. `reference` è il tuo numero di prenotazione (1–100 caratteri), **unico per punto vendita** tra le prenotazioni della tua chiave, annullate comprese |
+| `dateFrom` | obbligatorio: data **e ora** ISO 8601, nel futuro, entro 365 giorni e su un orario prenotabile |
+| `durationMinutes` | 1–1440; assente = quella del locale |
+| `seats` | obbligatorio, 1–999 |
+| `contact` | `name` e `telephone` obbligatori; `surname` ed `email` facoltativi |
+| `notes` | al più 2000 caratteri, 300 per riga |
+| `preferences` | al più 20 testi diversi, di 1–200 caratteri |
+
+**Risposta** `201`, con `Location` ed `ETag`:
+```json
+{
+  "data": {
+    "id": "6571a4f3c2b8e90012ab34ef",
+    "placeId": "665f1c2e9b1d4a0012ab3421",
+    "reference": "RES-881",
+    "status": "unconfirmed",
+    "canceledBy": null,
+    "delivered": false,
+    "dateFrom": "2026-12-21T18:30:00.000Z",
+    "durationMinutes": 90,
+    "seats": 4,
+    "contact": { "name": "Mario", "surname": "Rossi", "telephone": "+39 333 1234567", "email": "mario@example.com" },
+    "notes": "Passeggino",
+    "preferences": ["Vicino alla finestra"],
+    "createdAt": "2026-12-14T18:30:00.000Z",
+    "updatedAt": "2026-12-14T18:30:00.000Z"
+  }
+}
+```
+`delivered` dice che il server del locale ha ricevuto la tua ultima novità: non vuol dire confermata. `canceledBy` è `integrator` o `store`. Il locale può correggere data, coperti e contatto: fa fede ciò che rileggi.
+
+**Errori specifici** (anche della modifica, dove indicato):
+
+| Stato | `field` / `issue` | Che cosa fare |
+|---|---|---|
+| `409` | `placeId` / `notAccepting` | prenotazioni spente o locale non abilitato: non ripetere. Anche nella modifica |
+| `409` | `placeId` / `suspended` | oggi il locale non ne accetta altre: proponi un altro giorno. Anche nella modifica |
+| `409` | `reference` / `taken` | hai già creato una prenotazione con questo numero: leggila con `GET /table-reservations?placeId=…&reference=…` |
+| `422` | `placeId` / `notFound` | punto vendita inesistente o fuori dalle restrizioni |
+| `422` | `dateFrom` / `minimum`, `maximum` | data passata, oppure oltre 365 giorni. Anche nella modifica |
+| `422` | `dateFrom` / `closed` | locale chiuso, o orario fuori dalle fasce o dal passo. Anche nella modifica |
+| `429` | — | troppe prenotazioni: rispetta `Retry-After` |
+
+**Ripetizioni.** Come per gli ordini: con la **stessa** `Idempotency-Key` e lo stesso corpo ricevi di nuovo `201` con la stessa prenotazione, **nel suo stato attuale**. Senza il permesso `tableReservations:read` la ripetizione restituisce solo `id`, `status`, `canceledBy` e `updatedAt`.
+
+### GET /table-reservations/{reservationId}
+Una prenotazione, con la forma qui sopra e l'`ETag`. **Permesso:** `tableReservations:read`. L'`ETag` cambia a ogni modifica tua o del locale, non quando cambia solo `delivered`.
+
+### GET /table-reservations
+Elenca le tue prenotazioni dalla meno recente per ultima modifica. **Permesso:** `tableReservations:read`. Parametri: `limit` (1–50, default 20), `cursor`, `placeId`, `status`, `from` e `to` (su `dateFrom`, estremi compresi), `reference`, `updatedSince`.
+
+**Seguire le modifiche:** passa in `updatedSince` l'`updatedAt` più recente già letto, meno due minuti di margine, ogni 15–30 secondi per chiave (non per prenotazione), e aggiorna per `id`.
+
+**Richiesta**
+```sh
+curl -H "X-Api-Key: $FLOOD_API_KEY" "https://<host>/public/v1/table-reservations?updatedSince=2026-12-14T18:00:00.000Z"
+```
+**Risposta** `200`: `{ "data": [ …prenotazioni… ], "page": { "limit": 20, "next": null } }`.
+
+### PATCH /table-reservations/{reservationId}
+Modifica una prenotazione. **Permesso:** `tableReservations:write`. Richiede `If-Match` con l'ultimo `ETag`. Corpo: almeno uno tra `dateFrom`, `durationMinutes`, `seats`, `contact` (sostituisce tutto il contatto), `notes` e `preferences` (`null` li svuota).
+
+**Richiesta**
+```sh
+curl -X PATCH -H "X-Api-Key: $FLOOD_API_KEY" -H "Content-Type: application/json" \
+  -H 'If-Match: "ofQyXEWYuR1LURZT2EB4zAb4gmcNZ2kptw2o6mGKnOE"' \
+  -d '{ "seats": 6 }' "https://<host>/public/v1/table-reservations/6571a4f3c2b8e90012ab34ef"
+```
+**Risposta** `200` con la prenotazione e il nuovo `ETag`.
+
+- **Cambiare data, durata o coperti la riporta a `unconfirmed`:** il locale deve confermarla di nuovo. Contatto, note e preferenze non cambiano lo stato.
+- Una modifica che non cambia nulla risponde `200` e non avvisa il locale.
+- `412`: la prenotazione è cambiata (anche per mano del locale): rileggila e riprova.
+- `409` `status` / `notEditable` se è in uno stato finale; `409` `dateFrom` / `past` se l'orario attuale è già passato e cambi data, durata o coperti.
+
+### POST /table-reservations/{reservationId}/cancellation
+Annulla una prenotazione. **Permesso:** `tableReservations:write`. Nessun corpo, né `If-Match` né `Idempotency-Key`: ripeterlo è sicuro.
+
+**Richiesta**
+```sh
+curl -X POST -H "X-Api-Key: $FLOOD_API_KEY" "https://<host>/public/v1/table-reservations/6571a4f3c2b8e90012ab34ef/cancellation"
+```
+**Risposta** `200` con la prenotazione (`status: "canceled"`), anche se era già annullata. `409` `status` / `notCancelable` negli altri stati finali.
+
+Senza il permesso `tableReservations:read`, modifica e annullo rispondono solo con `id`, `status`, `canceledBy` e `updatedAt`.
+
+### Stati di una prenotazione
+
+| `status` | Significato |
+|---|---|
+| `unconfirmed` | in attesa della conferma del locale |
+| `confirmed` | confermata |
+| `waitingCard`, `waitingList`, `onQueue`, `tableReady` | passaggi gestiti dal locale: in attesa della carta, in lista d'attesa, in coda, tavolo pronto |
+| `arrived`, `ended`, `notArrived`, `rejected`, `canceled` | **finali** per te: cliente arrivato, conclusa, cliente non arrivato, rifiutata, annullata |
+
+Il locale può saltare dei passaggi: gestisci ogni stato in qualsiasi momento.
+
+### Limiti delle prenotazioni
+Oltre ai limiti della chiave: 60 scritture al minuto per chiave (creazioni, modifiche e annulli insieme) e, per punto vendita, 30 nuove prenotazioni al minuto per chiave e 60 in totale, contate a parte dagli ordini.
 
 ## Buone pratiche di integrazione
 - Conserva la chiave in un gestore di segreti e **non** inserirla in repository, log o richieste di assistenza; se sospetti che sia esposta, chiedi subito la revoca.

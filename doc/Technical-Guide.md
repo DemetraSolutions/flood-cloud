@@ -135,6 +135,7 @@ Lettura e validazione in `src/config.ts` (`loadConfig`, funzione pura). Tutti i 
 | `RATE_LIMIT_PUBLIC_ORDERS_WRITE_PER_KEY` | no | intero 1–1000000, creazioni e annulli di ordini al minuto per chiave API pubblica (`public-orders-write:key`, passo OP3) | `120` |
 | `RATE_LIMIT_PUBLIC_ORDERS_PER_PLACE` | no | intero 1–1000000, ordini creati al minuto per punto vendita, tutte le chiavi insieme (`public-orders:place`, passo OP3) | `60` |
 | `RATE_LIMIT_PUBLIC_ORDERS_PER_KEY_PLACE` | no | intero 1–1000000, ordini creati al minuto da una chiave in un punto vendita (`public-orders:key-place`, passo OP3) | `30` |
+| `RATE_LIMIT_PUBLIC_RESERVATIONS_WRITE_PER_KEY` | no | intero 1–1000000, creazioni, modifiche e annulli di prenotazioni al minuto per chiave API pubblica (`public-reservations-write:key`, passo OP4). Le soglie per punto vendita sono quelle degli ordini, con contatori propri | `60` |
 | `RATE_LIMIT_STORE_ACTIVATION_PER_IP` | no | intero 1–100000, scambi del codice di attivazione (`POST /v1/store-activations`) al minuto per IP | `10` |
 | `RATE_LIMIT_INTEGRATION_KEY_READ_PER_USER` | no | intero 1–100000, letture in chiaro della chiave di un'integrazione di un gruppo (`GET …/integrations/{provider}/key`) al minuto per utente (regola `integrationKeyReadPerUser`, bucket `integrationKeyRead:user`) | `30` |
 | `RATE_LIMIT_STORE_KEY_ADMIN_PER_USER` | no | intero 1–100000, generazioni e annullamenti di codici e revoche di chiavi di negozio al minuto per utente | `20` |
@@ -1207,6 +1208,7 @@ Proprietà possibili: `new` (collection del nuovo backend), `legacy-read`, `lega
 | 2026-12-09 | Prenotazioni dei tavoli per il server di punto vendita (PT2, backend; `doc/Tasks.md` §9-undeviginti) | `modules/store-table-reservations/`: `PUT`, `GET` e `DELETE` di `/v1/store-context/table-reservations` con la chiave di negozio; identità `placeId` + `timestampId`, indice univoco parziale su `floodCloud.key`, transazione con adozione e eliminazione dei duplicati del legacy, corpo ad allowlist (`provider` e `reference` rifiutati), scrittura campo per campo sui soli campi posseduti, `409` `tableReservationConflict`, limite proprio `RATE_LIMIT_STORE_TABLE_RESERVATIONS_WRITE_PER_STORE`; solo dati: nessuna e-mail, notifica, provider, websocket o regola dei 3 giorni |
 | 2026-12-09 | Prenotazioni dei tavoli (PT3 e PT4, backoffice; `doc/Tasks.md` §9-undeviginti) | `features/table-reservations/`: rotte lazy `groups/:groupId/table-reservations` e dettaglio con `tableReservations:read` e feature `rooms`, voce di menu dopo "Stato tavoli", elenco con filtri (giorni, azienda, punto vendita, stato), ordine e cursore nell'URL, riepilogo, dettaglio in sola lettura; voce di ricerca, info rapida "?" e capitolo `prenotazioni-tavoli` del manuale |
 | 2026-12-14 | Ordini delle API pubbliche (OP3, backend; `doc/Tasks.md` §9-duovicies) | `modules/public-orders/`: ordini di consegna, asporto e al tavolo con `orders:read` e `orders:write`, evento al negozio nella stessa transazione; lato negozio `PUT …/integration-orders/{orderId}/status`. Dettagli in §11.54-quindecies |
+| 2026-12-14 | Prenotazioni delle API pubbliche (OP4, backend; `doc/Tasks.md` §9-duovicies) | `modules/public-reservations/`: creazione, modifica, annullo e lettura con `tableReservations:read` e `tableReservations:write`; lato negozio `cloudId` e `version`. Dettagli in §11.54-sexdecies |
 
 ## 11. Backoffice
 SPA **Angular 22.2** in `backoffice/` (Tasks 1.7, 1.8), rilasciata separatamente dal backend. Realizzati: fondamenta (1.7, 1.8), sessione, login, guard, profilo e proprie sessioni (3.5.1–3.5.5), gestione degli utenti con selettore del gruppo (3.5.6–3.5.8), dealer (passo 4A), feature e scheda del gruppo (passo 4C-1: 4.3.2, 4.5.2, 4.5.4, 4.5.5), form utente completo e profilo (passo 4C-2), fidelity, preferiti e promozioni (passo 4C-3), store dei dati di riferimento (4.5.3).
@@ -2370,6 +2372,25 @@ Modulo `backend/src/modules/public-orders/`; contratto in `doc/API.md` ("Ordini 
 - **`updateDate`** non torna mai indietro (`$max`), anche con orologi dei pod diversi.
 - **Arresto.** `PublicApiModules.indexWork` attende la creazione degli indici in corso prima di chiudere i client MongoDB.
 - **Test.** `public-orders.test.ts`, `public-orders-limits.test.ts`, `store-public-orders.test.ts` (MongoDB reale), `public-orders-units.test.ts`, `public-orders-b-units.test.ts`. Coprono annullo e accettazione concorrenti, invii paralleli, isolamento tra chiavi e gruppi, pulizia del legacy dopo ogni route del negozio, transazione fallita e cambio d'ora.
+
+### 11.54-sexdecies Prenotazioni dei tavoli dalle API pubbliche (passo OP4, backend)
+
+Modulo `backend/src/modules/public-reservations/`, gemello di `public-orders`; contratto in `doc/API.md` ("Prenotazioni pubbliche dei tavoli"), `doc/Public-API.md` e `doc/Store-API.md` §4.17, campi e indici in `doc/Data-Model.md`.
+
+| File | Contenuto |
+|---|---|
+| `rules.ts` | regole del locale: **unica lettura** delle impostazioni, usata dalla descrizione e dai controlli della data |
+| `patch.ts` | differenza tra ciò che è salvato e ciò che chiede l'integratore |
+| `states.ts`, `document.ts`, `mapper.ts` | stati finali, forma salvata, rappresentazione pubblica ed `ETag` |
+| `repository.ts`, `indexes.ts`, `service.ts` | scritture condizionate alla `revision`, indici e guardia, orchestrazione |
+
+Condivisi con gli ordini: `shared/security/scope/public-key-index.ts` (indici e guardia), `shared/security/rate-limit/budget.ts` (budget per punto vendita), stato del server del negozio, cursore.
+
+- **Due contatori.** `version` si muove solo con l'integratore, così il negozio può ripetere un `PUT` senza trovarlo scaduto; `revision` si muove sempre, così l'integratore non sovrascrive una modifica del negozio (`412`).
+- **Concorrenza.** Modifica, annullo e `PUT` del negozio leggono e scrivono dentro una transazione del gruppo: se si incrociano il driver ripete il lavoro da capo, e uno dei due riceve `412` o `stale`. Mai una scrittura persa.
+- **Indici parziali su un testo.** Il planner li usa solo se il filtro ripete la condizione `$type`: con la sola uguaglianza legge tutta la collection. Ogni ricerca esatta su un campo con un indice `{ $type: 'string' }` passa da `indexedText` (`src/db/indexed-text.ts`): vendite, stato dei tavoli, chiusure e turni, ordini e prenotazioni del negozio, documenti, collegamenti MCP, dealer. `indexed-text.test.ts` lo verifica con il profiler di MongoDB contando i documenti esaminati; le API pubbliche ripetono la condizione nei propri filtri, verificati con `explain`.
+- **Data.** Giudicata nel fuso del locale, ora legale compresa: un orario saltato dal cambio d'ora non esiste, uno ripetuto vale entrambe le volte. Una fascia oltre la mezzanotte appartiene al giorno in cui inizia, per giorno della settimana, chiusure e "oggi".
+- **Test.** `public-reservations.test.ts`, `public-reservations-limits.test.ts`, `store-public-reservations.test.ts` (MongoDB reale), `public-reservations-units.test.ts`: invii paralleli, modifica contro `PUT` e annullo contro `PUT` ripetuti, associazione con `cloudId`, pulizia del legacy simulata, isolamento, uso dell'indice (`explain`).
 
 ### 11.55 Ricerca globale: motore (passo RG1, backoffice)
 Motore della ricerca delle funzioni (pagine, schede, azioni) della casella unica del backoffice (`doc/Tasks.md` §9-quattuordecies). Codice TypeScript puro in `core/search/`, senza dipendenze e senza Angular. L'indice delle voci reali (RG2) e la casella (RG3) sono passi successivi.

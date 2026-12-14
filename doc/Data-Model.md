@@ -787,7 +787,7 @@ Collection del **legacy**, `legacy-write` (`TABLE_RESERVATION_OWNED_FIELDS`). Le
 | `seats` | intero | coperti; ordine e somma del riepilogo (un valore non numerico vale `0`) |
 | `status` | testo | uno degli 11 stati (`confirmed`, `unconfirmed`, `rejected`, `arrived`, `notArrived`, `deleted`, `ended`, `waitingCard`, `tableReady`, `onQueue`, `waitingList`); i provider possono scrivere anche `refused` (letto come `rejected` dal backoffice, grezzo dal negozio) |
 | `provider` | testo | l'origine: `manually` (POS), `flood`, `plateform`, `cooperto`, anche `google`, `pienissimo`; **etichetta di sola lettura**; il backend lo scrive solo alla creazione (`manually`) e non lo cambia mai |
-| `reference` | testo | id esterno del provider, **mai scritto** dal backend; sola lettura |
+| `reference` | testo | id esterno del provider; il backend lo scrive solo creando una prenotazione delle API pubbliche (OP4) |
 | `tables[]` | lista | `{ tableId, roomName?, tableName? }`: `tableId` è `places.rooms[].tables[].id` (per Plateform può non corrispondere); al più 50 letti; il backend scrive solo `tableId` |
 | `contact` | oggetto di forma libera | il backend possiede **solo** `name`, `surname`, `aggregatedName`, `telephone`, `email` (foglia per foglia); il resto dell'oggetto, scritto dal POS o da altri, **sopravvive** e non si legge mai |
 | `customerId` | `ObjectId` o `null` | contatto in anagrafica (usato anche dal passo K1 per rifiutare l'eliminazione di un contatto) |
@@ -812,6 +812,26 @@ Collection del **legacy**, `legacy-write` (`TABLE_RESERVATION_OWNED_FIELDS`). Le
 | `{ placeId: 1, timestampId: 1 }`, nome `placeId_1_timestampId_1` | non univoco (il legacy può avere più documenti con lo stesso `timestampId`) | ricerca e cancellazione per `timestampId` |
 
 L'indice univoco è **parziale** perché i documenti del legacy non hanno `floodCloud` e, scritti senza indice univoco, possono avere duplicati: un indice pieno farebbe fallire il legacy a metà. Prima di ogni scrittura la guardia **verifica con `listIndexes`** che l'indice con quel nome esista con chiave, `unique` e filtro parziale giusti: senza, il `PUT` risponde `503` e **non salva nulla** (un errore reale si riprova non prima di 10 minuti). Un indice già presente o in costruzione è un `info` nel log; ogni altro errore è un `error` con il gruppo e il tipo di errore, mai il testo del server.
+
+**Prenotazioni delle API pubbliche (passo OP4).** Stessa forma del legacy (`provider: 'flood'`, `duration` in millisecondi, `tables: []`, `customerId: null`, `preferences` come `{ name, active: true }`), `reference` dell'integratore (campo posseduto, scritto **solo** a questa creazione) e questi campi di `floodCloud`:
+
+| Campo | Contenuto |
+|---|---|
+| `origin` | `'public'` |
+| `apiKeyId`, `publicKey` | chiave API creatrice; `<apiKeyId>\|<placeId>\|<reference>`, unico. Mai restituiti |
+| `version` | da 1; cresce solo con le scritture dell'**integratore**: è ciò che il negozio rimanda |
+| `revision` | da 1; cresce a **ogni** scrittura: è la base dell'`ETag` |
+| `eventSeq` | ultimo evento della prenotazione in `store_events` |
+| `canceledBy` | `integrator` o `store`, solo se `status` è `deleted` |
+| `receivedAt` | primo salvataggio del negozio |
+| `key`, `storeKeyId`, `v` | come sopra, dal primo salvataggio del negozio |
+
+**`received: true` non si scrive mai su una prenotazione `origin: 'public'`**: il servizio legacy elimina dopo circa 3 giorni i documenti con quel flag, prenotazioni future comprese. Il negozio non la elimina mai: la porta a `deleted`.
+
+| Indice | Opzioni | Uso |
+|---|---|---|
+| `{ 'floodCloud.publicKey': 1 }` | **univoco e parziale** (`$type: 'string'`) | una sola prenotazione per chiave, punto vendita e `reference`; senza, la creazione risponde `503` |
+| `{ 'floodCloud.apiKeyId': 1, updateDate: 1, _id: 1 }` | parziale (`$type: 'objectId'`) | elenco dell'integratore |
 
 ## warehouse — movimenti di magazzino (database del gruppo, collection legacy condivisa, passo VS1)
 Collection `legacy-write` (`WAREHOUSE_OWNED_FIELDS`, che dal passo MG1 contiene anche `floodCloud`): il servizio `stock` (`modules/stock/`) **inserisce** documenti interi nella forma che legge il backoffice legacy e che il legacy può stornare; non modifica né cancella mai un movimento (lo storno è un nuovo movimento). L'unico campo di un movimento esistente che il nuovo backend scrive è `floodCloud` (annullamento di un movimento manuale, passo MG1). Anche i contatti la leggono (`supplierId`) per rifiutare l'eliminazione definitiva di un fornitore.

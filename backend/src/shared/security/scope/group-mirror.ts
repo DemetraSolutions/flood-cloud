@@ -845,6 +845,38 @@ export const ORDERING_PLACE_PROJECTION: Readonly<Record<string, 1>> = Object.fre
 });
 
 /**
+ * What the table reservations of the public API read of a point of sale: the time zone, the days it is open, and the settings of the reservations (the switch, the time blocks, the step, the default duration, the suspension of the day and the time up to which a
+ * reservation for the same day is taken). Never `integrations`, `devices`, the widget or the e-mails of the reservations.
+ */
+export const RESERVATION_PLACE_PROJECTION: Readonly<Record<string, 1>> = Object.freeze({
+  timezone: 1,
+  openingTime: 1,
+  'roomsSettings.reservation.status': 1,
+  'roomsSettings.reservation.timeBlocks': 1,
+  'roomsSettings.reservation.step': 1,
+  'roomsSettings.reservation.duration': 1,
+  'roomsSettings.reservation.suspendedToday': 1,
+  'roomsSettings.reservation.untilHours': 1,
+});
+
+/**
+ * Reads one point of sale of the group, with the allowlisted projection a caller names, from the copy of the group: only if the place is not in the trash and is inside the perimeter of the caller, so a place of another group, one outside the perimeter and one
+ * that does not exist are the same answer.
+ */
+async function readPlaceWith(principal: ScopeHolder, access: GroupAccess, databases: Databases, placeId: ObjectId, perimeter: Filter<Document>, projection: MirrorProjection, purpose: string): Promise<Document | null> {
+  assertVerifiedGroupAccess(principal, access);
+  if (!(placeId instanceof ObjectId)) {
+    throw new Error(`A read of ${purpose} of a place needs its id`);
+  }
+  return bounded(() =>
+    databases
+      .common()
+      .collection('places')
+      .findOne({ $and: [groupCondition(access.groupId), { _id: placeId, trash: { $ne: true } }, perimeter] }, { projection: { ...projection }, maxTimeMS: LIST_MAX_TIME_MS }),
+  );
+}
+
+/**
  * Reads what the orders of the public API need of one point of sale ({@link ORDERING_PLACE_PROJECTION}, nothing else) from the copy of the group, only if the place is not in the trash and is inside the perimeter of the caller, so a place of another group, one
  * outside the perimeter and one that does not exist are the same answer.
  *
@@ -857,17 +889,24 @@ export const ORDERING_PLACE_PROJECTION: Readonly<Record<string, 1>> = Object.fre
  * @throws {Error} If the access was not issued by `requireGroupAccess` for the principal, or the id is not an `ObjectId`.
  * @throws {AppError} `SERVICE_UNAVAILABLE` when the read exceeds its time limit.
  */
-export async function readOrderingPlace(principal: ScopeHolder, access: GroupAccess, databases: Databases, placeId: ObjectId, perimeter: Filter<Document>): Promise<Document | null> {
-  assertVerifiedGroupAccess(principal, access);
-  if (!(placeId instanceof ObjectId)) {
-    throw new Error('A read of the ordering of a place needs its id');
-  }
-  return bounded(() =>
-    databases
-      .common()
-      .collection('places')
-      .findOne({ $and: [groupCondition(access.groupId), { _id: placeId, trash: { $ne: true } }, perimeter] }, { projection: { ...ORDERING_PLACE_PROJECTION }, maxTimeMS: LIST_MAX_TIME_MS }),
-  );
+export function readOrderingPlace(principal: ScopeHolder, access: GroupAccess, databases: Databases, placeId: ObjectId, perimeter: Filter<Document>): Promise<Document | null> {
+  return readPlaceWith(principal, access, databases, placeId, perimeter, ORDERING_PLACE_PROJECTION, 'the ordering');
+}
+
+/**
+ * Reads what the table reservations of the public API need of one point of sale ({@link RESERVATION_PLACE_PROJECTION}, nothing else), with the same guarantees as {@link readOrderingPlace}.
+ *
+ * @param principal The authenticated caller.
+ * @param access A verified group access.
+ * @param databases Database accessor.
+ * @param placeId The point of sale.
+ * @param perimeter The filter of the perimeter of the caller (`placesScopeFilter`).
+ * @returns The place reduced to the projection, or `null`.
+ * @throws {Error} If the access was not issued by `requireGroupAccess` for the principal, or the id is not an `ObjectId`.
+ * @throws {AppError} `SERVICE_UNAVAILABLE` when the read exceeds its time limit.
+ */
+export function readReservationPlace(principal: ScopeHolder, access: GroupAccess, databases: Databases, placeId: ObjectId, perimeter: Filter<Document>): Promise<Document | null> {
+  return readPlaceWith(principal, access, databases, placeId, perimeter, RESERVATION_PLACE_PROJECTION, 'the reservations');
 }
 
 /**

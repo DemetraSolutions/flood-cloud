@@ -187,6 +187,8 @@ export interface Config {
   readonly rateLimitPublicOrdersPerPlace: number;
   /** Creations of orders one public API key may make in one point of sale per minute (`RATE_LIMIT_PUBLIC_ORDERS_PER_KEY_PLACE`): lower than the budget of the place, so one integrator never blocks the others. */
   readonly rateLimitPublicOrdersPerKeyPlace: number;
+  /** Creations, changes and cancellations of table reservations allowed to a public API key per minute, together (`RATE_LIMIT_PUBLIC_RESERVATIONS_WRITE_PER_KEY`): a budget of its own. Per place and per key and place the reservations take from the budgets of the orders' creations, with the same limits. */
+  readonly rateLimitPublicReservationsWritePerKey: number;
   /** Creations, changes and revocations of public API keys per minute allowed to a user (`RATE_LIMIT_API_KEY_ADMIN_PER_USER`). */
   readonly rateLimitApiKeyAdminPerUser: number;
   /** Reads, in clear, of the keys of the integrations of a group per minute allowed to a user (`RATE_LIMIT_INTEGRATION_KEY_READ_PER_USER`). */
@@ -1166,6 +1168,7 @@ export function loadConfig(env: Env): Config {
   const rateLimitPublicOrdersWritePerKey = readInteger(env, issues, 'RATE_LIMIT_PUBLIC_ORDERS_WRITE_PER_KEY', 120, 1, 1_000_000);
   const rateLimitPublicOrdersPerPlace = readInteger(env, issues, 'RATE_LIMIT_PUBLIC_ORDERS_PER_PLACE', 60, 1, 1_000_000);
   const rateLimitPublicOrdersPerKeyPlace = readInteger(env, issues, 'RATE_LIMIT_PUBLIC_ORDERS_PER_KEY_PLACE', 30, 1, 1_000_000);
+  const rateLimitPublicReservationsWritePerKey = readInteger(env, issues, 'RATE_LIMIT_PUBLIC_RESERVATIONS_WRITE_PER_KEY', 60, 1, 1_000_000);
   const rateLimitApiKeyAdminPerUser = readInteger(env, issues, 'RATE_LIMIT_API_KEY_ADMIN_PER_USER', 20, 1, 100000);
   const rateLimitIntegrationKeyReadPerUser = readInteger(env, issues, 'RATE_LIMIT_INTEGRATION_KEY_READ_PER_USER', 30, 1, 100000);
   const rateLimitCountriesAdminPerUser = readInteger(env, issues, 'RATE_LIMIT_COUNTRIES_ADMIN_PER_USER', 30, 1, 100000);
@@ -1324,6 +1327,7 @@ export function loadConfig(env: Env): Config {
     rateLimitPublicOrdersWritePerKey === undefined ||
     rateLimitPublicOrdersPerPlace === undefined ||
     rateLimitPublicOrdersPerKeyPlace === undefined ||
+    rateLimitPublicReservationsWritePerKey === undefined ||
     rateLimitApiKeyAdminPerUser === undefined ||
     rateLimitIntegrationKeyReadPerUser === undefined ||
     rateLimitCountriesAdminPerUser === undefined ||
@@ -1441,6 +1445,7 @@ export function loadConfig(env: Env): Config {
     rateLimitPublicOrdersWritePerKey,
     rateLimitPublicOrdersPerPlace,
     rateLimitPublicOrdersPerKeyPlace,
+    rateLimitPublicReservationsWritePerKey,
     rateLimitApiKeyAdminPerUser,
     rateLimitIntegrationKeyReadPerUser,
     rateLimitCountriesAdminPerUser,

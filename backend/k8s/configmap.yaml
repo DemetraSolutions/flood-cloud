@@ -152,6 +152,8 @@ data:
   RATE_LIMIT_PUBLIC_ORDERS_WRITE_PER_KEY: ""
   RATE_LIMIT_PUBLIC_ORDERS_PER_PLACE: ""
   RATE_LIMIT_PUBLIC_ORDERS_PER_KEY_PLACE: ""
+  # Creations, changes and cancellations of table reservations per minute per public API key. Default: 60
+  RATE_LIMIT_PUBLIC_RESERVATIONS_WRITE_PER_KEY: ""
   # Administration writes per minute per user: countries and provinces, bulk trash operations, price
   # list and activations (default 30 each)
   RATE_LIMIT_COUNTRIES_ADMIN_PER_USER: ""

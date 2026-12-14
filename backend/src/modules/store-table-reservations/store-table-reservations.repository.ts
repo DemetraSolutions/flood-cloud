@@ -9,7 +9,9 @@ import type { GroupAccess } from '../../shared/security/scope/group-access.ts';
 import type { ScopeHolder } from '../../shared/security/scope/principal.ts';
 import { RESERVATION_PROJECTION } from './store-table-reservations.document.ts';
 import type { ReservationChanges } from './store-table-reservations.document.ts';
-import { duplicatesFilter, placeCondition, removeFilter } from './store-table-reservations.filters.ts';
+import { duplicatesFilter, keyCondition, placeCondition, publicKeyedFilter, removeFilter } from './store-table-reservations.filters.ts';
+import { NOT_PUBLIC_ORIGIN } from '../public-orders/public-orders.origin.ts';
+import { CANCELED_STORED_STATUS, TERMINAL_STORED_STATUSES } from '../public-reservations/public-reservations.states.ts';
 
 /** Most documents of the legacy with the same `timestampId` one point of sale is asked about (a few are expected; the rest, if any, are left alone). */
 export const MAX_LEGACY_DUPLICATES = 100;
@@ -24,7 +26,11 @@ export interface ReservationPeriod {
 export interface StoreTableReservationsRepository {
   /** The id of the reservation of a point of sale with a key (written by this backend), `null` when there is none (a reservation with the key but of another point of sale does not count). */
   findKeyedId(caller: ScopeHolder, access: GroupAccess, placeId: ObjectId, key: string): Promise<ObjectId | null>;
-  /** The ids of the reservations of the legacy (without a text key) of a point of sale with a `timestampId`, oldest first, at most {@link MAX_LEGACY_DUPLICATES}. */
+  /**
+   * What the write of the store needs to know of one reservation of the point of sale by its `_id` (the one a `cloudId` names, or the one with the key): the `timestampId`, the key, the origin, the version the integrator moves and who canceled it. `null` when the point of sale has no such reservation.
+   */
+  findState(caller: ScopeHolder, access: GroupAccess, placeId: ObjectId, id: ObjectId): Promise<Document | null>;
+  /** The ids of the reservations of the legacy (without a text key) of a point of sale with a `timestampId`, oldest first, at most {@link MAX_LEGACY_DUPLICATES}. Never one of the public API. */
   findLegacyIds(caller: ScopeHolder, access: GroupAccess, placeId: ObjectId, timestampId: string): Promise<ObjectId[]>;
   /** Deletes the listed reservations of a point of sale (the duplicates of the one that is kept); returns how many. @throws {Error} When the list is empty. */
   deleteDuplicates(caller: ScopeHolder, access: GroupAccess, placeId: ObjectId, ids: readonly ObjectId[]): Promise<number>;
@@ -44,7 +50,14 @@ export interface StoreTableReservationsRepository {
   findByIds(caller: ScopeHolder, access: GroupAccess, placeId: ObjectId, ids: readonly ObjectId[]): Promise<Document[]>;
   /** A page of the reservations of a point of sale in the order of their `_id`, after `after`, in a period, read with the projection of the reading: at most `limit` documents. */
   list(caller: ScopeHolder, access: GroupAccess, placeId: ObjectId, after: ObjectId | null, period: ReservationPeriod, limit: number): Promise<Document[]>;
-  /** Deletes every reservation of a point of sale with a `timestampId`, written by this backend or by the legacy; returns how many. */
+  /**
+   * Ends the reservation of the public API of a point of sale that has the key of a `timestampId` and is not in a final state (the store's deletion never deletes it: the integrator must still read it): it becomes `deleted`, canceled by the store, with the next revision, the first
+   * `receivedAt` and a date of update that does not go back. The version is the integrator's and does not move, and no event is recorded.
+   *
+   * @returns Whether a reservation was ended.
+   */
+  cancelPublic(caller: ScopeHolder, access: GroupAccess, placeId: ObjectId, timestampId: string, now: Date): Promise<boolean>;
+  /** Deletes every reservation of a point of sale with a `timestampId`, written by this backend or by the legacy, never one of the public API; returns how many. */
   remove(caller: ScopeHolder, access: GroupAccess, placeId: ObjectId, timestampId: string): Promise<number>;
 }
 
@@ -63,14 +76,19 @@ export function createStoreTableReservationsRepository(databases: Databases): St
   const collection = (caller: ScopeHolder, access: GroupAccess) => groupDatabaseFor(caller, access, databases).collection('table_reservation');
   return {
     findKeyedId: async (caller, access, placeId, key) => {
-      const found = await bounded(() => collection(caller, access).findOne({ $and: [placeCondition(placeId), { 'floodCloud.key': key }] }, { projection: { _id: 1 }, maxTimeMS: LIST_MAX_TIME_MS }));
+      const found = await bounded(() => collection(caller, access).findOne({ $and: [placeCondition(placeId), keyCondition(key)] }, { projection: { _id: 1 }, maxTimeMS: LIST_MAX_TIME_MS }));
       return (found?.['_id'] as ObjectId | undefined) ?? null;
     },
+
+    findState: (caller, access, placeId, id) =>
+      bounded(() =>
+        collection(caller, access).findOne({ $and: [placeCondition(placeId), { _id: id }] }, { projection: { timestampId: 1, 'floodCloud.key': 1, 'floodCloud.origin': 1, 'floodCloud.version': 1, 'floodCloud.canceledBy': 1 }, maxTimeMS: LIST_MAX_TIME_MS }),
+      ),
 
     findLegacyIds: async (caller, access, placeId, timestampId) => {
       const found = await bounded(() =>
         collection(caller, access)
-          .find({ $and: [placeCondition(placeId), { timestampId }, { 'floodCloud.key': { $not: { $type: 'string' } } }] }, { projection: { _id: 1 }, sort: { _id: 1 }, limit: MAX_LEGACY_DUPLICATES, maxTimeMS: LIST_MAX_TIME_MS })
+          .find({ $and: [placeCondition(placeId), NOT_PUBLIC_ORIGIN, { timestampId }, { 'floodCloud.key': { $not: { $type: 'string' } } }] }, { projection: { _id: 1 }, sort: { _id: 1 }, limit: MAX_LEGACY_DUPLICATES, maxTimeMS: LIST_MAX_TIME_MS })
           .toArray(),
       );
       return found.map((document) => document['_id'] as ObjectId);
@@ -87,22 +105,22 @@ export function createStoreTableReservationsRepository(databases: Databases): St
     },
 
     save: async (caller, access, placeId, key, target, changes) => {
-      const stray = [...Object.keys(changes.set), ...Object.keys(changes.unset), ...Object.keys(changes.setOnInsert)].filter((path) => !TABLE_RESERVATION_OWNED_FIELDS.includes(ownedName(path)));
+      const stray = [...Object.keys(changes.set), ...Object.keys(changes.unset), ...Object.keys(changes.setOnInsert), ...Object.keys(changes.inc ?? {}), ...Object.keys(changes.min ?? {}), ...Object.keys(changes.max ?? {})].filter((path) => !TABLE_RESERVATION_OWNED_FIELDS.includes(ownedName(path)));
       if (stray.length > 0) {
         throw new Error(`The table reservations do not own the field ${stray[0]!}`);
       }
-      const filter: Filter<Document> = target === null ? { $and: [placeCondition(placeId), { 'floodCloud.key': key }] } : { $and: [placeCondition(placeId), { _id: target }] };
+      const filter: Filter<Document> = target === null ? { $and: [placeCondition(placeId), keyCondition(key)] } : { $and: [placeCondition(placeId), { _id: target }] };
       await bounded(() =>
         collection(caller, access).updateOne(
           filter,
-          { $set: changes.set, ...(Object.keys(changes.unset).length === 0 ? {} : { $unset: changes.unset }), ...(target === null ? { $setOnInsert: changes.setOnInsert } : {}) },
+          { $set: changes.set, ...(Object.keys(changes.unset).length === 0 ? {} : { $unset: changes.unset }), ...(target === null ? { $setOnInsert: changes.setOnInsert } : {}), ...(changes.inc === undefined ? {} : { $inc: changes.inc }), ...(changes.min === undefined ? {} : { $min: changes.min }), ...(changes.max === undefined ? {} : { $max: changes.max }) },
           { upsert: target === null, maxTimeMS: LIST_MAX_TIME_MS },
         ),
       );
     },
 
     findByKey: (caller, access, placeId, key) =>
-      bounded(() => collection(caller, access).findOne({ $and: [placeCondition(placeId), { 'floodCloud.key': key }] }, { projection: { ...RESERVATION_PROJECTION }, maxTimeMS: LIST_MAX_TIME_MS })),
+      bounded(() => collection(caller, access).findOne({ $and: [placeCondition(placeId), keyCondition(key)] }, { projection: { ...RESERVATION_PROJECTION }, maxTimeMS: LIST_MAX_TIME_MS })),
 
     findByIds: (caller, access, placeId, ids) => {
       if (ids.length === 0) {
@@ -126,6 +144,17 @@ export function createStoreTableReservationsRepository(databases: Databases): St
           )
           .toArray(),
       ),
+
+    cancelPublic: async (caller, access, placeId, timestampId, now) =>
+      (
+        await bounded(() =>
+          collection(caller, access).updateOne(
+            { $and: [publicKeyedFilter(placeId, timestampId), { status: { $nin: [...TERMINAL_STORED_STATUSES] } }] },
+            { $set: { status: CANCELED_STORED_STATUS, 'floodCloud.canceledBy': 'store' }, $inc: { 'floodCloud.revision': 1 }, $min: { 'floodCloud.receivedAt': now }, $max: { updateDate: now } },
+            { maxTimeMS: LIST_MAX_TIME_MS },
+          ),
+        )
+      ).modifiedCount > 0,
 
     remove: async (caller, access, placeId, timestampId) => (await bounded(() => collection(caller, access).deleteMany(removeFilter(placeId, timestampId), { maxTimeMS: LIST_MAX_TIME_MS }))).deletedCount,
   };

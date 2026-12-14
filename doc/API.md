@@ -3705,6 +3705,11 @@ Tre route `auth: { kind: 'store', group: true }` della sola superficie `/v1` (ma
 
 **Cancellazione (`DELETE`).** `deleteMany` con `placeId` (`ObjectId` o testo) **e** `{ $or: [ timestampId, floodCloud.key ] }`: elimina le prenotazioni del punto vendita con quel `timestampId`, nuove e del legacy; `204` **sempre**. Il filtro contiene sempre il punto vendita (un costruttore unico lo rifiuta senza), quindi non cancella mai prenotazioni di altri punti vendita.
 
+**Prenotazioni delle API pubbliche (passo OP4).** Si riconoscono da `floodCloud.origin: 'public'`; regole complete in `doc/Store-API.md` §4.17.
+- `PUT`: due campi in più, `cloudId` (associa il `timestampId` a una prenotazione già nel cloud; `404` se non è del punto vendita, `409` `cloudId` / `alreadyLinked`) e `version` (obbligatorio su quelle pubbliche: `422` `version` / `required`, `409` `version` / `stale`). Se l'ha annullata l'integratore si accetta solo `status: "deleted"`, altrimenti `409` `status` / `canceled`.
+- Su quelle pubbliche non si scrive mai `received`, e il `DELETE` le porta a `deleted` invece di eliminarle.
+- La rappresentazione del negozio ha in più `origin`, `version`, `canceledBy`; `received`, anche nel dettaglio del backoffice, segue `floodCloud.receivedAt`.
+
 **Rate limit.** Scritture (`PUT` e `DELETE`): bucket `store-table-reservations-write:store`, **120 al minuto per chiave** (`RATE_LIMIT_STORE_TABLE_RESERVATIONS_WRITE_PER_STORE`, 1–1.000.000), dichiarato nella route (`rateLimit`) e consumato **prima** del corpo; oltre `429 RATE_LIMITED` con `Retry-After`. La lettura ha solo `api:store` (600 al minuto per chiave).
 
 **Errori.** `401`; `403 STORE_DISABLED` e `403 FORBIDDEN` (un utente); `409` `tableReservationConflict`; `413` (corpo oltre 64 KB); `415`; `422`; `429`; `503`. Nessuna route del negozio restituisce `404`.
@@ -5017,6 +5022,29 @@ Inoltre `GET /public/v1/products` e `GET /public/v1/categories` accettano `onlin
 - **Ripetizione con la stessa `Idempotency-Key`.** Nel database common si conserva **solo l'id** dell'ordine, mai la risposta (contiene dati personali): la ripetizione rilegge l'ordine con il perimetro **attuale** della chiave (`404` se non vi rientra più).
 - **Annullo senza `orders:read`:** la risposta ha solo `id`, `status`, `canceledBy`, `updatedAt`.
 - **Registro attività:** nessuna voce per ordine. Nei log mai cliente, note o `reference`.
+
+## Prenotazioni pubbliche dei tavoli (`/public/v1`, passo OP4, D-39)
+
+Documento per gli integratori: `doc/Public-API.md` "Prenotazioni dei tavoli" (campi, errori, stati). Tutte le route hanno `auth: { kind: 'apiKey', group: true }` e `Cache-Control: no-store`.
+
+| Route | Permesso | Corpo / query | Risposta |
+|---|---|---|---|
+| `GET /public/v1/places/{placeId}/reservation-settings` | `places:read` | — | `200`; `404` fuori dalle restrizioni |
+| `POST /public/v1/table-reservations` | `tableReservations:write` | prenotazione, al più 32 KB, `Idempotency-Key` | `201`, `Location`, `ETag` |
+| `GET /public/v1/table-reservations/{reservationId}` | `tableReservations:read` | — | `200`, `ETag`; `404` |
+| `GET /public/v1/table-reservations` | `tableReservations:read` | `limit` 1–50 (20), `cursor`, `placeId`, `status`, `from`, `to`, `reference`, `updatedSince` | `200` pagina, per `updateDate` e `_id` crescenti |
+| `PATCH /public/v1/table-reservations/{reservationId}` | `tableReservations:write` | modifica parziale, `If-Match` | `200`, `ETag`; `409`; `412` |
+| `POST /public/v1/table-reservations/{reservationId}/cancellation` | `tableReservations:write` | nessun campo | `200`, `ETag`; `409` `status` / `notCancelable` |
+
+- **Perimetro:** come gli ordini pubblici (chiave creatrice **e** restrizioni attuali); il resto è `404`.
+- **Regole del locale.** `enabled` = funzione `rooms` del gruppo e `roomsSettings.reservation.status`. Fasce, passo, durata, `suspendedToday` e `untilHours` vengono dallo stesso blocco; i giorni chiusi da `openingTime` (`daySpecial.closed`, altrimenti `weekGeneric.active: false`). `accepting` e `online` come per gli ordini; un negozio non in linea **accetta**.
+- **Ordine dei controlli alla creazione:** (1) corpo; (2) punto vendita e data, `422`; (3) `409` `notAccepting`, poi `suspended`; (4) indici, altrimenti `503`; (5) `reference` già usata, `409` `taken`, senza consumare i limiti; (6) limiti per punto vendita, `429`; (7) scrittura ed evento in una transazione. Se le prenotazioni sono spente la data non si giudica: `409`.
+- **`ETag`** = impronta di id e `floodCloud.revision`, che cresce a **ogni** scrittura, dell'integratore o del negozio. Non dipende da `delivered`. `If-Match` mancante o malformato è `422`.
+- **Eventi per il negozio:** `tableReservation.created`, `.updated` (ogni modifica reale), `.canceled`.
+- **Stati:** nel database `deleted` (esposto come `canceled`) e `refused` (come `rejected`).
+- **Limiti.** `public-reservations-write:key` (`RATE_LIMIT_PUBLIC_RESERVATIONS_WRITE_PER_KEY`, 60 al minuto per chiave, le tre scritture). Le creazioni consumano anche `public-reservations:key-place` e `public-reservations:place`, contatori propri con le **stesse soglie** degli ordini (`RATE_LIMIT_PUBLIC_ORDERS_PER_KEY_PLACE`, `RATE_LIMIT_PUBLIC_ORDERS_PER_PLACE`).
+- **Risposta ridotta** (`id`, `status`, `canceledBy`, `updatedAt`) senza `tableReservations:read`: modifica, annullo **e ripetizione** con la stessa `Idempotency-Key`, perché il negozio può aver riscritto contatto e note. La prima creazione risponde per intero.
+- **Idempotenza e log:** come per gli ordini pubblici.
 
 ## Cestino (passo 9-ter/2)
 

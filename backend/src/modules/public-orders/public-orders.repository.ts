@@ -61,14 +61,14 @@ export interface PublicOrderScope {
 }
 
 /**
- * The filter of the orders of the public API of a scope: the origin, and the point of sale, the places and the key it names.
+ * The filter of the orders of the public API of a scope (and of the table reservations: the origin and the key are in `floodCloud` on both): the origin, and the point of sale, the places and the key it names.
  *
  * @param scope The scope of the read.
  * @throws {Error} When the scope names neither a point of sale, places nor a key.
  */
 export function publicOrdersFilter(scope: PublicOrderScope): Filter<Document> {
   if (scope.placeId === undefined && scope.placeIds === undefined && scope.apiKeyId === undefined) {
-    throw new Error('A read of the orders of the public API needs a point of sale, some places or a key');
+    throw new Error('A read of the documents of the public API needs a point of sale, some places or a key');
   }
   const conditions: Filter<Document>[] = [PUBLIC_ORIGIN];
   if (scope.placeId !== undefined) {
@@ -90,6 +90,8 @@ export interface PublicOrderListFilter {
   readonly type?: string;
   readonly status?: PublicOrderStatus;
   readonly reference?: string;
+  /** The `floodCloud.publicKey` of the one order a place and a reference name: it makes the read use the unique index instead of every order of the key. */
+  readonly publicKey?: string;
   /** Only the orders changed at this instant or later. */
   readonly updatedSince?: Date;
 }
@@ -209,6 +211,7 @@ export function createPublicOrdersRepository(databases: Databases): PublicOrders
         ...(filter.type === undefined ? [] : [{ 'floodCloud.type': filter.type }]),
         ...(filter.status === undefined ? [] : [{ 'floodCloud.status': filter.status }]),
         ...(filter.reference === undefined ? [] : [{ reference: filter.reference }]),
+        ...(filter.publicKey === undefined ? [] : [{ 'floodCloud.publicKey': filter.publicKey }, { 'floodCloud.publicKey': { $type: 'string' } }]),
         ...(filter.updatedSince === undefined ? [] : [{ updateDate: { $gte: filter.updatedSince } }]),
         ...(after === null ? [] : [{ $or: [{ updateDate: { $gt: after.updateDate } }, { updateDate: after.updateDate, _id: { $gt: after.id } }] }]),
       ];

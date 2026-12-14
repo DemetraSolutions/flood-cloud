@@ -1,6 +1,7 @@
 import { ObjectId } from 'mongodb';
 import type { Document } from 'mongodb';
 import { clearText } from '../contacts/contacts.document.ts';
+import { isReceived } from '../public-orders/public-orders.origin.ts';
 import { idOf, listOf, numberOf, objectOf, textOf } from '../sales/sales.mapper.ts';
 import { TABLE_RESERVATION_MAX_PREFERENCES, TABLE_RESERVATION_MAX_TABLES } from './table-reservations.projection.ts';
 
@@ -66,7 +67,7 @@ export interface TableReservationDetail extends TableReservationRow {
   /** The preferences that are texts, at most {@link TABLE_RESERVATION_MAX_PREFERENCES}. */
   readonly preferences: readonly string[];
   readonly reference: string | null;
-  /** Whether the reservation was delivered to the point of sale. */
+  /** Whether the point of sale took the reservation in charge: the legacy flag, and for a reservation of the public API (which never has it) the first write of the store. */
   readonly received: boolean;
   readonly createdAt: string | null;
   readonly updatedAt: string | null;
@@ -180,7 +181,7 @@ export function tableReservationDetail(document: Document, places: PlaceTablesIn
       .flatMap((preference) => textOf(preference, MAX_TEXT_LENGTH) ?? [])
       .slice(0, TABLE_RESERVATION_MAX_PREFERENCES),
     reference: textOf(document['reference']),
-    received: document['received'] === true,
+    received: isReceived(document),
     createdAt: isoOf(document['insertDate']),
     updatedAt: isoOf(document['updateDate']),
   };

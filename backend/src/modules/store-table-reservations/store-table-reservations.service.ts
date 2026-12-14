@@ -1,11 +1,14 @@
 import { MongoServerError } from 'mongodb';
-import type { ObjectId } from 'mongodb';
+import type { Document, ObjectId } from 'mongodb';
 import type { Databases } from '../../db/databases.ts';
 import { inGroupTransaction, sessionDatabases } from '../../db/session-databases.ts';
 import { AppError } from '../../shared/http/errors.ts';
 import type { GroupAccess } from '../../shared/security/scope/group-access.ts';
 import type { StorePrincipal } from '../../shared/security/scope/principal.ts';
 import { storeCallerOf } from '../store-catalog/store-catalog.service.ts';
+import { isPublicOrder } from '../public-orders/public-orders.origin.ts';
+import { numberOf, objectOf } from '../sales/sales.mapper.ts';
+import { CANCELED_STORED_STATUS } from '../public-reservations/public-reservations.states.ts';
 import type { TableReservationsIndexGuard } from '../table-reservations/table-reservations.indexes.ts';
 import { reservationChanges, reservationItemOf } from './store-table-reservations.document.ts';
 import type { ReservationItem } from './store-table-reservations.document.ts';
@@ -43,7 +46,12 @@ export interface StoreTableReservationsService {
    * @param timestampId The identity of the reservation of the path.
    * @param body The validated body.
    * @returns The saved reservation, and `created` when no reservation of the point of sale had that `timestampId`.
-   * @throws {AppError} `SERVICE_UNAVAILABLE` when the unique index is not there; `CONFLICT` (`timestampId` / `tableReservationConflict`) when the key is held by a reservation of another point of sale (it is left as it is).
+   *
+   * A reservation of the public API (step OP4) is different: the store's first write names it with `cloudId` and is linked to it (never a second document is made, and the same call can be repeated); the write needs the `version` the store read and is refused if the integrator
+   * changed it since; it never marks the reservation `received` (the legacy deletes by that flag), it sets `floodCloud.receivedAt` only the first time, moves the revision and not the version, and records no event; a reservation the integrator canceled stays canceled.
+   *
+   * @throws {AppError} `SERVICE_UNAVAILABLE` when the unique index is not there; `CONFLICT` (`timestampId` / `tableReservationConflict`) when the key is held by a reservation of another point of sale or by another one than the `cloudId` (it is left as it is), (`cloudId` / `alreadyLinked`)
+   * when the `cloudId` is linked to another `timestampId`, (`version` / `stale`) and (`status` / `canceled`); `NOT_FOUND` when the point of sale has no reservation with the `cloudId`; `VALIDATION_ERROR` (`version` / `required`) for a reservation of the public API without the version.
    */
   put(ctx: StoreTableReservationsContext, timestampId: string, body: PutTableReservationBody): Promise<TableReservationWrite>;
   /**
@@ -54,7 +62,7 @@ export interface StoreTableReservationsService {
    */
   list(ctx: StoreTableReservationsContext, query: StoreTableReservationsQuery): Promise<TableReservationsPage>;
   /**
-   * Deletes the reservations of the point of sale of the key with a `timestampId`, new and of the legacy; nothing happens when there is none.
+   * Deletes the reservations of the point of sale of the key with a `timestampId`, new and of the legacy; nothing happens when there is none. A reservation of the public API is never deleted (the integrator must still read it): the store ends it, unless it is in a final state already.
    *
    * @param ctx The store key and the verified access.
    * @param timestampId The identity of the path.
@@ -105,7 +113,40 @@ export function createStoreTableReservationsService(deps: StoreTableReservations
       const keyed = await repo.findKeyedId(caller, access, store.placeId, key);
       const legacy = await repo.findLegacyIds(caller, access, store.placeId, timestampId);
       // The reservation with the key is the one; failing that, the oldest of the legacy is adopted. The other documents of the legacy with that `timestampId` are duplicates of it.
-      const target = keyed ?? legacy[0] ?? null;
+      let target = keyed ?? legacy[0] ?? null;
+      // What is known of the reservation the write lands on, when it may be one of the public API.
+      let state: Document | null = null;
+      if (body.cloudId !== undefined) {
+        state = await repo.findState(caller, access, store.placeId, body.cloudId);
+        if (state === null) {
+          throw new AppError('NOT_FOUND');
+        }
+        const linkedStamp = state['timestampId'];
+        const linkedKey = objectOf(state['floodCloud'])?.['key'];
+        if ((typeof linkedStamp === 'string' && linkedStamp !== timestampId) || (typeof linkedKey === 'string' && linkedKey !== key)) {
+          throw new AppError('CONFLICT', { details: [{ field: 'cloudId', issue: 'alreadyLinked' }] });
+        }
+        if (keyed !== null && !keyed.equals(body.cloudId)) {
+          throw keyHeldElsewhere();
+        }
+        target = body.cloudId;
+      } else if (keyed !== null) {
+        state = await repo.findState(caller, access, store.placeId, keyed);
+      }
+      let publicTarget: { readonly canceledBy: string | null } | undefined;
+      if (state !== null && isPublicOrder(state)) {
+        const cloud = objectOf(state['floodCloud'])!;
+        if (body.version === undefined) {
+          throw new AppError('VALIDATION_ERROR', { details: [{ field: 'version', issue: 'required' }] });
+        }
+        if (body.version !== numberOf(cloud['version'])) {
+          throw new AppError('CONFLICT', { details: [{ field: 'version', issue: 'stale' }] });
+        }
+        if (cloud['canceledBy'] === 'integrator' && body.status !== CANCELED_STORED_STATUS) {
+          throw new AppError('CONFLICT', { details: [{ field: 'status', issue: 'canceled' }] });
+        }
+        publicTarget = { canceledBy: typeof cloud['canceledBy'] === 'string' ? cloud['canceledBy'] : null };
+      }
       const duplicates = legacy.filter((id) => target === null || !id.equals(target));
       if (duplicates.length > 0) {
         await repo.deleteDuplicates(caller, access, store.placeId, duplicates);
@@ -114,7 +155,14 @@ export function createStoreTableReservationsService(deps: StoreTableReservations
         // A legacy document may hold a `contact` or a `floodCloud` that is not an object: setting a leaf inside it would fail, so it is removed first (in the same transaction) and written again by the save.
         await repo.dropMalformedObjects(caller, access, store.placeId, target);
       }
-      await repo.save(caller, access, store.placeId, key, target, reservationChanges({ body, placeId: store.placeId, timestampId, storeKeyId: store.keyId, now: new Date(now()) }));
+      await repo.save(
+        caller,
+        access,
+        store.placeId,
+        key,
+        target,
+        reservationChanges({ body, placeId: store.placeId, timestampId, storeKeyId: store.keyId, now: new Date(now()), ...(publicTarget === undefined ? {} : { publicTarget }) }),
+      );
       const saved = await repo.findByKey(caller, access, store.placeId, key);
       return { item: reservationItemOf(saved!), created: target === null };
     });
@@ -151,6 +199,8 @@ export function createStoreTableReservationsService(deps: StoreTableReservations
 
     remove: async (ctx, timestampId) => {
       await repository.remove(callerOf(ctx), ctx.access, ctx.store.placeId, timestampId);
+      // A reservation of the public API is not deleted: it is ended (the integrator must still read it).
+      await repository.cancelPublic(callerOf(ctx), ctx.access, ctx.store.placeId, timestampId, new Date(now()));
     },
   };
 }

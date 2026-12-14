@@ -607,7 +607,7 @@ export const CALENDAR_OWNED_FIELDS: readonly string[] = Object.freeze([
 /**
  * Fields of the legacy `table_reservation` documents (step PT2) this backend writes with the store key: the identity (`placeId` from the key, `timestampId`), what the point of sale sends (`dateFrom`, `duration`, `seats`, `status`, `tables`, `customerId`, `notes`, `preferences`), five
  * leaves of the free form `contact` (`name`, `surname`, `aggregatedName`, `telephone`, `email`: the rest of `contact`, written by the point of sale or by anybody else, survives), `received` (always `true`), the two dates and `floodCloud`, the container of the fields of this backend (`v`, `key`,
- * `storeKeyId`). `provider` is written only when a document is created (`manually`) and never changed; `reference`, which only the booking providers write, and every other field are never touched. A reservation is changed field by field (never replaced), so what is not owned survives.
+ * `storeKeyId`). `provider` is written only when a document is created (`manually` by the store, `flood` by the public API) and never changed; `reference`, the one of the integrator, is written only when a reservation of the public API is created (step OP4) and never changed (the store's write never touches it); every other field is never touched. A reservation is changed field by field (never replaced), so what is not owned survives.
  */
 export const TABLE_RESERVATION_OWNED_FIELDS: readonly string[] = Object.freeze([
   'placeId',
@@ -618,6 +618,7 @@ export const TABLE_RESERVATION_OWNED_FIELDS: readonly string[] = Object.freeze([
   'status',
   'provider',
   'tables',
+  'reference',
   'contact.name',
   'contact.surname',
   'contact.aggregatedName',

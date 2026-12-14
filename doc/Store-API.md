@@ -1236,7 +1236,7 @@ Il server di negozio **salva nel cloud le prenotazioni dei tavoli del proprio pu
 **Limiti dichiarati (cosa il cloud NON fa).** Questo backend **salva e restituisce soltanto i dati**:
 - **non invia e-mail** al cliente né notifiche di alcun genere;
 - **non parla con i provider di prenotazione** (Flood online, Plateform, Cooperto, Google…): non riceve le loro prenotazioni, non le modifica e non comunica loro lo stato; restano nel servizio integrazioni del vecchio sistema (decisione dell'utente del 2026-12-09);
-- **non ha websocket**: nessuna prenotazione viene "spinta" al negozio, che legge quando vuole con `GET`;
+- **non ha websocket**: le prenotazioni delle **API pubbliche** arrivano con gli eventi (§4.18); tutte le altre si leggono con `GET`;
 - **non applica la regola dei 3 giorni** del vecchio sistema (che cancellava le prenotazioni consegnate più vecchie di 3 giorni a ogni inserimento online): qui nulla si cancella da solo e **non c'è un tetto** al numero di prenotazioni di un punto vendita (lo storico cresce);
 - **`provider` e `reference` non si scrivono**: sono rifiutati nel corpo (`422`). Alla creazione il cloud imposta `provider: "manually"`; su una prenotazione esistente (anche scritta da un provider) non li cambia mai. In lettura sono campi di **sola lettura**, come `received`;
 - il `PUT` imposta sempre `received: true` (come i dati che il POS scrive oggi), ma **non esiste alcun flusso di consegna** né filtro `received` in lettura.
@@ -1356,11 +1356,54 @@ Authorization: Bearer fc_sk_…
 - `401` e `403 STORE_DISABLED` come ogni chiamata del negozio (§5); un utente del backoffice che le chiama ha `403 FORBIDDEN`.
 - Il cloud non conserva traccia di una scrittura se non la prenotazione: nessun evento, nessuna lapide.
 
+#### Prenotazioni delle API pubbliche
+Le prenotazioni inviate dagli integratori con le API pubbliche di Flood hanno `origin: "public"`. Arrivano con gli eventi `tableReservation.*` (§4.18), con `status: "unconfirmed"` e `timestampId: null`: **decide il negozio**.
+
+| Campo in più | Significato |
+|---|---|
+| `origin` | `"public"`, oppure `null` per tutte le altre |
+| `version` | cresce solo quando l'**integratore** modifica o annulla; `null` per le altre |
+| `canceledBy` | `integrator`, `store` o `null` |
+| `received` | per queste vuol dire che il negozio l'ha già salvata almeno una volta |
+
+**Primo salvataggio: `cloudId`.** Il negozio genera il suo `timestampId` e manda il `PUT` con `cloudId` = l'`id` ricevuto: il cloud associa i due **senza creare un doppione**. Senza `cloudId` nascerebbe una seconda prenotazione. Ripetere la stessa chiamata è sicuro; nei `PUT` successivi `cloudId` si può omettere. Il `timestampId` va salvato nel database locale **prima** della chiamata, così una ripetizione dopo un riavvio usa lo stesso.
+
+**`version` è obbligatoria** per queste prenotazioni, in ogni `PUT`: è quella dell'ultima lettura. Se nel frattempo l'integratore ha cambiato qualcosa la risposta è `409` `version` / `stale` e nulla si scrive. Le scritture del negozio non la cambiano, quindi ripeterle è sicuro.
+
+```
+PUT /v1/store-context/table-reservations/1796380000456
+Authorization: Bearer fc_sk_…
+Content-Type: application/json
+
+{
+  "cloudId": "6571a4f3c2b8e90012ab34ef", "version": 1,
+  "dateFrom": "2026-12-21T18:30:00.000Z", "seats": 4, "duration": 5400000,
+  "status": "confirmed", "tableIds": ["k3j9x2m1q8"],
+  "contact": { "name": "Mario", "surname": "Rossi", "aggregatedName": "Mario Rossi", "telephone": "+39 333 1234567", "email": "mario@example.com" },
+  "notes": "Passeggino", "preferences": [{ "name": "Vicino alla finestra", "active": true }]
+}
+```
+Il `PUT` sostituisce: si rimandano anche contatto, note e preferenze ricevuti, altrimenti si perdono. L'integratore vede ciò che il negozio scrive.
+
+| Risposta | Che cosa fare |
+|---|---|
+| `409` `version` / `stale` | leggere gli eventi (o `GET …/table-reservations`), applicare la novità in locale e rimandare con la nuova `version` |
+| `409` `status` / `canceled` | l'integratore l'ha annullata: liberare il tavolo e salvare `status: "deleted"` |
+| `409` `cloudId` / `alreadyLinked` | quella prenotazione ha già un altro `timestampId`: usare quello |
+| `409` `timestampId` / `tableReservationConflict` | quel `timestampId` è già di un'altra prenotazione: generarne uno nuovo |
+| `422` `version` / `required` | manca `version` |
+| `404` | nessuna prenotazione del punto vendita ha quel `cloudId` |
+
+- **Rifiutare** = `status: "rejected"`; **annullare** = `status: "deleted"` oppure `DELETE`. Il `DELETE` qui non elimina: la prenotazione resta `deleted` con `canceledBy: "store"`, perché l'integratore deve poterla leggere. Non cambia quelle già in uno stato finale. Il `DELETE` **non controlla `version`**: annulla anche se l'integratore ha appena modificato la prenotazione. Per annullare solo ciò che il negozio ha visto si usa il `PUT` con `status: "deleted"` e `version`.
+- Dopo un `tableReservation.updated` che cambia data, durata o coperti lo stato torna `unconfirmed`: va confermata di nuovo.
+- Le scritture del negozio **non generano eventi** verso il negozio.
+- Nel ripristino (`GET`) quelle mai salvate dal negozio hanno `timestampId: null`: si salvano con `cloudId`.
+
 ### 4.18 Eventi del punto vendita — `/v1/store-context/events`
 
 Il cloud tiene per ogni punto vendita un **registro numerato** di ciò che il negozio deve sapere: ordini e prenotazioni in arrivo dalle API pubbliche di Flood, e i loro annulli. Il negozio legge da dove era rimasto, salva, e conferma.
 
-> **Stato:** oggi gli eventi sono `order.created` e `order.canceled`, degli ordini delle API pubbliche (§4.16); le prenotazioni pubbliche arrivano con il prossimo passo. Gli ordini e le prenotazioni dei **provider** non generano eventi: per quelli restano §4.16 e §4.17.
+> **Stato:** gli eventi riguardano gli ordini (§4.16) e le prenotazioni dei tavoli (§4.17) delle API pubbliche. Gli ordini e le prenotazioni dei **provider** non generano eventi: per quelli restano §4.16 e §4.17.
 >
 > **Un locale riceve ordini solo dopo che il suo server ha confermato una posizione almeno una volta** (`PUT …/events/position`, anche con `0`): prima, l'integratore riceve un rifiuto.
 
@@ -1539,7 +1582,7 @@ Un punto vendita ripristinato dal cestino **non riottiene** la vecchia chiave: s
 
 Chiamate non ancora disponibili al server di negozio, previste con i prossimi passi:
 
-- **prenotazioni in tempo reale** (specifica nel piano, `doc/Tasks.md` §9-duovicies, **non ancora realizzata**): i campi `cloudId` e `version` nella scrittura di una prenotazione.
+- al momento nessuna.
 
 ### Non disponibile al server di negozio
 
@@ -1583,3 +1626,4 @@ Queste operazioni **non** sono e non saranno aperte alla chiave di negozio: risp
 | 2026-12-14 | Eventi del punto vendita (§4.18), passo OP1: `GET /v1/store-context/events`, `GET` e `PUT /v1/store-context/events/position`. Registro numerato senza buchi, conservato 14 giorni; per ora nessuna funzione produce eventi e non c'è lo stream. |
 | 2026-12-14 | Avviso in tempo reale (§4.18), passo OP2: `GET /v1/store-context/events/stream` (SSE, senza dati), motivi di chiusura, regole di riconnessione, schema in Dart e prove di accettazione. |
 | 2026-12-14 | Ordini delle API pubbliche (§4.16), passo OP3: `PUT …/integration-orders/{orderId}/status`, filtri `origin=public` e `open=true`, campi `origin`, `type`, `status`, `version`, `seats`, `addressDetails`, `lines`, importi in centesimi, `priceMismatch` ed `eta`. Su questi ordini `PUT` e `receipt` rispondono `409`, `DELETE` li annulla. Eventi `order.created` e `order.canceled` attivi (§4.18). |
+| 2026-12-14 | Prenotazioni delle API pubbliche (§4.17), passo OP4: campi `cloudId` e `version` nel `PUT`, campi `origin`, `version` e `canceledBy` in lettura, `DELETE` che annulla senza eliminare. Eventi `tableReservation.created`, `.updated` e `.canceled` attivi (§4.18). |

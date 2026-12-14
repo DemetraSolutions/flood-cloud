@@ -49,7 +49,7 @@ export const ROW_PROJECTION: Readonly<Record<string, 1 | Document>> = Object.fre
   tables: TABLES_EXPRESSION,
 });
 
-/** What the detail of a reservation reads besides the rows: the e-mail of the contact, the customer, the preferences, the reference, the delivery flag and the two technical dates. Never the other (free form) fields of the contact. */
+/** What the detail of a reservation reads besides the rows: the e-mail of the contact, the customer, the preferences, the reference, the delivery flag (`received`, and for a reservation of the public API, which never has it, `floodCloud.origin` and `floodCloud.receivedAt`) and the two technical dates. Never the other (free form) fields of the contact. */
 export const DETAIL_PROJECTION: Readonly<Record<string, 1 | Document>> = Object.freeze({
   ...ROW_PROJECTION,
   'contact.email': 1,
@@ -57,6 +57,8 @@ export const DETAIL_PROJECTION: Readonly<Record<string, 1 | Document>> = Object.
   preferences: PREFERENCES_EXPRESSION,
   reference: 1,
   received: 1,
+  'floodCloud.origin': 1,
+  'floodCloud.receivedAt': 1,
   insertDate: 1,
   updateDate: 1,
 });

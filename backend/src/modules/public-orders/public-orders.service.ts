@@ -5,6 +5,7 @@ import { inGroupTransaction } from '../../db/session-databases.ts';
 import type { PageInfo } from '../../shared/http/envelope.ts';
 import { AppError } from '../../shared/http/errors.ts';
 import type { ErrorDetail } from '../../shared/http/errors.ts';
+import { createBudgetSpender } from '../../shared/security/rate-limit/budget.ts';
 import type { RateLimiter } from '../../shared/security/rate-limit/rate-limiter.ts';
 import type { KeyIndexGuard } from '../../shared/security/scope/key-index-guard.ts';
 import type { GroupAccess } from '../../shared/security/scope/group-access.ts';
@@ -13,11 +14,10 @@ import type { ApiKeyCallers } from '../public-catalog/public-catalog.caller.ts';
 import type { StoreKeysRepository } from '../store-keys/store-keys.repository.ts';
 import type { StoreStateReader } from '../store-keys/store-state.ts';
 import { recordStoreEvent } from '../store-events/store-events.record.ts';
-import type { StoreChannelPresence, StoreEventsRepository } from '../store-events/store-events.repository.ts';
+import type { StoreEventsRepository } from '../store-events/store-events.repository.ts';
 import type { StoreEventsService } from '../store-events/store-events.service.ts';
 import type { OrderingCatalogRepository } from './public-orders.catalog.ts';
-import { channelOf } from './public-orders.channel.ts';
-import type { ChannelState } from './public-orders.channel.ts';
+import { createChannelReader } from './public-orders.channel.ts';
 import { NEEDS_SERVER_WITHIN_MS, catalogIssues, placeChecks, structureIssues, typeOfBody } from './public-orders.checks.ts';
 import { decodeOrdersCursor, encodeOrdersCursor } from './public-orders.cursor.ts';
 import { buildPublicOrderDocument, publicKeyOf } from './public-orders.document.ts';
@@ -122,12 +122,7 @@ const currencyOf = (code: string | null): string => (code !== null && /^[A-Z]{3}
 export function createPublicOrdersService(deps: PublicOrdersServiceDeps): PublicOrdersService {
   const { databases, callers, catalog, orders, state, keys, events, announcer, limiter, placeBudget } = deps;
   /** Takes one creation from a budget, or refuses with `429` and when to try again. */
-  const spend = async (budget: { readonly bucket: string; readonly limit: number }, key: string): Promise<void> => {
-    const decision = await limiter.consume(budget.bucket, key, budget.limit);
-    if (!decision.allowed) {
-      throw new AppError('RATE_LIMITED', { headers: { 'Retry-After': String(decision.resetSeconds) } });
-    }
-  };
+  const spend = createBudgetSpender(limiter);
   const newId = deps.newId ?? (() => new ObjectId());
   const nowDate = () => new Date(deps.now());
 
@@ -142,11 +137,7 @@ export function createPublicOrdersService(deps: PublicOrdersServiceDeps): Public
   };
 
   /** What is known of the server of a place, and the state of its channel. */
-  const channelFor = async (access: GroupAccess, placeId: ObjectId): Promise<{ readonly channel: ChannelState; readonly presence: StoreChannelPresence | undefined }> => {
-    const [assessment, key, presences] = await Promise.all([state.assess(access.groupId, placeId, nowDate()), keys.findActiveOfPlace(access.groupId, placeId), events.presences([placeId])]);
-    const presence = presences[0];
-    return { channel: channelOf({ operational: assessment.kind === 'ok', hasKey: key !== null, ackedSeq: presence?.ackedSeq ?? null, seenAt: presence?.seenAt ?? null }, deps.now()), presence };
-  };
+  const channelFor = createChannelReader({ state, keys, events, now: deps.now });
 
   /** The ids of the products and the modifiers an order names, without repetitions. */
   const idsOf = (body: PublicOrderBody): ObjectId[] => [...new Map(body.products.flatMap((line) => [line.productId, ...(line.modifiers ?? []).map((modifier) => modifier.productId)]).map((id) => [id.toHexString(), id])).values()];
@@ -324,6 +315,7 @@ export function createPublicOrdersService(deps: PublicOrdersServiceDeps): Public
           ...(query.type === undefined ? {} : { type: query.type }),
           ...(query.status === undefined ? {} : { status: query.status }),
           ...(query.reference === undefined ? {} : { reference: query.reference }),
+          ...(query.reference === undefined || query.placeId === undefined ? {} : { publicKey: publicKeyOf(principal.keyId, query.placeId, query.reference) }),
           ...(query.updatedSince === undefined ? {} : { updatedSince: new Date(query.updatedSince) }),
         },
         after,

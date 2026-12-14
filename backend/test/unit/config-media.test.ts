@@ -62,6 +62,8 @@ describe('media storage configuration', () => {
     }
     assert.equal(defaults.rateLimitPublicCatalogWritePerKey, 60);
     assert.deepEqual([defaults.rateLimitPublicOrdersWritePerKey, defaults.rateLimitPublicOrdersPerPlace, defaults.rateLimitPublicOrdersPerKeyPlace], [120, 60, 30]);
+    assert.equal(defaults.rateLimitPublicReservationsWritePerKey, 60);
+    assert.equal(loadConfig(validEnv({ RATE_LIMIT_PUBLIC_RESERVATIONS_WRITE_PER_KEY: '9' })).rateLimitPublicReservationsWritePerKey, 9);
     assert.equal(loadConfig(validEnv({ RATE_LIMIT_PUBLIC_ORDERS_WRITE_PER_KEY: '9', RATE_LIMIT_PUBLIC_ORDERS_PER_PLACE: '5' })).rateLimitPublicOrdersPerPlace, 5);
     assert.equal(loadConfig(validEnv({ RATE_LIMIT_PUBLIC_CATALOG_WRITE_PER_KEY: '9' })).rateLimitPublicCatalogWritePerKey, 9);
     assert.deepEqual([defaults.rateLimitApiPerStore, defaults.rateLimitStoreActivationPerIp, defaults.rateLimitStoreKeyAdminPerUser, defaults.storeActivationCodeTtlMinutes], [600, 10, 20, 1440]);

@@ -1,3 +1,8 @@
+import type { ObjectId } from 'mongodb';
+import type { GroupAccess } from '../../shared/security/scope/group-access.ts';
+import type { StoreKeysRepository } from '../store-keys/store-keys.repository.ts';
+import type { StoreStateReader } from '../store-keys/store-state.ts';
+import type { StoreChannelPresence, StoreEventsRepository } from '../store-events/store-events.repository.ts';
 /** How recent the presence of the server of a point of sale must be for the place to be `online` (the server marks it at most every 30 seconds): 150 seconds. */
 export const ONLINE_WINDOW_MS = 150_000;
 
@@ -35,4 +40,28 @@ export interface ChannelState {
 export function channelOf(facts: ChannelFacts, nowMs: number): ChannelState {
   const age = facts.seenAt === null ? Number.POSITIVE_INFINITY : nowMs - facts.seenAt.getTime();
   return { accepting: facts.operational && facts.hasKey && facts.ackedSeq !== null, online: age <= ONLINE_WINDOW_MS, reachable: age <= OFFLINE_LIMIT_MS };
+}
+
+/** What {@link createChannelReader} reads the state of a channel from. */
+export interface ChannelReaderDeps {
+  readonly state: Pick<StoreStateReader, 'assess'>;
+  readonly keys: Pick<StoreKeysRepository, 'findActiveOfPlace'>;
+  readonly events: Pick<StoreEventsRepository, 'presences'>;
+  /** Clock in epoch milliseconds. */
+  readonly now: () => number;
+}
+
+/**
+ * Builds the reader of the channel of a point of sale: what is known of its server (the place operational, an active store key, the position the server confirmed and when it was seen), read together, and the state {@link channelOf} makes of it. The orders and the table
+ * reservations of the public API both judge a place by it.
+ *
+ * @param deps The collaborators.
+ * @returns A function from the access and the place to the state of the channel and the presence the state was made from.
+ */
+export function createChannelReader(deps: ChannelReaderDeps): (access: GroupAccess, placeId: ObjectId) => Promise<{ readonly channel: ChannelState; readonly presence: StoreChannelPresence | undefined }> {
+  return async (access, placeId) => {
+    const [assessment, key, presences] = await Promise.all([deps.state.assess(access.groupId, placeId, new Date(deps.now())), deps.keys.findActiveOfPlace(access.groupId, placeId), deps.events.presences([placeId])]);
+    const presence = presences[0];
+    return { channel: channelOf({ operational: assessment.kind === 'ok', hasKey: key !== null, ackedSeq: presence?.ackedSeq ?? null, seenAt: presence?.seenAt ?? null }, deps.now()), presence };
+  };
 }

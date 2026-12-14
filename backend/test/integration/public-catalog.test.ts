@@ -1022,6 +1022,7 @@ describe('the catalog of the public API: more refusals', () => {
       'GET /places places:read',
       'GET /places/:placeId places:read',
       'GET /places/:placeId/ordering places:read',
+      'GET /places/:placeId/reservation-settings places:read',
       'GET /price-lists catalog:read',
       'GET /products catalog:read',
       'GET /products/:productId catalog:read',
@@ -1029,11 +1030,14 @@ describe('the catalog of the public API: more refusals', () => {
       'GET /sales sales:read',
       'GET /sales/:saleId sales:read',
       'GET /stock catalog:read',
+      'GET /table-reservations tableReservations:read',
+      'GET /table-reservations/:reservationId tableReservations:read',
       'GET /taxes catalog:read',
       'PATCH /categories/:categoryId catalog:write +writeLimit',
       'PATCH /contacts/:contactId contacts:write +writeLimit',
       'PATCH /fidelity-cards/:cardId fidelityCards:write +writeLimit',
       'PATCH /products/:productId catalog:write +writeLimit',
+      'PATCH /table-reservations/:reservationId tableReservations:write +writeLimit',
       'POST /categories catalog:write +writeLimit',
       'POST /contacts contacts:write +writeLimit',
       'POST /contacts/:contactId/restore contacts:write +writeLimit',
@@ -1045,9 +1049,11 @@ describe('the catalog of the public API: more refusals', () => {
       'POST /products catalog:write +writeLimit',
       'POST /products/:productId/restore catalog:write +writeLimit',
       'POST /products/:productId/trash catalog:write +writeLimit',
+      'POST /table-reservations tableReservations:write +writeLimit',
+      'POST /table-reservations/:reservationId/cancellation tableReservations:write +writeLimit',
     ]);
     assert.ok(publicApi.routes.every((route) => route.auth.kind === 'apiKey'));
-    assert.ok(publicApi.routes.filter((route) => route.method !== 'GET' && route.auth.kind === 'apiKey' && route.auth.permission !== 'orders:write').every((route) => route.rateLimit?.[0]?.bucket === 'public-catalog-write:key'));
+    assert.ok(publicApi.routes.filter((route) => route.method !== 'GET' && route.auth.kind === 'apiKey' && route.auth.permission !== 'orders:write' && route.auth.permission !== 'tableReservations:write').every((route) => route.rateLimit?.[0]?.bucket === 'public-catalog-write:key'));
     assert.ok(publicApi.routes.filter((route) => route.auth.kind === 'apiKey' && (route.auth.permission === 'catalog:read' || route.auth.permission === 'catalog:write') && !['/price-lists', '/taxes', '/currencies', '/measure-units'].includes(route.path)).every((route) => (route.auth as { group?: true }).group === true));
   });
 });

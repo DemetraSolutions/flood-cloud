@@ -103,14 +103,14 @@ describe('collection registry', () => {
     }
     assert.equal('indexes' in COLLECTIONS.group.sales, false);
     assert.deepEqual(COLLECTIONS.group.calendar, { ownership: 'legacy-write', ownedFields: CALENDAR_OWNED_FIELDS });
-    // The table reservations (step PT2): legacy-write on the owned fields (a field of `contact` at a time), no declared index; `reference` is never owned and `provider` only at creation.
+    // The table reservations (step PT2): legacy-write on the owned fields (a field of `contact` at a time), no declared index; `provider` and (step OP4, only for a reservation of the public API) `reference` are written only at creation.
     assert.equal(COLLECTIONS.group.table_reservation.ownership, 'legacy-write');
     assert.equal(COLLECTIONS.group.table_reservation.ownedFields, TABLE_RESERVATION_OWNED_FIELDS);
     assert.equal('indexes' in COLLECTIONS.group.table_reservation, false);
-    for (const field of ['placeId', 'timestampId', 'dateFrom', 'seats', 'status', 'tables', 'contact.email', 'floodCloud', 'received']) {
+    for (const field of ['placeId', 'timestampId', 'dateFrom', 'seats', 'status', 'tables', 'contact.email', 'floodCloud', 'received', 'reference']) {
       assert.ok(TABLE_RESERVATION_OWNED_FIELDS.includes(field), field);
     }
-    for (const field of ['_id', 'reference', 'contact', 'companyId', 'groupId', 'contact.birthday']) {
+    for (const field of ['_id', 'contact', 'companyId', 'groupId', 'contact.birthday']) {
       assert.equal(TABLE_RESERVATION_OWNED_FIELDS.includes(field), false, field);
     }
     // The invoices of the sales (step VS5): whole documents in the legacy shape, then only `sendStatus` changes; the queue record is the document plus the dealer and the fields of the sale, and nothing the consumer owns.
@@ -400,6 +400,9 @@ describe('collection registry', () => {
           assert.ok(any.length > 0, file);
         } else if (name === 'table_reservation' && (file.endsWith('modules/table-reservations/table-reservations.repository.ts') || file.endsWith('modules/store-table-reservations/store-table-reservations.repository.ts'))) {
           // The table reservations (steps PT and PT2): one accessor in the repository of the backoffice, which only reads, and one in the repository of the store key, which writes the owned fields (`legacy-write`).
+          assert.equal(any.length, 1, file);
+        } else if (name === 'table_reservation' && (file.endsWith('modules/public-reservations/public-reservations.repository.ts') || file.endsWith('modules/public-reservations/public-reservations.indexes.ts'))) {
+          // The reservations of the public API (step OP4): one accessor in the repository, which writes the owned fields, and one for the guard that creates the two indexes of the key of the integrator.
           assert.equal(any.length, 1, file);
         } else if (name === 'table_reservation' && file.endsWith('modules/table-reservations/table-reservations.indexes.ts')) {
           // The index guard of the table reservations: it creates the three indexes and lists them, and nothing else.

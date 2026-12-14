@@ -185,7 +185,7 @@ describe('the repository of the table reservations', () => {
     }
   });
 
-  it('never writes the collection, and names it only in its repositories (backoffice and store), its index and the one that refuses to delete a contact in use', async () => {
+  it('never writes the collection, and names it only in its repositories (backoffice, store and public API), their indexes and the one that refuses to delete a contact in use', async () => {
     const writes = /\.(?:insertOne|insertMany|updateOne|updateMany|replaceOne|deleteOne|deleteMany|findOneAndUpdate|findOneAndReplace|findOneAndDelete|bulkWrite|drop)\(/g;
     const found: string[] = [];
     for (const file of await sourceFiles(MODULE)) {
@@ -201,7 +201,7 @@ describe('the repository of the table reservations', () => {
         namers.push(relative(SRC, file));
       }
     }
-    assert.deepEqual([...namers].sort(), ['modules/contacts/contacts.repository.ts', 'modules/store-table-reservations/store-table-reservations.repository.ts', 'modules/table-reservations/table-reservations.indexes.ts', 'modules/table-reservations/table-reservations.repository.ts']);
+    assert.deepEqual([...namers].sort(), ['modules/contacts/contacts.repository.ts', 'modules/public-reservations/public-reservations.indexes.ts', 'modules/public-reservations/public-reservations.repository.ts', 'modules/store-table-reservations/store-table-reservations.repository.ts', 'modules/table-reservations/table-reservations.indexes.ts', 'modules/table-reservations/table-reservations.repository.ts']);
   });
 });
 

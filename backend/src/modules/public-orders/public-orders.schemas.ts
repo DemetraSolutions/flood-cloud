@@ -22,13 +22,13 @@ export const PUBLIC_ORDERS_MAX_PAGE = 50;
 export const PUBLIC_ORDER_LIMITS = Object.freeze({ reference: 100, note: 2000, noteLine: 300, reason: 200, seats: 99, quantity: 999, modifierQuantity: 99, cents: 100_000_000, paymentId: 64, paymentMethod: 30 });
 
 /** A field the client may leave out or send as `null` (both mean absent). */
-const maybe = <T>(inner: Schema<T, false>) => optional(nullable(inner));
+export const maybe = <T>(inner: Schema<T, false>) => optional(nullable(inner));
 
 /** A single-line text of `min` to `max` characters, without control characters, line separators or invisible and bidirectional formatting characters (`format`). */
-const line = (max: number, min = 1) => refine(string({ min, max, trim: true }), (value) => (HIDDEN_CHARACTERS.test(value) ? [''] : []), 'format');
+export const line = (max: number, min = 1) => refine(string({ min, max, trim: true }), (value) => (HIDDEN_CHARACTERS.test(value) ? [''] : []), 'format');
 
 /** A free text of at most `max` characters over several lines (of the control characters only the line feed, and the carriage return before it, are accepted; a line of at most `maxLine`). */
-const multiline = (max: number, maxLine: number) =>
+export const multiline = (max: number, maxLine: number) =>
   refine(
     refine(string({ min: 1, max, trim: true }), (value) => (HIDDEN_CHARACTERS.test(value.replace(/\r?\n/g, '')) ? [''] : []), 'format'),
     (value) => (value.split(/\r?\n/).some((row) => row.length > maxLine) ? [''] : []),
@@ -39,7 +39,7 @@ const multiline = (max: number, maxLine: number) =>
 const dates = isoDate();
 
 /** An instant with its time (`2026-12-14T19:30:00.000Z`): a date alone is refused, because it would silently mean midnight UTC. */
-const instant = (): Schema<Date, false> => ({ optional: false, parse: (value, path, context, depth) => dates.parse(typeof value === 'string' && !value.includes('T') ? '' : value, path, context, depth) });
+export const instant = (): Schema<Date, false> => ({ optional: false, parse: (value, path, context, depth) => dates.parse(typeof value === 'string' && !value.includes('T') ? '' : value, path, context, depth) });
 
 const cents = () => integer({ min: 0, max: PUBLIC_ORDER_LIMITS.cents });
 

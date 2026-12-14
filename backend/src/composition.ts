@@ -44,6 +44,11 @@ import { createPublicOrdersIndexGuard } from './modules/public-orders/public-ord
 import { createPublicOrdersRepository } from './modules/public-orders/public-orders.repository.ts';
 import { createPublicOrdersRoutes } from './modules/public-orders/public-orders.routes.ts';
 import { createPublicOrdersService } from './modules/public-orders/public-orders.service.ts';
+import { createPublicReservationsController } from './modules/public-reservations/public-reservations.controller.ts';
+import { createPublicReservationsIndexGuard } from './modules/public-reservations/public-reservations.indexes.ts';
+import { createPublicReservationsRepository, createReservationPlaceReader } from './modules/public-reservations/public-reservations.repository.ts';
+import { createPublicReservationsRoutes } from './modules/public-reservations/public-reservations.routes.ts';
+import { createPublicReservationsService } from './modules/public-reservations/public-reservations.service.ts';
 import { createPublicContactsController } from './modules/public-contacts/public-contacts.controller.ts';
 import { createPublicContactsRoutes } from './modules/public-contacts/public-contacts.routes.ts';
 import { createPublicContactsService } from './modules/public-contacts/public-contacts.service.ts';
@@ -1274,10 +1279,28 @@ export function createPublicApiModules(deps: PublicApiDeps): PublicApiModules {
       now,
     }),
   );
+  const publicReservations = createPublicReservationsController(
+    createPublicReservationsService({
+      databases,
+      callers: createApiKeyCallers(databases),
+      places: createReservationPlaceReader(databases),
+      reservations: createPublicReservationsRepository(databases),
+      state: createStoreStateReader({ groups: createGroupsRepository(databases), databases }),
+      keys: createStoreKeysRepository(databases),
+      events: createStoreEventsRepository(databases),
+      announcer: storeEvents,
+      reservationIndexes: tracked(createPublicReservationsIndexGuard(databases, logger, now)),
+      eventIndexes: tracked(createStoreEventsIndexGuard(databases, logger, now)),
+      limiter: rateLimiter,
+      placeBudget: rules.publicReservationsPerPlace,
+      keyPlaceBudget: rules.publicReservationsPerKeyPlace,
+      now,
+    }),
+  );
   const idempotency = createIdempotencyStore(databases, idempotencyBodyKey(Buffer.from(config.versionHmacKey.reveal(), 'base64')), now);
   // One budget of writes per key for the whole public API: the catalog, the contacts and the cards share it.
   const writeLimit = rules.publicCatalogWritePerKey;
-  return { routes: [...createPublicRoutes(controller), ...createPublicCatalogRoutes(catalog, idempotency, writeLimit), ...createPublicContactsRoutes(publicContacts, idempotency, writeLimit), ...createPublicOrdersRoutes(publicOrders, idempotency, rules.publicOrdersWritePerKey), ...createPublicFidelityCardsRoutes(publicCards, idempotency, writeLimit), ...createPublicSalesRoutes(publicSales)], authenticate: createAuthenticateApiKey({ repository: keys, rateLimiter, activityLog, logger, meter, now }), meter, indexWork };
+  return { routes: [...createPublicRoutes(controller), ...createPublicCatalogRoutes(catalog, idempotency, writeLimit), ...createPublicContactsRoutes(publicContacts, idempotency, writeLimit), ...createPublicOrdersRoutes(publicOrders, idempotency, rules.publicOrdersWritePerKey), ...createPublicReservationsRoutes(publicReservations, idempotency, rules.publicReservationsWritePerKey), ...createPublicFidelityCardsRoutes(publicCards, idempotency, writeLimit), ...createPublicSalesRoutes(publicSales)], authenticate: createAuthenticateApiKey({ repository: keys, rateLimiter, activityLog, logger, meter, now }), meter, indexWork };
 }
 
 /**

@@ -11,13 +11,14 @@ import { memoryLogger } from '../helpers/app.ts';
 import { LIST_MAX_TIME_MS } from '../../src/shared/http/list.ts';
 import { validate } from '../../src/shared/validation/schema.ts';
 import { MANUAL_PROVIDER, RESERVATION_PROJECTION, reservationChanges, reservationItemOf } from '../../src/modules/store-table-reservations/store-table-reservations.document.ts';
-import { duplicatesFilter, placeCondition, removeFilter, tableReservationKey } from '../../src/modules/store-table-reservations/store-table-reservations.filters.ts';
+import { duplicatesFilter, keyCondition, placeCondition, removeFilter, tableReservationKey } from '../../src/modules/store-table-reservations/store-table-reservations.filters.ts';
 import { createStoreTableReservationsRepository } from '../../src/modules/store-table-reservations/store-table-reservations.repository.ts';
 import type { StoreTableReservationsRepository } from '../../src/modules/store-table-reservations/store-table-reservations.repository.ts';
 import { TIMESTAMP_ID_PATTERN, putTableReservationBody, storeTableReservationsQuery } from '../../src/modules/store-table-reservations/store-table-reservations.schemas.ts';
 import { createStoreTableReservationsService } from '../../src/modules/store-table-reservations/store-table-reservations.service.ts';
 import type { StoreTableReservationsContext } from '../../src/modules/store-table-reservations/store-table-reservations.service.ts';
 
+import { NOT_PUBLIC_ORIGIN } from '../../src/modules/public-orders/public-orders.origin.ts';
 const placeId = new ObjectId();
 const NOW = new Date('2026-12-10T10:00:00.000Z');
 const body = (extra: Document = {}) => validate(putTableReservationBody, { dateFrom: '2026-12-11T19:00:00.000Z', seats: 2, status: 'confirmed', ...extra }, '(body)');
@@ -25,9 +26,9 @@ const body = (extra: Document = {}) => validate(putTableReservationBody, { dateF
 describe('the filters of the table reservations of a store', () => {
   it('builds the key and always binds a filter to the point of sale', () => {
     assert.equal(tableReservationKey(placeId, 'x'), `${placeId.toHexString()}|x`);
-    assert.deepEqual(removeFilter(placeId, 'x'), { $and: [placeCondition(placeId), { $or: [{ timestampId: 'x' }, { 'floodCloud.key': tableReservationKey(placeId, 'x') }] }] });
+    assert.deepEqual(removeFilter(placeId, 'x'), { $and: [placeCondition(placeId), NOT_PUBLIC_ORIGIN, { $or: [{ timestampId: 'x' }, keyCondition(tableReservationKey(placeId, 'x'))] }] });
     const ids = [new ObjectId()];
-    assert.deepEqual(duplicatesFilter(placeId, ids), { $and: [placeCondition(placeId), { _id: { $in: ids } }] });
+    assert.deepEqual(duplicatesFilter(placeId, ids), { $and: [placeCondition(placeId), NOT_PUBLIC_ORIGIN, { _id: { $in: ids } }] });
   });
 
   it('refuses a filter without a point of sale, without a `timestampId` or without ids', () => {
@@ -117,7 +118,7 @@ describe('the repository of the table reservations of a store', () => {
     const access = (await accessFor(principal, principal.groupId!))!;
     const calls: unknown[] = [];
     const repository = createStoreTableReservationsRepository({ group: () => ({ collection: () => fakeCollection(calls) }) } as never);
-    await assert.rejects(repository.save(principal, access, placeId, 'k', null, { set: { reference: 'x' }, unset: {}, setOnInsert: {} }), /do not own the field reference/);
+    await assert.rejects(repository.save(principal, access, placeId, 'k', null, { set: { notes2: 'x' }, unset: {}, setOnInsert: {} }), /do not own the field notes2/);
     await assert.rejects(repository.save(principal, access, placeId, 'k', null, { set: {}, unset: { 'contact.birthday': '' }, setOnInsert: {} }), /do not own the field contact.birthday/);
     assert.equal(calls.length, 0);
     const target = new ObjectId();
@@ -172,6 +173,8 @@ describe('the service of the table reservations of a store, with the transaction
   const saved = (): Document => ({ _id: new ObjectId(), timestampId: 'ts' });
   const repository = (overrides: Partial<StoreTableReservationsRepository> = {}): StoreTableReservationsRepository => ({
     findKeyedId: async () => null,
+    findState: async () => null,
+    cancelPublic: async () => false,
     findLegacyIds: async () => [],
     deleteDuplicates: async () => 0,
     dropMalformedObjects: async () => undefined,
