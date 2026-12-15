@@ -39,7 +39,8 @@ const text = (max: number) => string({ min: 1, max, trim: true });
 /** An amount in currency units (decimal, as the point of sale computes it). */
 const money = number({ min: -1_000_000_000, max: 1_000_000_000 });
 const fiscalCounter = integer({ min: 0, max: 1_000_000_000 });
-const timestampId = string({ min: 1, max: 64, pattern: /^[A-Za-z0-9._:-]+$/ });
+// Never only dots: `.` and `..` are collapsed as path segments by clients when the key ends up in a `Location`.
+const timestampId = string({ min: 1, max: 64, pattern: /^(?!\.+$)[A-Za-z0-9._:-]+$/ });
 const positive = refine(number({ min: 0, max: 1_000_000_000 }), (value) => (value > 0 ? [] : ['']), 'minimum');
 
 /** The fiscal receipt of a sale or of a refund: its date, the number of the daily report, the number of the receipt and its amount. */

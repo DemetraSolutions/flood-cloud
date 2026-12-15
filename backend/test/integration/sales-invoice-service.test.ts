@@ -29,7 +29,7 @@ import { storeCallerOf } from '../../src/modules/store-catalog/store-catalog.ser
 import { requireStoreGroupAccess } from '../../src/shared/security/scope/group-access.ts';
 import type { StorePrincipal } from '../../src/shared/security/scope/principal.ts';
 import { validate } from '../../src/shared/validation/schema.ts';
-import { createSaleBody } from '../../src/modules/sales/sales.write.schemas.ts';
+import { createSaleBody, patchSaleBody } from '../../src/modules/sales/sales.write.schemas.ts';
 import type { GroupAccess } from '../../src/shared/security/scope/group-access.ts';
 
 const NOW = Date.parse('2026-11-27T12:00:00Z');
@@ -195,6 +195,34 @@ describe('the invoice of a sale in the service', () => {
     const again = await w.service.create(w.context, w.body());
     assert.deepEqual([again.created, (again.result as SaleCreated).invoice!.sendStatus, (again.result as SaleCreated).invoice!.number], [false, 'queued', 1]);
     assert.deepEqual([await w.queued(), await w.db.collection('documents').countDocuments(), (await w.db.collection('documents').findOne({}))!['sendStatus']], [1, 1, 'queued']);
+  });
+
+  it('shows the invoice of a sale in the detail, the search and the amendment, the same object the creation answers with, and null where there is none', async () => {
+    const w = await world();
+    const created = (await w.service.create(w.context, w.body())).result as SaleCreated;
+    const expected = { documentId: created.invoice!.documentId, number: 1, prefixSuffix: created.invoice!.prefixSuffix, prefixSuffixPosition: created.invoice!.prefixSuffixPosition, year: 2026, sendStatus: created.invoice!.sendStatus };
+    assert.deepEqual(created.invoice, expected);
+    const id = new ObjectId(created.id);
+    assert.deepEqual((await w.service.get(w.context, id)).invoice, expected);
+    assert.deepEqual((await w.service.search(w.context, { timestampId: 'T-1' })).map((sale) => sale.invoice), [expected]);
+    assert.deepEqual((await w.service.amend(w.context, id, validate(patchSaleBody, { lotteryCode: 'ABCD1234' }, '(body)'), null)).invoice, expected);
+    // A sale that is not an invoice has none.
+    const receipt = (await w.service.create(w.context, w.body({ receiptType: 'receipt', timestampId: 'T-r' }))).result as SaleCreated;
+    assert.equal((await w.service.get(w.context, new ObjectId(receipt.id))).invoice, null);
+    // An invoice whose document is gone has none either.
+    await w.db.collection('documents').deleteMany({});
+    assert.equal((await w.service.get(w.context, id)).invoice, null);
+    // A sale of the legacy, with no `floodCloud`: its document is found through the company and the date; with no document it is null.
+    const date = new Date('2026-05-01T10:00:00Z');
+    const withDocument = new ObjectId();
+    const without = new ObjectId();
+    for (const [saleId, timestampId] of [[withDocument, 'L-1'], [without, 'L-2']] as const) {
+      await w.db.collection('sales').insertOne({ _id: saleId, timestampId, placeId: w.placeId, companyId: w.companyId, date, receiptType: 'invoice' });
+    }
+    const documentId = new ObjectId();
+    await w.db.collection('documents').insertOne({ _id: documentId, companyId: w.companyId, date, saleId: withDocument, number: 7, prefixSuffix: 'A', sendStatus: 'sent', company: { invoicesPS: 'suffix' } });
+    assert.deepEqual((await w.service.get(w.context, withDocument)).invoice, { documentId: documentId.toHexString(), number: 7, prefixSuffix: 'A', prefixSuffixPosition: 'suffix', year: 2026, sendStatus: 'sent' });
+    assert.equal((await w.service.get(w.context, without)).invoice, null);
   });
 
   it('starts again when a deferred invoice finds fewer unpaid sales to gather than it read, and then gathers them', async () => {

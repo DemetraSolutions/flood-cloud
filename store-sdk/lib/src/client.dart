@@ -14,11 +14,13 @@ import 'json.dart';
 import 'models.dart';
 import 'orders.dart';
 import 'reservations.dart';
+import 'sales.dart';
 import 'scheduler.dart';
 import 'transport.dart';
 
 part 'catalog_client.dart';
 part 'customers_client.dart';
+part 'sales_client.dart';
 
 /// Supplies the store key for each request.
 ///
@@ -31,7 +33,7 @@ typedef StoreKeyProvider = Future<String> Function();
 typedef HttpClientFactory = HttpClient Function();
 
 /// Version of the library, sent in `User-Agent`.
-const storeSdkVersion = '0.4.0';
+const storeSdkVersion = '0.5.0';
 
 /// Client of the `/v1` calls that the point-of-sale server makes with its
 /// store key.
@@ -135,6 +137,9 @@ final class StoreClient {
   /// The contact, contact group and loyalty card calls (§4.10): see
   /// [StoreCustomers].
   late final StoreCustomers customers = StoreCustomers._(this);
+
+  /// The sales calls (§4.11): see [StoreSales].
+  late final StoreSales sales = StoreSales._(this);
 
   static int _checkMaxBody(int bytes) {
     if (bytes < 1024 || bytes > maxResponseBytesLimit) {
@@ -691,6 +696,7 @@ final class StoreClient {
     'attribute-groups',
     'integration-orders',
     'table-reservations',
+    'sales',
   };
 
   /// The fixed segments of the routes the library calls.
@@ -718,6 +724,8 @@ final class StoreClient {
     'points-adjustments',
     'status',
     'received',
+    'refunds',
+    'cancellation',
   };
 
   /// A route template for error messages: every segment that is not a known

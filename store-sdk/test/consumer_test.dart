@@ -164,7 +164,14 @@ void main() {
         expect(env.sink.saved, isNull);
         env.sink.resyncError = null;
         await env.scheduler.elapse(const Duration(seconds: 60));
-        await waitFor(() => env.sink.resyncs.isNotEmpty, reason: 'resync');
+        // The resync is recorded when it starts; the error is cleared only
+        // after it ends, so wait for both instead of reading them in a race.
+        await waitFor(
+          () =>
+              env.sink.resyncs.isNotEmpty &&
+              env.consumer.state.lastError == null,
+          reason: 'resync and error cleared',
+        );
         expect(env.consumer.state.lastError, isNull);
       },
     );

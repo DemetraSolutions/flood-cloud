@@ -3,7 +3,7 @@
 Documento per chi sviluppa il **server di punto vendita**: descrive solo le chiamate che il server di negozio può fare al cloud con la propria **chiave di negozio**. Si aggiorna a ogni passo che apre una nuova chiamata al negozio (registro in fondo).
 
 - **Stato:** attivazione, contesto, configurazione completa di gruppo, azienda e punto vendita, paesi e province, utenti del punto vendita, catalogo del punto vendita (lettura di prodotti, categorie, reparti, marche e gruppi di attributi; scrittura di prodotti, categorie e marche), contatti, gruppi di contatti e carte fedeltà avanzate (§4.10: lettura e scrittura, senza eliminazioni), vendite (§4.11: creazione idempotente, rettifica, resi, annullo, eliminazione dei preventivi e letture del proprio punto vendita), stato dei tavoli (§4.12: salvataggio, ripristino e cancellazione del conto aperto di un tavolo), ordini delle integrazioni (§4.16: lettura, creazione o sostituzione, presa in carico ed eliminazione degli ordini del proprio punto vendita).
-- **Libreria Dart:** chi scrive il server di negozio in Dart può usare il pacchetto `flood_store_sdk` (cartella `store-sdk/` del repository, dipendenza git al tag `store-sdk-vX.Y.Z`). Gestisce attivazione, contesto, configurazione di gruppo, azienda e punto vendita, paesi e utenti con le letture condizionate dei §4.3–4.8, catalogo con letture e scritture (§4.9), contatti, gruppi di contatti e carte fedeltà (§4.10), eventi in tempo reale con le regole del §4.18, ordini (§4.16) e prenotazioni (§4.17); le altre aree arriveranno nei prossimi rilasci. Questo documento resta il contratto: la libreria lo segue, e si può sempre chiamare il cloud direttamente.
+- **Libreria Dart:** chi scrive il server di negozio in Dart può usare il pacchetto `flood_store_sdk` (cartella `store-sdk/` del repository, dipendenza git al tag `store-sdk-vX.Y.Z`). Gestisce attivazione, contesto, configurazione di gruppo, azienda e punto vendita, paesi e utenti con le letture condizionate dei §4.3–4.8, catalogo con letture e scritture (§4.9), contatti, gruppi di contatti e carte fedeltà (§4.10), vendite (§4.11), eventi in tempo reale con le regole del §4.18, ordini (§4.16) e prenotazioni (§4.17); le altre aree arriveranno nei prossimi rilasci. Questo documento resta il contratto: la libreria lo segue, e si può sempre chiamare il cloud direttamente.
 - **Non è qui:** le API del backoffice (`doc/API.md`) e le API pubbliche per gli integratori (`doc/Public-API.md`).
 
 ## 1. Convenzioni
@@ -566,18 +566,19 @@ Il server di negozio invia le vendite che la cassa ha fatto (anche **giorni dopo
 - **Idempotenza sulle chiavi naturali, senza `Idempotency-Key`** (la cassa può restare offline per giorni): la vendita è identificata dal suo `timestampId` **e dal punto vendita**, il reso dal suo `timestampId`, l'annullo dallo stato. Rimandare la stessa operazione dà `200` con l'esito della prima, senza scrivere altro.
 - **Operatore nel corpo** (`operatorId`), niente `X-Operator-Id`: è accettato solo se è uno degli utenti che il negozio legge da `GET /v1/store-context/users` (gli utenti del suo punto vendita, di un amministratore di azienda o di gruppo: stessa regola delle altre scritture); allora è salvato nella vendita e nei movimenti. Se non lo è (anche se è un utente di un altro punto vendita o un amministratore di piattaforma) la vendita si salva lo stesso, senza operatore, con l'anomalia `operatorUnknown`; se è nell'insieme ma non attivo, `operatorInactive`.
 - **Importi in unità di valuta decimali** (`12.2`, non `1220`): fino a 6 decimali per i prezzi unitari, 2 per totali e pagamenti. Date in ISO 8601 UTC.
-- **`If-Match` facoltativo** su rettifica, reso, annullo ed eliminazione: se c'è, deve essere l'`ETag` della vendita (`412` se è cambiata, `422` se non è un `ETag` nostro); se manca, vale l'ultima scrittura.
+- **`If-Match` facoltativo** su rettifica, reso, annullo ed eliminazione: se c'è, deve essere l'`ETag` della vendita (`412` se è cambiata, `422` se non è un `ETag` nostro); se manca, vale l'ultima scrittura. **La ripetizione viene riconosciuta prima del confronto:** un reso con un `timestampId` già registrato o un annullo di una vendita già annullata rispondono `200` con il primo esito anche con un `If-Match` ormai vecchio, senza scrivere nulla. Dopo un `412` su un reso o un annullo si rilegge la vendita prima di fare altro e si ripete sempre con lo **stesso** `timestampId`, mai con uno nuovo.
+- **Dimensione:** il corpo di una scrittura delle vendite è al più **1 MB** (`413` oltre).
 - **Limite proprio: 600 scritture al minuto per chiave** (creazioni, rettifiche, resi, annulli, eliminazioni), separato da quello del catalogo e dei contatti; le letture contano solo nel limite generale di 600 richieste al minuto. Alla risposta `429` si aspettano i secondi di `Retry-After` e si **rimanda la stessa richiesta** (è idempotente): non serve un invio a lotti.
 - **Una vendita che arriva quando il punto vendita non è più operativo** (disattivato, licenza scaduta) riceve `403 STORE_DISABLED` come ogni altra chiamata: si inserisce dal backoffice.
 
 | Chiamata | Corpo o query | Risposta |
 |---|---|---|
 | `POST /v1/store-context/sales` | la vendita (sotto) | `201` + `Location` + `ETag`, o `200` se esisteva già |
-| `GET /v1/store-context/sales?…` | **una** ricerca: `timestampId=…`, oppure `receiptNumber=…` e/o `reportNumber=…` (con `serialNumber=…` facoltativo), oppure `contactId=…`; `limit` 1–**10** (default 10) | `200`, `data` lista (dal più recente), `page` `{ limit, next: null }` |
+| `GET /v1/store-context/sales?…` | **una** ricerca: `timestampId=…`, oppure `receiptNumber=…` e/o `reportNumber=…` (con `serialNumber=…` facoltativo, mai da solo: senza uno dei due numeri è `422`), oppure `contactId=…`; `limit` 1–**10** (default 10) | `200`, `data` lista (dal più recente), `page` `{ limit, next: null }` |
 | `GET /v1/store-context/sales/{saleId}` | — | `200` + `ETag` |
 | `PATCH /v1/store-context/sales/{saleId}` | rettifica (sotto) | `200` + `ETag` |
-| `POST /v1/store-context/sales/{saleId}/refunds` | il reso | `201` + `Location` (`…/refunds/{timestampId}`), o `200` se già registrato |
-| `POST /v1/store-context/sales/{saleId}/cancellation` | l'annullo | `201` + `Location`, o `200` se la vendita era già annullata |
+| `POST /v1/store-context/sales/{saleId}/refunds` | il reso | `201` + `Location` (`…/refunds/{timestampId}`) + `ETag`, o `200` con gli stessi header se già registrato |
+| `POST /v1/store-context/sales/{saleId}/cancellation` | l'annullo | `201` + `Location` + `ETag`, o `200` con gli stessi header se la vendita era già annullata |
 | `DELETE /v1/store-context/sales/{saleId}` | — | `204`; solo vendite **non fiscali** |
 | `PUT …` | — | `405` con `Allow` |
 
@@ -587,7 +588,7 @@ Il corpo è per **elenco chiuso di proprietà**: una proprietà sconosciuta è `
 
 | Campo | Note |
 |---|---|
-| `timestampId` | 1–64 caratteri `A-Z a-z 0-9 . _ : -`. Chiave di idempotenza insieme al punto vendita. |
+| `timestampId` | 1–64 caratteri `A-Z a-z 0-9 . _ : -`, mai fatto di soli punti (`.`, `..`: `422`). Chiave di idempotenza insieme al punto vendita. Lo stesso vale per il `timestampId` di un reso. |
 | `date` | ISO UTC. Una data oltre 24 ore nel futuro si salva e dà l'anomalia `dateInFuture`. |
 | `receiptType` | `receipt`, `invoice`, `charge` o `partitioned`. `partitioned` è la vendita madre di un **tavolo diviso**: porta i prodotti veri (il magazzino si muove come per ogni vendita), mentre le parti sono scontrini fiscali con una riga libera "Pasto completo"; **non ha effetti sulla fidelity** (i punti maturano sulle parti) e il backoffice la esclude dagli elenchi e dai ricavi come prima. Se porta un `fidelityCardCode`, un credito usato > 0 o una riga `000-r-*`, la vendita si salva lo stesso e il cloud registra l'anomalia `partitionedLoyalty` (mai applicata: la fidelity la portano le parti fiscali). Una vendita `invoice` crea anche **la fattura** (documento numerato dal cloud, §«Fattura dalla vendita» qui sotto). |
 | `nonFiscal` | `true` per un preventivo (non fiscale). Predefinito `false`. |
@@ -692,9 +693,12 @@ Nella risposta (e in ogni ripetizione della stessa vendita) `invoice` dice dove 
   "refunds": [ { "timestampId": "R-1", "canceled": false, "date": "…", "products": [ { "index": 0, "productId": "665f…", "quantity": 1 } ],
                  "value": { "taxable": 10, "tax": 2.2, "total": 12.2 }, "fiscalReceiptInfo": { … } } ],
   "checks": { "status": "ok", "anomalies": 0 },
+  "invoice": null,
   "version": "…"
 } }
 ```
+- `invoice` è lo stesso oggetto della risposta alla creazione (dove trovare il documento della fattura e il numero da stampare), `null` per una vendita che non è una fattura o senza documento.
+- In `number` della risposta alla creazione `report` e `number` sono `null` finché la vendita non ha `fiscalReceiptInfo`.
 - `index` è la **posizione stabile** della riga (le righe di una vendita non cambiano mai): è ciò che il reso usa. `returned` è la quantità già resa (da resi fatti dal nuovo sistema).
 - Del cliente c'è **solo l'id** del contatto: per i dati si legge il contatto (§4.10). Le anomalie e il ricalcolo si vedono nel backoffice, qui solo il numero.
 - Le ricerche per `receiptNumber`/`reportNumber` trovano la vendita da rendere o annullare (aggiungere `serialNumber` quando i numeri si ripetono tra più stampanti); `contactId` dà gli ultimi acquisti del cliente. Vale solo il proprio punto vendita, preventivi compresi.
@@ -1624,6 +1628,7 @@ Queste operazioni **non** sono e non saranno aperte alla chiave di negozio: risp
 | 2026-12-09 | Prenotazioni dei tavoli (§4.17), passo PT2: `PUT`, `GET` e `DELETE` di `/v1/store-context/table-reservations`: prenotazione identificata da punto vendita della chiave e `timestampId` (adozione di quella del vecchio sistema con lo stesso `timestampId`, duplicati eliminati), corpo ad allowlist (`provider` e `reference` rifiutati), `201`/`200`/`204`, ripristino a pagine di 100 per `id`, limite proprio di 120 scritture al minuto, `409` `tableReservationConflict`. Limiti dichiarati: solo dati, nessuna e-mail, nessuna notifica, nessun provider, nessun websocket, nessuna regola dei 3 giorni, nessun tetto. |
 | 2026-12-11 | Configurazione del punto vendita (§4.5): tre impostazioni nuove, nella stessa rappresentazione del backoffice: `payments.paymentDiscountAuto`, `payments.paymentTypes[].specificPayment` e `printing.ordering.notesFontSize`. |
 | 2026-12-11 | Configurazione del gruppo (§4.3): `integrations` non contiene più `easyappear` (integrazione eliminata dal prodotto); restano sei voci (`yellgo`, `leggimenu`, `plateform`, `cooperto`, `qodeup`, `statmanager`). La configurazione del punto vendita (§4.5) non ha più `easyappear`. |
+| 2026-12-15 | Libreria Dart `flood_store_sdk` 0.5.0: vendite (§4.11) con la coda locale per la cassa offline. Nel §4.11: il dettaglio e le ricerche portano `invoice` (prima mancava, come promesso dal §4.13); la ripetizione di un reso o di un annullo è riconosciuta anche con un `If-Match` vecchio; `timestampId` fatti di soli punti rifiutati; corpo al più 1 MB; `serialNumber` mai da solo. |
 | 2026-12-15 | Libreria Dart `flood_store_sdk` 0.4.0: contatti, gruppi di contatti e carte fedeltà (§4.10). Nel §4.10 la rettifica dei punti di una carta semplice tiene la chiave in sospeso per 24 ore dopo una risposta persa, come le carte avanzate (prima, dopo un errore, la ripetizione poteva applicare i punti due volte). |
 | 2026-12-15 | Libreria Dart `flood_store_sdk` 0.3.0: catalogo (§4.9) con letture a pagine e incrementali, scritture con operatore, `Idempotency-Key` e `If-Match`. Nel §4.9 corretta la tabella delle scritture: duplicazione, cestino e ripristino restituiscono il prodotto con il suo `ETag`. |
 | 2026-12-15 | Libreria Dart `flood_store_sdk` 0.2.0: configurazione (§4.3–4.8) con `If-None-Match` e `304`, utenti a pagine; le credenziali delle risposte non compaiono mai nei messaggi della libreria. |

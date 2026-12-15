@@ -16,4 +16,5 @@ export 'src/json.dart' show Json;
 export 'src/models.dart';
 export 'src/orders.dart';
 export 'src/reservations.dart';
+export 'src/sales.dart';
 export 'src/scheduler.dart';

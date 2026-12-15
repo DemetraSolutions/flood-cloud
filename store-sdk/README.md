@@ -5,7 +5,7 @@ Libreria Dart con cui il **server di punto vendita** parla con Flood Cloud: clie
 Il **contratto** è [`doc/Store-API.md`](../doc/Store-API.md): la libreria lo implementa e non aggiunge comportamenti. In caso di dubbio fa fede quel documento.
 
 - Solo `dart:io`, `dart:convert`, `dart:async`, `dart:math` a runtime: nessuna dipendenza.
-- Aree coperte da questa versione (0.4.0): attivazione e contesto (§4.1, §4.2), configurazione (§4.3-§4.8), catalogo (§4.9), contatti, gruppi di contatti e carte fedeltà (§4.10), eventi (§4.18), ordini delle integrazioni (§4.16), prenotazioni dei tavoli (§4.17). Le altre aree del §4 arrivano nei passi successivi.
+- Aree coperte da questa versione (0.5.0): attivazione e contesto (§4.1, §4.2), configurazione (§4.3-§4.8), catalogo (§4.9), contatti, gruppi di contatti e carte fedeltà (§4.10), vendite (§4.11), eventi (§4.18), ordini delle integrazioni (§4.16), prenotazioni dei tavoli (§4.17). Le altre aree del §4 arrivano nei passi successivi.
 
 ## Installazione
 
@@ -17,7 +17,7 @@ dependencies:
     git:
       url: https://github.com/DemetraSolutions/flood-cloud.git
       path: store-sdk
-      ref: store-sdk-v0.4.0
+      ref: store-sdk-v0.5.0
 ```
 
 Si importa `package:flood_store_sdk/flood_store_sdk.dart`.
@@ -269,6 +269,45 @@ Una creazione la cui risposta non ha un `ETag` forte o una `Location` valida lan
 ### Dati personali
 
 Contatti, nomi, e-mail, telefoni, codici fiscali, indirizzi, note e **codici delle carte** (ciò che il cliente mostra alla cassa) sono dati personali: **mai nei log**. Nessun `toString` dei modelli di questa sezione mostra altro che identificatori e conteggi (nemmeno `StoreContactCard.code`), e nessun errore cita il corpo di una risposta, il testo `q` o un codice. Registrare `statusCode`, `code` e `requestId`; la tracciabilità delle scritture è nel registro attività del cloud (`X-Operator-Id` è un'indicazione dell'operatore, non una prova).
+
+## Vendite
+
+Le vendite (§4.11) sono nello spazio `client.sales` (`StoreSales`). Il negozio invia le vendite fatte dalla cassa (anche **giorni dopo**, se è stato offline), le rettifica, registra resi e annulli ed elimina i preventivi che rielabora. Vede e scrive **solo le vendite del proprio punto vendita**: quella di un altro non esiste (`StoreNotFoundException`).
+
+| Chiamata | Risultato |
+|---|---|
+| `createSale(body)` | `StoreSaleCreation`: `StoreSaleRecorded` (`created` per `201`, `existed` per `200`, con `receipt`, `etag`, `id`) oppure `StoreSaleTombstone` (preventivo eliminato, vedi sotto) |
+| `searchSales({timestampId \| receiptNumber, reportNumber, serialNumber \| contactId, limit})` / `searchSalesStream(...)` | `StorePage<StoreSale>` / `Stream<StoreSale>`, dalla più recente; **una sola** ricerca, `limit` 1-10, `next` sempre `null` |
+| `getSale(id)` | `StoreVersioned<StoreSale>` |
+| `updateSale(id, patch, {ifMatch})` | `StoreVersioned<StoreSale>` (merge patch: `operatorId`, `payments`, `customer`, `fidelityCardCode`, `fiscalReceiptInfo`, `lotteryCode`; righe e totali non cambiano) |
+| `refundSale(id, refund, {ifMatch})` | `StoreSaleRefundResult` (`created`/`existed`, `sale`, `refund`, `etag`, `timestampId` della `Location`) |
+| `cancelSale(id, cancellation, {ifMatch})` | `StoreSaleCancellationResult` (`created`/`existed`, `sale`, `etag`) |
+| `deleteSale(id, {ifMatch})` | `void` (`204`); solo vendite **non fiscali** |
+
+- **Corpi.** Sono `Json` con la forma dell'esempio del §4.11; l'oggetto prodotto di ogni riga è quello della cassa e si manda **intero**. Prima della richiesta si controlla solo ciò che è semplice e certo (`ArgumentError`, il valore **non** compare mai nel messaggio, nessuna richiesta): `timestampId` (1-64 caratteri `A-Z a-z 0-9 . _ : -`, non fatto di soli punti), `date`, `receiptType` (`StoreReceiptTypes`), `products` (1-500 righe e, **contando modificatori e selezioni dei menu, al più 500**), `operatorId` (24 esadecimali o `null`), un `patch` non vuoto, `ifMatch` (`ETag` forte), un corpo JSON che non supera **1 MiB** (1.048.576 byte, come il cloud); il corpo è copiato in profondità prima dei controlli e si invia esattamente la copia controllata. Il resto lo giudica il cloud (`StoreValidationException` con i percorsi dei campi). Una `DateTime` in `date`, `checkoutStartedAt` o `fiscalReceiptInfo.date` è inviata in UTC al millisecondo; un testo è inviato com'è. **Importi in unità di valuta decimali** (`12.2`, non `1220`).
+- **Il cloud non rifiuta mai una vendita per una regola di business** (carta non attiva, prodotto sconosciuto, totali che non tornano, reso oltre il venduto): la salva e registra un'**anomalia** per il backoffice; `receipt.checks` ne dà il numero e `hasDifferences`. Si rifiuta solo un corpo malformato (`422`), una chiave non valida, un corpo troppo grande (`413`) e il limite (`429`). **La cassa fa fede sui totali.**
+- **Idempotenza sulla chiave naturale, senza `Idempotency-Key`**: la vendita è il suo `timestampId` **nel punto vendita**, il reso il proprio `timestampId`, l'annullo lo stato della vendita. **Rimandare la stessa operazione è sempre sicuro**: risponde `200` (`created: false`) con l'esito della prima, senza scrivere altro (per una vendita con lo stesso `timestampId` ma un corpo diverso il cloud registra l'anomalia `duplicateDiffers` e non dà mai `409`). Non c'è `X-Operator-Id`: l'operatore è nel corpo (`operatorId`) e il cloud non rifiuta mai per lui.
+- **Un preventivo eliminato non torna.** La cassa dà alla vendita rielaborata un **nuovo** `timestampId`. Se la coda reinvia la creazione di un preventivo già eliminato, `createSale` restituisce `StoreSaleTombstone` (`200`, nessuna vendita, nessun effetto, mai un errore): l'elemento della coda è **già gestito**.
+- **Fattura dalla vendita.** Con `receiptType: 'invoice'` (e il cliente in `customer.contactId`) il cloud crea e numera il documento nella stessa transazione: `receipt.invoice` (`StoreSaleInvoice`) dà `documentId`, `number`, `prefixSuffix` con `prefixSuffixPosition`, `year` e `sendStatus`; `invoice.printedNumber` è il numero da stampare (`FE42`, `42FE` o `42`). `invoice` è `null` per ogni altra vendita e quando la fattura non si è potuta fare (senza cliente, data fuori finestra: lo dice un'anomalia). `sendStatus: 'notQueued'` si corregge **rimandando la stessa vendita**: rimette in coda senza un secondo documento né un nuovo numero. Ogni fattura passa da un budget di **60 al minuto** per chiave (oltre, `429`). Una vendita `invoice` non si elimina: si annulla. Nota: il dettaglio letto con `getSale` può non avere `invoice` (`StoreSale.invoice` è `null`): usare quello della risposta della creazione.
+- **Resi per riga.** Il reso nomina le righe con l'`index` di `StoreSaleLine.index` (la **posizione stabile**: le righe di una vendita non cambiano mai), `quantity` > 0 e, se c'è, `productId` uguale a quello della riga. È **parziale e ripetibile**, ogni reso con il proprio `timestampId`; `StoreSaleLine.returned` dice quanto è già reso. Una vendita ha al più 200 elementi tra resi e annullo (`StoreConflictException`, `refund`/`refundsLimit`). `Location` deve essere `.../sales/<id>/refunds/<timestampId>`.
+- **Annullo.** `cancelSale` porta la vendita a `canceled`, riporta il magazzino com'era e storna tutta la fidelity; è idempotente per stato (`200` se era già annullata).
+- **Eliminazione.** Solo per una vendita **non fiscale** senza numero di scontrino, cioè il preventivo che la cassa rielabora. Una vendita fiscale, in una fattura riepilogativa o `invoice` è `409`: si annulla.
+- **`If-Match` facoltativo** su rettifica, reso, annullo ed eliminazione: con l'`ETag` letto per ultimo, se la vendita è cambiata il cloud risponde `412` (`StorePreconditionFailedException`: rileggere e riapplicare); **senza**, vale l'ultima scrittura. Una cassa che torna online dopo giorni non ha un `ETag` fresco: per rettifiche, annulli e resi di una vendita mai modificata da altri conviene l'ultima scrittura; usare `ifMatch` quando più casse possono toccare la stessa vendita.
+- **Limiti.** **600 scritture al minuto per chiave** (creazioni, rettifiche, resi, annulli, eliminazioni), separate da quelle del catalogo e dei contatti; le letture contano solo nelle 600 richieste generali. Alla `429` si attende `retryAfter` e si **rimanda la stessa richiesta**: non serve un invio a lotti. Le fatture hanno in più il budget di 60 al minuto.
+- **Dati personali.** Le vendite puntano a clienti, carte e codici lotteria. Nessun `toString` mostra il codice della carta, il codice lotteria, la nota, il cliente, i nomi dei prodotti o i numeri fiscali (solo `id`, `timestampId` e conteggi), e nessun errore cita il corpo. Non scriverli nei log.
+
+### La coda in uscita (outbox) del negozio
+
+La cassa può restare offline per giorni. La libreria **non ritenta mai una scrittura**: lo schema che regge è una **coda in uscita** dell'applicazione.
+
+1. **Salvare l'operazione nella stessa transazione locale della vendita**: ogni operazione (creazione, rettifica, reso, annullo, eliminazione) è una riga della coda con il corpo **già completo** (il `timestampId` è deciso dalla cassa e non cambia mai).
+2. **Inviare in ordine per vendita**: la creazione prima di rettifiche, resi e annulli di quella vendita (servono l'`id` della risposta della creazione, o `searchSales(timestampId: ...)` per ritrovarlo). Vendite diverse possono andare in parallelo, entro i 600 al minuto.
+3. **Errore di rete, timeout (`StoreNetworkException`), `5xx` o `429`/`503`**: **tenere** l'elemento e ritentare più tardi con attesa crescente (e `retryAfter` quando c'è). La chiave naturale rende la ripetizione sicura: il cloud risponde `200` per una vendita, un reso o un annullo già registrati. Se una risposta `201` è andata persa, la ripetizione dà `200` con la stessa risposta.
+4. **`4xx` di validazione (`422`, `409`, `413`, `404`)**: **non riprovare e non scartare in silenzio**. **Eccezione:** un `404` su una `deleteSale` **ripetuta** dopo una risposta `204` persa vuol dire che l'eliminazione è già avvenuta; confermarlo con `searchSales(timestampId: ...)` che non trova nulla, poi chiudere l'elemento. Mettere l'elemento da parte (stato "da verificare"), **avvisare** un operatore (con `requestId` e `details`) e andare avanti con le altre vendite: un elemento bloccato non deve fermare la coda. `ArgumentError` prima della richiesta è un errore dell'applicazione, della stessa natura.
+5. **`403 STORE_DISABLED` (`StoreDisabledException`)**: punto vendita non operativo; **tenere tutto** e riprovare ogni qualche minuto (le vendite si inseriscono poi dal backoffice o riprendono quando il negozio è di nuovo operativo).
+6. **`401` (`StoreUnauthenticatedException`)**: la chiave non vale più; serve una **nuova attivazione**. La coda resta intatta e riparte con la nuova chiave.
+7. **`412` con `If-Match`**: la vendita è cambiata da un'altra scrittura; rileggere (`getSale`), decidere se la modifica ha ancora senso e riapplicarla con il nuovo `ETag`, oppure rimandarla senza `ifMatch` (ultima scrittura). Senza `If-Match` non c'è `412`. **Per un reso o un annullo** con `412`, prima di tutto `getSale` e controllare se l'operazione è **già registrata** (`refunds` contiene il `timestampId`, oppure `fiscalState` è `canceled`): in tal caso l'elemento è fatto. Altrimenti rimandare **sempre con lo stesso `timestampId`**, mai uno nuovo (sarebbe un secondo reso). Il cloud riconosce una ripetizione prima di confrontare `If-Match`, quindi dopo una risposta persa anche con `ifMatch` si ottiene `200` (`created: false`).
+8. **Rimuovere l'elemento dalla coda solo dopo la risposta di successo** (`201`, `200` o `204`), nella stessa transazione locale che registra l'esito (`id`, `receipt`, numero di fattura da stampare).
 
 ## Configurazione
 

@@ -610,6 +610,12 @@ final class StoreCatalog {
     T Function(Json data) build,
   ) {
     final value = _client._data(response, build);
+    return StoreVersioned(value, _strongEtag(response));
+  }
+
+  /// The strong `ETag` of [response]; [StoreUnexpectedResponseException] when
+  /// it has none.
+  String _strongEtag(StoreResponse response) {
     final etag = response.etag;
     if (etag == null || !_strongTag.hasMatch(etag)) {
       throw StoreUnexpectedResponseException(
@@ -618,29 +624,39 @@ final class StoreCatalog {
         requestId: response.requestId,
       );
     }
-    return StoreVersioned(value, etag);
+    return etag;
   }
 
-  /// The id of the `Location` of a creation: the path must end with
-  /// `/<collection>/<24 hex id>` and an absolute URL must be on the host of the
-  /// client.
-  String _locationId(StoreResponse response, String collection) {
+  /// The path segments of the `Location` of a creation; an absolute URL must
+  /// be on the host of the client. [StoreUnexpectedResponseException] when
+  /// there is no usable one.
+  List<String> _locationSegments(StoreResponse response) {
     final uri = Uri.tryParse(response.location ?? '');
-    final segments = uri?.pathSegments ?? const <String>[];
     final sameHost =
         uri != null &&
         (!uri.hasAuthority ||
             (uri.host == _client._baseUri.host &&
                 uri.port == _client._baseUri.port));
-    if (!sameHost ||
-        segments.length < 2 ||
-        segments[segments.length - 2] != collection ||
-        !_objectId.hasMatch(segments.last)) {
-      throw StoreUnexpectedResponseException(
+    if (!sameHost) throw _badLocation(response);
+    return uri.pathSegments;
+  }
+
+  StoreUnexpectedResponseException _badLocation(StoreResponse response) =>
+      StoreUnexpectedResponseException(
         message: 'The response has no usable Location',
         statusCode: response.statusCode,
         requestId: response.requestId,
       );
+
+  /// The id of the `Location` of a creation: the path must end with
+  /// `/<collection>/<24 hex id>` and an absolute URL must be on the host of the
+  /// client.
+  String _locationId(StoreResponse response, String collection) {
+    final segments = _locationSegments(response);
+    if (segments.length < 2 ||
+        segments[segments.length - 2] != collection ||
+        !_objectId.hasMatch(segments.last)) {
+      throw _badLocation(response);
     }
     return segments.last;
   }

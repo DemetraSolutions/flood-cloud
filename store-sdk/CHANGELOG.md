@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.5.0
+
+Vendite (fase SD5, D-40), `doc/Store-API.md` §4.11.
+
+- `client.sales` (`StoreSales`): `createSale` (idempotente sulla chiave naturale `timestampId` del punto vendita: `StoreSaleRecorded` con `created`/`existed`, `receipt`, `etag`, `id`; `StoreSaleTombstone` per la chiave di un preventivo eliminato), `searchSales` / `searchSalesStream` (una sola ricerca tra `timestampId`, numeri dello scontrino con `serialNumber`, `contactId`; `limit` 1-10), `getSale`, `updateSale` (merge patch), `refundSale` (con `Location` `.../sales/<id>/refunds/<timestampId>` verificata), `cancelSale` (idempotente per stato) e `deleteSale` (solo preventivi). Nessuna `Idempotency-Key`, nessun `X-Operator-Id` (l'operatore è nel corpo); `ifMatch` facoltativo (con `412`) su rettifica, reso, annullo ed eliminazione. Mai ritentate.
+- Corpi `Json` (la riga prodotto è quella della cassa, intera). Controllati prima della richiesta solo `timestampId` (1-64, `A-Z a-z 0-9 . _ : -`), `date`, `receiptType`, `products` (1-500 righe e, con modificatori e selezioni dei menu, al più 500), `operatorId`, patch non vuoto e `ifMatch`; `ArgumentError` senza il valore. `DateTime` in `date`, `checkoutStartedAt` e `fiscalReceiptInfo.date` inviate in UTC al millisecondo.
+- Modelli `StoreSale`, `StoreSaleLine`, `StoreSaleTotals`, `StoreSalePayments`, `StoreFiscalReceiptInfo`, `StoreSaleRefund`, `StoreSaleRefundLine`, `StoreSaleChecks`, `StoreSaleReceipt` (risposta della creazione), `StoreSaleFidelity`, `StoreSaleCardPoints`, `StoreSaleInvoice` (`printedNumber`), `StoreReceiptTypes`, `StoreSaleCreation`, `StoreSaleRecorded`, `StoreSaleTombstone`, `StoreSaleRefundResult`, `StoreSaleCancellationResult`; importi in unità di valuta decimali (`num`), mappa originale in `raw` non modificabile a ogni profondità, campi sconosciuti tollerati.
+- Privacy: nessun `toString` mostra carta, codice lotteria, nota, cliente, nomi dei prodotti o numeri fiscali; gli errori non citano il corpo; i messaggi di rete hanno un modello del percorso (`/sales/{id}/refunds`).
+- `storeSdkVersion` 0.5.0.
+- README: sezione "Vendite" (tabella delle chiamate, idempotenza sulla chiave naturale, fattura dalla vendita, resi per riga, eliminazione dei soli preventivi, coda in uscita offline con le regole di ripetizione per stato).
+
 ## 0.4.0
 
 Contatti, gruppi di contatti e carte fedeltà avanzate (fase SD4, D-40), `doc/Store-API.md` §4.10.
