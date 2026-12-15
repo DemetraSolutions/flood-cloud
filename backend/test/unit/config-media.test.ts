@@ -52,6 +52,12 @@ describe('media storage configuration', () => {
     for (const [variable, bad] of [['RATE_LIMIT_STORE_STREAM_PER_STORE', '0'], ['RATE_LIMIT_STORE_STREAM_PER_STORE', '1000001'], ['STORE_STREAM_MAX_PER_INSTANCE', '0'], ['STORE_STREAM_MAX_PER_INSTANCE', '100001']] as const) {
       assert.match(reasonFor(validEnv({ [variable]: bad }), variable) ?? '', /must be a decimal integer between/, `${variable}=${bad}`);
     }
+    // The metrics of the streams (step OP7): the interval of the log line.
+    assert.equal(defaults.storeMetricsIntervalMs, 60_000);
+    assert.deepEqual([1000, 3_600_000].map((value) => loadConfig(validEnv({ STORE_METRICS_INTERVAL_MS: String(value) })).storeMetricsIntervalMs), [1000, 3_600_000]);
+    for (const bad of ['999', '3600001', 'x']) {
+      assert.match(reasonFor(validEnv({ STORE_METRICS_INTERVAL_MS: bad }), 'STORE_METRICS_INTERVAL_MS') ?? '', /must be a decimal integer between/, bad);
+    }
     // The invoices of a store key (step VS5): a budget and a daily alert of their own.
     assert.deepEqual([defaults.rateLimitStoreInvoicesPerStore, defaults.storeInvoiceAlertPerDay], [60, 500]);
     assert.deepEqual([1_000_000, 1].map((value) => loadConfig(validEnv({ RATE_LIMIT_STORE_INVOICES_PER_STORE: String(value), STORE_INVOICE_ALERT_PER_DAY: String(value) })).rateLimitStoreInvoicesPerStore), [1_000_000, 1]);

@@ -9,6 +9,7 @@ import { storeCallerOf } from '../store-catalog/store-catalog.service.ts';
 import type { StoreKeysRepository } from '../store-keys/store-keys.repository.ts';
 import type { StoreStateReader } from '../store-keys/store-state.ts';
 import type { StoreChannelChange, StoreChannelWatcher, StoreEventsRepository } from './store-events.repository.ts';
+import type { StoreEventsMetrics } from './store-events.metrics.ts';
 import type { StoreEventsContext } from './store-events.service.ts';
 
 /** Why a stream ends: the instance stops (`shutdown`), the connection reached its maximum duration (`renew`), a newer connection of the same store took over (`replaced`), the key was revoked or the store is no longer allowed (`unauthorized`). */
@@ -81,6 +82,8 @@ export interface StoreStreamHubDeps {
   readonly random?: () => number;
   /** Times that replace {@link STORE_STREAM_TIMING}, one by one. */
   readonly timing?: Partial<StoreStreamTiming>;
+  /** Counters of the streams (openings, closings by reason, refusals, reopenings of the change stream); none when absent. */
+  readonly metrics?: Pick<StoreEventsMetrics, 'streamOpened' | 'streamClosed' | 'busyRefused' | 'changeStreamReopened'>;
 }
 
 /** The streams of the servers of the points of sale that are open on this instance, and what keeps them coherent with the other instances. */
@@ -146,7 +149,7 @@ const nameOf = (error: unknown): string => String((error as { readonly name?: un
  * @param deps Repository, key and state readers, limiter, activity log, logger, limit, clock, random numbers and times.
  */
 export function createStoreStreamHub(deps: StoreStreamHubDeps): StoreStreamHub {
-  const { repository, keys, state, rateLimiter, activityLog, logger } = deps;
+  const { repository, keys, state, rateLimiter, activityLog, logger, metrics } = deps;
   const random = deps.random ?? Math.random;
   const timing: StoreStreamTiming = { ...STORE_STREAM_TIMING, ...deps.timing };
   const instanceId = randomUUID();
@@ -191,6 +194,7 @@ export function createStoreStreamHub(deps: StoreStreamHubDeps): StoreStreamHub {
     conn.res.writeHead(200, STORE_STREAM_HEADERS);
     conn.res.flushHeaders();
     conn.started = true;
+    metrics?.streamOpened();
   };
 
   /** Writes the last event of a stream and ends it. */
@@ -247,6 +251,9 @@ export function createStoreStreamHub(deps: StoreStreamHubDeps): StoreStreamHub {
     }
     if (reason !== null) {
       farewell(conn, reason);
+    }
+    if (conn.started) {
+      metrics?.streamClosed(reason ?? 'client');
     }
     if (conn.registered) {
       track(release(conn));
@@ -371,6 +378,7 @@ export function createStoreStreamHub(deps: StoreStreamHubDeps): StoreStreamHub {
         attempt = 0;
       }).catch((error: unknown) => {
         if (!stopping) {
+          metrics?.changeStreamReopened();
           logger.error('the change stream of the store channels failed, opening it again', { errorName: nameOf(error) });
         }
       });
@@ -460,6 +468,7 @@ export function createStoreStreamHub(deps: StoreStreamHubDeps): StoreStreamHub {
         throw new AppError('SERVICE_UNAVAILABLE', { headers: { 'Retry-After': String(Math.ceil(retryAfterMs('shutdown') / 1000)) } });
       }
       if (held.size >= deps.maxConnections) {
+        metrics?.busyRefused();
         throw new AppError('BUSY', { headers: { 'Retry-After': BUSY_RETRY_AFTER_SECONDS } });
       }
       loop ??= watch();

@@ -1,25 +1,15 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
-import { createServer, request as httpRequest } from 'node:http';
-import type { IncomingMessage, Server, ServerResponse } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Double, ObjectId } from 'mongodb';
-import type { Document } from 'mongodb';
-import { createPublicOrdersIndexes } from '../../src/modules/public-orders/public-orders.indexes.ts';
-import { createStoreEventsIndexes } from '../../src/modules/store-events/store-events.indexes.ts';
-import { memoryLogger } from '../helpers/app.ts';
-import { startKeysWorld } from '../helpers/api-keys.ts';
 import type { KeysWorld } from '../helpers/api-keys.ts';
 import { dropMongoEnvDatabases, mongoEnv, openTestDatabases } from '../helpers/mongo.ts';
 import type { TestDatabases } from '../helpers/mongo.ts';
-import { legacyCategory } from '../helpers/product-catalog.ts';
-import { catalogCollections } from '../helpers/product-catalog.ts';
-import { legacyFullProduct, legacyPrice } from '../helpers/products.ts';
+import { RAISED_LIMITS, assertDevelopmentRun, createProxy, dropRunDatabases, seedOrderingWorld, startServerPod } from './support.ts';
+import type { ServerPod } from './support.ts';
 
 /**
  * Proof of step OP6: public orders are sent while real server processes are killed at random, and the Dart library of the store (`store-sdk/example/consumer.dart`) receives them. It is NOT a `*.test.ts` file: `npm test` never picks it up, run it with `npm run test:store-e2e`.
@@ -27,7 +17,6 @@ import { legacyFullProduct, legacyPrice } from '../helpers/products.ts';
  * Options (environment variable or `--name=value` argument): `ORDERS` (1000), `PODS` (3), `CONCURRENCY` (8), `KILL_MIN_S` (3), `KILL_MAX_S` (8), `RESTART_MIN_S` (1), `RESTART_MAX_S` (3), `TIMEOUT_MIN` (20), `SETTLE_TIMEOUT_S` (120), `PAUSE_MS` (pause of a worker between two orders, 800 on average: without it 1000 orders finish in seconds, before the first kill), `MIN_KILLS` (1: a run without a single kill proves nothing and fails), `DART` (path of the dart executable), `STORE_SDK_DIR` (where `example/consumer.dart` runs, `store-sdk/` by default).
  * Exit code 0 when every order has exactly one effect, 1 otherwise.
  */
-const SERVER = fileURLToPath(new URL('../../src/server.ts', import.meta.url));
 const SDK_DIR = process.env['STORE_SDK_DIR'] ?? fileURLToPath(new URL('../../../store-sdk/', import.meta.url));
 const FLAGS = new Map(process.argv.slice(2).map((argument) => {
   const [name = '', ...rest] = argument.replace(/^--/, '').split('=');
@@ -61,41 +50,19 @@ const MIN_KILLS = option('MIN_KILLS', 1);
 /** How long an order may keep answering `409` (an idempotency key left in progress by a killed process is held for five minutes). */
 const BUSY_LIMIT_MS = 6 * 60_000;
 
-/** Limits raised for the child processes only: the proof is about delivery, not about throttling. The defaults in `src/` are untouched. */
-const RAISED_LIMITS = {
-  RATE_LIMIT_PUBLIC_ORDERS_WRITE_PER_KEY: '1000000',
-  RATE_LIMIT_PUBLIC_ORDERS_PER_PLACE: '1000000',
-  RATE_LIMIT_PUBLIC_ORDERS_PER_KEY_PLACE: '1000000',
-  RATE_LIMIT_API_PER_STORE: '1000000',
-  RATE_LIMIT_STORE_STREAM_PER_STORE: '1000000',
-  RATE_LIMIT_STORE_INTEGRATION_ORDERS_WRITE_PER_STORE: '1000000',
-  RATE_LIMIT_UNAUTHENTICATED_PER_IP: '100000',
-  RATE_LIMIT_UNAUTHENTICATED_PUBLIC_PER_IP: '100000',
-  PUBLIC_API_DEFAULT_RATE_LIMIT_PER_MINUTE: '6000',
-  PUBLIC_API_DEFAULT_GROUP_RATE_LIMIT_PER_MINUTE: '6000',
-  PUBLIC_API_DEFAULT_DAILY_QUOTA: '10000000',
-  PUBLIC_API_DEFAULT_GROUP_DAILY_QUOTA: '10000000',
-};
-
 const log = (message: string): void => void process.stdout.write(`[e2e ${new Date().toISOString().slice(11, 19)}] ${message}\n`);
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 const between = (min: number, max: number): number => (max <= min ? min : randomInt(min, max + 1));
 
 /** Everything that must be released at the end, whatever happens. */
 const cleanup: Array<() => Promise<void>> = [];
-let finishing = false;
+let running: Promise<void> | undefined;
 
 // ---------------------------------------------------------------------------
 // The server processes ("pods")
 // ---------------------------------------------------------------------------
 
-interface Pod {
-  readonly child: ChildProcess;
-  readonly exited: Promise<number | null>;
-  readonly port: number;
-  /** The last lines of output, for a diagnosis (the server never logs a secret). */
-  readonly tail: string[];
-}
+type Pod = ServerPod;
 
 let childEnv: Record<string, string> = {};
 const livePods: Pod[] = [];
@@ -103,31 +70,9 @@ const allPods: Pod[] = [];
 let kills = 0;
 let started = 0;
 
-/** Starts `node src/server.ts` on a port the system gives, over the shared databases, and waits for its start log. */
+/** Starts one server process (see `support.ts`) and registers it as live. */
 async function startPod(cwd: string): Promise<Pod> {
-  const child = spawn(process.execPath, [SERVER], { cwd, env: childEnv as NodeJS.ProcessEnv });
-  const tail: string[] = [];
-  const keep = (chunk: Buffer): void => {
-    tail.push(...chunk.toString().split('\n').filter((line) => line !== ''));
-    tail.splice(0, Math.max(0, tail.length - 40));
-  };
-  const exited = new Promise<number | null>((resolve) => child.once('close', (code) => resolve(code)));
-  child.stderr!.on('data', keep);
-  let seen = '';
-  const port = await new Promise<number>((resolve, reject) => {
-    child.stdout!.on('data', (chunk: Buffer) => {
-      keep(chunk);
-      if (seen === '') {
-        const found = /"port":(\d+)[^\n]*"msg":"server started"/.exec(tail.join('\n'))?.[1];
-        if (found !== undefined) {
-          seen = found;
-          resolve(Number(found));
-        }
-      }
-    });
-    void exited.then((code) => reject(new Error(`a server exited with ${String(code)} before it started: ${tail.join('\n')}`)));
-  });
-  const pod: Pod = { child, exited, port, tail };
+  const pod = await startServerPod(cwd, childEnv);
   allPods.push(pod);
   livePods.push(pod);
   started += 1;
@@ -146,103 +91,18 @@ async function killPod(pod: Pod): Promise<void> {
 // The reverse proxy ("load balancer")
 // ---------------------------------------------------------------------------
 
-let proxy: Server | null = null;
+const balancer = createProxy(() => livePods);
 let proxyPort = 0;
-let rotation = 0;
-let proxyRetries = 0;
-const proxyCleanups = new Set<() => void>();
-
-/** Hop-by-hop headers that a proxy must not forward. */
-const HOP_BY_HOP = new Set(['connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization', 'te', 'trailer', 'transfer-encoding', 'upgrade', 'host']);
-
-/**
- * Forwards one request to a live pod, round robin. The response is piped unbuffered (server-sent events). When a pod refuses the connection (it was killed, so the request never reached it) the next live pod is tried; a request that
- * reached a pod that then died is answered `502`, except for the reads (`GET`), which are tried again on the next pod. A stream cut in the middle is cut for the client too, so that it reconnects.
- */
-function forward(req: IncomingMessage, res: ServerResponse, body: Buffer, attempted: Set<Pod>): void {
-  const candidates = livePods.filter((pod) => !attempted.has(pod));
-  if (candidates.length === 0) {
-    res.writeHead(503, { 'content-type': 'application/json', 'retry-after': '1' });
-    res.end('{"error":{"code":"UNAVAILABLE"}}');
-    return;
-  }
-  const pod = candidates[rotation++ % candidates.length]!;
-  attempted.add(pod);
-  const headers: Record<string, string | string[]> = {};
-  for (const [name, value] of Object.entries(req.headers)) {
-    if (value !== undefined && !HOP_BY_HOP.has(name)) {
-      headers[name] = value;
-    }
-  }
-  headers['content-length'] = String(body.length);
-  headers['x-forwarded-for'] = req.socket.remoteAddress ?? '127.0.0.1';
-  let reachedPod = false;
-  const upstream = httpRequest({ host: '127.0.0.1', port: pod.port, method: req.method, path: req.url, headers, agent: false }, (answer) => {
-    reachedPod = true;
-    const out: Record<string, string | string[]> = {};
-    for (const [name, value] of Object.entries(answer.headers)) {
-      if (value !== undefined && !HOP_BY_HOP.has(name)) {
-        out[name] = value;
-      }
-    }
-    res.writeHead(answer.statusCode ?? 502, out);
-    answer.on('data', (chunk: Buffer) => res.write(chunk));
-    answer.on('end', () => res.end());
-    answer.on('error', () => res.destroy());
-    answer.on('aborted', () => res.destroy());
-  });
-  const close = (): void => void upstream.destroy();
-  proxyCleanups.add(close);
-  res.on('close', () => {
-    proxyCleanups.delete(close);
-    upstream.destroy();
-  });
-  upstream.on('error', (error: NodeJS.ErrnoException) => {
-    proxyCleanups.delete(close);
-    if (res.headersSent) {
-      res.destroy();
-      return;
-    }
-    // A refused connection never reached the pod: any request may go to the next one. A read may always be repeated.
-    if (error.code === 'ECONNREFUSED' || (!reachedPod && req.method === 'GET')) {
-      proxyRetries += 1;
-      forward(req, res, body, attempted);
-      return;
-    }
-    res.writeHead(502, { 'content-type': 'application/json', 'retry-after': '1' });
-    res.end('{"error":{"code":"BAD_GATEWAY"}}');
-  });
-  upstream.end(body);
-}
 
 /** Starts the proxy on a port the system gives. */
 async function startProxy(): Promise<void> {
-  proxy = createServer((req, res) => {
-    const chunks: Buffer[] = [];
-    req.on('data', (chunk: Buffer) => chunks.push(chunk));
-    req.on('error', () => res.destroy());
-    req.on('end', () => forward(req, res, Buffer.concat(chunks), new Set()));
-  });
-  await new Promise<void>((resolve) => proxy!.listen(0, '127.0.0.1', resolve));
-  proxyPort = (proxy.address() as AddressInfo).port;
-  cleanup.push(async () => {
-    for (const close of proxyCleanups) {
-      close();
-    }
-    await new Promise<void>((resolve) => {
-      proxy!.close(() => resolve());
-      proxy!.closeAllConnections();
-    });
-  });
+  proxyPort = await balancer.start();
+  cleanup.push(() => balancer.close());
 }
 
 // ---------------------------------------------------------------------------
 // The world a place needs to accept public orders
 // ---------------------------------------------------------------------------
-
-const LIST = 'list-1';
-const OPEN_ALL = { weekGeneric: [0, 1, 2, 3, 4, 5, 6].map(() => ({ active: true, values: [{ start: '00:00', end: '24:00' }] })), daySpecial: {} };
-const CLOSED = { weekGeneric: [0, 1, 2, 3, 4, 5, 6].map(() => ({ active: false, values: [] })), daySpecial: {} };
 
 interface Seeded {
   readonly world: KeysWorld;
@@ -252,49 +112,10 @@ interface Seeded {
   readonly storeKey: string;
 }
 
-/** Seeds the group, the place (pickup on, hours always open), one orderable product, a public key and the store key, through the real exchange. */
+/** Seeds the world a place needs to accept public orders (see `support.ts`) and registers its cleanup. */
 async function seedWorld(ctx: TestDatabases): Promise<Seeded> {
-  const world = await startKeysWorld(ctx, { env: { ...RAISED_LIMITS } });
-  cleanup.push(() => world.office.close());
-  const groupId = world.group(0).groupId;
-  const placeId = world.group(0).ownPlaceId;
-  const database = ctx.databases.group(groupId, 'cluster0');
-  const common = ctx.databases.common();
-  assertOk(await createStoreEventsIndexes(database, groupId, memoryLogger().logger));
-  assertOk(await createPublicOrdersIndexes(database, groupId, memoryLogger().logger));
-  await common.collection('groups').updateOne({ _id: groupId }, { $set: { 'settings.delivery': true, 'settings.rooms': true, 'settings.languages': ['it'], publicApi: { enabled: true } } });
-  await common.collection('places').updateMany({}, { $set: { trash: false, status: true } });
-  await common.collection('companies').updateMany({}, { $set: { currencyCode: 'EUR' } });
-  await common.collection('places').updateOne(
-    { _id: placeId },
-    {
-      $set: {
-        timezone: 'Europe/Rome',
-        listId: LIST,
-        'general.priceLists': [{ id: 'list-2', allYouCanEat: false }],
-        deliveryTakeAway: { status: true, delivery: false, deliveryListId: '', takeAwayListId: '', shippingCosts: [] },
-        selfOrdering: { status: true },
-        openingTime: OPEN_ALL,
-        'delivery.time': CLOSED,
-        'delivery.minAmount': { EUR: { code: 'EUR', value: 5 } },
-      },
-    },
-  );
-  const catalog = catalogCollections(ctx, world);
-  const categoryId = new ObjectId();
-  const productId = new ObjectId();
-  const flagged: Document = { integrations: { floodOrders: true } };
-  await catalog.categories.insertOne(legacyCategory({ _id: categoryId, ...flagged, variants: [] }));
-  await catalog.products.insertOne(legacyFullProduct({ _id: productId, ...flagged, prices: [legacyPrice({ listId: LIST, taxed: new Double(8.5) })], variantsRequired: [], variants: [], categories: [categoryId] }));
-  const made = await world.makeKey(0, { name: 'E2E orders', permissions: ['orders:read', 'orders:write', 'places:read', 'catalog:read'] });
-  const store = await world.activate(placeId);
-  return { world, placeId: placeId.toHexString(), productId: productId.toHexString(), orderKey: made.secret, storeKey: store.key };
-}
-
-function assertOk(value: boolean): void {
-  if (!value) {
-    throw new Error('an index creation failed');
-  }
+  const seeded = await seedOrderingWorld(ctx, { add: (step) => void cleanup.push(step), run: async () => undefined });
+  return seeded;
 }
 
 // ---------------------------------------------------------------------------
@@ -484,7 +305,12 @@ async function main(): Promise<boolean> {
 
   const ctx = await openTestDatabases();
   cleanup.push(async () => {
-    await ctx.cleanup();
+    // Only the databases of this run (checked one by one), then the client.
+    try {
+      await dropRunDatabases(ctx.client, ctx.prefix);
+    } finally {
+      await ctx.client.close();
+    }
     await dropMongoEnvDatabases();
   });
   log('seeding the world');
@@ -492,6 +318,8 @@ async function main(): Promise<boolean> {
   await writeFile(files.key, seeded.storeKey, { mode: 0o600 });
   await writeFile(files.effects, '');
   childEnv = { ...(process.env.NODE_V8_COVERAGE ? { NODE_V8_COVERAGE: process.env.NODE_V8_COVERAGE } : {}), ...(mongoEnv({ ...RAISED_LIMITS, DB_NAME_PREFIX: ctx.prefix, PORT: '0', SHUTDOWN_DRAIN_MS: '0' }) as Record<string, string>) };
+  // Only disposable development databases: refused before any server process starts.
+  assertDevelopmentRun(ctx.prefix, childEnv);
 
   log(`starting ${String(PODS)} server processes and the proxy`);
   const podDir = await mkdtemp(join(tmpdir(), 'flood-e2e-pod-'));
@@ -586,7 +414,7 @@ async function main(): Promise<boolean> {
     `duplicated keys              ${String(duplicated)}`,
     `effect keys without an order ${String(unknown.length)}`,
     `kills                        ${String(kills)} (processes started: ${String(started)})`,
-    `retries                      ${String(stats.retries)} (of which 409 in progress: ${String(stats.busy)}, proxy re-routes: ${String(proxyRetries)})`,
+    `retries                      ${String(stats.retries)} (of which 409 in progress: ${String(stats.busy)}, proxy re-routes: ${String(balancer.stats.retries)})`,
     `duration                     ${String(elapsed)} s`,
     `RESULT                       ${pass ? 'PASS' : 'FAIL'}`,
   ];
@@ -604,18 +432,18 @@ async function main(): Promise<boolean> {
 }
 
 /** Releases everything in reverse order, once, whatever ended the run. */
-async function release(): Promise<void> {
-  if (finishing) {
-    return;
-  }
-  finishing = true;
-  for (const step of cleanup.reverse()) {
-    try {
-      await step();
-    } catch (error) {
-      process.stderr.write(`cleanup step failed: ${error instanceof Error ? error.message : String(error)}\n`);
+function release(): Promise<void> {
+  // One cleanup for every caller (a signal and the end of the run): each of them awaits the same promise.
+  running ??= (async () => {
+    for (const step of cleanup.reverse()) {
+      try {
+        await step();
+      } catch (error) {
+        process.stderr.write(`cleanup step failed: ${error instanceof Error ? error.message : String(error)}\n`);
+      }
     }
-  }
+  })();
+  return running;
 }
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {

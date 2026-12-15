@@ -1,0 +1,22 @@
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: flood-cloud-backend
+  namespace: flood-v2
+  labels:
+    app.kubernetes.io/name: flood-cloud-backend
+    app.kubernetes.io/part-of: flood-cloud
+    app.kubernetes.io/component: api
+spec:
+  # maxUnavailable, not minAvailable: with one replica (today) minAvailable: 1 would forbid every
+  # voluntary eviction and block a node drain or a cluster upgrade forever, while maxUnavailable: 1
+  # lets it through (a short downtime, as accepted for one replica). With two or more replicas the
+  # same value evicts one pod at a time, so at least one keeps serving the event streams of the
+  # stores while the evicted pod closes its streams with `shutdown` and the clients reconnect to
+  # the others (each with its random retryAfterMs).
+  maxUnavailable: 1
+  # A pod that is running but not ready (stuck, crash-looping) may be evicted even when the budget is used up: otherwise a drain would wait for it forever.
+  unhealthyPodEvictionPolicy: AlwaysAllow
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: flood-cloud-backend

@@ -106,6 +106,25 @@ describe('the recording of an event', () => {
   });
 });
 
+describe('the time of an event', () => {
+  it('reads occurredAt of one event of the point of sale by its number, null for a missing one or one of another point of sale', async () => {
+    const principal = principalOf('SA', { groupId: groupId() });
+    const access = (await accessFor(principal, groupId()))!;
+    const repository = createStoreEventsRepository(ctx.databases);
+    const before = Date.now();
+    const seq = await record(own(), 'order.created', oid(1));
+    const at = await repository.eventTime(principal, access, own(), seq);
+    assert.ok(at instanceof Date && at.getTime() >= before - 1000 && at.getTime() <= Date.now() + 1000);
+    assert.equal(await repository.eventTime(principal, access, own(), seq + 1), null);
+    assert.equal(await repository.eventTime(principal, access, new ObjectId(), seq), null);
+    // The access of another group reads another database: the event of this group is not there.
+    const otherId = world.group(1).groupId;
+    const otherPrincipal = principalOf('SA', { groupId: otherId });
+    const otherAccess = (await accessFor(otherPrincipal, otherId))!;
+    assert.equal(await repository.eventTime(otherPrincipal, otherAccess, own(), seq), null);
+  });
+});
+
 describe('the indexes of the events', () => {
   it('has the unique index of the number and the TTL one of 14 days, and the guard says so', async () => {
     const indexes = await events().indexes();

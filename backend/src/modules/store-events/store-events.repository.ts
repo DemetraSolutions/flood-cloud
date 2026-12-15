@@ -55,6 +55,8 @@ export interface StoreEventsRepository {
   lastSeq(caller: ScopeHolder, access: GroupAccess, placeId: ObjectId): Promise<number>;
   /** The events of the point of sale with a number greater than `after`, in the order of the number, at most `limit`, read with the `majority` read concern. */
   list(caller: ScopeHolder, access: GroupAccess, placeId: ObjectId, after: number, limit: number): Promise<StoredStoreEvent[]>;
+  /** The instant the event `seq` of the point of sale was recorded (`occurredAt`), `null` when it is not there (expired). One read by the unique index `{ placeId, seq }`, projected to that field. */
+  eventTime(caller: ScopeHolder, access: GroupAccess, placeId: ObjectId, seq: number): Promise<Date | null>;
   /** Raises the signal of the channel of the point of sale to `seq` (never lowers it), creating the channel when it is not there. */
   announce(groupId: ObjectId, placeId: ObjectId, seq: number): Promise<void>;
   /** Marks the store as seen at `at` (never moves backwards), creating the channel when it is not there. */
@@ -113,6 +115,9 @@ function channelChangeOf(change: Document): StoreChannelChange {
   return { placeId: change['documentKey']._id as ObjectId, lastSeq: fields['lastSeq'] as number | undefined, generation: fields['generation'] as number | undefined };
 }
 
+/** Time limit of the read of the time of an event, which only feeds a metric. */
+const EVENT_TIME_MAX_TIME_MS = 1000;
+
 const MAJORITY = Object.freeze({ readConcern: Object.freeze({ level: 'majority' as const }) });
 
 /**
@@ -148,6 +153,12 @@ export function createStoreEventsRepository(databases: Databases): StoreEventsRe
           .toArray(),
       );
       return found as unknown as StoredStoreEvent[];
+    },
+
+    eventTime: async (caller, access, placeId, seq) => {
+      // A short limit of its own: the measure of a delay must never hold the database.
+      const found = await bounded(() => events(caller, access).findOne({ placeId, seq }, { projection: { _id: 0, occurredAt: 1 }, maxTimeMS: EVENT_TIME_MAX_TIME_MS }));
+      return (found?.['occurredAt'] as Date | undefined) ?? null;
     },
 
     announce: async (groupId, placeId, seq) => {

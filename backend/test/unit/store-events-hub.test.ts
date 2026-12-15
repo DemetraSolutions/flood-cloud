@@ -724,3 +724,47 @@ describe('the life of a stream', () => {
     assert.equal(done, true);
   });
 });
+
+describe('the metrics of the hub', () => {
+  const recorder = () => {
+    const calls: string[] = [];
+    return { calls, metrics: { streamOpened: () => void calls.push('opened'), streamClosed: (reason: string) => void calls.push(`closed:${reason}`), busyRefused: () => void calls.push('busy'), changeStreamReopened: () => void calls.push('reopened') } };
+  };
+
+  it('counts an opening when the headers go out and a closing with its reason, a client that leaves as client, a cut client as client, and a refusal as busy', async () => {
+    const { calls, metrics } = recorder();
+    const built = build({ metrics, maxConnections: 2, timing: { checkMs: 600_000 } });
+    const left = new FakeResponse();
+    const cut = new FakeResponse();
+    await built.hub.open(ctxOf(storeOf()), asResponse(left));
+    await built.hub.open(ctxOf(storeOf()), asResponse(cut));
+    await assert.rejects(built.hub.open(ctxOf(storeOf()), asResponse(new FakeResponse())), { code: 'BUSY' });
+    assert.deepEqual(calls, ['opened', 'opened', 'busy']);
+    left.emit('close');
+    cut.writableLength = 100;
+    await until('the cut', () => cut.destroyed);
+    assert.deepEqual(calls.slice(3), ['closed:client', 'closed:client']);
+    const last = new FakeResponse();
+    await built.hub.open(ctxOf(storeOf()), asResponse(last));
+    await built.hub.stop();
+    assert.deepEqual(calls.slice(5), ['opened', 'closed:shutdown']);
+  });
+
+  it('counts a closing only for a stream that sent its headers, and the reopening of the change stream after each failure', async () => {
+    const { calls, metrics } = recorder();
+    const registration = deferred<number>();
+    const built = build({ metrics, repository: { openChannel: () => registration.promise } });
+    const res = new FakeResponse();
+    const opening = built.hub.open(ctxOf(storeOf()), asResponse(res));
+    res.emit('close');
+    registration.resolve(1);
+    await opening;
+    assert.deepEqual(calls, [], 'closed before any header: nothing opened, nothing closed');
+    await until('the first change stream', () => built.watchers.length === 1);
+    built.watchers[0]!.fail(failure('MongoNetworkError'));
+    await until('the second change stream', () => built.watchers.length === 2);
+    assert.deepEqual(calls, ['reopened']);
+    await built.hub.stop();
+    assert.deepEqual(calls, ['reopened'], 'a failure while stopping is not a reopening');
+  });
+});

@@ -124,6 +124,8 @@ data:
   RATE_LIMIT_STORE_STREAM_PER_STORE: ""
   # Optional. Event streams of stores one pod keeps open at most (1-100000). Default: 2000
   STORE_STREAM_MAX_PER_INSTANCE: ""
+  # Optional. Interval in ms of the log line with the metrics of the store streams (1000-3600000). Default: 60000
+  STORE_METRICS_INTERVAL_MS: ""
   # Table reservations writes per minute per store key (default 120)
   RATE_LIMIT_STORE_TABLE_RESERVATIONS_WRITE_PER_STORE: ""
   # Invoices per minute per store key (default 60) and the daily count of invoices of a key that raises an alert (default 500)

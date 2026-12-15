@@ -171,6 +171,8 @@ export interface Config {
   readonly rateLimitStoreStreamPerStore: number;
   /** Events streams one instance of the server keeps open at the same time, the ones being opened included (`STORE_STREAM_MAX_PER_INSTANCE`): beyond it a new stream is refused with `503 BUSY`. */
   readonly storeStreamMaxPerInstance: number;
+  /** Interval, in milliseconds, of the log line with the metrics of the events streams of the instance (`STORE_METRICS_INTERVAL_MS`). */
+  readonly storeMetricsIntervalMs: number;
   /** Creations of invoices (sales of type `invoice`) allowed to a store key per minute (`RATE_LIMIT_STORE_INVOICES_PER_STORE`): every invoice takes a number and may go to the send queue. */
   readonly rateLimitStoreInvoicesPerStore: number;
   /** Invoices a store key may create in a UTC day before an alert is raised (`STORE_INVOICE_ALERT_PER_DAY`). Nothing is refused. */
@@ -1160,6 +1162,7 @@ export function loadConfig(env: Env): Config {
   const rateLimitStoreTableReservationsWritePerStore = readInteger(env, issues, 'RATE_LIMIT_STORE_TABLE_RESERVATIONS_WRITE_PER_STORE', 120, 1, 1_000_000);
   const rateLimitStoreStreamPerStore = readInteger(env, issues, 'RATE_LIMIT_STORE_STREAM_PER_STORE', 10, 1, 1_000_000);
   const storeStreamMaxPerInstance = readInteger(env, issues, 'STORE_STREAM_MAX_PER_INSTANCE', 2000, 1, 100_000);
+  const storeMetricsIntervalMs = readInteger(env, issues, 'STORE_METRICS_INTERVAL_MS', 60_000, 1000, 3_600_000);
   const rateLimitStoreInvoicesPerStore = readInteger(env, issues, 'RATE_LIMIT_STORE_INVOICES_PER_STORE', 60, 1, 1_000_000);
   const storeInvoiceAlertPerDay = readInteger(env, issues, 'STORE_INVOICE_ALERT_PER_DAY', 500, 1, 1_000_000);
   const storeCreditAlertPerOperation = readInteger(env, issues, 'STORE_CREDIT_ALERT_PER_OPERATION', 500, 1, 1_000_000_000);
@@ -1319,6 +1322,7 @@ export function loadConfig(env: Env): Config {
     rateLimitStoreTableReservationsWritePerStore === undefined ||
     rateLimitStoreStreamPerStore === undefined ||
     storeStreamMaxPerInstance === undefined ||
+    storeMetricsIntervalMs === undefined ||
     rateLimitStoreInvoicesPerStore === undefined ||
     storeInvoiceAlertPerDay === undefined ||
     storeCreditAlertPerOperation === undefined ||
@@ -1437,6 +1441,7 @@ export function loadConfig(env: Env): Config {
     rateLimitStoreTableReservationsWritePerStore,
     rateLimitStoreStreamPerStore,
     storeStreamMaxPerInstance,
+    storeMetricsIntervalMs,
     rateLimitStoreInvoicesPerStore,
     storeInvoiceAlertPerDay,
     storeCreditAlertPerOperation,

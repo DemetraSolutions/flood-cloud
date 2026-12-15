@@ -1209,6 +1209,7 @@ Proprietà possibili: `new` (collection del nuovo backend), `legacy-read`, `lega
 | 2026-12-09 | Prenotazioni dei tavoli (PT3 e PT4, backoffice; `doc/Tasks.md` §9-undeviginti) | `features/table-reservations/`: rotte lazy `groups/:groupId/table-reservations` e dettaglio con `tableReservations:read` e feature `rooms`, voce di menu dopo "Stato tavoli", elenco con filtri (giorni, azienda, punto vendita, stato), ordine e cursore nell'URL, riepilogo, dettaglio in sola lettura; voce di ricerca, info rapida "?" e capitolo `prenotazioni-tavoli` del manuale |
 | 2026-12-14 | Ordini delle API pubbliche (OP3, backend; `doc/Tasks.md` §9-duovicies) | `modules/public-orders/`: ordini di consegna, asporto e al tavolo con `orders:read` e `orders:write`, evento al negozio nella stessa transazione; lato negozio `PUT …/integration-orders/{orderId}/status`. Dettagli in §11.54-quindecies |
 | 2026-12-14 | Prenotazioni delle API pubbliche (OP4, backend; `doc/Tasks.md` §9-duovicies) | `modules/public-reservations/`: creazione, modifica, annullo e lettura con `tableReservations:read` e `tableReservations:write`; lato negozio `cloudId` e `version`. Dettagli in §11.54-sexdecies |
+| 2026-12-15 | Pronto per più pod (OP7; `doc/Tasks.md` §9-duovicies) | metriche degli stream dei negozi nei log (`STORE_METRICS_INTERVAL_MS`), `PodDisruptionBudget`, distribuzione dei pod tra i nodi, prova di carico `npm run test:store-load` (locale e verso l'ambiente di sviluppo). Dettagli in §11.54-novodecies |
 | 2026-12-15 | Libreria Dart del negozio e prova di consegna (SD1 e OP6; `doc/Tasks.md` §9-tervicies, D-40) | `store-sdk/` (`flood_store_sdk` 0.1.0) e `backend/test/e2e/store-sdk-delivery.ts` (`npm run test:store-e2e`). Dettagli in §11.54-octodecies |
 | 2026-12-14 | Ordini e prenotazioni pubbliche nel backoffice (OP5; `doc/Tasks.md` §9-duovicies) | permessi `orders:*` e `tableReservations:*` nelle chiavi API; origine, stato, consegna e ritardo nelle due pagine; `channel` nello stato della chiave di negozio; ricerca, manuale e info rapide. Dettagli in §11.54-septdecies |
 
@@ -2427,6 +2428,42 @@ Estende le viste in sola lettura di §11.54-undecies, §11.54-duodecies e §11.5
 - I limiti per chiave e per punto vendita sono alzati solo nei processi della prova.
 - Esiti del 2026-12-15: 1 000/1 000 con 47 pod uccisi (prima versione dell'esempio) 1 000/1 000 con 11 pod uccisi (versione completa) e 1 000/1 000 con 13 pod uccisi dopo le correzioni di sicurezza; nessuna stampa persa o doppia.
 - **Comportamento osservato.** Se un pod muore durante una creazione, la chiave di idempotenza resta "in elaborazione" fino a 5 minuti (`IDEMPOTENCY_IN_PROGRESS_MS`): le ripetizioni ricevono `409` senza `details`, ora documentato in `doc/Public-API.md`. Un doppione resta impossibile per l'indice univoco su chiave, punto vendita e `reference`.
+
+### 11.54-novodecies Più pod: metriche, PodDisruptionBudget e prova di carico (passo OP7)
+
+**Metriche degli stream** (`store-events.metrics.ts`). Ogni processo accumula in memoria fissa, per finestra:
+- stream aperti e chiusi per motivo (`shutdown`, `renew`, `replaced`, `unauthorized`, `client`);
+- rifiuti `503 BUSY`;
+- riaperture del change stream;
+- ritardo tra la creazione di un evento e la conferma del negozio, in 11 fasce da 100 ms a 5 minuti più `+Inf`, con `p50Ms`, `p95Ms` (limite superiore della fascia) e `maxMs` esatto.
+
+Ogni `STORE_METRICS_INTERVAL_MS` (60 s; da 1 000 a 3 600 000) il processo scrive una riga `info` `store events metrics` con i contatori della finestra e gli stream aperti in quel momento, poi li azzera. All'arresto scrive l'ultima finestra. Nella riga non ci sono id, chiavi né dati personali. In Google Cloud si ricavano le metriche dai log (metriche basate sui log sui campi della riga): stream per pod, ritardo p95, riaperture.
+- **Ritardo.** Quando la conferma fa avanzare il cursore, `acknowledge` legge l'istante dell'evento confermato (`eventTime`: una lettura sull'indice `{ placeId, seq }` del database del gruppo, `maxTimeMS` 1 000). La lettura parte senza essere attesa: la risposta al negozio non la aspetta, un errore si registra con il solo nome e un evento già scaduto non si misura.
+
+**Kubernetes** (`backend/k8s/`).
+- `poddisruptionbudget.yaml`: `maxUnavailable: 1`. Con una replica non blocca lo svuotamento dei nodi; con due o più toglie un pod alla volta. `unhealthyPodEvictionPolicy: AlwaysAllow` evita che un pod in crash blocchi gli svuotamenti.
+- `deployment.yaml`: `topologySpreadConstraints` sui nodi (`kubernetes.io/hostname`, `maxSkew` 1, `ScheduleAnyway`). **Le repliche restano 1** fino alla messa in servizio (decisione dell'utente del 2026-11-24); vanno portate ad almeno 2 al lancio.
+- `terminationGracePeriodSeconds` 35 resta sufficiente: gli stream si chiudono con `shutdown` e un `retryAfterMs` casuale al primo segnale.
+
+**Prova di carico** (`backend/test/e2e/store-stream-load.ts`, `npm run test:store-load`, fuori da `npm test`). Il codice comune alla prova di OP6 è in `backend/test/e2e/support.ts`.
+- **Locale** (predefiniti `PODS` 3, `STORES` 1 000, `EVENTS` 1 000):
+  - processi `node src/server.ts` reali dietro un bilanciatore di prova;
+  - negozi simulati in Node che si ricollegano come la libreria Dart (attesa crescente da 1 a 30 s, indicazioni del cloud ristrette a 1 s – 15 min con una parte casuale);
+  - ordini creati da `/public/v1/orders`;
+  - riavvii a rotazione e pod uccisi durante l'invio.
+  - Passa solo se nessun evento è perso, ogni negozio è all'ultima posizione e il p95 del ritardo è sotto `P95_MAX_MS` (5 000).
+  - Esito del 2026-12-15: 1 000/1 000 consegnati, 0 persi, ritardo p50/p95/max 145/1 600/6 876 ms, 3 riavvii e 2 uccisioni, nessun `503 BUSY`, nessuna riapertura del change stream.
+- **Remota** (`BASE_URL`), per l'ambiente di sviluppo su GKE:
+  - solo HTTP, nessun accesso a MongoDB, nessun seed;
+  - chiavi lette da file `0600`;
+  - parte solo con `TARGET_ENV=development` e con `TARGET_HOST` uguale all'host, che deve contenere `dev` in un'etichetta; l'host di produzione è sempre rifiutato;
+  - ritmo controllato (`EVENTS_PER_SECOND`, `RAMP_SECONDS`), `429` rispettati;
+  - i riavvii si fanno da fuori (`kubectl rollout restart`).
+  - Servono i negozi attivati e una chiave API pubblica sull'ambiente di sviluppo: da decidere al momento della prova.
+- **Guardie sui database:**
+  - in locale la prova usa solo database usa e getta con prefisso `flood_cloud_test_<hex>_` e pod con `APP_ENV=development`;
+  - rifiuta qualsiasi nome con `production_` e accetta solo URI MongoDB locali;
+  - alla fine elimina solo i database creati dalla prova, anche dopo un'interruzione.
 
 ### 11.55 Ricerca globale: motore (passo RG1, backoffice)
 Motore della ricerca delle funzioni (pagine, schede, azioni) della casella unica del backoffice (`doc/Tasks.md` §9-quattuordecies). Codice TypeScript puro in `core/search/`, senza dipendenze e senza Angular. L'indice delle voci reali (RG2) e la casella (RG3) sono passi successivi.

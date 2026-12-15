@@ -17,6 +17,7 @@ import { STORE_EVENTS_MAX_LIMIT, STORE_PRESENCE_STEP_MS } from './store-events.d
 import type { StoreEventResourceKind, StoreEventType, StoredStoreEvent } from './store-events.document.ts';
 import { createStoreEventsRepository } from './store-events.repository.ts';
 import type { StoreEventsRepository } from './store-events.repository.ts';
+import type { StoreEventsMetrics } from './store-events.metrics.ts';
 import type { StoreEventsQuery } from './store-events.schemas.ts';
 
 /** What a store key needs to call the service: its principal and the verified access to its group. */
@@ -93,6 +94,8 @@ export interface StoreEventsServiceDeps {
   readonly logger: Logger;
   /** The clock in epoch milliseconds. */
   readonly now: () => number;
+  /** Receives the delay between the creation of an event and its acknowledgement; nothing is measured when absent. */
+  readonly metrics?: Pick<StoreEventsMetrics, 'ackDelay'>;
   readonly repositoryOver?: (databases: Databases) => StoreEventsRepository;
   readonly ordersOver?: (databases: Databases) => StoreIntegrationOrdersRepository;
   readonly reservationsOver?: (databases: Databases) => StoreTableReservationsRepository;
@@ -129,7 +132,7 @@ const eventsExpired = (): AppError => new AppError('CONFLICT', { details: [{ fie
  * @param deps The collaborators.
  */
 export function createStoreEventsService(deps: StoreEventsServiceDeps): StoreEventsService {
-  const { databases, logger, now } = deps;
+  const { databases, logger, now, metrics } = deps;
   const repository = (deps.repositoryOver ?? createStoreEventsRepository)(databases);
   const orders = (deps.ordersOver ?? createStoreIntegrationOrdersRepository)(databases);
   const reservations = (deps.reservationsOver ?? createStoreTableReservationsRepository)(databases);
@@ -149,6 +152,18 @@ export function createStoreEventsService(deps: StoreEventsServiceDeps): StoreEve
       ...orderDocuments.map((document): [string, StoreOrderItem] => [`order:${(document['_id'] as ObjectId).toHexString()}`, storeOrderItem(document)]),
       ...reservationDocuments.map((document): [string, ReservationItem] => [`tableReservation:${(document['_id'] as ObjectId).toHexString()}`, reservationItemOf(document)]),
     ]);
+  };
+
+  /** Reads the creation time of the event the cursor reached and reports the delay; a failure is logged (name only) and swallowed, so nothing is left unhandled. */
+  const measureDelay = async (ctx: StoreEventsContext, seq: number, at: number, collector: Pick<StoreEventsMetrics, 'ackDelay'>): Promise<void> => {
+    try {
+      const created = await repository.eventTime(callerOf(ctx), ctx.access, ctx.store.placeId, seq);
+      if (created !== null) {
+        collector.ackDelay(at - created.getTime());
+      }
+    } catch (error) {
+      logger.error('the acknowledge delay of a store event could not be measured', { errorName: String((error as { readonly name?: unknown } | null)?.name) });
+    }
   };
 
   return {
@@ -216,7 +231,12 @@ export function createStoreEventsService(deps: StoreEventsServiceDeps): StoreEve
       if (value > last) {
         throw new AppError('VALIDATION_ERROR', { details: [{ field: 'acknowledged', issue: 'maximum' }] });
       }
-      await repository.acknowledge(access.groupId, store.placeId, value, before, last, new Date(now()));
+      const at = now();
+      await repository.acknowledge(access.groupId, store.placeId, value, before, last, new Date(at));
+      if (metrics !== undefined && value > (before ?? 0)) {
+        // The cursor moved: how long the event it reached waited. It is measured after the answer is decided and never awaited: the confirmation is already written and must not wait for a read that only feeds a metric. It never rejects.
+        void measureDelay(ctx, value, at, metrics);
+      }
     },
   };
 }

@@ -111,6 +111,7 @@ describe('the service of the events, with the repositories replaced', () => {
   const repository = (overrides: Partial<StoreEventsRepository> = {}): StoreEventsRepository => ({
     lastSeq: async () => 0,
     list: async () => [],
+    eventTime: async () => null,
     announce: async () => undefined,
     markSeen: async () => undefined,
     acknowledged: async () => null,
@@ -217,6 +218,72 @@ describe('the service of the events, with the repositories replaced', () => {
     await service.acknowledge(ctx, 4);
     assert.deepEqual(order, ['acknowledged', 'last', 'acknowledged', 'last']);
     assert.deepEqual(written, [[groupId, placeId, 4, 10, 4, new Date(1_000_000_000_123)]]);
+  });
+});
+
+describe('the delay of an acknowledgement', () => {
+  const placeId = new ObjectId();
+  const groupId = new ObjectId();
+  const ctx = { store: { keyId: new ObjectId(), groupId, companyId: new ObjectId(), placeId, scope: { kind: 'store', groupId, companyId: new ObjectId(), placeId } } as never, access: { groupId } as never };
+  const flush = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
+  const base = (over: Partial<StoreEventsRepository>): StoreEventsRepository =>
+    ({ acknowledged: async () => 2, lastSeq: async () => 9, acknowledge: async () => undefined, eventTime: async () => new Date(900), ...over }) as unknown as StoreEventsRepository;
+  const build = (over: Partial<StoreEventsRepository>, logs = memoryLogger()) => {
+    const delays: number[] = [];
+    const service = createStoreEventsService({ databases: {} as Databases, logger: logs.logger, now: () => 1000, metrics: { ackDelay: (ms) => void delays.push(ms) }, repositoryOver: () => base(over) });
+    return { service, delays, logs };
+  };
+
+  it('measures the time from the event the cursor reached to the confirmation, only when the cursor moves', async () => {
+    const asked: number[] = [];
+    const { service, delays } = build({ eventTime: async (_c, _a, _p, seq) => (asked.push(seq), new Date(900)) });
+    await service.acknowledge(ctx, 5);
+    await flush();
+    await service.acknowledge(ctx, 2);
+    await flush();
+    await service.acknowledge(ctx, 1);
+    await flush();
+    assert.deepEqual([delays, asked], [[100], [5]]);
+    const first = build({ acknowledged: async () => null });
+    await first.service.acknowledge(ctx, 0);
+    await flush();
+    await first.service.acknowledge(ctx, 3);
+    await flush();
+    assert.deepEqual(first.delays, [100], 'a first confirmation of 0 moves nothing; a first of 3 does');
+  });
+
+  it('skips an event that expired, and measures nothing without a collector', async () => {
+    const expired = build({ eventTime: async () => null });
+    await expired.service.acknowledge(ctx, 5);
+    await flush();
+    assert.deepEqual(expired.delays, []);
+    let reads = 0;
+    const logs = memoryLogger();
+    const plain = createStoreEventsService({ databases: {} as Databases, logger: logs.logger, now: () => 1000, repositoryOver: () => base({ eventTime: async () => (reads += 1, new Date(0)) }) });
+    await plain.acknowledge(ctx, 5);
+    await flush();
+    assert.equal(reads, 0);
+  });
+
+  it('does not make the answer wait for the read of the time of the event', async () => {
+    const gate = new Promise<Date>((resolve) => setTimeout(() => resolve(new Date(900)), 50));
+    const { service, delays } = build({ eventTime: () => gate });
+    await service.acknowledge(ctx, 5);
+    assert.deepEqual(delays, [], 'the confirmation answered before the read ended');
+    await gate;
+    await flush();
+    assert.deepEqual(delays, [100]);
+  });
+
+  it('logs only the name of a failed read and still confirms', async () => {
+    const written: number[] = [];
+    const { service, logs } = build({ acknowledge: async (_g, _p, value) => void written.push(value), eventTime: async () => { throw Object.assign(new Error('the secret message'), { name: 'MongoNetworkError' }); } });
+    await service.acknowledge(ctx, 5);
+    await flush();
+    assert.deepEqual(written, [5]);
+    const failed = logs.events.filter((event) => event['level'] === 'error');
+    assert.deepEqual(failed.map((event) => [event['msg'], event['errorName']]), [['the acknowledge delay of a store event could not be measured', 'MongoNetworkError']]);
+    assert.ok(!logs.lines.join('').includes('secret'));
   });
 });
 

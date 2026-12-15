@@ -270,6 +270,8 @@ import { createIntegrationOrdersController } from './modules/integration-orders/
 import { createIntegrationOrdersRepository } from './modules/integration-orders/integration-orders.repository.ts';
 import { createIntegrationOrdersRoutes } from './modules/integration-orders/integration-orders.routes.ts';
 import { createIntegrationOrdersService } from './modules/integration-orders/integration-orders.service.ts';
+import { createStoreEventsMetrics, createStoreEventsMetricsReporter } from './modules/store-events/store-events.metrics.ts';
+import type { StoreEventsMetricsReporter } from './modules/store-events/store-events.metrics.ts';
 import { createStoreEventsController } from './modules/store-events/store-events.controller.ts';
 import { createStoreStreamHub } from './modules/store-events/store-events.hub.ts';
 import type { StoreStreamHub, StoreStreamTiming } from './modules/store-events/store-events.hub.ts';
@@ -485,6 +487,8 @@ export interface BackofficeModules {
   readonly jobs: GroupJobRunner;
   /** The events streams of the servers of the points of sale held by this instance: the server drains it at the first signal of the shutdown and stops it before the databases are closed. */
   readonly storeStream: StoreStreamHub;
+  /** The reporter that logs the metrics of the streams every `STORE_METRICS_INTERVAL_MS`: the server starts it after the port is open and stops it (last line included) at the shutdown. */
+  readonly storeMetrics: StoreEventsMetricsReporter;
   /** The creations of the indexes of the group databases the requests started without waiting for them: the server waits for `idle` before the database is closed, and a test before it drops its databases. */
   readonly indexWork: Pick<PendingWork, 'idle'>;
 }
@@ -661,7 +665,8 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
   const storeKeysState = createStoreStateReader({ groups, databases });
   const storeKeysRepository = createStoreKeysRepository(databases);
   // The registry of events of the stores (step OP1) and the streams that tell their servers to read it (step OP2): the revocation of a key closes the streams of its place on every instance.
-  const storeEvents = createStoreEventsService({ databases, logger, now });
+  const storeMetrics = createStoreEventsMetrics({ now });
+  const storeEvents = createStoreEventsService({ databases, logger, now, metrics: storeMetrics });
   const storeStream = createStoreStreamHub({
     repository: createStoreEventsRepository(databases),
     keys: storeKeysRepository,
@@ -671,8 +676,10 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
     logger,
     maxConnections: config.storeStreamMaxPerInstance,
     now,
+    metrics: storeMetrics,
     ...deps.storeStream,
   });
+  const storeMetricsReporter = createStoreEventsMetricsReporter({ metrics: storeMetrics, connections: storeStream.connections, logger, intervalMs: config.storeMetricsIntervalMs });
   const storeKeysService = createStoreKeysService({
     repository: storeKeysRepository,
     state: storeKeysState,
@@ -1209,6 +1216,7 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
     crm: { contacts: contactsService, contactGroups: contactGroupsService, cards: cardsService },
     jobs: groupJobs,
     storeStream,
+    storeMetrics: storeMetricsReporter,
     indexWork,
   };
 }

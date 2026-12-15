@@ -219,6 +219,8 @@ export async function run(
   publicApi.meter.start();
   // The background jobs of the groups (the reset of a storage, the confirmation of an inventory) are taken up again after a restart.
   backoffice.jobs.start();
+  // The metrics of the store streams of this pod, one log line per window.
+  backoffice.storeMetrics.start();
   logger.info('server started', { port: (server.address() as AddressInfo).port, appEnv: config.appEnv });
 
   const shutdown = (signal: string): void => {
@@ -238,7 +240,11 @@ export async function run(
     forced.unref();
     setTimeout(() => {
       server.close((error) => {
-        void Promise.all([publicApi.meter.stop(), backoffice.jobs.stop(), backoffice.storeStream.stop(), backoffice.indexWork.idle(), publicApi.indexWork.idle()]).then(() => closeClients(openClusters)).then((clientClosed) => {
+        void Promise.all([publicApi.meter.stop(), backoffice.jobs.stop(), backoffice.storeStream.stop(), backoffice.indexWork.idle(), publicApi.indexWork.idle()]).then(() => {
+          // The last window is flushed once the streams are closed, so the closings of the shutdown are in it.
+          backoffice.storeMetrics.stop();
+          return closeClients(openClusters);
+        }).then((clientClosed) => {
           clearTimeout(forced);
           if (error === undefined && clientClosed) {
             logger.info('shutdown completed');
