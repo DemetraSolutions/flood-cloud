@@ -174,6 +174,19 @@ final class StoreConflictException extends StoreApiException {
   /// already used with a **different** body. It is a bug of the application
   /// (one key per intended operation); nothing was applied.
   bool get isIdempotencyKeyReused => hasDetail('Idempotency-Key', 'reused');
+
+  /// Whether this is the `tableId`/`tableStatesLimit` conflict of the state of
+  /// the tables: the point of sale already has 200 bills and the table has none
+  /// yet. Nothing was saved; a table that already has its bill is always
+  /// updated. It is almost always forgotten bills: delete them
+  /// (`client.tableStates.delete`) and the next save of the table goes through.
+  bool get isTableStatesLimit => hasDetail('tableId', 'tableStatesLimit');
+
+  /// Whether this is the `tableId`/`tableStateConflict` conflict of the state of
+  /// the tables: the key of the table is held by a bill of **another** point of
+  /// sale. It is not touched and trying again is useless: report it to support
+  /// quoting [requestId]; a `delete` of the same table frees the key.
+  bool get isTableStateConflict => hasDetail('tableId', 'tableStateConflict');
 }
 
 /// `412`: the item is no longer at the version of the `If-Match` sent (someone
@@ -305,7 +318,12 @@ final class StoreUnexpectedResponseException extends StoreApiException {
     super.requestId,
     super.details,
     super.retryAfter,
+    this.responseTooLarge = false,
   });
+
+  /// Whether the success body was larger than the `maxBodyBytes` of the client
+  /// (the connection was dropped): a smaller page may fit.
+  final bool responseTooLarge;
 }
 
 /// The key given by the key provider does not have the format of a store key

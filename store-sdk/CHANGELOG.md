@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.6.0
+
+Stato dei tavoli (fase SD6, D-40), `doc/Store-API.md` §4.12.
+
+- `client.tableStates` (`StoreTableStates`): `save(tableId, savedAt:, checkout:)` (`StoreTableStateSaveResult`: `saved` o `stale`, **`stale` non è un errore**), `delete(tableId)` (`204` anche se il tavolo non c'è), `page({limit, cursor})` (`limit` 1-20, cursore inviato com'è) e `restoreAll()`. Nessuna `Idempotency-Key`, nessun `If-Match`, nessun `X-Operator-Id`. Mai ritentate.
+- Prima della richiesta (`ArgumentError`, il valore non compare mai): `tableId` (`^[a-z0-9]{1,40}(-[0-9]{1,3})?$`), `savedAt` (intero da 1, al più 2^53-1), conto fatto solo di valori JSON (anche `NaN` e infiniti sono rifiutati), senza le chiavi `_id`, `companyId`, `placeId`, `groupId`, `floodCloud`, con `table.originalTable.id` **uguale** al `tableId`, `products`/`returnedGoods` liste e `customer` oggetto o `null`, corpo al più 8 MiB. Il conto è copiato in profondità e congelato: si invia esattamente la copia controllata.
+- `restoreAll()` legge **tutte** le pagine seguendo `page.next` e restituisce solo se ogni pagina è riuscita (un errore a metà non restituisce nulla: i tavoli locali non si toccano). Guardia del cursore ripetuto e tetto di 200 pagine / 2000 conti (`StoreTableStates.restoreMaxPages`, `restoreMaxEntries`). `StoreTableStatesRestore`: `entries` (tutti, duplicati del vecchio sistema compresi), `latestByTable` (per tavolo il `savedAt` maggiore, a parità il primo letto) e `duplicates`.
+- `StoreTableStatesSync`: coda **ordinata** per un punto vendita, con una sola richiesta in volo e FIFO stretto (`put`, `delete`, `start`, `stop`, `resume`, `flush`, `state`). La coda vive in un'interfaccia dell'applicazione, `StoreTableStatesOutbox` (`append`, `oldest`, `removeOldest`), così sopravvive ai riavvii; `StoreMemoryTableStatesOutbox` è solo per test ed esempi. Consegna *almeno una volta* (un `PUT` ripetuto è `stale`, un `DELETE` ripetuto è `204`). Esiti: salvato/`stale`/`204` rimuovono; rete, `5xx`, `503`, `429` (con `Retry-After`) tengono e ripetono **la stessa operazione per prima** con attesa crescente (1-30 s, casuale); `401`, chiave non valida e altri `403` mettono in pausa **senza scartare** (`resume()` dopo la nuova chiave); `403 STORE_DISABLED` mette in pausa e riprova ogni 5 minuti; per un `PUT`, `409` (`tableStatesLimit`, `tableStateConflict`), `413`, `422`, `415` sono definitivi: tolti dalla coda e riportati da `onRejected` (`StoreTableStateRejection` con `tableId`, `reason`, `error`), e la coda va avanti. Le operazioni successive dello stesso tavolo partono comunque. `stop` aspetta la richiesta in volo e ne applica l'esito. Nessun accorpamento dei `PUT` consecutivi (l'interfaccia della coda non sostituisce elementi).
+- Dalla revisione di sicurezza:
+  - dopo un `PUT` con esito incerto (rete, timeout, `408`, `5xx`, `2xx` illeggibile) la coda aspetta 30 s (`uncertainPutWait`) dal **primo invio** prima di mandare un'operazione **diversa**; i tentativi dello stesso `PUT` non sono rallentati.
+  - Solo i rifiuti noti di un **`PUT`** (`409 tableStatesLimit`/`tableStateConflict`, `413`, `415`, `422`) tolgono l'operazione. Un `DELETE` non è mai tolto. `404`, `405`, `400`, redirect, `409` sconosciuti, `OPERATOR_NOT_ALLOWED` e ogni altro `403` mettono in pausa senza scartare (le risposte sconosciute riprovano ogni 5 minuti, le credenziali attendono `resume()`); `408` è ripetibile.
+  - `wake()` per il percorso transazionale (l'applicazione scrive `toJson()` nella propria transazione e sveglia la coda).
+  - Tutte le chiamate alla coda dell'applicazione sono serializzate; `removeOldest(operation)` verifica l'identità (l'implementazione in memoria lancia `StateError` se la testa è un'altra: la coda non salta l'elemento).
+  - Ogni callback è protetto: un'eccezione va a `onError` (se lancia anche questo è solo contata in `state.callbackFailures`), non ferma la coda e non rimanda mai l'operazione.
+  - Nessun timer di ripresa a coda ferma, il vecchio è annullato prima di sostituirlo; `start()` durante uno `stop()` parte appena lo stop è finito.
+  - `restoreAll`: il tetto di 2000 conti vale anche per l'ultima pagina; una pagina oltre `maxBodyBytes` (`StoreUnexpectedResponseException.responseTooLarge`) è riletta una volta con 5 conti; tetto di pagine 500.
+  - **Cambio dell'interfaccia** `StoreTableStatesOutbox.removeOldest` ora riceve l'operazione.
+- `StoreConflictException.isTableStatesLimit` e `isTableStateConflict`.
+- Modelli `StoreTableState` (`tableId`, `savedAt`, `checkout` non modificabile a ogni profondità, `savedTimestamp`), `StoreTableStatePut`, `StoreTableStateDelete` (con `toJson`/`fromJson` per la persistenza della coda).
+- Privacy: nessun `toString` mostra il conto, il cliente, le note o i pagamenti (solo `tableId`, `savedAt`, conteggi); gli errori non citano il corpo; i messaggi di rete hanno il percorso `/v1/store-context/table-states/{id}`.
+- `storeSdkVersion` 0.6.0.
+- README: sezione "Stato dei tavoli".
+
 ## 0.5.0
 
 Vendite (fase SD5, D-40), `doc/Store-API.md` §4.11.

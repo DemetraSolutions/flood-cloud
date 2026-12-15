@@ -1170,7 +1170,7 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
       ...createStoreDocumentsRoutes(storeDocuments, requireDocumentsOperator, rules.storeSalesWritePerStore),
       ...createStoreWarehouseRoutes(storeWarehouse, idempotency, requireWarehouseOperator, rules.storeWarehouseWritePerStore),
       // The state of the tables of the server of a point of sale (step TV3): the bill of a table, its recovery and its deletion; the operator is passed through (no `X-Operator-Id`), and the group needs no feature.
-      ...createStoreTableStatesRoutes(createStoreTableStatesController(createStoreTableStatesService({ databases, indexes: tracked(createTableStatesIndexGuard(databases, logger, now)), now })), rules.storeTableStatesWritePerStore),
+      ...createStoreTableStatesRoutes(createStoreTableStatesController(createStoreTableStatesService({ databases, indexes: tracked(createTableStatesIndexGuard(databases, logger, now)), now, logger })), rules.storeTableStatesWritePerStore),
       // The closures, cash shifts and work shifts of the points of sale and the report of the meal vouchers (step DOC10a): read only for the backoffice, and written by the server of a point of sale with its key, which creates the unique indexes of the keys of its requests.
       ...createPosRecordsRoutes(createPosRecordsController(createPosRecordsService({ repository: createPosRecordsRepository(databases), indexes: posRecordIndexes }), now), rules),
       ...createTicketsRoutes(createTicketsController(createTicketsService(createTicketsRepository(databases)))),

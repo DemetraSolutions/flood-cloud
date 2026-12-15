@@ -176,6 +176,7 @@ Future<StoreResponse> readResponse(
       message: 'The response is larger than $maxBytes bytes',
       statusCode: status,
       requestId: requestId,
+      responseTooLarge: true,
     );
   }
   if (notModified) {

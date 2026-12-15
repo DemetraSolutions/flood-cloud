@@ -96,3 +96,44 @@ export function sessionDatabases(databases: Databases, session: ClientSession, g
 export function inGroupTransaction<T>(principal: ScopeHolder, access: GroupAccess, databases: Databases, work: (session: ClientSession) => Promise<T>): Promise<T> {
   return groupDatabaseFor(principal, access, databases).client.withSession((session) => session.withTransaction(() => work(session), TRANSACTION_OPTIONS));
 }
+
+/**
+ * Runs `work` in **one** attempt of a transaction on the cluster of a group, with no transparent retry: unlike {@link inGroupTransaction} it never uses `withTransaction`, whose retries (of the work and of an uncertain commit) may last about 120 s.
+ * The caller owns any retry and decides whether the budget allows it. The commit is requested once with `maxCommitTimeMS` as its server-side bound (the driver may still repeat a retryable commit once, inside that same bound).
+ * When `work` or the preparation fails the transaction is aborted; a failure of the abort itself is handed to `onAbortError` (never swallowed) and the original error is rethrown. When the commit itself fails its result may be unknown: nothing is
+ * aborted (the driver forbids it) and the error is rethrown as it is, for the caller to treat as uncertain; ending the session releases whatever is left.
+ *
+ * @param principal The authenticated caller.
+ * @param access The verified group access.
+ * @param databases Database accessor.
+ * @param work The work, repeatable by the caller.
+ * @param maxCommitTimeMS Server-side bound of the commit, in milliseconds (positive).
+ * @param onAbortError Receives the error of an abort that failed.
+ * @returns What `work` returns, once the transaction has committed.
+ * @throws The error of `work` or of the commit, as it is.
+ */
+export function inGroupSingleAttempt<T>(
+  principal: ScopeHolder,
+  access: GroupAccess,
+  databases: Databases,
+  work: (session: ClientSession) => Promise<T>,
+  maxCommitTimeMS: number,
+  onAbortError: (error: unknown) => void,
+): Promise<T> {
+  return groupDatabaseFor(principal, access, databases).client.withSession(async (session) => {
+    session.startTransaction({ ...TRANSACTION_OPTIONS, maxCommitTimeMS });
+    let result: T;
+    try {
+      result = await work(session);
+    } catch (error) {
+      try {
+        await session.abortTransaction();
+      } catch (abortError) {
+        onAbortError(abortError);
+      }
+      throw error;
+    }
+    await session.commitTransaction();
+    return result;
+  });
+}

@@ -5,7 +5,7 @@ Libreria Dart con cui il **server di punto vendita** parla con Flood Cloud: clie
 Il **contratto** è [`doc/Store-API.md`](../doc/Store-API.md): la libreria lo implementa e non aggiunge comportamenti. In caso di dubbio fa fede quel documento.
 
 - Solo `dart:io`, `dart:convert`, `dart:async`, `dart:math` a runtime: nessuna dipendenza.
-- Aree coperte da questa versione (0.5.0): attivazione e contesto (§4.1, §4.2), configurazione (§4.3-§4.8), catalogo (§4.9), contatti, gruppi di contatti e carte fedeltà (§4.10), vendite (§4.11), eventi (§4.18), ordini delle integrazioni (§4.16), prenotazioni dei tavoli (§4.17). Le altre aree del §4 arrivano nei passi successivi.
+- Aree coperte da questa versione (0.6.0): attivazione e contesto (§4.1, §4.2), configurazione (§4.3-§4.8), catalogo (§4.9), contatti, gruppi di contatti e carte fedeltà (§4.10), vendite (§4.11), stato dei tavoli (§4.12), eventi (§4.18), ordini delle integrazioni (§4.16), prenotazioni dei tavoli (§4.17). Le altre aree del §4 arrivano nei passi successivi.
 
 ## Installazione
 
@@ -17,7 +17,7 @@ dependencies:
     git:
       url: https://github.com/DemetraSolutions/flood-cloud.git
       path: store-sdk
-      ref: store-sdk-v0.5.0
+      ref: store-sdk-v0.6.0
 ```
 
 Si importa `package:flood_store_sdk/flood_store_sdk.dart`.
@@ -308,6 +308,79 @@ La cassa può restare offline per giorni. La libreria **non ritenta mai una scri
 6. **`401` (`StoreUnauthenticatedException`)**: la chiave non vale più; serve una **nuova attivazione**. La coda resta intatta e riparte con la nuova chiave.
 7. **`412` con `If-Match`**: la vendita è cambiata da un'altra scrittura; rileggere (`getSale`), decidere se la modifica ha ancora senso e riapplicarla con il nuovo `ETag`, oppure rimandarla senza `ifMatch` (ultima scrittura). Senza `If-Match` non c'è `412`. **Per un reso o un annullo** con `412`, prima di tutto `getSale` e controllare se l'operazione è **già registrata** (`refunds` contiene il `timestampId`, oppure `fiscalState` è `canceled`): in tal caso l'elemento è fatto. Altrimenti rimandare **sempre con lo stesso `timestampId`**, mai uno nuovo (sarebbe un secondo reso). Il cloud riconosce una ripetizione prima di confrontare `If-Match`, quindi dopo una risposta persa anche con `ifMatch` si ottiene `200` (`created: false`).
 8. **Rimuovere l'elemento dalla coda solo dopo la risposta di successo** (`201`, `200` o `204`), nella stessa transazione locale che registra l'esito (`id`, `receipt`, numero di fattura da stampare).
+
+## Stato dei tavoli
+
+Il server di negozio salva nel cloud il **conto aperto di ogni tavolo** (il cloud è il **backup** da cui il POS ripristina i tavoli) e lo cancella alla chiusura (§4.12). Le chiamate sono nello spazio `client.tableStates` (`StoreTableStates`); **per scrivere si usa la coda ordinata `StoreTableStatesSync`**, le chiamate singole servono per il ripristino e per gli strumenti.
+
+| Chiamata | Risultato |
+|---|---|
+| `save(tableId, savedAt:, checkout:)` | `StoreTableStateSaveResult`: `saved` o `stale` (**`stale` non è un errore**: c'è già un conto uguale o più nuovo, non si è scritto nulla) |
+| `delete(tableId)` | `void` (`204`, anche se il tavolo non c'è: ripetere è sicuro) |
+| `page({limit, cursor})` | `StorePage<StoreTableState>`; `limit` 1-20; una pagina può avere **meno** elementi di `limit` e avere comunque `next`: decide solo `next` |
+| `restoreAll()` | `StoreTableStatesRestore` con **tutti** i conti (vedi sotto) |
+
+- **Un conto per tavolo, non tutti insieme.** Il vecchio sistema cancellava e ricreava **tutti** i conti del punto vendita a ogni sincronizzazione (`sync-status`); qui ogni tavolo è una scrittura propria, con la sua chiave. **Un solo scrittore per punto vendita: non chiamare mai il `sync-status` del vecchio sistema** insieme a queste chiamate (cancellerebbe i conti scritti qui).
+- **`PUT` dopo ogni operazione sul tavolo, `DELETE` alla chiusura** (conto pagato, tavolo eliminato o unito a un altro): un conto chiuso e non cancellato **riapre un tavolo già pagato** al ripristino.
+- **`savedAt`** è l'istante in cui la cassa ha salvato il conto, in millisecondi, **secondo l'orologio del POS**: deve **crescere a ogni salvataggio dello stesso tavolo** (monotono per tavolo; con un orologio che torna indietro il cloud risponde `stale` e non salva) e non può superare di **più di 5 minuti** l'ora del cloud (`422`, `savedAt`/`maximum`). Non è `savedTimestamp` del conto.
+- **Tetto di 200 conti** per punto vendita: un tavolo nuovo oltre il tetto è `409` (`StoreConflictException.isTableStatesLimit`), non si salva nulla; un tavolo che ha già il conto si aggiorna sempre. Quasi sempre sono conti dimenticati: si cancellano con `delete`. `StoreConflictException.isTableStateConflict`: la chiave del tavolo è di un conto di un altro punto vendita; ripetere non serve, **si segnala con l'`X-Request-Id`** (`requestId`) e un `delete` dello stesso tavolo libera la chiave.
+- **Controlli prima della richiesta** (`ArgumentError`, il valore non compare mai nel messaggio, nessuna richiesta): `tableId` (`^[a-z0-9]{1,40}(-[0-9]{1,3})?$`, per un sottotavolo `<id>-<n>`), `savedAt` intero da 1, conto fatto di soli valori JSON senza le chiavi `_id`, `companyId`, `placeId`, `groupId`, `floodCloud`, con `table.originalTable.id` **uguale** al `tableId`, `products` e `returnedGoods` liste, `customer` oggetto o `null`, corpo al più 8 MiB. Il conto è copiato in profondità e congelato prima di essere inviato. Profondità, numero di valori, testi e liste del §4.12 li giudica il cloud (`422`, `StoreValidationException`). **Il cloud scarta senza dirlo** ciò che si ricava dal catalogo e `device`: conviene non mandarli.
+- **Il conto è ricostruibile, non completo.** Al ripristino le righe non hanno ciò che viene dal catalogo (listini, disponibilità, centri di stampa...): il POS **deve ricostruirle** rileggendo il catalogo con l'`_id` della riga, e trattare con i dati conservati quella di un prodotto che non esiste più.
+
+### Il ripristino
+
+`restoreAll()` legge **tutte** le pagine fino a `next == null` e restituisce **solo se ogni pagina è riuscita**: un errore a metà (rete, `5xx`, pagina malformata) viene lanciato e **non restituisce nulla**, così i tavoli locali si sostituiscono soltanto con un risultato completo (regola 4). Un cursore restituito uguale a quello appena usato, più di 500 pagine o più di 2000 conti (l'ultima pagina compresa) sono `StoreUnexpectedResponseException`. Se una pagina da 20 supera `maxBodyBytes` (esistono conti da 5 MB) lo **stesso cursore** è riletto **una volta** con 5 conti per pagina, e il resto prosegue a quella misura; se fallisce ancora non restituisce nulla. Il risultato ha `entries` (tutti i conti, **duplicati compresi**: il vecchio sistema può aver lasciato più conti dello stesso tavolo) e `latestByTable` (per ogni tavolo quello con il `savedAt` maggiore). **Conservare `checkout.savedTimestamp`** (`StoreTableState.savedTimestamp`): senza di esso il server di negozio rifiuta i salvataggi successivi del tavolo. Un conto letto si può riscrivere con `save` senza errori.
+
+### La coda ordinata (`StoreTableStatesSync`)
+
+Il cloud **non conserva lapidi**: un `PUT` vecchio che arriva dopo il `DELETE` dello stesso tavolo **fa ricomparire il tavolo** (regola 2). Per questo le chiamate di un punto vendita vanno **una alla volta e in ordine**, e `StoreTableStatesSync` lo garantisce: una sola richiesta in volo, FIFO stretto, l'operazione successiva parte solo dopo l'esito definitivo della corrente.
+
+```dart
+final outbox = MyOutbox(database); // implementa StoreTableStatesOutbox
+final sync = StoreTableStatesSync(
+  client: client,
+  outbox: outbox,
+  onRejected: (r) => log('tavolo ${r.tableId}: ${r.reason.name} ${r.error.requestId}'),
+  onError: (e, st) => log(e is StoreApiException ? '${e.statusCode} ${e.code} ${e.requestId}' : '$e'),
+);
+sync.start();
+
+// Percorso semplice (il cambio del tavolo non è in un database):
+await sync.put(tableId, savedAt: clock.nowMs(), checkout: bill); // dopo ogni operazione
+await sync.delete(tableId);                                       // alla chiusura
+
+// Percorso transazionale (consigliato): l'applicazione costruisce l'operazione,
+// la scrive nella STESSA transazione locale che cambia il tavolo, poi sveglia la coda.
+final op = StoreTableStatePut(tableId, savedAt: clock.nowMs(), checkout: bill); // controlla e copia
+await database.transaction((tx) async {
+  await tx.updateTable(tableId, bill);
+  await tx.insertOutbox(jsonEncode(op.toJson())); // dopo il commit l'operazione c'è, o nessuna delle due
+});
+sync.wake(); // dopo il commit: la coda legge con outbox.oldest()
+```
+
+- **La coda deve essere persistente.** `StoreTableStatesOutbox` (`append`, `oldest`, `removeOldest(operation)`) è dell'applicazione: `StoreMemoryTableStatesOutbox` serve solo a test ed esempi. Con due passaggi separati (cambio del tavolo, poi `put`) un arresto nel mezzo perde il salvataggio o la cancellazione: per questo c'è il percorso transazionale, con `StoreTableStateOperation.toJson`/`fromJson` come forma da salvare. L'operazione è controllata quando la si costruisce: una non valida lancia `ArgumentError` e non entra mai nella coda. Il conto accodato è un dato personale: archiviarlo come tale.
+- **Un'istanza per coda, chiamate mai concorrenti.** Una sola `StoreTableStatesSync` legge una data coda. La libreria chiama `append`, `oldest` e `removeOldest` **una alla volta**, nell'ordine delle chiamate: l'implementazione non ha bisogno di blocchi contro la libreria. `removeOldest(operation)` riceve l'operazione che `oldest` ha dato: **verificare che la testa sia proprio quella e lanciare un errore altrimenti** (la libreria lo segnala e non va avanti, così non si perde l'elemento sbagliato).
+- **Una testa illeggibile blocca la coda.** Se `oldest` lancia (per esempio il testo salvato è corrotto) la libreria lo segnala con `onError` e **riprova più tardi con attesa crescente, senza mai saltare l'elemento** (saltare un `DELETE` o un `PUT` romperebbe l'ordine). L'applicazione deve **avvisare un operatore** quando `onError` ripete lo stesso errore (`state.lastError`) e sapere come **rimuovere a mano la testa danneggiata** dal proprio database.
+- **Consegna almeno una volta**: se il processo muore dopo la risposta e prima di `removeOldest`, dopo il riavvio l'operazione riparte (è sicuro: `PUT` ripetuto `stale`, `DELETE` ripetuto `204`).
+- **Nessun accorpamento**: i `PUT` consecutivi dello stesso tavolo partono tutti (il cloud risponde `stale` ai superati). Ordine prima di tutto.
+- **Dopo un `PUT` incerto, 30 secondi prima di un'operazione diversa.** Il cloud garantisce che un `PUT` che non ha fatto il commit entro 20 secondi dal suo arrivo non scrive nulla. Ma se la risposta si perde (errore di rete, timeout, `408`, `5xx`, `2xx` illeggibile) il `PUT` potrebbe essere ancora in corso nel cloud: un `DELETE` dello stesso tavolo mandato subito potrebbe essere **superato** e il `PUT` farebbe ricomparire il tavolo. Quindi, prima di mandare **qualsiasi operazione diversa**, la coda aspetta che siano passati almeno **30 secondi** (`StoreTableStatesSync.uncertainPutWait`: 20 s del cloud più un margine) dal **primo invio** di quel `PUT`. I tentativi dello stesso `PUT` non sono rallentati da questa regola. Vale solo per i `PUT` (un `DELETE` ripetuto è sempre sicuro) e non dopo un riavvio del processo (la testa è comunque lo stesso `PUT`, che riparte).
+- **Le chiamate dei callback** (`onStateChanged`, `onCompleted`, `onRejected`, `onError`) non fermano mai la coda: se uno lancia, l'errore va a `onError` (se lancia anche questo, è solo contato in `state.callbackFailures`) e l'operazione non viene mai rimandata per questo.
+- **`wake()`**: dopo la scrittura transazionale; non fa nulla se la coda è ferma o in pausa. **`flush()`** completa con `true` quando la coda è vuota e con `false` se è ferma (in pausa o fermata); **`stop()`** aspetta la richiesta in volo e ne applica l'esito (l'operazione resta nella coda fino all'esito); un `start()` chiamato mentre uno `stop()` finisce parte appena lo stop è terminato.
+
+| Esito | Che cosa fa la coda |
+|---|---|
+| `200 saved`, `200 stale`, `204` | rimuove, passa alla successiva (`onCompleted`) |
+| errore di rete, timeout, `408`, `5xx`, `503`, `200` con corpo illeggibile | **tiene** e ripete **la stessa operazione** con attesa crescente (1-30 s, casuale); per un `PUT` vale poi l'attesa di 30 s sopra |
+| `429` | **tiene**, aspetta `Retry-After` (1 s-15 min, più fino al 50% casuale) e rimanda **la stessa operazione per prima** |
+| `401`, chiave di formato non valido, qualsiasi `403` tranne `STORE_DISABLED` (anche `OPERATOR_NOT_ALLOWED`) | **pausa, senza scartare nulla**: salvare la nuova chiave e chiamare `resume()` (`state.blocked`) |
+| `403 STORE_DISABLED` e **ogni risposta che la libreria non conosce** (`404`, `405`, `400`, redirect, `409` sconosciuto) | **pausa, senza scartare nulla**, riprova da sola ogni 5 minuti (e a ogni `onError`); `resume()` anticipa |
+| un **`PUT`** con `409 tableStatesLimit` (`limitReached`) | **definitivo**: il conto **non è nel backup**; tolto dalla coda, riportato da `onRejected`. Cancellare i conti dimenticati; il prossimo `PUT` del tavolo è un nuovo tentativo |
+| un **`PUT`** con `409 tableStateConflict` (`keyHeldElsewhere`) | **definitivo**: ripetere non serve; **chiamare l'assistenza con il `requestId`** |
+| un **`PUT`** con `413` (`tooLarge`), `422` (`invalid`), `415` (`other`) | **definitivo**: errore di integrazione o orologio sbagliato (`savedAt` oltre 5 minuti avanti): riportato da `onRejected`, **mai in silenzio** |
+| un **`DELETE`** rifiutato in qualunque modo | **mai tolto**: pausa come sopra (un `DELETE` perso riapre un tavolo già pagato) |
+
+Un rifiuto definitivo di un `PUT` **non ferma** le operazioni successive dello stesso tavolo: un `PUT` successivo è un nuovo tentativo con un `savedAt` più nuovo e un `DELETE` libera la chiave. Limite del cloud: **300 scritture al minuto per chiave**, rispettato con `429`/`Retry-After` (nessun rallentamento lato client).
 
 ## Configurazione
 

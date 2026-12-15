@@ -16,11 +16,13 @@ import 'orders.dart';
 import 'reservations.dart';
 import 'sales.dart';
 import 'scheduler.dart';
+import 'table_states.dart';
 import 'transport.dart';
 
 part 'catalog_client.dart';
 part 'customers_client.dart';
 part 'sales_client.dart';
+part 'table_states_client.dart';
 
 /// Supplies the store key for each request.
 ///
@@ -33,7 +35,7 @@ typedef StoreKeyProvider = Future<String> Function();
 typedef HttpClientFactory = HttpClient Function();
 
 /// Version of the library, sent in `User-Agent`.
-const storeSdkVersion = '0.5.0';
+const storeSdkVersion = '0.6.0';
 
 /// Client of the `/v1` calls that the point-of-sale server makes with its
 /// store key.
@@ -140,6 +142,9 @@ final class StoreClient {
 
   /// The sales calls (§4.11): see [StoreSales].
   late final StoreSales sales = StoreSales._(this);
+
+  /// The state of the tables calls (§4.12): see [StoreTableStates].
+  late final StoreTableStates tableStates = StoreTableStates._(this);
 
   static int _checkMaxBody(int bytes) {
     if (bytes < 1024 || bytes > maxResponseBytesLimit) {
@@ -697,6 +702,7 @@ final class StoreClient {
     'integration-orders',
     'table-reservations',
     'sales',
+    'table-states',
   };
 
   /// The fixed segments of the routes the library calls.
