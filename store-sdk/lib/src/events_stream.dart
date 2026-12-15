@@ -116,13 +116,13 @@ final class StoreEventStream {
       throw StoreNetworkException(
         message: 'The stream did not open in time',
         isTimeout: true,
-        cause: e,
+        causeType: e.runtimeType.toString(),
       );
     } on IOException catch (e) {
       stream.close();
       throw StoreNetworkException(
         message: 'The stream could not be opened: ${e.runtimeType}',
-        cause: e,
+        causeType: e.runtimeType.toString(),
       );
     } on FormatException {
       stream.close();
@@ -162,7 +162,7 @@ final class StoreEventStream {
           onError: (Object error) => _fail(
             StoreNetworkException(
               message: 'The stream broke: ${error.runtimeType}',
-              cause: error,
+              causeType: error.runtimeType.toString(),
             ),
           ),
           onDone: () => _fail(

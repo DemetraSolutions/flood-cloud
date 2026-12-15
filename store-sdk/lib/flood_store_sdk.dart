@@ -9,6 +9,7 @@ export 'src/catalog.dart';
 export 'src/client.dart';
 export 'src/configuration.dart';
 export 'src/consumer.dart';
+export 'src/customers.dart';
 export 'src/errors.dart';
 export 'src/events_stream.dart';
 export 'src/json.dart' show Json;

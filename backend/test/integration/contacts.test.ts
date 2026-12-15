@@ -11,6 +11,7 @@ import type { TestDatabases } from '../helpers/mongo.ts';
 import { legacyFullProduct } from '../helpers/products.ts';
 import { startStoreWorld } from '../helpers/store-keys.ts';
 import type { StoreWorld } from '../helpers/store-keys.ts';
+import { IDEMPOTENCY_IN_PROGRESS_MS } from '../../src/shared/http/idempotency.ts';
 import { EXACT_TYPES } from '../../src/shared/legacy-write/copy-rule.ts';
 
 let ctx: TestDatabases;
@@ -961,6 +962,26 @@ describe('contacts: the points of a card', () => {
     // A balance that is not a number is never made a number by an adjustment of a higher one.
     await contacts().updateOne({ _id: new ObjectId(id) }, { $set: { 'fidelities.0.points': 'molti' } });
     assert.equal(failure(await adjust(id, 'CARD 1', { delta: 1 })).status, 409);
+  });
+
+  it('pins the key of an adjustment: an error after the write and a key older than five minutes never apply it twice', async () => {
+    await reset();
+    const id = hex(await seed({ fidelities: [{ code: 'PIN', points: 10 }] }));
+    const points = async () => Number(((await stored(id))!['fidelities'] as Array<{ points: number }>)[0]!.points);
+    const key = randomUUID();
+    const record = world.office.activity.record;
+    world.office.activity.record = () => Promise.reject(new Error('log down'));
+    try {
+      assert.equal((await adjust(id, 'PIN', { delta: 3 }, sa(), key)).status, 500);
+    } finally {
+      world.office.activity.record = record;
+    }
+    assert.equal(await points(), 13);
+    const retry = async () => failure(await adjust(id, 'PIN', { delta: 3 }, sa(), key));
+    assert.deepEqual(await retry(), { status: 409, code: 'CONFLICT', details: [{ field: 'Idempotency-Key', issue: 'pending' }] });
+    world.office.clock.advance(IDEMPOTENCY_IN_PROGRESS_MS + 1000);
+    assert.deepEqual(await retry(), { status: 409, code: 'CONFLICT', details: [{ field: 'Idempotency-Key', issue: 'pending' }] });
+    assert.equal(await points(), 13, 'applied once');
   });
 
   it('answers 404 for a contact, a card or a group that is not there, and 422 for a body that is not an adjustment', async () => {

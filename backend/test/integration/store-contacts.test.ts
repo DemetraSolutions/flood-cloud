@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { Double, ObjectId } from 'mongodb';
 import type { Document } from 'mongodb';
 import { ACTIVITY_ALERT_ACTIONS } from '../../src/shared/activity-log/catalog.ts';
+import { IDEMPOTENCY_IN_PROGRESS_MS } from '../../src/shared/http/idempotency.ts';
 import { createBackofficeModules } from '../../src/composition.ts';
 import { memoryActivityLog, memoryRateLimiter } from '../helpers/activity.ts';
 import { memoryLogger, testConfig } from '../helpers/app.ts';
@@ -281,6 +282,29 @@ describe('the contacts of the store: writing', () => {
     assert.deepEqual([dots.status, dots.body.error.details[0].field], [422, 'code'], 'the code is judged by the builder, before the operator and the body');
     assert.equal((await post(path, { delta: 0 })).status, 422);
     assert.equal((await post(path, { delta: 1, extra: 1 })).status, 422);
+  });
+
+  it('pins the key of a points adjustment: an error after the write and a key in progress older than five minutes never apply it twice', async () => {
+    const id = await seedContact({ fidelities: [{ code: 'PIN-1', points: 10 }] });
+    const path = `${CONTACTS}/${hex(id)}/fidelity-cards/PIN-1/points-adjustments`;
+    const points = async () => ((await contacts().findOne({ _id: id }))!['fidelities'] as Array<{ points: number }>)[0]!.points;
+    const pending = (reply: { status: number; body: { error: { details: unknown } } }) => [reply.status, reply.body.error.details];
+    // The activity log fails after the points were written: the key stays held and the retry is refused.
+    const record = world.office.activity.record;
+    world.office.activity.record = () => Promise.reject(new Error('log down'));
+    const key = randomUUID();
+    try {
+      assert.equal((await send('POST', path, { delta: 3 }, { 'idempotency-key': key })).status, 500);
+    } finally {
+      world.office.activity.record = record;
+    }
+    assert.equal(await points(), 13);
+    assert.deepEqual(pending(await send('POST', path, { delta: 3 }, { 'idempotency-key': key })), [409, [{ field: 'Idempotency-Key', issue: 'pending' }]]);
+    assert.equal(await points(), 13, 'applied once');
+    // The key of a request that did not finish is still pending after the five minutes of an ordinary key, and the points are not applied again.
+    world.office.clock.advance(IDEMPOTENCY_IN_PROGRESS_MS + 1000);
+    assert.deepEqual(pending(await send('POST', path, { delta: 3 }, { 'idempotency-key': key })), [409, [{ field: 'Idempotency-Key', issue: 'pending' }]]);
+    assert.equal(await points(), 13, 'not applied again');
   });
 });
 

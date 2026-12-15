@@ -847,7 +847,7 @@ void main() {
         throwsA(
           isA<StoreNetworkException>()
               .having((e) => e.isTimeout, 'isTimeout', isFalse)
-              .having((e) => e.cause, 'cause', isNotNull),
+              .having((e) => e.causeType, 'causeType', isNotNull),
         ),
       );
       client.close();

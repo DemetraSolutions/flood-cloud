@@ -7,6 +7,7 @@ import 'dart:io';
 
 import 'catalog.dart';
 import 'configuration.dart';
+import 'customers.dart';
 import 'errors.dart';
 import 'events_stream.dart';
 import 'json.dart';
@@ -17,6 +18,7 @@ import 'scheduler.dart';
 import 'transport.dart';
 
 part 'catalog_client.dart';
+part 'customers_client.dart';
 
 /// Supplies the store key for each request.
 ///
@@ -29,7 +31,7 @@ typedef StoreKeyProvider = Future<String> Function();
 typedef HttpClientFactory = HttpClient Function();
 
 /// Version of the library, sent in `User-Agent`.
-const storeSdkVersion = '0.3.0';
+const storeSdkVersion = '0.4.0';
 
 /// Client of the `/v1` calls that the point-of-sale server makes with its
 /// store key.
@@ -129,6 +131,10 @@ final class StoreClient {
 
   /// The catalog calls (§4.9): see [StoreCatalog].
   late final StoreCatalog catalog = StoreCatalog._(this);
+
+  /// The contact, contact group and loyalty card calls (§4.10): see
+  /// [StoreCustomers].
+  late final StoreCustomers customers = StoreCustomers._(this);
 
   static int _checkMaxBody(int bytes) {
     if (bytes < 1024 || bytes > maxResponseBytesLimit) {
@@ -657,14 +663,14 @@ final class StoreClient {
     } on TimeoutException catch (e) {
       request?.abort();
       throw StoreNetworkException(
-        message: '$method ${url.path} timed out',
+        message: '$method ${_routeLabel(url)} timed out',
         isTimeout: true,
-        cause: e,
+        causeType: e.runtimeType.toString(),
       );
     } on IOException catch (e) {
       throw StoreNetworkException(
-        message: '$method ${url.path} failed: ${e.runtimeType}',
-        cause: e,
+        message: '$method ${_routeLabel(url)} failed: ${e.runtimeType}',
+        causeType: e.runtimeType.toString(),
       );
     } on FormatException {
       // Never the text of the exception: while a request is built it could
@@ -673,6 +679,65 @@ final class StoreClient {
         message: 'The request or the response text is not valid',
       );
     }
+  }
+
+  /// Segments that name a collection: the one after them is an identifier.
+  static const _collections = {
+    'contacts',
+    'fidelity-cards',
+    'products',
+    'categories',
+    'brands',
+    'attribute-groups',
+    'integration-orders',
+    'table-reservations',
+  };
+
+  /// The fixed segments of the routes the library calls.
+  static const _fixedSegments = {
+    'v1',
+    'store-context',
+    'store-activations',
+    'catalog',
+    'departments',
+    'contact-groups',
+    'users',
+    'group',
+    'company',
+    'place',
+    'countries',
+    'events',
+    'position',
+    'stream',
+    'tree',
+    'trash',
+    'restore',
+    'duplicate',
+    'movements',
+    'adjustments',
+    'points-adjustments',
+    'status',
+    'received',
+  };
+
+  /// A route template for error messages: every segment that is not a known
+  /// fixed one (an identifier, a card code) becomes `{id}`, and the query is
+  /// never included, so no personal data reaches a message or a log.
+  static String _routeLabel(Uri url) {
+    final out = <String>[];
+    var afterCollection = false;
+    for (final segment in url.pathSegments) {
+      if (afterCollection) {
+        out.add('{id}');
+        afterCollection = false;
+      } else if (_collections.contains(segment)) {
+        out.add(segment);
+        afterCollection = true;
+      } else {
+        out.add(_fixedSegments.contains(segment) ? segment : '{id}');
+      }
+    }
+    return '/${out.join('/')}';
   }
 
   /// Decodes the envelope and builds the value from its `data` object.

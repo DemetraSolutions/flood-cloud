@@ -5,7 +5,7 @@ Libreria Dart con cui il **server di punto vendita** parla con Flood Cloud: clie
 Il **contratto** è [`doc/Store-API.md`](../doc/Store-API.md): la libreria lo implementa e non aggiunge comportamenti. In caso di dubbio fa fede quel documento.
 
 - Solo `dart:io`, `dart:convert`, `dart:async`, `dart:math` a runtime: nessuna dipendenza.
-- Aree coperte da questa versione (0.3.0): attivazione e contesto (§4.1, §4.2), configurazione (§4.3-§4.8), catalogo (§4.9), eventi (§4.18), ordini delle integrazioni (§4.16), prenotazioni dei tavoli (§4.17). Le altre aree del §4 arrivano nei passi successivi.
+- Aree coperte da questa versione (0.4.0): attivazione e contesto (§4.1, §4.2), configurazione (§4.3-§4.8), catalogo (§4.9), contatti, gruppi di contatti e carte fedeltà (§4.10), eventi (§4.18), ordini delle integrazioni (§4.16), prenotazioni dei tavoli (§4.17). Le altre aree del §4 arrivano nei passi successivi.
 
 ## Installazione
 
@@ -17,7 +17,7 @@ dependencies:
     git:
       url: https://github.com/DemetraSolutions/flood-cloud.git
       path: store-sdk
-      ref: store-sdk-v0.3.0
+      ref: store-sdk-v0.4.0
 ```
 
 Si importa `package:flood_store_sdk/flood_store_sdk.dart`.
@@ -122,13 +122,13 @@ Tutte le eccezioni estendono la classe sigillata `StoreApiException` (con `statu
 | `StoreOperatorNotAllowedException` | `403 OPERATOR_NOT_ALLOWED`: operatore di una scrittura non valido; **non** è una `StoreForbiddenException` |
 | `StorePreconditionFailedException` | `412`: la voce non è più alla versione dell'`If-Match`; rileggere e riapplicare |
 | `StoreNotFoundException` | `404` |
-| `StoreConflictException` | `409` (`details`; `isEventsExpired`) |
+| `StoreConflictException` | `409` (`details`; `isEventsExpired`; `isIdempotencyPending` e `isIdempotencyKeyReused` per le scritture di carte e punti) |
 | `StorePayloadTooLargeException`, `StoreUnsupportedMediaTypeException` | `413`, `415` |
 | `StoreValidationException` | `422` (`details` nomina i campi) |
 | `StoreRateLimitedException` | `429`: attendere `retryAfter` e rimandare la stessa chiamata |
 | `StoreServiceUnavailableException` | `503`: nulla è stato salvato; `retryAfter` o attesa crescente |
 | `StoreServerException` | altri `5xx` |
-| `StoreNetworkException` | rete caduta o timeout (`isTimeout`) |
+| `StoreNetworkException` | rete caduta o timeout (`isTimeout`); il messaggio ha metodo e un modello del percorso (`POST /v1/store-context/contacts/{id}/fidelity-cards/{id}/points-adjustments`), **mai** la query né i codici; `causeType` è solo il nome del tipo dell'errore originale (l'oggetto non è conservato, il suo testo può citare l'URL) |
 | `StoreUnexpectedResponseException` | stato non previsto (`400`, redirect) o corpo non conforme o troppo grande. **Nel catalogo**, una scrittura la cui risposta non ha un `ETag` forte valido (o, in creazione, una `Location` valida) può essere **già stata salvata**: una creazione si ripete con la **stessa** `idempotencyKey`; una modifica, un cestino o un ripristino si rileggono (ripetere con il vecchio `If-Match` darebbe `412`) |
 | `StoreInvalidKeyException` | la chiave del `keyProvider` non ha il formato di una chiave di negozio: fatale, nessuna richiesta è partita |
 | `StoreMalformedEventException` | un evento della pagina non ha la forma documentata (`seq`, `requestId`) |
@@ -219,6 +219,56 @@ await for (final p in client.catalog.products(limit: 50, updatedSince: lastProdu
 - Un prodotto modificato mentre si leggono le pagine passa in fondo all'elenco: si legge una volta in più, mai si perde.
 - **Voci che escono dal perimetro.** L'incrementale **non** segnala una voce che esce dal punto vendita (per esempio il suo punto vendita è tolto dalla disponibilità) né una **categoria eliminata**: non compaiono più né in elenco né come cestinate. Serve una **rilettura completa periodica** (per esempio notturna): ricostruire l'elenco leggendo tutti gli stream senza `updatedSince` e scartare gli id non più presenti (`productIds`, `categoryIds` qui sopra). È anche la rete di sicurezza per le voci scritte da programmi che non aggiornano `updatedAt`.
 - Tutte le chiamate contano nel limite di 600 richieste al minuto per chiave: con pagine da 50 prodotti un catalogo grande richiede molte richieste, quindi leggere a ritmo moderato e attendere `retryAfter` su `429`.
+
+## Contatti e carte fedeltà
+
+Contatti, gruppi di contatti e carte fedeltà avanzate (§4.10) sono nello spazio `client.customers` (`StoreCustomers`). Sono **dati dell'intero gruppo**, non del solo punto vendita. Le letture non chiedono l'operatore; le scritture sì, e **con il permesso di scrittura sui contatti** (`permissions.contacts.w`, non quello dei prodotti): altrimenti `StoreOperatorNotAllowedException`. Valgono le regole di "Scritture" del catalogo (operatore dichiarato e non autenticato: verificare il PIN; `ifMatch`, `idempotencyKey`, nessun ritentativo, `412`) e **lo stesso limite di 120 scritture al minuto per chiave** del catalogo.
+
+| Chiamata | Risultato |
+|---|---|
+| `listContacts({limit, cursor, sort, q, kind, contactGroupId, trashed, updatedSince})` (`limit` 1-50) / `contacts(...)` | `StorePage<StoreContact>` / `Stream<StoreContact>` su tutte le pagine |
+| `getContact(id)` | `StoreVersioned<StoreContact>` (valore + `etag`, con `warnings` dei duplicati) |
+| `createContact(body, operatorId:, idempotencyKey:)` | `StoreCreated<StoreContact>` |
+| `updateContact(id, patch, operatorId:, ifMatch:)` | `StoreVersioned<StoreContact>` (merge patch: gli oggetti si fondono, **le liste si mandano intere**) |
+| `trashContact(id, operatorId:, ifMatch:)` | `StoreContact` cestinato (il negozio non può ripristinarlo né eliminarlo) |
+| `adjustContactPoints(contactId, code, delta:, reason:, operatorId:, idempotencyKey:)` | `StoreContactPoints` (`code`, `points` dopo la rettifica) |
+| `listContactGroups({limit, cursor, sort, q, updatedSince})` (`limit` 1-100) / `contactGroups(...)` | `StoreContactGroup` (sola lettura) |
+| `listFidelityCards({limit, cursor, sort, code, cardTypeId, enabled, updatedSince})` (`limit` 1-100) / `fidelityCards(...)` | `StoreFidelityCard` |
+| `getFidelityCard(id)` | `StoreVersioned<StoreFidelityCard>` |
+| `listFidelityCardMovements(id, {limit, cursor})` (`limit` 1-100) / `fidelityCardMovements(id)` | `StoreFidelityMovement`, dal più recente |
+| `createFidelityCard(code:, cardTypeId:, enabled:, initialBalance:, initialPoints:, contactIds:, operatorId:, idempotencyKey:)` | `StoreCreated<StoreFidelityCard>` |
+| `updateFidelityCard(id, cardTypeId:, enabled:, operatorId:, ifMatch:)` | `StoreVersioned<StoreFidelityCard>` (il codice non cambia mai) |
+| `adjustFidelityCard(id, balanceDelta:, pointsDeltas:, reason:, operatorId:, idempotencyKey:)` | `StoreFidelityCard` con i saldi **dopo** la rettifica |
+
+- **Parametri controllati prima della chiamata** (`ArgumentError`, nessuna richiesta, il valore **non** compare mai nel messaggio): `limit`, `sort` (solo i nomi dell'elenco del §4.10, con `-` davanti per il decrescente), `q` (1-100 caratteri per i contatti, 1-64 per i gruppi), `kind` (`StoreContactKinds`), identificatori (24 esadecimali, o `A-Za-z0-9_-` fino a 64 per tipo e raccolta), `code` di una carta (1-64 caratteri, senza caratteri di controllo né `|` né solo punti), importi, `reason` (1-200), al massimo 20 raccolte e 20 contatti. `updatedSince` è inviato in UTC al millisecondo.
+- **Importi in unità di valuta decimali** (`12.5` è 12,50 euro), come i prezzi del catalogo, con **al massimo due decimali**: la libreria applica la regola del cloud (`(v * 100).round() / 100 == v`) prima di inviare. Un valore calcolato come `0.1 + 0.2` è rifiutato: arrotondarlo con `(x * 100).round() / 100`. Credito e rettifica: da 0,01 (o da -1.000.000) a 1.000.000; `balanceDelta` e i delta dei punti non sono mai zero; i punti iniziali partono da 1.
+- **Il `code` di una carta nella rettifica dei punti** (`adjustContactPoints`) è il `code` di `StoreContactCard`, e viaggia come **un solo segmento** di percorso codificato (`/`, `?`, `#`, spazi, `%` sono sicuri). Per il codice di una **carta avanzata** il cloud risponde `409` (`code`/`advancedCard`): si usa `adjustFidelityCard`. Mai sotto zero: `409` (`points`/`insufficient`).
+- **Contatti.** Per scollegare o collegare i codici di carta si manda in `updateContact` `fidelityCards` con **l'elenco completo** (`[{'code': ...}]`, al più 20): i punti di una carta semplice non si scrivono così ma con `adjustContactPoints`. `profilingOptOut` si può mandare solo `true` (il rifiuto della profilazione alla cassa); `false` è `ArgumentError` e, se arrivasse al cloud, `422`: toglierlo spetta al backoffice. `account.email` e `account.phone` sono unici nel gruppo (`409`, `taken`).
+- **Primo scarico e aggiornamento dei contatti.** Si salva l'istante di **inizio** dello scarico; il primo scarico è `contacts(limit: 50)` (senza `updatedSince` i contatti nel cestino non ci sono). Poi `contacts(updatedSince: <istante>)`: tornano nuovi, modificati e **cestinati** (`trashed: true`, da togliere dalla copia locale). Un contatto eliminato per sempre dal backoffice non compare più: serve la **rilettura completa periodica**. Lo stesso vale per i gruppi (l'elenco è breve: rileggerlo tutto).
+
+### Le carte e la regola della cache
+
+`updatedSince` filtra per la data di modifica della **carta**, che cambia solo con la creazione e con i cambi di tipo e di stato, **non** quando cambiano credito e punti (vendite, ricariche, rettifiche). Quindi:
+
+1. **Primo scarico** `fidelityCards(limit: 100)`; poi `fidelityCards(updatedSince: <inizio dello scarico precedente>)` porta solo le carte nuove, attivate o disattivate o con un altro tipo: **non** dice che un saldo è cambiato.
+2. **Mai fidarsi del saldo della copia locale per un pagamento con il credito o un riscatto**: alla cassa si rilegge la carta per codice con `listFidelityCards(code: <codice letto>)` (una chiamata) e si usa quel saldo. Dopo ogni scrittura `adjustFidelityCard` restituisce già i saldi aggiornati.
+3. **Rilettura completa periodica** dell'elenco, per riallineare i saldi della copia locale ai soli fini di visualizzazione. Il `code` cerca il testo esatto (le maiuscole contano; gli spazi ai lati di un codice memorizzato dal legacy sono ignorati).
+
+### Le scritture che muovono valore: rettifiche, ricariche, punti
+
+`createFidelityCard` (con `initialBalance` o `initialPoints`), `adjustFidelityCard` e `adjustContactPoints` **muovono denaro o punti**. Il flusso corretto dell'applicazione:
+
+1. Generare `newIdempotencyKey()` **una sola volta per l'operazione voluta** (per esempio quando l'operatore conferma la ricarica) e **conservarla** (anche su disco) finché l'esito non è noto.
+2. Se la risposta si perde (`StoreNetworkException`, timeout, `5xx`): **ripetere la stessa chiamata con la stessa chiave**. Il cloud applica l'operazione **una sola volta** e ripete la prima risposta. **Mai una chiave nuova per la stessa operazione**: sarebbe una seconda ricarica.
+3. Per la creazione e la rettifica **delle carte** e per la rettifica dei **punti di una carta semplice** il cloud tiene la chiave per 24 ore anche se la prima richiesta non è mai finita: la ripetizione dà `409` con `StoreConflictException.isIdempotencyPending` e **non applica nulla**. **Non riprovare e non cambiare chiave**: per una carta avanzata leggere i movimenti (`listFidelityCardMovements`, dal più recente; quelli del negozio hanno `operator.store: true`) e la carta (`getFidelityCard`); per una carta semplice, che non ha un elenco di movimenti, **rileggere il contatto** (`getContact`) e confrontare i punti della carta (`StoreContactCard.points`) con quelli prima della rettifica. Solo dopo decidere con l'operatore. Un `409` senza dettagli sulla stessa chiave vuol dire che la prima richiesta è ancora in corso: attendere e ripetere con la stessa chiave.
+4. `StoreConflictException.isIdempotencyKeyReused`: la chiave è già stata usata con un corpo **diverso**. È un errore dell'applicazione (una chiave per operazione voluta); nulla è stato applicato.
+5. `409` con `balance`/`insufficient` o `points.<id>`/`insufficient`: il credito o i punti andrebbero sotto zero; `balance`/`notEmpty` su `updateFidelityCard`: prima azzerare il credito con una rettifica; `code`/`taken` in creazione: il codice esiste già.
+
+Una creazione la cui risposta non ha un `ETag` forte o una `Location` valida lancia `StoreUnexpectedResponseException` ma può essere **già stata salvata**: ripetere con la stessa chiave. Le rettifiche non richiedono l'`ETag` nella risposta (restituiscono la carta con i saldi dopo la rettifica): la versione della carta non cambia con credito e punti.
+
+### Dati personali
+
+Contatti, nomi, e-mail, telefoni, codici fiscali, indirizzi, note e **codici delle carte** (ciò che il cliente mostra alla cassa) sono dati personali: **mai nei log**. Nessun `toString` dei modelli di questa sezione mostra altro che identificatori e conteggi (nemmeno `StoreContactCard.code`), e nessun errore cita il corpo di una risposta, il testo `q` o un codice. Registrare `statusCode`, `code` e `requestId`; la tracciabilità delle scritture è nel registro attività del cloud (`X-Operator-Id` è un'indicazione dell'operatore, non una prova).
 
 ## Configurazione
 

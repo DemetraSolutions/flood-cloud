@@ -162,6 +162,18 @@ final class StoreConflictException extends StoreApiException {
   /// Whether this is the `eventsExpired` conflict of the events read: the
   /// cursor cannot continue and a full realignment is needed.
   bool get isEventsExpired => hasDetail('after', 'eventsExpired');
+
+  /// Whether this is the `Idempotency-Key`/`pending` conflict of a write that
+  /// moves value (card creation and card adjustments): the **first** request
+  /// with this key never finished, so the cloud holds the key for 24 hours and
+  /// applies **nothing** again. Do not make a new key and do not retry: read
+  /// the card's movements to see whether the operation happened.
+  bool get isIdempotencyPending => hasDetail('Idempotency-Key', 'pending');
+
+  /// Whether this is the `Idempotency-Key`/`reused` conflict: the key was
+  /// already used with a **different** body. It is a bug of the application
+  /// (one key per intended operation); nothing was applied.
+  bool get isIdempotencyKeyReused => hasDetail('Idempotency-Key', 'reused');
 }
 
 /// `412`: the item is no longer at the version of the `If-Match` sent (someone
@@ -259,20 +271,26 @@ final class StoreServerException extends StoreApiException {
 }
 
 /// The call did not complete: no connection, connection lost, timeout, or a
-/// stream silent for too long. [cause] is the original error.
+/// stream silent for too long. [causeType] names the original error.
+///
+/// The message holds the method and a route template (identifiers and card
+/// codes replaced by `{id}`), never the query, and the original error object is
+/// **not kept**: its text can quote the URL with the customer's search or card
+/// code.
 final class StoreNetworkException extends StoreApiException {
   /// Creates the exception.
   const StoreNetworkException({
     required super.message,
     this.isTimeout = false,
-    this.cause,
+    this.causeType,
   });
 
   /// Whether the call ended because a time limit expired.
   final bool isTimeout;
 
-  /// The original error, when there is one.
-  final Object? cause;
+  /// The runtime type of the original error (for example `SocketException`),
+  /// when there is one; its text is deliberately not kept.
+  final String? causeType;
 }
 
 /// A response that the library cannot interpret: a status it does not map

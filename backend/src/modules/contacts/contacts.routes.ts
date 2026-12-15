@@ -14,7 +14,7 @@ export const CONTACTS_SEGMENT = 'contacts';
 /**
  * The contact routes (`doc/Tasks.md` step K1): the contacts are of the group, shared by its places, so every route is `user` with `group: true` and no feature. `GET` list and detail need `contacts:read`; the creation, the
  * modification (`If-Match`), the trash and the restore (`If-Match`), the bulk trash, the deletion of a contact in the trash (`If-Match`) and the adjustment of the points of a card need `contacts:write`. The creation and the
- * adjustment are idempotent (`Idempotency-Key`). Not open to a store key (the default) and not part of the public surface.
+ * adjustment are idempotent (`Idempotency-Key`); the adjustment holds its key for 24 hours when the request never finished, as it moves money. Not open to a store key (the default) and not part of the public surface.
  *
  * @param controller Handlers.
  * @param idempotency The record of the idempotency keys.
@@ -39,7 +39,7 @@ export function createContactsRoutes(controller: ContactsController, idempotency
       auth: auth('contacts:write'),
       bodyLimit: POINTS_BODY_LIMIT,
       middleware: [validateParams(cardParams), validateBody(pointsAdjustmentBody)],
-      handler: idempotent(idempotency, controller.adjustPoints),
+      handler: idempotent(idempotency, controller.adjustPoints, { inProgressNeverExpires: true }),
     }),
   ];
 }

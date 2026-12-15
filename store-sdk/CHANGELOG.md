@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.4.0
+
+Contatti, gruppi di contatti e carte fedeltà avanzate (fase SD4, D-40), `doc/Store-API.md` §4.10.
+
+- `client.customers` (`StoreCustomers`): contatti (elenco con `sort`, `q`, `kind`, `contactGroupId`, `trashed`, `updatedSince`, stream, lettura con `ETag` e `warnings`, creazione, modifica con merge patch, cestino, rettifica dei punti di una carta semplice), gruppi di contatti (sola lettura) e carte avanzate (elenco con `code` esatto, stream, lettura con `ETag`, movimenti, creazione, modifica di tipo e stato, rettifiche di credito e punti).
+- Modelli `StoreContact`, `StoreContactCard`, `StoreContactWarning`, `StoreContactPoints`, `StoreContactGroup`, `StoreFidelityCard`, `StoreFidelityCardType`, `StoreFidelityCardPoints`, `StoreFidelityCardContact`, `StoreFidelityMovement`, `StoreMovementOperator`, `StoreContactKinds`; mappa originale in `raw` non modificabile a ogni profondità.
+- Parametri, importi (al più due decimali, regola del cloud), codici di carta (1-64, senza `|` né caratteri di controllo), `reason`, raccolte e contatti controllati prima della chiamata (`ArgumentError`, il valore non compare mai nel messaggio). Il `code` nel percorso della rettifica dei punti è un solo segmento codificato.
+- `StoreConflictException.isIdempotencyPending` (`Idempotency-Key`/`pending`: creazione e rettifiche delle carte la cui prima richiesta non è finita, la chiave è tenuta 24 ore) e `isIdempotencyKeyReused`. Le scritture non sono mai ritentate.
+- Privacy: nessun `toString` dei modelli mostra nomi, e-mail, telefoni, codici fiscali o codici di carta; gli errori non citano il corpo, `q` o un codice.
+- Dalla revisione di sicurezza: `StoreNetworkException` non conserva più l'errore originale (`cause` è sostituito da `causeType`, il solo nome del tipo: il suo testo poteva citare l'URL con `q` o il codice di una carta) e il messaggio ha metodo e un modello del percorso (`{id}` al posto di identificatori e codici), mai la query. Anche la rettifica dei punti di una carta semplice ha la chiave tenuta 24 ore (`isIdempotencyPending`); si verifica rileggendo il contatto.
+- `storeSdkVersion` 0.4.0.
+- README: sezione "Contatti e carte fedeltà" (tabella delle chiamate, regola della cache delle carte, flusso delle scritture che muovono valore, dati personali).
+
 ## 0.3.0
 
 Catalogo (fase SD3, D-40), `doc/Store-API.md` §4.9.
