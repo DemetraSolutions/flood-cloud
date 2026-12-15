@@ -94,7 +94,7 @@ Buone pratiche: rispetta `Retry-After`, non ripetere subito una richiesta respin
 | `403` | `FEATURE_DISABLED` | la funzione dell'attività necessaria (per esempio il magazzino per le giacenze, la cassa per i reparti) non è attiva |
 | `404` | `NOT_FOUND` | risorsa inesistente, o non accessibile con questa chiave, o percorso inesistente |
 | `405` | `METHOD_NOT_ALLOWED` | metodo non previsto per la risorsa (metodi ammessi nell'header `Allow`) |
-| `409` | `CONFLICT` | scrittura in conflitto con lo stato della risorsa (per esempio un prodotto nel cestino, una categoria ancora in uso, un `Idempotency-Key` già usato con un corpo diverso) |
+| `409` | `CONFLICT` | scrittura in conflitto con lo stato della risorsa (per esempio un prodotto nel cestino, una categoria ancora in uso, un `Idempotency-Key` già usato con un corpo diverso, oppure, **senza `details`**, una richiesta con la stessa `Idempotency-Key` ancora in elaborazione) |
 | `412` | `PRECONDITION_FAILED` | la risorsa è cambiata dopo l'ultima lettura (`If-Match` non più valido) |
 | `413` | `PAYLOAD_TOO_LARGE` | corpo oltre il limite (256 KB per un prodotto, 128 KB per una categoria, 64 KB per un contatto, 16 KB per una carta) |
 | `415` | `UNSUPPORTED_MEDIA_TYPE` | corpo non JSON |
@@ -1169,6 +1169,8 @@ curl -X POST "https://<host>/public/v1/orders" \
 
 **Ripetizioni.** Se non conosci l'esito di un invio, ripetilo con la **stessa** `Idempotency-Key` e lo stesso corpo: ricevi di nuovo `201` con lo stesso ordine, **nel suo stato attuale**, senza crearne un secondo. Anche con una chiave diversa, la stessa `reference` non crea mai un doppione: ricevi `409` `taken`.
 
+Un `409` **senza `details`** vuol dire che la prima richiesta con quella `Idempotency-Key` risulta ancora in elaborazione. Riprova con la stessa chiave dopo qualche secondo. Se il nostro server si è interrotto proprio durante quella richiesta, la chiave resta bloccata **fino a 5 minuti**: nel frattempo puoi sapere se l'ordine esiste con `GET /orders?placeId=…&reference=…`. Non crearlo con una chiave nuova e un'altra `reference`: rischieresti un doppione nel locale.
+
 ### GET /orders/{orderId}
 Un ordine, con la forma qui sopra. **Permesso:** `orders:read`.
 
@@ -1319,7 +1321,7 @@ curl -X POST "https://<host>/public/v1/table-reservations" \
 | `422` | `dateFrom` / `closed` | locale chiuso, o orario fuori dalle fasce o dal passo. Anche nella modifica |
 | `429` | — | troppe prenotazioni: rispetta `Retry-After` |
 
-**Ripetizioni.** Come per gli ordini: con la **stessa** `Idempotency-Key` e lo stesso corpo ricevi di nuovo `201` con la stessa prenotazione, **nel suo stato attuale**. Senza il permesso `tableReservations:read` la ripetizione restituisce solo `id`, `status`, `canceledBy` e `updatedAt`.
+**Ripetizioni.** Come per gli ordini (compreso il `409` senza `details` di una richiesta ancora in elaborazione): con la **stessa** `Idempotency-Key` e lo stesso corpo ricevi di nuovo `201` con la stessa prenotazione, **nel suo stato attuale**. Senza il permesso `tableReservations:read` la ripetizione restituisce solo `id`, `status`, `canceledBy` e `updatedAt`.
 
 ### GET /table-reservations/{reservationId}
 Una prenotazione, con la forma qui sopra e l'`ETag`. **Permesso:** `tableReservations:read`. L'`ETag` cambia a ogni modifica tua o del locale, non quando cambia solo `delivered`.

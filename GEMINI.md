@@ -5,9 +5,9 @@ Tutti gli agenti e i sottoagenti che operano in questo progetto devono rispettar
 ## 0. Scopo del Progetto (Vision)
 Ogni azione, decisione architetturale o riga di codice DEVE essere consapevole dello scopo del progetto descritto in **`doc/Product-Scope.md`**: leggilo prima di iniziare qualsiasi sviluppo.
 
-**Flood Cloud** è la riscrittura completa, con un nuovo approccio, del server della piattaforma cloud commerce di Flood (progetto legacy `../cloud-commerce-platform-server`). È un server **Node.js + Express + MongoDB** scritto in **TypeScript** (eseguito direttamente da Node con il type stripping nativo) con due superfici API: backoffice (`/v1`) e API pubbliche dei gruppi (`/public/v1`). L'app del server di punto vendita è separata, fuori scope, e usa le stesse API `/v1` del backoffice (D-22, D-23) con la chiave di negozio (D-24).
+**Flood Cloud** riscrive da zero il server della piattaforma cloud commerce di Flood (progetto legacy `../cloud-commerce-platform-server`). È un server **Node.js + Express + MongoDB** in **TypeScript** (type stripping nativo) con due superfici API: backoffice (`/v1`) e API pubbliche dei gruppi (`/public/v1`). L'app del server di punto vendita è separata, fuori scope, e usa le API `/v1` con la chiave di negozio (D-22, D-23, D-24), anche tramite la libreria Dart (D-40).
 
-Il repository è un **monorepo** (`doc/Architecture.md` §5): `backend/` (API Node.js), `backoffice/` (SPA Angular del backoffice) e `einvoicing-worker/` (invio delle fatture elettroniche, D-34), con rilascio indipendente.
+Il repository è un **monorepo** (`doc/Architecture.md` §5): `backend/`, `backoffice/`, `einvoicing-worker/` (D-34), `stats-service/` (D-35) e `store-sdk/` (libreria Dart del negozio, D-40), con rilascio indipendente.
 
 Documentazione di progetto da conoscere prima di agire:
 | Documento | Contenuto |
@@ -18,10 +18,10 @@ Documentazione di progetto da conoscere prima di agire:
 | `doc/Data-Model.md` | collection del database common |
 | `doc/API-Guidelines.md` | regole REST vincolanti |
 | `doc/Legacy-Analysis.md` | cosa faceva il legacy |
-| `doc/Technical-Guide.md` | documentazione tecnica del backend realizzato (mantenuta a ogni passo) |
+| `doc/Technical-Guide.md` | documentazione tecnica del realizzato (mantenuta a ogni passo) |
 | `doc/API.md` | riferimento di tutte le API (mantenuto a ogni passo) |
-| `doc/Public-API.md` | documentazione delle API pubbliche per gli integratori esterni (mantenuta a ogni passo) |
-| `doc/Store-API.md` | API aperte al server di punto vendita con la chiave di negozio (mantenuta a ogni passo) |
+| `doc/Public-API.md` | API pubbliche per gli integratori esterni (mantenuta a ogni passo) |
+| `doc/Store-API.md` | API del server di punto vendita con la chiave di negozio (mantenuta a ogni passo) |
 | `doc/Tasks.md` | piano dei task, decisioni (D-nn) e stato dei passi |
 
 **Il progetto legacy è solo un riferimento funzionale.** Si consulta per capire *cosa* faceva il sistema (`doc/Legacy-Analysis.md`), mai per copiarne il *come*:
@@ -31,9 +31,9 @@ Documentazione di progetto da conoscere prima di agire:
 
 ## 1. Sviluppo per Passi
 Il progetto cresce **un passo alla volta**, deciso con l'utente.
-- Lavora solo sul passo corrente. Non anticipare moduli, endpoint, collection o librerie di passi futuri, nemmeno "già che ci sei".
+- Lavora solo sul passo corrente: non anticipare moduli, endpoint, collection o librerie di passi futuri.
 - Un passo è finito solo quando: il codice funziona, la copertura dei test è al 100%, la documentazione del passo è aggiornata e l'utente ha confermato.
-- Se un passo richiede qualcosa di non ancora deciso (es. un'altra collection, un'altra libreria), fermati e chiedi.
+- Se un passo richiede qualcosa di non ancora deciso (collection, libreria…), fermati e chiedi.
 
 ## 2. Rispetto della Documentazione
 Leggi **sempre** la documentazione di riferimento in `doc/` prima di agire su un componente. Nessuna azione deve contraddire la documentazione ufficiale.
@@ -60,11 +60,12 @@ Il progetto è **interamente coperto dai test**. È un vincolo, non un obiettivo
 - **Backoffice:** Vitest con il builder ufficiale di Angular, soglie al **100%** di statement, rami, funzioni e righe in `angular.json` (skill `angular-testing`).
 - Ogni file di codice nasce **insieme** al suo test (TDD dove la logica lo consente). Nessun codice senza test viene considerato completo.
 - Si testano happy path, casi limite e **tutti** i percorsi d'errore, compresi i rifiuti di sicurezza (401, 403, 404 tra tenant, 413, 415, 422, 429).
+- **Libreria Dart (`store-sdk/`):** `package:test` su server HTTP finto, righe al **100%**, `dart analyze` pulito.
 - Integrazione con **MongoDB reale** su database usa-e-getta (skill `node-test-coverage` e `mongodb-integration-tests`).
 - Vietato abbassare le soglie, escludere file dalla coverage o usare commenti di esclusione per "far passare" la suite senza una decisione esplicita dell'utente.
 
 ## 5. Delega Proattiva ai Sottoagenti Specializzati
-**AUTORIZZAZIONE PERMANENTE.** Questo documento autorizza in modo esplicito e permanente l'attivazione autonoma dei sottoagenti. L'agente principale **DEVE** delegare di propria iniziativa, senza chiedere conferma, ogni volta che un task ricade nel dominio di un sottoagente.
+**AUTORIZZAZIONE PERMANENTE** all'attivazione autonoma dei sottoagenti: l'agente principale **DEVE** delegare di propria iniziativa, senza chiedere conferma, ogni volta che un task ricade nel dominio di un sottoagente.
 - L'unica fonte autoritativa dei sottoagenti e delle skill è **`AGENTS.md`**.
 - Il criterio di attivazione è il campo `description` del sottoagente: va tenuto specifico e orientato al dominio.
 - **Scegliere il modello fa parte del brief.** L'agente principale analizza, scrive la specifica e **verifica di persona** il risultato; l'implementazione di un brief preciso va a un modello minore (`sonnet` per codice e test, `haiku` per il lavoro meccanico). Le revisioni di sicurezza su autenticazione, token e isolamento dei tenant non si delegano a modelli minori.
@@ -76,13 +77,13 @@ Se trovi incongruenze, parti incomplete o poco chiare nella documentazione o nel
 
 ## 7. Divieto di Modifica della Documentazione
 **Non modificare mai** i documenti esistenti in `doc/` senza una richiesta esplicita dell'utente dopo un'analisi congiunta.
-**Uniche eccezioni:** i documenti mantenuti a ogni passo — **`doc/Technical-Guide.md`**, **`doc/API.md`**, **`doc/Public-API.md`**, **`doc/Store-API.md`** (§3) e **`doc/Data-Model.md`** — si aggiornano nello stesso passo (skill `docs-sync-checklist`), limitandosi a riflettere ciò che è stato realizzato.
+**Uniche eccezioni:** i documenti mantenuti a ogni passo — **`doc/Technical-Guide.md`**, **`doc/API.md`**, **`doc/Public-API.md`**, **`doc/Store-API.md`** (§3) e **`doc/Data-Model.md`** — si aggiornano nello stesso passo (skill `docs-sync-checklist`), riflettendo solo ciò che è realizzato.
 
 ## 8. Lingua del Codice e Commenti
 Nomi di variabili, funzioni, classi, file, collection e campi in **Inglese**. **JSDoc e commenti nel codice in Inglese.** Documentazione in `doc/` e kit AI in **Italiano**.
 
 ## 9. Gestione degli Errori (No Silent Failures)
-Vietati i `catch {}` vuoti, le promise non attese, gli errori ignorati o convertiti in `null` per "proseguire". Ogni errore si intercetta, si gestisce o si propaga al gestore centrale di Express, che risponde con l'envelope standard **senza** stack trace, messaggi interni o dettagli del database (skill `express-error-handling`).
+Vietati i `catch {}` vuoti, le promise non attese, gli errori ignorati o convertiti in `null`. Ogni errore si intercetta, si gestisce o si propaga al gestore centrale di Express, che risponde con l'envelope standard **senza** stack trace, messaggi interni o dettagli del database (skill `express-error-handling`).
 
 ## 10. Sicurezza by Design e Divieto di Hardcoding
 - Vietato inserire nel codice, nei test, negli script `package.json` o nella documentazione chiavi API, segreti, password, stringhe di connessione o credenziali. La configurazione arriva da variabili d'ambiente validate all'avvio; `.env.example` documenta i nomi, mai i valori reali.
@@ -93,7 +94,8 @@ Vietati i `catch {}` vuoti, le promise non attese, gli errori ignorati o convert
 ## 11. Dipendenze Minime
 Si installano **solo le librerie strettamente necessarie**, sempre nell'**ultima versione stabile**.
 - **Backend**, approvate oggi: `express`, `mongodb`, `body-parser`, `compression`, `multer`; solo in sviluppo `typescript` e i `@types/*` delle librerie approvate (skill `node-typescript`).
-- **Backoffice**: i pacchetti ufficiali Angular e la toolchain generata da `ng new` (CLI, `@angular/build`, TypeScript, Vitest, jsdom, `@vitest/coverage-v8`). Nessuna libreria UI, di stato, di grafici o di utilità senza approvazione.
+- **Backoffice**: i pacchetti ufficiali Angular e la toolchain generata da `ng new` (CLI, `@angular/build`, TypeScript, Vitest, jsdom, `@vitest/coverage-v8`). Nessun'altra libreria senza approvazione.
+- **Libreria Dart**: nessuna dipendenza a runtime; in sviluppo `test`, `coverage`, `lints`.
 - Prima di qualsiasi nuova dipendenza (anche di sviluppo) **chiedi all'utente**, motivando perché le API native di Node (`node:crypto`, `node:test`, `fetch`, `node:util`…) non bastano (skill `dependency-approval`).
 - Versioni esatte nel `package.json` e `package-lock.json` sempre versionato.
 
@@ -107,7 +109,7 @@ Vietate le query non limitate (`find()` totale), i payload senza limite di dimen
 Conventional Commits (`feat:`, `fix:`, `docs:`, `style:`, `refactor:`, `test:`, `chore:`). Lo sviluppo avviene sul branch `development`; non fare commit o push senza richiesta dell'utente.
 
 ## 15. Best Practice Tecnologiche
-Codice idiomatico per **Node.js 24 LTS** in **TypeScript** con sola sintassi cancellabile (niente `enum`, `namespace`, parameter properties; skill `node-typescript`), moduli **ESM**, **Express 5** (gestione nativa degli errori asincroni) e **driver MongoDB ufficiale** nel backend; **Angular 22** con i soli pattern moderni (standalone, signals, zoneless, OnPush di default, Signal Forms, `httpResource`, control flow) nel backoffice, verificati sulla documentazione ufficiale della versione installata. Niente pattern ad-hoc, niente codice morto, niente astrazioni anticipate per bisogni futuri.
+Codice idiomatico per **Node.js 24 LTS** in **TypeScript** con sola sintassi cancellabile (niente `enum`, `namespace`, parameter properties; skill `node-typescript`), moduli **ESM**, **Express 5** (gestione nativa degli errori asincroni) e **driver MongoDB ufficiale** nel backend; **Angular 22** con i soli pattern moderni (standalone, signals, zoneless, OnPush di default, Signal Forms, `httpResource`, control flow) nel backoffice; **Dart** idiomatico (null safety, `lints`) nella libreria del negozio; sempre secondo la documentazione ufficiale della versione installata. Niente pattern ad-hoc, niente codice morto, niente astrazioni anticipate per bisogni futuri.
 
 ## 16. Proposta di Nuovi Agenti o Skill
 Se un'operazione ricorrente o complessa sarebbe gestita meglio da un agente o da una skill che non esiste, **proponilo** all'utente. Ogni aggiunta va registrata in `AGENTS.md` e sincronizzata con `./scripts/sync-agents.sh`.

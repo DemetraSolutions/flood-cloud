@@ -1,0 +1,144 @@
+/// Shared parts of the HTTP layer: response data and error mapping.
+library;
+
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'errors.dart';
+import 'json.dart';
+
+/// A response whose status is a success.
+final class StoreResponse {
+  /// Creates a response.
+  const StoreResponse({
+    required this.statusCode,
+    required this.body,
+    this.requestId,
+  });
+
+  /// HTTP status (2xx).
+  final int statusCode;
+
+  /// Body text (empty for `204`).
+  final String body;
+
+  /// Value of `X-Request-Id`.
+  final String? requestId;
+}
+
+/// Seconds of a `Retry-After` header as a duration; `null` when absent or not
+/// a number of seconds.
+Duration? parseRetryAfter(String? header) {
+  final seconds = int.tryParse(header ?? '');
+  return seconds == null || seconds < 0 ? null : Duration(seconds: seconds);
+}
+
+/// Builds the typed exception for a non-success response.
+///
+/// [bodyText] is the raw body: when it is the standard error envelope its
+/// `code`, `message` and `details` are used, otherwise only the status.
+StoreApiException errorFromResponse({
+  required int statusCode,
+  required String bodyText,
+  String? requestId,
+  Duration? retryAfter,
+}) {
+  String? code;
+  var message = 'HTTP $statusCode';
+  final details = <StoreErrorDetail>[];
+  try {
+    final decoded = jsonDecode(bodyText);
+    if (decoded is Map<String, Object?>) {
+      final error = decoded['error'];
+      if (error is Map<String, Object?>) {
+        code = optString(error, 'code');
+        message = optString(error, 'message') ?? message;
+        details.addAll(
+          jsonList(error, 'details').map(StoreErrorDetail.fromJson),
+        );
+      }
+    }
+  } on FormatException {
+    // Not JSON (a proxy page, for example): the status alone describes it.
+    message = 'HTTP $statusCode (body is not JSON)';
+  }
+  StoreApiException build(
+    StoreApiException Function({
+      required String message,
+      int? statusCode,
+      String? code,
+      String? requestId,
+      List<StoreErrorDetail> details,
+      Duration? retryAfter,
+    })
+    create,
+  ) => create(
+    message: message,
+    statusCode: statusCode,
+    code: code,
+    requestId: requestId,
+    details: details,
+    retryAfter: retryAfter,
+  );
+  return switch (statusCode) {
+    401 => build(StoreUnauthenticatedException.new),
+    403 when code == 'STORE_DISABLED' => build(StoreDisabledException.new),
+    403 => build(StoreForbiddenException.new),
+    404 => build(StoreNotFoundException.new),
+    409 => build(StoreConflictException.new),
+    413 => build(StorePayloadTooLargeException.new),
+    415 => build(StoreUnsupportedMediaTypeException.new),
+    422 => build(StoreValidationException.new),
+    429 => build(StoreRateLimitedException.new),
+    503 => build(StoreServiceUnavailableException.new),
+    >= 500 => build(StoreServerException.new),
+    _ => build(StoreUnexpectedResponseException.new),
+  };
+}
+
+/// Largest response body accepted (decoded bytes as they arrive: compression
+/// is never negotiated).
+const maxResponseBytes = 8 * 1024 * 1024;
+
+/// Largest part of an error body that is read.
+const maxErrorBodyBytes = 64 * 1024;
+
+/// Reads status, headers and body of [response] and returns it when the
+/// status is a success; throws the typed exception otherwise.
+///
+/// A success body over [maxResponseBytes] aborts the connection and throws
+/// [StoreUnexpectedResponseException]. An error body is read up to
+/// [maxErrorBodyBytes] and the rest is dropped.
+Future<StoreResponse> readResponse(HttpClientResponse response) async {
+  final status = response.statusCode;
+  final success = status >= 200 && status < 300;
+  final limit = success ? maxResponseBytes : maxErrorBodyBytes;
+  final bytes = BytesBuilder(copy: false);
+  var exceeded = false;
+  await for (final chunk in response) {
+    bytes.add(chunk);
+    if (bytes.length > limit) {
+      exceeded = true;
+      break; // cancels the subscription: the connection is dropped
+    }
+  }
+  final requestId = response.headers.value('x-request-id');
+  if (success && exceeded) {
+    throw StoreUnexpectedResponseException(
+      message: 'The response is larger than $maxResponseBytes bytes',
+      statusCode: status,
+      requestId: requestId,
+    );
+  }
+  final body = utf8.decode(bytes.takeBytes(), allowMalformed: !success);
+  if (success) {
+    return StoreResponse(statusCode: status, body: body, requestId: requestId);
+  }
+  throw errorFromResponse(
+    statusCode: status,
+    bodyText: body,
+    requestId: requestId,
+    retryAfter: parseRetryAfter(response.headers.value('retry-after')),
+  );
+}

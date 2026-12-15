@@ -101,6 +101,11 @@ Interfaccia del backoffice.
 Test del backoffice al 100%.
 - Vitest con `@angular/build:unit-test`, TestBed zoneless, `HttpTestingController`, guard e interceptor funzionali, accessibilità.
 
+### 12. Dart SDK Expert (`dart_sdk_expert`)
+Libreria Dart del server di punto vendita (`store-sdk/`, D-40).
+- Client delle API `/v1/store-context` con `dart:io`, errori tipizzati, eventi e stream con le dieci regole, modelli tipizzati.
+- Test con `package:test` su server HTTP finto, righe al 100%, `dart analyze` pulito.
+
 ## Skill disponibili
 
 Guide operative attivate automaticamente in base alla `description`, in `.agents/skills/<nome>/SKILL.md`.

@@ -1209,6 +1209,7 @@ Proprietà possibili: `new` (collection del nuovo backend), `legacy-read`, `lega
 | 2026-12-09 | Prenotazioni dei tavoli (PT3 e PT4, backoffice; `doc/Tasks.md` §9-undeviginti) | `features/table-reservations/`: rotte lazy `groups/:groupId/table-reservations` e dettaglio con `tableReservations:read` e feature `rooms`, voce di menu dopo "Stato tavoli", elenco con filtri (giorni, azienda, punto vendita, stato), ordine e cursore nell'URL, riepilogo, dettaglio in sola lettura; voce di ricerca, info rapida "?" e capitolo `prenotazioni-tavoli` del manuale |
 | 2026-12-14 | Ordini delle API pubbliche (OP3, backend; `doc/Tasks.md` §9-duovicies) | `modules/public-orders/`: ordini di consegna, asporto e al tavolo con `orders:read` e `orders:write`, evento al negozio nella stessa transazione; lato negozio `PUT …/integration-orders/{orderId}/status`. Dettagli in §11.54-quindecies |
 | 2026-12-14 | Prenotazioni delle API pubbliche (OP4, backend; `doc/Tasks.md` §9-duovicies) | `modules/public-reservations/`: creazione, modifica, annullo e lettura con `tableReservations:read` e `tableReservations:write`; lato negozio `cloudId` e `version`. Dettagli in §11.54-sexdecies |
+| 2026-12-15 | Libreria Dart del negozio e prova di consegna (SD1 e OP6; `doc/Tasks.md` §9-tervicies, D-40) | `store-sdk/` (`flood_store_sdk` 0.1.0) e `backend/test/e2e/store-sdk-delivery.ts` (`npm run test:store-e2e`). Dettagli in §11.54-octodecies |
 | 2026-12-14 | Ordini e prenotazioni pubbliche nel backoffice (OP5; `doc/Tasks.md` §9-duovicies) | permessi `orders:*` e `tableReservations:*` nelle chiavi API; origine, stato, consegna e ritardo nelle due pagine; `channel` nello stato della chiave di negozio; ricerca, manuale e info rapide. Dettagli in §11.54-septdecies |
 
 ## 11. Backoffice
@@ -2408,6 +2409,24 @@ Estende le viste in sola lettura di §11.54-undecies, §11.54-duodecies e §11.5
 - **Limite noto.** I filtri `origin` e `publicStatus` su tutto il gruppo, senza punto vendita né date, non hanno un indice dedicato (come `status` e `provider`): la lettura è limitata da `maxTimeMS`. Un indice parziale si valuta con le misure di OP7.
 - **Ricerca e guida (`GEMINI.md` §17).** Sinonimi e ricerche campione, quattro capitoli del manuale e info rapide aggiornati.
 - **Test.** `integration-orders.test.ts`, `table-reservations.test.ts` e `store-keys-management.test.ts` su MongoDB reale (tipi, consegna, ritardo, totali, filtri nei perimetri, nessun campo interno in risposta); spec del backoffice accanto ai file.
+
+### 11.54-octodecies Libreria Dart del negozio e prova di consegna (passi SD1 e OP6)
+
+**Libreria (`store-sdk/`, D-40).** Pacchetto `flood_store_sdk`, documentato nel suo `README.md`; contratto in `doc/Store-API.md`.
+- **Struttura.** `lib/flood_store_sdk.dart` esporta l'API pubblica; in `lib/src/`: `client.dart` (`StoreClient`: attivazione statica, contesto, eventi, ordini, prenotazioni), `errors.dart` (`StoreApiException` sigillata, un tipo per stato), `events_stream.dart` (SSE con silenzio massimo di 45 s), `consumer.dart` (`StoreEventConsumer` e l'interfaccia `StoreEventSink` che l'applicazione implementa), `models.dart`, `orders.dart`, `reservations.dart`, `transport.dart`, `scheduler.dart` (tempo e casualità iniettabili). `lib/src/reference/` contiene la logica dell'esempio, non esportata.
+- **Sicurezza.** La chiave arriva da un fornitore a ogni richiesta, è controllata nel formato `fc_sk_` + 43 caratteri prima dell'uso (altrimenti `StoreInvalidKeyException`, fatale) e non compare mai in log, eccezioni o `toString`. Solo `http` verso loopback; nessun redirect seguito; URL base senza credenziali né query. Corpi di risposta al più 8 MiB (64 KiB per gli errori), righe ed eventi SSE al più 64 KiB, nessuna decompressione automatica. Attese chieste dal cloud ristrette a 1 s – 15 min con una parte casuale. Identificativi validati prima di ogni chiamata.
+- **Regole.** La libreria applica le regole 1 e 5–10 e il riallineamento; la 2, la 3 e la 4 restano all'applicazione, che conosce il proprio database (tabella nel `README.md`).
+- **Test.** `dart run tool/coverage.dart` (174 test): `package:test` contro un `HttpServer` finto su porta effimera, righe di `lib/` al 100%, file non caricati da nessun test contati come scoperti; `dart analyze --fatal-infos` e `dart format` puliti.
+
+**Prova di consegna (OP6).** `backend/test/e2e/store-sdk-delivery.ts`, lanciata a mano con `npm run test:store-e2e` (fuori da `npm test` e dalla CI: richiede Dart e alcuni minuti).
+- Database usa e getta; punto vendita pronto per l'asporto, chiave API pubblica e chiave di negozio dallo scambio reale.
+- `PODS` (3) processi `node src/server.ts` reali dietro un bilanciatore HTTP di prova, che inoltra lo stream senza buffer.
+- Il consumatore è l'esempio della libreria (`dart run example/consumer.dart`).
+- Durante l'invio di `ORDERS` (1 000) ordini, un pod a caso viene ucciso con `SIGKILL` ogni 3–8 s e riavviato. Ogni ordine si ripete con la stessa `Idempotency-Key` finché non riceve risposta.
+- Passa solo se le stampe sono esattamente una per ordine, il cursore del negozio e la posizione confermata nel cloud sono uguali all'ultimo evento e non manca nulla.
+- I limiti per chiave e per punto vendita sono alzati solo nei processi della prova.
+- Esiti del 2026-12-15: 1 000/1 000 con 47 pod uccisi (prima versione dell'esempio) 1 000/1 000 con 11 pod uccisi (versione completa) e 1 000/1 000 con 13 pod uccisi dopo le correzioni di sicurezza; nessuna stampa persa o doppia.
+- **Comportamento osservato.** Se un pod muore durante una creazione, la chiave di idempotenza resta "in elaborazione" fino a 5 minuti (`IDEMPOTENCY_IN_PROGRESS_MS`): le ripetizioni ricevono `409` senza `details`, ora documentato in `doc/Public-API.md`. Un doppione resta impossibile per l'indice univoco su chiave, punto vendita e `reference`.
 
 ### 11.55 Ricerca globale: motore (passo RG1, backoffice)
 Motore della ricerca delle funzioni (pagine, schede, azioni) della casella unica del backoffice (`doc/Tasks.md` §9-quattuordecies). Codice TypeScript puro in `core/search/`, senza dipendenze e senza Angular. L'indice delle voci reali (RG2) e la casella (RG3) sono passi successivi.

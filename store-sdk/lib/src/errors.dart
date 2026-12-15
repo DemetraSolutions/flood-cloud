@@ -1,0 +1,287 @@
+/// Typed errors of the Flood Cloud store API (`doc/Store-API.md` §1 and §5).
+library;
+
+/// One entry of the `details` array of an error response (`422` and `409`).
+///
+/// The cloud names the field and the kind of problem, never the value.
+final class StoreErrorDetail {
+  /// Creates a detail.
+  const StoreErrorDetail({this.field, this.issue});
+
+  /// Reads a detail from the decoded JSON of an error response; a value of an
+  /// unexpected type is `null`.
+  factory StoreErrorDetail.fromJson(Map<String, Object?> json) {
+    final field = json['field'];
+    final issue = json['issue'];
+    return StoreErrorDetail(
+      field: field is String ? field : null,
+      issue: issue is String ? issue : null,
+    );
+  }
+
+  /// Name of the offending field or parameter.
+  final String? field;
+
+  /// Kind of problem, for example `required`, `unknown` or `eventsExpired`.
+  final String? issue;
+
+  @override
+  String toString() => 'StoreErrorDetail($field: $issue)';
+}
+
+/// Base of every error raised by the library.
+///
+/// Decide on the subtype (or on [code] and [statusCode]), never on
+/// [message]. The API key never appears in an exception.
+sealed class StoreApiException implements Exception {
+  /// Creates an exception.
+  const StoreApiException({
+    required this.message,
+    this.statusCode,
+    this.code,
+    this.requestId,
+    this.details = const [],
+    this.retryAfter,
+  });
+
+  /// Human readable text, for logs only.
+  final String message;
+
+  /// HTTP status; `null` when no response arrived.
+  final int? statusCode;
+
+  /// Error `code` of the envelope (for example `STORE_DISABLED`).
+  final String? code;
+
+  /// Value of `X-Request-Id`: write it in the logs and quote it in reports.
+  final String? requestId;
+
+  /// Per field details of the envelope.
+  final List<StoreErrorDetail> details;
+
+  /// Wait requested with `Retry-After`, when the response had one.
+  final Duration? retryAfter;
+
+  /// Whether [details] has an entry for [field] with [issue].
+  bool hasDetail(String field, String issue) =>
+      details.any((d) => d.field == field && d.issue == issue);
+
+  @override
+  String toString() =>
+      '$runtimeType(status: $statusCode, code: $code, requestId: $requestId, '
+      'message: $message)';
+}
+
+/// `401`: key missing, unknown or revoked (or, on activation, an invalid
+/// code). The key is lost: a new activation is needed.
+final class StoreUnauthenticatedException extends StoreApiException {
+  /// Creates the exception.
+  const StoreUnauthenticatedException({
+    required super.message,
+    super.statusCode,
+    super.code,
+    super.requestId,
+    super.details,
+    super.retryAfter,
+  });
+}
+
+/// `403 STORE_DISABLED`: the key is valid but the store is not operational.
+/// Keep the key and retry later.
+final class StoreDisabledException extends StoreApiException {
+  /// Creates the exception.
+  const StoreDisabledException({
+    required super.message,
+    super.statusCode,
+    super.code,
+    super.requestId,
+    super.details,
+    super.retryAfter,
+  });
+}
+
+/// Any other `403` (`FORBIDDEN`, `OPERATOR_NOT_ALLOWED`, `FEATURE_DISABLED`).
+final class StoreForbiddenException extends StoreApiException {
+  /// Creates the exception.
+  const StoreForbiddenException({
+    required super.message,
+    super.statusCode,
+    super.code,
+    super.requestId,
+    super.details,
+    super.retryAfter,
+  });
+}
+
+/// `404`: the resource does not exist or is not of this store.
+final class StoreNotFoundException extends StoreApiException {
+  /// Creates the exception.
+  const StoreNotFoundException({
+    required super.message,
+    super.statusCode,
+    super.code,
+    super.requestId,
+    super.details,
+    super.retryAfter,
+  });
+}
+
+/// `409`: conflict; [details] says which (for example `after` /
+/// `eventsExpired`, `version` / `stale`, `status` / `canceled`).
+final class StoreConflictException extends StoreApiException {
+  /// Creates the exception.
+  const StoreConflictException({
+    required super.message,
+    super.statusCode,
+    super.code,
+    super.requestId,
+    super.details,
+    super.retryAfter,
+  });
+
+  /// Whether this is the `eventsExpired` conflict of the events read: the
+  /// cursor cannot continue and a full realignment is needed.
+  bool get isEventsExpired => hasDetail('after', 'eventsExpired');
+}
+
+/// `413`: request body over the limit.
+final class StorePayloadTooLargeException extends StoreApiException {
+  /// Creates the exception.
+  const StorePayloadTooLargeException({
+    required super.message,
+    super.statusCode,
+    super.code,
+    super.requestId,
+    super.details,
+    super.retryAfter,
+  });
+}
+
+/// `415`: content type not JSON, or compressed body.
+final class StoreUnsupportedMediaTypeException extends StoreApiException {
+  /// Creates the exception.
+  const StoreUnsupportedMediaTypeException({
+    required super.message,
+    super.statusCode,
+    super.code,
+    super.requestId,
+    super.details,
+    super.retryAfter,
+  });
+}
+
+/// `422`: invalid parameter, identifier or body; [details] names the fields.
+final class StoreValidationException extends StoreApiException {
+  /// Creates the exception.
+  const StoreValidationException({
+    required super.message,
+    super.statusCode,
+    super.code,
+    super.requestId,
+    super.details,
+    super.retryAfter,
+  });
+}
+
+/// `429`: too many requests; wait [retryAfter] and send the same call again.
+final class StoreRateLimitedException extends StoreApiException {
+  /// Creates the exception.
+  const StoreRateLimitedException({
+    required super.message,
+    super.statusCode,
+    super.code,
+    super.requestId,
+    super.details,
+    super.retryAfter,
+  });
+}
+
+/// `503`: service unavailable; retry after [retryAfter] or with a growing
+/// wait. Nothing was saved.
+final class StoreServiceUnavailableException extends StoreApiException {
+  /// Creates the exception.
+  const StoreServiceUnavailableException({
+    required super.message,
+    super.statusCode,
+    super.code,
+    super.requestId,
+    super.details,
+    super.retryAfter,
+  });
+}
+
+/// Any other `5xx`: error of the cloud; retry with a growing wait and quote
+/// [requestId].
+final class StoreServerException extends StoreApiException {
+  /// Creates the exception.
+  const StoreServerException({
+    required super.message,
+    super.statusCode,
+    super.code,
+    super.requestId,
+    super.details,
+    super.retryAfter,
+  });
+}
+
+/// The call did not complete: no connection, connection lost, timeout, or a
+/// stream silent for too long. [cause] is the original error.
+final class StoreNetworkException extends StoreApiException {
+  /// Creates the exception.
+  const StoreNetworkException({
+    required super.message,
+    this.isTimeout = false,
+    this.cause,
+  });
+
+  /// Whether the call ended because a time limit expired.
+  final bool isTimeout;
+
+  /// The original error, when there is one.
+  final Object? cause;
+}
+
+/// A response that the library cannot interpret: a status it does not map
+/// (`400`, `405`, `412`, redirects...) or a body that is not what the
+/// contract describes.
+final class StoreUnexpectedResponseException extends StoreApiException {
+  /// Creates the exception.
+  const StoreUnexpectedResponseException({
+    required super.message,
+    super.statusCode,
+    super.code,
+    super.requestId,
+    super.details,
+    super.retryAfter,
+  });
+}
+
+/// The key given by the key provider does not have the format of a store key
+/// (`fc_sk_` followed by 43 base64url characters). Typical causes: a trailing
+/// newline read from a file, or a damaged keystore entry. The value is never
+/// shown, in this exception or anywhere else. The key cannot work: treat it as
+/// lost (like `401`) and activate again.
+final class StoreInvalidKeyException extends StoreApiException {
+  /// Creates the exception.
+  const StoreInvalidKeyException()
+    : super(message: 'The store key has an invalid format');
+}
+
+/// An event of a page of `listEvents` does not have the documented shape.
+///
+/// The consumer does **not** skip it: the cursor cannot advance past an event
+/// it cannot read, so the reading is reported and repeated. The application
+/// must alert somebody (`onError`, `state.lastError`) and quote [requestId]
+/// and [seq] to the cloud team.
+final class StoreMalformedEventException extends StoreApiException {
+  /// Creates the exception; [seq] is the number of the event, when readable.
+  const StoreMalformedEventException({
+    required super.message,
+    this.seq,
+    super.statusCode,
+    super.requestId,
+  });
+
+  /// `seq` of the malformed event, `null` if it could not even be read.
+  final int? seq;
+}
