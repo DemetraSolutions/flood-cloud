@@ -81,10 +81,35 @@ Json? optJson(Json json, String key) {
 List<Json> jsonList(Json json, String key) {
   final value = json[key];
   if (value is! List<Object?>) return const [];
-  return [
+  return List.unmodifiable([
     for (final item in value)
       if (item is Map<String, Object?>) item,
-  ];
+  ]);
+}
+
+/// Texts of the list at [key]; anything else is skipped.
+List<String> stringList(Json json, String key) {
+  final value = json[key];
+  if (value is! List<Object?>) return const [];
+  return List.unmodifiable([
+    for (final item in value)
+      if (item is String) item,
+  ]);
+}
+
+/// A deep, unmodifiable copy of a decoded JSON value: every map and list at
+/// any depth cannot be changed, so a model and its `raw` map can be shared
+/// without one reader altering what another sees.
+Object? deepFreeze(Object? value) {
+  if (value is Map<String, Object?>) {
+    return Map<String, Object?>.unmodifiable({
+      for (final entry in value.entries) entry.key: deepFreeze(entry.value),
+    });
+  }
+  if (value is List<Object?>) {
+    return List<Object?>.unmodifiable(value.map(deepFreeze));
+  }
+  return value;
 }
 
 /// Copy of [map] without the entries whose value is `null`.

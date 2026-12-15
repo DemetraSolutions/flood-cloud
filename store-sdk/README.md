@@ -5,7 +5,7 @@ Libreria Dart con cui il **server di punto vendita** parla con Flood Cloud: clie
 Il **contratto** è [`doc/Store-API.md`](../doc/Store-API.md): la libreria lo implementa e non aggiunge comportamenti. In caso di dubbio fa fede quel documento.
 
 - Solo `dart:io`, `dart:convert`, `dart:async`, `dart:math` a runtime: nessuna dipendenza.
-- Aree coperte da questa versione (0.1.0): attivazione e contesto (§4.1, §4.2), eventi (§4.18), ordini delle integrazioni (§4.16), prenotazioni dei tavoli (§4.17). Le altre aree del §4 arrivano nei passi successivi.
+- Aree coperte da questa versione (0.2.0): attivazione e contesto (§4.1, §4.2), configurazione (§4.3-§4.8), eventi (§4.18), ordini delle integrazioni (§4.16), prenotazioni dei tavoli (§4.17). Le altre aree del §4 arrivano nei passi successivi.
 
 ## Installazione
 
@@ -17,7 +17,7 @@ dependencies:
     git:
       url: https://github.com/DemetraSolutions/flood-cloud.git
       path: store-sdk
-      ref: store-sdk-v0.1.0
+      ref: store-sdk-v0.2.0
 ```
 
 Si importa `package:flood_store_sdk/flood_store_sdk.dart`.
@@ -54,7 +54,7 @@ final context = await client.context(); // verifica la chiave; companyId può ca
 - Solo HTTPS (con verifica del certificato); `http` è accettato solo per `localhost`/loopback. Un URL base con utente/password, query o frammento è rifiutato (`ArgumentError`).
 - La chiave restituita da `keyProvider` è controllata prima dell'uso (`fc_sk_` + 43 caratteri `A-Za-z0-9_-`): un valore diverso (per esempio con un `\n` finale letto da un file) solleva `StoreInvalidKeyException`, **senza** il valore nel messaggio. È una chiave inutilizzabile: il consumatore la tratta come fatale, come un `401` (`state.fatal`).
 - Gli identificatori di ordini (`orderId`) e prenotazioni (`timestampId`) sono controllati prima di ogni chiamata (1-64 caratteri `A-Za-z0-9_.:-`, non fatti solo di punti): altrimenti `ArgumentError` e nessuna richiesta.
-- Le risposte sono limitate a 8 MiB (corpi di errore 64 KiB), non si negozia alcuna compressione (`Accept-Encoding: identity`) e una riga o un evento dello stream oltre 64 KiB fa fallire lo stream con `StoreUnexpectedResponseException`.
+- Le risposte sono limitate a 8 MiB (corpi di errore 64 KiB); il limite dei corpi di successo si alza con `StoreClient(maxBodyBytes: ...)` (da 1 KiB a 64 MiB): la risposta del gruppo (§4.3) contiene tutti i cataloghi e il cloud limita il documento del gruppo a 8 MiB *in BSON*, quindi il testo JSON può superarlo, non si negozia alcuna compressione (`Accept-Encoding: identity`) e una riga o un evento dello stream oltre 64 KiB fa fallire lo stream con `StoreUnexpectedResponseException`.
 - Ogni chiamata ha un timeout (`timeout`, 30 s) e **nessun ritentativo automatico**: decide l'applicazione.
 - `httpClientFactory` permette di fornire un `HttpClient` proprio (proxy, certificati).
 - `close()` chiude le connessioni.
@@ -136,6 +136,50 @@ Scrivere nei log `statusCode`, `code` e `requestId`, mai il corpo di una rispost
 ## Ordini e prenotazioni
 
 `listIntegrationOrders`/`integrationOrders` (tutte le pagine), `getIntegrationOrder`, `putIntegrationOrder`, `markIntegrationOrderReceived`, `updateIntegrationOrderStatus`, `deleteIntegrationOrder`; `listTableReservations`/`tableReservations`, `putTableReservation`, `deleteTableReservation`. I modelli tengono anche la mappa originale (`raw`) per i campi non nominati. Per gli ordini delle API pubbliche si usano `lines` (centesimi) e `updateIntegrationOrderStatus`; per le prenotazioni pubbliche `cloudId` al primo salvataggio e `version` in ogni `PUT`.
+
+## Configurazione
+
+Le sei letture del §4.3-§4.8: gruppo, azienda, punto vendita, paesi e utenti. Ognuna accetta `ifNoneMatch` e risponde con un `StoreConditional<T>`: `StoreModified(value, etag)` oppure `StoreNotModified` (`304`).
+
+| Chiamata | Risultato | Contratto |
+|---|---|---|
+| `group({ifNoneMatch})` | `StoreConditional<StoreGroupConfig>` | §4.3 |
+| `company({ifNoneMatch})` | `StoreConditional<StoreCompanyConfig>` | §4.4 |
+| `place({ifNoneMatch})` | `StoreConditional<StorePlaceConfig>` | §4.5 |
+| `countries({ifNoneMatch})` | `StoreConditional<List<StoreCountry>>` (una sola risposta) | §4.6 |
+| `listUsers({limit, cursor, ifNoneMatch})` | `StoreConditional<StorePage<StoreUser>>` (`limit` 1-200, altrimenti `ArgumentError`) | §4.7 |
+| `users({limit})` | `Stream<StoreUser>` su tutte le pagine, lette a richiesta (senza `ETag`) | §4.7 |
+
+### Rileggere con l'ETag (§4.8)
+
+```dart
+String? tag; // ultimo ETag salvato (opaco)
+final result = await client.place(ifNoneMatch: tag);
+switch (result) {
+  case StoreModified(:final value, :final etag):
+    await applyPlace(value); // salvare il documento, poi...
+    tag = etag;              // ...ricordare la versione
+  case StoreNotModified():
+    break;                   // nulla è cambiato
+}
+```
+
+- Si rilegge **all'avvio**, **periodicamente** (per esempio ogni minuto o più, con `ifNoneMatch`: un `304` non porta corpo) e **dopo ogni `403 STORE_DISABLED` risolto** (`StoreDisabledException` che smette di arrivare). Senza `ifNoneMatch` la risposta è sempre completa.
+- Il tag è passato com'è (anche `W/"..."`) e non va interpretato. `etag` è `null` se la risposta non ne ha. Un `304` senza che si sia mandato `ifNoneMatch` solleva `StoreUnexpectedResponseException`; un tag che non ha la forma `"..."` o `W/"..."` (vuoto, con spazi o virgolette interne, con controlli, oltre 255 caratteri) solleva `ArgumentError` prima della chiamata. Un `ETag` ricevuto non valido, ripetuto o multiplo non è un errore: `etag` è `null` e la lettura successiva sarà completa, così il ciclo qui sopra non solleva mai `ArgumentError`.
+- Il tag degli **utenti** vale per **una pagina**: per sapere se qualcosa è cambiato va ricontrollata ogni pagina (`listUsers` con il proprio `cursor` e tag). `users()` legge sempre tutto.
+- Tutte le letture contano nel limite di **600 richieste al minuto** per chiave, anche quando rifiutate: con `429` aspettare `retryAfter` (`StoreRateLimitedException`). Con un sondaggio al minuto di sei chiamate si resta molto sotto.
+- **Dati di sola lettura:** ogni mappa e lista letta da una risposta (campi `Json`, liste, `raw`, a ogni profondità) è non modificabile: un tentativo di modifica solleva `UnsupportedError`. Per cambiarla se ne fa una copia. Vale anche per i modelli di ordini, prenotazioni ed eventi; un modello costruito a mano da una tua mappa tiene la tua mappa.
+- **Flussi paginati** (`users`, `integrationOrders`, `tableReservations`): se il cloud risponde con `next` uguale al cursore appena usato il flusso termina con `StoreUnexpectedResponseException` invece di ripetersi all'infinito.
+- I modelli tipizzano solo i campi stabili di primo livello (`id`, nomi, stato, date, `features`, `languages`, `integrations`, `address`, `license`, `openingHours`, `devices`, `dealerSettings`, per gli utenti `username`, `role`, `status`, `pin`, `placeIds`, `companyIds`, `pos`...); tutto il resto (cataloghi come `taxes` o `promotions`, permessi) è in `raw`, la mappa originale. Campi sconosciuti non fanno fallire la lettura e un campo opzionale mancante è `null` (liste e mappe vuote). `StoreUserRole` (`e`, `pa`, `ca`, `sa` o `unknown(value)`) e `StoreUserStatus` (`active`, `disabled` o `unknown(value)`) non sono `enum` perché il cloud può aggiungere valori: un ruolo sconosciuto non va fatto entrare, un utente `disabled` nemmeno.
+
+### Credenziali (§2)
+
+Gruppo (`integrations.*.apiKey`, `legacyApiKey`), punto vendita (`integrations`, `devices[].automaticCashPassword`) e utenti (`pin`) arrivano **in chiaro**. La libreria non li scrive mai in `toString` (mostrano solo identificatori, nomi e conteggi), né nei messaggi d'errore (un documento malformato non viene citato); non li salva. Restano all'applicazione:
+
+- conservarli **cifrati** a riposo, mai in log, crash report o strumenti di monitoraggio; non scrivere nei log nemmeno `raw`, i corpi delle risposte e gli `ETag`;
+- ai dispositivi del negozio dare solo la credenziale che serve a quel dispositivo, mai la risposta intera e **mai `legacyApiKey`** (vale per tutto il gruppo);
+- su `StoreUnauthenticatedException` (`401`) cancellare insieme alla chiave di negozio anche le credenziali conservate;
+- se il server è compromesso, avvisare subito: revocare la chiave non invalida le credenziali già scaricate.
 
 ## Sviluppo
 

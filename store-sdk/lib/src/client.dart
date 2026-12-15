@@ -5,6 +5,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'configuration.dart';
 import 'errors.dart';
 import 'events_stream.dart';
 import 'json.dart';
@@ -25,13 +26,15 @@ typedef StoreKeyProvider = Future<String> Function();
 typedef HttpClientFactory = HttpClient Function();
 
 /// Version of the library, sent in `User-Agent`.
-const storeSdkVersion = '0.1.0';
+const storeSdkVersion = '0.2.0';
 
 /// Client of the `/v1` calls that the point-of-sale server makes with its
 /// store key.
 ///
 /// - Every call has a time limit ([timeout]); there are **no automatic
 ///   retries**: the caller (or `StoreEventConsumer`) decides.
+/// - A successful body larger than `maxBodyBytes` (8 MiB by default, 64 MiB at
+///   most) is refused with [StoreUnexpectedResponseException].
 /// - Errors are [StoreApiException]s; the key is never in their text.
 /// - Call [close] when done.
 final class StoreClient {
@@ -47,6 +50,7 @@ final class StoreClient {
     HttpClientFactory? httpClientFactory,
     Duration timeout = const Duration(seconds: 30),
     Duration streamIdleTimeout = const Duration(seconds: 45),
+    int maxBodyBytes = maxResponseBytes,
     StoreScheduler scheduler = const SystemStoreScheduler(),
   }) : this._(
          baseUri: baseUri,
@@ -54,6 +58,7 @@ final class StoreClient {
          httpClientFactory: httpClientFactory,
          timeout: timeout,
          streamIdleTimeout: streamIdleTimeout,
+         maxBodyBytes: maxBodyBytes,
          scheduler: scheduler,
        );
 
@@ -63,8 +68,10 @@ final class StoreClient {
     required HttpClientFactory? httpClientFactory,
     required this._timeout,
     required Duration streamIdleTimeout,
+    required int maxBodyBytes,
     required this._scheduler,
   }) : _baseUri = _checkBase(baseUri),
+       _maxBodyBytes = _checkMaxBody(maxBodyBytes),
        _factory = httpClientFactory ?? HttpClient.new,
        _idleTimeout = streamIdleTimeout;
 
@@ -92,6 +99,7 @@ final class StoreClient {
       httpClientFactory: httpClientFactory,
       timeout: timeout,
       streamIdleTimeout: const Duration(seconds: 45),
+      maxBodyBytes: maxResponseBytes,
       scheduler: const SystemStoreScheduler(),
     );
     try {
@@ -112,8 +120,20 @@ final class StoreClient {
   final HttpClientFactory _factory;
   final Duration _timeout;
   final Duration _idleTimeout;
+  final int _maxBodyBytes;
   final StoreScheduler _scheduler;
   HttpClient? _http;
+
+  static int _checkMaxBody(int bytes) {
+    if (bytes < 1024 || bytes > maxResponseBytesLimit) {
+      throw ArgumentError.value(
+        bytes,
+        'maxBodyBytes',
+        'must be between 1024 and $maxResponseBytesLimit',
+      );
+    }
+    return bytes;
+  }
 
   static Uri _checkBase(Uri base) {
     final loopback =
@@ -146,6 +166,7 @@ final class StoreClient {
   }
 
   static final RegExp _keyFormat = RegExp(r'^fc_sk_[A-Za-z0-9_-]{43}$');
+
   static final RegExp _orderIdFormat = RegExp(
     r'^(?!\.+$)[A-Za-z0-9_.:-]{1,64}$',
   );
@@ -454,6 +475,112 @@ final class StoreClient {
     );
   }
 
+  // ---------------------------------------------------------- configuration
+
+  /// Configuration of the group of the store (§4.3), credentials in clear.
+  ///
+  /// Pass the `etag` of the last [StoreModified] as [ifNoneMatch]: a `304`
+  /// gives [StoreNotModified]. Never log the result or the tag (§2).
+  Future<StoreConditional<StoreGroupConfig>> group({String? ifNoneMatch}) =>
+      _conditional(
+        ['store-context', 'group'],
+        ifNoneMatch,
+        (response) => _data(response, StoreGroupConfig.fromJson),
+      );
+
+  /// Configuration of the current company of the store (§4.4). See [group] for [ifNoneMatch].
+  Future<StoreConditional<StoreCompanyConfig>> company({String? ifNoneMatch}) =>
+      _conditional(
+        ['store-context', 'company'],
+        ifNoneMatch,
+        (response) => _data(response, StoreCompanyConfig.fromJson),
+      );
+
+  /// Configuration of the store itself (§4.5), with the credentials of
+  /// integrations and devices in clear. See [group] for [ifNoneMatch].
+  Future<StoreConditional<StorePlaceConfig>> place({String? ifNoneMatch}) =>
+      _conditional(
+        ['store-context', 'place'],
+        ifNoneMatch,
+        (response) => _data(response, StorePlaceConfig.fromJson),
+      );
+
+  /// Countries with their areas, the same for the whole platform (§4.6).
+  /// Everything arrives in one response. See [group] for [ifNoneMatch].
+  Future<StoreConditional<List<StoreCountry>>> countries({
+    String? ifNoneMatch,
+  }) => _conditional(
+    ['store-context', 'countries'],
+    ifNoneMatch,
+    (response) => _page(response, StoreCountry.fromJson).items,
+  );
+
+  /// One page of the users of the store, with their PIN in clear (§4.7).
+  ///
+  /// [limit] is 1 to 200 (`ArgumentError` otherwise); [cursor] is the `next`
+  /// of the previous page, passed as it is. The tag belongs to **one page**:
+  /// to know if something changed every page must be checked again. See
+  /// [group] for [ifNoneMatch].
+  Future<StoreConditional<StorePage<StoreUser>>> listUsers({
+    int? limit,
+    String? cursor,
+    String? ifNoneMatch,
+  }) async => _conditional(
+    ['store-context', 'users'],
+    ifNoneMatch,
+    (response) => _page(response, StoreUser.fromJson),
+    query: _usersQuery(limit, cursor),
+  );
+
+  /// Every user of the store, page after page (see [listUsers]). Pages are
+  /// read on demand; a [limit] outside 1 to 200 throws `ArgumentError` at
+  /// once.
+  Stream<StoreUser> users({int? limit}) {
+    final query = _usersQuery(limit, null);
+    return _allPages(
+      (cursor) async => _page(
+        await _get(
+          ['store-context', 'users'],
+          query: {...query, 'cursor': ?cursor},
+        ),
+        StoreUser.fromJson,
+      ),
+    );
+  }
+
+  static Map<String, String> _usersQuery(int? limit, String? cursor) {
+    if (limit != null && (limit < 1 || limit > 200)) {
+      throw ArgumentError.value(limit, 'limit', 'must be between 1 and 200');
+    }
+    return {'limit': ?limit?.toString(), 'cursor': ?cursor};
+  }
+
+  /// A read that can be answered `304` when [ifNoneMatch] is sent as it is.
+  Future<StoreConditional<T>> _conditional<T>(
+    List<String> segments,
+    String? ifNoneMatch,
+    T Function(StoreResponse response) build, {
+    Map<String, String>? query,
+  }) async {
+    if (ifNoneMatch != null && !entityTagFormat.hasMatch(ifNoneMatch)) {
+      throw ArgumentError.value(
+        'ifNoneMatch',
+        'ifNoneMatch',
+        'is not a valid entity tag',
+      );
+    }
+    final response = await _send(
+      'GET',
+      _url(segments, query: query),
+      headers: {'if-none-match': ?ifNoneMatch},
+      allowNotModified: ifNoneMatch != null,
+    );
+    if (response.statusCode == HttpStatus.notModified) {
+      return StoreNotModified<T>();
+    }
+    return StoreModified<T>(build(response), response.etag);
+  }
+
   // --------------------------------------------------------------- lifecycle
 
   /// Closes the connections of the client. Streams already opened are closed
@@ -490,6 +617,8 @@ final class StoreClient {
     Uri url, {
     Json? body,
     bool authenticated = true,
+    Map<String, String>? headers,
+    bool allowNotModified = false,
   }) async {
     final key = authenticated ? await _key() : null;
     final client = _http ??= _newHttpClient();
@@ -502,6 +631,7 @@ final class StoreClient {
         open.headers
           ..set(HttpHeaders.acceptHeader, 'application/json')
           ..set(HttpHeaders.acceptEncodingHeader, 'identity');
+        headers?.forEach(open.headers.set);
         if (key != null) {
           open.headers.set(HttpHeaders.authorizationHeader, 'Bearer $key');
         }
@@ -512,7 +642,11 @@ final class StoreClient {
             ..contentLength = bytes.length;
           open.add(bytes);
         }
-        return readResponse(await open.close());
+        return readResponse(
+          await open.close(),
+          allowNotModified: allowNotModified,
+          maxBytes: _maxBodyBytes,
+        );
       })().timeout(_timeout);
     } on TimeoutException catch (e) {
       request?.abort();
@@ -543,7 +677,9 @@ final class StoreClient {
       _parse(
         response,
         (envelope) => StorePage(
-          items: [for (final item in _list(envelope)) build(item)],
+          items: List.unmodifiable([
+            for (final item in _list(envelope)) build(item),
+          ]),
           info: StorePageInfo.fromJson(asJson(envelope['page'], 'page')),
         ),
       );
@@ -569,7 +705,7 @@ final class StoreClient {
       );
     }
     try {
-      return build(asJson(decoded, 'response'));
+      return build(asJson(deepFreeze(decoded), 'response'));
     } on FormatException catch (e) {
       throw StoreUnexpectedResponseException(
         message: 'Unexpected response body: ${e.message}',
@@ -586,7 +722,13 @@ final class StoreClient {
     do {
       final page = await read(cursor);
       yield* Stream.fromIterable(page.items);
-      cursor = page.next;
+      final next = page.next;
+      if (next != null && next == cursor) {
+        throw const StoreUnexpectedResponseException(
+          message: 'The cloud answered with the cursor it was given',
+        );
+      }
+      cursor = next;
     } while (cursor != null);
   }
 }

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.0
+
+Configurazione (fase SD2, D-40), `doc/Store-API.md` §4.3-§4.8.
+
+- Letture condizionali con `If-None-Match`: `StoreConditional<T>` (`StoreModified(value, etag)` o `StoreNotModified`); un `304` senza `ifNoneMatch` è `StoreUnexpectedResponseException`; un tag non valido come header è `ArgumentError`.
+- `StoreClient.group`, `company`, `place`, `countries`, `listUsers` (`limit` 1-200 controllato) e `users` (stream su tutte le pagine).
+- Modelli `StoreGroupConfig`, `StoreGroupIntegration`, `StoreCompanyConfig`, `StorePlaceConfig`, `StorePlaceDevice`, `StoreCountry`, `StoreArea`, `StoreUser`, `StoreUserRole`, `StoreUserStatus`: campi stabili tipizzati, mappa originale in `raw`, campi sconosciuti tollerati.
+- Credenziali (chiavi di integrazione, `legacyApiKey`, password delle casse automatiche, PIN): mai in `toString` né nei messaggi d'errore; i getter lo dicono nella documentazione.
+- Dalla revisione di sicurezza: un `ETag` ricevuto ripetuto o non valido (forma `"..."`/`W/"..."`) vale `null`, e lo stesso controllo vale per `ifNoneMatch`; mappe e liste lette da una risposta (e `raw`) non modificabili a ogni profondità; i flussi paginati si fermano con `StoreUnexpectedResponseException` se `next` non avanza; `StoreClient(maxBodyBytes)` (default 8 MiB, da 1 KiB a 64 MiB) per i corpi di successo.
+- README: sezione "Configurazione" (sondaggio con gli ETag, limite di 600 richieste al minuto, regole sulle credenziali).
+
 ## 0.1.0
 
 Prima versione (fase SD1, D-40).

@@ -6,6 +6,7 @@
 library;
 
 export 'src/client.dart';
+export 'src/configuration.dart';
 export 'src/consumer.dart';
 export 'src/errors.dart';
 export 'src/events_stream.dart';

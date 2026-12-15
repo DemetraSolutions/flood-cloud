@@ -8,6 +8,21 @@ import 'dart:typed_data';
 import 'errors.dart';
 import 'json.dart';
 
+/// What a valid entity tag looks like (`"..."` or `W/"..."`, visible ASCII
+/// without inner quotes or spaces, at most 255 characters). Used for the
+/// `ETag` received and for the `If-None-Match` sent, so a header that the
+/// client joined from several values (`"a", "b"`) is not a tag either.
+final RegExp entityTagFormat = RegExp(r'^(?:W/)?"[\x21\x23-\x7e]{0,250}"$');
+
+/// The `ETag` of [headers] when there is exactly one valid value, otherwise
+/// `null` (a repeated or malformed tag is not an error: the next read is
+/// simply unconditional).
+String? validEtag(HttpHeaders headers) {
+  final values = headers[HttpHeaders.etagHeader];
+  if (values == null || values.length != 1) return null;
+  return entityTagFormat.hasMatch(values.single) ? values.single : null;
+}
+
 /// A response whose status is a success.
 final class StoreResponse {
   /// Creates a response.
@@ -15,6 +30,7 @@ final class StoreResponse {
     required this.statusCode,
     required this.body,
     this.requestId,
+    this.etag,
   });
 
   /// HTTP status (2xx).
@@ -25,6 +41,9 @@ final class StoreResponse {
 
   /// Value of `X-Request-Id`.
   final String? requestId;
+
+  /// Value of `ETag`, when the response had one.
+  final String? etag;
 }
 
 /// Seconds of a `Retry-After` header as a duration; `null` when absent or not
@@ -97,9 +116,12 @@ StoreApiException errorFromResponse({
   };
 }
 
-/// Largest response body accepted (decoded bytes as they arrive: compression
+/// Default largest response body accepted (bytes as they arrive: compression
 /// is never negotiated).
 const maxResponseBytes = 8 * 1024 * 1024;
+
+/// Largest value accepted for the `maxBodyBytes` of a client (64 MiB).
+const maxResponseBytesLimit = 64 * 1024 * 1024;
 
 /// Largest part of an error body that is read.
 const maxErrorBodyBytes = 64 * 1024;
@@ -107,13 +129,23 @@ const maxErrorBodyBytes = 64 * 1024;
 /// Reads status, headers and body of [response] and returns it when the
 /// status is a success; throws the typed exception otherwise.
 ///
+/// A success body is limited to [maxBytes].
+///
+/// With [allowNotModified] a `304` is returned too (empty body, whatever was
+/// sent is dropped after [maxErrorBodyBytes]); without it a `304` is an error.
+///
 /// A success body over [maxResponseBytes] aborts the connection and throws
 /// [StoreUnexpectedResponseException]. An error body is read up to
 /// [maxErrorBodyBytes] and the rest is dropped.
-Future<StoreResponse> readResponse(HttpClientResponse response) async {
+Future<StoreResponse> readResponse(
+  HttpClientResponse response, {
+  bool allowNotModified = false,
+  int maxBytes = maxResponseBytes,
+}) async {
   final status = response.statusCode;
   final success = status >= 200 && status < 300;
-  final limit = success ? maxResponseBytes : maxErrorBodyBytes;
+  final notModified = allowNotModified && status == 304;
+  final limit = success ? maxBytes : maxErrorBodyBytes;
   final bytes = BytesBuilder(copy: false);
   var exceeded = false;
   await for (final chunk in response) {
@@ -126,14 +158,27 @@ Future<StoreResponse> readResponse(HttpClientResponse response) async {
   final requestId = response.headers.value('x-request-id');
   if (success && exceeded) {
     throw StoreUnexpectedResponseException(
-      message: 'The response is larger than $maxResponseBytes bytes',
+      message: 'The response is larger than $maxBytes bytes',
       statusCode: status,
       requestId: requestId,
     );
   }
+  if (notModified) {
+    return StoreResponse(
+      statusCode: status,
+      body: '',
+      requestId: requestId,
+      etag: validEtag(response.headers),
+    );
+  }
   final body = utf8.decode(bytes.takeBytes(), allowMalformed: !success);
   if (success) {
-    return StoreResponse(statusCode: status, body: body, requestId: requestId);
+    return StoreResponse(
+      statusCode: status,
+      body: body,
+      requestId: requestId,
+      etag: validEtag(response.headers),
+    );
   }
   throw errorFromResponse(
     statusCode: status,
