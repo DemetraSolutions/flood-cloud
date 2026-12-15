@@ -307,7 +307,7 @@ final class TableReservationInput {
 
   /// The JSON body; `null` fields are omitted.
   Json toJson() => withoutNulls({
-    'dateFrom': dateFrom.toUtc().toIso8601String(),
+    'dateFrom': isoMillis(dateFrom),
     'seats': seats,
     'status': status,
     'duration': duration,

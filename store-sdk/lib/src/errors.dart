@@ -100,10 +100,30 @@ final class StoreDisabledException extends StoreApiException {
   });
 }
 
-/// Any other `403` (`FORBIDDEN`, `OPERATOR_NOT_ALLOWED`, `FEATURE_DISABLED`).
+/// Any other `403` (`FORBIDDEN`, `FEATURE_DISABLED`); `403
+/// OPERATOR_NOT_ALLOWED` is [StoreOperatorNotAllowedException].
 final class StoreForbiddenException extends StoreApiException {
   /// Creates the exception.
   const StoreForbiddenException({
+    required super.message,
+    super.statusCode,
+    super.code,
+    super.requestId,
+    super.details,
+    super.retryAfter,
+  });
+}
+
+/// `403 OPERATOR_NOT_ALLOWED`: the operator named in `X-Operator-Id` of a write
+/// is missing, malformed, unknown, disabled or without the write permission of
+/// the module. The cloud gives the same answer for every reason, so do **not**
+/// read it as "unknown user": show "operator not allowed" and do not retry.
+///
+/// It is **not** a [StoreForbiddenException]: a handler of the latter does not
+/// see it.
+final class StoreOperatorNotAllowedException extends StoreApiException {
+  /// Creates the exception.
+  const StoreOperatorNotAllowedException({
     required super.message,
     super.statusCode,
     super.code,
@@ -142,6 +162,20 @@ final class StoreConflictException extends StoreApiException {
   /// Whether this is the `eventsExpired` conflict of the events read: the
   /// cursor cannot continue and a full realignment is needed.
   bool get isEventsExpired => hasDetail('after', 'eventsExpired');
+}
+
+/// `412`: the item is no longer at the version of the `If-Match` sent (someone
+/// changed it). Read it again (new `ETag`), apply the change again and retry.
+final class StorePreconditionFailedException extends StoreApiException {
+  /// Creates the exception.
+  const StorePreconditionFailedException({
+    required super.message,
+    super.statusCode,
+    super.code,
+    super.requestId,
+    super.details,
+    super.retryAfter,
+  });
 }
 
 /// `413`: request body over the limit.
@@ -242,7 +276,7 @@ final class StoreNetworkException extends StoreApiException {
 }
 
 /// A response that the library cannot interpret: a status it does not map
-/// (`400`, `405`, `412`, redirects...) or a body that is not what the
+/// (`400`, `405`, redirects...) or a body that is not what the
 /// contract describes.
 final class StoreUnexpectedResponseException extends StoreApiException {
   /// Creates the exception.

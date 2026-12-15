@@ -2092,7 +2092,8 @@ Le altre aree del §4 (configurazione, catalogo, contatti e carte, vendite, tavo
 ### 9-tervicies.4 Task
 - [x] **SD1** Nucleo, attivazione, eventi e consumatore, ordini e prenotazioni, esempio; prova di OP6. *Realizzato e confermato dall'utente il 2026-12-15: 174 test, righe al 100%; revisione del `security_expert` con le correzioni applicate (chiave controllata prima dell'uso, limiti di memoria e di attesa, identificativi validati).*
 - [x] **SD2** Configurazione (§4.3–4.8): gruppo, azienda, punto vendita, paesi e utenti con letture condizionate (`ETag`, `304`). *Realizzato e confermato dall'utente il 2026-12-15: 236 test, righe al 100%; revisione del `security_expert` senza rilievi critici, alti o medi, correzioni dei bassi applicate.*
-- [ ] **SD3…** Le aree successive del §9-tervicies.3 (catalogo, contatti e carte, vendite, tavoli, note di credito, chiusure e turni, magazzino), una per passo.
+- [x] **SD3** Catalogo (§4.9): letture a pagine e incrementali, scritture di prodotti, categorie e marche con operatore, `Idempotency-Key` e `If-Match`. *Realizzato e confermato dall'utente il 2026-12-15: 282 test, righe al 100%; revisione del `security_expert` senza rilievi critici o alti, correzioni applicate (date inviate al millisecondo anche per ordini e prenotazioni).*
+- [ ] **SD4…** Le aree successive del §9-tervicies.3 (contatti e carte, vendite, tavoli, note di credito, chiusure e turni, magazzino), una per passo.
 
 ## 10. Aree successive (da dettagliare)
 Ogni area parte con l'analisi del `legacy_analyst` (skill `legacy-module-analysis`) e si dettaglia in task prima di iniziare. Il server di punto vendita è un'applicazione separata, fuori da questo progetto (D-22), e usa le API del backoffice (D-23).

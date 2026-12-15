@@ -1,6 +1,8 @@
 /// Internal helpers that read the JSON of the cloud without surprises.
 library;
 
+import 'dart:math';
+
 /// A decoded JSON object.
 typedef Json = Map<String, Object?>;
 
@@ -110,6 +112,29 @@ Object? deepFreeze(Object? value) {
     return List<Object?>.unmodifiable(value.map(deepFreeze));
   }
   return value;
+}
+
+/// [moment] as UTC ISO 8601 text truncated to **milliseconds** (the cloud
+/// accepts at most 3 decimals: a `DateTime.now()` with microseconds would be a
+/// `422`). Every date the library sends goes through it.
+String isoMillis(DateTime moment) => DateTime.fromMillisecondsSinceEpoch(
+  moment.millisecondsSinceEpoch,
+  isUtc: true,
+).toIso8601String();
+
+/// [isoMillis] of [moment], or `null`.
+String? isoMillisOrNull(DateTime? moment) =>
+    moment == null ? null : isoMillis(moment);
+
+/// A random UUID v4 from [random].
+String uuidV4(Random random) {
+  final bytes = List<int>.generate(16, (_) => random.nextInt(256));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  final hex = [for (final b in bytes) b.toRadixString(16).padLeft(2, '0')];
+  String part(int from, int to) => hex.sublist(from, to).join();
+  return '${part(0, 4)}-${part(4, 6)}-${part(6, 8)}-${part(8, 10)}-'
+      '${part(10, 16)}';
 }
 
 /// Copy of [map] without the entries whose value is `null`.

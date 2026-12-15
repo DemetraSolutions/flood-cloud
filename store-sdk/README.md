@@ -5,7 +5,7 @@ Libreria Dart con cui il **server di punto vendita** parla con Flood Cloud: clie
 Il **contratto** è [`doc/Store-API.md`](../doc/Store-API.md): la libreria lo implementa e non aggiunge comportamenti. In caso di dubbio fa fede quel documento.
 
 - Solo `dart:io`, `dart:convert`, `dart:async`, `dart:math` a runtime: nessuna dipendenza.
-- Aree coperte da questa versione (0.2.0): attivazione e contesto (§4.1, §4.2), configurazione (§4.3-§4.8), eventi (§4.18), ordini delle integrazioni (§4.16), prenotazioni dei tavoli (§4.17). Le altre aree del §4 arrivano nei passi successivi.
+- Aree coperte da questa versione (0.3.0): attivazione e contesto (§4.1, §4.2), configurazione (§4.3-§4.8), catalogo (§4.9), eventi (§4.18), ordini delle integrazioni (§4.16), prenotazioni dei tavoli (§4.17). Le altre aree del §4 arrivano nei passi successivi.
 
 ## Installazione
 
@@ -17,7 +17,7 @@ dependencies:
     git:
       url: https://github.com/DemetraSolutions/flood-cloud.git
       path: store-sdk
-      ref: store-sdk-v0.2.0
+      ref: store-sdk-v0.3.0
 ```
 
 Si importa `package:flood_store_sdk/flood_store_sdk.dart`.
@@ -118,7 +118,9 @@ Tutte le eccezioni estendono la classe sigillata `StoreApiException` (con `statu
 |---|---|
 | `StoreUnauthenticatedException` | `401`: chiave persa |
 | `StoreDisabledException` | `403 STORE_DISABLED`: **tenere la chiave**, riprovare più tardi |
-| `StoreForbiddenException` | altri `403` |
+| `StoreForbiddenException` | altri `403` (`FORBIDDEN`, `FEATURE_DISABLED`; con `details` il campo condiviso del catalogo) |
+| `StoreOperatorNotAllowedException` | `403 OPERATOR_NOT_ALLOWED`: operatore di una scrittura non valido; **non** è una `StoreForbiddenException` |
+| `StorePreconditionFailedException` | `412`: la voce non è più alla versione dell'`If-Match`; rileggere e riapplicare |
 | `StoreNotFoundException` | `404` |
 | `StoreConflictException` | `409` (`details`; `isEventsExpired`) |
 | `StorePayloadTooLargeException`, `StoreUnsupportedMediaTypeException` | `413`, `415` |
@@ -127,7 +129,7 @@ Tutte le eccezioni estendono la classe sigillata `StoreApiException` (con `statu
 | `StoreServiceUnavailableException` | `503`: nulla è stato salvato; `retryAfter` o attesa crescente |
 | `StoreServerException` | altri `5xx` |
 | `StoreNetworkException` | rete caduta o timeout (`isTimeout`) |
-| `StoreUnexpectedResponseException` | stato non previsto (`400`, `412`, redirect) o corpo non conforme o troppo grande |
+| `StoreUnexpectedResponseException` | stato non previsto (`400`, redirect) o corpo non conforme o troppo grande. **Nel catalogo**, una scrittura la cui risposta non ha un `ETag` forte valido (o, in creazione, una `Location` valida) può essere **già stata salvata**: una creazione si ripete con la **stessa** `idempotencyKey`; una modifica, un cestino o un ripristino si rileggono (ripetere con il vecchio `If-Match` darebbe `412`) |
 | `StoreInvalidKeyException` | la chiave del `keyProvider` non ha il formato di una chiave di negozio: fatale, nessuna richiesta è partita |
 | `StoreMalformedEventException` | un evento della pagina non ha la forma documentata (`seq`, `requestId`) |
 
@@ -136,6 +138,87 @@ Scrivere nei log `statusCode`, `code` e `requestId`, mai il corpo di una rispost
 ## Ordini e prenotazioni
 
 `listIntegrationOrders`/`integrationOrders` (tutte le pagine), `getIntegrationOrder`, `putIntegrationOrder`, `markIntegrationOrderReceived`, `updateIntegrationOrderStatus`, `deleteIntegrationOrder`; `listTableReservations`/`tableReservations`, `putTableReservation`, `deleteTableReservation`. I modelli tengono anche la mappa originale (`raw`) per i campi non nominati. Per gli ordini delle API pubbliche si usano `lines` (centesimi) e `updateIntegrationOrderStatus`; per le prenotazioni pubbliche `cloudId` al primo salvataggio e `version` in ogni `PUT`.
+
+## Catalogo
+
+Il catalogo del punto vendita (§4.9) è nello spazio `client.catalog`. Le letture non chiedono l'operatore; le scritture sì.
+
+| Chiamata | Risultato |
+|---|---|
+| `listProducts({limit, cursor, family, updatedSince})` (`limit` 1-50) | `StorePage<StoreProduct>` |
+| `products({limit, family, updatedSince})` | `Stream<StoreProduct>` su tutte le pagine |
+| `getProduct(id)` | `StoreVersioned<StoreProduct>` (valore + `etag`) |
+| `listCategories` / `categories` (`limit` 1-100, `updatedSince`) | `StorePage` / `Stream<StoreCategory>` |
+| `categoryTree({ifNoneMatch})` | `StoreConditional<List<StoreCategoryNode>>` (`304`; `409 categories/tooMany` è `StoreConflictException`) |
+| `getCategory(id)` | `StoreVersioned<StoreCategory>` |
+| `listDepartments` / `departments` (`limit` 1-100) | `StorePage` / `Stream<StoreDepartment>`; `403 FEATURE_DISABLED` è `StoreForbiddenException` |
+| `listBrands` / `brands`, `getBrand(id)` | `StoreBrand` (`updatedSince`, disattivate comprese) |
+| `listAttributeGroups` / `attributeGroups`, `getAttributeGroup(id)` | `StoreAttributeGroup` (sola lettura) |
+| `createProduct(body, operatorId:, idempotencyKey:)` | `StoreCreated<StoreProduct>` (valore, `etag`, `id` della `Location`) |
+| `updateProduct(id, patch, operatorId:, ifMatch:)` | `StoreVersioned<StoreProduct>` (nuovo `etag`) |
+| `duplicateProduct(id, operatorId:, idempotencyKey:)` | `StoreCreated<StoreProduct>` (la copia) |
+| `trashProduct` / `restoreProduct(id, operatorId:, ifMatch:)` | `StoreVersioned<StoreProduct>` |
+| `createCategory` / `createBrand` | `StoreCreated<...>` |
+| `updateCategory` / `updateBrand(id, patch, operatorId:, ifMatch:)` | `StoreVersioned<...>` |
+| `deleteCategory` / `deleteBrand(id, operatorId:)` | `void` (`204`; `409` è `StoreConflictException`) |
+
+- **Prezzi in unità di valuta decimali** (`gross: 12.2` è 12,20 euro), **non in centesimi** come gli altri importi: `StorePrice.net`/`gross` sono `num`. Non confrontarli con `==` dopo i calcoli; arrotondare alla valuta prima di mostrarli o sommarli.
+- I modelli tipizzano i campi stabili (`id`, nomi per lingua, `enabled`, `editable`, `trashed`, `updatedAt`, `prices`...); il resto (barcode, `places`, `stock`, componenti...) è in `raw`, non modificabile a ogni profondità. Campi sconosciuti sono tollerati. `toString` mostra solo gli identificatori.
+- Limiti (`limit`), `family` e identificatori (24 caratteri esadecimali) sono controllati prima della chiamata: `ArgumentError`, nessuna richiesta. `updatedSince` (`DateTime`) è inviato in UTC ISO 8601 **troncato ai millisecondi** (il cloud accetta al massimo 3 decimali: un `DateTime.now()` con microsecondi darebbe `422`); lo stesso vale per ogni data inviata dalla libreria (`from`, `to`, `eta`, `dateFrom`, `deliveryDate`).
+- Gli stream di tutte le pagine terminano con `StoreUnexpectedResponseException` se il cloud risponde con il cursore appena usato.
+
+### Scritture
+
+- **Operatore.** Ogni scrittura richiede `operatorId` (24 caratteri esadecimali dell'utente alla cassa), inviato come `X-Operator-Id`; è controllato prima dell'invio (`ArgumentError`, il valore non compare nel messaggio). Il cloud lo verifica (utente attivo del negozio con il permesso di scrittura dei prodotti) e per **ogni** motivo risponde `403 OPERATOR_NOT_ALLOWED` = `StoreOperatorNotAllowedException`: mostrare "operatore non autorizzato", non riprovare, non dedurre "utente inesistente". L'operatore è **dichiarato**, non autenticato: **verificare il PIN prima di scrivere**.
+- **Creazioni** (`createProduct`, `createCategory`, `createBrand`, `duplicateProduct`): `idempotencyKey` obbligatoria, un UUID (il cloud accetta solo UUID: altro è `ArgumentError`). `newIdempotencyKey()` (senza parametri) ne genera uno v4 con `Random.secure()`. Si genera **una volta per creazione voluta** e si conserva finché non si conosce l'esito: la stessa chiave con lo stesso corpo risponde come la prima volta, con un corpo diverso `409`; le chiavi valgono 24 ore. Il risultato ha il valore, l'`etag` e l'`id` della `Location`.
+- **Aggiornamenti** (`update*`, `trashProduct`, `restoreProduct`): `ifMatch` obbligatorio, l'`etag` dell'ultima lettura o scrittura (un tag forte `"..."`, altrimenti `ArgumentError`). `patch` è un JSON Merge Patch **costruito dall'applicazione**: la libreria non inventa campi.
+- **Flusso `412`.** Se la voce è cambiata la scrittura dà `StorePreconditionFailedException`: rileggere con `getProduct`/`getCategory`/`getBrand` (nuovo `etag`), riapplicare la modifica e ritentare **una volta**; con `409` (`StoreConflictException`) la voce è nel cestino o cambiata durante la scrittura.
+- **Campi che il negozio non scrive.** Prodotti: `simpleCost`, `suppliers`, `image`, `gallery`; categorie: `image`, `icon`; marche: `image`. Se uno di questi nomi è tra le chiavi di primo livello del corpo la libreria solleva `ArgumentError` (con il nome del campo, mai il valore) e non invia nulla; non toglie mai nulla in silenzio. Un corpo con valori non JSON (per esempio un `DateTime`) è `ArgumentError` senza citarne il contenuto. Il cloud limita il corpo del prodotto a 256 KB e quello della categoria a 128 KB (`413`).
+- **Limite.** 120 scritture al minuto per chiave (le scritture di contatti e carte contano insieme): `429` = `StoreRateLimitedException` con `retryAfter`. **Nessuna scrittura è ritentata dalla libreria**: se la risposta si perde (`StoreNetworkException`, `5xx`) una creazione si ripete con la **stessa** `idempotencyKey`; un aggiornamento si rilegge e, se serve, si ripete con `ifMatch`.
+- **Voci "per tutti" e condivise.** Una voce condivisa con altri punti vendita accetta solo i campi del proprio punto vendita: gli altri danno `403 FORBIDDEN` con `details` (`notAllowed`). `editable` e `placeEditable` dicono in anticipo che cosa si può cambiare.
+
+### Primo scaricamento e aggiornamento incrementale
+
+La libreria non ha un'utilità di sincronizzazione: l'algoritmo del §4.9 si scrive con gli stream.
+
+```dart
+DateTime? maxDate(DateTime? a, DateTime? b) =>
+    a == null ? b : (b == null || a.isAfter(b) ? a : b);
+
+// 1. Primo scaricamento (configurazione del gruppo, poi catalogo).
+final group = await client.group();                       // listini, aliquote, lingue, funzioni
+DateTime? lastCategory, lastProduct;
+final categoryIds = <String>{}, productIds = <String>{};
+await for (final c in client.catalog.categories()) {
+  await db.saveCategory(c);
+  categoryIds.add(c.id);
+  lastCategory = maxDate(lastCategory, c.updatedAt);
+}
+await for (final d in client.catalog.departments()) { await db.saveDepartment(d); } // solo con `cash`
+await for (final p in client.catalog.products(limit: 50)) {
+  await db.saveProduct(p);
+  productIds.add(p.id);
+  lastProduct = maxDate(lastProduct, p.updatedAt);
+}
+
+// 2. Aggiornamento incrementale (periodico): dal piu' grande updatedAt conservato.
+await for (final p in client.catalog.products(limit: 50, updatedSince: lastProduct)) {
+  // La voce con lo stesso updatedAt torna: si confronta per id.
+  if (p.trashed || !p.enabled) {
+    await db.removeProduct(p.id);   // toglierla dalle vendite
+  } else {
+    await db.saveProduct(p);        // sostituire
+  }
+  lastProduct = maxDate(lastProduct, p.updatedAt);
+}
+// ...lo stesso per categories(updatedSince: lastCategory), brands, attributeGroups.
+```
+
+- Si conserva il **più grande `updatedAt`** per ciascun elenco (prodotti, categorie, marche...). Salvarlo **dopo** aver scritto le voci, mai prima.
+- Con `updatedSince` tornano anche le voci **disattivate** (`enabled: false`) e **nel cestino** (`trashed: true`): vanno tolte dalle vendite. Senza `updatedSince` i prodotti nel cestino non ci sono.
+- Un prodotto modificato mentre si leggono le pagine passa in fondo all'elenco: si legge una volta in più, mai si perde.
+- **Voci che escono dal perimetro.** L'incrementale **non** segnala una voce che esce dal punto vendita (per esempio il suo punto vendita è tolto dalla disponibilità) né una **categoria eliminata**: non compaiono più né in elenco né come cestinate. Serve una **rilettura completa periodica** (per esempio notturna): ricostruire l'elenco leggendo tutti gli stream senza `updatedSince` e scartare gli id non più presenti (`productIds`, `categoryIds` qui sopra). È anche la rete di sicurezza per le voci scritte da programmi che non aggiornano `updatedAt`.
+- Tutte le chiamate contano nel limite di 600 richieste al minuto per chiave: con pagine da 50 prodotti un catalogo grande richiede molte richieste, quindi leggere a ritmo moderato e attendere `retryAfter` su `429`.
 
 ## Configurazione
 

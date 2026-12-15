@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.0
+
+Catalogo (fase SD3, D-40), `doc/Store-API.md` §4.9.
+
+- `client.catalog` (`StoreCatalog`): letture di prodotti, categorie (anche l'albero con `ifNoneMatch`/`304`), reparti, marche e gruppi di attributi, con `list*`, stream su tutte le pagine (`products`, `categories`, `departments`, `brands`, `attributeGroups`) e lettura singola con `ETag` (`StoreVersioned`). `limit`, `family` e identificatori controllati prima della chiamata; `updatedSince` inviato in UTC.
+- Scritture: creazione, modifica (JSON Merge Patch costruito dall'applicazione), duplicazione, cestino e ripristino dei prodotti; creazione, modifica ed eliminazione di categorie e marche. `operatorId` obbligatorio (`X-Operator-Id`), `idempotencyKey` nelle creazioni (UUID; `newIdempotencyKey()`), `ifMatch` negli aggiornamenti. Mai ritentate. Le chiavi che il negozio non scrive (`simpleCost`, `suppliers`, `image`, `gallery`, `icon`) sono `ArgumentError`.
+- Modelli `StoreProduct`, `StorePrice`, `StoreCategory`, `StoreCategoryNode`, `StoreDepartment`, `StoreBrand`, `StoreAttributeGroup`, `StoreAttribute`, `StoreVersioned`, `StoreCreated`, `StoreProductFamilies`. I prezzi sono in unità di valuta decimali (`num`), non in centesimi.
+- Nuove eccezioni: `StorePreconditionFailedException` (`412`, prima `StoreUnexpectedResponseException`) e `StoreOperatorNotAllowedException` (`403 OPERATOR_NOT_ALLOWED`, prima `StoreForbiddenException`).
+- Dalla revisione di sicurezza: ogni data inviata (`updatedSince`, `from`, `to`, `eta`, `dateFrom`, `deliveryDate`) è troncata ai millisecondi in UTC (un solo serializzatore); `Location` accettata solo con un valore, sul host del client e della forma `/<collezione>/<id>`; `newIdempotencyKey()` senza parametri; documentato che una scrittura con risposta non valida può essere già salvata.
+- README: sezione "Catalogo" con primo scaricamento, aggiornamento incrementale e rilettura completa periodica.
+
 ## 0.2.0
 
 Configurazione (fase SD2, D-40), `doc/Store-API.md` §4.3-§4.8.

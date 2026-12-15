@@ -5,6 +5,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'catalog.dart';
 import 'configuration.dart';
 import 'errors.dart';
 import 'events_stream.dart';
@@ -14,6 +15,8 @@ import 'orders.dart';
 import 'reservations.dart';
 import 'scheduler.dart';
 import 'transport.dart';
+
+part 'catalog_client.dart';
 
 /// Supplies the store key for each request.
 ///
@@ -26,7 +29,7 @@ typedef StoreKeyProvider = Future<String> Function();
 typedef HttpClientFactory = HttpClient Function();
 
 /// Version of the library, sent in `User-Agent`.
-const storeSdkVersion = '0.2.0';
+const storeSdkVersion = '0.3.0';
 
 /// Client of the `/v1` calls that the point-of-sale server makes with its
 /// store key.
@@ -123,6 +126,9 @@ final class StoreClient {
   final int _maxBodyBytes;
   final StoreScheduler _scheduler;
   HttpClient? _http;
+
+  /// The catalog calls (§4.9): see [StoreCatalog].
+  late final StoreCatalog catalog = StoreCatalog._(this);
 
   static int _checkMaxBody(int bytes) {
     if (bytes < 1024 || bytes > maxResponseBytesLimit) {
@@ -291,8 +297,8 @@ final class StoreClient {
         'canceled': ?canceled?.toString(),
         'origin': ?origin,
         'open': ?open?.toString(),
-        'from': ?from?.toUtc().toIso8601String(),
-        'to': ?to?.toUtc().toIso8601String(),
+        'from': ?isoMillisOrNull(from),
+        'to': ?isoMillisOrNull(to),
       },
     );
     return _page(response, IntegrationOrder.fromJson);
@@ -392,7 +398,7 @@ final class StoreClient {
       body: withoutNulls({
         'status': status,
         'reason': reason,
-        'eta': eta?.toUtc().toIso8601String(),
+        'eta': isoMillisOrNull(eta),
       }),
     );
   }
@@ -421,8 +427,8 @@ final class StoreClient {
       query: {
         'limit': ?limit?.toString(),
         'cursor': ?cursor,
-        'from': ?from?.toUtc().toIso8601String(),
-        'to': ?to?.toUtc().toIso8601String(),
+        'from': ?isoMillisOrNull(from),
+        'to': ?isoMillisOrNull(to),
       },
     );
     return _page(response, TableReservation.fromJson);

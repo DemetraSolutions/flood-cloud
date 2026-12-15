@@ -580,7 +580,7 @@ void main() {
       502: ('BAD_GATEWAY', isA<StoreServerException>()),
       503: ('SERVICE_UNAVAILABLE', isA<StoreServiceUnavailableException>()),
       400: ('BAD_REQUEST', isA<StoreUnexpectedResponseException>()),
-      412: ('PRECONDITION_FAILED', isA<StoreUnexpectedResponseException>()),
+      412: ('PRECONDITION_FAILED', isA<StorePreconditionFailedException>()),
     };
     for (final MapEntry(key: status, value: (code, matcher)) in cases.entries) {
       test(

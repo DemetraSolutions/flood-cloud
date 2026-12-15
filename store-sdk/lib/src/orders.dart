@@ -596,7 +596,7 @@ final class IntegrationOrderInput {
     'deliveryProviderReference': deliveryProviderReference,
     'tableId': tableId,
     'priceListId': priceListId,
-    'deliveryDate': deliveryDate?.toUtc().toIso8601String(),
+    'deliveryDate': isoMillisOrNull(deliveryDate),
     'deliveryType': deliveryType,
     'deliveryProvider': deliveryProvider,
     'providedProvider': providedProvider,

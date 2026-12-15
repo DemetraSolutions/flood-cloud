@@ -31,6 +31,7 @@ final class StoreResponse {
     required this.body,
     this.requestId,
     this.etag,
+    this.location,
   });
 
   /// HTTP status (2xx).
@@ -44,6 +45,16 @@ final class StoreResponse {
 
   /// Value of `ETag`, when the response had one.
   final String? etag;
+
+  /// Value of `Location`, when the response had one.
+  final String? location;
+}
+
+/// The `Location` of [headers] when there is exactly one value, otherwise
+/// `null` (a repeated header is not trusted; the caller reports it).
+String? _singleLocation(HttpHeaders headers) {
+  final values = headers[HttpHeaders.locationHeader];
+  return values != null && values.length == 1 ? values.single : null;
 }
 
 /// Seconds of a `Retry-After` header as a duration; `null` when absent or not
@@ -103,9 +114,13 @@ StoreApiException errorFromResponse({
   return switch (statusCode) {
     401 => build(StoreUnauthenticatedException.new),
     403 when code == 'STORE_DISABLED' => build(StoreDisabledException.new),
+    403 when code == 'OPERATOR_NOT_ALLOWED' => build(
+      StoreOperatorNotAllowedException.new,
+    ),
     403 => build(StoreForbiddenException.new),
     404 => build(StoreNotFoundException.new),
     409 => build(StoreConflictException.new),
+    412 => build(StorePreconditionFailedException.new),
     413 => build(StorePayloadTooLargeException.new),
     415 => build(StoreUnsupportedMediaTypeException.new),
     422 => build(StoreValidationException.new),
@@ -178,6 +193,7 @@ Future<StoreResponse> readResponse(
       body: body,
       requestId: requestId,
       etag: validEtag(response.headers),
+      location: _singleLocation(response.headers),
     );
   }
   throw errorFromResponse(
