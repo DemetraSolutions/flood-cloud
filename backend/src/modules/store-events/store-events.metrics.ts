@@ -71,13 +71,9 @@ export function createStoreEventsMetrics(deps: StoreEventsMetricsDeps): StoreEve
   const percentile = (fraction: number): number => {
     const rank = Math.ceil(ackCount * fraction);
     let seen = 0;
-    for (let index = 0; index < buckets.length; index += 1) {
-      seen += buckets[index]!;
-      if (seen >= rank) {
-        return ACK_DELAY_BUCKETS_MS[index] ?? ackMax;
-      }
-    }
-    return ackMax;
+    const index = buckets.findIndex((count) => (seen += count) >= rank);
+    // The overflow bucket has no upper bound in ACK_DELAY_BUCKETS_MS: its percentile is the exact maximum.
+    return ACK_DELAY_BUCKETS_MS[index] ?? ackMax;
   };
 
   return {

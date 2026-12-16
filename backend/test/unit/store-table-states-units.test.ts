@@ -443,6 +443,37 @@ describe('the service of the state of the tables, with the transaction and the r
     assert.equal(calls[1], 'commit');
   });
 
+  it('logs the code of the failure of the database when it has one, and a name only for an abort that failed with something that is not an Error', async () => {
+    const clock = { now: 1_000 };
+    const coded = Object.assign(new MongoError('db'), { code: 91 });
+    const failing = timedService(clock, repository(), async () => { throw coded; });
+    await assert.rejects(failing.service.put(ctx, 't1', body()), { code: 'SERVICE_UNAVAILABLE' });
+    assert.equal(failing.logs.events.length, 1);
+    assert.deepEqual([failing.logs.events[0]!['code'], failing.logs.events[0]!['msg']], ['91', 'the write of a bill of a table failed']);
+    const groupId = new ObjectId();
+    const session = { startTransaction: () => undefined, commitTransaction: async () => undefined, abortTransaction: async () => { throw 'not an error'; } };
+    const databases = { group: () => ({ client: { withSession: (callback: (given: unknown) => Promise<unknown>) => callback(session) } }) } as never;
+    const logs = memoryLogger();
+    const service = createStoreTableStatesService({ databases, indexes: { ensure: async () => true }, now: () => 1_000, repositoryOver: () => repository({ findSavedAt: async () => { throw new Error('read failed'); } }), logger: logs.logger });
+    const real = { store: { ...(store as object), scope: { kind: 'store', groupId, placeIds: [placeId] } } as never, access: (await accessFor(principalOf('SA', { groupId }), groupId, 'c1'))! };
+    await assert.rejects(service.put(real, 't1', body()), /read failed/);
+    assert.equal(logs.events.length, 1);
+    assert.equal(logs.events[0]!['msg'], 'the abort of a transaction of the state of the tables failed');
+  });
+
+  it('by default deletes the bills of a table through the repository over the databases, and the repository it is given replaces it', async () => {
+    const groupId = new ObjectId();
+    const filters: unknown[] = [];
+    const databases = { group: () => ({ collection: () => ({ deleteMany: async (filter: unknown) => (filters.push(filter), { deletedCount: 1 }) }) }) } as never;
+    const real = { store: { ...(store as object), scope: { kind: 'store', groupId, placeIds: [placeId] } } as never, access: (await accessFor(principalOf('SA', { groupId }), groupId, 'c1'))! };
+    const service = createStoreTableStatesService({ databases, indexes: { ensure: async () => true }, now: () => 1_000, logger: memoryLogger().logger });
+    await service.remove(real, 't1');
+    assert.equal(filters.length, 1);
+    const removed: string[] = [];
+    await build(repository({ remove: async (_c, _a, _p, tableId) => (removed.push(tableId), 0) })).remove(ctx, 't9');
+    assert.deepEqual(removed, ['t9']);
+  });
+
   it('pages the recovery by one more document than the page, and skips the bills it cannot return', async () => {
     const ids = [1, 2, 3].map((n) => ObjectId.createFromTime(n));
     const table = (id: string) => ({ originalTable: { id } });
