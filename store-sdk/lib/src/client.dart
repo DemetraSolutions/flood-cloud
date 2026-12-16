@@ -7,6 +7,7 @@ import 'dart:io';
 
 import 'catalog.dart';
 import 'configuration.dart';
+import 'credit_notes.dart';
 import 'customers.dart';
 import 'errors.dart';
 import 'events_stream.dart';
@@ -20,6 +21,7 @@ import 'table_states.dart';
 import 'transport.dart';
 
 part 'catalog_client.dart';
+part 'credit_notes_client.dart';
 part 'customers_client.dart';
 part 'sales_client.dart';
 part 'table_states_client.dart';
@@ -35,7 +37,7 @@ typedef StoreKeyProvider = Future<String> Function();
 typedef HttpClientFactory = HttpClient Function();
 
 /// Version of the library, sent in `User-Agent`.
-const storeSdkVersion = '0.6.0';
+const storeSdkVersion = '0.7.0';
 
 /// Client of the `/v1` calls that the point-of-sale server makes with its
 /// store key.
@@ -142,6 +144,9 @@ final class StoreClient {
 
   /// The sales calls (§4.11): see [StoreSales].
   late final StoreSales sales = StoreSales._(this);
+
+  /// The credit notes calls (§4.13): see [StoreCreditNotes].
+  late final StoreCreditNotes creditNotes = StoreCreditNotes._(this);
 
   /// The state of the tables calls (§4.12): see [StoreTableStates].
   late final StoreTableStates tableStates = StoreTableStates._(this);
@@ -703,6 +708,7 @@ final class StoreClient {
     'table-reservations',
     'sales',
     'table-states',
+    'invoices',
   };
 
   /// The fixed segments of the routes the library calls.
@@ -732,6 +738,7 @@ final class StoreClient {
     'received',
     'refunds',
     'cancellation',
+    'credit-notes',
   };
 
   /// A route template for error messages: every segment that is not a known

@@ -1,6 +1,6 @@
 name: flood_store_sdk
 description: Dart library of the Flood Cloud point-of-sale server - /v1/store-context client and real-time events consumer.
-version: 0.6.0
+version: 0.7.0
 publish_to: none
 
 environment:

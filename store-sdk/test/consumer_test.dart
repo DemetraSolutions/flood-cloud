@@ -253,7 +253,11 @@ void main() {
           eventJson(2, type: 'order.canceled'),
         ]);
         await env.startAndConnect();
-        await waitFor(() => env.sink.saved == 2, reason: 'cursor 2');
+        // The cursor is saved before the cloud is told: wait for both.
+        await waitFor(
+          () => env.sink.saved == 2 && env.register.acknowledged == 2,
+          reason: 'cursor 2 saved and confirmed',
+        );
         final events = env.sink.applied.single.$1;
         expect(events.first.type, 'future.thing');
         expect(events.first.current, isNull);

@@ -632,6 +632,9 @@ describe('the credit note of the server of a point of sale', () => {
     }
     assert.deepEqual(failure(await post({ timestampId: 'T-1' })), invalid(['fromDocumentId', 'required']));
     assert.deepEqual(failure(await post({ fromDocumentId: invoice })), invalid(['timestampId', 'required']));
+    for (const dots of ['.', '..', '...']) {
+      assert.deepEqual(failure(await post(storeBody(invoice, { timestampId: dots }))), invalid(['timestampId', 'pattern']));
+    }
     assert.deepEqual(failure(await post(storeBody(invoice, { creditLines: [{ index: 0, qt: 3 }] }))), invalid(['creditLines.0.qt', 'exceedsInvoiced']));
     assert.deepEqual(failure(await post(storeBody(invoice, { prefixSuffix: 'ZZ' }))), invalid(['prefixSuffix', 'incorrect']));
     for (const who of [null, blind, new ObjectId()]) {

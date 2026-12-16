@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.7.0
+
+Note di credito (fase SD7, D-40), `doc/Store-API.md` §4.13.
+
+- `client.creditNotes` (`StoreCreditNotes`; il nome è quello delle note di credito perché è tutto ciò che il negozio può fare con i documenti): `getInvoice(documentId)` (`StoreInvoiceForCredit`: `id`, `displayNumber`, `date`, `total`, righe `StoreInvoiceLine` con `index`, `name`, `invoiced`, `credited`, `remaining`, `net`, `discount`, `taxRate`, note già fatte `StoreCreditNoteSummary`; oggetto originale in `raw` non modificabile a ogni profondità, campi sconosciuti tollerati, righe negative supportate) e `createCreditNote({timestampId, fromDocumentId, operatorId, creditLines, date, notes, prefixSuffix, loadStock})` (`StoreCreditNoteResult`: `created`/`existed` e `StoreCreditNote` con `id`, `displayNumber`, `date`, `total`, `sendStatus`). Idempotenza sulla chiave naturale `timestampId` (nessuna `Idempotency-Key`); l'operatore va in `X-Operator-Id`. Mai ritentate.
+- `StoreInvoiceForCredit.creditLinesFor({indice: quantità}, {allowBeyondRemaining})`: costruisce le `StoreCreditLine` di una nota parziale e le controlla sulla fattura letta (indice esistente, segno, non zero, al più `remaining`, o `invoiced` con `allowBeyondRemaining`). La libreria non legge la fattura da sola.
+- Prima della richiesta (`ArgumentError`, il valore non compare mai): `timestampId` (1-64 `A-Z a-z 0-9 . _ : -`, mai solo punti), `fromDocumentId` e `operatorId` (24 esadecimali), `creditLines` (1-500, `index` 0-499 senza ripetizioni, `qt` finito, non zero, al più 1.000.000 in valore assoluto), `notes` (dopo il trim 1-200 unità UTF-16, senza i caratteri nascosti o di controllo che il cloud rifiuta), `prefixSuffix` (1-50 unità UTF-16). `date` è inviata in UTC al millisecondo.
+- `StoreConflictException.isTimestampIdReused` (`409`, `timestampId`/`reused`).
+- Privacy: nessun `toString` mostra nomi, note, importi o date; i messaggi di rete hanno il percorso `/v1/store-context/invoices/{id}` e `/v1/store-context/credit-notes`.
+- `storeSdkVersion` 0.7.0.
+- README: sezione "Note di credito" (dalla vendita alla nota, totale o parziale, operatore, coda in uscita) e correzione della nota sulla fattura nel dettaglio della vendita.
+
 ## 0.6.0
 
 Stato dei tavoli (fase SD6, D-40), `doc/Store-API.md` §4.12.
