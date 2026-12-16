@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.8.0
+
+Chiusure, turni di cassa e turni di lavoro (fase SD8, D-40), `doc/Store-API.md` §4.14.
+
+- `client.cashDesk` (`StoreCashDesk`; un solo spazio per tre chiamate che condividono chiave, limite e conflitti): `createClosure(Json)` (`POST`, `StoreClosureResult`: `created`/`existed` e `StoreClosure` con `id`, `date`, `amount`), `saveShift(shiftId, Json)` e `saveWorkshift(workshiftId, Json)` (`PUT`, `StoreShiftResult`/`StoreWorkshiftResult`: `created` per `201`, `existed` per `200` aggiornato o identico; `StoreShift` con `id`, `start`, `end`, `closed`, `movementsCount`; `StoreWorkshift` con `id`, `start`, `end`, `open`, `name`). Oggetto originale in `raw` non modificabile a ogni profondità, campi sconosciuti tollerati. Corpi `Json` nella forma del vecchio sistema. Idempotenza sulla chiave naturale (`timestampId`, `{shiftId}`, `{workshiftId}`): nessuna `Idempotency-Key`, nessun `X-Operator-Id`. Mai ritentate.
+- Prima della richiesta (`ArgumentError`, il valore non compare mai): chiave 1-64 `A-Z a-z 0-9 . _ : -`, mai solo punti (`.` e `..` nel percorso sarebbero collassati dal client HTTP); chiusura: `timestampId`, `date`, `userId` (24 esadecimali), `amount` numero; turno di cassa: `start`, `userId`; turno di lavoro: `start`; `id` nel corpo uguale a quello del percorso; solo valori JSON (numeri finiti, nessun ciclo), al più 262.144 byte. Ogni `DateTime` a qualunque profondità è inviato in UTC al millisecondo; il corpo controllato è una copia profonda e la mappa del chiamante non è modificata.
+- `StoreConflictException.isRecordImmutable` (`409`, `closed`/`immutable` del turno di cassa, `end`/`immutable` del turno di lavoro: la voce è chiusa con un corpo diverso, non si rimanda nulla; le scritture concorrenti di un turno aperto non sono rifiutate, vince l'ultima) e `isTimestampIdReused` vale ora anche per la chiusura.
+- Privacy: nessun `toString` mostra importi, nomi, operatore o date; i messaggi di rete hanno il percorso `/v1/store-context/closures` e `/v1/store-context/shifts/{id}` (`workshifts`).
+- `storeSdkVersion` 0.8.0.
+- README: sezione "Chiusure e turni" (idempotenza, turno aperto aggiornato più volte, voce chiusa immutabile, `409`, coda in uscita, privacy).
+
 ## 0.7.0
 
 Note di credito (fase SD7, D-40), `doc/Store-API.md` §4.13.

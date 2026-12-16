@@ -5,6 +5,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'cash_desk.dart';
 import 'catalog.dart';
 import 'configuration.dart';
 import 'credit_notes.dart';
@@ -20,6 +21,7 @@ import 'scheduler.dart';
 import 'table_states.dart';
 import 'transport.dart';
 
+part 'cash_desk_client.dart';
 part 'catalog_client.dart';
 part 'credit_notes_client.dart';
 part 'customers_client.dart';
@@ -37,7 +39,7 @@ typedef StoreKeyProvider = Future<String> Function();
 typedef HttpClientFactory = HttpClient Function();
 
 /// Version of the library, sent in `User-Agent`.
-const storeSdkVersion = '0.7.0';
+const storeSdkVersion = '0.8.0';
 
 /// Client of the `/v1` calls that the point-of-sale server makes with its
 /// store key.
@@ -147,6 +149,10 @@ final class StoreClient {
 
   /// The credit notes calls (§4.13): see [StoreCreditNotes].
   late final StoreCreditNotes creditNotes = StoreCreditNotes._(this);
+
+  /// The closures, cash shifts and work shifts calls (§4.14): see
+  /// [StoreCashDesk].
+  late final StoreCashDesk cashDesk = StoreCashDesk._(this);
 
   /// The state of the tables calls (§4.12): see [StoreTableStates].
   late final StoreTableStates tableStates = StoreTableStates._(this);
@@ -707,6 +713,8 @@ final class StoreClient {
     'integration-orders',
     'table-reservations',
     'sales',
+    'shifts',
+    'workshifts',
     'table-states',
     'invoices',
   };
@@ -739,6 +747,7 @@ final class StoreClient {
     'refunds',
     'cancellation',
     'credit-notes',
+    'closures',
   };
 
   /// A route template for error messages: every segment that is not a known

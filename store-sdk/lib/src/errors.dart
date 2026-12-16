@@ -188,13 +188,23 @@ final class StoreConflictException extends StoreApiException {
   /// quoting [requestId]; a `delete` of the same table frees the key.
   bool get isTableStateConflict => hasDetail('tableId', 'tableStateConflict');
 
-  /// Whether this is the `timestampId`/`reused` conflict of a credit note: the
+  /// Whether this is the `timestampId`/`reused` conflict of a credit note or of
+  /// a closure (§4.13, §4.14): the
   /// `timestampId` was already used with a **different** body. Nothing was
   /// made. It is a bug of the application (one `timestampId` for each intended
   /// credit note, and the stored body sent again as it is): park the operation
   /// and alert somebody quoting [requestId]; do not change the `timestampId`
   /// to force it.
   bool get isTimestampIdReused => hasDetail('timestampId', 'reused');
+
+  /// Whether this is the `closed`/`immutable` conflict of a cash shift or the
+  /// `end`/`immutable` one of a work shift (§4.14): the entry is closed and
+  /// the body sent is different from the stored one. Send nothing more for it:
+  /// park the operation and alert quoting [requestId]; never change the
+  /// identifier. (Concurrent writes of an **open** entry are not refused: the
+  /// last to arrive wins.)
+  bool get isRecordImmutable =>
+      hasDetail('closed', 'immutable') || hasDetail('end', 'immutable');
 }
 
 /// `412`: the item is no longer at the version of the `If-Match` sent (someone

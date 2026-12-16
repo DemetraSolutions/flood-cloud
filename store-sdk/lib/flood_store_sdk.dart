@@ -5,6 +5,7 @@
 /// [StoreEventConsumer] for the ten rules of the events register.
 library;
 
+export 'src/cash_desk.dart';
 export 'src/catalog.dart';
 export 'src/client.dart';
 export 'src/configuration.dart';
