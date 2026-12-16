@@ -110,6 +110,19 @@ beforeEach(async () => {
 });
 
 describe('the write of a bill', () => {
+  it('keeps the timestampId of the bill as its id for the QR codes when it is canonical, and saves the bill without one otherwise (it is not refused)', async () => {
+    let savedAt = SAVED;
+    const billIdOf = async (timestampId: unknown): Promise<unknown> => {
+      savedAt += 1000;
+      const reply = await put(TABLE, body({ ...checkout(), timestampId }, savedAt));
+      assert.equal(reply.status, 200, JSON.stringify(reply.body));
+      return ((await stored())[0]!['floodCloud'] as Document)['billId'];
+    };
+    assert.equal(await billIdOf('1700000000000-a_B'), '1700000000000-a_B');
+    assert.equal(await billIdOf('has space'), null);
+    assert.equal(await billIdOf('x'.repeat(65)), null);
+  });
+
   it('saves the bill reduced to what the cloud keeps, in the shape of the legacy, with the ids of the key', async () => {
     const created = await put(TABLE, body());
     assert.deepEqual([created.status, created.body], [200, { data: { status: 'saved' } }]);
@@ -117,7 +130,7 @@ describe('the write of a bill', () => {
     assert.equal(rest.length, 0);
     assert.ok(doc!['_id'] instanceof ObjectId && doc!['companyId'] instanceof ObjectId && doc!['placeId'] instanceof ObjectId);
     assert.deepEqual([doc!['companyId'], doc!['placeId']], [new ObjectId(store.companyId), own()], 'the company and the point of sale come from the key');
-    assert.deepEqual(doc!['floodCloud'], { v: 1, key: `${hex(own())}|${TABLE}`, savedAt: SAVED, storeKeyId: new ObjectId(store.keyId) });
+    assert.deepEqual(doc!['floodCloud'], { v: 1, key: `${hex(own())}|${TABLE}`, savedAt: SAVED, storeKeyId: new ObjectId(store.keyId), billId: null });
     for (const dropped of ['device', 'tableFromParent', 'localSavedTimestamp', 'unknownKey']) {
       assert.equal(dropped in doc!, false, dropped);
     }

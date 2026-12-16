@@ -72,6 +72,20 @@ export interface TableStateInput {
   readonly storeKeyId: ObjectId;
 }
 
+/** The canonical id of a bill for the QR codes of the tables: what the till and the backend both feed the rule with (`doc/Tasks.md` 9-quattuorvicies.3-quinquies, step PG2). */
+const CANONICAL_BILL_ID = /^[A-Za-z0-9_-]{1,64}$/;
+
+/**
+ * The id of a bill for the variable QR code of a table: its `timestampId` when that is a text of the canonical shape, `null` otherwise. The write is **not** refused for a bill without a canonical id (the till must always be able to save its tables): the bill is stored
+ * with `floodCloud.billId: null`, so it is not a bill the variable code of a table can name (`notSynced`) and its code resolves to nothing, instead of the bill being lost.
+ *
+ * @param timestampId The `timestampId` of the bill as the till sent it.
+ * @returns The id, or `null` when the bill has none that the rule can use.
+ */
+export function canonicalBillId(timestampId: unknown): string | null {
+  return typeof timestampId === 'string' && CANONICAL_BILL_ID.test(timestampId) ? timestampId : null;
+}
+
 /**
  * The document of a bill in the shape of the legacy: the reduced bill, the company and the point of sale as `ObjectId` (from the store key, never from the body) and `floodCloud`, the one container of the fields of this backend.
  *
@@ -82,7 +96,7 @@ export function buildTableStateDocument(input: TableStateInput): Document {
     ...input.checkout,
     companyId: input.companyId,
     placeId: input.placeId,
-    floodCloud: { v: TABLE_STATE_VERSION, key: tableStateKey(input.placeId, input.tableId), savedAt: input.savedAt, storeKeyId: input.storeKeyId },
+    floodCloud: { v: TABLE_STATE_VERSION, key: tableStateKey(input.placeId, input.tableId), savedAt: input.savedAt, storeKeyId: input.storeKeyId, billId: canonicalBillId(input.checkout['timestampId']) },
   };
 }
 

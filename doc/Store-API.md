@@ -2,7 +2,7 @@
 
 Documento per chi sviluppa il **server di punto vendita**: descrive solo le chiamate che il server di negozio può fare al cloud con la propria **chiave di negozio**. Si aggiorna a ogni passo che apre una nuova chiamata al negozio (registro in fondo).
 
-- **Stato:** attivazione, contesto, configurazione completa di gruppo, azienda e punto vendita, paesi e province, utenti del punto vendita, catalogo del punto vendita (lettura di prodotti, categorie, reparti, marche e gruppi di attributi; scrittura di prodotti, categorie e marche), contatti, gruppi di contatti e carte fedeltà avanzate (§4.10: lettura e scrittura, senza eliminazioni), vendite (§4.11: creazione idempotente, rettifica, resi, annullo, eliminazione dei preventivi e letture del proprio punto vendita), stato dei tavoli (§4.12: salvataggio, ripristino e cancellazione del conto aperto di un tavolo), ordini delle integrazioni (§4.16: lettura, creazione o sostituzione, presa in carico ed eliminazione degli ordini del proprio punto vendita).
+- **Stato:** attivazione, contesto, configurazione completa di gruppo, azienda e punto vendita, paesi e province, utenti del punto vendita, catalogo del punto vendita (lettura di prodotti, categorie, reparti, marche e gruppi di attributi; scrittura di prodotti, categorie e marche), contatti, gruppi di contatti e carte fedeltà avanzate (§4.10: lettura e scrittura, senza eliminazioni), vendite (§4.11: creazione idempotente, rettifica, resi, annullo, eliminazione dei preventivi e letture del proprio punto vendita), stato dei tavoli (§4.12: salvataggio, ripristino e cancellazione del conto aperto di un tavolo), ordini delle integrazioni (§4.16: lettura, creazione o sostituzione, presa in carico ed eliminazione degli ordini del proprio punto vendita), QR dei tavoli (§4.19: chiave e segreto per i QR variabili calcolati dalla cassa, URL dei QR fissi).
 - **Libreria Dart:** chi scrive il server di negozio in Dart può usare il pacchetto `flood_store_sdk` (cartella `store-sdk/` del repository, dipendenza git al tag `store-sdk-vX.Y.Z`). Gestisce attivazione, contesto, configurazione di gruppo, azienda e punto vendita, paesi e utenti con le letture condizionate dei §4.3–4.8, catalogo con letture e scritture (§4.9), contatti, gruppi di contatti e carte fedeltà (§4.10), vendite (§4.11), stato dei tavoli con la coda ordinata e il ripristino completo (§4.12), note di credito (§4.13), chiusure, turni di cassa e turni di lavoro (§4.14), magazzino in sola lettura (§4.15: giacenze e movimenti; le scritture manuali non sono nella libreria), eventi in tempo reale con le regole del §4.18, ordini (§4.16) e prenotazioni (§4.17); le altre aree arriveranno nei prossimi rilasci. Questo documento resta il contratto: la libreria lo segue, e si può sempre chiamare il cloud direttamente.
 - **Non è qui:** le API del backoffice (`doc/API.md`) e le API pubbliche per gli integratori (`doc/Public-API.md`).
 
@@ -762,6 +762,10 @@ Nessuna delle tre usa `Idempotency-Key`, `If-Match` o `ETag`; il `PUT` non rispo
 
 È l'id del tavolo della configurazione del punto vendita (`table.originalTable.id`): lettere minuscole e cifre, da 1 a 40 caratteri (in produzione 25–32), più, per un **sottotavolo**, il numero dopo un trattino (`<idTavolo>-<n>`, `n` di 1–3 cifre). Espressione: `^[a-z0-9]{1,40}(-[0-9]{1,3})?$`, al più 44 caratteri. Un valore diverso è `422` (`tableId`), controllato **prima** di leggere il corpo. Deve essere **uguale** al `table.originalTable.id` del conto, altrimenti `422` (`checkout.table.originalTable.id` / `incorrect`).
 
+#### Identificativo del conto (`timestampId` e QR variabile)
+
+Il `timestampId` del conto è anche l'**id del conto per il QR variabile** (§4.19): se è un testo `^[A-Za-z0-9_-]{1,64}$` il cloud lo salva come `billId` e il conto può avere un QR variabile; altrimenti il `PUT` **riesce lo stesso** (il tavolo si salva sempre) ma il conto non è riconoscibile da un codice e la cassa non deve mostrare alcun QR per quel conto. Non cambia nulla per i conti già salvati.
+
 #### Scrittura — `PUT …/table-states/{tableId}`
 
 Corpo `application/json` (`415` altrimenti), **al più 8 MB** (`413` oltre: è sopra il conto più grande visto in produzione, 5,1 MB con tutto il `device`). Un conto di un tavolo **sostituisce** quello salvato.
@@ -1436,8 +1440,8 @@ Cache-Control: no-store
 ```
 
 - `seq` parte da 1 e cresce **senza buchi** per ogni punto vendita.
-- `type`: `order.created`, `order.canceled`, `tableReservation.created`, `tableReservation.updated`, `tableReservation.canceled`. **Un tipo sconosciuto si ignora**, facendo comunque avanzare il cursore: ne nasceranno altri.
-- `resource.kind`: `order` o `tableReservation`.
+- `type`: `order.created`, `order.canceled`, `tableReservation.created`, `tableReservation.updated`, `tableReservation.canceled`, `tableQrKey.rotated`, `tableQr.tableRegenerated` (QR dei tavoli, §4.19). **Un tipo sconosciuto si ignora**, facendo comunque avanzare il cursore: ne nasceranno altri.
+- `resource.kind`: `order`, `tableReservation` o `tableQr` (gli eventi dei QR dei tavoli: `resource.id` è l'id del punto vendita e `current` è sempre `null`, §4.19).
 - `current`: la risorsa **com'è al momento della lettura** (un ordine come in §4.16, una prenotazione come in §4.17), non com'era quando l'evento è nato. Un `order.created` letto tardi può quindi mostrare un ordine già annullato. `null` se non esiste più o non è di questo punto vendita.
 - `page.next`: il `seq` (testo) da passare come `after` per continuare; `null` se non c'è altro.
 - Gli eventi si conservano **14 giorni**.
@@ -1562,6 +1566,106 @@ Prima di andare in produzione il server di negozio deve superare queste prove:
 #### Risposte specifiche
 `409` `eventsExpired` (sopra); `413` corpo oltre 1 KB; `415` corpo non JSON; `422` `after` mancante o non valido, `limit` fuori intervallo, parametro o campo non previsto, conferma oltre `last`; `401`, `403 STORE_DISABLED` e `429` come in §5. Solo lo stream ha un limite proprio (10 aperture al minuto); tutte contano nelle 600 richieste al minuto. Queste chiamate non richiedono `X-Operator-Id`.
 
+### 4.19 QR dei tavoli — `/v1/store-context/table-qr`
+
+Il QR sul tavolo (o sul conto) porta il cliente al pagamento con Flood Pay. Il punto vendita lavora in **una** di due modalità, scelta nelle impostazioni del punto vendita (`integrations.floodPay.qrCodePayment.type`, §4.5): `static` o `dynamic`. Le due modalità **non convivono**. Il QR si usa solo se Flood Pay **e** il pagamento con QR sono accesi nello stesso punto vendita.
+
+| Modalità | QR | Chi lo produce |
+|---|---|---|
+| `static` (fisso) | uno per tavolo, sempre lo stesso, stampato dal backoffice | il **cloud** (la cassa può ristamparli con gli URL che riceve; il segreto non esce mai) |
+| `dynamic` (variabile) | uno nuovo a ogni conto aperto: il QR di un conto chiuso non vale per il tavolo riaperto | la **cassa**, anche offline, con la regola sotto |
+
+| Chiamata | Corpo o query | Risposta |
+|---|---|---|
+| `GET /v1/store-context/table-qr` | `roomId`, `limit` 1–200 (predefinito 50), `cursor` (solo in `static`) | `200` (sotto) |
+| `POST /v1/store-context/table-qr/key` | nessun corpo, al più 1 KB; senza `Idempotency-Key` né `X-Operator-Id` | `201` se la chiave è stata creata, `200` se c'era già |
+| altri metodi | — | `405` con `Allow` |
+
+Le risposte sono `Cache-Control: no-store` e **non compresse**. Il punto vendita è sempre quello della chiave. Non serve alcuna funzione del gruppo. Ogni parametro di query non elencato è `422`.
+
+#### Lettura — `GET …/table-qr`
+
+```
+GET /v1/store-context/table-qr
+Authorization: Bearer fc_sk_…
+```
+
+**Modalità `dynamic`, con la chiave** (la cassa la conserva e calcola da sola i codici):
+```
+200 OK
+Cache-Control: no-store
+
+{ "data": { "mode": "dynamic", "keyMissing": false, "kid": "oKGio6Slpqc",
+            "secret": "<32 byte in base64url, 43 caratteri>",
+            "baseUrl": "https://pay.example.com/t" } }
+```
+- `secret` è la chiave `K`: **32 byte** in base64url (43 caratteri). È l'unica risposta che la contiene; nell'esempio è omessa.
+- `kid`: identificativo pubblico della chiave, 8 byte in base64url.
+- `baseUrl`: l'URL a cui portano i codici, `https`, senza barra finale.
+
+**Modalità `dynamic`, senza chiave:** `{ "data": { "mode": "dynamic", "keyMissing": true, "baseUrl": "…" } }`. Una lettura **non crea mai** la chiave: si chiama `POST …/key` (sotto) e si usa la sua risposta.
+
+**Modalità `static`:** `data.tables` ha gli URL dei QR fissi, già calcolati dal server (mai il segreto), a pagine:
+```
+200 OK
+{ "data": { "mode": "static", "keyMissing": false, "baseUrl": "https://pay.example.com/t",
+            "tables": [ { "roomId": "r1", "roomName": "Sala", "tableId": "t1", "tableName": "Tavolo 1",
+                          "url": "https://pay.example.com/t/AaChoqOkpaan2Alx5vHdjBP4sY8yJ4LeEA" } ] },
+  "page": { "limit": 50, "next": "50" } }
+```
+`page.next` è la posizione (testo) da passare come `cursor`, `null` all'ultima pagina. Senza chiave: `keyMissing: true` e `url: null` (la chiave si crea dal backoffice, non dalla cassa in questa modalità).
+
+**Flood Pay o pagamento con QR spenti:** `{ "data": { "mode": "off" } }`. Nessun codice si produce né si mostra.
+
+#### Creazione della chiave — `POST …/table-qr/key`
+
+Crea la chiave del punto vendita se non c'è (due chiamate insieme ne creano una sola e restituiscono entrambe la stessa) e risponde come la lettura `dynamic` con la chiave: `{ "data": { "mode": "dynamic", "keyMissing": false, "kid": "…", "secret": "…", "baseUrl": "…" } }`, `201` se l'ha creata, `200` se c'era già. Si può chiamare **solo** se il punto vendita è `dynamic` con Flood Pay e pagamento con QR accesi: altrimenti `409 CONFLICT` con `details: [{ "field": "mode", "issue": "incorrect" }]`. La chiave non si sostituisce da qui: la sostituisce il backoffice (rotazione).
+
+#### La regola, passo per passo (modalità `dynamic`)
+
+Con `K` (i 32 byte decodificati da `secret`) e `kid` (gli 8 byte decodificati da `kid`):
+
+1. **Campi.** `enc(f₁…fₙ)` è la concatenazione, per ogni campo, di `u16be(lunghezza in byte del suo UTF-8) ‖ UTF-8`: due byte big-endian di lunghezza (al più 65 535) seguiti dai byte del testo, **nessun separatore**. Esempio: `enc("ab", "c")` = `00 02 61 62 00 01 63`.
+2. **Messaggio.** `m = enc("flood-table-qr", "1", "dynamic", kid_b64, tableId, billId)`, dove `kid_b64` è il `kid` **in base64url** (il testo ricevuto in `kid`), `tableId` l'id del tavolo come è nella configurazione (`table.originalTable.id` del conto, §4.12) e `billId` l'id canonico del conto (sotto).
+3. **Tag.** `tag = HMAC-SHA256(K, m)`, **troncato ai primi 16 byte**.
+4. **Codice.** `code = base64url(0x01 ‖ kid ‖ tag)`: un byte di versione `0x01`, gli 8 byte del `kid`, i 16 del tag; 25 byte, **34 caratteri** (base64url senza riempimento).
+5. **URL.** `<baseUrl>/<code>`; è ciò che si mette nel QR (testo UTF-8).
+
+**Regole.**
+- Il tag **non contiene** alcuna parte stabile del tavolo: il QR di un conto non rivela né include il QR fisso.
+- **Niente codici per i sottotavoli** (`<idTavolo>-<n>`): il codice è del tavolo, mai di una sua parte.
+- Un `tableId` che non è `^[A-Za-z0-9_-]{1,64}$` non può avere un QR (il cloud non lo riconoscerebbe): non si mostra alcun codice.
+- Il codice **non è un segreto** per chi lo vede (identifica, non autorizza; chi lo fotografa non ottiene più di quello che l'integratore già può): ma il tag non si deve poter prevedere, quindi senza `K` nessuno lo ricalcola.
+
+**`billId` canonico.** È il `timestampId` del conto aperto così come lo salva `PUT …/table-states/{tableId}` (§4.12) e deve essere `^[A-Za-z0-9_-]{1,64}$` (nel POS è una stringa base36: cifre e lettere minuscole, in pratica i millisecondi). Il `PUT` **non** rifiuta un conto con un `timestampId` diverso (la cassa deve sempre poter salvare i suoi tavoli), ma lo salva senza `billId`: **quel conto non ha un QR variabile** e non va mostrato alcun codice. Il cloud confronta con i conti aperti che ha ricevuto con `PUT` (al più 200 per punto vendita, senza sottotavoli): il codice del conto **vale solo dopo che il suo `PUT` è stato salvato**, quindi se il cliente lo legge nei primi secondi la pagina risponde «non trovato» e riprova.
+
+**Vettori di prova.** Il file `backend/test/fixtures/table-qr-vectors.json` contiene i casi che ogni implementazione deve riprodurre (chiave di prova pubblica: i 32 byte `00 01 02 … 1f`; `kid` = `a0a1a2a3a4a5a6a7`, in base64url `oKGio6Slpqc`). Alcuni:
+
+| Modalità | `tableId` | `gen` / `billId` | Codice |
+|---|---|---|---|
+| dynamic | `t1` | `1700000000000` | `AaChoqOkpaanBc7tjvpgBw5qFNjphWfkXA` |
+| dynamic | `t1` | `1700000000001` | `AaChoqOkpaanUe57enTaAmABWae0TCG6zw` |
+| dynamic | `t2` | `1700000000000` | `AaChoqOkpaanLZurDb9oyxFqyH6kbDlKnQ` |
+| dynamic | `Tavolo_è-9` | `42` | `AaChoqOkpaanWsymkW-gRm8hMUVTUoN_oA` |
+| static (per confronto con gli URL del server) | `t1` | `gen` 0 | `AaChoqOkpaan2Alx5vHdjBP4sY8yJ4LeEA` |
+
+Il tag fisso è `enc("flood-table-qr", "1", "static", kid_b64, tableId, gen)` con `gen` scritto come testo decimale: lo calcola il server (la cassa non lo calcola, riceve gli URL).
+
+#### Obblighi per chi scrive il server di negozio
+
+- **Il segreto `K` è una credenziale.** Si conserva nel **deposito sicuro del sistema operativo** (Keychain, DPAPI, Android Keystore, libsecret), mai in chiaro su file, database o backup; **mai nei log**, nei crash report o negli strumenti di monitoraggio degli errori; i corpi di queste risposte non si registrano. Alle casse va solo ciò che serve a calcolare i codici, mai la risposta intera.
+- **Alla revoca della chiave di negozio** (`401`, §2) si **cancella anche `K`**: una nuova attivazione la ricarica con `GET …/table-qr`.
+- **Si rilegge `GET …/table-qr`** a ogni avvio e a ogni evento `tableQrKey.rotated` (§4.18): dopo una rotazione la vecchia `K` non vale più, i QR dei conti aperti smettono di funzionare e vanno **ricalcolati** con la nuova chiave. Un evento `tableQr.tableRegenerated` riguarda i QR fissi (`static`): si rileggono gli URL.
+- In `dynamic` senza chiave (`keyMissing: true`) si chiama `POST …/key` una volta (idempotente) e si conserva la risposta.
+- Se il punto vendita passa da `dynamic` a `static`, `K` **non serve più**: si cancella. Una chiave il cui segreto è stato consegnato a una cassa e che poi si usa in `static` va **sostituita dal backoffice**; il backoffice lo avvisa.
+- **Nessun codice per un conto senza `billId` canonico** né per un sottotavolo; **nessun codice** con `mode: "off"`.
+
+#### Eventi e risposte specifiche
+
+Gli eventi `tableQrKey.rotated` e `tableQr.tableRegenerated` (§4.18) hanno `resource.kind` `tableQr`, `resource.id` l'id del punto vendita e `current: null`: non portano segreti né tavoli, dicono solo di rileggere questa chiamata.
+
+`401` e `403 STORE_DISABLED` come ogni chiamata del negozio (§5); `403 FORBIDDEN` a un utente del backoffice; `404 NOT_FOUND` se il punto vendita non esiste più o è nel cestino; `409 CONFLICT` (sopra); `422` parametro non valido o non previsto; `429` per il limite generale; `503 SERVICE_UNAVAILABLE` se il cloud non ha i QR configurati o non riesce ad aprire la chiave (riprova con attesa crescente). Ogni lettura che porta il segreto o gli URL è scritta nel registro del cloud con la chiave di negozio e il `kid`, mai il segreto. La libreria Dart `flood_store_sdk` non ha ancora questa funzione (passo PG6): fino ad allora si implementa la regola sopra.
+
 ## 5. Stati ed errori di ogni chiamata autenticata
 
 | Stato | `code` | Quando | Cosa fa il server di negozio |
@@ -1642,3 +1746,4 @@ Queste operazioni **non** sono e non saranno aperte alla chiave di negozio: risp
 | 2026-12-14 | Avviso in tempo reale (§4.18), passo OP2: `GET /v1/store-context/events/stream` (SSE, senza dati), motivi di chiusura, regole di riconnessione, schema in Dart e prove di accettazione. |
 | 2026-12-14 | Ordini delle API pubbliche (§4.16), passo OP3: `PUT …/integration-orders/{orderId}/status`, filtri `origin=public` e `open=true`, campi `origin`, `type`, `status`, `version`, `seats`, `addressDetails`, `lines`, importi in centesimi, `priceMismatch` ed `eta`. Su questi ordini `PUT` e `receipt` rispondono `409`, `DELETE` li annulla. Eventi `order.created` e `order.canceled` attivi (§4.18). |
 | 2026-12-14 | Prenotazioni delle API pubbliche (§4.17), passo OP4: campi `cloudId` e `version` nel `PUT`, campi `origin`, `version` e `canceledBy` in lettura, `DELETE` che annulla senza eliminare. Eventi `tableReservation.created`, `.updated` e `.canceled` attivi (§4.18). |
+| 2026-12-16 | QR dei tavoli (§4.19), passo PG2: `GET /v1/store-context/table-qr` (modalità `off`, `static` con gli URL calcolati dal server, `dynamic` con `kid`, `secret` e `baseUrl`) e `POST …/table-qr/key`; regola di generazione del codice (HMAC-SHA256 a 16 byte, `base64url(0x01 ‖ kid ‖ tag)`), `billId` canonico del conto (§4.12), vettori di prova, obblighi di conservazione del segreto, eventi `tableQrKey.rotated` e `tableQr.tableRegenerated` (§4.18). |

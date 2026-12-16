@@ -3734,7 +3734,7 @@ Tre route `auth: { kind: 'store', group: true }` della sola superficie `/v1` (ma
 
 ## Eventi del punto vendita (`/v1/store-context/events`, passo OP1)
 
-Registro numerato degli eventi (ordini e prenotazioni delle API pubbliche) che il server di punto vendita legge con la chiave di negozio. Quattro route `auth: { kind: 'store', group: true }` della sola superficie `/v1` (un utente: `403 FORBIDDEN`); gruppo e punto vendita **sempre dalla chiave**. Modulo `backend/src/modules/store-events/`; contratto per chi sviluppa il negozio, con le regole del client, in `doc/Store-API.md` §4.18. **Oggi nessuna funzione produce eventi** (passi OP3 e OP4).
+Registro numerato degli eventi (ordini e prenotazioni delle API pubbliche e, dal passo PG2, le variazioni dei QR dei tavoli) che il server di punto vendita legge con la chiave di negozio. Quattro route `auth: { kind: 'store', group: true }` della sola superficie `/v1` (un utente: `403 FORBIDDEN`); gruppo e punto vendita **sempre dalla chiave**. Modulo `backend/src/modules/store-events/`; contratto per chi sviluppa il negozio, con le regole del client, in `doc/Store-API.md` §4.18. **Oggi nessuna funzione produce eventi** (passi OP3 e OP4).
 
 | Metodo e percorso | Parametri o corpo | Risposta |
 |---|---|---|
@@ -3744,6 +3744,8 @@ Registro numerato degli eventi (ordini e prenotazioni delle API pubbliche) che i
 | `PUT /v1/store-context/events/position` | `{ "acknowledged": intero da 0 }`, al più 1 KB | `204` |
 
 `current` è la risorsa al momento della lettura, nella rappresentazione delle route del negozio (ordine: "Ordini delle integrazioni"; prenotazione: "Prenotazioni dei tavoli"), `null` se non esiste più o non è del punto vendita della chiave.
+
+**Eventi dei QR dei tavoli (passo PG2).** `tableQrKey.rotated` e `tableQr.tableRegenerated` hanno `resource` `{ "kind": "tableQr", "id": <id del punto vendita> }` e `current: null`: non portano segreti, `kid` o tavoli; il negozio rilegge `GET /v1/store-context/table-qr` (vedi «QR dei tavoli»).
 
 **Errori.** `401`; `403 STORE_DISABLED` e `403 FORBIDDEN` (un utente); `409 CONFLICT` `after` / `eventsExpired` (eventi scaduti dopo 14 giorni, o cursore oltre l'ultimo evento); `413`; `415`; `422` (parametri o corpo non validi o non previsti; `acknowledged` / `maximum` se supera l'ultimo evento); `429` (limite generale del negozio; per lo stream anche 10 aperture al minuto per chiave, `RATE_LIMIT_STORE_STREAM_PER_STORE`, bucket `store-stream:store`); `503` (per lo stream `BUSY` oltre `STORE_STREAM_MAX_PER_INSTANCE` connessioni del processo, o `SERVICE_UNAVAILABLE` in arresto, con `Retry-After`).
 
@@ -5165,9 +5167,79 @@ Permessi `integratorGrants:read` e `integratorGrants:manage`, nel tetto di **PSA
 
 **Registro attività** (categoria `security`, esito `success`): `integrator.created|updated|suspended|reactivated|revoked|keyAdded|keyRevoked` (risorsa `integrator`, **senza gruppo**: li legge solo il PSA; metadati `name`, `termsVersion`, `fields`, `kid`, `keyExpiresAt`; mai una chiave, un'asserzione o un token) e `integratorGrant.created|updated|revoked|acknowledged` (risorsa `integratorGrant`, **con il gruppo**: li leggono i suoi amministratori e il PSA; metadati `integratorId`, `integratorName`, `permissions`, `placeCount` (0 per tutti), `onBehalf`, `fields`; `acknowledged` ha solo `integratorId` e `integratorName`).
 
+## QR dei tavoli (`/v1`, passo PG2)
+
+Il QR di un tavolo porta al pagamento al tavolo con Flood Pay (o un altro integratore di piattaforma, D-41). Specifica e decisioni: `doc/Tasks.md` §9-quattuorvicies.3-quinquies; implementazione: `doc/Technical-Guide.md` §21.9. Modulo `backend/src/modules/table-qr/`.
+
+**Due modalità, che non convivono.** Vale la modalità del punto vendita, `integrations.floodPay.qrCodePayment.type` (`static` o `dynamic`, impostazioni del punto vendita), e solo se Flood Pay (`integrations.floodPay.status`) **e** il pagamento con QR (`qrCodePayment.status`) sono accesi (`enabled`).
+- **`static` (fisso):** un QR per tavolo, stampato dal backoffice; resta lo stesso finché il tavolo non viene «ristampato» o la chiave non viene sostituita.
+- **`dynamic` (variabile):** un QR nuovo a ogni conto aperto, **calcolato dalla cassa** (anche offline) con la stessa regola; il QR di un conto chiuso non vale per il tavolo riaperto con un altro conto.
+
+**Regola di generazione (riassunto; i passi completi per la cassa sono in `doc/Store-API.md` §4.19).** Ogni punto vendita ha **una chiave attiva** `K` (32 byte casuali) con un identificativo pubblico `kid` (8 byte casuali). Il codice è `base64url(0x01 ‖ kid ‖ tag)`, **34 caratteri**, con `tag` = i primi 16 byte di `HMAC-SHA256(K, enc(…))`; i campi di `enc` sono prefissati dalla lunghezza (`u16be`), senza separatori. Il tag **fisso** copre `("flood-table-qr", "1", "static", kid, tableId, gen)` (`gen` è il contatore del tavolo, solo del server); quello **variabile** `("flood-table-qr", "1", "dynamic", kid, tableId, billId)`, **senza alcuna parte stabile del tavolo**. L'URL è `${TABLE_QR_BASE_URL}/<codice>` (`https`, pagina Flood fuori da questo passo). Il codice **non contiene nessun id leggibile**: senza la chiave non si crea né si collega un codice a un tavolo, e il codice **identifica, non autorizza** (pagamenti e lettura dei conti passano dal consenso dell'integratore). Vettori di prova condivisi: `backend/test/fixtures/table-qr-vectors.json`.
+
+**Chiave.** Creata da un'operazione esplicita e idempotente (mai come effetto di una lettura del backoffice), una sola attiva per punto vendita (indice univoco parziale), cifrata a riposo con AES-256-GCM sotto `TABLE_QR_KEK`. Mai `kid` né segreto verso il backoffice. **Rotazione** solo su compromissione: la vecchia chiave è revocata per sempre, tutti i QR fissi stampati vanno ristampati, i QR variabili dei conti aperti smettono di valere finché la cassa non li rigenera; la cassa riceve l'evento `tableQrKey.rotated`.
+
+**Permessi e funzione.** `tableCodes:read` (da `places.r`; tetto di PSA, D, SA, CA e PA, dentro il perimetro del ruolo) e `tableCodes:manage` (da `places.w`; tetto di PSA, D e SA, mai CA, PA, `E` né la chiave di negozio). Tutte le route di gruppo richiedono la funzione **`rooms`** (spenta: `403 FEATURE_DISABLED`, dopo gruppo e permesso). Il punto vendita deve esistere, non essere nel cestino e stare nel perimetro del chiamante: altrimenti `404` identico. Tutte le risposte con codici o URL sono `Cache-Control: no-store`.
+
+### Route del backoffice
+
+| Metodo e percorso | Permesso | Corpo / query | Risposta |
+|---|---|---|---|
+| `POST /v1/groups/{groupId}/places/{placeId}/table-qr/key` | `tableCodes:manage` | nessuno (al più 1 KB) | `201` se la chiave è stata creata, `200` se c'era già; `data` = stato della chiave |
+| `POST …/table-qr/key/rotation` | `tableCodes:manage` **e ruolo PSA o SA** | `{ "password" }` (la password dell'utente, richiesta di nuovo) | `200`, stato della nuova chiave più `storeNotified` |
+| `GET …/table-qr/tables` | `tableCodes:read` | `roomId?`, `limit?` 1–200 (predefinito 50), `cursor?` | `200`, `data` e `page` (sotto) |
+| `POST …/table-qr/tables/{tableId}/regeneration` | `tableCodes:manage` | nessuno | `200`, `{ url, storeNotified }` |
+
+Limiti: le tre scritture sono limitate per utente (`RATE_LIMIT_INTEGRATOR_ADMIN_PER_USER`, 20 al minuto, lo stesso dei consensi) e la rotazione anche sui tentativi di password. Metodo non previsto: `405` con `Allow`.
+
+**Stato della chiave** (`data` di `key` e `rotation`, e primi campi di `tables`): `keyState` (`ready` | `missing`), `createdAt` (ISO 8601, `null` senza chiave) e `rotatedAt` (`null` se la chiave non ne ha sostituita un'altra).
+
+**`GET …/table-qr/tables`.** Risposta:
+```json
+{ "data": {
+    "keyState": "ready", "createdAt": "2026-12-16T09:00:00.000Z", "rotatedAt": null,
+    "mode": "static", "enabled": true, "rotationAdvised": false,
+    "tables": [ { "roomId": "r1", "roomName": "Sala", "tableId": "t1", "tableName": "Tavolo 1",
+                  "url": "https://pay.example.com/t/AaChoqOkpaan2Alx5vHdjBP4sY8yJ4LeEA" } ] },
+  "page": { "limit": 50, "next": "50" } }
+```
+- `mode` e `enabled` descrivono il punto vendita; `tables` ha i QR **fissi** solo in modalità `static`, vuota in `dynamic` (il backoffice non ha nulla da stampare). `url` è `null` finché il punto vendita non ha la chiave (`keyState: "missing"`).
+- `rotationAdvised` è `true` in modalità `static` quando il segreto della chiave attiva è stato dato una volta a una cassa (`secretDelivered`, il punto vendita era `dynamic`): la chiave va ruotata.
+- L'elenco segue l'ordine di sale e tavoli della configurazione, al più **1000 tavoli** per punto vendita; `cursor` è la posizione (testo) data da `page.next`, `null` all'ultima pagina; un `cursor` o un parametro non previsto è `422`.
+
+**Rotazione.** Ordine dei controlli: configurazione presente (`503`), ruolo (un dealer o un altro ruolo `403 FORBIDDEN`: la sostituzione rende inutili tutti i QR stampati, e un permesso separato non basterebbe perché un dealer non può delegarlo), punto vendita (`404`), password (`403 FORBIDDEN` fisso, `auth.passwordCheckFailed`). Poi, in una transazione, la vecchia chiave diventa `revoked` e ne nasce una nuova; il punto vendita senza chiave attiva è `404`. `storeNotified` dice se l'evento `tableQrKey.rotated` è stato scritto per la cassa: la chiave è già cambiata e non si può annullare, quindi un fallimento dell'evento è registrato nei log e riportato come `false` (la cassa rilegge comunque la chiave a ogni avvio).
+
+**Ristampa di un tavolo.** Aggiunge 1 alla generazione `gen` del tavolo: solo il suo QR fisso cambia, gli altri restano. Errori: `404` (tavolo non del punto vendita, punto vendita senza chiave), `409 CONFLICT` con `details: [{ "field": "mode", "issue": "incorrect" }]` se il punto vendita non è `static`, `409` con `details: [{ "field": "tableId", "issue": "tooMany" }]` se la chiave tiene già le generazioni di 1000 tavoli. `tableId` è `^[A-Za-z0-9_-]{1,64}$` (altro: `422`).
+
+**Errori comuni.** `401`; `403` (permesso, `FEATURE_DISABLED`, ruolo o password della rotazione); `404`; `409`; `422` (parametri o corpo non validi, anche sconosciuti); `429` (`RATE_LIMITED`, `Retry-After`); `503 SERVICE_UNAVAILABLE` se le variabili `TABLE_QR_*` non sono configurate o il segreto memorizzato non si apre con le chiavi del server (il log dice quale KEK, mai un valore).
+
+### Route del server di punto vendita (`/v1/store-context/table-qr`)
+
+Due route `auth: { kind: 'store', group: true }` (un utente: `403 FORBIDDEN`); gruppo e punto vendita **sempre dalla chiave di negozio**, mai da un parametro. Opt-in `store`, limite `api:store`, `403 STORE_DISABLED` come ogni route del negozio, `no-store`, **mai compresse** (in modalità `dynamic` portano il segreto). Contratto per chi sviluppa il negozio, con esempi e la regola passo per passo, in `doc/Store-API.md` §4.19.
+
+| Metodo e percorso | Corpo / query | Risposta |
+|---|---|---|
+| `GET /v1/store-context/table-qr` | `roomId?`, `limit?` 1–200, `cursor?` (usati solo in `static`) | `200` (sotto) |
+| `POST /v1/store-context/table-qr/key` | nessuno (al più 1 KB) | `201` se la chiave è stata creata, `200` se c'era già; `data` come il `dynamic` qui sotto |
+
+`GET` risponde in base al punto vendita:
+- **Flood Pay o pagamento con QR spenti:** `{ "data": { "mode": "off" } }`.
+- **`dynamic` con chiave:** `{ "data": { "mode": "dynamic", "keyMissing": false, "kid": "oKGio6Slpqc", "secret": "<32 byte in base64url>", "baseUrl": "https://pay.example.com/t" } }`. È l'**unica** route che dà il segreto; la prima volta segna `secretDelivered` sulla chiave.
+- **`dynamic` senza chiave:** `{ "data": { "mode": "dynamic", "keyMissing": true, "baseUrl": "…" } }`. Una lettura **non crea mai** la chiave: la cassa chiama `POST …/key`.
+- **`static`:** `{ "data": { "mode": "static", "keyMissing": false, "baseUrl": "…", "tables": [ { roomId, roomName, tableId, tableName, url } ] }, "page": { "limit", "next" } }`: gli URL dei QR fissi **calcolati dal server** (per ristamparli dalla cassa), mai il segreto; senza chiave `keyMissing: true` e `url: null`, e la chiave non si crea.
+
+`POST …/key` crea (idempotente, indice univoco parziale) la chiave del punto vendita e risponde con il segreto, **solo** se il punto vendita è `dynamic` con Flood Pay e pagamento con QR accesi: altrimenti `409 CONFLICT` con `details: [{ "field": "mode", "issue": "incorrect" }]`. Errori: `404` (punto vendita sparito o nel cestino), `503` come sopra.
+
+**Registro attività.** Ogni lettura che porta il segreto o gli URL è registrata (`store.tableQrKey.fetched`).
+
+### Eventi verso il negozio e registro attività
+
+- **Eventi del punto vendita** (`GET /v1/store-context/events`, vedi «Eventi del punto vendita»): `tableQrKey.rotated` (la chiave è stata sostituita) e `tableQr.tableRegenerated` (un tavolo è stato ristampato). `resource` = `{ "kind": "tableQr", "id": <id del punto vendita> }` e `current: null`: nessun segreto, nessun `kid`, nessun tavolo; il negozio rilegge `GET /v1/store-context/table-qr`. Si scrivono nel registro del punto vendita **dopo** la modifica, non nella stessa transazione (la chiave sta nel common, che una transazione del gruppo non può annullare): se la scrittura fallisce si registra l'errore e la risposta porta `storeNotified: false`.
+- **Registro attività** (categoria `security`, esito `success`, risorsa `place`): `tableQrKey.created` (`kid`, `placeId`; attore l'utente o, se l'ha fatta la cassa, `store`), `tableQrKey.rotated` (`kid`, `previousKid`, `placeId`, `storeNotified`), `tableQr.tableRegenerated` (`kid`, `placeId`, `tableId`, `gen`, `storeNotified`), `store.tableQrKey.fetched` (attore `store`; `kid`, `placeId`, `mode`, `created`). Mai un segreto, un codice o un tag. Si cancellano con il gruppo (`purge-trashed-groups` elimina anche `tableQrKeys`).
+
 ## Superficie partner — `/partner/v1` (passo PG1a, D-41)
 
-Superficie **separata** per gli integratori di piattaforma, con una catena propria (`doc/Tasks.md` §9-quattuorvicies.3-quater). Descritta anche, per gli integratori esterni, nel capitolo «Integratori di piattaforma» di `doc/Public-API.md`. In questo passo: `POST /partner/v1/oauth/token` e `GET /partner/v1/me`; le route sui tavoli e sui pagamenti arrivano nei passi PG2–PG5 e useranno gli stessi meccanismi.
+Superficie **separata** per gli integratori di piattaforma, con una catena propria (`doc/Tasks.md` §9-quattuorvicies.3-quater). Descritta anche, per gli integratori esterni, nel capitolo «Integratori di piattaforma» di `doc/Public-API.md`. In PG1a: `POST /partner/v1/oauth/token` e `GET /partner/v1/me`; dal passo PG2 anche `POST /partner/v1/table-codes/resolution`; le route sui conti e sui pagamenti arrivano nei passi PG3–PG5 e useranno gli stessi meccanismi.
 
 **Regole comuni.**
 - **Solo server a server:** nessun header CORS (`OPTIONS` non è servito), nessun cookie, nessuna sessione utente; ogni risposta è `Cache-Control: no-store`; nessuna route di altre superfici.
@@ -5218,6 +5290,21 @@ Superficie **separata** per gli integratori di piattaforma, con una catena propr
   ```
   Un elemento per **consenso attivo di un gruppo utilizzabile** (attivo, non nel cestino; gli altri non compaiono); al più 200. `places: null` = tutti i punti vendita (i punti vendita nel cestino mancano dall'elenco); `permissions` sono quelli che valgono davvero (massimo dell'integratore ∩ consenso). Nessun id della piattaforma, chiave, limite o dato di contatto. Tutto si rilegge a ogni richiesta. Nessuna enumerazione di tavoli.
 
+### POST /partner/v1/table-codes/resolution (passo PG2)
+Dice a quale tavolo corrisponde il codice letto da un QR, **se vale adesso**. Modulo `backend/src/modules/table-qr/` (`table-qr.resolver.ts`).
+- **Superficie:** partner; **autenticazione:** `Authorization: DPoP fc_iat_…` più prova `DPoP` (`htm` `POST`); **permesso:** `tableBills:read` (fuori dal massimo dell'integratore: `403 FORBIDDEN`, prima di ogni altra ricerca).
+- **Corpo** (al più 1 KB, `application/json`): `{ "code": "<codice>" }`, testo di 1–256 caratteri; altre proprietà `422`. Il codice è nel **corpo, mai nel percorso o nella query**, così non finisce in nessun URL (il registro delle richieste non registra i corpi). Un codice che non ha la forma della regola (lunghezza, alfabeto, versione) **non è un `422`**: è lo stesso `404` di un codice sconosciuto, perché la risposta non deve dire se il codice era malformato o sconosciuto.
+- **Risposta** `200`, `Cache-Control: no-store`:
+  ```json
+  { "data": { "place": { "id": "665f1c2e9b1d4a0012ab34c3", "name": "Bar Centrale" },
+              "table": { "name": "Tavolo 1", "roomName": "Sala" }, "mode": "static" } }
+  ```
+  Il codice stesso è la **maniglia del tavolo** per i passi successivi (conto e pagamenti): non si restituiscono id del tavolo o del conto.
+- **Ordine dei controlli (è il contratto):** (1) forma del codice (34 caratteri base64url canonici, versione `0x01`); (2) `kid` → chiave **attiva**; sconosciuta o revocata: `404` prima di ogni altra lettura; (3) consenso dell'integratore nel gruppo e nel punto vendita della chiave (si rilegge a ogni richiesta: consenso assente, revocato, senza `tableBills:read`, punto vendita fuori dal consenso, gruppo sospeso o nel cestino = lo stesso `404`, con il limite per integratore e gruppo `RATE_LIMIT_PARTNER_GROUP_PER_MINUTE`); (4) punto vendita presente e non nel cestino, con Flood Pay **e** pagamento con QR accesi; (5) confronto del tag **a tempo costante** (`timingSafeEqual`): in modalità `static` con i QR fissi dei tavoli configurati con la loro generazione (al più **1000 tavoli**), in modalità `dynamic` con i **conti aperti adesso** scritti dal negozio con un `billId` canonico, senza sottotavoli `-N` (al più **200**, i più recenti per `floodCloud.savedAt`; un punto vendita con più conti aperti perde i più vecchi, mai un taglio arbitrario). Un tag dell'altra modalità non corrisponde mai (i due si calcolano su domini diversi).
+- **Errori:** `404 NOT_FOUND` **identico** per ogni rifiuto (codice non valido o sconosciuto, chiave revocata o ruotata, tavolo assente, modalità sbagliata, conto chiuso o riaperto con un altro `billId`, Flood Pay o pagamento con QR spenti, gruppo non autorizzato); `403 FORBIDDEN` (permesso fuori dal massimo); `422` (corpo non valido, proprietà sconosciute); `429` (sotto); `503 SERVICE_UNAVAILABLE` (interruttore generale, variabili `TABLE_QR_*` non configurate, segreto non apribile); `401`/`405` come ogni route della superficie.
+- **Limiti sui fallimenti** (in più di quelli della superficie): ogni rifiuto di questa route è **contato** per integratore (`RATE_LIMIT_PARTNER_CODE_MISS_PER_INTEGRATOR`, 600 al minuto) e, una volta che la chiave del codice esiste, per chiave (`RATE_LIMIT_PARTNER_CODE_MISS_PER_KID`, 120 al minuto, da chiunque arrivi). Il rifiuto che porta uno dei due contatori **oltre** il limite è un `429 RATE_LIMITED` con `Retry-After`; un codice che **risolve** non si conta e non si rifiuta mai, quindi nessuno può bloccare una cassa onesta indovinando: può solo rallentare chi indovina. Le risoluzioni non si scrivono nel registro attività (si contano per integratore).
+- **Sicurezza:** il codice identifica, non autorizza: chi lo fotografa non ottiene più di quello che l'integratore già può (il consenso del gruppo è comunque richiesto e si rilegge). Un QR variabile vale finché **lo stesso conto** resta aperto (chiuso o riaperto con un altro conto: `404`). Il ritardo tra l'apertura del conto e il `PUT` dello stato del tavolo dà `404` (la pagina dell'integratore mostra «riprova tra qualche secondo»).
+
 ### Autenticazione e limiti di ogni route
 La catena delle route protette, in ordine; **nessun rifiuto dice quale controllo è fallito**:
 1. Interruttore generale (`503`).
@@ -5233,7 +5320,7 @@ Le autenticazioni fallite si contano per indirizzo in un bucket **proprio della 
 
 **Gruppo di una richiesta (per le route dei passi successivi).** Il principal `integrator` **non ha un gruppo**: ogni route lo ricava dal proprio percorso o dalla risorsa e lo risolve col consenso (`createGrantResolver`), rileggendo tutto a ogni richiesta (integratore, consenso, gruppo, punti vendita): permesso fuori dal massimo `403`; tutto il resto che manca (nessun consenso, consenso senza quel permesso, integratore non più attivo, gruppo sospeso o inesistente, punto vendita fuori dal consenso o dal gruppo) è lo stesso `404`; poi il limite per integratore e gruppo (`RATE_LIMIT_PARTNER_GROUP_PER_MINUTE`, 60 al minuto), `429` oltre. Il chiamante che ne esce ha un solo gruppo, i punti vendita del consenso ancora esistenti (`null` = tutti) e i permessi che valgono davvero.
 
-**Registro attività.** L'attore delle richieste autenticate è `{ kind: "integrator", id }`. Eventi della superficie: `integrator.assertionRejected`, `rateLimit.exceeded`; quelli di gestione sono nella sezione precedente.
+**Registro attività.** L'attore delle richieste autenticate è `{ kind: "integrator", id }`. Eventi della superficie: `integrator.assertionRejected`, `rateLimit.exceeded`; quelli di gestione sono nella sezione precedente. Le risoluzioni dei codici dei tavoli non producono eventi.
 
 ## Cestino (passo 9-ter/2)
 

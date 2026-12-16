@@ -17,9 +17,15 @@ regexes = ['''@(?:host|h|localhost|127\.0\.0\.1|[^/?#\s@]*\.(?:example(?:\.[a-z]
 [[rules]]
 id = "flood-cloud-issued-secret"
 description = "Secret issued by Flood Cloud (access, refresh, store key, MCP token, MCP OAuth access, refresh or code, platform integrator access token, or public API token)"
-regex = '''\bfc_(?:at|rt|pk|sk|mcp|moa|mor|mac|mrq|iat)_[A-Za-z0-9_-]{43}(?:[^A-Za-z0-9_-]|$)'''
+regex = '''\bfc_(?:at|rt|pk|sk|mcp|moa|mor|mac|mrq|iat)_[A-Za-z0-9+/_-]{43}=?(?:[^A-Za-z0-9+/_=-]|$)'''
 keywords = ["fc_at_", "fc_rt_", "fc_pk_", "fc_sk_", "fc_mcp_", "fc_moa_", "fc_mor_", "fc_mac_", "fc_mrq_", "fc_iat_"]
 # Documentation placeholders made only of "x".
 [[rules.allowlists]]
 regexTarget = "match"
 regexes = ['''fc_(?:at|rt|pk|sk|mcp|moa|mor|mac|mrq|iat)_x{43}''']
+
+[[rules]]
+id = "flood-cloud-table-qr-kek"
+description = "Key that encrypts the secrets of the table QR keys (TABLE_QR_KEK, TABLE_QR_KEK_PREVIOUS)"
+regex = '''\bTABLE_QR_KEK(?:_PREVIOUS)?\s*[=:]\s*["']?[A-Za-z0-9_-]{43}(?:[^A-Za-z0-9_-]|$)'''
+keywords = ["table_qr_kek"]

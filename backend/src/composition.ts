@@ -349,6 +349,14 @@ import { createPartnerMe } from './modules/partner/partner.me.ts';
 import { createPartnerGroups } from './modules/partner/partner.repository.ts';
 import type { PartnerModule } from './modules/partner/partner.router.ts';
 import { createPartnerRoutes } from './modules/partner/partner.routes.ts';
+import { createTableQrController, createTableQrResolutionController } from './modules/table-qr/table-qr.controller.ts';
+import { createTableQrEvents } from './modules/table-qr/table-qr.events.ts';
+import { createTableQrKeysRepository } from './modules/table-qr/table-qr.keys.repository.ts';
+import { createTableQrPlaceReader } from './modules/table-qr/table-qr.places.ts';
+import { createTableQrResolver } from './modules/table-qr/table-qr.resolver.ts';
+import { createPartnerTableQrRoutes, createStoreTableQrRoutes, createTableQrRoutes } from './modules/table-qr/table-qr.routes.ts';
+import { createTableQrService } from './modules/table-qr/table-qr.service.ts';
+import { createGrantResolver } from './modules/partner/resolve-grant.ts';
 import { createPartnerTokenEndpoint } from './modules/partner/partner.token.ts';
 import { partnerTokenUrlOf } from './modules/partner/partner.urls.ts';
 import { createPasswordRecheck } from './shared/security/password-recheck.ts';
@@ -1109,6 +1117,18 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
   const passwordRecheck = createPasswordRecheck({ users, credentials, activityLog, pepper: config.legacyPasswordPepper });
   const integratorsService = createIntegratorsService({ repository: integratorsRepository, tokens: integratorTokens, passwordRecheck, hook: noopIntegratorAccessHook, activityLog, now });
   const integratorGrantsService = createIntegratorGrantsService({ grants: integratorGrants, integrators: integratorsRepository, places: createGrantPlaces(databases), passwordRecheck, hook: noopIntegratorAccessHook, activityLog, now });
+  // The QR codes of the tables (step PG2): the key of a place, the fixed codes, the reprint of a table and what the till reads; the events of the registry tell the till when they change.
+  const tableQrService = createTableQrService({
+    config: config.tableQr,
+    keys: createTableQrKeysRepository(databases),
+    places: createTableQrPlaceReader(databases),
+    events: createTableQrEvents({ databases, indexes: tracked(createStoreEventsIndexGuard(databases, logger, now)), announcer: storeEvents, logger, now }),
+    passwordRecheck,
+    activityLog,
+    logger,
+    now,
+  });
+  const tableQr = createTableQrController(tableQrService);
   return {
     routes: [...createAuthRoutes(auth, rules), ...createMcpTokensRoutes(mcpTokensController, rules), ...createOAuthGrantsRoutes(oauthGrantsController), ...(mcpOAuth === null ? [] : mcpOAuth.routes), ...createMeRoutes(me, rules), ...createUsersRoutes(usersController, rules), ...createDealersRoutes(dealersController, rules), ...createReferenceRoutes(reference), ...createCompaniesRoutes(companies, idempotency, rules), ...createPlacesRoutes(places, idempotency, rules), ...createStoreKeysRoutes(storeKeys, rules), ...createStoreContextRoutes(storeContext), ...createApiKeysRoutes(apiKeys, rules), ...createMediaRoutes(media, rules, () => mediaService.available), ...createGroupsRoutes(groupsController, rules), ...createOnboardingRoutes(onboarding, idempotency, rules),
       ...createCatalogRoutes(catalogsService, CATALOGS),
@@ -1226,6 +1246,8 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
       // The platform integrators of the partner API (step PG1): the registry of the PSA and the grants of a group.
       ...createIntegratorsRoutes(createIntegratorsController(integratorsService), rules),
       ...createIntegratorGrantsRoutes(createIntegratorGrantsController(integratorGrantsService), rules),
+      ...createTableQrRoutes(tableQr, rules),
+      ...createStoreTableQrRoutes(tableQr),
       ...createClientErrorsRoutes(clientErrors, rules),
     ],
     authenticate,
@@ -1255,6 +1277,8 @@ export interface PartnerApiDeps {
   readonly databases: Databases;
   readonly activityLog: ActivityLog;
   readonly rateLimiter: RateLimiter;
+  /** The application logger. */
+  readonly logger: Logger;
   /** Clock in epoch milliseconds; defaults to `Date.now`. */
   readonly now?: () => number;
 }
@@ -1266,7 +1290,7 @@ export interface PartnerApiDeps {
  * @returns The module `createApp` mounts.
  */
 export function createPartnerModule(deps: PartnerApiDeps): PartnerModule {
-  const { config, databases, activityLog, rateLimiter } = deps;
+  const { config, databases, activityLog, rateLimiter, logger } = deps;
   const now = deps.now ?? Date.now;
   const rules = createRateLimitRules(config);
   const integrators = createIntegratorsRepository(databases);
@@ -1274,9 +1298,23 @@ export function createPartnerModule(deps: PartnerApiDeps): PartnerModule {
   const grants = createIntegratorGrantsRepository(databases);
   const groups = createPartnerGroups(databases);
   const places = createGrantPlaces(databases);
+  // The resolution of the codes of the tables (step PG2): the grant is read again on every request, the key and the place too.
+  const tableQrResolution = createTableQrResolutionController(
+    createTableQrResolver({
+      config: config.tableQr,
+      keys: createTableQrKeysRepository(databases),
+      places: createTableQrPlaceReader(databases),
+      grant: createGrantResolver({ integrators, grants, groups, places, rateLimiter, perGroupPerMinute: config.rateLimitPartnerGroupPerMinute }),
+      groups: createGroupsRepository(databases),
+      rateLimiter,
+      logger,
+      missesPerIntegrator: config.rateLimitPartnerCodeMissPerIntegrator,
+      missesPerKid: config.rateLimitPartnerCodeMissPerKid,
+    }),
+  );
   return {
     token: createPartnerTokenEndpoint({ integrators, tokens, rateLimiter, perIntegrator: rules.partnerTokenPerIntegrator, tokenUrl: partnerTokenUrlOf(config.apiPublicBaseUrl), activityLog, apiPublicBaseUrl: config.apiPublicBaseUrl, now }),
-    routes: createPartnerRoutes(createPartnerMe({ integrators, grants, groups, places })),
+    routes: createPartnerRoutes(createPartnerMe({ integrators, grants, groups, places }), createPartnerTableQrRoutes(tableQrResolution)),
     authenticate: createAuthenticateIntegrator({ integrators, tokens, rateLimiter, activityLog, apiPublicBaseUrl: config.apiPublicBaseUrl, defaults: { perMinute: config.partnerApiDefaultRateLimitPerMinute, perDay: config.partnerApiDefaultDailyQuota }, now }),
   };
 }

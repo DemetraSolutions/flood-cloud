@@ -17,7 +17,7 @@ import type { Databases } from '../../src/db/databases.ts';
 
 describe('the kind of resource of an event', () => {
   it('is derived from the type', () => {
-    assert.deepEqual((['order.created', 'order.canceled', 'tableReservation.created', 'tableReservation.updated', 'tableReservation.canceled'] as const).map(resourceKindOf), ['order', 'order', 'tableReservation', 'tableReservation', 'tableReservation']);
+    assert.deepEqual((['order.created', 'order.canceled', 'tableReservation.created', 'tableReservation.updated', 'tableReservation.canceled', 'tableQrKey.rotated', 'tableQr.tableRegenerated'] as const).map(resourceKindOf), ['order', 'order', 'tableReservation', 'tableReservation', 'tableReservation', 'tableQr', 'tableQr']);
   });
 });
 

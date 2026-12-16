@@ -87,6 +87,8 @@ export const PERMISSIONS = Object.freeze({
   INTEGRATOR_GRANTS_READ: 'integratorGrants:read',
   INTEGRATOR_GRANTS_MANAGE: 'integratorGrants:manage',
   INTEGRATION_KEYS_READ: 'integrationKeys:read',
+  TABLE_CODES_READ: 'tableCodes:read',
+  TABLE_CODES_MANAGE: 'tableCodes:manage',
   TOBACCOS_READ: 'tobaccos:read',
   TOBACCOS_IMPORT: 'tobaccos:import',
   TOBACCOS_SYNC: 'tobaccos:sync',

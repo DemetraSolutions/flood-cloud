@@ -2323,6 +2323,35 @@ const PLACE_SETTINGS_ENTRIES: SearchEntry[] = SETTINGS_ENTRIES.map((entry) =>
   ),
 );
 
+/**
+ * The QR codes of the tables, a section of the "Impostazioni ristorazione" entry of the settings of a
+ * place. It needs the rooms module for every role (the server refuses without it) and the permission
+ * to read the codes.
+ */
+const PLACE_TABLE_QR_ENTRY: SearchEntry = recordTab(
+  'place-table-qr',
+  'PLACES.TABLE_QR.TITLE',
+  group('places'),
+  PLACE_LIST,
+  { feature: 'rooms', permissions: ['tableCodes:read'] },
+  [
+    'qr tavoli',
+    'qr dei tavoli',
+    'qr code tavolo',
+    'qr code del tavolo',
+    'flood pay qr',
+    'stampa qr',
+    'stampare i qr dei tavoli',
+    'qr fisso',
+    'qr variabile',
+    'ruotare la chiave dei qr',
+    'rigenerare il qr di un tavolo',
+    'pagare al tavolo con il qr',
+  ],
+  ['MENU.PLACES', 'PLACES.SECTION.SETTINGS', 'PLACES.MENU.ROOMS'],
+  'SEARCH.HINT.IN_PLACE_SETTINGS',
+);
+
 // ---- Open checks of the tables ---------------------------------------------------------------
 
 const TABLE_STATES_READ = inGroup('tableStates:read', { feature: 'rooms' });
@@ -2923,6 +2952,7 @@ const ENTRIES: readonly SearchEntry[] = [
   ...COMPANY_TAB_ENTRIES,
   ...PLACE_TAB_ENTRIES,
   ...PLACE_SETTINGS_ENTRIES,
+  PLACE_TABLE_QR_ENTRY,
   ...ACTION_ENTRIES,
   ...MANUAL_CONDITIONS,
 ];

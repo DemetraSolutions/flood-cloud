@@ -93,6 +93,8 @@ describe('the settings of the partner API', () => {
     assert.deepEqual([config.partnerApiDefaultRateLimitPerMinute, config.partnerApiDefaultDailyQuota, config.rateLimitPartnerGroupPerMinute, config.rateLimitUnauthenticatedPartnerPerIp, config.rateLimitPartnerTokenPerIp, config.rateLimitPartnerTokenPerIntegrator, config.rateLimitIntegratorAdminPerUser], [60, 10_000, 60, 300, 60, 30, 20]);
     const custom = loadConfig(validEnv({ PARTNER_API_DEFAULT_RATE_LIMIT_PER_MINUTE: '6000', PARTNER_API_DEFAULT_DAILY_QUOTA: '10000000', RATE_LIMIT_PARTNER_GROUP_PER_MINUTE: '5', RATE_LIMIT_UNAUTHENTICATED_PARTNER_PER_IP: '6', RATE_LIMIT_PARTNER_TOKEN_PER_IP: '7', RATE_LIMIT_PARTNER_TOKEN_PER_INTEGRATOR: '8', RATE_LIMIT_INTEGRATOR_ADMIN_PER_USER: '9' }));
     assert.deepEqual([custom.partnerApiDefaultRateLimitPerMinute, custom.partnerApiDefaultDailyQuota, custom.rateLimitPartnerGroupPerMinute, custom.rateLimitUnauthenticatedPartnerPerIp, custom.rateLimitPartnerTokenPerIp, custom.rateLimitPartnerTokenPerIntegrator, custom.rateLimitIntegratorAdminPerUser], [6000, 10_000_000, 5, 6, 7, 8, 9]);
+    assert.deepEqual([config.rateLimitPartnerCodeMissPerIntegrator, config.rateLimitPartnerCodeMissPerKid], [600, 120]);
+    assert.deepEqual([loadConfig(validEnv({ RATE_LIMIT_PARTNER_CODE_MISS_PER_INTEGRATOR: '7', RATE_LIMIT_PARTNER_CODE_MISS_PER_KID: '3' })).rateLimitPartnerCodeMissPerIntegrator], [7]);
     for (const [variable, bad] of [
       ['PARTNER_API_DEFAULT_RATE_LIMIT_PER_MINUTE', '0'],
       ['PARTNER_API_DEFAULT_RATE_LIMIT_PER_MINUTE', '6001'],
@@ -102,6 +104,8 @@ describe('the settings of the partner API', () => {
       ['RATE_LIMIT_UNAUTHENTICATED_PARTNER_PER_IP', '0'],
       ['RATE_LIMIT_PARTNER_TOKEN_PER_IP', '0'],
       ['RATE_LIMIT_PARTNER_TOKEN_PER_INTEGRATOR', '0'],
+      ['RATE_LIMIT_PARTNER_CODE_MISS_PER_INTEGRATOR', '0'],
+      ['RATE_LIMIT_PARTNER_CODE_MISS_PER_KID', '0'],
       ['RATE_LIMIT_INTEGRATOR_ADMIN_PER_USER', '0'],
       ['PARTNER_API_DEFAULT_DAILY_QUOTA', 'many'],
     ] as const) {

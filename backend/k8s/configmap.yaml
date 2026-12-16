@@ -156,8 +156,14 @@ data:
   RATE_LIMIT_UNAUTHENTICATED_PARTNER_PER_IP: ""
   RATE_LIMIT_PARTNER_TOKEN_PER_IP: ""
   RATE_LIMIT_PARTNER_TOKEN_PER_INTEGRATOR: ""
+  RATE_LIMIT_PARTNER_CODE_MISS_PER_INTEGRATOR: ""
+  RATE_LIMIT_PARTNER_CODE_MISS_PER_KID: ""
   RATE_LIMIT_INTEGRATOR_ADMIN_PER_USER: ""
   PUBLIC_API_USAGE_FLUSH_SECONDS: ""
+  # QR codes of the tables (Flood Pay): the ids of the encryption keys (1-32 lower case letters, digits or dashes) and the https address the codes lead to. The keys themselves (TABLE_QR_KEK, TABLE_QR_KEK_PREVIOUS) are secrets: they come from the secret manager, never from here. Empty: the feature is off
+  TABLE_QR_KEK_ID: ""
+  TABLE_QR_KEK_PREVIOUS_ID: ""
+  TABLE_QR_BASE_URL: ""
   RATE_LIMIT_API_KEY_ADMIN_PER_USER: ""
   # Reads, in clear, of the keys of the integrations of a group per minute per user. Default: 30
   RATE_LIMIT_INTEGRATION_KEY_READ_PER_USER: ""

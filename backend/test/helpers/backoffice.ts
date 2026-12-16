@@ -167,6 +167,10 @@ const GENEROUS = {
   RATE_LIMIT_INTEGRATOR_ADMIN_PER_USER: '100000',
   PARTNER_API_DEFAULT_RATE_LIMIT_PER_MINUTE: '6000',
   PARTNER_API_DEFAULT_DAILY_QUOTA: '1000000',
+  // The QR codes of the tables (step PG2): a key generated for this run, never a value of the repository.
+  TABLE_QR_KEK: randomBytes(32).toString('base64url'),
+  TABLE_QR_KEK_ID: 'test-kek',
+  TABLE_QR_BASE_URL: 'https://pay.example.test/t',
 };
 
 /**
@@ -199,7 +203,7 @@ export async function startBackoffice(ctx: TestDatabases, options: BackofficeOpt
       routes: { v1: [...modules.routes, ...(options.extraRoutes ?? [])], public: publicApi.routes },
       authenticate: { v1: modules.authenticate, store: modules.authenticateStore, public: publicApi.authenticate },
       groupAccess: { groups: modules.groups },
-      partner: createPartnerModule({ config, databases: ctx.databases, activityLog: activity, rateLimiter, now: clock.now }),
+      partner: createPartnerModule({ config, databases: ctx.databases, activityLog: activity, rateLimiter, logger: logs.logger, now: clock.now }),
       mcp: modules.mcp,
       ...(modules.oauth === undefined ? {} : { oauth: modules.oauth }),
       securityPolicy: modules.securityPolicy,

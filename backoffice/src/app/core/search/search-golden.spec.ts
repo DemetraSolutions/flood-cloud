@@ -295,6 +295,10 @@ const GOLDEN: readonly Golden[] = [
   ['display esterno', 'place-settings-external-display'],
   ['impostazioni rivenditore', 'place-settings-dealer'],
   ['server in linea', 'place-settings-dealer', 3],
+  ['qr tavoli', 'place-table-qr', 3],
+  ['qr code tavolo', 'place-table-qr', 3],
+  ['stampa qr', 'place-table-qr', 3],
+  ['flood pay qr', 'place-table-qr', 3],
   ['self ordering', 'place-settings-self-ordering', 3],
 
   // Typos

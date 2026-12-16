@@ -183,7 +183,7 @@ export async function run(
     routes: { v1: backoffice.routes, public: publicApi.routes },
     authenticate: { v1: backoffice.authenticate, store: backoffice.authenticateStore, public: publicApi.authenticate },
     groupAccess: { groups: backoffice.groups },
-    partner: createPartnerModule({ config, databases, activityLog, rateLimiter }),
+    partner: createPartnerModule({ config, databases, activityLog, rateLimiter, logger }),
     mcp: backoffice.mcp,
     ...(backoffice.oauth === undefined ? {} : { oauth: backoffice.oauth }),
     securityPolicy: backoffice.securityPolicy,

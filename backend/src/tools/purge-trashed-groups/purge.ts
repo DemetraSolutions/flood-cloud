@@ -155,6 +155,9 @@ export async function purgeGroup(env: PurgeEnv, selected: SelectedGroup): Promis
     const reserveWithGoogle = (await common.collection('reserve_with_google').deleteMany(groupIdFilter(groupId))).deletedCount;
     // The channels of the points of sale with their servers (step OP1): not counted, they are bookkeeping (numbers and dates), not data.
     await common.collection('storeChannels').deleteMany(groupIdFilter(groupId));
+    // The grants of the platform integrators in the group (step PG1) and the keys of the QR codes of its tables (step PG2): not counted. The tokens of an integrator carry no group (they are the integrator's, not the grant's), so there is nothing of them to delete here.
+    await common.collection('integratorGrants').deleteMany(groupIdFilter(groupId));
+    await common.collection('tableQrKeys').deleteMany(groupIdFilter(groupId));
     // The pointers of the background jobs of the group (`GROUP_JOB:<kind>:<group>:<job>` in the settings, step MG6): the jobs themselves live in the group database, which is dropped below. Not counted: they are bookkeeping, not data.
     const filter = { key: { $regex: `^GROUP_JOB:[^:]+:${groupId.toHexString()}:` } };
     await common.collection('settings').deleteMany(filter);

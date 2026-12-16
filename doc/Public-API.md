@@ -1383,7 +1383,7 @@ Oltre ai limiti della chiave: 60 scritture al minuto per chiave (creazioni, modi
 
 Questo capitolo è per i **fornitori di servizi** (per esempio un'app di pagamento al tavolo) che si collegano a **più attività** di Flood Cloud con un'unica integrazione. È diverso dalle API descritte sopra: si usa un'altra famiglia di indirizzi, `https://<host>/partner/v1` *(host da definire)*, e un'autenticazione senza chiavi segrete condivise. Le API pubbliche con `X-Api-Key` non danno accesso a questa famiglia, e viceversa.
 
-> **Stato.** In questa versione sono disponibili l'**ottenimento del token** (`POST /partner/v1/oauth/token`) e **`GET /partner/v1/me`**, con cui scopri a quali attività e a quali punti vendita sei stato autorizzato. Gli endpoint per leggere i conti dei tavoli e inviare pagamenti arrivano in una versione successiva di questo documento: i permessi che li governano (`tableBills:read`, `tablePayments:read`, `tablePayments:write`) compaiono già in `GET /me`.
+> **Stato.** In questa versione sono disponibili l'**ottenimento del token** (`POST /partner/v1/oauth/token`), **`GET /partner/v1/me`**, con cui scopri a quali attività e a quali punti vendita sei stato autorizzato, e **`POST /partner/v1/table-codes/resolution`**, che riconosce il tavolo di un QR. Gli endpoint per leggere i conti dei tavoli e inviare pagamenti arrivano in una versione successiva di questo documento: i permessi che li governano (`tableBills:read`, `tablePayments:read`, `tablePayments:write`) compaiono già in `GET /me`.
 
 ### Come si ottiene l'accesso
 1. **Contatta Flood Cloud** e accetta i termini per gli integratori. Flood registra la tua azienda (nome, ragione sociale, **contatto per la sicurezza**, versione dei termini accettata), i **permessi massimi** che le attività potranno concederti e, se concordato, i limiti e l'**elenco degli indirizzi IP** dai quali chiamerai.
@@ -1559,6 +1559,46 @@ Mostra chi sei e a che cosa sei stato autorizzato. Non richiede alcun permesso.
   } }
   ```
   Una voce per ogni attività che ti ha autorizzato (al massimo 200). `places: null` significa **tutti** i punti vendita dell'attività, anche quelli aperti in futuro; altrimenti l'elenco dei soli punti vendita autorizzati. `permissions` sono i permessi che valgono davvero adesso. Un'attività sospesa o chiusa, un consenso revocato o un punto vendita eliminato non compaiono. Lo stato è riletto a ogni richiesta: non memorizzarlo a lungo.
+
+### POST /partner/v1/table-codes/resolution
+Trasforma il **codice** letto dal QR di un tavolo nel tavolo a cui appartiene, **se il codice vale adesso**. Serve il permesso `tableBills:read`.
+
+Il QR di un tavolo contiene un indirizzo del tipo `https://<indirizzo di pagamento>/<codice>`. Il **codice** è una stringa **opaca** (lettere, cifre, `-` e `_`): non ne devi interpretare né costruire il contenuto e non fare ipotesi sulla sua lunghezza, lo passi com'è. Un locale usa una di due modalità, che non convivono:
+- **QR fisso del tavolo** (`mode` = `static`): uno per tavolo, stampato e sempre lo stesso finché l'attività non lo ristampa o lo sostituisce;
+- **QR del conto** (`mode` = `dynamic`): un QR nuovo per ogni conto aperto; vale finché **quello stesso conto** resta aperto. Se il tavolo viene chiuso, o riaperto con un altro conto, il vecchio QR non vale più.
+
+- **Richiesta:** header `Authorization: DPoP <token>` e `DPoP` con una prova nuova (`htm` = `POST`, `htu` = `https://<host>/partner/v1/table-codes/resolution`, `ath` = SHA-256 del token), `Content-Type: application/json`, corpo al più 1 KB. Il codice va **nel corpo**, mai nel percorso o nella query, così non finisce negli indirizzi registrati dai server.
+  ```http
+  POST /partner/v1/table-codes/resolution HTTP/1.1
+  Host: <host>
+  Authorization: DPoP fc_iat_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+  DPoP: eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2Iiwi...
+  Content-Type: application/json
+
+  { "code": "AaChoqOkpaan2Alx5vHdjBP4sY8yJ4LeEA" }
+  ```
+  ```js
+  const url = 'https://<host>/partner/v1/table-codes/resolution';
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { Authorization: `DPoP ${accessToken}`, DPoP: dpopProof({ method: 'POST', url, accessToken }), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code }), // il codice è l'ultimo segmento dell'indirizzo del QR
+  });
+  ```
+- **Risposta `200`:**
+  ```json
+  { "data": {
+    "place": { "id": "665f1c2e9b1d4a0012ab34c3", "name": "Bar Centrale" },
+    "table": { "name": "Tavolo 1", "roomName": "Sala" },
+    "mode": "static"
+  } }
+  ```
+  `place.id` è lo stesso identificativo che leggi in `GET /me`. La risposta non è memorizzabile in cache (`Cache-Control: no-store`) ed è valida **adesso**: non conservarla, risolvi di nuovo quando serve.
+- **Il codice non è un segreto.** Identifica un tavolo ma non autorizza nulla da solo: puoi leggere i conti e fare pagamenti solo con il consenso dell'attività e nei limiti dei tuoi permessi. Chi fotografa un QR non ottiene più di quello che hai già tu. Evita comunque di scriverli nei log.
+- **`404 NOT_FOUND` uniforme.** Per qualunque motivo il codice non risolve (non valido, sconosciuto, non più valido, tavolo o conto non più esistente, QR di un conto ormai chiuso, servizio di pagamento non attivo nel locale, attività o punto vendita per cui non sei autorizzato) la risposta è **sempre la stessa**: non distingue le cause e non rivela se un'attività esiste. Un codice con una forma sbagliata è anch'esso un `404`, non un `422`.
+  - Subito dopo l'apertura di un conto il suo QR può dare `404` per qualche secondo, perché il locale deve ancora comunicarlo: mostra «riprova tra qualche secondo» e ripeti, senza insistere in ciclo.
+- **`429` sui fallimenti.** Oltre ai limiti generali, le risoluzioni **fallite** sono contate: per integratore (**600 al minuto** salvo accordi diversi) e per punto vendita (**120 al minuto**, da chiunque arrivino). Il fallimento che supera il limite riceve `429 RATE_LIMITED` con `Retry-After`: attendi quei secondi. Un codice che risolve **non** viene mai contato né rifiutato, quindi un tuo cliente onesto non viene bloccato da chi indovina codici; non ripetere in ciclo i codici che danno `404`.
+- **Altri errori:** `401 UNAUTHENTICATED` o `INVALID_DPOP_PROOF`, `403 FORBIDDEN` (non hai `tableBills:read`), `422 VALIDATION_ERROR` (corpo non JSON valido, `code` mancante o più lungo di 256 caratteri, proprietà non previste), `429`, `503 SERVICE_UNAVAILABLE` (servizio sospeso temporaneamente, riprova dopo `Retry-After`).
 
 ### Limiti di utilizzo
 - **Richieste:** per integratore, **60 al minuto** e **10 000 al giorno** (giorno UTC), salvo valori diversi concordati. Ogni risposta riporta `RateLimit-Limit`, `RateLimit-Remaining` e `RateLimit-Reset` (secondi alla riapertura della finestra). Oltre il limite al minuto: `429` con codice `RATE_LIMITED` e `Retry-After`; oltre la quota giornaliera: `429` con codice `QUOTA_EXCEEDED` e `Retry-After` fino a mezzanotte UTC.

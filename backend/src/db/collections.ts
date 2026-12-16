@@ -12,6 +12,7 @@ import { ACTIVITY_EVENTS_INDEXES } from './activity-events-schema.ts';
 import { BILLING_CLOSURES_INDEXES } from './billing-closures-schema.ts';
 import { DEALERS_INDEXES } from './dealers-schema.ts';
 import { SETTINGS_INDEXES } from './settings-schema.ts';
+import { TABLE_QR_KEYS_INDEXES } from './table-qr-schema.ts';
 import { INTEGRATOR_ASSERTION_JTIS_INDEXES, INTEGRATOR_GRANTS_INDEXES, INTEGRATOR_TOKENS_INDEXES, INTEGRATORS_INDEXES } from './integrators-schema.ts';
 import { MCP_OAUTH_CLIENTS_INDEXES, MCP_OAUTH_GRANTS_INDEXES, MCP_OAUTH_REQUESTS_INDEXES } from './mcp-oauth-schema.ts';
 import { MCP_TOKENS_INDEXES } from './mcp-tokens-schema.ts';
@@ -850,6 +851,8 @@ export const COLLECTIONS = {
     integratorGrants: { ownership: 'new', indexes: INTEGRATOR_GRANTS_INDEXES },
     integratorTokens: { ownership: 'new', indexes: INTEGRATOR_TOKENS_INDEXES },
     integratorAssertionJtis: { ownership: 'new', indexes: INTEGRATOR_ASSERTION_JTIS_INDEXES },
+    // The keys of the QR codes of the tables (step PG2): one active key per place, its secret encrypted with the KEK of the server, and the generation of each table. The code finds its group through the key, so it is in the common database. Ours alone.
+    tableQrKeys: { ownership: 'new', indexes: TABLE_QR_KEYS_INDEXES },
     // The national tobacco price list (step T3): replaced as a whole by the import, read by the list; the legacy writes it too (same documents), so no unique index.
     tobaccos: {
       ownership: 'legacy-write',

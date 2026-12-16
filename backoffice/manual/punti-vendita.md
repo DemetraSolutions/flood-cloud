@@ -2,7 +2,7 @@
 id: punti-vendita
 title: Punti vendita
 order: 22
-entries: [account-places, places, places-new, place-tab-devices, place-tab-printStations, place-tab-rooms, place-tab-storages, place-tab-openingHours, place-tab-media, place-tab-integrations, place-tab-settings, place-settings-dealer, place-settings-general, place-settings-rooms-settings, place-settings-delivery, place-settings-reservations, place-settings-self-ordering, place-settings-external-display, place-settings-kiosk, place-settings-appointments, place-settings-fidelity, place-settings-tobacco, place-settings-print, place-settings-other, place-settings-payments]
+entries: [account-places, places, places-new, place-tab-devices, place-tab-printStations, place-tab-rooms, place-tab-storages, place-tab-openingHours, place-tab-media, place-tab-integrations, place-tab-settings, place-settings-dealer, place-settings-general, place-settings-rooms-settings, place-settings-delivery, place-settings-reservations, place-settings-self-ordering, place-settings-external-display, place-settings-kiosk, place-settings-appointments, place-settings-fidelity, place-settings-tobacco, place-settings-print, place-settings-other, place-settings-payments, place-table-qr]
 ---
 
 Un **punto vendita** è un negozio, un locale o una sede in cui si vende: ha il suo indirizzo, i suoi dispositivi, i suoi depositi e le sue impostazioni di cassa. Ogni punto vendita appartiene a una [azienda](manual:aziende). La pagina **Punti vendita** elenca quelli del gruppo in cui lavori e permette di aprirli e, se il tuo profilo lo consente, modificarli o crearne di nuovi.

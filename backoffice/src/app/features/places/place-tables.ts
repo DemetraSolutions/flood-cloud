@@ -3,6 +3,7 @@ import { I18nService } from '../../core/i18n/i18n.service';
 import { TPipe } from '../../core/i18n/t-pipe';
 import { PlaceFieldsView } from './place-fields-view';
 import { PlaceState } from './place-state';
+import { PlaceTableQr } from './place-table-qr';
 import { ReasonsEditor } from './reasons-editor';
 import { RowColumn, RowsEditor } from './rows-editor';
 
@@ -19,7 +20,7 @@ export const MAX_REASONS = 50;
  */
 @Component({
   selector: 'fc-place-tables',
-  imports: [PlaceFieldsView, ReasonsEditor, RowsEditor, TPipe],
+  imports: [PlaceFieldsView, PlaceTableQr, ReasonsEditor, RowsEditor, TPipe],
   templateUrl: './place-tables.html',
   styleUrl: './place-section.css',
 })

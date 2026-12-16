@@ -171,6 +171,7 @@ export const QUICK_HELP: Readonly<Record<string, QuickHelp>> = {
   'group-settings-integrator-grants': quickHelp('group-settings-integrator-grants', 3, {
     chapter: 'impostazioni-integrazioni-piattaforma',
   }),
+  'place-table-qr': quickHelp('place-table-qr', 4, { chapter: 'punti-vendita-qr-tavoli' }),
   'flite-new': quickHelp('flite-new', 3, {
     chapter: 'flite',
     section: 'creare-un-account-flite',
@@ -240,4 +241,5 @@ export const REQUIRES_QUICK_HELP: ReadonlySet<string> = new Set([
   'products-print-barcode',
   'users-print-code',
   'home-activations-overview',
+  'place-table-qr',
 ]);

@@ -93,6 +93,8 @@ const EXPECTED: Record<Permission, Role[]> = {
   'integratorGrants:read': FROM_SA,
   'integratorGrants:manage': FROM_SA,
   'integrationKeys:read': FROM_D,
+  'tableCodes:read': FROM_PA,
+  'tableCodes:manage': FROM_SA,
 };
 
 describe('permission catalog', () => {

@@ -61,6 +61,11 @@
       "UNSUPPORTED": "Il carattere «{character}» non si può scrivere in un codice a barre: usa solo lettere senza accento, cifre e simboli comuni."
     }
   },
+  "QR": {
+    "ERROR": {
+      "TOO_LONG": "Il testo è troppo lungo per un codice QR: al massimo {max} byte."
+    }
+  },
   "BARCODE_PRINT": {
     "TITLE": {
       "PRODUCT_CODE": "Stampa del codice a barre del prodotto",
@@ -1406,7 +1411,11 @@
       "INTEGRATOR_GRANT_CREATED": "Integratore autorizzato da un gruppo",
       "INTEGRATOR_GRANT_UPDATED": "Consenso a un integratore modificato",
       "INTEGRATOR_GRANT_REVOKED": "Consenso a un integratore revocato",
-      "INTEGRATOR_GRANT_ACKNOWLEDGED": "Presa visione di un consenso a un integratore"
+      "INTEGRATOR_GRANT_ACKNOWLEDGED": "Presa visione di un consenso a un integratore",
+      "TABLE_QR_KEY_CREATED": "Chiave dei QR dei tavoli creata",
+      "TABLE_QR_KEY_ROTATED": "Chiave dei QR dei tavoli ruotata",
+      "TABLE_QR_TABLE_REGENERATED": "QR di un tavolo rigenerato",
+      "STORE_TABLE_QR_KEY_FETCHED": "Chiave dei QR dei tavoli letta dalla cassa"
     }
   },
   "PUBLIC_API": {
@@ -4049,7 +4058,48 @@
       "IMPORTED": "Impostazioni caricate nel modulo: {applied} valori applicati, {ignored} ignorati. Salva per confermarle."
     },
     "REASON_NUMBER": "{legend}: motivo {number}",
-    "NO_REASONS": "Nessun motivo: ne puoi aggiungere fino a 50."
+    "NO_REASONS": "Nessun motivo: ne puoi aggiungere fino a 50.",
+    "TABLE_QR": {
+      "TITLE": "QR dei tavoli",
+      "LOAD_ERROR": "Impossibile caricare i QR dei tavoli",
+      "UNAVAILABLE": "I QR dei tavoli non sono disponibili su questo server: contatta l'assistenza.",
+      "OFF": "I QR dei tavoli sono spenti: Flood Pay e il pagamento con QR code devono essere attivi per questo punto vendita.",
+      "OFF_LINK": "Vai alle impostazioni di Flood Pay",
+      "MODE_STATIC": "Modalità QR fisso: ogni tavolo ha un QR sempre uguale, che stampi qui e attacchi al tavolo.",
+      "MODE_DYNAMIC": "Modalità QR variabile: la cassa genera un QR nuovo per ogni conto, quindi qui non c'è nulla da stampare.",
+      "DYNAMIC_HINT": "Il QR di un tavolo chiuso non vale per il tavolo riaperto. Se il cliente scansiona un QR appena aperto e non funziona, deve riprovare tra qualche secondo. Il modo (fisso o variabile) si sceglie nelle impostazioni di Flood Pay del punto vendita.",
+      "ROTATION_ADVISED": "Questo punto vendita ha usato i QR variabili: la cassa conosce il segreto da cui nascono anche i QR fissi. Per sicurezza ti consigliamo di ruotare la chiave prima di stampare i QR fissi.",
+      "KEY_CREATED": "Chiave creata il {when}.",
+      "KEY_ROTATED": "Ultima rotazione il {when}.",
+      "KEY_MISSING": "I QR fissi non sono ancora attivi per questo punto vendita.",
+      "ACTIVATE": "Attiva i QR fissi",
+      "ACTIVATED": "QR fissi attivati.",
+      "ROOM": "Sala",
+      "ALL_ROOMS": "Tutte le sale",
+      "PRINT": "Stampa",
+      "PRINT_HINT": "Stampa i QR dei tavoli della pagina mostrata (scegli una sala per stamparne una sola), con il nome del tavolo sotto ogni QR.",
+      "EMPTY": "Nessun tavolo da mostrare.",
+      "COL_QR": "QR",
+      "COL_TABLE": "Tavolo",
+      "COL_ROOM": "Sala",
+      "COL_ACTIONS": "Azioni",
+      "QR_LABEL": "QR del tavolo {table} della sala {room}",
+      "DOWNLOAD": "Scarica SVG",
+      "REGENERATE": "Rigenera QR del tavolo",
+      "REGENERATE_TITLE": "Rigenerare il QR del tavolo?",
+      "REGENERATE_MESSAGE": "Il tavolo {table} ({room}) avrà un QR nuovo. Il QR già stampato smette di funzionare subito: dovrai stampare e sostituire quello del tavolo.",
+      "REGENERATED": "QR del tavolo rigenerato.",
+      "ROTATE": "Ruota la chiave",
+      "ROTATE_TITLE": "Ruotare la chiave dei QR?",
+      "ROTATE_MESSAGE": "Fallo solo se la chiave può essere stata compromessa, per esempio per un dispositivo perso. Tutti i QR fissi già stampati e i QR variabili dei conti aperti smettono di funzionare subito: i QR fissi vanno ristampati e le casse devono rigenerare i variabili.",
+      "ROTATE_CONTINUE": "Continua",
+      "ROTATE_PASSWORD_TITLE": "Conferma con la tua password",
+      "ROTATE_PASSWORD_MESSAGE": "Per ruotare la chiave dei QR serve di nuovo la tua password. L'operazione non si può annullare.",
+      "ROTATED": "Chiave ruotata: ristampa i QR fissi.",
+      "STORE_NOT_NOTIFIED": "La cassa non è stata avvisata della modifica: riavviala o falle rileggere i QR a mano, altrimenti continuerà a usare i vecchi.",
+      "ERROR_MODE": "Il punto vendita non è in modalità QR fisso: non c'è un QR da rigenerare.",
+      "ERROR_TOO_MANY": "Questa chiave ha già troppi QR rigenerati: ruota la chiave e ristampa tutti i QR."
+    }
   },
   "DIAGNOSTICS": {
     "TITLE": "Diagnostica",
@@ -5489,6 +5539,13 @@
       "P1": "Qui decidi quali integratori di piattaforma (per esempio Flood Pay) possono leggere i conti dei tavoli del gruppo e registrare i pagamenti, e per quali punti vendita.",
       "P2": "Il consenso ha effetto subito e si può modificare o revocare in qualsiasi momento. Se un'operazione è fatta da Flood o dal rivenditore per conto tuo, compare «per conto del cliente» e ricevi un avviso nella Home.",
       "P3": "Premi «Presa visione» per confermare di aver controllato una modifica fatta per tuo conto."
+    },
+    "PLACE_TABLE_QR": {
+      "TITLE": "QR dei tavoli",
+      "P1": "Il QR sul tavolo permette al cliente di vedere il conto e pagare con Flood Pay. Può essere fisso (uno per tavolo, lo stampi qui) o variabile (lo genera la cassa a ogni conto); si sceglie nelle impostazioni di Flood Pay del punto vendita.",
+      "P2": "Con i QR fissi puoi scaricare il QR di un tavolo in SVG o stampare quelli di una sala. «Rigenera QR del tavolo» ne fa uno nuovo e il vecchio stampato smette di funzionare.",
+      "P3": "«Ruota la chiave» invalida tutti i QR fissi stampati e i variabili aperti: usala solo se la chiave può essere stata compromessa e poi ristampa tutto.",
+      "P4": "Un QR variabile appena aperto può non funzionare per qualche secondo: il cliente deve riprovare."
     }
   },
   "DEFERRED_INVOICES": {

@@ -55,6 +55,24 @@ export interface ConfigIssue {
   readonly reason: string;
 }
 
+/** A key-encryption key of the secrets of the table QR keys: its id (written next to every ciphertext) and its 32 bytes, base64url, a secret. */
+export interface TableQrKek {
+  /** `TABLE_QR_KEK_ID` or `TABLE_QR_KEK_PREVIOUS_ID`: 1 to 32 lower case letters, digits or dashes. */
+  readonly id: string;
+  /** The 32 bytes of the key as 43 characters of base64url. */
+  readonly key: Secret;
+}
+
+/** The configuration of the QR codes of the tables (step PG2). */
+export interface TableQrConfig {
+  /** The key every new secret is encrypted with (`TABLE_QR_KEK`, `TABLE_QR_KEK_ID`). */
+  readonly kek: TableQrKek;
+  /** The key a rotation of the KEK retires: it only decrypts what it encrypted (`TABLE_QR_KEK_PREVIOUS`, `TABLE_QR_KEK_PREVIOUS_ID`), `null` when there is none. */
+  readonly previousKek: TableQrKek | null;
+  /** Where the QR codes lead (`TABLE_QR_BASE_URL`): an `https` URL without credentials, query or fragment, no trailing slash; the code is appended as the last path segment. */
+  readonly baseUrl: string;
+}
+
 /** Validated and deeply frozen application configuration. */
 export interface Config {
   /** Execution environment (`APP_ENV`). */
@@ -231,6 +249,10 @@ export interface Config {
   readonly rateLimitPartnerTokenPerIp: number;
   /** Access tokens per minute one integrator may ask for, counted only for an assertion that verified (`RATE_LIMIT_PARTNER_TOKEN_PER_INTEGRATOR`). */
   readonly rateLimitPartnerTokenPerIntegrator: number;
+  /** Table codes per minute one integrator may send that resolve to nothing (`RATE_LIMIT_PARTNER_CODE_MISS_PER_INTEGRATOR`); a code that resolves is never counted or refused. */
+  readonly rateLimitPartnerCodeMissPerIntegrator: number;
+  /** Failed codes per minute for one QR key, counted only when the key exists (`RATE_LIMIT_PARTNER_CODE_MISS_PER_KID`), whoever sends them. */
+  readonly rateLimitPartnerCodeMissPerKid: number;
   /** Creations, changes, key operations and grants of the integrators per minute allowed to one user (`RATE_LIMIT_INTEGRATOR_ADMIN_PER_USER`). */
   readonly rateLimitIntegratorAdminPerUser: number;
   /** Seconds between two writes of the usage counters of the public API (`PUBLIC_API_USAGE_FLUSH_SECONDS`). */
@@ -338,6 +360,11 @@ export interface Config {
   readonly rateLimitStatsExportPerUser: number;
   /** Minutes the UM elevation of a session lasts (`STATS_UM_TTL_MINUTES`). */
   readonly statsUmTtlMinutes: number;
+  /**
+   * The QR codes of the tables (`TABLE_QR_KEK`, `TABLE_QR_KEK_ID`, `TABLE_QR_BASE_URL`, and optionally the previous KEK with its id); `null` when none of them is set: the keys of the QR codes cannot be created, read or used then, and every route
+   * that needs them answers `503`.
+   */
+  readonly tableQr: TableQrConfig | null;
 }
 
 /**
@@ -609,6 +636,72 @@ function readCredentialsKey(env: Env, issues: ConfigIssue[]): CredentialsKeySett
     return undefined;
   }
   return { key, keyId: keyId ?? null };
+}
+
+/** An id of a key-encryption key of the table QR keys. */
+const TABLE_QR_KEK_ID = /^[a-z0-9-]{1,32}$/;
+
+/** A key-encryption key: exactly 32 bytes as 43 characters of base64url. */
+const TABLE_QR_KEK = /^[A-Za-z0-9_-]{43}$/;
+
+/**
+ * Reads one key-encryption key of the table QR keys and its id. The key must be exactly 32 bytes in canonical base64url (a decoded and encoded again value must be the same text), the id 1 to 32 lower case letters, digits or dashes. The values are never echoed.
+ *
+ * @returns The pair, `null` when both are unset, or `undefined` after recording an issue (an id without a key and a key without an id included).
+ */
+function readTableQrKek(env: Env, issues: ConfigIssue[], keyVariable: string, idVariable: string): TableQrKek | null | undefined {
+  const raw = optionalVariable(env, keyVariable);
+  const id = optionalVariable(env, idVariable);
+  if (raw === undefined && id === undefined) {
+    return null;
+  }
+  const before = issues.length;
+  if (raw === undefined) {
+    issues.push({ variable: keyVariable, reason: `is required when ${idVariable} is set` });
+  } else if (!TABLE_QR_KEK.test(raw) || Buffer.from(raw, 'base64url').toString('base64url') !== raw) {
+    issues.push({ variable: keyVariable, reason: 'must be 32 random bytes as 43 characters of base64url (for example openssl rand -base64 32 | tr +/ -_ | tr -d =)' });
+  }
+  if (id === undefined) {
+    issues.push({ variable: idVariable, reason: `is required when ${keyVariable} is set` });
+  } else if (!TABLE_QR_KEK_ID.test(id)) {
+    issues.push({ variable: idVariable, reason: 'must be 1 to 32 lower case letters, digits or dashes' });
+  }
+  return issues.length > before ? undefined : { id: id!, key: new Secret(raw!) };
+}
+
+/**
+ * Reads the configuration of the QR codes of the tables: the KEK with its id, the base URL of the codes and, to rotate the KEK without reprinting anything, the previous KEK with its id. All or nothing: with none of them set the feature is off (`null`);
+ * with any set, the KEK, its id and the base URL are all required, the previous KEK needs the current one and must have another id. The base URL must be `https` (no `http`, not even on the loopback), without credentials, query or fragment, with a host name and not an IP address.
+ *
+ * @returns The configuration, `null` when nothing is set, or `undefined` after recording an issue.
+ */
+function readTableQr(env: Env, issues: ConfigIssue[]): TableQrConfig | null | undefined {
+  const before = issues.length;
+  const kek = readTableQrKek(env, issues, 'TABLE_QR_KEK', 'TABLE_QR_KEK_ID');
+  const previous = readTableQrKek(env, issues, 'TABLE_QR_KEK_PREVIOUS', 'TABLE_QR_KEK_PREVIOUS_ID');
+  const rawBase = optionalVariable(env, 'TABLE_QR_BASE_URL');
+  if (kek === null && previous === null && rawBase === undefined) {
+    return null;
+  }
+  if (kek === null) {
+    issues.push({ variable: 'TABLE_QR_KEK', reason: 'is required when another TABLE_QR variable is set' });
+  } else if (kek !== undefined && previous !== undefined && previous !== null) {
+    if (previous.id === kek.id) {
+      issues.push({ variable: 'TABLE_QR_KEK_PREVIOUS_ID', reason: 'must differ from TABLE_QR_KEK_ID' });
+    }
+    if (previous.key.reveal() === kek.key.reveal()) {
+      issues.push({ variable: 'TABLE_QR_KEK_PREVIOUS', reason: 'must differ from TABLE_QR_KEK' });
+    }
+  }
+  const url = rawBase !== undefined && URL.canParse(rawBase) ? new URL(rawBase) : null;
+  const secure = url !== null && url.protocol === 'https:' && url.username === '' && url.password === '' && url.search === '' && url.hash === '' && isIP(url.hostname.replace(/^\[|\]$/g, '')) === 0;
+  if (rawBase === undefined) {
+    issues.push({ variable: 'TABLE_QR_BASE_URL', reason: 'is required when another TABLE_QR variable is set' });
+  } else if (!secure) {
+    issues.push({ variable: 'TABLE_QR_BASE_URL', reason: 'must be an https URL with a host name, without credentials, query or fragment' });
+  }
+  // Every `undefined` and `null` below came with an issue just recorded, so the cast is never reached with one of them.
+  return issues.length > before ? undefined : { kek: kek!, previousKek: previous ?? null, baseUrl: `${url!.origin}${url!.pathname}`.replace(/\/+$/, '') };
 }
 
 /** Why a base URL is refused (the same for every provider; the value is never echoed). */
@@ -1206,6 +1299,8 @@ export function loadConfig(env: Env): Config {
   const rateLimitUnauthenticatedPartnerPerIp = readInteger(env, issues, 'RATE_LIMIT_UNAUTHENTICATED_PARTNER_PER_IP', 300, 1, 100000);
   const rateLimitPartnerTokenPerIp = readInteger(env, issues, 'RATE_LIMIT_PARTNER_TOKEN_PER_IP', 60, 1, 100000);
   const rateLimitPartnerTokenPerIntegrator = readInteger(env, issues, 'RATE_LIMIT_PARTNER_TOKEN_PER_INTEGRATOR', 30, 1, 100000);
+  const rateLimitPartnerCodeMissPerIntegrator = readInteger(env, issues, 'RATE_LIMIT_PARTNER_CODE_MISS_PER_INTEGRATOR', 600, 1, 1000000);
+  const rateLimitPartnerCodeMissPerKid = readInteger(env, issues, 'RATE_LIMIT_PARTNER_CODE_MISS_PER_KID', 120, 1, 1000000);
   const rateLimitIntegratorAdminPerUser = readInteger(env, issues, 'RATE_LIMIT_INTEGRATOR_ADMIN_PER_USER', 20, 1, 100000);
   const publicApiUsageFlushSeconds = readInteger(env, issues, 'PUBLIC_API_USAGE_FLUSH_SECONDS', 30, 1, 3600);
   const warehouseResetBatchSize = readInteger(env, issues, 'WAREHOUSE_RESET_BATCH_SIZE', 200, 10, 1000);
@@ -1228,6 +1323,7 @@ export function loadConfig(env: Env): Config {
   const rateLimitCervedLookupPerUserDaily = readInteger(env, issues, 'RATE_LIMIT_CERVED_LOOKUP_PER_USER_DAILY', 200, 1, 1_000_000);
   const cervedApiKey = readCervedKey(env, issues);
   const credentialsKey = readCredentialsKey(env, issues);
+  const tableQr = readTableQr(env, issues);
   const cervedBaseUrl = readBaseUrl(env, issues, appEnv, 'CERVED_BASE_URL', DEFAULT_CERVED_BASE_URL);
   const dojoBaseUrl = readBaseUrl(env, issues, appEnv, 'DOJO_BASE_URL', DEFAULT_DOJO_BASE_URL);
   const dojoResellerId = readFormed(env, issues, 'DOJO_RESELLER_ID', PROVIDER_ID, 'must be 1 to 64 letters, digits, spaces, dots, dashes or underscores, not starting or ending with a space');
@@ -1373,6 +1469,8 @@ export function loadConfig(env: Env): Config {
     rateLimitUnauthenticatedPartnerPerIp === undefined ||
     rateLimitPartnerTokenPerIp === undefined ||
     rateLimitPartnerTokenPerIntegrator === undefined ||
+    rateLimitPartnerCodeMissPerIntegrator === undefined ||
+    rateLimitPartnerCodeMissPerKid === undefined ||
     rateLimitIntegratorAdminPerUser === undefined ||
     publicApiUsageFlushSeconds === undefined ||
     warehouseResetBatchSize === undefined ||
@@ -1418,7 +1516,8 @@ export function loadConfig(env: Env): Config {
     statsRequestTimeoutMs === undefined ||
     rateLimitStatsPerUser === undefined ||
     rateLimitStatsExportPerUser === undefined ||
-    statsUmTtlMinutes === undefined
+    statsUmTtlMinutes === undefined ||
+    tableQr === undefined
   ) {
     throw new ConfigError(issues);
   }
@@ -1499,6 +1598,8 @@ export function loadConfig(env: Env): Config {
     rateLimitUnauthenticatedPartnerPerIp,
     rateLimitPartnerTokenPerIp,
     rateLimitPartnerTokenPerIntegrator,
+    rateLimitPartnerCodeMissPerIntegrator,
+    rateLimitPartnerCodeMissPerKid,
     rateLimitIntegratorAdminPerUser,
     publicApiUsageFlushSeconds,
     warehouseResetBatchSize,
@@ -1548,5 +1649,6 @@ export function loadConfig(env: Env): Config {
     rateLimitStatsPerUser,
     rateLimitStatsExportPerUser,
     statsUmTtlMinutes,
+    tableQr,
   });
 }

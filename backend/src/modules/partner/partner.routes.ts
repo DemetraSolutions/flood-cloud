@@ -7,8 +7,9 @@ import type { RouteDefinition } from '../../shared/http/routes.ts';
  * (the next steps) declare the permission of the catalog they need, and resolve the group of the request with the grant (`createGrantResolver`).
  *
  * @param me The handler of `GET /me`.
+ * @param more The routes of the modules that read or write data (the resolution of the codes of the tables, step PG2).
  * @returns The route definitions to mount on `/partner/v1`.
  */
-export function createPartnerRoutes(me: RequestHandler): RouteDefinition[] {
-  return [defineRoute({ method: 'GET', path: '/me', auth: { kind: 'integrator', permission: null }, handler: me })];
+export function createPartnerRoutes(me: RequestHandler, more: readonly RouteDefinition[]): RouteDefinition[] {
+  return [defineRoute({ method: 'GET', path: '/me', auth: { kind: 'integrator', permission: null }, handler: me }), ...more];
 }

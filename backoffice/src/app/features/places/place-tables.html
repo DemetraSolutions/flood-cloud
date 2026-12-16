@@ -26,3 +26,6 @@
     (remove)="removeReason('deleteReasons', $event)"
   />
 </form>
+@if (state.hasTableQr()) {
+  <fc-place-table-qr />
+}
