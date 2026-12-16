@@ -83,7 +83,8 @@ describe('requestWithRetry', () => {
     await withFake(async (fake) => {
       fake.intercept = () => ({ hang: true });
       await assert.rejects(
-        () => requestWithRetry({ timeoutMs: 30, sleep: async () => {} }, 'upload', `${fake.baseUrl}/x`, { method: 'GET' }),
+        // Long enough for every attempt to reach the fake server before it is aborted, even on a loaded machine.
+        () => requestWithRetry({ timeoutMs: 300, sleep: async () => {} }, 'upload', `${fake.baseUrl}/x`, { method: 'GET' }),
         (error: unknown) => error instanceof StorageError && error.reason === 'timeout',
       );
       assert.equal(fake.requests.length, MAX_ATTEMPTS);
