@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.9.0
+
+Magazzino, **sola lettura** (fase SD9, D-40), `doc/Store-API.md` §4.15.
+
+- `client.warehouse` (`StoreWarehouse`): `stockPage({limit = 100, cursor, storageId, productId})` e `stock(...)` (stream di tutte le pagine, `StoreStockItem` con `productId` e `storages` `StoreStockStorage` `{storageId, quantity, min, max}`); `movementsPage({limit = 50, cursor, dateFrom, dateTo, type, storageId, productId, origin})` e `movements(...)` (`StoreWarehouseMovement`: tipo, deposito, fornitore solo come id, origine, annullamento, operazione, conteggio righe); `getMovement(movementId)` (`StoreWarehouseMovementDetail`: righe `StoreMovementLine` con prodotto, barcode, quantità e valore, `author` solo con gli id `userId` e `storeKeyId`, annullamento, movimenti fratelli). Oggetto originale in `raw` non modificabile a ogni profondità, campi sconosciuti tollerati. Il cursore ripetuto dal cloud ferma lo stream con `StoreUnexpectedResponseException`; il dettaglio con id diverso da quello chiesto è una risposta inattesa.
+- **Decisione: nessuna scrittura.** Carichi, scarichi, rettifiche e trasferimenti (`POST`) non sono nella libreria: il magazzino lo muove il cloud da solo quando registra vendite, resi, annullamenti e note di credito; i movimenti manuali si fanno dal backoffice.
+- Prima della richiesta (`ArgumentError`, il valore non compare mai): `limit` 1-200, id di 24 esadecimali, `type` in `L`, `D`, `LT`, `DT`, `DC`, `LC`, `LP`, `DP` (produzione), `origin` in `sale`, `document`, `manual`, `legacy`, date in UTC al millisecondo con `dateTo` dopo `dateFrom`.
+- `StoreForbiddenException.isFeatureDisabled` (`403 FEATURE_DISABLED`: il gruppo non ha il modulo Magazzino, anche per le letture).
+- Letture mai ritentate. Privacy: nessun `toString` mostra note, numeri di documento, barcode o date; i messaggi di rete hanno il percorso `/v1/store-context/warehouse/stock`, `.../movements` e `.../movements/{id}`, mai la query.
+- `storeSdkVersion` 0.9.0.
+- README: sezione "Magazzino (sola lettura)".
+
 ## 0.8.0
 
 Chiusure, turni di cassa e turni di lavoro (fase SD8, D-40), `doc/Store-API.md` §4.14.

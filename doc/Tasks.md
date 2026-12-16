@@ -2098,7 +2098,7 @@ Le altre aree del §4 (configurazione, catalogo, contatti e carte, vendite, tavo
 - [x] **SD6** Stato dei tavoli (§4.12) con la coda ordinata per punto vendita e il ripristino completo; nel backend la scadenza assoluta di 20 s della scrittura di un conto. *Realizzato e confermato dall'utente il 2026-12-15: 513 test, righe al 100%; backend 8 487 test al 100%; revisione del `security_expert` con le correzioni applicate.*
 - [x] **SD7** Note di credito (§4.13); nel backend `timestampId` di soli punti rifiutato anche per le note. *Realizzato e confermato dall'utente il 2026-12-16: 542 test, righe al 100%; backend 8 487 test al 100%; revisione del `security_expert` con le correzioni applicate.*
 - [x] **SD8** Chiusure, turni di cassa e turni di lavoro (§4.14); nel backend le chiavi di soli punti rifiutate. *Realizzato e confermato dall'utente il 2026-12-16: 567 test, righe al 100%; backend 8 487 test al 100%; revisione del `security_expert` con le correzioni applicate.*
-- [ ] **SD9** Magazzino (§4.15), ultima area del §9-tervicies.3.
+- [x] **SD9** Magazzino (§4.15) **in sola lettura** (decisione dell'utente del 2026-12-16: la merce si muove dai documenti, i movimenti manuali dal backoffice). *Realizzato e confermato dall'utente il 2026-12-16: 592 test, righe al 100%; revisione del `security_expert` senza rilievi bloccanti.*
 
 ## 10. Aree successive (da dettagliare)
 Ogni area parte con l'analisi del `legacy_analyst` (skill `legacy-module-analysis`) e si dettaglia in task prima di iniziare. Il server di punto vendita è un'applicazione separata, fuori da questo progetto (D-22), e usa le API del backoffice (D-23).

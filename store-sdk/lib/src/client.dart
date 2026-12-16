@@ -20,6 +20,7 @@ import 'sales.dart';
 import 'scheduler.dart';
 import 'table_states.dart';
 import 'transport.dart';
+import 'warehouse.dart';
 
 part 'cash_desk_client.dart';
 part 'catalog_client.dart';
@@ -27,6 +28,7 @@ part 'credit_notes_client.dart';
 part 'customers_client.dart';
 part 'sales_client.dart';
 part 'table_states_client.dart';
+part 'warehouse_client.dart';
 
 /// Supplies the store key for each request.
 ///
@@ -39,7 +41,7 @@ typedef StoreKeyProvider = Future<String> Function();
 typedef HttpClientFactory = HttpClient Function();
 
 /// Version of the library, sent in `User-Agent`.
-const storeSdkVersion = '0.8.0';
+const storeSdkVersion = '0.9.0';
 
 /// Client of the `/v1` calls that the point-of-sale server makes with its
 /// store key.
@@ -156,6 +158,9 @@ final class StoreClient {
 
   /// The state of the tables calls (§4.12): see [StoreTableStates].
   late final StoreTableStates tableStates = StoreTableStates._(this);
+
+  /// The warehouse reads (§4.15, read only): see [StoreWarehouse].
+  late final StoreWarehouse warehouse = StoreWarehouse._(this);
 
   static int _checkMaxBody(int bytes) {
     if (bytes < 1024 || bytes > maxResponseBytesLimit) {
@@ -748,6 +753,8 @@ final class StoreClient {
     'cancellation',
     'credit-notes',
     'closures',
+    'warehouse',
+    'stock',
   };
 
   /// A route template for error messages: every segment that is not a known

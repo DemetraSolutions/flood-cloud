@@ -112,6 +112,11 @@ final class StoreForbiddenException extends StoreApiException {
     super.details,
     super.retryAfter,
   });
+
+  /// `403 FEATURE_DISABLED`: the group does not have the module the call
+  /// needs (for example the warehouse). Do not retry: show the function as
+  /// unavailable.
+  bool get isFeatureDisabled => code == 'FEATURE_DISABLED';
 }
 
 /// `403 OPERATOR_NOT_ALLOWED`: the operator named in `X-Operator-Id` of a write

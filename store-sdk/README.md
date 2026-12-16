@@ -437,6 +437,23 @@ sync.wake(); // dopo il commit: la coda legge con outbox.oldest()
 
 Un rifiuto definitivo di un `PUT` **non ferma** le operazioni successive dello stesso tavolo: un `PUT` successivo è un nuovo tentativo con un `savedAt` più nuovo e un `DELETE` libera la chiave. Limite del cloud: **300 scritture al minuto per chiave**, rispettato con `429`/`Retry-After` (nessun rallentamento lato client).
 
+## Magazzino (sola lettura)
+
+Il server di negozio legge la **giacenza** e i **movimenti del proprio punto vendita** (§4.15), nello spazio `client.warehouse` (`StoreWarehouse`). **La libreria non scrive nel magazzino**, e la scelta è voluta: il cloud muove le giacenze da solo quando registra le vendite, i resi, gli annullamenti e le note di credito che la cassa gli manda; i movimenti manuali (carico, scarico, rettifica, trasferimento) si fanno dal backoffice. Le API del negozio hanno anche le scritture manuali, ma questa libreria **non le avvolge** di proposito.
+
+| Chiamata | Risultato |
+|---|---|
+| `stockPage({limit = 100, cursor, storageId, productId})`, `stock(...)` | giacenza per prodotto: `StoreStockItem` con `storages` `{storageId, quantity, min, max}` (un deposito assente non ha il prodotto: giacenza zero) |
+| `movementsPage({limit = 50, cursor, dateFrom, dateTo, type, storageId, productId, origin})`, `movements(...)` | movimenti, i più recenti prima, senza righe e senza cliente |
+| `getMovement(movementId)` | `StoreWarehouseMovementDetail`: righe (prodotto, barcode, quantità, valore), `author` con i soli id, annullamento e movimenti fratelli (trasferimento) |
+
+- Le versioni senza `Page` sono stream che seguono il cursore; un cursore ripetuto dal cloud ferma lo stream con `StoreUnexpectedResponseException`.
+- Giacenza: non c'è `updatedSince` (le scritture di magazzino non cambiano la data del prodotto): per aggiornare la copia locale si rilegge tutto con `stock()`. `storageId` deve essere un deposito del punto vendita, altrimenti `StoreValidationException`.
+- Filtri dei movimenti: `dateFrom` incluso e `dateTo` escluso (dopo `dateFrom`), `type` in `L`, `D`, `LT`, `DT`, `DC`, `LC`, `LP`, `DP` (produzione), `origin` in `sale`, `document`, `manual`, `legacy`. Un valore non valido solleva `ArgumentError` prima della richiesta.
+- **Modulo Magazzino.** Senza il modulo attivo nel gruppo ogni chiamata risponde `403 FEATURE_DISABLED`, anche in lettura: `StoreForbiddenException` con `isFeatureDisabled` vero. Non si ritenta: la funzione non è disponibile per quel gruppo.
+- Un movimento di un altro punto vendita o gruppo è `StoreNotFoundException`. Le letture non sono mai ritentate dalla libreria; `429`: attendere `retryAfter`.
+- **Dati personali.** I movimenti hanno note, numeri di documento e gli id dell'operatore: nessun `toString` o messaggio d'errore li mostra, e non vanno nei log. Mai prezzi, sconti, IVA, costi o dati del fornitore.
+
 ## Configurazione
 
 Le sei letture del §4.3-§4.8: gruppo, azienda, punto vendita, paesi e utenti. Ognuna accetta `ifNoneMatch` e risponde con un `StoreConditional<T>`: `StoreModified(value, etag)` oppure `StoreNotModified` (`304`).

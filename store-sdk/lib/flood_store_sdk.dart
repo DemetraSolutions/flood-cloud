@@ -22,3 +22,4 @@ export 'src/sales.dart';
 export 'src/scheduler.dart';
 export 'src/table_states.dart';
 export 'src/table_states_sync.dart';
+export 'src/warehouse.dart';
