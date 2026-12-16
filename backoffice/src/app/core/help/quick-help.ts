@@ -167,6 +167,10 @@ export const QUICK_HELP: Readonly<Record<string, QuickHelp>> = {
     section: 'statistiche-attivazioni',
   }),
   flite: quickHelp('flite', 3, { chapter: 'flite' }),
+  integrators: quickHelp('integrators', 3, { chapter: 'strumenti-integratori' }),
+  'group-settings-integrator-grants': quickHelp('group-settings-integrator-grants', 3, {
+    chapter: 'impostazioni-integrazioni-piattaforma',
+  }),
   'flite-new': quickHelp('flite-new', 3, {
     chapter: 'flite',
     section: 'creare-un-account-flite',
@@ -225,6 +229,8 @@ export const REQUIRES_QUICK_HELP: ReadonlySet<string> = new Set([
   'activations-stats',
   'flite',
   'flite-new',
+  'integrators',
+  'group-settings-integrator-grants',
   'calendar',
   'place-tab-devices',
   'place-tab-storages',

@@ -1,0 +1,97 @@
+<form novalidate (submit)="onSubmit($event)">
+  @if (errors().form; as message) {
+    <fc-form-error [message]="message" />
+  }
+  @if (onBehalf()) {
+    <p class="warning" role="note">
+      <fc-icon name="info" />
+      <span>{{ 'INTEGRATOR_GRANTS.FORM.ON_BEHALF' | t }}</span>
+    </p>
+  }
+  @if (item() === null) {
+    <fc-select
+      [formField]="grantForm.integratorId"
+      [label]="'INTEGRATOR_GRANTS.FORM.INTEGRATOR' | t"
+      [placeholder]="'INTEGRATOR_GRANTS.FORM.CHOOSE' | t"
+      [options]="integratorOptions()"
+      [error]="message(grantForm.integratorId, 'integratorId')"
+      (blurred)="grantForm.integratorId().markAsTouched()"
+    />
+  } @else {
+    <p>
+      <strong>{{ item()!.integratorName }}</strong>
+    </p>
+  }
+  @if (integrator(); as chosen) {
+    <dl class="summary">
+      <dt>{{ 'INTEGRATOR_GRANTS.FORM.LEGAL_NAME' | t }}</dt>
+      <dd>{{ chosen.legalName }}</dd>
+      <dt>{{ 'INTEGRATOR_GRANTS.FORM.TERMS' | t }}</dt>
+      <dd>{{ chosen.termsVersion }}</dd>
+    </dl>
+  }
+  <fieldset [attr.aria-describedby]="permissionsError() ? permissionsErrorId : null">
+    <legend>{{ 'INTEGRATOR_GRANTS.FORM.PERMISSIONS' | t }}</legend>
+    <p class="note">{{ 'INTEGRATOR_GRANTS.FORM.PERMISSIONS_HINT' | t }}</p>
+    @for (permission of allowed(); track permission) {
+      <fc-checkbox
+        [formField]="grantForm.permissions[permission]"
+        [label]="label(permission)"
+        [hint]="hint(permission)"
+        (blurred)="grantForm.permissions[permission]().markAsTouched()"
+      />
+    } @empty {
+      <p class="note">{{ 'INTEGRATOR_GRANTS.FORM.NO_INTEGRATOR' | t }}</p>
+    }
+    @if (chosenWrite()) {
+      <p class="warning" role="status">
+        <fc-icon name="alert" />
+        <span>{{ 'INTEGRATOR_GRANTS.FORM.PAYMENTS_WARNING' | t }}</span>
+      </p>
+    }
+    <div class="error" [id]="permissionsErrorId" aria-live="polite">
+      @if (permissionsError(); as text) {
+        <fc-icon name="error" />
+        <span>{{ text }}</span>
+      }
+    </div>
+  </fieldset>
+  <fieldset>
+    <legend>{{ 'INTEGRATOR_GRANTS.FORM.PLACES' | t }}</legend>
+    <p class="note">{{ 'INTEGRATOR_GRANTS.FORM.PLACES_HINT' | t }}</p>
+    <fc-checkbox
+      [formField]="grantForm.allPlaces"
+      [label]="'INTEGRATOR_GRANTS.FORM.ALL_PLACES' | t"
+      [hint]="'INTEGRATOR_GRANTS.FORM.ALL_PLACES_HINT' | t"
+    />
+    @if (!model().allPlaces) {
+      <fc-reference-picker
+        [formField]="grantForm.placeIds"
+        [label]="'INTEGRATOR_GRANTS.FORM.SELECTED_PLACES' | t"
+        [loader]="placeLoader()"
+        [labels]="placeNames()"
+        [error]="message(grantForm.placeIds, 'placeIds')"
+        (blurred)="grantForm.placeIds().markAsTouched()"
+      />
+    }
+  </fieldset>
+  @if (onBehalf()) {
+    <fc-text-field
+      [formField]="grantForm.password"
+      type="password"
+      [label]="'INTEGRATORS.FORM.PASSWORD' | t"
+      [hint]="'INTEGRATORS.FORM.PASSWORD_HINT' | t"
+      autocomplete="current-password"
+      [error]="message(grantForm.password, 'password')"
+      (blurred)="grantForm.password().markAsTouched()"
+    />
+  }
+  <div class="actions">
+    <button fc-button variant="secondary" [disabled]="busy()" (click)="cancelled.emit()">
+      {{ 'COMMON.CANCEL' | t }}
+    </button>
+    <button fc-button type="submit" [loading]="busy()" [disabled]="!hasChanges()">
+      {{ (item() === null ? 'INTEGRATOR_GRANTS.FORM.CREATE_ACTION' : 'COMMON.SAVE') | t }}
+    </button>
+  </div>
+</form>

@@ -182,6 +182,15 @@ export const validateRevokeGrantBody: RequestHandler = (req, res, next) => {
   next();
 };
 
+/** Body of `POST .../integrator-grants/{grantId}/acknowledgement`: empty, any field is refused. */
+export const acknowledgeGrantBody = object({});
+
+/** Validates that the acknowledgement of a grant has no body (no body is `{}`), 422 on any field. */
+export const validateAcknowledgeGrantBody: RequestHandler = (req, res, next) => {
+  res.locals.input = { ...res.locals.input, body: validate(acknowledgeGrantBody, req.body ?? {}, '(body)') };
+  next();
+};
+
 /** Path parameters of the routes on one grant; the group was already verified by the route. */
 export const grantParams = object({ grantId: objectId() }, { allowUnknown: true });
 
@@ -190,6 +199,7 @@ export const grantsQuery = object({
   limit: optional(integerString({ min: 1, max: MAX_LIMIT })),
   cursor: optional(string({ min: 1, max: MAX_CURSOR_LENGTH, normalize: false })),
   status: optional(enumOf(['active', 'revoked'])),
+  pendingAcknowledgement: optional(enumOf(['true'] as const)),
 });
 
 /** Validated query of the grants of a group. */

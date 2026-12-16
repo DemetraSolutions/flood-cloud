@@ -1184,6 +1184,15 @@ const groupSettingsRoutes: Routes = [
         loadComponent: () =>
           import('./features/groups/public-api/group-public-api').then((m) => m.GroupPublicApi),
       },
+      {
+        path: 'integrator-grants',
+        canMatch: [permission('integratorGrants:read')],
+        title: 'GROUP_SETTINGS.SECTION.INTEGRATOR_GRANTS',
+        loadComponent: () =>
+          import('./features/groups/integrator-grants/group-integrator-grants').then(
+            (m) => m.GroupIntegratorGrants,
+          ),
+      },
       ...catalogRoutes,
     ],
   },
@@ -1445,6 +1454,20 @@ export const routes: Routes = [
               import('./features/einvoicing-accounts/einvoicing-page').then(
                 (m) => m.EInvoicingPage,
               ),
+          },
+          {
+            path: 'tools/integrators',
+            canMatch: [role('PSA'), permission('integrators:read')],
+            title: 'INTEGRATORS.TITLE',
+            loadComponent: () =>
+              import('./features/integrators/integrators-list').then((m) => m.IntegratorsList),
+          },
+          {
+            path: 'tools/integrators/:integratorId',
+            canMatch: [role('PSA'), permission('integrators:read')],
+            title: 'INTEGRATORS.RECORD_TITLE',
+            loadComponent: () =>
+              import('./features/integrators/integrator-page').then((m) => m.IntegratorPage),
           },
           {
             path: 'settings/security',

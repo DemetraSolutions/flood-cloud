@@ -46,6 +46,18 @@ const SECURITY_ACTIONS = [
   'apiKey.created',
   'apiKey.updated',
   'apiKey.revoked',
+  'integrator.created',
+  'integrator.updated',
+  'integrator.suspended',
+  'integrator.reactivated',
+  'integrator.revoked',
+  'integrator.keyAdded',
+  'integrator.keyRevoked',
+  'integrator.assertionRejected',
+  'integratorGrant.created',
+  'integratorGrant.updated',
+  'integratorGrant.revoked',
+  'integratorGrant.acknowledged',
   'country.created',
   'country.updated',
   'country.deleted',
@@ -87,20 +99,24 @@ export function actionLabelKey(action: string): string {
 
 /**
  * Who performed an activity: a backoffice user, an anonymous caller, the system, the server of a
- * store (`store`, by its store key) or an integration with a public API key (`apiKey`, by the id
- * of the key).
+ * store (`store`, by its store key), an integration with a public API key (`apiKey`, by the id
+ * of the key) or a platform integrator (`integrator`, by its id).
  */
 export interface ActivityActor {
-  readonly kind: 'user' | 'anonymous' | 'system' | 'store' | 'apiKey';
+  readonly kind: 'user' | 'anonymous' | 'system' | 'store' | 'apiKey' | 'integrator';
   readonly id: string | null;
   readonly role: Role | null;
   readonly username: string | null;
 }
 
-/** Label of an actor that is not a user: "Sistema", "Anonimo", "Negozio", "Chiave API …abc123". */
+/** Label of an actor that is not a user: "Sistema", "Anonimo", "Negozio", "Chiave API …abc123", "Integratore …abc123". */
 export function otherActorLabel(i18n: Pick<I18nService, 't'>, actor: ActivityActor): string {
-  return actor.kind === 'apiKey'
-    ? i18n.t('ACTIVITY.ACTOR.API_KEY', { id: actor.id === null ? '' : abbreviateId(actor.id) })
+  const id = actor.id === null ? '' : abbreviateId(actor.id);
+  if (actor.kind === 'apiKey') {
+    return i18n.t('ACTIVITY.ACTOR.API_KEY', { id });
+  }
+  return actor.kind === 'integrator'
+    ? i18n.t('ACTIVITY.ACTOR.INTEGRATOR', { id })
     : i18n.t(`ACTIVITY.ACTOR.${actor.kind.toUpperCase()}`);
 }
 

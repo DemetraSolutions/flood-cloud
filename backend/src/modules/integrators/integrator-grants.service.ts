@@ -65,6 +65,13 @@ export interface IntegratorGrantsService {
    * @throws {AppError} `FORBIDDEN`, `VALIDATION_ERROR` (password) and `NOT_FOUND` as above.
    */
   revoke(principal: AuthPrincipal, access: GroupAccess, grantId: ObjectId, body: RevokeGrantBody, client: ClientContext): Promise<NamedGrant>;
+  /**
+   * The group administrator confirms he saw a grant made, changed or revoked on his behalf. Idempotent: a grant already seen is returned as it is and nothing is recorded; `integratorGrant.acknowledged` is written only when it changed.
+   * Active and revoked grants alike.
+   *
+   * @throws {AppError} `FORBIDDEN` for any role but `SA` (the PSA and the dealers cannot acknowledge for the customer); `NOT_FOUND` when the group has no such grant.
+   */
+  acknowledge(principal: AuthPrincipal, access: GroupAccess, grantId: ObjectId, client: ClientContext): Promise<NamedGrant>;
 }
 
 /** Collaborators of {@link createIntegratorGrantsService}. */
@@ -151,7 +158,7 @@ export function createIntegratorGrantsService(deps: IntegratorGrantsServiceDeps)
 
   return {
     list: async (_principal, access, query) => {
-      const page = await grants.list(access.groupId, listParamsOf(query, INTEGRATOR_GRANTS_LIST), query.status ?? null);
+      const page = await grants.list(access.groupId, listParamsOf(query, INTEGRATOR_GRANTS_LIST), query.status ?? null, query.pendingAcknowledgement === 'true');
       return { ...page, names: await integrators.names(page.grants.map((grant) => grant.integratorId)) };
     },
 
@@ -166,7 +173,7 @@ export function createIntegratorGrantsService(deps: IntegratorGrantsServiceDeps)
       const placeIds = body.placeIds ?? null;
       await checkContent(principal, access, integrator.maxPermissions, body.permissions, placeIds);
       const now = date();
-      const created = await grants.insert({ integratorId: integrator.id, groupId: access.groupId, permissions: body.permissions, placeIds, status: 'active', grantedBy: by, grantedAt: now, updatedAt: now, updatedBy: by, revokedAt: null, revokedBy: null });
+      const created = await grants.insert({ integratorId: integrator.id, groupId: access.groupId, permissions: body.permissions, placeIds, status: 'active', grantedBy: by, grantedAt: now, updatedAt: now, updatedBy: by, revokedAt: null, revokedBy: null, acknowledgedAt: by.onBehalf ? null : now });
       if (created === null) {
         throw new AppError('CONFLICT', { details: [{ field: 'integratorId', issue: 'taken' }] });
       }
@@ -215,6 +222,21 @@ export function createIntegratorGrantsService(deps: IntegratorGrantsServiceDeps)
       }
       // The hook runs again for a grant that was already revoked (the retry of a hook that failed); it is idempotent, and no second event is recorded.
       await hook.grantRevoked(revoked.grant);
+      return result;
+    },
+
+    acknowledge: async (principal, access, grantId, client) => {
+      if (principal.role !== 'SA') {
+        throw new AppError('FORBIDDEN');
+      }
+      const seen = await grants.acknowledge(access.groupId, grantId, date());
+      if (seen === null) {
+        throw new AppError('NOT_FOUND');
+      }
+      const result = await named(seen.grant);
+      if (seen.changed) {
+        await auditGrant(activityLog, { action: 'integratorGrant.acknowledged', grant: seen.grant, integratorName: result.integratorName, actor: actorOf(principal), client, onBehalf: false });
+      }
       return result;
     },
   };

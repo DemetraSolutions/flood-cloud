@@ -2,7 +2,7 @@
 id: impostazioni-gruppo
 title: Impostazioni del gruppo
 order: 70
-entries: [group-settings-general, group-settings-features, group-settings-integrations, group-settings-price-lists, price-lists-new, group-settings-taxes, taxes-new, group-settings-currencies, currencies-new, group-settings-measure-units, measure-units-new, group-settings-warehouse-rules, warehouse-rules-new, group-settings-fidelity-card-rules, group-settings-public-api, api-keys-new]
+entries: [group-settings-general, group-settings-features, group-settings-integrations, group-settings-price-lists, price-lists-new, group-settings-taxes, taxes-new, group-settings-currencies, currencies-new, group-settings-measure-units, measure-units-new, group-settings-warehouse-rules, warehouse-rules-new, group-settings-fidelity-card-rules, group-settings-public-api, api-keys-new, group-settings-integrator-grants, integrator-grants-new]
 ---
 
 Le **impostazioni del gruppo** raccolgono i dati e le regole che valgono per tutto il gruppo. Si trovano nella scheda del gruppo: in alto c'è il nome del gruppo, sotto una riga di sezioni da cui scegli quale aprire. Vedi solo le sezioni che il tuo profilo può consultare. Ogni sezione si salva da sola: cambiare una sezione non tocca le altre.

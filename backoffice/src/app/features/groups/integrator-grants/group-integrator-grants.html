@@ -1,0 +1,158 @@
+<header class="head">
+  <div class="title">
+    <h2>{{ 'INTEGRATOR_GRANTS.TITLE' | t }}</h2>
+    <fc-quick-help entryId="group-settings-integrator-grants" />
+  </div>
+  @if (canManage()) {
+    <button fc-button (click)="create()">{{ 'INTEGRATOR_GRANTS.NEW' | t }}</button>
+  }
+</header>
+<p class="hint">{{ 'INTEGRATOR_GRANTS.HINT' | t }}</p>
+
+@if (isGroupAdmin() && pendingCount() > 0) {
+  <p class="notice" role="status">
+    {{ 'INTEGRATOR_GRANTS.PENDING_NOTICE' | t: { count: pendingCount() } }}
+  </p>
+}
+
+<form class="filters" novalidate (submit)="$event.preventDefault()">
+  <fc-select
+    [label]="'INTEGRATOR_GRANTS.FILTER.STATUS' | t"
+    [placeholder]="'INTEGRATOR_GRANTS.FILTER.ALL' | t"
+    [options]="statusOptions()"
+    [value]="statusFilter()"
+    (valueChange)="onStatus($event)"
+  />
+  @if (isGroupAdmin()) {
+    <fc-checkbox
+      [label]="'INTEGRATOR_GRANTS.FILTER.ONLY_PENDING' | t"
+      [checked]="onlyPending()"
+      (checkedChange)="onOnlyPending($event)"
+    />
+  }
+</form>
+
+@if (loadFailed()) {
+  <fc-error-state
+    [title]="'INTEGRATOR_GRANTS.LOAD_ERROR' | t"
+    [message]="errorMessage()"
+    [requestId]="loadError()?.requestId ?? null"
+    (retry)="reload()"
+  />
+} @else {
+  <fc-data-table
+    [caption]="'INTEGRATOR_GRANTS.TITLE' | t"
+    [columns]="columns()"
+    [rows]="rows()"
+    [rowKey]="rowKey"
+    rowHeader="integrator"
+    [loading]="loading()"
+    [emptyTitle]="'INTEGRATOR_GRANTS.EMPTY' | t"
+    [emptyMessage]="'INTEGRATOR_GRANTS.EMPTY_MESSAGE' | t"
+  >
+    <ng-template fcCell="grantedBy" let-row>
+      {{ roleLabel(row.grant.grantedBy.role) }}
+      @if (row.grant.grantedBy.onBehalf) {
+        <fc-status-badge tone="info">{{ 'INTEGRATOR_GRANTS.ON_BEHALF' | t }}</fc-status-badge>
+      }
+    </ng-template>
+    <ng-template fcCell="status" let-row>
+      <fc-status-badge [tone]="row.grant.status === 'active' ? 'success' : 'neutral'">{{
+        'INTEGRATOR_GRANTS.STATUS.' + row.grant.status.toUpperCase() | t
+      }}</fc-status-badge>
+      @if (row.pending) {
+        <fc-status-badge tone="warning">{{ 'INTEGRATOR_GRANTS.PENDING' | t }}</fc-status-badge>
+      }
+    </ng-template>
+    <ng-template fcRowActions let-row>
+      @if ((canManage() && row.grant.status === 'active') || row.pending) {
+        <fc-actions-menu
+          [text]="'INTEGRATOR_GRANTS.ACTIONS' | t"
+          [label]="rowLabel('INTEGRATOR_GRANTS.ACTIONS_LABEL', row)"
+        >
+          @if (row.pending) {
+            <button
+              fc-button
+              variant="ghost"
+              [attr.aria-label]="rowLabel('INTEGRATOR_GRANTS.ACKNOWLEDGE_LABEL', row)"
+              (click)="acknowledge(row)"
+            >
+              {{ 'INTEGRATOR_GRANTS.ACKNOWLEDGE' | t }}
+            </button>
+          }
+          @if (canManage() && row.grant.status === 'active') {
+            <button
+              fc-button
+              variant="ghost"
+              [attr.aria-label]="rowLabel('INTEGRATOR_GRANTS.EDIT_LABEL', row)"
+              (click)="edit(row)"
+            >
+              {{ 'INTEGRATOR_GRANTS.EDIT' | t }}
+            </button>
+            <button
+              fc-button
+              variant="ghost"
+              [attr.aria-label]="rowLabel('INTEGRATOR_GRANTS.REVOKE_LABEL', row)"
+              (click)="askRevoke(row)"
+            >
+              {{ 'INTEGRATOR_GRANTS.REVOKE' | t }}
+            </button>
+          }
+        </fc-actions-menu>
+      }
+    </ng-template>
+  </fc-data-table>
+  <fc-cursor-paginator
+    [limit]="limit()"
+    [nextCursor]="nextCursor()"
+    [hasPrevious]="hasPrevious()"
+    [loading]="loading()"
+    (previousPage)="onPrevious()"
+    (nextPage)="onNext($event)"
+    (limitChange)="onLimit($event)"
+  />
+}
+
+<fc-dialog
+  [heading]="(editing() === null ? 'INTEGRATOR_GRANTS.FORM.NEW_TITLE' : 'INTEGRATOR_GRANTS.FORM.EDIT_TITLE') | t"
+  [wide]="true"
+  [locked]="saving()"
+  [open]="editorOpen()"
+  (openChange)="editorOpen.set($event)"
+>
+  @if (editorOpen()) {
+    @if (availableFailed()) {
+      <p role="alert">{{ 'INTEGRATOR_GRANTS.AVAILABLE_ERROR' | t }}</p>
+    } @else if (availableReady()) {
+      <fc-integrator-grant-form
+        [groupId]="groupId()"
+        [item]="editing()"
+        [available]="available()"
+        [onBehalf]="onBehalf()"
+        [error]="saveError()"
+        [busy]="saving()"
+        (save)="onSave($event)"
+        (cancelled)="editorOpen.set(false)"
+      />
+    } @else {
+      <p role="status">{{ 'COMMON.LOADING' | t }}</p>
+    }
+  }
+</fc-dialog>
+
+<fc-password-dialog
+  [heading]="'INTEGRATOR_GRANTS.REVOKE_TITLE' | t"
+  [message]="
+    (onBehalf() ? 'INTEGRATOR_GRANTS.REVOKE_MESSAGE_ON_BEHALF' : 'INTEGRATOR_GRANTS.REVOKE_MESSAGE')
+      | t: { name: revoking()?.integratorName ?? '' }
+  "
+  [confirmLabel]="'INTEGRATOR_GRANTS.REVOKE' | t"
+  [danger]="true"
+  [passwordRequired]="onBehalf()"
+  [busy]="revokeBusy()"
+  [error]="revokeError()"
+  [failure]="revokeFailure()"
+  [open]="revokeOpen()"
+  (openChange)="revokeOpen.set($event)"
+  (confirmed)="confirmRevoke($event)"
+/>

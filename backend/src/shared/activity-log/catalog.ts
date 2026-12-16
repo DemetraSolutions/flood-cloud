@@ -74,6 +74,7 @@ export const SECURITY_ACTIONS = Object.freeze([
   'integratorGrant.created',
   'integratorGrant.updated',
   'integratorGrant.revoked',
+  'integratorGrant.acknowledged',
   'integrations.satispayActivated',
   'stats.umEnabled',
   'stats.umDenied',
@@ -224,6 +225,8 @@ const SECURITY_METADATA: Readonly<Record<(typeof SECURITY_ACTIONS)[number], read
   'integratorGrant.created': ['integratorId', 'integratorName', 'permissions', 'placeCount', 'onBehalf'],
   'integratorGrant.updated': ['integratorId', 'integratorName', 'permissions', 'placeCount', 'onBehalf', 'fields'],
   'integratorGrant.revoked': ['integratorId', 'integratorName', 'onBehalf'],
+  // The group administrator saw a grant made, changed or revoked on his behalf (written only when it was waiting to be seen).
+  'integratorGrant.acknowledged': ['integratorId', 'integratorName'],
   // The activation of Satispay for a place (the activation code is single use, so the entry is a security event): the closed outcome (`ok`, `rejected`, `providerError`, `timeout`, `notConfigured`, `disabled`, or `saveFailed` when the provider accepted the code and the key could not be stored: the code is consumed and a new one is needed), the HTTP status of the provider and the duration. Never the code, the key id, a header, a URL or what the provider answered. Resource: the place.
   'integrations.satispayActivated': ['outcome', 'providerStatus', 'durationMs'],
   // The UM modality of the statistics (the sales of type `sType` included) was turned on for a session with the PIN of the user (`expiresAt`, ISO 8601), refused for a wrong or missing PIN (nothing of the PIN, not even its length), or turned off by the user. Resource: the user.

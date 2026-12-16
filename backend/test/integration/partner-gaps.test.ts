@@ -45,6 +45,7 @@ const grantOf = (overrides: Partial<IntegratorGrant> = {}): IntegratorGrant => (
   updatedBy: by,
   revokedAt: null,
   revokedBy: null,
+  acknowledgedAt: new Date(),
   ...overrides,
 });
 

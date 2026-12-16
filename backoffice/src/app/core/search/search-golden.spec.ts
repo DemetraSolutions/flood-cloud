@@ -19,6 +19,15 @@ const GOLDEN: readonly Golden[] = [
   ['elimina più preventivi', 'documents-estimates'],
   ['mettere più gruppi nel cestino', 'groups', 3],
   ['elimina più marche', 'product-brands'],
+  // Platform integrators
+  ['integratori', 'integrators', 3],
+  ['flood pay', 'integrators', 3],
+  ['qodeup', 'integrators', 3],
+  ['chiave pubblica integratore', 'integrators', 3],
+  ['nuovo integratore', 'integrators-new'],
+  ['integrazioni di piattaforma', 'group-settings-integrator-grants', 3],
+  ['consenso integratore', 'group-settings-integrator-grants', 3],
+  ['autorizza integratore', 'integrator-grants-new', 3],
   // Creating things
   ['come aggiungo un prodotto', 'products-new'],
   ['creare un nuovo articolo', 'products-new'],

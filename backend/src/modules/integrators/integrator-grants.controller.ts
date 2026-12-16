@@ -14,6 +14,7 @@ export interface IntegratorGrantsController {
   create: RequestHandler;
   update: RequestHandler;
   revoke: RequestHandler;
+  acknowledge: RequestHandler;
 }
 
 const grantIdOf = (res: Response): ObjectId => inputOf<{ grantId: ObjectId }>(res, 'params').grantId;
@@ -44,6 +45,9 @@ export function createIntegratorGrantsController(service: IntegratorGrantsServic
     },
     revoke: async (req, res) => {
       sendData(res, grantResponse(await service.revoke(res.locals.auth!, res.locals.groupAccess!, grantIdOf(res), inputOf<RevokeGrantBody>(res, 'body'), clientContextOf(req, res))));
+    },
+    acknowledge: async (req, res) => {
+      sendData(res, grantResponse(await service.acknowledge(res.locals.auth!, res.locals.groupAccess!, grantIdOf(res), clientContextOf(req, res))));
     },
   };
 }

@@ -78,6 +78,10 @@ export interface IntegratorGrant {
   readonly updatedBy: GrantActor;
   readonly revokedAt: Date | null;
   readonly revokedBy: GrantActor | null;
+  /**
+   * When the group administrator saw the grant: the write time when he made or changed it himself, `null` while a grant made, changed or revoked on his behalf (PSA, dealer) is waiting to be seen. A stored grant without the field counts as seen.
+   */
+  readonly acknowledgedAt: Date | null;
 }
 
 /** An access token of an integrator, as stored in `common.integratorTokens` (its `_id` is the SHA-256 of the token). */

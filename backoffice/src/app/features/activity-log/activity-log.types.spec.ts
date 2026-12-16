@@ -68,6 +68,28 @@ describe('activity log types', () => {
     );
   });
 
+  it('lists the actions of the platform integrators and of their grants, with a label key each', () => {
+    const labels: Record<string, string> = {
+      'integrator.created': 'INTEGRATOR_CREATED',
+      'integrator.updated': 'INTEGRATOR_UPDATED',
+      'integrator.suspended': 'INTEGRATOR_SUSPENDED',
+      'integrator.reactivated': 'INTEGRATOR_REACTIVATED',
+      'integrator.revoked': 'INTEGRATOR_REVOKED',
+      'integrator.keyAdded': 'INTEGRATOR_KEY_ADDED',
+      'integrator.keyRevoked': 'INTEGRATOR_KEY_REVOKED',
+      'integrator.assertionRejected': 'INTEGRATOR_ASSERTION_REJECTED',
+      'integratorGrant.created': 'INTEGRATOR_GRANT_CREATED',
+      'integratorGrant.updated': 'INTEGRATOR_GRANT_UPDATED',
+      'integratorGrant.revoked': 'INTEGRATOR_GRANT_REVOKED',
+      'integratorGrant.acknowledged': 'INTEGRATOR_GRANT_ACKNOWLEDGED',
+    };
+    expect(Object.keys(labels)).toHaveLength(12);
+    for (const [action, key] of Object.entries(labels)) {
+      expect(ACTIVITY_ACTIONS).toContain(action);
+      expect(actionLabelKey(action)).toBe(`ACTIVITY.ACTION.${key}`);
+    }
+  });
+
   it('summarises a sustained limit entry and nothing else', () => {
     const i18n = {
       t: (key: string, params?: object) => `${key}${params ? JSON.stringify(params) : ''}`,
@@ -246,11 +268,24 @@ describe('activity log types', () => {
       t: (key: string, params?: Record<string, string | number>) =>
         `${key} ${JSON.stringify(params ?? {})}`,
     };
-    const actor = (kind: 'system' | 'anonymous' | 'store' | 'apiKey', id: string | null) => ({
+    const actor = (
+      kind: 'system' | 'anonymous' | 'store' | 'apiKey' | 'integrator',
+      id: string | null,
+    ) => ({
       kind,
       id,
       role: null,
       username: null,
+    });
+
+    it('names a platform integrator by its id, shortened, or without one', () => {
+      const documentId = ['6650c0a1b2c3', 'd4e5f6a7b8c9'].join('');
+      expect(otherActorLabel(i18n, actor('integrator', documentId))).toBe(
+        'ACTIVITY.ACTOR.INTEGRATOR {"id":"…a7b8c9"}',
+      );
+      expect(otherActorLabel(i18n, actor('integrator', null))).toBe(
+        'ACTIVITY.ACTOR.INTEGRATOR {"id":""}',
+      );
     });
 
     it('names an integration by its API key, shortened', () => {

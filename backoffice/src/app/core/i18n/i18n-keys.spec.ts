@@ -63,6 +63,14 @@ import { PERIOD_PRESETS } from '../../features/stats/stats-period';
 import { CALLOUT_KEYS } from '../../features/manual/manual-blocks';
 import { issueKey } from '../../shared/bulk/bulk-reasons';
 import { BULK_ISSUES } from '../../shared/bulk/bulk.types';
+import {
+  INTEGRATOR_PERMISSIONS,
+  INTEGRATOR_STATUSES,
+  integratorPermissionKey,
+  KEY_STATES,
+  JWK_PROBLEMS,
+} from '../../features/integrators/integrator.types';
+import { GRANT_STATUSES } from '../../features/groups/integrator-grants/integrator-grant.types';
 import { flattenDictionary } from './dictionary';
 import { SUPPORTED_LANGUAGES } from './language';
 
@@ -147,7 +155,10 @@ describe('dictionaries', () => {
     }
     for (const section of GROUP_SECTIONS) {
       expected.push(`GROUP_SETTINGS.SECTION.${section.key}`);
-      if (section.path !== 'public-api' && section.path.match(/-|^taxes|^currencies/) !== null) {
+      if (
+        !['public-api', 'integrator-grants'].includes(section.path) &&
+        section.path.match(/-|^taxes|^currencies/) !== null
+      ) {
         for (const part of [
           'TITLE',
           'HINT',
@@ -170,6 +181,38 @@ describe('dictionaries', () => {
     for (const key of ['CARDTYPES', 'POINTSCOLLECTIONS', 'OTHER']) {
       expected.push(`CATALOG.REFERENCED.${key}`);
     }
+    expect(expected.filter((key) => !keys.has(key))).toEqual([]);
+  });
+
+  it('defines the texts of the integrators, whose keys are built at run time: permissions, statuses, keys, refusals and transitions', () => {
+    const keys = dictionary('it');
+    const expected = [
+      ...INTEGRATOR_PERMISSIONS.flatMap((permission) => [
+        integratorPermissionKey(permission, 'LABEL'),
+        integratorPermissionKey(permission, 'HINT'),
+      ]),
+      ...INTEGRATOR_STATUSES.map((status) => `INTEGRATORS.STATUS.${status.toUpperCase()}`),
+      ...GRANT_STATUSES.map((status) => `INTEGRATOR_GRANTS.STATUS.${status.toUpperCase()}`),
+      ...KEY_STATES.map((state) => `INTEGRATORS.KEYS.${state.toUpperCase()}`),
+      ...JWK_PROBLEMS.map((problem) => `INTEGRATORS.KEY.JWK_ERROR.${problem.toUpperCase()}`),
+      ...['SUSPEND', 'REACTIVATE', 'REVOKE'].flatMap((action) =>
+        ['TITLE', 'MESSAGE', 'ACTION', 'DONE'].map((part) => `INTEGRATORS.TRANSITION.${action}.${part}`),
+      ),
+      ...[
+        'CREATED',
+        'UPDATED',
+        'SUSPENDED',
+        'REACTIVATED',
+        'REVOKED',
+        'KEY_ADDED',
+        'KEY_REVOKED',
+        'ASSERTION_REJECTED',
+      ].map((action) => `ACTIVITY.ACTION.INTEGRATOR_${action}`),
+      ...['CREATED', 'UPDATED', 'REVOKED', 'ACKNOWLEDGED'].map(
+        (action) => `ACTIVITY.ACTION.INTEGRATOR_GRANT_${action}`,
+      ),
+      'ACTIVITY.ACTOR.INTEGRATOR',
+    ];
     expect(expected.filter((key) => !keys.has(key))).toEqual([]);
   });
 

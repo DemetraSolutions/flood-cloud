@@ -266,6 +266,7 @@ Realizzata (passo PG1a), collection `new` del common, senza validatore. Un docum
 | `status` | `active` \| `revoked` | un consenso revocato resta per la storia e non lavora più |
 | `grantedBy`, `updatedBy`, `revokedBy` | `{ userId, role: 'PSA' \| 'D' \| 'SA', onBehalf }` (`revokedBy` anche `null`) | `onBehalf` = `true` quando PSA o dealer hanno agito per il gruppo (con la password richiesta di nuovo) |
 | `grantedAt`, `updatedAt`, `revokedAt` | Date (`revokedAt` anche `null`) | |
+| `acknowledgedAt` | Date \| `null` | passo PG1b: quando l'SA ha visto il consenso. `null` finché un consenso creato, modificato o revocato per conto dell'SA (PSA, dealer) non è confermato; l'istante della scrittura quando agisce l'SA (a ogni modifica o revoca si riscrive: `null` se per conto, altrimenti ora). **Un documento senza il campo vale già visto** (nessuna migrazione, `$type: 'null'` non lo seleziona tra quelli in attesa; letto, il campo assente vale `updatedAt`). Si imposta con una scrittura condizionata a `acknowledgedAt` `null` |
 
 Indici: `integratorId_1_groupId_1_active` **univoco parziale** (`status: 'active'`): **un solo consenso attivo per integratore e gruppo, garantito dal database**; `groupId_1_createdAt_-1` (elenco del gruppo); `integratorId_1_status_1` (i consensi attivi di un integratore, per `GET /partner/v1/me`; al più 200 per integratore).
 

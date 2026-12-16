@@ -1,0 +1,47 @@
+<form novalidate (submit)="onSubmit($event)">
+  @if (errors().form; as message) {
+    <fc-form-error [message]="message" />
+  }
+  <p class="note">{{ 'INTEGRATORS.KEY.INTRO' | t }}</p>
+  <fc-textarea
+    [formField]="keyForm.jwk"
+    [rows]="8"
+    [code]="true"
+    spellcheck="false"
+    autocomplete="off"
+    autocapitalize="off"
+    [label]="'INTEGRATORS.KEY.JWK' | t"
+    [hint]="'INTEGRATORS.KEY.JWK_HINT' | t"
+    [error]="jwkMessage()"
+    (blurred)="keyForm.jwk().markAsTouched()"
+  />
+  @if (privateRefused()) {
+    <p class="warning" role="alert">
+      <fc-icon name="alert" />
+      <span>{{ 'INTEGRATORS.KEY.PRIVATE_WARNING' | t }}</span>
+    </p>
+  }
+  <fc-text-field
+    [formField]="keyForm.expiresOn"
+    type="date"
+    [label]="'INTEGRATORS.KEY.EXPIRES' | t"
+    [hint]="'INTEGRATORS.KEY.EXPIRES_HINT' | t"
+    [error]="message(keyForm.expiresOn, 'expiresAt')"
+    (blurred)="keyForm.expiresOn().markAsTouched()"
+  />
+  <fc-text-field
+    [formField]="keyForm.password"
+    type="password"
+    [label]="'INTEGRATORS.FORM.PASSWORD' | t"
+    [hint]="'INTEGRATORS.FORM.PASSWORD_HINT' | t"
+    autocomplete="current-password"
+    [error]="message(keyForm.password, 'password')"
+    (blurred)="keyForm.password().markAsTouched()"
+  />
+  <div class="actions">
+    <button fc-button variant="secondary" [disabled]="busy()" (click)="cancelled.emit()">
+      {{ 'COMMON.CANCEL' | t }}
+    </button>
+    <button fc-button type="submit" [loading]="busy()">{{ 'INTEGRATORS.KEY.ADD_ACTION' | t }}</button>
+  </div>
+</form>

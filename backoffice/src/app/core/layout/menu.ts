@@ -866,6 +866,14 @@ export const MENU: readonly MenuItem[] = [
         roles: ['PSA'],
       },
       {
+        id: 'integrators',
+        labelKey: 'MENU.INTEGRATORS',
+        icon: 'share',
+        route: '/tools/integrators',
+        permission: 'integrators:read',
+        roles: ['PSA'],
+      },
+      {
         id: 'catalog-import-export',
         labelKey: 'MENU.CATALOG_IMPORT_EXPORT',
         icon: 'package',

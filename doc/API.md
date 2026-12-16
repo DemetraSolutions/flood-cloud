@@ -5132,10 +5132,11 @@ Permessi `integratorGrants:read` e `integratorGrants:manage`, nel tetto di **PSA
 | Metodo e percorso | Permesso | Scopo |
 |---|---|---|
 | `GET …/available-integrators` | `integratorGrants:read` | gli integratori `active` tra cui scegliere: `limit`, `cursor`, `q` |
-| `GET …/integrator-grants` | `integratorGrants:read` | consensi del gruppo, dal più recente: `limit`, `cursor`, `status` (`active`, `revoked`); nessun `sort` |
+| `GET …/integrator-grants` | `integratorGrants:read` | consensi del gruppo, dal più recente: `limit`, `cursor`, `status` (`active`, `revoked`), `pendingAcknowledgement` (solo il valore `true`: i consensi in attesa di presa visione, vedi sotto; altro valore `422`); nessun `sort` |
 | `POST …/integrator-grants` | `integratorGrants:manage` | concede; `201` con `Location` |
 | `PATCH …/integrator-grants/{grantId}` | `integratorGrants:manage` | cambia permessi e/o punti vendita |
 | `POST …/integrator-grants/{grantId}/revoke` | `integratorGrants:manage` | revoca subito |
+| `POST …/integrator-grants/{grantId}/acknowledgement` | `integratorGrants:read` | **presa visione** dell'SA (passo PG1b): solo SA, corpo vuoto |
 
 - **`available-integrators`:** ogni voce ha solo `id`, `name`, `legalName`, `maxPermissions` e `termsVersion` (mai chiavi, contatto, indirizzi o limiti).
 - **Consenso** (`201`/`200`; l'elenco è `{ data, page }`):
@@ -5150,16 +5151,19 @@ Permessi `integratorGrants:read` e `integratorGrants:manage`, nel tetto di **PSA
     "grantedBy": { "id": "665f1c2e9b1d4a0012ab34d4", "role": "SA", "onBehalf": false },
     "grantedAt": "2026-12-16T10:00:00.000Z",
     "updatedAt": "2026-12-16T10:00:00.000Z", "updatedBy": { "id": "665f1c2e9b1d4a0012ab34d4", "role": "SA", "onBehalf": false },
-    "revokedAt": null, "revokedBy": null
+    "revokedAt": null, "revokedBy": null,
+    "acknowledgedAt": "2026-12-16T10:00:00.000Z"
   } }
   ```
-  `placeIds: null` = tutti i punti vendita del gruppo, anche futuri.
+  `placeIds: null` = tutti i punti vendita del gruppo, anche futuri. `acknowledgedAt` (passo PG1b): quando l'SA ha visto il consenso (vedi «Presa visione»).
 - **`POST`:** corpo `integratorId`, `permissions` (da 1 a 3, tra quelli del catalogo, senza ripetizioni), `placeIds?` (da 1 a 100 id, o `null`/assente = tutti), `password?` (obbligatoria per PSA e dealer). Errori: `403` (ruolo o password); `422` con `integratorId`/`incorrect` (non esiste o non è `active`), `permissions.N`/`notAllowed` (permesso **oltre il massimo** dell'integratore), `placeIds.N`/`incorrect` (non è un punto vendita del gruppo, è nel cestino o è ripetuto); `409` con `integratorId`/`taken` (consenso attivo già presente). Evento `integratorGrant.created`.
 - **`PATCH`:** `permissions` e/o `placeIds` (almeno uno: `422` `required`), con gli stessi controlli. Un consenso revocato è `409`; senza cambiamenti reali `200` **senza scrivere né registrare**. Evento `integratorGrant.updated` con `fields`; se si toglie un permesso o un punto vendita (o si passa da tutti a un elenco) si avvisa l'hook di accesso.
 - **`revoke`:** corpo vuoto, o `{ "password" }` per PSA e dealer. Idempotente: un consenso già revocato è restituito com'è, **senza un secondo evento**, e l'hook gira di nuovo. Evento `integratorGrant.revoked`.
+- **Presa visione (passo PG1b).** Un consenso creato, modificato o revocato da PSA o dealer **per conto** dell'SA ha `acknowledgedAt: null` finché l'SA non lo conferma; quando agisce l'SA stesso, `acknowledgedAt` è l'istante della scrittura (si ricalcola a ogni modifica o revoca). Un documento senza il campo (precedente) vale **già visto** (nessuna migrazione): non compare tra quelli in attesa. `?pendingAcknowledgement=true` elenca solo i consensi con `acknowledgedAt: null`, attivi e revocati. È solo un avviso: **non limita** il consenso, che vale subito.
+  - **`POST …/integrator-grants/{grantId}/acknowledgement`:** permesso `integratorGrants:read` ma **solo il ruolo SA** del gruppo (PSA, dealer e ogni altro ruolo `403`: nessuno conferma al posto del cliente); corpo vuoto (al più 1 KB; non ha proprietà); limite `integratorAdminPerUser`. Vale per consensi attivi e revocati. `200` con il consenso (`acknowledgedAt` valorizzato); **idempotente**: già visto, risponde `200` com'è e non registra nulla. Un consenso di un altro gruppo, sconosciuto o un id malformato è `404`. Una scrittura condizionata (solo mentre `acknowledgedAt` è `null`) regge due conferme concorrenti. Evento `integratorGrant.acknowledged` (solo la prima volta).
 - **Effetto immediato:** ciò che un integratore può fare è **ricalcolato a ogni richiesta**, senza cache: massimo dell'integratore ∩ permessi del consenso, ristretto ai punti vendita del consenso non nel cestino. Revocare un consenso, sospendere l'integratore, togliere un permesso dal massimo, sospendere il gruppo o mettere un punto vendita nel cestino hanno effetto alla richiesta successiva.
 
-**Registro attività** (categoria `security`, esito `success`): `integrator.created|updated|suspended|reactivated|revoked|keyAdded|keyRevoked` (risorsa `integrator`, **senza gruppo**: li legge solo il PSA; metadati `name`, `termsVersion`, `fields`, `kid`, `keyExpiresAt`; mai una chiave, un'asserzione o un token) e `integratorGrant.created|updated|revoked` (risorsa `integratorGrant`, **con il gruppo**: li leggono i suoi amministratori e il PSA; metadati `integratorId`, `integratorName`, `permissions`, `placeCount` (0 per tutti), `onBehalf`, `fields`).
+**Registro attività** (categoria `security`, esito `success`): `integrator.created|updated|suspended|reactivated|revoked|keyAdded|keyRevoked` (risorsa `integrator`, **senza gruppo**: li legge solo il PSA; metadati `name`, `termsVersion`, `fields`, `kid`, `keyExpiresAt`; mai una chiave, un'asserzione o un token) e `integratorGrant.created|updated|revoked|acknowledged` (risorsa `integratorGrant`, **con il gruppo**: li leggono i suoi amministratori e il PSA; metadati `integratorId`, `integratorName`, `permissions`, `placeCount` (0 per tutti), `onBehalf`, `fields`; `acknowledged` ha solo `integratorId` e `integratorName`).
 
 ## Superficie partner — `/partner/v1` (passo PG1a, D-41)
 

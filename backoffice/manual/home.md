@@ -46,6 +46,11 @@ La **Home** è la prima pagina dopo l'accesso. Mostra un messaggio di benvenuto 
 > [!TIP]
 > Se non trovi una pagina o una funzione, scrivi il suo nome nella casella di ricerca in alto: ti porta direttamente nel posto giusto. Come funziona è spiegato in [La casella di ricerca](manual:ricerca).
 
+### L'avviso sulle integrazioni
+<!-- entries: account-group -->
+
+Se sei l'**amministratore del gruppo** e un integratore di piattaforma è stato autorizzato, modificato o revocato **per conto tuo** da Flood o dal rivenditore, sotto il benvenuto compare un avviso con il collegamento alla sezione da controllare. Sparisce quando hai premuto **Presa visione** su tutto. Come si usa è spiegato in [Integrazioni di piattaforma](manual:impostazioni-integrazioni-piattaforma). Gli altri profili non lo vedono.
+
 ### I contatori
 <!-- entries: home-counters -->
 

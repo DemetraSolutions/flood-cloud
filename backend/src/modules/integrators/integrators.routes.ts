@@ -18,6 +18,7 @@ import {
   passwordBody,
   patchGrantBody,
   patchIntegratorBody,
+  validateAcknowledgeGrantBody,
   validateRevokeGrantBody,
 } from './integrators.schemas.ts';
 
@@ -66,5 +67,6 @@ export function createIntegratorGrantsRoutes(controller: IntegratorGrantsControl
     defineRoute({ method: 'POST', path: collection, auth: auth('integratorGrants:manage'), bodyLimit: INTEGRATOR_BODY_LIMIT, rateLimit: writes, middleware: [validateBody(createGrantBody)], handler: controller.create }),
     defineRoute({ method: 'PATCH', path: one, auth: auth('integratorGrants:manage'), bodyLimit: INTEGRATOR_BODY_LIMIT, rateLimit: writes, middleware: [validateParams(grantParams), validateBody(patchGrantBody)], handler: controller.update }),
     defineRoute({ method: 'POST', path: `${one}/revoke`, auth: auth('integratorGrants:manage'), bodyLimit: '1kb', rateLimit: writes, middleware: [validateParams(grantParams), validateRevokeGrantBody], handler: controller.revoke }),
+    defineRoute({ method: 'POST', path: `${one}/acknowledgement`, auth: auth('integratorGrants:read'), bodyLimit: '1kb', rateLimit: [rules.integratorAdminPerUser], middleware: [validateParams(grantParams), validateAcknowledgeGrantBody], handler: controller.acknowledge }),
   ];
 }

@@ -63,6 +63,8 @@ export function grantFromDocument(document: Document): IntegratorGrant {
     updatedBy: document['updatedBy'] as GrantActor,
     revokedAt: document['revokedAt'] as Date | null,
     revokedBy: document['revokedBy'] as GrantActor | null,
+    // A document written before the field existed counts as seen (no migration).
+    acknowledgedAt: document['acknowledgedAt'] === undefined ? (document['updatedAt'] as Date) : (document['acknowledgedAt'] as Date | null),
   };
 }
 
@@ -159,5 +161,6 @@ export function toGrantResponse(grant: IntegratorGrant, integratorName: string |
     updatedBy: grantActor(grant.updatedBy),
     revokedAt: iso(grant.revokedAt),
     revokedBy: grant.revokedBy === null ? null : grantActor(grant.revokedBy),
+    acknowledgedAt: iso(grant.acknowledgedAt),
   };
 }

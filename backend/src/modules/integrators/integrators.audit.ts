@@ -37,7 +37,7 @@ export async function auditIntegrator(
 export async function auditGrant(
   activityLog: ActivityLog,
   event: {
-    readonly action: 'integratorGrant.created' | 'integratorGrant.updated' | 'integratorGrant.revoked';
+    readonly action: 'integratorGrant.created' | 'integratorGrant.updated' | 'integratorGrant.revoked' | 'integratorGrant.acknowledged';
     readonly grant: IntegratorGrant;
     readonly integratorName: string;
     readonly actor: ActivityActor;
@@ -57,9 +57,11 @@ export async function auditGrant(
     requestId: client.requestId,
     ...(client.ip === null ? {} : { ip: client.ip }),
     metadata:
-      event.action === 'integratorGrant.revoked'
-        ? { integratorId: grant.integratorId.toHexString(), integratorName: event.integratorName, onBehalf: event.onBehalf }
-        : {
+      event.action === 'integratorGrant.acknowledged'
+        ? { integratorId: grant.integratorId.toHexString(), integratorName: event.integratorName }
+        : event.action === 'integratorGrant.revoked'
+          ? { integratorId: grant.integratorId.toHexString(), integratorName: event.integratorName, onBehalf: event.onBehalf }
+          : {
             integratorId: grant.integratorId.toHexString(),
             integratorName: event.integratorName,
             permissions: grant.permissions.join(','),

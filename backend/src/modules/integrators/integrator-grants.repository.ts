@@ -60,8 +60,9 @@ export interface IntegratorGrantsRepository {
    * @param groupId Id of the group (from a verified access).
    * @param params Validated list parameters.
    * @param status Only the grants in this status, or `null` for all of them.
+   * @param pendingOnly Only the grants waiting to be seen by the group administrator (`acknowledgedAt` is `null`; a document without the field is not pending).
    */
-  list(groupId: ObjectId, params: ListParams, status: GrantStatus | null): Promise<GrantPage>;
+  list(groupId: ObjectId, params: ListParams, status: GrantStatus | null, pendingOnly: boolean): Promise<GrantPage>;
   /**
    * Reads the active grants of an integrator, newest first, at most {@link MAX_GRANTS_PER_INTEGRATOR}.
    *
@@ -87,6 +88,15 @@ export interface IntegratorGrantsRepository {
    * @returns The grant as it is now, or `null` when the group has none with this id; `changed` is `false` when it was already revoked.
    */
   revoke(groupId: ObjectId, grantId: ObjectId, at: Date, by: GrantActor): Promise<{ readonly grant: IntegratorGrant; readonly changed: boolean } | null>;
+  /**
+   * Marks a grant as seen by the group administrator with one conditional write (only while `acknowledgedAt` is `null`), whatever the status of the grant.
+   *
+   * @param groupId Id of the group (from a verified access).
+   * @param grantId Id of the grant.
+   * @param at When it was seen.
+   * @returns The grant as it is now, or `null` when the group has none with this id; `changed` is `false` when it was already seen.
+   */
+  acknowledge(groupId: ObjectId, grantId: ObjectId, at: Date): Promise<{ readonly grant: IntegratorGrant; readonly changed: boolean } | null>;
 }
 
 /**
@@ -119,10 +129,11 @@ export function createIntegratorGrantsRepository(databases: Databases): Integrat
       return document === null ? null : grantFromDocument(document);
     },
 
-    list: async (groupId, params, status) => {
-      const match = { groupId, ...(status === null ? {} : { status }) };
+    list: async (groupId, params, status, pendingOnly) => {
+      // `$type: 'null'` matches a stored null only, not a missing field: a grant written before the field existed is not pending.
+      const match = { groupId, ...(status === null ? {} : { status }), ...(pendingOnly ? { acknowledgedAt: { $type: 'null' } } : {}) };
       const documents = await grants()
-        .aggregate(listPipeline(match, params, INTEGRATOR_GRANTS_LIST, { integratorId: 1, groupId: 1, permissions: 1, placeIds: 1, status: 1, grantedBy: 1, grantedAt: 1, updatedAt: 1, updatedBy: 1, revokedAt: 1, revokedBy: 1 }), { maxTimeMS: LIST_MAX_TIME_MS })
+        .aggregate(listPipeline(match, params, INTEGRATOR_GRANTS_LIST, { integratorId: 1, groupId: 1, permissions: 1, placeIds: 1, status: 1, grantedBy: 1, grantedAt: 1, updatedAt: 1, updatedBy: 1, revokedAt: 1, revokedBy: 1, acknowledgedAt: 1 }), { maxTimeMS: LIST_MAX_TIME_MS })
         .toArray();
       const { items, page } = pageOf(documents, params);
       return { grants: items.map(grantFromDocument), page };
@@ -132,14 +143,23 @@ export function createIntegratorGrantsRepository(databases: Databases): Integrat
       (await grants().find({ integratorId, status: 'active' }, { sort: { grantedAt: -1, _id: -1 }, limit: MAX_GRANTS_PER_INTEGRATOR, maxTimeMS: LIST_MAX_TIME_MS }).toArray()).map(grantFromDocument),
 
     update: async (groupId, grantId, changes, at, by) => {
-      const document = await grants().findOneAndUpdate({ _id: grantId, groupId, status: 'active' }, { $set: { ...changes, updatedAt: at, updatedBy: by } }, { returnDocument: 'after' });
+      const document = await grants().findOneAndUpdate({ _id: grantId, groupId, status: 'active' }, { $set: { ...changes, updatedAt: at, updatedBy: by, acknowledgedAt: by.onBehalf ? null : at } }, { returnDocument: 'after' });
       return document === null ? null : grantFromDocument(document);
     },
 
     revoke: async (groupId, grantId, at, by) => {
-      const revoked = await grants().findOneAndUpdate({ _id: grantId, groupId, status: 'active' }, { $set: { status: 'revoked', revokedAt: at, revokedBy: by, updatedAt: at, updatedBy: by } }, { returnDocument: 'after' });
+      const revoked = await grants().findOneAndUpdate({ _id: grantId, groupId, status: 'active' }, { $set: { status: 'revoked', revokedAt: at, revokedBy: by, updatedAt: at, updatedBy: by, acknowledgedAt: by.onBehalf ? null : at } }, { returnDocument: 'after' });
       if (revoked !== null) {
         return { grant: grantFromDocument(revoked), changed: true };
+      }
+      const existing = await grants().findOne({ _id: grantId, groupId }, { maxTimeMS: LIST_MAX_TIME_MS });
+      return existing === null ? null : { grant: grantFromDocument(existing), changed: false };
+    },
+
+    acknowledge: async (groupId, grantId, at) => {
+      const seen = await grants().findOneAndUpdate({ _id: grantId, groupId, acknowledgedAt: { $type: 'null' } }, { $set: { acknowledgedAt: at } }, { returnDocument: 'after' });
+      if (seen !== null) {
+        return { grant: grantFromDocument(seen), changed: true };
       }
       const existing = await grants().findOne({ _id: grantId, groupId }, { maxTimeMS: LIST_MAX_TIME_MS });
       return existing === null ? null : { grant: grantFromDocument(existing), changed: false };
