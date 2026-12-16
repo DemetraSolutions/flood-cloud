@@ -18,7 +18,7 @@ export interface Logger {
 }
 
 /** Normalized (lower case, alphanumerics only) names of secret fields, redacted exactly. */
-const SECRET_KEYS: ReadonlySet<string> = new Set(['pin', 'mongodburi', 'activationcode', 'dpop', 'codeverifier', 'authorizationcode']);
+const SECRET_KEYS: ReadonlySet<string> = new Set(['pin', 'mongodburi', 'activationcode', 'dpop', 'codeverifier', 'authorizationcode', 'clientassertion']);
 
 /** Normalized (lower case, alphanumerics only) names of personal data fields. */
 const PERSONAL_DATA_KEYS: ReadonlySet<string> = new Set(['name', 'email', 'telephone', 'phone', 'surname', 'firstname', 'lastname', 'fiscalcode']);
@@ -49,6 +49,7 @@ export const REDACTED_VALUE_MARKERS: readonly string[] = [
   'fc_mor_',
   'fc_mac_',
   'fc_mrq_',
+  'fc_iat_',
   'mongodb://',
   'mongodb+srv://',
 ];

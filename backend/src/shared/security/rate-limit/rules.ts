@@ -51,6 +51,16 @@ export interface RateLimitRules {
   readonly cervedLookupPerUserDaily: RateLimitRule;
   /** Failed authentications per client IP on `/public/v1`, apart from the ones of `/v1` (the public surface is called by servers, `/v1` by offices behind a NAT). */
   readonly unauthenticatedPublicPerIp: RateLimitRule;
+  /** Failed authentications per client IP on `/partner/v1`, apart from the ones of the other surfaces; also counts the refused requests of the token endpoint (see `partnerTokenFailurePerIp` use). */
+  readonly unauthenticatedPartnerPerIp: RateLimitRule;
+  /** Requests to the token endpoint of the partner API per client IP, whatever their outcome. Runs before the body is read. */
+  readonly partnerTokenPerIp: RateLimitRule;
+  /** Access tokens an integrator may ask for per minute; the subject is the integrator id, known only from a verified assertion, so the service consumes it with the bucket and limit of this rule (the key is never derived from the request). */
+  readonly partnerTokenPerIntegrator: RateLimitRule;
+  /** Creations, changes, key operations, suspensions and revocations of integrators, and the grants of the groups, per authenticated user. */
+  readonly integratorAdminPerUser: RateLimitRule;
+  /** Attempts of the password asked again by the integrator operations, per authenticated user (the same threshold as the login per username). */
+  readonly integratorPasswordPerUser: RateLimitRule;
   /** Every `/v1` request per authenticated user (always applied to `user` routes by the route builder). */
   readonly apiPerUser: RateLimitRule;
   /** Every `/v1` request per authenticated user per hour: the sustained use, applied after {@link RateLimitRules.apiPerUser} by `sustainedRateLimit`. */
@@ -282,6 +292,11 @@ export function createRateLimitRules(config: Config): RateLimitRules {
     }),
     loginPerIp: Object.freeze({ bucket: 'login:ip', limit: config.rateLimitLoginPerIp, key: ip }),
     unauthenticatedPerIp: Object.freeze({ bucket: 'auth-fail:ip', limit: config.rateLimitUnauthenticatedPerIp, key: ip }),
+    unauthenticatedPartnerPerIp: Object.freeze({ bucket: 'auth-fail:partner:ip', limit: config.rateLimitUnauthenticatedPartnerPerIp, key: ip }),
+    partnerTokenPerIp: Object.freeze({ bucket: 'partner-token:ip', limit: config.rateLimitPartnerTokenPerIp, key: ip }),
+    partnerTokenPerIntegrator: Object.freeze({ bucket: 'partner-token:integrator', limit: config.rateLimitPartnerTokenPerIntegrator, key: () => null }),
+    integratorPasswordPerUser: Object.freeze({ bucket: 'integrator-password:user', limit: config.rateLimitLoginPerUsername, key: perUser }),
+    integratorAdminPerUser: Object.freeze({ bucket: 'integratorAdmin:user', limit: config.rateLimitIntegratorAdminPerUser, key: perUser }),
     unauthenticatedPublicPerIp: Object.freeze({ bucket: 'auth-fail:public:ip', limit: config.rateLimitUnauthenticatedPublicPerIp, key: ip }),
     refreshPerIp: Object.freeze({ bucket: 'refresh:ip', limit: config.rateLimitRefreshPerIp, key: ip }),
     usernameCheckPerUser: Object.freeze({ bucket: 'usernameCheck:user', limit: config.rateLimitUsernameCheckPerUser, key: perUser }),

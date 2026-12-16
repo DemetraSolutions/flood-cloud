@@ -15,7 +15,7 @@ describe('effectivePermissions (D-06)', () => {
     assert.deepEqual(
       sorted(result.permissions),
       [
-        'groups:read', 'groups:update',
+        'groups:read', 'groups:update', 'integratorGrants:read', 'integratorGrants:manage',
         'users:read',
         'companies:create', 'companies:update', 'companies:trash', 'companies:delete', 'media:delete',
         'places:read', 'tableStates:read', 'integrationOrders:read', 'tableReservations:read',

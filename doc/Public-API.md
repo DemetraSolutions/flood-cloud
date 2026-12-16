@@ -9,6 +9,7 @@ Le API pubbliche di Flood Cloud permettono ai sistemi di un'attività (per esemp
 - **URL di base:** `https://<host>/public/v1` *(host da definire)*
 - **Formato:** JSON (`Content-Type: application/json; charset=utf-8`), date ISO 8601 in UTC, importi in centesimi interi.
 - **Solo da server a server:** le chiavi non vanno mai inserite in pagine web, app distribuite o repository di codice. Le API non rispondono con alcuna intestazione CORS: una pagina web non può chiamarle.
+- **Integratori di piattaforma:** i fornitori di servizi che si collegano a più attività usano una famiglia di indirizzi separata, `/partner/v1`, con un'autenticazione senza segreti condivisi: vedi il capitolo «Integratori di piattaforma». Tutto il resto di questo documento riguarda `/public/v1`.
 - **Lettura e scrittura:** gli endpoint sono `GET`, tranne quelli di scrittura del catalogo (`POST`, `PATCH`, `DELETE`), che richiedono il permesso `catalog:write` (vedi "Catalogo"), `contacts:write` (vedi "Contatti"), `fidelityCards:write` (vedi "Carte fedeltà"), `orders:write` (vedi "Ordini") o `tableReservations:write` (vedi "Prenotazioni dei tavoli").
 
 ## Autenticazione
@@ -1377,6 +1378,219 @@ Il locale può saltare dei passaggi: gestisci ogni stato in qualsiasi momento.
 
 ### Limiti delle prenotazioni
 Oltre ai limiti della chiave: 60 scritture al minuto per chiave (creazioni, modifiche e annulli insieme) e, per punto vendita, 30 nuove prenotazioni al minuto per chiave e 60 in totale, contate a parte dagli ordini.
+
+## Integratori di piattaforma
+
+Questo capitolo è per i **fornitori di servizi** (per esempio un'app di pagamento al tavolo) che si collegano a **più attività** di Flood Cloud con un'unica integrazione. È diverso dalle API descritte sopra: si usa un'altra famiglia di indirizzi, `https://<host>/partner/v1` *(host da definire)*, e un'autenticazione senza chiavi segrete condivise. Le API pubbliche con `X-Api-Key` non danno accesso a questa famiglia, e viceversa.
+
+> **Stato.** In questa versione sono disponibili l'**ottenimento del token** (`POST /partner/v1/oauth/token`) e **`GET /partner/v1/me`**, con cui scopri a quali attività e a quali punti vendita sei stato autorizzato. Gli endpoint per leggere i conti dei tavoli e inviare pagamenti arrivano in una versione successiva di questo documento: i permessi che li governano (`tableBills:read`, `tablePayments:read`, `tablePayments:write`) compaiono già in `GET /me`.
+
+### Come si ottiene l'accesso
+1. **Contatta Flood Cloud** e accetta i termini per gli integratori. Flood registra la tua azienda (nome, ragione sociale, **contatto per la sicurezza**, versione dei termini accettata), i **permessi massimi** che le attività potranno concederti e, se concordato, i limiti e l'**elenco degli indirizzi IP** dai quali chiamerai.
+2. **Genera una coppia di chiavi ES256** (curva P-256) e invia a Flood **solo la chiave pubblica** in formato JWK, con la data in cui la chiave scade (**al massimo 2 anni** da oggi). Non invii mai la chiave privata e non esiste nessun segreto condiviso. Puoi avere **al massimo due chiavi attive** insieme: per ruotare una chiave senza interruzioni registra la nuova, passa a usarla e fai revocare la vecchia.
+3. Flood ti comunica il tuo **identificativo di integratore** (`client_id`, 24 caratteri esadecimali) e, per ogni chiave registrata, il suo **`kid`** (16 caratteri).
+4. **L'attività autorizza te, dal proprio pannello.** Non vedi nessuna attività finché il suo amministratore non ti ha concesso l'accesso scegliendo i permessi (tra quelli massimi che Flood ti ha assegnato) e, se vuole, solo alcuni punti vendita. L'attività può **revocare o restringere** il consenso in ogni momento, con effetto immediato. Con `GET /partner/v1/me` leggi sempre lo stato attuale.
+
+### Generare la chiave
+Esempio con il solo modulo `node:crypto` di Node.js:
+```js
+import { generateKeyPairSync } from 'node:crypto';
+
+const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
+const publicJwk = publicKey.export({ format: 'jwk' });
+console.log(JSON.stringify(publicJwk));
+// {"kty":"EC","crv":"P-256","x":"f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU","y":"x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0"}
+```
+Invia a Flood il JWK **pubblico** (`kty`, `crv`, `x`, `y`: altri membri, in particolare `d`, sono rifiutati). In produzione la chiave privata deve nascere e restare in un **servizio di gestione delle chiavi** (KMS o HSM) senza possibilità di esportarla; l'esempio sopra serve solo per provare.
+
+### Costruire l'asserzione di autenticazione (`private_key_jwt`)
+Per ogni token chiedi a Flood di riconoscerti con un'**asserzione**: un JWT firmato con la tua chiave privata (ES256) che vale per **una sola richiesta**.
+
+Intestazione (solo questi membri; altri, come `jku`, `x5u`, `x5c`, `jwk` o `crit`, sono rifiutati):
+
+| Membro | Valore |
+|---|---|
+| `alg` | `ES256` (l'unico ammesso) |
+| `kid` | il `kid` della chiave registrata |
+| `typ` | `JWT` (facoltativo) |
+
+Claim (solo questi sei):
+
+| Claim | Valore |
+|---|---|
+| `iss` e `sub` | il tuo `client_id`, uguali tra loro |
+| `aud` | l'**URL esatto** del token endpoint, `https://<host>/partner/v1/oauth/token`, carattere per carattere |
+| `iat` | adesso, in secondi; non più di 60 secondi nel futuro |
+| `exp` | **al massimo 60 secondi** da adesso (intero, in secondi) |
+| `jti` | identificativo casuale e unico di 16–64 caratteri `A-Za-z0-9_-` |
+
+L'asserzione è lunga al massimo 2048 caratteri, ha tre segmenti base64url senza riempimento e la firma è in formato **IEEE P1363** (64 byte, `r` poi `s`), non DER. Un'asserzione già usata è rifiutata: genera sempre un `jti` nuovo. Tieni gli orologi dei tuoi server sincronizzati (NTP).
+
+### La prova di possesso DPoP
+Il token che ricevi è **legato a una chiave** che dimostri di possedere a ogni richiesta con una *prova DPoP* (RFC 9449). È una seconda firma, fatta con una chiave ES256 **tua e diversa** da quella dell'asserzione: può essere generata all'avvio del processo e tenuta solo in memoria, non va registrata presso Flood.
+
+Intestazione (esattamente questi tre membri): `typ` = `dpop+jwt`, `alg` = `ES256`, `jwk` = la **chiave pubblica** della prova (`kty`, `crv`, `x`, `y`). Claim (solo questi):
+
+| Claim | Valore |
+|---|---|
+| `htm` | il metodo HTTP della richiesta, maiuscolo (`POST`, `GET`) |
+| `htu` | l'URL della richiesta **senza query né frammento**, uguale carattere per carattere a `https://<host>/partner/v1/...` |
+| `iat` | adesso, in secondi: **al massimo 60 secondi** di differenza dall'orologio del servizio |
+| `jti` | identificativo casuale di 16–64 caratteri `A-Za-z0-9_-` |
+| `ath` | **solo nelle chiamate con un token**: SHA-256 del token, in base64url senza riempimento. **Non** va inserito nella richiesta del token |
+
+La prova va nell'header `DPoP` (al massimo 2048 caratteri, una sola prova per richiesta). Si fa una prova **nuova per ogni richiesta**.
+
+Codice di esempio (Node.js, `node:crypto` e `fetch`) per costruire entrambe le firme:
+```js
+import { createHash, generateKeyPairSync, randomBytes, sign } from 'node:crypto';
+
+const TOKEN_URL = 'https://<host>/partner/v1/oauth/token';
+const CLIENT_ID = '6650c0a1b2c3d4e5f6a7b8c9'; // il tuo identificativo di integratore
+const KID = 'Ab3dE6gH9jK2mN5p';               // il kid della tua chiave registrata
+
+const segment = (value) => Buffer.from(JSON.stringify(value)).toString('base64url');
+
+/** Firma un JWT ES256 con la chiave privata data (in produzione: la firma la fa il KMS, e deve restituire r||s, non DER). */
+function signJwt(header, payload, privateKey) {
+  const input = `${segment(header)}.${segment(payload)}`;
+  const signature = sign('sha256', Buffer.from(input), { key: privateKey, dsaEncoding: 'ieee-p1363' });
+  return `${input}.${signature.toString('base64url')}`;
+}
+
+// La chiave della prova DPoP: effimera, solo in memoria.
+const dpopKeys = generateKeyPairSync('ec', { namedCurve: 'P-256' });
+const dpopJwk = dpopKeys.publicKey.export({ format: 'jwk' });
+
+function dpopProof({ method, url, accessToken }) {
+  const claims = { htm: method, htu: url, iat: Math.floor(Date.now() / 1000), jti: randomBytes(24).toString('base64url') };
+  if (accessToken !== undefined) {
+    claims.ath = createHash('sha256').update(accessToken).digest('base64url');
+  }
+  return signJwt({ typ: 'dpop+jwt', alg: 'ES256', jwk: dpopJwk }, claims, dpopKeys.privateKey);
+}
+
+function clientAssertion(integratorPrivateKey) {
+  const now = Math.floor(Date.now() / 1000);
+  return signJwt(
+    { alg: 'ES256', kid: KID, typ: 'JWT' },
+    { iss: CLIENT_ID, sub: CLIENT_ID, aud: TOKEN_URL, iat: now, exp: now + 30, jti: randomBytes(24).toString('base64url') },
+    integratorPrivateKey,
+  );
+}
+```
+
+### POST /partner/v1/oauth/token
+Ottiene un token di accesso. **Nessuna** altra autenticazione: l'asserzione e la prova DPoP la sostituiscono.
+- **Richiesta:** `Content-Type: application/x-www-form-urlencoded` (UTF-8), al massimo 4 KB. Parametri, ciascuno una volta sola:
+
+  | Parametro | Valore |
+  |---|---|
+  | `grant_type` | `client_credentials` |
+  | `client_assertion_type` | `urn:ietf:params:oauth:client-assertion-type:jwt-bearer` |
+  | `client_assertion` | l'asserzione |
+  | `client_id` | facoltativo; se presente è il tuo identificativo |
+
+  Ogni altro parametro (anche `scope`) è rifiutato. Header: `DPoP` con la prova (`htm` = `POST`, `htu` = l'URL del token endpoint, senza `ath`).
+  ```http
+  POST /partner/v1/oauth/token HTTP/1.1
+  Host: <host>
+  Content-Type: application/x-www-form-urlencoded
+  DPoP: eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2Iiwi...
+
+  grant_type=client_credentials&client_assertion_type=urn%3Aietf%3Aparams%3Aoauth%3Aclient-assertion-type%3Ajwt-bearer&client_assertion=eyJhbGciOiJFUzI1NiIsImtpZCI6IkFiM2RFNmdIOWpLMm01cCIsInR5cCI6IkpXVCJ9...
+  ```
+  Con le funzioni sopra:
+  ```js
+  const response = await fetch(TOKEN_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded', DPoP: dpopProof({ method: 'POST', url: TOKEN_URL }) },
+    body: new URLSearchParams({
+      grant_type: 'client_credentials',
+      client_assertion_type: 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer',
+      client_assertion: clientAssertion(integratorPrivateKey),
+    }),
+  });
+  const { access_token: accessToken, expires_in: expiresIn } = await response.json();
+  ```
+- **Risposta `200`** (non memorizzabile in cache):
+  ```json
+  { "access_token": "fc_iat_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", "token_type": "DPoP", "expires_in": 300 }
+  ```
+  Il token dura **5 minuti** ed è legato alla chiave della prova DPoP con cui l'hai chiesto: le chiamate successive devono usare **la stessa** chiave. Non c'è un refresh token: prima della scadenza (con un margine di qualche decina di secondi) chiedi un token nuovo con una **nuova** asserzione. Conserva il token solo in memoria, mai in un log.
+- **Errori** (sempre `{ "error": "…", "error_description": "…" }`, formato OAuth 2.0):
+
+  | Stato | `error` | Significato |
+  |---|---|---|
+  | `400` | `invalid_request` | parametro sconosciuto, ripetuto o mancante, o form malformato |
+  | `400` | `unsupported_grant_type` | `grant_type` diverso da `client_credentials` |
+  | `400` | `invalid_dpop_proof` | prova DPoP assente o non valida (metodo, URL, `iat`, firma, `ath` presente) |
+  | `401` | `invalid_client` | autenticazione non riuscita. **È la stessa risposta per ogni causa** (asserzione scaduta, firma sbagliata, `aud` diverso, chiave sconosciuta, revocata o scaduta, integratore sospeso o revocato, indirizzo IP non ammesso, asserzione già usata): per capire il motivo controlla i tuoi dati e, se serve, contatta Flood indicando l'`X-Request-Id` |
+  | `413` | `invalid_request` | richiesta oltre 4 KB |
+  | `415` | `invalid_request` | tipo non `application/x-www-form-urlencoded` in UTF-8 |
+  | `429` | `temporarily_unavailable` | troppe richieste; attendi i secondi di `Retry-After` |
+  | `503` | `temporarily_unavailable` | il servizio è sospeso temporaneamente; riprova più tardi (`Retry-After`) |
+
+  Un metodo diverso da `POST` risponde `405` con `Allow: POST`.
+
+### GET /partner/v1/me
+Mostra chi sei e a che cosa sei stato autorizzato. Non richiede alcun permesso.
+- **Richiesta:** nessun parametro. Header: `Authorization: DPoP <token>` (schema `DPoP`, **non** `Bearer`) e `DPoP` con una prova nuova (`htm` = `GET`, `htu` = `https://<host>/partner/v1/me`, `ath` = SHA-256 del token).
+  ```http
+  GET /partner/v1/me HTTP/1.1
+  Host: <host>
+  Authorization: DPoP fc_iat_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+  DPoP: eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2Iiwi...
+  ```
+  ```js
+  const url = 'https://<host>/partner/v1/me';
+  const me = await fetch(url, { headers: { Authorization: `DPoP ${accessToken}`, DPoP: dpopProof({ method: 'GET', url, accessToken }) } });
+  ```
+- **Risposta `200`:**
+  ```json
+  { "data": {
+    "name": "Flood Pay",
+    "grants": [
+      { "groupId": "665f1c2e9b1d4a0012ab34a1", "groupName": "Gruppo Esempio",
+        "places": [{ "id": "665f1c2e9b1d4a0012ab34c3", "name": "Bar Centrale" }],
+        "permissions": ["tableBills:read", "tablePayments:write"] },
+      { "groupId": "665f1c2e9b1d4a0012ab34a2", "groupName": "Altro Gruppo", "places": null, "permissions": ["tableBills:read"] }
+    ]
+  } }
+  ```
+  Una voce per ogni attività che ti ha autorizzato (al massimo 200). `places: null` significa **tutti** i punti vendita dell'attività, anche quelli aperti in futuro; altrimenti l'elenco dei soli punti vendita autorizzati. `permissions` sono i permessi che valgono davvero adesso. Un'attività sospesa o chiusa, un consenso revocato o un punto vendita eliminato non compaiono. Lo stato è riletto a ogni richiesta: non memorizzarlo a lungo.
+
+### Limiti di utilizzo
+- **Richieste:** per integratore, **60 al minuto** e **10 000 al giorno** (giorno UTC), salvo valori diversi concordati. Ogni risposta riporta `RateLimit-Limit`, `RateLimit-Remaining` e `RateLimit-Reset` (secondi alla riapertura della finestra). Oltre il limite al minuto: `429` con codice `RATE_LIMITED` e `Retry-After`; oltre la quota giornaliera: `429` con codice `QUOTA_EXCEEDED` e `Retry-After` fino a mezzanotte UTC.
+- **Per attività:** per ogni attività che ti ha autorizzato vale anche un limite di richieste al minuto (60 salvo accordi diversi), così un'attività non consuma tutto il tuo budget; oltre, `429` con `Retry-After`.
+- **Token:** al massimo **30 token al minuto** (60 richieste al minuto da uno stesso indirizzo IP al token endpoint). Un token vale 5 minuti: riutilizzalo, non chiederne uno per chiamata.
+- **Tentativi non riusciti:** troppi tentativi con credenziali non valide dallo stesso indirizzo IP sono rifiutati con `429` per un breve periodo, anche con credenziali giuste.
+- Rispetta sempre `Retry-After` e non ripetere subito una richiesta respinta.
+
+### Errori delle chiamate con il token
+Stesso formato delle altre API: `{ "error": { "code": "…", "message": "…" } }`.
+
+| Stato | `error.code` | Significato |
+|---|---|---|
+| `401` | `UNAUTHENTICATED` | token assente, scaduto, sconosciuto, non legato alla chiave della prova, integratore non attivo, chiave revocata o scaduta, indirizzo IP non ammesso, oppure schema diverso da `DPoP`. **Sempre la stessa risposta**: chiedi un token nuovo e, se l'errore resta, contatta Flood |
+| `401` | `INVALID_DPOP_PROOF` | prova DPoP assente o non valida (header `WWW-Authenticate: DPoP algs="ES256"`) |
+| `403` | `FORBIDDEN` | l'operazione richiede un permesso che non fa parte di quelli che Flood ti ha assegnato |
+| `404` | `NOT_FOUND` | la risorsa non esiste **o non sei autorizzato** per quell'attività o punto vendita: le due situazioni non si distinguono |
+| `405` | `METHOD_NOT_ALLOWED` | metodo non previsto (metodi ammessi nell'header `Allow`) |
+| `429` | `RATE_LIMITED` / `QUOTA_EXCEEDED` | limite al minuto o quota giornaliera superati |
+| `503` | `SERVICE_UNAVAILABLE` | il servizio è sospeso temporaneamente; riprova dopo `Retry-After` |
+| `500` | `INTERNAL_ERROR` | errore del servizio; riprova più tardi |
+
+Ogni risposta contiene `X-Request-Id`: indicalo quando contatti l'assistenza. Le risposte non sono memorizzabili in cache e non hanno intestazioni CORS: queste API si chiamano **solo da server a server**.
+
+### Obblighi dell'integratore
+- **Proteggi la chiave privata** in un KMS o HSM, senza possibilità di esportarla. Una chiave sospetta compromessa va fatta **revocare subito** da Flood: le chiavi hanno una scadenza (al massimo 2 anni) e vanno ruotate prima, registrando la nuova mentre la vecchia è ancora attiva.
+- **Mai in un browser o in un'app distribuita:** né la chiave, né l'asserzione, né il token. Le tue app parlano con **il tuo** server, e solo il tuo server chiama queste API. Anche un cliente finale non deve mai ricevere il token.
+- **Limita da dove chiami:** fornisci a Flood l'elenco degli indirizzi IP (singoli o intervalli, IPv4 o IPv6, fino a 20 voci) dai quali i tuoi server chiamano; le richieste da altri indirizzi sono rifiutate.
+- **Non scrivere nei log** asserzioni, prove DPoP, token o chiavi private.
+- Tieni **aggiornato il contatto per la sicurezza**: Flood lo usa per avvisarti di problemi.
+- Gestisci `401` (non ripetere in ciclo: nuovo token una volta, poi segnala), `403`, `404` (potresti non essere più autorizzato: rileggi `GET /me`), `429` e `503` rispettando `Retry-After`.
+- Se un consenso viene revocato o l'accesso sospeso, le tue richieste smettono di funzionare subito: non è un malfunzionamento.
 
 ## Buone pratiche di integrazione
 - Conserva la chiave in un gestore di segreti e **non** inserirla in repository, log o richieste di assistenza; se sospetti che sia esposta, chiedi subito la revoca.

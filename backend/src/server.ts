@@ -4,7 +4,7 @@ import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { MongoClient } from 'mongodb';
 import { createApp } from './app.ts';
-import { createBackofficeModules, createPublicApiModules } from './composition.ts';
+import { createBackofficeModules, createPartnerModule, createPublicApiModules } from './composition.ts';
 import { createMediaStorage } from './infrastructure/gcs/index.ts';
 import type { MediaStorage } from './infrastructure/gcs/index.ts';
 import { loadConfig } from './config.ts';
@@ -183,6 +183,7 @@ export async function run(
     routes: { v1: backoffice.routes, public: publicApi.routes },
     authenticate: { v1: backoffice.authenticate, store: backoffice.authenticateStore, public: publicApi.authenticate },
     groupAccess: { groups: backoffice.groups },
+    partner: createPartnerModule({ config, databases, activityLog, rateLimiter }),
     mcp: backoffice.mcp,
     ...(backoffice.oauth === undefined ? {} : { oauth: backoffice.oauth }),
     securityPolicy: backoffice.securityPolicy,

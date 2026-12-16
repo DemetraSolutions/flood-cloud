@@ -3,6 +3,8 @@ import type { RequestHandler, Router } from 'express';
 import { isFeature } from '../../modules/groups/features.ts';
 import type { Feature } from '../../modules/groups/features.ts';
 import { isPermission } from '../security/rbac/permissions.ts';
+import { isIntegratorPermission } from '../security/rbac/integrator-permissions.ts';
+import type { IntegratorPermission } from '../security/rbac/integrator-permissions.ts';
 import { isPublicPermission } from '../security/rbac/public-permissions.ts';
 import type { PublicPermission } from '../security/rbac/public-permissions.ts';
 import type { Permission } from '../security/rbac/permissions.ts';
@@ -13,6 +15,7 @@ import type { RateLimitMount, RateLimitRule } from '../security/rate-limit/rate-
 import type { NonBrowserSignal } from '../security/non-browser-signal.ts';
 import { sustainedRateLimit } from '../security/rate-limit/sustained.ts';
 import { requireApiKeyPermission } from '../security/scope/api-key-guards.ts';
+import { requireIntegratorPermission } from '../security/scope/integrator-guards.ts';
 import { reportCrossGroupAccess, requireApiKeyGroupAccess, requireGroupAccess, requireStoreGroupAccess } from '../security/scope/group-access.ts';
 import type { GroupAccessDeps } from '../security/scope/group-access.ts';
 import { requireFeature } from '../security/scope/require-feature.ts';
@@ -127,8 +130,18 @@ export interface ApiKeyAuth {
   readonly group?: true;
 }
 
+/**
+ * A route of the partner surface (`/partner/v1`), reserved to a platform integrator authenticated with a DPoP-bound `fc_iat_` token. The only kind that surface accepts, and one no other surface accepts: a user token, a store key or a public API key never
+ * authenticates here, and an integrator token never authenticates there. The route names no group: the group of a request is resolved from its path by the grant of the integrator (`resolveIntegratorGrant`), one request at a time.
+ */
+export interface IntegratorAuth {
+  readonly kind: 'integrator';
+  /** Permission of the integrator catalog the integrator must hold at most (`maxPermissions`), or `null` for a route every valid integrator may call (`GET /me`): it is always declared, never left out. */
+  readonly permission: IntegratorPermission | null;
+}
+
 /** Authentication requirement of a route. */
-export type RouteAuth = AnonymousAuth | UserAuth | StoreAuth | ApiKeyAuth;
+export type RouteAuth = AnonymousAuth | UserAuth | StoreAuth | ApiKeyAuth | IntegratorAuth;
 
 /** Declarative description of a route. */
 export interface RouteDefinition {
@@ -293,6 +306,24 @@ function apiKeyProblems(label: string, auth: AuthFields, options: MountOptions):
   return problems;
 }
 
+/** The problems of a route of the partner surface (`kind: 'integrator'`): a permission of the integrator catalog or an explicit `null`, and what the chain needs. */
+function integratorProblems(label: string, auth: AuthFields, options: MountOptions): string[] {
+  const problems: string[] = [];
+  if (auth.permission !== null && !isIntegratorPermission(auth.permission)) {
+    problems.push(`${label}: an integrator route declares a permission of the integrator catalog, or null`);
+  }
+  if (Object.keys(auth).some((name) => name !== 'kind' && name !== 'permission')) {
+    problems.push(`${label}: an integrator route declares nothing but its kind and its permission`);
+  }
+  if (options.authenticate === undefined) {
+    problems.push(`${label}: integrator route needs an authenticate middleware`);
+  }
+  if (options.rateLimit === undefined) {
+    problems.push(`${label}: integrator route needs the rateLimit dependencies`);
+  }
+  return problems;
+}
+
 /**
  * Checks every route and returns a human-readable list of problems.
  *
@@ -359,6 +390,8 @@ function validateRoutes(routes: readonly RouteDefinition[], options: MountOption
       problems.push(...storeOnlyProblems(label, route, auth, options));
     } else if (auth.kind === 'apiKey') {
       problems.push(...apiKeyProblems(label, auth, options));
+    } else if (auth.kind === 'integrator') {
+      problems.push(...integratorProblems(label, auth, options));
     } else {
       problems.push(`${label}: unknown auth kind`);
     }
@@ -368,7 +401,7 @@ function validateRoutes(routes: readonly RouteDefinition[], options: MountOption
     if (auth?.kind === 'anonymous' && auth.store !== undefined) {
       problems.push(`${label}: only user routes can be opened to a store key`);
     }
-    if ((auth?.kind === 'anonymous' || auth?.kind === 'user' || auth?.kind === 'store' || auth?.kind === 'apiKey') && !allowed.includes(auth.kind)) {
+    if ((auth?.kind === 'anonymous' || auth?.kind === 'user' || auth?.kind === 'store' || auth?.kind === 'apiKey' || auth?.kind === 'integrator') && !allowed.includes(auth.kind)) {
       problems.push(`${label}: auth kind "${auth.kind}" is not allowed on this surface`);
     }
     const extra: unknown = route.middleware;
@@ -586,6 +619,9 @@ export function mountRoutes(router: Router, routes: readonly RouteDefinition[], 
     } else if (route.auth.kind === 'apiKey') {
       // The per-key rate limit and the daily quota are the authentication's own (the limits are the key's, not a constant of the rule).
       middleware.push(guardAuthentication(authenticate!, { ...rateLimitOptions!, authFailureRule: rateLimitOptions!.apiKeyAuthFailureRule }), requireApiKeyPermission(route.auth.permission), ...(route.auth.group === true ? [requireApiKeyGroupAccess(groupAccess!.groups)] : []), ...beforeBody);
+    } else if (route.auth.kind === 'integrator') {
+      // The limits of the integrator (per minute, per day) are the authentication's own: they are the integrator's, not a constant of a rule. The failures count in the bucket of the partner surface.
+      middleware.push(guardAuthentication(authenticate!, { ...rateLimitOptions!, authFailureRule: rateLimitOptions!.partnerAuthFailureRule }), requireIntegratorPermission(route.auth.permission), ...beforeBody);
     } else {
       middleware.push(...beforeBody);
     }

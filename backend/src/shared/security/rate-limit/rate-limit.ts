@@ -84,6 +84,8 @@ export interface RateLimitMount extends RateLimitDeps {
   readonly authFailureRule: RateLimitRule;
   /** The same for the routes of the public surface: its own bucket, so what a client guesses there never locks an office out of `/v1`, and the other way round. */
   readonly apiKeyAuthFailureRule: RateLimitRule;
+  /** The same for the routes of the partner surface (`/partner/v1`): its own bucket. */
+  readonly partnerAuthFailureRule: RateLimitRule;
   /** The hourly and daily limit of an authenticated user on `/v1`, applied right after `apiRule` to every `user` route. Absent: not applied. */
   readonly sustained?: SustainedRateLimit;
 }

@@ -147,6 +147,16 @@ data:
   PUBLIC_API_DEFAULT_GROUP_RATE_LIMIT_PER_MINUTE: ""
   PUBLIC_API_DEFAULT_GROUP_DAILY_QUOTA: ""
   RATE_LIMIT_UNAUTHENTICATED_PUBLIC_PER_IP: ""
+  # Partner API (/partner/v1): default limits of an integrator per minute (1-6000, default 60) and per UTC day
+  # (default 10000); per minute on one group (default 60); failed authentications per minute per IP (default 300);
+  # token endpoint per minute per IP (default 60) and per integrator (default 30); administration per minute per user (default 20)
+  PARTNER_API_DEFAULT_RATE_LIMIT_PER_MINUTE: ""
+  PARTNER_API_DEFAULT_DAILY_QUOTA: ""
+  RATE_LIMIT_PARTNER_GROUP_PER_MINUTE: ""
+  RATE_LIMIT_UNAUTHENTICATED_PARTNER_PER_IP: ""
+  RATE_LIMIT_PARTNER_TOKEN_PER_IP: ""
+  RATE_LIMIT_PARTNER_TOKEN_PER_INTEGRATOR: ""
+  RATE_LIMIT_INTEGRATOR_ADMIN_PER_USER: ""
   PUBLIC_API_USAGE_FLUSH_SECONDS: ""
   RATE_LIMIT_API_KEY_ADMIN_PER_USER: ""
   # Reads, in clear, of the keys of the integrations of a group per minute per user. Default: 30

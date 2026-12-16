@@ -1,3 +1,4 @@
+import type { IntegratorAccessHook } from '../integrators/integrators.hooks.ts';
 import { createHmac } from 'node:crypto';
 import type { ActivityLog } from '../../shared/activity-log/activity-log.ts';
 import { actorOf } from '../../shared/activity-log/actor.ts';
@@ -75,6 +76,8 @@ export interface SettingsServiceDeps {
   readonly sustainedDefault: SustainedPolicy;
   /** `SECURITY_POLICY_FORCE_REPORT` is on: the policy in force is report only (source `forced`) whatever is saved; a write is still saved but has no effect. */
   readonly forceReport?: boolean;
+  /** Told when the PSA switches the partner API off (also when it was already off: the repeat may be the retry of a hook that failed). Absent: nobody to tell. */
+  readonly partnerHook?: Pick<IntegratorAccessHook, 'partnerApiDisabled'>;
   /** The thresholds in force (`RATE_LIMIT_API_PER_USER*`), shown read only. */
   readonly limits: RateLimitThresholds;
   /** Clock in epoch milliseconds. */
@@ -127,8 +130,11 @@ export function createSettingsService(deps: SettingsServiceDeps): SettingsServic
       if (body.nonBrowserRequests === 'block' && nonBrowser !== null) {
         throw new AppError('CONFLICT', { message: 'The block can only be turned on from a request that looks like a browser\'s, with the check on', details: [{ field: 'nonBrowserRequests', issue: 'browserRequired' }] });
       }
-      const merged: StoredSecurityPolicy = { ...saved, ...(body.nonBrowserRequests === undefined ? {} : { nonBrowserRequests: body.nonBrowserRequests }), ...(body.sustainedLimits === undefined ? {} : { sustainedLimits: body.sustainedLimits }), ...(body.mcpTokens === undefined ? {} : { mcpTokens: body.mcpTokens }) };
+      const merged: StoredSecurityPolicy = { ...saved, ...(body.nonBrowserRequests === undefined ? {} : { nonBrowserRequests: body.nonBrowserRequests }), ...(body.sustainedLimits === undefined ? {} : { sustainedLimits: body.sustainedLimits }), ...(body.mcpTokens === undefined ? {} : { mcpTokens: body.mcpTokens }), ...(body.partnerApi === undefined ? {} : { partnerApi: body.partnerApi }) };
       if (canonicalJson(merged) === canonicalJson(saved)) {
+        if (body.partnerApi === 'disabled') {
+          await deps.partnerHook?.partnerApiDisabled();
+        }
         return policyResultOf(before);
       }
       const next = resolve(merged);
@@ -143,10 +149,13 @@ export function createSettingsService(deps: SettingsServiceDeps): SettingsServic
         actor: actorOf(principal),
         resource: { type: 'securityPolicy', id: 'SECURITY_POLICY' },
         // The values in force before and after (a value saved equal to the default changes nothing in practice, and the entry then has no field change).
-        changes: computeChanges({ nonBrowserRequests: before.nonBrowserRequests, sustainedLimits: before.sustainedLimits, mcpTokens: before.mcpTokens }, { nonBrowserRequests: next.nonBrowserRequests, sustainedLimits: next.sustainedLimits, mcpTokens: next.mcpTokens }),
+        changes: computeChanges({ nonBrowserRequests: before.nonBrowserRequests, sustainedLimits: before.sustainedLimits, mcpTokens: before.mcpTokens, partnerApi: before.partnerApi }, { nonBrowserRequests: next.nonBrowserRequests, sustainedLimits: next.sustainedLimits, mcpTokens: next.mcpTokens, partnerApi: next.partnerApi }),
         requestId: client.requestId,
         ...(client.ip === null ? {} : { ip: client.ip }),
       });
+      if (body.partnerApi === 'disabled') {
+        await deps.partnerHook?.partnerApiDisabled();
+      }
       return policyResultOf(next);
     },
 

@@ -219,6 +219,20 @@ export interface Config {
   readonly publicApiDefaultGroupDailyQuota: number;
   /** Failed authentications per minute allowed to a client IP on `/public/v1` (`RATE_LIMIT_UNAUTHENTICATED_PUBLIC_PER_IP`), counted apart from the ones of `/v1`. */
   readonly rateLimitUnauthenticatedPublicPerIp: number;
+  /** Requests per minute an integrator gets when the PSA sets no limit of its own (`PARTNER_API_DEFAULT_RATE_LIMIT_PER_MINUTE`). */
+  readonly partnerApiDefaultRateLimitPerMinute: number;
+  /** Requests per UTC day an integrator gets when the PSA sets no limit of its own (`PARTNER_API_DEFAULT_DAILY_QUOTA`). */
+  readonly partnerApiDefaultDailyQuota: number;
+  /** Requests per minute one integrator may make on the data of one group (`RATE_LIMIT_PARTNER_GROUP_PER_MINUTE`), so a single group cannot use the whole budget of the integrator. */
+  readonly rateLimitPartnerGroupPerMinute: number;
+  /** Failed authentications per minute allowed to a client IP on `/partner/v1` (`RATE_LIMIT_UNAUTHENTICATED_PARTNER_PER_IP`), counted apart from the ones of the other surfaces. */
+  readonly rateLimitUnauthenticatedPartnerPerIp: number;
+  /** Requests per minute to the token endpoint of the partner API allowed to a client IP, whatever their outcome (`RATE_LIMIT_PARTNER_TOKEN_PER_IP`). */
+  readonly rateLimitPartnerTokenPerIp: number;
+  /** Access tokens per minute one integrator may ask for, counted only for an assertion that verified (`RATE_LIMIT_PARTNER_TOKEN_PER_INTEGRATOR`). */
+  readonly rateLimitPartnerTokenPerIntegrator: number;
+  /** Creations, changes, key operations and grants of the integrators per minute allowed to one user (`RATE_LIMIT_INTEGRATOR_ADMIN_PER_USER`). */
+  readonly rateLimitIntegratorAdminPerUser: number;
   /** Seconds between two writes of the usage counters of the public API (`PUBLIC_API_USAGE_FLUSH_SECONDS`). */
   readonly publicApiUsageFlushSeconds: number;
   /** Movements deleted per block by the reset of a storage (`WAREHOUSE_RESET_BATCH_SIZE`). */
@@ -1186,6 +1200,13 @@ export function loadConfig(env: Env): Config {
   const publicApiDefaultGroupRateLimitPerMinute = readInteger(env, issues, 'PUBLIC_API_DEFAULT_GROUP_RATE_LIMIT_PER_MINUTE', 120, PUBLIC_API_MIN_LIMIT, PUBLIC_API_MAX_RATE_LIMIT_PER_MINUTE);
   const publicApiDefaultGroupDailyQuota = readInteger(env, issues, 'PUBLIC_API_DEFAULT_GROUP_DAILY_QUOTA', 20_000, PUBLIC_API_MIN_LIMIT, PUBLIC_API_MAX_DAILY_QUOTA);
   const rateLimitUnauthenticatedPublicPerIp = readInteger(env, issues, 'RATE_LIMIT_UNAUTHENTICATED_PUBLIC_PER_IP', 300, 1, 100000);
+  const partnerApiDefaultRateLimitPerMinute = readInteger(env, issues, 'PARTNER_API_DEFAULT_RATE_LIMIT_PER_MINUTE', 60, PUBLIC_API_MIN_LIMIT, PUBLIC_API_MAX_RATE_LIMIT_PER_MINUTE);
+  const partnerApiDefaultDailyQuota = readInteger(env, issues, 'PARTNER_API_DEFAULT_DAILY_QUOTA', 10_000, PUBLIC_API_MIN_LIMIT, PUBLIC_API_MAX_DAILY_QUOTA);
+  const rateLimitPartnerGroupPerMinute = readInteger(env, issues, 'RATE_LIMIT_PARTNER_GROUP_PER_MINUTE', 60, 1, 1_000_000);
+  const rateLimitUnauthenticatedPartnerPerIp = readInteger(env, issues, 'RATE_LIMIT_UNAUTHENTICATED_PARTNER_PER_IP', 300, 1, 100000);
+  const rateLimitPartnerTokenPerIp = readInteger(env, issues, 'RATE_LIMIT_PARTNER_TOKEN_PER_IP', 60, 1, 100000);
+  const rateLimitPartnerTokenPerIntegrator = readInteger(env, issues, 'RATE_LIMIT_PARTNER_TOKEN_PER_INTEGRATOR', 30, 1, 100000);
+  const rateLimitIntegratorAdminPerUser = readInteger(env, issues, 'RATE_LIMIT_INTEGRATOR_ADMIN_PER_USER', 20, 1, 100000);
   const publicApiUsageFlushSeconds = readInteger(env, issues, 'PUBLIC_API_USAGE_FLUSH_SECONDS', 30, 1, 3600);
   const warehouseResetBatchSize = readInteger(env, issues, 'WAREHOUSE_RESET_BATCH_SIZE', 200, 10, 1000);
   const warehouseResetStockBatchSize = readInteger(env, issues, 'WAREHOUSE_RESET_STOCK_BATCH_SIZE', 50, 1, 1000);
@@ -1346,6 +1367,13 @@ export function loadConfig(env: Env): Config {
     publicApiDefaultGroupRateLimitPerMinute === undefined ||
     publicApiDefaultGroupDailyQuota === undefined ||
     rateLimitUnauthenticatedPublicPerIp === undefined ||
+    partnerApiDefaultRateLimitPerMinute === undefined ||
+    partnerApiDefaultDailyQuota === undefined ||
+    rateLimitPartnerGroupPerMinute === undefined ||
+    rateLimitUnauthenticatedPartnerPerIp === undefined ||
+    rateLimitPartnerTokenPerIp === undefined ||
+    rateLimitPartnerTokenPerIntegrator === undefined ||
+    rateLimitIntegratorAdminPerUser === undefined ||
     publicApiUsageFlushSeconds === undefined ||
     warehouseResetBatchSize === undefined ||
     warehouseResetStockBatchSize === undefined ||
@@ -1465,6 +1493,13 @@ export function loadConfig(env: Env): Config {
     publicApiDefaultGroupRateLimitPerMinute,
     publicApiDefaultGroupDailyQuota,
     rateLimitUnauthenticatedPublicPerIp,
+    partnerApiDefaultRateLimitPerMinute,
+    partnerApiDefaultDailyQuota,
+    rateLimitPartnerGroupPerMinute,
+    rateLimitUnauthenticatedPartnerPerIp,
+    rateLimitPartnerTokenPerIp,
+    rateLimitPartnerTokenPerIntegrator,
+    rateLimitIntegratorAdminPerUser,
     publicApiUsageFlushSeconds,
     warehouseResetBatchSize,
     warehouseResetStockBatchSize,

@@ -3,6 +3,7 @@
 > Documento **mantenuto a ogni passo** (`GEMINI.md` §3): descrive **tutti** gli endpoint realizzati delle tre superfici. Regole di progettazione in `doc/API-Guidelines.md`, credenziali in `doc/Security-Model.md`.
 > Gli endpoint della superficie pubblica sono descritti anche in `doc/Public-API.md`, la versione per gli integratori esterni.
 > Il server MCP delle statistiche (`/mcp`, passi ST11–ST12) è la terza superficie pubblica ma **non è una API REST**: ha una sezione a parte ("Server MCP delle statistiche") e non compare in `doc/Public-API.md`. Dal passo ST13 ha anche un server di autorizzazione OAuth 2.1 (`/oauth` e `/.well-known/oauth-*`, sezione "Server di autorizzazione OAuth 2.1 dell'MCP"), pure fuori dalle regole REST (errori nel formato RFC 6749).
+> Dal passo PG1a esiste anche la superficie `/partner/v1` degli **integratori di piattaforma** (sezioni "Integratori di piattaforma" e "Superficie partner"): autenticazione con asserzione `private_key_jwt` e token legato con DPoP, catena propria; il token endpoint risponde nel formato RFC 6749. È descritta per gli integratori esterni nel capitolo «Integratori di piattaforma» di `doc/Public-API.md`.
 
 ## Convenzioni comuni
 - Envelope: `{ "data": ... }`, liste con `page`, errori `{ "error": { "code", "message", "details" } }`.
@@ -5063,6 +5064,173 @@ Documento per gli integratori: `doc/Public-API.md` "Prenotazioni dei tavoli" (ca
 - **Risposta ridotta** (`id`, `status`, `canceledBy`, `updatedAt`) senza `tableReservations:read`: modifica, annullo **e ripetizione** con la stessa `Idempotency-Key`, perché il negozio può aver riscritto contatto e note. La prima creazione risponde per intero.
 - **Idempotenza e log:** come per gli ordini pubblici.
 
+## Integratori di piattaforma (`/v1`, passo PG1a, D-41)
+
+Un **integratore di piattaforma** è un terzo (Flood Pay è il primo, Qodeup il secondo) che chiama la superficie `/partner/v1` (sezione successiva) per conto di più gruppi. Qui si descrive la sua **gestione**, su `/v1`: il registro, di sola competenza del PSA, e i **consensi** con cui ogni gruppo decide a che cosa l'integratore può accedere. Un integratore non vede nessun gruppo finché il gruppo non lo autorizza. Dati nel database common (`doc/Data-Model.md`: `integrators`, `integratorGrants`, `integratorTokens`, `integratorAssertionJtis`). Specifica e decisioni: `doc/Tasks.md` §9-quattuorvicies.3-quater.
+
+**Regole comuni.**
+- **Autenticazione:** solo un utente del backoffice (`Authorization: Bearer fc_at_…`). Nessuna di queste route è aperta alla chiave di negozio.
+- **Mai un segreto in una risposta:** le chiavi dell'integratore sono **pubbliche** (JWK) e la `password` del corpo non è mai restituita, né registrata, né scritta nei log.
+- **Password richiesta di nuovo.** Le operazioni che danno o tolgono accesso (creazione, modifica di `maxPermissions` o `ipAllowlist`, aggiunta di una chiave, sospensione, riattivazione, revoca; per i consensi, l'azione del PSA o del dealer per conto di un gruppo) chiedono la **password attuale** dell'utente nel campo `password` del corpo (come la creazione di un token MCP): una sessione rubata non basta a dare accesso a un integratore. Password sbagliata: `403 FORBIDDEN` con messaggio fisso e evento `auth.passwordCheckFailed` (mai la password); utente non più esistente: `404`. La verifica avviene **prima** di ogni lettura, così i tempi non distinguono i rifiuti.
+- **Limiti:** ogni scrittura ha il limite `integratorAdminPerUser` (20 al minuto per utente, `RATE_LIMIT_INTEGRATOR_ADMIN_PER_USER`); quelle che chiedono la password hanno in più il limite dei tentativi di password per utente (la stessa soglia del login per nome utente). Corpi: al più 16 KB (1 KB dove c'è solo la password); `413`, `415`, `422` come per ogni scrittura.
+- **Errori comuni:** `401`, `403`, `404`, `405`, `422`, `429`; `409` e `412` dove indicato.
+
+### Registro degli integratori (solo PSA)
+Permessi `integrators:read` e `integrators:manage`, **solo PSA** (nel tetto del PSA: D, SA, CA, PA ed E non hanno le route e ricevono `403`). Il servizio rifiuta comunque ogni ruolo diverso dal PSA (`403`).
+
+| Metodo e percorso | Permesso | Scopo |
+|---|---|---|
+| `GET /v1/integrators` | `integrators:read` | elenco a cursore: `limit`, `cursor`, `sort` (`createdAt`, `-createdAt`, `name`, `-name`; default `-createdAt`), `q` (cerca nel nome e nella ragione sociale), `status` (`active`, `suspended`, `revoked`) |
+| `POST /v1/integrators` | `integrators:manage` | crea; `201` con `Location`, **password richiesta** |
+| `GET /v1/integrators/{integratorId}` | `integrators:read` | dettaglio |
+| `PATCH /v1/integrators/{integratorId}` | `integrators:manage` | modifica (JSON Merge Patch); password solo se cambia `maxPermissions` o `ipAllowlist` |
+| `POST /v1/integrators/{integratorId}/keys` | `integrators:manage` | aggiunge una chiave pubblica; `201`, **password richiesta** |
+| `DELETE /v1/integrators/{integratorId}/keys/{kid}` | `integrators:manage` | revoca subito una chiave (non serve la password: toglie accesso) |
+| `POST /v1/integrators/{integratorId}/suspend` | `integrators:manage` | sospende; corpo `{ "password" }` |
+| `POST /v1/integrators/{integratorId}/reactivate` | `integrators:manage` | riattiva un sospeso; corpo `{ "password" }` |
+| `POST /v1/integrators/{integratorId}/revoke` | `integrators:manage` | revoca per sempre; corpo `{ "password" }` |
+
+**Rappresentazione** (`200`/`201`; l'elenco è `{ data: [ … ], page }`):
+```json
+{ "data": {
+  "id": "6650c0a1b2c3d4e5f6a7b8c9",
+  "name": "Flood Pay",
+  "legalName": "Flood S.r.l.",
+  "securityContact": "sicurezza@example.com",
+  "termsVersion": "2026-12",
+  "termsAcceptedAt": "2026-12-16T09:00:00.000Z",
+  "maxPermissions": ["tableBills:read", "tablePayments:read", "tablePayments:write"],
+  "ipAllowlist": ["203.0.113.0/24"],
+  "limits": { "perMinute": 120, "perDay": 50000 },
+  "status": "active",
+  "keys": [{ "kid": "Ab3dE6gH9jK2mN5p", "jwk": { "kty": "EC", "crv": "P-256", "x": "…", "y": "…" }, "thumbprint": "…", "createdAt": "2026-12-16T09:05:00.000Z", "expiresAt": "2027-12-16T09:05:00.000Z", "revokedAt": null }],
+  "createdAt": "2026-12-16T09:00:00.000Z", "createdBy": { "id": "665f1c2e9b1d4a0012ab34b2", "role": "PSA" },
+  "updatedAt": "2026-12-16T09:05:00.000Z", "updatedBy": { "id": "665f1c2e9b1d4a0012ab34b2", "role": "PSA" },
+  "statusChangedAt": null, "statusChangedBy": null
+} }
+```
+`ipAllowlist` e `limits` sono `null` senza restrizione e senza limiti propri (valgono i predefiniti della configurazione). `status` è `active`, `suspended` (può tornare `active`) o `revoked` (definitivo).
+
+**`POST /v1/integrators`.** Corpo (nessun'altra proprietà: `422`): `name` (1–100 caratteri, **univoco** senza distinguere le maiuscole), `legalName` (1–200), `securityContact` (e-mail), `termsVersion` (1–32 caratteri `A-Za-z0-9._-`: la versione dei termini accettati, datata ora in `termsAcceptedAt`), `maxPermissions` (da 1 a 3 permessi tra `tableBills:read`, `tablePayments:read`, `tablePayments:write`, senza ripetizioni: **il massimo** che un gruppo può concedere), `ipAllowlist?` (da 1 a 20 indirizzi IPv4 o IPv6, singoli o con prefisso `203.0.113.0/24`, senza ripetizioni; `null` o assente: nessuna restrizione), `limits?` (`{ perMinute` 1–6000, `perDay` 1–10 000 000 `}` o `null`), `password`. L'integratore nasce `active` **senza chiavi** (si aggiungono dopo). Errori: `403` (password), `409` con `details: [{ "field": "name", "issue": "taken" }]`, `422`. Evento `integrator.created`.
+La **lista di indirizzi** limita da dove l'integratore può chiamare la superficie `/partner/v1`: una richiesta da un indirizzo fuori lista è rifiutata come una credenziale non valida (un IPv4 che arriva come IPv4-mappato in IPv6 si giudica come IPv4). Il server non la impone alla registrazione: per Flood Pay la regola operativa del §9-quattuorvicies.3-quater la rende obbligatoria da impostare.
+
+**`PATCH /v1/integrators/{integratorId}`.** Qualsiasi campo della creazione tranne la password, **almeno uno** (`422` `required`); `ipAllowlist: null` toglie la restrizione, `limits: null` torna ai predefiniti. **`password` obbligatoria** se il corpo nomina `maxPermissions` o `ipAllowlist`, anche solo per restringerli (`422` con `{ "field": "password", "issue": "required" }`). Un `termsVersion` nuovo registra l'accettazione dei nuovi termini ora. Un integratore revocato non si modifica (`409`); un nome già in uso è `409` `taken`. Una richiesta che non cambia nulla risponde `200` **senza scrivere né registrare**. Evento `integrator.updated` con `fields` (i nomi dei campi cambiati). Se un permesso esce dal massimo, dopo l'evento si avvisa l'**hook di accesso** (rilascia le trattenute di pagamento aperte: nessuna finché non esistono i pagamenti, passo PG4).
+
+**`POST …/keys`.** Corpo: `jwk` (`kty: "EC"`, `crv: "P-256"`, `x` e `y` di **32 byte in base64url canonico**; `use: "sig"`, `alg: "ES256"` e `kid` si accettano ma il `kid` è **sempre scelto dal server**; ogni altro membro, **`d` compreso**, è `422`), `expiresAt` (data ISO 8601 nel futuro, **al più 730 giorni** da ora) e `password`. Si registrano solo chiavi pubbliche, mai un segreto condiviso. Risposta `201` con la chiave (`kid` di 16 caratteri, `jwk`, `thumbprint` RFC 7638, `createdAt`, `expiresAt`, `revokedAt`). Errori: `403`; `404`; `422` con `jwk`/`incorrect` (il punto non è sulla curva), `expiresAt`/`minimum` o `maximum`; `409` per un integratore revocato, per una chiave già presente e attiva (`jwk`/`taken`) e quando ne ha già **due attive** (`jwk`/`tooMany`: non revocate né scadute; due servono a ruotare senza interruzioni). Evento `integrator.keyAdded` (`kid`, `keyExpiresAt`).
+
+**`DELETE …/keys/{kid}`.** `200` con l'integratore; la chiave smette subito di funzionare e i token emessi per essa si cancellano. Una chiave sconosciuta o già revocata è lo stesso `404`. Evento `integrator.keyRevoked` (`kid`).
+
+**`POST …/suspend`, `…/reactivate`, `…/revoke`.** Corpo `{ "password": "…" }`, `200` con l'integratore.
+- `suspend`: da `active` a `suspended`; `reactivate`: da `suspended` a `active`; `revoke`: da `active` o `suspended` a `revoked` (per sempre). Dallo stato sbagliato `409`.
+- Sospensione e revoca: le richieste dell'integratore smettono **subito**; dopo l'evento si cancellano i suoi token e si avvisa l'hook di accesso. Riattivare non restituisce i token: l'integratore chiede un token nuovo.
+- **Ripetizione:** un integratore già nello stato richiesto risponde `200`, **non registra un secondo evento** e rilancia l'hook (la ripetizione può essere il nuovo tentativo di un hook fallito).
+- Eventi: `integrator.suspended`, `integrator.reactivated`, `integrator.revoked`.
+
+### Consensi di un gruppo (`/v1/groups/{groupId}/…`)
+Permessi `integratorGrants:read` e `integratorGrants:manage`, nel tetto di **PSA, dealer e SA** (mai CA, PA, E né la chiave di negozio); il gruppo è nel percorso e fuori perimetro è `404`. L'**SA** agisce sul proprio gruppo; il **PSA** e il **dealer** (nel suo perimetro) agiscono **per conto del cliente** e devono mandare la propria `password` (`422` `password`/`required` se manca): il consenso e l'evento portano allora `onBehalf: true`, **visibile al gruppo**. Un solo consenso attivo per integratore e gruppo (garantito dal database); uno revocato resta nella storia e se ne può fare uno nuovo.
+
+| Metodo e percorso | Permesso | Scopo |
+|---|---|---|
+| `GET …/available-integrators` | `integratorGrants:read` | gli integratori `active` tra cui scegliere: `limit`, `cursor`, `q` |
+| `GET …/integrator-grants` | `integratorGrants:read` | consensi del gruppo, dal più recente: `limit`, `cursor`, `status` (`active`, `revoked`); nessun `sort` |
+| `POST …/integrator-grants` | `integratorGrants:manage` | concede; `201` con `Location` |
+| `PATCH …/integrator-grants/{grantId}` | `integratorGrants:manage` | cambia permessi e/o punti vendita |
+| `POST …/integrator-grants/{grantId}/revoke` | `integratorGrants:manage` | revoca subito |
+
+- **`available-integrators`:** ogni voce ha solo `id`, `name`, `legalName`, `maxPermissions` e `termsVersion` (mai chiavi, contatto, indirizzi o limiti).
+- **Consenso** (`201`/`200`; l'elenco è `{ data, page }`):
+  ```json
+  { "data": {
+    "id": "6650c0a1b2c3d4e5f6a7ba01",
+    "integratorId": "6650c0a1b2c3d4e5f6a7b8c9",
+    "integratorName": "Flood Pay",
+    "permissions": ["tableBills:read", "tablePayments:write"],
+    "placeIds": ["665f1c2e9b1d4a0012ab34c3"],
+    "status": "active",
+    "grantedBy": { "id": "665f1c2e9b1d4a0012ab34d4", "role": "SA", "onBehalf": false },
+    "grantedAt": "2026-12-16T10:00:00.000Z",
+    "updatedAt": "2026-12-16T10:00:00.000Z", "updatedBy": { "id": "665f1c2e9b1d4a0012ab34d4", "role": "SA", "onBehalf": false },
+    "revokedAt": null, "revokedBy": null
+  } }
+  ```
+  `placeIds: null` = tutti i punti vendita del gruppo, anche futuri.
+- **`POST`:** corpo `integratorId`, `permissions` (da 1 a 3, tra quelli del catalogo, senza ripetizioni), `placeIds?` (da 1 a 100 id, o `null`/assente = tutti), `password?` (obbligatoria per PSA e dealer). Errori: `403` (ruolo o password); `422` con `integratorId`/`incorrect` (non esiste o non è `active`), `permissions.N`/`notAllowed` (permesso **oltre il massimo** dell'integratore), `placeIds.N`/`incorrect` (non è un punto vendita del gruppo, è nel cestino o è ripetuto); `409` con `integratorId`/`taken` (consenso attivo già presente). Evento `integratorGrant.created`.
+- **`PATCH`:** `permissions` e/o `placeIds` (almeno uno: `422` `required`), con gli stessi controlli. Un consenso revocato è `409`; senza cambiamenti reali `200` **senza scrivere né registrare**. Evento `integratorGrant.updated` con `fields`; se si toglie un permesso o un punto vendita (o si passa da tutti a un elenco) si avvisa l'hook di accesso.
+- **`revoke`:** corpo vuoto, o `{ "password" }` per PSA e dealer. Idempotente: un consenso già revocato è restituito com'è, **senza un secondo evento**, e l'hook gira di nuovo. Evento `integratorGrant.revoked`.
+- **Effetto immediato:** ciò che un integratore può fare è **ricalcolato a ogni richiesta**, senza cache: massimo dell'integratore ∩ permessi del consenso, ristretto ai punti vendita del consenso non nel cestino. Revocare un consenso, sospendere l'integratore, togliere un permesso dal massimo, sospendere il gruppo o mettere un punto vendita nel cestino hanno effetto alla richiesta successiva.
+
+**Registro attività** (categoria `security`, esito `success`): `integrator.created|updated|suspended|reactivated|revoked|keyAdded|keyRevoked` (risorsa `integrator`, **senza gruppo**: li legge solo il PSA; metadati `name`, `termsVersion`, `fields`, `kid`, `keyExpiresAt`; mai una chiave, un'asserzione o un token) e `integratorGrant.created|updated|revoked` (risorsa `integratorGrant`, **con il gruppo**: li leggono i suoi amministratori e il PSA; metadati `integratorId`, `integratorName`, `permissions`, `placeCount` (0 per tutti), `onBehalf`, `fields`).
+
+## Superficie partner — `/partner/v1` (passo PG1a, D-41)
+
+Superficie **separata** per gli integratori di piattaforma, con una catena propria (`doc/Tasks.md` §9-quattuorvicies.3-quater). Descritta anche, per gli integratori esterni, nel capitolo «Integratori di piattaforma» di `doc/Public-API.md`. In questo passo: `POST /partner/v1/oauth/token` e `GET /partner/v1/me`; le route sui tavoli e sui pagamenti arrivano nei passi PG2–PG5 e useranno gli stessi meccanismi.
+
+**Regole comuni.**
+- **Solo server a server:** nessun header CORS (`OPTIONS` non è servito), nessun cookie, nessuna sessione utente; ogni risposta è `Cache-Control: no-store`; nessuna route di altre superfici.
+- **Credenziali separate per superficie.** Qui autentica **solo** un token `fc_iat_…` con la prova DPoP; ogni altra credenziale (`Bearer`, chiave `fc_pk_…`, token utente `fc_at_…`, chiave di negozio, token MCP) è `401 UNAUTHENTICATED` **per il prefisso**, prima di leggere la prova e senza alcuna ricerca. Vale anche il contrario: un token `fc_iat_…` è rifiutato da ogni altra superficie senza ricerca.
+- **Interruttore generale (`partnerApi`).** Impostazione della politica di sicurezza (`GET`/`PUT /v1/settings/security-policy`, solo PSA, predefinito `enabled`). Con `disabled`: ogni route risponde `503 SERVICE_UNAVAILABLE` con `Retry-After: 300` e il token endpoint `503` `temporarily_unavailable`; non si emette alcun token. Si controlla **prima** di tutto il resto. Non cancella nulla (integratori, chiavi e consensi tornano com'erano riaccendendo) e non è toccato da `SECURITY_POLICY_FORCE_REPORT`. Spegnendo si rilasciano le trattenute aperte (hook `partnerApiDisabled`, nessuna finché non esistono i pagamenti); i pagamenti già confermati arrivano comunque al negozio. Effetto sulle altre istanze entro 30 secondi (copia in memoria della politica).
+- **Errori comuni delle route:** `401` (`UNAUTHENTICATED`, `INVALID_DPOP_PROOF`), `403`, `404`, `405` con `Allow`, `422`, `429`, `503`; `500` senza dettagli. Un rifiuto di perimetro è sempre lo stesso `404`.
+
+### POST /partner/v1/oauth/token
+- **Superficie:** partner; **autenticazione:** l'asserzione `private_key_jwt` nel corpo e la prova `DPoP` nell'header (nessun segreto condiviso); **permesso:** nessuno.
+- **Richiesta:** `Content-Type: application/x-www-form-urlencoded` (UTF-8), al più 4 KB e 20 parametri. Parametri ammessi, ciascuno una volta: `grant_type=client_credentials`, `client_assertion_type=urn:ietf:params:oauth:client-assertion-type:jwt-bearer`, `client_assertion` (l'asserzione), `client_id` (facoltativo; se c'è deve essere l'id dell'integratore). Ogni altro parametro, `scope` compreso, è `invalid_request`.
+- **Asserzione** (JWS compatta ES256, al più 2048 caratteri, tre segmenti base64url canonici, firma di 64 byte): intestazione solo `alg` (`ES256`), `kid` (di una chiave registrata che funziona) e `typ` facoltativo (`JWT`); `jku`, `x5u`, `x5c`, `jwk`, `crit` e ogni altro membro sono rifiutati. Claim esattamente `iss` = `sub` = id dell'integratore (24 esadecimali), `aud` = **l'URL esatto del token endpoint** (`<API_PUBLIC_BASE_URL>/partner/v1/oauth/token`, mai ricostruito da `Host`), `exp` (intero, nel futuro e **al più 60 secondi** da ora), `iat` (non dopo `exp`, non oltre 60 s nel futuro, non più vecchio di 120 s), `jti` (16–64 caratteri `A-Za-z0-9_-`), e nient'altro. L'asserzione si usa **una volta sola**: il `jti` si registra (per integratore) dopo la verifica della firma e resta fino alla scadenza dell'asserzione.
+- **Prova DPoP** (RFC 9449, ES256): `htm` `POST`, `htu` l'URL del token endpoint senza query, `iat` entro 60 secondi dall'orologio del server, `jti`, **nessun** `ath`; la chiave della prova (anche effimera, non registrata) lega il token.
+- **Ordine dei controlli:** interruttore generale; tentativi falliti dello stesso indirizzo (`429` se troppi, prima di leggere la richiesta); tipo (`415`) e dimensione (`413`); form; limite delle richieste per indirizzo; parametri e `grant_type`; prova DPoP (prima di leggere qualunque dato dell'integratore); asserzione e tutto ciò che riguarda la credenziale (stesso `invalid_client`); limite dei token dell'integratore; uso unico dell'asserzione.
+- **Risposta `200`** (formato RFC 6749/9449, `Cache-Control: no-store`):
+  ```json
+  { "access_token": "fc_iat_…", "token_type": "DPoP", "expires_in": 300 }
+  ```
+  Il token vale **5 minuti**, è legato alla chiave della prova e **non ha refresh**: per continuare si presenta una nuova asserzione. Nel database resta solo il suo hash.
+- **Errori** (corpo `{ "error": "…", "error_description": "…" }`, descrizione fissa):
+
+  | Stato | `error` | Quando |
+  |---|---|---|
+  | `400` | `invalid_request` | parametro sconosciuto, ripetuto o mancante; form malformato |
+  | `400` | `unsupported_grant_type` | `grant_type` diverso da `client_credentials` |
+  | `400` | `invalid_dpop_proof` | prova assente o non valida |
+  | `401` | `invalid_client` | **ogni** problema della credenziale, senza dire quale: tipo di asserzione, forma, `aud`, tempi, integratore sconosciuto o non `active`, chiave sconosciuta, revocata o scaduta, firma, indirizzo fuori dalla lista, asserzione già usata |
+  | `413` / `415` | `invalid_request` | corpo oltre 4 KB / tipo diverso dal form |
+  | `429` | `temporarily_unavailable` | limiti (`Retry-After`) |
+  | `503` | `temporarily_unavailable` | interruttore generale spento |
+  | `405` | (envelope standard) | metodo diverso da `POST` (`Allow: POST`) |
+- **Limiti:** per indirizzo, **tutte** le richieste al token endpoint (`RATE_LIMIT_PARTNER_TOKEN_PER_IP`, 60 al minuto) e **solo quelle fallite** (`RATE_LIMIT_UNAUTHENTICATED_PARTNER_PER_IP`, 300 al minuto, bucket proprio della superficie; un `429` per limite non conta come tentativo fallito); per integratore, i token chiesti (`RATE_LIMIT_PARTNER_TOKEN_PER_INTEGRATOR`, 30 al minuto), **contati solo per un'asserzione che ha superato la verifica**: chi non possiede la chiave non può esaurire il budget di un integratore nominandolo.
+- **Eventi:** `integrator.assertionRejected` (categoria `security`, esito `denied`, attore anonimo, risorsa l'integratore, metadati `kid` e `reason` = `signature` o `claims`) **al più una volta all'ora per integratore**, solo per un'asserzione ben formata che nomina un integratore e una chiave esistenti ma ha firma o tempi sbagliati; mai l'asserzione. Mai nei log: asserzioni, prove DPoP e token (il logger oscura `client_assertion`, `DPoP` e il prefisso `fc_iat_`).
+
+### GET /partner/v1/me
+- **Superficie:** partner; **autenticazione:** `Authorization: DPoP fc_iat_…` più l'header `DPoP` con la prova (`htm` `GET`, `htu` l'URL della richiesta senza query, `ath` = SHA-256 base64url del token); **permesso:** nessuno (ogni integratore valido: dice solo ciò che ha già).
+- **Parametri:** nessuno.
+- **Risposta:** `200`
+  ```json
+  { "data": {
+    "name": "Flood Pay",
+    "grants": [
+      { "groupId": "665f1c2e9b1d4a0012ab34a1", "groupName": "Gruppo Esempio",
+        "places": [{ "id": "665f1c2e9b1d4a0012ab34c3", "name": "Bar Centrale" }],
+        "permissions": ["tableBills:read", "tablePayments:write"] },
+      { "groupId": "665f1c2e9b1d4a0012ab34a2", "groupName": "Altro Gruppo", "places": null, "permissions": ["tableBills:read"] }
+    ]
+  } }
+  ```
+  Un elemento per **consenso attivo di un gruppo utilizzabile** (attivo, non nel cestino; gli altri non compaiono); al più 200. `places: null` = tutti i punti vendita (i punti vendita nel cestino mancano dall'elenco); `permissions` sono quelli che valgono davvero (massimo dell'integratore ∩ consenso). Nessun id della piattaforma, chiave, limite o dato di contatto. Tutto si rilegge a ogni richiesta. Nessuna enumerazione di tavoli.
+
+### Autenticazione e limiti di ogni route
+La catena delle route protette, in ordine; **nessun rifiuto dice quale controllo è fallito**:
+1. Interruttore generale (`503`).
+2. Schema e token: l'header `Authorization` deve essere `DPoP fc_iat_<43 caratteri>`; altro è `401 UNAUTHENTICATED` (senza lettura del database e prima della prova).
+3. Prova `DPoP`: `htm`, `htu` costruito da `API_PUBLIC_BASE_URL` (mai da `Host` o `X-Forwarded-*`, confronto esatto senza decodifica né normalizzazione), `iat` entro 60 secondi, `ath` del token presentato; assente o non valida: `401 INVALID_DPOP_PROOF` con `WWW-Authenticate: DPoP algs="ES256"`, **qualunque sia il token**. L'header `DPoP` è al più 2048 caratteri.
+4. Il token deve esistere, non essere scaduto e la chiave della prova deve essere quella a cui è legato (confronto a tempo costante): altrimenti `401 UNAUTHENTICATED`.
+5. L'integratore si rilegge a ogni richiesta: deve essere `active`, la chiave per cui il token fu emesso deve funzionare ancora (non revocata, non scaduta) e l'indirizzo del client deve stare nella lista (se ce n'è una): altrimenti lo stesso `401`.
+6. Limiti dell'integratore: **al minuto** (`RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset` su ogni risposta; oltre, `429 RATE_LIMITED` con `Retry-After`) e **per giorno UTC** (`429 QUOTA_EXCEEDED` con `Retry-After`); valori propri dell'integratore (`limits`) o predefiniti `PARTNER_API_DEFAULT_RATE_LIMIT_PER_MINUTE` (60) e `PARTNER_API_DEFAULT_DAILY_QUOTA` (10 000). Il primo eccesso di una finestra è registrato come `rateLimit.exceeded` (attore `integrator`, bucket `partner:integrator` o `partner:quota`). I `429` **non** contano come autenticazioni fallite.
+7. Permesso della route: un permesso fuori dal **massimo** dell'integratore è `403 FORBIDDEN`, prima di ogni altra ricerca (è un fatto sull'integratore, non sui dati di nessuno).
+8. Corpo, solo dopo i controlli precedenti (e il limite di scrittura, dove c'è).
+
+Le autenticazioni fallite si contano per indirizzo in un bucket **proprio della superficie** (`RATE_LIMIT_UNAUTHENTICATED_PARTNER_PER_IP`, 300 al minuto), separato da quelli di `/v1` e `/public/v1`.
+
+**Gruppo di una richiesta (per le route dei passi successivi).** Il principal `integrator` **non ha un gruppo**: ogni route lo ricava dal proprio percorso o dalla risorsa e lo risolve col consenso (`createGrantResolver`), rileggendo tutto a ogni richiesta (integratore, consenso, gruppo, punti vendita): permesso fuori dal massimo `403`; tutto il resto che manca (nessun consenso, consenso senza quel permesso, integratore non più attivo, gruppo sospeso o inesistente, punto vendita fuori dal consenso o dal gruppo) è lo stesso `404`; poi il limite per integratore e gruppo (`RATE_LIMIT_PARTNER_GROUP_PER_MINUTE`, 60 al minuto), `429` oltre. Il chiamante che ne esce ha un solo gruppo, i punti vendita del consenso ancora esistenti (`null` = tutti) e i permessi che valgono davvero.
+
+**Registro attività.** L'attore delle richieste autenticate è `{ kind: "integrator", id }`. Eventi della superficie: `integrator.assertionRejected`, `rateLimit.exceeded`; quelli di gestione sono nella sezione precedente.
+
 ## Cestino (passo 9-ter/2)
 
 Azioni sulla pagina "Cestino". **Non hanno `If-Match`**: le selezioni vengono da elenchi senza versioni; ogni elemento passa dalla **stessa logica** della route singola (perimetro, anti-escalation, controlli `409`, effetti e eventi) e la scrittura controlla atomicamente lo stato, quindi un elemento ripristinato nel frattempo non è mai eliminato. Un elemento che fallisce non ferma gli altri. Gli elenchi (`GET …/companies|places|users` con `trashed=true`, `GET /v1/groups?trashed=true`) hanno in ogni elemento `trashedAt` (ISO 8601, `null` se il legacy ha cestinato l'elemento o la data manca; solo informativa, anche in aziende, punti vendita, utenti e gruppi singoli).
@@ -5112,14 +5280,15 @@ Permessi: `activations:read` (PSA e D; un D vede solo i propri dati: un `dealerI
     "nonBrowserRequests": "report",
     "sustainedLimits": "report",
     "mcpTokens": "disabled",
-    "sources": { "nonBrowserRequests": "default", "sustainedLimits": "default", "mcpTokens": "default" },
+    "partnerApi": "enabled",
+    "sources": { "nonBrowserRequests": "default", "sustainedLimits": "default", "mcpTokens": "default", "partnerApi": "default" },
     "limits": { "perMinute": 300, "perHour": 2000, "perDay": 10000 }
   } }
   ```
-  `nonBrowserRequests`: `report` (solo segnalazione, predefinito) o `block`. Con `SECURITY_POLICY_FORCE_REPORT=on` i primi due campi valgono `report` con fonte `forced`, qualunque cosa sia salvata (via d'uscita d'emergenza: il `PUT` resta possibile ma senza effetto finché è `on`). `sustainedLimits`: `report` o `enforce`; **predefinito** `RATE_LIMIT_API_SUSTAINED_MODE` (`report` se la variabile manca). `mcpTokens` (passi ST11–ST13, etichetta «Accesso MCP»): `enabled` o `disabled`, **predefinito `disabled`**; acceso, un utente **SA** può creare token personali (`POST /v1/me/mcp-tokens`) e collegare Claude con OAuth 2.1 (`POST /v1/oauth/consent/{request}`) e usarli sul server MCP (`/mcp`); spento, la creazione e il consenso sono `403 FEATURE_DISABLED`, la registrazione e l'autorizzazione OAuth non scrivono nulla e ogni uso di `/mcp` è `401`, ma i token e i collegamenti già emessi **non si revocano** (riprendono se si riaccende). Non è toccato da `SECURITY_POLICY_FORCE_REPORT` (è un consenso, non un blocco). Per `mcpTokens` `sources` vale `database` (salvato) o `default`. `sources` dice, per ogni campo, se il valore **effettivo** è stato salvato (`database`), è il predefinito del server (`default`) o è forzato a `report` dall'ambiente (`forced`); un valore salvato prevale sempre sulla variabile. `limits` sono le **soglie in vigore, in sola lettura**: vengono dalle variabili d'ambiente (`RATE_LIMIT_API_PER_USER`, `_HOUR`, `_DAY`) e **non sono modificabili dal backoffice** in questo passo. Il GET legge sempre il database (non la copia in memoria).
-- **PUT:** `If-Match` obbligatorio; corpo `{ "nonBrowserRequests"?: "report" | "block", "sustainedLimits"?: "report" | "enforce", "mcpTokens"?: "enabled" | "disabled" }`, **almeno un campo**; un campo non inviato resta com'è (salvato o predefinito); nient'altro è accettato. Risponde `200` come il GET con il nuovo `ETag`. Evento di sicurezza `settings.securityPolicyUpdated` (prima e dopo dei valori in vigore; azione di allerta). Un PUT senza variazioni non scrive né registra.
+  `nonBrowserRequests`: `report` (solo segnalazione, predefinito) o `block`. Con `SECURITY_POLICY_FORCE_REPORT=on` i primi due campi valgono `report` con fonte `forced`, qualunque cosa sia salvata (via d'uscita d'emergenza: il `PUT` resta possibile ma senza effetto finché è `on`). `sustainedLimits`: `report` o `enforce`; **predefinito** `RATE_LIMIT_API_SUSTAINED_MODE` (`report` se la variabile manca). `mcpTokens` (passi ST11–ST13, etichetta «Accesso MCP»): `enabled` o `disabled`, **predefinito `disabled`**; acceso, un utente **SA** può creare token personali (`POST /v1/me/mcp-tokens`) e collegare Claude con OAuth 2.1 (`POST /v1/oauth/consent/{request}`) e usarli sul server MCP (`/mcp`); spento, la creazione e il consenso sono `403 FEATURE_DISABLED`, la registrazione e l'autorizzazione OAuth non scrivono nulla e ogni uso di `/mcp` è `401`, ma i token e i collegamenti già emessi **non si revocano** (riprendono se si riaccende). Non è toccato da `SECURITY_POLICY_FORCE_REPORT` (è un consenso, non un blocco). `partnerApi` (passo PG1a, etichetta «API degli integratori di piattaforma»): `enabled` o `disabled`, **predefinito `enabled`**; è l'**interruttore generale** della superficie `/partner/v1` (vedi «Superficie partner»): spento, ogni route risponde `503` con `Retry-After`, il token endpoint `503 temporarily_unavailable` e si rilasciano le trattenute di pagamento aperte; integratori, chiavi e consensi **non si toccano** e tornano com'erano riaccendendo. Neanche questo è toccato da `SECURITY_POLICY_FORCE_REPORT` (è uno stop deliberato, non un blocco degli utenti). Per `mcpTokens` e `partnerApi` `sources` vale `database` (salvato) o `default`. `sources` dice, per ogni campo, se il valore **effettivo** è stato salvato (`database`), è il predefinito del server (`default`) o è forzato a `report` dall'ambiente (`forced`); un valore salvato prevale sempre sulla variabile. `limits` sono le **soglie in vigore, in sola lettura**: vengono dalle variabili d'ambiente (`RATE_LIMIT_API_PER_USER`, `_HOUR`, `_DAY`) e **non sono modificabili dal backoffice** in questo passo. Il GET legge sempre il database (non la copia in memoria).
+- **PUT:** `If-Match` obbligatorio; corpo `{ "nonBrowserRequests"?: "report" | "block", "sustainedLimits"?: "report" | "enforce", "mcpTokens"?: "enabled" | "disabled", "partnerApi"?: "enabled" | "disabled" }`, **almeno un campo**; un campo non inviato resta com'è (salvato o predefinito); nient'altro è accettato. Risponde `200` come il GET con il nuovo `ETag`. Evento di sicurezza `settings.securityPolicyUpdated` (prima e dopo dei valori in vigore; azione di allerta). Un PUT senza variazioni non scrive né registra, **tranne** quando porta `partnerApi: "disabled"`: anche se era già spento rilancia l'avviso di rilascio delle trattenute (la ripetizione può essere il nuovo tentativo di un avviso fallito).
 - **Blocco solo da un browser riconosciuto:** impostare `nonBrowserRequests: "block"` con una richiesta che **essa stessa** non sembra venire da un browser è `409 CONFLICT` con `details: [{ "field": "nonBrowserRequests", "issue": "browserRequired" }]`: chi accende il blocco ha la prova che il proprio backoffice lo supera. Riportare a `report` non ha questo vincolo. **Con `REQUEST_ORIGIN_SIGNAL=off` il blocco non si può accendere** (stesso `409`): un blocco non verificabile non si attiva.
-- **Propagazione:** l'istanza del server che serve il PUT aggiorna subito la propria copia; le altre istanze entro **30 secondi** (scadenza della copia in memoria). Spegnere `mcpTokens` ha quindi effetto sulle altre istanze fino a 30 secondi dopo. Se la lettura del database fallisce si usa l'ultimo valore noto e, in mancanza (avvio a freddo con il database giù), il predefinito del server: `report` per `nonBrowserRequests` e `RATE_LIMIT_API_SUSTAINED_MODE` per `sustainedLimits` (mai un blocco delle richieste non da browser per un guasto) e `disabled` per `mcpTokens`: l'errore è registrato.
+- **Propagazione:** l'istanza del server che serve il PUT aggiorna subito la propria copia; le altre istanze entro **30 secondi** (scadenza della copia in memoria). Spegnere `mcpTokens` o `partnerApi` ha quindi effetto sulle altre istanze fino a 30 secondi dopo. Se la lettura del database fallisce si usa l'ultimo valore noto e, in mancanza (avvio a freddo con il database giù), il predefinito del server: `report` per `nonBrowserRequests` e `RATE_LIMIT_API_SUSTAINED_MODE` per `sustainedLimits` (mai un blocco delle richieste non da browser per un guasto) `disabled` per `mcpTokens` e `enabled` per `partnerApi`: l'errore è registrato.
 - **Errori:** `403`, `412` (versione cambiata), `409` come sopra, `422` (`If-Match`, campi, nessun campo).
 - **Eventi:** `settings.securityPolicyUpdated` (allerta). Un login rifiutato dal blocco è registrato ogni volta (un refresh al più 10 volte all'ora per utente) come `auth.loginFailed` / `auth.refreshFailed` con `reason: browserRequired` (fuori dal tetto di una volta al giorno di `request.nonBrowser`).
 

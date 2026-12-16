@@ -22,6 +22,8 @@ export const API_PREFIXES = Object.freeze({
   mcp: '/mcp',
   /** OAuth 2.1 authorization server of the MCP surface (dynamic registration, authorization, token, revocation), `/oauth`: outside `/v1` on purpose, no CORS, no cookie. */
   oauth: '/oauth',
+  /** Partner API of the platform integrators (client assertions and DPoP-bound `fc_iat_` tokens), `/partner/v1`: outside `/v1` and `/public/v1` on purpose, no CORS, no cookie. */
+  partner: '/partner/v1',
 } as const);
 
 /**

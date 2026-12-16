@@ -88,6 +88,10 @@ const EXPECTED: Record<Permission, Role[]> = {
   'storeKeys:manage': FROM_D,
   'apiKeys:read': FROM_D,
   'apiKeys:manage': FROM_D,
+  'integrators:read': ['PSA'],
+  'integrators:manage': ['PSA'],
+  'integratorGrants:read': FROM_SA,
+  'integratorGrants:manage': FROM_SA,
   'integrationKeys:read': FROM_D,
 };
 

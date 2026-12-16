@@ -1,9 +1,9 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { MCP_TOKENS_POLICIES, NON_BROWSER_POLICIES, SECURITY_POLICY_RETRY_MS, SECURITY_POLICY_TTL_MS, createSecurityPolicyProvider, SUSTAINED_POLICIES, securityPolicyOf, storedSecurityPolicyOf } from '../../src/shared/security/security-policy.ts';
+import { PARTNER_API_POLICIES, MCP_TOKENS_POLICIES, NON_BROWSER_POLICIES, SECURITY_POLICY_RETRY_MS, SECURITY_POLICY_TTL_MS, createSecurityPolicyProvider, SUSTAINED_POLICIES, securityPolicyOf, storedSecurityPolicyOf } from '../../src/shared/security/security-policy.ts';
 import { memoryLogger } from '../helpers/app.ts';
 
-const view = (nonBrowserRequests: string, sustainedLimits: string, a: string, b: string) => ({ nonBrowserRequests, sustainedLimits, mcpTokens: 'disabled', sources: { nonBrowserRequests: a, sustainedLimits: b, mcpTokens: 'default' } });
+const view = (nonBrowserRequests: string, sustainedLimits: string, a: string, b: string) => ({ nonBrowserRequests, sustainedLimits, mcpTokens: 'disabled', partnerApi: 'enabled', sources: { nonBrowserRequests: a, sustainedLimits: b, mcpTokens: 'default', partnerApi: 'default' } });
 
 describe('the policy of the MCP tokens', () => {
   it('is disabled until a PSA enables it, whatever is damaged or unknown, and keeps its source', () => {
@@ -22,8 +22,24 @@ describe('the policy of the MCP tokens', () => {
 
   it('is not touched by the emergency exit that forces the other two to report: it is opt-in, not a block', () => {
     const forced = securityPolicyOf({ mcpTokens: 'enabled', nonBrowserRequests: 'block' }, 'enforce', true);
-    assert.deepEqual([forced.nonBrowserRequests, forced.mcpTokens, forced.sources], ['report', 'enabled', { nonBrowserRequests: 'forced', sustainedLimits: 'forced', mcpTokens: 'database' }]);
+    assert.deepEqual([forced.nonBrowserRequests, forced.mcpTokens, forced.sources], ['report', 'enabled', { nonBrowserRequests: 'forced', sustainedLimits: 'forced', mcpTokens: 'database', partnerApi: 'default' }]);
     assert.equal(securityPolicyOf(null, 'enforce', true).mcpTokens, 'disabled');
+  });
+});
+
+describe('the kill switch of the partner API', () => {
+  it('is enabled by default, whatever is damaged or unknown, and is not touched by the emergency exit', () => {
+    assert.deepEqual([...PARTNER_API_POLICIES], ['enabled', 'disabled']);
+    assert.deepEqual(storedSecurityPolicyOf({ partnerApi: 'disabled' }), { partnerApi: 'disabled' });
+    for (const damaged of [{ partnerApi: 'DISABLED' }, { partnerApi: false }, { partnerApi: null }, { partnerApi: 'off' }]) {
+      assert.deepEqual(storedSecurityPolicyOf(damaged), {}, JSON.stringify(damaged));
+      assert.equal(securityPolicyOf(damaged, 'report').partnerApi, 'enabled');
+    }
+    const off = securityPolicyOf({ partnerApi: 'disabled' }, 'report');
+    assert.deepEqual([off.partnerApi, off.sources.partnerApi], ['disabled', 'database']);
+    const forced = securityPolicyOf({ partnerApi: 'disabled' }, 'enforce', true);
+    assert.deepEqual([forced.partnerApi, forced.sources.partnerApi], ['disabled', 'database']);
+    assert.deepEqual([securityPolicyOf(null, 'report', true).partnerApi, securityPolicyOf(null, 'report', true).sources.partnerApi], ['enabled', 'default']);
   });
 });
 
@@ -112,7 +128,7 @@ describe('the security policy in memory', () => {
     const odd = setup(() => Promise.reject('plain string'));
     assert.equal((await odd.provider.get()).nonBrowserRequests, 'report');
     const forced = createSecurityPolicyProvider({ read: () => Promise.reject(new Error('down')), sustainedDefault: 'enforce', forceReport: true, logger: memoryLogger().logger, now: () => 1 });
-    assert.deepEqual((await forced.get()).sources, { nonBrowserRequests: 'forced', sustainedLimits: 'forced', mcpTokens: 'default' }, 'forced, even before the first read');
+    assert.deepEqual((await forced.get()).sources, { nonBrowserRequests: 'forced', sustainedLimits: 'forced', mcpTokens: 'default', partnerApi: 'default' }, 'forced, even before the first read');
     const forcedRead = createSecurityPolicyProvider({ read: () => Promise.resolve({ nonBrowserRequests: 'block', sustainedLimits: 'enforce' }), sustainedDefault: 'enforce', forceReport: true, logger: memoryLogger().logger, now: () => 1 });
     assert.deepEqual([(await forcedRead.get()).nonBrowserRequests, (await forcedRead.get()).sustainedLimits], ['report', 'report']);
     assert.equal(odd.logs.events[0]?.['errorName'], 'unknown');

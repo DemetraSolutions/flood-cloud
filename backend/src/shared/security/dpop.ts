@@ -45,7 +45,7 @@ export type DpopResult =
 const SEGMENT = /^[A-Za-z0-9_-]+$/;
 
 /** Whether a string is the canonical unpadded base64url encoding of its decoded bytes (no stray padding bits). */
-function isCanonical(value: string): boolean {
+export function isCanonical(value: string): boolean {
   return Buffer.from(value, 'base64url').toString('base64url') === value;
 }
 const JTI = /^[A-Za-z0-9_-]{16,64}$/;
@@ -128,9 +128,29 @@ function hasExactKeys(object: Record<string, unknown>, keys: readonly string[]):
   return present.length === keys.length && keys.every((key) => Object.hasOwn(object, key));
 }
 
-/** Whether a value is a base64url string that decodes to exactly 32 bytes. */
-function isCoordinate(value: unknown): value is string {
+/**
+ * Whether a value is the canonical unpadded base64url form of exactly 32 bytes: a coordinate of a P-256 point.
+ *
+ * @param value Any value.
+ * @returns `true` only for such a string.
+ */
+export function isEcCoordinate(value: unknown): value is string {
   return typeof value === 'string' && SEGMENT.test(value) && isCanonical(value) && Buffer.from(value, 'base64url').length === 32;
+}
+
+/**
+ * Builds the public key of an EC P-256 JWK, which also proves that the point is on the curve.
+ *
+ * @param jwk The key, with canonical coordinates.
+ * @returns The key, or `undefined` when the point is not a valid one.
+ */
+export function publicKeyOfJwk(jwk: DpopJwk): KeyObject | undefined {
+  try {
+    // Handling, not swallowing: a point that is not on the curve is a rejection reason, not an error to propagate.
+    return createPublicKey({ key: { kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y }, format: 'jwk' });
+  } catch {
+    return undefined;
+  }
 }
 
 /** Validates the `jwk` member of the JOSE header and builds the public key; `undefined` when not acceptable. */
@@ -143,15 +163,12 @@ function readKey(raw: unknown): { jwk: DpopJwk; key: KeyObject } | undefined {
     return undefined;
   }
   const { kty, crv, x, y } = jwk;
-  if (kty !== 'EC' || crv !== 'P-256' || !isCoordinate(x) || !isCoordinate(y)) {
+  if (kty !== 'EC' || crv !== 'P-256' || !isEcCoordinate(x) || !isEcCoordinate(y)) {
     return undefined;
   }
-  try {
-    // Handling, not swallowing: a point that is not on the curve is a rejection reason ("malformed").
-    return { jwk: { kty, crv, x, y }, key: createPublicKey({ key: { kty, crv, x, y }, format: 'jwk' }) };
-  } catch {
-    return undefined;
-  }
+  const normalized: DpopJwk = { kty, crv, x, y };
+  const key = publicKeyOfJwk(normalized);
+  return key === undefined ? undefined : { jwk: normalized, key };
 }
 
 /** Checks a token binding claim: present and equal to the hash of the expected token, or absent when none is expected. */

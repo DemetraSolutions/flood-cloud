@@ -14,7 +14,7 @@ export const ACTIVITY_OUTCOMES = Object.freeze(['success', 'failure', 'denied'] 
 export type ActivityOutcome = (typeof ACTIVITY_OUTCOMES)[number];
 
 /** Kinds of actor: a backoffice user, an anonymous caller, the system itself and the server of a point of sale (identified by the id of its store key) and an integration with a public API key (identified by the id of the key). */
-export const ACTOR_KINDS = Object.freeze(['user', 'anonymous', 'system', 'store', 'apiKey'] as const);
+export const ACTOR_KINDS = Object.freeze(['user', 'anonymous', 'system', 'store', 'apiKey', 'integrator'] as const);
 
 /** The kind of the party that performed an activity. */
 export type ActorKind = (typeof ACTOR_KINDS)[number];
@@ -63,6 +63,17 @@ export const SECURITY_ACTIONS = Object.freeze([
   'apiKey.created',
   'apiKey.updated',
   'apiKey.revoked',
+  'integrator.created',
+  'integrator.updated',
+  'integrator.suspended',
+  'integrator.reactivated',
+  'integrator.revoked',
+  'integrator.keyAdded',
+  'integrator.keyRevoked',
+  'integrator.assertionRejected',
+  'integratorGrant.created',
+  'integratorGrant.updated',
+  'integratorGrant.revoked',
   'integrations.satispayActivated',
   'stats.umEnabled',
   'stats.umDenied',
@@ -199,6 +210,20 @@ const SECURITY_METADATA: Readonly<Record<(typeof SECURITY_ACTIONS)[number], read
   'apiKey.created': ['name', 'keyHint'],
   'apiKey.updated': ['name', 'keyHint', 'fields'],
   'apiKey.revoked': ['name', 'keyHint'],
+  // The platform integrators (third parties of `/partner/v1`), managed by the PSA; no group, so only the PSA reads them. An integrator is recorded by its name and its id, never a key or an assertion (`kid` is the public id of a key, `keyExpiresAt` its end, ISO 8601); an update lists the names of the fields it changed.
+  'integrator.created': ['name', 'termsVersion'],
+  'integrator.updated': ['name', 'fields'],
+  'integrator.suspended': ['name'],
+  'integrator.reactivated': ['name'],
+  'integrator.revoked': ['name'],
+  'integrator.keyAdded': ['name', 'kid', 'keyExpiresAt'],
+  'integrator.keyRevoked': ['name', 'kid'],
+  // A client assertion in a valid format named an existing integrator and one of its keys but failed the signature or the claims (`reason`: `signature` or `claims`): once per integrator per hour, never the assertion itself. Resource: the integrator.
+  'integrator.assertionRejected': ['kid', 'reason'],
+  // What a group granted to an integrator: written with the group, so its administrators and the PSA read them. `permissions` is the list joined by commas, `placeCount` how many places (0 for all of them), `onBehalf` whether the PSA or a dealer acted for the group, `fields` the names changed by an update.
+  'integratorGrant.created': ['integratorId', 'integratorName', 'permissions', 'placeCount', 'onBehalf'],
+  'integratorGrant.updated': ['integratorId', 'integratorName', 'permissions', 'placeCount', 'onBehalf', 'fields'],
+  'integratorGrant.revoked': ['integratorId', 'integratorName', 'onBehalf'],
   // The activation of Satispay for a place (the activation code is single use, so the entry is a security event): the closed outcome (`ok`, `rejected`, `providerError`, `timeout`, `notConfigured`, `disabled`, or `saveFailed` when the provider accepted the code and the key could not be stored: the code is consumed and a new one is needed), the HTTP status of the provider and the duration. Never the code, the key id, a header, a URL or what the provider answered. Resource: the place.
   'integrations.satispayActivated': ['outcome', 'providerStatus', 'durationMs'],
   // The UM modality of the statistics (the sales of type `sType` included) was turned on for a session with the PIN of the user (`expiresAt`, ISO 8601), refused for a wrong or missing PIN (nothing of the PIN, not even its length), or turned off by the user. Resource: the user.

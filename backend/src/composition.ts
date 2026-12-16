@@ -334,6 +334,24 @@ import { createMcpTokensRepository } from './modules/mcp-tokens/mcp-tokens.repos
 import { createMcpTokensService } from './modules/mcp-tokens/mcp-tokens.service.ts';
 import { createMcpTokensController } from './modules/mcp-tokens/mcp-tokens.controller.ts';
 import { createMcpTokensRoutes } from './modules/mcp-tokens/mcp-tokens.routes.ts';
+import { createIntegratorGrantsController } from './modules/integrators/integrator-grants.controller.ts';
+import { createIntegratorGrantsRepository } from './modules/integrators/integrator-grants.repository.ts';
+import { createIntegratorGrantsService } from './modules/integrators/integrator-grants.service.ts';
+import { createGrantPlaces } from './modules/integrators/integrator-places.ts';
+import { createIntegratorTokensRepository } from './modules/integrators/integrator-tokens.repository.ts';
+import { createIntegratorsController } from './modules/integrators/integrators.controller.ts';
+import { noopIntegratorAccessHook } from './modules/integrators/integrators.hooks.ts';
+import { createIntegratorsRepository } from './modules/integrators/integrators.repository.ts';
+import { createIntegratorGrantsRoutes, createIntegratorsRoutes } from './modules/integrators/integrators.routes.ts';
+import { createIntegratorsService } from './modules/integrators/integrators.service.ts';
+import { createAuthenticateIntegrator } from './modules/partner/authenticate-integrator.ts';
+import { createPartnerMe } from './modules/partner/partner.me.ts';
+import { createPartnerGroups } from './modules/partner/partner.repository.ts';
+import type { PartnerModule } from './modules/partner/partner.router.ts';
+import { createPartnerRoutes } from './modules/partner/partner.routes.ts';
+import { createPartnerTokenEndpoint } from './modules/partner/partner.token.ts';
+import { partnerTokenUrlOf } from './modules/partner/partner.urls.ts';
+import { createPasswordRecheck } from './shared/security/password-recheck.ts';
 import { createMcpCredentialsRevoker } from './modules/mcp-oauth/mcp-credentials.ts';
 import { createOAuthClientsRepository } from './modules/mcp-oauth/oauth-clients.repository.ts';
 import { createOAuthGrantsController } from './modules/mcp-oauth/oauth-grants.controller.ts';
@@ -596,7 +614,7 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
     now,
   });
   const usersController = createUsersController(usersService);
-  const settingsService = createSettingsService({ repository: settingsRepository, activityLog, versionKey, securityPolicy, sustainedDefault: config.rateLimitApiSustainedMode, forceReport: config.securityPolicyForceReport === 'on', limits: { perMinute: config.rateLimitApiPerUser, perHour: config.rateLimitApiPerUserHour, perDay: config.rateLimitApiPerUserDay }, now });
+  const settingsService = createSettingsService({ repository: settingsRepository, activityLog, versionKey, securityPolicy, sustainedDefault: config.rateLimitApiSustainedMode, forceReport: config.securityPolicyForceReport === 'on', partnerHook: noopIntegratorAccessHook, limits: { perMinute: config.rateLimitApiPerUser, perHour: config.rateLimitApiPerUserHour, perDay: config.rateLimitApiPerUserDay }, now });
   const dealersController = createDealersController(createDealersService({ dealers, users, usersService, priceLists: settingsService, versionKey, activityLog, now }));
   const eInvoicingAccounts = createEInvoicingAccountsController(
     createEInvoicingAccountsService({
@@ -1084,6 +1102,13 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
       ...(mcpOAuth === null ? {} : { challenge: mcpOAuth.challenge }),
     }),
   };
+  // The platform integrators (step PG1): the repositories are the ones the partner surface reads (`createPartnerModule`), the hook is the one the payment holds of the next step will release with.
+  const integratorsRepository = createIntegratorsRepository(databases);
+  const integratorTokens = createIntegratorTokensRepository(databases);
+  const integratorGrants = createIntegratorGrantsRepository(databases);
+  const passwordRecheck = createPasswordRecheck({ users, credentials, activityLog, pepper: config.legacyPasswordPepper });
+  const integratorsService = createIntegratorsService({ repository: integratorsRepository, tokens: integratorTokens, passwordRecheck, hook: noopIntegratorAccessHook, activityLog, now });
+  const integratorGrantsService = createIntegratorGrantsService({ grants: integratorGrants, integrators: integratorsRepository, places: createGrantPlaces(databases), passwordRecheck, hook: noopIntegratorAccessHook, activityLog, now });
   return {
     routes: [...createAuthRoutes(auth, rules), ...createMcpTokensRoutes(mcpTokensController, rules), ...createOAuthGrantsRoutes(oauthGrantsController), ...(mcpOAuth === null ? [] : mcpOAuth.routes), ...createMeRoutes(me, rules), ...createUsersRoutes(usersController, rules), ...createDealersRoutes(dealersController, rules), ...createReferenceRoutes(reference), ...createCompaniesRoutes(companies, idempotency, rules), ...createPlacesRoutes(places, idempotency, rules), ...createStoreKeysRoutes(storeKeys, rules), ...createStoreContextRoutes(storeContext), ...createApiKeysRoutes(apiKeys, rules), ...createMediaRoutes(media, rules, () => mediaService.available), ...createGroupsRoutes(groupsController, rules), ...createOnboardingRoutes(onboarding, idempotency, rules),
       ...createCatalogRoutes(catalogsService, CATALOGS),
@@ -1198,6 +1223,9 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
       ...createFliteRoutes(flite, rules, idempotency),
       ...createTrashRoutes(trash, rules, groups, createCrossGroupAuditor({ activityLog, now })),
       ...integrations.routes,
+      // The platform integrators of the partner API (step PG1): the registry of the PSA and the grants of a group.
+      ...createIntegratorsRoutes(createIntegratorsController(integratorsService), rules),
+      ...createIntegratorGrantsRoutes(createIntegratorGrantsController(integratorGrantsService), rules),
       ...createClientErrorsRoutes(clientErrors, rules),
     ],
     authenticate,
@@ -1218,6 +1246,38 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
     storeStream,
     storeMetrics: storeMetricsReporter,
     indexWork,
+  };
+}
+
+/** Everything the partner API (`/partner/v1`) needs. */
+export interface PartnerApiDeps {
+  readonly config: Config;
+  readonly databases: Databases;
+  readonly activityLog: ActivityLog;
+  readonly rateLimiter: RateLimiter;
+  /** Clock in epoch milliseconds; defaults to `Date.now`. */
+  readonly now?: () => number;
+}
+
+/**
+ * Wires the partner API for the platform integrators (`/partner/v1`): the token endpoint, the authentication, `GET /me`. The repositories are the ones of the registry on `/v1`, read again by every request.
+ *
+ * @param deps Configuration, databases, activity log, rate limiter and clock.
+ * @returns The module `createApp` mounts.
+ */
+export function createPartnerModule(deps: PartnerApiDeps): PartnerModule {
+  const { config, databases, activityLog, rateLimiter } = deps;
+  const now = deps.now ?? Date.now;
+  const rules = createRateLimitRules(config);
+  const integrators = createIntegratorsRepository(databases);
+  const tokens = createIntegratorTokensRepository(databases);
+  const grants = createIntegratorGrantsRepository(databases);
+  const groups = createPartnerGroups(databases);
+  const places = createGrantPlaces(databases);
+  return {
+    token: createPartnerTokenEndpoint({ integrators, tokens, rateLimiter, perIntegrator: rules.partnerTokenPerIntegrator, tokenUrl: partnerTokenUrlOf(config.apiPublicBaseUrl), activityLog, apiPublicBaseUrl: config.apiPublicBaseUrl, now }),
+    routes: createPartnerRoutes(createPartnerMe({ integrators, grants, groups, places })),
+    authenticate: createAuthenticateIntegrator({ integrators, tokens, rateLimiter, activityLog, apiPublicBaseUrl: config.apiPublicBaseUrl, defaults: { perMinute: config.partnerApiDefaultRateLimitPerMinute, perDay: config.partnerApiDefaultDailyQuota }, now }),
   };
 }
 

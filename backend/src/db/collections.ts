@@ -12,6 +12,7 @@ import { ACTIVITY_EVENTS_INDEXES } from './activity-events-schema.ts';
 import { BILLING_CLOSURES_INDEXES } from './billing-closures-schema.ts';
 import { DEALERS_INDEXES } from './dealers-schema.ts';
 import { SETTINGS_INDEXES } from './settings-schema.ts';
+import { INTEGRATOR_ASSERTION_JTIS_INDEXES, INTEGRATOR_GRANTS_INDEXES, INTEGRATOR_TOKENS_INDEXES, INTEGRATORS_INDEXES } from './integrators-schema.ts';
 import { MCP_OAUTH_CLIENTS_INDEXES, MCP_OAUTH_GRANTS_INDEXES, MCP_OAUTH_REQUESTS_INDEXES } from './mcp-oauth-schema.ts';
 import { MCP_TOKENS_INDEXES } from './mcp-tokens-schema.ts';
 import { SESSIONS_INDEXES } from './sessions-schema.ts';
@@ -844,6 +845,11 @@ export const COLLECTIONS = {
     // The public API keys of the groups (step 9A), hashes only, and the daily usage counters of each key and route. Ours alone: the legacy knows nothing of them.
     apiKeys: { ownership: 'new', indexes: API_KEYS_INDEXES },
     apiUsage: { ownership: 'new', indexes: API_USAGE_INDEXES },
+    // The platform integrators (`/partner/v1`): the registry with their public keys, what the groups granted them, their access tokens (hashes, five minutes) and the used assertion ids (single use). Ours alone.
+    integrators: { ownership: 'new', indexes: INTEGRATORS_INDEXES },
+    integratorGrants: { ownership: 'new', indexes: INTEGRATOR_GRANTS_INDEXES },
+    integratorTokens: { ownership: 'new', indexes: INTEGRATOR_TOKENS_INDEXES },
+    integratorAssertionJtis: { ownership: 'new', indexes: INTEGRATOR_ASSERTION_JTIS_INDEXES },
     // The national tobacco price list (step T3): replaced as a whole by the import, read by the list; the legacy writes it too (same documents), so no unique index.
     tobaccos: {
       ownership: 'legacy-write',

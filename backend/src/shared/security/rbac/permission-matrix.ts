@@ -28,8 +28,8 @@ export interface CoreModule {
 export const CORE_MODULES: Readonly<Record<string, CoreModule>> = Object.freeze({
   // The dealer registry (`dealers:*`), the tobacco price list (`tobaccos:*`) the management of the countries (`countries:manage`), the emptying of the trash (`trash:empty`), the read of the electronic documents in error (`errorDocuments:read`, the legacy page of the PSA and the dealers, whose default matrix has `groups` and not `documents`) and the activations and the billing of the dealers (`activations:read`, `activations:manage`), the security policy (`securityPolicy:manage`) and the Aruba accounts of the e-invoicing (`eInvoicingAccounts:manage`) and the fLite accounts (`flite:read`, `flite:write`, in the ceiling of the PSA and the D only, as the legacy page asked `groups.r` of them) ride on the `groups` module: only the PSA's ceiling contains most of those permissions (`errorDocuments:read` and `activations:read` are in the PSA and D ceilings), so for the other roles they never become effective.
   groups: {
-    read: [P.GROUPS_READ, P.DEALERS_READ, P.TOBACCOS_READ, P.ERROR_DOCUMENTS_READ, P.ACTIVATIONS_READ, P.FLITE_READ],
-    write: [P.GROUPS_CREATE, P.GROUPS_UPDATE, P.GROUPS_SUSPEND, P.GROUPS_TRASH, P.DEALERS_CREATE, P.DEALERS_UPDATE, P.TOBACCOS_IMPORT, P.COUNTRIES_MANAGE, P.TRASH_EMPTY, P.ACTIVATIONS_MANAGE, P.SECURITY_POLICY_MANAGE, P.E_INVOICING_ACCOUNTS_MANAGE, P.FLITE_WRITE],
+    read: [P.GROUPS_READ, P.DEALERS_READ, P.TOBACCOS_READ, P.ERROR_DOCUMENTS_READ, P.ACTIVATIONS_READ, P.FLITE_READ, P.INTEGRATORS_READ, P.INTEGRATOR_GRANTS_READ],
+    write: [P.GROUPS_CREATE, P.GROUPS_UPDATE, P.GROUPS_SUSPEND, P.GROUPS_TRASH, P.DEALERS_CREATE, P.DEALERS_UPDATE, P.TOBACCOS_IMPORT, P.COUNTRIES_MANAGE, P.TRASH_EMPTY, P.ACTIVATIONS_MANAGE, P.SECURITY_POLICY_MANAGE, P.E_INVOICING_ACCOUNTS_MANAGE, P.FLITE_WRITE, P.INTEGRATORS_MANAGE, P.INTEGRATOR_GRANTS_MANAGE],
   },
   users: { read: [P.USERS_READ], write: [P.USERS_CREATE, P.USERS_UPDATE, P.USERS_TRASH, P.USERS_DELETE] },
   companies: { read: [P.COMPANIES_READ], write: [P.COMPANIES_CREATE, P.COMPANIES_UPDATE, P.COMPANIES_TRASH, P.COMPANIES_DELETE, P.MEDIA_DELETE] },

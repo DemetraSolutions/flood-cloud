@@ -2,7 +2,8 @@ import express from 'express';
 import type { ErrorRequestHandler, Request, RequestHandler, Response, Router } from 'express';
 import { AppError } from '../../shared/http/errors.ts';
 import { rateLimit } from '../../shared/security/rate-limit/rate-limit.ts';
-import type { RateLimitMount } from '../../shared/security/rate-limit/rate-limit.ts';
+import type { RateLimitMount, RateLimitRule } from '../../shared/security/rate-limit/rate-limit.ts';
+import type { RateLimiter } from '../../shared/security/rate-limit/rate-limiter.ts';
 import type { RateLimitRules } from '../../shared/security/rate-limit/rules.ts';
 import { OAUTH_FORM_BODY_LIMIT_BYTES, OAUTH_FORM_PARAMETER_LIMIT, OAUTH_REGISTRATION_BODY_LIMIT } from './oauth.constants.ts';
 import { authorizationServerMetadata, discoveryPathsOf, protectedResourceMetadata } from './oauth.discovery.ts';
@@ -36,10 +37,10 @@ export interface OAuthRoutersDeps {
 
 const CHARSET_PARAMETER = /;\s*charset\s*=\s*"?([^";\s]+)"?/i;
 const JSON_TYPE = /^application\/json\s*(;|$)/i;
-const FORM_TYPE = /^application\/x-www-form-urlencoded\s*(;|$)/i;
+export const FORM_TYPE = /^application\/x-www-form-urlencoded\s*(;|$)/i;
 
-/** Checks the media type (and UTF-8) and the declared size of a body before anything reads it. */
-function bodyGate(type: RegExp, limitBytes: number): RequestHandler {
+/** Checks the media type (and UTF-8) and the declared size of a body before anything reads it (shared with the token endpoint of the partner API). */
+export function bodyGate(type: RegExp, limitBytes: number): RequestHandler {
   return (req, _res, next) => {
     const contentType = req.get('content-type') ?? '';
     if (!type.test(contentType) || (CHARSET_PARAMETER.exec(contentType)?.[1] ?? 'utf-8').toLowerCase() !== 'utf-8') {
@@ -83,6 +84,41 @@ export const oauthErrorHandler: ErrorRequestHandler = (error: unknown, _req, res
 };
 
 /**
+ * The two pieces that keep a client address from guessing at a token endpoint: the gate that refuses an address that already failed too often, before anything of the request is read, and the wrapper that runs an endpoint and counts,
+ * per client address, every request that failed (the endpoint threw, or answered `false`). Successful requests never count. Shared by the token endpoints of the OAuth server of the MCP surface and of the partner API.
+ *
+ * @param limiter The counters.
+ * @param rule The rule of the failures (a bucket of its own for each surface).
+ * @returns The gate and the wrapper.
+ */
+export function createFailureCounting(limiter: Pick<RateLimiter, 'peek' | 'consume'>, rule: RateLimitRule): { readonly failureGate: RequestHandler; readonly counted: (endpoint: OAuthEndpoint) => RequestHandler } {
+  const failureGate: RequestHandler = async (req, res, next) => {
+    const current = await limiter.peek(rule.bucket, rule.key(req, res)!, rule.limit, rule.windowSeconds);
+    if (!current.allowed) {
+      throw new AppError('RATE_LIMITED', { headers: { 'Retry-After': String(current.resetSeconds) } });
+    }
+    next();
+  };
+  const counted =
+    (endpoint: OAuthEndpoint): RequestHandler =>
+    async (req, res) => {
+      let failed = false;
+      try {
+        failed = (await endpoint(req, res)) === false;
+      } catch (error) {
+        // A refusal for the budget of a verified client (429) is not a failed guess: it must not lock the address out.
+        failed = !(error instanceof AppError && error.status === 429);
+        throw error;
+      } finally {
+        if (failed) {
+          await limiter.consume(rule.bucket, rule.key(req, res)!, rule.limit, rule.windowSeconds);
+        }
+      }
+    };
+  return { failureGate, counted };
+}
+
+/**
  * Builds the two routers of the OAuth server of the MCP surface, with a chain of their own: no CORS (no `OPTIONS` either: a method that is not the endpoint's is `405`), no cookie, no `/v1` rate limits, no DPoP, no store key, every response `no-store`.
  *
  * - The discovery router (mounted at the root) serves the metadata of the protected resource (RFC 9728) and of the authorization server (RFC 8414), and nothing else, at their exact paths (and, when the public base URL has a path, at the paths with the path inserted).
@@ -112,32 +148,7 @@ export function createOAuthRouters(deps: OAuthRoutersDeps): { readonly discovery
       throw new AppError('METHOD_NOT_ALLOWED', { headers: { Allow: 'GET, HEAD' } });
     });
   }
-  const failures = deps.rateLimit.limiter;
-  const failureRule = rules.oauthFailurePerIp;
-  /** Refuses a client address that already failed too often, before anything of the request is read. */
-  const failureGate: RequestHandler = async (req, res, next) => {
-    const current = await failures.peek(failureRule.bucket, failureRule.key(req, res)!, failureRule.limit, failureRule.windowSeconds);
-    if (!current.allowed) {
-      throw new AppError('RATE_LIMITED', { headers: { 'Retry-After': String(current.resetSeconds) } });
-    }
-    next();
-  };
-  /** Runs an endpoint and counts, per client address, every request that failed. */
-  const counted =
-    (endpoint: OAuthEndpoint): RequestHandler =>
-    async (req, res) => {
-      let failed = false;
-      try {
-        failed = (await endpoint(req, res)) === false;
-      } catch (error) {
-        failed = true;
-        throw error;
-      } finally {
-        if (failed) {
-          await failures.consume(failureRule.bucket, failureRule.key(req, res)!, failureRule.limit, failureRule.windowSeconds);
-        }
-      }
-    };
+  const { failureGate, counted } = createFailureCounting(deps.rateLimit.limiter, rules.oauthFailurePerIp);
   const form = express.urlencoded({ extended: false, limit: OAUTH_FORM_BODY_LIMIT_BYTES, parameterLimit: OAUTH_FORM_PARAMETER_LIMIT, type: 'application/x-www-form-urlencoded' });
   const endpoints = express.Router();
   endpoints.post(
