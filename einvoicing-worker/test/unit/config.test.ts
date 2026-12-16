@@ -238,12 +238,24 @@ describe('loadConfig', () => {
       assert.deepEqual(list, [{ variable: 'BUILD_SHA', reason: 'must match ^[A-Za-z0-9._-]{1,64}$' }]);
     });
 
-    it('neither needs nor reads the credentials or the Aruba environment, even with hubs listed or a key present', () => {
-      const config = ok(validEnv({ WORKER_HUBS: 'aruba', SHADOW_HUBS: '*', CREDENTIALS_PRIVATE_KEY: 'garbage-not-a-pem', CREDENTIALS_PRIVATE_KEY_ID: 'Bad Id', ARUBA_ENVIRONMENT: 'nonsense' }));
+    it('ignores the hubs and the Aruba environment, and never reads credentials', () => {
+      const config = ok(validEnv({ WORKER_HUBS: 'aruba', SHADOW_HUBS: '*', ARUBA_ENVIRONMENT: 'nonsense' }));
       assert.equal(config.credentials, undefined);
       assert.equal(config.arubaEnvironment, undefined);
       assert.deepEqual(config.workerHubs, ['aruba']);
-      assert.equal(ok(validEnv({ CREDENTIALS_PRIVATE_KEY: keys.privatePem, CREDENTIALS_PRIVATE_KEY_ID: 'k-1' })).credentials, undefined);
+    });
+
+    it('rejects the private key and its id, one or both, without quoting the value and without parsing it', () => {
+      const reason = 'must not be set in shadow mode: the private key belongs only to send mode';
+      assert.deepEqual(issues(validEnv({ CREDENTIALS_PRIVATE_KEY: 'garbage-not-a-pem' })), [{ variable: 'CREDENTIALS_PRIVATE_KEY', reason }]);
+      assert.deepEqual(issues(validEnv({ CREDENTIALS_PRIVATE_KEY_ID: 'k-1' })), [{ variable: 'CREDENTIALS_PRIVATE_KEY_ID', reason }]);
+      const both = issues(validEnv({ CREDENTIALS_PRIVATE_KEY: keys.privatePem, CREDENTIALS_PRIVATE_KEY_ID: 'k-1' }));
+      assert.deepEqual(both, [{ variable: 'CREDENTIALS_PRIVATE_KEY', reason }, { variable: 'CREDENTIALS_PRIVATE_KEY_ID', reason }]);
+      assert.equal(JSON.stringify(both).includes('PRIVATE KEY-----'), false);
+    });
+
+    it('treats empty values as absent', () => {
+      assert.equal(ok(validEnv({ CREDENTIALS_PRIVATE_KEY: '', CREDENTIALS_PRIVATE_KEY_ID: '' })).credentials, undefined);
     });
   });
 });

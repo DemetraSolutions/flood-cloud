@@ -58,7 +58,12 @@ export interface Config {
   readonly healthStaleMs: number;
   /** Minimum log level. */
   readonly logLevel: LogLevel;
-  /** Operating mode (`WORKER_MODE`, default `shadow`): in `shadow` nothing is ever sent and no credential is read. */
+  /**
+   * Operating mode (`WORKER_MODE`, default `shadow`): in `shadow` nothing is ever sent and no credential is read. The shadow pod
+   * shares the backend's MongoDB string, so it must never hold the private key: in `shadow`, `CREDENTIALS_PRIVATE_KEY` and
+   * `CREDENTIALS_PRIVATE_KEY_ID` are rejected when set (an empty value counts as absent). The operator commands load the
+   * configuration as shadow after removing those two variables from the environment they pass (see `openToolContext`).
+   */
   readonly workerMode: WorkerMode;
   /** Hubs this worker may process in `send` mode (`WORKER_HUBS`); empty means it processes nothing. */
   readonly workerHubs: readonly string[];
@@ -70,7 +75,7 @@ export interface Config {
   readonly shadowLookbackDays: number;
   /** Identifier of the build (`BUILD_SHA`, the image tag), part of the shadow code version; `undefined` when unset. */
   readonly buildSha: string | undefined;
-  /** Private key and id of the credentials (`CREDENTIALS_PRIVATE_KEY`, `CREDENTIALS_PRIVATE_KEY_ID`); only the parsed key object is kept, never the PEM text; present whenever a hub is enabled. */
+  /** Private key and id of the credentials (`CREDENTIALS_PRIVATE_KEY`, `CREDENTIALS_PRIVATE_KEY_ID`); only the parsed key object is kept, never the PEM text; present whenever a hub is enabled; always `undefined` in `shadow`, where setting them is a configuration error. */
   readonly credentials: { readonly privateKey: KeyObject; readonly keyId: string } | undefined;
   /** Aruba environment (`ARUBA_ENVIRONMENT`); present whenever an `aruba` hub is enabled. */
   readonly arubaEnvironment: ArubaEnvironment | undefined;
@@ -324,6 +329,15 @@ export function loadConfig(env: Env): ConfigResult {
   const shadowLookbackDays = shadowing ? readInteger(env, issues, 'SHADOW_LOOKBACK_DAYS', 30, 1, 365) : 30;
   const buildSha = readBuildSha(env, issues);
   // The shadow mode never decrypts a credential nor calls a provider: it neither needs nor reads the key and the Aruba environment.
+  // The private key is not even tolerated there: the pod shares the backend's MongoDB string, so it must never hold the key.
+  // The value is never parsed nor quoted in the issue.
+  if (shadowing) {
+    for (const variable of ['CREDENTIALS_PRIVATE_KEY', 'CREDENTIALS_PRIVATE_KEY_ID']) {
+      if (optionalVariable(env, variable) !== undefined) {
+        issues.push({ variable, reason: 'must not be set in shadow mode: the private key belongs only to send mode' });
+      }
+    }
+  }
   const sending = workerMode === 'send';
   const credentials = sending ? readCredentials(env, issues, workerHubs.length > 0) : undefined;
   const arubaEnvironment = sending ? readArubaEnvironment(env, issues, workerHubs) : undefined;

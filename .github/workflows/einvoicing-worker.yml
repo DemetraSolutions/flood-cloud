@@ -2,10 +2,13 @@ name: einvoicing-worker
 
 # When it runs (development happens on `development`, where no CI runs):
 #   - pull request to main touching einvoicing-worker/, fatturapa/ or this file: tests only;
-#   - push to main touching einvoicing-worker/, fatturapa/ or this file: tests only;
-#   - by hand (workflow_dispatch): tests.
-# No deploy job: the worker is NOT released to GKE (user decision of 2026-12-03, confirmed on 2026-12-09). The manifests in
-# einvoicing-worker/k8s/ are kept for when it is; the deploy job then follows the one of stats-service.yml.
+#   - push to main touching einvoicing-worker/, fatturapa/ or this file: tests, then (only if the deploy gate below is
+#     open) build, push and deploy to GKE;
+#   - by hand (workflow_dispatch): tests; the deploy only when started on main and the gate is open.
+# Deploy gate: the repository variable EINVOICING_WORKER_DEPLOY (a variable, not a secret) is `true` only when the user
+# decides to put the worker into service (user decisions of 2026-12-03 and 2026-12-09: not released until then).
+# While it is missing or has another value the deploy job is skipped and the pipeline only runs tests, audit and secret
+# scanning.
 on:
   pull_request:
     branches: [main]
@@ -101,3 +104,137 @@ jobs:
 
       - name: Scan repository history
         run: gitleaks git --redact --exit-code 1 --no-banner .
+
+  deploy:
+    name: Build, push and deploy to GKE
+    needs: [test, secrets]
+    # Disabled until the user decides to put the worker into service: set the repository variable
+    # EINVOICING_WORKER_DEPLOY to `true` (it is a variable, not a secret). While it is missing, the job is skipped.
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.EINVOICING_WORKER_DEPLOY == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    # The `production` Environment must be created in the repository settings with required reviewers and a
+    # deployment branch policy limited to `main`. If it does not exist, GitHub creates it on the first run
+    # WITHOUT any protection. The Workload Identity Federation condition uses `repository`, `ref` and
+    # `event_name`, which stay in the token with an Environment (only `sub` changes, and it is not used).
+    environment: production
+    # Only this job talks to Google Cloud: the OIDC token is requested here and nowhere else.
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      IMAGE: europe-west8-docker.pkg.dev/flood-software/floodsoftware/flood-cloud-einvoicing-worker:${{ github.sha }}
+      NAMESPACE: flood-v2
+      DEPLOYMENT: flood-cloud-einvoicing-worker
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Workload Identity Federation: no key in GitHub. Repository variables (not secrets):
+      # GCP_WIF_PROVIDER (pool github, provider flood-cloud) and GCP_SERVICE_ACCOUNT.
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+
+      - name: Configure Docker for Artifact Registry
+        run: gcloud auth configure-docker europe-west8-docker.pkg.dev --quiet
+
+      # The build context is the repository root: the worker imports the shared fatturapa/ package.
+      # einvoicing-worker/Dockerfile.dockerignore is an allowlist of what enters the context.
+      - name: Build image
+        run: docker build --pull -t "${IMAGE}" -f einvoicing-worker/Dockerfile .
+
+      - name: Push image
+        run: docker push "${IMAGE}"
+
+      - name: Get GKE credentials
+        uses: google-github-actions/get-gke-credentials@3da1e46a907576cefaa90c484278bb5b259dd395 # v3.0.0
+        with:
+          project_id: flood-software
+          cluster_name: flood-software
+          location: europe-west8
+
+      # The Secret is built from Secret Manager, never from the repository. The variables are a FIXED list
+      # (an allowlist): a secret added in Secret Manager can never inject another variable (NODE_OPTIONS,
+      # LD_PRELOAD...) or override the ConfigMap. Each variable has its own Secret Manager secret name (below).
+      # Values go to files (mode 600, named as the variable) and from there to the cluster, never to the command
+      # line or the log. Server-side apply: no last-applied annotation holding a copy of the values.
+      - name: Sync the Secret from Secret Manager
+        run: |
+          set -euo pipefail
+          dir="$(mktemp -d)"
+          trap 'rm -rf "${dir}" "${dir}.err"' EXIT
+          umask 077
+          fetch() { # variable, full Secret Manager secret name, required|optional
+            local var="$1" name="$2" kind="$3" err="${dir}.err"
+            local file="${dir}/${var}"
+            if ! gcloud secrets versions access latest --project=flood-software --secret="${name}" \
+                --out-file="${file}" 2> "${err}"; then
+              rm -f "${file}"
+              if [ "${kind}" = optional ] && grep -q NOT_FOUND "${err}"; then
+                echo "Optional secret ${name} not found: skipped"
+                return 0
+              fi
+              echo "::error::cannot read secret ${name} from Secret Manager"
+              cat "${err}" >&2
+              exit 1
+            fi
+            # A value the server would refuse, or that an environment variable cannot hold, stops
+            # the deploy BEFORE the Secret is replaced (only the name is reported).
+            if [ ! -s "${file}" ]; then
+              echo "::error::secret ${name} is empty"; exit 1
+            fi
+            if [ "$(tr -d '\000' < "${file}" | wc -c)" -ne "$(wc -c < "${file}")" ]; then
+              echo "::error::secret ${name} contains a NUL byte"; exit 1
+            fi
+            case "$(tail -c1 "${file}" | od -An -c | tr -d ' ')" in
+              '\n'|'\r') echo "::error::secret ${name} ends with a line break (create it with printf '%s')"; exit 1 ;;
+            esac
+            # Every line is masked on its own (a multi-line value, such as a PEM, is printed line by line in logs),
+            # then the whole value in base64.
+            while IFS= read -r line || [ -n "${line}" ]; do
+              [ -n "${line}" ] && echo "::add-mask::${line}"
+            done < "${file}"
+            echo "::add-mask::$(base64 -w0 < "${file}")"
+          }
+          # MONGODB_URI: the worker uses the SAME connection string as the backend (user decision of 2026-12-16: no
+          # dedicated Atlas user), so it is read from the backend's secret. A password rotation must be released on
+          # BOTH components (backend and worker), or the one not redeployed keeps the old password.
+          fetch MONGODB_URI flood-cloud-backend-MONGODB_URI required
+          # CREDENTIALS_PRIVATE_KEY: PEM (PKCS#8, X25519, several lines), created with printf '%s' so it has no
+          # trailing line break. Create it only when switching over from the legacy (mode `send`): while the worker
+          # runs in shadow mode it must be missing (NOT_FOUND: skipped). CREDENTIALS_PRIVATE_KEY_ID is not a secret
+          # and lives in the ConfigMap.
+          fetch CREDENTIALS_PRIVATE_KEY flood-cloud-einvoicing-worker-CREDENTIALS_PRIVATE_KEY optional
+          echo "Secret keys: $(cd "${dir}" && printf '%s ' *)"
+          checksum="$(cd "${dir}" && for f in *; do printf '%s\0' "${f}"; cat "${f}"; printf '\0'; done | sha256sum | cut -d' ' -f1)"
+          echo "SECRETS_CHECKSUM=${checksum}" >> "${GITHUB_ENV}"
+          kubectl create secret generic flood-cloud-einvoicing-worker-secrets -n "${NAMESPACE}" \
+            --from-file="${dir}" --dry-run=client -o yaml \
+            | kubectl apply --server-side --force-conflicts --field-manager=github-deploy -f -
+
+      # Only k8s/*.yaml is applied. The namespace is managed on the cluster.
+      - name: Render and apply manifests
+        run: |
+          set -euo pipefail
+          out="${RUNNER_TEMP}/k8s"
+          mkdir -p "${out}"
+          # A changed ConfigMap changes the pod template, so the next deploy restarts the pod (env is read at start only).
+          config_checksum="$(sha256sum einvoicing-worker/k8s/configmap.yaml | cut -d' ' -f1)"
+          for f in einvoicing-worker/k8s/*.yaml; do
+            name="$(basename "${f}")"
+            sed -e "s|:TODO_TAG|:${GITHUB_SHA}|" -e "s|TODO_SECRETS_CHECKSUM|${SECRETS_CHECKSUM}|" -e "s|TODO_CONFIG_CHECKSUM|${config_checksum}|" -e "s|TODO_BUILD_SHA|${GITHUB_SHA}|" "${f}" > "${out}/${name}"
+          done
+          if grep -rnE '^[^#]*TODO_' "${out}"; then
+            echo "::error::unresolved placeholder in the manifests"
+            exit 1
+          fi
+          kubectl apply -n "${NAMESPACE}" -f "${out}"
+
+      # strategy Recreate with one replica: the old pod stops before the new one starts (startupProbe up to 120 s).
+      - name: Wait for the rollout
+        run: kubectl -n "${NAMESPACE}" rollout status "deployment/${DEPLOYMENT}" --timeout=5m

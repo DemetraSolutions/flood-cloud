@@ -197,6 +197,12 @@ describe('the operator commands', () => {
       assert.equal(await runShadowReport(named.proc), 0, named.err());
     });
 
+    it('works in a send-mode pod, whose environment holds the private key that shadow mode rejects', async () => {
+      const run = toolProcess(env({ WORKER_MODE: 'send', WORKER_HUBS: 'aruba', CREDENTIALS_PRIVATE_KEY: 'not-parsed', CREDENTIALS_PRIVATE_KEY_ID: 'k-1' }), ['--version', 'none']);
+      assert.equal(await runShadowReport(run.proc), 0, run.err());
+      assert.equal(run.err(), '');
+    });
+
     it('parses --since', () => {
       assert.equal(parseSince('3h', 10_800_000)?.getTime(), 0);
       assert.equal(parseSince('1d', 86_400_000)?.getTime(), 0);
