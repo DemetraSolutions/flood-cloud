@@ -6,11 +6,13 @@ import type { Document } from 'mongodb';
 import { addUser } from '../helpers/backoffice.ts';
 import { legacyCompany } from '../helpers/contacts.ts';
 import { fixtureId, legacyPermissions } from '../helpers/legacy-fixtures.ts';
+import { stallIdempotencyRecord } from '../helpers/idempotency.ts';
 import { openTestDatabases } from '../helpers/mongo.ts';
 import type { TestDatabases } from '../helpers/mongo.ts';
 import { DATA_OID, SIGNED_DATA_OID, oid, signedFile, tlv } from '../helpers/p7m.ts';
 import { SUPPLIER, invoiceFile } from '../helpers/passive-invoice.ts';
 import { SALES_WAREHOUSE_RULES } from '../helpers/store-sales.ts';
+import { IDEMPOTENCY_IN_PROGRESS_MS } from '../../src/shared/http/idempotency.ts';
 import { startStoreWorld } from '../helpers/store-keys.ts';
 import type { StoreWorld } from '../helpers/store-keys.ts';
 
@@ -200,6 +202,17 @@ describe('the supplier order of the proposals', () => {
   const orderPath = () => `${base()}/reorder-proposals/orders`;
   const order = (body: Document, actor: ObjectId = g().sa, key: string | null = randomUUID()) => call(actor, 'POST', orderPath(), body, key === null ? {} : { 'idempotency-key': key });
   const bodyOf = (overrides: Document = {}): Document => ({ placeId: hex(place), supplierId: hex(supplierA), lines: [{ productId: hex(ids['beer']!), quantity: 28 }, { productId: hex(ids['wine']!), quantity: 4 }], ...overrides });
+
+  it('pins the key: a key that did not finish, repeated after five minutes, never makes a second order', async () => {
+    const key = randomUUID();
+    assert.equal((await order(bodyOf(), g().sa, key)).status, 201);
+    assert.equal(await db().collection('documents').countDocuments(), 1);
+    assert.equal(await stallIdempotencyRecord(ctx.databases, key), true, 'the key is pinned');
+    world.office.clock.advance(IDEMPOTENCY_IN_PROGRESS_MS + 1000);
+    assert.deepEqual(failure(await order(bodyOf(), g().sa, key)), [409, 'CONFLICT', [{ field: 'Idempotency-Key', issue: 'pending' }]]);
+    world.office.clock.advance(-(IDEMPOTENCY_IN_PROGRESS_MS + 1000)); // The sessions of the test must not expire.
+    assert.equal(await db().collection('documents').countDocuments(), 1, 'no second order');
+  });
 
   it('makes the order through the documents service with the prices and discounts of the price list of the supplier, answers 201 with its link, and replays a retry', async () => {
     const key = randomUUID();

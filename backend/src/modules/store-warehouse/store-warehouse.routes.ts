@@ -17,6 +17,8 @@ export const STORE_WAREHOUSE_PATH = `/store-context/${STORE_WAREHOUSE_SEGMENT}`;
  * sale (reads) and the manual load or unload, the correction and the transfer between its own storages (writes). Every route needs the warehouse module of the group (`403 FEATURE_DISABLED` otherwise), checked before the operator and the body. The point of sale is the one of the key, never a
  * parameter. The writes declare the `operator` check (the write flag of the warehouse of the operator in `X-Operator-Id`), have `Idempotency-Key` required and a budget of their own (`rateLimit`). No cancellation, inventory or reset is open to a store.
  *
+ * The three writes move stock, so their `Idempotency-Key` is pinned (`inProgressNeverExpires`): a retry of a request that stalled or whose answer was lost never writes the movements again, even after five minutes; it answers `409` with `Idempotency-Key`/`pending` for up to 24 hours.
+ *
  * @param controller Handlers.
  * @param idempotency The record of the idempotency keys.
  * @param operator The check of the operator of a write (the write flag of the warehouse of the operator).
@@ -37,8 +39,8 @@ export function createStoreWarehouseRoutes(controller: StoreWarehouseController,
     defineRoute({ method: 'GET', path: `${STORE_WAREHOUSE_PATH}/stock`, auth: read, middleware: [feature, validateQuery(storeStockQuery)], handler: controller.listStock }),
     defineRoute({ method: 'GET', path: movement, auth: read, middleware: [feature, validateQuery(storeMovementsQuery)], handler: controller.listMovements }),
     defineRoute({ method: 'GET', path: `${movement}/:movementId`, auth: { ...read, params: ['movementId'] as const }, middleware: [feature, validateParams(storeMovementParams)], handler: controller.getMovement }),
-    defineRoute({ method: 'POST', path: movement, auth: write, rateLimit: [writeLimit], bodyLimit: STORE_WAREHOUSE_BODY_LIMIT, middleware: [validateBody(storeMovementBody)], handler: idempotent(idempotency, controller.createMovement) }),
-    defineRoute({ method: 'POST', path: `${STORE_WAREHOUSE_PATH}/adjustments`, auth: write, rateLimit: [writeLimit], bodyLimit: STORE_WAREHOUSE_BODY_LIMIT, middleware: [validateBody(storeAdjustmentBody)], handler: idempotent(idempotency, controller.adjust) }),
-    defineRoute({ method: 'POST', path: `${STORE_WAREHOUSE_PATH}/transfers`, auth: write, rateLimit: [writeLimit], bodyLimit: STORE_WAREHOUSE_BODY_LIMIT, middleware: [validateBody(storeTransferBody)], handler: idempotent(idempotency, controller.transfer) }),
+    defineRoute({ method: 'POST', path: movement, auth: write, rateLimit: [writeLimit], bodyLimit: STORE_WAREHOUSE_BODY_LIMIT, middleware: [validateBody(storeMovementBody)], handler: idempotent(idempotency, controller.createMovement, { inProgressNeverExpires: true }) }),
+    defineRoute({ method: 'POST', path: `${STORE_WAREHOUSE_PATH}/adjustments`, auth: write, rateLimit: [writeLimit], bodyLimit: STORE_WAREHOUSE_BODY_LIMIT, middleware: [validateBody(storeAdjustmentBody)], handler: idempotent(idempotency, controller.adjust, { inProgressNeverExpires: true }) }),
+    defineRoute({ method: 'POST', path: `${STORE_WAREHOUSE_PATH}/transfers`, auth: write, rateLimit: [writeLimit], bodyLimit: STORE_WAREHOUSE_BODY_LIMIT, middleware: [validateBody(storeTransferBody)], handler: idempotent(idempotency, controller.transfer, { inProgressNeverExpires: true }) }),
   ];
 }

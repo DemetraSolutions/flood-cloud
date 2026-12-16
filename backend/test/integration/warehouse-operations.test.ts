@@ -2,6 +2,7 @@ import { after, before, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { ObjectId } from 'mongodb';
 import type { Document } from 'mongodb';
+import { stallIdempotencyRecord } from '../helpers/idempotency.ts';
 import { openTestDatabases } from '../helpers/mongo.ts';
 import type { TestDatabases } from '../helpers/mongo.ts';
 import { memoryActivityLog } from '../helpers/activity.ts';
@@ -10,6 +11,7 @@ import { accessFor } from '../helpers/group-access.ts';
 import { principalOf } from '../helpers/principal.ts';
 import { newKey, startWarehouseWorld, stockOf as stockDocument } from '../helpers/warehouse-world.ts';
 import type { WarehouseWorld } from '../helpers/warehouse-world.ts';
+import { IDEMPOTENCY_IN_PROGRESS_MS } from '../../src/shared/http/idempotency.ts';
 import { createDocumentsSourceRepository } from '../../src/modules/documents/documents.source.repository.ts';
 import { createStockIndexGuard } from '../../src/modules/stock/stock.indexes.ts';
 import { createStockService } from '../../src/modules/stock/stock.service.ts';
@@ -571,4 +573,35 @@ describe('the reads of an operation', () => {
     await service.create(caller, await serviceAccess(), { type: 'L', date: new Date('2026-06-15'), placeId: w.place, storageId: w.cashStorage, ruleId: 'ls', supplierId: w.supplier, lines: [{ productId: productA, quantity: 1 }] }, client);
     assert.equal(JSON.stringify((await w.db().collection('products').findOne({ _id: productA }))!['suppliers']), before);
   });
+});
+
+describe('the pinned keys of the writes that move stock', () => {
+  const movement = (): Document => ({ type: 'L', date: '2026-06-15T10:00:00.000Z', ...at(w.place, w.cashStorage), ruleId: 'l2', lines: [{ productId: hex(productA), quantity: 3 }] });
+  const cases: Array<[string, () => Document, number]> = [
+    ['movements', movement, 53],
+    ['adjustments', () => adjustment([[productA, 60]]), 60],
+    ['transfers', () => transfer([[productA, 4]]), 46],
+    ['productions', () => production(productF, 1), 47.8],
+  ];
+
+  for (const [path, payload, expected] of cases) {
+    it(`never writes the ${path} again when a key that did not finish is repeated after five minutes, and still replays a finished one`, async () => {
+      const key = newKey();
+      const first = await post(sa(), path, payload(), key);
+      assert.equal(first.status, 201, JSON.stringify(first.body));
+      assert.equal(rounded(await stockAt(productA)), expected);
+      const written = await w.db().collection('warehouse').countDocuments();
+      // A finished key replays the same answer and writes nothing.
+      const replay = await post(sa(), path, payload(), key);
+      assert.deepEqual([replay.status, replay.body], [201, first.body]);
+      assert.equal(await w.db().collection('warehouse').countDocuments(), written);
+      // The answer was lost: the record is in progress. Past the five minutes of an ordinary key the write must still not run again.
+      assert.equal(await stallIdempotencyRecord(w.ctx.databases, key), true, 'the key is pinned');
+      w.world.office.clock.advance(IDEMPOTENCY_IN_PROGRESS_MS + 1000);
+      assert.deepEqual(failure(await post(sa(), path, payload(), key)), conflict('Idempotency-Key', 'pending'));
+      w.world.office.clock.advance(-(IDEMPOTENCY_IN_PROGRESS_MS + 1000)); // The sessions of the test must not expire.
+      assert.equal(await w.db().collection('warehouse').countDocuments(), written, 'no second movement');
+      assert.equal(rounded(await stockAt(productA)), expected, 'the stock moved once');
+    });
+  }
 });
