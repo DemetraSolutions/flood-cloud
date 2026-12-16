@@ -150,6 +150,9 @@ describe('closures', () => {
     assert.equal((await closure(closureBody({ date: new Date(now + 3 * 86_400_000).toISOString() }))).status, 422);
     assert.deepEqual(fields(await closure(closureBody({ date: new Date(now + 3 * 86_400_000).toISOString() }))), [['date', 'maximum']]);
     assert.equal((await closure(closureBody({ timestampId: 'a b' }))).status, 422);
+    for (const dots of ['.', '..', '...']) {
+      assert.equal((await closure(closureBody({ timestampId: dots }))).status, 422, dots);
+    }
     assert.equal((await closure(closureBody({ taxDetails: new Array(41).fill({}) }))).status, 422);
     assert.equal((await closure(closureBody({ taxDetails: [{ $where: 1 }] }))).status, 422);
     assert.equal((await closure(closureBody({ settings: { 'a.b': 1 } }))).status, 422);
@@ -197,6 +200,7 @@ describe('shifts', () => {
     assert.equal((await shift('sh-3', shiftBody({ details: new Array(201).fill({ type: 'entry', value: 1 }) }))).status, 422);
     assert.equal((await shift('sh-3', shiftBody({ details: [{ type: 'bad', value: 1 }] }))).status, 422);
     assert.equal((await shift('bad id', shiftBody())).status, 422);
+    assert.equal((await shift('...', shiftBody())).status, 422);
     assert.equal((await shift('x'.repeat(65), shiftBody())).status, 422);
     assert.equal((await stored('pos_shift')).length, 1);
   });

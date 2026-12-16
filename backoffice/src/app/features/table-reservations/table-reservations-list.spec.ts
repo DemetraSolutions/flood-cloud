@@ -48,6 +48,8 @@ function row(overrides: Partial<TableReservationRow> = {}): TableReservationRow 
     customerName: 'Mario <b>Rossi</b>',
     phone: '+39 333 1234567',
     notes: 'x'.repeat(100),
+    origin: null,
+    delivered: null,
     ...overrides,
   };
 }
@@ -59,6 +61,8 @@ const MANUAL = row({
   notes: 'Seggiolone',
   tables: [],
 });
+const PUBLIC = row({ id: ROW_2, provider: null, origin: 'public', delivered: false });
+const PUBLIC_DELIVERED = row({ id: ROW_3, origin: 'public', delivered: true });
 const EMPTY = row({
   id: ROW_3,
   placeName: null,
@@ -276,6 +280,19 @@ describe('TableReservationsList', () => {
       expect(cells(1)[8]).toBe('Seggiolone');
     });
 
+    it('shows the origin of a public reservation and whether the point of sale confirmed it', async () => {
+      const { flush, cells, root } = await render();
+      await flush([PUBLIC, PUBLIC_DELIVERED, row()]);
+      expect(cells(0)[0]).toContain('TABLE_RESERVATIONS.ORIGIN.public');
+      expect(cells(0)[4]).toContain('TABLE_RESERVATIONS.DELIVERED.NO');
+      expect(cells(1)[0]).toContain('TABLE_RESERVATIONS.PROVIDER.plateform');
+      expect(cells(1)[0]).toContain('TABLE_RESERVATIONS.ORIGIN.public');
+      expect(cells(1)[4]).toContain('TABLE_RESERVATIONS.DELIVERED.YES');
+      expect(cells(2)[0]).not.toContain('TABLE_RESERVATIONS.ORIGIN.public');
+      expect(cells(2)[4]).not.toContain('TABLE_RESERVATIONS.DELIVERED');
+      expect(root.querySelectorAll('tbody .delivered')).toHaveLength(2);
+    });
+
     it('shows dashes and a missing state for the missing data of a reservation', async () => {
       const { flush, cells } = await render();
       await flush([EMPTY]);
@@ -403,6 +420,30 @@ describe('TableReservationsList', () => {
       expect(field('TABLE_RESERVATIONS.FILTER.COMPANY')!.value).toBe(COMPANY);
       expect(input('TABLE_RESERVATIONS.FILTER.FROM').value).toBe('2026-12-01');
       expect(input('TABLE_RESERVATIONS.FILTER.TO').value).toBe('2026-12-05');
+    });
+
+    it('sends the origin to the list and to the totals, and shows it chosen', async () => {
+      const { list, summary, params, lookups, field } = await render('?origin=public');
+      const request = list();
+      expect(params(request)).toEqual({ origin: 'public', ...TODAY, sort: '-date', limit: '50' });
+      const totals = summary();
+      expect(params(totals)).toEqual({ origin: 'public', ...TODAY });
+      request.flush(page([]));
+      totals.flush({ data: { count: 0, seats: 0 } });
+      await lookups();
+      expect(field('TABLE_RESERVATIONS.FILTER.ORIGIN')!.value).toBe('public');
+    });
+
+    it('keeps the origin in the URL and removes it when cleared', async () => {
+      const { flush, choose, search, reload } = await render('?cursor=abc');
+      await flush([row()]);
+      await choose('TABLE_RESERVATIONS.FILTER.ORIGIN', 'public');
+      expect(search().get('origin')).toBe('public');
+      expect(search().has('cursor')).toBe(false);
+      await reload();
+      await choose('TABLE_RESERVATIONS.FILTER.ORIGIN', '');
+      expect(search().has('origin')).toBe(false);
+      await reload();
     });
 
     it('leaves an end open when the URL has only one day', async () => {

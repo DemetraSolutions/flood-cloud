@@ -66,6 +66,8 @@ export interface CategoryChangesQuery {
   readonly updatedSince?: string;
   /** Only the enabled categories, with or without `updatedSince` (what an integration lists when it asks for no instant). */
   readonly activeOnly?: boolean;
+  /** Only the categories published for the orders of Flood (`integrations.floodOrders`). */
+  readonly onlineOrders?: boolean;
 }
 
 /** The `true`/`false` of a query string. */

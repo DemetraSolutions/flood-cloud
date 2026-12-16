@@ -14,6 +14,7 @@ import { PageHeader } from '../../shared/ui/page-header/page-header';
 import { BadgeTone, StatusBadge } from '../../shared/ui/status-badge/status-badge';
 import { apiErrorOf } from '../profile/sessions';
 import {
+  addressText,
   DASH,
   formatAmount,
   formatCount,
@@ -27,6 +28,10 @@ import {
   IntegrationOrderPayment,
   IntegrationOrderVariant,
   outcomeKey,
+  PUBLIC_STATUS_TONES,
+  canceledByKey,
+  publicStatusKey,
+  publicTypeKey,
   statusKey,
   STATUS_TONES,
   typeKey,
@@ -67,6 +72,18 @@ interface OrderView {
   readonly updated: string;
   readonly lines: readonly LineRow[];
   readonly payments: readonly PaymentRow[];
+  /** Whether the order comes from the public API: only then the section of that API is shown. */
+  readonly isPublic: boolean;
+  readonly delivered: string;
+  readonly overdue: string;
+  readonly canceledBy: string;
+  readonly eta: string;
+  readonly seats: string;
+  readonly shipping: string;
+  readonly address: string;
+  readonly addressNotes: string;
+  readonly coordinates: string;
+  readonly priceMismatch: string;
   /** How many lines the order has beyond the ones the API returned. */
   readonly hiddenLines: number;
 }
@@ -173,9 +190,16 @@ export class IntegrationOrderDetailPage {
     return {
       order,
       title: order.reference ?? formatDateTime(this.i18n, order.insertedAt),
-      status: this.i18n.t(statusKey(order.status)),
-      tone: STATUS_TONES[order.status],
-      type: this.i18n.t(typeKey(order.type)),
+      status: this.i18n.t(
+        order.publicStatus === null ? statusKey(order.status) : publicStatusKey(order.publicStatus),
+      ),
+      tone:
+        order.publicStatus === null
+          ? STATUS_TONES[order.status]
+          : PUBLIC_STATUS_TONES[order.publicStatus],
+      type: this.i18n.t(
+        order.publicType === null ? typeKey(order.type) : publicTypeKey(order.publicType),
+      ),
       inserted: formatDateTime(this.i18n, order.insertedAt),
       delivery: formatDateTime(this.i18n, order.deliveryDate),
       prepaid: this.i18n.t(order.prepaid ? 'COMMON.YES' : 'COMMON.NO'),
@@ -186,6 +210,24 @@ export class IntegrationOrderDetailPage {
       received: formatDateTime(this.i18n, order.receivedAt),
       outcome: outcome === null ? textOrDash(order.outcome) : this.i18n.t(outcome),
       updated: formatDateTime(this.i18n, order.updatedAt),
+      isPublic: order.origin !== null,
+      delivered:
+        order.delivered === null
+          ? DASH
+          : this.i18n.t(
+              order.delivered
+                ? 'INTEGRATION_ORDERS.DELIVERED.YES'
+                : 'INTEGRATION_ORDERS.DELIVERED.NO',
+            ),
+      overdue: this.i18n.t(order.overdue ? 'COMMON.YES' : 'COMMON.NO'),
+      canceledBy: order.canceledBy === null ? DASH : this.i18n.t(canceledByKey(order.canceledBy)),
+      eta: formatDateTime(this.i18n, order.eta),
+      seats: formatCount(this.i18n, order.seats),
+      shipping: formatAmount(this.i18n, order.shipping, currency),
+      address: addressText(order.publicAddress) ?? DASH,
+      addressNotes: textOrDash(order.publicAddress?.notes ?? null),
+      coordinates: this.coordinatesText(order),
+      priceMismatch: this.i18n.t(order.priceMismatch ? 'COMMON.YES' : 'COMMON.NO'),
       lines: order.products.map((line, index) => ({
         key: String(index),
         line,
@@ -200,6 +242,14 @@ export class IntegrationOrderDetailPage {
   /** Reads the order again (the page never does it by itself). */
   protected reload(): void {
     this.read.reload();
+  }
+
+  /** "lat, lon" of the delivery address when both are known. */
+  private coordinatesText(order: IntegrationOrderDetail): string {
+    const address = order.publicAddress;
+    return address === null || address.latitude === null || address.longitude === null
+      ? DASH
+      : `${address.latitude}, ${address.longitude}`;
   }
 
   /** A variant as text: "Aggiunta: Bacon ×2 (€ 1,00)". */

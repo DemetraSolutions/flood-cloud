@@ -28,12 +28,29 @@ export const TABLES_EXPRESSION: Document = {
   },
 };
 
-/** The preferences of a reservation (a free form list) reduced by the database to its texts, at most {@link TABLE_RESERVATION_MAX_PREFERENCES}. */
-const PREFERENCES_EXPRESSION: Document = {
-  $slice: [{ $filter: { input: listOf('$preferences'), as: 'preference', cond: { $eq: [{ $type: '$$preference' }, 'string'] } } }, TABLE_RESERVATION_MAX_PREFERENCES],
+/** Whether a preference is a text, or an object `{ name, active }` (the shape the public API and the store write) with a text name that is not switched off. */
+const PREFERENCE_SHOWN: Document = {
+  $or: [
+    { $eq: [{ $type: '$$preference' }, 'string'] },
+    { $and: [{ $eq: [{ $type: '$$preference' }, 'object'] }, { $eq: [{ $type: '$$preference.name' }, 'string'] }, { $ne: ['$$preference.active', false] }] },
+  ],
 };
 
-/** What the rows of the list read of a reservation, and nothing else: the place, the date, the duration, the seats, the state, the provider, the tables, the name and phone of the contact and the notes (never the whole contact, the preferences or the technical fields). */
+/** The preferences of a reservation (a free form list) reduced by the database to their texts (the name of an object, never its other fields; one switched off is left out), at most {@link TABLE_RESERVATION_MAX_PREFERENCES}. */
+const PREFERENCES_EXPRESSION: Document = {
+  $slice: [
+    {
+      $map: {
+        input: { $filter: { input: listOf('$preferences'), as: 'preference', cond: PREFERENCE_SHOWN } },
+        as: 'preference',
+        in: { $cond: [{ $eq: [{ $type: '$$preference' }, 'string'] }, '$$preference', '$$preference.name'] },
+      },
+    },
+    TABLE_RESERVATION_MAX_PREFERENCES,
+  ],
+};
+
+/** What the rows of the list read of a reservation, and nothing else: the place, the date, the duration, the seats, the state, the provider, the tables, the name and phone of the contact, the notes, and the origin and the number of the last event (never the whole contact, the preferences or the technical fields). */
 export const ROW_PROJECTION: Readonly<Record<string, 1 | Document>> = Object.freeze({
   placeId: 1,
   dateFrom: 1,
@@ -47,9 +64,11 @@ export const ROW_PROJECTION: Readonly<Record<string, 1 | Document>> = Object.fre
   'contact.aggregatedName': 1,
   'contact.telephone': 1,
   tables: TABLES_EXPRESSION,
+  'floodCloud.origin': 1,
+  'floodCloud.eventSeq': 1,
 });
 
-/** What the detail of a reservation reads besides the rows: the e-mail of the contact, the customer, the preferences, the reference, the delivery flag and the two technical dates. Never the other (free form) fields of the contact. */
+/** What the detail of a reservation reads besides the rows: the e-mail of the contact, the customer, the preferences, the reference, the delivery flag (`received`, and for a reservation of the public API, which never has it, `floodCloud.receivedAt`), who canceled it (`floodCloud.canceledBy`) and the two technical dates. Never the other (free form) fields of the contact. */
 export const DETAIL_PROJECTION: Readonly<Record<string, 1 | Document>> = Object.freeze({
   ...ROW_PROJECTION,
   'contact.email': 1,
@@ -57,6 +76,8 @@ export const DETAIL_PROJECTION: Readonly<Record<string, 1 | Document>> = Object.
   preferences: PREFERENCES_EXPRESSION,
   reference: 1,
   received: 1,
+  'floodCloud.receivedAt': 1,
+  'floodCloud.canceledBy': 1,
   insertDate: 1,
   updateDate: 1,
 });

@@ -35,7 +35,9 @@ const contactText = optional(string({ max: 200 }));
 
 /**
  * The body of the write of a reservation: a closed list of fields, so `_id`, `placeId`, `companyId`, `groupId`, `floodCloud`, `received`, `timestampId`, the two dates, `provider`, `reference` and anything else is `unknown` (`422`). The point of sale, the group and the
- * identity come from the key and the path; the booking providers are out of scope. Every optional field that is absent is removed from the stored reservation (a write replaces what this backend owns).
+ * identity come from the key and the path; the booking providers are out of scope. Every optional field that is absent is removed from the stored reservation (a write replaces what this backend owns). The two fields that are not data of the reservation are `cloudId`
+ * (the `id` the cloud gave a reservation of the public API: the first write of the store links its `timestampId` to that reservation instead of creating another one) and `version` (the version of the reservation of the public API the store read: mandatory to write one, `409` when
+ * the integrator changed it since).
  */
 export const putTableReservationBody = object({
   dateFrom: isoDate(),
@@ -47,6 +49,8 @@ export const putTableReservationBody = object({
   customerId: optional(nullable(objectId())),
   notes: optional(string({ max: 2000 })),
   preferences: optional(array(object({ name: string({ min: 1, max: 200 }), active: boolean() }), { max: 50 })),
+  cloudId: optional(objectId()),
+  version: optional(integer({ min: 1, max: 2_147_483_647 })),
 });
 
 /** The validated body of the write of a reservation. */

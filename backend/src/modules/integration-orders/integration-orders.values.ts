@@ -1,3 +1,5 @@
+import { isReceived } from '../public-orders/public-orders.origin.ts';
+
 /** The orders are the legacy's, written by the providers and the till: every value is read tolerantly, a missing or mistyped one is `null`, never an error. */
 
 /** Longest note shown or stored. */
@@ -59,10 +61,10 @@ export function momentValue(raw: unknown): string | number | null {
 /** Whether the order is of a table (it has a `tableId` that is a text) and not a delivery or take-away. */
 export const isTableOrder = (document: Readonly<Record<string, unknown>>): boolean => typeof document['tableId'] === 'string' && document['tableId'] !== '';
 
-/** The state of an order, derived from its flags: `canceled` when `canceled` is `true`, else `received` when `received` is `true`, else `new`. */
+/** The state of an order, derived from its flags: `canceled` when `canceled` is `true`, else `received` when the store took it in charge (`received` is `true`, or `floodCloud.receivedAt` is there for an order of the public API, which never has the flag), else `new`. */
 export function statusValue(document: Readonly<Record<string, unknown>>): 'new' | 'received' | 'canceled' {
   if (document['canceled'] === true) {
     return 'canceled';
   }
-  return document['received'] === true ? 'received' : 'new';
+  return isReceived(document) ? 'received' : 'new';
 }

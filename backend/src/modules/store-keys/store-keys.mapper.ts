@@ -46,5 +46,6 @@ export function toStoreKeyStatus(status: StoreKeyStatus) {
     key: status.key === null ? null : toKey(status.key),
     pendingActivation: status.pendingActivation === null ? null : toPending(status.pendingActivation),
     lastRevoked: status.lastRevoked === null ? null : toRevoked(status.lastRevoked),
+    channel: { online: status.channel.online, accepting: status.channel.accepting, lastSeenAt: status.channel.lastSeenAt === null ? null : status.channel.lastSeenAt.toISOString() },
   };
 }

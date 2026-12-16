@@ -30,6 +30,9 @@ const MODULE = join(SRC, 'modules/table-reservations');
 const [c1, c2, p1, p2] = [fixtureId('company', 1), fixtureId('company', 2), fixtureId('place', 1), fixtureId('place', 2)];
 const id = new ObjectId();
 const hex = (value: ObjectId): string => value.toHexString();
+/** No server of a point of sale was ever seen. */
+const noPresence = { ackedSeqs: new Map<string, number | null>() };
+const noEvents = { presences: async () => [] };
 const variants = (...ids: ObjectId[]): Array<ObjectId | string> => ids.flatMap((value) => [value, hex(value)]);
 
 async function sourceFiles(dir: string): Promise<string[]> {
@@ -185,7 +188,7 @@ describe('the repository of the table reservations', () => {
     }
   });
 
-  it('never writes the collection, and names it only in its repositories (backoffice and store), its index and the one that refuses to delete a contact in use', async () => {
+  it('never writes the collection, and names it only in its repositories (backoffice, store and public API), their indexes and the one that refuses to delete a contact in use', async () => {
     const writes = /\.(?:insertOne|insertMany|updateOne|updateMany|replaceOne|deleteOne|deleteMany|findOneAndUpdate|findOneAndReplace|findOneAndDelete|bulkWrite|drop)\(/g;
     const found: string[] = [];
     for (const file of await sourceFiles(MODULE)) {
@@ -201,7 +204,7 @@ describe('the repository of the table reservations', () => {
         namers.push(relative(SRC, file));
       }
     }
-    assert.deepEqual([...namers].sort(), ['modules/contacts/contacts.repository.ts', 'modules/store-table-reservations/store-table-reservations.repository.ts', 'modules/table-reservations/table-reservations.indexes.ts', 'modules/table-reservations/table-reservations.repository.ts']);
+    assert.deepEqual([...namers].sort(), ['modules/contacts/contacts.repository.ts', 'modules/public-reservations/public-reservations.indexes.ts', 'modules/public-reservations/public-reservations.repository.ts', 'modules/store-table-reservations/store-table-reservations.repository.ts', 'modules/table-reservations/table-reservations.indexes.ts', 'modules/table-reservations/table-reservations.repository.ts']);
   });
 });
 
@@ -226,8 +229,8 @@ describe('the mapper of the table reservations', () => {
   });
 
   it('shows a row from whatever the document holds, with null for the rest', () => {
-    assert.deepEqual(tableReservationRow({ _id: id }, places), { id: hex(id), placeId: null, placeName: null, date: null, durationMinutes: null, seats: null, status: null, provider: null, tables: [], customerName: null, phone: null, notes: null });
-    const row = (extra: Document = {}, index = places) => tableReservationRow({ _id: id, placeId: p1, ...extra }, index);
+    assert.deepEqual(tableReservationRow({ _id: id }, places, noPresence), { id: hex(id), placeId: null, placeName: null, date: null, durationMinutes: null, seats: null, status: null, provider: null, tables: [], customerName: null, phone: null, notes: null, origin: null, delivered: null });
+    const row = (extra: Document = {}, index = places) => tableReservationRow({ _id: id, placeId: p1, ...extra }, index, noPresence);
     assert.deepEqual([row().placeName, row({ placeId: new ObjectId() }).placeName, row({ placeId: hex(p1) }).placeName], ['Locale', null, 'Locale']);
     // The date, the duration in minutes and the seats.
     assert.equal(row({ dateFrom: new Date('2026-12-04T19:30:00.000Z') }).date, '2026-12-04T19:30:00.000Z');
@@ -245,7 +248,7 @@ describe('the mapper of the table reservations', () => {
   });
 
   it('names the tables from the place and, where it does not know them, from the reservation, and drops the ones with no id', () => {
-    const tables = (raw: unknown, index = places) => tableReservationRow({ _id: id, placeId: p1, tables: raw }, index).tables;
+    const tables = (raw: unknown, index = places) => tableReservationRow({ _id: id, placeId: p1, tables: raw }, index, noPresence).tables;
     assert.deepEqual(tables([{ tableId: 't1', tableName: 'ignored', roomName: 'ignored' }, { tableId: 't2', tableName: 'Da Plateform' }, { tableId: 'ext-9', tableName: 'Esterno', roomName: 'Veranda' }, { tableId: 'ext-10' }, { tableName: 'senza id' }, 'junk', { tableId: 5 }]), [
       { id: 't1', name: 'Tavolo 1', roomName: 'Sala' },
       { id: 't2', name: 'Da Plateform', roomName: 'Sala' },
@@ -261,7 +264,7 @@ describe('the mapper of the table reservations', () => {
 
   it('shows the name of the customer as the aggregated name, else first name and surname, and never a text in the encrypted format of the legacy', () => {
     const encrypted = `${'ab'.repeat(16)}$${'cd'.repeat(16)}`;
-    const named = (contact: unknown) => tableReservationRow({ _id: id, contact }, places);
+    const named = (contact: unknown) => tableReservationRow({ _id: id, contact }, places, noPresence);
     assert.deepEqual([named({ aggregatedName: 'Mario Rossi', name: 'X', surname: 'Y' }).customerName, named({ name: 'Mario', surname: 'Rossi' }).customerName, named({ name: 'Mario' }).customerName, named({ surname: 'Rossi' }).customerName], ['Mario Rossi', 'Mario Rossi', 'Mario', 'Rossi']);
     assert.deepEqual([named({ aggregatedName: encrypted, name: 'Anna' }).customerName, named({ aggregatedName: '  ', name: 'Anna' }).customerName, named({ name: encrypted, surname: encrypted }).customerName, named({}).customerName, named('junk').customerName, named(['x']).customerName], ['Anna', 'Anna', null, null, null, null]);
     assert.deepEqual([named({ telephone: ' +39 333 ' }).phone, named({ telephone: encrypted }).phone, named({ telephone: 333 }).phone], ['+39 333', null, null]);
@@ -269,7 +272,7 @@ describe('the mapper of the table reservations', () => {
   });
 
   it('shows the detail from an allowlist: the contact data, the customer, the preferences that are texts, the reference and the technical dates', () => {
-    const detail = (document: Document) => tableReservationDetail({ _id: id, placeId: p1, ...document }, places);
+    const detail = (document: Document) => tableReservationDetail({ _id: id, placeId: p1, ...document }, places, noPresence);
     const customer = new ObjectId();
     const full = detail({
       contact: { name: 'Mario', surname: 'Rossi', email: 'mario@example.test', telephone: '1', secret: 'SECRET' },
@@ -285,7 +288,7 @@ describe('the mapper of the table reservations', () => {
     assert.deepEqual([full.preferences[0], full.preferences[1]!.length, full.preferences[2]], ['Vegano', 200, 'altro']);
     assert.ok(!JSON.stringify(full).includes('SECRET'));
     // A document with nothing in it (or junk) is a reservation with nothing in it, not an error.
-    assert.deepEqual(detail({ placeId: undefined }), { ...tableReservationRow({ _id: id }, places), firstName: null, lastName: null, email: null, customerId: null, preferences: [], reference: null, received: false, createdAt: null, updatedAt: null });
+    assert.deepEqual(detail({ placeId: undefined }), { ...tableReservationRow({ _id: id }, places, noPresence), canceledBy: null, firstName: null, lastName: null, email: null, customerId: null, preferences: [], reference: null, received: false, createdAt: null, updatedAt: null });
     const junk = detail({ contact: 'junk', customerId: 'nope', preferences: 'x', reference: 5, received: 'true', insertDate: 'x', updateDate: new Date(NaN) });
     assert.deepEqual([junk.firstName, junk.customerId, junk.preferences, junk.reference, junk.received, junk.createdAt, junk.updatedAt], [null, null, [], null, false, null, null]);
     assert.equal(detail({ customerId: hex(customer).toUpperCase() }).customerId, hex(customer));
@@ -316,7 +319,7 @@ describe('the service of the table reservations', () => {
     const access = (await accessFor(principal, principal.groupId!))!;
     const { repository, calls } = repositoryOf();
     const { asked, indexes } = guard();
-    const service = createTableReservationsService({ repository, indexes });
+    const service = createTableReservationsService({ repository, indexes, events: noEvents });
     const { items, page } = await service.list(principal, access, { limit: 1 });
     assert.equal(asked.length, 1);
     assert.deepEqual(items.map((item) => [item.id, item.placeName, item.seats, item.date]), [[hex(id), 'Locale', 2, '2026-12-04T19:30:00.000Z']]);
@@ -330,7 +333,7 @@ describe('the service of the table reservations', () => {
   it('resolves the places of the company asked for, in the list and in the totals alike, and not otherwise', async () => {
     const access = (await accessFor(principal, principal.groupId!))!;
     const { repository, calls } = repositoryOf();
-    const service = createTableReservationsService({ repository, indexes: guard().indexes });
+    const service = createTableReservationsService({ repository, indexes: guard().indexes, events: noEvents });
     await service.list(principal, access, { companyId: c1, limit: 5 });
     assert.deepEqual(await service.summary(principal, access, { companyId: c1 }), { count: 2, seats: 6 });
     assert.deepEqual(await service.summary(principal, access, {}), { count: 2, seats: 6 });
@@ -341,17 +344,17 @@ describe('the service of the table reservations', () => {
   it('shows one reservation and answers NOT_FOUND for what the perimeter does not contain', async () => {
     const access = (await accessFor(principal, principal.groupId!))!;
     const { repository, calls } = repositoryOf();
-    const service = createTableReservationsService({ repository, indexes: guard().indexes });
+    const service = createTableReservationsService({ repository, indexes: guard().indexes, events: noEvents });
     const detail = await service.get(principal, access, id);
     assert.deepEqual([detail.id, detail.placeName, detail.preferences], [hex(id), 'Locale', ['Vegano']]);
     assert.deepEqual(calls[0]![1], tableReservationFilter(principal.scope, id));
-    const nothing = createTableReservationsService({ repository: repositoryOf({ findOne: () => Promise.resolve(null) }).repository, indexes: guard().indexes });
+    const nothing = createTableReservationsService({ repository: repositoryOf({ findOne: () => Promise.resolve(null) }).repository, indexes: guard().indexes, events: noEvents });
     await assert.rejects(nothing.get(principal, access, id), { code: 'NOT_FOUND' });
   });
 
   it('lets the read go on when the index could not be made (the guard never rejects and the service never waits for it)', async () => {
     const access = (await accessFor(principal, principal.groupId!))!;
-    const service = createTableReservationsService({ repository: repositoryOf().repository, indexes: { ensure: () => new Promise<boolean>(() => undefined) } });
+    const service = createTableReservationsService({ repository: repositoryOf().repository, indexes: { ensure: () => new Promise<boolean>(() => undefined) }, events: noEvents });
     assert.equal((await service.list(principal, access, {})).items.length, 2);
   });
 });

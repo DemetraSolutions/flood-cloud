@@ -607,7 +607,7 @@ export const CALENDAR_OWNED_FIELDS: readonly string[] = Object.freeze([
 /**
  * Fields of the legacy `table_reservation` documents (step PT2) this backend writes with the store key: the identity (`placeId` from the key, `timestampId`), what the point of sale sends (`dateFrom`, `duration`, `seats`, `status`, `tables`, `customerId`, `notes`, `preferences`), five
  * leaves of the free form `contact` (`name`, `surname`, `aggregatedName`, `telephone`, `email`: the rest of `contact`, written by the point of sale or by anybody else, survives), `received` (always `true`), the two dates and `floodCloud`, the container of the fields of this backend (`v`, `key`,
- * `storeKeyId`). `provider` is written only when a document is created (`manually`) and never changed; `reference`, which only the booking providers write, and every other field are never touched. A reservation is changed field by field (never replaced), so what is not owned survives.
+ * `storeKeyId`). `provider` is written only when a document is created (`manually` by the store, `flood` by the public API) and never changed; `reference`, the one of the integrator, is written only when a reservation of the public API is created (step OP4) and never changed (the store's write never touches it); every other field is never touched. A reservation is changed field by field (never replaced), so what is not owned survives.
  */
 export const TABLE_RESERVATION_OWNED_FIELDS: readonly string[] = Object.freeze([
   'placeId',
@@ -618,6 +618,7 @@ export const TABLE_RESERVATION_OWNED_FIELDS: readonly string[] = Object.freeze([
   'status',
   'provider',
   'tables',
+  'reference',
   'contact.name',
   'contact.surname',
   'contact.aggregatedName',
@@ -838,6 +839,8 @@ export const COLLECTIONS = {
     mcpOAuthClients: { ownership: 'new', indexes: MCP_OAUTH_CLIENTS_INDEXES },
     mcpOAuthRequests: { ownership: 'new', indexes: MCP_OAUTH_REQUESTS_INDEXES },
     mcpOAuthGrants: { ownership: 'new', indexes: MCP_OAUTH_GRANTS_INDEXES },
+    // The channel of each point of sale with the server of the store (step OP1): `{ _id: placeId, groupId, lastSeq, ackedSeq, ackedAt, seenAt }`, the signal of the last event, the position the store confirmed and when it was last seen. Ours alone; no index beyond `_id`.
+    storeChannels: { ownership: 'new' },
     // The public API keys of the groups (step 9A), hashes only, and the daily usage counters of each key and route. Ours alone: the legacy knows nothing of them.
     apiKeys: { ownership: 'new', indexes: API_KEYS_INDEXES },
     apiUsage: { ownership: 'new', indexes: API_USAGE_INDEXES },
@@ -901,6 +904,9 @@ export const COLLECTIONS = {
     // The warehouse movements (step VS1): written only by the repository of the stock service, which inserts whole documents in the legacy shape (never changes or deletes one: a reversal is a new movement), read by the contacts repository to refuse the deletion of a contact. The unique index of the origins is created at run time (`modules/stock/stock.indexes.ts`), never declared here.
     warehouse: { ownership: 'legacy-write', ownedFields: WAREHOUSE_OWNED_FIELDS },
     // The counters of the numbering of the fiscal documents (step VS3): a collection of this backend (the legacy does not know it), one document per company, series (`invoice`, `credit-note`, `delivery`, `estimate`, `proforma`, `customer-order`, `order`, `_sendProgressive`), sectional (`prefixSuffix`, `''` for none) and year, with `last`, `insertDate` and `updateDate`, written only by the repository of the numbering service. Its unique index on `{ companyId, series, prefixSuffix, year }` is created at run time (`modules/document-numbering/numbering.indexes.ts`) because group databases declare no indexes here. The same module creates two non-unique indexes on `documents` (the legacy owns it, and the only exception to "no index on it" decided by the user at step VS3): `{ companyId, type, prefixSuffix, number: -1 }` for the highest number of a series and `{ companyId, date: -1 }` for the highest `progressivo_invio` of a year; it only reads the documents.
+    // The events of the stores (step OP1): the counter of each point of sale `{ _id: placeId, lastSeq }`, incremented in the transaction that records an event, and the registry `{ placeId, seq, type, resourceKind, resourceId, occurredAt }`, with no personal data. The unique index on `{ placeId, seq }` and the TTL one on `occurredAt` (14 days) are created at run time and at the onboarding (`modules/store-events/store-events.indexes.ts`), never declared here.
+    store_event_counters: { ownership: 'new' },
+    store_events: { ownership: 'new' },
     document_counters: { ownership: 'new' },
     // The inventory sessions of the warehouse (step MG5), their counts (one document per counted product) and the resets of a storage (step MG6, the persistent job). Their indexes are created at run time by `modules/warehouse/warehouse-inventory.indexes.ts` and `warehouse-reset.indexes.ts`.
     warehouse_inventories: { ownership: 'new' },

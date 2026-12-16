@@ -1,5 +1,12 @@
 import {
+  canceledByKey,
+  isOrderOrigin,
   isOrderSort,
+  isPublicOrderStatus,
+  PUBLIC_ORDER_STATUSES,
+  PUBLIC_STATUS_TONES,
+  publicStatusKey,
+  publicTypeKey,
   isOrderStatus,
   isOrderType,
   outcomeKey,
@@ -30,5 +37,21 @@ describe('integration order types', () => {
     expect(outcomeKey('error')).toBe('INTEGRATION_ORDERS.OUTCOME.error');
     expect(outcomeKey('other')).toBeNull();
     expect(outcomeKey(null)).toBeNull();
+  });
+
+  it('knows the public states and origins of the API, and nothing else', () => {
+    expect(PUBLIC_ORDER_STATUSES.every(isPublicOrderStatus)).toBe(true);
+    expect(['new', 'PENDING', '', null, undefined].some(isPublicOrderStatus)).toBe(false);
+    expect(isOrderOrigin('public')).toBe(true);
+    expect(['provider', '', null, undefined].some(isOrderOrigin)).toBe(false);
+  });
+
+  it('gives each public state, kind and canceler its dictionary key and each state a tone', () => {
+    expect(publicStatusKey('outForDelivery')).toBe(
+      'INTEGRATION_ORDERS.PUBLIC_STATUS.outForDelivery',
+    );
+    expect(publicTypeKey('pickup')).toBe('INTEGRATION_ORDERS.PUBLIC_TYPE.pickup');
+    expect(canceledByKey('integrator')).toBe('INTEGRATION_ORDERS.CANCELED_BY.integrator');
+    expect(Object.keys(PUBLIC_STATUS_TONES)).toEqual([...PUBLIC_ORDER_STATUSES]);
   });
 });

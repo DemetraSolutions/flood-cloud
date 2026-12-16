@@ -1429,6 +1429,22 @@
       "SALES_READ": {
         "LABEL": "Lettura delle vendite",
         "HINT": "Legge elenco e dettaglio delle vendite (importi, righe, pagamenti, resi). Attenzione: espone i dati commerciali del gruppo; del cliente solo l'identificativo, mai i suoi dati personali."
+      },
+      "ORDERS_READ": {
+        "LABEL": "Lettura degli ordini",
+        "HINT": "Legge gli ordini creati dalla chiave stessa, con i dati personali del cliente (nome, telefono, e-mail, indirizzo con note e coordinate). Non vede gli ordini di altri."
+      },
+      "ORDERS_WRITE": {
+        "LABEL": "Scrittura degli ordini",
+        "HINT": "Crea e annulla ordini (consegna, asporto, tavolo) verso i punti vendita. Non include la lettura: per rileggere gli ordini serve anche la lettura degli ordini."
+      },
+      "TABLERESERVATIONS_READ": {
+        "LABEL": "Lettura delle prenotazioni dei tavoli",
+        "HINT": "Legge le prenotazioni create dalla chiave stessa, con i dati personali del cliente (nome, telefono, e-mail). Non vede le prenotazioni di altri."
+      },
+      "TABLERESERVATIONS_WRITE": {
+        "LABEL": "Scrittura delle prenotazioni dei tavoli",
+        "HINT": "Crea, modifica e annulla prenotazioni dei tavoli. Non include la lettura: per rileggere le prenotazioni serve anche la lettura delle prenotazioni."
       }
     },
     "STATUS": {
@@ -1501,7 +1517,8 @@
       "LIMITS_HINT": "Se non li cambi, la chiave eredita quelli del gruppo.",
       "LIMITS_READ_ONLY": "Sono quelli del gruppo: solo l’amministratore di piattaforma può cambiarli.",
       "PER_MINUTE": "Richieste al minuto",
-      "PER_DAY": "Richieste al giorno"
+      "PER_DAY": "Richieste al giorno",
+      "STORE_WRITE_UNRESTRICTED_WARNING": "Senza restrizioni a punti vendita o aziende la chiave potrà inviare ordini o prenotazioni a tutti i punti vendita del gruppo. Si consiglia di limitarla ai punti vendita necessari."
     },
     "ERROR": {
       "TOO_MANY": "Il gruppo ha già 50 chiavi attive: revoca una chiave che non serve più e riprova.",
@@ -3720,7 +3737,17 @@
       "COPIED": "Codice copiato.",
       "COPY_FAILED": "Impossibile copiare il codice: selezionalo e copialo a mano.",
       "CODE_CANCELLED": "Codice annullato.",
-      "REVOKED": "Chiave revocata."
+      "REVOKED": "Chiave revocata.",
+      "CHANNEL_TITLE": "Server del punto vendita",
+      "CHANNEL_STATE": "Collegamento",
+      "CHANNEL_ONLINE": "In linea",
+      "CHANNEL_OFFLINE": "Non in linea",
+      "CHANNEL_SEEN": "Ultima volta visto",
+      "CHANNEL_NEVER": "Mai visto",
+      "CHANNEL_ACCEPTING": "Ordini e prenotazioni delle API pubbliche",
+      "CHANNEL_ACCEPTING_YES": "Può riceverli",
+      "CHANNEL_ACCEPTING_NO": "Non può riceverli",
+      "CHANNEL_HINT": "È lo stesso stato che leggono le API pubbliche. «In linea» vuol dire visto negli ultimi due minuti e mezzo. Il punto vendita può ricevere ordini e prenotazioni se è operativo, ha una chiave attiva e il server ha già confermato gli eventi; gli ordini da preparare subito richiedono anche un server visto negli ultimi 5 minuti. Anche il servizio (consegna, asporto, ordini al tavolo, prenotazioni) deve essere attivo nelle impostazioni del punto vendita."
     },
     "DEVICES": {
       "TITLE": "Dispositivi",
@@ -4207,13 +4234,13 @@
   },
   "INTEGRATION_ORDERS": {
     "TITLE": "Ordini delle integrazioni",
-    "HINT": "Gli ordini che le integrazioni (ordinazione al tavolo, consegna a domicilio, asporto) hanno inviato ai punti vendita, dal più recente. L'elenco non si aggiorna da solo: usa «Aggiorna».",
-    "RETENTION": "Gli ordini già ricevuti dal punto vendita vengono rimossi dopo circa 3 giorni.",
+    "HINT": "Gli ordini che le integrazioni (ordinazione al tavolo, consegna a domicilio, asporto) e le API pubbliche hanno inviato ai punti vendita, dal più recente. L'elenco non si aggiorna da solo: usa «Aggiorna».",
+    "RETENTION": "Gli ordini dei provider già ricevuti dal punto vendita vengono rimossi dopo circa 3 giorni. Questo non vale per gli ordini delle API pubbliche.",
     "REFRESH": "Aggiorna",
     "LOAD_ERROR": "Impossibile caricare gli ordini",
     "TOO_SLOW": "Il server non ha risposto in tempo. Riprova tra poco o restringi i filtri.",
     "EMPTY": "Nessun ordine",
-    "EMPTY_MESSAGE": "Con questi filtri non ci sono ordini. Gli ordini già ricevuti dal punto vendita vengono rimossi dopo circa 3 giorni.",
+    "EMPTY_MESSAGE": "Con questi filtri non ci sono ordini. Gli ordini dei provider già ricevuti dal punto vendita vengono rimossi dopo circa 3 giorni; quelli delle API pubbliche no.",
     "OPEN_LABEL": "Apri l'ordine del {date}, punto vendita {place}",
     "PERIOD_ORDER": "La data finale è precedente a quella iniziale.",
     "FILTER": {
@@ -4229,7 +4256,11 @@
       "TYPE": "Tipo",
       "ALL_TYPES": "Tutti i tipi",
       "FROM": "Dal",
-      "TO": "Al"
+      "TO": "Al",
+      "ORIGIN": "Origine",
+      "ALL_ORIGINS": "Tutte le origini",
+      "PUBLIC_STATUS": "Stato (API pubbliche)",
+      "ALL_PUBLIC_STATUSES": "Tutti gli stati delle API pubbliche"
     },
     "STATUS": {
       "new": "Nuovo",
@@ -4259,7 +4290,7 @@
       "TITLE": "Ordine",
       "BACK": "Torna all'elenco",
       "GONE_TITLE": "L'ordine non è più disponibile",
-      "GONE": "L'ordine non è più disponibile: il punto vendita lo ha ricevuto e il sistema lo ha rimosso, oppure non rientra nei tuoi punti vendita. Torna all'elenco per vedere gli ordini aggiornati.",
+      "GONE": "L'ordine non è più disponibile: il punto vendita lo ha ricevuto e il sistema lo ha rimosso (non succede agli ordini delle API pubbliche), oppure non rientra nei tuoi punti vendita. Torna all'elenco per vedere gli ordini aggiornati.",
       "LOAD_ERROR": "Impossibile caricare l'ordine",
       "HEAD": "Ordine",
       "STORE_ORDER_ID": "Identificativo del punto vendita",
@@ -4276,12 +4307,23 @@
       "TOTALS": "Importi",
       "GROSS": "Lordo",
       "DISCOUNT": "Sconto",
-      "TOTAL_NOTE": "È il totale dichiarato dall'ordine. La cassa può calcolare un importo diverso (sconto di listino, prodotti non in catalogo, sconto ricalcolato sull'intero tavolo). Se l'ordine è incompleto il totale non è disponibile.",
+      "TOTAL_NOTE": "È il totale dichiarato dall'ordine (per un ordine delle API pubbliche comprende la spedizione). La cassa può calcolare un importo diverso (sconto di listino, prodotti non in catalogo, sconto ricalcolato sull'intero tavolo). Se l'ordine è incompleto il totale non è disponibile.",
       "PAYMENTS": "Pagamenti",
       "NO_PAYMENTS": "Nessun pagamento",
       "NO_PAYMENTS_MESSAGE": "L'ordine non ha pagamenti registrati.",
       "PAID": "Pagato",
-      "RECEIPT": "Presa in carico"
+      "RECEIPT": "Presa in carico",
+      "PUBLIC": "Ordine delle API pubbliche",
+      "DELIVERED": "Consegna al punto vendita",
+      "CANCELED_BY": "Annullato da",
+      "ETA": "Orario stimato",
+      "SEATS": "Coperti",
+      "SHIPPING": "Spedizione",
+      "ADDRESS": "Indirizzo di consegna",
+      "ADDRESS_NOTES": "Note per la consegna",
+      "COORDINATES": "Coordinate",
+      "PRICE_MISMATCH": "Prezzo diverso dal listino",
+      "PRICE_MISMATCH_NOTE": "Almeno un prezzo inviato dall'integratore è diverso da quello del listino del punto vendita: il totale dell'ordine è quello inviato, la cassa può calcolarne uno diverso."
     },
     "CUSTOMER": {
       "NAME": "Nome",
@@ -4321,11 +4363,38 @@
       "OUTCOME": "Esito",
       "REASON": "Motivo",
       "UPDATED_AT": "Ultima modifica"
+    },
+    "OVERDUE": "In ritardo",
+    "ORIGIN": {
+      "public": "API pubbliche"
+    },
+    "DELIVERED": {
+      "YES": "Consegnato al negozio",
+      "NO": "Non ancora consegnato"
+    },
+    "PUBLIC_STATUS": {
+      "pending": "In attesa",
+      "accepted": "Accettato",
+      "preparing": "In preparazione",
+      "ready": "Pronto",
+      "outForDelivery": "In consegna",
+      "completed": "Completato",
+      "rejected": "Rifiutato",
+      "canceled": "Annullato"
+    },
+    "PUBLIC_TYPE": {
+      "delivery": "Consegna a domicilio",
+      "pickup": "Asporto",
+      "table": "Al tavolo"
+    },
+    "CANCELED_BY": {
+      "integrator": "Integratore",
+      "store": "Punto vendita"
     }
   },
   "TABLE_RESERVATIONS": {
     "TITLE": "Prenotazioni tavoli",
-    "HINT": "Le prenotazioni dei tavoli presenti nel cloud. Senza date la pagina mostra oggi. L'elenco non si aggiorna da solo: usa «Aggiorna».",
+    "HINT": "Le prenotazioni dei tavoli presenti nel cloud, anche quelle arrivate dalle API pubbliche. Senza date la pagina mostra oggi. L'elenco non si aggiorna da solo: usa «Aggiorna».",
     "REFRESH": "Aggiorna",
     "LOAD_ERROR": "Impossibile caricare le prenotazioni",
     "TOO_SLOW": "Il server non ha risposto in tempo. Riprova tra poco o restringi i filtri.",
@@ -4343,7 +4412,9 @@
       "ALL_STATUSES": "Tutti gli stati",
       "FROM": "Dal giorno",
       "TO": "Al giorno",
-      "RANGE_ERROR": "La data finale non può precedere quella iniziale."
+      "RANGE_ERROR": "La data finale non può precedere quella iniziale.",
+      "ORIGIN": "Canale",
+      "ALL_ORIGINS": "Tutti i canali"
     },
     "SUMMARY": {
       "TITLE": "Riepilogo delle prenotazioni filtrate",
@@ -4413,7 +4484,21 @@
       "CONTACT": "Scheda cliente",
       "OPEN_CONTACT": "Apri la scheda del contatto",
       "NOTES": "Note",
-      "PREFERENCES": "Preferenze"
+      "PREFERENCES": "Preferenze",
+      "ORIGIN": "Canale",
+      "DELIVERED": "Consegna al punto vendita",
+      "CANCELED_BY": "Annullata da"
+    },
+    "ORIGIN": {
+      "public": "API pubbliche"
+    },
+    "DELIVERED": {
+      "YES": "Consegnata al negozio",
+      "NO": "Non ancora consegnata"
+    },
+    "CANCELED_BY": {
+      "integrator": "Integratore",
+      "store": "Punto vendita"
     }
   },
   "TOBACCO_SYNC": {
@@ -5096,9 +5181,9 @@
     },
     "GROUP_SETTINGS_PUBLIC_API": {
       "TITLE": "Chiavi API pubbliche",
-      "P1": "Le chiavi API permettono a un sistema esterno (un gestionale, un sito) di leggere o modificare i dati del gruppo attraverso le API pubbliche. Crea **una chiave per ogni integrazione**, con i suoi permessi, le restrizioni a aziende e punti vendita, la scadenza e i limiti di richieste.",
+      "P1": "Le chiavi API permettono a un sistema esterno (un gestionale, un sito, un'app di ordinazione) di leggere o modificare i dati del gruppo attraverso le API pubbliche. Crea **una chiave per ogni integrazione**, con i suoi permessi, le restrizioni a aziende e punti vendita, la scadenza e i limiti di richieste.",
       "P2": "Il **segreto** della chiave si vede una sola volta, alla creazione: copialo subito e incollalo nella configurazione dell'integrazione. Se lo perdi, crea una chiave nuova e revoca la vecchia.",
-      "P3": "Revocare una chiave ferma subito le integrazioni che la usano e non si può annullare. Le restrizioni sono facoltative: senza una scelta la chiave vede tutto il gruppo.",
+      "P3": "Revocare una chiave ferma subito le integrazioni che la usano e non si può annullare. Le restrizioni sono facoltative: senza una scelta la chiave vede tutto il gruppo. Per **ordini** e **prenotazioni** lettura e scrittura sono permessi separati, e la lettura vede solo ciò che la chiave stessa ha creato.",
       "P4": "Le impostazioni delle API pubbliche del gruppo hanno la precedenza: se le API pubbliche sono spente nessuna chiave funziona, e il tetto di richieste vale per tutte le chiavi sommate."
     },
     "USER_TAB_PERMISSIONS": {
@@ -5149,16 +5234,16 @@
     },
     "INTEGRATION_ORDERS": {
       "TITLE": "Ordini delle integrazioni",
-      "P1": "Qui vedi gli **ordini** che le integrazioni (ordinazione al tavolo, consegna a domicilio, asporto) hanno inviato ai punti vendita. La pagina è di **sola lettura** e non si aggiorna da sola: usa **Aggiorna**.",
-      "P2": "Lo **stato** è *Nuovo* (il punto vendita non lo ha ancora preso), *Ricevuto* o *Annullato*. Puoi filtrare per azienda, punto vendita, provider, stato, tipo e periodo.",
-      "P3": "Il **totale** è quello **dichiarato dall'ordine**: la cassa può calcolare un importo diverso (sconti di listino, prodotti non in catalogo, sconto ricalcolato sul tavolo).",
-      "P4": "Gli ordini già ricevuti dal punto vendita vengono **rimossi dopo circa 3 giorni**: un ordine già ricevuto può non esserci più."
+      "P1": "Qui vedi gli **ordini** che le integrazioni (ordinazione al tavolo, consegna a domicilio, asporto) e le **API pubbliche** hanno inviato ai punti vendita. La pagina è di **sola lettura** e non si aggiorna da sola: usa **Aggiorna**.",
+      "P2": "Lo **stato** di un ordine di un provider è *Nuovo*, *Ricevuto* o *Annullato*; per un ordine delle API pubbliche è quello che vede l'integratore (per esempio *In preparazione*). Puoi filtrare per azienda, punto vendita, provider, origine, stato, tipo e periodo.",
+      "P3": "Un ordine delle API pubbliche mostra **In ritardo** se è ancora *In attesa* da più di 2 minuti, e dice se il server del negozio ha confermato di averlo ricevuto. Il **totale** è quello dell'ordine (spedizione compresa); la cassa può calcolarne uno diverso.",
+      "P4": "Gli ordini dei provider già ricevuti dal punto vendita vengono **rimossi dopo circa 3 giorni**; gli ordini delle API pubbliche non seguono questa regola."
     },
     "TABLE_RESERVATIONS": {
       "TITLE": "Prenotazioni tavoli",
-      "P1": "Qui vedi le **prenotazioni dei tavoli** presenti nel cloud: giorno e ora, coperti, stato, tavoli e cliente. La pagina è di **sola lettura**.",
-      "P2": "Senza date la pagina apre su **oggi**; scegli un periodo con **Dal giorno** e **Al giorno**. Puoi filtrare anche per azienda, punto vendita e stato. Sopra la tabella vedi il **numero** di prenotazioni e i **coperti** del periodo filtrato.",
-      "P3": "Aprendo una prenotazione vedi tavoli, cliente, note, preferenze e riferimento. Se la prenotazione è legata a un contatto e puoi leggere i contatti, trovi il collegamento alla sua scheda.",
+      "P1": "Qui vedi le **prenotazioni dei tavoli** presenti nel cloud, anche quelle arrivate dalle **API pubbliche**: giorno e ora, coperti, stato, tavoli e cliente. La pagina è di **sola lettura**.",
+      "P2": "Senza date la pagina apre su **oggi**; scegli un periodo con **Dal giorno** e **Al giorno**. Puoi filtrare anche per azienda, punto vendita, stato e canale (**API pubbliche**). Sopra la tabella vedi il **numero** di prenotazioni e i **coperti** del periodo filtrato.",
+      "P3": "Aprendo una prenotazione vedi tavoli, cliente, note, preferenze e riferimento. Per una prenotazione delle API pubbliche vedi anche se il server del negozio ha confermato di averla ricevuta e **chi l'ha annullata**. Se è legata a un contatto e puoi leggere i contatti, trovi il collegamento alla sua scheda.",
       "P4": "Lo **storico può essere parziale**: le prenotazioni più vecchie possono non essere più presenti. La pagina si vede solo con la funzione «Sale e tavoli» attiva."
     },
     "CALENDAR": {

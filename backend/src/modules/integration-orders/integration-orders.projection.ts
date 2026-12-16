@@ -16,7 +16,7 @@ export const PRODUCTS_SLICE: Document = Object.freeze(sliceOf('products', ORDER_
 /** The payments of an order, at most {@link ORDER_MAX_PAYMENTS}. */
 export const PAYMENTS_SLICE: Document = Object.freeze(sliceOf('payments', ORDER_MAX_PAYMENTS));
 
-/** What the rows of the list read of an order, and nothing else: the place, the provider, the references, the dates, the name of the customer, the flags and what the total needs of the lines (never the request as the provider sent it, the contact data of the customer or the payments). */
+/** What the rows of the list read of an order, and nothing else: the place, the provider, the references, the dates, the name of the customer, the flags, the origin and the moment the store took the order in charge (an order of the public API has no `received` flag), for an order of the public API its kind, state, total and the number of its last event, and what the total needs of the lines (never the request as the provider sent it, the contact data of the customer or the payments). */
 export const ROW_PROJECTION: Readonly<Record<string, 1 | Document>> = Object.freeze({
   products: PRODUCTS_SLICE,
   placeId: 1,
@@ -30,11 +30,17 @@ export const ROW_PROJECTION: Readonly<Record<string, 1 | Document>> = Object.fre
   discountValue: 1,
   received: 1,
   canceled: 1,
+  'floodCloud.origin': 1,
+  'floodCloud.receivedAt': 1,
+  'floodCloud.type': 1,
+  'floodCloud.status': 1,
+  'floodCloud.eventSeq': 1,
+  'floodCloud.totalCents': 1,
 });
 
 /**
  * What the detail of an order reads besides the rows: the references, the delivery, the note, the contact data of the customer, the ids of the lines (to look their names up in the catalog), the payments (amount, type, channel and date) and what this backend wrote about the
- * order (`floodCloud`: the id the store chose, when it took the order in charge, how it ended and why). Never `requestRaw`, the request as the provider sent it, nor the key of the store.
+ * order (`floodCloud`: the id the store chose, when it took the order in charge, how it ended and why) and, for an order of the public API, who canceled it, the estimate, the price warning, the seats, the shipping and the structured address. Never `requestRaw`, the request as the provider sent it, nor the key that made the order, its events or its version.
  */
 export const DETAIL_PROJECTION: Readonly<Record<string, 1 | Document>> = Object.freeze({
   payments: PAYMENTS_SLICE,
@@ -52,7 +58,19 @@ export const DETAIL_PROJECTION: Readonly<Record<string, 1 | Document>> = Object.
   'customer.address': 1,
   'customer.fidelity.code': 1,
   'floodCloud.storeOrderId': 1,
-  'floodCloud.receivedAt': 1,
   'floodCloud.outcome': 1,
   'floodCloud.reason': 1,
+  'floodCloud.canceledBy': 1,
+  'floodCloud.eta': 1,
+  'floodCloud.priceMismatch': 1,
+  'floodCloud.seats': 1,
+  'floodCloud.shippingCents': 1,
+  'floodCloud.address.street': 1,
+  'floodCloud.address.postcode': 1,
+  'floodCloud.address.city': 1,
+  'floodCloud.address.province': 1,
+  'floodCloud.address.country': 1,
+  'floodCloud.address.notes': 1,
+  'floodCloud.address.latitude': 1,
+  'floodCloud.address.longitude': 1,
 });

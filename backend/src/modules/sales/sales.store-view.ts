@@ -1,6 +1,7 @@
 import { ObjectId } from 'mongodb';
 import type { Document } from 'mongodb';
 import { dateOf } from '../groups/catalogs/kit.ts';
+import type { SaleInvoiceView } from './sales.invoice.ts';
 import { amountOf, cardCodeOf, listOf, numberOrNull, recordOf, textOrNull, versionOf } from './sales.document.ts';
 
 /** A line of a sale as the point of sale that made it sees it: the position the refunds use, and what the till needs to print a refund. */
@@ -57,6 +58,8 @@ export interface StoreSaleView {
   readonly fiscalReceiptInfo: StoreFiscalInfo | null;
   readonly refunds: readonly StoreSaleRefund[];
   readonly checks: { readonly status: 'ok' | 'differences' | null; readonly anomalies: number };
+  /** The invoice document of the sale (the one the credit note of a refund refers to), the same object the creation answers with; `null` when the sale has no invoice document. */
+  readonly invoice: SaleInvoiceView | null;
   /** The version of the sale: the `ETag` of the response and the value of `If-Match` of the next write. */
   readonly version: string;
 }
@@ -79,9 +82,10 @@ function nameOf(raw: unknown): Readonly<Record<string, string>> | null {
  * The view of a sale for the point of sale that made it, from the stored document (the legacy shape, read tolerantly: a field that is missing or of the wrong type is `null` or `0`).
  *
  * @param sale The stored sale.
+ * @param invoice The view of the invoice document of the sale, read by the caller (`null` when the sale has none).
  * @returns The view, with its version.
  */
-export function storeSaleView(sale: Document): StoreSaleView {
+export function storeSaleView(sale: Document, invoice: SaleInvoiceView | null): StoreSaleView {
   const lines = listOf(sale['products']);
   const returned = lines.map(() => 0);
   const refunds = listOf(sale['refund']);
@@ -146,6 +150,7 @@ export function storeSaleView(sale: Document): StoreSaleView {
       };
     }),
     checks: { status: status === 'ok' || status === 'differences' ? status : null, anomalies: listOf(cloud['anomalies']).length },
+    invoice,
     version: versionOf(sale),
   };
 }

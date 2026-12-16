@@ -382,6 +382,7 @@ export function createProductsService(deps: ProductsServiceDeps): ProductsServic
         query.updatedSince === undefined ? { trash: { $ne: true } } : { updateDate: { $gte: new Date(query.updatedSince) } },
         ...(query.activeOnly === true ? [{ trash: { $ne: true } }, { status: true }] : []),
         ...(query.ecommerce === true ? [{ 'availability.ecommerce': true }] : []),
+        ...(query.onlineOrders === true ? [{ 'integrations.floodOrders': true }, { 'selectableBundleProducts.0': { $exists: false } }, { 'selectableVariantsBundleProducts.0': { $exists: false } }] : []),
         ...(query.stockOnly === true ? [{ 'availability.warehouse': true }] : []),
       ];
       const { items, page } = await repository.listFull(principal, access, { $and: conditions }, params, PRODUCT_CHANGES_LIST, PRODUCT_COST_FIELDS);

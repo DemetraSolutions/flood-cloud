@@ -16,6 +16,9 @@ import { CANCEL_MANY_BODY_LIMIT, MANUAL_MOVEMENT_BODY_LIMIT, WAREHOUSE_ADJUSTMEN
  * The correction (`POST .../warehouse/adjustments`), the transfer (`.../transfers`) and the production (`.../productions`) are one operation each, in one transaction, with `Idempotency-Key` required and `warehouse:write`: they write more than one movement with a common operation id, and
  * cancelling one of the movements cancels them all.
  *
+ * Every write that creates movements (the manual movement, the correction, the transfer and the production) moves stock, so its `Idempotency-Key` is pinned (`inProgressNeverExpires`): when the first request stalled or its answer was lost, a retry with the same key never writes the movements again, not even after
+ * the five minutes of an ordinary in-progress key; it answers `409` with `Idempotency-Key`/`pending` for up to 24 hours. The cancellations need no key: the state of the movement (`canceled`/`already`) and `If-Match` refuse a second one.
+ *
  * @param controller Handlers.
  * @param idempotency The record of the idempotency keys.
  * @param rules Rate limit rules: every write (movement, cancellation, correction, transfer, production) counts against `warehouseWritePerUser`.
@@ -28,13 +31,13 @@ export function createWarehouseRoutes(controller: WarehouseController, idempoten
   const auth = (permission: 'warehouse:read' | 'warehouse:write') => ({ kind: 'user' as const, permission, group: true as const, feature: 'warehouse' as const });
   return [
     defineRoute({ method: 'GET', path: all, auth: auth('warehouse:read'), rateLimit: [rules.computedSortPerUser], middleware: [validateQuery(movementsQuery)], handler: controller.list }),
-    defineRoute({ method: 'POST', path: all, auth: auth('warehouse:write'), rateLimit: write, bodyLimit: MANUAL_MOVEMENT_BODY_LIMIT, middleware: [validateBody(manualMovementBody)], handler: idempotent(idempotency, controller.create) }),
+    defineRoute({ method: 'POST', path: all, auth: auth('warehouse:write'), rateLimit: write, bodyLimit: MANUAL_MOVEMENT_BODY_LIMIT, middleware: [validateBody(manualMovementBody)], handler: idempotent(idempotency, controller.create, { inProgressNeverExpires: true }) }),
     // Before the routes of one movement: `cancellation` is not a movement id. Each id goes through the same rules as the cancellation of one movement; the answer says what became of each.
     defineRoute({ method: 'POST', path: `${all}/cancellation`, auth: auth('warehouse:write'), rateLimit: write, bodyLimit: CANCEL_MANY_BODY_LIMIT, middleware: [validateBody(cancelManyBody)], handler: controller.cancelMany }),
     defineRoute({ method: 'GET', path: one, auth: auth('warehouse:read'), middleware: [validateParams(movementParams)], handler: controller.get }),
     defineRoute({ method: 'POST', path: `${one}/cancellation`, auth: auth('warehouse:write'), rateLimit: write, middleware: [validateParams(movementParams), requireContentIfMatch], handler: controller.cancel }),
-    defineRoute({ method: 'POST', path: `/groups/:groupId/${WAREHOUSE_ADJUSTMENTS_SEGMENT}`, auth: auth('warehouse:write'), rateLimit: write, bodyLimit: MANUAL_MOVEMENT_BODY_LIMIT, middleware: [validateBody(adjustmentBody)], handler: idempotent(idempotency, controller.adjust) }),
-    defineRoute({ method: 'POST', path: `/groups/:groupId/${WAREHOUSE_TRANSFERS_SEGMENT}`, auth: auth('warehouse:write'), rateLimit: write, bodyLimit: MANUAL_MOVEMENT_BODY_LIMIT, middleware: [validateBody(transferBody)], handler: idempotent(idempotency, controller.transfer) }),
-    defineRoute({ method: 'POST', path: `/groups/:groupId/${WAREHOUSE_PRODUCTIONS_SEGMENT}`, auth: auth('warehouse:write'), rateLimit: write, bodyLimit: MANUAL_MOVEMENT_BODY_LIMIT, middleware: [validateBody(productionBody)], handler: idempotent(idempotency, controller.produce) }),
+    defineRoute({ method: 'POST', path: `/groups/:groupId/${WAREHOUSE_ADJUSTMENTS_SEGMENT}`, auth: auth('warehouse:write'), rateLimit: write, bodyLimit: MANUAL_MOVEMENT_BODY_LIMIT, middleware: [validateBody(adjustmentBody)], handler: idempotent(idempotency, controller.adjust, { inProgressNeverExpires: true }) }),
+    defineRoute({ method: 'POST', path: `/groups/:groupId/${WAREHOUSE_TRANSFERS_SEGMENT}`, auth: auth('warehouse:write'), rateLimit: write, bodyLimit: MANUAL_MOVEMENT_BODY_LIMIT, middleware: [validateBody(transferBody)], handler: idempotent(idempotency, controller.transfer, { inProgressNeverExpires: true }) }),
+    defineRoute({ method: 'POST', path: `/groups/:groupId/${WAREHOUSE_PRODUCTIONS_SEGMENT}`, auth: auth('warehouse:write'), rateLimit: write, bodyLimit: MANUAL_MOVEMENT_BODY_LIMIT, middleware: [validateBody(productionBody)], handler: idempotent(idempotency, controller.produce, { inProgressNeverExpires: true }) }),
   ];
 }

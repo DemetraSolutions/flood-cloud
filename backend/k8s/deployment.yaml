@@ -10,7 +10,10 @@ metadata:
 spec:
   # One replica while the project is not in service yet (user decision of 2026-11-24): a pod
   # restart or a node drain gives a short downtime. The rolling update below still starts the new
-  # pod before stopping the old one. Raise it before going live.
+  # pod before stopping the old one. Raise it to at least 2 at go-live (step OP7): the event
+  # streams of the stores are spread over the pods, a signal written through one pod reaches the
+  # streams held by the others through the change stream, and a pod that stops hands its streams
+  # to the rest. poddisruptionbudget.yaml keeps one pod up during voluntary evictions.
   replicas: 1
   strategy:
     type: RollingUpdate
@@ -35,9 +38,21 @@ spec:
       # The GKE metadata server identifies the pod by it: the API token is not needed in the pod.
       serviceAccountName: flood-cloud-backend
       automountServiceAccountToken: false
-      # On SIGTERM the app waits SHUTDOWN_DRAIN_MS (default 5 s) for readiness to fail, then gives
-      # in-flight requests up to 25 s before the forced exit: 35 s covers both.
+      # On SIGTERM the app closes every event stream of the stores at once (`shutdown`, with a
+      # random retryAfterMs of 0.5-5 s, so the clients do not come back together), then waits
+      # SHUTDOWN_DRAIN_MS (default 5 s) for readiness to fail, then gives in-flight requests up to
+      # 25 s before the forced exit: 35 s covers the drain, the streams (already closed at the
+      # first signal, so they never wait for the grace period) and the exit.
       terminationGracePeriodSeconds: 35
+      # When the replicas are raised they go on different nodes when there is room (a node lost
+      # takes only part of the streams), and still start when there is not.
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: flood-cloud-backend
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000

@@ -5,7 +5,7 @@ import type { ClientSession } from 'mongodb';
 import type { Databases } from '../../src/db/databases.ts';
 import { accessFor } from '../helpers/group-access.ts';
 import { principalOf } from '../helpers/principal.ts';
-import { inGroupTransaction, sessionDatabases } from '../../src/db/session-databases.ts';
+import { inGroupSingleAttempt, inGroupTransaction, sessionDatabases } from '../../src/db/session-databases.ts';
 
 type Call = { operation: string; args: unknown[] };
 
@@ -211,6 +211,50 @@ describe('inGroupTransaction', () => {
     assert.deepEqual(seen.options, { readConcern: { level: 'snapshot' }, writeConcern: { w: 'majority' } });
     assert.deepEqual(seen.groupArgs, [groupId, 'cluster1']);
     assert.equal(seen.commits, 1);
+  });
+
+  it('runs one attempt: starts the transaction with the commit bound, commits once, never uses withTransaction', async () => {
+    const calls: string[] = [];
+    const seen: { started: unknown } = { started: undefined };
+    const session = {
+      startTransaction: (options: unknown) => { seen.started = options; calls.push('start'); },
+      commitTransaction: async () => { calls.push('commit'); },
+      abortTransaction: async () => { calls.push('abort'); },
+    } as unknown as ClientSession;
+    const databases = { group: () => ({ client: { withSession: (callback: (given: unknown) => Promise<unknown>) => callback(session) } }) } as unknown as Databases;
+    const access = (await accessFor(sa, groupId))!;
+    assert.equal(await inGroupSingleAttempt(sa, access, databases, async (given) => (calls.push(given === session ? 'work' : 'other'), 'done'), 1_500, () => assert.fail('no abort')), 'done');
+    assert.deepEqual(seen.started, { readConcern: { level: 'snapshot' }, writeConcern: { w: 'majority' }, maxCommitTimeMS: 1_500 });
+    assert.deepEqual(calls, ['start', 'work', 'commit']);
+  });
+
+  it('aborts when the work fails and rethrows its error, reports a failed abort, and does not abort after a failed commit', async () => {
+    const calls: string[] = [];
+    let abortFails = false;
+    let commitFails = false;
+    const session = {
+      startTransaction: () => undefined,
+      commitTransaction: async () => { calls.push('commit'); if (commitFails) { throw new Error('unknown commit result'); } },
+      abortTransaction: async () => { calls.push('abort'); if (abortFails) { throw new Error('abort failed'); } },
+    } as unknown as ClientSession;
+    const databases = { group: () => ({ client: { withSession: (callback: (given: unknown) => Promise<unknown>) => callback(session) } }) } as unknown as Databases;
+    const access = (await accessFor(sa, groupId))!;
+    const boom = new Error('work failed');
+    const reported: unknown[] = [];
+    const run = (work: () => Promise<unknown>) => inGroupSingleAttempt(sa, access, databases, work, 500, (error) => reported.push(error));
+    await assert.rejects(run(async () => { throw boom; }), (error: unknown) => error === boom);
+    assert.deepEqual(calls, ['abort']);
+    assert.equal(reported.length, 0);
+    abortFails = true;
+    calls.length = 0;
+    await assert.rejects(run(async () => { throw boom; }), (error: unknown) => error === boom);
+    assert.equal(reported.length, 1);
+    assert.match((reported[0] as Error).message, /abort failed/);
+    abortFails = false;
+    commitFails = true;
+    calls.length = 0;
+    await assert.rejects(run(async () => 1), /unknown commit result/);
+    assert.deepEqual(calls, ['commit'], 'an uncertain commit is neither retried nor aborted');
   });
 
   it('propagates what the work throws, without committing', async () => {

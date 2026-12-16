@@ -1,4 +1,5 @@
 import type { Document, Filter, ObjectId } from 'mongodb';
+import { indexedText } from '../../db/indexed-text.ts';
 import type { Databases } from '../../db/databases.ts';
 import { LIST_MAX_TIME_MS } from '../../shared/http/list.ts';
 import { bounded } from '../../shared/security/scope/bounded.ts';
@@ -64,7 +65,7 @@ function assertOwned(kind: PosRecordKind, document: Document): void {
 export function createStorePosRecordsRepository(databases: Databases): StorePosRecordsRepository {
   const collection = (caller: ScopeHolder, access: GroupAccess, kind: PosRecordKind) => groupDatabaseFor(caller, access, databases).collection(POS_RECORD_SPECS[kind].collection);
   return {
-    findByKey: (caller, access, kind, key, projection) => bounded(() => collection(caller, access, kind).findOne({ 'floodCloud.key': key }, { projection: { ...projection }, maxTimeMS: LIST_MAX_TIME_MS })),
+    findByKey: (caller, access, kind, key, projection) => bounded(() => collection(caller, access, kind).findOne({ 'floodCloud.key': indexedText(key) }, { projection: { ...projection }, maxTimeMS: LIST_MAX_TIME_MS })),
 
     insert: async (caller, access, kind, document) => {
       assertOwned(kind, document);

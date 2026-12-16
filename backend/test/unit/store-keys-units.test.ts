@@ -62,6 +62,7 @@ describe('the authentication of a store key, with its collaborators scripted', (
   function build(scripted: { key?: StoreKey | null; assessment?: StoreAssessment; revokeResult?: StoreKey | null; touch?: () => Promise<void> }) {
     const touched: unknown[] = [];
     const revoked: unknown[] = [];
+    const invalidated: unknown[] = [];
     const lookups: string[] = [];
     const activity = memoryActivityLog();
     const logs = memoryLogger();
@@ -82,12 +83,13 @@ describe('the authentication of a store key, with its collaborators scripted', (
       } as unknown as StoreKeysRepository,
       state: { assess: async () => scripted.assessment ?? { kind: 'ok', companyId: COMPANY, group: GROUP_INFO } } as unknown as StoreStateReader,
       activityLog: activity,
+      channels: { invalidate: async (placeId) => void invalidated.push(placeId) },
       rateLimiter: memoryRateLimiter(),
       logger: logs.logger,
       apiRule: { bucket: 'api:store', limit: 600, key: () => null },
       now: () => NOW,
     };
-    return { deps, handler: createAuthenticateStore(deps), touched, revoked, lookups, activity, logs };
+    return { deps, handler: createAuthenticateStore(deps), touched, revoked, invalidated, lookups, activity, logs };
   }
   const run = async (handler: ReturnType<typeof build>['handler'], req: Request, res: Response): Promise<unknown> => {
     let result: unknown = 'not called';
@@ -170,11 +172,13 @@ describe('the authentication of a store key, with its collaborators scripted', (
     assert.ok((await run(first.handler, req, res)) instanceof AppError);
     assert.deepEqual(first.revoked, [[keyOf().id, { at: new Date(NOW), by: { kind: 'system' }, reason: 'placeDeleted' }]]);
     assert.deepEqual(first.activity.entries.map((entry) => [entry.action, entry.actor, entry.metadata]), [['store.keyRevoked', { kind: 'system' }, { reason: 'placeDeleted', keyHint: 'AbC1' }]]);
+    assert.deepEqual(first.invalidated, [PLACE], 'the streams of the place end with the key');
     const raced = build({ assessment: gone, revokeResult: null });
     const again = exchangeOf(`Bearer ${secret}`);
     const outcome = await run(raced.handler, again.req, again.res);
     assert.ok(outcome instanceof AppError && outcome.code === 'UNAUTHENTICATED');
     assert.deepEqual(raced.activity.entries, []);
+    assert.deepEqual(raced.invalidated, [], 'a revocation another request already made is not invalidated twice');
   });
 
   it('answers 429 over the limit of the key before anything else is read, recording the first excess only (without an address too)', async () => {
@@ -298,9 +302,12 @@ describe('the representation of the key of a place', () => {
       key: keyOf({ installation: { userAgent: 'UA', appVersion: '1', platform: 'p' }, lastSeenIp: '203.0.113.7' }),
       pendingActivation: { createdAt: new Date(NOW), expiresAt: new Date(NOW + 1000), createdBy: { userId: fixtureId('user', 3), role: 'D' } },
       lastRevoked: { revokedAt: new Date(NOW), reason: 'replaced' },
+      channel: { online: true, accepting: false, lastSeenAt: new Date(NOW) },
     });
     assert.deepEqual(Object.keys(view.key!).sort(), ['activatedAt', 'activatedBy', 'hint', 'id', 'installation', 'lastSeenAt', 'lastSeenIp']);
-    assert.deepEqual(Object.keys(view).sort(), ['key', 'lastRevoked', 'pendingActivation', 'status']);
+    assert.deepEqual(Object.keys(view).sort(), ['channel', 'key', 'lastRevoked', 'pendingActivation', 'status']);
+    assert.deepEqual(view.channel, { online: true, accepting: false, lastSeenAt: new Date(NOW).toISOString() });
+    assert.equal(toStoreKeyStatus({ status: 'none', key: null, pendingActivation: null, lastRevoked: null, channel: { online: false, accepting: false, lastSeenAt: null } }).channel.lastSeenAt, null);
     assert.ok(!JSON.stringify(view).includes('activationIp'));
   });
 });
@@ -317,6 +324,8 @@ describe('the service of the store keys with a client that has no address', () =
       repository,
       state: { assess: async () => state } as unknown as StoreStateReader,
       activityLog: activity,
+      channels: { invalidate: async () => undefined },
+      events: { presences: async () => [] },
       rateLimiter: memoryRateLimiter(),
       transaction: async (work) => work({} as never),
       failureRule: { bucket: 'auth-fail:ip', limit: 300 },

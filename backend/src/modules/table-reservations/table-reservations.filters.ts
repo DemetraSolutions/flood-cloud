@@ -2,6 +2,7 @@ import type { ObjectId } from 'mongodb';
 import type { Document, Filter } from 'mongodb';
 import type { ListConfig } from '../../shared/http/list.ts';
 import type { Scope } from '../../shared/security/scope/scope.ts';
+import { PUBLIC_ORIGIN } from '../public-orders/public-orders.origin.ts';
 import { either } from '../sales/sales.filters.ts';
 import type { TableReservationsFilters } from './table-reservations.schemas.ts';
 
@@ -61,6 +62,9 @@ export function tableReservationsFilter(scope: Scope, filters: TableReservations
   }
   if (filters.status !== undefined) {
     conditions.push({ status: filters.status === 'rejected' ? { $in: ['rejected', 'refused'] } : filters.status });
+  }
+  if (filters.origin === 'public') {
+    conditions.push(PUBLIC_ORIGIN);
   }
   if (filters.from !== undefined || filters.to !== undefined) {
     conditions.push({ dateFrom: { ...(filters.from === undefined ? {} : { $gte: filters.from }), ...(filters.to === undefined ? {} : { $lte: filters.to }) } });

@@ -31,6 +31,8 @@ export const requireDocumentsWrite: RequestHandler = (_req, res, next) => {
  * `.xml` or `.xml.p7m` file, with the limits and the refusals of the preview of the passive invoices and the rate limit of the preview of the documents; it writes nothing and needs `warehouse:write`), the proposal of what to reorder (`warehouse:read`) and the supplier order made of the lines chosen (`warehouse:read` and
  * `documents:write`, `Idempotency-Key` required). A company administrator reads and writes what is in his companies, a place administrator what is in his points of sale; the server decides it, never the request. Not open to a store key (the default) and not on `/public/v1`.
  *
+ * The supplier order is pinned (`inProgressNeverExpires`): a retry of a request that stalled never creates a second order to the supplier, and answers `409` with `Idempotency-Key`/`pending` for up to 24 hours.
+ *
  * @param controller Handlers.
  * @param idempotency The record of the idempotency keys.
  * @param rules Rate limit rules: the preview of a load has the rule of the preview of the documents (`documentsPreviewPerUser`), the supplier order that of the writes of the warehouse (`warehouseWritePerUser`).
@@ -44,6 +46,6 @@ export function createWarehouseSupplyRoutes(controller: WarehouseSupplyControlle
   return [
     defineRoute({ method: 'POST', path: `/groups/:groupId/${WAREHOUSE_LOAD_PREVIEWS_SEGMENT}`, auth: auth('warehouse:write'), rateLimit: [rules.documentsPreviewPerUser], multipart: previewUpload, handler: controller.loadPreview }),
     defineRoute({ method: 'GET', path: proposals, auth: auth('warehouse:read'), middleware: [validateQuery(reorderQuery)], handler: controller.reorderProposals }),
-    defineRoute({ method: 'POST', path: `${proposals}/orders`, auth: auth('warehouse:read'), rateLimit: [rules.warehouseWritePerUser], bodyLimit: REORDER_ORDER_BODY_LIMIT, middleware: [requireDocumentsWrite, validateBody(reorderOrderBody)], handler: idempotent(idempotency, controller.createOrder) }),
+    defineRoute({ method: 'POST', path: `${proposals}/orders`, auth: auth('warehouse:read'), rateLimit: [rules.warehouseWritePerUser], bodyLimit: REORDER_ORDER_BODY_LIMIT, middleware: [requireDocumentsWrite, validateBody(reorderOrderBody)], handler: idempotent(idempotency, controller.createOrder, { inProgressNeverExpires: true }) }),
   ];
 }

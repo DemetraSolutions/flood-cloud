@@ -89,7 +89,7 @@ describe('store key panel in the dealer settings', () => {
     backend()
       .expectOne(`${PLACE_URL}/store-key`)
       .flush({
-        data: { status: 'none', key: null, pendingActivation: null, lastRevoked: null },
+        data: { status: 'none', key: null, pendingActivation: null, lastRevoked: null, channel: { online: false, accepting: false, lastSeenAt: null } },
       });
     await view.view();
     expect(view.root.querySelector('fc-place-store-key')).not.toBeNull();

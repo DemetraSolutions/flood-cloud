@@ -19,6 +19,48 @@ export const STATUS_TONES: Readonly<Record<OrderStatus, BadgeTone>> = {
   canceled: 'neutral',
 };
 
+/** The states of an order of the public API, as that API tells them to the integrator. */
+export const PUBLIC_ORDER_STATUSES = [
+  'pending',
+  'accepted',
+  'preparing',
+  'ready',
+  'outForDelivery',
+  'completed',
+  'rejected',
+  'canceled',
+] as const;
+
+/** A state of an order of the public API. */
+export type PublicOrderStatus = (typeof PUBLIC_ORDER_STATUSES)[number];
+
+/** Tone of the badge of each public state: the label always carries the meaning. */
+export const PUBLIC_STATUS_TONES: Readonly<Record<PublicOrderStatus, BadgeTone>> = {
+  pending: 'info',
+  accepted: 'info',
+  preparing: 'info',
+  ready: 'success',
+  outForDelivery: 'info',
+  completed: 'success',
+  rejected: 'danger',
+  canceled: 'neutral',
+};
+
+/** The kinds of an order of the public API. */
+export const PUBLIC_ORDER_TYPES = ['delivery', 'pickup', 'table'] as const;
+
+/** A kind of order of the public API. */
+export type PublicOrderType = (typeof PUBLIC_ORDER_TYPES)[number];
+
+/** Where an order comes from, when the server tells it: only the public API (`origin=public`). */
+export const ORDER_ORIGINS = ['public'] as const;
+
+/** An origin of an order. */
+export type OrderOrigin = (typeof ORDER_ORIGINS)[number];
+
+/** Who canceled an order or a reservation of the public API. */
+export type CanceledBy = 'integrator' | 'store';
+
 /** Orders the list accepts: by insertion date, newest first (default) or oldest first. */
 export const ORDER_SORTS = ['-date', 'date'] as const;
 
@@ -54,6 +96,14 @@ export interface IntegrationOrderRow {
   readonly itemsCount: number;
   /** Total declared by the order itself, `null` when the order does not allow computing one. */
   readonly total: number | null;
+  /** `public` for an order of the public API, `null` for one of a provider. */
+  readonly origin: OrderOrigin | null;
+  readonly publicType: PublicOrderType | null;
+  readonly publicStatus: PublicOrderStatus | null;
+  /** Whether the point of sale confirmed the event of the order; `null` unless public. */
+  readonly delivered: boolean | null;
+  /** Whether the point of sale is late in taking the order over (always `false` unless public). */
+  readonly overdue: boolean;
 }
 
 /** The kind of a variant of a line: `p` plus, `m` minus, `i` info. */
@@ -98,6 +148,18 @@ export interface IntegrationOrderCustomer {
 /** How the point of sale handled the order (`PUT …/receipt`). */
 export type ReceiptOutcome = 'applied' | 'discarded' | 'error';
 
+/** The delivery address of an order of the public API (each part may be missing). */
+export interface PublicOrderAddress {
+  readonly street: string | null;
+  readonly postcode: string | null;
+  readonly city: string | null;
+  readonly province: string | null;
+  readonly country: string | null;
+  readonly notes: string | null;
+  readonly latitude: number | null;
+  readonly longitude: number | null;
+}
+
 /** The detail of an order (`GET …/integration-orders/{orderId}`). */
 export interface IntegrationOrderDetail extends IntegrationOrderRow {
   readonly storeOrderId: string | null;
@@ -119,6 +181,15 @@ export interface IntegrationOrderDetail extends IntegrationOrderRow {
   readonly outcome: string | null;
   readonly reason: string | null;
   readonly updatedAt: string | null;
+  readonly canceledBy: CanceledBy | null;
+  /** Estimated time of the order (ISO 8601). */
+  readonly eta: string | null;
+  /** Whether a price sent by the integrator differs from the price list of the point of sale. */
+  readonly priceMismatch: boolean;
+  readonly seats: number | null;
+  /** Shipping in euros, already included in the total. */
+  readonly shipping: number | null;
+  readonly publicAddress: PublicOrderAddress | null;
 }
 
 /**
@@ -146,6 +217,51 @@ export function isOrderType(value: unknown): value is OrderType {
  */
 export function isOrderSort(value: unknown): value is OrderSort {
   return (ORDER_SORTS as readonly unknown[]).includes(value);
+}
+
+/**
+ * Whether a value is a state of an order of the public API.
+ *
+ * @param value Value of the URL.
+ */
+export function isPublicOrderStatus(value: unknown): value is PublicOrderStatus {
+  return (PUBLIC_ORDER_STATUSES as readonly unknown[]).includes(value);
+}
+
+/**
+ * Whether a value is an origin of an order.
+ *
+ * @param value Value of the URL.
+ */
+export function isOrderOrigin(value: unknown): value is OrderOrigin {
+  return (ORDER_ORIGINS as readonly unknown[]).includes(value);
+}
+
+/**
+ * Dictionary key of the label of a public state.
+ *
+ * @param status The state.
+ */
+export function publicStatusKey(status: PublicOrderStatus): string {
+  return `INTEGRATION_ORDERS.PUBLIC_STATUS.${status}`;
+}
+
+/**
+ * Dictionary key of the label of a public kind of order.
+ *
+ * @param type The kind.
+ */
+export function publicTypeKey(type: PublicOrderType): string {
+  return `INTEGRATION_ORDERS.PUBLIC_TYPE.${type}`;
+}
+
+/**
+ * Dictionary key of the label of who canceled an order or a reservation.
+ *
+ * @param by Who canceled it.
+ */
+export function canceledByKey(by: CanceledBy): string {
+  return `INTEGRATION_ORDERS.CANCELED_BY.${by}`;
 }
 
 /**

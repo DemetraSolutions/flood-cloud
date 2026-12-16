@@ -340,14 +340,15 @@ describe('the view of a sale for the store', () => {
       products: [{ _id: 'bad', qt: 'x', name: { it: 'A', en: 5 }, price: { taxData: {} } }, { _id: id(), price: 5, name: 'x' }],
       refund: [{ canceled: false, returnedGoods: [{ index: 0, _id: id(), returnedQt: 1 }, { index: 5, returnedQt: 1 }, { returnedQt: 2 }], returnedGoodsValue: 5, fiscalReceiptInfo: { reportNumber: 1 }, date: 'x' }, 7],
       adjustmentType: 3,
-    });
+    }, null);
     assert.deepEqual([view.id, view.timestampId, view.receiptType, view.nonFiscal, view.fiscalState, view.operatorId, view.customer, view.fidelityCardCode, view.checks, view.totals.discount.adjustment], [_id.toHexString(), null, null, true, null, null, { contactId: 'a'.repeat(24) }, 'C', { status: null, anomalies: 0 }, null]);
     assert.deepEqual([view.products[0]!.productId, view.products[0]!.name, view.products[0]!.quantity, view.products[0]!.taxId, view.products[0]!.returned, view.products[1]!.name, view.products[1]!.unitPrice], [null, { it: 'A' }, 0, null, 1, null, { net: 0, gross: 0 }]);
     assert.deepEqual(view.refunds.map((refund) => [refund.fiscalReceiptInfo, refund.value, refund.date, refund.products.length]), [[{ date: null, report: 1, number: null, amount: null }, { taxable: 0, tax: 0, total: 0 }, null, 3]]);
-    const empty = storeSaleView({ _id });
+    const empty = storeSaleView({ _id }, null);
+    assert.equal(empty.invoice, null);
     assert.deepEqual([empty.nonFiscal, empty.products, empty.refunds, empty.fiscalReceiptInfo, empty.date], [false, [], [], null, null]);
-    assert.deepEqual(storeSaleView({ _id, receiptType: 'invoice', fiscalState: 'canceled', floodCloud: { serverCheck: { status: 'ok' }, anomalies: [{}, {}] } }).checks, { status: 'ok', anomalies: 2 });
-    assert.equal(storeSaleView({ _id, receiptType: 'charge', fiscalState: 'refunded', floodCloud: { serverCheck: { status: 'differences' } } }).checks.status, 'differences');
+    assert.deepEqual(storeSaleView({ _id, receiptType: 'invoice', fiscalState: 'canceled', floodCloud: { serverCheck: { status: 'ok' }, anomalies: [{}, {}] } }, null).checks, { status: 'ok', anomalies: 2 });
+    assert.equal(storeSaleView({ _id, receiptType: 'charge', fiscalState: 'refunded', floodCloud: { serverCheck: { status: 'differences' } } }, null).checks.status, 'differences');
   });
 });
 

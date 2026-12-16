@@ -19,7 +19,7 @@ import {
   readErrorMessage,
   statusLabel,
 } from './table-reservation-format';
-import { statusTone, TableReservationDetail } from './table-reservation.types';
+import { canceledByKey, statusTone, TableReservationDetail } from './table-reservation.types';
 import { TableReservationsApi } from './table-reservations-api';
 
 /** A table of the reservation as the page shows it. */
@@ -42,6 +42,9 @@ interface ReservationView {
   readonly provider: string;
   readonly tables: readonly TableView[];
   readonly received: string;
+  readonly origin: string | null;
+  readonly delivered: string | null;
+  readonly canceledBy: string | null;
   readonly created: string;
   readonly updated: string;
 }
@@ -121,6 +124,20 @@ export class TableReservationDetailPage {
       received: this.i18n.t(
         reservation.received ? 'TABLE_RESERVATIONS.DETAIL.YES' : 'TABLE_RESERVATIONS.DETAIL.NO',
       ),
+      origin:
+        reservation.origin === null
+          ? null
+          : this.i18n.t(`TABLE_RESERVATIONS.ORIGIN.${reservation.origin}`),
+      delivered:
+        reservation.delivered === null
+          ? null
+          : this.i18n.t(
+              reservation.delivered
+                ? 'TABLE_RESERVATIONS.DELIVERED.YES'
+                : 'TABLE_RESERVATIONS.DELIVERED.NO',
+            ),
+      canceledBy:
+        reservation.canceledBy === null ? null : this.i18n.t(canceledByKey(reservation.canceledBy)),
       created: formatDateTime(this.i18n, reservation.createdAt, null).text,
       updated: formatDateTime(this.i18n, reservation.updatedAt, null).text,
     };

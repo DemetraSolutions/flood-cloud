@@ -99,6 +99,24 @@
         <dt>{{ 'TABLE_RESERVATIONS.DETAIL.RECEIVED' | t }}</dt>
         <dd>{{ v.received }}</dd>
       </div>
+      @if (v.origin !== null) {
+        <div>
+          <dt>{{ 'TABLE_RESERVATIONS.DETAIL.ORIGIN' | t }}</dt>
+          <dd>{{ v.origin }}</dd>
+        </div>
+      }
+      @if (v.delivered !== null) {
+        <div>
+          <dt>{{ 'TABLE_RESERVATIONS.DETAIL.DELIVERED' | t }}</dt>
+          <dd>{{ v.delivered }}</dd>
+        </div>
+      }
+      @if (v.canceledBy !== null) {
+        <div>
+          <dt>{{ 'TABLE_RESERVATIONS.DETAIL.CANCELED_BY' | t }}</dt>
+          <dd>{{ v.canceledBy }}</dd>
+        </div>
+      }
       <div>
         <dt>{{ 'TABLE_RESERVATIONS.DETAIL.CREATED_AT' | t }}</dt>
         <dd>{{ v.created }}</dd>

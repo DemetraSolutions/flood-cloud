@@ -686,13 +686,13 @@ export function createSalesWriteService(deps: SalesWriteDeps): SalesWriteService
     };
   };
 
-  /** Reads a sale of the point of sale, checks the version the caller read and adopts it when the legacy wrote it. */
-  const load = async (tx: Tx, ctx: SalesWriteContext, id: ObjectId, expected: string | null): Promise<Document> => {
+  /** Reads a sale of the point of sale and checks the version the caller read, unless `isReplay` says the request repeats a write already made (it writes nothing, so it is answered with the first outcome whatever version the caller holds). */
+  const load = async (tx: Tx, ctx: SalesWriteContext, id: ObjectId, expected: string | null, isReplay: (sale: Document) => boolean = () => false): Promise<Document> => {
     const sale = await tx.repo.findOfPlace(ctx.caller, ctx.access, ctx.placeId, id);
     if (sale === null) {
       throw saleNotFound();
     }
-    if (expected !== null && expected !== versionOf(sale)) {
+    if (expected !== null && !isReplay(sale) && expected !== versionOf(sale)) {
       throw new AppError('PRECONDITION_FAILED');
     }
     return sale;
@@ -760,10 +760,21 @@ export function createSalesWriteService(deps: SalesWriteDeps): SalesWriteService
     return (was?.advanced?.balance ?? 0) !== (now?.advanced?.balance ?? 0);
   };
 
+  /**
+   * The view of a stored sale for the till, with its invoice document read now (only the fields of the view): `null` for a sale that is not an invoice, or whose document is missing. Read after the transaction that wrote the sale, so it shows what was committed.
+   */
+  const viewOf = async (ctx: SalesWriteContext, sale: Document): Promise<StoreSaleView> => {
+    if (sale['receiptType'] !== 'invoice') {
+      return storeSaleView(sale, null);
+    }
+    const document = await invoicesOver(databases).findViewOfSale(ctx.caller, ctx.access, sale);
+    return storeSaleView(sale, document === null ? null : invoiceViewOf(document, numberOrNull(recordOf(recordOf(sale['floodCloud'])['invoice'])['year'])));
+  };
+
   const anomalyCount = (sale: Document): number => listOf(recordOf(sale['floodCloud'])['anomalies']).length;
 
   const createdOf = (sale: Document, fidelity: SaleFidelity | null, invoice: SaleInvoiceView | null): SaleCreated => {
-    const view = storeSaleView(sale);
+    const view = storeSaleView(sale, invoice);
     return {
       id: view.id,
       timestampId: String(sale['timestampId']),
@@ -956,7 +967,7 @@ export function createSalesWriteService(deps: SalesWriteDeps): SalesWriteService
         await record(ctx, 'sale.amended', outcome.sale, outcome.userId, { fields: outcome.fields.join(','), anomalies: anomalyCount(outcome.sale) });
         await alertCredit(ctx, outcome.sale, outcome.userId, outcome.alert);
       }
-      return storeSaleView(outcome.sale);
+      return viewOf(ctx, outcome.sale);
     },
 
     reviseInvoice: async (ctx, id, revision) => {
@@ -1008,7 +1019,7 @@ export function createSalesWriteService(deps: SalesWriteDeps): SalesWriteService
         return { sale: saved, userId: objectIdOrNull(sale['userId']), fields: Object.keys(set).filter((key) => key !== 'updateDate' && !same(sale[key], set[key])) };
       });
       await record(ctx, 'sale.amended', outcome.sale, outcome.userId, { fields: outcome.fields.join(','), anomalies: anomalyCount(outcome.sale) });
-      return storeSaleView(outcome.sale);
+      return viewOf(ctx, outcome.sale);
     },
 
     refund: async (ctx, id, body, expected) => {
@@ -1016,8 +1027,9 @@ export function createSalesWriteService(deps: SalesWriteDeps): SalesWriteService
       await prepare(ctx);
       const outcome = await run(ctx, async (tx) => {
         const at = nowDate();
-        const found = await load(tx, ctx, id, expected);
-        const done = listOf(found['refund']).find((entry) => entry['timestampId'] === body.timestampId);
+        const refundOf = (sale: Document): Document | undefined => listOf(sale['refund']).find((entry) => entry['timestampId'] === body.timestampId);
+        const found = await load(tx, ctx, id, expected, (sale) => refundOf(sale) !== undefined);
+        const done = refundOf(found);
         if (done !== undefined) {
           return { created: false as const, sale: found, userId: null, entry: done };
         }
@@ -1051,7 +1063,7 @@ export function createSalesWriteService(deps: SalesWriteDeps): SalesWriteService
       if (outcome.created) {
         await record(ctx, 'sale.refunded', outcome.sale, outcome.userId, { refundTimestampId: body.timestampId, total: (outcome.entry['returnedGoodsValue'] as Document)['priceTaxed'] as number, anomalies: anomalyCount(outcome.sale) });
       }
-      const view = storeSaleView(outcome.sale);
+      const view = await viewOf(ctx, outcome.sale);
       return { created: outcome.created, sale: view, refund: view.refunds.find((entry) => entry.timestampId === body.timestampId)! };
     },
 
@@ -1060,7 +1072,7 @@ export function createSalesWriteService(deps: SalesWriteDeps): SalesWriteService
       await prepare(ctx);
       const outcome = await run(ctx, async (tx) => {
         const at = nowDate();
-        const found = await load(tx, ctx, id, expected);
+        const found = await load(tx, ctx, id, expected, (sale) => sale['fiscalState'] === 'canceled');
         if (found['fiscalState'] === 'canceled') {
           return { created: false as const, sale: found, userId: null };
         }
@@ -1084,7 +1096,7 @@ export function createSalesWriteService(deps: SalesWriteDeps): SalesWriteService
       if (outcome.created) {
         await record(ctx, 'sale.canceled', outcome.sale, outcome.userId, { total: amountOf(outcome.sale['finalTotalCheckout']), anomalies: anomalyCount(outcome.sale) });
       }
-      return { created: outcome.created, sale: storeSaleView(outcome.sale) };
+      return { created: outcome.created, sale: await viewOf(ctx, outcome.sale) };
     },
 
     remove: async (ctx, id, expected) => {
@@ -1121,7 +1133,7 @@ export function createSalesWriteService(deps: SalesWriteDeps): SalesWriteService
       if (sale === null) {
         throw saleNotFound();
       }
-      return storeSaleView(sale);
+      return viewOf(ctx, sale);
     },
 
     search: async (ctx, query) => {
@@ -1132,7 +1144,7 @@ export function createSalesWriteService(deps: SalesWriteDeps): SalesWriteService
           : query.contactId !== undefined
             ? { 'customer._id': query.contactId }
             : { ...(query.receiptNumber === undefined ? {} : { 'fiscalReceiptInfo.number': query.receiptNumber }), ...(query.reportNumber === undefined ? {} : { 'fiscalReceiptInfo.reportNumber': query.reportNumber }), ...(query.serialNumber === undefined ? {} : { 'device.settings.serialNumber': query.serialNumber }) };
-      return (await repository.search(ctx.caller, ctx.access, ctx.placeId, filter, query.limit ?? 10)).map(storeSaleView);
+      return Promise.all((await repository.search(ctx.caller, ctx.access, ctx.placeId, filter, query.limit ?? 10)).map((sale) => viewOf(ctx, sale)));
     },
   };
 }

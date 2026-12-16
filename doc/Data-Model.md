@@ -211,6 +211,9 @@ Realizzata (passo 7C, D-24), collection `new` del common (nuova, non condivisa c
 ## storeKeys — chiavi di negozio
 Realizzata (passo 7C, D-24), collection `new` del common. Un documento per chiave di un punto vendita, **al più una attiva per punto vendita**: `_id` (il `keyId` esposto), `groupId`, `placeId` (fissi per tutta la vita della chiave; **nessun `companyId`**: un punto vendita può cambiare azienda, quindi si rilegge dal punto vendita a ogni richiesta), `keyHash` (SHA-256 esadecimale di `fc_sk_…`: mai la chiave), `keyHint` (i primi 4 caratteri del corpo, per riconoscerla), `status` (`active` | `revoked`), `activatedAt`, `activatedBy` (`{ userId, role }` di chi ha generato il codice), `installation` (`{ userAgent, appVersion, platform }` dichiarati dall'app allo scambio, ripuliti e troncati a 200 caratteri, `null` se mancanti), `activationIp`, `lastSeenAt` (al più una volta al minuto), `lastSeenIp`, `lastSeenUserAgent` (IP in chiaro come per le sessioni), `revokedAt`, `revokedBy` (`{ kind: 'user', userId, role }` | `{ kind: 'system' }` | `null`), `revokeReason` (`revoked`, `replaced`, `placeTrashed`, `placeDeleted` | `null`) e, **solo sulle revocate**, `purgeAt` (`revokedAt` + 365 giorni). Indici: `keyHash_1` **univoco**; `placeId_1_active` **univoco parziale** (`partialFilterExpression: { status: 'active' }`: la regola "una sola chiave attiva" la garantisce il database); `groupId_1_placeId_1_activatedAt_-1` (storico del punto vendita); `purgeAt_1` **TTL** (le attive non hanno `purgeAt` e non scadono mai). Il documento del punto vendita non contiene nulla della chiave e la duplicazione di un punto vendita non la copia.
 
+## storeChannels — segnale e posizione degli eventi dei punti vendita
+Realizzata (passo OP1, D-39), collection `new` del common. Un documento per punto vendita: `_id` (il `placeId`), `groupId`, `lastSeq` (ultimo `seq` annunciato dopo il commit: è un **segnale**, il valore autoritativo è `store_event_counters` nel database del gruppo), `ackedSeq` e `ackedAt` (ultimo `seq` che il negozio ha confermato di aver salvato; cresce soltanto, salvo il riallineamento dopo il ripristino di un backup), `seenAt` (ultima lettura degli eventi da parte del negozio, arrotondata a 30 s: è la prova che è in linea, lo stream non la scrive), `generation` (cresce a ogni apertura dello stream e a ogni revoca della chiave: vale solo la connessione con la generazione corrente) e `connection` (`{ id, instanceId, openedAt }` o `null`; dopo un crash resta vecchia, quindi è solo informativa). Osservata da ogni processo con **un** change stream su `lastSeq` e `generation` (passo OP2). Nessun dato personale. Nessun indice oltre `_id`. Scrittura solo da `backend/src/modules/store-events/`.
+
 ## apiKeys — chiavi delle API pubbliche
 Realizzata (passo 9A), collection `new` del common. Un documento per chiave, **più chiavi per gruppo**, ognuna con i propri permessi, restrizioni e limiti: `_id` (il `id` esposto), `groupId`, `name` (1–100 caratteri), `prefix` (i primi 12 caratteri della chiave, `fc_pk_` e sei più, per riconoscerla), `hash` (SHA-256 esadecimale di `fc_pk_…`: **mai la chiave**), `permissions` (`places:read`, `companies:read`, `catalog:read`, `catalog:write`: il catalogo pubblico, almeno uno, senza ripetizioni; `catalog:write` dal 2026-11-24, nessuna modifica di struttura), `restrictions` (`{ companyIds, placeIds }`, ciascuno un elenco di al più 100 id o `null`), `rateLimitPerMinute` (1–6000), `dailyQuota` (1–10 000 000), `expiresAt` (data o `null`), `status` (`active` | `revoked`), `revokedAt`, `revokedBy` (`{ userId, role }` | `null`), `createdAt`, `createdBy` (`{ userId, role: 'PSA' | 'D' }`), `lastUsedAt` (al più una volta al minuto). Una chiave revocata resta per lo storico: non c'è cancellazione. Indici: `hash_1` **univoco** (la ricerca di ogni richiesta), `groupId_1_createdAt_-1` (elenco e conteggio delle attive).
 
@@ -593,6 +596,8 @@ Sola lettura (`legacy-read`), solo con un accesso verificato al gruppo e sul clu
 | `rooms` (passo TV2) | **`legacy-write`** (`ROOMS_OWNED_FIELDS`, sezione `rooms`): i conti aperti dei tavoli del POS, letti da elenco, riepilogo e dettaglio dello stato dei tavoli (`tableStates:read`, con il perimetro del ruolo) e cancellati **per punto vendita** (`tableStates:clear`); distinta da `places.rooms[]`; dal passo TV3 scritta anche dal server di punto vendita (`PUT`/`DELETE` con la chiave di negozio) con il conto ridotto e `floodCloud`, due indici creati a runtime e all'onboarding (eccezione approvata, sezione `rooms`) | backoffice: `_id` (solo `ObjectId`), `companyId`, `placeId` (`ObjectId` **e** testo), `table.*`, `finalTotalCheckout`, `savedTimestamp`, `products[]`, `customer` (solo il nome); mai `device`, `payments` né `floodCloud`. Server di punto vendita: il conto ridotto (le chiavi di `CHECKOUT_KEYS`), `companyId`, `placeId`, `floodCloud` |
 | `integration_orders` (passo OI) | **`legacy-write`** (`INTEGRATION_ORDERS_OWNED_FIELDS`, sezione `integration_orders`): gli ordini delle integrazioni (consegna, asporto, ordinazione al tavolo), letti dal backoffice (`integrationOrders:read`, con il perimetro del ruolo) e letti, scritti e cancellati dal server di punto vendita per il proprio punto vendita; `requestRaw` mai letto; più `products` (solo i nomi) e le copie dei punti vendita per il dettaglio | `placeId`, `provider`, `reference`, `tableId`, `customer`, `products`, `payments`, `received`, `canceled`, `insertDate`, `floodCloud` |
 | `table_reservation` (passi PT e PT2) | **`legacy-write`** (`TABLE_RESERVATION_OWNED_FIELDS`, sezione `table_reservation`; era `legacy-read` per il passo K1, che la cita ancora per `customerId` nell'eliminazione di un contatto): le prenotazioni dei tavoli, lette da elenco, riepilogo e dettaglio (`tableReservations:read`, con il perimetro del ruolo) e, con la chiave di negozio, scritte, rilette e cancellate **per `timestampId`** dal server di punto vendita (passo PT2); **tre indici creati a runtime** e all'onboarding (eccezione, come per `rooms`) | backoffice: `_id` (solo `ObjectId`), `placeId` (`ObjectId` **e** testo), `dateFrom`, `duration`, `seats`, `status`, `provider`, `tables[]`, `contact.{name,surname,aggregatedName,telephone,email}`, `customerId`, `notes`, `preferences[]`, `reference`, `received`, `insertDate`, `updateDate`; in più `places.rooms[]` (copie del gruppo) per i nomi |
+| `store_events` (passo OP1) | **nuova** (`ownership: 'new'`): il registro degli eventi per il server di punto vendita: `placeId`, `seq` (contiguo per punto vendita), `type` (`order.created`, `order.canceled`, `tableReservation.created`, `tableReservation.updated`, `tableReservation.canceled`), `resourceKind` (`order`, `tableReservation`), `resourceId`, `occurredAt`. **Nessun dato personale.** Indici creati a runtime (prima della prima scrittura) e all'onboarding: `{ placeId, seq }` **univoco**, `occurredAt` **TTL** di 14 giorni |
+| `store_event_counters` (passo OP1) | **nuova** (`ownership: 'new'`): `{ _id: placeId, lastSeq }`, incrementato **nella stessa transazione** che inserisce l'evento e scrive la risorsa: per questo non nascono né buchi né doppioni. Nessun indice oltre `_id` |
 | `products` (passo K1) | il controllo dei riferimenti di un contatto: `suppliers[].id`, `lastAveragePrice.lastSupplierId` (anche prodotti cestinati) e i listini fornitore citati `suppliers[].companyLists[].id` (solo non cestinati); i servizi di un contatto (`type: service`) | `_id`, `type`, `trash`, `suppliers.id`, `suppliers.companyLists.id`, `lastAveragePrice.lastSupplierId` |
 
 ## sales — vendite del punto vendita (database del gruppo, passi V1 e VS4a)
@@ -749,6 +754,26 @@ Collection del **legacy**, `legacy-write` (`INTEGRATION_ORDERS_OWNED_FIELDS`). S
 
 Le scritture che creano procedono **solo** se la guardia (una volta per gruppo e per processo, dopo 10 minuti si ritenta un guasto) ha creato gli indici e **verificato con `listIndexes`** che l'indice univoco esista con nome, chiave, `unique` e filtro parziale giusti; altrimenti `503` e nessun ordine salvato. Gli stessi indici si creano all'onboarding del gruppo.
 
+**Ordini delle API pubbliche (passo OP3).** Stessa collection e stessa forma del legacy (`provider: 'flood'`, importi decimali, `variants[].qt` = quantità della riga × quantità del modificatore), più questi campi di `floodCloud`:
+
+| Campo | Contenuto |
+|---|---|
+| `origin` | `'public'`: distingue questi ordini da tutti gli altri |
+| `apiKeyId`, `publicKey` | chiave API che lo ha creato; `<apiKeyId>\|<placeId>\|<reference>`, unico. Mai restituiti |
+| `type` | `delivery`, `pickup`, `table` |
+| `status`, `statusHistory` | stato; ultimi 20 passaggi `{ status, at, by ('integrator'\|'store'), reason? }` |
+| `version`, `eventSeq` | numero di scritture, da 1; ultimo evento dell'ordine in `store_events` |
+| `lines`, `shippingCents`, `discountCents`, `totalCents`, `currency` | l'ordine in centesimi, con note di riga e modificatori per unità |
+| `seats`, `address`, `eta`, `reason`, `canceledBy`, `priceMismatch` | coperti, indirizzo strutturato, stima del negozio, motivo, autore dell'annullo, prezzo diverso dal listino |
+| `receivedAt` | prima presa in carico del negozio |
+
+**`received: true` non si scrive mai su un ordine `origin: 'public'`**: il servizio legacy elimina i documenti con quel flag. Fa fede `receivedAt`.
+
+| Indice | Opzioni | Uso |
+|---|---|---|
+| `{ 'floodCloud.publicKey': 1 }` | **univoco e parziale** (`$type: 'string'`) | un solo ordine per chiave, punto vendita e `reference`; senza, la creazione risponde `503` |
+| `{ 'floodCloud.apiKeyId': 1, updateDate: 1, _id: 1 }` | parziale (`$type: 'objectId'`) | elenco dell'integratore |
+
 ## table_reservation — prenotazioni dei tavoli (database del gruppo, collection legacy condivisa, passi PT e PT2)
 Collection del **legacy**, `legacy-write` (`TABLE_RESERVATION_OWNED_FIELDS`). Le **prenotazioni dei tavoli** di un punto vendita: la fonte operativa è il server di punto vendita, il cloud ne tiene la copia. Le scrivono il POS (legacy `updateOne`/`deleteMany`, e dal passo PT2 il server di punto vendita con la chiave di negozio) e i provider di prenotazione (Flood online, Plateform, Cooperto) tramite il servizio integrazioni del legacy, **fuori dall'ambito di questo backend** (decisione dell'utente del 2026-12-09: né ricezione né modifica). Il nuovo backend **legge** (passo PT, backoffice) e **scrive** (passo PT2, negozio) solo i campi posseduti. Un documento per prenotazione, **senza `companyId`**: il perimetro del CA si ricava dai punti vendita delle sue aziende (copie `common.places`). Letture **tolleranti**: ogni campo può mancare o avere un tipo sbagliato (`null`, `0` o `[]`, mai un errore); gli importi non ci sono.
 
@@ -762,7 +787,7 @@ Collection del **legacy**, `legacy-write` (`TABLE_RESERVATION_OWNED_FIELDS`). Le
 | `seats` | intero | coperti; ordine e somma del riepilogo (un valore non numerico vale `0`) |
 | `status` | testo | uno degli 11 stati (`confirmed`, `unconfirmed`, `rejected`, `arrived`, `notArrived`, `deleted`, `ended`, `waitingCard`, `tableReady`, `onQueue`, `waitingList`); i provider possono scrivere anche `refused` (letto come `rejected` dal backoffice, grezzo dal negozio) |
 | `provider` | testo | l'origine: `manually` (POS), `flood`, `plateform`, `cooperto`, anche `google`, `pienissimo`; **etichetta di sola lettura**; il backend lo scrive solo alla creazione (`manually`) e non lo cambia mai |
-| `reference` | testo | id esterno del provider, **mai scritto** dal backend; sola lettura |
+| `reference` | testo | id esterno del provider; il backend lo scrive solo creando una prenotazione delle API pubbliche (OP4) |
 | `tables[]` | lista | `{ tableId, roomName?, tableName? }`: `tableId` è `places.rooms[].tables[].id` (per Plateform può non corrispondere); al più 50 letti; il backend scrive solo `tableId` |
 | `contact` | oggetto di forma libera | il backend possiede **solo** `name`, `surname`, `aggregatedName`, `telephone`, `email` (foglia per foglia); il resto dell'oggetto, scritto dal POS o da altri, **sopravvive** e non si legge mai |
 | `customerId` | `ObjectId` o `null` | contatto in anagrafica (usato anche dal passo K1 per rifiutare l'eliminazione di un contatto) |
@@ -787,6 +812,26 @@ Collection del **legacy**, `legacy-write` (`TABLE_RESERVATION_OWNED_FIELDS`). Le
 | `{ placeId: 1, timestampId: 1 }`, nome `placeId_1_timestampId_1` | non univoco (il legacy può avere più documenti con lo stesso `timestampId`) | ricerca e cancellazione per `timestampId` |
 
 L'indice univoco è **parziale** perché i documenti del legacy non hanno `floodCloud` e, scritti senza indice univoco, possono avere duplicati: un indice pieno farebbe fallire il legacy a metà. Prima di ogni scrittura la guardia **verifica con `listIndexes`** che l'indice con quel nome esista con chiave, `unique` e filtro parziale giusti: senza, il `PUT` risponde `503` e **non salva nulla** (un errore reale si riprova non prima di 10 minuti). Un indice già presente o in costruzione è un `info` nel log; ogni altro errore è un `error` con il gruppo e il tipo di errore, mai il testo del server.
+
+**Prenotazioni delle API pubbliche (passo OP4).** Stessa forma del legacy (`provider: 'flood'`, `duration` in millisecondi, `tables: []`, `customerId: null`, `preferences` come `{ name, active: true }`), `reference` dell'integratore (campo posseduto, scritto **solo** a questa creazione) e questi campi di `floodCloud`:
+
+| Campo | Contenuto |
+|---|---|
+| `origin` | `'public'` |
+| `apiKeyId`, `publicKey` | chiave API creatrice; `<apiKeyId>\|<placeId>\|<reference>`, unico. Mai restituiti |
+| `version` | da 1; cresce solo con le scritture dell'**integratore**: è ciò che il negozio rimanda |
+| `revision` | da 1; cresce a **ogni** scrittura: è la base dell'`ETag` |
+| `eventSeq` | ultimo evento della prenotazione in `store_events` |
+| `canceledBy` | `integrator` o `store`, solo se `status` è `deleted` |
+| `receivedAt` | primo salvataggio del negozio |
+| `key`, `storeKeyId`, `v` | come sopra, dal primo salvataggio del negozio |
+
+**`received: true` non si scrive mai su una prenotazione `origin: 'public'`**: il servizio legacy elimina dopo circa 3 giorni i documenti con quel flag, prenotazioni future comprese. Il negozio non la elimina mai: la porta a `deleted`.
+
+| Indice | Opzioni | Uso |
+|---|---|---|
+| `{ 'floodCloud.publicKey': 1 }` | **univoco e parziale** (`$type: 'string'`) | una sola prenotazione per chiave, punto vendita e `reference`; senza, la creazione risponde `503` |
+| `{ 'floodCloud.apiKeyId': 1, updateDate: 1, _id: 1 }` | parziale (`$type: 'objectId'`) | elenco dell'integratore |
 
 ## warehouse — movimenti di magazzino (database del gruppo, collection legacy condivisa, passo VS1)
 Collection `legacy-write` (`WAREHOUSE_OWNED_FIELDS`, che dal passo MG1 contiene anche `floodCloud`): il servizio `stock` (`modules/stock/`) **inserisce** documenti interi nella forma che legge il backoffice legacy e che il legacy può stornare; non modifica né cancella mai un movimento (lo storno è un nuovo movimento). L'unico campo di un movimento esistente che il nuovo backend scrive è `floodCloud` (annullamento di un movimento manuale, passo MG1). Anche i contatti la leggono (`supplierId`) per rifiutare l'eliminazione definitiva di un fornitore.

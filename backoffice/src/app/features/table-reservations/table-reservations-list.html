@@ -37,6 +37,13 @@
     [value]="statusValue()"
     (valueChange)="onFilter({ status: $event || null })"
   />
+  <fc-select
+    [label]="'TABLE_RESERVATIONS.FILTER.ORIGIN' | t"
+    [placeholder]="'TABLE_RESERVATIONS.FILTER.ALL_ORIGINS' | t"
+    [options]="originOptions()"
+    [value]="originValue()"
+    (valueChange)="onFilter({ origin: $event || null })"
+  />
   <fc-text-field
     type="date"
     [label]="'TABLE_RESERVATIONS.FILTER.FROM' | t"
@@ -103,8 +110,17 @@
           dateText(row)
         }}</a>
       </ng-template>
+      <ng-template fcCell="provider" let-row>
+        {{ providerText(row) }}
+        @if (row.origin === 'public') {
+          <fc-status-badge>{{ 'TABLE_RESERVATIONS.ORIGIN.public' | t }}</fc-status-badge>
+        }
+      </ng-template>
       <ng-template fcCell="status" let-row>
         <fc-status-badge [tone]="tone(row)">{{ statusText(row) }}</fc-status-badge>
+        @if (deliveredText(row); as text) {
+          <span class="delivered">{{ text }}</span>
+        }
       </ng-template>
     </fc-data-table>
 

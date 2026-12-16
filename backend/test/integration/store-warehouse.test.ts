@@ -6,8 +6,10 @@ import type { Document } from 'mongodb';
 import { memoryRateLimiter } from '../helpers/activity.ts';
 import { addUser } from '../helpers/backoffice.ts';
 import { legacyPermissions } from '../helpers/legacy-fixtures.ts';
+import { stallIdempotencyRecord } from '../helpers/idempotency.ts';
 import { openTestDatabases } from '../helpers/mongo.ts';
 import type { TestDatabases } from '../helpers/mongo.ts';
+import { IDEMPOTENCY_IN_PROGRESS_MS } from '../../src/shared/http/idempotency.ts';
 import { SALES_WAREHOUSE_RULES } from '../helpers/store-sales.ts';
 import { startStoreWorld } from '../helpers/store-keys.ts';
 import type { ActivatedKey, StoreWorld } from '../helpers/store-keys.ts';
@@ -529,4 +531,35 @@ describe('the refusals of the key, of the module and of the operator', () => {
     assert.equal((await get(`${PATH}/stock`)).status, 200, 'a read has no part in the budget of the writes');
     assert.equal((await post(`${PATH}/movements`, movementBody(), {}, clerk, otherStore.key)).status, 403, 'another key has a budget of its own: it is refused for its operator, not limited');
   });
+});
+
+describe('the pinned keys of the writes of the store', () => {
+  const cases: Array<[string, () => Promise<Document>, (before: number) => number]> = [
+    ['movements', async () => movementBody(), (before) => before + 4],
+    ['adjustments', async () => ({ storageId: hex(cashStorage), lines: [{ productId: hex(productA), countedQuantity: (await stockOf(productA)) - 1 }] }), (before) => before - 1],
+    ['transfers', async () => ({ from: { storageId: hex(cashStorage) }, to: { storageId: hex(backStorage) }, lines: [{ productId: hex(productA), quantity: 2 }] }), (before) => before - 2],
+  ];
+
+  for (const [name, payload, after] of cases) {
+    it(`never writes the ${name} again when a key that did not finish is repeated after five minutes, and still replays a finished one`, async () => {
+      const path = name === 'movements' ? `${PATH}/movements` : `${PATH}/${name}`;
+      const body = await payload();
+      const before = await stockOf(productA);
+      const key = randomUUID();
+      const first = await send('POST', path, body, { 'idempotency-key': key });
+      assert.equal(first.status, 201, JSON.stringify(first.body));
+      assert.equal(await stockOf(productA), after(before));
+      const written = await db().collection('warehouse').countDocuments();
+      const replay = await send('POST', path, body, { 'idempotency-key': key });
+      assert.deepEqual([replay.status, replay.body], [201, first.body]);
+      assert.equal(await db().collection('warehouse').countDocuments(), written);
+      // The answer was lost: the record is in progress. Past the five minutes of an ordinary key the write must still not run again.
+      assert.equal(await stallIdempotencyRecord(ctx.databases, key), true, 'the key is pinned');
+      world.office.clock.advance(IDEMPOTENCY_IN_PROGRESS_MS + 1000);
+      assert.deepEqual(failure(await send('POST', path, body, { 'idempotency-key': key })), [409, 'CONFLICT', [{ field: 'Idempotency-Key', issue: 'pending' }]]);
+      world.office.clock.advance(-(IDEMPOTENCY_IN_PROGRESS_MS + 1000)); // The sessions of the test must not expire.
+      assert.equal(await db().collection('warehouse').countDocuments(), written, 'no second movement');
+      assert.equal(await stockOf(productA), after(before), 'the stock moved once');
+    });
+  }
 });

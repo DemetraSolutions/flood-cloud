@@ -166,6 +166,16 @@ export interface IdempotencyOptions {
    * that crashed (or whose outcome is unknown) is never repeated by a retry with the same key: it answers `409` with `Idempotency-Key`/`pending` until the key expires. A request that fails with a `4xx` still frees the key.
    */
   readonly inProgressNeverExpires?: true;
+  /**
+   * For the routes whose response holds personal data (the orders of the public API): only a reference to what was created is kept in the common database, never the response, and a retry reads the resource again with the
+   * rights the caller has **now**. The status and the `Location` are replayed as they were.
+   */
+  readonly reread?: {
+    /** What is kept of the body of the response: an id, no personal data. */
+    readonly keep: (body: unknown) => unknown;
+    /** Answers a retry from what was kept; the status and the headers are already set. */
+    readonly replay: (kept: unknown, req: Request, res: Response) => Promise<void>;
+  };
 }
 
 /**
@@ -194,7 +204,12 @@ export function idempotent(store: IdempotencyStore, handler: RequestHandler, opt
       if (etag !== null) {
         res.setHeader('ETag', etag);
       }
-      res.status(status).json(body);
+      res.status(status);
+      if (options.reread !== undefined) {
+        await options.reread.replay(body, req, res);
+        return;
+      }
+      res.json(body);
       return;
     }
     if (begun.kind === 'mismatch') {
@@ -207,7 +222,7 @@ export function idempotent(store: IdempotencyStore, handler: RequestHandler, opt
     let captured: StoredResponse | null = null;
     const send = res.json.bind(res) as (body: unknown) => typeof res;
     res.json = (body: unknown) => {
-      captured = { status: res.statusCode, body, location: headerOf(res.getHeader('Location')), etag: headerOf(res.getHeader('ETag')) };
+      captured = { status: res.statusCode, body: options.reread === undefined || res.statusCode >= 300 ? body : options.reread.keep(body), location: headerOf(res.getHeader('Location')), etag: headerOf(res.getHeader('ETag')) };
       return send(body);
     };
     try {

@@ -2,6 +2,7 @@ import { ApiError } from '../../core/api/api-error';
 import { formatDate, formatNumber } from '../../core/i18n/format';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { failureMessage } from '../../shared/forms/form-errors';
+import { PublicOrderAddress } from './integration-order.types';
 
 /** Shown for a missing value. */
 export const DASH = '—';
@@ -68,4 +69,26 @@ export function readErrorMessage(i18n: I18nService, error: ApiError | null): str
   return error.code === 'SERVICE_UNAVAILABLE'
     ? i18n.t('INTEGRATION_ORDERS.TOO_SLOW')
     : failureMessage(i18n, error);
+}
+
+/**
+ * The delivery address of an order of the public API as one line ("street, postcode city (province),
+ * country"), skipping the parts that are missing.
+ *
+ * @param address The address, `null` when the order has none.
+ * @returns The text, `null` when there is nothing to show.
+ */
+export function addressText(address: PublicOrderAddress | null): string | null {
+  if (address === null) {
+    return null;
+  }
+  const place = [address.postcode, address.city]
+    .filter((part): part is string => part !== null && part !== '')
+    .join(' ');
+  const province =
+    address.province === null || address.province === '' ? '' : ` (${address.province})`;
+  const parts = [address.street, `${place}${province}`.trim(), address.country].filter(
+    (part): part is string => part !== null && part !== '',
+  );
+  return parts.length === 0 ? null : parts.join(', ');
 }

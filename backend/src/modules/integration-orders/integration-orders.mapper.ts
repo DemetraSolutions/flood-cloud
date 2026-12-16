@@ -5,6 +5,20 @@ import { declaredTotal, paidOf } from './integration-orders.total.ts';
 import { ORDER_MAX_PAYMENTS, ORDER_MAX_PRODUCTS, ORDER_MAX_VARIANTS, ORDER_NOTE_MAX, isTableOrder, isoValue, listValue, momentValue, numberValue, statusValue, textValue, variantTypeValue } from './integration-orders.values.ts';
 import type { VariantType } from './integration-orders.values.ts';
 import type { OrderStatus, OrderType } from './integration-orders.schemas.ts';
+import { isPublicOrder } from '../public-orders/public-orders.origin.ts';
+import { isOverdue } from '../public-orders/public-orders.mapper.ts';
+import { publicAddressOf, publicCloudOf } from '../public-orders/public-orders.read.ts';
+import type { PublicOrderAddressItem } from '../public-orders/public-orders.read.ts';
+import { PUBLIC_ORDER_STATUSES, PUBLIC_ORDER_TYPES } from '../public-orders/public-orders.states.ts';
+import type { PublicOrderStatus, PublicOrderType } from '../public-orders/public-orders.states.ts';
+
+/** What an order of the public API needs besides its own document to be shown: when it is, and the position of the events each point of sale confirmed. */
+export interface PublicReadContext {
+  /** The current instant, in epoch milliseconds. */
+  readonly nowMs: number;
+  /** The position of the events the server of each point of sale confirmed (`null` when it never did), by hexadecimal id of the place. */
+  readonly ackedSeqs: ReadonlyMap<string, number | null>;
+}
 
 /** The row of the list of the orders of the integrations: one order, with the name of its place and the total it declares. */
 export interface IntegrationOrderRow {
@@ -26,8 +40,18 @@ export interface IntegrationOrderRow {
   readonly prepaid: boolean;
   /** The product rows of the order, the variants not counted. */
   readonly itemsCount: number;
-  /** The total the order declares (see `declaredTotal`); `null` when a line that counts cannot be read. */
+  /** The total the order declares (see `declaredTotal`); `null` when a line that counts cannot be read. For an order of the public API it is the total it carries, shipping included. */
   readonly total: number | null;
+  /** `public` for an order that came from the public API, `null` for the others. */
+  readonly origin: 'public' | null;
+  /** The kind of an order of the public API; `null` for the others. */
+  readonly publicType: PublicOrderType | null;
+  /** The state of an order of the public API; `null` for the others. */
+  readonly publicStatus: PublicOrderStatus | null;
+  /** Whether the server of the point of sale confirmed the event of an order of the public API; `null` for the others. */
+  readonly delivered: boolean | null;
+  /** An order of the public API still `pending` after the time it should have been answered in; always `false` for the others. */
+  readonly overdue: boolean;
 }
 
 /** A variant of a line of an order. */
@@ -92,6 +116,18 @@ export interface IntegrationOrderDetail extends IntegrationOrderRow {
   readonly outcome: string | null;
   readonly reason: string | null;
   readonly updatedAt: string | null;
+  /** Who canceled an order of the public API; `null` for the others and for an order not canceled. */
+  readonly canceledBy: 'integrator' | 'store' | null;
+  /** The estimate the store gave for an order of the public API, in ISO 8601. */
+  readonly eta: string | null;
+  /** The integrator sent prices that differ from the price list of the place (order of the public API). */
+  readonly priceMismatch: boolean;
+  /** The seats of an order of the public API. */
+  readonly seats: number | null;
+  /** The shipping of an order of the public API, in euros. */
+  readonly shipping: number | null;
+  /** The structured address of an order of the public API. */
+  readonly publicAddress: PublicOrderAddressItem | null;
 }
 
 /** The ids of the places of some orders, as `ObjectId`s and without repeats. */
@@ -117,10 +153,16 @@ export function productIdsOf(document: Document): ObjectId[] {
  *
  * @param document The order, read with the projection of the rows.
  * @param places The names of the places of the page, by hexadecimal id of the place.
+ * @param context The clock and the confirmed positions of the points of sale, for the orders of the public API.
  */
-export function integrationOrderRow(document: Document, places: ReadonlyMap<string, string>): IntegrationOrderRow {
+export function integrationOrderRow(document: Document, places: ReadonlyMap<string, string>, context: PublicReadContext): IntegrationOrderRow {
   const placeId = idOf(document['placeId']);
-  const { itemsCount, total } = declaredTotal(document['products'], document['discountValue']);
+  const declared = declaredTotal(document['products'], document['discountValue']);
+  const isPublic = isPublicOrder(document);
+  const cloud = publicCloudOf(document);
+  const ackedSeq = placeId === null ? null : (context.ackedSeqs.get(placeId) ?? null);
+  const inserted = document['insertDate'] instanceof Date ? document['insertDate'].getTime() : null;
+  const delivery = document['deliveryDate'] instanceof Date ? document['deliveryDate'].getTime() : null;
   return {
     id: (document['_id'] as ObjectId).toHexString(),
     placeId,
@@ -134,8 +176,13 @@ export function integrationOrderRow(document: Document, places: ReadonlyMap<stri
     deliveryDate: isoValue(document['deliveryDate']),
     customerName: textValue(objectOf(document['customer'])?.['name'], 200),
     prepaid: document['prepaid'] === true,
-    itemsCount,
-    total,
+    itemsCount: declared.itemsCount,
+    total: isPublic && cloud.totalCents !== null ? cloud.totalCents / 100 : declared.total,
+    origin: isPublic ? 'public' : null,
+    publicType: isPublic ? (PUBLIC_ORDER_TYPES.find((type) => type === cloud.type) ?? null) : null,
+    publicStatus: isPublic ? (PUBLIC_ORDER_STATUSES.find((status) => status === cloud.status) ?? null) : null,
+    delivered: isPublic ? cloud.eventSeq !== null && ackedSeq !== null && cloud.eventSeq <= ackedSeq : null,
+    overdue: isPublic && isOverdue(cloud.status, inserted, delivery, context.nowMs),
   };
 }
 
@@ -161,9 +208,12 @@ function customerOf(raw: unknown): IntegrationOrderCustomer | null {
  * @param places The names of the place of the order, by hexadecimal id.
  * @param names The `name` of the products of the lines in the catalog of the group (a language by language object), by hexadecimal id.
  * @param language The language the names are shown in; the first one the product has when it has none in it.
+ * @param context The clock and the confirmed positions of the points of sale, for the orders of the public API.
  */
-export function integrationOrderDetail(document: Document, places: ReadonlyMap<string, string>, names: ReadonlyMap<string, unknown>, language: string | null): IntegrationOrderDetail {
+export function integrationOrderDetail(document: Document, places: ReadonlyMap<string, string>, names: ReadonlyMap<string, unknown>, language: string | null, context: PublicReadContext): IntegrationOrderDetail {
   const cloud = objectOf(document['floodCloud']);
+  const isPublic = isPublicOrder(document);
+  const publicCloud = publicCloudOf(document);
   const nameOf = (id: string | null): string | null => (id === null ? null : localizedOf(names.get(id), language));
   const lines = listValue(document['products'], ORDER_MAX_PRODUCTS).map((entry): IntegrationOrderLine => {
     const row = objectOf(entry);
@@ -182,7 +232,7 @@ export function integrationOrderDetail(document: Document, places: ReadonlyMap<s
   });
   const { gross } = declaredTotal(document['products'], document['discountValue']);
   return {
-    ...integrationOrderRow(document, places),
+    ...integrationOrderRow(document, places, context),
     storeOrderId: textValue(cloud?.['storeOrderId'], 64),
     deliveryProviderReference: textValue(document['deliveryProviderReference'], 200),
     deliveryType: textValue(document['deliveryType'], 40),
@@ -203,5 +253,11 @@ export function integrationOrderDetail(document: Document, places: ReadonlyMap<s
     outcome: textValue(cloud?.['outcome'], 20),
     reason: textValue(cloud?.['reason'], 200),
     updatedAt: isoValue(document['updateDate']),
+    canceledBy: isPublic && (publicCloud.canceledBy === 'integrator' || publicCloud.canceledBy === 'store') ? publicCloud.canceledBy : null,
+    eta: isPublic ? publicCloud.eta : null,
+    priceMismatch: isPublic && publicCloud.priceMismatch,
+    seats: isPublic ? publicCloud.seats : null,
+    shipping: isPublic && publicCloud.shippingCents !== null ? publicCloud.shippingCents / 100 : null,
+    publicAddress: isPublic ? publicAddressOf(cloud?.['address']) : null,
   };
 }

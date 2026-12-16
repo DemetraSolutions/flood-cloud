@@ -49,6 +49,20 @@
     (valueChange)="onFilter({ status: $event || null })"
   />
   <fc-select
+    [label]="'INTEGRATION_ORDERS.FILTER.ORIGIN' | t"
+    [placeholder]="'INTEGRATION_ORDERS.FILTER.ALL_ORIGINS' | t"
+    [options]="originOptions()"
+    [value]="originValue()"
+    (valueChange)="onFilter({ origin: $event || null })"
+  />
+  <fc-select
+    [label]="'INTEGRATION_ORDERS.FILTER.PUBLIC_STATUS' | t"
+    [placeholder]="'INTEGRATION_ORDERS.FILTER.ALL_PUBLIC_STATUSES' | t"
+    [options]="publicStatusOptions()"
+    [value]="publicStatusValue()"
+    (valueChange)="onFilter({ publicStatus: $event || null })"
+  />
+  <fc-select
     [label]="'INTEGRATION_ORDERS.FILTER.TYPE' | t"
     [placeholder]="'INTEGRATION_ORDERS.FILTER.ALL_TYPES' | t"
     [options]="typeOptions()"
@@ -93,8 +107,20 @@
     <ng-template fcCell="insertedAt" let-row>
       <a [routerLink]="detailRoute(row)" [attr.aria-label]="openLabel(row)">{{ dateText(row) }}</a>
     </ng-template>
+    <ng-template fcCell="provider" let-row>
+      {{ providerLabel(row) }}
+      @if (row.origin === 'public') {
+        <fc-status-badge>{{ 'INTEGRATION_ORDERS.ORIGIN.public' | t }}</fc-status-badge>
+      }
+    </ng-template>
     <ng-template fcCell="status" let-row>
       <fc-status-badge [tone]="tone(row)">{{ statusLabel(row) }}</fc-status-badge>
+      @if (row.overdue) {
+        <fc-status-badge tone="danger">{{ 'INTEGRATION_ORDERS.OVERDUE' | t }}</fc-status-badge>
+      }
+      @if (deliveredText(row); as text) {
+        <span class="delivered">{{ text }}</span>
+      }
     </ng-template>
   </fc-data-table>
 

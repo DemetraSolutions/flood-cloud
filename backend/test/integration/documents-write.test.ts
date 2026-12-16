@@ -5,9 +5,11 @@ import { ObjectId } from 'mongodb';
 import type { Document } from 'mongodb';
 import { addUser } from '../helpers/backoffice.ts';
 import { fixtureId, legacyPermissions } from '../helpers/legacy-fixtures.ts';
+import { stallIdempotencyRecord } from '../helpers/idempotency.ts';
 import { openTestDatabases } from '../helpers/mongo.ts';
 import type { TestDatabases } from '../helpers/mongo.ts';
 import { SALES_WAREHOUSE_RULES } from '../helpers/store-sales.ts';
+import { IDEMPOTENCY_IN_PROGRESS_MS } from '../../src/shared/http/idempotency.ts';
 import { startStoreWorld } from '../helpers/store-keys.ts';
 import type { StoreWorld } from '../helpers/store-keys.ts';
 
@@ -818,5 +820,28 @@ describe('the dates of the prices', () => {
     assert.equal(preview.body.data.lines[0].netPrice, 3);
     const outside = await call(g().sa, 'POST', `${base()}/preview`, deliveryBody({ date: '2026-12-31T23:30:00.000Z', lines: [{ productId: hex(productA), qt: 1 }] }));
     assert.equal(outside.body.data.lines[0].netPrice, 10);
+  });
+});
+
+describe('the pinned key of the creation of a document', () => {
+  it('never makes a second document, number or movement when a key that did not finish is repeated after five minutes, and still replays a finished one', async () => {
+    await db().collection('documents').deleteMany({});
+    const body = deliveryBody({ type: 'order', contactId: hex(supplier), useLoadMeasureUnit: true, storageId: hex(secondStorage), warehouseRuleId: 'l2' });
+    const key = randomUUID();
+    const first = await create(g().sa, body, key);
+    assert.equal(first.status, 201, JSON.stringify(first.body));
+    const documents = () => db().collection('documents').countDocuments();
+    const movements = () => db().collection('warehouse').countDocuments();
+    const [made, moved] = [await documents(), await movements()];
+    assert.equal(made, 1);
+    const replay = await create(g().sa, body, key);
+    assert.deepEqual([replay.status, replay.body], [201, first.body]);
+    assert.deepEqual([await documents(), await movements()], [made, moved]);
+    // The answer was lost: the record is in progress. Past the five minutes of an ordinary key the write must still not run again.
+    assert.equal(await stallIdempotencyRecord(ctx.databases, key), true, 'the key is pinned');
+    world.office.clock.advance(IDEMPOTENCY_IN_PROGRESS_MS + 1000);
+    assert.deepEqual(failure(await create(g().sa, body, key)), conflict('Idempotency-Key', 'pending'));
+    world.office.clock.advance(-(IDEMPOTENCY_IN_PROGRESS_MS + 1000)); // The sessions of the test must not expire.
+    assert.deepEqual([await documents(), await movements()], [made, moved], 'one document, one number, one movement');
   });
 });

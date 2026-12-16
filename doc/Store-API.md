@@ -3,6 +3,7 @@
 Documento per chi sviluppa il **server di punto vendita**: descrive solo le chiamate che il server di negozio può fare al cloud con la propria **chiave di negozio**. Si aggiorna a ogni passo che apre una nuova chiamata al negozio (registro in fondo).
 
 - **Stato:** attivazione, contesto, configurazione completa di gruppo, azienda e punto vendita, paesi e province, utenti del punto vendita, catalogo del punto vendita (lettura di prodotti, categorie, reparti, marche e gruppi di attributi; scrittura di prodotti, categorie e marche), contatti, gruppi di contatti e carte fedeltà avanzate (§4.10: lettura e scrittura, senza eliminazioni), vendite (§4.11: creazione idempotente, rettifica, resi, annullo, eliminazione dei preventivi e letture del proprio punto vendita), stato dei tavoli (§4.12: salvataggio, ripristino e cancellazione del conto aperto di un tavolo), ordini delle integrazioni (§4.16: lettura, creazione o sostituzione, presa in carico ed eliminazione degli ordini del proprio punto vendita).
+- **Libreria Dart:** chi scrive il server di negozio in Dart può usare il pacchetto `flood_store_sdk` (cartella `store-sdk/` del repository, dipendenza git al tag `store-sdk-vX.Y.Z`). Gestisce attivazione, contesto, configurazione di gruppo, azienda e punto vendita, paesi e utenti con le letture condizionate dei §4.3–4.8, catalogo con letture e scritture (§4.9), contatti, gruppi di contatti e carte fedeltà (§4.10), vendite (§4.11), stato dei tavoli con la coda ordinata e il ripristino completo (§4.12), note di credito (§4.13), chiusure, turni di cassa e turni di lavoro (§4.14), magazzino in sola lettura (§4.15: giacenze e movimenti; le scritture manuali non sono nella libreria), eventi in tempo reale con le regole del §4.18, ordini (§4.16) e prenotazioni (§4.17); le altre aree arriveranno nei prossimi rilasci. Questo documento resta il contratto: la libreria lo segue, e si può sempre chiamare il cloud direttamente.
 - **Non è qui:** le API del backoffice (`doc/API.md`) e le API pubbliche per gli integratori (`doc/Public-API.md`).
 
 ## 1. Convenzioni
@@ -416,9 +417,9 @@ Si possono **creare, modificare, duplicare, cestinare e ripristinare i prodotti*
 |---|---|---|---|
 | `POST /v1/store-context/catalog/products` | `X-Operator-Id`, `Idempotency-Key` | il prodotto (stesso corpo della creazione del backoffice, `doc/API.md`, "Prodotti") | `201`, `Location`, `ETag` |
 | `PATCH /v1/store-context/catalog/products/{productId}` | `X-Operator-Id`, `If-Match` | i campi da cambiare (JSON Merge Patch sui testi e sulle liste come nel backoffice) | `200`, `ETag` |
-| `POST …/products/{productId}/duplicate` | `X-Operator-Id`, `Idempotency-Key` | nessuno | `201`, `Location` del nuovo prodotto |
-| `POST …/products/{productId}/trash` | `X-Operator-Id`, `If-Match` | nessuno | `200` |
-| `POST …/products/{productId}/restore` | `X-Operator-Id`, `If-Match` | nessuno | `200` |
+| `POST …/products/{productId}/duplicate` | `X-Operator-Id`, `Idempotency-Key` | nessuno | `201` con il nuovo prodotto, `Location`, `ETag` |
+| `POST …/products/{productId}/trash` | `X-Operator-Id`, `If-Match` | nessuno | `200` con il prodotto, `ETag` |
+| `POST …/products/{productId}/restore` | `X-Operator-Id`, `If-Match` | nessuno | `200` con il prodotto, `ETag` |
 | `POST /v1/store-context/catalog/categories` | `X-Operator-Id`, `Idempotency-Key` | la categoria (come nel backoffice, "Categorie") | `201`, `Location`, `ETag` |
 | `PATCH …/categories/{categoryId}` | `X-Operator-Id`, `If-Match` | i campi da cambiare | `200`, `ETag` |
 | `DELETE …/categories/{categoryId}` | `X-Operator-Id` | nessuno | `204`; `409` se qualcosa la usa; nessuna eliminazione a cascata, niente cicli |
@@ -494,7 +495,7 @@ Le anagrafiche dei clienti e le carte fedeltà che il server di negozio scarica 
 
 - **Ricerca.** `q` (fino a 100 caratteri, testo letterale) cerca **dentro** nome, cognome e ragione sociale (con due parole, nome e cognome in qualunque ordine) e **uguale** a codice contatto, codice fiscale, P.IVA, codice di una carta o e-mail. Il `code` della carta nel percorso della rettifica è quello mostrato in `fidelityCards[].code`.
 - **Collegare e scollegare il codice di una carta.** Si modifica il contatto mandando `fidelityCards` con **l'elenco completo dei codici** che deve avere (`[ { "code": "…" } ]`, al più 20): i codici nuovi si aggiungono con zero punti, quelli che mancano si tolgono, gli altri restano com'erano (punti compresi). Il codice può essere quello di una carta semplice o di una **carta avanzata** esistente: più contatti possono avere lo stesso codice (una famiglia). I punti di una carta semplice non si scrivono mai così: si usa la rettifica.
-- **Rettifica dei punti.** Solo per le carte **semplici** del contatto (codice e punti nel contatto): per il codice di una carta avanzata la risposta è `409` (`details`: `code` / `advancedCard`) e si usano le rettifiche della carta. Mai sotto zero: `409` (`points` / `insufficient`). La stessa `Idempotency-Key` con lo stesso corpo non applica la rettifica due volte.
+- **Rettifica dei punti.** Solo per le carte **semplici** del contatto (codice e punti nel contatto): per il codice di una carta avanzata la risposta è `409` (`details`: `code` / `advancedCard`) e si usano le rettifiche della carta. Mai sotto zero: `409` (`points` / `insufficient`). La stessa `Idempotency-Key` con lo stesso corpo non applica la rettifica due volte. Se la prima richiesta non arriva a una risposta (il server si ferma o fallisce dopo la scrittura), la chiave resta **in sospeso per 24 ore**: le ripetizioni ricevono `409` `Idempotency-Key`/`pending` e i punti non si applicano mai una seconda volta; prima di fare altro si rilegge il contatto e se ne controllano i punti. Per la stessa operazione non si usa mai una chiave nuova.
 - **Opposizione alla profilazione** (`profilingOptOut`, passo ST13b). Il contatto ha un campo booleano `profilingOptOut` (falso se assente) che lo esclude dal CRM del gruppo (elenchi, scheda, conteggi per persona, compleanni). Il negozio può mandarlo nel corpo di `POST …/contacts` e di `PATCH …/contacts/{contactId}` **solo con `true`**: registra che il cliente rifiuta la profilazione alla cassa. **`false` è sempre `422`** (`details`: `profilingOptOut` / `forbidden`, nulla si scrive), anche se il contatto ha già `true` e anche se il negozio l'aveva impostato lui: **togliere l'opposizione spetta solo al backoffice** (un utente con `contacts:write`). Una `PATCH` che non manda il campo lo lascia com'è. Le letture dei contatti (`GET …/contacts` e `GET …/contacts/{contactId}`) lo mostrano. Dal passo ST13c, impostare `true` cancella anche **tutti i tag del CRM** del contatto (manuali e conquistati), che non tornano togliendo l'opposizione; il negozio non vede né gestisce i tag.
 - **Cestino.** Il negozio può **mettere un contatto nel cestino** (`409` se lo è già), **non** può ripristinarlo né eliminarlo per sempre. Un contatto nel cestino non si modifica (`409`). **Nessun'altra unicità** dei codici carta tra contatti; `account.email` e `account.phone` sono unici nel gruppo (`409`, `details` `taken`).
 - **Primo scarico e aggiornamento.** Primo scarico: `GET …/contacts?limit=50` e poi `page.next` come `cursor` finché è `null` (senza `updatedSince`: i contatti **non** nel cestino). Si salva l'istante **di inizio** dello scarico. Aggiornamento: `GET …/contacts?updatedSince=<quell'istante>` a pagine, dal meno recente al più recente per `updatedAt`: ci sono i contatti nuovi, modificati e **cestinati** (`trashed: true`, da togliere dalla copia locale). Un contatto **eliminato per sempre** dal backoffice non compare: serve la rilettura completa periodica.
@@ -565,18 +566,19 @@ Il server di negozio invia le vendite che la cassa ha fatto (anche **giorni dopo
 - **Idempotenza sulle chiavi naturali, senza `Idempotency-Key`** (la cassa può restare offline per giorni): la vendita è identificata dal suo `timestampId` **e dal punto vendita**, il reso dal suo `timestampId`, l'annullo dallo stato. Rimandare la stessa operazione dà `200` con l'esito della prima, senza scrivere altro.
 - **Operatore nel corpo** (`operatorId`), niente `X-Operator-Id`: è accettato solo se è uno degli utenti che il negozio legge da `GET /v1/store-context/users` (gli utenti del suo punto vendita, di un amministratore di azienda o di gruppo: stessa regola delle altre scritture); allora è salvato nella vendita e nei movimenti. Se non lo è (anche se è un utente di un altro punto vendita o un amministratore di piattaforma) la vendita si salva lo stesso, senza operatore, con l'anomalia `operatorUnknown`; se è nell'insieme ma non attivo, `operatorInactive`.
 - **Importi in unità di valuta decimali** (`12.2`, non `1220`): fino a 6 decimali per i prezzi unitari, 2 per totali e pagamenti. Date in ISO 8601 UTC.
-- **`If-Match` facoltativo** su rettifica, reso, annullo ed eliminazione: se c'è, deve essere l'`ETag` della vendita (`412` se è cambiata, `422` se non è un `ETag` nostro); se manca, vale l'ultima scrittura.
+- **`If-Match` facoltativo** su rettifica, reso, annullo ed eliminazione: se c'è, deve essere l'`ETag` della vendita (`412` se è cambiata, `422` se non è un `ETag` nostro); se manca, vale l'ultima scrittura. **La ripetizione viene riconosciuta prima del confronto:** un reso con un `timestampId` già registrato o un annullo di una vendita già annullata rispondono `200` con il primo esito anche con un `If-Match` ormai vecchio, senza scrivere nulla. Dopo un `412` su un reso o un annullo si rilegge la vendita prima di fare altro e si ripete sempre con lo **stesso** `timestampId`, mai con uno nuovo.
+- **Dimensione:** il corpo di una scrittura delle vendite è al più **1 MB** (`413` oltre).
 - **Limite proprio: 600 scritture al minuto per chiave** (creazioni, rettifiche, resi, annulli, eliminazioni), separato da quello del catalogo e dei contatti; le letture contano solo nel limite generale di 600 richieste al minuto. Alla risposta `429` si aspettano i secondi di `Retry-After` e si **rimanda la stessa richiesta** (è idempotente): non serve un invio a lotti.
 - **Una vendita che arriva quando il punto vendita non è più operativo** (disattivato, licenza scaduta) riceve `403 STORE_DISABLED` come ogni altra chiamata: si inserisce dal backoffice.
 
 | Chiamata | Corpo o query | Risposta |
 |---|---|---|
 | `POST /v1/store-context/sales` | la vendita (sotto) | `201` + `Location` + `ETag`, o `200` se esisteva già |
-| `GET /v1/store-context/sales?…` | **una** ricerca: `timestampId=…`, oppure `receiptNumber=…` e/o `reportNumber=…` (con `serialNumber=…` facoltativo), oppure `contactId=…`; `limit` 1–**10** (default 10) | `200`, `data` lista (dal più recente), `page` `{ limit, next: null }` |
+| `GET /v1/store-context/sales?…` | **una** ricerca: `timestampId=…`, oppure `receiptNumber=…` e/o `reportNumber=…` (con `serialNumber=…` facoltativo, mai da solo: senza uno dei due numeri è `422`), oppure `contactId=…`; `limit` 1–**10** (default 10) | `200`, `data` lista (dal più recente), `page` `{ limit, next: null }` |
 | `GET /v1/store-context/sales/{saleId}` | — | `200` + `ETag` |
 | `PATCH /v1/store-context/sales/{saleId}` | rettifica (sotto) | `200` + `ETag` |
-| `POST /v1/store-context/sales/{saleId}/refunds` | il reso | `201` + `Location` (`…/refunds/{timestampId}`), o `200` se già registrato |
-| `POST /v1/store-context/sales/{saleId}/cancellation` | l'annullo | `201` + `Location`, o `200` se la vendita era già annullata |
+| `POST /v1/store-context/sales/{saleId}/refunds` | il reso | `201` + `Location` (`…/refunds/{timestampId}`) + `ETag`, o `200` con gli stessi header se già registrato |
+| `POST /v1/store-context/sales/{saleId}/cancellation` | l'annullo | `201` + `Location` + `ETag`, o `200` con gli stessi header se la vendita era già annullata |
 | `DELETE /v1/store-context/sales/{saleId}` | — | `204`; solo vendite **non fiscali** |
 | `PUT …` | — | `405` con `Allow` |
 
@@ -586,7 +588,7 @@ Il corpo è per **elenco chiuso di proprietà**: una proprietà sconosciuta è `
 
 | Campo | Note |
 |---|---|
-| `timestampId` | 1–64 caratteri `A-Z a-z 0-9 . _ : -`. Chiave di idempotenza insieme al punto vendita. |
+| `timestampId` | 1–64 caratteri `A-Z a-z 0-9 . _ : -`, mai fatto di soli punti (`.`, `..`: `422`). Chiave di idempotenza insieme al punto vendita. Lo stesso vale per il `timestampId` di un reso. |
 | `date` | ISO UTC. Una data oltre 24 ore nel futuro si salva e dà l'anomalia `dateInFuture`. |
 | `receiptType` | `receipt`, `invoice`, `charge` o `partitioned`. `partitioned` è la vendita madre di un **tavolo diviso**: porta i prodotti veri (il magazzino si muove come per ogni vendita), mentre le parti sono scontrini fiscali con una riga libera "Pasto completo"; **non ha effetti sulla fidelity** (i punti maturano sulle parti) e il backoffice la esclude dagli elenchi e dai ricavi come prima. Se porta un `fidelityCardCode`, un credito usato > 0 o una riga `000-r-*`, la vendita si salva lo stesso e il cloud registra l'anomalia `partitionedLoyalty` (mai applicata: la fidelity la portano le parti fiscali). Una vendita `invoice` crea anche **la fattura** (documento numerato dal cloud, §«Fattura dalla vendita» qui sotto). |
 | `nonFiscal` | `true` per un preventivo (non fiscale). Predefinito `false`. |
@@ -691,9 +693,12 @@ Nella risposta (e in ogni ripetizione della stessa vendita) `invoice` dice dove 
   "refunds": [ { "timestampId": "R-1", "canceled": false, "date": "…", "products": [ { "index": 0, "productId": "665f…", "quantity": 1 } ],
                  "value": { "taxable": 10, "tax": 2.2, "total": 12.2 }, "fiscalReceiptInfo": { … } } ],
   "checks": { "status": "ok", "anomalies": 0 },
+  "invoice": null,
   "version": "…"
 } }
 ```
+- `invoice` è lo stesso oggetto della risposta alla creazione (dove trovare il documento della fattura e il numero da stampare), `null` per una vendita che non è una fattura o senza documento.
+- In `number` della risposta alla creazione `report` e `number` sono `null` finché la vendita non ha `fiscalReceiptInfo`.
 - `index` è la **posizione stabile** della riga (le righe di una vendita non cambiano mai): è ciò che il reso usa. `returned` è la quantità già resa (da resi fatti dal nuovo sistema).
 - Del cliente c'è **solo l'id** del contatto: per i dati si legge il contatto (§4.10). Le anomalie e il ricalcolo si vedono nel backoffice, qui solo il numero.
 - Le ricerche per `receiptNumber`/`reportNumber` trovano la vendita da rendere o annullare (aggiungere `serialNumber` quando i numeri si ripetono tra più stampanti); `contactId` dà gli ultimi acquisti del cliente. Vale solo il proprio punto vendita, preventivi compresi.
@@ -886,6 +891,7 @@ Authorization: Bearer fc_sk_…
 
 - **Limite proprio sulle scritture: 300 al minuto per chiave** (`PUT` e `DELETE` insieme, `RATE_LIMIT_STORE_TABLE_STATES_WRITE_PER_STORE`), separato da quelli del catalogo, dei contatti e delle vendite e controllato **prima** di leggere il corpo. Le letture contano solo nel limite generale di 600 richieste al minuto. Su `429` si aspettano i secondi di `Retry-After` e si **rimanda la stessa chiamata** (è sicura) prima di ogni altra (regola 2).
 - `413` corpo oltre 8 MB; `415` non JSON; `422` parametro o corpo non validi (`details` nomina i campi, mai il valore); `409` tetto di 200 tavoli o chiave occupata (sopra); `503` l'indice che garantisce un solo conto per tavolo non è disponibile o la lettura è andata oltre il tempo massimo: **nessun conto viene salvato**, si riprova con attesa crescente.
+- **Scadenza della scrittura.** Un `PUT` che non ha concluso la scrittura entro **20 secondi** dal suo arrivo non scrive nulla e risponde `503`; nessuna scrittura di un conto si conclude più di 20,5 secondi dopo l'arrivo della richiesta, e una conferma dall'esito incerto non viene mai ripetuta dal cloud. Così, dopo un `PUT` dall'esito incerto (errore di rete, tempo scaduto, `5xx`), basta attendere **30 secondi** dal primo invio prima di mandare un'altra chiamata dello stesso punto vendita: un `PUT` vecchio non può più concludersi dopo il `DELETE` che lo segue (regola 2). Ripetere lo stesso `PUT` non richiede attesa.
 - `401` e `403 STORE_DISABLED` come ogni chiamata del negozio (§5); un utente del backoffice che le chiama ha `403 FORBIDDEN`.
 - Il cloud non conserva traccia di una scrittura se non il conto: nessun evento, nessuna lapide (regola 2).
 
@@ -907,7 +913,7 @@ Il server di negozio fa la **nota di credito di una fattura del proprio punto ve
 
 | Campo | Obbligatorio | Significato |
 |---|---|---|
-| `timestampId` | sì | testo di 1–64 caratteri (`A-Za-z0-9._:-`): la chiave della richiesta. La stessa richiesta rimandata **non crea mai una seconda nota**, anche dopo giorni (la cassa può essere stata offline): risponde `200` con la stessa nota. Lo **stesso `timestampId` con un corpo diverso** (anche un solo campo; la data che la cassa non manda e il server riempie non conta) non è una ripetizione: `409 timestampId reused`, e non si crea nulla. Un `timestampId` è del punto vendita: due punti vendita non si incontrano. |
+| `timestampId` | sì | testo di 1–64 caratteri (`A-Za-z0-9._:-`), mai fatto di soli punti (`422`): la chiave della richiesta. La stessa richiesta rimandata **non crea mai una seconda nota**, anche dopo giorni (la cassa può essere stata offline): risponde `200` con la stessa nota. Lo **stesso `timestampId` con un corpo diverso** (anche un solo campo; la data che la cassa non manda e il server riempie non conta) non è una ripetizione: `409 timestampId reused`, e non si crea nulla. Un `timestampId` è del punto vendita: due punti vendita non si incontrano. |
 | `fromDocumentId` | sì | l'id della fattura del proprio punto vendita |
 | `creditLines` | no | `[ { index, qt } ]`: le righe da riprendere (`index` come sopra, `qt` con il segno della quantità fatturata, da 0 escluso alla quantità fatturata in valore assoluto: per una riga fatturata con quantità negativa `invoiced ≤ qt < 0`). Assente: nota **totale**, ogni riga venduta per intero (anche le negative) e **uguale alla fattura al centesimo**: righe e totali sono copiati come la fattura li ha salvati; una nota parziale ha gli importi ricalcolati dai prezzi salvati, e uno sconto sul documento salvato solo come importo è ripartito in proporzione all'imponibile ripreso. `422 creditLines.N.qt exceedsInvoiced` oltre la quantità **fatturata** o di segno opposto (le note già fatte **non** si sottraggono: una seconda nota è ammessa, l'avviso spetta alla cassa che legge `credited` e `remaining`); `422 creditLines.N.index incorrect` per una riga che non c'è o ripetuta. `422 total incorrect`: una nota ha il totale sopra zero (una parziale che riprende solo righe negative è rifiutata; le negative sono ammesse dentro una nota con totale positivo). |
 | `date` | no | la data della nota (ISO); assente: il giorno del server. Fuori dalla finestra delle date delle fatture (come per la fattura del backoffice): `422 date outOfRange`. |
@@ -935,8 +941,8 @@ L'operatore è dichiarato nel corpo (`userId`, come nelle vendite): non serve `X
 **Idempotenza (il vecchio sistema non ne aveva: un ritentativo creava un doppione).** La chiave della richiesta è il `timestampId` della chiusura o l'`{shiftId}`/`{workshiftId}` del percorso (1–64 caratteri `A-Za-z0-9._:-`, del punto vendita: due punti vendita non si incontrano). Il cloud tiene l'impronta del corpo.
 
 - **Chiusura**: scritta una volta e **immutabile**. La stessa richiesta rimandata (anche dopo giorni) risponde `200` con la stessa chiusura e non scrive nulla; lo stesso `timestampId` con un corpo diverso è `409` (`timestampId` / `reused`).
-- **Turno di cassa e turno di lavoro**: la cassa li manda **mentre sono aperti** (anche più volte, il `PUT` sostituisce) e alla chiusura. Un turno aperto si aggiorna (`200`); uno **chiuso** (`closed: true` o con `end`) non cambia più: lo stesso corpo risponde `200`, uno diverso `409` (`closed` / `immutable` per il turno di cassa, `end` / `immutable` per il turno di lavoro). Il turno di lavoro è aperto finché `end` è `null`.
-- `409` anche se un'altra scrittura cambia la stessa voce nello stesso istante: si rimanda la stessa richiesta.
+- **Turno di cassa e turno di lavoro**: la cassa li manda **mentre sono aperti** (anche più volte, il `PUT` sostituisce) e alla chiusura. Un turno aperto si aggiorna (`200`); uno **chiuso** (`closed: true`, oppure `closed` assente e un `end`; con `closed: false` e un `end` resta aperto) non cambia più: lo stesso corpo risponde `200`, uno diverso `409` (`closed` / `immutable` per il turno di cassa, `end` / `immutable` per il turno di lavoro). Il turno di lavoro è aperto finché `end` è `null`.
+- **Turno aperto: vale l'ultima scrittura arrivata.** Due scritture dello stesso turno aperto non si rifiutano: vince quella che arriva per ultima. Per questo la cassa manda **una richiesta alla volta per turno** e, dopo un esito incerto (rete, tempo scaduto, `5xx`), rimanda il corpo **più recente** di quel turno prima di ogni altra scrittura dello stesso turno: una scrittura vecchia arrivata in ritardo può sovrascrivere uno stato intermedio solo fino all'invio successivo, mentre il turno chiuso non si sovrascrive mai. `409` `immutable` vuol dire solo che il turno è già chiuso con un corpo diverso: non si rimanda, si mette da parte e si segnala.
 
 **Chiusura (`POST`).** Obbligatori `timestampId`, `date` (ISO), `userId` (id dell'operatore) e `amount` (incasso del giorno, come lo dice la stampante fiscale). Facoltativi, tutti numeri finiti (`null` vale `0`): `settings` (la cassa: `id`, `name`, `serialNumber`, `driver`, `type`), `refoundedReceiptsTotal`, `canceledReceiptsNumber`, `canceledReceiptsTotal`, `receiptsNumber`, `receiptsTotal`, e le liste `taxDetails`, `refoundedTaxDetails`, `canceledTaxDetails` (al più 40 voci ciascuna): `{ value (aliquota), natura, tax, taxable }`. Si mantengono i nomi del vecchio sistema (`refounded…` con la grafia originale); le letture del backoffice li espongono corretti (`refunded…`). `date` oltre 24 ore nel futuro: `422` (`date` / `maximum`).
 
@@ -959,7 +965,7 @@ Il server di negozio legge la giacenza e i movimenti del **proprio punto vendita
 | `POST /v1/store-context/warehouse/adjustments` | `X-Operator-Id` | `201` con `Location` (`200` senza movimenti se nulla cambia) |
 | `POST /v1/store-context/warehouse/transfers` | `X-Operator-Id` | `201` con `Location` |
 
-Le tre scritture richiedono `Idempotency-Key` (UUID) e `X-Operator-Id`: l'operatore deve essere un utente del punto vendita con il permesso di scrittura del magazzino (altrimenti `403 OPERATOR_NOT_ALLOWED`; il corpo non viene letto). Lo stesso `Idempotency-Key` con lo stesso corpo rimanda la stessa risposta senza riscrivere; con un corpo diverso è `409`. Limite: **120 scritture al minuto per chiave** (`RATE_LIMIT_STORE_WAREHOUSE_WRITE_PER_STORE`), contate prima dell'operatore (`429` con `Retry-After`). Corpo massimo 128 KB, `application/json` (`415`, `413`).
+Le tre scritture richiedono `Idempotency-Key` (UUID) e `X-Operator-Id`: l'operatore deve essere un utente del punto vendita con il permesso di scrittura del magazzino (altrimenti `403 OPERATOR_NOT_ALLOWED`; il corpo non viene letto). Lo stesso `Idempotency-Key` con lo stesso corpo rimanda la stessa risposta senza riscrivere; con un corpo diverso è `409`. **Le tre scritture spostano la giacenza, quindi la chiave è tenuta per 24 ore:** se la prima richiesta non è arrivata a una risposta (risposta persa, arresto, errore dopo la scrittura), ripeterla con la stessa chiave, anche dopo 5 minuti, non riscrive i movimenti e risponde `409` `Idempotency-Key`/`pending` finché la chiave non scade. Il server di negozio **non** genera da solo una chiave nuova: rilegge i movimenti del deposito (per data, tipo e operatore) e, solo se la prima richiesta non ha scritto nulla, riprova con una chiave nuova; altrimenti l'operazione è già fatta. La stessa regola vale per un `5xx`. Limite: **120 scritture al minuto per chiave** (`RATE_LIMIT_STORE_WAREHOUSE_WRITE_PER_STORE`), contate prima dell'operatore (`429` con `Retry-After`). Corpo massimo 128 KB, `application/json` (`415`, `413`).
 
 **Giacenza.** `GET .../stock?limit=100&cursor=…&storageId=…&productId=…` (`limit` 1–200, default 100; ordine per id del prodotto). `storageId` deve essere un deposito del punto vendita (`422` `storageId`/`incorrect`, la stessa risposta per un deposito di un altro punto vendita o inesistente). Elenca solo i prodotti con gestione di magazzino e almeno una giacenza nei depositi del punto vendita. Non esiste `updatedSince`: le scritture di magazzino non cambiano la data di modifica del prodotto, quindi non sarebbe affidabile; si rilegge a cursore.
 
@@ -970,7 +976,7 @@ Le tre scritture richiedono `Idempotency-Key` (UUID) e `X-Operator-Id`: l'operat
   "page": { "limit": 100, "next": null } }
 ```
 
-**Movimenti.** `GET .../movements` (più recenti prima; `limit` 1–200, default 50, `cursor`; filtri `dateFrom`, `dateTo` (ISO, `dateTo` dopo `dateFrom`), `type` (`L`, `D`, `LT`, `DT`, `DC`, `LC` come nel backoffice), `storageId`, `productId`, `origin`). Sono solo quelli del proprio punto vendita; un movimento di un altro punto vendita o gruppo è `404`. Righe senza le righe di dettaglio, con `supplierId` solo come id e **senza il cliente**. Il dettaglio (`.../movements/{movementId}`) ha le righe ridotte a prodotto, barcode, quantità e valore (mai prezzi, sconti, IVA, codici e nomi del fornitore) e, per un'operazione composta (trasferimento), i movimenti fratelli.
+**Movimenti.** `GET .../movements` (più recenti prima; `limit` 1–200, default 50, `cursor`; filtri `dateFrom`, `dateTo` (ISO, `dateTo` dopo `dateFrom`), `type` (`L`, `D`, `LT`, `DT`, `DC`, `LC`, `LP`, `DP` come nel backoffice), `storageId`, `productId`, `origin` (`sale`, `document`, `manual`, `legacy`)). Sono solo quelli del proprio punto vendita; un movimento di un altro punto vendita o gruppo è `404`. Righe senza le righe di dettaglio, con `supplierId` solo come id e **senza il cliente**. Il dettaglio (`.../movements/{movementId}`) ha la regola, lo stato di annullo (`canceled`, `reversalOf`, `cancellation`), le date di inserimento e modifica, le righe ridotte a prodotto (id, codice, nome, tipo, unità di carico), barcode, quantità e valore (mai prezzi, sconti, IVA, codici e nomi del fornitore) e, per un'operazione composta (trasferimento), i movimenti fratelli.
 
 **Carico o scarico.** `POST .../movements`:
 
@@ -995,10 +1001,11 @@ Gli **ordini delle integrazioni** sono gli ordini di consegna, asporto e ordinaz
 
 | Chiamata | Corpo o query | Risposta |
 |---|---|---|
-| `GET /v1/store-context/integration-orders?limit=…&cursor=…&received=…&canceled=…&from=…&to=…` | `limit` 1–**100** (default 100), `cursor` (dalla pagina precedente), `received` e `canceled` (`true` o `false`), `from` e `to` (ISO 8601, sulla data di inserimento dell'ordine) | `200`, `data` lista di ordini in ordine di `id` crescente, `page` `{ limit, next }` |
+| `GET /v1/store-context/integration-orders?limit=…&cursor=…&received=…&canceled=…&origin=…&open=…&from=…&to=…` | `limit` 1–**100** (default 100), `cursor` (dalla pagina precedente), `received` e `canceled` (`true` o `false`), `origin` (solo `public`), `open` (solo `true`: ordini pubblici non finali), `from` e `to` (ISO 8601, sulla data di inserimento dell'ordine) | `200`, `data` lista di ordini in ordine di `id` crescente, `page` `{ limit, next }` |
 | `GET /v1/store-context/integration-orders/{orderId}` | — | `200`, `data` l'ordine; `404` se non c'è |
 | `PUT /v1/store-context/integration-orders/{orderId}` | l'ordine (sotto), `application/json`, al più **256 KB** | `201` se creato, `200` se sostituito, `data` l'ordine |
 | `PUT /v1/store-context/integration-orders/{orderId}/receipt` | `{ "outcome"?, "reason"? }` (anche senza corpo) | `204`; `404` se l'ordine non è del punto vendita |
+| `PUT /v1/store-context/integration-orders/{orderId}/status` | `{ "status", "reason"?, "eta"? }`, al più 4 KB: solo ordini delle API pubbliche (sotto) | `204`; `404`; `409` |
 | `DELETE /v1/store-context/integration-orders/{orderId}` | — | `204` anche se l'ordine non c'è |
 | altri metodi | — | `405` con `Allow` |
 
@@ -1154,9 +1161,64 @@ Content-Type: application/json
 
 `404` se l'ordine non è del punto vendita (inesistente, o già rimosso dal servizio di integrazione). Vale anche per un ordine scritto dal negozio stesso.
 
+#### Ordini delle API pubbliche (`origin: "public"`)
+
+Arrivano dalle API pubbliche di Flood (§4.18, evento `order.created`) e hanno uno **stato** che decide il negozio. Si riconoscono da `origin`; negli altri ordini `origin` è `integration` e i campi qui sotto sono `null`.
+
+| Campo | Contenuto |
+|---|---|
+| `type` | `table`, `delivery` o `pickup` |
+| `status`, `version` | stato attuale; numero di scritture, da 1 |
+| `seats` | coperti (solo al tavolo) |
+| `addressDetails` | `{ street, postcode, city, province, country, notes, latitude, longitude }`; `customer.address` è lo stesso indirizzo in un testo unico |
+| `lines` | le righe **in centesimi**: `{ productId, quantity, grossCents, note, modifiers: [{ productId, type, quantity, grossCents }] }`; `type` è `add`, `remove`, `info` |
+| `shippingCents`, `discountCents`, `totalCents`, `currency` | importi dell'ordine; il totale comprende la spedizione |
+| `priceMismatch` | `true` se un prezzo **unitario** non coincide con il listino in vigore: decide il negozio. Non riguarda sconto (`discountCents`), spedizione né la scelta del listino (`priceListId`): il negozio li controlla da sé |
+| `eta` | stima inviata dal negozio |
+
+**Usare `lines`, non `products`.** `products` resta nella forma del vecchio sistema, dove `variants[].qt` è la quantità **totale** della riga, mentre in `lines` quella del modificatore vale **per ogni unità**. La spedizione sta solo in `shippingCents`.
+
+#### Stato — `PUT …/integration-orders/{orderId}/status`
+
+```
+PUT /v1/store-context/integration-orders/6571a4f3c2b8e90012ab34cd/status
+Authorization: Bearer fc_sk_…
+Content-Type: application/json
+
+{ "status": "accepted", "eta": "2026-12-14T19:30:00.000Z" }
+```
+```
+204 No Content
+```
+
+| Campo | Regola |
+|---|---|
+| `status` | `accepted`, `rejected`, `preparing`, `ready`, `outForDelivery`, `completed`, `canceled` |
+| `reason` | testo a riga singola ≤ 200, **obbligatorio** per `rejected` (`422` `reason` / `required`); lo legge l'integratore |
+| `eta` | istante ISO 8601 futuro, facoltativo (`422` `eta` / `minimum` se passato) |
+
+| Da | A |
+|---|---|
+| `pending` | `accepted`, `rejected`, `canceled` |
+| `accepted` | `preparing`, `ready`, `completed`, `canceled` |
+| `preparing` | `ready`, `completed`, `canceled` |
+| `ready` | `outForDelivery` (solo `delivery`), `completed`, `canceled` |
+| `outForDelivery` | `completed`, `canceled` |
+
+- **Idempotente:** lo stato in cui l'ordine è già risponde `204`. Con una `eta` diversa, su un ordine aperto, aggiorna solo quella.
+- `409` `status` / `canceled`: l'ordine è stato **annullato** nel frattempo (se accettazione e annullo si incrociano ne vince uno solo): fermare la preparazione.
+- `409` `status` / `invalidTransition`: passaggio non ammesso, rileggere l'ordine. `409` `orderId` / `notPublic`: ordine di un provider, si usa `…/receipt`. `404`: ordine non del punto vendita.
+- La prima chiamata segna anche la presa in carico (`receivedAt`, `received: true`). **`PUT …/{orderId}` e `PUT …/receipt` su questi ordini rispondono `409` `orderId` / `publicOrder`.**
+- `DELETE` **non elimina** un ordine pubblico: se non è finale lo porta a `canceled`. Risponde sempre `204`.
+- Le scritture del negozio non generano eventi per il negozio stesso.
+
+**Accettazione automatica:** è un'impostazione del server di negozio, che manda subito `accepted` dopo aver salvato l'ordine. Il cloud non decide mai al posto del negozio.
+
+**Ordini aperti dopo un riallineamento:** `GET …/integration-orders?open=true` elenca gli ordini pubblici non finali.
+
 #### Eliminazione — `DELETE …/integration-orders/{orderId}`
 
-Elimina **fisicamente** l'ordine del proprio punto vendita (creato dal negozio o scritto da un provider). `204` senza corpo **anche se l'ordine non c'è**: ripetere la chiamata è sicuro. Non tocca mai gli ordini di altri punti vendita. Non avvisa il provider né il cliente.
+Elimina **fisicamente** l'ordine del proprio punto vendita (creato dal negozio o scritto da un provider; un ordine delle API pubbliche viene invece annullato, sopra). `204` senza corpo **anche se l'ordine non c'è**: ripetere la chiamata è sicuro. Non tocca mai gli ordini di altri punti vendita. Non avvisa il provider né il cliente.
 
 ```
 DELETE /v1/store-context/integration-orders/pos-2026-000123
@@ -1168,8 +1230,8 @@ Authorization: Bearer fc_sk_…
 
 #### Limiti e risposte specifiche
 
-- **Limite proprio sulle scritture: 300 al minuto per chiave** (`PUT`, presa in carico e `DELETE` insieme, `RATE_LIMIT_STORE_INTEGRATION_ORDERS_WRITE_PER_STORE`), separato da quelli del catalogo, delle vendite e dei tavoli e controllato **prima** di leggere il corpo. Le letture contano solo nel limite generale di 600 richieste al minuto. Su `429` si aspettano i secondi di `Retry-After` e si **rimanda la stessa chiamata** (è sicura).
-- `404` ordine non del punto vendita (lettura e presa in carico); `409` `orderConflict`; `413` corpo oltre 256 KB; `415` non JSON; `422` parametro o corpo non validi (`details` nomina i campi, mai il valore); `503` l'indice che garantisce un solo ordine per id non è disponibile, o la scrittura ha superato il tempo massimo: **nessun ordine viene salvato**, si riprova con attesa crescente.
+- **Limite proprio sulle scritture: 300 al minuto per chiave** (`PUT`, presa in carico, stato e `DELETE` insieme, `RATE_LIMIT_STORE_INTEGRATION_ORDERS_WRITE_PER_STORE`), separato da quelli del catalogo, delle vendite e dei tavoli e controllato **prima** di leggere il corpo. Le letture contano solo nel limite generale di 600 richieste al minuto. Su `429` si aspettano i secondi di `Retry-After` e si **rimanda la stessa chiamata** (è sicura).
+- `404` ordine non del punto vendita (lettura e presa in carico); `409` `orderConflict`, `publicOrder`, `notPublic`, `canceled` o `invalidTransition`; `413` corpo oltre 256 KB; `415` non JSON; `422` parametro o corpo non validi (`details` nomina i campi, mai il valore); `503` l'indice che garantisce un solo ordine per id non è disponibile, o la scrittura ha superato il tempo massimo: **nessun ordine viene salvato**, si riprova con attesa crescente.
 - `401` e `403 STORE_DISABLED` come ogni chiamata del negozio (§5); un utente del backoffice che le chiama ha `403 FORBIDDEN`.
 - Il cloud non conserva traccia di una scrittura se non l'ordine: nessun evento, nessuna lapide.
 
@@ -1180,7 +1242,7 @@ Il server di negozio **salva nel cloud le prenotazioni dei tavoli del proprio pu
 **Limiti dichiarati (cosa il cloud NON fa).** Questo backend **salva e restituisce soltanto i dati**:
 - **non invia e-mail** al cliente né notifiche di alcun genere;
 - **non parla con i provider di prenotazione** (Flood online, Plateform, Cooperto, Google…): non riceve le loro prenotazioni, non le modifica e non comunica loro lo stato; restano nel servizio integrazioni del vecchio sistema (decisione dell'utente del 2026-12-09);
-- **non ha websocket**: nessuna prenotazione viene "spinta" al negozio, che legge quando vuole con `GET`;
+- **non ha websocket**: le prenotazioni delle **API pubbliche** arrivano con gli eventi (§4.18); tutte le altre si leggono con `GET`;
 - **non applica la regola dei 3 giorni** del vecchio sistema (che cancellava le prenotazioni consegnate più vecchie di 3 giorni a ogni inserimento online): qui nulla si cancella da solo e **non c'è un tetto** al numero di prenotazioni di un punto vendita (lo storico cresce);
 - **`provider` e `reference` non si scrivono**: sono rifiutati nel corpo (`422`). Alla creazione il cloud imposta `provider: "manually"`; su una prenotazione esistente (anche scritta da un provider) non li cambia mai. In lettura sono campi di **sola lettura**, come `received`;
 - il `PUT` imposta sempre `received: true` (come i dati che il POS scrive oggi), ma **non esiste alcun flusso di consegna** né filtro `received` in lettura.
@@ -1300,6 +1362,206 @@ Authorization: Bearer fc_sk_…
 - `401` e `403 STORE_DISABLED` come ogni chiamata del negozio (§5); un utente del backoffice che le chiama ha `403 FORBIDDEN`.
 - Il cloud non conserva traccia di una scrittura se non la prenotazione: nessun evento, nessuna lapide.
 
+#### Prenotazioni delle API pubbliche
+Le prenotazioni inviate dagli integratori con le API pubbliche di Flood hanno `origin: "public"`. Arrivano con gli eventi `tableReservation.*` (§4.18), con `status: "unconfirmed"` e `timestampId: null`: **decide il negozio**.
+
+| Campo in più | Significato |
+|---|---|
+| `origin` | `"public"`, oppure `null` per tutte le altre |
+| `version` | cresce solo quando l'**integratore** modifica o annulla; `null` per le altre |
+| `canceledBy` | `integrator`, `store` o `null` |
+| `received` | per queste vuol dire che il negozio l'ha già salvata almeno una volta |
+
+**Primo salvataggio: `cloudId`.** Il negozio genera il suo `timestampId` e manda il `PUT` con `cloudId` = l'`id` ricevuto: il cloud associa i due **senza creare un doppione**. Senza `cloudId` nascerebbe una seconda prenotazione. Ripetere la stessa chiamata è sicuro; nei `PUT` successivi `cloudId` si può omettere. Il `timestampId` va salvato nel database locale **prima** della chiamata, così una ripetizione dopo un riavvio usa lo stesso.
+
+**`version` è obbligatoria** per queste prenotazioni, in ogni `PUT`: è quella dell'ultima lettura. Se nel frattempo l'integratore ha cambiato qualcosa la risposta è `409` `version` / `stale` e nulla si scrive. Le scritture del negozio non la cambiano, quindi ripeterle è sicuro.
+
+```
+PUT /v1/store-context/table-reservations/1796380000456
+Authorization: Bearer fc_sk_…
+Content-Type: application/json
+
+{
+  "cloudId": "6571a4f3c2b8e90012ab34ef", "version": 1,
+  "dateFrom": "2026-12-21T18:30:00.000Z", "seats": 4, "duration": 5400000,
+  "status": "confirmed", "tableIds": ["k3j9x2m1q8"],
+  "contact": { "name": "Mario", "surname": "Rossi", "aggregatedName": "Mario Rossi", "telephone": "+39 333 1234567", "email": "mario@example.com" },
+  "notes": "Passeggino", "preferences": [{ "name": "Vicino alla finestra", "active": true }]
+}
+```
+Il `PUT` sostituisce: si rimandano anche contatto, note e preferenze ricevuti, altrimenti si perdono. L'integratore vede ciò che il negozio scrive.
+
+| Risposta | Che cosa fare |
+|---|---|
+| `409` `version` / `stale` | leggere gli eventi (o `GET …/table-reservations`), applicare la novità in locale e rimandare con la nuova `version` |
+| `409` `status` / `canceled` | l'integratore l'ha annullata: liberare il tavolo e salvare `status: "deleted"` |
+| `409` `cloudId` / `alreadyLinked` | quella prenotazione ha già un altro `timestampId`: usare quello |
+| `409` `timestampId` / `tableReservationConflict` | quel `timestampId` è già di un'altra prenotazione: generarne uno nuovo |
+| `422` `version` / `required` | manca `version` |
+| `404` | nessuna prenotazione del punto vendita ha quel `cloudId` |
+
+- **Rifiutare** = `status: "rejected"`; **annullare** = `status: "deleted"` oppure `DELETE`. Il `DELETE` qui non elimina: la prenotazione resta `deleted` con `canceledBy: "store"`, perché l'integratore deve poterla leggere. Non cambia quelle già in uno stato finale. Il `DELETE` **non controlla `version`**: annulla anche se l'integratore ha appena modificato la prenotazione. Per annullare solo ciò che il negozio ha visto si usa il `PUT` con `status: "deleted"` e `version`.
+- Dopo un `tableReservation.updated` che cambia data, durata o coperti lo stato torna `unconfirmed`: va confermata di nuovo.
+- Le scritture del negozio **non generano eventi** verso il negozio.
+- Nel ripristino (`GET`) quelle mai salvate dal negozio hanno `timestampId: null`: si salvano con `cloudId`.
+
+### 4.18 Eventi del punto vendita — `/v1/store-context/events`
+
+Il cloud tiene per ogni punto vendita un **registro numerato** di ciò che il negozio deve sapere: ordini e prenotazioni in arrivo dalle API pubbliche di Flood, e i loro annulli. Il negozio legge da dove era rimasto, salva, e conferma.
+
+> **Stato:** gli eventi riguardano gli ordini (§4.16) e le prenotazioni dei tavoli (§4.17) delle API pubbliche. Gli ordini e le prenotazioni dei **provider** non generano eventi: per quelli restano §4.16 e §4.17.
+>
+> **Un locale riceve ordini solo dopo che il suo server ha confermato una posizione almeno una volta** (`PUT …/events/position`, anche con `0`): prima, l'integratore riceve un rifiuto.
+
+| Chiamata | Corpo o query | Risposta |
+|---|---|---|
+| `GET /v1/store-context/events?after=…&limit=…` | `after` **obbligatorio**, intero da 0: l'ultimo `seq` già salvato; `limit` 1–**50** (predefinito 50) | `200`, `data` eventi in ordine di `seq`, `page` `{ limit, next }` |
+| `GET /v1/store-context/events/stream` | — | `200`, flusso `text/event-stream`: solo l'avviso che ci sono novità (sotto) |
+| `GET /v1/store-context/events/position` | — | `200`, `data` `{ last, acknowledged }` |
+| `PUT /v1/store-context/events/position` | `{ "acknowledged": intero da 0 }`, al più 1 KB | `204` |
+
+```
+GET /v1/store-context/events?after=1041
+Authorization: Bearer fc_sk_…
+```
+```
+200 OK
+Cache-Control: no-store
+
+{ "data": [ {
+    "seq": 1042, "type": "order.created", "occurredAt": "2026-12-14T18:30:00.000Z",
+    "resource": { "kind": "order", "id": "6571a4f3c2b8e90012ab34cd" },
+    "current": { "…": "l'ordine, come in §4.16" } } ],
+  "page": { "limit": 50, "next": null } }
+```
+
+- `seq` parte da 1 e cresce **senza buchi** per ogni punto vendita.
+- `type`: `order.created`, `order.canceled`, `tableReservation.created`, `tableReservation.updated`, `tableReservation.canceled`. **Un tipo sconosciuto si ignora**, facendo comunque avanzare il cursore: ne nasceranno altri.
+- `resource.kind`: `order` o `tableReservation`.
+- `current`: la risorsa **com'è al momento della lettura** (un ordine come in §4.16, una prenotazione come in §4.17), non com'era quando l'evento è nato. Un `order.created` letto tardi può quindi mostrare un ordine già annullato. `null` se non esiste più o non è di questo punto vendita.
+- `page.next`: il `seq` (testo) da passare come `after` per continuare; `null` se non c'è altro.
+- Gli eventi si conservano **14 giorni**.
+
+**Posizione.** `last` è l'ultimo `seq` del punto vendita (`0` se non ce ne sono); `acknowledged` l'ultimo confermato dal negozio, `null` se non ha mai confermato. Confermare significa "ho **salvato** tutto fino a qui", non "ho accettato". Un valore minore di quello già confermato non cambia nulla (`204`); uno maggiore di `last` è `422` (`acknowledged` / `maximum`).
+
+#### Avviso in tempo reale — `GET …/events/stream`
+Una connessione HTTP che resta aperta (Server-Sent Events). **Non porta dati:** dice solo che ci sono eventi da leggere con `GET …/events`. Un avviso perso o doppio è quindi innocuo.
+
+```
+GET /v1/store-context/events/stream
+Authorization: Bearer fc_sk_…
+Accept: text/event-stream
+```
+```
+event: ready
+data: {"last":1042,"heartbeatSeconds":15}
+
+event: sync
+data: {"last":1043}
+
+: ping
+
+event: close
+data: {"reason":"renew","retryAfterMs":1200}
+```
+- `ready`: la connessione è attiva; `last` è l'ultimo `seq`. Se è maggiore del cursore, si legge subito.
+- `sync`: ci sono eventi fino a `last`. Più avvisi vicini arrivano come uno solo.
+- `: ping`: battito ogni 15 secondi, da ignorare. Serve a capire che la connessione è viva.
+- `close`: il cloud chiude e dice perché; dopo `retryAfterMs` ci si ricollega. **La connessione dura al massimo 14 minuti: la chiusura è normale.**
+
+| `reason` | Significato | Che cosa fare |
+|---|---|---|
+| `renew` | durata massima raggiunta | ricollegarsi dopo `retryAfterMs` |
+| `shutdown` | il server che teneva la connessione si ferma (aggiornamento) | ricollegarsi dopo `retryAfterMs`: risponderà un altro |
+| `replaced` | lo stesso negozio ha aperto una connessione più recente | se non è stato questo processo, **un altro usa la stessa chiave**: segnalarlo e attendere almeno 60 secondi |
+| `unauthorized` | chiave revocata o negozio bloccato | ricollegarsi: la risposta `401` o `403 STORE_DISABLED` dice quale dei due (§5) |
+
+Un evento o un `reason` sconosciuto si ignora (un `close` si tratta come `renew`). Una riga può arrivare spezzata in più blocchi: si accumula il testo e si elabora un evento solo alla riga vuota che lo chiude. Ogni punto vendita ha **una sola** connessione valida.
+
+Errori prima dell'apertura: `401`, `403 STORE_DISABLED`; `429` oltre **10 aperture al minuto** per chiave; `503` `BUSY` o `SERVICE_UNAVAILABLE` con `Retry-After`.
+
+#### Regole per il server di negozio
+1. Un solo processo legge gli eventi, una lettura alla volta.
+2. In **un'unica transazione locale** si applica l'evento alla risorsa `resource.id` e si salva `seq` come cursore. Un `seq` minore o uguale al cursore si scarta: lo stesso evento può arrivare più di una volta.
+3. Stampe, suoni e avvisi partono da una coda locale con chiave `resource.id` + azione, scritta nella stessa transazione: così una rilettura non stampa due volte.
+4. Si decide in base a `current`, non al tipo: un ordine già annullato non si stampa.
+5. Dopo il salvataggio si conferma la posizione. Se la conferma fallisce si ripete, senza fermare il lavoro.
+6. Si legge all'avvio, a ogni `ready`, a ogni `sync` e comunque **ogni 60 secondi, anche con lo stream aperto**: è ciò che recupera un avviso perso e che fa risultare il negozio in linea. Se arrivano avvisi durante una lettura, se ne fa al massimo un'altra alla fine.
+7. Se non arriva **nessun byte per 45 secondi** la connessione è morta, anche se il socket sembra aperto: la si chiude e ci si ricollega. Prima di aprirne una nuova si chiude sempre la precedente.
+8. Dopo un `close` ci si ricollega dopo `retryAfterMs` (mai meno di 60 secondi se il motivo è `replaced`); dopo un `429` si attende `Retry-After`. Dopo un errore di rete o un `5xx` si riprova con un'attesa **casuale** crescente, da 1 a 30 secondi (o `Retry-After`, se c'è); si riparte da 1 dopo 60 secondi di connessione stabile.
+9. `401`: la chiave è persa, serve una nuova attivazione. `403 STORE_DISABLED`: la chiave si conserva e si riprova ogni 5 minuti.
+10. Senza internet il locale continua a lavorare; al ritorno si riparte dal cursore.
+
+#### Schema in Dart
+Solo `dart:io` e `dart:convert`; `sync()` e i log sono dell'applicazione. `listen` dice **quando** ricollegarsi: il ciclo che la richiama applica le regole 8 e 9.
+```dart
+/// Il cloud non ha aperto lo stream: 401, 403, 429 o 5xx, con l'eventuale attesa chiesta (regole 8 e 9).
+class StreamRefused implements Exception {
+  StreamRefused(this.status, this.retryAfter);
+  final int status;
+  final Duration? retryAfter;
+}
+
+/// Termina quando il cloud chiude; restituisce il motivo e l'attesa prima di ricollegarsi.
+Future<({String reason, Duration wait})> listen(Uri base, String key) async {
+  final client = HttpClient()..connectionTimeout = const Duration(seconds: 10);
+  try {
+    final request = await client.getUrl(base.resolve('/v1/store-context/events/stream'));
+    request.headers
+      ..set(HttpHeaders.authorizationHeader, 'Bearer $key')
+      ..set(HttpHeaders.acceptHeader, 'text/event-stream');
+    final response = await request.close().timeout(const Duration(seconds: 30));
+    if (response.statusCode != HttpStatus.ok) {
+      await response.drain<void>();
+      final seconds = int.tryParse(response.headers.value(HttpHeaders.retryAfterHeader) ?? '');
+      throw StreamRefused(response.statusCode, seconds == null ? null : Duration(seconds: seconds));
+    }
+    var event = '';
+    var data = '';
+    // Anche il ping è una riga: 45 secondi di silenzio chiudono la connessione con TimeoutException.
+    final lines = response.transform(utf8.decoder).transform(const LineSplitter());
+    await for (final line in lines.timeout(const Duration(seconds: 45))) {
+      if (line.startsWith('event: ')) {
+        event = line.substring(7);
+      } else if (line.startsWith('data: ')) {
+        data = line.substring(6);
+      } else if (line.isEmpty) {
+        if (event == 'ready' || event == 'sync') sync(); // non attende: al più una lettura in corso e una in coda
+        if (event == 'close') {
+          final close = jsonDecode(data) as Map<String, dynamic>;
+          return (reason: close['reason'] as String, wait: Duration(milliseconds: close['retryAfterMs'] as int));
+        }
+        event = '';
+      }
+    }
+    throw const HttpException('stream interrotto senza close');
+  } finally {
+    client.close(force: true); // chiude sempre il socket prima di ricollegarsi
+  }
+}
+```
+
+#### Prove di accettazione
+Prima di andare in produzione il server di negozio deve superare queste prove:
+1. rete staccata per 10 minuti mentre arrivano eventi: al ritorno arrivano tutti, una volta sola;
+2. processo ucciso tra la lettura e il salvataggio, e tra il salvataggio e la conferma: nessun evento perso, nessuna stampa doppia;
+3. connessione che resta aperta ma muta: entro 45 secondi ci si ricollega;
+4. `close` con ognuno dei quattro motivi;
+5. stesso evento ricevuto due volte: un solo effetto;
+6. `409 eventsExpired` e database locale cancellato: riallineamento completo senza ristampare gli ordini già lavorati;
+7. ordine annullato prima di essere letto: non si stampa.
+
+#### Primo avvio, dati locali persi, eventi scaduti
+`409 CONFLICT` con `details: [{ "field": "after", "issue": "eventsExpired" }]` dice che dal cursore non si può più continuare: gli eventi sono scaduti, oppure il cursore è più avanti di `last`. La procedura è la stessa del primo avvio:
+1. leggere `position` e ricordare `last`, **prima** dei dati;
+2. rileggere gli ordini (§4.16) e le prenotazioni (§4.17);
+3. salvare `last` come cursore locale;
+4. confermare la posizione con quel valore, **anche se è `0`**;
+5. leggere gli eventi successivi.
+
+#### Risposte specifiche
+`409` `eventsExpired` (sopra); `413` corpo oltre 1 KB; `415` corpo non JSON; `422` `after` mancante o non valido, `limit` fuori intervallo, parametro o campo non previsto, conferma oltre `last`; `401`, `403 STORE_DISABLED` e `429` come in §5. Solo lo stream ha un limite proprio (10 aperture al minuto); tutte contano nelle 600 richieste al minuto. Queste chiamate non richiedono `X-Operator-Id`.
+
 ## 5. Stati ed errori di ogni chiamata autenticata
 
 | Stato | `code` | Quando | Cosa fa il server di negozio |
@@ -1317,16 +1579,16 @@ Authorization: Bearer fc_sk_…
 | `422` | `VALIDATION_ERROR` | Parametro, identificativo o corpo non validi (vendite: chiavi `$`/`.` o troppo profonde nell'oggetto prodotto, più di 500 tra righe, modificatori e selezioni, proprietà sconosciute, posizione di un reso che non è una riga; conti dei tavoli: `tableId` non valido, conto di un altro tavolo, chiavi riservate, `savedAt` oltre 5 minuti nel futuro, limiti strutturali; anche `simpleCost`, `suppliers`, `image`, `gallery` nei prodotti, `image`, `icon` nelle categorie e `image` nelle marche); `details` nomina i campi. Mancano `If-Match` o `Idempotency-Key`. | Errore di integrazione, o dato da correggere. |
 | `429` | `RATE_LIMITED` | Oltre **600 richieste al minuto** per chiave. Contano tutte le richieste, anche quelle rifiutate. | Aspetta i secondi di `Retry-After`. |
 | `503` | `SERVICE_UNAVAILABLE` | Vendite, conti dei tavoli, ordini delle integrazioni, chiusure e turni: l'indice univoco della chiave non è disponibile: **nessuna vendita, nessun conto e nessun ordine viene salvato** senza. | Riprova con attesa crescente. |
-| `409` | `CONFLICT` | Chiusure, turni di cassa e di lavoro (§4.14): `timestampId` già usato con un corpo diverso (`reused`), turno già chiuso con un corpo diverso (`immutable`), o scrittura concorrente sulla stessa voce. | Chiusura: errore di integrazione (nuovo `timestampId`); turno: la voce chiusa non si cambia; concorrenza: rimanda la stessa richiesta. |
+| `409` | `CONFLICT` | Chiusure, turni di cassa e di lavoro (§4.14): `timestampId` già usato con un corpo diverso (`reused`), turno già chiuso con un corpo diverso (`immutable`). | Chiusura: errore di integrazione da mettere da parte e segnalare, **mai** un nuovo `timestampId` (sarebbe una seconda chiusura dello stesso giorno); turno: la voce chiusa non si cambia. |
 | `5xx` | — | Errore del cloud. | Riprova con attesa crescente; segnala `X-Request-Id`. |
 
 Un punto vendita ripristinato dal cestino **non riottiene** la vecchia chiave: serve una nuova attivazione.
 
 ## 6. In arrivo
 
-Chiamate non ancora aperte al server di negozio, previste con i prossimi passi (oggi rispondono `403 FORBIDDEN`):
+Chiamate non ancora disponibili al server di negozio, previste con i prossimi passi:
 
-- (nessuna chiamata prevista per ora).
+- al momento nessuna.
 
 ### Non disponibile al server di negozio
 
@@ -1367,3 +1629,16 @@ Queste operazioni **non** sono e non saranno aperte alla chiave di negozio: risp
 | 2026-12-09 | Prenotazioni dei tavoli (§4.17), passo PT2: `PUT`, `GET` e `DELETE` di `/v1/store-context/table-reservations`: prenotazione identificata da punto vendita della chiave e `timestampId` (adozione di quella del vecchio sistema con lo stesso `timestampId`, duplicati eliminati), corpo ad allowlist (`provider` e `reference` rifiutati), `201`/`200`/`204`, ripristino a pagine di 100 per `id`, limite proprio di 120 scritture al minuto, `409` `tableReservationConflict`. Limiti dichiarati: solo dati, nessuna e-mail, nessuna notifica, nessun provider, nessun websocket, nessuna regola dei 3 giorni, nessun tetto. |
 | 2026-12-11 | Configurazione del punto vendita (§4.5): tre impostazioni nuove, nella stessa rappresentazione del backoffice: `payments.paymentDiscountAuto`, `payments.paymentTypes[].specificPayment` e `printing.ordering.notesFontSize`. |
 | 2026-12-11 | Configurazione del gruppo (§4.3): `integrations` non contiene più `easyappear` (integrazione eliminata dal prodotto); restano sei voci (`yellgo`, `leggimenu`, `plateform`, `cooperto`, `qodeup`, `statmanager`). La configurazione del punto vendita (§4.5) non ha più `easyappear`. |
+| 2026-12-16 | Libreria Dart `flood_store_sdk` 0.9.0: magazzino in sola lettura (§4.15), per decisione dell'utente: la merce si muove dai documenti che la cassa manda, i movimenti manuali si fanno dal backoffice. Nel §4.15: tipi `LP` e `DP`, valori di `origin`, campi del dettaglio del movimento. |
+| 2026-12-16 | Libreria Dart `flood_store_sdk` 0.8.0: chiusure, turni di cassa e turni di lavoro (§4.14). Nel §4.14: chiavi di soli punti rifiutate; chiarito che sul turno aperto vale l'ultima scrittura arrivata (una richiesta alla volta per turno, dopo un esito incerto si rimanda il corpo più recente), quando un turno è chiuso e che `409 immutable` non si rimanda. Nel §5: dopo `409 reused` di una chiusura mai un nuovo `timestampId`. |
+| 2026-12-16 | Libreria Dart `flood_store_sdk` 0.7.0: note di credito (§4.13), con la guida per la coda della cassa offline (sempre lo stesso `timestampId`, mai una chiave nuova dopo un esito incerto). Nel §4.13: `timestampId` di soli punti rifiutato, come per vendite e resi. |
+| 2026-12-15 | Libreria Dart `flood_store_sdk` 0.6.0: stato dei tavoli (§4.12) con la coda ordinata per punto vendita e il ripristino completo. Nel §4.12: scadenza di 20 secondi della scrittura di un conto e attesa di 30 secondi dopo un `PUT` dall'esito incerto. |
+| 2026-12-15 | Libreria Dart `flood_store_sdk` 0.5.0: vendite (§4.11) con la coda locale per la cassa offline. Nel §4.11: il dettaglio e le ricerche portano `invoice` (prima mancava, come promesso dal §4.13); la ripetizione di un reso o di un annullo è riconosciuta anche con un `If-Match` vecchio; `timestampId` fatti di soli punti rifiutati; corpo al più 1 MB; `serialNumber` mai da solo. |
+| 2026-12-15 | Libreria Dart `flood_store_sdk` 0.4.0: contatti, gruppi di contatti e carte fedeltà (§4.10). Nel §4.10 la rettifica dei punti di una carta semplice tiene la chiave in sospeso per 24 ore dopo una risposta persa, come le carte avanzate (prima, dopo un errore, la ripetizione poteva applicare i punti due volte). |
+| 2026-12-15 | Libreria Dart `flood_store_sdk` 0.3.0: catalogo (§4.9) con letture a pagine e incrementali, scritture con operatore, `Idempotency-Key` e `If-Match`. Nel §4.9 corretta la tabella delle scritture: duplicazione, cestino e ripristino restituiscono il prodotto con il suo `ETag`. |
+| 2026-12-15 | Libreria Dart `flood_store_sdk` 0.2.0: configurazione (§4.3–4.8) con `If-None-Match` e `304`, utenti a pagine; le credenziali delle risposte non compaiono mai nei messaggi della libreria. |
+| 2026-12-15 | Libreria Dart `flood_store_sdk` 0.1.0 (`store-sdk/`): attivazione, contesto, eventi e stream con le regole del §4.18, ordini e prenotazioni. Prova di consegna: 1 000 ordini con processi del cloud uccisi a caso, 1 000 stampe, nessuna persa e nessuna doppia. |
+| 2026-12-14 | Eventi del punto vendita (§4.18), passo OP1: `GET /v1/store-context/events`, `GET` e `PUT /v1/store-context/events/position`. Registro numerato senza buchi, conservato 14 giorni; per ora nessuna funzione produce eventi e non c'è lo stream. |
+| 2026-12-14 | Avviso in tempo reale (§4.18), passo OP2: `GET /v1/store-context/events/stream` (SSE, senza dati), motivi di chiusura, regole di riconnessione, schema in Dart e prove di accettazione. |
+| 2026-12-14 | Ordini delle API pubbliche (§4.16), passo OP3: `PUT …/integration-orders/{orderId}/status`, filtri `origin=public` e `open=true`, campi `origin`, `type`, `status`, `version`, `seats`, `addressDetails`, `lines`, importi in centesimi, `priceMismatch` ed `eta`. Su questi ordini `PUT` e `receipt` rispondono `409`, `DELETE` li annulla. Eventi `order.created` e `order.canceled` attivi (§4.18). |
+| 2026-12-14 | Prenotazioni delle API pubbliche (§4.17), passo OP4: campi `cloudId` e `version` nel `PUT`, campi `origin`, `version` e `canceledBy` in lettura, `DELETE` che annulla senza eliminare. Eventi `tableReservation.created`, `.updated` e `.canceled` attivi (§4.18). |

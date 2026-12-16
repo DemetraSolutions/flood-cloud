@@ -26,7 +26,7 @@ export const STORE_CARDS_PATH = '/store-context/fidelity-cards';
  * declare the `operator` check (the permission `contacts` of the point of sale), which the builder runs before the body is read. There is no deletion of a contact or of a card, no restore and no bulk operation, and no route is on
  * `/public/v1`.
  *
- * Contacts: a page (`updatedSince`, search), one, create (idempotent), modify (`If-Match`, the codes of the loyalty cards too), trash (`If-Match`) and the adjustment of the points of a simple card (idempotent).
+ * Contacts: a page (`updatedSince`, search), one, create (idempotent), modify (`If-Match`, the codes of the loyalty cards too), trash (`If-Match`) and the adjustment of the points of a simple card (idempotent, with the key held for 24 hours when the request never finished, as it moves money).
  * Groups of contacts: read only. Advanced cards: a page (by code, `updatedSince`), one, its movements, create and adjust (both with an `Idempotency-Key` held for 24 hours when the request never finished, as they move money) and modify (`If-Match`).
  *
  * @param controller Handlers.
@@ -57,7 +57,7 @@ export function createStoreContactsRoutes(controller: StoreContactsController, i
       rateLimit: [writeLimit],
       bodyLimit: POINTS_BODY_LIMIT,
       middleware: [validateParams(cardParams), validateBody(pointsAdjustmentBody)],
-      handler: idempotent(idempotency, controller.adjustContactPoints),
+      handler: idempotent(idempotency, controller.adjustContactPoints, money),
     }),
     defineRoute({ method: 'GET', path: STORE_CONTACT_GROUPS_PATH, auth: read, middleware: [validateQuery(storeContactGroupsQuery)], handler: controller.listContactGroups }),
     defineRoute({ method: 'GET', path: cards, auth: read, middleware: [validateQuery(storeCardsQuery)], handler: controller.listCards }),

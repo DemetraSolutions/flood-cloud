@@ -1080,9 +1080,11 @@ La credenziale con cui il **server di punto vendita** (app separata, D-22) chiam
       "installation": { "userAgent": "…", "appVersion": "2.0.1", "platform": "windows" },
       "lastSeenAt": "2026-11-13T12:31:00.000Z", "lastSeenIp": "203.0.113.7" },
     "pendingActivation": { "createdAt": "…", "expiresAt": "…", "createdBy": { "id": "…", "role": "PSA" } },
-    "lastRevoked": { "revokedAt": "…", "reason": "replaced" }
+    "lastRevoked": { "revokedAt": "…", "reason": "replaced" },
+    "channel": { "online": true, "accepting": true, "lastSeenAt": "2026-12-14T12:31:00.000Z" }
   } }
   ```
+  `channel` (passo OP5) è lo stato del **server del punto vendita** visto dal registro degli eventi, calcolato con la stessa regola delle API pubbliche: `online` se visto negli ultimi **150 secondi**; `accepting` se può ricevere ordini (punto vendita operativo, chiave attiva e almeno una posizione degli eventi confermata); `lastSeenAt` ultima volta che il server ha seguito gli eventi (`null` se mai), diverso dal `lastSeenAt` della chiave, che conta ogni chiamata.
   `status` è `none` (mai attivata, o l'ultima è revocata: `key: null`) o `active` (**è il campo che dice se il punto vendita ha una chiave attiva**: `status === "active"`); `pendingActivation` è `null` senza un codice valido (un codice scaduto non si mostra); `lastRevoked` (`reason`: `revoked`, `replaced`, `placeTrashed`, `placeDeleted`) è `null` se nessuna chiave è mai stata revocata. Mai la chiave né il suo hash.
 - **Errori:** comuni; `403`; `404`; `422` (`placeId`)
 
@@ -2445,7 +2447,7 @@ I contatti (clienti, fornitori e generici) e i loro gruppi sono **del gruppo**: 
 **Carte e punti fedeltà (mai sovrascritti).** *(Dal passo K3 un codice **nuovo** non può contenere `|`: `422` `fidelityCards.<i>.code`/`format`; il codice nel percorso della rettifica dei punti si legge com'è salvato.)* *(Dal passo F1 `fidelityCards[]` è `{ code, points, advanced }`, vedi "Carte fedeltà avanzate".)* In `POST` e `PATCH` il client manda i **codici** delle carte, `fidelityCards: [ { "code": "…" } ]` (1–64 caratteri, mai fatto di soli punti: `.` e `..` sono `422` `format`, perché non sono indirizzabili nell'URL della rettifica; al più 20, nessun duplicato; `points` è `422` `unknown`). Il server calcola le differenze rispetto al documento (carte nuove con zero punti, carte tolte per codice); le carte che restano non si toccano e il saldo non viene mai dal client, così un incremento che una vendita fa con `$inc` tra la lettura e il salvataggio non si perde. Le carte si scrivono insieme ai campi in **un solo** `updateOne` a pipeline con la stessa guardia di versione: `fidelities` diventa le carte che il server ha **nell'istante della scrittura** senza i codici tolti, più le nuove con zero punti (i punti non vengono mai dal client). Un elemento si toglie per il codice **come è memorizzato** (una carta legacy `" ABC "` si mostra e si chiede come `ABC`). La **versione** (`ETag`) copre ogni campo posseduto **tranne** i punti: una vendita o una rettifica non la cambiano. Un documento con `fidelities` che non è una lista non si tocca con le carte (`409`). Un testo che il legacy ha memorizzato **cifrato** si mostra come `''` e mandare `''` **non lo sovrascrive** (un valore diverso sì).
 
 ### POST /v1/groups/{groupId}/contacts/{contactId}/fidelity-cards/{code}/points-adjustments
-- **Permesso:** `contacts:write`; **`Idempotency-Key` obbligatoria** (stessa chiave e stesso corpo: stessa risposta, i punti si aggiungono una volta; stessa chiave con altro corpo: `409` `Idempotency-Key`/`reused`)
+- **Permesso:** `contacts:write`; **`Idempotency-Key` obbligatoria** (stessa chiave e stesso corpo: stessa risposta, i punti si aggiungono una volta; stessa chiave con altro corpo: `409` `Idempotency-Key`/`reused`; una richiesta che non arriva a una risposta, per arresto o errore dopo la scrittura, tiene la chiave **in sospeso per 24 ore**: `409` `Idempotency-Key`/`pending`, i punti non si riapplicano, come per le rettifiche delle carte avanzate)
 - **Body:** `{ "delta": intero ≠ 0 (|delta| ≤ 1.000.000), "reason": "testo fino a 200, facoltativo" }`
 - **Risposta:** `200` `{ "data": { "code": "…", "points": n } }` con il saldo dopo. È un solo `$inc` atomico su `fidelities.$[carta].points`; la carta si cerca per il codice come è memorizzato, e l'`arrayFilter` richiede un saldo **numerico** e che il saldo dopo non sia negativo (`points ≥ -delta`). Il contatto (non cestinato) e la versione non cambiano. Evento `contact.pointsAdjusted` (codice carta, `delta`, saldo dopo, motivo).
 - **Errori:** `404` se il contatto (non cestinato) o la carta non c'è; `409` `points`/`insufficient` se il saldo andrebbe sotto zero o non è un numero; `409` `code`/`duplicate` se il contatto ha **più carte con lo stesso codice** (ambiguo, nessuna è toccata); `409` `code`/`advancedCard` se il codice è quello di una carta avanzata (`fidelity_cards`: i suoi punti si cambiano con le rettifiche della carta); `422` per un corpo non valido, un `code` di oltre 64 caratteri o l'`Idempotency-Key` mancante.
@@ -2688,7 +2690,7 @@ Creazione, sostituzione, eliminazione e azzeramento della fatturazione dei docum
 
 | Route | Permesso | Note |
 |---|---|---|
-| `POST /v1/groups/{groupId}/documents` | `documents:write` | `Idempotency-Key` obbligatorio; corpo JSON fino a 256 KB; `201` con `{ data }` (il dettaglio DOC1), `Location` e `ETag` |
+| `POST /v1/groups/{groupId}/documents` | `documents:write` | `Idempotency-Key` obbligatorio e **tenuta in sospeso 24 ore** se la prima richiesta non arriva a una risposta (`409` `Idempotency-Key`/`pending`: nessun secondo documento, numero o movimento di magazzino; si verifica tra i documenti e solo se la prima non ha scritto nulla si riprova con una chiave nuova); corpo JSON fino a 256 KB; `201` con `{ data }` (il dettaglio DOC1), `Location` e `ETag` |
 | `PUT /v1/groups/{groupId}/documents/{documentId}` | `documents:write` | `If-Match` obbligatorio; corpo come la creazione più `number` facoltativo; `200` con il dettaglio e il nuovo `ETag` |
 | `DELETE /v1/groups/{groupId}/documents/{documentId}` | `documents:write` | `If-Match` obbligatorio; solo tipi non fiscali; eliminazione fisica; `204` |
 | `POST /v1/groups/{groupId}/documents/{documentId}/invoicing-reset` | `documents:write` | `If-Match` obbligatorio; solo `delivery`, `estimate` e `proforma` fatturati; `200` con il dettaglio |
@@ -3369,9 +3371,11 @@ Tutte `auth: { kind: 'user', group: true }` con il permesso **`integrationOrders
 | `provider` | `[a-z0-9_-]`, 1–40 caratteri | il provider, testo grezzo |
 | `status` | `new`, `received`, `canceled` | stato derivato (sotto) |
 | `type` | `table`, `delivery` | `table`: `tableId` testo non vuoto; `delivery`: tutto il resto (consegna e asporto) |
+| `origin` | `public` | solo gli ordini arrivati dalle API pubbliche (passo OP5) |
+| `publicStatus` | `pending`, `accepted`, `preparing`, `ready`, `outForDelivery`, `completed`, `rejected`, `canceled` | stato degli ordini delle API pubbliche; implica `origin=public` |
 | `from`, `to` | ISO 8601 | estremi inclusi su `insertDate`, `from` ≤ `to` (`422` altrimenti) |
 
-**Stato derivato dai flag.** `canceled` se `canceled === true`; altrimenti `received` se `received === true`; altrimenti `new`. I filtri corrispondono: `canceled` ⇒ `canceled: true`; `received` ⇒ `received: true` e `canceled` diverso da `true`; `new` ⇒ `received` e `canceled` diversi da `true`.
+**Stato derivato dai flag.** `canceled` se `canceled === true`; altrimenti `received` se `received === true` (per un ordine delle API pubbliche, se `floodCloud.receivedAt` è una data: il flag del legacy non è mai scritto); altrimenti `new`. I filtri corrispondono: `canceled` ⇒ `canceled: true`; `received` ⇒ `received: true` e `canceled` diverso da `true`; `new` ⇒ `received` e `canceled` diversi da `true`.
 
 Risposta `{ data: [riga], page: { limit, next } }`. La riga:
 
@@ -3380,7 +3384,8 @@ Risposta `{ data: [riga], page: { limit, next } }`. La riga:
   "id": "6571a4f3c2b8e90012ab34cd", "placeId": "6571a4f3c2b8e90012ab3401", "placeName": "Bar Centrale",
   "provider": "flood", "reference": "ORD-1042", "type": "table", "tableId": "t12",
   "status": "new", "insertedAt": "2026-12-09T11:30:00.000Z", "deliveryDate": null,
-  "customerName": "Mario Rossi", "prepaid": false, "itemsCount": 2, "total": 17.5
+  "customerName": "Mario Rossi", "prepaid": false, "itemsCount": 2, "total": 17.5,
+  "origin": null, "publicType": null, "publicStatus": null, "delivered": null, "overdue": false
 }
 ```
 
@@ -3396,8 +3401,14 @@ Risposta `{ data: [riga], page: { limit, next } }`. La riga:
 | `prepaid` | `true` solo se il flag è `true` |
 | `itemsCount` | numero di righe prodotto (senza le varianti; le righe scartate dalla regola del totale contano) |
 | `total` | **totale dichiarato** (sotto); `null` se non calcolabile |
+| `origin` | `public` per un ordine delle API pubbliche, altrimenti `null` (passo OP5) |
+| `publicType`, `publicStatus` | tipo (`delivery`, `pickup`, `table`) e stato (valori del filtro) dell'ordine pubblico; `null` per gli altri |
+| `delivered` | `true` se il server del punto vendita ha confermato l'ultimo evento dell'ordine, `false` se non ancora; `null` se l'ordine non è pubblico. Non è lo stato dell'ordine |
+| `overdue` | `true` se l'ordine pubblico è ancora `pending` dopo **2 minuti** (contati da 60 minuti prima della data di consegna per un ordine programmato più avanti); sempre `false` per gli altri |
 
 Letture **tolleranti**: un campo mancante o di tipo sbagliato è `null`, `false`, `0` o `[]`, mai `500`.
+
+**Totale di un ordine pubblico.** `total` è l'importo calcolato dal server alla creazione (`totalCents / 100`, **spedizione compresa**), non la somma delle righe; la regola qui sotto vale per gli altri ordini, e per un pubblico senza quell'importo.
 
 **Totale dichiarato.** È il totale **che l'ordine dichiara**, non quello che la cassa otterrà (sconto di listino, prodotti non in catalogo e sconto ricalcolato sull'intero tavolo possono dare un importo diverso): il client lo scrive nella pagina. Calcolo esatto in centesimi interi (decimale più breve del numero, mai `x * 100`), `r2(x)` = arrotondamento commerciale a 2 decimali, mezzo in su (lontano da zero):
 - riga prodotto = `r2(r2(price) × qt)`; un prodotto con `price < 0` è **scartato** (le sue varianti no);
@@ -3419,6 +3430,8 @@ Letture **tolleranti**: un campo mancante o di tipo sbagliato è `null`, `false`
 | `payments` | `[ { amount, type, channel, date } ]`, al più **20**; `date` testo, numero o ISO 8601 secondo come è stato scritto |
 | `paid` | somma degli `amount` numerici dei pagamenti, ognuno arrotondato a 2 decimali; `0` senza pagamenti; **`null`** se la somma non è rappresentabile |
 | `receivedAt`, `outcome`, `reason`, `updatedAt` | presa in carico del negozio (ISO 8601, `applied`/`discarded`/`error`, motivo) e ultima modifica; `null` se mancano |
+| `canceledBy`, `eta`, `seats`, `shipping`, `priceMismatch` | solo per gli ordini pubblici (passo OP5): chi ha annullato (`integrator`, `store`), ora prevista (ISO 8601), coperti, spedizione in unità di valuta, prezzo dichiarato diverso dal listino; negli altri `null` (`priceMismatch` `false`) |
+| `publicAddress` | `{ street, postcode, city, province, country, notes, latitude, longitude }` dell'ordine pubblico, ogni campo può essere `null`; `null` senza indirizzo |
 
 Il dettaglio legge solo una **allowlist** (proiezione fissa): **mai** `requestRaw` (la copia del corpo del provider), né la chiave `floodCloud.key`, né altri dati del provider. I dati personali (nome, telefono, e-mail, indirizzo, nota) **non finiscono mai nei log né nel registro attività**; le letture non producono eventi.
 
@@ -3427,14 +3440,15 @@ Il dettaglio legge solo una **allowlist** (proiezione fissa): **mai** `requestRa
 
 ### Route del server di punto vendita (`/v1/store-context/integration-orders`, passo OI)
 
-Il server di punto vendita legge, crea o sostituisce, prende in carico ed elimina gli ordini del **proprio** punto vendita con la **chiave di negozio** (D-24). Cinque route `auth: { kind: 'store', group: true }` della sola superficie `/v1` (mai `/public/v1`, mai un utente: `403 FORBIDDEN`). Contratto per chi sviluppa il negozio, con esempi completi, in `doc/Store-API.md` §4.14. **`placeId` e gruppo vengono dalla chiave**, mai dal corpo, dal percorso o dalla query; nessun `X-Operator-Id` (operatore passante: le scritture sono automatiche); nessuna funzione del gruppo richiesta; nessun evento nel registro attività (conterrebbe dati dei clienti). Catena di una scrittura: chiave di negozio (`api:store`, `STORE_DISABLED`) → accesso al gruppo → `orderId` (`422`) → limite delle scritture (`429`) → lettura del corpo (`413`, `415`, `422`).
+Il server di punto vendita legge, crea o sostituisce, prende in carico ed elimina gli ordini del **proprio** punto vendita con la **chiave di negozio** (D-24). Sei route `auth: { kind: 'store', group: true }` della sola superficie `/v1` (mai `/public/v1`, mai un utente: `403 FORBIDDEN`). Contratto per chi sviluppa il negozio, con esempi completi, in `doc/Store-API.md` §4.14. **`placeId` e gruppo vengono dalla chiave**, mai dal corpo, dal percorso o dalla query; nessun `X-Operator-Id` (operatore passante: le scritture sono automatiche); nessuna funzione del gruppo richiesta; nessun evento nel registro attività (conterrebbe dati dei clienti). Catena di una scrittura: chiave di negozio (`api:store`, `STORE_DISABLED`) → accesso al gruppo → `orderId` (`422`) → limite delle scritture (`429`) → lettura del corpo (`413`, `415`, `422`).
 
 | Route | Corpo / query | Risposta |
 |---|---|---|
-| `GET /v1/store-context/integration-orders` | `limit` 1–100 (predefinito 100), `cursor` (`ObjectId`), `received`, `canceled` (`true`/`false`), `from`, `to` | `200`, `data` `[ordine]`, `page` `{ limit, next }`, `no-store` |
+| `GET /v1/store-context/integration-orders` | `limit` 1–100 (predefinito 100), `cursor` (`ObjectId`), `received`, `canceled` (`true`/`false`), `origin` (`public`), `open` (`true`), `from`, `to` | `200`, `data` `[ordine]`, `page` `{ limit, next }`, `no-store` |
 | `GET /v1/store-context/integration-orders/{orderId}` | — | `200` `data` ordine; `404` |
 | `PUT /v1/store-context/integration-orders/{orderId}` | corpo sotto, `application/json`, al più **256 KB** | `201` alla creazione, `200` alla sostituzione, `data` ordine |
 | `PUT /v1/store-context/integration-orders/{orderId}/receipt` | `{ outcome?, reason? }`, al più 4 KB, anche senza corpo | `204`; `404` |
+| `PUT /v1/store-context/integration-orders/{orderId}/status` (passo OP3) | `{ status, reason?, eta? }`, al più 4 KB | `204`; `404`; `409` |
 | `DELETE /v1/store-context/integration-orders/{orderId}` | — | `204`, anche se non c'era |
 
 **`{orderId}` e risoluzione.** Testo `^[A-Za-z0-9_.:-]{1,64}$`, dichiarato in `text` della route e validato dal builder prima del corpo (`orderId` è in `STORE_TEXT_PATH_PARAMETERS`; `422` altrimenti). Si risolve **sempre dentro il punto vendita della chiave**: (1) il documento con `floodCloud.key = <placeId>|<orderId>` (ordine creato dal negozio); (2) altrimenti, se `orderId` è un `ObjectId` esadecimale di 24 caratteri, il documento con quell'`_id` e **senza** `floodCloud.key` (ordine scritto da un provider). Mai un documento di un altro punto vendita: `404` identico a "non esiste".
@@ -3482,7 +3496,12 @@ I testi a riga singola rifiutano (`422` `format`) i caratteri di controllo, i se
 
 **Eliminazione.** Elimina fisicamente il documento risolto (con la chiave o per `_id` di provider) **del punto vendita della chiave**; `204` sempre. Il filtro di cancellazione contiene sempre `placeId` (costruttore unico che rifiuta un filtro senza punto vendita).
 
-**Rate limit.** Scritture (`PUT`, `receipt`, `DELETE`): bucket `store-integration-orders-write:store`, **300 al minuto per chiave** (`RATE_LIMIT_STORE_INTEGRATION_ORDERS_WRITE_PER_STORE`, 1–1.000.000), dichiarato nella route e consumato prima del corpo; oltre `429 RATE_LIMITED` con `Retry-After`. Le letture hanno solo `api:store` (600 al minuto per chiave).
+**Ordini delle API pubbliche (passo OP3).** Si riconoscono da `floodCloud.origin: 'public'`; campi, tabella degli stati ed errori in `doc/Store-API.md` §4.16.
+- `…/status` fa una sola scrittura condizionata allo stato di partenza; se un'altra scrittura arriva prima, rilegge e decide sul nuovo stato. Imposta `floodCloud.receivedAt` alla prima chiamata e non genera eventi.
+- `PUT` e `receipt` rispondono `409` `orderId` / `publicOrder`; `DELETE` porta l'ordine a `canceled`, mai lo elimina.
+- **`received: true` non si scrive mai** su questi ordini, perché il servizio legacy elimina i documenti con quel flag. Presa in carico, filtro `received` e stato mostrato nel backoffice si basano su `floodCloud.receivedAt`.
+
+**Rate limit.** Scritture (`PUT`, `receipt`, `status`, `DELETE`): bucket `store-integration-orders-write:store`, **300 al minuto per chiave** (`RATE_LIMIT_STORE_INTEGRATION_ORDERS_WRITE_PER_STORE`, 1–1.000.000), dichiarato nella route e consumato prima del corpo; oltre `429 RATE_LIMITED` con `Retry-After`. Le letture hanno solo `api:store` (600 al minuto per chiave).
 
 **Errori.** `401`; `403 STORE_DISABLED` (punto vendita non operativo) e `403 FORBIDDEN` (un utente); `404` (lettura e presa in carico di un ordine non del punto vendita); `409` `orderConflict`; `413` (oltre 256 KB, 4 KB per la presa in carico); `415` (non JSON); `422`; `429`; `503`.
 
@@ -3601,6 +3620,7 @@ Le prenotazioni dei tavoli sono i documenti `table_reservation` del database del
 | `companyId` | id esadecimale | i punti vendita di quell'azienda **nel gruppo**, risolti dal server (al più 1.000) e intersecati con il perimetro |
 | `placeId` | id esadecimale | il punto vendita |
 | `status` | `confirmed`, `unconfirmed`, `rejected`, `arrived`, `notArrived`, `deleted`, `ended`, `waitingCard`, `tableReady`, `onQueue`, `waitingList` | lo stato; `rejected` trova **anche** `refused` (vedi sotto) |
+| `origin` | `public` | solo le prenotazioni arrivate dalle API pubbliche (passo OP5) |
 | `from`, `to` | data `2026-12-09` o istante UTC `2026-12-09T08:00:00.000Z` | estremi **inclusi** su `dateFrom`; `from` dopo `to` è `422` `to` / `incorrect` |
 
 Il server **non applica un periodo predefinito**: senza `from` e `to` legge tutto il perimetro. Il backoffice apre la pagina sul giorno di **oggi** e invia gli estremi del giorno del browser.
@@ -3615,7 +3635,8 @@ Il server **non applica un periodo predefinito**: senza `from` e `to` legge tutt
   "date": "2026-12-09T19:30:00.000Z", "durationMinutes": 90, "seats": 4, "status": "confirmed",
   "provider": "manually",
   "tables": [ { "id": "k3j9x2m1q8", "name": "T1", "roomName": "Sala" } ],
-  "customerName": "Mario Rossi", "phone": "+39 333 1234567", "notes": "Passeggino"
+  "customerName": "Mario Rossi", "phone": "+39 333 1234567", "notes": "Passeggino",
+  "origin": null, "delivered": null
 }
 ```
 
@@ -3632,6 +3653,7 @@ Il server **non applica un periodo predefinito**: senza `from` e `to` legge tutt
 | `customerName` | `contact.aggregatedName`, altrimenti `name surname`; `null` se vuoto o nel formato cifrato del legacy (testi di al più 200 caratteri) |
 | `phone` | `contact.telephone`, stesse regole |
 | `notes` | al più 2.000 caratteri |
+| `origin`, `delivered` | `public` per una prenotazione delle API pubbliche, altrimenti `null`; `delivered` dice se il server del punto vendita ha confermato l'ultimo evento (`null` se non è pubblica) |
 
 **`GET …/table-reservations/summary`.** Query: i soli filtri (`limit`, `cursor`, `sort`: `422`). Risposta `{ data: { count, seats } }`: quante prenotazioni e la somma dei coperti dell'**intero filtro nel perimetro**, non della pagina, in **una sola aggregazione** (`503` oltre `maxTimeMS`); senza prenotazioni `{ count: 0, seats: 0 }`. Un coperto che non è un numero finito vale `0`.
 
@@ -3641,7 +3663,8 @@ Il server **non applica un periodo predefinito**: senza `from` e `to` legge tutt
 |---|---|
 | `firstName`, `lastName`, `email` | `contact.name`, `contact.surname`, `contact.email` (testi in chiaro, `null` se mancano o cifrati) |
 | `customerId` | il contatto in anagrafica (id esadecimale), `null` senza |
-| `preferences` | solo le preferenze che sono **testi** (al più 50 di 200 caratteri) |
+| `preferences` | i testi delle preferenze, anche quando sono salvate come `{ name, active }` (se ne mostra il nome, non quelle con `active: false`); al più 50 di 200 caratteri |
+| `canceledBy` | chi ha annullato una prenotazione delle API pubbliche (`integrator`, `store`), altrimenti `null` (passo OP5) |
 | `reference` | il riferimento esterno, `null` se manca |
 | `received` | `true` se la prenotazione risulta consegnata al punto vendita |
 | `createdAt`, `updatedAt` | `insertDate` e `updateDate`, ISO 8601 UTC; `null` se mancano |
@@ -3699,9 +3722,29 @@ Tre route `auth: { kind: 'store', group: true }` della sola superficie `/v1` (ma
 
 **Cancellazione (`DELETE`).** `deleteMany` con `placeId` (`ObjectId` o testo) **e** `{ $or: [ timestampId, floodCloud.key ] }`: elimina le prenotazioni del punto vendita con quel `timestampId`, nuove e del legacy; `204` **sempre**. Il filtro contiene sempre il punto vendita (un costruttore unico lo rifiuta senza), quindi non cancella mai prenotazioni di altri punti vendita.
 
+**Prenotazioni delle API pubbliche (passo OP4).** Si riconoscono da `floodCloud.origin: 'public'`; regole complete in `doc/Store-API.md` §4.17.
+- `PUT`: due campi in più, `cloudId` (associa il `timestampId` a una prenotazione già nel cloud; `404` se non è del punto vendita, `409` `cloudId` / `alreadyLinked`) e `version` (obbligatorio su quelle pubbliche: `422` `version` / `required`, `409` `version` / `stale`). Se l'ha annullata l'integratore si accetta solo `status: "deleted"`, altrimenti `409` `status` / `canceled`.
+- Su quelle pubbliche non si scrive mai `received`, e il `DELETE` le porta a `deleted` invece di eliminarle.
+- La rappresentazione del negozio ha in più `origin`, `version`, `canceledBy`; `received`, anche nel dettaglio del backoffice, segue `floodCloud.receivedAt`.
+
 **Rate limit.** Scritture (`PUT` e `DELETE`): bucket `store-table-reservations-write:store`, **120 al minuto per chiave** (`RATE_LIMIT_STORE_TABLE_RESERVATIONS_WRITE_PER_STORE`, 1–1.000.000), dichiarato nella route (`rateLimit`) e consumato **prima** del corpo; oltre `429 RATE_LIMITED` con `Retry-After`. La lettura ha solo `api:store` (600 al minuto per chiave).
 
 **Errori.** `401`; `403 STORE_DISABLED` e `403 FORBIDDEN` (un utente); `409` `tableReservationConflict`; `413` (corpo oltre 64 KB); `415`; `422`; `429`; `503`. Nessuna route del negozio restituisce `404`.
+
+## Eventi del punto vendita (`/v1/store-context/events`, passo OP1)
+
+Registro numerato degli eventi (ordini e prenotazioni delle API pubbliche) che il server di punto vendita legge con la chiave di negozio. Quattro route `auth: { kind: 'store', group: true }` della sola superficie `/v1` (un utente: `403 FORBIDDEN`); gruppo e punto vendita **sempre dalla chiave**. Modulo `backend/src/modules/store-events/`; contratto per chi sviluppa il negozio, con le regole del client, in `doc/Store-API.md` §4.18. **Oggi nessuna funzione produce eventi** (passi OP3 e OP4).
+
+| Metodo e percorso | Parametri o corpo | Risposta |
+|---|---|---|
+| `GET /v1/store-context/events` | `after` obbligatorio (intero da 0), `limit` 1–50 (predefinito 50) | `200`, `data` `[{ seq, type, occurredAt, resource: { kind, id }, current }]` in ordine di `seq`, `page` `{ limit, next }` (`next`: il `seq` da passare come `after`, o `null`), `no-store` |
+| `GET /v1/store-context/events/stream` | — | `200` `text/event-stream`: `ready` `{ last, heartbeatSeconds }`, `sync` `{ last }`, `: ping` ogni 15 s, `close` `{ reason, retryAfterMs }` (`renew`, `shutdown`, `replaced`, `unauthorized`); nessun dato personale, mai compresso, `no-store`; al più 14 minuti; una sola connessione valida per punto vendita |
+| `GET /v1/store-context/events/position` | — | `200`, `data` `{ last, acknowledged }` (`acknowledged` `null` se mai confermato), `no-store` |
+| `PUT /v1/store-context/events/position` | `{ "acknowledged": intero da 0 }`, al più 1 KB | `204` |
+
+`current` è la risorsa al momento della lettura, nella rappresentazione delle route del negozio (ordine: "Ordini delle integrazioni"; prenotazione: "Prenotazioni dei tavoli"), `null` se non esiste più o non è del punto vendita della chiave.
+
+**Errori.** `401`; `403 STORE_DISABLED` e `403 FORBIDDEN` (un utente); `409 CONFLICT` `after` / `eventsExpired` (eventi scaduti dopo 14 giorni, o cursore oltre l'ultimo evento); `413`; `415`; `422` (parametri o corpo non validi o non previsti; `acknowledged` / `maximum` se supera l'ultimo evento); `429` (limite generale del negozio; per lo stream anche 10 aperture al minuto per chiave, `RATE_LIMIT_STORE_STREAM_PER_STORE`, bucket `store-stream:store`); `503` (per lo stream `BUSY` oltre `STORE_STREAM_MAX_PER_INSTANCE` connessioni del processo, o `SERVICE_UNAVAILABLE` in arresto, con `Retry-After`).
 
 ## Statistiche (`/v1`, passo ST4)
 
@@ -4972,6 +5015,54 @@ Il backoffice scrive le vendite con le **stesse regole e la stessa transazione**
 - **Importi in centesimi interi** (arrotondati dopo aver tolto il rumore binario: `1.005` ⇒ `101`, `0.1 + 0.2` ⇒ `30`); del cliente solo `customerId`; mai operatore, codice carta, codice lotteria, note, consegna/prenotazione/hotel/appuntamento/tavolo, dispositivo (nemmeno il nome della cassa), `serverCheck`, anomalie, `floodCloud`, costi.
 - Budget e quote come le altre API pubbliche (limite al minuto e quota giornaliera della chiave e dell'attività; nessun limite di scrittura, non ce ne sono).
 
+## Ordini pubblici (`/public/v1`, passo OP3, D-39)
+
+Documento per gli integratori: `doc/Public-API.md` "Ordini". Progetto: `doc/Tasks.md` §9-duovicies. Tutte le route hanno `auth: { kind: 'apiKey', group: true }` e `Cache-Control: no-store`.
+
+| Route | Permesso | Corpo / query | Risposta |
+|---|---|---|---|
+| `GET /public/v1/places/{placeId}/ordering` | `places:read` | — | `200`; `404` fuori dalle restrizioni |
+| `POST /public/v1/orders` | `orders:write` | ordine, al più 128 KB, `Idempotency-Key` | `201`, `Location` |
+| `GET /public/v1/orders/{orderId}` | `orders:read` | — | `200`; `404` |
+| `GET /public/v1/orders` | `orders:read` | `limit` 1–50 (20), `cursor`, `placeId`, `type`, `status`, `reference`, `updatedSince` | `200` pagina, per `updateDate` e `_id` crescenti |
+| `POST /public/v1/orders/{orderId}/cancellation` | `orders:write` | `{ reason? }`, al più 4 KB, anche senza corpo | `200` ordine; `409` `status` / `notCancelable` |
+
+Inoltre `GET /public/v1/products` e `GET /public/v1/categories` accettano `onlineOrders=true` (`integrations.floodOrders`; per i prodotti anche l'esclusione di quelli componibili).
+
+- **Perimetro.** Solo gli ordini con `floodCloud.apiKeyId` uguale alla chiave **e** punto vendita nelle sue restrizioni attuali: il resto è `404`.
+- **Ordine dei controlli alla creazione.** (1) forma del corpo; (2) struttura, punto vendita, tavolo, date, orari, listino e minimo, tutti insieme in un `422`; (3) `409` `placeId` / `notAccepting` o `placeOffline`; (4) prodotti e modificatori, `422`; (5) indici disponibili, altrimenti `503`; (6) `reference` già usata, `409` `taken`, senza consumare i limiti; (7) limiti del punto vendita, `429`; (8) scrittura, di nuovo `409` `taken` se un invio parallelo è arrivato prima.
+- **Servizi attivi.** Consegna: funzione `delivery` del gruppo, `deliveryTakeAway.status` e `.delivery`. Asporto: funzione `delivery` e `deliveryTakeAway.status`. Tavolo: funzione `rooms` e `selfOrdering.status`.
+- **`accepting`** = punto vendita operativo, chiave di negozio attiva e posizione degli eventi confermata almeno una volta. **`online`** = server visto negli ultimi 150 secondi. `placeOffline` scatta oltre i 5 minuti, per i tavoli e per gli ordini da preparare entro 60 minuti.
+- **Orari** (solo consegna e asporto): `delivery.time` se configurato, altrimenti `openingTime`; senza nessuno dei due, nessun vincolo. Una fascia che supera la mezzanotte si legge fino a mezzanotte, come nel calendario: le ore dopo vanno configurate nel giorno successivo.
+- **`priceMismatch`.** Il prezzo atteso è la regola del listino in vigore adesso nel fuso del punto vendita: prima quelle con fascia oraria, poi con giorni, poi con periodo, poi la quantità minima più alta. Un modificatore con `pricePercentagePlus` vale quella percentuale del prodotto. Non rifiuta mai.
+- **Limiti.** `public-orders-write:key` (`RATE_LIMIT_PUBLIC_ORDERS_WRITE_PER_KEY`, 120 al minuto per chiave, creazioni e annulli) e `public-orders:place` (`RATE_LIMIT_PUBLIC_ORDERS_PER_PLACE`, 60 creazioni al minuto per punto vendita, tutte le chiavi insieme). Prima di quest'ultimo si consuma `public-orders:key-place` (`RATE_LIMIT_PUBLIC_ORDERS_PER_KEY_PLACE`, 30 al minuto per chiave in un punto vendita): un solo integratore non può bloccare il locale agli altri. Al più 500 prodotti e modificatori diversi per ordine.
+- **Ripetizione con la stessa `Idempotency-Key`.** Nel database common si conserva **solo l'id** dell'ordine, mai la risposta (contiene dati personali): la ripetizione rilegge l'ordine con il perimetro **attuale** della chiave (`404` se non vi rientra più).
+- **Annullo senza `orders:read`:** la risposta ha solo `id`, `status`, `canceledBy`, `updatedAt`.
+- **Registro attività:** nessuna voce per ordine. Nei log mai cliente, note o `reference`.
+
+## Prenotazioni pubbliche dei tavoli (`/public/v1`, passo OP4, D-39)
+
+Documento per gli integratori: `doc/Public-API.md` "Prenotazioni dei tavoli" (campi, errori, stati). Tutte le route hanno `auth: { kind: 'apiKey', group: true }` e `Cache-Control: no-store`.
+
+| Route | Permesso | Corpo / query | Risposta |
+|---|---|---|---|
+| `GET /public/v1/places/{placeId}/reservation-settings` | `places:read` | — | `200`; `404` fuori dalle restrizioni |
+| `POST /public/v1/table-reservations` | `tableReservations:write` | prenotazione, al più 32 KB, `Idempotency-Key` | `201`, `Location`, `ETag` |
+| `GET /public/v1/table-reservations/{reservationId}` | `tableReservations:read` | — | `200`, `ETag`; `404` |
+| `GET /public/v1/table-reservations` | `tableReservations:read` | `limit` 1–50 (20), `cursor`, `placeId`, `status`, `from`, `to`, `reference`, `updatedSince` | `200` pagina, per `updateDate` e `_id` crescenti |
+| `PATCH /public/v1/table-reservations/{reservationId}` | `tableReservations:write` | modifica parziale, `If-Match` | `200`, `ETag`; `409`; `412` |
+| `POST /public/v1/table-reservations/{reservationId}/cancellation` | `tableReservations:write` | nessun campo | `200`, `ETag`; `409` `status` / `notCancelable` |
+
+- **Perimetro:** come gli ordini pubblici (chiave creatrice **e** restrizioni attuali); il resto è `404`.
+- **Regole del locale.** `enabled` = funzione `rooms` del gruppo e `roomsSettings.reservation.status`. Fasce, passo, durata, `suspendedToday` e `untilHours` vengono dallo stesso blocco; i giorni chiusi da `openingTime` (`daySpecial.closed`, altrimenti `weekGeneric.active: false`). `accepting` e `online` come per gli ordini; un negozio non in linea **accetta**.
+- **Ordine dei controlli alla creazione:** (1) corpo; (2) punto vendita e data, `422`; (3) `409` `notAccepting`, poi `suspended`; (4) indici, altrimenti `503`; (5) `reference` già usata, `409` `taken`, senza consumare i limiti; (6) limiti per punto vendita, `429`; (7) scrittura ed evento in una transazione. Se le prenotazioni sono spente la data non si giudica: `409`.
+- **`ETag`** = impronta di id e `floodCloud.revision`, che cresce a **ogni** scrittura, dell'integratore o del negozio. Non dipende da `delivered`. `If-Match` mancante o malformato è `422`.
+- **Eventi per il negozio:** `tableReservation.created`, `.updated` (ogni modifica reale), `.canceled`.
+- **Stati:** nel database `deleted` (esposto come `canceled`) e `refused` (come `rejected`).
+- **Limiti.** `public-reservations-write:key` (`RATE_LIMIT_PUBLIC_RESERVATIONS_WRITE_PER_KEY`, 60 al minuto per chiave, le tre scritture). Le creazioni consumano anche `public-reservations:key-place` e `public-reservations:place`, contatori propri con le **stesse soglie** degli ordini (`RATE_LIMIT_PUBLIC_ORDERS_PER_KEY_PLACE`, `RATE_LIMIT_PUBLIC_ORDERS_PER_PLACE`).
+- **Risposta ridotta** (`id`, `status`, `canceledBy`, `updatedAt`) senza `tableReservations:read`: modifica, annullo **e ripetizione** con la stessa `Idempotency-Key`, perché il negozio può aver riscritto contatto e note. La prima creazione risponde per intero.
+- **Idempotenza e log:** come per gli ordini pubblici.
+
 ## Cestino (passo 9-ter/2)
 
 Azioni sulla pagina "Cestino". **Non hanno `If-Match`**: le selezioni vengono da elenchi senza versioni; ogni elemento passa dalla **stessa logica** della route singola (perimetro, anti-escalation, controlli `409`, effetti e eventi) e la scrittura controlla atomicamente lo stato, quindi un elemento ripristinato nel frattempo non è mai eliminato. Un elemento che fallisce non ferma gli altri. Gli elenchi (`GET …/companies|places|users` con `trashed=true`, `GET /v1/groups?trashed=true`) hanno in ogni elemento `trashedAt` (ISO 8601, `null` se il legacy ha cestinato l'elemento o la data manca; solo informativa, anche in aziende, punti vendita, utenti e gruppi singoli).
@@ -5353,6 +5444,7 @@ Stesse regole di superficie, perimetro, modulo spento (`403 FEATURE_DISABLED`), 
 - **Trasferimento.** Corpo: `date`, `from { placeId, storageId }`, `to { placeId, storageId }`, `note`, `lines[]` `{ productId, quantity }` (> 0). Scrive uno scarico `DT` sul deposito di origine e un carico `LT` su quello di destinazione (causale "Default T"). I due punti vendita devono essere della **stessa azienda** e nel perimetro del chiamante; stesso deposito di origine e destinazione `422` `to.storageId` `incorrect`; un punto vendita fuori perimetro o di un'altra azienda `422` `from.placeId`/`to.placeId` `incorrect`.
 - **Produzione.** Corpo: `date`, `productId` (prodotto con distinta base e gestito a magazzino), `quantity` (> 0), `from { placeId, storageId }` (da cui si scaricano i componenti), `to { placeId, storageId }` (dove si carica il finito), `note`. Scrive un carico `LP` del prodotto finito e uno scarico `DP` dei componenti con `quantità × dose × (1 + scarto%)` (la distinta si espande come per le vendite). Il prezzo del finito per unità è la somma dei costi medi ponderati dei componenti (0 per un componente senza costi); **non** aggiorna `lastAveragePrice`. Prodotto non valido o senza distinta `422` `productId` `incorrect`/`notAllowed`.
 - **Risposta** (`201`, `Location` del primo movimento): `{ data: { operation: { id, kind }, movements: [ <dettaglio di ogni movimento creato> ], unchanged: false } }`. `Idempotency-Key` riusata con lo stesso corpo risponde di nuovo la stessa risposta; con un corpo diverso `409` `Idempotency-Key`/`reused`; mancante `422` `Idempotency-Key`/`required`.
+- **Chiave tenuta 24 ore (2026-12-16).** Le scritture che spostano la giacenza — movimento manuale (`POST …/warehouse/movements`), rettifica, trasferimento, produzione — e l'azzeramento di un deposito e l'ordine al fornitore dalla proposta di riordino tengono l'`Idempotency-Key` **in sospeso per 24 ore** quando la prima richiesta non arriva a una risposta (risposta persa, arresto, `5xx`, anche un `503` arrivato prima di scrivere): ripeterla con la stessa chiave non riscrive nulla e risponde `409` `Idempotency-Key`/`pending` finché la chiave non scade. Il client **non** genera da solo una chiave nuova: rilegge i movimenti del deposito (per data, tipo e operatore), i job di azzeramento o gli ordini al fornitore e, solo se la prima richiesta non ha scritto nulla, riprova con una chiave nuova. Annulli, conferma dell'inventario e carico da documento non ne hanno bisogno: un controllo di stato rifiuta la seconda esecuzione.
 - **Errori.** `401`, `403` (permesso, modulo, chiave di negozio), `404` (gruppo diverso), `409`, `413`, `422` (`placeId`, `storageId`, `from.*`, `to.*`, `lines.N.productId` `incorrect`/`notAllowed`/`invalidStock`, `lines.N.countedQuantity`/`quantity` `minimum`, `date`), `429`, `503`.
 
 **Lista e dettaglio.** Il filtro `type` della lista accetta anche i nuovi tipi (`LC`, `DC`, `LT`, `DT`, `LP`, `DP`); ogni elemento e il dettaglio espongono `operation { id, kind }` (`null` per un movimento senza operazione) e il **dettaglio** anche `siblings[]` (gli altri movimenti della stessa operazione che il chiamante vede: `id`, `type`, `date`, `canceled`, `reversalOf`, `lineCount`). I fratelli non entrano nell'`ETag`.

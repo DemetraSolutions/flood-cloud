@@ -1,6 +1,7 @@
 import { ObjectId } from 'mongodb';
 import type { Document } from 'mongodb';
 import { clearText } from '../contacts/contacts.document.ts';
+import { isPublicOrder, isReceived } from '../public-orders/public-orders.origin.ts';
 import { idOf, listOf, numberOf, objectOf, textOf } from '../sales/sales.mapper.ts';
 import { TABLE_RESERVATION_MAX_PREFERENCES, TABLE_RESERVATION_MAX_TABLES } from './table-reservations.projection.ts';
 
@@ -21,6 +22,12 @@ export interface PlaceTables {
   readonly name: string | null;
   /** Table and room name by table id (`places.rooms[].tables[].id`). */
   readonly tables: ReadonlyMap<string, { readonly name: string | null; readonly roomName: string | null }>;
+}
+
+/** What a reservation of the public API needs besides its own document to be shown: the position of the events each point of sale confirmed. */
+export interface ReservationPublicContext {
+  /** The position of the events the server of each point of sale confirmed (`null` when it never did), by hexadecimal id of the place. */
+  readonly ackedSeqs: ReadonlyMap<string, number | null>;
 }
 
 /** The places a page of reservations refers to, by hexadecimal id. */
@@ -54,6 +61,10 @@ export interface TableReservationRow {
   readonly customerName: string | null;
   readonly phone: string | null;
   readonly notes: string | null;
+  /** `public` for a reservation that came from the public API, `null` for the others. */
+  readonly origin: 'public' | null;
+  /** Whether the server of the point of sale confirmed the event of a reservation of the public API; `null` for the others. */
+  readonly delivered: boolean | null;
 }
 
 /** One reservation as the detail shows it. */
@@ -63,10 +74,12 @@ export interface TableReservationDetail extends TableReservationRow {
   readonly email: string | null;
   /** The customer of the registry the reservation is linked to (hexadecimal id), if any. */
   readonly customerId: string | null;
-  /** The preferences that are texts, at most {@link TABLE_RESERVATION_MAX_PREFERENCES}. */
+  /** Who canceled a reservation of the public API; `null` for the others and for one not canceled. */
+  readonly canceledBy: 'integrator' | 'store' | null;
+  /** The preferences that are texts or `{ name, active }` objects not switched off (as their name), at most {@link TABLE_RESERVATION_MAX_PREFERENCES}. */
   readonly preferences: readonly string[];
   readonly reference: string | null;
-  /** Whether the reservation was delivered to the point of sale. */
+  /** Whether the point of sale took the reservation in charge: the legacy flag, and for a reservation of the public API (which never has it) the first write of the store. */
   readonly received: boolean;
   readonly createdAt: string | null;
   readonly updatedAt: string | null;
@@ -139,12 +152,16 @@ function tablesOf(raw: unknown, place: PlaceTables | undefined): TableReservatio
  *
  * @param document The reservation, read with the projection of the rows (`ROW_PROJECTION`).
  * @param places The names of the places and tables of the page.
+ * @param context The confirmed positions of the points of sale, for the reservations of the public API.
  */
-export function tableReservationRow(document: Document, places: PlaceTablesIndex): TableReservationRow {
+export function tableReservationRow(document: Document, places: PlaceTablesIndex, context: ReservationPublicContext): TableReservationRow {
   const contact = objectOf(document['contact']);
   const placeId = idOf(document['placeId']);
   const place = placeId === null ? undefined : places.get(placeId);
   const duration = numberOf(document['duration']);
+  const isPublic = isPublicOrder(document);
+  const eventSeq = numberOf(objectOf(document['floodCloud'])?.['eventSeq']);
+  const ackedSeq = placeId === null ? null : (context.ackedSeqs.get(placeId) ?? null);
   const name = [clearOrNull(contact?.['name']), clearOrNull(contact?.['surname'])].filter((part) => part !== null).join(' ');
   return {
     id: (document['_id'] as ObjectId).toHexString(),
@@ -159,6 +176,8 @@ export function tableReservationRow(document: Document, places: PlaceTablesIndex
     customerName: clearOrNull(contact?.['aggregatedName']) ?? (name === '' ? null : name),
     phone: clearOrNull(contact?.['telephone']),
     notes: textOf(document['notes'], MAX_NOTE_LENGTH),
+    origin: isPublic ? 'public' : null,
+    delivered: isPublic ? eventSeq !== null && ackedSeq !== null && eventSeq <= ackedSeq : null,
   };
 }
 
@@ -167,11 +186,14 @@ export function tableReservationRow(document: Document, places: PlaceTablesIndex
  *
  * @param document The reservation, read with the projection of the detail (`DETAIL_PROJECTION`).
  * @param places The names of the place and tables of the reservation.
+ * @param context The confirmed positions of the points of sale, for the reservations of the public API.
  */
-export function tableReservationDetail(document: Document, places: PlaceTablesIndex): TableReservationDetail {
+export function tableReservationDetail(document: Document, places: PlaceTablesIndex, context: ReservationPublicContext): TableReservationDetail {
   const contact = objectOf(document['contact']);
+  const canceledBy = textOf(objectOf(document['floodCloud'])?.['canceledBy'], MAX_LABEL_LENGTH);
   return {
-    ...tableReservationRow(document, places),
+    ...tableReservationRow(document, places, context),
+    canceledBy: isPublicOrder(document) && (canceledBy === 'integrator' || canceledBy === 'store') ? canceledBy : null,
     firstName: clearOrNull(contact?.['name']),
     lastName: clearOrNull(contact?.['surname']),
     email: clearOrNull(contact?.['email']),
@@ -180,7 +202,7 @@ export function tableReservationDetail(document: Document, places: PlaceTablesIn
       .flatMap((preference) => textOf(preference, MAX_TEXT_LENGTH) ?? [])
       .slice(0, TABLE_RESERVATION_MAX_PREFERENCES),
     reference: textOf(document['reference']),
-    received: document['received'] === true,
+    received: isReceived(document),
     createdAt: isoOf(document['insertDate']),
     updatedAt: isoOf(document['updateDate']),
   };

@@ -32,6 +32,30 @@
     } @else {
       <p role="status">{{ 'PLACES.STORE_KEY.NONE' | t }}</p>
     }
+    <h3 id="store-channel-title">{{ 'PLACES.STORE_KEY.CHANNEL_TITLE' | t }}</h3>
+    <dl aria-labelledby="store-channel-title">
+      <dt>{{ 'PLACES.STORE_KEY.CHANNEL_STATE' | t }}</dt>
+      <dd>
+        {{
+          (key.channel.online
+            ? 'PLACES.STORE_KEY.CHANNEL_ONLINE'
+            : 'PLACES.STORE_KEY.CHANNEL_OFFLINE'
+          ) | t
+        }}
+      </dd>
+      <dt>{{ 'PLACES.STORE_KEY.CHANNEL_SEEN' | t }}</dt>
+      <dd>{{ seen(key.channel.lastSeenAt) }}</dd>
+      <dt>{{ 'PLACES.STORE_KEY.CHANNEL_ACCEPTING' | t }}</dt>
+      <dd>
+        {{
+          (key.channel.accepting
+            ? 'PLACES.STORE_KEY.CHANNEL_ACCEPTING_YES'
+            : 'PLACES.STORE_KEY.CHANNEL_ACCEPTING_NO'
+          ) | t
+        }}
+      </dd>
+    </dl>
+    <p class="note">{{ 'PLACES.STORE_KEY.CHANNEL_HINT' | t }}</p>
     @if (key.pendingActivation; as pending) {
       <p>{{ 'PLACES.STORE_KEY.PENDING' | t: { expires: when(pending.expiresAt) } }}</p>
     }

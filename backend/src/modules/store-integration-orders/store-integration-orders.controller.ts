@@ -3,7 +3,7 @@ import { sendData, sendPage } from '../../shared/http/envelope.ts';
 import { inputOf } from '../../shared/validation/middleware.ts';
 import type { StoreIntegrationOrdersContext, StoreIntegrationOrdersService } from './store-integration-orders.service.ts';
 import { STORE_ORDERS_MAX_LIMIT } from './store-integration-orders.schemas.ts';
-import type { OrderIdParams, PutOrderBody, ReceiptBody, StoreOrdersQuery } from './store-integration-orders.schemas.ts';
+import type { OrderIdParams, PutOrderBody, ReceiptBody, StatusBody, StoreOrdersQuery } from './store-integration-orders.schemas.ts';
 
 /** HTTP handlers of the orders of the integrations for the server of a point of sale. */
 export interface StoreIntegrationOrdersController {
@@ -11,6 +11,7 @@ export interface StoreIntegrationOrdersController {
   get: RequestHandler;
   put: RequestHandler;
   receipt: RequestHandler;
+  status: RequestHandler;
   remove: RequestHandler;
 }
 
@@ -22,7 +23,7 @@ function contextOf(res: Response): StoreIntegrationOrdersContext {
 const orderIdOf = (res: Response): string => inputOf<OrderIdParams>(res, 'params').orderId;
 
 /**
- * Translates HTTP into {@link StoreIntegrationOrdersService} calls. Every answer that holds an order says no cache may keep it (it holds data of customers); a write answers `201` on creation and `200` otherwise, the receipt and the deletion `204`.
+ * Translates HTTP into {@link StoreIntegrationOrdersService} calls. Every answer that holds an order says no cache may keep it (it holds data of customers); a write answers `201` on creation and `200` otherwise, the receipt, the change of state and the deletion `204`.
  *
  * @param service The service of the orders of the integrations.
  */
@@ -46,6 +47,10 @@ export function createStoreIntegrationOrdersController(service: StoreIntegration
     },
     receipt: async (_req, res) => {
       await service.receipt(contextOf(res), orderIdOf(res), inputOf<ReceiptBody>(res, 'body'));
+      res.status(204).end();
+    },
+    status: async (_req, res) => {
+      await service.setStatus(contextOf(res), orderIdOf(res), inputOf<StatusBody>(res, 'body'));
       res.status(204).end();
     },
     remove: async (_req, res) => {

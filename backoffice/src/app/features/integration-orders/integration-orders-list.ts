@@ -14,7 +14,7 @@ import { CellTemplate } from '../../shared/ui/data-table/table-templates';
 import { ErrorState } from '../../shared/ui/error-state/error-state';
 import { PageHeader } from '../../shared/ui/page-header/page-header';
 import { Select, SelectOption } from '../../shared/ui/select/select';
-import { StatusBadge } from '../../shared/ui/status-badge/status-badge';
+import { BadgeTone, StatusBadge } from '../../shared/ui/status-badge/status-badge';
 import { TextField } from '../../shared/ui/text-field/text-field';
 import { createDebouncer } from '../../shared/util/debouncer';
 import { loadAll } from '../places/lookup-loader';
@@ -30,14 +30,21 @@ import {
   DEFAULT_LIMIT,
   DEFAULT_SORT,
   IntegrationOrderRow,
+  isOrderOrigin,
   isOrderSort,
   isOrderStatus,
   isOrderType,
+  isPublicOrderStatus,
+  ORDER_ORIGINS,
   ORDER_PAGE_SIZES,
   ORDER_STATUSES,
   ORDER_TYPES,
   OrderSort,
   PROVIDER_PATTERN,
+  PUBLIC_ORDER_STATUSES,
+  PUBLIC_STATUS_TONES,
+  publicStatusKey,
+  publicTypeKey,
   statusKey,
   STATUS_TONES,
   typeKey,
@@ -102,6 +109,8 @@ export class IntegrationOrdersList {
   readonly provider = input<string>();
   readonly status = input<string>();
   readonly type = input<string>();
+  readonly origin = input<string>();
+  readonly publicStatus = input<string>();
   readonly from = input<string>();
   readonly to = input<string>();
   readonly sort = input<string>();
@@ -125,6 +134,14 @@ export class IntegrationOrdersList {
   protected readonly typeValue = computed(() => {
     const value = this.type();
     return isOrderType(value) ? value : '';
+  });
+  protected readonly originValue = computed(() => {
+    const value = this.origin();
+    return isOrderOrigin(value) ? value : '';
+  });
+  protected readonly publicStatusValue = computed(() => {
+    const value = this.publicStatus();
+    return isPublicOrderStatus(value) ? value : '';
   });
   protected readonly fromDay = computed(() => validDay(this.from()));
   protected readonly toDay = computed(() => validDay(this.to()));
@@ -176,6 +193,8 @@ export class IntegrationOrdersList {
       provider: this.providerValue(),
       status: this.statusValue(),
       type: this.typeValue(),
+      origin: this.originValue(),
+      publicStatus: this.publicStatusValue(),
       from: from === null ? '' : new Date(`${from}T00:00:00`).toISOString(),
       to: to === null ? '' : new Date(`${to}T23:59:59.999`).toISOString(),
       cursor: this.cursor() ?? '',
@@ -226,6 +245,19 @@ export class IntegrationOrdersList {
     ORDER_TYPES.map((type) => ({ value: type, label: this.i18n.t(typeKey(type)) })),
   );
 
+  protected readonly originOptions = computed<SelectOption[]>(() =>
+    ORDER_ORIGINS.map((origin) => ({
+      value: origin,
+      label: this.i18n.t(`INTEGRATION_ORDERS.ORIGIN.${origin}`),
+    })),
+  );
+  protected readonly publicStatusOptions = computed<SelectOption[]>(() =>
+    PUBLIC_ORDER_STATUSES.map((status) => ({
+      value: status,
+      label: this.i18n.t(publicStatusKey(status)),
+    })),
+  );
+
   protected readonly rows = computed(() =>
     this.entries.hasValue() ? this.entries.value().data : [],
   );
@@ -240,19 +272,14 @@ export class IntegrationOrdersList {
     return [
       { key: 'insertedAt', header: col('DATE'), sortable: true },
       { key: 'placeName', header: col('PLACE'), cell: (row) => textOrDash(row.placeName) },
-      {
-        key: 'provider',
-        header: col('PROVIDER'),
-        hideNarrow: true,
-        cell: (row) => textOrDash(row.provider),
-      },
+      { key: 'provider', header: col('PROVIDER'), hideNarrow: true },
       {
         key: 'reference',
         header: col('REFERENCE'),
         hideNarrow: true,
         cell: (row) => textOrDash(row.reference),
       },
-      { key: 'type', header: col('TYPE'), cell: (row) => this.i18n.t(typeKey(row.type)) },
+      { key: 'type', header: col('TYPE'), cell: (row) => this.typeLabel(row) },
       { key: 'customerName', header: col('CUSTOMER'), cell: (row) => textOrDash(row.customerName) },
       { key: 'status', header: col('STATUS') },
       {
@@ -280,12 +307,35 @@ export class IntegrationOrdersList {
     });
   }
 
+  /** The state as the public API tells it for a public order, else the one of the document. */
   protected statusLabel(row: IntegrationOrderRow): string {
-    return this.i18n.t(statusKey(row.status));
+    return this.i18n.t(
+      row.publicStatus === null ? statusKey(row.status) : publicStatusKey(row.publicStatus),
+    );
   }
 
-  protected tone(row: IntegrationOrderRow) {
-    return STATUS_TONES[row.status];
+  protected tone(row: IntegrationOrderRow): BadgeTone {
+    return row.publicStatus === null
+      ? STATUS_TONES[row.status]
+      : PUBLIC_STATUS_TONES[row.publicStatus];
+  }
+
+  /** The kind of a public order has three values, the one of a provider order two. */
+  protected typeLabel(row: IntegrationOrderRow): string {
+    return this.i18n.t(row.publicType === null ? typeKey(row.type) : publicTypeKey(row.publicType));
+  }
+
+  protected providerLabel(row: IntegrationOrderRow): string {
+    return textOrDash(row.provider);
+  }
+
+  /** Whether the point of sale confirmed a public order; `null` for an order of a provider. */
+  protected deliveredText(row: IntegrationOrderRow): string | null {
+    return row.delivered === null
+      ? null
+      : this.i18n.t(
+          row.delivered ? 'INTEGRATION_ORDERS.DELIVERED.YES' : 'INTEGRATION_ORDERS.DELIVERED.NO',
+        );
   }
 
   /** Reads the list again (the page never does it by itself). */

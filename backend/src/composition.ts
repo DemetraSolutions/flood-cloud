@@ -19,6 +19,7 @@ import { createRateLimitRules } from './shared/security/rate-limit/rules.ts';
 import { createCompanyPlacesRepository } from './shared/security/scope/company-places.repository.ts';
 import { createDealerGroupsRepository } from './shared/security/scope/dealer-groups.repository.ts';
 import { createGroupsRepository } from './shared/security/scope/groups.repository.ts';
+import type { KeyIndexGuard } from './shared/security/scope/key-index-guard.ts';
 import type { GroupsRepository } from './shared/security/scope/groups.repository.ts';
 import { createActivityLogController } from './modules/activity-log/activity-log.controller.ts';
 import { createActivityLogRepository } from './modules/activity-log/activity-log.repository.ts';
@@ -37,6 +38,17 @@ import { createApiKeyCallers } from './modules/public-catalog/public-catalog.cal
 import { createPublicCatalogController } from './modules/public-catalog/public-catalog.controller.ts';
 import { createPublicCatalogRoutes } from './modules/public-catalog/public-catalog.routes.ts';
 import { createPublicCatalogService } from './modules/public-catalog/public-catalog.service.ts';
+import { createOrderingCatalogRepository } from './modules/public-orders/public-orders.catalog.ts';
+import { createPublicOrdersController } from './modules/public-orders/public-orders.controller.ts';
+import { createPublicOrdersIndexGuard } from './modules/public-orders/public-orders.indexes.ts';
+import { createPublicOrdersRepository } from './modules/public-orders/public-orders.repository.ts';
+import { createPublicOrdersRoutes } from './modules/public-orders/public-orders.routes.ts';
+import { createPublicOrdersService } from './modules/public-orders/public-orders.service.ts';
+import { createPublicReservationsController } from './modules/public-reservations/public-reservations.controller.ts';
+import { createPublicReservationsIndexGuard } from './modules/public-reservations/public-reservations.indexes.ts';
+import { createPublicReservationsRepository, createReservationPlaceReader } from './modules/public-reservations/public-reservations.repository.ts';
+import { createPublicReservationsRoutes } from './modules/public-reservations/public-reservations.routes.ts';
+import { createPublicReservationsService } from './modules/public-reservations/public-reservations.service.ts';
 import { createPublicContactsController } from './modules/public-contacts/public-contacts.controller.ts';
 import { createPublicContactsRoutes } from './modules/public-contacts/public-contacts.routes.ts';
 import { createPublicContactsService } from './modules/public-contacts/public-contacts.service.ts';
@@ -258,6 +270,15 @@ import { createIntegrationOrdersController } from './modules/integration-orders/
 import { createIntegrationOrdersRepository } from './modules/integration-orders/integration-orders.repository.ts';
 import { createIntegrationOrdersRoutes } from './modules/integration-orders/integration-orders.routes.ts';
 import { createIntegrationOrdersService } from './modules/integration-orders/integration-orders.service.ts';
+import { createStoreEventsMetrics, createStoreEventsMetricsReporter } from './modules/store-events/store-events.metrics.ts';
+import type { StoreEventsMetricsReporter } from './modules/store-events/store-events.metrics.ts';
+import { createStoreEventsController } from './modules/store-events/store-events.controller.ts';
+import { createStoreStreamHub } from './modules/store-events/store-events.hub.ts';
+import type { StoreStreamHub, StoreStreamTiming } from './modules/store-events/store-events.hub.ts';
+import { createStoreEventsIndexGuard } from './modules/store-events/store-events.indexes.ts';
+import { createStoreEventsRepository } from './modules/store-events/store-events.repository.ts';
+import { createStoreEventsRoutes } from './modules/store-events/store-events.routes.ts';
+import { createStoreEventsService } from './modules/store-events/store-events.service.ts';
 import { createStoreIntegrationOrdersController } from './modules/store-integration-orders/store-integration-orders.controller.ts';
 import { createIntegrationOrdersIndexGuard } from './modules/store-integration-orders/store-integration-orders.indexes.ts';
 import { createStoreIntegrationOrdersRoutes } from './modules/store-integration-orders/store-integration-orders.routes.ts';
@@ -464,6 +485,10 @@ export interface BackofficeModules {
   readonly crm: CrmServices;
   /** The executor of the background jobs of the groups (the reset of a storage, the confirmation of an inventory): the server starts it with the process and stops it before the database is closed. */
   readonly jobs: GroupJobRunner;
+  /** The events streams of the servers of the points of sale held by this instance: the server drains it at the first signal of the shutdown and stops it before the databases are closed. */
+  readonly storeStream: StoreStreamHub;
+  /** The reporter that logs the metrics of the streams every `STORE_METRICS_INTERVAL_MS`: the server starts it after the port is open and stops it (last line included) at the shutdown. */
+  readonly storeMetrics: StoreEventsMetricsReporter;
   /** The creations of the indexes of the group databases the requests started without waiting for them: the server waits for `idle` before the database is closed, and a test before it drops its databases. */
   readonly indexWork: Pick<PendingWork, 'idle'>;
 }
@@ -496,6 +521,8 @@ export interface BackofficeDeps {
   readonly mediaStorage?: MediaStorage | null;
   /** The `fetch`, the timeout and the size limit of the calls to each provider of the integrations module (Cerved, Dojo, Satispay, TS Hospitality, the geocoding); only a test sets them (the base URLs and the keys come from the configuration). */
   readonly integrationsHttp?: IntegrationsDeps['http'];
+  /** The times and the random numbers of the events streams of the servers of the points of sale; only a test sets them. */
+  readonly storeStream?: { readonly timing?: Partial<StoreStreamTiming>; readonly random?: () => number };
   /** Clock in epoch milliseconds; defaults to `Date.now`. */
   readonly now?: () => number;
 }
@@ -637,17 +664,35 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
   );
   const storeKeysState = createStoreStateReader({ groups, databases });
   const storeKeysRepository = createStoreKeysRepository(databases);
+  // The registry of events of the stores (step OP1) and the streams that tell their servers to read it (step OP2): the revocation of a key closes the streams of its place on every instance.
+  const storeMetrics = createStoreEventsMetrics({ now });
+  const storeEvents = createStoreEventsService({ databases, logger, now, metrics: storeMetrics });
+  const storeStream = createStoreStreamHub({
+    repository: createStoreEventsRepository(databases),
+    keys: storeKeysRepository,
+    state: storeKeysState,
+    rateLimiter,
+    activityLog,
+    logger,
+    maxConnections: config.storeStreamMaxPerInstance,
+    now,
+    metrics: storeMetrics,
+    ...deps.storeStream,
+  });
+  const storeMetricsReporter = createStoreEventsMetricsReporter({ metrics: storeMetrics, connections: storeStream.connections, logger, intervalMs: config.storeMetricsIntervalMs });
   const storeKeysService = createStoreKeysService({
     repository: storeKeysRepository,
     state: storeKeysState,
     activityLog,
+    channels: storeEvents,
+    events: createStoreEventsRepository(databases),
     rateLimiter,
     transaction: (work) => databases.transaction(work),
     failureRule: rules.unauthenticatedPerIp,
     activationCodeTtlMinutes: config.storeActivationCodeTtlMinutes,
     now,
   });
-  const authenticateStore = createAuthenticateStore({ repository: storeKeysRepository, state: storeKeysState, activityLog, rateLimiter, logger, apiRule: rules.apiPerStore, now });
+  const authenticateStore = createAuthenticateStore({ repository: storeKeysRepository, state: storeKeysState, activityLog, channels: storeEvents, rateLimiter, logger, apiRule: rules.apiPerStore, now });
   const storeKeys = createStoreKeysController(storeKeysService, now);
   const storeContextService = createStoreContextService({
     groups: managedGroups,
@@ -1094,11 +1139,11 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
       // The rooms log (read only): the legacy log of the operations on the tables, its list and its CSV export.
       ...createRoomsLogRoutes(createRoomsLogController(createRoomsLogService({ repository: createRoomsLogRepository(databases) }), now), rules),
       // The orders of the integrations (step OI), read only.
-      ...createIntegrationOrdersRoutes(createIntegrationOrdersController(createIntegrationOrdersService({ repository: createIntegrationOrdersRepository(databases), users }))),
+      ...createIntegrationOrdersRoutes(createIntegrationOrdersController(createIntegrationOrdersService({ repository: createIntegrationOrdersRepository(databases), users, events: createStoreEventsRepository(databases), now }))),
       // The calendar and the appointments of the places: events, bookings, the options of a place and the free slots; the bookings are checked again in a transaction.
       ...createCalendarRoutes(createCalendarController(createCalendarService({ databases, repository: createCalendarRepository(databases), bind: createCalendarRepository, users, indexes: calendarIndexes, activityLog, versionKey, now })), rules, idempotency),
       // The table reservations (step PT): the reservations of the point of sale and of the booking providers, read only.
-      ...createTableReservationsRoutes(createTableReservationsController(createTableReservationsService({ repository: createTableReservationsRepository(databases), indexes: tableReservationsIndexes }))),
+      ...createTableReservationsRoutes(createTableReservationsController(createTableReservationsService({ repository: createTableReservationsRepository(databases), indexes: tableReservationsIndexes, events: createStoreEventsRepository(databases) }))),
       // The statistics (step ST4): the proxy to the statistics service and the UM elevation of the session.
       ...createStatsRoutes(
         createStatsController(statsService, logger),
@@ -1125,7 +1170,7 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
       ...createStoreDocumentsRoutes(storeDocuments, requireDocumentsOperator, rules.storeSalesWritePerStore),
       ...createStoreWarehouseRoutes(storeWarehouse, idempotency, requireWarehouseOperator, rules.storeWarehouseWritePerStore),
       // The state of the tables of the server of a point of sale (step TV3): the bill of a table, its recovery and its deletion; the operator is passed through (no `X-Operator-Id`), and the group needs no feature.
-      ...createStoreTableStatesRoutes(createStoreTableStatesController(createStoreTableStatesService({ databases, indexes: tracked(createTableStatesIndexGuard(databases, logger, now)), now })), rules.storeTableStatesWritePerStore),
+      ...createStoreTableStatesRoutes(createStoreTableStatesController(createStoreTableStatesService({ databases, indexes: tracked(createTableStatesIndexGuard(databases, logger, now)), now, logger })), rules.storeTableStatesWritePerStore),
       // The closures, cash shifts and work shifts of the points of sale and the report of the meal vouchers (step DOC10a): read only for the backoffice, and written by the server of a point of sale with its key, which creates the unique indexes of the keys of its requests.
       ...createPosRecordsRoutes(createPosRecordsController(createPosRecordsService({ repository: createPosRecordsRepository(databases), indexes: posRecordIndexes }), now), rules),
       ...createTicketsRoutes(createTicketsController(createTicketsService(createTicketsRepository(databases)))),
@@ -1136,6 +1181,8 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
       ...createStoreIntegrationOrdersRoutes(createStoreIntegrationOrdersController(createStoreIntegrationOrdersService({ databases, indexes: tracked(createIntegrationOrdersIndexGuard(databases, logger, now)), now })), rules.storeIntegrationOrdersWritePerStore),
       // The table reservations of the server of a point of sale (step PT2): write, read and delete by `timestampId`; no operator, no feature, a write budget of its own.
       ...createStoreTableReservationsRoutes(createStoreTableReservationsController(createStoreTableReservationsService({ databases, indexes: tableReservationsIndexes, now })), rules.storeTableReservationsWritePerStore),
+      // The registry of events of the server of a point of sale (step OP1): read the numbered events with the current state of their resources, and read and confirm the position; no budget of its own. The stream that tells it when to read (step OP2) has one per key.
+      ...createStoreEventsRoutes(createStoreEventsController(storeEvents, storeStream), rules.storeStreamPerStore),
       ...createTobaccosRoutes(tobaccos, rules, idempotency),
       ...createCatalogXlsxRoutes(catalogXlsx, idempotency),
       ...createWorkbookRoutes({ exportSegment: CONTACTS_EXPORT_SEGMENT, importSegment: CONTACTS_IMPORT_SEGMENT, bucket: 'contacts', read: 'contacts:export', write: 'contacts:import', exportsPerHour: 5 }, contactsXlsx, idempotency),
@@ -1168,6 +1215,8 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
     catalog: { products: productsService, categories: categoriesService, brands: brandsService, attributeGroups: attributeGroupsService, departments: departmentsService },
     crm: { contacts: contactsService, contactGroups: contactGroupsService, cards: cardsService },
     jobs: groupJobs,
+    storeStream,
+    storeMetrics: storeMetricsReporter,
     indexWork,
   };
 }
@@ -1180,6 +1229,8 @@ export interface PublicApiModules {
   readonly authenticate: RequestHandler;
   /** The usage meter: the server starts it with the process and stops it (which writes what is left) before the database is closed. */
   readonly meter: UsageMeter;
+  /** The creation of the indexes the orders of the public API depend on, which may still be running: the server waits for it before it closes the database. */
+  readonly indexWork: Pick<PendingWork, 'idle'>;
 }
 
 /** Collaborators of {@link createPublicApiModules}. */
@@ -1215,11 +1266,50 @@ export function createPublicApiModules(deps: PublicApiDeps): PublicApiModules {
   const publicContacts = createPublicContactsController(createPublicContactsService({ contacts: deps.crm.contacts, contactGroups: deps.crm.contactGroups }));
   const publicCards = createPublicFidelityCardsController(createPublicFidelityCardsService({ cards: deps.crm.cards }));
   const publicSales = createPublicSalesController(createPublicSalesService({ repository: createPublicSalesRepository(databases), callers: createApiKeyCallers(databases) }));
-  const idempotency = createIdempotencyStore(databases, idempotencyBodyKey(Buffer.from(config.versionHmacKey.reveal(), 'base64')), now);
   const rules = createRateLimitRules(config);
+  const indexWork = createPendingWork();
+  const tracked = (guard: KeyIndexGuard): KeyIndexGuard => ({ ensure: (principal, access) => indexWork.track(guard.ensure(principal, access)) });
+  const storeEvents = createStoreEventsService({ databases, logger, now });
+  const publicOrders = createPublicOrdersController(
+    createPublicOrdersService({
+      databases,
+      callers: createApiKeyCallers(databases),
+      catalog: createOrderingCatalogRepository(databases),
+      orders: createPublicOrdersRepository(databases),
+      state: createStoreStateReader({ groups: createGroupsRepository(databases), databases }),
+      keys: createStoreKeysRepository(databases),
+      events: createStoreEventsRepository(databases),
+      announcer: storeEvents,
+      orderIndexes: tracked(createPublicOrdersIndexGuard(databases, logger, now)),
+      eventIndexes: tracked(createStoreEventsIndexGuard(databases, logger, now)),
+      limiter: rateLimiter,
+      placeBudget: rules.publicOrdersPerPlace,
+      keyPlaceBudget: rules.publicOrdersPerKeyPlace,
+      now,
+    }),
+  );
+  const publicReservations = createPublicReservationsController(
+    createPublicReservationsService({
+      databases,
+      callers: createApiKeyCallers(databases),
+      places: createReservationPlaceReader(databases),
+      reservations: createPublicReservationsRepository(databases),
+      state: createStoreStateReader({ groups: createGroupsRepository(databases), databases }),
+      keys: createStoreKeysRepository(databases),
+      events: createStoreEventsRepository(databases),
+      announcer: storeEvents,
+      reservationIndexes: tracked(createPublicReservationsIndexGuard(databases, logger, now)),
+      eventIndexes: tracked(createStoreEventsIndexGuard(databases, logger, now)),
+      limiter: rateLimiter,
+      placeBudget: rules.publicReservationsPerPlace,
+      keyPlaceBudget: rules.publicReservationsPerKeyPlace,
+      now,
+    }),
+  );
+  const idempotency = createIdempotencyStore(databases, idempotencyBodyKey(Buffer.from(config.versionHmacKey.reveal(), 'base64')), now);
   // One budget of writes per key for the whole public API: the catalog, the contacts and the cards share it.
   const writeLimit = rules.publicCatalogWritePerKey;
-  return { routes: [...createPublicRoutes(controller), ...createPublicCatalogRoutes(catalog, idempotency, writeLimit), ...createPublicContactsRoutes(publicContacts, idempotency, writeLimit), ...createPublicFidelityCardsRoutes(publicCards, idempotency, writeLimit), ...createPublicSalesRoutes(publicSales)], authenticate: createAuthenticateApiKey({ repository: keys, rateLimiter, activityLog, logger, meter, now }), meter };
+  return { routes: [...createPublicRoutes(controller), ...createPublicCatalogRoutes(catalog, idempotency, writeLimit), ...createPublicContactsRoutes(publicContacts, idempotency, writeLimit), ...createPublicOrdersRoutes(publicOrders, idempotency, rules.publicOrdersWritePerKey), ...createPublicReservationsRoutes(publicReservations, idempotency, rules.publicReservationsWritePerKey), ...createPublicFidelityCardsRoutes(publicCards, idempotency, writeLimit), ...createPublicSalesRoutes(publicSales)], authenticate: createAuthenticateApiKey({ repository: keys, rateLimiter, activityLog, logger, meter, now }), meter, indexWork };
 }
 
 /**

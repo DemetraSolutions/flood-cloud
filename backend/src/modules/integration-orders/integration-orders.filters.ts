@@ -1,6 +1,7 @@
 import type { Document, Filter, ObjectId } from 'mongodb';
 import type { ListConfig } from '../../shared/http/list.ts';
 import type { Scope } from '../../shared/security/scope/scope.ts';
+import { PUBLIC_ORIGIN, receivedCondition } from '../public-orders/public-orders.origin.ts';
 import { either } from '../sales/sales.filters.ts';
 import type { IntegrationOrdersFilters } from './integration-orders.schemas.ts';
 
@@ -64,14 +65,21 @@ export function integrationOrdersFilter(scope: Scope, filters: IntegrationOrders
   if (filters.status === 'canceled') {
     conditions.push({ canceled: true });
   } else if (filters.status === 'received') {
-    conditions.push({ received: true, canceled: { $ne: true } });
+    conditions.push(receivedCondition(true), { canceled: { $ne: true } });
   } else if (filters.status === 'new') {
-    conditions.push({ received: { $ne: true }, canceled: { $ne: true } });
+    conditions.push(receivedCondition(false), { canceled: { $ne: true } });
   }
   if (filters.type === 'table') {
     conditions.push(TABLE_ORDER);
   } else if (filters.type === 'delivery') {
     conditions.push({ $nor: [TABLE_ORDER] });
+  }
+  // A public state implies the public origin: no other order has one.
+  if (filters.origin === 'public' || filters.publicStatus !== undefined) {
+    conditions.push(PUBLIC_ORIGIN);
+  }
+  if (filters.publicStatus !== undefined) {
+    conditions.push({ 'floodCloud.status': filters.publicStatus });
   }
   if (filters.from !== undefined || filters.to !== undefined) {
     conditions.push({ insertDate: { $type: 'date', ...(filters.from === undefined ? {} : { $gte: filters.from }), ...(filters.to === undefined ? {} : { $lte: filters.to }) } });

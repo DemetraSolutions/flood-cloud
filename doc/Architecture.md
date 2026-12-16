@@ -101,6 +101,7 @@ flood-cloud/
   backoffice/              # SPA Angular del backoffice (§5.3)
   einvoicing-worker/       # microservizio di invio delle fatture elettroniche (§5.4, D-34)
   stats-service/           # microservizio interno delle statistiche (§5.5, D-35)
+  store-sdk/               # libreria Dart per il server di punto vendita (§5.6, D-40)
   doc/                     # documentazione di progetto, comune
   .agents/ .claude/        # kit AI
   .github/workflows/       # una pipeline per componente, ciascuna filtrata sulla propria cartella
@@ -163,6 +164,12 @@ Decisione dell'utente del 2026-11-30 (D-35, D-36, `doc/Tasks.md` §9-duodecies).
 - **Accesso ai dati:** una connessione per cluster verso il nodo analytics, con la stessa stringa di connessione `MONGODB_ANALYTICS_URI` del backend (`readPreference: secondary`, tag del nodo nella stringa di connessione; decisione dell'utente del 2026-12-03, che sostituisce l'utente Atlas in sola lettura di D-35); il codice espone solo handle di lettura (`find`, `aggregate`, `countDocuments`, `distinct`), con `maxTimeMS` su ogni query.
 - **Protezione del nodo:** limite di richieste concorrenti per istanza (`503 BUSY`), timeout per richiesta (`504`), corpo limitato.
 - **Calcoli sul server** tramite uno strato semantico (misure, dimensioni, filtri) condiviso da pagine, export e strumenti MCP; il backoffice compone tabelle e grafici (Apache ECharts).
+- Non importa codice da `backend/`.
+
+### 5.6 Libreria Dart del server di punto vendita
+Decisione dell'utente del 2026-12-15 (D-40, `doc/Tasks.md` §9-tervicies). Pacchetto Dart `flood_store_sdk` che gestisce le API `/v1/store-context` e la ricezione in tempo reale degli eventi; non è deployato sul cluster: il server di punto vendita lo include come dipendenza git a un tag `store-sdk-vX.Y.Z`.
+- Solo librerie standard di Dart a runtime; test con `package:test` e copertura delle righe al 100%.
+- Il contratto resta `doc/Store-API.md`: chi non usa Dart, o non vuole la libreria, chiama le API direttamente.
 - Non importa codice da `backend/`.
 
 ## 6. Configurazione

@@ -43,6 +43,13 @@ export const COUNTERPART_PROJECTION: Readonly<Record<string, 1>> = Object.freeze
   'fattura_elettronica.riferimento_amministrazione': 1,
 });
 
+/** The filter that finds the invoice document of a sale: by the reference the sale keeps, else (a sale of the legacy) through the company and the date, which the document shares with the sale. */
+function documentFilterOf(sale: Document): Document {
+  const known = objectIdOrNull(recordOf(recordOf(sale['floodCloud'])['invoice'])['documentId']);
+  // The documents have no index on the sale: a sale of the legacy is found through the one on the company and the date (the document has the date of the sale).
+  return known === null ? { companyId: sale['companyId'], date: sale['date'], saleId: sale['_id'] } : { _id: known };
+}
+
 /** The reads and writes of the invoice documents of the sales of a group, always in the group database of the verified access. Built over a database accessor: the real one, or the one bound to a transaction. */
 export interface InvoiceRepository {
   /** The company of the invoice as the copy in the common database has it, with the fixed projection of the fields the invoice copies; `null` when it is not of the group. */
@@ -59,6 +66,8 @@ export interface InvoiceRepository {
   insert(caller: ScopeHolder, access: GroupAccess, document: Document): Promise<void>;
   /** The document of the invoice of a sale: by its id when the sale knows it, else (a sale of the legacy) by the company, the date and the sale. `null` when there is none. */
   findOfSale(caller: ScopeHolder, access: GroupAccess, sale: Document): Promise<Document | null>;
+  /** Like `findOfSale`, but reads only the fields the view of the invoice of a sale needs (number, sectional and its position, date, send status). */
+  findViewOfSale(caller: ScopeHolder, access: GroupAccess, sale: Document): Promise<Document | null>;
   /** Moves the state of sending of a document from `from` to `to`, only if it is still `from` (the worker of the e-invoicing may have moved it meanwhile); `true` when it moved. */
   moveSendStatus(caller: ScopeHolder, access: GroupAccess, documentId: ObjectId, from: string, to: string): Promise<boolean>;
 }
@@ -98,12 +107,10 @@ export function createInvoiceRepository(databases: Databases): InvoiceRepository
       await documents(caller, access).insertOne({ ...document });
     },
 
-    findOfSale: (caller, access, sale) => {
-      const known = objectIdOrNull(recordOf(recordOf(sale['floodCloud'])['invoice'])['documentId']);
-      // The documents have no index on the sale: a sale of the legacy is found through the one on the company and the date (the document has the date of the sale).
-      const filter: Document = known === null ? { companyId: sale['companyId'], date: sale['date'], saleId: sale['_id'] } : { _id: known };
-      return bounded(() => documents(caller, access).findOne(filter, { maxTimeMS: LIST_MAX_TIME_MS }));
-    },
+    findOfSale: (caller, access, sale) => bounded(() => documents(caller, access).findOne(documentFilterOf(sale), { maxTimeMS: LIST_MAX_TIME_MS })),
+
+    findViewOfSale: (caller, access, sale) =>
+      bounded(() => documents(caller, access).findOne(documentFilterOf(sale), { projection: { number: 1, prefixSuffix: 1, date: 1, sendStatus: 1, 'company.invoicesPS': 1 }, maxTimeMS: LIST_MAX_TIME_MS })),
 
     moveSendStatus: async (caller, access, documentId, from, to) => (await documents(caller, access).updateOne({ _id: documentId, sendStatus: from }, { $set: { sendStatus: to } })).modifiedCount === 1,
   };

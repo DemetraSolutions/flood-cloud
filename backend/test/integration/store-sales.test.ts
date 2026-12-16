@@ -360,6 +360,31 @@ describe('the refund of a sale', () => {
     }
   });
 
+  it('answers a repeated refund or cancellation with 200 and the first outcome whatever the If-Match, and still refuses a new write with an old one (412)', async () => {
+    const pizza = await product();
+    const created = await post(saleBody([saleLine(pizza, { qt: 4 })], { totals: { taxable: 40, tax: 8.8, total: 48.8 }, payments: { cash: 48.8 } }));
+    const id = created.body.data.id as string;
+    const first = await send('POST', `${SALES}/${id}/refunds`, refundBody('R-1', 0, 1), { 'if-match': created.headers.get('etag')! });
+    assert.equal(first.status, 201, JSON.stringify(first.body));
+    // The answer was lost: the same refund with the same (now old) If-Match is a replay.
+    const replay = await send('POST', `${SALES}/${id}/refunds`, refundBody('R-1', 0, 1), { 'if-match': created.headers.get('etag')! });
+    assert.deepEqual([replay.status, replay.body.data.refund, replay.headers.get('etag')], [200, first.body.data.refund, first.headers.get('etag')]);
+    assert.equal(await stockOf(pizza), 7);
+    // A different refund with the old version is still refused, and writes nothing.
+    const stale = await send('POST', `${SALES}/${id}/refunds`, refundBody('R-2', 0, 1), { 'if-match': created.headers.get('etag')! });
+    assert.deepEqual([stale.status, stale.body.error.code], [412, 'PRECONDITION_FAILED']);
+    assert.deepEqual([((await saleOf(id))['refund'] as Document[]).length, await stockOf(pizza)], [1, 7]);
+    const canceled = await send('POST', `${SALES}/${id}/cancellation`, { date: '2026-11-28T10:00:00.000Z' }, { 'if-match': first.headers.get('etag')! });
+    assert.equal(canceled.status, 201, JSON.stringify(canceled.body));
+    const staleCancel = await send('POST', `${SALES}/${id}/cancellation`, { date: '2026-11-28T10:05:00.000Z' }, { 'if-match': first.headers.get('etag')! });
+    assert.deepEqual([staleCancel.status, staleCancel.body.data.version, staleCancel.headers.get('etag')], [200, canceled.body.data.version, canceled.headers.get('etag')]);
+    assert.deepEqual([((await saleOf(id))['refund'] as Document[]).length, await stockOf(pizza)], [2, 10]);
+    // A new write on a sale that is not canceled still needs the version it has now.
+    const other = await post(saleBody([saleLine(pizza)], { timestampId: 'T-other' }));
+    const staleNew = await send('POST', `${SALES}/${other.body.data.id}/cancellation`, { date: '2026-11-28T10:00:00.000Z' }, { 'if-match': `"${'A'.repeat(43)}"` });
+    assert.equal(staleNew.status, 412);
+  });
+
   it('cancels a sale: the stock and the loyalty come back, a second cancellation answers 200 and a refund after it only adds an anomaly', async () => {
     const pizza = await product();
     const created = await post(saleBody([saleLine(pizza)]));
@@ -593,6 +618,10 @@ describe('the lines of a sale', () => {
     await bad(saleBody([saleLine(pizza)], { extra: 1 }), [['extra', 'unknown']]);
     await bad(saleBody([saleLine(pizza)], { receiptType: 'other' }), [['receiptType', 'enum']]);
     await bad(saleBody([saleLine(pizza)], { timestampId: 'a b' }), [['timestampId', 'pattern']]);
+    for (const dots of ['.', '..', '...']) {
+      await bad(saleBody([saleLine(pizza)], { timestampId: dots }), [['timestampId', 'pattern']]);
+    }
+    assert.equal((await post(saleBody([saleLine(pizza)], { timestampId: '.a..b.' }))).status, 201);
     await bad(saleBody([saleLine(pizza)], { date: '2026-02-30' }), [['date', 'format']]);
     await bad(saleBody([saleLine(pizza)], { totals: { taxable: 'x', tax: 1, total: 1 } }), [['totals.taxable', 'type']]);
     await bad(saleBody([saleLine(pizza)], { payments: { cash: 1e12 } }), [['payments.cash', 'maximum']]);
@@ -605,7 +634,7 @@ describe('the lines of a sale', () => {
     assert.equal((await post(saleBody(Array.from({ length: 500 }, (_, n) => saleLine(pizza, { timestampId: `l-${String(n)}` })), { totals: { taxable: 0, tax: 0, total: 0 } }))).status, 201, '500 entries are fine');
     const big = await post(saleBody([saleLine(pizza, { padding: 'x'.repeat(1_100_000) })]));
     assert.equal(big.status, 413);
-    assert.equal(await salesOf().countDocuments(), 1);
+    assert.equal(await salesOf().countDocuments(), 2, 'the sale with dots inside its key and the 500 entries one');
   });
 
   it('moves the warehouse for the modifiers, the menus and the lines returned inside the receipt, in load units, with the barcode', async () => {

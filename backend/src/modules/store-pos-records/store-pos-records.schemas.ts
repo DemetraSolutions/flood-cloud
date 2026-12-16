@@ -18,8 +18,8 @@ export const MAX_SHIFT_MOVEMENTS = 200;
 /** The most tax details (one per rate and nature) a closure may carry in each of its three lists. */
 export const MAX_TAX_DETAILS = 40;
 
-/** The key of a request: the text the till made for the closure (`timestampId`) or for the shift (`shiftId`): 1–64 characters of letters, digits, `.`, `_`, `:` and `-`. */
-export const RECORD_KEY_PATTERN = /^[A-Za-z0-9._:-]+$/;
+/** The key of a request: the text the till made for the closure (`timestampId`) or for the shift (`shiftId`): 1–64 characters of letters, digits, `.`, `_`, `:` and `-`, never only dots (`.` and `..` are path segments every client collapses). */
+export const RECORD_KEY_PATTERN = /^(?!\.+$)[A-Za-z0-9._:-]+$/;
 
 /** The schema of the key of a request. */
 export const recordKey = (): Schema<string, false> => string({ min: 1, max: 64, pattern: RECORD_KEY_PATTERN, normalize: false });

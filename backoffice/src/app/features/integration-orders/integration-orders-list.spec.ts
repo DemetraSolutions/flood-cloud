@@ -40,6 +40,11 @@ function row(overrides: Partial<IntegrationOrderRow> = {}): IntegrationOrderRow 
     prepaid: false,
     itemsCount: 2,
     total: 42.5,
+    origin: null,
+    publicType: null,
+    publicStatus: null,
+    delivered: null,
+    overdue: false,
     ...overrides,
   };
 }
@@ -54,6 +59,25 @@ const EMPTY = row({
   insertedAt: null,
   customerName: null,
   total: null,
+});
+
+const PUBLIC = row({
+  id: ROW_2,
+  provider: null,
+  type: 'delivery',
+  origin: 'public',
+  publicType: 'pickup',
+  publicStatus: 'preparing',
+  delivered: false,
+  overdue: true,
+  total: 23.5,
+});
+const PUBLIC_DONE = row({
+  id: ROW_3,
+  origin: 'public',
+  publicType: 'table',
+  publicStatus: 'rejected',
+  delivered: true,
 });
 
 const page = (data: IntegrationOrderRow[], next: string | null = null) => ({
@@ -248,6 +272,33 @@ describe('IntegrationOrdersList', () => {
       expect(cells(1)[6]).toContain('INTEGRATION_ORDERS.STATUS.received');
     });
 
+    it('shows a public order with its origin, its public state and kind, the delay and the delivery', async () => {
+      const { flush, cells, root } = await render();
+      await flush([PUBLIC, PUBLIC_DONE, row()]);
+      const first = cells(0);
+      expect(first[2]).toContain('—');
+      expect(first[2]).toContain('INTEGRATION_ORDERS.ORIGIN.public');
+      expect(first[4]).toBe('INTEGRATION_ORDERS.PUBLIC_TYPE.pickup');
+      expect(first[6]).toContain('INTEGRATION_ORDERS.PUBLIC_STATUS.preparing');
+      expect(first[6]).not.toContain('INTEGRATION_ORDERS.STATUS.');
+      expect(first[6]).toContain('INTEGRATION_ORDERS.OVERDUE');
+      expect(first[6]).toContain('INTEGRATION_ORDERS.DELIVERED.NO');
+      expect(first[7]).toMatch(/23,50\s€/);
+      expect(cells(1)[4]).toBe('INTEGRATION_ORDERS.PUBLIC_TYPE.table');
+      expect(cells(1)[6]).toContain('INTEGRATION_ORDERS.DELIVERED.YES');
+      expect(cells(1)[6]).not.toContain('INTEGRATION_ORDERS.OVERDUE');
+      expect(cells(2)[2]).not.toContain('INTEGRATION_ORDERS.ORIGIN.public');
+      expect(cells(2)[6]).not.toContain('INTEGRATION_ORDERS.DELIVERED');
+      const badges = [...root.querySelectorAll('tbody tr:nth-child(1) fc-status-badge')];
+      expect(badges.map((b) => [b.textContent?.trim(), b.getAttribute('data-tone')])).toEqual([
+        ['INTEGRATION_ORDERS.ORIGIN.public', 'neutral'],
+        ['INTEGRATION_ORDERS.PUBLIC_STATUS.preparing', 'info'],
+        ['INTEGRATION_ORDERS.OVERDUE', 'danger'],
+      ]);
+      const rejected = root.querySelectorAll('tbody tr:nth-child(2) fc-status-badge');
+      expect(rejected[1].getAttribute('data-tone')).toBe('danger');
+    });
+
     it('shows dashes for the missing data of an order, and no invented total', async () => {
       const { flush, cells } = await render();
       await flush([EMPTY]);
@@ -354,9 +405,56 @@ describe('IntegrationOrdersList', () => {
       expect(field('INTEGRATION_ORDERS.FILTER.TO')!.value).toBe('2026-12-03');
     });
 
+    it('sends the origin and the public state of the URL and shows them chosen', async () => {
+      const { list, params, lookups, field } = await render(
+        '?origin=public&publicStatus=outForDelivery',
+      );
+      const request = list();
+      expect(params(request)).toEqual({
+        origin: 'public',
+        publicStatus: 'outForDelivery',
+        sort: '-date',
+        limit: '50',
+      });
+      request.flush(page([]));
+      await lookups();
+      expect(field('INTEGRATION_ORDERS.FILTER.ORIGIN')!.value).toBe('public');
+      expect(field('INTEGRATION_ORDERS.FILTER.PUBLIC_STATUS')!.value).toBe('outForDelivery');
+    });
+
+    it('accepts a public state while the origin is empty', async () => {
+      const { list, params, lookups } = await render('?publicStatus=pending');
+      const request = list();
+      expect(params(request)).toEqual({ publicStatus: 'pending', sort: '-date', limit: '50' });
+      request.flush(page([]));
+      await lookups();
+    });
+
+    it('keeps the origin and the public state in the URL and removes them when cleared', async () => {
+      const { flush, choose, search, list, view } = await render('?cursor=abc');
+      await flush([row()]);
+      await choose('INTEGRATION_ORDERS.FILTER.ORIGIN', 'public');
+      expect(search().get('origin')).toBe('public');
+      expect(search().has('cursor')).toBe(false);
+      list().flush(page([]));
+      await view();
+      await choose('INTEGRATION_ORDERS.FILTER.PUBLIC_STATUS', 'ready');
+      expect(search().get('publicStatus')).toBe('ready');
+      list().flush(page([]));
+      await view();
+      await choose('INTEGRATION_ORDERS.FILTER.ORIGIN', '');
+      expect(search().has('origin')).toBe(false);
+      list().flush(page([]));
+      await view();
+      await choose('INTEGRATION_ORDERS.FILTER.PUBLIC_STATUS', '');
+      expect(search().has('publicStatus')).toBe(false);
+      list().flush(page([]));
+      await view();
+    });
+
     it('drops what is not valid', async () => {
       const { list, params, lookups } = await render(
-        '?companyId=x&placeId=zzz&provider=Bad%20Name&status=NEW&type=takeaway&from=2026-13-45&to=yesterday&sort=placeName&limit=7',
+        '?companyId=x&placeId=zzz&provider=Bad%20Name&status=NEW&type=takeaway&origin=provider&publicStatus=done&from=2026-13-45&to=yesterday&sort=placeName&limit=7',
       );
       const request = list();
       expect(params(request)).toEqual({ sort: '-date', limit: '50' });

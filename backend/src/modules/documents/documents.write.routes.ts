@@ -15,6 +15,9 @@ import { DELETE_MANY_BODY_LIMIT, DOCUMENT_BODY_LIMIT, deleteManyBody, documentBo
  * "invoiced" state of a delivery note (`If-Match` required). A company administrator writes on the documents of his companies, a place administrator on those of his points of sale; the server decides it, never the request. Not open to a store key (the default), and not
  * on `/public/v1`.
  *
+ * The creation is pinned (`inProgressNeverExpires`): it reserves a number of the series and may move the stock in one transaction, and an invoice or a credit note derives its own natural key from the `Idempotency-Key`, so a retry of a request that stalled or whose answer was lost
+ * never makes a second document: it answers `409` with `Idempotency-Key`/`pending` for up to 24 hours, even after the five minutes of an ordinary in-progress key.
+ *
  * @param controller Handlers.
  * @param idempotency The record of the idempotency keys.
  * @param rules Rate limit rules: the bulk deletion (`POST …/documents/delete`, 1 to 50 ids) counts against `bulkWritePerUser`.
@@ -25,7 +28,7 @@ export function createDocumentsWriteRoutes(controller: DocumentsWriteController,
   const one = `${all}/:documentId`;
   const auth = { kind: 'user' as const, permission: 'documents:write' as const, group: true as const };
   return [
-    defineRoute({ method: 'POST', path: all, auth, bodyLimit: DOCUMENT_BODY_LIMIT, middleware: [validateBody(documentBody)], handler: idempotent(idempotency, controller.create) }),
+    defineRoute({ method: 'POST', path: all, auth, bodyLimit: DOCUMENT_BODY_LIMIT, middleware: [validateBody(documentBody)], handler: idempotent(idempotency, controller.create, { inProgressNeverExpires: true }) }),
     // Before the routes of one document: `delete` is not a document id. Each id goes through the same rules as `DELETE` of one document; the answer says what became of each.
     defineRoute({ method: 'POST', path: `${all}/delete`, auth, rateLimit: [rules.bulkWritePerUser], bodyLimit: DELETE_MANY_BODY_LIMIT, middleware: [validateBody(deleteManyBody)], handler: controller.removeMany }),
     defineRoute({ method: 'PUT', path: one, auth, bodyLimit: DOCUMENT_BODY_LIMIT, middleware: [validateParams(documentParams), requireContentIfMatch, validateBody(updateDocumentBody)], handler: controller.replace }),

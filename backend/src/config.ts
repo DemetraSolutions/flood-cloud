@@ -167,6 +167,12 @@ export interface Config {
   readonly rateLimitStoreIntegrationOrdersWritePerStore: number;
   /** Writes of the table reservations (the write and the deletion of one) allowed to a store key per minute (`RATE_LIMIT_STORE_TABLE_RESERVATIONS_WRITE_PER_STORE`): the point of sale sends one after every change. */
   readonly rateLimitStoreTableReservationsWritePerStore: number;
+  /** Openings of the events stream (`GET /v1/store-context/events/stream`) allowed to a store key per minute (`RATE_LIMIT_STORE_STREAM_PER_STORE`). */
+  readonly rateLimitStoreStreamPerStore: number;
+  /** Events streams one instance of the server keeps open at the same time, the ones being opened included (`STORE_STREAM_MAX_PER_INSTANCE`): beyond it a new stream is refused with `503 BUSY`. */
+  readonly storeStreamMaxPerInstance: number;
+  /** Interval, in milliseconds, of the log line with the metrics of the events streams of the instance (`STORE_METRICS_INTERVAL_MS`). */
+  readonly storeMetricsIntervalMs: number;
   /** Creations of invoices (sales of type `invoice`) allowed to a store key per minute (`RATE_LIMIT_STORE_INVOICES_PER_STORE`): every invoice takes a number and may go to the send queue. */
   readonly rateLimitStoreInvoicesPerStore: number;
   /** Invoices a store key may create in a UTC day before an alert is raised (`STORE_INVOICE_ALERT_PER_DAY`). Nothing is refused. */
@@ -177,6 +183,14 @@ export interface Config {
   readonly storeCreditAlertPerDay: number;
   /** Writes of the catalog allowed to a public API key per minute (`RATE_LIMIT_PUBLIC_CATALOG_WRITE_PER_KEY`). */
   readonly rateLimitPublicCatalogWritePerKey: number;
+  /** Creations and cancellations of orders allowed to a public API key per minute, together (`RATE_LIMIT_PUBLIC_ORDERS_WRITE_PER_KEY`): a budget of its own, apart from the one of the catalog. */
+  readonly rateLimitPublicOrdersWritePerKey: number;
+  /** Creations of orders allowed to a point of sale per minute, whatever the key that makes them (`RATE_LIMIT_PUBLIC_ORDERS_PER_PLACE`): it protects the place from a stolen key. */
+  readonly rateLimitPublicOrdersPerPlace: number;
+  /** Creations of orders one public API key may make in one point of sale per minute (`RATE_LIMIT_PUBLIC_ORDERS_PER_KEY_PLACE`): lower than the budget of the place, so one integrator never blocks the others. */
+  readonly rateLimitPublicOrdersPerKeyPlace: number;
+  /** Creations, changes and cancellations of table reservations allowed to a public API key per minute, together (`RATE_LIMIT_PUBLIC_RESERVATIONS_WRITE_PER_KEY`): a budget of its own. Per place and per key and place the reservations take from the budgets of the orders' creations, with the same limits. */
+  readonly rateLimitPublicReservationsWritePerKey: number;
   /** Creations, changes and revocations of public API keys per minute allowed to a user (`RATE_LIMIT_API_KEY_ADMIN_PER_USER`). */
   readonly rateLimitApiKeyAdminPerUser: number;
   /** Reads, in clear, of the keys of the integrations of a group per minute allowed to a user (`RATE_LIMIT_INTEGRATION_KEY_READ_PER_USER`). */
@@ -1146,11 +1160,18 @@ export function loadConfig(env: Env): Config {
   const rateLimitStoreWarehouseWritePerStore = readInteger(env, issues, 'RATE_LIMIT_STORE_WAREHOUSE_WRITE_PER_STORE', 120, 1, 1_000_000);
   const rateLimitStoreIntegrationOrdersWritePerStore = readInteger(env, issues, 'RATE_LIMIT_STORE_INTEGRATION_ORDERS_WRITE_PER_STORE', 300, 1, 1_000_000);
   const rateLimitStoreTableReservationsWritePerStore = readInteger(env, issues, 'RATE_LIMIT_STORE_TABLE_RESERVATIONS_WRITE_PER_STORE', 120, 1, 1_000_000);
+  const rateLimitStoreStreamPerStore = readInteger(env, issues, 'RATE_LIMIT_STORE_STREAM_PER_STORE', 10, 1, 1_000_000);
+  const storeStreamMaxPerInstance = readInteger(env, issues, 'STORE_STREAM_MAX_PER_INSTANCE', 2000, 1, 100_000);
+  const storeMetricsIntervalMs = readInteger(env, issues, 'STORE_METRICS_INTERVAL_MS', 60_000, 1000, 3_600_000);
   const rateLimitStoreInvoicesPerStore = readInteger(env, issues, 'RATE_LIMIT_STORE_INVOICES_PER_STORE', 60, 1, 1_000_000);
   const storeInvoiceAlertPerDay = readInteger(env, issues, 'STORE_INVOICE_ALERT_PER_DAY', 500, 1, 1_000_000);
   const storeCreditAlertPerOperation = readInteger(env, issues, 'STORE_CREDIT_ALERT_PER_OPERATION', 500, 1, 1_000_000_000);
   const storeCreditAlertPerDay = readInteger(env, issues, 'STORE_CREDIT_ALERT_PER_DAY', 5000, 1, 1_000_000_000);
   const rateLimitPublicCatalogWritePerKey = readInteger(env, issues, 'RATE_LIMIT_PUBLIC_CATALOG_WRITE_PER_KEY', 60, 1, 1_000_000);
+  const rateLimitPublicOrdersWritePerKey = readInteger(env, issues, 'RATE_LIMIT_PUBLIC_ORDERS_WRITE_PER_KEY', 120, 1, 1_000_000);
+  const rateLimitPublicOrdersPerPlace = readInteger(env, issues, 'RATE_LIMIT_PUBLIC_ORDERS_PER_PLACE', 60, 1, 1_000_000);
+  const rateLimitPublicOrdersPerKeyPlace = readInteger(env, issues, 'RATE_LIMIT_PUBLIC_ORDERS_PER_KEY_PLACE', 30, 1, 1_000_000);
+  const rateLimitPublicReservationsWritePerKey = readInteger(env, issues, 'RATE_LIMIT_PUBLIC_RESERVATIONS_WRITE_PER_KEY', 60, 1, 1_000_000);
   const rateLimitApiKeyAdminPerUser = readInteger(env, issues, 'RATE_LIMIT_API_KEY_ADMIN_PER_USER', 20, 1, 100000);
   const rateLimitIntegrationKeyReadPerUser = readInteger(env, issues, 'RATE_LIMIT_INTEGRATION_KEY_READ_PER_USER', 30, 1, 100000);
   const rateLimitCountriesAdminPerUser = readInteger(env, issues, 'RATE_LIMIT_COUNTRIES_ADMIN_PER_USER', 30, 1, 100000);
@@ -1299,11 +1320,18 @@ export function loadConfig(env: Env): Config {
     rateLimitStoreWarehouseWritePerStore === undefined ||
     rateLimitStoreIntegrationOrdersWritePerStore === undefined ||
     rateLimitStoreTableReservationsWritePerStore === undefined ||
+    rateLimitStoreStreamPerStore === undefined ||
+    storeStreamMaxPerInstance === undefined ||
+    storeMetricsIntervalMs === undefined ||
     rateLimitStoreInvoicesPerStore === undefined ||
     storeInvoiceAlertPerDay === undefined ||
     storeCreditAlertPerOperation === undefined ||
     storeCreditAlertPerDay === undefined ||
     rateLimitPublicCatalogWritePerKey === undefined ||
+    rateLimitPublicOrdersWritePerKey === undefined ||
+    rateLimitPublicOrdersPerPlace === undefined ||
+    rateLimitPublicOrdersPerKeyPlace === undefined ||
+    rateLimitPublicReservationsWritePerKey === undefined ||
     rateLimitApiKeyAdminPerUser === undefined ||
     rateLimitIntegrationKeyReadPerUser === undefined ||
     rateLimitCountriesAdminPerUser === undefined ||
@@ -1411,11 +1439,18 @@ export function loadConfig(env: Env): Config {
     rateLimitStoreWarehouseWritePerStore,
     rateLimitStoreIntegrationOrdersWritePerStore,
     rateLimitStoreTableReservationsWritePerStore,
+    rateLimitStoreStreamPerStore,
+    storeStreamMaxPerInstance,
+    storeMetricsIntervalMs,
     rateLimitStoreInvoicesPerStore,
     storeInvoiceAlertPerDay,
     storeCreditAlertPerOperation,
     storeCreditAlertPerDay,
     rateLimitPublicCatalogWritePerKey,
+    rateLimitPublicOrdersWritePerKey,
+    rateLimitPublicOrdersPerPlace,
+    rateLimitPublicOrdersPerKeyPlace,
+    rateLimitPublicReservationsWritePerKey,
     rateLimitApiKeyAdminPerUser,
     rateLimitIntegrationKeyReadPerUser,
     rateLimitCountriesAdminPerUser,

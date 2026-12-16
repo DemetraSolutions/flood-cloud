@@ -431,7 +431,7 @@ export function createCategoriesService(deps: CategoriesServiceDeps): Categories
     listChanges: async (principal, access, query) => {
       const params = listParamsOf(query, CATEGORY_CHANGES_LIST);
       const tree = await loadTree(principal, access);
-      const filter: Filter<Document> = { ...(query.updatedSince === undefined ? {} : { updateDate: { $gte: new Date(query.updatedSince) } }), ...(query.activeOnly === true ? { status: true } : {}) };
+      const filter: Filter<Document> = { ...(query.updatedSince === undefined ? {} : { updateDate: { $gte: new Date(query.updatedSince) } }), ...(query.activeOnly === true ? { status: true } : {}), ...(query.onlineOrders === true ? { 'integrations.floodOrders': true } : {}) };
       const { items, page } = await repository.list(principal, access, filter, params, CATEGORY_CHANGES_LIST);
       return { items: items.map((document) => viewOf(principal, access, document, tree)), page };
     },

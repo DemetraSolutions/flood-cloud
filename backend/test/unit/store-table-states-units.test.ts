@@ -1,10 +1,10 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { MongoServerError, ObjectId } from 'mongodb';
+import { MongoError, MongoServerError, ObjectId } from 'mongodb';
 import type { Db, Document } from 'mongodb';
-import { memoryLogger } from '../helpers/app.ts';
 import { accessFor } from '../helpers/group-access.ts';
 import { principalOf } from '../helpers/principal.ts';
+import { memoryLogger } from '../helpers/app.ts';
 import { ROOMS_OWNED_FIELDS } from '../../src/db/collections.ts';
 import { looseIssueOf, looseObject, walkJson } from '../../src/shared/validation/loose-json.ts';
 import type { LooseJsonLimits } from '../../src/shared/validation/loose-json.ts';
@@ -16,7 +16,7 @@ import { isPlainObject, reduceCheckout, reduceCustomer, reduceLine } from '../..
 import { createStoreTableStatesRepository } from '../../src/modules/store-table-states/store-table-states.repository.ts';
 import type { StoreTableStatesRepository } from '../../src/modules/store-table-states/store-table-states.repository.ts';
 import { putTableStateBody } from '../../src/modules/store-table-states/store-table-states.schemas.ts';
-import { MAX_TABLE_STATES_PER_PLACE, createStoreTableStatesService } from '../../src/modules/store-table-states/store-table-states.service.ts';
+import { MAX_TABLE_STATES_PER_PLACE, TABLE_STATE_MIN_COMMIT_MS, TABLE_STATE_WRITE_DEADLINE_MS, createStoreTableStatesService } from '../../src/modules/store-table-states/store-table-states.service.ts';
 import type { StoreTableStatesContext } from '../../src/modules/store-table-states/store-table-states.service.ts';
 
 const limits = { depth: 3, nodes: 10, text: 4, list: 4 };
@@ -307,7 +307,7 @@ describe('the service of the state of the tables, with the transaction and the r
     ...overrides,
   });
   const build = (repo: StoreTableStatesRepository, ensure = true) =>
-    createStoreTableStatesService({ databases: {} as never, indexes: { ensure: async () => ensure }, now: () => 1_000, repositoryOver: () => repo, inTransaction: (_ctx, work) => work(repo) });
+    createStoreTableStatesService({ databases: {} as never, indexes: { ensure: async () => ensure }, now: () => 1_000, repositoryOver: () => repo, inTransaction: (_ctx, work) => work(repo), logger: memoryLogger().logger });
 
   it('writes once more when a concurrent write of the same new table made the bill first, and gives up on any other failure', async () => {
     let attempts = 0;
@@ -328,7 +328,7 @@ describe('the service of the state of the tables, with the transaction and the r
 
   it('refuses without the unique index, a bill saved ahead of the clock and a bill of another table, before any transaction', async () => {
     let opened = 0;
-    const service = createStoreTableStatesService({ databases: {} as never, indexes: { ensure: async () => false }, now: () => 1_000, repositoryOver: () => repository(), inTransaction: (_ctx, work) => (opened += 1, work(repository())) });
+    const service = createStoreTableStatesService({ databases: {} as never, indexes: { ensure: async () => false }, now: () => 1_000, repositoryOver: () => repository(), inTransaction: (_ctx, work) => (opened += 1, work(repository())), logger: memoryLogger().logger });
     await assert.rejects(service.put(ctx, 't1', body()), { code: 'SERVICE_UNAVAILABLE' });
     await assert.rejects(build(repository()).put(ctx, 't1', body(1_000 + 5 * 60_000 + 1)), { code: 'VALIDATION_ERROR' });
     assert.equal(await build(repository()).put(ctx, 't1', body(1_000 + 5 * 60_000)), 'saved', 'five minutes ahead is the limit');
@@ -344,6 +344,103 @@ describe('the service of the state of the tables, with the transaction and the r
     assert.equal(await build(counting(MAX_TABLE_STATES_PER_PLACE, { findSavedAt: async () => 1 })).put(ctx, 't1', body()), 'saved');
     assert.equal(await build(counting(MAX_TABLE_STATES_PER_PLACE, { deleteLegacy: async () => 1 })).put(ctx, 't1', body()), 'saved');
     assert.deepEqual(counted, [200, 200], 'the count is not even asked for a table that is there');
+  });
+
+  /** A service over a fake clock whose transaction is one attempt: `attempt` stands for the database (it may advance the clock or fail). */
+  const timedService = (clock: { now: number }, repo: StoreTableStatesRepository, attempt: (work: () => Promise<unknown>, maxCommitTimeMS: number, n: number) => Promise<unknown>, ensureCost = 0) => {
+    const logs = memoryLogger();
+    let n = 0;
+    const service = createStoreTableStatesService({
+      databases: {} as never,
+      indexes: { ensure: async () => ((clock.now += ensureCost), true) },
+      now: () => clock.now,
+      repositoryOver: () => repo,
+      inTransaction: ((_ctx: unknown, work: (r: StoreTableStatesRepository) => Promise<unknown>, maxCommitTimeMS: number) => attempt(() => work(repo), maxCommitTimeMS, (n += 1))) as never,
+      logger: logs.logger,
+    });
+    return { service, logs };
+  };
+  const labelled = (label: string, name = 'MongoServerError') => { const error = new MongoError('db'); error.addErrorLabel(label); Object.defineProperty(error, 'name', { value: name }); return error; };
+
+  it('writes nothing and answers 503 when an attempt starts after the deadline, and passes the budget left as the bound of the commit', async () => {
+    const clock = { now: 1_000 };
+    const writes: string[] = [];
+    const repo = repository({ deleteLegacy: async () => (writes.push('delete'), 0), replace: async () => { writes.push('replace'); } });
+    const seen: number[] = [];
+    const run = (stall: number, ensureCost = 0) => timedService(clock, repo, (work, bound) => (seen.push(bound), (clock.now += stall), work()), ensureCost).service;
+    assert.equal(await run(0).put(ctx, 't1', body()), 'saved');
+    assert.deepEqual([...seen], [TABLE_STATE_WRITE_DEADLINE_MS]);
+    assert.deepEqual([...writes], ['delete', 'replace']);
+    writes.length = 0;
+    await assert.rejects(run(TABLE_STATE_WRITE_DEADLINE_MS + 1).put(ctx, 't1', body()), { code: 'SERVICE_UNAVAILABLE' });
+    assert.deepEqual([...writes], [], 'nothing is written past the deadline');
+    assert.equal(await run(TABLE_STATE_WRITE_DEADLINE_MS).put(ctx, 't1', body()), 'saved', 'exactly at the deadline is still in time');
+    writes.length = 0;
+    seen.length = 0;
+    await assert.rejects(run(0, TABLE_STATE_WRITE_DEADLINE_MS + 1).put(ctx, 't1', body()), { code: 'SERVICE_UNAVAILABLE' });
+    assert.deepEqual([...seen], [], 'no transaction is even opened once the budget is spent');
+    seen.length = 0;
+    assert.equal(await run(0, TABLE_STATE_WRITE_DEADLINE_MS - 100).put(ctx, 't1', body()), 'saved');
+    assert.deepEqual([...seen], [TABLE_STATE_MIN_COMMIT_MS], 'the bound never goes below the floor');
+    // The budget is spent between the deletion and the replacement (a stalled count): the replacement is not written.
+    writes.length = 0;
+    const slow = repository({ deleteLegacy: async () => (writes.push('delete'), 0), count: async () => { clock.now += TABLE_STATE_WRITE_DEADLINE_MS + 1; return 0; }, replace: async () => { writes.push('replace'); } });
+    await assert.rejects(timedService(clock, slow, (work) => work()).service.put(ctx, 't1', body()), { code: 'SERVICE_UNAVAILABLE' });
+    assert.deepEqual([...writes], ['delete'], 'the replacement is not written (the transaction that held the deletion aborts)');
+  });
+
+  it('retries a transient transaction error only while the deadline has not passed, each time with the budget left', async () => {
+    const clock = { now: 1_000 };
+    const bounds: number[] = [];
+    const transient = timedService(clock, repository(), async (work, bound, n) => {
+      bounds.push(bound);
+      if (n <= 2) { clock.now += 1_000; throw labelled('TransientTransactionError'); }
+      return work();
+    });
+    assert.equal(await transient.service.put(ctx, 't1', body()), 'saved');
+    assert.deepEqual([...bounds], [20_000, 19_000, 18_000]);
+    clock.now = 1_000;
+    let tries = 0;
+    const forever = timedService(clock, repository(), async () => { tries += 1; clock.now += 7_000; throw labelled('TransientTransactionError'); });
+    await assert.rejects(forever.service.put(ctx, 't1', body()), { code: 'SERVICE_UNAVAILABLE' });
+    assert.equal(tries, 3, 'the fourth attempt would start past the deadline');
+    assert.equal(forever.logs.events.length, 1);
+  });
+
+  it('never retries an uncertain commit or any other failure of the database: 503, logged; other errors pass through', async () => {
+    const clock = { now: 1_000 };
+    let tries = 0;
+    const uncertain = timedService(clock, repository(), async () => { tries += 1; throw labelled('UnknownTransactionCommitResult'); });
+    await assert.rejects(uncertain.service.put(ctx, 't1', body()), { code: 'SERVICE_UNAVAILABLE' });
+    assert.equal(tries, 1);
+    assert.equal(uncertain.logs.events.length, 1);
+    const plain = timedService(clock, repository(), async () => { throw new MongoError('network'); });
+    await assert.rejects(plain.service.put(ctx, 't1', body()), { code: 'SERVICE_UNAVAILABLE' });
+    const bug = timedService(clock, repository(), async () => { throw new TypeError('bug'); });
+    await assert.rejects(bug.service.put(ctx, 't1', body()), TypeError);
+  });
+
+  it('by default opens one attempt of a transaction of the group over the session, and reports a failed abort without hiding the error', async () => {
+    const groupId = new ObjectId();
+    const calls: string[] = [];
+    const session = {
+      startTransaction: (options: unknown) => calls.push(`start ${JSON.stringify(options)}`),
+      commitTransaction: async () => { calls.push('commit'); },
+      abortTransaction: async () => { calls.push('abort'); throw new Error('abort failed'); },
+    };
+    const databases = { group: () => ({ client: { withSession: (callback: (given: unknown) => Promise<unknown>) => callback(session) } }) } as never;
+    const logs = memoryLogger();
+    const repo = repository({ findSavedAt: async () => { throw new Error('read failed'); } });
+    const service = createStoreTableStatesService({ databases, indexes: { ensure: async () => true }, now: () => 1_000, repositoryOver: () => repo, logger: logs.logger });
+    const real = { store: { ...(store as object), scope: { kind: 'store', groupId, placeIds: [placeId] } } as never, access: (await accessFor(principalOf('SA', { groupId }), groupId, 'c1'))! };
+    await assert.rejects(service.put(real, 't1', body()), /read failed/);
+    assert.equal(calls[0], 'start {"readConcern":{"level":"snapshot"},"writeConcern":{"w":"majority"},"maxCommitTimeMS":20000}');
+    assert.deepEqual(calls.slice(1), ['abort']);
+    assert.equal(logs.events.length, 1);
+    const ok = createStoreTableStatesService({ databases, indexes: { ensure: async () => true }, now: () => 1_000, repositoryOver: () => repository(), logger: logs.logger });
+    calls.length = 0;
+    assert.equal(await ok.put(real, 't1', body()), 'saved');
+    assert.equal(calls[1], 'commit');
   });
 
   it('pages the recovery by one more document than the page, and skips the bills it cannot return', async () => {

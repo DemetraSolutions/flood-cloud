@@ -25,13 +25,13 @@ async function sourceFiles(dir: string = SRC): Promise<string[]> {
 
 describe('collection registry', () => {
   it('registers the shared legacy collections (users writable on owned fields only) and the new ones with their indexes', () => {
-    assert.deepEqual(Object.keys(COLLECTIONS.common).sort(), ['activityEvents', 'apiKeys', 'apiUsage', 'billingClosures', 'companies', 'countries', 'dealers', 'groups', 'idempotencyKeys', 'mcpOAuthClients', 'mcpOAuthGrants', 'mcpOAuthRequests', 'mcpTokens', 'places', 'rateLimits', 'reserve_with_google', 'sessions', 'settings', 'storeActivationCodes', 'storeKeys', 'syncIssues', 'tobaccos', 'userCredentials', 'users']);
-    assert.deepEqual(Object.keys(COLLECTIONS.group).sort(), ['calendar', 'calendar_locks', 'companies', 'contacts', 'contacts_groups', 'crm_customer_tags', 'crm_locks', 'crm_segments', 'crm_tags', 'document_counters', 'documents', 'email_templates', 'fidelity_cards', 'fidelity_cards_movements', 'files', 'integration_orders', 'logs_rooms', 'passive_invoice_files', 'places', 'pos_clousures', 'pos_gameswin', 'pos_shift', 'pos_workshift', 'products', 'products_attributes', 'products_brands', 'products_categories', 'products_departments', 'rooms', 'sales', 'sales_tombstones', 'table_reservation', 'warehouse', 'warehouse_inventories', 'warehouse_inventory_counts', 'warehouse_storage_resets']);
+    assert.deepEqual(Object.keys(COLLECTIONS.common).sort(), ['activityEvents', 'apiKeys', 'apiUsage', 'billingClosures', 'companies', 'countries', 'dealers', 'groups', 'idempotencyKeys', 'mcpOAuthClients', 'mcpOAuthGrants', 'mcpOAuthRequests', 'mcpTokens', 'places', 'rateLimits', 'reserve_with_google', 'sessions', 'settings', 'storeActivationCodes', 'storeChannels', 'storeKeys', 'syncIssues', 'tobaccos', 'userCredentials', 'users']);
+    assert.deepEqual(Object.keys(COLLECTIONS.group).sort(), ['calendar', 'calendar_locks', 'companies', 'contacts', 'contacts_groups', 'crm_customer_tags', 'crm_locks', 'crm_segments', 'crm_tags', 'document_counters', 'documents', 'email_templates', 'fidelity_cards', 'fidelity_cards_movements', 'files', 'integration_orders', 'logs_rooms', 'passive_invoice_files', 'places', 'pos_clousures', 'pos_gameswin', 'pos_shift', 'pos_workshift', 'products', 'products_attributes', 'products_brands', 'products_categories', 'products_departments', 'rooms', 'sales', 'sales_tombstones', 'store_event_counters', 'store_events', 'table_reservation', 'warehouse', 'warehouse_inventories', 'warehouse_inventory_counts', 'warehouse_storage_resets']);
     for (const [name, spec] of [...Object.entries(COLLECTIONS.common), ...Object.entries(COLLECTIONS.group)]) {
       const isMirror = ['companies', 'places'].includes(name) && COLLECTIONS.common[name as 'companies' | 'places'] === spec;
       const expected = isMirror
         ? 'mirror'
-        : ['activityEvents', 'apiKeys', 'apiUsage', 'billingClosures', 'calendar_locks', 'crm_customer_tags', 'crm_locks', 'crm_segments', 'crm_tags', 'dealers', 'document_counters', 'idempotencyKeys', 'mcpOAuthClients', 'mcpOAuthGrants', 'mcpOAuthRequests', 'mcpTokens', 'passive_invoice_files', 'rateLimits', 'sales_tombstones', 'sessions', 'settings', 'storeActivationCodes', 'storeKeys', 'syncIssues', 'userCredentials', 'warehouse_inventories', 'warehouse_inventory_counts', 'warehouse_storage_resets'].includes(name)
+        : ['activityEvents', 'apiKeys', 'apiUsage', 'billingClosures', 'calendar_locks', 'crm_customer_tags', 'crm_locks', 'crm_segments', 'crm_tags', 'dealers', 'document_counters', 'idempotencyKeys', 'mcpOAuthClients', 'mcpOAuthGrants', 'mcpOAuthRequests', 'mcpTokens', 'passive_invoice_files', 'rateLimits', 'sales_tombstones', 'sessions', 'settings', 'storeActivationCodes', 'storeChannels', 'store_event_counters', 'store_events', 'storeKeys', 'syncIssues', 'userCredentials', 'warehouse_inventories', 'warehouse_inventory_counts', 'warehouse_storage_resets'].includes(name)
           ? 'new'
           : name === 'users' || name === 'groups' || name === 'reserve_with_google' || name === 'tobaccos' || name === 'countries' || (['calendar', 'companies', 'contacts', 'contacts_groups', 'email_templates', 'fidelity_cards', 'fidelity_cards_movements', 'files', 'integration_orders', 'places', 'products', 'products_attributes', 'products_brands', 'products_categories', 'products_departments', 'rooms', 'sales', 'table_reservation', 'warehouse', 'documents', 'pos_clousures', 'pos_shift', 'pos_workshift'].includes(name) && !isMirror)
             ? 'legacy-write'
@@ -103,14 +103,14 @@ describe('collection registry', () => {
     }
     assert.equal('indexes' in COLLECTIONS.group.sales, false);
     assert.deepEqual(COLLECTIONS.group.calendar, { ownership: 'legacy-write', ownedFields: CALENDAR_OWNED_FIELDS });
-    // The table reservations (step PT2): legacy-write on the owned fields (a field of `contact` at a time), no declared index; `reference` is never owned and `provider` only at creation.
+    // The table reservations (step PT2): legacy-write on the owned fields (a field of `contact` at a time), no declared index; `provider` and (step OP4, only for a reservation of the public API) `reference` are written only at creation.
     assert.equal(COLLECTIONS.group.table_reservation.ownership, 'legacy-write');
     assert.equal(COLLECTIONS.group.table_reservation.ownedFields, TABLE_RESERVATION_OWNED_FIELDS);
     assert.equal('indexes' in COLLECTIONS.group.table_reservation, false);
-    for (const field of ['placeId', 'timestampId', 'dateFrom', 'seats', 'status', 'tables', 'contact.email', 'floodCloud', 'received']) {
+    for (const field of ['placeId', 'timestampId', 'dateFrom', 'seats', 'status', 'tables', 'contact.email', 'floodCloud', 'received', 'reference']) {
       assert.ok(TABLE_RESERVATION_OWNED_FIELDS.includes(field), field);
     }
-    for (const field of ['_id', 'reference', 'contact', 'companyId', 'groupId', 'contact.birthday']) {
+    for (const field of ['_id', 'contact', 'companyId', 'groupId', 'contact.birthday']) {
       assert.equal(TABLE_RESERVATION_OWNED_FIELDS.includes(field), false, field);
     }
     // The invoices of the sales (step VS5): whole documents in the legacy shape, then only `sendStatus` changes; the queue record is the document plus the dealer and the fields of the sale, and nothing the consumer owns.
@@ -172,7 +172,7 @@ describe('collection registry', () => {
     ]);
     assert.deepEqual(COLLECTIONS.common.storeActivationCodes.indexes.map((index) => [index.name, 'unique' in index, 'expireAfterSeconds' in index ? index.expireAfterSeconds : null]), [['codeHash_1', true, null], ['placeId_1', true, null], ['expiresAt_1', false, 0]]);
     assert.doesNotThrow(() => validateRegistry());
-    assert.deepEqual([...registeredCollectionNames()].sort(), ['accounts', 'activityEvents', 'apiKeys', 'apiUsage', 'billingClosures', 'calendar', 'calendar_locks', 'companies', 'contacts', 'contacts_groups', 'countries', 'crm_customer_tags', 'crm_locks', 'crm_segments', 'crm_tags', 'dealers', 'document_counters', 'documents', 'email_templates', 'fidelity_cards', 'fidelity_cards_movements', 'files', 'groups', 'idempotencyKeys', 'integration_orders', 'logs_rooms', 'mcpOAuthClients', 'mcpOAuthGrants', 'mcpOAuthRequests', 'mcpTokens', 'passive_invoice_files', 'places', 'pos_clousures', 'pos_gameswin', 'pos_shift', 'pos_workshift', 'products', 'products_attributes', 'products_brands', 'products_categories', 'products_departments', 'rateLimits', 'reserve_with_google', 'rooms', 'sales', 'sales_tombstones', 'sessions', 'settings', 'storeActivationCodes', 'storeKeys', 'syncIssues', 'table_reservation', 'tobaccos', 'userCredentials', 'users', 'warehouse', 'warehouse_inventories', 'warehouse_inventory_counts', 'warehouse_storage_resets']);
+    assert.deepEqual([...registeredCollectionNames()].sort(), ['accounts', 'activityEvents', 'apiKeys', 'apiUsage', 'billingClosures', 'calendar', 'calendar_locks', 'companies', 'contacts', 'contacts_groups', 'countries', 'crm_customer_tags', 'crm_locks', 'crm_segments', 'crm_tags', 'dealers', 'document_counters', 'documents', 'email_templates', 'fidelity_cards', 'fidelity_cards_movements', 'files', 'groups', 'idempotencyKeys', 'integration_orders', 'logs_rooms', 'mcpOAuthClients', 'mcpOAuthGrants', 'mcpOAuthRequests', 'mcpTokens', 'passive_invoice_files', 'places', 'pos_clousures', 'pos_gameswin', 'pos_shift', 'pos_workshift', 'products', 'products_attributes', 'products_brands', 'products_categories', 'products_departments', 'rateLimits', 'reserve_with_google', 'rooms', 'sales', 'sales_tombstones', 'sessions', 'settings', 'storeActivationCodes', 'storeChannels', 'storeKeys', 'store_event_counters', 'store_events', 'syncIssues', 'table_reservation', 'tobaccos', 'userCredentials', 'users', 'warehouse', 'warehouse_inventories', 'warehouse_inventory_counts', 'warehouse_storage_resets']);
   });
 
   it('registers the documents of the legacy send queue as written only with the fields this backend owns, with no index, and refuses anything else there', () => {
@@ -400,6 +400,9 @@ describe('collection registry', () => {
           assert.ok(any.length > 0, file);
         } else if (name === 'table_reservation' && (file.endsWith('modules/table-reservations/table-reservations.repository.ts') || file.endsWith('modules/store-table-reservations/store-table-reservations.repository.ts'))) {
           // The table reservations (steps PT and PT2): one accessor in the repository of the backoffice, which only reads, and one in the repository of the store key, which writes the owned fields (`legacy-write`).
+          assert.equal(any.length, 1, file);
+        } else if (name === 'table_reservation' && (file.endsWith('modules/public-reservations/public-reservations.repository.ts') || file.endsWith('modules/public-reservations/public-reservations.indexes.ts'))) {
+          // The reservations of the public API (step OP4): one accessor in the repository, which writes the owned fields, and one for the guard that creates the two indexes of the key of the integrator.
           assert.equal(any.length, 1, file);
         } else if (name === 'table_reservation' && file.endsWith('modules/table-reservations/table-reservations.indexes.ts')) {
           // The index guard of the table reservations: it creates the three indexes and lists them, and nothing else.

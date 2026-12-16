@@ -68,6 +68,15 @@ export const DEFAULT_LIMIT = 50;
 /** Longest note shown in a cell of the list; the detail shows the whole text. */
 export const NOTE_PREVIEW_LENGTH = 60;
 
+/** Where a reservation comes from, when the server tells it: only the public API (`origin=public`). */
+export const RESERVATION_ORIGINS = ['public'] as const;
+
+/** An origin of a reservation. */
+export type ReservationOrigin = (typeof RESERVATION_ORIGINS)[number];
+
+/** Who canceled a reservation of the public API. */
+export type ReservationCanceledBy = 'integrator' | 'store';
+
 /** A table of a reservation. */
 export interface ReservationTable {
   readonly id: string;
@@ -91,6 +100,10 @@ export interface TableReservationRow {
   readonly customerName: string | null;
   readonly phone: string | null;
   readonly notes: string | null;
+  /** `public` for a reservation of the public API, `null` for any other. */
+  readonly origin: ReservationOrigin | null;
+  /** Whether the point of sale confirmed the event of the reservation; `null` unless public. */
+  readonly delivered: boolean | null;
 }
 
 /** The detail of a reservation (`GET …/table-reservations/{reservationId}`). */
@@ -107,6 +120,7 @@ export interface TableReservationDetail extends TableReservationRow {
   readonly updatedAt: string | null;
   /** Time zone of the place, when the API knows it (absent otherwise). */
   readonly placeTimeZone?: string | null;
+  readonly canceledBy: ReservationCanceledBy | null;
 }
 
 /** The totals of the filtered reservations (`GET …/table-reservations/summary`). */
@@ -131,6 +145,24 @@ export function isKnownStatus(value: unknown): value is ReservationStatus {
  */
 export function isReservationSort(value: unknown): value is ReservationSort {
   return (RESERVATION_SORTS as readonly unknown[]).includes(value);
+}
+
+/**
+ * Whether a value is an origin of a reservation.
+ *
+ * @param value Value of the URL.
+ */
+export function isReservationOrigin(value: unknown): value is ReservationOrigin {
+  return (RESERVATION_ORIGINS as readonly unknown[]).includes(value);
+}
+
+/**
+ * Dictionary key of the label of who canceled a reservation.
+ *
+ * @param by Who canceled it.
+ */
+export function canceledByKey(by: ReservationCanceledBy): string {
+  return `TABLE_RESERVATIONS.CANCELED_BY.${by}`;
 }
 
 /**

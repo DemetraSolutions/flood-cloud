@@ -11,6 +11,9 @@ import type { AuthPrincipal } from '../../shared/security/scope/principal.ts';
 import { generateSecret, hashSecret } from '../../shared/security/secrets.ts';
 import { generateActivationCode, hashActivationCode, normalizeActivationCode } from './activation-code.ts';
 import { auditActivationCode, auditActiveKeyReplaced, auditActiveKeyRevoked, auditCodeForActivePlace, auditKeyRevoked } from './store-keys.audit.ts';
+import { channelOf } from '../public-orders/public-orders.channel.ts';
+import type { StoreEventsRepository } from '../store-events/store-events.repository.ts';
+import type { StoreEventsService } from '../store-events/store-events.service.ts';
 import type { StoreKeysRepository } from './store-keys.repository.ts';
 import type { StoreStateReader } from './store-state.ts';
 import type { Installation, KeyIssuer, PendingActivation, RevokedSummary, StoreKey } from './store-keys.types.ts';
@@ -33,6 +36,8 @@ export interface StoreKeyStatus {
   readonly pendingActivation: PendingActivation | null;
   /** When and why the most recent revoked key ended, `null` when no key was ever revoked. */
   readonly lastRevoked: RevokedSummary | null;
+  /** What the public API says of the server of the place: reachable now, and able to receive an order. */
+  readonly channel: { readonly online: boolean; readonly accepting: boolean; readonly lastSeenAt: Date | null };
 }
 
 /** An activation code just made: shown once. */
@@ -117,6 +122,10 @@ export interface StoreKeysServiceDeps {
   readonly repository: StoreKeysRepository;
   readonly state: StoreStateReader;
   readonly activityLog: ActivityLog;
+  /** Ends the event streams of a point of sale on every instance (it never rejects): called, and waited for, after a key is revoked or replaced. */
+  readonly channels: Pick<StoreEventsService, 'invalidate'>;
+  /** The presence of the server of a place (when it was seen, the position it confirmed): the channel of the status. */
+  readonly events: Pick<StoreEventsRepository, 'presences'>;
   readonly rateLimiter: Pick<RateLimiter, 'consume'>;
   /** Runs work in a transaction on the common database (`Databases.transaction`). */
   readonly transaction: <T>(work: (session: ClientSession) => Promise<T>) => Promise<T>;
@@ -136,7 +145,7 @@ const cut = (value: string | null | undefined): string | null => (value === unde
  * @param deps Repository, state reader, activity log, rate limiter, transaction, validity of the codes and clock.
  */
 export function createStoreKeysService(deps: StoreKeysServiceDeps): StoreKeysService {
-  const { repository, state, activityLog, rateLimiter, transaction, failureRule } = deps;
+  const { repository, state, activityLog, channels, rateLimiter, transaction, failureRule } = deps;
   const clock = (): Date => new Date(deps.now());
   const issuerOf = (principal: AuthPrincipal): KeyIssuer => ({ userId: principal.userId, role: principal.role as KeyIssuer['role'] });
 
@@ -204,12 +213,17 @@ export function createStoreKeysService(deps: StoreKeysServiceDeps): StoreKeysSer
 
     status: async (principal, access, placeId, now) => {
       await managed(principal, access, placeId);
-      const [key, pendingActivation, lastRevoked] = await Promise.all([
+      const [key, pendingActivation, lastRevoked, assessment, presences] = await Promise.all([
         repository.findActiveOfPlace(access.groupId, placeId),
         repository.findPendingActivation(access.groupId, placeId, now),
         repository.findLastRevokedOfPlace(access.groupId, placeId),
+        state.assess(access.groupId, placeId, now),
+        deps.events.presences([placeId]),
       ]);
-      return { status: key === null ? 'none' : 'active', key, pendingActivation, lastRevoked };
+      const presence = presences[0];
+      // The same function the public API judges the place by, so the backoffice says exactly what an integrator would be told.
+      const { online, accepting } = channelOf({ operational: assessment.kind === 'ok', hasKey: key !== null, ackedSeq: presence?.ackedSeq ?? null, seenAt: presence?.seenAt ?? null }, now.getTime());
+      return { status: key === null ? 'none' : 'active', key, pendingActivation, lastRevoked, channel: { online, accepting, lastSeenAt: presence?.seenAt ?? null } };
     },
 
     revoke: async (principal, access, placeId, client) => {
@@ -220,6 +234,7 @@ export function createStoreKeysService(deps: StoreKeysServiceDeps): StoreKeysSer
       }
       await auditKeyRevoked(activityLog, { key, reason: 'revoked', actor: actorOf(principal), client });
       await auditActiveKeyRevoked(activityLog, { key, actor: actorOf(principal), client });
+      await channels.invalidate(placeId);
     },
 
     exchange: async (request, client) => {
@@ -268,6 +283,8 @@ export function createStoreKeysService(deps: StoreKeysServiceDeps): StoreKeysSer
       }
       if (replaced !== null) {
         await auditActiveKeyReplaced(activityLog, { newKeyId: key.id, replaced, client });
+        // The stream of the old key ends now, before the new key can open its own: the invalidation of a later moment would close that one too.
+        await channels.invalidate(key.placeId);
       }
       await activityLog.record({
         category: 'security',
@@ -287,6 +304,7 @@ export function createStoreKeysService(deps: StoreKeysServiceDeps): StoreKeysSer
       const key = await repository.revokeActiveOfPlace(groupId, placeId, { at: clock(), by: { kind: 'user', userId: actor.userId, role: actor.role }, reason });
       if (key !== null) {
         await auditKeyRevoked(activityLog, { key, reason, actor: actorOf(actor), client });
+        await channels.invalidate(placeId);
       }
     },
   };

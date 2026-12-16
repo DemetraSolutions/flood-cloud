@@ -7,11 +7,13 @@ import { memoryLogger } from '../helpers/app.ts';
 import { addUser } from '../helpers/backoffice.ts';
 import { accessFor } from '../helpers/group-access.ts';
 import { legacyPermissions } from '../helpers/legacy-fixtures.ts';
+import { stallIdempotencyRecord } from '../helpers/idempotency.ts';
 import { openTestDatabases } from '../helpers/mongo.ts';
 import type { TestDatabases } from '../helpers/mongo.ts';
 import { principalOf } from '../helpers/principal.ts';
 import { newKey, startWarehouseWorld, stockOf as stockDocument } from '../helpers/warehouse-world.ts';
 import type { WarehouseWorld } from '../helpers/warehouse-world.ts';
+import { IDEMPOTENCY_IN_PROGRESS_MS } from '../../src/shared/http/idempotency.ts';
 import { createStockIndexGuard } from '../../src/modules/stock/stock.indexes.ts';
 import { createStockService } from '../../src/modules/stock/stock.service.ts';
 import type { StockService } from '../../src/modules/stock/stock.service.ts';
@@ -689,5 +691,24 @@ describe('the executor', () => {
     assert.equal((await jobs().findOne({ _id: id }))!['state'], 'queued');
     assert.equal(await handler(refOf(id, new ObjectId()), running), 'finished');
     assert.equal(await handler(refOf(new ObjectId()), running), 'finished');
+  });
+});
+
+describe('the pinned key of the reset', () => {
+  it('never asks for the reset again when a key that did not finish is repeated after five minutes, and still replays a finished one', async () => {
+    const sa = await newSa();
+    const key = newKey();
+    const first = await postReset(sa, body(), key);
+    assert.equal(first.status, 202, JSON.stringify(first.body));
+    await w.world.office.jobs.idle();
+    const asked = await jobs().countDocuments();
+    const replay = await postReset(sa, body(), key);
+    assert.deepEqual([replay.status, replay.body], [202, first.body]);
+    assert.equal(await jobs().countDocuments(), asked);
+    assert.equal(await stallIdempotencyRecord(ctx.databases, key), true, 'the key is pinned');
+    w.world.office.clock.advance(IDEMPOTENCY_IN_PROGRESS_MS + 1000);
+    assert.deepEqual(failure(await postReset(sa, body(), key)), [409, 'CONFLICT', [{ field: 'Idempotency-Key', issue: 'pending' }]]);
+    w.world.office.clock.advance(-(IDEMPOTENCY_IN_PROGRESS_MS + 1000)); // The sessions of the test must not expire.
+    assert.equal(await jobs().countDocuments(), asked, 'no second job');
   });
 });
