@@ -35,15 +35,32 @@
       } @else {
         <p class="note" role="note">{{ 'WAREHOUSE.NEW.NEEDS_PRODUCTS' | t }}</p>
       }
-      <fc-text-field
-        [formField]="productionForm.quantity"
-        inputmode="decimal"
-        autocomplete="off"
-        [label]="'WAREHOUSE.NEW.PRODUCTION_QUANTITY' | t"
-        [error]="error(productionForm.quantity)"
-        (blurred)="productionForm.quantity().markAsTouched()"
-      />
+      @if (derived()) {
+        <p class="note" role="status">{{ 'WAREHOUSE.LOTS.LINE.DERIVED' | t: { quantity: madeText() } }}</p>
+      } @else {
+        <fc-text-field
+          [formField]="productionForm.quantity"
+          inputmode="decimal"
+          autocomplete="off"
+          [label]="'WAREHOUSE.NEW.PRODUCTION_QUANTITY' | t"
+          [error]="error(productionForm.quantity)"
+          (blurred)="productionForm.quantity().markAsTouched()"
+        />
+      }
     </div>
+    @if (trackingOn() && model().productId !== '') {
+      <fc-line-tracking
+        [groupId]="groupId()"
+        [productId]="model().productId"
+        kind="production"
+        [placeId]="model().to.placeId"
+        [storageId]="model().to.storageId"
+        [value]="model().tracked"
+        [showIssue]="productionForm.tracked().touched()"
+        [serverError]="serverIssue()"
+        (valueChange)="onTracked($event)"
+      />
+    }
     <fc-storage-select
       [placeLabel]="'WAREHOUSE.NEW.COMPONENTS_PLACE' | t"
       [storageLabel]="'WAREHOUSE.NEW.COMPONENTS_STORAGE' | t"

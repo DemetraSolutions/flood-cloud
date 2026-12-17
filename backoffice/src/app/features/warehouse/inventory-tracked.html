@@ -1,0 +1,8 @@
+<ul class="rows">
+  @for (row of rows(); track $index) {
+    <li>{{ row }}</li>
+  }
+  @for (row of serialRows(); track $index) {
+    <li>{{ row }}</li>
+  }
+</ul>

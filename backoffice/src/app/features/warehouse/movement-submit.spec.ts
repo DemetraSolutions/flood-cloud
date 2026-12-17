@@ -44,4 +44,20 @@ describe('SubmitRun', () => {
     run.reject(fakeApiError(422, 'VALIDATION_ERROR'), tree);
     expect(run.failure()).not.toBeNull();
   });
+
+  it('puts a 409 of the lots or serial numbers on the fields like a 422', () => {
+    const run = new SubmitRun(i18n);
+    const tree = TestBed.runInInjectionContext(() => form(signal({ lines: [{ tracked: '' }] })));
+    const errors = run.reject(fakeApiError(409, 'CONFLICT', [{ field: 'lines.0.lots', issue: 'lotInsufficient' }, { field: 'lines', issue: 'serialQuantity' }]), tree);
+    expect(errors).toHaveLength(1);
+    expect(run.problems()).toHaveLength(1);
+    expect(run.failure()).toBeNull();
+  });
+
+  it('keeps any other 409 as the message', () => {
+    const run = new SubmitRun(i18n);
+    const tree = TestBed.runInInjectionContext(() => form(signal({ note: '' })));
+    expect(run.reject(fakeApiError(409, 'CONFLICT', [{ field: 'origin', issue: 'notManual' }]), tree)).toBeUndefined();
+    expect(run.failure()).toBe('WAREHOUSE.ERROR.NOT_MANUAL');
+  });
 });

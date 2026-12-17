@@ -21,6 +21,17 @@ export interface SaleRefund extends ReceiptNumber {
   readonly amount: number;
   /** The refund was canceled: it does not count in what was returned. */
   readonly canceled: boolean;
+  /** The lines the refund returned, with the serial numbers that came back. */
+  readonly products: readonly SaleRefundLine[];
+}
+
+/** A line of a refund: what came back of a line of the sale. */
+export interface SaleRefundLine {
+  /** The position of the line in the sale (`null` when the refund names none). */
+  readonly index: number | null;
+  readonly productId: string | null;
+  readonly quantity: number;
+  readonly serials: readonly string[];
 }
 
 /** A sale as listed. */
@@ -68,6 +79,10 @@ export interface SaleProduct {
   readonly index: number;
   /** How much of the line the refunds that were not canceled returned: what can still be returned is `quantity - returned`. */
   readonly returned: number;
+  /** The lot the line sold from (`null` for none); a lot and its serial numbers exist only for a tracked product. */
+  readonly lot: { readonly id: string | null; readonly code: string | null; readonly expiry: string | null } | null;
+  /** The serial numbers sold on the line, `[]` for none. */
+  readonly serials: readonly string[];
 }
 
 /** The totals of a sale. */

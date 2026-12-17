@@ -19,6 +19,7 @@ import { MovementLines } from './movement-lines';
 import { emptyLine, LineModel } from './movement-model';
 import { StockForm, StockModel } from './stock-form';
 import { StorageSelect } from './storage-select';
+import { TrackedPart } from './tracking.types';
 import { WarehouseApi } from './warehouse-api';
 import { MovementDetail, SetupPlace, SetupRule } from './warehouse.types';
 import { fakeMovementDetail } from '../../../testing/warehouse';
@@ -47,6 +48,8 @@ const RULES = [
   fakeRule({ id: 'r-un', name: 'Scarico cliente', type: 'D', counterpart: 'customers' }),
 ];
 const ALL = ['products:read'];
+const SERIAL: TrackedPart = { tracking: 'serial', mode: 'auto', lots: [], newLots: [], unassigned: '', serials: ['A1', 'A2'] };
+const NEW_LOT: TrackedPart = { tracking: 'lot', mode: 'new', lots: [], newLots: [{ code: 'L1', expiry: '', quantity: '5' }], unassigned: '', serials: [] };
 
 /** The members of the form the template does not reach by their public name. */
 interface Page {
@@ -308,6 +311,59 @@ describe('StockForm', () => {
       picker().placeId.set(PUB);
       await view();
       expect(page.model()).toMatchObject({ placeId: PUB, storageId: '' });
+    });
+  });
+
+  describe('lots and serial numbers', () => {
+    it('keeps what a line says about its lots or serial numbers', async () => {
+      const { page, lines, view } = await render();
+      lines().tracked.emit({ index: 0, value: SERIAL });
+      await view();
+      expect(page.model().lines[0].tracked).toEqual(SERIAL);
+    });
+
+    it('asks the lots of a load as a load and those of an unload as an unload', async () => {
+      expect((await render()).lines().kind()).toBe('load');
+      TestBed.resetTestingModule();
+      expect((await render({ type: 'D' })).lines().kind()).toBe('unload');
+    });
+
+    it('writes a load of serial numbers with the numbers and a load with a new lot, the quantity coming from the numbers', async () => {
+      const { page, fill, line, submit, create, errorsOf } = await render();
+      fill({ lines: [line({ quantity: '', tracked: SERIAL }), line({ key: 2, productId: 'p2', quantity: '5', tracked: NEW_LOT })] });
+      await submit();
+      expect(errorsOf(page.stockForm.lines[0].quantity)).toEqual([]);
+      expect(create.mock.calls[0][1]).toMatchObject({
+        lines: [
+          { productId: 'p1', quantity: 2, serials: ['A1', 'A2'] },
+          { productId: 'p2', quantity: 5, newLot: { code: 'L1' } },
+        ],
+      });
+    });
+
+    it('does not send a line whose lot or serial numbers are missing', async () => {
+      const { page, fill, line, submit, create, errorsOf } = await render();
+      fill({ lines: [line({ quantity: '', tracked: { ...SERIAL, serials: [] } })] });
+      await submit();
+      expect(errorsOf(page.stockForm.lines[0].tracked)).toEqual(['incorrect']);
+      expect(create).not.toHaveBeenCalled();
+    });
+
+    it('shows a 422 for the serial numbers of a line under that line', async () => {
+      const { page, fill, line, submit, create } = await render();
+      create.mockRejectedValue(fakeApiError(422, 'VALIDATION_ERROR', [{ field: 'lines.0.serials', issue: 'serialsRequired' }]));
+      fill({ lines: [line({ quantity: '', tracked: SERIAL })] });
+      await submit();
+      expect(page.stockForm.lines[0].tracked().errors()[0].message).toBe('WAREHOUSE.LOTS.ERROR.SERIALS_REQUIRED');
+      expect(page.run.problems()).toEqual([]);
+    });
+
+    it('shows a 409 of the state of the lots or serial numbers under the line too', async () => {
+      const { page, fill, line, submit, create } = await render({ type: 'D' });
+      create.mockRejectedValue(fakeApiError(409, 'CONFLICT', [{ field: 'lines.0.lots', issue: 'lotInsufficient' }]));
+      fill({ ruleId: 'r-un', lines: [line({ quantity: '', tracked: SERIAL })] });
+      await submit();
+      expect(page.stockForm.lines[0].tracked().errors()[0].message).toBe('WAREHOUSE.LOTS.ERROR.LOT_INSUFFICIENT');
     });
   });
 

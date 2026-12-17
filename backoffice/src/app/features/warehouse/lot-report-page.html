@@ -1,0 +1,89 @@
+<fc-page-header [heading]="titleKey() | t" [helpId]="helpId() ?? undefined">
+  <ng-container fcPageActions>
+    <span class="actions">
+      <button fc-button variant="secondary" type="button" [loading]="entries.isLoading()" [disabled]="request() === null" (click)="refresh()">
+        {{ 'WAREHOUSE.REFRESH' | t }}
+      </button>
+      <fc-export-menu [choices]="exportChoices()" [disabled]="request() === null" />
+    </span>
+  </ng-container>
+</fc-page-header>
+<p class="hint">{{ hintKey() | t }}</p>
+
+<section class="panel" [attr.aria-label]="titleKey() | t">
+  @if (hasScope()) {
+    <fc-stock-scope [groupId]="groupId()" [placeId]="filters()['placeId'] ?? ''" [storageId]="filters()['storageId'] ?? ''" (choose)="onScope($event)" />
+  }
+  <fc-lot-report-filters
+    [report]="report()"
+    [values]="filters()"
+    [defaultBefore]="defaultBefore()"
+    [productSearch]="productSearch()"
+    [productName]="productName()"
+    [categorySearch]="categorySearch()"
+    [categoryName]="categoryName()"
+    (filtersChange)="onFilter($event)"
+  />
+
+  @if (request() === null) {
+    <p class="hint" role="status">{{ missingKey() | t }}</p>
+  } @else if (entries.error()) {
+    <fc-error-state
+      [title]="'WAREHOUSE.LOTS.REPORT.LOAD_ERROR' | t"
+      [message]="errorMessage()"
+      [requestId]="loadError()?.requestId ?? null"
+      (retry)="refresh()"
+    />
+  } @else {
+    @if (shortPage()) {
+      <p class="hint" role="status">{{ 'WAREHOUSE.LOTS.REPORT.SHORT_PAGE' | t }}</p>
+    }
+    <fc-data-table
+      [caption]="titleKey() | t"
+      [columns]="columns()"
+      [rows]="rows()"
+      [rowKey]="rowKey"
+      [rowHeader]="report() === 'serials' ? 'number' : report() === 'traceability' ? 'when' : 'product'"
+      [loading]="entries.isLoading()"
+      [emptyTitle]="'WAREHOUSE.LOTS.REPORT.EMPTY' | t"
+      [emptyMessage]="'WAREHOUSE.LOTS.REPORT.EMPTY_MESSAGE' | t"
+    >
+      <ng-template fcCell="product" let-row>
+        <span class="product">{{ productText(row.product) }}</span>
+        @if (productCode(row.product); as code) {
+          <span class="codes">{{ code }}</span>
+        }
+      </ng-template>
+      <ng-template fcCell="storages" let-row>{{ storagesText(row) }}</ng-template>
+      <ng-template fcCell="status" let-row>
+        @if (isExpired(row)) {
+          <fc-status-badge tone="danger">{{ 'WAREHOUSE.LOTS.REPORT.EXPIRED_BADGE' | t }}</fc-status-badge>
+        }
+      </ng-template>
+      <ng-template fcCell="when" let-row>
+        <a [routerLink]="movementRoute(row)">{{ whenText(row) }}</a>
+      </ng-template>
+      <ng-template fcCell="type" let-row>
+        <fc-status-badge [tone]="typeTone(row)">{{ typeText(row) }}</fc-status-badge>
+      </ng-template>
+      <ng-template fcCell="origin" let-row>
+        @if (originLink(row); as link) {
+          <a [routerLink]="link">{{ originText(row) }}</a>
+        } @else {
+          {{ originText(row) }}
+        }
+      </ng-template>
+    </fc-data-table>
+
+    <fc-cursor-paginator
+      [limit]="pageSize()"
+      [limits]="[25, 50, 100, 200]"
+      [nextCursor]="nextCursor()"
+      [hasPrevious]="listNav.hasPrevious()"
+      [loading]="entries.isLoading()"
+      (previousPage)="listNav.previous()"
+      (nextPage)="listNav.next($event)"
+      (limitChange)="onLimit($event)"
+    />
+  }
+</section>

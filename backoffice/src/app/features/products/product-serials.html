@@ -1,0 +1,42 @@
+@if (loadFailure(); as message) {
+  <fc-error-state [title]="'PRODUCT_SERIALS.LOAD_ERROR' | t" [message]="message" [requestId]="loadRequestId()" (retry)="read.reload()" />
+} @else if (read.isLoading() && !read.hasValue()) {
+  <p role="status">{{ 'COMMON.LOADING' | t }}</p>
+} @else if (total() === 0) {
+  <fc-empty-state [title]="'PRODUCT_SERIALS.EMPTY' | t" [message]="'PRODUCT_SERIALS.EMPTY_HINT' | t" />
+} @else {
+  <p class="note" role="status">{{ summary() }}</p>
+  @if (limitReached()) {
+    <p class="note">{{ 'PRODUCT_SERIALS.LIMIT_REACHED' | t: { max: maxSerials } }}</p>
+  }
+  <fc-text-field
+    type="search"
+    autocomplete="off"
+    [label]="'PRODUCT_SERIALS.FILTER' | t"
+    [value]="filter()"
+    (valueChange)="filter.set($event)"
+  />
+  @if (rows().length === 0) {
+    <p class="note" role="status">{{ 'PRODUCT_SERIALS.NO_MATCH' | t }}</p>
+  } @else {
+    <table class="summary">
+      <caption class="visually-hidden">{{ 'PRODUCT_SERIALS.CAPTION' | t }}</caption>
+      <thead>
+        <tr>
+          <th scope="col">{{ 'PRODUCT_SERIALS.NUMBER' | t }}</th>
+          <th scope="col">{{ 'PRODUCT_SERIALS.WHERE' | t }}</th>
+          <th scope="col">{{ 'PRODUCT_SERIALS.SINCE' | t }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (row of rows(); track row.number) {
+          <tr>
+            <th scope="row" class="serial-number">{{ row.number }}</th>
+            <td>{{ row.where }}</td>
+            <td>{{ row.since ?? ('PRODUCT_SERIALS.UNKNOWN' | t) }}</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  }
+}

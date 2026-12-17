@@ -3,7 +3,7 @@ id: catalogo-scheda-prodotto
 title: La scheda del prodotto
 order: 32
 parent: catalogo
-entries: [products-list, services-list, modifiers-list, tobacco-products-list, product-tab-barcodes, product-tab-prices, product-tab-categories, product-tab-availability, product-tab-variants, product-tab-stations, product-tab-stock, product-tab-attributes, product-tab-composition, product-tab-media, product-tab-margin, product-tab-suppliers, product-tab-shipping, products-print-barcode]
+entries: [products-list, services-list, modifiers-list, tobacco-products-list, product-tab-barcodes, product-tab-prices, product-tab-categories, product-tab-availability, product-tab-variants, product-tab-stations, product-tab-stock, product-tab-tracking, product-tab-attributes, product-tab-composition, product-tab-media, product-tab-margin, product-tab-suppliers, product-tab-shipping, products-print-barcode]
 ---
 
 La scheda di un prodotto è divisa in **schede** (le linguette in alto). Servizi, varianti e tabacchi usano la stessa pagina: alcune schede e alcuni campi compaiono solo per certi tipi di prodotto o se il gruppo ha il modulo relativo attivo. Se non vedi una scheda, non è prevista per quel prodotto o per il tuo gruppo.
@@ -61,6 +61,8 @@ Nei prodotti di questa famiglia il campo **Tipo** ti fa scegliere tra **Tabacchi
 La scheda **Barcode** elenca i codici a barre del prodotto, fino a 100. Ogni riga ha il **Barcode** (fino a 64 caratteri) e la **Quantità di vendita**: quante unità rappresenta una lettura di quel codice (per esempio una confezione da 6). Un barcode può essere usato anche da altri prodotti: in quel caso vedi l'avviso **Usato anche da:**, ma puoi salvare.
 
 Se il gruppo ha il magazzino, ogni riga ha anche la **Quantità di carico** e una **Quantità di scarico** calcolata (non modificabile).
+
+Con la tracciabilità attiva, i barcode dei **lotti** non compaiono in questa scheda: stanno nei lotti (vedi [Lotti, scadenze e matricole](manual:catalogo-lotti-seriali)). Non puoi inserire qui un barcode che un lotto usa già.
 
 ## Stampare i codici a barre
 <!-- entries: products-print-barcode -->
@@ -136,6 +138,11 @@ La scheda **Giacenza** (presente se il gruppo ha il magazzino) mostra in alto la
 Sotto, per ogni punto vendita e per ogni deposito, vedi la **Quantità** (in sola lettura: la muovono i documenti di magazzino), la **Giacenza minima**, la **Giacenza massima** e l'**Ubicazione**. I depositi si leggono quando apri il punto vendita; se non ci riesce, premi **Riprova**.
 
 Nella scheda **Generale** il gruppo con il magazzino ha anche le **Unità di misura** (**Unità di misura carico**, **Unità di misura scarico** e **Rapporto conversione**, maggiore di zero) e la casella **Movimenta magazzino**.
+
+## Lotti e matricole
+<!-- entries: product-tab-tracking -->
+
+La scheda **Lotti e matricole** (presente se il gruppo ha la tracciabilità attiva, nella vista completa) dice se il prodotto si segue **per lotto**, **per lotto con scadenza** o **per matricola** e, dopo il salvataggio, mostra i suoi lotti con le etichette da stampare oppure le sue matricole in giacenza. Il prodotto deve movimentare il magazzino. Tutto è spiegato in [Lotti, scadenze e matricole](manual:catalogo-lotti-seriali).
 
 ## Attributi
 <!-- entries: product-tab-attributes -->

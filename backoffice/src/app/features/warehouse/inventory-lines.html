@@ -47,9 +47,17 @@
     [emptyTitle]="'WAREHOUSE.INVENTORY.LINES.EMPTY' | t"
     [emptyMessage]="'WAREHOUSE.INVENTORY.LINES.EMPTY_MESSAGE' | t"
   >
-    <ng-template fcCell="name" let-row>{{ nameOf(row) }}</ng-template>
+    <ng-template fcCell="name" let-row>
+      {{ nameOf(row) }}
+      @if (row.tracked; as tracked) {
+        <fc-inventory-tracked [tracked]="tracked" />
+      }
+    </ng-template>
     <ng-template fcCell="counted" let-row>
-      @if (editable()) {
+      @if (editable() && row.tracked) {
+        <span class="tracked-count">{{ row.countedQuantity === null ? '—' : valueOf(row) }}</span>
+        <button fc-button variant="secondary" type="button" [attr.aria-label]="trackedAria(row)" (click)="openTracked(row)">{{ trackedLabel(row) }}</button>
+      } @else if (editable()) {
         <input
           class="count"
           type="text"
@@ -69,6 +77,10 @@
       }
     </ng-template>
   </fc-data-table>
+
+  @if (trackedLine(); as line) {
+    <fc-inventory-tracked-count [groupId]="groupId()" [line]="line" [blind]="blind()" [saver]="saver()" [open]="trackedOpen()" (openChange)="trackedOpen.set($event)" />
+  }
 
   <fc-cursor-paginator
     [limit]="limit()"

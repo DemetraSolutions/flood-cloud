@@ -73,3 +73,8 @@ legend {
   flex-wrap: wrap;
   gap: var(--space-2);
 }
+
+.derived {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}

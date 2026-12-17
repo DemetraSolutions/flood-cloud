@@ -97,6 +97,7 @@ describe('MovementDetailPage', () => {
       expect(page['typeText']()).toBe('WAREHOUSE.TYPE.OTHER');
       expect(page['typeTone']()).toBe('neutral');
       expect(page['originText']()).toBe('');
+      expect(page['hasTracking']()).toBe(false);
       expect(page['documentText']()).toBe('—');
       expect(page['totals']()).toEqual({ quantity: 0, amount: 0, withTax: null });
     });
@@ -190,6 +191,23 @@ describe('MovementDetailPage', () => {
       await answer(fakeMovementDetail({ type: null, lines: [fakeMovementLine({ product: { id: null, code: null, name: null, type: null, measureLoad: null }, barcode: '800', name: 'Libera', quantity: null, value: null, amount: null })] }));
       expect(text()).toContain('WAREHOUSE.TYPE.OTHER');
       expect(root.querySelector('section[aria-label="WAREHOUSE.DETAIL.SECTION_LINES"] tbody tr')?.textContent).toContain('Libera');
+    });
+
+    it('shows the lot and the serial numbers of the lines, in a column only when a line has them', async () => {
+      const { answer, text } = await render();
+      await answer(
+        fakeMovementDetail({
+          lines: [
+            fakeMovementLine({ lot: { id: 'l1', code: 'L1', expiry: '2027-03-01' } }),
+            fakeMovementLine({ lot: { id: 'l2', code: 'L2', expiry: null }, serials: ['S1', 'S2'] }),
+            fakeMovementLine({ lot: { id: 'l3', code: null as unknown as string, expiry: null } }),
+            fakeMovementLine({}),
+          ],
+        }),
+      );
+      expect(text()).toContain('WAREHOUSE.LOTS.DETAIL.COLUMN');
+      expect(text()).toContain('WAREHOUSE.LOTS.DETAIL.LOT');
+      expect(text()).toContain('WAREHOUSE.LOTS.DETAIL.SERIALS {"serials":"S1, S2"}');
     });
 
     it('shows a dash for a movement without a supplier', async () => {

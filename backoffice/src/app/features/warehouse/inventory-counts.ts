@@ -30,7 +30,7 @@ export class CountSaver {
   /** The message of the last failed save, `null` when the last one worked. */
   readonly error = signal<string | null>(null);
 
-  private readonly queue = new Map<string, number | null>();
+  private readonly queue = new Map<string, CountEntry>();
   private readonly debouncer: Debouncer;
   private running: Promise<void> | null = null;
 
@@ -49,7 +49,16 @@ export class CountSaver {
    * @param quantity The quantity counted, `null` takes the count away.
    */
   set(productId: string, quantity: number | null): void {
-    this.queue.set(productId, quantity);
+    this.setEntry({ productId, countedQuantity: quantity });
+  }
+
+  /**
+   * Notes a count with its lots or serial numbers and schedules the save.
+   *
+   * @param entry The count: the lots, the part with no lot or the serial numbers of a tracked product.
+   */
+  setEntry(entry: CountEntry): void {
+    this.queue.set(entry.productId, entry);
     this.pending.set(this.queue.size);
     this.debouncer.schedule(() => void this.flush());
   }
@@ -72,7 +81,7 @@ export class CountSaver {
     this.saving.set(true);
     try {
       while (this.queue.size > 0) {
-        const entries = [...this.queue].map(([productId, countedQuantity]) => ({ productId, countedQuantity }));
+        const entries = [...this.queue.values()];
         this.queue.clear();
         for (const [index, block] of chunks(entries, MAX_COUNTS_PER_REQUEST).entries()) {
           try {
@@ -96,7 +105,7 @@ export class CountSaver {
   private requeue(entries: readonly CountEntry[]): void {
     for (const entry of entries) {
       if (!this.queue.has(entry.productId)) {
-        this.queue.set(entry.productId, entry.countedQuantity);
+        this.queue.set(entry.productId, entry);
       }
     }
   }

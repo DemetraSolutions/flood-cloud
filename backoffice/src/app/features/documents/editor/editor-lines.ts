@@ -6,8 +6,10 @@ import { fieldErrorMessage } from '../../../shared/forms/form-errors';
 import { Button } from '../../../shared/ui/button/button';
 import { SearchCombobox, SearchOption } from '../../../shared/ui/search-combobox/search-combobox';
 import { Select, SelectOption } from '../../../shared/ui/select/select';
+import { SerialList } from '../../../shared/ui/serial-list/serial-list';
 import { TextField } from '../../../shared/ui/text-field/text-field';
 import { formatAmount, formatQuantity, textOrDash } from '../documents-format';
+import { isLotTracked, lotOptions, ProductTracking } from '../lot-serials';
 import { LineModel, loadQuantityOf } from './editor-model';
 import { MAX_LINES } from './editor-rules';
 import { PreviewLine } from './editor.types';
@@ -35,7 +37,7 @@ export interface LoadChange {
  */
 @Component({
   selector: 'fc-editor-lines',
-  imports: [Button, FormField, SearchCombobox, Select, TextField, TPipe],
+  imports: [Button, FormField, SearchCombobox, Select, SerialList, TextField, TPipe],
   templateUrl: './editor-lines.html',
   styleUrl: './editor-lines.css',
 })
@@ -59,6 +61,12 @@ export class EditorLines {
   readonly loadUnit = input(false);
   /** The ratio of conversion of each product of the lines (`null`: it has none), by id. */
   readonly ratios = input<ReadonlyMap<string, number | null>>(new Map());
+  /** How the products of the lines are tracked and their lots, by id (groups with stock tracking; empty otherwise). */
+  readonly tracking = input<ReadonlyMap<string, ProductTracking>>(new Map());
+  /** The tracking of the products could not be read: the lot and the serial numbers cannot be chosen. */
+  readonly trackingFailed = input(false);
+  /** The goods of the document go into the warehouse (a credit note): a lot must be chosen, the warehouse cannot choose it. */
+  readonly load = input(false);
 
   readonly add = output<void>();
   readonly remove = output<number>();
@@ -105,6 +113,26 @@ export class EditorLines {
 
   protected loadText(line: LineModel, ratio: number): string {
     return loadQuantityOf(line.qt, ratio);
+  }
+
+  /** The tracking of the product of a line, `null` for a free line, an untracked product or one not read. */
+  protected trackingOf(line: LineModel): ProductTracking | null {
+    const info = this.tracking().get(line.productId);
+    return info === undefined || info.tracking === 'none' ? null : info;
+  }
+
+  protected lotChoices(info: ProductTracking): SelectOption[] {
+    return lotOptions(this.i18n, info.lots);
+  }
+
+  protected byLot(info: ProductTracking): boolean {
+    return isLotTracked(info.tracking);
+  }
+
+  /** The serial numbers the list holds go to the field of the line, which counts as touched. */
+  protected setSerials(field: FieldTree<string[]>, serials: readonly string[]): void {
+    field().value.set([...serials]);
+    field().markAsTouched();
   }
 
   protected text(value: string | null): string {

@@ -21,6 +21,16 @@
           [error]="error(f.qt)"
           (blurred)="f.qt().markAsTouched()"
         />
+        @if (row.selected && serialsOf(row).length > 0) {
+          <p class="muted">{{ 'DOCUMENTS.LOTS.CREDIT_SERIALS_LEFT' | t: { serials: serialsPreview(row) } }}</p>
+          <fc-serial-list
+            class="serials"
+            [label]="'DOCUMENTS.LOTS.CREDIT_SERIALS' | t: { position: row.index + 1 }"
+            [error]="error(f.serials)"
+            [serials]="f.serials().value()"
+            (serialsChange)="setSerials(f.serials, $event)"
+          />
+        }
       </div>
     }
   } @else {

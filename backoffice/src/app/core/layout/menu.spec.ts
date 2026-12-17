@@ -114,19 +114,27 @@ describe('visibleMenu', () => {
       expect.objectContaining({ id: 'warehouse-stock', groupPath: 'warehouse/stock', permission: 'warehouse:read', feature: 'warehouse' }),
       expect.objectContaining({ id: 'warehouse-stock-at-date', groupPath: 'warehouse/stock-at-date', permission: 'warehouse:read', feature: 'warehouse' }),
       expect.objectContaining({ id: 'warehouse-inventories', groupPath: 'warehouse/inventories', permission: 'warehouse:read', feature: 'warehouse' }),
+      expect.objectContaining({ id: 'warehouse-lots-stock', groupPath: 'warehouse/lots-stock', permission: 'warehouse:read', feature: 'stockTracking' }),
+      expect.objectContaining({ id: 'warehouse-lots-expiring', groupPath: 'warehouse/lots-expiring', permission: 'warehouse:read', feature: 'stockTracking' }),
+      expect.objectContaining({ id: 'warehouse-serials', groupPath: 'warehouse/serials', permission: 'warehouse:read', feature: 'stockTracking' }),
+      expect.objectContaining({ id: 'warehouse-traceability', groupPath: 'warehouse/traceability', permission: 'warehouse:read', feature: 'stockTracking' }),
       expect.objectContaining({ id: 'warehouse-movements-print', groupPath: 'warehouse/movements-print', permission: 'warehouse:read', feature: 'warehouse' }),
       expect.objectContaining({ id: 'warehouse-reorder', groupPath: 'warehouse/reorder', permission: 'warehouse:read', feature: 'warehouse' }),
       expect.objectContaining({ id: 'warehouse-tools', groupPath: 'warehouse/tools/reset', permission: 'warehouse:reset', permissions: ['warehouse:read'], feature: 'warehouse' }),
     ]);
     // The tools (reset) are for who holds the reset permission only.
     const leaves = (can: (p: string) => boolean) => visibleMenu(MENU, can, allowAll, undefined, true).find((i) => i.id === 'warehouse')?.children?.map((c) => c.id);
-    expect(leaves((p) => p !== 'warehouse:reset')).toEqual(['warehouse-movements', 'warehouse-stock', 'warehouse-stock-at-date', 'warehouse-inventories', 'warehouse-movements-print', 'warehouse-reorder']);
+    expect(leaves((p) => p !== 'warehouse:reset')).toEqual(['warehouse-movements', 'warehouse-stock', 'warehouse-stock-at-date', 'warehouse-inventories', 'warehouse-lots-stock', 'warehouse-lots-expiring', 'warehouse-serials', 'warehouse-traceability', 'warehouse-movements-print', 'warehouse-reorder']);
+    // The four lot and serial reports need the tracking feature of the group.
+    const withoutTracking = visibleMenu(MENU, allowAll, (f) => f !== 'stockTracking', undefined, true).find((i) => i.id === 'warehouse')?.children?.map((c) => c.id);
+    expect(withoutTracking).toEqual(['warehouse-movements', 'warehouse-stock', 'warehouse-stock-at-date', 'warehouse-inventories', 'warehouse-movements-print', 'warehouse-reorder', 'warehouse-tools']);
     expect(leaves(allowAll)).toContain('warehouse-tools');
     const idsFor = (can: (p: string) => boolean, hasFeature: (f: string) => boolean, hasGroup: boolean) =>
       ids(visibleMenu(MENU, can, hasFeature, undefined, hasGroup));
     expect(idsFor((p) => p === 'warehouse:read', allowAll, true)).toContain('warehouse');
     expect(idsFor((p) => p !== 'warehouse:read', allowAll, true)).not.toContain('warehouse');
-    expect(idsFor(allowAll, (f) => f !== 'warehouse', true)).not.toContain('warehouse');
+    // The tracking of lots and serial numbers needs the warehouse module: without it neither is on.
+    expect(idsFor(allowAll, (f) => f !== 'warehouse' && f !== 'stockTracking', true)).not.toContain('warehouse');
     expect(idsFor(allowAll, allowAll, false)).not.toContain('warehouse');
     expect(GROUP_TARGETS.has('warehouse/movements')).toBe(true);
   });

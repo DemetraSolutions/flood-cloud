@@ -61,6 +61,20 @@ describe('InventoryDifferences', () => {
     expect(root.textContent).not.toContain('WAREHOUSE.INVENTORY.DIFFERENCES.SKIPPED');
   });
 
+  it('says what the count says by lot and by serial number under the name, in a blind session too', async () => {
+    const { root } = await render({
+      rows: [
+        fakeDifference({ tracked: { tracking: 'lot', lots: [{ lotId: 'l1', code: 'A1', expiry: null, expected: 5, counted: 7, difference: 2 }] } }),
+        fakeDifference({ productId: 'p2', tracked: { tracking: 'serial', serials: { counted: ['a'] } } }),
+        fakeDifference({ productId: 'p3' }),
+      ],
+    });
+    const rows = [...root.querySelectorAll('tbody tr')];
+    expect(rows[0].querySelector('fc-inventory-tracked')?.textContent).toContain('WAREHOUSE.LOTS.INVENTORY.ROW');
+    expect(rows[1].querySelector('fc-inventory-tracked')?.textContent).toContain('WAREHOUSE.LOTS.INVENTORY.SERIALS_COUNTED');
+    expect(rows[2].querySelector('fc-inventory-tracked')).toBeNull();
+  });
+
   it('flags the products with a stock that is not a number, left out of the confirmation', async () => {
     const { root } = await render({ rows: [fakeDifference({ currentStock: null, difference: null, value: null })] });
     expect(root.textContent).toContain('WAREHOUSE.INVENTORY.DIFFERENCES.SKIPPED {"count":1}');

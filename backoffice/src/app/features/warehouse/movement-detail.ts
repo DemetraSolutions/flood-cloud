@@ -14,7 +14,7 @@ import { TableColumn } from '../../shared/ui/data-table/data-table.types';
 import { ErrorState } from '../../shared/ui/error-state/error-state';
 import { PageHeader } from '../../shared/ui/page-header/page-header';
 import { StatusBadge } from '../../shared/ui/status-badge/status-badge';
-import { DASH, formatAmount, formatQuantity, textOrDash } from '../documents/documents-format';
+import { DASH, formatAmount, formatDay, formatQuantity, textOrDash } from '../documents/documents-format';
 import { DOCUMENT_KINDS, documentsRoute, kindOfType } from '../documents/documents.types';
 import { selectionNames } from '../groups/catalogs/reference-loaders';
 import { apiErrorOf } from '../profile/sessions';
@@ -172,11 +172,22 @@ export class MovementDetailPage {
     return value === null ? null : this.money(value);
   });
 
+  /** Whether any line moved a lot or serial numbers: only then the table has the column for them. */
+  protected readonly hasTracking = computed(() => (this.detail()?.lines ?? []).some((line) => line.lot !== undefined || line.serials !== undefined));
+
+  /** The lot and the serial numbers a line moved, as text for the table. */
+  protected trackingText(line: MovementLine): string {
+    const lot = line.lot === undefined || line.lot.code === null ? null : line.lot.expiry === null ? line.lot.code : this.i18n.t('WAREHOUSE.LOTS.LINE.LOT_EXPIRY', { code: line.lot.code, expiry: formatDay(this.i18n, line.lot.expiry) });
+    const serials = line.serials === undefined ? null : this.i18n.t('WAREHOUSE.LOTS.DETAIL.SERIALS', { serials: line.serials.join(', ') });
+    return [lot === null ? null : this.i18n.t('WAREHOUSE.LOTS.DETAIL.LOT', { lot }), serials].filter((part) => part !== null).join(' · ') || DASH;
+  }
+
   protected readonly lineColumns = computed<TableColumn<MovementLine>[]>(() => {
     const col = (key: string): string => this.i18n.t(`WAREHOUSE.LINE.${key}`);
     return [
       { key: 'name', header: col('PRODUCT'), cell: (line) => textOrDash(lineName(line, this.i18n.language())) },
       { key: 'code', header: col('CODE'), hideNarrow: true, cell: (line) => textOrDash(line.product.code ?? line.code) },
+      ...(this.hasTracking() ? [{ key: 'tracking', header: this.i18n.t('WAREHOUSE.LOTS.DETAIL.COLUMN'), cell: (line: MovementLine) => this.trackingText(line) }] : []),
       { key: 'quantity', header: col('QUANTITY'), align: 'end', cell: (line) => formatQuantity(this.i18n, line.quantity) },
       { key: 'price', header: col('PRICE'), align: 'end', hideNarrow: true, cell: (line) => this.money(line.price) },
       { key: 'discounts', header: col('DISCOUNTS'), align: 'end', hideNarrow: true, cell: (line) => this.discountsText(line) },
@@ -184,7 +195,7 @@ export class MovementDetailPage {
       { key: 'value', header: col('VALUE'), align: 'end', cell: (line) => this.money(line.amount) },
     ];
   });
-  protected readonly lineKey = (line: MovementLine): string => `${line.product.id ?? ''}|${line.barcode ?? ''}|${line.name ?? ''}`;
+  protected readonly lineKey = (line: MovementLine): string => `${line.product.id ?? ''}|${line.barcode ?? ''}|${line.name ?? ''}|${line.lot?.id ?? ''}`;
   protected readonly siblingColumns = computed<TableColumn<MovementRow>[]>(() => [
     { key: 'type', header: this.i18n.t('WAREHOUSE.COLUMN.TYPE') },
     { key: 'date', header: this.i18n.t('WAREHOUSE.COLUMN.DATE'), cell: (row) => formatDateTime(this.i18n, row.date) },

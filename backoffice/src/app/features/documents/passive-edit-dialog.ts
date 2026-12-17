@@ -14,6 +14,10 @@ import { SearchOption } from '../../shared/ui/search-combobox/search-combobox';
 import { Select, SelectOption } from '../../shared/ui/select/select';
 import { DocumentsApi } from './documents-api';
 import { DASH } from './documents-format';
+import { issueText } from './editor/editor-errors';
+import { LineStock } from './line-stock';
+import { entryIssues, passiveStockLines, StockEntries, StockLineBody, stockLinesBody } from './line-stock.model';
+import { trackedProductsRead } from './line-stock.read';
 import { actionFailure } from './documents-labels';
 import { DocumentDetail } from './documents.types';
 import { PassiveFailure, passiveFailure } from './passive-errors';
@@ -29,7 +33,7 @@ import { matchesOf, PassiveChoices } from './passive.types';
  */
 @Component({
   selector: 'fc-passive-edit-dialog',
-  imports: [Button, Checkbox, Dialog, FormError, PassiveMatches, Select, TPipe],
+  imports: [Button, Checkbox, Dialog, FormError, LineStock, PassiveMatches, Select, TPipe],
   templateUrl: './passive-edit-dialog.html',
   styleUrl: './passive-edit-dialog.css',
 })
@@ -76,6 +80,33 @@ export class PassiveEditDialog {
   protected readonly storageId = linkedSignal<DocumentDetail, string>({ source: this.document, computation: () => '' });
   protected readonly ruleId = linkedSignal<DocumentDetail, string>({ source: this.document, computation: () => '' });
 
+  /** The lot or the serial numbers typed for the lines of tracked products; a change of the matches or of the document starts them again. */
+  protected readonly entries = linkedSignal<MatchChoices, StockEntries>({ source: this.choices, computation: () => ({}) });
+  private readonly entryProblems = signal<Readonly<Record<number, string>>>({});
+  private sent: readonly StockLineBody[] = [];
+  private readonly tracking = trackedProductsRead(() => {
+    const ids = [...new Set(Object.values(this.choices()).map((choice) => choice.productId))].sort();
+    return this.open() && this.warehouse() && this.loadStock() && ids.length > 0 && this.features.enabledFor(this.groupId(), 'stockTracking') && this.session.can('products:read')
+      ? { groupId: this.groupId(), ids: ids.join(',') }
+      : undefined;
+  });
+  protected readonly trackingFailed = computed(() => this.tracking.error() !== undefined);
+  protected readonly unloads = computed(() => this.document().documentType === 'TD04');
+  protected readonly stockLines = computed(() =>
+    passiveStockLines(
+      this.document().lines.map((line) => ({ index: line.index, description: line.name ?? line.code ?? '', quantity: line.quantity })),
+      this.choices(),
+      this.tracking.hasValue() ? this.tracking.value() : undefined,
+      this.unloads(),
+    ),
+  );
+  protected readonly stockErrors = computed<Readonly<Record<number, string>>>(() => {
+    const server = Object.entries(this.failure()?.stock ?? {}).flatMap(([position, message]) => {
+      const index = this.sent[Number(position)]?.index;
+      return index === undefined ? [] : [[index, message] as const];
+    });
+    return { ...Object.fromEntries(server), ...this.entryProblems() };
+  });
   protected readonly lines = computed<MatchLine[]>(() =>
     this.document().lines.map((line) => ({ index: line.index, description: line.name ?? line.code ?? '', quantity: line.quantity, unit: null, netTotal: line.netTotal, ambiguous: false })),
   );
@@ -137,6 +168,15 @@ export class PassiveEditDialog {
     if (!this.canSave()) {
       return;
     }
+    this.entryProblems.set({});
+    const lines = this.warehouse() && this.loadStock() ? this.stockLines() : [];
+    const issues = entryIssues(lines, this.entries());
+    if (Object.keys(issues).length > 0) {
+      this.entryProblems.set(Object.fromEntries(Object.entries(issues).map(([line, issue]) => [line, issueText(this.i18n, issue)])));
+      this.failure.set({ message: this.i18n.t('DOCUMENTS.LOTS.FIX_LINES'), fields: {}, lines: {}, stock: {}, uncertain: false });
+      return;
+    }
+    this.sent = stockLinesBody(lines, this.entries());
     this.busy.set(true);
     this.failure.set(null);
     try {
@@ -146,7 +186,7 @@ export class PassiveEditDialog {
     } catch (error) {
       const failure = passiveFailure(this.i18n, error);
       this.failure.set(failure);
-      if (actionFailure(this.i18n, error).reread) {
+      if (Object.keys(failure.stock).length === 0 && actionFailure(this.i18n, error).reread) {
         this.sawRefresh = this.refreshing();
         this.waiting.set(true);
         this.reread.emit();
@@ -159,7 +199,7 @@ export class PassiveEditDialog {
   private choicesToSend(): PassiveChoices {
     const decided = new Map<number, string | null>(this.document().lines.map((line) => [line.index, this.choices()[line.index]?.productId ?? null]));
     const stock: PassiveChoices = this.warehouse() && this.loadStock()
-      ? { loadStock: true, storageId: this.storageId(), ...(this.ruleId() === '' ? {} : { warehouseRuleId: this.ruleId() }) }
+      ? { loadStock: true, storageId: this.storageId(), ...(this.ruleId() === '' ? {} : { warehouseRuleId: this.ruleId() }), ...(this.sent.length === 0 ? {} : { lines: this.sent }) }
       : this.warehouse() && this.document().passive?.stockLoaded === true
         ? { loadStock: false }
         : {};
@@ -167,6 +207,8 @@ export class PassiveEditDialog {
   }
 
   private begin(): void {
+    this.entryProblems.set({});
+    this.sent = [];
     this.busy.set(false);
     this.failure.set(null);
     this.waiting.set(false);

@@ -5,6 +5,7 @@ import { ApiError } from '../../core/api/api-error';
 import { issueMessageKey } from '../../core/api/field-issues';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { TPipe } from '../../core/i18n/t-pipe';
+import { GroupFeatures } from '../../core/groups/group-features';
 import { SessionService } from '../../core/session/session.service';
 import { Button } from '../../shared/ui/button/button';
 import { Dialog } from '../../shared/ui/dialog/dialog';
@@ -14,6 +15,11 @@ import { IdempotencyKey } from '../../shared/util/idempotency';
 import { DocumentsApi, StockLoadBody } from './documents-api';
 import { actionFailure } from './documents-labels';
 import { DocumentDetail } from './documents.types';
+import { issueText, isStockRefusal } from './editor/editor-errors';
+import { LineStock } from './line-stock';
+import { entryIssues, lineOfField, StockEntries, StockLine, StockLineBody, stockLinesBody } from './line-stock.model';
+import { trackedProductsRead } from './line-stock.read';
+import { textOrDash } from './documents-format';
 
 /**
  * The load of the goods of a supplier order into the warehouse. The user may choose the storage (of
@@ -25,13 +31,14 @@ import { DocumentDetail } from './documents.types';
  */
 @Component({
   selector: 'fc-stock-load-dialog',
-  imports: [Button, Dialog, FormError, Select, TPipe],
+  imports: [Button, Dialog, FormError, LineStock, Select, TPipe],
   templateUrl: './stock-load-dialog.html',
   styleUrl: './stock-load-dialog.css',
 })
 export class StockLoadDialog {
   private readonly api = inject(DocumentsApi);
   private readonly session = inject(SessionService);
+  private readonly features = inject(GroupFeatures);
   private readonly i18n = inject(I18nService);
   private readonly key = new IdempotencyKey();
 
@@ -55,6 +62,25 @@ export class StockLoadDialog {
   protected readonly blocked = computed(() => this.busy() || this.waiting());
   protected readonly storageId = signal('');
   protected readonly ruleId = signal('');
+  /** What the user typed for the lines of tracked products, and what was refused in them. */
+  protected readonly entries = signal<StockEntries>({});
+  protected readonly lineErrors = signal<Readonly<Record<number, string>>>({});
+  /** The lines that were sent, to find the line a refusal names. */
+  private sent: readonly StockLineBody[] = [];
+
+  /** The group tracks the stock and the user may read the products: the tracked lines ask for their lot or serial numbers. */
+  private readonly tracking = trackedProductsRead(() => {
+    const ids = [...new Set(this.document().lines.flatMap((line) => (line.productId === null ? [] : [line.productId])))].sort();
+    return this.open() && ids.length > 0 && this.features.enabledFor(this.groupId(), 'stockTracking') && this.session.can('products:read') ? { groupId: this.groupId(), ids: ids.join(',') } : undefined;
+  });
+  protected readonly trackingFailed = computed(() => this.tracking.error() !== undefined);
+  protected readonly stockLines = computed<StockLine[]>(() => {
+    const read = this.tracking.hasValue() ? this.tracking.value() : undefined;
+    return this.document().lines.flatMap((line) => {
+      const info = line.productId === null ? undefined : read?.get(line.productId);
+      return info === undefined || info.tracking === 'none' ? [] : [{ index: line.index, name: textOrDash(line.name ?? line.code), quantity: line.quantity, tracking: info }];
+    });
+  });
 
   protected readonly canReadPlaces = computed(() => this.session.can('places:read'));
   private readonly placeRead = httpResource<ApiData<{ storages?: { items?: readonly { id?: unknown; name?: unknown }[] } | null }>>(() => {
@@ -100,9 +126,20 @@ export class StockLoadDialog {
     this.busy.set(true);
     this.failure.set(null);
     this.fields.set({});
+    this.lineErrors.set({});
+    const tracked = this.stockLines();
+    const issues = entryIssues(tracked, this.entries());
+    if (Object.keys(issues).length > 0) {
+      this.lineErrors.set(Object.fromEntries(Object.entries(issues).map(([line, issue]) => [line, issueText(this.i18n, issue)])));
+      this.failure.set(this.i18n.t('DOCUMENTS.LOTS.FIX_LINES'));
+      this.busy.set(false);
+      return;
+    }
+    this.sent = stockLinesBody(tracked, this.entries());
     const body: StockLoadBody = {
       ...(this.storageId() === '' ? {} : { storageId: this.storageId() }),
       ...(this.ruleId() === '' ? {} : { warehouseRuleId: this.ruleId() }),
+      ...(this.sent.length === 0 ? {} : { lines: this.sent }),
     };
     try {
       await this.api.stockLoad(this.groupId(), this.document().id, this.etag(), body, this.key.forBody(body));
@@ -117,6 +154,9 @@ export class StockLoadDialog {
   }
 
   private fail(error: unknown): void {
+    if (error instanceof ApiError && (error.status === 422 || error.status === 409) && this.lineRefusals(error)) {
+      return;
+    }
     if (error instanceof ApiError && error.status === 422) {
       const fields: Record<string, string> = {};
       for (const detail of error.details) {
@@ -138,7 +178,27 @@ export class StockLoadDialog {
     }
   }
 
+  /** Puts what the server refused in the lines on the lines; `false` when the error names none of them. */
+  private lineRefusals(error: ApiError): boolean {
+    const messages: Record<number, string> = {};
+    for (const detail of error.details) {
+      const index = lineOfField(detail.field, this.sent);
+      if (index !== null) {
+        messages[index] ??= issueText(this.i18n, detail.issue);
+      }
+    }
+    if (Object.keys(messages).length === 0) {
+      return false;
+    }
+    this.lineErrors.set(messages);
+    this.failure.set(this.i18n.t(isStockRefusal(error.details) ? 'DOCUMENTS.LOTS.STOCK_REFUSED' : 'DOCUMENTS.LOTS.FIX_LINES'));
+    return true;
+  }
+
   private begin(): void {
+    this.entries.set({});
+    this.lineErrors.set({});
+    this.sent = [];
     this.busy.set(false);
     this.failure.set(null);
     this.fields.set({});

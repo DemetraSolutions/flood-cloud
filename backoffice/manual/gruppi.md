@@ -70,7 +70,7 @@ Messaggi: *La fascia si sovrappone a un'altra* e *Le fasce devono coprire tutte 
 ### Le funzioni del gruppo
 <!-- entries: group-settings-features -->
 
-La sezione **Funzioni** elenca i moduli che il gruppo può usare, ognuno con la sua descrizione: **Cassa**, **Sale e tavoli**, **Ordinazioni**, **Magazzino**, **Tabacchi, giochi e monopoli**, **Varianti dei prodotti**, **Servizi**, **Appuntamenti**, **App clienti**, **Media**, **Email**, **Bilance**, **Consegne**, **Reparti automatici** e **Prodotti avanzati**.
+La sezione **Funzioni** elenca i moduli che il gruppo può usare, ognuno con la sua descrizione: **Cassa**, **Sale e tavoli**, **Ordinazioni**, **Magazzino**, **Tabacchi, giochi e monopoli**, **Varianti dei prodotti**, **Servizi**, **Appuntamenti**, **App clienti**, **Media**, **Email**, **Bilance**, **Consegne**, **Reparti automatici**, **Prodotti avanzati** e **Tracciabilità di lotti e matricole** (spiegata in [Lotti, scadenze e matricole](manual:catalogo-lotti-seriali)).
 
 Un modulo spento **sparisce dal menu e dalle schede** di tutto il gruppo (per esempio senza **Cassa** non c'è la scheda **Permessi app** negli utenti) e il sistema rifiuta le sue operazioni.
 

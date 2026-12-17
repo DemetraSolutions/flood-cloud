@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { flattenDictionary } from '../../../core/i18n/dictionary';
 import { I18nService } from '../../../core/i18n/i18n.service';
-import { EDITOR_ISSUES, issueText, problemText } from './editor-errors';
+import { EDITOR_ISSUES, isStockRefusal, issueText, problemText } from './editor-errors';
 
 const dictionary = flattenDictionary(JSON.parse(readFileSync(`${process.cwd()}/public/i18n/it.json`, 'utf8')));
 const i18n = { t: (key: string, params?: object) => (params === undefined ? key : `${key} ${JSON.stringify(params)}`) } as unknown as I18nService;
@@ -37,5 +37,18 @@ describe('problemText', () => {
 
   it('names any other field by its name in the request', () => {
     expect(problemText(i18n, { field: 'payments', issue: 'underTotal' })).toBe('DOCUMENTS.EDITOR.PROBLEM.FIELD {"field":"payments","text":"DOCUMENTS.EDITOR.ISSUE.UNDER_TOTAL"}');
+  });
+});
+
+describe('isStockRefusal', () => {
+  it('recognizes the refusals of the warehouse for the lot or the serial numbers of the lines', () => {
+    expect(isStockRefusal([{ field: 'lines.0.lots', issue: 'lotInsufficient' }, { field: 'lines.3.serials', issue: 'serialNotInStock' }])).toBe(true);
+    expect(isStockRefusal([{ field: 'data.lines.1.serials', issue: 'serialInStock' }])).toBe(true);
+  });
+
+  it('is not one when there is no detail, or one is about something else', () => {
+    expect(isStockRefusal([])).toBe(false);
+    expect(isStockRefusal([{ field: 'lines.0.lots', issue: 'lotInsufficient' }, { field: 'number', issue: 'numberTaken' }])).toBe(false);
+    expect(isStockRefusal([{ field: 'lines.0.lots', issue: 'incorrect' }])).toBe(false);
   });
 });

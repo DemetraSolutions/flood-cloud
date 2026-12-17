@@ -8,6 +8,9 @@
       }
     </ol>
   } @else {
+    @if (trackingFailed()) {
+      <p class="warning" role="alert">{{ 'DOCUMENTS.LOTS.TRACKING_FAILED' | t }}</p>
+    }
     @for (line of values(); track line.key; let i = $index) {
       @let f = fields()[i];
       @let hit = calculatedOf(i);
@@ -109,6 +112,26 @@
             (blurred)="f.discount().markAsTouched()"
           />
         </div>
+        @if (trackingOf(line); as info) {
+          @if (byLot(info)) {
+            <fc-select
+              [formField]="f.lotId"
+              [label]="'DOCUMENTS.LOTS.LOT' | t"
+              [placeholder]="(load() ? 'DOCUMENTS.LOTS.CHOOSE' : 'DOCUMENTS.LOTS.LOT_AUTOMATIC') | t"
+              [options]="lotChoices(info)"
+              [hint]="(load() ? 'DOCUMENTS.LOTS.LOT_LOAD_HINT' : 'DOCUMENTS.LOTS.LOT_HINT') | t"
+              [error]="error(f.lotId)"
+              (blurred)="f.lotId().markAsTouched()"
+            />
+          } @else {
+            <fc-serial-list
+              [label]="'DOCUMENTS.LOTS.SERIALS' | t"
+              [error]="error(f.serials)"
+              [serials]="f.serials().value()"
+              (serialsChange)="setSerials(f.serials, $event)"
+            />
+          }
+        }
         @if (hit; as result) {
           <p class="calculated" role="status">
             {{ 'DOCUMENTS.EDITOR.LINE.CALCULATED' | t: { net: money(result.netPrice), gross: money(result.grossPrice), tax: taxText(result), total: money(result.netTotal) } }}

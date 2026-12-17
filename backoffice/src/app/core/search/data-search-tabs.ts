@@ -37,7 +37,7 @@ export const RECORD_TAB_PARAM = 'tab';
  */
 export const PRODUCT_TABS_OFF: Readonly<Record<ProductFamily, readonly string[]>> = {
   products: [],
-  services: ['barcodes', 'stations', 'stock', 'suppliers', 'shipping'],
+  services: ['barcodes', 'stations', 'stock', 'tracking', 'suppliers', 'shipping'],
   modifiers: ['variants', 'stations'],
   tgm: [],
 };

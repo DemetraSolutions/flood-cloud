@@ -22,6 +22,19 @@ interface Options {
   permissions?: string[];
   etag?: string | null;
   names?: Record<string, string>;
+  /** The group tracks the stock. */
+  tracked?: boolean;
+}
+
+/** Enters serial numbers one by one in the serial list, as a scanner does (the number, then Enter). */
+async function scan(page: { root: HTMLElement; view: () => Promise<void> }, serials: string[]): Promise<void> {
+  for (const serial of serials) {
+    const control = page.root.querySelector<HTMLInputElement>('fc-serial-list input')!;
+    control.value = serial;
+    control.dispatchEvent(new Event('input'));
+    control.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await page.view();
+  }
 }
 
 function render(options: Options = {}) {
@@ -33,7 +46,7 @@ function render(options: Options = {}) {
   signIn({
     role: 'SA',
     permissions: options.permissions ?? ['documents:write', 'products:read', 'places:read', 'groups:read'],
-    groupFeatures: fakeFeatureFlags(false, { warehouse: options.warehouse ?? false }),
+    groupFeatures: fakeFeatureFlags(false, { warehouse: options.warehouse ?? false, stockTracking: options.tracked === true }),
   });
   const lookup = vi.spyOn(TestBed.inject(ReferenceApi), 'lookup').mockResolvedValue({
     data: [
@@ -97,7 +110,7 @@ function render(options: Options = {}) {
     }
     await view();
   };
-  return { fixture, root, done, rereads: () => rereads, view, dialog, button, save, select, choose, stockBox, toggleStock, stockReads, lookup };
+  return { fixture, root, done, rereads: () => rereads, settle, view, dialog, button, save, select, choose, stockBox, toggleStock, stockReads, lookup };
 }
 
 describe('PassiveEditDialog', () => {
@@ -470,6 +483,75 @@ describe('PassiveEditDialog', () => {
       fixture.componentRef.setInput('open', true);
       await view();
       expect(root.querySelector('fc-form-error')).toBeNull();
+    });
+  });
+
+  describe('lots and serial numbers', () => {
+    const PRODUCT = `${API}/v1/groups/${GROUP}/products/p1`;
+    const tracked = async (tracking: string, document: DocumentDetail = fakePassive({ placeId: PLACE })) => {
+      const page = render({ warehouse: true, tracked: true, document });
+      await page.settle();
+      await page.toggleStock();
+      await page.stockReads({ items: [{ id: 's1', name: 'Magazzino 1' }] });
+      backend().expectOne(PRODUCT).flush({ data: { tracking } });
+      await page.view();
+      if (tracking === 'lotExpiry') {
+        backend().expectOne(`${PRODUCT}/lots`).flush({ data: [{ id: 'l1', code: 'A', expiry: '2027-01-31' }] });
+        await page.view();
+      }
+      return page;
+    };
+
+    it('asks for the lot of a tracked line and sends it with the stock load', async () => {
+      const page = await tracked('lotExpiry');
+      expect(page.root.textContent).toContain('DOCUMENTS.LOTS.LOAD_MESSAGE');
+      await page.save();
+      backend().expectNone(UPDATE);
+      expect(page.root.querySelector('fc-form-error')?.textContent).toContain('DOCUMENTS.LOTS.FIX_LINES');
+      await page.choose('DOCUMENTS.LOTS.LOT', 'l1');
+      await page.save();
+      const request = backend().expectOne(UPDATE);
+      expect((request.request.body as { lines: unknown }).lines).toEqual([{ index: 0, lots: [{ lotId: 'l1', quantity: 2 }] }]);
+      request.flush({ data: fakePassive() });
+      await page.view();
+    });
+
+    it('lets the user leave the lot to the warehouse in a credit note of the supplier, and shows the stock refusals on the line', async () => {
+      const page = await tracked('serial', fakePassive({ placeId: PLACE, documentType: 'TD04' }));
+      expect(page.root.textContent).toContain('DOCUMENTS.LOTS.UNLOAD_MESSAGE');
+      await scan(page, ['S1', 'S2']);
+      await page.save();
+      backend().expectOne(UPDATE).flush(errorBody('CONFLICT', [{ field: 'lines.0.serials', issue: 'serialNotInStock' }]), { status: 409, statusText: 'x' });
+      await page.view();
+      expect(page.root.querySelector('.line .error span')?.textContent).toBe('DOCUMENTS.EDITOR.ISSUE.SERIAL_NOT_IN_STOCK');
+      expect(page.rereads()).toBe(0);
+    });
+
+    it('names a line without a name or a code, and ignores a refusal of a position that was not sent', async () => {
+      const base = fakePassive({ placeId: PLACE });
+      const page = await tracked('serial', { ...base, lines: [{ ...base.lines[0], name: null, code: null }] });
+      await scan(page, ['S1', 'S2']);
+      await page.save();
+      backend().expectOne(UPDATE).flush(errorBody('CONFLICT', [{ field: 'lines.7.serials', issue: 'serialInStock' }]), { status: 409, statusText: 'x' });
+      await page.view();
+      expect(page.root.querySelector('.line .error span')).toBeNull();
+    });
+
+    it('says when the lots and the serial numbers could not be read, and reads nothing without the permission', async () => {
+      const page = render({ warehouse: true, tracked: true });
+      await page.settle();
+      await page.toggleStock();
+      await page.stockReads({ items: [{ id: 's1', name: 'Magazzino 1' }] });
+      backend().expectOne(PRODUCT).flush(errorBody('INTERNAL_ERROR'), { status: 500, statusText: 'x' });
+      await page.view();
+      expect(page.root.textContent).toContain('DOCUMENTS.LOTS.TRACKING_FAILED');
+      TestBed.resetTestingModule();
+      document.body.replaceChildren();
+      const blind = render({ warehouse: true, tracked: true, permissions: ['documents:write', 'places:read', 'groups:read'] });
+      await blind.settle();
+      await blind.toggleStock();
+      await blind.stockReads({ items: [{ id: 's1', name: 'Magazzino 1' }] });
+      backend().expectNone(PRODUCT);
     });
   });
 });

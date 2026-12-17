@@ -347,6 +347,10 @@ export interface DocumentLine {
   readonly taxId: string | null;
   /** The identifier the client gave the line, `null` when it has none. */
   readonly timestampId: string | null;
+  /** The lot the goods are of (groups with stock tracking); `null` for none. `id` is `null` for a lot that was not found. */
+  readonly lot: { readonly id: string | null; readonly code: string | null; readonly expiry: string | null } | null;
+  /** The serial numbers of the goods, an empty list for none. */
+  readonly serials: readonly string[];
 }
 
 /** The totals of the detail. */
@@ -502,7 +506,7 @@ export interface DocumentPassive {
 /** What a credit note made here took back, in the shape of the body of a replacement (`creditLines`, `loadStock`). */
 export interface DocumentCredit {
   /** `index` is the position of the line in the invoice (the `index` of its detail), `qt` the quantity credited. */
-  readonly lines: readonly { readonly index: number; readonly qt: number }[];
+  readonly lines: readonly { readonly index: number; readonly qt: number; readonly serials?: readonly string[] }[];
   readonly loadStock: boolean;
 }
 

@@ -1,4 +1,5 @@
 import { numberIssue, parseDecimal } from '../documents/editor/editor-model';
+import { derivedQuantity, isDerived, NO_TRACKED, TrackedKind, trackedBody, TrackedPart } from './tracking.types';
 
 /** The most lines a movement has (`doc/API.md`). */
 export const MAX_LINES = 500;
@@ -25,6 +26,18 @@ export interface LineModel {
   readonly discount3: string;
   readonly supplierCode: string;
   readonly supplierName: string;
+  /** The lots or serial numbers of a tracked product (`NO_TRACKED` for any other: nothing is shown or sent). */
+  readonly tracked: TrackedPart;
+}
+
+/**
+ * The quantity of a line: the one typed, or for a tracked product the one its lots or serial numbers give.
+ *
+ * @param line The line.
+ * @returns The quantity, `null` while what is typed is not a number.
+ */
+export function lineQuantity(line: LineModel): number | null {
+  return isDerived(line.tracked) ? derivedQuantity(line.tracked) : parseDecimal(line.quantity);
 }
 
 /**
@@ -33,7 +46,7 @@ export interface LineModel {
  * @param key Identity of the line.
  */
 export function emptyLine(key: number): LineModel {
-  return { key, productId: '', label: '', quantity: '', price: '', tax: '', discount1: '', discount2: '', discount3: '', supplierCode: '', supplierName: '' };
+  return { key, productId: '', label: '', quantity: '', price: '', tax: '', discount1: '', discount2: '', discount3: '', supplierCode: '', supplierName: '', tracked: NO_TRACKED };
 }
 
 /**
@@ -99,7 +112,7 @@ export function discountedPrice(line: LineModel): number | null {
  * @returns The value; `null` while the quantity or the price is missing.
  */
 export function lineValue(line: LineModel): number | null {
-  const quantity = parseDecimal(line.quantity);
+  const quantity = lineQuantity(line);
   const price = discountedPrice(line);
   return quantity === null || price === null ? null : Math.round(quantity * price * 100) / 100;
 }
@@ -111,7 +124,7 @@ export function lineValue(line: LineModel): number | null {
  * @returns The value; `null` while the quantity or the price is missing.
  */
 export function lineValueWithTax(line: LineModel): number | null {
-  const quantity = parseDecimal(line.quantity);
+  const quantity = lineQuantity(line);
   const price = discountedPrice(line);
   return quantity === null || price === null ? null : quantity * price * (1 + (parseDecimal(line.tax) ?? 0) / 100);
 }
@@ -124,7 +137,7 @@ export function lineValueWithTax(line: LineModel): number | null {
 export function totals(lines: readonly LineModel[]): { readonly quantity: number; readonly value: number; readonly valueWithTax: number } {
   return {
     valueWithTax: Math.round(lines.reduce((sum, line) => sum + (lineValueWithTax(line) ?? 0), 0) * 100) / 100,
-    quantity: Math.round(lines.reduce((sum, line) => sum + (parseDecimal(line.quantity) ?? 0), 0) * 1e6) / 1e6,
+    quantity: Math.round(lines.reduce((sum, line) => sum + (lineQuantity(line) ?? 0), 0) * 1e6) / 1e6,
     value: Math.round(lines.reduce((sum, line) => sum + (lineValue(line) ?? 0), 0) * 100) / 100,
   };
 }
@@ -164,9 +177,10 @@ export function mergeLines(lines: readonly LineModel[], from: number, into: numb
  * @param line The line.
  * @param supplier Whether the movement has a supplier (a price is then asked).
  * @param listId The price list of the supplier the movement uses, empty for none.
+ * @param kind The kind of movement, for the lots and serial numbers of a tracked product.
  */
-export function stockLineBody(line: LineModel, supplier: boolean, listId: string): Record<string, string | number> {
-  const body: Record<string, string | number> = { productId: line.productId, quantity: parseDecimal(line.quantity) ?? 0 };
+export function stockLineBody(line: LineModel, supplier: boolean, listId: string, kind: TrackedKind = 'load'): Record<string, unknown> {
+  const body: Record<string, unknown> = { productId: line.productId, quantity: lineQuantity(line) ?? 0, ...trackedBody(line.tracked, kind) };
   if (!supplier) {
     return body;
   }
@@ -234,7 +248,18 @@ export function dateTimeIssue(text: string): string | undefined {
  * @param option The product chosen: its id and the text to show, `null` to clear it.
  */
 export function pickProduct(lines: readonly LineModel[], index: number, option: { readonly value: string; readonly label: string } | null): LineModel[] {
-  return lines.map((line, at) => (at === index ? { ...line, productId: option?.value ?? '', label: option?.label ?? '' } : line));
+  return lines.map((line, at) => (at === index ? { ...line, productId: option?.value ?? '', label: option?.label ?? '', tracked: NO_TRACKED } : line));
+}
+
+/**
+ * The lines with the lots or serial numbers of one of them replaced.
+ *
+ * @param lines The lines.
+ * @param index The position of the line.
+ * @param tracked What the line carries now.
+ */
+export function withTracked(lines: readonly LineModel[], index: number, tracked: TrackedPart): LineModel[] {
+  return lines.map((line, at) => (at === index ? { ...line, tracked } : line));
 }
 
 /**

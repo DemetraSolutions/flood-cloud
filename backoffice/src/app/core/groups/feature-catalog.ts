@@ -18,6 +18,7 @@ export const FEATURE_NAMES = [
   'delivery',
   'autoDepartments',
   'advancedProducts',
+  'stockTracking',
 ] as const;
 
 /** Name of a feature of the catalog. */

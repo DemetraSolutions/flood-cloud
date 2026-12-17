@@ -1,4 +1,4 @@
-import { encodeBarcode, MAX_BARCODE_LENGTH } from './barcode-encoder';
+import { encodeBarcode, encodeGs1, MAX_BARCODE_LENGTH } from './barcode-encoder';
 
 describe('encodeBarcode', () => {
   it('encodes a valid EAN-13 as EAN-13 with the quiet zones', () => {
@@ -70,5 +70,26 @@ describe('encodeBarcode', () => {
   it('reports the first character that cannot be encoded', () => {
     expect(encodeBarcode('caffè')).toEqual({ ok: false, issue: 'unsupported', character: 'è' });
     expect(encodeBarcode('a€b£')).toEqual({ ok: false, issue: 'unsupported', character: '€' });
+  });
+});
+
+describe('encodeGs1', () => {
+  it('draws the GS1-128 symbol of the elements, with the quiet zones and the readable line', () => {
+    const result = encodeGs1([{ ai: '01', value: '09501101530003' }]);
+    if (!result.ok) {
+      throw new Error('expected a symbol');
+    }
+    expect(result.symbol.symbology).toBe('gs1128');
+    expect(result.symbol.text).toBe('(01)09501101530003');
+    // 12 characters: 11 modules each, 13 for the stop, 10 modules of quiet zone on each side.
+    expect(result.symbol.width).toBe(10 + 11 * 11 + 13 + 10);
+    expect(result.symbol.bars[0].x).toBe(10);
+    const last = result.symbol.bars.at(-1)!;
+    expect(last.x + last.width).toBe(result.symbol.width - 10);
+  });
+
+  it('is an error, never an empty symbol, when the elements break their rules', () => {
+    expect(encodeGs1([])).toEqual({ ok: false, issue: 'gs1' });
+    expect(encodeGs1([{ ai: '01', value: '09501101530004' }])).toEqual({ ok: false, issue: 'gs1' });
   });
 });

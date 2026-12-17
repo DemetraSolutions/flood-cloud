@@ -34,6 +34,13 @@
       [value]="ruleId()" (valueChange)="ruleId.set($event)"
     />
   }
+  @if (trackingFailed()) {
+    <p class="note" role="alert">{{ 'DOCUMENTS.LOTS.TRACKING_FAILED' | t }}</p>
+  }
+  @if (stockLines().length > 0) {
+    <p class="note">{{ 'DOCUMENTS.LOTS.LOAD_MESSAGE' | t }}</p>
+    <fc-line-stock [lines]="stockLines()" [entries]="entries()" (entriesChange)="entries.set($event)" [errors]="lineErrors()" />
+  }
   <button fcDialogActions fc-button variant="secondary" autofocus [disabled]="busy()" (click)="open.set(false)">
     {{ 'DOCUMENTS.ORDER.CANCEL' | t }}
   </button>

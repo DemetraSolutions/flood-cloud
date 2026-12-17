@@ -12,6 +12,7 @@ import {
   ProductFeatures,
   ProductType,
   PRODUCT_LIMITS,
+  ProductTracking,
 } from './product.types';
 
 /** A barcode as the form edits it. */
@@ -98,6 +99,8 @@ export interface CoreModel {
   noDiscount: boolean;
   featured: boolean;
   availability: { pos: boolean; warehouse: boolean; scales: boolean; ecommerce: boolean };
+  /** How the product is tracked in the warehouse (`stockTracking`). */
+  tracking: ProductTracking;
   integrations: { floodOrders: boolean; yellgo: boolean; leggimenu: boolean };
   code: string;
   /** As typed: up to six digits, no leading zeros. */
@@ -234,6 +237,7 @@ export function toModel(item: Product | null, languages: readonly string[], defa
         scales: item?.availability?.scales ?? false,
         ecommerce: item?.availability?.ecommerce ?? false,
       },
+      tracking: item?.tracking ?? 'none',
       integrations: {
         floodOrders: item?.integrations.floodOrders ?? false,
         yellgo: item?.integrations.yellgo ?? false,
@@ -273,7 +277,8 @@ export function toModel(item: Product | null, languages: readonly string[], defa
         affiliatedMenu: item?.dining?.affiliatedMenu ?? false,
         reversePrint: item?.dining?.reversePrint ?? false,
       },
-      barcodes: (item?.barcodes ?? []).map((barcode) => ({
+      // The barcode of a lot belongs to the lot: this tab never shows it nor sends it back.
+      barcodes: (item?.barcodes ?? []).filter((barcode) => barcode.lotId === undefined || barcode.lotId === null).map((barcode) => ({
         value: barcode.value,
         loadQuantity: numberText(barcode.loadQuantity ?? null),
         saleQuantity: numberText(barcode.saleQuantity),
@@ -532,6 +537,9 @@ function payload(model: ProductModel, ctx: BodyContext): Record<string, unknown>
   };
   if (Object.keys(availability).length > 0) {
     body['availability'] = availability;
+  }
+  if (f.stockTracking && f.warehouse) {
+    body['tracking'] = c.tracking;
   }
   if (f.rooms) {
     body['favoriteHandheld'] = c.favoriteHandheld;

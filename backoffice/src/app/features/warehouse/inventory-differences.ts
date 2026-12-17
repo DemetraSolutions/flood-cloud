@@ -10,6 +10,7 @@ import { ErrorState } from '../../shared/ui/error-state/error-state';
 import { DASH, formatAmount, formatQuantity, textOrDash } from '../documents/documents-format';
 import { apiErrorOf } from '../profile/sessions';
 import { InventoryApi } from './inventory-api';
+import { InventoryTracked } from './inventory-tracked';
 import { InventoryDifference, productName } from './inventory.types';
 
 /** Differences on a page of the summary. */
@@ -23,7 +24,7 @@ export const DIFFERENCE_PAGE_SIZES = [50, 100, 200] as const;
  */
 @Component({
   selector: 'fc-inventory-differences',
-  imports: [CellTemplate, CursorPaginator, DataTable, ErrorState, TPipe],
+  imports: [CellTemplate, CursorPaginator, DataTable, ErrorState, InventoryTracked, TPipe],
   templateUrl: './inventory-differences.html',
   styleUrl: './inventory-differences.css',
 })

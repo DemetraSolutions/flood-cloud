@@ -135,7 +135,7 @@ describe('SalePage: tabs', () => {
     await answer(
       detail({
         refunds: [
-          { report: 1, number: 2, date: '2026-11-21T09:00:00.000Z', amount: 4, canceled: false },
+          { report: 1, number: 2, date: '2026-11-21T09:00:00.000Z', amount: 4, canceled: false, products: [] },
         ],
       }),
     );
@@ -152,7 +152,7 @@ describe('SalePage: tabs', () => {
     await answer(
       detail({
         refunds: [
-          { report: 1, number: 2, date: '2026-11-21T09:00:00.000Z', amount: 4, canceled: false },
+          { report: 1, number: 2, date: '2026-11-21T09:00:00.000Z', amount: 4, canceled: false, products: [] },
         ],
       }),
     );
@@ -307,8 +307,8 @@ describe('SalePage', () => {
         unpaid: 5,
         invoiced: true,
         refunds: [
-          { report: 1, number: 2, date: '2026-11-21T09:00:00.000Z', amount: 4, canceled: true },
-          { report: null, number: null, date: null, amount: 0, canceled: false },
+          { report: 1, number: 2, date: '2026-11-21T09:00:00.000Z', amount: 4, canceled: true, products: [] },
+          { report: null, number: null, date: null, amount: 0, canceled: false, products: [] },
         ],
         totals: {
           total: 30,
@@ -341,6 +341,30 @@ describe('SalePage', () => {
     expect(refunds[1].slice(0, 2)).toEqual(['SALES.NO_NUMBER', '']);
     expect(refunds[1][3]).toBe('');
     expect(refunds[1][2]).toMatch(/^0,00\s*€$/);
+  });
+
+  it('shows the lot and the serial numbers of the lines, and the ones returned by the refunds', async () => {
+    const { answer, root } = await render();
+    await answer(
+      detail({
+        products: [
+          aSaleProduct({ lot: { id: 'l1', code: 'L1', expiry: null }, serials: ['S1', 'S2'] }),
+          aSaleProduct({ index: 1, productId: null }),
+        ],
+        refunds: [{ report: 1, number: 2, date: null, amount: 4, canceled: false, products: [{ index: 0, productId: 'p1', quantity: 1, serials: ['S2'] }] }],
+      }),
+    );
+    expect(root.querySelector('#sale-panel-products')?.textContent).toContain('SALES.PRODUCT.TRACKING');
+    expect(root.querySelector('#sale-panel-products')?.textContent).toContain('S1, S2');
+    expect(root.querySelector('#sale-panel-refunds')?.textContent).toContain('SALES.REFUND.SERIALS');
+    expect(root.querySelector('#sale-panel-refunds tbody')?.textContent).toContain('S2');
+  });
+
+  it('shows no column of lots and serial numbers when no line or refund has any', async () => {
+    const { answer, root } = await render();
+    await answer(detail({ refunds: [{ report: 1, number: 2, date: null, amount: 4, canceled: false, products: [] }] }));
+    expect(root.textContent).not.toContain('SALES.PRODUCT.TRACKING');
+    expect(root.textContent).not.toContain('SALES.REFUND.SERIALS');
   });
 
   it('shows a surcharge without a percentage, in the currency of the group, and notes the lines that are not shown', async () => {

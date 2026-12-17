@@ -5,11 +5,15 @@ import { TPipe } from '../../../core/i18n/t-pipe';
 import { fieldErrorMessage } from '../../../shared/forms/form-errors';
 import { Checkbox } from '../../../shared/ui/checkbox/checkbox';
 import { Select, SelectOption } from '../../../shared/ui/select/select';
+import { SerialList } from '../../../shared/ui/serial-list/serial-list';
 import { TextField } from '../../../shared/ui/text-field/text-field';
 import { formatQuantity, textOrDash } from '../documents-format';
 import { DocumentLine } from '../documents.types';
 import { CreditRow, EditorModel } from './editor-model';
 import { PreviewCredit } from './editor.types';
+
+/** Most serial numbers of an invoice line the hint of a row lists. */
+const SERIALS_PREVIEW = 8;
 
 /**
  * What a credit note takes back from its invoice: all of it (a total note, equal to the invoice to
@@ -19,7 +23,7 @@ import { PreviewCredit } from './editor.types';
  */
 @Component({
   selector: 'fc-editor-credit',
-  imports: [Checkbox, FormField, Select, TextField, TPipe],
+  imports: [Checkbox, FormField, Select, SerialList, TextField, TPipe],
   templateUrl: './editor-credit.html',
   styleUrl: './editor-credit.css',
 })
@@ -53,6 +57,23 @@ export class EditorCredit {
 
   protected sold(row: CreditRow): string {
     return formatQuantity(this.i18n, this.invoiceLines().find((candidate) => candidate.index === row.index)?.quantity ?? null);
+  }
+
+  /** The serial numbers still on the invoice line of a row (what the credit notes already made left), `[]` for a line without serial numbers. */
+  protected serialsOf(row: CreditRow): readonly string[] {
+    return this.invoiceLines().find((candidate) => candidate.index === row.index)?.serials ?? [];
+  }
+
+  /** The first serial numbers of the invoice line of a row, with how many there are. */
+  protected serialsPreview(row: CreditRow): string {
+    const serials = this.serialsOf(row);
+    return serials.length > SERIALS_PREVIEW ? this.i18n.t('DOCUMENTS.LOTS.CELL_SERIALS_MORE', { serials: serials.slice(0, SERIALS_PREVIEW).join(', '), more: serials.length - SERIALS_PREVIEW }) : serials.join(', ');
+  }
+
+  /** The serial numbers the list holds go to the field of the row, which counts as touched. */
+  protected setSerials(field: FieldTree<string[]>, serials: readonly string[]): void {
+    field().value.set([...serials]);
+    field().markAsTouched();
   }
 
   /** What the credit notes already made took back of the line, `null` before the preview. */

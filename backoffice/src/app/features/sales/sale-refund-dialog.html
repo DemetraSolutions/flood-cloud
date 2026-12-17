@@ -43,6 +43,16 @@
                 [error]="error('quantity.' + line.product.index)"
                 (valueChange)="setQuantity(line.product.index, $event)"
               />
+              @if (line.serials.length > 0) {
+                <p class="note">{{ serialsLeft(line.serials) }}</p>
+                <fc-serial-list
+                  class="line-serials"
+                  [label]="'SALES.ACTION.SERIALS' | t"
+                  [error]="serialsError(line.product.index)"
+                  [serials]="form().serials[line.product.index] ?? []"
+                  (serialsChange)="setSerials(line.product.index, $event)"
+                />
+              }
             </li>
           }
         </ul>

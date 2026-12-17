@@ -13,6 +13,9 @@ import { createDebouncer, SEARCH_DEBOUNCE_MS } from '../../shared/util/debouncer
 import { DASH, formatQuantity, textOrDash } from '../documents/documents-format';
 import { apiErrorOf } from '../profile/sessions';
 import { InventoryApi } from './inventory-api';
+import { InventoryTracked } from './inventory-tracked';
+import { InventoryTrackedCount } from './inventory-tracked-count';
+import { Button } from '../../shared/ui/button/button';
 import { CountSaver } from './inventory-counts';
 import { COUNT_FILTERS, CountFilter, InventoryLine, parseCount, productName } from './inventory.types';
 
@@ -28,7 +31,7 @@ export const LINES_PAGE_SIZES = [25, 50, 100, 200] as const;
  */
 @Component({
   selector: 'fc-inventory-lines',
-  imports: [CellTemplate, CursorPaginator, DataTable, ErrorState, Select, TextField, TPipe],
+  imports: [Button, CellTemplate, CursorPaginator, DataTable, ErrorState, InventoryTracked, InventoryTrackedCount, Select, TextField, TPipe],
   templateUrl: './inventory-lines.html',
   styleUrl: './inventory-lines.css',
 })
@@ -53,6 +56,9 @@ export class InventoryLines {
   /** Saves the counts typed. */
   readonly saver = input.required<CountSaver>();
 
+  /** The product being counted by lot or serial number in the dialog, `null` for none. */
+  protected readonly trackedLine = signal<InventoryLine | null>(null);
+  protected readonly trackedOpen = signal(false);
   protected readonly filter = signal<CountFilter>('all');
   protected readonly searchText = signal('');
   private readonly query = signal('');
@@ -140,6 +146,20 @@ export class InventoryLines {
     if (count !== undefined) {
       this.saver().set(row.productId, count);
     }
+  }
+
+  protected openTracked(row: InventoryLine): void {
+    this.trackedLine.set(row);
+    this.trackedOpen.set(true);
+  }
+
+  /** The label of the button that counts a tracked product: by lot, or the serial numbers. */
+  protected trackedLabel(row: InventoryLine): string {
+    return this.i18n.t(row.tracked?.tracking === 'serial' ? 'WAREHOUSE.LOTS.INVENTORY.COUNT_SERIALS' : 'WAREHOUSE.LOTS.INVENTORY.COUNT_LOTS');
+  }
+
+  protected trackedAria(row: InventoryLine): string {
+    return this.i18n.t('WAREHOUSE.LOTS.INVENTORY.COUNT_NAMED', { label: this.trackedLabel(row), name: this.nameOf(row) });
   }
 
   /** Enter goes to the field of the next line, and saves when there is none. */

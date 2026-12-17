@@ -4,6 +4,7 @@ import { firstValueFrom } from 'rxjs';
 import { ApiData, ApiPage } from '../../../core/api/api.types';
 import { DocumentsApi } from '../documents-api';
 import { DocumentDetail } from '../documents.types';
+import { isLotTracked, isTracking, LotRef, ProductTracking } from '../lot-serials';
 import { ProductHit } from './editor.types';
 
 /** Most products the search of the lines shows. */
@@ -70,5 +71,22 @@ export class DocumentEditorApi {
     const response = await firstValueFrom(this.http.get<ApiData<{ conversionRatio?: number | null }>>(`/v1/groups/${encodeURIComponent(groupId)}/products/${encodeURIComponent(productId)}`));
     const ratio = response.data.conversionRatio;
     return typeof ratio === 'number' && ratio > 0 ? ratio : null;
+  }
+
+  /**
+   * How a product is tracked (`tracking` of its detail, `GET …/products/{id}`) and, for a product with lots,
+   * its lots (`GET …/products/{id}/lots`, `products:read`, group with stock tracking).
+   *
+   * @returns `none` and no lots for a product without tracking (or a detail that does not say).
+   */
+  async tracking(groupId: string, productId: string): Promise<ProductTracking> {
+    const base = `/v1/groups/${encodeURIComponent(groupId)}/products/${encodeURIComponent(productId)}`;
+    const detail = await firstValueFrom(this.http.get<ApiData<{ tracking?: unknown }>>(base));
+    const tracking = isTracking(detail.data.tracking) ? detail.data.tracking : 'none';
+    if (!isLotTracked(tracking)) {
+      return { tracking, lots: [] };
+    }
+    const lots = await firstValueFrom(this.http.get<ApiData<readonly LotRef[]>>(`${base}/lots`));
+    return { tracking, lots: lots.data.map((lot) => ({ id: lot.id, code: lot.code, expiry: lot.expiry })) };
   }
 }

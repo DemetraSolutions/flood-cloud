@@ -14,10 +14,11 @@ import { TextField } from '../../shared/ui/text-field/text-field';
 import { Textarea } from '../../shared/ui/textarea/textarea';
 import { ToastService } from '../../shared/ui/toast/toast.service';
 import { parseDecimal } from '../documents/editor/editor-model';
-import { dateTimeIssue, dateTimeLocal, emptyLine, instantOf, LineModel, linesTouched, pickProduct, quantityIssue, withoutLine } from './movement-model';
-import { LinePick, MovementLines } from './movement-lines';
+import { dateTimeIssue, dateTimeLocal, emptyLine, instantOf, LineModel, linesTouched, pickProduct, quantityIssue, withoutLine, withTracked } from './movement-model';
+import { LinePick, LineTrackedChange, MovementLines } from './movement-lines';
 import { SubmitRun } from './movement-submit';
 import { StorageSelect } from './storage-select';
+import { isDerived, trackedBody, trackedIssue } from './tracking.types';
 import { WarehouseApi } from './warehouse-api';
 import { SetupPlace, warehouseRoute } from './warehouse.types';
 
@@ -83,7 +84,8 @@ export class AdjustForm {
     validate(path.storageId, ({ value }) => required(value()));
     applyEach(path.lines, (line) => {
       validate(line.productId, ({ value, valueOf }) => (value() === '' ? { kind: 'required' } : valueOf(path.lines).filter((other) => other.productId === value()).length > 1 ? { kind: 'duplicate' } : undefined));
-      validate(line.quantity, ({ value }) => number(quantityIssue(value(), true)));
+      validate(line.quantity, ({ value, valueOf }) => (isDerived(valueOf(line.tracked)) ? undefined : number(quantityIssue(value(), true))));
+      validate(line.tracked, ({ value }) => number(trackedIssue(value(), 'adjust') === undefined ? undefined : 'incorrect'));
     });
   });
 
@@ -107,6 +109,10 @@ export class AdjustForm {
     this.model.update((model) => ({ ...model, lines: withoutLine(model.lines, index) }));
   }
 
+  protected onTracked(change: LineTrackedChange): void {
+    this.model.update((model) => ({ ...model, lines: withTracked(model.lines, change.index, change.value) }));
+  }
+
   protected onPick(pick: LinePick): void {
     this.model.update((model) => ({ ...model, lines: pickProduct(model.lines, pick.index, pick.option) }));
   }
@@ -124,7 +130,12 @@ export class AdjustForm {
           placeId: model.placeId,
           storageId: model.storageId,
           ...(model.note.trim() === '' ? {} : { note: model.note.trim() }),
-          lines: model.lines.map((line) => ({ productId: line.productId, countedQuantity: Number(parseDecimal(line.quantity)) })),
+          lines: model.lines.map((line) => ({
+            productId: line.productId,
+            // A product counted by lot or serial number is counted by those: the server adds the counts up.
+            ...(isDerived(line.tracked) ? {} : { countedQuantity: Number(parseDecimal(line.quantity)) }),
+            ...trackedBody(line.tracked, 'adjust'),
+          })),
         };
         try {
           const result = await this.api.createOperation(this.groupId(), 'adjustments', body, this.run.keyFor(body));

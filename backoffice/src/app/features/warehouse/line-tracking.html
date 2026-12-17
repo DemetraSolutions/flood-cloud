@@ -1,0 +1,90 @@
+@if (failed()) {
+  <div class="failed">
+    <p class="problem" role="alert">{{ 'WAREHOUSE.LOTS.LINE.LOAD_ERROR' | t }}</p>
+    <button fc-button variant="secondary" type="button" (click)="retry()">{{ 'COMMON.RETRY' | t }}</button>
+  </div>
+} @else if (loading() && value().tracking === 'none') {
+  <p class="note" role="status">{{ 'WAREHOUSE.LOTS.LINE.LOADING' | t }}</p>
+} @else if (value().tracking !== 'none') {
+  <fieldset class="tracked">
+    <legend>{{ legend() }}</legend>
+    @if (lotTracked()) {
+      <fc-select [label]="'WAREHOUSE.LOTS.LINE.MODE' | t" [options]="modeOptions()" [value]="value().mode" [error]="problem()" (valueChange)="onMode($event)" />
+      @if (value().mode === 'existing') {
+        @for (row of value().lots; track $index; let i = $index) {
+          <div class="row">
+            <fc-select
+              [label]="'WAREHOUSE.LOTS.LINE.LOT' | t"
+              [placeholder]="'WAREHOUSE.LOTS.LINE.LOT_PLACEHOLDER' | t"
+              [options]="lotOptions()"
+              [value]="row.lotId"
+              (valueChange)="setLot(i, $event)"
+            />
+            <fc-text-field [label]="quantityLabel()" inputmode="decimal" autocomplete="off" [value]="row.quantity" (valueChange)="setLotQuantity(i, $event)" />
+            <button fc-button variant="ghost" type="button" [attr.aria-label]="'WAREHOUSE.LOTS.LINE.REMOVE_LOT_NAMED' | t: { position: i + 1 }" (click)="removeLot(i)">
+              {{ 'WAREHOUSE.LOTS.LINE.REMOVE' | t }}
+            </button>
+          </div>
+        }
+        @if (counting()) {
+          @for (row of value().newLots; track $index; let i = $index) {
+            <div class="row">
+              <fc-text-field [label]="'WAREHOUSE.LOTS.LINE.NEW_CODE' | t" autocomplete="off" [value]="row.code" (valueChange)="setNewLot(i, { code: $event })" />
+              <fc-text-field
+                type="date"
+                [label]="'WAREHOUSE.LOTS.LINE.NEW_EXPIRY' | t"
+                [required]="value().tracking === 'lotExpiry'"
+                [value]="row.expiry"
+                (valueChange)="setNewLot(i, { expiry: $event })"
+              />
+              <fc-text-field [label]="quantityLabel()" inputmode="decimal" autocomplete="off" [value]="row.quantity" (valueChange)="setNewLot(i, { quantity: $event })" />
+              <button fc-button variant="ghost" type="button" [attr.aria-label]="'WAREHOUSE.LOTS.LINE.REMOVE_LOT_NAMED' | t: { position: value().lots.length + i + 1 }" (click)="removeNewLot(i)">
+                {{ 'WAREHOUSE.LOTS.LINE.REMOVE' | t }}
+              </button>
+            </div>
+          }
+        }
+        <div class="actions">
+          <button fc-button variant="secondary" type="button" [disabled]="!canAddLot()" (click)="addLot()">{{ 'WAREHOUSE.LOTS.LINE.ADD_LOT' | t }}</button>
+          @if (counting()) {
+            <button fc-button variant="secondary" type="button" [disabled]="!canAddLot()" (click)="addNewLot()">{{ 'WAREHOUSE.LOTS.LINE.ADD_NEW_LOT' | t }}</button>
+          }
+        </div>
+        @if (counting()) {
+          <fc-text-field
+            [label]="'WAREHOUSE.LOTS.LINE.UNASSIGNED' | t"
+            [hint]="'WAREHOUSE.LOTS.LINE.UNASSIGNED_HINT' | t"
+            inputmode="decimal"
+            autocomplete="off"
+            [value]="value().unassigned"
+            (valueChange)="setUnassigned($event)"
+          />
+          <p class="warning">
+            <fc-icon name="alert" />
+            <span>{{ 'WAREHOUSE.LOTS.LINE.COUNT_HINT' | t }}</span>
+          </p>
+        }
+      } @else if (value().mode === 'new') {
+        @for (row of value().newLots; track $index; let i = $index) {
+          <div class="row">
+            <fc-text-field [label]="'WAREHOUSE.LOTS.LINE.NEW_CODE' | t" autocomplete="off" [value]="row.code" (valueChange)="setNewLot(i, { code: $event })" />
+            <fc-text-field
+              type="date"
+              [label]="'WAREHOUSE.LOTS.LINE.NEW_EXPIRY' | t"
+              [required]="value().tracking === 'lotExpiry'"
+              [value]="row.expiry"
+              (valueChange)="setNewLot(i, { expiry: $event })"
+            />
+          </div>
+        }
+      } @else {
+        <p class="note">{{ (counting() ? 'WAREHOUSE.LOTS.LINE.AUTO_COUNT_HINT' : 'WAREHOUSE.LOTS.LINE.AUTO_HINT') | t }}</p>
+      }
+    } @else {
+      @if (counting()) {
+        <p class="note">{{ 'WAREHOUSE.LOTS.LINE.SERIALS_COUNT_HINT' | t }}</p>
+      }
+      <fc-serial-list [label]="'WAREHOUSE.LOTS.LINE.SERIALS' | t" [error]="problem()" [serials]="value().serials" (serialsChange)="setSerials($event)" />
+    }
+  </fieldset>
+}

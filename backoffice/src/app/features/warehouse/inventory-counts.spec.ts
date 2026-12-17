@@ -83,6 +83,20 @@ describe('CountSaver', () => {
     expect(saver.error()).toBeNull();
   });
 
+  it('saves the counts by lot and by serial number whole, and puts them back whole after a failure', async () => {
+    const save = vi.fn().mockRejectedValueOnce('boom').mockResolvedValue({});
+    const { saver } = make(save);
+    const lots: CountEntry = { productId: 'p1', lots: [{ lotId: 'l1', countedQuantity: 2 }, { newLot: { code: 'N', expiry: '2027-01-01' }, countedQuantity: 1 }], unassigned: 3 };
+    const serials: CountEntry = { productId: 'p2', countedQuantity: 2, serials: ['a', 'b'] };
+    saver.setEntry(lots);
+    saver.setEntry(serials);
+    expect(saver.pending()).toBe(2);
+    expect(await saver.flush()).toBe(false);
+    expect(saver.pending()).toBe(2);
+    expect(await saver.flush()).toBe(true);
+    expect(save).toHaveBeenLastCalledWith([lots, serials]);
+  });
+
   it('does not put back a count the user changed while the save ran', async () => {
     let fail: (reason: string) => void = () => undefined;
     const save = vi.fn().mockImplementationOnce(() => new Promise((_resolve, reject) => (fail = reject)));

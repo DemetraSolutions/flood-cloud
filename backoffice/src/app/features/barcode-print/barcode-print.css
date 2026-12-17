@@ -9,6 +9,18 @@
   margin-block-end: var(--space-5);
 }
 
+.problem {
+  display: grid;
+  max-inline-size: 40rem;
+  gap: var(--space-3);
+  margin-block-end: var(--space-5);
+  border-inline-start: 4px solid var(--color-danger-strong);
+}
+
+.problem p {
+  margin: 0;
+}
+
 .format,
 .note {
   margin: 0;

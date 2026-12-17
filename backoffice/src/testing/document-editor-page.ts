@@ -58,6 +58,8 @@ export interface EditorOptions {
   profile?: Partial<Profile>;
   /** The group has the warehouse module. */
   warehouse?: boolean;
+  /** The group tracks the stock by lot and serial number. */
+  stockTracking?: boolean;
   places?: ReferenceItem[];
   companies?: ReferenceItem[];
   /** The base URL of the API is not configured. */
@@ -106,7 +108,7 @@ export async function renderEditor(options: EditorOptions = {}) {
   ];
   mockReferencePages(((_group, kind) => Promise.resolve({ data: kind === 'places' ? places : companies, page: { limit: 100, next: null } })) as ReferenceStore['page']);
   const lookup = vi.spyOn(TestBed.inject(ReferenceApi), 'lookup').mockResolvedValue({ data: [{ id: CONTACT, name: 'Mario Rossi' }], page: { limit: 25, next: null } });
-  signIn({ role: 'SA', groupId: GROUP, permissions: options.permissions ?? EDITOR_PERMISSIONS, groupFeatures: fakeFeatureFlags(false, { warehouse: options.warehouse === true }), ...options.profile });
+  signIn({ role: 'SA', groupId: GROUP, permissions: options.permissions ?? EDITOR_PERMISSIONS, groupFeatures: fakeFeatureFlags(false, { warehouse: options.warehouse === true, stockTracking: options.stockTracking === true }), ...options.profile });
   const harness = await RouterTestingHarness.create();
   const slug = options.slug ?? 'invoices';
   const url = `/groups/${GROUP}/documents/${slug}/${options.path ?? 'new'}${options.query === undefined ? '' : `?${options.query}`}`;

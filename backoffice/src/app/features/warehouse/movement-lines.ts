@@ -1,13 +1,17 @@
-import { Component, computed, inject, input, output, viewChildren } from '@angular/core';
+import { booleanAttribute, Component, computed, inject, input, output, viewChildren } from '@angular/core';
 import { FieldTree, FormField, ReadonlyFieldTree } from '@angular/forms/signals';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { TPipe } from '../../core/i18n/t-pipe';
-import { fieldErrorMessage } from '../../shared/forms/form-errors';
+import { GroupFeatures } from '../../core/groups/group-features';
+import { SessionService } from '../../core/session/session.service';
+import { fieldErrorMessage, SERVER_ERROR_KIND } from '../../shared/forms/form-errors';
 import { Button } from '../../shared/ui/button/button';
 import { SearchCombobox, SearchOption } from '../../shared/ui/search-combobox/search-combobox';
 import { TextField } from '../../shared/ui/text-field/text-field';
 import { formatAmount, formatQuantity } from '../documents/documents-format';
+import { LineTracking } from './line-tracking';
 import { ProductInfo } from './product-info';
+import { derivedQuantity, isDerived, TrackedKind, TrackedPart } from './tracking.types';
 import { discountedPrice, firstDuplicate, LineModel, lineValue, MAX_LINES, totals } from './movement-model';
 
 /** A choice of the search of the products for a line. */
@@ -24,6 +28,13 @@ export interface LineMerge {
   readonly into: number;
 }
 
+/** New content of the lots or serial numbers of a line. */
+export interface LineTrackedChange {
+  /** The position of the line. */
+  readonly index: number;
+  readonly value: TrackedPart;
+}
+
 /**
  * The lines of a movement in a form: each is a product of the warehouse (found by name, code or barcode) and a quantity;
  * with a supplier also the price, the tax rate, the three discounts (the price after them is shown, the server calculates
@@ -32,12 +43,14 @@ export interface LineMerge {
  */
 @Component({
   selector: 'fc-movement-lines',
-  imports: [Button, FormField, ProductInfo, SearchCombobox, TextField, TPipe],
+  imports: [Button, FormField, LineTracking, ProductInfo, SearchCombobox, TextField, TPipe],
   templateUrl: './movement-lines.html',
   styleUrl: './movement-lines.css',
 })
 export class MovementLines {
   private readonly i18n = inject(I18nService);
+  private readonly features = inject(GroupFeatures);
+  private readonly session = inject(SessionService);
 
   /** The lines of the Signal Form. */
   readonly fields = input.required<FieldTree<LineModel[]>>();
@@ -61,14 +74,22 @@ export class MovementLines {
   readonly placeId = input('');
   /** The storage of the movement (for the stock shown in the information box). */
   readonly storageId = input('');
+  /** The kind of movement: it decides what the lots of a tracked product mean. */
+  readonly kind = input<TrackedKind>('load');
+  /** Whether the box with the stock and the costs of the product is shown (it needs the group). */
+  readonly showInfo = input(true, { transform: booleanAttribute });
 
   readonly add = output<void>();
   readonly remove = output<number>();
   readonly pick = output<LinePick>();
   readonly merge = output<LineMerge>();
+  /** The lots or serial numbers of a line changed. */
+  readonly tracked = output<LineTrackedChange>();
 
   private readonly quantityFields = viewChildren<TextField>('quantityField');
 
+  /** Lots and serial numbers are asked only in a group with stock tracking, to who reads the products (the lots come from them). */
+  protected readonly trackingOn = computed(() => this.features.enabled('stockTracking') && this.session.can('products:read'));
   protected readonly canAdd = computed(() => this.values().length < MAX_LINES);
   protected readonly canRemove = computed(() => this.values().length > 1);
   protected readonly duplicate = computed(() => firstDuplicate(this.values()));
@@ -87,8 +108,16 @@ export class MovementLines {
     this.remove.emit(index);
   }
 
+  /** Focuses the quantity of a line; a line whose quantity comes from its lots has none, then the first one that has it. */
   private focusQuantity(index: number): void {
-    this.quantityFields()[index]?.focus();
+    const rank = this.values().slice(0, index).filter((line) => this.typed(line)).length;
+    const field = this.typed(this.values()[index]) ? this.quantityFields()[rank] : this.quantityFields()[0];
+    field?.focus();
+  }
+
+  /** The quantity a line gets from its lots or serial numbers, as text. */
+  protected derivedText(line: LineModel): string {
+    return formatQuantity(this.i18n, derivedQuantity(line.tracked));
   }
 
   protected error(field: ReadonlyFieldTree<unknown>): string | null {
@@ -109,6 +138,30 @@ export class MovementLines {
   protected duplicateText(): string {
     const found = this.duplicate();
     return found === null ? '' : this.i18n.t(this.counting() ? 'WAREHOUSE.LINES.DUPLICATE_COUNT' : 'WAREHOUSE.LINES.DUPLICATE', { position: found.index + 1, existing: found.existing + 1 });
+  }
+
+  /** Two lines of a tracked product are not added up: each carries its own lots or serial numbers. */
+  protected readonly canMerge = computed(() => {
+    const found = this.duplicate();
+    return found !== null && !this.trackedAt(found.index) && !this.trackedAt(found.existing);
+  });
+
+  /** Whether the quantity of a line is typed (it is not when it comes from the lots or serial numbers). */
+  protected typed(line: LineModel): boolean {
+    return !isDerived(line.tracked);
+  }
+
+  /** The server's refusal for the lots or serial numbers of a line, `null` for none. */
+  protected serverIssue(field: ReadonlyFieldTree<unknown>): string | null {
+    return field().errors().find((error) => error.kind === SERVER_ERROR_KIND)?.message ?? null;
+  }
+
+  protected showIssue(field: ReadonlyFieldTree<unknown>): boolean {
+    return field().touched();
+  }
+
+  private trackedAt(index: number): boolean {
+    return this.values()[index].tracked.tracking !== 'none';
   }
 
   protected mergeDuplicate(): void {

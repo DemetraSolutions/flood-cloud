@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { emulateNativeDialog } from '../../../testing/dialog';
 import { signIn } from '../../../testing/session';
 import { fakeApiError } from '../../../testing/warehouse';
 import { fakeLine } from '../../../testing/warehouse-inventory';
@@ -28,6 +29,7 @@ interface Options {
 
 async function render(options: Options = {}) {
   TestBed.configureTestingModule({});
+  emulateNativeDialog();
   vi.spyOn(TestBed.inject(I18nService), 't').mockImplementation((key, params) => (params === undefined ? key : `${key} ${JSON.stringify(params)}`));
   signIn({ role: 'SA', groupId: GROUP, permissions: ['warehouse:read', 'warehouse:write'] });
   const lines = vi.spyOn(TestBed.inject(InventoryApi), 'lines').mockImplementation(() =>
@@ -254,6 +256,56 @@ describe('InventoryLines', () => {
       size.dispatchEvent(new Event('change'));
       await view();
       expect(lines).toHaveBeenLastCalledWith(GROUP, ID, { limit: 100 });
+    });
+  });
+  describe('the products with lots or serial numbers', () => {
+    const lotLine = fakeLine({ productId: 'pl', code: 'PL', name: { it: 'Latte' }, countedQuantity: 3, tracked: { tracking: 'lot', lots: [{ lotId: 'l1', code: 'A1', expiry: null, expected: 5, counted: 3, difference: -2 }] } });
+    const serialLine = fakeLine({ productId: 'ps', code: 'PS', name: { it: 'Telefono' }, countedQuantity: null, tracked: { tracking: 'serial', serials: { expectedCount: 2, counted: null } } });
+
+    it('counts them in a dialog and not in a field, with what the count says under the name', async () => {
+      const { root, fields, button } = await render({ rows: [L1, lotLine, serialLine] });
+      expect(fields()).toHaveLength(1);
+      expect(root.querySelectorAll('fc-inventory-tracked')).toHaveLength(2);
+      expect(root.textContent).toContain('WAREHOUSE.LOTS.INVENTORY.ROW');
+      expect(button('WAREHOUSE.LOTS.INVENTORY.COUNT_LOTS')).toBeDefined();
+      expect(button('WAREHOUSE.LOTS.INVENTORY.COUNT_SERIALS')).toBeDefined();
+      const rows = [...root.querySelectorAll('tbody tr')];
+      expect(rows[1].querySelector('.tracked-count')?.textContent).toBe('3');
+      expect(rows[2].querySelector('.tracked-count')?.textContent).toBe('—');
+      expect(root.querySelector('button[aria-label*="Latte"]')?.getAttribute('aria-label')).toBe('WAREHOUSE.LOTS.INVENTORY.COUNT_NAMED {"label":"WAREHOUSE.LOTS.INVENTORY.COUNT_LOTS","name":"Latte"}');
+    });
+
+    it('opens the dialog of the product and saves its count', async () => {
+      const { root, button, view, save, saver } = await render({ rows: [lotLine] });
+      expect(root.querySelector('fc-inventory-tracked-count')).toBeNull();
+      button('WAREHOUSE.LOTS.INVENTORY.COUNT_LOTS').click();
+      await view();
+      expect(root.querySelector('fc-inventory-tracked-count')).not.toBeNull();
+      expect(root.querySelector('dialog')?.hasAttribute('open')).toBe(true);
+      expect(root.querySelector('dialog h2')?.textContent).toContain('Latte');
+      const dialogSave = [...root.querySelectorAll<HTMLButtonElement>('dialog button')].find((b) => b.textContent?.trim() === 'WAREHOUSE.LOTS.INVENTORY.SAVE')!;
+      dialogSave.click();
+      await view();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(save).toHaveBeenCalledWith([{ productId: 'pl', lots: [{ lotId: 'l1', countedQuantity: 3 }], unassigned: 0 }]);
+      expect(saver.pending()).toBe(0);
+      expect(root.querySelector('dialog')?.hasAttribute('open')).toBe(false);
+    });
+
+    it('shows the count as text, with no button, where the user cannot write', async () => {
+      const { root, fields } = await render({ rows: [lotLine], editable: false });
+      expect(fields()).toHaveLength(0);
+      expect(root.querySelector('.tracked-count')).toBeNull();
+      expect(root.querySelector('tbody')?.textContent).toContain('3');
+      expect(root.textContent).not.toContain('WAREHOUSE.LOTS.INVENTORY.COUNT_LOTS');
+      expect(root.querySelector('fc-inventory-tracked')).not.toBeNull();
+    });
+  });
+
+  describe('a session confirmed with a difference', () => {
+    it('shows no difference for a product that was counted when the server froze none', async () => {
+      const { root } = await render({ confirmed: true, editable: false, rows: [fakeLine({ countedQuantity: 3, currentStock: 4, difference: undefined })] });
+      expect([...root.querySelectorAll('tbody tr td')].map((c) => c.textContent?.trim())).toContain('—');
     });
   });
 });

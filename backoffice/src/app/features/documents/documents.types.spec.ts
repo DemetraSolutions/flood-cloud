@@ -33,6 +33,8 @@ function line(overrides: Partial<DocumentLine> = {}): DocumentLine {
     discount: 0,
     netTotal: 10,
     grossTotal: 12.2,
+    lot: null,
+    serials: [],
     free: false,
     generic: false,
     taxId: null,

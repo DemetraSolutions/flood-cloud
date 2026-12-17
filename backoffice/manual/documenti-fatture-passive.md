@@ -34,6 +34,8 @@ Scegli il **punto vendita** a cui assegnare la fattura (tra quelli dell'azienda 
 
 Se il gruppo ha il modulo **Magazzino**, puoi spuntare **Carica la merce nel magazzino**: scegli il **magazzino** (serve il permesso di leggere i punti vendita) e, se vuoi, una **regola di magazzino** diversa da quella di carico del gruppo. Le quantità sono quelle delle righe con un prodotto abbinato. Se la fattura è una **nota di credito** (TD04) la merce viene invece **scaricata**.
 
+Se il gruppo ha anche la **tracciabilità**, sotto la scelta del magazzino compare **Lotti e matricole**: per ogni riga abbinata a un prodotto tracciato scegli il **lotto** (esistente, con la quantità, oppure **Nuovo lotto** con codice e, se serve, scadenza) o scrivi le **matricole** (tante quante la quantità). Se la fattura è una nota di credito, il lotto può restare **Automatico**. Finché le righe non sono complete la registrazione non parte; se il server rifiuta un lotto o una matricola l'errore compare sulla riga e nulla viene registrato.
+
 ### Abbinare i prodotti alle righe
 
 Per ogni riga il cloud propone il prodotto, cercandolo per **codice del fornitore** o per **codice a barre**; un'etichetta dice da dove viene la proposta. Per ogni riga puoi:
@@ -59,7 +61,7 @@ Dal dettaglio vedi il fornitore, le righe, i totali e, in una sezione dedicata, 
 ## Cambiare gli abbinamenti
 <!-- entries: documents-write -->
 
-Dal dettaglio, **Modifica abbinamenti** apre le scelte della fattura. Il file non cambia: cambi solo i prodotti delle righe e, se c'è il modulo Magazzino, il carico della merce. **Le righe che non indichi tornano libere**. Il magazzino si riallinea per differenza.
+Dal dettaglio, **Modifica abbinamenti** apre le scelte della fattura. Il file non cambia: cambi solo i prodotti delle righe e, se c'è il modulo Magazzino, il carico della merce. **Le righe che non indichi tornano libere**. Il magazzino si riallinea per differenza. Con la tracciabilità, lotti e matricole della merce da caricare si indicano come nella registrazione.
 
 Se mentre lavori la fattura è stata cambiata da un'altra persona, la pagina rilegge la versione nuova e ti lascia riprovare.
 

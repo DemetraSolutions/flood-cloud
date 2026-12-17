@@ -6,7 +6,7 @@ import { TPipe } from '../../core/i18n/t-pipe';
 import { ReferenceApi } from '../../core/reference/reference-api';
 import { ServerClock } from '../../core/session/server-clock';
 import { SessionService } from '../../core/session/session.service';
-import { fieldErrorMessage, focusFirstError } from '../../shared/forms/form-errors';
+import { fieldErrorMessage, focusFirstError, SERVER_ERROR_KIND } from '../../shared/forms/form-errors';
 import { ActionBar } from '../../shared/ui/action-bar/action-bar';
 import { Button } from '../../shared/ui/button/button';
 import { FormError } from '../../shared/ui/form-error/form-error';
@@ -16,10 +16,13 @@ import { Textarea } from '../../shared/ui/textarea/textarea';
 import { ToastService } from '../../shared/ui/toast/toast.service';
 import { formatQuantity } from '../documents/documents-format';
 import { parseDecimal } from '../documents/editor/editor-model';
+import { GroupFeatures } from '../../core/groups/group-features';
 import { dateTimeIssue, dateTimeLocal, instantOf, quantityIssue } from './movement-model';
+import { LineTracking } from './line-tracking';
 import { SubmitRun } from './movement-submit';
 import { StorageModel } from './transfer-form';
 import { StorageSelect } from './storage-select';
+import { derivedQuantity, isDerived, NO_TRACKED, TrackedPart, trackedBody, trackedIssue } from './tracking.types';
 import { WarehouseApi } from './warehouse-api';
 import { SetupPlace, warehouseRoute } from './warehouse.types';
 
@@ -32,6 +35,8 @@ export interface ProductionModel {
   readonly from: StorageModel;
   readonly to: StorageModel;
   readonly note: string;
+  /** The lot or serial numbers of the finished product, when it is tracked. */
+  readonly tracked: TrackedPart;
 }
 
 /** A component of the product with the quantity the production consumes, as the preview shows it. */
@@ -49,7 +54,7 @@ export interface Consumption {
  */
 @Component({
   selector: 'fc-production-form',
-  imports: [ActionBar, Button, FormError, FormField, SearchCombobox, StorageSelect, TextField, Textarea, TPipe],
+  imports: [ActionBar, Button, FormError, FormField, LineTracking, SearchCombobox, StorageSelect, TextField, Textarea, TPipe],
   templateUrl: './production-form.html',
   styleUrl: './production-form.css',
 })
@@ -57,6 +62,7 @@ export class ProductionForm {
   private readonly api = inject(WarehouseApi);
   private readonly reference = inject(ReferenceApi);
   private readonly session = inject(SessionService);
+  private readonly features = inject(GroupFeatures);
   private readonly router = inject(Router);
   private readonly injector = inject(Injector);
   private readonly toast = inject(ToastService);
@@ -77,6 +83,7 @@ export class ProductionForm {
     from: { placeId: '', storageId: '' },
     to: { placeId: '', storageId: '' },
     note: '',
+    tracked: NO_TRACKED,
   });
   private readonly saved = signal(false);
   /** Whether the form has work in it that leaving would lose (nothing once the production is written). */
@@ -84,6 +91,13 @@ export class ProductionForm {
   protected readonly productSearch = computed<((text: string) => Promise<readonly SearchOption[]>) | null>(() =>
     this.session.can('products:read') ? (text) => this.api.products(this.groupId(), text, true) : null,
   );
+
+  /** Lots and serial numbers are asked only in a group with stock tracking, to who reads the products. */
+  protected readonly trackingOn = computed(() => this.features.enabled('stockTracking') && this.session.can('products:read'));
+  /** The quantity made comes from the lots or serial numbers of the finished product. */
+  protected readonly derived = computed(() => isDerived(this.model().tracked));
+  protected readonly madeText = computed(() => formatQuantity(this.i18n, derivedQuantity(this.model().tracked)));
+  protected readonly madeQuantity = computed(() => (this.derived() ? derivedQuantity(this.model().tracked) : parseDecimal(this.model().quantity)));
 
   // ---- The preview of what is consumed ------------------------------------------------------------
 
@@ -97,7 +111,7 @@ export class ProductionForm {
   });
   protected readonly billFailed = computed(() => this.bill.error() !== undefined);
   protected readonly consumptions = computed<Consumption[] | null>(() => {
-    const made = parseDecimal(this.model().quantity);
+    const made = this.madeQuantity();
     if (!this.bill.hasValue()) {
       return null;
     }
@@ -116,10 +130,11 @@ export class ProductionForm {
       return issue === undefined ? undefined : { kind: issue };
     });
     validate(path.productId, ({ value }) => required(value()));
-    validate(path.quantity, ({ value }) => {
-      const issue = quantityIssue(value(), false);
+    validate(path.quantity, ({ value, valueOf }) => {
+      const issue = isDerived(valueOf(path.tracked)) ? undefined : quantityIssue(value(), false);
       return issue === undefined ? undefined : { kind: issue };
     });
+    validate(path.tracked, ({ value }) => (trackedIssue(value(), 'production') === undefined ? undefined : { kind: 'incorrect' }));
     validate(path.from.placeId, ({ value }) => required(value()));
     validate(path.from.storageId, ({ value }) => required(value()));
     validate(path.to.placeId, ({ value }) => required(value()));
@@ -130,8 +145,17 @@ export class ProductionForm {
     return fieldErrorMessage(this.i18n, field());
   }
 
+  /** The server's refusal for the lots or serial numbers of the finished product. */
+  protected serverIssue(): string | null {
+    return this.productionForm.tracked().errors().find((error) => error.kind === SERVER_ERROR_KIND)?.message ?? null;
+  }
+
   protected onProduct(option: SearchOption | null): void {
-    this.model.update((model) => ({ ...model, productId: option?.value ?? '', productLabel: option?.label ?? '' }));
+    this.model.update((model) => ({ ...model, productId: option?.value ?? '', productLabel: option?.label ?? '', tracked: NO_TRACKED }));
+  }
+
+  protected onTracked(tracked: TrackedPart): void {
+    this.model.update((model) => ({ ...model, tracked }));
   }
 
   protected onFromPlace(placeId: string): void {
@@ -160,7 +184,8 @@ export class ProductionForm {
         const body = {
           date: instantOf(model.dateTime),
           productId: model.productId,
-          quantity: Number(parseDecimal(model.quantity)),
+          quantity: this.derived() ? derivedQuantity(model.tracked) : Number(parseDecimal(model.quantity)),
+          ...trackedBody(model.tracked, 'production'),
           from: { placeId: model.from.placeId, storageId: model.from.storageId },
           to: { placeId: model.to.placeId, storageId: model.to.storageId },
           ...(model.note.trim() === '' ? {} : { note: model.note.trim() }),

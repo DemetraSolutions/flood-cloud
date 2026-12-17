@@ -62,6 +62,7 @@ Il dettaglio mostra:
 - le **righe**, con quantità, prezzo, sconto, IVA e totali (se sono più di quelle mostrabili, la pagina avvisa);
 - il **riepilogo IVA** e i **totali**, con l'eventuale sconto o maggiorazione sul documento;
 - i **pagamenti** e il **trasporto** (per la fattura elettronica e i DDT) e gli **ordini di acquisto** citati;
+- se il gruppo ha la **tracciabilità**, per le righe di prodotti a lotti o a matricola una colonna **Lotto e matricole** con il codice del lotto (e la scadenza) e le matricole; sono molte, mostra le prime e **e altre N**;
 - i **collegamenti** con gli altri documenti (la fattura di un DDT, il documento da cui nasce un ordine…) e con la vendita;
 - per la fattura elettronica, lo **stato di invio**, l'**ultimo errore** della coda e le **anomalie del formato**.
 
@@ -87,6 +88,19 @@ A destra vedi sempre il **riepilogo**: numero previsto, riepilogo IVA, totali, i
 
 **Emetti** salva il documento: non esistono bozze. Se riprovi dopo un errore di rete non si crea un secondo documento. Se il numero è già usato la pagina te lo segnala sul campo; se qualcuno ha cambiato il documento mentre lo modificavi, la pagina te lo dice e rilegge la versione nuova. Se esci con modifiche non salvate, la pagina chiede conferma.
 
+### Lotti e matricole nelle righe
+<!-- entries: documents-invoices-new, documents-delivery-notes-new, documents-credit-notes-new -->
+
+Se il gruppo ha il **magazzino** e la **tracciabilità** (la funzione si attiva nelle impostazioni del gruppo) e il tuo profilo può leggere i prodotti, le righe dei prodotti tracciati chiedono quale merce muovono. Per gli altri prodotti, e per i gruppi senza tracciabilità, la riga è identica a prima.
+
+- **Prodotto a lotti**: scegli il **lotto** tra quelli del prodotto (con la scadenza, se c'è). Lasciando **Automatico** decide il magazzino. Il lotto vale per le righe che scaricano la merce (fatture e DDT) e per quelle che la ricaricano (note di credito).
+- **Prodotto a matricola**: scrivi le **matricole**, una per riga. Devono essere **tante quante la quantità** della riga, senza ripetizioni, al massimo 300 per riga e di 64 caratteri ciascuna. Sotto il campo vedi quante ne hai scritte.
+- Cambiando prodotto, lotto e matricole si azzerano.
+
+Se la merce non c'è, il documento **non viene salvato** e l'errore compare sulla riga: *il lotto non ha giacenza sufficiente*, *la matricola non è in giacenza* (o *è già in giacenza*, se lo ricarichi), *servono le matricole*, *le matricole non corrispondono alla quantità*, *lotto sconosciuto*. Correggi la riga e riprova: nulla è stato scritto. Se i prodotti non si riescono a leggere, la pagina lo dice sopra le righe e le righe dei prodotti tracciati non mostrano le scelte.
+
+In una **nota di credito di una fattura**, se la riga della fattura aveva delle matricole, per ogni riga scelta scrivi quali **tornano indietro** (devono essere tra quelle ancora presenti nella riga della fattura, e tante quante la quantità riaccreditata).
+
 ### Modificare un documento
 <!-- entries: documents-write -->
 
@@ -107,6 +121,8 @@ Nel dettaglio di un **ordine a fornitore**, se il tuo profilo può modificare i 
 
 - **Esporta per Logista**: scarica subito un file Excel (`order_<numero>.xlsx`) con due colonne, **AAMS** (il codice del prodotto) e **Quantita** (in unità di carico), una riga per ogni riga dell'ordine che ha un codice. Le righe **senza codice** non sono nel file: dopo il download la pagina te ne dice le **posizioni** (la prima riga è la numero 1), così puoi mettere il codice ai prodotti e riesportare. Se nessuna riga ha un codice non c'è nulla da esportare e la pagina te lo dice. Il primo download segna l'ordine come **Scaricato**; scaricare di nuovo dà lo stesso file e non cambia nulla.
 - **Carica a magazzino**: compare solo se il gruppo usa il **magazzino**. Si apre una finestra che spiega cosa succede; puoi scegliere il **magazzino** del punto vendita dell'ordine e la **causale di carico** (solo causali di carico che aumentano la giacenza), oppure lasciare **Predefinito** e decide il sistema. Se non puoi leggere i punti vendita o i gruppi, quella scelta non è offerta e vale il predefinito. Con **Carica la merce** le righe di prodotto entrano in magazzino; le righe libere non muovono nulla. Se riprovi dopo un errore di rete la merce non si carica due volte.
+
+Se il gruppo ha la **tracciabilità**, nella stessa finestra, per le righe di prodotti a **lotti** scegli un **lotto esistente** (con la quantità) oppure **Nuovo lotto** (con il codice e, se il prodotto lo richiede, la **scadenza**); per quelli a **matricola** scrivi le **matricole**, tante quante la quantità. Finché una riga tracciata non è completa il carico non parte e la riga dice cosa manca. Se il server rifiuta un lotto o una matricola, l'errore compare sulla riga e la merce non è caricata.
 
 > [!WARNING]
 > Dopo il carico l'ordine mostra **Movimento creato** e **non si può più modificare né eliminare**. Il carico non si ripete.

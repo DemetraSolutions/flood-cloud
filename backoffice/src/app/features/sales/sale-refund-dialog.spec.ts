@@ -1,3 +1,4 @@
+import { By } from '@angular/platform-browser';
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { API, backend, provideApiTesting, settle } from '../../../testing/api';
@@ -512,7 +513,7 @@ describe('SaleRefundDialog', () => {
       await ctx.open();
       await ctx.quantity(0, '1');
       await sendAndReopen(ctx, fail500);
-      ctx.host.sale.set(aSaleDetail({ products: PRODUCTS, ...PLAIN, refunds: [{ report: 12, number: 346, date: null, amount: 1, canceled: false }] }));
+      ctx.host.sale.set(aSaleDetail({ products: PRODUCTS, ...PLAIN, refunds: [{ report: 12, number: 346, date: null, amount: 1, canceled: false, products: [] }] }));
       await ctx.view();
       await ctx.quantity(0, '1');
       expect(bodyOf(await ctx.send()).timestampId).toBe(KEY2);
@@ -711,6 +712,91 @@ describe('SaleRefundDialog', () => {
         expect(findControl(fixture, label)).toBeDefined();
       }
     });
+  });
+});
+
+
+describe('SaleRefundDialog, serial numbers', () => {
+  const SERIAL_SALE = aSaleDetail({
+    ...PLAIN,
+    products: [
+      aSaleProduct({ index: 0, productId: 'p1', name: 'Telefono', quantity: 3, returned: 1, serials: ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'] }),
+      aSaleProduct({ index: 1, productId: 'p2', name: 'Cuffie', quantity: 1, serials: ['X'] }),
+      aSaleProduct({ index: 2, productId: 'p3', name: 'Altro', quantity: 1 }),
+    ],
+    refunds: [{ report: 1, number: 2, date: null, amount: 1, canceled: false, products: [{ index: 0, productId: 'p1', quantity: 1, serials: ['A'] }] }],
+  });
+  const area = (root: HTMLElement, position: number) => root.querySelectorAll<HTMLElement>('li.line')[position].querySelector<HTMLInputElement>('fc-serial-list input');
+  /** Enters serial numbers one by one, as a scanner does (the number, then Enter). */
+  const scan = async (root: HTMLElement, position: number, serials: string[], typeInput: (input: HTMLInputElement, text: string) => Promise<void>, view: () => Promise<void>) => {
+    for (const serial of serials) {
+      await typeInput(area(root, position)!, serial);
+      area(root, position)!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      await view();
+    }
+  };
+
+  it('lists the serial numbers still to return only for the lines that have them', async () => {
+    const { host, open, root } = await render();
+    host.sale.set(SERIAL_SALE);
+    await open();
+    expect(area(root, 0)).not.toBeNull();
+    expect(root.textContent).toContain('SALES.ACTION.SERIALS_LEFT_MORE {"serials":"B, C, D, E, F, G, H, I","more":1}');
+    expect(root.textContent).toContain('SALES.ACTION.SERIALS_LEFT {"serials":"X"}');
+    expect(area(root, 2)).toBeNull();
+  });
+
+  it('takes the serial numbers one by one with the common hint, and sends them', async () => {
+    const { host, open, root, quantity, typeInput, view, send } = await render();
+    host.sale.set(SERIAL_SALE);
+    await open();
+    expect(root.querySelector('textarea')).toBeNull();
+    expect(root.textContent).toContain('SHARED.SERIALS.HINT');
+    await quantity(0, '2');
+    await scan(root, 0, ['B', ' C '], typeInput, view);
+    const request = await send();
+    expect(request.request.body).toMatchObject({ products: [{ index: 0, quantity: 2, serials: ['B', 'C'] }] });
+  });
+
+  it('does not count the serial numbers before sending: the server does', async () => {
+    const { host, open, root, quantity, typeInput, view, send, errorOf } = await render();
+    host.sale.set(SERIAL_SALE);
+    await open();
+    await quantity(0, '2');
+    await scan(root, 0, ['B'], typeInput, view);
+    await send(invalid([{ field: 'products.0.serials', issue: 'serialQuantity' }]));
+    expect(errorOf(area(root, 0)!)).toBe('SALES.ACTION.SERIALS_ISSUE.SERIALQUANTITY');
+  });
+
+  it('sends a line with no serial numbers entered and leaves the choice to the server', async () => {
+    const { host, open, quantity, send } = await render();
+    host.sale.set(SERIAL_SALE);
+    await open();
+    await quantity(0, '2');
+    const request = await send();
+    expect((request.request.body as { products: { serials?: string[] }[] }).products[0].serials).toBeUndefined();
+  });
+
+  it('places the refusals of the server on the serial numbers of the line', async () => {
+    const { host, open, root, quantity, typeInput, view, send, errorOf } = await render();
+    host.sale.set(SERIAL_SALE);
+    await open();
+    await quantity(0, '1');
+    await scan(root, 0, ['B'], typeInput, view);
+    await send(invalid([{ field: 'products.0.serials', issue: 'serialsNotInLine' }, { field: 'products.9.serials', issue: 'serialQuantity' }]));
+    expect(errorOf(area(root, 0)!)).toBe('SALES.ACTION.SERIALS_ISSUE.SERIALSNOTINLINE');
+  });
+
+  it('says a repeated serial number with the common message', async () => {
+    const { host, fixture, open, root, quantity, submit, errorOf, view } = await render();
+    host.sale.set(SERIAL_SALE);
+    await open();
+    await quantity(0, '2');
+    const dialog = fixture.debugElement.query(By.directive(SaleRefundDialog)).componentInstance as { form: { update: (change: (form: { serials: object }) => object) => void } };
+    dialog.form.update((form) => ({ ...form, serials: { 0: ['B', 'B'] } }));
+    await view();
+    await submit();
+    expect(errorOf(area(root, 0)!)).toBe('FORM.ISSUE.INCORRECT');
   });
 });
 

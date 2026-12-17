@@ -285,12 +285,12 @@ describe('refund', () => {
       [0, 1.5],
       [5, 3],
     ]);
-    expect(returnableLines({ products: [] })).toEqual([]);
+    expect(returnableLines({ products: [], refunds: [] })).toEqual([]);
   });
 
   it('starts empty, with a receipt of its own each time', () => {
     const a = emptyRefundForm();
-    expect(a).toEqual({ quantities: {}, taxable: '', tax: '', total: '', receipt: EMPTY_RECEIPT });
+    expect(a).toEqual({ quantities: {}, serials: {}, taxable: '', tax: '', total: '', receipt: EMPTY_RECEIPT });
     expect(a.receipt).not.toBe(emptyRefundForm().receipt);
   });
 
@@ -353,5 +353,48 @@ describe('refund', () => {
     );
     expect(body.value).toEqual({ taxable: 1, tax: 0.22, total: 1.22 });
     expect(body.fiscalReceiptInfo).toEqual({ report: 4, number: 5 });
+  });
+});
+
+describe('refund of serial numbers', () => {
+  const sale = aSaleDetail({
+    products: [
+      aSaleProduct({ index: 0, quantity: 3, serials: ['A', 'B', 'C'] }),
+      aSaleProduct({ index: 1, quantity: 1, serials: ['X'] }),
+      aSaleProduct({ index: 2, quantity: 2, serials: ['M', 'N'] }),
+    ],
+    refunds: [
+      { report: 1, number: 1, date: null, amount: 1, canceled: false, products: [{ index: 0, productId: 'p1', quantity: 1, serials: ['A'] }] },
+      { report: 2, number: 2, date: null, amount: 1, canceled: true, products: [{ index: 2, productId: 'p1', quantity: 1, serials: ['M'] }] },
+    ],
+  });
+  const lines = returnableLines(sale);
+  const form = (quantities: Record<number, string>, serials: Record<number, string[]> = {}) => ({ ...emptyRefundForm(), quantities, serials });
+
+  it('offers the serial numbers not returned by a refund that was not canceled', () => {
+    expect(lines.map((line) => line.serials)).toEqual([['B', 'C'], ['X'], ['M', 'N']]);
+  });
+
+  it('does not count the serial numbers: the server knows how many the quantity returned needs', () => {
+    expect(refundIssues(lines, form({ 0: '1' }))).toEqual({});
+    expect(refundIssues(lines, form({ 0: '2' }, { 0: ['B'] }))).toEqual({});
+    expect(refundIssues(lines, form({ 1: '1' }))).toEqual({});
+  });
+
+  it('checks their repetitions, their form and that they are among the ones left', () => {
+    expect(refundIssues(lines, form({ 0: '2' }, { 0: ['B', 'B'] }))).toEqual({ 'serials.0': 'incorrect' });
+    expect(refundIssues(lines, form({ 0: '2' }, { 0: ['B', 'x'.repeat(65)] }))).toEqual({ 'serials.0': 'maxLength' });
+    expect(refundIssues(lines, form({ 0: '2' }, { 0: ['B', 'C\u0007'] }))).toEqual({ 'serials.0': 'format' });
+    expect(refundIssues(lines, form({ 0: '1' }, { 0: ['A'] }))).toEqual({ 'serials.0': 'serialsNotInLine' });
+    expect(refundIssues(lines, form({ 0: '1' }, { 0: ['C'] }))).toEqual({});
+    expect(refundIssues(lines, form({ 0: '1' }, { 0: [] }))).toEqual({});
+  });
+
+  it('sends the serial numbers typed, and none when nothing was typed', () => {
+    const body = refundBody(lines, form({ 0: '1', 1: '1' }, { 0: [' C ', ''] }), 'k', new Date(0));
+    expect(body.products).toEqual([
+      { index: 0, productId: 'p1', quantity: 1, serials: ['C'] },
+      { index: 1, productId: 'p1', quantity: 1 },
+    ]);
   });
 });

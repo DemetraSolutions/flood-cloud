@@ -88,6 +88,7 @@ Le funzioni disponibili sono:
 | **Consegne** | Ordini con consegna a domicilio e da asporto. |
 | **Reparti automatici** | Assegnazione automatica dei reparti ai prodotti. |
 | **Prodotti avanzati** | Dati avanzati dei prodotti (composizione, allergeni, attributi estesi). |
+| **Tracciabilità di lotti e matricole** | Lotti, scadenze e matricole nella giacenza dei prodotti. Per accenderla serve il **Magazzino** e la cassa nuova in tutti i punti vendita: vedi [Lotti, scadenze e matricole](manual:catalogo-lotti-seriali). |
 
 ### Cambiare le funzioni
 <!-- entries: groups -->

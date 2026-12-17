@@ -1,4 +1,5 @@
 @if (state.group()) {
+  <fc-quick-help entryId="group-settings-features" />
   @if (!state.canManage()) {
     <p class="note">{{ 'GROUP_SETTINGS.FEATURES.READ_ONLY' | t }}</p>
   }
@@ -34,3 +35,32 @@
     }
   </form>
 }
+
+<fc-dialog
+  [heading]="(trackingChange() === false ? 'GROUP_SETTINGS.FEATURES.TRACKING.OFF_TITLE' : 'GROUP_SETTINGS.FEATURES.TRACKING.ON_TITLE') | t"
+  [wide]="true"
+  [alert]="true"
+  [open]="explaining()"
+  (openChange)="explaining.set($event)"
+>
+  <p>{{ 'GROUP_SETTINGS.FEATURES.TRACKING.CHANGED' | t }}</p>
+  @if (trackingChange() === false) {
+    <p>{{ 'GROUP_SETTINGS.FEATURES.TRACKING.OFF_1' | t }}</p>
+    <p>{{ 'GROUP_SETTINGS.FEATURES.TRACKING.OFF_2' | t }}</p>
+  } @else {
+    <p>
+      <strong>{{ 'GROUP_SETTINGS.FEATURES.TRACKING.ON_1' | t }}</strong>
+    </p>
+    <ul>
+      <li>{{ 'GROUP_SETTINGS.FEATURES.TRACKING.ON_3' | t }}</li>
+      <li>{{ 'GROUP_SETTINGS.FEATURES.TRACKING.ON_4' | t }}</li>
+    </ul>
+    <p class="banner" role="note">{{ 'GROUP_SETTINGS.FEATURES.TRACKING.ON_2' | t }}</p>
+  }
+  <button fcDialogActions fc-button variant="secondary" (click)="explaining.set(false)">
+    {{ 'COMMON.CANCEL' | t }}
+  </button>
+  <button fcDialogActions fc-button (click)="confirmTracking()">
+    {{ (trackingChange() === false ? 'GROUP_SETTINGS.FEATURES.TRACKING.OFF_CONFIRM' : 'GROUP_SETTINGS.FEATURES.TRACKING.ON_CONFIRM') | t }}
+  </button>
+</fc-dialog>

@@ -19,6 +19,8 @@ export function aSaleProduct(over: Partial<SaleProduct> = {}): SaleProduct {
     variants: null,
     index: 0,
     returned: 0,
+    lot: null,
+    serials: [],
     ...over,
   };
 }

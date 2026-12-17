@@ -1,6 +1,18 @@
+@if (isLot()) {
+  <p class="lot-name">{{ name() }}</p>
+}
 <div class="code">
-  <fc-barcode [value]="code()" [height]="format().barHeight" [moduleWidth]="0.33" />
+  <fc-barcode
+    [value]="code()"
+    [elements]="elements()"
+    [height]="format().barHeight"
+    [moduleWidth]="format().moduleWidth"
+    [textSize]="format().textSize"
+  />
 </div>
+@if (isLot()) {
+  <p class="detail">{{ detail() }}</p>
+}
 @if (kind() === 'product-label') {
   <div class="info">
     <p class="name">{{ name() }}</p>

@@ -7,7 +7,7 @@ export interface BarcodeBar {
 }
 
 /** The symbologies the generator makes. */
-export type Symbology = 'code128' | 'ean13' | 'ean8';
+export type Symbology = 'code128' | 'ean13' | 'ean8' | 'gs1128';
 
 /** An encoded barcode, as data: the renderer decides how to draw it. */
 export interface BarcodeSymbol {
@@ -21,7 +21,7 @@ export interface BarcodeSymbol {
 }
 
 /** Why a value cannot be encoded. */
-export type BarcodeIssue = 'empty' | 'tooLong' | 'unsupported';
+export type BarcodeIssue = 'empty' | 'tooLong' | 'unsupported' | 'gs1';
 
 /** The outcome of the encoding: the symbol, or the reason there is none (never an empty symbol). */
 export type BarcodeResult =

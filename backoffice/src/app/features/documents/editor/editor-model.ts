@@ -1,6 +1,7 @@
 import { DocumentDetail, DocumentKind } from '../documents.types';
 import { EditorRules, MAX_LINES } from './editor-rules';
 import { GroupTaxRate } from './editor.types';
+import { isLotTracked, serialsIssue, serialsOf, Tracking } from '../lot-serials';
 
 /** One line of the form. Every field is the text the user typed; the server reads it and calculates. */
 export interface LineModel {
@@ -24,6 +25,10 @@ export interface LineModel {
   generic: boolean;
   /** The identifier the line was given (edit only), sent back as it is; `''` for none. */
   timestampId: string;
+  /** The lot the goods of a tracked product are of, `''` lets the warehouse choose (stock tracking only). */
+  lotId: string;
+  /** The serial numbers of the goods of a product tracked by serial number: one for each piece. */
+  serials: string[];
 }
 
 /** One payment of the form. */
@@ -41,6 +46,8 @@ export interface CreditRow {
   readonly index: number;
   selected: boolean;
   qt: string;
+  /** The serial numbers taken back; none leaves the choice to the server (all the ones left). */
+  serials: string[];
 }
 
 /**
@@ -141,6 +148,11 @@ export interface BodyContext {
   readonly gathers: boolean;
   /** The document being changed: the date and the number it has. */
   readonly original: { readonly date: string | null; readonly number: string } | null;
+  /**
+   * How the products of the lines are tracked, by id, when the group tracks the stock and the type moves it
+   * (`null`: the lot and the serial numbers are not sent). A product not in the map is not known yet.
+   */
+  readonly tracking?: ReadonlyMap<string, Tracking> | null;
 }
 
 /** The number of a text typed by the user: dot or comma as the decimal mark, no sign, no thousands separator. */
@@ -266,7 +278,7 @@ export function quantityOfLoad(load: string, ratio: number): string | null {
 
 /** A line with nothing in it. */
 export function newLine(key: number): LineModel {
-  return { key, productId: '', label: '', name: '', qt: '1', price: '', priceKind: 'net', discount: '', taxId: '', generic: false, timestampId: '' };
+  return { key, productId: '', label: '', name: '', qt: '1', price: '', priceKind: 'net', discount: '', taxId: '', generic: false, timestampId: '', lotId: '', serials: [] };
 }
 
 /** A payment with nothing in it. */
@@ -404,6 +416,8 @@ export function modelFromDetail(
       taxId: line.productId === null ? (line.taxId ?? taxes.find((tax) => tax.rate === line.taxRate && (line.taxNature === null || tax.vatNature === line.taxNature))?.id ?? '') : '',
       generic: line.generic,
       timestampId: edit ? (line.timestampId ?? '') : '',
+      lotId: edit ? (line.lot?.id ?? '') : '',
+      serials: edit ? [...line.serials] : [],
     })),
     adjustment: adjusted ? (detail.totals.adjustmentType as 'discount' | 'surcharge') : '',
     adjustmentValue: adjusted ? String(detail.totals.discountPercentage) : '',
@@ -460,12 +474,17 @@ export function modelFromDetail(
 export function lineReady(line: LineModel): boolean {
   const priced = numberIssue(line.price, { min: 0, max: 1_000_000, required: line.productId === '' }) === undefined;
   const free = line.productId === '' ? line.name.trim() !== '' && line.taxId !== '' : true;
-  return numberIssue(line.qt, { min: 0, max: 1_000_000, required: true, exclusiveMin: true }) === undefined && priced && free && numberIssue(line.discount, { min: 0, max: 100, required: false }) === undefined;
+  return numberIssue(line.qt, { min: 0, max: 1_000_000, required: true, exclusiveMin: true }) === undefined && priced && free && numberIssue(line.discount, { min: 0, max: 100, required: false }) === undefined && serialsIssue(line.serials) === undefined;
 }
 
 /** The lines of a credit note the user takes back, as the request names them. */
-export function creditLinesOf(model: EditorModel): { index: number; qt: number }[] {
-  return model.credit.filter((row) => row.selected).map((row) => ({ index: row.index, qt: parseDecimal(row.qt) ?? 0 }));
+export function creditLinesOf(model: EditorModel): { index: number; qt: number; serials?: string[] }[] {
+  return model.credit
+    .filter((row) => row.selected)
+    .map((row) => {
+      const serials = serialsOf(row.serials);
+      return { index: row.index, qt: parseDecimal(row.qt) ?? 0, ...(serials.length === 0 ? {} : { serials }) };
+    });
 }
 
 /**
@@ -478,7 +497,7 @@ export function previewReady(model: EditorModel, ctx: BodyContext): boolean {
     return false;
   }
   if (ctx.creditFrom !== null) {
-    return model.creditMode === 'total' || (model.credit.some((row) => row.selected) && model.credit.filter((row) => row.selected).every((row) => numberIssue(row.qt, { min: 0, max: 1_000_000, required: true, exclusiveMin: true }) === undefined));
+    return model.creditMode === 'total' || (model.credit.some((row) => row.selected) && model.credit.filter((row) => row.selected).every((row) => numberIssue(row.qt, { min: 0, max: 1_000_000, required: true, exclusiveMin: true }) === undefined && serialsIssue(row.serials) === undefined));
   }
   if (ctx.rules.contactRequired && model.contactId === '') {
     return false;
@@ -487,10 +506,14 @@ export function previewReady(model: EditorModel, ctx: BodyContext): boolean {
 }
 
 /** The line of a request. */
-function lineBody(line: LineModel): Record<string, unknown> {
+function lineBody(line: LineModel, tracking: ReadonlyMap<string, Tracking> | null): Record<string, unknown> {
   const price = parseDecimal(line.price);
   const discount = parseDecimal(line.discount);
+  const kind = tracking?.get(line.productId);
+  const serials = serialsOf(line.serials);
   return {
+    ...(tracking !== null && line.productId !== '' && line.lotId !== '' && (kind === undefined || isLotTracked(kind)) ? { lotId: line.lotId } : {}),
+    ...(tracking !== null && line.productId !== '' && serials.length > 0 && (kind === undefined || kind === 'serial') ? { serials } : {}),
     ...(line.productId === '' ? { name: line.name.trim(), taxId: line.taxId } : { productId: line.productId }),
     ...(line.generic && line.productId !== '' && line.name.trim() !== '' ? { name: line.name.trim() } : {}),
     ...(line.timestampId === '' ? {} : { timestampId: line.timestampId }),
@@ -609,7 +632,7 @@ export function buildBody(model: EditorModel, ctx: BodyContext, withNumber: bool
     body[ctx.source.field] = ctx.source.field === 'fromDocumentId' ? ctx.source.ids[0] : [...ctx.source.ids];
   }
   if (!ctx.gathers) {
-    body['lines'] = model.lines.map(lineBody);
+    body['lines'] = model.lines.map((line) => lineBody(line, ctx.tracking ?? null));
     const value = parseDecimal(model.adjustmentValue);
     if (rules.adjustment && model.adjustment !== '' && value !== null && value > 0) {
       body[model.adjustment === 'discount' ? 'discountPercentage' : 'surchargePercentage'] = value;
@@ -669,7 +692,7 @@ export function formPath(field: string, selected: readonly number[]): string | n
   const parts = field.split('.');
   const [head, index, leaf] = parts;
   if (head === 'lines' && index !== undefined) {
-    const names: Record<string, string> = { qt: 'qt', net: 'price', gross: 'price', price: 'price', discount: 'discount', taxId: 'taxId', name: 'name', productId: 'label' };
+    const names: Record<string, string> = { qt: 'qt', net: 'price', gross: 'price', price: 'price', discount: 'discount', taxId: 'taxId', name: 'name', productId: 'label', lotId: 'lotId', lots: 'lotId', serials: 'serials' };
     return leaf !== undefined && Object.hasOwn(names, leaf) ? `lines.${index}.${names[leaf]}` : `lines.${index}`;
   }
   if (head === 'payments' && parts[1] === 'details' && parts[2] !== undefined) {
@@ -677,7 +700,7 @@ export function formPath(field: string, selected: readonly number[]): string | n
   }
   if (head === 'creditLines' && index !== undefined) {
     const row = selected[Number(index)];
-    return row === undefined ? null : `credit.${String(row)}.qt`;
+    return row === undefined ? null : `credit.${String(row)}.${parts[2] === 'serials' ? 'serials' : 'qt'}`;
   }
   const direct: Record<string, string> = {
     companyId: 'companyId',

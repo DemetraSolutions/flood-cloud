@@ -33,7 +33,7 @@ export interface RefundBody {
   /** The key of the refund: new for each refund; kept by the dialog when the outcome of a send is not known, so a repeated request is the same refund. */
   timestampId: string;
   date: string;
-  products: { index: number; productId?: string; quantity: number }[];
+  products: { index: number; productId?: string; quantity: number; serials?: string[] }[];
   value?: { taxable: number; tax: number; total: number };
   fiscalReceiptInfo?: FiscalReceiptBody;
 }

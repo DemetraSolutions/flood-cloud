@@ -1,0 +1,47 @@
+<form class="filters" role="search" novalidate (submit)="submit($event)">
+  @if (productSearch(); as searchProducts) {
+    <fc-search-combobox
+      [label]="'WAREHOUSE.LOTS.REPORT.PRODUCT' | t"
+      [value]="value('productId')"
+      [valueLabel]="productName()"
+      [search]="searchProducts"
+      [minChars]="1"
+      [placeholder]="'WAREHOUSE.LOTS.REPORT.PRODUCT_PLACEHOLDER' | t"
+      [clearLabel]="'WAREHOUSE.LOTS.REPORT.CLEAR_PRODUCT' | t"
+      (choice)="pickProduct($event)"
+    />
+  }
+  @if (report() !== 'traceability') {
+    @if (categorySearch(); as searchCategories) {
+      <fc-search-combobox
+        [label]="'WAREHOUSE.STOCK.CATEGORY' | t"
+        [value]="value('categoryId')"
+        [valueLabel]="categoryName()"
+        [search]="searchCategories"
+        [placeholder]="'WAREHOUSE.STOCK.ALL_CATEGORIES' | t"
+        [clearLabel]="'WAREHOUSE.STOCK.CLEAR_CATEGORY' | t"
+        (choice)="pickCategory($event)"
+      />
+    }
+  }
+  @switch (report()) {
+    @case ('lots-stock') {
+      <fc-text-field type="date" [label]="'WAREHOUSE.LOTS.REPORT.EXPIRING_BEFORE' | t" [hint]="'WAREHOUSE.LOTS.REPORT.EXPIRING_BEFORE_HINT' | t" [value]="expiringBefore()" (valueChange)="expiringBefore.set($event)" />
+      <fc-select [label]="'WAREHOUSE.LOTS.REPORT.EXPIRED' | t" [options]="expiredOptions()" [value]="value('expired')" (valueChange)="choose('expired', $event)" />
+      <fc-select [label]="'WAREHOUSE.LOTS.REPORT.ZERO' | t" [options]="zeroOptions()" [value]="value('includeZero')" (valueChange)="choose('includeZero', $event)" />
+    }
+    @case ('lots-expiring') {
+      <fc-text-field type="date" [label]="'WAREHOUSE.LOTS.REPORT.BEFORE' | t" [hint]="'WAREHOUSE.LOTS.REPORT.BEFORE_HINT' | t" [required]="true" [value]="before()" (valueChange)="before.set($event)" />
+    }
+    @case ('serials') {
+      <fc-text-field [label]="'WAREHOUSE.LOTS.REPORT.NUMBER' | t" [hint]="'WAREHOUSE.LOTS.REPORT.NUMBER_HINT' | t" autocomplete="off" autocapitalize="off" spellcheck="false" [value]="number()" (valueChange)="number.set($event)" />
+    }
+    @case ('traceability') {
+      <fc-text-field [label]="'WAREHOUSE.LOTS.REPORT.LOT_CODE' | t" [hint]="'WAREHOUSE.LOTS.REPORT.LOT_CODE_HINT' | t" autocomplete="off" [value]="lotCode()" (valueChange)="lotCode.set($event)" />
+      <fc-text-field [label]="'WAREHOUSE.LOTS.REPORT.SERIAL' | t" [hint]="'WAREHOUSE.LOTS.REPORT.SERIAL_HINT' | t" autocomplete="off" autocapitalize="off" spellcheck="false" [value]="serial()" (valueChange)="serial.set($event)" />
+    }
+  }
+  <div class="submit">
+    <button fc-button type="submit" variant="secondary">{{ 'WAREHOUSE.STOCK.SEARCH_ACTION' | t }}</button>
+  </div>
+</form>

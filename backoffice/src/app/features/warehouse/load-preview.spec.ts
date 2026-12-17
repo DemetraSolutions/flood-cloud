@@ -1,3 +1,4 @@
+import { NO_TRACKED } from './tracking.types';
 import { LoadPreview, LoadPreviewLine, previewDateTime, previewLines, productLabel } from './load-preview';
 
 const line = (overrides: Partial<LoadPreviewLine> = {}): LoadPreviewLine => ({
@@ -46,6 +47,7 @@ describe('load preview', () => {
         discount3: '',
         supplierCode: 'BC33',
         supplierName: 'Birra chiara 33cl',
+        tracked: NO_TRACKED,
       },
     ]);
   });

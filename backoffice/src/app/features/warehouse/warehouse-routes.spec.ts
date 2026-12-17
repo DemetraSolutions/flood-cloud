@@ -74,6 +74,13 @@ describe('warehouse routes', () => {
     expect(await (redirect.loadComponent as () => Promise<unknown>)()).toBe(MovementsList);
   });
 
+  it('includes the four reports of the lots and serial numbers', () => {
+    const paths = warehouseRoutes.map((route) => route.path);
+    for (const report of ['lots-stock', 'lots-expiring', 'serials', 'traceability']) {
+      expect(paths).toContain(`groups/:groupId/warehouse/${report}`);
+    }
+  });
+
   it('asks the new movement page before leaving it', () => {
     expect(byPath(NEW).canDeactivate).toHaveLength(1);
   });

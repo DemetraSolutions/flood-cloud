@@ -48,6 +48,11 @@
   </fieldset>
 
   <fc-movement-lines
+    [groupId]="groupId()"
+    [placeId]="model().from.placeId"
+    [storageId]="model().from.storageId"
+    [showInfo]="false"
+    kind="transfer"
     [fields]="transferForm.lines"
     [values]="model().lines"
     [search]="productSearch()"
@@ -57,6 +62,7 @@
     (remove)="removeLine($event)"
     (pick)="onPick($event)"
     (merge)="onMerge($event)"
+    (tracked)="onTracked($event)"
   />
 
   <fc-action-bar>

@@ -58,7 +58,8 @@
     "ERROR": {
       "EMPTY": "Non c'è nessun codice da disegnare.",
       "TOO_LONG": "Il codice è troppo lungo per un codice a barre: al massimo {max} caratteri.",
-      "UNSUPPORTED": "Il carattere «{character}» non si può scrivere in un codice a barre: usa solo lettere senza accento, cifre e simboli comuni."
+      "UNSUPPORTED": "Il carattere «{character}» non si può scrivere in un codice a barre: usa solo lettere senza accento, cifre e simboli comuni.",
+      "GS1": "Gli elementi GS1 non si possono scrivere in un codice GS1-128."
     }
   },
   "QR": {
@@ -70,7 +71,21 @@
     "TITLE": {
       "PRODUCT_CODE": "Stampa del codice a barre del prodotto",
       "PRODUCT_LABEL": "Stampa del cartellino del prodotto",
-      "USER_CODE": "Stampa del codice a barre dell'utente"
+      "USER_CODE": "Stampa del codice a barre dell'utente",
+      "LOT_CODE": "Stampa dell'etichetta interna del lotto",
+      "LOT_GS1": "Stampa dell'etichetta GS1-128 del lotto"
+    },
+    "LOT_DETAIL": "Lotto {lot}",
+    "LOT_DETAIL_EXPIRY": "Lotto {lot} - scad. {expiry}",
+    "USE_INTERNAL": "Stampa l'etichetta interna del lotto",
+    "LOT_ISSUE": {
+      "LOT_MISSING": "Il lotto non esiste in questo prodotto: torna ai lotti e scegline uno.",
+      "NO_LOT_BARCODE": "Il lotto non ha un barcode: generane uno dalla scheda dei lotti, poi stampa l'etichetta.",
+      "NO_GTIN": "Il prodotto non ha un barcode GTIN (EAN-13, EAN-8, UPC-A o GTIN-14 con cifra di controllo valida): aggiungilo al prodotto per stampare l'etichetta GS1-128. L'etichetta interna resta disponibile.",
+      "LOT_LENGTH": "Il codice del lotto ha più di 20 caratteri: non entra nell'etichetta GS1-128. L'etichetta interna resta disponibile.",
+      "LOT_CHARSET": "Il codice del lotto ha caratteri che il GS1 non ammette (spazi, lettere accentate o simboli come # $ @): l'etichetta GS1-128 non si può stampare. L'etichetta interna resta disponibile.",
+      "EXPIRY": "La scadenza del lotto non è una data valida: correggila per stampare l'etichetta GS1-128.",
+      "TOO_WIDE": "Il codice del lotto è troppo lungo per l'etichetta GS1-128 di 100 mm: accorcialo o usa l'etichetta interna."
     },
     "BACK": "Indietro",
     "PRINT": "Stampa",
@@ -86,6 +101,19 @@
     "PAGES": "Pagine da stampare: {count} (una per copia)."
   },
   "SHARED": {
+    "SERIALS": {
+      "COUNT": "{count} di {max} matricole",
+      "ADDED_ONE": "Aggiunta {count} matricola",
+      "ADDED_OTHER": "Aggiunte {count} matricole",
+      "LIST": "Matricole inserite",
+      "REJECTED_INVALID": "Alcune matricole non sono valide (vuote, troppo lunghe o con caratteri di controllo) e sono state scartate.",
+      "REJECTED_DUPLICATE": "Alcune matricole erano già nell'elenco e sono state scartate.",
+      "REJECTED_LIMIT": "Raggiunto il limite di matricole: le altre sono state scartate.",
+      "HINT": "Scrivi una matricola e premi Invio, oppure incolla più righe.",
+      "ADD": "Aggiungi",
+      "REMOVE": "Rimuovi",
+      "REMOVE_NAMED": "Rimuovi la matricola {serial}"
+    },
     "EXPORT": {
       "LABEL": "Esporta",
       "MENU": "Formato dell'esportazione",
@@ -198,6 +226,10 @@
     "WAREHOUSE_MOVEMENTS": "Movimenti",
     "WAREHOUSE_STOCK": "Giacenze",
     "WAREHOUSE_INVENTORIES": "Inventari",
+    "WAREHOUSE_LOTS_STOCK": "Giacenza per lotto",
+    "WAREHOUSE_LOTS_EXPIRING": "Lotti in scadenza",
+    "WAREHOUSE_SERIALS": "Matricole",
+    "WAREHOUSE_TRACEABILITY": "Tracciabilità",
     "WAREHOUSE_REORDER": "Riordino",
     "WAREHOUSE_TOOLS": "Strumenti",
     "DOCUMENTS_RECEIPTS_INVOICES": "Corrispettivi e fatture",
@@ -716,8 +748,96 @@
       "BEFORE_VALUE": "Il valore finale deve essere almeno quello iniziale.",
       "SIZE": "Troppo lungo.",
       "FORBIDDEN_CHARACTERS": "Non usare i caratteri < e >.",
-      "TOO_FAR": "Non oltre 24 mesi da oggi."
+      "TOO_FAR": "Non oltre 24 mesi da oggi.",
+      "STOCK_TRACKING_NEEDS_WAREHOUSE": "Per tracciare lotti e matricole serve il magazzino acceso.",
+      "STOCK_TRACKING_NEEDS_STORE_KEYS": "Ogni punto vendita deve avere la chiave di negozio attiva (cassa nuova).",
+      "STOCK_TRACKING_IN_USE": "Per disattivarla nessun prodotto deve più essere tracciato: rimuovi la tracciabilità dai prodotti, anche da quelli nel cestino.",
+      "TRACKING_IN_USE": "Il prodotto ha ancora lotti o matricole: eliminali o scaricali prima di cambiare il modo di tracciarlo.",
+      "LOTS_WITHOUT_EXPIRY": "Alcuni lotti non hanno la scadenza: indicala prima di cambiare.",
+      "LOT_BARCODE_TAKEN": "Questo barcode è già usato da un lotto."
     }
+  },
+  "PRODUCT_LOTS": {
+    "TITLE": "Lotti",
+    "NEW": "Nuovo lotto",
+    "REFRESH": "Aggiorna",
+    "RELOAD": "Ricarica i dati",
+    "FULL": "Il prodotto ha già {limit} lotti: è il massimo.",
+    "LOAD_ERROR": "Non riesco a leggere i lotti",
+    "EMPTY": "Nessun lotto",
+    "EMPTY_HINT": "Crea il primo lotto qui, oppure indicalo direttamente nel carico di magazzino.",
+    "EXPIRED": "Scaduto",
+    "NONE": "Non indicato",
+    "NO_BARCODE": "Nessun barcode",
+    "STOCK": "Giacenza",
+    "NO_STOCK": "Nessuna giacenza",
+    "PRINT_CODE": "Etichetta del lotto",
+    "PRINT_GS1": "Etichetta GS1-128",
+    "GENERATE_BARCODE": "Genera barcode",
+    "EDIT": "Modifica",
+    "ARIA": {
+      "PRINT_CODE": "Etichetta del lotto {code}",
+      "PRINT_GS1": "Etichetta GS1-128 del lotto {code}",
+      "GENERATE_BARCODE": "Genera barcode del lotto {code}",
+      "EDIT": "Modifica il lotto {code}",
+      "DELETE": "Elimina il lotto {code}"
+    },
+    "UNASSIGNED": "Senza lotto",
+    "UNASSIGNED_HINT": "Giacenza che non è assegnata a nessun lotto: la distribuisci con un inventario o con un movimento.",
+    "DELETE": {
+      "TITLE": "Eliminare il lotto?",
+      "MESSAGE": "Eliminare il lotto «{code}» e il suo barcode? Si può solo se non ha giacenza.",
+      "ACTION": "Elimina"
+    },
+    "FORM": {
+      "TITLE_NEW": "Nuovo lotto",
+      "TITLE_EDIT": "Modifica del lotto"
+    },
+    "FIELD": {
+      "CODE": "Codice del lotto",
+      "CODE_HINT": "Fino a 50 caratteri; non può ripetersi nello stesso prodotto.",
+      "EXPIRY": "Scadenza",
+      "EXPIRY_HINT": "Facoltativa.",
+      "EXPIRY_REQUIRED": "Obbligatoria per questo prodotto.",
+      "SUPPLIER": "Fornitore",
+      "SUPPLIER_NONE": "Nessun fornitore",
+      "SUPPLIER_CLEAR": "Rimuovi il fornitore",
+      "BARCODE": "Barcode",
+      "BARCODE_HINT": "Quello dell'etichetta del lotto, fino a 64 caratteri. Svuota il campo per rimuoverlo.",
+      "GENERATE": "Genera un barcode",
+      "GENERATE_NEW": "Genera un nuovo barcode",
+      "GENERATE_HINT": "Il sistema crea un codice che comincia con LT."
+    },
+    "ERROR": {
+      "CODE_TAKEN": "Esiste già un lotto con questo codice.",
+      "BARCODE_TAKEN": "Questo barcode è già usato da un altro prodotto o lotto.",
+      "BARCODE_GENERATION_FAILED": "Non sono riuscito a generare un barcode: riprova.",
+      "HAS_STOCK": "Il lotto ha ancora giacenza: scaricala prima di eliminarlo.",
+      "NOT_LOT_TRACKED": "Il prodotto non è tracciato per lotto.",
+      "LIMIT_REACHED": "Il prodotto ha già 100 lotti: è il massimo.",
+      "LOT_BARCODE_TAKEN": "Questo barcode è già usato da un lotto.",
+      "TRASHED": "Il prodotto è nel cestino: non si possono cambiare i lotti.",
+      "STALE": "Il prodotto è stato modificato nel frattempo. Ricarica i dati e ripeti.",
+      "EXPIRY_REQUIRED": "La scadenza è obbligatoria per questo prodotto."
+    }
+  },
+  "PRODUCT_SERIALS": {
+    "TITLE": "Matricole in giacenza",
+    "LOAD_ERROR": "Non riesco a leggere le matricole",
+    "EMPTY": "Nessuna matricola in giacenza",
+    "EMPTY_HINT": "Le matricole entrano con i carichi e escono con gli scarichi e le vendite.",
+    "COUNT": "{count} matricole in giacenza.",
+    "COUNT_ONE": "1 matricola in giacenza.",
+    "FILTERED": "{shown} di {total} matricole",
+    "LIMIT_REACHED": "È il massimo di matricole in giacenza per un prodotto ({max}): l'elenco è completo.",
+    "FILTER": "Filtra per matricola",
+    "NO_MATCH": "Nessuna matricola corrisponde al filtro.",
+    "CAPTION": "Matricole in giacenza",
+    "NUMBER": "Matricola",
+    "WHERE": "Punto vendita e deposito",
+    "SINCE": "In giacenza da",
+    "UNKNOWN": "Non nota",
+    "NEEDS_WAREHOUSE_READ": "Per vedere le matricole in giacenza serve il permesso di leggere il magazzino."
   },
   "GROUP_SELECTOR": {
     "LABEL": "Gruppo",
@@ -1832,6 +1952,10 @@
     "ADVANCED_PRODUCTS": {
       "LABEL": "Prodotti avanzati",
       "DESCRIPTION": "Dati avanzati dei prodotti (composizione, allergeni, attributi estesi)."
+    },
+    "STOCK_TRACKING": {
+      "LABEL": "Tracciabilità di lotti e matricole",
+      "DESCRIPTION": "Lotti, scadenze e matricole nella giacenza dei prodotti."
     }
   },
   "INTEGRATION": {
@@ -1995,7 +2119,22 @@
     },
     "FEATURES": {
       "READ_ONLY": "Le funzioni del gruppo le gestisce l’amministratore di piattaforma o il dealer.",
-      "LEGEND": "Funzioni attive per il gruppo"
+      "LEGEND": "Funzioni attive per il gruppo",
+      "TRACKING": {
+        "ON_TITLE": "Attivare la tracciabilità di lotti e matricole?",
+        "CHANGED": "Hai cambiato la tracciabilità di lotti e matricole.",
+        "ON_1": "Cosa succede:",
+        "ON_2": "Prima di attivare controlla che le vecchie versioni del backoffice e della cassa non siano più in uso: il gruppo deve usare solo il backoffice nuovo e solo la cassa nuova (ogni punto vendita con la chiave di negozio attiva), perché i programmi precedenti cancellerebbero lotti e matricole a ogni salvataggio.",
+        "ON_3": "Le giacenze di oggi diventano «senza lotto»: le distribuisci sui lotti con un inventario.",
+        "ON_4": "Per disattivare la funzione dovrai prima rimuovere la tracciabilità da tutti i prodotti, anche da quelli nel cestino.",
+        "ON_CONFIRM": "Attiva e salva",
+        "OFF_TITLE": "Disattivare la tracciabilità di lotti e matricole?",
+        "OFF_1": "Da quel momento lotti, scadenze e matricole non si vedono più né si gestiscono, e il magazzino torna a lavorare sui soli totali.",
+        "OFF_2": "Per disattivarla nessun prodotto deve avere più la tracciabilità: se ne trova ancora, il salvataggio viene rifiutato.",
+        "OFF_CONFIRM": "Disattiva e salva",
+        "NO_STORE_KEYS": "Per attivare la tracciabilità ogni punto vendita deve avere la chiave di negozio attiva: ne mancano {count} (l'elenco si ferma ai primi 50). Attivala in ognuno e riprova.",
+        "RETRY": "Le impostazioni di magazzino sono cambiate mentre salvavi: premi di nuovo Salva."
+      }
     },
     "INTEGRATIONS": {
       "READ_ONLY": "Le integrazioni del gruppo le gestisce l’amministratore di piattaforma o il dealer.",
@@ -5182,6 +5321,20 @@
     }
   },
   "HELP": {
+    "GROUP_SETTINGS_FEATURES": {
+      "TITLE": "Funzioni del gruppo",
+      "P1": "Ogni funzione accende un modulo per tutto il gruppo: se è spenta sparisce dal menu e il sistema ne rifiuta le operazioni.",
+      "P2": "La **tracciabilità di lotti e matricole** segue la merce uno per uno (scadenze, rintracciabilità). Vale solo per i gruppi che usano il backoffice nuovo e la cassa nuova in tutti i punti vendita.",
+      "P3": "Per accenderla servono il magazzino e la chiave di negozio attiva in ogni punto vendita; le giacenze di oggi diventano «senza lotto» finché non fai un inventario.",
+      "P4": "Per spegnerla nessun prodotto deve più essere tracciato."
+    },
+    "PRODUCT_TAB_TRACKING": {
+      "TITLE": "Lotti e matricole del prodotto",
+      "P1": "Scegli come seguire il prodotto: per lotto, per lotto con scadenza o per matricola. Il prodotto deve movimentare il magazzino.",
+      "P2": "Salvato il prodotto, i lotti si creano qui con codice, scadenza, fornitore e barcode: ogni lotto si salva subito, senza il pulsante Salva della pagina.",
+      "P3": "Un lotto si elimina solo senza giacenza; la tracciabilità si cambia solo senza lotti né matricole.",
+      "P4": "Per ogni lotto puoi stampare l'etichetta interna e quella GS1-128."
+    },
     "PRODUCTS_PRINT_BARCODE": {
       "TITLE": "Stampa dei codici a barre",
       "P1": "Dalla scheda **Barcode** di un prodotto stampi il **codice** (carta di 62 × 30 mm: il codice a barre con il suo testo) e il **cartellino** (124 × 30 mm: codice, nome del prodotto e prezzo con IVA).",
@@ -5388,21 +5541,21 @@
       "P1": "Le **fatture passive** sono quelle ricevute dai fornitori. Per registrarne una carichi il file **.xml** (o **.xml.p7m**, firmato) che il fornitore ha inviato.",
       "P2": "Prima di salvare vedi un'**anteprima**: i dati della fattura, le anomalie del formato, se il fornitore esiste già o verrà creato e se la fattura è già registrata. Nell'anteprima non viene scritto nulla.",
       "P3": "Per ogni riga puoi **confermare, cambiare o togliere** il prodotto proposto. Se il gruppo ha il magazzino puoi anche **caricare la merce** nel magazzino scelto.",
-      "P4": "Una fattura registrata si può rivedere, cambiare negli abbinamenti o eliminare (la merce caricata viene restituita al magazzino). Il file originale resta scaricabile."
+      "P4": "Una fattura registrata si può rivedere, cambiare negli abbinamenti o eliminare (la merce caricata viene restituita al magazzino). Il file originale resta scaricabile. Con la **tracciabilità** attiva, per le righe di prodotti a lotti o a matricola scegli il **lotto** (esistente o nuovo) o scrivi le **matricole** della merce da caricare."
     },
     "DOCUMENTS_INVOICES_NEW": {
       "TITLE": "Emettere un documento",
       "P1": "Scegli **azienda**, **punto vendita**, data e cliente, poi aggiungi le **righe**: cerca un prodotto per nome, codice o barcode, oppure scrivi una riga libera.",
       "P2": "I totali, l'IVA e le anomalie a destra sono calcolati dal server mentre scrivi: sono quelli del documento che emetti.",
       "P3": "In una fattura i **pagamenti** sono obbligatori e devono coprire esattamente il dovuto. **Emetti** salva il documento: se esci prima, le modifiche si perdono. In un documento nuovo i pagamenti partono già compilati: condizioni e modalità del cliente (altrimenti **TP02** e **MP05**), l'IBAN della banca predefinita dell'azienda e, con **TP02**, un pagamento dell'intero totale. Finché non li tocchi seguono il cliente, l'azienda e il totale.",
-      "P4": "Dal dettaglio puoi **stampare** il documento o **modificarlo**, se il suo stato lo permette."
+      "P4": "Dal dettaglio puoi **stampare** il documento o **modificarlo**, se il suo stato lo permette. Con la **tracciabilità** attiva, per un prodotto a lotti scegli il **lotto** della riga, per uno a matricola scrivi le **matricole** (una per riga, tanti quanti la quantità). Se la merce non è disponibile il documento non viene salvato e l'errore compare sulla riga."
     },
     "DOCUMENTS_CREDIT_NOTES_NEW": {
       "TITLE": "Emettere una nota di credito",
       "P1": "Una nota di credito nasce da una **fattura**: scegli se riaccreditarla **tutta** o solo alcune **righe** e quantità.",
       "P2": "Se la fattura ha già note di credito, la pagina te lo segnala e mostra quanto resta da riaccreditare.",
       "P3": "Con il magazzino attivo puoi **ricaricare la merce** in giacenza.",
-      "P4": "Una nota di credito libera, senza fattura, ha righe e cliente propri."
+      "P4": "Una nota di credito libera, senza fattura, ha righe e cliente propri. Per le righe con **matricole** scegli quali tornano indietro: devono essere tra quelle della riga della fattura."
     },
     "DOCUMENTS_RECEIPTS": {
       "TITLE": "Scontrini",
@@ -5506,6 +5659,38 @@
       "P1": "Elenca i prodotti sotto il minimo di un deposito, per fornitore, con la quantità proposta che puoi modificare.",
       "P2": "Seleziona le righe e crea un ordine per fornitore, con i prezzi del listino del fornitore.",
       "P3": "I prodotti senza fornitore restano in un gruppo a parte, senza azioni."
+    },
+    "WAREHOUSE_LOTS_STOCK": {
+      "TITLE": "Giacenza per lotto",
+      "P1": "Mostra, per ogni deposito, quanta merce c'è in ogni lotto e quando scade. La riga «Senza lotto» è la merce che non ha un lotto.",
+      "P2": "Filtra per punto vendita, deposito, prodotto, categoria o scadenza; per default i lotti esauriti non compaiono.",
+      "P3": "Esporta il risultato in CSV o Excel: il file segue i filtri della pagina."
+    },
+    "WAREHOUSE_LOTS_EXPIRING": {
+      "TITLE": "Lotti in scadenza",
+      "P1": "Elenca i lotti che scadono entro il giorno scelto (di solito un mese) e quanta merce ne resta, deposito per deposito.",
+      "P2": "I lotti già scaduti sono segnati con l'etichetta «Scaduto».",
+      "P3": "Puoi esportare l'elenco in CSV o Excel."
+    },
+    "WAREHOUSE_SERIALS": {
+      "TITLE": "Matricole in giacenza",
+      "P1": "Elenca le matricole presenti nei depositi e dove si trova ogni pezzo.",
+      "P2": "Per cercarne una scrivi il numero o l'inizio nel filtro Matricola.",
+      "P3": "Puoi esportare l'elenco in CSV o Excel."
+    },
+    "WAREHOUSE_TRACEABILITY": {
+      "TITLE": "Tracciabilità",
+      "P1": "Scegli un prodotto e il codice di un lotto, oppure scrivi una matricola: vedi tutti i movimenti che l'hanno toccata.",
+      "P2": "Ogni riga apre il movimento e, quando c'è, la vendita, il documento o l'inventario che l'ha generato.",
+      "P3": "Serve per rintracciare dove è finita la merce di un lotto, per esempio per un richiamo.",
+      "P4": "Puoi esportare il risultato in CSV o Excel."
+    },
+    "WAREHOUSE_INVENTORY_LOTS": {
+      "TITLE": "Inventario per lotto e per matricola",
+      "P1": "Per un prodotto con lotti scrivi quanta merce hai trovato in ogni lotto: un lotto che non indichi conta zero.",
+      "P2": "Se trovi un lotto che non è ancora registrato aggiungilo con codice e scadenza: viene creato alla conferma.",
+      "P3": "Per un prodotto con matricole scrivi quelle che hai trovato, una per riga: le altre risultano mancanti.",
+      "P4": "In una conta cieca non vedi la giacenza attesa. Alla conferma il sistema segnala i dati che ha dovuto sistemare."
     },
     "WAREHOUSE_TOOLS": {
       "TITLE": "Azzera deposito",
@@ -7231,12 +7416,24 @@
       "VARIANTS": "Varianti",
       "STATIONS": "Postazioni comanda",
       "STOCK": "Giacenza",
+      "TRACKING": "Lotti e matricole",
       "ATTRIBUTES": "Attributi",
       "COMPOSITION": "Composizione",
       "MEDIA": "Media",
       "MARGIN": "Marginalità",
       "SUPPLIERS": "Fornitori",
       "SHIPPING": "Spedizione"
+    },
+    "TRACKING": {
+      "LABEL": "Tracciabilità",
+      "HINT": "Come si segue il prodotto nel magazzino: per lotto, per lotto con scadenza o per matricola.",
+      "NONE": "Nessuna",
+      "LOT": "Per lotto",
+      "LOTEXPIRY": "Per lotto con scadenza",
+      "SERIAL": "Per matricola",
+      "NEEDS_WAREHOUSE": "Il prodotto deve movimentare il magazzino: spunta «Movimenta magazzino» nella scheda Generale.",
+      "SAVE_FIRST": "Salva il prodotto per gestire lotti e matricole.",
+      "PENDING": "Salva la modifica della tracciabilità per gestire lotti e matricole."
     },
     "TYPE": {
       "PRODUCT": "Prodotto",
@@ -8112,6 +8309,7 @@
       "EMPTY_MESSAGE": "La vendita non ha righe di prodotti.",
       "TRUNCATED": "Sono mostrate {shown} righe di {count}.",
       "RETURNED": "Reso",
+      "TRACKING": "Lotto e matricole",
       "TABLE": "Righe di prodotto della vendita"
     },
     "TOTALS": {
@@ -8136,6 +8334,7 @@
       "AMOUNT": "Importo reso",
       "STATE": "Stato",
       "CANCELED": "Annullato",
+      "SERIALS": "Matricole rese",
       "TABLE": "Elenco dei resi della vendita"
     },
     "ANOMALY_CODE": {
@@ -8318,6 +8517,14 @@
       "REFUND_NOTHING_LEFT": "Non ci sono righe da rendere.",
       "REFUND_LEFT": "Da rendere: {left} su {sold}",
       "REFUND_QUANTITY": "Quantità",
+      "SERIALS": "Matricole che tornano",
+      "SERIALS_LEFT": "Ancora da rendere: {serials}.",
+      "SERIALS_LEFT_MORE": "Ancora da rendere: {serials} e altre {more}.",
+      "SERIALS_ISSUE": {
+        "SERIALSREQUIRED": "Indica quali matricole tornano: ne restano più della quantità resa.",
+        "SERIALQUANTITY": "Le matricole devono essere tante quanti i pezzi resi.",
+        "SERIALSNOTINLINE": "Una o più matricole non sono tra quelle ancora da rendere di questa riga."
+      },
       "REFUND_VALUE": "Valore del reso",
       "REFUND_VALUE_HINT": "Facoltativo: se lo lasci vuoto lo calcola il sistema. Se lo indichi servono imponibile, IVA e totale, in {currency}.",
       "REFUND_RECEIPT": "Scontrino del reso",
@@ -10758,11 +10965,230 @@
         "TOO_MANY_LINES": "Ci sono troppe righe.",
         "OUT_OF_RANGE": "Valore fuori dai limiti.",
         "EXCEEDS_INVOICED": "Più di quanto fatturato.",
-        "INVOICED": "Già fatturato."
+        "INVOICED": "Già fatturato.",
+        "LOT_REQUIRED": "Scegli il lotto.",
+        "LOT_UNKNOWN": "Il lotto non esiste o non è di questo prodotto.",
+        "LOT_INSUFFICIENT": "Il lotto non ha giacenza sufficiente.",
+        "SERIALS_REQUIRED": "Indica le matricole: una per ogni pezzo.",
+        "SERIAL_QUANTITY": "Le matricole devono essere tante quanti i pezzi (e la quantità deve essere intera).",
+        "SERIAL_NOT_IN_STOCK": "Una o più matricole non sono in giacenza.",
+        "SERIAL_IN_STOCK": "Una o più matricole sono già in giacenza.",
+        "SERIALS_NOT_IN_LINE": "Una o più matricole non fanno parte della riga della fattura o sono già state rese.",
+        "NOT_TRACKED": "Il prodotto non ha lotti né matricole.",
+        "TOO_MANY_ALLOCATIONS": "Ci sono troppi lotti e matricole in una sola operazione: dividi il lavoro.",
+        "LOT_LIMIT_REACHED": "Il prodotto ha già il massimo di lotti.",
+        "SERIAL_LIMIT_REACHED": "Il prodotto ha già il massimo di matricole in giacenza.",
+        "LOT_CODE_TAKEN": "Esiste già un lotto con questo codice.",
+        "EXPIRY_REQUIRED": "Indica la scadenza del lotto.",
+        "TOO_MANY_SERIALS": "Ci sono troppe matricole in un solo documento."
       }
+    },
+    "LOTS": {
+      "TITLE": "Lotti e matricole",
+      "COLUMN": "Lotto / matricole",
+      "LOT": "Lotto",
+      "LOT_EXPIRY": "{code} (scade il {expiry})",
+      "CELL_LOT": "Lotto {lot}",
+      "CELL_SERIALS": "Matricole {serials}",
+      "CELL_SERIALS_MORE": "{serials} e altre {more}",
+      "LOT_AUTOMATIC": "Automatico (il sistema sceglie)",
+      "LOT_HINT": "Lasciando «Automatico» il sistema consuma prima il lotto che scade prima (o quello entrato prima).",
+      "LOT_LOAD_HINT": "La merce rientra nel lotto che scegli. Se il lotto non c'è ancora, crealo prima nella scheda del prodotto.",
+      "SERIALS": "Matricole",
+      "TRACKING_FAILED": "Non è stato possibile leggere i lotti e le matricole dei prodotti: la scelta non è disponibile. Riprova ad aprire la pagina.",
+      "CREDIT_SERIALS": "Matricole rese della riga {position}",
+      "CREDIT_SERIALS_LEFT": "Matricole della riga in fattura: {serials}. Indica quelle che tornano; se restano solo quelle da rendere puoi lasciare l'elenco vuoto.",
+      "STOCK_REFUSED": "Il magazzino non può muovere la merce così: controlla i lotti e le matricole segnati nelle righe.",
+      "FIX_LINES": "Controlla il lotto o le matricole delle righe segnate.",
+      "NEW_LOT": "Nuovo lotto…",
+      "CHOOSE": "Scegli il lotto",
+      "NEW_CODE": "Codice del nuovo lotto",
+      "NEW_EXPIRY": "Scadenza (facoltativa)",
+      "NEW_EXPIRY_REQUIRED": "Scadenza (obbligatoria)",
+      "LOT_QUANTITY": "Quantità del lotto",
+      "LINE": "Riga {position}: {name} ({quantity})",
+      "LOAD_MESSAGE": "Per i prodotti con lotti o matricole indica dove va la merce: un lotto esistente, un lotto nuovo oppure le matricole.",
+      "UNLOAD_MESSAGE": "Per i prodotti con lotti o matricole indica da dove esce la merce: un lotto (altrimenti sceglie il sistema) oppure le matricole."
     }
   },
   "WAREHOUSE": {
+    "LOTS": {
+      "LINE": {
+        "LEGEND_LOT": "Lotti",
+        "LEGEND_LOTEXPIRY": "Lotti con scadenza",
+        "LEGEND_SERIAL": "Matricole",
+        "COUNTED": "Contata",
+        "QUANTITY": "Quantità",
+        "MODE": "Quali lotti",
+        "MODE_LOAD_EXISTING": "Lotti esistenti",
+        "MODE_LOAD_NEW": "Nuovo lotto",
+        "MODE_UNLOAD_AUTO": "Il sistema sceglie i lotti (scade prima, esce prima)",
+        "MODE_UNLOAD_EXISTING": "Scelgo io i lotti",
+        "MODE_ADJUST_AUTO": "Solo il totale contato",
+        "MODE_ADJUST_EXISTING": "Conto per lotto",
+        "LOT": "Lotto",
+        "LOT_PLACEHOLDER": "Scegli un lotto",
+        "LOT_EXPIRY": "{code} (scade il {expiry})",
+        "LOT_HELD": "{lot}: {quantity} nel deposito",
+        "ADD_LOT": "Aggiungi un lotto",
+        "ADD_NEW_LOT": "Aggiungi un nuovo lotto",
+        "REMOVE": "Rimuovi",
+        "REMOVE_LOT_NAMED": "Rimuovi il lotto {position}",
+        "NEW_CODE": "Codice del nuovo lotto",
+        "NEW_EXPIRY": "Scadenza",
+        "UNASSIGNED": "Senza lotto",
+        "UNASSIGNED_HINT": "La parte della merce contata che non ha un lotto. Lasciala vuota se tutta la merce ha un lotto.",
+        "COUNT_HINT": "Un lotto che non indichi risulta a zero: indica tutti i lotti che hai trovato.",
+        "AUTO_HINT": "Il sistema scarica i lotti che scadono prima.",
+        "AUTO_COUNT_HINT": "Indichi solo il totale: il sistema lo distribuisce sui lotti.",
+        "SERIALS": "Matricole",
+        "SERIALS_COUNT_HINT": "La quantità è il numero di matricole.",
+        "LOADING": "Lettura dei lotti del prodotto…",
+        "LOAD_ERROR": "Non riesco a leggere i lotti del prodotto.",
+        "DERIVED": "Quantità: {quantity} (dai lotti o dalle matricole)"
+      },
+      "ISSUE": {
+        "LOTREQUIRED": "Indica da quale lotto entra o esce la merce.",
+        "SERIALSREQUIRED": "Indica le matricole: una per ogni pezzo.",
+        "LOTINCORRECT": "Scegli un lotto della lista.",
+        "QUANTITYINCORRECT": "Scrivi una quantità valida, maggiore di zero.",
+        "LOTDUPLICATE": "Un lotto compare due volte: unisci le righe.",
+        "CODEREQUIRED": "Scrivi il codice del nuovo lotto.",
+        "CODETOOLONG": "Il codice del lotto è troppo lungo (al massimo 50 caratteri).",
+        "CODEDUPLICATE": "Due nuovi lotti hanno lo stesso codice.",
+        "EXPIRYREQUIRED": "Per questo prodotto la scadenza del lotto è obbligatoria.",
+        "EXPIRYINCORRECT": "La scadenza non è una data valida.",
+        "TOOMANY": "Troppi lotti o matricole in una riga.",
+        "COUNTREQUIRED": "Indica la quantità contata."
+      },
+      "ERROR": {
+        "LOT_REQUIRED": "Per questo prodotto serve indicare il lotto.",
+        "SERIALS_REQUIRED": "Per questo prodotto servono le matricole, una per ogni pezzo.",
+        "LOT_INSUFFICIENT": "Un lotto non ha abbastanza merce nel deposito.",
+        "LOT_CODE_TAKEN": "Esiste già un lotto con questo codice per il prodotto.",
+        "SERIAL_IN_STOCK": "Una matricola è già in giacenza.",
+        "SERIAL_NOT_IN_STOCK": "Una matricola non è in giacenza in questo deposito.",
+        "NOT_TRACKED": "Il prodotto non è gestito per lotto o matricola.",
+        "LOT_UNKNOWN": "Un lotto non esiste per questo prodotto.",
+        "SERIAL_QUANTITY": "Il numero delle matricole non corrisponde alla quantità.",
+        "TOO_MANY_ALLOCATIONS": "La riga tocca troppi lotti o matricole: dividila in più righe.",
+        "LOT_LIMIT_REACHED": "Il prodotto ha raggiunto il numero massimo di lotti.",
+        "SERIAL_LIMIT_REACHED": "Il prodotto ha raggiunto il numero massimo di matricole.",
+        "EXPIRY_REQUIRED": "Per questo prodotto la scadenza del lotto è obbligatoria.",
+        "COUNT_MISMATCH": "Il totale contato non corrisponde alla somma dei lotti.",
+        "NOT_ALLOWED": "Questo prodotto non può essere contato così."
+      },
+      "DETAIL": {
+        "COLUMN": "Lotto e matricole",
+        "LOT": "Lotto {lot}",
+        "SERIALS": "Matricole: {serials}"
+      },
+      "INVENTORY": {
+        "UNASSIGNED": "Senza lotto",
+        "NEW_LOT": "{lot} (nuovo)",
+        "ROW": "{name}: contati {counted}, in giacenza {expected}, differenza {difference}",
+        "ROW_BLIND": "{name}: contati {counted}",
+        "SERIALS_COUNTED": "Matricole contate: {count}",
+        "SERIALS_NOT_COUNTED": "Matricole non ancora contate",
+        "SERIALS_EXPECTED": "Matricole in giacenza: {count}",
+        "SERIALS_MISSING": "Mancanti: {serials}",
+        "SERIALS_EXTRA": "In più: {serials}",
+        "DIALOG_TITLE": "Conta {name}",
+        "COUNT_LOTS": "Conta per lotto",
+        "COUNT_SERIALS": "Conta le matricole",
+        "COUNT_NAMED": "{label}: {name}",
+        "LOTS_HINT": "Scrivi quanta merce hai trovato in ogni lotto. Un lotto lasciato vuoto conta zero. Se trovi un lotto nuovo aggiungilo qui sotto.",
+        "LOTS_ERROR": "Non riesco a leggere i lotti del prodotto: puoi comunque contare i lotti già elencati.",
+        "EXPECTED": "In giacenza: {quantity}",
+        "SERIALS": "Matricole contate",
+        "SERIALS_HINT": "Scrivi le matricole che hai trovato, una per riga. Quelle non indicate risultano mancanti.",
+        "SAVE": "Salva la conta",
+        "CLEAR": "Azzera la conta",
+        "ANOMALIES_TITLE": "Alla conferma alcuni dati sono stati sistemati dal sistema",
+        "ANOMALY": "{text}: {count}",
+        "ANOMALY_LOT_UNKNOWN": "Lotti non trovati, la merce è andata senza lotto",
+        "ANOMALY_LOT_CODE_TAKEN": "Lotti nuovi con un codice già in uso, la merce è andata sul lotto esistente",
+        "ANOMALY_EXPIRY_REQUIRED": "Lotti nuovi senza scadenza obbligatoria, la merce è andata senza lotto",
+        "ANOMALY_LOT_LIMIT_REACHED": "Lotti nuovi non creati per il limite del prodotto",
+        "ANOMALY_SERIAL_LIMIT_REACHED": "Matricole non registrate per il limite del prodotto"
+      },
+      "REPORT": {
+        "LOAD_ERROR": "Non riesco a leggere il rapporto",
+        "SHORT_PAGE": "Questa pagina non ha righe ma il rapporto continua: vai alla pagina successiva.",
+        "EMPTY": "Nessun risultato",
+        "EMPTY_MESSAGE": "Cambia i filtri per vedere altri dati.",
+        "PRODUCT": "Prodotto",
+        "PRODUCT_PLACEHOLDER": "Cerca un prodotto",
+        "CLEAR_PRODUCT": "Rimuovi il prodotto",
+        "EXPIRING_BEFORE": "Scade entro",
+        "EXPIRING_BEFORE_HINT": "Mostra solo i lotti che scadono entro questo giorno.",
+        "EXPIRED": "Stato di scadenza",
+        "EXPIRED_ALL": "Tutti",
+        "EXPIRED_ONLY": "Solo scaduti",
+        "EXPIRED_NOT": "Solo non scaduti",
+        "ZERO": "Lotti esauriti",
+        "ZERO_HIDE": "Nascondi",
+        "ZERO_SHOW": "Mostra",
+        "BEFORE": "Scade entro",
+        "BEFORE_HINT": "Obbligatorio, al massimo due anni da oggi. Di solito un mese.",
+        "NUMBER": "Matricola",
+        "NUMBER_HINT": "La matricola intera o l'inizio.",
+        "LOT_CODE": "Codice del lotto",
+        "LOT_CODE_HINT": "Serve anche il prodotto.",
+        "SERIAL": "Matricola",
+        "SERIAL_HINT": "Il prodotto è facoltativo.",
+        "NO_LOT": "Senza lotto",
+        "EXPIRED_BADGE": "Scaduto",
+        "STORAGE_ITEM": "{place} - {storage}: {quantity}",
+        "COLUMN": {
+          "PRODUCT": "Prodotto",
+          "PLACE": "Punto vendita",
+          "STORAGE": "Deposito",
+          "LOT": "Lotto",
+          "EXPIRY": "Scadenza",
+          "QUANTITY": "Quantità",
+          "STATUS": "Stato",
+          "TOTAL": "Totale",
+          "STORAGES": "Dove si trova",
+          "SERIAL": "Matricola",
+          "SINCE": "In giacenza dal",
+          "DATE": "Data e ora",
+          "TYPE": "Tipo",
+          "ORIGIN": "Origine"
+        },
+        "ORIGIN": {
+          "SALE": "Vendita",
+          "DOCUMENT": "Documento",
+          "MANUAL": "Movimento manuale",
+          "INVENTORY": "Inventario",
+          "LEGACY": "Storico"
+        },
+        "LOTS_STOCK": {
+          "TITLE": "Giacenza per lotto",
+          "HINT": "Per ogni deposito e prodotto, quanta merce c'è in ogni lotto e quando scade.",
+          "PAGE_TITLE": "Giacenza per lotto",
+          "MISSING": "Scegli i filtri per vedere i dati."
+        },
+        "LOTS_EXPIRING": {
+          "TITLE": "Lotti in scadenza",
+          "HINT": "I lotti che scadono entro il giorno scelto, con la merce che resta nei depositi.",
+          "PAGE_TITLE": "Lotti in scadenza",
+          "MISSING": "Scegli i filtri per vedere i dati."
+        },
+        "SERIALS": {
+          "TITLE": "Matricole in giacenza",
+          "HINT": "Le matricole presenti nei depositi: dove si trova ogni pezzo.",
+          "PAGE_TITLE": "Matricole in giacenza",
+          "MISSING": "Scegli i filtri per vedere i dati."
+        },
+        "TRACEABILITY": {
+          "TITLE": "Tracciabilità",
+          "HINT": "Tutti i movimenti di un lotto o di una matricola, dall'ingresso alla vendita.",
+          "PAGE_TITLE": "Tracciabilità",
+          "MISSING": "Per cercare, scegli un prodotto e scrivi il codice del lotto, oppure scrivi una matricola."
+        }
+      }
+    },
     "BULK": {
       "CANCEL": {
         "TITLE": "Annullare i movimenti?",

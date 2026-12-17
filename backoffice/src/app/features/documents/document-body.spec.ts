@@ -27,6 +27,8 @@ function render(detail: DocumentDetail, inputs: { canOpenSale?: boolean; product
   return { fixture, root, text, section, links };
 }
 
+const section0 = (root: HTMLElement): string => root.querySelector('section[aria-label="DOCUMENTS.SECTION.LINES"]')?.textContent ?? '';
+
 describe('DocumentBody', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({ providers: [provideRouter([])] });
@@ -59,6 +61,22 @@ describe('DocumentBody', () => {
     expect(section('DOCUMENTS.SECTION.ORDERS')).toBeNull();
     expect(section('DOCUMENTS.SECTION.LINKS')).toBeNull();
     expect(section('DOCUMENTS.SECTION.PASSIVE')).toBeNull();
+  });
+
+  it('shows the lot and the serial numbers of the lines only when a line has them', () => {
+    const base = fakeDocument().lines[0];
+    expect(section0(render(fakeDocument()).root)).not.toContain('DOCUMENTS.LOTS.COLUMN');
+    const { root } = render(
+      fakeDocument({
+        lines: [
+          { ...base, lot: { id: 'l1', code: 'A1', expiry: null }, serials: ['S1', 'S2'] },
+          { ...base, index: 1, lot: null, serials: [] },
+        ],
+      }),
+    );
+    const text = section0(root);
+    expect(text).toContain('DOCUMENTS.LOTS.COLUMN');
+    expect(text).toContain('DOCUMENTS.LOTS.CELL_LOT {"lot":"A1"} · DOCUMENTS.LOTS.CELL_SERIALS {"serials":"S1, S2"}');
   });
 
   it('shows the dash for what a minimal document lacks, and no customer section', () => {

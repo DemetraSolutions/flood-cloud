@@ -21,7 +21,7 @@ import { CountSaver } from './inventory-counts';
 import { InventoryDifferences } from './inventory-differences';
 import { inventoryFailure } from './inventory-errors';
 import { InventoryLines } from './inventory-lines';
-import { ConfirmationOutcome, inventoryRoute, InventorySession, isWorking, stateKey, stateTone, VersionedSession } from './inventory.types';
+import { ConfirmationOutcome, inventoryRoute, InventoryConfirmation, InventorySession, isWorking, stateKey, stateTone, VersionedSession } from './inventory.types';
 import { WriteFailure } from './warehouse-errors';
 import { WarehouseApi } from './warehouse-api';
 import { formatDateTime } from './warehouse-format';
@@ -144,6 +144,11 @@ export class InventoryCount {
 
   protected categoriesText(session: InventorySession): string {
     return session.categoryIds.length === 0 ? this.i18n.t('WAREHOUSE.INVENTORY.ALL_PRODUCTS') : this.i18n.t('WAREHOUSE.INVENTORY.CATEGORIES_COUNT', { count: session.categoryIds.length });
+  }
+
+  /** What the confirmation could not write as counted (D-42), as sentences; empty when it wrote everything as counted. */
+  protected anomalyRows(confirmation: InventoryConfirmation): readonly string[] {
+    return Object.entries(confirmation.anomalies ?? {}).map(([code, count]) => this.i18n.t('WAREHOUSE.LOTS.INVENTORY.ANOMALY', { text: this.i18n.t(`WAREHOUSE.LOTS.INVENTORY.ANOMALY_${code.replace(/([a-z])([A-Z])/g, '$1_$2').toUpperCase()}`), count: formatQuantity(this.i18n, count) }));
   }
 
   protected phaseText(phase: 'counts' | 'uncounted' | 'done'): string {

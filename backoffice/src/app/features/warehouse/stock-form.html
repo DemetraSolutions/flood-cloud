@@ -123,12 +123,14 @@
     [values]="model().lines"
     [search]="productSearch()"
     [pricing]="needsSupplier()"
+    [kind]="trackedKind()"
     [quantityLabel]="'WAREHOUSE.LINES.QUANTITY' | t"
     [currency]="currency()"
     (add)="addLine()"
     (remove)="removeLine($event)"
     (pick)="onPick($event)"
     (merge)="onMerge($event)"
+    (tracked)="onTracked($event)"
   />
 
   <fc-action-bar>

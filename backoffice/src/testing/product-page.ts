@@ -74,6 +74,8 @@ export const ALL_FEATURES = {
   services: true,
   scales: true,
   advancedProducts: true,
+  /** Off here so that the tabs the other tests list stay as they are; the tracking tests turn it on. */
+  stockTracking: false,
 };
 export const NO_FEATURES = Object.fromEntries(
   Object.keys(ALL_FEATURES).map((name) => [name, false]),

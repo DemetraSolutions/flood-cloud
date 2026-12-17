@@ -1,0 +1,58 @@
+<fc-dialog [heading]="title()" [wide]="true" [open]="open()" (openChange)="open.set($event)">
+  <fc-quick-help entryId="warehouse-inventory-lots" />
+  @if (isSerial()) {
+    <p class="note">{{ 'WAREHOUSE.LOTS.INVENTORY.SERIALS_HINT' | t }}</p>
+    @if (expectedCount(); as expected) {
+      <p class="note">{{ 'WAREHOUSE.LOTS.INVENTORY.SERIALS_EXPECTED' | t: { count: expected } }}</p>
+    }
+    <fc-serial-list [label]="'WAREHOUSE.LOTS.INVENTORY.SERIALS' | t" [serials]="draft().serials" (serialsChange)="setSerials($event)" />
+  } @else {
+    <p class="note">{{ 'WAREHOUSE.LOTS.INVENTORY.LOTS_HINT' | t }}</p>
+    @if (readFailed()) {
+      <p class="problem" role="alert">{{ 'WAREHOUSE.LOTS.INVENTORY.LOTS_ERROR' | t }}</p>
+    }
+    <div class="grid">
+      @for (lot of lots(); track lot.id) {
+        <fc-text-field
+          [label]="lotLabel(lot)"
+          [hint]="expectedText(lot)"
+          inputmode="decimal"
+          autocomplete="off"
+          [value]="countOf(lot)"
+          (valueChange)="setCount(lot, $event)"
+        />
+      }
+    </div>
+    @for (row of draft().newLots; track $index; let i = $index) {
+      <div class="row">
+        <fc-text-field [label]="'WAREHOUSE.LOTS.LINE.NEW_CODE' | t" autocomplete="off" [value]="row.code" (valueChange)="setNewLot(i, { code: $event })" />
+        <fc-text-field
+          type="date"
+          [label]="'WAREHOUSE.LOTS.LINE.NEW_EXPIRY' | t"
+          [required]="tracking() === 'lotExpiry'"
+          [value]="row.expiry"
+          (valueChange)="setNewLot(i, { expiry: $event })"
+        />
+        <fc-text-field [label]="'WAREHOUSE.LOTS.LINE.COUNTED' | t" inputmode="decimal" autocomplete="off" [value]="row.quantity" (valueChange)="setNewLot(i, { quantity: $event })" />
+        <button fc-button variant="ghost" type="button" [attr.aria-label]="'WAREHOUSE.LOTS.LINE.REMOVE_LOT_NAMED' | t: { position: i + 1 }" (click)="removeNewLot(i)">
+          {{ 'WAREHOUSE.LOTS.LINE.REMOVE' | t }}
+        </button>
+      </div>
+    }
+    <div class="actions">
+      <button fc-button variant="secondary" type="button" (click)="addNewLot()">{{ 'WAREHOUSE.LOTS.LINE.ADD_NEW_LOT' | t }}</button>
+    </div>
+    <fc-text-field
+      [label]="'WAREHOUSE.LOTS.LINE.UNASSIGNED' | t"
+      [hint]="'WAREHOUSE.LOTS.LINE.UNASSIGNED_HINT' | t"
+      inputmode="decimal"
+      autocomplete="off"
+      [error]="showIssue() ? issue() : null"
+      [value]="draft().unassigned"
+      (valueChange)="setUnassigned($event)"
+    />
+  }
+  <button fcDialogActions fc-button variant="ghost" type="button" (click)="clear()">{{ 'WAREHOUSE.LOTS.INVENTORY.CLEAR' | t }}</button>
+  <button fcDialogActions fc-button variant="secondary" type="button" (click)="open.set(false)">{{ 'COMMON.CANCEL' | t }}</button>
+  <button fcDialogActions fc-button type="button" (click)="save()">{{ 'WAREHOUSE.LOTS.INVENTORY.SAVE' | t }}</button>
+</fc-dialog>

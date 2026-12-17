@@ -8,6 +8,7 @@ import { Button } from '../../shared/ui/button/button';
 import { Dialog } from '../../shared/ui/dialog/dialog';
 import { FormError } from '../../shared/ui/form-error/form-error';
 import { Icon } from '../../shared/ui/icon/icon';
+import { SerialList } from '../../shared/ui/serial-list/serial-list';
 import { TextField } from '../../shared/ui/text-field/text-field';
 import { SaleActionRun } from './sale-action-run';
 import { focusFirstProblem, saleDialogText } from './sale-dialog-support';
@@ -37,6 +38,11 @@ const SERVER_FIELDS: Readonly<Record<string, string>> = {
   'fiscalReceiptInfo.amount': 'receipt.amount',
 };
 
+/** The issues of the serial numbers that have a message of their own. */
+const SERIAL_ISSUES: ReadonlySet<string> = new Set(['serialsRequired', 'serialQuantity', 'serialsNotInLine']);
+/** How many serial numbers the hint of a line lists. */
+const SERIALS_SHOWN = 8;
+
 /** A refund whose outcome is not known: the key it was sent with, what it was and what the sale was like. */
 interface UncertainRefund {
   readonly key: string;
@@ -62,7 +68,7 @@ interface UncertainRefund {
  */
 @Component({
   selector: 'fc-sale-refund-dialog',
-  imports: [Button, Dialog, FormError, Icon, SaleReceiptFields, TextField, TPipe],
+  imports: [Button, Dialog, FormError, Icon, SaleReceiptFields, SerialList, TextField, TPipe],
   templateUrl: './sale-refund-dialog.html',
   styleUrl: './sale-dialog.css',
 })
@@ -142,6 +148,27 @@ export class SaleRefundDialog {
     this.form.update((form) => ({ ...form, quantities: { ...form.quantities, [index]: text } }));
   }
 
+  protected setSerials(index: number, serials: readonly string[]): void {
+    this.form.update((form) => ({ ...form, serials: { ...form.serials, [index]: serials } }));
+  }
+
+  /** The text of the issue of the serial numbers of a line, `null` when it has none. */
+  protected serialsError(index: number): string | null {
+    const issue = this.issues()[`serials.${index}`];
+    if (issue === undefined) {
+      return null;
+    }
+    return this.i18n.t(SERIAL_ISSUES.has(issue) ? `SALES.ACTION.SERIALS_ISSUE.${issue.toUpperCase()}` : issueMessageKey(issue));
+  }
+
+  /** A few of the serial numbers still to return of a line, to choose from (`''` when the line has none). */
+  protected serialsLeft(serials: readonly string[]): string {
+    const shown = serials.slice(0, SERIALS_SHOWN).join(', ');
+    return serials.length > SERIALS_SHOWN
+      ? this.i18n.t('SALES.ACTION.SERIALS_LEFT_MORE', { serials: shown, more: serials.length - SERIALS_SHOWN })
+      : this.i18n.t('SALES.ACTION.SERIALS_LEFT', { serials: shown });
+  }
+
   protected setValue(field: 'taxable' | 'tax' | 'total', text: string): void {
     this.form.update((form) => ({ ...form, [field]: text }));
   }
@@ -205,6 +232,11 @@ export class SaleRefundDialog {
     if (position !== null) {
       const index = this.sent[Number(position[1])];
       return index === undefined ? undefined : `quantity.${index}`;
+    }
+    const serials = /^products\.(\d+)\.serials$/.exec(field);
+    if (serials !== null) {
+      const index = this.sent[Number(serials[1])];
+      return index === undefined ? undefined : `serials.${index}`;
     }
     const line = /^quantity\.(\d+)$/.exec(field);
     return line === null ? undefined : `quantity.${line[1]}`;

@@ -1,4 +1,5 @@
 import { AmendBody, FiscalReceiptBody, RefundBody } from './sale-api';
+import { serialsIssue, serialsOf } from '../documents/lot-serials';
 import { SaleDetail, SaleProduct } from './sale.types';
 
 /** Largest amount and counter the server accepts. */
@@ -16,7 +17,7 @@ export function movesCreditOf(sale: Pick<SaleDetail, 'fidelityCardUsed' | 'payme
 }
 
 /** Issue of a field of the dialogs (the names of `FORM.ISSUE`). */
-export type SaleIssue = 'type' | 'maximum' | 'maxLength' | 'incorrect' | 'required' | 'format';
+export type SaleIssue = 'type' | 'maximum' | 'maxLength' | 'incorrect' | 'required' | 'format' | 'serialsRequired' | 'serialQuantity' | 'serialsNotInLine' | 'tooMany';
 
 /** The payments an amendment may change (the credit used cannot be negative). */
 export const PAYMENT_FIELDS = ['cash', 'electronic', 'cheque', 'tickets', 'fidelityCredit'] as const;
@@ -260,13 +261,25 @@ export interface ReturnableLine {
   readonly product: SaleProduct;
   /** `quantity - returned`, never below zero. */
   readonly left: number;
+  /** The serial numbers of the line that were not returned yet (`[]` when the line has none). */
+  readonly serials: readonly string[];
 }
 
 /** The lines that can still be returned: the ones sold (quantity above zero) of which something is left. */
-export function returnableLines(sale: Pick<SaleDetail, 'products'>): ReturnableLine[] {
+export function returnableLines(sale: Pick<SaleDetail, 'products' | 'refunds'>): ReturnableLine[] {
+  const back = new Set<string>();
+  for (const refund of sale.refunds.filter((candidate) => !candidate.canceled)) {
+    for (const line of refund.products) {
+      line.serials.forEach((serial) => back.add(`${line.index}\u0000${serial}`));
+    }
+  }
   return sale.products
     .filter((product) => product.quantity > 0)
-    .map((product) => ({ product, left: Math.max(0, round3(product.quantity - product.returned)) }))
+    .map((product) => ({
+      product,
+      left: Math.max(0, round3(product.quantity - product.returned)),
+      serials: product.serials.filter((serial) => !back.has(`${product.index}\u0000${serial}`)),
+    }))
     .filter((line) => line.left > 0);
 }
 
@@ -289,6 +302,8 @@ export function parseQuantity(text: string): number | null {
 export interface RefundForm {
   /** Quantity to return of each line, by `index` of the line (`''` for none). */
   quantities: Readonly<Record<number, string>>;
+  /** The serial numbers that come back of each line, by `index` of the line (none for a line with nothing typed). */
+  serials: Readonly<Record<number, readonly string[]>>;
   taxable: string;
   tax: string;
   total: string;
@@ -297,7 +312,7 @@ export interface RefundForm {
 
 /** The refund dialog as it opens. */
 export function emptyRefundForm(): RefundForm {
-  return { quantities: {}, taxable: '', tax: '', total: '', receipt: { ...EMPTY_RECEIPT } };
+  return { quantities: {}, serials: {}, taxable: '', tax: '', total: '', receipt: { ...EMPTY_RECEIPT } };
 }
 
 /**
@@ -319,6 +334,11 @@ export function refundIssues(lines: readonly ReturnableLine[], form: RefundForm)
       issues[`quantity.${line.product.index}`] = 'type';
     } else if (quantity > line.left) {
       issues[`quantity.${line.product.index}`] = 'maximum';
+    } else {
+      const issue = serialsProblem(line, form.serials[line.product.index] ?? []);
+      if (issue !== undefined) {
+        issues[`serials.${line.product.index}`] = issue;
+      }
     }
   }
   const value = [form.taxable, form.tax, form.total];
@@ -334,9 +354,32 @@ export function refundIssues(lines: readonly ReturnableLine[], form: RefundForm)
   return { ...issues, ...receiptIssues(form.receipt, 'receipt') };
 }
 
+/**
+ * What is wrong with the serial numbers entered for a line, as far as the client can tell for sure: a repeated number, one
+ * that is too long or has a character that is not allowed, one that is not among the ones not returned yet. How many
+ * of them the quantity returned needs is left to the server (`serialQuantity`): the ratio between the unit of the line
+ * and the pieces is not known here.
+ */
+function serialsProblem(line: ReturnableLine, serials: readonly string[]): SaleIssue | undefined {
+  if (line.serials.length === 0) {
+    return undefined;
+  }
+  const own = serialsIssue(serials);
+  if (own !== undefined) {
+    return own as SaleIssue;
+  }
+  return serialsOf(serials).every((serial) => line.serials.includes(serial)) ? undefined : 'serialsNotInLine';
+}
+
 /** The lines the user chose to return: the ones with a quantity typed. */
 export function chosenLines(lines: readonly ReturnableLine[], form: RefundForm): ReturnableLine[] {
   return lines.filter((line) => (form.quantities[line.product.index] ?? '').trim() !== '');
+}
+
+/** The `serials` of a line of the body, nothing when none were typed. */
+function serialsPart(typed: readonly string[]): { serials?: string[] } {
+  const serials = serialsOf(typed);
+  return serials.length === 0 ? {} : { serials };
 }
 
 /**
@@ -361,6 +404,7 @@ export function refundBody(
       index: line.product.index,
       ...(line.product.productId === null ? {} : { productId: line.product.productId }),
       quantity: parseQuantity(form.quantities[line.product.index] as string) as number,
+      ...serialsPart(form.serials[line.product.index] ?? []),
     })),
   };
   if (form.total.trim() !== '') {

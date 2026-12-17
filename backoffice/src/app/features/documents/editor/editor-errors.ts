@@ -25,6 +25,21 @@ export const EDITOR_ISSUES = [
   'outOfRange',
   'exceedsInvoiced',
   'invoiced',
+  'lotRequired',
+  'lotUnknown',
+  'lotInsufficient',
+  'serialsRequired',
+  'serialQuantity',
+  'serialNotInStock',
+  'serialInStock',
+  'serialsNotInLine',
+  'notTracked',
+  'tooManyAllocations',
+  'lotLimitReached',
+  'serialLimitReached',
+  'lotCodeTaken',
+  'expiryRequired',
+  'tooManySerials',
 ] as const;
 
 const KNOWN: ReadonlySet<string> = new Set(EDITOR_ISSUES);
@@ -55,3 +70,16 @@ export function problemText(i18n: I18nService, detail: ApiErrorDetail): string {
   }
   return detail.field.startsWith('xml.') ? i18n.t('DOCUMENTS.EDITOR.PROBLEM.XML', { text: `${detail.field.split('.').slice(-1)[0]} (${detail.issue})` }) : i18n.t('DOCUMENTS.EDITOR.PROBLEM.FIELD', { field: detail.field, text });
 }
+
+/**
+ * Whether a refusal is the warehouse saying that the stock cannot be moved as the lines ask (a lot
+ * with too little stock, serial numbers not in stock or already in stock): every detail names the lot
+ * or the serial numbers of a line. The form puts each on its field and explains them together.
+ *
+ * @param details The details of the error.
+ */
+export function isStockRefusal(details: readonly ApiErrorDetail[]): boolean {
+  return details.length > 0 && details.every((detail) => /^(?:data\.)?lines\.\d+\.(?:lots|lotId|serials)$/.test(detail.field) && STOCK_ISSUES.has(detail.issue));
+}
+
+const STOCK_ISSUES: ReadonlySet<string> = new Set(['lotInsufficient', 'serialNotInStock', 'serialInStock']);
