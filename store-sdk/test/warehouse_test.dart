@@ -779,12 +779,12 @@ void main() {
   test('the warehouse space belongs to the client and the version', () async {
     final client = clientFor();
     expect(identical(client.warehouse, client.warehouse), isTrue);
-    expect(storeSdkVersion, '0.9.0');
+    expect(storeSdkVersion, '0.11.0');
     cloud.reply('GET', stockPath, okList([]));
     await client.warehouse.stockPage();
     expect(
       cloud.requests.single.headers['user-agent'],
-      'flood_store_sdk/0.9.0',
+      'flood_store_sdk/0.11.0',
     );
     client.close();
   });

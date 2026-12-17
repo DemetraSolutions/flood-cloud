@@ -437,6 +437,53 @@ sync.wake(); // dopo il commit: la coda legge con outbox.oldest()
 
 Un rifiuto definitivo di un `PUT` **non ferma** le operazioni successive dello stesso tavolo: un `PUT` successivo è un nuovo tentativo con un `savedAt` più nuovo e un `DELETE` libera la chiave. Limite del cloud: **300 scritture al minuto per chiave**, rispettato con `429`/`Retry-After` (nessun rallentamento lato client).
 
+## QR dei tavoli e pagamenti dal tavolo
+
+Per i punti vendita con Flood Pay e il pagamento con QR (`doc/Store-API.md` §4.19 e §4.20). Nessuna dipendenza: SHA-256 e HMAC-SHA-256 sono nella libreria (vettori FIPS 180-4 e RFC 4231 nei test).
+
+### QR variabile (modalità `dynamic`)
+
+```dart
+var state = await client.tableQr.read();           // a ogni avvio e a ogni evento tableQrKey.rotated
+if (state is StoreTableQrKeyMissing) {
+  final made = await client.tableQr.createKey();   // idempotente: 201 se creata, 200 se c'era
+  state = StoreTableQrDynamic(made.key);
+}
+if (state case StoreTableQrDynamic(:final key)) {
+  // Offline, per ogni conto aperto salvato con `tableStates.save`:
+  final url = key.dynamicUrl(tableId: 't12', billId: checkout['timestampId']! as String);
+  // url = <baseUrl>/<codice di 34 caratteri>: è ciò che si mette nel QR.
+}
+```
+
+- `StoreTableQrKey.dynamicCode` / `dynamicUrl` / `verifyDynamicCode` sono funzioni pure e offline (stessa regola e stessi vettori del cloud, `backend/test/fixtures/table-qr-vectors.json`). `tableId` è l'id del tavolo nella configurazione delle sale (`table.originalTable.id` del conto) e, come `billId`, deve essere `^[A-Za-z0-9_-]{1,64}$`; un sottotavolo (`<tavolo>-<n>`, trattino e 1-3 cifre in fondo) non ha codice. Un `StoreTableQrInputException` significa **nessun codice da mostrare**: non mostrare nulla. Il codice vale solo dopo che il `PUT` del conto è stato salvato e finché lo stesso conto resta aperto.
+- `StoreTableQrOff`: nessun codice. `StoreTableQrStatic`: gli URL dei QR fissi li calcola il cloud (una pagina per volta, `read(cursor: ...)`); la cassa li ristampa, il segreto non esce mai.
+- **Il segreto `K` è una credenziale.** Vive solo in memoria nell'oggetto `StoreTableQrKey`: la libreria non lo salva, non lo scrive in `toString`, errori o log. `wipe()` azzera **solo la copia della libreria**, non le stringhe già create (corpo della risposta, JSON decodificato, l'ingresso di `fromEncoded`, i risultati di `exportSecret()`): per questo `exportSecret()` si chiama **una volta** e il testo va subito al deposito sicuro. `baseUrl` è accettato solo `https`, senza query, frammento o credenziali. All'applicazione resta di: conservarlo nel **deposito sicuro del sistema operativo** (`key.exportSecret()` per salvarlo, `StoreTableQrKey.fromEncoded(...)` per ricaricarlo), non scriverlo mai in file, database, backup, log o crash report, **cancellarlo** (`key.wipe()` e dal deposito) alla revoca della chiave di negozio (`401`) e quando il punto vendita passa a `static`, ricalcolare i codici dei conti aperti dopo `tableQrKey.rotated` (`StoreTableQrEventTypes.keyRotated`: rileggere `tableQr.read()`; senza segreto nell'evento). Dopo `tableQr.tableRegenerated` (`StoreTableQrEventTypes.tableRegenerated`, modalità `static`) si rileggono gli URL dei QR fissi. `createKey()` risponde `409` (`StoreConflictException`, `hasDetail('mode', 'incorrect')`) se il punto vendita non è `dynamic` con Flood Pay e pagamento QR accesi.
+
+### Pagamenti dal tavolo (§4.20)
+
+```dart
+await client.tablePayments.setCapability(true);       // dopo OGNI attivazione, solo se sai applicare i pagamenti
+final pending = await client.tablePayments.allPending();   // a ogni avvio, dopo gli eventi
+final p = await client.tablePayments.get(paymentId);
+await client.tablePayments.reportApplied(p.id);       // dopo aver riscritto lo stato del tavolo
+await client.tablePayments.reportRejected(p.id, StoreTablePaymentRejection.billClosed);
+```
+
+Gli eventi `tablePayment.held|confirmed|released` (`StoreTablePaymentEventTypes`) hanno `resourceKind` `tablePayment`: `event.tablePayment` legge `current` come `StoreTablePayment` (`null` se non è un evento di pagamento o `current` è `null`, `FormatException` se `current` è malformato; `event.tryTablePayment` dà `null` anche in quel caso. **Con `null` o `current` malformato si rilegge il pagamento con `get(event.resourceId)`**; gli altri tipi e generi si ignorano come sempre). **Si decide su `payment.status`, non sul tipo**: un `held` letto dopo la conferma ha `status` `confirmed`. `needsApplying`, `isHeld` e `isGone` lo riassumono.
+
+Regole del contratto (§4.20) che restano **all'applicazione**:
+
+1. Dichiarare la capacità solo se si sanno applicare i pagamenti, a ogni attivazione; ritirarla (`setCapability(false)`) quando non si possono più applicare (rilascia subito le trattenute vive).
+2. Applicare al conto di `billId` e `tableId`: nel `payments[]` del conto **`cloudPaymentId` = `payment.id`**, `amount` = `payment.amountEuro` (euro, mancia esclusa); la **mancia** è una riga con id prodotto **`000-tip`** (`payment.tipEuro`); per un pagamento per righe, le quantità di `payment.lines` si associano alle righe del conto per `timestampId`.
+3. **Mai due volte**: prima di applicare cercare nel conto un pagamento con lo stesso `cloudPaymentId`; se c'è, passare direttamente all'esito (lo stesso pagamento arriva più volte: evento ripetuto, elenco dopo un riavvio).
+4. **Prima riscrivere lo stato del tavolo** (`tableStates.save`, con il pagamento dentro), **solo dopo** `reportApplied`. Se il processo si ferma tra i due passi, il pagamento resta `confirmed`: al riavvio lo si trova già nel conto e si manda solo l'esito.
+5. Il tavolo è pagato solo quando il resto è zero. **Non rifiutare mai** per «tavolo occupato da un operatore» né per un importo oltre il resto: si applica appena possibile e si **segnala la differenza all'operatore**. `reportRejected` è solo per ciò che rende **impossibile** applicarlo (`billClosed`, `billSplit`, `linesChanged`, `notApplicable`): ogni rifiuto costringe l'integratore a rimborsare un cliente che ha già pagato.
+6. **Avvisare l'operatore delle trattenute vive** (`isHeld`) e dei pagamenti `confirmed` non ancora applicati prima di chiudere il conto: chiuderlo li rende impossibili (`billClosed`).
+7. `released` (e `expired`) si **rilegge, non si applica**: non è stato incassato; togliere l'avviso e rileggere il pagamento o il conto.
+8. Un solo esito per pagamento: dopo `StoreConflictException.isOutcomeAlreadySet` rileggere il pagamento (`get`) e allineare la cassa a ciò che il cloud ha registrato; `isNotConfirmed` vuol dire che non era mai stato incassato. Un `overdue` (confermato da più di 10 minuti) va applicato o rifiutato subito.
+9. Le scritture (capacità ed esiti insieme) sono 120 al minuto per chiave: `StoreRateLimitedException` con `retryAfter`, la libreria non ritenta; ripetere lo stesso esito è sicuro. `503`: ritentare con attesa crescente.
+
 ## Magazzino (sola lettura)
 
 Il server di negozio legge la **giacenza** e i **movimenti del proprio punto vendita** (§4.15), nello spazio `client.warehouse` (`StoreWarehouse`). **La libreria non scrive nel magazzino**, e la scelta è voluta: il cloud muove le giacenze da solo quando registra le vendite, i resi, gli annullamenti e le note di credito che la cassa gli manda; i movimenti manuali (carico, scarico, rettifica, trasferimento) si fanno dal backoffice. Le API del negozio hanno anche le scritture manuali, ma questa libreria **non le avvolge** di proposito.

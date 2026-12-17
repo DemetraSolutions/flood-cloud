@@ -20,6 +20,8 @@ export 'src/orders.dart';
 export 'src/reservations.dart';
 export 'src/sales.dart';
 export 'src/scheduler.dart';
+export 'src/table_payments.dart';
+export 'src/table_qr.dart';
 export 'src/table_states.dart';
 export 'src/table_states_sync.dart';
 export 'src/warehouse.dart';

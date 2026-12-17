@@ -18,6 +18,8 @@ import 'orders.dart';
 import 'reservations.dart';
 import 'sales.dart';
 import 'scheduler.dart';
+import 'table_payments.dart';
+import 'table_qr.dart';
 import 'table_states.dart';
 import 'transport.dart';
 import 'warehouse.dart';
@@ -27,6 +29,8 @@ part 'catalog_client.dart';
 part 'credit_notes_client.dart';
 part 'customers_client.dart';
 part 'sales_client.dart';
+part 'table_payments_client.dart';
+part 'table_qr_client.dart';
 part 'table_states_client.dart';
 part 'warehouse_client.dart';
 
@@ -41,7 +45,7 @@ typedef StoreKeyProvider = Future<String> Function();
 typedef HttpClientFactory = HttpClient Function();
 
 /// Version of the library, sent in `User-Agent`.
-const storeSdkVersion = '0.9.0';
+const storeSdkVersion = '0.11.0';
 
 /// Client of the `/v1` calls that the point-of-sale server makes with its
 /// store key.
@@ -158,6 +162,12 @@ final class StoreClient {
 
   /// The state of the tables calls (§4.12): see [StoreTableStates].
   late final StoreTableStates tableStates = StoreTableStates._(this);
+
+  /// The payments of the tables calls (§4.20): see [StoreTablePayments].
+  late final StoreTablePayments tablePayments = StoreTablePayments._(this);
+
+  /// The QR codes of the tables calls (§4.19): see [StoreTableQr].
+  late final StoreTableQr tableQr = StoreTableQr._(this);
 
   /// The warehouse reads (§4.15, read only): see [StoreWarehouse].
   late final StoreWarehouse warehouse = StoreWarehouse._(this);
@@ -721,6 +731,7 @@ final class StoreClient {
     'shifts',
     'workshifts',
     'table-states',
+    'table-payments',
     'invoices',
   };
 
@@ -755,6 +766,10 @@ final class StoreClient {
     'closures',
     'warehouse',
     'stock',
+    'table-qr',
+    'capability',
+    'outcome',
+    'key',
   };
 
   /// A route template for error messages: every segment that is not a known
@@ -764,7 +779,7 @@ final class StoreClient {
     final out = <String>[];
     var afterCollection = false;
     for (final segment in url.pathSegments) {
-      if (afterCollection) {
+      if (afterCollection && !_fixedSegments.contains(segment)) {
         out.add('{id}');
         afterCollection = false;
       } else if (_collections.contains(segment)) {

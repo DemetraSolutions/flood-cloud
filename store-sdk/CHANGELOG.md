@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.11.0
+
+QR dei tavoli e pagamenti dal tavolo (passi PG4-PG6), `doc/Store-API.md` §4.19 e §4.20.
+
+- **SHA-256 e HMAC-SHA-256 nella libreria** (`sha256.dart`, interna; nessun pacchetto): vettori FIPS 180-4 (vuoto, `abc`, 448 e 896 bit, un milione di `a`, confini del padding) e RFC 4231 casi 1-7 (troncamento e chiavi lunghe) in `test/sha256_test.dart`; confronto dei tag a tempo costante.
+- `client.tableQr` (`StoreTableQr`): `read({roomId, limit, cursor})` -> `StoreTableQrState` (`StoreTableQrOff`, `StoreTableQrDynamic` con la chiave, `StoreTableQrKeyMissing`, `StoreTableQrStatic` con gli URL dei QR fissi a pagine) e `createKey()` -> `StoreTableQrKeyResult` (`created`: `201`/`200`, idempotente).
+- `StoreTableQrKey`: la regola del QR variabile in funzioni pure e offline, `dynamicCode`, `dynamicUrl`, `verifyDynamicCode` (`enc` con prefissi di lunghezza u16 in UTF-8, tag HMAC troncato a 16 byte, codice `base64url(0x01 || kid || tag)` di 34 caratteri). `StoreTableQrInputException` (`StoreTableQrProblem`: `tableIdInvalid`, `subTable`, `billIdInvalid`; `tableId` e `billId` devono essere `^[A-Za-z0-9_-]{1,64}$` e un sottotavolo non ha codice; il vettore `Tavolo_è-9` è riprodotto dalla sola regola interna) quando non va mostrato alcun codice. Test su **tutti** i vettori di `backend/test/fixtures/table-qr-vectors.json` (letto dal monorepo, non copiato: un'unica fonte; il test fallisce se manca) e anche sui fissi.
+- Sicurezza: `hmacSha256` azzera i propri buffer (solo VM, interi a 64 bit); `wipe()` azzera solo la copia della libreria; `baseUrl` solo `https` senza query, frammento o credenziali; `lines` malformate sono `FormatException`; `StoreEvent.tryTablePayment`; `StoreTableQrEventTypes` (`tableQrKey.rotated`, `tableQr.tableRegenerated`); le etichette dei percorsi negli errori tengono fissi `capability`, `outcome`, `key` anche dopo una collezione.
+- **Il segreto non esce mai**: `StoreTableQrKey` lo tiene solo in memoria, nessun `toString`, errore o messaggio lo contiene (`exportSecret()` solo per il deposito sicuro del sistema, `wipe()` lo azzera).
+- `client.tablePayments` (`StoreTablePayments`): `capability()`, `setCapability(bool)`, `get(id)`, `pending({limit, cursor})`, `allPending()` (tutte le pagine, al più `StoreTablePayments.maxPages`, cursore ripetuto = `StoreUnexpectedResponseException`), `reportApplied(id)` e `reportRejected(id, StoreTablePaymentRejection)`. Modelli `StoreTablePayment` (`needsApplying`, `isHeld`, `isGone`, `amountEuro`, `tipEuro`), `StoreTablePaymentLine`, `StoreTablePaymentOutcome`, costanti `TablePaymentStatuses`.
+- Eventi: `StoreTablePaymentEventTypes` e, su `StoreEvent`, `isTablePaymentEvent` e `tablePayment` (legge `current` come pagamento; i tipi e i generi sconosciuti non rompono il consumatore). `StoreConflictException.isOutcomeAlreadySet` e `isNotConfirmed` (`409` dell'esito).
+- `storeSdkVersion` 0.11.0 (i test della versione negli altri file sono aggiornati). README: sezione "QR dei tavoli e pagamenti dal tavolo" con le regole del contratto §4.20 (`cloudPaymentId`, riga `000-tip`, prima lo stato del tavolo poi l'esito, mai due volte, avviso sulle trattenute vive, `released` si rilegge).
+
 ## 0.9.0
 
 Magazzino, **sola lettura** (fase SD9, D-40), `doc/Store-API.md` §4.15.
