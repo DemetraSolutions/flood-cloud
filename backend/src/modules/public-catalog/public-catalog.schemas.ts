@@ -114,11 +114,11 @@ const publicProductPlaces = () =>
   );
 
 /**
- * The fields of a product a public body never has: the costs and the suppliers, the images and the files, the print stations (they are not in the shape of a product), the stock (it is read only), the bill of materials,
+ * The fields of a product a public body never has: the costs and the suppliers, the images and the files, the print stations (they are not in the shape of a product), the stock (it is read only) and its tracking, the bill of materials,
  * the settings of the rooms, the colors of the cash register, the integrations and the internal flags. Anything not listed here is the same as the backoffice and is governed by the functions of the group in the same way.
  */
 function publicProductShape() {
-  const { simpleCost: _cost, suppliers: _suppliers, image: _image, gallery: _gallery, internalFileName: _file, externalUrl: _url, integrations: _integrations, productionValue: _production, colors: _colors, dining: _dining, favoriteHandheld: _handheld, toCheck: _toCheck, stock: _stock, components: _components, enabled: _enabled, prices: _prices, places: _places, barcodes: _barcodes, ...rest } = productShape();
+  const { simpleCost: _cost, suppliers: _suppliers, image: _image, gallery: _gallery, internalFileName: _file, externalUrl: _url, integrations: _integrations, productionValue: _production, colors: _colors, dining: _dining, favoriteHandheld: _handheld, toCheck: _toCheck, stock: _stock, components: _components, enabled: _enabled, prices: _prices, places: _places, barcodes: _barcodes, tracking: _tracking, ...rest } = productShape();
   return { ...rest, status: optional(writableStatus()), barcodes: optional(publicBarcodes()), prices: optional(array(publicPrice(), { max: PRODUCT_LIMITS.prices })), places: optional(publicProductPlaces()) };
 }
 

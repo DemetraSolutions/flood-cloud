@@ -39,6 +39,8 @@ export interface RateLimitRules {
   readonly roomsLogExportPerUser: RateLimitRule;
   /** CSV and ZIP exports of the documents of a group per authenticated user: each reads up to a whole perimeter. */
   readonly documentsExportPerUser: RateLimitRule;
+  /** Pages of the reports by lot and by serial number of a group per authenticated user: each scans the tracked products (up to a bounded number) or the movements of a lot, so they have a bucket of their own on top of {@link RateLimitRules.apiPerUser}. */
+  readonly lotReportsPerUser: RateLimitRule;
   /** Calculation previews of a document per authenticated user: the form asks for one at every change, and each reads the catalog lines it names. */
   readonly documentsPreviewPerUser: RateLimitRule;
   /** Writes of the warehouse per authenticated user: movements, corrections, transfers, productions, counts and confirmation of an inventory, supplier orders of a reorder. */
@@ -327,6 +329,7 @@ export function createRateLimitRules(config: Config): RateLimitRules {
     roomsLogPerUser: Object.freeze({ bucket: 'rooms-log:user', limit: config.rateLimitRoomsLogPerUser, key: perUser }),
     roomsLogExportPerUser: Object.freeze({ bucket: 'rooms-log-export:user', limit: config.rateLimitRoomsLogExportPerUser, key: perUser }),
     documentsExportPerUser: Object.freeze({ bucket: 'documents-export:user', limit: config.rateLimitDocumentsExportPerUser, key: perUser }),
+    lotReportsPerUser: Object.freeze({ bucket: 'lot-reports:user', limit: config.rateLimitLotReportsPerUser, key: perUser }),
     documentsPreviewPerUser: Object.freeze({ bucket: 'documents-preview:user', limit: config.rateLimitDocumentsPreviewPerUser, key: perUser }),
     warehouseWritePerUser: Object.freeze({ bucket: 'warehouse-write:user', limit: config.rateLimitWarehouseWritePerUser, key: perUser }),
     tobaccosImportPerUser: Object.freeze({ bucket: 'tobaccos-import:user', limit: config.rateLimitTobaccosImportPerUser, windowSeconds: HOUR_SECONDS, key: perUser }),

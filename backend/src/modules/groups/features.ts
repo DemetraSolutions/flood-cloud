@@ -18,6 +18,7 @@ export const FEATURES = Object.freeze([
   'delivery',
   'autoDepartments',
   'advancedProducts',
+  'stockTracking',
 ] as const);
 
 /** A feature of a group. */
@@ -40,6 +41,7 @@ export const FEATURE_CATALOG: Readonly<Record<Feature, string>> = Object.freeze(
   delivery: 'Delivery and take-away orders.',
   autoDepartments: 'Automatic assignment of departments to products.',
   advancedProducts: 'Advanced product data (composition, allergens, extended attributes).',
+  stockTracking: 'Lot, expiry and serial number tracking of the stock (groups entirely on the new backoffice and the new till).',
 });
 
 /** Stored fields read to know which features a group has: the access check reads them in the same query as the group state. */

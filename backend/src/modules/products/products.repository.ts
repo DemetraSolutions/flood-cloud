@@ -1,8 +1,10 @@
 import { ObjectId } from 'mongodb';
+import { LOT_LEAF_PATH } from '../stock/stock.tracking.ts';
 import type { Document, Filter } from 'mongodb';
 import { PRODUCTS_INSERT_ONLY_FIELDS, PRODUCTS_OWNED_FIELDS, PRODUCTS_OWNED_TREES, PRODUCTS_STOCK_LEAVES } from '../../db/collections.ts';
 import type { Databases } from '../../db/databases.ts';
 import { LIST_MAX_TIME_MS } from '../../shared/http/list.ts';
+import { clashingLotBarcodes } from './products.barcodes.ts';
 import { bounded } from '../../shared/security/scope/bounded.ts';
 import { groupDatabaseFor } from '../../shared/security/scope/group-access.ts';
 import type { GroupAccess } from '../../shared/security/scope/group-access.ts';
@@ -70,6 +72,21 @@ export interface ProductsRepository extends EntityRepository, FullListing {
    * @param query The values.
    */
   usingValues(principal: CatalogCaller, access: GroupAccess, id: ObjectId, query: DuplicateQuery): Promise<Document[]>;
+  /**
+   * Whether any product of the group, the ones in the trash included, has a stored `tracking` (lots or serial numbers, D-42): the feature `stockTracking` cannot be switched off while one has. One bounded read of one id.
+   *
+   * @param principal The authenticated caller.
+   * @param access Verified access to the group.
+   */
+  hasTracked(principal: CatalogCaller, access: GroupAccess): Promise<boolean>;
+  /**
+   * Which of some barcode values are the barcode of a lot of a product of the group that is not in the trash (D-42). One bounded query.
+   *
+   * @param principal The authenticated caller.
+   * @param access Verified access to the group.
+   * @param values The values to look for.
+   */
+  lotBarcodeClashes(principal: CatalogCaller, access: GroupAccess, values: readonly string[]): Promise<Set<string>>;
   /**
    * Tells which of some products are valid for a use: they exist and are not in the trash, a modifier or not as asked, and (for a company or place administrator) reached by the caller. One query limited to the list.
    *
@@ -189,9 +206,11 @@ export function createProductsRepository(databases: Databases): ProductsReposito
     summary: ROW_PROJECTION,
     trees: PRODUCTS_OWNED_TREES,
     visible: categoriesVisibleTo,
-    owns: (path) => STOCK_LEAF.test(path),
+    // The leaves of a lot that is deleted are removed in the update that removes the lot (step LT2); nothing else of the lots' stock is reachable from here.
+    owns: (path) => STOCK_LEAF.test(path) || LOT_LEAF_PATH.test(path),
     insertOnly: PRODUCTS_INSERT_ONLY_FIELDS,
-    readFields: ['quantity', 'lastAveragePrice'],
+    // `serials` is read, never written here: the change of the tracking of a product looks at it (D-42).
+    readFields: ['quantity', 'lastAveragePrice', 'serials'],
   });
   const usersFilter = (id: ObjectId, kind: ProductUserKind): Filter<Document> => {
     switch (kind) {
@@ -224,6 +243,10 @@ export function createProductsRepository(databases: Databases): ProductsReposito
           .toArray(),
       );
     },
+
+    lotBarcodeClashes: (principal, access, values) => read(() => clashingLotBarcodes(products(principal, access), values, LIST_MAX_TIME_MS)),
+
+    hasTracked: async (principal, access) => (await read(() => products(principal, access).findOne({ tracking: { $exists: true } }, { projection: { _id: 1 }, maxTimeMS: LIST_MAX_TIME_MS }))) !== null,
 
     invalid: async (principal, access, ids, use, scoped) => {
       const wanted = [...new Set(ids)].map((id) => ObjectId.createFromHexString(id));

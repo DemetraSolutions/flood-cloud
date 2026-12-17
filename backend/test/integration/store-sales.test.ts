@@ -320,7 +320,7 @@ describe('the refund of a sale', () => {
     assert.equal(first.status, 201, JSON.stringify(first.body));
     assert.match(first.headers.get('location')!, new RegExp(`/store-context/sales/${id}/refunds/R-1$`));
     assert.equal(first.headers.get('etag'), `"${first.body.data.sale.version}"`);
-    assert.deepEqual([first.body.data.sale.fiscalState, first.body.data.refund.timestampId, first.body.data.refund.products, first.body.data.refund.value, first.body.data.refund.fiscalReceiptInfo.number], ['refunded', 'R-1', [{ index: 0, productId: hex(pizza), quantity: 1 }], { taxable: 10, tax: 2.2, total: 12.2 }, 3]);
+    assert.deepEqual([first.body.data.sale.fiscalState, first.body.data.refund.timestampId, first.body.data.refund.products, first.body.data.refund.value, first.body.data.refund.fiscalReceiptInfo.number], ['refunded', 'R-1', [{ index: 0, productId: hex(pizza), quantity: 1, serials: [] }], { taxable: 10, tax: 2.2, total: 12.2 }, 3]);
     assert.deepEqual([await stockOf(pizza), await stockOf(beer)], [7, 9]);
     const second = await send('POST', `${SALES}/${id}/refunds`, refundBody('R-2', 0, 2));
     assert.equal(second.status, 201);
@@ -607,9 +607,12 @@ describe('the lines of a sale', () => {
     };
     await bad(saleBody([saleLine(pizza, { $where: 'x' })]), [['products.0', 'forbiddenKey']]);
     await bad(saleBody([saleLine(pizza, { nested: { 'a.b': 1 } })]), [['products.0', 'forbiddenKey']]);
+    await bad(saleBody([saleLine(pizza, { lot: { $where: 'x' } })]), [['products.0', 'forbiddenKey']]);
+    await bad(saleBody([saleLine(pizza, { lot: { 'a.b': 'x' } })]), [['products.0', 'forbiddenKey']]);
+    await bad(saleBody([saleLine(pizza, { serials: Array.from({ length: 301 }, (_, n) => `S${String(n)}`) })]), [['products.0', 'tooMany']]);
     await bad(saleBody([saleLine(pizza, { deep: { a: { b: { c: { d: { e: { f: 1 } } } } } } })]), [['products.0', 'tooDeep']]);
     await bad(saleBody([saleLine(pizza, { text: 'x'.repeat(2001) })]), [['products.0', 'tooMany']]);
-    await bad(saleBody([saleLine(pizza, { list: Array.from({ length: 201 }, () => 1) })]), [['products.0', 'tooMany']]);
+    await bad(saleBody([saleLine(pizza, { list: Array.from({ length: 301 }, () => 1) })]), [['products.0', 'tooMany']]);
     await bad(saleBody([saleLine(pizza, { many: Array.from({ length: 2100 }, (_, n) => ({ n })) })]), [['products.0', 'tooMany']]);
     await bad(saleBody([saleLine(pizza, { broken: '\ud800' })]), [['products.0', 'format']]);
     await bad(saleBody([saleLine(pizza)], { products: [1] }), [['products.0', 'type']]);

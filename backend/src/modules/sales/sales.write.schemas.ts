@@ -1,7 +1,8 @@
 import { looseObject } from '../../shared/validation/loose-json.ts';
 import type { LooseObject as LooseJsonObject } from '../../shared/validation/loose-json.ts';
-import { array, boolean, enumOf, integer, integerString, isoDate, nullable, number, object, objectId, optional, refine, string } from '../../shared/validation/schema.ts';
+import { array, boolean, enumOf, integer, integerString, isoDate, nullable, number, object, objectId, optional, refine, string, transform } from '../../shared/validation/schema.ts';
 import type { Infer, Schema } from '../../shared/validation/schema.ts';
+import { normalizeSerial } from '../stock/stock.tracking.ts';
 
 /** Largest body a sale of the point of sale may have (`413` above it). */
 export const SALE_BODY_LIMIT = '1mb';
@@ -21,7 +22,7 @@ export const PRODUCT_OBJECT_LIMITS = Object.freeze({
   /** Longest text. */
   text: 2000,
   /** Most elements of a list. */
-  list: 200,
+  list: 300,
 });
 
 /** A JSON object whose members are anything JSON (see `looseObject`): it is never stored or passed to the database as it is, the lines reduce it to an allowlist (`sales.lines.ts`). */
@@ -69,6 +70,9 @@ const payments = object({
 const customerRef = object({ contactId: objectId() });
 
 const operatorId = optional(nullable(objectId()));
+
+/** The serial numbers a refund takes back (step LT3): 1 to 300 numbers of 1 to 64 characters, without control characters, in NFC like the saved ones; a repeat is refused by the service (`serialsNotInLine`). */
+const serialNumbers = array(transform(string({ min: 1, max: 64, trim: true }), (value) => normalizeSerial(value) ?? undefined, 'pattern'), { min: 1, max: 300 });
 
 /** The types of electronic document a sale of type `invoice` may ask for: the invoice, its notes (debit, credit), the parcel, the deferred invoice (`TD24`, which gathers unpaid sales) and the other types the till uses (step VS5). */
 export const INVOICE_TYPES = ['TD01', 'TD02', 'TD03', 'TD06', 'TD24', 'TD25', 'TD26'] as const;
@@ -188,7 +192,7 @@ export const refundSaleBody = object({
   timestampId,
   date: isoDate(),
   operatorId,
-  products: array(object({ index: integer({ min: 0, max: MAX_SALE_ENTRIES - 1 }), productId: optional(objectId()), quantity: positive }), { min: 1, max: MAX_SALE_ENTRIES }),
+  products: array(object({ index: integer({ min: 0, max: MAX_SALE_ENTRIES - 1 }), productId: optional(objectId()), quantity: positive, serials: optional(serialNumbers) }), { min: 1, max: MAX_SALE_ENTRIES }),
   value: optional(nullable(object({ taxable: money, tax: money, total: money }))),
   fiscalReceiptInfo: optional(nullable(fiscalReceiptInfo)),
 });
@@ -249,7 +253,7 @@ export const adminPatchSaleBody = refine(
 export const adminRefundSaleBody = object({
   timestampId,
   date: isoDate(),
-  products: array(object({ index: integer({ min: 0, max: MAX_SALE_ENTRIES - 1 }), productId: optional(objectId()), quantity: positive }), { min: 1, max: MAX_SALE_ENTRIES }),
+  products: array(object({ index: integer({ min: 0, max: MAX_SALE_ENTRIES - 1 }), productId: optional(objectId()), quantity: positive, serials: optional(serialNumbers) }), { min: 1, max: MAX_SALE_ENTRIES }),
   value: optional(nullable(object({ taxable: money, tax: money, total: money }))),
   fiscalReceiptInfo: optional(nullable(fiscalReceiptInfo)),
 });

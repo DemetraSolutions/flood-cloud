@@ -14,6 +14,7 @@ import { validate } from '../../shared/validation/schema.ts';
 import { blankProduct, productLoggable } from '../products/products.document.ts';
 import { storedNumber } from '../products/products.plan.ts';
 import { productPlacesDocument } from '../products/products.availability.ts';
+import { plainBarcodeRows, withLotBarcodes } from '../products/products.barcodes.ts';
 import { priceDocument } from '../products/products.pricing.ts';
 import type { SyncParams } from './tobacco-sync.schemas.ts';
 
@@ -122,6 +123,8 @@ export interface SyncCounts {
   /** The measure units the synchronization added to the group (`kg` and `pz`, when it had none that matches). */
   readonly measureUnits: { inserted: number };
   readonly duplicateCodes: number;
+  /** The barcodes of the list left out because they are the barcode of a lot of a product of the group (D-42): the list may not give them to another product. */
+  readonly barcodesSkipped: number;
   /** The tobaccos of the group that are enabled before the synchronization and whether disabling the ones that left the list exceeds {@link MASS_DISABLE_PERCENT} of them. */
   readonly massDisable: { readonly active: number; readonly exceeded: boolean };
 }
@@ -157,6 +160,8 @@ export interface PlanInput {
   readonly now: Date;
   readonly newId: () => ObjectId;
   readonly newElementId: () => string;
+  /** The barcode values of the list that are the barcode of a lot of a product of the group ({@link listBarcodes} asked to the store); they are left out. */
+  readonly lotBarcodes: ReadonlySet<string>;
 }
 
 /** The writes and the counts of a synchronization. */
@@ -189,6 +194,15 @@ function plain(value: unknown): unknown {
 const keyOf = (name: string): string => name.trim().toLowerCase();
 
 /**
+ * Every barcode value the list gives (trimmed, no repeats): what the store is asked about before planning, to leave out the ones that are the barcode of a lot (D-42).
+ *
+ * @param list The documents of the national price list.
+ */
+export function listBarcodes(list: readonly Document[]): string[] {
+  return [...new Set(list.flatMap((raw) => recordsOf(raw['barcodes']).flatMap((item) => textOf(item['barcode'])?.trim() ?? [])).filter((value) => value !== ''))];
+}
+
+/**
  * Works out the whole synchronization without writing anything: the categories to create, and for every entry of the list the insertion, the update or nothing of the product, then the products that left the list.
  * The rules are the ones of the legacy synchronization (the entry is matched by the exact code, an update rewrites the name, the description, the categories, the prices and the barcodes and clears the short
  * texts), with these decisions: the product with the lowest id wins among equal codes; every product that is written gets the availability of the request, whole; a product that is disabled and is in the list is enabled
@@ -198,7 +212,7 @@ const keyOf = (name: string): string => name.trim().toLowerCase();
  */
 export function planSync(input: PlanInput): SyncPlan {
   const { principal, params, now, tax, measure } = input;
-  const counts: { -readonly [K in keyof SyncCounts]: SyncCounts[K] } = { products: { inserted: 0, updated: 0, disabled: 0, reactivated: 0, unchanged: 0, skipped: 0 }, categories: { inserted: 0, duplicateNames: 0 }, measureUnits: { inserted: measure.inserted }, duplicateCodes: 0, massDisable: { active: 0, exceeded: false } };
+  const counts: { -readonly [K in keyof SyncCounts]: SyncCounts[K] } = { products: { inserted: 0, updated: 0, disabled: 0, reactivated: 0, unchanged: 0, skipped: 0 }, categories: { inserted: 0, duplicateNames: 0 }, measureUnits: { inserted: measure.inserted }, duplicateCodes: 0, barcodesSkipped: 0, massDisable: { active: 0, exceeded: false } };
   const categoryOps: AnyBulkWriteOperation<Document>[] = [];
   const productOps: AnyBulkWriteOperation<Document>[] = [];
   const drafts: LogDraft[] = [];
@@ -258,7 +272,9 @@ export function planSync(input: PlanInput): SyncPlan {
     if (entry === null) {
       counts.products.skipped += 1;
     } else if (!entries.has(entry.code)) {
-      entries.set(entry.code, entry);
+      const barcodes = entry.barcodes.filter(({ value }) => !input.lotBarcodes.has(value));
+      counts.barcodesSkipped += entry.barcodes.length - barcodes.length;
+      entries.set(entry.code, { ...entry, barcodes });
     }
   }
 
@@ -355,8 +371,9 @@ export function planSync(input: PlanInput): SyncPlan {
       if (!isDeepStrictEqual(plain(stored['prices']), plain(prices))) {
         set['prices'] = prices;
       }
-      if (barcodes.length > 0 && !isDeepStrictEqual(plain(stored['barcode']), barcodes)) {
-        set['barcode'] = barcodes;
+      // The barcodes of the lots of the product (D-42) are not the list's: they are kept after the ones of the list.
+      if (barcodes.length > 0 && !isDeepStrictEqual(plain(plainBarcodeRows(stored['barcode'])), barcodes)) {
+        set['barcode'] = withLotBarcodes(barcodes, stored['barcode']);
       }
       if (!isDeepStrictEqual(plain(stored['placesAvailability']), plain(desiredPlaces))) {
         set['placesAvailability'] = desiredPlaces;

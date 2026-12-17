@@ -351,6 +351,14 @@ describe('catalog export: what is in the file', () => {
     }
   });
 
+  it('writes the first plain barcode and never the one of a lot', async () => {
+    await seed({ name: { it: 'Lotto' }, barcode: [{ value: 'LOT-1', qtLoad: 1, qtSale: 1, lotId: new ObjectId() }, { value: '4444', qtLoad: null, qtSale: 1 }] });
+    await seed({ name: { it: 'SoloLotto' }, barcode: [{ value: 'LOT-2', qtLoad: 1, qtSale: 1, lotId: new ObjectId() }] });
+    const { Prodotti } = await fetchTables();
+    assert.equal(named(Prodotti, 'Lotto')['BARCODE'], '4444');
+    assert.equal(named(Prodotti, 'SoloLotto')['BARCODE'], '');
+  });
+
   it('writes the flags, the scale type, the first barcode only, the position and the availability by point of sale of a product', async () => {
     await seed({
       name: { it: 'Pieno' },

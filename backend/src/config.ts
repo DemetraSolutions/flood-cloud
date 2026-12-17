@@ -297,6 +297,8 @@ export interface Config {
   readonly rateLimitRoomsLogExportPerUser: number;
   /** CSV and ZIP exports of the documents of a group per minute allowed to a user (`RATE_LIMIT_DOCUMENTS_EXPORT_PER_USER`). */
   readonly rateLimitDocumentsExportPerUser: number;
+  /** Pages of the reports by lot and by serial number of a group (stock by lot, lots that expire, serial numbers, traceability) per minute allowed to a user (`RATE_LIMIT_LOT_REPORTS_PER_USER`): each scans the tracked products or a lot's movements. */
+  readonly rateLimitLotReportsPerUser: number;
   /** Calculation previews of a document per minute allowed to a user (`RATE_LIMIT_DOCUMENTS_PREVIEW_PER_USER`): the form asks for one at every change. */
   readonly rateLimitDocumentsPreviewPerUser: number;
   /** Imports of the tobacco price list per hour allowed to a user (`RATE_LIMIT_TOBACCOS_IMPORT_PER_USER`). */
@@ -1335,6 +1337,7 @@ export function loadConfig(env: Env): Config {
   const rateLimitRoomsLogPerUser = readInteger(env, issues, 'RATE_LIMIT_ROOMS_LOG_PER_USER', 60, 1, 100000);
   const rateLimitRoomsLogExportPerUser = readInteger(env, issues, 'RATE_LIMIT_ROOMS_LOG_EXPORT_PER_USER', 5, 1, 100000);
   const rateLimitDocumentsExportPerUser = readInteger(env, issues, 'RATE_LIMIT_DOCUMENTS_EXPORT_PER_USER', 5, 1, 100000);
+  const rateLimitLotReportsPerUser = readInteger(env, issues, 'RATE_LIMIT_LOT_REPORTS_PER_USER', 60, 1, 100000);
   const rateLimitDocumentsPreviewPerUser = readInteger(env, issues, 'RATE_LIMIT_DOCUMENTS_PREVIEW_PER_USER', 60, 1, 100000);
   const rateLimitTobaccosImportPerUser = readInteger(env, issues, 'RATE_LIMIT_TOBACCOS_IMPORT_PER_USER', 5, 1, 100000);
   const rateLimitCervedLookupPerUser = readInteger(env, issues, 'RATE_LIMIT_CERVED_LOOKUP_PER_USER', 10, 1, 100000);
@@ -1511,6 +1514,7 @@ export function loadConfig(env: Env): Config {
     rateLimitRoomsLogPerUser === undefined ||
     rateLimitRoomsLogExportPerUser === undefined ||
     rateLimitDocumentsExportPerUser === undefined ||
+    rateLimitLotReportsPerUser === undefined ||
     rateLimitDocumentsPreviewPerUser === undefined ||
     rateLimitTobaccosImportPerUser === undefined ||
     rateLimitCervedLookupPerUser === undefined ||
@@ -1646,6 +1650,7 @@ export function loadConfig(env: Env): Config {
     rateLimitRoomsLogPerUser,
     rateLimitRoomsLogExportPerUser,
     rateLimitDocumentsExportPerUser,
+    rateLimitLotReportsPerUser,
     rateLimitDocumentsPreviewPerUser,
     rateLimitTobaccosImportPerUser,
     rateLimitCervedLookupPerUser,

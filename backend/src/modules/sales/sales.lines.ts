@@ -1,5 +1,8 @@
 import { ObjectId } from 'mongodb';
 import type { Document } from 'mongodb';
+import type { ErrorDetail } from '../../shared/http/errors.ts';
+import type { Tracking } from '../products/products.tracking.ts';
+import { MAX_SERIALS, normalizeSerial } from '../stock/stock.tracking.ts';
 import type { LooseObject } from './sales.write.schemas.ts';
 
 /** What the rule of one field of a line says: its type and, for a text, how long it may be. A value of another type is dropped, never an error: a sale of the till is not refused for a field. */
@@ -13,6 +16,10 @@ export type FieldRule =
   | { readonly type: 'safeText'; readonly max: number }
   /** A real calendar date as `YYYY-MM-DD`; anything else is dropped. */
   | { readonly type: 'date' }
+  /** The lot a line says it sells (step LT3): an object with the id of the lot and/or its code (and its expiry date, informative); kept as `{ id, code, expiry }` only when it has an id or a code. */
+  | { readonly type: 'lot' }
+  /** The serial numbers a line sells (step LT3): the valid ones (normalized, 1 to 64 characters, no control character), without repeats, at most {@link MAX_SERIALS}. */
+  | { readonly type: 'serials' }
   | { readonly type: 'object'; readonly fields: Readonly<Record<string, FieldRule>> }
   /** A list of objects: the first `max` elements that keep at least one field, each reduced by `item`. */
   | { readonly type: 'list'; readonly max: number; readonly item: Readonly<Record<string, FieldRule>> };
@@ -58,6 +65,9 @@ export const LINE_FIELDS: Readonly<Record<string, FieldRule>> = Object.freeze({
   modularBundle: { type: 'object', fields: { priceRule: TEXT(32) } },
   // What the electronic invoice reads of a line (step VS5): the first of the other management data (`AltriDatiGestionali`), as the standard names them.
   XML: { type: 'object', fields: { AltriDatiGestionali: { type: 'list', max: 1, item: { TipoDato: { type: 'safeText', max: 10 }, RiferimentoTesto: { type: 'safeText', max: 60 }, RiferimentoData: { type: 'date' } } } } },
+  // The lot and the serial numbers the till says the line sells (step LT3): kept only for a product that is tracked (`reduceLine`).
+  lot: { type: 'lot' },
+  serials: { type: 'serials' },
   price: {
     type: 'object',
     fields: {
@@ -104,6 +114,14 @@ export interface CatalogProduct {
   readonly simpleCost: unknown;
   readonly averagePrice: unknown;
   readonly percentageFee: unknown;
+  /** The tracking of the stock of the product (step LT3): absent or `none` when it is not tracked. */
+  readonly tracking?: Tracking;
+  /** `measureConversionRatio` as stored: how many sale units make one load unit. */
+  readonly conversionRatio?: unknown;
+  /** The lots of the product (a product tracked by lot), to pin the lot of a line when it is written. */
+  readonly lots?: readonly { readonly id: ObjectId; readonly code: string; readonly expiry: Date | null }[];
+  /** The barcodes that are the label of a lot. */
+  readonly barcodeLots?: readonly { readonly value: string; readonly lotId: ObjectId }[];
 }
 
 /** What was found wrong in a line while it was reduced (the arithmetic and the tax rate are checked later, by `serverCheck`). */
@@ -130,6 +148,20 @@ function localizedOf(raw: unknown): Document | null {
   return entries.length === 0 ? null : Object.fromEntries(entries.map(([language, name]) => [language, name.slice(0, 200)]));
 }
 
+/** The lot of a line as the sale keeps it (`{ id, code, expiry }`, each `null` when absent); `null` when the object names neither an id nor a code. The expiry is informative: it is never used to choose a lot. */
+function lotOf(raw: LooseObject): Document | null {
+  const id = idOfText(raw['id']);
+  const code = typeof raw['code'] === 'string' ? normalizeSerial(raw['code']) : null;
+  const expiry = isCalendarDate(raw['expiry']) ? new Date(`${raw['expiry']}T00:00:00Z`) : null;
+  return id === null && code === null ? null : { id, code, expiry };
+}
+
+/** The serial numbers of a line: the valid ones, normalized, in the order sent, without repeats, at most {@link MAX_SERIALS}. */
+function serialsOf(raw: readonly unknown[]): string[] {
+  const numbers = raw.flatMap((item) => (typeof item === 'string' ? [normalizeSerial(item)] : [])).filter((item): item is string => item !== null);
+  return [...new Set(numbers)].slice(0, MAX_SERIALS);
+}
+
 /**
  * Keeps of a value only what a table of rules allows, by type; what is missing or has another type is left out.
  *
@@ -152,6 +184,10 @@ export function reduceBy(rules: Readonly<Record<string, FieldRule>>, raw: unknow
       reduced[name] = value;
     } else if (rule.type === 'date' && isCalendarDate(value)) {
       reduced[name] = value;
+    } else if (rule.type === 'lot' && isObject(value) && lotOf(value) !== null) {
+      reduced[name] = lotOf(value);
+    } else if (rule.type === 'serials' && Array.isArray(value) && serialsOf(value as unknown[]).length > 0) {
+      reduced[name] = serialsOf(value as unknown[]);
     } else if (rule.type === 'boolean' && typeof value === 'boolean') {
       reduced[name] = value;
     } else if (rule.type === 'scalar' && (typeof value === 'boolean' || typeof value === 'number' || (typeof value === 'string' && value.length <= 100))) {
@@ -221,9 +257,10 @@ function entryOf(raw: unknown, rules: Readonly<Record<string, FieldRule>>, catal
  *
  * @param raw The product object of the line, as validated (unknown fields included).
  * @param catalog The products of the catalog the body names, by hexadecimal id.
+ * @param stockTracking Whether the group tracks lots and serial numbers: only then, and only for a product kept in stock that is tracked, the `lot` (a product tracked by lot) and the `serials` (by serial number) the till sent are kept; for any other line they are dropped.
  * @returns The line to save and what was found wrong.
  */
-export function reduceLine(raw: LooseObject, catalog: ReadonlyMap<string, CatalogProduct>): { readonly line: Document; readonly issues: LineIssue[] } {
+export function reduceLine(raw: LooseObject, catalog: ReadonlyMap<string, CatalogProduct>, stockTracking = false): { readonly line: Document; readonly issues: LineIssue[] } {
   const issues: LineIssue[] = [];
   const id = idOfText(raw['_id']);
   const free = raw['freeProduct'] === true || id === null;
@@ -252,8 +289,33 @@ export function reduceLine(raw: LooseObject, catalog: ReadonlyMap<string, Catalo
     });
   }
   const fields = reduceBy(LINE_FIELDS, raw);
-  const { availability, ...others } = fields;
+  const { availability, lot, serials, ...others } = fields;
   Object.assign(line, others);
+  const tracking = found !== undefined && stockTracking && found.warehouse ? (found.tracking ?? 'none') : 'none';
+  const barcodeRead = typeof raw['barcodeRead'] === 'string' ? raw['barcodeRead'] : null;
+  const labelled = lot !== undefined || barcodeRead === null ? undefined : found?.barcodeLots?.find((row) => row.value === barcodeRead && found.lots?.some((candidate) => candidate.id.equals(row.lotId)) === true);
+  const declared = labelled === undefined ? lot : { id: labelled.lotId, code: found!.lots!.find((candidate) => candidate.id.equals(labelled.lotId))!.code, expiry: found!.lots!.find((candidate) => candidate.id.equals(labelled.lotId))!.expiry };
+  if (declared !== undefined && (tracking === 'lot' || tracking === 'lotExpiry')) {
+    // The lot is decided now and kept (`resolvedId`: the lot of the product it is, or `null` for the unassigned stock): a lot created, renamed or deleted later never moves where the goods of the line are (every later reconciliation uses it).
+    const asked = declared as Document;
+    const byId = asked['id'] instanceof ObjectId ? found?.lots?.find((candidate) => candidate.id.equals(asked['id'] as ObjectId)) : undefined;
+    const byCode = byId ?? (typeof asked['code'] === 'string' ? found?.lots?.find((candidate) => candidate.code.normalize('NFC').toLowerCase() === (asked['code'] as string).toLowerCase()) : undefined);
+    line['lot'] = { ...asked, resolvedId: byCode?.id ?? null };
+    // The electronic invoice cites the lot (`AltriDatiGestionali`, type `LOTTO`) only when the line has no other management data of its own.
+    const code = asked['code'];
+    const expiry = asked['expiry'];
+    if (typeof code === 'string' && code.length <= 60 && SAFE_TEXT.test(code) && line['XML'] === undefined) {
+      line['XML'] = { AltriDatiGestionali: [{ TipoDato: 'LOTTO', RiferimentoTesto: code, ...(expiry instanceof Date ? { RiferimentoData: expiry.toISOString().slice(0, 10) } : {}) }] };
+    }
+  }
+  if (serials !== undefined && tracking === 'serial') {
+    line['serials'] = serials;
+    // The ratio of the product when the sale units are not the load units: a refund counts its serial numbers in load units, as the sale did.
+    const ratio = positiveNumber(found?.conversionRatio);
+    if (ratio !== null && ratio !== 1) {
+      line['serialRatio'] = ratio;
+    }
+  }
   if (isObject(availability) && availability['scales'] === true) {
     line['availability'] = { ...(line['availability'] as Document | undefined), scales: true };
   }
@@ -297,6 +359,38 @@ export function reduceLine(raw: LooseObject, catalog: ReadonlyMap<string, Catalo
   return { line, issues };
 }
 
+/**
+ * What a line of a product tracked by serial number says wrong of its serial numbers (step LT3): none at all, or not as many as the quantity in load units (the quantity over the conversion ratio, an integer). A line that is not sold (a quantity that is not above zero), a free product,
+ * a product that is not kept in stock or not tracked by serial number has nothing to say.
+ *
+ * @param line The reduced line.
+ * @param product The product of the catalog the line is of, `undefined` when it has none.
+ * @param stockTracking Whether the group tracks lots and serial numbers.
+ * @returns The problem, `null` for none.
+ */
+export function serialProblemOf(line: Document, product: CatalogProduct | undefined, stockTracking: boolean): 'serialsRequired' | 'serialQuantity' | null {
+  const qt = line['qt'];
+  if (!stockTracking || product === undefined || !product.warehouse || product.tracking !== 'serial' || typeof qt !== 'number' || qt <= 0) {
+    return null;
+  }
+  const serials = line['serials'];
+  if (!Array.isArray(serials) || serials.length === 0) {
+    return 'serialsRequired';
+  }
+  const ratio = positiveNumber(product.conversionRatio) ?? 1;
+  const units = Math.round((qt / ratio) * 1e6) / 1e6;
+  return Number.isInteger(units) && units === serials.length ? null : 'serialQuantity';
+}
+
+/** The problems of the serial numbers of the lines of a sale, in the names of the body (`products.3.serials`). */
+export function serialProblemsOf(lines: readonly Document[], catalog: ReadonlyMap<string, CatalogProduct>, stockTracking: boolean): ErrorDetail[] {
+  return lines.flatMap((line, index) => {
+    const id = hexOf(line['_id']);
+    const problem = serialProblemOf(line, id === null ? undefined : catalog.get(id), stockTracking);
+    return problem === null ? [] : [{ field: `products.${String(index)}.serials`, issue: problem }];
+  });
+}
+
 /** What the warehouse needs of a saved line, as the lines of `stock.reconcileOrigin` (`unit: 'sale'`). */
 export interface StockEntry {
   readonly productId: string;
@@ -304,6 +398,12 @@ export interface StockEntry {
   readonly unit: 'sale';
   readonly barcode?: string;
   readonly modularSelections?: readonly { readonly productId: string; readonly quantity: number }[];
+  /** The lot the line says it sells or returns (step LT3). */
+  readonly lotRef?: { readonly id?: string; readonly code?: string; readonly pinned?: true };
+  /** The serial numbers still sold by the line: the ones it names, less the ones the refunds took back. */
+  readonly serials?: readonly string[];
+  /** Present when the line names a lot or serial numbers: the warehouse never refuses it. */
+  readonly soft?: true;
 }
 
 const hexOf = (raw: unknown): string | null => (raw instanceof ObjectId ? raw.toHexString() : null);
@@ -315,11 +415,15 @@ const positiveNumber = (raw: unknown): number | null => (typeof raw === 'number'
  * times what is left of the line (the removed ones are not handled yet: decision 8 of step VS), and the selections of a modular menu go with their line, with the quantity the till already scaled, in proportion to what is left.
  * A free product has no stock. One entry per line, so the returns never add entries to the limit the warehouse reads.
  *
+ * A line that names a lot (`lot`) or serial numbers (`serials`) passes them on: the lot by id and code, the serial numbers that are still sold (the ones the refunds returned are taken out), so a refund gives back to the lot and the serial numbers it names and a return inside the receipt
+ * loads the lot or the serial numbers again.
+ *
  * @param lines The saved lines of the sale.
  * @param returned The quantity returned of each line, by position (missing is zero).
+ * @param returnedSerials The serial numbers returned of each line, by position (missing is none).
  * @returns The lines to unload and to load.
  */
-export function stockEntriesOf(lines: readonly Document[], returned: readonly number[] = []): { readonly unload: StockEntry[]; readonly load: StockEntry[] } {
+export function stockEntriesOf(lines: readonly Document[], returned: readonly number[] = [], returnedSerials: readonly (readonly string[])[] = []): { readonly unload: StockEntry[]; readonly load: StockEntry[] } {
   const unload: StockEntry[] = [];
   const load: StockEntry[] = [];
   lines.forEach((line, index) => {
@@ -340,7 +444,23 @@ export function stockEntriesOf(lines: readonly Document[], returned: readonly nu
       const quantity = positiveNumber(selection['qt']);
       return id === null || quantity === null ? [] : [{ productId: id, quantity: quantity * ratio }];
     });
-    (qt > 0 ? unload : load).push({ productId, quantity: Math.abs(left), unit: 'sale', ...(barcode === undefined ? {} : { barcode }), ...(modularSelections.length === 0 ? {} : { modularSelections }) });
+    const lot = line['lot'] as Document | undefined;
+    const lotId = hexOf(lot?.['id']);
+    const lotCode = typeof lot?.['code'] === 'string' && normalizeSerial(lot['code']) === lot['code'] ? lot['code'] : undefined;
+    const pinned = lot?.['resolvedId'];
+    const gone = new Set(returnedSerials[index] ?? []);
+    const serials = (Array.isArray(line['serials']) ? (line['serials'] as unknown[]) : []).filter((serial): serial is string => typeof serial === 'string' && normalizeSerial(serial) === serial && !gone.has(serial));
+    const named = lotId !== null || lotCode !== undefined || pinned !== undefined || serials.length > 0;
+    (qt > 0 ? unload : load).push({
+      productId,
+      quantity: Math.abs(left),
+      unit: 'sale',
+      ...(barcode === undefined ? {} : { barcode }),
+      ...(modularSelections.length === 0 ? {} : { modularSelections }),
+      ...(pinned instanceof ObjectId ? { lotRef: { id: pinned.toHexString(), pinned: true as const } } : pinned === null ? { lotRef: { pinned: true as const } } : lotId === null && lotCode === undefined ? {} : { lotRef: { ...(lotId === null ? {} : { id: lotId }), ...(lotCode === undefined ? {} : { code: lotCode }) } }),
+      ...(serials.length === 0 ? {} : { serials }),
+      ...(named ? { soft: true as const } : {}),
+    });
     const plus = ((line['selectedVariants'] as Document | undefined)?.['plus'] as Document[] | undefined) ?? [];
     for (const variant of plus) {
       const id = hexOf(variant['_id']);

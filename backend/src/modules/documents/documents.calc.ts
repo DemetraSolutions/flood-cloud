@@ -21,6 +21,7 @@ import {
 import type { Decimal } from '../../../../fatturapa/src/index.ts';
 import type { Tax } from '../groups/catalogs/taxes.ts';
 import type { PriceView } from '../products/products.pricing.ts';
+import type { StoredLot, Tracking } from '../products/products.tracking.ts';
 import { localDay } from '../document-numbering/numbering.resolve.ts';
 import { localizedOf } from '../sales/sales.mapper.ts';
 import { MAX_DOCUMENT_AMOUNT, MAX_UNIT_PRICE, QUANTITY_DECIMALS } from './documents.limits.ts';
@@ -56,6 +57,19 @@ export interface CalcProduct {
   readonly loadUnit: unknown;
   /** The prices (the rules of the price lists), read tolerantly. */
   readonly prices: readonly PriceView[];
+  /** The tracking of the stock of the product (step LT3): absent or `none` when it is not tracked. */
+  readonly tracking?: Tracking;
+  /** The master data of the lots of the product (step LT3), read only for a product that is tracked by lot. */
+  readonly lots?: readonly StoredLot[];
+}
+
+/** The lot a document line says its goods are of, as the line keeps it (a snapshot: the id, the code and the expiry date the lot had). */
+export interface LineLot {
+  readonly id: ObjectId | null;
+  readonly code: string | null;
+  readonly expiry: Date | null;
+  /** The lot the goods of the line were put in or taken from, decided when the line was first written (a sale): an id, or `null` for the unassigned stock; absent when it was never decided. */
+  readonly resolvedId?: ObjectId | null;
 }
 
 /** The discount or surcharge on the whole document. */
@@ -93,6 +107,9 @@ export interface CopiedLine {
   readonly taxData: CalcPrice['taxData'];
   /** What the electronic invoice reads of the line besides the price (`AltriDatiGestionali`), as the sale keeps it; `null` for none. */
   readonly xml: Readonly<Record<string, unknown>> | null;
+  /** The lot and the serial numbers the source line had (step LT3), copied so the goods come back exactly where they left from; absent for none. */
+  readonly lot?: LineLot;
+  readonly serials?: readonly string[];
 }
 
 /** What the calculation needs: the lines and the data they refer to. */
@@ -120,6 +137,10 @@ export interface CalcInput {
   readonly discountLines: boolean;
   /** An order in the unit of load (`useLoadMeasureUnit`): every product line also carries its quantity in that unit. */
   readonly useLoadMeasureUnit: boolean;
+  /** The group tracks lots and serial numbers (`settings.stockTracking`): the lots and the serial numbers of the lines are judged against the tracking of their products; without it they are `notTracked`. */
+  readonly stockTracking?: boolean;
+  /** The document moves the warehouse (a delivery note, an invoice, a credit note that loads the goods back): a product tracked by serial number then needs its serial numbers. */
+  readonly stockMoves?: boolean;
 }
 
 /** The price of a line, in the legacy names (`records[].price`): the unit price without tax, the one with tax, the rate and the discount of the line. */
@@ -163,6 +184,12 @@ export interface CalcLine {
   readonly source: 'list' | 'explicit';
   /** What the electronic invoice reads of a copied line besides the price (`XML`); absent for any other line. */
   readonly xml?: Readonly<Record<string, unknown>>;
+  /** The lot the goods of the line are of (step LT3); absent for none. */
+  readonly lot?: LineLot;
+  /** The serial numbers of the goods of the line (step LT3); absent for none. */
+  readonly serials?: readonly string[];
+  /** The line was copied by the server from another document (a credit note of an invoice): its lot and serial numbers are never refused by the warehouse. */
+  readonly copied?: true;
   readonly price: CalcPrice;
   readonly calculated: CalcAmounts;
   /** The total of the line without tax, the discount of the line applied. */
@@ -244,6 +271,9 @@ interface Resolved {
   readonly timestampId: string | null;
   readonly name: unknown;
   readonly xml: Readonly<Record<string, unknown>> | null;
+  readonly lot?: LineLot;
+  readonly serials?: readonly string[];
+  readonly copied?: true;
 }
 
 const ONE = decimal(1n);
@@ -462,8 +492,50 @@ export function calculateDocument(input: CalcInput): CalcResult {
       }
       discount = line.discount ?? rule.discount ?? 0;
     }
+    const tracked = trackedOf(line, product, at);
+    if (tracked === null) {
+      return null;
+    }
     const name: unknown = product === null ? { [input.language]: line.name } : line.name === undefined ? product.name : { [input.language]: line.name };
-    return { product, tax, net, gross, discount, quantity: line.qt, limit: !explicit && rule !== null ? rule.maxSaleQuantity : null, explicit, listId: explicit ? null : input.priceListId, currency: explicit ? null : (rule as PriceView).currency, timestampId: line.timestampId ?? null, name, xml: null };
+    return { ...tracked, product, tax, net, gross, discount, quantity: line.qt, limit: !explicit && rule !== null ? rule.maxSaleQuantity : null, explicit, listId: explicit ? null : input.priceListId, currency: explicit ? null : (rule as PriceView).currency, timestampId: line.timestampId ?? null, name, xml: null };
+  };
+
+  /**
+   * The lot and the serial numbers of a line of the request (step LT3), judged against the tracking of its product: only a delivery note, an invoice and a credit note carry them, a free line and a product that is not tracked (or a group that does not track) have none (`notTracked`), the lot must be one of the product
+   * (`lotUnknown`) and a product tracked by serial number needs as many numbers as the quantity in load units, an integer (`serialsRequired`, `serialQuantity`) when the document moves the warehouse. Pushes the problems; `null` when there are some.
+   */
+  const trackedOf = (line: BodyLine, product: CalcProduct | null, at: (field: string) => string): Pick<Resolved, 'lot' | 'serials'> | null => {
+    const tracking = input.stockTracking === true && product?.warehouse === true ? (product.tracking ?? 'none') : 'none';
+    const fields = [line.lotId === undefined ? null : 'lotId', line.serials === undefined ? null : 'serials'].filter((field): field is 'lotId' | 'serials' => field !== null);
+    const refuse = (field: string, issue: string): null => {
+      problems.push({ field: at(field), issue });
+      return null;
+    };
+    if (fields.length > 0 && (product === null || !['delivery', 'invoice', 'credit-note'].includes(input.type))) {
+      return refuse(fields[0]!, 'notAllowed');
+    }
+    if (tracking === 'none') {
+      return fields.length > 0 ? refuse(fields[0]!, 'notTracked') : {};
+    }
+    if (tracking === 'serial') {
+      if (line.lotId !== undefined) {
+        return refuse('lotId', 'notTracked');
+      }
+      const ratio = typeof product!.conversionRatio === 'number' && Number.isFinite(product!.conversionRatio) && product!.conversionRatio > 0 ? product!.conversionRatio : 1;
+      const units = Math.round((line.qt / ratio) * 1e6) / 1e6;
+      if (line.serials === undefined) {
+        return input.stockMoves === true ? refuse('serials', 'serialsRequired') : {};
+      }
+      return input.stockMoves === true && !(Number.isInteger(units) && units === line.serials.length) ? refuse('serials', 'serialQuantity') : { serials: line.serials };
+    }
+    if (line.serials !== undefined) {
+      return refuse('serials', 'notTracked');
+    }
+    if (line.lotId === undefined) {
+      return {};
+    }
+    const lot = (product!.lots ?? []).find((candidate) => candidate.id.equals(line.lotId!));
+    return lot === undefined ? refuse('lotId', 'lotUnknown') : { lot: { id: lot.id, code: lot.code, expiry: lot.expiry } };
   };
 
   /** A line the server copied: its price, discount and tax rate are the saved ones, no price list or quantity limit applies, and a product that is no longer in the catalog makes it a free line. */
@@ -481,6 +553,9 @@ export function calculateDocument(input: CalcInput): CalcResult {
     timestampId: copy.timestampId,
     name: copy.name,
     xml: copy.xml,
+    ...(copy.lot === undefined ? {} : { lot: copy.lot }),
+    ...(copy.serials === undefined ? {} : { serials: copy.serials }),
+    copied: true,
   });
 
   [...input.lines, ...(input.copied ?? [])].forEach((entry, index) => {
@@ -549,6 +624,9 @@ export function calculateDocument(input: CalcInput): CalcResult {
       conversionRatio: load?.conversionRatio ?? null,
       source: explicit ? 'explicit' : 'list',
       ...(resolved.xml === null ? {} : { xml: resolved.xml }),
+      ...(resolved.lot === undefined ? {} : { lot: resolved.lot }),
+      ...(resolved.serials === undefined ? {} : { serials: resolved.serials }),
+      ...(resolved.copied === undefined ? {} : { copied: true as const }),
       price: {
         price: num(prices.net, AMOUNT8_SCALE),
         taxed: num(prices.gross, AMOUNT8_SCALE),

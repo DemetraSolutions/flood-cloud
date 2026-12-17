@@ -95,6 +95,8 @@ export function saleLineOf(line: CalcLine): LooseObject {
     ...(product === null ? { freeProduct: true, name: line.name } : { _id: product.id.toHexString(), freeProduct: false, ...(product.generic ? { generic: true } : {}), ...(product.generic && line.name !== product.name ? { name: line.name } : {}) }),
     timestampId: line.timestampId,
     ...(line.xml === undefined ? {} : { XML: line.xml }),
+    ...(line.lot === undefined ? {} : { lot: present({ id: line.lot.id?.toHexString() ?? null, code: line.lot.code, expiry: line.lot.expiry?.toISOString().slice(0, 10) ?? null }) }),
+    ...(line.serials === undefined ? {} : { serials: [...line.serials] }),
     qt: line.quantity,
     price: present({
       price: price.price,

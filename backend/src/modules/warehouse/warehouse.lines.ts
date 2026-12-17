@@ -20,12 +20,20 @@ export function discountedPriceOf(price: number, discounts: readonly [number, nu
 }
 
 /**
- * The lines the stock service moves for the lines of a manual movement: always in the unit of load, with the barcode that was read, whose `qtLoad` the stock reads from the catalog (never from the client).
+ * The lines the stock service moves for the lines of a manual movement: always in the unit of load, with the barcode that was read, whose `qtLoad` the stock reads from the catalog (never from the client), and the lots and serial numbers the line names.
  *
  * @param lines The validated lines.
  */
 export function stockLinesOf(lines: readonly ManualMovementLine[]): StockLine[] {
-  return lines.map((line) => ({ productId: line.productId.toHexString(), quantity: line.quantity, unit: 'load', ...(line.barcode === undefined ? {} : { barcode: line.barcode }) }));
+  return lines.map((line) => ({
+    productId: line.productId.toHexString(),
+    quantity: line.quantity,
+    unit: 'load',
+    ...(line.barcode === undefined ? {} : { barcode: line.barcode }),
+    ...(line.lots === undefined ? {} : { lots: line.lots.map((lot) => ({ lotId: lot.lotId.toHexString(), quantity: lot.quantity })) }),
+    ...(line.newLot === undefined ? {} : { newLot: { code: line.newLot.code, expiry: line.newLot.expiry ?? null } }),
+    ...(line.serials === undefined ? {} : { serials: line.serials }),
+  }));
 }
 
 /**

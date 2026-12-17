@@ -241,6 +241,10 @@ import { createResetJob } from './modules/warehouse/warehouse-reset.job.ts';
 import { createResetRepository } from './modules/warehouse/warehouse-reset.repository.ts';
 import { createResetRoutes } from './modules/warehouse/warehouse-reset.routes.ts';
 import { RESET_JOB_KIND, createResetService } from './modules/warehouse/warehouse-reset.service.ts';
+import { createLotReportsController } from './modules/warehouse/warehouse-lot-reports.controller.ts';
+import { createLotReportsRepository } from './modules/warehouse/warehouse-lot-reports.repository.ts';
+import { createLotReportsRoutes } from './modules/warehouse/warehouse-lot-reports.routes.ts';
+import { createLotReportsService } from './modules/warehouse/warehouse-lot-reports.service.ts';
 import { createWarehouseReportsController } from './modules/warehouse/warehouse-reports.controller.ts';
 import { createWarehouseReportsRepository } from './modules/warehouse/warehouse-reports.repository.ts';
 import { createWarehouseReportsRoutes } from './modules/warehouse/warehouse-reports.routes.ts';
@@ -393,7 +397,18 @@ import { createContactsRepository } from './modules/contacts/contacts.repository
 import { createContactsRoutes } from './modules/contacts/contacts.routes.ts';
 import { createContactsService } from './modules/contacts/contacts.service.ts';
 import type { ContactsService } from './modules/contacts/contacts.service.ts';
+import { createProductLotsController } from './modules/product-lots/product-lots.controller.ts';
+import { createProductLotsRoutes } from './modules/product-lots/product-lots.routes.ts';
+import { createProductLotsService } from './modules/product-lots/product-lots.service.ts';
 import { createProductsController } from './modules/products/products.controller.ts';
+import { createProductScanController } from './modules/products/products.scan.controller.ts';
+import { createProductScanRepository } from './modules/products/products.scan.repository.ts';
+import { createProductScanRoutes } from './modules/products/products.scan.routes.ts';
+import { createProductScanService } from './modules/products/products.scan.service.ts';
+import { createProductSearchIndexGuard, withGlobalSearchIndexes, withProductSearchIndexes, withScanSearchIndexes } from './modules/products/products.search-indexes.ts';
+import { createStoreTrackingController } from './modules/store-tracking/store-tracking.controller.ts';
+import { createStoreTrackingRoutes } from './modules/store-tracking/store-tracking.routes.ts';
+import { createStoreTrackingService } from './modules/store-tracking/store-tracking.service.ts';
 import { createProductLinks } from './modules/products/products.links.ts';
 import { createProductsRepository } from './modules/products/products.repository.ts';
 import { createProductsRoutes } from './modules/products/products.routes.ts';
@@ -406,6 +421,8 @@ import { createHomeRepository } from './modules/home/home.repository.ts';
 import { createHomeRoutes } from './modules/home/home.routes.ts';
 import { createHomeService } from './modules/home/home.service.ts';
 import { createGroupsService } from './modules/groups/groups.service.ts';
+import { createStockTrackingGuard } from './modules/groups/groups.stock-tracking.ts';
+import { createProductTrackingIndexGuard } from './modules/products/products.indexes.ts';
 import { createCompaniesController } from './modules/companies/companies.controller.ts';
 import { createCompaniesRepository } from './modules/companies/companies.repository.ts';
 import { createCompaniesRoutes } from './modules/companies/companies.routes.ts';
@@ -657,7 +674,14 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
     }),
   );
   const managedGroups = createManagedGroupsRepository(databases, publicApiLimitsOf(config));
-  const groupsService = createGroupsService({ groups: managedGroups, users, sessions, mcpTokens: mcpCredentials, activityLog, logger, transaction: (work) => databases.transaction(work), now });
+  // The store keys are read before the group is changed: the stock tracking is switched on only when every place has one (D-42).
+  const storeKeysRepository = createStoreKeysRepository(databases);
+  const productsRepository = createProductsRepository(databases);
+  // The indexes of the tracked products (lots and serial numbers): created when the feature is switched on and before the reports that read them; one guard for both.
+  const productTrackingIndexes = tracked(createProductTrackingIndexGuard(databases, logger, now));
+  // The plain indexes on the code and the barcode of the products of every group (step LT6): started, never awaited, by the scans, the searches, the list with a search text and the creation and modification of a product.
+  const productSearchIndexes = tracked(createProductSearchIndexGuard(databases, logger, now));
+  const groupsService = createGroupsService({ groups: managedGroups, users, sessions, mcpTokens: mcpCredentials, activityLog, logger, stockTracking: createStockTrackingGuard({ databases, storeKeys: storeKeysRepository, products: productsRepository, indexes: productTrackingIndexes }), transaction: (work) => databases.transaction(work), now });
   const groupsController = createGroupsController(groupsService);
   const groupServices = createGroupServicesController(createGroupServicesService({ services, users }));
   const referencesRepository = createReferencesRepository(databases);
@@ -712,7 +736,6 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
     }),
   );
   const storeKeysState = createStoreStateReader({ groups, databases });
-  const storeKeysRepository = createStoreKeysRepository(databases);
   // The registry of events of the stores (step OP1) and the streams that tell their servers to read it (step OP2): the revocation of a key closes the streams of its place on every instance.
   const storeMetrics = createStoreEventsMetrics({ now });
   const storeEvents = createStoreEventsService({ databases, logger, now, metrics: storeMetrics, paymentIndexes: tracked(createTablePaymentsIndexGuard(databases, logger, now)) });
@@ -796,9 +819,10 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
   const categoryPlaces = createCategoryPlaces(databases);
   // The rule of the single place (`withSoleLocation`): the services of the departments, the brands, the categories and the products are the ones every caller uses, the server of a store included.
   const placeCounter = createPlaceCounter(databases);
-  const productsService = withSoleLocation(createProductsService({
-    repository: createProductsRepository(databases),
-    links: createProductLinks(databases),
+  const productLinks = createProductLinks(databases);
+  const productsService = withProductSearchIndexes(withSoleLocation(createProductsService({
+    repository: productsRepository,
+    links: productLinks,
     places: categoryPlaces,
     references: referencesRepository,
     catalogs: catalogsService,
@@ -809,7 +833,11 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
     logger,
     versionKey,
     now,
-  }), placeCounter, logger);
+  }), placeCounter, logger), productSearchIndexes);
+  // The scan of a code (step LT5), shared by the backoffice and the server of a point of sale (step LT6).
+  const productScanService = createProductScanService({ repository: withScanSearchIndexes(createProductScanRepository(databases), productSearchIndexes), directory: createGroupDirectoryRepository(databases), users, languages: groupLanguages, now });
+  // The lots of a product (step LT1): the same repository and checks of the products, for the user alone, with the rule of the single place.
+  const productLotsService = withSoleLocation(createProductLotsService({ repository: productsRepository, directory: createGroupDirectoryRepository(databases), links: productLinks, activityLog, versionKey, now }), placeCounter, logger);
   // The contacts of the group and their groups (step K1): shared by every place, so they take no rule of the single place.
   const contactsRepository = createContactsRepository(databases, logger);
   const contactsService = createContactsService({ repository: contactsRepository, catalogs: catalogsService, findCountry: (code) => companiesRepository.findCountry(code), activityLog, rateLimiter, deleteRule: rules.contactDeletePerUser, versionKey, now });
@@ -832,6 +860,8 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
   const productCategories = createCategoriesController(categoriesService);
   const attributeGroupsService = createAttributeGroupsService({ repository: createAttributeGroupsRepository(databases), products: productReferences, languages: groupLanguages, users, activityLog, versionKey, now, newAttributeId: newElementId });
   // The catalog of the server of a point of sale: the same services, for a caller limited to the place of its key, and the check of the operator of its writes.
+  // The lots, the serial numbers and the scan for the server of a point of sale (step LT6): the products of its catalog, the stock and the serial numbers of its own point of sale.
+  const storeTracking = createStoreTrackingController(createStoreTrackingService({ repository: productsRepository, scanner: productScanService, now }));
   const storeCatalog = createStoreCatalogController(createStoreCatalogService({ products: productsService, categories: categoriesService, departments: departmentsService, brands: brandsService, attributeGroups: attributeGroupsService }));
   const operatorDeps = { context: storeContextService, audit: createOperatorAudit({ activityLog, rateLimiter, logger }) };
   const requireOperator = createRequireOperator(operatorDeps);
@@ -1030,6 +1060,7 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
       source: createDocumentsSourceRepository(databases),
       indexes: tracked(createWarehouseInventoryIndexGuard(databases, logger, now)),
       warehouseIndexes,
+      stockTracking: async (principal, access) => (await stockService.setup(principal, access)).stockTracking === true,
       resetActive: async (principal, access, storage) => (await resetRepository.findActive(principal, access, storage)) !== null,
       jobs: jobControl,
       runInline: inventoryJob.run,
@@ -1061,6 +1092,19 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
       users,
       lastReset: (principal, access, storage) => resetRepository.lastCompletedAt(principal, access, storage),
       indexes: warehouseIndexes,
+    }),
+    now,
+  );
+  // The reports by lot and by serial number (step LT4): the stock by lot, the lots that expire, the serial numbers in stock and the traceability, with their CSV and XLSX; reads only.
+  const lotReports = createLotReportsController(
+    createLotReportsService({
+      repository: createLotReportsRepository(databases),
+      directory: createGroupDirectoryRepository(databases),
+      users,
+      names: createWarehouseReportsRepository(databases),
+      indexes: warehouseIndexes,
+      productIndexes: productTrackingIndexes,
+      now,
     }),
     now,
   );
@@ -1179,7 +1223,7 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
       ...createSearchRoutes(
         createSearchController(
           createSearchService({
-            products: createProductsSearchRepository(databases),
+            products: withGlobalSearchIndexes(createProductsSearchRepository(databases), productSearchIndexes),
             contacts: createContactsSearchRepository(databases),
             cards: createCardsSearchRepository(databases),
             holders: contactsRepository,
@@ -1202,6 +1246,7 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
       ...createDocumentsPassiveRoutes(documentsPassive, idempotency),
       ...createDocumentsOrderRoutes(documentsOrder, idempotency),
       ...createWarehouseReportsRoutes(warehouseReports, rules),
+      ...createLotReportsRoutes(lotReports, rules),
       ...createWarehouseRoutes(warehouse, idempotency, rules),
       ...createWarehouseSetupRoutes(warehouseSetup),
       ...createWarehouseSupplyRoutes(warehouseSupply, idempotency, rules),
@@ -1213,7 +1258,10 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
       ...createProductDepartmentsRoutes(productDepartments, idempotency, rules),
       ...createProductBrandsRoutes(productBrands, idempotency, rules),
       ...createProductCategoriesRoutes(productCategories, idempotency, rules),
+      // The scan of a code, before the products' own routes (`/products/scan` is not a product id).
+      ...createProductScanRoutes(createProductScanController(productScanService)),
       ...createProductsRoutes(createProductsController(productsService), idempotency),
+      ...createProductLotsRoutes(createProductLotsController(productLotsService), idempotency),
       ...createContactsRoutes(createContactsController(contactsService), idempotency),
       ...createCardsRoutes(createCardsController(cardsService), idempotency),
       // The sales of the group, read only (step V1): the legacy point of sale writes them.
@@ -1251,6 +1299,7 @@ export function createBackofficeModules(deps: BackofficeDeps): BackofficeModules
       ...createContactGroupsRoutes(createContactGroupsController(contactGroupsService), idempotency),
       ...createProductAttributeGroupsRoutes(productAttributeGroups, idempotency),
       ...createStoreCatalogRoutes(storeCatalog, idempotency, requireOperator, rules.storeCatalogWritePerStore),
+      ...createStoreTrackingRoutes(storeTracking),
       ...createStoreContactsRoutes(storeContacts, idempotency, requireContactsOperator, rules.storeCatalogWritePerStore),
       ...createStoreSalesRoutes(storeSales, rules.storeSalesWritePerStore),
       ...createStoreDocumentsRoutes(storeDocuments, requireDocumentsOperator, rules.storeSalesWritePerStore),

@@ -443,7 +443,7 @@ describe('collection registry', () => {
         } else if (name === 'warehouse' && (file.endsWith('modules/stock/stock.repository.ts') || file.endsWith('modules/stock/stock.indexes.ts'))) {
           // The warehouse movements (step VS1): the repository of the stock reads them and inserts whole documents, the index guard creates the unique index of the origins.
           assert.ok(any.length > 0, file);
-        } else if (name === 'warehouse' && (file.endsWith('modules/warehouse/warehouse.repository.ts') || file.endsWith('modules/warehouse/warehouse-reports.repository.ts') || file.endsWith('modules/warehouse/warehouse.indexes.ts') || file.endsWith('modules/warehouse/warehouse-inventory.repository.ts') || file.endsWith('modules/warehouse/warehouse-reset.repository.ts'))) {
+        } else if (name === 'warehouse' && (file.endsWith('modules/warehouse/warehouse.repository.ts') || file.endsWith('modules/warehouse/warehouse-reports.repository.ts') || file.endsWith('modules/warehouse/warehouse-lot-reports.repository.ts') || file.endsWith('modules/warehouse/warehouse.indexes.ts') || file.endsWith('modules/warehouse/warehouse-inventory.repository.ts') || file.endsWith('modules/warehouse/warehouse-reset.repository.ts'))) {
           // The inventory (step MG5) and the reset of a storage (step MG6) work on the movements: the confirmation lists the ones it wrote, the reset counts and deletes the ones of a storage in blocks, and their guards create the indexes they need.
           // The movements of the warehouse (step MG1): one accessor in the repository (the bounded list and detail, and the two writes of `floodCloud` that cancel a manual movement, checked below) and the creation of the indexes of the list.
           assert.ok(any.length > 0, file);
@@ -547,18 +547,35 @@ describe('collection registry', () => {
       const quantity = /\.value`\]?/.test(text) && /quantity\.__/.test(text);
       assert.equal(quantity, file.endsWith('modules/stock/stock.repository.ts'), `${file}: only the stock repository writes the quantity of a storage`);
     }
+    // The stock of a lot (`quantity.*.*.lots.__<id>`) and the serial numbers (`serials`) are written by the stock repository alone; the only other file that spells the path of a lot's stock is `stock.tracking.ts`, which builds it for the update that deletes a lot (step LT2).
+    for (const file of await sourceFiles()) {
+      const text = code(await readFile(file, 'utf8'));
+      const spellsLotLeaf = /\.lots\.__/.test(text);
+      assert.equal(spellsLotLeaf, file.endsWith('modules/stock/stock.repository.ts') || file.endsWith('modules/stock/stock.tracking.ts'), `${file}: only the stock service spells the path of the stock of a lot`);
+      assert.equal(/\$(push|pull|addToSet|set|unset)\b[^;]{0,80}\bserials\b/.test(text), file.endsWith('modules/stock/stock.repository.ts'), `${file}: only the stock repository writes the serial numbers`);
+    }
     const repository = code(await readFile(join(SRC, 'modules', 'stock', 'stock.repository.ts'), 'utf8'));
-    assert.ok(repository.includes('$inc: { [`quantity.__'));
-    // The one exception is the reset of a storage (step MG6): the single `bulkWrite` that sets the `.value` of the stock of a storage to the sum of the movements that remain (`recomputeStorageStock`), of the leaf that exists and nothing else.
-    // The movement of the stock is one `bulkWrite` of `$inc` by product id (one write for all the products of a movement), and nothing else in it.
-    const writes = [...repository.matchAll(/^.*bulkWrite\(.*$/gm)].map((match) => match[0]);
-    const increments = writes.filter((line) => line.includes('$inc'));
-    assert.equal(increments.length, 1, 'the stock is incremented by one bulk write');
-    assert.ok(increments[0]!.includes('updateOne: { filter: { _id: row.productId }, update: { $inc: { [`quantity.__') && !/\$set|\$unset|upsert|deleteOne|replaceOne/.test(increments[0]!), 'only the increment of the value of a storage');
-    const sets = writes.filter((line) => !line.includes('$inc'));
-    assert.equal(sets.length, 1, 'the stock is set only by the recomputation of the reset of a storage');
-    assert.ok(/update: \{ \$set: \{ \[`\$\{leaf\}\.value`\]: roundStock\(/.test(sets[0]!) && /\{ \$exists: true \}/.test(sets[0]!), 'only the value of a leaf that exists');
-    assert.ok(!/\$set|\$unset|replaceOne|findOneAnd|deleteOne|deleteMany|bulkWrite|\.drop\(/.test(repository.replace(sets[0]!, '').replace(increments[0]!, '')), 'the stock repository only increments the stock and inserts the movements');
+    // The quantities (the total of a storage and the stock of each lot, D-42) are moved by one `$inc` only, in the one `bulkWrite` of `addToStock`, and the paths of the increment are built by `incrementsOf` alone.
+    const operators = (name: string): string[] => [...repository.matchAll(new RegExp(`\\$${name}\\b`, 'g'))].map((match) => repository.slice(match.index, match.index + 40).replace(/\s+/g, ' '));
+    assert.deepEqual(operators('inc'), ['$inc: incrementsOf(group) } } })),      '.replace(/\s+/g, ' ')], 'the stock is incremented by one bulk write, with the paths of `incrementsOf`');
+    assert.ok(/function incrementsOf\(group: AdditionGroup\): Document \{\s*const leaf = `quantity\.__\$\{group\.placeId\.toHexString\(\)\}\.__\$\{group\.storageId\.toHexString\(\)\}`;\s*return \{ \[`\$\{leaf\}\.value`\]: group\.delta, \.\.\.Object\.fromEntries\(\[\.\.\.group\.lots\]\.map\(\(\[hex, delta\]\) => \[`\$\{leaf\}\.lots\.__\$\{hex\}`, roundStock\(delta\)\]\)\) \};\s*\}/.test(repository), 'only the value of a storage and the leaf of each lot are incremented');
+    // The one exception is the reset of a storage (step MG6, and the lots and serial numbers of D-42): the single `bulkWrite` that sets the `.value` of the stock of a storage (and the stock of each lot) to the sum of the movements that remain (`recomputeStorageStock`), of the leaf that exists and nothing else.
+    const sets = operators('set');
+    assert.equal(sets.length, 2, 'the only `$set` are the update date of the product that gets a lot and the recomputation of the reset of a storage');
+    assert.ok(sets[0]!.startsWith('$set: { updateDate: at }') && sets[1]!.startsWith('$set: { [`${leaf}.value`]: roundStock('), 'the sets are the ones of the lots and of the reset');
+    assert.ok(/filter: \{ _id: id, \[`\$\{leaf\}\.value`\]: \{ \$exists: true \} \}/.test(repository), 'the reset only touches a leaf that exists');
+    assert.deepEqual(operators('unset').length, 1, 'the reset removes the stock of the lots that no movement holds, and nothing else is unset');
+    assert.ok(/\$unset: Object\.fromEntries\(unset\.map\(\(path\) => \[path, ''\]\)\)/.test(repository) && /const unset = held\.filter\(\(hex\) => !lots\.has\(hex\)\)\.map\(\(hex\) => `\$\{leaf\}\.lots\.__\$\{hex\}`\);/.test(repository), 'only the leaves of lots');
+    // The serial numbers (`serials[]`) and the master data of the lots (`lots[]`, only the push of a new lot here) are written only by these updates; every other `$push` is the accumulator of an aggregation.
+    const pushes = operators('push').filter((push) => !push.startsWith('$push: { $cond'));
+    assert.equal(pushes.length, 3);
+    assert.ok(pushes[0]!.startsWith('$push: { lots: entry.lot }') && pushes[1]!.startsWith('$push: { serials: { $each:') && pushes[2]!.startsWith('$push: { serials: { $each:'));
+    const pulls = operators('pull');
+    assert.equal(pulls.length, 2);
+    assert.ok(pulls[0]!.startsWith('$pull: { serials: { number:') && pulls[1]!.startsWith('$pull: { serials: { placeId'));
+    const writes = [...repository.matchAll(/^.*bulkWrite\(.*$/gm)];
+    assert.equal(writes.length, 4, 'the stock repository has four bulk writes: the increment, the creation of lots, the serial numbers and the reset of a storage');
+    assert.ok(!/replaceOne|findOneAnd|deleteOne|deleteMany|\.drop\(/.test(repository), 'the stock repository only increments, sets (reset), pushes and pulls, and inserts the movements');
     assert.deepEqual([...repository.matchAll(/\.(insert\w*|update\w*)\(/g)].map((match) => match[1]), ['insertOne']);
   });
 

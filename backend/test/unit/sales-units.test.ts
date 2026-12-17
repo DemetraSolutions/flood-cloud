@@ -6,7 +6,7 @@ import { AppError } from '../../src/shared/http/errors.ts';
 import { validate } from '../../src/shared/validation/schema.ts';
 import { decodeSalesCursor, encodeSalesCursor } from '../../src/modules/sales/sales.cursor.ts';
 import { salesConditions, salesFilter, salesPerimeter } from '../../src/modules/sales/sales.filters.ts';
-import { DETAIL_PROJECTION, ROW_PROJECTION, SALE_MAX_LINES, invoiceFilterOf, operatorIdsOf, saleDetail, saleRow } from '../../src/modules/sales/sales.mapper.ts';
+import { DETAIL_PROJECTION, MAX_LINE_SERIALS, ROW_PROJECTION, SALE_MAX_LINES, invoiceFilterOf, operatorIdsOf, saleDetail, saleRow } from '../../src/modules/sales/sales.mapper.ts';
 import { saleParams, saleQuery, salesQuery, salesSummaryQuery } from '../../src/modules/sales/sales.schemas.ts';
 import { fixtureId } from '../helpers/legacy-fixtures.ts';
 
@@ -267,15 +267,15 @@ describe('the representation of a sale', () => {
     };
     const detail = saleDetail(document, names, 'it', true, null);
     assert.deepEqual(detail.products, [
-      { productId: product.toHexString(), code: 'P1', name: 'Pizza it', quantity: 2, unitPrice: 8, discount: 10, variants: '+ Extra x2, - Cipolla, Bien cuit', index: 0, returned: 0 },
-      { productId: null, code: null, name: null, quantity: 0, unitPrice: 0, discount: 0, variants: null, index: 1, returned: 0 },
-      { productId: null, code: null, name: null, quantity: 0, unitPrice: 0, discount: 0, variants: null, index: 2, returned: 0 },
+      { productId: product.toHexString(), code: 'P1', name: 'Pizza it', quantity: 2, unitPrice: 8, discount: 10, variants: '+ Extra x2, - Cipolla, Bien cuit', index: 0, returned: 0, lot: null, serials: [] },
+      { productId: null, code: null, name: null, quantity: 0, unitPrice: 0, discount: 0, variants: null, index: 1, returned: 0, lot: null, serials: [] },
+      { productId: null, code: null, name: null, quantity: 0, unitPrice: 0, discount: 0, variants: null, index: 2, returned: 0, lot: null, serials: [] },
     ]);
     assert.equal(detail.productsCount, 3);
     assert.deepEqual(detail.totals, { total: 20, taxable: 16.39, tax: 3.61, discount: { adjustment: 'surcharge', percentage: 5, value: 0 } });
     assert.deepEqual(detail.payments, { cash: 5, electronic: 10, cheque: 1, tickets: 2, fidelityCredit: 2.5, unpaid: 0.5 });
     assert.deepEqual(detail.fiscalReceiptInfo, { date: '2026-05-01T10:01:00.000Z', report: 1, number: 2, amount: 20 });
-    assert.deepEqual(detail.refunds, [{ report: 3, number: 4, date: '2026-05-03T00:00:00.000Z', amount: 4, canceled: false }, { report: null, number: null, date: null, amount: 0, canceled: false }]);
+    assert.deepEqual(detail.refunds, [{ report: 3, number: 4, date: '2026-05-03T00:00:00.000Z', amount: 4, canceled: false, products: [] }, { report: null, number: null, date: null, amount: 0, canceled: false, products: [] }]);
     assert.deepEqual([detail.fidelityCardCode, detail.note, detail.receiptType, detail.total], ['CARD-1', 'una nota', 'receipt', 20]);
     // The name of a product: the language asked, else the first one, a language that is not a key of the name is not read.
     assert.equal(saleDetail(document, names, 'en', true, null).products[0]!.name, 'Pizza');
@@ -301,6 +301,11 @@ describe('the representation of a sale', () => {
     assert.deepEqual(broken.serverCheck, { checkedAt: null, status: null, totals: [], lines: [{ index: 1, code: '', pos: null, server: null }], linesTruncated: false });
     assert.deepEqual([broken.anomalies, broken.operations, broken.invoice, broken.refunds[0]!.canceled], [[], [{ kind: null, at: null }], null, false]);
     // What a refund names that is not a line (a junk entry, a negative or a far position) returns nothing.
+    // Lot and serial numbers (step LT7): the lot without its resolved key, the serials bounded, a refund with its returned lines.
+    const lotId = new ObjectId();
+    const tracked = saleDetail({ _id: id(1), products: [{ qt: 1, lot: { id: lotId, code: ' L1 ', expiry: new Date('2027-03-05T00:00:00.000Z'), resolvedId: lotId }, serials: ['A', 5, 'B'] }, { qt: 1, lot: { id: 'zz', code: 7, expiry: 'x' }, serials: Array.from({ length: MAX_LINE_SERIALS + 5 }, (_, n) => String(n)) }, { qt: 1, lot: 'x', serials: 'x' }], refund: [{ returnedGoods: [{ index: 0, _id: lotId, returnedQt: 1, serials: ['A', 9] }, { index: 'x', returnedQt: 'x' }, 5] }] }, names, null, true, null);
+    assert.deepEqual(tracked.products.map((line) => [line.lot, line.serials.length]), [[{ id: lotId.toHexString(), code: 'L1', expiry: '2027-03-05' }, 2], [null, MAX_LINE_SERIALS], [null, 0]]);
+    assert.deepEqual(tracked.refunds[0]!.products, [{ index: 0, productId: lotId.toHexString(), quantity: 1, serials: ['A'] }, { index: null, productId: null, quantity: 0, serials: [] }, { index: null, productId: null, quantity: 0, serials: [] }]);
     const refunded = saleDetail({ _id: id(1), products: [{ qt: 2 }], refund: [{ returnedGoods: [5, { index: -1, returnedQt: 1 }, { index: 3, returnedQt: 1 }, { index: 0, returnedQt: 1 }] }] }, names, null, true, null);
     assert.deepEqual(refunded.products.map((line) => line.returned), [1]);
     const sparse = saleDetail({ _id: id(1), floodCloud: { serverCheck: { totals: [{}] }, anomalies: [{}, 'junk'], operations: [7] } }, names, null, true, null);

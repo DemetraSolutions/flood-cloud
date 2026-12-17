@@ -4,7 +4,9 @@ import type { Document } from 'mongodb';
 import { canonicalJson } from '../../shared/http/etag.ts';
 import { isRefillCode, round2 } from '../loyalty/loyalty.compute.ts';
 import type { SaleFacts } from '../loyalty/loyalty.compute.ts';
-import { reduceLine } from './sales.lines.ts';
+import type { ErrorDetail } from '../../shared/http/errors.ts';
+import { reduceLine, serialProblemsOf } from './sales.lines.ts';
+import { MAX_SERIALS } from '../stock/stock.tracking.ts';
 import type { CatalogProduct, LineIssue } from './sales.lines.ts';
 import type { CancelSaleBody, CreateSaleBody, PatchSaleBody, RefundSaleBody } from './sales.write.schemas.ts';
 
@@ -157,6 +159,8 @@ export interface BuiltSale {
   /** What each line was found wrong, by position (`serverCheck` lists them). */
   readonly lineIssues: LineIssue[][];
   readonly anomalies: SaleAnomaly[];
+  /** The only thing a sale is refused for (step LT3): a sold line of a product tracked by serial number with no serial numbers, or not as many as its quantity (`products.3.serials`, `serialsRequired` or `serialQuantity`). Empty for everything else. */
+  readonly serialProblems: ErrorDetail[];
 }
 
 /** What building a sale needs besides its body: the ids, the catalog, the customer and the operator the server resolved. */
@@ -173,6 +177,55 @@ export interface BuildInput {
   readonly customerNamed: boolean;
   readonly createdBy: SaleActor;
   readonly operatorAnomalies: readonly string[];
+  /** Whether the group tracks lots and serial numbers (`settings.stockTracking`, with the warehouse): the lot and the serial numbers of the lines are kept only then, and only for a tracked product. */
+  readonly stockTracking?: boolean;
+}
+
+/** The most serial numbers a sale may carry in all its lines (a sale with more is refused: `tooManySerials`). */
+export const MAX_SALE_SERIALS = 3000;
+
+/** The refusal of a sale with more serial numbers than {@link MAX_SALE_SERIALS}. */
+function serialCapProblems(lines: readonly Document[]): ErrorDetail[] {
+  const total = lines.reduce((sum, line) => sum + (Array.isArray(line['serials']) ? line['serials'].length : 0), 0);
+  return total > MAX_SALE_SERIALS ? [{ field: 'products', issue: 'tooManySerials' }] : [];
+}
+
+/**
+ * Keeps each serial number of a product on its first line and at most {@link MAX_SERIALS} numbers of a product in the sale; the rest is dropped with the anomaly `serialDuplicate` or `serialsExcess` (never a refusal). Changes the lines in place.
+ */
+function capSerials(lines: Document[], flag: (code: string) => void): void {
+  const seen = new Map<string, Set<string>>();
+  const said = new Set<string>();
+  const once = (code: string): void => {
+    if (!said.has(code)) {
+      said.add(code);
+      flag(code);
+    }
+  };
+  for (const line of lines) {
+    const productId = line['_id'] instanceof ObjectId ? line['_id'].toHexString() : null;
+    if (productId === null || !Array.isArray(line['serials'])) {
+      continue;
+    }
+    const known = seen.get(productId) ?? new Set<string>();
+    seen.set(productId, known);
+    const kept: string[] = [];
+    for (const serial of line['serials'] as string[]) {
+      if (known.has(serial)) {
+        once('serialDuplicate');
+      } else if (known.size >= MAX_SERIALS) {
+        once('serialsExcess');
+      } else {
+        known.add(serial);
+        kept.push(serial);
+      }
+    }
+    if (kept.length === 0) {
+      delete line['serials'];
+    } else {
+      line['serials'] = kept;
+    }
+  }
 }
 
 /**
@@ -196,10 +249,13 @@ export function buildSale(input: BuildInput): BuiltSale {
   if (body.date.getTime() > now.getTime() + FUTURE_TOLERANCE_MS) {
     flag('dateInFuture');
   }
-  const reduced = body.products.map((product) => reduceLine(product, input.catalog));
+  const reduced = body.products.map((product) => reduceLine(product, input.catalog, input.stockTracking === true));
   if (reduced.some(({ line }) => !isCatalogLine(line) && typeof line['code'] === 'string' && isRefillCode(line['code']))) {
     flag('refillNotInCatalog');
   }
+  // The serial numbers are judged as the till sent them, then capped (a sale is never refused for what its numbers do to the stock): a number on two lines of a product stays on the first, and a product keeps at most MAX_SERIALS numbers in the sale.
+  const serialProblems = [...serialProblemsOf(reduced.map((entry) => entry.line), input.catalog, input.stockTracking === true), ...serialCapProblems(reduced.map((entry) => entry.line))];
+  capSerials(reduced.map((entry) => entry.line), flag);
   const { customer, customerType } = customerOf(input.contact);
   const totals = body.totals;
   const taxableBefore = totals.taxableBeforeDiscount ?? totals.taxable;
@@ -271,7 +327,7 @@ export function buildSale(input: BuildInput): BuiltSale {
   if (refill > nonCredit + 0.01) {
     flag('refillNotCovered');
   }
-  return { sale, lineIssues: reduced.map((entry) => entry.issues), anomalies };
+  return { sale, lineIssues: reduced.map((entry) => entry.issues), anomalies, serialProblems };
 }
 
 /**
@@ -323,6 +379,20 @@ export function returnedByLine(sale: Document): number[] {
   return returned;
 }
 
+/** The serial numbers returned of each line of a saved sale, by position, from the refunds this backend made (a cancellation does not count: it reverses everything). */
+export function returnedSerialsByLine(sale: Document): string[][] {
+  const returned = listOf(sale['products']).map((): string[] => []);
+  for (const refund of listOf(sale['refund'])) {
+    for (const good of listOf(refund['returnedGoods'])) {
+      const index = good['index'];
+      if (refund['canceled'] !== true && typeof index === 'number' && index >= 0 && index < returned.length && Array.isArray(good['serials'])) {
+        returned[index]!.push(...(good['serials'] as unknown[]).filter((serial): serial is string => typeof serial === 'string'));
+      }
+    }
+  }
+  return returned;
+}
+
 /** How much of the sale, from 0 to 1, the refunds of this backend returned: what they returned over what the customer paid. */
 export function refundedRatioOf(sale: Document): number {
   const total = amountOf(sale['finalTotalCheckout']);
@@ -344,9 +414,9 @@ function valueOf(lines: readonly Document[], quantities: ReadonlyMap<number, num
 }
 
 /** A line the way a refund keeps it: its identity, its price and how much of it was returned, with its position in the sale. */
-function returnedGoodOf(line: Document, index: number, returnedQt: number): Document {
+function returnedGoodOf(line: Document, index: number, returnedQt: number, serials: readonly string[] = []): Document {
   const price = recordOf(line['price']);
-  return { index, _id: line['_id'], code: line['code'], name: line['name'], type: line['type'], freeProduct: line['freeProduct'] === true, qt: line['qt'], returnedQt, price: { price: price['price'], taxed: price['taxed'], discount: price['discount'], tax: price['tax'], taxData: price['taxData'] } };
+  return { index, _id: line['_id'], code: line['code'], name: line['name'], type: line['type'], freeProduct: line['freeProduct'] === true, qt: line['qt'], returnedQt, ...(serials.length === 0 ? {} : { serials: [...serials] }), price: { price: price['price'], taxed: price['taxed'], discount: price['discount'], tax: price['tax'], taxData: price['taxData'] } };
 }
 
 /** What a refund may find wrong in its own lines: the position that is not a line of the sale, or the id that is not the one of the line. Reported as problems of the body (`422`), not as anomalies. */
@@ -366,6 +436,52 @@ export function refundLineProblems(sale: Document, body: RefundSaleBody): string
 }
 
 /**
+ * The serial numbers a refund takes back, line by line (step LT3). A line that carries serial numbers returns, for its quantity, the ones the refund names; a refund that names none takes all that are left of the line when they are not more than the quantity, and must name them
+ * (`serialsRequired`) when the line has more. The numbers named must be among the ones the line still sells (`serialsNotInLine`: a number that is not of the line or was returned already) and as many as the quantity returned (`serialQuantity`). A refund of a line with no serial numbers names none.
+ *
+ * @param sale The saved sale.
+ * @param body The refund.
+ * @returns The serial numbers by position of the line, and the problems of the body (`products.2.serials`).
+ */
+export function refundSerialsOf(sale: Document, body: RefundSaleBody): { readonly serials: Map<number, string[]>; readonly problems: ErrorDetail[] } {
+  const lines = listOf(sale['products']);
+  const already = returnedSerialsByLine(sale);
+  const serials = new Map<number, string[]>();
+  const problems: ErrorDetail[] = [];
+  const asked = new Map<number, { quantity: number; named: string[]; position: number }>();
+  body.products.forEach((entry, position) => {
+    const known = asked.get(entry.index);
+    asked.set(entry.index, { quantity: round2((known?.quantity ?? 0) + entry.quantity), named: [...(known?.named ?? []), ...(entry.serials ?? [])], position: known?.position ?? position });
+  });
+  for (const [index, { quantity, named, position }] of asked) {
+    const line = lines[index];
+    const sold = (Array.isArray(line?.['serials']) ? (line!['serials'] as unknown[]) : []).filter((serial): serial is string => typeof serial === 'string');
+    const field = `products.${String(position)}.serials`;
+    const left = sold.filter((serial) => !already[index]!.includes(serial));
+    const ratio = typeof line?.['serialRatio'] === 'number' && line['serialRatio'] > 0 ? line['serialRatio'] : 1;
+    const units = Math.round((quantity / ratio) * 1e6) / 1e6;
+    if (sold.length === 0) {
+      if (named.length > 0) {
+        problems.push({ field, issue: 'serialsNotInLine' });
+      }
+    } else if (named.length === 0) {
+      if (left.length > units + 1e-9) {
+        problems.push({ field, issue: 'serialsRequired' });
+      } else if (left.length > 0) {
+        serials.set(index, left);
+      }
+    } else if (named.some((serial) => !left.includes(serial)) || new Set(named).size !== named.length) {
+      problems.push({ field, issue: 'serialsNotInLine' });
+    } else if (named.length !== units) {
+      problems.push({ field, issue: 'serialQuantity' });
+    } else {
+      serials.set(index, named);
+    }
+  }
+  return { serials, problems };
+}
+
+/**
  * The element of `refund[]` a refund adds, in the shape of the legacy (`returnedGoods`, `returnedGoodsValue`, `fiscalReceiptInfo`) with the `timestampId` of the refund, its date and its operator. The value is the one of the till when it sent it, the one computed
  * from the lines otherwise. `exceeds` says the refunds, with this one, return more of a line than was sold.
  */
@@ -379,8 +495,9 @@ export function refundEntryOf(sale: Document, body: RefundSaleBody, userId: Obje
   const exceeds = [...quantities].some(([index, quantity]) => quantity + already[index]! > amountOf(lines[index]!['qt']) + 1e-9);
   const computed = valueOf(lines, quantities);
   const value = body.value === undefined || body.value === null ? computed : { totalNoTax: body.value.taxable, taxValue: body.value.tax, priceTaxed: body.value.total };
+  const { serials } = refundSerialsOf(sale, body);
   return {
-    entry: { timestampId: body.timestampId, date: body.date, userId, returnedGoods: [...quantities].map(([index, quantity]) => returnedGoodOf(lines[index]!, index, quantity)), returnedGoodsValue: value, fiscalReceiptInfo: fiscalInfoOf(body.fiscalReceiptInfo) },
+    entry: { timestampId: body.timestampId, date: body.date, userId, returnedGoods: [...quantities].map(([index, quantity]) => returnedGoodOf(lines[index]!, index, quantity, serials.get(index))), returnedGoodsValue: value, fiscalReceiptInfo: fiscalInfoOf(body.fiscalReceiptInfo) },
     exceeds,
   };
 }

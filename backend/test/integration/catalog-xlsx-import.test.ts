@@ -645,6 +645,27 @@ describe('catalog import: the other cells of a product', () => {
     assert.deepEqual(((await byName('products', 'Nuovo'))[0]!['barcode'] as Document[]).map((entry) => entry['value']), ['555']);
   });
 
+  it('keeps the barcode rows of the lots (D-42) in every change of the barcode cell, and never shows them as the first barcode', async () => {
+    const lotId = new ObjectId();
+    const lotRow = { value: 'LOT-1', qtLoad: new Int32(1), qtSale: new Int32(1), lotId };
+    const id = await seed({ name: { it: 'Lotto' }, barcode: [{ value: '111', qtLoad: null, qtSale: new Double(1) }, lotRow] });
+    const rows = async () => ((await product(id))!['barcode'] as Document[]).map((entry) => [entry['value'], entry['lotId']?.toHexString()]);
+    assert.deepEqual(counts(await products([{ id: hex(id), barcode: '111' }])).products, { ...ZERO, unchanged: 1 });
+    assert.deepEqual(counts(await products([{ id: hex(id), barcode: '999' }])).products, { ...ZERO, updated: 1 });
+    assert.deepEqual(await rows(), [['999', undefined], ['LOT-1', hex(lotId)]]);
+    assert.deepEqual(counts(await products([{ id: hex(id), barcode: '' }])).products, { ...ZERO, updated: 1 });
+    assert.deepEqual(await rows(), [['LOT-1', hex(lotId)]]);
+    assert.deepEqual(counts(await products([{ id: hex(id), barcode: '' }])).products, { ...ZERO, unchanged: 1 });
+  });
+
+  it('refuses a barcode that is the barcode of a lot of another product, as an invalid row', async () => {
+    await seed({ name: { it: 'Con lotti' }, tracking: 'lot', barcode: [{ value: 'LOT-9', qtLoad: new Int32(1), qtSale: new Int32(1), lotId: new ObjectId() }] });
+    const reply = await products([{ name: 'Nuovo', barcode: 'LOT-9' }]);
+    assert.notEqual(reply.status, 200, JSON.stringify(reply.body));
+    assert.equal((await byName('products', 'Nuovo')).length, 0);
+    assert.ok(JSON.stringify(reply.body).includes('lotBarcodeTaken'), JSON.stringify(reply.body));
+  });
+
   it('lets a barcode be on more than one product, as the catalog does', async () => {
     await seed({ name: { it: 'Altro' }, barcode: [{ value: '777', qtLoad: null, qtSale: 1 }] });
     const reply = await products([{ name: 'Uno', barcode: '777' }, { name: 'Due', barcode: '888' }, { name: 'Tre', barcode: '888' }]);

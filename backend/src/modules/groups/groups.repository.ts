@@ -8,8 +8,8 @@ import { PROVIDERS } from './group.types.ts';
 import type { LegacyGroupDocument, LegacyGroupUpdate, MappedGroup, Provider } from './group.types.ts';
 
 /** The result of {@link ManagedGroupsRepository.updateOwned}. */
-/** `raced`: a guard of the keys of the update (written only if absent, still present, still off) no longer holds because of a request made since the group was read (nothing was changed). */
-export type GroupUpdateOutcome = 'updated' | 'notFound' | 'malformed' | 'raced';
+/** `flagsChanged`: a feature flag of `requireFlags` no longer has the value the update was decided on (nothing was changed). `raced`: a guard of the keys of the update (written only if absent, still present, still off) no longer holds because of a request made since the group was read (nothing was changed). */
+export type GroupUpdateOutcome = 'updated' | 'notFound' | 'malformed' | 'raced' | 'flagsChanged';
 
 /** Reads and updates the shared legacy `common.groups` collection, translating it to the domain model. The state used to authorize access lives in the scope repositories. */
 export interface ManagedGroupsRepository {
@@ -75,12 +75,12 @@ export function createManagedGroupsRepository(databases: Databases, publicApiDef
     },
 
     updateOwned: async (id, update) => {
-      const operators = Object.keys(update).filter((key) => key !== '$set' && key !== '$unset' && key !== 'requireAbsent' && key !== 'requirePresent' && key !== 'requireOff');
+      const operators = Object.keys(update).filter((key) => key !== '$set' && key !== '$unset' && key !== 'requireAbsent' && key !== 'requirePresent' && key !== 'requireOff' && key !== 'requireFlags');
       if (operators.length > 0) {
         throw new Error('Refusing an update with operators other than $set');
       }
       const fields = [...Object.keys(update.$set), ...Object.keys(update.$unset ?? {})];
-      const foreign = [...fields, ...(update.requireAbsent ?? []), ...(update.requirePresent ?? []), ...(update.requireOff ?? [])].filter((field) => !owned.has(field));
+      const foreign = [...fields, ...(update.requireAbsent ?? []), ...(update.requirePresent ?? []), ...(update.requireOff ?? []), ...Object.keys(update.requireFlags ?? {})].filter((field) => !owned.has(field));
       if (foreign.length > 0) {
         throw new Error(`Refusing to write fields the backend does not own: ${foreign.join(', ')}`);
       }
@@ -90,8 +90,9 @@ export function createManagedGroupsRepository(databases: Databases, publicApiDef
       const present: Filter<Document>[] = (update.requirePresent ?? []).map((path) => ({ [path]: { $type: 'string', $ne: '' } }));
       const off: Filter<Document>[] = (update.requireOff ?? []).map((path) => ({ [path]: { $ne: true } }));
       const guards = [...absent, ...present, ...off];
+      const flags: Filter<Document>[] = Object.entries(update.requireFlags ?? {}).map(([path, value]) => ({ [path]: value ? true : { $ne: true } }));
       const only = (conditions: Filter<Document>[]): Filter<Document> => (conditions.length === 0 ? { _id: id } : { _id: id, $and: conditions });
-      const result = await groups().updateOne(only([...intact, ...guards]), { $set: { ...update.$set }, ...(update.$unset === undefined ? {} : { $unset: { ...update.$unset } }) });
+      const result = await groups().updateOne(only([...intact, ...guards, ...flags]), { $set: { ...update.$set }, ...(update.$unset === undefined ? {} : { $unset: { ...update.$unset } }) });
       if (result.matchedCount === 1) {
         return 'updated';
       }
@@ -99,6 +100,9 @@ export function createManagedGroupsRepository(databases: Databases, publicApiDef
         return 'notFound';
       }
       // The containers are fine and the group exists: the update was refused only by the guard of a key written meanwhile.
+      if (flags.length > 0 && (await groups().countDocuments(only([...intact, ...guards]), { limit: 1 })) === 1) {
+        return 'flagsChanged';
+      }
       return guards.length > 0 && (await groups().countDocuments(only(intact), { limit: 1 })) === 1 ? 'raced' : 'malformed';
     },
 

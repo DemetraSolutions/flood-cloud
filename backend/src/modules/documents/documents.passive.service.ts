@@ -21,6 +21,9 @@ import type { StockService } from '../stock/stock.service.ts';
 import type { DocumentsService, VersionedDocument } from './documents.service.ts';
 import type { CalcProduct } from './documents.calc.ts';
 import { counterpartCopy } from './documents.legacy.ts';
+import { loadQuantityOf, trackingProblems } from './documents.tracking.ts';
+import type { LineTracking } from './documents.tracking.ts';
+import { refusing } from '../warehouse/warehouse.tracking.ts';
 import { passiveContainerOf, passiveDateOf, passiveRecordsOf, passiveStockTargetOf, passiveTotalsOf, passiveXmlOf, duplicateKeyOf } from './documents.passive.build.ts';
 import type { LineChoice } from './documents.passive.build.ts';
 import { openPassiveFile, readPassiveInvoice, sha256Of } from './documents.passive.file.ts';
@@ -203,6 +206,12 @@ interface Analysis {
   readonly duplicate: { readonly id: ObjectId } | null;
 }
 
+/** What a body says of the lots and serial numbers of the lines, by position of the line in the file. */
+const trackingOf = (lines: PassiveCreateBody['data']['lines']): Map<number, LineTracking> => new Map((lines ?? []).map((line) => [line.index, line]));
+
+/** The prefix of the fields a refusal of the warehouse is about: the first line of the file matched to the product, by its position in the file. */
+const prefixOf = (invoice: ParsedPassiveInvoice, choices: ReadonlyMap<number, LineChoice>, at: string) => (productId: string): string => `${at}lines.${String(invoice.lines.find((line) => choices.get(line.index)?.product.id.toHexString() === productId)!.index)}.`;
+
 const invalid = (field: string, issue = 'incorrect'): AppError => new AppError('VALIDATION_ERROR', { details: [{ field, issue }] });
 
 /** A passive invoice that is registered already. */
@@ -321,6 +330,32 @@ export function createDocumentsPassiveService(deps: DocumentsPassiveDeps): Docum
     return { storageId: body.storageId ?? storages.cash, ruleId: body.warehouseRuleId ?? null };
   };
 
+  /**
+   * The lots and serial numbers of the matched lines a load (or the unload of a credit note of the supplier) moves, judged as for a manual load (step LT3): refused before anything is written. A position the body names that moves nothing is `incorrect`.
+   * Nothing is checked when the document moves no goods.
+   */
+  const checkTracking = async (principal: AuthPrincipal, access: GroupAccess, invoice: ParsedPassiveInvoice, choices: ReadonlyMap<number, LineChoice>, lines: PassiveCreateBody['data']['lines'], warehouse: unknown, at: string): Promise<void> => {
+    if (warehouse === null) {
+      return;
+    }
+    const named = lines ?? [];
+    const tracking = trackingOf(named);
+    const setup = await deps.stock.setup(principal, access);
+    const side = invoice.documentType === 'TD04' ? 'unload' : 'load';
+    const entries = invoice.lines.flatMap((line) => {
+      const choice = choices.get(line.index);
+      return choice === undefined || line.quantity <= 0 ? [] : [{ productId: choice.product.id, prefix: `${at}lines.${String(line.index)}.`, side: side as 'load' | 'unload', quantity: line.quantity, loadQuantity: loadQuantityOf(choice.product, line.quantity, 'sale'), tracking: tracking.get(line.index) }];
+    });
+    // The position a body names is `index` of a line of the file (the same one `matches.line` names): it must be a matched line that moves goods.
+    const moved = new Set(invoice.lines.filter((line) => choices.has(line.index) && line.quantity > 0).map((line) => line.index));
+    const stray = named.flatMap((item, position) => (moved.has(item.index) ? [] : [{ field: `${at}lines.${String(position)}.index`, issue: 'incorrect' }]));
+    const products = new Map([...choices.values()].map((choice) => [choice.product.id.toHexString(), choice.product]));
+    const problems = [...stray, ...trackingProblems(entries, products, setup.stockTracking === true)];
+    if (problems.length > 0) {
+      throw new AppError('VALIDATION_ERROR', { details: problems });
+    }
+  };
+
   const operationOf = (principal: AuthPrincipal, kind: DocumentOperation['kind'], at: Date): DocumentOperation => ({ kind, at, by: { kind: 'user', userId: principal.userId } });
 
   /** Records what was done in the activity log: ids, the type, the number the supplier gave and the names of the fields that changed, never a value. A failure is logged, never raised: the document is written already. */
@@ -413,6 +448,7 @@ export function createDocumentsPassiveService(deps: DocumentsPassiveDeps): Docum
         return proposed !== undefined && proposed !== null && proposed.productId.equals(productId) ? proposed.by : 'manual';
       }, 'data.');
       const warehouse = await warehouseOf(principal, access, invoice, body.data.placeId, body.data, 'data.');
+      await checkTracking(principal, access, invoice, choices, body.data.lines, warehouse, 'data.');
       const company = await sources.findCompany(principal, access, analysis.company.id);
       if (company === null) {
         throw invalid('customer', 'notGroupCompany');
@@ -435,9 +471,9 @@ export function createDocumentsPassiveService(deps: DocumentsPassiveDeps): Docum
           // The supplier as the other documents copy their contact: read back, so what was just created is the same copy.
           const contact = (await tx.source.findContact(principal, access, contactId))!;
           const found: DocumentAnomaly[] = [];
-          const target = warehouse === null ? null : passiveStockTargetOf(invoice, choices, { companyId: analysis.company.id, placeId: body.data.placeId, ...warehouse });
+          const target = warehouse === null ? null : passiveStockTargetOf(invoice, choices, { companyId: analysis.company.id, placeId: body.data.placeId, ...warehouse }, trackingOf(body.data.lines));
           if (target !== null) {
-            found.push(...anomaliesOf('create', at, 'stock', (await tx.stock.reconcileOrigin(principal, access, { kind: 'document', id }, target, { userId: principal.userId })).anomalies));
+            found.push(...anomaliesOf('create', at, 'stock', (await refusing(() => tx.stock.reconcileOrigin(principal, access, { kind: 'document', id }, target, { userId: principal.userId }), prefixOf(invoice, choices, 'data.'))).anomalies));
           }
           const document: Document = {
             _id: id,
@@ -493,12 +529,13 @@ export function createDocumentsPassiveService(deps: DocumentsPassiveDeps): Docum
       const before = new Map<string, LineChoice['by']>(listOf(kept['matches']).map((match) => [`${String(match['line'])}|${String(match['productId'])}`, match['by'] as LineChoice['by']]));
       const choices = await choicesOf(principal, access, invoice, body.matches, (line, productId) => before.get(`${String(line)}|${productId.toHexString()}`) ?? 'manual', '');
       const warehouse = await warehouseOf(principal, access, invoice, stored['placeId'] as ObjectId, body, '');
+      await checkTracking(principal, access, invoice, choices, body.lines, warehouse, '');
       await deps.stock.ensureIndex(principal, access);
       const at = nowDate();
       const { saved, changed } = await run(principal, access, async (tx) => {
-        const target = warehouse === null ? null : passiveStockTargetOf(invoice, choices, { companyId: stored['companyId'] as ObjectId, placeId: stored['placeId'] as ObjectId, ...warehouse });
+        const target = warehouse === null ? null : passiveStockTargetOf(invoice, choices, { companyId: stored['companyId'] as ObjectId, placeId: stored['placeId'] as ObjectId, ...warehouse }, trackingOf(body.lines));
         // The warehouse is reconciled by difference: what was loaded for the old choices is given back, what the new ones load is written.
-        const outcome = await tx.stock.reconcileOrigin(principal, access, { kind: 'document', id }, target, { userId: principal.userId });
+        const outcome = await refusing(() => tx.stock.reconcileOrigin(principal, access, { kind: 'document', id }, target, { userId: principal.userId }), prefixOf(invoice, choices, ''));
         const records = passiveRecordsOf(invoice.lines, choices);
         const container = passiveContainerOf({
           invoice,

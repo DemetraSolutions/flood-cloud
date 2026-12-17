@@ -1,8 +1,12 @@
 import type { ObjectId } from 'mongodb';
-import { HIDDEN_CHARACTERS, array, enumOf, integerString, isoDate, number, object, objectId, optional, refine, string } from '../../shared/validation/schema.ts';
+import { HIDDEN_CHARACTERS, array, enumOf, integerString, isoDate, nullable, number, object, objectId, optional, refine, string, transform } from '../../shared/validation/schema.ts';
 import type { Infer, Schema } from '../../shared/validation/schema.ts';
 import { orderedQueryShape } from '../../shared/http/ordered-list.ts';
 import { MOVEMENTS_LIST } from './warehouse.list.ts';
+import { MAX_LOTS } from '../products/products.tracking.ts';
+import { expiryDay, lotCode } from '../product-lots/product-lots.schemas.ts';
+import { roundStock } from '../stock/stock.resolve.ts';
+import { MAX_SERIALS, normalizeSerial } from '../stock/stock.tracking.ts';
 import { LINE_DISCOUNT_DECIMALS, MAX_DOCUMENT_LINES, MAX_DOCUMENT_YEAR, MAX_LINE_QUANTITY, MAX_NOTE_LENGTH, MAX_UNIT_PRICE, MIN_DOCUMENT_YEAR, PRICE_DECIMALS, QUANTITY_DECIMALS } from '../documents/documents.limits.ts';
 
 /** The URL segment of the movements of the warehouse under `/groups/{groupId}`. */
@@ -90,7 +94,39 @@ export const movementParams = object({ movementId: objectId() }, { allowUnknown:
 /** Validated path of one movement. */
 export type MovementParams = Infer<typeof movementParams>;
 
-/** A line of a manual movement: the product, the quantity in the unit of load and, as the legacy form had them, the barcode that was read, the price, the tax rate and the three discounts. */
+/** A serial number: Unicode normal form C, trimmed, 1 to 64 characters, no control character (`format` otherwise). */
+export const serialNumber = (): Schema<string, false> => transform(string({ min: 1, max: 64, trim: true }), (value) => normalizeSerial(value) ?? undefined, 'format');
+
+/** The serial numbers of a line: all different, at most the cap of a product. */
+export const serialList = (min: number): Schema<string[], false> => array(serialNumber(), { min, max: MAX_SERIALS, unique: true });
+
+/** A lot a line takes from or puts in, with its quantity. */
+export const lotShare = object({ lotId: objectId(), quantity: decimalNumber(MIN_LINE_QUANTITY, MAX_LINE_QUANTITY, QUANTITY_DECIMALS) });
+
+/** The lots of a line: no lot twice. */
+export const distinctLots = (lots: readonly { readonly lotId: ObjectId }[]): string[] => {
+  const seen = new Set<string>();
+  return lots.flatMap((lot, index) => {
+    const key = lot.lotId.toHexString();
+    const repeated = seen.has(key);
+    seen.add(key);
+    return repeated ? [`${String(index)}.lotId`] : [];
+  });
+};
+
+/** Whether the quantities of the lots of a line add up to the quantity of the line (the lots take the whole of it). */
+const lotsAddUp = (lots: readonly { readonly quantity: number }[], quantity: number): boolean => roundStock(lots.reduce((sum, lot) => sum + lot.quantity, 0)) === roundStock(quantity);
+
+/** The fields of a line that name its lots and do not fit: `lots` that do not add up to the quantity, and a lot to create together with lots to take from, or in an unload. */
+const lotFields = (line: { readonly quantity: number; readonly lots?: readonly { readonly quantity: number }[] | undefined; readonly newLot?: unknown }, unloads: boolean, prefix: string): string[] => [
+  ...(line.lots !== undefined && !lotsAddUp(line.lots, line.quantity) ? [`${prefix}lots`] : []),
+  ...(line.newLot !== undefined && (line.lots !== undefined || unloads) ? [`${prefix}newLot`] : []),
+];
+
+/** A lot a line creates: its code (Unicode normal form C) and its expiry date. */
+export const newLotOf = object({ code: lotCode(), expiry: optional(nullable(expiryDay())) });
+
+/** A line of a manual movement: the product, the quantity in the unit of load and, as the legacy form had them, the barcode that was read, the price, the tax rate and the three discounts. A product tracked by lot takes the lots (existing ones, or one the line creates: a load only) and one tracked by serial number its numbers. */
 const manualLine = object({
   productId: objectId(),
   quantity: decimalNumber(MIN_LINE_QUANTITY, MAX_LINE_QUANTITY, QUANTITY_DECIMALS),
@@ -103,6 +139,9 @@ const manualLine = object({
   supplierListId: optional(identifier()),
   supplierCode: optional(lineText(64)),
   supplierName: optional(lineText(200)),
+  lots: optional(refine(array(lotShare, { min: 1, max: MAX_LOTS }), distinctLots, 'incorrect')),
+  newLot: optional(newLotOf),
+  serials: optional(serialList(1)),
 });
 
 /** A line of a manual movement, after validation. */
@@ -144,7 +183,7 @@ export const manualMovementBody = refine(
     note: optional(lineText(MAX_NOTE_LENGTH)),
     lines: refine(array(manualLine, { min: 1, max: MAX_DOCUMENT_LINES }), lineRules, 'incorrect'),
   }),
-  datesInRange,
+  (value) => [...datesInRange(value), ...value.lines.flatMap((line, index) => lotFields(line, value.type === 'D', `lines.${String(index)}.`))],
   'incorrect',
 );
 
@@ -158,6 +197,29 @@ const storageRef = object({ placeId: objectId(), storageId: objectId() });
 export type StorageRef = Infer<typeof storageRef>;
 
 /**
+ * A line of a correction: the counted quantity of a product, or for a product tracked by lot what was counted in each lot (`lots`, the lots the line creates in `newLots`, and `unassignedCounted` for the part that belongs to no lot), or for a product tracked by serial number the numbers
+ * counted in the storage (`serials`, an empty list is nothing counted). A lot that is not named keeps its stock. When the total is sent with the lots it must be the stock the correction leaves.
+ */
+const adjustmentLine = refine(
+  object({
+    productId: objectId(),
+    countedQuantity: optional(decimalNumber(0, MAX_LINE_QUANTITY, QUANTITY_DECIMALS)),
+    lots: optional(refine(array(object({ lotId: objectId(), countedQuantity: decimalNumber(0, MAX_LINE_QUANTITY, QUANTITY_DECIMALS) }), { min: 1, max: MAX_LOTS }), distinctLots, 'incorrect')),
+    newLots: optional(array(object({ code: lotCode(), expiry: optional(nullable(expiryDay())), countedQuantity: decimalNumber(MIN_LINE_QUANTITY, MAX_LINE_QUANTITY, QUANTITY_DECIMALS) }), { min: 1, max: MAX_LOTS })),
+    unassignedCounted: optional(decimalNumber(0, MAX_LINE_QUANTITY, QUANTITY_DECIMALS)),
+    serials: optional(serialList(0)),
+  }),
+  (line) => [
+    ...([line.countedQuantity, line.lots, line.newLots, line.unassignedCounted, line.serials].every((field) => field === undefined) ? ['countedQuantity'] : []),
+    ...(line.serials !== undefined && (line.lots !== undefined || line.newLots !== undefined || line.unassignedCounted !== undefined) ? ['serials'] : []),
+  ],
+  'incorrect',
+);
+
+/** A line of a correction, after validation. */
+export type AdjustmentLine = Infer<typeof adjustmentLine>;
+
+/**
  * The body of `POST /v1/groups/{groupId}/warehouse/adjustments`: the quantity counted of each product in a storage. The server reads the stock inside the transaction and writes the difference (positive in a `LC` movement, negative in a `DC` one); a product whose
  * stock is the counted one is ignored. Unknown keys are refused.
  */
@@ -167,7 +229,7 @@ export const adjustmentBody = refine(
     placeId: objectId(),
     storageId: objectId(),
     note: optional(lineText(MAX_NOTE_LENGTH)),
-    lines: refine(array(object({ productId: objectId(), countedQuantity: decimalNumber(0, MAX_LINE_QUANTITY, QUANTITY_DECIMALS) }), { min: 1, max: MAX_DOCUMENT_LINES }), lineRules, 'incorrect'),
+    lines: refine(array(adjustmentLine, { min: 1, max: MAX_DOCUMENT_LINES }), lineRules, 'incorrect'),
   }),
   datesInRange,
   'incorrect',
@@ -178,6 +240,17 @@ export type AdjustmentBody = Infer<typeof adjustmentBody>;
 
 /** Where a transfer goes from and to: the two storages are not the same one. */
 const storagesDiffer = (value: { readonly from: StorageRef; readonly to: StorageRef }): string[] => (value.from.placeId.equals(value.to.placeId) && value.from.storageId.equals(value.to.storageId) ? ['to.storageId'] : []);
+
+/** A line of a transfer: the product, the quantity and, for a product tracked by lot, the lots it is taken from (without them the soonest expiry goes first) or, tracked by serial number, its numbers. */
+const transferLine = object({
+  productId: objectId(),
+  quantity: decimalNumber(MIN_LINE_QUANTITY, MAX_LINE_QUANTITY, QUANTITY_DECIMALS),
+  lots: optional(refine(array(lotShare, { min: 1, max: MAX_LOTS }), distinctLots, 'incorrect')),
+  serials: optional(serialList(1)),
+});
+
+/** A line of a transfer, after validation. */
+export type TransferLine = Infer<typeof transferLine>;
 
 /**
  * The body of `POST /v1/groups/{groupId}/warehouse/transfers`: quantities moved from a storage to another one (of the same or of another point of sale of the same company): a `DT` movement on the storage of origin and a `LT` one on the destination, the same quantities,
@@ -190,9 +263,9 @@ export const transferBody = refine(
       from: storageRef,
       to: storageRef,
       note: optional(lineText(MAX_NOTE_LENGTH)),
-      lines: refine(array(object({ productId: objectId(), quantity: decimalNumber(MIN_LINE_QUANTITY, MAX_LINE_QUANTITY, QUANTITY_DECIMALS) }), { min: 1, max: MAX_DOCUMENT_LINES }), lineRules, 'incorrect'),
+      lines: refine(array(transferLine, { min: 1, max: MAX_DOCUMENT_LINES }), lineRules, 'incorrect'),
     }),
-    datesInRange,
+    (value) => [...datesInRange(value), ...value.lines.flatMap((line, index) => lotFields(line, true, `lines.${String(index)}.`))],
     'incorrect',
   ),
   storagesDiffer,
@@ -214,8 +287,11 @@ export const productionBody = refine(
     from: storageRef,
     to: storageRef,
     note: optional(lineText(MAX_NOTE_LENGTH)),
+    lots: optional(refine(array(lotShare, { min: 1, max: MAX_LOTS }), distinctLots, 'incorrect')),
+    newLot: optional(newLotOf),
+    serials: optional(serialList(1)),
   }),
-  datesInRange,
+  (value) => [...datesInRange(value), ...lotFields(value, false, '')],
   'incorrect',
 );
 

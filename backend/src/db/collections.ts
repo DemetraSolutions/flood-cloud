@@ -355,10 +355,10 @@ export const PRODUCTS_STOCK_LEAVES: readonly string[] = Object.freeze(['min', 'm
 
 /**
  * Keys of a legacy `products` document that a new document has and a modification never writes (`quantity` is the empty stock of a new document, of which a modification writes only the {@link PRODUCTS_STOCK_LEAVES} leaves; `lastAveragePrice` is the zeroed cost the legacy writes in an insert and the warehouse then maintains;
- * `tags`, `related` and `parentId` are always empty and nothing reads them). Apart from `quantity` and `lastAveragePrice`, which are shown but never written as a whole, they are never read, and none of them is part of the
+ * `tags`, `related` and `parentId` are always empty and nothing reads them; `serials` is the list of serial numbers in stock (D-42), moved only by the stock service). Apart from `quantity`, `lastAveragePrice` and `serials`, which are shown but never written as a whole, they are never read, and none of them is part of the
  * version of a product.
  */
-export const PRODUCTS_INSERT_ONLY_FIELDS: readonly string[] = Object.freeze(['quantity', 'lastAveragePrice', 'tags', 'related', 'parentId']);
+export const PRODUCTS_INSERT_ONLY_FIELDS: readonly string[] = Object.freeze(['quantity', 'lastAveragePrice', 'serials', 'tags', 'related', 'parentId']);
 
 /**
  * Fields of the legacy `products` documents of a group database (step C3) this backend writes: whole new documents inserted by `POST /v1/groups/{groupId}/products` in the shape the legacy writes, and
@@ -366,7 +366,9 @@ export const PRODUCTS_INSERT_ONLY_FIELDS: readonly string[] = Object.freeze(['qu
  * `updateDate`). The containers (`availability`, `variant`, `modularBundle`, `colors.pos`, `shippingInfo`, `roomsSettings`, `integrations`) are owned leaf by leaf, `medias` below
  * `medias.images` (the two containers are listed for a document that has neither), the {@link PRODUCTS_OWNED_TREES} are owned with everything below them, and `quantity` only at the
  * {@link PRODUCTS_STOCK_LEAVES} of a storage of a place: the warehouse owns the quantities (`quantity.*.*.value`, moved only by the stock service with `$inc`) and the cost, and no write of the catalog reaches them. The keys of {@link PRODUCTS_INSERT_ONLY_FIELDS} are written in
- * a new document only. Every key a document has that is not listed (the unknown ones of the POS and of the integrations) stays untouched. No index.
+ * a new document only. The tracking of lots and serial numbers (D-42, step LT, an exception to the rule of the new fields: the groups that use it have no legacy client) adds `tracking` (`lot`, `lotExpiry` or `serial`, absent for none) and `lots` (the
+ * master data of the lots of the product, `{ _id, code, expiry, supplierId, insertDate, updateDate }`), written whole by the catalog and the lot routes, and the barcode of a lot is a row of `barcode` with `lotId` in addition, which every writer of `barcode` keeps. `serials` (the serial numbers in
+ * stock) and `quantity.*.*.lots` (the stock of each lot) are the stock service's (step LT2), never written here. Every key a document has that is not listed (the unknown ones of the POS and of the integrations) stays untouched. No index.
  */
 export const PRODUCTS_OWNED_FIELDS: readonly string[] = Object.freeze([
   'type',
@@ -438,6 +440,8 @@ export const PRODUCTS_OWNED_FIELDS: readonly string[] = Object.freeze([
   'integrations.yellgo',
   'integrations.leggimenu',
   'featured',
+  'tracking',
+  'lots',
   'status',
   'trash',
   'trashDate',

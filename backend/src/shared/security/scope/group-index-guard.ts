@@ -1,4 +1,5 @@
 import type { Db, ObjectId } from 'mongodb';
+import type { Logger } from '../../logging/logger.ts';
 import type { Databases } from '../../../db/databases.ts';
 import { groupDatabaseFor } from './group-access.ts';
 import type { GroupAccess } from './group-access.ts';
@@ -27,9 +28,10 @@ export interface GroupIndexGuard {
  * @param create Creates the indexes in the database of the group; `true` when they are there (made now, before or being built), `false` after logging the failure. It must not throw.
  * @param retryMs Time before a creation that returned `false` is tried again.
  * @param now Clock in epoch milliseconds (tests move it).
+ * @param logger Where a creation that rejects is reported (the error name and code, never the message of the driver); it is tried again after `retryMs`.
  * @returns The guard.
  */
-export function createGroupIndexGuard(databases: Databases, create: (db: Db, groupId: ObjectId) => Promise<boolean>, retryMs: number = GROUP_INDEX_RETRY_MS, now: () => number = Date.now): GroupIndexGuard {
+export function createGroupIndexGuard(databases: Databases, create: (db: Db, groupId: ObjectId) => Promise<boolean>, retryMs: number = GROUP_INDEX_RETRY_MS, now: () => number = Date.now, logger?: Logger): GroupIndexGuard {
   const checked = new Map<string, { readonly done: Promise<void>; retryAt: number | null }>();
   return {
     ensure: (principal, access) => {
@@ -39,9 +41,16 @@ export function createGroupIndexGuard(databases: Databases, create: (db: Db, gro
         return known.done;
       }
       const entry: { done: Promise<void>; retryAt: number | null } = { done: Promise.resolve(), retryAt: null };
-      entry.done = create(groupDatabaseFor(principal, access, databases), access.groupId).then((created) => {
-        entry.retryAt = created ? null : now() + retryMs;
-      });
+      entry.done = create(groupDatabaseFor(principal, access, databases), access.groupId).then(
+        (created) => {
+          entry.retryAt = created ? null : now() + retryMs;
+        },
+        (error: unknown) => {
+          // The promise never rejects: a failure is logged and tried again later, never silent.
+          logger?.error('the creation of the indexes of a group failed', { groupId: key, errorName: String((error as { name?: unknown }).name) });
+          entry.retryAt = now() + retryMs;
+        },
+      );
       checked.set(key, entry);
       return entry.done;
     },

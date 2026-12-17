@@ -11,6 +11,8 @@ import type { GroupsRepository } from '../../shared/security/scope/groups.reposi
 import type { Role } from '../../shared/security/rbac/permissions.ts';
 import { roundStock } from '../stock/stock.resolve.ts';
 import { writeCorrection } from './warehouse.operations.ts';
+import { chunkCorrections, correctionFor, countsInBlock } from './warehouse-inventory.tracked.ts';
+import type { AppliedCountInput, CountAnomaly } from './warehouse-inventory.tracked.ts';
 import type { WarehouseDeps } from './warehouse.service.ts';
 import type { AppliedCount, InventoryRepository, ProductSnapshot, StoredCount } from './warehouse-inventory.repository.ts';
 
@@ -105,27 +107,53 @@ export function createInventoryJob(deps: InventoryJobDeps): InventoryJob {
         throw new LeaseLost();
       }
     };
-    /** One block, in one transaction: the correction, the counts marked applied (with the stock they were applied against, the difference and the cost frozen on them) and the progress. */
-    const correct = async (lines: readonly { readonly productId: ObjectId; readonly countedQuantity: number }[], applying: readonly StoredCount[], next: { phase: 'counts' | 'uncounted' | 'done'; cursor: ObjectId | null }): Promise<void> => {
+    /**
+     * One block, in one transaction: the correction, the counts marked applied (with the stock they were applied against, the difference, the cost and, for a tracked product, the lots and the serial numbers it was compared with, frozen on them) and the progress. A count of a tracked product
+     * is turned into the lots, the part with no lot and the serial numbers it says (`correctionFor`); the lines are written in as many corrections as the stock takes (each one at most 500 movement lines and 2000 lots and serial numbers), all in this transaction.
+     */
+    const correct = async (lines: readonly (AppliedCountInput & { readonly productId: ObjectId })[], applying: readonly StoredCount[], next: { phase: 'counts' | 'uncounted' | 'done'; cursor: ObjectId | null }): Promise<void> => {
       await inGroupTransaction(principal, access, databases, async (session) => {
         const dbs = sessionDatabases(databases, session, access.groupId);
         const over = deps.repositoryOver(dbs);
+        const storage = { placeId, storageId };
         // One read for the whole block, in the transaction: the stock the correction below is computed against (it reads the same snapshot) and the cost at that moment.
         const snapshot = applying.length === 0 ? new Map<string, ProductSnapshot>() : await over.snapshotOf(principal, access, claimed, applying.map((count) => count.productId));
-        const outcome = await writeCorrection(
-          deps.warehouse,
-          dbs,
-          principal,
-          access,
-          { origin: newId(), companyId, placeId, storageId, date: confirmation.date, lines, floodCloud: { inventory: { id: ref.jobId, block: blocks + 1 } }, invalidStock: 'skip' },
-          { userId: confirmation.requestedBy },
-        );
+        // The products that are tracked are read in the same snapshot: only in a group that tracks (the others write the totals, as always).
+        const enabled = (await deps.warehouse.stock.setup(principal, access)).stockTracking === true;
+        const views = enabled ? await deps.warehouse.stockOver(dbs).trackedStocks(principal, access, lines.map((line) => line.productId), storage) : new Map();
+        const built = lines.map((line) => correctionFor(line.productId, line, views.get(line.productId.toHexString()), storage, enabled));
+        const movementIds: ObjectId[] = [];
+        let differences = 0;
+        let skipped = 0;
+        for (const chunk of chunkCorrections(
+          built.map((entry) => entry.line),
+          built.map((entry) => entry.expected.expectedSerials?.numbers.length ?? 0),
+        )) {
+          const outcome = await writeCorrection(
+            deps.warehouse,
+            dbs,
+            principal,
+            access,
+            { origin: newId(), companyId, placeId, storageId, date: confirmation.date, lines: chunk, floodCloud: { inventory: { id: ref.jobId, block: blocks + 1 } }, invalidStock: 'skip' },
+            { userId: confirmation.requestedBy },
+          );
+          movementIds.push(...outcome.movementIds);
+          differences += outcome.differences;
+          skipped += outcome.skipped.length;
+        }
+        const expectedOf = new Map(lines.map((line, index) => [line.productId.toHexString(), built[index]!.expected]));
         const applied = applying.map((count): AppliedCount => {
           const { stock, unitCost } = snapshot.get(count.productId.toHexString())!;
-          return { id: count.id, expectedQuantity: stock, difference: stock === null ? null : roundStock(count.countedQuantity - stock), unitCost };
+          return { id: count.id, expectedQuantity: stock, difference: stock === null ? null : roundStock(count.countedQuantity - stock), unitCost, expected: expectedOf.get(count.productId.toHexString())! };
         });
+        const anomalies: Partial<Record<CountAnomaly, number>> = {};
+        for (const entry of built) {
+          for (const code of entry.anomalies) {
+            anomalies[code] = (anomalies[code] ?? 0) + 1;
+          }
+        }
         await over.markApplied(principal, access, applied, new Date(), blocks + 1);
-        await save(over, { phase: next.phase, cursor: next.cursor, blocks: 1, movements: outcome.movementIds.length, differences: outcome.differences, skipped: outcome.skipped.length });
+        await save(over, { phase: next.phase, cursor: next.cursor, blocks: 1, movements: movementIds.length, differences, skipped, anomalies });
       });
       blocks += 1;
       phase = next.phase;
@@ -138,7 +166,9 @@ export function createInventoryJob(deps: InventoryJobDeps): InventoryJob {
           return 'later';
         }
         if (phase === 'counts') {
-          const counts = await repository.nextCounts(principal, access, ref.jobId, cursor, batch);
+          const read = await repository.nextCounts(principal, access, ref.jobId, cursor, batch);
+          // A block closes when the lots and serial numbers it names pass the limit, and the next one starts after the last product it took.
+          const counts = read.slice(0, countsInBlock(read));
           if (counts.length === 0) {
             await save(repository, { phase: confirmation.uncounted === 'zero' ? 'uncounted' : 'done', cursor: null });
             phase = confirmation.uncounted === 'zero' ? 'uncounted' : 'done';

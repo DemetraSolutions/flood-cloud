@@ -218,6 +218,11 @@ export interface LegacyGroupUpdate {
    * switches it on meanwhile never leaves an integration on without a key.
    */
   readonly requireOff?: readonly string[];
+  /**
+   * Owned feature paths and the values the update was decided on (`true` is exactly `true`, `false` is anything else): the switch of `stockTracking` and `warehouse` is checked against the state it read, so a
+   * request that changed one of them meanwhile makes this one fail (`flagsChanged`) and never leaves `stockTracking` on without `warehouse`.
+   */
+  readonly requireFlags?: Readonly<Record<string, boolean>>;
   /** Owned fields to remove (`trashDate` when the group is restored). */
   readonly $unset?: Readonly<Record<string, ''>>;
 }

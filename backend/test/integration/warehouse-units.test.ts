@@ -80,7 +80,7 @@ describe('the indexes of the movements of the warehouse', () => {
     await Promise.all([guard.ensure(owner, access), guard.ensure(owner, access)]);
     const db = ctx.databases.group(group, 'cluster0');
     assert.deepEqual(await names(db), wanted);
-    assert.equal(wanted.length, 12);
+    assert.equal(wanted.length, 14);
     // The two partial indexes of the movements of the legacy, with their conditions (the one of the sale holds only the movements whose `saleId` is an id).
     const stored = await db.collection('warehouse').indexes();
     assert.deepEqual(
@@ -369,11 +369,11 @@ describe('the indexes of the movements of the warehouse', () => {
       ]);
       const repository = createStockRepository(ctx.databases);
       // No index of the warehouse yet: the hint is refused by the server and the read goes on without it.
-      assert.deepEqual(await repository.recomputeStorageStock(owner, access, place, bareStorage, null, 10), { last: bareProduct, count: 1 });
+      assert.deepEqual(await repository.recomputeStorageStock(owner, access, place, bareStorage, null, 10), { last: bareProduct, count: 1, serialsDropped: 0 });
       assert.equal((await bareDb.collection('products').findOne({ _id: bareProduct }))!['quantity'][`__${hex(place)}`][`__${hex(bareStorage)}`].value, 2);
       await createWarehouseIndexes(bareDb, bare, memoryLogger().logger);
       await bareDb.collection('products').updateOne({ _id: bareProduct }, { $set: { [`quantity.__${hex(place)}.__${hex(bareStorage)}.value`]: 99 } });
-      assert.deepEqual(await repository.recomputeStorageStock(owner, access, place, bareStorage, null, 10), { last: bareProduct, count: 1 });
+      assert.deepEqual(await repository.recomputeStorageStock(owner, access, place, bareStorage, null, 10), { last: bareProduct, count: 1, serialsDropped: 0 });
       assert.equal((await bareDb.collection('products').findOne({ _id: bareProduct }))!['quantity'][`__${hex(place)}`][`__${hex(bareStorage)}`].value, 2);
       // Another failure of the aggregation is not hidden by the fallback.
       const refusing = { ...ctx.databases, group: () => ({ collection: (name: string) => (name === 'warehouse' ? { aggregate: () => ({ toArray: () => Promise.reject(Object.assign(new Error('down'), { code: 13 })) }) } : bareDb.collection(name)) }) } as unknown as typeof ctx.databases;

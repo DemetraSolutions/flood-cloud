@@ -422,7 +422,7 @@ describe('GET /v1/groups/{groupId}/documents/{documentId}', () => {
       pec: null,
       format: 'FPR12',
     });
-    assert.deepEqual(document.lines[0], { index: 0, productId: hex(productId(1)), code: null, name: 'Caffè espresso', quantity: 2, netPrice: 0.81967213, grossPrice: 1, taxRate: 22, taxNature: null, discount: 0, netTotal: 1.64, grossTotal: 2, free: false, generic: false, taxId: null, timestampId: null });
+    assert.deepEqual(document.lines[0], { index: 0, productId: hex(productId(1)), code: null, name: 'Caffè espresso', quantity: 2, netPrice: 0.81967213, grossPrice: 1, taxRate: 22, taxNature: null, discount: 0, netTotal: 1.64, grossTotal: 2, free: false, generic: false, taxId: null, timestampId: null, lot: null, serials: [] });
     assert.deepEqual([document.lines.length, document.linesTruncated], [2, false]);
     assert.deepEqual(document.totals, { taxableWithoutDiscount: 2.54, taxable: 2.54, tax: 0.46, totalWithoutDiscount: 0, total: 3, adjustmentType: null, discountPercentage: 0, discountValue: 0 });
     assert.deepEqual(document.xml, {

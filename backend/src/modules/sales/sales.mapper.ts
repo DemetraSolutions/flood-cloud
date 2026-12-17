@@ -63,6 +63,16 @@ export interface SaleRefundDetail extends SaleRefundRow {
   readonly amount: number;
   /** The refund was canceled: it no longer counts in what was returned. */
   readonly canceled: boolean;
+  /** What the refund returned, by line (step LT7): the position of the line, its product, the quantity and the serial numbers returned (`[]` for a line with none). */
+  readonly products: readonly SaleRefundProduct[];
+}
+
+/** A line returned by a refund of the detail of a sale. */
+export interface SaleRefundProduct {
+  readonly index: number | null;
+  readonly productId: string | null;
+  readonly quantity: number;
+  readonly serials: readonly string[];
 }
 
 /** One difference of a total found by the check of the server: what the point of sale said and what the server computes (never a cost). */
@@ -141,6 +151,10 @@ export interface SaleLine {
   readonly index: number;
   /** How much of the line was already returned by the refunds that were not canceled; what is still returnable is `quantity - returned`. */
   readonly returned: number;
+  /** The lot the line sold (step LT7), `expiry` as `YYYY-MM-DD`; `null` for a line with no lot. The resolved key the server keeps is never shown. */
+  readonly lot: { readonly id: string | null; readonly code: string | null; readonly expiry: string | null } | null;
+  /** The serial numbers the line sold (step LT7), at most {@link MAX_LINE_SERIALS}; `[]` for a line with none. */
+  readonly serials: readonly string[];
 }
 
 /** A sale as the detail shows it. */
@@ -215,11 +229,17 @@ export const DETAIL_PROJECTION: Readonly<Record<string, 1>> = Object.freeze({
   'refund.canceled': 1,
   'refund.returnedGoods.index': 1,
   'refund.returnedGoods.returnedQt': 1,
+  'refund.returnedGoods._id': 1,
+  'refund.returnedGoods.serials': 1,
   'refund.returnedGoodsValue.priceTaxed': 1,
   'products._id': 1,
   'products.code': 1,
   'products.name': 1,
   'products.qt': 1,
+  'products.lot.id': 1,
+  'products.lot.code': 1,
+  'products.lot.expiry': 1,
+  'products.serials': 1,
   'products.price.taxed': 1,
   'products.price.discount': 1,
   'products.selectedVariants.plus.name': 1,
@@ -386,6 +406,19 @@ function variantsOf(raw: unknown, language: string | null): string | null {
   return parts.length === 0 ? null : parts.join(', ').slice(0, MAX_NOTE_LENGTH);
 }
 
+/** The most serial numbers of a line or of a returned line the detail shows. */
+export const MAX_LINE_SERIALS = 300;
+
+/** The serial numbers of a stored line: its texts, at most {@link MAX_LINE_SERIALS}. */
+const serialsViewOf = (raw: unknown): string[] => listOf(raw).filter((serial): serial is string => typeof serial === 'string').slice(0, MAX_LINE_SERIALS);
+
+/** The lot of a stored line as the detail shows it (never the resolved key); `null` when the line has none. */
+function lotViewOf(raw: unknown): SaleLine['lot'] {
+  const lot = objectOf(raw);
+  const view = { id: idOf(lot?.['id']), code: textOf(lot?.['code']), expiry: dateOf(lot?.['expiry'])?.slice(0, 10) ?? null };
+  return view.id === null && view.code === null && view.expiry === null ? null : view;
+}
+
 /** A product line of a sale. */
 function lineOf(raw: unknown, index: number, returned: number, language: string | null): SaleLine {
   const line = objectOf(raw);
@@ -400,7 +433,15 @@ function lineOf(raw: unknown, index: number, returned: number, language: string 
     variants: variantsOf(line?.['selectedVariants'], language),
     index,
     returned,
+    lot: lotViewOf(line?.['lot']),
+    serials: serialsViewOf(line?.['serials']),
   };
+}
+
+/** A line returned by a refund, with the serial numbers it returned. */
+function returnedProductOf(raw: unknown): SaleRefundProduct {
+  const good = objectOf(raw);
+  return { index: integerOf(good?.['index']), productId: idOf(good?.['_id']), quantity: amountOf(good?.['returnedQt']), serials: serialsViewOf(good?.['serials']) };
 }
 
 /** How much of each line the refunds that were not canceled returned, by position of the line (a position outside the lines is ignored). */
@@ -509,7 +550,7 @@ export function saleDetail(document: Document, operators: ReadonlyMap<string, st
     ...row,
     refunds: refunds.map((refund) => {
       const info = objectOf(refund['fiscalReceiptInfo']);
-      return { ...(fiscalNumberOf(info) ?? { report: null, number: null }), date: dateOf(info?.['date']), amount: amountOf(objectOf(refund['returnedGoodsValue'])?.['priceTaxed']), canceled: refund['canceled'] === true };
+      return { ...(fiscalNumberOf(info) ?? { report: null, number: null }), date: dateOf(info?.['date']), amount: amountOf(objectOf(refund['returnedGoodsValue'])?.['priceTaxed']), canceled: refund['canceled'] === true, products: listOf(refund['returnedGoods']).slice(0, SALE_MAX_LINES).map(returnedProductOf) };
     }),
     products: lines.slice(0, SALE_MAX_LINES).map((line, index) => lineOf(line, index, returned[index]!, language)),
     productsCount: lines.length,

@@ -148,7 +148,7 @@ describe('the reset of a storage, from the request to the end of the job', () =>
     const done = await w.call(sa, 'GET', `${root()}/storage-resets/${reply.body.data.id}`);
     assert.equal(done.status, 200);
     assert.deepEqual([done.body.data.state, done.body.data.phase, done.body.data.error], ['completed', 'done', null]);
-    assert.deepEqual(done.body.data.progress, { movementsDeleted: 4, movementsTotal: 4, productsProcessed: 2, productsTotal: 2 });
+    assert.deepEqual(done.body.data.progress, { movementsDeleted: 4, movementsTotal: 4, productsProcessed: 2, productsTotal: 2, serialsDropped: 0 });
     assert.ok(done.body.data.startedAt !== null && done.body.data.finishedAt !== null && done.body.data.cutoff !== null);
     // The movements of the storage before the cutoff are gone (also the one with the id as text); the other storage and the sale stay.
     const left = await movements();
@@ -450,12 +450,25 @@ describe('the executor', () => {
       stock: () => ({
         resetStorageStock: async () => {
           await steal(second);
-          return { last: null, count: 0 };
+          return { last: null, count: 0, serialsDropped: 0 };
         },
       }),
     });
     assert.equal(await handler(refOf(second), running), 'later');
     assert.equal((await jobs().findOne({ _id: second }))!['state'], 'running');
+  });
+
+  it('counts the serial numbers a block could not put back in the job, and warns with ids and the count only', async () => {
+    const id = await queue();
+    const { handler, logs } = buildJob({ stock: () => ({ resetStorageStock: async () => ({ last: new ObjectId(), count: 1, serialsDropped: 3 }) }) });
+    assert.equal(await handler(refOf(id), running), 'finished');
+    const saved = (await jobs().findOne({ _id: id }))!;
+    assert.deepEqual([saved['state'], saved['serialsDropped']], ['completed', 3]);
+    const warned = logs.events.filter((event) => event['level'] === 'warn');
+    assert.equal(warned.length, 1);
+    assert.equal(warned[0]!['serialsDropped'], 3);
+    assert.equal(JSON.stringify(warned[0]).includes('error'), false);
+    assert.equal((await w.call(w.world.group(0).sa, 'GET', `${root()}/storage-resets/${id.toHexString()}`)).body.data.progress.serialsDropped, 3);
   });
 
   it('fails with a generic code, logs the cause, frees the storage and records the end when a block fails', async () => {

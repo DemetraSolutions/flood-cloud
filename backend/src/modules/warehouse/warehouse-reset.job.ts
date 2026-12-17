@@ -251,7 +251,11 @@ export function createResetJob(deps: ResetJobDeps): JobHandler {
         }
         if (block.last !== null) {
           cursor = block.last;
-          await save({ stockCursor: cursor, productsProcessed: block.count });
+          await save({ stockCursor: cursor, productsProcessed: block.count, serialsDropped: block.serialsDropped });
+          if (block.serialsDropped > 0) {
+            // Ids and a count only, never the serial numbers.
+            logger.warn('the reset of a storage did not put back some serial numbers: a product would have had more than it keeps', { groupId: ref.groupId.toHexString(), jobId: ref.jobId.toHexString(), serialsDropped: block.serialsDropped });
+          }
         }
         if (block.count < stockBatch) {
           break;

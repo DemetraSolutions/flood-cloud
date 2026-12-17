@@ -10,6 +10,7 @@ import { groupDatabaseFor } from '../../shared/security/scope/group-access.ts';
 import type { GroupAccess } from '../../shared/security/scope/group-access.ts';
 import type { ScopeHolder } from '../../shared/security/scope/principal.ts';
 import { isRecord } from '../groups/catalogs/kit.ts';
+import { lotsOf, trackingOf } from '../products/products.tracking.ts';
 import { objectIdOrNull } from './sales.document.ts';
 import type { CatalogProduct } from './sales.lines.ts';
 
@@ -62,6 +63,13 @@ const CATALOG_PROJECTION: Readonly<Record<string, 1>> = Object.freeze({
   simpleCost: 1,
   'lastAveragePrice.total.averagePrice': 1,
   'roomsSettings.percentageFee': 1,
+  tracking: 1,
+  measureConversionRatio: 1,
+  'lots._id': 1,
+  'lots.code': 1,
+  'lots.expiry': 1,
+  'barcode.value': 1,
+  'barcode.lotId': 1,
 });
 
 /** A change of a sale: a `$set` of owned fields (`SALES_OWNED_FIELDS`) only. */
@@ -118,8 +126,13 @@ export interface SalesWriteRepository {
   unmarkQueued(caller: ScopeHolder, access: GroupAccess, id: ObjectId): Promise<void>;
 }
 
+/** The barcodes of a product that are the label of a lot. */
+function barcodeLotsOf(raw: unknown): { readonly value: string; readonly lotId: ObjectId }[] {
+  return (Array.isArray(raw) ? (raw as unknown[]).filter(isRecord) : []).flatMap((row) => (typeof row['value'] === 'string' && row['lotId'] instanceof ObjectId ? [{ value: row['value'], lotId: row['lotId'] }] : []));
+}
+
 /** The products of the catalog as the lines read them: every field tolerantly, a component with no id left out. */
-function catalogProductOf(document: Document): CatalogProduct {
+export function catalogProductOf(document: Document): CatalogProduct {
   const availability = isRecord(document['availability']) ? document['availability'] : {};
   const bundle = Array.isArray(document['bundleProducts']) ? (document['bundleProducts'] as unknown[]).filter(isRecord) : [];
   const average = isRecord(document['lastAveragePrice']) && isRecord(document['lastAveragePrice']['total']) ? document['lastAveragePrice']['total']['averagePrice'] : null;
@@ -141,6 +154,9 @@ function catalogProductOf(document: Document): CatalogProduct {
     simpleCost: document['simpleCost'],
     averagePrice: average,
     percentageFee: fee,
+    ...(trackingOf(document) === 'none' ? {} : { tracking: trackingOf(document) }),
+    conversionRatio: document['measureConversionRatio'],
+    ...(trackingOf(document) === 'none' ? {} : { lots: lotsOf(document['lots']), barcodeLots: barcodeLotsOf(document['barcode']) }),
   };
 }
 

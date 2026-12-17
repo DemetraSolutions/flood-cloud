@@ -62,6 +62,9 @@ export function legacyRecords(lines: readonly CalcLine[]): Document[] {
       qtLoad: line.loadQuantity ?? undefined,
       measureConversionRatio: line.conversionRatio ?? undefined,
       measureLoad: line.loadQuantity === null ? undefined : (product.loadUnit ?? undefined),
+      // The lot and the serial numbers of the goods (step LT3), as a snapshot: what a credit note takes back and the electronic invoice may cite.
+      lot: line.lot,
+      serials: line.serials === undefined ? undefined : [...line.serials],
     });
   });
 }

@@ -109,6 +109,8 @@ describe('the permissions of the writes of the sales', () => {
     assert.equal((await call(writer, 'GET', `${base()}/${written.body.data.id}?nonFiscal=include`)).status, 403, 'writing is not reading');
     assert.equal((await create(reader, body([saleLine(null)]))).status, 403);
     const target = `${base()}/${written.body.data.id}`;
+    // A refund that names serial numbers is no way round the permission.
+    assert.equal((await call(reader, 'POST', `${target}/refunds`, { timestampId: 'R-S', date: '2026-11-28T09:00:00.000Z', products: [{ index: 0, quantity: 1, serials: ['S1'] }] }, { 'if-match': LATER_TAG })).status, 403);
     for (const [method, path, payload] of [['PATCH', target, { lotteryCode: 'X' }], ['POST', `${target}/refunds`, {}], ['POST', `${target}/cancellation`, {}], ['DELETE', `${target}?nonFiscal=include`, undefined]] as const) {
       assert.equal((await call(reader, method, path, payload, { 'if-match': LATER_TAG })).status, 403, `${method} ${path}`);
     }

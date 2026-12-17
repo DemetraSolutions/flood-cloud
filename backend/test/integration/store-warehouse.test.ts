@@ -563,3 +563,64 @@ describe('the pinned keys of the writes of the store', () => {
     });
   }
 });
+
+describe('the tracked products (D-42, step LT2)', () => {
+  const lotA = new ObjectId();
+  const lotB = new ObjectId();
+  let lotted: ObjectId;
+  let serial: ObjectId;
+  const lotOf = (id: ObjectId, code: string, expiry: string, day: number): Document => ({ _id: id, code, expiry: new Date(expiry), supplierId: null, insertDate: new Date(Date.UTC(2026, 0, day)), updateDate: new Date(Date.UTC(2026, 0, day)) });
+  const levelOf = async (productId: ObjectId, storage = cashStorage): Promise<Document> => (((await db().collection('products').findOne({ _id: productId }))!['quantity'] as Document)[`__${hex(own())}`] as Document)[`__${hex(storage)}`] as Document;
+
+  beforeEach(async () => {
+    await common().collection('groups').updateOne({ _id: g().groupId }, { $set: { 'settings.stockTracking': true } });
+    lotted = new ObjectId();
+    serial = new ObjectId();
+    const shared = { type: 'product', categories: [], availability: { pos: true, warehouse: true }, bundleProducts: [], barcode: [], measureConversionRatio: 1 };
+    const leaf = (value: number, lots: Document = {}) => ({ [`__${hex(own())}`]: { [`__${hex(cashStorage)}`]: { value, min: 1, ...(Object.keys(lots).length === 0 ? {} : { lots }) } } });
+    await db().collection('products').insertMany([
+      { ...shared, _id: lotted, code: 'L-1', name: { it: 'Latte' }, tracking: 'lotExpiry', lots: [lotOf(lotA, 'A', '2026-12-01', 1), lotOf(lotB, 'B', '2027-03-01', 2)], quantity: leaf(10, { [`__${hex(lotA)}`]: 3, [`__${hex(lotB)}`]: 5 }) },
+      { ...shared, _id: serial, code: 'S-1', name: { it: 'Telefono' }, tracking: 'serial', quantity: leaf(2) },
+    ]);
+  });
+  after(async () => {
+    await common().collection('groups').updateOne({ _id: g().groupId }, { $set: { 'settings.stockTracking': false } });
+  });
+
+  it('refuses the load of a product tracked by lot, and every movement of one tracked by serial number, and never takes the fields of the lots', async () => {
+    assert.deepEqual(failure(await post(`${PATH}/movements`, movementBody({ lines: [{ productId: hex(lotted), quantity: 1 }] }))), invalid(['lines.0.lots', 'lotRequired']));
+    assert.deepEqual(failure(await post(`${PATH}/movements`, movementBody({ lines: [{ productId: hex(serial), quantity: 1 }] }))), invalid(['lines.0.serials', 'serialsRequired']));
+    assert.deepEqual(failure(await post(`${PATH}/movements`, movementBody({ type: 'D', ruleId: 'd2', lines: [{ productId: hex(serial), quantity: 1 }] }))), invalid(['lines.0.serials', 'serialsRequired']));
+    const transfer = await post(`${PATH}/transfers`, { from: { storageId: hex(cashStorage) }, to: { storageId: hex(backStorage) }, lines: [{ productId: hex(serial), quantity: 1 }] });
+    assert.deepEqual(failure(transfer), invalid(['lines.0.serials', 'serialsRequired']));
+    for (const extra of [{ lots: [{ lotId: hex(lotA), quantity: 1 }] }, { newLot: { code: 'N' } }, { serials: ['S1'] }]) {
+      assert.equal((await post(`${PATH}/movements`, movementBody({ lines: [{ productId: hex(lotted), quantity: 1, ...extra }] }))).status, 422);
+    }
+    assert.equal((await levelOf(lotted))['value'], 10);
+  });
+
+  it('refuses to correct a product tracked by serial number with a total, and the reads of the lots and numbers are not open to the store key', async () => {
+    assert.deepEqual(failure(await post(`${PATH}/adjustments`, { storageId: hex(cashStorage), lines: [{ productId: hex(serial), countedQuantity: 5 }] })), invalid(['lines.0.serials', 'serialsRequired']));
+    assert.equal((await levelOf(serial))['value'], 2);
+    assert.equal((await post(`${PATH}/adjustments`, { storageId: hex(cashStorage), lines: [{ productId: hex(serial), countedQuantity: 5, serials: ['S1'] }] })).status, 422);
+    const base = `/groups/${hex(g().groupId)}/products`;
+    assert.equal((await get(`${base}/${hex(serial)}/serials`)).status, 403);
+    assert.equal((await get(`${base}/${hex(lotted)}/lots`)).status, 403);
+    await common().collection('groups').updateOne({ _id: g().groupId }, { $set: { 'settings.stockTracking': false } });
+    assert.equal((await post(`${PATH}/adjustments`, { storageId: hex(cashStorage), lines: [{ productId: hex(serial), countedQuantity: 5 }] })).status, 201);
+  });
+
+  it('unloads the lots by soonest expiry, corrects the total and moves the lots of a transfer to the other storage', async () => {
+    const unload = await post(`${PATH}/movements`, movementBody({ type: 'D', ruleId: 'd2', lines: [{ productId: hex(lotted), quantity: 4 }] }));
+    assert.equal(unload.status, 201, JSON.stringify(unload.body));
+    assert.deepEqual([(await levelOf(lotted))['value'], ((await levelOf(lotted))['lots'] as Document)[`__${hex(lotA)}`], ((await levelOf(lotted))['lots'] as Document)[`__${hex(lotB)}`]], [6, 0, 4]);
+    // The store sees the lines as before: no lot, no serial numbers.
+    assert.deepEqual(Object.keys(unload.body.data.lines[0]).sort(), ['barcode', 'product', 'quantity', 'value']);
+    const moved = await post(`${PATH}/transfers`, { from: { storageId: hex(cashStorage) }, to: { storageId: hex(backStorage) }, lines: [{ productId: hex(lotted), quantity: 3 }] });
+    assert.equal(moved.status, 201, JSON.stringify(moved.body));
+    assert.deepEqual(((await levelOf(lotted, backStorage))['lots'] as Document)[`__${hex(lotB)}`], 3);
+    const counted = await post(`${PATH}/adjustments`, { storageId: hex(cashStorage), lines: [{ productId: hex(lotted), countedQuantity: 5 }] });
+    assert.equal(counted.status, 201, JSON.stringify(counted.body));
+    assert.equal((await levelOf(lotted))['value'], 5);
+  });
+});

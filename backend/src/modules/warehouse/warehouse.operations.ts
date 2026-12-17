@@ -9,13 +9,18 @@ import { stockActorOf } from './warehouse.caller.ts';
 import type { WarehouseCaller } from './warehouse.caller.ts';
 import { MAX_CATALOG_PRODUCTS } from '../stock/stock.service.ts';
 import type { StockActor, StockMovementTypes, StockOutcome, StockRecordDetail, StockTarget } from '../stock/stock.service.ts';
-import { collectCatalogIds, resolveStockLines, roundStock } from '../stock/stock.resolve.ts';
+import { SOFT_ANOMALIES, collectCatalogIds, resolveStockLines, roundStock } from '../stock/stock.resolve.ts';
+import { storageKeyOf } from '../stock/stock.repository.ts';
+import { UNASSIGNED } from '../stock/stock.tracking.ts';
+import type { TrackedProduct } from '../stock/stock.tracking.ts';
+import { allocationProblems, refusing, trackedProblems } from './warehouse.tracking.ts';
+import type { TrackedLine } from './warehouse.tracking.ts';
 import type { StockLine, StockProduct } from '../stock/stock.resolve.ts';
 import type { Databases } from '../../db/databases.ts';
 import type { ScopeHolder } from '../../shared/security/scope/principal.ts';
 import type { MovementDetail } from './warehouse.mapper.ts';
-import type { WarehouseRepository } from './warehouse.repository.ts';
-import type { AdjustmentBody, ProductionBody, StorageRef, TransferBody } from './warehouse.schemas.ts';
+import type { WarehouseProduct, WarehouseRepository } from './warehouse.repository.ts';
+import type { AdjustmentBody, AdjustmentLine, ProductionBody, StorageRef, TransferBody } from './warehouse.schemas.ts';
 import type { WarehouseDeps } from './warehouse.service.ts';
 
 /** The three operations a request writes in one transaction, each one an origin of its own with the movements linked by `floodCloud.operation`. */
@@ -102,17 +107,20 @@ const FLOOD_CLOUD_VERSION = 1;
 const invalid = (details: readonly ErrorDetail[]): AppError => new AppError('VALIDATION_ERROR', { details: [...details] });
 
 /** The quantity of a line, in the unit of load. */
-const lineOf = (productId: ObjectId, quantity: number): StockLine => ({ productId: productId.toHexString(), quantity, unit: 'load' });
+const lineOf = (productId: ObjectId, quantity: number, tracked: Pick<StockLine, 'lots' | 'newLot' | 'serials'> = {}): StockLine => ({ productId: productId.toHexString(), quantity, unit: 'load', ...tracked });
 
 /** The `floodCloud` container of the movements of an operation. */
 const containerOf = (origin: ObjectId, kind: OperationKind): Document => ({ v: FLOOD_CLOUD_VERSION, operation: { id: origin, kind } });
 
-/** An operation is never written in part: nothing written, a product or a component the stock could not move, or a feature turned off in the meantime, undoes it all. */
+/** An operation is never written in part: nothing written, a product or a component the stock could not move, or a feature turned off in the meantime, undoes it all. The soft anomalies (the data was gone around and the goods moved) do not. */
 function assertWritten(outcome: StockOutcome, movements: number): void {
-  if (outcome.movementIds.length !== movements || outcome.anomalies.some((anomaly) => anomaly.code !== 'invalidRatio')) {
+  if (outcome.movementIds.length !== movements || outcome.anomalies.some((anomaly) => !SOFT_ANOMALIES.includes(anomaly.code))) {
     throw invalid([{ field: 'lines', issue: 'incorrect' }]);
   }
 }
+
+/** A line of a correction: the quantity counted of a product or, for a product that is tracked, what was counted in each lot or the serial numbers counted (see {@link AdjustmentLine}); at least one of the fields. */
+export type CorrectionLine = { readonly productId: ObjectId } & Partial<Omit<AdjustmentLine, 'productId'>>;
 
 /** What {@link writeCorrection} corrects: the quantities counted of some products of a storage. */
 export interface CorrectionInput {
@@ -126,7 +134,7 @@ export interface CorrectionInput {
   readonly date: Date;
   readonly note?: string;
   /** At most the lines the stock takes in one call (`MAX_STOCK_LINES`), one for each product, all already judged as products kept in stock. */
-  readonly lines: readonly { readonly productId: ObjectId; readonly countedQuantity: number }[];
+  readonly lines: readonly CorrectionLine[];
   /** Extra keys of the `floodCloud` container of the movements (the link to an inventory session, for example); never `v` or `operation`. */
   readonly floodCloud?: Readonly<Record<string, unknown>>;
   /** What to do with a product whose stock is not a finite number (a historical `NaN`): `reject` makes the whole correction a `422` (`invalidStock` on the line), `skip` leaves the product out and names it in the outcome. */
@@ -164,7 +172,14 @@ export async function writeCorrection(deps: WarehouseDeps, dbs: Databases, princ
   const load: StockLine[] = [];
   const unload: StockLine[] = [];
   const extras = new Map<string, Readonly<Record<string, unknown>>>();
+  const isTracked = (line: CorrectionLine): boolean => line.lots !== undefined || line.newLots !== undefined || line.unassignedCounted !== undefined || line.serials !== undefined;
+  const trackedIds = input.lines.filter(isTracked).map((line) => line.productId);
+  const storage: StorageRef = { placeId: input.placeId, storageId: input.storageId };
+  const views = trackedIds.length === 0 ? new Map<string, TrackedProduct>() : await deps.stockOver(dbs).trackedStocks(principal, access, trackedIds, storage);
+  const enabled = trackedIds.length === 0 ? false : (await deps.stock.setup(principal, access)).stockTracking === true;
+  problems.push(...allocationProblems(input.lines.map((line) => (line.lots?.length ?? 0) + (line.newLots?.length ?? 0))));
   input.lines.forEach((line, index) => {
+    const at = (field: string, issue: string): void => void problems.push({ field: `lines.${String(index)}.${field}`, issue });
     const current = stocks.get(line.productId.toHexString()) ?? 0;
     if (!Number.isFinite(current)) {
       if (input.invalidStock === 'skip') {
@@ -174,10 +189,88 @@ export async function writeCorrection(deps: WarehouseDeps, dbs: Databases, princ
       }
       return;
     }
-    const difference = roundStock(line.countedQuantity - current);
-    if (difference !== 0) {
-      (difference > 0 ? load : unload).push(lineOf(line.productId, Math.abs(difference)));
-      extras.set(line.productId.toHexString(), { correctionValue: line.countedQuantity });
+    if (!isTracked(line)) {
+      const difference = roundStock(line.countedQuantity! - current);
+      if (difference !== 0) {
+        (difference > 0 ? load : unload).push(lineOf(line.productId, Math.abs(difference)));
+        extras.set(line.productId.toHexString(), { correctionValue: line.countedQuantity });
+      }
+      return;
+    }
+    const view = views.get(line.productId.toHexString());
+    if (!enabled || view === undefined || view.tracking === 'none') {
+      at(line.serials !== undefined ? 'serials' : line.lots !== undefined ? 'lots' : line.newLots !== undefined ? 'newLots' : 'unassignedCounted', 'notTracked');
+      return;
+    }
+    const tracking = view.tracking;
+    const level = view.levels.get(storageKeyOf(storage))!;
+    const productId = line.productId.toHexString();
+    const unloads: { lotId: string; quantity: number }[] = [];
+    const loads: { lotId: string; quantity: number }[] = [];
+    const creations: { code: string; expiry: Date | null; quantity: number }[] = [];
+    let serialsOut: string[] = [];
+    let serialsIn: string[] = [];
+    if (tracking === 'serial') {
+      if (line.lots !== undefined || line.newLots !== undefined || line.unassignedCounted !== undefined) {
+        at(line.lots !== undefined ? 'lots' : line.newLots !== undefined ? 'newLots' : 'unassignedCounted', 'notTracked');
+        return;
+      }
+      const stored = new Set(view.serials.filter((serial) => serial.placeId.equals(input.placeId) && serial.storageId.equals(input.storageId)).map((serial) => serial.number));
+      const counted = new Set(line.serials);
+      serialsIn = [...counted].filter((serial) => !stored.has(serial));
+      serialsOut = [...stored].filter((serial) => !counted.has(serial));
+    } else {
+      if (line.serials !== undefined) {
+        at('serials', 'notTracked');
+        return;
+      }
+      const known = new Set(view.lots.map((lot) => lot.id.toHexString()));
+      const place = (lotId: string, counted: number, held: number): void => {
+        const difference = roundStock(counted - held);
+        if (difference !== 0) {
+          (difference > 0 ? loads : unloads).push({ lotId, quantity: Math.abs(difference) });
+        }
+      };
+      (line.lots ?? []).forEach((lot, lotIndex) => {
+        const hex = lot.lotId.toHexString();
+        if (known.has(hex)) {
+          place(hex, lot.countedQuantity, level.lots.get(hex) ?? 0);
+        } else {
+          at(`lots.${String(lotIndex)}.lotId`, 'lotUnknown');
+        }
+      });
+      if (line.unassignedCounted !== undefined) {
+        place(UNASSIGNED, line.unassignedCounted, roundStock(level.value - [...level.lots.values()].reduce((sum, quantity) => sum + quantity, 0)));
+      }
+      for (const created of line.newLots ?? []) {
+        creations.push({ code: created.code, expiry: created.expiry ?? null, quantity: created.countedQuantity });
+      }
+    }
+    const gained = roundStock(loads.reduce((sum, lot) => sum + lot.quantity, 0) + creations.reduce((sum, lot) => sum + lot.quantity, 0) + serialsIn.length);
+    const lost = roundStock(unloads.reduce((sum, lot) => sum + lot.quantity, 0) + serialsOut.length);
+    const total = roundStock(current + gained - lost);
+    if (line.countedQuantity !== undefined && roundStock(line.countedQuantity) !== total) {
+      at('countedQuantity', 'incorrect');
+      return;
+    }
+    const base = { productId, unit: 'load' as const };
+    if (lost > 0) {
+      unload.push({ ...base, quantity: lost, ...(tracking === 'serial' ? { serials: serialsOut } : { lots: unloads }) });
+    }
+    if (tracking === 'serial') {
+      if (serialsIn.length > 0) {
+        load.push({ ...base, quantity: serialsIn.length, serials: serialsIn });
+      }
+    } else {
+      if (loads.length > 0) {
+        load.push({ ...base, quantity: roundStock(loads.reduce((sum, lot) => sum + lot.quantity, 0)), lots: loads });
+      }
+      for (const created of creations) {
+        load.push({ ...base, quantity: created.quantity, newLot: { code: created.code, expiry: created.expiry } });
+      }
+    }
+    if (gained > 0 || lost > 0) {
+      extras.set(productId, { correctionValue: total });
     }
   });
   if (problems.length > 0) {
@@ -199,9 +292,10 @@ export async function writeCorrection(deps: WarehouseDeps, dbs: Databases, princ
     recordExtras: extras,
     floodCloud: { ...input.floodCloud, ...containerOf(input.origin, 'adjustment') },
   };
-  const outcome = await deps.stockOver(dbs).reconcileOrigin(principal, access, { kind: 'manual', id: input.origin }, target, actor);
+  const prefixOf = (productId: string): string => `lines.${String(input.lines.findIndex((line) => line.productId.toHexString() === productId))}.`;
+  const outcome = await refusing(() => deps.stockOver(dbs).reconcileOrigin(principal, access, { kind: 'manual', id: input.origin }, target, actor), prefixOf);
   assertWritten(outcome, (load.length > 0 ? 1 : 0) + (unload.length > 0 ? 1 : 0));
-  return { movementIds: outcome.movementIds, skipped, differences: load.length + unload.length };
+  return { movementIds: outcome.movementIds, skipped, differences: new Set([...load, ...unload].map((line) => line.productId)).size };
 }
 
 /**
@@ -214,12 +308,24 @@ export function createWarehouseOperations(helpers: OperationHelpers): WarehouseO
   const { databases, repository, stock } = deps;
 
   /** The products of the lines, judged: each exists, is not in the trash and is kept in stock (a bill of materials is moved by its own production, never by the product that has it). */
-  const assertStocked = async (principal: WarehouseCaller, access: GroupAccess, ids: readonly ObjectId[], field: (index: number) => string): Promise<void> => {
+  const assertStocked = async (principal: WarehouseCaller, access: GroupAccess, ids: readonly ObjectId[], field: (index: number) => string): Promise<ReadonlyMap<string, WarehouseProduct>> => {
     const products = new Map((await repository.findProducts(principal, access, ids)).map((product) => [product.id.toHexString(), product]));
     const problems: ErrorDetail[] = ids.flatMap((id, index) => {
       const product = products.get(id.toHexString());
       return product === undefined ? [{ field: field(index), issue: 'incorrect' }] : product.type === 'service' || !product.inStock ? [{ field: field(index), issue: 'notAllowed' }] : [];
     });
+    if (problems.length > 0) {
+      throw invalid(problems);
+    }
+    return products;
+  };
+
+  /** The lots and serial numbers of some lines, judged before anything is written (`notTracked`, `lotRequired`, `serialsRequired`, `serialQuantity`). */
+  const assertTracked = async (principal: WarehouseCaller, access: GroupAccess, lines: readonly TrackedLine[], products: ReadonlyMap<string, WarehouseProduct>): Promise<void> => {
+    if (!lines.some((line) => line.lots !== undefined || line.newLot !== undefined || line.serials !== undefined || (products.get(line.productId.toHexString())?.tracking ?? 'none') !== 'none')) {
+      return;
+    }
+    const problems = trackedProblems(lines, products, (await stock.setup(principal, access)).stockTracking === true);
     if (problems.length > 0) {
       throw invalid(problems);
     }
@@ -281,7 +387,12 @@ export function createWarehouseOperations(helpers: OperationHelpers): WarehouseO
       await stock.ensureIndex(principal, access);
       const companyId = await storageOf(principal, access, body, '');
       const ids = body.lines.map((line) => line.productId);
-      await assertStocked(principal, access, ids, (index) => `lines.${String(index)}.productId`);
+      const products = await assertStocked(principal, access, ids, (index) => `lines.${String(index)}.productId`);
+      // A product kept by serial number is corrected by the numbers counted, never by a total alone (the numbers that are not counted would stay in stock): only the confirmation of an inventory (MG5) corrects the totals.
+      const uncounted = body.lines.flatMap((line, index) => (line.serials === undefined && line.lots === undefined && line.newLots === undefined && line.unassignedCounted === undefined && products.get(line.productId.toHexString())?.tracking === 'serial' ? [{ field: `lines.${String(index)}.serials`, issue: 'serialsRequired' }] : []));
+      if (uncounted.length > 0 && (await stock.setup(principal, access)).stockTracking === true) {
+        throw invalid(uncounted);
+      }
       const origin = newId();
       const written = await inGroupTransaction(principal, access, databases, async (session) => {
         const { movementIds } = await writeCorrection(deps, sessionDatabases(databases, session, access.groupId), principal, access, { origin, companyId, placeId: body.placeId, storageId: body.storageId, date: body.date, ...(body.note === undefined ? {} : { note: body.note }), lines: body.lines, invalidStock: 'reject' }, stockActorOf(principal));
@@ -293,8 +404,11 @@ export function createWarehouseOperations(helpers: OperationHelpers): WarehouseO
     transfer: async (principal, access, body, client) => {
       await stock.ensureIndex(principal, access);
       const companyId = await storagesOf(principal, access, body.from, body.to);
-      await assertStocked(principal, access, body.lines.map((line) => line.productId), (index) => `lines.${String(index)}.productId`);
+      const products = await assertStocked(principal, access, body.lines.map((line) => line.productId), (index) => `lines.${String(index)}.productId`);
+      await assertTracked(principal, access, body.lines.map((line, index) => ({ productId: line.productId, prefix: `lines.${String(index)}.`, side: 'unload', quantity: line.quantity, lots: line.lots, serials: line.serials })), products);
+      // The load mirrors the unload, lot by lot and number by number: it names nothing of its own.
       const lines = body.lines.map((line) => lineOf(line.productId, line.quantity));
+      const unloaded = body.lines.map((line) => lineOf(line.productId, line.quantity, { ...(line.lots === undefined ? {} : { lots: line.lots.map((lot) => ({ lotId: lot.lotId.toHexString(), quantity: lot.quantity })) }), ...(line.serials === undefined ? {} : { serials: line.serials }) }));
       const origin = newId();
       const target: StockTarget = {
         companyId,
@@ -302,15 +416,16 @@ export function createWarehouseOperations(helpers: OperationHelpers): WarehouseO
         storageId: body.from.storageId,
         loadTo: body.to,
         date: body.date,
-        unload: lines,
+        unload: unloaded,
         load: lines,
+        mirrorLots: true,
         ...(body.note === undefined ? {} : { note: body.note }),
         types: movementTypesOf('transfer'),
         syntheticRules: { L: syntheticRuleOf('transfer', 'L'), D: syntheticRuleOf('transfer', 'D') },
         floodCloud: containerOf(origin, 'transfer'),
       };
       const written = await inGroupTransaction(principal, access, databases, async (session) => {
-        const outcome = await deps.stockOver(sessionDatabases(databases, session, access.groupId)).reconcileOrigin(principal, access, { kind: 'manual', id: origin }, target, stockActorOf(principal));
+        const outcome = await refusing(() => deps.stockOver(sessionDatabases(databases, session, access.groupId)).reconcileOrigin(principal, access, { kind: 'manual', id: origin }, target, stockActorOf(principal)), (productId) => `lines.${String(body.lines.findIndex((line) => line.productId.toHexString() === productId))}.`);
         assertWritten(outcome, 2);
         return outcome.movementIds;
       });
@@ -327,6 +442,7 @@ export function createWarehouseOperations(helpers: OperationHelpers): WarehouseO
       if (product.type === 'service' || !product.inStock || !product.hasBundle) {
         throw invalid([{ field: 'productId', issue: 'notAllowed' }]);
       }
+      await assertTracked(principal, access, [{ productId: body.productId, prefix: '', side: 'load', quantity: body.quantity, lots: body.lots, newLot: body.newLot, serials: body.serials }], new Map([[body.productId.toHexString(), product]]));
       const origin = newId();
       const written = await inGroupTransaction(principal, access, databases, async (session) => {
         const dbs = sessionDatabases(databases, session, access.groupId);
@@ -346,14 +462,14 @@ export function createWarehouseOperations(helpers: OperationHelpers): WarehouseO
           loadTo: body.to,
           date: body.date,
           unload: [...deltas].map(([componentId, delta]) => ({ productId: componentId, quantity: -delta, unit: 'load' as const })),
-          load: [lineOf(body.productId, body.quantity)],
+          load: [lineOf(body.productId, body.quantity, { ...(body.lots === undefined ? {} : { lots: body.lots.map((lot) => ({ lotId: lot.lotId.toHexString(), quantity: lot.quantity })) }), ...(body.newLot === undefined ? {} : { newLot: { code: body.newLot.code, expiry: body.newLot.expiry ?? null } }), ...(body.serials === undefined ? {} : { serials: body.serials }) })],
           ...(body.note === undefined ? {} : { note: body.note }),
           details: new Map([[body.productId.toHexString(), detail]]),
           types: movementTypesOf('production'),
           syntheticRules: { L: syntheticRuleOf('production', 'L'), D: syntheticRuleOf('production', 'D') },
           floodCloud: containerOf(origin, 'production'),
         };
-        const outcome = await deps.stockOver(dbs).reconcileOrigin(principal, access, { kind: 'manual', id: origin }, target, stockActorOf(principal));
+        const outcome = await refusing(() => deps.stockOver(dbs).reconcileOrigin(principal, access, { kind: 'manual', id: origin }, target, stockActorOf(principal)), () => '');
         assertWritten(outcome, 2);
         return outcome.movementIds;
       });

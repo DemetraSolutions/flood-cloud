@@ -3,6 +3,7 @@ import type { AnyBulkWriteOperation, Collection, Document } from 'mongodb';
 import type { Databases } from '../../db/databases.ts';
 import { AppError } from '../../shared/http/errors.ts';
 import { LIST_MAX_TIME_MS } from '../../shared/http/list.ts';
+import { clashingLotBarcodes } from '../products/products.barcodes.ts';
 import { bounded } from '../../shared/security/scope/bounded.ts';
 import { groupDatabaseFor } from '../../shared/security/scope/group-access.ts';
 import type { GroupAccess } from '../../shared/security/scope/group-access.ts';
@@ -64,6 +65,8 @@ export interface TobaccoSyncReads {
 export interface TobaccoSyncGroupStore {
   /** The products of the types tobaccos, games and monopoly, in the order of their ids, with the fields the plan reads. @throws {AppError} `PAYLOAD_TOO_LARGE`. */
   tgmProducts(principal: CatalogCaller, access: GroupAccess, maxTimeMS: number): Promise<Document[]>;
+  /** Which of some barcode values are the barcode of a lot of a product of the group that is not in the trash (D-42): the list may not give them to another product. */
+  lotBarcodeClashes(principal: CatalogCaller, access: GroupAccess, values: readonly string[], maxTimeMS: number): Promise<Set<string>>;
   /** The categories (`_id`, `name`), in the order of their ids. @throws {AppError} `PAYLOAD_TOO_LARGE`. */
   categories(principal: CatalogCaller, access: GroupAccess, maxTimeMS: number): Promise<Document[]>;
   /** Applies operations to the categories of the group, in batches of {@link WRITE_BATCH}; `beforeBatch` runs before each one (it throws to stop). */
@@ -145,6 +148,8 @@ export function createTobaccoSyncGroupStore(databases: Databases, limits: SyncRe
   const maxProducts = limits.maxProducts ?? MAX_TGM_PRODUCTS;
   const maxCategories = limits.maxCategories ?? MAX_SYNC_CATEGORIES;
   return {
+    lotBarcodeClashes: (principal, access, values, maxTimeMS) => bounded(() => clashingLotBarcodes(groupDatabaseFor(principal, access, databases).collection('products'), values, maxTimeMS)),
+
     tgmProducts: async (principal, access, maxTimeMS) => {
       const found = await bounded(() =>
         groupDatabaseFor(principal, access, databases)

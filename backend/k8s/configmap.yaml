@@ -215,6 +215,8 @@ data:
   RATE_LIMIT_ROOMS_LOG_EXPORT_PER_USER: ""
   # CSV and ZIP exports of the documents of a group per minute per user (default 5)
   RATE_LIMIT_DOCUMENTS_EXPORT_PER_USER: ""
+  # Pages of the reports by lot and by serial number per minute per user (default 60)
+  RATE_LIMIT_LOT_REPORTS_PER_USER: ""
   # Calculation previews of a document per minute per user (default 60)
   RATE_LIMIT_DOCUMENTS_PREVIEW_PER_USER: ""
   # Imports of the tobacco price list per HOUR per user. Default: 5

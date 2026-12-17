@@ -4,6 +4,7 @@ import { colorValue, objectIdsValue, plainOf, stationsOf, wholeValue } from '../
 import { placesOf } from '../product-categories/categories.availability.ts';
 import { pricesOf } from '../products/products.pricing.ts';
 import { productPlacesOf } from '../products/products.availability.ts';
+import { plainBarcodeRows } from '../products/products.barcodes.ts';
 import { idsOf, MODIFIER_CODES, MODIFIER_TYPES } from '../products/products.mapper.ts';
 import { FIXED_COLUMNS, PLACE_KINDS, PRICE_SLOTS, placeHeader } from './catalog-xlsx.columns.ts';
 import type { SheetKind } from './catalog-xlsx.columns.ts';
@@ -61,7 +62,7 @@ export function productRow(kind: 'products' | 'variants', document: Document, re
     ['description', textOf(valueAt(document, 'description.it')) ?? ''],
     ['shortDescription', textOf(valueAt(document, 'shortDescription.it')) ?? ''],
     ['code', textOf(document['code']) ?? ''],
-    ['barcode', textOf(recordsOf(document['barcode'])[0]?.['value']) ?? ''],
+    ['barcode', textOf(recordsOf(plainBarcodeRows(document['barcode']))[0]?.['value']) ?? ''],
     ['delete', ''],
   ]);
   for (let slot = 1; slot <= PRICE_SLOTS; slot += 1) {

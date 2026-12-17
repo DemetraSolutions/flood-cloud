@@ -19,6 +19,7 @@ import { changesOf, forbiddenFields, providersNeedingKey, withGeneratedKeys, wit
 import { changeSnapshot, toLegacyUpdate, toResponse } from './group.mapper.ts';
 import type { Group, GroupChanges, GroupResponse, IntegrationKeyResponse, Provider } from './group.types.ts';
 import type { ManagedGroupsRepository } from './groups.repository.ts';
+import type { StockTrackingGuard } from './groups.stock-tracking.ts';
 import type { PatchGroupBody } from './groups.schemas.ts';
 
 /** Users handled in one transaction when the sessions of a whole group are ended: a group of thousands is walked in batches, never loaded whole. */
@@ -51,7 +52,7 @@ export interface GroupsService {
    * @param patch Validated body.
    * @param client Request context.
    * @throws {AppError} `VALIDATION_ERROR` for an empty body; `FORBIDDEN` (with a `notAllowed` detail per field) for a field the role may not send;
-   * `NOT_FOUND`; `CONFLICT` when the stored document cannot take the change (a `settings` or `publicApi` container that is not an object) or when keys keep being written by others while the request is applied. A dealer who changes a value of `publicApi` (the PSA's alone) gets `FORBIDDEN` with a `publicApi.<name>` `notAllowed` detail.
+   * `NOT_FOUND`; `CONFLICT` with `stockTrackingNeedsWarehouse` (the stock tracking on without `warehouse`, or `warehouse` off while it is on), `stockTrackingNeedsStoreKeys` (a place of the group, not in the trash, has no active store key: its ids follow as `noStoreKey` details, at most 50) or `stockTrackingInUse` (a product still tracks lots or serial numbers) when `stockTracking` is switched wrongly; `CONFLICT` when the stored document cannot take the change (a `settings` or `publicApi` container that is not an object) or when keys keep being written by others while the request is applied. A dealer who changes a value of `publicApi` (the PSA's alone) gets `FORBIDDEN` with a `publicApi.<name>` `notAllowed` detail.
    */
   update(principal: AuthPrincipal, access: GroupAccess, patch: PatchGroupBody, client: ClientContext): Promise<GroupResponse>;
   /**
@@ -118,6 +119,8 @@ export interface GroupsServiceDeps {
   readonly mcpTokens: Pick<McpTokensRepository, 'revokeAllOfUsers'>;
   readonly activityLog: ActivityLog;
   readonly logger: Logger;
+  /** The reads behind the switch of the stock tracking (D-42): the places without a store key and the products that still track lots or serial numbers. */
+  readonly stockTracking: StockTrackingGuard;
   /** Runs the work in a transaction on the common cluster, where users and sessions live. */
   readonly transaction: <T>(work: (session: ClientSession) => Promise<T>) => Promise<T>;
   /** Clock in epoch milliseconds. */
@@ -143,7 +146,7 @@ type StateAction = 'group.suspended' | 'group.reactivated' | 'group.trashed' | '
  * @param deps Repositories, activity log, logger, transaction runner and clock.
  */
 export function createGroupsService(deps: GroupsServiceDeps): GroupsService {
-  const { groups, users, sessions, mcpTokens, activityLog, logger, transaction } = deps;
+  const { groups, users, sessions, mcpTokens, activityLog, logger, transaction, stockTracking } = deps;
   const generateKey = deps.generateKey ?? generateIntegrationKey;
   const date = (): Date => new Date(deps.now());
 
@@ -159,8 +162,11 @@ export function createGroupsService(deps: GroupsServiceDeps): GroupsService {
   };
 
   /** Writes the changes; `true` when a generated key lost the race (nothing was written), see {@link ManagedGroupsRepository.updateOwned}. */
-  const write = async (id: ObjectId, changes: GroupChanges, now: Date, keysIfAbsent: readonly Provider[] = []): Promise<boolean> => {
-    const outcome = await groups.updateOwned(id, toLegacyUpdate(changes, now, keysIfAbsent));
+  const write = async (id: ObjectId, changes: GroupChanges, now: Date, keysIfAbsent: readonly Provider[] = [], requireFlags?: Readonly<Record<string, boolean>>): Promise<boolean> => {
+    const outcome = await groups.updateOwned(id, { ...toLegacyUpdate(changes, now, keysIfAbsent), ...(requireFlags === undefined ? {} : { requireFlags }) });
+    if (outcome === 'flagsChanged') {
+      throw new AppError('PRECONDITION_FAILED');
+    }
     if (outcome === 'notFound') {
       throw new AppError('NOT_FOUND');
     }
@@ -270,6 +276,34 @@ export function createGroupsService(deps: GroupsServiceDeps): GroupsService {
     }
   };
 
+  /**
+   * The rules of the switch of the stock tracking (D-42, decision 1), checked when the request changes `stockTracking` or `warehouse` and before anything is written. Turning it on needs `warehouse` and an active store key in every
+   * place of the group that is not in the trash; turning it off needs no product that still tracks lots or serial numbers; `warehouse` cannot go off while it is on. Later revocations of a store key are not watched. Returns the flags the write must be conditional on (`undefined` when neither flag changes).
+   */
+  const guardStockTracking = async (principal: AuthPrincipal, access: GroupAccess, before: Group, changes: GroupChanges): Promise<Readonly<Record<string, boolean>> | undefined> => {
+    const switched = changes.features?.stockTracking;
+    const warehouseChanged = changes.features?.warehouse !== undefined;
+    if (switched === undefined && !warehouseChanged) {
+      return undefined;
+    }
+    const warehouse = changes.features?.warehouse ?? before.features.warehouse;
+    const tracking = switched ?? before.features.stockTracking;
+    if (tracking && !warehouse) {
+      throw new AppError('CONFLICT', { details: [{ field: 'features.stockTracking', issue: 'stockTrackingNeedsWarehouse' }] });
+    }
+    if (switched === true) {
+      const { placeIds, tooMany } = await stockTracking.placesWithoutKey(principal, access);
+      if (tooMany || placeIds.length > 0) {
+        throw new AppError('CONFLICT', { details: [{ field: 'features.stockTracking', issue: 'stockTrackingNeedsStoreKeys' }, ...placeIds.map((id) => ({ field: `places.${id.toHexString()}`, issue: 'noStoreKey' }))] });
+      }
+    }
+    if (switched === false && (await stockTracking.hasTrackedProducts(principal, access))) {
+      throw new AppError('CONFLICT', { details: [{ field: 'features.stockTracking', issue: 'stockTrackingInUse' }] });
+    }
+    // The write applies only if both flags still are what this decision was made on.
+    return { 'settings.stockTracking': before.features.stockTracking, 'settings.warehouse': before.features.warehouse };
+  };
+
   const service: GroupsService = {
     get: (principal, access) => respond(principal, access.groupId),
 
@@ -295,12 +329,17 @@ export function createGroupsService(deps: GroupsServiceDeps): GroupsService {
         if (Object.keys(changes).length === 0) {
           return toResponse(before, principal.role === 'PSA', seesPublicApi(principal));
         }
-        if (await write(access.groupId, changes, date(), guarded)) {
+        const guardedFlags = await guardStockTracking(principal, access, before, changes);
+        if (await write(access.groupId, changes, date(), guarded, guardedFlags)) {
           if (attempt === 2) {
             throw new AppError('CONFLICT');
           }
           body = withoutKeys(body, guarded);
           continue;
+        }
+        if (changes.features?.stockTracking === true) {
+          // The write applied: the indexes the reports of lots and serial numbers read the products with are started, never awaited (idempotent).
+          stockTracking.ensureIndexes(principal, access);
         }
         const after = await load(access.groupId);
         await recordDataChange(activityLog, {

@@ -339,7 +339,7 @@ describe('insertion', () => {
       entry(4, { category: '   ' }),
     );
     const reply = await run({ noDiscount: true });
-    assert.deepEqual(counts(reply), { dryRun: false, products: { ...ZERO, inserted: 4 }, categories: { inserted: 2, duplicateNames: 0 }, measureUnits: { inserted: 1 }, duplicateCodes: 0, massDisable: { active: 0, exceeded: false } });
+    assert.deepEqual(counts(reply), { dryRun: false, products: { ...ZERO, inserted: 4 }, categories: { inserted: 2, duplicateNames: 0 }, measureUnits: { inserted: 1 }, duplicateCodes: 0, barcodesSkipped: 0, massDisable: { active: 0, exceeded: false } });
     const [first, second, third, fourth] = await products();
     const categories = await categoriesByName();
     assert.deepEqual(categories.map((category) => category['name']), [{ it: 'Sigarette' }, { it: 'Trinciati' }]);
@@ -420,6 +420,31 @@ describe('update', () => {
     assert.ok(now['updateDate'] > old['updateDate']);
     // The existing category is reused as it is, availability included.
     assert.deepEqual([(await db.categories.findOne({ _id: category['_id'] }))!['placesAvailability'], (await db.categories.countDocuments())], [[other()], 1]);
+  });
+
+  it('leaves out a barcode of the list that is the barcode of a lot of a product of the group, and counts it', async () => {
+    await listing(entry(1, { barcodes: [{ barcode: '8000000000011', quantity: 5 }, { barcode: 'LOT-X', quantity: 1 }] }), entry(2, { barcodes: [{ barcode: 'LOT-X', quantity: 1 }] }));
+    await db.products.insertOne(legacyFullProduct({ code: 'PLAIN', tracking: 'lot', barcode: [{ value: 'LOT-X', qtLoad: 1, qtSale: 1, lotId: new ObjectId() }] }));
+    await db.products.insertOne(legacyFullProduct({ code: 'GONE', trash: true, barcode: [{ value: '8000000000011', qtLoad: 1, qtSale: 1, lotId: new ObjectId() }] }));
+    const reply = await run({});
+    productCounts(reply, { inserted: 2 });
+    assert.equal(counts(reply).barcodesSkipped, 2);
+    assert.deepEqual(((await byCode('T0001'))!['barcode'] as Document[]).map((item) => item['value']), ['8000000000011']);
+    assert.deepEqual((await byCode('T0002'))!['barcode'], []);
+    assert.equal(summaries().at(-1)!.metadata!['barcodesSkipped'], 2);
+  });
+
+  it('keeps the barcode rows of the lots when the list sets the barcodes of the product', async () => {
+    const lotId = new ObjectId();
+    const lotRow = { value: 'LOT-1', qtLoad: 1, qtSale: 1, lotId };
+    await listing(entry(1, { barcodes: [{ barcode: '8000000000011', quantity: 5 }] }));
+    await seed({ code: 'T0001', barcode: [{ value: '1', qtLoad: 1, qtSale: 1 }, lotRow] });
+    productCounts(await run({}), { updated: 1 });
+    const rows = ((await byCode('T0001'))!['barcode'] as Document[]).map((item) => [item['value'], item['lotId']?.toHexString()]);
+    assert.deepEqual(rows, [['8000000000011', undefined], ['LOT-1', hex(lotId)]]);
+    // The same list again changes nothing, the lot barcode in place.
+    productCounts(await run({}), { unchanged: 1 });
+    assert.equal(((await byCode('T0001'))!['barcode'] as Document[]).length, 2);
   });
 
   it('keeps the barcodes the product has when the list has none, and the structure when the data are odd', async () => {
@@ -538,7 +563,7 @@ describe('dry run', () => {
     const before = [await products(), await categoriesByName()];
     const mark = world.office.activity.entries.length;
     const reply = await run({}, { query: '?dryRun=true' });
-    assert.deepEqual(counts(reply), { dryRun: true, products: { ...ZERO, inserted: 1, updated: 1, disabled: 1 }, categories: { inserted: 1, duplicateNames: 0 }, measureUnits: { inserted: 1 }, duplicateCodes: 0, massDisable: { active: 2, exceeded: true } });
+    assert.deepEqual(counts(reply), { dryRun: true, products: { ...ZERO, inserted: 1, updated: 1, disabled: 1 }, categories: { inserted: 1, duplicateNames: 0 }, measureUnits: { inserted: 1 }, duplicateCodes: 0, barcodesSkipped: 0, massDisable: { active: 2, exceeded: true } });
     assert.deepEqual([await products(), await categoriesByName()], before);
     const entries = world.office.activity.entries.slice(mark);
     assert.deepEqual(entries.map((item) => item.action), ['tobaccos.synced']);
@@ -559,7 +584,7 @@ describe('the log', () => {
     assert.deepEqual(entries.map((item) => item.action).sort(), ['group.measureUnit.created', 'product.created', 'product.updated', 'product.updated', 'productCategory.created', 'productCategory.created', 'tobaccos.synced']);
     const summary = summaries(mark)[0]!;
     assert.deepEqual([summary.outcome, summary.groupId, summary.resource], ['success', gid(), { type: 'tobaccos' }]);
-    assert.deepEqual(summary.metadata, { dryRun: false, warehouse: false, noDiscount: true, confirmMassDisable: true, massDisableExceeded: true, places: 1, inserted: 1, updated: 1, disabled: 1, reactivated: 0, unchanged: 0, skipped: 0, categoriesInserted: 2, measureUnitsInserted: 1, duplicateCodes: 0, duplicateCategoryNames: 0, entries: 5, entriesOmitted: 0 });
+    assert.deepEqual(summary.metadata, { dryRun: false, warehouse: false, noDiscount: true, confirmMassDisable: true, massDisableExceeded: true, places: 1, inserted: 1, updated: 1, disabled: 1, reactivated: 0, unchanged: 0, skipped: 0, categoriesInserted: 2, measureUnitsInserted: 1, duplicateCodes: 0, barcodesSkipped: 0, duplicateCategoryNames: 0, entries: 5, entriesOmitted: 0 });
     assert.equal(new Set(entries.map((item) => item.requestId)).size, 1);
     const disabled = entries.find((item) => item.action === 'product.updated' && item.changes?.some((change) => change.field === 'enabled'))!;
     assert.ok(disabled);

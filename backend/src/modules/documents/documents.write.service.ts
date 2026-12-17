@@ -19,6 +19,8 @@ import { actorOfCaller } from '../product-catalog/caller.ts';
 import { idOf } from '../sales/sales.mapper.ts';
 import { textOrNull } from '../sales/sales.document.ts';
 import type { StockService } from '../stock/stock.service.ts';
+import { refusing } from '../warehouse/warehouse.tracking.ts';
+import { linePrefixOf } from './documents.tracking.ts';
 import type { WarehouseIndexGuard } from '../warehouse/warehouse.indexes.ts';
 import type { DocumentGuard, DocumentsWriteRepository } from './documents.write.repository.ts';
 import { createDocumentsWriteRepository } from './documents.write.repository.ts';
@@ -312,7 +314,7 @@ export function createDocumentsWriteService(deps: DocumentsWriteDeps): Documents
         const printed = displayNumber(reservation.number, reservation.prefixSuffix, prepared.company['invoicesPS'])!;
         const found = anomaliesOf('create', at, 'numbering', reservation.anomalies);
         if (movesStock(body, prepared)) {
-          const outcome = await tx.stock.reconcileOrigin(principal, access, { kind: 'document', id }, stockTargetOf(body, prepared, printed), { userId: principal.userId });
+          const outcome = await refusing(() => tx.stock.reconcileOrigin(principal, access, { kind: 'document', id }, stockTargetOf(body, prepared, printed), { userId: principal.userId }), linePrefixOf(prepared));
           found.push(...anomaliesOf('create', at, 'stock', outcome.anomalies));
         }
         const stored: Document = {
@@ -386,7 +388,7 @@ export function createDocumentsWriteService(deps: DocumentsWriteDeps): Documents
         if (movesStock(body, prepared)) {
           // What the legacy unloaded for a delivery note it saved counts as already moved: only the difference is written.
           const baseline = await tx.stock.legacyDocumentBaseline(principal, access, id);
-          const outcome = await tx.stock.reconcileOrigin(principal, access, { kind: 'document', id }, stockTargetOf(body, prepared, displayNumber(number, sectional, prepared.company['invoicesPS'])!), { userId: principal.userId }, baseline);
+          const outcome = await refusing(() => tx.stock.reconcileOrigin(principal, access, { kind: 'document', id }, stockTargetOf(body, prepared, displayNumber(number, sectional, prepared.company['invoicesPS'])!), { userId: principal.userId }, baseline), linePrefixOf(prepared));
           found.push(...anomaliesOf('update', at, 'stock', [...legacyStockAnomaly(baseline), ...outcome.anomalies]));
         }
         const content: Document = { ...documentFields(body, prepared, body.orderStatus), ...(number === null ? {} : { number }), ...(moved ? { prefixSuffix: sectional } : {}) };

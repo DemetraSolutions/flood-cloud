@@ -146,7 +146,7 @@ export interface DocumentPreparer {
    * @throws {AppError} `VALIDATION_ERROR` (`422`): `placeId` or `companyId` `incorrect` (not the ones of the invoice, or not reachable), `fromDocumentId` `records` or `adjustment` (the invoice cannot be copied: its discount on the whole has no percentage and no type or taxable amount to prorate), `creditLines.N.index` `incorrect` and `creditLines.N.qt` `exceedsInvoiced`,
    * `date` `outOfRange`; `SERVICE_UNAVAILABLE` on a read that exceeds its time limit.
    */
-  prepareCredit(caller: ScopeHolder, access: GroupAccess, body: DocumentBody, invoice: Document, language: string | null): Promise<PreparedCredit>;
+  prepareCredit(caller: ScopeHolder, access: GroupAccess, body: DocumentBody, invoice: Document, language: string | null, credits?: readonly Document[]): Promise<PreparedCredit>;
 }
 
 /** Collaborators of {@link createDocumentPreparer}. */
@@ -355,6 +355,8 @@ export function createDocumentPreparer(deps: DocumentPreparerDeps): DocumentPrep
                 : null,
         discountLines,
         useLoadMeasureUnit: body.useLoadMeasureUnit === true,
+        stockTracking: setup.stockTracking === true,
+        stockMoves: warehouse !== null && (body.type === 'delivery' || body.type === INVOICE_DOCUMENT_TYPE || (body.type === CREDIT_NOTE_DOCUMENT_TYPE && body.loadStock !== false)),
       });
       const problems: CalcProblem[] = [...copiedProblems, ...(calculated.ok ? [] : calculated.problems)];
       const xml = legacyXml(body, company);
@@ -410,7 +412,7 @@ export function createDocumentPreparer(deps: DocumentPreparerDeps): DocumentPrep
       };
     },
 
-    prepareCredit: async (caller, access, body, invoice, language) => {
+    prepareCredit: async (caller, access, body, invoice, language, credits = []) => {
       const placeId = idObjectOf(invoice['placeId']);
       const companyId = idObjectOf(invoice['companyId']);
       if (placeId === null || !placeId.equals(body.placeId)) {
@@ -431,7 +433,7 @@ export function createDocumentPreparer(deps: DocumentPreparerDeps): DocumentPrep
       }
       const [moment, setup] = await Promise.all([numbering.dateOf(caller, access, { companyId, placeId, date: body.date }), stock.setup(caller, access)]);
       const names = language ?? DEFAULT_LANGUAGE;
-      const credit = creditLinesOf(invoice, body.creditLines, names);
+      const credit = creditLinesOf(invoice, body.creditLines, names, credits);
       if (credit.problems.length > 0) {
         throw new AppError('VALIDATION_ERROR', { details: credit.problems.map(({ field, issue }) => ({ field, issue })) });
       }

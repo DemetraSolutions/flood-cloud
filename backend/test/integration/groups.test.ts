@@ -6,6 +6,7 @@ import { createManagedGroupsRepository } from '../../src/modules/groups/groups.r
 import { createGroupsService, REVOCATION_BATCH_SIZE } from '../../src/modules/groups/groups.service.ts';
 import { sendData } from '../../src/shared/http/envelope.ts';
 import { defineRoute } from '../../src/shared/http/routes.ts';
+import { idleStockTracking } from '../helpers/stock-tracking.ts';
 import { memoryActivityLog } from '../helpers/activity.ts';
 import { memoryLogger } from '../helpers/app.ts';
 import { addUser, startBackoffice, userName } from '../helpers/backoffice.ts';
@@ -120,7 +121,7 @@ describe('GET /v1/me: the features of the group', () => {
     for (const actor of [g(0).sa, g(0).ca, g(0).pa]) {
       const { body } = await as.call(actor, 'GET', '/me');
       assert.deepEqual([body.data.groupFeatures.cash, body.data.groupFeatures.warehouse, body.data.groupFeatures.rooms], [true, true, false]);
-      assert.equal(Object.keys(body.data.groupFeatures).length, 15);
+      assert.equal(Object.keys(body.data.groupFeatures).length, 16);
     }
     for (const actor of [office.cluster.psa, office.cluster.dealerA]) {
       assert.equal((await as.call(actor, 'GET', '/me')).body.data.groupFeatures, null);
@@ -522,6 +523,7 @@ describe('the groups service on its own', () => {
       users: { findIdsOfGroup: () => Promise.resolve([]), clearLegacyTokensOfMany: () => Promise.resolve(0) },
       sessions: { revokeAllOfUsers: () => Promise.resolve(0) },
       mcpTokens: { revokeAllOfUsers: () => Promise.resolve(0) },
+      stockTracking: idleStockTracking,
       activityLog: memoryActivityLog(),
       logger,
       transaction: (work) => work(undefined as never),
@@ -539,6 +541,7 @@ describe('the groups service on its own', () => {
       users: { findIdsOfGroup: () => Promise.resolve([]), clearLegacyTokensOfMany: () => Promise.resolve(0) },
       sessions: { revokeAllOfUsers: () => Promise.resolve(0) },
       mcpTokens: { revokeAllOfUsers: () => Promise.resolve(0) },
+      stockTracking: idleStockTracking,
       activityLog: memoryActivityLog(),
       logger,
       transaction: (work) => work(undefined as never),
@@ -558,6 +561,7 @@ describe('the groups service on its own', () => {
       users: { findIdsOfGroup: () => Promise.resolve([]), clearLegacyTokensOfMany: () => Promise.resolve(0) },
       sessions: { revokeAllOfUsers: () => Promise.resolve(0) },
       mcpTokens: { revokeAllOfUsers: () => Promise.resolve(0) },
+      stockTracking: idleStockTracking,
       activityLog: memoryActivityLog(),
       logger,
       transaction: (work) => work(undefined as never),
@@ -585,6 +589,7 @@ describe('the groups service on its own', () => {
       users: { findIdsOfGroup: () => Promise.resolve([]), clearLegacyTokensOfMany: () => Promise.resolve(0) },
       sessions: { revokeAllOfUsers: () => Promise.resolve(0) },
       mcpTokens: { revokeAllOfUsers: () => Promise.resolve(0) },
+      stockTracking: idleStockTracking,
       activityLog: log,
       logger: memoryLogger().logger,
       transaction: (work) => work(undefined as never),
@@ -619,6 +624,7 @@ describe('the groups service on its own', () => {
         },
       },
       mcpTokens: { revokeAllOfUsers: () => Promise.resolve(0) },
+      stockTracking: idleStockTracking,
       sessions: {
         revokeAllOfUsers: (_ids, reason) => {
           if (failNext) {
