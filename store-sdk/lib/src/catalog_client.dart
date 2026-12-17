@@ -430,6 +430,92 @@ final class StoreCatalog {
     _id(attributeGroupId, 'attributeGroupId'),
   ], StoreAttributeGroup.fromJson);
 
+  // --------------------------------------------- lots, serials and scan (LT6)
+
+  /// The lots of a product tracked by lot (§4.9, step LT6), in consumption
+  /// order, with the stock of the **store's own place** per storage and the
+  /// stock that belongs to no lot (`unassigned`). Lots without stock in the
+  /// place are listed only with [includeEmpty]. Needs the group features
+  /// `warehouse` and `stockTracking` ([StoreForbiddenException] with
+  /// `isFeatureDisabled` otherwise).
+  ///
+  /// A `422` with `notLotTracked` (see [StoreTrackingIssues]) when the product
+  /// has no lots; [StoreNotFoundException] when it is not visible to the store.
+  /// Use [chooseLot] with the answer to decide the lot of a sale line.
+  Future<StoreProductLots> lots(
+    String productId, {
+    bool includeEmpty = false,
+  }) async {
+    final response = await _client._get(
+      [..._path, 'products', _id(productId, 'productId'), 'lots'],
+      query: {'includeEmpty': ?(includeEmpty ? 'true' : null)},
+    );
+    return _client._parse(
+      response,
+      (envelope) =>
+          StoreProductLots.fromEnvelope(envelope, StoreClient._list(envelope)),
+    );
+  }
+
+  /// The serial numbers of a product tracked by serial number that are in the
+  /// storages of the store's own place, by number, at most 300. [number] keeps
+  /// the one equal to it (case matters; 1 to 64 characters, in Unicode NFC as
+  /// the cloud stores them).
+  ///
+  /// A `422` with `notSerialTracked` when the product has no serial numbers.
+  Future<List<StoreSerialInStock>> serials(
+    String productId, {
+    String? number,
+  }) async {
+    if (number != null && (number.isEmpty || number.length > 64)) {
+      throw ArgumentError.value(
+        'number',
+        'number',
+        'must have between 1 and 64 characters',
+      );
+    }
+    final response = await _client._get(
+      [..._path, 'products', _id(productId, 'productId'), 'serials'],
+      query: {'number': ?number},
+    );
+    return _client._parse(
+      response,
+      (envelope) => List.unmodifiable(
+        StoreClient._list(envelope).map(StoreSerialInStock.fromJson),
+      ),
+    );
+  }
+
+  /// Resolves what the scanner read into product, lot and serial number with
+  /// the same resolution as the backoffice (§4.9). [code] is the text as read
+  /// (1 to 256 characters, no control characters except GS `\x1d`), sent as is.
+  ///
+  /// A code of no product is a normal result (`product` is `null`). A string
+  /// that looks like GS1 but cannot be read is a [StoreValidationException]
+  /// whose [StoreValidationException.gs1Issue] names the problem (the same codes
+  /// as [Gs1ErrorCode]); the till can read the code offline with [parseGs1].
+  Future<StoreScanResult> scan(String code) async {
+    if (code.isEmpty || code.length > maxGs1Input || _control.hasMatch(code)) {
+      throw ArgumentError.value(
+        'code',
+        'code',
+        'must have 1 to $maxGs1Input characters and no control characters '
+            'except GS',
+      );
+    }
+    return _client._data(
+      await _client._get([..._path, 'scan'], query: {'code': code}),
+      StoreScanResult.fromJson,
+    );
+  }
+
+  /// C0 (except GS), DEL, C1, line and paragraph separators and invisible
+  /// characters: what the cloud rejects in `code`.
+  static final RegExp _control = RegExp(
+    r'[\u0000-\u001c\u001e-\u001f\u007f-\u009f\u2028\u2029'
+    r'\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]',
+  );
+
   // --------------------------------------------------------------- internals
 
   static String _id(String value, String name) {

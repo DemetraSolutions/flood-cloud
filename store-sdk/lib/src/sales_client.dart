@@ -213,7 +213,11 @@ final class StoreSales {
   /// `productId` facultative: `index` is the **position** of the line, read
   /// from `StoreSaleLine.index`), and facultatively `operatorId`, `value`
   /// (`{taxable, tax, total}`, else the cloud computes it) and
-  /// `fiscalReceiptInfo`. A refund is partial and repeatable, each with its own
+  /// `fiscalReceiptInfo`. Each `products` element may carry `serials` (the
+  /// serial numbers returned, at most as many as the quantity, none that is
+  /// not on the line; required when the line still has more serial numbers than
+  /// the quantity returned: `422` `serialsRequired`, `serialsNotInLine`,
+  /// `serialQuantity`). A refund is partial and repeatable, each with its own
   /// `timestampId`; a quantity above what was sold is an anomaly, not a
   /// refusal. More than 200 refunds and cancellations on a sale is
   /// [StoreConflictException] (`refund`/`refundsLimit`).

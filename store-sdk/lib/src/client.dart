@@ -12,6 +12,7 @@ import 'credit_notes.dart';
 import 'customers.dart';
 import 'errors.dart';
 import 'events_stream.dart';
+import 'gs1.dart';
 import 'json.dart';
 import 'models.dart';
 import 'orders.dart';
@@ -21,6 +22,7 @@ import 'scheduler.dart';
 import 'table_payments.dart';
 import 'table_qr.dart';
 import 'table_states.dart';
+import 'tracking.dart';
 import 'transport.dart';
 import 'warehouse.dart';
 

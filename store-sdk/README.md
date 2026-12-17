@@ -501,6 +501,26 @@ Il server di negozio legge la **giacenza** e i **movimenti del proprio punto ven
 - Un movimento di un altro punto vendita o gruppo è `StoreNotFoundException`. Le letture non sono mai ritentate dalla libreria; `429`: attendere `retryAfter`.
 - **Dati personali.** I movimenti hanno note, numeri di documento e gli id dell'operatore: nessun `toString` o messaggio d'errore li mostra, e non vanno nei log. Mai prezzi, sconti, IVA, costi o dati del fornitore.
 
+## Lotti, matricole e scansione
+
+Per i gruppi con le funzioni `warehouse` e `stockTracking` (altrimenti `StoreForbiddenException.isFeatureDisabled`). Sono solo letture sul **proprio** punto vendita; i carichi di prodotti tracciati si fanno dal backoffice.
+
+```dart
+final lots = await client.catalog.lots(productId);          // StoreProductLots
+final serials = await client.catalog.serials(productId);    // List<StoreSerialInStock>
+final scan = await client.catalog.scan(scannedText);        // StoreScanResult
+```
+
+`StoreProduct.tracking` dice come e' tracciato il prodotto (`none`, `lot`, `lotExpiry`, `serial`). I barcode dei lotti non sono nel prodotto: `lots` li da' nel campo `barcode` di ogni lotto.
+
+**Lettura offline.** `parseGs1(testo, DateTime.now())` legge i codici GS1 (GS1-128, DataBar, DataMatrix, QR, forma con parentesi) con le stesse regole e gli stessi codici d'errore del cloud; restituisce `Gs1Data`, `Gs1Failure` oppure `null` (e' un normale barcode). Il tempo e' un parametro, cosi' i test sono deterministici.
+
+**Scelta del lotto della riga.** `chooseLot(scanned: ..., lots: lots, now: ...)` applica la precedenza del cloud e restituisce `choice.lot` da mettere nella riga (`line['lot'] = choice.lot!.toJson()`): lotto GS1 conosciuto -> `{id}`; codice GS1 sconosciuto -> `{code, expiry}` (mai un rifiuto); barcode di un lotto -> `{id}`; altrimenti nessun lotto (sceglie l'operatore o il cloud per scadenza/ingresso).
+
+**Matricole.** Prima di inviare, `serialProblemOf(quantity: qt, serials: serials, conversionRatio: ...)` dice se la riga di un prodotto `serial` ha tante matricole quante le unita' vendute (`serialsRequired`, `serialQuantity`): e' l'unico rifiuto che il cloud fa per lotti e matricole. Nei resi i prodotti possono portare `serials`.
+
+Resta all'applicazione: decidere che cosa fare di un lotto **scaduto** (`StoreLotChoice.expired`, `StoreProductLot.expired`: avvisare, chiedere conferma o proseguire; la libreria non rifiuta mai), far scegliere il lotto all'operatore quando nessun codice lo indica, normalizzare le matricole in Unicode NFC, non scrivere le matricole nei log.
+
 ## Configurazione
 
 Le sei letture del §4.3-§4.8: gruppo, azienda, punto vendita, paesi e utenti. Ognuna accetta `ifNoneMatch` e risponde con un `StoreConditional<T>`: `StoreModified(value, etag)` oppure `StoreNotModified` (`304`).

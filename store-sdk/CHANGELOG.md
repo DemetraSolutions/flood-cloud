@@ -13,6 +13,22 @@ QR dei tavoli e pagamenti dal tavolo (passi PG4-PG6), `doc/Store-API.md` §4.19 
 - Eventi: `StoreTablePaymentEventTypes` e, su `StoreEvent`, `isTablePaymentEvent` e `tablePayment` (legge `current` come pagamento; i tipi e i generi sconosciuti non rompono il consumatore). `StoreConflictException.isOutcomeAlreadySet` e `isNotConfirmed` (`409` dell'esito).
 - `storeSdkVersion` 0.11.0 (i test della versione negli altri file sono aggiornati). README: sezione "QR dei tavoli e pagamenti dal tavolo" con le regole del contratto §4.20 (`cloudPaymentId`, riga `000-tip`, prima lo stato del tavolo poi l'esito, mai due volte, avviso sulle trattenute vive, `released` si rilegge).
 
+## 0.10.0
+
+Lotti, matricole e scansione (passo LT6, D-42), `doc/Store-API.md` §4.9 e §4.11.
+
+- `client.catalog.lots(productId, {includeEmpty = false})` -> `StoreProductLots`: `lots` (`StoreProductLot`: `id`, `code`, `expiry` `YYYY-MM-DD`, `expired`, `barcode`, `stock` per deposito del proprio punto vendita, `quantity`) in ordine di consumo e `unassigned` (giacenza senza lotto). `byCode` (senza distinguere maiuscole) e `byBarcode`. `422` `notLotTracked` per un prodotto non a lotti.
+- `client.catalog.serials(productId, {number})` -> `List<StoreSerialInStock>` (`number`, `storageId`, `insertDate`), solo il proprio punto vendita; `422` `notSerialTracked`.
+- `client.catalog.scan(code)` -> `StoreScanResult` (`kind`, `product`, `ambiguous`, `gs1`, `lot`, `lotUnknown`, `lotMissing`, `lotIgnored`, `expiryMismatch`, `serial`, `serialInStock`). Un codice di nessun prodotto e' un esito normale. Il codice (1-256 caratteri, nessun carattere di controllo tranne GS) e' controllato prima dell'invio (`ArgumentError`, il valore non compare).
+- `StoreProduct.tracking` (`StoreTracking`: `none`, `lot`, `lotExpiry`, `serial`; assente = `none`, un valore sconosciuto = `unknown`). I barcode dei lotti non sono in `barcodes`: si leggono con `lots` (campo `barcode`).
+- Righe di vendita in lettura: `StoreSaleLine.lot` (`StoreLineLot`) e `serials`; `StoreSaleRefundLine.serials`. In scrittura i corpi restano `Json`: `lot` e `serials` nelle righe di `createSale`/`updateSale` e `serials` nei prodotti di `refundSale` passano cosi' come sono (`StoreLineLot.toJson()`).
+- **Lettore GS1 in Dart** (`gs1.dart`, la cassa legge i codici offline): `parseGs1(input, now)` -> `Gs1Data` | `Gs1Failure` | `null` (non GS1), `gtinCandidates`, `gs1CheckDigit`, `hasValidCheckDigit`, `Gs1ErrorCode`. Stessi AI, forme, codici d'errore e vettori di prova del backend (`backend/src/shared/gs1/gs1.ts`, test portati in `test/gs1_test.dart`).
+- `chooseLot({scanned, lots, now})` -> `StoreLotChoice` (funzione pura, precedenza della decisione 6): lotto GS1 per codice (senza distinguere maiuscole) -> `{id}`; codice di lotto sconosciuto -> `{code, expiry}` (il cloud lo mette nella giacenza senza lotto con l'anomalia `lotUnknown`); barcode di un lotto -> `{id}`; altrimenti nessun lotto. `expired` e `expiryMismatch` sono segnalazioni: la libreria non rifiuta mai un lotto scaduto.
+- `serialProblemOf({quantity, serials, conversionRatio})` -> `StoreSerialProblem?` (`serialsRequired`, `serialQuantity`): la regola del cloud per i prodotti con matricole, da applicare prima di inviare la vendita.
+- Errori: `StoreValidationException.gs1Issue` (`Gs1ErrorCode`), `gs1Ai` e `trackingIssue` (`StoreTrackingIssues`: `notLotTracked`, `notSerialTracked`, `serialsRequired`, `serialQuantity`, `serialsNotInLine`, `tooManySerials`); `StoreErrorDetail.ai` (`meta.ai`).
+- La normalizzazione Unicode NFC non e' nella libreria standard di Dart: i codici GS1 sono ASCII e i codici dei lotti sono gia' NFC nel cloud; le matricole scritte dalla cassa vanno passate normalizzate dall'applicazione.
+- `storeSdkVersion` 0.10.0. README: sezione "Lotti, matricole e scansione".
+
 ## 0.9.0
 
 Magazzino, **sola lettura** (fase SD9, D-40), `doc/Store-API.md` §4.15.
